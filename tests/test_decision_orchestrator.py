@@ -91,7 +91,7 @@ async def test_orchestrator_publishes_full_event_chain():
     snapshot, forecast, research = _bullish_inputs()
     await orchestrator.analyze("BTC/USDT", snapshot, forecast, research)
 
-    assert events.count(EventType.ANALYST_REPORT) == 10
+    assert events.count(EventType.ANALYST_REPORT) == 12
     assert EventType.DEBATE_CONCLUSION in events
     assert EventType.RISK_ASSESSMENT in events
     assert EventType.PORTFOLIO_DECISION in events

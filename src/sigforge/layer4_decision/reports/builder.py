@@ -112,8 +112,15 @@ class ReportBuilder:
       reports: list[AnalystReport] = state.get("analyst_reports") or []
       regime: str = state.get("regime") or "unknown"
 
+      quality = assess_data_quality(snapshot)
       indicators = compute_indicators(ohlcv_bars_to_dicts(snapshot.ohlcv))
-      price = indicators.get("price") or 0.0
+      ob = snapshot.orderbook or {}
+      flow = snapshot.orderflow or {}
+      oc = snapshot.onchain or {}
+      defi_data = snapshot.defi or {}
+      derivatives = snapshot.derivatives or {}
+      defi_chains = defi_data.get("chains") or {}
+      price = indicators.get("price") or snapshot.mark_price or 0.0
       closes = [b.close for b in snapshot.ohlcv]
       change_pct = None
       if len(closes) >= 2 and closes[-2]:
@@ -128,7 +135,6 @@ class ReportBuilder:
       bear_case = debate.rounds[-1].bear_thesis if debate and debate.rounds else "—"
       debate_summary = debate.summary if debate else "无辩论结论"
 
-      quality = assess_data_quality(snapshot)
       cio = build_cio_narrative(research, debate, decision, snapshot)
 
       risks: list[str] = []
@@ -189,6 +195,26 @@ class ReportBuilder:
               fear_greed_index=snapshot.fear_greed_index,
               rsi=indicators.get("rsi"),
               bb_position=_bb_position(price, indicators),
+              mark_price=snapshot.mark_price,
+              index_price=snapshot.index_price,
+              orderbook_imbalance=ob.get("imbalance"),
+              spread_bps=ob.get("spread_bps"),
+              orderflow_cvd=flow.get("cvd"),
+              onchain_netflow_proxy=oc.get("exchange_netflow_proxy"),
+              whale_activity=oc.get("whale_activity"),
+              derivatives_long_short_ratio=derivatives.get("long_short_ratio"),
+              liquidation_24h_usd=derivatives.get("liquidation_24h_usd"),
+              defi_stablecoin_mcap=defi_data.get("stablecoin_mcap_usd"),
+              defi_eth_tvl=(defi_chains.get("ethereum") or {}).get("tvl_usd"),
+              defi_sol_tvl=(defi_chains.get("solana") or {}).get("tvl_usd"),
+              defi_primary_chain=defi_data.get("primary_chain"),
+              liquidation_heatmap_bias=derivatives.get("liquidation_heatmap_bias"),
+              etf_flow_24h_usd=derivatives.get("etf_flow_24h_usd"),
+              active_addresses_24h=oc.get("active_addresses_24h"),
+              hyperliquid_whale_alerts=oc.get("hyperliquid_whale_alerts"),
+              usd_strength_proxy=(snapshot.macro or {}).get("usd_strength_proxy"),
+              treasury_10y_yield_pct=(snapshot.macro or {}).get("treasury_10y_yield_pct"),
+              market_type=snapshot.market_type,
               sparkline=_sparkline(closes),
               data_quality=quality,
           ),

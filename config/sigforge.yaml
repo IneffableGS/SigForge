@@ -1,7 +1,7 @@
 # sigforge testnet profile — requires BINANCE_API_KEY / BINANCE_API_SECRET in .env
 exchange: binance
 testnet: true
-market_type: spot
+market_type: future
 # Analysis always uses mainnet data (Option A); testnet is for trade execution only.
 data_market_mode: mainnet
 default_timeframe: 1h
@@ -13,3 +13,16 @@ symbols:
   - BTC/USDT
   - ETH/USDT
 news_feeds: []
+
+data_providers:
+  coinglass_enabled: true
+  glassnode_enabled: true
+  fred_enabled: true
+  defi_enabled: true
+  derivatives_extra_enabled: true
+  defi_symbol_aware: true
+
+defi_chains:
+  - ethereum
+  - solana
+  - arbitrum

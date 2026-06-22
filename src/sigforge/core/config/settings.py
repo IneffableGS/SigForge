@@ -10,10 +10,19 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 from sigforge.core.config.center import ConfigCenter
 
 
+class DataProvidersSettings(BaseModel):
+    coinglass_enabled: bool = True
+    glassnode_enabled: bool = True
+    fred_enabled: bool = True
+    defi_enabled: bool = True
+    derivatives_extra_enabled: bool = True
+    defi_symbol_aware: bool = True
+
+
 class SigForgeSettings(BaseModel):
     exchange: str = "binance"
     testnet: bool = True
-    market_type: str = "spot"
+    market_type: str = "future"
     data_market_mode: Literal["mainnet", "testnet"] = "mainnet"
     default_timeframe: str = "1h"
     ohlcv_limit: int = Field(default=100, ge=10, le=1000)
@@ -22,6 +31,10 @@ class SigForgeSettings(BaseModel):
     live_capital_max_usdt: float = 50000.0
     symbols: list[str] = Field(default_factory=lambda: ["BTC/USDT"])
     news_feeds: list[str] = Field(default_factory=list)
+    data_providers: DataProvidersSettings = Field(default_factory=DataProvidersSettings)
+    defi_chains: list[str] = Field(
+        default_factory=lambda: ["ethereum", "solana", "arbitrum"],
+    )
 
 
 class EnvSettings(BaseSettings):
@@ -47,6 +60,21 @@ def load_sigforge_settings(
     center = ConfigCenter(config_dir)
     raw = center.load(profile)
     return SigForgeSettings(**raw)
+
+
+class ProviderEnvSettings(BaseSettings):
+    model_config = SettingsConfigDict(
+        env_file=".env",
+        extra="ignore",
+    )
+
+    coinglass_api_key: str = Field(default="", validation_alias="COINGLASS_API_KEY")
+    glassnode_api_key: str = Field(default="", validation_alias="GLASSNODE_API_KEY")
+    fred_api_key: str = Field(default="", validation_alias="FRED_API_KEY")
+
+
+def load_provider_env_settings() -> ProviderEnvSettings:
+    return ProviderEnvSettings()
 
 
 def load_env_settings() -> EnvSettings:

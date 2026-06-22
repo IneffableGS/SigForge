@@ -13,13 +13,42 @@ def test_settings_default_data_market_mode_mainnet():
 
 def test_mainnet_hub_registers_public_sources():
     hub = MarketDataHub()
-    register_mainnet_analysis_sources(hub, SigForgeSettings())
+    register_mainnet_analysis_sources(
+        hub, SigForgeSettings(market_type="future")
+    )
     kinds = set(hub._sources.keys())  # noqa: SLF001
     from sigforge.layer1_data.models import DataKind
 
     assert DataKind.OHLCV in kinds
     assert DataKind.FUNDING in kinds
     assert DataKind.OPEN_INTEREST in kinds
+    assert DataKind.ORDERBOOK in kinds
+    assert DataKind.TICK in kinds
+
+
+def test_mainnet_registers_diverse_data_kinds():
+    hub = MarketDataHub()
+    register_mainnet_analysis_sources(
+        hub, SigForgeSettings(market_type="future")
+    )
+    from sigforge.layer1_data.models import DataKind
+
+    kinds = set(hub._sources.keys())  # noqa: SLF001
+    assert DataKind.DERIVATIVES in kinds
+    assert DataKind.DEFI in kinds
+    assert DataKind.ONCHAIN in kinds
+
+
+def test_mainnet_spot_profile_omits_microstructure():
+    hub = MarketDataHub()
+    register_mainnet_analysis_sources(
+        hub, SigForgeSettings(market_type="spot")
+    )
+    from sigforge.layer1_data.models import DataKind
+
+    kinds = set(hub._sources.keys())  # noqa: SLF001
+    assert DataKind.ORDERBOOK not in kinds
+    assert DataKind.TICK not in kinds
 
 
 def test_paper_app_default_uses_mainnet_mode(tmp_path):

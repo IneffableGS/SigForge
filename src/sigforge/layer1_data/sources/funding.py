@@ -41,9 +41,21 @@ class StaticFundingSource:
     source_id = "static_funding"
     data_kind = DataKind.FUNDING
 
-    def __init__(self, funding_rate: float = 0.0001) -> None:
+    def __init__(
+        self,
+        funding_rate: float = 0.0001,
+        *,
+        mark_price: float = 42000.0,
+        index_price: float = 41980.0,
+    ) -> None:
         self._rate = funding_rate
+        self._mark = mark_price
+        self._index = index_price
 
     async def fetch(self, query: DataQuery) -> dict[str, float]:
         del query
-        return {"funding_rate": self._rate}
+        return {
+            "funding_rate": self._rate,
+            "mark_price": self._mark,
+            "index_price": self._index,
+        }

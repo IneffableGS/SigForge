@@ -137,7 +137,8 @@ class SchoolMacroAgent:
 
     def analyze(self, snapshot: MarketSnapshot) -> AnalystReport:
         macro = snapshot.macro or {}
-        btc_dominance = macro.get("btc_dominance_pct") or macro.get("btc_dominance")
+        onchain = snapshot.onchain or {}
+        btc_dominance = onchain.get("btc_dominance_pct") or macro.get("btc_dominance_pct")
         if btc_dominance is None:
             return AnalystReport(
                 agent_id=self.agent_id,

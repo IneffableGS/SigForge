@@ -19,13 +19,17 @@ class FieldStatus(StrEnum):
 
 
 _BLOCK_WEIGHTS: dict[str, int] = {
-    "ohlcv": 30,
-    "funding": 15,
-    "open_interest": 15,
-    "social": 10,
-    "news": 10,
-    "onchain": 10,
-    "macro": 10,
+    "ohlcv": 25,
+    "orderbook": 15,
+    "orderflow": 10,
+    "funding": 12,
+    "open_interest": 12,
+    "social": 6,
+    "news": 6,
+    "onchain": 8,
+    "derivatives": 8,
+    "defi": 6,
+    "macro": 6,
 }
 
 _STATUS_SCORES: dict[FieldStatus, int] = {
@@ -72,6 +76,29 @@ def _ohlcv_status(snapshot: MarketSnapshot, meta: dict) -> DataQualityBlock:
     return DataQualityBlock(status=FieldStatus.AVAILABLE, source=str(meta.get("source", "ohlcv")))
 
 
+def _dict_status(value: Any, meta: dict) -> DataQualityBlock:
+    if meta.get("error"):
+        return DataQualityBlock(status=FieldStatus.FETCH_FAILED, detail=str(meta.get("error")))
+    if meta.get("skipped"):
+        return DataQualityBlock(status=FieldStatus.MISSING)
+    if value is None:
+        return DataQualityBlock(status=FieldStatus.MISSING)
+    if isinstance(value, dict):
+        status = value.get("status")
+        if status == "placeholder":
+            return DataQualityBlock(status=FieldStatus.PLACEHOLDER, source=str(value.get("source", "")))
+        if status == "fetch_failed":
+            return DataQualityBlock(status=FieldStatus.FETCH_FAILED, source=str(value.get("source", "")))
+        if status == "partial":
+            return DataQualityBlock(status=FieldStatus.PARTIAL, source=str(value.get("source", "")))
+    if meta.get("cache_hit"):
+        return DataQualityBlock(status=FieldStatus.STALE, source="cache")
+    source = str(meta.get("source", ""))
+    if "fallback" in source:
+        return DataQualityBlock(status=FieldStatus.FALLBACK, source=source)
+    return DataQualityBlock(status=FieldStatus.AVAILABLE, source=source or str(value))
+
+
 def _scalar_status(value: Any, meta: dict, *, placeholder_check: Any = None) -> DataQualityBlock:
     if meta.get("error"):
         return DataQualityBlock(status=FieldStatus.FETCH_FAILED, detail=str(meta.get("error")))
@@ -92,6 +119,8 @@ def assess_data_quality(snapshot: MarketSnapshot) -> DataQualityReport:
     warnings: list[str] = []
 
     blocks["ohlcv"] = _ohlcv_status(snapshot, _meta(snapshot, "ohlcv"))
+    blocks["orderbook"] = _scalar_status(snapshot.orderbook, _meta(snapshot, "orderbook"))
+    blocks["orderflow"] = _scalar_status(snapshot.orderflow, _meta(snapshot, "orderflow"))
     blocks["funding"] = _scalar_status(snapshot.funding_rate, _meta(snapshot, "funding"))
     blocks["open_interest"] = _scalar_status(snapshot.open_interest, _meta(snapshot, "open_interest"))
     blocks["social"] = _scalar_status(snapshot.fear_greed_index, _meta(snapshot, "social"))
@@ -101,16 +130,10 @@ def assess_data_quality(snapshot: MarketSnapshot) -> DataQualityReport:
     )
     if snapshot.news and snapshot.news[0].source == "sigforge_fallback":
         blocks["news"] = DataQualityBlock(status=FieldStatus.FALLBACK, source="sigforge_fallback")
-    blocks["onchain"] = _scalar_status(
-        snapshot.onchain,
-        _meta(snapshot, "onchain"),
-        placeholder_check=snapshot.onchain,
-    )
-    blocks["macro"] = _scalar_status(
-        snapshot.macro,
-        _meta(snapshot, "macro"),
-        placeholder_check=snapshot.macro,
-    )
+    blocks["onchain"] = _dict_status(snapshot.onchain, _meta(snapshot, "onchain"))
+    blocks["derivatives"] = _dict_status(snapshot.derivatives, _meta(snapshot, "derivatives"))
+    blocks["defi"] = _dict_status(snapshot.defi, _meta(snapshot, "defi"))
+    blocks["macro"] = _dict_status(snapshot.macro, _meta(snapshot, "macro"))
 
     total_w = 0
     weighted = 0

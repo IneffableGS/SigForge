@@ -17,6 +17,7 @@ from sigforge.layer1_data.models import (
 )
 from sigforge.layer1_data.quality import assess_data_quality
 from sigforge.layer1_data.sources.fallback import FallbackDataSource
+from sigforge.layer1_data.sources.base import DataSource
 
 if TYPE_CHECKING:
     from sigforge.core.event_bus.protocol import EventBus
@@ -81,12 +82,16 @@ class MarketDataHub:
         ohlcv = [OHLCVBar(**bar) for bar in ohlcv_raw] if ohlcv_raw else []
 
         funding_rate = None
+        mark_price = None
+        index_price = None
         if DataKind.FUNDING in self._sources:
             funding_query = DataQuery(symbol=query.symbol, kind=DataKind.FUNDING)
             funding_raw, funding_meta = await self._fetch_or_empty(funding_query)
             sources_meta["funding"] = funding_meta
             if isinstance(funding_raw, dict):
                 funding_rate = funding_raw.get("funding_rate")
+                mark_price = funding_raw.get("mark_price")
+                index_price = funding_raw.get("index_price")
 
         open_interest = None
         if DataKind.OPEN_INTEREST in self._sources:
@@ -124,6 +129,22 @@ class MarketDataHub:
             if isinstance(onchain_raw, dict):
                 onchain = onchain_raw
 
+        derivatives = None
+        if DataKind.DERIVATIVES in self._sources:
+            deriv_query = DataQuery(symbol=query.symbol, kind=DataKind.DERIVATIVES)
+            deriv_raw, deriv_meta = await self._fetch_or_empty(deriv_query)
+            sources_meta["derivatives"] = deriv_meta
+            if isinstance(deriv_raw, dict) and deriv_raw.get("status") != "fetch_failed":
+                derivatives = deriv_raw
+
+        defi = None
+        if DataKind.DEFI in self._sources:
+            defi_query = DataQuery(symbol=query.symbol, kind=DataKind.DEFI)
+            defi_raw, defi_meta = await self._fetch_or_empty(defi_query)
+            sources_meta["defi"] = defi_meta
+            if isinstance(defi_raw, dict) and defi_raw.get("status") != "fetch_failed":
+                defi = defi_raw
+
         macro = None
         if DataKind.MACRO in self._sources:
             macro_query = DataQuery(symbol=query.symbol, kind=DataKind.MACRO)
@@ -132,15 +153,48 @@ class MarketDataHub:
             if isinstance(macro_raw, dict):
                 macro = macro_raw
 
+        orderbook = None
+        if DataKind.ORDERBOOK in self._sources:
+            ob_query = DataQuery(
+                symbol=query.symbol,
+                kind=DataKind.ORDERBOOK,
+                limit=query.orderbook_depth,
+            )
+            ob_raw, ob_meta = await self._fetch_or_empty(ob_query)
+            sources_meta["orderbook"] = ob_meta
+            if isinstance(ob_raw, dict) and ob_raw.get("bids"):
+                orderbook = ob_raw
+
+        orderflow = None
+        if DataKind.TICK in self._sources:
+            flow_query = DataQuery(
+                symbol=query.symbol,
+                kind=DataKind.TICK,
+                limit=query.agg_trade_limit,
+            )
+            flow_raw, flow_meta = await self._fetch_or_empty(flow_query)
+            sources_meta["orderflow"] = flow_meta
+            if isinstance(flow_raw, dict) and flow_raw.get("trade_count", 0) > 0:
+                orderflow = flow_raw
+
+        market_type = query.market_type
+
         snapshot = MarketSnapshot(
             symbol=query.symbol,
             timeframe=query.timeframe,
+            market_type=market_type,
             ohlcv=ohlcv,
             funding_rate=funding_rate,
             open_interest=open_interest,
+            mark_price=mark_price,
+            index_price=index_price,
+            orderbook=orderbook,
+            orderflow=orderflow,
             fear_greed_index=fear_greed_index,
             news=news,
             onchain=onchain,
+            derivatives=derivatives,
+            defi=defi,
             macro=macro,
             metadata={"sources": sources_meta, "trace_id": trace},
         )

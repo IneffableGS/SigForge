@@ -22,10 +22,16 @@ from sigforge.layer1_data.sources.registry import (
     register_mainnet_analysis_sources,
     register_market_data_sources,
 )
+from sigforge.layer1_data.sources.fred_macro import EnhancedMacroSource
 from sigforge.layer1_data.sources.macro_market import StaticMacroSource
 from sigforge.layer1_data.sources.news import StaticNewsSource
 from sigforge.layer1_data.sources.onchain import StaticOnChainSource
 from sigforge.layer1_data.sources.social import StaticSocialSource
+from sigforge.layer1_data.sources.static_alt_data import StaticDefiSource, StaticDerivativesSource
+from sigforge.layer1_data.sources.static_microstructure import (
+    StaticOrderBookSource,
+    StaticOrderFlowSource,
+)
 from sigforge.layer2_forecast.engine import ForecastEngine
 from sigforge.layer2_forecast.models.heuristic import HeuristicForecastModel
 from sigforge.layer2_forecast.models.kronos import KronosForecastModel
@@ -207,9 +213,13 @@ def build_paper_app(
         bars = ohlcv_bars or _default_uptrend_bars()
         hub.register(StaticOHLCVSource(bars))
         hub.register(StaticSocialSource(fear_greed_index=28))
-        hub.register(StaticFundingSource(0.0001))
+        hub.register(StaticFundingSource(0.0001, mark_price=float(bars[-1]["close"]), index_price=float(bars[-1]["close"])))
         hub.register(StaticOpenInterestSource(2_000_000.0))
+        hub.register(StaticOrderBookSource(best_bid=float(bars[-1]["close"]) - 5, best_ask=float(bars[-1]["close"]) + 5))
+        hub.register(StaticOrderFlowSource())
         hub.register(StaticOnChainSource())
+        hub.register(StaticDerivativesSource())
+        hub.register(StaticDefiSource())
         hub.register(StaticMacroSource())
         hub.register(StaticNewsSource([]))
     else:
@@ -301,6 +311,11 @@ class AnalyzeService:
                     self._app.settings.default_timeframe
                     if self._app.settings
                     else "1h"
+                ),
+                market_type=(
+                    self._app.settings.market_type
+                    if self._app.settings
+                    else "future"
                 ),
                 ohlcv_limit=(
                     self._app.settings.ohlcv_limit if self._app.settings else 100

@@ -28,6 +28,26 @@ class DataPerspective(BaseModel):
     fear_greed_index: int | None = None
     rsi: float | None = None
     bb_position: str | None = None
+    mark_price: float | None = None
+    index_price: float | None = None
+    orderbook_imbalance: float | None = None
+    spread_bps: float | None = None
+    orderflow_cvd: float | None = None
+    onchain_netflow_proxy: float | None = None
+    whale_activity: str | None = None
+    derivatives_long_short_ratio: float | None = None
+    liquidation_24h_usd: float | None = None
+    defi_stablecoin_mcap: float | None = None
+    defi_eth_tvl: float | None = None
+    defi_sol_tvl: float | None = None
+    defi_primary_chain: str | None = None
+    liquidation_heatmap_bias: str | None = None
+    etf_flow_24h_usd: float | None = None
+    active_addresses_24h: float | None = None
+    hyperliquid_whale_alerts: int | None = None
+    usd_strength_proxy: float | None = None
+    treasury_10y_yield_pct: float | None = None
+    market_type: str = "future"
     sparkline: str = ""
     data_quality: DataQualityReport
 

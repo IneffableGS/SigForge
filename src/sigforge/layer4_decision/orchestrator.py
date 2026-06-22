@@ -6,6 +6,8 @@ from sigforge.core.events.base import Event
 from sigforge.core.events.catalog import EventType
 from sigforge.core.observability.trace import new_trace_id
 from sigforge.layer4_decision.agents.analysts import (
+    DefiAgent,
+    DerivativesAgent,
     FundamentalAgent,
     MacroAgent,
     OnChainAgent,
@@ -57,6 +59,8 @@ class DecisionOrchestrator:
         self._psychology = PsychologyAgent()
         self._macro = MacroAgent()
         self._onchain = OnChainAgent()
+        self._derivatives = DerivativesAgent()
+        self._defi = DefiAgent()
         self._livermore = LivermoreAgent()
         self._turtle = TurtleAgent()
         self._mean_reversion = MeanReversionAgent()
@@ -88,6 +92,8 @@ class DecisionOrchestrator:
             self._psychology.analyze(snapshot),
             self._macro.analyze(snapshot, research),
             self._onchain.analyze(snapshot),
+            self._derivatives.analyze(snapshot),
+            self._defi.analyze(snapshot),
             self._livermore.analyze(snapshot),
             self._turtle.analyze(snapshot),
             self._mean_reversion.analyze(snapshot),

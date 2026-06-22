@@ -17,9 +17,10 @@ class DerivedOnChainSource:
         del query
         btc_dom = await self._fetch_btc_dominance()
         return {
-            "status": "available",
+            "status": "partial",
             "btc_dominance_pct": btc_dom,
-            "exchange_inflow_proxy": None,
+            "exchange_balance_change_24h_usd": None,
+            "exchange_netflow_proxy": None,
             "whale_activity": "neutral",
             "source": self.source_id,
         }
@@ -45,8 +46,11 @@ class StaticOnChainSource:
         self._payload = payload or {
             "status": "available",
             "btc_dominance_pct": 52.0,
-            "exchange_inflow_proxy": 0.0,
-            "whale_activity": "neutral",
+            "exchange_balance_change_24h_usd": 5_000_000.0,
+            "exchange_netflow_proxy": 2_500_000.0,
+            "whale_activity": "accumulating",
+            "active_addresses_24h": 950_000.0,
+            "hyperliquid_whale_alerts": 3,
             "source": "static",
         }
 

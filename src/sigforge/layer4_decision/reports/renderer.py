@@ -32,7 +32,22 @@ class ReportRenderer:
             + (
                 f" ({d.forecast_return:+.2%})" if d.forecast_return is not None else ""
             ),
-            f"- 衍生品: funding {d.funding_rate or '—'} · OI {d.open_interest or '—'}",
+            f"- 衍生品: funding {d.funding_rate or '—'} · OI {d.open_interest or '—'}"
+            + (
+                f" · mark {d.mark_price:.2f} / index {d.index_price:.2f}"
+                if d.mark_price is not None and d.index_price is not None
+                else ""
+            ),
+            f"- 盘口: imbalance {d.orderbook_imbalance:+.3f}"
+            if d.orderbook_imbalance is not None
+            else "- 盘口: —",
+            f"- 成交流: CVD {d.orderflow_cvd:+.4f} · spread {d.spread_bps:.1f} bps"
+            if d.orderflow_cvd is not None and d.spread_bps is not None
+            else (
+                f"- 成交流: CVD {d.orderflow_cvd:+.4f}"
+                if d.orderflow_cvd is not None
+                else "- 成交流: —"
+            ),
             f"- 情绪: FGI {d.fear_greed_index or '—'} · RSI {d.rsi:.1f}"
             if d.rsi is not None
             else f"- 情绪: FGI {d.fear_greed_index or '—'}",
@@ -40,6 +55,40 @@ class ReportRenderer:
         ]
         if d.sparkline:
             lines.append(f"- K线迷你图: `{d.sparkline}`")
+        lines.append(
+            f"- 链上资金流: netflow {d.onchain_netflow_proxy:,.0f} · whale {d.whale_activity or '—'}"
+            + (f" · HL鲸鱼 {d.hyperliquid_whale_alerts}" if d.hyperliquid_whale_alerts else "")
+            if d.onchain_netflow_proxy is not None
+            else f"- 链上资金流: whale {d.whale_activity or '—'}"
+            if d.whale_activity
+            else "- 链上资金流: —"
+        )
+        lines.append(
+            f"- 衍生品结构: L/S {d.derivatives_long_short_ratio:.2f} · 清算24h ${d.liquidation_24h_usd:,.0f}"
+            + (f" · 热力图 {d.liquidation_heatmap_bias}" if d.liquidation_heatmap_bias else "")
+            + (f" · ETF ${d.etf_flow_24h_usd:,.0f}" if d.etf_flow_24h_usd is not None else "")
+            if d.derivatives_long_short_ratio is not None and d.liquidation_24h_usd is not None
+            else (
+                f"- 衍生品结构: L/S {d.derivatives_long_short_ratio:.2f}"
+                if d.derivatives_long_short_ratio is not None
+                else "- 衍生品结构: —"
+            )
+        )
+        lines.append(
+            f"- 多链 DeFi: 稳定币 ${d.defi_stablecoin_mcap:,.0f} · ETH TVL ${d.defi_eth_tvl:,.0f} · SOL TVL ${d.defi_sol_tvl:,.0f}"
+            + (f" · 主链 `{d.defi_primary_chain}`" if d.defi_primary_chain else "")
+            if d.defi_stablecoin_mcap is not None
+            else "- 多链 DeFi: —"
+        )
+        lines.append(
+            f"- 宏观: USD强度 {d.usd_strength_proxy:.3f} · 10Y {d.treasury_10y_yield_pct:.2f}%"
+            if d.usd_strength_proxy is not None and d.treasury_10y_yield_pct is not None
+            else (
+                f"- 宏观: USD强度 {d.usd_strength_proxy:.3f}"
+                if d.usd_strength_proxy is not None
+                else "- 宏观: —"
+            )
+        )
         lines.extend(
             [
                 f"- **数据质量**: {q.score}/100"

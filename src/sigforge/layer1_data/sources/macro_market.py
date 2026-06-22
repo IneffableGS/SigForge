@@ -22,7 +22,6 @@ class GlobalMacroSource:
                 g = resp.json()["data"]
             return {
                 "status": "available",
-                "btc_dominance_pct": float(g["market_cap_percentage"]["btc"]),
                 "total_market_cap_usd": float(g["total_market_cap"]["usd"]),
                 "market_cap_change_24h_pct": float(g["market_cap_change_percentage_24h_usd"]),
                 "source": self.source_id,
@@ -38,9 +37,11 @@ class StaticMacroSource:
     def __init__(self, payload: dict | None = None) -> None:
         self._payload = payload or {
             "status": "available",
-            "btc_dominance_pct": 52.0,
             "total_market_cap_usd": 2_500_000_000_000.0,
             "market_cap_change_24h_pct": 0.5,
+            "usd_strength_proxy": 0.92,
+            "dxy_index": 104.5,
+            "treasury_10y_yield_pct": 4.25,
             "source": "static",
         }
 
