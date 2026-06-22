@@ -10,6 +10,26 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 from sigforge.core.config.center import ConfigCenter
 
 
+class ForecastEnsembleSettings(BaseModel):
+    drop_fallback_duplicates: bool = True
+    min_models: int = 1
+
+
+class KronosForecastSettings(BaseModel):
+    enabled: bool = True
+    model_name: str = "NeoQuasar/Kronos-small"
+    tokenizer_name: str = "NeoQuasar/Kronos-Tokenizer-base"
+    device: str = "cpu"
+    max_context: int = 512
+
+
+class ForecastSettings(BaseModel):
+    default_horizon: int = Field(default=12, ge=1, le=48)
+    models: list[str] = Field(default_factory=lambda: ["heuristic", "structural", "kronos-small"])
+    kronos: KronosForecastSettings = Field(default_factory=KronosForecastSettings)
+    ensemble: ForecastEnsembleSettings = Field(default_factory=ForecastEnsembleSettings)
+
+
 class DataProvidersSettings(BaseModel):
     coinglass_enabled: bool = True
     glassnode_enabled: bool = True
@@ -35,6 +55,7 @@ class SigForgeSettings(BaseModel):
     defi_chains: list[str] = Field(
         default_factory=lambda: ["ethereum", "solana", "arbitrum"],
     )
+    forecast: ForecastSettings = Field(default_factory=ForecastSettings)
 
 
 class EnvSettings(BaseSettings):
@@ -71,6 +92,7 @@ class ProviderEnvSettings(BaseSettings):
     coinglass_api_key: str = Field(default="", validation_alias="COINGLASS_API_KEY")
     glassnode_api_key: str = Field(default="", validation_alias="GLASSNODE_API_KEY")
     fred_api_key: str = Field(default="", validation_alias="FRED_API_KEY")
+    kronos_repo_path: str = Field(default="", validation_alias="KRONOS_REPO_PATH")
 
 
 def load_provider_env_settings() -> ProviderEnvSettings:

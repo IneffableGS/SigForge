@@ -38,6 +38,10 @@ def main(argv: list[str] | None = None) -> int:
     outcomes.add_argument("--paper", action="store_true")
     outcomes.add_argument("--json", action="store_true")
 
+    forecast_eval = sub.add_parser("forecast-eval", help="Evaluate pending L2 forecast outcomes")
+    forecast_eval.add_argument("--paper", action="store_true")
+    forecast_eval.add_argument("--json", action="store_true")
+
     leaderboard = sub.add_parser("leaderboard", help="Agent win-rate leaderboard by regime")
     leaderboard.add_argument("--regime", default=None)
     leaderboard.add_argument("--paper", action="store_true")
@@ -58,6 +62,8 @@ def main(argv: list[str] | None = None) -> int:
         return asyncio.run(_cmd_backtest(args))
     if args.command == "outcomes":
         return asyncio.run(_cmd_outcomes(args))
+    if args.command == "forecast-eval":
+        return asyncio.run(_cmd_forecast_eval(args))
     if args.command == "leaderboard":
         return asyncio.run(_cmd_leaderboard(args))
     if args.command == "doctor":
@@ -174,6 +180,40 @@ async def _cmd_outcomes(args) -> int:
     else:
         print(f"evaluated {len(results)} pending signals")
         print(f"overall accuracy: {summary['accuracy']:.1%} ({summary['correct']}/{summary['total_evaluated']})")
+    return 0
+
+
+async def _cmd_forecast_eval(args) -> int:
+    from sigforge.layer1_data.models import SnapshotQuery
+    from sigforge.layer7_evolution.forecast_outcome import ForecastOutcomeService
+
+    app = _analysis_app()
+    if app.forecast_store is None:
+        print("forecast store not configured")
+        return 1
+    svc = ForecastOutcomeService(app.forecast_store)
+    pending = app.forecast_store.pending()
+    results = []
+    for rec in pending:
+        snapshot = await app.hub.get_snapshot(
+            SnapshotQuery(symbol=rec.symbol),
+            publish=False,
+        )
+        if not snapshot.ohlcv:
+            continue
+        ok = svc.evaluate_record(rec, snapshot.ohlcv[-1].close)
+        results.append({"trace_id": rec.trace_id, "symbol": rec.symbol, "correct": ok})
+    summary = app.forecast_store.accuracy_summary()
+    if args.json:
+        print(json.dumps({"results": results, "summary": summary}, ensure_ascii=False, indent=2))
+    else:
+        acc = summary.get("direction_accuracy")
+        acc_txt = f"{acc:.1%}" if acc is not None else "n/a"
+        print(f"evaluated {len(results)} pending forecasts")
+        print(
+            f"direction accuracy: {acc_txt} "
+            f"({summary.get('total_evaluated', 0)} evaluated / {summary.get('total_recorded', 0)} recorded)"
+        )
     return 0
 
 

@@ -8,7 +8,13 @@ from typing import Literal
 from sigforge.application.execution_handler import ExecutionIntentHandler
 from sigforge.application.schema import AnalyzeResult
 from sigforge.core.config.center import ConfigCenter
-from sigforge.core.config.settings import EnvSettings, SigForgeSettings, load_env_settings, load_sigforge_settings
+from sigforge.core.config.settings import (
+    EnvSettings,
+    SigForgeSettings,
+    load_env_settings,
+    load_provider_env_settings,
+    load_sigforge_settings,
+)
 from sigforge.core.event_bus.inprocess import InProcessEventBus
 from sigforge.core.observability.metrics import Metrics
 from sigforge.core.observability.trace import new_trace_id
@@ -33,8 +39,8 @@ from sigforge.layer1_data.sources.static_microstructure import (
     StaticOrderFlowSource,
 )
 from sigforge.layer2_forecast.engine import ForecastEngine
-from sigforge.layer2_forecast.models.heuristic import HeuristicForecastModel
-from sigforge.layer2_forecast.models.kronos import KronosForecastModel
+from sigforge.layer2_forecast.evaluation import ForecastStore
+from sigforge.layer2_forecast.registry import register_forecast_models
 from sigforge.layer3_research.engine import ResearchEngine
 from sigforge.layer3_research.plugins.crypto_sentiment import HybridCognitionStack
 from sigforge.layer4_decision.orchestrator import DecisionOrchestrator
@@ -70,6 +76,7 @@ class SigForgeApp:
     settings: SigForgeSettings | None = None
     env: EnvSettings | None = None
     signal_store: SignalStore | None = None
+    forecast_store: ForecastStore | None = None
     data_market_mode: str = "mainnet"
 
 
@@ -125,7 +132,7 @@ def build_testnet_app(
     register_market_data_sources(hub, env, settings)
 
     forecast_engine, research_engine, decision, evolution, memory, metrics = _build_cognitive_stack(
-        bus, config_dir, memory=InMemoryMemoryStore()
+        bus, config_dir, memory=InMemoryMemoryStore(), settings=settings
     )
 
     pipeline = None
@@ -151,6 +158,7 @@ def build_testnet_app(
         intent_handler.register(bus)
 
     signal_store = SignalStore(data_dir / "sigforge_signals.db")
+    forecast_store = ForecastStore(data_dir / "sigforge_forecasts.db")
 
     return SigForgeApp(
         bus=bus,
@@ -169,20 +177,25 @@ def build_testnet_app(
         settings=settings,
         env=env,
         signal_store=signal_store,
+        forecast_store=forecast_store,
         data_market_mode=settings.data_market_mode,
     )
 
 
-def _build_cognitive_stack(bus, config_dir, memory: InMemoryMemoryStore):
-    forecast_engine = ForecastEngine(bus=bus)
-    forecast_engine.register(HeuristicForecastModel())
-    forecast_engine.register(KronosForecastModel())
+def _build_cognitive_stack(bus, config_dir, memory: InMemoryMemoryStore, settings: SigForgeSettings | None = None):
+    settings = settings or load_sigforge_settings(config_dir)
+    metrics = Metrics()
+    forecast_engine = ForecastEngine(bus=bus, metrics=metrics)
+    register_forecast_models(
+        forecast_engine,
+        settings.forecast,
+        env=load_provider_env_settings(),
+    )
     research_engine = ResearchEngine(bus=bus, memory=memory)
     research_engine.register(HybridCognitionStack())
     decision = DecisionOrchestrator(bus=bus, memory=memory)
     evolution = EvolutionService(bus=bus, memory=memory, config_dir=config_dir)
     evolution.register(bus)
-    metrics = Metrics()
     return forecast_engine, research_engine, decision, evolution, memory, metrics
 
 
@@ -229,8 +242,9 @@ def build_paper_app(
 
     memory = InMemoryMemoryStore()
     signal_store = SignalStore(data_dir / "sigforge_signals.db")
+    forecast_store = ForecastStore(data_dir / "sigforge_forecasts.db")
     forecast_engine, research_engine, decision, evolution, memory, metrics = _build_cognitive_stack(
-        bus, config_dir, memory=memory
+        bus, config_dir, memory=memory, settings=settings
     )
 
     pipeline = None
@@ -268,6 +282,7 @@ def build_paper_app(
         mode="paper",
         settings=settings,
         signal_store=signal_store,
+        forecast_store=forecast_store,
         data_market_mode=settings.data_market_mode,
     )
 
@@ -300,9 +315,15 @@ class AnalyzeService:
         *,
         trace_id: str | None = None,
         has_position: bool = False,
-        horizon: int = 6,
+        horizon: int | None = None,
     ) -> AnalyzeResult:
         trace = trace_id or new_trace_id()
+        if horizon is None:
+            horizon = (
+                self._app.settings.forecast.default_horizon
+                if self._app.settings
+                else 12
+            )
         self._app.metrics.inc("analyze_requests", {"symbol": symbol.replace("/", "_")})
         snapshot = await self._app.hub.get_snapshot(
             SnapshotQuery(
@@ -357,6 +378,18 @@ class AnalyzeService:
                 price_at_signal=snapshot.ohlcv[-1].close,
                 agent_votes=votes,
                 horizon_bars=horizon,
+            )
+        if self._app.forecast_store and snapshot.ohlcv:
+            self._app.forecast_store.record(
+                trace_id=trace,
+                symbol=symbol,
+                horizon=forecast.horizon,
+                trend=forecast.trend,
+                forecast_return=forecast.forecast_return,
+                confidence=forecast.confidence,
+                price_at_forecast=snapshot.ohlcv[-1].close,
+                direction_prob=forecast.direction_prob,
+                models_used=forecast.model_health,
             )
 
         events = await self._app.bus.replay(trace)

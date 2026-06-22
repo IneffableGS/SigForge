@@ -16,6 +16,9 @@ class RawForecast(BaseModel):
     horizon: int = Field(ge=1)
     model_id: str
     details: dict = Field(default_factory=dict)
+    forecast_path: list[float] = Field(default_factory=list)
+    direction_prob: float | None = Field(default=None, ge=0.0, le=1.0)
+    quantiles: dict[str, float] = Field(default_factory=dict)
 
 
 class Forecast(BaseModel):
@@ -28,3 +31,7 @@ class Forecast(BaseModel):
     trend: Literal["up", "down", "flat"]
     horizon: int = Field(ge=1)
     model_ensemble: dict = Field(default_factory=dict)
+    forecast_path: list[float] = Field(default_factory=list)
+    direction_prob: float | None = Field(default=None, ge=0.0, le=1.0)
+    quantiles: dict[str, float] = Field(default_factory=dict)
+    model_health: dict[str, str] = Field(default_factory=dict)

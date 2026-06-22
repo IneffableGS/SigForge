@@ -31,6 +31,16 @@ class ReportRenderer:
             f"- 预测: {d.forecast_trend or '—'}"
             + (
                 f" ({d.forecast_return:+.2%})" if d.forecast_return is not None else ""
+            )
+            + (
+                f" · P(up) {d.direction_prob:.0%}"
+                if d.direction_prob is not None
+                else ""
+            )
+            + (
+                f" · 区间 [{d.forecast_quantile_low:.2f}, {d.forecast_quantile_high:.2f}]"
+                if d.forecast_quantile_low is not None and d.forecast_quantile_high is not None
+                else ""
             ),
             f"- 衍生品: funding {d.funding_rate or '—'} · OI {d.open_interest or '—'}"
             + (

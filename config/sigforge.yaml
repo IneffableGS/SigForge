@@ -26,3 +26,19 @@ defi_chains:
   - ethereum
   - solana
   - arbitrum
+
+forecast:
+  default_horizon: 12
+  models:
+    - heuristic
+    - structural
+    - kronos-small
+  kronos:
+    enabled: true
+    model_name: NeoQuasar/Kronos-small
+    tokenizer_name: NeoQuasar/Kronos-Tokenizer-base
+    device: cpu
+    max_context: 512
+  ensemble:
+    drop_fallback_duplicates: true
+    min_models: 1

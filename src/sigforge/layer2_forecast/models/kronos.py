@@ -36,6 +36,12 @@ class KronosForecastModel:
         if self._load_error is not None:
             return False
         try:
+            import os
+            import sys
+
+            repo = os.environ.get("KRONOS_REPO_PATH", "")
+            if repo and repo not in sys.path:
+                sys.path.insert(0, repo)
             import pandas as pd
             from model import Kronos, KronosPredictor, KronosTokenizer  # type: ignore
 

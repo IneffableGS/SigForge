@@ -47,6 +47,10 @@ class DataPerspective(BaseModel):
     hyperliquid_whale_alerts: int | None = None
     usd_strength_proxy: float | None = None
     treasury_10y_yield_pct: float | None = None
+    direction_prob: float | None = None
+    forecast_quantile_low: float | None = None
+    forecast_quantile_high: float | None = None
+    forecast_models: dict[str, str] = Field(default_factory=dict)
     market_type: str = "future"
     sparkline: str = ""
     data_quality: DataQualityReport

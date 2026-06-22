@@ -46,6 +46,12 @@ class HeuristicForecastModel:
 
         confidence = min(0.85, 0.4 + abs(forecast_return) * 10)
         risk_score = min(1.0, volatility * 5 + (0.2 if abs(forecast_return) > 0.05 else 0.0))
+        direction_prob = max(min(0.5 + forecast_return * 5, 0.95), 0.05)
+        step = forecast_return / max(horizon, 1)
+        forecast_path = [last * (1 + step * (i + 1)) for i in range(horizon)]
+        band = last * volatility * math.sqrt(horizon) if volatility else last * 0.01
+        p50 = last * (1 + forecast_return)
+        quantiles = {"p10": p50 - band, "p50": p50, "p90": p50 + band}
 
         return RawForecast(
             forecast_price=forecast_price,
@@ -56,5 +62,8 @@ class HeuristicForecastModel:
             trend=trend,
             horizon=horizon,
             model_id=self.model_id,
+            direction_prob=direction_prob,
+            forecast_path=forecast_path,
+            quantiles=quantiles,
             details={"last_close": last, "window": len(window)},
         )

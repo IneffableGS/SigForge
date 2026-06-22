@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import time
 from decimal import Decimal
 from typing import TYPE_CHECKING
 
@@ -12,12 +13,20 @@ from sigforge.layer2_forecast.schema import Forecast, RawForecast
 
 if TYPE_CHECKING:
     from sigforge.core.event_bus.protocol import EventBus
+    from sigforge.core.observability.metrics import Metrics
 
 
 class ForecastEngine:
-    def __init__(self, bus: EventBus | None = None) -> None:
+    def __init__(self, bus: EventBus | None = None, metrics: Metrics | None = None) -> None:
         self._models: dict[str, ForecastModel] = {}
         self._bus = bus
+        self._metrics = metrics
+        self._drop_fallback_duplicates = True
+        self._min_models = 1
+
+    def configure_ensemble(self, *, drop_fallback_duplicates: bool = True, min_models: int = 1) -> None:
+        self._drop_fallback_duplicates = drop_fallback_duplicates
+        self._min_models = max(1, min_models)
 
     def register(self, model: ForecastModel) -> None:
         self._models[model.model_id] = model
@@ -32,22 +41,38 @@ class ForecastEngine:
         trace_id: str | None = None,
         publish: bool = True,
     ) -> Forecast:
+        started = time.perf_counter()
         selected = models or list(self._models.keys())
         if not selected:
             raise ValueError("No forecast models registered")
 
         raws: list[RawForecast] = []
+        model_health: dict[str, str] = {}
         for model_id in selected:
             model = self._models.get(model_id)
             if model is None:
                 continue
-            raws.append(await model.predict(snapshot, horizon))
+            raw = await model.predict(snapshot, horizon)
+            if raw.details.get("fallback"):
+                model_health[model_id] = "fallback"
+            else:
+                model_health[model_id] = "ok"
+            raws.append(raw)
 
-        if not raws:
-            raise ValueError("No matching forecast models found")
+        raws = self._filter_raws(raws)
+        if len(raws) < self._min_models:
+            raise ValueError("Insufficient forecast models after filtering")
 
-        merged = self._ensemble(raws, symbol)
+        merged = self._ensemble(raws, symbol, model_health)
         trace = trace_id or new_trace_id()
+        elapsed_ms = (time.perf_counter() - started) * 1000
+
+        if self._metrics is not None:
+            self._metrics.observe("forecast_latency_ms", elapsed_ms, {"symbol": symbol.replace("/", "_")})
+            for mid, status in model_health.items():
+                self._metrics.inc("forecast_model_runs", {"model": mid, "status": status})
+            if any(s == "fallback" for s in model_health.values()):
+                self._metrics.inc("forecast_fallback_total", {"symbol": symbol.replace("/", "_")})
 
         if publish and self._bus is not None:
             await self._bus.publish(
@@ -61,7 +86,18 @@ class ForecastEngine:
 
         return merged
 
-    def _ensemble(self, raws: list[RawForecast], symbol: str) -> Forecast:
+    def _filter_raws(self, raws: list[RawForecast]) -> list[RawForecast]:
+        if not self._drop_fallback_duplicates:
+            return raws
+        filtered = [r for r in raws if not r.details.get("fallback")]
+        return filtered or raws
+
+    def _ensemble(
+        self,
+        raws: list[RawForecast],
+        symbol: str,
+        model_health: dict[str, str],
+    ) -> Forecast:
         if len(raws) == 1:
             raw = raws[0]
             return Forecast(
@@ -74,6 +110,10 @@ class ForecastEngine:
                 trend=raw.trend,
                 horizon=raw.horizon,
                 model_ensemble={raw.model_id: raw.model_dump(mode="json")},
+                forecast_path=raw.forecast_path,
+                direction_prob=raw.direction_prob,
+                quantiles=raw.quantiles,
+                model_health=model_health,
             )
 
         weights = [max(r.confidence, 0.01) for r in raws]
@@ -90,6 +130,26 @@ class ForecastEngine:
             trend_votes[raw.trend] += w
         trend = max(trend_votes, key=trend_votes.get)
 
+        dir_weighted = sum(
+            (r.direction_prob if r.direction_prob is not None else 0.5) * w
+            for r, w in zip(raws, weights)
+        )
+        direction_prob = dir_weighted / total_w if any(r.direction_prob is not None for r in raws) else None
+
+        path_len = max((len(r.forecast_path) for r in raws), default=0)
+        forecast_path: list[float] = []
+        if path_len:
+            for i in range(path_len):
+                vals = [r.forecast_path[i] for r in raws if len(r.forecast_path) > i]
+                if vals:
+                    forecast_path.append(sum(vals) / len(vals))
+
+        quantiles: dict[str, float] = {}
+        for key in ("p10", "p50", "p90"):
+            vals = [r.quantiles[key] for r in raws if key in r.quantiles]
+            if vals:
+                quantiles[key] = sum(vals) / len(vals)
+
         return Forecast(
             symbol=symbol,
             forecast_price=forecast_price,
@@ -100,4 +160,8 @@ class ForecastEngine:
             trend=trend,
             horizon=raws[0].horizon,
             model_ensemble={r.model_id: r.model_dump(mode="json") for r in raws},
+            forecast_path=forecast_path,
+            direction_prob=direction_prob,
+            quantiles=quantiles,
+            model_health=model_health,
         )

@@ -52,6 +52,13 @@ class TechnicalAgent:
         elif forecast and forecast.trend == "down":
             score -= 0.15
             evidence.append(f"Forecast trend down (return={forecast.forecast_return:.3f})")
+        if forecast and forecast.direction_prob is not None:
+            if forecast.direction_prob >= 0.6:
+                score += 0.1
+                evidence.append(f"Forecast P(up)={forecast.direction_prob:.0%}")
+            elif forecast.direction_prob <= 0.4:
+                score -= 0.1
+                evidence.append(f"Forecast P(up)={forecast.direction_prob:.0%}")
 
         bias, confidence = _score_to_bias(score)
         return AnalystReport(
