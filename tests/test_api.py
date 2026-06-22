@@ -8,7 +8,7 @@ from sigforge.application.factory import build_app
 
 
 def test_api_health_and_analyze(tmp_path):
-    qf_app = build_app("paper", data_dir=tmp_path / "data", with_execution=False)
+    qf_app = build_app("paper", data_dir=tmp_path / "data", with_execution=False, static_data=True)
     client = TestClient(create_app(qf_app))
 
     health = client.get("/health")
@@ -27,7 +27,7 @@ def test_api_health_and_analyze(tmp_path):
 
 
 def test_api_trade_endpoint(tmp_path):
-    qf_app = build_app("paper", data_dir=tmp_path / "data", with_execution=True)
+    qf_app = build_app("paper", data_dir=tmp_path / "data", with_execution=True, static_data=True)
     client = TestClient(create_app(qf_app))
 
     resp = client.post("/trade", json={"symbol": "BTC/USDT", "dry_run": True})

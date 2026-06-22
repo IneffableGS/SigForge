@@ -17,7 +17,11 @@ from sigforge.layer1_data.models import SnapshotQuery
 from sigforge.layer1_data.sources.funding import StaticFundingSource
 from sigforge.layer1_data.sources.ohlcv import StaticOHLCVSource
 from sigforge.layer1_data.sources.open_interest import StaticOpenInterestSource
-from sigforge.layer1_data.sources.registry import attach_cache, register_ccxt_sources
+from sigforge.layer1_data.sources.registry import (
+    attach_cache,
+    register_mainnet_analysis_sources,
+    register_market_data_sources,
+)
 from sigforge.layer1_data.sources.macro_market import StaticMacroSource
 from sigforge.layer1_data.sources.news import StaticNewsSource
 from sigforge.layer1_data.sources.onchain import StaticOnChainSource
@@ -60,6 +64,7 @@ class SigForgeApp:
     settings: SigForgeSettings | None = None
     env: EnvSettings | None = None
     signal_store: SignalStore | None = None
+    data_market_mode: str = "mainnet"
 
 
 def build_app(
@@ -99,9 +104,9 @@ def build_testnet_app(
 
     env = env or load_env_settings()
     settings = settings or load_sigforge_settings(config_dir)
-    if not env.is_configured:
+    if with_execution and not env.is_configured:
         raise ValueError(
-            "Testnet 模式需要配置 BINANCE_API_KEY 与 BINANCE_API_SECRET（.env 或环境变量）"
+            "Testnet 执行需要配置 BINANCE_API_KEY 与 BINANCE_API_SECRET（.env 或环境变量）"
         )
 
     center = ConfigCenter(config_dir)
@@ -111,7 +116,7 @@ def build_testnet_app(
 
     hub = MarketDataHub(bus=bus)
     attach_cache(hub, settings, str(data_dir / "sigforge_market_cache.db"))
-    register_ccxt_sources(hub, env, settings)
+    register_market_data_sources(hub, env, settings)
 
     forecast_engine, research_engine, decision, evolution, memory, metrics = _build_cognitive_stack(
         bus, config_dir, memory=InMemoryMemoryStore()
@@ -158,6 +163,7 @@ def build_testnet_app(
         settings=settings,
         env=env,
         signal_store=signal_store,
+        data_market_mode=settings.data_market_mode,
     )
 
 
@@ -182,25 +188,34 @@ def build_paper_app(
     balance_usdt: Decimal = Decimal("10000"),
     prices: dict[str, Decimal] | None = None,
     with_execution: bool = True,
+    static_data: bool = False,
+    settings: SigForgeSettings | None = None,
 ) -> SigForgeApp:
     config_dir = Path(config_dir)
     data_dir = Path(data_dir)
     data_dir.mkdir(parents=True, exist_ok=True)
 
+    settings = settings or load_sigforge_settings(config_dir)
     center = ConfigCenter(config_dir)
     limits = load_risk_limits(center)
     event_store = SQLiteEventStore(data_dir / "sigforge_events.db")
     bus = InProcessEventBus(store=event_store)
 
     hub = MarketDataHub(bus=bus)
-    bars = ohlcv_bars or _default_uptrend_bars()
-    hub.register(StaticOHLCVSource(bars))
-    hub.register(StaticSocialSource(fear_greed_index=28))
-    hub.register(StaticFundingSource(0.0001))
-    hub.register(StaticOpenInterestSource(2_000_000.0))
-    hub.register(StaticOnChainSource())
-    hub.register(StaticMacroSource())
-    hub.register(StaticNewsSource([]))
+    use_static = static_data or ohlcv_bars is not None
+    if use_static:
+        bars = ohlcv_bars or _default_uptrend_bars()
+        hub.register(StaticOHLCVSource(bars))
+        hub.register(StaticSocialSource(fear_greed_index=28))
+        hub.register(StaticFundingSource(0.0001))
+        hub.register(StaticOpenInterestSource(2_000_000.0))
+        hub.register(StaticOnChainSource())
+        hub.register(StaticMacroSource())
+        hub.register(StaticNewsSource([]))
+    else:
+        attach_cache(hub, settings, str(data_dir / "sigforge_market_cache.db"))
+        register_mainnet_analysis_sources(hub, settings)
+        bars = _default_uptrend_bars()
 
     memory = InMemoryMemoryStore()
     signal_store = SignalStore(data_dir / "sigforge_signals.db")
@@ -241,7 +256,9 @@ def build_paper_app(
         event_store=event_store,
         repository=repository,
         mode="paper",
+        settings=settings,
         signal_store=signal_store,
+        data_market_mode=settings.data_market_mode,
     )
 
 
@@ -291,6 +308,8 @@ class AnalyzeService:
             ),
             trace_id=trace,
         )
+        snapshot.metadata["data_market_mode"] = self._app.data_market_mode
+        snapshot.metadata["execution_mode"] = self._app.mode
         forecast = await self._app.forecast_engine.forecast(
             symbol,
             snapshot,

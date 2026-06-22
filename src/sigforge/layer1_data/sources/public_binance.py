@@ -17,7 +17,7 @@ _INTERVAL_MAP = {
 
 
 class PublicBinanceOHLCVSource:
-    """Unauthenticated Binance klines — secondary OHLCV fallback."""
+    """Unauthenticated Binance mainnet klines."""
 
     source_id = "binance_public_ohlcv"
     data_kind = DataKind.OHLCV
@@ -47,6 +47,49 @@ class PublicBinanceOHLCVSource:
             }
             for row in raw
         ]
+
+
+def _futures_symbol(symbol: str) -> str:
+    return symbol.replace("/", "").upper()
+
+
+class PublicBinanceFundingSource:
+    """Binance USDT-M mainnet funding rate (no API key)."""
+
+    source_id = "binance_public_funding"
+    data_kind = DataKind.FUNDING
+
+    def __init__(self, base_url: str = "https://fapi.binance.com") -> None:
+        self._base_url = base_url.rstrip("/")
+
+    async def fetch(self, query: DataQuery) -> dict[str, float]:
+        url = f"{self._base_url}/fapi/v1/premiumIndex"
+        params = {"symbol": _futures_symbol(query.symbol)}
+        async with httpx.AsyncClient(timeout=15.0) as client:
+            resp = await client.get(url, params=params)
+            resp.raise_for_status()
+            data = resp.json()
+        rate = data.get("lastFundingRate", 0.0)
+        return {"funding_rate": float(rate)}
+
+
+class PublicBinanceOpenInterestSource:
+    """Binance USDT-M mainnet open interest (no API key)."""
+
+    source_id = "binance_public_open_interest"
+    data_kind = DataKind.OPEN_INTEREST
+
+    def __init__(self, base_url: str = "https://fapi.binance.com") -> None:
+        self._base_url = base_url.rstrip("/")
+
+    async def fetch(self, query: DataQuery) -> dict[str, float]:
+        url = f"{self._base_url}/fapi/v1/openInterest"
+        params = {"symbol": _futures_symbol(query.symbol)}
+        async with httpx.AsyncClient(timeout=15.0) as client:
+            resp = await client.get(url, params=params)
+            resp.raise_for_status()
+            data = resp.json()
+        return {"open_interest": float(data.get("openInterest", 0.0))}
 
 
 class PublicBinanceNewsSource:

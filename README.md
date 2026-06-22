@@ -2,6 +2,8 @@
 
 Gated multi-agent crypto trading pipeline: market data → forecast → research → decision → execution, with hard risk controls and full event trace replay.
 
+**Data policy (Option A):** `analyze` / `brief` always use **mainnet** real market data. `trade --testnet` only affects order execution.
+
 > **Risk notice:** For research and education only. Live trading carries risk of loss.
 
 ## Install

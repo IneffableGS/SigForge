@@ -12,8 +12,7 @@ def main(argv: list[str] | None = None) -> int:
 
     analyze = sub.add_parser("analyze", help="Run L1→L4 analyze pipeline (no execution)")
     analyze.add_argument("symbol", default="BTC/USDT", nargs="?", help="Trading pair")
-    analyze.add_argument("--paper", action="store_true", help="Paper mode (default)")
-    analyze.add_argument("--testnet", action="store_true", help="Use Binance testnet + ccxt live data")
+    analyze.add_argument("--paper", action="store_true", help="Paper execution profile (data always mainnet)")
     analyze.add_argument("--json", action="store_true", help="JSON output")
     analyze.add_argument("--brief", action="store_true", help="One-line conclusion only")
     analyze.add_argument("--push", action="store_true", help="Push Markdown report to Feishu webhook")
@@ -21,7 +20,7 @@ def main(argv: list[str] | None = None) -> int:
     trade = sub.add_parser("trade", help="Run L1→L4 then submit TradeIntent to L5")
     trade.add_argument("symbol", default="BTC/USDT", nargs="?", help="Trading pair")
     trade.add_argument("--paper", action="store_true", help="Paper mode (default)")
-    trade.add_argument("--testnet", action="store_true", help="Use Binance testnet + ccxt live data")
+    trade.add_argument("--testnet", action="store_true", help="Execute on Binance testnet (analysis data stays mainnet)")
     trade.add_argument("--confirm", action="store_true", help="Auto-confirm pending approval")
     trade.add_argument("--dry-run", action="store_true", help="Risk pre-check only; no orders or approvals")
     trade.add_argument("--json", action="store_true", help="JSON output")
@@ -29,7 +28,6 @@ def main(argv: list[str] | None = None) -> int:
     brief = sub.add_parser("brief", help="Multi-symbol market brief (analysis only)")
     brief.add_argument("symbols", nargs="*", default=["BTC/USDT", "ETH/USDT"])
     brief.add_argument("--paper", action="store_true")
-    brief.add_argument("--testnet", action="store_true")
     brief.add_argument("--push", action="store_true", help="Push to Feishu webhook")
 
     backtest = sub.add_parser("backtest", help="Trend-rule backtest on paper/static OHLCV")
@@ -38,13 +36,11 @@ def main(argv: list[str] | None = None) -> int:
 
     outcomes = sub.add_parser("outcomes", help="Evaluate pending analysis signal outcomes")
     outcomes.add_argument("--paper", action="store_true")
-    outcomes.add_argument("--testnet", action="store_true")
     outcomes.add_argument("--json", action="store_true")
 
     leaderboard = sub.add_parser("leaderboard", help="Agent win-rate leaderboard by regime")
     leaderboard.add_argument("--regime", default=None)
     leaderboard.add_argument("--paper", action="store_true")
-    leaderboard.add_argument("--testnet", action="store_true")
 
     doctor = sub.add_parser("doctor", help="Check testnet API keys and ccxt data connectivity")
     doctor.add_argument("--testnet", action="store_true", default=True, help="Probe testnet (default)")
@@ -73,15 +69,23 @@ def _mode_from_args(args) -> str:
     return "testnet" if getattr(args, "testnet", False) else "paper"
 
 
+def _analysis_app():
+    """Analysis commands always use mainnet market data (Option A)."""
+    from sigforge.application.factory import build_app
+
+    return build_app("paper", with_execution=False)
+
+
 async def _cmd_analyze(args) -> int:
-    from sigforge.application.factory import AnalyzeService, build_app
+    from sigforge.application.factory import AnalyzeService
     from sigforge.layer4_decision.reports.renderer import ReportRenderer
     from sigforge.notifications.feishu import FeishuNotifier
 
-    mode = _mode_from_args(args)
-    app = build_app(mode, with_execution=False)
+    app = _analysis_app()
     service = AnalyzeService(app)
     result = await service.analyze(args.symbol)
+
+    mode = "paper"
 
     if args.json:
         _print_analyze_json(result, mode)
@@ -123,11 +127,9 @@ async def _cmd_trade(args) -> int:
 
 async def _cmd_brief(args) -> int:
     from sigforge.application.brief_service import BriefService
-    from sigforge.application.factory import build_app
     from sigforge.notifications.feishu import FeishuNotifier
 
-    mode = _mode_from_args(args)
-    app = build_app(mode, with_execution=False)
+    app = _analysis_app()
     text = await BriefService(app).brief(list(args.symbols))
     print(text)
     if args.push:
@@ -138,9 +140,8 @@ async def _cmd_brief(args) -> int:
 
 async def _cmd_backtest(args) -> int:
     from sigforge.application.backtest_service import BacktestService
-    from sigforge.application.factory import build_app
 
-    app = build_app("paper", with_execution=False)
+    app = _analysis_app()
     snapshot = await app.hub.get_snapshot(
         __import__("sigforge.layer1_data.models", fromlist=["SnapshotQuery"]).SnapshotQuery(
             symbol=args.symbol,
@@ -159,11 +160,9 @@ async def _cmd_backtest(args) -> int:
 
 
 async def _cmd_outcomes(args) -> int:
-    from sigforge.application.factory import build_app
     from sigforge.layer7_evolution.signal_outcome import SignalOutcomeService
 
-    mode = _mode_from_args(args)
-    app = build_app(mode, with_execution=False)
+    app = _analysis_app()
     if app.signal_store is None:
         print("signal store not configured")
         return 1
@@ -179,11 +178,9 @@ async def _cmd_outcomes(args) -> int:
 
 
 async def _cmd_leaderboard(args) -> int:
-    from sigforge.application.factory import build_app
     from sigforge.layer7_evolution.leaderboard import AgentLeaderboard
 
-    mode = _mode_from_args(args)
-    app = build_app(mode, with_execution=False)
+    app = _analysis_app()
     if app.signal_store is None:
         print("signal store not configured")
         return 1

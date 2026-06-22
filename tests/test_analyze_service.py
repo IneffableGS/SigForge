@@ -12,6 +12,7 @@ async def test_analyze_service_l1_l4_only(tmp_path):
     app = build_paper_app(
         data_dir=tmp_path / "data",
         with_execution=False,
+        static_data=True,
     )
     result = await AnalyzeService(app).analyze("BTC/USDT")
     assert result.trace_id
@@ -49,6 +50,7 @@ async def test_trade_service_l1_l5_paper_confirm(tmp_path):
         balance_usdt=Decimal("5000"),
         prices={"BTC/USDT": Decimal(str(bars[-1]["close"]))},
         with_execution=True,
+        static_data=True,
     )
     result = await TradeService(app).trade(
         "BTC/USDT",

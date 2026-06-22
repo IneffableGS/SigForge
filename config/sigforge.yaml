@@ -2,6 +2,8 @@
 exchange: binance
 testnet: true
 market_type: spot
+# Analysis always uses mainnet data (Option A); testnet is for trade execution only.
+data_market_mode: mainnet
 default_timeframe: 1h
 ohlcv_limit: 100
 data_cache_ttl_sec: 120

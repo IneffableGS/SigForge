@@ -2,6 +2,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from typing import Literal
+
 from pydantic import BaseModel, Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -12,6 +14,7 @@ class SigForgeSettings(BaseModel):
     exchange: str = "binance"
     testnet: bool = True
     market_type: str = "spot"
+    data_market_mode: Literal["mainnet", "testnet"] = "mainnet"
     default_timeframe: str = "1h"
     ohlcv_limit: int = Field(default=100, ge=10, le=1000)
     data_cache_ttl_sec: float = 60.0
