@@ -1,27 +1,47 @@
 trending:
-  technical: 0.30
-  fundamental: 0.15
-  sentiment: 0.15
-  macro: 0.15
-  onchain: 0.25
+  technical: 0.23
+  fundamental: 0.08
+  sentiment: 0.08
+  psychology: 0.10
+  school_livermore: 0.18
+  school_turtle: 0.14
+  school_mean_reversion: 0.04
+  school_macro: 0.04
+  macro: 0.05
+  onchain: 0.06
 
 ranging:
-  technical: 0.20
-  fundamental: 0.20
-  sentiment: 0.20
-  macro: 0.20
-  onchain: 0.20
+  technical: 0.12
+  fundamental: 0.08
+  sentiment: 0.08
+  psychology: 0.08
+  school_livermore: 0.04
+  school_turtle: 0.04
+  school_mean_reversion: 0.26
+  school_macro: 0.12
+  macro: 0.08
+  onchain: 0.10
 
 high_volatility:
-  technical: 0.15
-  fundamental: 0.10
-  sentiment: 0.25
-  macro: 0.20
-  onchain: 0.30
+  technical: 0.12
+  fundamental: 0.04
+  sentiment: 0.12
+  psychology: 0.22
+  school_livermore: 0.08
+  school_turtle: 0.08
+  school_mean_reversion: 0.08
+  school_macro: 0.08
+  macro: 0.08
+  onchain: 0.10
 
 event_risk:
-  technical: 0.10
-  fundamental: 0.10
-  sentiment: 0.40
-  macro: 0.25
-  onchain: 0.15
+  technical: 0.08
+  fundamental: 0.08
+  sentiment: 0.28
+  psychology: 0.20
+  school_livermore: 0.04
+  school_turtle: 0.04
+  school_mean_reversion: 0.04
+  school_macro: 0.04
+  macro: 0.10
+  onchain: 0.10

@@ -141,6 +141,47 @@ class MacroAgent:
         )
 
 
+class PsychologyAgent:
+    agent_id = "psychology"
+
+    def analyze(self, snapshot: MarketSnapshot) -> AnalystReport:
+        ohlcv = ohlcv_bars_to_dicts(snapshot.ohlcv)
+        indicators = compute_indicators(ohlcv)
+        volatility = indicators.get("volatility") or 0.0
+        rsi = indicators.get("rsi") or 50.0
+        evidence: list[str] = []
+
+        if volatility > 0.03:
+            state = "high_volatility"
+            bias, confidence = "neutral", 0.6
+            thesis = "波动率偏高，避免追涨杀跌"
+            evidence.append(f"14 期平均波动率 {volatility:.2%}")
+        elif rsi > 70 and volatility > 0.02:
+            state = "fomo"
+            bias, confidence = "short", 0.6
+            thesis = "RSI 偏高且波动放大，存在 FOMO 风险"
+            evidence.append(f"RSI={rsi:.1f}, 波动率={volatility:.2%}")
+        elif rsi < 30:
+            state = "panic"
+            bias, confidence = "long", 0.55
+            thesis = "超卖区域，恐慌情绪可能接近尾声"
+            evidence.append(f"RSI 超卖 ({rsi:.1f})")
+        else:
+            state = "normal"
+            bias, confidence = "neutral", 0.45
+            thesis = "市场心理层面未见极端行为"
+            evidence.append("波动率与 RSI 处于正常区间")
+
+        return AnalystReport(
+            agent_id=self.agent_id,
+            bias=bias,
+            confidence=confidence,
+            thesis=thesis,
+            evidence=evidence,
+            metadata={"psychology_state": state, "volatility": volatility},
+        )
+
+
 class OnChainAgent:
     agent_id = "onchain"
 

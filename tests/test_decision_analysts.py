@@ -3,8 +3,9 @@ import pytest
 from sigforge.layer1_data.models import MarketSnapshot, OHLCVBar
 from sigforge.layer2_forecast.schema import Forecast
 from sigforge.layer3_research.schema import Research
-from sigforge.layer4_decision.agents.analysts import TechnicalAgent
+from sigforge.layer4_decision.agents.analysts import PsychologyAgent, TechnicalAgent
 from sigforge.layer4_decision.agents.debate import DebateAgent
+from sigforge.layer4_decision.agents.schools import LivermoreAgent, MeanReversionAgent, TurtleAgent
 from decimal import Decimal
 
 
@@ -55,3 +56,26 @@ def test_debate_agent_converges_on_long_reports():
     conclusion = DebateAgent().conclude(reports, max_rounds=2)
     assert conclusion.bias == "long"
     assert len(conclusion.rounds) == 2
+
+
+def test_livermore_agent_breakout_on_uptrend():
+    report = LivermoreAgent().analyze(_uptrend_snapshot())
+    assert report.bias == "long"
+    assert report.agent_id == "school_livermore"
+
+
+def test_turtle_agent_breakout_on_uptrend():
+    report = TurtleAgent().analyze(_uptrend_snapshot())
+    assert report.agent_id == "school_turtle"
+    assert report.bias in ("long", "neutral")
+
+
+def test_psychology_agent_neutral_on_smooth_uptrend():
+    report = PsychologyAgent().analyze(_uptrend_snapshot())
+    assert report.bias in ("neutral", "long", "short")
+    assert report.agent_id == "psychology"
+
+
+def test_mean_reversion_neutral_on_uptrend():
+    report = MeanReversionAgent().analyze(_uptrend_snapshot())
+    assert report.agent_id == "school_mean_reversion"

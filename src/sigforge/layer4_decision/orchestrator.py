@@ -9,8 +9,15 @@ from sigforge.layer4_decision.agents.analysts import (
     FundamentalAgent,
     MacroAgent,
     OnChainAgent,
+    PsychologyAgent,
     SentimentAgent,
     TechnicalAgent,
+)
+from sigforge.layer4_decision.agents.schools import (
+    LivermoreAgent,
+    MeanReversionAgent,
+    SchoolMacroAgent,
+    TurtleAgent,
 )
 from sigforge.layer4_decision.agents.debate import DebateAgent
 from sigforge.layer4_decision.agents.portfolio_manager import PortfolioManagerAgent
@@ -47,8 +54,13 @@ class DecisionOrchestrator:
         self._technical = TechnicalAgent()
         self._fundamental = FundamentalAgent()
         self._sentiment = SentimentAgent()
+        self._psychology = PsychologyAgent()
         self._macro = MacroAgent()
         self._onchain = OnChainAgent()
+        self._livermore = LivermoreAgent()
+        self._turtle = TurtleAgent()
+        self._mean_reversion = MeanReversionAgent()
+        self._school_macro = SchoolMacroAgent()
         self._debate = DebateAgent()
         self._risk = RiskAgent()
         self._pm = PortfolioManagerAgent()
@@ -73,8 +85,13 @@ class DecisionOrchestrator:
             self._technical.analyze(snapshot, forecast),
             self._fundamental.analyze(snapshot, research),
             self._sentiment.analyze(research),
+            self._psychology.analyze(snapshot),
             self._macro.analyze(snapshot, research),
             self._onchain.analyze(snapshot),
+            self._livermore.analyze(snapshot),
+            self._turtle.analyze(snapshot),
+            self._mean_reversion.analyze(snapshot),
+            self._school_macro.analyze(snapshot),
         ]
         regime = detect_regime(snapshot, reports)
 

@@ -30,6 +30,10 @@ def compute_indicators(ohlcv: list[dict]) -> dict:
         axis=1,
     ).max(axis=1)
     atr = tr.rolling(14).mean()
+    bb_mid = close.rolling(20).mean()
+    bb_std = close.rolling(20).std()
+    bb_upper = bb_mid + 2 * bb_std
+    bb_lower = bb_mid - 2 * bb_std
     volatility = ((high - low) / close).rolling(14).mean()
     latest = frame.iloc[-1]
     return {
@@ -38,6 +42,9 @@ def compute_indicators(ohlcv: list[dict]) -> dict:
         "ma50": float(ma50.iloc[-1]) if pd.notna(ma50.iloc[-1]) else None,
         "rsi": float(rsi.iloc[-1]) if pd.notna(rsi.iloc[-1]) else None,
         "atr": float(atr.iloc[-1]) if pd.notna(atr.iloc[-1]) else None,
+        "bb_upper": float(bb_upper.iloc[-1]) if pd.notna(bb_upper.iloc[-1]) else None,
+        "bb_lower": float(bb_lower.iloc[-1]) if pd.notna(bb_lower.iloc[-1]) else None,
+        "bb_mid": float(bb_mid.iloc[-1]) if pd.notna(bb_mid.iloc[-1]) else None,
         "volatility": float(volatility.iloc[-1]) if pd.notna(volatility.iloc[-1]) else None,
         "high_20": float(high.tail(20).max()),
         "low_20": float(low.tail(20).min()),
