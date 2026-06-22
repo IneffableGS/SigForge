@@ -3,6 +3,7 @@ import pytest
 from decimal import Decimal
 
 from sigforge.application.factory import AnalyzeService, build_paper_app
+from sigforge.application.trade_service import TradeService
 from sigforge.core.events.catalog import EventType
 
 
@@ -17,6 +18,8 @@ async def test_analyze_service_l1_l4_only(tmp_path):
     assert result.forecast.symbol == "BTC/USDT"
     assert result.research.symbol == "BTC/USDT"
     assert result.event_count >= 8
+    assert result.report is not None
+    assert result.report.core_conclusion.one_liner
     replayed = await app.bus.replay(result.trace_id)
     types = {e.event_type for e in replayed}
     assert EventType.MARKET_DATA in types
@@ -25,7 +28,7 @@ async def test_analyze_service_l1_l4_only(tmp_path):
 
 
 @pytest.mark.asyncio
-async def test_analyze_service_l1_l5_paper_execute_confirm(tmp_path):
+async def test_trade_service_l1_l5_paper_confirm(tmp_path):
     bars = []
     price = 100.0
     for i in range(60):
@@ -47,10 +50,8 @@ async def test_analyze_service_l1_l5_paper_execute_confirm(tmp_path):
         prices={"BTC/USDT": Decimal(str(bars[-1]["close"]))},
         with_execution=True,
     )
-    service = AnalyzeService(app)
-    result = await service.analyze(
+    result = await TradeService(app).trade(
         "BTC/USDT",
-        execute=True,
         auto_confirm=True,
     )
 

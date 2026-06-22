@@ -20,17 +20,22 @@ copy .env.example .env
 
 ```powershell
 sig-forge doctor BTC/USDT
-sig-forge analyze BTC/USDT
-sig-forge analyze BTC/USDT --testnet
-sig-forge analyze BTC/USDT --testnet --execute --confirm
+sig-forge analyze BTC/USDT              # Markdown 决策仪表盘（默认）
+sig-forge analyze BTC/USDT --brief      # 一行结论
+sig-forge analyze BTC/USDT --push       # 推送到飞书 Webhook
+sig-forge brief BTC/USDT ETH/USDT       # 市场简报
+sig-forge trade BTC/USDT --confirm      # L1→L5 门控执行
+sig-forge backtest BTC/USDT             # 趋势规则回测
+sig-forge outcomes                      # 评估历史信号准确率
+sig-forge leaderboard                   # Agent 胜率榜
 ```
 
 ## HTTP API
 
 ```powershell
 uvicorn sigforge.api.app:app --reload
-# GET  /health  /metrics
-# POST /analyze  {"mode":"paper|testnet","symbol":"BTC/USDT",...}
+# GET  /health  /metrics  /leaderboard
+# POST /analyze  /trade  /brief  /backtest  /outcomes/evaluate
 ```
 
 ## Configuration

@@ -10,13 +10,41 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="sig-forge", description="SigForge — gated multi-agent trade intent CLI")
     sub = parser.add_subparsers(dest="command", required=True)
 
-    analyze = sub.add_parser("analyze", help="Run L1→L4 analyze pipeline")
+    analyze = sub.add_parser("analyze", help="Run L1→L4 analyze pipeline (no execution)")
     analyze.add_argument("symbol", default="BTC/USDT", nargs="?", help="Trading pair")
     analyze.add_argument("--paper", action="store_true", help="Paper mode (default)")
     analyze.add_argument("--testnet", action="store_true", help="Use Binance testnet + ccxt live data")
-    analyze.add_argument("--execute", action="store_true", help="Submit TradeIntent to L5")
-    analyze.add_argument("--confirm", action="store_true", help="Auto-confirm pending approval")
     analyze.add_argument("--json", action="store_true", help="JSON output")
+    analyze.add_argument("--brief", action="store_true", help="One-line conclusion only")
+    analyze.add_argument("--push", action="store_true", help="Push Markdown report to Feishu webhook")
+
+    trade = sub.add_parser("trade", help="Run L1→L4 then submit TradeIntent to L5")
+    trade.add_argument("symbol", default="BTC/USDT", nargs="?", help="Trading pair")
+    trade.add_argument("--paper", action="store_true", help="Paper mode (default)")
+    trade.add_argument("--testnet", action="store_true", help="Use Binance testnet + ccxt live data")
+    trade.add_argument("--confirm", action="store_true", help="Auto-confirm pending approval")
+    trade.add_argument("--dry-run", action="store_true", help="Risk pre-check only; no orders or approvals")
+    trade.add_argument("--json", action="store_true", help="JSON output")
+
+    brief = sub.add_parser("brief", help="Multi-symbol market brief (analysis only)")
+    brief.add_argument("symbols", nargs="*", default=["BTC/USDT", "ETH/USDT"])
+    brief.add_argument("--paper", action="store_true")
+    brief.add_argument("--testnet", action="store_true")
+    brief.add_argument("--push", action="store_true", help="Push to Feishu webhook")
+
+    backtest = sub.add_parser("backtest", help="Trend-rule backtest on paper/static OHLCV")
+    backtest.add_argument("symbol", default="BTC/USDT", nargs="?")
+    backtest.add_argument("--json", action="store_true")
+
+    outcomes = sub.add_parser("outcomes", help="Evaluate pending analysis signal outcomes")
+    outcomes.add_argument("--paper", action="store_true")
+    outcomes.add_argument("--testnet", action="store_true")
+    outcomes.add_argument("--json", action="store_true")
+
+    leaderboard = sub.add_parser("leaderboard", help="Agent win-rate leaderboard by regime")
+    leaderboard.add_argument("--regime", default=None)
+    leaderboard.add_argument("--paper", action="store_true")
+    leaderboard.add_argument("--testnet", action="store_true")
 
     doctor = sub.add_parser("doctor", help="Check testnet API keys and ccxt data connectivity")
     doctor.add_argument("--testnet", action="store_true", default=True, help="Probe testnet (default)")
@@ -26,23 +54,141 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     if args.command == "analyze":
         return asyncio.run(_cmd_analyze(args))
+    if args.command == "trade":
+        return asyncio.run(_cmd_trade(args))
+    if args.command == "brief":
+        return asyncio.run(_cmd_brief(args))
+    if args.command == "backtest":
+        return asyncio.run(_cmd_backtest(args))
+    if args.command == "outcomes":
+        return asyncio.run(_cmd_outcomes(args))
+    if args.command == "leaderboard":
+        return asyncio.run(_cmd_leaderboard(args))
     if args.command == "doctor":
         return asyncio.run(_cmd_doctor(args))
     return 1
 
 
+def _mode_from_args(args) -> str:
+    return "testnet" if getattr(args, "testnet", False) else "paper"
+
+
 async def _cmd_analyze(args) -> int:
     from sigforge.application.factory import AnalyzeService, build_app
+    from sigforge.layer4_decision.reports.renderer import ReportRenderer
+    from sigforge.notifications.feishu import FeishuNotifier
 
-    mode = "testnet" if args.testnet else "paper"
-    app = build_app(mode, with_execution=args.execute)
+    mode = _mode_from_args(args)
+    app = build_app(mode, with_execution=False)
     service = AnalyzeService(app)
-    result = await service.analyze(
+    result = await service.analyze(args.symbol)
+
+    if args.json:
+        _print_analyze_json(result, mode)
+    elif args.brief:
+        if result.report:
+            c = result.report.core_conclusion
+            print(f"{result.symbol}: {c.bias} / {c.trend} ({c.confidence:.0%}) — {c.one_liner}")
+        else:
+            print(f"{result.symbol}: no report")
+    elif result.report:
+        md = ReportRenderer.render_markdown(result.report)
+        print(md)
+    else:
+        _print_analyze_result(result, mode)
+
+    if args.push and result.report:
+        notifier = FeishuNotifier()
+        push = notifier.send_report(result.report, ReportRenderer.render_markdown(result.report))
+        if not args.json and not args.brief:
+            print(f"\n---\nFeishu push: {push}")
+    return 0
+
+
+async def _cmd_trade(args) -> int:
+    from sigforge.application.factory import build_app
+    from sigforge.application.trade_service import TradeService
+
+    mode = _mode_from_args(args)
+    app = build_app(mode, with_execution=True)
+    service = TradeService(app)
+    result = await service.trade(
         args.symbol,
-        execute=args.execute,
         auto_confirm=args.confirm,
+        dry_run=args.dry_run,
     )
-    _print_analyze_result(result, args.json, mode)
+    _print_trade_result(result, args.json, mode)
+    return 0
+
+
+async def _cmd_brief(args) -> int:
+    from sigforge.application.brief_service import BriefService
+    from sigforge.application.factory import build_app
+    from sigforge.notifications.feishu import FeishuNotifier
+
+    mode = _mode_from_args(args)
+    app = build_app(mode, with_execution=False)
+    text = await BriefService(app).brief(list(args.symbols))
+    print(text)
+    if args.push:
+        push = FeishuNotifier().send_text(text)
+        print(f"\nFeishu push: {push}")
+    return 0
+
+
+async def _cmd_backtest(args) -> int:
+    from sigforge.application.backtest_service import BacktestService
+    from sigforge.application.factory import build_app
+
+    app = build_app("paper", with_execution=False)
+    snapshot = await app.hub.get_snapshot(
+        __import__("sigforge.layer1_data.models", fromlist=["SnapshotQuery"]).SnapshotQuery(
+            symbol=args.symbol,
+        ),
+        publish=False,
+    )
+    result = BacktestService().run(snapshot.ohlcv, symbol=args.symbol)
+    if args.json:
+        print(json.dumps(result.__dict__, ensure_ascii=False, indent=2))
+    else:
+        print(
+            f"backtest {result.symbol}: signals={result.signals} win_rate={result.win_rate:.1%} "
+            f"avg_return={result.avg_return_pct:+.2f}% — {result.notes}"
+        )
+    return 0
+
+
+async def _cmd_outcomes(args) -> int:
+    from sigforge.application.factory import build_app
+    from sigforge.layer7_evolution.signal_outcome import SignalOutcomeService
+
+    mode = _mode_from_args(args)
+    app = build_app(mode, with_execution=False)
+    if app.signal_store is None:
+        print("signal store not configured")
+        return 1
+    svc = SignalOutcomeService(app.signal_store)
+    results = await svc.evaluate_pending(app.hub)
+    summary = app.signal_store.accuracy_summary()
+    if args.json:
+        print(json.dumps({"results": results, "summary": summary}, ensure_ascii=False, indent=2))
+    else:
+        print(f"evaluated {len(results)} pending signals")
+        print(f"overall accuracy: {summary['accuracy']:.1%} ({summary['correct']}/{summary['total_evaluated']})")
+    return 0
+
+
+async def _cmd_leaderboard(args) -> int:
+    from sigforge.application.factory import build_app
+    from sigforge.layer7_evolution.leaderboard import AgentLeaderboard
+
+    mode = _mode_from_args(args)
+    app = build_app(mode, with_execution=False)
+    if app.signal_store is None:
+        print("signal store not configured")
+        return 1
+    lb = AgentLeaderboard(app.signal_store.db_path)
+    print(lb.render_markdown(args.regime))
     return 0
 
 
@@ -63,7 +209,32 @@ async def _cmd_doctor(args) -> int:
     return 0 if report.get("ok") else 1
 
 
-def _print_analyze_result(result, as_json: bool, mode: str) -> None:
+def _print_analyze_json(result, mode: str) -> None:
+    payload = {
+        "mode": mode,
+        "trace_id": result.trace_id,
+        "symbol": result.symbol,
+        "regime": result.regime,
+        "decision_action": result.decision.action if result.decision else None,
+        "intent_type": result.intent.intent_type.value if result.intent else None,
+        "event_count": result.event_count,
+        "reasoning_steps": result.reasoning_steps,
+    }
+    if result.report:
+        payload["report"] = result.report.model_dump(mode="json")
+    print(json.dumps(payload, ensure_ascii=False, indent=2))
+
+
+def _print_analyze_result(result, mode: str) -> None:
+    print(f"mode={mode} trace_id={result.trace_id}")
+    print(f"regime={result.regime} events={result.event_count} steps={result.reasoning_steps}")
+    if result.decision:
+        print(f"decision={result.decision.action} confidence={result.decision.confidence:.2f}")
+    if result.intent:
+        print(f"intent={result.intent.intent_type.value} (analysis only — use `sig-forge trade` to execute)")
+
+
+def _print_trade_result(result, as_json: bool, mode: str) -> None:
     if as_json:
         payload = {
             "mode": mode,
@@ -79,12 +250,7 @@ def _print_analyze_result(result, as_json: bool, mode: str) -> None:
         }
         print(json.dumps(payload, ensure_ascii=False, indent=2))
     else:
-        print(f"mode={mode} trace_id={result.trace_id}")
-        print(f"regime={result.regime} events={result.event_count} steps={result.reasoning_steps}")
-        if result.decision:
-            print(f"decision={result.decision.action} confidence={result.decision.confidence:.2f}")
-        if result.intent:
-            print(f"intent={result.intent.intent_type.value}")
+        _print_analyze_result(result, mode)
         if result.message:
             print(f"execution: {result.message}")
         if result.order:

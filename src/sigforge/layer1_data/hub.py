@@ -15,7 +15,8 @@ from sigforge.layer1_data.models import (
     OHLCVBar,
     SnapshotQuery,
 )
-from sigforge.layer1_data.sources.base import DataSource
+from sigforge.layer1_data.quality import assess_data_quality
+from sigforge.layer1_data.sources.fallback import FallbackDataSource
 
 if TYPE_CHECKING:
     from sigforge.core.event_bus.protocol import EventBus
@@ -51,7 +52,12 @@ class MarketDataHub:
         payload = await source.fetch(query)
         self._cache.set(query, payload)
         latency_ms = (time.perf_counter() - started) * 1000
-        meta = {"cache_hit": False, "latency_ms": latency_ms, "source": source.source_id}
+        source_name = source.source_id
+        if isinstance(source, FallbackDataSource):
+            source_name = source.last_source_id or source.source_id
+        meta = {"cache_hit": False, "latency_ms": latency_ms, "source": source_name}
+        if isinstance(source, FallbackDataSource) and source.last_errors:
+            meta["fallback_errors"] = source.last_errors
         return payload, meta
 
     async def get_snapshot(
@@ -138,6 +144,8 @@ class MarketDataHub:
             macro=macro,
             metadata={"sources": sources_meta, "trace_id": trace},
         )
+        quality = assess_data_quality(snapshot)
+        snapshot.metadata["data_quality"] = quality.model_dump(mode="json")
 
         if publish and self._bus is not None:
             await self._bus.publish(

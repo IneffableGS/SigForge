@@ -6,7 +6,6 @@ from pathlib import Path
 from typing import Literal
 
 from sigforge.application.execution_handler import ExecutionIntentHandler
-from sigforge.application.outcome import publish_outcome
 from sigforge.application.schema import AnalyzeResult
 from sigforge.core.config.center import ConfigCenter
 from sigforge.core.config.settings import EnvSettings, SigForgeSettings, load_env_settings, load_sigforge_settings
@@ -19,12 +18,17 @@ from sigforge.layer1_data.sources.funding import StaticFundingSource
 from sigforge.layer1_data.sources.ohlcv import StaticOHLCVSource
 from sigforge.layer1_data.sources.open_interest import StaticOpenInterestSource
 from sigforge.layer1_data.sources.registry import attach_cache, register_ccxt_sources
+from sigforge.layer1_data.sources.macro_market import StaticMacroSource
+from sigforge.layer1_data.sources.news import StaticNewsSource
+from sigforge.layer1_data.sources.onchain import StaticOnChainSource
 from sigforge.layer1_data.sources.social import StaticSocialSource
 from sigforge.layer2_forecast.engine import ForecastEngine
 from sigforge.layer2_forecast.models.heuristic import HeuristicForecastModel
+from sigforge.layer2_forecast.models.kronos import KronosForecastModel
 from sigforge.layer3_research.engine import ResearchEngine
-from sigforge.layer3_research.plugins.rule_based import RuleBasedCognitionPlugin
+from sigforge.layer3_research.plugins.crypto_sentiment import HybridCognitionStack
 from sigforge.layer4_decision.orchestrator import DecisionOrchestrator
+from sigforge.layer4_decision.reports.builder import ReportBuilder
 from sigforge.layer5_execution.exchange.binance import BinanceExchange
 from sigforge.layer5_execution.exchange.fake import FakeExchange
 from sigforge.layer5_execution.pipeline import ExecutionPipeline
@@ -33,6 +37,7 @@ from sigforge.layer6_memory.chroma_store import InMemoryMemoryStore
 from sigforge.layer7_evolution.service import EvolutionService
 from sigforge.persistence.event_store import SQLiteEventStore
 from sigforge.persistence.repository import Repository
+from sigforge.persistence.signal_store import SignalStore
 
 ExecutionMode = Literal["paper", "testnet"]
 
@@ -54,6 +59,7 @@ class SigForgeApp:
     mode: ExecutionMode = "paper"
     settings: SigForgeSettings | None = None
     env: EnvSettings | None = None
+    signal_store: SignalStore | None = None
 
 
 def build_app(
@@ -133,6 +139,8 @@ def build_testnet_app(
         intent_handler = ExecutionIntentHandler(pipeline)
         intent_handler.register(bus)
 
+    signal_store = SignalStore(data_dir / "sigforge_signals.db")
+
     return SigForgeApp(
         bus=bus,
         hub=hub,
@@ -149,14 +157,16 @@ def build_testnet_app(
         mode="testnet",
         settings=settings,
         env=env,
+        signal_store=signal_store,
     )
 
 
 def _build_cognitive_stack(bus, config_dir, memory: InMemoryMemoryStore):
     forecast_engine = ForecastEngine(bus=bus)
     forecast_engine.register(HeuristicForecastModel())
+    forecast_engine.register(KronosForecastModel())
     research_engine = ResearchEngine(bus=bus, memory=memory)
-    research_engine.register(RuleBasedCognitionPlugin())
+    research_engine.register(HybridCognitionStack())
     decision = DecisionOrchestrator(bus=bus, memory=memory)
     evolution = EvolutionService(bus=bus, memory=memory, config_dir=config_dir)
     evolution.register(bus)
@@ -188,8 +198,12 @@ def build_paper_app(
     hub.register(StaticSocialSource(fear_greed_index=28))
     hub.register(StaticFundingSource(0.0001))
     hub.register(StaticOpenInterestSource(2_000_000.0))
+    hub.register(StaticOnChainSource())
+    hub.register(StaticMacroSource())
+    hub.register(StaticNewsSource([]))
 
     memory = InMemoryMemoryStore()
+    signal_store = SignalStore(data_dir / "sigforge_signals.db")
     forecast_engine, research_engine, decision, evolution, memory, metrics = _build_cognitive_stack(
         bus, config_dir, memory=memory
     )
@@ -227,6 +241,7 @@ def build_paper_app(
         event_store=event_store,
         repository=repository,
         mode="paper",
+        signal_store=signal_store,
     )
 
 
@@ -258,8 +273,6 @@ class AnalyzeService:
         *,
         trace_id: str | None = None,
         has_position: bool = False,
-        execute: bool = False,
-        auto_confirm: bool = False,
         horizon: int = 6,
     ) -> AnalyzeResult:
         trace = trace_id or new_trace_id()
@@ -295,28 +308,22 @@ class AnalyzeService:
             publish=True,
         )
 
-        proposal = None
-        order = None
-        message = ""
-        if execute and intent and self._app.intent_handler:
-            proposal = self._app.intent_handler.last_proposal
-            if proposal is None:
-                message = "未收到 TRADE_INTENT 执行提案"
-            elif not proposal.risk_passed:
-                message = proposal.message or "风控拒绝"
-            elif proposal.approval and auto_confirm:
-                order = self._app.pipeline.confirm_and_execute(
-                    proposal.approval.approval_id,
-                    trace_id=trace,
-                )
-                message = order.message
-                if order.success and intent:
-                    await publish_outcome(self._app.bus, trace, intent, order)
-            elif proposal.approval:
-                message = proposal.message or "等待人工确认"
-            elif proposal.auto_result:
-                order = proposal.auto_result
-                message = proposal.message
+        report = ReportBuilder.build(trace_id=trace, state=state, intent=intent)
+        if self._app.signal_store and snapshot.ohlcv:
+            votes = {
+                r.agent_id: {"bias": r.bias, "confidence": r.confidence}
+                for r in state.get("analyst_reports") or []
+            }
+            self._app.signal_store.record(
+                trace_id=trace,
+                symbol=symbol,
+                regime=state.get("regime", ""),
+                bias=report.core_conclusion.bias,
+                confidence=report.core_conclusion.confidence,
+                price_at_signal=snapshot.ohlcv[-1].close,
+                agent_votes=votes,
+                horizon_bars=horizon,
+            )
 
         events = await self._app.bus.replay(trace)
         decision = state.get("decision")
@@ -330,10 +337,9 @@ class AnalyzeService:
             research=research,
             decision=decision,
             intent=intent,
-            proposal=proposal,
-            order=order,
             regime=state.get("regime", ""),
             reasoning_steps=len(reasoning),
-            message=message,
             event_count=len(events),
+            report=report,
+            state=state,
         )

@@ -23,3 +23,15 @@ def test_api_health_and_analyze(tmp_path):
     body = resp.json()
     assert body["trace_id"]
     assert body["event_count"] >= 8
+    assert "message" not in body
+
+
+def test_api_trade_endpoint(tmp_path):
+    qf_app = build_app("paper", data_dir=tmp_path / "data", with_execution=True)
+    client = TestClient(create_app(qf_app))
+
+    resp = client.post("/trade", json={"symbol": "BTC/USDT", "dry_run": True})
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["trace_id"]
+    assert "message" in body
