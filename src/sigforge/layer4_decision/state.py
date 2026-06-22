@@ -1,0 +1,28 @@
+from __future__ import annotations
+
+from typing import TypedDict
+
+from sigforge.layer2_forecast.schema import Forecast
+from sigforge.layer3_research.schema import Research
+from sigforge.layer4_decision.schema import (
+    AnalystReport,
+    DebateConclusion,
+    RiskAssessment,
+    TradeDecision,
+)
+from sigforge.layer1_data.models import MarketSnapshot
+
+
+class DecisionState(TypedDict, total=False):
+    trace_id: str
+    symbol: str
+    snapshot: MarketSnapshot
+    forecast: Forecast | None
+    research: Research | None
+    regime: str
+    analyst_reports: list[AnalystReport]
+    debate: DebateConclusion | None
+    risk: RiskAssessment | None
+    decision: TradeDecision | None
+    reasoning_chain: list
+    errors: list[str]

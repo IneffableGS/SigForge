@@ -1,0 +1,12 @@
+# Example config for the sigforge foundation. Copy/extend per environment.
+exchange: binance
+testnet: true
+symbols:
+  - BTC/USDT
+  - ETH/USDT
+timeframes:
+  - 1h
+  - 4h
+default_timeframe: 1h
+max_leverage: 3
+event_store_path: data/sigforge_events.db

@@ -1,0 +1,33 @@
+import pytest
+
+from sigforge.core.config.settings import EnvSettings, SigForgeSettings
+from sigforge.layer1_data.hub import MarketDataHub
+from sigforge.layer1_data.models import SnapshotQuery
+from sigforge.layer1_data.sources.registry import register_ccxt_sources
+
+
+class _MockSpot:
+    def fetch_ohlcv(self, symbol, timeframe, since=None, limit=100):
+        return [[1_700_000_000_000, 100.0, 105.0, 99.0, 103.0, 12.0]]
+
+
+class _MockFuture:
+    def fetch_funding_rate(self, symbol):
+        return {"fundingRate": 0.00025}
+
+    def fetch_open_interest(self, symbol):
+        return {"openInterestAmount": 500000.0}
+
+
+@pytest.mark.asyncio
+async def test_register_ccxt_sources_fetches_snapshot():
+    hub = MarketDataHub()
+    env = EnvSettings(api_key="key", api_secret="secret", testnet=True)
+    settings = SigForgeSettings(testnet=True)
+    register_ccxt_sources(hub, env, settings, spot_client=_MockSpot(), future_client=_MockFuture())
+
+    snapshot = await hub.get_snapshot(SnapshotQuery(symbol="BTC/USDT"), publish=False)
+    assert len(snapshot.ohlcv) == 1
+    assert snapshot.funding_rate == 0.00025
+    assert snapshot.open_interest == 500000.0
+    assert snapshot.fear_greed_index is not None

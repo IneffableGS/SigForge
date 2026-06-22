@@ -1,0 +1,50 @@
+from __future__ import annotations
+
+from pathlib import Path
+
+from pydantic import BaseModel, Field
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+from sigforge.core.config.center import ConfigCenter
+
+
+class SigForgeSettings(BaseModel):
+    exchange: str = "binance"
+    testnet: bool = True
+    market_type: str = "spot"
+    default_timeframe: str = "1h"
+    ohlcv_limit: int = Field(default=100, ge=10, le=1000)
+    data_cache_ttl_sec: float = 60.0
+    live_capital_min_usdt: float = 100.0
+    live_capital_max_usdt: float = 50000.0
+    symbols: list[str] = Field(default_factory=lambda: ["BTC/USDT"])
+    news_feeds: list[str] = Field(default_factory=list)
+
+
+class EnvSettings(BaseSettings):
+    model_config = SettingsConfigDict(
+        env_file=".env",
+        env_prefix="BINANCE_",
+        extra="ignore",
+    )
+
+    api_key: str = ""
+    api_secret: str = ""
+    testnet: bool = True
+
+    @property
+    def is_configured(self) -> bool:
+        return bool(self.api_key and self.api_secret)
+
+
+def load_sigforge_settings(
+    config_dir: str | Path = "config",
+    profile: str = "sigforge",
+) -> SigForgeSettings:
+    center = ConfigCenter(config_dir)
+    raw = center.load(profile)
+    return SigForgeSettings(**raw)
+
+
+def load_env_settings() -> EnvSettings:
+    return EnvSettings()

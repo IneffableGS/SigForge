@@ -1,0 +1,160 @@
+from __future__ import annotations
+
+import time
+from typing import TYPE_CHECKING
+
+from sigforge.core.events.base import Event
+from sigforge.core.events.catalog import EventType
+from sigforge.core.observability.trace import new_trace_id
+from sigforge.layer1_data.cache import MarketDataCache
+from sigforge.layer1_data.models import (
+    DataKind,
+    DataQuery,
+    MarketSnapshot,
+    NewsItem,
+    OHLCVBar,
+    SnapshotQuery,
+)
+from sigforge.layer1_data.sources.base import DataSource
+
+if TYPE_CHECKING:
+    from sigforge.core.event_bus.protocol import EventBus
+
+
+class MarketDataHub:
+    """Unified market data access — upper layers must not call sources directly."""
+
+    def __init__(
+        self,
+        cache: MarketDataCache | None = None,
+        bus: EventBus | None = None,
+    ) -> None:
+        self._sources: dict[DataKind, DataSource] = {}
+        self._cache = cache or MarketDataCache()
+        self._bus = bus
+
+    def register(self, source: DataSource) -> None:
+        self._sources[source.data_kind] = source
+
+    async def fetch_kind(self, query: DataQuery) -> tuple[object, dict]:
+        """Fetch a single data kind with cache metadata."""
+        started = time.perf_counter()
+        cached = self._cache.get(query)
+        if cached is not None:
+            latency_ms = (time.perf_counter() - started) * 1000
+            return cached, {"cache_hit": True, "latency_ms": latency_ms, "source": "cache"}
+
+        source = self._sources.get(query.kind)
+        if source is None:
+            raise KeyError(f"No DataSource registered for kind={query.kind}")
+
+        payload = await source.fetch(query)
+        self._cache.set(query, payload)
+        latency_ms = (time.perf_counter() - started) * 1000
+        meta = {"cache_hit": False, "latency_ms": latency_ms, "source": source.source_id}
+        return payload, meta
+
+    async def get_snapshot(
+        self,
+        query: SnapshotQuery,
+        *,
+        trace_id: str | None = None,
+        publish: bool = True,
+    ) -> MarketSnapshot:
+        trace = trace_id or new_trace_id()
+        sources_meta: dict[str, dict] = {}
+
+        ohlcv_query = DataQuery(
+            symbol=query.symbol,
+            kind=DataKind.OHLCV,
+            timeframe=query.timeframe,
+            limit=query.ohlcv_limit,
+        )
+        ohlcv_raw, ohlcv_meta = await self._fetch_or_empty(ohlcv_query)
+        sources_meta["ohlcv"] = ohlcv_meta
+        ohlcv = [OHLCVBar(**bar) for bar in ohlcv_raw] if ohlcv_raw else []
+
+        funding_rate = None
+        if DataKind.FUNDING in self._sources:
+            funding_query = DataQuery(symbol=query.symbol, kind=DataKind.FUNDING)
+            funding_raw, funding_meta = await self._fetch_or_empty(funding_query)
+            sources_meta["funding"] = funding_meta
+            if isinstance(funding_raw, dict):
+                funding_rate = funding_raw.get("funding_rate")
+
+        open_interest = None
+        if DataKind.OPEN_INTEREST in self._sources:
+            oi_query = DataQuery(symbol=query.symbol, kind=DataKind.OPEN_INTEREST)
+            oi_raw, oi_meta = await self._fetch_or_empty(oi_query)
+            sources_meta["open_interest"] = oi_meta
+            if isinstance(oi_raw, dict):
+                open_interest = oi_raw.get("open_interest")
+
+        fear_greed_index = None
+        if DataKind.SOCIAL in self._sources:
+            social_query = DataQuery(symbol=query.symbol, kind=DataKind.SOCIAL)
+            social_raw, social_meta = await self._fetch_or_empty(social_query)
+            sources_meta["social"] = social_meta
+            if isinstance(social_raw, dict):
+                fear_greed_index = social_raw.get("fear_greed_index")
+
+        news: list[NewsItem] = []
+        if query.news_limit > 0 and DataKind.NEWS in self._sources:
+            news_query = DataQuery(
+                symbol=query.symbol,
+                kind=DataKind.NEWS,
+                limit=query.news_limit,
+            )
+            news_raw, news_meta = await self._fetch_or_empty(news_query)
+            sources_meta["news"] = news_meta
+            if isinstance(news_raw, list):
+                news = [NewsItem(**item) for item in news_raw]
+
+        onchain = None
+        if DataKind.ONCHAIN in self._sources:
+            onchain_query = DataQuery(symbol=query.symbol, kind=DataKind.ONCHAIN)
+            onchain_raw, onchain_meta = await self._fetch_or_empty(onchain_query)
+            sources_meta["onchain"] = onchain_meta
+            if isinstance(onchain_raw, dict):
+                onchain = onchain_raw
+
+        macro = None
+        if DataKind.MACRO in self._sources:
+            macro_query = DataQuery(symbol=query.symbol, kind=DataKind.MACRO)
+            macro_raw, macro_meta = await self._fetch_or_empty(macro_query)
+            sources_meta["macro"] = macro_meta
+            if isinstance(macro_raw, dict):
+                macro = macro_raw
+
+        snapshot = MarketSnapshot(
+            symbol=query.symbol,
+            timeframe=query.timeframe,
+            ohlcv=ohlcv,
+            funding_rate=funding_rate,
+            open_interest=open_interest,
+            fear_greed_index=fear_greed_index,
+            news=news,
+            onchain=onchain,
+            macro=macro,
+            metadata={"sources": sources_meta, "trace_id": trace},
+        )
+
+        if publish and self._bus is not None:
+            await self._bus.publish(
+                Event(
+                    event_type=EventType.MARKET_DATA,
+                    trace_id=trace,
+                    source="layer1_data.hub",
+                    payload=snapshot.model_dump(mode="json"),
+                )
+            )
+
+        return snapshot
+
+    async def _fetch_or_empty(self, query: DataQuery) -> tuple[object, dict]:
+        if query.kind not in self._sources:
+            return None, {"skipped": True}
+        try:
+            return await self.fetch_kind(query)
+        except Exception as exc:
+            return None, {"error": str(exc), "source": query.kind.value}

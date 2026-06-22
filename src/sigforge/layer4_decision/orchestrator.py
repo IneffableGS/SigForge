@@ -1,0 +1,233 @@
+from __future__ import annotations
+
+from typing import TYPE_CHECKING, Literal
+
+from sigforge.core.events.base import Event
+from sigforge.core.events.catalog import EventType
+from sigforge.core.observability.trace import new_trace_id
+from sigforge.layer4_decision.agents.analysts import (
+    FundamentalAgent,
+    MacroAgent,
+    OnChainAgent,
+    SentimentAgent,
+    TechnicalAgent,
+)
+from sigforge.layer4_decision.agents.debate import DebateAgent
+from sigforge.layer4_decision.agents.portfolio_manager import PortfolioManagerAgent
+from sigforge.layer4_decision.agents.risk import RiskAgent
+from sigforge.layer4_decision.agents.supervisor import ExecutionSupervisorAgent
+from sigforge.layer4_decision.regime import detect_regime
+from sigforge.layer4_decision.schema import ReasoningStep
+from sigforge.layer4_decision.state import DecisionState
+from sigforge.contracts.intent import TradeIntent
+from sigforge.layer2_forecast.schema import Forecast
+from sigforge.layer3_research.schema import Research
+from sigforge.layer1_data.models import MarketSnapshot
+
+if TYPE_CHECKING:
+    from sigforge.core.event_bus.protocol import EventBus
+    from sigforge.layer6_memory.store import MemoryStore
+
+
+class DecisionOrchestrator:
+    """L4 multi-agent pipeline — agents communicate via EventBus events only externally."""
+
+    def __init__(
+        self,
+        bus: EventBus | None = None,
+        memory: MemoryStore | None = None,
+        *,
+        max_debate_rounds: int = 2,
+        decision_mode: Literal["pipeline", "rules"] = "pipeline",
+    ) -> None:
+        self._bus = bus
+        self._memory = memory
+        self._max_debate_rounds = max_debate_rounds
+        self._decision_mode = decision_mode
+        self._technical = TechnicalAgent()
+        self._fundamental = FundamentalAgent()
+        self._sentiment = SentimentAgent()
+        self._macro = MacroAgent()
+        self._onchain = OnChainAgent()
+        self._debate = DebateAgent()
+        self._risk = RiskAgent()
+        self._pm = PortfolioManagerAgent()
+        self._supervisor = ExecutionSupervisorAgent()
+
+    async def analyze(
+        self,
+        symbol: str,
+        snapshot: MarketSnapshot,
+        forecast: Forecast | None = None,
+        research: Research | None = None,
+        *,
+        trace_id: str | None = None,
+        has_position: bool = False,
+        publish: bool = True,
+    ) -> tuple[DecisionState, TradeIntent | None]:
+        trace = trace_id or new_trace_id()
+        chain: list[ReasoningStep] = []
+        research = research or Research(symbol=symbol, sentiment_score=0.0, confidence=0.0, market_summary="")
+
+        reports = [
+            self._technical.analyze(snapshot, forecast),
+            self._fundamental.analyze(snapshot, research),
+            self._sentiment.analyze(research),
+            self._macro.analyze(snapshot, research),
+            self._onchain.analyze(snapshot),
+        ]
+        regime = detect_regime(snapshot, reports)
+
+        for report in reports:
+            chain.append(
+                ReasoningStep(
+                    agent_id=report.agent_id,
+                    step="analyst_report",
+                    summary=report.thesis,
+                    confidence=report.confidence,
+                )
+            )
+            if publish and self._bus:
+                await self._bus.publish(
+                    Event(
+                        event_type=EventType.ANALYST_REPORT,
+                        trace_id=trace,
+                        source=f"layer4_decision.{report.agent_id}",
+                        payload=report.model_dump(mode="json"),
+                    )
+                )
+
+        debate = self._debate.conclude(reports, max_rounds=self._max_debate_rounds)
+        chain.append(
+            ReasoningStep(
+                agent_id="debate",
+                step="debate_conclusion",
+                summary=debate.summary,
+                confidence=debate.confidence,
+            )
+        )
+        if publish and self._bus:
+            await self._bus.publish(
+                Event(
+                    event_type=EventType.DEBATE,
+                    trace_id=trace,
+                    source="layer4_decision.debate",
+                    payload={"rounds": [r.model_dump(mode="json") for r in debate.rounds]},
+                )
+            )
+            await self._bus.publish(
+                Event(
+                    event_type=EventType.DEBATE_CONCLUSION,
+                    trace_id=trace,
+                    source="layer4_decision.debate",
+                    payload=debate.model_dump(mode="json"),
+                )
+            )
+
+        risk = self._risk.assess(debate, forecast)
+        chain.append(
+            ReasoningStep(
+                agent_id="risk",
+                step="risk_assessment",
+                summary="; ".join(risk.notes) or f"approved={risk.approved}",
+                confidence=1.0 - risk.risk_score,
+            )
+        )
+        if publish and self._bus:
+            await self._bus.publish(
+                Event(
+                    event_type=EventType.RISK_ASSESSMENT,
+                    trace_id=trace,
+                    source="layer4_decision.risk",
+                    payload=risk.model_dump(mode="json"),
+                )
+            )
+
+        agent_votes = {
+            r.agent_id: {"bias": r.bias, "confidence": r.confidence} for r in reports
+        }
+        decision = self._pm.decide(
+            symbol,
+            snapshot,
+            reports,
+            debate,
+            risk,
+            regime,
+            has_position=has_position,
+            reasoning_chain=chain,
+        )
+
+        if decision is None:
+            state: DecisionState = {
+                "trace_id": trace,
+                "symbol": symbol,
+                "snapshot": snapshot,
+                "forecast": forecast,
+                "research": research,
+                "regime": regime,
+                "analyst_reports": reports,
+                "debate": debate,
+                "risk": risk,
+                "decision": None,
+                "reasoning_chain": chain,
+                "errors": [],
+            }
+            return state, None
+
+        if publish and self._bus:
+            await self._bus.publish(
+                Event(
+                    event_type=EventType.PORTFOLIO_DECISION,
+                    trace_id=trace,
+                    source="layer4_decision.pm",
+                    payload=decision.model_dump(mode="json"),
+                )
+            )
+
+        errors = self._supervisor.validate_decision(decision)
+        intent = None
+        if not errors and decision.action != "hold":
+            intent = self._supervisor.to_trade_intent(
+                decision,
+                snapshot,
+                agent_votes=agent_votes,
+                dissent=[n for n in risk.notes if "未批准" in n or "抑制" in n],
+            )
+            if intent and publish and self._bus:
+                await self._bus.publish(
+                    Event(
+                        event_type=EventType.TRADE_INTENT,
+                        trace_id=trace,
+                        source="layer4_decision.supervisor",
+                        payload=intent.model_dump(mode="json"),
+                    )
+                )
+
+        if self._memory and decision.reasoning_chain:
+            from sigforge.layer6_memory.schema import MemoryDoc, MemoryKind
+
+            await self._memory.write(
+                MemoryKind.SHORT,
+                MemoryDoc(
+                    kind=MemoryKind.SHORT,
+                    symbol=symbol,
+                    text=decision.rationale,
+                    metadata={"trace_id": trace, "action": decision.action},
+                ),
+            )
+
+        state = {
+            "trace_id": trace,
+            "symbol": symbol,
+            "snapshot": snapshot,
+            "forecast": forecast,
+            "research": research,
+            "regime": regime,
+            "analyst_reports": reports,
+            "debate": debate,
+            "risk": risk,
+            "decision": decision,
+            "reasoning_chain": decision.reasoning_chain,
+            "errors": errors,
+        }
+        return state, intent

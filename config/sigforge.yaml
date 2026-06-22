@@ -1,0 +1,13 @@
+# sigforge testnet profile — requires BINANCE_API_KEY / BINANCE_API_SECRET in .env
+exchange: binance
+testnet: true
+market_type: spot
+default_timeframe: 1h
+ohlcv_limit: 100
+data_cache_ttl_sec: 120
+live_capital_min_usdt: 100.0
+live_capital_max_usdt: 50000.0
+symbols:
+  - BTC/USDT
+  - ETH/USDT
+news_feeds: []

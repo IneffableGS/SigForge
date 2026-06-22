@@ -1,0 +1,82 @@
+from __future__ import annotations
+
+from typing import TYPE_CHECKING
+
+from sigforge.core.events.base import Event
+from sigforge.core.events.catalog import EventType
+from sigforge.layer7_evolution.evaluator import TradeEvaluator
+from sigforge.layer7_evolution.optimizer import RegimeWeightOptimizer
+from sigforge.layer7_evolution.reflection import RuleBasedReflection
+from sigforge.layer7_evolution.schema import TradeOutcome
+from sigforge.layer6_memory.schema import MemoryDoc, MemoryKind
+
+if TYPE_CHECKING:
+    from sigforge.core.event_bus.protocol import EventBus
+    from sigforge.layer6_memory.store import MemoryStore
+
+
+class EvolutionService:
+    def __init__(
+        self,
+        bus: EventBus | None = None,
+        memory: MemoryStore | None = None,
+        *,
+        config_dir: str = "config",
+        optimizer_dry_run: bool = True,
+    ) -> None:
+        self._bus = bus
+        self._memory = memory
+        self._evaluator = TradeEvaluator()
+        self._reflection = RuleBasedReflection()
+        self._optimizer = RegimeWeightOptimizer(config_dir=config_dir)
+        self._optimizer_dry_run = optimizer_dry_run
+        self._evaluations: list = []
+
+    def register(self, bus: EventBus) -> None:
+        bus.subscribe(EventType.OUTCOME, self.handle_outcome)
+
+    async def handle_outcome(self, event: Event) -> None:
+        outcome = TradeOutcome.model_validate(event.payload)
+        evaluation = await self._evaluator.evaluate(event.trace_id, outcome)
+        self._evaluations.append(evaluation)
+
+        reflection = await self._reflection.reflect(evaluation, outcome)
+        if self._memory:
+            await self._memory.write(
+                MemoryKind.REFLECTION,
+                MemoryDoc(
+                    kind=MemoryKind.REFLECTION,
+                    symbol=outcome.symbol,
+                    text=reflection.text,
+                    metadata={"trace_id": event.trace_id},
+                ),
+            )
+
+        if self._bus:
+            await self._bus.publish(
+                Event(
+                    event_type=EventType.REFLECTION,
+                    trace_id=event.trace_id,
+                    source="layer7_evolution.service",
+                    payload=reflection.model_dump(mode="json"),
+                )
+            )
+
+        patch = await self._optimizer.propose_update(
+            self._evaluations[-5:],
+            regime="ranging",
+            dry_run=self._optimizer_dry_run,
+        )
+        if self._bus and patch.adjustments:
+            await self._bus.publish(
+                Event(
+                    event_type=EventType.ALERT,
+                    trace_id=event.trace_id,
+                    source="layer7_evolution.optimizer",
+                    payload={"config_patch": patch.model_dump(mode="json")},
+                )
+            )
+
+    @property
+    def evaluations(self):
+        return list(self._evaluations)

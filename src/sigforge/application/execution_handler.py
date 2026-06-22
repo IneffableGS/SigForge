@@ -1,0 +1,41 @@
+from __future__ import annotations
+
+from sigforge.contracts.intent import TradeIntent
+from sigforge.core.events.base import Event
+from sigforge.core.events.catalog import EventType
+from sigforge.layer5_execution.pipeline import ExecutionPipeline, ProposalResult
+from sigforge.application.outcome import publish_outcome
+
+
+class ExecutionIntentHandler:
+    """L5 subscriber — executes TradeIntentEvent via hard-coded risk + approval routing."""
+
+    def __init__(self, pipeline: ExecutionPipeline, bus=None) -> None:
+        self._pipeline = pipeline
+        self._bus = bus
+        self.last_proposal: ProposalResult | None = None
+        self.last_trace_id: str | None = None
+        self.last_intent: TradeIntent | None = None
+
+    async def handle(self, event: Event) -> None:
+        if event.event_type != EventType.TRADE_INTENT:
+            return
+        intent = TradeIntent.model_validate(event.payload)
+        self.last_trace_id = event.trace_id
+        self.last_intent = intent
+        self.last_proposal = self._pipeline.propose(intent, trace_id=event.trace_id)
+        if (
+            self._bus
+            and self.last_proposal.auto_result
+            and self.last_proposal.auto_result.success
+        ):
+            await publish_outcome(
+                self._bus,
+                event.trace_id,
+                intent,
+                self.last_proposal.auto_result,
+            )
+
+    def register(self, bus) -> None:
+        self._bus = bus
+        bus.subscribe(EventType.TRADE_INTENT, self.handle)

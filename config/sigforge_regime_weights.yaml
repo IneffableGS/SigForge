@@ -1,0 +1,27 @@
+trending:
+  technical: 0.30
+  fundamental: 0.15
+  sentiment: 0.15
+  macro: 0.15
+  onchain: 0.25
+
+ranging:
+  technical: 0.20
+  fundamental: 0.20
+  sentiment: 0.20
+  macro: 0.20
+  onchain: 0.20
+
+high_volatility:
+  technical: 0.15
+  fundamental: 0.10
+  sentiment: 0.25
+  macro: 0.20
+  onchain: 0.30
+
+event_risk:
+  technical: 0.10
+  fundamental: 0.10
+  sentiment: 0.40
+  macro: 0.25
+  onchain: 0.15

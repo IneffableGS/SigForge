@@ -1,0 +1,53 @@
+from __future__ import annotations
+
+from typing import Any
+
+from sigforge.core.config.settings import EnvSettings, SigForgeSettings
+from sigforge.core.exchange.ccxt_factory import create_binance_exchange
+from sigforge.layer1_data.cache import MarketDataCache
+from sigforge.layer1_data.hub import MarketDataHub
+from sigforge.layer1_data.sources.funding import CcxtFundingSource
+from sigforge.layer1_data.sources.news import RssNewsSource, StaticNewsSource
+from sigforge.layer1_data.sources.ohlcv import CcxtOHLCVSource
+from sigforge.layer1_data.sources.open_interest import CcxtOpenInterestSource
+from sigforge.layer1_data.sources.social import FearGreedSource
+
+
+def register_ccxt_sources(
+    hub: MarketDataHub,
+    env: EnvSettings,
+    settings: SigForgeSettings,
+    *,
+    spot_client: Any | None = None,
+    future_client: Any | None = None,
+) -> tuple[Any, Any]:
+    """Register live ccxt data sources; returns (spot_client, future_client)."""
+    testnet = settings.testnet and env.testnet
+    spot = spot_client or create_binance_exchange(
+        api_key=env.api_key,
+        api_secret=env.api_secret,
+        testnet=testnet,
+        market_type="spot",
+    )
+    future = future_client or create_binance_exchange(
+        api_key=env.api_key,
+        api_secret=env.api_secret,
+        testnet=testnet,
+        market_type="future",
+    )
+
+    hub.register(CcxtOHLCVSource(spot))
+    hub.register(CcxtFundingSource(future))
+    hub.register(CcxtOpenInterestSource(future))
+    hub.register(FearGreedSource())
+
+    if settings.news_feeds:
+        hub.register(RssNewsSource(settings.news_feeds))
+    else:
+        hub.register(StaticNewsSource([]))
+
+    return spot, future
+
+
+def attach_cache(hub: MarketDataHub, settings: SigForgeSettings, cache_db: str) -> None:
+    hub._cache = MarketDataCache(db_path=cache_db, ttl_sec=settings.data_cache_ttl_sec)  # noqa: SLF001

@@ -1,0 +1,49 @@
+from __future__ import annotations
+
+from datetime import datetime
+from decimal import Decimal
+from enum import Enum
+from typing import Literal
+
+from pydantic import BaseModel, Field
+
+
+class IntentType(str, Enum):
+    OPEN_LONG = "open_long"
+    OPEN_SHORT = "open_short"
+    ADD = "add_position"
+    REVERSE = "reverse"
+    CLOSE = "close"
+    STOP_LOSS = "stop_loss"
+    TAKE_PROFIT = "take_profit"
+    TRAILING_STOP = "trailing_stop"
+    FORCE_REDUCE = "force_reduce"
+    ADJUST_SL = "adjust_sl"
+    ADJUST_TP = "adjust_tp"
+
+
+class EntrySpec(BaseModel):
+    type: Literal["limit", "market"]
+    price: Decimal | None = None
+    size_pct_equity: Decimal = Field(ge=Decimal("0.01"), le=Decimal("0.10"))
+
+
+class ExitSpec(BaseModel):
+    stop_loss_pct: Decimal = Field(gt=Decimal("0"), le=Decimal("0.10"))
+    take_profit_pct: Decimal = Field(gt=Decimal("0"), le=Decimal("0.30"))
+    trailing_pct: Decimal | None = None
+
+
+class TradeIntent(BaseModel):
+    intent_id: str
+    symbol: str
+    intent_type: IntentType
+    confidence: float = Field(ge=0.0, le=1.0)
+    entry: EntrySpec | None = None
+    exit: ExitSpec
+    valid_until: datetime
+    agent_votes: dict
+    dissent: list[str]
+    thesis_summary: str
+    leverage: int = Field(default=1, ge=1)
+    margin_mode: Literal["isolated", "cross"] = "isolated"

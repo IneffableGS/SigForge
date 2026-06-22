@@ -1,0 +1,339 @@
+from __future__ import annotations
+
+from dataclasses import dataclass
+from decimal import Decimal
+from pathlib import Path
+from typing import Literal
+
+from sigforge.application.execution_handler import ExecutionIntentHandler
+from sigforge.application.outcome import publish_outcome
+from sigforge.application.schema import AnalyzeResult
+from sigforge.core.config.center import ConfigCenter
+from sigforge.core.config.settings import EnvSettings, SigForgeSettings, load_env_settings, load_sigforge_settings
+from sigforge.core.event_bus.inprocess import InProcessEventBus
+from sigforge.core.observability.metrics import Metrics
+from sigforge.core.observability.trace import new_trace_id
+from sigforge.layer1_data.hub import MarketDataHub
+from sigforge.layer1_data.models import SnapshotQuery
+from sigforge.layer1_data.sources.funding import StaticFundingSource
+from sigforge.layer1_data.sources.ohlcv import StaticOHLCVSource
+from sigforge.layer1_data.sources.open_interest import StaticOpenInterestSource
+from sigforge.layer1_data.sources.registry import attach_cache, register_ccxt_sources
+from sigforge.layer1_data.sources.social import StaticSocialSource
+from sigforge.layer2_forecast.engine import ForecastEngine
+from sigforge.layer2_forecast.models.heuristic import HeuristicForecastModel
+from sigforge.layer3_research.engine import ResearchEngine
+from sigforge.layer3_research.plugins.rule_based import RuleBasedCognitionPlugin
+from sigforge.layer4_decision.orchestrator import DecisionOrchestrator
+from sigforge.layer5_execution.exchange.binance import BinanceExchange
+from sigforge.layer5_execution.exchange.fake import FakeExchange
+from sigforge.layer5_execution.pipeline import ExecutionPipeline
+from sigforge.layer5_execution.risk.limits import load_risk_limits
+from sigforge.layer6_memory.chroma_store import InMemoryMemoryStore
+from sigforge.layer7_evolution.service import EvolutionService
+from sigforge.persistence.event_store import SQLiteEventStore
+from sigforge.persistence.repository import Repository
+
+ExecutionMode = Literal["paper", "testnet"]
+
+
+@dataclass
+class SigForgeApp:
+    bus: InProcessEventBus
+    hub: MarketDataHub
+    forecast_engine: ForecastEngine
+    research_engine: ResearchEngine
+    decision: DecisionOrchestrator
+    pipeline: ExecutionPipeline | None
+    intent_handler: ExecutionIntentHandler | None
+    evolution: EvolutionService | None
+    memory: InMemoryMemoryStore
+    metrics: Metrics
+    event_store: SQLiteEventStore
+    repository: Repository | None
+    mode: ExecutionMode = "paper"
+    settings: SigForgeSettings | None = None
+    env: EnvSettings | None = None
+
+
+def build_app(
+    mode: ExecutionMode = "paper",
+    *,
+    config_dir: str | Path = "config",
+    data_dir: str | Path = "data",
+    with_execution: bool = True,
+    **kwargs,
+) -> SigForgeApp:
+    if mode == "testnet":
+        return build_testnet_app(
+            config_dir=config_dir,
+            data_dir=data_dir,
+            with_execution=with_execution,
+            **kwargs,
+        )
+    return build_paper_app(
+        config_dir=config_dir,
+        data_dir=data_dir,
+        with_execution=with_execution,
+        **kwargs,
+    )
+
+
+def build_testnet_app(
+    *,
+    config_dir: str | Path = "config",
+    data_dir: str | Path = "data",
+    with_execution: bool = True,
+    env: EnvSettings | None = None,
+    settings: SigForgeSettings | None = None,
+) -> SigForgeApp:
+    config_dir = Path(config_dir)
+    data_dir = Path(data_dir)
+    data_dir.mkdir(parents=True, exist_ok=True)
+
+    env = env or load_env_settings()
+    settings = settings or load_sigforge_settings(config_dir)
+    if not env.is_configured:
+        raise ValueError(
+            "Testnet 模式需要配置 BINANCE_API_KEY 与 BINANCE_API_SECRET（.env 或环境变量）"
+        )
+
+    center = ConfigCenter(config_dir)
+    limits = load_risk_limits(center)
+    event_store = SQLiteEventStore(data_dir / "sigforge_events.db")
+    bus = InProcessEventBus(store=event_store)
+
+    hub = MarketDataHub(bus=bus)
+    attach_cache(hub, settings, str(data_dir / "sigforge_market_cache.db"))
+    register_ccxt_sources(hub, env, settings)
+
+    forecast_engine, research_engine, decision, evolution, memory, metrics = _build_cognitive_stack(
+        bus, config_dir, memory=InMemoryMemoryStore()
+    )
+
+    pipeline = None
+    intent_handler = None
+    repository = None
+    if with_execution:
+        repository = Repository(data_dir / "sigforge.db")
+        exchange = BinanceExchange(
+            api_key=env.api_key,
+            api_secret=env.api_secret,
+            testnet=settings.testnet and env.testnet,
+            market_type=settings.market_type,
+        )
+        pipeline = ExecutionPipeline(
+            exchange,
+            repository,
+            limits,
+            audit_dir=data_dir / "audit",
+            live_capital_min=Decimal(str(settings.live_capital_min_usdt)),
+            live_capital_max=Decimal(str(settings.live_capital_max_usdt)),
+        )
+        intent_handler = ExecutionIntentHandler(pipeline)
+        intent_handler.register(bus)
+
+    return SigForgeApp(
+        bus=bus,
+        hub=hub,
+        forecast_engine=forecast_engine,
+        research_engine=research_engine,
+        decision=decision,
+        pipeline=pipeline,
+        intent_handler=intent_handler,
+        evolution=evolution,
+        memory=memory,
+        metrics=metrics,
+        event_store=event_store,
+        repository=repository,
+        mode="testnet",
+        settings=settings,
+        env=env,
+    )
+
+
+def _build_cognitive_stack(bus, config_dir, memory: InMemoryMemoryStore):
+    forecast_engine = ForecastEngine(bus=bus)
+    forecast_engine.register(HeuristicForecastModel())
+    research_engine = ResearchEngine(bus=bus, memory=memory)
+    research_engine.register(RuleBasedCognitionPlugin())
+    decision = DecisionOrchestrator(bus=bus, memory=memory)
+    evolution = EvolutionService(bus=bus, memory=memory, config_dir=config_dir)
+    evolution.register(bus)
+    metrics = Metrics()
+    return forecast_engine, research_engine, decision, evolution, memory, metrics
+
+
+def build_paper_app(
+    *,
+    config_dir: str | Path = "config",
+    data_dir: str | Path = "data",
+    ohlcv_bars: list[dict] | None = None,
+    balance_usdt: Decimal = Decimal("10000"),
+    prices: dict[str, Decimal] | None = None,
+    with_execution: bool = True,
+) -> SigForgeApp:
+    config_dir = Path(config_dir)
+    data_dir = Path(data_dir)
+    data_dir.mkdir(parents=True, exist_ok=True)
+
+    center = ConfigCenter(config_dir)
+    limits = load_risk_limits(center)
+    event_store = SQLiteEventStore(data_dir / "sigforge_events.db")
+    bus = InProcessEventBus(store=event_store)
+
+    hub = MarketDataHub(bus=bus)
+    bars = ohlcv_bars or _default_uptrend_bars()
+    hub.register(StaticOHLCVSource(bars))
+    hub.register(StaticSocialSource(fear_greed_index=28))
+    hub.register(StaticFundingSource(0.0001))
+    hub.register(StaticOpenInterestSource(2_000_000.0))
+
+    memory = InMemoryMemoryStore()
+    forecast_engine, research_engine, decision, evolution, memory, metrics = _build_cognitive_stack(
+        bus, config_dir, memory=memory
+    )
+
+    pipeline = None
+    intent_handler = None
+    repository = None
+    if with_execution:
+        symbol = "BTC/USDT"
+        ex = FakeExchange(
+            balance=balance_usdt,
+            prices=prices or {symbol: Decimal(str(bars[-1]["close"]))},
+        )
+        repository = Repository(data_dir / "sigforge.db")
+        pipeline = ExecutionPipeline(
+            ex,
+            repository,
+            limits,
+            audit_dir=data_dir / "audit",
+        )
+        intent_handler = ExecutionIntentHandler(pipeline)
+        intent_handler.register(bus)
+
+    return SigForgeApp(
+        bus=bus,
+        hub=hub,
+        forecast_engine=forecast_engine,
+        research_engine=research_engine,
+        decision=decision,
+        pipeline=pipeline,
+        intent_handler=intent_handler,
+        evolution=evolution,
+        memory=memory,
+        metrics=metrics,
+        event_store=event_store,
+        repository=repository,
+        mode="paper",
+    )
+
+
+def _default_uptrend_bars() -> list[dict]:
+    bars = []
+    price = 100.0
+    for i in range(60):
+        price += 1.0
+        bars.append(
+            {
+                "timestamp": 1_700_000_000_000 + i * 3_600_000,
+                "open": price - 0.5,
+                "high": price + 1.0,
+                "low": price - 1.0,
+                "close": price,
+                "volume": 50.0,
+            }
+        )
+    return bars
+
+
+class AnalyzeService:
+    def __init__(self, app: SigForgeApp) -> None:
+        self._app = app
+
+    async def analyze(
+        self,
+        symbol: str,
+        *,
+        trace_id: str | None = None,
+        has_position: bool = False,
+        execute: bool = False,
+        auto_confirm: bool = False,
+        horizon: int = 6,
+    ) -> AnalyzeResult:
+        trace = trace_id or new_trace_id()
+        self._app.metrics.inc("analyze_requests", {"symbol": symbol.replace("/", "_")})
+        snapshot = await self._app.hub.get_snapshot(
+            SnapshotQuery(
+                symbol=symbol,
+                timeframe=(
+                    self._app.settings.default_timeframe
+                    if self._app.settings
+                    else "1h"
+                ),
+                ohlcv_limit=(
+                    self._app.settings.ohlcv_limit if self._app.settings else 100
+                ),
+            ),
+            trace_id=trace,
+        )
+        forecast = await self._app.forecast_engine.forecast(
+            symbol,
+            snapshot,
+            horizon=horizon,
+            trace_id=trace,
+        )
+        research = await self._app.research_engine.research(symbol, snapshot, trace_id=trace)
+        state, intent = await self._app.decision.analyze(
+            symbol,
+            snapshot,
+            forecast,
+            research,
+            trace_id=trace,
+            has_position=has_position,
+            publish=True,
+        )
+
+        proposal = None
+        order = None
+        message = ""
+        if execute and intent and self._app.intent_handler:
+            proposal = self._app.intent_handler.last_proposal
+            if proposal is None:
+                message = "未收到 TRADE_INTENT 执行提案"
+            elif not proposal.risk_passed:
+                message = proposal.message or "风控拒绝"
+            elif proposal.approval and auto_confirm:
+                order = self._app.pipeline.confirm_and_execute(
+                    proposal.approval.approval_id,
+                    trace_id=trace,
+                )
+                message = order.message
+                if order.success and intent:
+                    await publish_outcome(self._app.bus, trace, intent, order)
+            elif proposal.approval:
+                message = proposal.message or "等待人工确认"
+            elif proposal.auto_result:
+                order = proposal.auto_result
+                message = proposal.message
+
+        events = await self._app.bus.replay(trace)
+        decision = state.get("decision")
+        reasoning = state.get("reasoning_chain") or []
+
+        return AnalyzeResult(
+            trace_id=trace,
+            symbol=symbol,
+            snapshot=snapshot,
+            forecast=forecast,
+            research=research,
+            decision=decision,
+            intent=intent,
+            proposal=proposal,
+            order=order,
+            regime=state.get("regime", ""),
+            reasoning_steps=len(reasoning),
+            message=message,
+            event_count=len(events),
+        )

@@ -1,0 +1,49 @@
+from __future__ import annotations
+
+from datetime import datetime
+from decimal import Decimal
+from typing import Literal
+
+from pydantic import BaseModel, Field
+
+from sigforge.contracts.intent import TradeIntent
+
+
+class RiskContext(BaseModel):
+    equity_usdt: Decimal
+    current_price: Decimal
+    open_position_count: int = 0
+    daily_pnl_pct: Decimal = Decimal("0")
+    pending_approval_symbols: set[str] = Field(default_factory=set)
+    trading_halted: bool = False
+    api_failures: int = 0
+    live_trading: bool = False
+
+
+class RiskCheckResult(BaseModel):
+    passed: bool
+    reasons: list[str] = Field(default_factory=list)
+    phase: Literal["pre", "post"] = "pre"
+
+
+class PendingApproval(BaseModel):
+    approval_id: str
+    intent: TradeIntent
+    created_at: datetime
+    status: Literal["pending", "confirmed", "rejected", "expired"] = "pending"
+
+
+class OrderResult(BaseModel):
+    success: bool
+    order_id: str | None = None
+    client_order_id: str | None = None
+    message: str = ""
+    fill_price: Decimal | None = None
+    amount: Decimal | None = None
+    stop_loss_order_id: str | None = None
+    take_profit_order_id: str | None = None
+    stop_loss_price: Decimal | None = None
+    take_profit_price: Decimal | None = None
+    position_id: str | None = None
+    leverage: int = 1
+    liquidation_price: Decimal | None = None

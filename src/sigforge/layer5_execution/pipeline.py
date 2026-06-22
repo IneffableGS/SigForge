@@ -1,0 +1,98 @@
+from __future__ import annotations
+
+from dataclasses import dataclass
+from decimal import Decimal
+from pathlib import Path
+
+from sigforge.audit.logger import AuditLogger
+from sigforge.contracts.execution import OrderResult, PendingApproval, RiskContext
+from sigforge.contracts.intent import TradeIntent
+from sigforge.layer5_execution.approval import ApprovalManager
+from sigforge.layer5_execution.exchange.base import ExchangeClient
+from sigforge.layer5_execution.oms import OrderManagementSystem
+from sigforge.layer5_execution.position_service import build_position_from_execution
+from sigforge.layer5_execution.risk.engine import RiskEngine
+from sigforge.layer5_execution.risk.limits import RiskLimits
+from sigforge.layer5_execution.risk.routing import requires_approval
+from sigforge.layer5_execution.store import ExecutionStore
+from sigforge.persistence.repository import Repository
+
+
+@dataclass
+class ProposalResult:
+    intent: TradeIntent | None
+    approval: PendingApproval | None
+    risk_passed: bool
+    risk_reasons: list[str]
+    auto_result: OrderResult | None = None
+    message: str = ""
+
+
+class ExecutionPipeline:
+    def __init__(
+        self,
+        exchange: ExchangeClient,
+        repository: Repository,
+        limits: RiskLimits,
+        audit_dir: str | Path = "data/audit",
+        *,
+        live_capital_min: Decimal | None = None,
+        live_capital_max: Decimal | None = None,
+    ) -> None:
+        self.exchange = exchange
+        self.repo = repository
+        self.store = ExecutionStore(repository, approval_timeout_sec=limits.approval_timeout_sec)
+        self.risk_engine = RiskEngine(
+            limits,
+            live_capital_min=live_capital_min or Decimal("100"),
+            live_capital_max=live_capital_max or Decimal("500"),
+        )
+        self.oms = OrderManagementSystem(exchange, self.risk_engine)
+        self.approval_manager = ApprovalManager(self.store)
+        self.audit = AuditLogger(audit_dir)
+
+    def _context(self, intent: TradeIntent) -> RiskContext:
+        equity = self.exchange.fetch_balance_usdt()
+        price = self.exchange.fetch_ticker_price(intent.symbol)
+        return RiskContext(
+            equity_usdt=equity,
+            current_price=price,
+            open_position_count=self.store.open_position_count,
+            daily_pnl_pct=self.store.daily_pnl_pct,
+            pending_approval_symbols=self.store.pending_symbols(),
+            trading_halted=self.store.circuit_breaker.trading_halted,
+            api_failures=self.store.circuit_breaker.api_failure_count,
+        )
+
+    def propose(self, intent: TradeIntent, *, trace_id: str | None = None) -> ProposalResult:
+        context = self._context(intent)
+        pre = self.risk_engine.pre_check(intent, context)
+        self.audit.log_proposal(intent, pre, trace_id=trace_id)
+        if not pre.passed:
+            return ProposalResult(intent, None, False, pre.reasons, message="风控预检未通过")
+        if requires_approval(intent.intent_type):
+            approval = self.approval_manager.create_pending(intent)
+            self.audit.log_pending(approval, trace_id=trace_id)
+            return ProposalResult(intent, approval, True, [], message="已创建待确认信号")
+        result = self.oms.execute_intent(intent, context)
+        self.audit.log_execution(None, result, trace_id=trace_id)
+        if result.success:
+            build_position_from_execution(intent, result, self.repo)
+        return ProposalResult(intent, None, True, [], auto_result=result, message=result.message)
+
+    def confirm_and_execute(
+        self, approval_id: str, *, trace_id: str | None = None
+    ) -> OrderResult:
+        approval = self.approval_manager.confirm(approval_id)
+        intent = approval.intent
+        context = self._context(intent)
+        confirm_price = self.exchange.fetch_ticker_price(intent.symbol)
+        result = self.oms.execute_intent(intent, context, confirm_price=confirm_price)
+        self.audit.log_execution(approval_id, result, trace_id=trace_id)
+        if result.success:
+            build_position_from_execution(intent, result, self.repo)
+        return result
+
+    def reject(self, approval_id: str, reason: str = "用户拒绝", *, trace_id: str | None = None) -> None:
+        self.approval_manager.reject(approval_id)
+        self.audit.log_rejection(approval_id, reason, trace_id=trace_id)

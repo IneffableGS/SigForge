@@ -1,0 +1,25 @@
+import pytest
+
+pytest.importorskip("fastapi")
+from fastapi.testclient import TestClient
+
+from sigforge.api.app import create_app
+from sigforge.application.factory import build_app
+
+
+def test_api_health_and_analyze(tmp_path):
+    qf_app = build_app("paper", data_dir=tmp_path / "data", with_execution=False)
+    client = TestClient(create_app(qf_app))
+
+    health = client.get("/health")
+    assert health.status_code == 200
+    assert health.json()["status"] == "ok"
+
+    metrics = client.get("/metrics")
+    assert metrics.status_code == 200
+
+    resp = client.post("/analyze", json={"symbol": "BTC/USDT"})
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["trace_id"]
+    assert body["event_count"] >= 8

@@ -1,0 +1,125 @@
+from __future__ import annotations
+
+from pathlib import Path
+
+from sigforge.core.config.center import ConfigCenter
+from sigforge.layer4_decision.schema import (
+    AnalystReport,
+    DebateConclusion,
+    RiskAssessment,
+    TradeDecision,
+    ReasoningStep,
+)
+from sigforge.layer1_data.models import MarketSnapshot
+
+BIAS_SCORE = {"long": 1.0, "short": -1.0, "neutral": 0.0}
+
+
+def load_regime_weights(config_dir: str | Path = "config") -> dict[str, dict[str, float]]:
+    center = ConfigCenter(config_dir)
+    return center.load("sigforge_regime_weights")
+
+
+class PortfolioManagerAgent:
+    agent_id = "portfolio_manager"
+
+    def __init__(
+        self,
+        *,
+        max_position_pct: float = 0.05,
+        default_sl_pct: float = 0.02,
+        default_tp_pct: float = 0.06,
+        weights: dict[str, dict[str, float]] | None = None,
+    ) -> None:
+        self._max_position_pct = max_position_pct
+        self._default_sl_pct = default_sl_pct
+        self._default_tp_pct = default_tp_pct
+        self._weights = weights or load_regime_weights()
+
+    def decide(
+        self,
+        symbol: str,
+        snapshot: MarketSnapshot,
+        reports: list[AnalystReport],
+        debate: DebateConclusion,
+        risk: RiskAssessment,
+        regime: str,
+        *,
+        has_position: bool = False,
+        reasoning_chain: list[ReasoningStep] | None = None,
+    ) -> TradeDecision | None:
+        chain = list(reasoning_chain or [])
+        if not risk.approved:
+            return TradeDecision(
+                symbol=symbol,
+                action="hold",
+                confidence=debate.confidence,
+                position_size=0.0,
+                stop_loss_pct=self._default_sl_pct,
+                take_profit_pct=self._default_tp_pct,
+                rationale="RiskAgent 未批准交易",
+                reasoning_chain=chain,
+            )
+
+        weights = self._weights.get(regime, self._weights.get("ranging", {}))
+        weighted_score = 0.0
+        for report in reports:
+            weight = weights.get(report.agent_id, 0.1)
+            weighted_score += BIAS_SCORE[report.bias] * weight * report.confidence
+
+        threshold = 0.12
+        if weighted_score > threshold and not has_position:
+            action = "open_long"
+        elif weighted_score < -threshold and not has_position:
+            action = "open_short"
+        elif weighted_score > threshold and has_position:
+            action = "add"
+        elif weighted_score < -threshold * 0.5 and has_position:
+            action = "close"
+        else:
+            return TradeDecision(
+                symbol=symbol,
+                action="hold",
+                confidence=abs(weighted_score),
+                position_size=0.0,
+                stop_loss_pct=self._default_sl_pct,
+                take_profit_pct=self._default_tp_pct,
+                rationale=f"加权分数未达阈值 (score={weighted_score:.3f})",
+                reasoning_chain=chain,
+            )
+
+        if regime == "event_risk" and action in ("open_long", "open_short"):
+            return TradeDecision(
+                symbol=symbol,
+                action="hold",
+                confidence=debate.confidence,
+                position_size=0.0,
+                stop_loss_pct=self._default_sl_pct,
+                take_profit_pct=self._default_tp_pct,
+                rationale="event_risk 区间抑制新开仓",
+                reasoning_chain=chain,
+            )
+
+        confidence = min(max(abs(weighted_score), debate.confidence), 1.0)
+        size = min(self._max_position_pct, 0.03 + confidence * 0.02)
+
+        chain.append(
+            ReasoningStep(
+                agent_id=self.agent_id,
+                step="portfolio_decision",
+                summary=f"action={action}, score={weighted_score:.3f}, regime={regime}",
+                confidence=confidence,
+            )
+        )
+
+        return TradeDecision(
+            symbol=symbol,
+            action=action,
+            confidence=confidence,
+            position_size=size,
+            stop_loss_pct=self._default_sl_pct,
+            take_profit_pct=self._default_tp_pct,
+            leverage=1,
+            rationale=f"PM: {debate.summary}; weighted={weighted_score:.3f}",
+            reasoning_chain=chain,
+        )

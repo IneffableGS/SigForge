@@ -1,0 +1,69 @@
+import pytest
+
+from decimal import Decimal
+
+from sigforge.application.factory import AnalyzeService, build_paper_app
+from sigforge.core.events.catalog import EventType
+
+
+@pytest.mark.asyncio
+async def test_analyze_service_l1_l4_only(tmp_path):
+    app = build_paper_app(
+        data_dir=tmp_path / "data",
+        with_execution=False,
+    )
+    result = await AnalyzeService(app).analyze("BTC/USDT")
+    assert result.trace_id
+    assert result.forecast.symbol == "BTC/USDT"
+    assert result.research.symbol == "BTC/USDT"
+    assert result.event_count >= 8
+    replayed = await app.bus.replay(result.trace_id)
+    types = {e.event_type for e in replayed}
+    assert EventType.MARKET_DATA in types
+    assert EventType.FORECAST in types
+    assert EventType.RESEARCH in types
+
+
+@pytest.mark.asyncio
+async def test_analyze_service_l1_l5_paper_execute_confirm(tmp_path):
+    bars = []
+    price = 100.0
+    for i in range(60):
+        price += 1.2
+        bars.append(
+            {
+                "timestamp": 1_700_000_000_000 + i * 3_600_000,
+                "open": price - 0.5,
+                "high": price + 1.0,
+                "low": price - 1.0,
+                "close": price,
+                "volume": 50.0,
+            }
+        )
+    app = build_paper_app(
+        data_dir=tmp_path / "data",
+        ohlcv_bars=bars,
+        balance_usdt=Decimal("5000"),
+        prices={"BTC/USDT": Decimal(str(bars[-1]["close"]))},
+        with_execution=True,
+    )
+    service = AnalyzeService(app)
+    result = await service.analyze(
+        "BTC/USDT",
+        execute=True,
+        auto_confirm=True,
+    )
+
+    assert result.intent is not None
+    assert result.proposal is not None
+    assert result.proposal.risk_passed is True
+    assert result.order is not None
+    assert result.order.success is True
+    assert app.repository is not None
+    positions = app.repository.list_open_positions()
+    assert len(positions) == 1
+
+    replayed = await app.bus.replay(result.trace_id)
+    assert EventType.TRADE_INTENT in {e.event_type for e in replayed}
+    audit_files = list((tmp_path / "data" / "audit").glob("audit-*.jsonl"))
+    assert audit_files
