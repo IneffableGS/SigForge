@@ -1,10 +1,20 @@
 # SigForge
 
-Gated multi-agent crypto trading pipeline: market data → forecast → research → decision → execution, with hard risk controls and full event trace replay.
+**Crypto Analysis OS** — 左脑时序预测、右脑叙事研究、多 Agent 合议决策，可选门控执行。
 
-**Data policy (Option A):** `analyze` / `brief` always use **mainnet** real market data. `trade --testnet` only affects order execution.
+**Data policy (Option A):** `analyze` / `brief` / `forecast-walkforward` 始终使用 **mainnet** 行情；`trade --testnet` 仅影响下单执行。
 
 > **Risk notice:** For research and education only. Live trading carries risk of loss.
+
+## 三个主命令
+
+```powershell
+sig-forge analyze BTC/USDT              # 决策仪表盘（L1→L4，不执行）
+sig-forge forecast-walkforward BTC/USDT # L2 预测历史滚动评估
+sig-forge trade BTC/USDT --confirm      # 分析 + L5 门控执行
+```
+
+运维工具：`sig-forge admin doctor` · `admin forecast-eval` · `admin backtest` · …
 
 ## Install
 
@@ -15,55 +25,46 @@ python -m venv .venv
 pip install -e ".[dev,api]"
 
 copy .env.example .env
-# Edit .env — BINANCE_API_KEY / BINANCE_API_SECRET for testnet
 ```
 
-## CLI
+## 更多 CLI
 
 ```powershell
-sig-forge doctor BTC/USDT
-sig-forge analyze BTC/USDT              # Markdown 决策仪表盘（默认）
-sig-forge analyze BTC/USDT --brief      # 一行结论
-sig-forge analyze BTC/USDT --push       # 推送到飞书 Webhook
-sig-forge brief BTC/USDT ETH/USDT       # 市场简报
-sig-forge trade BTC/USDT --confirm      # L1→L5 门控执行
-sig-forge backtest BTC/USDT             # 趋势规则回测
-sig-forge outcomes                      # 评估历史信号准确率
-sig-forge leaderboard                   # Agent 胜率榜
+sig-forge brief BTC/USDT ETH/USDT
+sig-forge admin outcomes
+sig-forge admin leaderboard
 ```
+
+顶层 `backtest` / `doctor` 等仍可用（legacy 别名）。
 
 ## HTTP API
 
 ```powershell
 uvicorn sigforge.api.app:app --reload
-# GET  /health  /metrics  /leaderboard
-# POST /analyze  /trade  /brief  /backtest  /outcomes/evaluate
 ```
 
 ## Configuration
 
 | File | Purpose |
 |------|---------|
-| `config/sigforge.yaml` | Exchange profile, symbols, cache TTL |
+| `config/sigforge.yaml` | Exchange, forecast models, data providers |
 | `config/sigforge_risk.yaml` | Hard risk limits |
-| `config/sigforge_regime_weights.yaml` | Per-regime agent weights (L7 tuner) |
-
-Runtime data: `data/sigforge.db`, `data/sigforge_events.db`, `data/audit/`.
+| `config/sigforge_regime_weights.yaml` | Per-regime agent weights |
 
 ## Architecture
 
-Seven layers (L1 data → L7 evolution) connected by an in-process EventBus with `trace_id` replay.
+```
+L1 Data → L2 Forecast (左脑) → L3 Research → L4 Decision → L5 Execution
+                                    ↑
+              L3.5 Scenario (MiroFish-lite, Phase 3 规划)
+```
 
-```
-L1 MarketDataHub → L2 Forecast → L3 Research → L4 Decision → L5 Execution
-                                                      ↓
-                                              L6 Memory ← L7 Evolution
-```
+详见 `docs/superpowers/specs/2026-06-22-sigforge-strategy-v2.md`。
 
 ## Tests
 
 ```powershell
-pytest -v
+pytest -q
 ```
 
 ## License

@@ -355,9 +355,9 @@ class AnalyzeService:
         snapshot.metadata["data_market_mode"] = self._app.data_market_mode
         snapshot.metadata["execution_mode"] = self._app.mode
         if self._app.settings and self._app.settings.forecast.news.llm_enabled:
-            from sigforge.layer2_forecast.news_llm import enrich_snapshot_news_signal
+            from sigforge.intelligence.news_intelligence import NewsIntelligence
 
-            await enrich_snapshot_news_signal(snapshot)
+            await NewsIntelligence(llm_enabled=True).enrich(snapshot)
         forecast = await self._app.forecast_engine.forecast(
             symbol,
             snapshot,

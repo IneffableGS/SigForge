@@ -170,6 +170,10 @@ class ReportRenderer:
                 f"- 建议动作: `{th.suggested_action}`",
                 f"- 若执行 intent: `{th.would_be_intent or 'none'}`",
                 f"- {th.note}",
+                "",
+                "---",
+                f"*数据: `{report.data_market_mode}` mainnet 行情 · 执行配置: `{report.execution_profile}` · "
+                "analyze 不下单；实盘/testnet 请用 `sig-forge trade`*",
             ]
         )
         return "\n".join(lines)

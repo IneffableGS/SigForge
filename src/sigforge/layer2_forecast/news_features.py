@@ -5,8 +5,8 @@ from dataclasses import dataclass
 from sigforge.layer1_data.models import MarketSnapshot
 
 
-_BULL_WORDS = ("surge", "rally", "etf", "inflow", "breakout", "approval", "上涨", "突破", "利好")
-_BEAR_WORDS = ("hack", "crash", "ban", "outflow", "liquidat", "sec ", "lawsuit", "下跌", "监管", "利空")
+BULL_WORDS = ("surge", "rally", "etf", "inflow", "breakout", "approval", "上涨", "突破", "利好")
+BEAR_WORDS = ("hack", "crash", "ban", "outflow", "liquidat", "sec ", "lawsuit", "下跌", "监管", "利空")
 
 
 @dataclass
@@ -27,9 +27,9 @@ def extract_news_event_features(snapshot: MarketSnapshot) -> NewsEventFeatures:
     feats.headline_count = min(len(snapshot.news), 12)
     for item in snapshot.news[:12]:
         title = item.title.lower()
-        if any(w in title for w in _BULL_WORDS):
+        if any(w in title for w in BULL_WORDS):
             feats.bull_score += 1.0
-        if any(w in title for w in _BEAR_WORDS):
+        if any(w in title for w in BEAR_WORDS):
             feats.bear_score += 1.0
 
     raw = feats.bull_score - feats.bear_score

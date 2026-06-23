@@ -99,6 +99,8 @@ class AnalysisReport(BaseModel):
     symbol: str
     regime: str
     generated_at: datetime
+    data_market_mode: str = "mainnet"
+    execution_profile: str = "analysis"
     core_conclusion: CoreConclusion
     data_perspective: DataPerspective
     intelligence: IntelligenceSection

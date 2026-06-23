@@ -1,8 +1,8 @@
 from __future__ import annotations
 
-import json
 import os
 
+from sigforge.intelligence.news_intelligence import score_headlines
 from sigforge.layer1_data.models import MarketSnapshot, NewsItem
 from sigforge.layer3_research.plugins.rule_based import RuleBasedCognitionPlugin
 from sigforge.layer3_research.schema import KeyEvent, PartialResearch
@@ -15,9 +15,6 @@ class CryptoSentimentPlugin:
 
     def __init__(self, fallback: RuleBasedCognitionPlugin | None = None) -> None:
         self._fallback = fallback or RuleBasedCognitionPlugin()
-
-    _BULL_WORDS = ("surge", "rally", "etf", "inflow", "breakout", "上涨", "突破", "利好")
-    _BEAR_WORDS = ("hack", "crash", "ban", "outflow", "liquidat", "下跌", "监管", "利空")
 
     async def analyze(
         self,
@@ -39,14 +36,8 @@ class CryptoSentimentPlugin:
                 sentiment += 0.1
                 events.append(KeyEvent(title="负资金费率", impact=0.1, source="derivatives"))
 
-        headline_score = 0.0
-        for item in news[:8]:
-            title = item.title.lower()
-            if any(w in title for w in self._BULL_WORDS):
-                headline_score += 0.1
-            if any(w in title for w in self._BEAR_WORDS):
-                headline_score -= 0.1
-        sentiment = max(-1.0, min(1.0, sentiment + headline_score))
+        headline_score = score_headlines(news)
+        sentiment = max(-1.0, min(1.0, sentiment + headline_score * 0.1 * min(len(news), 8)))
 
         oi = snapshot.open_interest
         if oi is not None and oi > 0 and snapshot.ohlcv:
@@ -94,7 +85,7 @@ class HybridCognitionStack:
             return crypto
         try:
             llm = await self._llm.analyze(symbol, snapshot, news, rag_context)
-            blended = (crypto.sentiment_score * 0.4 + llm.sentiment_score * 0.6)
+            blended = crypto.sentiment_score * 0.4 + llm.sentiment_score * 0.6
             return PartialResearch(
                 sentiment_score=blended,
                 confidence=max(crypto.confidence, llm.confidence),

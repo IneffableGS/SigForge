@@ -11,6 +11,7 @@ from sigforge.layer5_execution.approval import ApprovalManager
 from sigforge.layer5_execution.exchange.base import ExchangeClient
 from sigforge.layer5_execution.oms import OrderManagementSystem
 from sigforge.layer5_execution.position_service import build_position_from_execution
+from sigforge.layer5_execution.protector import Protector
 from sigforge.layer5_execution.risk.engine import RiskEngine
 from sigforge.layer5_execution.risk.limits import RiskLimits
 from sigforge.layer5_execution.risk.routing import requires_approval
@@ -50,6 +51,10 @@ class ExecutionPipeline:
         self.oms = OrderManagementSystem(exchange, self.risk_engine)
         self.approval_manager = ApprovalManager(self.store)
         self.audit = AuditLogger(audit_dir)
+        self.protector = Protector(exchange, repository)
+
+    def run_protector(self) -> dict:
+        return self.protector.run_once()
 
     def _context(self, intent: TradeIntent) -> RiskContext:
         equity = self.exchange.fetch_balance_usdt()
@@ -65,6 +70,7 @@ class ExecutionPipeline:
         )
 
     def propose(self, intent: TradeIntent, *, trace_id: str | None = None) -> ProposalResult:
+        protector_report = self.run_protector()
         context = self._context(intent)
         pre = self.risk_engine.pre_check(intent, context)
         self.audit.log_proposal(intent, pre, trace_id=trace_id)
@@ -73,7 +79,10 @@ class ExecutionPipeline:
         if requires_approval(intent.intent_type):
             approval = self.approval_manager.create_pending(intent)
             self.audit.log_pending(approval, trace_id=trace_id)
-            return ProposalResult(intent, approval, True, [], message="已创建待确认信号")
+            msg = "已创建待确认信号"
+            if protector_report.get("force_reduced") or protector_report.get("closed_positions"):
+                msg += "（Protector 已处理持仓保护）"
+            return ProposalResult(intent, approval, True, [], message=msg)
         result = self.oms.execute_intent(intent, context)
         self.audit.log_execution(None, result, trace_id=trace_id)
         if result.success:
@@ -83,6 +92,7 @@ class ExecutionPipeline:
     def confirm_and_execute(
         self, approval_id: str, *, trace_id: str | None = None
     ) -> OrderResult:
+        self.run_protector()
         approval = self.approval_manager.confirm(approval_id)
         intent = approval.intent
         context = self._context(intent)

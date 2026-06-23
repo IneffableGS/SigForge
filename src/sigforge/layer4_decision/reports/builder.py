@@ -176,6 +176,8 @@ class ReportBuilder:
           symbol=snapshot.symbol,
           regime=regime,
           generated_at=datetime.now(timezone.utc),
+          data_market_mode=str(snapshot.metadata.get("data_market_mode", "mainnet")),
+          execution_profile=str(snapshot.metadata.get("execution_mode", "analysis")),
           core_conclusion=CoreConclusion(
               bias=core_bias,  # type: ignore[arg-type]
               trend=_bias_to_trend(debate_bias, forecast),  # type: ignore[arg-type]

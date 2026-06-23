@@ -7,17 +7,20 @@ import sys
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(prog="sig-forge", description="SigForge — gated multi-agent trade intent CLI")
+    parser = argparse.ArgumentParser(
+        prog="sig-forge",
+        description="SigForge Analysis OS — analyze · forecast-walkforward · trade (+ admin tools)",
+    )
     sub = parser.add_subparsers(dest="command", required=True)
 
-    analyze = sub.add_parser("analyze", help="Run L1→L4 analyze pipeline (no execution)")
+    analyze = sub.add_parser("analyze", help="[主] L1→L4 分析仪表盘（不执行）")
     analyze.add_argument("symbol", default="BTC/USDT", nargs="?", help="Trading pair")
     analyze.add_argument("--paper", action="store_true", help="Paper execution profile (data always mainnet)")
     analyze.add_argument("--json", action="store_true", help="JSON output")
     analyze.add_argument("--brief", action="store_true", help="One-line conclusion only")
     analyze.add_argument("--push", action="store_true", help="Push Markdown report to Feishu webhook")
 
-    trade = sub.add_parser("trade", help="Run L1→L4 then submit TradeIntent to L5")
+    trade = sub.add_parser("trade", help="[主] L1→L4 后提交 TradeIntent 到 L5")
     trade.add_argument("symbol", default="BTC/USDT", nargs="?", help="Trading pair")
     trade.add_argument("--paper", action="store_true", help="Paper mode (default)")
     trade.add_argument("--testnet", action="store_true", help="Execute on Binance testnet (analysis data stays mainnet)")
@@ -30,21 +33,9 @@ def main(argv: list[str] | None = None) -> int:
     brief.add_argument("--paper", action="store_true")
     brief.add_argument("--push", action="store_true", help="Push to Feishu webhook")
 
-    backtest = sub.add_parser("backtest", help="Trend-rule backtest on paper/static OHLCV")
-    backtest.add_argument("symbol", default="BTC/USDT", nargs="?")
-    backtest.add_argument("--json", action="store_true")
-
-    outcomes = sub.add_parser("outcomes", help="Evaluate pending analysis signal outcomes")
-    outcomes.add_argument("--paper", action="store_true")
-    outcomes.add_argument("--json", action="store_true")
-
-    forecast_eval = sub.add_parser("forecast-eval", help="Evaluate pending L2 forecast outcomes")
-    forecast_eval.add_argument("--paper", action="store_true")
-    forecast_eval.add_argument("--json", action="store_true")
-
     forecast_wf = sub.add_parser(
         "forecast-walkforward",
-        help="Walk-forward L2 forecast accuracy on historical OHLCV",
+        help="[主] 历史 OHLCV 滚动评估 L2 预测准确率",
     )
     forecast_wf.add_argument("symbol", default="BTC/USDT", nargs="?")
     forecast_wf.add_argument("--horizon", type=int, default=12)
@@ -54,16 +45,16 @@ def main(argv: list[str] | None = None) -> int:
     forecast_wf.add_argument("--paper", action="store_true")
     forecast_wf.add_argument("--json", action="store_true")
 
-    leaderboard = sub.add_parser("leaderboard", help="Agent win-rate leaderboard by regime")
-    leaderboard.add_argument("--regime", default=None)
-    leaderboard.add_argument("--paper", action="store_true")
+    admin = sub.add_parser("admin", help="运维：backtest / outcomes / forecast-eval / leaderboard / doctor")
+    admin_sub = admin.add_subparsers(dest="admin_command", required=True)
+    _register_admin_parsers(admin_sub)
 
-    doctor = sub.add_parser("doctor", help="Check testnet API keys and ccxt data connectivity")
-    doctor.add_argument("--testnet", action="store_true", default=True, help="Probe testnet (default)")
-    doctor.add_argument("symbol", default="BTC/USDT", nargs="?", help="Symbol to probe")
-    doctor.add_argument("--json", action="store_true", help="JSON output")
+    # 向后兼容顶层别名
+    _register_admin_parsers(sub, legacy=True)
 
     args = parser.parse_args(argv)
+    if args.command == "admin":
+        return _dispatch_admin(args)
     if args.command == "analyze":
         return asyncio.run(_cmd_analyze(args))
     if args.command == "trade":
@@ -81,6 +72,48 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "leaderboard":
         return asyncio.run(_cmd_leaderboard(args))
     if args.command == "doctor":
+        return asyncio.run(_cmd_doctor(args))
+    return 1
+
+
+def _register_admin_parsers(parent, *, legacy: bool = False) -> None:
+    prefix = "(legacy) use `sig-forge admin ...` — " if legacy else ""
+    backtest = parent.add_parser(
+        "backtest",
+        help=f"{prefix}Trend-rule backtest on OHLCV",
+    )
+    backtest.add_argument("symbol", default="BTC/USDT", nargs="?")
+    backtest.add_argument("--json", action="store_true")
+
+    outcomes = parent.add_parser("outcomes", help=f"{prefix}Evaluate pending signal outcomes")
+    outcomes.add_argument("--paper", action="store_true")
+    outcomes.add_argument("--json", action="store_true")
+
+    forecast_eval = parent.add_parser("forecast-eval", help=f"{prefix}Evaluate pending L2 forecasts")
+    forecast_eval.add_argument("--paper", action="store_true")
+    forecast_eval.add_argument("--json", action="store_true")
+
+    leaderboard = parent.add_parser("leaderboard", help=f"{prefix}Agent win-rate leaderboard")
+    leaderboard.add_argument("--regime", default=None)
+    leaderboard.add_argument("--paper", action="store_true")
+
+    doctor = parent.add_parser("doctor", help=f"{prefix}Testnet API & data connectivity")
+    doctor.add_argument("--testnet", action="store_true", default=True)
+    doctor.add_argument("symbol", default="BTC/USDT", nargs="?")
+    doctor.add_argument("--json", action="store_true")
+
+
+def _dispatch_admin(args) -> int:
+    cmd = args.admin_command
+    if cmd == "backtest":
+        return asyncio.run(_cmd_backtest(args))
+    if cmd == "outcomes":
+        return asyncio.run(_cmd_outcomes(args))
+    if cmd == "forecast-eval":
+        return asyncio.run(_cmd_forecast_eval(args))
+    if cmd == "leaderboard":
+        return asyncio.run(_cmd_leaderboard(args))
+    if cmd == "doctor":
         return asyncio.run(_cmd_doctor(args))
     return 1
 
