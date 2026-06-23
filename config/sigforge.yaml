@@ -43,3 +43,5 @@ forecast:
   ensemble:
     drop_fallback_duplicates: true
     min_models: 1
+  news:
+    llm_enabled: true

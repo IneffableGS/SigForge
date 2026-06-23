@@ -42,6 +42,18 @@ def main(argv: list[str] | None = None) -> int:
     forecast_eval.add_argument("--paper", action="store_true")
     forecast_eval.add_argument("--json", action="store_true")
 
+    forecast_wf = sub.add_parser(
+        "forecast-walkforward",
+        help="Walk-forward L2 forecast accuracy on historical OHLCV",
+    )
+    forecast_wf.add_argument("symbol", default="BTC/USDT", nargs="?")
+    forecast_wf.add_argument("--horizon", type=int, default=12)
+    forecast_wf.add_argument("--min-bars", type=int, default=40)
+    forecast_wf.add_argument("--step", type=int, default=6)
+    forecast_wf.add_argument("--bars", type=int, default=200, help="OHLCV history length")
+    forecast_wf.add_argument("--paper", action="store_true")
+    forecast_wf.add_argument("--json", action="store_true")
+
     leaderboard = sub.add_parser("leaderboard", help="Agent win-rate leaderboard by regime")
     leaderboard.add_argument("--regime", default=None)
     leaderboard.add_argument("--paper", action="store_true")
@@ -64,6 +76,8 @@ def main(argv: list[str] | None = None) -> int:
         return asyncio.run(_cmd_outcomes(args))
     if args.command == "forecast-eval":
         return asyncio.run(_cmd_forecast_eval(args))
+    if args.command == "forecast-walkforward":
+        return asyncio.run(_cmd_forecast_walkforward(args))
     if args.command == "leaderboard":
         return asyncio.run(_cmd_leaderboard(args))
     if args.command == "doctor":
@@ -214,6 +228,53 @@ async def _cmd_forecast_eval(args) -> int:
             f"direction accuracy: {acc_txt} "
             f"({summary.get('total_evaluated', 0)} evaluated / {summary.get('total_recorded', 0)} recorded)"
         )
+    return 0
+
+
+async def _cmd_forecast_walkforward(args) -> int:
+    from sigforge.layer1_data.models import SnapshotQuery
+    from sigforge.layer2_forecast.walkforward import ForecastWalkForward
+
+    app = _analysis_app()
+    snapshot = await app.hub.get_snapshot(
+        SnapshotQuery(symbol=args.symbol, ohlcv_limit=args.bars),
+        publish=False,
+    )
+    if not snapshot.ohlcv:
+        print("no OHLCV data")
+        return 1
+
+    wf = ForecastWalkForward(app.forecast_engine)
+    result = await wf.run(
+        args.symbol,
+        snapshot.ohlcv,
+        horizon=args.horizon,
+        min_bars=args.min_bars,
+        step=args.step,
+    )
+    if args.json:
+        payload = {
+            "symbol": result.symbol,
+            "horizon": result.horizon,
+            "evaluated": result.evaluated,
+            "direction_correct": result.direction_correct,
+            "direction_accuracy": result.direction_accuracy,
+            "mae_return_pct": result.mae_return_pct,
+            "per_model": result.per_model,
+        }
+        print(json.dumps(payload, ensure_ascii=False, indent=2))
+    else:
+        acc = result.direction_accuracy
+        acc_txt = f"{acc:.1%}" if acc is not None else "n/a"
+        print(
+            f"walkforward {result.symbol} horizon={result.horizon} "
+            f"evaluated={result.evaluated} direction_accuracy={acc_txt} "
+            f"mae={result.mae_return_pct:.2f}%"
+        )
+        for mid, stats in result.per_model.items():
+            macc = stats.get("direction_accuracy")
+            mtxt = f"{macc:.1%}" if macc is not None else "n/a"
+            print(f"  {mid}: accuracy={mtxt} mae={stats.get('mae_return_pct', 0):.2f}%")
     return 0
 
 

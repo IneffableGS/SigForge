@@ -15,6 +15,10 @@ class ForecastEnsembleSettings(BaseModel):
     min_models: int = 1
 
 
+class NewsForecastSettings(BaseModel):
+    llm_enabled: bool = True
+
+
 class KronosForecastSettings(BaseModel):
     enabled: bool = True
     model_name: str = "NeoQuasar/Kronos-small"
@@ -29,6 +33,7 @@ class ForecastSettings(BaseModel):
         default_factory=lambda: ["heuristic", "structural", "macro-timesfm", "kronos-small"]
     )
     kronos: KronosForecastSettings = Field(default_factory=KronosForecastSettings)
+    news: NewsForecastSettings = Field(default_factory=NewsForecastSettings)
     ensemble: ForecastEnsembleSettings = Field(default_factory=ForecastEnsembleSettings)
 
 

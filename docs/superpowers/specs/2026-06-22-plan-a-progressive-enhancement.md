@@ -1,7 +1,7 @@
 # Plan A — 预测层渐进增强
 
 **日期**: 2026-06-22  
-**状态**: 已实现  
+**状态**: 已全部实现  
 
 ## 目标
 
@@ -34,6 +34,6 @@ pytest -q   # 201 passed
 
 ## 后续（未在本轮）
 
-- FinGPT/LLM 深度消息面（当前仍为关键词）
-- TimesFM 真实推理部署文档
-- 预测 walk-forward 批量 CLI
+- ~~FinGPT/LLM 深度消息面（当前仍为关键词）~~ → 已实现 `news_llm.py` + `forecast.news.llm_enabled`
+- ~~TimesFM 真实推理部署文档~~ → `docs/forecast/timesfm-setup.md`
+- ~~预测 walk-forward 批量 CLI~~ → `sig-forge forecast-walkforward`

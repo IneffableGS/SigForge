@@ -30,6 +30,7 @@ forecast:
   models:
     - heuristic
     - structural
+    - macro-timesfm
     - kronos-small
   kronos:
     enabled: true

@@ -1,0 +1,126 @@
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+
+from sigforge.layer1_data.models import MarketSnapshot, OHLCVBar
+from sigforge.layer2_forecast.engine import ForecastEngine
+
+
+@dataclass
+class WalkForwardPoint:
+    bar_index: int
+    predicted_trend: str
+    forecast_return: float
+    actual_return: float
+    direction_correct: bool
+    model_id: str
+
+
+@dataclass
+class WalkForwardResult:
+    symbol: str
+    horizon: int
+    evaluated: int
+    direction_correct: int
+    direction_accuracy: float | None
+    mae_return_pct: float
+    per_model: dict[str, dict] = field(default_factory=dict)
+    points: list[WalkForwardPoint] = field(default_factory=list)
+
+
+class ForecastWalkForward:
+    """Replay L2 forecasts on historical OHLCV windows and score direction accuracy."""
+
+    def __init__(self, engine: ForecastEngine) -> None:
+        self._engine = engine
+
+    async def run(
+        self,
+        symbol: str,
+        bars: list[OHLCVBar],
+        *,
+        horizon: int = 12,
+        min_bars: int = 40,
+        step: int = 6,
+        models: list[str] | None = None,
+    ) -> WalkForwardResult:
+        if len(bars) < min_bars + horizon:
+            return WalkForwardResult(
+                symbol=symbol,
+                horizon=horizon,
+                evaluated=0,
+                direction_correct=0,
+                direction_accuracy=None,
+                mae_return_pct=0.0,
+            )
+
+        points: list[WalkForwardPoint] = []
+        per_model: dict[str, dict[str, float | int]] = {}
+
+        for i in range(min_bars, len(bars) - horizon, step):
+            window = bars[: i + 1]
+            entry = window[-1].close
+            exit_price = bars[i + horizon].close
+            if entry <= 0:
+                continue
+            actual_return = (exit_price - entry) / entry
+
+            snapshot = MarketSnapshot(symbol=symbol, ohlcv=window)
+            forecast = await self._engine.forecast(
+                symbol,
+                snapshot,
+                horizon=horizon,
+                models=models,
+                publish=False,
+            )
+
+            for model_id, payload in forecast.model_ensemble.items():
+                trend = payload.get("trend", "flat")
+                f_ret = float(payload.get("forecast_return", 0.0))
+                correct = _direction_match(trend, actual_return)
+                stats = per_model.setdefault(
+                    model_id,
+                    {"evaluated": 0, "correct": 0, "mae_sum": 0.0},
+                )
+                stats["evaluated"] = int(stats["evaluated"]) + 1
+                stats["correct"] = int(stats["correct"]) + (1 if correct else 0)
+                stats["mae_sum"] = float(stats["mae_sum"]) + abs(actual_return - f_ret) * 100
+                points.append(
+                    WalkForwardPoint(
+                        bar_index=i,
+                        predicted_trend=trend,
+                        forecast_return=f_ret,
+                        actual_return=actual_return,
+                        direction_correct=correct,
+                        model_id=model_id,
+                    )
+                )
+
+        evaluated = len(points)
+        correct = sum(1 for p in points if p.direction_correct)
+        mae_sum = sum(abs(p.actual_return - p.forecast_return) for p in points)
+        for mid, stats in per_model.items():
+            ev = int(stats["evaluated"])
+            stats["direction_accuracy"] = (int(stats["correct"]) / ev) if ev else None
+            stats["mae_return_pct"] = (float(stats["mae_sum"]) / ev) if ev else 0.0
+
+        return WalkForwardResult(
+            symbol=symbol,
+            horizon=horizon,
+            evaluated=evaluated,
+            direction_correct=correct,
+            direction_accuracy=(correct / evaluated) if evaluated else None,
+            mae_return_pct=(mae_sum / evaluated * 100) if evaluated else 0.0,
+            per_model=per_model,
+            points=points,
+        )
+
+
+def _direction_match(predicted_trend: str, actual_return: float) -> bool:
+    if predicted_trend == "flat":
+        return abs(actual_return) <= 0.001
+    if predicted_trend == "up":
+        return actual_return > 0.001
+    if predicted_trend == "down":
+        return actual_return < -0.001
+    return False
