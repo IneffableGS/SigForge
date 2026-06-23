@@ -29,11 +29,12 @@ class StructuralForecastModel:
             )
 
         score = (
-            feats.momentum * 0.35
-            + feats.funding_signal * 0.15
-            + feats.derivatives_signal * 0.2
-            + feats.orderflow_signal * 0.15
-            + feats.onchain_signal * 0.15
+            feats.momentum * 0.30
+            + feats.funding_signal * 0.12
+            + feats.derivatives_signal * 0.18
+            + feats.orderflow_signal * 0.12
+            + feats.onchain_signal * 0.13
+            + feats.news_signal * 0.15
         )
         scale = horizon / 12.0
         forecast_return = max(min(score * 0.04 * scale, 0.15), -0.15)
@@ -68,6 +69,7 @@ class StructuralForecastModel:
                 feats.derivatives_signal,
                 feats.orderflow_signal,
                 feats.onchain_signal,
+                feats.news_signal,
             )
             if (s > 0 and score > 0) or (s < 0 and score < 0) or abs(s) < 1e-9
         )
@@ -92,6 +94,7 @@ class StructuralForecastModel:
                 "derivatives_signal": feats.derivatives_signal,
                 "orderflow_signal": feats.orderflow_signal,
                 "onchain_signal": feats.onchain_signal,
+                "news_signal": feats.news_signal,
                 "composite_score": score,
             },
         )

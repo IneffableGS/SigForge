@@ -4,6 +4,7 @@ import math
 from dataclasses import dataclass
 
 from sigforge.layer1_data.models import MarketSnapshot
+from sigforge.layer2_forecast.news_features import extract_news_event_features
 
 
 @dataclass
@@ -14,6 +15,7 @@ class ForecastFeatures:
     derivatives_signal: float = 0.0
     orderflow_signal: float = 0.0
     onchain_signal: float = 0.0
+    news_signal: float = 0.0
     last_close: float = 0.0
     feature_count: int = 0
 
@@ -58,6 +60,11 @@ def build_forecast_features(snapshot: MarketSnapshot) -> ForecastFeatures:
     netflow = oc.get("exchange_netflow_proxy")
     if netflow is not None:
         feats.onchain_signal = 0.2 if float(netflow) > 0 else -0.2 if float(netflow) < 0 else 0.0
+        feats.feature_count += 1
+
+    news = extract_news_event_features(snapshot)
+    if news.headline_count > 0:
+        feats.news_signal = news.news_signal
         feats.feature_count += 1
 
     return feats

@@ -27,6 +27,11 @@ CREATE TABLE IF NOT EXISTS forecast_records (
     mae_pct REAL,
     checked_at TEXT
 );
+CREATE TABLE IF NOT EXISTS model_performance (
+    model_id TEXT PRIMARY KEY,
+    evaluated INTEGER NOT NULL DEFAULT 0,
+    correct INTEGER NOT NULL DEFAULT 0
+);
 """
 
 
@@ -121,6 +126,10 @@ class ForecastStore:
     ) -> None:
         now = datetime.now(timezone.utc).isoformat()
         with sqlite3.connect(self._path) as conn:
+            row = conn.execute(
+                "SELECT models_used FROM forecast_records WHERE id = ?",
+                (record_id,),
+            ).fetchone()
             conn.execute(
                 """
                 UPDATE forecast_records
@@ -134,6 +143,37 @@ class ForecastStore:
                 """,
                 (int(direction_correct), price_after, actual_return_pct, mae_pct, now, record_id),
             )
+            if row and row[0]:
+                try:
+                    models_used = json.loads(row[0])
+                except json.JSONDecodeError:
+                    models_used = {}
+                for model_id, status in models_used.items():
+                    if status != "ok":
+                        continue
+                    conn.execute(
+                        """
+                        INSERT INTO model_performance (model_id, evaluated, correct)
+                        VALUES (?, 1, ?)
+                        ON CONFLICT(model_id) DO UPDATE SET
+                            evaluated = evaluated + 1,
+                            correct = correct + excluded.correct
+                        """,
+                        (model_id, int(direction_correct)),
+                    )
+
+    def model_weights(self, *, floor: float = 0.15, default: float = 1.0) -> dict[str, float]:
+        with sqlite3.connect(self._path) as conn:
+            rows = conn.execute(
+                "SELECT model_id, evaluated, correct FROM model_performance WHERE evaluated > 0"
+            ).fetchall()
+        if not rows:
+            return {}
+        weights: dict[str, float] = {}
+        for model_id, evaluated, correct in rows:
+            accuracy = (correct or 0) / evaluated if evaluated else 0.5
+            weights[model_id] = max(floor, default * (0.5 + accuracy))
+        return weights
 
     def accuracy_summary(self) -> dict:
         with sqlite3.connect(self._path) as conn:

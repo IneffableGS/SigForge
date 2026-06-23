@@ -23,6 +23,10 @@ class ForecastEngine:
         self._metrics = metrics
         self._drop_fallback_duplicates = True
         self._min_models = 1
+        self._model_weights: dict[str, float] = {}
+
+    def set_model_weights(self, weights: dict[str, float]) -> None:
+        self._model_weights = dict(weights)
 
     def configure_ensemble(self, *, drop_fallback_duplicates: bool = True, min_models: int = 1) -> None:
         self._drop_fallback_duplicates = drop_fallback_duplicates
@@ -116,7 +120,7 @@ class ForecastEngine:
                 model_health=model_health,
             )
 
-        weights = [max(r.confidence, 0.01) for r in raws]
+        weights = [self._weight_for(raw) for raw in raws]
         total_w = sum(weights)
         forecast_return = sum(r.forecast_return * w for r, w in zip(raws, weights)) / total_w
         confidence = sum(r.confidence * w for r, w in zip(raws, weights)) / total_w
@@ -165,3 +169,10 @@ class ForecastEngine:
             quantiles=quantiles,
             model_health=model_health,
         )
+
+    def _weight_for(self, raw: RawForecast) -> float:
+        base = max(raw.confidence, 0.01)
+        perf = self._model_weights.get(raw.model_id)
+        if perf is None:
+            return base
+        return base * perf

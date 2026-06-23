@@ -25,7 +25,9 @@ class KronosForecastSettings(BaseModel):
 
 class ForecastSettings(BaseModel):
     default_horizon: int = Field(default=12, ge=1, le=48)
-    models: list[str] = Field(default_factory=lambda: ["heuristic", "structural", "kronos-small"])
+    models: list[str] = Field(
+        default_factory=lambda: ["heuristic", "structural", "macro-timesfm", "kronos-small"]
+    )
     kronos: KronosForecastSettings = Field(default_factory=KronosForecastSettings)
     ensemble: ForecastEnsembleSettings = Field(default_factory=ForecastEnsembleSettings)
 

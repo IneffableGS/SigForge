@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import math
 from decimal import Decimal
 from typing import Any
 
@@ -109,6 +110,13 @@ class KronosForecastModel:
         else:
             trend = "flat"
 
+        direction_prob = max(min(0.5 + forecast_return * 8, 0.95), 0.05)
+        step = forecast_return / max(horizon, 1)
+        forecast_path = [last_close * (1 + step * (i + 1)) for i in range(horizon)]
+        band = last_close * volatility * math.sqrt(horizon) if volatility else last_close * 0.01
+        p50 = last_close * (1 + forecast_return)
+        quantiles = {"p10": p50 - band, "p50": p50, "p90": p50 + band}
+
         return RawForecast(
             forecast_price=Decimal(str(forecast_close)),
             forecast_return=forecast_return,
@@ -118,5 +126,8 @@ class KronosForecastModel:
             trend=trend,
             horizon=horizon,
             model_id=self.model_id,
+            direction_prob=direction_prob,
+            forecast_path=forecast_path,
+            quantiles=quantiles,
             details={"lookback": lookback, "engine": "kronos"},
         )

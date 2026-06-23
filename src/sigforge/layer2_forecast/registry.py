@@ -7,6 +7,7 @@ from sigforge.core.config.settings import ForecastSettings, ProviderEnvSettings
 from sigforge.layer2_forecast.engine import ForecastEngine
 from sigforge.layer2_forecast.models.heuristic import HeuristicForecastModel
 from sigforge.layer2_forecast.models.kronos import KronosForecastModel
+from sigforge.layer2_forecast.models.macro import MacroTimesFmModel
 from sigforge.layer2_forecast.models.structural import StructuralForecastModel
 
 
@@ -29,6 +30,8 @@ def register_forecast_models(
             engine.register(HeuristicForecastModel())
         elif model_id == "structural":
             engine.register(StructuralForecastModel())
+        elif model_id in {"macro-timesfm", "timesfm", "macro"}:
+            engine.register(MacroTimesFmModel())
         elif model_id in {"kronos-small", "kronos"}:
             if settings.kronos.enabled:
                 engine.register(

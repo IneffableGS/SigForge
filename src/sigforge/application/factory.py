@@ -159,6 +159,7 @@ def build_testnet_app(
 
     signal_store = SignalStore(data_dir / "sigforge_signals.db")
     forecast_store = ForecastStore(data_dir / "sigforge_forecasts.db")
+    _apply_forecast_weights(forecast_engine, forecast_store)
 
     return SigForgeApp(
         bus=bus,
@@ -197,6 +198,12 @@ def _build_cognitive_stack(bus, config_dir, memory: InMemoryMemoryStore, setting
     evolution = EvolutionService(bus=bus, memory=memory, config_dir=config_dir)
     evolution.register(bus)
     return forecast_engine, research_engine, decision, evolution, memory, metrics
+
+
+def _apply_forecast_weights(forecast_engine: ForecastEngine, forecast_store: ForecastStore) -> None:
+    weights = forecast_store.model_weights()
+    if weights:
+        forecast_engine.set_model_weights(weights)
 
 
 def build_paper_app(
@@ -246,6 +253,7 @@ def build_paper_app(
     forecast_engine, research_engine, decision, evolution, memory, metrics = _build_cognitive_stack(
         bus, config_dir, memory=memory, settings=settings
     )
+    _apply_forecast_weights(forecast_engine, forecast_store)
 
     pipeline = None
     intent_handler = None
