@@ -88,6 +88,17 @@ class CommitteeSection(BaseModel):
     dissent: list[str] = Field(default_factory=list)
 
 
+class ScenarioSection(BaseModel):
+    enabled: bool = False
+    scenario_bull_prob: float | None = None
+    scenario_bear_prob: float | None = None
+    agent_consensus: str = ""
+    key_triggers: list[str] = Field(default_factory=list)
+    sentiment_path: list[float] = Field(default_factory=list)
+    engine: str = ""
+    model_divergence_note: str = ""
+
+
 class TradeHint(BaseModel):
     suggested_action: str
     would_be_intent: str | None = None
@@ -106,4 +117,7 @@ class AnalysisReport(BaseModel):
     intelligence: IntelligenceSection
     watch_plan: WatchPlan
     committee: CommitteeSection
+    scenario: ScenarioSection | None = None
+    model_divergence: float = 0.0
+    vs_baseline: bool | None = None
     trade_hint: TradeHint

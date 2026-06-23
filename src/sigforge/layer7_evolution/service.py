@@ -64,7 +64,7 @@ class EvolutionService:
 
         patch = await self._optimizer.propose_update(
             self._evaluations[-5:],
-            regime="ranging",
+            regime=outcome.regime or "ranging",
             dry_run=self._optimizer_dry_run,
         )
         if self._bus and patch.adjustments:

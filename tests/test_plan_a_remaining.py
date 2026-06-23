@@ -59,3 +59,5 @@ async def test_walkforward_uptrend_has_evaluations():
     assert result.direction_accuracy is not None
     assert 0.0 <= result.direction_accuracy <= 1.0
     assert "heuristic" in result.per_model
+    assert "momentum" in result.baselines
+    assert "buy_hold" in result.baselines

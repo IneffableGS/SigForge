@@ -45,3 +45,10 @@ forecast:
     min_models: 1
   news:
     llm_enabled: true
+
+scenario:
+  enabled: true
+  max_agents: 24
+  simulation_rounds: 3
+  run_only_when_news: true
+  llm_model: gpt-4o-mini

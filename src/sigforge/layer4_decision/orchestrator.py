@@ -21,6 +21,12 @@ from sigforge.layer4_decision.agents.schools import (
     SchoolMacroAgent,
     TurtleAgent,
 )
+from sigforge.layer4_decision.agents.council import (
+    CouncilSentimentAgent,
+    CouncilTechnicalAgent,
+    FlowAgent,
+)
+from sigforge.layer4_decision.dual_brain import compute_dual_brain
 from sigforge.layer4_decision.agents.debate import DebateAgent
 from sigforge.layer4_decision.agents.portfolio_manager import PortfolioManagerAgent
 from sigforge.layer4_decision.agents.risk import RiskAgent
@@ -31,6 +37,7 @@ from sigforge.layer4_decision.state import DecisionState
 from sigforge.contracts.intent import TradeIntent
 from sigforge.layer2_forecast.schema import Forecast
 from sigforge.layer3_research.schema import Research
+from sigforge.layer3_scenario.schema import ScenarioForecast
 from sigforge.layer1_data.models import MarketSnapshot
 
 if TYPE_CHECKING:
@@ -48,12 +55,16 @@ class DecisionOrchestrator:
         *,
         max_debate_rounds: int = 2,
         decision_mode: Literal["pipeline", "rules"] = "pipeline",
+        council_mode: bool = True,
     ) -> None:
         self._bus = bus
         self._memory = memory
         self._max_debate_rounds = max_debate_rounds
         self._decision_mode = decision_mode
-        self._technical = TechnicalAgent()
+        self._council_mode = council_mode
+        self._council_technical = CouncilTechnicalAgent()
+        self._flow = FlowAgent()
+        self._council_sentiment = CouncilSentimentAgent()
         self._fundamental = FundamentalAgent()
         self._sentiment = SentimentAgent()
         self._psychology = PsychologyAgent()
@@ -76,6 +87,7 @@ class DecisionOrchestrator:
         snapshot: MarketSnapshot,
         forecast: Forecast | None = None,
         research: Research | None = None,
+        scenario: ScenarioForecast | None = None,
         *,
         trace_id: str | None = None,
         has_position: bool = False,
@@ -85,21 +97,30 @@ class DecisionOrchestrator:
         chain: list[ReasoningStep] = []
         research = research or Research(symbol=symbol, sentiment_score=0.0, confidence=0.0, market_summary="")
 
-        reports = [
-            self._technical.analyze(snapshot, forecast),
-            self._fundamental.analyze(snapshot, research),
-            self._sentiment.analyze(research),
-            self._psychology.analyze(snapshot),
-            self._macro.analyze(snapshot, research),
-            self._onchain.analyze(snapshot),
-            self._derivatives.analyze(snapshot),
-            self._defi.analyze(snapshot),
-            self._livermore.analyze(snapshot),
-            self._turtle.analyze(snapshot),
-            self._mean_reversion.analyze(snapshot),
-            self._school_macro.analyze(snapshot),
-        ]
+        if self._council_mode:
+            reports = [
+                self._council_technical.analyze(snapshot, forecast),
+                self._flow.analyze(snapshot),
+                self._macro.analyze(snapshot, research),
+                self._council_sentiment.analyze(research, scenario),
+            ]
+        else:
+            reports = [
+                TechnicalAgent().analyze(snapshot, forecast),
+                self._fundamental.analyze(snapshot, research),
+                self._sentiment.analyze(research),
+                self._psychology.analyze(snapshot),
+                self._macro.analyze(snapshot, research),
+                self._onchain.analyze(snapshot),
+                self._derivatives.analyze(snapshot),
+                self._defi.analyze(snapshot),
+                self._livermore.analyze(snapshot),
+                self._turtle.analyze(snapshot),
+                self._mean_reversion.analyze(snapshot),
+                self._school_macro.analyze(snapshot),
+            ]
         regime = detect_regime(snapshot, reports)
+        dual_brain = compute_dual_brain(forecast, scenario)
 
         for report in reports:
             chain.append(
@@ -178,6 +199,7 @@ class DecisionOrchestrator:
             regime,
             has_position=has_position,
             reasoning_chain=chain,
+            dual_brain=dual_brain,
         )
 
         if decision is None:
@@ -187,6 +209,8 @@ class DecisionOrchestrator:
                 "snapshot": snapshot,
                 "forecast": forecast,
                 "research": research,
+                "scenario": scenario,
+                "dual_brain": dual_brain,
                 "regime": regime,
                 "analyst_reports": reports,
                 "debate": debate,
@@ -245,6 +269,8 @@ class DecisionOrchestrator:
             "snapshot": snapshot,
             "forecast": forecast,
             "research": research,
+            "scenario": scenario,
+            "dual_brain": dual_brain,
             "regime": regime,
             "analyst_reports": reports,
             "debate": debate,

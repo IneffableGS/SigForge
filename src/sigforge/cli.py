@@ -45,6 +45,18 @@ def main(argv: list[str] | None = None) -> int:
     forecast_wf.add_argument("--paper", action="store_true")
     forecast_wf.add_argument("--json", action="store_true")
 
+    replay_bt = sub.add_parser(
+        "replay-backtest",
+        help="[主] 历史 OHLCV 滚动回放 L2+L4（不执行 L5）",
+    )
+    replay_bt.add_argument("symbol", default="BTC/USDT", nargs="?")
+    replay_bt.add_argument("--horizon", type=int, default=6)
+    replay_bt.add_argument("--min-bars", type=int, default=40)
+    replay_bt.add_argument("--step", type=int, default=10)
+    replay_bt.add_argument("--bars", type=int, default=200, help="OHLCV history length")
+    replay_bt.add_argument("--paper", action="store_true")
+    replay_bt.add_argument("--json", action="store_true")
+
     admin = sub.add_parser("admin", help="运维：backtest / outcomes / forecast-eval / leaderboard / doctor")
     admin_sub = admin.add_subparsers(dest="admin_command", required=True)
     _register_admin_parsers(admin_sub)
@@ -69,6 +81,8 @@ def main(argv: list[str] | None = None) -> int:
         return asyncio.run(_cmd_forecast_eval(args))
     if args.command == "forecast-walkforward":
         return asyncio.run(_cmd_forecast_walkforward(args))
+    if args.command == "replay-backtest":
+        return asyncio.run(_cmd_replay_backtest(args))
     if args.command == "leaderboard":
         return asyncio.run(_cmd_leaderboard(args))
     if args.command == "doctor":
@@ -294,6 +308,7 @@ async def _cmd_forecast_walkforward(args) -> int:
             "direction_accuracy": result.direction_accuracy,
             "mae_return_pct": result.mae_return_pct,
             "per_model": result.per_model,
+            "baselines": result.baselines,
         }
         print(json.dumps(payload, ensure_ascii=False, indent=2))
     else:
@@ -308,6 +323,50 @@ async def _cmd_forecast_walkforward(args) -> int:
             macc = stats.get("direction_accuracy")
             mtxt = f"{macc:.1%}" if macc is not None else "n/a"
             print(f"  {mid}: accuracy={mtxt} mae={stats.get('mae_return_pct', 0):.2f}%")
+        for name, stats in result.baselines.items():
+            bacc = stats.get("direction_accuracy")
+            btxt = f"{bacc:.1%}" if bacc is not None else "n/a"
+            print(f"  baseline {name}: accuracy={btxt}")
+    return 0
+
+
+async def _cmd_replay_backtest(args) -> int:
+    from sigforge.application.replay_backtest import ReplayBacktestService
+    from sigforge.layer1_data.models import SnapshotQuery
+
+    app = _analysis_app()
+    snapshot = await app.hub.get_snapshot(
+        SnapshotQuery(symbol=args.symbol, ohlcv_limit=args.bars),
+        publish=False,
+    )
+    if not snapshot.ohlcv:
+        print("no OHLCV data")
+        return 1
+
+    svc = ReplayBacktestService(app.forecast_engine, app.decision)
+    result = await svc.run(
+        args.symbol,
+        snapshot.ohlcv,
+        horizon=args.horizon,
+        min_bars=args.min_bars,
+        step=args.step,
+    )
+    if args.json:
+        payload = {
+            "symbol": result.symbol,
+            "horizon": result.horizon,
+            "evaluated": result.evaluated,
+            "aligned": result.aligned,
+            "alignment_rate": result.alignment_rate,
+        }
+        print(json.dumps(payload, ensure_ascii=False, indent=2))
+    else:
+        rate = result.alignment_rate
+        rate_txt = f"{rate:.1%}" if rate is not None else "n/a"
+        print(
+            f"replay-backtest {result.symbol} horizon={result.horizon} "
+            f"evaluated={result.evaluated} alignment_rate={rate_txt}"
+        )
     return 0
 
 

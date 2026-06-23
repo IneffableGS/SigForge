@@ -25,6 +25,7 @@ class WalkForwardResult:
     direction_accuracy: float | None
     mae_return_pct: float
     per_model: dict[str, dict] = field(default_factory=dict)
+    baselines: dict[str, dict] = field(default_factory=dict)
     points: list[WalkForwardPoint] = field(default_factory=list)
 
 
@@ -56,6 +57,9 @@ class ForecastWalkForward:
 
         points: list[WalkForwardPoint] = []
         per_model: dict[str, dict[str, float | int]] = {}
+        baseline_momentum_correct = 0
+        baseline_buyhold_correct = 0
+        baseline_steps = 0
 
         for i in range(min_bars, len(bars) - horizon, step):
             window = bars[: i + 1]
@@ -64,6 +68,13 @@ class ForecastWalkForward:
             if entry <= 0:
                 continue
             actual_return = (exit_price - entry) / entry
+
+            mom_trend = _momentum_trend(window, horizon)
+            if _direction_match(mom_trend, actual_return):
+                baseline_momentum_correct += 1
+            if actual_return > 0.001:
+                baseline_buyhold_correct += 1
+            baseline_steps += 1
 
             snapshot = MarketSnapshot(symbol=symbol, ohlcv=window)
             forecast = await self._engine.forecast(
@@ -104,6 +115,19 @@ class ForecastWalkForward:
             stats["direction_accuracy"] = (int(stats["correct"]) / ev) if ev else None
             stats["mae_return_pct"] = (float(stats["mae_sum"]) / ev) if ev else 0.0
 
+        baselines: dict[str, dict] = {}
+        if baseline_steps:
+            baselines["momentum"] = {
+                "evaluated": baseline_steps,
+                "correct": baseline_momentum_correct,
+                "direction_accuracy": baseline_momentum_correct / baseline_steps,
+            }
+            baselines["buy_hold"] = {
+                "evaluated": baseline_steps,
+                "correct": baseline_buyhold_correct,
+                "direction_accuracy": baseline_buyhold_correct / baseline_steps,
+            }
+
         return WalkForwardResult(
             symbol=symbol,
             horizon=horizon,
@@ -112,8 +136,23 @@ class ForecastWalkForward:
             direction_accuracy=(correct / evaluated) if evaluated else None,
             mae_return_pct=(mae_sum / evaluated * 100) if evaluated else 0.0,
             per_model=per_model,
+            baselines=baselines,
             points=points,
         )
+
+
+def _momentum_trend(window: list[OHLCVBar], horizon: int) -> str:
+    closes = [b.close for b in window]
+    if len(closes) < 5:
+        return "flat"
+    lookback = min(20, len(closes) - 1)
+    ret = (closes[-1] - closes[-lookback]) / closes[-lookback] if closes[-lookback] else 0.0
+    scaled = ret * (horizon / lookback)
+    if scaled > 0.002:
+        return "up"
+    if scaled < -0.002:
+        return "down"
+    return "flat"
 
 
 def _direction_match(predicted_trend: str, actual_return: float) -> bool:

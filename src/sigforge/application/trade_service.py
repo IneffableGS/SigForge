@@ -87,7 +87,13 @@ class TradeService:
             )
             message = order.message
             if order.success:
-                await publish_outcome(self._app.bus, result.trace_id, intent, order)
+                await publish_outcome(
+                    self._app.bus,
+                    result.trace_id,
+                    intent,
+                    order,
+                    regime=result.regime,
+                )
         elif proposal.approval:
             message = proposal.message or "等待人工确认"
         elif proposal.auto_result:

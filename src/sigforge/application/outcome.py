@@ -13,7 +13,13 @@ def intent_side(intent: TradeIntent) -> str:
     return "long"
 
 
-def build_outcome(trace_id: str, intent: TradeIntent, order: OrderResult) -> TradeOutcome:
+def build_outcome(
+    trace_id: str,
+    intent: TradeIntent,
+    order: OrderResult,
+    *,
+    regime: str = "",
+) -> TradeOutcome:
     return TradeOutcome(
         trace_id=trace_id,
         symbol=intent.symbol,
@@ -21,12 +27,20 @@ def build_outcome(trace_id: str, intent: TradeIntent, order: OrderResult) -> Tra
         side=intent_side(intent),
         pnl_pct=0.0,
         agent_votes=intent.agent_votes,
+        regime=regime,
         message=order.message,
     )
 
 
-async def publish_outcome(bus, trace_id: str, intent: TradeIntent, order: OrderResult) -> None:
-    outcome = build_outcome(trace_id, intent, order)
+async def publish_outcome(
+    bus,
+    trace_id: str,
+    intent: TradeIntent,
+    order: OrderResult,
+    *,
+    regime: str = "",
+) -> None:
+    outcome = build_outcome(trace_id, intent, order, regime=regime)
     await bus.publish(
         Event(
             event_type=EventType.OUTCOME,

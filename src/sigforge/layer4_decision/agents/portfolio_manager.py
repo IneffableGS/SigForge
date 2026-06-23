@@ -47,6 +47,7 @@ class PortfolioManagerAgent:
         *,
         has_position: bool = False,
         reasoning_chain: list[ReasoningStep] | None = None,
+        dual_brain: dict | None = None,
     ) -> TradeDecision | None:
         chain = list(reasoning_chain or [])
         if not risk.approved:
@@ -85,6 +86,26 @@ class PortfolioManagerAgent:
                 stop_loss_pct=self._default_sl_pct,
                 take_profit_pct=self._default_tp_pct,
                 rationale=f"加权分数未达阈值 (score={weighted_score:.3f})",
+                reasoning_chain=chain,
+            )
+
+        if dual_brain and dual_brain.get("divergent") and action in ("open_long", "open_short", "add"):
+            chain.append(
+                ReasoningStep(
+                    agent_id=self.agent_id,
+                    step="dual_brain_gate",
+                    summary=dual_brain.get("note", "双脑分歧"),
+                    confidence=debate.confidence * 0.5,
+                )
+            )
+            return TradeDecision(
+                symbol=symbol,
+                action="hold",
+                confidence=debate.confidence * 0.5,
+                position_size=0.0,
+                stop_loss_pct=self._default_sl_pct,
+                take_profit_pct=self._default_tp_pct,
+                rationale=dual_brain.get("note", "双脑分歧：PM 禁止加仓"),
                 reasoning_chain=chain,
             )
 

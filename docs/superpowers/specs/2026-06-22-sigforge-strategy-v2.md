@@ -268,11 +268,11 @@ scenario:
 
 **目标**：能回答「准不准」
 
-- [ ] walk-forward 增加 buy-hold / momentum baseline
-- [ ] 全链路 **replay backtest**（历史 snapshot → L2+L4，不执行 L5）
-- [ ] 报告字段：`model_divergence`、`vs_baseline`
-- [ ] L4 瘦身：12 Agent → 6 Council Agent
-- [ ] `RegimeWeightOptimizer` 读 `detect_regime()` 真实值
+- [x] walk-forward 增加 buy-hold / momentum baseline
+- [x] 全链路 **replay backtest**（历史 snapshot → L2+L4，不执行 L5）+ CLI `replay-backtest`
+- [x] 报告字段：`model_divergence`、`vs_baseline`
+- [x] L4 瘦身：12 Agent → **Council 4 Analyst**（technical, flow, macro, sentiment）+ debate + PM
+- [x] `RegimeWeightOptimizer` 使用 outcome 携带的真实 `regime`（来自 `detect_regime()`）
 
 **验收**：`forecast-walkforward` 输出 per-model + baseline；replay backtest CLI 可跑
 
@@ -280,11 +280,11 @@ scenario:
 
 **目标**：引入叙事情景脑，形成双脑
 
-- [ ] 新建 `layer3_scenario/`（或 `layer3_research/scenario/`）
-- [ ] `ScenarioEngine` + `ScenarioForecast` schema
-- [ ] `AnalyzeService`：L1 → L2 ∥ L3.5 → L3 → L4
-- [ ] 双脑分歧协议进 L4 PM + 报告
-- [ ] `scenario.run_only_when_news: true` 默认开启
+- [x] 新建 `layer3_scenario/`
+- [x] `ScenarioEngine` + `ScenarioForecast` schema
+- [x] `AnalyzeService`：L1 → L1.5 → L2 → L3.5 → L3 → L4
+- [x] 双脑分歧协议进 L4 PM + 报告「情景仿真」区块
+- [x] `scenario.run_only_when_news: true` 默认开启（`config/sigforge.yaml`）
 
 **验收**：有新闻时报告含「情景仿真」区块；无 API key 时规则 fallback
 

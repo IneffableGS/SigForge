@@ -46,6 +46,14 @@ class DataProvidersSettings(BaseModel):
     defi_symbol_aware: bool = True
 
 
+class ScenarioSettings(BaseModel):
+    enabled: bool = True
+    max_agents: int = 24
+    simulation_rounds: int = 3
+    run_only_when_news: bool = True
+    llm_model: str = "gpt-4o-mini"
+
+
 class SigForgeSettings(BaseModel):
     exchange: str = "binance"
     testnet: bool = True
@@ -63,6 +71,7 @@ class SigForgeSettings(BaseModel):
         default_factory=lambda: ["ethereum", "solana", "arbitrum"],
     )
     forecast: ForecastSettings = Field(default_factory=ForecastSettings)
+    scenario: ScenarioSettings = Field(default_factory=ScenarioSettings)
 
 
 class EnvSettings(BaseSettings):

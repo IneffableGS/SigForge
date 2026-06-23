@@ -43,6 +43,7 @@ from sigforge.layer2_forecast.evaluation import ForecastStore
 from sigforge.layer2_forecast.registry import register_forecast_models
 from sigforge.layer3_research.engine import ResearchEngine
 from sigforge.layer3_research.plugins.crypto_sentiment import HybridCognitionStack
+from sigforge.layer3_scenario.engine import ScenarioEngine
 from sigforge.layer4_decision.orchestrator import DecisionOrchestrator
 from sigforge.layer4_decision.reports.builder import ReportBuilder
 from sigforge.layer5_execution.exchange.binance import BinanceExchange
@@ -364,12 +365,22 @@ class AnalyzeService:
             horizon=horizon,
             trace_id=trace,
         )
+        scenario = None
+        if self._app.settings and self._app.settings.scenario.enabled:
+            engine = ScenarioEngine(
+                max_agents=self._app.settings.scenario.max_agents,
+                simulation_rounds=self._app.settings.scenario.simulation_rounds,
+                run_only_when_news=self._app.settings.scenario.run_only_when_news,
+                llm_model=self._app.settings.scenario.llm_model,
+            )
+            scenario = await engine.simulate(symbol, snapshot)
         research = await self._app.research_engine.research(symbol, snapshot, trace_id=trace)
         state, intent = await self._app.decision.analyze(
             symbol,
             snapshot,
             forecast,
             research,
+            scenario,
             trace_id=trace,
             has_position=has_position,
             publish=True,

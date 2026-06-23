@@ -14,6 +14,7 @@ from sigforge.layer4_decision.reports.schema import (
     CoreConclusion,
     DataPerspective,
     IntelligenceSection,
+    ScenarioSection,
     TradeHint,
     WatchPlan,
 )
@@ -111,6 +112,8 @@ class ReportBuilder:
       decision: TradeDecision | None = state.get("decision")
       reports: list[AnalystReport] = state.get("analyst_reports") or []
       regime: str = state.get("regime") or "unknown"
+      scenario = state.get("scenario")
+      dual_brain = state.get("dual_brain") or {}
 
       quality = assess_data_quality(snapshot)
       indicators = compute_indicators(ohlcv_bars_to_dicts(snapshot.ohlcv))
@@ -170,6 +173,20 @@ class ReportBuilder:
       one_liner = decision.rationale if decision else debate_summary
       if len(one_liner) > 120:
           one_liner = one_liner[:117] + "..."
+
+      scenario_section = None
+      if scenario is not None:
+          note = dual_brain.get("note", "") if dual_brain else ""
+          scenario_section = ScenarioSection(
+              enabled=True,
+              scenario_bull_prob=scenario.scenario_bull_prob,
+              scenario_bear_prob=scenario.scenario_bear_prob,
+              agent_consensus=scenario.agent_consensus,
+              key_triggers=scenario.key_triggers,
+              sentiment_path=scenario.sentiment_path,
+              engine=scenario.engine,
+              model_divergence_note=note,
+          )
 
       return AnalysisReport(
           trace_id=trace_id,
@@ -260,6 +277,9 @@ class ReportBuilder:
               agreement=_agreement(reports),
               dissent=_dissent(reports),
           ),
+          scenario=scenario_section,
+          model_divergence=float(dual_brain.get("model_divergence", 0.0)),
+          vs_baseline=dual_brain.get("vs_baseline"),
           trade_hint=TradeHint(
               suggested_action=suggested,
               would_be_intent=would_be,

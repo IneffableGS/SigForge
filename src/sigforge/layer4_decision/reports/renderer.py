@@ -131,6 +131,34 @@ class ReportRenderer:
             lines.extend(f"- ✦ {x}" for x in i.catalysts)
             lines.append("")
 
+        if report.scenario and report.scenario.enabled:
+            s = report.scenario
+            lines.extend(
+                [
+                    "## 3.5 情景仿真",
+                    "",
+                    f"- **牛市概率**: {s.scenario_bull_prob:.0%}"
+                    if s.scenario_bull_prob is not None
+                    else "- **牛市概率**: —",
+                    f"- **熊市概率**: {s.scenario_bear_prob:.0%}"
+                    if s.scenario_bear_prob is not None
+                    else "- **熊市概率**: —",
+                    f"- **Agent 共识**: {s.agent_consensus or '—'}",
+                    f"- **引擎**: {s.engine or '—'}",
+                ]
+            )
+            if s.key_triggers:
+                lines.append("- **触发因素**:")
+                lines.extend(f"  - {t}" for t in s.key_triggers)
+            if s.sentiment_path:
+                path_txt = " → ".join(f"{p:.0%}" for p in s.sentiment_path)
+                lines.append(f"- **情绪路径**: {path_txt}")
+            if s.model_divergence_note:
+                lines.append(f"- **双脑备注**: {s.model_divergence_note}")
+            if report.model_divergence > 0:
+                lines.append(f"- **模型分歧度**: {report.model_divergence:.0%}")
+            lines.append("")
+
         lines.extend(
             [
                 "## 4. 观察清单",

@@ -13,6 +13,7 @@ class TradeOutcome(BaseModel):
     pnl_usdt: Decimal | None = None
     pnl_pct: float = 0.0
     agent_votes: dict = Field(default_factory=dict)
+    regime: str = ""
     message: str = ""
 
 
