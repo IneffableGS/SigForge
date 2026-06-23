@@ -33,6 +33,8 @@ copy .env.example .env
 sig-forge brief BTC/USDT ETH/USDT
 sig-forge admin outcomes
 sig-forge admin leaderboard
+sig-forge admin freqtrade-export BTC/USDT --out data/freqtrade_signal.json
+sig-forge admin finrl-experiment --json
 ```
 
 顶层 `backtest` / `doctor` 等仍可用（legacy 别名）。
@@ -54,9 +56,8 @@ uvicorn sigforge.api.app:app --reload
 ## Architecture
 
 ```
-L1 Data → L2 Forecast (左脑) → L3 Research → L4 Decision → L5 Execution
-                                    ↑
-              L3.5 Scenario (MiroFish-lite, Phase 3 规划)
+L1 Data → L2 Forecast (左脑, Regime Router) → L3 Research → L4 Council → L5 Execution
+              ↑ L3.5 Scenario (MiroFish-lite)
 ```
 
 详见 `docs/superpowers/specs/2026-06-22-sigforge-strategy-v2.md`。

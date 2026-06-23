@@ -132,7 +132,7 @@ async def test_replay_backtest_runs_on_static_bars(tmp_path):
 
 @pytest.mark.asyncio
 async def test_orchestrator_council_mode_agent_count():
-    orchestrator = DecisionOrchestrator(bus=None, council_mode=True)
+    orchestrator = DecisionOrchestrator(bus=None)
     snap = MarketSnapshot(symbol="BTC/USDT", ohlcv=_bars(60))
     forecast = Forecast(
         symbol="BTC/USDT",

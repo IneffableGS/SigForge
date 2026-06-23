@@ -45,6 +45,8 @@ forecast:
     min_models: 1
   news:
     llm_enabled: true
+  regime_router_enabled: true
+  event_market_enabled: false
 
 scenario:
   enabled: true
@@ -52,3 +54,8 @@ scenario:
   simulation_rounds: 3
   run_only_when_news: true
   llm_model: gpt-4o-mini
+  extract_entities: true
+
+evolution:
+  finrl_min_forecasts: 100
+  debate_llm_enabled: false

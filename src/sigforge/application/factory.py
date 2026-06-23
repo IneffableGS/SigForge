@@ -41,6 +41,7 @@ from sigforge.layer1_data.sources.static_microstructure import (
 from sigforge.layer2_forecast.engine import ForecastEngine
 from sigforge.layer2_forecast.evaluation import ForecastStore
 from sigforge.layer2_forecast.registry import register_forecast_models
+from sigforge.layer2_forecast.regime_router import RegimeRouter
 from sigforge.layer3_research.engine import ResearchEngine
 from sigforge.layer3_research.plugins.crypto_sentiment import HybridCognitionStack
 from sigforge.layer3_scenario.engine import ScenarioEngine
@@ -52,6 +53,7 @@ from sigforge.layer5_execution.pipeline import ExecutionPipeline
 from sigforge.layer5_execution.risk.limits import load_risk_limits
 from sigforge.layer6_memory.chroma_store import InMemoryMemoryStore
 from sigforge.layer7_evolution.service import EvolutionService
+from sigforge.layer7_evolution.ledger import EvaluationLedger
 from sigforge.persistence.event_store import SQLiteEventStore
 from sigforge.persistence.repository import Repository
 from sigforge.persistence.signal_store import SignalStore
@@ -78,6 +80,7 @@ class SigForgeApp:
     env: EnvSettings | None = None
     signal_store: SignalStore | None = None
     forecast_store: ForecastStore | None = None
+    evaluation_ledger: EvaluationLedger | None = None
     data_market_mode: str = "mainnet"
 
 
@@ -160,6 +163,7 @@ def build_testnet_app(
 
     signal_store = SignalStore(data_dir / "sigforge_signals.db")
     forecast_store = ForecastStore(data_dir / "sigforge_forecasts.db")
+    evaluation_ledger = EvaluationLedger(data_dir / "sigforge_evaluation.db")
     _apply_forecast_weights(forecast_engine, forecast_store)
 
     return SigForgeApp(
@@ -180,6 +184,7 @@ def build_testnet_app(
         env=env,
         signal_store=signal_store,
         forecast_store=forecast_store,
+        evaluation_ledger=evaluation_ledger,
         data_market_mode=settings.data_market_mode,
     )
 
@@ -195,7 +200,11 @@ def _build_cognitive_stack(bus, config_dir, memory: InMemoryMemoryStore, setting
     )
     research_engine = ResearchEngine(bus=bus, memory=memory)
     research_engine.register(HybridCognitionStack())
-    decision = DecisionOrchestrator(bus=bus, memory=memory)
+    decision = DecisionOrchestrator(
+        bus=bus,
+        memory=memory,
+        debate_llm_enabled=settings.evolution.debate_llm_enabled,
+    )
     evolution = EvolutionService(bus=bus, memory=memory, config_dir=config_dir)
     evolution.register(bus)
     return forecast_engine, research_engine, decision, evolution, memory, metrics
@@ -251,6 +260,7 @@ def build_paper_app(
     memory = InMemoryMemoryStore()
     signal_store = SignalStore(data_dir / "sigforge_signals.db")
     forecast_store = ForecastStore(data_dir / "sigforge_forecasts.db")
+    evaluation_ledger = EvaluationLedger(data_dir / "sigforge_evaluation.db")
     forecast_engine, research_engine, decision, evolution, memory, metrics = _build_cognitive_stack(
         bus, config_dir, memory=memory, settings=settings
     )
@@ -292,6 +302,7 @@ def build_paper_app(
         settings=settings,
         signal_store=signal_store,
         forecast_store=forecast_store,
+        evaluation_ledger=evaluation_ledger,
         data_market_mode=settings.data_market_mode,
     )
 
@@ -359,10 +370,19 @@ class AnalyzeService:
             from sigforge.intelligence.news_intelligence import NewsIntelligence
 
             await NewsIntelligence(llm_enabled=True).enrich(snapshot)
+
+        forecast_models = None
+        regime_hint = ""
+        if self._app.settings and self._app.settings.forecast.regime_router_enabled:
+            router = RegimeRouter()
+            available = list(self._app.forecast_engine._models.keys())
+            regime_hint, forecast_models = router.route(snapshot, available=available)
+
         forecast = await self._app.forecast_engine.forecast(
             symbol,
             snapshot,
             horizon=horizon,
+            models=forecast_models,
             trace_id=trace,
         )
         scenario = None
@@ -372,6 +392,7 @@ class AnalyzeService:
                 simulation_rounds=self._app.settings.scenario.simulation_rounds,
                 run_only_when_news=self._app.settings.scenario.run_only_when_news,
                 llm_model=self._app.settings.scenario.llm_model,
+                extract_entities=self._app.settings.scenario.extract_entities,
             )
             scenario = await engine.simulate(symbol, snapshot)
         research = await self._app.research_engine.research(symbol, snapshot, trace_id=trace)
@@ -413,6 +434,30 @@ class AnalyzeService:
                 price_at_forecast=snapshot.ohlcv[-1].close,
                 direction_prob=forecast.direction_prob,
                 models_used=forecast.model_health,
+            )
+        if self._app.evaluation_ledger:
+            regime = state.get("regime", regime_hint)
+            self._app.evaluation_ledger.append(
+                trace_id=trace,
+                symbol=symbol,
+                kind="forecast",
+                regime=regime,
+                payload={
+                    "trend": forecast.trend,
+                    "forecast_return": forecast.forecast_return,
+                    "direction_prob": forecast.direction_prob,
+                    "models": forecast.model_health,
+                },
+            )
+            self._app.evaluation_ledger.append(
+                trace_id=trace,
+                symbol=symbol,
+                kind="signal",
+                regime=regime,
+                payload={
+                    "bias": report.core_conclusion.bias,
+                    "confidence": report.core_conclusion.confidence,
+                },
             )
 
         events = await self._app.bus.replay(trace)

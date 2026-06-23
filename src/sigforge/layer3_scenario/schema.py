@@ -10,5 +10,6 @@ class ScenarioForecast(BaseModel):
     sentiment_path: list[float] = Field(default_factory=list)
     key_triggers: list[str] = Field(default_factory=list)
     agent_consensus: str = "divided"  # divided | bullish | bearish
+    entities: list[str] = Field(default_factory=list)
     engine: str = "mirofish-lite-rules"
     rounds: int = 0

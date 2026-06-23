@@ -15,6 +15,20 @@ _ROLES = (
 )
 
 
+_ENTITY_KEYWORDS = (
+    "etf",
+    "sec",
+    "fed",
+    "whale",
+    "hack",
+    "regulation",
+    "liquidation",
+    "inflow",
+    "outflow",
+    "halving",
+)
+
+
 class ScenarioEngine:
     """MiroFish-lite: structured sentiment simulation from news/macro seeds."""
 
@@ -25,11 +39,25 @@ class ScenarioEngine:
         simulation_rounds: int = 3,
         run_only_when_news: bool = True,
         llm_model: str = "gpt-4o-mini",
+        extract_entities: bool = True,
     ) -> None:
         self._max_agents = max_agents
         self._rounds = simulation_rounds
         self._run_only_when_news = run_only_when_news
         self._llm_model = llm_model
+        self._extract_entities_enabled = extract_entities
+
+    def extract_entities(self, snapshot: MarketSnapshot) -> list[str]:
+        found: list[str] = []
+        text_parts = [n.title.lower() for n in snapshot.news[:12]]
+        blob = " ".join(text_parts)
+        for kw in _ENTITY_KEYWORDS:
+            if kw in blob and kw.upper() not in found:
+                found.append(kw.upper())
+        macro = snapshot.macro or {}
+        if macro.get("treasury_10y_yield_pct") is not None:
+            found.append("MACRO_RATES")
+        return found[:8]
 
     async def simulate(self, symbol: str, snapshot: MarketSnapshot) -> ScenarioForecast | None:
         if self._run_only_when_news and not snapshot.news:
@@ -64,6 +92,8 @@ class ScenarioEngine:
         if mcap is not None and abs(mcap) > 2:
             triggers.append(f"全市场市值 24h {mcap:+.1f}%")
 
+        entities = self.extract_entities(snapshot) if self._extract_entities_enabled else []
+
         return ScenarioForecast(
             symbol=symbol,
             scenario_bull_prob=bull,
@@ -71,6 +101,7 @@ class ScenarioEngine:
             sentiment_path=path,
             key_triggers=triggers,
             agent_consensus=consensus,
+            entities=entities,
             engine="mirofish-lite-rules",
             rounds=self._rounds,
         )
@@ -117,6 +148,7 @@ Return JSON:
                 sentiment_path=[float(x) for x in data.get("sentiment_path", [bull])],
                 key_triggers=[str(x) for x in data.get("key_triggers", [])],
                 agent_consensus=str(data.get("agent_consensus", "divided")),
+                entities=[str(x) for x in data.get("entities", [])] or self.extract_entities(snapshot),
                 engine="mirofish-lite-llm",
                 rounds=self._rounds,
             )

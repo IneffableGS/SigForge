@@ -53,6 +53,11 @@ class ForecastStore:
         with sqlite3.connect(self._path) as conn:
             conn.executescript(_SCHEMA)
 
+    def record_count(self) -> int:
+        with sqlite3.connect(self._path) as conn:
+            row = conn.execute("SELECT COUNT(*) FROM forecast_records").fetchone()
+        return int(row[0]) if row else 0
+
     def record(
         self,
         *,

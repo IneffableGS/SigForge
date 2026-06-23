@@ -1,36 +1,22 @@
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Literal
+from typing import TYPE_CHECKING
 
 from sigforge.core.events.base import Event
 from sigforge.core.events.catalog import EventType
 from sigforge.core.observability.trace import new_trace_id
-from sigforge.layer4_decision.agents.analysts import (
-    DefiAgent,
-    DerivativesAgent,
-    FundamentalAgent,
-    MacroAgent,
-    OnChainAgent,
-    PsychologyAgent,
-    SentimentAgent,
-    TechnicalAgent,
-)
-from sigforge.layer4_decision.agents.schools import (
-    LivermoreAgent,
-    MeanReversionAgent,
-    SchoolMacroAgent,
-    TurtleAgent,
-)
 from sigforge.layer4_decision.agents.council import (
     CouncilSentimentAgent,
     CouncilTechnicalAgent,
     FlowAgent,
 )
-from sigforge.layer4_decision.dual_brain import compute_dual_brain
+from sigforge.layer4_decision.agents.analysts import MacroAgent
 from sigforge.layer4_decision.agents.debate import DebateAgent
+from sigforge.layer4_decision.agents.debate_llm import llm_debate_conclude
 from sigforge.layer4_decision.agents.portfolio_manager import PortfolioManagerAgent
 from sigforge.layer4_decision.agents.risk import RiskAgent
 from sigforge.layer4_decision.agents.supervisor import ExecutionSupervisorAgent
+from sigforge.layer4_decision.dual_brain import compute_dual_brain
 from sigforge.layer4_decision.regime import detect_regime
 from sigforge.layer4_decision.schema import ReasoningStep
 from sigforge.layer4_decision.state import DecisionState
@@ -46,7 +32,7 @@ if TYPE_CHECKING:
 
 
 class DecisionOrchestrator:
-    """L4 multi-agent pipeline — agents communicate via EventBus events only externally."""
+    """L4 Council pipeline — 4 analysts, debate, risk, PM."""
 
     def __init__(
         self,
@@ -54,28 +40,16 @@ class DecisionOrchestrator:
         memory: MemoryStore | None = None,
         *,
         max_debate_rounds: int = 2,
-        decision_mode: Literal["pipeline", "rules"] = "pipeline",
-        council_mode: bool = True,
+        debate_llm_enabled: bool = False,
     ) -> None:
         self._bus = bus
         self._memory = memory
         self._max_debate_rounds = max_debate_rounds
-        self._decision_mode = decision_mode
-        self._council_mode = council_mode
+        self._debate_llm_enabled = debate_llm_enabled
         self._council_technical = CouncilTechnicalAgent()
         self._flow = FlowAgent()
-        self._council_sentiment = CouncilSentimentAgent()
-        self._fundamental = FundamentalAgent()
-        self._sentiment = SentimentAgent()
-        self._psychology = PsychologyAgent()
         self._macro = MacroAgent()
-        self._onchain = OnChainAgent()
-        self._derivatives = DerivativesAgent()
-        self._defi = DefiAgent()
-        self._livermore = LivermoreAgent()
-        self._turtle = TurtleAgent()
-        self._mean_reversion = MeanReversionAgent()
-        self._school_macro = SchoolMacroAgent()
+        self._council_sentiment = CouncilSentimentAgent()
         self._debate = DebateAgent()
         self._risk = RiskAgent()
         self._pm = PortfolioManagerAgent()
@@ -97,28 +71,12 @@ class DecisionOrchestrator:
         chain: list[ReasoningStep] = []
         research = research or Research(symbol=symbol, sentiment_score=0.0, confidence=0.0, market_summary="")
 
-        if self._council_mode:
-            reports = [
-                self._council_technical.analyze(snapshot, forecast),
-                self._flow.analyze(snapshot),
-                self._macro.analyze(snapshot, research),
-                self._council_sentiment.analyze(research, scenario),
-            ]
-        else:
-            reports = [
-                TechnicalAgent().analyze(snapshot, forecast),
-                self._fundamental.analyze(snapshot, research),
-                self._sentiment.analyze(research),
-                self._psychology.analyze(snapshot),
-                self._macro.analyze(snapshot, research),
-                self._onchain.analyze(snapshot),
-                self._derivatives.analyze(snapshot),
-                self._defi.analyze(snapshot),
-                self._livermore.analyze(snapshot),
-                self._turtle.analyze(snapshot),
-                self._mean_reversion.analyze(snapshot),
-                self._school_macro.analyze(snapshot),
-            ]
+        reports = [
+            self._council_technical.analyze(snapshot, forecast),
+            self._flow.analyze(snapshot),
+            self._macro.analyze(snapshot, research),
+            self._council_sentiment.analyze(research, scenario),
+        ]
         regime = detect_regime(snapshot, reports)
         dual_brain = compute_dual_brain(forecast, scenario)
 
@@ -141,7 +99,17 @@ class DecisionOrchestrator:
                     )
                 )
 
-        debate = self._debate.conclude(reports, max_rounds=self._max_debate_rounds)
+        debate = None
+        if self._debate_llm_enabled:
+            debate = await llm_debate_conclude(
+                reports,
+                forecast=forecast,
+                scenario=scenario,
+                max_rounds=self._max_debate_rounds,
+            )
+        if debate is None:
+            debate = self._debate.conclude(reports, max_rounds=self._max_debate_rounds)
+
         chain.append(
             ReasoningStep(
                 agent_id="debate",

@@ -290,11 +290,25 @@ scenario:
 
 ### Phase 4 — 开放与进化（约 2–4 周，可选）
 
-- [ ] OpenBB macro provider adapter（1–2 个 endpoint）
-- [ ] Freqtrade 信号导出对照
-- [ ] Regime Router：按 regime 选 L2 模型子集
-- [ ] Polymarket 隐含概率作为 L2 事件腿（可选）
-- [ ] FinRL 仓位策略实验（L7）
+- [x] OpenBB macro provider adapter（`OpenBBMacroProvider`）
+- [x] Freqtrade 信号导出对照（`admin freqtrade-export`）
+- [x] Regime Router：按 regime 选 L2 模型子集（`config/sigforge_regime_models.yaml`）
+- [x] Polymarket 隐含概率作为 L2 事件腿（`event-market`，可选开关）
+- [x] FinRL 仓位策略实验门控（`admin finrl-experiment`）
+
+### Phase 4.5 — 硬化
+
+- [x] L3.5 实体抽取（`ScenarioForecast.entities`）
+- [x] EvaluationLedger 统一 L7 输入
+- [x] pytest baseline 门禁（walk-forward vs buy-hold）
+- [x] Debate LLM 可选（`evolution.debate_llm_enabled`）
+- [x] 删除 legacy L4 12-agent 路径（仅 Council 4）
+
+### Phase 5 — 产品面
+
+- [x] API `GET /trace/{id}/replay`
+- [x] API `POST /analyze/export/notebook`
+- [x] API `GET /dashboard` 轻量状态页
 
 ---
 

@@ -116,6 +116,15 @@ def _register_admin_parsers(parent, *, legacy: bool = False) -> None:
     doctor.add_argument("symbol", default="BTC/USDT", nargs="?")
     doctor.add_argument("--json", action="store_true")
 
+    freqtrade = parent.add_parser("freqtrade-export", help=f"{prefix}Export analyze signal as Freqtrade JSON")
+    freqtrade.add_argument("symbol", default="BTC/USDT", nargs="?")
+    freqtrade.add_argument("--paper", action="store_true")
+    freqtrade.add_argument("--out", default="data/freqtrade_signal.json")
+
+    finrl = parent.add_parser("finrl-experiment", help=f"{prefix}Gated FinRL position-sizing experiment")
+    finrl.add_argument("--paper", action="store_true")
+    finrl.add_argument("--json", action="store_true")
+
 
 def _dispatch_admin(args) -> int:
     cmd = args.admin_command
@@ -129,6 +138,10 @@ def _dispatch_admin(args) -> int:
         return asyncio.run(_cmd_leaderboard(args))
     if cmd == "doctor":
         return asyncio.run(_cmd_doctor(args))
+    if cmd == "freqtrade-export":
+        return asyncio.run(_cmd_freqtrade_export(args))
+    if cmd == "finrl-experiment":
+        return asyncio.run(_cmd_finrl_experiment(args))
     return 1
 
 
@@ -397,6 +410,43 @@ async def _cmd_doctor(args) -> int:
             print(f"FAIL: {report.get('error')}")
             return 1
     return 0 if report.get("ok") else 1
+
+
+async def _cmd_freqtrade_export(args) -> int:
+    from sigforge.application.freqtrade_export import export_freqtrade_signals, write_freqtrade_export
+    from sigforge.application.factory import AnalyzeService
+
+    app = _analysis_app()
+    result = await AnalyzeService(app).analyze(args.symbol)
+    payload = export_freqtrade_signals(
+        symbol=result.symbol,
+        trace_id=result.trace_id,
+        intent=result.intent,
+        decision_action=result.decision.action if result.decision else "hold",
+        regime=result.regime,
+        forecast_trend=result.forecast.trend if result.forecast else None,
+        direction_prob=result.forecast.direction_prob if result.forecast else None,
+    )
+    path = write_freqtrade_export(args.out, payload)
+    print(f"exported {path}")
+    return 0
+
+
+async def _cmd_finrl_experiment(args) -> int:
+    from sigforge.layer7_evolution.rl.experiment import PositionSizingExperiment
+
+    app = _analysis_app()
+    if app.forecast_store is None:
+        print("forecast store not configured")
+        return 1
+    min_n = app.settings.evolution.finrl_min_forecasts if app.settings else 100
+    exp = PositionSizingExperiment(app.forecast_store, min_forecasts=min_n)
+    result = await exp.run()
+    if args.json:
+        print(json.dumps(result, ensure_ascii=False, indent=2))
+    else:
+        print(f"finrl experiment: {result.get('status')} — {result.get('reason', result.get('experiment', ''))}")
+    return 0
 
 
 def _print_analyze_json(result, mode: str) -> None:

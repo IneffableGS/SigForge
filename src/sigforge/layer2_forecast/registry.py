@@ -5,6 +5,7 @@ import sys
 
 from sigforge.core.config.settings import ForecastSettings, ProviderEnvSettings
 from sigforge.layer2_forecast.engine import ForecastEngine
+from sigforge.layer2_forecast.models.event_market import EventMarketModel
 from sigforge.layer2_forecast.models.heuristic import HeuristicForecastModel
 from sigforge.layer2_forecast.models.kronos import KronosForecastModel
 from sigforge.layer2_forecast.models.macro import MacroTimesFmModel
@@ -42,6 +43,9 @@ def register_forecast_models(
                         max_context=settings.kronos.max_context,
                     )
                 )
+        elif model_id in {"event-market", "polymarket"}:
+            if settings.event_market_enabled:
+                engine.register(EventMarketModel())
         else:
             continue
 

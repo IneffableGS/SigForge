@@ -32,6 +32,8 @@ class ForecastSettings(BaseModel):
     models: list[str] = Field(
         default_factory=lambda: ["heuristic", "structural", "macro-timesfm", "kronos-small"]
     )
+    regime_router_enabled: bool = True
+    event_market_enabled: bool = False
     kronos: KronosForecastSettings = Field(default_factory=KronosForecastSettings)
     news: NewsForecastSettings = Field(default_factory=NewsForecastSettings)
     ensemble: ForecastEnsembleSettings = Field(default_factory=ForecastEnsembleSettings)
@@ -52,6 +54,12 @@ class ScenarioSettings(BaseModel):
     simulation_rounds: int = 3
     run_only_when_news: bool = True
     llm_model: str = "gpt-4o-mini"
+    extract_entities: bool = True
+
+
+class EvolutionSettings(BaseModel):
+    finrl_min_forecasts: int = 100
+    debate_llm_enabled: bool = False
 
 
 class SigForgeSettings(BaseModel):
@@ -72,6 +80,7 @@ class SigForgeSettings(BaseModel):
     )
     forecast: ForecastSettings = Field(default_factory=ForecastSettings)
     scenario: ScenarioSettings = Field(default_factory=ScenarioSettings)
+    evolution: EvolutionSettings = Field(default_factory=EvolutionSettings)
 
 
 class EnvSettings(BaseSettings):
