@@ -255,12 +255,12 @@ scenario:
 
 **目标**：不乱、能用、不误导
 
-- [ ] CLI 三主命令 + `admin` 子命令收纳
-- [ ] 占位模型 **保留**（`placeholders.py` 等）；文档标明 `status: placeholder` / 未来插槽，不从 registry 误报为生产模型
-- [ ] `NewsIntelligence` 模块合并 L2/L3 新闻（接口先统一，逻辑可渐进）
-- [ ] `Protector` 接入 `ExecutionPipeline`
-- [ ] 报告脚标：分析数据 mainnet / 执行 testnet
-- [ ] README 改为 Analysis OS 定位
+- [x] CLI 三主命令 + `admin` 子命令收纳
+- [x] 占位模型 **保留**（`placeholders.py` 等）；`docs/forecast/placeholders.md`
+- [x] `NewsIntelligence` 模块合并 L2/L3 新闻（接口先统一，逻辑可渐进）
+- [x] `Protector` 接入 `ExecutionPipeline`
+- [x] 报告脚标：分析数据 mainnet / 执行 testnet
+- [x] README 改为 Analysis OS 定位
 
 **验收**：`pytest` 全绿；`analyze` 报告无「假模型」名称
 
