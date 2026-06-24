@@ -89,9 +89,30 @@ def test_alert_blocked_by_cooldown(tmp_path):
     assert engine.should_push(cand) is False
 
 
+def test_alert_history_roundtrip(tmp_path):
+    store = AlertStateStore(tmp_path / "alert_state.json")
+    store.append_history(
+        symbol="ETH/USDT",
+        timeframe="15m",
+        action="open_short",
+        bias="bearish",
+        trace_id="abc",
+        pushed_at=datetime.now(timezone.utc),
+    )
+    rows = store.list_history(limit=10)
+    assert len(rows) == 1
+    assert rows[0]["symbol"] == "ETH/USDT"
+
+
 def test_build_alert_card_long():
     report = _minimal_report()
-    md = build_alert_markdown(report, action="open_long", timeframe="15m")
+    md = build_alert_markdown(
+        report,
+        action="open_long",
+        timeframe="15m",
+        signal_accuracy_line="历史信号胜率 62% (31/50)",
+    )
     assert "做多" in md
     assert "15m" in md
     assert "BTC/USDT" in md
+    assert "L7 信号" in md

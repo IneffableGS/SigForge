@@ -6,9 +6,12 @@ from dataclasses import dataclass
 
 from sigforge.application.alerts.card_builder import build_alert_markdown
 from sigforge.application.alerts.engine import AlertCandidate, AlertEngine, AlertStateStore
+from sigforge.application.alerts.prescreen import lite_prescreen_passes
 from sigforge.application.factory import AnalyzeService, SigForgeApp
 from sigforge.application.symbols.registry import SymbolRegistry
 from sigforge.core.config.settings import AlertSettings
+from sigforge.layer1_data.models import SnapshotQuery
+from sigforge.layer1_data.snapshot_guard import resolve_min_ohlcv_bars
 from sigforge.notifications.feishu import FeishuNotifier
 
 logger = logging.getLogger(__name__)
@@ -100,8 +103,24 @@ class WatchService:
     ) -> WatchRunResult:
         pushed = 0
         alerts: list[dict] = []
+        skipped = 0
         service = AnalyzeService(self._app)
+        scan_mode = self._settings.scan_mode
+        min_bars = resolve_min_ohlcv_bars(self._app.settings)
         for symbol in symbols:
+            if scan_mode == "lite":
+                try:
+                    snap = await self._app.hub.get_snapshot(
+                        SnapshotQuery(symbol=symbol, timeframe=timeframe),
+                        publish=False,
+                        require_min_bars=min(10, min_bars),
+                    )
+                    if not lite_prescreen_passes(snap.ohlcv):
+                        skipped += 1
+                        continue
+                except Exception as exc:  # noqa: BLE001
+                    logger.warning("watch prescreen skip symbol=%s error=%s", symbol, exc)
+                    continue
             try:
                 result = await service.analyze(symbol, timeframe=timeframe)
             except Exception as exc:  # noqa: BLE001
@@ -112,10 +131,12 @@ class WatchService:
                 continue
             if not self._engine.should_push(candidate, force=force):
                 continue
+            signal_line = self._signal_accuracy_line(symbol)
             alert_md = build_alert_markdown(
                 result.report,
                 action=candidate.action,
                 timeframe=timeframe,
+                signal_accuracy_line=signal_line,
             )
             entry = {
                 "symbol": symbol,
@@ -136,7 +157,21 @@ class WatchService:
             elif force:
                 self._engine.record_push(candidate)
             alerts.append(entry)
+        if skipped:
+            logger.info("watch prescreen skipped=%s scan_mode=%s", skipped, scan_mode)
         return WatchRunResult(scanned=len(symbols), pushed=pushed, alerts=alerts)
+
+    def _signal_accuracy_line(self, symbol: str) -> str | None:
+        store = self._app.signal_store
+        if store is None:
+            return None
+        summary = store.symbol_accuracy_summary(symbol)
+        if summary["total_evaluated"] == 0:
+            return None
+        return (
+            f"历史信号胜率 {summary['accuracy']:.0%} "
+            f"({summary['correct']}/{summary['total_evaluated']})"
+        )
 
     async def run_loop(
         self,

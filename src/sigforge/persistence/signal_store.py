@@ -191,3 +191,22 @@ class SignalStore:
             "correct": correct,
             "accuracy": (correct / total) if total else 0.0,
         }
+
+    def symbol_accuracy_summary(self, symbol: str) -> dict:
+        with sqlite3.connect(self._path) as conn:
+            row = conn.execute(
+                """
+                SELECT COUNT(*) AS total,
+                       SUM(CASE WHEN outcome_correct = 1 THEN 1 ELSE 0 END) AS correct
+                FROM analysis_signals
+                WHERE outcome_checked = 1 AND symbol = ?
+                """,
+                (symbol,),
+            ).fetchone()
+            total, correct = row[0], row[1] or 0
+        return {
+            "symbol": symbol,
+            "total_evaluated": total,
+            "correct": correct,
+            "accuracy": (correct / total) if total else 0.0,
+        }

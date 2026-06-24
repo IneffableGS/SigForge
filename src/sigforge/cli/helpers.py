@@ -1,0 +1,101 @@
+from __future__ import annotations
+
+import json
+
+
+def console_safe(text: str) -> str:
+    return text.encode("ascii", errors="replace").decode("ascii")
+
+
+def mode_from_args(args) -> str:
+    return "testnet" if getattr(args, "testnet", False) else "paper"
+
+
+def analysis_app():
+    """Analysis commands always use mainnet market data (Option A)."""
+    from sigforge.application.factory import build_app
+
+    return build_app("paper", with_execution=False)
+
+
+def min_ohlcv_bars(app) -> int:
+    from sigforge.layer1_data.snapshot_guard import resolve_min_ohlcv_bars
+
+    return resolve_min_ohlcv_bars(app.settings)
+
+
+async def tradeable_snapshot(app, symbol: str, **query_kwargs):
+    from sigforge.layer1_data.models import SnapshotQuery
+
+    return await app.hub.get_snapshot(
+        SnapshotQuery(symbol=symbol, **query_kwargs),
+        publish=False,
+        require_min_bars=min_ohlcv_bars(app),
+    )
+
+
+def symbol_registry(app):
+    from sigforge.application.symbols.registry import SymbolRegistry
+
+    settings = app.settings
+    return SymbolRegistry(
+        watchlist=list(settings.symbols) if settings else ["BTC/USDT"],
+        favorites_path=app.data_dir / "watchlist.json",
+        markets_cache_path=app.data_dir / "markets_cache.json",
+    )
+
+
+def parse_symbol_list(raw: str, app) -> list[str]:
+    if raw.strip():
+        return [s.strip() for s in raw.split(",") if s.strip()]
+    return symbol_registry(app).list_symbols()
+
+
+def print_analyze_json(result, mode: str) -> None:
+    payload = {
+        "mode": mode,
+        "trace_id": result.trace_id,
+        "symbol": result.symbol,
+        "regime": result.regime,
+        "decision_action": result.decision.action if result.decision else None,
+        "intent_type": result.intent.intent_type.value if result.intent else None,
+        "event_count": result.event_count,
+        "reasoning_steps": result.reasoning_steps,
+    }
+    if result.report:
+        payload["report"] = result.report.model_dump(mode="json")
+    print(json.dumps(payload, ensure_ascii=False, indent=2))
+
+
+def print_analyze_result(result, mode: str) -> None:
+    print(f"mode={mode} trace_id={result.trace_id}")
+    print(f"regime={result.regime} events={result.event_count} steps={result.reasoning_steps}")
+    if result.decision:
+        print(f"decision={result.decision.action} confidence={result.decision.confidence:.2f}")
+    if result.intent:
+        print("intent={} (analysis only — use `sig-forge trade` to execute)".format(
+            result.intent.intent_type.value
+        ))
+
+
+def print_trade_result(result, as_json: bool, mode: str) -> None:
+    if as_json:
+        payload = {
+            "mode": mode,
+            "trace_id": result.trace_id,
+            "symbol": result.symbol,
+            "regime": result.regime,
+            "decision_action": result.decision.action if result.decision else None,
+            "intent_type": result.intent.intent_type.value if result.intent else None,
+            "message": result.message,
+            "event_count": result.event_count,
+            "reasoning_steps": result.reasoning_steps,
+            "order_success": result.order.success if result.order else None,
+        }
+        print(json.dumps(payload, ensure_ascii=False, indent=2))
+    else:
+        print_analyze_result(result, mode)
+        if result.message:
+            print(f"execution: {result.message}")
+        if result.order:
+            print(f"order success={result.order.success} amount={result.order.amount}")

@@ -93,6 +93,7 @@ class AlertSettings(BaseModel):
     cooldown_minutes: int = Field(default=30, ge=1)
     push_channel: Literal["feishu_app", "none"] = "feishu_app"
     run_on_serve: bool = True
+    scan_mode: Literal["full", "lite"] = "lite"
 
 
 class UiSettings(BaseModel):

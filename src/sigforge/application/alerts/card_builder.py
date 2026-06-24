@@ -8,6 +8,7 @@ def build_alert_markdown(
     *,
     action: str,
     timeframe: str,
+    signal_accuracy_line: str | None = None,
 ) -> str:
     side = "做多" if action == "open_long" else "做空"
     emoji = "🟢" if action == "open_long" else "🔴"
@@ -31,5 +32,7 @@ def build_alert_markdown(
         lines.append("**委员会分歧**:")
         for item in report.committee.dissent[:2]:
             lines.append(f"- {item}")
+    if signal_accuracy_line:
+        lines.append(f"- **L7 信号**: {signal_accuracy_line}")
     lines.extend(["", f"trace: `{report.trace_id}`"])
     return "\n".join(lines)

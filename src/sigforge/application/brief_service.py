@@ -72,7 +72,35 @@ class BriefService:
             )
         sections.append("---")
         sections.append("*执行交易请使用 `sig-forge trade`，本简报仅分析。*")
+        signal_section = self._signal_review_section(symbols)
+        if signal_section:
+            sections.extend(["", signal_section])
         return "\n".join(sections), ok_count
+
+    def _signal_review_section(self, symbols: list[str]) -> str | None:
+        store = self._app.signal_store
+        if store is None:
+            return None
+        lines = ["## L7 信号回顾", ""]
+        any_row = False
+        for symbol in symbols:
+            summary = store.symbol_accuracy_summary(symbol)
+            if summary["total_evaluated"] == 0:
+                continue
+            any_row = True
+            lines.append(
+                f"- **{symbol}**: 胜率 {summary['accuracy']:.0%} "
+                f"({summary['correct']}/{summary['total_evaluated']})"
+            )
+        if not any_row:
+            overall = store.accuracy_summary()
+            if overall["total_evaluated"] == 0:
+                return None
+            lines.append(
+                f"- **全品种**: 胜率 {overall['accuracy']:.0%} "
+                f"({overall['correct']}/{overall['total_evaluated']})"
+            )
+        return "\n".join(lines)
 
     async def brief_markdown_per_symbol(self, symbol: str) -> str:
         try:

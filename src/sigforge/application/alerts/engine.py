@@ -23,8 +23,9 @@ class AlertCandidate:
 
 
 class AlertStateStore:
-    def __init__(self, path: Path) -> None:
+    def __init__(self, path: Path, *, history_path: Path | None = None) -> None:
         self._path = path
+        self._history_path = history_path or path.parent / "alert_history.json"
 
     def _load(self) -> dict[str, Any]:
         if not self._path.exists():
@@ -60,6 +61,45 @@ class AlertStateStore:
         data[key] = row
         self._save(data)
 
+    def _load_history(self) -> list[dict[str, Any]]:
+        if not self._history_path.exists():
+            return []
+        return json.loads(self._history_path.read_text(encoding="utf-8"))
+
+    def _save_history(self, rows: list[dict[str, Any]]) -> None:
+        self._history_path.parent.mkdir(parents=True, exist_ok=True)
+        self._history_path.write_text(
+            json.dumps(rows, ensure_ascii=False, indent=2),
+            encoding="utf-8",
+        )
+
+    def append_history(
+        self,
+        *,
+        symbol: str,
+        timeframe: str,
+        action: str,
+        bias: str,
+        trace_id: str,
+        pushed_at: datetime,
+    ) -> None:
+        rows = self._load_history()
+        rows.append(
+            {
+                "symbol": symbol,
+                "timeframe": timeframe,
+                "action": action,
+                "bias": bias,
+                "trace_id": trace_id,
+                "pushed_at": pushed_at.isoformat(),
+            }
+        )
+        self._save_history(rows[-200:])
+
+    def list_history(self, *, limit: int = 50) -> list[dict[str, Any]]:
+        rows = self._load_history()
+        return list(reversed(rows[-limit:]))
+
 
 class AlertEngine:
     def __init__(self, settings: AlertSettings, store: AlertStateStore) -> None:
@@ -94,10 +134,19 @@ class AlertEngine:
         return True
 
     def record_push(self, candidate: AlertCandidate) -> None:
+        now = datetime.now(timezone.utc)
         self._store.save(
             candidate.symbol,
             candidate.timeframe,
             action=candidate.action,
             bias=candidate.bias,
-            pushed_at=datetime.now(timezone.utc),
+            pushed_at=now,
+        )
+        self._store.append_history(
+            symbol=candidate.symbol,
+            timeframe=candidate.timeframe,
+            action=candidate.action,
+            bias=candidate.bias,
+            trace_id=candidate.trace_id,
+            pushed_at=now,
         )

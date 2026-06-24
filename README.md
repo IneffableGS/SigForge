@@ -6,6 +6,21 @@
 
 > **Risk notice:** For research and education only. Live trading carries risk of loss.
 
+## 交易仪表盘与开仓提醒
+
+```powershell
+sig-forge serve                         # Web API + 静态页 + 后台 30 分钟开仓扫描
+sig-forge serve --no-watch              # 仅 Web，不跑后台告警
+sig-forge watch                         # 独立告警守护进程（30 分钟轮询）
+sig-forge watch --once --push           # 手动跑一轮并推送飞书
+sig-forge analyze BTC/USDT -t 15m       # 指定 K 线周期
+sig-forge dashboard                     # 终端 TUI（需 pip install sigforge[dashboard]）
+```
+
+浏览器打开 `http://127.0.0.1:8000/ui/` 查看 Lightweight Charts 仪表盘。
+
+`config/sigforge.yaml` → `alerts.scan_mode: lite|full`：`lite` 先用 MA20+RSI 预筛再跑完整 analyze，节省 API 调用。
+
 ## 三个主命令
 
 ```powershell
@@ -96,8 +111,14 @@ sig-forge admin finrl-experiment --json
 ## HTTP API
 
 ```powershell
+sig-forge serve                         # 推荐：内置 uvicorn + 后台 watch
+# 或
 uvicorn sigforge.api.app:app --reload
 ```
+
+可选鉴权：在 `.env` 设置 `SIGFORGE_API_KEY` 后，除 `/health`、`/metrics`、`/ui/*` 外需 `Authorization: Bearer <key>` 或 `X-API-Key` 头。
+
+常用端点：`POST /analyze` · `GET /ohlcv` · `GET /symbols` · `POST /watch/once` · `GET /alerts/history` · `GET /signals/summary`
 
 ## Configuration
 

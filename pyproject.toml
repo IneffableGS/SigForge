@@ -1,6 +1,6 @@
 [project]
 name = "sigforge"
-version = "0.3.0"
+version = "0.6.0"
 description = "SigForge — gated multi-agent pipeline from market sense to trade intent"
 readme = "README.md"
 requires-python = ">=3.11"

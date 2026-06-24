@@ -1282,8 +1282,9 @@ def _memory_embedding_warning(app) -> str | None:
     mode = getattr(app.memory, "_embedding_mode", "")
     if mode in {"fake", "fake_no_key", "fake_no_local"}:
         return (
-            "Chroma 当前使用非语义 embedding；请配置 OPENAI_API_KEY 或 "
-            "pip install sigforge[memory] 启用 local embedding，并清空旧 chroma 目录"
+            "L6 memory 未启用语义检索：运行 `pip install -e \".[memory]\"`，"
+            "配置 OPENAI_API_KEY 或 embedding_backend: local，"
+            "再执行 `sig-forge admin doctor --model-health-embedding` 验证"
         )
     return None
 

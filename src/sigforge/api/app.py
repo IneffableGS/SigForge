@@ -14,6 +14,8 @@ from sigforge.application.brief_service import BriefService
 from sigforge.application.factory import AnalyzeService, SigForgeApp, build_app
 from sigforge.application.trade_service import TradeService
 from sigforge.application.notebook_export import build_notebook_payload
+from sigforge import __version__
+from sigforge.api.auth import install_api_auth
 from sigforge.layer4_decision.reports.renderer import ReportRenderer
 from sigforge.layer7_evolution.leaderboard import AgentLeaderboard
 from sigforge.layer7_evolution.signal_outcome import SignalOutcomeService
@@ -115,7 +117,7 @@ def create_app(
             with suppress(asyncio.CancelledError):
                 await watch_task
 
-    app = FastAPI(title="SigForge API", version="0.6.0", lifespan=lifespan)
+    app = FastAPI(title="SigForge API", version=__version__, lifespan=lifespan)
     app.state.sf = sf
 
     def _symbol_registry() -> Any:
@@ -247,6 +249,22 @@ def create_app(
             "pushed": result.pushed,
             "alerts": result.alerts,
         }
+
+    @app.get("/alerts/history")
+    async def alerts_history(limit: int = 50) -> dict[str, Any]:
+        from sigforge.application.alerts.engine import AlertStateStore
+
+        store = AlertStateStore(sf.data_dir / "alert_state.json")
+        return {"history": store.list_history(limit=limit)}
+
+    @app.get("/signals/summary")
+    async def signals_summary(symbol: str | None = None) -> dict[str, Any]:
+        store = app.state.sf.signal_store
+        if store is None:
+            return {"error": "no signal store"}
+        if symbol:
+            return store.symbol_accuracy_summary(symbol)
+        return store.accuracy_summary()
 
     @app.post("/trade")
     async def trade(body: TradeRequest) -> dict[str, Any]:
@@ -483,6 +501,7 @@ def create_app(
 
         app.mount("/ui", StaticFiles(directory=str(_static), html=True), name="ui")
 
+    install_api_auth(app)
     return app
 
 

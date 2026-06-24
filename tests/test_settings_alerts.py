@@ -8,6 +8,7 @@ def test_alert_settings_defaults():
     assert s.cooldown_minutes == 30
     assert s.poll_interval_sec == 1800
     assert s.run_on_serve is True
+    assert s.scan_mode == "lite"
 
 
 def test_sigforge_yaml_loads_alerts(tmp_path):
