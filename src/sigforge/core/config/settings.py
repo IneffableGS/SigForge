@@ -86,6 +86,20 @@ class MemorySettings(BaseModel):
     embedding_backend: Literal["auto", "openai", "local", "fake"] = "auto"
 
 
+class AlertSettings(BaseModel):
+    enabled: bool = True
+    min_confidence: float = Field(default=0.60, ge=0.0, le=1.0)
+    poll_interval_sec: int = Field(default=300, ge=30)
+    cooldown_minutes: int = Field(default=30, ge=1)
+    push_channel: Literal["feishu_app", "none"] = "feishu_app"
+
+
+class UiSettings(BaseModel):
+    timeframes: list[str] = Field(default_factory=lambda: ["1m", "5m", "15m", "1h", "4h", "1d"])
+    debounce_ms: int = Field(default=2000, ge=0)
+    web_enabled: bool = True
+
+
 class ForecastSettings(BaseModel):
     default_horizon: int = Field(default=12, ge=1, le=48)
     models: list[str] = Field(
@@ -161,6 +175,8 @@ class SigForgeSettings(BaseModel):
     scenario: ScenarioSettings = Field(default_factory=ScenarioSettings)
     evolution: EvolutionSettings = Field(default_factory=EvolutionSettings)
     memory: MemorySettings = Field(default_factory=MemorySettings)
+    alerts: AlertSettings = Field(default_factory=AlertSettings)
+    ui: UiSettings = Field(default_factory=UiSettings)
 
 
 class EnvSettings(BaseSettings):
@@ -173,6 +189,7 @@ class EnvSettings(BaseSettings):
     api_key: str = ""
     api_secret: str = ""
     testnet: bool = True
+    spot_api_base: str = ""
 
     @property
     def is_configured(self) -> bool:
@@ -198,6 +215,11 @@ class ProviderEnvSettings(BaseSettings):
     etherscan_api_key: str = Field(default="", validation_alias="ETHERSCAN_API_KEY")
     cryptoquant_api_key: str = Field(default="", validation_alias="CRYPTOQUANT_API_KEY")
     kronos_repo_path: str = Field(default="", validation_alias="KRONOS_REPO_PATH")
+    feishu_app_id: str = Field(default="", validation_alias="FEISHU_APP_ID")
+    feishu_app_secret: str = Field(default="", validation_alias="FEISHU_APP_SECRET")
+    feishu_chat_id: str = Field(default="", validation_alias="FEISHU_CHAT_ID")
+    feishu_receive_id: str = Field(default="", validation_alias="FEISHU_RECEIVE_ID")
+    feishu_receive_id_type: str = Field(default="chat_id", validation_alias="FEISHU_RECEIVE_ID_TYPE")
 
 
 def load_provider_env_settings() -> ProviderEnvSettings:

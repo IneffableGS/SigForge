@@ -1,0 +1,169 @@
+:root {
+  --bg: #0f1419;
+  --panel: #1a2332;
+  --border: #2a3544;
+  --text: #e7ecf3;
+  --muted: #8b98a8;
+  --accent: #3b82f6;
+  --green: #22c55e;
+  --red: #ef4444;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  font-family: "Segoe UI", system-ui, sans-serif;
+  background: var(--bg);
+  color: var(--text);
+  min-height: 100vh;
+}
+
+header {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  padding: 0.75rem 1rem;
+  border-bottom: 1px solid var(--border);
+  background: var(--panel);
+}
+
+header h1 {
+  margin: 0;
+  font-size: 1.1rem;
+  font-weight: 600;
+}
+
+#status {
+  margin-left: auto;
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+
+.tf-tabs {
+  display: flex;
+  gap: 0.35rem;
+}
+
+.tf-tabs button {
+  background: transparent;
+  border: 1px solid var(--border);
+  color: var(--text);
+  padding: 0.35rem 0.65rem;
+  border-radius: 6px;
+  cursor: pointer;
+  font-size: 0.85rem;
+}
+
+.tf-tabs button.active {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+.layout {
+  display: grid;
+  grid-template-columns: 200px 1fr 320px;
+  height: calc(100vh - 52px);
+}
+
+aside {
+  border-right: 1px solid var(--border);
+  background: var(--panel);
+  overflow: auto;
+}
+
+#analysis-panel {
+  border-right: none;
+  border-left: 1px solid var(--border);
+  padding: 1rem;
+  overflow: auto;
+}
+
+#symbol-list {
+  padding: 0.5rem;
+}
+
+.symbol-item {
+  display: block;
+  width: 100%;
+  text-align: left;
+  background: transparent;
+  border: none;
+  color: var(--text);
+  padding: 0.5rem 0.65rem;
+  border-radius: 6px;
+  cursor: pointer;
+  font-size: 0.9rem;
+}
+
+.symbol-item:hover {
+  background: rgba(59, 130, 246, 0.15);
+}
+
+.symbol-item.active {
+  background: rgba(59, 130, 246, 0.25);
+  color: #93c5fd;
+}
+
+#symbol-search {
+  width: 100%;
+  margin-bottom: 0.5rem;
+  padding: 0.45rem 0.6rem;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  color: var(--text);
+}
+
+main {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+#chart-header {
+  padding: 0.65rem 1rem;
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  gap: 1.5rem;
+  font-size: 0.9rem;
+}
+
+#chart {
+  flex: 1;
+  min-height: 0;
+}
+
+.panel-section {
+  margin-bottom: 1rem;
+}
+
+.panel-section h3 {
+  margin: 0 0 0.5rem;
+  font-size: 0.8rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+}
+
+.bias-bullish {
+  color: var(--green);
+}
+
+.bias-bearish {
+  color: var(--red);
+}
+
+.metric-row {
+  display: flex;
+  justify-content: space-between;
+  font-size: 0.88rem;
+  margin: 0.25rem 0;
+}
+
+.error {
+  color: var(--red);
+  font-size: 0.85rem;
+}

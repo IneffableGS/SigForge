@@ -29,6 +29,16 @@ async def test_analyze_service_l1_l4_only(tmp_path):
 
 
 @pytest.mark.asyncio
+async def test_analyze_respects_timeframe_param(tmp_path):
+    app = build_paper_app(data_dir=tmp_path / "data", with_execution=False, static_data=True)
+    service = AnalyzeService(app)
+    result = await service.analyze("BTC/USDT", timeframe="15m")
+    assert result.snapshot.timeframe == "15m"
+    assert result.report is not None
+    assert result.report.timeframe == "15m"
+
+
+@pytest.mark.asyncio
 async def test_trade_service_l1_l5_paper_confirm(tmp_path):
     bars = []
     price = 100.0

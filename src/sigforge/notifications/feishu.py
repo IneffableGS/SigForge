@@ -1,62 +1,107 @@
 from __future__ import annotations
 
-import json
 import os
 
 import httpx
 
 from sigforge.layer4_decision.reports.schema import AnalysisReport
+from sigforge.notifications.feishu_app import FeishuAppClient
+
+
+def build_report_card(report: AnalysisReport, markdown: str) -> dict:
+    title = f"SigForge {report.symbol} — {report.core_conclusion.bias}"
+    template = (
+        "blue"
+        if report.core_conclusion.bias == "bullish"
+        else "red"
+        if report.core_conclusion.bias == "bearish"
+        else "grey"
+    )
+    return {
+        "config": {"wide_screen_mode": True},
+        "header": {
+            "title": {"tag": "plain_text", "content": title},
+            "template": template,
+        },
+        "elements": [
+            {
+                "tag": "div",
+                "text": {"tag": "lark_md", "content": markdown[:4000]},
+            }
+        ],
+    }
 
 
 class FeishuNotifier:
-    """Push Markdown report to Feishu group bot webhook."""
+    """Push reports via Feishu application bot (Open API) or group webhook."""
 
-    def __init__(self, webhook_url: str | None = None) -> None:
+    def __init__(
+        self,
+        webhook_url: str | None = None,
+        *,
+        app_client: FeishuAppClient | None = None,
+    ) -> None:
+        self._app = app_client or FeishuAppClient.from_env()
         self._url = webhook_url or os.getenv("LARK_WEBHOOK_URL", "") or os.getenv("FEISHU_WEBHOOK_URL", "")
 
     @property
     def configured(self) -> bool:
-        return bool(self._url)
+        return self._app.configured or bool(self._url)
+
+    @property
+    def channel(self) -> str:
+        if self._app.configured:
+            return "feishu_app"
+        if self._url:
+            return "feishu_webhook"
+        return "none"
 
     def send_report(self, report: AnalysisReport, markdown: str) -> dict:
+        card = build_report_card(report, markdown)
+        if self._app.configured:
+            return self._app.send_interactive_card(card)
         if not self._url:
-            return {"ok": False, "error": "LARK_WEBHOOK_URL not configured"}
-        title = f"SigForge {report.symbol} — {report.core_conclusion.bias}"
-        payload = {
-            "msg_type": "interactive",
-            "card": {
-                "header": {
-                    "title": {"tag": "plain_text", "content": title},
-                    "template": "blue" if report.core_conclusion.bias == "bullish" else "red"
-                    if report.core_conclusion.bias == "bearish"
-                    else "grey",
-                },
-                "elements": [
-                    {
-                        "tag": "div",
-                        "text": {
-                            "tag": "lark_md",
-                            "content": markdown[:4000],
-                        },
-                    }
-                ],
-            },
-        }
+            return {
+                "ok": False,
+                "error": "Configure FEISHU_APP_ID/SECRET/CHAT_ID or LARK_WEBHOOK_URL",
+            }
+        payload = {"msg_type": "interactive", "card": card}
         try:
             resp = httpx.post(self._url, json=payload, timeout=15.0)
             resp.raise_for_status()
             data = resp.json()
-            return {"ok": data.get("code", 0) == 0, "response": data}
+            return {"ok": data.get("code", 0) == 0, "channel": "feishu_webhook", "response": data}
         except Exception as exc:
-            return {"ok": False, "error": str(exc)}
+            return {"ok": False, "channel": "feishu_webhook", "error": str(exc)}
 
     def send_text(self, text: str) -> dict:
+        if self._app.configured:
+            return self._app.send_text(text)
         if not self._url:
-            return {"ok": False, "error": "LARK_WEBHOOK_URL not configured"}
+            return {
+                "ok": False,
+                "error": "Configure FEISHU_APP_ID/SECRET/CHAT_ID or LARK_WEBHOOK_URL",
+            }
         payload = {"msg_type": "text", "content": {"text": text[:4000]}}
         try:
             resp = httpx.post(self._url, json=payload, timeout=15.0)
             resp.raise_for_status()
-            return {"ok": True}
+            return {"ok": True, "channel": "feishu_webhook"}
         except Exception as exc:
-            return {"ok": False, "error": str(exc)}
+            return {"ok": False, "channel": "feishu_webhook", "error": str(exc)}
+
+    def send_alert(self, markdown: str, *, symbol: str, action: str) -> dict:
+        title = f"{'🟢 做多' if action == 'open_long' else '🔴 做空'} · {symbol}"
+        card = {
+            "config": {"wide_screen_mode": True},
+            "header": {
+                "title": {"tag": "plain_text", "content": title},
+                "template": "blue" if action == "open_long" else "red",
+            },
+            "elements": [{"tag": "div", "text": {"tag": "lark_md", "content": markdown[:4000]}}],
+        }
+        if self._app.configured:
+            out = self._app.send_interactive_card(card)
+            out["channel"] = "feishu_app"
+            return out
+        return self.send_text(markdown)

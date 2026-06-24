@@ -21,7 +21,8 @@
 | 查有哪些 Key、是否付费、官网链接 | [`integrations.yaml`](integrations.yaml) 或 `sig-forge admin doctor --secrets` |
 | 链上插件栈（BTC/ETH） | `sigforge.yaml` → `data_providers.onchain.providers` |
 | ETH 链上 Key | `.env` → `ETHERSCAN_API_KEY` |
-| 交易所净流入代理 | `.env` → `CRYPTOQUANT_API_KEY`；`sigforge.yaml` → `onchain.cryptoquant_exchange` |
+| 飞书应用机器人推送报告 | `.env` → `FEISHU_APP_ID` / `FEISHU_APP_SECRET` / `FEISHU_CHAT_ID` |
+| 飞书群自定义机器人 Webhook（备用） | `.env` → `LARK_WEBHOOK_URL` |
 | 换本地 embedding 模型 | `sigforge.yaml` → `memory.local_embedding_model` |
 | Kronos 仓库路径 | `.env` → `KRONOS_REPO_PATH`，或依赖 `forecast.kronos.auto_clone` |
 | Chroma 向量库路径 | `sigforge.yaml` → `memory.chroma_path`（相对 `data/`） |

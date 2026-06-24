@@ -399,14 +399,22 @@ class AnalyzeService:
         trace_id: str | None = None,
         has_position: bool = False,
         horizon: int | None = None,
+        timeframe: str | None = None,
     ) -> AnalyzeResult:
         trace = trace_id or new_trace_id()
+        from sigforge.application.timeframe import resolve_horizon, validate_timeframe
+
+        tf = validate_timeframe(
+            timeframe
+            or (self._app.settings.default_timeframe if self._app.settings else "1h")
+        )
         if horizon is None:
-            horizon = (
+            base = (
                 self._app.settings.forecast.default_horizon
                 if self._app.settings
                 else 12
             )
+            horizon = resolve_horizon(base, tf)
         self._app.metrics.inc("analyze_requests", {"symbol": symbol.replace("/", "_")})
         from sigforge.layer1_data.snapshot_guard import resolve_min_ohlcv_bars
 
@@ -414,11 +422,7 @@ class AnalyzeService:
         snapshot = await self._app.hub.get_snapshot(
             SnapshotQuery(
                 symbol=symbol,
-                timeframe=(
-                    self._app.settings.default_timeframe
-                    if self._app.settings
-                    else "1h"
-                ),
+                timeframe=tf,
                 market_type=(
                     self._app.settings.market_type
                     if self._app.settings

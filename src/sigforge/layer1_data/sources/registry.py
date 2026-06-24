@@ -28,6 +28,7 @@ from sigforge.layer1_data.sources.public_binance import (
     PublicBinanceNewsSource,
     PublicBinanceOHLCVSource,
     PublicBinanceOpenInterestSource,
+    PublicBinanceVisionOHLCVSource,
 )
 from sigforge.layer1_data.sources.social import FearGreedSource
 
@@ -101,6 +102,27 @@ def _mainnet_ccxt_ohlcv(market_type: Literal["spot", "future"]):
             market_type=market_type,
         )
     )
+
+
+def _binance_ohlcv_fallback_sources(
+    env: EnvSettings | None = None,
+    *,
+    include_futures: bool = True,
+    include_ccxt: tuple[Literal["spot", "future"], ...] = ("future", "spot"),
+) -> list:
+    """Spot vision mirror first — works when api.binance.com / fapi return HTTP 451."""
+    env = env or EnvSettings()
+    sources: list = []
+    custom = (env.spot_api_base or "").strip()
+    if custom:
+        sources.append(PublicBinanceOHLCVSource(base_url=custom))
+    sources.append(PublicBinanceVisionOHLCVSource())
+    if include_futures:
+        sources.append(PublicBinanceFuturesOHLCVSource())
+    sources.append(PublicBinanceOHLCVSource())
+    for market_type in include_ccxt:
+        sources.append(_mainnet_ccxt_ohlcv(market_type))
+    return sources
 
 
 def _mainnet_ccxt_funding():
@@ -192,12 +214,7 @@ def register_binance_futures_sources(
     """Binance USDT-M mainnet: perp klines, depth, aggTrades, mark/funding, OI."""
     hub.register(
         FallbackDataSource(
-            [
-                PublicBinanceFuturesOHLCVSource(),
-                PublicBinanceOHLCVSource(),
-                _mainnet_ccxt_ohlcv("future"),
-                _mainnet_ccxt_ohlcv("spot"),
-            ],
+            _binance_ohlcv_fallback_sources(),
             source_id="binance_futures_ohlcv",
             data_kind=DataKind.OHLCV,
         )
@@ -240,11 +257,10 @@ def register_binance_spot_sources(
 ) -> None:
     hub.register(
         FallbackDataSource(
-            [
-                PublicBinanceOHLCVSource(),
-                _mainnet_ccxt_ohlcv("spot"),
-                _mainnet_ccxt_ohlcv("future"),
-            ],
+            _binance_ohlcv_fallback_sources(
+                include_futures=False,
+                include_ccxt=("spot", "future"),
+            ),
             source_id="mainnet_ohlcv",
             data_kind=DataKind.OHLCV,
         )
@@ -335,6 +351,7 @@ def register_ccxt_sources(
         FallbackDataSource(
             [
                 CcxtOHLCVSource(spot),
+                PublicBinanceVisionOHLCVSource(),
                 PublicBinanceOHLCVSource(),
             ],
             source_id="fallback_ohlcv",

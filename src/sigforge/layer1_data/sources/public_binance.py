@@ -17,6 +17,8 @@ _INTERVAL_MAP = {
 
 FAPI_BASE = "https://fapi.binance.com"
 SPOT_BASE = "https://api.binance.com"
+# Public market-data mirror; reachable when api.binance.com returns HTTP 451 (geo-restricted).
+SPOT_VISION_BASE = "https://data-api.binance.vision"
 
 
 def _futures_symbol(symbol: str) -> str:
@@ -93,6 +95,15 @@ class PublicBinanceOHLCVSource:
             }
             for row in raw
         ]
+
+
+class PublicBinanceVisionOHLCVSource(PublicBinanceOHLCVSource):
+    """Binance spot klines via data-api.binance.vision (no API key, geo-restriction fallback)."""
+
+    source_id = "binance_vision_spot_ohlcv"
+
+    def __init__(self, base_url: str = SPOT_VISION_BASE) -> None:
+        super().__init__(base_url=base_url)
 
 
 class PublicBinanceFuturesMarkSource:

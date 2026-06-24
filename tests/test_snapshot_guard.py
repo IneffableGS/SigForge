@@ -46,6 +46,7 @@ def test_require_tradeable_snapshot_raises():
     assert exc.value.ohlcv_bars == 0
     assert exc.value.min_bars == 10
     assert "451" in str(exc.value) or "source_errors" in str(exc.value)
+    assert "地区限制" in str(exc.value)
 
 
 def test_mainnet_futures_ohlcv_has_fallback_chain():
@@ -53,7 +54,8 @@ def test_mainnet_futures_ohlcv_has_fallback_chain():
     register_binance_futures_sources(hub, SigForgeSettings())
     source = hub._sources[DataKind.OHLCV]  # noqa: SLF001
     assert isinstance(source, FallbackDataSource)
-    assert len(source._sources) >= 4  # noqa: SLF001
+    assert len(source._sources) >= 5  # noqa: SLF001
+    assert source._sources[0].source_id == "binance_vision_spot_ohlcv"  # noqa: SLF001
 
 
 @pytest.mark.asyncio

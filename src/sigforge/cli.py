@@ -23,6 +23,35 @@ def main(argv: list[str] | None = None) -> int:
     analyze.add_argument("--json", action="store_true", help="JSON output")
     analyze.add_argument("--brief", action="store_true", help="One-line conclusion only")
     analyze.add_argument("--push", action="store_true", help="Push Markdown report to Feishu webhook")
+    analyze.add_argument(
+        "--timeframe",
+        "-t",
+        default=None,
+        help="K线周期: 1m,5m,15m,1h,4h,1d",
+    )
+
+    watch = sub.add_parser("watch", help="轮询 watchlist 并推送开仓提醒")
+    watch.add_argument("--symbols", default="", help="逗号分隔，默认 sigforge.yaml symbols")
+    watch.add_argument("--timeframe", "-t", default="1h")
+    watch.add_argument("--push", action="store_true", help="推送飞书开仓卡片")
+    watch.add_argument("--once", action="store_true", help="只扫描一轮")
+
+    symbols_cmd = sub.add_parser("symbols", help="列出 watchlist / 搜索交易所币种")
+    symbols_cmd.add_argument("--search", default="", help="过滤 markets 列表")
+    symbols_cmd.add_argument("--limit", type=int, default=20)
+
+    alert_test = sub.add_parser("alert-test", help="测试飞书开仓提醒卡片格式")
+    alert_test.add_argument("symbol", default="BTC/USDT", nargs="?")
+    alert_test.add_argument("--timeframe", "-t", default="1h")
+    alert_test.add_argument("--push", action="store_true")
+    alert_test.add_argument("--action", choices=["open_long", "open_short"], default="open_long")
+
+    serve = sub.add_parser("serve", help="启动 Web API + 仪表盘 (http://127.0.0.1:8000/ui/)")
+    serve.add_argument("--host", default="127.0.0.1")
+    serve.add_argument("--port", type=int, default=8000)
+
+    dashboard = sub.add_parser("dashboard", help="终端 TUI 仪表盘 (需 pip install sigforge[dashboard])")
+    dashboard.add_argument("--paper", action="store_true")
 
     trade = sub.add_parser("trade", help="[主] L1→L4 后提交 TradeIntent 到 L5")
     trade.add_argument("symbol", default="BTC/USDT", nargs="?", help="Trading pair")
@@ -137,6 +166,16 @@ def main(argv: list[str] | None = None) -> int:
         return _dispatch_admin(args)
     if args.command == "analyze":
         return asyncio.run(_cmd_analyze(args))
+    if args.command == "watch":
+        return asyncio.run(_cmd_watch(args))
+    if args.command == "symbols":
+        return _cmd_symbols(args)
+    if args.command == "alert-test":
+        return asyncio.run(_cmd_alert_test(args))
+    if args.command == "serve":
+        return _cmd_serve(args)
+    if args.command == "dashboard":
+        return _cmd_dashboard(args)
     if args.command == "trade":
         return asyncio.run(_cmd_trade(args))
     if args.command == "brief":
@@ -325,7 +364,10 @@ async def _cmd_analyze(args) -> int:
     app = _analysis_app()
     service = AnalyzeService(app)
     try:
-        result = await service.analyze(args.symbol)
+        result = await service.analyze(
+            args.symbol,
+            timeframe=getattr(args, "timeframe", None),
+        )
     except Exception as exc:
         from sigforge.layer1_data.snapshot_guard import InsufficientMarketDataError
 
@@ -355,6 +397,96 @@ async def _cmd_analyze(args) -> int:
         push = notifier.send_report(result.report, ReportRenderer.render_markdown(result.report))
         if not args.json and not args.brief:
             print(f"\n---\nFeishu push: {push}")
+    return 0
+
+
+def _symbol_registry(app):
+    from sigforge.application.symbols.registry import SymbolRegistry
+
+    settings = app.settings
+    return SymbolRegistry(
+        watchlist=list(settings.symbols) if settings else ["BTC/USDT"],
+        favorites_path=app.data_dir / "watchlist.json",
+        markets_cache_path=app.data_dir / "markets_cache.json",
+    )
+
+
+def _parse_symbol_list(raw: str, app) -> list[str]:
+    if raw.strip():
+        return [s.strip() for s in raw.split(",") if s.strip()]
+    return _symbol_registry(app).list_symbols()
+
+
+async def _cmd_watch(args) -> int:
+    from sigforge.application.alerts.watch_service import WatchService
+
+    app = _analysis_app()
+    symbols = _parse_symbol_list(args.symbols, app)
+    svc = WatchService(app)
+    if args.once:
+        result = await svc.run_once(
+            symbols=symbols,
+            timeframe=args.timeframe,
+            push=args.push,
+        )
+        print(f"scanned={result.scanned} pushed={result.pushed} alerts={result.alerts}")
+        return 0
+    await svc.run_loop(symbols=symbols, timeframe=args.timeframe, push=args.push)
+    return 0
+
+
+def _cmd_symbols(args) -> int:
+    app = _analysis_app()
+    reg = _symbol_registry(app)
+    if args.search:
+        markets = reg.fetch_markets(search=args.search, limit=args.limit)
+        print("\n".join(markets))
+    else:
+        print("\n".join(reg.list_symbols()))
+    return 0
+
+
+async def _cmd_alert_test(args) -> int:
+    from sigforge.application.alerts.card_builder import build_alert_markdown
+    from sigforge.application.factory import AnalyzeService
+    from sigforge.notifications.feishu import FeishuNotifier
+
+    app = _analysis_app()
+    result = await AnalyzeService(app).analyze(args.symbol, timeframe=args.timeframe)
+    if result.report is None:
+        print("FAIL: no report")
+        return 1
+    md = build_alert_markdown(result.report, action=args.action, timeframe=args.timeframe)
+    print(md)
+    if args.push:
+        push = FeishuNotifier().send_alert(md, symbol=args.symbol, action=args.action)
+        print(f"\nFeishu push: {push}")
+    return 0
+
+
+def _cmd_serve(args) -> int:
+    try:
+        import uvicorn
+    except ImportError:
+        print("FAIL: pip install sigforge[api]")
+        return 1
+    from sigforge.api.app import create_app
+    from sigforge.application.factory import build_app
+
+    app = create_app(build_app("paper", with_execution=False))
+    print(f"SigForge UI: http://{args.host}:{args.port}/ui/")
+    uvicorn.run(app, host=args.host, port=args.port, log_level="info")
+    return 0
+
+
+def _cmd_dashboard(args) -> int:
+    try:
+        from sigforge.tui.app import run_dashboard
+    except ImportError:
+        print("FAIL: pip install sigforge[dashboard]")
+        return 1
+    app = _analysis_app()
+    run_dashboard(app)
     return 0
 
 

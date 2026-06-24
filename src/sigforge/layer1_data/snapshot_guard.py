@@ -48,6 +48,13 @@ def require_tradeable_snapshot(snapshot: MarketSnapshot, *, min_bars: int = 10) 
         f"行情数据不足：{snapshot.symbol} 仅 {bars} 根 K 线，至少需要 {min_bars} 根。"
         " 请检查网络/Binance 可达性，或稍后重试。"
     )
+    hint_text = str(hint) if hint else ""
+    if "451" in hint_text:
+        msg += (
+            " Binance 返回 HTTP 451（地区限制）。"
+            " 现货 K 线可设置 BINANCE_SPOT_API_BASE=https://data-api.binance.vision；"
+            " 合约 funding/OI 等 fapi 接口仍需代理或 VPN。"
+        )
     if hint:
         msg = f"{msg} (source_errors={hint})"
 

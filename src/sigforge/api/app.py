@@ -36,10 +36,24 @@ def _market_data_http_error(exc: Exception) -> None:
 
 class AnalyzeRequest(BaseModel):
     symbol: str = "BTC/USDT"
+    timeframe: str = "1h"
     mode: str = Field(default="paper", pattern="^(paper|testnet)$")
     horizon: int = Field(default=6, ge=1, le=48)
     format: str = Field(default="json", pattern="^(json|markdown)$")
     push_feishu: bool = False
+    push_alert: bool = False
+
+
+class WatchRequest(BaseModel):
+    symbols: list[str] = Field(default_factory=list)
+    timeframe: str = "1h"
+    push: bool = False
+    force: bool = False
+
+
+class FavoriteRequest(BaseModel):
+    symbol: str
+    add: bool = True
 
 
 class TradeRequest(BaseModel):
@@ -74,6 +88,17 @@ def create_app(app_state: SigForgeApp | None = None, *, mode: str = "paper") -> 
     app = FastAPI(title="SigForge API", version="0.6.0")
     app.state.sf = app_state or build_app(mode, with_execution=False)
 
+    def _symbol_registry() -> Any:
+        from sigforge.application.symbols.registry import SymbolRegistry
+
+        sf = app.state.sf
+        settings = sf.settings
+        return SymbolRegistry(
+            watchlist=list(settings.symbols) if settings else ["BTC/USDT"],
+            favorites_path=sf.data_dir / "watchlist.json",
+            markets_cache_path=sf.data_dir / "markets_cache.json",
+        )
+
     def _rebuild(mode_name: str, *, execution: bool) -> None:
         if app.state.sf.mode != mode_name or (
             execution and app.state.sf.intent_handler is None
@@ -94,7 +119,11 @@ def create_app(app_state: SigForgeApp | None = None, *, mode: str = "paper") -> 
         _rebuild(body.mode, execution=False)
         service = AnalyzeService(app.state.sf)
         try:
-            result = await service.analyze(body.symbol, horizon=body.horizon)
+            result = await service.analyze(
+                body.symbol,
+                horizon=body.horizon,
+                timeframe=body.timeframe,
+            )
         except Exception as exc:
             from sigforge.layer1_data.snapshot_guard import InsufficientMarketDataError
 
@@ -127,7 +156,67 @@ def create_app(app_state: SigForgeApp | None = None, *, mode: str = "paper") -> 
         }
         if body.push_feishu and result.report:
             FeishuNotifier().send_report(result.report, ReportRenderer.render_markdown(result.report))
+        if body.push_alert and result.report and result.decision:
+            from sigforge.application.alerts.card_builder import build_alert_markdown
+
+            action = result.decision.action
+            if action in {"open_long", "open_short"}:
+                md = build_alert_markdown(result.report, action=action, timeframe=body.timeframe)
+                FeishuNotifier().send_alert(md, symbol=body.symbol, action=action)
         return payload
+
+    @app.get("/ohlcv")
+    async def ohlcv(symbol: str, timeframe: str = "1h", limit: int = 100) -> dict[str, Any]:
+        from sigforge.layer1_data.snapshot_guard import resolve_min_ohlcv_bars
+
+        snap = await app.state.sf.hub.get_snapshot(
+            SnapshotQuery(symbol=symbol, timeframe=timeframe, ohlcv_limit=limit),
+            publish=False,
+            require_min_bars=min(10, resolve_min_ohlcv_bars(app.state.sf.settings)),
+        )
+        return {
+            "symbol": symbol,
+            "timeframe": timeframe,
+            "bars": [b.model_dump(mode="json") for b in snap.ohlcv],
+        }
+
+    @app.get("/symbols")
+    async def symbols_list() -> dict[str, Any]:
+        reg = _symbol_registry()
+        return {"watchlist": reg.list_symbols(), "favorites": reg.favorites()}
+
+    @app.get("/markets")
+    async def markets_list(search: str = "", limit: int = 50) -> dict[str, Any]:
+        reg = _symbol_registry()
+        return {"symbols": reg.fetch_markets(search=search, limit=limit)}
+
+    @app.post("/symbols/favorite")
+    async def symbols_favorite(body: FavoriteRequest) -> dict[str, Any]:
+        reg = _symbol_registry()
+        if body.add:
+            syms = reg.add_favorite(body.symbol)
+        else:
+            syms = reg.remove_favorite(body.symbol)
+        return {"symbols": syms}
+
+    @app.post("/watch/once")
+    async def watch_once(body: WatchRequest) -> dict[str, Any]:
+        from sigforge.application.alerts.watch_service import WatchService
+
+        _rebuild("paper", execution=False)
+        reg = _symbol_registry()
+        symbols = body.symbols or reg.list_symbols()
+        result = await WatchService(app.state.sf).run_once(
+            symbols=symbols,
+            timeframe=body.timeframe,
+            push=body.push,
+            force=body.force,
+        )
+        return {
+            "scanned": result.scanned,
+            "pushed": result.pushed,
+            "alerts": result.alerts,
+        }
 
     @app.post("/trade")
     async def trade(body: TradeRequest) -> dict[str, Any]:
@@ -342,8 +431,27 @@ def create_app(app_state: SigForgeApp | None = None, *, mode: str = "paper") -> 
             lines.append(f"- evaluation_ledger: {sf.evaluation_ledger.count()}")
         if sf.signal_store:
             lines.append(f"- signal_accuracy: {sf.signal_store.accuracy_summary()}")
-        lines.extend(["", "Use `/analyze`, `/trace/{id}/replay`, `/metrics` for details."])
+        lines.extend(["", "Use `/analyze`, `/trace/{id}/replay`, `/metrics`, `/ui/` for details."])
         return "\n".join(lines)
+
+    @app.get("/ui/config")
+    async def ui_config() -> dict[str, Any]:
+        settings = app.state.sf.settings
+        return {
+            "timeframes": list(settings.ui.timeframes),
+            "debounce_ms": settings.ui.debounce_ms,
+            "default_symbol": settings.symbols[0] if settings.symbols else "BTC/USDT",
+            "default_timeframe": settings.default_timeframe,
+            "web_enabled": settings.ui.web_enabled,
+        }
+
+    from sigforge.ui import ui_static_dir
+
+    _static = ui_static_dir()
+    if _static.is_dir():
+        from fastapi.staticfiles import StaticFiles
+
+        app.mount("/ui", StaticFiles(directory=str(_static), html=True), name="ui")
 
     return app
 

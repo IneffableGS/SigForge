@@ -103,9 +103,47 @@ secrets:
     config_gate: forecast.timegpt.enabled
     used_by: [forecast]
 
+  - env_var: FEISHU_APP_ID
+    paid: free
+    purpose: Feishu application bot — App ID for Open API push (report/brief)
+    website: https://open.feishu.cn/app
+    signup: https://open.feishu.cn/app?lang=zh-CN
+    resolver: provider.feishu_app_id
+    used_by: [analyze --push, brief --push]
+
+  - env_var: FEISHU_APP_SECRET
+    paid: free
+    purpose: Feishu application bot secret (pairs with FEISHU_APP_ID)
+    website: https://open.feishu.cn/app
+    resolver: provider.feishu_app_secret
+    used_by: [analyze --push, brief --push]
+
+  - env_var: FEISHU_RECEIVE_ID
+    paid: n/a
+    purpose: DM open_id or chat_id target for app bot push (private chat recommended)
+    website: https://open.feishu.cn/document/uAjLw4CM/ukTMukTMukTM/reference/im-v1/message/create
+    resolver: provider.feishu_receive_id
+    used_by: [analyze --push, brief --push]
+    note: Use open_id (ou_...) for private chat; chat_id (oc_...) for groups
+
+  - env_var: FEISHU_RECEIVE_ID_TYPE
+    paid: n/a
+    purpose: Open API receive_id_type — open_id for DM, chat_id for groups
+    website: https://open.feishu.cn/document/uAjLw4CM/ukTMukTMukTM/reference/im-v1/message/create
+    resolver: provider.feishu_receive_id_type
+    note_default: open_id
+
+  - env_var: FEISHU_CHAT_ID
+    paid: n/a
+    purpose: "[optional] Group chat_id — alias of FEISHU_RECEIVE_ID when type=chat_id"
+    website: https://open.feishu.cn/document/uAjLw4CM/ukTMukTMukTM/reference/im-v1/message/create
+    resolver: provider.feishu_chat_id
+    used_by: [analyze --push, brief --push]
+    note: Obtain chat_id after adding the app bot to a group
+
   - env_var: LARK_WEBHOOK_URL
     paid: free
-    purpose: Feishu/Lark group bot webhook for report push
+    purpose: "[legacy] Group custom bot webhook — used only when app bot vars are unset"
     website: https://open.feishu.cn/document/client-docs/bot-v3/add-custom-bot
     resolver: env.LARK_WEBHOOK_URL
     used_by: [analyze --push, brief --push]

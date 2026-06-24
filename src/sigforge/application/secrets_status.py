@@ -37,6 +37,23 @@ def _resolve_webhook() -> str:
     return _env("LARK_WEBHOOK_URL") or _env("FEISHU_WEBHOOK_URL")
 
 
+def _feishu_receive_target(providers: ProviderEnvSettings) -> str:
+    return (
+        providers.feishu_receive_id
+        or providers.feishu_chat_id
+        or _env("FEISHU_RECEIVE_ID")
+        or _env("FEISHU_CHAT_ID")
+    )
+
+
+def _feishu_app_ready(providers: ProviderEnvSettings) -> bool:
+    return (
+        _filled(providers.feishu_app_id or _env("FEISHU_APP_ID"))
+        and _filled(providers.feishu_app_secret or _env("FEISHU_APP_SECRET"))
+        and _filled(_feishu_receive_target(providers))
+    )
+
+
 def _kronos_ready(settings: SigForgeSettings, providers: ProviderEnvSettings, data_dir: Path) -> bool:
     repo = _env("KRONOS_REPO_PATH") or providers.kronos_repo_path.strip()
     if repo and Path(repo).is_dir():
@@ -77,6 +94,16 @@ def _resolve_secret_value(
         return providers.etherscan_api_key
     if resolver == "provider.cryptoquant_api_key":
         return providers.cryptoquant_api_key
+    if resolver == "provider.feishu_app_id":
+        return providers.feishu_app_id
+    if resolver == "provider.feishu_app_secret":
+        return providers.feishu_app_secret
+    if resolver == "provider.feishu_chat_id":
+        return providers.feishu_chat_id
+    if resolver == "provider.feishu_receive_id":
+        return providers.feishu_receive_id
+    if resolver == "provider.feishu_receive_id_type":
+        return providers.feishu_receive_id_type or "open_id"
     if resolver == "kronos.path_ready":
         return _kronos_ready(settings, providers, data_dir)
     if resolver == "hf.token":
@@ -180,7 +207,8 @@ def build_secrets_report(
     composites = {
         "binance_execution_ready": env.is_configured,
         "llm_any_key": bool(_resolve_llm_key() or _env("ANTHROPIC_API_KEY")),
-        "feishu_push_ready": bool(_resolve_webhook()),
+        "feishu_push_ready": _feishu_app_ready(providers) or bool(_resolve_webhook()),
+        "feishu_app_active": _feishu_app_ready(providers),
         "cryptoquant_active": cq_in_stack and _filled(cq_key),
         "fred_active": dp.fred_enabled and _filled(fred_key),
         "timegpt_active": settings.forecast.timegpt.enabled and _filled(_env("NIXTLA_API_KEY")),

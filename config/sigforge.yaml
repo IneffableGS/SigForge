@@ -130,3 +130,15 @@ memory:
   embedding_backend: auto
   embedding_model: text-embedding-3-small
   local_embedding_model: BAAI/bge-m3
+
+alerts:
+  enabled: true
+  min_confidence: 0.60
+  poll_interval_sec: 300
+  cooldown_minutes: 30
+  push_channel: feishu_app
+
+ui:
+  timeframes: [1m, 5m, 15m, 1h, 4h, 1d]
+  debounce_ms: 2000
+  web_enabled: true

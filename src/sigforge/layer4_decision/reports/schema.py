@@ -108,6 +108,7 @@ class TradeHint(BaseModel):
 class AnalysisReport(BaseModel):
     trace_id: str
     symbol: str
+    timeframe: str = "1h"
     regime: str
     generated_at: datetime
     data_market_mode: str = "mainnet"

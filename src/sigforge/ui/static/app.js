@@ -1,0 +1,222 @@
+(() => {
+  const state = {
+    symbol: "BTC/USDT",
+    timeframe: "1h",
+    timeframes: ["1m", "5m", "15m", "1h", "4h", "1d"],
+    debounceMs: 2000,
+    debounceTimer: null,
+    chart: null,
+    series: null,
+  };
+
+  const el = (id) => document.getElementById(id);
+
+  async function api(path, options = {}) {
+    const resp = await fetch(path, {
+      headers: { "Content-Type": "application/json" },
+      ...options,
+    });
+    if (!resp.ok) {
+      const detail = await resp.json().catch(() => ({}));
+      throw new Error(detail.detail?.error || detail.error || resp.statusText);
+    }
+    if (resp.headers.get("content-type")?.includes("application/json")) {
+      return resp.json();
+    }
+    return resp.text();
+  }
+
+  function setStatus(text) {
+    el("status").textContent = text;
+  }
+
+  function renderTimeframeTabs() {
+    const container = el("tf-tabs");
+    container.innerHTML = "";
+    state.timeframes.forEach((tf) => {
+      const btn = document.createElement("button");
+      btn.textContent = tf;
+      btn.className = tf === state.timeframe ? "active" : "";
+      btn.onclick = () => selectTimeframe(tf);
+      container.appendChild(btn);
+    });
+  }
+
+  function renderSymbolList(symbols) {
+    const box = el("symbol-items");
+    box.innerHTML = "";
+    symbols.forEach((sym) => {
+      const btn = document.createElement("button");
+      btn.className = "symbol-item" + (sym === state.symbol ? " active" : "");
+      btn.textContent = sym;
+      btn.onclick = () => selectSymbol(sym);
+      box.appendChild(btn);
+    });
+  }
+
+  function initChart() {
+    const container = el("chart");
+    container.innerHTML = "";
+    state.chart = LightweightCharts.createChart(container, {
+      layout: { background: { color: "#0f1419" }, textColor: "#e7ecf3" },
+      grid: { vertLines: { color: "#2a3544" }, horzLines: { color: "#2a3544" } },
+      timeScale: { timeVisible: true, secondsVisible: false },
+      rightPriceScale: { borderColor: "#2a3544" },
+    });
+    state.series = state.chart.addCandlestickSeries({
+      upColor: "#22c55e",
+      downColor: "#ef4444",
+      borderVisible: false,
+      wickUpColor: "#22c55e",
+      wickDownColor: "#ef4444",
+    });
+    new ResizeObserver(() => {
+      state.chart.applyOptions({ width: container.clientWidth, height: container.clientHeight });
+    }).observe(container);
+  }
+
+  function barsToChart(bars) {
+    return bars.map((b) => ({
+      time: Math.floor(b.timestamp / 1000),
+      open: b.open,
+      high: b.high,
+      low: b.low,
+      close: b.close,
+    }));
+  }
+
+  async function loadOhlcv() {
+    const data = await api(
+      `/ohlcv?symbol=${encodeURIComponent(state.symbol)}&timeframe=${encodeURIComponent(state.timeframe)}&limit=120`,
+    );
+    const candles = barsToChart(data.bars || []);
+    state.series.setData(candles);
+    state.chart.timeScale().fitContent();
+    if (candles.length >= 2) {
+      const last = candles[candles.length - 1];
+      const prev = candles[candles.length - 2];
+      const chg = ((last.close - prev.close) / prev.close) * 100;
+      el("hdr-symbol").textContent = `${state.symbol} · ${state.timeframe}`;
+      el("hdr-price").textContent = last.close.toFixed(2);
+      el("hdr-change").textContent = `${chg >= 0 ? "+" : ""}${chg.toFixed(2)}%`;
+      el("hdr-change").style.color = chg >= 0 ? "#22c55e" : "#ef4444";
+    }
+  }
+
+  function renderAnalysis(payload) {
+    const report = payload.report;
+    if (!report) {
+      el("panel-content").innerHTML = "<p>无报告数据</p>";
+      return;
+    }
+    const c = report.core_conclusion;
+    const d = report.data_perspective;
+    const wp = report.watch_plan;
+    const biasClass =
+      c.bias === "bullish" ? "bias-bullish" : c.bias === "bearish" ? "bias-bearish" : "";
+    const supports = (wp.support_levels || []).map((x) => x.toFixed(2)).join(", ") || "—";
+    const resistances = (wp.resistance_levels || []).map((x) => x.toFixed(2)).join(", ") || "—";
+    el("panel-content").innerHTML = `
+      <div class="panel-section">
+        <h3>核心结论</h3>
+        <p class="${biasClass}"><strong>${c.bias}</strong> · ${c.trend} · ${(c.confidence * 100).toFixed(0)}%</p>
+        <p>${c.one_liner}</p>
+      </div>
+      <div class="panel-section">
+        <h3>指标</h3>
+        <div class="metric-row"><span>RSI</span><span>${d.rsi ?? "—"}</span></div>
+        <div class="metric-row"><span>MA20</span><span>${d.vs_ma20 ?? "—"}</span></div>
+        <div class="metric-row"><span>布林带</span><span>${d.bb_position ?? "—"}</span></div>
+        <div class="metric-row"><span>Forecast</span><span>${d.forecast_trend ?? "—"} ${d.forecast_return != null ? (d.forecast_return * 100).toFixed(2) + "%" : ""}</span></div>
+        <div class="metric-row"><span>FGI</span><span>${d.fear_greed_index ?? "—"}</span></div>
+      </div>
+      <div class="panel-section">
+        <h3>观察清单</h3>
+        <div class="metric-row"><span>支撑</span><span>${supports}</span></div>
+        <div class="metric-row"><span>阻力</span><span>${resistances}</span></div>
+        <p>${wp.invalidation || ""}</p>
+      </div>
+      <div class="panel-section">
+        <h3>决策</h3>
+        <div class="metric-row"><span>Action</span><span>${payload.decision_action || "hold"}</span></div>
+        <div class="metric-row"><span>Regime</span><span>${payload.regime}</span></div>
+        <div class="metric-row"><span>Trace</span><span style="font-size:0.75rem">${payload.trace_id}</span></div>
+      </div>`;
+  }
+
+  async function loadAnalysis() {
+    setStatus("分析中…");
+    el("panel-error").hidden = true;
+    const payload = await api("/analyze", {
+      method: "POST",
+      body: JSON.stringify({
+        symbol: state.symbol,
+        timeframe: state.timeframe,
+        format: "json",
+      }),
+    });
+    renderAnalysis(payload);
+    setStatus(`已更新 ${new Date().toLocaleTimeString()}`);
+  }
+
+  async function refreshAll() {
+    try {
+      await loadOhlcv();
+      await loadAnalysis();
+    } catch (err) {
+      el("panel-error").hidden = false;
+      el("panel-error").textContent = String(err.message || err);
+      setStatus("错误");
+    }
+  }
+
+  function scheduleRefresh() {
+    clearTimeout(state.debounceTimer);
+    setStatus(`等待 ${state.debounceMs / 1000}s…`);
+    state.debounceTimer = setTimeout(refreshAll, state.debounceMs);
+  }
+
+  function selectSymbol(sym) {
+    state.symbol = sym;
+    renderSymbolList(window._symbols || [sym]);
+    scheduleRefresh();
+  }
+
+  function selectTimeframe(tf) {
+    state.timeframe = tf;
+    renderTimeframeTabs();
+    scheduleRefresh();
+  }
+
+  async function init() {
+    initChart();
+    const cfg = await api("/ui/config");
+    state.timeframes = cfg.timeframes || state.timeframes;
+    state.debounceMs = cfg.debounce_ms || 2000;
+    state.symbol = cfg.default_symbol || state.symbol;
+    state.timeframe = cfg.default_timeframe || state.timeframe;
+    renderTimeframeTabs();
+
+    const symData = await api("/symbols");
+    window._symbols = symData.watchlist || [];
+    renderSymbolList(window._symbols);
+
+    el("symbol-search").addEventListener("input", async (ev) => {
+      const q = ev.target.value.trim();
+      if (!q) {
+        renderSymbolList(window._symbols);
+        return;
+      }
+      const markets = await api(`/markets?search=${encodeURIComponent(q)}&limit=30`);
+      renderSymbolList(markets.symbols || []);
+    });
+
+    await refreshAll();
+  }
+
+  init().catch((err) => {
+    setStatus("初始化失败");
+    el("panel-error").hidden = false;
+    el("panel-error").textContent = String(err.message || err);
+  });
+})();

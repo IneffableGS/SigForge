@@ -191,6 +191,7 @@ class ReportBuilder:
       return AnalysisReport(
           trace_id=trace_id,
           symbol=snapshot.symbol,
+          timeframe=snapshot.timeframe,
           regime=regime,
           generated_at=datetime.now(timezone.utc),
           data_market_mode=str(snapshot.metadata.get("data_market_mode", "mainnet")),
