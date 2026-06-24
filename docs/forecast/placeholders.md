@@ -1,19 +1,39 @@
-# 预测模型占位插槽（未来扩展）
+# Forecast model placeholders
 
-`layer2_forecast/models/placeholders.py` 中的模型 **故意保留**，作为未来接入点，**默认不进入生产 registry**。
+`layer2_forecast/models/placeholders.py` retains Chronos/TimesFM adapter IDs.
 
-| model_id | 类 | 状态 | 计划 |
-|----------|-----|------|------|
-| `chronos` | `ChronosForecastModel` | placeholder | Amazon Chronos 时序基座 |
-| `timesfm` | `TimesFMForecastModel` | placeholder | 与 `macro-timesfm` 分工前先保留 ID |
-| `timegpt` | `TimeGPTForecastModel` | placeholder | Nixtla TimeGPT 实验 |
+| ID | Class | Status | Notes |
+|----|-------|--------|-------|
+| `chronos` | `ChronosForecastModel` | timesfm/heuristic fallback | Amazon Chronos slot |
+| `timesfm` | `TimesFMForecastModel` | live or fallback | Google TimesFM when installed |
+| `timegpt` | `TimeGPTForecastModel` | **live with API key** | Nixtla TimeGPT via `NIXTLA_API_KEY`; heuristic fallback |
 
-启用方式（未来）：
+Enable TimeGPT in `config/sigforge.yaml`:
 
-1. 在 `registry.py` 增加真实 adapter（非 heuristic 包装）
-2. 在 `config/sigforge.yaml` 的 `forecast.models` 列表中加入对应 ID
-3. 更新 `docs/forecast/` 部署说明
+```yaml
+forecast:
+  models:
+    - timegpt
+  timegpt:
+    enabled: true
+    freq: H
+```
 
-当前生产 ensemble 见 `config/sigforge.yaml`：`heuristic`、`structural`、`macro-timesfm`、`kronos-small`。
+Install: `pip install sigforge[timegpt]`
 
-`model_health` 中 `fallback` 表示该模型未成功推理，且可能被 ensemble 去重剔除。
+Joint multi-horizon training:
+
+```bash
+sig-forge forecast-train BTC/USDT --joint --all-horizons
+```
+
+Produces `{symbol}_joint.joblib` with `horizon_norm` feature.
+
+FinRL / GPU position sizing:
+
+```bash
+pip install sigforge[finrl]
+sig-forge admin finrl-experiment --json
+```
+
+Uses Stable-Baselines3 PPO on CUDA when available.

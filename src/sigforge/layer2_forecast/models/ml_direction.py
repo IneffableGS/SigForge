@@ -1,0 +1,138 @@
+from __future__ import annotations
+
+import math
+from decimal import Decimal
+from pathlib import Path
+
+from sigforge.layer1_data.models import MarketSnapshot
+from sigforge.layer2_forecast.schema import RawForecast
+from sigforge.layer2_forecast.training.artifact import (
+    artifact_path_for,
+    joint_artifact_path_for,
+    load_artifact,
+)
+from sigforge.layer2_forecast.training.ohlcv_features import features_vector
+from sigforge.layer2_forecast.training.snapshot_features import (
+    METADATA_FEATURE_MODE,
+    build_ml_features,
+)
+
+
+class MLDirectionForecastModel:
+    """Direction classifier loaded from trained artifacts (per symbol + horizon)."""
+
+    model_id = "ml-direction"
+
+    def __init__(
+        self,
+        artifact_path: str | Path | None = None,
+        *,
+        artifact_dir: str | Path | None = None,
+        default_horizon: int = 12,
+    ) -> None:
+        if artifact_path is None and artifact_dir is None:
+            raise ValueError("artifact_path or artifact_dir required")
+        self._artifact_path = Path(artifact_path) if artifact_path else None
+        self._artifact_dir = Path(artifact_dir) if artifact_dir else None
+        self._default_horizon = default_horizon
+        self._cache: dict[str, object] = {}
+
+    async def predict(self, snapshot: MarketSnapshot, horizon: int) -> RawForecast:
+        if not snapshot.ohlcv:
+            return RawForecast(
+                forecast_price=Decimal("0"),
+                forecast_return=0.0,
+                confidence=0.0,
+                volatility=0.0,
+                risk_score=0.5,
+                trend="flat",
+                horizon=horizon,
+                model_id=self.model_id,
+                details={"reason": "no_ohlcv", "engine": "ml-direction"},
+            )
+
+        artifact = self._resolve_artifact(snapshot.symbol, horizon)
+        if artifact is None:
+            return RawForecast(
+                forecast_price=Decimal("0"),
+                forecast_return=0.0,
+                confidence=0.0,
+                volatility=0.0,
+                risk_score=0.5,
+                trend="flat",
+                horizon=horizon,
+                model_id=self.model_id,
+                details={"reason": "no_artifact", "engine": "ml-direction"},
+            )
+
+        feats = build_ml_features(snapshot, artifact.feature_names, horizon=horizon)
+        vec = [features_vector(feats, artifact.feature_names)]
+        proba = artifact.model.predict_proba(vec)[0]
+        direction_prob = float(proba[1]) if len(proba) > 1 else float(proba[0])
+
+        last = snapshot.ohlcv[-1].close
+        vol = feats.get("volatility", 0.01) or 0.01
+        forecast_return = max(min((direction_prob - 0.5) * 2.0 * vol * math.sqrt(horizon), 0.15), -0.15)
+        forecast_price = Decimal(str(last * (1 + forecast_return)))
+
+        if direction_prob > 0.55:
+            trend = "up"
+        elif direction_prob < 0.45:
+            trend = "down"
+        else:
+            trend = "flat"
+
+        confidence = min(abs(direction_prob - 0.5) * 2.0, 1.0)
+        p50 = last * (1 + forecast_return)
+        band = last * vol * math.sqrt(horizon)
+
+        return RawForecast(
+            forecast_price=forecast_price,
+            forecast_return=forecast_return,
+            confidence=confidence,
+            volatility=vol,
+            risk_score=min(vol * 10, 1.0),
+            trend=trend,
+            horizon=horizon,
+            model_id=self.model_id,
+            direction_prob=direction_prob,
+            quantiles={"p10": p50 - band, "p50": p50, "p90": p50 + band},
+            forecast_path=[last * (1 + forecast_return * (k / horizon)) for k in range(1, horizon + 1)],
+            details={
+                "engine": "ml-direction",
+                "backend": artifact.metadata.get("backend", "sklearn"),
+                "artifact": str(artifact.path),
+                "calibrated": artifact.metadata.get("calibrated", False),
+                "feature_set": artifact.metadata.get("feature_set", "ohlcv"),
+                "derivative_feature_mode": snapshot.metadata.get(METADATA_FEATURE_MODE, "unknown"),
+                "joint": artifact.metadata.get("joint", False),
+            },
+        )
+
+    def _resolve_artifact(self, symbol: str, horizon: int):
+        cache_key = f"{symbol}:{horizon}"
+        if cache_key in self._cache:
+            return self._cache[cache_key]
+
+        path = self._artifact_path
+        if path is None and self._artifact_dir is not None:
+            joint = joint_artifact_path_for(self._artifact_dir, symbol)
+            if joint.exists():
+                path = joint
+            else:
+                candidate = artifact_path_for(self._artifact_dir, symbol, horizon=horizon)
+                if candidate.exists():
+                    path = candidate
+                elif horizon != self._default_horizon:
+                    fallback = artifact_path_for(self._artifact_dir, symbol, horizon=self._default_horizon)
+                    path = fallback if fallback.exists() else None
+                else:
+                    path = None
+
+        if path is None or not Path(path).exists():
+            self._cache[cache_key] = None
+            return None
+
+        loaded = load_artifact(path)
+        self._cache[cache_key] = loaded
+        return loaded

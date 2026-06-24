@@ -14,7 +14,53 @@ sig-forge forecast-walkforward BTC/USDT # L2 预测历史滚动评估
 sig-forge trade BTC/USDT --confirm      # 分析 + L5 门控执行
 ```
 
-运维工具：`sig-forge admin doctor` · `admin forecast-eval` · `admin backtest` · …
+## Prediction Engine（L2）
+
+```powershell
+# 训练 ml-direction（单 horizon）
+sig-forge forecast-train BTC/USDT --horizon 12 --bars 300
+
+# 批量训练 multi_horizon 配置的全部 horizon
+sig-forge forecast-train BTC/USDT --all-horizons
+
+# 联合多 horizon 单模型（horizon_norm 特征，产出 *_joint.joblib）
+sig-forge forecast-train BTC/USDT --joint --all-horizons
+
+# 质量检查 + 自动重训
+sig-forge forecast-retrain BTC/USDT
+sig-forge admin forecast-eval --auto-retrain
+sig-forge admin doctor BTC/USDT --model-health
+sig-forge admin doctor --model-health-embedding          # 加载 BGE-M3 并 smoke encode
+sig-forge admin doctor --model-health-runtime            # Kronos/TimesFM 真推理探针（较重，单独跑）
+
+# 历史回放
+sig-forge replay-backtest BTC/USDT --full
+sig-forge pnl-backtest BTC/USDT
+sig-forge pnl-backtest BTC/USDT --with-execution   # 含 L5 风控 + FakeExchange
+
+# 定时重训（单次 tick 或阻塞循环）
+sig-forge admin forecast-retrain-scheduler BTC/USDT --once
+```
+
+安装 ML 依赖：`pip install -e ".[dev,api,prediction,memory,timegpt,finrl,news]"`
+
+## 新闻 RSS
+
+`config/sigforge.yaml` 已预置 **12 条**精选 RSS（加密快讯 + 监管/宏观）。CPI 等宏观序列用 FRED API。启用采集：
+
+```powershell
+pip install -e ".[news]"    # feedparser
+sig-forge admin doctor --news-feeds
+sig-forge analyze BTC/USDT  # L2/L3 将使用真实标题
+```
+
+HTTP API 扩展：`POST /forecast/train` · `POST /forecast/walkforward` · `GET /forecast/quality` · `POST /forecast/retrain` · `POST /ledger/sync`
+
+设计文档：`docs/superpowers/specs/2026-06-23-l2-prediction-engine-design.md`
+
+## 运维工具
+
+`sig-forge admin doctor` · `admin doctor --secrets` · `admin doctor --news-feeds` · `admin forecast-eval` · `admin backtest` · `admin leaderboard` · …
 
 ## Install
 
@@ -22,10 +68,18 @@ sig-forge trade BTC/USDT --confirm      # 分析 + L5 门控执行
 cd SigForge
 python -m venv .venv
 .venv\Scripts\Activate.ps1
-pip install -e ".[dev,api]"
+pip install -e ".[dev,api,prediction,memory,news]"
 
 copy .env.example .env
 ```
+
+## Docker
+
+```powershell
+docker compose up --build
+```
+
+API 默认 `http://localhost:8000`，数据卷挂载 `./data`。
 
 ## 更多 CLI
 
@@ -49,15 +103,39 @@ uvicorn sigforge.api.app:app --reload
 
 | File | Purpose |
 |------|---------|
-| `config/sigforge.yaml` | Exchange, forecast models, data providers |
+| `config/sigforge.yaml` | Exchange, forecast models, prediction, memory |
 | `config/sigforge_risk.yaml` | Hard risk limits |
 | `config/sigforge_regime_weights.yaml` | Per-regime agent weights |
+
+关键配置块：
+
+```yaml
+forecast:
+  models: [heuristic, structural, ml-direction, macro-timesfm, kronos-small]
+  prediction:
+    feature_set: extended
+    feature_store_enabled: true
+    retrain:
+      min_evaluated: 50
+      accuracy_threshold: 0.52
+  multi_horizon:
+    enabled: true
+    horizons: [6, 12, 24]
+
+memory:
+  backend: chroma   # memory | chroma
+  chroma_path: sigforge_chroma
+
+evolution:
+  schools_enabled: false   # true → L4 技术分析师切换为 Livermore 学派
+```
 
 ## Architecture
 
 ```
 L1 Data → L2 Forecast (左脑, Regime Router) → L3 Research → L4 Council → L5 Execution
               ↑ L3.5 Scenario (MiroFish-lite)
+         Feature Store · L6 Chroma Memory · L7 Evolution / Retrain
 ```
 
 详见 `docs/superpowers/specs/2026-06-22-sigforge-strategy-v2.md`。

@@ -5,6 +5,7 @@ from decimal import Decimal
 from typing import Any
 
 from sigforge.layer1_data.models import MarketSnapshot
+from sigforge.layer2_forecast.models.timesfm_runtime import predict_with_timesfm_or_heuristic
 from sigforge.layer2_forecast.schema import RawForecast
 
 
@@ -67,6 +68,40 @@ class MacroTimesFmModel:
 
     async def predict(self, snapshot: MarketSnapshot, horizon: int) -> RawForecast:
         macro = snapshot.macro or {}
+        if snapshot.ohlcv and len(snapshot.ohlcv) >= 32:
+            from sigforge.layer2_forecast.models.heuristic import HeuristicForecastModel
+
+            ohlcv_raw = await predict_with_timesfm_or_heuristic(
+                model_id=self.model_id,
+                snapshot=snapshot,
+                horizon=horizon,
+                heuristic_model=HeuristicForecastModel(),
+            )
+            if str(ohlcv_raw.details.get("engine", "")).startswith("timesfm"):
+                score = self._macro_score(macro)
+                blend = max(min(score * 0.15, 0.1), -0.1)
+                blended_return = max(
+                    min(ohlcv_raw.forecast_return + blend, 0.15),
+                    -0.15,
+                )
+                last = snapshot.ohlcv[-1].close
+                direction_prob = ohlcv_raw.direction_prob
+                if direction_prob is not None:
+                    direction_prob = max(min(direction_prob + blend * 2, 0.95), 0.05)
+                return ohlcv_raw.model_copy(
+                    update={
+                        "forecast_return": blended_return,
+                        "forecast_price": Decimal(str(last * (1 + blended_return))),
+                        "direction_prob": direction_prob,
+                        "details": {
+                            **ohlcv_raw.details,
+                            "engine": ohlcv_raw.details.get("engine", "timesfm"),
+                            "macro_score": score,
+                            "macro_fields": list(macro.keys()),
+                        },
+                    }
+                )
+
         if not macro and not snapshot.ohlcv:
             return RawForecast(
                 forecast_price=Decimal("0"),

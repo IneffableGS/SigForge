@@ -19,6 +19,22 @@ class StaticNewsSource:
         return self._items
 
 
+class ArchivingNewsSource:
+    """Wrap a news source and persist fetched headlines."""
+
+    def __init__(self, inner, archive) -> None:
+        self._inner = inner
+        self._archive = archive
+        self.source_id = getattr(inner, "source_id", "archiving_news")
+        self.data_kind = getattr(inner, "data_kind", None)
+
+    async def fetch(self, query):
+        items = await self._inner.fetch(query)
+        if items:
+            self._archive.store(query.symbol, items)
+        return items
+
+
 class RssNewsSource:
     """Minimal RSS fetcher — returns empty list on failure (graceful degradation)."""
 
@@ -29,17 +45,17 @@ class RssNewsSource:
         self._feed_urls = feed_urls or []
 
     async def fetch(self, query: DataQuery) -> list[dict]:
-        del query
         if not self._feed_urls:
             return []
         items: list[dict] = []
         try:
-            import feedparser  # optional; only when feeds configured
+            from sigforge.layer1_data.news_feed_check import fetch_parsed_feed
         except ImportError:
             return items
+
         for url in self._feed_urls:
             try:
-                feed = feedparser.parse(url)
+                feed = fetch_parsed_feed(url)
             except Exception:
                 continue
             for entry in feed.entries[: query.limit]:

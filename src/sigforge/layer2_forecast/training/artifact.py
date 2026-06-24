@@ -1,0 +1,77 @@
+from __future__ import annotations
+
+import json
+from dataclasses import dataclass
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Any
+
+from sigforge.layer2_forecast.training.calibrator import IsotonicCalibrator
+
+
+@dataclass
+class LoadedArtifact:
+    model: Any
+    feature_names: list[str]
+    metadata: dict
+    path: str = ""
+    calibrator: IsotonicCalibrator | None = None
+
+
+def artifact_path_for(artifact_dir: str | Path, symbol: str, *, horizon: int) -> Path:
+    slug = symbol.replace("/", "_").lower()
+    return Path(artifact_dir) / f"{slug}_h{horizon}.joblib"
+
+
+def joint_artifact_path_for(artifact_dir: str | Path, symbol: str) -> Path:
+    slug = symbol.replace("/", "_").lower()
+    return Path(artifact_dir) / f"{slug}_joint.joblib"
+
+
+def metadata_path_for(artifact_path: Path) -> Path:
+    return artifact_path.with_suffix(".meta.json")
+
+
+def save_artifact(
+    path: str | Path,
+    *,
+    model: Any,
+    feature_names: list[str],
+    metadata: dict,
+    calibrator: IsotonicCalibrator | None = None,
+) -> Path:
+    import joblib
+
+    target = Path(path)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    payload = {
+        "model": model,
+        "feature_names": feature_names,
+        "calibrator": calibrator,
+        "metadata": {
+            **metadata,
+            "saved_at": datetime.now(UTC).isoformat(),
+            "feature_schema_version": 3,
+        },
+    }
+    joblib.dump(payload, target)
+    meta_path = metadata_path_for(target)
+    meta_path.write_text(
+        json.dumps(payload["metadata"], ensure_ascii=False, indent=2),
+        encoding="utf-8",
+    )
+    return target
+
+
+def load_artifact(path: str | Path) -> LoadedArtifact:
+    import joblib
+
+    payload = joblib.load(path)
+    calibrator = payload.get("calibrator")
+    return LoadedArtifact(
+        model=payload["model"],
+        feature_names=list(payload["feature_names"]),
+        metadata=dict(payload.get("metadata", {})),
+        path=str(path),
+        calibrator=calibrator,
+    )

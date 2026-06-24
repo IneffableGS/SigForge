@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException
 from fastapi.responses import PlainTextResponse, Response
 from pydantic import BaseModel, Field
 
@@ -16,6 +16,22 @@ from sigforge.layer7_evolution.leaderboard import AgentLeaderboard
 from sigforge.layer7_evolution.signal_outcome import SignalOutcomeService
 from sigforge.layer1_data.models import SnapshotQuery
 from sigforge.notifications.feishu import FeishuNotifier
+
+
+def _market_data_http_error(exc: Exception) -> None:
+    from sigforge.layer1_data.snapshot_guard import InsufficientMarketDataError
+
+    if isinstance(exc, InsufficientMarketDataError):
+        raise HTTPException(
+            status_code=503,
+            detail={
+                "error": str(exc),
+                "symbol": exc.symbol,
+                "ohlcv_bars": exc.ohlcv_bars,
+                "min_bars": exc.min_bars,
+            },
+        ) from exc
+    raise exc
 
 
 class AnalyzeRequest(BaseModel):
@@ -38,6 +54,20 @@ class BriefRequest(BaseModel):
     symbols: list[str] = Field(default_factory=lambda: ["BTC/USDT", "ETH/USDT"])
     mode: str = Field(default="paper", pattern="^(paper|testnet)$")
     push_feishu: bool = False
+
+
+class ForecastTrainRequest(BaseModel):
+    symbol: str = "BTC/USDT"
+    horizon: int = Field(default=12, ge=1, le=48)
+    bars: int = Field(default=300, ge=50, le=1000)
+    joint: bool = False
+    all_horizons: bool = False
+
+
+class ForecastWalkforwardRequest(BaseModel):
+    symbol: str = "BTC/USDT"
+    horizon: int = Field(default=12, ge=1, le=48)
+    bars: int = Field(default=200, ge=50, le=1000)
 
 
 def create_app(app_state: SigForgeApp | None = None, *, mode: str = "paper") -> FastAPI:
@@ -63,7 +93,22 @@ def create_app(app_state: SigForgeApp | None = None, *, mode: str = "paper") -> 
     async def analyze(body: AnalyzeRequest) -> Any:
         _rebuild(body.mode, execution=False)
         service = AnalyzeService(app.state.sf)
-        result = await service.analyze(body.symbol, horizon=body.horizon)
+        try:
+            result = await service.analyze(body.symbol, horizon=body.horizon)
+        except Exception as exc:
+            from sigforge.layer1_data.snapshot_guard import InsufficientMarketDataError
+
+            if isinstance(exc, InsufficientMarketDataError):
+                raise HTTPException(
+                    status_code=503,
+                    detail={
+                        "error": str(exc),
+                        "symbol": exc.symbol,
+                        "ohlcv_bars": exc.ohlcv_bars,
+                        "min_bars": exc.min_bars,
+                    },
+                ) from exc
+            raise
         if body.format == "markdown" and result.report:
             md = ReportRenderer.render_markdown(result.report)
             if body.push_feishu and result.report:
@@ -88,12 +133,27 @@ def create_app(app_state: SigForgeApp | None = None, *, mode: str = "paper") -> 
     async def trade(body: TradeRequest) -> dict[str, Any]:
         _rebuild(body.mode, execution=True)
         service = TradeService(app.state.sf)
-        result = await service.trade(
-            body.symbol,
-            auto_confirm=body.auto_confirm,
-            dry_run=body.dry_run,
-            horizon=body.horizon,
-        )
+        try:
+            result = await service.trade(
+                body.symbol,
+                auto_confirm=body.auto_confirm,
+                dry_run=body.dry_run,
+                horizon=body.horizon,
+            )
+        except Exception as exc:
+            from sigforge.layer1_data.snapshot_guard import InsufficientMarketDataError
+
+            if isinstance(exc, InsufficientMarketDataError):
+                raise HTTPException(
+                    status_code=503,
+                    detail={
+                        "error": str(exc),
+                        "symbol": exc.symbol,
+                        "ohlcv_bars": exc.ohlcv_bars,
+                        "min_bars": exc.min_bars,
+                    },
+                ) from exc
+            raise
         return {
             "mode": app.state.sf.mode,
             "trace_id": result.trace_id,
@@ -110,14 +170,52 @@ def create_app(app_state: SigForgeApp | None = None, *, mode: str = "paper") -> 
     @app.post("/brief")
     async def brief(body: BriefRequest) -> PlainTextResponse:
         _rebuild(body.mode, execution=False)
-        text = await BriefService(app.state.sf).brief(body.symbols)
+        try:
+            text = await BriefService(app.state.sf).brief(body.symbols)
+        except Exception as exc:
+            from sigforge.application.brief_service import BriefAllSymbolsUnavailableError
+            from sigforge.layer1_data.snapshot_guard import InsufficientMarketDataError
+
+            if isinstance(exc, BriefAllSymbolsUnavailableError):
+                raise HTTPException(
+                    status_code=503,
+                    detail={"error": str(exc), "brief": exc.markdown},
+                ) from exc
+            if isinstance(exc, InsufficientMarketDataError):
+                raise HTTPException(
+                    status_code=503,
+                    detail={
+                        "error": str(exc),
+                        "symbol": exc.symbol,
+                        "ohlcv_bars": exc.ohlcv_bars,
+                        "min_bars": exc.min_bars,
+                    },
+                ) from exc
+            raise
         if body.push_feishu:
             FeishuNotifier().send_text(text)
         return PlainTextResponse(text, media_type="text/markdown")
 
     @app.post("/backtest")
     async def backtest(symbol: str = "BTC/USDT") -> dict[str, Any]:
-        snap = await app.state.sf.hub.get_snapshot(SnapshotQuery(symbol=symbol), publish=False)
+        from sigforge.layer1_data.snapshot_guard import InsufficientMarketDataError, resolve_min_ohlcv_bars
+
+        try:
+            snap = await app.state.sf.hub.get_snapshot(
+                SnapshotQuery(symbol=symbol),
+                publish=False,
+                require_min_bars=resolve_min_ohlcv_bars(app.state.sf.settings),
+            )
+        except InsufficientMarketDataError as exc:
+            raise HTTPException(
+                status_code=503,
+                detail={
+                    "error": str(exc),
+                    "symbol": exc.symbol,
+                    "ohlcv_bars": exc.ohlcv_bars,
+                    "min_bars": exc.min_bars,
+                },
+            ) from exc
         r = BacktestService().run(snap.ohlcv, symbol=symbol)
         return r.__dict__
 
@@ -150,6 +248,65 @@ def create_app(app_state: SigForgeApp | None = None, *, mode: str = "paper") -> 
             "events": [e.model_dump(mode="json") for e in events],
             "ledger": ledger,
         }
+
+    @app.post("/forecast/train")
+    async def forecast_train(body: ForecastTrainRequest) -> dict[str, Any]:
+        from sigforge.application.forecast_api import train_forecast
+
+        horizons = None
+        if body.all_horizons and app.state.sf.settings:
+            horizons = app.state.sf.settings.forecast.multi_horizon.horizons
+        try:
+            return await train_forecast(
+                app.state.sf,
+                body.symbol,
+                horizon=body.horizon,
+                horizons=horizons,
+                bars_limit=body.bars,
+                joint=body.joint,
+            )
+        except Exception as exc:
+            _market_data_http_error(exc)
+
+    @app.post("/forecast/walkforward")
+    async def forecast_walkforward(body: ForecastWalkforwardRequest) -> dict[str, Any]:
+        from sigforge.application.forecast_api import walkforward_forecast
+
+        try:
+            return await walkforward_forecast(
+                app.state.sf,
+                body.symbol,
+                horizon=body.horizon,
+                bars_limit=body.bars,
+            )
+        except Exception as exc:
+            _market_data_http_error(exc)
+
+    @app.get("/forecast/quality")
+    async def forecast_quality(symbol: str = "all") -> dict[str, Any]:
+        from sigforge.application.forecast_api import forecast_quality as fq
+
+        return fq(app.state.sf, symbol=symbol)
+
+    @app.post("/forecast/retrain")
+    async def forecast_retrain(symbol: str = "BTC/USDT", bars: int = 300) -> dict[str, Any]:
+        from sigforge.application.forecast_api import retrain_forecast
+
+        try:
+            return await retrain_forecast(app.state.sf, symbol, bars_limit=bars)
+        except Exception as exc:
+            _market_data_http_error(exc)
+
+    @app.post("/ledger/sync")
+    async def ledger_sync(limit: int = 500) -> dict[str, Any]:
+        sf = app.state.sf
+        if sf.evaluation_ledger is None or sf.forecast_store is None:
+            return {"error": "ledger or forecast store not configured"}
+        from sigforge.layer7_evolution.ledger_sync import LedgerSyncService
+
+        svc = LedgerSyncService(sf.evaluation_ledger, sf.forecast_store)
+        synced = svc.sync_evaluated_forecasts(limit=limit)
+        return {"synced": synced, "ledger_count": sf.evaluation_ledger.count()}
 
     @app.post("/analyze/export/notebook")
     async def export_notebook(body: AnalyzeRequest) -> dict[str, Any]:

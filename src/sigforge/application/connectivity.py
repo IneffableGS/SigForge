@@ -47,3 +47,62 @@ async def probe_testnet_connectivity(
 
 def probe_testnet_sync(**kwargs) -> dict[str, Any]:
     return asyncio.run(probe_testnet_connectivity(**kwargs))
+
+
+async def probe_mainnet_market_data(
+    settings: SigForgeSettings | None = None,
+    *,
+    symbol: str = "BTC/USDT",
+) -> dict[str, Any]:
+    """Probe mainnet OHLCV for analyze/train paths (same hub as sig-forge analyze)."""
+    from sigforge.application.factory import build_app
+    from sigforge.layer1_data.snapshot_guard import (
+        InsufficientMarketDataError,
+        resolve_min_ohlcv_bars,
+    )
+
+    settings = settings or load_sigforge_settings()
+    app = build_app("paper", with_execution=False)
+    min_bars = resolve_min_ohlcv_bars(settings)
+    query = SnapshotQuery(
+        symbol=symbol,
+        timeframe=settings.default_timeframe,
+        market_type=settings.market_type,
+        ohlcv_limit=settings.ohlcv_limit,
+    )
+    try:
+        snapshot = await app.hub.get_snapshot(
+            query,
+            publish=False,
+            require_min_bars=min_bars,
+        )
+    except InsufficientMarketDataError as exc:
+        ohlcv_meta = exc.details.get("ohlcv_meta") or {}
+        return {
+            "ok": False,
+            "symbol": symbol,
+            "ohlcv_bars": exc.ohlcv_bars,
+            "min_bars": min_bars,
+            "error": str(exc),
+            "ohlcv_source": ohlcv_meta.get("source"),
+            "fallback_errors": ohlcv_meta.get("fallback_errors"),
+            "data_market_mode": app.data_market_mode,
+        }
+
+    sources = snapshot.metadata.get("sources") or {}
+    ohlcv_meta = sources.get("ohlcv") if isinstance(sources, dict) else {}
+    if not isinstance(ohlcv_meta, dict):
+        ohlcv_meta = {}
+    return {
+        "ok": True,
+        "symbol": symbol,
+        "ohlcv_bars": len(snapshot.ohlcv),
+        "min_bars": min_bars,
+        "last_close": snapshot.ohlcv[-1].close if snapshot.ohlcv else None,
+        "funding_rate": snapshot.funding_rate,
+        "open_interest": snapshot.open_interest,
+        "fear_greed_index": snapshot.fear_greed_index,
+        "ohlcv_source": ohlcv_meta.get("source"),
+        "fallback_errors": ohlcv_meta.get("fallback_errors"),
+        "data_market_mode": app.data_market_mode,
+    }

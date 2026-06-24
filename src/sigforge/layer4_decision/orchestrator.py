@@ -10,6 +10,7 @@ from sigforge.layer4_decision.agents.council import (
     CouncilTechnicalAgent,
     FlowAgent,
 )
+from sigforge.layer4_decision.agents.schools import LivermoreAgent
 from sigforge.layer4_decision.agents.analysts import MacroAgent
 from sigforge.layer4_decision.agents.debate import DebateAgent
 from sigforge.layer4_decision.agents.debate_llm import llm_debate_conclude
@@ -41,12 +42,14 @@ class DecisionOrchestrator:
         *,
         max_debate_rounds: int = 2,
         debate_llm_enabled: bool = False,
+        schools_enabled: bool = False,
     ) -> None:
         self._bus = bus
         self._memory = memory
         self._max_debate_rounds = max_debate_rounds
         self._debate_llm_enabled = debate_llm_enabled
-        self._council_technical = CouncilTechnicalAgent()
+        self._schools_enabled = schools_enabled
+        self._technical = LivermoreAgent() if schools_enabled else CouncilTechnicalAgent()
         self._flow = FlowAgent()
         self._macro = MacroAgent()
         self._council_sentiment = CouncilSentimentAgent()
@@ -71,8 +74,13 @@ class DecisionOrchestrator:
         chain: list[ReasoningStep] = []
         research = research or Research(symbol=symbol, sentiment_score=0.0, confidence=0.0, market_summary="")
 
+        if self._schools_enabled:
+            technical_report = self._technical.analyze(snapshot)
+        else:
+            technical_report = self._technical.analyze(snapshot, forecast)
+
         reports = [
-            self._council_technical.analyze(snapshot, forecast),
+            technical_report,
             self._flow.analyze(snapshot),
             self._macro.analyze(snapshot, research),
             self._council_sentiment.analyze(research, scenario),

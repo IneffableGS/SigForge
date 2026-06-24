@@ -67,6 +67,7 @@ class MarketDataHub:
         *,
         trace_id: str | None = None,
         publish: bool = True,
+        require_min_bars: int | None = None,
     ) -> MarketSnapshot:
         trace = trace_id or new_trace_id()
         sources_meta: dict[str, dict] = {}
@@ -210,6 +211,11 @@ class MarketDataHub:
                     payload=snapshot.model_dump(mode="json"),
                 )
             )
+
+        if require_min_bars is not None:
+            from sigforge.layer1_data.snapshot_guard import require_tradeable_snapshot
+
+            require_tradeable_snapshot(snapshot, min_bars=require_min_bars)
 
         return snapshot
 

@@ -6,10 +6,14 @@ import json
 import sys
 
 
+def _console_safe(text: str) -> str:
+    return text.encode("ascii", errors="replace").decode("ascii")
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         prog="sig-forge",
-        description="SigForge Analysis OS — analyze · forecast-walkforward · trade (+ admin tools)",
+        description="SigForge Analysis OS — analyze · forecast-train · forecast-walkforward · trade (+ admin tools)",
     )
     sub = parser.add_subparsers(dest="command", required=True)
 
@@ -45,6 +49,52 @@ def main(argv: list[str] | None = None) -> int:
     forecast_wf.add_argument("--paper", action="store_true")
     forecast_wf.add_argument("--json", action="store_true")
 
+    forecast_train = sub.add_parser(
+        "forecast-train",
+        help="[主] L2 方向分类 walk-forward 训练 + calibration artifact",
+    )
+    forecast_train.add_argument("symbol", default="BTC/USDT", nargs="?")
+    forecast_train.add_argument("--horizon", type=int, default=12)
+    forecast_train.add_argument("--min-bars", type=int, default=40)
+    forecast_train.add_argument("--min-train-samples", type=int, default=60)
+    forecast_train.add_argument("--step", type=int, default=6)
+    forecast_train.add_argument("--bars", type=int, default=300, help="OHLCV history length")
+    forecast_train.add_argument("--backend", choices=["sklearn", "lightgbm"], default=None)
+    forecast_train.add_argument("--feature-set", choices=["ohlcv", "extended"], default=None)
+    forecast_train.add_argument("--calibrate", action=argparse.BooleanOptionalAction, default=None)
+    forecast_train.add_argument("--tune", action="store_true", help="LightGBM hyperparameter grid search")
+    forecast_train.add_argument(
+        "--with-funding",
+        action=argparse.BooleanOptionalAction,
+        default=None,
+        help="Fetch Binance funding + OI history for extended features",
+    )
+    forecast_train.add_argument("--artifact-dir", default=None, help="Override forecast.prediction.artifact_dir")
+    forecast_train.add_argument(
+        "--joint",
+        action="store_true",
+        help="Train a single joint multi-horizon artifact (horizon_norm feature)",
+    )
+    forecast_train.add_argument(
+        "--all-horizons",
+        action="store_true",
+        help="Train artifacts for all configured multi_horizon horizons",
+    )
+    forecast_train.add_argument("--paper", action="store_true")
+    forecast_train.add_argument("--json", action="store_true")
+
+    forecast_retrain = sub.add_parser(
+        "forecast-retrain",
+        help="[主] 检查预测质量并在需要时自动重训 ml-direction",
+    )
+    forecast_retrain.add_argument("symbol", default="BTC/USDT", nargs="?")
+    forecast_retrain.add_argument("--bars", type=int, default=300)
+    forecast_retrain.add_argument("--min-evaluated", type=int, default=50)
+    forecast_retrain.add_argument("--accuracy-threshold", type=float, default=0.52)
+    forecast_retrain.add_argument("--artifact-dir", default=None)
+    forecast_retrain.add_argument("--paper", action="store_true")
+    forecast_retrain.add_argument("--json", action="store_true")
+
     replay_bt = sub.add_parser(
         "replay-backtest",
         help="[主] 历史 OHLCV 滚动回放 L2+L4（不执行 L5）",
@@ -55,7 +105,25 @@ def main(argv: list[str] | None = None) -> int:
     replay_bt.add_argument("--step", type=int, default=10)
     replay_bt.add_argument("--bars", type=int, default=200, help="OHLCV history length")
     replay_bt.add_argument("--paper", action="store_true")
+    replay_bt.add_argument("--full", action="store_true", help="Include L3 research + L3.5 scenario")
     replay_bt.add_argument("--json", action="store_true")
+
+    pnl_bt = sub.add_parser(
+        "pnl-backtest",
+        help="[主] L2+L4 历史回放 PnL（含手续费/滑点）",
+    )
+    pnl_bt.add_argument("symbol", default="BTC/USDT", nargs="?")
+    pnl_bt.add_argument("--horizon", type=int, default=6)
+    pnl_bt.add_argument("--min-bars", type=int, default=40)
+    pnl_bt.add_argument("--step", type=int, default=10)
+    pnl_bt.add_argument("--bars", type=int, default=200)
+    pnl_bt.add_argument("--fee-bps", type=float, default=4.0)
+    pnl_bt.add_argument("--slippage-bps", type=float, default=2.0)
+    pnl_bt.add_argument("--capital", type=float, default=10000.0)
+    pnl_bt.add_argument("--full", action="store_true", help="Include L3 research + L3.5 scenario")
+    pnl_bt.add_argument("--with-execution", action="store_true", help="Route intents through L5 risk + FakeExchange")
+    pnl_bt.add_argument("--paper", action="store_true")
+    pnl_bt.add_argument("--json", action="store_true")
 
     admin = sub.add_parser("admin", help="运维：backtest / outcomes / forecast-eval / leaderboard / doctor")
     admin_sub = admin.add_subparsers(dest="admin_command", required=True)
@@ -81,8 +149,16 @@ def main(argv: list[str] | None = None) -> int:
         return asyncio.run(_cmd_forecast_eval(args))
     if args.command == "forecast-walkforward":
         return asyncio.run(_cmd_forecast_walkforward(args))
+    if args.command == "forecast-train":
+        return _cmd_forecast_train(args)
+    if args.command == "forecast-retrain":
+        return _cmd_forecast_retrain(args)
     if args.command == "replay-backtest":
         return asyncio.run(_cmd_replay_backtest(args))
+    if args.command == "pnl-backtest":
+        return asyncio.run(_cmd_pnl_backtest(args))
+    if args.command == "forecast-retrain-check":
+        return _cmd_forecast_retrain_check(args)
     if args.command == "leaderboard":
         return asyncio.run(_cmd_leaderboard(args))
     if args.command == "doctor":
@@ -92,36 +168,99 @@ def main(argv: list[str] | None = None) -> int:
 
 def _register_admin_parsers(parent, *, legacy: bool = False) -> None:
     prefix = "(legacy) use `sig-forge admin ...` — " if legacy else ""
-    backtest = parent.add_parser(
-        "backtest",
-        help=f"{prefix}Trend-rule backtest on OHLCV",
-    )
+    existing = set(parent.choices or ()) if legacy else set()
+
+    def _add(name: str, **kwargs):
+        if name in existing:
+            return None
+        return parent.add_parser(name, **kwargs)
+
+    backtest = _add("backtest", help=f"{prefix}Trend-rule backtest on OHLCV")
     backtest.add_argument("symbol", default="BTC/USDT", nargs="?")
     backtest.add_argument("--json", action="store_true")
 
-    outcomes = parent.add_parser("outcomes", help=f"{prefix}Evaluate pending signal outcomes")
+    outcomes = _add("outcomes", help=f"{prefix}Evaluate pending signal outcomes")
     outcomes.add_argument("--paper", action="store_true")
     outcomes.add_argument("--json", action="store_true")
 
-    forecast_eval = parent.add_parser("forecast-eval", help=f"{prefix}Evaluate pending L2 forecasts")
+    forecast_eval = _add("forecast-eval", help=f"{prefix}Evaluate pending L2 forecasts")
     forecast_eval.add_argument("--paper", action="store_true")
+    forecast_eval.add_argument("--auto-retrain", action="store_true", help="Retrain ml-direction if quality is low")
     forecast_eval.add_argument("--json", action="store_true")
 
-    leaderboard = parent.add_parser("leaderboard", help=f"{prefix}Agent win-rate leaderboard")
+    retrain_check = _add(
+        "forecast-retrain-check",
+        help=f"{prefix}Check if ml-direction model should be retrained",
+    )
+    retrain_check.add_argument("--paper", action="store_true")
+    retrain_check.add_argument("--min-evaluated", type=int, default=50)
+    retrain_check.add_argument("--accuracy-threshold", type=float, default=0.52)
+    retrain_check.add_argument("--json", action="store_true")
+
+    forecast_retrain_admin = _add(
+        "forecast-retrain",
+        help=f"{prefix}Check quality and auto-retrain ml-direction if needed",
+    )
+    if forecast_retrain_admin is not None:
+        forecast_retrain_admin.add_argument("symbol", default="BTC/USDT", nargs="?")
+        forecast_retrain_admin.add_argument("--bars", type=int, default=300)
+        forecast_retrain_admin.add_argument("--min-evaluated", type=int, default=50)
+        forecast_retrain_admin.add_argument("--accuracy-threshold", type=float, default=0.52)
+        forecast_retrain_admin.add_argument("--artifact-dir", default=None)
+        forecast_retrain_admin.add_argument("--paper", action="store_true")
+        forecast_retrain_admin.add_argument("--json", action="store_true")
+
+    leaderboard = _add("leaderboard", help=f"{prefix}Agent win-rate leaderboard")
     leaderboard.add_argument("--regime", default=None)
     leaderboard.add_argument("--paper", action="store_true")
 
-    doctor = parent.add_parser("doctor", help=f"{prefix}Testnet API & data connectivity")
+    doctor = _add("doctor", help=f"{prefix}Testnet API & data connectivity")
     doctor.add_argument("--testnet", action="store_true", default=True)
     doctor.add_argument("symbol", default="BTC/USDT", nargs="?")
+    doctor.add_argument("--model-health", action="store_true", help="L2 registry / providers / memory config (no model load)")
+    doctor.add_argument(
+        "--model-health-runtime",
+        action="store_true",
+        help="L2 dry-run probes (loads Kronos/TimesFM; run separately to avoid OOM)",
+    )
+    doctor.add_argument(
+        "--model-health-embedding",
+        action="store_true",
+        help="Load local/OpenAI embedding and run encode smoke test",
+    )
+    doctor.add_argument(
+        "--news-feeds",
+        action="store_true",
+        help="Probe configured RSS news_feeds (pip install sigforge[news])",
+    )
+    doctor.add_argument(
+        "--market-data",
+        action="store_true",
+        help="Probe mainnet OHLCV for analyze path (min_ohlcv_bars guard)",
+    )
+    doctor.add_argument(
+        "--secrets",
+        action="store_true",
+        help="List API keys / secrets fill status (never prints values)",
+    )
     doctor.add_argument("--json", action="store_true")
 
-    freqtrade = parent.add_parser("freqtrade-export", help=f"{prefix}Export analyze signal as Freqtrade JSON")
+    retrain_sched = _add(
+        "forecast-retrain-scheduler",
+        help=f"{prefix}Run periodic auto-retrain checks (blocking loop)",
+    )
+    retrain_sched.add_argument("symbol", default="BTC/USDT", nargs="?")
+    retrain_sched.add_argument("--interval-hours", type=float, default=None)
+    retrain_sched.add_argument("--once", action="store_true", help="Run a single tick and exit")
+    retrain_sched.add_argument("--paper", action="store_true")
+    retrain_sched.add_argument("--json", action="store_true")
+
+    freqtrade = _add("freqtrade-export", help=f"{prefix}Export analyze signal as Freqtrade JSON")
     freqtrade.add_argument("symbol", default="BTC/USDT", nargs="?")
     freqtrade.add_argument("--paper", action="store_true")
     freqtrade.add_argument("--out", default="data/freqtrade_signal.json")
 
-    finrl = parent.add_parser("finrl-experiment", help=f"{prefix}Gated FinRL position-sizing experiment")
+    finrl = _add("finrl-experiment", help=f"{prefix}Gated FinRL position-sizing experiment")
     finrl.add_argument("--paper", action="store_true")
     finrl.add_argument("--json", action="store_true")
 
@@ -134,6 +273,12 @@ def _dispatch_admin(args) -> int:
         return asyncio.run(_cmd_outcomes(args))
     if cmd == "forecast-eval":
         return asyncio.run(_cmd_forecast_eval(args))
+    if cmd == "forecast-retrain-check":
+        return _cmd_forecast_retrain_check(args)
+    if cmd == "forecast-retrain":
+        return _cmd_forecast_retrain(args)
+    if cmd == "forecast-retrain-scheduler":
+        return asyncio.run(_cmd_forecast_retrain_scheduler(args))
     if cmd == "leaderboard":
         return asyncio.run(_cmd_leaderboard(args))
     if cmd == "doctor":
@@ -156,6 +301,22 @@ def _analysis_app():
     return build_app("paper", with_execution=False)
 
 
+def _min_ohlcv_bars(app) -> int:
+    from sigforge.layer1_data.snapshot_guard import resolve_min_ohlcv_bars
+
+    return resolve_min_ohlcv_bars(app.settings)
+
+
+async def _tradeable_snapshot(app, symbol: str, **query_kwargs):
+    from sigforge.layer1_data.models import SnapshotQuery
+
+    return await app.hub.get_snapshot(
+        SnapshotQuery(symbol=symbol, **query_kwargs),
+        publish=False,
+        require_min_bars=_min_ohlcv_bars(app),
+    )
+
+
 async def _cmd_analyze(args) -> int:
     from sigforge.application.factory import AnalyzeService
     from sigforge.layer4_decision.reports.renderer import ReportRenderer
@@ -163,7 +324,15 @@ async def _cmd_analyze(args) -> int:
 
     app = _analysis_app()
     service = AnalyzeService(app)
-    result = await service.analyze(args.symbol)
+    try:
+        result = await service.analyze(args.symbol)
+    except Exception as exc:
+        from sigforge.layer1_data.snapshot_guard import InsufficientMarketDataError
+
+        if isinstance(exc, InsufficientMarketDataError):
+            print(f"FAIL: {exc}")
+            return 1
+        raise
 
     mode = "paper"
 
@@ -196,38 +365,47 @@ async def _cmd_trade(args) -> int:
     mode = _mode_from_args(args)
     app = build_app(mode, with_execution=True)
     service = TradeService(app)
-    result = await service.trade(
-        args.symbol,
-        auto_confirm=args.confirm,
-        dry_run=args.dry_run,
-    )
+    try:
+        result = await service.trade(
+            args.symbol,
+            auto_confirm=args.confirm,
+            dry_run=args.dry_run,
+        )
+    except Exception as exc:
+        from sigforge.layer1_data.snapshot_guard import InsufficientMarketDataError
+
+        if isinstance(exc, InsufficientMarketDataError):
+            print(f"FAIL: {exc}")
+            return 1
+        raise
     _print_trade_result(result, args.json, mode)
     return 0
 
 
 async def _cmd_brief(args) -> int:
     from sigforge.application.brief_service import BriefService
-    from sigforge.notifications.feishu import FeishuNotifier
 
     app = _analysis_app()
-    text = await BriefService(app).brief(list(args.symbols))
+    text, ok_count = await BriefService(app).brief_with_stats(list(args.symbols))
     print(text)
     if args.push:
+        from sigforge.notifications.feishu import FeishuNotifier
+
         push = FeishuNotifier().send_text(text)
         print(f"\nFeishu push: {push}")
-    return 0
+    return 0 if ok_count > 0 else 1
 
 
 async def _cmd_backtest(args) -> int:
     from sigforge.application.backtest_service import BacktestService
+    from sigforge.layer1_data.snapshot_guard import InsufficientMarketDataError
 
     app = _analysis_app()
-    snapshot = await app.hub.get_snapshot(
-        __import__("sigforge.layer1_data.models", fromlist=["SnapshotQuery"]).SnapshotQuery(
-            symbol=args.symbol,
-        ),
-        publish=False,
-    )
+    try:
+        snapshot = await _tradeable_snapshot(app, args.symbol)
+    except InsufficientMarketDataError as exc:
+        print(f"FAIL: {exc}")
+        return 1
     result = BacktestService().run(snapshot.ohlcv, symbol=args.symbol)
     if args.json:
         print(json.dumps(result.__dict__, ensure_ascii=False, indent=2))
@@ -260,6 +438,7 @@ async def _cmd_outcomes(args) -> int:
 async def _cmd_forecast_eval(args) -> int:
     from sigforge.layer1_data.models import SnapshotQuery
     from sigforge.layer7_evolution.forecast_outcome import ForecastOutcomeService
+    from sigforge.layer7_evolution.prediction_retrain import run_auto_retrain
 
     app = _analysis_app()
     if app.forecast_store is None:
@@ -278,8 +457,62 @@ async def _cmd_forecast_eval(args) -> int:
         ok = svc.evaluate_record(rec, snapshot.ohlcv[-1].close)
         results.append({"trace_id": rec.trace_id, "symbol": rec.symbol, "correct": ok})
     summary = app.forecast_store.accuracy_summary()
+    pred = app.settings.forecast.prediction if app.settings else None
+    retrain_cfg = pred.retrain if pred else None
+    from sigforge.layer7_evolution.quality_monitor import observe_model_quality
+
+    observe_model_quality(
+        app.forecast_store,
+        app.metrics,
+        min_evaluated=retrain_cfg.min_evaluated if retrain_cfg else 50,
+        accuracy_threshold=retrain_cfg.accuracy_threshold if retrain_cfg else 0.52,
+        brier_threshold=retrain_cfg.brier_threshold if retrain_cfg else 0.26,
+    )
+
+    if app.evaluation_ledger is not None:
+        from sigforge.layer7_evolution.ledger_sync import LedgerSyncService
+
+        LedgerSyncService(app.evaluation_ledger, app.forecast_store).sync_evaluated_forecasts()
+
+    retrain_payload = None
+    auto_retrain = getattr(args, "auto_retrain", False) or (
+        app.settings and app.settings.forecast.prediction.auto_retrain_after_eval
+    )
+    if auto_retrain and app.forecast_store is not None:
+        symbol = results[0]["symbol"] if results else (app.settings.symbols[0] if app.settings else "BTC/USDT")
+        from sigforge.layer1_data.snapshot_guard import InsufficientMarketDataError
+
+        try:
+            snapshot = await _tradeable_snapshot(
+                app,
+                symbol,
+                ohlcv_limit=getattr(args, "bars", 300) or 300,
+            )
+        except InsufficientMarketDataError:
+            snapshot = None
+        if snapshot and snapshot.ohlcv:
+            pred = app.settings.forecast.prediction if app.settings else None
+            artifact_dir = getattr(args, "artifact_dir", None) or (pred.artifact_dir if pred else "data/models")
+            retrain = run_auto_retrain(
+                app.forecast_store,
+                symbol,
+                snapshot.ohlcv,
+                artifact_dir=artifact_dir,
+                min_evaluated=retrain_cfg.min_evaluated if retrain_cfg else getattr(args, "min_evaluated", 50),
+                accuracy_threshold=retrain_cfg.accuracy_threshold if retrain_cfg else getattr(args, "accuracy_threshold", 0.52),
+                brier_threshold=retrain_cfg.brier_threshold if retrain_cfg else 0.26,
+            )
+            retrain_payload = {
+                "trained": retrain.trained,
+                "reason": retrain.reason,
+                "artifact_path": retrain.artifact_path,
+            }
+
     if args.json:
-        print(json.dumps({"results": results, "summary": summary}, ensure_ascii=False, indent=2))
+        payload = {"results": results, "summary": summary}
+        if retrain_payload:
+            payload["auto_retrain"] = retrain_payload
+        print(json.dumps(payload, ensure_ascii=False, indent=2))
     else:
         acc = summary.get("direction_accuracy")
         acc_txt = f"{acc:.1%}" if acc is not None else "n/a"
@@ -288,22 +521,41 @@ async def _cmd_forecast_eval(args) -> int:
             f"direction accuracy: {acc_txt} "
             f"({summary.get('total_evaluated', 0)} evaluated / {summary.get('total_recorded', 0)} recorded)"
         )
+        if retrain_payload:
+            print(f"auto-retrain trained={retrain_payload['trained']} reason={retrain_payload['reason']}")
     return 0
 
 
+async def _backtest_derivative_series(app, symbol: str, bars) -> tuple[list[float] | None, list[float] | None]:
+    from sigforge.application.factory import _feature_store_for
+    from sigforge.layer1_data.derivative_history import prepare_backtest_derivatives
+
+    pred = app.settings.forecast.prediction if app.settings else None
+    if not pred or pred.feature_set != "extended" or not pred.fetch_funding_history:
+        return None, None
+    timeframe = app.settings.default_timeframe if app.settings else "1h"
+    feature_store = _feature_store_for(app.settings, app.data_dir) if app.settings else None
+    return await prepare_backtest_derivatives(
+        symbol,
+        bars,
+        timeframe=timeframe,
+        fetch=True,
+        feature_store=feature_store,
+    )
+
+
 async def _cmd_forecast_walkforward(args) -> int:
-    from sigforge.layer1_data.models import SnapshotQuery
     from sigforge.layer2_forecast.walkforward import ForecastWalkForward
+    from sigforge.layer1_data.snapshot_guard import InsufficientMarketDataError
 
     app = _analysis_app()
-    snapshot = await app.hub.get_snapshot(
-        SnapshotQuery(symbol=args.symbol, ohlcv_limit=args.bars),
-        publish=False,
-    )
-    if not snapshot.ohlcv:
-        print("no OHLCV data")
+    try:
+        snapshot = await _tradeable_snapshot(app, args.symbol, ohlcv_limit=args.bars)
+    except InsufficientMarketDataError as exc:
+        print(f"FAIL: {exc}")
         return 1
 
+    funding_aligned, oi_aligned = await _backtest_derivative_series(app, args.symbol, snapshot.ohlcv)
     wf = ForecastWalkForward(app.forecast_engine)
     result = await wf.run(
         args.symbol,
@@ -311,6 +563,8 @@ async def _cmd_forecast_walkforward(args) -> int:
         horizon=args.horizon,
         min_bars=args.min_bars,
         step=args.step,
+        funding_aligned=funding_aligned,
+        oi_aligned=oi_aligned,
     )
     if args.json:
         payload = {
@@ -343,26 +597,221 @@ async def _cmd_forecast_walkforward(args) -> int:
     return 0
 
 
-async def _cmd_replay_backtest(args) -> int:
-    from sigforge.application.replay_backtest import ReplayBacktestService
+def _cmd_forecast_train(args) -> int:
+    from sigforge.application.factory import _feature_store_for
+    from sigforge.layer1_data.derivative_history import prepare_backtest_derivatives
     from sigforge.layer1_data.models import SnapshotQuery
+    from sigforge.layer2_forecast.training.trainer import DirectionTrainer, TrainConfig
 
     app = _analysis_app()
-    snapshot = await app.hub.get_snapshot(
-        SnapshotQuery(symbol=args.symbol, ohlcv_limit=args.bars),
-        publish=False,
-    )
-    if not snapshot.ohlcv:
-        print("no OHLCV data")
+
+    async def _run():
+        from sigforge.layer1_data.snapshot_guard import InsufficientMarketDataError
+
+        try:
+            snapshot = await _tradeable_snapshot(app, args.symbol, ohlcv_limit=args.bars)
+        except InsufficientMarketDataError as exc:
+            raise RuntimeError(str(exc)) from exc
+        pred = app.settings.forecast.prediction
+        with_funding = args.with_funding if args.with_funding is not None else pred.fetch_funding_history
+        feature_set = args.feature_set or pred.feature_set
+        funding_rates = None
+        open_interest = None
+        if with_funding and feature_set == "extended" and snapshot.ohlcv:
+            feature_store = _feature_store_for(app.settings, app.data_dir)
+            funding_rates, open_interest = await prepare_backtest_derivatives(
+                args.symbol,
+                snapshot.ohlcv,
+                timeframe=app.settings.default_timeframe,
+                fetch=True,
+                feature_store=feature_store,
+            )
+            if funding_rates is None and open_interest is None:
+                print("funding history fetch failed, using OHLCV-only features")
+                feature_set = "ohlcv"
+        return snapshot, funding_rates, open_interest, feature_set
+
+    try:
+        snapshot, funding_rates, open_interest, feature_set = asyncio.run(_run())
+    except RuntimeError as exc:
+        print(f"FAIL: {exc}")
         return 1
 
-    svc = ReplayBacktestService(app.forecast_engine, app.decision)
+    pred = app.settings.forecast.prediction
+    artifact_dir = args.artifact_dir or pred.artifact_dir
+    horizons = (
+        app.settings.forecast.multi_horizon.horizons
+        if getattr(args, "all_horizons", False)
+        else [args.horizon]
+    )
+
+    if getattr(args, "joint", False):
+        from sigforge.layer2_forecast.training.multi_horizon_trainer import JointDirectionTrainer
+
+        trainer = JointDirectionTrainer()
+        try:
+            result = trainer.train_joint(
+                args.symbol,
+                snapshot.ohlcv,
+                horizons,
+                TrainConfig(
+                    horizon=horizons[0],
+                    min_bars=args.min_bars,
+                    min_train_samples=args.min_train_samples,
+                    step=args.step,
+                    backend=args.backend or pred.backend,
+                    feature_set=feature_set,
+                    calibrate=args.calibrate if args.calibrate is not None else pred.calibrate,
+                    tune=args.tune or pred.tune,
+                ),
+                artifact_dir=artifact_dir,
+                funding_rates=funding_rates,
+                open_interest=open_interest,
+            )
+        except (ImportError, ValueError) as exc:
+            print(str(exc))
+            return 1
+        if args.json:
+            print(
+                json.dumps(
+                    {
+                        "mode": "joint",
+                        "symbol": result.symbol,
+                        "horizons": result.horizons,
+                        "artifact_path": result.artifact_path,
+                        "direction_accuracy": result.direction_accuracy,
+                        "brier_score": result.brier_score,
+                        "per_horizon_metrics": result.per_horizon_metrics,
+                    },
+                    ensure_ascii=False,
+                    indent=2,
+                )
+            )
+        else:
+            acc = result.direction_accuracy
+            acc_txt = f"{acc:.1%}" if acc is not None else "n/a"
+            print(
+                f"forecast-train joint {result.symbol} horizons={result.horizons} "
+                f"direction_accuracy={acc_txt} brier={result.brier_score}"
+            )
+            print(f"artifact: {result.artifact_path}")
+        return 0
+
+    trainer = DirectionTrainer()
+    results = []
+    try:
+        for horizon in horizons:
+            result = trainer.train_walkforward(
+                args.symbol,
+                snapshot.ohlcv,
+                TrainConfig(
+                    horizon=horizon,
+                    min_bars=args.min_bars,
+                    min_train_samples=args.min_train_samples,
+                    step=args.step,
+                    backend=args.backend or pred.backend,
+                    feature_set=feature_set,
+                    calibrate=args.calibrate if args.calibrate is not None else pred.calibrate,
+                    tune=args.tune or pred.tune,
+                ),
+                artifact_dir=artifact_dir,
+                funding_rates=funding_rates,
+                open_interest=open_interest,
+            )
+            results.append(result)
+    except ImportError as exc:
+        print(str(exc))
+        return 1
+    except ValueError as exc:
+        print(str(exc))
+        return 1
+
+    if args.json:
+        payload = {
+            "symbol": args.symbol,
+            "horizons": horizons,
+            "results": [
+                {
+                    "horizon": r.horizon,
+                    "train_samples": r.train_samples,
+                    "oos_samples": r.oos_samples,
+                    "direction_accuracy": r.direction_accuracy,
+                    "brier_score": r.brier_score,
+                    "artifact_path": r.artifact_path,
+                }
+                for r in results
+            ],
+        }
+        print(json.dumps(payload, ensure_ascii=False, indent=2))
+        return 0
+
+    for result in results:
+        acc = result.direction_accuracy
+        acc_txt = f"{acc:.1%}" if acc is not None else "n/a"
+        brier = result.brier_score
+        brier_txt = f"{brier:.4f}" if brier is not None else "n/a"
+        raw_brier = result.brier_score_raw
+        raw_txt = f"{raw_brier:.4f}" if raw_brier is not None else "n/a"
+        print(
+            f"forecast-train {result.symbol} horizon={result.horizon} "
+            f"train={result.train_samples} oos={result.oos_samples} "
+            f"direction_accuracy={acc_txt} brier={brier_txt} raw_brier={raw_txt} "
+            f"calibrated={result.calibrated}"
+        )
+        print(f"artifact: {result.artifact_path}")
+        for regime, stats in result.regime_metrics.items():
+            racc = stats.get("direction_accuracy")
+            rtxt = f"{racc:.1%}" if racc is not None else "n/a"
+            print(f"  regime {regime}: n={stats.get('samples')} accuracy={rtxt}")
+        for row in result.calibration_bins[:5]:
+            print(
+                f"  bin [{row['bin_low']:.1f},{row['bin_high']:.1f}): "
+                f"n={row['count']} pred={row['mean_predicted']:.2f} actual={row['actual_rate']:.2f}"
+            )
+    return 0
+
+
+async def _cmd_replay_backtest(args) -> int:
+    from sigforge.application.replay_backtest import ReplayBacktestService
+    from sigforge.application.full_replay_backtest import FullReplayBacktestService
+    from sigforge.layer1_data.snapshot_guard import InsufficientMarketDataError
+    from sigforge.layer3_scenario.engine import ScenarioEngine
+
+    app = _analysis_app()
+    try:
+        snapshot = await _tradeable_snapshot(app, args.symbol, ohlcv_limit=args.bars)
+    except InsufficientMarketDataError as exc:
+        print(f"FAIL: {exc}")
+        return 1
+
+    funding_aligned, oi_aligned = await _backtest_derivative_series(app, args.symbol, snapshot.ohlcv)
+
+    if getattr(args, "full", False):
+        scenario = None
+        if app.settings and app.settings.scenario.enabled:
+            scenario = ScenarioEngine(
+                max_agents=app.settings.scenario.max_agents,
+                simulation_rounds=app.settings.scenario.simulation_rounds,
+                run_only_when_news=False,
+                llm_model=app.settings.scenario.llm_model,
+                extract_entities=app.settings.scenario.extract_entities,
+            )
+        svc = FullReplayBacktestService(
+            app.forecast_engine,
+            app.decision,
+            app.research_engine,
+            scenario_engine=scenario,
+        )
+    else:
+        svc = ReplayBacktestService(app.forecast_engine, app.decision)
     result = await svc.run(
         args.symbol,
         snapshot.ohlcv,
         horizon=args.horizon,
         min_bars=args.min_bars,
         step=args.step,
+        funding_aligned=funding_aligned,
+        oi_aligned=oi_aligned,
     )
     if args.json:
         payload = {
@@ -371,15 +820,290 @@ async def _cmd_replay_backtest(args) -> int:
             "evaluated": result.evaluated,
             "aligned": result.aligned,
             "alignment_rate": result.alignment_rate,
+            "l3_enabled": getattr(result, "l3_enabled", False),
         }
         print(json.dumps(payload, ensure_ascii=False, indent=2))
     else:
         rate = result.alignment_rate
         rate_txt = f"{rate:.1%}" if rate is not None else "n/a"
+        l3 = getattr(result, "l3_enabled", False)
         print(
             f"replay-backtest {result.symbol} horizon={result.horizon} "
-            f"evaluated={result.evaluated} alignment_rate={rate_txt}"
+            f"evaluated={result.evaluated} alignment_rate={rate_txt} l3={l3}"
         )
+    return 0
+
+
+def _cmd_forecast_retrain(args) -> int:
+    from sigforge.layer1_data.models import SnapshotQuery
+    from sigforge.layer7_evolution.prediction_retrain import run_auto_retrain_all_horizons
+
+    app = _analysis_app()
+    if app.forecast_store is None:
+        print("forecast store not configured")
+        return 1
+
+    async def _bars():
+        from sigforge.layer1_data.snapshot_guard import InsufficientMarketDataError
+
+        try:
+            snapshot = await _tradeable_snapshot(app, args.symbol, ohlcv_limit=args.bars)
+        except InsufficientMarketDataError as exc:
+            raise RuntimeError(str(exc)) from exc
+        return snapshot.ohlcv or []
+
+    try:
+        bars = asyncio.run(_bars())
+    except RuntimeError as exc:
+        print(f"FAIL: {exc}")
+        return 1
+
+    pred = app.settings.forecast.prediction if app.settings else None
+    retrain_cfg = pred.retrain if pred else None
+    artifact_dir = args.artifact_dir or (pred.artifact_dir if pred else "data/models")
+    horizons = (
+        retrain_cfg.horizons
+        if retrain_cfg and retrain_cfg.horizons
+        else (app.settings.forecast.multi_horizon.horizons if app.settings else [12])
+    )
+    result = run_auto_retrain_all_horizons(
+        app.forecast_store,
+        args.symbol,
+        bars,
+        horizons=horizons,
+        artifact_dir=artifact_dir,
+        min_evaluated=retrain_cfg.min_evaluated if retrain_cfg else args.min_evaluated,
+        accuracy_threshold=retrain_cfg.accuracy_threshold if retrain_cfg else args.accuracy_threshold,
+        brier_threshold=retrain_cfg.brier_threshold if retrain_cfg else 0.26,
+    )
+    if args.json:
+        print(
+            json.dumps(
+                {
+                    "should_retrain": result.checked.should_retrain,
+                    "trained": result.trained,
+                    "reason": result.reason,
+                    "artifact_path": result.artifact_path,
+                    "horizons": horizons,
+                    "artifacts": [r.artifact_path for r in result.train_results],
+                    "direction_accuracy": result.checked.direction_accuracy,
+                    "brier_score": result.checked.brier_score,
+                },
+                ensure_ascii=False,
+                indent=2,
+            )
+        )
+    else:
+        print(f"forecast-retrain checked: {result.checked.reason}")
+        print(f"trained={result.trained} horizons={horizons}")
+        for tr in result.train_results:
+            print(f"artifact h{tr.horizon}: {tr.artifact_path}")
+    return 0 if result.trained or not result.checked.should_retrain else 1
+
+
+async def _cmd_forecast_retrain_scheduler(args) -> int:
+    from sigforge.layer7_evolution.retrain_scheduler import run_retrain_scheduler, run_retrain_tick
+
+    app = _analysis_app()
+    pred = app.settings.forecast.prediction if app.settings else None
+    retrain_cfg = pred.retrain if pred else None
+    interval = args.interval_hours
+    if interval is None:
+        interval = retrain_cfg.interval_hours if retrain_cfg else 24.0
+
+    if args.once:
+        tick = await run_retrain_tick(app, args.symbol)
+        payload = {
+            "symbol": tick.symbol,
+            "trained": tick.trained,
+            "reason": tick.reason,
+            "horizons": tick.horizons,
+        }
+        if args.json:
+            print(json.dumps(payload, ensure_ascii=False, indent=2))
+        else:
+            print(f"scheduler tick symbol={tick.symbol} trained={tick.trained} reason={tick.reason}")
+        return 0
+
+    symbols = [args.symbol] if args.symbol else (app.settings.symbols if app.settings else ["BTC/USDT"])
+    await run_retrain_scheduler(app, interval_hours=interval, symbols=symbols)
+    return 0
+
+
+async def _cmd_pnl_backtest(args) -> int:
+    from sigforge.application.pnl_backtest import PnlBacktestService
+    from sigforge.layer1_data.snapshot_guard import InsufficientMarketDataError
+    from sigforge.layer3_scenario.engine import ScenarioEngine
+
+    with_execution = getattr(args, "with_execution", False)
+    if with_execution:
+        from sigforge.application.execution_backtest import ExecutionBacktestService
+        from sigforge.application.factory import build_paper_app
+
+        app = build_paper_app(with_execution=True, static_data=getattr(args, "paper", False))
+        if app.pipeline is None:
+            print("execution pipeline not configured")
+            return 1
+        try:
+            if getattr(args, "paper", False):
+                from sigforge.layer1_data.models import SnapshotQuery
+
+                snapshot = await app.hub.get_snapshot(
+                    SnapshotQuery(symbol=args.symbol, ohlcv_limit=args.bars),
+                    publish=False,
+                )
+            else:
+                snapshot = await _tradeable_snapshot(app, args.symbol, ohlcv_limit=args.bars)
+        except InsufficientMarketDataError as exc:
+            print(f"FAIL: {exc}")
+            return 1
+        if not snapshot.ohlcv:
+            print("no OHLCV data")
+            return 1
+        funding_aligned, oi_aligned = await _backtest_derivative_series(app, args.symbol, snapshot.ohlcv)
+        svc = ExecutionBacktestService(app.forecast_engine, app.decision, app.pipeline)
+        result = await svc.run(
+            args.symbol,
+            snapshot.ohlcv,
+            horizon=args.horizon,
+            min_bars=args.min_bars,
+            step=args.step,
+            funding_aligned=funding_aligned,
+            oi_aligned=oi_aligned,
+        )
+        if args.json:
+            payload = {
+                "symbol": result.symbol,
+                "horizon": result.horizon,
+                "evaluated": result.evaluated,
+                "alignment_rate": result.alignment_rate,
+                "intents": result.intents,
+                "risk_approved": result.risk_approved,
+                "risk_rejected": result.risk_rejected,
+                "executed": result.executed,
+                "initial_balance": result.initial_balance,
+                "final_balance": result.final_balance,
+            }
+            print(json.dumps(payload, ensure_ascii=False, indent=2))
+        else:
+            rate = result.alignment_rate
+            rate_txt = f"{rate:.1%}" if rate is not None else "n/a"
+            print(
+                f"execution-backtest {result.symbol} horizon={result.horizon} "
+                f"evaluated={result.evaluated} alignment={rate_txt} "
+                f"intents={result.intents} executed={result.executed} "
+                f"risk_ok={result.risk_approved} risk_reject={result.risk_rejected}"
+            )
+        return 0
+
+    app = _analysis_app()
+    try:
+        snapshot = await _tradeable_snapshot(app, args.symbol, ohlcv_limit=args.bars)
+    except InsufficientMarketDataError as exc:
+        print(f"FAIL: {exc}")
+        return 1
+
+    funding_aligned, oi_aligned = await _backtest_derivative_series(app, args.symbol, snapshot.ohlcv)
+
+    scenario = None
+    full = getattr(args, "full", False)
+    if full and app.settings and app.settings.scenario.enabled:
+        scenario = ScenarioEngine(
+            max_agents=app.settings.scenario.max_agents,
+            simulation_rounds=app.settings.scenario.simulation_rounds,
+            run_only_when_news=False,
+            llm_model=app.settings.scenario.llm_model,
+            extract_entities=app.settings.scenario.extract_entities,
+        )
+
+    svc = PnlBacktestService(app.forecast_engine, app.decision)
+    result = await svc.run(
+        args.symbol,
+        snapshot.ohlcv,
+        horizon=args.horizon,
+        min_bars=args.min_bars,
+        step=args.step,
+        fee_bps=args.fee_bps,
+        slippage_bps=args.slippage_bps,
+        initial_capital=args.capital,
+        full_pipeline=full,
+        research_engine=app.research_engine if full else None,
+        scenario_engine=scenario,
+        funding_aligned=funding_aligned,
+        oi_aligned=oi_aligned,
+    )
+    if args.json:
+        payload = {
+            "symbol": result.symbol,
+            "horizon": result.horizon,
+            "trades": result.trades,
+            "wins": result.wins,
+            "win_rate": result.win_rate,
+            "initial_capital": result.initial_capital,
+            "final_capital": result.final_capital,
+            "total_return_pct": result.total_return_pct,
+            "max_drawdown_pct": result.max_drawdown_pct,
+            "sharpe_ratio": result.sharpe_ratio,
+            "alignment_rate": result.alignment_rate,
+            "fee_bps": result.fee_bps,
+            "slippage_bps": result.slippage_bps,
+            "l3_enabled": result.l3_enabled,
+        }
+        print(json.dumps(payload, ensure_ascii=False, indent=2))
+    else:
+        sharpe = result.sharpe_ratio
+        sharpe_txt = f"{sharpe:.2f}" if sharpe is not None else "n/a"
+        align = result.alignment_rate
+        align_txt = f"{align:.1%}" if align is not None else "n/a"
+        print(
+            f"pnl-backtest {result.symbol} horizon={result.horizon} "
+            f"trades={result.trades} win_rate={result.win_rate:.1%} "
+            f"return={result.total_return_pct:.2f}% max_dd={result.max_drawdown_pct:.2f}% "
+            f"sharpe={sharpe_txt} alignment={align_txt} l3={result.l3_enabled}"
+        )
+        print(
+            f"capital {result.initial_capital:.0f} -> {result.final_capital:.2f} "
+            f"(fee={result.fee_bps}bps slip={result.slippage_bps}bps)"
+        )
+    return 0
+
+
+def _cmd_forecast_retrain_check(args) -> int:
+    from sigforge.layer7_evolution.prediction_retrain import check_retrain_needed
+
+    app = _analysis_app()
+    if app.forecast_store is None:
+        print("forecast store not configured")
+        return 1
+    rec = check_retrain_needed(
+        app.forecast_store,
+        min_evaluated=args.min_evaluated,
+        accuracy_threshold=args.accuracy_threshold,
+    )
+    if args.json:
+        print(
+            json.dumps(
+                {
+                    "should_retrain": rec.should_retrain,
+                    "reason": rec.reason,
+                    "evaluated": rec.evaluated,
+                    "direction_accuracy": rec.direction_accuracy,
+                    "brier_score": rec.brier_score,
+                },
+                ensure_ascii=False,
+                indent=2,
+            )
+        )
+    else:
+        acc = rec.direction_accuracy
+        acc_txt = f"{acc:.1%}" if acc is not None else "n/a"
+        print(
+            f"forecast-retrain-check evaluated={rec.evaluated} accuracy={acc_txt} "
+            f"should_retrain={rec.should_retrain}"
+        )
+        print(f"reason: {rec.reason}")
+        if rec.should_retrain:
+            print("hint: run `sig-forge forecast-train BTC/USDT` to refresh ml-direction artifact")
     return 0
 
 
@@ -395,21 +1119,253 @@ async def _cmd_leaderboard(args) -> int:
     return 0
 
 
-async def _cmd_doctor(args) -> int:
-    from sigforge.application.connectivity import probe_testnet_connectivity
+def _memory_embedding_warning(app) -> str | None:
+    mode = getattr(app.memory, "_embedding_mode", "")
+    if mode in {"fake", "fake_no_key", "fake_no_local"}:
+        return (
+            "Chroma 当前使用非语义 embedding；请配置 OPENAI_API_KEY 或 "
+            "pip install sigforge[memory] 启用 local embedding，并清空旧 chroma 目录"
+        )
+    return None
 
-    report = await probe_testnet_connectivity(symbol=args.symbol)
+
+def _print_secrets_block(secrets_report: dict) -> None:
+    exists = secrets_report.get("env_file_exists")
+    path = secrets_report.get("env_file_path", ".env")
+    print(f"env_file={'found' if exists else 'missing'} path={path}")
+    for row in secrets_report.get("secrets", []):
+        status = row.get("status", "?")
+        paid = row.get("paid", "")
+        gate = row.get("config_gate")
+        active = row.get("active")
+        suffix = f" paid={paid}"
+        if gate is not None:
+            suffix += f" gate={gate} active={active}"
+        if note := row.get("note"):
+            suffix += f" ({note})"
+        print(f"  {row['env_var']}: {status}{suffix}")
+        print(f"    {row.get('purpose')}")
+        print(f"    {row.get('website')}")
+    if comp := secrets_report.get("composites"):
+        print("composites:")
+        for key, val in sorted(comp.items()):
+            print(f"  {key}={val}")
+
+
+def _print_model_health_block(mh: dict) -> None:
+    if reg := mh.get("forecast_registry"):
+        missing = reg.get("missing") or []
+        registered = reg.get("registered") or []
+        print(f"L2 models registered={registered}")
+        if missing:
+            print(f"  missing/not-ready: {missing}")
+            ml = reg.get("ml_direction") or {}
+            if ml.get("enabled") and not ml.get("registered"):
+                print(
+                    f"  hint: ml-direction needs artifacts in {ml.get('artifact_dir')} "
+                    "(run `sig-forge forecast-train BTC/USDT`)"
+                )
+    if runtime := mh.get("forecast_runtime"):
+        for model_id, info in sorted(runtime.items()):
+            status = info.get("status", "?")
+            engine = info.get("engine", "")
+            suffix = f" engine={engine}" if engine else ""
+            if status == "fallback":
+                err = info.get("load_error")
+                if err:
+                    suffix += f" load_error={err!r}"
+            print(f"  L2 runtime {model_id}: {status}{suffix}")
+    if fb := mh.get("forecast_fallback_models"):
+        if fb:
+            print(f"  L2 fallback active: {fb}")
+    if dp := mh.get("data_providers"):
+        for name, row in dp.items():
+            print(f"  provider {name}: {row.get('status')}")
+    if mem := mh.get("memory"):
+        print(f"  memory backend={mem.get('backend')} embedding={mem.get('mode')}")
+        if mem.get("model"):
+            print(f"  embedding_model={mem.get('model')}")
+        if mem.get("warning"):
+            print(f"  memory warning: {mem['warning']}")
+    if ep := mh.get("embedding_probe"):
+        status = ep.get("status", "?")
+        extra = ""
+        if ep.get("dim"):
+            extra = f" dim={ep['dim']} sample={ep.get('sample')}"
+        if ep.get("error"):
+            extra = f" error={ep['error']!r}"
+        print(f"  embedding_probe: {status}{extra}")
+    if mq := mh.get("ml_quality"):
+        acc = mq.get("direction_accuracy")
+        acc_txt = f"{acc:.1%}" if acc is not None else "n/a"
+        print(
+            f"  ml-quality evaluated={mq['evaluated']} accuracy={acc_txt} "
+            f"retrain={mq['should_retrain']} ({mq['reason']})"
+        )
+
+
+async def _cmd_doctor(args) -> int:
+    from sigforge.application.connectivity import probe_mainnet_market_data, probe_testnet_connectivity
+    from sigforge.application.secrets_status import build_secrets_report
+    from sigforge.core.config.settings import load_sigforge_settings
+    from sigforge.layer1_data.news_feed_check import probe_news_feeds
+    from sigforge.layer7_evolution.quality_monitor import quality_report
+
+    settings = load_sigforge_settings()
+    report: dict = {}
+    ok = True
+    market_data = getattr(args, "market_data", False)
+    news_feeds = getattr(args, "news_feeds", False)
+    secrets_only = getattr(args, "secrets", False) and not market_data and not news_feeds
+    model_health_only = (
+        getattr(args, "model_health", False)
+        or getattr(args, "model_health_runtime", False)
+        or getattr(args, "model_health_embedding", False)
+    ) and not market_data and not news_feeds and not secrets_only
+    run_testnet = not market_data and not news_feeds and not model_health_only and not secrets_only
+
+    if run_testnet:
+        report = await probe_testnet_connectivity(symbol=args.symbol, settings=settings)
+        ok = bool(report.get("ok"))
+    else:
+        if market_data:
+            md = await probe_mainnet_market_data(symbol=args.symbol, settings=settings)
+            report["market_data"] = md
+            ok = ok and bool(md.get("ok"))
+        if news_feeds:
+            news_report = probe_news_feeds(settings.news_feeds)
+            report["news_feeds"] = news_report
+            ok = ok and bool(news_report.get("ok"))
+
+    if getattr(args, "model_health", False) or getattr(args, "model_health_runtime", False) or getattr(
+        args, "model_health_embedding", False
+    ):
+        import os
+        from pathlib import Path
+
+        from sigforge.layer1_data.sources.registry import data_providers_status
+        from sigforge.layer2_forecast.evaluation import ForecastStore
+        from sigforge.layer2_forecast.registry_report import (
+            build_forecast_engine_for_doctor,
+            build_model_health_runtime,
+            forecast_registry_status,
+        )
+        from sigforge.layer6_memory.embedding import peek_embedding_backend, probe_embedding_smoke
+
+        data_dir = Path("data")
+        api_key = os.getenv("OPENAI_API_KEY", "") or os.getenv("LLM_API_KEY", "")
+        mh: dict = {}
+        engine = None
+
+        if getattr(args, "model_health", False):
+            mh["data_providers"] = data_providers_status(settings)
+            mh["memory"] = peek_embedding_backend(settings.memory, openai_api_key=api_key)
+            engine = build_forecast_engine_for_doctor(settings, data_dir)
+            mh["forecast_registry"] = forecast_registry_status(settings.forecast, engine)
+            forecast_store = ForecastStore(data_dir / "sigforge_forecasts.db")
+            pred = settings.forecast.prediction
+            rec = quality_report(
+                forecast_store,
+                min_evaluated=pred.retrain.min_evaluated,
+                accuracy_threshold=pred.retrain.accuracy_threshold,
+                brier_threshold=pred.retrain.brier_threshold,
+            )
+            mh["ml_quality"] = {
+                "evaluated": rec.evaluated,
+                "direction_accuracy": rec.direction_accuracy,
+                "brier_score": rec.brier_score,
+                "should_retrain": rec.should_retrain,
+                "reason": rec.reason,
+            }
+
+        if getattr(args, "model_health_embedding", False):
+            if "memory" not in mh:
+                mh["memory"] = peek_embedding_backend(settings.memory, openai_api_key=api_key)
+            mh["embedding_probe"] = await probe_embedding_smoke(
+                settings.memory,
+                openai_api_key=api_key,
+            )
+
+        if getattr(args, "model_health_runtime", False):
+            if engine is None:
+                engine = build_forecast_engine_for_doctor(settings, data_dir)
+            runtime_block = await build_model_health_runtime(engine)
+            mh["forecast_runtime"] = runtime_block["runtime"]
+            mh["forecast_fallback_models"] = runtime_block["fallback_models"]
+
+        report["model_health"] = mh
+
+    if getattr(args, "secrets", False):
+        report["secrets"] = build_secrets_report(settings=settings)
+
     if args.json:
         print(json.dumps(report, ensure_ascii=False, indent=2))
     else:
-        if report.get("ok"):
-            print(f"OK testnet connectivity symbol={report['symbol']}")
-            print(f"  ohlcv_bars={report['ohlcv_bars']} last_close={report['last_close']}")
-            print(f"  funding={report['funding_rate']} oi={report['open_interest']} fgi={report['fear_greed_index']}")
+        if run_testnet:
+            if report.get("ok"):
+                print(f"OK testnet connectivity symbol={report['symbol']}")
+                print(f"  ohlcv_bars={report['ohlcv_bars']} last_close={report['last_close']}")
+                print(f"  funding={report['funding_rate']} oi={report['open_interest']} fgi={report['fear_greed_index']}")
+                if mh := report.get("model_health"):
+                    _print_model_health_block(mh)
+                if sec := report.get("secrets"):
+                    _print_secrets_block(sec)
+            else:
+                print(f"FAIL: {report.get('error')}")
+                if sec := report.get("secrets"):
+                    _print_secrets_block(sec)
+                return 1
         else:
-            print(f"FAIL: {report.get('error')}")
-            return 1
-    return 0 if report.get("ok") else 1
+            if market_data:
+                md = report.get("market_data", {})
+                if md.get("ok"):
+                    print(
+                        f"OK mainnet market data symbol={md['symbol']} "
+                        f"mode={md.get('data_market_mode')}"
+                    )
+                    print(
+                        f"  ohlcv_bars={md['ohlcv_bars']} (min={md['min_bars']}) "
+                        f"last_close={md['last_close']}"
+                    )
+                    print(
+                        f"  source={md.get('ohlcv_source')} funding={md.get('funding_rate')} "
+                        f"oi={md.get('open_interest')} fgi={md.get('fear_greed_index')}"
+                    )
+                    if md.get("fallback_errors"):
+                        print(f"  fallback_errors={md['fallback_errors']}")
+                else:
+                    print(f"FAIL market data: {md.get('error')}")
+                    print(
+                        f"  ohlcv_bars={md.get('ohlcv_bars')} min={md.get('min_bars')} "
+                        f"mode={md.get('data_market_mode')}"
+                    )
+                    if md.get("fallback_errors"):
+                        print(f"  fallback_errors={md['fallback_errors']}")
+            if news_feeds:
+                nf = report.get("news_feeds", {})
+                if nf.get("ok"):
+                    print(
+                        f"OK news feeds configured={nf['configured']} "
+                        f"ok={nf['ok_count']} fail={nf['fail_count']}"
+                    )
+                    for item in nf.get("feeds", []):
+                        if item.get("ok"):
+                            title = _console_safe(item.get("sample_title") or "-")
+                            print(f"  [OK] {item['url']} entries={item['entries']} sample={title!r}")
+                        else:
+                            print(f"  [FAIL] {item['url']} error={item.get('error')}")
+                else:
+                    print(f"FAIL news feeds: {nf.get('error')}")
+                    if not nf.get("feedparser_installed"):
+                        print("  提示: pip install sigforge[news]")
+                    for item in nf.get("feeds", []):
+                        if not item.get("ok"):
+                            print(f"  [FAIL] {item['url']} error={item.get('error')}")
+            if mh := report.get("model_health"):
+                _print_model_health_block(mh)
+            if sec := report.get("secrets"):
+                _print_secrets_block(sec)
+    return 0 if ok else 1
 
 
 async def _cmd_freqtrade_export(args) -> int:
@@ -440,7 +1396,13 @@ async def _cmd_finrl_experiment(args) -> int:
         print("forecast store not configured")
         return 1
     min_n = app.settings.evolution.finrl_min_forecasts if app.settings else 100
-    exp = PositionSizingExperiment(app.forecast_store, min_forecasts=min_n)
+    finrl_cfg = app.settings.evolution.finrl if app.settings else None
+    exp = PositionSizingExperiment(
+        app.forecast_store,
+        min_forecasts=min_n,
+        timesteps=finrl_cfg.timesteps if finrl_cfg else 10_000,
+        device=finrl_cfg.device if finrl_cfg else "auto",
+    )
     result = await exp.run()
     if args.json:
         print(json.dumps(result, ensure_ascii=False, indent=2))

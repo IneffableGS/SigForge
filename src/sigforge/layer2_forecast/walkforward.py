@@ -2,7 +2,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
-from sigforge.layer1_data.models import MarketSnapshot, OHLCVBar
+from sigforge.layer1_data.derivative_history import snapshot_with_derivatives
+from sigforge.layer1_data.models import OHLCVBar
 from sigforge.layer2_forecast.engine import ForecastEngine
 
 
@@ -44,6 +45,8 @@ class ForecastWalkForward:
         min_bars: int = 40,
         step: int = 6,
         models: list[str] | None = None,
+        funding_aligned: list[float] | None = None,
+        oi_aligned: list[float] | None = None,
     ) -> WalkForwardResult:
         if len(bars) < min_bars + horizon:
             return WalkForwardResult(
@@ -76,7 +79,12 @@ class ForecastWalkForward:
                 baseline_buyhold_correct += 1
             baseline_steps += 1
 
-            snapshot = MarketSnapshot(symbol=symbol, ohlcv=window)
+            snapshot = snapshot_with_derivatives(
+                symbol,
+                window,
+                funding_full=funding_aligned,
+                oi_full=oi_aligned,
+            )
             forecast = await self._engine.forecast(
                 symbol,
                 snapshot,

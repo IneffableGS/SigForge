@@ -69,7 +69,7 @@ async def test_forecast_engine_publishes_event(snapshot):
 
 @pytest.mark.asyncio
 async def test_kronos_falls_back_without_model_code(snapshot):
-    model = KronosForecastModel()
+    model = KronosForecastModel(repo_path="__missing__", auto_clone=False)
     raw = await model.predict(snapshot, horizon=3)
     assert raw.model_id == "kronos-small"
     assert raw.details.get("fallback") is True

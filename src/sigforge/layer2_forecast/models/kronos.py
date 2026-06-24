@@ -6,6 +6,7 @@ from typing import Any
 
 from sigforge.layer1_data.models import MarketSnapshot
 from sigforge.layer2_forecast.models.heuristic import HeuristicForecastModel
+from sigforge.layer2_forecast.training.kronos_runtime import prepare_kronos_import
 from sigforge.layer2_forecast.schema import RawForecast
 
 
@@ -22,33 +23,49 @@ class KronosForecastModel:
         device: str = "cpu",
         max_context: int = 512,
         fallback: HeuristicForecastModel | None = None,
+        repo_path: str = "",
+        data_dir: str | None = None,
+        auto_clone: bool = True,
     ) -> None:
         self._model_name = model_name
         self._tokenizer_name = tokenizer_name
         self._device = device
         self._max_context = max_context
         self._fallback = fallback or HeuristicForecastModel()
+        self._repo_path = repo_path
+        self._data_dir = data_dir
+        self._auto_clone = auto_clone
         self._predictor: Any | None = None
         self._load_error: str | None = None
+        self._resolved_repo: str | None = None
 
     def _ensure_predictor(self) -> bool:
         if self._predictor is not None:
             return True
         if self._load_error is not None:
             return False
-        try:
-            import os
-            import sys
 
-            repo = os.environ.get("KRONOS_REPO_PATH", "")
-            if repo and repo not in sys.path:
-                sys.path.insert(0, repo)
-            import pandas as pd
+        ok, repo, err = prepare_kronos_import(
+            env_path=self._repo_path,
+            data_dir=self._data_dir,
+            auto_clone=self._auto_clone,
+        )
+        if not ok:
+            self._load_error = err
+            return False
+        self._resolved_repo = repo
+
+        try:
             from model import Kronos, KronosPredictor, KronosTokenizer  # type: ignore
 
             tokenizer = KronosTokenizer.from_pretrained(self._tokenizer_name)
             model = Kronos.from_pretrained(self._model_name)
-            self._predictor = KronosPredictor(model, tokenizer, device=self._device, max_context=self._max_context)
+            self._predictor = KronosPredictor(
+                model,
+                tokenizer,
+                device=self._device,
+                max_context=self._max_context,
+            )
             return True
         except Exception as exc:  # noqa: BLE001 — capture optional dependency failures
             self._load_error = str(exc)
@@ -60,14 +77,25 @@ class KronosForecastModel:
             return raw.model_copy(
                 update={
                     "model_id": self.model_id,
-                    "details": {**raw.details, "fallback": True, "load_error": self._load_error},
+                    "details": {
+                        **raw.details,
+                        "fallback": True,
+                        "load_error": self._load_error,
+                        "kronos_repo": self._resolved_repo,
+                    },
                 }
             )
 
         import pandas as pd
 
         if len(snapshot.ohlcv) < 10:
-            return await self._fallback.predict(snapshot, horizon)
+            raw = await self._fallback.predict(snapshot, horizon)
+            return raw.model_copy(
+                update={
+                    "model_id": self.model_id,
+                    "details": {**raw.details, "fallback": True, "reason": "short_ohlcv"},
+                }
+            )
 
         lookback = min(len(snapshot.ohlcv), self._max_context)
         bars = snapshot.ohlcv[-lookback:]
@@ -81,12 +109,12 @@ class KronosForecastModel:
                 "amount": [b.close * b.volume for b in bars],
             }
         )
-        ts = pd.to_datetime([b.timestamp for b in bars], unit="ms", utc=True)
-        df["timestamps"] = ts
-        x_df = df[["open", "high", "low", "close", "volume", "amount"]]
-        x_timestamp = df["timestamps"]
+        x_timestamp = pd.Series(pd.to_datetime([b.timestamp for b in bars], unit="ms", utc=True))
         freq = pd.infer_freq(x_timestamp) or "1h"
-        y_timestamp = pd.date_range(x_timestamp.iloc[-1], periods=horizon + 1, freq=freq)[1:]
+        y_timestamp = pd.Series(
+            pd.date_range(x_timestamp.iloc[-1], periods=horizon + 1, freq=freq)[1:]
+        )
+        x_df = df[["open", "high", "low", "close", "volume", "amount"]]
 
         pred_df = self._predictor.predict(
             df=x_df,
@@ -129,5 +157,9 @@ class KronosForecastModel:
             direction_prob=direction_prob,
             forecast_path=forecast_path,
             quantiles=quantiles,
-            details={"lookback": lookback, "engine": "kronos"},
+            details={
+                "lookback": lookback,
+                "engine": "kronos",
+                "kronos_repo": self._resolved_repo,
+            },
         )

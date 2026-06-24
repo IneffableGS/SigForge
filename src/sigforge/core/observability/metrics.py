@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from prometheus_client import CollectorRegistry, Counter, Histogram, generate_latest
+from prometheus_client import CollectorRegistry, Counter, Gauge, Histogram, generate_latest
 
 
 class Metrics:
@@ -11,6 +11,7 @@ class Metrics:
         self._registry = CollectorRegistry()
         self._counters: dict[str, Counter] = {}
         self._histograms: dict[str, Histogram] = {}
+        self._gauges: dict[str, Gauge] = {}
 
     def inc(self, name: str, labels: dict[str, str] | None = None) -> None:
         labels = labels or {}
@@ -31,6 +32,16 @@ class Metrics:
             )
             self._histograms[name] = hist
         (hist.labels(**labels) if labels else hist).observe(value)
+
+    def set_gauge(self, name: str, value: float, labels: dict[str, str] | None = None) -> None:
+        labels = labels or {}
+        gauge = self._gauges.get(name)
+        if gauge is None:
+            gauge = Gauge(
+                f"{self._ns}_{name}", name, list(labels.keys()), registry=self._registry
+            )
+            self._gauges[name] = gauge
+        (gauge.labels(**labels) if labels else gauge).set(value)
 
     def render(self) -> bytes:
         return generate_latest(self._registry)

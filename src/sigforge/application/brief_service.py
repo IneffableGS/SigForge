@@ -1,7 +1,16 @@
 from __future__ import annotations
 
 from sigforge.application.factory import AnalyzeService, SigForgeApp
+from sigforge.layer1_data.snapshot_guard import InsufficientMarketDataError
 from sigforge.layer4_decision.reports.renderer import ReportRenderer
+
+
+class BriefAllSymbolsUnavailableError(RuntimeError):
+    """Raised when every symbol in a brief lacks tradeable OHLCV."""
+
+    def __init__(self, message: str, *, markdown: str) -> None:
+        super().__init__(message)
+        self.markdown = markdown
 
 
 class BriefService:
@@ -12,6 +21,15 @@ class BriefService:
         self._analyze = AnalyzeService(app)
 
     async def brief(self, symbols: list[str] | None = None) -> str:
+        text, ok_count = await self.brief_with_stats(symbols)
+        if ok_count == 0:
+            raise BriefAllSymbolsUnavailableError(
+                "所有品种行情数据不足，无法生成简报",
+                markdown=text,
+            )
+        return text
+
+    async def brief_with_stats(self, symbols: list[str] | None = None) -> tuple[str, int]:
         symbols = symbols or (
             self._app.settings.symbols if self._app.settings else ["BTC/USDT", "ETH/USDT"]
         )
@@ -21,10 +39,23 @@ class BriefService:
             f"模式: `{self._app.mode}`",
             "",
         ]
+        ok_count = 0
         for symbol in symbols:
-            result = await self._analyze.analyze(symbol)
+            try:
+                result = await self._analyze.analyze(symbol)
+            except InsufficientMarketDataError as exc:
+                sections.extend(
+                    [
+                        f"## {symbol}",
+                        f"- 状态: **数据不可用** ({exc.ohlcv_bars}/{exc.min_bars} 根 K 线)",
+                        f"- {exc}",
+                        "",
+                    ]
+                )
+                continue
             if result.report is None:
                 continue
+            ok_count += 1
             r = result.report
             c = r.core_conclusion
             d = r.data_perspective
@@ -41,10 +72,17 @@ class BriefService:
             )
         sections.append("---")
         sections.append("*执行交易请使用 `sig-forge trade`，本简报仅分析。*")
-        return "\n".join(sections)
+        return "\n".join(sections), ok_count
 
     async def brief_markdown_per_symbol(self, symbol: str) -> str:
-        result = await self._analyze.analyze(symbol)
+        try:
+            result = await self._analyze.analyze(symbol)
+        except InsufficientMarketDataError as exc:
+            return (
+                f"# {symbol}\n\n"
+                f"**数据不可用** ({exc.ohlcv_bars}/{exc.min_bars} 根 K 线)\n\n"
+                f"{exc}"
+            )
         if result.report:
             return ReportRenderer.render_markdown(result.report)
         return f"No report for {symbol}"

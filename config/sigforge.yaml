@@ -6,17 +6,37 @@ market_type: future
 data_market_mode: mainnet
 default_timeframe: 1h
 ohlcv_limit: 100
+min_ohlcv_bars: 10
 data_cache_ttl_sec: 120
 live_capital_min_usdt: 100.0
 live_capital_max_usdt: 50000.0
 symbols:
   - BTC/USDT
   - ETH/USDT
-news_feeds: []
+# RSS headlines for L2/L3 news intelligence (pip install sigforge[news])
+# Curated for timeliness: crypto Tier-A + macro/regulatory triggers
+news_feeds:
+  # Crypto fast news (Tier A)
+  - https://www.coindesk.com/arc/outboundfeeds/rss/
+  - https://www.theblock.co/rss.xml
+  - https://cointelegraph.com/rss
+  - https://decrypt.co/feed
+  - https://blockworks.co/feed/
+  - https://www.dlnews.com/arc/outboundfeeds/rss/
+  # Crypto supplement
+  - https://thedefiant.io/feed/
+  - https://bitcoinmagazine.com/.rss/full/
+  # Macro / regulatory triggers
+  - https://www.federalreserve.gov/feeds/press_monetary.xml
+  - https://www.sec.gov/news/pressreleases.rss
+  - https://www.cftc.gov/RSS/RSSGP/rssgp.xml
+  - https://www.cnbc.com/id/10000664/device/rss/rss.html
+  # CPI 数值走 FRED API（fred_enabled）；BLS RSS 对 bot 常 403，不纳入 news_feeds
 
 data_providers:
-  coinglass_enabled: true
-  glassnode_enabled: true
+  # Set true only when COINGLASS_API_KEY / GLASSNODE_API_KEY are in .env
+  coinglass_enabled: false
+  glassnode_enabled: false
   fred_enabled: true
   defi_enabled: true
   derivatives_extra_enabled: true
@@ -32,6 +52,7 @@ forecast:
   models:
     - heuristic
     - structural
+    - ml-direction
     - macro-timesfm
     - kronos-small
   kronos:
@@ -40,6 +61,12 @@ forecast:
     tokenizer_name: NeoQuasar/Kronos-Tokenizer-base
     device: cpu
     max_context: 512
+    auto_clone: true
+  timesfm:
+    enabled: true
+    repo_id: google/timesfm-2.5-200m-pytorch
+    max_context: 1024
+    max_horizon: 256
   ensemble:
     drop_fallback_duplicates: true
     min_models: 1
@@ -47,6 +74,31 @@ forecast:
     llm_enabled: true
   regime_router_enabled: true
   event_market_enabled: false
+  prediction:
+    enabled: true
+    artifact_dir: data/models
+    backend: lightgbm
+    min_train_samples: 60
+    feature_set: extended
+    calibrate: true
+    tune: false
+    fetch_funding_history: true
+    auto_retrain_after_eval: false
+    feature_store_enabled: true
+    feature_store_dir: feature_store
+    retrain:
+      enabled: false
+      interval_hours: 24
+      min_evaluated: 50
+      accuracy_threshold: 0.52
+      brier_threshold: 0.26
+      horizons: [6, 12, 24]
+  multi_horizon:
+    enabled: true
+    horizons: [6, 12, 24]
+  timegpt:
+    enabled: false
+    freq: H
 
 scenario:
   enabled: true
@@ -59,3 +111,18 @@ scenario:
 evolution:
   finrl_min_forecasts: 100
   debate_llm_enabled: false
+  schools_enabled: false
+  optimizer_dry_run: true
+  finrl:
+    enabled: true
+    device: auto
+    timesteps: 10000
+    model_dir: data/rl_models
+
+memory:
+  backend: chroma
+  chroma_path: sigforge_chroma
+  # auto: OPENAI_API_KEY -> openai; else sentence-transformers; else fake
+  embedding_backend: auto
+  embedding_model: text-embedding-3-small
+  local_embedding_model: BAAI/bge-m3

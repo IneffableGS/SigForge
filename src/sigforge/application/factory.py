@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import logging
 from dataclasses import dataclass
 from decimal import Decimal
 from pathlib import Path
@@ -51,7 +52,10 @@ from sigforge.layer5_execution.exchange.binance import BinanceExchange
 from sigforge.layer5_execution.exchange.fake import FakeExchange
 from sigforge.layer5_execution.pipeline import ExecutionPipeline
 from sigforge.layer5_execution.risk.limits import load_risk_limits
-from sigforge.layer6_memory.chroma_store import InMemoryMemoryStore
+from sigforge.layer6_memory.chroma_store import ChromaMemoryStore, InMemoryMemoryStore
+from sigforge.layer6_memory.store import MemoryStore
+
+logger = logging.getLogger(__name__)
 from sigforge.layer7_evolution.service import EvolutionService
 from sigforge.layer7_evolution.ledger import EvaluationLedger
 from sigforge.persistence.event_store import SQLiteEventStore
@@ -71,7 +75,7 @@ class SigForgeApp:
     pipeline: ExecutionPipeline | None
     intent_handler: ExecutionIntentHandler | None
     evolution: EvolutionService | None
-    memory: InMemoryMemoryStore
+    memory: MemoryStore
     metrics: Metrics
     event_store: SQLiteEventStore
     repository: Repository | None
@@ -82,6 +86,7 @@ class SigForgeApp:
     forecast_store: ForecastStore | None = None
     evaluation_ledger: EvaluationLedger | None = None
     data_market_mode: str = "mainnet"
+    data_dir: Path = Path("data")
 
 
 def build_app(
@@ -135,8 +140,9 @@ def build_testnet_app(
     attach_cache(hub, settings, str(data_dir / "sigforge_market_cache.db"))
     register_market_data_sources(hub, env, settings)
 
-    forecast_engine, research_engine, decision, evolution, memory, metrics = _build_cognitive_stack(
-        bus, config_dir, memory=InMemoryMemoryStore(), settings=settings
+    memory = _build_memory_store(settings, data_dir)
+    forecast_engine, research_engine, decision, evolution, _, metrics = _build_cognitive_stack(
+        bus, config_dir, memory=memory, settings=settings, data_dir=data_dir
     )
 
     pipeline = None
@@ -186,10 +192,55 @@ def build_testnet_app(
         forecast_store=forecast_store,
         evaluation_ledger=evaluation_ledger,
         data_market_mode=settings.data_market_mode,
+        data_dir=data_dir,
     )
 
 
-def _build_cognitive_stack(bus, config_dir, memory: InMemoryMemoryStore, settings: SigForgeSettings | None = None):
+def _build_memory_store(settings: SigForgeSettings, data_dir: Path) -> MemoryStore:
+    import os
+
+    from sigforge.layer6_memory.embedding import resolve_embedding_client
+
+    mem_cfg = settings.memory
+    api_key = os.getenv("OPENAI_API_KEY", "") or os.getenv("LLM_API_KEY", "")
+    resolved = resolve_embedding_client(mem_cfg, openai_api_key=api_key)
+    if resolved.warning:
+        logger.warning("L6 memory: %s", resolved.warning)
+
+    if mem_cfg.backend == "chroma":
+        try:
+            chroma_path = Path(mem_cfg.chroma_path)
+            if not chroma_path.is_absolute():
+                chroma_path = data_dir / chroma_path
+            chroma_path.mkdir(parents=True, exist_ok=True)
+            store = ChromaMemoryStore(persist_dir=str(chroma_path), embedding=resolved.client)
+            store._embedding_mode = resolved.mode  # noqa: SLF001 — doctor introspection
+            store._embedding_model = resolved.model  # noqa: SLF001
+            return store
+        except ImportError:
+            logger.warning("chromadb 未安装，回退 InMemoryMemoryStore (pip install sigforge[memory])")
+            return InMemoryMemoryStore()
+    return InMemoryMemoryStore()
+
+
+def _feature_store_for(settings: SigForgeSettings, data_dir: Path):
+    from sigforge.layer1_data.derivative_history import resolve_feature_store
+
+    pred = settings.forecast.prediction
+    store_dir = Path(pred.feature_store_dir)
+    if not store_dir.is_absolute():
+        store_dir = data_dir / store_dir
+    return resolve_feature_store(enabled=pred.feature_store_enabled, store_dir=store_dir)
+
+
+def _build_cognitive_stack(
+    bus,
+    config_dir,
+    memory: MemoryStore,
+    settings: SigForgeSettings | None = None,
+    *,
+    data_dir: Path | None = None,
+):
     settings = settings or load_sigforge_settings(config_dir)
     metrics = Metrics()
     forecast_engine = ForecastEngine(bus=bus, metrics=metrics)
@@ -197,6 +248,7 @@ def _build_cognitive_stack(bus, config_dir, memory: InMemoryMemoryStore, setting
         forecast_engine,
         settings.forecast,
         env=load_provider_env_settings(),
+        data_dir=data_dir or Path("data"),
     )
     research_engine = ResearchEngine(bus=bus, memory=memory)
     research_engine.register(HybridCognitionStack())
@@ -204,6 +256,7 @@ def _build_cognitive_stack(bus, config_dir, memory: InMemoryMemoryStore, setting
         bus=bus,
         memory=memory,
         debate_llm_enabled=settings.evolution.debate_llm_enabled,
+        schools_enabled=settings.evolution.schools_enabled,
     )
     evolution = EvolutionService(bus=bus, memory=memory, config_dir=config_dir)
     evolution.register(bus)
@@ -254,15 +307,15 @@ def build_paper_app(
         hub.register(StaticNewsSource([]))
     else:
         attach_cache(hub, settings, str(data_dir / "sigforge_market_cache.db"))
-        register_mainnet_analysis_sources(hub, settings)
+        register_mainnet_analysis_sources(hub, settings, data_dir=str(data_dir))
         bars = _default_uptrend_bars()
 
-    memory = InMemoryMemoryStore()
+    memory = _build_memory_store(settings, data_dir)
     signal_store = SignalStore(data_dir / "sigforge_signals.db")
     forecast_store = ForecastStore(data_dir / "sigforge_forecasts.db")
     evaluation_ledger = EvaluationLedger(data_dir / "sigforge_evaluation.db")
     forecast_engine, research_engine, decision, evolution, memory, metrics = _build_cognitive_stack(
-        bus, config_dir, memory=memory, settings=settings
+        bus, config_dir, memory=memory, settings=settings, data_dir=data_dir
     )
     _apply_forecast_weights(forecast_engine, forecast_store)
 
@@ -304,6 +357,7 @@ def build_paper_app(
         forecast_store=forecast_store,
         evaluation_ledger=evaluation_ledger,
         data_market_mode=settings.data_market_mode,
+        data_dir=data_dir,
     )
 
 
@@ -329,6 +383,15 @@ class AnalyzeService:
     def __init__(self, app: SigForgeApp) -> None:
         self._app = app
 
+    def _should_enrich_derivatives(self) -> bool:
+        pred = self._app.settings.forecast.prediction if self._app.settings else None
+        return bool(
+            pred
+            and pred.enabled
+            and pred.feature_set == "extended"
+            and pred.fetch_funding_history
+        )
+
     async def analyze(
         self,
         symbol: str,
@@ -345,6 +408,9 @@ class AnalyzeService:
                 else 12
             )
         self._app.metrics.inc("analyze_requests", {"symbol": symbol.replace("/", "_")})
+        from sigforge.layer1_data.snapshot_guard import resolve_min_ohlcv_bars
+
+        min_bars = resolve_min_ohlcv_bars(self._app.settings)
         snapshot = await self._app.hub.get_snapshot(
             SnapshotQuery(
                 symbol=symbol,
@@ -363,13 +429,23 @@ class AnalyzeService:
                 ),
             ),
             trace_id=trace,
+            require_min_bars=min_bars,
         )
         snapshot.metadata["data_market_mode"] = self._app.data_market_mode
         snapshot.metadata["execution_mode"] = self._app.mode
+        if self._should_enrich_derivatives():
+            from sigforge.layer1_data.derivative_history import enrich_snapshot_derivative_history
+
+            feature_store = _feature_store_for(self._app.settings, self._app.data_dir)
+            await enrich_snapshot_derivative_history(snapshot, feature_store=feature_store)
         if self._app.settings and self._app.settings.forecast.news.llm_enabled:
             from sigforge.intelligence.news_intelligence import NewsIntelligence
 
             await NewsIntelligence(llm_enabled=True).enrich(snapshot)
+        if self._app.settings and self._app.settings.forecast.event_market_enabled:
+            from sigforge.intelligence.prediction_markets import PredictionMarketIntelligence
+
+            await PredictionMarketIntelligence().enrich(snapshot)
 
         forecast_models = None
         regime_hint = ""
@@ -378,13 +454,41 @@ class AnalyzeService:
             available = list(self._app.forecast_engine._models.keys())
             regime_hint, forecast_models = router.route(snapshot, available=available)
 
-        forecast = await self._app.forecast_engine.forecast(
-            symbol,
-            snapshot,
-            horizon=horizon,
-            models=forecast_models,
-            trace_id=trace,
-        )
+        if (
+            self._app.settings
+            and self._app.settings.forecast.multi_horizon.enabled
+            and len(self._app.settings.forecast.multi_horizon.horizons) > 1
+        ):
+            from sigforge.layer2_forecast.term_structure import build_term_structure
+
+            forecast = await build_term_structure(
+                self._app.forecast_engine,
+                symbol,
+                snapshot,
+                horizons=self._app.settings.forecast.multi_horizon.horizons,
+                primary_horizon=horizon,
+                models=forecast_models,
+            )
+            if self._app.bus is not None:
+                from sigforge.core.events.base import Event
+                from sigforge.core.events.catalog import EventType
+
+                await self._app.bus.publish(
+                    Event(
+                        event_type=EventType.FORECAST,
+                        trace_id=trace,
+                        source="layer2_forecast.term_structure",
+                        payload=forecast.model_dump(mode="json"),
+                    )
+                )
+        else:
+            forecast = await self._app.forecast_engine.forecast(
+                symbol,
+                snapshot,
+                horizon=horizon,
+                models=forecast_models,
+                trace_id=trace,
+            )
         scenario = None
         if self._app.settings and self._app.settings.scenario.enabled:
             engine = ScenarioEngine(

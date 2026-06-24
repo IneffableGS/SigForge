@@ -25,23 +25,92 @@ class KronosForecastSettings(BaseModel):
     tokenizer_name: str = "NeoQuasar/Kronos-Tokenizer-base"
     device: str = "cpu"
     max_context: int = 512
+    auto_clone: bool = True
+    repo_path: str = ""
+
+
+class TimesFmSettings(BaseModel):
+    enabled: bool = True
+    repo_id: str = "google/timesfm-2.5-200m-pytorch"
+    max_context: int = 1024
+    max_horizon: int = 256
+
+
+class TimeGPTSettings(BaseModel):
+    enabled: bool = False
+    freq: str = "H"
+
+
+class FinRLSettings(BaseModel):
+    enabled: bool = True
+    device: str = "auto"
+    timesteps: int = Field(default=10_000, ge=1000, le=200_000)
+    model_dir: str = "data/rl_models"
+
+
+class MultiHorizonSettings(BaseModel):
+    enabled: bool = True
+    horizons: list[int] = Field(default_factory=lambda: [6, 12, 24])
+
+
+class RetrainScheduleSettings(BaseModel):
+    enabled: bool = False
+    interval_hours: float = Field(default=24.0, ge=0.1, le=168.0)
+    min_evaluated: int = Field(default=50, ge=10, le=500)
+    accuracy_threshold: float = Field(default=0.52, ge=0.4, le=0.7)
+    brier_threshold: float = Field(default=0.26, ge=0.15, le=0.35)
+    horizons: list[int] | None = None
+
+
+class PredictionSettings(BaseModel):
+    enabled: bool = True
+    artifact_dir: str = "data/models"
+    backend: Literal["sklearn", "lightgbm"] = "lightgbm"
+    min_train_samples: int = Field(default=60, ge=20, le=500)
+    feature_set: Literal["ohlcv", "extended"] = "extended"
+    calibrate: bool = True
+    tune: bool = False
+    fetch_funding_history: bool = True
+    auto_retrain_after_eval: bool = False
+    joint_training_enabled: bool = True
+    feature_store_enabled: bool = True
+    feature_store_dir: str = "data/feature_store"
+    retrain: RetrainScheduleSettings = Field(default_factory=RetrainScheduleSettings)
+
+
+class MemorySettings(BaseModel):
+    backend: Literal["memory", "chroma"] = "chroma"
+    chroma_path: str = "data/sigforge_chroma"
+    embedding_model: str = "text-embedding-3-small"
+    local_embedding_model: str = "BAAI/bge-m3"
+    embedding_backend: Literal["auto", "openai", "local", "fake"] = "auto"
 
 
 class ForecastSettings(BaseModel):
     default_horizon: int = Field(default=12, ge=1, le=48)
     models: list[str] = Field(
-        default_factory=lambda: ["heuristic", "structural", "macro-timesfm", "kronos-small"]
+        default_factory=lambda: [
+            "heuristic",
+            "structural",
+            "ml-direction",
+            "macro-timesfm",
+            "kronos-small",
+        ]
     )
     regime_router_enabled: bool = True
     event_market_enabled: bool = False
     kronos: KronosForecastSettings = Field(default_factory=KronosForecastSettings)
+    timesfm: TimesFmSettings = Field(default_factory=TimesFmSettings)
+    timegpt: TimeGPTSettings = Field(default_factory=TimeGPTSettings)
     news: NewsForecastSettings = Field(default_factory=NewsForecastSettings)
     ensemble: ForecastEnsembleSettings = Field(default_factory=ForecastEnsembleSettings)
+    prediction: PredictionSettings = Field(default_factory=PredictionSettings)
+    multi_horizon: MultiHorizonSettings = Field(default_factory=MultiHorizonSettings)
 
 
 class DataProvidersSettings(BaseModel):
-    coinglass_enabled: bool = True
-    glassnode_enabled: bool = True
+    coinglass_enabled: bool = False
+    glassnode_enabled: bool = False
     fred_enabled: bool = True
     defi_enabled: bool = True
     derivatives_extra_enabled: bool = True
@@ -60,6 +129,9 @@ class ScenarioSettings(BaseModel):
 class EvolutionSettings(BaseModel):
     finrl_min_forecasts: int = 100
     debate_llm_enabled: bool = False
+    schools_enabled: bool = False
+    optimizer_dry_run: bool = True
+    finrl: FinRLSettings = Field(default_factory=FinRLSettings)
 
 
 class SigForgeSettings(BaseModel):
@@ -69,6 +141,7 @@ class SigForgeSettings(BaseModel):
     data_market_mode: Literal["mainnet", "testnet"] = "mainnet"
     default_timeframe: str = "1h"
     ohlcv_limit: int = Field(default=100, ge=10, le=1000)
+    min_ohlcv_bars: int = Field(default=10, ge=1, le=500)
     data_cache_ttl_sec: float = 60.0
     live_capital_min_usdt: float = 100.0
     live_capital_max_usdt: float = 50000.0
@@ -81,6 +154,7 @@ class SigForgeSettings(BaseModel):
     forecast: ForecastSettings = Field(default_factory=ForecastSettings)
     scenario: ScenarioSettings = Field(default_factory=ScenarioSettings)
     evolution: EvolutionSettings = Field(default_factory=EvolutionSettings)
+    memory: MemorySettings = Field(default_factory=MemorySettings)
 
 
 class EnvSettings(BaseSettings):
