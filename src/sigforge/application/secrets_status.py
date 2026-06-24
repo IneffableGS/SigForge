@@ -4,6 +4,7 @@ import os
 from pathlib import Path
 from typing import Any, Literal
 
+from sigforge.core.config.integrations import load_integrations_registry
 from sigforge.core.config.settings import (
     EnvSettings,
     ProviderEnvSettings,
@@ -45,30 +46,98 @@ def _kronos_ready(settings: SigForgeSettings, providers: ProviderEnvSettings, da
     return False
 
 
-def _entry(
+def _resolve_gate(settings: SigForgeSettings, gate: str | None) -> bool | None:
+    if not gate:
+        return None
+    obj: Any = settings
+    for part in gate.split("."):
+        obj = getattr(obj, part, None)
+        if obj is None:
+            return False
+    return bool(obj)
+
+
+def _resolve_secret_value(
+    resolver: str,
     *,
-    env_var: str,
-    filled: bool,
-    paid: PaidTier,
-    purpose: str,
-    website: str,
-    config_gate: str | None = None,
-    active: bool | None = None,
-    note: str | None = None,
+    env: EnvSettings,
+    providers: ProviderEnvSettings,
+    settings: SigForgeSettings,
+    data_dir: Path,
+) -> str | bool:
+    if resolver == "binance.api_key":
+        return env.api_key
+    if resolver == "binance.api_secret":
+        return env.api_secret
+    if resolver == "binance.testnet":
+        return env.testnet
+    if resolver == "provider.fred_api_key":
+        return providers.fred_api_key
+    if resolver == "provider.etherscan_api_key":
+        return providers.etherscan_api_key
+    if resolver == "provider.cryptoquant_api_key":
+        return providers.cryptoquant_api_key
+    if resolver == "kronos.path_ready":
+        return _kronos_ready(settings, providers, data_dir)
+    if resolver == "hf.token":
+        return _resolve_hf_token()
+    if resolver.startswith("env."):
+        return _env(resolver.removeprefix("env."))
+    return _env(resolver)
+
+
+def _entry_from_registry(
+    spec: dict[str, Any],
+    *,
+    env: EnvSettings,
+    providers: ProviderEnvSettings,
+    settings: SigForgeSettings,
+    data_dir: Path,
 ) -> dict[str, Any]:
+    resolver = str(spec.get("resolver", ""))
+    raw = _resolve_secret_value(
+        resolver,
+        env=env,
+        providers=providers,
+        settings=settings,
+        data_dir=data_dir,
+    )
+
+    always_filled = bool(spec.get("always_filled"))
+    if isinstance(raw, bool):
+        filled = raw if resolver == "kronos.path_ready" else always_filled or raw
+    else:
+        filled = always_filled or _filled(str(raw))
+
+    gate = spec.get("config_gate")
+    gate_on = _resolve_gate(settings, gate)
+    key_ok = filled if isinstance(raw, bool) and resolver == "kronos.path_ready" else _filled(str(raw))
+    active = (gate_on and key_ok) if gate else None
+
     row: dict[str, Any] = {
-        "env_var": env_var,
+        "env_var": spec["env_var"],
         "status": "filled" if filled else "missing",
-        "paid": paid,
-        "purpose": purpose,
-        "website": website,
+        "paid": spec.get("paid", "n/a"),
+        "purpose": spec.get("purpose", ""),
+        "website": spec.get("website", ""),
     }
-    if config_gate:
-        row["config_gate"] = config_gate
+    if gate:
+        row["config_gate"] = gate
     if active is not None:
         row["active"] = active
-    if note:
-        row["note"] = note
+    if signup := spec.get("signup"):
+        row["signup"] = signup
+    if used_by := spec.get("used_by"):
+        row["used_by"] = used_by
+
+    if resolver == "binance.testnet":
+        row["note"] = f"value={env.testnet}"
+    elif env_var := spec.get("env_var"):
+        if spec.get("note"):
+            row["note"] = spec["note"]
+        elif spec.get("note_default") and spec["env_var"] == "LLM_MODEL":
+            row["note"] = f"effective={_env('LLM_MODEL') or spec['note_default']}"
+
     return row
 
 
@@ -78,147 +147,41 @@ def build_secrets_report(
     env: EnvSettings | None = None,
     providers: ProviderEnvSettings | None = None,
     data_dir: str | Path = "data",
+    config_dir: str | Path = "config",
 ) -> dict[str, Any]:
     """Summarize API keys / secrets without exposing values."""
-    settings = settings or load_sigforge_settings()
+    settings = settings or load_sigforge_settings(config_dir)
     env = env or load_env_settings()
     providers = providers or load_provider_env_settings()
     data_dir = Path(data_dir)
+    registry = load_integrations_registry(config_dir)
 
     dp = settings.data_providers
-    cg_key = providers.coinglass_api_key
-    gn_key = providers.glassnode_api_key
     fred_key = providers.fred_api_key
+    cq_key = providers.cryptoquant_api_key
+    cq_in_stack = "cryptoquant" in dp.onchain.providers
 
-    secrets: list[dict[str, Any]] = [
-        _entry(
-            env_var="BINANCE_API_KEY",
-            filled=_filled(env.api_key),
-            paid="free",
-            purpose="Testnet/live trade execution; authenticated CCXT when not on mainnet public data",
-            website="https://www.binance.com/en/my/settings/api-management",
-        ),
-        _entry(
-            env_var="BINANCE_API_SECRET",
-            filled=_filled(env.api_secret),
-            paid="free",
-            purpose="Pairs with BINANCE_API_KEY",
-            website="https://www.binance.com/en/my/settings/api-management",
-        ),
-        _entry(
-            env_var="BINANCE_TESTNET",
-            filled=True,
-            paid="n/a",
-            purpose="Use Binance testnet for execution (default true)",
-            website="https://testnet.binancefuture.com",
-            note=f"value={env.testnet}",
-        ),
-        _entry(
-            env_var="OPENAI_API_KEY",
-            filled=_filled(_env("OPENAI_API_KEY")),
-            paid="paid",
-            purpose="L2 news LLM, L3 research/scenario, L4 debate, optional Chroma embeddings",
-            website="https://platform.openai.com/api-keys",
-        ),
-        _entry(
-            env_var="LLM_API_KEY",
-            filled=_filled(_env("LLM_API_KEY")),
-            paid="paid",
-            purpose="Generic LLM key alias (fallback when OPENAI_API_KEY unset)",
-            website="https://platform.openai.com/api-keys",
-        ),
-        _entry(
-            env_var="ANTHROPIC_API_KEY",
-            filled=_filled(_env("ANTHROPIC_API_KEY")),
-            paid="paid",
-            purpose="L3 LLMCognitionPlugin when provider=anthropic",
-            website="https://console.anthropic.com/settings/keys",
-        ),
-        _entry(
-            env_var="LLM_MODEL",
-            filled=_filled(_env("LLM_MODEL")),
-            paid="n/a",
-            purpose="Narrative model override (default gpt-4o-mini in code)",
-            website="https://platform.openai.com/docs/models",
-            note=f"effective={_env('LLM_MODEL') or 'gpt-4o-mini'}",
-        ),
-        _entry(
-            env_var="COINGLASS_API_KEY",
-            filled=_filled(cg_key),
-            paid="freemium",
-            purpose="On-chain inflow, liquidations, long/short ratio",
-            website="https://www.coinglass.com/pricing",
-            config_gate="data_providers.coinglass_enabled",
-            active=dp.coinglass_enabled and _filled(cg_key),
-        ),
-        _entry(
-            env_var="GLASSNODE_API_KEY",
-            filled=_filled(gn_key),
-            paid="freemium",
-            purpose="On-chain address / distribution metrics",
-            website="https://studio.glassnode.com/settings/api",
-            config_gate="data_providers.glassnode_enabled",
-            active=dp.glassnode_enabled and _filled(gn_key),
-        ),
-        _entry(
-            env_var="FRED_API_KEY",
-            filled=_filled(fred_key),
-            paid="free",
-            purpose="DXY and US 10Y treasury via FRED (Frankfurter proxy if missing)",
-            website="https://fred.stlouisfed.org/docs/api/api_key.html",
-            config_gate="data_providers.fred_enabled",
-            active=dp.fred_enabled and _filled(fred_key),
-        ),
-        _entry(
-            env_var="NIXTLA_API_KEY",
-            filled=_filled(_env("NIXTLA_API_KEY")),
-            paid="freemium",
-            purpose="L2 TimeGPT forecast model",
-            website="https://dashboard.nixtla.io/",
-            config_gate="forecast.timegpt.enabled",
-            active=settings.forecast.timegpt.enabled and _filled(_env("NIXTLA_API_KEY")),
-        ),
-        _entry(
-            env_var="LARK_WEBHOOK_URL",
-            filled=_filled(_env("LARK_WEBHOOK_URL")),
-            paid="free",
-            purpose="Feishu/Lark group bot webhook for report push",
-            website="https://open.feishu.cn/document/client-docs/bot-v3/add-custom-bot",
-        ),
-        _entry(
-            env_var="FEISHU_WEBHOOK_URL",
-            filled=_filled(_env("FEISHU_WEBHOOK_URL")),
-            paid="free",
-            purpose="Alias for LARK_WEBHOOK_URL",
-            website="https://open.feishu.cn/document/client-docs/bot-v3/add-custom-bot",
-        ),
-        _entry(
-            env_var="KRONOS_REPO_PATH",
-            filled=_kronos_ready(settings, providers, data_dir),
-            paid="free",
-            purpose="Kronos inference code path (optional; auto_clone uses data/kronos_repo)",
-            website="https://github.com/shiyu-coder/Kronos",
-            note="ready if path set or data/kronos_repo exists with auto_clone",
-        ),
-        _entry(
-            env_var="HF_TOKEN",
-            filled=_filled(_resolve_hf_token()),
-            paid="freemium",
-            purpose="Optional HuggingFace download token (BGE-M3, Kronos, TimesFM weights)",
-            website="https://huggingface.co/settings/tokens",
-        ),
+    secrets = [
+        _entry_from_registry(
+            spec,
+            env=env,
+            providers=providers,
+            settings=settings,
+            data_dir=data_dir,
+        )
+        for spec in registry.get("secrets") or []
     ]
 
     env_file = Path(".env")
-    filled_count = sum(1 for s in secrets if s["status"] == "filled" and s["env_var"] != "BINANCE_TESTNET")
-    missing_required: list[str] = []
+    filled_count = sum(
+        1 for s in secrets if s["status"] == "filled" and s["env_var"] != "BINANCE_TESTNET"
+    )
 
     composites = {
         "binance_execution_ready": env.is_configured,
         "llm_any_key": bool(_resolve_llm_key() or _env("ANTHROPIC_API_KEY")),
         "feishu_push_ready": bool(_resolve_webhook()),
-        "coinglass_active": dp.coinglass_enabled and _filled(cg_key),
-        "glassnode_active": dp.glassnode_enabled and _filled(gn_key),
+        "cryptoquant_active": cq_in_stack and _filled(cq_key),
         "fred_active": dp.fred_enabled and _filled(fred_key),
         "timegpt_active": settings.forecast.timegpt.enabled and _filled(_env("NIXTLA_API_KEY")),
         "kronos_repo_ready": _kronos_ready(settings, providers, data_dir),
@@ -229,11 +192,14 @@ def build_secrets_report(
     return {
         "env_file_exists": env_file.is_file(),
         "env_file_path": str(env_file.resolve()) if env_file.is_file() else str(env_file),
+        "registry_version": registry.get("version"),
+        "paths": registry.get("paths") or {},
+        "public_services": registry.get("public_services") or [],
         "secrets": secrets,
         "composites": composites,
         "summary": {
             "filled": filled_count,
-            "total_trackable": len(secrets) - 1,  # exclude BINANCE_TESTNET pseudo-key
-            "missing_required_for_trade": missing_required,
+            "total_trackable": len(secrets) - 1,
+            "missing_required_for_trade": [],
         },
     }

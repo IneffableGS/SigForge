@@ -3,7 +3,6 @@ from __future__ import annotations
 from typing import Any, Literal
 
 from sigforge.core.config.settings import (
-    DataProvidersSettings,
     EnvSettings,
     SigForgeSettings,
     load_provider_env_settings,
@@ -13,13 +12,12 @@ from sigforge.layer1_data.cache import MarketDataCache
 from sigforge.layer1_data.hub import MarketDataHub
 from sigforge.layer1_data.models import DataKind
 from sigforge.layer1_data.sources.binance_derivatives import BinanceDerivativesSource
-from sigforge.layer1_data.sources.coinglass.derivatives import CoinglassDerivativesSource
 from sigforge.layer1_data.sources.defillama import DefiLlamaSource
 from sigforge.layer1_data.sources.fallback import FallbackDataSource
 from sigforge.layer1_data.sources.fred_macro import EnhancedMacroSource
 from sigforge.layer1_data.sources.funding import CcxtFundingSource
 from sigforge.layer1_data.sources.news import ArchivingNewsSource, RssNewsSource, StaticNewsSource
-from sigforge.layer1_data.sources.onchain_composite import MergedOnChainSource
+from sigforge.layer1_data.sources.onchain import build_free_onchain_stack
 from sigforge.layer1_data.sources.ohlcv import CcxtOHLCVSource
 from sigforge.layer1_data.sources.open_interest import CcxtOpenInterestSource
 from sigforge.layer1_data.sources.public_binance import (
@@ -36,32 +34,32 @@ from sigforge.layer1_data.sources.social import FearGreedSource
 DataMarketMode = Literal["mainnet", "testnet"]
 
 
-def _effective_paid_provider_keys(
-    providers: DataProvidersSettings,
+def _provider_env(
     *,
-    coinglass_api_key: str = "",
-    glassnode_api_key: str = "",
-) -> tuple[str, str]:
-    """Only activate paid on-chain/derivatives sources when enabled **and** key is present."""
-    cg = coinglass_api_key if providers.coinglass_enabled and coinglass_api_key else ""
-    gn = glassnode_api_key if providers.glassnode_enabled and glassnode_api_key else ""
-    return cg, gn
+    fred_api_key: str | None = None,
+    etherscan_api_key: str | None = None,
+    cryptoquant_api_key: str | None = None,
+) -> tuple[str, str, str]:
+    env = load_provider_env_settings()
+    fred = fred_api_key if fred_api_key is not None else env.fred_api_key
+    eth = etherscan_api_key if etherscan_api_key is not None else env.etherscan_api_key
+    cq = cryptoquant_api_key if cryptoquant_api_key is not None else env.cryptoquant_api_key
+    return fred, eth, cq
 
 
 def data_providers_status(
     settings: SigForgeSettings,
     *,
-    coinglass_api_key: str | None = None,
-    glassnode_api_key: str | None = None,
     fred_api_key: str | None = None,
+    etherscan_api_key: str | None = None,
+    cryptoquant_api_key: str | None = None,
 ) -> dict[str, dict[str, bool | str]]:
-    """Report configured vs active paid data providers (for doctor)."""
+    """Report configured vs active data providers (for doctor)."""
     env = load_provider_env_settings()
-    cg_env = coinglass_api_key if coinglass_api_key is not None else env.coinglass_api_key
-    gn_env = glassnode_api_key if glassnode_api_key is not None else env.glassnode_api_key
     fred_env = fred_api_key if fred_api_key is not None else env.fred_api_key
+    eth_env = etherscan_api_key if etherscan_api_key is not None else env.etherscan_api_key
+    cq_env = cryptoquant_api_key if cryptoquant_api_key is not None else env.cryptoquant_api_key
     dp = settings.data_providers
-    cg_active, gn_active = _effective_paid_provider_keys(dp, coinglass_api_key=cg_env, glassnode_api_key=gn_env)
 
     def _row(enabled: bool, key: str, active: bool) -> dict[str, bool | str]:
         if not enabled:
@@ -70,10 +68,18 @@ def data_providers_status(
             return {"enabled": True, "configured": False, "active": False, "status": "enabled_no_key"}
         return {"enabled": True, "configured": True, "active": active, "status": "active"}
 
+    onchain_providers = list(dp.onchain.providers)
+    cq_in_stack = "cryptoquant" in onchain_providers
     return {
-        "coinglass": _row(dp.coinglass_enabled, cg_env, bool(cg_active)),
-        "glassnode": _row(dp.glassnode_enabled, gn_env, bool(gn_active)),
+        "cryptoquant": _row(cq_in_stack, cq_env, cq_in_stack and bool(cq_env)),
         "fred": _row(dp.fred_enabled, fred_env, bool(fred_env) if dp.fred_enabled else False),
+        "onchain_stack": {
+            "enabled": True,
+            "providers": onchain_providers,
+            "etherscan_configured": bool(eth_env),
+            "cryptoquant_configured": bool(cq_env),
+            "status": "active",
+        },
     }
 
 
@@ -86,7 +92,7 @@ def _mainnet_ccxt_future_exchange():
     )
 
 
-def _mainnet_ccxt_ohlcv(market_type: Literal["spot", "future"]) -> CcxtOHLCVSource:
+def _mainnet_ccxt_ohlcv(market_type: Literal["spot", "future"]):
     return CcxtOHLCVSource(
         create_binance_exchange(
             api_key="",
@@ -97,11 +103,16 @@ def _mainnet_ccxt_ohlcv(market_type: Literal["spot", "future"]) -> CcxtOHLCVSour
     )
 
 
-def _mainnet_ccxt_funding() -> CcxtFundingSource:
+def _mainnet_ccxt_funding():
     return CcxtFundingSource(_mainnet_ccxt_future_exchange())
 
 
-def _register_news(hub: MarketDataHub, settings: SigForgeSettings, *, data_dir: str | None = None) -> None:
+def _register_news(
+    hub: MarketDataHub,
+    settings: SigForgeSettings,
+    *,
+    data_dir: str | None = None,
+) -> None:
     archive = None
     if data_dir:
         from pathlib import Path
@@ -135,36 +146,28 @@ def _register_diverse_data(
     hub: MarketDataHub,
     settings: SigForgeSettings,
     *,
-    coinglass_api_key: str = "",
-    glassnode_api_key: str = "",
-    fred_api_key: str = "",
+    fred_api_key: str | None = None,
+    etherscan_api_key: str | None = None,
+    cryptoquant_api_key: str | None = None,
 ) -> None:
     providers = settings.data_providers
-    cg_key, gn_key = _effective_paid_provider_keys(
-        providers,
-        coinglass_api_key=coinglass_api_key,
-        glassnode_api_key=glassnode_api_key,
+    fred_key, eth_key, cq_key = _provider_env(
+        fred_api_key=fred_api_key,
+        etherscan_api_key=etherscan_api_key,
+        cryptoquant_api_key=cryptoquant_api_key,
     )
-    fred_key = fred_api_key if providers.fred_enabled and fred_api_key else ""
+    fred_active = fred_key if providers.fred_enabled and fred_key else ""
 
     hub.register(
-        MergedOnChainSource(
-            coinglass_api_key=cg_key,
-            glassnode_api_key=gn_key,
+        build_free_onchain_stack(
+            providers,
+            etherscan_api_key=eth_key,
+            cryptoquant_api_key=cq_key,
         )
     )
 
     if providers.derivatives_extra_enabled:
-        deriv_sources = [BinanceDerivativesSource()]
-        if cg_key:
-            deriv_sources.insert(0, CoinglassDerivativesSource(cg_key))
-        hub.register(
-            FallbackDataSource(
-                deriv_sources,
-                source_id="fallback_derivatives",
-                data_kind=DataKind.DERIVATIVES,
-            )
-        )
+        hub.register(BinanceDerivativesSource())
 
     if providers.defi_enabled:
         hub.register(
@@ -174,16 +177,16 @@ def _register_diverse_data(
             )
         )
 
-    hub.register(EnhancedMacroSource(fred_key))
+    hub.register(EnhancedMacroSource(fred_active))
 
 
 def register_binance_futures_sources(
     hub: MarketDataHub,
     settings: SigForgeSettings,
     *,
-    coinglass_api_key: str = "",
-    glassnode_api_key: str = "",
-    fred_api_key: str = "",
+    fred_api_key: str | None = None,
+    etherscan_api_key: str | None = None,
+    cryptoquant_api_key: str | None = None,
     data_dir: str | None = None,
 ) -> None:
     """Binance USDT-M mainnet: perp klines, depth, aggTrades, mark/funding, OI."""
@@ -208,8 +211,8 @@ def register_binance_futures_sources(
     )
     hub.register(
         FallbackDataSource(
-            [PublicBinanceOpenInterestSource(), CcxtOpenInterestSource(_mainnet_ccxt_future_exchange())],
-            source_id="binance_futures_oi",
+            [PublicBinanceOpenInterestSource()],
+            source_id="binance_futures_open_interest",
             data_kind=DataKind.OPEN_INTEREST,
         )
     )
@@ -220,9 +223,9 @@ def register_binance_futures_sources(
     _register_diverse_data(
         hub,
         settings,
-        coinglass_api_key=coinglass_api_key,
-        glassnode_api_key=glassnode_api_key,
         fred_api_key=fred_api_key,
+        etherscan_api_key=etherscan_api_key,
+        cryptoquant_api_key=cryptoquant_api_key,
     )
 
 
@@ -230,9 +233,9 @@ def register_binance_spot_sources(
     hub: MarketDataHub,
     settings: SigForgeSettings,
     *,
-    coinglass_api_key: str = "",
-    glassnode_api_key: str = "",
-    fred_api_key: str = "",
+    fred_api_key: str | None = None,
+    etherscan_api_key: str | None = None,
+    cryptoquant_api_key: str | None = None,
     data_dir: str | None = None,
 ) -> None:
     hub.register(
@@ -265,9 +268,9 @@ def register_binance_spot_sources(
     _register_diverse_data(
         hub,
         settings,
-        coinglass_api_key=coinglass_api_key,
-        glassnode_api_key=glassnode_api_key,
         fred_api_key=fred_api_key,
+        etherscan_api_key=etherscan_api_key,
+        cryptoquant_api_key=cryptoquant_api_key,
     )
 
 
@@ -275,38 +278,13 @@ def register_mainnet_analysis_sources(
     hub: MarketDataHub,
     settings: SigForgeSettings,
     *,
-    coinglass_api_key: str | None = None,
     data_dir: str | None = None,
 ) -> None:
     """Option A: mainnet data; futures profile when market_type=future."""
-    key = coinglass_api_key
-    if key is None:
-        providers = load_provider_env_settings()
-        key = providers.coinglass_api_key
-        gn_key = providers.glassnode_api_key
-        fred_key = providers.fred_api_key
-    else:
-        providers = load_provider_env_settings()
-        gn_key = providers.glassnode_api_key
-        fred_key = providers.fred_api_key
     if settings.market_type == "future":
-        register_binance_futures_sources(
-            hub,
-            settings,
-            coinglass_api_key=key,
-            glassnode_api_key=gn_key,
-            fred_api_key=fred_key,
-            data_dir=data_dir,
-        )
+        register_binance_futures_sources(hub, settings, data_dir=data_dir)
     else:
-        register_binance_spot_sources(
-            hub,
-            settings,
-            coinglass_api_key=key,
-            glassnode_api_key=gn_key,
-            fred_api_key=fred_key,
-            data_dir=data_dir,
-        )
+        register_binance_spot_sources(hub, settings, data_dir=data_dir)
 
 
 def register_market_data_sources(
@@ -367,14 +345,7 @@ def register_ccxt_sources(
     hub.register(CcxtOpenInterestSource(future))
     hub.register(FearGreedSource())
     _register_news(hub, settings)
-    providers = load_provider_env_settings()
-    _register_diverse_data(
-        hub,
-        settings,
-        coinglass_api_key=providers.coinglass_api_key,
-        glassnode_api_key=providers.glassnode_api_key,
-        fred_api_key=providers.fred_api_key,
-    )
+    _register_diverse_data(hub, settings)
 
     return spot, future
 

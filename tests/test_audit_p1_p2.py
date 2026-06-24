@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from sigforge.core.config.settings import DataProvidersSettings, ForecastSettings, SigForgeSettings
+from sigforge.core.config.settings import ForecastSettings, SigForgeSettings
 from sigforge.layer1_data.models import MarketSnapshot, OHLCVBar
 from sigforge.layer2_forecast.engine import ForecastEngine
 from sigforge.layer2_forecast.models.heuristic import HeuristicForecastModel
@@ -47,16 +47,13 @@ def test_ml_direction_missing_artifact_reported(tmp_path: Path):
     assert report["models"]["ml-direction"]["status"] == "missing_artifact"
 
 
-def test_data_providers_skip_paid_without_key():
+def test_data_providers_cryptoquant_without_key():
     from sigforge.layer1_data.sources.registry import data_providers_status
 
-    settings = SigForgeSettings(
-        data_providers=DataProvidersSettings(coinglass_enabled=True, glassnode_enabled=True),
-    )
-    status = data_providers_status(settings, coinglass_api_key="", glassnode_api_key="")
-    assert status["coinglass"]["status"] == "enabled_no_key"
-    assert status["coinglass"]["active"] is False
-    assert status["glassnode"]["status"] == "enabled_no_key"
+    settings = SigForgeSettings()
+    status = data_providers_status(settings, cryptoquant_api_key="")
+    assert status["cryptoquant"]["status"] == "enabled_no_key"
+    assert status["cryptoquant"]["active"] is False
 
 
 def test_event_risk_regime_includes_structural_and_kronos():

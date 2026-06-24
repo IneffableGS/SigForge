@@ -34,13 +34,17 @@ news_feeds:
   # CPI 数值走 FRED API（fred_enabled）；BLS RSS 对 bot 常 403，不纳入 news_feeds
 
 data_providers:
-  # Set true only when COINGLASS_API_KEY / GLASSNODE_API_KEY are in .env
-  coinglass_enabled: false
-  glassnode_enabled: false
   fred_enabled: true
   defi_enabled: true
   derivatives_extra_enabled: true
   defi_symbol_aware: true
+  onchain:
+    providers:
+      - derived
+      - mempool
+      - etherscan
+      - cryptoquant
+    cryptoquant_exchange: all_exchange
 
 defi_chains:
   - ethereum

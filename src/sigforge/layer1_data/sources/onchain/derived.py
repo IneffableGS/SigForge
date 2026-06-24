@@ -8,7 +8,7 @@ from sigforge.layer1_data.models import DataKind, DataQuery
 
 
 class DerivedOnChainSource:
-    """Proxy on-chain / market-structure metrics (Coinglass/Glassnode-style fields)."""
+    """CoinGecko global metrics — BTC dominance (no API key)."""
 
     source_id = "derived_onchain"
     data_kind = DataKind.ONCHAIN

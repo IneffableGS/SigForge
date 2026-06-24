@@ -104,6 +104,8 @@ uvicorn sigforge.api.app:app --reload
 | File | Purpose |
 |------|---------|
 | `config/sigforge.yaml` | Exchange, forecast models, prediction, memory |
+| `config/integrations.yaml` | External services registry (no secrets) |
+| `config/README.md` | Which file to edit for keys vs toggles vs paths |
 | `config/sigforge_risk.yaml` | Hard risk limits |
 | `config/sigforge_regime_weights.yaml` | Per-regime agent weights |
 

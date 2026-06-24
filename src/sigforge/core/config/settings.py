@@ -108,13 +108,19 @@ class ForecastSettings(BaseModel):
     multi_horizon: MultiHorizonSettings = Field(default_factory=MultiHorizonSettings)
 
 
+class OnChainProviderSettings(BaseModel):
+    providers: list[str] = Field(
+        default_factory=lambda: ["derived", "mempool", "etherscan", "cryptoquant"],
+    )
+    cryptoquant_exchange: str = "all_exchange"
+
+
 class DataProvidersSettings(BaseModel):
-    coinglass_enabled: bool = False
-    glassnode_enabled: bool = False
     fred_enabled: bool = True
     defi_enabled: bool = True
     derivatives_extra_enabled: bool = True
     defi_symbol_aware: bool = True
+    onchain: OnChainProviderSettings = Field(default_factory=OnChainProviderSettings)
 
 
 class ScenarioSettings(BaseModel):
@@ -188,9 +194,9 @@ class ProviderEnvSettings(BaseSettings):
         extra="ignore",
     )
 
-    coinglass_api_key: str = Field(default="", validation_alias="COINGLASS_API_KEY")
-    glassnode_api_key: str = Field(default="", validation_alias="GLASSNODE_API_KEY")
     fred_api_key: str = Field(default="", validation_alias="FRED_API_KEY")
+    etherscan_api_key: str = Field(default="", validation_alias="ETHERSCAN_API_KEY")
+    cryptoquant_api_key: str = Field(default="", validation_alias="CRYPTOQUANT_API_KEY")
     kronos_repo_path: str = Field(default="", validation_alias="KRONOS_REPO_PATH")
 
 

@@ -1,0 +1,106 @@
+from __future__ import annotations
+
+from typing import Any, Protocol
+
+from sigforge.core.config.settings import DataProvidersSettings, OnChainProviderSettings
+from sigforge.layer1_data.models import DataKind, DataQuery
+from sigforge.layer1_data.sources.onchain.cryptoquant import CryptoQuantOnChainSource
+from sigforge.layer1_data.sources.onchain.derived import DerivedOnChainSource
+from sigforge.layer1_data.sources.onchain.etherscan import EtherscanOnChainSource
+from sigforge.layer1_data.sources.onchain.mempool import MempoolBtcOnChainSource
+from sigforge.layer1_data.sources.onchain.schema import whale_from_netflow
+
+
+class OnChainSource(Protocol):
+    source_id: str
+    data_kind: DataKind
+
+    async def fetch(self, query: DataQuery) -> dict: ...
+
+
+def merge_onchain(parts: list[dict]) -> dict:
+    merged: dict[str, Any] = {"status": "partial", "source": "free_onchain_stack"}
+    for part in parts:
+        for key, val in part.items():
+            if key in {"status", "source", "reason", "errors", "skipped"}:
+                continue
+            if val is not None and merged.get(key) is None:
+                merged[key] = val
+    sources = [p.get("source", "") for p in parts if p.get("source")]
+    merged["source"] = "+".join(sources) if sources else "free_onchain_stack"
+    if merged.get("exchange_netflow_proxy") is not None or merged.get("btc_dominance_pct") is not None:
+        merged["status"] = "available"
+    if merged.get("active_addresses_24h") is not None:
+        merged["status"] = "available"
+    if any(p.get("status") == "available" for p in parts):
+        merged["status"] = "available"
+    netflow = merged.get("exchange_netflow_proxy")
+    if netflow is not None and not merged.get("whale_activity"):
+        merged["whale_activity"] = whale_from_netflow(float(netflow))
+    return merged
+
+
+def build_onchain_sources(
+    onchain: OnChainProviderSettings,
+    *,
+    etherscan_api_key: str = "",
+    cryptoquant_api_key: str = "",
+) -> list[OnChainSource]:
+    registry: dict[str, OnChainSource] = {
+        "derived": DerivedOnChainSource(),
+        "mempool": MempoolBtcOnChainSource(),
+        "etherscan": EtherscanOnChainSource(etherscan_api_key),
+        "cryptoquant": CryptoQuantOnChainSource(
+            cryptoquant_api_key,
+            exchange=onchain.cryptoquant_exchange,
+        ),
+    }
+    sources: list[OnChainSource] = []
+    for name in onchain.providers:
+        src = registry.get(name)
+        if src is not None:
+            sources.append(src)
+    if not sources:
+        sources.append(DerivedOnChainSource())
+    return sources
+
+
+class FreeOnChainStack:
+    """Configurable free on-chain provider stack (replaces Coinglass/Glassnode default)."""
+
+    source_id = "free_onchain_stack"
+    data_kind = DataKind.ONCHAIN
+
+    def __init__(self, sources: list[OnChainSource] | None = None) -> None:
+        self._sources = sources or [DerivedOnChainSource()]
+
+    async def fetch(self, query: DataQuery) -> dict:
+        parts: list[dict] = []
+        for source in self._sources:
+            try:
+                payload = await source.fetch(query)
+            except Exception:
+                continue
+            if not isinstance(payload, dict):
+                continue
+            if payload.get("status") in {"fetch_failed", "skipped"}:
+                continue
+            parts.append(payload)
+        if not parts:
+            return {"status": "fetch_failed", "source": self.source_id}
+        return merge_onchain(parts)
+
+
+def build_free_onchain_stack(
+    providers: DataProvidersSettings,
+    *,
+    etherscan_api_key: str = "",
+    cryptoquant_api_key: str = "",
+) -> FreeOnChainStack:
+    return FreeOnChainStack(
+        build_onchain_sources(
+            providers.onchain,
+            etherscan_api_key=etherscan_api_key,
+            cryptoquant_api_key=cryptoquant_api_key,
+        ),
+    )

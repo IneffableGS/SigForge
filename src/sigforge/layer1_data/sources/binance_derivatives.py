@@ -3,7 +3,7 @@ from __future__ import annotations
 import httpx
 
 from sigforge.layer1_data.models import DataKind, DataQuery
-from sigforge.layer1_data.sources.coinglass.client import binance_futures_symbol
+from sigforge.layer1_data.sources.symbols import binance_futures_symbol
 
 FAPI_BASE = "https://fapi.binance.com"
 

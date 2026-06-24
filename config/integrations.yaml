@@ -1,0 +1,201 @@
+# SigForge integrations registry — safe to commit (no secret values).
+# Where to put values:
+#   - API keys / webhooks → .env (see .env.example)
+#   - Feature toggles / model lists → config/sigforge.yaml
+# Verify fill status: sig-forge admin doctor --secrets
+
+version: 1
+
+paths:
+  data_dir: data
+  chroma_relative: sigforge_chroma
+  kronos_repo_default: data/kronos_repo
+  ml_artifacts: data/models
+  chroma_note: "Relative to data_dir unless absolute; see memory.chroma_path in sigforge.yaml"
+  kronos_note: "Override with KRONOS_REPO_PATH env or forecast.kronos.auto_clone"
+
+# Credentials & optional paths checked by doctor --secrets
+secrets:
+  - env_var: BINANCE_API_KEY
+    paid: free
+    purpose: Testnet/live trade execution; authenticated CCXT when not on mainnet public data
+    website: https://www.binance.com/en/my/settings/api-management
+    signup: https://www.binance.com/en/my/settings/api-management
+    resolver: binance.api_key
+    used_by: [trade, doctor]
+
+  - env_var: BINANCE_API_SECRET
+    paid: free
+    purpose: Pairs with BINANCE_API_KEY
+    website: https://www.binance.com/en/my/settings/api-management
+    signup: https://www.binance.com/en/my/settings/api-management
+    resolver: binance.api_secret
+    used_by: [trade, doctor]
+
+  - env_var: BINANCE_TESTNET
+    paid: n/a
+    purpose: Use Binance testnet for execution (default true)
+    website: https://testnet.binancefuture.com
+    resolver: binance.testnet
+    always_filled: true
+
+  - env_var: OPENAI_API_KEY
+    paid: paid
+    purpose: L2 news LLM, L3 research/scenario, L4 debate, optional Chroma embeddings
+    website: https://platform.openai.com/api-keys
+    signup: https://platform.openai.com/signup
+    resolver: env.OPENAI_API_KEY
+    used_by: [analyze, memory_openai]
+
+  - env_var: LLM_API_KEY
+    paid: paid
+    purpose: Generic LLM key alias (fallback when OPENAI_API_KEY unset)
+    website: https://platform.openai.com/api-keys
+    resolver: env.LLM_API_KEY
+
+  - env_var: ANTHROPIC_API_KEY
+    paid: paid
+    purpose: L3 LLMCognitionPlugin when provider=anthropic
+    website: https://console.anthropic.com/settings/keys
+    signup: https://console.anthropic.com/
+    resolver: env.ANTHROPIC_API_KEY
+
+  - env_var: LLM_MODEL
+    paid: n/a
+    purpose: Narrative model override (default gpt-4o-mini in code)
+    website: https://platform.openai.com/docs/models
+    resolver: env.LLM_MODEL
+    note_default: gpt-4o-mini
+
+  - env_var: ETHERSCAN_API_KEY
+    paid: free
+    purpose: ETH daily tx / gas oracle for on-chain activity proxy
+    website: https://docs.etherscan.io/getting-an-api-key
+    signup: https://etherscan.io/apidashboard
+    resolver: provider.etherscan_api_key
+    config_gate: data_providers.onchain.providers includes etherscan
+    used_by: [analyze ETH/USDT]
+
+  - env_var: CRYPTOQUANT_API_KEY
+    paid: freemium
+    purpose: BTC/ETH exchange netflow proxy (exchange-flows API)
+    website: https://cryptoquant.com/
+    signup: https://cryptoquant.com/asset/btc
+    resolver: provider.cryptoquant_api_key
+    config_gate: data_providers.onchain.providers includes cryptoquant
+    used_by: [analyze BTC/USDT, analyze ETH/USDT]
+
+  - env_var: FRED_API_KEY
+    paid: free
+    purpose: DXY and US 10Y treasury via FRED (Frankfurter proxy if missing)
+    website: https://fred.stlouisfed.org/docs/api/api_key.html
+    signup: https://fred.stlouisfed.org/docs/api/api_key.html
+    resolver: provider.fred_api_key
+    config_gate: data_providers.fred_enabled
+    used_by: [analyze]
+
+  - env_var: NIXTLA_API_KEY
+    paid: freemium
+    purpose: L2 TimeGPT forecast model
+    website: https://dashboard.nixtla.io/
+    signup: https://www.nixtla.io/
+    resolver: env.NIXTLA_API_KEY
+    config_gate: forecast.timegpt.enabled
+    used_by: [forecast]
+
+  - env_var: LARK_WEBHOOK_URL
+    paid: free
+    purpose: Feishu/Lark group bot webhook for report push
+    website: https://open.feishu.cn/document/client-docs/bot-v3/add-custom-bot
+    resolver: env.LARK_WEBHOOK_URL
+    used_by: [analyze --push, brief --push]
+
+  - env_var: FEISHU_WEBHOOK_URL
+    paid: free
+    purpose: Alias for LARK_WEBHOOK_URL
+    website: https://open.feishu.cn/document/client-docs/bot-v3/add-custom-bot
+    resolver: env.FEISHU_WEBHOOK_URL
+
+  - env_var: KRONOS_REPO_PATH
+    paid: free
+    purpose: Kronos inference code path (optional; auto_clone uses data/kronos_repo)
+    website: https://github.com/shiyu-coder/Kronos
+    resolver: kronos.path_ready
+    note: ready if path set or data/kronos_repo exists with auto_clone
+
+  - env_var: HF_TOKEN
+    paid: freemium
+    purpose: Optional HuggingFace download token (BGE-M3, Kronos, TimesFM weights)
+    website: https://huggingface.co/settings/tokens
+    signup: https://huggingface.co/join
+    resolver: hf.token
+
+# No API key required — documented for operator reference
+public_services:
+  - id: binance_public
+    paid: free
+    purpose: Mainnet OHLCV, funding, open interest (analyze default)
+    website: https://www.binance.com
+    endpoints: [fapi.binance.com, api.binance.com]
+
+  - id: mempool_space
+    paid: free
+    purpose: BTC mempool fees and congestion (no key)
+    website: https://mempool.space/docs/api/rest
+    config_gate: data_providers.onchain.providers includes mempool
+
+  - id: etherscan
+    paid: free
+    purpose: ETH network stats (free API key)
+    website: https://docs.etherscan.io
+    config_gate: data_providers.onchain.providers includes etherscan
+
+  - id: cryptoquant
+    paid: freemium
+    purpose: Exchange netflow for BTC/ETH (requires API key)
+    website: https://userguide.cryptoquant.com/api/btc-exchange-flows
+    config_gate: data_providers.onchain.providers includes cryptoquant
+
+  - id: blockchain_charts
+    paid: free
+    purpose: BTC unique active addresses (used by mempool BTC source)
+    website: https://www.blockchain.com/api/charts_api
+
+  - id: fear_greed
+    paid: free
+    purpose: Crypto Fear & Greed Index
+    website: https://alternative.me/crypto/fear-and-greed-index
+
+  - id: defillama
+    paid: free
+    purpose: DeFi TVL and stablecoin metrics
+    website: https://defillama.com/docs/api
+    config_gate: data_providers.defi_enabled
+
+  - id: coingecko_public
+    paid: free
+    purpose: Global market cap change and macro proxy fields
+    website: https://www.coingecko.com/en/api
+
+  - id: frankfurter
+    paid: free
+    purpose: USD strength proxy when FRED_API_KEY is missing
+    website: https://www.frankfurter.app
+
+  - id: polymarket_gamma
+    paid: free
+    purpose: Prediction market probabilities
+    website: https://docs.polymarket.com
+    config_gate: forecast.event_market_enabled
+
+  - id: huggingface_models
+    paid: free
+    purpose: Local embedding (BGE-M3) and forecast weights (Kronos, TimesFM)
+    website: https://huggingface.co
+    config_note: memory.local_embedding_model in sigforge.yaml
+
+  - id: rss_news
+    paid: free
+    purpose: Headlines for L2/L3 news intelligence
+    website: https://github.com/IneffableGS/SigForge/blob/master/config/sigforge.yaml
+    config_note: news_feeds list in sigforge.yaml

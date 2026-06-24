@@ -32,16 +32,16 @@ def test_secrets_report_missing_when_empty():
     assert report["composites"]["binance_execution_ready"] is False
 
 
-def test_secrets_coinglass_active_requires_yaml_and_key(monkeypatch):
-    monkeypatch.setenv("COINGLASS_API_KEY", "cg-test")
-    settings = SigForgeSettings(data_providers={"coinglass_enabled": True})
+def test_secrets_cryptoquant_active_requires_stack_and_key(monkeypatch):
+    monkeypatch.setenv("CRYPTOQUANT_API_KEY", "cq-test")
+    settings = SigForgeSettings()
     report = build_secrets_report(
         settings=settings,
-        providers=ProviderEnvSettings(coinglass_api_key="cg-test"),
+        providers=ProviderEnvSettings(cryptoquant_api_key="cq-test"),
     )
-    assert report["composites"]["coinglass_active"] is True
-    cg = next(r for r in report["secrets"] if r["env_var"] == "COINGLASS_API_KEY")
-    assert cg["active"] is True
+    assert report["composites"]["cryptoquant_active"] is True
+    cq = next(r for r in report["secrets"] if r["env_var"] == "CRYPTOQUANT_API_KEY")
+    assert cq["status"] == "filled"
 
 
 def test_secrets_kronos_ready_with_auto_clone_dir(tmp_path: Path):
