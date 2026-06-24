@@ -6,6 +6,8 @@ def test_alert_settings_defaults():
     assert s.enabled is True
     assert s.min_confidence == 0.60
     assert s.cooldown_minutes == 30
+    assert s.poll_interval_sec == 1800
+    assert s.run_on_serve is True
 
 
 def test_sigforge_yaml_loads_alerts(tmp_path):

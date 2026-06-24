@@ -134,9 +134,10 @@ memory:
 alerts:
   enabled: true
   min_confidence: 0.60
-  poll_interval_sec: 300
+  poll_interval_sec: 1800   # 30 分钟扫描一轮
   cooldown_minutes: 30
   push_channel: feishu_app
+  run_on_serve: true        # sig-forge serve 时后台长期运行 watch
 
 ui:
   timeframes: [1m, 5m, 15m, 1h, 4h, 1d]

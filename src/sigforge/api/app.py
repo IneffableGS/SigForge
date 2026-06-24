@@ -1,5 +1,8 @@
 from __future__ import annotations
 
+import asyncio
+import logging
+from contextlib import asynccontextmanager, suppress
 from typing import Any
 
 from fastapi import FastAPI, HTTPException
@@ -16,6 +19,8 @@ from sigforge.layer7_evolution.leaderboard import AgentLeaderboard
 from sigforge.layer7_evolution.signal_outcome import SignalOutcomeService
 from sigforge.layer1_data.models import SnapshotQuery
 from sigforge.notifications.feishu import FeishuNotifier
+
+logger = logging.getLogger(__name__)
 
 
 def _market_data_http_error(exc: Exception) -> None:
@@ -84,9 +89,34 @@ class ForecastWalkforwardRequest(BaseModel):
     bars: int = Field(default=200, ge=50, le=1000)
 
 
-def create_app(app_state: SigForgeApp | None = None, *, mode: str = "paper") -> FastAPI:
-    app = FastAPI(title="SigForge API", version="0.6.0")
-    app.state.sf = app_state or build_app(mode, with_execution=False)
+def create_app(
+    app_state: SigForgeApp | None = None,
+    *,
+    mode: str = "paper",
+    watch_loop: bool = False,
+) -> FastAPI:
+    sf = app_state or build_app(mode, with_execution=False)
+
+    @asynccontextmanager
+    async def lifespan(app: FastAPI):
+        watch_task: asyncio.Task | None = None
+        alerts = sf.settings.alerts
+        if watch_loop and alerts.enabled and alerts.run_on_serve:
+            from sigforge.application.alerts.watch_service import run_alert_watch_loop
+
+            watch_task = asyncio.create_task(run_alert_watch_loop(sf))
+            logger.info(
+                "serve: background alert watch enabled (every %s min)",
+                alerts.poll_interval_sec // 60,
+            )
+        yield
+        if watch_task is not None:
+            watch_task.cancel()
+            with suppress(asyncio.CancelledError):
+                await watch_task
+
+    app = FastAPI(title="SigForge API", version="0.6.0", lifespan=lifespan)
+    app.state.sf = sf
 
     def _symbol_registry() -> Any:
         from sigforge.application.symbols.registry import SymbolRegistry

@@ -89,9 +89,10 @@ class MemorySettings(BaseModel):
 class AlertSettings(BaseModel):
     enabled: bool = True
     min_confidence: float = Field(default=0.60, ge=0.0, le=1.0)
-    poll_interval_sec: int = Field(default=300, ge=30)
+    poll_interval_sec: int = Field(default=1800, ge=30)
     cooldown_minutes: int = Field(default=30, ge=1)
     push_channel: Literal["feishu_app", "none"] = "feishu_app"
+    run_on_serve: bool = True
 
 
 class UiSettings(BaseModel):

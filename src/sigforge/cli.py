@@ -30,11 +30,16 @@ def main(argv: list[str] | None = None) -> int:
         help="K线周期: 1m,5m,15m,1h,4h,1d",
     )
 
-    watch = sub.add_parser("watch", help="轮询 watchlist 并推送开仓提醒")
+    watch = sub.add_parser("watch", help="开仓提醒守护进程（长期轮询，默认 30 分钟）")
     watch.add_argument("--symbols", default="", help="逗号分隔，默认 sigforge.yaml symbols")
-    watch.add_argument("--timeframe", "-t", default="1h")
-    watch.add_argument("--push", action="store_true", help="推送飞书开仓卡片")
-    watch.add_argument("--once", action="store_true", help="只扫描一轮")
+    watch.add_argument("--timeframe", "-t", default=None, help="K线周期，默认 default_timeframe")
+    watch.add_argument(
+        "--push",
+        action=argparse.BooleanOptionalAction,
+        default=None,
+        help="推送飞书（默认随 alerts.push_channel）",
+    )
+    watch.add_argument("--once", action="store_true", help="只扫描一轮后退出")
 
     symbols_cmd = sub.add_parser("symbols", help="列出 watchlist / 搜索交易所币种")
     symbols_cmd.add_argument("--search", default="", help="过滤 markets 列表")
@@ -46,9 +51,10 @@ def main(argv: list[str] | None = None) -> int:
     alert_test.add_argument("--push", action="store_true")
     alert_test.add_argument("--action", choices=["open_long", "open_short"], default="open_long")
 
-    serve = sub.add_parser("serve", help="启动 Web API + 仪表盘 (http://127.0.0.1:8000/ui/)")
+    serve = sub.add_parser("serve", help="启动 Web API + 仪表盘；默认后台长期运行开仓提醒")
     serve.add_argument("--host", default="127.0.0.1")
     serve.add_argument("--port", type=int, default=8000)
+    serve.add_argument("--no-watch", action="store_true", help="不启动后台开仓提醒轮询")
 
     dashboard = sub.add_parser("dashboard", help="终端 TUI 仪表盘 (需 pip install sigforge[dashboard])")
     dashboard.add_argument("--paper", action="store_true")
@@ -418,20 +424,31 @@ def _parse_symbol_list(raw: str, app) -> list[str]:
 
 
 async def _cmd_watch(args) -> int:
-    from sigforge.application.alerts.watch_service import WatchService
+    from sigforge.application.alerts.watch_service import (
+        WatchService,
+        resolve_watch_push,
+        run_alert_watch_loop,
+    )
 
     app = _analysis_app()
     symbols = _parse_symbol_list(args.symbols, app)
-    svc = WatchService(app)
+    tf = args.timeframe or (app.settings.default_timeframe if app.settings else "1h")
+    push = resolve_watch_push(app, push=args.push)
+    interval = app.settings.alerts.poll_interval_sec if app.settings else 1800
     if args.once:
+        svc = WatchService(app)
         result = await svc.run_once(
             symbols=symbols,
-            timeframe=args.timeframe,
-            push=args.push,
+            timeframe=tf,
+            push=push,
         )
         print(f"scanned={result.scanned} pushed={result.pushed} alerts={result.alerts}")
         return 0
-    await svc.run_loop(symbols=symbols, timeframe=args.timeframe, push=args.push)
+    print(
+        f"开仓提醒守护进程：每 {interval // 60} 分钟扫描 {len(symbols)} 个币种 "
+        f"({tf})，飞书推送={'开' if push else '关'}，Ctrl+C 退出"
+    )
+    await run_alert_watch_loop(app, symbols=symbols, timeframe=tf, push=push)
     return 0
 
 
@@ -473,8 +490,18 @@ def _cmd_serve(args) -> int:
     from sigforge.api.app import create_app
     from sigforge.application.factory import build_app
 
-    app = create_app(build_app("paper", with_execution=False))
+    sf = build_app("paper", with_execution=False)
+    watch_loop = not args.no_watch
+    app = create_app(sf, watch_loop=watch_loop)
     print(f"SigForge UI: http://{args.host}:{args.port}/ui/")
+    if watch_loop and sf.settings.alerts.enabled and sf.settings.alerts.run_on_serve:
+        mins = sf.settings.alerts.poll_interval_sec // 60
+        print(
+            f"开仓提醒：后台运行，每 {mins} 分钟扫描 watchlist"
+            f"（飞书 push_channel={sf.settings.alerts.push_channel}）"
+        )
+    elif args.no_watch:
+        print("开仓提醒：已禁用 (--no-watch)")
     uvicorn.run(app, host=args.host, port=args.port, log_level="info")
     return 0
 

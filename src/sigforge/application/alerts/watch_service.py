@@ -7,12 +7,53 @@ from dataclasses import dataclass
 from sigforge.application.alerts.card_builder import build_alert_markdown
 from sigforge.application.alerts.engine import AlertCandidate, AlertEngine, AlertStateStore
 from sigforge.application.factory import AnalyzeService, SigForgeApp
+from sigforge.application.symbols.registry import SymbolRegistry
 from sigforge.core.config.settings import AlertSettings
 from sigforge.notifications.feishu import FeishuNotifier
 
 logger = logging.getLogger(__name__)
 
 _OPEN_ACTIONS = frozenset({"open_long", "open_short"})
+
+
+def symbol_registry_for(app: SigForgeApp) -> SymbolRegistry:
+    settings = app.settings
+    return SymbolRegistry(
+        watchlist=list(settings.symbols) if settings else ["BTC/USDT"],
+        favorites_path=app.data_dir / "watchlist.json",
+        markets_cache_path=app.data_dir / "markets_cache.json",
+    )
+
+
+def resolve_watch_push(app: SigForgeApp, *, push: bool | None) -> bool:
+    if push is not None:
+        return push
+    settings = app.settings.alerts if app.settings else AlertSettings()
+    return settings.push_channel == "feishu_app"
+
+
+async def run_alert_watch_loop(
+    app: SigForgeApp,
+    *,
+    symbols: list[str] | None = None,
+    timeframe: str | None = None,
+    push: bool | None = None,
+) -> None:
+    """Long-running alert daemon — used by `sig-forge watch` and `sig-forge serve`."""
+    settings = app.settings
+    tf = timeframe or (settings.default_timeframe if settings else "1h")
+    syms = symbols or symbol_registry_for(app).list_symbols()
+    do_push = resolve_watch_push(app, push=push)
+    svc = WatchService(app)
+    interval = svc._settings.poll_interval_sec  # noqa: SLF001
+    logger.info(
+        "alert watch started symbols=%s timeframe=%s interval_min=%s push=%s",
+        len(syms),
+        tf,
+        interval // 60,
+        do_push,
+    )
+    await svc.run_loop(symbols=syms, timeframe=tf, push=do_push)
 
 
 @dataclass
@@ -105,7 +146,8 @@ class WatchService:
         push: bool = False,
     ) -> None:
         interval = max(30, self._settings.poll_interval_sec)
+        logger.info("watch loop every %s sec (%s min)", interval, interval // 60)
         while True:
             result = await self.run_once(symbols=symbols, timeframe=timeframe, push=push)
-            logger.info("watch loop scanned=%s pushed=%s", result.scanned, result.pushed)
+            logger.info("watch scanned=%s pushed=%s", result.scanned, result.pushed)
             await asyncio.sleep(interval)
