@@ -99,7 +99,8 @@ class TradeService:
                     regime=result.regime,
                 )
         elif proposal.approval:
-            message = proposal.message or "等待人工确认"
+            aid = proposal.approval.approval_id
+            message = f"{proposal.message or '等待人工确认'} (approval_id={aid})"
         elif proposal.auto_result:
             order = proposal.auto_result
             message = proposal.message

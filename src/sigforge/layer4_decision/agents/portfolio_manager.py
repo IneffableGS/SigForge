@@ -30,11 +30,31 @@ class PortfolioManagerAgent:
         default_sl_pct: float = 0.02,
         default_tp_pct: float = 0.06,
         weights: dict[str, dict[str, float]] | None = None,
+        config_dir: str | Path = "config",
     ) -> None:
         self._max_position_pct = max_position_pct
         self._default_sl_pct = default_sl_pct
         self._default_tp_pct = default_tp_pct
-        self._weights = weights or load_regime_weights()
+        self._config_dir = Path(config_dir)
+        self._weights = weights or load_regime_weights(self._config_dir)
+
+    def refresh_weights(self) -> None:
+        self._weights = load_regime_weights(self._config_dir)
+
+    def _dynamic_stops(self, snapshot: MarketSnapshot) -> tuple[float, float]:
+        try:
+            from sigforge.layer4_decision.indicators import compute_indicators, ohlcv_bars_to_dicts
+
+            ind = compute_indicators(ohlcv_bars_to_dicts(snapshot.ohlcv))
+            atr = ind.get("atr")
+            price = ind.get("price")
+            if atr and price and price > 0:
+                sl = float(min(max(atr / price, 0.008), 0.05))
+                tp = float(min(sl * 3, 0.12))
+                return sl, tp
+        except Exception:  # noqa: BLE001
+            pass
+        return self._default_sl_pct, self._default_tp_pct
 
     def decide(
         self,
@@ -51,14 +71,15 @@ class PortfolioManagerAgent:
         dual_brain: dict | None = None,
     ) -> TradeDecision | None:
         chain = list(reasoning_chain or [])
+        sl_pct, tp_pct = self._dynamic_stops(snapshot)
         if not risk.approved:
             return TradeDecision(
                 symbol=symbol,
                 action="hold",
                 confidence=debate.confidence,
                 position_size=0.0,
-                stop_loss_pct=self._default_sl_pct,
-                take_profit_pct=self._default_tp_pct,
+                stop_loss_pct=sl_pct,
+                take_profit_pct=tp_pct,
                 rationale="RiskAgent 未批准交易",
                 reasoning_chain=chain,
             )
@@ -81,14 +102,16 @@ class PortfolioManagerAgent:
                     action="hold",
                     confidence=abs(weighted_score),
                     position_size=0.0,
-                    stop_loss_pct=self._default_sl_pct,
-                    take_profit_pct=self._default_tp_pct,
+                    stop_loss_pct=sl_pct,
+                    take_profit_pct=tp_pct,
                     rationale=f"加权分数未达阈值 (score={weighted_score:.3f})",
                     reasoning_chain=chain,
                 )
         elif position_side == "short":
             if weighted_score > threshold * 0.5:
                 action = "close"
+            elif weighted_score > threshold * 0.25:
+                action = "reduce"
             elif weighted_score < -threshold:
                 action = "add"
             else:
@@ -97,8 +120,8 @@ class PortfolioManagerAgent:
                     action="hold",
                     confidence=abs(weighted_score),
                     position_size=0.0,
-                    stop_loss_pct=self._default_sl_pct,
-                    take_profit_pct=self._default_tp_pct,
+                    stop_loss_pct=sl_pct,
+                    take_profit_pct=tp_pct,
                     rationale=f"空头持仓：分数未达加/平仓阈值 (score={weighted_score:.3f})",
                     reasoning_chain=chain,
                 )
@@ -107,14 +130,16 @@ class PortfolioManagerAgent:
                 action = "add"
             elif weighted_score < -threshold * 0.5:
                 action = "close"
+            elif weighted_score < -threshold * 0.25:
+                action = "reduce"
             else:
                 return TradeDecision(
                     symbol=symbol,
                     action="hold",
                     confidence=abs(weighted_score),
                     position_size=0.0,
-                    stop_loss_pct=self._default_sl_pct,
-                    take_profit_pct=self._default_tp_pct,
+                    stop_loss_pct=sl_pct,
+                    take_profit_pct=tp_pct,
                     rationale=f"加权分数未达阈值 (score={weighted_score:.3f})",
                     reasoning_chain=chain,
                 )
@@ -133,8 +158,8 @@ class PortfolioManagerAgent:
                 action="hold",
                 confidence=debate.confidence * 0.5,
                 position_size=0.0,
-                stop_loss_pct=self._default_sl_pct,
-                take_profit_pct=self._default_tp_pct,
+                stop_loss_pct=sl_pct,
+                take_profit_pct=tp_pct,
                 rationale=dual_brain.get("note", "双脑分歧：PM 禁止加仓"),
                 reasoning_chain=chain,
             )
@@ -145,8 +170,8 @@ class PortfolioManagerAgent:
                 action="hold",
                 confidence=debate.confidence,
                 position_size=0.0,
-                stop_loss_pct=self._default_sl_pct,
-                take_profit_pct=self._default_tp_pct,
+                stop_loss_pct=sl_pct,
+                take_profit_pct=tp_pct,
                 rationale="event_risk 区间抑制新开仓",
                 reasoning_chain=chain,
             )
@@ -168,8 +193,8 @@ class PortfolioManagerAgent:
             action=action,
             confidence=confidence,
             position_size=size,
-            stop_loss_pct=self._default_sl_pct,
-            take_profit_pct=self._default_tp_pct,
+            stop_loss_pct=sl_pct,
+            take_profit_pct=tp_pct,
             leverage=1,
             rationale=f"PM: {debate.summary}; weighted={weighted_score:.3f}",
             reasoning_chain=chain,

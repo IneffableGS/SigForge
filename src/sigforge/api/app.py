@@ -65,10 +65,19 @@ class FavoriteRequest(BaseModel):
 
 class TradeRequest(BaseModel):
     symbol: str = "BTC/USDT"
-    mode: str = Field(default="paper", pattern="^(paper|testnet)$")
+    mode: str = Field(default="paper", pattern="^(paper|testnet|live)$")
     auto_confirm: bool = False
     dry_run: bool = False
     horizon: int = Field(default=6, ge=1, le=48)
+
+
+class TradeConfirmRequest(BaseModel):
+    approval_id: str
+
+
+class TradeRejectRequest(BaseModel):
+    approval_id: str
+    reason: str = "用户拒绝"
 
 
 class BriefRequest(BaseModel):
@@ -302,7 +311,75 @@ def create_app(
             "event_count": result.event_count,
             "reasoning_steps": result.reasoning_steps,
             "order_success": result.order.success if result.order else None,
+            "approval_id": (
+                result.proposal.approval.approval_id
+                if result.proposal and result.proposal.approval
+                else None
+            ),
         }
+
+    @app.get("/positions")
+    async def positions_list() -> dict[str, Any]:
+        sf = app.state.sf
+        if sf.pipeline is None:
+            return {"positions": []}
+        rows = sf.pipeline.repo.list_open_positions()
+        return {
+            "positions": [
+                {
+                    "position_id": p.position_id,
+                    "symbol": p.symbol,
+                    "side": p.side,
+                    "size": str(p.size),
+                    "entry_price": str(p.entry_price),
+                    "leverage": p.leverage,
+                    "stop_loss_price": str(p.stop_loss_price) if p.stop_loss_price else None,
+                    "take_profit_price": str(p.take_profit_price) if p.take_profit_price else None,
+                }
+                for p in rows
+            ]
+        }
+
+    @app.get("/trade/pending")
+    async def trade_pending() -> dict[str, Any]:
+        sf = app.state.sf
+        if sf.pipeline is None:
+            return {"pending": []}
+        pending = sf.pipeline.list_pending()
+        return {
+            "pending": [
+                {
+                    "approval_id": a.approval_id,
+                    "symbol": a.intent.symbol,
+                    "intent_type": a.intent.intent_type.value,
+                    "created_at": a.created_at.isoformat(),
+                    "status": a.status,
+                }
+                for a in pending
+            ]
+        }
+
+    @app.post("/trade/confirm")
+    async def trade_confirm(body: TradeConfirmRequest) -> dict[str, Any]:
+        sf = app.state.sf
+        if sf.pipeline is None:
+            raise HTTPException(status_code=503, detail="execution pipeline not configured")
+        try:
+            order = sf.pipeline.confirm_and_execute(body.approval_id)
+        except (KeyError, ValueError) as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        return {"success": order.success, "message": order.message, "order_id": order.order_id}
+
+    @app.post("/trade/reject")
+    async def trade_reject(body: TradeRejectRequest) -> dict[str, Any]:
+        sf = app.state.sf
+        if sf.pipeline is None:
+            raise HTTPException(status_code=503, detail="execution pipeline not configured")
+        try:
+            sf.pipeline.reject(body.approval_id, reason=body.reason)
+        except (KeyError, ValueError) as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        return {"ok": True}
 
     @app.post("/brief")
     async def brief(body: BriefRequest) -> PlainTextResponse:

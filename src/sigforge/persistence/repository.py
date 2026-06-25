@@ -115,6 +115,13 @@ class Repository:
                 return position
         return None
 
+    def update_position_size(self, position_id: str, size: Decimal) -> None:
+        with self._connect() as conn:
+            conn.execute(
+                "UPDATE positions SET size = ? WHERE position_id = ?",
+                (str(size), position_id),
+            )
+
     def close_position(self, position_id: str, closed_at: datetime | None = None) -> None:
         closed = closed_at or datetime.now(timezone.utc)
         with self._connect() as conn:

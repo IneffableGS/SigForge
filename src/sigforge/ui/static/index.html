@@ -29,6 +29,16 @@
       <aside id="analysis-panel">
         <p class="error" id="panel-error" hidden></p>
         <div id="panel-content">选择币种以加载分析…</div>
+        <div id="execution-panel" class="panel-section">
+          <h3>交易执行</h3>
+          <div class="exec-row">
+            <button id="btn-trade" type="button">模拟下单</button>
+            <button id="btn-refresh-pos" type="button">刷新持仓</button>
+          </div>
+          <div id="positions-list">—</div>
+          <h4>待确认</h4>
+          <div id="pending-list">—</div>
+        </div>
       </aside>
     </div>
     <script src="/ui/app.js"></script>

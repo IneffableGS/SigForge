@@ -105,7 +105,7 @@ def test_close_long_uses_sell_side():
     result = oms.execute_intent(
         _intent(intent_type=IntentType.CLOSE),
         _ctx(),
-        close_position=position,
+        open_position=position,
     )
     assert result.success is True
     order = ex.fetch_order(result.order_id, "BTC/USDT")
@@ -142,9 +142,114 @@ def test_close_short_uses_buy_side():
     result = oms.execute_intent(
         _intent(intent_type=IntentType.CLOSE),
         _ctx(),
-        close_position=position,
+        open_position=position,
     )
     assert result.success is True
     order = ex.fetch_order(result.order_id, "BTC/USDT")
     assert order["side"] == "buy"
     assert result.amount == Decimal("0.15000")
+
+
+def test_add_to_short_uses_sell_side():
+    from datetime import datetime, timezone
+
+    from sigforge.contracts.position import Position
+
+    oms, ex = _oms()
+    position = Position(
+        position_id="pos-short-add",
+        symbol="BTC/USDT",
+        side="short",
+        size=Decimal("0.1"),
+        entry_price=Decimal("100"),
+        stop_loss_order_id=None,
+        take_profit_order_ids=[],
+        stop_loss_price=None,
+        take_profit_price=None,
+        trailing_pct=None,
+        trailing_anchor=None,
+        signal_id="sig-3",
+        status="open",
+        opened_at=datetime.now(timezone.utc),
+        leverage=1,
+        liquidation_price=None,
+    )
+    result = oms.execute_intent(
+        _intent(intent_type=IntentType.ADD),
+        _ctx(),
+        open_position=position,
+    )
+    assert result.success is True
+    order = ex.fetch_order(result.order_id, "BTC/USDT")
+    assert order["side"] == "sell"
+
+
+def test_force_reduce_long_sells_half():
+    from datetime import datetime, timezone
+
+    from sigforge.contracts.position import Position
+
+    oms, ex = _oms()
+    position = Position(
+        position_id="pos-reduce",
+        symbol="BTC/USDT",
+        side="long",
+        size=Decimal("0.4"),
+        entry_price=Decimal("100"),
+        stop_loss_order_id="sl-r",
+        take_profit_order_ids=["tp-r"],
+        stop_loss_price=Decimal("98"),
+        take_profit_price=Decimal("106"),
+        trailing_pct=None,
+        trailing_anchor=None,
+        signal_id="sig-r",
+        status="open",
+        opened_at=datetime.now(timezone.utc),
+        leverage=1,
+        liquidation_price=None,
+    )
+    ex.create_stop_loss("BTC/USDT", "sell", Decimal("0.4"), Decimal("98"))
+    result = oms.execute_intent(
+        _intent(intent_type=IntentType.FORCE_REDUCE),
+        _ctx(),
+        open_position=position,
+    )
+    assert result.success is True
+    order = ex.fetch_order(result.order_id, "BTC/USDT")
+    assert order["side"] == "sell"
+    assert result.amount == Decimal("0.20000")
+
+
+def test_reverse_short_opens_long_with_buy():
+    from datetime import datetime, timezone
+
+    from sigforge.contracts.position import Position
+
+    oms, ex = _oms()
+    position = Position(
+        position_id="pos-rev",
+        symbol="BTC/USDT",
+        side="short",
+        size=Decimal("0.2"),
+        entry_price=Decimal("100"),
+        stop_loss_order_id="sl-rev",
+        take_profit_order_ids=["tp-rev"],
+        stop_loss_price=Decimal("102"),
+        take_profit_price=Decimal("94"),
+        trailing_pct=None,
+        trailing_anchor=None,
+        signal_id="sig-rev",
+        status="open",
+        opened_at=datetime.now(timezone.utc),
+        leverage=1,
+        liquidation_price=None,
+    )
+    ex.create_stop_loss("BTC/USDT", "buy", Decimal("0.2"), Decimal("102"))
+    result = oms.execute_intent(
+        _intent(intent_type=IntentType.REVERSE, entry=EntrySpec(type="market", price=None, size_pct_equity=Decimal("0.05"))),
+        _ctx(),
+        open_position=position,
+    )
+    assert result.success is True
+    order = ex.fetch_order(result.order_id, "BTC/USDT")
+    assert order["side"] == "buy"

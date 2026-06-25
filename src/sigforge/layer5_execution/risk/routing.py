@@ -8,6 +8,7 @@ _REQUIRES_APPROVAL = {
     IntentType.ADD,
     IntentType.REVERSE,
     IntentType.CLOSE,
+    IntentType.FORCE_REDUCE,
 }
 
 

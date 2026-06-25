@@ -10,6 +10,7 @@ from sigforge.contracts.intent import IntentType, TradeIntent
 from sigforge.layer5_execution.approval import ApprovalManager
 from sigforge.layer5_execution.exchange.base import ExchangeClient
 from sigforge.layer5_execution.oms import OrderManagementSystem
+from sigforge.layer5_execution.position_ops import REDUCE_FRACTION
 from sigforge.layer5_execution.position_service import build_position_from_execution
 from sigforge.layer5_execution.protector import Protector
 from sigforge.layer5_execution.risk.engine import RiskEngine
@@ -39,9 +40,11 @@ class ExecutionPipeline:
         *,
         live_capital_min: Decimal | None = None,
         live_capital_max: Decimal | None = None,
+        live_trading: bool = False,
     ) -> None:
         self.exchange = exchange
         self.repo = repository
+        self._live_trading = live_trading
         self.store = ExecutionStore(repository, approval_timeout_sec=limits.approval_timeout_sec)
         self.risk_engine = RiskEngine(
             limits,
@@ -56,6 +59,9 @@ class ExecutionPipeline:
     def run_protector(self) -> dict:
         return self.protector.run_once()
 
+    def list_pending(self) -> list[PendingApproval]:
+        return self.approval_manager.list_pending()
+
     def _context(self, intent: TradeIntent) -> RiskContext:
         equity = self.exchange.fetch_balance_usdt()
         price = self.exchange.fetch_ticker_price(intent.symbol)
@@ -67,18 +73,33 @@ class ExecutionPipeline:
             pending_approval_symbols=self.store.pending_symbols(),
             trading_halted=self.store.circuit_breaker.trading_halted,
             api_failures=self.store.circuit_breaker.api_failure_count,
+            live_trading=self._live_trading,
         )
 
-    def _close_position_for(self, intent: TradeIntent):
-        if intent.intent_type != IntentType.CLOSE:
-            return None
+    def _open_position_for(self, intent: TradeIntent):
         return self.repo.get_open_position_for_symbol(intent.symbol)
 
-    def _after_execution(self, intent: TradeIntent, result: OrderResult, close_position) -> None:
+    def _after_execution(
+        self,
+        intent: TradeIntent,
+        result: OrderResult,
+        open_position,
+    ) -> None:
         if not result.success:
             return
-        if intent.intent_type == IntentType.CLOSE and close_position is not None:
-            self.repo.close_position(close_position.position_id)
+        if intent.intent_type == IntentType.CLOSE and open_position is not None:
+            self.repo.close_position(open_position.position_id)
+            return
+        if intent.intent_type == IntentType.FORCE_REDUCE and open_position is not None:
+            remaining = open_position.size - (result.amount or Decimal("0"))
+            if remaining <= 0:
+                self.repo.close_position(open_position.position_id)
+            else:
+                self.repo.update_position_size(open_position.position_id, remaining)
+            return
+        if intent.intent_type == IntentType.REVERSE and open_position is not None:
+            self.repo.close_position(open_position.position_id)
+            build_position_from_execution(intent, result, self.repo)
             return
         build_position_from_execution(intent, result, self.repo)
 
@@ -96,11 +117,11 @@ class ExecutionPipeline:
             if protector_report.get("force_reduced") or protector_report.get("closed_positions"):
                 msg += "（Protector 已处理持仓保护）"
             return ProposalResult(intent, approval, True, [], message=msg)
-        close_position = self._close_position_for(intent)
-        result = self.oms.execute_intent(intent, context, close_position=close_position)
+        open_position = self._open_position_for(intent)
+        result = self.oms.execute_intent(intent, context, open_position=open_position)
         self.audit.log_execution(None, result, trace_id=trace_id)
         if result.success:
-            self._after_execution(intent, result, close_position)
+            self._after_execution(intent, result, open_position)
         return ProposalResult(intent, None, True, [], auto_result=result, message=result.message)
 
     def confirm_and_execute(
@@ -111,13 +132,13 @@ class ExecutionPipeline:
         intent = approval.intent
         context = self._context(intent)
         confirm_price = self.exchange.fetch_ticker_price(intent.symbol)
-        close_position = self._close_position_for(intent)
+        open_position = self._open_position_for(intent)
         result = self.oms.execute_intent(
-            intent, context, confirm_price=confirm_price, close_position=close_position
+            intent, context, confirm_price=confirm_price, open_position=open_position
         )
         self.audit.log_execution(approval_id, result, trace_id=trace_id)
         if result.success:
-            self._after_execution(intent, result, close_position)
+            self._after_execution(intent, result, open_position)
         return result
 
     def reject(self, approval_id: str, reason: str = "用户拒绝", *, trace_id: str | None = None) -> None:

@@ -43,9 +43,11 @@ class DecisionOrchestrator:
         max_debate_rounds: int = 2,
         debate_llm_enabled: bool = False,
         schools_enabled: bool = False,
+        config_dir: str = "config",
     ) -> None:
         self._bus = bus
         self._memory = memory
+        self._config_dir = config_dir
         self._max_debate_rounds = max_debate_rounds
         self._debate_llm_enabled = debate_llm_enabled
         self._schools_enabled = schools_enabled
@@ -55,7 +57,7 @@ class DecisionOrchestrator:
         self._council_sentiment = CouncilSentimentAgent()
         self._debate = DebateAgent()
         self._risk = RiskAgent()
-        self._pm = PortfolioManagerAgent()
+        self._pm = PortfolioManagerAgent(config_dir=config_dir)
         self._supervisor = ExecutionSupervisorAgent()
 
     async def analyze(
@@ -117,7 +119,9 @@ class DecisionOrchestrator:
                 max_rounds=self._max_debate_rounds,
             )
         if debate is None:
-            debate = self._debate.conclude(reports, max_rounds=self._max_debate_rounds)
+            debate = self._debate.conclude(
+                reports, max_rounds=self._max_debate_rounds, forecast=forecast
+            )
 
         chain.append(
             ReasoningStep(
@@ -167,6 +171,7 @@ class DecisionOrchestrator:
         agent_votes = {
             r.agent_id: {"bias": r.bias, "confidence": r.confidence} for r in reports
         }
+        self._pm.refresh_weights()
         decision = self._pm.decide(
             symbol,
             snapshot,

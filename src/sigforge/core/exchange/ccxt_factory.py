@@ -26,3 +26,32 @@ def create_binance_exchange(
     if testnet:
         exchange.set_sandbox_mode(True)
     return exchange
+
+
+def create_execution_exchange(
+    *,
+    exchange_id: str = "binance",
+    api_key: str = "",
+    api_secret: str = "",
+    testnet: bool = True,
+    market_type: MarketType = "spot",
+) -> Any:
+    """Create ccxt client for L5 execution (binance, okx)."""
+    import ccxt
+
+    exchange_id = exchange_id.lower()
+    if exchange_id not in ("binance", "okx"):
+        raise ValueError(f"unsupported execution exchange: {exchange_id}")
+
+    cls = ccxt.binance if exchange_id == "binance" else ccxt.okx
+    exchange = cls(
+        {
+            "apiKey": api_key,
+            "secret": api_secret,
+            "enableRateLimit": True,
+            "options": {"defaultType": market_type},
+        }
+    )
+    if testnet and exchange_id == "binance":
+        exchange.set_sandbox_mode(True)
+    return exchange

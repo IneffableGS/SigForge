@@ -39,6 +39,9 @@ class ApprovalManager:
         self.store.update_pending(approval)
         return approval
 
+    def list_pending(self) -> list[PendingApproval]:
+        return self.store.list_pending_approvals()
+
     def _active(self, approval_id: str) -> PendingApproval:
         approval = self.store.get_pending(approval_id)
         if approval is None:

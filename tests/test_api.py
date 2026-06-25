@@ -35,3 +35,16 @@ def test_api_trade_endpoint(tmp_path):
     body = resp.json()
     assert body["trace_id"]
     assert "message" in body
+
+
+def test_api_positions_and_pending(tmp_path):
+    qf_app = build_app("paper", data_dir=tmp_path / "data", with_execution=True, static_data=True)
+    client = TestClient(create_app(qf_app))
+
+    pos = client.get("/positions")
+    assert pos.status_code == 200
+    assert "positions" in pos.json()
+
+    pending = client.get("/trade/pending")
+    assert pending.status_code == 200
+    assert "pending" in pending.json()

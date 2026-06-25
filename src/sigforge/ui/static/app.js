@@ -103,6 +103,46 @@
     }
   }
 
+  async function loadPositions() {
+    const data = await api("/positions");
+    const rows = data.positions || [];
+    el("positions-list").innerHTML = rows.length
+      ? rows
+          .map(
+            (p) =>
+              `<div class="metric-row"><span>${p.symbol} ${p.side}</span><span>${p.size} @ ${p.entry_price}</span></div>`,
+          )
+          .join("")
+      : "<p>无持仓</p>";
+    const pending = await api("/trade/pending");
+    const items = pending.pending || [];
+    el("pending-list").innerHTML = items.length
+      ? items
+          .map(
+            (a) =>
+              `<div class="metric-row"><span>${a.symbol} ${a.intent_type}</span><button data-aid="${a.approval_id}" class="btn-confirm">确认</button></div>`,
+          )
+          .join("")
+      : "<p>无待确认</p>";
+    document.querySelectorAll(".btn-confirm").forEach((btn) => {
+      btn.onclick = async () => {
+        const aid = btn.getAttribute("data-aid");
+        await api("/trade/confirm", { method: "POST", body: JSON.stringify({ approval_id: aid }) });
+        await loadPositions();
+      };
+    });
+  }
+
+  async function submitTrade() {
+    setStatus("提交交易…");
+    const result = await api("/trade", {
+      method: "POST",
+      body: JSON.stringify({ symbol: state.symbol, mode: "paper", dry_run: false }),
+    });
+    setStatus(result.message || "已提交");
+    await loadPositions();
+  }
+
   function renderAnalysis(payload) {
     const report = payload.report;
     if (!report) {
@@ -211,7 +251,14 @@
       renderSymbolList(markets.symbols || []);
     });
 
+    el("btn-trade").addEventListener("click", () => submitTrade().catch((err) => {
+      el("panel-error").hidden = false;
+      el("panel-error").textContent = String(err.message || err);
+    }));
+    el("btn-refresh-pos").addEventListener("click", () => loadPositions().catch(() => {}));
+
     await refreshAll();
+    await loadPositions();
   }
 
   init().catch((err) => {

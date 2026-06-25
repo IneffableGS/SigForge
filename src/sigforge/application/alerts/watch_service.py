@@ -17,6 +17,7 @@ from sigforge.notifications.feishu import FeishuNotifier
 logger = logging.getLogger(__name__)
 
 _OPEN_ACTIONS = frozenset({"open_long", "open_short"})
+_CLOSE_ACTIONS = frozenset({"close", "reduce"})
 
 
 def symbol_registry_for(app: SigForgeApp) -> SymbolRegistry:
@@ -80,7 +81,7 @@ class WatchService:
         report = result.report
         if decision is None or report is None:
             return None
-        if decision.action not in _OPEN_ACTIONS:
+        if decision.action not in _OPEN_ACTIONS and decision.action not in _CLOSE_ACTIONS:
             return None
         bias = report.core_conclusion.bias
         return AlertCandidate(

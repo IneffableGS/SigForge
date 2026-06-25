@@ -13,13 +13,13 @@ def test_opening_intents_require_approval():
     assert requires_approval(IntentType.ADD) is True
     assert requires_approval(IntentType.REVERSE) is True
     assert requires_approval(IntentType.CLOSE) is True
+    assert requires_approval(IntentType.FORCE_REDUCE) is True
 
 
 def test_protective_intents_auto_execute():
     assert requires_approval(IntentType.STOP_LOSS) is False
     assert requires_approval(IntentType.TAKE_PROFIT) is False
     assert requires_approval(IntentType.TRAILING_STOP) is False
-    assert requires_approval(IntentType.FORCE_REDUCE) is False
     assert requires_approval(IntentType.ADJUST_SL) is False
     assert requires_approval(IntentType.ADJUST_TP) is False
 

@@ -6,6 +6,12 @@ from sigforge.contracts.execution import OrderResult, RiskContext
 from sigforge.contracts.intent import IntentType, TradeIntent
 from sigforge.contracts.position import Position
 from sigforge.layer5_execution.exchange.base import ExchangeClient
+from sigforge.layer5_execution.position_ops import (
+    REDUCE_FRACTION,
+    entry_side_for_intent,
+    exit_side_for,
+    reduce_amount,
+)
 from sigforge.layer5_execution.risk.engine import RiskEngine
 from sigforge.layer5_execution.risk.routing import requires_approval
 from sigforge.layer5_execution.risk.sizing import compute_order_amount
@@ -22,7 +28,7 @@ class OrderManagementSystem:
         context: RiskContext,
         confirm_price: Decimal | None = None,
         *,
-        close_position: Position | None = None,
+        open_position: Position | None = None,
     ) -> OrderResult:
         if requires_approval(intent.intent_type):
             check = self.risk_engine.post_check(intent, context, confirm_price)
@@ -32,12 +38,16 @@ class OrderManagementSystem:
             return OrderResult(success=False, message="; ".join(check.reasons))
 
         if intent.intent_type == IntentType.CLOSE:
-            return self._execute_close(intent, context, close_position)
+            return self._execute_close(intent, context, open_position)
+        if intent.intent_type == IntentType.FORCE_REDUCE:
+            return self._execute_reduce(intent, context, open_position)
+        if intent.intent_type == IntentType.REVERSE:
+            return self._execute_reverse(intent, context, open_position)
 
         if intent.entry is None:
             return OrderResult(success=False, message="缺少 entry 配置")
 
-        side = self._entry_side(intent.intent_type)
+        side = entry_side_for_intent(intent.intent_type, open_position)
         if side is None:
             return OrderResult(success=False, message=f"暂不支持的意图: {intent.intent_type}")
 
@@ -87,13 +97,6 @@ class OrderManagementSystem:
             liquidation_price=liquidation_price,
         )
 
-    def _entry_side(self, intent_type: IntentType) -> str | None:
-        if intent_type in (IntentType.OPEN_LONG, IntentType.ADD):
-            return "buy"
-        if intent_type == IntentType.OPEN_SHORT:
-            return "sell"
-        return None
-
     def _execute_close(
         self,
         intent: TradeIntent,
@@ -102,14 +105,108 @@ class OrderManagementSystem:
     ) -> OrderResult:
         if position is None:
             return OrderResult(success=False, message="无可平仓位")
+        return self._submit_exit_order(
+            intent,
+            context,
+            position,
+            amount=position.size,
+            client_suffix="close",
+            message="平仓订单已提交",
+        )
+
+    def _execute_reduce(
+        self,
+        intent: TradeIntent,
+        context: RiskContext,
+        position: Position | None,
+    ) -> OrderResult:
+        if position is None:
+            return OrderResult(success=False, message="无可减仓仓位")
+        amount = self.exchange.amount_to_precision(intent.symbol, reduce_amount(position))
+        if amount <= 0:
+            return OrderResult(success=False, message="减仓数量无效")
+        return self._submit_exit_order(
+            intent,
+            context,
+            position,
+            amount=amount,
+            client_suffix="reduce",
+            message="减仓订单已提交",
+        )
+
+    def _execute_reverse(
+        self,
+        intent: TradeIntent,
+        context: RiskContext,
+        position: Position | None,
+    ) -> OrderResult:
+        if position is None:
+            return OrderResult(success=False, message="无可反手仓位")
+        close_result = self._submit_exit_order(
+            intent,
+            context,
+            position,
+            amount=position.size,
+            client_suffix="reverse_close",
+            message="反手平仓已提交",
+        )
+        if not close_result.success:
+            return close_result
+
+        entry_side = entry_side_for_intent(IntentType.REVERSE, position)
+        if entry_side is None:
+            return OrderResult(success=False, message="反手方向无效")
+        amount = self.exchange.amount_to_precision(intent.symbol, position.size)
+        try:
+            order = self.exchange.create_entry_order(
+                symbol=intent.symbol,
+                side=entry_side,
+                order_type="market",
+                amount=amount,
+                price=None,
+                client_order_id=f"{intent.intent_id}_reverse_open",
+            )
+        except Exception as exc:  # noqa: BLE001
+            return OrderResult(success=False, message=f"反手开仓失败: {exc}")
+
+        fill_price = Decimal(str(order.get("average") or order.get("price") or context.current_price))
+        protection = self._place_protection(intent, entry_side, amount, fill_price)
+        return OrderResult(
+            success=True,
+            order_id=str(order.get("id")),
+            client_order_id=f"{intent.intent_id}_reverse_open",
+            message="反手订单已提交",
+            fill_price=fill_price,
+            amount=amount,
+            stop_loss_order_id=protection.get("stop_loss_order_id"),
+            take_profit_order_id=protection.get("take_profit_order_id"),
+            stop_loss_price=protection.get("stop_loss_price"),
+            take_profit_price=protection.get("take_profit_price"),
+            position_id=f"pos-{intent.intent_id[-10:]}",
+            leverage=intent.leverage,
+            liquidation_price=self._liquidation_price(
+                entry_side, fill_price, intent.leverage, intent.symbol
+            ),
+        )
+
+    def _submit_exit_order(
+        self,
+        intent: TradeIntent,
+        context: RiskContext,
+        position: Position,
+        *,
+        amount: Decimal,
+        client_suffix: str,
+        message: str,
+    ) -> OrderResult:
         if position.symbol != intent.symbol:
             return OrderResult(success=False, message="平仓品种与持仓不一致")
 
-        exit_side = "sell" if position.side == "long" else "buy"
-        amount = self.exchange.amount_to_precision(intent.symbol, position.size)
+        exit_side = exit_side_for(position)
+        amount = self.exchange.amount_to_precision(intent.symbol, amount)
         self._cancel_position_protection(position)
 
-        client_order_id = f"{intent.intent_id}_close"
+        client_order_id = f"{intent.intent_id}_{client_suffix}"
         try:
             order = self.exchange.create_entry_order(
                 symbol=intent.symbol,
@@ -127,7 +224,7 @@ class OrderManagementSystem:
             success=True,
             order_id=str(order.get("id")),
             client_order_id=client_order_id,
-            message="平仓订单已提交",
+            message=message,
             fill_price=fill_price,
             amount=amount,
             position_id=position.position_id,

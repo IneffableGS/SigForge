@@ -62,7 +62,7 @@ from sigforge.persistence.event_store import SQLiteEventStore
 from sigforge.persistence.repository import Repository
 from sigforge.persistence.signal_store import SignalStore
 
-ExecutionMode = Literal["paper", "testnet"]
+ExecutionMode = Literal["paper", "testnet", "live"]
 
 
 @dataclass
@@ -99,6 +99,13 @@ def build_app(
 ) -> SigForgeApp:
     if mode == "testnet":
         return build_testnet_app(
+            config_dir=config_dir,
+            data_dir=data_dir,
+            with_execution=with_execution,
+            **kwargs,
+        )
+    if mode == "live":
+        return build_live_app(
             config_dir=config_dir,
             data_dir=data_dir,
             with_execution=with_execution,
@@ -155,6 +162,7 @@ def build_testnet_app(
             api_secret=env.api_secret,
             testnet=settings.testnet and env.testnet,
             market_type=settings.market_type,
+            exchange_id=settings.exchange,
         )
         pipeline = ExecutionPipeline(
             exchange,
@@ -163,6 +171,7 @@ def build_testnet_app(
             audit_dir=data_dir / "audit",
             live_capital_min=Decimal(str(settings.live_capital_min_usdt)),
             live_capital_max=Decimal(str(settings.live_capital_max_usdt)),
+            live_trading=False,
         )
         intent_handler = ExecutionIntentHandler(pipeline)
         intent_handler.register(bus)
@@ -186,6 +195,93 @@ def build_testnet_app(
         event_store=event_store,
         repository=repository,
         mode="testnet",
+        settings=settings,
+        env=env,
+        signal_store=signal_store,
+        forecast_store=forecast_store,
+        evaluation_ledger=evaluation_ledger,
+        data_market_mode=settings.data_market_mode,
+        data_dir=data_dir,
+    )
+
+
+def build_live_app(
+    *,
+    config_dir: str | Path = "config",
+    data_dir: str | Path = "data",
+    with_execution: bool = True,
+    env: EnvSettings | None = None,
+    settings: SigForgeSettings | None = None,
+) -> SigForgeApp:
+    """Mainnet execution — requires API keys and explicit live_trading capital guards."""
+    config_dir = Path(config_dir)
+    data_dir = Path(data_dir)
+    data_dir.mkdir(parents=True, exist_ok=True)
+
+    env = env or load_env_settings()
+    settings = settings or load_sigforge_settings(config_dir)
+    if with_execution and not env.is_configured:
+        raise ValueError(
+            "主网执行需要配置 BINANCE_API_KEY 与 BINANCE_API_SECRET（.env 或环境变量）"
+        )
+
+    center = ConfigCenter(config_dir)
+    limits = load_risk_limits(center)
+    event_store = SQLiteEventStore(data_dir / "sigforge_events.db")
+    bus = InProcessEventBus(store=event_store)
+
+    hub = MarketDataHub(bus=bus)
+    attach_cache(hub, settings, str(data_dir / "sigforge_market_cache.db"))
+    register_market_data_sources(hub, env, settings)
+
+    memory = _build_memory_store(settings, data_dir)
+    forecast_engine, research_engine, decision, evolution, _, metrics = _build_cognitive_stack(
+        bus, config_dir, memory=memory, settings=settings, data_dir=data_dir
+    )
+
+    pipeline = None
+    intent_handler = None
+    repository = None
+    if with_execution:
+        repository = Repository(data_dir / "sigforge.db")
+        exchange = BinanceExchange(
+            api_key=env.api_key,
+            api_secret=env.api_secret,
+            testnet=False,
+            market_type=settings.market_type,
+            exchange_id=settings.exchange,
+        )
+        pipeline = ExecutionPipeline(
+            exchange,
+            repository,
+            limits,
+            audit_dir=data_dir / "audit",
+            live_capital_min=Decimal(str(settings.live_capital_min_usdt)),
+            live_capital_max=Decimal(str(settings.live_capital_max_usdt)),
+            live_trading=True,
+        )
+        intent_handler = ExecutionIntentHandler(pipeline)
+        intent_handler.register(bus)
+
+    signal_store = SignalStore(data_dir / "sigforge_signals.db")
+    forecast_store = ForecastStore(data_dir / "sigforge_forecasts.db")
+    evaluation_ledger = EvaluationLedger(data_dir / "sigforge_evaluation.db")
+    _apply_forecast_weights(forecast_engine, forecast_store)
+
+    return SigForgeApp(
+        bus=bus,
+        hub=hub,
+        forecast_engine=forecast_engine,
+        research_engine=research_engine,
+        decision=decision,
+        pipeline=pipeline,
+        intent_handler=intent_handler,
+        evolution=evolution,
+        memory=memory,
+        metrics=metrics,
+        event_store=event_store,
+        repository=repository,
+        mode="live",
         settings=settings,
         env=env,
         signal_store=signal_store,
@@ -257,6 +353,7 @@ def _build_cognitive_stack(
         memory=memory,
         debate_llm_enabled=settings.evolution.debate_llm_enabled,
         schools_enabled=settings.evolution.schools_enabled,
+        config_dir=str(config_dir),
     )
     evolution = EvolutionService(bus=bus, memory=memory, config_dir=config_dir)
     evolution.register(bus)

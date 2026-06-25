@@ -14,14 +14,17 @@ class BinanceExchange:
         api_secret: str = "",
         testnet: bool = True,
         market_type: str = "spot",
+        exchange_id: str = "binance",
     ) -> None:
         self._market_type = market_type
+        self._exchange_id = exchange_id
         self._exchange = client if client is not None else self._build(api_key, api_secret, testnet)
 
     def _build(self, api_key: str, api_secret: str, testnet: bool):
-        from sigforge.core.exchange.ccxt_factory import create_binance_exchange
+        from sigforge.core.exchange.ccxt_factory import create_execution_exchange
 
-        return create_binance_exchange(
+        return create_execution_exchange(
+            exchange_id=self._exchange_id,
             api_key=api_key,
             api_secret=api_secret,
             testnet=testnet,
