@@ -44,7 +44,7 @@ class RiskAssessment(BaseModel):
 
 class TradeDecision(BaseModel):
     symbol: str
-    action: Literal["open_long", "open_short", "add", "reduce", "close", "hold"]
+    action: Literal["open_long", "open_short", "add", "reduce", "close", "reverse", "hold"]
     confidence: float = Field(ge=0.0, le=1.0)
     position_size: float = Field(ge=0.0, le=1.0, description="Fraction of equity")
     stop_loss_pct: float = Field(gt=0.0, le=0.10)

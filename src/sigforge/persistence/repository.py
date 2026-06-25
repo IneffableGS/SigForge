@@ -40,6 +40,17 @@ CREATE TABLE IF NOT EXISTS app_state (
     key TEXT PRIMARY KEY,
     value TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS execution_fills (
+    fill_id TEXT PRIMARY KEY,
+    symbol TEXT NOT NULL,
+    side TEXT NOT NULL,
+    amount TEXT NOT NULL,
+    price TEXT NOT NULL,
+    intent_type TEXT NOT NULL,
+    trace_id TEXT,
+    realized_pnl TEXT,
+    filled_at TEXT NOT NULL
+);
 """
 
 
@@ -167,6 +178,69 @@ class Repository:
                 "SELECT value FROM app_state WHERE key = ?", (key,)
             ).fetchone()
         return row["value"] if row else default
+
+    def record_fill(
+        self,
+        *,
+        fill_id: str,
+        symbol: str,
+        side: str,
+        amount: Decimal,
+        price: Decimal,
+        intent_type: str,
+        trace_id: str | None = None,
+        realized_pnl: Decimal | None = None,
+        filled_at: datetime | None = None,
+    ) -> None:
+        ts = (filled_at or datetime.now(timezone.utc)).isoformat()
+        with self._connect() as conn:
+            conn.execute(
+                """
+                INSERT OR REPLACE INTO execution_fills
+                (fill_id, symbol, side, amount, price, intent_type, trace_id, realized_pnl, filled_at)
+                VALUES (?,?,?,?,?,?,?,?,?)
+                """,
+                (
+                    fill_id,
+                    symbol,
+                    side,
+                    str(amount),
+                    str(price),
+                    intent_type,
+                    trace_id,
+                    str(realized_pnl) if realized_pnl is not None else None,
+                    ts,
+                ),
+            )
+
+    def list_fills(self, limit: int = 50) -> list[dict]:
+        with self._connect() as conn:
+            rows = conn.execute(
+                "SELECT * FROM execution_fills ORDER BY filled_at DESC LIMIT ?",
+                (limit,),
+            ).fetchall()
+        return [dict(row) for row in rows]
+
+    def pnl_summary(self) -> dict:
+        with self._connect() as conn:
+            open_count = conn.execute(
+                "SELECT COUNT(*) AS c FROM positions WHERE status = 'open'"
+            ).fetchone()["c"]
+            closed_count = conn.execute(
+                "SELECT COUNT(*) AS c FROM positions WHERE status = 'closed'"
+            ).fetchone()["c"]
+            fill_count = conn.execute("SELECT COUNT(*) AS c FROM execution_fills").fetchone()["c"]
+            pnl_rows = conn.execute(
+                "SELECT realized_pnl FROM execution_fills WHERE realized_pnl IS NOT NULL"
+            ).fetchall()
+        realized = sum(Decimal(r["realized_pnl"]) for r in pnl_rows if r["realized_pnl"])
+        return {
+            "open_positions": open_count,
+            "closed_positions": closed_count,
+            "total_fills": fill_count,
+            "realized_pnl_usdt": str(realized),
+            "recent_fills": self.list_fills(10),
+        }
 
     def _row_to_position(self, row: sqlite3.Row) -> Position:
         return Position(

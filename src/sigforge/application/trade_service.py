@@ -53,6 +53,9 @@ class TradeService:
         open_pos = self._app.pipeline.repo.get_open_position_for_symbol(symbol)
         resolved_has_position = (open_pos is not None) or has_position
         position_side = open_pos.side if open_pos else ("long" if has_position else None)
+        settings = self._app.settings
+        if settings and not dry_run and not auto_confirm:
+            auto_confirm = self._app.mode in list(settings.execution.auto_confirm_modes)
         result = await self._analyze.analyze(
             symbol,
             trace_id=trace_id,

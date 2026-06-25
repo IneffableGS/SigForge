@@ -168,6 +168,28 @@ class DecisionOrchestrator:
                 )
             )
 
+        memory_context = ""
+        if self._memory:
+            from sigforge.layer6_memory.schema import MemoryKind
+
+            docs = await self._memory.query(
+                MemoryKind.REFLECTION,
+                f"{symbol} {debate.bias} trading outcome",
+                k=3,
+            )
+            if not docs:
+                docs = await self._memory.recent(MemoryKind.SHORT, symbol, n=3)
+            if docs:
+                memory_context = " | ".join(d.text[:160] for d in docs)
+                chain.append(
+                    ReasoningStep(
+                        agent_id="memory",
+                        step="memory_recall",
+                        summary=memory_context[:240],
+                        confidence=0.55,
+                    )
+                )
+
         agent_votes = {
             r.agent_id: {"bias": r.bias, "confidence": r.confidence} for r in reports
         }
@@ -183,6 +205,7 @@ class DecisionOrchestrator:
             position_side=position_side,
             reasoning_chain=chain,
             dual_brain=dual_brain,
+            memory_context=memory_context,
         )
 
         if decision is None:

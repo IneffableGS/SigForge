@@ -23,12 +23,16 @@ class EvolutionService:
         *,
         config_dir: str = "config",
         optimizer_dry_run: bool = True,
+        optimizer_min_trades: int = 5,
     ) -> None:
         self._bus = bus
         self._memory = memory
         self._evaluator = TradeEvaluator()
         self._reflection = RuleBasedReflection()
-        self._optimizer = RegimeWeightOptimizer(config_dir=config_dir)
+        self._optimizer = RegimeWeightOptimizer(
+            config_dir=config_dir,
+            min_trades=optimizer_min_trades,
+        )
         self._optimizer_dry_run = optimizer_dry_run
         self._evaluations: list = []
 

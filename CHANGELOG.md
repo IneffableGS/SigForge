@@ -30,3 +30,19 @@
 ### P5 — 工程化
 - CLI 交易子命令（confirm / positions）
 - API 与 OMS 测试覆盖扩展
+
+## 0.6.1 (unreleased)
+
+### 12 项缺口修复
+- P1: ml-direction 无 artifact 时自动 bootstrap 训练
+- P2: CoinGecko + OKX OHLCV fallback；`data_proxy` 配置
+- P3: L6 memory 读回注入 L4 决策链
+- P4: `execution.auto_confirm_modes`（默认 paper 自动确认）
+- P5: L7 `optimizer_min_trades` + factory 传递 `optimizer_dry_run`
+- P6: Kronos/TimesFM 缺依赖时不注册（默认 disabled）
+- P7: PM `reverse` 决策 + Supervisor 映射
+- P8: Scenario 默认 `run_only_when_news: false`
+- P9: L1 OKX ccxt 行情源
+- P10: 成交记录 + `GET /pnl/summary` + Web 盈亏面板
+- P11: `event_market_enabled: true` 默认接入 analyze
+- P12: ARM 平台 memory 自动降级 fake embedding

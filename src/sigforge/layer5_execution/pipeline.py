@@ -84,7 +84,11 @@ class ExecutionPipeline:
         intent: TradeIntent,
         result: OrderResult,
         open_position,
+        *,
+        trace_id: str | None = None,
     ) -> None:
+        if result.success and result.fill_price and result.amount:
+            self._record_fill(intent, result, open_position, trace_id=trace_id)
         if not result.success:
             return
         if intent.intent_type == IntentType.CLOSE and open_position is not None:
@@ -102,6 +106,44 @@ class ExecutionPipeline:
             build_position_from_execution(intent, result, self.repo)
             return
         build_position_from_execution(intent, result, self.repo)
+
+    def _record_fill(
+        self,
+        intent: TradeIntent,
+        result: OrderResult,
+        open_position,
+        *,
+        trace_id: str | None = None,
+    ) -> None:
+        from sigforge.layer5_execution.position_ops import entry_side_for_intent, exit_side_for
+
+        if open_position and intent.intent_type in {IntentType.CLOSE, IntentType.FORCE_REDUCE, IntentType.REVERSE}:
+            side = exit_side_for(open_position)
+        else:
+            side = entry_side_for_intent(intent.intent_type, open_position) or "buy"
+
+        realized = None
+        if open_position and intent.intent_type in {
+            IntentType.CLOSE,
+            IntentType.FORCE_REDUCE,
+        }:
+            qty = result.amount or open_position.size
+            if open_position.side == "long":
+                realized = (result.fill_price - open_position.entry_price) * qty
+            else:
+                realized = (open_position.entry_price - result.fill_price) * qty
+
+        fill_id = result.order_id or result.client_order_id or f"fill-{intent.intent_id}"
+        self.repo.record_fill(
+            fill_id=str(fill_id),
+            symbol=intent.symbol,
+            side=side,
+            amount=result.amount or Decimal("0"),
+            price=result.fill_price,
+            intent_type=intent.intent_type.value,
+            trace_id=trace_id,
+            realized_pnl=realized,
+        )
 
     def propose(self, intent: TradeIntent, *, trace_id: str | None = None) -> ProposalResult:
         protector_report = self.run_protector()
@@ -121,7 +163,7 @@ class ExecutionPipeline:
         result = self.oms.execute_intent(intent, context, open_position=open_position)
         self.audit.log_execution(None, result, trace_id=trace_id)
         if result.success:
-            self._after_execution(intent, result, open_position)
+            self._after_execution(intent, result, open_position, trace_id=trace_id)
         return ProposalResult(intent, None, True, [], auto_result=result, message=result.message)
 
     def confirm_and_execute(
@@ -138,7 +180,7 @@ class ExecutionPipeline:
         )
         self.audit.log_execution(approval_id, result, trace_id=trace_id)
         if result.success:
-            self._after_execution(intent, result, open_position)
+            self._after_execution(intent, result, open_position, trace_id=trace_id)
         return result
 
     def reject(self, approval_id: str, reason: str = "用户拒绝", *, trace_id: str | None = None) -> None:

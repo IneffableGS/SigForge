@@ -18,7 +18,8 @@ from sigforge.layer1_data.sources.fred_macro import EnhancedMacroSource
 from sigforge.layer1_data.sources.funding import CcxtFundingSource
 from sigforge.layer1_data.sources.news import ArchivingNewsSource, RssNewsSource, StaticNewsSource
 from sigforge.layer1_data.sources.onchain import build_free_onchain_stack
-from sigforge.layer1_data.sources.ohlcv import CcxtOHLCVSource
+from sigforge.layer1_data.sources.ohlcv import CcxtExchangeOHLCVSource, CcxtOHLCVSource
+from sigforge.layer1_data.sources.coingecko import CoinGeckoOHLCVSource
 from sigforge.layer1_data.sources.open_interest import CcxtOpenInterestSource
 from sigforge.layer1_data.sources.public_binance import (
     PublicBinanceFuturesAggTradesSource,
@@ -122,6 +123,9 @@ def _binance_ohlcv_fallback_sources(
     sources.append(PublicBinanceOHLCVSource())
     for market_type in include_ccxt:
         sources.append(_mainnet_ccxt_ohlcv(market_type))
+    sources.append(CcxtExchangeOHLCVSource("okx", market_type="spot"))
+    sources.append(CcxtExchangeOHLCVSource("okx", market_type="future"))
+    sources.append(CoinGeckoOHLCVSource())
     return sources
 
 

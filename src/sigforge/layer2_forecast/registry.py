@@ -11,7 +11,7 @@ from sigforge.layer2_forecast.models.heuristic import HeuristicForecastModel
 from sigforge.layer2_forecast.models.kronos import KronosForecastModel
 from sigforge.layer2_forecast.models.macro import MacroTimesFmModel
 from sigforge.layer2_forecast.models.structural import StructuralForecastModel
-from sigforge.layer2_forecast.training.artifact import artifact_path_for
+from sigforge.layer2_forecast.optional_deps import kronos_deps_available, timesfm_deps_available
 
 
 def _prepare_kronos_path(env: ProviderEnvSettings | None = None) -> None:
@@ -35,9 +35,10 @@ def register_forecast_models(
         elif model_id == "structural":
             engine.register(StructuralForecastModel())
         elif model_id in {"macro-timesfm", "timesfm", "macro"}:
-            engine.register(MacroTimesFmModel())
+            if settings.timesfm.enabled and timesfm_deps_available():
+                engine.register(MacroTimesFmModel())
         elif model_id in {"kronos-small", "kronos"}:
-            if settings.kronos.enabled:
+            if settings.kronos.enabled and kronos_deps_available():
                 engine.register(
                     KronosForecastModel(
                         model_name=settings.kronos.model_name,

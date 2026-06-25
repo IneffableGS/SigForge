@@ -133,6 +133,9 @@ def build_testnet_app(
 
     env = env or load_env_settings()
     settings = settings or load_sigforge_settings(config_dir)
+    from sigforge.core.config.proxy import apply_data_proxy
+
+    apply_data_proxy(settings)
     if with_execution and not env.is_configured:
         raise ValueError(
             "Testnet 执行需要配置 BINANCE_API_KEY 与 BINANCE_API_SECRET（.env 或环境变量）"
@@ -220,6 +223,9 @@ def build_live_app(
 
     env = env or load_env_settings()
     settings = settings or load_sigforge_settings(config_dir)
+    from sigforge.core.config.proxy import apply_data_proxy
+
+    apply_data_proxy(settings)
     if with_execution and not env.is_configured:
         raise ValueError(
             "主网执行需要配置 BINANCE_API_KEY 与 BINANCE_API_SECRET（.env 或环境变量）"
@@ -296,8 +302,11 @@ def _build_memory_store(settings: SigForgeSettings, data_dir: Path) -> MemorySto
     import os
 
     from sigforge.layer6_memory.embedding import resolve_embedding_client
+    from sigforge.layer6_memory.platform import prefer_fake_embedding_on_arm
 
     mem_cfg = settings.memory
+    if prefer_fake_embedding_on_arm() and mem_cfg.embedding_backend == "auto":
+        mem_cfg = mem_cfg.model_copy(update={"embedding_backend": "fake"})
     api_key = os.getenv("OPENAI_API_KEY", "") or os.getenv("LLM_API_KEY", "")
     resolved = resolve_embedding_client(mem_cfg, openai_api_key=api_key)
     if resolved.warning:
@@ -338,6 +347,12 @@ def _build_cognitive_stack(
     data_dir: Path | None = None,
 ):
     settings = settings or load_sigforge_settings(config_dir)
+    from sigforge.core.config.proxy import apply_data_proxy
+
+    apply_data_proxy(settings)
+    from sigforge.layer2_forecast.training.bootstrap import ensure_ml_artifacts
+
+    ensure_ml_artifacts(settings)
     metrics = Metrics()
     forecast_engine = ForecastEngine(bus=bus, metrics=metrics)
     register_forecast_models(
@@ -355,7 +370,13 @@ def _build_cognitive_stack(
         schools_enabled=settings.evolution.schools_enabled,
         config_dir=str(config_dir),
     )
-    evolution = EvolutionService(bus=bus, memory=memory, config_dir=config_dir)
+    evolution = EvolutionService(
+        bus=bus,
+        memory=memory,
+        config_dir=config_dir,
+        optimizer_dry_run=settings.evolution.optimizer_dry_run,
+        optimizer_min_trades=settings.evolution.optimizer_min_trades,
+    )
     evolution.register(bus)
     return forecast_engine, research_engine, decision, evolution, memory, metrics
 
@@ -382,6 +403,9 @@ def build_paper_app(
     data_dir.mkdir(parents=True, exist_ok=True)
 
     settings = settings or load_sigforge_settings(config_dir)
+    from sigforge.core.config.proxy import apply_data_proxy
+
+    apply_data_proxy(settings)
     center = ConfigCenter(config_dir)
     limits = load_risk_limits(center)
     event_store = SQLiteEventStore(data_dir / "sigforge_events.db")

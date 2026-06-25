@@ -32,16 +32,16 @@ def test_pm_closes_short_on_bullish_score():
         weights={"ranging": {"technical": 0.5, "flow": 0.2, "macro": 0.15, "sentiment": 0.15}}
     )
     reports = [
-        AnalystReport(agent_id="technical", bias="long", confidence=0.9, thesis="up"),
-        AnalystReport(agent_id="flow", bias="long", confidence=0.8, thesis="flow"),
-        AnalystReport(agent_id="macro", bias="long", confidence=0.7, thesis="macro"),
-        AnalystReport(agent_id="sentiment", bias="long", confidence=0.8, thesis="sent"),
+        AnalystReport(agent_id="technical", bias="long", confidence=0.55, thesis="up"),
+        AnalystReport(agent_id="flow", bias="long", confidence=0.5, thesis="flow"),
+        AnalystReport(agent_id="macro", bias="neutral", confidence=0.4, thesis="macro"),
+        AnalystReport(agent_id="sentiment", bias="long", confidence=0.5, thesis="sent"),
     ]
     decision = pm.decide(
         "BTC/USDT",
         MarketSnapshot(symbol="BTC/USDT", ohlcv=_bars()),
         reports,
-        _debate(),
+        _debate("neutral"),
         RiskAssessment(approved=True, risk_score=0.2, notes=[]),
         "ranging",
         has_position=True,
@@ -56,16 +56,16 @@ def test_pm_closes_long_on_bearish_score():
         weights={"ranging": {"technical": 0.5, "flow": 0.2, "macro": 0.15, "sentiment": 0.15}}
     )
     reports = [
-        AnalystReport(agent_id="technical", bias="short", confidence=0.9, thesis="down"),
-        AnalystReport(agent_id="flow", bias="short", confidence=0.8, thesis="flow"),
-        AnalystReport(agent_id="macro", bias="short", confidence=0.7, thesis="macro"),
-        AnalystReport(agent_id="sentiment", bias="short", confidence=0.8, thesis="sent"),
+        AnalystReport(agent_id="technical", bias="short", confidence=0.55, thesis="down"),
+        AnalystReport(agent_id="flow", bias="short", confidence=0.5, thesis="flow"),
+        AnalystReport(agent_id="macro", bias="neutral", confidence=0.4, thesis="macro"),
+        AnalystReport(agent_id="sentiment", bias="short", confidence=0.5, thesis="sent"),
     ]
     decision = pm.decide(
         "BTC/USDT",
         MarketSnapshot(symbol="BTC/USDT", ohlcv=_bars()),
         reports,
-        _debate("short"),
+        _debate("neutral"),
         RiskAssessment(approved=True, risk_score=0.2, notes=[]),
         "ranging",
         has_position=True,

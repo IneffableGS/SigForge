@@ -69,9 +69,19 @@ class PortfolioManagerAgent:
         position_side: str | None = None,
         reasoning_chain: list[ReasoningStep] | None = None,
         dual_brain: dict | None = None,
+        memory_context: str = "",
     ) -> TradeDecision | None:
         chain = list(reasoning_chain or [])
         sl_pct, tp_pct = self._dynamic_stops(snapshot)
+        if memory_context:
+            chain.append(
+                ReasoningStep(
+                    agent_id=self.agent_id,
+                    step="memory_context",
+                    summary=memory_context[:200],
+                    confidence=0.5,
+                )
+            )
         if not risk.approved:
             return TradeDecision(
                 symbol=symbol,
@@ -91,6 +101,7 @@ class PortfolioManagerAgent:
             weighted_score += BIAS_SCORE[report.bias] * weight * report.confidence
 
         threshold = 0.12
+        reverse_threshold = threshold * 1.8
         if not has_position:
             if weighted_score > threshold:
                 action = "open_long"
@@ -108,7 +119,9 @@ class PortfolioManagerAgent:
                     reasoning_chain=chain,
                 )
         elif position_side == "short":
-            if weighted_score > threshold * 0.5:
+            if weighted_score > reverse_threshold and debate.bias == "long":
+                action = "reverse"
+            elif weighted_score > threshold * 0.5:
                 action = "close"
             elif weighted_score > threshold * 0.25:
                 action = "reduce"
@@ -128,6 +141,8 @@ class PortfolioManagerAgent:
         else:
             if weighted_score > threshold:
                 action = "add"
+            elif weighted_score < -reverse_threshold and debate.bias == "short":
+                action = "reverse"
             elif weighted_score < -threshold * 0.5:
                 action = "close"
             elif weighted_score < -threshold * 0.25:

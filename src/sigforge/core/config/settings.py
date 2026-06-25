@@ -20,7 +20,7 @@ class NewsForecastSettings(BaseModel):
 
 
 class KronosForecastSettings(BaseModel):
-    enabled: bool = True
+    enabled: bool = False
     model_name: str = "NeoQuasar/Kronos-small"
     tokenizer_name: str = "NeoQuasar/Kronos-Tokenizer-base"
     device: str = "cpu"
@@ -30,7 +30,7 @@ class KronosForecastSettings(BaseModel):
 
 
 class TimesFmSettings(BaseModel):
-    enabled: bool = True
+    enabled: bool = False
     repo_id: str = "google/timesfm-2.5-200m-pytorch"
     max_context: int = 1024
     max_horizon: int = 256
@@ -75,7 +75,19 @@ class PredictionSettings(BaseModel):
     joint_training_enabled: bool = True
     feature_store_enabled: bool = True
     feature_store_dir: str = "data/feature_store"
+    bootstrap_if_missing: bool = True
     retrain: RetrainScheduleSettings = Field(default_factory=RetrainScheduleSettings)
+
+
+class ExecutionSettings(BaseModel):
+    auto_confirm_modes: list[Literal["paper", "testnet", "live"]] = Field(
+        default_factory=lambda: ["paper"]
+    )
+
+
+class DataProxySettings(BaseModel):
+    http_proxy: str = ""
+    https_proxy: str = ""
 
 
 class MemorySettings(BaseModel):
@@ -114,7 +126,7 @@ class ForecastSettings(BaseModel):
         ]
     )
     regime_router_enabled: bool = True
-    event_market_enabled: bool = False
+    event_market_enabled: bool = True
     kronos: KronosForecastSettings = Field(default_factory=KronosForecastSettings)
     timesfm: TimesFmSettings = Field(default_factory=TimesFmSettings)
     timegpt: TimeGPTSettings = Field(default_factory=TimeGPTSettings)
@@ -143,7 +155,7 @@ class ScenarioSettings(BaseModel):
     enabled: bool = True
     max_agents: int = 24
     simulation_rounds: int = 3
-    run_only_when_news: bool = True
+    run_only_when_news: bool = False
     llm_model: str = "gpt-4o-mini"
     extract_entities: bool = True
 
@@ -153,6 +165,7 @@ class EvolutionSettings(BaseModel):
     debate_llm_enabled: bool = False
     schools_enabled: bool = False
     optimizer_dry_run: bool = True
+    optimizer_min_trades: int = Field(default=5, ge=1, le=100)
     finrl: FinRLSettings = Field(default_factory=FinRLSettings)
 
 
@@ -177,6 +190,8 @@ class SigForgeSettings(BaseModel):
     scenario: ScenarioSettings = Field(default_factory=ScenarioSettings)
     evolution: EvolutionSettings = Field(default_factory=EvolutionSettings)
     memory: MemorySettings = Field(default_factory=MemorySettings)
+    execution: ExecutionSettings = Field(default_factory=ExecutionSettings)
+    data_proxy: DataProxySettings = Field(default_factory=DataProxySettings)
     alerts: AlertSettings = Field(default_factory=AlertSettings)
     ui: UiSettings = Field(default_factory=UiSettings)
 

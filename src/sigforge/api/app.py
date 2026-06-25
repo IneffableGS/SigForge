@@ -381,6 +381,18 @@ def create_app(
             raise HTTPException(status_code=400, detail=str(exc)) from exc
         return {"ok": True}
 
+    @app.get("/pnl/summary")
+    async def pnl_summary() -> dict[str, Any]:
+        sf = app.state.sf
+        if sf.pipeline is None:
+            return {"error": "execution pipeline not configured"}
+        summary = sf.pipeline.repo.pnl_summary()
+        try:
+            summary["balance_usdt"] = str(sf.pipeline.exchange.fetch_balance_usdt())
+        except Exception:  # noqa: BLE001
+            summary["balance_usdt"] = None
+        return summary
+
     @app.post("/brief")
     async def brief(body: BriefRequest) -> PlainTextResponse:
         _rebuild(body.mode, execution=False)

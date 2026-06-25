@@ -16,6 +16,7 @@ _ACTION_TO_INTENT = {
     "add": IntentType.ADD,
     "close": IntentType.CLOSE,
     "reduce": IntentType.FORCE_REDUCE,
+    "reverse": IntentType.REVERSE,
     "hold": None,
 }
 

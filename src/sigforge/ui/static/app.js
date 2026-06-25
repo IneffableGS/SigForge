@@ -103,6 +103,22 @@
     }
   }
 
+  async function loadPnl() {
+    try {
+      const data = await api("/pnl/summary");
+      if (data.error) {
+        el("pnl-summary").textContent = data.error;
+        return;
+      }
+      el("pnl-summary").innerHTML = `
+        <div class="metric-row"><span>余额</span><span>${data.balance_usdt ?? "—"} USDT</span></div>
+        <div class="metric-row"><span>已实现盈亏</span><span>${data.realized_pnl_usdt ?? "0"} USDT</span></div>
+        <div class="metric-row"><span>持仓/已平</span><span>${data.open_positions}/${data.closed_positions}</span></div>`;
+    } catch {
+      el("pnl-summary").textContent = "—";
+    }
+  }
+
   async function loadPositions() {
     const data = await api("/positions");
     const rows = data.positions || [];
@@ -255,10 +271,14 @@
       el("panel-error").hidden = false;
       el("panel-error").textContent = String(err.message || err);
     }));
-    el("btn-refresh-pos").addEventListener("click", () => loadPositions().catch(() => {}));
+    el("btn-refresh-pos").addEventListener("click", () => {
+      loadPositions().catch(() => {});
+      loadPnl().catch(() => {});
+    });
 
     await refreshAll();
     await loadPositions();
+    await loadPnl();
   }
 
   init().catch((err) => {

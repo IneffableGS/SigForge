@@ -62,3 +62,46 @@ class CcxtOHLCVSource:
             }
             for row in raw
         ]
+
+
+class CcxtExchangeOHLCVSource:
+    """Fetch OHLCV via ccxt for any supported exchange (e.g. okx)."""
+
+    data_kind = DataKind.OHLCV
+
+    def __init__(
+        self,
+        exchange_id: str = "okx",
+        *,
+        market_type: str = "spot",
+        testnet: bool = False,
+    ) -> None:
+        from sigforge.core.exchange.ccxt_factory import create_execution_exchange
+
+        self.source_id = f"ccxt_{exchange_id}_{market_type}_ohlcv"
+        self._exchange = create_execution_exchange(
+            exchange_id=exchange_id,
+            testnet=testnet,
+            market_type=market_type,  # type: ignore[arg-type]
+        )
+
+    async def fetch(self, query: DataQuery) -> list[dict[str, Any]]:
+        timeframe = query.timeframe or "1h"
+        raw = await asyncio.to_thread(
+            self._exchange.fetch_ohlcv,
+            query.symbol,
+            timeframe,
+            None,
+            query.limit,
+        )
+        return [
+            {
+                "timestamp": row[0],
+                "open": row[1],
+                "high": row[2],
+                "low": row[3],
+                "close": row[4],
+                "volume": row[5],
+            }
+            for row in raw
+        ]

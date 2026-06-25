@@ -60,14 +60,14 @@ forecast:
     - macro-timesfm
     - kronos-small
   kronos:
-    enabled: true
+    enabled: false
     model_name: NeoQuasar/Kronos-small
     tokenizer_name: NeoQuasar/Kronos-Tokenizer-base
     device: cpu
     max_context: 512
     auto_clone: true
   timesfm:
-    enabled: true
+    enabled: false
     repo_id: google/timesfm-2.5-200m-pytorch
     max_context: 1024
     max_horizon: 256
@@ -77,10 +77,11 @@ forecast:
   news:
     llm_enabled: true
   regime_router_enabled: true
-  event_market_enabled: false
+  event_market_enabled: true
   prediction:
     enabled: true
     artifact_dir: data/models
+    bootstrap_if_missing: true
     backend: lightgbm
     min_train_samples: 60
     feature_set: extended
@@ -108,7 +109,7 @@ scenario:
   enabled: true
   max_agents: 24
   simulation_rounds: 3
-  run_only_when_news: true
+  run_only_when_news: false
   llm_model: gpt-4o-mini
   extract_entities: true
 
@@ -117,6 +118,7 @@ evolution:
   debate_llm_enabled: false
   schools_enabled: false
   optimizer_dry_run: true
+  optimizer_min_trades: 5
   finrl:
     enabled: true
     device: auto
@@ -130,6 +132,14 @@ memory:
   embedding_backend: auto
   embedding_model: text-embedding-3-small
   local_embedding_model: BAAI/bge-m3
+
+execution:
+  auto_confirm_modes:
+    - paper
+
+data_proxy:
+  http_proxy: ""
+  https_proxy: ""
 
 alerts:
   enabled: true
