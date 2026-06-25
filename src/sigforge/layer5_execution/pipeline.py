@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from datetime import datetime, timezone
 from decimal import Decimal
 from pathlib import Path
 
@@ -8,7 +9,9 @@ from sigforge.audit.logger import AuditLogger
 from sigforge.contracts.execution import OrderResult, PendingApproval, RiskContext
 from sigforge.contracts.intent import IntentType, TradeIntent
 from sigforge.layer5_execution.approval import ApprovalManager
+from sigforge.layer5_execution.bridge.store import SignalBridge
 from sigforge.layer5_execution.exchange.base import ExchangeClient
+from sigforge.layer5_execution.fallback.controller import FallbackDecision, NativeFallbackController
 from sigforge.layer5_execution.oms import OrderManagementSystem
 from sigforge.layer5_execution.position_ops import REDUCE_FRACTION
 from sigforge.layer5_execution.position_service import build_position_from_execution
@@ -41,10 +44,20 @@ class ExecutionPipeline:
         live_capital_min: Decimal | None = None,
         live_capital_max: Decimal | None = None,
         live_trading: bool = False,
+        execution_backend: str = "paper",
+        signal_bridge: SignalBridge | None = None,
+        expected_edge_bps: float = 0.0,
+        native_fallback: NativeFallbackController | None = None,
+        data_dir: str | Path = "data",
     ) -> None:
         self.exchange = exchange
         self.repo = repository
         self._live_trading = live_trading
+        self.execution_backend = execution_backend
+        self.signal_bridge = signal_bridge
+        self.expected_edge_bps = expected_edge_bps
+        self.native_fallback = native_fallback
+        self.data_dir = Path(data_dir)
         self.store = ExecutionStore(repository, approval_timeout_sec=limits.approval_timeout_sec)
         self.risk_engine = RiskEngine(
             limits,
@@ -54,7 +67,23 @@ class ExecutionPipeline:
         self.oms = OrderManagementSystem(exchange, self.risk_engine)
         self.approval_manager = ApprovalManager(self.store)
         self.audit = AuditLogger(audit_dir)
-        self.protector = Protector(exchange, repository)
+        self.protector = Protector(
+            exchange,
+            repository,
+            signal_bridge=signal_bridge,
+            execution_backend=execution_backend,
+            resolve_engine_target=self._protector_engine_target,
+        )
+
+    def _protector_engine_target(self) -> str:
+        from sigforge.layer5_execution.bridge.schema import EngineTarget
+
+        if not self._uses_freqtrade_bridge():
+            return EngineTarget.NATIVE
+        fallback = self._evaluate_fallback()
+        if fallback.should_fallback:
+            return EngineTarget.NATIVE
+        return EngineTarget.FREQTRADE
 
     def run_protector(self) -> dict:
         return self.protector.run_once()
@@ -78,6 +107,172 @@ class ExecutionPipeline:
 
     def _open_position_for(self, intent: TradeIntent):
         return self.repo.get_open_position_for_symbol(intent.symbol)
+
+    def _uses_freqtrade_bridge(self) -> bool:
+        return self.execution_backend == "freqtrade" and self.signal_bridge is not None
+
+    def _bridge_pending_stats(self) -> tuple[int, float]:
+        if self.signal_bridge is None:
+            return 0, 0.0
+        pending = self.signal_bridge.list_pending(engine_target="freqtrade")
+        if not pending:
+            return 0, 0.0
+        now = datetime.now(timezone.utc)
+        oldest_age = 0.0
+        for row in pending:
+            created_raw = row.get("created_at")
+            if not created_raw:
+                continue
+            try:
+                created = datetime.fromisoformat(str(created_raw))
+                if created.tzinfo is None:
+                    created = created.replace(tzinfo=timezone.utc)
+                age = (now - created.astimezone(timezone.utc)).total_seconds()
+                oldest_age = max(oldest_age, age)
+            except ValueError:
+                continue
+        return len(pending), oldest_age
+
+    def _evaluate_fallback(self) -> FallbackDecision:
+        if self.native_fallback is None or not self._uses_freqtrade_bridge():
+            return FallbackDecision(False, "", False)
+        from sigforge.application.freqtrade_worker import get_heartbeat_path
+
+        self.native_fallback.sync_heartbeat_file(get_heartbeat_path(self.data_dir))
+        pending_count, oldest_age = self._bridge_pending_stats()
+        decision = self.native_fallback.evaluate(
+            pending_count=pending_count,
+            oldest_pending_age_sec=oldest_age,
+        )
+        if decision.should_fallback and self.native_fallback.consume_notification():
+            self.audit.log_alert(
+                "native_fallback_active",
+                {
+                    "reason": decision.reason,
+                    "allow_open": decision.allow_open,
+                    "pending_count": pending_count,
+                    "oldest_pending_age_sec": oldest_age,
+                    "execution_engine": "native_fallback",
+                },
+            )
+        return decision
+
+    def _route_execution(
+        self,
+        intent: TradeIntent,
+        context: RiskContext,
+        *,
+        trace_id: str | None = None,
+        approval_id: str | None = None,
+        confirm_price: Decimal | None = None,
+    ) -> OrderResult:
+        fallback = self._evaluate_fallback()
+        if self._uses_freqtrade_bridge() and fallback.should_fallback:
+            if not self.native_fallback or not self.native_fallback.allow_intent(
+                intent.intent_type.value, fallback
+            ):
+                return OrderResult(
+                    success=False,
+                    message=f"native fallback active (close-only): rejected {intent.intent_type.value}",
+                )
+            open_position = self._open_position_for(intent)
+            result = self.oms.execute_intent(
+                intent,
+                context,
+                confirm_price=confirm_price,
+                open_position=open_position,
+            )
+            self.audit.log_execution(approval_id, result, trace_id=trace_id)
+            if result.success:
+                self._after_execution(intent, result, open_position, trace_id=trace_id)
+            return result
+        if self._uses_freqtrade_bridge():
+            result = self._queue_freqtrade_intent(intent, trace_id=trace_id)
+            self.audit.log_execution(approval_id, result, trace_id=trace_id)
+            return result
+        open_position = self._open_position_for(intent)
+        result = self.oms.execute_intent(
+            intent,
+            context,
+            confirm_price=confirm_price,
+            open_position=open_position,
+        )
+        self.audit.log_execution(approval_id, result, trace_id=trace_id)
+        if result.success:
+            self._after_execution(intent, result, open_position, trace_id=trace_id)
+        return result
+
+    @staticmethod
+    def _bridge_side(intent: TradeIntent) -> str:
+        if intent.intent_type in {IntentType.OPEN_LONG, IntentType.ADD}:
+            return "long"
+        if intent.intent_type == IntentType.OPEN_SHORT:
+            return "short"
+        return "neutral"
+
+    def _capture_benchmark_prices(self) -> dict[str, float]:
+        out: dict[str, float] = {}
+        for symbol in ("BTC/USDT", "ETH/USDT"):
+            try:
+                out[symbol] = float(self.exchange.fetch_ticker_price(symbol))
+            except Exception:  # noqa: BLE001
+                continue
+        return out
+
+    def _intent_to_bridge(
+        self,
+        intent: TradeIntent,
+        *,
+        trace_id: str | None,
+        expected_edge_bps: float,
+        regime: str = "",
+    ) -> int:
+        size_pct = float(intent.entry.size_pct_equity) if intent.entry else 0.0
+        stop_loss_pct = float(intent.exit.stop_loss_pct) if intent.exit else None
+        take_profit_pct = float(intent.exit.take_profit_pct) if intent.exit else None
+        signal_price = float(self.exchange.fetch_ticker_price(intent.symbol))
+        return self.signal_bridge.insert_intent(  # type: ignore[union-attr]
+            trace_id=trace_id or intent.intent_id,
+            symbol=intent.symbol,
+            intent_type=intent.intent_type.value,
+            side=self._bridge_side(intent),
+            size_pct_equity=size_pct,
+            stop_loss_pct=stop_loss_pct,
+            take_profit_pct=take_profit_pct,
+            confidence=intent.confidence,
+            regime=regime,
+            expected_edge_bps=expected_edge_bps,
+            engine_target="freqtrade",
+            metadata={
+                "agent_votes": intent.agent_votes,
+                "thesis_summary": intent.thesis_summary,
+                "signal_price": signal_price,
+                "benchmark_prices_at_signal": self._capture_benchmark_prices(),
+            },
+        )
+
+    @staticmethod
+    def _freqtrade_queued_result(intent: TradeIntent) -> OrderResult:
+        return OrderResult(
+            success=True,
+            message="queued for freqtrade",
+            client_order_id=intent.intent_id,
+        )
+
+    def _queue_freqtrade_intent(
+        self,
+        intent: TradeIntent,
+        *,
+        trace_id: str | None,
+        regime: str = "",
+    ) -> OrderResult:
+        self._intent_to_bridge(
+            intent,
+            trace_id=trace_id,
+            expected_edge_bps=self.expected_edge_bps,
+            regime=regime,
+        )
+        return self._freqtrade_queued_result(intent)
 
     def _after_execution(
         self,
@@ -159,11 +354,7 @@ class ExecutionPipeline:
             if protector_report.get("force_reduced") or protector_report.get("closed_positions"):
                 msg += "（Protector 已处理持仓保护）"
             return ProposalResult(intent, approval, True, [], message=msg)
-        open_position = self._open_position_for(intent)
-        result = self.oms.execute_intent(intent, context, open_position=open_position)
-        self.audit.log_execution(None, result, trace_id=trace_id)
-        if result.success:
-            self._after_execution(intent, result, open_position, trace_id=trace_id)
+        result = self._route_execution(intent, context, trace_id=trace_id)
         return ProposalResult(intent, None, True, [], auto_result=result, message=result.message)
 
     def confirm_and_execute(
@@ -173,15 +364,16 @@ class ExecutionPipeline:
         approval = self.approval_manager.confirm(approval_id)
         intent = approval.intent
         context = self._context(intent)
-        confirm_price = self.exchange.fetch_ticker_price(intent.symbol)
-        open_position = self._open_position_for(intent)
-        result = self.oms.execute_intent(
-            intent, context, confirm_price=confirm_price, open_position=open_position
+        confirm_price = None
+        if not self._uses_freqtrade_bridge():
+            confirm_price = self.exchange.fetch_ticker_price(intent.symbol)
+        return self._route_execution(
+            intent,
+            context,
+            trace_id=trace_id,
+            approval_id=approval_id,
+            confirm_price=confirm_price,
         )
-        self.audit.log_execution(approval_id, result, trace_id=trace_id)
-        if result.success:
-            self._after_execution(intent, result, open_position, trace_id=trace_id)
-        return result
 
     def reject(self, approval_id: str, reason: str = "用户拒绝", *, trace_id: str | None = None) -> None:
         self.approval_manager.reject(approval_id)

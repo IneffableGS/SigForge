@@ -39,6 +39,7 @@ finrl = ["gymnasium>=0.29", "stable-baselines3>=2.3", "torch>=2.0"]
 api = ["fastapi>=0.110", "uvicorn[standard]>=0.27"]
 dashboard = ["textual>=0.47.0"]
 news = ["feedparser>=6.0"]
+freqtrade = ["freqtrade>=2024.1"]
 
 [project.scripts]
 sig-forge = "sigforge.cli:main"

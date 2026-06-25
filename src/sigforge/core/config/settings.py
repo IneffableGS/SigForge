@@ -79,10 +79,39 @@ class PredictionSettings(BaseModel):
     retrain: RetrainScheduleSettings = Field(default_factory=RetrainScheduleSettings)
 
 
+class AlphaSettings(BaseModel):
+    enabled: bool = True
+    min_edge_bps: float = Field(default=8.0, ge=0)
+    decay_window_days: int = Field(default=30, ge=7, le=365)
+    decay_halt_threshold: float = Field(default=-0.05)
+    decay_metric: Literal["hit_rate", "ic"] = "ic"
+    benchmark: Literal["btc_buy_hold", "eth_buy_hold", "zero"] = "btc_buy_hold"
+
+
+class ExecutionFreqtradeSettings(BaseModel):
+    enabled: bool = True
+    config_path: str = "freqtrade/user_data/config/sigforge_live.json"
+    strategy: str = "SigForgeSignalStrategy"
+    signal_bridge: str = "data/sigforge_signals.db"
+    heartbeat_sec: int = 30
+    process: Literal["managed", "external"] = "managed"
+
+
+class NativeFallbackSettings(BaseModel):
+    enabled: bool = True
+    allow_open: bool = False
+    heartbeat_timeout_sec: int = 60
+    max_pending_age_sec: int = 120
+    max_failures_15min: int = 3
+
+
 class ExecutionSettings(BaseModel):
+    backend: Literal["paper", "native", "freqtrade"] = "paper"
     auto_confirm_modes: list[Literal["paper", "testnet", "live"]] = Field(
         default_factory=lambda: ["paper"]
     )
+    freqtrade: ExecutionFreqtradeSettings = Field(default_factory=ExecutionFreqtradeSettings)
+    native_fallback: NativeFallbackSettings = Field(default_factory=NativeFallbackSettings)
 
 
 class DataProxySettings(BaseModel):
@@ -214,6 +243,7 @@ class SigForgeSettings(BaseModel):
     evolution: EvolutionSettings = Field(default_factory=EvolutionSettings)
     layer_health: LayerHealthSettings = Field(default_factory=LayerHealthSettings)
     memory: MemorySettings = Field(default_factory=MemorySettings)
+    alpha: AlphaSettings = Field(default_factory=AlphaSettings)
     execution: ExecutionSettings = Field(default_factory=ExecutionSettings)
     data_proxy: DataProxySettings = Field(default_factory=DataProxySettings)
     alerts: AlertSettings = Field(default_factory=AlertSettings)

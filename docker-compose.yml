@@ -10,6 +10,31 @@ services:
     volumes:
       - ./config:/app/config
       - ./data:/app/data
+      - ./freqtrade/user_data/strategies:/app/freqtrade/user_data/strategies:ro
     command: >
       sh -c "pip install -e '.[dev,api,news,prediction]' &&
              sig-forge serve --host 0.0.0.0 --port 8000"
+
+  freqtrade:
+    image: freqtradeorg/freqtrade:stable
+    profiles:
+      - freqtrade
+    restart: unless-stopped
+    volumes:
+      - ./freqtrade/user_data:/freqtrade/user_data
+      - ./data:/freqtrade/data
+    environment:
+      - FREQTRADE__EXCHANGE__KEY=${BINANCE_API_KEY:-}
+      - FREQTRADE__EXCHANGE__SECRET=${BINANCE_API_SECRET:-}
+    command: >
+      trade
+      --config /freqtrade/user_data/config/sigforge_testnet.docker.json
+      --strategy-path /freqtrade/user_data/strategies
+    depends_on:
+      - sigforge
+
+# Testnet stack (SigForge + Freqtrade):
+#   docker compose --profile freqtrade up --build
+#
+# SigForge only:
+#   docker compose up sigforge --build

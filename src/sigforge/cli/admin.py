@@ -64,6 +64,24 @@ def register_admin_parsers(parent, *, legacy: bool = False) -> None:
     leaderboard.add_argument("--regime", default=None)
     leaderboard.add_argument("--paper", action="store_true")
 
+    alpha_report = _add("alpha-report", help=f"{prefix}Alpha OS metrics report")
+    alpha_report.add_argument("--json", action="store_true")
+
+    execution_gap = _add("execution-gap", help=f"{prefix}Execution gap detail (FT vs expected fill)")
+    if execution_gap is not None:
+        execution_gap.add_argument("--json", action="store_true")
+        execution_gap.add_argument("--limit", type=int, default=50)
+
+    alpha_optimize = _add("alpha-optimize", help=f"{prefix}Propose/apply regime weights from live_alpha")
+    if alpha_optimize is not None:
+        alpha_optimize.add_argument("--apply", action="store_true", help="Write weights (requires optimizer_dry_run=false)")
+        alpha_optimize.add_argument("--json", action="store_true")
+
+    fill_ingest = _add("fill-ingest", help=f"{prefix}Ingest Freqtrade bridge fills into ledger")
+    if fill_ingest is not None:
+        fill_ingest.add_argument("--paper", action="store_true")
+        fill_ingest.add_argument("--json", action="store_true")
+
     doctor = _add("doctor", help=f"{prefix}Testnet API & data connectivity")
     doctor.add_argument("--testnet", action="store_true", default=True)
     doctor.add_argument("symbol", default="BTC/USDT", nargs="?")
@@ -115,6 +133,18 @@ def register_admin_parsers(parent, *, legacy: bool = False) -> None:
     freqtrade.add_argument("--paper", action="store_true")
     freqtrade.add_argument("--out", default="data/freqtrade_signal.json")
 
+    ft_backtest = _add("freqtrade-backtest", help=f"{prefix}Run or print Freqtrade backtest command")
+    if ft_backtest is not None:
+        ft_backtest.add_argument("--config", default=None)
+        ft_backtest.add_argument("--timerange", default=None)
+
+    ft_health = _add("freqtrade-health", help=f"{prefix}SignalBridge queue depth + process mode")
+
+    ft_start = _add("freqtrade-start", help=f"{prefix}Print freqtrade trade start command")
+    if ft_start is not None:
+        ft_start.add_argument("--testnet", action="store_true")
+        ft_start.add_argument("--live", action="store_true")
+
     finrl = _add("finrl-experiment", help=f"{prefix}Gated FinRL position-sizing experiment")
     finrl.add_argument("--paper", action="store_true")
     finrl.add_argument("--json", action="store_true")
@@ -138,10 +168,24 @@ def dispatch_admin(args) -> int:
         return asyncio.run(forecast_cli.cmd_forecast_retrain_scheduler(args))
     if cmd == "leaderboard":
         return asyncio.run(cmd_leaderboard(args))
+    if cmd == "alpha-report":
+        return cmd_alpha_report(args)
+    if cmd == "execution-gap":
+        return cmd_execution_gap(args)
+    if cmd == "alpha-optimize":
+        return asyncio.run(cmd_alpha_optimize(args))
+    if cmd == "fill-ingest":
+        return asyncio.run(cmd_fill_ingest(args))
     if cmd == "doctor":
         return asyncio.run(cmd_doctor(args))
     if cmd == "freqtrade-export":
         return asyncio.run(cmd_freqtrade_export(args))
+    if cmd == "freqtrade-backtest":
+        return cmd_freqtrade_backtest(args)
+    if cmd == "freqtrade-health":
+        return cmd_freqtrade_health(args)
+    if cmd == "freqtrade-start":
+        return cmd_freqtrade_start(args)
     if cmd == "finrl-experiment":
         return asyncio.run(cmd_finrl_experiment(args))
     return 1
@@ -151,6 +195,8 @@ def dispatch_legacy(command: str, args) -> int | None:
     """Top-level aliases for `sig-forge admin ...` commands (backward compatible)."""
     if command == "leaderboard":
         return asyncio.run(cmd_leaderboard(args))
+    if command == "alpha-report":
+        return cmd_alpha_report(args)
     if command == "doctor":
         return asyncio.run(cmd_doctor(args))
     if command == "freqtrade-export":
@@ -169,6 +215,83 @@ async def cmd_leaderboard(args) -> int:
         return 1
     lb = AgentLeaderboard(app.signal_store.db_path)
     print(lb.render_markdown(args.regime))
+    return 0
+
+
+def cmd_alpha_report(args) -> int:
+    import asyncio
+
+    from sigforge.layer7_evolution.alpha.api_helpers import build_full_alpha_report
+    from sigforge.layer7_evolution.alpha.report import render_json, render_text
+
+    app = analysis_app()
+    report = asyncio.run(build_full_alpha_report(app))
+    if report is None:
+        print("evaluation ledger not configured")
+        return 1
+    if args.json:
+        print(render_json(report))
+    else:
+        print(render_text(report))
+    return 0
+
+
+def cmd_execution_gap(args) -> int:
+    from sigforge.layer7_evolution.alpha.execution_gap import (
+        build_execution_gap_report,
+        render_execution_gap_json,
+        render_execution_gap_text,
+    )
+
+    app = analysis_app()
+    if app.evaluation_ledger is None:
+        print("evaluation ledger not configured")
+        return 1
+    report = build_execution_gap_report(app.evaluation_ledger, limit=args.limit)
+    if args.json:
+        print(render_execution_gap_json(report))
+    else:
+        print(render_execution_gap_text(report))
+    return 0
+
+
+async def cmd_alpha_optimize(args) -> int:
+    from sigforge.application.factory import build_app
+    from sigforge.layer7_evolution.alpha.optimizer_run import run_alpha_optimize
+
+    app = build_app("paper", with_execution=False)
+    patch = await run_alpha_optimize(app, apply=args.apply)
+    payload = patch.model_dump(mode="json")
+    if args.json:
+        print(json.dumps(payload, ensure_ascii=False, indent=2))
+    else:
+        print(patch.message)
+        if patch.adjustments:
+            print(f"  regime={patch.regime}  dry_run={patch.dry_run}")
+            for agent_id, delta in patch.adjustments.items():
+                print(f"    {agent_id}: {delta:+.4f}")
+    return 0 if patch.adjustments or "不足" not in patch.message else 1
+
+
+async def cmd_fill_ingest(args) -> int:
+    from sigforge.application.factory import build_app, build_fill_ingest_service
+
+    mode = mode_from_args(args)
+    app = build_app(mode, with_execution=True)
+    svc = build_fill_ingest_service(app)
+    if svc is None:
+        print("fill ingest requires execution.backend=freqtrade and evaluation ledger")
+        return 1
+    results = await svc.ingest_pending_async()
+    if args.json:
+        print(json.dumps({"ingested": len(results), "results": results}, ensure_ascii=False, indent=2))
+    else:
+        print(f"fill-ingest: processed={len(results)}")
+        for row in results:
+            print(
+                f"  fill_id={row['fill_id']} trace={row['trace_id']} "
+                f"status={row['status']} alpha_bps={row.get('alpha_bps')}"
+            )
     return 0
 
 
@@ -450,6 +573,51 @@ async def cmd_doctor(args) -> int:
             if sec := report.get("secrets"):
                 _print_secrets_block(sec)
     return 0 if ok else 1
+
+
+def cmd_freqtrade_backtest(args) -> int:
+    from sigforge.application.freqtrade_worker import run_freqtrade_backtest
+
+    return run_freqtrade_backtest(
+        config=getattr(args, "config", None),
+        timerange=getattr(args, "timerange", None),
+    )
+
+
+def cmd_freqtrade_health(args) -> int:
+    from sigforge.application.freqtrade_worker import bridge_health
+    from sigforge.core.config.settings import load_sigforge_settings
+
+    settings = load_sigforge_settings()
+    report = bridge_health(settings=settings)
+    print(f"bridge_path={report['bridge_path']}")
+    print(f"bridge_exists={report['bridge_exists']}")
+    print(f"pending_count={report['pending_count']}")
+    if report.get("process_mode"):
+        print(f"process_mode={report['process_mode']}")
+    if report.get("external_process"):
+        print("note: execution.freqtrade.process=external — manage Freqtrade process yourself")
+    if error := report.get("error"):
+        print(f"error={error}")
+        return 1
+    return 0 if report.get("ok") else 1
+
+
+def cmd_freqtrade_start(args) -> int:
+    from sigforge.application.freqtrade_worker import format_freqtrade_start_command
+    from sigforge.core.config.settings import load_sigforge_settings
+
+    settings = load_sigforge_settings()
+    testnet = getattr(args, "testnet", False)
+    live = getattr(args, "live", False)
+    if testnet and live:
+        print("choose one of --testnet or --live")
+        return 1
+    mode = "testnet" if testnet else "live"
+    cmd = format_freqtrade_start_command(settings, testnet=testnet)
+    print(f"# Run from repo root ({mode}):")
+    print(cmd)
+    return 0
 
 
 async def cmd_freqtrade_export(args) -> int:

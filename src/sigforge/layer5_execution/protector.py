@@ -1,9 +1,13 @@
 from __future__ import annotations
 
+from collections.abc import Callable
 from decimal import Decimal
 
 from sigforge.contracts.position import Position
+from sigforge.layer5_execution.bridge.schema import EngineTarget
+from sigforge.layer5_execution.bridge.store import SignalBridge
 from sigforge.layer5_execution.exchange.base import ExchangeClient
+from sigforge.layer5_execution.position_ops import REDUCE_FRACTION
 from sigforge.persistence.repository import Repository
 
 
@@ -25,10 +29,41 @@ class Protector:
         exchange: ExchangeClient,
         repository: Repository,
         liquidation_warn_pct: float = 0.05,
+        *,
+        signal_bridge: SignalBridge | None = None,
+        execution_backend: str = "native",
+        resolve_engine_target: Callable[[], str] | None = None,
     ) -> None:
         self.exchange = exchange
         self.repo = repository
         self.liquidation_warn_pct = Decimal(str(liquidation_warn_pct))
+        self.signal_bridge = signal_bridge
+        self.execution_backend = execution_backend
+        self._resolve_engine_target = resolve_engine_target
+
+    def _uses_bridge_monitoring(self) -> bool:
+        return self.execution_backend == "freqtrade" and self.signal_bridge is not None
+
+    def _engine_target(self) -> str:
+        if self._resolve_engine_target is not None:
+            return self._resolve_engine_target()
+        return EngineTarget.FREQTRADE
+
+    def _insert_bridge_force_reduce(self, position: Position, *, reason: str) -> None:
+        if self.signal_bridge is None:
+            return
+        self.signal_bridge.insert_intent(
+            trace_id=f"protector-{position.position_id}",
+            symbol=position.symbol,
+            intent_type="force_reduce",
+            side=position.side,
+            size_pct_equity=float(REDUCE_FRACTION),
+            confidence=1.0,
+            regime="protector",
+            expected_edge_bps=0.0,
+            engine_target=self._engine_target(),
+            metadata={"reason": reason, "position_id": position.position_id},
+        )
 
     def run_once(self) -> dict:
         report = _empty_report()
@@ -75,6 +110,10 @@ class Protector:
         )
         if not danger:
             return False
+        if self._uses_bridge_monitoring() and self._engine_target() == EngineTarget.FREQTRADE:
+            self._insert_bridge_force_reduce(position, reason="liquidation_proximity")
+            report["force_reduced"].append(position.position_id)
+            return True
         self._cancel_protection(position)
         exit_side = "sell" if position.side == "long" else "buy"
         try:
@@ -104,6 +143,10 @@ class Protector:
             ) and not self.exchange.order_is_filled(position.stop_loss_order_id, position.symbol)
         if not needs:
             return
+        if self._uses_bridge_monitoring():
+            self._insert_bridge_force_reduce(position, reason="orphan_sl")
+            report["force_reduced"].append(position.position_id)
+            return
         exit_side = "sell" if position.side == "long" else "buy"
         order = self.exchange.create_stop_loss(
             position.symbol, exit_side, position.size, position.stop_loss_price
@@ -123,6 +166,8 @@ class Protector:
             ) and not self.exchange.order_is_filled(tp_id, position.symbol)
         if not needs:
             return
+        if self._uses_bridge_monitoring():
+            return
         exit_side = "sell" if position.side == "long" else "buy"
         order = self.exchange.create_take_profit(
             position.symbol, exit_side, position.size, position.take_profit_price
@@ -132,7 +177,7 @@ class Protector:
         report["replenished_tp"].append(position.position_id)
 
     def _update_trailing(self, position: Position, report: dict) -> None:
-        if not position.trailing_pct:
+        if not position.trailing_pct or self._uses_bridge_monitoring():
             return
         price = self.exchange.fetch_ticker_price(position.symbol)
         anchor = position.trailing_anchor or position.entry_price

@@ -72,6 +72,7 @@ class DecisionOrchestrator:
         has_position: bool = False,
         position_side: str | None = None,
         publish: bool = True,
+        publish_intent: bool = True,
     ) -> tuple[DecisionState, TradeIntent | None]:
         trace = trace_id or new_trace_id()
         chain: list[ReasoningStep] = []
@@ -249,7 +250,7 @@ class DecisionOrchestrator:
                 agent_votes=agent_votes,
                 dissent=[n for n in risk.notes if "未批准" in n or "抑制" in n],
             )
-            if intent and publish and self._bus:
+            if intent and publish and publish_intent and self._bus:
                 await self._bus.publish(
                     Event(
                         event_type=EventType.TRADE_INTENT,

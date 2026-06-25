@@ -1,6 +1,6 @@
 # SigForge
 
-**Crypto Analysis OS** — 左脑时序预测、右脑叙事研究、多 Agent 合议决策，可选门控执行。
+**Crypto Alpha OS** — 分析 + alpha 闭环 + Freqtrade live 执行；左脑时序预测、右脑叙事研究、多 Agent 合议决策。
 
 **Data policy (Option A):** `analyze` / `brief` / `forecast-walkforward` 始终使用 **mainnet** 行情；`trade --testnet` 仅影响下单执行。
 
@@ -28,6 +28,52 @@ sig-forge analyze BTC/USDT              # 决策仪表盘（L1→L4，不执行�
 sig-forge forecast-walkforward BTC/USDT # L2 预测历史滚动评估
 sig-forge trade BTC/USDT --confirm      # 分析 + L5 门控执行
 ```
+
+## Alpha OS & Live Execution
+
+研究 → 纸面 → testnet/live 的 alpha 闭环：
+
+| 阶段 | 做什么 | 命令 |
+|------|--------|------|
+| **research** | 策略与预测质量评估 | `sig-forge pnl-backtest BTC/USDT` · `sig-forge forecast-walkforward BTC/USDT` |
+| **paper** | 信号与 outcome 闭环 | `sig-forge analyze BTC/USDT` · `sig-forge admin outcomes` |
+| **testnet/live** | Freqtrade 执行 + fill 回灌 | 见下方 |
+
+Testnet / live 流程：
+
+```powershell
+# 1. config/sigforge.yaml → execution.backend: freqtrade
+# 2. 安装 Freqtrade（见 config/integrations.yaml）
+pip install freqtrade
+
+# 3. 启动 FT worker（CLI 打印命令，在项目根执行）
+sig-forge admin freqtrade-start --testnet   # 或 --live
+
+# 4. 回灌成交到 Evolution ledger
+sig-forge admin fill-ingest
+
+# 5. 查看 alpha 分层指标
+sig-forge admin alpha-report
+sig-forge admin alpha-report --json
+```
+
+相关 admin 命令：
+
+```powershell
+sig-forge admin alpha-report              # research / signal / live alpha 汇总
+sig-forge admin execution-gap             # FT vs expected fill 明细（p50/p95）
+sig-forge admin alpha-optimize            # 预览 regime 权重调整（需 live_alpha 样本）
+sig-forge admin alpha-optimize --apply    # 写入权重（需 optimizer_dry_run: false）
+sig-forge admin fill-ingest               # SignalBridge fill → ledger
+sig-forge admin freqtrade-backtest        # 包装 freqtrade backtesting
+sig-forge admin freqtrade-health          # bridge 队列深度 + 进程模式
+sig-forge admin freqtrade-start --testnet # 打印 FT 启动命令
+sig-forge admin freqtrade-export BTC/USDT # 导出单次信号 JSON（调试）
+```
+
+**紧急 native fallback：** 当 `execution.backend=freqtrade` 且 FT 心跳超时、信号积压或 15 分钟内连续失败时，L5 自动切到 native CCXT 执行。默认 `native_fallback.allow_open=false`，**仅允许平仓类 intent**（close / stop_loss / take_profit 等），新开仓会被拒绝并写入 audit。详见 `config/sigforge.yaml` → `execution.native_fallback`。
+
+Freqtrade 集成细节：`docs/freqtrade/setup.md`
 
 ## Prediction Engine（L2）
 
@@ -75,7 +121,7 @@ HTTP API 扩展：`POST /forecast/train` · `POST /forecast/walkforward` · `GET
 
 ## 运维工具
 
-`sig-forge admin doctor` · `admin doctor --secrets` · `admin doctor --news-feeds` · `admin forecast-eval` · `admin backtest` · `admin leaderboard` · …
+`sig-forge admin doctor` · `admin doctor --secrets` · `admin doctor --news-feeds` · `admin forecast-eval` · `admin backtest` · `admin leaderboard` · `admin alpha-report` · `admin fill-ingest` · `admin freqtrade-health` · …
 
 ## Install
 
@@ -91,10 +137,14 @@ copy .env.example .env
 ## Docker
 
 ```powershell
-docker compose up --build
+# 仅 SigForge
+docker compose up sigforge --build
+
+# SigForge + Freqtrade testnet（共享 ./data SignalBridge）
+docker compose --profile freqtrade up --build
 ```
 
-API 默认 `http://localhost:8000`，数据卷挂载 `./data`。
+API 默认 `http://localhost:8000/ui/`，Web 仪表盘含 **Alpha OS** 面板（live α / excess vs BTC / execution gap）。
 
 ## 更多 CLI
 
@@ -151,6 +201,19 @@ memory:
 
 evolution:
   schools_enabled: false   # true → L4 技术分析师切换为 Livermore 学派
+
+alpha:
+  enabled: true
+  min_edge_bps: 8          # signal gate 最小 edge
+
+execution:
+  backend: paper           # paper | native | freqtrade
+  freqtrade:
+    signal_bridge: data/sigforge_signals.db
+    strategy: SigForgeSignalStrategy
+  native_fallback:
+    enabled: true
+    allow_open: false      # fallback 时禁止新开仓
 ```
 
 ## Architecture

@@ -167,3 +167,15 @@ main {
   color: var(--red);
   font-size: 0.85rem;
 }
+
+#alpha-panel {
+  border-bottom: 1px solid var(--border);
+  padding-bottom: 0.75rem;
+  margin-bottom: 0.75rem;
+}
+
+.muted {
+  font-size: 0.75rem;
+  color: var(--muted);
+  margin: 0.35rem 0 0;
+}

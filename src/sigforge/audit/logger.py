@@ -64,3 +64,6 @@ class AuditLogger:
 
     def log_protector(self, report: dict, trace_id: str | None = None) -> None:
         self._write("protector", report, trace_id)
+
+    def log_alert(self, alert_type: str, payload: dict, trace_id: str | None = None) -> None:
+        self._write("alert", {"alert_type": alert_type, **payload}, trace_id)

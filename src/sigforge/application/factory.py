@@ -50,12 +50,17 @@ from sigforge.layer4_decision.orchestrator import DecisionOrchestrator
 from sigforge.layer4_decision.reports.builder import ReportBuilder
 from sigforge.layer5_execution.exchange.binance import BinanceExchange
 from sigforge.layer5_execution.exchange.fake import FakeExchange
+from sigforge.layer5_execution.bridge.store import SignalBridge
+from sigforge.layer5_execution.bridge.fill_ingest import FillIngestService
+from sigforge.layer5_execution.fallback.controller import NativeFallbackController
 from sigforge.layer5_execution.pipeline import ExecutionPipeline
 from sigforge.layer5_execution.risk.limits import load_risk_limits
 from sigforge.layer6_memory.chroma_store import ChromaMemoryStore, InMemoryMemoryStore
 from sigforge.layer6_memory.store import MemoryStore
 
 logger = logging.getLogger(__name__)
+from sigforge.layer7_evolution.alpha.gate import AlphaGate, compute_expected_edge_bps
+from sigforge.layer7_evolution.alpha.decay import AlphaDecayMonitor
 from sigforge.layer7_evolution.service import EvolutionService
 from sigforge.layer7_evolution.ledger import EvaluationLedger
 from sigforge.persistence.event_store import SQLiteEventStore
@@ -85,8 +90,80 @@ class SigForgeApp:
     signal_store: SignalStore | None = None
     forecast_store: ForecastStore | None = None
     evaluation_ledger: EvaluationLedger | None = None
+    alpha_gate: AlphaGate | None = None
     data_market_mode: str = "mainnet"
     data_dir: Path = Path("data")
+
+
+def _resolve_signal_bridge_path(settings: SigForgeSettings, data_dir: Path) -> Path:
+    bridge_path = Path(settings.execution.freqtrade.signal_bridge)
+    if not bridge_path.is_absolute():
+        bridge_path = data_dir / bridge_path
+    return bridge_path
+
+
+def build_fill_ingest_service(app: SigForgeApp) -> FillIngestService | None:
+    if app.evaluation_ledger is None or app.settings is None:
+        return None
+    if app.settings.execution.backend != "freqtrade":
+        return None
+    bridge_path = _resolve_signal_bridge_path(app.settings, app.data_dir)
+    bridge = SignalBridge(bridge_path)
+    return FillIngestService(
+        bridge,
+        app.evaluation_ledger,
+        bus=app.bus,
+        repository=app.repository,
+    )
+
+
+def _build_alpha_gate(
+    settings: SigForgeSettings,
+    signal_store: SignalStore | None = None,
+) -> AlphaGate:
+    decay_monitor = None
+    if signal_store is not None and settings.alpha.enabled:
+        decay_monitor = AlphaDecayMonitor(
+            signal_store,
+            window_days=settings.alpha.decay_window_days,
+            metric=settings.alpha.decay_metric,
+        )
+    return AlphaGate(settings.alpha, decay_monitor=decay_monitor)
+
+
+def _build_execution_pipeline(
+    exchange,
+    repository: Repository,
+    limits,
+    settings: SigForgeSettings,
+    *,
+    audit_dir: Path,
+    live_capital_min: Decimal | None = None,
+    live_capital_max: Decimal | None = None,
+    live_trading: bool = False,
+    data_dir: Path | None = None,
+) -> ExecutionPipeline:
+    execution_backend = settings.execution.backend
+    signal_bridge: SignalBridge | None = None
+    native_fallback: NativeFallbackController | None = None
+    bridge_dir = data_dir or audit_dir.parent
+    if execution_backend == "freqtrade":
+        signal_bridge = SignalBridge(_resolve_signal_bridge_path(settings, bridge_dir))
+        if settings.execution.native_fallback.enabled:
+            native_fallback = NativeFallbackController(settings.execution.native_fallback)
+    return ExecutionPipeline(
+        exchange,
+        repository,
+        limits,
+        audit_dir=audit_dir,
+        live_capital_min=live_capital_min,
+        live_capital_max=live_capital_max,
+        live_trading=live_trading,
+        execution_backend=execution_backend,
+        signal_bridge=signal_bridge,
+        native_fallback=native_fallback,
+        data_dir=bridge_dir,
+    )
 
 
 def build_app(
@@ -167,14 +244,16 @@ def build_testnet_app(
             market_type=settings.market_type,
             exchange_id=settings.exchange,
         )
-        pipeline = ExecutionPipeline(
+        pipeline = _build_execution_pipeline(
             exchange,
             repository,
             limits,
+            settings,
             audit_dir=data_dir / "audit",
             live_capital_min=Decimal(str(settings.live_capital_min_usdt)),
             live_capital_max=Decimal(str(settings.live_capital_max_usdt)),
             live_trading=False,
+            data_dir=data_dir,
         )
         intent_handler = ExecutionIntentHandler(pipeline)
         intent_handler.register(bus)
@@ -203,6 +282,7 @@ def build_testnet_app(
         signal_store=signal_store,
         forecast_store=forecast_store,
         evaluation_ledger=evaluation_ledger,
+        alpha_gate=_build_alpha_gate(settings, signal_store),
         data_market_mode=settings.data_market_mode,
         data_dir=data_dir,
     )
@@ -257,14 +337,16 @@ def build_live_app(
             market_type=settings.market_type,
             exchange_id=settings.exchange,
         )
-        pipeline = ExecutionPipeline(
+        pipeline = _build_execution_pipeline(
             exchange,
             repository,
             limits,
+            settings,
             audit_dir=data_dir / "audit",
             live_capital_min=Decimal(str(settings.live_capital_min_usdt)),
             live_capital_max=Decimal(str(settings.live_capital_max_usdt)),
             live_trading=True,
+            data_dir=data_dir,
         )
         intent_handler = ExecutionIntentHandler(pipeline)
         intent_handler.register(bus)
@@ -293,6 +375,7 @@ def build_live_app(
         signal_store=signal_store,
         forecast_store=forecast_store,
         evaluation_ledger=evaluation_ledger,
+        alpha_gate=_build_alpha_gate(settings, signal_store),
         data_market_mode=settings.data_market_mode,
         data_dir=data_dir,
     )
@@ -456,11 +539,13 @@ def build_paper_app(
             prices=prices or {symbol: Decimal(str(bars[-1]["close"]))},
         )
         repository = Repository(data_dir / "sigforge.db")
-        pipeline = ExecutionPipeline(
+        pipeline = _build_execution_pipeline(
             ex,
             repository,
             limits,
+            settings,
             audit_dir=data_dir / "audit",
+            data_dir=data_dir,
         )
         intent_handler = ExecutionIntentHandler(pipeline)
         intent_handler.register(bus)
@@ -483,6 +568,7 @@ def build_paper_app(
         signal_store=signal_store,
         forecast_store=forecast_store,
         evaluation_ledger=evaluation_ledger,
+        alpha_gate=_build_alpha_gate(settings, signal_store),
         data_market_mode=settings.data_market_mode,
         data_dir=data_dir,
     )
@@ -509,6 +595,19 @@ def _default_uptrend_bars() -> list[dict]:
 class AnalyzeService:
     def __init__(self, app: SigForgeApp) -> None:
         self._app = app
+
+    async def _publish_trade_intent(self, trace_id: str, intent) -> None:
+        from sigforge.core.events.base import Event
+        from sigforge.core.events.catalog import EventType
+
+        await self._app.bus.publish(
+            Event(
+                event_type=EventType.TRADE_INTENT,
+                trace_id=trace_id,
+                source="layer4_decision.supervisor",
+                payload=intent.model_dump(mode="json"),
+            )
+        )
 
     def _should_enrich_derivatives(self) -> bool:
         pred = self._app.settings.forecast.prediction if self._app.settings else None
@@ -683,7 +782,43 @@ class AnalyzeService:
             has_position=has_position,
             position_side=position_side,
             publish=True,
+            publish_intent=self._app.intent_handler is None,
         )
+
+        if intent is not None and self._app.intent_handler is not None:
+            expected_edge_bps = compute_expected_edge_bps(
+                forecast.direction_prob if forecast else None,
+                confidence=forecast.confidence if forecast else None,
+            )
+            regime = state.get("regime", regime_hint) or ""
+            gate = self._app.alpha_gate
+            if gate is not None:
+                gate_result = gate.allow(
+                    expected_edge_bps=expected_edge_bps,
+                    regime=regime,
+                    symbol=symbol,
+                )
+                if gate_result.allowed:
+                    if self._app.pipeline is not None:
+                        self._app.pipeline.expected_edge_bps = expected_edge_bps
+                    await self._publish_trade_intent(trace, intent)
+                elif self._app.evaluation_ledger is not None:
+                    self._app.evaluation_ledger.append(
+                        trace_id=trace,
+                        symbol=symbol,
+                        kind="signal_alpha",
+                        regime=regime,
+                        payload={
+                            "status": "rejected",
+                            "reason": gate_result.reason,
+                            "expected_edge_bps": expected_edge_bps,
+                        },
+                    )
+            else:
+                if self._app.pipeline is not None:
+                    self._app.pipeline.expected_edge_bps = expected_edge_bps
+                await self._publish_trade_intent(trace, intent)
+
         layer_health_report = None
         if lh_cfg and lh_cfg.enabled:
             from sigforge.application.layer_health import (

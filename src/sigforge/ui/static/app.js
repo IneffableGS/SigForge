@@ -103,6 +103,43 @@
     }
   }
 
+  async function loadAlpha() {
+    try {
+      const report = await api("/alpha/report");
+      if (report.error) {
+        el("alpha-summary").textContent = report.error;
+        return;
+      }
+      const layers = report.layers || {};
+      const live = layers.live_alpha || {};
+      const signal = layers.signal_alpha || {};
+      const bench = report.benchmark || {};
+      const decay = (report.decay_snapshots || [])[0];
+      el("alpha-summary").innerHTML = `
+        <div class="metric-row"><span>Live α</span><span>${fmtBps(live.mean_alpha_bps)} (${live.count || 0})</span></div>
+        <div class="metric-row"><span>Signal</span><span>${signal.count || 0} rejected=${signal.rejected_count || 0}</span></div>
+        <div class="metric-row"><span>Excess vs BTC</span><span>${fmtBps(bench.excess_alpha_bps)}</span></div>
+        <div class="metric-row"><span>Decay (${decay?.metric || "—"})</span><span>${decay ? decay.decay.toFixed(3) : "—"}</span></div>`;
+      const gap = await api("/alpha/execution-gap?limit=5");
+      if (gap.error) {
+        el("alpha-gap").textContent = gap.error;
+        return;
+      }
+      el("alpha-gap").innerHTML = `
+        <div class="metric-row"><span>Gap p50</span><span>${fmtBps(gap.p50_gap_bps)}</span></div>
+        <div class="metric-row"><span>Gap mean</span><span>${fmtBps(gap.mean_gap_bps)}</span></div>
+        <p class="muted">samples=${gap.count || 0}</p>`;
+    } catch {
+      el("alpha-summary").textContent = "—";
+      el("alpha-gap").textContent = "—";
+    }
+  }
+
+  function fmtBps(v) {
+    if (v == null || Number.isNaN(v)) return "n/a";
+    return `${Number(v).toFixed(1)} bps`;
+  }
+
   async function loadPnl() {
     try {
       const data = await api("/pnl/summary");
@@ -279,6 +316,7 @@
     await refreshAll();
     await loadPositions();
     await loadPnl();
+    await loadAlpha();
   }
 
   init().catch((err) => {

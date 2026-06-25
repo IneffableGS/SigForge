@@ -1,0 +1,105 @@
+from datetime import datetime, timedelta, timezone
+from decimal import Decimal
+
+import pytest
+
+from sigforge.contracts.intent import EntrySpec, ExitSpec, IntentType, TradeIntent
+from sigforge.layer5_execution.bridge.store import SignalBridge
+from sigforge.layer5_execution.exchange.fake import FakeExchange
+from sigforge.layer5_execution.pipeline import ExecutionPipeline
+from sigforge.layer5_execution.risk.limits import RiskLimits
+from sigforge.persistence.repository import Repository
+
+
+def _limits():
+    return RiskLimits(
+        max_position_pct=0.08,
+        max_risk_per_trade_pct=0.015,
+        max_daily_loss_pct=0.03,
+        max_open_positions=3,
+        approval_timeout_sec=90,
+        price_drift_pct=0.005,
+        max_leverage=3,
+        liquidation_buffer_pct=0.2,
+    )
+
+
+def _intent(intent_type=IntentType.OPEN_LONG):
+    return TradeIntent(
+        intent_id="i1",
+        symbol="BTC/USDT",
+        intent_type=intent_type,
+        confidence=0.8,
+        entry=EntrySpec(type="market", size_pct_equity=Decimal("0.05")),
+        exit=ExitSpec(stop_loss_pct=Decimal("0.02"), take_profit_pct=Decimal("0.06")),
+        valid_until=datetime.now(timezone.utc) + timedelta(hours=1),
+        agent_votes={"a1": {"bias": "long"}},
+        dissent=[],
+        thesis_summary="bridge test",
+    )
+
+
+def _freqtrade_pipeline(tmp_path):
+    ex = FakeExchange(balance=Decimal("300"), prices={"BTC/USDT": Decimal("100")})
+    repo = Repository(tmp_path / "qf.db")
+    bridge = SignalBridge(tmp_path / "s.db")
+    pipe = ExecutionPipeline(
+        ex,
+        repo,
+        _limits(),
+        audit_dir=tmp_path / "audit",
+        execution_backend="freqtrade",
+        signal_bridge=bridge,
+    )
+    return pipe, ex, repo, bridge
+
+
+def test_pipeline_freqtrade_queues_bridge_without_oms_execute(tmp_path, monkeypatch):
+    pipe, _ex, _repo, bridge = _freqtrade_pipeline(tmp_path)
+
+    def _boom(*args, **kwargs):
+        raise AssertionError("oms.execute_intent should not be called")
+
+    monkeypatch.setattr(pipe.oms, "execute_intent", _boom)
+    monkeypatch.setattr(
+        "sigforge.layer5_execution.pipeline.requires_approval",
+        lambda _intent_type: False,
+    )
+
+    result = pipe.propose(_intent(), trace_id="tr-bridge-1")
+
+    assert result.risk_passed is True
+    assert result.approval is None
+    assert result.auto_result is not None
+    assert result.auto_result.success is True
+    assert "queued for freqtrade" in result.auto_result.message
+    pending = bridge.list_pending()
+    assert len(pending) == 1
+    assert pending[0]["intent_type"] == "open_long"
+    assert pending[0]["side"] == "long"
+    assert pending[0]["trace_id"] == "tr-bridge-1"
+    assert pending[0]["engine_target"] == "freqtrade"
+    assert pending[0]["size_pct_equity"] == pytest.approx(0.05)
+    assert pending[0]["metadata"]["thesis_summary"] == "bridge test"
+
+
+def test_pipeline_freqtrade_confirm_queues_bridge(tmp_path, monkeypatch):
+    pipe, _ex, _repo, bridge = _freqtrade_pipeline(tmp_path)
+
+    def _boom(*args, **kwargs):
+        raise AssertionError("oms.execute_intent should not be called")
+
+    monkeypatch.setattr(pipe.oms, "execute_intent", _boom)
+
+    proposal = pipe.propose(_intent())
+    assert proposal.approval is not None
+    assert bridge.list_pending() == []
+
+    order = pipe.confirm_and_execute(proposal.approval.approval_id, trace_id="tr-confirm")
+
+    assert order.success is True
+    assert "queued for freqtrade" in order.message
+    pending = bridge.list_pending()
+    assert len(pending) == 1
+    assert pending[0]["trace_id"] == "tr-confirm"
+    assert pending[0]["intent_type"] == "open_long"

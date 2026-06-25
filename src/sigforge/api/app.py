@@ -121,8 +121,9 @@ def create_app(
     @asynccontextmanager
     async def lifespan(app: FastAPI):
         watch_task: asyncio.Task | None = None
-        alerts = sf.settings.alerts
-        if watch_loop and alerts.enabled and alerts.run_on_serve:
+        fill_task: asyncio.Task | None = None
+        alerts = sf.settings.alerts if sf.settings else None
+        if watch_loop and alerts and alerts.enabled and alerts.run_on_serve:
             from sigforge.application.alerts.watch_service import run_alert_watch_loop
 
             watch_task = asyncio.create_task(run_alert_watch_loop(sf))
@@ -130,11 +131,38 @@ def create_app(
                 "serve: background alert watch enabled (every %s min)",
                 alerts.poll_interval_sec // 60,
             )
+        if (
+            sf.settings
+            and sf.settings.execution.backend == "freqtrade"
+            and sf.evaluation_ledger is not None
+        ):
+            from sigforge.application.factory import build_fill_ingest_service
+
+            async def run_fill_ingest_loop() -> None:
+                svc = build_fill_ingest_service(sf)
+                if svc is None:
+                    return
+                interval = sf.settings.execution.freqtrade.heartbeat_sec
+                while True:
+                    try:
+                        results = await svc.ingest_pending_async()
+                        if results:
+                            logger.info("serve: fill-ingest processed %s fills", len(results))
+                    except Exception:
+                        logger.exception("serve: fill-ingest tick failed")
+                    await asyncio.sleep(interval)
+
+            fill_task = asyncio.create_task(run_fill_ingest_loop())
+            logger.info(
+                "serve: background fill ingest enabled (every %ss)",
+                sf.settings.execution.freqtrade.heartbeat_sec,
+            )
         yield
-        if watch_task is not None:
-            watch_task.cancel()
-            with suppress(asyncio.CancelledError):
-                await watch_task
+        for task in (watch_task, fill_task):
+            if task is not None:
+                task.cancel()
+                with suppress(asyncio.CancelledError):
+                    await task
 
     app = FastAPI(title="SigForge API", version=__version__, lifespan=lifespan)
     app.state.sf = sf
@@ -524,7 +552,20 @@ def create_app(
 
         svc = LedgerSyncService(sf.evaluation_ledger, sf.forecast_store)
         synced = svc.sync_evaluated_forecasts(limit=limit)
-        return {"synced": synced, "ledger_count": sf.evaluation_ledger.count()}
+        fill_ingested = 0
+        fill_results: list[dict] = []
+        from sigforge.application.factory import build_fill_ingest_service
+
+        fill_svc = build_fill_ingest_service(sf)
+        if fill_svc is not None:
+            fill_results = await fill_svc.ingest_pending_async()
+            fill_ingested = len(fill_results)
+        return {
+            "synced": synced,
+            "fill_ingested": fill_ingested,
+            "fill_results": fill_results,
+            "ledger_count": sf.evaluation_ledger.count(),
+        }
 
     @app.post("/analyze/export/notebook")
     async def export_notebook(body: AnalyzeRequest) -> dict[str, Any]:
@@ -560,8 +601,27 @@ def create_app(
             lines.append(f"- evaluation_ledger: {sf.evaluation_ledger.count()}")
         if sf.signal_store:
             lines.append(f"- signal_accuracy: {sf.signal_store.accuracy_summary()}")
-        lines.extend(["", "Use `/analyze`, `/trace/{id}/replay`, `/metrics`, `/ui/` for details."])
+        lines.extend(["", "Use `/analyze`, `/alpha/report`, `/alpha/execution-gap`, `/ui/` for details."])
         return "\n".join(lines)
+
+    @app.get("/alpha/report")
+    async def alpha_report_api() -> dict[str, Any]:
+        from sigforge.layer7_evolution.alpha.api_helpers import build_full_alpha_report
+        from sigforge.layer7_evolution.alpha.report import report_to_dict
+
+        report = await build_full_alpha_report(app.state.sf)
+        if report is None:
+            return {"error": "evaluation ledger not configured"}
+        return report_to_dict(report)
+
+    @app.get("/alpha/execution-gap")
+    async def alpha_execution_gap_api(limit: int = 50) -> dict[str, Any]:
+        from sigforge.layer7_evolution.alpha.api_helpers import build_execution_gap_payload
+
+        payload = build_execution_gap_payload(app.state.sf, limit=limit)
+        if payload is None:
+            return {"error": "evaluation ledger not configured"}
+        return payload
 
     @app.get("/ui/config")
     async def ui_config() -> dict[str, Any]:

@@ -237,3 +237,14 @@ public_services:
     purpose: Headlines for L2/L3 news intelligence
     website: https://github.com/IneffableGS/SigForge/blob/master/config/sigforge.yaml
     config_note: news_feeds list in sigforge.yaml
+
+  - id: freqtrade
+    paid: free
+    purpose: Optional L5 live execution engine — consumes SignalBridge intents via SigForgeSignalStrategy
+    website: https://www.freqtrade.io
+    install: pip install freqtrade
+    install_alt: pip install -e ".[freqtrade]"
+    config_gate: execution.backend is freqtrade
+    config_note: execution.freqtrade in sigforge.yaml; API keys in freqtrade/user_data/config/*.json
+    docs: docs/freqtrade/setup.md
+    used_by: [trade, fill-ingest, freqtrade-start, freqtrade-health, freqtrade-backtest]

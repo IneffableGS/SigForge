@@ -210,3 +210,44 @@ class SignalStore:
             "correct": correct,
             "accuracy": (correct / total) if total else 0.0,
         }
+
+    def evaluated_in_window(
+        self,
+        *,
+        symbol: str,
+        regime: str | None = None,
+        since_iso: str,
+        limit: int = 500,
+    ) -> list[StoredSignal]:
+        query = """
+            SELECT id, trace_id, symbol, regime, bias, confidence, price_at_signal,
+                   created_at, outcome_checked, outcome_correct, return_pct
+            FROM analysis_signals
+            WHERE outcome_checked = 1 AND symbol = ? AND created_at >= ?
+        """
+        params: list = [symbol, since_iso]
+        if regime:
+            query += " AND regime = ?"
+            params.append(regime)
+        query += " ORDER BY created_at DESC LIMIT ?"
+        params.append(limit)
+
+        with sqlite3.connect(self._path) as conn:
+            conn.row_factory = sqlite3.Row
+            rows = conn.execute(query, params).fetchall()
+        return [
+            StoredSignal(
+                id=r["id"],
+                trace_id=r["trace_id"],
+                symbol=r["symbol"],
+                regime=r["regime"] or "",
+                bias=r["bias"],
+                confidence=r["confidence"],
+                price_at_signal=r["price_at_signal"],
+                created_at=r["created_at"],
+                outcome_checked=True,
+                outcome_correct=bool(r["outcome_correct"]) if r["outcome_correct"] is not None else None,
+                return_pct=r["return_pct"],
+            )
+            for r in rows
+        ]

@@ -118,7 +118,7 @@ evolution:
   debate_llm_enabled: false
   schools_enabled: false
   optimizer_dry_run: true
-  optimizer_min_trades: 5
+  optimizer_min_trades: 20
   finrl:
     enabled: true
     device: auto
@@ -148,9 +148,31 @@ memory:
   embedding_model: text-embedding-3-small
   local_embedding_model: BAAI/bge-m3
 
+alpha:
+  enabled: true
+  min_edge_bps: 8
+  decay_window_days: 30
+  decay_halt_threshold: -0.05
+  decay_metric: ic
+  benchmark: btc_buy_hold
+
 execution:
+  backend: paper
   auto_confirm_modes:
     - paper
+  freqtrade:
+    enabled: true
+    config_path: freqtrade/user_data/config/sigforge_live.json
+    strategy: SigForgeSignalStrategy
+    signal_bridge: data/sigforge_signals.db
+    heartbeat_sec: 30
+    process: managed
+  native_fallback:
+    enabled: true
+    allow_open: false
+    heartbeat_timeout_sec: 60
+    max_pending_age_sec: 120
+    max_failures_15min: 3
 
 data_proxy:
   http_proxy: ""

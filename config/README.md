@@ -27,6 +27,63 @@
 | Kronos 仓库路径 | `.env` → `KRONOS_REPO_PATH`，或依赖 `forecast.kronos.auto_clone` |
 | Chroma 向量库路径 | `sigforge.yaml` → `memory.chroma_path`（相对 `data/`） |
 | ml-direction 模型文件目录 | `sigforge.yaml` → `forecast.prediction.artifact_dir` |
+| Alpha 门禁与 decay 阈值 | `sigforge.yaml` → `alpha` |
+| L5 执行后端（paper / native / freqtrade） | `sigforge.yaml` → `execution.backend` |
+| Freqtrade bridge 路径与策略名 | `sigforge.yaml` → `execution.freqtrade` |
+| FT 心跳超时后的 native fallback | `sigforge.yaml` → `execution.native_fallback` |
+
+## Alpha 与执行（`sigforge.yaml`）
+
+### `alpha` — L7 Alpha Hub
+
+| 字段 | 含义 |
+|------|------|
+| `enabled` | 是否启用 alpha 门禁与 metrics |
+| `min_edge_bps` | signal gate 最小预期 edge（bps） |
+| `decay_window_days` | rolling alpha decay 窗口（天） |
+| `decay_halt_threshold` | decay 低于此值时 halt 新信号 |
+| `decay_metric` | `ic`（Pearson IC）或 `hit_rate`（命中率 - 0.5） |
+| `benchmark` | 对比基准：`btc_buy_hold` · `eth_buy_hold` · `zero` |
+
+查看汇总：`sig-forge admin alpha-report`  
+执行滑点明细：`sig-forge admin execution-gap`  
+权重调优：`sig-forge admin alpha-optimize [--apply]`
+
+### `execution` — L5 执行后端
+
+| 字段 | 含义 |
+|------|------|
+| `backend` | `paper`（默认）· `native`（CCXT 直连）· `freqtrade`（SignalBridge） |
+| `auto_confirm_modes` | 无需 `--confirm` 的模式列表 |
+
+**`execution.freqtrade`**（`backend=freqtrade` 时生效）：
+
+| 字段 | 含义 |
+|------|------|
+| `enabled` | 是否启用 FT bridge |
+| `config_path` | FT JSON 配置（testnet/live 各一份，见 `freqtrade/user_data/config/`） |
+| `strategy` | 策略类名（默认 `SigForgeSignalStrategy`） |
+| `signal_bridge` | SQLite bridge 路径（SigForge 写 intent，FT 写 fill） |
+| `heartbeat_sec` | FT 心跳写入间隔 |
+| `process` | `managed`（SigForge 可管理）· `external`（自行启动 FT） |
+
+**`execution.native_fallback`** — FT 失联时的紧急降级：
+
+| 字段 | 含义 |
+|------|------|
+| `enabled` | 是否启用 fallback |
+| `allow_open` | `false` 时仅允许平仓类 intent |
+| `heartbeat_timeout_sec` | 无心跳则触发 |
+| `max_pending_age_sec` | 与 pending 积压联合判断 |
+| `max_failures_15min` | 15 分钟内失败次数阈值 |
+
+```powershell
+sig-forge admin freqtrade-health
+sig-forge admin freqtrade-start --testnet
+sig-forge admin fill-ingest
+```
+
+安装 Freqtrade：`pip install freqtrade`（或 `pip install -e ".[freqtrade]"`）。详见 [`integrations.yaml`](integrations.yaml) 与 [`docs/freqtrade/setup.md`](../docs/freqtrade/setup.md)。
 
 ## 密钥 vs 配置 vs 注册表
 

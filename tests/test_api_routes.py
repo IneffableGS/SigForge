@@ -14,6 +14,8 @@ pytestmark = pytest.mark.parametrize(
         ("get", "/signals/summary", {}),
         ("get", "/alerts/history", {}),
         ("get", "/ui/config", {}),
+        ("get", "/alpha/report", {}),
+        ("get", "/alpha/execution-gap", {}),
     ],
 )
 def test_api_routes_ok(tmp_path, method, path, kwargs):
