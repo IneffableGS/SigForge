@@ -1,0 +1,225 @@
+from __future__ import annotations
+
+import argparse
+import asyncio
+import json
+
+from sigforge.cli.helpers import (
+    analysis_app,
+    console_safe,
+    mode_from_args,
+    parse_symbol_list,
+    print_analyze_json,
+    print_analyze_result,
+    print_trade_result,
+    symbol_registry,
+    tradeable_snapshot,
+)
+
+async def cmd_analyze(args) -> int:
+    from sigforge.application.factory import AnalyzeService
+    from sigforge.layer4_decision.reports.renderer import ReportRenderer
+    from sigforge.notifications.feishu import FeishuNotifier
+
+    app = analysis_app()
+    service = AnalyzeService(app)
+    try:
+        result = await service.analyze(
+            args.symbol,
+            timeframe=getattr(args, "timeframe", None),
+        )
+    except Exception as exc:
+        from sigforge.layer1_data.snapshot_guard import InsufficientMarketDataError
+
+        if isinstance(exc, InsufficientMarketDataError):
+            print(f"FAIL: {exc}")
+            return 1
+        raise
+
+    mode = "paper"
+
+    if args.json:
+        print_analyze_json(result, mode)
+    elif args.brief:
+        if result.report:
+            c = result.report.core_conclusion
+            print(f"{result.symbol}: {c.bias} / {c.trend} ({c.confidence:.0%}) — {c.one_liner}")
+        else:
+            print(f"{result.symbol}: no report")
+    elif result.report:
+        md = ReportRenderer.render_markdown(result.report)
+        print(md)
+    else:
+        print_analyze_result(result, mode)
+
+    if args.push and result.report:
+        notifier = FeishuNotifier()
+        push = notifier.send_report(result.report, ReportRenderer.render_markdown(result.report))
+        if not args.json and not args.brief:
+            print(f"\n---\nFeishu push: {push}")
+    return 0
+
+
+async def cmd_watch(args) -> int:
+    from sigforge.application.alerts.watch_service import (
+        WatchService,
+        resolve_watch_push,
+        run_alert_watch_loop,
+    )
+
+    app = analysis_app()
+    symbols = parse_symbol_list(args.symbols, app)
+    tf = args.timeframe or (app.settings.default_timeframe if app.settings else "1h")
+    push = resolve_watch_push(app, push=args.push)
+    interval = app.settings.alerts.poll_interval_sec if app.settings else 1800
+    if args.once:
+        svc = WatchService(app)
+        result = await svc.run_once(
+            symbols=symbols,
+            timeframe=tf,
+            push=push,
+        )
+        print(f"scanned={result.scanned} pushed={result.pushed} alerts={result.alerts}")
+        return 0
+    print(
+        f"开仓提醒守护进程：每 {interval // 60} 分钟扫描 {len(symbols)} 个币种 "
+        f"({tf})，飞书推送={'开' if push else '关'}，Ctrl+C 退出"
+    )
+    await run_alert_watch_loop(app, symbols=symbols, timeframe=tf, push=push)
+    return 0
+
+
+def cmd_symbols(args) -> int:
+    app = analysis_app()
+    reg = symbol_registry(app)
+    if args.search:
+        markets = reg.fetch_markets(search=args.search, limit=args.limit)
+        print("\n".join(markets))
+    else:
+        print("\n".join(reg.list_symbols()))
+    return 0
+
+
+async def cmd_alert_test(args) -> int:
+    from sigforge.application.alerts.card_builder import build_alert_markdown
+    from sigforge.application.factory import AnalyzeService
+    from sigforge.notifications.feishu import FeishuNotifier
+
+    app = analysis_app()
+    result = await AnalyzeService(app).analyze(args.symbol, timeframe=args.timeframe)
+    if result.report is None:
+        print("FAIL: no report")
+        return 1
+    md = build_alert_markdown(result.report, action=args.action, timeframe=args.timeframe)
+    print(md)
+    if args.push:
+        push = FeishuNotifier().send_alert(md, symbol=args.symbol, action=args.action)
+        print(f"\nFeishu push: {push}")
+    return 0
+
+
+def cmd_serve(args) -> int:
+    try:
+        import uvicorn
+    except ImportError:
+        print("FAIL: pip install sigforge[api]")
+        return 1
+    from sigforge.api.app import create_app
+    from sigforge.application.factory import build_app
+
+    sf = build_app("paper", with_execution=False)
+    watch_loop = not args.no_watch
+    app = create_app(sf, watch_loop=watch_loop)
+    print(f"SigForge UI: http://{args.host}:{args.port}/ui/")
+    if watch_loop and sf.settings.alerts.enabled and sf.settings.alerts.run_on_serve:
+        mins = sf.settings.alerts.poll_interval_sec // 60
+        print(
+            f"开仓提醒：后台运行，每 {mins} 分钟扫描 watchlist"
+            f"（飞书 push_channel={sf.settings.alerts.push_channel}）"
+        )
+    elif args.no_watch:
+        print("开仓提醒：已禁用 (--no-watch)")
+    uvicorn.run(app, host=args.host, port=args.port, log_level="info")
+    return 0
+
+
+def cmd_dashboard(args) -> int:
+    try:
+        from sigforge.tui.app import run_dashboard
+    except ImportError:
+        print("FAIL: pip install sigforge[dashboard]")
+        return 1
+    app = analysis_app()
+    run_dashboard(app)
+    return 0
+
+
+async def cmd_brief(args) -> int:
+    from sigforge.application.brief_service import BriefService
+
+    app = analysis_app()
+    text, ok_count = await BriefService(app).brief_with_stats(list(args.symbols))
+    print(text)
+    if args.push:
+        from sigforge.notifications.feishu import FeishuNotifier
+
+        push = FeishuNotifier().send_text(text)
+        print(f"\nFeishu push: {push}")
+    return 0 if ok_count > 0 else 1
+
+
+def register_parsers(sub: argparse._SubParsersAction) -> None:
+    analyze = sub.add_parser("analyze", help="[主] L1→L4 分析仪表盘（不执行）")
+    analyze.add_argument("symbol", default="BTC/USDT", nargs="?", help="Trading pair")
+    analyze.add_argument("--paper", action="store_true", help="Paper execution profile (data always mainnet)")
+    analyze.add_argument("--json", action="store_true", help="JSON output")
+    analyze.add_argument("--brief", action="store_true", help="One-line conclusion only")
+    analyze.add_argument("--push", action="store_true", help="Push Markdown report to Feishu webhook")
+    analyze.add_argument("--timeframe", "-t", default=None, help="K线周期: 1m,5m,15m,1h,4h,1d")
+
+    watch = sub.add_parser("watch", help="开仓提醒守护进程（长期轮询，默认 30 分钟）")
+    watch.add_argument("--symbols", default="", help="逗号分隔，默认 sigforge.yaml symbols")
+    watch.add_argument("--timeframe", "-t", default=None, help="K线周期，默认 default_timeframe")
+    watch.add_argument("--push", action=argparse.BooleanOptionalAction, default=None, help="推送飞书（默认随 alerts.push_channel）")
+    watch.add_argument("--once", action="store_true", help="只扫描一轮后退出")
+
+    symbols_cmd = sub.add_parser("symbols", help="列出 watchlist / 搜索交易所币种")
+    symbols_cmd.add_argument("--search", default="", help="过滤 markets 列表")
+    symbols_cmd.add_argument("--limit", type=int, default=20)
+
+    alert_test = sub.add_parser("alert-test", help="测试飞书开仓提醒卡片格式")
+    alert_test.add_argument("symbol", default="BTC/USDT", nargs="?")
+    alert_test.add_argument("--timeframe", "-t", default="1h")
+    alert_test.add_argument("--push", action="store_true")
+    alert_test.add_argument("--action", choices=["open_long", "open_short"], default="open_long")
+
+    serve = sub.add_parser("serve", help="启动 Web API + 仪表盘；默认后台长期运行开仓提醒")
+    serve.add_argument("--host", default="127.0.0.1")
+    serve.add_argument("--port", type=int, default=8000)
+    serve.add_argument("--no-watch", action="store_true", help="不启动后台开仓提醒轮询")
+
+    dashboard = sub.add_parser("dashboard", help="终端 TUI 仪表盘 (需 pip install sigforge[dashboard])")
+    dashboard.add_argument("--paper", action="store_true")
+
+    brief = sub.add_parser("brief", help="Multi-symbol market brief (analysis only)")
+    brief.add_argument("symbols", nargs="*", default=["BTC/USDT", "ETH/USDT"])
+    brief.add_argument("--paper", action="store_true")
+    brief.add_argument("--push", action="store_true", help="Push to Feishu webhook")
+
+
+def dispatch(command: str, args) -> int | None:
+    if command == "analyze":
+        return asyncio.run(cmd_analyze(args))
+    if command == "watch":
+        return asyncio.run(cmd_watch(args))
+    if command == "symbols":
+        return cmd_symbols(args)
+    if command == "alert-test":
+        return asyncio.run(cmd_alert_test(args))
+    if command == "serve":
+        return cmd_serve(args)
+    if command == "dashboard":
+        return cmd_dashboard(args)
+    if command == "brief":
+        return asyncio.run(cmd_brief(args))
+    return None

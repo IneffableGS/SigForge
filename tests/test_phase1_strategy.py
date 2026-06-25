@@ -24,14 +24,14 @@ async def test_news_intelligence_enrich_writes_metadata():
 
 
 def test_cli_admin_dispatch_exists():
-    from sigforge.cli.main import _dispatch_admin, _register_admin_parsers
+    from sigforge.cli.admin import dispatch_admin, register_admin_parsers
     import argparse
 
     parent = argparse.ArgumentParser()
     sub = parent.add_subparsers(dest="admin_command")
-    _register_admin_parsers(sub)
+    register_admin_parsers(sub)
     assert "backtest" in sub.choices
-    assert callable(_dispatch_admin)
+    assert callable(dispatch_admin)
 
 
 def test_pipeline_has_protector(tmp_path):

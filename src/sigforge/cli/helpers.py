@@ -8,6 +8,8 @@ def console_safe(text: str) -> str:
 
 
 def mode_from_args(args) -> str:
+    if getattr(args, "live", False):
+        return "live"
     return "testnet" if getattr(args, "testnet", False) else "paper"
 
 

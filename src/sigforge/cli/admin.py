@@ -1,0 +1,462 @@
+from __future__ import annotations
+
+import argparse
+import asyncio
+import json
+
+from sigforge.cli.helpers import (
+    analysis_app,
+    console_safe,
+    mode_from_args,
+    parse_symbol_list,
+    print_analyze_json,
+    print_analyze_result,
+    print_trade_result,
+    symbol_registry,
+    tradeable_snapshot,
+)
+
+def register_admin_parsers(parent, *, legacy: bool = False) -> None:
+    prefix = "(legacy) use `sig-forge admin ...` — " if legacy else ""
+    existing = set(parent.choices or ()) if legacy else set()
+
+    def _add(name: str, **kwargs):
+        if name in existing:
+            return None
+        return parent.add_parser(name, **kwargs)
+
+    backtest = _add("backtest", help=f"{prefix}Trend-rule backtest on OHLCV")
+    backtest.add_argument("symbol", default="BTC/USDT", nargs="?")
+    backtest.add_argument("--json", action="store_true")
+
+    outcomes = _add("outcomes", help=f"{prefix}Evaluate pending signal outcomes")
+    outcomes.add_argument("--paper", action="store_true")
+    outcomes.add_argument("--json", action="store_true")
+
+    forecast_eval = _add("forecast-eval", help=f"{prefix}Evaluate pending L2 forecasts")
+    forecast_eval.add_argument("--paper", action="store_true")
+    forecast_eval.add_argument("--auto-retrain", action="store_true", help="Retrain ml-direction if quality is low")
+    forecast_eval.add_argument("--json", action="store_true")
+
+    retrain_check = _add(
+        "forecast-retrain-check",
+        help=f"{prefix}Check if ml-direction model should be retrained",
+    )
+    retrain_check.add_argument("--paper", action="store_true")
+    retrain_check.add_argument("--min-evaluated", type=int, default=50)
+    retrain_check.add_argument("--accuracy-threshold", type=float, default=0.52)
+    retrain_check.add_argument("--json", action="store_true")
+
+    forecast_retrain_admin = _add(
+        "forecast-retrain",
+        help=f"{prefix}Check quality and auto-retrain ml-direction if needed",
+    )
+    if forecast_retrain_admin is not None:
+        forecast_retrain_admin.add_argument("symbol", default="BTC/USDT", nargs="?")
+        forecast_retrain_admin.add_argument("--bars", type=int, default=300)
+        forecast_retrain_admin.add_argument("--min-evaluated", type=int, default=50)
+        forecast_retrain_admin.add_argument("--accuracy-threshold", type=float, default=0.52)
+        forecast_retrain_admin.add_argument("--artifact-dir", default=None)
+        forecast_retrain_admin.add_argument("--paper", action="store_true")
+        forecast_retrain_admin.add_argument("--json", action="store_true")
+
+    leaderboard = _add("leaderboard", help=f"{prefix}Agent win-rate leaderboard")
+    leaderboard.add_argument("--regime", default=None)
+    leaderboard.add_argument("--paper", action="store_true")
+
+    doctor = _add("doctor", help=f"{prefix}Testnet API & data connectivity")
+    doctor.add_argument("--testnet", action="store_true", default=True)
+    doctor.add_argument("symbol", default="BTC/USDT", nargs="?")
+    doctor.add_argument("--model-health", action="store_true", help="L2 registry / providers / memory config (no model load)")
+    doctor.add_argument(
+        "--model-health-runtime",
+        action="store_true",
+        help="L2 dry-run probes (loads Kronos/TimesFM; run separately to avoid OOM)",
+    )
+    doctor.add_argument(
+        "--model-health-embedding",
+        action="store_true",
+        help="Load local/OpenAI embedding and run encode smoke test",
+    )
+    doctor.add_argument(
+        "--news-feeds",
+        action="store_true",
+        help="Probe configured RSS news_feeds (pip install sigforge[news])",
+    )
+    doctor.add_argument(
+        "--market-data",
+        action="store_true",
+        help="Probe mainnet OHLCV for analyze path (min_ohlcv_bars guard)",
+    )
+    doctor.add_argument(
+        "--secrets",
+        action="store_true",
+        help="List API keys / secrets fill status (never prints values)",
+    )
+    doctor.add_argument("--json", action="store_true")
+
+    retrain_sched = _add(
+        "forecast-retrain-scheduler",
+        help=f"{prefix}Run periodic auto-retrain checks (blocking loop)",
+    )
+    retrain_sched.add_argument("symbol", default="BTC/USDT", nargs="?")
+    retrain_sched.add_argument("--interval-hours", type=float, default=None)
+    retrain_sched.add_argument("--once", action="store_true", help="Run a single tick and exit")
+    retrain_sched.add_argument("--paper", action="store_true")
+    retrain_sched.add_argument("--json", action="store_true")
+
+    freqtrade = _add("freqtrade-export", help=f"{prefix}Export analyze signal as Freqtrade JSON")
+    freqtrade.add_argument("symbol", default="BTC/USDT", nargs="?")
+    freqtrade.add_argument("--paper", action="store_true")
+    freqtrade.add_argument("--out", default="data/freqtrade_signal.json")
+
+    finrl = _add("finrl-experiment", help=f"{prefix}Gated FinRL position-sizing experiment")
+    finrl.add_argument("--paper", action="store_true")
+    finrl.add_argument("--json", action="store_true")
+
+
+def dispatch_admin(args) -> int:
+    from sigforge.cli import forecast as forecast_cli
+
+    cmd = args.admin_command
+    if cmd == "backtest":
+        return asyncio.run(forecast_cli.cmd_backtest(args))
+    if cmd == "outcomes":
+        return asyncio.run(forecast_cli.cmd_outcomes(args))
+    if cmd == "forecast-eval":
+        return asyncio.run(forecast_cli.cmd_forecast_eval(args))
+    if cmd == "forecast-retrain-check":
+        return forecast_cli.cmd_forecast_retrain_check(args)
+    if cmd == "forecast-retrain":
+        return forecast_cli.cmd_forecast_retrain(args)
+    if cmd == "forecast-retrain-scheduler":
+        return asyncio.run(forecast_cli.cmd_forecast_retrain_scheduler(args))
+    if cmd == "leaderboard":
+        return asyncio.run(cmd_leaderboard(args))
+    if cmd == "doctor":
+        return asyncio.run(cmd_doctor(args))
+    if cmd == "freqtrade-export":
+        return asyncio.run(cmd_freqtrade_export(args))
+    if cmd == "finrl-experiment":
+        return asyncio.run(cmd_finrl_experiment(args))
+    return 1
+
+
+def dispatch_legacy(command: str, args) -> int | None:
+    """Top-level aliases for `sig-forge admin ...` commands (backward compatible)."""
+    if command == "leaderboard":
+        return asyncio.run(cmd_leaderboard(args))
+    if command == "doctor":
+        return asyncio.run(cmd_doctor(args))
+    if command == "freqtrade-export":
+        return asyncio.run(cmd_freqtrade_export(args))
+    if command == "finrl-experiment":
+        return asyncio.run(cmd_finrl_experiment(args))
+    return None
+
+
+async def cmd_leaderboard(args) -> int:
+    from sigforge.layer7_evolution.leaderboard import AgentLeaderboard
+
+    app = analysis_app()
+    if app.signal_store is None:
+        print("signal store not configured")
+        return 1
+    lb = AgentLeaderboard(app.signal_store.db_path)
+    print(lb.render_markdown(args.regime))
+    return 0
+
+
+def memory_embedding_warning(app) -> str | None:
+    mode = getattr(app.memory, "_embedding_mode", "")
+    if mode in {"fake", "fake_no_key", "fake_no_local"}:
+        return (
+            "L6 memory 未启用语义检索：运行 `pip install -e \".[memory]\"`，"
+            "配置 OPENAI_API_KEY 或 embedding_backend: local，"
+            "再执行 `sig-forge admin doctor --model-health-embedding` 验证"
+        )
+    return None
+
+
+def print_secrets_block(secrets_report: dict) -> None:
+    exists = secrets_report.get("env_file_exists")
+    path = secrets_report.get("env_file_path", ".env")
+    print(f"env_file={'found' if exists else 'missing'} path={path}")
+    for row in secrets_report.get("secrets", []):
+        status = row.get("status", "?")
+        paid = row.get("paid", "")
+        gate = row.get("config_gate")
+        active = row.get("active")
+        suffix = f" paid={paid}"
+        if gate is not None:
+            suffix += f" gate={gate} active={active}"
+        if note := row.get("note"):
+            suffix += f" ({note})"
+        print(f"  {row['env_var']}: {status}{suffix}")
+        print(f"    {row.get('purpose')}")
+        print(f"    {row.get('website')}")
+    if comp := secrets_report.get("composites"):
+        print("composites:")
+        for key, val in sorted(comp.items()):
+            print(f"  {key}={val}")
+
+
+def print_model_health_block(mh: dict) -> None:
+    if reg := mh.get("forecast_registry"):
+        missing = reg.get("missing") or []
+        registered = reg.get("registered") or []
+        print(f"L2 models registered={registered}")
+        if missing:
+            print(f"  missing/not-ready: {missing}")
+            ml = reg.get("ml_direction") or {}
+            if ml.get("enabled") and not ml.get("registered"):
+                print(
+                    f"  hint: ml-direction needs artifacts in {ml.get('artifact_dir')} "
+                    "(run `sig-forge forecast-train BTC/USDT`)"
+                )
+    if runtime := mh.get("forecast_runtime"):
+        for model_id, info in sorted(runtime.items()):
+            status = info.get("status", "?")
+            engine = info.get("engine", "")
+            suffix = f" engine={engine}" if engine else ""
+            if status == "fallback":
+                err = info.get("load_error")
+                if err:
+                    suffix += f" load_error={err!r}"
+            print(f"  L2 runtime {model_id}: {status}{suffix}")
+    if fb := mh.get("forecast_fallback_models"):
+        if fb:
+            print(f"  L2 fallback active: {fb}")
+    if dp := mh.get("data_providers"):
+        for name, row in dp.items():
+            print(f"  provider {name}: {row.get('status')}")
+    if mem := mh.get("memory"):
+        print(f"  memory backend={mem.get('backend')} embedding={mem.get('mode')}")
+        if mem.get("model"):
+            print(f"  embedding_model={mem.get('model')}")
+        if mem.get("warning"):
+            print(f"  memory warning: {mem['warning']}")
+    if ep := mh.get("embedding_probe"):
+        status = ep.get("status", "?")
+        extra = ""
+        if ep.get("dim"):
+            extra = f" dim={ep['dim']} sample={ep.get('sample')}"
+        if ep.get("error"):
+            extra = f" error={ep['error']!r}"
+        print(f"  embedding_probe: {status}{extra}")
+    if mq := mh.get("ml_quality"):
+        acc = mq.get("direction_accuracy")
+        acc_txt = f"{acc:.1%}" if acc is not None else "n/a"
+        print(
+            f"  ml-quality evaluated={mq['evaluated']} accuracy={acc_txt} "
+            f"retrain={mq['should_retrain']} ({mq['reason']})"
+        )
+
+
+async def cmd_doctor(args) -> int:
+    from sigforge.application.connectivity import probe_mainnet_market_data, probe_testnet_connectivity
+    from sigforge.application.secrets_status import build_secrets_report
+    from sigforge.core.config.settings import load_sigforge_settings
+    from sigforge.layer1_data.news_feed_check import probe_news_feeds
+    from sigforge.layer7_evolution.quality_monitor import quality_report
+
+    settings = load_sigforge_settings()
+    report: dict = {}
+    ok = True
+    market_data = getattr(args, "market_data", False)
+    news_feeds = getattr(args, "news_feeds", False)
+    secrets_only = getattr(args, "secrets", False) and not market_data and not news_feeds
+    model_health_only = (
+        getattr(args, "model_health", False)
+        or getattr(args, "model_health_runtime", False)
+        or getattr(args, "model_health_embedding", False)
+    ) and not market_data and not news_feeds and not secrets_only
+    run_testnet = not market_data and not news_feeds and not model_health_only and not secrets_only
+
+    if run_testnet:
+        report = await probe_testnet_connectivity(symbol=args.symbol, settings=settings)
+        ok = bool(report.get("ok"))
+    else:
+        if market_data:
+            md = await probe_mainnet_market_data(symbol=args.symbol, settings=settings)
+            report["market_data"] = md
+            ok = ok and bool(md.get("ok"))
+        if news_feeds:
+            news_report = probe_news_feeds(settings.news_feeds)
+            report["news_feeds"] = news_report
+            ok = ok and bool(news_report.get("ok"))
+
+    if getattr(args, "model_health", False) or getattr(args, "model_health_runtime", False) or getattr(
+        args, "model_health_embedding", False
+    ):
+        import os
+        from pathlib import Path
+
+        from sigforge.layer1_data.sources.registry import data_providers_status
+        from sigforge.layer2_forecast.evaluation import ForecastStore
+        from sigforge.layer2_forecast.registry_report import (
+            build_forecast_engine_for_doctor,
+            build_model_health_runtime,
+            forecast_registry_status,
+        )
+        from sigforge.layer6_memory.embedding import peek_embedding_backend, probe_embedding_smoke
+
+        data_dir = Path("data")
+        api_key = os.getenv("OPENAI_API_KEY", "") or os.getenv("LLM_API_KEY", "")
+        mh: dict = {}
+        engine = None
+
+        if getattr(args, "model_health", False):
+            mh["data_providers"] = data_providers_status(settings)
+            mh["memory"] = peek_embedding_backend(settings.memory, openai_api_key=api_key)
+            engine = build_forecast_engine_for_doctor(settings, data_dir)
+            mh["forecast_registry"] = forecast_registry_status(settings.forecast, engine)
+            forecast_store = ForecastStore(data_dir / "sigforge_forecasts.db")
+            pred = settings.forecast.prediction
+            rec = quality_report(
+                forecast_store,
+                min_evaluated=pred.retrain.min_evaluated,
+                accuracy_threshold=pred.retrain.accuracy_threshold,
+                brier_threshold=pred.retrain.brier_threshold,
+            )
+            mh["ml_quality"] = {
+                "evaluated": rec.evaluated,
+                "direction_accuracy": rec.direction_accuracy,
+                "brier_score": rec.brier_score,
+                "should_retrain": rec.should_retrain,
+                "reason": rec.reason,
+            }
+
+        if getattr(args, "model_health_embedding", False):
+            if "memory" not in mh:
+                mh["memory"] = peek_embedding_backend(settings.memory, openai_api_key=api_key)
+            mh["embedding_probe"] = await probe_embedding_smoke(
+                settings.memory,
+                openai_api_key=api_key,
+            )
+
+        if getattr(args, "model_health_runtime", False):
+            if engine is None:
+                engine = build_forecast_engine_for_doctor(settings, data_dir)
+            runtime_block = await build_model_health_runtime(engine)
+            mh["forecast_runtime"] = runtime_block["runtime"]
+            mh["forecast_fallback_models"] = runtime_block["fallback_models"]
+
+        report["model_health"] = mh
+
+    if getattr(args, "secrets", False):
+        report["secrets"] = build_secrets_report(settings=settings)
+
+    if args.json:
+        print(json.dumps(report, ensure_ascii=False, indent=2))
+    else:
+        if run_testnet:
+            if report.get("ok"):
+                print(f"OK testnet connectivity symbol={report['symbol']}")
+                print(f"  ohlcv_bars={report['ohlcv_bars']} last_close={report['last_close']}")
+                print(f"  funding={report['funding_rate']} oi={report['open_interest']} fgi={report['fear_greed_index']}")
+                if mh := report.get("model_health"):
+                    _print_model_health_block(mh)
+                if sec := report.get("secrets"):
+                    _print_secrets_block(sec)
+            else:
+                print(f"FAIL: {report.get('error')}")
+                if sec := report.get("secrets"):
+                    _print_secrets_block(sec)
+                return 1
+        else:
+            if market_data:
+                md = report.get("market_data", {})
+                if md.get("ok"):
+                    print(
+                        f"OK mainnet market data symbol={md['symbol']} "
+                        f"mode={md.get('data_market_mode')}"
+                    )
+                    print(
+                        f"  ohlcv_bars={md['ohlcv_bars']} (min={md['min_bars']}) "
+                        f"last_close={md['last_close']}"
+                    )
+                    print(
+                        f"  source={md.get('ohlcv_source')} funding={md.get('funding_rate')} "
+                        f"oi={md.get('open_interest')} fgi={md.get('fear_greed_index')}"
+                    )
+                    if md.get("fallback_errors"):
+                        print(f"  fallback_errors={md['fallback_errors']}")
+                else:
+                    print(f"FAIL market data: {md.get('error')}")
+                    print(
+                        f"  ohlcv_bars={md.get('ohlcv_bars')} min={md.get('min_bars')} "
+                        f"mode={md.get('data_market_mode')}"
+                    )
+                    if md.get("fallback_errors"):
+                        print(f"  fallback_errors={md['fallback_errors']}")
+            if news_feeds:
+                nf = report.get("news_feeds", {})
+                if nf.get("ok"):
+                    print(
+                        f"OK news feeds configured={nf['configured']} "
+                        f"ok={nf['ok_count']} fail={nf['fail_count']}"
+                    )
+                    for item in nf.get("feeds", []):
+                        if item.get("ok"):
+                            title = console_safe(item.get("sample_title") or "-")
+                            print(f"  [OK] {item['url']} entries={item['entries']} sample={title!r}")
+                        else:
+                            print(f"  [FAIL] {item['url']} error={item.get('error')}")
+                else:
+                    print(f"FAIL news feeds: {nf.get('error')}")
+                    if not nf.get("feedparser_installed"):
+                        print("  提示: pip install sigforge[news]")
+                    for item in nf.get("feeds", []):
+                        if not item.get("ok"):
+                            print(f"  [FAIL] {item['url']} error={item.get('error')}")
+            if mh := report.get("model_health"):
+                _print_model_health_block(mh)
+            if sec := report.get("secrets"):
+                _print_secrets_block(sec)
+    return 0 if ok else 1
+
+
+async def cmd_freqtrade_export(args) -> int:
+    from sigforge.application.freqtrade_export import export_freqtrade_signals, write_freqtrade_export
+    from sigforge.application.factory import AnalyzeService
+
+    app = analysis_app()
+    result = await AnalyzeService(app).analyze(args.symbol)
+    payload = export_freqtrade_signals(
+        symbol=result.symbol,
+        trace_id=result.trace_id,
+        intent=result.intent,
+        decision_action=result.decision.action if result.decision else "hold",
+        regime=result.regime,
+        forecast_trend=result.forecast.trend if result.forecast else None,
+        direction_prob=result.forecast.direction_prob if result.forecast else None,
+    )
+    path = write_freqtrade_export(args.out, payload)
+    print(f"exported {path}")
+    return 0
+
+
+async def cmd_finrl_experiment(args) -> int:
+    from sigforge.layer7_evolution.rl.experiment import PositionSizingExperiment
+
+    app = analysis_app()
+    if app.forecast_store is None:
+        print("forecast store not configured")
+        return 1
+    min_n = app.settings.evolution.finrl_min_forecasts if app.settings else 100
+    finrl_cfg = app.settings.evolution.finrl if app.settings else None
+    exp = PositionSizingExperiment(
+        app.forecast_store,
+        min_forecasts=min_n,
+        timesteps=finrl_cfg.timesteps if finrl_cfg else 10_000,
+        device=finrl_cfg.device if finrl_cfg else "auto",
+    )
+    result = await exp.run()
+    if args.json:
+        print(json.dumps(result, ensure_ascii=False, indent=2))
+    else:
+        print(f"finrl experiment: {result.get('status')} — {result.get('reason', result.get('experiment', ''))}")
+    return 0
+
+
