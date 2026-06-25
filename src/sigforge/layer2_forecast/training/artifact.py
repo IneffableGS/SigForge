@@ -63,6 +63,32 @@ def save_artifact(
     return target
 
 
+def load_artifact_metadata(path: str | Path) -> dict:
+    meta_path = metadata_path_for(Path(path))
+    if meta_path.exists():
+        return dict(json.loads(meta_path.read_text(encoding="utf-8")))
+    if not Path(path).exists():
+        return {}
+    import joblib
+
+    payload = joblib.load(path)
+    return dict(payload.get("metadata", {}))
+
+
+def patch_artifact_metadata(path: str | Path, updates: dict) -> None:
+    target = Path(path)
+    meta = load_artifact_metadata(target)
+    meta.update(updates)
+    meta_path = metadata_path_for(target)
+    meta_path.write_text(json.dumps(meta, ensure_ascii=False, indent=2), encoding="utf-8")
+    if target.exists():
+        import joblib
+
+        payload = joblib.load(target)
+        payload["metadata"] = {**dict(payload.get("metadata", {})), **updates}
+        joblib.dump(payload, target)
+
+
 def load_artifact(path: str | Path) -> LoadedArtifact:
     import joblib
 

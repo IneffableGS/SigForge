@@ -76,6 +76,12 @@ def ensure_ml_artifacts(
                     artifact_dir=str(artifact_dir),
                 )
                 if result.artifact_path:
+                    from sigforge.layer2_forecast.training.artifact import patch_artifact_metadata
+
+                    patch_artifact_metadata(
+                        result.artifact_path,
+                        {"bootstrap": True, "bootstrap_source": "synthetic_ohlcv"},
+                    )
                     created.append(result.artifact_path)
             except Exception as exc:  # noqa: BLE001
                 logger.warning("ml-direction bootstrap failed for %s h%s: %s", symbol, horizon, exc)

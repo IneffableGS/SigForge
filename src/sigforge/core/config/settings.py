@@ -169,6 +169,29 @@ class EvolutionSettings(BaseModel):
     finrl: FinRLSettings = Field(default_factory=FinRLSettings)
 
 
+class LayerHealthSettings(BaseModel):
+    """Hard gates — analyze/trade abort when any enabled check fails."""
+
+    enabled: bool = False
+    min_data_quality_score: int = Field(default=80, ge=0, le=100)
+    required_data_fields: list[str] = Field(
+        default_factory=lambda: ["ohlcv", "funding", "open_interest", "onchain"],
+    )
+    forbidden_field_statuses: list[str] = Field(
+        default_factory=lambda: ["placeholder", "missing", "fetch_failed"],
+    )
+    block_source_errors: bool = True
+    block_ohlcv_fallback: bool = True
+    require_ml_direction_ok: bool = True
+    reject_bootstrap_artifacts: bool = True
+    forbid_l2_fallback: bool = True
+    required_l2_models: list[str] = Field(default_factory=list)
+    require_scenario_when_enabled: bool = True
+    min_research_confidence: float = Field(default=0.0, ge=0.0, le=1.0)
+    require_memory_operational: bool = True
+    require_memory_query: bool = True
+
+
 class SigForgeSettings(BaseModel):
     exchange: str = "binance"
     testnet: bool = True
@@ -189,6 +212,7 @@ class SigForgeSettings(BaseModel):
     forecast: ForecastSettings = Field(default_factory=ForecastSettings)
     scenario: ScenarioSettings = Field(default_factory=ScenarioSettings)
     evolution: EvolutionSettings = Field(default_factory=EvolutionSettings)
+    layer_health: LayerHealthSettings = Field(default_factory=LayerHealthSettings)
     memory: MemorySettings = Field(default_factory=MemorySettings)
     execution: ExecutionSettings = Field(default_factory=ExecutionSettings)
     data_proxy: DataProxySettings = Field(default_factory=DataProxySettings)

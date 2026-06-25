@@ -406,13 +406,19 @@ def build_paper_app(
     from sigforge.core.config.proxy import apply_data_proxy
 
     apply_data_proxy(settings)
+    use_static = static_data or ohlcv_bars is not None
+    if use_static and settings.layer_health.enabled:
+        settings = settings.model_copy(
+            update={
+                "layer_health": settings.layer_health.model_copy(update={"enabled": False}),
+            }
+        )
     center = ConfigCenter(config_dir)
     limits = load_risk_limits(center)
     event_store = SQLiteEventStore(data_dir / "sigforge_events.db")
     bus = InProcessEventBus(store=event_store)
 
     hub = MarketDataHub(bus=bus)
-    use_static = static_data or ohlcv_bars is not None
     if use_static:
         bars = ohlcv_bars or _default_uptrend_bars()
         hub.register(StaticOHLCVSource(bars))
@@ -573,6 +579,20 @@ class AnalyzeService:
 
             await PredictionMarketIntelligence().enrich(snapshot)
 
+        layer_checks: list = []
+        lh_cfg = self._app.settings.layer_health if self._app.settings else None
+        if lh_cfg and lh_cfg.enabled:
+            from sigforge.application.layer_health import (
+                check_l1_data,
+                check_l6_memory_preflight,
+                require_healthy,
+            )
+
+            layer_checks.append(check_l1_data(snapshot, lh_cfg))
+            require_healthy(layer_checks, lh_cfg)
+            layer_checks.append(check_l6_memory_preflight(self._app.memory, lh_cfg))
+            require_healthy(layer_checks, lh_cfg)
+
         forecast_models = None
         regime_hint = ""
         if self._app.settings and self._app.settings.forecast.regime_router_enabled:
@@ -615,6 +635,21 @@ class AnalyzeService:
                 models=forecast_models,
                 trace_id=trace,
             )
+        if lh_cfg and lh_cfg.enabled:
+            from sigforge.application.layer_health import check_l2_forecast, require_healthy
+
+            layer_checks.append(
+                check_l2_forecast(
+                    forecast,
+                    self._app.settings,
+                    self._app.forecast_engine,
+                    symbol=symbol,
+                    horizon=horizon,
+                    cfg=lh_cfg,
+                )
+            )
+            require_healthy(layer_checks, lh_cfg)
+
         scenario = None
         if self._app.settings and self._app.settings.scenario.enabled:
             engine = ScenarioEngine(
@@ -625,7 +660,19 @@ class AnalyzeService:
                 extract_entities=self._app.settings.scenario.extract_entities,
             )
             scenario = await engine.simulate(symbol, snapshot)
+        if lh_cfg and lh_cfg.enabled:
+            from sigforge.application.layer_health import check_l3_scenario, require_healthy
+
+            layer_checks.append(check_l3_scenario(scenario, self._app.settings, lh_cfg))
+            require_healthy(layer_checks, lh_cfg)
+
         research = await self._app.research_engine.research(symbol, snapshot, trace_id=trace)
+        if lh_cfg and lh_cfg.enabled:
+            from sigforge.application.layer_health import check_l3_research, require_healthy
+
+            layer_checks.append(check_l3_research(research, lh_cfg))
+            require_healthy(layer_checks, lh_cfg)
+
         state, intent = await self._app.decision.analyze(
             symbol,
             snapshot,
@@ -637,6 +684,18 @@ class AnalyzeService:
             position_side=position_side,
             publish=True,
         )
+        layer_health_report = None
+        if lh_cfg and lh_cfg.enabled:
+            from sigforge.application.layer_health import (
+                build_report,
+                check_l6_memory_recall,
+                require_healthy,
+            )
+
+            reasoning = state.get("reasoning_chain") or []
+            layer_checks.append(check_l6_memory_recall(reasoning, lh_cfg))
+            layer_health_report = require_healthy(layer_checks, lh_cfg)
+            snapshot.metadata["layer_health"] = layer_health_report.model_dump(mode="json")
 
         report = ReportBuilder.build(trace_id=trace, state=state, intent=intent)
         if self._app.signal_store and snapshot.ohlcv:
@@ -708,4 +767,5 @@ class AnalyzeService:
             event_count=len(events),
             report=report,
             state=state,
+            layer_health=layer_health_report,
         )

@@ -93,6 +93,11 @@ def register_admin_parsers(parent, *, legacy: bool = False) -> None:
         action="store_true",
         help="List API keys / secrets fill status (never prints values)",
     )
+    doctor.add_argument(
+        "--layer-health",
+        action="store_true",
+        help="L1–L6 static layer health config (memory, ml-direction, scenario gates)",
+    )
     doctor.add_argument("--json", action="store_true")
 
     retrain_sched = _add(
@@ -253,6 +258,15 @@ def print_model_health_block(mh: dict) -> None:
         )
 
 
+def print_layer_health_block(lh: dict) -> None:
+    print(f"layer_health enabled={lh.get('enabled')} ok={lh.get('ok')}")
+    for check in lh.get("checks") or []:
+        status = "OK" if check.get("ok") else "FAIL"
+        print(f"  [{status}] {check.get('layer')}: {check.get('message')}")
+    if blocked := lh.get("blocked_at"):
+        print(f"  blocked_at={blocked}")
+
+
 async def cmd_doctor(args) -> int:
     from sigforge.application.connectivity import probe_mainnet_market_data, probe_testnet_connectivity
     from sigforge.application.secrets_status import build_secrets_report
@@ -266,10 +280,12 @@ async def cmd_doctor(args) -> int:
     market_data = getattr(args, "market_data", False)
     news_feeds = getattr(args, "news_feeds", False)
     secrets_only = getattr(args, "secrets", False) and not market_data and not news_feeds
+    layer_health_only = getattr(args, "layer_health", False)
     model_health_only = (
         getattr(args, "model_health", False)
         or getattr(args, "model_health_runtime", False)
         or getattr(args, "model_health_embedding", False)
+        or layer_health_only
     ) and not market_data and not news_feeds and not secrets_only
     run_testnet = not market_data and not news_feeds and not model_health_only and not secrets_only
 
@@ -344,6 +360,23 @@ async def cmd_doctor(args) -> int:
 
         report["model_health"] = mh
 
+    if getattr(args, "layer_health", False):
+        from pathlib import Path
+
+        from sigforge.application.factory import _build_memory_store
+        from sigforge.application.layer_health import assess_static_layer_health
+        from sigforge.layer2_forecast.registry_report import build_forecast_engine_for_doctor
+
+        data_dir = Path("data")
+        memory = _build_memory_store(settings, data_dir)
+        engine = build_forecast_engine_for_doctor(settings, data_dir)
+        lh_report = assess_static_layer_health(settings, memory=memory, forecast_engine=engine)
+        report["layer_health"] = {
+            "enabled": settings.layer_health.enabled,
+            **lh_report.model_dump(mode="json"),
+        }
+        ok = ok and lh_report.ok
+
     if getattr(args, "secrets", False):
         report["secrets"] = build_secrets_report(settings=settings)
 
@@ -412,6 +445,8 @@ async def cmd_doctor(args) -> int:
                             print(f"  [FAIL] {item['url']} error={item.get('error')}")
             if mh := report.get("model_health"):
                 _print_model_health_block(mh)
+            if lh := report.get("layer_health"):
+                print_layer_health_block(lh)
             if sec := report.get("secrets"):
                 _print_secrets_block(sec)
     return 0 if ok else 1

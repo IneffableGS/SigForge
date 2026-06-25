@@ -26,6 +26,7 @@ logger = logging.getLogger(__name__)
 
 
 def _market_data_http_error(exc: Exception) -> None:
+    from sigforge.application.layer_health import LayerHealthError
     from sigforge.layer1_data.snapshot_guard import InsufficientMarketDataError
 
     if isinstance(exc, InsufficientMarketDataError):
@@ -36,6 +37,15 @@ def _market_data_http_error(exc: Exception) -> None:
                 "symbol": exc.symbol,
                 "ohlcv_bars": exc.ohlcv_bars,
                 "min_bars": exc.min_bars,
+            },
+        ) from exc
+    if isinstance(exc, LayerHealthError):
+        raise HTTPException(
+            status_code=503,
+            detail={
+                "error": str(exc),
+                "layer": exc.layer,
+                "layer_health": exc.report.model_dump(mode="json"),
             },
         ) from exc
     raise exc
@@ -166,19 +176,7 @@ def create_app(
                 timeframe=body.timeframe,
             )
         except Exception as exc:
-            from sigforge.layer1_data.snapshot_guard import InsufficientMarketDataError
-
-            if isinstance(exc, InsufficientMarketDataError):
-                raise HTTPException(
-                    status_code=503,
-                    detail={
-                        "error": str(exc),
-                        "symbol": exc.symbol,
-                        "ohlcv_bars": exc.ohlcv_bars,
-                        "min_bars": exc.min_bars,
-                    },
-                ) from exc
-            raise
+            _market_data_http_error(exc)
         if body.format == "markdown" and result.report:
             md = ReportRenderer.render_markdown(result.report)
             if body.push_feishu and result.report:
@@ -194,6 +192,9 @@ def create_app(
             "event_count": result.event_count,
             "reasoning_steps": result.reasoning_steps,
             "report": result.report.model_dump(mode="json") if result.report else None,
+            "layer_health": (
+                result.layer_health.model_dump(mode="json") if result.layer_health else None
+            ),
         }
         if body.push_feishu and result.report:
             FeishuNotifier().send_report(result.report, ReportRenderer.render_markdown(result.report))
@@ -287,19 +288,7 @@ def create_app(
                 horizon=body.horizon,
             )
         except Exception as exc:
-            from sigforge.layer1_data.snapshot_guard import InsufficientMarketDataError
-
-            if isinstance(exc, InsufficientMarketDataError):
-                raise HTTPException(
-                    status_code=503,
-                    detail={
-                        "error": str(exc),
-                        "symbol": exc.symbol,
-                        "ohlcv_bars": exc.ohlcv_bars,
-                        "min_bars": exc.min_bars,
-                    },
-                ) from exc
-            raise
+            _market_data_http_error(exc)
         return {
             "mode": app.state.sf.mode,
             "trace_id": result.trace_id,
@@ -315,6 +304,9 @@ def create_app(
                 result.proposal.approval.approval_id
                 if result.proposal and result.proposal.approval
                 else None
+            ),
+            "layer_health": (
+                result.layer_health.model_dump(mode="json") if result.layer_health else None
             ),
         }
 

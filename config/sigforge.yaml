@@ -125,6 +125,21 @@ evolution:
     timesteps: 10000
     model_dir: data/rl_models
 
+# 全层健康门禁：任一层失败则 analyze/trade 中止（缺链上/451/fallback/bootstrap 等）
+layer_health:
+  enabled: true
+  min_data_quality_score: 80
+  required_data_fields: [ohlcv, funding, open_interest, onchain]
+  forbidden_field_statuses: [placeholder, missing, fetch_failed]
+  block_source_errors: true
+  block_ohlcv_fallback: true
+  require_ml_direction_ok: true
+  reject_bootstrap_artifacts: true
+  forbid_l2_fallback: true
+  require_scenario_when_enabled: true
+  require_memory_operational: true
+  require_memory_query: true
+
 memory:
   backend: chroma
   chroma_path: sigforge_chroma

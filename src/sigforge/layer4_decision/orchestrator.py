@@ -181,14 +181,17 @@ class DecisionOrchestrator:
                 docs = await self._memory.recent(MemoryKind.SHORT, symbol, n=3)
             if docs:
                 memory_context = " | ".join(d.text[:160] for d in docs)
-                chain.append(
-                    ReasoningStep(
-                        agent_id="memory",
-                        step="memory_recall",
-                        summary=memory_context[:240],
-                        confidence=0.55,
-                    )
+                recall_summary = memory_context[:240]
+            else:
+                recall_summary = "memory.query: no prior reflections (empty recall)"
+            chain.append(
+                ReasoningStep(
+                    agent_id="memory",
+                    step="memory_recall",
+                    summary=recall_summary,
+                    confidence=0.55 if docs else 0.35,
                 )
+            )
 
         agent_votes = {
             r.agent_id: {"bias": r.bias, "confidence": r.confidence} for r in reports

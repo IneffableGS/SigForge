@@ -27,6 +27,7 @@ class AnalyzeResult:
     event_count: int = 0
     report: AnalysisReport | None = None
     state: dict[str, Any] = field(default_factory=dict)
+    layer_health: Any = None
 
 
 @dataclass

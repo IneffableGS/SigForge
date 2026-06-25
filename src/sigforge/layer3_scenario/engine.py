@@ -61,7 +61,7 @@ class ScenarioEngine:
 
     async def simulate(self, symbol: str, snapshot: MarketSnapshot) -> ScenarioForecast | None:
         if self._run_only_when_news and not snapshot.news:
-            return None
+            return self._rules_simulate(symbol, snapshot)
 
         llm = await self._llm_simulate(symbol, snapshot)
         if llm is not None:
