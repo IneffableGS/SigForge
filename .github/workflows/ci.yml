@@ -20,6 +20,6 @@ jobs:
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
-          pip install -e ".[dev,api,news]"
+          pip install -e ".[dev,api,news,prediction]"
       - name: Run tests
         run: pytest -q --ignore=tests/test_tsfm_kronos_inference.py

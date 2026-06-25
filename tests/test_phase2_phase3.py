@@ -72,10 +72,12 @@ def test_scenario_rules_with_news():
 
 
 @pytest.mark.asyncio
-async def test_scenario_skips_without_news_when_configured():
+async def test_scenario_falls_back_to_rules_without_news_when_configured():
     snap = MarketSnapshot(symbol="BTC/USDT", news=[])
     engine = ScenarioEngine(run_only_when_news=True)
-    assert await engine.simulate("BTC/USDT", snap) is None
+    scenario = await engine.simulate("BTC/USDT", snap)
+    assert scenario is not None
+    assert scenario.engine == "mirofish-lite-rules"
 
 
 def test_pm_dual_brain_blocks_add():

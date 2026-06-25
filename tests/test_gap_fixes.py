@@ -1,5 +1,7 @@
 from pathlib import Path
 
+import pytest
+
 from sigforge.core.config.settings import SigForgeSettings
 from sigforge.layer2_forecast.training.bootstrap import ensure_ml_artifacts, ml_artifacts_present
 from sigforge.layer4_decision.agents.portfolio_manager import PortfolioManagerAgent
@@ -26,6 +28,7 @@ def _bars():
 
 
 def test_bootstrap_creates_ml_artifacts(tmp_path: Path):
+    pytest.importorskip("sklearn")
     settings = SigForgeSettings()
     settings = settings.model_copy(
         update={

@@ -16,8 +16,10 @@ from sigforge.core.config.settings import LayerHealthSettings, SigForgeSettings
 from sigforge.layer1_data.models import MarketSnapshot, OHLCVBar
 from sigforge.layer1_data.quality import FieldStatus
 from sigforge.layer2_forecast.schema import Forecast
-from sigforge.layer2_forecast.training.artifact import patch_artifact_metadata, save_artifact
-from sigforge.layer2_forecast.training.trainer import DirectionTrainer, TrainConfig
+from sigforge.layer2_forecast.training.artifact import (
+    artifact_path_for,
+    metadata_path_for,
+)
 from sigforge.layer3_scenario.schema import ScenarioForecast
 
 
@@ -116,6 +118,8 @@ def test_l1_passes_clean_snapshot():
 
 
 def test_l2_blocks_bootstrap_ml_artifact(tmp_path: Path):
+    from sigforge.layer2_forecast.training.artifact import artifact_path_for, metadata_path_for
+
     settings = SigForgeSettings()
     settings = settings.model_copy(
         update={
@@ -128,15 +132,11 @@ def test_l2_blocks_bootstrap_ml_artifact(tmp_path: Path):
             )
         }
     )
-    trainer = DirectionTrainer()
-    result = trainer.train_walkforward(
-        "BTC/USDT",
-        _bars(80),
-        TrainConfig(horizon=12, min_bars=40, min_train_samples=20, backend="sklearn"),
-        artifact_dir=str(tmp_path),
+    artifact_path = artifact_path_for(tmp_path, "BTC/USDT", horizon=12)
+    metadata_path_for(artifact_path).write_text(
+        '{"bootstrap": true, "bootstrap_source": "synthetic_ohlcv"}',
+        encoding="utf-8",
     )
-    assert result.artifact_path
-    patch_artifact_metadata(result.artifact_path, {"bootstrap": True})
 
     forecast = Forecast(
         symbol="BTC/USDT",
