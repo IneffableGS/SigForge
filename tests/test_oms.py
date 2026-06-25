@@ -74,3 +74,77 @@ def test_risk_rejection_returns_failure_using_reasons():
     result = oms.execute_intent(_intent(), ctx)
     assert result.success is False
     assert "日亏损" in result.message
+
+
+def test_close_long_uses_sell_side():
+    from datetime import datetime, timezone
+
+    from sigforge.contracts.position import Position
+
+    oms, ex = _oms()
+    position = Position(
+        position_id="pos-short-test",
+        symbol="BTC/USDT",
+        side="long",
+        size=Decimal("0.2"),
+        entry_price=Decimal("100"),
+        stop_loss_order_id="sl-1",
+        take_profit_order_ids=["tp-1"],
+        stop_loss_price=Decimal("98"),
+        take_profit_price=Decimal("106"),
+        trailing_pct=None,
+        trailing_anchor=None,
+        signal_id="sig-1",
+        status="open",
+        opened_at=datetime.now(timezone.utc),
+        leverage=1,
+        liquidation_price=None,
+    )
+    ex.create_stop_loss("BTC/USDT", "sell", Decimal("0.2"), Decimal("98"))
+    ex.create_take_profit("BTC/USDT", "sell", Decimal("0.2"), Decimal("106"))
+    result = oms.execute_intent(
+        _intent(intent_type=IntentType.CLOSE),
+        _ctx(),
+        close_position=position,
+    )
+    assert result.success is True
+    order = ex.fetch_order(result.order_id, "BTC/USDT")
+    assert order["side"] == "sell"
+    assert result.amount == Decimal("0.20000")
+
+
+def test_close_short_uses_buy_side():
+    from datetime import datetime, timezone
+
+    from sigforge.contracts.position import Position
+
+    oms, ex = _oms()
+    position = Position(
+        position_id="pos-short-test",
+        symbol="BTC/USDT",
+        side="short",
+        size=Decimal("0.15"),
+        entry_price=Decimal("100"),
+        stop_loss_order_id="sl-2",
+        take_profit_order_ids=["tp-2"],
+        stop_loss_price=Decimal("102"),
+        take_profit_price=Decimal("94"),
+        trailing_pct=None,
+        trailing_anchor=None,
+        signal_id="sig-2",
+        status="open",
+        opened_at=datetime.now(timezone.utc),
+        leverage=1,
+        liquidation_price=None,
+    )
+    ex.create_stop_loss("BTC/USDT", "buy", Decimal("0.15"), Decimal("102"))
+    ex.create_take_profit("BTC/USDT", "buy", Decimal("0.15"), Decimal("94"))
+    result = oms.execute_intent(
+        _intent(intent_type=IntentType.CLOSE),
+        _ctx(),
+        close_position=position,
+    )
+    assert result.success is True
+    order = ex.fetch_order(result.order_id, "BTC/USDT")
+    assert order["side"] == "buy"
+    assert result.amount == Decimal("0.15000")

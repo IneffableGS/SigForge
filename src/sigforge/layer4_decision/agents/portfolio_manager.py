@@ -46,6 +46,7 @@ class PortfolioManagerAgent:
         regime: str,
         *,
         has_position: bool = False,
+        position_side: str | None = None,
         reasoning_chain: list[ReasoningStep] | None = None,
         dual_brain: dict | None = None,
     ) -> TradeDecision | None:
@@ -69,25 +70,54 @@ class PortfolioManagerAgent:
             weighted_score += BIAS_SCORE[report.bias] * weight * report.confidence
 
         threshold = 0.12
-        if weighted_score > threshold and not has_position:
-            action = "open_long"
-        elif weighted_score < -threshold and not has_position:
-            action = "open_short"
-        elif weighted_score > threshold and has_position:
-            action = "add"
-        elif weighted_score < -threshold * 0.5 and has_position:
-            action = "close"
+        if not has_position:
+            if weighted_score > threshold:
+                action = "open_long"
+            elif weighted_score < -threshold:
+                action = "open_short"
+            else:
+                return TradeDecision(
+                    symbol=symbol,
+                    action="hold",
+                    confidence=abs(weighted_score),
+                    position_size=0.0,
+                    stop_loss_pct=self._default_sl_pct,
+                    take_profit_pct=self._default_tp_pct,
+                    rationale=f"加权分数未达阈值 (score={weighted_score:.3f})",
+                    reasoning_chain=chain,
+                )
+        elif position_side == "short":
+            if weighted_score > threshold * 0.5:
+                action = "close"
+            elif weighted_score < -threshold:
+                action = "add"
+            else:
+                return TradeDecision(
+                    symbol=symbol,
+                    action="hold",
+                    confidence=abs(weighted_score),
+                    position_size=0.0,
+                    stop_loss_pct=self._default_sl_pct,
+                    take_profit_pct=self._default_tp_pct,
+                    rationale=f"空头持仓：分数未达加/平仓阈值 (score={weighted_score:.3f})",
+                    reasoning_chain=chain,
+                )
         else:
-            return TradeDecision(
-                symbol=symbol,
-                action="hold",
-                confidence=abs(weighted_score),
-                position_size=0.0,
-                stop_loss_pct=self._default_sl_pct,
-                take_profit_pct=self._default_tp_pct,
-                rationale=f"加权分数未达阈值 (score={weighted_score:.3f})",
-                reasoning_chain=chain,
-            )
+            if weighted_score > threshold:
+                action = "add"
+            elif weighted_score < -threshold * 0.5:
+                action = "close"
+            else:
+                return TradeDecision(
+                    symbol=symbol,
+                    action="hold",
+                    confidence=abs(weighted_score),
+                    position_size=0.0,
+                    stop_loss_pct=self._default_sl_pct,
+                    take_profit_pct=self._default_tp_pct,
+                    rationale=f"加权分数未达阈值 (score={weighted_score:.3f})",
+                    reasoning_chain=chain,
+                )
 
         if dual_brain and dual_brain.get("divergent") and action in ("open_long", "open_short", "add"):
             chain.append(

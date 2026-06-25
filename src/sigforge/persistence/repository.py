@@ -109,6 +109,12 @@ class Repository:
             ).fetchone()
         return int(row["c"])
 
+    def get_open_position_for_symbol(self, symbol: str) -> Position | None:
+        for position in self.list_open_positions():
+            if position.symbol == symbol:
+                return position
+        return None
+
     def close_position(self, position_id: str, closed_at: datetime | None = None) -> None:
         closed = closed_at or datetime.now(timezone.utc)
         with self._connect() as conn:

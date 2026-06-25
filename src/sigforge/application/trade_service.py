@@ -50,10 +50,14 @@ class TradeService:
         horizon: int = 6,
     ) -> TradeResult:
         self._app.metrics.inc("trade_requests", {"symbol": symbol.replace("/", "_")})
+        open_pos = self._app.pipeline.repo.get_open_position_for_symbol(symbol)
+        resolved_has_position = (open_pos is not None) or has_position
+        position_side = open_pos.side if open_pos else ("long" if has_position else None)
         result = await self._analyze.analyze(
             symbol,
             trace_id=trace_id,
-            has_position=has_position,
+            has_position=resolved_has_position,
+            position_side=position_side,
             horizon=horizon,
         )
         intent = result.intent

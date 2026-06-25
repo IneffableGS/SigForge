@@ -4,6 +4,7 @@ from decimal import Decimal
 
 from sigforge.contracts.execution import OrderResult, RiskContext
 from sigforge.contracts.intent import IntentType, TradeIntent
+from sigforge.contracts.position import Position
 from sigforge.layer5_execution.exchange.base import ExchangeClient
 from sigforge.layer5_execution.risk.engine import RiskEngine
 from sigforge.layer5_execution.risk.routing import requires_approval
@@ -20,6 +21,8 @@ class OrderManagementSystem:
         intent: TradeIntent,
         context: RiskContext,
         confirm_price: Decimal | None = None,
+        *,
+        close_position: Position | None = None,
     ) -> OrderResult:
         if requires_approval(intent.intent_type):
             check = self.risk_engine.post_check(intent, context, confirm_price)
@@ -27,6 +30,9 @@ class OrderManagementSystem:
             check = self.risk_engine.pre_check(intent, context)
         if not check.passed:
             return OrderResult(success=False, message="; ".join(check.reasons))
+
+        if intent.intent_type == IntentType.CLOSE:
+            return self._execute_close(intent, context, close_position)
 
         if intent.entry is None:
             return OrderResult(success=False, message="缺少 entry 配置")
@@ -86,9 +92,56 @@ class OrderManagementSystem:
             return "buy"
         if intent_type == IntentType.OPEN_SHORT:
             return "sell"
-        if intent_type == IntentType.CLOSE:
-            return "sell"
         return None
+
+    def _execute_close(
+        self,
+        intent: TradeIntent,
+        context: RiskContext,
+        position: Position | None,
+    ) -> OrderResult:
+        if position is None:
+            return OrderResult(success=False, message="无可平仓位")
+        if position.symbol != intent.symbol:
+            return OrderResult(success=False, message="平仓品种与持仓不一致")
+
+        exit_side = "sell" if position.side == "long" else "buy"
+        amount = self.exchange.amount_to_precision(intent.symbol, position.size)
+        self._cancel_position_protection(position)
+
+        client_order_id = f"{intent.intent_id}_close"
+        try:
+            order = self.exchange.create_entry_order(
+                symbol=intent.symbol,
+                side=exit_side,
+                order_type="market",
+                amount=amount,
+                price=None,
+                client_order_id=client_order_id,
+            )
+        except Exception as exc:  # noqa: BLE001
+            return OrderResult(success=False, message=f"平仓失败: {exc}")
+
+        fill_price = Decimal(str(order.get("average") or order.get("price") or context.current_price))
+        return OrderResult(
+            success=True,
+            order_id=str(order.get("id")),
+            client_order_id=client_order_id,
+            message="平仓订单已提交",
+            fill_price=fill_price,
+            amount=amount,
+            position_id=position.position_id,
+        )
+
+    def _cancel_position_protection(self, position: Position) -> None:
+        for order_id in [position.stop_loss_order_id, *position.take_profit_order_ids]:
+            if not order_id:
+                continue
+            if self.exchange.order_is_open(order_id, position.symbol):
+                try:
+                    self.exchange.cancel_order(order_id, position.symbol)
+                except Exception:  # noqa: BLE001
+                    pass
 
     def _place_protection(
         self, intent: TradeIntent, entry_side: str, amount: Decimal, fill_price: Decimal

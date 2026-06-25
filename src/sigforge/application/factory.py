@@ -398,6 +398,7 @@ class AnalyzeService:
         *,
         trace_id: str | None = None,
         has_position: bool = False,
+        position_side: str | None = None,
         horizon: int | None = None,
         timeframe: str | None = None,
     ) -> AnalyzeResult:
@@ -512,6 +513,7 @@ class AnalyzeService:
             scenario,
             trace_id=trace,
             has_position=has_position,
+            position_side=position_side,
             publish=True,
         )
 

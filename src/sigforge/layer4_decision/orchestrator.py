@@ -68,6 +68,7 @@ class DecisionOrchestrator:
         *,
         trace_id: str | None = None,
         has_position: bool = False,
+        position_side: str | None = None,
         publish: bool = True,
     ) -> tuple[DecisionState, TradeIntent | None]:
         trace = trace_id or new_trace_id()
@@ -174,6 +175,7 @@ class DecisionOrchestrator:
             risk,
             regime,
             has_position=has_position,
+            position_side=position_side,
             reasoning_chain=chain,
             dual_brain=dual_brain,
         )

@@ -6,7 +6,7 @@ from pathlib import Path
 
 from sigforge.audit.logger import AuditLogger
 from sigforge.contracts.execution import OrderResult, PendingApproval, RiskContext
-from sigforge.contracts.intent import TradeIntent
+from sigforge.contracts.intent import IntentType, TradeIntent
 from sigforge.layer5_execution.approval import ApprovalManager
 from sigforge.layer5_execution.exchange.base import ExchangeClient
 from sigforge.layer5_execution.oms import OrderManagementSystem
@@ -69,6 +69,19 @@ class ExecutionPipeline:
             api_failures=self.store.circuit_breaker.api_failure_count,
         )
 
+    def _close_position_for(self, intent: TradeIntent):
+        if intent.intent_type != IntentType.CLOSE:
+            return None
+        return self.repo.get_open_position_for_symbol(intent.symbol)
+
+    def _after_execution(self, intent: TradeIntent, result: OrderResult, close_position) -> None:
+        if not result.success:
+            return
+        if intent.intent_type == IntentType.CLOSE and close_position is not None:
+            self.repo.close_position(close_position.position_id)
+            return
+        build_position_from_execution(intent, result, self.repo)
+
     def propose(self, intent: TradeIntent, *, trace_id: str | None = None) -> ProposalResult:
         protector_report = self.run_protector()
         context = self._context(intent)
@@ -83,10 +96,11 @@ class ExecutionPipeline:
             if protector_report.get("force_reduced") or protector_report.get("closed_positions"):
                 msg += "（Protector 已处理持仓保护）"
             return ProposalResult(intent, approval, True, [], message=msg)
-        result = self.oms.execute_intent(intent, context)
+        close_position = self._close_position_for(intent)
+        result = self.oms.execute_intent(intent, context, close_position=close_position)
         self.audit.log_execution(None, result, trace_id=trace_id)
         if result.success:
-            build_position_from_execution(intent, result, self.repo)
+            self._after_execution(intent, result, close_position)
         return ProposalResult(intent, None, True, [], auto_result=result, message=result.message)
 
     def confirm_and_execute(
@@ -97,10 +111,13 @@ class ExecutionPipeline:
         intent = approval.intent
         context = self._context(intent)
         confirm_price = self.exchange.fetch_ticker_price(intent.symbol)
-        result = self.oms.execute_intent(intent, context, confirm_price=confirm_price)
+        close_position = self._close_position_for(intent)
+        result = self.oms.execute_intent(
+            intent, context, confirm_price=confirm_price, close_position=close_position
+        )
         self.audit.log_execution(approval_id, result, trace_id=trace_id)
         if result.success:
-            build_position_from_execution(intent, result, self.repo)
+            self._after_execution(intent, result, close_position)
         return result
 
     def reject(self, approval_id: str, reason: str = "用户拒绝", *, trace_id: str | None = None) -> None:
