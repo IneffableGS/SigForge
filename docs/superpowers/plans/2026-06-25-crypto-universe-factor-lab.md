@@ -39,3 +39,10 @@
 
 - [x] FT dynamic whitelist
 - [x] Portfolio alpha-report
+
+## Iteration 5 — Factor Research（PR-1 后端）
+
+- [x] `research.py` quintile / correlate / decay / report
+- [x] CLI `factor report|correlate|leaderboard`
+- [x] `factor_leaderboard.json` 导出
+- [x] API + UI drill-down（PR-2）

@@ -404,6 +404,95 @@ def create_app(
             "factors": rows,
         }
 
+    @app.get("/factor/report")
+    async def factor_report_api(
+        factor_id: str = "return_7d",
+        horizon: str = "4h",
+        window: str = "30d",
+        ic_series: bool = False,
+    ) -> dict[str, Any]:
+        from sigforge.layer2_factor.engine import FactorEngine
+        from sigforge.layer2_factor.research import build_factor_report
+
+        window_days = max(1, int(window.rstrip("dD")))
+        engine = FactorEngine(app.state.sf)
+        report = build_factor_report(
+            engine.store,
+            exchange=app.state.sf.settings.universe.exchange,
+            factor_id=factor_id,
+            horizon=horizon,
+            window_days=window_days,
+            include_ic_series=ic_series,
+        )
+        return report.model_dump()
+
+    @app.get("/factor/correlate")
+    async def factor_correlate_api(
+        profile: str | None = None,
+        factors: str | None = None,
+        window: str = "30d",
+        threshold: float = 0.7,
+    ) -> dict[str, Any]:
+        from sigforge.layer2_factor.engine import FactorEngine
+        from sigforge.layer2_factor.profiles import resolve_profile
+        from sigforge.layer2_factor.registry import factor_ids_for_sets
+        from sigforge.layer2_factor.research import factor_correlation_matrix
+
+        window_days = max(1, int(window.rstrip("dD")))
+        engine = FactorEngine(app.state.sf)
+        if factors:
+            factor_ids = [f.strip() for f in factors.split(",") if f.strip()]
+        else:
+            prof = resolve_profile(app.state.sf.settings, profile)
+            factor_ids = factor_ids_for_sets(prof.factor_sets)
+        result = factor_correlation_matrix(
+            engine.store,
+            exchange=app.state.sf.settings.universe.exchange,
+            factor_ids=factor_ids,
+            window_days=window_days,
+            threshold=threshold,
+        )
+        return result.model_dump()
+
+    @app.get("/factor/leaderboard")
+    async def factor_leaderboard_api(
+        profile: str | None = None,
+        horizon: str = "4h",
+        window: str = "30d",
+        top: int | None = None,
+        sort: str = "ic_ir",
+        threshold: float = 0.7,
+        save: bool = False,
+    ) -> dict[str, Any]:
+        from sigforge.layer2_factor.engine import FactorEngine
+        from sigforge.layer2_factor.leaderboard import load_leaderboard, save_leaderboard
+        from sigforge.layer2_factor.profiles import resolve_profile
+        from sigforge.layer2_factor.registry import factor_ids_for_sets
+        from sigforge.layer2_factor.research import build_leaderboard
+
+        window_days = max(1, int(window.rstrip("dD")))
+        engine = FactorEngine(app.state.sf)
+        profile_name = profile or app.state.sf.settings.analysis.default_profile
+        prof = resolve_profile(app.state.sf.settings, profile_name)
+        board = build_leaderboard(
+            engine.store,
+            exchange=app.state.sf.settings.universe.exchange,
+            profile=profile_name,
+            factor_ids=factor_ids_for_sets(prof.factor_sets),
+            horizon=horizon,
+            window_days=window_days,
+            top=top,
+            sort=sort if sort in ("ic_ir", "spread") else "ic_ir",
+            correlate_threshold=threshold,
+        )
+        if save:
+            save_leaderboard(app.state.sf, board)
+        cached = load_leaderboard(app.state.sf)
+        payload = board.model_dump()
+        if cached and not save:
+            payload["cached_at"] = cached.computed_at
+        return payload
+
     @app.post("/factor/daily")
     async def factor_daily_api(
         profile: str | None = None,

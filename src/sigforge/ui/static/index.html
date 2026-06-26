@@ -76,7 +76,7 @@
         <span id="factor-status" class="muted"></span>
       </div>
       <div class="factor-panels">
-        <section class="factor-section">
+        <section class="factor-section factor-section-wide">
           <h2>横截面榜单</h2>
           <table class="factor-table" id="factor-rank-table">
             <thead><tr><th>#</th><th>Symbol</th><th>Score</th><th>Top factors</th><th></th></tr></thead>
@@ -84,11 +84,31 @@
           </table>
         </section>
         <section class="factor-section">
-          <h2>因子 IC / IR</h2>
-          <table class="factor-table" id="factor-ic-table">
-            <thead><tr><th>Factor</th><th>IC</th><th>IR</th><th>n</th></tr></thead>
+          <h2>因子 Leaderboard</h2>
+          <table class="factor-table" id="factor-leaderboard-table">
+            <thead><tr><th>Factor</th><th>IR</th><th>Spread</th><th>Decay</th><th></th></tr></thead>
             <tbody></tbody>
           </table>
+        </section>
+        <section class="factor-section">
+          <h2>因子 IC / IR</h2>
+          <table class="factor-table" id="factor-ic-table">
+            <thead><tr><th>Factor</th><th>IC</th><th>IR</th><th>n</th><th></th></tr></thead>
+            <tbody></tbody>
+          </table>
+        </section>
+        <section class="factor-section">
+          <h2>冗余因子对 (|r|≥0.7)</h2>
+          <table class="factor-table" id="factor-corr-table">
+            <thead><tr><th>Factor A</th><th>Factor B</th><th>r</th></tr></thead>
+            <tbody></tbody>
+          </table>
+        </section>
+        <section class="factor-section factor-section-wide" id="factor-detail-section" hidden>
+          <h2>单因子详报 · <span id="factor-detail-title">—</span></h2>
+          <div id="factor-detail-metrics" class="factor-metrics"></div>
+          <div class="quintile-chart" id="factor-quintile-chart"></div>
+          <p class="muted" id="factor-detail-note"></p>
         </section>
       </div>
     </div>

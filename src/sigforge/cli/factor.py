@@ -7,8 +7,14 @@ import json
 from sigforge.cli.helpers import analysis_app
 from sigforge.layer2_factor.engine import FactorEngine
 from sigforge.layer2_factor.ic import compute_ic_from_store
+from sigforge.layer2_factor.leaderboard import save_leaderboard
 from sigforge.layer2_factor.profiles import resolve_profile
-from sigforge.layer2_factor.registry import ALL_FACTOR_IDS
+from sigforge.layer2_factor.registry import ALL_FACTOR_IDS, factor_ids_for_sets
+from sigforge.layer2_factor.research import (
+    build_factor_report,
+    build_leaderboard,
+    factor_correlation_matrix,
+)
 
 
 def _parse_window_days(raw: str) -> int:
@@ -18,6 +24,12 @@ def _parse_window_days(raw: str) -> int:
 
 def _needs_daily(profile) -> bool:
     return any(s in profile.factor_sets for s in ("onchain", "news"))
+
+
+def _fmt(v: float | None, digits: int = 4) -> str:
+    if v is None:
+        return "n/a"
+    return f"{v:.{digits}f}"
 
 
 async def cmd_factor_compute(args: argparse.Namespace) -> int:
@@ -78,6 +90,99 @@ def cmd_factor_ic(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_factor_report(args: argparse.Namespace) -> int:
+    app = analysis_app()
+    engine = FactorEngine(app)
+    window = _parse_window_days(args.window)
+    factor_id = args.factor or "return_7d"
+    report = build_factor_report(
+        engine.store,
+        exchange=app.settings.universe.exchange,
+        factor_id=factor_id,
+        horizon=args.horizon,
+        window_days=window,
+        include_ic_series=args.ic_series,
+    )
+    if args.json:
+        print(json.dumps(report.model_dump(), ensure_ascii=False, indent=2))
+        return 0
+
+    q = report.quintiles
+    d = report.decay
+    print(f"Factor report: {factor_id}  horizon={args.horizon}  window={window}d")
+    print(f"  IC mean={_fmt(report.ic.ic_mean)}  IR={_fmt(report.ic.ic_ir)}  hit={_fmt(report.ic.hit_rate)}  n={report.ic.sample_n}")
+    print(f"  Quintile ts={q.ts_count}  Q1={_fmt(q.q1_mean)}  Q5={_fmt(q.q5_mean)}  spread={_fmt(q.long_short_spread)}")
+    print(f"  Decay recent={_fmt(d.recent_ic_mean)}  prior={_fmt(d.prior_ic_mean)}  delta={_fmt(d.decay_delta)}")
+    if report.message:
+        print(f"  note: {report.message}")
+    return 0
+
+
+def cmd_factor_correlate(args: argparse.Namespace) -> int:
+    app = analysis_app()
+    engine = FactorEngine(app)
+    window = _parse_window_days(args.window)
+    if args.factors:
+        factor_ids = [f.strip() for f in args.factors.split(",") if f.strip()]
+    else:
+        profile = resolve_profile(app.settings, args.profile)
+        factor_ids = factor_ids_for_sets(profile.factor_sets)
+
+    result = factor_correlation_matrix(
+        engine.store,
+        exchange=app.settings.universe.exchange,
+        factor_ids=factor_ids,
+        window_days=window,
+        threshold=args.threshold,
+    )
+    if args.json:
+        print(json.dumps(result.model_dump(), ensure_ascii=False, indent=2))
+        return 0
+
+    print(f"Correlation matrix (ts={result.sample_ts}, threshold={args.threshold})")
+    for pair in result.redundant_pairs:
+        print(f"  redundant: {pair.factor_a} ~ {pair.factor_b}  r={pair.correlation:+.3f}")
+    if not result.redundant_pairs:
+        print("  (no pairs above threshold)")
+    return 0
+
+
+def cmd_factor_leaderboard(args: argparse.Namespace) -> int:
+    app = analysis_app()
+    engine = FactorEngine(app)
+    window = _parse_window_days(args.window)
+    profile_name = args.profile or app.settings.analysis.default_profile
+    profile = resolve_profile(app.settings, profile_name)
+    factor_ids = factor_ids_for_sets(profile.factor_sets)
+
+    board = build_leaderboard(
+        engine.store,
+        exchange=app.settings.universe.exchange,
+        profile=profile_name,
+        factor_ids=factor_ids,
+        horizon=args.horizon,
+        window_days=window,
+        top=args.top,
+        sort=args.sort,
+        correlate_threshold=args.threshold,
+    )
+    if args.save:
+        path = save_leaderboard(app, board)
+        print(f"saved {path}")
+
+    if args.json:
+        print(json.dumps(board.model_dump(), ensure_ascii=False, indent=2))
+        return 0
+
+    print(f"Leaderboard profile={profile_name} sort={args.sort} horizon={args.horizon}")
+    for i, row in enumerate(board.rows, 1):
+        print(
+            f"{i:3}. {row.factor_id:24} IR={_fmt(row.ic_ir)}  spread={_fmt(row.long_short_spread)}  "
+            f"decay={_fmt(row.decay_delta)}  n={row.sample_n}"
+        )
+    return 0
+
+
 async def cmd_factor_rank(args: argparse.Namespace) -> int:
     app = analysis_app()
     engine = FactorEngine(app)
@@ -110,7 +215,7 @@ async def cmd_factor_rank(args: argparse.Namespace) -> int:
 
 
 def register_parsers(sub: argparse._SubParsersAction) -> None:
-    factor = sub.add_parser("factor", help="因子实验室：compute / daily / ic / rank")
+    factor = sub.add_parser("factor", help="因子实验室：compute / report / correlate / leaderboard")
     factor_sub = factor.add_subparsers(dest="factor_command", required=True)
 
     comp = factor_sub.add_parser("compute", help="批量计算因子面板")
@@ -132,6 +237,30 @@ def register_parsers(sub: argparse._SubParsersAction) -> None:
     ic.add_argument("--factor", default=None, help="单因子 id")
     ic.add_argument("--json", action="store_true")
 
+    rep = factor_sub.add_parser("report", help="单因子详报（IC + 五分位 + 衰减）")
+    rep.add_argument("--factor", default="return_7d")
+    rep.add_argument("--horizon", default="4h")
+    rep.add_argument("--window", default="30d")
+    rep.add_argument("--ic-series", action="store_true", help="JSON 输出含逐 ts IC")
+    rep.add_argument("--json", action="store_true")
+
+    corr = factor_sub.add_parser("correlate", help="因子相关矩阵与冗余检测")
+    corr.add_argument("--profile", default="factor_research")
+    corr.add_argument("--factors", default=None, help="逗号分隔因子 id，默认 profile 全集")
+    corr.add_argument("--window", default="30d")
+    corr.add_argument("--threshold", type=float, default=0.7)
+    corr.add_argument("--json", action="store_true")
+
+    lb = factor_sub.add_parser("leaderboard", help="因子榜单并可选写入 JSON")
+    lb.add_argument("--profile", default="factor_research")
+    lb.add_argument("--horizon", default="4h")
+    lb.add_argument("--window", default="30d")
+    lb.add_argument("--top", type=int, default=None)
+    lb.add_argument("--sort", choices=["ic_ir", "spread"], default="ic_ir")
+    lb.add_argument("--threshold", type=float, default=0.7, help="冗余相关阈值")
+    lb.add_argument("--save", action="store_true", help="写入 data/factor_leaderboard.json")
+    lb.add_argument("--json", action="store_true")
+
     rank = factor_sub.add_parser("rank", help="按 profile 权重排序")
     rank.add_argument("--profile", default=None)
     rank.add_argument("--timeframe", "-t", default=None)
@@ -151,6 +280,12 @@ def dispatch(command: str, args: argparse.Namespace) -> int | None:
         return asyncio.run(cmd_factor_daily(args))
     if cmd == "ic":
         return cmd_factor_ic(args)
+    if cmd == "report":
+        return cmd_factor_report(args)
+    if cmd == "correlate":
+        return cmd_factor_correlate(args)
+    if cmd == "leaderboard":
+        return cmd_factor_leaderboard(args)
     if cmd == "rank":
         return asyncio.run(cmd_factor_rank(args))
     return 1

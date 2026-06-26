@@ -364,6 +364,7 @@ class FactorLabSettings(BaseModel):
     forward_horizons: list[str] = Field(default_factory=lambda: ["4h", "1d"])
     onchain_daily_cache: str = "universe/onchain_daily.json"
     news_macro_symbol: str = "BTC/USDT"
+    leaderboard_path: str = "factor_leaderboard.json"
 
 
 class SigForgeSettings(BaseModel):

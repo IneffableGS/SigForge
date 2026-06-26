@@ -11,6 +11,7 @@
     universeStats: null,
     view: "chart",
     factorProfile: "universe_momentum",
+    selectedFactor: null,
   };
 
   const el = (id) => document.getElementById(id);
@@ -104,6 +105,73 @@
     return entries.map(([k, v]) => `${k}:${fmtNum(v, 3)}`).join(" · ") || "—";
   }
 
+  function renderQuintileChart(quintiles) {
+    const box = el("factor-quintile-chart");
+    if (!box || !quintiles) return;
+    const vals = [1, 2, 3, 4, 5].map((q) => quintiles[`q${q}_mean`]);
+    const numeric = vals.filter((v) => v != null && !Number.isNaN(v));
+    const maxAbs = Math.max(...numeric.map((v) => Math.abs(v)), 1e-6);
+    box.innerHTML = vals
+      .map((v, i) => {
+        const q = i + 1;
+        const h = v == null ? 4 : Math.max(4, (Math.abs(v) / maxAbs) * 90);
+        const sign = v != null && v < 0 ? "negative" : "";
+        return `<div class="quintile-bar-wrap">
+          <div class="quintile-bar ${sign}" style="height:${h}px" title="${fmtNum(v, 4)}"></div>
+          <label>Q${q}</label>
+        </div>`;
+      })
+      .join("");
+  }
+
+  async function loadFactorReport(factorId) {
+    const profile = el("factor-profile")?.value || state.factorProfile;
+    state.selectedFactor = factorId;
+    const qs = new URLSearchParams({
+      factor_id: factorId,
+      horizon: "4h",
+      window: "30d",
+    });
+    const report = await api(`/factor/report?${qs}`);
+    const section = el("factor-detail-section");
+    const title = el("factor-detail-title");
+    const metrics = el("factor-detail-metrics");
+    const note = el("factor-detail-note");
+    if (!section || !metrics) return;
+    section.hidden = false;
+    if (title) title.textContent = factorId;
+    const ic = report.ic || {};
+    const q = report.quintiles || {};
+    const d = report.decay || {};
+    metrics.innerHTML = `
+      <div class="factor-metric"><span>IC mean</span>${fmtNum(ic.ic_mean)}</div>
+      <div class="factor-metric"><span>IC IR</span>${fmtNum(ic.ic_ir)}</div>
+      <div class="factor-metric"><span>Hit rate</span>${fmtNum(ic.hit_rate)}</div>
+      <div class="factor-metric"><span>Q5−Q1</span>${fmtNum(q.long_short_spread)}</div>
+      <div class="factor-metric"><span>Decay Δ</span>${fmtNum(d.decay_delta)}</div>
+      <div class="factor-metric"><span>样本 ts</span>${q.ts_count ?? "—"}</div>`;
+    renderQuintileChart(q);
+    if (note) {
+      note.textContent = report.message || "";
+      note.hidden = !report.message;
+    }
+    section.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  }
+
+  function bindFactorDrilldown(container) {
+    if (!container) return;
+    container.querySelectorAll(".btn-factor-drill").forEach((btn) => {
+      btn.onclick = () => {
+        const fid = btn.getAttribute("data-factor");
+        if (fid) {
+          loadFactorReport(fid).catch((err) => {
+            el("factor-status").textContent = String(err.message || err);
+          });
+        }
+      };
+    });
+  }
+
   async function loadFactorLab() {
     const profile = el("factor-profile")?.value || state.factorProfile;
     const withDaily = el("factor-with-daily")?.checked;
@@ -115,9 +183,13 @@
       timeframe: state.timeframe,
     });
     if (withDaily) rankQs.set("with_daily", "true");
-    const [ranked, icSummary] = await Promise.all([
+    const lbQs = new URLSearchParams({ profile, horizon: "4h", window: "30d", top: "15" });
+    const corrQs = new URLSearchParams({ profile, window: "30d", threshold: "0.7" });
+    const [ranked, icSummary, leaderboard, correlate] = await Promise.all([
       api(`/factor/rank?${rankQs}`),
       api(`/factor/ic/summary?profile=${encodeURIComponent(profile)}&horizon=4h&window=30d`),
+      api(`/factor/leaderboard?${lbQs}`),
+      api(`/factor/correlate?${corrQs}`),
     ]);
 
     const rankBody = el("factor-rank-table")?.querySelector("tbody");
@@ -146,6 +218,22 @@
       });
     }
 
+    const lbBody = el("factor-leaderboard-table")?.querySelector("tbody");
+    if (lbBody) {
+      lbBody.innerHTML = (leaderboard.rows || [])
+        .map(
+          (row) => `<tr>
+            <td>${row.factor_id}</td>
+            <td>${fmtNum(row.ic_ir)}</td>
+            <td>${fmtNum(row.long_short_spread)}</td>
+            <td>${fmtNum(row.decay_delta)}</td>
+            <td><button type="button" class="btn-factor-drill btn-link" data-factor="${row.factor_id}">详报</button></td>
+          </tr>`,
+        )
+        .join("");
+      bindFactorDrilldown(lbBody);
+    }
+
     const icBody = el("factor-ic-table")?.querySelector("tbody");
     if (icBody) {
       icBody.innerHTML = (icSummary.factors || [])
@@ -155,10 +243,35 @@
             <td>${fmtNum(f.ic_mean)}</td>
             <td>${fmtNum(f.ic_ir)}</td>
             <td>${f.sample_n ?? "—"}</td>
+            <td><button type="button" class="btn-factor-drill btn-link" data-factor="${f.factor_id}">详报</button></td>
           </tr>`,
         )
         .join("");
+      bindFactorDrilldown(icBody);
     }
+
+    const corrBody = el("factor-corr-table")?.querySelector("tbody");
+    if (corrBody) {
+      const pairs = correlate.redundant_pairs || [];
+      corrBody.innerHTML = pairs.length
+        ? pairs
+            .map(
+              (p) => `<tr>
+                <td>${p.factor_a}</td>
+                <td>${p.factor_b}</td>
+                <td>${fmtNum(p.correlation, 3)}</td>
+              </tr>`,
+            )
+            .join("")
+        : `<tr><td colspan="3" class="muted">无高相关因子对</td></tr>`;
+    }
+
+    if (state.selectedFactor) {
+      await loadFactorReport(state.selectedFactor);
+    } else if ((leaderboard.rows || [])[0]?.factor_id) {
+      await loadFactorReport(leaderboard.rows[0].factor_id);
+    }
+
     el("factor-status").textContent = `更新 ${new Date().toLocaleTimeString()} · ${ranked.ts || ""}`;
   }
 

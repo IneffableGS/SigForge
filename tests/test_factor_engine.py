@@ -69,3 +69,29 @@ def test_scan_api_dry_run(tmp_path):
 
     assert resp.status_code == 200
     assert resp.json()["symbols_scanned"] == 2
+
+
+def test_factor_research_api_endpoints(tmp_path):
+    from fastapi.testclient import TestClient
+    from sigforge.api.app import create_app
+    from tests.test_factor_research import _seed_panel
+    from sigforge.layer2_factor.store import FactorPanelStore
+
+    sf = build_app("paper", data_dir=tmp_path / "data", with_execution=False, static_data=True)
+    store = FactorPanelStore(tmp_path / "data" / "factor_panel.db")
+    _seed_panel(store)
+    client = TestClient(create_app(sf, watch_loop=False))
+
+    report = client.get("/factor/report?factor_id=return_7d&horizon=4h&window=20d")
+    assert report.status_code == 200
+    body = report.json()
+    assert body["factor_id"] == "return_7d"
+    assert body["ic"]["sample_n"] > 0
+
+    corr = client.get("/factor/correlate?profile=factor_research&window=20d")
+    assert corr.status_code == 200
+    assert "matrix" in corr.json()
+
+    lb = client.get("/factor/leaderboard?profile=factor_research&horizon=4h&window=20d")
+    assert lb.status_code == 200
+    assert len(lb.json()["rows"]) >= 1

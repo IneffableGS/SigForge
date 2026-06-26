@@ -220,6 +220,7 @@ factor_lab:
   forward_horizons: [4h, 1d]
   onchain_daily_cache: universe/onchain_daily.json
   news_macro_symbol: BTC/USDT
+  leaderboard_path: factor_leaderboard.json
 
 analysis:
   default_profile: universe_momentum
