@@ -145,6 +145,15 @@ def register_admin_parsers(parent, *, legacy: bool = False) -> None:
         ft_start.add_argument("--testnet", action="store_true")
         ft_start.add_argument("--live", action="store_true")
 
+    ft_sync = _add("ft-sync-whitelist", help=f"{prefix}Factor rank → FT whitelist (+ optional config patch)")
+    if ft_sync is not None:
+        ft_sync.add_argument("--profile", default="live_alpha")
+        ft_sync.add_argument("--timeframe", "-t", default=None)
+        ft_sync.add_argument("--top", type=int, default=None)
+        ft_sync.add_argument("--with-daily", action="store_true")
+        ft_sync.add_argument("--apply-config", action="store_true", help="Patch execution.freqtrade.config_path")
+        ft_sync.add_argument("--json", action="store_true")
+
     finrl = _add("finrl-experiment", help=f"{prefix}Gated FinRL position-sizing experiment")
     finrl.add_argument("--paper", action="store_true")
     finrl.add_argument("--json", action="store_true")
@@ -186,6 +195,8 @@ def dispatch_admin(args) -> int:
         return cmd_freqtrade_health(args)
     if cmd == "freqtrade-start":
         return cmd_freqtrade_start(args)
+    if cmd == "ft-sync-whitelist":
+        return asyncio.run(cmd_ft_sync_whitelist(args))
     if cmd == "finrl-experiment":
         return asyncio.run(cmd_finrl_experiment(args))
     return 1
@@ -617,6 +628,28 @@ def cmd_freqtrade_start(args) -> int:
     cmd = format_freqtrade_start_command(settings, testnet=testnet)
     print(f"# Run from repo root ({mode}):")
     print(cmd)
+    return 0
+
+
+async def cmd_ft_sync_whitelist(args) -> int:
+    from sigforge.application.whitelist_sync import sync_whitelist_from_profile
+
+    app = analysis_app()
+    snapshot = await sync_whitelist_from_profile(
+        app,
+        profile=args.profile,
+        timeframe=getattr(args, "timeframe", None),
+        top=args.top,
+        with_daily=getattr(args, "with_daily", False),
+        apply_config=getattr(args, "apply_config", False),
+    )
+    if args.json:
+        print(json.dumps(snapshot.to_dict(), ensure_ascii=False, indent=2))
+    else:
+        print(f"whitelist updated profile={snapshot.profile} count={len(snapshot.entries)}")
+        for entry in snapshot.entries:
+            score = entry.composite_score if entry.composite_score is not None else 0.0
+            print(f"  {entry.symbol:16} {entry.pair:20} score={score:+.4f}")
     return 0
 
 

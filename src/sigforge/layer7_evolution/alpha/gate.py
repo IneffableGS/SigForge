@@ -51,6 +51,8 @@ class AlphaGate:
         expected_edge_bps: float,
         regime: str,
         symbol: str,
+        composite_factor_score: float | None = None,
+        min_factor_score: float | None = None,
     ) -> AlphaGateResult:
         if not self._settings.enabled:
             return AlphaGateResult(
@@ -58,6 +60,17 @@ class AlphaGate:
                 reason="",
                 expected_edge_bps=expected_edge_bps,
             )
+
+        if min_factor_score is not None and composite_factor_score is not None:
+            if composite_factor_score < min_factor_score:
+                return AlphaGateResult(
+                    allowed=False,
+                    reason=(
+                        f"composite_factor_score {composite_factor_score:.3f} below "
+                        f"min_factor_score {min_factor_score:.3f}"
+                    ),
+                    expected_edge_bps=expected_edge_bps,
+                )
 
         if expected_edge_bps < self._settings.min_edge_bps:
             return AlphaGateResult(

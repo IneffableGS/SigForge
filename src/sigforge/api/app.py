@@ -61,6 +61,7 @@ class AnalyzeRequest(BaseModel):
     format: str = Field(default="json", pattern="^(json|markdown)$")
     push_feishu: bool = False
     push_alert: bool = False
+    profile: str | None = None
 
 
 class WatchRequest(BaseModel):
@@ -96,6 +97,16 @@ class BriefRequest(BaseModel):
     symbols: list[str] = Field(default_factory=lambda: ["BTC/USDT", "ETH/USDT"])
     mode: str = Field(default="paper", pattern="^(paper|testnet)$")
     push_feishu: bool = False
+
+
+class ScanRequest(BaseModel):
+    profile: str | None = None
+    timeframe: str = "1h"
+    dry_run: bool = True
+    top: int | None = None
+    with_daily: bool = True
+    sync_whitelist: bool = False
+    apply_ft_config: bool = False
 
 
 class ForecastTrainRequest(BaseModel):
@@ -199,6 +210,7 @@ def create_app(
                 body.symbol,
                 horizon=body.horizon,
                 timeframe=body.timeframe,
+                profile=body.profile,
             )
         except Exception as exc:
             _market_data_http_error(exc)
@@ -292,6 +304,162 @@ def create_app(
     async def universe_config() -> dict[str, Any]:
         u = app.state.sf.settings.universe
         return u.model_dump()
+
+    @app.post("/scan")
+    async def scan_market(body: ScanRequest) -> dict[str, Any]:
+        from sigforge.layer2_factor.engine import FactorEngine
+
+        engine = FactorEngine(app.state.sf)
+        result = await engine.scan(
+            profile=body.profile,
+            timeframe=body.timeframe,
+            dry_run=body.dry_run,
+            top=body.top,
+            with_daily=body.with_daily,
+            sync_whitelist=body.sync_whitelist,
+            apply_ft_config=body.apply_ft_config,
+        )
+        return result.model_dump()
+
+    @app.get("/factor/rank")
+    async def factor_rank_api(
+        profile: str | None = None,
+        timeframe: str | None = None,
+        top: int = 30,
+        limit: int | None = None,
+        with_daily: bool = False,
+    ) -> dict[str, Any]:
+        from sigforge.layer2_factor.engine import FactorEngine
+        from sigforge.layer2_factor.profiles import resolve_profile
+
+        engine = FactorEngine(app.state.sf)
+        prof = resolve_profile(app.state.sf.settings, profile)
+        symbols = engine._resolve_symbols(prof)  # noqa: SLF001
+        if limit:
+            symbols = symbols[:limit]
+        tf = timeframe or app.state.sf.settings.factor_lab.default_timeframe
+        tier = "all" if with_daily and any(s in prof.factor_sets for s in ("onchain", "news")) else "fast"
+        ts, panel = await engine.compute(symbols, profile=prof, timeframe=tf, tier=tier)
+        ranked = engine.rank(
+            panel,
+            profile_name=profile or app.state.sf.settings.analysis.default_profile,
+            profile=prof,
+            ts=ts,
+            timeframe=tf,
+            top=top,
+        )
+        return ranked.model_dump()
+
+    @app.get("/factor/ic")
+    async def factor_ic_api(
+        factor_id: str | None = None,
+        horizon: str = "4h",
+        window: str = "30d",
+    ) -> dict[str, Any]:
+        from sigforge.layer2_factor.engine import FactorEngine
+        from sigforge.layer2_factor.ic import compute_ic_from_store
+
+        window_days = max(1, int(window.rstrip("dD")))
+        engine = FactorEngine(app.state.sf)
+        fid = factor_id or "return_7d"
+        res = compute_ic_from_store(
+            engine.store,
+            exchange=app.state.sf.settings.universe.exchange,
+            factor_id=fid,
+            horizon=horizon,
+            window_days=window_days,
+        )
+        return res.model_dump()
+
+    @app.get("/factor/ic/summary")
+    async def factor_ic_summary(
+        profile: str | None = None,
+        horizon: str = "4h",
+        window: str = "30d",
+        limit: int = 12,
+    ) -> dict[str, Any]:
+        from sigforge.layer2_factor.engine import FactorEngine
+        from sigforge.layer2_factor.ic import compute_ic_from_store
+        from sigforge.layer2_factor.profiles import resolve_profile
+        from sigforge.layer2_factor.registry import factor_ids_for_sets
+
+        window_days = max(1, int(window.rstrip("dD")))
+        engine = FactorEngine(app.state.sf)
+        prof = resolve_profile(app.state.sf.settings, profile)
+        factor_ids = factor_ids_for_sets(prof.factor_sets)[:limit]
+        rows = []
+        for fid in factor_ids:
+            res = compute_ic_from_store(
+                engine.store,
+                exchange=app.state.sf.settings.universe.exchange,
+                factor_id=fid,
+                horizon=horizon,
+                window_days=window_days,
+            )
+            rows.append(res.model_dump())
+        return {
+            "profile": profile or app.state.sf.settings.analysis.default_profile,
+            "horizon": horizon,
+            "window_days": window_days,
+            "factors": rows,
+        }
+
+    @app.post("/factor/daily")
+    async def factor_daily_api(
+        profile: str | None = None,
+        limit: int | None = None,
+        timeframe: str | None = None,
+    ) -> dict[str, Any]:
+        from sigforge.layer2_factor.engine import FactorEngine
+        from sigforge.layer2_factor.profiles import resolve_profile
+
+        engine = FactorEngine(app.state.sf)
+        prof = resolve_profile(app.state.sf.settings, profile)
+        symbols = engine._resolve_symbols(prof)  # noqa: SLF001
+        if limit:
+            symbols = symbols[:limit]
+        tf = timeframe or app.state.sf.settings.factor_lab.default_timeframe
+        ts, panel = await engine.compute_daily(symbols, timeframe=tf)
+        return {"ts": ts, "count": len(panel), "symbols": list(panel.keys())[:50]}
+
+    @app.get("/analysis/profiles")
+    async def analysis_profiles() -> dict[str, Any]:
+        a = app.state.sf.settings.analysis
+        return {
+            "default_profile": a.default_profile,
+            "profiles": {name: p.model_dump() for name, p in a.profiles.items()},
+        }
+
+    @app.get("/execution/whitelist")
+    async def execution_whitelist() -> dict[str, Any]:
+        from sigforge.layer5_execution.bridge.whitelist import load_app_whitelist
+
+        snapshot = load_app_whitelist(app.state.sf)
+        if snapshot is None:
+            return {"enabled": False, "symbols": []}
+        payload = snapshot.to_dict()
+        payload["enabled"] = app.state.sf.settings.execution.freqtrade.whitelist_enabled
+        return payload
+
+    @app.post("/execution/whitelist/sync")
+    async def execution_whitelist_sync(
+        profile: str | None = None,
+        top: int | None = None,
+        timeframe: str | None = None,
+        with_daily: bool = False,
+        apply_config: bool = False,
+    ) -> dict[str, Any]:
+        from sigforge.application.whitelist_sync import sync_whitelist_from_profile
+
+        snapshot = await sync_whitelist_from_profile(
+            app.state.sf,
+            profile=profile,
+            timeframe=timeframe,
+            top=top,
+            with_daily=with_daily,
+            apply_config=apply_config,
+        )
+        return snapshot.to_dict()
 
     @app.post("/symbols/favorite")
     async def symbols_favorite(body: FavoriteRequest) -> dict[str, Any]:

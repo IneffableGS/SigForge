@@ -27,6 +27,7 @@ async def cmd_analyze(args) -> int:
         result = await service.analyze(
             args.symbol,
             timeframe=getattr(args, "timeframe", None),
+            profile=getattr(args, "profile", None),
         )
     except Exception as exc:
         from sigforge.layer1_data.snapshot_guard import InsufficientMarketDataError
@@ -176,6 +177,7 @@ def register_parsers(sub: argparse._SubParsersAction) -> None:
     analyze.add_argument("--brief", action="store_true", help="One-line conclusion only")
     analyze.add_argument("--push", action="store_true", help="Push Markdown report to Feishu webhook")
     analyze.add_argument("--timeframe", "-t", default=None, help="K线周期: 1m,5m,15m,1h,4h,1d")
+    analyze.add_argument("--profile", default=None, help="analysis profile 名称")
 
     watch = sub.add_parser("watch", help="开仓提醒守护进程（长期轮询，默认 30 分钟）")
     watch.add_argument("--symbols", default="", help="逗号分隔，默认 sigforge.yaml symbols")

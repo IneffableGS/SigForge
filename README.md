@@ -168,6 +168,17 @@ sig-forge universe list --search SOL --mode universe
 `config/sigforge.yaml` → `universe.mode`: `single` | `universe` | `watchlist`  
 Web UI：`/ui/` 顶栏可切换 **自选 / 全市场** 币种列表。
 
+## Factor Lab（因子 MVP）
+
+```powershell
+sig-forge factor compute --profile factor_research --limit 50
+sig-forge factor rank --profile universe_momentum --top 20
+sig-forge factor ic --horizon 4h --window 30d
+sig-forge scan --profile universe_momentum --dry-run
+```
+
+数据落盘：`data/factor_panel.db`（因子值、forward return、IC 汇总）。
+
 顶层 `backtest` / `doctor` 等仍可用（legacy 别名）。
 
 ## HTTP API

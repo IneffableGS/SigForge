@@ -49,6 +49,8 @@ class ExecutionPipeline:
         expected_edge_bps: float = 0.0,
         native_fallback: NativeFallbackController | None = None,
         data_dir: str | Path = "data",
+        whitelist_enabled: bool = False,
+        whitelist_path: str | Path | None = None,
     ) -> None:
         self.exchange = exchange
         self.repo = repository
@@ -58,6 +60,8 @@ class ExecutionPipeline:
         self.expected_edge_bps = expected_edge_bps
         self.native_fallback = native_fallback
         self.data_dir = Path(data_dir)
+        self.whitelist_enabled = whitelist_enabled
+        self.whitelist_path = Path(whitelist_path) if whitelist_path else self.data_dir / "freqtrade_whitelist.json"
         self.store = ExecutionStore(repository, approval_timeout_sec=limits.approval_timeout_sec)
         self.risk_engine = RiskEngine(
             limits,
@@ -266,6 +270,25 @@ class ExecutionPipeline:
         trace_id: str | None,
         regime: str = "",
     ) -> OrderResult:
+        from sigforge.layer5_execution.bridge.whitelist import (
+            intent_allowed_by_whitelist,
+            load_whitelist,
+        )
+
+        snapshot = None
+        if self.whitelist_enabled:
+            snapshot = load_whitelist(self.whitelist_path)
+        if not intent_allowed_by_whitelist(
+            intent.intent_type.value,
+            intent.symbol,
+            snapshot,
+            enabled=self.whitelist_enabled,
+        ):
+            return OrderResult(
+                success=False,
+                message=f"symbol {intent.symbol} not in freqtrade whitelist",
+                client_order_id=intent.intent_id,
+            )
         self._intent_to_bridge(
             intent,
             trace_id=trace_id,

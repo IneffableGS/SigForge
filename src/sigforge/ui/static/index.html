@@ -19,10 +19,14 @@
         </div>
         <span id="universe-stats" class="muted"></span>
       </div>
+      <div class="view-tabs" id="view-tabs">
+        <button type="button" data-view="chart" class="active">单币分析</button>
+        <button type="button" data-view="factor">因子实验室</button>
+      </div>
       <div class="tf-tabs" id="tf-tabs"></div>
       <span id="status">加载中…</span>
     </header>
-    <div class="layout">
+    <div class="layout" id="chart-view">
       <aside id="symbol-list">
         <input id="symbol-search" type="search" placeholder="搜索币种…" />
         <div id="symbol-items"></div>
@@ -56,6 +60,37 @@
           <div id="pnl-summary">—</div>
         </div>
       </aside>
+    </div>
+    <div id="factor-view" class="factor-layout" hidden>
+      <div class="factor-toolbar">
+        <label>Profile
+          <select id="factor-profile">
+            <option value="universe_momentum">universe_momentum</option>
+            <option value="universe_carry">universe_carry</option>
+            <option value="factor_research">factor_research</option>
+            <option value="live_alpha">live_alpha</option>
+          </select>
+        </label>
+        <label><input type="checkbox" id="factor-with-daily" /> 含链上/新闻</label>
+        <button type="button" id="btn-factor-refresh">刷新榜单</button>
+        <span id="factor-status" class="muted"></span>
+      </div>
+      <div class="factor-panels">
+        <section class="factor-section">
+          <h2>横截面榜单</h2>
+          <table class="factor-table" id="factor-rank-table">
+            <thead><tr><th>#</th><th>Symbol</th><th>Score</th><th>Top factors</th><th></th></tr></thead>
+            <tbody></tbody>
+          </table>
+        </section>
+        <section class="factor-section">
+          <h2>因子 IC / IR</h2>
+          <table class="factor-table" id="factor-ic-table">
+            <thead><tr><th>Factor</th><th>IC</th><th>IR</th><th>n</th></tr></thead>
+            <tbody></tbody>
+          </table>
+        </section>
+      </div>
     </div>
     <script src="/ui/app.js"></script>
   </body>

@@ -43,6 +43,9 @@ class UniverseService:
     def ticker_cache_path(self) -> Path:
         return self._storage_path(self._universe.storage.ticker_cache)
 
+    def ticker_volumes(self) -> dict[str, float]:
+        return self._read_ticker_cache()
+
     def _read_ticker_cache(self) -> dict[str, float]:
         path = self.ticker_cache_path()
         if not path.exists():

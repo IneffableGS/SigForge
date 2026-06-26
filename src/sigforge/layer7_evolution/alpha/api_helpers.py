@@ -6,7 +6,14 @@ from typing import TYPE_CHECKING
 from sigforge.layer7_evolution.alpha.decay import AlphaDecayMonitor
 from sigforge.layer7_evolution.alpha.benchmark import build_benchmark_summary
 from sigforge.layer7_evolution.alpha.execution_gap import build_execution_gap_report
+from sigforge.layer7_evolution.alpha.portfolio import (
+    build_portfolio_alpha_summary,
+    portfolio_alpha_to_dict,
+)
 from sigforge.layer7_evolution.alpha.report import AlphaReport, build_alpha_report
+from sigforge.layer2_factor.engine import FactorEngine
+from sigforge.layer2_factor.profiles import resolve_profile
+from sigforge.layer5_execution.bridge.whitelist import load_app_whitelist
 
 if TYPE_CHECKING:
     from sigforge.application.factory import SigForgeApp
@@ -25,6 +32,7 @@ async def build_full_alpha_report(app: SigForgeApp) -> AlphaReport | None:
         )
 
     benchmark_summary = None
+    benchmark_bps = None
     if app.settings.alpha.benchmark != "zero":
         summary = await build_benchmark_summary(
             app.evaluation_ledger,
@@ -32,8 +40,31 @@ async def build_full_alpha_report(app: SigForgeApp) -> AlphaReport | None:
             app.hub,
         )
         benchmark_summary = asdict(summary)
+        benchmark_bps = summary.benchmark_return_bps
 
-    symbols = list(app.settings.symbols)
+    whitelist = load_app_whitelist(app)
+    factor_panel: dict[str, dict[str, float]] = {}
+    profile_weights: dict[str, float] = {}
+    try:
+        engine = FactorEngine(app)
+        prof = resolve_profile(app.settings, "live_alpha")
+        profile_weights = prof.factor_weights
+        _, factor_panel = engine.store.load_latest_panel(
+            exchange=app.settings.universe.exchange,
+        )
+    except Exception:  # noqa: BLE001
+        factor_panel = {}
+
+    portfolio = build_portfolio_alpha_summary(
+        app.evaluation_ledger,
+        whitelist=whitelist,
+        benchmark_return_bps=benchmark_bps,
+        factor_panel=factor_panel or None,
+        profile_weights=profile_weights or None,
+    )
+    portfolio_alpha = portfolio_alpha_to_dict(portfolio)
+
+    symbols = whitelist.symbols if whitelist and whitelist.entries else list(app.settings.symbols)
     return build_alpha_report(
         ledger=app.evaluation_ledger,
         alpha_settings=app.settings.alpha,
@@ -41,6 +72,7 @@ async def build_full_alpha_report(app: SigForgeApp) -> AlphaReport | None:
         decay_monitor=decay_monitor,
         symbols=symbols,
         benchmark_summary=benchmark_summary,
+        portfolio_alpha=portfolio_alpha,
     )
 
 

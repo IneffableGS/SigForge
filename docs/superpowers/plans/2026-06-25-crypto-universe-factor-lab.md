@@ -22,20 +22,20 @@
 - [x] UI exchange/mode/search
 - [x] Tests `test_universe_*.py`
 
-## Iteration 2 — Factor MVP（后续）
+## Iteration 2 — Factor MVP
 
-- [ ] `factor_panel.db` schema
-- [ ] `FactorRegistry` technical + derivatives
-- [ ] `factor compute|ic|rank` CLI
-- [ ] `scan --profile universe_momentum`
+- [x] `factor_panel.db` schema
+- [x] `FactorRegistry` technical + derivatives
+- [x] `factor compute|ic|rank` CLI
+- [x] `scan --profile universe_momentum`
 
-## Iteration 3 — 范围 C 加深（后续）
+## Iteration 3 — 范围 C 加深
 
-- [ ] onchain/news daily batch
-- [ ] Analysis Profile Router
-- [ ] UI factor lab page
+- [x] onchain/news daily batch
+- [x] Analysis Profile Router
+- [x] UI factor lab page
 
-## Iteration 4 — 交易闭环（后续）
+## Iteration 4 — 交易闭环
 
-- [ ] FT dynamic whitelist
-- [ ] Portfolio alpha-report
+- [x] FT dynamic whitelist
+- [x] Portfolio alpha-report

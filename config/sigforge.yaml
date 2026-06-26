@@ -167,6 +167,8 @@ execution:
     signal_bridge: data/sigforge_signals.db
     heartbeat_sec: 30
     process: managed
+    whitelist_path: freqtrade_whitelist.json
+    whitelist_enabled: true
   native_fallback:
     enabled: true
     allow_open: false
@@ -210,3 +212,14 @@ universe:
     markets_cache: universe/markets_cache.json
     ticker_cache: universe/ticker_cache.json
     ticker_cache_ttl_sec: 300
+
+factor_lab:
+  db_path: factor_panel.db
+  default_timeframe: 1h
+  ohlcv_bars: 120
+  forward_horizons: [4h, 1d]
+  onchain_daily_cache: universe/onchain_daily.json
+  news_macro_symbol: BTC/USDT
+
+analysis:
+  default_profile: universe_momentum

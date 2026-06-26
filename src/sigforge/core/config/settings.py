@@ -95,6 +95,9 @@ class ExecutionFreqtradeSettings(BaseModel):
     signal_bridge: str = "data/sigforge_signals.db"
     heartbeat_sec: int = 30
     process: Literal["managed", "external"] = "managed"
+    whitelist_path: str = "freqtrade_whitelist.json"
+    whitelist_enabled: bool = True
+    max_open_trades: int | None = Field(default=None, ge=1, le=50)
 
 
 class NativeFallbackSettings(BaseModel):
@@ -198,6 +201,37 @@ class EvolutionSettings(BaseModel):
     finrl: FinRLSettings = Field(default_factory=FinRLSettings)
 
 
+class LayerHealthProfileOverride(BaseModel):
+    enabled: bool | None = None
+    min_data_quality_score: int | None = None
+    require_scenario_when_enabled: bool | None = None
+    require_memory_operational: bool | None = None
+    require_memory_query: bool | None = None
+    require_ml_direction_ok: bool | None = None
+
+
+def _default_layer_health_profile_overrides() -> dict[str, LayerHealthProfileOverride]:
+    relaxed = LayerHealthProfileOverride(
+        min_data_quality_score=60,
+        require_scenario_when_enabled=False,
+        require_memory_operational=False,
+        require_memory_query=False,
+    )
+    research = LayerHealthProfileOverride(
+        min_data_quality_score=50,
+        require_scenario_when_enabled=False,
+        require_memory_operational=False,
+        require_memory_query=False,
+        require_ml_direction_ok=False,
+    )
+    return {
+        "universe_momentum": relaxed,
+        "universe_carry": relaxed,
+        "factor_research": research,
+        "live_alpha": relaxed,
+    }
+
+
 class LayerHealthSettings(BaseModel):
     """Hard gates — analyze/trade abort when any enabled check fails."""
 
@@ -219,6 +253,9 @@ class LayerHealthSettings(BaseModel):
     min_research_confidence: float = Field(default=0.0, ge=0.0, le=1.0)
     require_memory_operational: bool = True
     require_memory_query: bool = True
+    profile_overrides: dict[str, LayerHealthProfileOverride] = Field(
+        default_factory=_default_layer_health_profile_overrides,
+    )
 
 
 class UniverseStorageSettings(BaseModel):
@@ -245,6 +282,88 @@ class UniverseSettings(BaseModel):
     refresh_hours: int = Field(default=6, ge=1, le=168)
     filters: UniverseFilterSettings = Field(default_factory=UniverseFilterSettings)
     storage: UniverseStorageSettings = Field(default_factory=UniverseStorageSettings)
+    compute_workers: int = Field(default=4, ge=1, le=32)
+
+
+class AnalysisProfileSettings(BaseModel):
+    mode: Literal["single", "universe", "watchlist"] = "universe"
+    deep_analysis: Literal["full", "lite", "top_k", "none", "factor_only"] = "top_k"
+    top_k: int = Field(default=15, ge=1, le=100)
+    factor_sets: list[str] = Field(default_factory=lambda: ["technical", "derivatives"])
+    factor_weights: dict[str, float] = Field(default_factory=dict)
+    scenario_enabled: bool = False
+    council_enabled: bool = False
+    ic_enabled: bool = False
+    alpha_gate: bool = False
+    min_factor_score: float = Field(default=0.0)
+
+
+def _default_analysis_profiles() -> dict[str, AnalysisProfileSettings]:
+    return {
+        "single_deep": AnalysisProfileSettings(
+            mode="single",
+            deep_analysis="full",
+            scenario_enabled=True,
+            council_enabled=True,
+            factor_sets=[],
+        ),
+        "universe_momentum": AnalysisProfileSettings(
+            mode="universe",
+            deep_analysis="top_k",
+            top_k=15,
+            factor_sets=["technical", "derivatives"],
+            factor_weights={
+                "return_7d": 0.35,
+                "volatility_20d": -0.15,
+                "volume_ratio": 0.25,
+                "funding_zscore": 0.25,
+            },
+        ),
+        "universe_carry": AnalysisProfileSettings(
+            mode="universe",
+            deep_analysis="top_k",
+            top_k=10,
+            factor_sets=["technical", "derivatives"],
+            factor_weights={
+                "funding_rate": 0.45,
+                "oi_change_24h": 0.30,
+                "return_1d": 0.25,
+            },
+        ),
+        "factor_research": AnalysisProfileSettings(
+            mode="universe",
+            deep_analysis="none",
+            factor_sets=["technical", "derivatives", "onchain", "news"],
+            ic_enabled=True,
+        ),
+        "live_alpha": AnalysisProfileSettings(
+            mode="watchlist",
+            deep_analysis="top_k",
+            top_k=5,
+            factor_sets=["technical", "derivatives"],
+            factor_weights={
+                "return_7d": 0.4,
+                "funding_rate": 0.3,
+                "volume_rank_cs": 0.3,
+            },
+            alpha_gate=True,
+        ),
+    }
+
+
+class AnalysisSettings(BaseModel):
+    default_profile: str = "universe_momentum"
+    profiles: dict[str, AnalysisProfileSettings] = Field(default_factory=_default_analysis_profiles)
+    user_context: dict[str, float | int | str | bool] = Field(default_factory=dict)
+
+
+class FactorLabSettings(BaseModel):
+    db_path: str = "factor_panel.db"
+    default_timeframe: str = "1h"
+    ohlcv_bars: int = Field(default=120, ge=30, le=500)
+    forward_horizons: list[str] = Field(default_factory=lambda: ["4h", "1d"])
+    onchain_daily_cache: str = "universe/onchain_daily.json"
+    news_macro_symbol: str = "BTC/USDT"
 
 
 class SigForgeSettings(BaseModel):
@@ -275,6 +394,8 @@ class SigForgeSettings(BaseModel):
     alerts: AlertSettings = Field(default_factory=AlertSettings)
     ui: UiSettings = Field(default_factory=UiSettings)
     universe: UniverseSettings = Field(default_factory=UniverseSettings)
+    factor_lab: FactorLabSettings = Field(default_factory=FactorLabSettings)
+    analysis: AnalysisSettings = Field(default_factory=AnalysisSettings)
 
 
 class EnvSettings(BaseSettings):

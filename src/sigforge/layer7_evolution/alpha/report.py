@@ -28,6 +28,7 @@ class AlphaReport:
     recent_rejections: list[dict]
     decay_snapshots: list[dict] = field(default_factory=list)
     benchmark: dict | None = None
+    portfolio_alpha: dict | None = None
 
 
 def build_alpha_report(
@@ -38,6 +39,7 @@ def build_alpha_report(
     decay_monitor: AlphaDecayMonitor | None = None,
     symbols: list[str] | None = None,
     benchmark_summary: dict | None = None,
+    portfolio_alpha: dict | None = None,
 ) -> AlphaReport:
     layers, recent_rejections = aggregate_from_ledger(ledger)
     decay_snapshots: list[dict] = []
@@ -52,6 +54,7 @@ def build_alpha_report(
         recent_rejections=recent_rejections,
         decay_snapshots=decay_snapshots,
         benchmark=benchmark_summary,
+        portfolio_alpha=portfolio_alpha,
     )
 
 
@@ -90,6 +93,8 @@ def report_to_dict(report: AlphaReport) -> dict:
         payload["decay_snapshots"] = report.decay_snapshots
     if report.benchmark:
         payload["benchmark"] = report.benchmark
+    if report.portfolio_alpha:
+        payload["portfolio_alpha"] = report.portfolio_alpha
     return payload
 
 
@@ -153,6 +158,20 @@ def render_text(report: AlphaReport) -> str:
         )
         if b.get("message"):
             lines.append(f"  note={b['message']}")
+
+    if report.portfolio_alpha:
+        p = report.portfolio_alpha
+        lines.extend(
+            [
+                "",
+                "Portfolio Alpha",
+                f"  symbols={p.get('symbol_count')}  weighting={p.get('weighting')}",
+                f"  mean_bps={_format_bps(p.get('mean_alpha_bps'))}  "
+                f"excess_bps={_format_bps(p.get('excess_alpha_bps'))}",
+            ]
+        )
+        if p.get("message"):
+            lines.append(f"  note={p['message']}")
 
     lines.extend(["", "Recent Rejections (signal_alpha)"])
     if not report.recent_rejections:

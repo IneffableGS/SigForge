@@ -1,0 +1,290 @@
+from __future__ import annotations
+
+import asyncio
+import logging
+from datetime import datetime, timezone
+from typing import Literal
+
+from sigforge.application.factory import SigForgeApp
+from sigforge.application.universe_helpers import universe_service_for
+from sigforge.core.config.settings import AnalysisProfileSettings, SigForgeSettings
+from sigforge.layer1_data.models import SnapshotQuery
+from sigforge.layer2_factor.daily import load_onchain_daily_cache, run_daily_batch
+from sigforge.layer2_factor.profiles import resolve_profile
+from sigforge.layer2_factor.rank import rank_panel
+from sigforge.layer2_factor.registry import (
+    apply_volume_rank_cs,
+    compute_derivatives,
+    compute_forward_returns,
+    compute_technical,
+    factor_ids_for_sets,
+)
+from sigforge.layer2_factor.schema import FactorRankResult, ScanResult
+from sigforge.layer2_factor.store import FactorPanelStore
+
+logger = logging.getLogger(__name__)
+
+ComputeTier = Literal["fast", "daily", "all"]
+
+
+class FactorEngine:
+    def __init__(self, app: SigForgeApp) -> None:
+        self._app = app
+        settings = app.settings
+        self._settings = settings
+        db = settings.factor_lab.db_path
+        path = app.data_dir / db if not str(db).startswith("/") else db
+        self._store = FactorPanelStore(path)
+        self._universe = universe_service_for(app)
+
+    @property
+    def store(self) -> FactorPanelStore:
+        return self._store
+
+    def _bucket_ts(self) -> str:
+        return datetime.now(timezone.utc).replace(minute=0, second=0, microsecond=0).isoformat()
+
+    async def compute_daily(
+        self,
+        symbols: list[str],
+        *,
+        timeframe: str | None = None,
+        ts: str | None = None,
+    ) -> tuple[str, dict[str, dict[str, float]]]:
+        tf = timeframe or self._settings.factor_lab.default_timeframe
+        bucket = ts or self._bucket_ts()
+        panel = await run_daily_batch(
+            self._app,
+            self._store,
+            symbols,
+            ts=bucket,
+            exchange=self._settings.universe.exchange,
+            timeframe=tf,
+            workers=self._settings.universe.compute_workers,
+        )
+        return bucket, panel
+
+    async def compute(
+        self,
+        symbols: list[str],
+        *,
+        profile: AnalysisProfileSettings | str | None = None,
+        timeframe: str | None = None,
+        factor_sets: list[str] | None = None,
+        tier: ComputeTier = "fast",
+        ts: str | None = None,
+    ) -> tuple[str, dict[str, dict[str, float]]]:
+        if isinstance(profile, str) or profile is None:
+            profile = resolve_profile(self._settings, profile)
+        tf = timeframe or self._settings.factor_lab.default_timeframe
+        sets = factor_sets or profile.factor_sets
+        exchange = self._settings.universe.exchange
+        bucket = ts or self._bucket_ts()
+
+        panel: dict[str, dict[str, float]] = {}
+
+        if tier in ("daily", "all"):
+            _, daily_panel = await self.compute_daily(symbols, timeframe=tf, ts=bucket)
+            panel.update(daily_panel)
+
+        if tier in ("fast", "all"):
+            fast_sets = [s for s in sets if s in ("technical", "derivatives")]
+            fast_panel = await self._compute_fast(symbols, factor_sets=fast_sets, timeframe=tf, ts=bucket)
+            for sym, fac in fast_panel.items():
+                panel.setdefault(sym, {}).update(fac)
+
+        if tier == "fast" and ("onchain" in sets or "news" in sets):
+            panel = self._merge_daily_factors(panel, symbols, sets, ts=bucket, exchange=exchange)
+
+        return bucket, panel
+
+    async def _compute_fast(
+        self,
+        symbols: list[str],
+        *,
+        factor_sets: list[str],
+        timeframe: str,
+        ts: str,
+    ) -> dict[str, dict[str, float]]:
+        exchange = self._settings.universe.exchange
+        bars_limit = self._settings.factor_lab.ohlcv_bars
+        workers = self._settings.universe.compute_workers
+        panel: dict[str, dict[str, float]] = {}
+        volumes = self._universe.ticker_volumes()
+        sem = asyncio.Semaphore(workers)
+        wanted = set(factor_ids_for_sets(factor_sets))
+
+        async def one(symbol: str) -> None:
+            async with sem:
+                try:
+                    snap = await self._app.hub.get_snapshot(
+                        SnapshotQuery(symbol=symbol, timeframe=timeframe, ohlcv_limit=bars_limit),
+                        publish=False,
+                        require_min_bars=20,
+                    )
+                except Exception as exc:  # noqa: BLE001
+                    logger.warning("factor skip symbol=%s error=%s", symbol, exc)
+                    return
+
+                factors: dict[str, float] = {}
+                if "technical" in factor_sets:
+                    factors.update(compute_technical(snap.ohlcv, timeframe=timeframe))
+                if "derivatives" in factor_sets:
+                    factors.update(compute_derivatives(snap))
+                factors = {k: v for k, v in factors.items() if k in wanted}
+                if factors:
+                    panel[symbol] = factors
+                    self._store.upsert_factors(
+                        ts=ts,
+                        exchange=exchange,
+                        symbol=symbol,
+                        factors=factors,
+                        tier="fast",
+                    )
+                    fwd = compute_forward_returns(
+                        snap.ohlcv,
+                        timeframe=timeframe,
+                        horizons=self._settings.factor_lab.forward_horizons,
+                    )
+                    if fwd:
+                        self._store.upsert_forward_returns(
+                            ts=ts,
+                            exchange=exchange,
+                            symbol=symbol,
+                            returns=fwd,
+                        )
+
+        await asyncio.gather(*(one(sym) for sym in symbols))
+
+        if "technical" in factor_sets:
+            apply_volume_rank_cs(panel, volumes)
+            for sym, fac in panel.items():
+                if "volume_rank_cs" in fac:
+                    self._store.upsert_factors(
+                        ts=ts,
+                        exchange=exchange,
+                        symbol=sym,
+                        factors={"volume_rank_cs": fac["volume_rank_cs"]},
+                        tier="fast",
+                    )
+        return panel
+
+    def _merge_daily_factors(
+        self,
+        panel: dict[str, dict[str, float]],
+        symbols: list[str],
+        sets: list[str],
+        *,
+        ts: str,
+        exchange: str,
+    ) -> dict[str, dict[str, float]]:
+        stored = self._store.load_panel(ts=ts, exchange=exchange)
+        daily_ids = set(factor_ids_for_sets([s for s in sets if s in ("onchain", "news")]))
+        onchain_cache = load_onchain_daily_cache(self._app)
+
+        for symbol in symbols:
+            merged = dict(panel.get(symbol, {}))
+            for fid, val in stored.get(symbol, {}).items():
+                if fid in daily_ids:
+                    merged[fid] = val
+            if not merged and symbol in onchain_cache:
+                merged.update(onchain_cache[symbol])
+            if merged:
+                panel[symbol] = merged
+        return panel
+
+    def rank(
+        self,
+        panel: dict[str, dict[str, float]],
+        *,
+        profile_name: str | None = None,
+        profile: AnalysisProfileSettings | None = None,
+        ts: str,
+        timeframe: str,
+        top: int | None = None,
+    ) -> FactorRankResult:
+        prof = profile or resolve_profile(self._settings, profile_name)
+        name = profile_name or self._profile_name(prof)
+        return rank_panel(
+            panel,
+            weights=prof.factor_weights,
+            profile=name,
+            ts=ts,
+            timeframe=timeframe,
+            top=top,
+        )
+
+    def _profile_name(self, profile: AnalysisProfileSettings) -> str:
+        for name, p in self._settings.analysis.profiles.items():
+            if p == profile:
+                return name
+        return self._settings.analysis.default_profile
+
+    async def scan(
+        self,
+        *,
+        profile: str | None = None,
+        timeframe: str | None = None,
+        dry_run: bool = False,
+        top: int | None = None,
+        with_daily: bool = True,
+        sync_whitelist: bool = False,
+        apply_ft_config: bool = False,
+    ) -> ScanResult:
+        prof = resolve_profile(self._settings, profile)
+        prof_name = profile or self._settings.analysis.default_profile
+        tf = timeframe or self._settings.factor_lab.default_timeframe
+        symbols = self._resolve_symbols(prof)
+        tier: ComputeTier = "all" if with_daily and any(
+            s in prof.factor_sets for s in ("onchain", "news")
+        ) else "fast"
+        ts, panel = await self.compute(symbols, profile=prof, timeframe=tf, tier=tier)
+        ranked = self.rank(
+            panel,
+            profile_name=prof_name,
+            profile=prof,
+            ts=ts,
+            timeframe=tf,
+            top=top or prof.top_k,
+        )
+        deep: list[str] = []
+        if not dry_run and prof.deep_analysis == "top_k":
+            from sigforge.application.factory import AnalyzeService
+
+            service = AnalyzeService(self._app)
+            for row in ranked.rows[: prof.top_k]:
+                try:
+                    await service.analyze(row.symbol, timeframe=tf, profile=prof_name)
+                    deep.append(row.symbol)
+                except Exception as exc:  # noqa: BLE001
+                    logger.warning("scan deep analyze skip %s: %s", row.symbol, exc)
+        if sync_whitelist:
+            from sigforge.layer5_execution.bridge.whitelist import (
+                sync_freqtrade_config_pairs,
+                sync_whitelist_from_rows,
+            )
+
+            snapshot = sync_whitelist_from_rows(
+                self._app,
+                ranked.rows,
+                profile=prof_name,
+                timeframe=tf,
+                max_positions=top or prof.top_k,
+            )
+            if apply_ft_config:
+                sync_freqtrade_config_pairs(self._app, snapshot)
+        return ScanResult(
+            profile=prof_name,
+            ts=ts,
+            timeframe=tf,
+            symbols_scanned=len(panel),
+            ranked=ranked.rows,
+            deep_analyzed=deep,
+        )
+
+    def _resolve_symbols(self, profile: AnalysisProfileSettings) -> list[str]:
+        if profile.mode == "single" and self._settings.universe.symbol:
+            return [self._settings.universe.symbol]
+        if profile.mode == "watchlist":
+            return self._universe.resolve_symbols()
+        return self._universe.load_filtered_symbols()

@@ -9,6 +9,8 @@
     series: null,
     listMode: "watchlist",
     universeStats: null,
+    view: "chart",
+    factorProfile: "universe_momentum",
   };
 
   const el = (id) => document.getElementById(id);
@@ -66,6 +68,98 @@
     } catch {
       /* optional */
     }
+  }
+
+  function setupViewTabs() {
+    const container = el("view-tabs");
+    if (!container) return;
+    container.querySelectorAll("button").forEach((btn) => {
+      btn.onclick = () => {
+        const view = btn.getAttribute("data-view") || "chart";
+        state.view = view;
+        container.querySelectorAll("button").forEach((b) => b.classList.remove("active"));
+        btn.classList.add("active");
+        el("chart-view").hidden = view !== "chart";
+        el("factor-view").hidden = view !== "factor";
+        if (view === "factor") {
+          loadFactorLab().catch((err) => {
+            el("factor-status").textContent = String(err.message || err);
+          });
+        }
+      };
+    });
+  }
+
+  function fmtNum(v, digits = 4) {
+    if (v == null || Number.isNaN(v)) return "—";
+    return Number(v).toFixed(digits);
+  }
+
+  function topFactorSnippet(factors) {
+    if (!factors || typeof factors !== "object") return "—";
+    const entries = Object.entries(factors)
+      .filter(([k]) => k !== "composite_score")
+      .sort((a, b) => Math.abs(b[1]) - Math.abs(a[1]))
+      .slice(0, 3);
+    return entries.map(([k, v]) => `${k}:${fmtNum(v, 3)}`).join(" · ") || "—";
+  }
+
+  async function loadFactorLab() {
+    const profile = el("factor-profile")?.value || state.factorProfile;
+    const withDaily = el("factor-with-daily")?.checked;
+    el("factor-status").textContent = "计算中…";
+    const rankQs = new URLSearchParams({
+      profile,
+      top: "25",
+      limit: "40",
+      timeframe: state.timeframe,
+    });
+    if (withDaily) rankQs.set("with_daily", "true");
+    const [ranked, icSummary] = await Promise.all([
+      api(`/factor/rank?${rankQs}`),
+      api(`/factor/ic/summary?profile=${encodeURIComponent(profile)}&horizon=4h&window=30d`),
+    ]);
+
+    const rankBody = el("factor-rank-table")?.querySelector("tbody");
+    if (rankBody) {
+      rankBody.innerHTML = (ranked.rows || [])
+        .map(
+          (row, i) => `<tr>
+            <td>${i + 1}</td>
+            <td>${row.symbol}</td>
+            <td>${fmtNum(row.composite_score)}</td>
+            <td class="muted">${topFactorSnippet(row.factors)}</td>
+            <td><button type="button" class="btn-deep" data-sym="${row.symbol}">深分析</button></td>
+          </tr>`,
+        )
+        .join("");
+      rankBody.querySelectorAll(".btn-deep").forEach((btn) => {
+        btn.onclick = () => {
+          state.view = "chart";
+          el("chart-view").hidden = false;
+          el("factor-view").hidden = true;
+          el("view-tabs")?.querySelectorAll("button").forEach((b) => {
+            b.classList.toggle("active", b.getAttribute("data-view") === "chart");
+          });
+          selectSymbol(btn.getAttribute("data-sym"));
+        };
+      });
+    }
+
+    const icBody = el("factor-ic-table")?.querySelector("tbody");
+    if (icBody) {
+      icBody.innerHTML = (icSummary.factors || [])
+        .map(
+          (f) => `<tr>
+            <td>${f.factor_id}</td>
+            <td>${fmtNum(f.ic_mean)}</td>
+            <td>${fmtNum(f.ic_ir)}</td>
+            <td>${f.sample_n ?? "—"}</td>
+          </tr>`,
+        )
+        .join("");
+    }
+    el("factor-status").textContent = `更新 ${new Date().toLocaleTimeString()} · ${ranked.ts || ""}`;
   }
 
   function setupModeTabs() {
@@ -156,11 +250,13 @@
       const live = layers.live_alpha || {};
       const signal = layers.signal_alpha || {};
       const bench = report.benchmark || {};
+      const portfolio = report.portfolio_alpha || {};
       const decay = (report.decay_snapshots || [])[0];
       el("alpha-summary").innerHTML = `
         <div class="metric-row"><span>Live α</span><span>${fmtBps(live.mean_alpha_bps)} (${live.count || 0})</span></div>
         <div class="metric-row"><span>Signal</span><span>${signal.count || 0} rejected=${signal.rejected_count || 0}</span></div>
         <div class="metric-row"><span>Excess vs BTC</span><span>${fmtBps(bench.excess_alpha_bps)}</span></div>
+        <div class="metric-row"><span>Portfolio excess</span><span>${fmtBps(portfolio.excess_alpha_bps)} (${portfolio.symbol_count || 0} sym)</span></div>
         <div class="metric-row"><span>Decay (${decay?.metric || "—"})</span><span>${decay ? decay.decay.toFixed(3) : "—"}</span></div>`;
       const gap = await api("/alpha/execution-gap?limit=5");
       if (gap.error) {
@@ -335,6 +431,35 @@
     }
     renderTimeframeTabs();
     setupModeTabs();
+    setupViewTabs();
+
+    const fp = el("factor-profile");
+    if (fp) {
+      fp.value = state.factorProfile;
+      fp.addEventListener("change", () => {
+        state.factorProfile = fp.value;
+      });
+    }
+    el("btn-factor-refresh")?.addEventListener("click", () => {
+      loadFactorLab().catch((err) => {
+        el("factor-status").textContent = String(err.message || err);
+      });
+    });
+
+    try {
+      const profiles = await api("/analysis/profiles");
+      if (fp && profiles.profiles) {
+        fp.innerHTML = Object.keys(profiles.profiles)
+          .map(
+            (name) =>
+              `<option value="${name}"${name === profiles.default_profile ? " selected" : ""}>${name}</option>`,
+          )
+          .join("");
+        state.factorProfile = profiles.default_profile || state.factorProfile;
+      }
+    } catch {
+      /* keep static options */
+    }
 
     await loadSymbolList();
 

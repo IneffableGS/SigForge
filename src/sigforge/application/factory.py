@@ -151,6 +151,8 @@ def _build_execution_pipeline(
         signal_bridge = SignalBridge(_resolve_signal_bridge_path(settings, bridge_dir))
         if settings.execution.native_fallback.enabled:
             native_fallback = NativeFallbackController(settings.execution.native_fallback)
+    ft = settings.execution.freqtrade
+    wl_path = bridge_dir / ft.whitelist_path
     return ExecutionPipeline(
         exchange,
         repository,
@@ -163,6 +165,8 @@ def _build_execution_pipeline(
         signal_bridge=signal_bridge,
         native_fallback=native_fallback,
         data_dir=bridge_dir,
+        whitelist_enabled=execution_backend == "freqtrade" and ft.whitelist_enabled,
+        whitelist_path=wl_path,
     )
 
 
@@ -627,7 +631,10 @@ class AnalyzeService:
         position_side: str | None = None,
         horizon: int | None = None,
         timeframe: str | None = None,
+        profile: str | None = None,
     ) -> AnalyzeResult:
+        from sigforge.application.profile_router import resolve_layer_health, scenario_enabled_for_profile
+
         trace = trace_id or new_trace_id()
         from sigforge.application.timeframe import resolve_horizon, validate_timeframe
 
@@ -679,7 +686,7 @@ class AnalyzeService:
             await PredictionMarketIntelligence().enrich(snapshot)
 
         layer_checks: list = []
-        lh_cfg = self._app.settings.layer_health if self._app.settings else None
+        lh_cfg = resolve_layer_health(self._app.settings, profile) if self._app.settings else None
         if lh_cfg and lh_cfg.enabled:
             from sigforge.application.layer_health import (
                 check_l1_data,
@@ -750,7 +757,7 @@ class AnalyzeService:
             require_healthy(layer_checks, lh_cfg)
 
         scenario = None
-        if self._app.settings and self._app.settings.scenario.enabled:
+        if self._app.settings and scenario_enabled_for_profile(self._app.settings, profile):
             engine = ScenarioEngine(
                 max_agents=self._app.settings.scenario.max_agents,
                 simulation_rounds=self._app.settings.scenario.simulation_rounds,
@@ -793,10 +800,26 @@ class AnalyzeService:
             regime = state.get("regime", regime_hint) or ""
             gate = self._app.alpha_gate
             if gate is not None:
+                from sigforge.layer2_factor.profiles import resolve_profile
+                from sigforge.layer5_execution.bridge.whitelist import load_app_whitelist
+
+                prof = resolve_profile(self._app.settings, profile) if profile else None
+                composite_score = None
+                min_factor_score = None
+                if prof is not None and prof.alpha_gate:
+                    min_factor_score = prof.min_factor_score
+                    wl = load_app_whitelist(self._app)
+                    if wl is not None:
+                        for entry in wl.entries:
+                            if entry.symbol == symbol:
+                                composite_score = entry.composite_score
+                                break
                 gate_result = gate.allow(
                     expected_edge_bps=expected_edge_bps,
                     regime=regime,
                     symbol=symbol,
+                    composite_factor_score=composite_score,
+                    min_factor_score=min_factor_score if prof and prof.alpha_gate else None,
                 )
                 if gate_result.allowed:
                     if self._app.pipeline is not None:
