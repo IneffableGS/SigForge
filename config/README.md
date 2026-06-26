@@ -12,6 +12,7 @@
 | [`sigforge_regime_models.yaml`](sigforge_regime_models.yaml) | Regime → L2 模型路由 | 否 |
 | [`integrations.yaml`](integrations.yaml) | **外服注册表**：API 变量名、官网、付费等级、公开数据源 | 否 |
 | [`sigforge.example.yaml`](sigforge.example.yaml) | 配置示例 | 否 |
+| [`sigforge.cloud.yaml`](sigforge.cloud.yaml) | P0 testnet 云上推荐 profile | 否 |
 
 ## 我该改哪个文件？
 
@@ -47,7 +48,8 @@
 
 查看汇总：`sig-forge admin alpha-report`  
 执行滑点明细：`sig-forge admin execution-gap`  
-权重调优：`sig-forge admin alpha-optimize [--apply]`
+权重调优：`sig-forge admin alpha-optimize [--apply]`  
+P0 testnet 运营清单：[`docs/ops/p0-live-alpha-runbook.md`](../docs/ops/p0-live-alpha-runbook.md)
 
 ### `execution` — L5 执行后端
 

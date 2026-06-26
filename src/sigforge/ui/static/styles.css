@@ -220,6 +220,38 @@ header h1 {
   background: var(--red);
 }
 
+.quintile-spread-chart {
+  display: flex;
+  align-items: flex-end;
+  gap: 2px;
+  height: 80px;
+  margin: 0.5rem 0 1rem;
+  overflow-x: auto;
+}
+
+.spread-bar {
+  flex: 0 0 8px;
+  background: #6366f1;
+  border-radius: 2px 2px 0 0;
+  min-height: 2px;
+}
+
+.heatmap-wrap {
+  overflow-x: auto;
+  font-size: 0.72rem;
+}
+
+.heatmap-table td,
+.heatmap-table th {
+  padding: 0.25rem 0.35rem;
+  text-align: center;
+  min-width: 2.5rem;
+}
+
+.heatmap-cell {
+  border-radius: 3px;
+}
+
 @media (max-width: 900px) {
   .factor-panels {
     grid-template-columns: 1fr;

@@ -86,6 +86,8 @@ class AlphaSettings(BaseModel):
     decay_halt_threshold: float = Field(default=-0.05)
     decay_metric: Literal["hit_rate", "ic"] = "ic"
     benchmark: Literal["btc_buy_hold", "eth_buy_hold", "zero"] = "btc_buy_hold"
+    min_live_samples: int = Field(default=50, ge=1, le=1000)
+    soak_days_target: int = Field(default=14, ge=1, le=365)
 
 
 class ExecutionFreqtradeSettings(BaseModel):

@@ -493,6 +493,88 @@ def create_app(
             payload["cached_at"] = cached.computed_at
         return payload
 
+    @app.get("/factor/portfolio-backtest")
+    async def factor_portfolio_backtest_api(
+        profile: str | None = None,
+        horizon: str = "4h",
+        window: str = "30d",
+        top: int | None = None,
+        turnover_bps: float = 5.0,
+        timeframe: str | None = None,
+    ) -> dict[str, Any]:
+        from sigforge.layer2_factor.engine import FactorEngine
+        from sigforge.layer2_factor.portfolio_backtest import run_portfolio_backtest
+        from sigforge.layer2_factor.profiles import resolve_profile
+
+        window_days = max(1, int(window.rstrip("dD")))
+        engine = FactorEngine(app.state.sf)
+        profile_name = profile or app.state.sf.settings.analysis.default_profile
+        prof = resolve_profile(app.state.sf.settings, profile_name)
+        result = run_portfolio_backtest(
+            engine.store,
+            exchange=app.state.sf.settings.universe.exchange,
+            profile=prof,
+            profile_name=profile_name,
+            horizon=horizon,
+            window_days=window_days,
+            top_k=top or prof.top_k,
+            turnover_cost_bps=turnover_bps,
+            timeframe=timeframe or app.state.sf.settings.factor_lab.default_timeframe,
+        )
+        return result.model_dump()
+
+    @app.get("/factor/quintile-series")
+    async def factor_quintile_series_api(
+        factor_id: str = "return_7d",
+        horizon: str = "4h",
+        window: str = "30d",
+    ) -> dict[str, Any]:
+        from sigforge.layer2_factor.engine import FactorEngine
+        from sigforge.layer2_factor.research import build_quintile_series
+
+        window_days = max(1, int(window.rstrip("dD")))
+        engine = FactorEngine(app.state.sf)
+        series = build_quintile_series(
+            engine.store,
+            exchange=app.state.sf.settings.universe.exchange,
+            factor_id=factor_id,
+            horizon=horizon,
+            window_days=window_days,
+        )
+        return {
+            "factor_id": factor_id,
+            "horizon": horizon,
+            "window_days": window_days,
+            "points": [p.model_dump() for p in series],
+        }
+
+    @app.get("/factor/ic/heatmap")
+    async def factor_ic_heatmap_api(
+        profile: str | None = None,
+        horizon: str = "4h",
+        window: str = "30d",
+        limit: int = 12,
+    ) -> dict[str, Any]:
+        from sigforge.layer2_factor.engine import FactorEngine
+        from sigforge.layer2_factor.profiles import resolve_profile
+        from sigforge.layer2_factor.registry import factor_ids_for_sets
+        from sigforge.layer2_factor.research import build_ic_heatmap
+
+        window_days = max(1, int(window.rstrip("dD")))
+        engine = FactorEngine(app.state.sf)
+        profile_name = profile or app.state.sf.settings.analysis.default_profile
+        prof = resolve_profile(app.state.sf.settings, profile_name)
+        factor_ids = factor_ids_for_sets(prof.factor_sets)[:limit]
+        heatmap = build_ic_heatmap(
+            engine.store,
+            exchange=app.state.sf.settings.universe.exchange,
+            factor_ids=factor_ids,
+            horizon=horizon,
+            window_days=window_days,
+            profile=profile_name,
+        )
+        return heatmap.model_dump()
+
     @app.post("/factor/daily")
     async def factor_daily_api(
         profile: str | None = None,

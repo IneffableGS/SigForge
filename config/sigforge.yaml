@@ -151,22 +151,24 @@ memory:
 alpha:
   enabled: true
   min_edge_bps: 8
+  min_live_samples: 50
+  soak_days_target: 14
   decay_window_days: 30
   decay_halt_threshold: -0.05
   decay_metric: ic
   benchmark: btc_buy_hold
 
 execution:
-  backend: paper
-  auto_confirm_modes:
-    - paper
+  # P0 testnet soak（单机）：intent → SignalBridge → Freqtrade；见 docs/ops/p0-live-alpha-runbook.md
+  backend: freqtrade
+  auto_confirm_modes: []
   freqtrade:
     enabled: true
-    config_path: freqtrade/user_data/config/sigforge_live.json
+    config_path: freqtrade/user_data/config/sigforge_testnet.json
     strategy: SigForgeSignalStrategy
     signal_bridge: data/sigforge_signals.db
     heartbeat_sec: 30
-    process: managed
+    process: external   # 另开终端：sig-forge admin freqtrade-start --testnet
     whitelist_path: freqtrade_whitelist.json
     whitelist_enabled: true
   native_fallback:

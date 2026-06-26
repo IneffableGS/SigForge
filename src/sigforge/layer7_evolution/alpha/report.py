@@ -29,6 +29,7 @@ class AlphaReport:
     decay_snapshots: list[dict] = field(default_factory=list)
     benchmark: dict | None = None
     portfolio_alpha: dict | None = None
+    sample_progress: dict | None = None
 
 
 def build_alpha_report(
@@ -40,6 +41,7 @@ def build_alpha_report(
     symbols: list[str] | None = None,
     benchmark_summary: dict | None = None,
     portfolio_alpha: dict | None = None,
+    sample_progress: dict | None = None,
 ) -> AlphaReport:
     layers, recent_rejections = aggregate_from_ledger(ledger)
     decay_snapshots: list[dict] = []
@@ -55,6 +57,7 @@ def build_alpha_report(
         decay_snapshots=decay_snapshots,
         benchmark=benchmark_summary,
         portfolio_alpha=portfolio_alpha,
+        sample_progress=sample_progress,
     )
 
 
@@ -95,6 +98,8 @@ def report_to_dict(report: AlphaReport) -> dict:
         payload["benchmark"] = report.benchmark
     if report.portfolio_alpha:
         payload["portfolio_alpha"] = report.portfolio_alpha
+    if report.sample_progress:
+        payload["sample_progress"] = report.sample_progress
     return payload
 
 
@@ -172,6 +177,24 @@ def render_text(report: AlphaReport) -> str:
         )
         if p.get("message"):
             lines.append(f"  note={p['message']}")
+
+    if report.sample_progress:
+        s = report.sample_progress
+        lines.extend(
+            [
+                "",
+                "Live Sample Progress",
+                f"  samples={s.get('live_count')}/{s.get('min_samples')}  remaining={s.get('remaining')}",
+                f"  progress={s.get('progress_pct', 0):.0f}%  gate_ready={s.get('gate_ready')}",
+            ]
+        )
+        if s.get("soak_days") is not None:
+            lines.append(
+                f"  soak={s.get('soak_days'):.1f}/{s.get('soak_days_target')}d  "
+                f"soak_ready={s.get('soak_ready')}"
+            )
+        if s.get("message"):
+            lines.append(f"  note={s['message']}")
 
     lines.extend(["", "Recent Rejections (signal_alpha)"])
     if not report.recent_rejections:

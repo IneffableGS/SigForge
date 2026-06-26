@@ -95,3 +95,11 @@ def test_factor_research_api_endpoints(tmp_path):
     lb = client.get("/factor/leaderboard?profile=factor_research&horizon=4h&window=20d")
     assert lb.status_code == 200
     assert len(lb.json()["rows"]) >= 1
+
+    pbt = client.get("/factor/portfolio-backtest?profile=universe_momentum&horizon=4h&window=20d&top=3")
+    assert pbt.status_code == 200
+    assert pbt.json()["periods"] > 0
+
+    heat = client.get("/factor/ic/heatmap?profile=factor_research&window=20d")
+    assert heat.status_code == 200
+    assert heat.json()["factor_ids"]

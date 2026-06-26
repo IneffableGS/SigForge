@@ -103,3 +103,30 @@ def test_leaderboard_sorted_by_ic_ir(tmp_path):
     )
     assert len(board.rows) == 3
     assert board.rows[0].ic_ir is not None
+
+
+def test_quintile_series_and_heatmap(tmp_path):
+    from sigforge.layer2_factor.research import build_ic_heatmap, build_quintile_series
+
+    store = FactorPanelStore(tmp_path / "factor_panel.db")
+    _seed_panel(store, n_ts=20, n_syms=10)
+    series = build_quintile_series(
+        store,
+        exchange="binance",
+        factor_id="return_7d",
+        horizon="4h",
+        window_days=20,
+    )
+    assert len(series) > 0
+    assert series[0].long_short_spread is not None
+
+    heatmap = build_ic_heatmap(
+        store,
+        exchange="binance",
+        factor_ids=["return_7d", "funding_rate"],
+        horizon="4h",
+        window_days=20,
+        profile="factor_research",
+    )
+    assert len(heatmap.timestamps) > 0
+    assert len(heatmap.values) == 2

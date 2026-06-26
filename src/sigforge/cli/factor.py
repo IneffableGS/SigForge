@@ -12,9 +12,12 @@ from sigforge.layer2_factor.profiles import resolve_profile
 from sigforge.layer2_factor.registry import ALL_FACTOR_IDS, factor_ids_for_sets
 from sigforge.layer2_factor.research import (
     build_factor_report,
+    build_ic_heatmap,
     build_leaderboard,
+    build_quintile_series,
     factor_correlation_matrix,
 )
+from sigforge.layer2_factor.portfolio_backtest import run_portfolio_backtest
 
 
 def _parse_window_days(raw: str) -> int:
@@ -183,6 +186,39 @@ def cmd_factor_leaderboard(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_factor_portfolio_backtest(args: argparse.Namespace) -> int:
+    app = analysis_app()
+    engine = FactorEngine(app)
+    window = _parse_window_days(args.window)
+    profile_name = args.profile or app.settings.analysis.default_profile
+    profile = resolve_profile(app.settings, profile_name)
+    top_k = args.top or profile.top_k
+    result = run_portfolio_backtest(
+        engine.store,
+        exchange=app.settings.universe.exchange,
+        profile=profile,
+        profile_name=profile_name,
+        horizon=args.horizon,
+        window_days=window,
+        top_k=top_k,
+        turnover_cost_bps=args.turnover_bps,
+        timeframe=args.timeframe or app.settings.factor_lab.default_timeframe,
+    )
+    if args.json:
+        print(json.dumps(result.model_dump(), ensure_ascii=False, indent=2))
+        return 0
+    print(
+        f"portfolio backtest profile={profile_name} top_k={top_k} periods={result.periods} "
+        f"horizon={args.horizon}"
+    )
+    if result.message:
+        print(f"  note: {result.message}")
+    else:
+        print(f"  total_return={_fmt(result.total_return)}  sharpe={_fmt(result.sharpe)}")
+        print(f"  max_dd={_fmt(result.max_drawdown)}  mean_turnover={_fmt(result.mean_turnover)}")
+    return 0
+
+
 async def cmd_factor_rank(args: argparse.Namespace) -> int:
     app = analysis_app()
     engine = FactorEngine(app)
@@ -261,6 +297,15 @@ def register_parsers(sub: argparse._SubParsersAction) -> None:
     lb.add_argument("--save", action="store_true", help="写入 data/factor_leaderboard.json")
     lb.add_argument("--json", action="store_true")
 
+    pbt = factor_sub.add_parser("portfolio-backtest", help="Top-K 因子组合历史回测")
+    pbt.add_argument("--profile", default="universe_momentum")
+    pbt.add_argument("--horizon", default="4h")
+    pbt.add_argument("--window", default="30d")
+    pbt.add_argument("--top", type=int, default=None)
+    pbt.add_argument("--turnover-bps", type=float, default=5.0)
+    pbt.add_argument("--timeframe", "-t", default=None)
+    pbt.add_argument("--json", action="store_true")
+
     rank = factor_sub.add_parser("rank", help="按 profile 权重排序")
     rank.add_argument("--profile", default=None)
     rank.add_argument("--timeframe", "-t", default=None)
@@ -286,6 +331,8 @@ def dispatch(command: str, args: argparse.Namespace) -> int | None:
         return cmd_factor_correlate(args)
     if cmd == "leaderboard":
         return cmd_factor_leaderboard(args)
+    if cmd == "portfolio-backtest":
+        return cmd_factor_portfolio_backtest(args)
     if cmd == "rank":
         return asyncio.run(cmd_factor_rank(args))
     return 1

@@ -101,13 +101,14 @@ class FactorPanelStore:
                 rows,
             )
 
-    def list_timestamps(self, *, exchange: str, limit: int = 100) -> list[str]:
+    def list_timestamps(self, *, exchange: str, limit: int = 100, ascending: bool = False) -> list[str]:
+        order = "ASC" if ascending else "DESC"
         with sqlite3.connect(self._path) as conn:
             cur = conn.execute(
-                """
+                f"""
                 SELECT DISTINCT ts FROM factor_values
                 WHERE exchange = ?
-                ORDER BY ts DESC
+                ORDER BY ts {order}
                 LIMIT ?
                 """,
                 (exchange, limit),

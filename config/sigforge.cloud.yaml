@@ -1,0 +1,142 @@
+# P0 testnet 云上推荐配置（完整 profile，供 load_sigforge_settings(profile="sigforge.cloud") 或合并进 sigforge.yaml）
+# 用法见 docs/ops/p0-live-alpha-runbook.md §1.2
+
+exchange: binance
+testnet: true
+market_type: future
+data_market_mode: mainnet
+default_timeframe: 1h
+ohlcv_limit: 100
+min_ohlcv_bars: 10
+data_cache_ttl_sec: 120
+live_capital_min_usdt: 100.0
+live_capital_max_usdt: 500.0
+
+symbols:
+  - BTC/USDT
+  - ETH/USDT
+  - SOL/USDT
+
+data_providers:
+  fred_enabled: true
+  defi_enabled: true
+  derivatives_extra_enabled: true
+
+forecast:
+  default_horizon: 12
+  models:
+    - heuristic
+    - structural
+    - ml-direction
+  kronos:
+    enabled: false
+  timesfm:
+    enabled: false
+  ensemble:
+    drop_fallback_duplicates: true
+    min_models: 1
+  prediction:
+    enabled: true
+    artifact_dir: data/models
+    bootstrap_if_missing: true
+    backend: lightgbm
+    min_train_samples: 60
+    feature_set: extended
+    calibrate: true
+    fetch_funding_history: true
+    auto_retrain_after_eval: false
+  multi_horizon:
+    enabled: true
+    horizons: [6, 12, 24]
+
+scenario:
+  enabled: true
+  max_agents: 12
+  simulation_rounds: 2
+  run_only_when_news: true
+  llm_model: gpt-4o-mini
+
+evolution:
+  optimizer_dry_run: true
+  optimizer_min_trades: 50
+
+layer_health:
+  enabled: true
+  min_data_quality_score: 70
+  required_data_fields: [ohlcv, funding, open_interest]
+  block_source_errors: true
+  block_ohlcv_fallback: false
+  require_ml_direction_ok: true
+  reject_bootstrap_artifacts: false
+  forbid_l2_fallback: false
+  require_scenario_when_enabled: false
+  require_memory_operational: false
+  require_memory_query: false
+
+memory:
+  backend: chroma
+  chroma_path: sigforge_chroma
+  embedding_backend: auto
+  embedding_model: text-embedding-3-small
+  local_embedding_model: BAAI/bge-m3
+
+alpha:
+  enabled: true
+  min_edge_bps: 8
+  min_live_samples: 50
+  soak_days_target: 14
+  decay_window_days: 30
+  decay_halt_threshold: -0.05
+  decay_metric: ic
+  benchmark: btc_buy_hold
+
+execution:
+  backend: freqtrade
+  auto_confirm_modes: []
+  freqtrade:
+    enabled: true
+    config_path: freqtrade/user_data/config/sigforge_testnet.json
+    strategy: SigForgeSignalStrategy
+    signal_bridge: data/sigforge_signals.db
+    heartbeat_sec: 30
+    process: external
+    whitelist_enabled: true
+    whitelist_path: freqtrade_whitelist.json
+  native_fallback:
+    enabled: true
+    allow_open: false
+    heartbeat_timeout_sec: 60
+    max_pending_age_sec: 120
+    max_failures_15min: 3
+
+alerts:
+  enabled: true
+  min_confidence: 0.60
+  poll_interval_sec: 1800
+  cooldown_minutes: 30
+  push_channel: feishu_app
+  run_on_serve: true
+  scan_mode: lite
+
+ui:
+  web_enabled: true
+
+universe:
+  enabled: true
+  exchange: binance
+  market_type: swap
+  quote: USDT
+  mode: watchlist
+  refresh_hours: 6
+  filters:
+    min_volume_24h_usdt: 5000000
+    max_symbols: 80
+
+factor_lab:
+  db_path: factor_panel.db
+  default_timeframe: 1h
+  ohlcv_bars: 120
+  forward_horizons: [4h, 1d]
+
+analysis:
+  default_profile: universe_momentum

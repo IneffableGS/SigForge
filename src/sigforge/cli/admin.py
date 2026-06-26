@@ -66,6 +66,7 @@ def register_admin_parsers(parent, *, legacy: bool = False) -> None:
 
     alpha_report = _add("alpha-report", help=f"{prefix}Alpha OS metrics report")
     alpha_report.add_argument("--json", action="store_true")
+    alpha_report.add_argument("--push-feishu", action="store_true", help="推送样本进度到飞书")
 
     execution_gap = _add("execution-gap", help=f"{prefix}Execution gap detail (FT vs expected fill)")
     if execution_gap is not None:
@@ -234,6 +235,11 @@ def cmd_alpha_report(args) -> int:
 
     from sigforge.layer7_evolution.alpha.api_helpers import build_full_alpha_report
     from sigforge.layer7_evolution.alpha.report import render_json, render_text
+    from sigforge.layer7_evolution.alpha.sample_progress import (
+        build_live_sample_progress,
+        render_sample_progress_feishu,
+    )
+    from sigforge.notifications.feishu import FeishuNotifier
 
     app = analysis_app()
     report = asyncio.run(build_full_alpha_report(app))
@@ -244,6 +250,10 @@ def cmd_alpha_report(args) -> int:
         print(render_json(report))
     else:
         print(render_text(report))
+
+    if getattr(args, "push_feishu", False) and app.evaluation_ledger and app.settings:
+        progress = build_live_sample_progress(app.evaluation_ledger, app.settings.alpha)
+        FeishuNotifier().send_text(render_sample_progress_feishu(progress))
     return 0
 
 

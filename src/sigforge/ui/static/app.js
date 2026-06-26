@@ -124,6 +124,49 @@
       .join("");
   }
 
+  function renderSpreadSeries(points) {
+    const box = el("factor-spread-series");
+    if (!box) return;
+    if (!points?.length) {
+      box.innerHTML = "<p class=\"muted\">五分位 spread 时序样本不足</p>";
+      return;
+    }
+    const maxAbs = Math.max(...points.map((p) => Math.abs(p.long_short_spread || 0)), 1e-6);
+    box.innerHTML = points
+      .map((p) => {
+        const v = p.long_short_spread || 0;
+        const h = Math.max(2, (Math.abs(v) / maxAbs) * 70);
+        const color = v >= 0 ? "#6366f1" : "#ef4444";
+        return `<div class="spread-bar" style="height:${h}px;background:${color}" title="${p.ts}: ${fmtNum(v, 4)}"></div>`;
+      })
+      .join("");
+  }
+
+  function renderICHeatmap(heatmap) {
+    const wrap = el("factor-heatmap-wrap");
+    if (!wrap || !heatmap?.factor_ids?.length) {
+      if (wrap) wrap.innerHTML = "<p class=\"muted\">IC 热力图样本不足</p>";
+      return;
+    }
+    const ts = heatmap.timestamps || [];
+    const showTs = ts.slice(-12);
+    const start = Math.max(0, ts.length - showTs.length);
+    const headers = showTs.map((t) => t.slice(5, 16));
+    const rows = (heatmap.factor_ids || []).map((fid, fi) => {
+      const vals = (heatmap.values[fi] || []).slice(start);
+      const cells = vals
+        .map((v) => {
+          if (v == null) return "<td class=\"muted\">—</td>";
+          const intensity = Math.min(1, Math.abs(v));
+          const bg = v >= 0 ? `rgba(34,197,94,${intensity})` : `rgba(239,68,68,${intensity})`;
+          return `<td class="heatmap-cell" style="background:${bg}">${fmtNum(v, 2)}</td>`;
+        })
+        .join("");
+      return `<tr><th>${fid}</th>${cells}</tr>`;
+    });
+    wrap.innerHTML = `<table class="factor-table heatmap-table"><thead><tr><th>factor</th>${headers.map((h) => `<th>${h}</th>`).join("")}</tr></thead><tbody>${rows.join("")}</tbody></table>`;
+  }
+
   async function loadFactorReport(factorId) {
     const profile = el("factor-profile")?.value || state.factorProfile;
     state.selectedFactor = factorId;
@@ -133,6 +176,9 @@
       window: "30d",
     });
     const report = await api(`/factor/report?${qs}`);
+    const qSeries = await api(
+      `/factor/quintile-series?factor_id=${encodeURIComponent(factorId)}&horizon=4h&window=30d`,
+    );
     const section = el("factor-detail-section");
     const title = el("factor-detail-title");
     const metrics = el("factor-detail-metrics");
@@ -151,6 +197,7 @@
       <div class="factor-metric"><span>Decay Δ</span>${fmtNum(d.decay_delta)}</div>
       <div class="factor-metric"><span>样本 ts</span>${q.ts_count ?? "—"}</div>`;
     renderQuintileChart(q);
+    renderSpreadSeries(qSeries.points || []);
     if (note) {
       note.textContent = report.message || "";
       note.hidden = !report.message;
@@ -185,11 +232,13 @@
     if (withDaily) rankQs.set("with_daily", "true");
     const lbQs = new URLSearchParams({ profile, horizon: "4h", window: "30d", top: "15" });
     const corrQs = new URLSearchParams({ profile, window: "30d", threshold: "0.7" });
-    const [ranked, icSummary, leaderboard, correlate] = await Promise.all([
+    const heatQs = new URLSearchParams({ profile, horizon: "4h", window: "30d", limit: "10" });
+    const [ranked, icSummary, leaderboard, correlate, heatmap] = await Promise.all([
       api(`/factor/rank?${rankQs}`),
       api(`/factor/ic/summary?profile=${encodeURIComponent(profile)}&horizon=4h&window=30d`),
       api(`/factor/leaderboard?${lbQs}`),
       api(`/factor/correlate?${corrQs}`),
+      api(`/factor/ic/heatmap?${heatQs}`),
     ]);
 
     const rankBody = el("factor-rank-table")?.querySelector("tbody");
@@ -265,6 +314,8 @@
             .join("")
         : `<tr><td colspan="3" class="muted">无高相关因子对</td></tr>`;
     }
+
+    renderICHeatmap(heatmap);
 
     if (state.selectedFactor) {
       await loadFactorReport(state.selectedFactor);
@@ -364,12 +415,14 @@
       const signal = layers.signal_alpha || {};
       const bench = report.benchmark || {};
       const portfolio = report.portfolio_alpha || {};
+      const samples = report.sample_progress || {};
       const decay = (report.decay_snapshots || [])[0];
       el("alpha-summary").innerHTML = `
         <div class="metric-row"><span>Live α</span><span>${fmtBps(live.mean_alpha_bps)} (${live.count || 0})</span></div>
         <div class="metric-row"><span>Signal</span><span>${signal.count || 0} rejected=${signal.rejected_count || 0}</span></div>
         <div class="metric-row"><span>Excess vs BTC</span><span>${fmtBps(bench.excess_alpha_bps)}</span></div>
         <div class="metric-row"><span>Portfolio excess</span><span>${fmtBps(portfolio.excess_alpha_bps)} (${portfolio.symbol_count || 0} sym)</span></div>
+        <div class="metric-row"><span>样本进度</span><span>${samples.live_count ?? 0}/${samples.min_samples ?? 50} (${samples.progress_pct != null ? samples.progress_pct.toFixed(0) : 0}%)</span></div>
         <div class="metric-row"><span>Decay (${decay?.metric || "—"})</span><span>${decay ? decay.decay.toFixed(3) : "—"}</span></div>`;
       const gap = await api("/alpha/execution-gap?limit=5");
       if (gap.error) {

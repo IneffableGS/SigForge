@@ -73,7 +73,8 @@ sig-forge admin freqtrade-export BTC/USDT # 导出单次信号 JSON（调试）
 
 **紧急 native fallback：** 当 `execution.backend=freqtrade` 且 FT 心跳超时、信号积压或 15 分钟内连续失败时，L5 自动切到 native CCXT 执行。默认 `native_fallback.allow_open=false`，**仅允许平仓类 intent**（close / stop_loss / take_profit 等），新开仓会被拒绝并写入 audit。详见 `config/sigforge.yaml` → `execution.native_fallback`。
 
-Freqtrade 集成细节：`docs/freqtrade/setup.md`
+Freqtrade 集成细节：`docs/freqtrade/setup.md`  
+P0 testnet 运营 runbook（cron / 验收清单）：`docs/ops/p0-live-alpha-runbook.md`
 
 ## Prediction Engine（L2）
 
@@ -177,10 +178,15 @@ sig-forge factor ic --horizon 4h --window 30d
 sig-forge factor report --factor return_7d --horizon 4h --window 30d
 sig-forge factor correlate --profile factor_research --window 30d
 sig-forge factor leaderboard --profile factor_research --save
+sig-forge factor portfolio-backtest --profile universe_momentum --top 5 --horizon 4h
 sig-forge scan --profile universe_momentum --dry-run
 ```
 
+自动化流水线见 `scripts/daily_factor_pipeline.ps1` 与 `docs/ops/factor-pipeline-cron.md`。
+
 数据落盘：`data/factor_panel.db`（因子值、forward return、IC 汇总）；`data/factor_leaderboard.json`（因子榜单缓存）。
+
+`admin alpha-report` 现含 **样本进度**（距离 50 笔 live_alpha + soak 天数）；`--push-feishu` 推送进度卡片。
 
 顶层 `backtest` / `doctor` 等仍可用（legacy 别名）。
 

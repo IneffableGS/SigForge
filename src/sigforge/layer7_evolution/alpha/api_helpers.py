@@ -11,6 +11,10 @@ from sigforge.layer7_evolution.alpha.portfolio import (
     portfolio_alpha_to_dict,
 )
 from sigforge.layer7_evolution.alpha.report import AlphaReport, build_alpha_report
+from sigforge.layer7_evolution.alpha.sample_progress import (
+    build_live_sample_progress,
+    sample_progress_to_dict,
+)
 from sigforge.layer2_factor.engine import FactorEngine
 from sigforge.layer2_factor.profiles import resolve_profile
 from sigforge.layer5_execution.bridge.whitelist import load_app_whitelist
@@ -64,6 +68,10 @@ async def build_full_alpha_report(app: SigForgeApp) -> AlphaReport | None:
     )
     portfolio_alpha = portfolio_alpha_to_dict(portfolio)
 
+    sample_progress = sample_progress_to_dict(
+        build_live_sample_progress(app.evaluation_ledger, app.settings.alpha)
+    )
+
     symbols = whitelist.symbols if whitelist and whitelist.entries else list(app.settings.symbols)
     return build_alpha_report(
         ledger=app.evaluation_ledger,
@@ -73,6 +81,7 @@ async def build_full_alpha_report(app: SigForgeApp) -> AlphaReport | None:
         symbols=symbols,
         benchmark_summary=benchmark_summary,
         portfolio_alpha=portfolio_alpha,
+        sample_progress=sample_progress,
     )
 
 

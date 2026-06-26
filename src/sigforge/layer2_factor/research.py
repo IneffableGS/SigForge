@@ -6,9 +6,11 @@ from sigforge.layer2_factor.schema import (
     CorrelationResult,
     FactorDecayResult,
     FactorICSeriesPoint,
-    FactorReport,
     FactorLeaderboard,
     FactorLeaderboardRow,
+    FactorReport,
+    ICHeatmapResult,
+    QuintileSeriesPoint,
     QuintileSummary,
 )
 from sigforge.layer2_factor.store import FactorPanelStore
@@ -337,4 +339,72 @@ def build_leaderboard(
         window_days=window_days,
         sort=sort,
         rows=rows,
+    )
+
+
+def build_quintile_series(
+    store: FactorPanelStore,
+    *,
+    exchange: str,
+    factor_id: str,
+    horizon: str,
+    window_days: int,
+) -> list[QuintileSeriesPoint]:
+    from sigforge.layer2_factor.schema import QuintileSeriesPoint
+
+    timestamps = store.list_timestamps(exchange=exchange, limit=window_days, ascending=True)
+    series: list[QuintileSeriesPoint] = []
+    for ts in timestamps:
+        panel = store.load_panel(ts=ts, exchange=exchange)
+        forward = store.load_forward_returns(ts=ts, exchange=exchange, horizon=horizon)
+        qrets = quintile_returns_at_ts(panel, forward, factor_id)
+        if len(qrets) < 2:
+            continue
+        q5 = qrets.get(5)
+        q1 = qrets.get(1)
+        spread = (q5 - q1) if q5 is not None and q1 is not None else None
+        series.append(
+            QuintileSeriesPoint(
+                ts=ts,
+                q1_mean=qrets.get(1),
+                q2_mean=qrets.get(2),
+                q3_mean=qrets.get(3),
+                q4_mean=qrets.get(4),
+                q5_mean=qrets.get(5),
+                long_short_spread=spread,
+            )
+        )
+    return series
+
+
+def build_ic_heatmap(
+    store: FactorPanelStore,
+    *,
+    exchange: str,
+    factor_ids: list[str],
+    horizon: str,
+    window_days: int,
+    profile: str = "",
+) -> ICHeatmapResult:
+    from sigforge.layer2_factor.schema import ICHeatmapResult
+
+    timestamps = store.list_timestamps(exchange=exchange, limit=window_days, ascending=True)
+    values: list[list[float | None]] = []
+    for fid in factor_ids:
+        row: list[float | None] = []
+        for ts in timestamps:
+            panel = store.load_panel(ts=ts, exchange=exchange)
+            forward = store.load_forward_returns(ts=ts, exchange=exchange, horizon=horizon)
+            if len(forward) < 3:
+                row.append(None)
+                continue
+            row.append(cross_sectional_ic_at_ts(panel, forward, fid))
+        values.append(row)
+    return ICHeatmapResult(
+        profile=profile,
+        horizon=horizon,
+        window_days=window_days,
+        timestamps=timestamps,
+        factor_ids=factor_ids,
+        values=values,
     )

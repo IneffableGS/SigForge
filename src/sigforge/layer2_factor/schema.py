@@ -106,3 +106,48 @@ class FactorLeaderboard(BaseModel):
     window_days: int
     sort: str = "ic_ir"
     rows: list[FactorLeaderboardRow] = Field(default_factory=list)
+
+
+class PortfolioBacktestPeriod(BaseModel):
+    ts: str
+    holdings: list[str] = Field(default_factory=list)
+    gross_return: float = 0.0
+    net_return: float = 0.0
+    turnover: float = 0.0
+    equity: float = 1.0
+
+
+class PortfolioBacktestResult(BaseModel):
+    profile: str
+    horizon: str
+    window_days: int
+    top_k: int
+    turnover_cost_bps: float = 5.0
+    periods: int = 0
+    total_return: float | None = None
+    mean_period_return: float | None = None
+    sharpe: float | None = None
+    max_drawdown: float | None = None
+    mean_turnover: float | None = None
+    equity_curve: list[dict[str, float | str]] = Field(default_factory=list)
+    period_details: list[PortfolioBacktestPeriod] = Field(default_factory=list)
+    message: str = ""
+
+
+class QuintileSeriesPoint(BaseModel):
+    ts: str
+    q1_mean: float | None = None
+    q2_mean: float | None = None
+    q3_mean: float | None = None
+    q4_mean: float | None = None
+    q5_mean: float | None = None
+    long_short_spread: float | None = None
+
+
+class ICHeatmapResult(BaseModel):
+    profile: str
+    horizon: str
+    window_days: int
+    timestamps: list[str] = Field(default_factory=list)
+    factor_ids: list[str] = Field(default_factory=list)
+    values: list[list[float | None]] = Field(default_factory=list)

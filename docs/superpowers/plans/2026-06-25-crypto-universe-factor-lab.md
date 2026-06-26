@@ -46,3 +46,10 @@
 - [x] CLI `factor report|correlate|leaderboard`
 - [x] `factor_leaderboard.json` 导出
 - [x] API + UI drill-down（PR-2）
+
+## Iteration 6 — P1 运营深化
+
+- [x] 组合回测 MVP (`factor portfolio-backtest`)
+- [x] 自动化调度脚本 + cron 文档
+- [x] alpha-report 样本进度 + 飞书推送
+- [x] 五分位时序 + IC 热力图 API/UI
