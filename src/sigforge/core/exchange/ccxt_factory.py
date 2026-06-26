@@ -5,6 +5,31 @@ from typing import Any, Literal
 MarketType = Literal["spot", "future"]
 
 
+def create_market_data_exchange(
+    exchange_id: str = "binance",
+    *,
+    testnet: bool = False,
+    market_type: MarketType = "future",
+) -> Any:
+    """Public ccxt client for universe / L1 market discovery (mainnet by default)."""
+    import ccxt
+
+    exchange_id = exchange_id.lower()
+    if exchange_id not in ("binance", "okx", "bybit"):
+        raise ValueError(f"unsupported market data exchange: {exchange_id}")
+
+    cls = getattr(ccxt, exchange_id)
+    exchange = cls(
+        {
+            "enableRateLimit": True,
+            "options": {"defaultType": market_type},
+        }
+    )
+    if testnet and exchange_id == "binance":
+        exchange.set_sandbox_mode(True)
+    return exchange
+
+
 def create_binance_exchange(
     *,
     api_key: str = "",

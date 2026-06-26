@@ -8,7 +8,7 @@ from sigforge.application.alerts.card_builder import build_alert_markdown
 from sigforge.application.alerts.engine import AlertCandidate, AlertEngine, AlertStateStore
 from sigforge.application.alerts.prescreen import lite_prescreen_passes
 from sigforge.application.factory import AnalyzeService, SigForgeApp
-from sigforge.application.symbols.registry import SymbolRegistry
+from sigforge.application.universe_helpers import symbol_registry_for, universe_service_for
 from sigforge.core.config.settings import AlertSettings
 from sigforge.layer1_data.models import SnapshotQuery
 from sigforge.layer1_data.snapshot_guard import resolve_min_ohlcv_bars
@@ -18,15 +18,6 @@ logger = logging.getLogger(__name__)
 
 _OPEN_ACTIONS = frozenset({"open_long", "open_short"})
 _CLOSE_ACTIONS = frozenset({"close", "reduce"})
-
-
-def symbol_registry_for(app: SigForgeApp) -> SymbolRegistry:
-    settings = app.settings
-    return SymbolRegistry(
-        watchlist=list(settings.symbols) if settings else ["BTC/USDT"],
-        favorites_path=app.data_dir / "watchlist.json",
-        markets_cache_path=app.data_dir / "markets_cache.json",
-    )
 
 
 def resolve_watch_push(app: SigForgeApp, *, push: bool | None) -> bool:
@@ -46,7 +37,7 @@ async def run_alert_watch_loop(
     """Long-running alert daemon — used by `sig-forge watch` and `sig-forge serve`."""
     settings = app.settings
     tf = timeframe or (settings.default_timeframe if settings else "1h")
-    syms = symbols or symbol_registry_for(app).list_symbols()
+    syms = symbols or universe_service_for(app).resolve_symbols()
     do_push = resolve_watch_push(app, push=push)
     svc = WatchService(app)
     interval = svc._settings.poll_interval_sec  # noqa: SLF001

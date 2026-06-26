@@ -7,6 +7,8 @@
     debounceTimer: null,
     chart: null,
     series: null,
+    listMode: "watchlist",
+    universeStats: null,
   };
 
   const el = (id) => document.getElementById(id);
@@ -39,6 +41,46 @@
       btn.className = tf === state.timeframe ? "active" : "";
       btn.onclick = () => selectTimeframe(tf);
       container.appendChild(btn);
+    });
+  }
+
+  async function loadSymbolList(search = "") {
+    const mode = state.listMode;
+    const q = search.trim();
+    const path = `/universe/symbols?mode=${encodeURIComponent(mode)}&limit=80&search=${encodeURIComponent(q)}`;
+    const data = await api(path);
+    window._symbols = data.symbols || [];
+    renderSymbolList(window._symbols);
+    if (el("universe-stats") && data.total != null) {
+      el("universe-stats").textContent = `${data.total} 币 · ${mode}`;
+    }
+  }
+
+  async function loadUniverseStats() {
+    try {
+      const stats = await api("/universe/stats");
+      state.universeStats = stats;
+      if (el("universe-stats") && stats.after_filters != null) {
+        el("universe-stats").textContent = `全市场 ${stats.after_filters} 币`;
+      }
+    } catch {
+      /* optional */
+    }
+  }
+
+  function setupModeTabs() {
+    const container = el("mode-tabs");
+    if (!container) return;
+    container.querySelectorAll("button").forEach((btn) => {
+      btn.onclick = async () => {
+        state.listMode = btn.getAttribute("data-mode") || "watchlist";
+        container.querySelectorAll("button").forEach((b) => b.classList.remove("active"));
+        btn.classList.add("active");
+        await loadSymbolList(el("symbol-search")?.value || "");
+        if (state.listMode === "universe") {
+          await loadUniverseStats();
+        }
+      };
     });
   }
 
@@ -288,20 +330,17 @@
     state.debounceMs = cfg.debounce_ms || 2000;
     state.symbol = cfg.default_symbol || state.symbol;
     state.timeframe = cfg.default_timeframe || state.timeframe;
+    if (cfg.universe?.mode) {
+      state.listMode = cfg.universe.mode === "universe" ? "universe" : "watchlist";
+    }
     renderTimeframeTabs();
+    setupModeTabs();
 
-    const symData = await api("/symbols");
-    window._symbols = symData.watchlist || [];
-    renderSymbolList(window._symbols);
+    await loadSymbolList();
 
     el("symbol-search").addEventListener("input", async (ev) => {
       const q = ev.target.value.trim();
-      if (!q) {
-        renderSymbolList(window._symbols);
-        return;
-      }
-      const markets = await api(`/markets?search=${encodeURIComponent(q)}&limit=30`);
-      renderSymbolList(markets.symbols || []);
+      await loadSymbolList(q);
     });
 
     el("btn-trade").addEventListener("click", () => submitTrade().catch((err) => {

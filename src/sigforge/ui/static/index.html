@@ -10,6 +10,15 @@
   <body>
     <header>
       <h1>SigForge</h1>
+      <div class="universe-bar">
+        <label>交易所 <select id="exchange-select"><option value="binance">Binance</option></select></label>
+        <label>市场 <select id="market-type-select"><option value="swap">永续</option><option value="spot">现货</option></select></label>
+        <div class="mode-tabs" id="mode-tabs">
+          <button type="button" data-mode="watchlist" class="active">自选</button>
+          <button type="button" data-mode="universe">全市场</button>
+        </div>
+        <span id="universe-stats" class="muted"></span>
+      </div>
       <div class="tf-tabs" id="tf-tabs"></div>
       <span id="status">加载中…</span>
     </header>

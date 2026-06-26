@@ -191,3 +191,22 @@ ui:
   timeframes: [1m, 5m, 15m, 1h, 4h, 1d]
   debounce_ms: 2000
   web_enabled: true
+
+universe:
+  enabled: true
+  exchange: binance
+  market_type: swap
+  quote: USDT
+  mode: watchlist
+  symbol: null
+  refresh_hours: 6
+  filters:
+    min_volume_24h_usdt: 5000000
+    min_listing_days: 7
+    exclude_symbols: [USDC/USDT, BUSD/USDT]
+    exclude_leverage_tokens: true
+    max_symbols: 250
+  storage:
+    markets_cache: universe/markets_cache.json
+    ticker_cache: universe/ticker_cache.json
+    ticker_cache_ttl_sec: 300

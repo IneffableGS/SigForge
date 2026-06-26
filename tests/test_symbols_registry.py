@@ -19,6 +19,6 @@ def test_registry_filter_markets(tmp_path):
         favorites_path=tmp_path / "watchlist.json",
         markets_cache_path=tmp_path / "markets.json",
     )
-    reg._write_markets_cache(["BTC/USDT", "ETH/USDT", "SOL/USDT"])  # noqa: SLF001
+    reg.write_markets_cache(["BTC/USDT", "ETH/USDT", "SOL/USDT"])
     out = reg.fetch_markets(search="SOL", limit=10)
     assert out == ["SOL/USDT"]

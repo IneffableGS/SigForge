@@ -3,7 +3,7 @@ from __future__ import annotations
 import argparse
 import sys
 
-from sigforge.cli import admin, analysis, forecast, trade
+from sigforge.cli import admin, analysis, forecast, trade, universe
 
 # Backward-compatible re-exports for tests and extensions
 register_admin_parsers = admin.register_admin_parsers
@@ -22,6 +22,7 @@ def main(argv: list[str] | None = None) -> int:
     analysis.register_parsers(sub)
     trade.register_parsers(sub)
     forecast.register_parsers(sub)
+    universe.register_parsers(sub)
 
     admin_group = sub.add_parser("admin", help="运维：backtest / outcomes / forecast-eval / leaderboard / doctor")
     admin_sub = admin_group.add_subparsers(dest="admin_command", required=True)
@@ -35,7 +36,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "admin":
         return dispatch_admin(args)
 
-    for module in (analysis, trade, forecast, admin):
+    for module in (analysis, trade, forecast, universe, admin):
         dispatch = getattr(module, "dispatch_legacy", module.dispatch)
         code = dispatch(args.command, args)
         if code is not None:

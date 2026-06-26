@@ -221,6 +221,32 @@ class LayerHealthSettings(BaseModel):
     require_memory_query: bool = True
 
 
+class UniverseStorageSettings(BaseModel):
+    markets_cache: str = "universe/markets_cache.json"
+    ticker_cache: str = "universe/ticker_cache.json"
+    ticker_cache_ttl_sec: int = Field(default=300, ge=60)
+
+
+class UniverseFilterSettings(BaseModel):
+    min_volume_24h_usdt: float = Field(default=5_000_000.0, ge=0)
+    min_listing_days: int = Field(default=7, ge=0)
+    exclude_symbols: list[str] = Field(default_factory=lambda: ["USDC/USDT", "BUSD/USDT"])
+    exclude_leverage_tokens: bool = True
+    max_symbols: int = Field(default=250, ge=1, le=2000)
+
+
+class UniverseSettings(BaseModel):
+    enabled: bool = True
+    exchange: str = "binance"
+    market_type: Literal["swap", "spot"] = "swap"
+    quote: str = "USDT"
+    mode: Literal["single", "universe", "watchlist"] = "watchlist"
+    symbol: str | None = None
+    refresh_hours: int = Field(default=6, ge=1, le=168)
+    filters: UniverseFilterSettings = Field(default_factory=UniverseFilterSettings)
+    storage: UniverseStorageSettings = Field(default_factory=UniverseStorageSettings)
+
+
 class SigForgeSettings(BaseModel):
     exchange: str = "binance"
     testnet: bool = True
@@ -248,6 +274,7 @@ class SigForgeSettings(BaseModel):
     data_proxy: DataProxySettings = Field(default_factory=DataProxySettings)
     alerts: AlertSettings = Field(default_factory=AlertSettings)
     ui: UiSettings = Field(default_factory=UiSettings)
+    universe: UniverseSettings = Field(default_factory=UniverseSettings)
 
 
 class EnvSettings(BaseSettings):

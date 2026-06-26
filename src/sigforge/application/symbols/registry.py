@@ -3,8 +3,11 @@ from __future__ import annotations
 import json
 import logging
 from pathlib import Path
+from typing import Literal
 
 logger = logging.getLogger(__name__)
+
+MarketType = Literal["swap", "spot"]
 
 
 class SymbolRegistry:
@@ -14,10 +17,16 @@ class SymbolRegistry:
         watchlist: list[str],
         favorites_path: Path,
         markets_cache_path: Path,
+        exchange: str = "binance",
+        market_type: MarketType = "swap",
+        quote: str = "USDT",
     ) -> None:
         self._watchlist = list(watchlist)
         self._favorites_path = favorites_path
         self._markets_cache_path = markets_cache_path
+        self._exchange = exchange.lower()
+        self._market_type = market_type
+        self._quote = quote.upper()
 
     def _load_favorites(self) -> list[str]:
         if not self._favorites_path.exists():
@@ -57,31 +66,45 @@ class SymbolRegistry:
         return self.list_symbols()
 
     def fetch_markets(self, *, search: str = "", limit: int = 50) -> list[str]:
-        cached = self._read_markets_cache()
+        cached = self.read_markets_cache()
         if cached:
             return self._filter_markets(cached, search=search, limit=limit)
         try:
-            from sigforge.core.exchange.ccxt_factory import create_binance_exchange
+            from sigforge.core.exchange.ccxt_factory import create_market_data_exchange
+            from sigforge.layer0_universe.exchanges import resolve_ccxt_market_type
 
-            ex = create_binance_exchange(
-                api_key="",
-                api_secret="",
+            ccxt_type = resolve_ccxt_market_type(self._exchange, self._market_type)
+            ex = create_market_data_exchange(
+                self._exchange,
                 testnet=False,
-                market_type="future",
+                market_type=ccxt_type,  # type: ignore[arg-type]
             )
             markets = ex.load_markets()
-            symbols = sorted(
-                sym
-                for sym, m in markets.items()
-                if m.get("quote") == "USDT" and m.get("swap", False) and m.get("active", True)
-            )
-            self._write_markets_cache(symbols)
+            symbols = self._extract_symbols(markets)
+            self.write_markets_cache(symbols)
             return self._filter_markets(symbols, search=search, limit=limit)
         except Exception as exc:  # noqa: BLE001
             logger.warning("markets fetch failed: %s", exc)
             return self._filter_markets(self.list_symbols(), search=search, limit=limit)
 
-    def _read_markets_cache(self) -> list[str]:
+    def _extract_symbols(self, markets: dict) -> list[str]:
+        want_swap = self._market_type == "swap"
+        symbols: list[str] = []
+        for sym, m in markets.items():
+            if m.get("quote", "").upper() != self._quote:
+                continue
+            if not m.get("active", True):
+                continue
+            if want_swap:
+                if not (m.get("swap") or m.get("linear") or m.get("future")):
+                    continue
+            else:
+                if m.get("swap") or m.get("future"):
+                    continue
+            symbols.append(sym)
+        return sorted(set(symbols))
+
+    def read_markets_cache(self) -> list[str]:
         if not self._markets_cache_path.exists():
             return []
         try:
@@ -90,7 +113,7 @@ class SymbolRegistry:
         except json.JSONDecodeError:
             return []
 
-    def _write_markets_cache(self, symbols: list[str]) -> None:
+    def write_markets_cache(self, symbols: list[str]) -> None:
         self._markets_cache_path.parent.mkdir(parents=True, exist_ok=True)
         self._markets_cache_path.write_text(
             json.dumps({"symbols": symbols}, ensure_ascii=False),

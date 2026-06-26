@@ -14,6 +14,8 @@ from sigforge.application.brief_service import BriefService
 from sigforge.application.factory import AnalyzeService, SigForgeApp, build_app
 from sigforge.application.trade_service import TradeService
 from sigforge.application.notebook_export import build_notebook_payload
+from sigforge.layer0_universe.service import UniverseService
+from sigforge.application.universe_helpers import symbol_registry_for, universe_service_for
 from sigforge import __version__
 from sigforge.api.auth import install_api_auth
 from sigforge.layer4_decision.reports.renderer import ReportRenderer
@@ -168,15 +170,10 @@ def create_app(
     app.state.sf = sf
 
     def _symbol_registry() -> Any:
-        from sigforge.application.symbols.registry import SymbolRegistry
+        return symbol_registry_for(app.state.sf)
 
-        sf = app.state.sf
-        settings = sf.settings
-        return SymbolRegistry(
-            watchlist=list(settings.symbols) if settings else ["BTC/USDT"],
-            favorites_path=sf.data_dir / "watchlist.json",
-            markets_cache_path=sf.data_dir / "markets_cache.json",
-        )
+    def _universe_service() -> Any:
+        return universe_service_for(app.state.sf)
 
     def _rebuild(mode_name: str, *, execution: bool) -> None:
         if app.state.sf.mode != mode_name or (
@@ -256,9 +253,45 @@ def create_app(
         return {"watchlist": reg.list_symbols(), "favorites": reg.favorites()}
 
     @app.get("/markets")
-    async def markets_list(search: str = "", limit: int = 50) -> dict[str, Any]:
-        reg = _symbol_registry()
-        return {"symbols": reg.fetch_markets(search=search, limit=limit)}
+    async def markets_list(
+        search: str = "",
+        limit: int = 50,
+        offset: int = 0,
+        mode: str | None = None,
+    ) -> dict[str, Any]:
+        svc = _universe_service()
+        result = svc.list_symbols(search=search, limit=limit, offset=offset, mode=mode)
+        return result.model_dump()
+
+    @app.get("/universe/exchanges")
+    async def universe_exchanges() -> dict[str, Any]:
+        return UniverseService.exchanges_payload()
+
+    @app.get("/universe/symbols")
+    async def universe_symbols(
+        search: str = "",
+        limit: int = 50,
+        offset: int = 0,
+        mode: str | None = None,
+    ) -> dict[str, Any]:
+        svc = _universe_service()
+        return svc.list_symbols(search=search, limit=limit, offset=offset, mode=mode).model_dump()
+
+    @app.post("/universe/refresh")
+    async def universe_refresh() -> dict[str, Any]:
+        svc = _universe_service()
+        symbols = svc.refresh()
+        return {"count": len(symbols), "symbols": symbols[:50]}
+
+    @app.get("/universe/stats")
+    async def universe_stats() -> dict[str, Any]:
+        svc = _universe_service()
+        return svc.stats().model_dump()
+
+    @app.get("/universe/config")
+    async def universe_config() -> dict[str, Any]:
+        u = app.state.sf.settings.universe
+        return u.model_dump()
 
     @app.post("/symbols/favorite")
     async def symbols_favorite(body: FavoriteRequest) -> dict[str, Any]:
@@ -274,8 +307,7 @@ def create_app(
         from sigforge.application.alerts.watch_service import WatchService
 
         _rebuild("paper", execution=False)
-        reg = _symbol_registry()
-        symbols = body.symbols or reg.list_symbols()
+        symbols = body.symbols or universe_service_for(app.state.sf).resolve_symbols()
         result = await WatchService(app.state.sf).run_once(
             symbols=symbols,
             timeframe=body.timeframe,
@@ -626,12 +658,23 @@ def create_app(
     @app.get("/ui/config")
     async def ui_config() -> dict[str, Any]:
         settings = app.state.sf.settings
+        u = settings.universe
         return {
             "timeframes": list(settings.ui.timeframes),
             "debounce_ms": settings.ui.debounce_ms,
-            "default_symbol": settings.symbols[0] if settings.symbols else "BTC/USDT",
+            "default_symbol": (
+                u.symbol
+                if u.mode == "single" and u.symbol
+                else (settings.symbols[0] if settings.symbols else "BTC/USDT")
+            ),
             "default_timeframe": settings.default_timeframe,
             "web_enabled": settings.ui.web_enabled,
+            "universe": {
+                "exchange": u.exchange,
+                "market_type": u.market_type,
+                "quote": u.quote,
+                "mode": u.mode,
+            },
         }
 
     from sigforge.ui import ui_static_dir

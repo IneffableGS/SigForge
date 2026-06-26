@@ -156,6 +156,18 @@ sig-forge admin freqtrade-export BTC/USDT --out data/freqtrade_signal.json
 sig-forge admin finrl-experiment --json
 ```
 
+## Universe（全币种选择）
+
+```powershell
+sig-forge universe refresh              # 从交易所拉全市场并过滤
+sig-forge universe list --mode universe --limit 50
+sig-forge universe stats
+sig-forge universe list --search SOL --mode universe
+```
+
+`config/sigforge.yaml` → `universe.mode`: `single` | `universe` | `watchlist`  
+Web UI：`/ui/` 顶栏可切换 **自选 / 全市场** 币种列表。
+
 顶层 `backtest` / `doctor` 等仍可用（legacy 别名）。
 
 ## HTTP API
@@ -174,7 +186,7 @@ uvicorn sigforge.api.app:app --reload
 
 | File | Purpose |
 |------|---------|
-| `config/sigforge.yaml` | Exchange, forecast models, prediction, memory |
+| `config/sigforge.yaml` | Exchange, forecast models, prediction, memory, **universe** |
 | `config/integrations.yaml` | External services registry (no secrets) |
 | `config/README.md` | Which file to edit for keys vs toggles vs paths |
 | `config/sigforge_risk.yaml` | Hard risk limits |
