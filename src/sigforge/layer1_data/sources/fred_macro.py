@@ -52,6 +52,7 @@ class EnhancedMacroSource:
     async def fetch(self, query: DataQuery) -> dict:
         del query
         base: dict = {"source": self.source_id}
+        coingecko_error: str | None = None
         try:
             async with httpx.AsyncClient(timeout=10.0) as client:
                 resp = await client.get("https://api.coingecko.com/api/v3/global")
@@ -64,8 +65,8 @@ class EnhancedMacroSource:
                     "market_cap_change_24h_pct": float(g["market_cap_change_percentage_24h_usd"]),
                 }
             )
-        except Exception as exc:
-            return {"status": "fetch_failed", "error": str(exc), "source": self.source_id}
+        except Exception as exc:  # noqa: BLE001
+            coingecko_error = str(exc)
 
         if self._fred_key:
             try:
@@ -80,9 +81,33 @@ class EnhancedMacroSource:
                 base["fred_status"] = "partial"
         else:
             try:
-                base["usd_strength_proxy"] = await _frankfurter_usd_strength()
+                proxy = await _frankfurter_usd_strength()
+                if proxy is not None:
+                    base["usd_strength_proxy"] = proxy
             except Exception:
                 pass
+
+        has_macro_fields = any(
+            k in base
+            for k in (
+                "total_market_cap_usd",
+                "dxy_index",
+                "usd_strength_proxy",
+                "treasury_10y_yield_pct",
+            )
+        )
+        if "status" not in base:
+            if has_macro_fields:
+                base["status"] = "partial" if coingecko_error else "available"
+            else:
+                return {
+                    "status": "fetch_failed",
+                    "error": coingecko_error or "no macro fields",
+                    "source": self.source_id,
+                }
+        if coingecko_error:
+            base["coingecko_status"] = "fetch_failed"
+            base["coingecko_error"] = coingecko_error
 
         await asyncio.sleep(0)
         return base

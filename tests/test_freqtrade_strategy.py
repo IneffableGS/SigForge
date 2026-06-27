@@ -126,11 +126,20 @@ def test_bridge_health(tmp_path, monkeypatch):
     db_path = tmp_path / "signals.db"
     monkeypatch.delenv("SIGFORGE_SIGNAL_BRIDGE", raising=False)
     report = bridge_health(db_path)
-    assert report["bridge_exists"] is False
-    assert report["ok"] is False
-
-    SignalBridge(db_path)
-    report = bridge_health(db_path)
     assert report["bridge_exists"] is True
-    assert report["pending_count"] == 0
     assert report["ok"] is True
+    assert report["pending_count"] == 0
+
+    SignalBridge(db_path).insert_intent(
+        trace_id="t-health",
+        symbol="BTC/USDT",
+        intent_type="open",
+        side="long",
+        size_pct_equity=0.1,
+        confidence=0.8,
+        regime="trend",
+        expected_edge_bps=10.0,
+        engine_target="freqtrade",
+    )
+    report = bridge_health(db_path)
+    assert report["pending_count"] == 1

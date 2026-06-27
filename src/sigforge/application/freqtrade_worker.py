@@ -5,6 +5,7 @@ import os
 import shutil
 import sqlite3
 import subprocess
+import sys
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -203,13 +204,20 @@ def bridge_health(
         result["process_mode"] = ft.process
         result["external_process"] = ft.process == "external"
     try:
-        if path.exists():
-            pending = list_pending_intents(path)
-            result["pending_count"] = len(pending)
-            result["pending_freqtrade"] = len(pending)
-            result["ok"] = True
+        if not path.exists():
+            from sigforge.layer5_execution.bridge.store import SignalBridge
+
+            SignalBridge(path)
+            result["bridge_exists"] = True
         else:
-            result["error"] = "bridge database not found"
+            # Ensure schema exists (legacy empty DB files)
+            from sigforge.layer5_execution.bridge.store import SignalBridge
+
+            SignalBridge(path)
+        pending = list_pending_intents(path)
+        result["pending_count"] = len(pending)
+        result["pending_freqtrade"] = len(pending)
+        result["ok"] = True
     except sqlite3.Error as exc:
         result["error"] = str(exc)
     return result
@@ -217,6 +225,23 @@ def bridge_health(
 
 def find_freqtrade_executable() -> str | None:
     return shutil.which("freqtrade")
+
+
+def resolve_freqtrade_config_path(
+    settings: SigForgeSettings | None = None,
+    *,
+    testnet: bool = False,
+) -> str:
+    if settings is None:
+        from sigforge.core.config.settings import load_sigforge_settings
+
+        settings = load_sigforge_settings()
+    ft_cfg = settings.execution.freqtrade
+    if testnet:
+        base = Path("freqtrade/user_data/config/sigforge_testnet.json")
+        local = Path("freqtrade/user_data/config/sigforge_testnet.local.json")
+        return str(local if local.exists() else base)
+    return ft_cfg.config_path
 
 
 def build_freqtrade_trade_command(
@@ -229,14 +254,26 @@ def build_freqtrade_trade_command(
 
         settings = load_sigforge_settings()
     ft_cfg = settings.execution.freqtrade
-    config_path = (
-        "freqtrade/user_data/config/sigforge_testnet.json"
-        if testnet
-        else ft_cfg.config_path
-    )
+    config_path = resolve_freqtrade_config_path(settings, testnet=testnet)
+    if testnet:
+        return [
+            sys.executable,
+            str(Path("scripts/p0_ft_trade.py")),
+            "trade",
+            "--userdir",
+            "freqtrade/user_data",
+            "--config",
+            config_path,
+            "--strategy",
+            ft_cfg.strategy,
+            "--strategy-path",
+            "freqtrade/user_data/strategies",
+        ]
     return [
         "freqtrade",
         "trade",
+        "--userdir",
+        "freqtrade/user_data",
         "--config",
         config_path,
         "--strategy",
@@ -260,7 +297,7 @@ def run_freqtrade_backtest(
     timerange: str | None = None,
     strategy: str = "SigForgeSignalStrategy",
 ) -> int:
-    cfg = config or "freqtrade/user_data/config/sigforge_testnet.json"
+    cfg = config or resolve_freqtrade_config_path(testnet=True)
     strategy_path = "freqtrade/user_data/strategies"
     exe = find_freqtrade_executable()
     if exe is None:
@@ -281,6 +318,8 @@ def run_freqtrade_backtest(
     cmd = [
         exe,
         "backtesting",
+        "--userdir",
+        "freqtrade/user_data",
         "--config",
         cfg,
         "--strategy",

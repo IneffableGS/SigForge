@@ -61,21 +61,39 @@ P0 testnet **必须改** 的项：
 
 ### 1.3 Freqtrade testnet 配置
 
-1. 编辑 `freqtrade/user_data/config/sigforge_testnet.json` — 填入 exchange key，`sandbox: true`
-2. 确认 bridge 与 SigForge 一致：`data/sigforge_signals.db`（Docker 挂载 `./data`）
+**API Key 必须来自 [Binance USDT-M 合约 Testnet](https://testnet.binancefuture.com/)**（不是主网 Key，也不是现货 testnet）。
+
+```powershell
+python scripts/p0_validate_testnet.py   # 校验 Key 能否连 testnet.binancefuture.com
+```
+
+1. 编辑 `freqtrade/user_data/config/sigforge_testnet.json` — 模板留空 key；运行 `scripts/p0_sync_ft_keys.py` 生成 **gitignored** 的 `sigforge_testnet.local.json`
+2. 若 FT 报 DNS / 451 / 连主网：先跑 `powershell -File scripts/p0_fix_ft_network.ps1`
+3. 确认 bridge 与 SigForge 一致：`data/sigforge_signals.db`
 
 ```powershell
 sig-forge admin freqtrade-start --testnet
-# 复制输出命令，在项目根执行
+# testnet 使用 scripts/p0_ft_trade.py 包装（跳过 flaky leverageBracket API）
+python scripts/p0_copy_leverage_tiers.py   # 首次或升级 freqtrade 后
+python scripts/p0_ft_trade.py trade --userdir freqtrade/user_data --config ...
 ```
 
 ### 1.4 启动栈
 
-**本机：**
+**一键初始化（单机）：**
 
 ```powershell
-sig-forge serve --host 0.0.0.0 --port 8000
-# 另开终端：执行上一步 FT 命令
+pip install freqtrade
+powershell -File scripts/p0_init.ps1      # 同步 .env → FT testnet、初始化 bridge
+powershell -File scripts/p0_status.ps1    # 差距清单 + gate_ready
+```
+
+**本机常驻：**
+
+```powershell
+# 若报 10048 端口占用，说明 serve 已在跑，直接打开 http://127.0.0.1:8000/ui/
+powershell -File scripts/p0_serve.ps1
+# 或换端口：sig-forge serve --host 127.0.0.1 --port 8001
 ```
 
 **Docker：**
@@ -213,6 +231,8 @@ curl -H "Authorization: Bearer $env:SIGFORGE_API_KEY" http://<host>:8000/alpha/e
 | fill-ingest 无新条目 | bridge 路径不一致 | 对齐 `execution.freqtrade.signal_bridge` 与 FT 配置 |
 | `execution-gap` 为空 | intent 无 expected_price | 检查 analyze/trade 是否写入 bridge metadata |
 | `freqtrade-health` 失败 | bridge 不存在 / FT 未写心跳 | 检查 `./data/sigforge_signals.db` 权限与挂载 |
+| FT `Could not load markets` / DNS | aiodns 或网络 | `powershell -File scripts/p0_fix_ft_network.ps1`；VPN；解析 `testnet.binancefuture.com` |
+| FT 连 `api.binance.com` 主网 | ccxt 默认拉 spot/sapi | 模板已设 `fetchMarkets: [linear]`、`fetchCurrencies: false`；重跑 `p0_sync_ft_keys.py` |
 | `layer_health` 阻断 | 云上资源不足 | 使用 `sigforge.cloud.yaml` 放宽项 |
 | `gate_ready` 样本够但 soak 不够 | 样本时间跨度 < 14 天 | 继续跑 testnet，勿清空 ledger |
 

@@ -31,6 +31,20 @@ async def test_chroma_vector_query():
 
 
 @pytest.mark.asyncio
+async def test_chroma_resets_on_embedding_dim_mismatch(tmp_path):
+    persist = tmp_path / "chroma"
+    store_old = ChromaMemoryStore(embedding=FakeEmbeddingClient(dim=8), persist_dir=str(persist))
+    await store_old.write(
+        MemoryKind.RESEARCH,
+        MemoryDoc(kind=MemoryKind.RESEARCH, symbol="BTC/USDT", text="old fake dim"),
+    )
+
+    store_new = ChromaMemoryStore(embedding=FakeEmbeddingClient(dim=16), persist_dir=str(persist))
+    hits = await store_new.query(MemoryKind.RESEARCH, "old fake dim", k=1)
+    assert hits == []
+
+
+@pytest.mark.asyncio
 async def test_rag_retrieve_and_format():
     store = ChromaMemoryStore(embedding=FakeEmbeddingClient())
     await store.write(

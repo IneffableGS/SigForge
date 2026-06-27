@@ -1,11 +1,14 @@
 from __future__ import annotations
 
+import logging
 from collections import defaultdict, deque
 from typing import Deque
 
 from sigforge.layer6_memory.embedding import EmbeddingClient, FakeEmbeddingClient
 from sigforge.layer6_memory.schema import MemoryDoc, MemoryKind
 from sigforge.layer6_memory.store import MemoryStore
+
+logger = logging.getLogger(__name__)
 
 
 class InMemoryMemoryStore:
@@ -54,11 +57,34 @@ class ChromaMemoryStore:
         self._client = chromadb.PersistentClient(path=persist_dir) if persist_dir else chromadb.EphemeralClient()
         self._collections: dict[str, object] = {}
 
-    def _collection(self, kind: MemoryKind):
+    async def _expected_dim(self) -> int:
+        vectors = await self._embedding.embed(["sigforge_dim_probe"])
+        return len(vectors[0])
+
+    async def _get_collection(self, kind: MemoryKind):
         name = f"memory_{kind.value}"
-        if name not in self._collections:
-            self._collections[name] = self._client.get_or_create_collection(name=name)
-        return self._collections[name]
+        if name in self._collections:
+            return self._collections[name]
+
+        want_dim = await self._expected_dim()
+        collection = self._client.get_or_create_collection(name=name)
+        if collection.count() > 0:
+            sample = collection.get(include=["embeddings"], limit=1)
+            embeddings = sample.get("embeddings")
+            if embeddings is not None and len(embeddings) > 0 and embeddings[0] is not None:
+                have_dim = len(embeddings[0])
+                if have_dim != want_dim:
+                    logger.warning(
+                        "Chroma %s embedding dim mismatch (%s vs %s); resetting collection",
+                        name,
+                        have_dim,
+                        want_dim,
+                    )
+                    self._client.delete_collection(name)
+                    collection = self._client.get_or_create_collection(name=name)
+
+        self._collections[name] = collection
+        return collection
 
     async def write(self, kind: MemoryKind, doc: MemoryDoc) -> str:
         doc = doc.model_copy(update={"kind": kind})
@@ -69,7 +95,7 @@ class ChromaMemoryStore:
             return doc.doc_id
 
         vectors = await self._embedding.embed([doc.text])
-        collection = self._collection(kind)
+        collection = await self._get_collection(kind)
         collection.add(
             ids=[doc.doc_id],
             documents=[doc.text],
@@ -91,7 +117,7 @@ class ChromaMemoryStore:
             return scored[-k:]
 
         vectors = await self._embedding.embed([text])
-        collection = self._collection(kind)
+        collection = await self._get_collection(kind)
         result = collection.query(query_embeddings=vectors, n_results=k)
         docs: list[MemoryDoc] = []
         for idx, doc_id in enumerate(result["ids"][0]):
@@ -110,7 +136,7 @@ class ChromaMemoryStore:
         if kind not in self.VECTOR_KINDS:
             items = [d for d in self._short[kind] if not symbol or d.symbol == symbol]
             return items[-n:]
-        collection = self._collection(kind)
+        collection = await self._get_collection(kind)
         data = collection.get(include=["documents", "metadatas"])
         docs: list[MemoryDoc] = []
         for doc_id, text, meta in zip(data["ids"], data["documents"], data["metadatas"]):

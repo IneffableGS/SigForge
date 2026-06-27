@@ -7,3 +7,5 @@ dist/
 *.egg-info/
 data/
 *.db
+freqtrade/user_data/config/*.local.json
+freqtrade/user_data/binance_leverage_tiers.json
