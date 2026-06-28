@@ -25,7 +25,7 @@ def test_signal_bridge_insert_and_consume(tmp_path):
     assert sid >= 1
     pending = bridge.list_pending(engine_target="freqtrade")
     assert len(pending) == 1
-    assert pending[0]["pair"] == "BTCUSDT"
+    assert pending[0]["pair"] == "BTC/USDT:USDT"
     assert pending[0]["status"] == IntentStatus.PENDING
     assert bridge.consume(pending[0]["id"]) is True
     assert bridge.list_pending(engine_target="freqtrade") == []
@@ -104,6 +104,23 @@ def test_expire_stale(tmp_path):
             (intent_id,),
         ).fetchone()
     assert row[0] == IntentStatus.EXPIRED
+
+
+def test_insert_intent_uses_ft_futures_pair(tmp_path):
+    bridge = SignalBridge(tmp_path / "signals.db")
+    bridge.insert_intent(
+        trace_id="tr-futures",
+        symbol="ETH/USDT",
+        intent_type="open_long",
+        side="long",
+        size_pct_equity=0.05,
+        confidence=0.7,
+        regime="trending",
+        expected_edge_bps=10.0,
+        engine_target="freqtrade",
+    )
+    pending = bridge.list_pending(engine_target="freqtrade")
+    assert pending[0]["pair"] == "ETH/USDT:USDT"
 
 
 def test_schema_constants():

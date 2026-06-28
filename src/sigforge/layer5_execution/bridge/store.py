@@ -6,6 +6,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from sigforge.layer5_execution.bridge.schema import IntentStatus
+from sigforge.layer5_execution.bridge.whitelist import symbol_to_ft_pair
 
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS signal_intents (
@@ -88,9 +89,10 @@ class SignalBridge:
         metadata: dict | None = None,
         stop_loss_pct: float | None = None,
         take_profit_pct: float | None = None,
+        market_type: str = "swap",
     ) -> int:
         now = datetime.now(timezone.utc).isoformat()
-        pair = symbol.replace("/", "")
+        pair = symbol_to_ft_pair(symbol, market_type=market_type)
         with self._connect() as conn:
             cur = conn.execute(
                 """

@@ -32,6 +32,7 @@ def create_binance_futures_testnet_exchange(
             "options": {
                 "defaultType": "swap",
                 "sandboxMode": True,
+                "adjustForTimeDifference": True,
                 "fetchCurrencies": False,
                 "fetchMargins": False,
                 "fetchMarkets": {"types": ["linear"]},

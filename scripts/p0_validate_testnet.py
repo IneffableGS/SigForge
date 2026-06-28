@@ -31,6 +31,7 @@ def main() -> int:
             "options": {
                 "defaultType": "swap",
                 "sandboxMode": True,
+                "adjustForTimeDifference": True,
                 "fetchCurrencies": False,
                 "fetchMargins": False,
                 "fetchMarkets": {"types": ["linear"]},

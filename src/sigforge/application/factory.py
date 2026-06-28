@@ -97,9 +97,13 @@ class SigForgeApp:
 
 def _resolve_signal_bridge_path(settings: SigForgeSettings, data_dir: Path) -> Path:
     bridge_path = Path(settings.execution.freqtrade.signal_bridge)
-    if not bridge_path.is_absolute():
-        bridge_path = data_dir / bridge_path
-    return bridge_path
+    if bridge_path.is_absolute():
+        return bridge_path
+    # Config/FT use repo-relative paths like "data/sigforge_signals.db"; do not
+    # prepend data_dir again or we read/write "data/data/..." while FT uses "data/...".
+    if bridge_path.parts and bridge_path.parts[0] == data_dir.name:
+        return bridge_path
+    return data_dir / bridge_path
 
 
 def build_fill_ingest_service(app: SigForgeApp) -> FillIngestService | None:

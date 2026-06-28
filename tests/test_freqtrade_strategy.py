@@ -25,9 +25,12 @@ def test_get_bridge_path_default():
 
 def test_normalize_pair_and_match():
     assert normalize_pair("btc/usdt") == "BTCUSDT"
-    intent = {"pair": "BTCUSDT", "symbol": "BTC/USDT"}
+    intent = {"pair": "BTC/USDT:USDT", "symbol": "BTC/USDT"}
+    assert pair_matches(intent, "BTC/USDT:USDT") is True
     assert pair_matches(intent, "BTC/USDT") is True
-    assert pair_matches(intent, "ETH/USDT") is False
+    legacy = {"pair": "BTCUSDT", "symbol": "BTC/USDT"}
+    assert pair_matches(legacy, "BTC/USDT:USDT") is True
+    assert pair_matches(intent, "ETH/USDT:USDT") is False
 
 
 def test_map_intent_to_signals():

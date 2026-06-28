@@ -12,6 +12,7 @@ import json
 import os
 import sqlite3
 from datetime import datetime, timezone
+from pathlib import Path
 from typing import Any
 
 from pandas import DataFrame
@@ -27,11 +28,21 @@ def _normalize_pair(pair: str) -> str:
     return pair.replace("/", "").upper()
 
 
+def _pair_base(pair: str) -> str:
+    normalized = _normalize_pair(pair)
+    if ":" in normalized:
+        return normalized.split(":", 1)[0]
+    return normalized
+
+
 def _pair_matches(intent: dict, ft_pair: str) -> bool:
     target = _normalize_pair(ft_pair)
-    return _normalize_pair(intent.get("pair", "")) == target or _normalize_pair(
-        intent.get("symbol", "")
-    ) == target
+    target_base = _pair_base(ft_pair)
+    for key in ("pair", "symbol"):
+        val = intent.get(key, "")
+        if _normalize_pair(val) == target or _pair_base(val) == target_base:
+            return True
+    return False
 
 
 def _row_to_dict(row: sqlite3.Row) -> dict:
@@ -167,8 +178,28 @@ class SigForgeSignalStrategy(IStrategy):
             or "data/sigforge_signals.db"
         )
 
+    def _write_heartbeat(self) -> None:
+        try:
+            bridge = Path(self._bridge_path)
+            hb = bridge.parent / "freqtrade_heartbeat.json"
+            hb.parent.mkdir(parents=True, exist_ok=True)
+            hb.write_text(
+                json.dumps(
+                    {
+                        "timestamp": datetime.now(timezone.utc).isoformat(),
+                        "pid": os.getpid(),
+                        "source": "SigForgeSignalStrategy",
+                    },
+                    ensure_ascii=False,
+                ),
+                encoding="utf-8",
+            )
+        except OSError:
+            pass
+
     def bot_loop_start(self, current_time: datetime, **kwargs) -> None:
         self._pair_stoploss.clear()
+        self._write_heartbeat()
 
     def _consume_and_record(
         self,

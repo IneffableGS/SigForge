@@ -174,7 +174,7 @@ execution:
   native_fallback:
     enabled: true
     allow_open: false
-    heartbeat_timeout_sec: 60
+    heartbeat_timeout_sec: 600
     max_pending_age_sec: 120
     max_failures_15min: 3
 

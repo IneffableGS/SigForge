@@ -83,11 +83,21 @@ def normalize_pair(pair: str) -> str:
     return pair.replace("/", "").upper()
 
 
+def pair_base(pair: str) -> str:
+    normalized = normalize_pair(pair)
+    if ":" in normalized:
+        return normalized.split(":", 1)[0]
+    return normalized
+
+
 def pair_matches(intent: dict, ft_pair: str) -> bool:
     target = normalize_pair(ft_pair)
-    intent_pair = normalize_pair(intent.get("pair", ""))
-    intent_symbol = normalize_pair(intent.get("symbol", ""))
-    return intent_pair == target or intent_symbol == target
+    target_base = pair_base(ft_pair)
+    for key in ("pair", "symbol"):
+        val = intent.get(key, "")
+        if normalize_pair(val) == target or pair_base(val) == target_base:
+            return True
+    return False
 
 
 def list_pending_intents(
