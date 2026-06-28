@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import logging
+from collections.abc import Callable
 from dataclasses import dataclass
 from decimal import Decimal
 from pathlib import Path
@@ -398,7 +399,8 @@ def _build_memory_store(settings: SigForgeSettings, data_dir: Path) -> MemorySto
     mem_cfg = settings.memory
     if prefer_fake_embedding_on_arm() and mem_cfg.embedding_backend == "auto":
         mem_cfg = mem_cfg.model_copy(update={"embedding_backend": "fake"})
-    api_key = os.getenv("OPENAI_API_KEY", "") or os.getenv("LLM_API_KEY", "")
+    # Embeddings require OPENAI_API_KEY; LLM_API_KEY (proxy/chat) often lacks embedding models.
+    api_key = os.getenv("OPENAI_API_KEY", "")
     resolved = resolve_embedding_client(mem_cfg, openai_api_key=api_key)
     if resolved.warning:
         logger.warning("L6 memory: %s", resolved.warning)
@@ -636,8 +638,13 @@ class AnalyzeService:
         horizon: int | None = None,
         timeframe: str | None = None,
         profile: str | None = None,
+        progress: Callable[[str], None] | None = None,
     ) -> AnalyzeResult:
         from sigforge.application.profile_router import resolve_layer_health, scenario_enabled_for_profile
+
+        def _step(msg: str) -> None:
+            if progress is not None:
+                progress(msg)
 
         trace = trace_id or new_trace_id()
         from sigforge.application.timeframe import resolve_horizon, validate_timeframe
@@ -657,6 +664,7 @@ class AnalyzeService:
         from sigforge.layer1_data.snapshot_guard import resolve_min_ohlcv_bars
 
         min_bars = resolve_min_ohlcv_bars(self._app.settings)
+        _step(f"L1 拉取行情 {symbol} ({tf}) …")
         snapshot = await self._app.hub.get_snapshot(
             SnapshotQuery(
                 symbol=symbol,
@@ -673,6 +681,9 @@ class AnalyzeService:
             trace_id=trace,
             require_min_bars=min_bars,
         )
+        ohlcv_src = (snapshot.metadata.get("sources") or {}).get("ohlcv", {})
+        if isinstance(ohlcv_src, dict) and ohlcv_src.get("source"):
+            _step(f"L1 行情 OK · bars={len(snapshot.ohlcv)} · source={ohlcv_src.get('source')}")
         snapshot.metadata["data_market_mode"] = self._app.data_market_mode
         snapshot.metadata["execution_mode"] = self._app.mode
         if self._should_enrich_derivatives():
@@ -698,10 +709,12 @@ class AnalyzeService:
                 require_healthy,
             )
 
+            _step("L1 层健康检查 …")
             layer_checks.append(check_l1_data(snapshot, lh_cfg))
             require_healthy(layer_checks, lh_cfg)
             layer_checks.append(check_l6_memory_preflight(self._app.memory, lh_cfg))
             require_healthy(layer_checks, lh_cfg)
+            _step("L1/L6 健康检查通过")
 
         forecast_models = None
         regime_hint = ""
@@ -710,6 +723,7 @@ class AnalyzeService:
             available = list(self._app.forecast_engine._models.keys())
             regime_hint, forecast_models = router.route(snapshot, available=available)
 
+        _step(f"L2 预测 horizon={horizon} …")
         if (
             self._app.settings
             and self._app.settings.forecast.multi_horizon.enabled
@@ -745,6 +759,9 @@ class AnalyzeService:
                 models=forecast_models,
                 trace_id=trace,
             )
+        if forecast:
+            models = ", ".join(f"{k}={v}" for k, v in forecast.model_health.items())
+            _step(f"L2 完成 · trend={forecast.trend} · conf={forecast.confidence:.0%} · [{models}]")
         if lh_cfg and lh_cfg.enabled:
             from sigforge.application.layer_health import check_l2_forecast, require_healthy
 
@@ -762,6 +779,7 @@ class AnalyzeService:
 
         scenario = None
         if self._app.settings and scenario_enabled_for_profile(self._app.settings, profile):
+            _step("L3.5 情景仿真 …")
             engine = ScenarioEngine(
                 max_agents=self._app.settings.scenario.max_agents,
                 simulation_rounds=self._app.settings.scenario.simulation_rounds,
@@ -776,13 +794,16 @@ class AnalyzeService:
             layer_checks.append(check_l3_scenario(scenario, self._app.settings, lh_cfg))
             require_healthy(layer_checks, lh_cfg)
 
+        _step("L3 研究 …")
         research = await self._app.research_engine.research(symbol, snapshot, trace_id=trace)
+        _step(f"L3 完成 · sentiment={research.sentiment_score:+.2f} · conf={research.confidence:.0%}")
         if lh_cfg and lh_cfg.enabled:
             from sigforge.application.layer_health import check_l3_research, require_healthy
 
             layer_checks.append(check_l3_research(research, lh_cfg))
             require_healthy(layer_checks, lh_cfg)
 
+        _step("L4 合议决策 …")
         state, intent = await self._app.decision.analyze(
             symbol,
             snapshot,
@@ -795,6 +816,12 @@ class AnalyzeService:
             publish=True,
             publish_intent=self._app.intent_handler is None,
         )
+        decision = state.get("decision")
+        if decision:
+            _step(
+                f"L4 完成 · action={decision.action} · regime={state.get('regime', '')} "
+                f"· conf={decision.confidence:.0%}"
+            )
 
         if intent is not None and self._app.intent_handler is not None:
             expected_edge_bps = compute_expected_edge_bps(
@@ -859,7 +886,9 @@ class AnalyzeService:
             layer_health_report = require_healthy(layer_checks, lh_cfg)
             snapshot.metadata["layer_health"] = layer_health_report.model_dump(mode="json")
 
+        _step("生成报告 …")
         report = ReportBuilder.build(trace_id=trace, state=state, intent=intent)
+        _step("分析完成")
         if self._app.signal_store and snapshot.ohlcv:
             votes = {
                 r.agent_id: {"bias": r.bias, "confidence": r.confidence}

@@ -1028,4 +1028,7 @@ def create_app(
     return app
 
 
+from sigforge.core.config.bootstrap import bootstrap_env
+
+bootstrap_env()
 app = create_app()

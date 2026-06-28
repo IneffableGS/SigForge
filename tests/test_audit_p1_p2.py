@@ -100,11 +100,28 @@ def test_resolve_embedding_prefers_openai():
     from sigforge.core.config.settings import MemorySettings
 
     resolved = resolve_embedding_client(
-        MemorySettings(embedding_backend="auto"),
+        MemorySettings(embedding_backend="openai"),
         openai_api_key="sk-test",
     )
     assert resolved.mode == "openai"
     assert isinstance(resolved.client, OpenAIEmbeddingClient)
+
+
+def test_resolve_embedding_auto_prefers_local_when_available():
+    from sigforge.layer6_memory.embedding import LocalEmbeddingClient, resolve_embedding_client
+    from sigforge.core.config.settings import MemorySettings
+
+    resolved = resolve_embedding_client(
+        MemorySettings(embedding_backend="auto"),
+        openai_api_key="sk-test",
+    )
+    try:
+        import sentence_transformers  # noqa: F401
+    except ImportError:
+        assert resolved.mode == "openai"
+    else:
+        assert resolved.mode == "local"
+        assert isinstance(resolved.client, LocalEmbeddingClient)
 
 
 def test_resolve_embedding_fake_when_forced():

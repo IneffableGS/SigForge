@@ -105,6 +105,16 @@ class TradeHint(BaseModel):
     note: str = "仅参考；执行请用 sig-forge trade"
 
 
+class ProvenanceSection(BaseModel):
+    """Data/model source attribution when primary paths degrade."""
+
+    degraded: bool = False
+    l1_sources: dict[str, str] = Field(default_factory=dict)
+    l2_models: dict[str, str] = Field(default_factory=dict)
+    l3_sources: dict[str, str] = Field(default_factory=dict)
+    lines: list[str] = Field(default_factory=list)
+
+
 class AnalysisReport(BaseModel):
     trace_id: str
     symbol: str
@@ -122,3 +132,4 @@ class AnalysisReport(BaseModel):
     model_divergence: float = 0.0
     vs_baseline: bool | None = None
     trade_hint: TradeHint
+    provenance: ProvenanceSection | None = None

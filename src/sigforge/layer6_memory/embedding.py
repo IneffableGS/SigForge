@@ -94,6 +94,14 @@ class EmbeddingResolution:
     warning: str | None = None
 
 
+def _local_embedding_available() -> bool:
+    try:
+        import sentence_transformers  # noqa: F401
+    except ImportError:
+        return False
+    return True
+
+
 def peek_embedding_backend(
     settings: MemorySettings,
     *,
@@ -103,15 +111,14 @@ def peek_embedding_backend(
     backend = settings.embedding_backend
     key = openai_api_key.strip()
 
-    if backend in {"auto", "openai"} and key:
-        return {
-            "backend": settings.backend,
-            "mode": "openai",
-            "model": settings.embedding_model,
-            "warning": None,
-        }
-
-    if backend == "openai" and not key:
+    if backend == "openai":
+        if key:
+            return {
+                "backend": settings.backend,
+                "mode": "openai",
+                "model": settings.embedding_model,
+                "warning": None,
+            }
         return {
             "backend": settings.backend,
             "mode": "fake_no_key",
@@ -119,27 +126,32 @@ def peek_embedding_backend(
             "warning": "embedding_backend=openai 但未配置 OPENAI_API_KEY，RAG 无语义检索能力",
         }
 
-    if backend in {"auto", "local"}:
-        try:
-            import sentence_transformers  # noqa: F401
-        except ImportError:
-            if backend == "local":
-                return {
-                    "backend": settings.backend,
-                    "mode": "fake_no_local",
-                    "model": settings.local_embedding_model,
-                    "warning": (
-                        "embedding_backend=local 但 sentence-transformers 未安装 "
-                        "(pip install sigforge[memory])"
-                    ),
-                }
-        else:
-            return {
-                "backend": settings.backend,
-                "mode": "local",
-                "model": settings.local_embedding_model,
-                "warning": None,
-            }
+    if backend in {"auto", "local"} and _local_embedding_available():
+        return {
+            "backend": settings.backend,
+            "mode": "local",
+            "model": settings.local_embedding_model,
+            "warning": None,
+        }
+
+    if backend == "local":
+        return {
+            "backend": settings.backend,
+            "mode": "fake_no_local",
+            "model": settings.local_embedding_model,
+            "warning": (
+                "embedding_backend=local 但 sentence-transformers 未安装 "
+                "(pip install sigforge[memory])"
+            ),
+        }
+
+    if backend == "auto" and key:
+        return {
+            "backend": settings.backend,
+            "mode": "openai",
+            "model": settings.embedding_model,
+            "warning": None,
+        }
 
     if backend == "fake":
         return {
@@ -191,18 +203,17 @@ def resolve_embedding_client(
     *,
     openai_api_key: str = "",
 ) -> EmbeddingResolution:
-    """Pick embedding backend: openai > local (sentence-transformers) > fake."""
+    """Pick embedding backend: local > openai (OPENAI_API_KEY only) > fake."""
     backend = settings.embedding_backend
     key = openai_api_key.strip()
 
-    if backend in {"auto", "openai"} and key:
-        return EmbeddingResolution(
-            client=OpenAIEmbeddingClient(key, model=settings.embedding_model),
-            mode="openai",
-            model=settings.embedding_model,
-        )
-
-    if backend == "openai" and not key:
+    if backend == "openai":
+        if key:
+            return EmbeddingResolution(
+                client=OpenAIEmbeddingClient(key, model=settings.embedding_model),
+                mode="openai",
+                model=settings.embedding_model,
+            )
         return EmbeddingResolution(
             client=FakeEmbeddingClient(),
             mode="fake_no_key",
@@ -226,6 +237,13 @@ def resolve_embedding_client(
                     "(pip install sigforge[memory])"
                 ),
             )
+
+    if backend == "auto" and key:
+        return EmbeddingResolution(
+            client=OpenAIEmbeddingClient(key, model=settings.embedding_model),
+            mode="openai",
+            model=settings.embedding_model,
+        )
 
     if backend == "fake":
         return EmbeddingResolution(

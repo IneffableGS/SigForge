@@ -57,8 +57,12 @@ class MarketDataHub:
         if isinstance(source, FallbackDataSource):
             source_name = source.last_source_id or source.source_id
         meta = {"cache_hit": False, "latency_ms": latency_ms, "source": source_name}
-        if isinstance(source, FallbackDataSource) and source.last_errors:
-            meta["fallback_errors"] = source.last_errors
+        if isinstance(source, FallbackDataSource):
+            meta["primary_source"] = source.primary_source_id
+            if source_name != source.primary_source_id or source.last_errors:
+                meta["degraded"] = True
+            if source.last_errors:
+                meta["fallback_errors"] = source.last_errors
         return payload, meta
 
     async def get_snapshot(

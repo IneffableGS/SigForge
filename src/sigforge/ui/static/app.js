@@ -513,6 +513,13 @@
       c.bias === "bullish" ? "bias-bullish" : c.bias === "bearish" ? "bias-bearish" : "";
     const supports = (wp.support_levels || []).map((x) => x.toFixed(2)).join(", ") || "—";
     const resistances = (wp.resistance_levels || []).map((x) => x.toFixed(2)).join(", ") || "—";
+    const prov = report.provenance;
+    const provHtml =
+      prov && prov.lines && prov.lines.length
+        ? `<div class="panel-section"><h3>数据来源 / 降级</h3>${prov.lines
+            .map((line) => `<p style="font-size:0.85rem;margin:0.25rem 0">${line}</p>`)
+            .join("")}</div>`
+        : "";
     el("panel-content").innerHTML = `
       <div class="panel-section">
         <h3>核心结论</h3>
@@ -538,7 +545,7 @@
         <div class="metric-row"><span>Action</span><span>${payload.decision_action || "hold"}</span></div>
         <div class="metric-row"><span>Regime</span><span>${payload.regime}</span></div>
         <div class="metric-row"><span>Trace</span><span style="font-size:0.75rem">${payload.trace_id}</span></div>
-      </div>`;
+      </div>${provHtml}`;
   }
 
   async function loadAnalysis() {

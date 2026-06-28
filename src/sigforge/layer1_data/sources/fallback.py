@@ -39,6 +39,10 @@ class FallbackDataSource:
             return True
         return False
 
+    @property
+    def primary_source_id(self) -> str:
+        return self._sources[0].source_id
+
     async def fetch(self, query: DataQuery) -> Any:
         self.last_errors = []
         for source in self._sources:

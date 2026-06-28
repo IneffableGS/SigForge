@@ -44,7 +44,12 @@ async def cmd_analyze(args) -> int:
     elif args.brief:
         if result.report:
             c = result.report.core_conclusion
-            print(f"{result.symbol}: {c.bias} / {c.trend} ({c.confidence:.0%}) — {c.one_liner}")
+            line = f"{result.symbol}: {c.bias} / {c.trend} ({c.confidence:.0%}) — {c.one_liner}"
+            if result.report.provenance and result.report.provenance.lines:
+                from sigforge.layer4_decision.reports.provenance import format_provenance_suffix
+
+                line = f"{line}{format_provenance_suffix(result.report.provenance)}"
+            print(line)
         else:
             print(f"{result.symbol}: no report")
     elif result.report:
@@ -64,14 +69,19 @@ async def cmd_analyze(args) -> int:
 async def cmd_watch(args) -> int:
     from sigforge.application.alerts.watch_service import (
         WatchService,
+        format_watch_scan_report,
         resolve_watch_push,
         run_alert_watch_loop,
     )
+    from sigforge.application.watch_progress import setup_watch_logging
 
     app = analysis_app()
     symbols = parse_symbol_list(args.symbols, app)
     tf = args.timeframe or (app.settings.default_timeframe if app.settings else "1h")
     push = resolve_watch_push(app, push=args.push)
+    verbose = not args.quiet
+    trace = getattr(args, "trace", False)
+    setup_watch_logging(verbose=verbose, trace=trace)
     interval = app.settings.alerts.poll_interval_sec if app.settings else 1800
     if args.once:
         svc = WatchService(app)
@@ -79,14 +89,32 @@ async def cmd_watch(args) -> int:
             symbols=symbols,
             timeframe=tf,
             push=push,
+            verbose=verbose,
+            trace=trace,
+            force=getattr(args, "force", False),
         )
-        print(f"scanned={result.scanned} pushed={result.pushed} alerts={result.alerts}")
+        if verbose:
+            print(console_safe(format_watch_scan_report(result, timeframe=tf)))
+        else:
+            print(f"scanned={result.scanned} pushed={result.pushed} alerts={result.alerts}")
         return 0
     print(
         f"开仓提醒守护进程：每 {interval // 60} 分钟扫描 {len(symbols)} 个币种 "
-        f"({tf})，飞书推送={'开' if push else '关'}，Ctrl+C 退出"
+        f"({tf})，飞书推送={'开' if push else '关'}，"
+        f"扫描输出={'开' if verbose else '关'}，"
+        f"逐步日志={'开 (--trace)' if trace else '关 (加 --trace 看 L1-L4)'}，Ctrl+C 退出"
     )
-    await run_alert_watch_loop(app, symbols=symbols, timeframe=tf, push=push)
+    if verbose and not trace:
+        print("提示：单币种完整分析约 1–3 分钟，首轮扫描结束前会显示预筛/结论；加 --trace 可看 L1→L4 逐步日志。")
+    await run_alert_watch_loop(
+        app,
+        symbols=symbols,
+        timeframe=tf,
+        push=push,
+        verbose=verbose,
+        trace=trace,
+        force=getattr(args, "force", False),
+    )
     return 0
 
 
@@ -184,6 +212,17 @@ def register_parsers(sub: argparse._SubParsersAction) -> None:
     watch.add_argument("--timeframe", "-t", default=None, help="K线周期，默认 default_timeframe")
     watch.add_argument("--push", action=argparse.BooleanOptionalAction, default=None, help="推送飞书（默认随 alerts.push_channel）")
     watch.add_argument("--once", action="store_true", help="只扫描一轮后退出")
+    watch.add_argument("--quiet", action="store_true", help="不输出每轮扫描明细，仅 summary")
+    watch.add_argument(
+        "--trace",
+        action="store_true",
+        help="输出 L1→L4 逐步分析日志（含 fallback 警告）",
+    )
+    watch.add_argument(
+        "--force",
+        action="store_true",
+        help="忽略重复信号/冷却/置信度等门禁，仍尝试推送",
+    )
 
     symbols_cmd = sub.add_parser("symbols", help="列出 watchlist / 搜索交易所币种")
     symbols_cmd.add_argument("--search", default="", help="过滤 markets 列表")

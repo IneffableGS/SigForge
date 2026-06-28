@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from typing import Any, Literal
 
-MarketType = Literal["spot", "future"]
+MarketType = Literal["spot", "future", "swap", "linear"]
 
 _BINANCE_TESTNET_FAPI = "https://testnet.binancefuture.com/fapi/v1"
 _BINANCE_TESTNET_FAPI_URLS = {

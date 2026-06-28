@@ -15,12 +15,12 @@ from sigforge.layer1_data.sources.binance_derivatives import BinanceDerivativesS
 from sigforge.layer1_data.sources.defillama import DefiLlamaSource
 from sigforge.layer1_data.sources.fallback import FallbackDataSource
 from sigforge.layer1_data.sources.fred_macro import EnhancedMacroSource
-from sigforge.layer1_data.sources.funding import CcxtFundingSource
+from sigforge.layer1_data.sources.funding import CcxtExchangeFundingSource, CcxtFundingSource
 from sigforge.layer1_data.sources.news import ArchivingNewsSource, RssNewsSource, StaticNewsSource
 from sigforge.layer1_data.sources.onchain import build_free_onchain_stack
 from sigforge.layer1_data.sources.ohlcv import CcxtExchangeOHLCVSource, CcxtOHLCVSource
 from sigforge.layer1_data.sources.coingecko import CoinGeckoOHLCVSource
-from sigforge.layer1_data.sources.open_interest import CcxtOpenInterestSource
+from sigforge.layer1_data.sources.open_interest import CcxtExchangeOpenInterestSource, CcxtOpenInterestSource
 from sigforge.layer1_data.sources.public_binance import (
     PublicBinanceFuturesAggTradesSource,
     PublicBinanceFuturesMarkSource,
@@ -133,6 +133,24 @@ def _mainnet_ccxt_funding():
     return CcxtFundingSource(_mainnet_ccxt_future_exchange())
 
 
+def _perp_funding_fallback_sources() -> list:
+    return [
+        PublicBinanceFuturesMarkSource(),
+        _mainnet_ccxt_funding(),
+        CcxtExchangeFundingSource("okx", market_type="swap"),
+        CcxtExchangeFundingSource("bybit", market_type="linear"),
+    ]
+
+
+def _perp_open_interest_fallback_sources() -> list:
+    return [
+        PublicBinanceOpenInterestSource(),
+        CcxtExchangeOpenInterestSource("binance", market_type="future"),
+        CcxtExchangeOpenInterestSource("okx", market_type="swap"),
+        CcxtExchangeOpenInterestSource("bybit", market_type="linear"),
+    ]
+
+
 def _register_news(
     hub: MarketDataHub,
     settings: SigForgeSettings,
@@ -225,14 +243,14 @@ def register_binance_futures_sources(
     )
     hub.register(
         FallbackDataSource(
-            [PublicBinanceFuturesMarkSource(), _mainnet_ccxt_funding()],
+            _perp_funding_fallback_sources(),
             source_id="binance_futures_mark",
             data_kind=DataKind.FUNDING,
         )
     )
     hub.register(
         FallbackDataSource(
-            [PublicBinanceOpenInterestSource()],
+            _perp_open_interest_fallback_sources(),
             source_id="binance_futures_open_interest",
             data_kind=DataKind.OPEN_INTEREST,
         )
@@ -271,14 +289,14 @@ def register_binance_spot_sources(
     )
     hub.register(
         FallbackDataSource(
-            [PublicBinanceFuturesMarkSource()],
+            _perp_funding_fallback_sources(),
             source_id="mainnet_funding",
             data_kind=DataKind.FUNDING,
         )
     )
     hub.register(
         FallbackDataSource(
-            [PublicBinanceOpenInterestSource()],
+            _perp_open_interest_fallback_sources(),
             source_id="mainnet_open_interest",
             data_kind=DataKind.OPEN_INTEREST,
         )

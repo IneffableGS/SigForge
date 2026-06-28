@@ -3,6 +3,8 @@ from __future__ import annotations
 import argparse
 import sys
 
+from sigforge.core.config.bootstrap import bootstrap_env
+
 from sigforge.cli import admin, analysis, factor, forecast, scan, trade, universe
 
 # Backward-compatible re-exports for tests and extensions
@@ -13,6 +15,7 @@ _dispatch_admin = dispatch_admin
 
 
 def main(argv: list[str] | None = None) -> int:
+    bootstrap_env()
     parser = argparse.ArgumentParser(
         prog="sig-forge",
         description="SigForge Analysis OS — analyze · forecast-train · forecast-walkforward · trade (+ admin tools)",

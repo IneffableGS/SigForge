@@ -7,6 +7,7 @@ from sigforge.layer2_forecast.schema import Forecast
 from sigforge.layer3_research.narrative import build_cio_narrative
 from sigforge.layer3_research.schema import Research
 from sigforge.layer4_decision.indicators import compute_indicators, ohlcv_bars_to_dicts
+from sigforge.layer4_decision.reports.provenance import build_provenance
 from sigforge.layer4_decision.reports.schema import (
     AgentSummary,
     AnalysisReport,
@@ -170,6 +171,8 @@ class ReportBuilder:
       suggested = decision.action if decision else "hold"
       would_be = intent.intent_type.value if intent else None
 
+      provenance = build_provenance(snapshot=snapshot, forecast=forecast, research=research)
+
       one_liner = decision.rationale if decision else debate_summary
       if len(one_liner) > 120:
           one_liner = one_liner[:117] + "..."
@@ -285,4 +288,5 @@ class ReportBuilder:
               suggested_action=suggested,
               would_be_intent=would_be,
           ),
+          provenance=provenance,
       )

@@ -104,6 +104,19 @@ class ReportRenderer:
                 f"- **数据质量**: {q.score}/100"
                 + (f" ⚠ {', '.join(q.warnings[:3])}" if q.warnings else ""),
                 "",
+            ]
+        )
+        if report.provenance and report.provenance.lines:
+            lines.extend(
+                [
+                    "## 2.1 数据来源 / 降级说明",
+                    "",
+                ]
+            )
+            lines.extend(f"- {line}" for line in report.provenance.lines)
+            lines.append("")
+        lines.extend(
+            [
                 "## 3. 情报层",
                 "",
                 f"**市场摘要**: {i.market_summary or '—'}",

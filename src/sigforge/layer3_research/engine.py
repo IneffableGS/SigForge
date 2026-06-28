@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import logging
 from typing import TYPE_CHECKING
 
 from sigforge.core.events.base import Event
@@ -14,6 +15,8 @@ if TYPE_CHECKING:
     from sigforge.core.event_bus.protocol import EventBus
     from sigforge.layer1_data.models import MarketSnapshot
     from sigforge.layer6_memory.store import MemoryStore
+
+logger = logging.getLogger(__name__)
 
 
 class ResearchEngine:
@@ -42,13 +45,16 @@ class ResearchEngine:
         selected = plugins or list(self._plugins.keys())
         rag_context = ""
         if use_rag and self._memory is not None:
-            docs = await retrieve_context(
-                self._memory,
-                symbol=symbol,
-                query=f"{symbol} market research",
-                k=3,
-            )
-            rag_context = format_rag_context(docs)
+            try:
+                docs = await retrieve_context(
+                    self._memory,
+                    symbol=symbol,
+                    query=f"{symbol} market research",
+                    k=3,
+                )
+                rag_context = format_rag_context(docs)
+            except Exception as exc:  # noqa: BLE001 — RAG must not block L3 research
+                logger.warning("L3 RAG retrieve failed for %s: %s", symbol, exc)
 
         partials: list[PartialResearch] = []
         for plugin_id in selected:
@@ -66,15 +72,18 @@ class ResearchEngine:
         trace = trace_id or new_trace_id()
 
         if self._memory is not None:
-            await self._memory.write(
-                MemoryKind.RESEARCH,
-                MemoryDoc(
-                    kind=MemoryKind.RESEARCH,
-                    symbol=symbol,
-                    text=merged.market_summary,
-                    metadata={"sentiment_score": merged.sentiment_score},
-                ),
-            )
+            try:
+                await self._memory.write(
+                    MemoryKind.RESEARCH,
+                    MemoryDoc(
+                        kind=MemoryKind.RESEARCH,
+                        symbol=symbol,
+                        text=merged.market_summary,
+                        metadata={"sentiment_score": merged.sentiment_score},
+                    ),
+                )
+            except Exception as exc:  # noqa: BLE001 — memory write must not block research output
+                logger.warning("L3 memory write failed for %s: %s", symbol, exc)
 
         if publish and self._bus is not None:
             await self._bus.publish(

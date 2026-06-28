@@ -37,6 +37,59 @@ class CcxtFundingSource:
         return {"funding_rate": float(rate)}
 
 
+class CcxtExchangeFundingSource:
+    """Fetch funding via ccxt for any supported exchange (e.g. okx, bybit)."""
+
+    data_kind = DataKind.FUNDING
+
+    def __init__(
+        self,
+        exchange_id: str = "okx",
+        *,
+        market_type: str = "swap",
+    ) -> None:
+        from sigforge.core.exchange.ccxt_factory import create_market_data_exchange
+
+        resolved = _resolve_ccxt_market_type(exchange_id, market_type)
+        self.source_id = f"ccxt_{exchange_id}_{resolved}_funding"
+        self._exchange = create_market_data_exchange(
+            exchange_id,
+            market_type=resolved,  # type: ignore[arg-type]
+        )
+
+    async def fetch(self, query: DataQuery) -> dict[str, float]:
+        symbol = _ccxt_perp_symbol(query.symbol)
+        funding = await asyncio.to_thread(self._exchange.fetch_funding_rate, symbol)
+        rate = funding.get("fundingRate")
+        if rate is None:
+            rate = 0.0
+        mark = funding.get("markPrice") or funding.get("info", {}).get("markPrice")
+        index = funding.get("indexPrice") or funding.get("info", {}).get("indexPrice")
+        out: dict[str, float] = {"funding_rate": float(rate)}
+        if mark is not None:
+            out["mark_price"] = float(mark)
+        if index is not None:
+            out["index_price"] = float(index)
+        return out
+
+
+def _ccxt_perp_symbol(symbol: str) -> str:
+    if ":" in symbol:
+        return symbol
+    if "/" in symbol:
+        return f"{symbol}:USDT"
+    return symbol
+
+
+def _resolve_ccxt_market_type(exchange_id: str, market_type: str) -> str:
+    exchange_id = exchange_id.lower()
+    if exchange_id == "bybit" and market_type in ("future", "swap"):
+        return "linear"
+    if exchange_id == "okx" and market_type == "future":
+        return "swap"
+    return market_type
+
+
 class StaticFundingSource:
     source_id = "static_funding"
     data_kind = DataKind.FUNDING
