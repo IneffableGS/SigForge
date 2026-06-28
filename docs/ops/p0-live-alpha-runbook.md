@@ -151,7 +151,16 @@ powershell -File scripts/p0_weekly_check.ps1
 
 ---
 
-## 3. 日常 2 分钟手动（无 cron 时）
+## 3. 日常检查（gate_ready 之前每天）
+
+**完整清单：** [p0-daily-gate-checklist.md](p0-daily-gate-checklist.md)
+
+```powershell
+powershell -File scripts/p0_daily_check.ps1   # 推荐：汇总 + data/ops/daily-check-*.json
+powershell -File scripts/p0_status.ps1      # 快速 gate 差距
+```
+
+无 cron 时手动：
 
 ```powershell
 sig-forge admin fill-ingest

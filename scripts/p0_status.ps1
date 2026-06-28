@@ -1,8 +1,16 @@
 # P0 gap checklist — run from repo root
+# Full daily gate checklist: docs/ops/p0-daily-gate-checklist.md
+# Automated: powershell -File scripts/p0_daily_check.ps1
 $ErrorActionPreference = "Stop"
 Set-Location $PSScriptRoot\..
 
 Write-Host "=== P0 Status ===" -ForegroundColor Cyan
+
+Write-Host "`n[0] FT instance + wrong bridge"
+powershell -File "$PSScriptRoot\p0_ensure_single_ft.ps1" 2>&1 | ForEach-Object { Write-Host "  $_" }
+if (Test-Path "data/data/sigforge_signals.db") {
+    Write-Host "  WARN: stale wrong-path bridge data/data/sigforge_signals.db — run p0_cleanup_wrong_bridge.ps1" -ForegroundColor Yellow
+}
 
 Write-Host "`n[1] Bridge health"
 sig-forge admin freqtrade-health

@@ -53,12 +53,14 @@ def read_freqtrade_heartbeat(data_dir: str | Path = "data") -> dict[str, Any] | 
         return None
 
 
-def get_bridge_path(settings: SigForgeSettings | None = None) -> Path:
+def get_bridge_path(settings: SigForgeSettings | None = None, *, data_dir: str | Path = "data") -> Path:
     env_path = os.getenv("SIGFORGE_SIGNAL_BRIDGE")
     if env_path:
         return Path(env_path)
     if settings is not None:
-        return Path(settings.execution.freqtrade.signal_bridge)
+        from sigforge.application.factory import _resolve_signal_bridge_path
+
+        return _resolve_signal_bridge_path(settings, Path(data_dir))
     return Path("data/sigforge_signals.db")
 
 

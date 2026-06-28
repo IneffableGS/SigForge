@@ -29,3 +29,10 @@ def test_resolve_signal_bridge_path_absolute_unchanged(tmp_path):
     abs_path = tmp_path / "bridge.db"
     settings = _settings(str(abs_path))
     assert _resolve_signal_bridge_path(settings, Path("data")) == abs_path
+
+
+def test_get_bridge_path_matches_factory_resolver():
+    from sigforge.application.freqtrade_worker import get_bridge_path
+
+    settings = _settings("data/sigforge_signals.db")
+    assert get_bridge_path(settings) == Path("data/sigforge_signals.db")
