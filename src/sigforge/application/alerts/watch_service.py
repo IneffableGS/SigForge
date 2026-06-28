@@ -114,7 +114,12 @@ class WatchService:
                     logger.warning("watch prescreen skip symbol=%s error=%s", symbol, exc)
                     continue
             try:
-                result = await service.analyze(symbol, timeframe=timeframe)
+                profile = (
+                    self._app.settings.analysis.default_profile
+                    if self._app.settings
+                    else None
+                )
+                result = await service.analyze(symbol, timeframe=timeframe, profile=profile)
             except Exception as exc:  # noqa: BLE001
                 logger.warning("watch skip symbol=%s error=%s", symbol, exc)
                 continue

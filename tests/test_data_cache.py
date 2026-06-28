@@ -38,3 +38,48 @@ def test_ohlcv_bar_model():
         volume=12.3,
     )
     assert bar.close == 100.5
+
+
+def test_data_quality_cache_hit_within_ttl_scores_available():
+    """Regression: TTL cache hits must not drop L1 score (watch prescreen + analyze)."""
+    from sigforge.layer1_data.models import MarketSnapshot
+    from sigforge.layer1_data.quality import FieldStatus, assess_data_quality
+
+    bars = [
+        OHLCVBar(timestamp=i, open=100, high=101, low=99, close=100, volume=1.0)
+        for i in range(20)
+    ]
+    cached_meta = {"cache_hit": True, "source": "cache"}
+    snapshot = MarketSnapshot(
+        symbol="BTC/USDT",
+        ohlcv=bars,
+        funding_rate=0.0001,
+        open_interest=1_000_000.0,
+        fear_greed_index=50,
+        orderbook={"bids": [], "asks": []},
+        orderflow={"buy_volume": 1.0, "sell_volume": 1.0},
+        news=[],
+        onchain={"status": "ok"},
+        derivatives={"status": "ok"},
+        defi={"status": "ok"},
+        macro={"status": "ok"},
+        metadata={
+            "sources": {
+                "ohlcv": cached_meta,
+                "orderbook": cached_meta,
+                "orderflow": cached_meta,
+                "funding": {"source": "live"},
+                "open_interest": {"source": "live"},
+                "social": {"source": "fgi"},
+                "news": cached_meta,
+                "onchain": cached_meta,
+                "derivatives": cached_meta,
+                "defi": cached_meta,
+                "macro": cached_meta,
+            }
+        },
+    )
+    report = assess_data_quality(snapshot)
+    assert report.score >= 80
+    assert report.blocks["orderbook"].status == FieldStatus.AVAILABLE
+    assert "orderbook:stale" not in report.warnings

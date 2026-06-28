@@ -60,6 +60,11 @@ def _meta(snapshot: MarketSnapshot, key: str) -> dict[str, Any]:
     return sources.get(key) or {}
 
 
+def _cached_within_ttl(meta: dict) -> bool:
+    """Hub only returns cache_hit when TTL has not expired — not true data staleness."""
+    return bool(meta.get("cache_hit"))
+
+
 def _ohlcv_status(snapshot: MarketSnapshot, meta: dict) -> DataQualityBlock:
     if meta.get("error"):
         return DataQualityBlock(
@@ -69,8 +74,12 @@ def _ohlcv_status(snapshot: MarketSnapshot, meta: dict) -> DataQualityBlock:
         )
     if not snapshot.ohlcv:
         return DataQualityBlock(status=FieldStatus.MISSING)
-    if meta.get("cache_hit"):
-        return DataQualityBlock(status=FieldStatus.STALE, source="cache", detail="cached")
+    if _cached_within_ttl(meta):
+        return DataQualityBlock(
+            status=FieldStatus.AVAILABLE,
+            source=str(meta.get("source", "cache")),
+            detail="cached_within_ttl",
+        )
     if "fallback" in str(meta.get("source", "")):
         return DataQualityBlock(status=FieldStatus.FALLBACK, source=str(meta.get("source", "")))
     return DataQualityBlock(status=FieldStatus.AVAILABLE, source=str(meta.get("source", "ohlcv")))
@@ -92,7 +101,11 @@ def _dict_status(value: Any, meta: dict) -> DataQualityBlock:
         if status == "partial":
             return DataQualityBlock(status=FieldStatus.PARTIAL, source=str(value.get("source", "")))
     if meta.get("cache_hit"):
-        return DataQualityBlock(status=FieldStatus.STALE, source="cache")
+        return DataQualityBlock(
+            status=FieldStatus.AVAILABLE,
+            source=str(meta.get("source", "cache")),
+            detail="cached_within_ttl",
+        )
     source = str(meta.get("source", ""))
     if "fallback" in source:
         return DataQualityBlock(status=FieldStatus.FALLBACK, source=source)
@@ -110,7 +123,11 @@ def _scalar_status(value: Any, meta: dict, *, placeholder_check: Any = None) -> 
     if value is None:
         return DataQualityBlock(status=FieldStatus.MISSING)
     if meta.get("cache_hit"):
-        return DataQualityBlock(status=FieldStatus.STALE, source="cache")
+        return DataQualityBlock(
+            status=FieldStatus.AVAILABLE,
+            source=str(meta.get("source", "cache")),
+            detail="cached_within_ttl",
+        )
     return DataQualityBlock(status=FieldStatus.AVAILABLE, source=str(meta.get("source", "")))
 
 
