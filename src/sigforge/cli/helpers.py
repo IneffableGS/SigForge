@@ -1,10 +1,36 @@
 from __future__ import annotations
 
 import json
+import sys
+
+
+def ensure_utf8_stdio() -> None:
+    """Prefer UTF-8 on Windows so Chinese CLI output is not mangled."""
+    if not hasattr(sys.stdout, "reconfigure"):
+        return
+    for stream in (sys.stdout, sys.stderr):
+        try:
+            if getattr(stream, "encoding", "").lower() not in ("utf-8", "utf8"):
+                stream.reconfigure(encoding="utf-8")
+        except (AttributeError, OSError, ValueError):
+            pass
+
+
+def display_symbol(symbol: str) -> str:
+    """SOL/USDT:USDT → SOL/USDT for user-facing CLI output."""
+    if ":" in symbol:
+        return symbol.split(":", 1)[0]
+    return symbol
 
 
 def console_safe(text: str) -> str:
-    return text.encode("ascii", errors="replace").decode("ascii")
+    """Return text printable on the active stdout encoding (keep UTF-8 when supported)."""
+    encoding = getattr(sys.stdout, "encoding", None) or "utf-8"
+    try:
+        text.encode(encoding)
+        return text
+    except (UnicodeEncodeError, LookupError):
+        return text.encode(encoding, errors="replace").decode(encoding, errors="replace")
 
 
 def mode_from_args(args) -> str:

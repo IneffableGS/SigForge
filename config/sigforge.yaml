@@ -8,6 +8,7 @@ default_timeframe: 1h
 ohlcv_limit: 100
 min_ohlcv_bars: 10
 data_cache_ttl_sec: 120
+fallback_source_timeout_sec: 12   # 每个 L1 fallback 源最长等待秒数
 live_capital_min_usdt: 100.0
 live_capital_max_usdt: 50000.0
 symbols:
@@ -60,14 +61,14 @@ forecast:
     - macro-timesfm
     - kronos-small
   kronos:
-    enabled: false
+    enabled: true
     model_name: NeoQuasar/Kronos-small
     tokenizer_name: NeoQuasar/Kronos-Tokenizer-base
     device: cpu
     max_context: 512
     auto_clone: true
   timesfm:
-    enabled: false
+    enabled: true
     repo_id: google/timesfm-2.5-200m-pytorch
     max_context: 1024
     max_horizon: 256
@@ -115,7 +116,7 @@ scenario:
 
 evolution:
   finrl_min_forecasts: 100
-  debate_llm_enabled: false
+  debate_llm_enabled: true
   schools_enabled: false
   optimizer_dry_run: true
   optimizer_min_trades: 20
@@ -130,6 +131,7 @@ layer_health:
   enabled: true
   min_data_quality_score: 80
   required_data_fields: [ohlcv, funding, open_interest, onchain]
+  optional_data_fields: [open_interest]   # fetch_failed 仅告警，不中断 analyze
   forbidden_field_statuses: [placeholder, missing, fetch_failed]
   block_source_errors: true
   block_ohlcv_fallback: true
@@ -190,6 +192,7 @@ alerts:
   push_channel: feishu_app
   run_on_serve: true        # sig-forge serve 时后台长期运行 watch
   scan_mode: lite           # lite: MA20+RSI 预筛后再 full analyze；full: 每轮全量分析
+  watch_profile: watch_fast  # watch 默认快速 profile（关 multi_horizon / LLM enrich）
 
 ui:
   timeframes: [1m, 5m, 15m, 1h, 4h, 1d]
@@ -226,3 +229,4 @@ factor_lab:
 
 analysis:
   default_profile: universe_momentum
+  # profiles: watch_fast | single_deep | live_credible（实盘前验证/trade 默认）

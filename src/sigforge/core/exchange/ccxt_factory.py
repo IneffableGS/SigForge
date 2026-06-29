@@ -4,6 +4,17 @@ from typing import Any, Literal
 
 MarketType = Literal["spot", "future", "swap", "linear"]
 
+
+def _ccxt_config(**extra: Any) -> dict[str, Any]:
+    from sigforge.core.config.proxy import ccxt_proxies_from_env
+
+    cfg: dict[str, Any] = {"enableRateLimit": True, **extra}
+    proxies = ccxt_proxies_from_env()
+    if proxies:
+        cfg["proxies"] = proxies
+    return cfg
+
+
 _BINANCE_TESTNET_FAPI = "https://testnet.binancefuture.com/fapi/v1"
 _BINANCE_TESTNET_FAPI_URLS = {
     "fapiPublic": _BINANCE_TESTNET_FAPI,
@@ -60,10 +71,10 @@ def create_market_data_exchange(
 
     cls = getattr(ccxt, exchange_id)
     exchange = cls(
-        {
-            "enableRateLimit": True,
-            "options": {"defaultType": market_type},
-        }
+        _ccxt_config(
+            timeout=12000,
+            options={"defaultType": market_type},
+        )
     )
     if testnet and exchange_id == "binance":
         exchange.set_sandbox_mode(True)
@@ -81,12 +92,11 @@ def create_binance_exchange(
     import ccxt
 
     exchange = ccxt.binance(
-        {
-            "apiKey": api_key,
-            "secret": api_secret,
-            "enableRateLimit": True,
-            "options": {"defaultType": market_type},
-        }
+        _ccxt_config(
+            apiKey=api_key,
+            secret=api_secret,
+            options={"defaultType": market_type},
+        )
     )
     if testnet:
         exchange.set_sandbox_mode(True)
@@ -112,12 +122,11 @@ def create_execution_exchange(
     if testnet and exchange_id == "binance" and market_type in ("future", "swap"):
         return create_binance_futures_testnet_exchange(api_key=api_key, api_secret=api_secret)
     exchange = cls(
-        {
-            "apiKey": api_key,
-            "secret": api_secret,
-            "enableRateLimit": True,
-            "options": {"defaultType": market_type},
-        }
+        _ccxt_config(
+            apiKey=api_key,
+            secret=api_secret,
+            options={"defaultType": market_type},
+        )
     )
     if testnet and exchange_id == "binance":
         exchange.set_sandbox_mode(True)

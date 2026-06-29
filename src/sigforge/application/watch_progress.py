@@ -39,13 +39,16 @@ def make_progress(*, enabled: bool, prefix: str = "") -> ProgressFn | None:
 
 
 def format_symbol_result(row: WatchScanRow) -> str:
+    from sigforge.cli.helpers import display_symbol
+
+    sym = display_symbol(row.symbol)
     if row.status == "prescreen_skip":
-        return f"{row.symbol}: prescreen_skip (lite 预筛未通过)"
+        return f"{sym}: prescreen_skip (lite 预筛未通过)"
     if row.status == "error":
-        return f"{row.symbol}: ERROR — {row.error}"
+        return f"{sym}: ERROR — {row.error}"
     conf = f"{row.confidence:.0%}" if row.confidence is not None else "—"
     action = row.action or "hold"
     bias = row.bias or "—"
     detail = row.one_liner or ""
     tag = " · 已推送" if row.pushed else ""
-    return f"{row.symbol}: {action} | {bias} ({conf}) — {detail}{tag}"
+    return f"{sym}: {action} | {bias} ({conf}) — {detail}{tag}"

@@ -159,6 +159,11 @@ def register_admin_parsers(parent, *, legacy: bool = False) -> None:
     finrl.add_argument("--paper", action="store_true")
     finrl.add_argument("--json", action="store_true")
 
+    live_pf = _add("live-preflight", help=f"{prefix}实盘可信前置检查（L2 模型 / ML artifact / 门禁）")
+    live_pf.add_argument("symbol", default="BTC/USDT", nargs="?")
+    live_pf.add_argument("--profile", default="live_credible")
+    live_pf.add_argument("--json", action="store_true")
+
 
 def dispatch_admin(args) -> int:
     from sigforge.cli import forecast as forecast_cli
@@ -200,6 +205,8 @@ def dispatch_admin(args) -> int:
         return asyncio.run(cmd_ft_sync_whitelist(args))
     if cmd == "finrl-experiment":
         return asyncio.run(cmd_finrl_experiment(args))
+    if cmd == "live-preflight":
+        return cmd_live_preflight(args)
     return 1
 
 
@@ -216,6 +223,30 @@ def dispatch_legacy(command: str, args) -> int | None:
     if command == "finrl-experiment":
         return asyncio.run(cmd_finrl_experiment(args))
     return None
+
+
+def cmd_live_preflight(args) -> int:
+    import json
+
+    from sigforge.application.live_credible import run_live_preflight
+    from sigforge.application.factory import build_app
+
+    app = build_app("paper", with_execution=False)
+    report = run_live_preflight(app, args.symbol, profile=args.profile)
+    if args.json:
+        payload = {
+            "symbol": report.symbol,
+            "profile": report.profile,
+            "ok": report.ok,
+            "checks": [
+                {"name": c.name, "ok": c.ok, "message": c.message, "hint": c.hint}
+                for c in report.checks
+            ],
+        }
+        print(json.dumps(payload, ensure_ascii=False, indent=2))
+    else:
+        print("\n".join(report.lines()))
+    return 0 if report.ok else 1
 
 
 async def cmd_leaderboard(args) -> int:
@@ -533,7 +564,7 @@ async def cmd_doctor(args) -> int:
                 print(f"  ohlcv_bars={report['ohlcv_bars']} last_close={report['last_close']}")
                 print(f"  funding={report['funding_rate']} oi={report['open_interest']} fgi={report['fear_greed_index']}")
                 if mh := report.get("model_health"):
-                    _print_model_health_block(mh)
+                    print_model_health_block(mh)
                 if sec := report.get("secrets"):
                     _print_secrets_block(sec)
             else:
@@ -588,7 +619,7 @@ async def cmd_doctor(args) -> int:
                         if not item.get("ok"):
                             print(f"  [FAIL] {item['url']} error={item.get('error')}")
             if mh := report.get("model_health"):
-                _print_model_health_block(mh)
+                print_model_health_block(mh)
             if lh := report.get("layer_health"):
                 print_layer_health_block(lh)
             if sec := report.get("secrets"):

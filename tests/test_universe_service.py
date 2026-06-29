@@ -55,3 +55,19 @@ def test_universe_stats_from_cache(tmp_path):
     assert stats.after_filters == 2
     assert stats.total_markets == 10
     assert stats.cached_at == "t0"
+
+
+def test_universe_load_filtered_symbols_refresh_fallback(tmp_path, monkeypatch):
+    data_dir = tmp_path / "data"
+    data_dir.mkdir()
+    settings = SigForgeSettings(
+        symbols=["BTC/USDT", "ETH/USDT"],
+        universe=UniverseSettings(mode="universe"),
+    )
+    svc = UniverseService(settings, data_dir)
+
+    def _boom(*_a, **_k):
+        raise TimeoutError("network down")
+
+    monkeypatch.setattr(svc, "refresh", _boom)
+    assert svc.load_filtered_symbols() == ["BTC/USDT", "ETH/USDT"]

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import logging
 import os
 import sys
 from pathlib import Path
@@ -12,6 +13,8 @@ from sigforge.layer2_forecast.models.kronos import KronosForecastModel
 from sigforge.layer2_forecast.models.macro import MacroTimesFmModel
 from sigforge.layer2_forecast.models.structural import StructuralForecastModel
 from sigforge.layer2_forecast.optional_deps import kronos_deps_available, timesfm_deps_available
+
+logger = logging.getLogger(__name__)
 
 
 def _prepare_kronos_path(env: ProviderEnvSettings | None = None) -> None:
@@ -27,35 +30,51 @@ def register_forecast_models(
     *,
     env: ProviderEnvSettings | None = None,
     data_dir: str | Path | None = None,
-) -> None:
+) -> list[str]:
+    """Register configured L2 models. Returns hints for models skipped or degraded."""
     _prepare_kronos_path(env)
+    hints: list[str] = []
     for model_id in settings.models:
         if model_id == "heuristic":
             engine.register(HeuristicForecastModel())
         elif model_id == "structural":
             engine.register(StructuralForecastModel())
         elif model_id in {"macro-timesfm", "timesfm", "macro"}:
-            if settings.timesfm.enabled and timesfm_deps_available():
-                engine.register(MacroTimesFmModel())
+            if not settings.timesfm.enabled:
+                hints.append(f"{model_id}: disabled in forecast.timesfm.enabled")
+                continue
+            engine.register(MacroTimesFmModel())
+            if not timesfm_deps_available():
+                hints.append(
+                    f"{model_id}: registered (macro-heuristic fallback); "
+                    "pip install -e \".[timesfm]\" for real TimesFM inference"
+                )
         elif model_id in {"kronos-small", "kronos"}:
-            if settings.kronos.enabled and kronos_deps_available():
-                engine.register(
-                    KronosForecastModel(
-                        model_name=settings.kronos.model_name,
-                        tokenizer_name=settings.kronos.tokenizer_name,
-                        device=settings.kronos.device,
-                        max_context=settings.kronos.max_context,
-                        repo_path=settings.kronos.repo_path or (env.kronos_repo_path if env else ""),
-                        data_dir=str(data_dir) if data_dir else None,
-                        auto_clone=settings.kronos.auto_clone,
-                    )
+            if not settings.kronos.enabled:
+                hints.append(f"{model_id}: disabled in forecast.kronos.enabled")
+                continue
+            engine.register(
+                KronosForecastModel(
+                    model_name=settings.kronos.model_name,
+                    tokenizer_name=settings.kronos.tokenizer_name,
+                    device=settings.kronos.device,
+                    max_context=settings.kronos.max_context,
+                    repo_path=settings.kronos.repo_path or (env.kronos_repo_path if env else ""),
+                    data_dir=str(data_dir) if data_dir else None,
+                    auto_clone=settings.kronos.auto_clone,
+                )
+            )
+            if not kronos_deps_available():
+                hints.append(
+                    f"{model_id}: registered (heuristic fallback); "
+                    "pip install -e \".[forecast]\" for PyTorch + Kronos weights"
                 )
         elif model_id in {"event-market", "polymarket"}:
             if settings.event_market_enabled:
                 engine.register(EventMarketModel())
         elif model_id in {"ml-direction", "ml_direction", "prediction"}:
             if settings.prediction.enabled:
-                _register_ml_direction(engine, settings)
+                _register_ml_direction(engine, settings, hints)
         elif model_id == "timegpt":
             if settings.timegpt.enabled:
                 from sigforge.layer2_forecast.models.timegpt import TimeGPTForecastModel
@@ -64,8 +83,16 @@ def register_forecast_models(
         else:
             continue
 
+    for hint in hints:
+        logger.info("L2 model note: %s", hint)
+    return hints
 
-def _register_ml_direction(engine: ForecastEngine, settings: ForecastSettings) -> None:
+
+def _register_ml_direction(
+    engine: ForecastEngine,
+    settings: ForecastSettings,
+    hints: list[str],
+) -> None:
     from sigforge.layer2_forecast.models.ml_direction import MLDirectionForecastModel
 
     artifact_dir = Path(settings.prediction.artifact_dir)
@@ -75,6 +102,10 @@ def _register_ml_direction(engine: ForecastEngine, settings: ForecastSettings) -
                 artifact_dir=artifact_dir,
                 default_horizon=settings.default_horizon,
             )
+        )
+    else:
+        hints.append(
+            "ml-direction: no .joblib artifacts; run `sig-forge forecast-train SYMBOL --all-horizons`"
         )
 
     engine.configure_ensemble(

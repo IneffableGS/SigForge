@@ -181,7 +181,14 @@ class UniverseService:
                     filters=self._universe.filters,
                     volumes=self._read_ticker_cache() or None,
                 )
-        return self.refresh()
+        try:
+            return self.refresh()
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("universe refresh failed (%s); using settings.symbols fallback", exc)
+            fallback = list(self._settings.symbols or [])
+            if fallback:
+                return fallback
+            return []
 
     def resolve_symbols(self) -> list[str]:
         mode = self._universe.mode

@@ -73,6 +73,7 @@ class DecisionOrchestrator:
         position_side: str | None = None,
         publish: bool = True,
         publish_intent: bool = True,
+        debate_llm_enabled: bool | None = None,
     ) -> tuple[DecisionState, TradeIntent | None]:
         trace = trace_id or new_trace_id()
         chain: list[ReasoningStep] = []
@@ -112,7 +113,8 @@ class DecisionOrchestrator:
                 )
 
         debate = None
-        if self._debate_llm_enabled:
+        use_debate_llm = self._debate_llm_enabled if debate_llm_enabled is None else debate_llm_enabled
+        if use_debate_llm:
             debate = await llm_debate_conclude(
                 reports,
                 forecast=forecast,

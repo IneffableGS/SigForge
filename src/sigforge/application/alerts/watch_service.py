@@ -39,12 +39,16 @@ async def run_alert_watch_loop(
     verbose: bool = False,
     trace: bool = False,
     force: bool = False,
+    profile: str | None = None,
 ) -> None:
     """Long-running alert daemon — used by `sig-forge watch` and `sig-forge serve`."""
+    from sigforge.application.profile_router import resolve_watch_profile
+
     settings = app.settings
     tf = timeframe or (settings.default_timeframe if settings else "1h")
     syms = symbols or universe_service_for(app).resolve_symbols()
     do_push = resolve_watch_push(app, push=push)
+    analysis_profile = profile or (resolve_watch_profile(settings) if settings else None)
     svc = WatchService(app)
     interval = svc._settings.poll_interval_sec  # noqa: SLF001
     logger.info(
@@ -62,6 +66,7 @@ async def run_alert_watch_loop(
         verbose=verbose,
         trace=trace,
         force=force,
+        profile=analysis_profile,
     )
 
 
@@ -88,14 +93,17 @@ class WatchRunResult:
 
 
 def format_watch_scan_report(result: WatchRunResult, *, timeframe: str) -> str:
+    from sigforge.cli.helpers import display_symbol
+
     ts = datetime.now(timezone.utc).astimezone().strftime("%Y-%m-%d %H:%M:%S")
     lines = [f"[{ts}] watch scan ({timeframe})"]
     for row in result.rows:
+        sym = display_symbol(row.symbol)
         if row.status == "prescreen_skip":
-            lines.append(f"  {row.symbol}: prescreen_skip (lite 预筛未通过)")
+            lines.append(f"  {sym}: prescreen_skip (lite 预筛未通过)")
             continue
         if row.status == "error":
-            lines.append(f"  {row.symbol}: ERROR — {row.error}")
+            lines.append(f"  {sym}: ERROR — {row.error}")
             continue
         conf = f"{row.confidence:.0%}" if row.confidence is not None else "—"
         action = row.action or "hold"
@@ -109,7 +117,7 @@ def format_watch_scan_report(result: WatchRunResult, *, timeframe: str) -> str:
                 f"{format_provenance_suffix(ProvenanceSection(lines=list(row.provenance_lines)))}"
             )
         push_tag = " · 已推送" if row.pushed else ""
-        lines.append(f"  {row.symbol}: {action} | {bias} ({conf}) — {detail}{push_tag}")
+        lines.append(f"  {sym}: {action} | {bias} ({conf}) — {detail}{push_tag}")
     lines.append(
         f"summary: scanned={result.scanned} analyzed={len(result.rows)} "
         f"skipped={result.skipped} pushed={result.pushed}"
@@ -178,7 +186,13 @@ class WatchService:
         force: bool = False,
         verbose: bool = False,
         trace: bool = False,
+        profile: str | None = None,
     ) -> WatchRunResult:
+        from sigforge.application.profile_router import resolve_watch_profile
+
+        analysis_profile = profile
+        if analysis_profile is None and self._app.settings:
+            analysis_profile = resolve_watch_profile(self._app.settings)
         progress = make_progress(enabled=verbose or trace, prefix="  ")
         if progress:
             progress(f"扫描 {len(symbols)} 个币种 @ {timeframe} …")
@@ -218,15 +232,10 @@ class WatchService:
             elif progress:
                 progress(f"[{symbol}] 开始 L1→L4 分析 …")
             try:
-                profile = (
-                    self._app.settings.analysis.default_profile
-                    if self._app.settings
-                    else None
-                )
                 result = await service.analyze(
                     symbol,
                     timeframe=timeframe,
-                    profile=profile,
+                    profile=analysis_profile,
                     progress=progress if trace else None,
                 )
             except Exception as exc:  # noqa: BLE001
@@ -317,6 +326,7 @@ class WatchService:
         verbose: bool = False,
         trace: bool = False,
         force: bool = False,
+        profile: str | None = None,
     ) -> None:
         interval = max(30, self._settings.poll_interval_sec)
         logger.info("watch loop every %s sec (%s min)", interval, interval // 60)
@@ -335,6 +345,7 @@ class WatchService:
                 verbose=verbose,
                 trace=trace,
                 force=force,
+                profile=profile,
             )
             logger.info("watch scanned=%s pushed=%s", result.scanned, result.pushed)
             if verbose:

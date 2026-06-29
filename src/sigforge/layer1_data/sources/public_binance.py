@@ -2,8 +2,7 @@ from __future__ import annotations
 
 import asyncio
 
-import httpx
-
+from sigforge.layer1_data.http_client import market_data_http_client
 from sigforge.layer1_data.models import DataKind, DataQuery
 
 _INTERVAL_MAP = {
@@ -60,7 +59,7 @@ class PublicBinanceFuturesOHLCVSource:
         interval = _INTERVAL_MAP.get(query.timeframe or "1h", "1h")
         url = f"{self._base_url}/fapi/v1/klines"
         params = {"symbol": symbol, "interval": interval, "limit": query.limit}
-        async with httpx.AsyncClient(timeout=15.0) as client:
+        async with market_data_http_client(timeout=15.0) as client:
             resp = await client.get(url, params=params)
             resp.raise_for_status()
             return _parse_futures_klines(resp.json())
@@ -80,7 +79,7 @@ class PublicBinanceOHLCVSource:
         interval = _INTERVAL_MAP.get(query.timeframe or "1h", "1h")
         url = f"{self._base_url}/api/v3/klines"
         params = {"symbol": symbol, "interval": interval, "limit": query.limit}
-        async with httpx.AsyncClient(timeout=15.0) as client:
+        async with market_data_http_client(timeout=15.0) as client:
             resp = await client.get(url, params=params)
             resp.raise_for_status()
             raw = resp.json()
@@ -118,7 +117,7 @@ class PublicBinanceFuturesMarkSource:
     async def fetch(self, query: DataQuery) -> dict[str, float]:
         url = f"{self._base_url}/fapi/v1/premiumIndex"
         params = {"symbol": _futures_symbol(query.symbol)}
-        async with httpx.AsyncClient(timeout=15.0) as client:
+        async with market_data_http_client(timeout=15.0) as client:
             resp = await client.get(url, params=params)
             resp.raise_for_status()
             data = resp.json()
@@ -145,7 +144,7 @@ class PublicBinanceOpenInterestSource:
     async def fetch(self, query: DataQuery) -> dict[str, float]:
         url = f"{self._base_url}/fapi/v1/openInterest"
         params = {"symbol": _futures_symbol(query.symbol)}
-        async with httpx.AsyncClient(timeout=15.0) as client:
+        async with market_data_http_client(timeout=15.0) as client:
             resp = await client.get(url, params=params)
             resp.raise_for_status()
             data = resp.json()
@@ -166,7 +165,7 @@ class PublicBinanceFuturesOrderBookSource:
         limit = min(max(query.limit, 5), 100)
         url = f"{self._base_url}/fapi/v1/depth"
         params = {"symbol": symbol, "limit": limit}
-        async with httpx.AsyncClient(timeout=15.0) as client:
+        async with market_data_http_client(timeout=15.0) as client:
             resp = await client.get(url, params=params)
             resp.raise_for_status()
             data = resp.json()
@@ -210,7 +209,7 @@ class PublicBinanceFuturesAggTradesSource:
         limit = min(max(query.limit, 10), 1000)
         url = f"{self._base_url}/fapi/v1/aggTrades"
         params = {"symbol": symbol, "limit": limit}
-        async with httpx.AsyncClient(timeout=15.0) as client:
+        async with market_data_http_client(timeout=15.0) as client:
             resp = await client.get(url, params=params)
             resp.raise_for_status()
             trades = resp.json()

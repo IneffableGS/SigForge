@@ -34,7 +34,8 @@ def cmd_universe_refresh(args: argparse.Namespace) -> int:
         symbols = svc.refresh(fetch_tickers=False)
     else:
         symbols = svc.refresh()
-    print(f"refreshed {len(symbols)} symbols ({svc.universe.exchange} {svc.universe.market_type})")
+    u = app.settings.universe
+    print(f"refreshed {len(symbols)} symbols ({u.exchange} {u.market_type})")
     if args.json:
         print(json.dumps(symbols[: args.limit], ensure_ascii=False))
     return 0

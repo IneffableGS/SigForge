@@ -640,13 +640,21 @@ class AnalyzeService:
         profile: str | None = None,
         progress: Callable[[str], None] | None = None,
     ) -> AnalyzeResult:
-        from sigforge.application.profile_router import resolve_layer_health, scenario_enabled_for_profile
+        from sigforge.application.profile_router import (
+            resolve_layer_health,
+            resolve_runtime_flags,
+            scenario_enabled_for_profile,
+        )
 
         def _step(msg: str) -> None:
             if progress is not None:
                 progress(msg)
 
         trace = trace_id or new_trace_id()
+        from sigforge.application.live_credible import LIVE_CREDIBLE_PROFILE, require_live_preflight
+
+        if profile == LIVE_CREDIBLE_PROFILE:
+            require_live_preflight(self._app, symbol, profile=profile)
         from sigforge.application.timeframe import resolve_horizon, validate_timeframe
 
         tf = validate_timeframe(
@@ -664,6 +672,11 @@ class AnalyzeService:
         from sigforge.layer1_data.snapshot_guard import resolve_min_ohlcv_bars
 
         min_bars = resolve_min_ohlcv_bars(self._app.settings)
+        runtime = (
+            resolve_runtime_flags(self._app.settings, profile)
+            if self._app.settings
+            else None
+        )
         _step(f"L1 拉取行情 {symbol} ({tf}) …")
         snapshot = await self._app.hub.get_snapshot(
             SnapshotQuery(
@@ -686,16 +699,31 @@ class AnalyzeService:
             _step(f"L1 行情 OK · bars={len(snapshot.ohlcv)} · source={ohlcv_src.get('source')}")
         snapshot.metadata["data_market_mode"] = self._app.data_market_mode
         snapshot.metadata["execution_mode"] = self._app.mode
-        if self._should_enrich_derivatives():
+        want_deriv = (
+            runtime.derivative_history_enrich
+            if runtime is not None
+            else self._should_enrich_derivatives()
+        )
+        if want_deriv:
             from sigforge.layer1_data.derivative_history import enrich_snapshot_derivative_history
 
             feature_store = _feature_store_for(self._app.settings, self._app.data_dir)
             await enrich_snapshot_derivative_history(snapshot, feature_store=feature_store)
-        if self._app.settings and self._app.settings.forecast.news.llm_enabled:
+        want_news_llm = (
+            runtime.news_llm_enrich
+            if runtime is not None
+            else bool(self._app.settings and self._app.settings.forecast.news.llm_enabled)
+        )
+        if want_news_llm:
             from sigforge.intelligence.news_intelligence import NewsIntelligence
 
             await NewsIntelligence(llm_enabled=True).enrich(snapshot)
-        if self._app.settings and self._app.settings.forecast.event_market_enabled:
+        want_event_market = (
+            runtime.event_market_enrich
+            if runtime is not None
+            else bool(self._app.settings and self._app.settings.forecast.event_market_enabled)
+        )
+        if want_event_market:
             from sigforge.intelligence.prediction_markets import PredictionMarketIntelligence
 
             await PredictionMarketIntelligence().enrich(snapshot)
@@ -724,9 +752,18 @@ class AnalyzeService:
             regime_hint, forecast_models = router.route(snapshot, available=available)
 
         _step(f"L2 预测 horizon={horizon} …")
+        use_multi = (
+            runtime.multi_horizon
+            if runtime
+            else (
+                self._app.settings
+                and self._app.settings.forecast.multi_horizon.enabled
+                and len(self._app.settings.forecast.multi_horizon.horizons) > 1
+            )
+        )
         if (
-            self._app.settings
-            and self._app.settings.forecast.multi_horizon.enabled
+            use_multi
+            and self._app.settings
             and len(self._app.settings.forecast.multi_horizon.horizons) > 1
         ):
             from sigforge.layer2_forecast.term_structure import build_term_structure
@@ -804,6 +841,7 @@ class AnalyzeService:
             require_healthy(layer_checks, lh_cfg)
 
         _step("L4 合议决策 …")
+        debate_llm = runtime.debate_llm if runtime is not None else None
         state, intent = await self._app.decision.analyze(
             symbol,
             snapshot,
@@ -815,6 +853,7 @@ class AnalyzeService:
             position_side=position_side,
             publish=True,
             publish_intent=self._app.intent_handler is None,
+            debate_llm_enabled=debate_llm,
         )
         decision = state.get("decision")
         if decision:

@@ -46,6 +46,24 @@ def _forbidden(status: FieldStatus, cfg: LayerHealthSettings) -> bool:
     return status.value in set(cfg.forbidden_field_statuses)
 
 
+def _is_optional_field(field: str, cfg: LayerHealthSettings) -> bool:
+    return field in set(cfg.optional_data_fields)
+
+
+def _record_field_issue(
+    *,
+    field: str,
+    message: str,
+    cfg: LayerHealthSettings,
+    messages: list[str],
+    details: dict[str, Any],
+) -> None:
+    if _is_optional_field(field, cfg):
+        details.setdefault("optional_field_warnings", []).append(message)
+        return
+    messages.append(message)
+
+
 def _collect_source_errors(snapshot: MarketSnapshot) -> list[tuple[str, str]]:
     errors: list[tuple[str, str]] = []
     sources = snapshot.metadata.get("sources") or {}
@@ -84,10 +102,22 @@ def check_l1_data(snapshot: MarketSnapshot, cfg: LayerHealthSettings) -> LayerCh
     for field in cfg.required_data_fields:
         block = quality.blocks.get(field)
         if block is None:
-            messages.append(f"缺少数据字段评估: {field}")
+            _record_field_issue(
+                field=field,
+                message=f"缺少数据字段评估: {field}",
+                cfg=cfg,
+                messages=messages,
+                details=details,
+            )
             continue
         if _forbidden(block.status, cfg):
-            messages.append(f"{field} 状态为 {block.status.value}（不允许）")
+            _record_field_issue(
+                field=field,
+                message=f"{field} 状态为 {block.status.value}（不允许）",
+                cfg=cfg,
+                messages=messages,
+                details=details,
+            )
         if cfg.block_ohlcv_fallback and field == "ohlcv" and block.status == FieldStatus.FALLBACK:
             messages.append(f"OHLCV 使用了备用数据源 ({block.source or 'fallback'})")
 
@@ -96,8 +126,14 @@ def check_l1_data(snapshot: MarketSnapshot, cfg: LayerHealthSettings) -> LayerCh
         if src_errors:
             details["source_errors"] = [{"field": n, "error": e} for n, e in src_errors]
             for name, err in src_errors:
-                messages.append(f"{name} 拉取错误: {err[:120]}")
-                if "451" in err:
+                _record_field_issue(
+                    field=name,
+                    message=f"{name} 拉取错误: {err[:120]}",
+                    cfg=cfg,
+                    messages=messages,
+                    details=details,
+                )
+                if "451" in err and not _is_optional_field(name, cfg):
                     messages.append("检测到 HTTP 451（地区限制），禁止在受限数据源下分析/下单")
 
     ok = not messages
@@ -145,7 +181,7 @@ def check_l2_forecast(
             )
         else:
             status = forecast.model_health.get("ml-direction")
-            if status != "ok":
+            if status not in ("ok",):
                 messages.append(f"ml-direction 状态为 {status!r}，需要 ok")
             if cfg.reject_bootstrap_artifacts:
                 art_dir = settings.forecast.prediction.artifact_dir

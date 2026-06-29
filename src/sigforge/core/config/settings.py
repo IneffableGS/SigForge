@@ -20,7 +20,7 @@ class NewsForecastSettings(BaseModel):
 
 
 class KronosForecastSettings(BaseModel):
-    enabled: bool = False
+    enabled: bool = True
     model_name: str = "NeoQuasar/Kronos-small"
     tokenizer_name: str = "NeoQuasar/Kronos-Tokenizer-base"
     device: str = "cpu"
@@ -30,7 +30,7 @@ class KronosForecastSettings(BaseModel):
 
 
 class TimesFmSettings(BaseModel):
-    enabled: bool = False
+    enabled: bool = True
     repo_id: str = "google/timesfm-2.5-200m-pytorch"
     max_context: int = 1024
     max_horizon: int = 256
@@ -140,6 +140,7 @@ class AlertSettings(BaseModel):
     push_channel: Literal["feishu_app", "none"] = "feishu_app"
     run_on_serve: bool = True
     scan_mode: Literal["full", "lite"] = "lite"
+    watch_profile: str = "watch_fast"
 
 
 class UiSettings(BaseModel):
@@ -226,9 +227,17 @@ def _default_layer_health_profile_overrides() -> dict[str, LayerHealthProfileOve
         require_memory_query=False,
         require_ml_direction_ok=False,
     )
+    relaxed_watch = LayerHealthProfileOverride(
+        min_data_quality_score=60,
+        require_scenario_when_enabled=False,
+        require_memory_operational=False,
+        require_memory_query=False,
+        require_ml_direction_ok=False,
+    )
     return {
         "universe_momentum": relaxed,
         "universe_carry": relaxed,
+        "watch_fast": relaxed_watch,
         "factor_research": research,
         "live_alpha": relaxed,
     }
@@ -241,6 +250,9 @@ class LayerHealthSettings(BaseModel):
     min_data_quality_score: int = Field(default=80, ge=0, le=100)
     required_data_fields: list[str] = Field(
         default_factory=lambda: ["ohlcv", "funding", "open_interest", "onchain"],
+    )
+    optional_data_fields: list[str] = Field(
+        default_factory=lambda: ["open_interest"],
     )
     forbidden_field_statuses: list[str] = Field(
         default_factory=lambda: ["placeholder", "missing", "fetch_failed"],
@@ -287,6 +299,16 @@ class UniverseSettings(BaseModel):
     compute_workers: int = Field(default=4, ge=1, le=32)
 
 
+class AnalysisProfileRuntime(BaseModel):
+    """Per-profile runtime toggles (None = inherit from global forecast settings)."""
+
+    multi_horizon: bool | None = None
+    news_llm_enrich: bool | None = None
+    event_market_enrich: bool | None = None
+    derivative_history_enrich: bool | None = None
+    debate_llm: bool | None = None
+
+
 class AnalysisProfileSettings(BaseModel):
     mode: Literal["single", "universe", "watchlist"] = "universe"
     deep_analysis: Literal["full", "lite", "top_k", "none", "factor_only"] = "top_k"
@@ -298,6 +320,7 @@ class AnalysisProfileSettings(BaseModel):
     ic_enabled: bool = False
     alpha_gate: bool = False
     min_factor_score: float = Field(default=0.0)
+    runtime: AnalysisProfileRuntime = Field(default_factory=AnalysisProfileRuntime)
 
 
 def _default_analysis_profiles() -> dict[str, AnalysisProfileSettings]:
@@ -350,6 +373,33 @@ def _default_analysis_profiles() -> dict[str, AnalysisProfileSettings]:
             },
             alpha_gate=True,
         ),
+        "watch_fast": AnalysisProfileSettings(
+            mode="universe",
+            deep_analysis="top_k",
+            top_k=15,
+            scenario_enabled=False,
+            factor_sets=["technical", "derivatives"],
+            runtime=AnalysisProfileRuntime(
+                multi_horizon=False,
+                news_llm_enrich=False,
+                event_market_enrich=False,
+                derivative_history_enrich=False,
+            ),
+        ),
+        "live_credible": AnalysisProfileSettings(
+            mode="single",
+            deep_analysis="full",
+            scenario_enabled=True,
+            council_enabled=True,
+            alpha_gate=True,
+            runtime=AnalysisProfileRuntime(
+                multi_horizon=True,
+                news_llm_enrich=True,
+                event_market_enrich=True,
+                derivative_history_enrich=True,
+                debate_llm=True,
+            ),
+        ),
     }
 
 
@@ -378,6 +428,7 @@ class SigForgeSettings(BaseModel):
     ohlcv_limit: int = Field(default=100, ge=10, le=1000)
     min_ohlcv_bars: int = Field(default=10, ge=1, le=500)
     data_cache_ttl_sec: float = 60.0
+    fallback_source_timeout_sec: float = Field(default=12.0, ge=3.0, le=120.0)
     live_capital_min_usdt: float = 100.0
     live_capital_max_usdt: float = 50000.0
     symbols: list[str] = Field(default_factory=lambda: ["BTC/USDT"])

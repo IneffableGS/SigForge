@@ -36,6 +36,21 @@ from sigforge.layer1_data.sources.social import FearGreedSource
 DataMarketMode = Literal["mainnet", "testnet"]
 
 
+def _fallback_chain(
+    sources: list,
+    *,
+    source_id: str,
+    data_kind: DataKind,
+    settings: SigForgeSettings,
+) -> FallbackDataSource:
+    return FallbackDataSource(
+        sources,
+        source_id=source_id,
+        data_kind=data_kind,
+        source_timeout_sec=settings.fallback_source_timeout_sec,
+    )
+
+
 def _provider_env(
     *,
     fred_api_key: str | None = None,
@@ -123,8 +138,7 @@ def _binance_ohlcv_fallback_sources(
     sources.append(PublicBinanceOHLCVSource())
     for market_type in include_ccxt:
         sources.append(_mainnet_ccxt_ohlcv(market_type))
-    sources.append(CcxtExchangeOHLCVSource("okx", market_type="spot"))
-    sources.append(CcxtExchangeOHLCVSource("okx", market_type="future"))
+    sources.append(CcxtExchangeOHLCVSource("bybit", market_type="linear"))
     sources.append(CoinGeckoOHLCVSource())
     return sources
 
@@ -137,7 +151,6 @@ def _perp_funding_fallback_sources() -> list:
     return [
         PublicBinanceFuturesMarkSource(),
         _mainnet_ccxt_funding(),
-        CcxtExchangeFundingSource("okx", market_type="swap"),
         CcxtExchangeFundingSource("bybit", market_type="linear"),
     ]
 
@@ -145,9 +158,8 @@ def _perp_funding_fallback_sources() -> list:
 def _perp_open_interest_fallback_sources() -> list:
     return [
         PublicBinanceOpenInterestSource(),
-        CcxtExchangeOpenInterestSource("binance", market_type="future"),
-        CcxtExchangeOpenInterestSource("okx", market_type="swap"),
         CcxtExchangeOpenInterestSource("bybit", market_type="linear"),
+        CcxtExchangeOpenInterestSource("binance", market_type="future"),
     ]
 
 
@@ -170,18 +182,20 @@ def _register_news(
 
     if settings.news_feeds:
         hub.register(
-            FallbackDataSource(
+            _fallback_chain(
                 [_wrap(RssNewsSource(settings.news_feeds)), _wrap(PublicBinanceNewsSource())],
                 source_id="fallback_news",
                 data_kind=DataKind.NEWS,
+                settings=settings,
             )
         )
     else:
         hub.register(
-            FallbackDataSource(
+            _fallback_chain(
                 [_wrap(StaticNewsSource([])), _wrap(PublicBinanceNewsSource())],
                 source_id="fallback_news",
                 data_kind=DataKind.NEWS,
+                settings=settings,
             )
         )
 
@@ -235,24 +249,27 @@ def register_binance_futures_sources(
 ) -> None:
     """Binance USDT-M mainnet: perp klines, depth, aggTrades, mark/funding, OI."""
     hub.register(
-        FallbackDataSource(
+        _fallback_chain(
             _binance_ohlcv_fallback_sources(),
             source_id="binance_futures_ohlcv",
             data_kind=DataKind.OHLCV,
+            settings=settings,
         )
     )
     hub.register(
-        FallbackDataSource(
+        _fallback_chain(
             _perp_funding_fallback_sources(),
             source_id="binance_futures_mark",
             data_kind=DataKind.FUNDING,
+            settings=settings,
         )
     )
     hub.register(
-        FallbackDataSource(
+        _fallback_chain(
             _perp_open_interest_fallback_sources(),
             source_id="binance_futures_open_interest",
             data_kind=DataKind.OPEN_INTEREST,
+            settings=settings,
         )
     )
     hub.register(PublicBinanceFuturesOrderBookSource())
@@ -278,27 +295,30 @@ def register_binance_spot_sources(
     data_dir: str | None = None,
 ) -> None:
     hub.register(
-        FallbackDataSource(
+        _fallback_chain(
             _binance_ohlcv_fallback_sources(
                 include_futures=False,
                 include_ccxt=("spot", "future"),
             ),
             source_id="mainnet_ohlcv",
             data_kind=DataKind.OHLCV,
+            settings=settings,
         )
     )
     hub.register(
-        FallbackDataSource(
+        _fallback_chain(
             _perp_funding_fallback_sources(),
             source_id="mainnet_funding",
             data_kind=DataKind.FUNDING,
+            settings=settings,
         )
     )
     hub.register(
-        FallbackDataSource(
+        _fallback_chain(
             _perp_open_interest_fallback_sources(),
             source_id="mainnet_open_interest",
             data_kind=DataKind.OPEN_INTEREST,
+            settings=settings,
         )
     )
     hub.register(FearGreedSource())
@@ -370,7 +390,7 @@ def register_ccxt_sources(
     )
 
     hub.register(
-        FallbackDataSource(
+        _fallback_chain(
             [
                 CcxtOHLCVSource(spot),
                 PublicBinanceVisionOHLCVSource(),
@@ -378,6 +398,7 @@ def register_ccxt_sources(
             ],
             source_id="fallback_ohlcv",
             data_kind=DataKind.OHLCV,
+            settings=settings,
         )
     )
     hub.register(CcxtFundingSource(future))

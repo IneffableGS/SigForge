@@ -16,6 +16,9 @@ _dispatch_admin = dispatch_admin
 
 def main(argv: list[str] | None = None) -> int:
     bootstrap_env()
+    from sigforge.cli.helpers import ensure_utf8_stdio
+
+    ensure_utf8_stdio()
     parser = argparse.ArgumentParser(
         prog="sig-forge",
         description="SigForge Analysis OS — analyze · forecast-train · forecast-walkforward · trade (+ admin tools)",

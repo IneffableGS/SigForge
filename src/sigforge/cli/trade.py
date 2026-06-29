@@ -28,6 +28,7 @@ async def cmd_trade(args) -> int:
             args.symbol,
             auto_confirm=args.confirm,
             dry_run=args.dry_run,
+            profile=getattr(args, "profile", None) or "live_credible",
         )
     except Exception as exc:
         from sigforge.layer1_data.snapshot_guard import InsufficientMarketDataError
@@ -119,6 +120,11 @@ def register_parsers(sub: argparse._SubParsersAction) -> None:
     trade.add_argument("--confirm", action="store_true", help="Auto-confirm pending approval")
     trade.add_argument("--dry-run", action="store_true", help="Risk pre-check only; no orders or approvals")
     trade.add_argument("--json", action="store_true", help="JSON output")
+    trade.add_argument(
+        "--profile",
+        default="live_credible",
+        help="分析 profile（默认 live_credible：全层门禁 + preflight）",
+    )
 
     trade_confirm = sub.add_parser("trade-confirm", help="确认待审批交易信号")
     trade_confirm.add_argument("approval_id", help="待确认 approval_id")

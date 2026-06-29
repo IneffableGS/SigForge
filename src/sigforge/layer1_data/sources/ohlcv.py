@@ -76,13 +76,15 @@ class CcxtExchangeOHLCVSource:
         market_type: str = "spot",
         testnet: bool = False,
     ) -> None:
-        from sigforge.core.exchange.ccxt_factory import create_execution_exchange
+        from sigforge.core.exchange.ccxt_factory import create_market_data_exchange
+        from sigforge.layer1_data.sources.funding import _resolve_ccxt_market_type
 
-        self.source_id = f"ccxt_{exchange_id}_{market_type}_ohlcv"
-        self._exchange = create_execution_exchange(
-            exchange_id=exchange_id,
+        resolved = _resolve_ccxt_market_type(exchange_id, market_type)
+        self.source_id = f"ccxt_{exchange_id}_{resolved}_ohlcv"
+        self._exchange = create_market_data_exchange(
+            exchange_id,
             testnet=testnet,
-            market_type=market_type,  # type: ignore[arg-type]
+            market_type=resolved,  # type: ignore[arg-type]
         )
 
     async def fetch(self, query: DataQuery) -> list[dict[str, Any]]:

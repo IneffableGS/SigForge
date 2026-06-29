@@ -28,6 +28,7 @@ forecast = [
     "einops>=0.8",
 ]
 timesfm = ["timesfm[torch]>=2.0.0", "numpy>=1.26"]
+deep-forecast = ["sigforge[forecast,timesfm,prediction]"]
 prediction = [
     "scikit-learn>=1.4",
     "joblib>=1.3",

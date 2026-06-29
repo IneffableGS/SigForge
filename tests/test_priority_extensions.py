@@ -57,6 +57,37 @@ async def test_fallback_data_source():
     assert fb.last_source_id == secondary.source_id
 
 
+@pytest.mark.asyncio
+async def test_fallback_skips_slow_source_on_timeout():
+    import asyncio
+
+    class SlowSource:
+        source_id = "slow"
+        data_kind = DataKind.OPEN_INTEREST
+
+        async def fetch(self, query):
+            await asyncio.sleep(5)
+            return {"open_interest": 1.0}
+
+    class FastSource:
+        source_id = "fast"
+        data_kind = DataKind.OPEN_INTEREST
+
+        async def fetch(self, query):
+            return {"open_interest": 2.0}
+
+    fb = FallbackDataSource(
+        [SlowSource(), FastSource()],
+        source_id="test_oi_fb",
+        data_kind=DataKind.OPEN_INTEREST,
+        source_timeout_sec=0.05,
+    )
+    data = await fb.fetch(DataQuery(symbol="BTC/USDT", kind=DataKind.OPEN_INTEREST))
+    assert data["open_interest"] == 2.0
+    assert fb.last_source_id == "fast"
+    assert any(e["source"] == "slow" for e in fb.last_errors)
+
+
 def test_report_builder_and_renderer(snapshot):
     state = {
         "snapshot": snapshot,

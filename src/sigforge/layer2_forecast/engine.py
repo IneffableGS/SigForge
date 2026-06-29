@@ -59,6 +59,8 @@ class ForecastEngine:
             raw = await model.predict(snapshot, horizon)
             if raw.details.get("fallback"):
                 model_health[model_id] = "fallback"
+            elif raw.details.get("reason") == "no_artifact":
+                model_health[model_id] = "missing_artifact"
             else:
                 model_health[model_id] = "ok"
             raws.append(raw)
@@ -93,7 +95,11 @@ class ForecastEngine:
     def _filter_raws(self, raws: list[RawForecast]) -> list[RawForecast]:
         if not self._drop_fallback_duplicates:
             return raws
-        filtered = [r for r in raws if not r.details.get("fallback")]
+        filtered = [
+            r
+            for r in raws
+            if not r.details.get("fallback") and r.details.get("reason") != "no_artifact"
+        ]
         return filtered or raws
 
     def _ensemble(

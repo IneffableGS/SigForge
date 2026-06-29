@@ -15,6 +15,21 @@ from sigforge.cli.helpers import (
     symbol_registry,
     tradeable_snapshot,
 )
+from sigforge.cli.symbol_picker import interactive_pick_symbols
+
+
+def _resolve_analyze_symbol(args, app) -> str:
+    if getattr(args, "symbol", None) and not getattr(args, "pick", False):
+        return args.symbol
+    picked = interactive_pick_symbols(app, mode="single")
+    return picked[0]
+
+
+def _resolve_watch_symbols(args, app) -> list[str]:
+    if args.symbols.strip() and not getattr(args, "pick", False):
+        return parse_symbol_list(args.symbols, app)
+    return interactive_pick_symbols(app, mode="multi")
+
 
 async def cmd_analyze(args) -> int:
     from sigforge.application.factory import AnalyzeService
@@ -22,10 +37,11 @@ async def cmd_analyze(args) -> int:
     from sigforge.notifications.feishu import FeishuNotifier
 
     app = analysis_app()
+    symbol = _resolve_analyze_symbol(args, app)
     service = AnalyzeService(app)
     try:
         result = await service.analyze(
-            args.symbol,
+            symbol,
             timeframe=getattr(args, "timeframe", None),
             profile=getattr(args, "profile", None),
         )
@@ -76,7 +92,7 @@ async def cmd_watch(args) -> int:
     from sigforge.application.watch_progress import setup_watch_logging
 
     app = analysis_app()
-    symbols = parse_symbol_list(args.symbols, app)
+    symbols = _resolve_watch_symbols(args, app)
     tf = args.timeframe or (app.settings.default_timeframe if app.settings else "1h")
     push = resolve_watch_push(app, push=args.push)
     verbose = not args.quiet
@@ -85,6 +101,7 @@ async def cmd_watch(args) -> int:
     interval = app.settings.alerts.poll_interval_sec if app.settings else 1800
     if args.once:
         svc = WatchService(app)
+        watch_profile = getattr(args, "profile", None)
         result = await svc.run_once(
             symbols=symbols,
             timeframe=tf,
@@ -92,6 +109,7 @@ async def cmd_watch(args) -> int:
             verbose=verbose,
             trace=trace,
             force=getattr(args, "force", False),
+            profile=watch_profile,
         )
         if verbose:
             print(console_safe(format_watch_scan_report(result, timeframe=tf)))
@@ -114,6 +132,7 @@ async def cmd_watch(args) -> int:
         verbose=verbose,
         trace=trace,
         force=getattr(args, "force", False),
+        profile=getattr(args, "profile", None),
     )
     return 0
 
@@ -199,7 +218,17 @@ async def cmd_brief(args) -> int:
 
 def register_parsers(sub: argparse._SubParsersAction) -> None:
     analyze = sub.add_parser("analyze", help="[主] L1→L4 分析仪表盘（不执行）")
-    analyze.add_argument("symbol", default="BTC/USDT", nargs="?", help="Trading pair")
+    analyze.add_argument(
+        "symbol",
+        default=None,
+        nargs="?",
+        help="交易对；省略则交互选择 Binance 合约 Top10",
+    )
+    analyze.add_argument(
+        "--pick",
+        action="store_true",
+        help="强制交互选币（忽略 positional symbol）",
+    )
     analyze.add_argument("--paper", action="store_true", help="Paper execution profile (data always mainnet)")
     analyze.add_argument("--json", action="store_true", help="JSON output")
     analyze.add_argument("--brief", action="store_true", help="One-line conclusion only")
@@ -208,7 +237,16 @@ def register_parsers(sub: argparse._SubParsersAction) -> None:
     analyze.add_argument("--profile", default=None, help="analysis profile 名称")
 
     watch = sub.add_parser("watch", help="开仓提醒守护进程（长期轮询，默认 30 分钟）")
-    watch.add_argument("--symbols", default="", help="逗号分隔，默认 sigforge.yaml symbols")
+    watch.add_argument(
+        "--symbols",
+        default="",
+        help="逗号分隔；省略则交互选择 Binance 合约 Top10",
+    )
+    watch.add_argument(
+        "--pick",
+        action="store_true",
+        help="强制交互选币（忽略 --symbols）",
+    )
     watch.add_argument("--timeframe", "-t", default=None, help="K线周期，默认 default_timeframe")
     watch.add_argument("--push", action=argparse.BooleanOptionalAction, default=None, help="推送飞书（默认随 alerts.push_channel）")
     watch.add_argument("--once", action="store_true", help="只扫描一轮后退出")
@@ -222,6 +260,11 @@ def register_parsers(sub: argparse._SubParsersAction) -> None:
         "--force",
         action="store_true",
         help="忽略重复信号/冷却/置信度等门禁，仍尝试推送",
+    )
+    watch.add_argument(
+        "--profile",
+        default=None,
+        help="分析 profile（默认 alerts.watch_profile，即 watch_fast）",
     )
 
     symbols_cmd = sub.add_parser("symbols", help="列出 watchlist / 搜索交易所币种")

@@ -29,4 +29,30 @@ def test_resolve_layer_health_unknown_profile_returns_base(tmp_path):
 def test_scenario_enabled_for_profile_respects_profile_flag(tmp_path):
     sf = build_app("paper", data_dir=tmp_path / "data", with_execution=False, static_data=True)
     assert scenario_enabled_for_profile(sf.settings, "universe_momentum") is False
+    assert scenario_enabled_for_profile(sf.settings, "watch_fast") is False
     assert scenario_enabled_for_profile(sf.settings, "single_deep") is True
+
+
+def test_resolve_runtime_flags_watch_fast(tmp_path):
+    sf = build_app("paper", data_dir=tmp_path / "data", with_execution=False, static_data=True)
+    from sigforge.application.profile_router import resolve_runtime_flags
+
+    flags = resolve_runtime_flags(sf.settings, "watch_fast")
+    assert flags.multi_horizon is False
+    assert flags.news_llm_enrich is False
+    assert flags.event_market_enrich is False
+    assert flags.derivative_history_enrich is False
+    assert flags.debate_llm is False
+
+
+def test_resolve_watch_profile(tmp_path):
+    sf = build_app("paper", data_dir=tmp_path / "data", with_execution=False, static_data=True)
+    from sigforge.application.profile_router import resolve_watch_profile
+
+    assert resolve_watch_profile(sf.settings) == "watch_fast"
+
+
+def test_resolve_layer_health_watch_fast(tmp_path):
+    sf = build_app("paper", data_dir=tmp_path / "data", with_execution=False, static_data=True)
+    lh = resolve_layer_health(sf.settings, "watch_fast")
+    assert lh.require_ml_direction_ok is False

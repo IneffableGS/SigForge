@@ -191,7 +191,11 @@ class PortfolioManagerAgent:
                 reasoning_chain=chain,
             )
 
-        confidence = min(max(abs(weighted_score), debate.confidence), 1.0)
+        confidence = min(
+            debate.confidence,
+            max(abs(weighted_score) * 2.0, debate.confidence * 0.5),
+            1.0,
+        )
         size = min(self._max_position_pct, 0.03 + confidence * 0.02)
 
         chain.append(

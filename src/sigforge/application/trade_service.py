@@ -48,6 +48,7 @@ class TradeService:
         auto_confirm: bool = False,
         dry_run: bool = False,
         horizon: int = 6,
+        profile: str = "live_credible",
     ) -> TradeResult:
         self._app.metrics.inc("trade_requests", {"symbol": symbol.replace("/", "_")})
         open_pos = self._app.pipeline.repo.get_open_position_for_symbol(symbol)
@@ -62,6 +63,7 @@ class TradeService:
             has_position=resolved_has_position,
             position_side=position_side,
             horizon=horizon,
+            profile=profile,
         )
         intent = result.intent
         proposal = None

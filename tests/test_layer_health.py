@@ -84,6 +84,30 @@ def test_l1_blocks_onchain_placeholder():
     assert "onchain" in check.message
 
 
+def test_l1_optional_open_interest_fetch_failed_passes_with_warning():
+    snap = MarketSnapshot(
+        symbol="BTC/USDT",
+        ohlcv=_bars(),
+        funding_rate=0.0001,
+        open_interest=None,
+        onchain={"status": "available", "btc_dominance_pct": 52.0},
+        metadata={
+            "sources": {
+                "ohlcv": {"source": "binance"},
+                "funding": {"source": "binance"},
+                "open_interest": {"error": "All sources failed for open_interest"},
+                "onchain": {"source": "derived"},
+            }
+        },
+    )
+    check = check_l1_data(
+        snap,
+        _strict_cfg(optional_data_fields=["open_interest"], min_data_quality_score=60),
+    )
+    assert check.ok
+    assert "optional_field_warnings" in check.details
+
+
 def test_l1_passes_clean_snapshot():
     snap = MarketSnapshot(
         symbol="BTC/USDT",

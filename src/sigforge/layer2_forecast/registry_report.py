@@ -48,13 +48,18 @@ def forecast_registry_status(
             else:
                 entry["status"] = "not_registered"
         elif model_id in {"kronos-small", "kronos"}:
+            from sigforge.layer2_forecast.optional_deps import kronos_deps_available
+
             if not settings.kronos.enabled:
                 entry["status"] = "disabled"
             elif model_id not in registered:
                 entry["status"] = "not_registered"
             else:
                 entry["status"] = "registered"
-                entry["kronos_repo_path"] = bool(env.kronos_repo_path or __import__("os").environ.get("KRONOS_REPO_PATH"))
+                entry["torch"] = kronos_deps_available()
+                entry["kronos_repo_path"] = bool(
+                    env.kronos_repo_path or __import__("os").environ.get("KRONOS_REPO_PATH")
+                )
         elif model_id in {"macro-timesfm", "timesfm", "macro"}:
             from sigforge.layer2_forecast.training.timesfm_inference import timesfm_runtime_status
 
