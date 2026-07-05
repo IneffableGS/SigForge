@@ -40,6 +40,11 @@ data_providers:
   derivatives_extra_enabled: true
   coinglass_enabled: true
   defi_symbol_aware: true
+  web_scrape:
+    enabled: false
+    obscura_cmd: obscura
+    global_urls: []
+    allowed_domains: []
   onchain:
     providers:
       - derived
@@ -93,6 +98,7 @@ forecast:
     auto_retrain_after_eval: false
     feature_store_enabled: true
     feature_store_dir: feature_store
+    graph_features_enabled: false
     retrain:
       enabled: false
       interval_hours: 24
@@ -121,6 +127,9 @@ evolution:
   schools_enabled: false
   optimizer_dry_run: true
   optimizer_min_trades: 20
+  offline_sizing_enabled: false
+  offline_sizing_path: data/rl_models/offline_sizing.json
+  offline_sizing_min_samples: 10
   finrl:
     enabled: true
     device: auto
@@ -227,6 +236,12 @@ factor_lab:
   onchain_daily_cache: universe/onchain_daily.json
   news_macro_symbol: BTC/USDT
   leaderboard_path: factor_leaderboard.json
+  graph:
+    enabled: true
+    anchor_symbol: BTC/USDT
+    lookback_bars: 24
+    lead_lag_max: 3
+    min_symbols: 3
 
 analysis:
   default_profile: universe_momentum

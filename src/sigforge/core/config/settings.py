@@ -79,6 +79,7 @@ class PredictionSettings(BaseModel):
     retrain: RetrainScheduleSettings = Field(default_factory=RetrainScheduleSettings)
     purge_gap: int = Field(default=0, ge=0, le=500)
     embargo_pct: float = Field(default=0.0, ge=0.0, le=0.5)
+    graph_features_enabled: bool = False
 
 
 class AlphaSettings(BaseModel):
@@ -180,12 +181,22 @@ class OnChainProviderSettings(BaseModel):
     cryptoquant_exchange: str = "all_exchange"
 
 
+class WebScrapeSettings(BaseModel):
+    enabled: bool = False
+    obscura_cmd: str = "obscura"
+    global_urls: list[str] = Field(default_factory=list)
+    symbol_urls: dict[str, list[str]] = Field(default_factory=dict)
+    allowed_domains: list[str] = Field(default_factory=list)
+    max_chars: int = Field(default=1200, ge=200, le=8000)
+
+
 class DataProvidersSettings(BaseModel):
     fred_enabled: bool = True
     defi_enabled: bool = True
     derivatives_extra_enabled: bool = True
     coinglass_enabled: bool = True
     defi_symbol_aware: bool = True
+    web_scrape: WebScrapeSettings = Field(default_factory=WebScrapeSettings)
     onchain: OnChainProviderSettings = Field(default_factory=OnChainProviderSettings)
 
 
@@ -204,6 +215,9 @@ class EvolutionSettings(BaseModel):
     schools_enabled: bool = False
     optimizer_dry_run: bool = True
     optimizer_min_trades: int = Field(default=5, ge=1, le=100)
+    offline_sizing_enabled: bool = False
+    offline_sizing_path: str = "data/rl_models/offline_sizing.json"
+    offline_sizing_min_samples: int = Field(default=10, ge=3, le=500)
     finrl: FinRLSettings = Field(default_factory=FinRLSettings)
 
 
@@ -361,7 +375,7 @@ def _default_analysis_profiles() -> dict[str, AnalysisProfileSettings]:
         "factor_research": AnalysisProfileSettings(
             mode="universe",
             deep_analysis="none",
-            factor_sets=["technical", "derivatives", "onchain", "news"],
+            factor_sets=["technical", "derivatives", "onchain", "news", "graph"],
             ic_enabled=True,
         ),
         "live_alpha": AnalysisProfileSettings(
@@ -412,6 +426,14 @@ class AnalysisSettings(BaseModel):
     user_context: dict[str, float | int | str | bool] = Field(default_factory=dict)
 
 
+class GraphFeatureSettings(BaseModel):
+    enabled: bool = True
+    anchor_symbol: str = "BTC/USDT"
+    lookback_bars: int = Field(default=24, ge=5, le=120)
+    lead_lag_max: int = Field(default=3, ge=1, le=12)
+    min_symbols: int = Field(default=3, ge=2, le=50)
+
+
 class FactorLabSettings(BaseModel):
     db_path: str = "factor_panel.db"
     default_timeframe: str = "1h"
@@ -422,6 +444,7 @@ class FactorLabSettings(BaseModel):
     leaderboard_path: str = "factor_leaderboard.json"
     ic_decay_halt_delta: float = Field(default=-0.03, description="Leaderboard decay warning threshold")
     gp_min_ic: float = Field(default=0.02, ge=0.0, le=1.0)
+    graph: GraphFeatureSettings = Field(default_factory=GraphFeatureSettings)
 
 
 class SigForgeSettings(BaseModel):

@@ -30,6 +30,7 @@ class AlphaReport:
     benchmark: dict | None = None
     portfolio_alpha: dict | None = None
     sample_progress: dict | None = None
+    analyzers: dict | None = None
 
 
 def build_alpha_report(
@@ -42,6 +43,7 @@ def build_alpha_report(
     benchmark_summary: dict | None = None,
     portfolio_alpha: dict | None = None,
     sample_progress: dict | None = None,
+    analyzers: dict | None = None,
 ) -> AlphaReport:
     layers, recent_rejections = aggregate_from_ledger(ledger)
     decay_snapshots: list[dict] = []
@@ -58,6 +60,7 @@ def build_alpha_report(
         benchmark=benchmark_summary,
         portfolio_alpha=portfolio_alpha,
         sample_progress=sample_progress,
+        analyzers=analyzers,
     )
 
 
@@ -100,6 +103,8 @@ def report_to_dict(report: AlphaReport) -> dict:
         payload["portfolio_alpha"] = report.portfolio_alpha
     if report.sample_progress:
         payload["sample_progress"] = report.sample_progress
+    if report.analyzers:
+        payload["analyzers"] = report.analyzers
     return payload
 
 
@@ -195,6 +200,20 @@ def render_text(report: AlphaReport) -> str:
             )
         if s.get("message"):
             lines.append(f"  note={s['message']}")
+
+    if report.analyzers:
+        a = report.analyzers
+        lines.extend(
+            [
+                "",
+                "Performance Analyzers (live_alpha)",
+                f"  sharpe={_format_bps(a.get('sharpe_ratio'))}  "
+                f"max_dd_pct={_format_bps(a.get('max_drawdown_pct'))}  "
+                f"sqn={_format_bps(a.get('sqn'))}  n={a.get('sample_n', 0)}",
+            ]
+        )
+        if a.get("message"):
+            lines.append(f"  note={a['message']}")
 
     lines.extend(["", "Recent Rejections (signal_alpha)"])
     if not report.recent_rejections:

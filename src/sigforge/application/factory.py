@@ -462,6 +462,8 @@ def _build_cognitive_stack(
         debate_llm_enabled=settings.evolution.debate_llm_enabled,
         schools_enabled=settings.evolution.schools_enabled,
         config_dir=str(config_dir),
+        offline_sizing_enabled=settings.evolution.offline_sizing_enabled,
+        offline_sizing_path=settings.evolution.offline_sizing_path,
     )
     evolution = EvolutionService(
         bus=bus,

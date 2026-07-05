@@ -51,6 +51,7 @@ async def train_forecast(
         min_train_samples=pred.min_train_samples,
         purge_gap=pred.purge_gap,
         embargo_pct=pred.embargo_pct,
+        graph_features=pred.graph_features_enabled,
     )
     train_horizons = horizons or app.settings.forecast.multi_horizon.horizons
 
@@ -87,6 +88,7 @@ async def train_forecast(
             min_train_samples=config.min_train_samples,
             purge_gap=config.purge_gap,
             embargo_pct=config.embargo_pct,
+            graph_features=config.graph_features,
         )
         tr = trainer.train_walkforward(
             symbol,

@@ -83,6 +83,14 @@ def register_admin_parsers(parent, *, legacy: bool = False) -> None:
         fill_ingest.add_argument("--paper", action="store_true")
         fill_ingest.add_argument("--json", action="store_true")
 
+    offline_sizing = _add(
+        "offline-sizing-train",
+        help=f"{prefix}Train offline size multiplier from fill-ingest ledger",
+    )
+    if offline_sizing is not None:
+        offline_sizing.add_argument("--apply", action="store_true", help="Enable offline_sizing in runtime after train")
+        offline_sizing.add_argument("--json", action="store_true")
+
     doctor = _add("doctor", help=f"{prefix}Testnet API & data connectivity")
     doctor.add_argument("--testnet", action="store_true", default=True)
     doctor.add_argument("symbol", default="BTC/USDT", nargs="?")
@@ -191,6 +199,8 @@ def dispatch_admin(args) -> int:
         return asyncio.run(cmd_alpha_optimize(args))
     if cmd == "fill-ingest":
         return asyncio.run(cmd_fill_ingest(args))
+    if cmd == "offline-sizing-train":
+        return cmd_offline_sizing_train(args)
     if cmd == "doctor":
         return asyncio.run(cmd_doctor(args))
     if cmd == "freqtrade-export":
@@ -345,6 +355,47 @@ async def cmd_fill_ingest(args) -> int:
                 f"status={row['status']} alpha_bps={row.get('alpha_bps')}"
             )
     return 0
+
+
+def cmd_offline_sizing_train(args) -> int:
+    from sigforge.application.factory import build_app
+    from sigforge.layer7_evolution.rl.offline_sizing import (
+        save_offline_sizing_policy,
+        train_offline_sizing_policy,
+    )
+
+    app = build_app("paper", with_execution=False)
+    if app.evaluation_ledger is None or app.settings is None:
+        print("offline sizing requires evaluation ledger")
+        return 1
+    evo = app.settings.evolution
+    policy = train_offline_sizing_policy(
+        app.evaluation_ledger,
+        min_samples=evo.offline_sizing_min_samples,
+    )
+    path = save_offline_sizing_policy(evo.offline_sizing_path, policy)
+    if args.apply:
+        print("note: set evolution.offline_sizing_enabled: true in config and restart serve")
+    payload = {
+        "path": str(path),
+        "size_multiplier": policy.size_multiplier,
+        "sharpe": policy.sharpe,
+        "max_drawdown_pct": policy.max_drawdown_pct,
+        "win_rate": policy.win_rate,
+        "sample_n": policy.sample_n,
+        "message": policy.message,
+    }
+    if args.json:
+        print(json.dumps(payload, ensure_ascii=False, indent=2))
+    else:
+        print(f"offline-sizing saved to {path}")
+        print(
+            f"  multiplier={policy.size_multiplier:.3f} samples={policy.sample_n} "
+            f"sharpe={policy.sharpe} max_dd_pct={policy.max_drawdown_pct}"
+        )
+        if policy.message:
+            print(f"  {policy.message}")
+    return 0 if policy.sample_n >= evo.offline_sizing_min_samples else 1
 
 
 def memory_embedding_warning(app) -> str | None:

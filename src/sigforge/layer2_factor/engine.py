@@ -19,6 +19,7 @@ from sigforge.layer2_factor.registry import (
     compute_technical,
     factor_ids_for_sets,
 )
+from sigforge.layer2_graph.features import GRAPH_FACTOR_IDS, apply_graph_factors_to_panel
 from sigforge.layer2_factor.schema import FactorRankResult, ScanResult
 from sigforge.layer2_factor.store import FactorPanelStore
 
@@ -88,7 +89,7 @@ class FactorEngine:
             panel.update(daily_panel)
 
         if tier in ("fast", "all"):
-            fast_sets = [s for s in sets if s in ("technical", "derivatives")]
+            fast_sets = [s for s in sets if s in ("technical", "derivatives", "graph")]
             fast_panel = await self._compute_fast(symbols, factor_sets=fast_sets, timeframe=tf, ts=bucket)
             for sym, fac in fast_panel.items():
                 panel.setdefault(sym, {}).update(fac)
@@ -111,8 +112,11 @@ class FactorEngine:
         workers = self._settings.universe.compute_workers
         panel: dict[str, dict[str, float]] = {}
         volumes = self._universe.ticker_volumes()
+        symbol_closes: dict[str, list[float]] = {}
+        defi_by_symbol: dict[str, dict] = {}
         sem = asyncio.Semaphore(workers)
         wanted = set(factor_ids_for_sets(factor_sets))
+        graph_cfg = self._settings.factor_lab.graph
 
         async def one(symbol: str) -> None:
             async with sem:
@@ -125,6 +129,10 @@ class FactorEngine:
                 except Exception as exc:  # noqa: BLE001
                     logger.warning("factor skip symbol=%s error=%s", symbol, exc)
                     return
+
+                symbol_closes[symbol] = [b.close for b in snap.ohlcv]
+                if snap.defi:
+                    defi_by_symbol[symbol] = snap.defi
 
                 factors: dict[str, float] = {}
                 if "technical" in factor_sets:
@@ -155,6 +163,26 @@ class FactorEngine:
                         )
 
         await asyncio.gather(*(one(sym) for sym in symbols))
+
+        if "graph" in factor_sets and graph_cfg.enabled and len(symbol_closes) >= graph_cfg.min_symbols:
+            apply_graph_factors_to_panel(
+                panel,
+                symbol_closes,
+                anchor_symbol=graph_cfg.anchor_symbol,
+                lookback=graph_cfg.lookback_bars,
+                lead_lag_max=graph_cfg.lead_lag_max,
+                defi_by_symbol=defi_by_symbol,
+            )
+            for sym, fac in panel.items():
+                graph_feats = {k: v for k, v in fac.items() if k in GRAPH_FACTOR_IDS}
+                if graph_feats:
+                    self._store.upsert_factors(
+                        ts=ts,
+                        exchange=exchange,
+                        symbol=sym,
+                        factors=graph_feats,
+                        tier="fast",
+                    )
 
         if "technical" in factor_sets:
             apply_volume_rank_cs(panel, volumes)

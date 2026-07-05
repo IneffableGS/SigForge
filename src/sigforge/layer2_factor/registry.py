@@ -32,6 +32,12 @@ FACTOR_SETS: dict[str, list[str]] = {
         "symbol_news_count_24h",
         "symbol_news_sentiment",
     ],
+    "graph": [
+        "btc_corr_7d",
+        "btc_lead_lag",
+        "graph_neighbor_mom",
+        "defi_systemic_score",
+    ],
 }
 
 ALL_FACTOR_IDS: list[str] = sorted({fid for ids in FACTOR_SETS.values() for fid in ids})

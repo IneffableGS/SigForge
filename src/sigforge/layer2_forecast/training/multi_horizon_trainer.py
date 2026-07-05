@@ -107,8 +107,12 @@ class JointDirectionTrainer:
 
         if config.feature_set == "extended":
             names = list(JOINT_FEATURE_NAMES)
+            if config.graph_features:
+                from sigforge.layer2_graph.features import GRAPH_ML_FEATURE_NAMES
+
+                names.extend(GRAPH_ML_FEATURE_NAMES)
         else:
-            names = list(feature_names_for(config.feature_set))
+            names = list(feature_names_for(config.feature_set, graph_features=config.graph_features))
             names.append(HORIZON_FEATURE_NAME)
 
         oos_true: list[int] = []

@@ -28,6 +28,7 @@ class TrainConfig:
     tune: bool = False
     purge_gap: int = 0
     embargo_pct: float = 0.0
+    graph_features: bool = False
 
 
 @dataclass
@@ -73,7 +74,7 @@ class DirectionTrainer:
                 f"insufficient samples: got {len(rows)}, need > {config.min_train_samples}"
             )
 
-        names = feature_names_for(config.feature_set)
+        names = feature_names_for(config.feature_set, graph_features=config.graph_features)
         oos_true: list[int] = []
         oos_prob: list[float] = []
         oos_prob_raw: list[float] = []

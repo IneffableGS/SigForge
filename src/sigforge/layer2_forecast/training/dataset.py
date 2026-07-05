@@ -22,10 +22,16 @@ class TrainingRow:
 FeatureSet = Literal["ohlcv", "extended"]
 
 
-def feature_names_for(feature_set: FeatureSet) -> list[str]:
+def feature_names_for(feature_set: FeatureSet, *, graph_features: bool = False) -> list[str]:
     if feature_set == "extended":
-        return EXTENDED_FEATURE_NAMES
-    return OHLCV_FEATURE_NAMES
+        names = list(EXTENDED_FEATURE_NAMES)
+    else:
+        names = list(OHLCV_FEATURE_NAMES)
+    if graph_features:
+        from sigforge.layer2_graph.features import GRAPH_ML_FEATURE_NAMES
+
+        names.extend(GRAPH_ML_FEATURE_NAMES)
+    return names
 
 
 def build_training_rows(

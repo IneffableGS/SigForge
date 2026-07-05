@@ -188,6 +188,52 @@ def cmd_factor_leaderboard(args: argparse.Namespace) -> int:
     return 0
 
 
+async def cmd_factor_hypothesis(args: argparse.Namespace) -> int:
+    from sigforge.layer3_research.hypothesis import evaluate_hypothesis, generate_factor_hypothesis
+
+    app = analysis_app()
+    window = _parse_window_days(args.window)
+    snapshot = await app.hub.get_snapshot(args.symbol)
+    hypothesis = await generate_factor_hypothesis(
+        args.symbol,
+        snapshot,
+        snapshot.news,
+        use_llm=not args.no_llm,
+    )
+    engine = FactorEngine(app)
+    evaluation = evaluate_hypothesis(
+        engine.store,
+        hypothesis,
+        exchange=app.settings.universe.exchange,
+        horizon=args.horizon,
+        window_days=window,
+        min_ic=app.settings.factor_lab.gp_min_ic,
+    )
+    if args.json:
+        print(
+            json.dumps(
+                {
+                    "hypothesis": hypothesis.__dict__,
+                    "evaluation": evaluation.__dict__,
+                },
+                ensure_ascii=False,
+                indent=2,
+            )
+        )
+        return 0
+    print(f"Hypothesis [{hypothesis.source}] factor={hypothesis.factor_id}")
+    print(f"  {hypothesis.description}")
+    print(f"  rationale: {hypothesis.rationale}")
+    gate = "PASS" if evaluation.passed else "FAIL"
+    print(
+        f"  IC={_fmt(evaluation.ic_mean)} IR={_fmt(evaluation.ic_ir)} "
+        f"decay={_fmt(evaluation.decay_delta)} n={evaluation.sample_n} [{gate}]"
+    )
+    if evaluation.message:
+        print(f"  note: {evaluation.message}")
+    return 0
+
+
 def cmd_factor_mine(args: argparse.Namespace) -> int:
     app = analysis_app()
     engine = FactorEngine(app)
@@ -391,6 +437,13 @@ def register_parsers(sub: argparse._SubParsersAction) -> None:
     neut.add_argument("--benchmark", default="return_7d")
     neut.add_argument("--json", action="store_true")
 
+    hyp = factor_sub.add_parser("hypothesis", help="LLM/规则因子假设 → IC 验证")
+    hyp.add_argument("symbol", default="BTC/USDT", nargs="?")
+    hyp.add_argument("--horizon", default="4h")
+    hyp.add_argument("--window", default="30d")
+    hyp.add_argument("--no-llm", action="store_true", help="仅规则假设")
+    hyp.add_argument("--json", action="store_true")
+
 
 def dispatch(command: str, args: argparse.Namespace) -> int | None:
     if command != "factor":
@@ -416,4 +469,6 @@ def dispatch(command: str, args: argparse.Namespace) -> int | None:
         return cmd_factor_mine(args)
     if cmd == "neutralize":
         return cmd_factor_neutralize(args)
+    if cmd == "hypothesis":
+        return asyncio.run(cmd_factor_hypothesis(args))
     return 1

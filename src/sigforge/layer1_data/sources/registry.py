@@ -190,9 +190,24 @@ def _register_news(
         return ArchivingNewsSource(source, archive) if archive is not None else source
 
     if settings.news_feeds:
+        sources = []
+        ws = settings.data_providers.web_scrape
+        if ws.enabled and (ws.global_urls or ws.symbol_urls):
+            from sigforge.layer1_data.sources.web_scrape.news_source import ObscuraWebNewsSource
+
+            sources.append(
+                ObscuraWebNewsSource(
+                    urls=ws.global_urls,
+                    symbol_urls=ws.symbol_urls,
+                    allowed_domains=ws.allowed_domains,
+                    obscura_cmd=ws.obscura_cmd,
+                    max_chars=ws.max_chars,
+                )
+            )
+        sources.extend([_wrap(RssNewsSource(settings.news_feeds)), _wrap(PublicBinanceNewsSource())])
         hub.register(
             _fallback_chain(
-                [_wrap(RssNewsSource(settings.news_feeds)), _wrap(PublicBinanceNewsSource())],
+                sources,
                 source_id="fallback_news",
                 data_kind=DataKind.NEWS,
                 settings=settings,

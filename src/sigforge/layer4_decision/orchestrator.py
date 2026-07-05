@@ -46,6 +46,8 @@ class DecisionOrchestrator:
         debate_llm_enabled: bool = False,
         schools_enabled: bool = False,
         config_dir: str = "config",
+        offline_sizing_enabled: bool = False,
+        offline_sizing_path: str = "data/rl_models/offline_sizing.json",
     ) -> None:
         self._bus = bus
         self._memory = memory
@@ -59,7 +61,11 @@ class DecisionOrchestrator:
         self._council_sentiment = CouncilSentimentAgent()
         self._debate = DebateAgent()
         self._risk = RiskAgent()
-        self._pm = PortfolioManagerAgent(config_dir=config_dir)
+        self._pm = PortfolioManagerAgent(
+            config_dir=config_dir,
+            offline_sizing_enabled=offline_sizing_enabled,
+            offline_sizing_path=offline_sizing_path,
+        )
         self._supervisor = ExecutionSupervisorAgent()
 
     async def analyze(

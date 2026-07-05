@@ -34,6 +34,10 @@ def build_ml_features(
         feats = extract_ohlcv_features(snapshot.ohlcv or [])
     if HORIZON_FEATURE_NAME in feature_names and horizon is not None:
         feats[HORIZON_FEATURE_NAME] = horizon / horizon_norm_divisor
+    if _needs_graph(feature_names):
+        from sigforge.layer2_graph.features import compute_graph_ml_features
+
+        feats.update(compute_graph_ml_features(snapshot.metadata))
     return feats
 
 
@@ -88,6 +92,12 @@ def attach_aligned_derivatives(
 
 def _needs_extended(feature_names: list[str]) -> bool:
     return any(name in EXTENDED_FEATURE_NAMES for name in feature_names)
+
+
+def _needs_graph(feature_names: list[str]) -> bool:
+    from sigforge.layer2_graph.features import GRAPH_ML_FEATURE_NAMES
+
+    return any(name in GRAPH_ML_FEATURE_NAMES for name in feature_names)
 
 
 def _series_matches(series: object, n: int) -> bool:

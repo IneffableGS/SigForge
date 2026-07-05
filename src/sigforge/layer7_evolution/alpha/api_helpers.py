@@ -4,6 +4,7 @@ from dataclasses import asdict
 from typing import TYPE_CHECKING
 
 from sigforge.layer7_evolution.alpha.decay import AlphaDecayMonitor
+from sigforge.layer7_evolution.alpha.analyzers import analyzers_to_dict, compute_alpha_analyzers
 from sigforge.layer7_evolution.alpha.benchmark import build_benchmark_summary
 from sigforge.layer7_evolution.alpha.execution_gap import build_execution_gap_report
 from sigforge.layer7_evolution.alpha.portfolio import (
@@ -71,6 +72,7 @@ async def build_full_alpha_report(app: SigForgeApp) -> AlphaReport | None:
     sample_progress = sample_progress_to_dict(
         build_live_sample_progress(app.evaluation_ledger, app.settings.alpha)
     )
+    analyzers = analyzers_to_dict(compute_alpha_analyzers(app.evaluation_ledger))
 
     symbols = whitelist.symbols if whitelist and whitelist.entries else list(app.settings.symbols)
     return build_alpha_report(
@@ -82,6 +84,7 @@ async def build_full_alpha_report(app: SigForgeApp) -> AlphaReport | None:
         benchmark_summary=benchmark_summary,
         portfolio_alpha=portfolio_alpha,
         sample_progress=sample_progress,
+        analyzers=analyzers,
     )
 
 

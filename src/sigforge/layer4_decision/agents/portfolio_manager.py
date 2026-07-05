@@ -31,15 +31,26 @@ class PortfolioManagerAgent:
         default_tp_pct: float = 0.06,
         weights: dict[str, dict[str, float]] | None = None,
         config_dir: str | Path = "config",
+        offline_sizing_enabled: bool = False,
+        offline_sizing_path: str = "data/rl_models/offline_sizing.json",
     ) -> None:
         self._max_position_pct = max_position_pct
         self._default_sl_pct = default_sl_pct
         self._default_tp_pct = default_tp_pct
         self._config_dir = Path(config_dir)
         self._weights = weights or load_regime_weights(self._config_dir)
+        self._offline_sizing_enabled = offline_sizing_enabled
+        self._offline_sizing_path = offline_sizing_path
 
     def refresh_weights(self) -> None:
         self._weights = load_regime_weights(self._config_dir)
+
+    def _offline_size_multiplier(self) -> float:
+        if not self._offline_sizing_enabled:
+            return 1.0
+        from sigforge.layer7_evolution.rl.offline_sizing import load_offline_sizing_multiplier
+
+        return load_offline_sizing_multiplier(self._offline_sizing_path)
 
     def _dynamic_stops(self, snapshot: MarketSnapshot) -> tuple[float, float]:
         try:
@@ -198,7 +209,7 @@ class PortfolioManagerAgent:
             max(abs(weighted_score) * 2.0, debate.confidence * 0.5),
             1.0,
         )
-        size = min(self._max_position_pct, 0.03 + confidence * 0.02)
+        size = min(self._max_position_pct, 0.03 + confidence * 0.02) * self._offline_size_multiplier()
 
         chain.append(
             ReasoningStep(
