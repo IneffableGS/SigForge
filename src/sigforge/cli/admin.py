@@ -68,6 +68,14 @@ def register_admin_parsers(parent, *, legacy: bool = False) -> None:
     alpha_report.add_argument("--json", action="store_true")
     alpha_report.add_argument("--push-feishu", action="store_true", help="推送样本进度到飞书")
 
+    daily_alpha = _add(
+        "daily-alpha",
+        help=f"{prefix}Daily alpha-report + JSON snapshot + Feishu (cron entrypoint)",
+    )
+    if daily_alpha is not None:
+        daily_alpha.add_argument("--no-push-feishu", action="store_true")
+        daily_alpha.add_argument("--quiet", action="store_true", help="Skip text report to stdout")
+
     execution_gap = _add("execution-gap", help=f"{prefix}Execution gap detail (FT vs expected fill)")
     if execution_gap is not None:
         execution_gap.add_argument("--json", action="store_true")
@@ -193,6 +201,8 @@ def dispatch_admin(args) -> int:
         return asyncio.run(cmd_leaderboard(args))
     if cmd == "alpha-report":
         return cmd_alpha_report(args)
+    if cmd == "daily-alpha":
+        return cmd_daily_alpha(args)
     if cmd == "execution-gap":
         return cmd_execution_gap(args)
     if cmd == "alpha-optimize":
@@ -294,7 +304,48 @@ def cmd_alpha_report(args) -> int:
 
     if getattr(args, "push_feishu", False) and app.evaluation_ledger and app.settings:
         progress = build_live_sample_progress(app.evaluation_ledger, app.settings.alpha)
-        FeishuNotifier().send_text(render_sample_progress_feishu(progress))
+        resp = FeishuNotifier().send_text(render_sample_progress_feishu(progress))
+        if not resp.get("ok"):
+            print(f"feishu push failed: {resp}")
+            return 1
+    return 0
+
+
+def cmd_daily_alpha(args) -> int:
+    import asyncio
+    import sys
+    from datetime import date
+    from pathlib import Path
+
+    from sigforge.layer7_evolution.alpha.api_helpers import build_full_alpha_report
+    from sigforge.layer7_evolution.alpha.report import render_json, render_text
+    from sigforge.layer7_evolution.alpha.sample_progress import (
+        build_live_sample_progress,
+        render_sample_progress_feishu,
+    )
+    from sigforge.notifications.feishu import FeishuNotifier
+
+    app = analysis_app()
+    report = asyncio.run(build_full_alpha_report(app))
+    if report is None:
+        print("evaluation ledger not configured", file=sys.stderr)
+        return 1
+
+    if not getattr(args, "quiet", False):
+        print(render_text(report))
+
+    out_dir = Path("data/ops")
+    out_dir.mkdir(parents=True, exist_ok=True)
+    stamp = date.today().isoformat()
+    snapshot_path = out_dir / f"alpha-report-{stamp}.json"
+    snapshot_path.write_text(render_json(report), encoding="utf-8")
+
+    if not getattr(args, "no_push_feishu", False) and app.evaluation_ledger and app.settings:
+        progress = build_live_sample_progress(app.evaluation_ledger, app.settings.alpha)
+        resp = FeishuNotifier().send_text(render_sample_progress_feishu(progress))
+        if not resp.get("ok"):
+            print(f"feishu push failed: {resp}", file=sys.stderr)
+            return 1
     return 0
 
 

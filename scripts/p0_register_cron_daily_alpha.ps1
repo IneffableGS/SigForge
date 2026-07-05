@@ -4,14 +4,15 @@
 $ErrorActionPreference = "Stop"
 $TaskName = "SigForge-P0-DailyAlpha"
 $RepoRoot = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
-$ScriptPath = Join-Path $PSScriptRoot "p0_daily_alpha.ps1"
+& "$PSScriptRoot\_ensure_pythonw_path.ps1" | Out-Null
+$LaunchVbs = Join-Path $PSScriptRoot "_sigforge_launch.vbs"
 
-$ActionArgs = "-NoProfile -ExecutionPolicy Bypass -File `"$ScriptPath`""
-$Action = New-ScheduledTaskAction -Execute "powershell.exe" -Argument $ActionArgs -WorkingDirectory $RepoRoot
+$ActionArgs = "//Nologo `"$LaunchVbs`" admin daily-alpha"
+$Action = New-ScheduledTaskAction -Execute "wscript.exe" -Argument $ActionArgs -WorkingDirectory $RepoRoot
 
 $Trigger = New-ScheduledTaskTrigger -Daily -At "08:00"
 
-$Settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -StartWhenAvailable
+$Settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -StartWhenAvailable -Hidden
 
 $Principal = New-ScheduledTaskPrincipal -UserId $env:USERNAME -LogonType Interactive -RunLevel Limited
 
@@ -23,5 +24,5 @@ if ($Existing) {
 Register-ScheduledTask -TaskName $TaskName -Action $Action -Trigger $Trigger -Settings $Settings -Principal $Principal -Description "SigForge P0: daily alpha-report + JSON snapshot" | Out-Null
 
 Write-Host "Registered scheduled task: $TaskName"
-Write-Host "  Script: $ScriptPath"
+Write-Host "  Launcher: $LaunchVbs admin daily-alpha"
 Write-Host "  Schedule: daily at 08:00"

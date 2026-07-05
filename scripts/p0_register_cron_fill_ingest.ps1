@@ -4,16 +4,17 @@
 $ErrorActionPreference = "Stop"
 $TaskName = "SigForge-P0-FillIngest"
 $RepoRoot = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
-$ScriptPath = Join-Path $PSScriptRoot "p0_cron_fill_ingest.ps1"
+& "$PSScriptRoot\_ensure_pythonw_path.ps1" | Out-Null
+$LaunchVbs = Join-Path $PSScriptRoot "_sigforge_launch.vbs"
 
-$ActionArgs = "-NoProfile -ExecutionPolicy Bypass -File `"$ScriptPath`""
-$Action = New-ScheduledTaskAction -Execute "powershell.exe" -Argument $ActionArgs -WorkingDirectory $RepoRoot
+$ActionArgs = "//Nologo `"$LaunchVbs`" admin fill-ingest"
+$Action = New-ScheduledTaskAction -Execute "wscript.exe" -Argument $ActionArgs -WorkingDirectory $RepoRoot
 
 # Repeat every 10 minutes indefinitely (start slightly in the past so first run is soon)
 $StartAt = (Get-Date).AddMinutes(-1)
 $Trigger = New-ScheduledTaskTrigger -Once -At $StartAt -RepetitionInterval (New-TimeSpan -Minutes 10) -RepetitionDuration (New-TimeSpan -Days 3650)
 
-$Settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -StartWhenAvailable -MultipleInstances IgnoreNew
+$Settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -StartWhenAvailable -MultipleInstances IgnoreNew -Hidden
 
 $Principal = New-ScheduledTaskPrincipal -UserId $env:USERNAME -LogonType Interactive -RunLevel Limited
 
@@ -25,7 +26,7 @@ if ($Existing) {
 Register-ScheduledTask -TaskName $TaskName -Action $Action -Trigger $Trigger -Settings $Settings -Principal $Principal -Description "SigForge P0: fill-ingest every 10 minutes" | Out-Null
 
 Write-Host "Registered scheduled task: $TaskName"
-Write-Host "  Script: $ScriptPath"
+Write-Host "  Launcher: $LaunchVbs admin fill-ingest"
 Write-Host "  WorkingDirectory: $RepoRoot"
 Write-Host "  Schedule: every 10 minutes"
 

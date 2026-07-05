@@ -9,3 +9,4 @@ data/
 *.db
 freqtrade/user_data/config/*.local.json
 freqtrade/user_data/binance_leverage_tiers.json
+scripts/.pythonw_path
