@@ -46,6 +46,24 @@ class EvolutionService:
 
         reflection = await self._reflection.reflect(evaluation, outcome)
         if self._memory:
+            agent_lines = []
+            for agent_id, vote in (outcome.agent_votes or {}).items():
+                if isinstance(vote, dict):
+                    agent_lines.append(f"{agent_id}:{vote.get('bias')}@{vote.get('confidence')}")
+            extra = f" agents=[{', '.join(agent_lines)}]" if agent_lines else ""
+            await self._memory.write(
+                MemoryKind.EXPERIENCE,
+                MemoryDoc(
+                    kind=MemoryKind.EXPERIENCE,
+                    symbol=outcome.symbol,
+                    text=f"outcome success={outcome.success} pnl={outcome.pnl_pct:.4f}{extra}",
+                    metadata={
+                        "trace_id": event.trace_id,
+                        "agent_votes": outcome.agent_votes,
+                        "regime": outcome.regime,
+                    },
+                ),
+            )
             await self._memory.write(
                 MemoryKind.REFLECTION,
                 MemoryDoc(

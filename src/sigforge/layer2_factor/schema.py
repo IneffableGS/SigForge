@@ -96,6 +96,7 @@ class FactorLeaderboardRow(BaseModel):
     sample_n: int = 0
     long_short_spread: float | None = None
     decay_delta: float | None = None
+    decay_flag: str = "unknown"
     redundant_with: list[str] = Field(default_factory=list)
 
 

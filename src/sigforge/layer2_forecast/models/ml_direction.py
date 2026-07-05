@@ -103,6 +103,7 @@ class MLDirectionForecastModel:
                 "backend": artifact.metadata.get("backend", "sklearn"),
                 "artifact": str(artifact.path),
                 "calibrated": artifact.metadata.get("calibrated", False),
+                "brier_score": artifact.metadata.get("brier_score"),
                 "feature_set": artifact.metadata.get("feature_set", "ohlcv"),
                 "derivative_feature_mode": snapshot.metadata.get(METADATA_FEATURE_MODE, "unknown"),
                 "joint": artifact.metadata.get("joint", False),

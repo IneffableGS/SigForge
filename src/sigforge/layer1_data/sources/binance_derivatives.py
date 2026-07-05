@@ -3,6 +3,7 @@ from __future__ import annotations
 import httpx
 
 from sigforge.layer1_data.models import DataKind, DataQuery
+from sigforge.layer1_data.sources.coinglass.heatmap import derive_liquidation_heatmap_bias
 from sigforge.layer1_data.sources.symbols import binance_futures_symbol
 
 FAPI_BASE = "https://fapi.binance.com"
@@ -59,6 +60,7 @@ class BinanceDerivativesSource:
                 "errors": errors,
             }
 
+        heatmap = derive_liquidation_heatmap_bias(long_short_ratio=long_short or top_ratio)
         return {
             "status": "partial" if errors else "available",
             "long_short_ratio": long_short,
@@ -67,5 +69,6 @@ class BinanceDerivativesSource:
             "liquidation_24h_usd": None,
             "liquidation_long_usd": None,
             "liquidation_short_usd": None,
+            "liquidation_heatmap_bias": heatmap,
             "source": self.source_id,
         }

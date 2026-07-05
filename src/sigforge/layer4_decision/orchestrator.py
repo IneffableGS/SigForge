@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import asyncio
+
 from typing import TYPE_CHECKING
 
 from sigforge.core.events.base import Event
@@ -80,16 +82,18 @@ class DecisionOrchestrator:
         research = research or Research(symbol=symbol, sentiment_score=0.0, confidence=0.0, market_summary="")
 
         if self._schools_enabled:
-            technical_report = self._technical.analyze(snapshot)
+            technical_report = await asyncio.to_thread(self._technical.analyze, snapshot)
         else:
-            technical_report = self._technical.analyze(snapshot, forecast)
+            technical_report = await asyncio.to_thread(
+                self._technical.analyze, snapshot, forecast
+            )
 
-        reports = [
-            technical_report,
-            self._flow.analyze(snapshot),
-            self._macro.analyze(snapshot, research),
-            self._council_sentiment.analyze(research, scenario),
-        ]
+        flow_report, macro_report, sentiment_report = await asyncio.gather(
+            asyncio.to_thread(self._flow.analyze, snapshot),
+            asyncio.to_thread(self._macro.analyze, snapshot, research),
+            asyncio.to_thread(self._council_sentiment.analyze, research, scenario),
+        )
+        reports = [technical_report, flow_report, macro_report, sentiment_report]
         regime = detect_regime(snapshot, reports)
         dual_brain = compute_dual_brain(forecast, scenario)
 
@@ -102,6 +106,23 @@ class DecisionOrchestrator:
                     confidence=report.confidence,
                 )
             )
+            if self._memory:
+                from sigforge.layer6_memory.schema import MemoryDoc, MemoryKind
+
+                await self._memory.write(
+                    MemoryKind.EXPERIENCE,
+                    MemoryDoc(
+                        kind=MemoryKind.EXPERIENCE,
+                        symbol=symbol,
+                        text=f"{report.agent_id}: {report.thesis[:240]}",
+                        metadata={
+                            "trace_id": trace,
+                            "agent_id": report.agent_id,
+                            "bias": report.bias,
+                            "confidence": report.confidence,
+                        },
+                    ),
+                )
             if publish and self._bus:
                 await self._bus.publish(
                     Event(
@@ -200,6 +221,7 @@ class DecisionOrchestrator:
             r.agent_id: {"bias": r.bias, "confidence": r.confidence} for r in reports
         }
         self._pm.refresh_weights()
+        cal_scale = _forecast_calibration_scale(forecast)
         decision = self._pm.decide(
             symbol,
             snapshot,
@@ -212,6 +234,7 @@ class DecisionOrchestrator:
             reasoning_chain=chain,
             dual_brain=dual_brain,
             memory_context=memory_context,
+            calibration_scale=cal_scale,
         )
 
         if decision is None:
@@ -292,3 +315,30 @@ class DecisionOrchestrator:
             "errors": errors,
         }
         return state, intent
+
+
+def _forecast_calibration_scale(forecast: Forecast | None) -> float:
+    """Scale PM aggressiveness from ml-direction OOS calibration quality."""
+    if forecast is None:
+        return 1.0
+    health = forecast.model_health.get("ml-direction") if forecast.model_health else None
+    if health and health not in ("ok", "available", "healthy"):
+        return 0.85
+    ensemble = forecast.model_ensemble or {}
+    ml_payload = ensemble.get("ml-direction")
+    if isinstance(ml_payload, dict):
+        details = ml_payload.get("details") or {}
+        brier = details.get("brier_score")
+    else:
+        brier = ensemble.get("brier_score") or ensemble.get("ml_direction_brier")
+    if brier is None:
+        return 1.0
+    try:
+        b = float(brier)
+    except (TypeError, ValueError):
+        return 1.0
+    if b <= 0.18:
+        return 1.05
+    if b >= 0.28:
+        return 0.75
+    return 1.0

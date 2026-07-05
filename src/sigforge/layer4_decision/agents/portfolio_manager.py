@@ -70,6 +70,7 @@ class PortfolioManagerAgent:
         reasoning_chain: list[ReasoningStep] | None = None,
         dual_brain: dict | None = None,
         memory_context: str = "",
+        calibration_scale: float = 1.0,
     ) -> TradeDecision | None:
         chain = list(reasoning_chain or [])
         sl_pct, tp_pct = self._dynamic_stops(snapshot)
@@ -95,12 +96,13 @@ class PortfolioManagerAgent:
             )
 
         weights = self._weights.get(regime, self._weights.get("ranging", {}))
+        scale = max(0.5, min(1.2, float(calibration_scale)))
         weighted_score = 0.0
         for report in reports:
             weight = weights.get(report.agent_id, 0.1)
-            weighted_score += BIAS_SCORE[report.bias] * weight * report.confidence
+            weighted_score += BIAS_SCORE[report.bias] * weight * report.confidence * scale
 
-        threshold = 0.12
+        threshold = 0.12 / scale if scale > 1.0 else 0.12 * (2.0 - scale)
         reverse_threshold = threshold * 1.8
         if not has_position:
             if weighted_score > threshold:

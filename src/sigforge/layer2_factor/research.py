@@ -286,6 +286,7 @@ def build_leaderboard(
     top: int | None = None,
     sort: str = "ic_ir",
     correlate_threshold: float = 0.7,
+    decay_halt_delta: float = -0.03,
 ) -> FactorLeaderboard:
     from datetime import datetime, timezone
 
@@ -310,6 +311,7 @@ def build_leaderboard(
             horizon=horizon,
             window_days=window_days,
         )
+        decay_flag = _decay_flag(report.decay.decay_delta, decay_halt_delta)
         rows.append(
             FactorLeaderboardRow(
                 factor_id=fid,
@@ -319,6 +321,7 @@ def build_leaderboard(
                 sample_n=report.ic.sample_n,
                 long_short_spread=report.quintiles.long_short_spread,
                 decay_delta=report.decay.decay_delta,
+                decay_flag=decay_flag,
                 redundant_with=redundant_map.get(fid, []),
             )
         )
@@ -329,6 +332,7 @@ def build_leaderboard(
         return abs(row.ic_ir or 0.0)
 
     rows.sort(key=sort_key, reverse=True)
+    rows = [r for r in rows if r.decay_flag != "halt"]
     if top is not None:
         rows = rows[:top]
 
@@ -340,6 +344,16 @@ def build_leaderboard(
         sort=sort,
         rows=rows,
     )
+
+
+def _decay_flag(decay_delta: float | None, halt_delta: float) -> str:
+    if decay_delta is None:
+        return "unknown"
+    if decay_delta <= halt_delta:
+        return "halt"
+    if decay_delta <= halt_delta / 2:
+        return "warning"
+    return "healthy"
 
 
 def build_quintile_series(

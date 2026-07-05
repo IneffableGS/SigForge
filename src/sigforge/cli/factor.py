@@ -17,7 +17,8 @@ from sigforge.layer2_factor.research import (
     build_quintile_series,
     factor_correlation_matrix,
 )
-from sigforge.layer2_factor.portfolio_backtest import run_portfolio_backtest
+from sigforge.layer2_factor.mining.gp import mine_gp_factors
+from sigforge.layer2_factor.neutralize import neutralize_against_benchmark
 
 
 def _parse_window_days(raw: str) -> int:
@@ -168,6 +169,7 @@ def cmd_factor_leaderboard(args: argparse.Namespace) -> int:
         top=args.top,
         sort=args.sort,
         correlate_threshold=args.threshold,
+        decay_halt_delta=app.settings.factor_lab.ic_decay_halt_delta,
     )
     if args.save:
         path = save_leaderboard(app, board)
@@ -181,8 +183,66 @@ def cmd_factor_leaderboard(args: argparse.Namespace) -> int:
     for i, row in enumerate(board.rows, 1):
         print(
             f"{i:3}. {row.factor_id:24} IR={_fmt(row.ic_ir)}  spread={_fmt(row.long_short_spread)}  "
-            f"decay={_fmt(row.decay_delta)}  n={row.sample_n}"
+            f"decay={_fmt(row.decay_delta)} [{row.decay_flag}]  n={row.sample_n}"
         )
+    return 0
+
+
+def cmd_factor_mine(args: argparse.Namespace) -> int:
+    app = analysis_app()
+    engine = FactorEngine(app)
+    window = _parse_window_days(args.window)
+    profile = resolve_profile(app.settings, args.profile)
+    base_ids = factor_ids_for_sets(profile.factor_sets)
+    if args.factors:
+        base_ids = [f.strip() for f in args.factors.split(",") if f.strip()]
+
+    try:
+        results = mine_gp_factors(
+            engine.store,
+            exchange=app.settings.universe.exchange,
+            base_factor_ids=base_ids,
+            horizon=args.horizon,
+            window_days=window,
+            min_ic=args.min_ic or app.settings.factor_lab.gp_min_ic,
+            population_size=args.population,
+            generations=args.generations,
+            max_candidates=args.max_candidates,
+        )
+    except ImportError as exc:
+        print(str(exc))
+        return 1
+
+    if args.json:
+        print(json.dumps([r.__dict__ for r in results], ensure_ascii=False, indent=2))
+        return 0
+
+    print(f"GP mine horizon={args.horizon} window={window}d base={len(base_ids)} factors")
+    for r in results:
+        gate = "PASS" if r.passed_gate else "FAIL"
+        print(f"  [{gate}] {r.factor_id} IC={_fmt(r.ic_mean)} n={r.sample_n} expr={r.expression[:80]}")
+        if r.message:
+            print(f"         {r.message}")
+    return 0
+
+
+def cmd_factor_neutralize(args: argparse.Namespace) -> int:
+    app = analysis_app()
+    engine = FactorEngine(app)
+    timestamps = engine.store.list_timestamps(exchange=app.settings.universe.exchange, limit=1)
+    if not timestamps:
+        print("no factor panel; run factor compute first")
+        return 1
+    panel = engine.store.load_panel(ts=timestamps[-1], exchange=app.settings.universe.exchange)
+    factor_vals = {sym: fac[args.factor] for sym, fac in panel.items() if args.factor in fac}
+    bench_vals = {sym: fac[args.benchmark] for sym, fac in panel.items() if args.benchmark in fac}
+    neutral = neutralize_against_benchmark(factor_vals, bench_vals)
+    if args.json:
+        print(json.dumps(neutral, ensure_ascii=False, indent=2))
+        return 0
+    print(f"neutralized {args.factor} vs {args.benchmark} @ {timestamps[-1]} ({len(neutral)} symbols)")
+    for sym, val in list(neutral.items())[:10]:
+        print(f"  {sym}: {val:+.4f}")
     return 0
 
 
@@ -314,6 +374,23 @@ def register_parsers(sub: argparse._SubParsersAction) -> None:
     rank.add_argument("--with-daily", action="store_true")
     rank.add_argument("--json", action="store_true")
 
+    mine = factor_sub.add_parser("mine", help="GP 符号回归挖掘因子（需 gplearn）")
+    mine.add_argument("--profile", default="factor_research")
+    mine.add_argument("--horizon", default="4h")
+    mine.add_argument("--window", default="30d")
+    mine.add_argument("--factors", default=None, help="逗号分隔基础因子 id")
+    mine.add_argument("--method", default="gp", choices=["gp"])
+    mine.add_argument("--min-ic", type=float, default=None)
+    mine.add_argument("--population", type=int, default=300)
+    mine.add_argument("--generations", type=int, default=8)
+    mine.add_argument("--max-candidates", type=int, default=5)
+    mine.add_argument("--json", action="store_true")
+
+    neut = factor_sub.add_parser("neutralize", help="单因子对 benchmark 中性化预览")
+    neut.add_argument("--factor", required=True)
+    neut.add_argument("--benchmark", default="return_7d")
+    neut.add_argument("--json", action="store_true")
+
 
 def dispatch(command: str, args: argparse.Namespace) -> int | None:
     if command != "factor":
@@ -335,4 +412,8 @@ def dispatch(command: str, args: argparse.Namespace) -> int | None:
         return cmd_factor_portfolio_backtest(args)
     if cmd == "rank":
         return asyncio.run(cmd_factor_rank(args))
+    if cmd == "mine":
+        return cmd_factor_mine(args)
+    if cmd == "neutralize":
+        return cmd_factor_neutralize(args)
     return 1

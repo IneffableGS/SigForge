@@ -11,6 +11,7 @@ from sigforge.layer2_forecast.training.calibration import brier_score, compute_c
 from sigforge.layer2_forecast.training.calibrator import CalibratedClassifier, IsotonicCalibrator
 from sigforge.layer2_forecast.training.dataset import FeatureSet, TrainingRow, build_training_rows, feature_names_for
 from sigforge.layer2_forecast.training.ohlcv_features import features_vector
+from sigforge.layer2_forecast.training.purged_cv import walkforward_oos_indices
 from sigforge.layer2_forecast.training.tuning import tune_lightgbm
 
 
@@ -25,6 +26,8 @@ class TrainConfig:
     feature_set: FeatureSet = "ohlcv"
     calibrate: bool = False
     tune: bool = False
+    purge_gap: int = 0
+    embargo_pct: float = 0.0
 
 
 @dataclass
@@ -78,10 +81,16 @@ class DirectionTrainer:
         train_count = 0
         best_params: dict | None = None
 
-        start = config.min_train_samples
-        for i in range(start, len(rows), config.step):
-            train_rows = rows[:i]
-            test_row = rows[i]
+        wf_pairs = walkforward_oos_indices(
+            len(rows),
+            min_train_samples=config.min_train_samples,
+            step=config.step,
+            purge_gap=config.purge_gap,
+            embargo_pct=config.embargo_pct,
+        )
+        for train_end, test_i in wf_pairs:
+            train_rows = rows[:train_end]
+            test_row = rows[test_i]
             model, params = self._fit(train_rows, config, names)
             if params:
                 best_params = params
@@ -110,6 +119,7 @@ class DirectionTrainer:
         if final_params:
             best_params = final_params
         wrapped = CalibratedClassifier(classifier=final_classifier, calibrator=calibrator)
+        feature_means, feature_stds = _feature_stats(rows, names)
 
         path = artifact_path_for(artifact_dir, symbol, horizon=config.horizon)
         save_artifact(
@@ -131,6 +141,10 @@ class DirectionTrainer:
                 "oos_samples": len(oos_true),
                 "regime_metrics": regime_metrics,
                 "best_params": best_params,
+                "purge_gap": config.purge_gap,
+                "embargo_pct": config.embargo_pct,
+                "feature_means": feature_means,
+                "feature_stds": feature_stds,
             },
         )
 
@@ -171,6 +185,26 @@ class DirectionTrainer:
         if len(proba) == 1:
             return float(proba[0])
         return float(proba[1])
+
+
+def _feature_stats(rows: list[TrainingRow], names: list[str]) -> tuple[dict[str, float], dict[str, float]]:
+    if not rows:
+        return {}, {}
+    sums = {n: 0.0 for n in names}
+    sq_sums = {n: 0.0 for n in names}
+    count = len(rows)
+    for row in rows:
+        vec = features_vector(row.features, names)
+        for i, name in enumerate(names):
+            val = float(vec[i])
+            sums[name] += val
+            sq_sums[name] += val * val
+    means = {n: sums[n] / count for n in names}
+    stds: dict[str, float] = {}
+    for n in names:
+        var = max(sq_sums[n] / count - means[n] ** 2, 1e-12)
+        stds[n] = var**0.5
+    return means, stds
 
 
 def _regime_metrics(

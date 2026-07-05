@@ -49,6 +49,8 @@ async def train_forecast(
         calibrate=pred.calibrate,
         tune=pred.tune,
         min_train_samples=pred.min_train_samples,
+        purge_gap=pred.purge_gap,
+        embargo_pct=pred.embargo_pct,
     )
     train_horizons = horizons or app.settings.forecast.multi_horizon.horizons
 
@@ -83,6 +85,8 @@ async def train_forecast(
             calibrate=config.calibrate,
             tune=config.tune,
             min_train_samples=config.min_train_samples,
+            purge_gap=config.purge_gap,
+            embargo_pct=config.embargo_pct,
         )
         tr = trainer.train_walkforward(
             symbol,

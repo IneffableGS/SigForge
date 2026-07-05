@@ -77,6 +77,8 @@ class PredictionSettings(BaseModel):
     feature_store_dir: str = "data/feature_store"
     bootstrap_if_missing: bool = True
     retrain: RetrainScheduleSettings = Field(default_factory=RetrainScheduleSettings)
+    purge_gap: int = Field(default=0, ge=0, le=500)
+    embargo_pct: float = Field(default=0.0, ge=0.0, le=0.5)
 
 
 class AlphaSettings(BaseModel):
@@ -182,6 +184,7 @@ class DataProvidersSettings(BaseModel):
     fred_enabled: bool = True
     defi_enabled: bool = True
     derivatives_extra_enabled: bool = True
+    coinglass_enabled: bool = True
     defi_symbol_aware: bool = True
     onchain: OnChainProviderSettings = Field(default_factory=OnChainProviderSettings)
 
@@ -417,6 +420,8 @@ class FactorLabSettings(BaseModel):
     onchain_daily_cache: str = "universe/onchain_daily.json"
     news_macro_symbol: str = "BTC/USDT"
     leaderboard_path: str = "factor_leaderboard.json"
+    ic_decay_halt_delta: float = Field(default=-0.03, description="Leaderboard decay warning threshold")
+    gp_min_ic: float = Field(default=0.02, ge=0.0, le=1.0)
 
 
 class SigForgeSettings(BaseModel):
@@ -487,6 +492,7 @@ class ProviderEnvSettings(BaseSettings):
     fred_api_key: str = Field(default="", validation_alias="FRED_API_KEY")
     etherscan_api_key: str = Field(default="", validation_alias="ETHERSCAN_API_KEY")
     cryptoquant_api_key: str = Field(default="", validation_alias="CRYPTOQUANT_API_KEY")
+    coinglass_api_key: str = Field(default="", validation_alias="COINGLASS_API_KEY")
     kronos_repo_path: str = Field(default="", validation_alias="KRONOS_REPO_PATH")
     feishu_app_id: str = Field(default="", validation_alias="FEISHU_APP_ID")
     feishu_app_secret: str = Field(default="", validation_alias="FEISHU_APP_SECRET")

@@ -11,7 +11,7 @@ from sigforge.core.exchange.ccxt_factory import create_binance_exchange
 from sigforge.layer1_data.cache import MarketDataCache
 from sigforge.layer1_data.hub import MarketDataHub
 from sigforge.layer1_data.models import DataKind
-from sigforge.layer1_data.sources.binance_derivatives import BinanceDerivativesSource
+from sigforge.layer1_data.sources.derivatives_stack import DerivativesStackSource
 from sigforge.layer1_data.sources.defillama import DefiLlamaSource
 from sigforge.layer1_data.sources.fallback import FallbackDataSource
 from sigforge.layer1_data.sources.fred_macro import EnhancedMacroSource
@@ -56,12 +56,14 @@ def _provider_env(
     fred_api_key: str | None = None,
     etherscan_api_key: str | None = None,
     cryptoquant_api_key: str | None = None,
-) -> tuple[str, str, str]:
+    coinglass_api_key: str | None = None,
+) -> tuple[str, str, str, str]:
     env = load_provider_env_settings()
     fred = fred_api_key if fred_api_key is not None else env.fred_api_key
     eth = etherscan_api_key if etherscan_api_key is not None else env.etherscan_api_key
     cq = cryptoquant_api_key if cryptoquant_api_key is not None else env.cryptoquant_api_key
-    return fred, eth, cq
+    cg = coinglass_api_key if coinglass_api_key is not None else env.coinglass_api_key
+    return fred, eth, cq, cg
 
 
 def data_providers_status(
@@ -70,12 +72,14 @@ def data_providers_status(
     fred_api_key: str | None = None,
     etherscan_api_key: str | None = None,
     cryptoquant_api_key: str | None = None,
+    coinglass_api_key: str | None = None,
 ) -> dict[str, dict[str, bool | str]]:
     """Report configured vs active data providers (for doctor)."""
     env = load_provider_env_settings()
     fred_env = fred_api_key if fred_api_key is not None else env.fred_api_key
     eth_env = etherscan_api_key if etherscan_api_key is not None else env.etherscan_api_key
     cq_env = cryptoquant_api_key if cryptoquant_api_key is not None else env.cryptoquant_api_key
+    cg_env = coinglass_api_key if coinglass_api_key is not None else env.coinglass_api_key
     dp = settings.data_providers
 
     def _row(enabled: bool, key: str, active: bool) -> dict[str, bool | str]:
@@ -88,6 +92,11 @@ def data_providers_status(
     onchain_providers = list(dp.onchain.providers)
     cq_in_stack = "cryptoquant" in onchain_providers
     return {
+        "coinglass": _row(
+            dp.coinglass_enabled and dp.derivatives_extra_enabled,
+            cg_env,
+            dp.coinglass_enabled and dp.derivatives_extra_enabled and bool(cg_env),
+        ),
         "cryptoquant": _row(cq_in_stack, cq_env, cq_in_stack and bool(cq_env)),
         "fred": _row(dp.fred_enabled, fred_env, bool(fred_env) if dp.fred_enabled else False),
         "onchain_stack": {
@@ -207,12 +216,14 @@ def _register_diverse_data(
     fred_api_key: str | None = None,
     etherscan_api_key: str | None = None,
     cryptoquant_api_key: str | None = None,
+    coinglass_api_key: str | None = None,
 ) -> None:
     providers = settings.data_providers
-    fred_key, eth_key, cq_key = _provider_env(
+    fred_key, eth_key, cq_key, cg_key = _provider_env(
         fred_api_key=fred_api_key,
         etherscan_api_key=etherscan_api_key,
         cryptoquant_api_key=cryptoquant_api_key,
+        coinglass_api_key=coinglass_api_key,
     )
     fred_active = fred_key if providers.fred_enabled and fred_key else ""
 
@@ -225,7 +236,12 @@ def _register_diverse_data(
     )
 
     if providers.derivatives_extra_enabled:
-        hub.register(BinanceDerivativesSource())
+        hub.register(
+            DerivativesStackSource(
+                cg_key,
+                coinglass_enabled=providers.coinglass_enabled,
+            )
+        )
 
     if providers.defi_enabled:
         hub.register(
