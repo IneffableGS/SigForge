@@ -45,6 +45,7 @@ factor-mining = ["gplearn>=0.4", "scikit-learn>=1.4"]
 
 [project.scripts]
 sig-forge = "sigforge.cli:main"
+sf = "sigforge.cli.sf:main"
 
 [build-system]
 requires = ["hatchling"]
