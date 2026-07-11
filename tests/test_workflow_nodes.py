@@ -151,6 +151,44 @@ async def test_bridge_paper_auto_confirms_to_paper_fill_and_artifact(tmp_path):
 
 
 @pytest.mark.asyncio
+async def test_bridge_paper_auto_confirm_false_leaves_pending_intent_without_fill(tmp_path):
+    app = SimpleNamespace(
+        data_dir=tmp_path,
+        settings=SimpleNamespace(
+            execution=SimpleNamespace(
+                freqtrade=SimpleNamespace(signal_bridge="signals.db"),
+            ),
+        ),
+    )
+    ctx = WorkflowContext(
+        symbol="BTC/USDT",
+        timeframe="1h",
+        app=app,
+        trace_id="pending-trace",
+        intent=_trade_intent(),
+        gate_result=AlphaGateResult(allowed=True, reason="", expected_edge_bps=9.0),
+        snapshot=SimpleNamespace(ohlcv=[SimpleNamespace(close=50200.0)]),
+        decision_state={"regime": "bull"},
+    )
+
+    out = await bridge_paper_node.run(ctx, {"mode": "paper", "auto_confirm": False})
+
+    bridge = SignalBridge(tmp_path / "signals.db")
+    assert bridge.list_fills(trace_id="pending-trace") == []
+    assert out["execution"]["status"] == IntentStatus.PENDING
+    assert "fill_id" not in out["execution"]
+    intent = bridge.get_intent(out["execution"]["intent_id"])
+    assert intent is not None
+    assert intent["engine_target"] == EngineTarget.PAPER
+    assert intent["status"] == IntentStatus.PENDING
+    pending = bridge.list_pending(engine_target=EngineTarget.PAPER)
+    assert len(pending) == 1
+    assert pending[0]["id"] == out["execution"]["intent_id"]
+    assert (tmp_path / "workflow_artifacts").is_dir()
+    assert ctx.bridge_ref == out
+
+
+@pytest.mark.asyncio
 async def test_bridge_paper_shadow_records_shadow_intent_without_fill(tmp_path):
     bridge = SignalBridge(tmp_path / "existing_bridge.db")
     app = SimpleNamespace(data_dir=tmp_path, signal_bridge=bridge)
