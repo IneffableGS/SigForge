@@ -6,6 +6,7 @@ from typing import TYPE_CHECKING
 
 from sigforge.core.events.base import Event
 from sigforge.core.events.catalog import EventType
+from sigforge.layer5_execution.bridge.schema import FillEngine
 from sigforge.layer5_execution.bridge.store import SignalBridge
 from sigforge.layer7_evolution.ledger import EvaluationLedger
 from sigforge.layer7_evolution.schema import TradeOutcome
@@ -98,10 +99,11 @@ class FillIngestService:
         if bench is not None:
             live_payload["excess_alpha_bps"] = alpha_bps - float(bench)
 
+        kind = "paper_alpha" if fill["engine"] == FillEngine.PAPER else "live_alpha"
         self._ledger.append(
             trace_id=fill["trace_id"],
             symbol=intent["symbol"],
-            kind="live_alpha",
+            kind=kind,
             regime=intent.get("regime", ""),
             payload=live_payload,
         )

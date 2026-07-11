@@ -90,6 +90,7 @@ class SignalBridge:
         stop_loss_pct: float | None = None,
         take_profit_pct: float | None = None,
         market_type: str = "swap",
+        status: str | None = None,
     ) -> int:
         now = datetime.now(timezone.utc).isoformat()
         pair = symbol_to_ft_pair(symbol, market_type=market_type)
@@ -115,7 +116,7 @@ class SignalBridge:
                     confidence,
                     regime,
                     expected_edge_bps,
-                    IntentStatus.PENDING,
+                    status or IntentStatus.PENDING,
                     engine_target,
                     now,
                     json.dumps(metadata or {}, ensure_ascii=False),

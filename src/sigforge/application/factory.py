@@ -112,8 +112,6 @@ def _resolve_signal_bridge_path(settings: SigForgeSettings, data_dir: Path) -> P
 def build_fill_ingest_service(app: SigForgeApp) -> FillIngestService | None:
     if app.evaluation_ledger is None or app.settings is None:
         return None
-    if app.settings.execution.backend != "freqtrade":
-        return None
     bridge_path = _resolve_signal_bridge_path(app.settings, app.data_dir)
     bridge = SignalBridge(bridge_path)
     return FillIngestService(

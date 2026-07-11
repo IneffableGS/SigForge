@@ -15,8 +15,10 @@ class EngineTarget:
     FREQTRADE = "freqtrade"
     NATIVE = "native"
     SHADOW = "shadow"
+    PAPER = "paper"
 
 
 class FillEngine:
     FREQTRADE = "freqtrade"
     NATIVE = "native"
+    PAPER = "paper"
