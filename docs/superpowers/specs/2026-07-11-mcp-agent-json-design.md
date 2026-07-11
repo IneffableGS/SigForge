@@ -1,7 +1,7 @@
 # SigForge 内部 MCP Tool Registry + JSON Agent 设计
 
 **日期:** 2026-07-11  
-**状态:** 待用户审阅  
+**状态:** 已实现（2026-07-11）  
 **前置:** FinceptTerminal 对比结论；DataHub 已实现（`2026-07-11-datahub-design.md`）；CLI UX / L3 插件（`2026-07-11-cli-ux-agent-plugin-design.md`）  
 **用户确认:** 方案 C（内部工具 + JSON Agent，不做对外 MCP Server）+ 共存 B（硬编码 Council 并行）+ 引擎 C（默认 rule，可选 llm）+ 落地路线方案 2
 
