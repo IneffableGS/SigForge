@@ -442,4 +442,8 @@ def register_ccxt_sources(
 
 
 def attach_cache(hub: MarketDataHub, settings: SigForgeSettings, cache_db: str) -> None:
-    hub._cache = MarketDataCache(db_path=cache_db, ttl_sec=settings.data_cache_ttl_sec)  # noqa: SLF001
+    hub._cache = MarketDataCache(  # noqa: SLF001
+        db_path=cache_db,
+        ttl_sec=settings.data_cache_ttl_sec,
+        ttl_by_kind=settings.data_cache_ttl_by_kind,
+    )

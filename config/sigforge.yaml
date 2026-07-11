@@ -8,6 +8,18 @@ default_timeframe: 1h
 ohlcv_limit: 100
 min_ohlcv_bars: 10
 data_cache_ttl_sec: 120
+data_cache_ttl_by_kind:
+  orderbook: 15
+  tick: 15
+  funding: 60
+  open_interest: 60
+  ohlcv: 90
+  derivatives: 120
+  onchain: 300
+  defi: 300
+  social: 600
+  news: 900
+  macro: 3600
 fallback_source_timeout_sec: 12   # 每个 L1 fallback 源最长等待秒数
 live_capital_min_usdt: 100.0
 live_capital_max_usdt: 50000.0

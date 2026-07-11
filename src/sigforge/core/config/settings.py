@@ -477,6 +477,7 @@ class SigForgeSettings(BaseModel):
     ohlcv_limit: int = Field(default=100, ge=10, le=1000)
     min_ohlcv_bars: int = Field(default=10, ge=1, le=500)
     data_cache_ttl_sec: float = 60.0
+    data_cache_ttl_by_kind: dict[str, float] = Field(default_factory=dict)
     fallback_source_timeout_sec: float = Field(default=12.0, ge=3.0, le=120.0)
     live_capital_min_usdt: float = 100.0
     live_capital_max_usdt: float = 50000.0
