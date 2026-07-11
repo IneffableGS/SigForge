@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from typing import Literal
 
-from sigforge.core.config.settings import AlphaSettings
+from sigforge.core.config.settings import AlphaSettings, OpsGateSettings
 from sigforge.layer7_evolution.alpha.execution_gap import build_execution_gap_report
 from sigforge.layer7_evolution.alpha.sample_progress import build_live_sample_progress
 from sigforge.layer7_evolution.ledger import EvaluationLedger
@@ -14,6 +14,16 @@ from sigforge.layer7_evolution.ledger import EvaluationLedger
 
 OpsCheckStatus = Literal["pass", "fail", "inconclusive", "skipped"]
 OpsGateVerdict = Literal["go", "no_go", "disabled"]
+_OPEN_LIKE_INTENTS = {
+    "open",
+    "open_long",
+    "open_short",
+    "add",
+    "add_position",
+    "increase",
+    "enter",
+    "reverse",
+}
 
 
 @dataclass
@@ -60,6 +70,28 @@ def render_ops_gate_feishu(result: OpsGateResult) -> str:
                 detail += f" ({check.message})"
             lines.append(detail)
     return "\n".join(lines)
+
+
+def should_soft_block_open(
+    *,
+    mode: str,
+    intent_type,
+    result: OpsGateResult,
+    settings: OpsGateSettings,
+) -> tuple[bool, str]:
+    if not getattr(settings, "enabled", False):
+        return False, ""
+    if mode not in set(getattr(settings, "soft_block_modes", [])):
+        return False, ""
+
+    intent_value = getattr(intent_type, "value", str(intent_type))
+    if intent_value not in _OPEN_LIKE_INTENTS:
+        return False, ""
+    if result.verdict != "no_go":
+        return False, ""
+    if getattr(settings, "force_open", False):
+        return False, f"ops_gate no_go bypassed by force_open: {result.reason}"
+    return True, f"ops_gate no_go: {result.reason}"
 
 
 def evaluate_ops_gate(

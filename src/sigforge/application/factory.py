@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import logging
+import time
 from collections.abc import Callable
 from dataclasses import dataclass
 from decimal import Decimal
@@ -622,10 +623,81 @@ def _default_uptrend_bars() -> list[dict]:
 class AnalyzeService:
     def __init__(self, app: SigForgeApp) -> None:
         self._app = app
+        self._ops_gate_cache = None
 
-    async def _publish_trade_intent(self, trace_id: str, intent) -> None:
+    def _ops_gate_ft_health_ok(self) -> bool | None:
+        if self._app.settings is None:
+            return None
+        try:
+            from sigforge.application.freqtrade_worker import bridge_health
+
+            return bool(bridge_health(settings=self._app.settings).get("ok"))
+        except Exception:
+            return None
+
+    def _cached_ops_gate_result(self):
+        if self._app.settings is None or self._app.evaluation_ledger is None:
+            return None
+
+        gate_settings = self._app.settings.alpha.ops_gate
+        now = time.monotonic()
+        if self._ops_gate_cache is not None and gate_settings.result_cache_sec > 0:
+            cached_at, cached_result = self._ops_gate_cache
+            if now - cached_at <= gate_settings.result_cache_sec:
+                return cached_result
+
+        from sigforge.layer7_evolution.alpha import ops_gate
+
+        result = ops_gate.evaluate_ops_gate(
+            self._app.evaluation_ledger,
+            self._app.settings.alpha,
+            ft_health_ok=(
+                self._ops_gate_ft_health_ok()
+                if gate_settings.require_ft_health
+                else None
+            ),
+        )
+        self._ops_gate_cache = (now, result)
+        return result
+
+    def _ops_gate_soft_block(self, intent) -> tuple[object | None, str]:
+        if self._app.settings is None or self._app.evaluation_ledger is None:
+            return None, ""
+
+        from sigforge.layer7_evolution.alpha import ops_gate
+
+        gate_settings = self._app.settings.alpha.ops_gate
+        result = self._cached_ops_gate_result()
+        if result is None:
+            return None, ""
+        blocked, reason = ops_gate.should_soft_block_open(
+            mode=self._app.mode,
+            intent_type=intent.intent_type,
+            result=result,
+            settings=gate_settings,
+        )
+        return result, reason if blocked else ""
+
+    async def _publish_trade_intent(self, trace_id: str, intent) -> str | None:
         from sigforge.core.events.base import Event
         from sigforge.core.events.catalog import EventType
+
+        gate_result, block_reason = self._ops_gate_soft_block(intent)
+        if block_reason:
+            logger.warning("soft-blocked trade intent trace=%s reason=%s", trace_id, block_reason)
+            if self._app.evaluation_ledger is not None:
+                self._app.evaluation_ledger.append(
+                    trace_id=trace_id,
+                    symbol=intent.symbol,
+                    kind="ops_gate_block",
+                    payload={
+                        "intent_type": getattr(intent.intent_type, "value", str(intent.intent_type)),
+                        "mode": self._app.mode,
+                        "verdict": getattr(gate_result, "verdict", None),
+                        "reason": block_reason,
+                    },
+                )
+            return block_reason
 
         await self._app.bus.publish(
             Event(
@@ -635,6 +707,7 @@ class AnalyzeService:
                 payload=intent.model_dump(mode="json"),
             )
         )
+        return None
 
     def _should_enrich_derivatives(self) -> bool:
         pred = self._app.settings.forecast.prediction if self._app.settings else None
@@ -911,7 +984,9 @@ class AnalyzeService:
                 if gate_result.allowed:
                     if self._app.pipeline is not None:
                         self._app.pipeline.expected_edge_bps = expected_edge_bps
-                    await self._publish_trade_intent(trace, intent)
+                    block_reason = await self._publish_trade_intent(trace, intent)
+                    if block_reason:
+                        state["ops_gate_block"] = block_reason
                 elif self._app.evaluation_ledger is not None:
                     self._app.evaluation_ledger.append(
                         trace_id=trace,
@@ -927,7 +1002,9 @@ class AnalyzeService:
             else:
                 if self._app.pipeline is not None:
                     self._app.pipeline.expected_edge_bps = expected_edge_bps
-                await self._publish_trade_intent(trace, intent)
+                block_reason = await self._publish_trade_intent(trace, intent)
+                if block_reason:
+                    state["ops_gate_block"] = block_reason
 
         layer_health_report = None
         if lh_cfg and lh_cfg.enabled:

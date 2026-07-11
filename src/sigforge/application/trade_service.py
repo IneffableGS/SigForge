@@ -89,7 +89,9 @@ class TradeService:
             return _as_trade_result(result, message=message)
 
         proposal = self._app.intent_handler.last_proposal
-        if proposal is None:
+        if proposal is None and result.state.get("ops_gate_block"):
+            message = str(result.state["ops_gate_block"])
+        elif proposal is None:
             message = "未收到 TRADE_INTENT 执行提案"
         elif not proposal.risk_passed:
             message = proposal.message or "风控拒绝"
