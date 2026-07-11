@@ -9,11 +9,10 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT / "src") not in sys.path:
     sys.path.insert(0, str(ROOT / "src"))
 
-import ccxt  # noqa: E402
-
 from sigforge.core.config.settings import load_env_settings  # noqa: E402
-
-TESTNET_FAPI = "https://testnet.binancefuture.com/fapi/v1"
+from sigforge.core.exchange.ccxt_factory import (  # noqa: E402
+    create_binance_futures_testnet_exchange,
+)
 
 
 def main() -> int:
@@ -22,32 +21,10 @@ def main() -> int:
         print("ERROR: set BINANCE_API_KEY / BINANCE_API_SECRET in .env")
         return 1
 
-    exchange = ccxt.binance(
-        {
-            "apiKey": env.api_key,
-            "secret": env.api_secret,
-            "enableRateLimit": True,
-            "timeout": 30000,
-            "options": {
-                "defaultType": "swap",
-                "sandboxMode": True,
-                "adjustForTimeDifference": True,
-                "fetchCurrencies": False,
-                "fetchMargins": False,
-                "fetchMarkets": {"types": ["linear"]},
-                "disableFuturesSandboxWarning": True,
-            },
-            "urls": {
-                "api": {
-                    "fapiPublic": TESTNET_FAPI,
-                    "fapiPrivate": TESTNET_FAPI,
-                    "fapiPublicV2": "https://testnet.binancefuture.com/fapi/v2",
-                    "fapiPrivateV2": "https://testnet.binancefuture.com/fapi/v2",
-                }
-            },
-        }
+    exchange = create_binance_futures_testnet_exchange(
+        api_key=env.api_key,
+        api_secret=env.api_secret,
     )
-    exchange.set_sandbox_mode(True)
 
     try:
         markets = exchange.load_markets()

@@ -23,7 +23,6 @@ class GPUPositionSizingTrainer:
             }
 
         try:
-            import gymnasium as gym
             import torch
             from stable_baselines3 import PPO
         except ImportError:

@@ -8,7 +8,7 @@ import pytest
 from sigforge.layer1_data.models import DataKind, DataQuery
 from sigforge.layer1_data.sources.web_scrape.news_source import ObscuraWebNewsSource
 from sigforge.layer1_data.sources.web_scrape.obscura_client import ObscuraFetchClient, domain_allowed
-from sigforge.layer3_research.hypothesis import evaluate_hypothesis, generate_factor_hypothesis
+from sigforge.layer3_research.hypothesis import generate_factor_hypothesis
 from sigforge.layer7_evolution.alpha.analyzers import compute_alpha_analyzers
 from sigforge.layer7_evolution.ledger import EvaluationLedger
 from sigforge.layer7_evolution.rl.offline_sizing import (

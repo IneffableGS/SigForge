@@ -52,10 +52,6 @@ def test_timesfm_runtime_status_reports_package():
 @pytest.mark.asyncio
 async def test_timesfm_real_inference_when_loaded(monkeypatch):
     from sigforge.layer2_forecast.training import timesfm_inference as tfm
-    from sigforge.layer2_forecast.training.timesfm_inference import TimesFmForecastResult
-
-    async def _noop_predict(*_args, **_kwargs):
-        return None
 
     monkeypatch.setattr(
         tfm,

@@ -37,10 +37,10 @@ class BinanceDerivativesSource:
         taker_ratio = None
         errors: list[str] = []
 
-        for path, attr in (
-            ("globalLongShortAccountRatio", "long_short"),
-            ("topLongShortAccountRatio", "top"),
-            ("takerlongshortRatio", "taker"),
+        for path in (
+            "globalLongShortAccountRatio",
+            "topLongShortAccountRatio",
+            "takerlongshortRatio",
         ):
             try:
                 val = await _fetch_ratio(path, symbol)

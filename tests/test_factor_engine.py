@@ -30,6 +30,7 @@ async def test_factor_engine_compute_with_mock_hub(tmp_path, monkeypatch):
     ]
 
     async def fake_snapshot(query, *, publish=True, require_min_bars=None):
+        _ = (publish, require_min_bars)
         return MarketSnapshot(
             symbol=query.symbol,
             timeframe=query.timeframe,

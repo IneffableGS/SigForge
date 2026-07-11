@@ -167,7 +167,7 @@ async def test_ml_direction_predict_after_train(tmp_path: Path):
 
 
 def test_calibration_report_to_dict():
-    from sigforge.layer2_forecast.training.calibration import CalibrationReport, compute_calibration
+    from sigforge.layer2_forecast.training.calibration import compute_calibration
 
     report = compute_calibration([1, 0, 1], [0.9, 0.1, 0.8])
     payload = report.to_dict()

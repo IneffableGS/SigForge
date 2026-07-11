@@ -1,16 +1,10 @@
 from __future__ import annotations
 
 import pytest
-import yaml
 
 from sigforge.workflow.engine import WorkflowEngine
 from sigforge.workflow.loader import load_workflow
 from sigforge.workflow.registry import NodeRegistry
-from sigforge.workflow.schema import WorkflowDef
-
-
-def _wf_from_text(text: str) -> WorkflowDef:
-    return WorkflowDef.model_validate(yaml.safe_load(text))
 
 
 @pytest.mark.asyncio

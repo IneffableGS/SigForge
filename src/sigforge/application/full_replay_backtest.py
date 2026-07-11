@@ -2,8 +2,9 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
-from sigforge.layer1_data.derivative_history import snapshot_with_derivatives
 from sigforge.application.replay_backtest import ReplayBacktestService, ReplayPoint, _replay_aligned
+from sigforge.application.walk_windows import iter_walk_windows
+from sigforge.layer1_data.derivative_history import snapshot_with_derivatives
 from sigforge.layer1_data.models import OHLCVBar
 from sigforge.layer2_forecast.engine import ForecastEngine
 from sigforge.layer3_research.engine import ResearchEngine
@@ -59,21 +60,17 @@ class FullReplayBacktestService(ReplayBacktestService):
         if len(bars) < min_bars + horizon:
             return FullReplayBacktestResult(symbol, horizon, 0, 0, None)
 
-        for i in range(min_bars, len(bars) - horizon, step):
-            window = bars[: i + 1]
-            entry = window[-1].close
-            exit_price = bars[i + horizon].close
-            if entry <= 0:
-                continue
-            actual_return = (exit_price - entry) / entry
+        for walk in iter_walk_windows(bars, min_bars=min_bars, horizon=horizon, step=step):
             snapshot = snapshot_with_derivatives(
                 symbol,
-                window,
+                walk.window,
                 funding_full=funding_aligned,
                 oi_full=oi_aligned,
             )
 
-            forecast = await self._forecast.forecast(symbol, snapshot, horizon=horizon, publish=False)
+            forecast = await self._forecast.forecast(
+                symbol, snapshot, horizon=horizon, publish=False
+            )
             research = await self._research.research(symbol, snapshot, publish=False)
             scenario = None
             if self._scenario is not None:
@@ -91,15 +88,15 @@ class FullReplayBacktestService(ReplayBacktestService):
             decision = state.get("decision")
             action = decision.action if decision else "hold"
             bias = debate.bias if debate else "neutral"
-            aligned = _replay_aligned(bias, action, actual_return)
+            aligned = _replay_aligned(bias, action, walk.actual_return)
             dual = state.get("dual_brain") or {}
 
             points.append(
                 FullReplayPoint(
-                    bar_index=i,
+                    bar_index=walk.bar_index,
                     decision_action=action,
                     debate_bias=bias,
-                    actual_return=actual_return,
+                    actual_return=walk.actual_return,
                     aligned=aligned,
                     research_sentiment=research.sentiment_score,
                     scenario_bull_prob=scenario.scenario_bull_prob if scenario else None,

@@ -19,7 +19,13 @@ from pandas import DataFrame
 
 from freqtrade.strategy import IStrategy
 
-ENGINE_TARGET = "freqtrade"
+from sigforge_bridge_lib import (
+    ENGINE_TARGET_FREQTRADE as ENGINE_TARGET,
+    insert_fill_event,
+    map_intent_to_signals,
+    stoploss_from_intent,
+)
+
 INTENT_PENDING = "pending"
 INTENT_CONSUMED = "consumed"
 
@@ -102,54 +108,18 @@ def bridge_insert_fill(
     success: bool = True,
     raw: dict | None = None,
 ) -> int:
-    now = datetime.now(timezone.utc).isoformat()
-    conn = sqlite3.connect(db_path)
-    try:
-        cur = conn.execute(
-            """
-            INSERT INTO fill_events (
-                signal_intent_id, trace_id, engine,
-                fill_price, amount, fee_usdt, slippage_bps,
-                success, raw, filled_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-            """,
-            (
-                signal_intent_id,
-                trace_id,
-                ENGINE_TARGET,
-                fill_price,
-                amount,
-                fee_usdt,
-                slippage_bps,
-                int(success),
-                json.dumps(raw or {}, ensure_ascii=False),
-                now,
-            ),
-        )
-        conn.commit()
-        return int(cur.lastrowid)
-    finally:
-        conn.close()
-
-
-def map_intent_to_signals(intent_type: str) -> dict[str, bool]:
-    return {
-        "enter_long": intent_type in {"open_long", "add"},
-        "enter_short": intent_type == "open_short",
-        "exit_long": intent_type in {"close", "reduce", "force_reduce", "reverse"},
-        "exit_short": intent_type in {"close", "reduce", "force_reduce", "reverse"},
-    }
-
-
-def stoploss_from_intent(intent: dict, default: float = -0.10) -> float:
-    sl = intent.get("stop_loss_pct")
-    if sl is not None and float(sl) > 0:
-        return -float(sl)
-    meta = intent.get("metadata") or {}
-    meta_sl = meta.get("stop_loss_pct")
-    if meta_sl is not None and float(meta_sl) > 0:
-        return -float(meta_sl)
-    return default
+    return insert_fill_event(
+        db_path,
+        signal_intent_id=signal_intent_id,
+        trace_id=trace_id,
+        engine=ENGINE_TARGET,
+        fill_price=fill_price,
+        amount=amount,
+        fee_usdt=fee_usdt,
+        slippage_bps=slippage_bps,
+        success=success,
+        raw=raw,
+    )
 
 
 class SigForgeSignalStrategy(IStrategy):
@@ -198,6 +168,7 @@ class SigForgeSignalStrategy(IStrategy):
             pass
 
     def bot_loop_start(self, current_time: datetime, **kwargs) -> None:
+        _ = (current_time, kwargs)
         self._pair_stoploss.clear()
         self._write_heartbeat()
 
@@ -225,6 +196,23 @@ class SigForgeSignalStrategy(IStrategy):
             },
         )
 
+    def _pending_context(
+        self,
+        dataframe: DataFrame,
+        pair: str,
+    ) -> tuple[dict, dict[str, bool], Any, float, float] | None:
+        if len(dataframe) == 0:
+            return None
+        intents = bridge_list_pending(self._bridge_path, pair=pair)
+        if not intents:
+            return None
+        intent = intents[0]
+        signals = map_intent_to_signals(intent["intent_type"])
+        last_idx = dataframe.index[-1]
+        close_price = float(dataframe.loc[last_idx, "close"])
+        amount = float(intent.get("size_pct_equity") or 0.0)
+        return intent, signals, last_idx, close_price, amount
+
     def populate_indicators(self, dataframe: DataFrame, metadata: dict) -> DataFrame:
         return dataframe
 
@@ -232,19 +220,11 @@ class SigForgeSignalStrategy(IStrategy):
         dataframe.loc[:, "enter_long"] = 0
         dataframe.loc[:, "enter_short"] = 0
         pair = metadata["pair"]
-        if len(dataframe) == 0:
+        ctx = self._pending_context(dataframe, pair)
+        if ctx is None:
             return dataframe
 
-        intents = bridge_list_pending(self._bridge_path, pair=pair)
-        if not intents:
-            return dataframe
-
-        intent = intents[0]
-        signals = map_intent_to_signals(intent["intent_type"])
-        last_idx = dataframe.index[-1]
-        close_price = float(dataframe.loc[last_idx, "close"])
-        amount = float(intent.get("size_pct_equity") or 0.0)
-
+        intent, signals, last_idx, close_price, amount = ctx
         if signals["enter_long"]:
             dataframe.loc[last_idx, "enter_long"] = 1
             self._pair_stoploss[pair] = stoploss_from_intent(intent, default=self.stoploss)
@@ -269,21 +249,14 @@ class SigForgeSignalStrategy(IStrategy):
         dataframe.loc[:, "exit_long"] = 0
         dataframe.loc[:, "exit_short"] = 0
         pair = metadata["pair"]
-        if len(dataframe) == 0:
+        ctx = self._pending_context(dataframe, pair)
+        if ctx is None:
             return dataframe
 
-        intents = bridge_list_pending(self._bridge_path, pair=pair)
-        if not intents:
-            return dataframe
-
-        intent = intents[0]
-        signals = map_intent_to_signals(intent["intent_type"])
+        intent, signals, last_idx, close_price, amount = ctx
         if not (signals["exit_long"] or signals["exit_short"]):
             return dataframe
 
-        last_idx = dataframe.index[-1]
-        close_price = float(dataframe.loc[last_idx, "close"])
-        amount = float(intent.get("size_pct_equity") or 0.0)
         dataframe.loc[last_idx, "exit_long"] = 1
         dataframe.loc[last_idx, "exit_short"] = 1
         self._consume_and_record(
@@ -303,4 +276,5 @@ class SigForgeSignalStrategy(IStrategy):
         current_profit: float,
         **kwargs,
     ) -> float:
+        _ = (trade, current_time, current_rate, current_profit, kwargs)
         return self._pair_stoploss.get(pair, self.stoploss)

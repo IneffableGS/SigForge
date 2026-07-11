@@ -65,3 +65,6 @@ asyncio_mode = "auto"
 markers = [
     "timesfm_integration: loads real TimesFM checkpoint (memory-heavy)",
 ]
+
+# Dead-code: `vulture src/ tests/ freqtrade/ vulture_whitelist.py` (allowlist);
+# strict imports only: `vulture src/ tests/ freqtrade/ --min-confidence 80`

@@ -1,6 +1,6 @@
 import pytest
 
-from sigforge.application.outcome import build_outcome, publish_outcome
+from sigforge.application.outcome import publish_outcome
 from sigforge.contracts.execution import OrderResult
 from sigforge.contracts.intent import EntrySpec, ExitSpec, IntentType, TradeIntent
 from sigforge.core.event_bus.inprocess import InProcessEventBus

@@ -32,6 +32,7 @@ async def test_run_daily_batch_writes_daily_tier(tmp_path, monkeypatch):
     store = FactorPanelStore(tmp_path / "data" / "factor_panel.db")
 
     async def fake_snapshot(query, *, publish=True, require_min_bars=None):
+        _ = (publish, require_min_bars)
         news = []
         if query.symbol == "BTC/USDT":
             news = [NewsItem(title="BTC rally continues", source="test")]

@@ -4,6 +4,7 @@ import math
 from dataclasses import dataclass, field
 
 from sigforge.application.replay_backtest import ReplayBacktestService, _replay_aligned
+from sigforge.application.walk_windows import iter_walk_windows
 from sigforge.layer1_data.derivative_history import snapshot_with_derivatives
 from sigforge.layer1_data.models import OHLCVBar
 from sigforge.layer2_forecast.engine import ForecastEngine
@@ -94,16 +95,10 @@ class PnlBacktestService(ReplayBacktestService):
 
         period_returns: list[float] = []
 
-        for i in range(min_bars, len(bars) - horizon, step):
-            window = bars[: i + 1]
-            entry = window[-1].close
-            exit_price = bars[i + horizon].close
-            if entry <= 0:
-                continue
-            actual_return = (exit_price - entry) / entry
+        for walk in iter_walk_windows(bars, min_bars=min_bars, horizon=horizon, step=step):
             snapshot = snapshot_with_derivatives(
                 symbol,
-                window,
+                walk.window,
                 funding_full=funding_aligned,
                 oi_full=oi_aligned,
             )
@@ -128,11 +123,11 @@ class PnlBacktestService(ReplayBacktestService):
             action = decision_obj.action if decision_obj else "hold"
             bias = debate.bias if debate else "neutral"
 
-            aligned = _replay_aligned(bias, action, actual_return)
+            aligned = _replay_aligned(bias, action, walk.actual_return)
             evaluated += 1
             aligned_hits += int(aligned)
 
-            gross = _position_return(action, bias, actual_return)
+            gross = _position_return(action, bias, walk.actual_return)
             if gross != 0.0:
                 net = gross - round_trip_cost
                 equity *= 1.0 + net
@@ -141,7 +136,7 @@ class PnlBacktestService(ReplayBacktestService):
                     wins += 1
                 trade_log.append(
                     PnlTrade(
-                        bar_index=i,
+                        bar_index=walk.bar_index,
                         action=action,
                         gross_return_pct=gross * 100,
                         net_return_pct=net * 100,

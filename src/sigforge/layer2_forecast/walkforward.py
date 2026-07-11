@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
+from sigforge.application.walk_windows import iter_walk_windows
 from sigforge.layer1_data.derivative_history import snapshot_with_derivatives
 from sigforge.layer1_data.models import OHLCVBar
 from sigforge.layer2_forecast.engine import ForecastEngine
@@ -64,15 +65,10 @@ class ForecastWalkForward:
         baseline_buyhold_correct = 0
         baseline_steps = 0
 
-        for i in range(min_bars, len(bars) - horizon, step):
-            window = bars[: i + 1]
-            entry = window[-1].close
-            exit_price = bars[i + horizon].close
-            if entry <= 0:
-                continue
-            actual_return = (exit_price - entry) / entry
+        for walk in iter_walk_windows(bars, min_bars=min_bars, horizon=horizon, step=step):
+            actual_return = walk.actual_return
 
-            mom_trend = _momentum_trend(window, horizon)
+            mom_trend = _momentum_trend(walk.window, horizon)
             if _direction_match(mom_trend, actual_return):
                 baseline_momentum_correct += 1
             if actual_return > 0.001:
@@ -81,7 +77,7 @@ class ForecastWalkForward:
 
             snapshot = snapshot_with_derivatives(
                 symbol,
-                window,
+                walk.window,
                 funding_full=funding_aligned,
                 oi_full=oi_aligned,
             )
@@ -106,7 +102,7 @@ class ForecastWalkForward:
                 stats["mae_sum"] = float(stats["mae_sum"]) + abs(actual_return - f_ret) * 100
                 points.append(
                     WalkForwardPoint(
-                        bar_index=i,
+                        bar_index=walk.bar_index,
                         predicted_trend=trend,
                         forecast_return=f_ret,
                         actual_return=actual_return,

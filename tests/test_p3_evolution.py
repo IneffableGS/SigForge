@@ -9,7 +9,6 @@ from sigforge.layer2_graph.features import (
     GRAPH_FACTOR_IDS,
     GRAPH_ML_FEATURE_NAMES,
     apply_graph_factors_to_panel,
-    compute_graph_factors,
     compute_graph_ml_features,
 )
 from sigforge.layer2_graph.message_pass import neighbor_momentum

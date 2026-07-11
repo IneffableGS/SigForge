@@ -34,7 +34,7 @@ async def test_macro_partial_when_coingecko_fails_but_fred_ok(monkeypatch):
 
     monkeypatch.setattr(
         "sigforge.layer1_data.sources.fred_macro.httpx.AsyncClient",
-        lambda *a, **k: _Client(),
+        lambda *_a, **_k: _Client(),
     )
 
     out = await EnhancedMacroSource(fred_api_key="test-key").fetch(
@@ -60,7 +60,7 @@ async def test_macro_fetch_failed_when_all_sources_fail(monkeypatch):
 
     monkeypatch.setattr(
         "sigforge.layer1_data.sources.fred_macro.httpx.AsyncClient",
-        lambda *a, **k: _Client(),
+        lambda *_a, **_k: _Client(),
     )
 
     out = await EnhancedMacroSource(fred_api_key="").fetch(

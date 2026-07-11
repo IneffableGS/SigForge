@@ -4,6 +4,7 @@ from dataclasses import dataclass, field
 from decimal import Decimal
 
 from sigforge.application.replay_backtest import ReplayBacktestService, _replay_aligned
+from sigforge.application.walk_windows import iter_walk_windows
 from sigforge.layer1_data.derivative_history import snapshot_with_derivatives
 from sigforge.layer1_data.models import OHLCVBar
 from sigforge.layer2_forecast.engine import ForecastEngine
@@ -82,28 +83,25 @@ class ExecutionBacktestService(ReplayBacktestService):
         initial_balance = float(self._pipeline.exchange.fetch_balance_usdt())
         intents = risk_approved = risk_rejected = executed = 0
 
-        for i in range(min_bars, len(bars) - horizon, step):
-            window = bars[: i + 1]
-            entry = window[-1].close
-            exit_price = bars[i + horizon].close
-            if entry <= 0:
-                continue
-            actual_return = (exit_price - entry) / entry
-
-            self._pipeline.exchange.set_price(symbol, Decimal(str(entry)))
+        for walk in iter_walk_windows(bars, min_bars=min_bars, horizon=horizon, step=step):
+            self._pipeline.exchange.set_price(symbol, Decimal(str(walk.entry)))
             snapshot = snapshot_with_derivatives(
                 symbol,
-                window,
+                walk.window,
                 funding_full=funding_aligned,
                 oi_full=oi_aligned,
             )
-            forecast = await self._forecast.forecast(symbol, snapshot, horizon=horizon, publish=False)
-            state, intent = await self._decision.analyze(symbol, snapshot, forecast, publish=False)
+            forecast = await self._forecast.forecast(
+                symbol, snapshot, horizon=horizon, publish=False
+            )
+            state, intent = await self._decision.analyze(
+                symbol, snapshot, forecast, publish=False
+            )
             debate = state.get("debate")
             decision = state.get("decision")
             action = decision.action if decision else "hold"
             bias = debate.bias if debate else "neutral"
-            aligned = _replay_aligned(bias, action, actual_return)
+            aligned = _replay_aligned(bias, action, walk.actual_return)
 
             risk_passed = False
             did_execute = False
@@ -125,14 +123,14 @@ class ExecutionBacktestService(ReplayBacktestService):
 
             points.append(
                 ExecutionBacktestPoint(
-                    bar_index=i,
+                    bar_index=walk.bar_index,
                     decision_action=action,
                     debate_bias=bias,
                     intent_type=intent_type,
                     risk_passed=risk_passed,
                     executed=did_execute,
                     risk_reason=risk_reason,
-                    actual_return=actual_return,
+                    actual_return=walk.actual_return,
                     aligned=aligned,
                 )
             )

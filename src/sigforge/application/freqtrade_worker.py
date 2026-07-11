@@ -11,11 +11,42 @@ from pathlib import Path
 from typing import Any
 
 from sigforge.core.config.settings import SigForgeSettings
+from sigforge.layer5_execution.bridge.intent_signals import (
+    insert_fill_event,
+    map_intent_to_signals,
+    stoploss_from_intent,
+)
 
 ENGINE_TARGET_FREQTRADE = "freqtrade"
 INTENT_STATUS_PENDING = "pending"
 INTENT_STATUS_CONSUMED = "consumed"
 HEARTBEAT_FILENAME = "freqtrade_heartbeat.json"
+
+# Re-exports for tests / FT integration (keep import names reachable).
+__all__ = [
+    "ENGINE_TARGET_FREQTRADE",
+    "INTENT_STATUS_CONSUMED",
+    "INTENT_STATUS_PENDING",
+    "HEARTBEAT_FILENAME",
+    "bridge_health",
+    "build_freqtrade_trade_command",
+    "consume_intent",
+    "find_freqtrade_executable",
+    "format_freqtrade_start_command",
+    "get_bridge_path",
+    "get_heartbeat_path",
+    "insert_fill_event",
+    "list_pending_intents",
+    "map_intent_to_signals",
+    "normalize_pair",
+    "pair_base",
+    "pair_matches",
+    "read_freqtrade_heartbeat",
+    "resolve_freqtrade_config_path",
+    "run_freqtrade_backtest",
+    "stoploss_from_intent",
+    "write_freqtrade_heartbeat",
+]
 
 
 def get_heartbeat_path(
@@ -135,66 +166,6 @@ def consume_intent(db_path: str | Path, intent_id: int) -> bool:
             (INTENT_STATUS_CONSUMED, now, intent_id, INTENT_STATUS_PENDING),
         )
         return cur.rowcount > 0
-
-
-def insert_fill_event(
-    db_path: str | Path,
-    *,
-    signal_intent_id: int,
-    trace_id: str,
-    engine: str = ENGINE_TARGET_FREQTRADE,
-    fill_price: float,
-    amount: float,
-    fee_usdt: float = 0.0,
-    slippage_bps: float = 0.0,
-    success: bool = True,
-    raw: dict | None = None,
-) -> int:
-    now = datetime.now(timezone.utc).isoformat()
-    with _connect(db_path) as conn:
-        cur = conn.execute(
-            """
-            INSERT INTO fill_events (
-                signal_intent_id, trace_id, engine,
-                fill_price, amount, fee_usdt, slippage_bps,
-                success, raw, filled_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-            """,
-            (
-                signal_intent_id,
-                trace_id,
-                engine,
-                fill_price,
-                amount,
-                fee_usdt,
-                slippage_bps,
-                int(success),
-                json.dumps(raw or {}, ensure_ascii=False),
-                now,
-            ),
-        )
-        return int(cur.lastrowid)
-
-
-def map_intent_to_signals(intent_type: str) -> dict[str, bool]:
-    """Map bridge intent_type to Freqtrade trend column flags."""
-    return {
-        "enter_long": intent_type in {"open_long", "add"},
-        "enter_short": intent_type == "open_short",
-        "exit_long": intent_type in {"close", "reduce", "force_reduce", "reverse"},
-        "exit_short": intent_type in {"close", "reduce", "force_reduce", "reverse"},
-    }
-
-
-def stoploss_from_intent(intent: dict, default: float = -0.10) -> float:
-    sl = intent.get("stop_loss_pct")
-    if sl is not None and float(sl) > 0:
-        return -float(sl)
-    meta = intent.get("metadata") or {}
-    meta_sl = meta.get("stop_loss_pct")
-    if meta_sl is not None and float(meta_sl) > 0:
-        return -float(meta_sl)
-    return default
 
 
 def bridge_health(

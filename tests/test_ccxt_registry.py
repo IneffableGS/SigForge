@@ -8,14 +8,17 @@ from sigforge.layer1_data.sources.registry import register_ccxt_sources
 
 class _MockSpot:
     def fetch_ohlcv(self, symbol, timeframe, since=None, limit=100):
+        _ = (symbol, timeframe, since, limit)
         return [[1_700_000_000_000, 100.0, 105.0, 99.0, 103.0, 12.0]]
 
 
 class _MockFuture:
     def fetch_funding_rate(self, symbol):
+        _ = symbol
         return {"fundingRate": 0.00025}
 
     def fetch_open_interest(self, symbol):
+        _ = symbol
         return {"openInterestAmount": 500000.0}
 
 

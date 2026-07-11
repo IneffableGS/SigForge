@@ -21,6 +21,7 @@ def test_top_symbols_by_volume_sorts_by_ticker_cache(monkeypatch):
             return {"BTC/USDT": 100.0, "ETH/USDT": 500.0, "SOL/USDT": 200.0}
 
         def refresh(self, *, fetch_tickers=True):
+            _ = fetch_tickers
             return self.load_filtered_symbols()
 
     monkeypatch.setattr(
@@ -37,6 +38,7 @@ def test_all_universe_symbols(monkeypatch):
             return ["BTC/USDT", "ETH/USDT"]
 
         def refresh(self, *, fetch_tickers=True):
+            _ = fetch_tickers
             return ["BTC/USDT"]
 
     monkeypatch.setattr(
