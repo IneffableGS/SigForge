@@ -4,8 +4,10 @@ import sqlite3
 from datetime import datetime, timedelta, timezone
 
 from sigforge.core.config.settings import AlphaSettings, OpsGateSettings
+from sigforge.layer7_evolution.alpha.decay import AlphaDecayMonitor
 from sigforge.layer7_evolution.alpha.ops_gate import evaluate_ops_gate
 from sigforge.layer7_evolution.ledger import EvaluationLedger
+from sigforge.persistence.signal_store import SignalStore
 
 
 def _set_created_at(ledger: EvaluationLedger, trace_id: str, created_at: datetime) -> None:
@@ -128,3 +130,52 @@ def test_ops_gate_passing_synthetic_go(tmp_path):
     assert checks["soak"].status == "pass"
     assert checks["gap_p50"].status == "pass"
     assert checks["excess"].status == "pass"
+
+
+def test_ops_gate_resolves_decay_from_monitor_without_manual_override(tmp_path):
+    ledger = EvaluationLedger(tmp_path / "eval.db")
+    now = datetime.now(timezone.utc)
+    for idx, days_ago in enumerate([2, 1, 0]):
+        _append_live_alpha(
+            ledger,
+            f"live-monitor-{idx}",
+            excess_alpha_bps=6.0,
+            created_at=now - timedelta(days=days_ago),
+        )
+    _append_execution_gap(ledger, "gap-monitor-1", 4.0)
+    _append_execution_gap(ledger, "gap-monitor-2", -6.0)
+
+    store = SignalStore(tmp_path / "signals.db")
+    for idx in range(3):
+        signal_id = store.record(
+            trace_id=f"signal-monitor-{idx}",
+            symbol="BTC/USDT",
+            regime="trending",
+            bias="long",
+            confidence=0.7,
+            price_at_signal=100.0,
+            agent_votes={},
+        )
+        store.mark_outcome(
+            signal_id,
+            price_after=101.0,
+            return_pct=0.01,
+            correct=True,
+        )
+    monitor = AlphaDecayMonitor(store, window_days=30, min_samples=2, metric="hit_rate")
+    settings = AlphaSettings(
+        min_live_samples=3,
+        soak_days_target=1,
+        decay_halt_threshold=-0.05,
+        ops_gate=OpsGateSettings(
+            gap_p50_max_bps=15.0,
+            excess_min_bps=0.0,
+            require_ft_health=False,
+        ),
+    )
+
+    result = evaluate_ops_gate(ledger, settings, decay_monitor=monitor)
+
+    checks = {check.key: check for check in result.checks}
+    assert result.verdict == "go"
+    assert checks["decay"].status == "pass"

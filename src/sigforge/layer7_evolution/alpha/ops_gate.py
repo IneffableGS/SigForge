@@ -7,9 +7,11 @@ from datetime import datetime, timedelta, timezone
 from typing import Literal
 
 from sigforge.core.config.settings import AlphaSettings, OpsGateSettings
+from sigforge.layer7_evolution.alpha.decay import AlphaDecayMonitor
 from sigforge.layer7_evolution.alpha.execution_gap import build_execution_gap_report
 from sigforge.layer7_evolution.alpha.sample_progress import build_live_sample_progress
 from sigforge.layer7_evolution.ledger import EvaluationLedger
+from sigforge.persistence.signal_store import SignalStore
 
 
 OpsCheckStatus = Literal["pass", "fail", "inconclusive", "skipped"]
@@ -100,6 +102,7 @@ def evaluate_ops_gate(
     *,
     ft_health_ok: bool | None = None,
     decay_ok: bool | None = None,
+    decay_monitor: AlphaDecayMonitor | None = None,
 ) -> OpsGateResult:
     settings = alpha_settings.ops_gate
     if not settings.enabled:
@@ -114,6 +117,18 @@ def evaluate_ops_gate(
     excess_mean = _mean_recent_excess_alpha_bps(
         ledger,
         window_days=settings.excess_window_days,
+    )
+
+    decay_check = (
+        _bool_check(
+            key="decay",
+            ok=decay_ok,
+            required=True,
+            message_when_none="decay health unavailable",
+            message_when_false="decay halt threshold breached",
+        )
+        if decay_ok is not None or decay_monitor is None
+        else _decay_check_from_monitor(ledger, alpha_settings, decay_monitor)
     )
 
     checks = [
@@ -133,13 +148,7 @@ def evaluate_ops_gate(
         ),
         _gap_check(gap_report.p50_gap_bps, settings.gap_p50_max_bps),
         _excess_check(excess_mean, settings.excess_min_bps),
-        _bool_check(
-            key="decay",
-            ok=decay_ok,
-            required=True,
-            message_when_none="decay health unavailable",
-            message_when_false="decay halt threshold breached",
-        ),
+        decay_check,
     ]
 
     if settings.require_ft_health:
@@ -179,6 +188,19 @@ def evaluate_ops_gate(
         soak_days=progress.soak_days,
         p50_gap_bps=gap_report.p50_gap_bps,
         excess_mean_bps=excess_mean,
+    )
+
+
+def build_alpha_decay_monitor(
+    alpha_settings: AlphaSettings,
+    signal_store: SignalStore | None,
+) -> AlphaDecayMonitor | None:
+    if signal_store is None or not alpha_settings.enabled:
+        return None
+    return AlphaDecayMonitor(
+        signal_store,
+        window_days=alpha_settings.decay_window_days,
+        metric=alpha_settings.decay_metric,
     )
 
 
@@ -243,6 +265,55 @@ def _bool_check(
     )
 
 
+def _decay_check_from_monitor(
+    ledger: EvaluationLedger,
+    alpha_settings: AlphaSettings,
+    decay_monitor: AlphaDecayMonitor,
+) -> OpsCheck:
+    threshold = alpha_settings.decay_halt_threshold
+    pairs = _recent_live_alpha_pairs(ledger, window_days=alpha_settings.decay_window_days)
+    if not pairs:
+        return OpsCheck(
+            key="decay",
+            status="pass",
+            value=None,
+            threshold=threshold,
+            message="no live alpha symbols yet; treating decay as not halted",
+        )
+
+    snapshots = [decay_monitor.snapshot(symbol, regime) for symbol, regime in pairs]
+    halted = [snap for snap in snapshots if float(snap["decay"]) < threshold]
+    if halted:
+        worst = min(halted, key=lambda snap: float(snap["decay"]))
+        return OpsCheck(
+            key="decay",
+            status="fail",
+            value=float(worst["decay"]),
+            threshold=threshold,
+            message=(
+                f"decay {float(worst['decay']):.3f} below threshold for "
+                f"{worst['symbol']} {worst['regime']}"
+            ),
+        )
+
+    min_decay = min(float(snap["decay"]) for snap in snapshots)
+    insufficient = all(
+        int(snap["sample_count"]) < int(snap["min_samples"]) for snap in snapshots
+    )
+    message = (
+        "decay sample count below minimum; treating as not halted"
+        if insufficient
+        else ""
+    )
+    return OpsCheck(
+        key="decay",
+        status="pass",
+        value=min_decay,
+        threshold=threshold,
+        message=message,
+    )
+
+
 def _mean_recent_excess_alpha_bps(
     ledger: EvaluationLedger,
     *,
@@ -271,6 +342,35 @@ def _mean_recent_excess_alpha_bps(
     if not values:
         return None
     return sum(values) / len(values)
+
+
+def _recent_live_alpha_pairs(
+    ledger: EvaluationLedger,
+    *,
+    window_days: int,
+) -> list[tuple[str, str]]:
+    cutoff = datetime.now(timezone.utc) - timedelta(days=window_days)
+    pairs: list[tuple[str, str]] = []
+    seen: set[tuple[str, str]] = set()
+    with sqlite3.connect(ledger.db_path) as conn:
+        rows = conn.execute(
+            """
+            SELECT symbol, regime, created_at
+            FROM evaluation_entries
+            WHERE kind = 'live_alpha'
+            ORDER BY created_at DESC
+            """,
+        ).fetchall()
+
+    for symbol, regime, created_at in rows:
+        if not _is_recent(created_at, cutoff):
+            continue
+        pair = (str(symbol), str(regime or ""))
+        if pair in seen:
+            continue
+        seen.add(pair)
+        pairs.append(pair)
+    return pairs
 
 
 def _is_recent(created_at: str, cutoff: datetime) -> bool:

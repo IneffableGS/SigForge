@@ -64,7 +64,7 @@ from sigforge.layer6_memory.store import MemoryStore
 
 logger = logging.getLogger(__name__)
 from sigforge.layer7_evolution.alpha.gate import AlphaGate, compute_expected_edge_bps
-from sigforge.layer7_evolution.alpha.decay import AlphaDecayMonitor
+from sigforge.layer7_evolution.alpha.ops_gate import build_alpha_decay_monitor
 from sigforge.layer7_evolution.service import EvolutionService
 from sigforge.layer7_evolution.ledger import EvaluationLedger
 from sigforge.persistence.event_store import SQLiteEventStore
@@ -127,13 +127,7 @@ def _build_alpha_gate(
     settings: SigForgeSettings,
     signal_store: SignalStore | None = None,
 ) -> AlphaGate:
-    decay_monitor = None
-    if signal_store is not None and settings.alpha.enabled:
-        decay_monitor = AlphaDecayMonitor(
-            signal_store,
-            window_days=settings.alpha.decay_window_days,
-            metric=settings.alpha.decay_metric,
-        )
+    decay_monitor = build_alpha_decay_monitor(settings.alpha, signal_store)
     return AlphaGate(settings.alpha, decay_monitor=decay_monitor)
 
 
@@ -655,6 +649,10 @@ class AnalyzeService:
                 self._ops_gate_ft_health_ok()
                 if gate_settings.require_ft_health
                 else None
+            ),
+            decay_monitor=ops_gate.build_alpha_decay_monitor(
+                self._app.settings.alpha,
+                getattr(self._app, "signal_store", None),
             ),
         )
         self._ops_gate_cache = (now, result)

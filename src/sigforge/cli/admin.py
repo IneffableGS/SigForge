@@ -337,6 +337,17 @@ def _freqtrade_health_ok(settings) -> bool | None:
         return None
 
 
+def _ops_gate_decay_monitor(app):
+    if getattr(app, "settings", None) is None:
+        return None
+    from sigforge.layer7_evolution.alpha.ops_gate import build_alpha_decay_monitor
+
+    return build_alpha_decay_monitor(
+        app.settings.alpha,
+        getattr(app, "signal_store", None),
+    )
+
+
 def cmd_ops_gate(args) -> int:
     import sys
     from dataclasses import asdict
@@ -356,6 +367,7 @@ def cmd_ops_gate(args) -> int:
         app.evaluation_ledger,
         app.settings.alpha,
         ft_health_ok=_freqtrade_health_ok(app.settings),
+        decay_monitor=_ops_gate_decay_monitor(app),
     )
     if args.json:
         print(json.dumps(asdict(result), ensure_ascii=False, indent=2))
@@ -404,6 +416,7 @@ def cmd_daily_alpha(args) -> int:
             app.evaluation_ledger,
             app.settings.alpha,
             ft_health_ok=_freqtrade_health_ok(app.settings),
+            decay_monitor=_ops_gate_decay_monitor(app),
         )
         resp = FeishuNotifier().send_text(render_ops_gate_feishu(ops_result))
         if not resp.get("ok"):
@@ -423,6 +436,7 @@ def _doctor_ops_gate_summary() -> dict | None:
             app.evaluation_ledger,
             app.settings.alpha,
             ft_health_ok=_freqtrade_health_ok(app.settings),
+            decay_monitor=_ops_gate_decay_monitor(app),
         )
     except Exception as exc:
         return {"status": "unavailable", "error": str(exc)}
