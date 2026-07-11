@@ -35,7 +35,7 @@ class MarketDataCache:
         max_memory_entries: int = 256,
     ) -> None:
         self._ttl_sec = ttl_sec
-        self._ttl_by_kind = ttl_by_kind or {}
+        self._ttl_by_kind = {k.lower(): float(v) for k, v in (ttl_by_kind or {}).items()}
         self._max_memory_entries = max_memory_entries
         self._memory: OrderedDict[str, tuple[Any, float]] = OrderedDict()
         self._db_path = Path(db_path) if db_path else None
@@ -97,19 +97,67 @@ class MarketDataCache:
                 )
 
     def invalidate(self, kind: DataKind | None = None, symbol: str | None = None) -> None:
-        prefix_parts: list[str] = []
-        if kind:
-            prefix_parts.append(f"{kind}:")
-        if symbol:
-            prefix_parts.append(symbol)
-        prefix = "".join(prefix_parts) if prefix_parts else None
-
-        if prefix:
-            keys = [k for k in self._memory if k.startswith(prefix) or prefix in k]
-            for key in keys:
-                del self._memory[key]
-        else:
+        if kind is None and symbol is None:
             self._memory.clear()
+            if self._db_path:
+                with sqlite3.connect(self._db_path) as conn:
+                    conn.execute("DELETE FROM market_data_cache")
+            return
+
+        keys = [k for k in self._memory if self._matches_invalidate(k, kind, symbol)]
+        for key in keys:
+            del self._memory[key]
+        self._delete_sqlite_matching(kind, symbol)
+
+    def invalidate_topic(self, topic: str) -> None:
+        self._memory.pop(topic, None)
+        if self._db_path:
+            with sqlite3.connect(self._db_path) as conn:
+                conn.execute(
+                    "DELETE FROM market_data_cache WHERE cache_key = ?",
+                    (topic,),
+                )
+
+    @staticmethod
+    def _matches_invalidate(key: str, kind: DataKind | None, symbol: str | None) -> bool:
+        if not key.startswith("crypto:"):
+            return False
+        chunks = key.split(":")
+        if len(chunks) < 3:
+            return False
+        if kind is not None and symbol is not None:
+            return key.startswith(f"crypto:{kind.value}:{symbol}")
+        if kind is not None:
+            return key.startswith(f"crypto:{kind.value}:")
+        if symbol is not None:
+            return chunks[2] == symbol
+        return False
+
+    def _delete_sqlite_matching(self, kind: DataKind | None, symbol: str | None) -> None:
+        if not self._db_path:
+            return
+        with sqlite3.connect(self._db_path) as conn:
+            if kind is not None and symbol is not None:
+                conn.execute(
+                    "DELETE FROM market_data_cache WHERE cache_key LIKE ?",
+                    (f"crypto:{kind.value}:{symbol}%",),
+                )
+            elif kind is not None:
+                conn.execute(
+                    "DELETE FROM market_data_cache WHERE cache_key LIKE ?",
+                    (f"crypto:{kind.value}:%",),
+                )
+            elif symbol is not None:
+                rows = conn.execute(
+                    "SELECT cache_key FROM market_data_cache WHERE cache_key LIKE 'crypto:%'",
+                ).fetchall()
+                for (cache_key,) in rows:
+                    chunks = cache_key.split(":")
+                    if len(chunks) >= 3 and chunks[2] == symbol:
+                        conn.execute(
+                            "DELETE FROM market_data_cache WHERE cache_key = ?",
+                            (cache_key,),
+                        )
 
     def _set_memory(self, key: str, payload: Any, expires_at: float) -> None:
         self._memory[key] = (payload, expires_at)

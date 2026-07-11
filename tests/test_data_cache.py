@@ -37,6 +37,28 @@ def test_ttl_for_falls_back_to_default(tmp_path):
     assert cache.ttl_for(DataKind.MACRO) == 42.0
 
 
+def test_ttl_by_kind_normalizes_case(tmp_path):
+    cache = MarketDataCache(db_path=tmp_path / "c.db", ttl_sec=42.0, ttl_by_kind={"NEWS": 9.0})
+    assert cache.ttl_for(DataKind.NEWS) == 9.0
+
+
+def test_invalidate_by_kind_uses_topic_prefix(tmp_path):
+    cache = MarketDataCache(db_path=tmp_path / "cache.db", ttl_sec=300)
+    social = DataQuery(symbol="BTC/USDT", kind=DataKind.SOCIAL)
+    funding = DataQuery(symbol="BTC/USDT", kind=DataKind.FUNDING)
+    cache.set(social, {"fear_greed_index": 1})
+    cache.set(funding, {"funding_rate": 0.1})
+
+    cache.invalidate(kind=DataKind.SOCIAL)
+
+    assert cache.get(social) is None
+    assert cache.get(funding) == {"funding_rate": 0.1}
+
+    cache2 = MarketDataCache(db_path=tmp_path / "cache.db", ttl_sec=300)
+    assert cache2.get(social) is None
+    assert cache2.get(funding) == {"funding_rate": 0.1}
+
+
 def test_market_data_cache_memory_hit(tmp_path):
     cache = MarketDataCache(db_path=tmp_path / "cache.db", ttl_sec=300)
     query = DataQuery(symbol="ETH/USDT", kind=DataKind.SOCIAL)
