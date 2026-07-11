@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import argparse
+import asyncio
 import json
 from types import SimpleNamespace
 
@@ -110,3 +111,49 @@ def test_daily_alpha_pushes_ops_gate_summary(monkeypatch, tmp_path):
 
     assert code == 0
     assert sent == ["OPS GATE no_go"]
+
+
+def test_doctor_prints_ops_gate_verdict(monkeypatch, capsys):
+    from sigforge.application import connectivity
+    from sigforge.core.config import settings as settings_mod
+    from sigforge.layer7_evolution.alpha import ops_gate
+
+    async def fake_probe_testnet_connectivity(*, symbol, settings):
+        return {
+            "ok": True,
+            "symbol": symbol,
+            "ohlcv_bars": 100,
+            "last_close": 100.0,
+            "funding_rate": 0.0,
+            "open_interest": 1.0,
+            "fear_greed_index": 50,
+        }
+
+    result = OpsGateResult(
+        verdict="go",
+        checks=[OpsCheck("samples", "pass", 50, 50)],
+        reason="all required ops checks passed",
+    )
+    monkeypatch.setattr(settings_mod, "load_sigforge_settings", lambda: SimpleNamespace(alpha=object()))
+    monkeypatch.setattr(connectivity, "probe_testnet_connectivity", fake_probe_testnet_connectivity)
+    monkeypatch.setattr(admin, "analysis_app", _fake_app)
+    monkeypatch.setattr(ops_gate, "evaluate_ops_gate", lambda ledger, alpha, **kwargs: result)
+
+    code = asyncio.run(
+        admin.cmd_doctor(
+            argparse.Namespace(
+                symbol="BTC/USDT",
+                market_data=False,
+                news_feeds=False,
+                secrets=False,
+                layer_health=False,
+                model_health=False,
+                model_health_runtime=False,
+                model_health_embedding=False,
+                json=False,
+            )
+        )
+    )
+
+    assert code == 0
+    assert "ops_gate verdict=go" in capsys.readouterr().out

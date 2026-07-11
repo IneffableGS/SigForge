@@ -11,6 +11,7 @@ $report = [ordered]@{
     date = $stamp
     checks = @()
     sample_progress = $null
+    ops_gate = $null
     gate_ready = $false
     ok = $true
 }
@@ -109,6 +110,24 @@ try {
     Add-Check "B2_alpha_parse" $false "JSON parse failed"
 }
 
+# B4 OpsGate Go/No-Go
+$opsJson = & sig-forge admin ops-gate --json 2>$null | Out-String
+$opsExit = $LASTEXITCODE
+try {
+    $opsStart = $opsJson.IndexOf("{")
+    $opsBody = if ($opsStart -ge 0) { $opsJson.Substring($opsStart) } else { $opsJson }
+    $ops = $opsBody | ConvertFrom-Json
+    $report.ops_gate = $ops
+    $opsOk = ($opsExit -eq 0) -and ($ops.verdict -ne "no_go")
+    $opsDetail = "verdict=$($ops.verdict) reason=$($ops.reason)"
+    if ($ops.verdict -eq "no_go") {
+        $opsDetail += " (early soak may need alpha.ops_gate.force_open=true)"
+    }
+    Add-Check "B4_ops_gate" $opsOk $opsDetail
+} catch {
+    Add-Check "B4_ops_gate" $false "ops-gate JSON parse failed exit=$opsExit"
+}
+
 # B5 pending
 $pendingOk = $healthOut -match "pending_count=0" -or $healthOut -match "pending_count:\s*0"
 Add-Check "B5_pending" $pendingOk "see freqtrade-health above"
@@ -123,6 +142,7 @@ if (-not $report.ok) {
     Write-Host "  powershell -File scripts/p0_ensure_single_ft.ps1 -Fix"
     Write-Host "  powershell -File scripts/p0_cleanup_wrong_bridge.ps1"
     Write-Host "  powershell -File scripts/p0_register_cron_fill_ingest.ps1"
+    Write-Host "  Early soak: set alpha.ops_gate.force_open=true only for intentional testnet/live opens"
     exit 1
 }
 exit 0

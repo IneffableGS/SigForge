@@ -75,6 +75,7 @@ sig-forge admin alpha-report --json
 
 ```powershell
 sig-forge admin alpha-report              # research / signal / paper / live alpha 汇总
+sig-forge admin ops-gate                  # Live Alpha Go/No-Go 门禁；no_go 会软拦 testnet/live 新开仓
 sig-forge admin execution-gap             # FT vs expected fill 明细（p50/p95）
 sig-forge admin alpha-optimize            # 预览 regime 权重调整（需 live_alpha 样本）
 sig-forge admin alpha-optimize --apply    # 写入权重（需 optimizer_dry_run: false）

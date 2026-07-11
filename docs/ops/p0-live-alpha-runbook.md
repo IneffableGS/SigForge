@@ -167,6 +167,15 @@ sig-forge admin fill-ingest
 sig-forge admin alpha-report
 ```
 
+查看统一 Go/No-Go 门禁（样本、soak、execution gap、excess alpha、decay/FT health）：
+
+```powershell
+sig-forge admin ops-gate
+sig-forge admin ops-gate --json
+```
+
+`no_go` 会让 `scripts/p0_daily_check.ps1` 失败；早期 soak 如需有意开 testnet/live 新仓，可临时设置 `alpha.ops_gate.force_open: true`，但 verdict 仍保持 `no_go` 供飞书和 doctor 观察。
+
 查看样本门槛：
 
 ```powershell

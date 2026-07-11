@@ -1,7 +1,7 @@
 # SigForge Live Alpha / 执行保真运营闭环设计（方案 2）
 
 **日期:** 2026-07-11  
-**状态:** 待用户审阅规格文件  
+**状态:** 已实现  
 **前置:** P0 Live Alpha 主链路与 runbook 已落地；纸交易 UX（paper_alpha）已落地  
 **用户确认:** 范围 B（自动 Go/No-Go）+ 报告与软拦截 B + 每日飞书摘要 B + 统一 `OpsGate` 模块方案 2
 

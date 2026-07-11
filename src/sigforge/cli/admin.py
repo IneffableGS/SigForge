@@ -412,6 +412,31 @@ def cmd_daily_alpha(args) -> int:
     return 0
 
 
+def _doctor_ops_gate_summary() -> dict | None:
+    from sigforge.layer7_evolution.alpha.ops_gate import evaluate_ops_gate
+
+    try:
+        app = analysis_app()
+        if app.evaluation_ledger is None or app.settings is None:
+            return None
+        result = evaluate_ops_gate(
+            app.evaluation_ledger,
+            app.settings.alpha,
+            ft_health_ok=_freqtrade_health_ok(app.settings),
+        )
+    except Exception as exc:
+        return {"status": "unavailable", "error": str(exc)}
+    return {
+        "status": "ok",
+        "verdict": result.verdict,
+        "reason": result.reason,
+        "live_count": result.live_count,
+        "soak_days": result.soak_days,
+        "p50_gap_bps": result.p50_gap_bps,
+        "excess_mean_bps": result.excess_mean_bps,
+    }
+
+
 def cmd_execution_gap(args) -> int:
     from sigforge.layer7_evolution.alpha.execution_gap import (
         build_execution_gap_report,
@@ -607,6 +632,24 @@ def print_layer_health_block(lh: dict) -> None:
         print(f"  blocked_at={blocked}")
 
 
+def print_ops_gate_doctor_line(ops: dict) -> None:
+    if ops.get("status") != "ok":
+        print(f"ops_gate unavailable: {ops.get('error', 'unknown')}")
+        return
+    metrics = [f"live_count={ops.get('live_count')}"]
+    if ops.get("soak_days") is not None:
+        metrics.append(f"soak_days={ops['soak_days']:.1f}")
+    if ops.get("p50_gap_bps") is not None:
+        metrics.append(f"p50_gap_bps={ops['p50_gap_bps']:.2f}")
+    if ops.get("excess_mean_bps") is not None:
+        metrics.append(f"excess_mean_bps={ops['excess_mean_bps']:.2f}")
+    print(
+        f"ops_gate verdict={ops.get('verdict')} "
+        f"reason={ops.get('reason')} "
+        + " ".join(metrics)
+    )
+
+
 async def cmd_doctor(args) -> int:
     from sigforge.application.connectivity import probe_mainnet_market_data, probe_testnet_connectivity
     from sigforge.application.secrets_status import build_secrets_report
@@ -720,6 +763,9 @@ async def cmd_doctor(args) -> int:
     if getattr(args, "secrets", False):
         report["secrets"] = build_secrets_report(settings=settings)
 
+    if ops_gate_summary := _doctor_ops_gate_summary():
+        report["ops_gate"] = ops_gate_summary
+
     if args.json:
         print(json.dumps(report, ensure_ascii=False, indent=2))
     else:
@@ -732,10 +778,14 @@ async def cmd_doctor(args) -> int:
                     print_model_health_block(mh)
                 if sec := report.get("secrets"):
                     _print_secrets_block(sec)
+                if ops := report.get("ops_gate"):
+                    print_ops_gate_doctor_line(ops)
             else:
                 print(f"FAIL: {report.get('error')}")
                 if sec := report.get("secrets"):
                     _print_secrets_block(sec)
+                if ops := report.get("ops_gate"):
+                    print_ops_gate_doctor_line(ops)
                 return 1
         else:
             if market_data:
@@ -789,6 +839,8 @@ async def cmd_doctor(args) -> int:
                 print_layer_health_block(lh)
             if sec := report.get("secrets"):
                 _print_secrets_block(sec)
+            if ops := report.get("ops_gate"):
+                print_ops_gate_doctor_line(ops)
     return 0 if ok else 1
 
 
