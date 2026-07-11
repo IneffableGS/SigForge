@@ -460,6 +460,12 @@ class AskSettings(BaseModel):
     max_context_chars: int = Field(default=4000, ge=500, le=20000)
 
 
+class WorkflowSettings(BaseModel):
+    """YAML DAG workflows — dual-track with analyze/trade (relative to config/)."""
+
+    dir: str = "workflows"
+
+
 class FactorLabSettings(BaseModel):
     db_path: str = "factor_panel.db"
     default_timeframe: str = "1h"
@@ -508,6 +514,7 @@ class SigForgeSettings(BaseModel):
     analysis: AnalysisSettings = Field(default_factory=AnalysisSettings)
     research: ResearchSettings = Field(default_factory=ResearchSettings)
     ask: AskSettings = Field(default_factory=AskSettings)
+    workflow: WorkflowSettings = Field(default_factory=WorkflowSettings)
     news_search: NewsSearchSettings = Field(default_factory=NewsSearchSettings)
 
 

@@ -190,6 +190,10 @@ ask:
   enable_llm: false
   max_context_chars: 4000
 
+# Dual-track YAML DAGs (sig-forge workflow) — relative to config/
+workflow:
+  dir: workflows
+
 # Independent live web search (Gemini grounding) — sig-forge news
 news_search:
   enabled: true

@@ -1,0 +1,34 @@
+name: analyze
+version: 1
+description: Dual-track mirror of AnalyzeService (no live execution)
+inputs:
+  symbol: BTC/USDT
+  timeframe: 1h
+nodes:
+  fetch_snapshot:
+    type: fetch_snapshot
+    params:
+      ohlcv_limit: 100
+  forecast:
+    type: forecast
+    needs: [fetch_snapshot]
+  scenario:
+    type: scenario
+    needs: [fetch_snapshot]
+    enabled: true
+  research:
+    type: research
+    needs: [fetch_snapshot]
+  council:
+    type: council
+    needs: [forecast, research, scenario]
+  alpha_gate:
+    type: alpha_gate
+    needs: [council]
+    params:
+      on_reject: stop
+  bridge_paper:
+    type: bridge_paper
+    needs: [alpha_gate]
+    params:
+      mode: shadow
