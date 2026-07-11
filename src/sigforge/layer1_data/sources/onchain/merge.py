@@ -18,14 +18,21 @@ class OnChainSource(Protocol):
     async def fetch(self, query: DataQuery) -> dict: ...
 
 
+def _is_cryptoquant_source(source: str | None) -> bool:
+    return bool(source) and "cryptoquant" in source
+
+
 def merge_onchain(parts: list[dict]) -> dict:
     merged: dict[str, Any] = {"status": "partial", "source": "free_onchain_stack"}
+    netflow_source: str | None = None
     for part in parts:
         for key, val in part.items():
             if key in {"status", "source", "reason", "errors", "skipped"}:
                 continue
             if val is not None and merged.get(key) is None:
                 merged[key] = val
+                if key == "exchange_netflow_proxy":
+                    netflow_source = part.get("source")
     sources = [p.get("source", "") for p in parts if p.get("source")]
     merged["source"] = "+".join(sources) if sources else "free_onchain_stack"
     if merged.get("exchange_netflow_proxy") is not None or merged.get("btc_dominance_pct") is not None:
@@ -37,6 +44,19 @@ def merge_onchain(parts: list[dict]) -> dict:
     netflow = merged.get("exchange_netflow_proxy")
     if netflow is not None and not merged.get("whale_activity"):
         merged["whale_activity"] = whale_from_netflow(float(netflow))
+
+    # Netflow quality: cryptoquant = true source; any other proxy → degraded.
+    if netflow is not None and netflow_source:
+        merged["netflow_source"] = netflow_source
+        if _is_cryptoquant_source(netflow_source):
+            merged["netflow_quality"] = "cryptoquant"
+        else:
+            merged["netflow_quality"] = "proxy"
+            merged["status"] = "degraded"
+    else:
+        merged.setdefault("netflow_quality", "unavailable")
+        if merged.get("netflow_source") is None:
+            merged["netflow_source"] = None
     return merged
 
 

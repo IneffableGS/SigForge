@@ -85,6 +85,7 @@ class CryptoQuantOnChainSource:
             "exchange_netflow_proxy": netflow,
             "exchange_balance_change_24h_usd": netflow,
             "whale_activity": whale_from_netflow(netflow),
+            "netflow_quality": "cryptoquant",
             "cryptoquant_exchange": self._exchange,
             "cryptoquant_asset": cq_asset,
             "source": self.source_id,

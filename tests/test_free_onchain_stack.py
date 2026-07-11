@@ -100,3 +100,50 @@ def test_build_onchain_sources_from_config():
         etherscan_api_key="",
     )
     assert len(sources) == 2
+
+
+def test_merge_without_cryptoquant_sets_degraded_proxy():
+    merged = merge_onchain(
+        [
+            {
+                "status": "partial",
+                "btc_dominance_pct": 55.0,
+                "exchange_netflow_proxy": None,
+                "netflow_quality": "unavailable",
+                "source": "derived_onchain",
+            },
+            {
+                "status": "available",
+                "exchange_netflow_proxy": 100.0,
+                "source": "mempool_btc_onchain",
+            },
+        ]
+    )
+    assert merged["exchange_netflow_proxy"] == 100.0
+    assert merged["status"] == "degraded"
+    assert merged["netflow_source"] == "mempool_btc_onchain"
+    assert merged["netflow_quality"] == "proxy"
+    assert "cryptoquant" not in merged["netflow_source"]
+
+
+def test_merge_with_cryptoquant_source_tag():
+    merged = merge_onchain(
+        [
+            {
+                "status": "partial",
+                "btc_dominance_pct": 54.0,
+                "netflow_quality": "unavailable",
+                "source": "derived_onchain",
+            },
+            {
+                "status": "available",
+                "exchange_netflow_proxy": 2500.0,
+                "source": "cryptoquant_onchain",
+            },
+        ]
+    )
+    assert merged["exchange_netflow_proxy"] == 2500.0
+    assert "cryptoquant" in merged["source"]
+    assert merged["netflow_source"] == "cryptoquant_onchain"
+    assert merged["netflow_quality"] == "cryptoquant"
+    assert merged["status"] == "available"

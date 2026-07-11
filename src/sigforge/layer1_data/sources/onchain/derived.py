@@ -20,7 +20,9 @@ class DerivedOnChainSource:
             "status": "partial",
             "btc_dominance_pct": btc_dom,
             "exchange_balance_change_24h_usd": None,
+            # No invented netflow — consumers must see unavailable vs cryptoquant.
             "exchange_netflow_proxy": None,
+            "netflow_quality": "unavailable",
             "whale_activity": "neutral",
             "source": self.source_id,
         }

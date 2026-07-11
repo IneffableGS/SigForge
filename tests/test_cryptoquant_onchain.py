@@ -83,3 +83,6 @@ async def test_stack_merges_cryptoquant_netflow(monkeypatch):
     result = await stack.fetch(DataQuery(symbol="BTC/USDT", kind=DataKind.ONCHAIN))
     assert result["btc_dominance_pct"] == 54.5
     assert result["exchange_netflow_proxy"] == 1000.0
+    assert result["netflow_source"] == "cryptoquant_onchain"
+    assert result["netflow_quality"] == "cryptoquant"
+    assert result["status"] == "available"
