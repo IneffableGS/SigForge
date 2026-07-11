@@ -1,7 +1,7 @@
 # SigForge L1 Crypto 数据加深设计（方案 2：A→B→C）
 
 **日期:** 2026-07-12  
-**状态:** 待用户审阅规格文件  
+**状态:** 已实现  
 **前置:** DataHub / DerivativesStack / free onchain / DefiLlama 已落地；五线 ①纸交易 ②OpsGate 已完成  
 **用户确认:** 范围 A+B+C；顺序 A→B→C；无 Key 也要有降级信号（B）；方案 2（分层加深，不做 Factor Lab 门禁）
 

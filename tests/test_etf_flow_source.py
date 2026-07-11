@@ -101,3 +101,20 @@ def test_production_registry_not_static_etf():
     source = hub._sources[DataKind.DERIVATIVES]  # noqa: SLF001
     assert source.source_id == "derivatives_stack"
     assert not isinstance(source, StaticDerivativesSource)
+
+
+def test_data_providers_status_includes_etf_flow():
+    from sigforge.layer1_data.sources.registry import data_providers_status
+
+    status = data_providers_status(
+        SigForgeSettings(
+            data_providers=DataProvidersSettings(
+                derivatives_extra_enabled=True,
+                etf_flow=EtfFlowSettings(enabled=True, provider="auto", url=""),
+            )
+        )
+    )
+    assert "etf_flow" in status
+    assert status["etf_flow"]["status"] == "enabled_no_url"
+    assert "coinglass" in status
+    assert "cryptoquant" in status

@@ -92,12 +92,40 @@ def data_providers_status(
 
     onchain_providers = list(dp.onchain.providers)
     cq_in_stack = "cryptoquant" in onchain_providers
+    etf = dp.etf_flow
+    etf_enabled = etf.enabled and etf.provider != "disabled" and dp.derivatives_extra_enabled
+    etf_url_configured = bool((etf.url or "").strip())
+    if not etf_enabled:
+        etf_row: dict[str, bool | str] = {
+            "enabled": False,
+            "configured": etf_url_configured,
+            "active": False,
+            "status": "disabled",
+            "provider": etf.provider,
+        }
+    elif not etf_url_configured:
+        etf_row = {
+            "enabled": True,
+            "configured": False,
+            "active": False,
+            "status": "enabled_no_url",
+            "provider": etf.provider,
+        }
+    else:
+        etf_row = {
+            "enabled": True,
+            "configured": True,
+            "active": True,
+            "status": "active",
+            "provider": etf.provider,
+        }
     return {
         "coinglass": _row(
             dp.coinglass_enabled and dp.derivatives_extra_enabled,
             cg_env,
             dp.coinglass_enabled and dp.derivatives_extra_enabled and bool(cg_env),
         ),
+        "etf_flow": etf_row,
         "cryptoquant": _row(cq_in_stack, cq_env, cq_in_stack and bool(cq_env)),
         "fred": _row(dp.fred_enabled, fred_env, bool(fred_env) if dp.fred_enabled else False),
         "onchain_stack": {
