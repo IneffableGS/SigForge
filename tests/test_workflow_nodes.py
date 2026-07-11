@@ -1,10 +1,15 @@
 from __future__ import annotations
 
+from datetime import datetime, timezone
+from decimal import Decimal
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
+from sigforge.contracts.intent import EntrySpec, ExitSpec, IntentType, TradeIntent
+from sigforge.layer5_execution.bridge.schema import EngineTarget, FillEngine, IntentStatus
+from sigforge.layer5_execution.bridge.store import SignalBridge
 from sigforge.layer7_evolution.alpha.gate import AlphaGateResult
 from sigforge.workflow.context import WorkflowContext
 from sigforge.workflow.engine import WorkflowEngine
@@ -15,6 +20,30 @@ from sigforge.workflow.nodes import build_default_registry
 from sigforge.workflow.nodes import council as council_node
 from sigforge.workflow.nodes import fetch as fetch_node
 from sigforge.workflow.registry import NodeRegistry
+
+
+def _trade_intent(**overrides):
+    base = dict(
+        intent_id="intent-1",
+        symbol="BTC/USDT",
+        intent_type=IntentType.OPEN_LONG,
+        confidence=0.72,
+        entry=EntrySpec(
+            type="market",
+            price=Decimal("49950"),
+            size_pct_equity=Decimal("0.05"),
+        ),
+        exit=ExitSpec(
+            stop_loss_pct=Decimal("0.02"),
+            take_profit_pct=Decimal("0.06"),
+        ),
+        valid_until=datetime(2030, 1, 1, tzinfo=timezone.utc),
+        agent_votes={"pm": {"bias": "long"}},
+        dissent=[],
+        thesis_summary="paper bridge test",
+    )
+    base.update(overrides)
+    return TradeIntent(**base)
 
 
 @pytest.mark.asyncio
@@ -82,6 +111,88 @@ async def test_bridge_paper_writes_artifact(tmp_path):
     assert path.is_dir()
     assert out["mode"] == "shadow"
     assert ctx.bridge_ref is not None
+
+
+@pytest.mark.asyncio
+async def test_bridge_paper_auto_confirms_to_paper_fill_and_artifact(tmp_path):
+    app = SimpleNamespace(
+        data_dir=tmp_path,
+        settings=SimpleNamespace(
+            execution=SimpleNamespace(
+                freqtrade=SimpleNamespace(signal_bridge="signals.db"),
+            ),
+        ),
+    )
+    ctx = WorkflowContext(
+        symbol="BTC/USDT",
+        timeframe="1h",
+        app=app,
+        trace_id="paper-trace",
+        intent=_trade_intent(),
+        gate_result=AlphaGateResult(allowed=True, reason="", expected_edge_bps=11.5),
+        snapshot=SimpleNamespace(ohlcv=[SimpleNamespace(close=50000.0)]),
+        decision_state={"regime": "bull"},
+    )
+
+    out = await bridge_paper_node.run(ctx, {"mode": "paper", "auto_confirm": True})
+
+    bridge = SignalBridge(tmp_path / "signals.db")
+    fills = bridge.list_fills(trace_id="paper-trace")
+    assert len(fills) == 1
+    assert fills[0]["engine"] == FillEngine.PAPER
+    assert fills[0]["fill_price"] == 50000.0
+    intent = bridge.get_intent(out["execution"]["intent_id"])
+    assert intent is not None
+    assert intent["engine_target"] == EngineTarget.PAPER
+    assert intent["status"] == IntentStatus.CONSUMED
+    assert intent["metadata"]["signal_price"] == 50000.0
+    assert (tmp_path / "workflow_artifacts").is_dir()
+    assert ctx.bridge_ref == out
+
+
+@pytest.mark.asyncio
+async def test_bridge_paper_shadow_records_shadow_intent_without_fill(tmp_path):
+    bridge = SignalBridge(tmp_path / "existing_bridge.db")
+    app = SimpleNamespace(data_dir=tmp_path, signal_bridge=bridge)
+    ctx = WorkflowContext(
+        symbol="BTC/USDT",
+        app=app,
+        trace_id="shadow-trace",
+        intent=_trade_intent(),
+        gate_result=AlphaGateResult(allowed=True, reason="", expected_edge_bps=7.25),
+        snapshot=SimpleNamespace(ohlcv=[SimpleNamespace(close=50100.0)]),
+        decision_state={"regime": "range"},
+    )
+
+    out = await bridge_paper_node.run(ctx, {"mode": "shadow"})
+
+    assert bridge.list_fills(trace_id="shadow-trace") == []
+    intent = bridge.get_intent(out["execution"]["intent_id"])
+    assert intent is not None
+    assert intent["engine_target"] == EngineTarget.SHADOW
+    assert intent["status"] == IntentStatus.SHADOW
+    assert intent["metadata"]["signal_price"] == 50100.0
+    assert out["mode"] == "shadow"
+    assert ctx.bridge_ref == out
+
+
+@pytest.mark.asyncio
+async def test_bridge_paper_gate_rejected_skips_bridge_and_artifact(tmp_path):
+    bridge = SignalBridge(tmp_path / "signals.db")
+    ctx = WorkflowContext(
+        symbol="BTC/USDT",
+        app=SimpleNamespace(data_dir=tmp_path, signal_bridge=bridge),
+        trace_id="reject-trace",
+        intent=_trade_intent(),
+        gate_result=AlphaGateResult(allowed=False, reason="low_edge", expected_edge_bps=0.5),
+    )
+
+    out = await bridge_paper_node.run(ctx, {"mode": "paper"})
+
+    assert out == {"skipped": True, "reason": "gate_rejected", "mode": "paper"}
+    assert bridge.list_pending() == []
+    assert bridge.list_fills(trace_id="reject-trace") == []
+    assert not (tmp_path / "workflow_artifacts").exists()
 
 
 @pytest.mark.asyncio

@@ -31,4 +31,4 @@ nodes:
     type: bridge_paper
     needs: [alpha_gate]
     params:
-      mode: shadow
+      mode: paper
