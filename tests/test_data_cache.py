@@ -4,11 +4,37 @@ import pytest
 
 from sigforge.layer1_data.cache import MarketDataCache, cache_key
 from sigforge.layer1_data.models import DataKind, DataQuery, OHLCVBar
+from sigforge.layer1_data.topics import make_topic
 
 
-def test_cache_key_includes_kind_symbol_timeframe():
+def test_cache_key_uses_topic_format():
     query = DataQuery(symbol="BTC/USDT", kind=DataKind.OHLCV, timeframe="1h", limit=50)
-    assert cache_key(query) == "ohlcv:BTC/USDT:1h:50"
+    assert cache_key(query) == make_topic(query)
+    assert cache_key(query) == "crypto:ohlcv:BTC/USDT:1h:50"
+
+
+def test_per_kind_ttl_expires_independently(monkeypatch, tmp_path):
+    ttl_by_kind = {"social": 1.0, "funding": 100.0}
+    cache = MarketDataCache(
+        db_path=tmp_path / "cache.db",
+        ttl_sec=60.0,
+        ttl_by_kind=ttl_by_kind,
+    )
+    social = DataQuery(symbol="BTC/USDT", kind=DataKind.SOCIAL)
+    funding = DataQuery(symbol="BTC/USDT", kind=DataKind.FUNDING)
+    now = 1_000_000.0
+    monkeypatch.setattr("sigforge.layer1_data.cache.time.time", lambda: now)
+    cache.set(social, {"fear_greed_index": 1})
+    cache.set(funding, {"funding_rate": 0.1})
+    monkeypatch.setattr("sigforge.layer1_data.cache.time.time", lambda: now + 2.0)
+    assert cache.get(social) is None
+    assert cache.get(funding) == {"funding_rate": 0.1}
+
+
+def test_ttl_for_falls_back_to_default(tmp_path):
+    cache = MarketDataCache(db_path=tmp_path / "c.db", ttl_sec=42.0, ttl_by_kind={"news": 9.0})
+    assert cache.ttl_for(DataKind.NEWS) == 9.0
+    assert cache.ttl_for(DataKind.MACRO) == 42.0
 
 
 def test_market_data_cache_memory_hit(tmp_path):

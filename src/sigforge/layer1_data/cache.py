@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import Any
 
 from sigforge.layer1_data.models import DataKind, DataQuery
+from sigforge.layer1_data.topics import make_topic
 
 _CACHE_SCHEMA = """
 CREATE TABLE IF NOT EXISTS market_data_cache (
@@ -20,8 +21,7 @@ CREATE INDEX IF NOT EXISTS idx_market_data_cache_expires ON market_data_cache(ex
 
 
 def cache_key(query: DataQuery) -> str:
-    tf = query.timeframe or ""
-    return f"{query.kind}:{query.symbol}:{tf}:{query.limit}"
+    return make_topic(query)
 
 
 class MarketDataCache:
@@ -31,9 +31,11 @@ class MarketDataCache:
         self,
         db_path: str | Path | None = None,
         ttl_sec: float = 60.0,
+        ttl_by_kind: dict[str, float] | None = None,
         max_memory_entries: int = 256,
     ) -> None:
         self._ttl_sec = ttl_sec
+        self._ttl_by_kind = ttl_by_kind or {}
         self._max_memory_entries = max_memory_entries
         self._memory: OrderedDict[str, tuple[Any, float]] = OrderedDict()
         self._db_path = Path(db_path) if db_path else None
@@ -42,16 +44,21 @@ class MarketDataCache:
             with sqlite3.connect(self._db_path) as conn:
                 conn.executescript(_CACHE_SCHEMA)
 
+    def ttl_for(self, kind: DataKind) -> float:
+        return self._ttl_by_kind.get(kind.value, self._ttl_sec)
+
     def get(self, query: DataQuery) -> Any | None:
-        key = cache_key(query)
+        return self.get_by_topic(cache_key(query))
+
+    def get_by_topic(self, topic: str) -> Any | None:
         now = time.time()
 
-        if key in self._memory:
-            payload, expires_at = self._memory[key]
+        if topic in self._memory:
+            payload, expires_at = self._memory[topic]
             if expires_at > now:
-                self._memory.move_to_end(key)
+                self._memory.move_to_end(topic)
                 return payload
-            del self._memory[key]
+            del self._memory[topic]
 
         if not self._db_path:
             return None
@@ -59,7 +66,7 @@ class MarketDataCache:
         with sqlite3.connect(self._db_path) as conn:
             row = conn.execute(
                 "SELECT payload, expires_at FROM market_data_cache WHERE cache_key = ?",
-                (key,),
+                (topic,),
             ).fetchone()
         if not row:
             return None
@@ -67,13 +74,15 @@ class MarketDataCache:
         if expires_at <= now:
             return None
         payload = json.loads(payload_raw)
-        self._set_memory(key, payload, expires_at)
+        self._set_memory(topic, payload, expires_at)
         return payload
 
     def set(self, query: DataQuery, payload: Any) -> None:
-        key = cache_key(query)
-        expires_at = time.time() + self._ttl_sec
-        self._set_memory(key, payload, expires_at)
+        self.set_by_topic(cache_key(query), payload, kind=query.kind)
+
+    def set_by_topic(self, topic: str, payload: Any, *, kind: DataKind) -> None:
+        expires_at = time.time() + self.ttl_for(kind)
+        self._set_memory(topic, payload, expires_at)
         if self._db_path:
             with sqlite3.connect(self._db_path) as conn:
                 conn.execute(
@@ -84,7 +93,7 @@ class MarketDataCache:
                         payload = excluded.payload,
                         expires_at = excluded.expires_at
                     """,
-                    (key, json.dumps(payload), expires_at),
+                    (topic, json.dumps(payload), expires_at),
                 )
 
     def invalidate(self, kind: DataKind | None = None, symbol: str | None = None) -> None:
