@@ -1,3 +1,5 @@
+import asyncio
+
 import pytest
 
 from sigforge.core.event_bus.inprocess import InProcessEventBus
@@ -9,6 +11,19 @@ from sigforge.layer1_data.sources.news import StaticNewsSource
 from sigforge.layer1_data.sources.ohlcv import StaticOHLCVSource
 from sigforge.layer1_data.sources.open_interest import StaticOpenInterestSource
 from sigforge.layer1_data.sources.social import StaticSocialSource
+
+
+class CountingSocialSource:
+    source_id = "counting_social"
+    data_kind = DataKind.SOCIAL
+
+    def __init__(self) -> None:
+        self.calls = 0
+
+    async def fetch(self, query: DataQuery):
+        self.calls += 1
+        await asyncio.sleep(0.05)
+        return {"fear_greed_index": 7}
 
 
 @pytest.fixture
@@ -56,6 +71,21 @@ async def test_fetch_kind_uses_cache(hub_with_static_sources):
     assert payload1 == payload2
     assert meta1["cache_hit"] is False
     assert meta2["cache_hit"] is True
+
+
+@pytest.mark.asyncio
+async def test_fetch_kind_coalesces_inflight_requests():
+    hub = MarketDataHub()
+    src = CountingSocialSource()
+    hub.register(src)
+    q = DataQuery(symbol="BTC/USDT", kind=DataKind.SOCIAL)
+    (p1, m1), (p2, m2) = await asyncio.gather(hub.fetch_kind(q), hub.fetch_kind(q))
+    assert p1 == p2
+    assert p1["fear_greed_index"] == 7
+    assert src.calls == 1
+    assert sorted([m1["coalesced"], m2["coalesced"]]) == [False, True]
+    assert m1["topic"].startswith("crypto:social:")
+    assert "ttl_sec" in m1
 
 
 @pytest.mark.asyncio

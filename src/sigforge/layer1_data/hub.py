@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import inspect
 import time
 from typing import TYPE_CHECKING
 
@@ -7,6 +8,7 @@ from sigforge.core.events.base import Event
 from sigforge.core.events.catalog import EventType
 from sigforge.core.observability.trace import new_trace_id
 from sigforge.layer1_data.cache import MarketDataCache
+from sigforge.layer1_data.coalesce import InFlightCoalescer
 from sigforge.layer1_data.models import (
     DataKind,
     DataQuery,
@@ -15,9 +17,11 @@ from sigforge.layer1_data.models import (
     OHLCVBar,
     SnapshotQuery,
 )
+from sigforge.layer1_data.producer import SourceProducer
 from sigforge.layer1_data.quality import assess_data_quality
 from sigforge.layer1_data.sources.fallback import FallbackDataSource
 from sigforge.layer1_data.sources.base import DataSource
+from sigforge.layer1_data.topics import make_topic
 
 if TYPE_CHECKING:
     from sigforge.core.event_bus.protocol import EventBus
@@ -32,31 +36,61 @@ class MarketDataHub:
         bus: EventBus | None = None,
     ) -> None:
         self._sources: dict[DataKind, DataSource] = {}
+        self._producers: dict[DataKind, SourceProducer] = {}
         self._cache = cache or MarketDataCache()
         self._bus = bus
+        self._coalescer = InFlightCoalescer()
+        self._subscribers: dict[str, list] = {}
 
     def register(self, source: DataSource) -> None:
         self._sources[source.data_kind] = source
+        self._producers[source.data_kind] = SourceProducer(source)
 
     async def fetch_kind(self, query: DataQuery) -> tuple[object, dict]:
         """Fetch a single data kind with cache metadata."""
         started = time.perf_counter()
-        cached = self._cache.get(query)
+        topic = make_topic(query)
+        ttl_sec = self._cache.ttl_for(query.kind)
+        cached = self._cache.get_by_topic(topic)
         if cached is not None:
             latency_ms = (time.perf_counter() - started) * 1000
-            return cached, {"cache_hit": True, "latency_ms": latency_ms, "source": "cache"}
+            return cached, {
+                "cache_hit": True,
+                "coalesced": False,
+                "latency_ms": latency_ms,
+                "source": "cache",
+                "topic": topic,
+                "ttl_sec": ttl_sec,
+            }
 
         source = self._sources.get(query.kind)
-        if source is None:
+        producer = self._producers.get(query.kind)
+        if source is None or producer is None:
             raise KeyError(f"No DataSource registered for kind={query.kind}")
 
-        payload = await source.fetch(query)
-        self._cache.set(query, payload)
+        async def _refresh() -> object:
+            refreshed = await producer.refresh([topic])
+            payload = refreshed[topic]
+            self._cache.set(query, payload)
+            source_name = source.source_id
+            if isinstance(source, FallbackDataSource):
+                source_name = source.last_source_id or source.source_id
+            await self.publish(topic, payload, meta={"source": source_name})
+            return payload
+
+        payload, coalesced = await self._coalescer.do_with_meta(topic, _refresh)
         latency_ms = (time.perf_counter() - started) * 1000
         source_name = source.source_id
         if isinstance(source, FallbackDataSource):
             source_name = source.last_source_id or source.source_id
-        meta = {"cache_hit": False, "latency_ms": latency_ms, "source": source_name}
+        meta = {
+            "cache_hit": False,
+            "coalesced": coalesced,
+            "latency_ms": latency_ms,
+            "source": source_name,
+            "topic": topic,
+            "ttl_sec": ttl_sec,
+        }
         if isinstance(source, FallbackDataSource):
             meta["primary_source"] = source.primary_source_id
             if source_name != source.primary_source_id or source.last_errors:
@@ -64,6 +98,16 @@ class MarketDataHub:
             if source.last_errors:
                 meta["fallback_errors"] = source.last_errors
         return payload, meta
+
+    async def publish(self, topic: str, payload: object, meta: dict | None = None) -> None:
+        callbacks = list(self._subscribers.get(topic, []))
+        for callback in callbacks:
+            try:
+                result = callback(topic, payload, meta)
+                if inspect.isawaitable(result):
+                    await result
+            except Exception:  # noqa: BLE001
+                continue
 
     async def get_snapshot(
         self,
