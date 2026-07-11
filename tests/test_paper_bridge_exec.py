@@ -1,6 +1,7 @@
 from sigforge.layer5_execution.bridge.paper_exec import execute_paper_intent
 from sigforge.layer5_execution.bridge.schema import EngineTarget, FillEngine, IntentStatus
 from sigforge.layer5_execution.bridge.store import SignalBridge
+from sigforge.layer7_evolution.ledger import EvaluationLedger
 
 
 def _intent_payload() -> dict:
@@ -68,3 +69,23 @@ def test_execute_paper_auto_confirm_false_no_fill(tmp_path):
     assert intent["status"] == IntentStatus.PENDING
 
     assert bridge.list_fills() == []
+
+
+def test_execute_paper_auto_ingests_when_ledger_provided(tmp_path):
+    bridge = SignalBridge(tmp_path / "signals.db")
+    ledger = EvaluationLedger(tmp_path / "ledger.db")
+
+    result = execute_paper_intent(
+        bridge,
+        intent_payload=_intent_payload(),
+        fill_price=50_010.0,
+        amount=0.01,
+        auto_confirm=True,
+        evaluation_ledger=ledger,
+    )
+
+    assert result["status"] == "filled"
+    assert bridge.list_fills(uningested=True) == []
+    kinds = [row["kind"] for row in ledger.by_trace("tr-paper")]
+    assert "paper_alpha" in kinds
+    assert "execution_gap" in kinds

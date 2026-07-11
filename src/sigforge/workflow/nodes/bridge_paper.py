@@ -125,6 +125,7 @@ def _intent_payload(ctx: WorkflowContext) -> dict[str, Any]:
     metadata.setdefault("agent_votes", payload.get("agent_votes", {}))
     metadata.setdefault("thesis_summary", payload.get("thesis_summary", ""))
     metadata.setdefault("signal_price", signal_price)
+    metadata.setdefault("expected_price", signal_price)
 
     gate = ctx.gate_result
     expected_edge = _float_value(
@@ -198,6 +199,7 @@ async def run(ctx: WorkflowContext, params: dict[str, Any]) -> dict[str, Any]:
             fill_price=fill_price,
             amount=float(intent_payload["size_pct_equity"]),
             auto_confirm=bool(params.get("auto_confirm", True)),
+            evaluation_ledger=getattr(ctx.app, "evaluation_ledger", None),
         )
     else:
         execution = _insert_shadow_intent(bridge, intent_payload)

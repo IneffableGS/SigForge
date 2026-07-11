@@ -4,6 +4,7 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from decimal import Decimal
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from sigforge.audit.logger import AuditLogger
 from sigforge.contracts.execution import OrderResult, PendingApproval, RiskContext
@@ -21,6 +22,9 @@ from sigforge.layer5_execution.risk.limits import RiskLimits
 from sigforge.layer5_execution.risk.routing import requires_approval
 from sigforge.layer5_execution.store import ExecutionStore
 from sigforge.persistence.repository import Repository
+
+if TYPE_CHECKING:
+    from sigforge.layer7_evolution.ledger import EvaluationLedger
 
 
 @dataclass
@@ -51,6 +55,7 @@ class ExecutionPipeline:
         data_dir: str | Path = "data",
         whitelist_enabled: bool = False,
         whitelist_path: str | Path | None = None,
+        evaluation_ledger: EvaluationLedger | None = None,
     ) -> None:
         self.exchange = exchange
         self.repo = repository
@@ -62,6 +67,7 @@ class ExecutionPipeline:
         self.data_dir = Path(data_dir)
         self.whitelist_enabled = whitelist_enabled
         self.whitelist_path = Path(whitelist_path) if whitelist_path else self.data_dir / "freqtrade_whitelist.json"
+        self.evaluation_ledger = evaluation_ledger
         self.store = ExecutionStore(repository, approval_timeout_sec=limits.approval_timeout_sec)
         self.risk_engine = RiskEngine(
             limits,
@@ -360,6 +366,15 @@ class ExecutionPipeline:
                 "expected_price": signal_price,
             },
         )
+        self.signal_bridge.consume(signal_intent_id)
+        if self.evaluation_ledger is not None:
+            from sigforge.layer5_execution.bridge.fill_ingest import FillIngestService
+
+            FillIngestService(
+                self.signal_bridge,
+                self.evaluation_ledger,
+                repository=self.repo,
+            ).ingest_pending()
 
     def _after_execution(
         self,

@@ -86,7 +86,7 @@ def register_admin_parsers(parent, *, legacy: bool = False) -> None:
         alpha_optimize.add_argument("--apply", action="store_true", help="Write weights (requires optimizer_dry_run=false)")
         alpha_optimize.add_argument("--json", action="store_true")
 
-    fill_ingest = _add("fill-ingest", help=f"{prefix}Ingest Freqtrade bridge fills into ledger")
+    fill_ingest = _add("fill-ingest", help=f"{prefix}Ingest SignalBridge fills into ledger")
     if fill_ingest is not None:
         fill_ingest.add_argument("--paper", action="store_true")
         fill_ingest.add_argument("--json", action="store_true")
@@ -403,7 +403,7 @@ async def cmd_fill_ingest(args) -> int:
     app = build_app(mode, with_execution=True)
     svc = build_fill_ingest_service(app)
     if svc is None:
-        print("fill ingest requires execution.backend=freqtrade and evaluation ledger")
+        print("fill ingest requires SignalBridge and evaluation ledger")
         return 1
     results = await svc.ingest_pending_async()
     if args.json:

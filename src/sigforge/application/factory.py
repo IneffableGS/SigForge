@@ -147,6 +147,7 @@ def _build_execution_pipeline(
     live_capital_max: Decimal | None = None,
     live_trading: bool = False,
     data_dir: Path | None = None,
+    evaluation_ledger: EvaluationLedger | None = None,
 ) -> ExecutionPipeline:
     execution_backend = settings.execution.backend
     signal_bridge: SignalBridge | None = None
@@ -173,6 +174,7 @@ def _build_execution_pipeline(
         data_dir=bridge_dir,
         whitelist_enabled=execution_backend == "freqtrade" and ft.whitelist_enabled,
         whitelist_path=wl_path,
+        evaluation_ledger=evaluation_ledger,
     )
 
 
@@ -570,6 +572,7 @@ def build_paper_app(
             settings,
             audit_dir=data_dir / "audit",
             data_dir=data_dir,
+            evaluation_ledger=evaluation_ledger,
         )
         intent_handler = ExecutionIntentHandler(pipeline)
         intent_handler.register(bus)

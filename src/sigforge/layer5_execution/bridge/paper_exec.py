@@ -1,7 +1,9 @@
 from __future__ import annotations
 
+from sigforge.layer5_execution.bridge.fill_ingest import FillIngestService
 from sigforge.layer5_execution.bridge.schema import EngineTarget, FillEngine, IntentStatus
 from sigforge.layer5_execution.bridge.store import SignalBridge
+from sigforge.layer7_evolution.ledger import EvaluationLedger
 
 
 def _size_pct_equity(intent_payload: dict) -> float:
@@ -20,8 +22,12 @@ def execute_paper_intent(
     amount: float,
     auto_confirm: bool = True,
     fee_usdt: float = 0.0,
+    evaluation_ledger: EvaluationLedger | None = None,
 ) -> dict:
     """Insert paper intent; if auto_confirm, insert_fill(engine=paper) and mark consumed."""
+    metadata = dict(intent_payload.get("metadata") or {})
+    metadata.setdefault("expected_price", fill_price)
+    metadata.setdefault("signal_price", metadata["expected_price"])
     intent_id = bridge.insert_intent(
         trace_id=str(intent_payload["trace_id"]),
         symbol=str(intent_payload["symbol"]),
@@ -32,7 +38,7 @@ def execute_paper_intent(
         regime=str(intent_payload["regime"]),
         expected_edge_bps=float(intent_payload["expected_edge_bps"]),
         engine_target=EngineTarget.PAPER,
-        metadata=intent_payload.get("metadata"),
+        metadata=metadata,
         stop_loss_pct=intent_payload.get("stop_loss_pct"),
         take_profit_pct=intent_payload.get("take_profit_pct"),
         market_type=str(intent_payload.get("market_type", "swap")),
@@ -54,6 +60,8 @@ def execute_paper_intent(
     )
 
     bridge.consume(intent_id)
+    if evaluation_ledger is not None:
+        FillIngestService(bridge, evaluation_ledger).ingest_pending()
 
     return {
         "intent_id": intent_id,

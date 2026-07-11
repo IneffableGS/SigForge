@@ -11,6 +11,7 @@ from sigforge.layer5_execution.bridge.store import SignalBridge
 from sigforge.layer5_execution.exchange.fake import FakeExchange
 from sigforge.layer5_execution.pipeline import ExecutionPipeline
 from sigforge.layer5_execution.risk.limits import RiskLimits
+from sigforge.layer7_evolution.ledger import EvaluationLedger
 from sigforge.persistence.repository import Repository
 
 
@@ -139,17 +140,45 @@ def test_pipeline_paper_records_bridge_fill_after_oms_execute(tmp_path, monkeypa
     assert result.auto_result is not None
     assert result.auto_result.success is True
     intents = bridge.list_pending(engine_target=EngineTarget.PAPER)
-    assert len(intents) == 1
-    assert intents[0]["trace_id"] == "tr-paper-1"
-    assert intents[0]["intent_type"] == "open_long"
-    assert intents[0]["engine_target"] == EngineTarget.PAPER
+    assert intents == []
+    intent = bridge.get_intent(1)
+    assert intent is not None
+    assert intent["trace_id"] == "tr-paper-1"
+    assert intent["intent_type"] == "open_long"
+    assert intent["engine_target"] == EngineTarget.PAPER
+    assert intent["status"] == "consumed"
+    assert intent["metadata"]["signal_price"] == pytest.approx(100.0)
+    assert intent["metadata"]["expected_price"] == pytest.approx(100.0)
     fills = bridge.list_fills(trace_id="tr-paper-1")
     assert len(fills) == 1
-    assert fills[0]["signal_intent_id"] == intents[0]["id"]
+    assert fills[0]["signal_intent_id"] == intent["id"]
     assert fills[0]["engine"] == FillEngine.PAPER
     assert fills[0]["fill_price"] == pytest.approx(100.0)
     assert fills[0]["amount"] == pytest.approx(0.15)
     assert repo.list_fills()[0]["trace_id"] == "tr-paper-1"
+
+
+def test_pipeline_paper_auto_ingests_bridge_fill_when_ledger_attached(tmp_path, monkeypatch):
+    pipe, _ex, _repo, bridge = _paper_pipeline(tmp_path)
+    ledger = EvaluationLedger(tmp_path / "ledger.db")
+    pipe.evaluation_ledger = ledger
+    monkeypatch.setattr(
+        "sigforge.layer5_execution.pipeline.requires_approval",
+        lambda _intent_type: False,
+    )
+    monkeypatch.setattr(
+        "sigforge.layer5_execution.oms.requires_approval",
+        lambda _intent_type: False,
+    )
+
+    result = pipe.propose(_intent(), trace_id="tr-paper-ledger")
+
+    assert result.auto_result is not None
+    assert result.auto_result.success is True
+    assert bridge.list_fills(uningested=True) == []
+    kinds = [row["kind"] for row in ledger.by_trace("tr-paper-ledger")]
+    assert "paper_alpha" in kinds
+    assert "execution_gap" in kinds
 
 
 def test_build_execution_pipeline_attaches_bridge_for_paper_backend(tmp_path):

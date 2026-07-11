@@ -10,6 +10,7 @@ import pytest
 from sigforge.contracts.intent import EntrySpec, ExitSpec, IntentType, TradeIntent
 from sigforge.layer5_execution.bridge.schema import EngineTarget, FillEngine, IntentStatus
 from sigforge.layer5_execution.bridge.store import SignalBridge
+from sigforge.layer7_evolution.ledger import EvaluationLedger
 from sigforge.layer7_evolution.alpha.gate import AlphaGateResult
 from sigforge.workflow.context import WorkflowContext
 from sigforge.workflow.engine import WorkflowEngine
@@ -115,8 +116,10 @@ async def test_bridge_paper_writes_artifact(tmp_path):
 
 @pytest.mark.asyncio
 async def test_bridge_paper_auto_confirms_to_paper_fill_and_artifact(tmp_path):
+    ledger = EvaluationLedger(tmp_path / "ledger.db")
     app = SimpleNamespace(
         data_dir=tmp_path,
+        evaluation_ledger=ledger,
         settings=SimpleNamespace(
             execution=SimpleNamespace(
                 freqtrade=SimpleNamespace(signal_bridge="signals.db"),
@@ -146,6 +149,11 @@ async def test_bridge_paper_auto_confirms_to_paper_fill_and_artifact(tmp_path):
     assert intent["engine_target"] == EngineTarget.PAPER
     assert intent["status"] == IntentStatus.CONSUMED
     assert intent["metadata"]["signal_price"] == 50000.0
+    assert intent["metadata"]["expected_price"] == 50000.0
+    assert bridge.list_fills(uningested=True) == []
+    kinds = [row["kind"] for row in ledger.by_trace("paper-trace")]
+    assert "paper_alpha" in kinds
+    assert "execution_gap" in kinds
     assert (tmp_path / "workflow_artifacts").is_dir()
     assert ctx.bridge_ref == out
 
