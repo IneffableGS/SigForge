@@ -11,6 +11,7 @@ from sigforge.layer1_data.sources.news import StaticNewsSource
 from sigforge.layer1_data.sources.ohlcv import StaticOHLCVSource
 from sigforge.layer1_data.sources.open_interest import StaticOpenInterestSource
 from sigforge.layer1_data.sources.social import StaticSocialSource
+from sigforge.layer1_data.topics import make_topic
 
 
 class CountingSocialSource:
@@ -108,3 +109,59 @@ async def test_get_snapshot_publishes_market_data_event(hub_with_static_sources)
     assert events[0].event_type == EventType.MARKET_DATA
     assert events[0].trace_id == trace_id
     assert events[0].payload["symbol"] == "ETH/USDT"
+
+
+@pytest.mark.asyncio
+async def test_subscribe_delivers_cached_first_frame():
+    hub = MarketDataHub()
+    hub.register(StaticSocialSource(fear_greed_index=9))
+    q = DataQuery(symbol="BTC/USDT", kind=DataKind.SOCIAL)
+    await hub.fetch_kind(q)
+    topic = make_topic(q)
+    seen = []
+
+    def cb(payload, meta):
+        seen.append((payload, meta))
+
+    hub.subscribe(topic, cb)
+    assert len(seen) == 1
+    assert seen[0][0]["fear_greed_index"] == 9
+
+
+@pytest.mark.asyncio
+async def test_subscribe_receives_publish_after_refresh():
+    hub = MarketDataHub()
+    hub.register(StaticSocialSource(fear_greed_index=3))
+    q = DataQuery(symbol="BTC/USDT", kind=DataKind.SOCIAL)
+    topic = make_topic(q)
+    seen = []
+
+    def cb(p, m):
+        seen.append(p)
+
+    hub.subscribe(topic, cb)
+    assert seen == []
+    await hub.refresh(topic)
+    assert len(seen) == 1
+    assert seen[0]["fear_greed_index"] == 3
+    hub.unsubscribe(topic, cb)
+    await hub.refresh(topic)
+    assert len(seen) == 1
+
+
+@pytest.mark.asyncio
+async def test_subscriber_error_does_not_break_others():
+    hub = MarketDataHub()
+    topic = "crypto:social:BTC/USDT"
+    ok = []
+
+    def bad(payload, meta):
+        raise RuntimeError("nope")
+
+    def good(payload, meta):
+        ok.append(payload)
+
+    hub.subscribe(topic, bad)
+    hub.subscribe(topic, good)
+    await hub.publish(topic, {"fear_greed_index": 1}, meta={})
+    assert ok == [{"fear_greed_index": 1}]

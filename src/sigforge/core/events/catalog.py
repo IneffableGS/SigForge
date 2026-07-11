@@ -2,6 +2,8 @@ from __future__ import annotations
 
 from enum import StrEnum
 
+DATA_TOPIC = "data_topic"
+
 
 class EventType(StrEnum):
     """Canonical event types published on the EventBus (design doc 02 §11)."""
@@ -19,3 +21,4 @@ class EventType(StrEnum):
     OUTCOME = "outcome"
     REFLECTION = "reflection"
     ALERT = "alert"
+    DATA_TOPIC = DATA_TOPIC

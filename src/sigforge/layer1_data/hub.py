@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import inspect
 import time
 from typing import TYPE_CHECKING
@@ -21,7 +22,7 @@ from sigforge.layer1_data.producer import SourceProducer
 from sigforge.layer1_data.quality import assess_data_quality
 from sigforge.layer1_data.sources.fallback import FallbackDataSource
 from sigforge.layer1_data.sources.base import DataSource
-from sigforge.layer1_data.topics import make_topic
+from sigforge.layer1_data.topics import make_topic, topic_to_query
 
 if TYPE_CHECKING:
     from sigforge.core.event_bus.protocol import EventBus
@@ -45,6 +46,40 @@ class MarketDataHub:
     def register(self, source: DataSource) -> None:
         self._sources[source.data_kind] = source
         self._producers[source.data_kind] = SourceProducer(source)
+
+    def subscribe(self, topic: str, callback) -> None:
+        callbacks = self._subscribers.setdefault(topic, [])
+        callbacks.append(callback)
+        cached = self._cache.get_by_topic(topic)
+        if cached is None:
+            return
+        meta = {"cache_hit": True, "topic": topic, "source": "cache"}
+        try:
+            result = callback(cached, meta)
+            if inspect.isawaitable(result):
+                # subscribe is sync; schedule async callback delivery if needed.
+                try:
+                    loop = asyncio.get_running_loop()
+                except RuntimeError:
+                    if inspect.iscoroutine(result):
+                        result.close()
+                else:
+                    loop.create_task(result)
+        except Exception:  # noqa: BLE001
+            return
+
+    def unsubscribe(self, topic: str, callback) -> None:
+        callbacks = self._subscribers.get(topic)
+        if not callbacks:
+            return
+        self._subscribers[topic] = [registered for registered in callbacks if registered is not callback]
+        if not self._subscribers[topic]:
+            self._subscribers.pop(topic, None)
+
+    async def refresh(self, topic: str) -> object:
+        self._cache.invalidate_topic(topic)
+        payload, _ = await self.fetch_kind(topic_to_query(topic))
+        return payload
 
     async def fetch_kind(self, query: DataQuery) -> tuple[object, dict]:
         """Fetch a single data kind with cache metadata."""
@@ -100,14 +135,31 @@ class MarketDataHub:
         return payload, meta
 
     async def publish(self, topic: str, payload: object, meta: dict | None = None) -> None:
+        try:
+            parsed_query = topic_to_query(topic)
+        except (ValueError, TypeError):
+            parsed_query = None
+        if parsed_query is not None:
+            self._cache.set_by_topic(topic, payload, kind=parsed_query.kind)
+
         callbacks = list(self._subscribers.get(topic, []))
         for callback in callbacks:
             try:
-                result = callback(topic, payload, meta)
+                result = callback(payload, meta)
                 if inspect.isawaitable(result):
                     await result
             except Exception:  # noqa: BLE001
                 continue
+
+        if self._bus is not None:
+            await self._bus.publish(
+                Event(
+                    event_type=EventType.DATA_TOPIC,
+                    trace_id=new_trace_id(),
+                    source="layer1_data.hub",
+                    payload={"topic": topic, "data": payload, "meta": meta},
+                )
+            )
 
     async def get_snapshot(
         self,
