@@ -1,0 +1,59 @@
+from __future__ import annotations
+
+import logging
+from pathlib import Path
+
+from sigforge.intelligence.tools.registry import ToolRegistry
+from sigforge.intelligence.tools.types import ToolContext
+from sigforge.layer1_data.models import MarketSnapshot
+from sigforge.layer2_forecast.schema import Forecast
+from sigforge.layer3_research.schema import Research
+from sigforge.layer4_decision.json_agents.loader import load_agent_definition
+from sigforge.layer4_decision.json_agents.rule_engine import run as run_rule_engine
+from sigforge.layer4_decision.schema import AnalystReport
+
+logger = logging.getLogger(__name__)
+
+
+class JsonAgentRunner:
+    def __init__(
+        self,
+        tools: ToolRegistry,
+        agents_dir: str | Path,
+        hub=None,
+    ) -> None:
+        self.tools = tools
+        self.agents_dir = Path(agents_dir)
+        self.hub = hub
+
+    async def run(
+        self,
+        seat_id: str,
+        *,
+        snapshot: MarketSnapshot,
+        forecast: Forecast | None = None,
+        research: Research | None = None,
+        symbol: str | None = None,
+        trace_id: str = "",
+    ) -> AnalystReport | None:
+        definition = load_agent_definition(seat_id, agents_dir=self.agents_dir)
+        if not definition.enabled:
+            return None
+
+        ctx = ToolContext(
+            hub=self.hub,
+            snapshot=snapshot,
+            forecast=forecast,
+            research=research,
+            symbol=symbol or snapshot.symbol,
+            trace_id=trace_id,
+        )
+
+        report = run_rule_engine(definition, ctx, self.tools)
+        metadata = dict(report.metadata)
+        metadata["engine"] = "rule"
+        if definition.engine == "llm":
+            metadata["note"] = "llm_pending"
+            logger.info("LLM agent %s falling back to rule engine", seat_id)
+        report.metadata = metadata
+        return report
