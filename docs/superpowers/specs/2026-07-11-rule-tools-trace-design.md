@@ -1,7 +1,7 @@
 # Rule 引擎工具预取 + tool_trace（MCP JSON Agent 补丁）
 
 **日期:** 2026-07-11  
-**状态:** 待用户审阅  
+**状态:** 已实现  
 **前置:** `2026-07-11-mcp-agent-json-design.md`（已实现）；终审 Important：rule 路径 `del tools` 未调用 JSON `tools`  
 **用户确认:** 行为 B（缺什么才调取数工具；`compute_indicators` 总是调）+ 落地方案 1（预取层）
 
