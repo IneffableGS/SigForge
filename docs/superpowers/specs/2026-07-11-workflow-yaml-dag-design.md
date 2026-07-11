@@ -1,7 +1,7 @@
 # SigForge 工作流 YAML DAG 设计（方案 B）
 
 **日期:** 2026-07-11  
-**状态:** 待用户审阅  
+**状态:** 已实现  
 **前置:** Fincept 吸收路线「工作流 DAG」；DataHub / MCP JSON Agent 已落地  
 **用户确认:** 通用引擎 B（`workflow run` 与 analyze 双轨）+ 节点集 C（含 scenario / alpha_gate / bridge_paper）+ 真 DAG 方案 2
 
