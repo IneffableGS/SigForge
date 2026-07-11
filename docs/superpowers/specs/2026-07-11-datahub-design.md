@@ -1,7 +1,7 @@
 # SigForge DataHub 设计（Fincept 式数据平面）
 
 **日期:** 2026-07-11  
-**状态:** 待用户审阅  
+**状态:** 已实现（2026-07-11）  
 **前置:** FinceptTerminal vs SigForge 对比结论；用户选定方案 3（完整 DataHub）  
 **范围:** L1 数据平面 — topic 订阅、飞行中合并、按 kind 分级 TTL、Producer 驱动刷新  
 **非目标:** C++/Qt、跨进程总线、WebSocket 长连接、改 L2–L5 决策、并入 Feature Store/Chroma
