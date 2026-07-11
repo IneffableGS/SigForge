@@ -127,4 +127,4 @@ async def test_json_agent_runner_llm_engine_falls_back_to_rule(tmp_path: Path):
     report = await runner.run("trend_follower", snapshot=_rising_snapshot(), forecast=None)
     assert report is not None
     assert report.metadata.get("engine") == "rule"
-    assert report.metadata.get("note") == "llm_pending"
+    assert report.metadata.get("fallback_used") == "rule"
