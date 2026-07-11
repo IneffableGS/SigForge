@@ -163,6 +163,28 @@ async def test_subscribe_receives_publish_after_refresh():
 
 
 @pytest.mark.asyncio
+async def test_publish_emits_data_topic_event():
+    bus = InProcessEventBus()
+    events: list = []
+
+    async def capture(event):
+        events.append(event)
+
+    bus.subscribe(EventType.DATA_TOPIC, capture)
+    hub = MarketDataHub(bus=bus)
+    topic = "crypto:social:BTC/USDT"
+    payload = {"fear_greed_index": 42}
+    await hub.publish(topic, payload, meta={"source": "test"})
+
+    assert len(events) == 1
+    assert events[0].event_type == EventType.DATA_TOPIC
+    assert events[0].payload["topic"] == topic
+    assert events[0].payload["data"] == payload
+    assert events[0].payload["meta"]["topic"] == topic
+    assert events[0].payload["meta"]["source"] == "test"
+
+
+@pytest.mark.asyncio
 async def test_subscriber_error_does_not_break_others():
     hub = MarketDataHub()
     topic = "crypto:social:BTC/USDT"

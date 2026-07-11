@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import inspect
+import logging
 import time
 from typing import TYPE_CHECKING
 
@@ -26,6 +27,8 @@ from sigforge.layer1_data.topics import make_topic, topic_to_query
 
 if TYPE_CHECKING:
     from sigforge.core.event_bus.protocol import EventBus
+
+logger = logging.getLogger(__name__)
 
 
 class MarketDataHub:
@@ -53,7 +56,8 @@ class MarketDataHub:
         cached = self._cache.get_by_topic(topic)
         if cached is None:
             return
-        meta = {"cache_hit": True, "topic": topic, "source": "cache"}
+        meta = dict({"cache_hit": True, "source": "cache"})
+        meta.setdefault("topic", topic)
         try:
             result = callback(cached, meta)
             if inspect.isawaitable(result):
@@ -66,6 +70,7 @@ class MarketDataHub:
                 else:
                     loop.create_task(result)
         except Exception:  # noqa: BLE001
+            logger.exception("subscriber callback failed for topic=%s", topic)
             return
 
     def unsubscribe(self, topic: str, callback) -> None:
@@ -135,6 +140,8 @@ class MarketDataHub:
         return payload, meta
 
     async def publish(self, topic: str, payload: object, meta: dict | None = None) -> None:
+        meta = dict(meta or {})
+        meta.setdefault("topic", topic)
         try:
             parsed_query = topic_to_query(topic)
         except (ValueError, TypeError):
@@ -149,6 +156,7 @@ class MarketDataHub:
                 if inspect.isawaitable(result):
                     await result
             except Exception:  # noqa: BLE001
+                logger.exception("subscriber callback failed for topic=%s", topic)
                 continue
 
         if self._bus is not None:
