@@ -1,7 +1,7 @@
 # SigForge 纸交易一等公民 UX 设计（方案 2）
 
 **日期:** 2026-07-11  
-**状态:** 待用户审阅规格文件  
+**状态:** 已实现  
 **前置:** Workflow YAML DAG、Live Alpha 闭环（SignalBridge / fill-ingest / alpha-report）已落地  
 **用户确认:** 全链路 FakeExchange（C）+ Workflow/`trade --paper`/CLI timeline·pnl（C）+ 默认可自动确认可配人审（C）+ 统一意图契约方案 2
 

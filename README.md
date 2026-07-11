@@ -51,6 +51,8 @@ L3 插件由 `config/sigforge.yaml` 的 `research.plugins` 控制（默认 `hybr
 | **paper** | 信号与 outcome 闭环 | `sig-forge analyze BTC/USDT` · `sig-forge admin outcomes` |
 | **testnet/live** | Freqtrade 执行 + fill 回灌 | 见下方 |
 
+纸面路径与 live 共用 SignalBridge 契约：`trade --paper` 与 `workflow bridge_paper`（`mode=paper`）经 FakeExchange 成交并回灌 ledger `paper_alpha`；`mode=shadow` 仅记 intent + artifact。复盘用 `sig-forge paper timeline` / `sig-forge paper pnl`，`admin alpha-report` 亦含 `paper_alpha` 分层。
+
 Testnet / live 流程：
 
 ```powershell
