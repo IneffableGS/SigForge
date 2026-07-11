@@ -43,6 +43,17 @@ def _append_execution_gap(ledger: EvaluationLedger, trace_id: str, gap_bps: floa
     )
 
 
+def test_ops_gate_disabled_verdict(tmp_path):
+    ledger = EvaluationLedger(tmp_path / "eval.db")
+    settings = AlphaSettings(ops_gate=OpsGateSettings(enabled=False))
+
+    result = evaluate_ops_gate(ledger, settings)
+
+    assert result.verdict == "disabled"
+    assert result.checks == []
+    assert result.reason == "ops_gate disabled"
+
+
 def test_ops_gate_insufficient_samples_no_go(tmp_path):
     ledger = EvaluationLedger(tmp_path / "eval.db")
     settings = AlphaSettings(
