@@ -1,0 +1,21 @@
+{
+  "id": "onchain_flow",
+  "name": "Onchain Flow",
+  "engine": "rule",
+  "enabled": true,
+  "tools": ["datahub_get_snapshot", "get_research_summary"],
+  "required_data_kinds": ["onchain"],
+  "scoring_weights": {
+    "exchange_netflow": 0.5,
+    "whale_activity": 0.3,
+    "btc_dominance": 0.2
+  },
+  "output_schema": "AnalystReport",
+  "instructions": "Crypto onchain flow: exchange netflow proxy and whale accumulation signals.",
+  "llm": {
+    "provider": "openai",
+    "model": "gpt-4o-mini",
+    "max_tool_rounds": 3,
+    "fallback": "rule"
+  }
+}

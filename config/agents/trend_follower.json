@@ -1,0 +1,15 @@
+{
+  "id": "trend_follower",
+  "name": "Trend Follower",
+  "engine": "rule",
+  "enabled": true,
+  "tools": ["datahub_get_snapshot", "compute_indicators"],
+  "required_data_kinds": ["ohlcv"],
+  "scoring_weights": {
+    "ma_trend": 0.5,
+    "rsi": 0.3,
+    "forecast_align": 0.2
+  },
+  "output_schema": "AnalystReport",
+  "instructions": "Crypto trend framework: favor aligned MA20/MA50 and forecast.trend."
+}

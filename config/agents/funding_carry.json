@@ -1,0 +1,15 @@
+{
+  "id": "funding_carry",
+  "name": "Funding Carry",
+  "engine": "rule",
+  "enabled": true,
+  "tools": ["datahub_get_snapshot"],
+  "required_data_kinds": ["funding"],
+  "scoring_weights": {
+    "funding_rate": 0.6,
+    "open_interest": 0.2,
+    "forecast_align": 0.2
+  },
+  "output_schema": "AnalystReport",
+  "instructions": "Crypto funding carry: negative funding favors longs; elevated positive funding favors shorts."
+}
