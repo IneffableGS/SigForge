@@ -1,3 +1,4 @@
+from sigforge.intelligence.tools.builtins import build_builtin_registry
 from sigforge.intelligence.tools.registry import ToolRegistry
 from sigforge.intelligence.tools.types import (
     AuthLevel,
@@ -14,4 +15,5 @@ __all__ = [
     "ToolHandler",
     "ToolRegistry",
     "ToolResult",
+    "build_builtin_registry",
 ]
