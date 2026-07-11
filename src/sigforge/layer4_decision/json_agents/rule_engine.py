@@ -1,13 +1,118 @@
 from __future__ import annotations
 
+from time import perf_counter
 from typing import Any
 
 from sigforge.intelligence.tools.registry import ToolRegistry
 from sigforge.intelligence.tools.types import ToolContext
+from sigforge.layer1_data.models import MarketSnapshot
 from sigforge.layer2_forecast.schema import Forecast
 from sigforge.layer4_decision.indicators import compute_indicators, ohlcv_bars_to_dicts
 from sigforge.layer4_decision.json_agents.schema import AgentDefinition
 from sigforge.layer4_decision.schema import AnalystReport
+
+_ERROR_TEXT_LIMIT = 200
+
+
+def _error_text(value: Any) -> str:
+    text = str(value)
+    if len(text) <= _ERROR_TEXT_LIMIT:
+        return text
+    return f"{text[:_ERROR_TEXT_LIMIT]}..."
+
+
+def _snapshot_fetch_needed(definition: AgentDefinition, snapshot: MarketSnapshot | None) -> bool:
+    if snapshot is None:
+        return True
+
+    missing_ohlcv = not bool(snapshot.ohlcv)
+    required = set(definition.required_data_kinds)
+    missing_funding = "funding" in required and (
+        snapshot.funding_rate is None or snapshot.open_interest is None
+    )
+    missing_onchain = "onchain" in required and not bool(snapshot.onchain)
+    return missing_ohlcv or missing_funding or missing_onchain
+
+
+async def _call_tool_with_trace(
+    tools: ToolRegistry,
+    ctx: ToolContext,
+    trace: list[dict[str, Any]],
+    *,
+    name: str,
+    args: dict[str, Any],
+):
+    started = perf_counter()
+    result = await tools.call(name, args, ctx)
+    latency_ms = round((perf_counter() - started) * 1000, 3)
+    entry: dict[str, Any] = {"name": name, "ok": bool(result.ok), "latency_ms": latency_ms}
+    if not result.ok and result.error:
+        entry["error"] = _error_text(result.error)
+    trace.append(entry)
+    return result, entry
+
+
+async def _ensure_inputs(
+    definition: AgentDefinition,
+    ctx: ToolContext,
+    tools: ToolRegistry | None,
+) -> tuple[ToolContext, dict[str, Any] | None, list[dict[str, Any]]]:
+    tool_trace: list[dict[str, Any]] = []
+    snapshot = ctx.snapshot if isinstance(ctx.snapshot, MarketSnapshot) else None
+    if snapshot is None and hasattr(ctx.snapshot, "model_dump"):
+        try:
+            snapshot = MarketSnapshot.model_validate(ctx.snapshot.model_dump(mode="json"))
+        except Exception:  # noqa: BLE001
+            snapshot = None
+
+    working_ctx = ctx.model_copy(update={"snapshot": snapshot})
+    indicators: dict[str, Any] | None = None
+    if tools is None:
+        return working_ctx, indicators, tool_trace
+
+    declared_tools = set(definition.tools)
+    has_snapshot_tool = "datahub_get_snapshot" in declared_tools
+
+    if has_snapshot_tool and _snapshot_fetch_needed(definition, snapshot):
+        symbol = working_ctx.symbol or (snapshot.symbol if snapshot else "")
+        timeframe = snapshot.timeframe if snapshot else "1h"
+        result, trace_entry = await _call_tool_with_trace(
+            tools,
+            working_ctx,
+            tool_trace,
+            name="datahub_get_snapshot",
+            args={"symbol": symbol, "timeframe": timeframe},
+        )
+        if result.ok:
+            if isinstance(result.data, dict):
+                try:
+                    snapshot = MarketSnapshot.model_validate(result.data)
+                except Exception as exc:  # noqa: BLE001
+                    trace_entry["ok"] = False
+                    trace_entry["error"] = _error_text(f"invalid snapshot payload: {exc}")
+            else:
+                trace_entry["ok"] = False
+                trace_entry["error"] = "invalid snapshot payload"
+        working_ctx = working_ctx.model_copy(update={"snapshot": snapshot})
+
+    if "compute_indicators" in declared_tools:
+        ohlcv = ohlcv_bars_to_dicts(getattr(snapshot, "ohlcv", []) or [])
+        result, trace_entry = await _call_tool_with_trace(
+            tools,
+            working_ctx,
+            tool_trace,
+            name="compute_indicators",
+            args={"ohlcv": ohlcv},
+        )
+        if result.ok and isinstance(result.data, dict):
+            indicators = result.data
+        else:
+            indicators = {}
+            if result.ok:
+                trace_entry["ok"] = False
+                trace_entry["error"] = "invalid indicators payload"
+
+    return working_ctx, indicators, tool_trace
 
 
 def _score_to_bias(score: float) -> tuple[str, float]:
@@ -39,9 +144,12 @@ def _forecast_signal(forecast: Forecast | None) -> float:
 def _run_trend_follower(
     definition: AgentDefinition,
     ctx: ToolContext,
+    *,
+    indicators: dict[str, Any] | None,
 ) -> tuple[float, list[str], dict[str, Any]]:
-    ohlcv = ohlcv_bars_to_dicts(getattr(ctx.snapshot, "ohlcv", []) or [])
-    indicators = compute_indicators(ohlcv)
+    if indicators is None:
+        ohlcv = ohlcv_bars_to_dicts(getattr(ctx.snapshot, "ohlcv", []) or [])
+        indicators = compute_indicators(ohlcv)
     evidence: list[str] = []
     score = 0.0
     components: dict[str, float] = {}
@@ -195,19 +303,23 @@ def _run_onchain_flow(
     return score, evidence, meta
 
 
-def run(
+async def run(
     definition: AgentDefinition,
     ctx: ToolContext,
     tools: ToolRegistry | None = None,
 ) -> AnalystReport:
-    del tools  # reserved for future rule-tool execution paths
+    prepared_ctx, indicators, tool_trace = await _ensure_inputs(definition, ctx, tools)
 
     if definition.id == "trend_follower":
-        score, evidence, metadata = _run_trend_follower(definition, ctx)
+        score, evidence, metadata = _run_trend_follower(
+            definition,
+            prepared_ctx,
+            indicators=indicators,
+        )
     elif definition.id == "funding_carry":
-        score, evidence, metadata = _run_funding_carry(definition, ctx)
+        score, evidence, metadata = _run_funding_carry(definition, prepared_ctx)
     elif definition.id == "onchain_flow":
-        score, evidence, metadata = _run_onchain_flow(definition, ctx)
+        score, evidence, metadata = _run_onchain_flow(definition, prepared_ctx)
     else:
         score = 0.0
         evidence = [f"no rule handler for {definition.id}"]
@@ -218,6 +330,7 @@ def run(
         evidence = ["rule signals unavailable"]
 
     metadata["engine"] = "rule"
+    metadata["tool_trace"] = tool_trace
     return AnalystReport(
         agent_id=definition.id,
         bias=bias,

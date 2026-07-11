@@ -41,6 +41,16 @@ def _rising_snapshot(n: int = 60) -> MarketSnapshot:
     )
 
 
+class _HubWithOhlcv:
+    async def get_snapshot(self, query, **kwargs):  # noqa: ANN001, ARG002
+        return _rising_snapshot(60).model_copy(
+            update={
+                "symbol": query.symbol,
+                "timeframe": query.timeframe,
+            }
+        )
+
+
 @pytest.mark.asyncio
 async def test_json_agent_runner_rule_engine_trend_follower():
     runner = JsonAgentRunner(
@@ -63,7 +73,25 @@ async def test_json_agent_runner_rule_engine_trend_follower():
     assert report.bias in ("long", "short", "neutral")
     assert 0.0 <= report.confidence <= 1.0
     assert report.metadata.get("engine") == "rule"
+    tool_trace = report.metadata.get("tool_trace", [])
+    assert any(item.get("name") == "compute_indicators" and item.get("ok") is True for item in tool_trace)
+    assert all(item.get("name") != "datahub_get_snapshot" for item in tool_trace)
     assert report.evidence
+
+
+@pytest.mark.asyncio
+async def test_json_agent_runner_rule_engine_fetches_snapshot_when_ohlcv_missing():
+    snapshot_without_ohlcv = _rising_snapshot(0)
+    runner = JsonAgentRunner(
+        tools=build_builtin_registry(),
+        agents_dir=Path("config/agents"),
+        hub=_HubWithOhlcv(),
+    )
+
+    report = await runner.run("trend_follower", snapshot=snapshot_without_ohlcv, forecast=None)
+    assert report is not None
+    tool_trace = report.metadata.get("tool_trace", [])
+    assert any(item.get("name") == "datahub_get_snapshot" and item.get("ok") is True for item in tool_trace)
 
 
 @pytest.mark.asyncio

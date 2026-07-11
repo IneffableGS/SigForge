@@ -72,14 +72,14 @@ class JsonAgentRunner:
                 return None
 
             logger.info("LLM agent %s falling back to rule engine", seat_id)
-            report = run_rule_engine(definition, ctx, self.tools)
+            report = await run_rule_engine(definition, ctx, self.tools)
             metadata = dict(report.metadata)
             metadata["engine"] = "rule"
             metadata["fallback_used"] = "rule"
             report.metadata = metadata
             return report
 
-        report = run_rule_engine(definition, ctx, self.tools)
+        report = await run_rule_engine(definition, ctx, self.tools)
         metadata = dict(report.metadata)
         metadata["engine"] = "rule"
         report.metadata = metadata
