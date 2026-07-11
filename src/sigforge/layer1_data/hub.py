@@ -172,22 +172,79 @@ class MarketDataHub:
         trace = trace_id or new_trace_id()
         sources_meta: dict[str, dict] = {}
 
-        ohlcv_query = DataQuery(
-            symbol=query.symbol,
-            kind=DataKind.OHLCV,
-            timeframe=query.timeframe,
-            limit=query.ohlcv_limit,
+        fetch_plan: list[tuple[str, DataQuery]] = [
+            (
+                "ohlcv",
+                DataQuery(
+                    symbol=query.symbol,
+                    kind=DataKind.OHLCV,
+                    timeframe=query.timeframe,
+                    limit=query.ohlcv_limit,
+                ),
+            )
+        ]
+        if DataKind.FUNDING in self._sources:
+            fetch_plan.append(("funding", DataQuery(symbol=query.symbol, kind=DataKind.FUNDING)))
+        if DataKind.OPEN_INTEREST in self._sources:
+            fetch_plan.append(
+                ("open_interest", DataQuery(symbol=query.symbol, kind=DataKind.OPEN_INTEREST))
+            )
+        if DataKind.SOCIAL in self._sources:
+            fetch_plan.append(("social", DataQuery(symbol=query.symbol, kind=DataKind.SOCIAL)))
+        if query.news_limit > 0 and DataKind.NEWS in self._sources:
+            fetch_plan.append(
+                ("news", DataQuery(symbol=query.symbol, kind=DataKind.NEWS, limit=query.news_limit))
+            )
+        if DataKind.ONCHAIN in self._sources:
+            fetch_plan.append(("onchain", DataQuery(symbol=query.symbol, kind=DataKind.ONCHAIN)))
+        if DataKind.DERIVATIVES in self._sources:
+            fetch_plan.append(
+                ("derivatives", DataQuery(symbol=query.symbol, kind=DataKind.DERIVATIVES))
+            )
+        if DataKind.DEFI in self._sources:
+            fetch_plan.append(("defi", DataQuery(symbol=query.symbol, kind=DataKind.DEFI)))
+        if DataKind.MACRO in self._sources:
+            fetch_plan.append(("macro", DataQuery(symbol=query.symbol, kind=DataKind.MACRO)))
+        if DataKind.ORDERBOOK in self._sources:
+            fetch_plan.append(
+                (
+                    "orderbook",
+                    DataQuery(
+                        symbol=query.symbol,
+                        kind=DataKind.ORDERBOOK,
+                        limit=query.orderbook_depth,
+                    ),
+                )
+            )
+        if DataKind.TICK in self._sources:
+            fetch_plan.append(
+                (
+                    "orderflow",
+                    DataQuery(
+                        symbol=query.symbol,
+                        kind=DataKind.TICK,
+                        limit=query.agg_trade_limit,
+                    ),
+                )
+            )
+
+        fetch_results = await asyncio.gather(
+            *(self._fetch_or_empty(kind_query) for _, kind_query in fetch_plan)
         )
-        ohlcv_raw, ohlcv_meta = await self._fetch_or_empty(ohlcv_query)
+        fetched_by_key: dict[str, tuple[object, dict]] = {}
+        for (key, _), result in zip(fetch_plan, fetch_results):
+            fetched_by_key[key] = result
+
+        ohlcv_raw, ohlcv_meta = fetched_by_key["ohlcv"]
         sources_meta["ohlcv"] = ohlcv_meta
         ohlcv = [OHLCVBar(**bar) for bar in ohlcv_raw] if ohlcv_raw else []
 
         funding_rate = None
         mark_price = None
         index_price = None
-        if DataKind.FUNDING in self._sources:
-            funding_query = DataQuery(symbol=query.symbol, kind=DataKind.FUNDING)
-            funding_raw, funding_meta = await self._fetch_or_empty(funding_query)
+        funding_payload = fetched_by_key.get("funding")
+        if funding_payload is not None:
+            funding_raw, funding_meta = funding_payload
             sources_meta["funding"] = funding_meta
             if isinstance(funding_raw, dict):
                 funding_rate = funding_raw.get("funding_rate")
@@ -195,85 +252,73 @@ class MarketDataHub:
                 index_price = funding_raw.get("index_price")
 
         open_interest = None
-        if DataKind.OPEN_INTEREST in self._sources:
-            oi_query = DataQuery(symbol=query.symbol, kind=DataKind.OPEN_INTEREST)
-            oi_raw, oi_meta = await self._fetch_or_empty(oi_query)
+        oi_payload = fetched_by_key.get("open_interest")
+        if oi_payload is not None:
+            oi_raw, oi_meta = oi_payload
             sources_meta["open_interest"] = oi_meta
             if isinstance(oi_raw, dict):
                 open_interest = oi_raw.get("open_interest")
 
         fear_greed_index = None
-        if DataKind.SOCIAL in self._sources:
-            social_query = DataQuery(symbol=query.symbol, kind=DataKind.SOCIAL)
-            social_raw, social_meta = await self._fetch_or_empty(social_query)
+        social_payload = fetched_by_key.get("social")
+        if social_payload is not None:
+            social_raw, social_meta = social_payload
             sources_meta["social"] = social_meta
             if isinstance(social_raw, dict):
                 fear_greed_index = social_raw.get("fear_greed_index")
 
         news: list[NewsItem] = []
-        if query.news_limit > 0 and DataKind.NEWS in self._sources:
-            news_query = DataQuery(
-                symbol=query.symbol,
-                kind=DataKind.NEWS,
-                limit=query.news_limit,
-            )
-            news_raw, news_meta = await self._fetch_or_empty(news_query)
+        news_payload = fetched_by_key.get("news")
+        if news_payload is not None:
+            news_raw, news_meta = news_payload
             sources_meta["news"] = news_meta
             if isinstance(news_raw, list):
                 news = [NewsItem(**item) for item in news_raw]
 
         onchain = None
-        if DataKind.ONCHAIN in self._sources:
-            onchain_query = DataQuery(symbol=query.symbol, kind=DataKind.ONCHAIN)
-            onchain_raw, onchain_meta = await self._fetch_or_empty(onchain_query)
+        onchain_payload = fetched_by_key.get("onchain")
+        if onchain_payload is not None:
+            onchain_raw, onchain_meta = onchain_payload
             sources_meta["onchain"] = onchain_meta
             if isinstance(onchain_raw, dict):
                 onchain = onchain_raw
 
         derivatives = None
-        if DataKind.DERIVATIVES in self._sources:
-            deriv_query = DataQuery(symbol=query.symbol, kind=DataKind.DERIVATIVES)
-            deriv_raw, deriv_meta = await self._fetch_or_empty(deriv_query)
+        derivatives_payload = fetched_by_key.get("derivatives")
+        if derivatives_payload is not None:
+            deriv_raw, deriv_meta = derivatives_payload
             sources_meta["derivatives"] = deriv_meta
             if isinstance(deriv_raw, dict) and deriv_raw.get("status") != "fetch_failed":
                 derivatives = deriv_raw
 
         defi = None
-        if DataKind.DEFI in self._sources:
-            defi_query = DataQuery(symbol=query.symbol, kind=DataKind.DEFI)
-            defi_raw, defi_meta = await self._fetch_or_empty(defi_query)
+        defi_payload = fetched_by_key.get("defi")
+        if defi_payload is not None:
+            defi_raw, defi_meta = defi_payload
             sources_meta["defi"] = defi_meta
             if isinstance(defi_raw, dict) and defi_raw.get("status") != "fetch_failed":
                 defi = defi_raw
 
         macro = None
-        if DataKind.MACRO in self._sources:
-            macro_query = DataQuery(symbol=query.symbol, kind=DataKind.MACRO)
-            macro_raw, macro_meta = await self._fetch_or_empty(macro_query)
+        macro_payload = fetched_by_key.get("macro")
+        if macro_payload is not None:
+            macro_raw, macro_meta = macro_payload
             sources_meta["macro"] = macro_meta
             if isinstance(macro_raw, dict):
                 macro = macro_raw
 
         orderbook = None
-        if DataKind.ORDERBOOK in self._sources:
-            ob_query = DataQuery(
-                symbol=query.symbol,
-                kind=DataKind.ORDERBOOK,
-                limit=query.orderbook_depth,
-            )
-            ob_raw, ob_meta = await self._fetch_or_empty(ob_query)
+        orderbook_payload = fetched_by_key.get("orderbook")
+        if orderbook_payload is not None:
+            ob_raw, ob_meta = orderbook_payload
             sources_meta["orderbook"] = ob_meta
             if isinstance(ob_raw, dict) and ob_raw.get("bids"):
                 orderbook = ob_raw
 
         orderflow = None
-        if DataKind.TICK in self._sources:
-            flow_query = DataQuery(
-                symbol=query.symbol,
-                kind=DataKind.TICK,
-                limit=query.agg_trade_limit,
-            )
-            flow_raw, flow_meta = await self._fetch_or_empty(flow_query)
+        orderflow_payload = fetched_by_key.get("orderflow")
+        if orderflow_payload is not None:
+            flow_raw, flow_meta = orderflow_payload
             sources_meta["orderflow"] = flow_meta
             if isinstance(flow_raw, dict) and flow_raw.get("trade_count", 0) > 0:
                 orderflow = flow_raw

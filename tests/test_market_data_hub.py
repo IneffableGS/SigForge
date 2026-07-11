@@ -65,6 +65,19 @@ async def test_get_snapshot_aggregates_registered_sources(hub_with_static_source
 
 
 @pytest.mark.asyncio
+async def test_get_snapshot_still_aggregates_with_gather(hub_with_static_sources):
+    snap = await hub_with_static_sources.get_snapshot(
+        SnapshotQuery(symbol="BTC/USDT", timeframe="1h"),
+        publish=False,
+    )
+    assert snap.funding_rate == 0.0001
+    assert snap.fear_greed_index == 35
+    assert len(snap.ohlcv) == 1
+    ohlcv_meta = snap.metadata["sources"]["ohlcv"]
+    assert "topic" in ohlcv_meta or ohlcv_meta.get("skipped")
+
+
+@pytest.mark.asyncio
 async def test_fetch_kind_uses_cache(hub_with_static_sources):
     query = DataQuery(symbol="BTC/USDT", kind=DataKind.SOCIAL)
     payload1, meta1 = await hub_with_static_sources.fetch_kind(query)
