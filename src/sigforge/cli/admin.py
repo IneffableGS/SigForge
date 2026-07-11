@@ -68,6 +68,11 @@ def register_admin_parsers(parent, *, legacy: bool = False) -> None:
     alpha_report.add_argument("--json", action="store_true")
     alpha_report.add_argument("--push-feishu", action="store_true", help="推送样本进度到飞书")
 
+    ops_gate = _add("ops-gate", help=f"{prefix}Live Alpha Ops Gate Go/No-Go")
+    if ops_gate is not None:
+        ops_gate.add_argument("--json", action="store_true")
+        ops_gate.add_argument("--push", action="store_true", help="Push ops gate summary to Feishu")
+
     daily_alpha = _add(
         "daily-alpha",
         help=f"{prefix}Daily alpha-report + JSON snapshot + Feishu (cron entrypoint)",
@@ -209,6 +214,8 @@ def dispatch_admin(args) -> int:
         return asyncio.run(cmd_leaderboard(args))
     if cmd == "alpha-report":
         return cmd_alpha_report(args)
+    if cmd == "ops-gate":
+        return cmd_ops_gate(args)
     if cmd == "daily-alpha":
         return cmd_daily_alpha(args)
     if cmd == "execution-gap":
@@ -321,6 +328,48 @@ def cmd_alpha_report(args) -> int:
     return 0
 
 
+def _freqtrade_health_ok(settings) -> bool | None:
+    try:
+        from sigforge.application.freqtrade_worker import bridge_health
+
+        return bool(bridge_health(settings=settings).get("ok"))
+    except Exception:
+        return None
+
+
+def cmd_ops_gate(args) -> int:
+    import sys
+    from dataclasses import asdict
+
+    from sigforge.layer7_evolution.alpha.ops_gate import (
+        evaluate_ops_gate,
+        render_ops_gate_feishu,
+    )
+    from sigforge.notifications.feishu import FeishuNotifier
+
+    app = analysis_app()
+    if app.evaluation_ledger is None or app.settings is None:
+        print("evaluation ledger not configured", file=sys.stderr)
+        return 1
+
+    result = evaluate_ops_gate(
+        app.evaluation_ledger,
+        app.settings.alpha,
+        ft_health_ok=_freqtrade_health_ok(app.settings),
+    )
+    if args.json:
+        print(json.dumps(asdict(result), ensure_ascii=False, indent=2))
+    else:
+        print(render_ops_gate_feishu(result))
+
+    if getattr(args, "push", False):
+        resp = FeishuNotifier().send_text(render_ops_gate_feishu(result))
+        if not resp.get("ok"):
+            print(f"feishu push failed: {resp}", file=sys.stderr)
+            return 1
+    return 1 if result.verdict == "no_go" else 0
+
+
 def cmd_daily_alpha(args) -> int:
     import asyncio
     import sys
@@ -329,9 +378,9 @@ def cmd_daily_alpha(args) -> int:
 
     from sigforge.layer7_evolution.alpha.api_helpers import build_full_alpha_report
     from sigforge.layer7_evolution.alpha.report import render_json, render_text
-    from sigforge.layer7_evolution.alpha.sample_progress import (
-        build_live_sample_progress,
-        render_sample_progress_feishu,
+    from sigforge.layer7_evolution.alpha.ops_gate import (
+        evaluate_ops_gate,
+        render_ops_gate_feishu,
     )
     from sigforge.notifications.feishu import FeishuNotifier
 
@@ -351,8 +400,12 @@ def cmd_daily_alpha(args) -> int:
     snapshot_path.write_text(render_json(report), encoding="utf-8")
 
     if not getattr(args, "no_push_feishu", False) and app.evaluation_ledger and app.settings:
-        progress = build_live_sample_progress(app.evaluation_ledger, app.settings.alpha)
-        resp = FeishuNotifier().send_text(render_sample_progress_feishu(progress))
+        ops_result = evaluate_ops_gate(
+            app.evaluation_ledger,
+            app.settings.alpha,
+            ft_health_ok=_freqtrade_health_ok(app.settings),
+        )
+        resp = FeishuNotifier().send_text(render_ops_gate_feishu(ops_result))
         if not resp.get("ok"):
             print(f"feishu push failed: {resp}", file=sys.stderr)
             return 1

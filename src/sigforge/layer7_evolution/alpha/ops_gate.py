@@ -36,6 +36,32 @@ class OpsGateResult:
     excess_mean_bps: float | None = None
 
 
+def render_ops_gate_feishu(result: OpsGateResult) -> str:
+    lines = [
+        f"Live Alpha Ops Gate: {result.verdict.upper()}",
+        f"Reason: {result.reason}",
+    ]
+    metrics: list[str] = [f"live_count={result.live_count}"]
+    if result.soak_days is not None:
+        metrics.append(f"soak_days={result.soak_days:.1f}")
+    if result.p50_gap_bps is not None:
+        metrics.append(f"p50_gap_bps={result.p50_gap_bps:.2f}")
+    if result.excess_mean_bps is not None:
+        metrics.append(f"excess_mean_bps={result.excess_mean_bps:.2f}")
+    if metrics:
+        lines.append("Metrics: " + " | ".join(metrics))
+    if result.checks:
+        lines.append("Checks:")
+        for check in result.checks:
+            detail = f"- {check.key}: {check.status}"
+            if check.value is not None or check.threshold is not None:
+                detail += f" value={check.value} threshold={check.threshold}"
+            if check.message:
+                detail += f" ({check.message})"
+            lines.append(detail)
+    return "\n".join(lines)
+
+
 def evaluate_ops_gate(
     ledger: EvaluationLedger,
     alpha_settings: AlphaSettings,
