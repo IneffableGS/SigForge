@@ -204,12 +204,23 @@ class WebScrapeSettings(BaseModel):
     max_chars: int = Field(default=1200, ge=200, le=8000)
 
 
+class EtfFlowSettings(BaseModel):
+    """BTC ETF flow HTTP provider. Default is not Static — empty URL → degraded None."""
+
+    enabled: bool = True
+    provider: Literal["auto", "http", "disabled"] = "auto"
+    url: str = ""
+    api_key: str = ""
+    api_key_header: str = "x-soso-api-key"
+
+
 class DataProvidersSettings(BaseModel):
     fred_enabled: bool = True
     defi_enabled: bool = True
     derivatives_extra_enabled: bool = True
     coinglass_enabled: bool = True
     defi_symbol_aware: bool = True
+    etf_flow: EtfFlowSettings = Field(default_factory=EtfFlowSettings)
     web_scrape: WebScrapeSettings = Field(default_factory=WebScrapeSettings)
     onchain: OnChainProviderSettings = Field(default_factory=OnChainProviderSettings)
 

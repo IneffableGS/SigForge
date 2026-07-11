@@ -13,6 +13,7 @@ from sigforge.layer1_data.hub import MarketDataHub
 from sigforge.layer1_data.models import DataKind
 from sigforge.layer1_data.sources.derivatives_stack import DerivativesStackSource
 from sigforge.layer1_data.sources.defillama import DefiLlamaSource
+from sigforge.layer1_data.sources.etf_flow import EtfFlowSource
 from sigforge.layer1_data.sources.fallback import FallbackDataSource
 from sigforge.layer1_data.sources.fred_macro import EnhancedMacroSource
 from sigforge.layer1_data.sources.funding import CcxtExchangeFundingSource, CcxtFundingSource
@@ -251,10 +252,21 @@ def _register_diverse_data(
     )
 
     if providers.derivatives_extra_enabled:
+        etf_cfg = providers.etf_flow
+        etf_source = None
+        if etf_cfg.enabled and etf_cfg.provider != "disabled":
+            etf_source = EtfFlowSource(
+                enabled=etf_cfg.enabled,
+                provider=etf_cfg.provider,
+                url=etf_cfg.url,
+                api_key=etf_cfg.api_key,
+                api_key_header=etf_cfg.api_key_header,
+            )
         hub.register(
             DerivativesStackSource(
                 cg_key,
                 coinglass_enabled=providers.coinglass_enabled,
+                etf_source=etf_source,
             )
         )
 

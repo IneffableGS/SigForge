@@ -52,6 +52,12 @@ data_providers:
   derivatives_extra_enabled: true
   coinglass_enabled: true
   defi_symbol_aware: true
+  etf_flow:
+    enabled: true
+    provider: auto   # auto|http|disabled — never defaults to Static
+    url: ""          # set SoSoValue/Coinglass-compatible JSON URL when available
+    api_key: ""
+    api_key_header: x-soso-api-key
   web_scrape:
     enabled: false
     obscura_cmd: obscura

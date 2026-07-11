@@ -6,6 +6,8 @@ from sigforge.layer1_data.models import DataKind, DataQuery
 
 
 class StaticDerivativesSource:
+    """Test / ``static_data`` hubs only — never register on mainnet diverse path."""
+
     source_id = "static_derivatives"
     data_kind = DataKind.DERIVATIVES
 
@@ -30,6 +32,8 @@ class StaticDerivativesSource:
 
 
 class StaticDefiSource:
+    """Test / ``static_data`` hubs only."""
+
     source_id = "static_defi"
     data_kind = DataKind.DEFI
 
@@ -38,6 +42,7 @@ class StaticDefiSource:
             "status": "available",
             "stablecoin_mcap_usd": 150_000_000_000.0,
             "stablecoin_change_7d_pct": 0.8,
+            "stablecoin_change_24h_pct": 0.8 / 7.0,
             "chains": {
                 "ethereum": {"tvl_usd": 50_000_000_000.0, "tvl_change_7d_pct": 1.2},
                 "solana": {"tvl_usd": 8_000_000_000.0, "tvl_change_7d_pct": 2.5},

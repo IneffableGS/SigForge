@@ -1,0 +1,103 @@
+from __future__ import annotations
+
+import pytest
+
+from sigforge.core.config.settings import DataProvidersSettings, EtfFlowSettings, SigForgeSettings
+from sigforge.layer1_data.hub import MarketDataHub
+from sigforge.layer1_data.models import DataKind, DataQuery
+from sigforge.layer1_data.sources.derivatives_stack import DerivativesStackSource
+from sigforge.layer1_data.sources.etf_flow import EtfFlowSource, parse_etf_flow_payload
+from sigforge.layer1_data.sources.registry import _register_diverse_data
+from sigforge.layer1_data.sources.static_alt_data import StaticDerivativesSource
+
+
+def test_parse_etf_flow_payload_shapes():
+    assert parse_etf_flow_payload({"etf_flow_24h_usd": 12_500_000.0}) == 12_500_000.0
+    assert parse_etf_flow_payload({"totalNetInflow": -3_200_000.5}) == -3_200_000.5
+    assert parse_etf_flow_payload({"data": [{"totalNetInflow": 1_000_000.0}]}) == 1_000_000.0
+    assert parse_etf_flow_payload({"data": []}) is None
+    assert parse_etf_flow_payload(None) is None
+
+
+@pytest.mark.asyncio
+async def test_etf_flow_httpx_parses_flow(monkeypatch):
+    class FakeResponse:
+        def raise_for_status(self):
+            return None
+
+        def json(self):
+            return {"data": [{"totalNetInflow": 42_000_000.0}]}
+
+    class FakeClient:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *args):
+            return None
+
+        async def get(self, url, headers=None):
+            assert "example.test" in url
+            return FakeResponse()
+
+    monkeypatch.setattr("sigforge.layer1_data.sources.etf_flow.httpx.AsyncClient", FakeClient)
+    source = EtfFlowSource(
+        enabled=True,
+        provider="http",
+        url="https://example.test/etf/flow",
+    )
+    result = await source.fetch(DataQuery(symbol="BTC/USDT", kind=DataKind.DERIVATIVES))
+    assert result["status"] == "available"
+    assert result["etf_flow_24h_usd"] == 42_000_000.0
+    assert result["source"] == "etf_flow"
+    assert result["source"] != "static_derivatives"
+
+
+@pytest.mark.asyncio
+async def test_etf_flow_degraded_without_url():
+    source = EtfFlowSource(enabled=True, provider="auto", url="")
+    result = await source.fetch(DataQuery(symbol="BTC/USDT", kind=DataKind.DERIVATIVES))
+    assert result["status"] == "degraded"
+    assert result["etf_flow_24h_usd"] is None
+    assert result["etf_flow_24h_usd"] != 150_000_000.0
+
+
+@pytest.mark.asyncio
+async def test_stack_merges_etf_flow(monkeypatch):
+    async def fake_binance(query):
+        return {
+            "status": "degraded",
+            "long_short_ratio": 1.2,
+            "liquidation_heatmap_bias": "long_cascade_risk",
+            "source": "binance_derivatives",
+        }
+
+    async def fake_etf(query):
+        return {
+            "status": "available",
+            "etf_flow_24h_usd": 8_000_000.0,
+            "source": "etf_flow",
+        }
+
+    stack = DerivativesStackSource("", coinglass_enabled=True, etf_source=EtfFlowSource(url="https://x"))
+    monkeypatch.setattr(stack._binance, "fetch", fake_binance)
+    monkeypatch.setattr(stack._etf, "fetch", fake_etf)
+    payload = await stack.fetch(DataQuery(symbol="BTC/USDT", kind=DataKind.DERIVATIVES))
+    assert payload["etf_flow_24h_usd"] == 8_000_000.0
+    assert "etf_flow" in payload["source"]
+
+
+def test_production_registry_not_static_etf():
+    hub = MarketDataHub()
+    settings = SigForgeSettings(
+        data_providers=DataProvidersSettings(
+            derivatives_extra_enabled=True,
+            etf_flow=EtfFlowSettings(enabled=True, provider="auto", url=""),
+        )
+    )
+    _register_diverse_data(hub, settings)
+    source = hub._sources[DataKind.DERIVATIVES]  # noqa: SLF001
+    assert source.source_id == "derivatives_stack"
+    assert not isinstance(source, StaticDerivativesSource)

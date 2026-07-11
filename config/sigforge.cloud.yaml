@@ -21,6 +21,10 @@ data_providers:
   fred_enabled: true
   defi_enabled: true
   derivatives_extra_enabled: true
+  etf_flow:
+    enabled: true
+    provider: auto
+    url: ""
 
 forecast:
   default_horizon: 12
