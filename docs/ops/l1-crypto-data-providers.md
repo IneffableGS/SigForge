@@ -8,7 +8,7 @@
 |----------|-----------------|-------------------|
 | Coinglass 清算 | `COINGLASS_API_KEY` + `data_providers.coinglass_enabled` | `liquidation_*` 可为 null；`liquidation_heatmap_bias` 仍可由 Binance LS 推导，`status=degraded` |
 | ETF flow | `data_providers.etf_flow`（`url` / `api_key` / `provider`） | `etf_flow_24h_usd=None`，`etf_flow_status=degraded` — **不会**回退 Static 150M |
-| CryptoQuant netflow | `CRYPTOQUANT_API_KEY` + onchain providers 含 `cryptoquant` | `netflow_quality=unavailable` 或非 CQ 代理时 `status=degraded` |
+| CryptoQuant netflow | `CRYPTOQUANT_API_KEY` + onchain providers 含 `cryptoquant` | 无 CQ 时：mempool 高手续费压力 → 有符号 `exchange_netflow_proxy` + `netflow_quality=proxy` + `status=degraded`；无任何链上方向信号时 `netflow_quality=unavailable`（不编造美元净流） |
 | DefiLlama 稳定币 | 无需 Key | 优先日窗；否则 `stablecoin_change_24h_pct ≈ 7d/7` 并标 `degraded` |
 | FRED | `FRED_API_KEY` | 宏观走 Frankfurter 等降级 |
 

@@ -105,7 +105,7 @@ flowchart TB
 
 | 字段 | 有 CryptoQuant | 无 Key |
 |------|----------------|--------|
-| `exchange_netflow_proxy` 等 | 真净流 | mempool/etherscan/derived 加强 + quality/`degraded` |
+| `exchange_netflow_proxy` 等 | 真净流 | mempool 手续费压力 / whale 有符号代理 + `degraded`；无方向信号时 `unavailable` |
 
 重点：少全 null；消费者可区分真/代理。
 

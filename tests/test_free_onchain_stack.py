@@ -45,16 +45,19 @@ async def test_free_stack_btc_merge(monkeypatch):
             return {
                 "status": "available",
                 "active_addresses_24h": 800_000.0,
-                "mempool_fastest_fee_sat_vb": 30.0,
+                "mempool_fastest_fee_sat_vb": 55.0,
                 "whale_activity": "accumulating",
                 "source": "mempool_btc_onchain",
             }
 
     stack = FreeOnChainStack([DerivedOnChainSource(), FakeMempool()])
     result = await stack.fetch(DataQuery(symbol="BTC/USDT", kind=DataKind.ONCHAIN))
-    assert result["status"] == "available"
+    assert result["status"] == "degraded"
     assert result["btc_dominance_pct"] == 55.0
     assert result["active_addresses_24h"] == 800_000.0
+    assert result["exchange_netflow_proxy"] == 0.5
+    assert result["netflow_quality"] == "proxy"
+    assert result["netflow_source"] == "mempool_btc_onchain"
 
 
 @pytest.mark.asyncio
@@ -100,6 +103,43 @@ def test_build_onchain_sources_from_config():
         etherscan_api_key="",
     )
     assert len(sources) == 2
+
+
+@pytest.mark.asyncio
+async def test_free_stack_without_cq_no_fee_signal_netflow_unavailable(monkeypatch):
+    async def fake_dom():
+        return 55.0
+
+    monkeypatch.setattr(DerivedOnChainSource, "_fetch_btc_dominance", staticmethod(fake_dom))
+
+    stack = FreeOnChainStack([DerivedOnChainSource()])
+    result = await stack.fetch(DataQuery(symbol="BTC/USDT", kind=DataKind.ONCHAIN))
+    assert result.get("exchange_netflow_proxy") is None
+    assert result["netflow_quality"] == "unavailable"
+    assert result["netflow_source"] is None
+
+
+def test_merge_derives_proxy_from_mempool_fees():
+    merged = merge_onchain(
+        [
+            {
+                "status": "partial",
+                "btc_dominance_pct": 55.0,
+                "netflow_quality": "unavailable",
+                "source": "derived_onchain",
+            },
+            {
+                "status": "available",
+                "mempool_fastest_fee_sat_vb": 60.0,
+                "whale_activity": "accumulating",
+                "source": "mempool_btc_onchain",
+            },
+        ]
+    )
+    assert merged["exchange_netflow_proxy"] == 0.5
+    assert merged["status"] == "degraded"
+    assert merged["netflow_source"] == "mempool_btc_onchain"
+    assert merged["netflow_quality"] == "proxy"
 
 
 def test_merge_without_cryptoquant_sets_degraded_proxy():

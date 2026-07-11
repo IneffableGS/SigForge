@@ -8,7 +8,11 @@ from sigforge.layer1_data.sources.onchain.cryptoquant import CryptoQuantOnChainS
 from sigforge.layer1_data.sources.onchain.derived import DerivedOnChainSource
 from sigforge.layer1_data.sources.onchain.etherscan import EtherscanOnChainSource
 from sigforge.layer1_data.sources.onchain.mempool import MempoolBtcOnChainSource
-from sigforge.layer1_data.sources.onchain.schema import whale_from_netflow
+from sigforge.layer1_data.sources.onchain.schema import (
+    netflow_proxy_from_mempool_fees,
+    netflow_proxy_from_whale,
+    whale_from_netflow,
+)
 
 
 class OnChainSource(Protocol):
@@ -41,6 +45,24 @@ def merge_onchain(parts: list[dict]) -> dict:
         merged["status"] = "available"
     if any(p.get("status") == "available" for p in parts):
         merged["status"] = "available"
+    if merged.get("exchange_netflow_proxy") is None:
+        for part in parts:
+            fee = part.get("mempool_fastest_fee_sat_vb")
+            proxy = netflow_proxy_from_mempool_fees(
+                float(fee) if fee is not None else None,
+            )
+            if proxy is not None:
+                merged["exchange_netflow_proxy"] = proxy
+                netflow_source = part.get("source")
+                break
+        if merged.get("exchange_netflow_proxy") is None:
+            for part in parts:
+                proxy = netflow_proxy_from_whale(part.get("whale_activity"))
+                if proxy is not None:
+                    merged["exchange_netflow_proxy"] = proxy
+                    netflow_source = part.get("source")
+                    break
+
     netflow = merged.get("exchange_netflow_proxy")
     if netflow is not None and not merged.get("whale_activity"):
         merged["whale_activity"] = whale_from_netflow(float(netflow))
