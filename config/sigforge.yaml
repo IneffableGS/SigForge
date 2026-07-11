@@ -160,6 +160,16 @@ memory:
   embedding_model: text-embedding-3-small
   local_embedding_model: BAAI/bge-m3
 
+# L3 CognitionPlugin ids (default hybrid == pre-A+B behavior)
+research:
+  plugins:
+    - hybrid
+
+# Lightweight CLI ask (read-only; no full L2–L4)
+ask:
+  enable_llm: false
+  max_context_chars: 4000
+
 alpha:
   enabled: true
   min_edge_bps: 8

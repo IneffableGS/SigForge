@@ -180,6 +180,14 @@ def register_admin_parsers(parent, *, legacy: bool = False) -> None:
     live_pf.add_argument("--profile", default="live_credible")
     live_pf.add_argument("--json", action="store_true")
 
+    news_digest = _add(
+        "news-digest",
+        help=f"{prefix}RSS/headline digest via news_digest CognitionPlugin (read-only)",
+    )
+    if news_digest is not None:
+        news_digest.add_argument("symbol", default="BTC/USDT", nargs="?")
+        news_digest.add_argument("--json", action="store_true")
+
 
 def dispatch_admin(args) -> int:
     from sigforge.cli import forecast as forecast_cli
@@ -227,6 +235,8 @@ def dispatch_admin(args) -> int:
         return asyncio.run(cmd_finrl_experiment(args))
     if cmd == "live-preflight":
         return cmd_live_preflight(args)
+    if cmd == "news-digest":
+        return asyncio.run(cmd_news_digest(args))
     return 1
 
 
@@ -836,6 +846,51 @@ async def cmd_finrl_experiment(args) -> int:
         print(json.dumps(result, ensure_ascii=False, indent=2))
     else:
         print(f"finrl experiment: {result.get('status')} — {result.get('reason', result.get('experiment', ''))}")
+    return 0
+
+
+async def cmd_news_digest(args) -> int:
+    from sigforge.layer1_data.models import SnapshotQuery
+    from sigforge.layer3_research.plugins.news_digest import NewsDigestPlugin, format_news_digest_text
+
+    app = analysis_app()
+    symbol = args.symbol or "BTC/USDT"
+    settings = app.settings
+    tf = settings.default_timeframe if settings else "1h"
+    limit = settings.ohlcv_limit if settings else 100
+    snapshot = await app.hub.get_snapshot(
+        SnapshotQuery(symbol=symbol, timeframe=tf, ohlcv_limit=limit)
+    )
+    # Optional L1.5 enrich for metadata (no trade)
+    try:
+        from sigforge.intelligence.news_intelligence import NewsIntelligence
+
+        llm_on = bool(settings and settings.forecast.news.llm_enabled) if settings else False
+        await NewsIntelligence(llm_enabled=llm_on).enrich(snapshot)
+    except Exception:
+        pass
+    plugin = NewsDigestPlugin()
+    partial = await plugin.analyze(symbol, snapshot, list(snapshot.news or []))
+    if args.json:
+        print(
+            json.dumps(
+                {
+                    "symbol": symbol,
+                    "plugin_id": partial.plugin_id,
+                    "sentiment_score": partial.sentiment_score,
+                    "confidence": partial.confidence,
+                    "market_summary": partial.market_summary,
+                    "events": [
+                        {"title": e.title, "impact": e.impact, "source": e.source}
+                        for e in partial.key_events
+                    ],
+                },
+                ensure_ascii=False,
+                indent=2,
+            )
+        )
+    else:
+        print(console_safe(format_news_digest_text(symbol, partial)))
     return 0
 
 

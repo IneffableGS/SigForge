@@ -24,10 +24,17 @@ sig-forge dashboard                     # 终端 TUI（需 pip install sigforge[
 ## 三个主命令
 
 ```powershell
+sig-forge ask "BTC funding 怎样"   # 轻量只读摘要（不跑满血 L2–L4，不交易）
 sig-forge analyze BTC/USDT              # 决策仪表盘（L1→L4，不执行）
 sig-forge forecast-walkforward BTC/USDT # L2 预测历史滚动评估
 sig-forge trade BTC/USDT --confirm      # 分析 + L5 门控执行
 ```
+
+`ask` vs `analyze --brief` vs `brief`：`ask` 省算力只读；`analyze --brief` 仍满血分析只压缩输出；`brief` 多币简报。
+
+终端人类模式下 `analyze`/`trade` 会打印 L1→L4 阶段进度；`--json` 时进度走 stderr。`trade` 在 TTY 且非 `--confirm`/非 auto_confirm 时可交互 `y/N`（权威仍是 L5 `approval_id`）。Web `/ui` 以看图与 Alpha 面板为主。
+
+L3 插件由 `config/sigforge.yaml` 的 `research.plugins` 控制（默认 `hybrid`）。示范：`sig-forge admin news-digest BTC/USDT`。
 
 ## Alpha OS & Live Execution
 

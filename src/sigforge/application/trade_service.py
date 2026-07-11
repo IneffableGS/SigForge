@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from collections.abc import Callable
+
 from sigforge.application.factory import AnalyzeService, SigForgeApp
 from sigforge.application.outcome import publish_outcome
 from sigforge.application.schema import AnalyzeResult, TradeResult
@@ -49,6 +51,7 @@ class TradeService:
         dry_run: bool = False,
         horizon: int = 6,
         profile: str = "live_credible",
+        progress: Callable[[str], None] | None = None,
     ) -> TradeResult:
         self._app.metrics.inc("trade_requests", {"symbol": symbol.replace("/", "_")})
         open_pos = self._app.pipeline.repo.get_open_position_for_symbol(symbol)
@@ -64,6 +67,7 @@ class TradeService:
             position_side=position_side,
             horizon=horizon,
             profile=profile,
+            progress=progress,
         )
         intent = result.intent
         proposal = None

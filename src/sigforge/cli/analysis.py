@@ -33,17 +33,27 @@ def _resolve_watch_symbols(args, app) -> list[str]:
 
 async def cmd_analyze(args) -> int:
     from sigforge.application.factory import AnalyzeService
+    from sigforge.application.watch_progress import make_progress
     from sigforge.layer4_decision.reports.renderer import ReportRenderer
     from sigforge.notifications.feishu import FeishuNotifier
 
     app = analysis_app()
     symbol = _resolve_analyze_symbol(args, app)
     service = AnalyzeService(app)
+    progress = None
+    if args.json:
+        import sys
+
+        def progress(msg: str) -> None:
+            print(msg, file=sys.stderr, flush=True)
+    elif not args.brief and not getattr(args, "quiet", False):
+        progress = make_progress(enabled=True)
     try:
         result = await service.analyze(
             symbol,
             timeframe=getattr(args, "timeframe", None),
             profile=getattr(args, "profile", None),
+            progress=progress,
         )
     except Exception as exc:
         from sigforge.layer1_data.snapshot_guard import InsufficientMarketDataError
@@ -79,6 +89,16 @@ async def cmd_analyze(args) -> int:
         push = notifier.send_report(result.report, ReportRenderer.render_markdown(result.report))
         if not args.json and not args.brief:
             print(f"\n---\nFeishu push: {push}")
+    return 0
+
+
+async def cmd_ask(args) -> int:
+    from sigforge.application.ask_service import AskService
+
+    app = analysis_app()
+    service = AskService(app)
+    result = await service.ask(args.query, symbol=getattr(args, "symbol", None))
+    print(console_safe(result.answer))
     return 0
 
 
@@ -290,6 +310,13 @@ def register_parsers(sub: argparse._SubParsersAction) -> None:
     brief.add_argument("--paper", action="store_true")
     brief.add_argument("--push", action="store_true", help="Push to Feishu webhook")
 
+    ask = sub.add_parser(
+        "ask",
+        help="轻量只读问答（不跑满血 L2–L4，不交易）；深度分析请用 analyze",
+    )
+    ask.add_argument("query", help="自然语言问题，例如: BTC funding 怎样")
+    ask.add_argument("--symbol", default=None, help="显式交易对，例如 BTC/USDT")
+
 
 def dispatch(command: str, args) -> int | None:
     if command == "analyze":
@@ -306,4 +333,6 @@ def dispatch(command: str, args) -> int | None:
         return cmd_dashboard(args)
     if command == "brief":
         return asyncio.run(cmd_brief(args))
+    if command == "ask":
+        return asyncio.run(cmd_ask(args))
     return None

@@ -434,6 +434,19 @@ class GraphFeatureSettings(BaseModel):
     min_symbols: int = Field(default=3, ge=2, le=50)
 
 
+class ResearchSettings(BaseModel):
+    """L3 CognitionPlugin ids registered at app build (default matches legacy hybrid-only)."""
+
+    plugins: list[str] = Field(default_factory=lambda: ["hybrid"])
+
+
+class AskSettings(BaseModel):
+    """Lightweight CLI ask — read-only, no L2–L4 full pipeline."""
+
+    enable_llm: bool = False
+    max_context_chars: int = Field(default=4000, ge=500, le=20000)
+
+
 class FactorLabSettings(BaseModel):
     db_path: str = "factor_panel.db"
     default_timeframe: str = "1h"
@@ -478,6 +491,8 @@ class SigForgeSettings(BaseModel):
     universe: UniverseSettings = Field(default_factory=UniverseSettings)
     factor_lab: FactorLabSettings = Field(default_factory=FactorLabSettings)
     analysis: AnalysisSettings = Field(default_factory=AnalysisSettings)
+    research: ResearchSettings = Field(default_factory=ResearchSettings)
+    ask: AskSettings = Field(default_factory=AskSettings)
 
 
 class EnvSettings(BaseSettings):

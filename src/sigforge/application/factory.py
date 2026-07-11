@@ -45,7 +45,7 @@ from sigforge.layer2_forecast.evaluation import ForecastStore
 from sigforge.layer2_forecast.registry import register_forecast_models
 from sigforge.layer2_forecast.regime_router import RegimeRouter
 from sigforge.layer3_research.engine import ResearchEngine
-from sigforge.layer3_research.plugins.crypto_sentiment import HybridCognitionStack
+from sigforge.layer3_research.plugin_registry import register_research_plugins
 from sigforge.layer3_scenario.engine import ScenarioEngine
 from sigforge.layer4_decision.orchestrator import DecisionOrchestrator
 from sigforge.layer4_decision.reports.builder import ReportBuilder
@@ -455,7 +455,7 @@ def _build_cognitive_stack(
         data_dir=data_dir or Path("data"),
     )
     research_engine = ResearchEngine(bus=bus, memory=memory)
-    research_engine.register(HybridCognitionStack())
+    register_research_plugins(research_engine, list(settings.research.plugins))
     decision = DecisionOrchestrator(
         bus=bus,
         memory=memory,

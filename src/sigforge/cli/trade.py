@@ -2,19 +2,55 @@ from __future__ import annotations
 
 import argparse
 import asyncio
-import json
+import sys
 
 from sigforge.cli.helpers import (
-    analysis_app,
-    console_safe,
     mode_from_args,
-    parse_symbol_list,
-    print_analyze_json,
-    print_analyze_result,
     print_trade_result,
-    symbol_registry,
-    tradeable_snapshot,
 )
+
+
+def _trade_progress(args):
+    if args.json:
+        def progress(msg: str) -> None:
+            print(msg, file=sys.stderr, flush=True)
+
+        return progress
+    from sigforge.application.watch_progress import make_progress
+
+    return make_progress(enabled=True)
+
+
+def _should_interactive_confirm(args, app, *, auto_confirm: bool) -> bool:
+    if args.confirm or args.json or args.dry_run or auto_confirm:
+        return False
+    if not sys.stdin.isatty():
+        return False
+    return True
+
+
+def _prompt_approval(approval_id: str, message: str) -> bool | None:
+    """Return True=confirm, False=reject, None=skip (user declined prompt UX)."""
+    print(console_safe_line(f"{message}"))
+    print(f"approval_id={approval_id}")
+    try:
+        raw = input("确认执行此交易? [y/N] ").strip().lower()
+    except EOFError:
+        return None
+    if raw in ("y", "yes"):
+        return True
+    if raw in ("n", "no", ""):
+        return False
+    print("未识别输入，跳过交互确认。请手动: "
+          f"sig-forge trade-confirm {approval_id}")
+    return None
+
+
+def console_safe_line(text: str) -> str:
+    from sigforge.cli.helpers import console_safe
+
+    return console_safe(text)
+
 
 async def cmd_trade(args) -> int:
     from sigforge.application.factory import build_app
@@ -23,12 +59,22 @@ async def cmd_trade(args) -> int:
     mode = mode_from_args(args)
     app = build_app(mode, with_execution=True)
     service = TradeService(app)
+    progress = _trade_progress(args)
+    # Resolve whether settings would auto-confirm (same as TradeService)
+    settings = app.settings
+    will_auto = bool(args.confirm)
+    if settings and not args.dry_run and not args.confirm:
+        will_auto = app.mode in list(settings.execution.auto_confirm_modes)
+
     try:
         result = await service.trade(
             args.symbol,
             auto_confirm=args.confirm,
             dry_run=args.dry_run,
             profile=getattr(args, "profile", None) or "live_credible",
+            progress=progress,
+            # When we plan interactive HITL, prevent service from leaving only a message —
+            # we still get pending; auto_confirm stays False unless --confirm / auto modes.
         )
     except Exception as exc:
         from sigforge.layer1_data.snapshot_guard import InsufficientMarketDataError
@@ -37,6 +83,54 @@ async def cmd_trade(args) -> int:
             print(f"FAIL: {exc}")
             return 1
         raise
+
+    # Interactive HITL: pending approval, no order yet
+    proposal = result.proposal
+    if (
+        proposal
+        and proposal.approval
+        and result.order is None
+        and _should_interactive_confirm(args, app, auto_confirm=will_auto)
+    ):
+        aid = proposal.approval.approval_id
+        decision = _prompt_approval(aid, result.message or "等待人工确认")
+        if decision is True:
+            try:
+                order = app.pipeline.confirm_and_execute(aid, trace_id=result.trace_id)
+            except (KeyError, ValueError) as exc:
+                print(f"FAIL: {exc}")
+                return 1
+            result.order = order
+            result.message = order.message
+            if order.success and result.intent:
+                from sigforge.application.outcome import publish_outcome
+
+                await publish_outcome(
+                    app.bus,
+                    result.trace_id,
+                    result.intent,
+                    order,
+                    regime=result.regime,
+                )
+        elif decision is False:
+            try:
+                app.pipeline.reject(aid)
+                result.message = f"已拒绝 approval_id={aid}"
+            except Exception as exc:
+                # reject API may vary — fall back to message
+                result.message = f"拒绝失败 ({exc}); approval_id={aid} 仍 pending"
+        else:
+            print(f"提示: sig-forge trade-confirm {aid}")
+    elif (
+        proposal
+        and proposal.approval
+        and result.order is None
+        and not will_auto
+        and not args.json
+    ):
+        aid = proposal.approval.approval_id
+        print(f"提示: 使用 sig-forge trade-confirm {aid} 确认（或下次在 TTY 下交互 y/N）")
+
     print_trade_result(result, args.json, mode)
     return 0
 
@@ -144,4 +238,3 @@ def dispatch(command: str, args) -> int | None:
     if command == "positions":
         return cmd_positions(args)
     return None
-
