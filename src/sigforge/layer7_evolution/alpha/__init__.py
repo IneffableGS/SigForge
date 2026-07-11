@@ -14,6 +14,7 @@ from sigforge.layer7_evolution.alpha.report import (
     render_json,
     render_text,
 )
+from sigforge.layer7_evolution.alpha.ops_gate import OpsCheck, OpsGateResult, evaluate_ops_gate
 
 __all__ = [
     "ALPHA_KINDS",
@@ -22,11 +23,14 @@ __all__ = [
     "AlphaMetrics",
     "AlphaReport",
     "LayerMetrics",
+    "OpsCheck",
+    "OpsGateResult",
     "SignalHitRate",
     "aggregate_from_ledger",
     "aggregate_signal_hit_rate",
     "build_alpha_metrics",
     "build_alpha_report",
+    "evaluate_ops_gate",
     "render_json",
     "render_text",
 ]

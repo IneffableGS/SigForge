@@ -82,6 +82,19 @@ class PredictionSettings(BaseModel):
     graph_features_enabled: bool = False
 
 
+class OpsGateSettings(BaseModel):
+    enabled: bool = True
+    gap_p50_max_bps: float = 15.0
+    excess_min_bps: float = 0.0
+    excess_window_days: int = Field(default=30, ge=1, le=365)
+    soft_block_modes: list[Literal["paper", "testnet", "live"]] = Field(
+        default_factory=lambda: ["testnet", "live"]
+    )
+    force_open: bool = False
+    require_ft_health: bool = True
+    result_cache_sec: float = Field(default=60.0, ge=0.0, le=600.0)
+
+
 class AlphaSettings(BaseModel):
     enabled: bool = True
     min_edge_bps: float = Field(default=8.0, ge=0)
@@ -91,6 +104,7 @@ class AlphaSettings(BaseModel):
     benchmark: Literal["btc_buy_hold", "eth_buy_hold", "zero"] = "btc_buy_hold"
     min_live_samples: int = Field(default=50, ge=1, le=1000)
     soak_days_target: int = Field(default=14, ge=1, le=365)
+    ops_gate: OpsGateSettings = Field(default_factory=OpsGateSettings)
 
 
 class ExecutionFreqtradeSettings(BaseModel):

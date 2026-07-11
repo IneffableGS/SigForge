@@ -209,6 +209,15 @@ alpha:
   decay_halt_threshold: -0.05
   decay_metric: ic
   benchmark: btc_buy_hold
+  ops_gate:
+    enabled: true
+    gap_p50_max_bps: 15
+    excess_min_bps: 0
+    excess_window_days: 30
+    soft_block_modes: [testnet, live]
+    force_open: false
+    require_ft_health: true
+    result_cache_sec: 60
 
 execution:
   # P0 testnet soak（单机）：intent → SignalBridge → Freqtrade；见 docs/ops/p0-live-alpha-runbook.md
