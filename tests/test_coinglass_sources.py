@@ -49,7 +49,7 @@ def test_merge_derivatives_payloads():
 
 
 @pytest.mark.asyncio
-async def test_derivatives_stack_without_coinglass_key(monkeypatch):
+async def test_stack_without_coinglass_key_has_heatmap_bias(monkeypatch):
     async def fake_binance_fetch(query):
         return {
             "status": "available",
@@ -64,3 +64,34 @@ async def test_derivatives_stack_without_coinglass_key(monkeypatch):
     payload = await stack.fetch(DataQuery(symbol="BTC/USDT", kind=DataKind.DERIVATIVES))
     assert payload["long_short_ratio"] == 1.5
     assert payload.get("liquidation_heatmap_bias") is not None
+    assert payload.get("liquidation_24h_usd") is None
+    assert payload["status"] == "degraded"
+
+
+@pytest.mark.asyncio
+async def test_stack_with_coinglass_mock_fills_liquidation_usd(monkeypatch):
+    async def fake_binance_fetch(query):
+        return {
+            "status": "available",
+            "long_short_ratio": 1.1,
+            "top_trader_long_short_ratio": 1.05,
+            "taker_buy_sell_ratio": 0.98,
+            "source": "binance_derivatives",
+        }
+
+    async def fake_coinglass_fetch(query):
+        return {
+            "status": "available",
+            "source": "coinglass_derivatives",
+            "liquidation_24h_usd": 2_500_000.0,
+            "liquidation_long_usd": 1_500_000.0,
+            "liquidation_short_usd": 1_000_000.0,
+            "liquidation_heatmap_bias": "long_cascade_risk",
+        }
+
+    stack = DerivativesStackSource("fake-key", coinglass_enabled=True)
+    monkeypatch.setattr(stack._binance, "fetch", fake_binance_fetch)
+    monkeypatch.setattr(stack._coinglass, "fetch", fake_coinglass_fetch)
+    payload = await stack.fetch(DataQuery(symbol="BTC/USDT", kind=DataKind.DERIVATIVES))
+    assert payload["liquidation_24h_usd"] == 2_500_000.0
+    assert "coinglass" in payload["source"]

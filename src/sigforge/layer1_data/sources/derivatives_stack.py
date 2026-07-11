@@ -6,6 +6,17 @@ from sigforge.layer1_data.sources.coinglass.derivatives import CoinglassDerivati
 from sigforge.layer1_data.sources.coinglass.heatmap import derive_liquidation_heatmap_bias
 
 
+def _apply_liquidation_degraded_status(out: dict) -> dict:
+    """Mark degraded when heatmap bias exists but Coinglass liquidation USD is absent."""
+    if (
+        out.get("liquidation_24h_usd") is None
+        and out.get("liquidation_heatmap_bias") is not None
+        and out.get("status") not in ("fetch_failed", "partial")
+    ):
+        out["status"] = "degraded"
+    return out
+
+
 def merge_derivatives_payloads(primary: dict, fallback: dict) -> dict:
     """Coinglass liquidation fields + Binance public ratios when gaps exist."""
     out = dict(fallback)
@@ -28,13 +39,14 @@ def merge_derivatives_payloads(primary: dict, fallback: dict) -> dict:
     if fallback.get("source") and fallback["source"] not in sources:
         sources.append(fallback["source"])
     out["source"] = "+".join(sources) if sources else "derivatives_stack"
-    out["status"] = primary.get("status") if primary.get("status") != "fetch_failed" else fallback.get(
-        "status",
-        "partial",
-    )
+    primary_status = primary.get("status")
+    if not primary_status or primary_status == "fetch_failed":
+        out["status"] = fallback.get("status", "partial")
+    else:
+        out["status"] = primary_status
     if primary.get("errors") or fallback.get("errors"):
         out["status"] = "partial"
-    return out
+    return _apply_liquidation_degraded_status(out)
 
 
 class DerivativesStackSource:
@@ -51,9 +63,7 @@ class DerivativesStackSource:
     async def fetch(self, query: DataQuery) -> dict:
         binance_payload = await self._binance.fetch(query)
         if not self._coinglass_enabled:
-            if binance_payload.get("liquidation_heatmap_bias") is None:
-                binance_payload = merge_derivatives_payloads({}, binance_payload)
-            return binance_payload
+            return merge_derivatives_payloads({}, binance_payload)
 
         try:
             cg_payload = await self._coinglass.fetch(query)

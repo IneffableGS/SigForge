@@ -61,8 +61,14 @@ class BinanceDerivativesSource:
             }
 
         heatmap = derive_liquidation_heatmap_bias(long_short_ratio=long_short or top_ratio)
+        if errors:
+            status = "partial"
+        elif heatmap is not None:
+            status = "degraded"
+        else:
+            status = "available"
         return {
-            "status": "partial" if errors else "available",
+            "status": status,
             "long_short_ratio": long_short,
             "top_trader_long_short_ratio": top_ratio,
             "taker_buy_sell_ratio": taker_ratio,
