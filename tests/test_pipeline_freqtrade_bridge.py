@@ -4,6 +4,9 @@ from decimal import Decimal
 import pytest
 
 from sigforge.contracts.intent import EntrySpec, ExitSpec, IntentType, TradeIntent
+from sigforge.application.factory import _build_execution_pipeline
+from sigforge.core.config.settings import SigForgeSettings
+from sigforge.layer5_execution.bridge.schema import EngineTarget, FillEngine
 from sigforge.layer5_execution.bridge.store import SignalBridge
 from sigforge.layer5_execution.exchange.fake import FakeExchange
 from sigforge.layer5_execution.pipeline import ExecutionPipeline
@@ -49,6 +52,21 @@ def _freqtrade_pipeline(tmp_path):
         _limits(),
         audit_dir=tmp_path / "audit",
         execution_backend="freqtrade",
+        signal_bridge=bridge,
+    )
+    return pipe, ex, repo, bridge
+
+
+def _paper_pipeline(tmp_path):
+    ex = FakeExchange(balance=Decimal("300"), prices={"BTC/USDT": Decimal("100")})
+    repo = Repository(tmp_path / "paper.db")
+    bridge = SignalBridge(tmp_path / "paper_signals.db")
+    pipe = ExecutionPipeline(
+        ex,
+        repo,
+        _limits(),
+        audit_dir=tmp_path / "audit",
+        execution_backend="paper",
         signal_bridge=bridge,
     )
     return pipe, ex, repo, bridge
@@ -103,3 +121,50 @@ def test_pipeline_freqtrade_confirm_queues_bridge(tmp_path, monkeypatch):
     assert len(pending) == 1
     assert pending[0]["trace_id"] == "tr-confirm"
     assert pending[0]["intent_type"] == "open_long"
+
+
+def test_pipeline_paper_records_bridge_fill_after_oms_execute(tmp_path, monkeypatch):
+    pipe, _ex, repo, bridge = _paper_pipeline(tmp_path)
+    monkeypatch.setattr(
+        "sigforge.layer5_execution.pipeline.requires_approval",
+        lambda _intent_type: False,
+    )
+    monkeypatch.setattr(
+        "sigforge.layer5_execution.oms.requires_approval",
+        lambda _intent_type: False,
+    )
+
+    result = pipe.propose(_intent(), trace_id="tr-paper-1")
+
+    assert result.auto_result is not None
+    assert result.auto_result.success is True
+    intents = bridge.list_pending(engine_target=EngineTarget.PAPER)
+    assert len(intents) == 1
+    assert intents[0]["trace_id"] == "tr-paper-1"
+    assert intents[0]["intent_type"] == "open_long"
+    assert intents[0]["engine_target"] == EngineTarget.PAPER
+    fills = bridge.list_fills(trace_id="tr-paper-1")
+    assert len(fills) == 1
+    assert fills[0]["signal_intent_id"] == intents[0]["id"]
+    assert fills[0]["engine"] == FillEngine.PAPER
+    assert fills[0]["fill_price"] == pytest.approx(100.0)
+    assert fills[0]["amount"] == pytest.approx(0.15)
+    assert repo.list_fills()[0]["trace_id"] == "tr-paper-1"
+
+
+def test_build_execution_pipeline_attaches_bridge_for_paper_backend(tmp_path):
+    ex = FakeExchange(balance=Decimal("300"), prices={"BTC/USDT": Decimal("100")})
+    repo = Repository(tmp_path / "factory_paper.db")
+
+    pipe = _build_execution_pipeline(
+        ex,
+        repo,
+        _limits(),
+        SigForgeSettings(),
+        audit_dir=tmp_path / "audit",
+        data_dir=tmp_path,
+    )
+
+    assert pipe.execution_backend == "paper"
+    assert pipe.signal_bridge is not None
+    assert pipe.signal_bridge.list_pending(engine_target=EngineTarget.PAPER) == []

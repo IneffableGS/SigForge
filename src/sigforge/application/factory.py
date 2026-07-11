@@ -152,8 +152,9 @@ def _build_execution_pipeline(
     signal_bridge: SignalBridge | None = None
     native_fallback: NativeFallbackController | None = None
     bridge_dir = data_dir or audit_dir.parent
-    if execution_backend == "freqtrade":
+    if execution_backend in {"paper", "freqtrade"}:
         signal_bridge = SignalBridge(_resolve_signal_bridge_path(settings, bridge_dir))
+    if execution_backend == "freqtrade":
         if settings.execution.native_fallback.enabled:
             native_fallback = NativeFallbackController(settings.execution.native_fallback)
     ft = settings.execution.freqtrade

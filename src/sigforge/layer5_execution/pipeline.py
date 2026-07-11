@@ -297,6 +297,70 @@ class ExecutionPipeline:
         )
         return self._freqtrade_queued_result(intent)
 
+    def _bridge_fill_side(self, intent: TradeIntent, open_position) -> str:
+        if open_position and intent.intent_type in {
+            IntentType.CLOSE,
+            IntentType.FORCE_REDUCE,
+            IntentType.REVERSE,
+        }:
+            return open_position.side
+        return self._bridge_side(intent)
+
+    def _mirror_paper_fill_to_bridge(
+        self,
+        intent: TradeIntent,
+        result: OrderResult,
+        open_position,
+        *,
+        trace_id: str | None,
+        bridge_side: str,
+    ) -> None:
+        if self.signal_bridge is None or self.execution_backend != "paper":
+            return
+
+        from sigforge.layer5_execution.bridge.schema import EngineTarget, FillEngine
+
+        size_pct = float(intent.entry.size_pct_equity) if intent.entry else 0.0
+        stop_loss_pct = float(intent.exit.stop_loss_pct) if intent.exit else None
+        take_profit_pct = float(intent.exit.take_profit_pct) if intent.exit else None
+        signal_price = float(self.exchange.fetch_ticker_price(intent.symbol))
+        signal_intent_id = self.signal_bridge.insert_intent(
+            trace_id=trace_id or intent.intent_id,
+            symbol=intent.symbol,
+            intent_type=intent.intent_type.value,
+            side=bridge_side,
+            size_pct_equity=size_pct,
+            stop_loss_pct=stop_loss_pct,
+            take_profit_pct=take_profit_pct,
+            confidence=intent.confidence,
+            regime="",
+            expected_edge_bps=self.expected_edge_bps,
+            engine_target=EngineTarget.PAPER,
+            metadata={
+                "agent_votes": intent.agent_votes,
+                "thesis_summary": intent.thesis_summary,
+                "signal_price": signal_price,
+                "expected_price": signal_price,
+                "entry_price": float(open_position.entry_price) if open_position else None,
+                "benchmark_prices_at_signal": self._capture_benchmark_prices(),
+            },
+        )
+        self.signal_bridge.insert_fill(
+            signal_intent_id=signal_intent_id,
+            trace_id=trace_id or intent.intent_id,
+            engine=FillEngine.PAPER,
+            fill_price=float(result.fill_price or 0),
+            amount=float(result.amount or 0),
+            fee_usdt=0.0,
+            slippage_bps=0.0,
+            success=result.success,
+            raw={
+                "order_id": result.order_id,
+                "client_order_id": result.client_order_id,
+                "expected_price": signal_price,
+            },
+        )
+
     def _after_execution(
         self,
         intent: TradeIntent,
@@ -352,6 +416,13 @@ class ExecutionPipeline:
                 realized = (open_position.entry_price - result.fill_price) * qty
 
         fill_id = result.order_id or result.client_order_id or f"fill-{intent.intent_id}"
+        self._mirror_paper_fill_to_bridge(
+            intent,
+            result,
+            open_position,
+            trace_id=trace_id,
+            bridge_side=self._bridge_fill_side(intent, open_position),
+        )
         self.repo.record_fill(
             fill_id=str(fill_id),
             symbol=intent.symbol,
