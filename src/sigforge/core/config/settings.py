@@ -209,6 +209,11 @@ class ScenarioSettings(BaseModel):
     extract_entities: bool = True
 
 
+class CouncilSettings(BaseModel):
+    json_seats: list[str] = Field(default_factory=list)
+    json_agents_dir: str = "agents"
+
+
 class EvolutionSettings(BaseModel):
     finrl_min_forecasts: int = 100
     debate_llm_enabled: bool = False
@@ -489,6 +494,7 @@ class SigForgeSettings(BaseModel):
     )
     forecast: ForecastSettings = Field(default_factory=ForecastSettings)
     scenario: ScenarioSettings = Field(default_factory=ScenarioSettings)
+    council: CouncilSettings = Field(default_factory=CouncilSettings)
     evolution: EvolutionSettings = Field(default_factory=EvolutionSettings)
     layer_health: LayerHealthSettings = Field(default_factory=LayerHealthSettings)
     memory: MemorySettings = Field(default_factory=MemorySettings)

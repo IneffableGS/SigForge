@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import logging
 
 from typing import TYPE_CHECKING
 
@@ -32,6 +33,10 @@ from sigforge.layer1_data.models import MarketSnapshot
 if TYPE_CHECKING:
     from sigforge.core.event_bus.protocol import EventBus
     from sigforge.layer6_memory.store import MemoryStore
+    from sigforge.layer4_decision.json_agents.runner import JsonAgentRunner
+
+
+logger = logging.getLogger(__name__)
 
 
 class DecisionOrchestrator:
@@ -48,6 +53,8 @@ class DecisionOrchestrator:
         config_dir: str = "config",
         offline_sizing_enabled: bool = False,
         offline_sizing_path: str = "data/rl_models/offline_sizing.json",
+        json_runner: JsonAgentRunner | None = None,
+        json_seats: list[str] | None = None,
     ) -> None:
         self._bus = bus
         self._memory = memory
@@ -67,6 +74,8 @@ class DecisionOrchestrator:
             offline_sizing_path=offline_sizing_path,
         )
         self._supervisor = ExecutionSupervisorAgent()
+        self._json_runner = json_runner
+        self._json_seats = list(json_seats or [])
 
     async def analyze(
         self,
@@ -100,9 +109,6 @@ class DecisionOrchestrator:
             asyncio.to_thread(self._council_sentiment.analyze, research, scenario),
         )
         reports = [technical_report, flow_report, macro_report, sentiment_report]
-        regime = detect_regime(snapshot, reports)
-        dual_brain = compute_dual_brain(forecast, scenario)
-
         for report in reports:
             chain.append(
                 ReasoningStep(
@@ -112,6 +118,37 @@ class DecisionOrchestrator:
                     confidence=report.confidence,
                 )
             )
+
+        if self._json_runner and self._json_seats:
+            for seat_id in self._json_seats:
+                try:
+                    json_report = await self._json_runner.run(
+                        seat_id,
+                        snapshot=snapshot,
+                        forecast=forecast,
+                        research=research,
+                        symbol=symbol,
+                        trace_id=trace,
+                    )
+                except Exception:
+                    logger.exception("JSON council seat failed: %s", seat_id)
+                    continue
+                if json_report is None:
+                    continue
+                reports.append(json_report)
+                chain.append(
+                    ReasoningStep(
+                        agent_id=json_report.agent_id,
+                        step="analyst_report",
+                        summary=json_report.thesis,
+                        confidence=json_report.confidence,
+                    )
+                )
+
+        regime = detect_regime(snapshot, reports)
+        dual_brain = compute_dual_brain(forecast, scenario)
+
+        for report in reports:
             if self._memory:
                 from sigforge.layer6_memory.schema import MemoryDoc, MemoryKind
 

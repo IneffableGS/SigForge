@@ -20,6 +20,7 @@ from sigforge.core.config.settings import (
 from sigforge.core.event_bus.inprocess import InProcessEventBus
 from sigforge.core.observability.metrics import Metrics
 from sigforge.core.observability.trace import new_trace_id
+from sigforge.intelligence.tools.builtins import build_builtin_registry
 from sigforge.layer1_data.hub import MarketDataHub
 from sigforge.layer1_data.models import SnapshotQuery
 from sigforge.layer1_data.sources.funding import StaticFundingSource
@@ -48,6 +49,7 @@ from sigforge.layer3_research.engine import ResearchEngine
 from sigforge.layer3_research.plugin_registry import register_research_plugins
 from sigforge.layer3_scenario.engine import ScenarioEngine
 from sigforge.layer4_decision.orchestrator import DecisionOrchestrator
+from sigforge.layer4_decision.json_agents.runner import JsonAgentRunner
 from sigforge.layer4_decision.reports.builder import ReportBuilder
 from sigforge.layer5_execution.exchange.binance import BinanceExchange
 from sigforge.layer5_execution.exchange.fake import FakeExchange
@@ -238,7 +240,7 @@ def build_testnet_app(
 
     memory = _build_memory_store(settings, data_dir)
     forecast_engine, research_engine, decision, evolution, _, metrics = _build_cognitive_stack(
-        bus, config_dir, memory=memory, settings=settings, data_dir=data_dir
+        bus, config_dir, memory=memory, settings=settings, data_dir=data_dir, hub=hub
     )
 
     pipeline = None
@@ -331,7 +333,7 @@ def build_live_app(
 
     memory = _build_memory_store(settings, data_dir)
     forecast_engine, research_engine, decision, evolution, _, metrics = _build_cognitive_stack(
-        bus, config_dir, memory=memory, settings=settings, data_dir=data_dir
+        bus, config_dir, memory=memory, settings=settings, data_dir=data_dir, hub=hub
     )
 
     pipeline = None
@@ -437,6 +439,7 @@ def _build_cognitive_stack(
     memory: MemoryStore,
     settings: SigForgeSettings | None = None,
     *,
+    hub: MarketDataHub | None = None,
     data_dir: Path | None = None,
 ):
     settings = settings or load_sigforge_settings(config_dir)
@@ -456,6 +459,14 @@ def _build_cognitive_stack(
     )
     research_engine = ResearchEngine(bus=bus, memory=memory)
     register_research_plugins(research_engine, list(settings.research.plugins))
+    agents_dir = Path(settings.council.json_agents_dir)
+    if not agents_dir.is_absolute():
+        agents_dir = Path(config_dir) / agents_dir
+    json_runner = JsonAgentRunner(
+        tools=build_builtin_registry(),
+        agents_dir=agents_dir,
+        hub=hub,
+    )
     decision = DecisionOrchestrator(
         bus=bus,
         memory=memory,
@@ -464,6 +475,8 @@ def _build_cognitive_stack(
         config_dir=str(config_dir),
         offline_sizing_enabled=settings.evolution.offline_sizing_enabled,
         offline_sizing_path=settings.evolution.offline_sizing_path,
+        json_runner=json_runner,
+        json_seats=settings.council.json_seats,
     )
     evolution = EvolutionService(
         bus=bus,
@@ -537,7 +550,7 @@ def build_paper_app(
     forecast_store = ForecastStore(data_dir / "sigforge_forecasts.db")
     evaluation_ledger = EvaluationLedger(data_dir / "sigforge_evaluation.db")
     forecast_engine, research_engine, decision, evolution, memory, metrics = _build_cognitive_stack(
-        bus, config_dir, memory=memory, settings=settings, data_dir=data_dir
+        bus, config_dir, memory=memory, settings=settings, data_dir=data_dir, hub=hub
     )
     _apply_forecast_weights(forecast_engine, forecast_store)
 
