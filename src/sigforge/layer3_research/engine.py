@@ -68,7 +68,7 @@ class ResearchEngine:
         if not partials:
             raise ValueError("No cognition plugins registered")
 
-        merged = self._merge(symbol, partials)
+        merged = self._merge(symbol, partials, snapshot=snapshot)
         trace = trace_id or new_trace_id()
 
         if self._memory is not None:
@@ -97,22 +97,51 @@ class ResearchEngine:
 
         return merged
 
-    def _merge(self, symbol: str, partials: list[PartialResearch]) -> Research:
+    def _merge(
+        self,
+        symbol: str,
+        partials: list[PartialResearch],
+        *,
+        snapshot: MarketSnapshot | None = None,
+    ) -> Research:
+        news_signal: float | None = None
+        headline_count = 0
+        if snapshot is not None:
+            headline_count = len(snapshot.news or [])
+            ni = (snapshot.metadata or {}).get("news_intelligence") or {}
+            if "news_signal" in ni:
+                news_signal = float(ni["news_signal"])
+            if "headline_count" in ni:
+                headline_count = max(headline_count, int(ni["headline_count"]))
+
+        digest_partials = [p for p in partials if p.plugin_id == "news_digest"]
+        if digest_partials and news_signal is None:
+            news_signal = digest_partials[0].sentiment_score
+
         if len(partials) == 1:
             p = partials[0]
+            score = p.sentiment_score
+            if news_signal is not None:
+                # News is an explicit weight component (40% news / 60% plugin)
+                score = max(-1.0, min(1.0, score * 0.6 + news_signal * 0.4))
             return Research(
                 symbol=symbol,
-                sentiment_score=p.sentiment_score,
+                sentiment_score=score,
                 confidence=p.confidence,
                 key_events=p.key_events,
                 event_impact=p.event_impact,
                 market_summary=p.market_summary,
+                news_signal=news_signal,
+                news_headline_count=headline_count,
             )
 
         weights = [max(p.confidence, 0.01) for p in partials]
         total = sum(weights)
         sentiment = sum(p.sentiment_score * w for p, w in zip(partials, weights)) / total
         confidence = sum(p.confidence * w for p, w in zip(partials, weights)) / total
+        if news_signal is not None:
+            sentiment = max(-1.0, min(1.0, sentiment * 0.6 + news_signal * 0.4))
+            confidence = min(0.95, confidence + 0.05 * min(headline_count, 5))
         events = []
         impacts: dict[str, float] = {}
         for p in partials:
@@ -126,4 +155,6 @@ class ResearchEngine:
             key_events=events[:10],
             event_impact=impacts,
             market_summary=summaries,
+            news_signal=news_signal,
+            news_headline_count=headline_count,
         )

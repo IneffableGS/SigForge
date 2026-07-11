@@ -65,6 +65,9 @@ class IntelligenceSection(BaseModel):
     key_events: list[str] = Field(default_factory=list)
     risks: list[str] = Field(default_factory=list)
     catalysts: list[str] = Field(default_factory=list)
+    news_digest: str = ""
+    news_headlines: list[str] = Field(default_factory=list)
+    news_signal: float | None = None
 
 
 class WatchPlan(BaseModel):

@@ -25,3 +25,10 @@ class Research(BaseModel):
     key_events: list[KeyEvent] = Field(default_factory=list)
     event_impact: dict[str, float] = Field(default_factory=dict)
     market_summary: str = ""
+    news_signal: float | None = Field(
+        default=None,
+        ge=-1.0,
+        le=1.0,
+        description="Headline / news_intelligence signal mixed into L4 sentiment weight",
+    )
+    news_headline_count: int = Field(default=0, ge=0)

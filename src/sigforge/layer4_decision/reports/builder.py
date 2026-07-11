@@ -25,6 +25,24 @@ from sigforge.contracts.intent import TradeIntent
 from sigforge.layer1_data.quality import assess_data_quality
 
 
+def _news_digest_text(research: Research | None, snapshot: MarketSnapshot) -> str:
+    if research and research.news_signal is not None:
+        parts = [
+            f"news_signal={research.news_signal:+.2f}",
+            f"headlines={research.news_headline_count}",
+        ]
+        if research.market_summary and "news_digest" in research.market_summary:
+            # Prefer digest segment from merged summaries
+            for seg in research.market_summary.split(" | "):
+                if "news_digest" in seg:
+                    return f"{seg} ({', '.join(parts)})"
+        return f"RSS/情报摘要 ({', '.join(parts)})"
+    n = len(snapshot.news or [])
+    if n:
+        return f"快照含 {n} 条新闻标题（未单独计算 news_signal）"
+    return "无新闻条目"
+
+
 def _bias_to_trend(bias: str, forecast: Forecast | None) -> str:
     if forecast and forecast.trend in {"up", "down", "flat"}:
         if bias == "neutral" and forecast.trend == "flat":
@@ -254,6 +272,9 @@ class ReportBuilder:
               key_events=[e.title for e in (research.key_events if research else [])[:5]],
               risks=risks,
               catalysts=catalysts,
+              news_digest=_news_digest_text(research, snapshot),
+              news_headlines=[n.title for n in (snapshot.news or [])[:8]],
+              news_signal=research.news_signal if research else None,
           ),
           watch_plan=WatchPlan(
               support_levels=[round(x, 2) for x in support if x],

@@ -107,19 +107,34 @@ class SentimentAgent:
 
     def analyze(self, research: Research) -> AnalystReport:
         score = research.sentiment_score
+        # Explicit news weight already mixed in ResearchEngine; reinforce evidence/confidence
+        if research.news_signal is not None:
+            score = max(
+                -1.0,
+                min(1.0, score * 0.85 + float(research.news_signal) * 0.15),
+            )
         if score > 0.2:
             bias, confidence = "long", min(0.5 + score, 0.9)
         elif score < -0.2:
             bias, confidence = "short", min(0.5 + abs(score), 0.9)
         else:
             bias, confidence = "neutral", research.confidence * 0.8
+        if research.news_headline_count > 0:
+            confidence = min(0.92, confidence + 0.03 * min(research.news_headline_count, 4))
+        evidence = [e.title for e in research.key_events[:3]]
+        if research.news_signal is not None:
+            evidence.insert(0, f"news_signal={research.news_signal:+.2f} (n={research.news_headline_count})")
         return AnalystReport(
             agent_id=self.agent_id,
             bias=bias,
             confidence=confidence,
             thesis=research.market_summary,
-            evidence=[e.title for e in research.key_events[:3]],
-            metadata={"sentiment_score": score},
+            evidence=evidence,
+            metadata={
+                "sentiment_score": score,
+                "news_signal": research.news_signal,
+                "news_headline_count": research.news_headline_count,
+            },
         )
 
 

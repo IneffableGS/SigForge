@@ -25,12 +25,15 @@ sig-forge dashboard                     # 终端 TUI（需 pip install sigforge[
 
 ```powershell
 sig-forge ask "BTC funding 怎样"   # 轻量只读摘要（不跑满血 L2–L4，不交易）
-sig-forge analyze BTC/USDT              # 决策仪表盘（L1→L4，不执行）
+sig-forge news BTC/USDT             # 按币实时搜网（Gemini grounding；需 GOOGLE_API_KEY）
+sig-forge analyze BTC/USDT              # 决策仪表盘（L1→L4，含 RSS 新闻权重，不执行）
 sig-forge forecast-walkforward BTC/USDT # L2 预测历史滚动评估
 sig-forge trade BTC/USDT --confirm      # 分析 + L5 门控执行
 ```
 
 `ask` vs `analyze --brief` vs `brief`：`ask` 省算力只读；`analyze --brief` 仍满血分析只压缩输出；`brief` 多币简报。
+
+`news` 与 analyze 内新闻分离：analyze 用 RSS/`news_digest` 进 sentiment 权重；`sig-forge news` 才调 Gemini grounding。安装：`pip install -e ".[news-search]"`。
 
 终端人类模式下 `analyze`/`trade` 会打印 L1→L4 阶段进度；`--json` 时进度走 stderr。`trade` 在 TTY 且非 `--confirm`/非 auto_confirm 时可交互 `y/N`（权威仍是 L5 `approval_id`）。Web `/ui` 以看图与 Alpha 面板为主。
 

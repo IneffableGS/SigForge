@@ -160,15 +160,22 @@ memory:
   embedding_model: text-embedding-3-small
   local_embedding_model: BAAI/bge-m3
 
-# L3 CognitionPlugin ids (default hybrid == pre-A+B behavior)
+# L3 CognitionPlugin ids — news_digest contributes news weight into analyze
 research:
   plugins:
     - hybrid
+    - news_digest
 
 # Lightweight CLI ask (read-only; no full L2–L4)
 ask:
   enable_llm: false
   max_context_chars: 4000
+
+# Independent live web search (Gemini grounding) — sig-forge news
+news_search:
+  enabled: true
+  provider: gemini_grounding
+  model_id: gemini-2.5-flash
 
 alpha:
   enabled: true

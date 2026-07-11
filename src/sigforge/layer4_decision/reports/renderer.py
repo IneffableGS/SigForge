@@ -121,6 +121,17 @@ class ReportRenderer:
                 "",
                 f"**市场摘要**: {i.market_summary or '—'}",
                 "",
+                f"**新闻摘要**: {i.news_digest or '—'}",
+            ]
+        )
+        if i.news_signal is not None:
+            lines.append(f"**新闻信号权重**: {i.news_signal:+.2f}")
+        if i.news_headlines:
+            lines.append("**新闻标题**:")
+            lines.extend(f"- {h}" for h in i.news_headlines[:8])
+        lines.extend(
+            [
+                "",
                 f"**CIO 叙事**: {i.cio_narrative or '—'}",
                 "",
                 f"**多方**: {i.bull_case}",

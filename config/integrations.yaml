@@ -60,6 +60,14 @@ secrets:
     signup: https://console.anthropic.com/
     resolver: env.ANTHROPIC_API_KEY
 
+  - env_var: GOOGLE_API_KEY
+    paid: paid
+    purpose: Gemini Google Search grounding for `sig-forge news`
+    website: https://aistudio.google.com/apikey
+    signup: https://aistudio.google.com/
+    resolver: env.GOOGLE_API_KEY
+    used_by: [news]
+
   - env_var: LLM_MODEL
     paid: n/a
     purpose: Narrative model override (default gpt-4o-mini in code)

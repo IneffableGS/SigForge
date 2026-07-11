@@ -317,6 +317,66 @@ def register_parsers(sub: argparse._SubParsersAction) -> None:
     ask.add_argument("query", help="自然语言问题，例如: BTC funding 怎样")
     ask.add_argument("--symbol", default=None, help="显式交易对，例如 BTC/USDT")
 
+    news = sub.add_parser(
+        "news",
+        help="按币实时搜网（Gemini grounding）；不进入 analyze，与 RSS digest 分离",
+    )
+    news.add_argument("symbol", default="BTC/USDT", nargs="?", help="交易对，例如 BTC/USDT")
+    news.add_argument("--push", action="store_true", help="推送到飞书文本")
+    news.add_argument("--json", action="store_true", help="JSON 输出")
+
+
+async def cmd_news(args) -> int:
+    import json
+    from pathlib import Path
+
+    from sigforge.core.config.settings import load_sigforge_settings
+    from sigforge.intelligence.gemini_grounding import NewsSearchError, search_symbol_news
+
+    settings = load_sigforge_settings(Path("config"))
+    ns = settings.news_search
+    if not ns.enabled:
+        print("FAIL: news_search.enabled=false")
+        return 1
+    if ns.provider != "gemini_grounding":
+        print(f"FAIL: unsupported news_search.provider={ns.provider}")
+        return 1
+    try:
+        result = await search_symbol_news(args.symbol, model_id=ns.model_id)
+    except NewsSearchError as exc:
+        print(f"FAIL: {exc}")
+        return 1
+    if args.json:
+        print(
+            json.dumps(
+                {
+                    "symbol": result.symbol,
+                    "provider": result.provider,
+                    "model_id": result.model_id,
+                    "query": result.query,
+                    "text": result.text,
+                    "citations": result.citations,
+                },
+                ensure_ascii=False,
+                indent=2,
+            )
+        )
+    else:
+        print(console_safe(f"## {result.symbol} 实时新闻（{result.provider} · {result.model_id}）"))
+        print(console_safe(result.text))
+        if result.citations:
+            print("\n来源:")
+            for c in result.citations:
+                print(console_safe(f"- {c}"))
+    if args.push:
+        from sigforge.notifications.feishu import FeishuNotifier
+
+        body = f"{result.symbol} 实时新闻\n\n{result.text}"
+        push = FeishuNotifier().send_text(body[:3500])
+        if not args.json:
+            print(f"\nFeishu push: {push}")
+    return 0
+
 
 def dispatch(command: str, args) -> int | None:
     if command == "analyze":
@@ -335,4 +395,6 @@ def dispatch(command: str, args) -> int | None:
         return asyncio.run(cmd_brief(args))
     if command == "ask":
         return asyncio.run(cmd_ask(args))
+    if command == "news":
+        return asyncio.run(cmd_news(args))
     return None

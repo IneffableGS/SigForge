@@ -434,10 +434,18 @@ class GraphFeatureSettings(BaseModel):
     min_symbols: int = Field(default=3, ge=2, le=50)
 
 
-class ResearchSettings(BaseModel):
-    """L3 CognitionPlugin ids registered at app build (default matches legacy hybrid-only)."""
+class NewsSearchSettings(BaseModel):
+    """Independent per-symbol live web search (Gemini grounding). Not used inside analyze."""
 
-    plugins: list[str] = Field(default_factory=lambda: ["hybrid"])
+    enabled: bool = True
+    provider: Literal["gemini_grounding"] = "gemini_grounding"
+    model_id: str = "gemini-2.5-flash"
+
+
+class ResearchSettings(BaseModel):
+    """L3 CognitionPlugin ids registered at app build (hybrid + news_digest by default)."""
+
+    plugins: list[str] = Field(default_factory=lambda: ["hybrid", "news_digest"])
 
 
 class AskSettings(BaseModel):
@@ -493,6 +501,7 @@ class SigForgeSettings(BaseModel):
     analysis: AnalysisSettings = Field(default_factory=AnalysisSettings)
     research: ResearchSettings = Field(default_factory=ResearchSettings)
     ask: AskSettings = Field(default_factory=AskSettings)
+    news_search: NewsSearchSettings = Field(default_factory=NewsSearchSettings)
 
 
 class EnvSettings(BaseSettings):
