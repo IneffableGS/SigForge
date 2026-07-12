@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from sigforge.layer7_evolution.alpha.gate import compute_expected_edge_bps
+from sigforge.application.decision_pipeline import run_alpha_gate
 from sigforge.workflow.context import WorkflowContext
 
 
@@ -11,27 +11,18 @@ async def run(ctx: WorkflowContext, params: dict[str, Any]) -> dict[str, Any]:
     if on_reject not in {"stop", "continue"}:
         raise ValueError(f"alpha_gate on_reject must be stop|continue, got {on_reject!r}")
 
-    gate = getattr(ctx.app, "alpha_gate", None) if ctx.app is not None else None
-    forecast = ctx.forecast
-    expected_edge_bps = compute_expected_edge_bps(
-        getattr(forecast, "direction_prob", None) if forecast else None,
-        confidence=getattr(forecast, "confidence", None) if forecast else None,
+    if ctx.app is None:
+        raise RuntimeError("alpha_gate requires ctx.app")
+
+    profile = params.get("profile") or ctx.extras.get("profile")
+    decision_state = ctx.decision_state if isinstance(ctx.decision_state, dict) else None
+    result = run_alpha_gate(
+        ctx.app,
+        ctx.symbol,
+        ctx.forecast,
+        decision_state,
+        profile=profile,
     )
-    regime = ""
-    if isinstance(ctx.decision_state, dict):
-        regime = str(ctx.decision_state.get("regime") or "")
-
-    if gate is None:
-        # Soft pass when no gate configured
-        from sigforge.layer7_evolution.alpha.gate import AlphaGateResult
-
-        result = AlphaGateResult(allowed=True, reason="no_alpha_gate", expected_edge_bps=expected_edge_bps)
-    else:
-        result = gate.allow(
-            expected_edge_bps=expected_edge_bps,
-            regime=regime,
-            symbol=ctx.symbol,
-        )
 
     ctx.gate_result = result
     if not result.allowed and on_reject == "stop":

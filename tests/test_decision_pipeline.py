@@ -5,9 +5,15 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
-from sigforge.application.decision_pipeline import prepare_snapshot
+from sigforge.application.decision_pipeline import (
+    prepare_snapshot,
+    run_alpha_gate,
+    run_council,
+    run_forecast,
+)
 from sigforge.application.profile_router import AnalysisRuntimeFlags
 from sigforge.layer1_data.models import MarketSnapshot
+from sigforge.layer7_evolution.alpha.gate import AlphaGateResult
 
 
 def _snapshot(**meta) -> MarketSnapshot:
@@ -213,3 +219,120 @@ async def test_prepare_snapshot_runs_layer_health_l1_l6_when_enabled():
     assert require_healthy.call_count == 2
     assert runtime_ctx.layer_checks == [l1_check, l6_check]
     assert runtime_ctx.lh_cfg is lh_cfg
+
+
+@pytest.mark.asyncio
+async def test_run_forecast_returns_trend_from_engine():
+    forecast = SimpleNamespace(
+        trend="up",
+        confidence=0.72,
+        horizon=12,
+        model_health={"trend": "ok"},
+    )
+    engine = SimpleNamespace(
+        forecast=AsyncMock(return_value=forecast),
+        _models={"trend": object()},
+    )
+    app = SimpleNamespace(
+        forecast_engine=engine,
+        settings=SimpleNamespace(
+            forecast=SimpleNamespace(
+                regime_router_enabled=False,
+                multi_horizon=SimpleNamespace(enabled=False, horizons=[12]),
+            )
+        ),
+        bus=None,
+    )
+    snapshot = _snapshot()
+
+    out_forecast, regime_hint = await run_forecast(
+        app,
+        "BTC/USDT",
+        snapshot,
+        horizon=12,
+        trace_id="trace-f",
+    )
+
+    assert out_forecast is forecast
+    assert out_forecast.trend == "up"
+    assert regime_hint == ""
+    engine.forecast.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_run_council_disables_publish_by_default():
+    state = {"decision": SimpleNamespace(action="hold"), "regime": "range"}
+    decision = SimpleNamespace(analyze=AsyncMock(return_value=(state, None)))
+    app = SimpleNamespace(decision=decision)
+
+    out_state, intent = await run_council(
+        app,
+        "ETH/USDT",
+        _snapshot(),
+        forecast=object(),
+        research=object(),
+        scenario=None,
+        trace_id="trace-c",
+    )
+
+    assert out_state is state
+    assert intent is None
+    kwargs = decision.analyze.await_args.kwargs
+    assert kwargs["publish"] is False
+    assert kwargs["publish_intent"] is False
+
+
+def test_run_alpha_gate_passes_profile_factor_scores():
+    gate = MagicMock()
+    gate.allow.return_value = AlphaGateResult(
+        allowed=True,
+        reason="",
+        expected_edge_bps=12.5,
+    )
+    wl_entry = SimpleNamespace(symbol="BTC/USDT", composite_score=0.81)
+    wl = SimpleNamespace(entries=[wl_entry])
+    profile = SimpleNamespace(alpha_gate=True, min_factor_score=0.7)
+    settings = SimpleNamespace(analysis=SimpleNamespace(profiles={}))
+    app = SimpleNamespace(
+        alpha_gate=gate,
+        settings=settings,
+    )
+    forecast = SimpleNamespace(direction_prob=0.62, confidence=0.58)
+    decision_state = {"regime": "bull"}
+
+    with (
+        patch(
+            "sigforge.layer2_factor.profiles.resolve_profile",
+            return_value=profile,
+        ),
+        patch(
+            "sigforge.layer5_execution.bridge.whitelist.load_app_whitelist",
+            return_value=wl,
+        ),
+    ):
+        result = run_alpha_gate(
+            app,
+            "BTC/USDT",
+            forecast,
+            decision_state,
+            profile="scan",
+        )
+
+    assert result.allowed is True
+    assert result.expected_edge_bps == 12.5
+    gate.allow.assert_called_once()
+    kwargs = gate.allow.call_args.kwargs
+    assert kwargs["composite_factor_score"] == 0.81
+    assert kwargs["min_factor_score"] == 0.7
+    assert kwargs["regime"] == "bull"
+
+
+def test_run_alpha_gate_no_gate_configured():
+    app = SimpleNamespace(alpha_gate=None)
+    forecast = SimpleNamespace(direction_prob=0.55, confidence=0.5)
+
+    result = run_alpha_gate(app, "BTC/USDT", forecast, {"regime": "range"})
+
+    assert result.allowed is True
+    assert result.reason == "no_alpha_gate"
+    assert isinstance(result.expected_edge_bps, float)

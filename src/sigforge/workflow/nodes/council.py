@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from sigforge.application.decision_pipeline import run_council
 from sigforge.workflow.context import WorkflowContext
 
 
@@ -10,18 +11,23 @@ async def run(ctx: WorkflowContext, params: dict[str, Any]) -> dict[str, Any]:
         raise RuntimeError("council requires ctx.app")
     if ctx.snapshot is None:
         raise RuntimeError("council requires ctx.snapshot")
-    decision = getattr(ctx.app, "decision", None)
-    if decision is None:
+    if getattr(ctx.app, "decision", None) is None:
         raise RuntimeError("council requires app.decision")
-    state, intent = await decision.analyze(
+
+    runtime_ctx = ctx.extras.get("runtime")
+    runtime = getattr(runtime_ctx, "flags", None) if runtime_ctx is not None else None
+
+    state, intent = await run_council(
+        ctx.app,
         ctx.symbol,
         ctx.snapshot,
         ctx.forecast,
         ctx.research,
         ctx.scenario,
-        trace_id=ctx.trace_id or None,
+        trace_id=ctx.trace_id or "",
         publish=False,
         publish_intent=False,
+        runtime=runtime,
     )
     ctx.decision_state = state
     ctx.intent = intent

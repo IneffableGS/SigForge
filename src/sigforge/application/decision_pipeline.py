@@ -129,3 +129,268 @@ async def prepare_snapshot(
         lh_cfg=lh_cfg,
         layer_checks=layer_checks,
     )
+
+
+async def run_forecast(
+    app: Any,
+    symbol: str,
+    snapshot: MarketSnapshot,
+    *,
+    horizon: int,
+    trace_id: str,
+    profile: str | None = None,
+    runtime: AnalysisRuntimeFlags | None = None,
+    lh_cfg: Any = None,
+    layer_checks: list | None = None,
+    progress: Callable[[str], None] | None = None,
+) -> tuple[Any, str]:
+    def _step(msg: str) -> None:
+        if progress is not None:
+            progress(msg)
+
+    checks = layer_checks if layer_checks is not None else []
+    forecast_models = None
+    regime_hint = ""
+    if app.settings and app.settings.forecast.regime_router_enabled:
+        from sigforge.layer2_forecast.regime_router import RegimeRouter
+
+        router = RegimeRouter()
+        available = list(app.forecast_engine._models.keys())
+        regime_hint, forecast_models = router.route(snapshot, available=available)
+
+    _step(f"L2 预测 horizon={horizon} …")
+    use_multi = (
+        runtime.multi_horizon
+        if runtime
+        else (
+            app.settings
+            and app.settings.forecast.multi_horizon.enabled
+            and len(app.settings.forecast.multi_horizon.horizons) > 1
+        )
+    )
+    if (
+        use_multi
+        and app.settings
+        and len(app.settings.forecast.multi_horizon.horizons) > 1
+    ):
+        from sigforge.layer2_forecast.term_structure import build_term_structure
+
+        forecast = await build_term_structure(
+            app.forecast_engine,
+            symbol,
+            snapshot,
+            horizons=app.settings.forecast.multi_horizon.horizons,
+            primary_horizon=horizon,
+            models=forecast_models,
+        )
+        if app.bus is not None:
+            from sigforge.core.events.base import Event
+            from sigforge.core.events.catalog import EventType
+
+            await app.bus.publish(
+                Event(
+                    event_type=EventType.FORECAST,
+                    trace_id=trace_id,
+                    source="layer2_forecast.term_structure",
+                    payload=forecast.model_dump(mode="json"),
+                )
+            )
+    else:
+        forecast = await app.forecast_engine.forecast(
+            symbol,
+            snapshot,
+            horizon=horizon,
+            models=forecast_models,
+            trace_id=trace_id,
+        )
+    if forecast:
+        models = ", ".join(f"{k}={v}" for k, v in forecast.model_health.items())
+        _step(
+            f"L2 完成 · trend={forecast.trend} · conf={forecast.confidence:.0%} · [{models}]"
+        )
+    if lh_cfg and lh_cfg.enabled:
+        from sigforge.application.layer_health import check_l2_forecast, require_healthy
+
+        checks.append(
+            check_l2_forecast(
+                forecast,
+                app.settings,
+                app.forecast_engine,
+                symbol=symbol,
+                horizon=horizon,
+                cfg=lh_cfg,
+            )
+        )
+        require_healthy(checks, lh_cfg)
+    return forecast, regime_hint
+
+
+async def run_scenario(
+    app: Any,
+    symbol: str,
+    snapshot: MarketSnapshot,
+    *,
+    profile: str | None = None,
+    lh_cfg: Any = None,
+    layer_checks: list | None = None,
+    progress: Callable[[str], None] | None = None,
+    scenario_overrides: dict[str, Any] | None = None,
+) -> Any | None:
+    from sigforge.application.profile_router import scenario_enabled_for_profile
+    from sigforge.layer3_scenario.engine import ScenarioEngine
+
+    def _step(msg: str) -> None:
+        if progress is not None:
+            progress(msg)
+
+    checks = layer_checks if layer_checks is not None else []
+    scenario = None
+    if app.settings and scenario_enabled_for_profile(app.settings, profile):
+        _step("L3.5 情景仿真 …")
+        sc = app.settings.scenario
+        overrides = scenario_overrides or {}
+        engine = ScenarioEngine(
+            max_agents=int(overrides.get("max_agents") or sc.max_agents),
+            simulation_rounds=int(
+                overrides.get("simulation_rounds") or sc.simulation_rounds
+            ),
+            run_only_when_news=bool(
+                overrides.get("run_only_when_news", sc.run_only_when_news)
+            ),
+            llm_model=str(overrides.get("llm_model") or sc.llm_model),
+            extract_entities=bool(
+                overrides.get("extract_entities", sc.extract_entities)
+            ),
+        )
+        scenario = await engine.simulate(symbol, snapshot)
+    if lh_cfg and lh_cfg.enabled:
+        from sigforge.application.layer_health import check_l3_scenario, require_healthy
+
+        checks.append(check_l3_scenario(scenario, app.settings, lh_cfg))
+        require_healthy(checks, lh_cfg)
+    return scenario
+
+
+async def run_research(
+    app: Any,
+    symbol: str,
+    snapshot: MarketSnapshot,
+    *,
+    trace_id: str,
+    lh_cfg: Any = None,
+    layer_checks: list | None = None,
+    progress: Callable[[str], None] | None = None,
+) -> Any:
+    def _step(msg: str) -> None:
+        if progress is not None:
+            progress(msg)
+
+    checks = layer_checks if layer_checks is not None else []
+    _step("L3 研究 …")
+    research = await app.research_engine.research(symbol, snapshot, trace_id=trace_id)
+    _step(
+        f"L3 完成 · sentiment={research.sentiment_score:+.2f} · conf={research.confidence:.0%}"
+    )
+    if lh_cfg and lh_cfg.enabled:
+        from sigforge.application.layer_health import check_l3_research, require_healthy
+
+        checks.append(check_l3_research(research, lh_cfg))
+        require_healthy(checks, lh_cfg)
+    return research
+
+
+async def run_council(
+    app: Any,
+    symbol: str,
+    snapshot: MarketSnapshot,
+    forecast: Any,
+    research: Any,
+    scenario: Any,
+    *,
+    trace_id: str,
+    has_position: bool = False,
+    position_side: str | None = None,
+    publish: bool = False,
+    publish_intent: bool = False,
+    runtime: AnalysisRuntimeFlags | None = None,
+    progress: Callable[[str], None] | None = None,
+) -> tuple[dict[str, Any], Any]:
+    def _step(msg: str) -> None:
+        if progress is not None:
+            progress(msg)
+
+    _step("L4 合议决策 …")
+    debate_llm = runtime.debate_llm if runtime is not None else None
+    state, intent = await app.decision.analyze(
+        symbol,
+        snapshot,
+        forecast,
+        research,
+        scenario,
+        trace_id=trace_id,
+        has_position=has_position,
+        position_side=position_side,
+        publish=publish,
+        publish_intent=publish_intent,
+        debate_llm_enabled=debate_llm,
+    )
+    decision = state.get("decision")
+    if decision and getattr(decision, "confidence", None) is not None:
+        _step(
+            f"L4 完成 · action={decision.action} · regime={state.get('regime', '')} "
+            f"· conf={decision.confidence:.0%}"
+        )
+    return state, intent
+
+
+def run_alpha_gate(
+    app: Any,
+    symbol: str,
+    forecast: Any,
+    decision_state: dict[str, Any] | None,
+    *,
+    profile: str | None = None,
+) -> Any:
+    from sigforge.layer7_evolution.alpha.gate import AlphaGateResult, compute_expected_edge_bps
+
+    expected_edge_bps = compute_expected_edge_bps(
+        forecast.direction_prob if forecast else None,
+        confidence=forecast.confidence if forecast else None,
+    )
+    regime = ""
+    if isinstance(decision_state, dict):
+        regime = str(decision_state.get("regime") or "")
+
+    gate = getattr(app, "alpha_gate", None)
+    if gate is None:
+        return AlphaGateResult(
+            allowed=True,
+            reason="no_alpha_gate",
+            expected_edge_bps=expected_edge_bps,
+        )
+
+    composite_score = None
+    min_factor_score = None
+    prof = None
+    settings = getattr(app, "settings", None)
+    if settings and profile:
+        from sigforge.layer2_factor.profiles import resolve_profile
+        from sigforge.layer5_execution.bridge.whitelist import load_app_whitelist
+
+        prof = resolve_profile(settings, profile)
+        if prof is not None and prof.alpha_gate:
+            min_factor_score = prof.min_factor_score
+            wl = load_app_whitelist(app)
+            if wl is not None:
+                for entry in wl.entries:
+                    if entry.symbol == symbol:
+                        composite_score = entry.composite_score
+                        break
+
+    return gate.allow(
+        expected_edge_bps=expected_edge_bps,
+        regime=regime,
+        symbol=symbol,
+        composite_factor_score=composite_score,
+        min_factor_score=min_factor_score if prof and prof.alpha_gate else None,
+    )
