@@ -1,7 +1,7 @@
 # SigForge Workflow 双轨真值对照设计（方案 2）
 
 **日期:** 2026-07-12  
-**状态:** 待用户审阅规格文件  
+**状态:** 已实现  
 **前置:** Workflow YAML DAG、纸交易 UX、OpsGate 已落地  
 **用户确认:** 对照 AnalyzeService 决策输出（A）+ 节点接近满血验收（C）+ 不含 OpsGate/live 副作用（A）+ 节点对齐与 compare 方案 2
 
@@ -172,3 +172,15 @@ shared prepare_snapshot（优先）
 | 对照 A + 满血 C + 边界无 OpsGate/live | 用户 |
 | 方案 2 | 用户 |
 | §1–§3 | 可以 |
+
+---
+
+## 10. 已知允许差异（实现记录）
+
+| 项 | 说明 |
+|----|------|
+| `research_sentiment` | **精确匹配**（非 confidence 容差字段）；`forecast_confidence` / `research_confidence` / `decision_confidence` 才适用 `--tol-confidence` |
+| compare「analyze」侧 | 调用 `decision_pipeline` 共享步骤（`collect_pipeline_compare_snapshot`），**非**完整 `AnalyzeService.analyze`：不含 publish intent、OpsGate、TRADE_INTENT bus、evaluation/signal stores、layer_health 后置校验 |
+| workflow 路径 | 不含 OpsGate / live publish；`bridge_paper` 仅在 `workflow run` 全图执行，compare 跳过 |
+| 对照方式 | 两侧共用一次 `prepare_snapshot`；决策段经共享函数 vs workflow 节点分别产出 `CompareSnapshot` 再 diff |
+| CLI | `sig-forge workflow compare analyze --symbol ...`；exit 0 = match，1 = diff |

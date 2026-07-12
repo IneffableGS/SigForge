@@ -39,9 +39,9 @@
 
 **Files:** `decision_pipeline.py`, `factory.py`, `nodes/fetch.py`, `tests/test_decision_pipeline.py`
 
-- [ ] **Step 1: Failing test** — mock app/hub: `prepare_snapshot` calls `get_snapshot` with `require_min_bars`, sets `data_market_mode` / `execution_mode` meta; optional enrich flags respected when runtime says so.
+- [x] **Step 1: Failing test** — mock app/hub: `prepare_snapshot` calls `get_snapshot` with `require_min_bars`, sets `data_market_mode` / `execution_mode` meta; optional enrich flags respected when runtime says so.
 
-- [ ] **Step 2: Extract** from `AnalyzeService.analyze` ~L741–833 into:
+- [x] **Step 2: Extract** from `AnalyzeService.analyze` ~L741–833 into:
 
 ```python
 async def prepare_snapshot(
@@ -49,9 +49,9 @@ async def prepare_snapshot(
 ) -> tuple[MarketSnapshot, int, Any]:  # snapshot, horizon, runtime
 ```
 
-- [ ] **Step 3:** AnalyzeService calls it; `fetch.py` node calls it and sets `ctx.snapshot` (store horizon/runtime on ctx.extras if needed).
+- [x] **Step 3:** AnalyzeService calls it; `fetch.py` node calls it and sets `ctx.snapshot` (store horizon/runtime on ctx.extras if needed).
 
-- [ ] **Step 4:** Commit `feat(decision): extract prepare_snapshot for analyze/workflow parity`
+- [x] **Step 4:** Commit `feat(decision): extract prepare_snapshot for analyze/workflow parity`
 
 ---
 
@@ -59,17 +59,17 @@ async def prepare_snapshot(
 
 **Files:** `decision_pipeline.py`, `factory.py`, remaining nodes, tests
 
-- [ ] Extract `run_forecast`, `run_scenario`, `run_research`, `run_council`, `run_alpha_gate` from AnalyzeService (~L835–1005 for decision parts; gate without OpsGate publish).
+- [x] Extract `run_forecast`, `run_scenario`, `run_research`, `run_council`, `run_alpha_gate` from AnalyzeService (~L835–1005 for decision parts; gate without OpsGate publish).
 
-- [ ] Council always callable with `publish=False, publish_intent=False` from workflow; AnalyzeService keeps existing publish behavior via parameters.
+- [x] Council always callable with `publish=False, publish_intent=False` from workflow; AnalyzeService keeps existing publish behavior via parameters.
 
-- [ ] `run_alpha_gate`: include profile composite/min_factor when resolvable (same as analyze); return `AlphaGateResult`.
+- [x] `run_alpha_gate`: include profile composite/min_factor when resolvable (same as analyze); return `AlphaGateResult`.
 
-- [ ] Wire all workflow nodes to shared functions.
+- [x] Wire all workflow nodes to shared functions.
 
-- [ ] Tests: static_data or mocks — forecast trend path / council no-publish / gate result shape.
+- [x] Tests: static_data or mocks — forecast trend path / council no-publish / gate result shape.
 
-- [ ] Commit `feat(decision): share forecast/research/council/gate between analyze and workflow`
+- [x] Commit `feat(decision): share forecast/research/council/gate between analyze and workflow`
 
 **Avoid** running full hanging `test_analyze_service` every step; run targeted mocks + one static smoke if fast.
 
@@ -79,7 +79,7 @@ async def prepare_snapshot(
 
 **Files:** `workflow/compare.py`, `cli/workflow.py`, `tests/test_workflow_compare.py`
 
-- [ ] **Types:**
+- [x] **Types:**
 
 ```python
 class CompareSnapshot(BaseModel):
@@ -102,9 +102,9 @@ def diff_compare(a: CompareSnapshot, b: CompareSnapshot, *, tol_confidence: floa
 def snapshots_match(...) -> bool: ...
 ```
 
-- [ ] Builders: from AnalyzeResult + explicit gate; from WorkflowContext after run (skip bridge or ignore).
+- [x] Builders: from AnalyzeResult + explicit gate; from WorkflowContext after run (skip bridge or ignore).
 
-- [ ] CLI:
+- [x] CLI:
 
 ```text
 sig-forge workflow compare analyze --symbol BTC/USDT [-t 1h] [--profile ...] [--json] [--tol-confidence 0.05]
@@ -112,23 +112,23 @@ sig-forge workflow compare analyze --symbol BTC/USDT [-t 1h] [--profile ...] [--
 
 Prefer: one `prepare_snapshot`, then run decision steps for both (or AnalyzeService + workflow with shared snapshot injection if practical). Exit 0 match / 1 diff.
 
-- [ ] Tests: identical snapshots → match; confidence delta > tol → fail; CLI dry fixture.
+- [x] Tests: identical snapshots → match; confidence delta > tol → fail; CLI dry fixture.
 
-- [ ] Commit `feat(cli): add workflow compare analyze`
+- [x] Commit `feat(cli): add workflow compare analyze`
 
 ---
 
 ### Task 4: Docs + regression
 
-- [ ] Spec status 已实现; README note on compare; list known diffs if any
-- [ ] Regression:
+- [x] Spec status 已实现; README note on compare; list known diffs if any
+- [x] Regression:
 
 ```text
 pytest tests/test_decision_pipeline.py tests/test_workflow_compare.py tests/test_workflow_nodes.py tests/test_workflow_cli.py tests/test_workflow_engine.py tests/test_workflow_loader.py -q
 ```
 
 - [ ] Optional quick static analyze smoke if stable
-- [ ] Commit `docs: mark workflow parity compare design implemented`
+- [x] Commit `docs: mark workflow parity compare design implemented`
 
 ---
 

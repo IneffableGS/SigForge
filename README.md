@@ -37,7 +37,7 @@ sig-forge trade BTC/USDT --confirm      # 分析 + L5 门控执行
 
 终端人类模式下 `analyze`/`trade` 会打印 L1→L4 阶段进度；`--json` 时进度走 stderr。`trade` 在 TTY 且非 `--confirm`/非 auto_confirm 时可交互 `y/N`（权威仍是 L5 `approval_id`）。Web `/ui` 以看图与 Alpha 面板为主。
 
-实验性 YAML DAG 双轨（不替代 `analyze`/`trade`）：`sig-forge workflow list|validate|run`，默认图 `config/workflows/analyze.yaml`；`run --dry-run` 只校验拓扑。`bridge_paper` 仅 shadow/paper，禁止 live。
+实验性 YAML DAG 双轨（不替代 `analyze`/`trade`）：`sig-forge workflow list|validate|run`，默认图 `config/workflows/analyze.yaml`；`run --dry-run` 只校验拓扑。`sig-forge workflow compare analyze --symbol BTC/USDT` 共享 snapshot 后对照决策段与 analyze 关键字段（容差内 match 则 exit 0）。`bridge_paper` 仅 shadow/paper，禁止 live。
 
 L3 插件由 `config/sigforge.yaml` 的 `research.plugins` 控制（默认 `hybrid`）。示范：`sig-forge admin news-digest BTC/USDT`。
 
