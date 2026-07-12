@@ -26,6 +26,8 @@ class ToolContext(BaseModel):
     snapshot: Any | None = None
     forecast: Any | None = None
     research: Any | None = None
+    scenario: Any | None = None
+    gate: Any | None = None
     symbol: str = ""
     trace_id: str = ""
 

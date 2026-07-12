@@ -9,11 +9,51 @@ from sigforge.layer1_data.topics import topic_to_query
 from sigforge.layer4_decision.indicators import compute_indicators
 
 _SNAPSHOT_OHLCV_TAIL = 20
+_MAX_LIST_ITEMS = 8
+_MAX_STR_LEN = 200
 
 _OBJECT_SCHEMA = {
     "type": "object",
     "additionalProperties": False,
 }
+
+_EMPTY_INPUT_SCHEMA = {
+    **_OBJECT_SCHEMA,
+    "properties": {},
+}
+
+
+def _truncate_value(value: Any) -> Any:
+    if isinstance(value, str) and len(value) > _MAX_STR_LEN:
+        return value[:_MAX_STR_LEN] + "…"
+    if isinstance(value, list):
+        truncated = [_truncate_value(item) for item in value[:_MAX_LIST_ITEMS]]
+        if len(value) > _MAX_LIST_ITEMS:
+            truncated.append(f"…(+{len(value) - _MAX_LIST_ITEMS})")
+        return truncated
+    if isinstance(value, dict):
+        return {str(k): _truncate_value(v) for k, v in list(value.items())[:40]}
+    return value
+
+
+def _summary_from_obj(obj: Any, fields: tuple[str, ...]) -> dict[str, Any]:
+    if obj is None:
+        return {"empty": True}
+
+    data: dict[str, Any] = {}
+    if hasattr(obj, "model_dump"):
+        dumped = obj.model_dump(mode="json")
+        for field in fields:
+            if field in dumped:
+                data[field] = _truncate_value(dumped[field])
+    else:
+        for field in fields:
+            if hasattr(obj, field):
+                data[field] = _truncate_value(getattr(obj, field))
+            elif isinstance(obj, dict) and field in obj:
+                data[field] = _truncate_value(obj[field])
+
+    return data if data else {"empty": True}
 
 
 async def _handle_compute_indicators(args: dict[str, Any], ctx: ToolContext) -> ToolResult:
@@ -60,6 +100,110 @@ async def _handle_get_research_summary(args: dict[str, Any], ctx: ToolContext) -
         return ToolResult(ok=True, data=research.model_dump(mode="json"))
 
     return ToolResult(ok=True, data=research)
+
+
+async def _handle_get_forecast_summary(args: dict[str, Any], ctx: ToolContext) -> ToolResult:
+    return ToolResult(
+        ok=True,
+        data=_summary_from_obj(ctx.forecast, ("trend", "confidence", "horizon")),
+    )
+
+
+async def _handle_get_scenario_summary(args: dict[str, Any], ctx: ToolContext) -> ToolResult:
+    return ToolResult(
+        ok=True,
+        data=_summary_from_obj(
+            ctx.scenario,
+            (
+                "scenario_bull_prob",
+                "scenario_bear_prob",
+                "agent_consensus",
+                "key_triggers",
+                "engine",
+            ),
+        ),
+    )
+
+
+async def _handle_get_alpha_gate_summary(args: dict[str, Any], ctx: ToolContext) -> ToolResult:
+    return ToolResult(
+        ok=True,
+        data=_summary_from_obj(ctx.gate, ("allowed", "reason", "expected_edge_bps")),
+    )
+
+
+def _snapshot_timeframe(ctx: ToolContext) -> str:
+    snap = ctx.snapshot
+    if snap is None:
+        return "1h"
+    return getattr(snap, "timeframe", None) or "1h"
+
+
+def _resolve_symbol(ctx: ToolContext) -> str:
+    if ctx.symbol:
+        return ctx.symbol
+    snap = ctx.snapshot
+    if snap is not None:
+        return getattr(snap, "symbol", "") or ""
+    return ""
+
+
+async def _hub_snapshot(ctx: ToolContext) -> Any | None:
+    if ctx.hub is None:
+        return None
+    symbol = _resolve_symbol(ctx)
+    if not symbol:
+        return None
+    query = SnapshotQuery(symbol=symbol, timeframe=_snapshot_timeframe(ctx))
+    return await ctx.hub.get_snapshot(query)
+
+
+async def _handle_datahub_get_funding(args: dict[str, Any], ctx: ToolContext) -> ToolResult:
+    snap = ctx.snapshot
+    if snap is not None:
+        funding_rate = getattr(snap, "funding_rate", None)
+        open_interest = getattr(snap, "open_interest", None)
+        if funding_rate is not None or open_interest is not None:
+            return ToolResult(
+                ok=True,
+                data={
+                    "funding_rate": funding_rate,
+                    "open_interest": open_interest,
+                },
+            )
+
+    hub_snap = await _hub_snapshot(ctx)
+    if hub_snap is not None:
+        funding_rate = getattr(hub_snap, "funding_rate", None)
+        open_interest = getattr(hub_snap, "open_interest", None)
+        if funding_rate is not None or open_interest is not None:
+            return ToolResult(
+                ok=True,
+                data={
+                    "funding_rate": funding_rate,
+                    "open_interest": open_interest,
+                },
+            )
+        return ToolResult(ok=False, error="funding data unavailable from hub snapshot")
+
+    return ToolResult(ok=False, error="funding data unavailable: no snapshot or hub")
+
+
+async def _handle_datahub_get_onchain(args: dict[str, Any], ctx: ToolContext) -> ToolResult:
+    snap = ctx.snapshot
+    if snap is not None:
+        onchain = getattr(snap, "onchain", None)
+        if onchain:
+            return ToolResult(ok=True, data=_truncate_value(dict(onchain)))
+
+    hub_snap = await _hub_snapshot(ctx)
+    if hub_snap is not None:
+        onchain = getattr(hub_snap, "onchain", None)
+        if onchain:
+            return ToolResult(ok=True, data=_truncate_value(dict(onchain)))
+        return ToolResult(ok=False, error="onchain data unavailable from hub snapshot")
+
+    return ToolResult(ok=False, error="onchain data unavailable: no snapshot or hub")
 
 
 def build_builtin_registry() -> ToolRegistry:
@@ -123,11 +267,58 @@ def build_builtin_registry() -> ToolRegistry:
             name="get_research_summary",
             description="Return injected L3 research summary from runtime context.",
             auth_level=AuthLevel.NONE,
-            input_schema={
-                **_OBJECT_SCHEMA,
-                "properties": {},
-            },
+            input_schema=_EMPTY_INPUT_SCHEMA,
             handler=_handle_get_research_summary,
+        )
+    )
+
+    reg.register(
+        ToolDef(
+            name="get_forecast_summary",
+            description="Return compact L2 forecast summary (trend/confidence/horizon).",
+            auth_level=AuthLevel.NONE,
+            input_schema=_EMPTY_INPUT_SCHEMA,
+            handler=_handle_get_forecast_summary,
+        )
+    )
+
+    reg.register(
+        ToolDef(
+            name="get_scenario_summary",
+            description="Return compact L3.5 scenario summary from runtime context.",
+            auth_level=AuthLevel.NONE,
+            input_schema=_EMPTY_INPUT_SCHEMA,
+            handler=_handle_get_scenario_summary,
+        )
+    )
+
+    reg.register(
+        ToolDef(
+            name="get_alpha_gate_summary",
+            description="Return alpha gate summary (allowed/reason/expected_edge_bps).",
+            auth_level=AuthLevel.NONE,
+            input_schema=_EMPTY_INPUT_SCHEMA,
+            handler=_handle_get_alpha_gate_summary,
+        )
+    )
+
+    reg.register(
+        ToolDef(
+            name="datahub_get_funding",
+            description="Read funding_rate/open_interest from snapshot or DataHub.",
+            auth_level=AuthLevel.NONE,
+            input_schema=_EMPTY_INPUT_SCHEMA,
+            handler=_handle_datahub_get_funding,
+        )
+    )
+
+    reg.register(
+        ToolDef(
+            name="datahub_get_onchain",
+            description="Read onchain fields from snapshot or DataHub.",
+            auth_level=AuthLevel.NONE,
+            input_schema=_EMPTY_INPUT_SCHEMA,
+            handler=_handle_datahub_get_onchain,
         )
     )
 

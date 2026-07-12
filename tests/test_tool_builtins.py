@@ -90,3 +90,61 @@ async def test_get_research_summary_tool_with_research():
     assert out.ok
     assert out.data["symbol"] == "BTC/USDT"
     assert out.data["market_summary"] == "Bullish momentum"
+
+
+@pytest.mark.asyncio
+async def test_get_forecast_summary_empty_and_populated():
+    from sigforge.intelligence.tools.builtins import build_builtin_registry
+    from types import SimpleNamespace
+
+    reg = build_builtin_registry()
+    empty = await reg.call("get_forecast_summary", {}, ToolContext())
+    assert empty.ok and empty.data == {"empty": True}
+
+    fc = SimpleNamespace(trend="up", confidence=0.72, horizon=12)
+    filled = await reg.call("get_forecast_summary", {}, ToolContext(forecast=fc))
+    assert filled.ok
+    assert filled.data["trend"] == "up"
+    assert filled.data["confidence"] == 0.72
+
+
+@pytest.mark.asyncio
+async def test_get_scenario_and_gate_summary_empty():
+    from sigforge.intelligence.tools.builtins import build_builtin_registry
+
+    reg = build_builtin_registry()
+    for name in ("get_scenario_summary", "get_alpha_gate_summary"):
+        out = await reg.call(name, {}, ToolContext())
+        assert out.ok and out.data == {"empty": True}
+
+
+@pytest.mark.asyncio
+async def test_datahub_get_funding_and_onchain_from_snapshot():
+    from sigforge.intelligence.tools.builtins import build_builtin_registry
+    from sigforge.layer1_data.models import MarketSnapshot
+
+    snap = MarketSnapshot(
+        symbol="BTC/USDT",
+        timeframe="1h",
+        funding_rate=0.0002,
+        open_interest=1_000_000.0,
+        onchain={"exchange_netflow_proxy": 100.0, "whale_activity": "accumulating"},
+    )
+    reg = build_builtin_registry()
+    ctx = ToolContext(snapshot=snap, symbol="BTC/USDT")
+    funding = await reg.call("datahub_get_funding", {}, ctx)
+    assert funding.ok
+    assert funding.data["funding_rate"] == 0.0002
+    onchain = await reg.call("datahub_get_onchain", {}, ctx)
+    assert onchain.ok
+    assert onchain.data["exchange_netflow_proxy"] == 100.0
+
+
+@pytest.mark.asyncio
+async def test_datahub_wrappers_fail_without_hub_or_snapshot():
+    from sigforge.intelligence.tools.builtins import build_builtin_registry
+
+    reg = build_builtin_registry()
+    out = await reg.call("datahub_get_funding", {}, ToolContext())
+    assert out.ok is False
+    assert out.error
