@@ -58,13 +58,15 @@ def _provider_env(
     etherscan_api_key: str | None = None,
     cryptoquant_api_key: str | None = None,
     coinglass_api_key: str | None = None,
-) -> tuple[str, str, str, str]:
+    coinalyze_api_key: str | None = None,
+) -> tuple[str, str, str, str, str]:
     env = load_provider_env_settings()
     fred = fred_api_key if fred_api_key is not None else env.fred_api_key
     eth = etherscan_api_key if etherscan_api_key is not None else env.etherscan_api_key
     cq = cryptoquant_api_key if cryptoquant_api_key is not None else env.cryptoquant_api_key
     cg = coinglass_api_key if coinglass_api_key is not None else env.coinglass_api_key
-    return fred, eth, cq, cg
+    ca = coinalyze_api_key if coinalyze_api_key is not None else env.coinalyze_api_key
+    return fred, eth, cq, cg, ca
 
 
 def data_providers_status(
@@ -74,6 +76,7 @@ def data_providers_status(
     etherscan_api_key: str | None = None,
     cryptoquant_api_key: str | None = None,
     coinglass_api_key: str | None = None,
+    coinalyze_api_key: str | None = None,
 ) -> dict[str, dict[str, bool | str]]:
     """Report configured vs active data providers (for doctor)."""
     env = load_provider_env_settings()
@@ -81,7 +84,9 @@ def data_providers_status(
     eth_env = etherscan_api_key if etherscan_api_key is not None else env.etherscan_api_key
     cq_env = cryptoquant_api_key if cryptoquant_api_key is not None else env.cryptoquant_api_key
     cg_env = coinglass_api_key if coinglass_api_key is not None else env.coinglass_api_key
+    ca_env = coinalyze_api_key if coinalyze_api_key is not None else env.coinalyze_api_key
     dp = settings.data_providers
+    lf = dp.liquidation_feed
 
     def _row(enabled: bool, key: str, active: bool) -> dict[str, bool | str]:
         if not enabled:
@@ -125,6 +130,19 @@ def data_providers_status(
             cg_env,
             dp.coinglass_enabled and dp.derivatives_extra_enabled and bool(cg_env),
         ),
+        "coinalyze": _row(
+            lf.enabled and lf.coinalyze_enabled and dp.derivatives_extra_enabled,
+            ca_env,
+            lf.enabled and lf.coinalyze_enabled and dp.derivatives_extra_enabled and bool(ca_env),
+        ),
+        "liquidation_feed": {
+            "enabled": lf.enabled and dp.derivatives_extra_enabled,
+            "binance_ws": lf.binance_ws_enabled,
+            "xoomar": lf.xoomar_enabled,
+            "ws_autostart": lf.ws_autostart,
+            "rollup_db": lf.rollup_db,
+            "status": "active" if lf.enabled and dp.derivatives_extra_enabled else "disabled",
+        },
         "etf_flow": etf_row,
         "cryptoquant": _row(cq_in_stack, cq_env, cq_in_stack and bool(cq_env)),
         "fred": _row(dp.fred_enabled, fred_env, bool(fred_env) if dp.fred_enabled else False),
@@ -261,13 +279,16 @@ def _register_diverse_data(
     etherscan_api_key: str | None = None,
     cryptoquant_api_key: str | None = None,
     coinglass_api_key: str | None = None,
+    coinalyze_api_key: str | None = None,
+    data_dir: str | None = None,
 ) -> None:
     providers = settings.data_providers
-    fred_key, eth_key, cq_key, cg_key = _provider_env(
+    fred_key, eth_key, cq_key, cg_key, ca_key = _provider_env(
         fred_api_key=fred_api_key,
         etherscan_api_key=etherscan_api_key,
         cryptoquant_api_key=cryptoquant_api_key,
         coinglass_api_key=coinglass_api_key,
+        coinalyze_api_key=coinalyze_api_key,
     )
     fred_active = fred_key if providers.fred_enabled and fred_key else ""
 
@@ -290,10 +311,22 @@ def _register_diverse_data(
                 api_key=etf_cfg.api_key,
                 api_key_header=etf_cfg.api_key_header,
             )
+        lf = providers.liquidation_feed
+        rollup_path = lf.rollup_db
+        if data_dir:
+            from pathlib import Path
+
+            rollup_path = str(Path(data_dir) / lf.rollup_db)
         hub.register(
             DerivativesStackSource(
                 cg_key,
                 coinglass_enabled=providers.coinglass_enabled,
+                coinalyze_api_key=ca_key,
+                coinalyze_enabled=lf.enabled and lf.coinalyze_enabled,
+                binance_rollup_enabled=lf.enabled and lf.binance_ws_enabled,
+                binance_rollup_db_path=rollup_path,
+                binance_ws_autostart=lf.ws_autostart,
+                xoomar_enabled=lf.enabled and lf.xoomar_enabled,
                 etf_source=etf_source,
             )
         )
@@ -357,6 +390,7 @@ def register_binance_futures_sources(
         fred_api_key=fred_api_key,
         etherscan_api_key=etherscan_api_key,
         cryptoquant_api_key=cryptoquant_api_key,
+        data_dir=data_dir,
     )
 
 

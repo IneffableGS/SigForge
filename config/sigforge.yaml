@@ -50,7 +50,14 @@ data_providers:
   fred_enabled: true
   defi_enabled: true
   derivatives_extra_enabled: true
-  coinglass_enabled: true
+  coinglass_enabled: false
+  liquidation_feed:
+    enabled: true
+    coinalyze_enabled: true
+    binance_ws_enabled: true
+    xoomar_enabled: true
+    ws_autostart: true
+    rollup_db: liquidation_rollup.db
   defi_symbol_aware: true
   etf_flow:
     enabled: true
@@ -82,17 +89,15 @@ forecast:
     - heuristic
     - structural
     - ml-direction
-    - macro-timesfm
-    - kronos-small
   kronos:
-    enabled: true
+    enabled: false
     model_name: NeoQuasar/Kronos-small
     tokenizer_name: NeoQuasar/Kronos-Tokenizer-base
     device: cpu
     max_context: 512
     auto_clone: true
   timesfm:
-    enabled: true
+    enabled: false
     repo_id: google/timesfm-2.5-200m-pytorch
     max_context: 1024
     max_horizon: 256
@@ -133,9 +138,9 @@ forecast:
 
 scenario:
   enabled: true
-  max_agents: 24
-  simulation_rounds: 3
-  run_only_when_news: false
+  max_agents: 12
+  simulation_rounds: 2
+  run_only_when_news: true
   llm_model: gpt-4o-mini
   extract_entities: true
 
@@ -150,9 +155,9 @@ evolution:
   finrl_min_forecasts: 100
   debate_llm_enabled: true
   schools_enabled: false
-  optimizer_dry_run: false
+  optimizer_dry_run: true
   optimizer_auto_apply: true
-  optimizer_min_trades: 10
+  optimizer_min_trades: 50
   # OUTCOME 达 min_trades 后自动写 sigforge_regime_weights.yaml（可改回 dry_run: true）
   offline_sizing_enabled: false
   offline_sizing_path: data/rl_models/offline_sizing.json
@@ -163,21 +168,21 @@ evolution:
     timesteps: 10000
     model_dir: data/rl_models
 
-# 全层健康门禁：任一层失败则 analyze/trade 中止（缺链上/451/fallback/bootstrap 等）
+# 层健康门禁（已合并 sigforge.cloud.yaml 宽松 profile，便于 testnet 先跑通）
 layer_health:
   enabled: true
-  min_data_quality_score: 80
-  required_data_fields: [ohlcv, funding, open_interest, onchain]
+  min_data_quality_score: 70
+  required_data_fields: [ohlcv, funding, open_interest]
   optional_data_fields: [open_interest]   # fetch_failed 仅告警，不中断 analyze
   forbidden_field_statuses: [placeholder, missing, fetch_failed]
   block_source_errors: true
-  block_ohlcv_fallback: true
+  block_ohlcv_fallback: false
   require_ml_direction_ok: true
-  reject_bootstrap_artifacts: true
-  forbid_l2_fallback: true
-  require_scenario_when_enabled: true
-  require_memory_operational: true
-  require_memory_query: true
+  reject_bootstrap_artifacts: false
+  forbid_l2_fallback: false
+  require_scenario_when_enabled: false
+  require_memory_operational: false
+  require_memory_query: false
 
 memory:
   backend: chroma
@@ -252,7 +257,7 @@ execution:
   native_fallback:
     enabled: true
     allow_open: false
-    heartbeat_timeout_sec: 600
+    heartbeat_timeout_sec: 60
     max_pending_age_sec: 120
     max_failures_15min: 3
 

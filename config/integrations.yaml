@@ -93,6 +93,15 @@ secrets:
     config_gate: data_providers.onchain.providers includes cryptoquant
     used_by: [analyze BTC/USDT, analyze ETH/USDT]
 
+  - env_var: COINALYZE_API_KEY
+    paid: free
+    purpose: Per-symbol futures liquidation via Coinalyze free API
+    website: https://coinalyze.net/account/api-key/
+    signup: https://coinalyze.net/account/api-key/
+    resolver: provider.coinalyze_api_key
+    config_gate: data_providers.liquidation_feed.coinalyze_enabled
+    used_by: [analyze, factor]
+
   - env_var: FRED_API_KEY
     paid: free
     purpose: DXY and US 10Y treasury via FRED (Frankfurter proxy if missing)
@@ -218,7 +227,24 @@ public_services:
     website: https://defillama.com/docs/api
     config_gate: data_providers.defi_enabled
 
-  - id: coingecko_public
+  - id: coinalyze
+    paid: free
+    purpose: Per-symbol futures liquidation/OI/funding (liquidation_feed)
+    website: https://api.coinalyze.net/v1/doc/
+    config_gate: data_providers.liquidation_feed.coinalyze_enabled
+
+  - id: xoomar_liquidations
+    paid: free
+    purpose: Market-wide 24h liquidation regime context (no key)
+    website: https://xoomar.com/markets/api/liquidations
+    config_gate: data_providers.liquidation_feed.xoomar_enabled
+
+  - id: binance_force_order_ws
+    paid: free
+    purpose: Real-time Binance USDT-M liquidation rollup (!forceOrder@arr)
+    website: https://developers.binance.com/docs/derivatives/usds-margined-futures/websocket-market-streams/All-Market-Liquidation-Order-Streams
+    config_gate: data_providers.liquidation_feed.binance_ws_enabled
+
     paid: free
     purpose: Global market cap change and macro proxy fields
     website: https://www.coingecko.com/en/api

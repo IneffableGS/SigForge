@@ -7,6 +7,9 @@
 | Provider | 配置 / 环境变量 | 无 Key / 无 URL 时 |
 |----------|-----------------|-------------------|
 | Coinglass 清算 | `COINGLASS_API_KEY` + `data_providers.coinglass_enabled` | `liquidation_*` 可为 null；`liquidation_heatmap_bias` 仍可由 Binance LS 推导，`status=degraded` |
+| Coinalyze 清算 | `COINALYZE_API_KEY` + `liquidation_feed.coinalyze_enabled` | 免费 REST `/liquidation-history`；映射 `BTC/USDT` → `BTCUSDT_PERP.A` |
+| Binance WS rollup | `liquidation_feed.binance_ws_enabled`（无 Key） | `!forceOrder@arr` 实时汇总至 `data/liquidation_rollup.db`；同所山寨币覆盖最全 |
+| Xoomar 市场清算 | `liquidation_feed.xoomar_enabled`（无 Key） | **全市场** 24h 清算宏观上下文（`market_liquidation_*`），非单币 |
 | ETF flow | `data_providers.etf_flow`（`url` / `api_key` / `provider`） | `etf_flow_24h_usd=None`，`etf_flow_status=degraded` — **不会**回退 Static 150M |
 | CryptoQuant netflow | `CRYPTOQUANT_API_KEY` + onchain providers 含 `cryptoquant` | 无 CQ 时：mempool 高手续费压力 → 有符号 `exchange_netflow_proxy` + `netflow_quality=proxy` + `status=degraded`；无任何链上方向信号时 `netflow_quality=unavailable`（不编造美元净流） |
 | DefiLlama 稳定币 | 无需 Key | 优先日窗；否则 `stablecoin_change_24h_pct ≈ 7d/7` 并标 `degraded` |

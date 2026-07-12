@@ -214,12 +214,24 @@ class EtfFlowSettings(BaseModel):
     api_key_header: str = "x-soso-api-key"
 
 
+class LiquidationFeedSettings(BaseModel):
+    """Free liquidation providers replacing Coinglass gaps."""
+
+    enabled: bool = True
+    coinalyze_enabled: bool = True
+    binance_ws_enabled: bool = True
+    xoomar_enabled: bool = True
+    ws_autostart: bool = True
+    rollup_db: str = "liquidation_rollup.db"
+
+
 class DataProvidersSettings(BaseModel):
     fred_enabled: bool = True
     defi_enabled: bool = True
     derivatives_extra_enabled: bool = True
     coinglass_enabled: bool = True
     defi_symbol_aware: bool = True
+    liquidation_feed: LiquidationFeedSettings = Field(default_factory=LiquidationFeedSettings)
     etf_flow: EtfFlowSettings = Field(default_factory=EtfFlowSettings)
     web_scrape: WebScrapeSettings = Field(default_factory=WebScrapeSettings)
     onchain: OnChainProviderSettings = Field(default_factory=OnChainProviderSettings)
@@ -594,6 +606,7 @@ class ProviderEnvSettings(BaseSettings):
     etherscan_api_key: str = Field(default="", validation_alias="ETHERSCAN_API_KEY")
     cryptoquant_api_key: str = Field(default="", validation_alias="CRYPTOQUANT_API_KEY")
     coinglass_api_key: str = Field(default="", validation_alias="COINGLASS_API_KEY")
+    coinalyze_api_key: str = Field(default="", validation_alias="COINALYZE_API_KEY")
     kronos_repo_path: str = Field(default="", validation_alias="KRONOS_REPO_PATH")
     feishu_app_id: str = Field(default="", validation_alias="FEISHU_APP_ID")
     feishu_app_secret: str = Field(default="", validation_alias="FEISHU_APP_SECRET")
