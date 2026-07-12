@@ -84,6 +84,16 @@ async def cmd_analyze(args) -> int:
     else:
         print_analyze_result(result, mode)
 
+    if getattr(args, "show_tools", False) and result.report:
+        printed = False
+        for a in result.report.committee.agent_summaries:
+            if not a.tool_trace_summary:
+                continue
+            if not printed:
+                print("\n--- tool_trace ---")
+                printed = True
+            print(f"{a.agent_id}: {a.tool_trace_summary}")
+
     if args.push and result.report:
         notifier = FeishuNotifier()
         push = notifier.send_report(result.report, ReportRenderer.render_markdown(result.report))
@@ -252,6 +262,11 @@ def register_parsers(sub: argparse._SubParsersAction) -> None:
     analyze.add_argument("--paper", action="store_true", help="Paper execution profile (data always mainnet)")
     analyze.add_argument("--json", action="store_true", help="JSON output")
     analyze.add_argument("--brief", action="store_true", help="One-line conclusion only")
+    analyze.add_argument(
+        "--show-tools",
+        action="store_true",
+        help="Print JSON seat tool_trace summaries",
+    )
     analyze.add_argument("--push", action="store_true", help="Push Markdown report to Feishu webhook")
     analyze.add_argument("--timeframe", "-t", default=None, help="K线周期: 1m,5m,15m,1h,4h,1d")
     analyze.add_argument("--profile", default=None, help="analysis profile 名称")

@@ -19,6 +19,7 @@ from sigforge.layer4_decision.reports.schema import (
     TradeHint,
     WatchPlan,
 )
+from sigforge.layer4_decision.reports.tool_trace import compress_tool_trace
 from sigforge.layer4_decision.schema import AnalystReport, DebateConclusion, TradeDecision
 from sigforge.layer4_decision.state import DecisionState
 from sigforge.contracts.intent import TradeIntent
@@ -296,6 +297,9 @@ class ReportBuilder:
                       bias=r.bias,
                       confidence=r.confidence,
                       thesis=r.thesis,
+                      tool_trace_summary=compress_tool_trace(
+                          r.metadata.get("tool_trace") if r.metadata else None
+                      ),
                   )
                   for r in reports
               ],

@@ -83,6 +83,7 @@ class AgentSummary(BaseModel):
     bias: str
     confidence: float
     thesis: str
+    tool_trace_summary: str = ""
 
 
 class CommitteeSection(BaseModel):

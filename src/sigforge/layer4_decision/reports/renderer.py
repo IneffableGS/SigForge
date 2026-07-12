@@ -209,6 +209,11 @@ class ReportRenderer:
                 f"- 一致度: {report.committee.agreement:.0%}",
             ]
         )
+        for a in report.committee.agent_summaries:
+            line = f"- `{a.agent_id}`: {a.bias} ({a.confidence:.0%}) — {a.thesis}"
+            if a.tool_trace_summary:
+                line += f" · tools: {a.tool_trace_summary}"
+            lines.append(line)
         if report.committee.dissent:
             lines.append("- 主要分歧:")
             lines.extend(f"  - {x}" for x in report.committee.dissent)
