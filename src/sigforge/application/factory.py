@@ -707,15 +707,6 @@ class AnalyzeService:
         )
         return None
 
-    def _should_enrich_derivatives(self) -> bool:
-        pred = self._app.settings.forecast.prediction if self._app.settings else None
-        return bool(
-            pred
-            and pred.enabled
-            and pred.feature_set == "extended"
-            and pred.fetch_funding_history
-        )
-
     async def analyze(
         self,
         symbol: str,
@@ -728,11 +719,7 @@ class AnalyzeService:
         profile: str | None = None,
         progress: Callable[[str], None] | None = None,
     ) -> AnalyzeResult:
-        from sigforge.application.profile_router import (
-            resolve_layer_health,
-            resolve_runtime_flags,
-            scenario_enabled_for_profile,
-        )
+        from sigforge.application.profile_router import scenario_enabled_for_profile
 
         def _step(msg: str) -> None:
             if progress is not None:
@@ -743,94 +730,20 @@ class AnalyzeService:
 
         if profile == LIVE_CREDIBLE_PROFILE:
             require_live_preflight(self._app, symbol, profile=profile)
-        from sigforge.application.timeframe import resolve_horizon, validate_timeframe
+        from sigforge.application.decision_pipeline import prepare_snapshot
 
-        tf = validate_timeframe(
-            timeframe
-            or (self._app.settings.default_timeframe if self._app.settings else "1h")
-        )
-        if horizon is None:
-            base = (
-                self._app.settings.forecast.default_horizon
-                if self._app.settings
-                else 12
-            )
-            horizon = resolve_horizon(base, tf)
-        self._app.metrics.inc("analyze_requests", {"symbol": symbol.replace("/", "_")})
-        from sigforge.layer1_data.snapshot_guard import resolve_min_ohlcv_bars
-
-        min_bars = resolve_min_ohlcv_bars(self._app.settings)
-        runtime = (
-            resolve_runtime_flags(self._app.settings, profile)
-            if self._app.settings
-            else None
-        )
-        _step(f"L1 拉取行情 {symbol} ({tf}) …")
-        snapshot = await self._app.hub.get_snapshot(
-            SnapshotQuery(
-                symbol=symbol,
-                timeframe=tf,
-                market_type=(
-                    self._app.settings.market_type
-                    if self._app.settings
-                    else "future"
-                ),
-                ohlcv_limit=(
-                    self._app.settings.ohlcv_limit if self._app.settings else 100
-                ),
-            ),
+        snapshot, horizon, runtime_ctx = await prepare_snapshot(
+            self._app,
+            symbol,
+            timeframe=timeframe,
+            profile=profile,
             trace_id=trace,
-            require_min_bars=min_bars,
+            progress=progress,
+            horizon=horizon,
         )
-        ohlcv_src = (snapshot.metadata.get("sources") or {}).get("ohlcv", {})
-        if isinstance(ohlcv_src, dict) and ohlcv_src.get("source"):
-            _step(f"L1 行情 OK · bars={len(snapshot.ohlcv)} · source={ohlcv_src.get('source')}")
-        snapshot.metadata["data_market_mode"] = self._app.data_market_mode
-        snapshot.metadata["execution_mode"] = self._app.mode
-        want_deriv = (
-            runtime.derivative_history_enrich
-            if runtime is not None
-            else self._should_enrich_derivatives()
-        )
-        if want_deriv:
-            from sigforge.layer1_data.derivative_history import enrich_snapshot_derivative_history
-
-            feature_store = _feature_store_for(self._app.settings, self._app.data_dir)
-            await enrich_snapshot_derivative_history(snapshot, feature_store=feature_store)
-        want_news_llm = (
-            runtime.news_llm_enrich
-            if runtime is not None
-            else bool(self._app.settings and self._app.settings.forecast.news.llm_enabled)
-        )
-        if want_news_llm:
-            from sigforge.intelligence.news_intelligence import NewsIntelligence
-
-            await NewsIntelligence(llm_enabled=True).enrich(snapshot)
-        want_event_market = (
-            runtime.event_market_enrich
-            if runtime is not None
-            else bool(self._app.settings and self._app.settings.forecast.event_market_enabled)
-        )
-        if want_event_market:
-            from sigforge.intelligence.prediction_markets import PredictionMarketIntelligence
-
-            await PredictionMarketIntelligence().enrich(snapshot)
-
-        layer_checks: list = []
-        lh_cfg = resolve_layer_health(self._app.settings, profile) if self._app.settings else None
-        if lh_cfg and lh_cfg.enabled:
-            from sigforge.application.layer_health import (
-                check_l1_data,
-                check_l6_memory_preflight,
-                require_healthy,
-            )
-
-            _step("L1 层健康检查 …")
-            layer_checks.append(check_l1_data(snapshot, lh_cfg))
-            require_healthy(layer_checks, lh_cfg)
-            layer_checks.append(check_l6_memory_preflight(self._app.memory, lh_cfg))
-            require_healthy(layer_checks, lh_cfg)
-            _step("L1/L6 健康检查通过")
+        runtime = runtime_ctx.flags
+        lh_cfg = runtime_ctx.lh_cfg
+        layer_checks = runtime_ctx.layer_checks
 
         forecast_models = None
         regime_hint = ""

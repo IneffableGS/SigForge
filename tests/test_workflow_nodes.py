@@ -3,7 +3,7 @@ from __future__ import annotations
 from datetime import datetime, timezone
 from decimal import Decimal
 from types import SimpleNamespace
-from unittest.mock import AsyncMock, MagicMock
+from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
@@ -50,13 +50,20 @@ def _trade_intent(**overrides):
 @pytest.mark.asyncio
 async def test_fetch_writes_snapshot():
     snapshot = SimpleNamespace(ohlcv=[1, 2, 3])
-    hub = SimpleNamespace(get_snapshot=AsyncMock(return_value=snapshot))
-    app = SimpleNamespace(hub=hub, settings=SimpleNamespace(ohlcv_limit=50, market_type="future"))
+    runtime = SimpleNamespace(flags=None, lh_cfg=None, layer_checks=[])
+    app = SimpleNamespace(hub=object())
     ctx = WorkflowContext(symbol="BTC/USDT", timeframe="1h", app=app, trace_id="t1")
-    out = await fetch_node.run(ctx, {"ohlcv_limit": 20})
+    with patch(
+        "sigforge.workflow.nodes.fetch.prepare_snapshot",
+        new=AsyncMock(return_value=(snapshot, 12, runtime)),
+    ) as prepare:
+        out = await fetch_node.run(ctx, {"ohlcv_limit": 20})
     assert ctx.snapshot is snapshot
+    assert ctx.extras["horizon"] == 12
+    assert ctx.extras["runtime"] is runtime
     assert out["bars"] == 3
-    hub.get_snapshot.assert_awaited_once()
+    assert out["horizon"] == 12
+    prepare.assert_awaited_once()
 
 
 @pytest.mark.asyncio
