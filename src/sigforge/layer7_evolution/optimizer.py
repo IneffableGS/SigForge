@@ -98,8 +98,11 @@ class RegimeWeightOptimizer:
     ) -> dict[str, dict[str, float]]:
         updated = {k: dict(v) for k, v in weights.items()}
         agents = updated.get(regime, updated.get("ranging", {}))
-        new_agents: dict[str, float] = {}
-        for agent_id, weight in agents.items():
+        new_agents: dict[str, float] = dict(agents)
+        for agent_id, delta in adjustments.items():
+            if agent_id not in new_agents:
+                new_agents[agent_id] = 0.10
+        for agent_id, weight in list(new_agents.items()):
             delta = adjustments.get(agent_id, 0.0)
             new_agents[agent_id] = max(weight * (1.0 + delta), 0.01)
         total = sum(new_agents.values()) or 1.0

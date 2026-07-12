@@ -1,7 +1,7 @@
 # Analyze 附带新闻权重 + Gemini Grounding 按币搜网
 
 **日期:** 2026-07-11  
-**状态:** 已批准（用户确认：两者都要；实时后端选 Gemini grounding；不要 deep search）  
+**状态:** 已实现（2026-07-12）  
 **前置:** `2026-07-11-cli-ux-agent-plugin-design.md`
 
 ---
@@ -62,7 +62,7 @@ news_search:
 
 ## 5. 验收
 
-- [ ] `analyze` 报告情报层含新闻摘要；`research.plugins` 含 news_digest  
-- [ ] sentiment / 合议受新闻分数影响（单元测试可测 SentimentAgent）  
-- [ ] `sig-forge news BTC/USDT` 在有 GOOGLE_API_KEY + google-genai 时可跑；无 key 失败信息清晰  
-- [ ] 无 deep search 代码路径  
+- [x] `analyze` 报告情报层含新闻摘要；`research.plugins` 含 news_digest  
+- [x] sentiment / 合议受新闻分数影响（单元测试可测 SentimentAgent）  
+- [x] `sig-forge news BTC/USDT` 在有 GOOGLE_API_KEY + google-genai 时可跑；无 key 失败信息清晰  
+- [x] 无 deep search 代码路径  

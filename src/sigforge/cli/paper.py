@@ -271,6 +271,30 @@ def cmd_pnl(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_compare_live(args: argparse.Namespace) -> int:
+    from sigforge.layer7_evolution.alpha.paper_live_gap import (
+        build_paper_live_gap_report,
+        render_paper_live_gap_json,
+        render_paper_live_gap_text,
+    )
+
+    _bridge_path, ledger_path = _paths()
+    if not ledger_path.exists():
+        print("paper compare-live: ledger not found")
+        return 1
+    ledger = EvaluationLedger(ledger_path)
+    report = build_paper_live_gap_report(
+        ledger,
+        window=args.window,
+        symbol=args.symbol,
+    )
+    if args.json:
+        print(render_paper_live_gap_json(report))
+    else:
+        print(render_paper_live_gap_text(report))
+    return 0
+
+
 def register_parsers(sub: argparse._SubParsersAction) -> None:
     paper = sub.add_parser("paper", help="Paper trading timeline and PnL")
     paper_sub = paper.add_subparsers(dest="paper_command", required=True)
@@ -286,6 +310,11 @@ def register_parsers(sub: argparse._SubParsersAction) -> None:
     pnl.add_argument("--window", default="30d")
     pnl.add_argument("--json", action="store_true")
 
+    compare = paper_sub.add_parser("compare-live", help="Paper vs live alpha/gap comparison")
+    compare.add_argument("--symbol", default=None)
+    compare.add_argument("--window", default="30d")
+    compare.add_argument("--json", action="store_true")
+
 
 def dispatch(command: str, args: argparse.Namespace) -> int | None:
     if command != "paper":
@@ -295,4 +324,6 @@ def dispatch(command: str, args: argparse.Namespace) -> int | None:
         return cmd_timeline(args)
     if cmd == "pnl":
         return cmd_pnl(args)
+    if cmd == "compare-live":
+        return cmd_compare_live(args)
     return 1

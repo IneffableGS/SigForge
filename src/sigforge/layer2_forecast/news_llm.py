@@ -1,11 +1,12 @@
 from __future__ import annotations
 
 import json
-import os
 from typing import TYPE_CHECKING
 
-if TYPE_CHECKING:
-    from sigforge.layer1_data.models import MarketSnapshot
+from sigforge.intelligence.llm_client import create_chat_client, llm_configured
+from sigforge.core.config.settings import load_sigforge_settings
+
+if TYPE_CHECKING:    from sigforge.layer1_data.models import MarketSnapshot
 
 
 class NewsLLMScorer:
@@ -14,17 +15,22 @@ class NewsLLMScorer:
     def __init__(
         self,
         *,
-        api_key: str = "",
-        model: str = "gpt-4o-mini",
+        model: str | None = None,
         temperature: float = 0.1,
     ) -> None:
-        self._api_key = api_key or os.getenv("OPENAI_API_KEY", "") or os.getenv("LLM_API_KEY", "")
-        self._model = model
+        settings = load_sigforge_settings()
+        self._settings = settings.llm
+        self._model = model or settings.llm.model
         self._temperature = temperature
 
     async def score(self, snapshot: MarketSnapshot) -> float | None:
-        if not self._api_key or not snapshot.news:
+        if not llm_configured(self._settings) or not snapshot.news:
             return None
+
+        client = create_chat_client(self._settings, temperature=self._temperature)
+        if client is None:
+            return None
+        client.model = self._model
 
         headlines = "\n".join(f"- {n.title}" for n in snapshot.news[:8])
         prompt = f"""Score crypto market impact for {snapshot.symbol} from headlines only.
@@ -34,22 +40,10 @@ Headlines:
 {headlines}
 """
         try:
-            from openai import AsyncOpenAI
-
-            client = AsyncOpenAI(api_key=self._api_key)
-            resp = await client.chat.completions.create(
-                model=self._model,
-                temperature=self._temperature,
-                messages=[
-                    {
-                        "role": "system",
-                        "content": "You are a crypto market news analyst. Reply with JSON only.",
-                    },
-                    {"role": "user", "content": prompt},
-                ],
-                response_format={"type": "json_object"},
+            content = await client.chat(
+                system="You are a crypto market news analyst. Reply with JSON only.",
+                user=prompt,
             )
-            content = resp.choices[0].message.content or "{}"
             data = json.loads(content)
             signal = float(data.get("news_signal", 0.0))
             return max(min(signal, 1.0), -1.0)

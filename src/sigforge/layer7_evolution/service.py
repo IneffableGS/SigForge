@@ -7,12 +7,18 @@ from sigforge.core.events.catalog import EventType
 from sigforge.layer7_evolution.evaluator import TradeEvaluator
 from sigforge.layer7_evolution.optimizer import RegimeWeightOptimizer
 from sigforge.layer7_evolution.reflection import RuleBasedReflection
-from sigforge.layer7_evolution.schema import TradeOutcome
+from sigforge.layer7_evolution.schema import ConfigPatch, TradeOutcome
 from sigforge.layer6_memory.schema import MemoryDoc, MemoryKind
 
 if TYPE_CHECKING:
     from sigforge.core.event_bus.protocol import EventBus
     from sigforge.layer6_memory.store import MemoryStore
+
+_LAST_WEIGHT_PATCH: ConfigPatch | None = None
+
+
+def get_last_weight_patch() -> ConfigPatch | None:
+    return _LAST_WEIGHT_PATCH
 
 
 class EvolutionService:
@@ -22,8 +28,9 @@ class EvolutionService:
         memory: MemoryStore | None = None,
         *,
         config_dir: str = "config",
-        optimizer_dry_run: bool = True,
-        optimizer_min_trades: int = 5,
+        optimizer_dry_run: bool = False,
+        optimizer_auto_apply: bool = True,
+        optimizer_min_trades: int = 10,
     ) -> None:
         self._bus = bus
         self._memory = memory
@@ -34,6 +41,8 @@ class EvolutionService:
             min_trades=optimizer_min_trades,
         )
         self._optimizer_dry_run = optimizer_dry_run
+        self._optimizer_auto_apply = optimizer_auto_apply
+        self._config_dir = config_dir
         self._evaluations: list = []
 
     def register(self, bus: EventBus) -> None:
@@ -84,11 +93,14 @@ class EvolutionService:
                 )
             )
 
+        effective_dry_run = self._optimizer_dry_run or (not self._optimizer_auto_apply)
         patch = await self._optimizer.propose_update(
             self._evaluations[-5:],
             regime=outcome.regime or "ranging",
-            dry_run=self._optimizer_dry_run,
+            dry_run=effective_dry_run,
         )
+        global _LAST_WEIGHT_PATCH
+        _LAST_WEIGHT_PATCH = patch
         if self._bus and patch.adjustments:
             await self._bus.publish(
                 Event(

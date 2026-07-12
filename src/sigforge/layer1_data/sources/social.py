@@ -5,6 +5,62 @@ import requests
 from sigforge.layer1_data.models import DataKind, DataQuery
 
 FEAR_GREED_URL = "https://api.alternative.me/fng/?limit=1"
+CRYPTOPANIC_API = "https://cryptopanic.com/api/developer/v2/posts/"
+
+
+class CryptoPanicSource:
+    """CryptoPanic headlines — optional CRYPTOPANIC_API_KEY; degrades gracefully."""
+
+    source_id = "cryptopanic"
+    data_kind = DataKind.SOCIAL
+
+    def __init__(
+        self,
+        *,
+        session: requests.Session | None = None,
+        enabled: bool = True,
+        api_key: str = "",
+    ) -> None:
+        self._session = session or requests.Session()
+        self._enabled = enabled
+        self._api_key = api_key or __import__("os").getenv("CRYPTOPANIC_API_KEY", "")
+
+    async def fetch(self, query: DataQuery) -> dict[str, int | float | bool | str | None]:
+        del query
+        if not self._enabled:
+            return {"cryptopanic_headlines": 0, "cryptopanic_sentiment": 0.0, "status": "disabled"}
+        if not self._api_key:
+            return {
+                "cryptopanic_headlines": 0,
+                "cryptopanic_sentiment": 0.0,
+                "status": "degraded",
+                "reason": "missing_cryptopanic_api_key",
+            }
+        try:
+            response = self._session.get(
+                CRYPTOPANIC_API,
+                params={"auth_token": self._api_key, "filter": "hot", "public": "true"},
+                timeout=8,
+            )
+            response.raise_for_status()
+            results = response.json().get("results", [])
+            bullish = sum(1 for item in results if item.get("votes", {}).get("positive", 0) > item.get("votes", {}).get("negative", 0))
+            bearish = sum(1 for item in results if item.get("votes", {}).get("negative", 0) > item.get("votes", {}).get("positive", 0))
+            total = max(len(results), 1)
+            sentiment = (bullish - bearish) / total
+            return {
+                "cryptopanic_headlines": len(results),
+                "cryptopanic_sentiment": round(sentiment, 4),
+                "status": "ok",
+                "source": self.source_id,
+            }
+        except (requests.RequestException, KeyError, ValueError, TypeError):
+            return {
+                "cryptopanic_headlines": 0,
+                "cryptopanic_sentiment": 0.0,
+                "status": "degraded",
+                "reason": "cryptopanic_fetch_failed",
+            }
 
 
 class FearGreedSource:

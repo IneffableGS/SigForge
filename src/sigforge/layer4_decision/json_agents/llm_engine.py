@@ -93,7 +93,10 @@ async def run(
 
 
 def _has_api_key() -> bool:
-    return bool(os.getenv("OPENAI_API_KEY", "") or os.getenv("LLM_API_KEY", ""))
+    from sigforge.intelligence.llm_client import llm_configured
+    from sigforge.core.config.settings import load_sigforge_settings
+
+    return llm_configured(load_sigforge_settings().llm)
 
 
 def _max_tool_rounds(definition: AgentDefinition) -> int:

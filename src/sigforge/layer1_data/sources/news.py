@@ -5,6 +5,20 @@ from datetime import datetime, timezone
 from sigforge.layer1_data.models import DataKind, DataQuery
 
 
+def regulatory_metadata_for_source(url: str) -> dict[str, str]:
+    """Tag regulatory RSS feeds for L3/L4 weighting."""
+    lower = (url or "").lower()
+    if "sec.gov" in lower:
+        return {"regulatory_tag": "sec", "impact_hint": "high"}
+    if "cftc.gov" in lower:
+        return {"regulatory_tag": "cftc", "impact_hint": "high"}
+    if "federalreserve.gov" in lower:
+        return {"regulatory_tag": "fed", "impact_hint": "high"}
+    if "cnbc.com" in lower:
+        return {"regulatory_tag": "macro_media", "impact_hint": "medium"}
+    return {"regulatory_tag": "other", "impact_hint": "low"}
+
+
 class StaticNewsSource:
     """Lightweight news source for tests; production can swap RSS/CryptoPanic adapter."""
 
@@ -62,12 +76,14 @@ class RssNewsSource:
                 published = None
                 if hasattr(entry, "published_parsed") and entry.published_parsed:
                     published = datetime(*entry.published_parsed[:6], tzinfo=timezone.utc)
+                meta = regulatory_metadata_for_source(url)
                 items.append(
                     {
                         "title": getattr(entry, "title", ""),
                         "url": getattr(entry, "link", ""),
                         "published_at": published.isoformat() if published else None,
                         "source": url,
+                        **meta,
                     }
                 )
         return items[: query.limit]

@@ -32,7 +32,7 @@ from sigforge.layer1_data.sources.public_binance import (
     PublicBinanceOpenInterestSource,
     PublicBinanceVisionOHLCVSource,
 )
-from sigforge.layer1_data.sources.social import FearGreedSource
+from sigforge.layer1_data.sources.social_stack import SocialStackSource
 
 DataMarketMode = Literal["mainnet", "testnet"]
 
@@ -345,7 +345,11 @@ def register_binance_futures_sources(
     )
     hub.register(PublicBinanceFuturesOrderBookSource())
     hub.register(PublicBinanceFuturesAggTradesSource())
-    hub.register(FearGreedSource())
+    hub.register(
+        SocialStackSource(
+            cryptopanic_enabled=settings.social.cryptopanic_enabled,
+        )
+    )
     _register_news(hub, settings, data_dir=data_dir)
     _register_diverse_data(
         hub,
@@ -392,7 +396,11 @@ def register_binance_spot_sources(
             settings=settings,
         )
     )
-    hub.register(FearGreedSource())
+    hub.register(
+        SocialStackSource(
+            cryptopanic_enabled=settings.social.cryptopanic_enabled,
+        )
+    )
     _register_news(hub, settings, data_dir=data_dir)
     _register_diverse_data(
         hub,
@@ -474,7 +482,11 @@ def register_ccxt_sources(
     )
     hub.register(CcxtFundingSource(future))
     hub.register(CcxtOpenInterestSource(future))
-    hub.register(FearGreedSource())
+    hub.register(
+        SocialStackSource(
+            cryptopanic_enabled=settings.social.cryptopanic_enabled,
+        )
+    )
     _register_news(hub, settings)
     _register_diverse_data(hub, settings)
 

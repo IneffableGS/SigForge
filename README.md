@@ -51,7 +51,7 @@ L3 插件由 `config/sigforge.yaml` 的 `research.plugins` 控制（默认 `hybr
 | **paper** | 信号与 outcome 闭环 | `sig-forge analyze BTC/USDT` · `sig-forge admin outcomes` |
 | **testnet/live** | Freqtrade 执行 + fill 回灌 | 见下方 |
 
-纸面路径与 live 共用 SignalBridge 契约，但执行来源不同：`trade --paper` 的 OMS 路径经 FakeExchange 成交后写入 paper fill 并自动回灌 ledger `paper_alpha`；`workflow bridge_paper`（`mode=paper`）使用 snapshot mark-to-market `fill_price` 写入 paper fill，app 带 evaluation ledger 时自动回灌，必要时也可用 `admin fill-ingest` 手动补摄取；`mode=shadow` 仅记 intent + artifact。复盘用 `sig-forge paper timeline` / `sig-forge paper pnl`，`admin alpha-report` 亦含 `paper_alpha` 分层。
+纸面路径与 live 共用 SignalBridge 契约，但执行来源不同：`trade --paper` 的 OMS 路径经 FakeExchange 成交后写入 paper fill 并自动回灌 ledger `paper_alpha`；`workflow bridge_paper`（`mode=paper`）使用 snapshot mark-to-market `fill_price` 写入 paper fill，app 带 evaluation ledger 时自动回灌，必要时也可用 `admin fill-ingest` 手动补摄取；`mode=shadow` 仅记 intent + artifact。复盘用 `sig-forge paper timeline` / `sig-forge paper pnl` / `sig-forge paper compare-live`，`admin alpha-report` 亦含 `paper_alpha` 分层。
 
 Testnet / live 流程：
 
@@ -78,7 +78,8 @@ sig-forge admin alpha-report              # research / signal / paper / live alp
 sig-forge admin ops-gate                  # Live Alpha Go/No-Go 门禁；no_go 会软拦 testnet/live 新开仓
 sig-forge admin execution-gap             # FT vs expected fill 明细（p50/p95）
 sig-forge admin alpha-optimize            # 预览 regime 权重调整（需 live_alpha 样本）
-sig-forge admin alpha-optimize --apply    # 写入权重（需 optimizer_dry_run: false）
+sig-forge admin alpha-optimize --apply    # 写入权重（需 optimizer_auto_apply: true）
+sig-forge admin weights-status            # 当前 council 席位权重 + 最近 patch
 sig-forge admin fill-ingest               # SignalBridge fill → ledger
 sig-forge admin freqtrade-backtest        # 包装 freqtrade backtesting
 sig-forge admin freqtrade-health          # bridge 队列深度 + 进程模式
@@ -97,6 +98,8 @@ L1 crypto 数据源 / degraded（Coinglass · ETF · CryptoQuant）：`docs/ops/
 ```powershell
 # 训练 ml-direction（单 horizon）
 sig-forge forecast-train BTC/USDT --horizon 12 --bars 300
+sig-forge forecast-train-bootstrap BTC/USDT   # 无 artifact 时从 Hub OHLCV 引导训练
+sig-forge forecast-compare-heuristic BTC/USDT # heuristic vs ml-direction 同窗对照
 
 # 批量训练 multi_horizon 配置的全部 horizon
 sig-forge forecast-train BTC/USDT --all-horizons
@@ -121,6 +124,8 @@ sig-forge admin forecast-retrain-scheduler BTC/USDT --once
 ```
 
 安装 ML 依赖：`pip install -e ".[dev,api,prediction,memory,timegpt,finrl,news]"`
+
+**LLM 多后端：** `config/sigforge.yaml` → `llm.provider: openai|anthropic|ollama`；Ollama 默认 `http://127.0.0.1:11434/v1`（也可用 `OPENAI_BASE_URL`）。
 
 ## 新闻 RSS
 
@@ -197,6 +202,7 @@ sig-forge factor ic --horizon 4h --window 30d
 sig-forge factor report --factor return_7d --horizon 4h --window 30d
 sig-forge factor correlate --profile factor_research --window 30d
 sig-forge factor leaderboard --profile factor_research --save
+sig-forge factor mine --profile factor_research   # GP 挖掘；默认 ingest 写入 panel + IC
 sig-forge factor portfolio-backtest --profile universe_momentum --top 5 --horizon 4h
 sig-forge scan --profile universe_momentum --dry-run
 ```

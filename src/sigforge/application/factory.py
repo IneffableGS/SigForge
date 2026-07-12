@@ -476,6 +476,7 @@ def _build_cognitive_stack(
         memory=memory,
         config_dir=config_dir,
         optimizer_dry_run=settings.evolution.optimizer_dry_run,
+        optimizer_auto_apply=settings.evolution.optimizer_auto_apply,
         optimizer_min_trades=settings.evolution.optimizer_min_trades,
     )
     evolution.register(bus)

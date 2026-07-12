@@ -217,6 +217,75 @@ async def cmd_forecast_walkforward(args) -> int:
     return 0
 
 
+async def cmd_forecast_compare_heuristic(args) -> int:
+    from sigforge.layer2_forecast.walkforward import ForecastWalkForward
+    from sigforge.layer1_data.snapshot_guard import InsufficientMarketDataError
+
+    app = analysis_app()
+    try:
+        snapshot = await tradeable_snapshot(app, args.symbol, ohlcv_limit=args.bars)
+    except InsufficientMarketDataError as exc:
+        print(f"FAIL: {exc}")
+        return 1
+
+    funding_aligned, oi_aligned = await _backtest_derivative_series(app, args.symbol, snapshot.ohlcv)
+    wf = ForecastWalkForward(app.forecast_engine)
+    result = await wf.run(
+        args.symbol,
+        snapshot.ohlcv,
+        horizon=args.horizon,
+        min_bars=args.min_bars,
+        step=args.step,
+        models=["heuristic", "ml-direction"],
+        funding_aligned=funding_aligned,
+        oi_aligned=oi_aligned,
+    )
+    heur = result.per_model.get("heuristic", {})
+    ml = result.per_model.get("ml-direction", {})
+    payload = {
+        "symbol": result.symbol,
+        "horizon": result.horizon,
+        "evaluated": result.evaluated,
+        "heuristic": heur,
+        "ml_direction": ml,
+        "baselines": result.baselines,
+        "ml_status": "ready" if ml.get("evaluated") else "missing_artifact",
+    }
+    if args.json:
+        print(json.dumps(payload, ensure_ascii=False, indent=2))
+    else:
+        print(f"compare-heuristic {result.symbol} horizon={result.horizon} evaluated={result.evaluated}")
+        for label, stats in (("heuristic", heur), ("ml-direction", ml)):
+            acc = stats.get("direction_accuracy")
+            acc_txt = f"{acc:.1%}" if acc is not None else "n/a"
+            print(f"  {label}: accuracy={acc_txt} mae={stats.get('mae_return_pct', 0):.2f}%")
+        print(f"  ml_status={payload['ml_status']}")
+    return 0
+
+
+def cmd_forecast_train_bootstrap(args) -> int:
+    """Train ml-direction artifacts from Hub OHLCV (or synthetic fallback)."""
+    from sigforge.layer2_forecast.training.bootstrap import ensure_ml_artifacts, ml_artifacts_present
+
+    app = analysis_app()
+    pred = app.settings.forecast.prediction
+    artifact_dir = pred.artifact_dir
+    if ml_artifacts_present(artifact_dir) and not args.force:
+        print(f"ml-direction artifacts already present in {artifact_dir}")
+        return 0
+    if args.synthetic_only:
+        created = ensure_ml_artifacts(app.settings, symbols=[args.symbol])
+        print(f"bootstrapped {len(created)} synthetic artifact(s)")
+        return 0 if created else 1
+    args.horizon = args.horizon
+    args.min_bars = min(args.min_bars, 40)
+    args.min_train_samples = min(args.min_train_samples, 40)
+    args.bars = args.bars
+    args.all_horizons = False
+    args.joint = False
+    return cmd_forecast_train(args)
+
+
 def cmd_forecast_train(args) -> int:
     from sigforge.application.factory import _feature_store_for
     from sigforge.layer1_data.derivative_history import prepare_backtest_derivatives
@@ -740,6 +809,30 @@ def register_parsers(sub: argparse._SubParsersAction) -> None:
     forecast_wf.add_argument("--paper", action="store_true")
     forecast_wf.add_argument("--json", action="store_true")
 
+    forecast_cmp = sub.add_parser(
+        "forecast-compare-heuristic",
+        help="[主] 同窗 walkforward 对比 heuristic vs ml-direction",
+    )
+    forecast_cmp.add_argument("symbol", default="BTC/USDT", nargs="?")
+    forecast_cmp.add_argument("--horizon", type=int, default=12)
+    forecast_cmp.add_argument("--min-bars", type=int, default=40)
+    forecast_cmp.add_argument("--step", type=int, default=6)
+    forecast_cmp.add_argument("--bars", type=int, default=200)
+    forecast_cmp.add_argument("--json", action="store_true")
+
+    forecast_boot = sub.add_parser(
+        "forecast-train-bootstrap",
+        help="[主] 从 Hub OHLCV 训练 ml-direction（无 artifact 时）",
+    )
+    forecast_boot.add_argument("symbol", default="BTC/USDT", nargs="?")
+    forecast_boot.add_argument("--horizon", type=int, default=12)
+    forecast_boot.add_argument("--min-bars", type=int, default=40)
+    forecast_boot.add_argument("--min-train-samples", type=int, default=40)
+    forecast_boot.add_argument("--bars", type=int, default=300)
+    forecast_boot.add_argument("--force", action="store_true", help="Retrain even if artifacts exist")
+    forecast_boot.add_argument("--synthetic-only", action="store_true", help="Use synthetic OHLCV only")
+    forecast_boot.add_argument("--json", action="store_true")
+
     forecast_train = sub.add_parser(
         "forecast-train",
         help="[主] L2 方向分类 walk-forward 训练 + calibration artifact",
@@ -808,6 +901,8 @@ def dispatch(command: str, args) -> int | None:
 
     primary = {
         "forecast-walkforward": lambda a: asyncio.run(cmd_forecast_walkforward(a)),
+        "forecast-compare-heuristic": lambda a: asyncio.run(cmd_forecast_compare_heuristic(a)),
+        "forecast-train-bootstrap": cmd_forecast_train_bootstrap,
         "forecast-train": cmd_forecast_train,
         "forecast-retrain": cmd_forecast_retrain,
         "replay-backtest": lambda a: asyncio.run(cmd_replay_backtest(a)),

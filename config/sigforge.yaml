@@ -150,8 +150,10 @@ evolution:
   finrl_min_forecasts: 100
   debate_llm_enabled: true
   schools_enabled: false
-  optimizer_dry_run: true
-  optimizer_min_trades: 20
+  optimizer_dry_run: false
+  optimizer_auto_apply: true
+  optimizer_min_trades: 10
+  # OUTCOME 达 min_trades 后自动写 sigforge_regime_weights.yaml（可改回 dry_run: true）
   offline_sizing_enabled: false
   offline_sizing_path: data/rl_models/offline_sizing.json
   offline_sizing_min_samples: 10
@@ -205,6 +207,15 @@ news_search:
   enabled: true
   provider: gemini_grounding
   model_id: gemini-2.5-flash
+
+# Unified LLM provider (openai | anthropic | ollama)
+llm:
+  provider: openai
+  model: gpt-4o-mini
+  base_url: ""   # ollama: http://127.0.0.1:11434/v1
+
+social:
+  cryptopanic_enabled: true
 
 alpha:
   enabled: true

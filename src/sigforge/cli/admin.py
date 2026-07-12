@@ -91,6 +91,11 @@ def register_admin_parsers(parent, *, legacy: bool = False) -> None:
         alpha_optimize.add_argument("--apply", action="store_true", help="Write weights (requires optimizer_dry_run=false)")
         alpha_optimize.add_argument("--json", action="store_true")
 
+    weights_status = _add("weights-status", help=f"{prefix}Show council regime weights and last patch")
+    if weights_status is not None:
+        weights_status.add_argument("--regime", default=None)
+        weights_status.add_argument("--json", action="store_true")
+
     fill_ingest = _add("fill-ingest", help=f"{prefix}Ingest SignalBridge fills into ledger")
     if fill_ingest is not None:
         fill_ingest.add_argument("--paper", action="store_true")
@@ -222,6 +227,8 @@ def dispatch_admin(args) -> int:
         return cmd_execution_gap(args)
     if cmd == "alpha-optimize":
         return asyncio.run(cmd_alpha_optimize(args))
+    if cmd == "weights-status":
+        return cmd_weights_status(args)
     if cmd == "fill-ingest":
         return asyncio.run(cmd_fill_ingest(args))
     if cmd == "offline-sizing-train":
@@ -486,6 +493,24 @@ async def cmd_alpha_optimize(args) -> int:
             for agent_id, delta in patch.adjustments.items():
                 print(f"    {agent_id}: {delta:+.4f}")
     return 0 if patch.adjustments or "不足" not in patch.message else 1
+
+
+def cmd_weights_status(args) -> int:
+    import json
+
+    from sigforge.layer7_evolution.service import get_last_weight_patch
+    from sigforge.layer7_evolution.weights_status import build_weights_status, render_weights_status_text
+
+    status = build_weights_status(
+        "config",
+        regime=args.regime,
+        last_patch=get_last_weight_patch(),
+    )
+    if args.json:
+        print(json.dumps(status, ensure_ascii=False, indent=2))
+    else:
+        print(render_weights_status_text(status))
+    return 0
 
 
 async def cmd_fill_ingest(args) -> int:

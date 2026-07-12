@@ -239,12 +239,23 @@ class CouncilSettings(BaseModel):
     json_agents_dir: str = "agents"
 
 
+class LLMSettings(BaseModel):
+    provider: Literal["openai", "anthropic", "ollama"] = "openai"
+    model: str = "gpt-4o-mini"
+    base_url: str = ""
+
+
+class SocialSettings(BaseModel):
+    cryptopanic_enabled: bool = True
+
+
 class EvolutionSettings(BaseModel):
     finrl_min_forecasts: int = 100
     debate_llm_enabled: bool = False
     schools_enabled: bool = False
-    optimizer_dry_run: bool = True
-    optimizer_min_trades: int = Field(default=5, ge=1, le=100)
+    optimizer_dry_run: bool = False
+    optimizer_auto_apply: bool = True
+    optimizer_min_trades: int = Field(default=10, ge=1, le=100)
     offline_sizing_enabled: bool = False
     offline_sizing_path: str = "data/rl_models/offline_sizing.json"
     offline_sizing_min_samples: int = Field(default=10, ge=3, le=500)
@@ -501,6 +512,8 @@ class FactorLabSettings(BaseModel):
     leaderboard_path: str = "factor_leaderboard.json"
     ic_decay_halt_delta: float = Field(default=-0.03, description="Leaderboard decay warning threshold")
     gp_min_ic: float = Field(default=0.02, ge=0.0, le=1.0)
+    mine_ingest_default: bool = True
+    mined_catalog_path: str = "data/factor_mined_catalog.json"
     graph: GraphFeatureSettings = Field(default_factory=GraphFeatureSettings)
 
 
@@ -541,6 +554,8 @@ class SigForgeSettings(BaseModel):
     ask: AskSettings = Field(default_factory=AskSettings)
     workflow: WorkflowSettings = Field(default_factory=WorkflowSettings)
     news_search: NewsSearchSettings = Field(default_factory=NewsSearchSettings)
+    llm: LLMSettings = Field(default_factory=LLMSettings)
+    social: SocialSettings = Field(default_factory=SocialSettings)
 
 
 class EnvSettings(BaseSettings):

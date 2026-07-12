@@ -37,7 +37,9 @@ async def run_alpha_optimize(app: SigForgeApp, *, apply: bool = False) -> Config
         min_trades=min_trades,
     )
     regime = outcomes[-1].regime or "ranging"
-    dry_run = settings.evolution.optimizer_dry_run if not apply else False
+    dry_run = True
+    if apply:
+        dry_run = settings.evolution.optimizer_dry_run or (not settings.evolution.optimizer_auto_apply)
     if apply and settings.evolution.optimizer_dry_run:
         return ConfigPatch(
             dry_run=True,

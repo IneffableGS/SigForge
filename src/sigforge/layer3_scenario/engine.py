@@ -107,9 +107,16 @@ class ScenarioEngine:
         )
 
     async def _llm_simulate(self, symbol: str, snapshot: MarketSnapshot) -> ScenarioForecast | None:
-        api_key = os.getenv("OPENAI_API_KEY", "") or os.getenv("LLM_API_KEY", "")
-        if not api_key or not snapshot.news:
+        from sigforge.intelligence.llm_client import create_chat_client, llm_configured
+        from sigforge.core.config.settings import load_sigforge_settings
+
+        settings = load_sigforge_settings()
+        if not llm_configured(settings.llm) or not snapshot.news:
             return None
+        client = create_chat_client(settings.llm)
+        if client is None:
+            return None
+        client.model = self._llm_model
         headlines = "\n".join(f"- {n.title}" for n in snapshot.news[:8])
         roles = ", ".join(_ROLES[: min(len(_ROLES), self._max_agents // 5)])
         prompt = f"""Simulate {self._rounds} rounds of crypto market narrative for {symbol}.
@@ -126,19 +133,11 @@ Return JSON:
   "agent_consensus": "divided|bullish|bearish"
 }}"""
         try:
-            from openai import AsyncOpenAI
-
-            client = AsyncOpenAI(api_key=api_key)
-            resp = await client.chat.completions.create(
-                model=self._llm_model,
-                temperature=0.2,
-                messages=[
-                    {"role": "system", "content": "Crypto scenario simulator. JSON only."},
-                    {"role": "user", "content": prompt},
-                ],
-                response_format={"type": "json_object"},
+            content = await client.chat(
+                system="Crypto scenario simulator. JSON only.",
+                user=prompt,
             )
-            data = json.loads(resp.choices[0].message.content or "{}")
+            data = json.loads(content)
             bull = float(data.get("scenario_bull_prob", 0.5))
             bear = float(data.get("scenario_bear_prob", 1.0 - bull))
             return ScenarioForecast(

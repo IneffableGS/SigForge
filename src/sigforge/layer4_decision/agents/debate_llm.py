@@ -1,6 +1,7 @@
 from __future__ import annotations
 
-import os
+from sigforge.intelligence.llm_client import create_chat_client, llm_configured
+from sigforge.core.config.settings import load_sigforge_settings
 
 from sigforge.layer2_forecast.schema import Forecast
 from sigforge.layer3_scenario.schema import ScenarioForecast
@@ -13,11 +14,20 @@ async def llm_debate_conclude(
     forecast: Forecast | None = None,
     scenario: ScenarioForecast | None = None,
     max_rounds: int = 2,
-    model: str = "gpt-4o-mini",
+    model: str | None = None,
 ) -> DebateConclusion | None:
-    api_key = os.getenv("OPENAI_API_KEY", "") or os.getenv("LLM_API_KEY", "")
-    if not api_key:
+    from sigforge.intelligence.llm_client import create_chat_client, llm_configured
+    from sigforge.core.config.settings import load_sigforge_settings
+
+    settings = load_sigforge_settings()
+    if not llm_configured(settings.llm):
         return None
+
+    client = create_chat_client(settings.llm)
+    if client is None:
+        return None
+    if model:
+        client.model = model
 
     votes = "\n".join(f"- {r.agent_id}: {r.bias} ({r.confidence:.0%}) {r.thesis[:80]}" for r in reports)
     l2 = ""
@@ -39,21 +49,13 @@ Council votes:
 Return JSON with keys: bias (long|short|neutral), confidence (0-1), summary, bull_thesis, bear_thesis"""
 
     try:
-        from openai import AsyncOpenAI
-
-        client = AsyncOpenAI(api_key=api_key)
-        resp = await client.chat.completions.create(
-            model=model,
-            temperature=0.2,
-            messages=[
-                {"role": "system", "content": "Debate moderator. JSON only."},
-                {"role": "user", "content": prompt},
-            ],
-            response_format={"type": "json_object"},
-        )
         import json
 
-        data = json.loads(resp.choices[0].message.content or "{}")
+        content = await client.chat(
+            system="Debate moderator. JSON only.",
+            user=prompt,
+        )
+        data = json.loads(content)
         bias = data.get("bias", "neutral")
         if bias not in {"long", "short", "neutral"}:
             bias = "neutral"

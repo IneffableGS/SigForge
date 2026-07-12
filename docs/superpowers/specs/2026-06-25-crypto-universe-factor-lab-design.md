@@ -1,7 +1,7 @@
 # Crypto Universe + Factor Lab 设计规格
 
 **日期:** 2026-06-25  
-**状态:** Iteration 1 开发中  
+**状态:** Iteration 1 已实现；GP mine + ingest 已产品化  
 **前置:** `2026-06-25-crypto-only-roadmap.md`、`2026-06-25-alpha-os-dual-engine-design.md`  
 **关联:** `SymbolRegistry`、`layer2_forecast/features.py`、`AlphaDecayMonitor.information_coefficient`
 

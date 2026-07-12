@@ -1,9 +1,11 @@
 from __future__ import annotations
 
 import json
-import os
 import re
 from dataclasses import dataclass
+
+from sigforge.intelligence.llm_client import create_chat_client, llm_configured
+from sigforge.core.config.settings import load_sigforge_settings
 
 from sigforge.layer1_data.models import MarketSnapshot, NewsItem
 from sigforge.layer2_factor.registry import ALL_FACTOR_IDS
@@ -66,9 +68,15 @@ async def generate_factor_hypothesis(
     use_llm: bool = True,
     model: str = "gpt-4o-mini",
 ) -> FactorHypothesis:
-    api_key = os.getenv("OPENAI_API_KEY", "") or os.getenv("LLM_API_KEY", "")
-    if not use_llm or not api_key:
+    settings = load_sigforge_settings()
+    if not use_llm or not llm_configured(settings.llm):
         return _rule_hypothesis(symbol, snapshot)
+
+    client = create_chat_client(settings.llm)
+    if client is None:
+        return _rule_hypothesis(symbol, snapshot)
+    if model:
+        client.model = model
 
     headlines = "\n".join(f"- {n.title}" for n in (news or [])[:5]) or "- (none)"
     factor_list = ", ".join(ALL_FACTOR_IDS[:20])
@@ -82,15 +90,7 @@ News:
 Return JSON: {{"factor_id": "<id from list>", "description": "...", "rationale": "..."}}"""
 
     try:
-        from openai import AsyncOpenAI
-
-        client = AsyncOpenAI(api_key=api_key)
-        resp = await client.chat.completions.create(
-            model=model,
-            temperature=0.2,
-            messages=[{"role": "user", "content": prompt}],
-        )
-        raw = resp.choices[0].message.content or "{}"
+        raw = await client.chat(system="Factor researcher. JSON only.", user=prompt)
         match = re.search(r"\{.*\}", raw, re.DOTALL)
         data = json.loads(match.group(0) if match else raw)
         factor_id = str(data.get("factor_id", "return_7d"))

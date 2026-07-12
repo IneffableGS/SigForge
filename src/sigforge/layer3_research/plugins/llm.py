@@ -76,28 +76,21 @@ Return JSON with keys: sentiment_score (-1..1), confidence (0..1), key_events (l
             return await self._fallback.analyze(symbol, snapshot, news, rag_context)
 
     async def _call_llm(self, prompt: str) -> str:
-        if self._provider == "anthropic":
-            from anthropic import AsyncAnthropic
+        from sigforge.intelligence.llm_client import create_chat_client, llm_configured
+        from sigforge.core.config.settings import LLMSettings, load_sigforge_settings
 
-            client = AsyncAnthropic(api_key=self._api_key)
-            msg = await client.messages.create(
-                model=self._model,
-                max_tokens=800,
-                temperature=self._temperature,
-                messages=[{"role": "user", "content": prompt}],
-            )
-            return msg.content[0].text
-
-        from openai import AsyncOpenAI
-
-        client = AsyncOpenAI(api_key=self._api_key)
-        resp = await client.chat.completions.create(
+        settings = load_sigforge_settings()
+        llm_settings = LLMSettings(
+            provider=self._provider if self._provider in {"openai", "anthropic", "ollama"} else settings.llm.provider,
             model=self._model,
-            temperature=self._temperature,
-            messages=[
-                {"role": "system", "content": "You are a financial research analyst. Reply with JSON only."},
-                {"role": "user", "content": prompt},
-            ],
-            response_format={"type": "json_object"},
+            base_url=settings.llm.base_url,
         )
-        return resp.choices[0].message.content or "{}"
+        if not llm_configured(llm_settings) and self._provider != "ollama":
+            raise RuntimeError("LLM not configured")
+        client = create_chat_client(llm_settings, temperature=self._temperature)
+        if client is None:
+            raise RuntimeError("LLM client unavailable")
+        return await client.chat(
+            system="You are a financial research analyst. Reply with JSON only.",
+            user=prompt,
+        )

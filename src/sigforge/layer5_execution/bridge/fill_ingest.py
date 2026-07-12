@@ -121,6 +121,7 @@ class FillIngestService:
                     "fill_id": fill["id"],
                     "fill_price": fill["fill_price"],
                     "expected_price": self._expected_price(fill, intent),
+                    "engine": fill["engine"],
                 },
             )
 

@@ -235,6 +235,8 @@ async def cmd_factor_hypothesis(args: argparse.Namespace) -> int:
 
 
 def cmd_factor_mine(args: argparse.Namespace) -> int:
+    from sigforge.layer2_factor.mining.ingest import ingest_and_compute_ic
+
     app = analysis_app()
     engine = FactorEngine(app)
     window = _parse_window_days(args.window)
@@ -259,8 +261,22 @@ def cmd_factor_mine(args: argparse.Namespace) -> int:
         print(str(exc))
         return 1
 
+    ingest = not args.no_ingest
+    ic_rows: list[dict] = []
+    if ingest:
+        ic_rows = ingest_and_compute_ic(
+            engine.store,
+            results,
+            exchange=app.settings.universe.exchange,
+            base_factor_ids=base_ids,
+            horizon=args.horizon,
+            window_days=window,
+            catalog_path=app.settings.factor_lab.mined_catalog_path,
+        )
+
     if args.json:
-        print(json.dumps([r.__dict__ for r in results], ensure_ascii=False, indent=2))
+        payload = {"results": [r.__dict__ for r in results], "ingested_ic": ic_rows}
+        print(json.dumps(payload, ensure_ascii=False, indent=2))
         return 0
 
     print(f"GP mine horizon={args.horizon} window={window}d base={len(base_ids)} factors")
@@ -269,6 +285,10 @@ def cmd_factor_mine(args: argparse.Namespace) -> int:
         print(f"  [{gate}] {r.factor_id} IC={_fmt(r.ic_mean)} n={r.sample_n} expr={r.expression[:80]}")
         if r.message:
             print(f"         {r.message}")
+    if ingest:
+        print(f"Ingested {len(ic_rows)} factor(s) into panel + factor_ic")
+        for row in ic_rows:
+            print(f"  {row['factor_id']}: IC={_fmt(row.get('ic_mean'))} n={row.get('sample_n')}")
     return 0
 
 
@@ -430,6 +450,7 @@ def register_parsers(sub: argparse._SubParsersAction) -> None:
     mine.add_argument("--population", type=int, default=300)
     mine.add_argument("--generations", type=int, default=8)
     mine.add_argument("--max-candidates", type=int, default=5)
+    mine.add_argument("--no-ingest", action="store_true", help="仅打印 PASS/FAIL，不写入 panel/IC")
     mine.add_argument("--json", action="store_true")
 
     neut = factor_sub.add_parser("neutralize", help="单因子对 benchmark 中性化预览")

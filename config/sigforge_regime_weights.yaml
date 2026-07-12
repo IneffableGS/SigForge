@@ -1,23 +1,35 @@
 trending:
-  technical: 0.35
-  flow: 0.30
-  macro: 0.15
-  sentiment: 0.20
+  technical: 0.30
+  flow: 0.25
+  macro: 0.12
+  sentiment: 0.18
+  trend_follower: 0.05
+  funding_carry: 0.05
+  onchain_flow: 0.05
 
 ranging:
-  technical: 0.25
-  flow: 0.25
-  macro: 0.20
-  sentiment: 0.30
+  technical: 0.22
+  flow: 0.22
+  macro: 0.18
+  sentiment: 0.24
+  trend_follower: 0.05
+  funding_carry: 0.05
+  onchain_flow: 0.04
 
 high_volatility:
-  technical: 0.20
-  flow: 0.30
-  macro: 0.15
-  sentiment: 0.35
+  technical: 0.18
+  flow: 0.26
+  macro: 0.12
+  sentiment: 0.30
+  trend_follower: 0.05
+  funding_carry: 0.05
+  onchain_flow: 0.04
 
 event_risk:
-  technical: 0.15
-  flow: 0.20
-  macro: 0.20
-  sentiment: 0.45
+  technical: 0.14
+  flow: 0.18
+  macro: 0.18
+  sentiment: 0.38
+  trend_follower: 0.04
+  funding_carry: 0.04
+  onchain_flow: 0.04
