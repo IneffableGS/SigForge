@@ -257,8 +257,8 @@ execution:
     max_failures_15min: 3
 
 data_proxy:
-  http_proxy: "http://127.0.0.1:7890"
-  https_proxy: "http://127.0.0.1:7890"
+  http_proxy: ""
+  https_proxy: ""
 
 alerts:
   enabled: true
