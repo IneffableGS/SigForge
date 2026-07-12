@@ -24,7 +24,6 @@ from sigforge.workflow.nodes import scenario as scenario_node
 
 _CONFIDENCE_FIELDS = (
     "forecast_confidence",
-    "research_sentiment",
     "research_confidence",
     "decision_confidence",
 )
@@ -32,6 +31,7 @@ _CONFIDENCE_FIELDS = (
 _EXACT_FIELDS = (
     "forecast_trend",
     "forecast_horizon",
+    "research_sentiment",
     "decision_action",
     "regime",
     "gate_allowed",

@@ -61,6 +61,21 @@ def test_exact_field_mismatch_fails():
     assert any(d["field"] == "decision_action" for d in diffs)
 
 
+def test_research_sentiment_is_exact_not_tol():
+    a = _snapshot(research_sentiment=0.15)
+    b = _snapshot(research_sentiment=0.18)
+    assert not snapshots_match(a, b, tol_confidence=0.05)
+    diffs = diff_compare(a, b, tol_confidence=0.05)
+    assert any(d["field"] == "research_sentiment" and d.get("kind") != "confidence" for d in diffs)
+
+
+def test_confidence_within_tol_matches():
+    a = _snapshot(forecast_confidence=0.72)
+    b = _snapshot(forecast_confidence=0.75)
+    assert snapshots_match(a, b, tol_confidence=0.05)
+    assert diff_compare(a, b, tol_confidence=0.05) == []
+
+
 def test_snapshot_from_analyze_result_uses_explicit_gate():
     result = SimpleNamespace(
         symbol="ETH/USDT",
