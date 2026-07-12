@@ -7,6 +7,7 @@ from pathlib import Path
 
 from sigforge.cli.helpers import analysis_app
 from sigforge.core.config.settings import load_sigforge_settings
+from sigforge.workflow.compare import compare_analyze_workflow
 from sigforge.workflow.engine import WorkflowEngine
 from sigforge.workflow.loader import list_workflows, load_workflow, validate_workflow_graph
 from sigforge.workflow.nodes import build_default_registry
@@ -111,6 +112,45 @@ def cmd_run(args: argparse.Namespace) -> int:
     return asyncio.run(_run_workflow(args))
 
 
+async def _compare_analyze(args: argparse.Namespace) -> int:
+    app = analysis_app()
+    try:
+        result = await compare_analyze_workflow(
+            app,
+            args.symbol,
+            timeframe=args.timeframe,
+            profile=args.profile,
+            tol_confidence=args.tol_confidence,
+        )
+    except Exception as exc:
+        from sigforge.layer1_data.snapshot_guard import InsufficientMarketDataError
+
+        if isinstance(exc, InsufficientMarketDataError):
+            print(f"FAIL: {exc}")
+            return 1
+        raise
+
+    if args.json:
+        print(json.dumps(result, ensure_ascii=False, indent=2))
+    else:
+        status = "MATCH" if result["matches"] else "DIFF"
+        print(
+            f"compare analyze {result['symbol']} {result['timeframe']}: {status} "
+            f"(tol={result['tol_confidence']})"
+        )
+        if result["diffs"]:
+            for diff in result["diffs"]:
+                print(
+                    f"  {diff['field']}: analyze={diff['analyze']!r} "
+                    f"workflow={diff['workflow']!r} ({diff['kind']})"
+                )
+    return 0 if result["matches"] else 1
+
+
+def cmd_compare_analyze(args: argparse.Namespace) -> int:
+    return asyncio.run(_compare_analyze(args))
+
+
 def register_parsers(sub: argparse._SubParsersAction) -> None:
     wf = sub.add_parser("workflow", help="YAML DAG 编排（双轨；不替代 analyze/trade）")
     wf_sub = wf.add_subparsers(dest="workflow_command", required=True)
@@ -129,6 +169,23 @@ def register_parsers(sub: argparse._SubParsersAction) -> None:
     run.add_argument("--dry-run", action="store_true", help="只解析拓扑，不调外部 API")
     run.add_argument("--json", action="store_true")
 
+    cmp = wf_sub.add_parser("compare", help="对照 analyze 与 workflow 决策输出")
+    cmp_sub = cmp.add_subparsers(dest="compare_command", required=True)
+    cmp_analyze = cmp_sub.add_parser(
+        "analyze",
+        help="共享 snapshot 后对照 analyze 决策段与 workflow 节点",
+    )
+    cmp_analyze.add_argument("--symbol", required=True, help="交易对，如 BTC/USDT")
+    cmp_analyze.add_argument("--timeframe", "-t", default=None)
+    cmp_analyze.add_argument("--profile", default=None)
+    cmp_analyze.add_argument(
+        "--tol-confidence",
+        type=float,
+        default=0.05,
+        help="confidence 类字段允许绝对差（默认 0.05）",
+    )
+    cmp_analyze.add_argument("--json", action="store_true")
+
 
 def dispatch(command: str, args: argparse.Namespace) -> int | None:
     if command != "workflow":
@@ -140,4 +197,7 @@ def dispatch(command: str, args: argparse.Namespace) -> int | None:
         return cmd_validate(args)
     if cmd == "run":
         return cmd_run(args)
+    if cmd == "compare":
+        if args.compare_command == "analyze":
+            return cmd_compare_analyze(args)
     return 1
