@@ -18,7 +18,7 @@ class CoinalyzeClient:
         if not self.has_key:
             raise ValueError("missing_api_key")
         headers = {"api_key": self._api_key, "accept": "application/json"}
-        url = f"{self._base_url}{path.lstrip('/')}"
+        url = f"{self._base_url}/{path.lstrip('/')}"
         async with httpx.AsyncClient(timeout=20.0) as client:
             resp = await client.get(url, params=params or {}, headers=headers)
             resp.raise_for_status()

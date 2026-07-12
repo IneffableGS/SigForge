@@ -20,7 +20,7 @@ data_cache_ttl_by_kind:
   social: 600
   news: 900
   macro: 3600
-fallback_source_timeout_sec: 12   # 每个 L1 fallback 源最长等待秒数
+fallback_source_timeout_sec: 22   # 每个 L1 fallback 源最长等待秒数（慢网络建议 20–25）
 live_capital_min_usdt: 100.0
 live_capital_max_usdt: 50000.0
 symbols:
@@ -274,6 +274,8 @@ alerts:
   run_on_serve: true        # sig-forge serve 时后台长期运行 watch
   scan_mode: lite           # lite: MA20+RSI 预筛后再 full analyze；full: 每轮全量分析
   watch_profile: watch_fast  # watch 默认快速 profile（关 multi_horizon / LLM enrich）
+  volume_ping_filter: false  # true: 仅分析 volume_ping 命中的币种
+  volume_ping_min_pings: 1   # filter 模式下最少 ping 次数
 
 ui:
   timeframes: [1m, 5m, 15m, 1h, 4h, 1d]
@@ -313,6 +315,13 @@ factor_lab:
     lookback_bars: 24
     lead_lag_max: 3
     min_symbols: 3
+  volume_ping:
+    enabled: true
+    bars_1m: 60
+    ping_vol_pct_threshold: 0.3
+    ping_net_btc_threshold: 10.0
+    min_pings_yellow: 3
+    min_pings_red: 5
 
 analysis:
   default_profile: universe_momentum

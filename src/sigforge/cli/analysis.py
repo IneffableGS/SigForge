@@ -129,6 +129,7 @@ async def cmd_watch(args) -> int:
     trace = getattr(args, "trace", False)
     setup_watch_logging(verbose=verbose, trace=trace)
     interval = app.settings.alerts.poll_interval_sec if app.settings else 1800
+    volume_ping_filter = True if getattr(args, "volume_ping_filter", False) else None
     if args.once:
         svc = WatchService(app)
         watch_profile = getattr(args, "profile", None)
@@ -140,6 +141,7 @@ async def cmd_watch(args) -> int:
             trace=trace,
             force=getattr(args, "force", False),
             profile=watch_profile,
+            volume_ping_filter=volume_ping_filter,
         )
         if verbose:
             print(console_safe(format_watch_scan_report(result, timeframe=tf)))
@@ -163,6 +165,7 @@ async def cmd_watch(args) -> int:
         trace=trace,
         force=getattr(args, "force", False),
         profile=getattr(args, "profile", None),
+        volume_ping_filter=volume_ping_filter,
     )
     return 0
 
@@ -290,6 +293,11 @@ def register_parsers(sub: argparse._SubParsersAction) -> None:
         "--trace",
         action="store_true",
         help="输出 L1→L4 逐步分析日志（含 fallback 警告）",
+    )
+    watch.add_argument(
+        "--volume-ping-filter",
+        action="store_true",
+        help="仅分析 volume_ping 命中币种（覆盖 alerts.volume_ping_filter）",
     )
     watch.add_argument(
         "--force",

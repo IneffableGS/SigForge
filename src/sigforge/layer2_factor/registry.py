@@ -15,6 +15,8 @@ FACTOR_SETS: dict[str, list[str]] = {
         "ma_dev_20",
         "volume_ratio",
         "volume_rank_cs",
+        "volume_ping_1h",
+        "net_vol_1h_pct",
     ],
     "derivatives": [
         "funding_rate",

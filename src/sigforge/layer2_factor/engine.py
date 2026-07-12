@@ -8,7 +8,7 @@ from typing import Literal
 from sigforge.application.factory import SigForgeApp
 from sigforge.application.universe_helpers import universe_service_for
 from sigforge.core.config.settings import AnalysisProfileSettings, SigForgeSettings
-from sigforge.layer1_data.models import SnapshotQuery
+from sigforge.layer1_data.models import DataKind, DataQuery, OHLCVBar, SnapshotQuery
 from sigforge.layer2_factor.daily import load_onchain_daily_cache, run_daily_batch
 from sigforge.layer2_factor.profiles import resolve_profile
 from sigforge.layer2_factor.rank import rank_panel
@@ -19,6 +19,7 @@ from sigforge.layer2_factor.registry import (
     compute_technical,
     factor_ids_for_sets,
 )
+from sigforge.layer2_factor.volume_ping import compute_volume_ping, volume_ping_factors
 from sigforge.layer2_graph.features import GRAPH_FACTOR_IDS, apply_graph_factors_to_panel
 from sigforge.layer2_factor.schema import FactorRankResult, ScanResult
 from sigforge.layer2_factor.store import FactorPanelStore
@@ -117,6 +118,24 @@ class FactorEngine:
         sem = asyncio.Semaphore(workers)
         wanted = set(factor_ids_for_sets(factor_sets))
         graph_cfg = self._settings.factor_lab.graph
+        vp_cfg = self._settings.factor_lab.volume_ping
+        need_volume_ping = (
+            vp_cfg.enabled
+            and "technical" in factor_sets
+            and wanted.intersection({"volume_ping_1h", "net_vol_1h_pct"})
+        )
+        btc_price = 0.0
+        if need_volume_ping:
+            anchor = graph_cfg.anchor_symbol
+            try:
+                raw, _ = await self._app.hub.fetch_kind(
+                    DataQuery(symbol=anchor, kind=DataKind.OHLCV, timeframe="1m", limit=2),
+                )
+                if raw:
+                    btc_price = float(OHLCVBar(**raw[-1]).close)
+            except Exception as exc:  # noqa: BLE001
+                logger.warning("factor volume_ping btc price unavailable: %s", exc)
+                need_volume_ping = False
 
         async def one(symbol: str) -> None:
             async with sem:
@@ -137,6 +156,29 @@ class FactorEngine:
                 factors: dict[str, float] = {}
                 if "technical" in factor_sets:
                     factors.update(compute_technical(snap.ohlcv, timeframe=timeframe))
+                    if need_volume_ping and btc_price > 0:
+                        vol_24h = volumes.get(symbol, 0.0)
+                        if vol_24h > 0:
+                            try:
+                                raw_1m, _ = await self._app.hub.fetch_kind(
+                                    DataQuery(
+                                        symbol=symbol,
+                                        kind=DataKind.OHLCV,
+                                        timeframe="1m",
+                                        limit=vp_cfg.bars_1m + 1,
+                                    ),
+                                )
+                                bars_1m = [OHLCVBar(**row) for row in raw_1m] if raw_1m else []
+                                if bars_1m:
+                                    metrics = compute_volume_ping(
+                                        bars_1m,
+                                        vol_24h_quote=vol_24h,
+                                        btc_price=btc_price,
+                                        settings=vp_cfg,
+                                    )
+                                    factors.update(volume_ping_factors(metrics))
+                            except Exception as exc:  # noqa: BLE001
+                                logger.debug("factor volume_ping skip %s: %s", symbol, exc)
                 if "derivatives" in factor_sets:
                     factors.update(compute_derivatives(snap))
                 factors = {k: v for k, v in factors.items() if k in wanted}

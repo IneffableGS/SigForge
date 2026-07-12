@@ -21,26 +21,38 @@ def make_topic(query: DataQuery) -> str:
 
 
 def parse_topic(topic: str) -> dict:
+    """Parse a cache topic string back into kind/symbol/timeframe/limit.
+
+    Symbols may contain ``:`` (e.g. ccxt perp ``BTC/USDT:USDT``), so trailing
+    segments are consumed from the right: ``…:timeframe:limit`` for OHLCV, or
+    ``…:limit`` for kinds that only carry a limit.
+    """
     chunks = topic.split(":")
     if len(chunks) < 3 or chunks[0] != "crypto":
         raise ValueError(f"invalid topic: {topic!r}")
     kind = DataKind(chunks[1])
-    symbol = chunks[2]
+    rest = chunks[2:]
     timeframe: str | None = None
     limit: int | None = None
-    rest = chunks[3:]
-    if kind in _KINDS_WITH_TIMEFRAME:
-        if not rest:
-            raise ValueError(f"topic missing timeframe: {topic!r}")
-        timeframe = rest[0]
-        rest = rest[1:]
+
     if kind in _KINDS_WITH_LIMIT:
         if not rest:
             raise ValueError(f"topic missing limit: {topic!r}")
-        limit = int(rest[0])
-        rest = rest[1:]
-    if rest:
-        raise ValueError(f"topic has trailing segments: {topic!r}")
+        try:
+            limit = int(rest[-1])
+        except ValueError as exc:
+            raise ValueError(f"topic invalid limit: {topic!r}") from exc
+        rest = rest[:-1]
+
+    if kind in _KINDS_WITH_TIMEFRAME:
+        if not rest:
+            raise ValueError(f"topic missing timeframe: {topic!r}")
+        timeframe = rest[-1]
+        rest = rest[:-1]
+
+    if not rest:
+        raise ValueError(f"topic missing symbol: {topic!r}")
+    symbol = ":".join(rest)
     return {"kind": kind, "symbol": symbol, "timeframe": timeframe, "limit": limit}
 
 

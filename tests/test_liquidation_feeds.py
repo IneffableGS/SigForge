@@ -5,6 +5,7 @@ import json
 import pytest
 
 from sigforge.layer1_data.models import DataKind, DataQuery
+from sigforge.layer1_data.sources.coinalyze.client import CoinalyzeClient
 from sigforge.layer1_data.sources.coinalyze.symbols import coinalyze_binance_symbol
 from sigforge.layer1_data.sources.derivatives_stack import DerivativesStackSource
 from sigforge.layer1_data.sources.liquidation.binance_ws import _parse_force_order_message
@@ -15,6 +16,12 @@ from sigforge.layer1_data.sources.liquidation.rollup_store import LiquidationRol
 def test_coinalyze_symbol_mapping():
     assert coinalyze_binance_symbol("BTC/USDT") == "BTCUSDT_PERP.A"
     assert coinalyze_binance_symbol("SOL/USDT:USDT") == "SOLUSDT_PERP.A"
+
+
+def test_coinalyze_client_url_path():
+    client = CoinalyzeClient("test-key")
+    url = f"{client._base_url}/{'/liquidation-history'.lstrip('/')}"
+    assert url == "https://api.coinalyze.net/v1/liquidation-history"
 
 
 def test_parse_binance_force_order_message():

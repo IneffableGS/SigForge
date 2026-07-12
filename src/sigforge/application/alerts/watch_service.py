@@ -40,6 +40,7 @@ async def run_alert_watch_loop(
     trace: bool = False,
     force: bool = False,
     profile: str | None = None,
+    volume_ping_filter: bool | None = None,
 ) -> None:
     """Long-running alert daemon — used by `sig-forge watch` and `sig-forge serve`."""
     from sigforge.application.profile_router import resolve_watch_profile
@@ -67,6 +68,7 @@ async def run_alert_watch_loop(
         trace=trace,
         force=force,
         profile=analysis_profile,
+        volume_ping_filter=volume_ping_filter,
     )
 
 
@@ -90,6 +92,7 @@ class WatchRunResult:
     alerts: list[dict]
     rows: list[WatchScanRow] = field(default_factory=list)
     skipped: int = 0
+    volume_ping_hits: list[dict] = field(default_factory=list)
 
 
 def format_watch_scan_report(result: WatchRunResult, *, timeframe: str) -> str:
@@ -122,6 +125,13 @@ def format_watch_scan_report(result: WatchRunResult, *, timeframe: str) -> str:
         f"summary: scanned={result.scanned} analyzed={len(result.rows)} "
         f"skipped={result.skipped} pushed={result.pushed}"
     )
+    if result.volume_ping_hits:
+        lines.append(f"volume_ping: {len(result.volume_ping_hits)} hit(s)")
+        for hit in result.volume_ping_hits[:10]:
+            lines.append(
+                f"  {hit['symbol']}: pings={hit['ping_count']} net_1h={hit['net_vol_1h_pct']:+.2f}% "
+                f"[{hit['alert_level']}]"
+            )
     return "\n".join(lines)
 
 
@@ -187,6 +197,7 @@ class WatchService:
         verbose: bool = False,
         trace: bool = False,
         profile: str | None = None,
+        volume_ping_filter: bool | None = None,
     ) -> WatchRunResult:
         from sigforge.application.profile_router import resolve_watch_profile
 
@@ -200,6 +211,43 @@ class WatchService:
         alerts: list[dict] = []
         rows: list[WatchScanRow] = []
         skipped = 0
+        volume_ping_hits: list[dict] = []
+        symbols_total = len(symbols)
+
+        vp_cfg = self._app.settings.factor_lab.volume_ping if self._app.settings else None
+        if vp_cfg and vp_cfg.enabled:
+            from sigforge.application.alerts.volume_ping_scanner import (
+                format_volume_ping_report,
+                scan_universe_volume_ping,
+            )
+            from sigforge.application.universe_helpers import universe_service_for
+
+            universe = universe_service_for(self._app)
+            ping_rows = await scan_universe_volume_ping(
+                self._app,
+                symbols,
+                ticker_volumes=universe.ticker_volumes(),
+                settings=vp_cfg,
+                workers=self._app.settings.universe.compute_workers if self._app.settings else 4,
+            )
+            volume_ping_hits = [
+                {
+                    "symbol": row.symbol,
+                    "ping_count": row.metrics.ping_count,
+                    "net_vol_1h_pct": row.metrics.net_vol_1h_pct,
+                    "net_vol_btc_1h": row.metrics.net_vol_btc_1h,
+                    "alert_level": row.metrics.alert_level,
+                }
+                for row in ping_rows
+            ]
+            if verbose or trace:
+                print(format_volume_ping_report(ping_rows), flush=True)
+            if (volume_ping_filter if volume_ping_filter is not None else self._settings.volume_ping_filter) and ping_rows:
+                min_pings = self._settings.volume_ping_min_pings
+                symbols = [row.symbol for row in ping_rows if row.metrics.ping_count >= min_pings]
+                if progress:
+                    progress(f"volume_ping filter: {len(symbols)} 币种 (min_pings={min_pings})")
+
         service = AnalyzeService(self._app)
         scan_mode = self._settings.scan_mode
         min_bars = resolve_min_ohlcv_bars(self._app.settings)
@@ -298,11 +346,12 @@ class WatchService:
         if skipped:
             logger.info("watch prescreen skipped=%s scan_mode=%s", skipped, scan_mode)
         return WatchRunResult(
-            scanned=len(symbols),
+            scanned=symbols_total,
             pushed=pushed,
             alerts=alerts,
             rows=rows,
             skipped=skipped,
+            volume_ping_hits=volume_ping_hits,
         )
 
     def _signal_accuracy_line(self, symbol: str) -> str | None:
@@ -327,6 +376,7 @@ class WatchService:
         trace: bool = False,
         force: bool = False,
         profile: str | None = None,
+        volume_ping_filter: bool | None = None,
     ) -> None:
         interval = max(30, self._settings.poll_interval_sec)
         logger.info("watch loop every %s sec (%s min)", interval, interval // 60)
@@ -346,6 +396,7 @@ class WatchService:
                 trace=trace,
                 force=force,
                 profile=profile,
+                volume_ping_filter=volume_ping_filter,
             )
             logger.info("watch scanned=%s pushed=%s", result.scanned, result.pushed)
             if verbose:

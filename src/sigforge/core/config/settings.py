@@ -158,6 +158,8 @@ class AlertSettings(BaseModel):
     run_on_serve: bool = True
     scan_mode: Literal["full", "lite"] = "lite"
     watch_profile: str = "watch_fast"
+    volume_ping_filter: bool = False
+    volume_ping_min_pings: int = Field(default=1, ge=1, le=60)
 
 
 class UiSettings(BaseModel):
@@ -408,10 +410,12 @@ def _default_analysis_profiles() -> dict[str, AnalysisProfileSettings]:
             top_k=15,
             factor_sets=["technical", "derivatives"],
             factor_weights={
-                "return_7d": 0.35,
-                "volatility_20d": -0.15,
-                "volume_ratio": 0.25,
-                "funding_zscore": 0.25,
+                "return_7d": 0.30,
+                "volatility_20d": -0.12,
+                "volume_ratio": 0.20,
+                "funding_zscore": 0.20,
+                "volume_ping_1h": 0.10,
+                "net_vol_1h_pct": 0.08,
             },
         ),
         "universe_carry": AnalysisProfileSettings(
@@ -514,6 +518,17 @@ class WorkflowSettings(BaseModel):
     dir: str = "workflows"
 
 
+class VolumePingSettings(BaseModel):
+    """Heroku-style 1m net-volume ping scanner (positive buy pressure bursts)."""
+
+    enabled: bool = True
+    bars_1m: int = Field(default=60, ge=10, le=120)
+    ping_vol_pct_threshold: float = Field(default=0.3, ge=0.01, le=5.0)
+    ping_net_btc_threshold: float = Field(default=10.0, ge=0.1, le=1000.0)
+    min_pings_yellow: int = Field(default=3, ge=1, le=60)
+    min_pings_red: int = Field(default=5, ge=1, le=60)
+
+
 class FactorLabSettings(BaseModel):
     db_path: str = "factor_panel.db"
     default_timeframe: str = "1h"
@@ -527,6 +542,7 @@ class FactorLabSettings(BaseModel):
     mine_ingest_default: bool = True
     mined_catalog_path: str = "data/factor_mined_catalog.json"
     graph: GraphFeatureSettings = Field(default_factory=GraphFeatureSettings)
+    volume_ping: VolumePingSettings = Field(default_factory=VolumePingSettings)
 
 
 class SigForgeSettings(BaseModel):
