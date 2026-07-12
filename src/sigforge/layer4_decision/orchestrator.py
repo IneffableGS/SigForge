@@ -127,6 +127,8 @@ class DecisionOrchestrator:
                         snapshot=snapshot,
                         forecast=forecast,
                         research=research,
+                        scenario=scenario,
+                        gate=None,
                         symbol=symbol,
                         trace_id=trace,
                     )

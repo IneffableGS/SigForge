@@ -3,7 +3,7 @@
   "name": "Funding Carry",
   "engine": "rule",
   "enabled": true,
-  "tools": ["datahub_get_snapshot"],
+  "tools": ["datahub_get_snapshot", "datahub_get_funding", "get_forecast_summary"],
   "required_data_kinds": ["funding"],
   "scoring_weights": {
     "funding_rate": 0.6,

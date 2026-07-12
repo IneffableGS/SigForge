@@ -40,6 +40,8 @@ class JsonAgentRunner:
         snapshot: MarketSnapshot,
         forecast: Forecast | None = None,
         research: Research | None = None,
+        scenario: object | None = None,
+        gate: object | None = None,
         symbol: str | None = None,
         trace_id: str = "",
     ) -> AnalystReport | None:
@@ -52,6 +54,8 @@ class JsonAgentRunner:
             snapshot=snapshot,
             forecast=forecast,
             research=research,
+            scenario=scenario,
+            gate=gate,
             symbol=symbol or snapshot.symbol,
             trace_id=trace_id,
         )

@@ -3,7 +3,7 @@
   "name": "Onchain Flow",
   "engine": "rule",
   "enabled": true,
-  "tools": ["datahub_get_snapshot", "get_research_summary"],
+  "tools": ["datahub_get_snapshot", "datahub_get_onchain", "get_research_summary"],
   "required_data_kinds": ["onchain"],
   "scoring_weights": {
     "exchange_netflow": 0.5,

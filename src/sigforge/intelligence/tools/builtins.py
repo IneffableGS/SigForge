@@ -184,8 +184,13 @@ async def _handle_datahub_get_funding(args: dict[str, Any], ctx: ToolContext) ->
                     "open_interest": open_interest,
                 },
             )
-        return ToolResult(ok=False, error="funding data unavailable from hub snapshot")
+        return ToolResult(ok=False, error="funding_rate/open_interest missing from hub snapshot")
 
+    if snap is not None:
+        return ToolResult(
+            ok=False,
+            error="funding_rate/open_interest missing from snapshot and hub unavailable",
+        )
     return ToolResult(ok=False, error="funding data unavailable: no snapshot or hub")
 
 
@@ -201,8 +206,10 @@ async def _handle_datahub_get_onchain(args: dict[str, Any], ctx: ToolContext) ->
         onchain = getattr(hub_snap, "onchain", None)
         if onchain:
             return ToolResult(ok=True, data=_truncate_value(dict(onchain)))
-        return ToolResult(ok=False, error="onchain data unavailable from hub snapshot")
+        return ToolResult(ok=False, error="onchain fields missing from hub snapshot")
 
+    if snap is not None:
+        return ToolResult(ok=False, error="onchain missing from snapshot and hub unavailable")
     return ToolResult(ok=False, error="onchain data unavailable: no snapshot or hub")
 
 
