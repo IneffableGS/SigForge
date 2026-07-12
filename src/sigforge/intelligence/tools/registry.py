@@ -29,6 +29,9 @@ class ToolRegistry:
     def register(self, tool: ToolDef) -> None:
         self._tools[tool.name] = tool
 
+    def list_tools(self) -> list[ToolDef]:
+        return [self._tools[name] for name in sorted(self._tools)]
+
     async def call(
         self,
         name: str,

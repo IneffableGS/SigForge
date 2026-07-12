@@ -1,7 +1,7 @@
 # SigForge JSON Agent / Tool 实用化增强设计
 
 **日期:** 2026-07-12  
-**状态:** 待用户审阅  
+**状态:** 已实现
 **前置:** 内部 MCP Tool Registry + JSON Agent（`2026-07-11-mcp-agent-json-design.md`）；Rule 预取 + `tool_trace`；五线 ①–④ 已完成  
 **用户确认:** 目标 C（工具 + 席位 + 可读）+ 表面 C（报告 + CLI）+ 工具组 D（管线摘要 + DataHub 封装）+ 席位打磨 B（中等）+ 落地路线方案 2
 
@@ -221,6 +221,7 @@ Analyze / Council
 - 新工具改变席位分数分布 → 可用单席 `enabled: false` 做 A/B
 - `tool_trace` 禁止大 payload，避免报告膨胀
 - Gate 在 council 后计算时，席位侧 gate 摘要常为 empty——文档标明属已知允许差异
+- 已知允许差异：席位运行时 `gate` 为空（council 之后才有值）；`get_alpha_gate_summary` 已注册并出现在 `tools list`，但三席默认不声明该工具
 - 不与 L3 plugin 目录混用；零 Fincept AGPL 代码移植
 
 ---

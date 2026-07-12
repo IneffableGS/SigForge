@@ -1,6 +1,6 @@
 # JSON Agent / Tool Practical Enhancement Implementation Plan
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans. Steps use checkbox (`- [ ]`) syntax.
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans. Steps use checkbox (`- [x]`) syntax.
 
 **Goal:** Add five read-only tools, polish three JSON seats (prefetch + missing evidence + `tool_trace.summary`), surface tool traces in reports/`--show-tools`, and add `tools list` / `agent seats` CLI — without external MCP or trade tools.
 
@@ -45,7 +45,7 @@
 
 **Files:** `types.py`, `builtins.py`, `tests/test_tool_builtins.py`
 
-- [ ] **Step 1: Failing tests** — append to `tests/test_tool_builtins.py`:
+- [x] **Step 1: Failing tests** — append to `tests/test_tool_builtins.py`:
 
 ```python
 @pytest.mark.asyncio
@@ -106,13 +106,13 @@ async def test_datahub_wrappers_fail_without_hub_or_snapshot():
     assert out.error
 ```
 
-- [ ] **Step 2: Run tests — expect FAIL** (unknown tools / missing fields)
+- [x] **Step 2: Run tests — expect FAIL** (unknown tools / missing fields)
 
 ```text
 pytest tests/test_tool_builtins.py -q
 ```
 
-- [ ] **Step 3: Implement**
+- [x] **Step 3: Implement**
 
 In `types.py` add to `ToolContext`:
 
@@ -133,7 +133,7 @@ In `builtins.py`:
 
 Do **not** trigger full analyze; truncate any large nested dumps.
 
-- [ ] **Step 4: Tests pass**
+- [x] **Step 4: Tests pass**
 
 ```text
 pytest tests/test_tool_builtins.py -q
@@ -141,7 +141,7 @@ pytest tests/test_tool_builtins.py -q
 
 Expected: all passed
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```text
 git add src/sigforge/intelligence/tools/types.py src/sigforge/intelligence/tools/builtins.py tests/test_tool_builtins.py
@@ -154,7 +154,7 @@ git commit -m "feat(tools): add forecast/scenario/gate and funding/onchain read-
 
 **Files:** `rule_engine.py`, `runner.py`, `orchestrator.py` (scenario forward), three agent JSON, tests
 
-- [ ] **Step 1: Failing tests** — extend `tests/test_json_agent_rule.py` or add `tests/test_json_agent_rule_tools.py`:
+- [x] **Step 1: Failing tests** — extend `tests/test_json_agent_rule.py` or add `tests/test_json_agent_rule_tools.py`:
 
 ```python
 @pytest.mark.asyncio
@@ -171,7 +171,7 @@ async def test_funding_carry_missing_funding_evidence():
     # assert evidence contains "missing" (or "funding:missing") and report still valid
 ```
 
-- [ ] **Step 2: Update agent JSON**
+- [x] **Step 2: Update agent JSON**
 
 `trend_follower.json` tools:
 
@@ -193,7 +193,7 @@ async def test_funding_carry_missing_funding_evidence():
 
 Do **not** add `get_alpha_gate_summary` to seats (per spec).
 
-- [ ] **Step 3: Extend `_call_tool_with_trace`**
+- [x] **Step 3: Extend `_call_tool_with_trace`**
 
 After building `entry`, if `result.ok` and `result.data` is dict:
 
@@ -205,7 +205,7 @@ if summary:
 
 Implement `_tool_result_summary` for known tool names (forecast trend/conf; funding rate; onchain netflow; empty → `"empty"`).
 
-- [ ] **Step 4: Extend `_ensure_inputs`**
+- [x] **Step 4: Extend `_ensure_inputs`**
 
 After existing snapshot/indicators logic:
 
@@ -217,7 +217,7 @@ After existing snapshot/indicators logic:
 5. If `"datahub_get_onchain" in declared` and not snapshot.onchain:
    - call tool; on ok merge `onchain` dict into snapshot
 
-- [ ] **Step 5: Missing evidence templates**
+- [x] **Step 5: Missing evidence templates**
 
 In `_run_funding_carry`: if `funding is None` after inputs → `evidence.append("funding:missing")` (component stays 0).  
 In `_run_onchain_flow`: if no usable netflow/whale → `evidence.append("onchain:missing")` when required fields absent.  
@@ -225,12 +225,12 @@ In `_run_trend_follower`: if forecast weight > 0 and `ctx.forecast` is None → 
 
 Slight weight tweaks allowed (keep sums ~1.0); document in commit if changed.
 
-- [ ] **Step 6: Runner / orchestrator**
+- [x] **Step 6: Runner / orchestrator**
 
 `JsonAgentRunner.run(..., scenario=None, gate=None)` → ToolContext fields.  
 Orchestrator: pass `scenario` from analyze state if available; leave `gate=None` at seat time (known allowed empty).
 
-- [ ] **Step 7: Tests pass + commit**
+- [x] **Step 7: Tests pass + commit**
 
 ```text
 pytest tests/test_json_agent_rule.py tests/test_json_agent_rule_tools.py tests/test_tool_builtins.py -q
@@ -246,7 +246,7 @@ git commit -m "feat(l4): polish JSON seats with new tools, summaries, and missin
 
 **Files:** `reports/schema.py`, `builder.py`, `renderer.py`, `cli/analysis.py`, tests
 
-- [ ] **Step 1: Helper**
+- [x] **Step 1: Helper**
 
 ```python
 def compress_tool_trace(trace: list[dict] | None, *, limit: int = 3) -> str:
@@ -263,7 +263,7 @@ def compress_tool_trace(trace: list[dict] | None, *, limit: int = 3) -> str:
 
 Place in `reports/builder.py` or small `reports/tool_trace.py`.
 
-- [ ] **Step 2: Schema**
+- [x] **Step 2: Schema**
 
 ```python
 class AgentSummary(BaseModel):
@@ -274,11 +274,11 @@ class AgentSummary(BaseModel):
     tool_trace_summary: str = ""
 ```
 
-- [ ] **Step 3: Builder** — when building each `AgentSummary`, set `tool_trace_summary=compress_tool_trace(r.metadata.get("tool_trace"))` for reports that have it (JSON seats); hardcoded agents stay `""`.
+- [x] **Step 3: Builder** — when building each `AgentSummary`, set `tool_trace_summary=compress_tool_trace(r.metadata.get("tool_trace"))` for reports that have it (JSON seats); hardcoded agents stay `""`.
 
-- [ ] **Step 4: Renderer** — in committee/agent section, if `tool_trace_summary`: append ` · tools: …`
+- [x] **Step 4: Renderer** — in committee/agent section, if `tool_trace_summary`: append ` · tools: …`
 
-- [ ] **Step 5: CLI `--show-tools`**
+- [x] **Step 5: CLI `--show-tools`**
 
 In `analysis.py` register:
 
@@ -290,7 +290,7 @@ After analyze, if flag: print each JSON-ish agent_id + compressed trace from dec
 
 JSON mode: ensure `tool_trace_summary` already in dumped report (no separate path required if schema field serializes).
 
-- [ ] **Step 6: Test**
+- [x] **Step 6: Test**
 
 ```python
 def test_compress_and_agent_summary_renders_tools():
@@ -302,7 +302,7 @@ def test_compress_and_agent_summary_renders_tools():
 pytest tests/test_report_tool_trace.py -q
 ```
 
-- [ ] **Step 7: Commit**
+- [x] **Step 7: Commit**
 
 ```text
 git commit -m "feat(report): surface JSON seat tool_trace in report and --show-tools"
@@ -314,7 +314,7 @@ git commit -m "feat(report): surface JSON seat tool_trace in report and --show-t
 
 **Files:** `cli/tools.py`, `cli/agent_cmd.py`, `main.py`, tests, spec, README
 
-- [ ] **Step 1: `cli/tools.py`**
+- [x] **Step 1: `cli/tools.py`**
 
 ```python
 def cmd_list(args) -> int:
@@ -338,7 +338,7 @@ def dispatch(command, args):
     return 1
 ```
 
-- [ ] **Step 2: `cli/agent_cmd.py`**
+- [x] **Step 2: `cli/agent_cmd.py`**
 
 ```python
 def cmd_seats(args) -> int:
@@ -356,7 +356,7 @@ sig-forge agent seats
 
 Wire in `main.py` like `paper`.
 
-- [ ] **Step 3: Tests** `tests/test_tools_cli.py`
+- [x] **Step 3: Tests** `tests/test_tools_cli.py`
 
 ```python
 def test_tools_list_includes_new_tools():
@@ -372,12 +372,12 @@ def test_agent_seats_lists_configured(tmp_path, monkeypatch):
 
 Count: `tools list` must show ≥9 tools.
 
-- [ ] **Step 4: Docs**
+- [x] **Step 4: Docs**
 
 - Spec status → **已实现**; add known allowed: gate summary empty at seat time; `get_alpha_gate_summary` registered but not declared on seats
 - README: one line under CLI — `sig-forge tools list` / `sig-forge agent seats` / `analyze --show-tools`
 
-- [ ] **Step 5: Regression**
+- [x] **Step 5: Regression**
 
 ```text
 pytest tests/test_tool_builtins.py tests/test_json_agent_rule.py tests/test_json_agent_llm.py tests/test_orchestrator_json_seats.py tests/test_tools_cli.py tests/test_report_tool_trace.py -q
@@ -385,7 +385,7 @@ pytest tests/test_tool_builtins.py tests/test_json_agent_rule.py tests/test_json
 
 Include `tests/test_json_agent_rule_tools.py` if created. Avoid hanging full `test_analyze_service`.
 
-- [ ] **Step 6: Commit**
+- [x] **Step 6: Commit**
 
 ```text
 git commit -m "feat(cli): add tools list and agent seats; mark tool practical design done"

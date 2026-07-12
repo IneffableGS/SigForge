@@ -167,6 +167,9 @@ API 默认 `http://localhost:8000/ui/`，Web 仪表盘含 **Alpha OS** 面板（
 
 ```powershell
 sig-forge brief BTC/USDT ETH/USDT
+sig-forge tools list                 # 内部只读工具注册表
+sig-forge agent seats                # council.json_seats + agent JSON
+sig-forge analyze BTC/USDT --show-tools  # 打印 JSON 席位 tool_trace 摘要
 sig-forge admin outcomes
 sig-forge admin leaderboard
 sig-forge admin freqtrade-export BTC/USDT --out data/freqtrade_signal.json
