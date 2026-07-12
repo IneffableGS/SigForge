@@ -158,40 +158,48 @@ async def _hub_snapshot(ctx: ToolContext) -> Any | None:
     return await ctx.hub.get_snapshot(query)
 
 
+def _merge_non_null(base: dict[str, Any], overlay: dict[str, Any]) -> dict[str, Any]:
+    """Prefer non-null values from base; fill gaps from overlay."""
+    merged = dict(base)
+    for key, value in overlay.items():
+        if merged.get(key) is None and value is not None:
+            merged[key] = value
+    return merged
+
+
 async def _handle_datahub_get_funding(args: dict[str, Any], ctx: ToolContext) -> ToolResult:
     snap = ctx.snapshot
-    if snap is not None:
-        funding_rate = getattr(snap, "funding_rate", None)
-        open_interest = getattr(snap, "open_interest", None)
-        if funding_rate is not None or open_interest is not None:
-            return ToolResult(
-                ok=True,
-                data={
-                    "funding_rate": funding_rate,
-                    "open_interest": open_interest,
+    data: dict[str, Any] = {
+        "funding_rate": getattr(snap, "funding_rate", None) if snap is not None else None,
+        "open_interest": getattr(snap, "open_interest", None) if snap is not None else None,
+    }
+
+    # Any missing target field → try hub and merge non-null values.
+    if data["funding_rate"] is None or data["open_interest"] is None:
+        hub_snap = await _hub_snapshot(ctx)
+        if hub_snap is not None:
+            data = _merge_non_null(
+                data,
+                {
+                    "funding_rate": getattr(hub_snap, "funding_rate", None),
+                    "open_interest": getattr(hub_snap, "open_interest", None),
                 },
             )
+            if data["funding_rate"] is not None or data["open_interest"] is not None:
+                return ToolResult(ok=True, data=data)
+            return ToolResult(ok=False, error="funding_rate/open_interest missing from hub snapshot")
 
-    hub_snap = await _hub_snapshot(ctx)
-    if hub_snap is not None:
-        funding_rate = getattr(hub_snap, "funding_rate", None)
-        open_interest = getattr(hub_snap, "open_interest", None)
-        if funding_rate is not None or open_interest is not None:
+        # Hub unavailable / unreachable
+        if data["funding_rate"] is not None or data["open_interest"] is not None:
+            return ToolResult(ok=True, data=data)
+        if snap is not None:
             return ToolResult(
-                ok=True,
-                data={
-                    "funding_rate": funding_rate,
-                    "open_interest": open_interest,
-                },
+                ok=False,
+                error="funding_rate/open_interest missing from snapshot and hub unavailable",
             )
-        return ToolResult(ok=False, error="funding_rate/open_interest missing from hub snapshot")
+        return ToolResult(ok=False, error="funding data unavailable: no snapshot or hub")
 
-    if snap is not None:
-        return ToolResult(
-            ok=False,
-            error="funding_rate/open_interest missing from snapshot and hub unavailable",
-        )
-    return ToolResult(ok=False, error="funding data unavailable: no snapshot or hub")
+    return ToolResult(ok=True, data=data)
 
 
 async def _handle_datahub_get_onchain(args: dict[str, Any], ctx: ToolContext) -> ToolResult:

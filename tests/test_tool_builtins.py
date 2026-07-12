@@ -140,6 +140,39 @@ async def test_datahub_get_funding_and_onchain_from_snapshot():
     assert onchain.data["exchange_netflow_proxy"] == 100.0
 
 
+class FakeHubFunding:
+    async def get_snapshot(self, query, **kwargs):
+        from sigforge.layer1_data.models import MarketSnapshot
+
+        return MarketSnapshot(
+            symbol=query.symbol,
+            timeframe=query.timeframe,
+            ohlcv=[],
+            funding_rate=0.0005,
+            open_interest=2_500_000.0,
+        )
+
+
+@pytest.mark.asyncio
+async def test_datahub_get_funding_hub_fills_partial_snapshot():
+    """Snapshot has funding_rate but missing OI; hub should fill the gap."""
+    from sigforge.intelligence.tools.builtins import build_builtin_registry
+    from sigforge.layer1_data.models import MarketSnapshot
+
+    snap = MarketSnapshot(
+        symbol="BTC/USDT",
+        timeframe="1h",
+        funding_rate=0.0002,
+        open_interest=None,
+    )
+    reg = build_builtin_registry()
+    ctx = ToolContext(snapshot=snap, symbol="BTC/USDT", hub=FakeHubFunding())
+    out = await reg.call("datahub_get_funding", {}, ctx)
+    assert out.ok
+    assert out.data["funding_rate"] == 0.0002  # prefer snapshot value
+    assert out.data["open_interest"] == 2_500_000.0  # filled from hub
+
+
 @pytest.mark.asyncio
 async def test_datahub_wrappers_fail_without_hub_or_snapshot():
     from sigforge.intelligence.tools.builtins import build_builtin_registry
