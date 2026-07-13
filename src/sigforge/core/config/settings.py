@@ -240,6 +240,24 @@ class LiquidationFeedSettings(BaseModel):
     rollup_db: str = "liquidation_rollup.db"
 
 
+class SantimentSettings(BaseModel):
+    """Santiment SanAPI disk cache (CLI sync; analyze reads only)."""
+
+    enabled: bool = True
+    cache_dir: str = "santiment"
+    slugs: list[str] = Field(default_factory=lambda: ["bitcoin", "ethereum", "solana"])
+    metrics: list[str] = Field(
+        default_factory=lambda: [
+            "exchange_inflow",
+            "exchange_outflow",
+            "whale_transaction_volume_100k_usd_to_inf",
+            "social_volume_total",
+        ]
+    )
+    max_lag_days_for_primary: int = 0
+    lag_confidence_floor: float = 0.25
+
+
 class DataProvidersSettings(BaseModel):
     fred_enabled: bool = True
     defi_enabled: bool = True
@@ -248,6 +266,7 @@ class DataProvidersSettings(BaseModel):
     defi_symbol_aware: bool = True
     liquidation_feed: LiquidationFeedSettings = Field(default_factory=LiquidationFeedSettings)
     etf_flow: EtfFlowSettings = Field(default_factory=EtfFlowSettings)
+    santiment: SantimentSettings = Field(default_factory=SantimentSettings)
     web_scrape: WebScrapeSettings = Field(default_factory=WebScrapeSettings)
     onchain: OnChainProviderSettings = Field(default_factory=OnChainProviderSettings)
 
@@ -637,6 +656,7 @@ class ProviderEnvSettings(BaseSettings):
     coinglass_api_key: str = Field(default="", validation_alias="COINGLASS_API_KEY")
     coinalyze_api_key: str = Field(default="", validation_alias="COINALYZE_API_KEY")
     cryptopanic_api_key: str = Field(default="", validation_alias="CRYPTOPANIC_API_KEY")
+    santiment_api_key: str = Field(default="", validation_alias="SANTIMENT_API_KEY")
     kronos_repo_path: str = Field(default="", validation_alias="KRONOS_REPO_PATH")
     feishu_app_id: str = Field(default="", validation_alias="FEISHU_APP_ID")
     feishu_app_secret: str = Field(default="", validation_alias="FEISHU_APP_SECRET")
