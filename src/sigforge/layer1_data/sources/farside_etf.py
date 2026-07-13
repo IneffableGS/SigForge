@@ -2,10 +2,15 @@
 
 from __future__ import annotations
 
+import json
 import re
+import tempfile
 from datetime import datetime, timezone
 from html.parser import HTMLParser
+from pathlib import Path
 from typing import Any
+
+import httpx
 
 ASSET_URLS = {
     "btc": "https://farside.co.uk/btc/",
@@ -13,6 +18,9 @@ ASSET_URLS = {
     "sol": "https://farside.co.uk/sol/",
     "hype": "https://farside.co.uk/hyperliquid/",
 }
+
+_USER_AGENT = "SigForge-FarsideETF/1.0 (+https://github.com/sigforge)"
+_DEFAULT_TIMEOUT = 30.0
 
 _DATE_RE = re.compile(
     r"^(?P<day>\d{1,2})\s+"
@@ -146,3 +154,62 @@ def build_etf_payload(
         "lead_ticker": lead_ticker,
         "total_usd_millions": float(total_usd_millions),
     }
+
+
+def fetch_farside_html(asset: str, *, timeout: float = _DEFAULT_TIMEOUT) -> str:
+    key = asset.lower().strip()
+    try:
+        url = ASSET_URLS[key]
+    except KeyError as exc:
+        raise ValueError(f"unsupported Farside asset: {asset!r}") from exc
+    resp = httpx.get(
+        url,
+        headers={"User-Agent": _USER_AGENT},
+        timeout=timeout,
+        follow_redirects=True,
+    )
+    resp.raise_for_status()
+    return resp.text
+
+
+def _atomic_write_json(path: Path, payload: dict[str, Any]) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    text = json.dumps(payload, indent=2, sort_keys=True) + "\n"
+    fd, tmp_name = tempfile.mkstemp(prefix=f".{path.name}.", suffix=".tmp", dir=path.parent)
+    tmp_path = Path(tmp_name)
+    try:
+        with open(fd, "w", encoding="utf-8") as fh:
+            fh.write(text)
+        tmp_path.replace(path)
+    except Exception:
+        tmp_path.unlink(missing_ok=True)
+        raise
+
+
+def sync_farside_asset(asset: str, *, out_dir: Path | str) -> Path:
+    """Fetch, parse, and atomically write ``{asset}.json``. Last-good retained on failure."""
+    key = asset.lower().strip()
+    out_path = Path(out_dir) / f"{key}.json"
+    html = fetch_farside_html(key)
+    rows = parse_farside_html(html)
+    as_of, total_m = latest_complete_total_usd(rows)
+    payload = build_etf_payload(asset=key, as_of=as_of, total_usd_millions=total_m)
+    _atomic_write_json(out_path, payload)
+    return out_path
+
+
+def sync_farside_all(
+    assets: list[str] | tuple[str, ...] | None = None,
+    *,
+    out_dir: Path | str,
+) -> dict[str, Any]:
+    """Sync multiple assets; partial success allowed. Returns ok/fail summary."""
+    keys = [a.lower().strip() for a in (assets if assets is not None else ASSET_URLS.keys())]
+    results: dict[str, Any] = {"ok": [], "fail": {}}
+    for key in keys:
+        try:
+            path = sync_farside_asset(key, out_dir=out_dir)
+            results["ok"].append({"asset": key, "path": str(path)})
+        except Exception as exc:  # noqa: BLE001 — CLI policy: continue on per-asset failure
+            results["fail"][key] = str(exc)
+    return results
