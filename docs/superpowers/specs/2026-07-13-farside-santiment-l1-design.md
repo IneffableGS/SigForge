@@ -1,7 +1,7 @@
 # SigForge L1：Farside ETF + Santiment 接入设计
 
 **日期:** 2026-07-13  
-**状态:** 待实现  
+**状态:** 已实现  
 **前置:** [L1 crypto data deepen](2026-07-12-l1-crypto-data-deepen-design.md)；`EtfFlowSource`（HTTP JSON）；FreeOnChainStack；Fear&Greed / 可选 CryptoPanic  
 **用户确认:** 方案 1（双 CLI sync + 只读 Source）；Farside 资产 BTC/ETH/SOL/Hyperliquid；Santiment Free 有 lag 指标当慢变量并降权；analyze 热路径不爬网
 
