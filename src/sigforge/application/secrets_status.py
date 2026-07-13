@@ -120,6 +120,8 @@ def _resolve_secret_value(
         return providers.coinglass_api_key
     if resolver == "provider.cryptopanic_api_key":
         return providers.cryptopanic_api_key or _env("CRYPTOPANIC_API_KEY")
+    if resolver == "provider.santiment_api_key":
+        return providers.santiment_api_key or _env("SANTIMENT_API_KEY")
     if resolver == "provider.feishu_app_id":
         return providers.feishu_app_id
     if resolver == "provider.feishu_app_secret":

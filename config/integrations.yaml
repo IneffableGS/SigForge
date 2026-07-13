@@ -77,6 +77,15 @@ secrets:
     config_gate: social.cryptopanic_enabled
     used_by: [analyze]
 
+  - env_var: SANTIMENT_API_KEY
+    paid: freemium
+    purpose: Santiment SanAPI GraphQL sync for on-chain/social disk cache (admin santiment-sync)
+    website: https://academy.santiment.net/sanapi/accessing-the-api/
+    signup: https://app.santiment.net/account#api-keys
+    resolver: provider.santiment_api_key
+    config_gate: data_providers.santiment.enabled
+    used_by: [admin]
+
   - env_var: LLM_MODEL
     paid: n/a
     purpose: Narrative model override (default gpt-4o-mini in code)
