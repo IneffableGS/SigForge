@@ -198,6 +198,18 @@ def register_admin_parsers(parent, *, legacy: bool = False) -> None:
         news_digest.add_argument("symbol", default="BTC/USDT", nargs="?")
         news_digest.add_argument("--json", action="store_true")
 
+    etf_sync = _add(
+        "etf-sync-farside",
+        help=f"{prefix}Scrape Farside ETF tables → data/etf_flow/*.json",
+    )
+    if etf_sync is not None:
+        etf_sync.add_argument(
+            "--asset",
+            choices=["btc", "eth", "sol", "hype", "all"],
+            default="all",
+        )
+        etf_sync.add_argument("--json", action="store_true")
+
 
 def dispatch_admin(args) -> int:
     from sigforge.cli import forecast as forecast_cli
@@ -251,6 +263,8 @@ def dispatch_admin(args) -> int:
         return cmd_live_preflight(args)
     if cmd == "news-digest":
         return asyncio.run(cmd_news_digest(args))
+    if cmd == "etf-sync-farside":
+        return cmd_etf_sync_farside(args)
     return 1
 
 
@@ -1037,5 +1051,40 @@ async def cmd_news_digest(args) -> int:
     else:
         print(console_safe(format_news_digest_text(symbol, partial)))
     return 0
+
+
+def cmd_etf_sync_farside(args) -> int:
+    """Scrape Farside ETF HTML tables into ``data/{etf_flow.dir}/*.json``."""
+    from pathlib import Path
+
+    from sigforge.core.config.settings import load_sigforge_settings
+    from sigforge.layer1_data.sources.farside_etf import ASSET_URLS, sync_farside_all
+
+    settings = load_sigforge_settings()
+    data_dir = Path("data")
+    etf_subdir = (settings.data_providers.etf_flow.dir or "etf_flow").strip() or "etf_flow"
+    out_dir = data_dir / etf_subdir
+
+    asset = getattr(args, "asset", "all") or "all"
+    assets = list(ASSET_URLS.keys()) if asset == "all" else [asset.lower()]
+    results = sync_farside_all(assets, out_dir=out_dir)
+
+    payload = {
+        "out_dir": str(out_dir),
+        "requested": assets,
+        "ok": results.get("ok") or [],
+        "fail": results.get("fail") or {},
+    }
+    if getattr(args, "json", False):
+        print(json.dumps(payload, ensure_ascii=False, indent=2))
+    else:
+        print(f"etf-sync-farside out_dir={out_dir}")
+        for row in payload["ok"]:
+            print(f"  OK {row.get('asset')} -> {row.get('path')}")
+        for key, err in payload["fail"].items():
+            print(f"  FAIL {key}: {err}")
+        n_ok, n_fail = len(payload["ok"]), len(payload["fail"])
+        print(f"summary ok={n_ok} fail={n_fail}")
+    return 0 if not payload["fail"] else 1
 
 

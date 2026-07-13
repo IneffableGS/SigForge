@@ -21,6 +21,23 @@
 
 截至实现时，**无稳定免 Key 的公开 JSON ETF 流 API**（SoSoValue / Coinglass 等需 Key）。生产路径使用 `EtfFlowSource`（可 mock 的 httpx 解析器）：配置 `etf_flow.url` 后拉取 JSON；失败返回 None + degraded。`StaticDerivativesSource` 仅用于 `static_data` / 测试 Hub。
 
+### Farside sync 调度
+
+免 Key 主路径：用 CLI 抓取 Farside HTML 表并写入本地缓存，供 `EtfFlowSource` 读取。
+
+```powershell
+sig-forge admin etf-sync-farside
+sig-forge admin etf-sync-farside --asset btc
+sig-forge admin etf-sync-farside --json
+# 或: powershell -File scripts/p0_cron_etf_farside.ps1
+```
+
+- **调度**：Task Scheduler / cron 建议每天在**美东收盘后**跑 1–2 次（表更新滞后于盘中）。
+- **落盘**：`data/{data_providers.etf_flow.dir}/{{btc,eth,sol,hype}}.json`（默认 `data/etf_flow/`）。
+- **单位**：Farside 表为 US$ millions；写入前 × `1_000_000` → `etf_flow_24h_usd`。
+- **映射**：`BTC/*`→`btc.json`，`ETH/*`→`eth.json`，`SOL/*`→`sol.json`，`HYPE/*`→`hype.json`（Hyperliquid ETF）；其他 symbol 无映射 → degraded。
+- **失败策略**：单资产失败不覆盖 last-good；CLI 仅在**全部**请求资产成功时 exit 0。`max_age_days`（默认 3）过期 → `status=degraded` 仍可带 last-good 数值。
+
 ## 生产 vs Static
 
 - 主网 diverse registry：`DerivativesStackSource`（+ 可选 ETF）
