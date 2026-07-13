@@ -32,9 +32,46 @@ from sigforge.layer1_data.sources.public_binance import (
     PublicBinanceOpenInterestSource,
     PublicBinanceVisionOHLCVSource,
 )
+from sigforge.layer1_data.sources.santiment.onchain import SantimentOnChainSource
+from sigforge.layer1_data.sources.santiment.social import SantimentSocialSource
 from sigforge.layer1_data.sources.social_stack import SocialStackSource
 
 DataMarketMode = Literal["mainnet", "testnet"]
+
+
+def _santiment_cache_dir(settings: SigForgeSettings, data_dir: str | None) -> Path | None:
+    san = settings.data_providers.santiment
+    if not san.enabled:
+        return None
+    cache_name = (san.cache_dir or "santiment").strip() or "santiment"
+    if data_dir:
+        return Path(data_dir) / cache_name
+    return Path("data") / cache_name
+
+
+def _optional_santiment_onchain(
+    settings: SigForgeSettings,
+    *,
+    data_dir: str | None,
+) -> SantimentOnChainSource | None:
+    cache_dir = _santiment_cache_dir(settings, data_dir)
+    if cache_dir is None:
+        return None
+    return SantimentOnChainSource(
+        cache_dir=cache_dir,
+        max_lag_days_for_primary=settings.data_providers.santiment.max_lag_days_for_primary,
+    )
+
+
+def _optional_santiment_social(
+    settings: SigForgeSettings,
+    *,
+    data_dir: str | None,
+) -> SantimentSocialSource | None:
+    cache_dir = _santiment_cache_dir(settings, data_dir)
+    if cache_dir is None:
+        return None
+    return SantimentSocialSource(cache_dir=cache_dir)
 
 
 def _fallback_chain(
@@ -299,6 +336,7 @@ def _register_diverse_data(
             providers,
             etherscan_api_key=eth_key,
             cryptoquant_api_key=cq_key,
+            santiment=_optional_santiment_onchain(settings, data_dir=data_dir),
         )
     )
 
@@ -388,6 +426,7 @@ def register_binance_futures_sources(
     hub.register(
         SocialStackSource(
             cryptopanic_enabled=settings.social.cryptopanic_enabled,
+            santiment=_optional_santiment_social(settings, data_dir=data_dir),
         )
     )
     _register_news(hub, settings, data_dir=data_dir)
@@ -440,6 +479,7 @@ def register_binance_spot_sources(
     hub.register(
         SocialStackSource(
             cryptopanic_enabled=settings.social.cryptopanic_enabled,
+            santiment=_optional_santiment_social(settings, data_dir=data_dir),
         )
     )
     _register_news(hub, settings, data_dir=data_dir)
@@ -449,6 +489,7 @@ def register_binance_spot_sources(
         fred_api_key=fred_api_key,
         etherscan_api_key=etherscan_api_key,
         cryptoquant_api_key=cryptoquant_api_key,
+        data_dir=data_dir,
     )
 
 
@@ -526,6 +567,7 @@ def register_ccxt_sources(
     hub.register(
         SocialStackSource(
             cryptopanic_enabled=settings.social.cryptopanic_enabled,
+            santiment=_optional_santiment_social(settings, data_dir=None),
         )
     )
     _register_news(hub, settings)

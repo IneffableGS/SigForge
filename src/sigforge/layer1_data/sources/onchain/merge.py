@@ -26,17 +26,45 @@ def _is_cryptoquant_source(source: str | None) -> bool:
     return bool(source) and "cryptoquant" in source
 
 
+def _is_santiment_source(source: str | None) -> bool:
+    return bool(source) and "santiment" in source
+
+
+def _santiment_primary_netflow_allowed(part: dict) -> bool:
+    """Lag gate: Santiment may only contribute primary netflow when lag ≤ max."""
+    try:
+        lag = int(part.get("lag_days") or 0)
+    except (TypeError, ValueError):
+        lag = 0
+    try:
+        max_lag = int(part.get("max_lag_days_for_primary", 0) or 0)
+    except (TypeError, ValueError):
+        max_lag = 0
+    return lag <= max_lag
+
+
 def merge_onchain(parts: list[dict]) -> dict:
     merged: dict[str, Any] = {"status": "partial", "source": "free_onchain_stack"}
     netflow_source: str | None = None
     for part in parts:
         for key, val in part.items():
-            if key in {"status", "source", "reason", "errors", "skipped"}:
+            if key in {"status", "source", "reason", "errors", "skipped", "max_lag_days_for_primary"}:
+                continue
+            if key == "exchange_netflow_proxy":
+                if val is None:
+                    continue
+                if _is_santiment_source(part.get("source")) and not _santiment_primary_netflow_allowed(part):
+                    continue
+                # CryptoQuant always wins over non-CQ (including Santiment).
+                if merged.get(key) is None:
+                    merged[key] = val
+                    netflow_source = part.get("source")
+                elif _is_cryptoquant_source(part.get("source")) and not _is_cryptoquant_source(netflow_source):
+                    merged[key] = val
+                    netflow_source = part.get("source")
                 continue
             if val is not None and merged.get(key) is None:
                 merged[key] = val
-                if key == "exchange_netflow_proxy":
-                    netflow_source = part.get("source")
     sources = [p.get("source", "") for p in parts if p.get("source")]
     merged["source"] = "+".join(sources) if sources else "free_onchain_stack"
     if merged.get("exchange_netflow_proxy") is not None or merged.get("btc_dominance_pct") is not None:
@@ -67,11 +95,13 @@ def merge_onchain(parts: list[dict]) -> dict:
     if netflow is not None and not merged.get("whale_activity"):
         merged["whale_activity"] = whale_from_netflow(float(netflow))
 
-    # Netflow quality: cryptoquant = true source; any other proxy → degraded.
+    # Netflow quality: CQ > Santiment (fresh) > other proxy → degraded.
     if netflow is not None and netflow_source:
         merged["netflow_source"] = netflow_source
         if _is_cryptoquant_source(netflow_source):
             merged["netflow_quality"] = "cryptoquant"
+        elif _is_santiment_source(netflow_source):
+            merged["netflow_quality"] = "santiment"
         else:
             merged["netflow_quality"] = "proxy"
             merged["status"] = "degraded"
@@ -138,11 +168,13 @@ def build_free_onchain_stack(
     *,
     etherscan_api_key: str = "",
     cryptoquant_api_key: str = "",
+    santiment: OnChainSource | None = None,
 ) -> FreeOnChainStack:
-    return FreeOnChainStack(
-        build_onchain_sources(
-            providers.onchain,
-            etherscan_api_key=etherscan_api_key,
-            cryptoquant_api_key=cryptoquant_api_key,
-        ),
+    sources = build_onchain_sources(
+        providers.onchain,
+        etherscan_api_key=etherscan_api_key,
+        cryptoquant_api_key=cryptoquant_api_key,
     )
+    if santiment is not None:
+        sources.append(santiment)
+    return FreeOnChainStack(sources)
