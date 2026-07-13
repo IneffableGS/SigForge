@@ -61,7 +61,9 @@ data_providers:
   defi_symbol_aware: true
   etf_flow:
     enabled: true
-    provider: auto   # auto|http|disabled — never defaults to Static
+    provider: auto   # auto|http|disabled|farside_file — never defaults to Static
+    dir: etf_flow
+    max_age_days: 3
     url: ""          # set SoSoValue/Coinglass-compatible JSON URL when available
     api_key: ""
     api_key_header: x-soso-api-key

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from pathlib import Path
 from typing import Any, Literal
 
 from sigforge.core.config.settings import (
@@ -99,15 +100,23 @@ def data_providers_status(
     etf = dp.etf_flow
     etf_enabled = etf.enabled and etf.provider != "disabled" and dp.derivatives_extra_enabled
     etf_url_configured = bool((etf.url or "").strip())
+    etf_dir_name = (etf.dir or "").strip()
+    etf_dir = Path(etf_dir_name) if etf_dir_name else None
+    if etf_dir is not None and not etf_dir.is_absolute():
+        etf_dir = Path("data") / etf_dir
+    etf_file_configured = bool(
+        etf_dir is not None and etf_dir.is_dir() and any(etf_dir.glob("*.json"))
+    )
+    etf_configured = etf_url_configured or etf_file_configured
     if not etf_enabled:
         etf_row: dict[str, bool | str] = {
             "enabled": False,
-            "configured": etf_url_configured,
+            "configured": etf_configured,
             "active": False,
             "status": "disabled",
             "provider": etf.provider,
         }
-    elif not etf_url_configured:
+    elif not etf_configured:
         etf_row = {
             "enabled": True,
             "configured": False,
@@ -297,18 +306,23 @@ def _register_diverse_data(
         etf_cfg = providers.etf_flow
         etf_source = None
         if etf_cfg.enabled and etf_cfg.provider != "disabled":
+            etf_dir = (etf_cfg.dir or "").strip()
+            if data_dir and etf_dir:
+                etf_dir_path = str(Path(data_dir) / etf_dir)
+            else:
+                etf_dir_path = etf_dir
             etf_source = EtfFlowSource(
                 enabled=etf_cfg.enabled,
                 provider=etf_cfg.provider,
                 url=etf_cfg.url,
                 api_key=etf_cfg.api_key,
                 api_key_header=etf_cfg.api_key_header,
+                dir_path=etf_dir_path,
+                max_age_days=etf_cfg.max_age_days,
             )
         lf = providers.liquidation_feed
         rollup_path = lf.rollup_db
         if data_dir:
-            from pathlib import Path
-
             rollup_path = str(Path(data_dir) / lf.rollup_db)
         hub.register(
             DerivativesStackSource(

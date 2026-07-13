@@ -218,13 +218,15 @@ class WebScrapeSettings(BaseModel):
 
 
 class EtfFlowSettings(BaseModel):
-    """BTC ETF flow HTTP provider. Default is not Static — empty URL → degraded None."""
+    """ETF flow provider: local Farside cache and/or HTTP. Empty → degraded None (not Static)."""
 
     enabled: bool = True
-    provider: Literal["auto", "http", "disabled"] = "auto"
+    provider: Literal["auto", "http", "disabled", "farside_file"] = "auto"
     url: str = ""
     api_key: str = ""
     api_key_header: str = "x-soso-api-key"
+    dir: str = "etf_flow"  # relative to data_dir
+    max_age_days: int = Field(default=3, ge=1, le=30)
 
 
 class LiquidationFeedSettings(BaseModel):

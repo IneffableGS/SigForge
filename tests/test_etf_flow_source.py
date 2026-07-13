@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import json
+
 import pytest
 
 from sigforge.core.config.settings import DataProvidersSettings, EtfFlowSettings, SigForgeSettings
@@ -118,3 +120,42 @@ def test_data_providers_status_includes_etf_flow():
     assert status["etf_flow"]["status"] == "enabled_no_url"
     assert "coinglass" in status
     assert "cryptoquant" in status
+
+
+@pytest.mark.asyncio
+async def test_etf_flow_reads_local_file(tmp_path):
+    (tmp_path / "btc.json").write_text(
+        json.dumps(
+            {
+                "etf_flow_24h_usd": 5_000_000.0,
+                "as_of": "2026-07-10",
+                "source": "farside",
+                "asset": "btc",
+            }
+        ),
+        encoding="utf-8",
+    )
+    src = EtfFlowSource(enabled=True, provider="auto", dir_path=str(tmp_path), max_age_days=30)
+    result = await src.fetch(DataQuery(symbol="BTC/USDT", kind=DataKind.DERIVATIVES))
+    assert result["etf_flow_24h_usd"] == 5_000_000.0
+    assert result["status"] == "available"
+
+
+@pytest.mark.asyncio
+async def test_etf_flow_stale_is_degraded(tmp_path):
+    (tmp_path / "btc.json").write_text(
+        json.dumps(
+            {
+                "etf_flow_24h_usd": 5_000_000.0,
+                "as_of": "2020-01-01",
+                "source": "farside",
+                "asset": "btc",
+            }
+        ),
+        encoding="utf-8",
+    )
+    src = EtfFlowSource(enabled=True, provider="auto", dir_path=str(tmp_path), max_age_days=3)
+    result = await src.fetch(DataQuery(symbol="BTC/USDT", kind=DataKind.DERIVATIVES))
+    assert result["etf_flow_24h_usd"] == 5_000_000.0
+    assert result["status"] == "degraded"
+    assert result.get("reason") == "stale"
