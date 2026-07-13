@@ -6,7 +6,7 @@ from sigforge.layer1_data.models import MarketSnapshot, OHLCVBar
 from sigforge.layer2_forecast.engine import ForecastEngine
 from sigforge.layer2_forecast.models.heuristic import HeuristicForecastModel
 from sigforge.layer2_forecast.models.kronos import KronosForecastModel
-from sigforge.layer2_forecast.models.placeholders import ChronosForecastModel
+from sigforge.layer2_forecast.models.structural import StructuralForecastModel
 
 
 @pytest.fixture
@@ -40,12 +40,12 @@ async def test_forecast_engine_single_model(snapshot):
 async def test_forecast_engine_ensemble(snapshot):
     engine = ForecastEngine()
     engine.register(HeuristicForecastModel())
-    engine.register(ChronosForecastModel())
+    engine.register(StructuralForecastModel())
     result = await engine.forecast(
         "BTC/USDT",
         snapshot,
         horizon=5,
-        models=["heuristic", "chronos"],
+        models=["heuristic", "structural"],
         publish=False,
     )
     assert len(result.model_ensemble) == 2

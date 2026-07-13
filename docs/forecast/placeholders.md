@@ -1,39 +1,56 @@
-# Forecast model placeholders
-
-`layer2_forecast/models/placeholders.py` retains Chronos/TimesFM adapter IDs.
+# Forecast model IDs
 
 | ID | Class | Status | Notes |
 |----|-------|--------|-------|
-| `chronos` | `ChronosForecastModel` | timesfm/heuristic fallback | Amazon Chronos slot |
-| `timesfm` | `TimesFMForecastModel` | live or fallback | Google TimesFM when installed |
-| `timegpt` | `TimeGPTForecastModel` | **live with API key** | Nixtla TimeGPT via `NIXTLA_API_KEY`; heuristic fallback |
+| `kronos-small` | `KronosForecastModel` | **default (Plan A)** | NeoQuasar Kronos via `[forecast]` + repo clone |
+| `macro-timesfm` | `MacroTimesFmModel` | optional | Google TimesFM 2.5; `timesfm.enabled: true` |
+| `chronos-2` | `Chronos2ForecastModel` | optional | Amazon Chronos-2; `chronos2.enabled: true` |
+| `timegpt` | `TimeGPTForecastModel` | optional | Nixtla TimeGPT + API key |
+| `chronos` | — | **invalid** | Legacy fake alias; registry skips with a warning |
 
-Enable TimeGPT in `config/sigforge.yaml`:
+## Default (CPU / 16GB — Plan A)
 
 ```yaml
 forecast:
   models:
-    - timegpt
-  timegpt:
+    - heuristic
+    - structural
+    - ml-direction
+    - kronos-small
+  kronos:
     enabled: true
-    freq: H
+  timesfm:
+    enabled: false
+  chronos2:
+    enabled: false
 ```
 
-Install: `pip install sigforge[timegpt]`
+## Optional: TimesFM 2.5
 
-Joint multi-horizon training:
+```yaml
+forecast:
+  models:
+    - macro-timesfm
+  timesfm:
+    enabled: true
+```
 
 ```bash
-sig-forge forecast-train BTC/USDT --joint --all-horizons
+pip install -e ".[timesfm]"
 ```
 
-Produces `{symbol}_joint.joblib` with `horizon_norm` feature.
+## Optional: Chronos-2
 
-FinRL / GPU position sizing:
+```yaml
+forecast:
+  models:
+    - chronos-2
+  chronos2:
+    enabled: true
+```
 
 ```bash
-pip install sigforge[finrl]
-sig-forge admin finrl-experiment --json
+pip install -e ".[chronos]"
 ```
 
-Uses Stable-Baselines3 PPO on CUDA when available.
+See [kronos-setup.md](kronos-setup.md), [timesfm-setup.md](timesfm-setup.md), [chronos2-setup.md](chronos2-setup.md).

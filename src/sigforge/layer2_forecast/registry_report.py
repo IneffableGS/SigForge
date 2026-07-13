@@ -17,6 +17,18 @@ def _ml_artifact_paths(artifact_dir: Path) -> list[Path]:
     return sorted(artifact_dir.glob("*_h*.joblib"))
 
 
+def _registered_key(model_id: str, registered: list[str]) -> bool:
+    aliases = {
+        "timesfm": "macro-timesfm",
+        "macro": "macro-timesfm",
+        "kronos": "kronos-small",
+        "amazon-chronos": "chronos-2",
+        "chronos2": "chronos-2",
+    }
+    key = aliases.get(model_id, model_id)
+    return model_id in registered or key in registered
+
+
 def forecast_registry_status(
     settings: ForecastSettings,
     engine: ForecastEngine | None = None,
@@ -35,8 +47,12 @@ def forecast_registry_status(
 
     models: dict[str, dict[str, Any]] = {}
     for model_id in configured:
-        entry: dict[str, Any] = {"configured": True, "registered": model_id in registered}
-        if model_id in {"ml-direction", "ml_direction", "prediction"}:
+        is_reg = _registered_key(model_id, registered)
+        entry: dict[str, Any] = {"configured": True, "registered": is_reg}
+        if model_id == "chronos":
+            entry["status"] = "deprecated"
+            entry["hint"] = "use chronos-2 or macro-timesfm; 'chronos' is not Amazon Chronos"
+        elif model_id in {"ml-direction", "ml_direction", "prediction"}:
             entry["artifact_count"] = len(ml_artifacts)
             if settings.prediction.enabled and not ml_artifacts:
                 entry["status"] = "missing_artifact"
@@ -52,7 +68,7 @@ def forecast_registry_status(
 
             if not settings.kronos.enabled:
                 entry["status"] = "disabled"
-            elif model_id not in registered:
+            elif not is_reg:
                 entry["status"] = "not_registered"
             else:
                 entry["status"] = "registered"
@@ -63,14 +79,27 @@ def forecast_registry_status(
         elif model_id in {"macro-timesfm", "timesfm", "macro"}:
             from sigforge.layer2_forecast.training.timesfm_inference import timesfm_runtime_status
 
-            entry["status"] = "registered" if model_id in registered else "not_registered"
+            if not settings.timesfm.enabled:
+                entry["status"] = "disabled"
+            else:
+                entry["status"] = "registered" if is_reg else "not_registered"
             entry["timesfm"] = timesfm_runtime_status()
+        elif model_id in {"chronos-2", "amazon-chronos", "chronos2"}:
+            from sigforge.layer2_forecast.optional_deps import chronos_deps_available
+
+            if not settings.chronos2.enabled:
+                entry["status"] = "disabled"
+            elif not is_reg:
+                entry["status"] = "not_registered"
+            else:
+                entry["status"] = "registered"
+                entry["chronos"] = chronos_deps_available()
         elif model_id == "timegpt":
-            entry["status"] = "registered" if model_id in registered else ("disabled" if not settings.timegpt.enabled else "not_registered")
+            entry["status"] = "registered" if is_reg else ("disabled" if not settings.timegpt.enabled else "not_registered")
         elif model_id in {"event-market", "polymarket"}:
-            entry["status"] = "registered" if model_id in registered else ("disabled" if not settings.event_market_enabled else "not_registered")
+            entry["status"] = "registered" if is_reg else ("disabled" if not settings.event_market_enabled else "not_registered")
         else:
-            entry["status"] = "registered" if model_id in registered else "not_registered"
+            entry["status"] = "registered" if is_reg else "not_registered"
         models[model_id] = entry
 
     missing = [mid for mid, info in models.items() if info.get("status") in {"missing_artifact", "not_registered"}]

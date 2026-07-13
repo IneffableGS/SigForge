@@ -12,7 +12,11 @@ from sigforge.layer2_forecast.models.heuristic import HeuristicForecastModel
 from sigforge.layer2_forecast.models.kronos import KronosForecastModel
 from sigforge.layer2_forecast.models.macro import MacroTimesFmModel
 from sigforge.layer2_forecast.models.structural import StructuralForecastModel
-from sigforge.layer2_forecast.optional_deps import kronos_deps_available, timesfm_deps_available
+from sigforge.layer2_forecast.optional_deps import (
+    chronos_deps_available,
+    kronos_deps_available,
+    timesfm_deps_available,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -35,6 +39,16 @@ def register_forecast_models(
     _prepare_kronos_path(env)
     hints: list[str] = []
     for model_id in settings.models:
+        if model_id == "chronos":
+            hints.append(
+                "chronos: removed (was TimesFM/heuristic alias, not Amazon Chronos). "
+                "Use chronos-2 or macro-timesfm"
+            )
+            logger.warning(
+                "Configured model_id 'chronos' is deprecated and will not be registered. "
+                "Use 'chronos-2' (Amazon Chronos-2) or 'macro-timesfm' (TimesFM 2.5)."
+            )
+            continue
         if model_id == "heuristic":
             engine.register(HeuristicForecastModel())
         elif model_id == "structural":
@@ -68,6 +82,24 @@ def register_forecast_models(
                 hints.append(
                     f"{model_id}: registered (heuristic fallback); "
                     "pip install -e \".[forecast]\" for PyTorch + Kronos weights"
+                )
+        elif model_id in {"chronos-2", "amazon-chronos", "chronos2"}:
+            if not settings.chronos2.enabled:
+                hints.append(f"{model_id}: disabled in forecast.chronos2.enabled")
+                continue
+            from sigforge.layer2_forecast.models.chronos2 import Chronos2ForecastModel
+
+            engine.register(
+                Chronos2ForecastModel(
+                    repo_id=settings.chronos2.repo_id,
+                    device=settings.chronos2.device,
+                    max_context=settings.chronos2.max_context,
+                )
+            )
+            if not chronos_deps_available():
+                hints.append(
+                    f"{model_id}: registered (heuristic fallback); "
+                    "pip install -e \".[chronos]\" for Amazon Chronos-2"
                 )
         elif model_id in {"event-market", "polymarket"}:
             if settings.event_market_enabled:

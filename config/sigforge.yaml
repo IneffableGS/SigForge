@@ -85,12 +85,14 @@ defi_chains:
 
 forecast:
   default_horizon: 12
+  # Plan A (16GB CPU / no CUDA): only Kronos among deep TSFMs
   models:
     - heuristic
     - structural
     - ml-direction
+    - kronos-small
   kronos:
-    enabled: false
+    enabled: true
     model_name: NeoQuasar/Kronos-small
     tokenizer_name: NeoQuasar/Kronos-Tokenizer-base
     device: cpu
@@ -101,6 +103,11 @@ forecast:
     repo_id: google/timesfm-2.5-200m-pytorch
     max_context: 1024
     max_horizon: 256
+  chronos2:
+    enabled: false
+    repo_id: amazon/chronos-2
+    device: cpu
+    max_context: 512
   ensemble:
     drop_fallback_duplicates: true
     min_models: 1

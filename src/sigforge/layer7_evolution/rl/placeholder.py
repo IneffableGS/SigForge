@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import sqlite3
+import warnings
 from typing import Protocol, runtime_checkable
 
 
@@ -10,7 +11,12 @@ class RLTrainer(Protocol):
 
 
 class RuleBasedPositionSizer:
-    """Lightweight position-sizing policy derived from historical forecast accuracy."""
+    """Lightweight position-sizing policy derived from historical forecast accuracy.
+
+    This is **not** reinforcement learning. Production offline sizing uses
+    ``offline_sizing.py`` (live_alpha ledger). FinRL/GPU sizing is separate
+    (``rl/trainer.py``, extra ``[finrl]``).
+    """
 
     async def train(self, dataset_path: str) -> dict:
         stats = _forecast_bucket_stats(dataset_path)
@@ -41,8 +47,15 @@ class RuleBasedPositionSizer:
         }
 
 
-class OfflineRLPlaceholder(RuleBasedPositionSizer):
-    """Backward-compatible alias for the rule-based position sizer."""
+def OfflineRLPlaceholder(*args, **kwargs):  # noqa: N802 — deprecated name
+    """Deprecated alias for ``RuleBasedPositionSizer`` (not RL)."""
+    warnings.warn(
+        "OfflineRLPlaceholder is deprecated; use RuleBasedPositionSizer. "
+        "This is rule-based sizing, not reinforcement learning.",
+        DeprecationWarning,
+        stacklevel=2,
+    )
+    return RuleBasedPositionSizer(*args, **kwargs)
 
 
 def _forecast_bucket_stats(db_path: str) -> dict:

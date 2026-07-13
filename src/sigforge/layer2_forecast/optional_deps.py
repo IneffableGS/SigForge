@@ -17,3 +17,12 @@ def timesfm_deps_available() -> bool:
         return True
     except ImportError:
         return False
+
+
+def chronos_deps_available() -> bool:
+    try:
+        import chronos  # noqa: F401
+
+        return True
+    except ImportError:
+        return False

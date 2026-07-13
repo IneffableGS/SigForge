@@ -28,14 +28,20 @@ data_providers:
 
 forecast:
   default_horizon: 12
+  # Plan A: Kronos only among deep models (lighter for VPS / CPU)
   models:
     - heuristic
     - structural
     - ml-direction
+    - kronos-small
   kronos:
-    enabled: false
+    enabled: true
   timesfm:
     enabled: false
+  chronos2:
+    enabled: false
+    repo_id: amazon/chronos-2
+    device: cpu
   ensemble:
     drop_fallback_duplicates: true
     min_models: 1

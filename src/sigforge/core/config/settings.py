@@ -30,10 +30,21 @@ class KronosForecastSettings(BaseModel):
 
 
 class TimesFmSettings(BaseModel):
-    enabled: bool = True
+    """Google TimesFM 2.5 — off by default (heavy on CPU / 16GB)."""
+
+    enabled: bool = False
     repo_id: str = "google/timesfm-2.5-200m-pytorch"
     max_context: int = 1024
     max_horizon: int = 256
+
+
+class Chronos2Settings(BaseModel):
+    """Amazon Chronos-2 (``pip install sigforge[chronos]``). Off by default."""
+
+    enabled: bool = False
+    repo_id: str = "amazon/chronos-2"
+    device: str = "cpu"
+    max_context: int = 512
 
 
 class TimeGPTSettings(BaseModel):
@@ -175,7 +186,6 @@ class ForecastSettings(BaseModel):
             "heuristic",
             "structural",
             "ml-direction",
-            "macro-timesfm",
             "kronos-small",
         ]
     )
@@ -183,6 +193,7 @@ class ForecastSettings(BaseModel):
     event_market_enabled: bool = True
     kronos: KronosForecastSettings = Field(default_factory=KronosForecastSettings)
     timesfm: TimesFmSettings = Field(default_factory=TimesFmSettings)
+    chronos2: Chronos2Settings = Field(default_factory=Chronos2Settings)
     timegpt: TimeGPTSettings = Field(default_factory=TimeGPTSettings)
     news: NewsForecastSettings = Field(default_factory=NewsForecastSettings)
     ensemble: ForecastEnsembleSettings = Field(default_factory=ForecastEnsembleSettings)

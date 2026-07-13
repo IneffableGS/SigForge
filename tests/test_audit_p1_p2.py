@@ -10,8 +10,9 @@ from sigforge.core.config.settings import ForecastSettings, SigForgeSettings
 from sigforge.layer1_data.models import MarketSnapshot, OHLCVBar
 from sigforge.layer2_forecast.engine import ForecastEngine
 from sigforge.layer2_forecast.models.heuristic import HeuristicForecastModel
-from sigforge.layer2_forecast.models.placeholders import ChronosForecastModel, TimesFmHeuristicAliasModel
+from sigforge.core.config.settings import Chronos2Settings
 from sigforge.layer2_forecast.regime_router import RegimeRouter
+from sigforge.layer2_forecast.registry import register_forecast_models
 from sigforge.layer2_forecast.registry_report import (
     build_forecast_engine_for_doctor,
     forecast_registry_status,
@@ -73,11 +74,16 @@ async def test_probe_forecast_runtime_marks_heuristic_ok():
     assert runtime["heuristic"]["status"] == "ok"
 
 
-def test_chronos_alias_is_not_amazon_chronos():
-    assert ChronosForecastModel.model_id == "chronos"
-    assert ChronosForecastModel.__doc__
-    assert "not" in ChronosForecastModel.__doc__.lower() or "Deprecated" in ChronosForecastModel.__doc__
-    assert issubclass(ChronosForecastModel, TimesFmHeuristicAliasModel)
+def test_legacy_chronos_id_is_not_registered():
+    """Unknown legacy id 'chronos' must not register (use chronos-2 or kronos-small)."""
+    engine = ForecastEngine()
+    hints = register_forecast_models(
+        engine,
+        ForecastSettings(models=["chronos", "heuristic"], chronos2=Chronos2Settings(enabled=False)),
+    )
+    assert "heuristic" in engine._models
+    assert "chronos" not in engine._models
+    assert any("chronos" in h and "removed" in h for h in hints)
 
 
 def test_build_memory_store_embedding_mode(tmp_path: Path):

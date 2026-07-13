@@ -96,17 +96,31 @@ def run_live_preflight(app: SigForgeApp, symbol: str, *, profile: str = LIVE_CRE
         )
 
     registry = forecast_registry_status(settings.forecast, app.forecast_engine)
-    for model_id in ("kronos-small", "macro-timesfm", "ml-direction"):
+    for model_id in ("kronos-small", "macro-timesfm", "chronos-2", "ml-direction"):
+        # Only require models that are configured (or always require ml-direction)
+        if model_id != "ml-direction" and model_id not in settings.forecast.models:
+            # also accept aliases present in models list
+            aliases = {
+                "kronos-small": {"kronos-small", "kronos"},
+                "macro-timesfm": {"macro-timesfm", "timesfm", "macro"},
+                "chronos-2": {"chronos-2", "amazon-chronos", "chronos2"},
+            }
+            if not (aliases.get(model_id, {model_id}) & set(settings.forecast.models)):
+                continue
         info = registry["models"].get(model_id, {})
         registered = info.get("registered", False)
         status = info.get("status", "unknown")
-        ok = registered and status not in {"disabled", "missing_artifact", "not_registered"}
+        ok = registered and status not in {"disabled", "missing_artifact", "not_registered", "deprecated"}
         hint = info.get("hint", "")
         if model_id == "kronos-small" and registered and not ok:
             hint = hint or 'pip install -e ".[forecast]" and ensure Kronos repo (auto_clone or KRONOS_REPO_PATH)'
         if model_id == "macro-timesfm" and registered:
             ok = True
             status = "registered"
+        if model_id == "chronos-2" and registered:
+            ok = True  # allow heuristic fallback when package missing
+            status = status if status != "unknown" else "registered"
+            hint = hint or 'pip install -e ".[chronos]" for real Chronos-2'
         checks.append(
             PreflightCheck(
                 name=f"L2 {model_id}",
