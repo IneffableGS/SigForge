@@ -67,6 +67,17 @@ data_providers:
     url: ""          # set SoSoValue/Coinglass-compatible JSON URL when available
     api_key: ""
     api_key_header: x-soso-api-key
+  santiment:
+    enabled: true
+    cache_dir: santiment
+    slugs: [bitcoin, ethereum, solana]
+    metrics:
+      - exchange_inflow
+      - exchange_outflow
+      - whale_transaction_volume_100k_usd_to_inf
+      - social_volume_total
+    max_lag_days_for_primary: 0
+    lag_confidence_floor: 0.25
   web_scrape:
     enabled: false
     obscura_cmd: obscura

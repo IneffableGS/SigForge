@@ -114,7 +114,7 @@ def data_providers_status(
     cryptoquant_api_key: str | None = None,
     coinglass_api_key: str | None = None,
     coinalyze_api_key: str | None = None,
-) -> dict[str, dict[str, bool | str]]:
+) -> dict[str, dict[str, bool | str | int | list]]:
     """Report configured vs active data providers (for doctor)."""
     env = load_provider_env_settings()
     fred_env = fred_api_key if fred_api_key is not None else env.fred_api_key
@@ -169,6 +169,20 @@ def data_providers_status(
             "status": "active",
             "provider": etf.provider,
         }
+
+    san = dp.santiment
+    san_key = (env.santiment_api_key or "").strip()
+    san_cache_name = (san.cache_dir or "santiment").strip() or "santiment"
+    san_cache_dir = Path("data") / san_cache_name
+    san_cache_files = (
+        sum(1 for _ in san_cache_dir.rglob("*.json")) if san_cache_dir.is_dir() else 0
+    )
+    santiment_row: dict[str, bool | str | int] = {
+        "enabled": bool(san.enabled),
+        "configured": bool(san_key),
+        "cache_files": san_cache_files,
+    }
+
     return {
         "coinglass": _row(
             dp.coinglass_enabled and dp.derivatives_extra_enabled,
@@ -189,6 +203,7 @@ def data_providers_status(
             "status": "active" if lf.enabled and dp.derivatives_extra_enabled else "disabled",
         },
         "etf_flow": etf_row,
+        "santiment": santiment_row,
         "cryptoquant": _row(cq_in_stack, cq_env, cq_in_stack and bool(cq_env)),
         "fred": _row(dp.fred_enabled, fred_env, bool(fred_env) if dp.fred_enabled else False),
         "onchain_stack": {

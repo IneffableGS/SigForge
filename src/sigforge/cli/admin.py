@@ -210,6 +210,14 @@ def register_admin_parsers(parent, *, legacy: bool = False) -> None:
         )
         etf_sync.add_argument("--json", action="store_true")
 
+    san_sync = _add(
+        "santiment-sync",
+        help=f"{prefix}Pull Santiment metrics → data/santiment cache",
+    )
+    if san_sync is not None:
+        san_sync.add_argument("--slug", default=None, help="Optional slug filter (e.g. bitcoin)")
+        san_sync.add_argument("--json", action="store_true")
+
 
 def dispatch_admin(args) -> int:
     from sigforge.cli import forecast as forecast_cli
@@ -265,6 +273,8 @@ def dispatch_admin(args) -> int:
         return asyncio.run(cmd_news_digest(args))
     if cmd == "etf-sync-farside":
         return cmd_etf_sync_farside(args)
+    if cmd == "santiment-sync":
+        return cmd_santiment_sync(args)
     return 1
 
 
@@ -1081,6 +1091,63 @@ def cmd_etf_sync_farside(args) -> int:
         print(f"etf-sync-farside out_dir={out_dir}")
         for row in payload["ok"]:
             print(f"  OK {row.get('asset')} -> {row.get('path')}")
+        for key, err in payload["fail"].items():
+            print(f"  FAIL {key}: {err}")
+        n_ok, n_fail = len(payload["ok"]), len(payload["fail"])
+        print(f"summary ok={n_ok} fail={n_fail}")
+    return 0 if not payload["fail"] else 1
+
+
+def cmd_santiment_sync(args) -> int:
+    """Pull Santiment metrics into ``data/{santiment.cache_dir}/{slug}/{metric}.json``."""
+    import sys
+    from pathlib import Path
+
+    from sigforge.core.config.settings import load_provider_env_settings, load_sigforge_settings
+    from sigforge.layer1_data.sources.santiment.sync import sync_santiment_all
+
+    api_key = (load_provider_env_settings().santiment_api_key or "").strip()
+    if not api_key:
+        payload = {
+            "error": "SANTIMENT_API_KEY missing",
+            "ok": [],
+            "fail": {},
+        }
+        if getattr(args, "json", False):
+            print(json.dumps(payload, ensure_ascii=False, indent=2))
+        else:
+            print("santiment-sync: SANTIMENT_API_KEY missing", file=sys.stderr)
+        return 1
+
+    settings = load_sigforge_settings()
+    san = settings.data_providers.santiment
+    cache_name = (san.cache_dir or "santiment").strip() or "santiment"
+    cache_dir = Path("data") / cache_name
+
+    slug = getattr(args, "slug", None)
+    slugs = [str(slug).strip()] if slug else list(san.slugs)
+    metrics = list(san.metrics)
+    results = asyncio.run(
+        sync_santiment_all(
+            cache_dir=cache_dir,
+            api_key=api_key,
+            slugs=slugs,
+            metrics=metrics,
+        )
+    )
+
+    payload = {
+        "cache_dir": str(cache_dir),
+        "requested": {"slugs": slugs, "metrics": metrics},
+        "ok": results.get("ok") or [],
+        "fail": results.get("fail") or {},
+    }
+    if getattr(args, "json", False):
+        print(json.dumps(payload, ensure_ascii=False, indent=2))
+    else:
+        print(f"santiment-sync cache_dir={cache_dir}")
+        for row in payload["ok"]:
+            print(f"  OK {row.get('slug')}/{row.get('metric')} -> {row.get('path')}")
         for key, err in payload["fail"].items():
             print(f"  FAIL {key}: {err}")
         n_ok, n_fail = len(payload["ok"]), len(payload["fail"])
