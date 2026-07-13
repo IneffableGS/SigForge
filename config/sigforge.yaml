@@ -194,7 +194,7 @@ layer_health:
 memory:
   backend: chroma
   chroma_path: sigforge_chroma
-  # auto: local BGE-M3 when installed; else OPENAI_API_KEY; else fake (LLM_API_KEY is chat-only)
+  # auto: local BGE-M3 when installed; else OPENAI_API_KEY; else disabled (LLM_API_KEY is chat-only)
   embedding_backend: auto
   embedding_model: text-embedding-3-small
   local_embedding_model: BAAI/bge-m3

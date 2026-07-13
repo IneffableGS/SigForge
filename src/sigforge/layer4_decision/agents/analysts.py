@@ -332,21 +332,14 @@ class OnChainAgent:
 
     def analyze(self, snapshot: MarketSnapshot) -> AnalystReport:
         oc = snapshot.onchain or {}
-        if oc.get("status") == "placeholder":
-            oi = snapshot.open_interest
-            evidence = ["链上 v1 占位"]
-            score = 0.0
-            if oi and oi > 2_000_000:
-                score += 0.1
-                evidence.append(f"Open interest high ({oi:.0f})")
-            bias, confidence = _score_to_bias(score)
+        if not oc or oc.get("status") in {"placeholder", "fetch_failed"}:
             return AnalystReport(
                 agent_id=self.agent_id,
-                bias=bias,
-                confidence=confidence,
-                thesis=f"{snapshot.symbol} 链上/OI 占位分析",
-                evidence=evidence,
-                metadata={"placeholder": True},
+                bias="neutral",
+                confidence=0.35,
+                thesis=f"{snapshot.symbol} 链上数据不可用",
+                evidence=["链上数据源未返回有效数据"],
+                metadata={"onchain_unavailable": True},
             )
 
         score = 0.0

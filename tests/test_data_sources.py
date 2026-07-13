@@ -5,12 +5,6 @@ from sigforge.layer1_data.sources.funding import StaticFundingSource
 from sigforge.layer1_data.sources.news import StaticNewsSource
 from sigforge.layer1_data.sources.ohlcv import StaticOHLCVSource
 from sigforge.layer1_data.sources.open_interest import StaticOpenInterestSource
-from sigforge.layer1_data.sources.placeholder import (
-    macro_placeholder,
-    onchain_placeholder,
-    orderbook_placeholder,
-    tick_placeholder,
-)
 from sigforge.layer1_data.sources.social import StaticSocialSource
 
 
@@ -62,19 +56,3 @@ async def test_static_news_source():
     )
     items = await source.fetch(DataQuery(symbol="BTC/USDT", kind=DataKind.NEWS, limit=5))
     assert items[0]["title"] == "BTC rally"
-
-
-@pytest.mark.asyncio
-async def test_placeholder_sources_return_stub_payload():
-    tick = await tick_placeholder().fetch(DataQuery(symbol="BTC/USDT", kind=DataKind.TICK))
-    book = await orderbook_placeholder().fetch(
-        DataQuery(symbol="BTC/USDT", kind=DataKind.ORDERBOOK)
-    )
-    onchain = await onchain_placeholder().fetch(
-        DataQuery(symbol="BTC/USDT", kind=DataKind.ONCHAIN)
-    )
-    macro = await macro_placeholder().fetch(DataQuery(symbol="BTC/USDT", kind=DataKind.MACRO))
-    assert tick == []
-    assert book == []
-    assert onchain["status"] == "placeholder"
-    assert macro["kind"] == "macro"

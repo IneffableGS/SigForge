@@ -68,6 +68,15 @@ secrets:
     resolver: env.GOOGLE_API_KEY
     used_by: [news]
 
+  - env_var: CRYPTOPANIC_API_KEY
+    paid: freemium
+    purpose: Optional CryptoPanic headlines for L1 social sentiment (analyze)
+    website: https://cryptopanic.com/developers/api/
+    signup: https://cryptopanic.com/developers/api/
+    resolver: provider.cryptopanic_api_key
+    config_gate: social.cryptopanic_enabled
+    used_by: [analyze]
+
   - env_var: LLM_MODEL
     paid: n/a
     purpose: Narrative model override (default gpt-4o-mini in code)

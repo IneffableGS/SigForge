@@ -95,9 +95,8 @@ def test_build_memory_store_embedding_mode(tmp_path: Path):
     assert getattr(store, "_embedding_mode", None) in {
         "fake",
         "openai",
-        "fake_no_key",
+        "disabled",
         "local",
-        "fake_no_local",
     }
 
 
@@ -145,7 +144,7 @@ def test_peek_embedding_backend_local_without_load():
     from sigforge.core.config.settings import MemorySettings
 
     info = peek_embedding_backend(MemorySettings(embedding_backend="local"))
-    assert info["mode"] in {"local", "fake_no_local"}
+    assert info["mode"] in {"local", "disabled"}
     if info["mode"] == "local":
         assert info["model"] == "BAAI/bge-m3"
 

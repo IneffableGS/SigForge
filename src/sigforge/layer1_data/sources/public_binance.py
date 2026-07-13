@@ -232,19 +232,3 @@ class PublicBinanceFuturesAggTradesSource:
             "source": self.source_id,
         }
 
-
-class PublicBinanceNewsSource:
-    source_id = "binance_announcements_stub"
-    data_kind = DataKind.NEWS
-
-    async def fetch(self, query: DataQuery) -> list[dict]:
-        del query
-        await asyncio.sleep(0)
-        return [
-            {
-                "title": "Market data fallback active — configure news_feeds for live headlines",
-                "url": "",
-                "published_at": None,
-                "source": "sigforge_fallback",
-            }
-        ]

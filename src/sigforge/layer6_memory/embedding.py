@@ -18,7 +18,7 @@ class EmbeddingClient(Protocol):
 
 
 class FakeEmbeddingClient:
-    """Deterministic local embeddings for tests (no API). Not semantic."""
+    """Deterministic local embeddings for unit tests only (not semantic)."""
 
     def __init__(self, dim: int = 8) -> None:
         self._dim = dim
@@ -88,7 +88,7 @@ class OpenAIEmbeddingClient:
 
 @dataclass(frozen=True)
 class EmbeddingResolution:
-    client: EmbeddingClient
+    client: EmbeddingClient | None
     mode: str
     model: str | None = None
     warning: str | None = None
@@ -111,6 +111,14 @@ def peek_embedding_backend(
     backend = settings.embedding_backend
     key = openai_api_key.strip()
 
+    if backend == "disabled":
+        return {
+            "backend": settings.backend,
+            "mode": "disabled",
+            "model": None,
+            "warning": "embedding_backend=disabled：语义检索已关闭",
+        }
+
     if backend == "openai":
         if key:
             return {
@@ -121,9 +129,9 @@ def peek_embedding_backend(
             }
         return {
             "backend": settings.backend,
-            "mode": "fake_no_key",
+            "mode": "disabled",
             "model": None,
-            "warning": "embedding_backend=openai 但未配置 OPENAI_API_KEY，RAG 无语义检索能力",
+            "warning": "embedding_backend=openai 但未配置 OPENAI_API_KEY，语义检索已关闭",
         }
 
     if backend in {"auto", "local"} and _local_embedding_available():
@@ -137,7 +145,7 @@ def peek_embedding_backend(
     if backend == "local":
         return {
             "backend": settings.backend,
-            "mode": "fake_no_local",
+            "mode": "disabled",
             "model": settings.local_embedding_model,
             "warning": (
                 "embedding_backend=local 但 sentence-transformers 未安装 "
@@ -158,16 +166,16 @@ def peek_embedding_backend(
             "backend": settings.backend,
             "mode": "fake",
             "model": None,
-            "warning": "embedding_backend=fake：Chroma 仅测试用，无语义相似度",
+            "warning": "embedding_backend=fake：仅用于单元测试",
         }
 
     return {
         "backend": settings.backend,
-        "mode": "fake",
+        "mode": "disabled",
         "model": None,
         "warning": (
             "未配置 OPENAI_API_KEY 且本地 embedding 不可用；"
-            "请设置 API key 或 pip install sigforge[memory]"
+            "语义检索已关闭。请设置 API key 或 pip install sigforge[memory]"
         ),
     }
 
@@ -186,8 +194,11 @@ async def probe_embedding_smoke(
         "warning": resolved.warning,
         "status": "skipped",
     }
-    if resolved.mode.startswith("fake"):
-        row["status"] = "fake"
+    if resolved.mode in {"disabled", "fake"}:
+        row["status"] = resolved.mode
+        return row
+    if resolved.client is None:
+        row["status"] = "disabled"
         return row
     try:
         vectors = await resolved.client.embed([text])
@@ -203,9 +214,16 @@ def resolve_embedding_client(
     *,
     openai_api_key: str = "",
 ) -> EmbeddingResolution:
-    """Pick embedding backend: local > openai (OPENAI_API_KEY only) > fake."""
+    """Pick embedding backend: local > openai (OPENAI_API_KEY only) > disabled (or fake for tests)."""
     backend = settings.embedding_backend
     key = openai_api_key.strip()
+
+    if backend == "disabled":
+        return EmbeddingResolution(
+            client=None,
+            mode="disabled",
+            warning="embedding_backend=disabled：语义检索已关闭",
+        )
 
     if backend == "openai":
         if key:
@@ -215,9 +233,9 @@ def resolve_embedding_client(
                 model=settings.embedding_model,
             )
         return EmbeddingResolution(
-            client=FakeEmbeddingClient(),
-            mode="fake_no_key",
-            warning="embedding_backend=openai 但未配置 OPENAI_API_KEY，RAG 无语义检索能力",
+            client=None,
+            mode="disabled",
+            warning="embedding_backend=openai 但未配置 OPENAI_API_KEY，语义检索已关闭",
         )
 
     if backend in {"auto", "local"}:
@@ -230,8 +248,8 @@ def resolve_embedding_client(
             )
         if backend == "local":
             return EmbeddingResolution(
-                client=FakeEmbeddingClient(),
-                mode="fake_no_local",
+                client=None,
+                mode="disabled",
                 warning=(
                     "embedding_backend=local 但 sentence-transformers 未安装 "
                     "(pip install sigforge[memory])"
@@ -249,14 +267,14 @@ def resolve_embedding_client(
         return EmbeddingResolution(
             client=FakeEmbeddingClient(),
             mode="fake",
-            warning="embedding_backend=fake：Chroma 仅测试用，无语义相似度",
+            warning="embedding_backend=fake：仅用于单元测试",
         )
 
     return EmbeddingResolution(
-        client=FakeEmbeddingClient(),
-        mode="fake",
+        client=None,
+        mode="disabled",
         warning=(
             "未配置 OPENAI_API_KEY 且本地 embedding 不可用；"
-            "请设置 API key 或 pip install sigforge[memory]"
+            "语义检索已关闭。请设置 API key 或 pip install sigforge[memory]"
         ),
     )

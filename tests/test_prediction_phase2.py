@@ -154,15 +154,14 @@ async def test_timesfm_inference_fallback_without_package():
 
 
 @pytest.mark.asyncio
-async def test_timesfm_forecast_model_uses_runtime_or_fallback():
+async def test_macro_timesfm_forecast_model_uses_runtime_or_fallback():
     from sigforge.layer1_data.models import MarketSnapshot
-    from sigforge.layer2_forecast.models.placeholders import TimesFMForecastModel
+    from sigforge.layer2_forecast.models.macro import MacroTimesFmModel
 
     bars = _bars_trending(count=40)
-    model = TimesFMForecastModel()
+    model = MacroTimesFmModel()
     raw = await model.predict(MarketSnapshot(symbol="BTC/USDT", ohlcv=bars), horizon=6)
-    assert raw.model_id == "timesfm"
+    assert raw.model_id == "macro-timesfm"
     assert raw.details.get("engine") in {"timesfm", "heuristic_fallback"} or str(
         raw.details.get("engine", "")
     ).startswith("timesfm")
-    assert raw.details.get("status") != "placeholder"

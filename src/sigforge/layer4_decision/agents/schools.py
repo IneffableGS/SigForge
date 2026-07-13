@@ -144,9 +144,8 @@ class SchoolMacroAgent:
                 agent_id=self.agent_id,
                 bias="neutral",
                 confidence=0.35,
-                thesis="宏观流派：BTC 主导地位数据未接入",
-                evidence=["等待宏观数据源"],
-                metadata={"stub": True},
+                thesis="宏观流派：BTC 主导地位数据不可用",
+                evidence=["等待链上/宏观数据源"],
             )
 
         dominance = float(btc_dominance)

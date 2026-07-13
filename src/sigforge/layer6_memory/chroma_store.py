@@ -4,7 +4,7 @@ import logging
 from collections import defaultdict, deque
 from typing import Deque
 
-from sigforge.layer6_memory.embedding import EmbeddingClient, FakeEmbeddingClient
+from sigforge.layer6_memory.embedding import EmbeddingClient
 from sigforge.layer6_memory.schema import MemoryDoc, MemoryKind
 from sigforge.layer6_memory.store import MemoryStore
 
@@ -52,12 +52,16 @@ class ChromaMemoryStore:
     ) -> None:
         import chromadb
 
-        self._embedding = embedding or FakeEmbeddingClient()
+        self._embedding = embedding
         self._short: dict[MemoryKind, Deque[MemoryDoc]] = defaultdict(deque)
         self._client = chromadb.PersistentClient(path=persist_dir) if persist_dir else chromadb.EphemeralClient()
         self._collections: dict[str, object] = {}
 
+    def _vector_enabled(self) -> bool:
+        return self._embedding is not None
+
     async def _expected_dim(self) -> int:
+        assert self._embedding is not None
         vectors = await self._embedding.embed(["sigforge_dim_probe"])
         return len(vectors[0])
 
@@ -88,7 +92,7 @@ class ChromaMemoryStore:
 
     async def write(self, kind: MemoryKind, doc: MemoryDoc) -> str:
         doc = doc.model_copy(update={"kind": kind})
-        if kind not in self.VECTOR_KINDS:
+        if not self._vector_enabled() or kind not in self.VECTOR_KINDS:
             self._short[kind].append(doc)
             while len(self._short[kind]) > 500:
                 self._short[kind].popleft()
@@ -112,7 +116,7 @@ class ChromaMemoryStore:
         return doc.doc_id
 
     async def query(self, kind: MemoryKind, text: str, k: int = 5) -> list[MemoryDoc]:
-        if kind not in self.VECTOR_KINDS:
+        if not self._vector_enabled() or kind not in self.VECTOR_KINDS:
             scored = [d for d in self._short[kind] if text.lower() in d.text.lower()]
             return scored[-k:]
 
@@ -133,7 +137,7 @@ class ChromaMemoryStore:
         return docs
 
     async def recent(self, kind: MemoryKind, symbol: str, n: int = 10) -> list[MemoryDoc]:
-        if kind not in self.VECTOR_KINDS:
+        if not self._vector_enabled() or kind not in self.VECTOR_KINDS:
             items = [d for d in self._short[kind] if not symbol or d.symbol == symbol]
             return items[-n:]
         collection = await self._get_collection(kind)

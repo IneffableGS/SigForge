@@ -393,7 +393,11 @@ def _build_memory_store(settings: SigForgeSettings, data_dir: Path) -> MemorySto
 
     mem_cfg = settings.memory
     if prefer_fake_embedding_on_arm() and mem_cfg.embedding_backend == "auto":
-        mem_cfg = mem_cfg.model_copy(update={"embedding_backend": "fake"})
+        logger.warning(
+            "ARM/模拟环境检测到 sentence-transformers 可能不稳定；"
+            "语义检索将关闭（可设置 embedding_backend=openai 或 local 强制启用）"
+        )
+        mem_cfg = mem_cfg.model_copy(update={"embedding_backend": "disabled"})
     # Embeddings require OPENAI_API_KEY; LLM_API_KEY (proxy/chat) often lacks embedding models.
     api_key = os.getenv("OPENAI_API_KEY", "")
     resolved = resolve_embedding_client(mem_cfg, openai_api_key=api_key)

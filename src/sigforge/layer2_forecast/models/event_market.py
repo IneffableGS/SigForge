@@ -20,13 +20,25 @@ class EventMarketModel:
         symbol_key = snapshot.symbol.replace("/", "").lower()
         prob = events.get(symbol_key) or events.get("btc") or events.get("default")
         if prob is None:
-            intel = snapshot.metadata.get("news_intelligence") or {}
-            signal = float(intel.get("news_signal", 0.0))
-            prob = max(min(0.5 + signal / 2.0, 0.92), 0.08)
-            source = "news_proxy"
-        else:
-            source = "prediction_market"
-            prob = float(prob)
+            price = snapshot.ohlcv[-1].close if snapshot.ohlcv else 100.0
+            return RawForecast(
+                model_id=self.model_id,
+                forecast_price=Decimal(str(price)),
+                forecast_return=0.0,
+                confidence=0.0,
+                volatility=0.03,
+                risk_score=0.4,
+                trend="flat",
+                horizon=horizon,
+                direction_prob=0.5,
+                details={
+                    "source": "unavailable",
+                    "status": "skipped",
+                    "reason": "no_prediction_market_data",
+                },
+            )
+        source = "prediction_market"
+        prob = float(prob)
 
         price = snapshot.ohlcv[-1].close if snapshot.ohlcv else 100.0
         forecast_return = (prob - 0.5) * 0.04 * (horizon / 12)

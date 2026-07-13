@@ -157,7 +157,7 @@ class MemorySettings(BaseModel):
     chroma_path: str = "data/sigforge_chroma"
     embedding_model: str = "text-embedding-3-small"
     local_embedding_model: str = "BAAI/bge-m3"
-    embedding_backend: Literal["auto", "openai", "local", "fake"] = "auto"
+    embedding_backend: Literal["auto", "openai", "local", "fake", "disabled"] = "auto"
 
 
 class AlertSettings(BaseModel):
@@ -634,6 +634,7 @@ class ProviderEnvSettings(BaseSettings):
     cryptoquant_api_key: str = Field(default="", validation_alias="CRYPTOQUANT_API_KEY")
     coinglass_api_key: str = Field(default="", validation_alias="COINGLASS_API_KEY")
     coinalyze_api_key: str = Field(default="", validation_alias="COINALYZE_API_KEY")
+    cryptopanic_api_key: str = Field(default="", validation_alias="CRYPTOPANIC_API_KEY")
     kronos_repo_path: str = Field(default="", validation_alias="KRONOS_REPO_PATH")
     feishu_app_id: str = Field(default="", validation_alias="FEISHU_APP_ID")
     feishu_app_secret: str = Field(default="", validation_alias="FEISHU_APP_SECRET")

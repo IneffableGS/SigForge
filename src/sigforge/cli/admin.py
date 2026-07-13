@@ -578,7 +578,7 @@ def cmd_offline_sizing_train(args) -> int:
 
 def memory_embedding_warning(app) -> str | None:
     mode = getattr(app.memory, "_embedding_mode", "")
-    if mode in {"fake", "fake_no_key", "fake_no_local"}:
+    if mode in {"disabled", "fake_no_key", "fake_no_local", "fake"}:
         return (
             "L6 memory 未启用语义检索：运行 `pip install -e \".[memory]\"`，"
             "配置 OPENAI_API_KEY 或 embedding_backend: local，"
@@ -802,8 +802,9 @@ async def cmd_doctor(args) -> int:
     if getattr(args, "secrets", False):
         report["secrets"] = build_secrets_report(settings=settings)
 
-    if ops_gate_summary := _doctor_ops_gate_summary():
-        report["ops_gate"] = ops_gate_summary
+    if not secrets_only:
+        if ops_gate_summary := _doctor_ops_gate_summary():
+            report["ops_gate"] = ops_gate_summary
 
     if args.json:
         print(json.dumps(report, ensure_ascii=False, indent=2))
@@ -816,13 +817,13 @@ async def cmd_doctor(args) -> int:
                 if mh := report.get("model_health"):
                     print_model_health_block(mh)
                 if sec := report.get("secrets"):
-                    _print_secrets_block(sec)
+                    print_secrets_block(sec)
                 if ops := report.get("ops_gate"):
                     print_ops_gate_doctor_line(ops)
             else:
                 print(f"FAIL: {report.get('error')}")
                 if sec := report.get("secrets"):
-                    _print_secrets_block(sec)
+                    print_secrets_block(sec)
                 if ops := report.get("ops_gate"):
                     print_ops_gate_doctor_line(ops)
                 return 1
@@ -877,7 +878,7 @@ async def cmd_doctor(args) -> int:
             if lh := report.get("layer_health"):
                 print_layer_health_block(lh)
             if sec := report.get("secrets"):
-                _print_secrets_block(sec)
+                print_secrets_block(sec)
             if ops := report.get("ops_gate"):
                 print_ops_gate_doctor_line(ops)
     return 0 if ok else 1

@@ -66,7 +66,27 @@ def _kronos_ready(settings: SigForgeSettings, providers: ProviderEnvSettings, da
 def _resolve_gate(settings: SigForgeSettings, gate: str | None) -> bool | None:
     if not gate:
         return None
-    obj: Any = settings
+    gate = gate.strip()
+    if " includes " in gate:
+        path, _, needle = gate.partition(" includes ")
+        obj: Any = settings
+        for part in path.strip().split("."):
+            obj = getattr(obj, part, None)
+            if obj is None:
+                return False
+        needle = needle.strip()
+        if isinstance(obj, (list, tuple, set)):
+            return needle in obj
+        return False
+    if " is " in gate:
+        path, _, expected = gate.partition(" is ")
+        obj = settings
+        for part in path.strip().split("."):
+            obj = getattr(obj, part, None)
+            if obj is None:
+                return False
+        return str(obj) == expected.strip()
+    obj = settings
     for part in gate.split("."):
         obj = getattr(obj, part, None)
         if obj is None:
@@ -94,6 +114,12 @@ def _resolve_secret_value(
         return providers.etherscan_api_key
     if resolver == "provider.cryptoquant_api_key":
         return providers.cryptoquant_api_key
+    if resolver == "provider.coinalyze_api_key":
+        return providers.coinalyze_api_key
+    if resolver == "provider.coinglass_api_key":
+        return providers.coinglass_api_key
+    if resolver == "provider.cryptopanic_api_key":
+        return providers.cryptopanic_api_key or _env("CRYPTOPANIC_API_KEY")
     if resolver == "provider.feishu_app_id":
         return providers.feishu_app_id
     if resolver == "provider.feishu_app_secret":
