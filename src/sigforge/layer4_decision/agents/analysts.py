@@ -1,10 +1,11 @@
 from __future__ import annotations
 
+from sigforge.layer1_data.models import MarketSnapshot
+from sigforge.layer1_data.sources.santiment.lag import lag_confidence_multiplier
 from sigforge.layer2_forecast.schema import Forecast
 from sigforge.layer3_research.schema import Research
 from sigforge.layer4_decision.indicators import compute_indicators, ohlcv_bars_to_dicts
 from sigforge.layer4_decision.schema import AnalystReport
-from sigforge.layer1_data.models import MarketSnapshot
 
 
 def _score_to_bias(score: float) -> tuple[str, float]:
@@ -362,6 +363,9 @@ class OnChainAgent:
         bias, confidence = _score_to_bias(score)
         if oc.get("status") == "partial":
             confidence *= 0.8
+        lag_days = int(oc.get("lag_days") or 0)
+        if lag_days > 0:
+            confidence *= lag_confidence_multiplier(lag_days)
         dom = oc.get("btc_dominance_pct")
         if dom is not None:
             evidence.append(f"BTC dominance {dom:.1f}%")
