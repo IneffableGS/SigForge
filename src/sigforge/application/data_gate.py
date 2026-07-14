@@ -1,14 +1,25 @@
 from __future__ import annotations
 
+from decimal import Decimal
 from enum import StrEnum
+from typing import Any
 
 from pydantic import BaseModel, Field
 
+from sigforge.contracts.intent import IntentType, TradeIntent
 from sigforge.core.config.settings import DataGateSettings
 from sigforge.layer1_data.quality import DataQualityReport, FieldStatus
 
 _SEVERITY_RANK = {"allow": 0, "degrade": 1, "block": 2}
 _ABORT_ANALYZE_REASONS = frozenset({"PLACEHOLDER_DATA", "OHLCV_EMPTY"})
+_OPEN_INTENT_TYPES = frozenset(
+    {
+        IntentType.OPEN_LONG,
+        IntentType.OPEN_SHORT,
+        IntentType.ADD,
+        IntentType.REVERSE,
+    }
+)
 
 
 class DataGatePath(StrEnum):
@@ -245,3 +256,46 @@ def evaluate_data_gate(
         context_score=quality.context_score,
         abort_analyze=abort_analyze,
     )
+
+
+def is_open_intent(intent: TradeIntent | Any) -> bool:
+    intent_type = getattr(intent, "intent_type", intent)
+    if isinstance(intent_type, IntentType):
+        return intent_type in _OPEN_INTENT_TYPES
+    value = getattr(intent_type, "value", str(intent_type))
+    try:
+        return IntentType(value) in _OPEN_INTENT_TYPES
+    except ValueError:
+        return False
+
+
+def apply_verdict_to_intent(intent: TradeIntent, verdict: OpenDataVerdict) -> TradeIntent:
+    if verdict.verdict != "degrade" or not is_open_intent(intent):
+        return intent
+    updates: dict[str, Any] = {}
+    if intent.entry is not None and verdict.size_mult != 1.0:
+        new_size = intent.entry.size_pct_equity * Decimal(str(verdict.size_mult))
+        updates["entry"] = intent.entry.model_copy(update={"size_pct_equity": new_size})
+    if verdict.confidence_cap is not None:
+        updates["confidence"] = min(intent.confidence, verdict.confidence_cap)
+    if not updates:
+        return intent
+    return intent.model_copy(update=updates)
+
+
+def should_block_open_for_data_gate(
+    intent: TradeIntent | Any,
+    verdict: OpenDataVerdict | dict[str, Any] | None,
+) -> tuple[bool, str]:
+    if verdict is None or not is_open_intent(intent):
+        return False, ""
+    if isinstance(verdict, OpenDataVerdict):
+        v = verdict.verdict
+        reasons = verdict.reasons
+    else:
+        v = verdict.get("verdict")
+        reasons = verdict.get("reasons") or []
+    if v != "block":
+        return False, ""
+    reason_txt = ",".join(reasons) if reasons else "unknown"
+    return True, f"data_gate block: {reason_txt}"

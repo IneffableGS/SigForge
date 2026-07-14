@@ -68,6 +68,7 @@ class TradeService:
             horizon=horizon,
             profile=profile,
             progress=progress,
+            data_gate_path="trade_open",
         )
         intent = result.intent
         proposal = None
@@ -91,6 +92,8 @@ class TradeService:
         proposal = self._app.intent_handler.last_proposal
         if proposal is None and result.state.get("ops_gate_block"):
             message = str(result.state["ops_gate_block"])
+        elif proposal is None and result.state.get("data_gate_block"):
+            message = str(result.state["data_gate_block"])
         elif proposal is None:
             message = "未收到 TRADE_INTENT 执行提案"
         elif not proposal.risk_passed:
