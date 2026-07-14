@@ -12,6 +12,9 @@ if TYPE_CHECKING:
     from sigforge.application.factory import SigForgeApp
 
 LIVE_CREDIBLE_PROFILE = "live_credible"
+# Floor for preflight — matches P0/cloud runbook (60–70), not a hard 80.
+# Actual runtime gate still uses config layer_health.min_data_quality_score.
+_MIN_PREFLIGHT_QUALITY_SCORE = 60
 
 
 @dataclass
@@ -83,14 +86,25 @@ def run_live_preflight(app: SigForgeApp, symbol: str, *, profile: str = LIVE_CRE
         )
     else:
         lh = resolve_layer_health(settings, profile)
+        score_ok = lh.min_data_quality_score >= _MIN_PREFLIGHT_QUALITY_SCORE
+        ml_ok = lh.require_ml_direction_ok
         checks.append(
             PreflightCheck(
                 name="layer_health profile",
-                ok=lh.require_ml_direction_ok and lh.min_data_quality_score >= 80,
+                ok=ml_ok and score_ok,
                 message=(
                     f"min_score={lh.min_data_quality_score} "
                     f"require_ml={lh.require_ml_direction_ok} "
                     f"require_scenario={lh.require_scenario_when_enabled}"
+                ),
+                hint=(
+                    ""
+                    if ml_ok and score_ok
+                    else (
+                        f"set layer_health.require_ml_direction_ok: true and "
+                        f"min_data_quality_score >= {_MIN_PREFLIGHT_QUALITY_SCORE} "
+                        f"(P0/cloud may use 60–70; runtime still uses the configured score)"
+                    )
                 ),
             )
         )

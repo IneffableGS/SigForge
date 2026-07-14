@@ -5,7 +5,7 @@ market_type: future
 # Analysis always uses mainnet data (Option A); testnet is for trade execution only.
 data_market_mode: mainnet
 default_timeframe: 1h
-ohlcv_limit: 100
+ohlcv_limit: 1000
 min_ohlcv_bars: 10
 data_cache_ttl_sec: 120
 data_cache_ttl_by_kind:
@@ -257,7 +257,7 @@ alpha:
     excess_min_bps: 0
     excess_window_days: 30
     soft_block_modes: [testnet, live]
-    force_open: false
+    force_open: true   # P0 soak 临时放开；gate_ready 前改回 false
     require_ft_health: true
     result_cache_sec: 60
 
