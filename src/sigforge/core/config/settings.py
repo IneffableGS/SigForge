@@ -93,6 +93,35 @@ class PredictionSettings(BaseModel):
     graph_features_enabled: bool = False
 
 
+class DataGateFloorSettings(BaseModel):
+    core: int = Field(ge=0, le=100)
+    context: int = Field(ge=0, le=100)
+
+
+class DataGateDegradeCoeffs(BaseModel):
+    size_mult: float = Field(ge=0.05, le=1.0)
+    confidence_cap: float = Field(ge=0.05, le=1.0)
+
+
+class DataGateSettings(BaseModel):
+    enabled: bool = True
+    floors: dict[str, DataGateFloorSettings] = Field(
+        default_factory=lambda: {
+            "paper": DataGateFloorSettings(core=55, context=40),
+            "testnet": DataGateFloorSettings(core=70, context=50),
+            "live": DataGateFloorSettings(core=85, context=60),
+        }
+    )
+    degrade: dict[str, DataGateDegradeCoeffs] = Field(
+        default_factory=lambda: {
+            "spot_fallback": DataGateDegradeCoeffs(size_mult=0.5, confidence_cap=0.55),
+            "geo_or_funding": DataGateDegradeCoeffs(size_mult=0.5, confidence_cap=0.50),
+            "oi_only": DataGateDegradeCoeffs(size_mult=0.75, confidence_cap=0.60),
+            "context_thin": DataGateDegradeCoeffs(size_mult=0.75, confidence_cap=0.65),
+        }
+    )
+
+
 class OpsGateSettings(BaseModel):
     enabled: bool = True
     gap_p50_max_bps: float = 15.0
@@ -601,6 +630,7 @@ class SigForgeSettings(BaseModel):
     council: CouncilSettings = Field(default_factory=CouncilSettings)
     evolution: EvolutionSettings = Field(default_factory=EvolutionSettings)
     layer_health: LayerHealthSettings = Field(default_factory=LayerHealthSettings)
+    data_gate: DataGateSettings = Field(default_factory=DataGateSettings)
     memory: MemorySettings = Field(default_factory=MemorySettings)
     alpha: AlphaSettings = Field(default_factory=AlphaSettings)
     execution: ExecutionSettings = Field(default_factory=ExecutionSettings)
