@@ -109,6 +109,18 @@ def _agreement(reports: list[AnalystReport]) -> float:
     return majority / len(reports)
 
 
+def _format_data_gate_line(metadata: dict) -> str | None:
+    gate = metadata.get("data_gate")
+    if not gate or not isinstance(gate, dict):
+        return None
+    verdict = gate.get("verdict", "—")
+    core = gate.get("core_score", "—")
+    ctx = gate.get("context_score", "—")
+    reasons = gate.get("reasons") or []
+    reasons_txt = ", ".join(str(r) for r in reasons)
+    return f"数据门禁: verdict={verdict} core={core} ctx={ctx} reasons=[{reasons_txt}]"
+
+
 def _dissent(reports: list[AnalystReport], limit: int = 3) -> list[str]:
     if not reports:
         return []
@@ -263,6 +275,7 @@ class ReportBuilder:
               market_type=snapshot.market_type,
               sparkline=_sparkline(closes),
               data_quality=quality,
+              data_gate_line=_format_data_gate_line(snapshot.metadata),
           ),
           intelligence=IntelligenceSection(
               market_summary=research.market_summary if research else "",

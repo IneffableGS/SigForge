@@ -41,6 +41,7 @@ async def prepare_snapshot(
     trace_id: str | None = None,
     progress: Callable[[str], None] | None = None,
     horizon: int | None = None,
+    data_gate_path: str | None = None,
 ) -> tuple[MarketSnapshot, int, SnapshotRuntime]:
     def _step(msg: str) -> None:
         if progress is not None:
@@ -111,6 +112,7 @@ async def prepare_snapshot(
     layer_checks: list = []
     lh_cfg = resolve_layer_health(app.settings, profile) if app.settings else None
     if lh_cfg and lh_cfg.enabled:
+        from sigforge.application.data_gate import DataGatePath
         from sigforge.application.layer_health import (
             check_l1_data,
             check_l6_memory_preflight,
@@ -118,7 +120,18 @@ async def prepare_snapshot(
         )
 
         _step("L1 层健康检查 …")
-        layer_checks.append(check_l1_data(snapshot, lh_cfg))
+        gate_path = DataGatePath(data_gate_path) if data_gate_path else DataGatePath.ANALYZE
+        dg_settings = getattr(app.settings, "data_gate", None) if app.settings else None
+        layer_checks.append(
+            check_l1_data(
+                snapshot,
+                lh_cfg,
+                mode=getattr(app, "mode", "paper") or "paper",
+                path=gate_path,
+                data_gate_settings=dg_settings,
+                min_ohlcv_bars=min_bars,
+            )
+        )
         require_healthy(layer_checks, lh_cfg)
         layer_checks.append(check_l6_memory_preflight(app.memory, lh_cfg))
         require_healthy(layer_checks, lh_cfg)

@@ -103,9 +103,11 @@ class ReportRenderer:
             [
                 f"- **数据质量**: {q.score}/100"
                 + (f" ⚠ {', '.join(q.warnings[:3])}" if q.warnings else ""),
-                "",
             ]
         )
+        if d.data_gate_line:
+            lines.append(f"- **{d.data_gate_line}**")
+        lines.append("")
         if report.provenance and report.provenance.lines:
             lines.extend(
                 [

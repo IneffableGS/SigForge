@@ -261,6 +261,20 @@ alpha:
     require_ft_health: true
     result_cache_sec: 60
 
+data_gate:
+  enabled: true
+  legacy_blend_core: 0.7
+  legacy_blend_context: 0.3
+  floors:
+    paper:   { core: 55, context: 40 }
+    testnet: { core: 70, context: 50 }
+    live:    { core: 85, context: 60 }
+  degrade:
+    spot_fallback: { size_mult: 0.5, confidence_cap: 0.55 }
+    geo_or_funding: { size_mult: 0.5, confidence_cap: 0.50 }
+    oi_only: { size_mult: 0.75, confidence_cap: 0.60 }
+    context_thin: { size_mult: 0.75, confidence_cap: 0.65 }
+
 execution:
   # P0 testnet soak（单机）：intent → SignalBridge → Freqtrade；见 docs/ops/p0-live-alpha-runbook.md
   backend: freqtrade

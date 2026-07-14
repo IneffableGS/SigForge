@@ -254,6 +254,17 @@ curl -H "Authorization: Bearer $env:SIGFORGE_API_KEY" http://<host>:8000/alpha/e
 | `layer_health` 阻断 | 云上资源不足 | 使用 `sigforge.cloud.yaml` 放宽项 |
 | `gate_ready` 样本够但 soak 不够 | 样本时间跨度 < 14 天 | 继续跑 testnet，勿清空 ledger |
 
+### Data Gate vs Ops Gate（正交）
+
+两者互不替代，live 正常开仓需**同时**放行（另加 preflight 静态项）。
+
+| 门禁 | 管什么 | 怎么看 |
+|------|--------|--------|
+| **Data Gate** | 本笔行情可信性（K 线/funding/OI、451、spot fallback 等 **bar integrity**） | analyze 报告 **`数据门禁:`** 行；`snapshot.metadata["data_gate"]` |
+| **Ops Gate** | 运营样本门槛（live 样本量、soak 天数、execution gap、alpha 衰减等 **sample soak**） | `sig-forge admin ops-gate` / `alpha-report --json` → `gate_ready` |
+
+**排查提示：** Ops Gate `go` 只说明历史样本与执行链路达标，不代表当前这笔 analyze 的数据源可信；反之 Data Gate `degrade`/`block` 不会改写 `live_count` 或 soak 统计。若「样本够了但开仓被拦」，先看 Data Gate 的 `reasons`；若「analyze 正常但 ops-gate no_go」，查样本/soak/gap 而非 L1 质量分。
+
 ---
 
 ## 7. Go / No-Go 决策

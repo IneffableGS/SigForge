@@ -678,7 +678,14 @@ class AnalyzeService:
         )
         return result, reason if blocked else ""
 
-    async def _publish_trade_intent(self, trace_id: str, intent) -> str | None:
+    async def _publish_trade_intent(
+        self,
+        trace_id: str,
+        intent,
+        *,
+        data_gate=None,
+    ) -> tuple[str | None, str | None]:
+        from sigforge.application.data_gate import should_block_open_for_data_gate
         from sigforge.core.events.base import Event
         from sigforge.core.events.catalog import EventType
 
@@ -697,7 +704,29 @@ class AnalyzeService:
                         "reason": block_reason,
                     },
                 )
-            return block_reason
+            return "ops_gate_block", block_reason
+
+        blocked, dg_reason = should_block_open_for_data_gate(intent, data_gate)
+        if blocked:
+            logger.warning("data-gate blocked trade intent trace=%s reason=%s", trace_id, dg_reason)
+            if self._app.evaluation_ledger is not None:
+                verdict_val = (
+                    getattr(data_gate, "verdict", None)
+                    if not isinstance(data_gate, dict)
+                    else data_gate.get("verdict")
+                )
+                self._app.evaluation_ledger.append(
+                    trace_id=trace_id,
+                    symbol=intent.symbol,
+                    kind="data_gate_block",
+                    payload={
+                        "intent_type": getattr(intent.intent_type, "value", str(intent.intent_type)),
+                        "mode": self._app.mode,
+                        "verdict": verdict_val,
+                        "reason": dg_reason,
+                    },
+                )
+            return "data_gate_block", dg_reason
 
         await self._app.bus.publish(
             Event(
@@ -707,7 +736,7 @@ class AnalyzeService:
                 payload=intent.model_dump(mode="json"),
             )
         )
-        return None
+        return None, None
 
     async def analyze(
         self,
@@ -720,6 +749,7 @@ class AnalyzeService:
         timeframe: str | None = None,
         profile: str | None = None,
         progress: Callable[[str], None] | None = None,
+        data_gate_path: str | None = None,
     ) -> AnalyzeResult:
         def _step(msg: str) -> None:
             if progress is not None:
@@ -747,6 +777,7 @@ class AnalyzeService:
             trace_id=trace,
             progress=progress,
             horizon=horizon,
+            data_gate_path=data_gate_path,
         )
         runtime = runtime_ctx.flags
         lh_cfg = runtime_ctx.lh_cfg
@@ -802,6 +833,15 @@ class AnalyzeService:
         )
         decision = state.get("decision")
 
+        data_gate_meta = snapshot.metadata.get("data_gate")
+        if intent is not None and data_gate_meta:
+            from sigforge.application.data_gate import OpenDataVerdict, apply_verdict_to_intent
+
+            intent = apply_verdict_to_intent(
+                intent,
+                OpenDataVerdict.model_validate(data_gate_meta),
+            )
+
         if intent is not None and self._app.intent_handler is not None:
             gate_result = run_alpha_gate(
                 self._app,
@@ -813,9 +853,13 @@ class AnalyzeService:
             if gate_result.allowed:
                 if self._app.pipeline is not None:
                     self._app.pipeline.expected_edge_bps = gate_result.expected_edge_bps
-                block_reason = await self._publish_trade_intent(trace, intent)
-                if block_reason:
-                    state["ops_gate_block"] = block_reason
+                block_key, block_reason = await self._publish_trade_intent(
+                    trace,
+                    intent,
+                    data_gate=data_gate_meta,
+                )
+                if block_reason and block_key:
+                    state[block_key] = block_reason
             elif self._app.evaluation_ledger is not None:
                 regime = state.get("regime", regime_hint)
                 self._app.evaluation_ledger.append(
