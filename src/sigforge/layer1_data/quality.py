@@ -18,20 +18,6 @@ class FieldStatus(StrEnum):
     PLACEHOLDER = "placeholder"
 
 
-_BLOCK_WEIGHTS: dict[str, int] = {
-    "ohlcv": 25,
-    "orderbook": 15,
-    "orderflow": 10,
-    "funding": 12,
-    "open_interest": 12,
-    "social": 6,
-    "news": 6,
-    "onchain": 8,
-    "derivatives": 8,
-    "defi": 6,
-    "macro": 6,
-}
-
 _CORE_WEIGHTS: dict[str, int] = {
     "ohlcv": 40,
     "funding": 25,
