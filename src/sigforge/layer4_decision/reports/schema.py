@@ -54,6 +54,7 @@ class DataPerspective(BaseModel):
     market_type: str = "future"
     sparkline: str = ""
     data_quality: DataQualityReport
+    data_gate_line: str | None = None
 
 
 class IntelligenceSection(BaseModel):
