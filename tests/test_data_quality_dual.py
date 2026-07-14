@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from sigforge.layer1_data.models import MarketSnapshot, NewsItem, OHLCVBar
-from sigforge.layer1_data.quality import FieldStatus, assess_data_quality
+from sigforge.layer1_data.quality import FieldStatus, assess_data_quality, ohlcv_source_tier_score
 
 
 def _ohlcv_bar(i: int = 0) -> OHLCVBar:
@@ -64,3 +64,18 @@ def test_vision_fallback_sets_tier_45_and_lowers_core():
     assert report.ohlcv_source_tier_score == 45
     assert report.blocks["ohlcv"].status == FieldStatus.FALLBACK
     assert report.core_score < 90
+
+
+def test_unknown_source_tier_is_20():
+    assert ohlcv_source_tier_score("some_unknown_exchange") == 20
+
+
+def test_cached_vision_ohlcv_is_fallback():
+    snapshot = _full_snapshot(ohlcv_source="binance_vision_spot_ohlcv")
+    snapshot.metadata["sources"]["ohlcv"]["cache_hit"] = True
+
+    report = assess_data_quality(snapshot)
+
+    assert report.blocks["ohlcv"].status == FieldStatus.FALLBACK
+    assert report.blocks["ohlcv"].detail == "cached_within_ttl"
+    assert report.blocks["ohlcv"].source == "binance_vision_spot_ohlcv"

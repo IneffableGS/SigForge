@@ -79,15 +79,15 @@ def ohlcv_source_tier_score(source: str) -> int:
     normalized = source.lower()
     if not normalized or "static" in normalized:
         return 20
-    if "fallback" in normalized:
-        return 45
     if "vision" in normalized or ("spot" in normalized and "futures" not in normalized):
         return 45
     if "binance_futures" in normalized or "fapi" in normalized:
         return 100
+    if "fallback" in normalized:
+        return 45
     if "okx" in normalized or "bybit" in normalized:
         return 75
-    return 75
+    return 20
 
 
 def _is_vision_spot_source(source: str) -> bool:
@@ -124,9 +124,16 @@ def _ohlcv_status(snapshot: MarketSnapshot, meta: dict) -> DataQualityBlock:
     if not snapshot.ohlcv:
         return DataQualityBlock(status=FieldStatus.MISSING)
     if _cached_within_ttl(meta):
+        source = str(meta.get("source", "cache"))
+        if _is_vision_spot_source(source):
+            return DataQualityBlock(
+                status=FieldStatus.FALLBACK,
+                source=source,
+                detail="cached_within_ttl",
+            )
         return DataQualityBlock(
             status=FieldStatus.AVAILABLE,
-            source=str(meta.get("source", "cache")),
+            source=source,
             detail="cached_within_ttl",
         )
     source = str(meta.get("source", ""))
