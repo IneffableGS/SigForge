@@ -152,6 +152,7 @@ def _degrade_key_for_reason(reason: str) -> str | None:
         "OHLCV_SPOT_FALLBACK": "spot_fallback",
         "HTTP_451_OR_GEO": "geo_or_funding",
         "FUNDING_FAILED": "geo_or_funding",
+        "FUNDING_AND_OI_FAILED": "geo_or_funding",
         "OI_FAILED": "oi_only",
         "CONTEXT_THIN": "context_thin",
     }
@@ -165,6 +166,8 @@ def evaluate_data_gate(
     path: DataGatePath,
     source_errors: list[tuple[str, str]],
     settings: DataGateSettings | None,
+    ohlcv_bars: int | None = None,
+    min_bars: int = 10,
 ) -> OpenDataVerdict:
     cfg = settings or DataGateSettings()
     blocks = quality.blocks
@@ -185,7 +188,7 @@ def evaluate_data_gate(
     if _has_placeholder(blocks):
         _apply("PLACEHOLDER_DATA")
 
-    if _ohlcv_empty(blocks):
+    if _ohlcv_empty(blocks) or (ohlcv_bars is not None and ohlcv_bars < min_bars):
         _apply("OHLCV_EMPTY")
 
     funding_failed = _funding_failed(blocks)

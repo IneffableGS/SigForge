@@ -58,6 +58,57 @@ def test_analyze_path_does_not_abort_on_451():
     assert v.abort_analyze is False
 
 
+def test_ohlcv_bars_below_min_bars_is_empty():
+    q = _q(
+        core_score=90,
+        ohlcv_source_tier_score=100,
+        blocks={
+            "ohlcv": DataQualityBlock(
+                status=FieldStatus.AVAILABLE, source="binance_futures_ohlcv"
+            ),
+            "funding": DataQualityBlock(status=FieldStatus.AVAILABLE, source="ok"),
+            "open_interest": DataQualityBlock(status=FieldStatus.AVAILABLE, source="ok"),
+        },
+    )
+    v = evaluate_data_gate(
+        quality=q,
+        mode="testnet",
+        path=DataGatePath.TRADE_OPEN,
+        source_errors=[],
+        settings=None,
+        ohlcv_bars=5,
+        min_bars=10,
+    )
+    assert v.verdict == "block"
+    assert "OHLCV_EMPTY" in v.reasons
+    assert v.abort_analyze is True
+
+
+def test_paper_funding_and_oi_failed_degrades_with_coeffs():
+    q = _q(
+        core_score=90,
+        ohlcv_source_tier_score=100,
+        blocks={
+            "ohlcv": DataQualityBlock(
+                status=FieldStatus.AVAILABLE, source="binance_futures_ohlcv"
+            ),
+            "funding": DataQualityBlock(status=FieldStatus.FETCH_FAILED),
+            "open_interest": DataQualityBlock(status=FieldStatus.FETCH_FAILED),
+        },
+    )
+    v = evaluate_data_gate(
+        quality=q,
+        mode="paper",
+        path=DataGatePath.TRADE_OPEN,
+        source_errors=[],
+        settings=None,
+    )
+    assert v.verdict == "degrade"
+    assert "FUNDING_AND_OI_FAILED" in v.reasons
+    assert v.size_mult <= 0.5
+    assert v.confidence_cap is not None and v.confidence_cap <= 0.50
+
+
 def test_funding_and_oi_failed_blocks_testnet_open():
     q = _q(
         core_score=40,

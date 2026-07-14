@@ -105,6 +105,8 @@ class DataGateDegradeCoeffs(BaseModel):
 
 class DataGateSettings(BaseModel):
     enabled: bool = True
+    legacy_blend_core: float = Field(default=0.7, ge=0.0, le=1.0)
+    legacy_blend_context: float = Field(default=0.3, ge=0.0, le=1.0)
     floors: dict[str, DataGateFloorSettings] = Field(
         default_factory=lambda: {
             "paper": DataGateFloorSettings(core=55, context=40),
