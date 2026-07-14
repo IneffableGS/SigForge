@@ -4,6 +4,8 @@ from typing import TYPE_CHECKING, Any
 
 from pydantic import BaseModel, Field
 
+from sigforge.application.data_gate import DataGatePath, evaluate_data_gate
+from sigforge.core.config.settings import DataGateSettings
 from sigforge.layer1_data.models import MarketSnapshot
 from sigforge.layer1_data.quality import FieldStatus, assess_data_quality
 from sigforge.layer2_forecast.schema import Forecast
@@ -85,14 +87,69 @@ def _collect_source_errors(snapshot: MarketSnapshot) -> list[tuple[str, str]]:
     return errors
 
 
-def check_l1_data(snapshot: MarketSnapshot, cfg: LayerHealthSettings) -> LayerCheck:
+def check_l1_data(
+    snapshot: MarketSnapshot,
+    cfg: LayerHealthSettings,
+    *,
+    mode: str = "paper",
+    path: DataGatePath = DataGatePath.ANALYZE,
+    data_gate_settings: DataGateSettings | None = None,
+    min_ohlcv_bars: int = 10,
+) -> LayerCheck:
     quality = assess_data_quality(snapshot)
     details: dict[str, Any] = {
         "score": quality.score,
-        "warnings": quality.warnings,
+        "core_score": quality.core_score,
+        "context_score": quality.context_score,
+        "warnings": list(quality.warnings),
         "blocks": {k: v.model_dump() for k, v in quality.blocks.items()},
     }
     messages: list[str] = []
+    gate_enabled = data_gate_settings is not None and data_gate_settings.enabled
+
+    if gate_enabled:
+        src_errors = _collect_source_errors(snapshot)
+        if src_errors:
+            details["source_errors"] = [{"field": n, "error": e} for n, e in src_errors]
+        verdict = evaluate_data_gate(
+            quality=quality,
+            mode=mode,
+            path=path,
+            source_errors=src_errors,
+            settings=data_gate_settings,
+            ohlcv_bars=len(snapshot.ohlcv),
+            min_bars=min_ohlcv_bars,
+        )
+        gate_dump = verdict.model_dump()
+        details["data_gate"] = gate_dump
+        snapshot.metadata["data_gate"] = gate_dump
+        snapshot.metadata["data_quality"] = quality.model_dump()
+
+        # Dual-gate transition: min_data_quality_score is warning-only while data_gate owns pass/fail.
+        if quality.score < cfg.min_data_quality_score:
+            warn = (
+                f"数据质量分 {quality.score} 低于阈值 {cfg.min_data_quality_score}"
+            )
+            details.setdefault("warnings", []).append(warn)
+            messages.append(warn)
+
+        if verdict.reasons:
+            messages.append(f"data_gate={verdict.verdict} reasons={verdict.reasons}")
+
+        if path == DataGatePath.ANALYZE:
+            ok = not verdict.abort_analyze
+        elif path == DataGatePath.TRADE_OPEN:
+            ok = verdict.verdict != "block"
+        else:
+            ok = True
+
+        if ok and not messages:
+            msg = "L1 数据质量通过"
+        elif ok:
+            msg = "; ".join(messages)
+        else:
+            msg = "; ".join(messages) if messages else f"data_gate blocked ({verdict.verdict})"
+        return LayerCheck(layer="L1", ok=ok, message=msg, details=details)
 
     if quality.score < cfg.min_data_quality_score:
         messages.append(

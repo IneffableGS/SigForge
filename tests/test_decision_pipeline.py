@@ -214,7 +214,16 @@ async def test_prepare_snapshot_runs_layer_health_l1_l6_when_enabled():
     ):
         _, _, runtime_ctx = await prepare_snapshot(app, "BTC/USDT")
 
-    check_l1.assert_called_once_with(snapshot, lh_cfg)
+    from sigforge.application.data_gate import DataGatePath
+
+    check_l1.assert_called_once_with(
+        snapshot,
+        lh_cfg,
+        mode="paper",
+        path=DataGatePath.ANALYZE,
+        data_gate_settings=None,
+        min_ohlcv_bars=10,
+    )
     check_l6.assert_called_once_with(app.memory, lh_cfg)
     assert require_healthy.call_count == 2
     assert runtime_ctx.layer_checks == [l1_check, l6_check]
