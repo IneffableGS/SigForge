@@ -32,6 +32,23 @@ _BLOCK_WEIGHTS: dict[str, int] = {
     "macro": 6,
 }
 
+_CORE_WEIGHTS: dict[str, int] = {
+    "ohlcv": 40,
+    "funding": 25,
+    "open_interest": 20,
+    "ohlcv_source_tier": 15,
+}
+_CONTEXT_WEIGHTS: dict[str, int] = {
+    "orderbook": 25,
+    "orderflow": 20,
+    "derivatives": 15,
+    "onchain": 15,
+    "news": 10,
+    "social": 5,
+    "defi": 5,
+    "macro": 5,
+}
+
 _STATUS_SCORES: dict[FieldStatus, int] = {
     FieldStatus.AVAILABLE: 100,
     FieldStatus.PARTIAL: 75,
@@ -51,8 +68,40 @@ class DataQualityBlock(BaseModel):
 
 class DataQualityReport(BaseModel):
     score: int = Field(ge=0, le=100)
+    core_score: int = Field(default=0, ge=0, le=100)
+    context_score: int = Field(default=0, ge=0, le=100)
+    ohlcv_source_tier_score: int = Field(default=20, ge=0, le=100)
     blocks: dict[str, DataQualityBlock] = Field(default_factory=dict)
     warnings: list[str] = Field(default_factory=list)
+
+
+def ohlcv_source_tier_score(source: str) -> int:
+    normalized = source.lower()
+    if not normalized or "static" in normalized:
+        return 20
+    if "fallback" in normalized:
+        return 45
+    if "vision" in normalized or ("spot" in normalized and "futures" not in normalized):
+        return 45
+    if "binance_futures" in normalized or "fapi" in normalized:
+        return 100
+    if "okx" in normalized or "bybit" in normalized:
+        return 75
+    return 75
+
+
+def _is_vision_spot_source(source: str) -> bool:
+    normalized = source.lower()
+    return "vision" in normalized or ("spot" in normalized and "futures" not in normalized)
+
+
+def _weighted_score(weights: dict[str, int], scores: dict[str, int]) -> int:
+    total_w = 0
+    weighted = 0
+    for name, w in weights.items():
+        total_w += w
+        weighted += scores.get(name, 0) * w
+    return int(weighted / total_w) if total_w else 0
 
 
 def _meta(snapshot: MarketSnapshot, key: str) -> dict[str, Any]:
@@ -80,9 +129,12 @@ def _ohlcv_status(snapshot: MarketSnapshot, meta: dict) -> DataQualityBlock:
             source=str(meta.get("source", "cache")),
             detail="cached_within_ttl",
         )
-    if "fallback" in str(meta.get("source", "")):
-        return DataQualityBlock(status=FieldStatus.FALLBACK, source=str(meta.get("source", "")))
-    return DataQualityBlock(status=FieldStatus.AVAILABLE, source=str(meta.get("source", "ohlcv")))
+    source = str(meta.get("source", ""))
+    if "fallback" in source:
+        return DataQualityBlock(status=FieldStatus.FALLBACK, source=source)
+    if _is_vision_spot_source(source):
+        return DataQualityBlock(status=FieldStatus.FALLBACK, source=source)
+    return DataQualityBlock(status=FieldStatus.AVAILABLE, source=source or "ohlcv")
 
 
 def _dict_status(value: Any, meta: dict) -> DataQualityBlock:
@@ -152,12 +204,7 @@ def assess_data_quality(snapshot: MarketSnapshot) -> DataQualityReport:
     blocks["defi"] = _dict_status(snapshot.defi, _meta(snapshot, "defi"))
     blocks["macro"] = _dict_status(snapshot.macro, _meta(snapshot, "macro"))
 
-    total_w = 0
-    weighted = 0
     for name, block in blocks.items():
-        w = _BLOCK_WEIGHTS.get(name, 5)
-        total_w += w
-        weighted += _STATUS_SCORES[block.status] * w
         if block.status in {
             FieldStatus.STALE,
             FieldStatus.FALLBACK,
@@ -167,5 +214,27 @@ def assess_data_quality(snapshot: MarketSnapshot) -> DataQualityReport:
         }:
             warnings.append(f"{name}:{block.status.value}")
 
-    score = int(weighted / total_w) if total_w else 0
-    return DataQualityReport(score=score, blocks=blocks, warnings=warnings)
+    ohlcv_source = blocks["ohlcv"].source or str(_meta(snapshot, "ohlcv").get("source", ""))
+    tier_score = ohlcv_source_tier_score(ohlcv_source)
+
+    core_block_scores = {
+        name: _STATUS_SCORES[blocks[name].status]
+        for name in ("ohlcv", "funding", "open_interest")
+    }
+    core_block_scores["ohlcv_source_tier"] = tier_score
+    core_score = _weighted_score(_CORE_WEIGHTS, core_block_scores)
+
+    context_block_scores = {
+        name: _STATUS_SCORES[blocks[name].status] for name in _CONTEXT_WEIGHTS
+    }
+    context_score = _weighted_score(_CONTEXT_WEIGHTS, context_block_scores)
+
+    score = round(0.7 * core_score + 0.3 * context_score)
+    return DataQualityReport(
+        score=score,
+        core_score=core_score,
+        context_score=context_score,
+        ohlcv_source_tier_score=tier_score,
+        blocks=blocks,
+        warnings=warnings,
+    )
