@@ -43,7 +43,7 @@ def test_news_features_blend_llm_metadata():
 async def test_news_llm_scorer_without_api_returns_none(monkeypatch):
     monkeypatch.delenv("OPENAI_API_KEY", raising=False)
     monkeypatch.delenv("LLM_API_KEY", raising=False)
-    scorer = NewsLLMScorer(api_key="")
+    scorer = NewsLLMScorer()
     snap = MarketSnapshot(symbol="BTC/USDT", news=[NewsItem(title="ETF rally", source="t")])
     assert await scorer.score(snap) is None
 

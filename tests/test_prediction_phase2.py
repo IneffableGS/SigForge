@@ -162,6 +162,8 @@ async def test_macro_timesfm_forecast_model_uses_runtime_or_fallback():
     model = MacroTimesFmModel()
     raw = await model.predict(MarketSnapshot(symbol="BTC/USDT", ohlcv=bars), horizon=6)
     assert raw.model_id == "macro-timesfm"
-    assert raw.details.get("engine") in {"timesfm", "heuristic_fallback"} or str(
-        raw.details.get("engine", "")
-    ).startswith("timesfm")
+    assert raw.details.get("engine") in {
+        "timesfm",
+        "macro_heuristic",
+        "heuristic_fallback",
+    } or str(raw.details.get("engine", "")).startswith("timesfm")

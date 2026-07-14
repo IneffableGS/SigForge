@@ -512,6 +512,13 @@ def build_paper_app(
     from sigforge.core.config.proxy import apply_data_proxy
 
     apply_data_proxy(settings)
+    # Paper harness always uses FakeExchange OMS — do not inherit soak yaml (freqtrade + close-only fallback).
+    if settings.execution.backend != "paper":
+        settings = settings.model_copy(
+            update={
+                "execution": settings.execution.model_copy(update={"backend": "paper"}),
+            }
+        )
     use_static = static_data or ohlcv_bars is not None
     if use_static and settings.layer_health.enabled:
         settings = settings.model_copy(
@@ -758,7 +765,9 @@ class AnalyzeService:
         trace = trace_id or new_trace_id()
         from sigforge.application.live_credible import LIVE_CREDIBLE_PROFILE, require_live_preflight
 
-        if profile == LIVE_CREDIBLE_PROFILE:
+        # live-preflight is a live/testnet readiness gate (API keys, layer_health).
+        # Paper / static harness disables layer_health and often has no LLM key — skip there.
+        if profile == LIVE_CREDIBLE_PROFILE and self._app.mode != "paper":
             require_live_preflight(self._app, symbol, profile=profile)
         from sigforge.application.decision_pipeline import (
             prepare_snapshot,

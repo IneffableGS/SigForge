@@ -139,10 +139,11 @@ def test_paper_live_gap_report(tmp_path):
     assert row.alpha_delta_bps == pytest.approx(2.0)
 
 
-def test_llm_client_ollama_base_url():
+def test_llm_client_ollama_base_url(monkeypatch):
     from sigforge.core.config.settings import LLMSettings
     from sigforge.intelligence.llm_client import create_chat_client, resolve_base_url
 
+    monkeypatch.delenv("OPENAI_BASE_URL", raising=False)
     settings = LLMSettings(provider="ollama", model="llama3.2", base_url="")
     assert resolve_base_url(settings) == "http://127.0.0.1:11434/v1"
     client = create_chat_client(settings)

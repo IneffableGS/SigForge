@@ -19,7 +19,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-dev = ["pytest>=8.0", "pytest-asyncio>=0.23", "chromadb>=0.5"]
+dev = ["pytest>=8.0", "pytest-asyncio>=0.23", "chromadb>=0.5", "openai>=1.0"]
 llm = ["openai>=1.0"]
 forecast = [
     "torch>=2.0",

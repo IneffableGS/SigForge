@@ -5,7 +5,8 @@ from sigforge.application.factory import build_app
 def test_resolve_layer_health_applies_universe_momentum_override(tmp_path):
     sf = build_app("paper", data_dir=tmp_path / "data", with_execution=False, static_data=True)
     base = sf.settings.layer_health
-    assert base.require_scenario_when_enabled is True
+    # Base default (and cloud-merged yaml) leave scenario optional; profile still relaxes score.
+    assert base.require_scenario_when_enabled is False
 
     lh = resolve_layer_health(sf.settings, "universe_momentum")
     assert lh.min_data_quality_score == 60

@@ -521,6 +521,7 @@ def _default_analysis_profiles() -> dict[str, AnalysisProfileSettings]:
                 news_llm_enrich=False,
                 event_market_enrich=False,
                 derivative_history_enrich=False,
+                debate_llm=False,
             ),
         ),
         "live_credible": AnalysisProfileSettings(

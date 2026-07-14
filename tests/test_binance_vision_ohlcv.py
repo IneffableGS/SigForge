@@ -37,7 +37,7 @@ async def test_vision_ohlcv_uses_data_api_base(monkeypatch):
             return FakeResponse()
 
     monkeypatch.setattr(
-        "sigforge.layer1_data.sources.public_binance.httpx.AsyncClient",
+        "sigforge.layer1_data.http_client.httpx.AsyncClient",
         FakeClient,
     )
 

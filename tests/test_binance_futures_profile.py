@@ -131,7 +131,7 @@ async def test_futures_sources_with_mocked_http(monkeypatch):
             raise AssertionError(f"unexpected url {url}")
 
     monkeypatch.setattr(
-        "sigforge.layer1_data.sources.public_binance.httpx.AsyncClient",
+        "sigforge.layer1_data.http_client.httpx.AsyncClient",
         FakeClient,
     )
 
