@@ -70,6 +70,13 @@ def test_unknown_source_tier_is_20():
     assert ohlcv_source_tier_score("some_unknown_exchange") == 20
 
 
+def test_okx_bybit_fallback_tier_before_generic_fallback():
+    assert ohlcv_source_tier_score("okx_swap_fallback") == 75
+    assert ohlcv_source_tier_score("bybit_linear_fallback") == 75
+    assert ohlcv_source_tier_score("binance_futures_fallback") == 100
+    assert ohlcv_source_tier_score("generic_exchange_fallback") == 45
+
+
 def test_cached_vision_ohlcv_is_fallback():
     snapshot = _full_snapshot(ohlcv_source="binance_vision_spot_ohlcv")
     snapshot.metadata["sources"]["ohlcv"]["cache_hit"] = True

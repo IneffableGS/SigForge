@@ -60,7 +60,8 @@ def test_check_l1_analyze_ok_with_451_funding():
     assert "context_score" in snap.metadata["data_quality"]
 
 
-def test_check_l1_trade_open_live_not_ok():
+def test_check_l1_trade_open_live_ok_with_block_verdict():
+    """trade_open soft-block must keep L1 ok so closes can reach publish gate."""
     snap = _vision_451_snapshot()
     check = check_l1_data(
         snap,
@@ -69,5 +70,6 @@ def test_check_l1_trade_open_live_not_ok():
         path=DataGatePath.TRADE_OPEN,
         data_gate_settings=DataGateSettings(enabled=True),
     )
-    assert check.ok is False
+    assert check.ok is True
     assert check.details["data_gate"]["verdict"] == "block"
+    assert snap.metadata["data_gate"]["verdict"] == "block"

@@ -67,15 +67,21 @@ def _oi_failed(blocks: dict) -> bool:
 
 
 def _is_spot_fallback(quality: DataQualityReport) -> bool:
+    ohlcv = quality.blocks.get("ohlcv")
+    source = (ohlcv.source if ohlcv is not None else "") or ""
+    normalized = source.lower()
+    # Named venues before generic "fallback" / tier-45 proxy (mirrors ohlcv_source_tier_score).
+    if "binance_futures" in normalized or "fapi" in normalized:
+        return False
+    if "okx" in normalized or "bybit" in normalized:
+        return False
     if quality.ohlcv_source_tier_score == 45:
         return True
-    ohlcv = quality.blocks.get("ohlcv")
     if ohlcv is None:
         return False
     if ohlcv.status != FieldStatus.FALLBACK:
         return False
-    source = ohlcv.source.lower()
-    return "vision" in source or ("spot" in source and "futures" not in source)
+    return "vision" in normalized or ("spot" in normalized and "futures" not in normalized)
 
 
 def _has_placeholder(blocks: dict) -> bool:

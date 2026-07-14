@@ -139,7 +139,9 @@ def check_l1_data(
         if path == DataGatePath.ANALYZE:
             ok = not verdict.abort_analyze
         elif path == DataGatePath.TRADE_OPEN:
-            ok = verdict.verdict != "block"
+            # Soft block (verdict=block) must not abort L1 — closes still need to
+            # reach should_block_open_for_data_gate; only unusable bars / placeholder fail hard.
+            ok = not verdict.abort_analyze
         else:
             ok = True
 

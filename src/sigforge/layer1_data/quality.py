@@ -67,12 +67,13 @@ def ohlcv_source_tier_score(source: str) -> int:
         return 20
     if "vision" in normalized or ("spot" in normalized and "futures" not in normalized):
         return 45
+    # Named venues before generic "fallback" so okx_...fallback / bybit_...fallback score 75.
     if "binance_futures" in normalized or "fapi" in normalized:
         return 100
-    if "fallback" in normalized:
-        return 45
     if "okx" in normalized or "bybit" in normalized:
         return 75
+    if "fallback" in normalized:
+        return 45
     return 20
 
 
