@@ -793,6 +793,60 @@ sig-forge agent seats [--json] [--config-dir config]
 
 ---
 
+### E7. `trace`（`cli/trace_cmd.py`）— Analysis Trace
+
+State-frozen 研究复现入口。数据根目录来自 `load_sigforge_settings().observability.analysis_trace.data_root`（默认 `data/`）。
+
+#### 三种「replay」勿混用
+
+| 命令 / API | 含义 |
+|------------|------|
+| `sig-forge trace replay` | **Analysis Trace** state-frozen：只读已落盘 Span/Artifact，**零**外部 LLM/交易所调用 |
+| `GET /trace/{id}/replay` / EventStore | 瘦里程碑时间线（层事件索引），不是胖制品复现 |
+| `sig-forge replay-backtest` | 历史 OHLCV 滚动重算 L2–L4，与 Analysis Trace 无关 |
+
+#### `trace list`
+```bash
+sig-forge trace list [--symbol S] [--tier hot|cold] [--json]
+```
+
+#### `trace show`
+```bash
+sig-forge trace show <trace_id> [--full] [--layer NAME] [--json]
+```
+
+默认打印缩进 span 树（kind/name/status/duration）；`--full` 附加 artifact 预览（截断 500 字符）。
+
+#### `trace export`
+```bash
+sig-forge trace export <trace_id> [-o PATH]
+```
+
+导出自包含研究包：`manifest.json` + `spans.jsonl` + `artifacts/`。
+
+#### `trace replay`
+```bash
+sig-forge trace replay <trace_id> [--format json|md]
+```
+
+#### `trace gc`
+```bash
+sig-forge trace gc [--dry-run]
+```
+
+按 `hot_retention_days` 将过期 hot trace 打成 cold bundle。
+
+**示例：**
+```bash
+sig-forge trace list --json
+sig-forge trace show <id> --full
+sig-forge trace export <id> -o ./out
+sig-forge trace replay <id> --format md
+sig-forge trace gc --dry-run
+```
+
+---
+
 ## F. Admin 运维（`cli/admin.py`）
 
 可靠入口一律推荐：`sig-forge admin <cmd>`。  
@@ -1235,6 +1289,12 @@ sig-forge
 │   └── list
 ├── agent
 │   └── seats
+├── trace
+│   ├── list
+│   ├── show
+│   ├── export
+│   ├── replay
+│   └── gc
 ├── admin
 │   ├── backtest
 │   ├── outcomes

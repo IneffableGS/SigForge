@@ -5,7 +5,20 @@ import sys
 
 from sigforge.core.config.bootstrap import bootstrap_env
 
-from sigforge.cli import admin, agent_cmd, analysis, factor, forecast, paper, scan, tools, trade, universe, workflow
+from sigforge.cli import (
+    admin,
+    agent_cmd,
+    analysis,
+    factor,
+    forecast,
+    paper,
+    scan,
+    tools,
+    trace_cmd,
+    trade,
+    universe,
+    workflow,
+)
 
 # Backward-compatible re-exports for tests and extensions
 register_admin_parsers = admin.register_admin_parsers
@@ -35,6 +48,7 @@ def main(argv: list[str] | None = None) -> int:
     paper.register_parsers(sub)
     tools.register_parsers(sub)
     agent_cmd.register_parsers(sub)
+    trace_cmd.register_parsers(sub)
 
     admin_group = sub.add_parser("admin", help="运维：backtest / outcomes / forecast-eval / leaderboard / doctor")
     admin_sub = admin_group.add_subparsers(dest="admin_command", required=True)
@@ -59,6 +73,7 @@ def main(argv: list[str] | None = None) -> int:
         paper,
         tools,
         agent_cmd,
+        trace_cmd,
         admin,
     ):
         dispatch = getattr(module, "dispatch_legacy", module.dispatch)
