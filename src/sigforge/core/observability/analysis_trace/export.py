@@ -11,6 +11,18 @@ from sigforge.core.observability.analysis_trace.models import ArtifactRecord, Ti
 from sigforge.core.observability.analysis_trace.store import AnalysisTraceStore
 
 
+class ColdBundleIncompleteError(RuntimeError):
+    """Raised when required cold-pack artifacts are missing from a zip bundle."""
+
+    def __init__(self, trace_id: str, missing_artifact_ids: list[str]) -> None:
+        self.trace_id = trace_id
+        self.missing_artifact_ids = missing_artifact_ids
+        missing = ", ".join(missing_artifact_ids)
+        super().__init__(
+            f"cold bundle incomplete for {trace_id}: missing artifacts [{missing}]"
+        )
+
+
 def _artifact_rows(store: AnalysisTraceStore, trace_id: str) -> list[Any]:
     with store._connect() as conn:
         return list(
@@ -43,6 +55,43 @@ def _archive_abs(store: AnalysisTraceStore, archive_path: str) -> Path:
 
 def _hot_artifact_path(store: AnalysisTraceStore, rel_path: str) -> Path:
     return store._root / rel_path
+
+
+def required_cold_artifact_ids(
+    store: AnalysisTraceStore,
+    trace_id: str,
+    *,
+    include_policies: set[TierPolicy],
+) -> list[str]:
+    """Artifact ids that must appear in a cold bundle for the given policies."""
+    required: list[str] = []
+    for row in _artifact_rows(store, trace_id):
+        art = _row_to_artifact(row)
+        if art.tier_policy in include_policies:
+            required.append(art.artifact_id)
+    return required
+
+
+def verify_cold_bundle(
+    store: AnalysisTraceStore,
+    trace_id: str,
+    bundle_path: Path,
+    *,
+    include_policies: set[TierPolicy],
+) -> None:
+    """Ensure every required cold-pack artifact is present in the zip."""
+    required = required_cold_artifact_ids(
+        store, trace_id, include_policies=include_policies
+    )
+    with zipfile.ZipFile(bundle_path) as zf:
+        names = set(zf.namelist())
+    missing = [
+        artifact_id
+        for artifact_id in required
+        if f"artifacts/{artifact_id}" not in names
+    ]
+    if missing:
+        raise ColdBundleIncompleteError(trace_id, missing)
 
 
 def read_artifact_bytes(
