@@ -18,6 +18,9 @@ logger = logging.getLogger(__name__)
 
 @runtime_checkable
 class TraceRecorderProtocol(Protocol):
+    @property
+    def capture_calc(self) -> bool: ...
+
     def start_span(
         self,
         kind: SpanKind,
@@ -71,6 +74,10 @@ class TraceRecorderProtocol(Protocol):
 
 class NullRecorder:
     """No-op recorder used when tracing is disabled or unbound."""
+
+    @property
+    def capture_calc(self) -> bool:
+        return False
 
     def start_span(
         self,
@@ -152,6 +159,10 @@ class TraceRecorder:
         self._max_calc_steps = max_calc_steps
         self._partial = False
         self._spans: dict[str, SpanRecord] = {}
+
+    @property
+    def capture_calc(self) -> bool:
+        return self._capture_calc
 
     def start_span(
         self,

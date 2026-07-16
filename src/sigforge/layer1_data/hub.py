@@ -416,7 +416,7 @@ class MarketDataHub:
 
 
 def _record_l1_snapshot_trace(rec, span_id: str, snapshot: MarketSnapshot) -> int:
-    """Emit degrade children + truncated snapshot artifact. Returns bars_kept."""
+    """Emit degrade children + lean snapshot artifact. Returns bars_kept."""
     from sigforge.core.observability.analysis_trace.models import SpanKind
 
     sources = (snapshot.metadata or {}).get("sources") or {}
@@ -445,10 +445,16 @@ def _record_l1_snapshot_trace(rec, span_id: str, snapshot: MarketSnapshot) -> in
                 },
             )
 
-    payload = snapshot.model_dump(mode="json")
-    ohlcv = payload.get("ohlcv") or []
+    ohlcv = list(snapshot.ohlcv or [])
     bars_kept = min(len(ohlcv), _TRACE_OHLCV_BARS)
-    if len(ohlcv) > bars_kept:
-        payload["ohlcv"] = ohlcv[-bars_kept:]
+    meta = dict(snapshot.metadata or {})
+    sources = meta.get("sources") or {}
+    payload = {
+        "symbol": snapshot.symbol,
+        "timeframe": snapshot.timeframe,
+        "metadata": meta,
+        "sources": sources,
+        "ohlcv": [bar.model_dump(mode="json") for bar in ohlcv[-bars_kept:]],
+    }
     rec.put_json_artifact(span_id, payload)
     return bars_kept

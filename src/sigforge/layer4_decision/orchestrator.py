@@ -106,6 +106,7 @@ class DecisionOrchestrator:
             )
 
             analysts_id = rec.start_span(SpanKind.PHASE, "analysts", parent_span_id=layer_id or None)
+            analysts_status = "ok"
             try:
                 if self._schools_enabled:
                     technical_report = await asyncio.to_thread(self._technical.analyze, snapshot)
@@ -190,11 +191,18 @@ class DecisionOrchestrator:
                                 payload=report.model_dump(mode="json"),
                             )
                         )
+            except Exception:
+                analysts_status = "error"
+                raise
             finally:
                 if analysts_id:
-                    rec.end_span(analysts_id)
+                    try:
+                        rec.end_span(analysts_id, status=analysts_status)
+                    except Exception:
+                        pass
 
             debate_id = rec.start_span(SpanKind.PHASE, "debate", parent_span_id=layer_id or None)
+            debate_status = "ok"
             try:
                 debate = None
                 use_debate_llm = (
@@ -249,11 +257,18 @@ class DecisionOrchestrator:
                             payload=debate.model_dump(mode="json"),
                         )
                     )
+            except Exception:
+                debate_status = "error"
+                raise
             finally:
                 if debate_id:
-                    rec.end_span(debate_id)
+                    try:
+                        rec.end_span(debate_id, status=debate_status)
+                    except Exception:
+                        pass
 
             risk_id = rec.start_span(SpanKind.PHASE, "risk", parent_span_id=layer_id or None)
+            risk_status = "ok"
             try:
                 risk = self._risk.assess(debate, forecast)
                 if risk_id:
@@ -282,9 +297,15 @@ class DecisionOrchestrator:
                             payload=risk.model_dump(mode="json"),
                         )
                     )
+            except Exception:
+                risk_status = "error"
+                raise
             finally:
                 if risk_id:
-                    rec.end_span(risk_id)
+                    try:
+                        rec.end_span(risk_id, status=risk_status)
+                    except Exception:
+                        pass
 
             memory_context = ""
             if self._memory:
@@ -315,6 +336,7 @@ class DecisionOrchestrator:
                 r.agent_id: {"bias": r.bias, "confidence": r.confidence} for r in reports
             }
             pm_id = rec.start_span(SpanKind.PHASE, "pm", parent_span_id=layer_id or None)
+            pm_status = "ok"
             try:
                 self._pm.refresh_weights()
                 cal_scale = _forecast_calibration_scale(forecast)
@@ -341,9 +363,15 @@ class DecisionOrchestrator:
                             "rationale": (decision.rationale or "")[:500],
                         },
                     )
+            except Exception:
+                pm_status = "error"
+                raise
             finally:
                 if pm_id:
-                    rec.end_span(pm_id)
+                    try:
+                        rec.end_span(pm_id, status=pm_status)
+                    except Exception:
+                        pass
 
             if decision is None:
                 state: DecisionState = {
@@ -377,6 +405,7 @@ class DecisionOrchestrator:
             supervisor_id = rec.start_span(
                 SpanKind.PHASE, "supervisor", parent_span_id=layer_id or None
             )
+            supervisor_status = "ok"
             try:
                 errors = self._supervisor.validate_decision(decision)
                 intent = None
@@ -405,9 +434,15 @@ class DecisionOrchestrator:
                         supervisor_id,
                         {"errors": errors, "intent_type": intent_type},
                     )
+            except Exception:
+                supervisor_status = "error"
+                raise
             finally:
                 if supervisor_id:
-                    rec.end_span(supervisor_id)
+                    try:
+                        rec.end_span(supervisor_id, status=supervisor_status)
+                    except Exception:
+                        pass
 
             if self._memory and decision.reasoning_chain:
                 from sigforge.layer6_memory.schema import MemoryDoc, MemoryKind
