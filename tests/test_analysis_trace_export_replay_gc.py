@@ -156,3 +156,30 @@ def test_gc_moves_to_cold_and_replay_hydrates(tmp_path: Path):
     assert (out / "artifacts" / promote_id).is_file()
     assert (out / "artifacts" / promote_id).read_bytes() == b'{"decision":"long"}'
     assert not (out / "artifacts" / hot_only_id).is_file()
+
+
+def test_gc_skips_when_promote_artifact_missing(tmp_path: Path):
+    """Missing promote_to_cold file must not cold-promote or wipe hot files."""
+    store = AnalysisTraceStore(tmp_path / "data")
+    promote_id, hot_only_id = _seed_trace(store, trace_id="t_missing")
+    old = (datetime.now(timezone.utc) - timedelta(days=30)).isoformat()
+    _force_ended_at(store, "t_missing", old)
+
+    hot_promote = store._root / f"traces/t_missing/{promote_id}.json"
+    hot_only_path = store._root / f"traces/t_missing/{hot_only_id}.json"
+    assert hot_promote.is_file()
+    hot_promote.unlink()
+
+    gced = gc_hot_traces(store, retention_days=7, dry_run=False)
+    assert "t_missing" not in gced
+
+    tr = store.get_trace("t_missing")
+    assert tr is not None
+    assert tr.storage_tier == "hot"
+    assert tr.archive_path is None
+
+    archive = store._root / "traces/archive/t_missing.bundle"
+    assert not archive.is_file()
+
+    assert hot_only_path.is_file()
+    assert hot_only_path.read_bytes() == b'{"steps":[1,2,3]}'

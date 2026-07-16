@@ -4,9 +4,22 @@ from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
 
-from sigforge.core.observability.analysis_trace.export import write_bundle
+from sigforge.core.observability.analysis_trace.export import _artifact_rows, _hot_artifact_path, _row_to_artifact, write_bundle
 from sigforge.core.observability.analysis_trace.models import TierPolicy
 from sigforge.core.observability.analysis_trace.store import AnalysisTraceStore
+
+_COLD_PACK_POLICIES = {TierPolicy.PROMOTE_TO_COLD, TierPolicy.SUMMARIZE_ON_COLD}
+
+
+def _promote_artifacts_ready(store: AnalysisTraceStore, trace_id: str) -> bool:
+    """Return False when a cold-pack artifact row exists but hot file is missing."""
+    for row in _artifact_rows(store, trace_id):
+        art = _row_to_artifact(row)
+        if art.tier_policy not in _COLD_PACK_POLICIES:
+            continue
+        if not _hot_artifact_path(store, art.rel_path).is_file():
+            return False
+    return True
 
 
 def _parse_ended_at(value: str) -> datetime:
@@ -44,16 +57,15 @@ def gc_hot_traces(
 
     gced: list[str] = []
     for trace_id in candidates:
+        if not _promote_artifacts_ready(store, trace_id):
+            continue
         rel_archive = f"traces/archive/{trace_id}.bundle"
         abs_archive = store._root / rel_archive
         write_bundle(
             store,
             trace_id,
             abs_archive,
-            include_policies={
-                TierPolicy.PROMOTE_TO_COLD,
-                TierPolicy.SUMMARIZE_ON_COLD,
-            },
+            include_policies=set(_COLD_PACK_POLICIES),
         )
         store.set_tier(trace_id, "cold", archive_path=rel_archive)
         # Drop all hot files; promote_to_cold live in the bundle, hot_only are gone.
