@@ -204,6 +204,15 @@ class TraceRecorder:
             self._partial = True
             logger.exception("analysis trace end_span failed trace=%s span=%s", self._trace_id, span_id)
 
+    def _remember_artifact_ref(self, span_id: str, artifact_id: str) -> None:
+        if not span_id or not artifact_id:
+            return
+        span = self._spans.get(span_id)
+        if span is None:
+            return
+        if artifact_id not in span.artifact_refs:
+            span.artifact_refs.append(artifact_id)
+
     def put_json_artifact(
         self,
         span_id: str,
@@ -222,6 +231,7 @@ class TraceRecorder:
                 span_id=span_id or None,
                 max_bytes=self._max_artifact_bytes,
             )
+            self._remember_artifact_ref(span_id, record.artifact_id)
             return record.artifact_id
         except Exception:
             self._partial = True
@@ -249,6 +259,7 @@ class TraceRecorder:
                 span_id=span_id or None,
                 max_bytes=self._max_artifact_bytes,
             )
+            self._remember_artifact_ref(span_id, record.artifact_id)
             return record.artifact_id
         except Exception:
             self._partial = True

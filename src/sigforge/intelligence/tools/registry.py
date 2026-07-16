@@ -1,8 +1,14 @@
 from __future__ import annotations
 
+import logging
 from typing import Any
 
+from sigforge.core.observability.analysis_trace.context import get_recorder
+from sigforge.core.observability.analysis_trace.models import SpanKind
+from sigforge.core.observability.analysis_trace.recorder import NullRecorder
 from sigforge.intelligence.tools.types import AuthLevel, ToolContext, ToolDef, ToolResult
+
+logger = logging.getLogger(__name__)
 
 
 def _validate_input(schema: dict[str, Any], args: dict[str, Any]) -> str | None:
@@ -52,7 +58,34 @@ class ToolRegistry:
         if validation_error is not None:
             return ToolResult(ok=False, error=validation_error)
 
+        rec = get_recorder()
+        capture = (
+            not isinstance(rec, NullRecorder)
+            and getattr(rec, "_capture_tool", True)
+        )
+        span_id = ""
+        if capture:
+            try:
+                span_id = rec.start_span(SpanKind.TOOL, name)
+            except Exception:
+                logger.exception("analysis trace tool start_span failed")
+                span_id = ""
+
         try:
-            return await tool.handler(args, ctx)
+            result = await tool.handler(args, ctx)
         except Exception as exc:  # noqa: BLE001
-            return ToolResult(ok=False, error=str(exc))
+            result = ToolResult(ok=False, error=str(exc))
+
+        if capture and span_id:
+            try:
+                payload: dict[str, Any] = {"args": args, "ok": result.ok}
+                if result.ok:
+                    payload["data"] = result.data
+                else:
+                    payload["error"] = result.error
+                rec.put_json_artifact(span_id, payload)
+                rec.end_span(span_id, status="ok" if result.ok else "error")
+            except Exception:
+                logger.exception("analysis trace tool record failed")
+
+        return result
