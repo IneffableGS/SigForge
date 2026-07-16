@@ -593,6 +593,29 @@ class VolumePingSettings(BaseModel):
     min_pings_red: int = Field(default=5, ge=1, le=60)
 
 
+class AnalysisTraceCaptureSettings(BaseModel):
+    llm_full_text: bool = True
+    tool_io: bool = True
+    calc_steps: bool = True
+
+
+class AnalysisTraceLimitsSettings(BaseModel):
+    max_artifact_bytes: int = Field(default=2_000_000, ge=1024)
+    max_calc_steps_per_span: int = Field(default=200, ge=1)
+
+
+class AnalysisTraceSettings(BaseModel):
+    enabled: bool = True
+    hot_retention_days: int = Field(default=14, ge=1)
+    data_root: str = "data"
+    capture: AnalysisTraceCaptureSettings = Field(default_factory=AnalysisTraceCaptureSettings)
+    limits: AnalysisTraceLimitsSettings = Field(default_factory=AnalysisTraceLimitsSettings)
+
+
+class ObservabilitySettings(BaseModel):
+    analysis_trace: AnalysisTraceSettings = Field(default_factory=AnalysisTraceSettings)
+
+
 class FactorLabSettings(BaseModel):
     db_path: str = "factor_panel.db"
     default_timeframe: str = "1h"
@@ -649,6 +672,7 @@ class SigForgeSettings(BaseModel):
     news_search: NewsSearchSettings = Field(default_factory=NewsSearchSettings)
     llm: LLMSettings = Field(default_factory=LLMSettings)
     social: SocialSettings = Field(default_factory=SocialSettings)
+    observability: ObservabilitySettings = Field(default_factory=ObservabilitySettings)
 
 
 class EnvSettings(BaseSettings):

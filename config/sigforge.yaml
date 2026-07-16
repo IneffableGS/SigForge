@@ -362,3 +362,16 @@ factor_lab:
 analysis:
   default_profile: universe_momentum
   # profiles: watch_fast | single_deep | live_credible（实盘前验证/trade 默认）
+
+observability:
+  analysis_trace:
+    enabled: true
+    hot_retention_days: 14
+    data_root: data
+    capture:
+      llm_full_text: true
+      tool_io: true
+      calc_steps: true
+    limits:
+      max_artifact_bytes: 2000000
+      max_calc_steps_per_span: 200
