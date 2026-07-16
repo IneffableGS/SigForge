@@ -176,3 +176,28 @@ def test_trace_gc_dry_run(tmp_path: Path, monkeypatch, capsys):
     # freshly ended trace is within retention; dry-run must not mutate tier
     store = AnalysisTraceStore(root)
     assert store.get_trace(tid).storage_tier == "hot"
+
+
+def test_trace_replay_export_missing_cold_bundle(tmp_path: Path, monkeypatch, capsys):
+    """Cold tier with missing archive → clear CLI error, not a traceback."""
+    root = tmp_path / "data"
+    tid = _seed_store(root)
+    store = AnalysisTraceStore(root)
+    store.set_tier(tid, "cold", archive_path="traces/archive/missing.bundle")
+    _patch_data_root(monkeypatch, root)
+
+    # show can still summarize metadata / span tree without hydrating
+    assert main(["trace", "show", tid]) == 0
+    show_out = capsys.readouterr().out
+    assert tid in show_out or "cold" in show_out
+
+    assert main(["trace", "replay", tid]) == 1
+    replay_cap = capsys.readouterr()
+    assert "error" in (replay_cap.err + replay_cap.out).lower()
+    assert "cold bundle" in (replay_cap.err + replay_cap.out).lower()
+
+    dest = tmp_path / "export-missing"
+    assert main(["trace", "export", tid, "-o", str(dest)]) == 1
+    export_cap = capsys.readouterr()
+    assert "error" in (export_cap.err + export_cap.out).lower()
+    assert "cold bundle" in (export_cap.err + export_cap.out).lower()

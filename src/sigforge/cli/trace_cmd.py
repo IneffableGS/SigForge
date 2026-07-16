@@ -4,18 +4,24 @@ from __future__ import annotations
 
 import argparse
 import json
+import sys
 from datetime import datetime
 from pathlib import Path
 from typing import Any
 
 from sigforge.core.config.settings import load_sigforge_settings
-from sigforge.core.observability.analysis_trace.export import export_trace, read_artifact_bytes
+from sigforge.core.observability.analysis_trace.export import (
+    ColdBundleIncompleteError,
+    export_trace,
+    read_artifact_bytes,
+)
 from sigforge.core.observability.analysis_trace.gc import gc_hot_traces
 from sigforge.core.observability.analysis_trace.models import AnalysisTraceRecord, SpanRecord
 from sigforge.core.observability.analysis_trace.replay import replay_trace
 from sigforge.core.observability.analysis_trace.store import AnalysisTraceStore
 
 _PREVIEW_CHARS = 500
+_TRACE_LOAD_ERRORS = (KeyError, FileNotFoundError, ColdBundleIncompleteError)
 
 
 def _store() -> AnalysisTraceStore:
@@ -193,8 +199,8 @@ def cmd_export(args: argparse.Namespace) -> int:
     dest = Path(args.output) if args.output else Path(f"trace-export-{args.trace_id}")
     try:
         out = export_trace(store, args.trace_id, dest)
-    except KeyError as exc:
-        print(f"error: {exc}", flush=True)
+    except _TRACE_LOAD_ERRORS as exc:
+        print(f"error: {exc}", file=sys.stderr, flush=True)
         return 1
     print(str(out))
     return 0
@@ -221,8 +227,8 @@ def cmd_replay(args: argparse.Namespace) -> int:
     store = _store()
     try:
         events = replay_trace(store, args.trace_id)
-    except KeyError as exc:
-        print(f"error: {exc}", flush=True)
+    except _TRACE_LOAD_ERRORS as exc:
+        print(f"error: {exc}", file=sys.stderr, flush=True)
         return 1
 
     fmt = args.format or "json"
