@@ -28,6 +28,8 @@ from sigforge.layer1_data.topics import make_topic, topic_to_query
 if TYPE_CHECKING:
     from sigforge.core.event_bus.protocol import EventBus
 
+_TRACE_OHLCV_BARS = 64
+
 logger = logging.getLogger(__name__)
 
 
@@ -170,6 +172,38 @@ class MarketDataHub:
             )
 
     async def get_snapshot(
+        self,
+        query: SnapshotQuery,
+        *,
+        trace_id: str | None = None,
+        publish: bool = True,
+        require_min_bars: int | None = None,
+    ) -> MarketSnapshot:
+        from sigforge.core.observability.analysis_trace.context import get_recorder
+        from sigforge.core.observability.analysis_trace.models import SpanKind
+
+        rec = get_recorder()
+        span_id = rec.start_span(SpanKind.LAYER, "l1")
+        try:
+            snapshot = await self._build_snapshot(
+                query,
+                trace_id=trace_id,
+                publish=publish,
+                require_min_bars=require_min_bars,
+            )
+            if span_id:
+                bars_kept = _record_l1_snapshot_trace(rec, span_id, snapshot)
+                rec.end_span(span_id, status="ok", attrs={"bars_kept": bars_kept})
+            return snapshot
+        except Exception:
+            if span_id:
+                try:
+                    rec.end_span(span_id, status="error")
+                except Exception:
+                    pass
+            raise
+
+    async def _build_snapshot(
         self,
         query: SnapshotQuery,
         *,
@@ -379,3 +413,42 @@ class MarketDataHub:
             return await self.fetch_kind(query)
         except Exception as exc:
             return None, {"error": str(exc), "source": query.kind.value}
+
+
+def _record_l1_snapshot_trace(rec, span_id: str, snapshot: MarketSnapshot) -> int:
+    """Emit degrade children + truncated snapshot artifact. Returns bars_kept."""
+    from sigforge.core.observability.analysis_trace.models import SpanKind
+
+    sources = (snapshot.metadata or {}).get("sources") or {}
+    for key, meta in sources.items():
+        if not isinstance(meta, dict):
+            continue
+        if not (meta.get("degraded") or meta.get("fallback_errors")):
+            continue
+        deg_id = rec.start_span(
+            SpanKind.DEGRADE,
+            f"degrade:{key}",
+            parent_span_id=span_id,
+            attrs={
+                "source_key": key,
+                "source": meta.get("source"),
+                "primary_source": meta.get("primary_source"),
+            },
+        )
+        if deg_id:
+            rec.end_span(
+                deg_id,
+                status="ok",
+                attrs={
+                    "degraded": bool(meta.get("degraded")),
+                    "fallback_errors": meta.get("fallback_errors") or [],
+                },
+            )
+
+    payload = snapshot.model_dump(mode="json")
+    ohlcv = payload.get("ohlcv") or []
+    bars_kept = min(len(ohlcv), _TRACE_OHLCV_BARS)
+    if len(ohlcv) > bars_kept:
+        payload["ohlcv"] = ohlcv[-bars_kept:]
+    rec.put_json_artifact(span_id, payload)
+    return bars_kept

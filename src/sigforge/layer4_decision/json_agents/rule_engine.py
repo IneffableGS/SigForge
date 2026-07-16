@@ -437,6 +437,59 @@ def _run_onchain_flow(
     return score, evidence, meta
 
 
+def _rule_calc_steps(
+    definition_id: str,
+    score: float,
+    metadata: dict[str, Any],
+) -> list[dict[str, Any]]:
+    steps: list[dict[str, Any]] = []
+    indicators = metadata.get("indicators") or {}
+    if definition_id == "trend_follower":
+        ma20 = indicators.get("ma20")
+        ma50 = indicators.get("ma50")
+        ma_signal = 0.0
+        if ma20 is not None and ma50 is not None:
+            if ma20 > ma50:
+                ma_signal = 1.0
+            elif ma20 < ma50:
+                ma_signal = -1.0
+        steps.append({"op": "ma_signal", "value": ma_signal})
+        rsi_value = indicators.get("rsi")
+        rsi_signal = 0.0
+        if rsi_value is not None:
+            if rsi_value < 35:
+                rsi_signal = 1.0
+            elif rsi_value > 65:
+                rsi_signal = -1.0
+        steps.append({"op": "rsi_signal", "value": rsi_signal})
+    for op, value in (metadata.get("components") or {}).items():
+        steps.append({"op": op, "value": value})
+    steps.append({"op": "score", "value": score})
+    return steps
+
+
+def _record_rule_calc(definition_id: str, score: float, metadata: dict[str, Any]) -> None:
+    from sigforge.core.observability.analysis_trace.context import get_recorder
+    from sigforge.core.observability.analysis_trace.models import SpanKind
+    from sigforge.core.observability.analysis_trace.recorder import NullRecorder
+
+    rec = get_recorder()
+    if isinstance(rec, NullRecorder) or not getattr(rec, "_capture_calc", True):
+        return
+    calc_id = rec.start_span(SpanKind.CALC, f"rule:{definition_id}")
+    if not calc_id:
+        return
+    try:
+        steps = _rule_calc_steps(definition_id, score, metadata)
+        rec.record_calc_steps(calc_id, steps)
+        rec.end_span(calc_id, status="ok")
+    except Exception:
+        try:
+            rec.end_span(calc_id, status="error")
+        except Exception:
+            pass
+
+
 async def run(
     definition: AgentDefinition,
     ctx: ToolContext,
@@ -462,6 +515,8 @@ async def run(
     bias, confidence = _score_to_bias(score)
     if not evidence:
         evidence = ["rule signals unavailable"]
+
+    _record_rule_calc(definition.id, score, metadata)
 
     metadata["engine"] = "rule"
     metadata["tool_trace"] = tool_trace

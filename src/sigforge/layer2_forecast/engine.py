@@ -45,52 +45,98 @@ class ForecastEngine:
         trace_id: str | None = None,
         publish: bool = True,
     ) -> Forecast:
-        started = time.perf_counter()
-        selected = models or list(self._models.keys())
-        if not selected:
-            raise ValueError("No forecast models registered")
+        from sigforge.core.observability.analysis_trace.context import get_recorder
+        from sigforge.core.observability.analysis_trace.models import SpanKind
 
-        raws: list[RawForecast] = []
-        model_health: dict[str, str] = {}
-        for model_id in selected:
-            model = self._models.get(model_id)
-            if model is None:
-                continue
-            raw = await model.predict(snapshot, horizon)
-            if raw.details.get("fallback"):
-                model_health[model_id] = "fallback"
-            elif raw.details.get("reason") == "no_artifact":
-                model_health[model_id] = "missing_artifact"
-            else:
-                model_health[model_id] = "ok"
-            raws.append(raw)
+        rec = get_recorder()
+        span_id = rec.start_span(SpanKind.LAYER, "l2")
+        status = "ok"
+        try:
+            started = time.perf_counter()
+            selected = models or list(self._models.keys())
+            if not selected:
+                raise ValueError("No forecast models registered")
 
-        raws = self._filter_raws(raws)
-        if len(raws) < self._min_models:
-            raise ValueError("Insufficient forecast models after filtering")
+            raws: list[RawForecast] = []
+            model_health: dict[str, str] = {}
+            for model_id in selected:
+                model = self._models.get(model_id)
+                if model is None:
+                    continue
+                raw = await model.predict(snapshot, horizon)
+                if raw.details.get("fallback"):
+                    model_health[model_id] = "fallback"
+                elif raw.details.get("reason") == "no_artifact":
+                    model_health[model_id] = "missing_artifact"
+                else:
+                    model_health[model_id] = "ok"
+                raws.append(raw)
 
-        merged = self._ensemble(raws, symbol, model_health)
-        trace = trace_id or new_trace_id()
-        elapsed_ms = (time.perf_counter() - started) * 1000
+            raws = self._filter_raws(raws)
+            if len(raws) < self._min_models:
+                raise ValueError("Insufficient forecast models after filtering")
 
-        if self._metrics is not None:
-            self._metrics.observe("forecast_latency_ms", elapsed_ms, {"symbol": symbol.replace("/", "_")})
-            for mid, status in model_health.items():
-                self._metrics.inc("forecast_model_runs", {"model": mid, "status": status})
-            if any(s == "fallback" for s in model_health.values()):
-                self._metrics.inc("forecast_fallback_total", {"symbol": symbol.replace("/", "_")})
+            merged = self._ensemble(raws, symbol, model_health)
+            if span_id:
+                self._record_ensemble_calc(rec, span_id, raws, merged)
 
-        if publish and self._bus is not None:
-            await self._bus.publish(
-                Event(
-                    event_type=EventType.FORECAST,
-                    trace_id=trace,
-                    source="layer2_forecast.engine",
-                    payload=merged.model_dump(mode="json"),
+            trace = trace_id or new_trace_id()
+            elapsed_ms = (time.perf_counter() - started) * 1000
+
+            if self._metrics is not None:
+                self._metrics.observe("forecast_latency_ms", elapsed_ms, {"symbol": symbol.replace("/", "_")})
+                for mid, health in model_health.items():
+                    self._metrics.inc("forecast_model_runs", {"model": mid, "status": health})
+                if any(s == "fallback" for s in model_health.values()):
+                    self._metrics.inc("forecast_fallback_total", {"symbol": symbol.replace("/", "_")})
+
+            if publish and self._bus is not None:
+                await self._bus.publish(
+                    Event(
+                        event_type=EventType.FORECAST,
+                        trace_id=trace,
+                        source="layer2_forecast.engine",
+                        payload=merged.model_dump(mode="json"),
+                    )
                 )
-            )
 
-        return merged
+            return merged
+        except Exception:
+            status = "error"
+            raise
+        finally:
+            if span_id:
+                try:
+                    rec.end_span(span_id, status=status)
+                except Exception:
+                    pass
+
+    def _record_ensemble_calc(self, rec, parent_span_id: str, raws: list[RawForecast], merged: Forecast) -> None:
+        from sigforge.core.observability.analysis_trace.models import SpanKind
+
+        calc_id = rec.start_span(SpanKind.CALC, "ensemble", parent_span_id=parent_span_id)
+        if not calc_id:
+            return
+        steps: list[dict] = []
+        for raw in raws:
+            weight = self._weight_for(raw)
+            steps.append(
+                {
+                    "op": "model_weight",
+                    "model_id": raw.model_id,
+                    "weight": weight,
+                    "forecast_return": raw.forecast_return,
+                }
+            )
+        steps.append({"op": "merged_return", "value": merged.forecast_return})
+        try:
+            rec.record_calc_steps(calc_id, steps)
+            rec.end_span(calc_id, status="ok")
+        except Exception:
+            try:
+                rec.end_span(calc_id, status="error")
+            except Exception:
+                pass
 
     def _filter_raws(self, raws: list[RawForecast]) -> list[RawForecast]:
         if not self._drop_fallback_duplicates:

@@ -764,209 +764,258 @@ class AnalyzeService:
 
         trace = trace_id or new_trace_id()
         from sigforge.application.live_credible import LIVE_CREDIBLE_PROFILE, require_live_preflight
+        from sigforge.core.observability.analysis_trace.context import bind_recorder, reset_recorder
+        from sigforge.core.observability.analysis_trace.recorder import NullRecorder, TraceRecorder
+        from sigforge.core.observability.analysis_trace.store import AnalysisTraceStore
 
         # live-preflight is a live/testnet readiness gate (API keys, layer_health).
         # Paper / static harness disables layer_health and often has no LLM key — skip there.
         if profile == LIVE_CREDIBLE_PROFILE and self._app.mode != "paper":
             require_live_preflight(self._app, symbol, profile=profile)
-        from sigforge.application.decision_pipeline import (
-            prepare_snapshot,
-            run_alpha_gate,
-            run_council,
-            run_forecast,
-            run_research,
-            run_scenario,
-        )
 
-        snapshot, horizon, runtime_ctx = await prepare_snapshot(
-            self._app,
-            symbol,
-            timeframe=timeframe,
-            profile=profile,
-            trace_id=trace,
-            progress=progress,
-            horizon=horizon,
-            data_gate_path=data_gate_path,
-        )
-        runtime = runtime_ctx.flags
-        lh_cfg = runtime_ctx.lh_cfg
-        layer_checks = runtime_ctx.layer_checks
+        cfg = getattr(self._app.settings, "observability", None) if self._app.settings else None
+        at = cfg.analysis_trace if cfg else None
+        token = None
+        rec: TraceRecorder | NullRecorder = NullRecorder()
+        if at and at.enabled:
+            try:
+                store = AnalysisTraceStore(Path(at.data_root))
+                store.start_trace(trace, symbol=symbol, profile=profile or "")
+                rec = TraceRecorder(
+                    store,
+                    trace,
+                    capture_llm=at.capture.llm_full_text,
+                    capture_tool=at.capture.tool_io,
+                    capture_calc=at.capture.calc_steps,
+                    max_artifact_bytes=at.limits.max_artifact_bytes,
+                    max_calc_steps=at.limits.max_calc_steps_per_span,
+                )
+                token = bind_recorder(rec)
+            except Exception:
+                logger.exception("analysis trace bind failed trace=%s", trace)
+                rec = NullRecorder()
+                token = None
 
-        forecast, regime_hint = await run_forecast(
-            self._app,
-            symbol,
-            snapshot,
-            horizon=horizon,
-            trace_id=trace,
-            profile=profile,
-            runtime=runtime,
-            lh_cfg=lh_cfg,
-            layer_checks=layer_checks,
-            progress=progress,
-        )
-
-        scenario = await run_scenario(
-            self._app,
-            symbol,
-            snapshot,
-            profile=profile,
-            lh_cfg=lh_cfg,
-            layer_checks=layer_checks,
-            progress=progress,
-        )
-
-        research = await run_research(
-            self._app,
-            symbol,
-            snapshot,
-            trace_id=trace,
-            lh_cfg=lh_cfg,
-            layer_checks=layer_checks,
-            progress=progress,
-        )
-
-        state, intent = await run_council(
-            self._app,
-            symbol,
-            snapshot,
-            forecast,
-            research,
-            scenario,
-            trace_id=trace,
-            has_position=has_position,
-            position_side=position_side,
-            publish=True,
-            publish_intent=self._app.intent_handler is None,
-            runtime=runtime,
-            progress=progress,
-        )
-        decision = state.get("decision")
-
-        data_gate_meta = snapshot.metadata.get("data_gate")
-        if intent is not None and data_gate_meta:
-            from sigforge.application.data_gate import OpenDataVerdict, apply_verdict_to_intent
-
-            intent = apply_verdict_to_intent(
-                intent,
-                OpenDataVerdict.model_validate(data_gate_meta),
+        decision_summary: dict = {}
+        finalize_status = "ok"
+        try:
+            from sigforge.application.decision_pipeline import (
+                prepare_snapshot,
+                run_alpha_gate,
+                run_council,
+                run_forecast,
+                run_research,
+                run_scenario,
             )
 
-        if intent is not None and self._app.intent_handler is not None:
-            gate_result = run_alpha_gate(
+            snapshot, horizon, runtime_ctx = await prepare_snapshot(
                 self._app,
                 symbol,
-                forecast,
-                state,
+                timeframe=timeframe,
                 profile=profile,
+                trace_id=trace,
+                progress=progress,
+                horizon=horizon,
+                data_gate_path=data_gate_path,
             )
-            if gate_result.allowed:
-                if self._app.pipeline is not None:
-                    self._app.pipeline.expected_edge_bps = gate_result.expected_edge_bps
-                block_key, block_reason = await self._publish_trade_intent(
-                    trace,
+            runtime = runtime_ctx.flags
+            lh_cfg = runtime_ctx.lh_cfg
+            layer_checks = runtime_ctx.layer_checks
+
+            forecast, regime_hint = await run_forecast(
+                self._app,
+                symbol,
+                snapshot,
+                horizon=horizon,
+                trace_id=trace,
+                profile=profile,
+                runtime=runtime,
+                lh_cfg=lh_cfg,
+                layer_checks=layer_checks,
+                progress=progress,
+            )
+
+            scenario = await run_scenario(
+                self._app,
+                symbol,
+                snapshot,
+                profile=profile,
+                lh_cfg=lh_cfg,
+                layer_checks=layer_checks,
+                progress=progress,
+            )
+
+            research = await run_research(
+                self._app,
+                symbol,
+                snapshot,
+                trace_id=trace,
+                lh_cfg=lh_cfg,
+                layer_checks=layer_checks,
+                progress=progress,
+            )
+
+            state, intent = await run_council(
+                self._app,
+                symbol,
+                snapshot,
+                forecast,
+                research,
+                scenario,
+                trace_id=trace,
+                has_position=has_position,
+                position_side=position_side,
+                publish=True,
+                publish_intent=self._app.intent_handler is None,
+                runtime=runtime,
+                progress=progress,
+            )
+            decision = state.get("decision")
+
+            data_gate_meta = snapshot.metadata.get("data_gate")
+            if intent is not None and data_gate_meta:
+                from sigforge.application.data_gate import OpenDataVerdict, apply_verdict_to_intent
+
+                intent = apply_verdict_to_intent(
                     intent,
-                    data_gate=data_gate_meta,
+                    OpenDataVerdict.model_validate(data_gate_meta),
                 )
-                if block_reason and block_key:
-                    state[block_key] = block_reason
-            elif self._app.evaluation_ledger is not None:
+
+            if intent is not None and self._app.intent_handler is not None:
+                gate_result = run_alpha_gate(
+                    self._app,
+                    symbol,
+                    forecast,
+                    state,
+                    profile=profile,
+                )
+                if gate_result.allowed:
+                    if self._app.pipeline is not None:
+                        self._app.pipeline.expected_edge_bps = gate_result.expected_edge_bps
+                    block_key, block_reason = await self._publish_trade_intent(
+                        trace,
+                        intent,
+                        data_gate=data_gate_meta,
+                    )
+                    if block_reason and block_key:
+                        state[block_key] = block_reason
+                elif self._app.evaluation_ledger is not None:
+                    regime = state.get("regime", regime_hint)
+                    self._app.evaluation_ledger.append(
+                        trace_id=trace,
+                        symbol=symbol,
+                        kind="signal_alpha",
+                        regime=regime,
+                        payload={
+                            "status": "rejected",
+                            "reason": gate_result.reason,
+                            "expected_edge_bps": gate_result.expected_edge_bps,
+                        },
+                    )
+
+            layer_health_report = None
+            if lh_cfg and lh_cfg.enabled:
+                from sigforge.application.layer_health import (
+                    check_l6_memory_recall,
+                    require_healthy,
+                )
+
+                reasoning = state.get("reasoning_chain") or []
+                layer_checks.append(check_l6_memory_recall(reasoning, lh_cfg))
+                layer_health_report = require_healthy(layer_checks, lh_cfg)
+                snapshot.metadata["layer_health"] = layer_health_report.model_dump(mode="json")
+
+            _step("生成报告 …")
+            report = ReportBuilder.build(trace_id=trace, state=state, intent=intent)
+            _step("分析完成")
+            if self._app.signal_store and snapshot.ohlcv:
+                votes = {
+                    r.agent_id: {"bias": r.bias, "confidence": r.confidence}
+                    for r in state.get("analyst_reports") or []
+                }
+                self._app.signal_store.record(
+                    trace_id=trace,
+                    symbol=symbol,
+                    regime=state.get("regime", ""),
+                    bias=report.core_conclusion.bias,
+                    confidence=report.core_conclusion.confidence,
+                    price_at_signal=snapshot.ohlcv[-1].close,
+                    agent_votes=votes,
+                    horizon_bars=horizon,
+                )
+            if self._app.forecast_store and snapshot.ohlcv:
+                self._app.forecast_store.record(
+                    trace_id=trace,
+                    symbol=symbol,
+                    horizon=forecast.horizon,
+                    trend=forecast.trend,
+                    forecast_return=forecast.forecast_return,
+                    confidence=forecast.confidence,
+                    price_at_forecast=snapshot.ohlcv[-1].close,
+                    direction_prob=forecast.direction_prob,
+                    models_used=forecast.model_health,
+                )
+            if self._app.evaluation_ledger:
                 regime = state.get("regime", regime_hint)
                 self._app.evaluation_ledger.append(
                     trace_id=trace,
                     symbol=symbol,
-                    kind="signal_alpha",
+                    kind="forecast",
                     regime=regime,
                     payload={
-                        "status": "rejected",
-                        "reason": gate_result.reason,
-                        "expected_edge_bps": gate_result.expected_edge_bps,
+                        "trend": forecast.trend,
+                        "forecast_return": forecast.forecast_return,
+                        "direction_prob": forecast.direction_prob,
+                        "models": forecast.model_health,
+                    },
+                )
+                self._app.evaluation_ledger.append(
+                    trace_id=trace,
+                    symbol=symbol,
+                    kind="signal",
+                    regime=regime,
+                    payload={
+                        "bias": report.core_conclusion.bias,
+                        "confidence": report.core_conclusion.confidence,
                     },
                 )
 
-        layer_health_report = None
-        if lh_cfg and lh_cfg.enabled:
-            from sigforge.application.layer_health import (
-                build_report,
-                check_l6_memory_recall,
-                require_healthy,
-            )
-
+            events = await self._app.bus.replay(trace)
+            decision = state.get("decision")
             reasoning = state.get("reasoning_chain") or []
-            layer_checks.append(check_l6_memory_recall(reasoning, lh_cfg))
-            layer_health_report = require_healthy(layer_checks, lh_cfg)
-            snapshot.metadata["layer_health"] = layer_health_report.model_dump(mode="json")
 
-        _step("生成报告 …")
-        report = ReportBuilder.build(trace_id=trace, state=state, intent=intent)
-        _step("分析完成")
-        if self._app.signal_store and snapshot.ohlcv:
-            votes = {
-                r.agent_id: {"bias": r.bias, "confidence": r.confidence}
-                for r in state.get("analyst_reports") or []
+            intent_type = None
+            if intent is not None:
+                raw_type = getattr(intent, "intent_type", None)
+                intent_type = getattr(raw_type, "value", raw_type)
+            decision_summary = {
+                "action": getattr(decision, "action", None) if decision else None,
+                "regime": state.get("regime"),
+                "intent_type": intent_type,
             }
-            self._app.signal_store.record(
+
+            return AnalyzeResult(
                 trace_id=trace,
                 symbol=symbol,
+                snapshot=snapshot,
+                forecast=forecast,
+                research=research,
+                decision=decision,
+                intent=intent,
                 regime=state.get("regime", ""),
-                bias=report.core_conclusion.bias,
-                confidence=report.core_conclusion.confidence,
-                price_at_signal=snapshot.ohlcv[-1].close,
-                agent_votes=votes,
-                horizon_bars=horizon,
+                reasoning_steps=len(reasoning),
+                event_count=len(events),
+                report=report,
+                state=state,
+                layer_health=layer_health_report,
             )
-        if self._app.forecast_store and snapshot.ohlcv:
-            self._app.forecast_store.record(
-                trace_id=trace,
-                symbol=symbol,
-                horizon=forecast.horizon,
-                trend=forecast.trend,
-                forecast_return=forecast.forecast_return,
-                confidence=forecast.confidence,
-                price_at_forecast=snapshot.ohlcv[-1].close,
-                direction_prob=forecast.direction_prob,
-                models_used=forecast.model_health,
-            )
-        if self._app.evaluation_ledger:
-            regime = state.get("regime", regime_hint)
-            self._app.evaluation_ledger.append(
-                trace_id=trace,
-                symbol=symbol,
-                kind="forecast",
-                regime=regime,
-                payload={
-                    "trend": forecast.trend,
-                    "forecast_return": forecast.forecast_return,
-                    "direction_prob": forecast.direction_prob,
-                    "models": forecast.model_health,
-                },
-            )
-            self._app.evaluation_ledger.append(
-                trace_id=trace,
-                symbol=symbol,
-                kind="signal",
-                regime=regime,
-                payload={
-                    "bias": report.core_conclusion.bias,
-                    "confidence": report.core_conclusion.confidence,
-                },
-            )
-
-        events = await self._app.bus.replay(trace)
-        decision = state.get("decision")
-        reasoning = state.get("reasoning_chain") or []
-
-        return AnalyzeResult(
-            trace_id=trace,
-            symbol=symbol,
-            snapshot=snapshot,
-            forecast=forecast,
-            research=research,
-            decision=decision,
-            intent=intent,
-            regime=state.get("regime", ""),
-            reasoning_steps=len(reasoning),
-            event_count=len(events),
-            report=report,
-            state=state,
-            layer_health=layer_health_report,
-        )
+        except Exception:
+            finalize_status = "error"
+            raise
+        finally:
+            try:
+                rec.finalize(status=finalize_status, decision_summary=decision_summary)
+            except Exception:
+                pass
+            if token is not None:
+                reset_recorder(token)
