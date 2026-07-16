@@ -100,6 +100,16 @@ def print_analyze_result(result, mode: str) -> None:
     print(f"regime={result.regime} events={result.event_count} steps={result.reasoning_steps}")
     if result.decision:
         print(f"decision={result.decision.action} confidence={result.decision.confidence:.2f}")
+        if result.decision.rationale:
+            print(f"rationale={result.decision.rationale}")
+    dg = None
+    if result.snapshot is not None and isinstance(getattr(result.snapshot, "metadata", None), dict):
+        dg = result.snapshot.metadata.get("data_gate")
+    if isinstance(dg, dict) and dg.get("verdict"):
+        print(
+            f"data_gate={dg.get('verdict')} reasons={dg.get('reasons') or []} "
+            f"ohlcv_core={dg.get('core_score')} context={dg.get('context_score')}"
+        )
     if result.intent:
         print("intent={} (analysis only — use `sig-forge trade` to execute)".format(
             result.intent.intent_type.value
@@ -108,13 +118,18 @@ def print_analyze_result(result, mode: str) -> None:
 
 def print_trade_result(result, as_json: bool, mode: str) -> None:
     if as_json:
+        dg = None
+        if result.snapshot is not None and isinstance(getattr(result.snapshot, "metadata", None), dict):
+            dg = result.snapshot.metadata.get("data_gate")
         payload = {
             "mode": mode,
             "trace_id": result.trace_id,
             "symbol": result.symbol,
             "regime": result.regime,
             "decision_action": result.decision.action if result.decision else None,
+            "decision_rationale": result.decision.rationale if result.decision else None,
             "intent_type": result.intent.intent_type.value if result.intent else None,
+            "data_gate": dg,
             "message": result.message,
             "event_count": result.event_count,
             "reasoning_steps": result.reasoning_steps,

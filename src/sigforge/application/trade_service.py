@@ -76,7 +76,22 @@ class TradeService:
         message = ""
 
         if intent is None:
-            message = "无交易意图，未提交 L5"
+            rationale = ""
+            if result.decision is not None:
+                rationale = (result.decision.rationale or "").strip()
+            dg = None
+            if result.snapshot is not None and isinstance(result.snapshot.metadata, dict):
+                dg = result.snapshot.metadata.get("data_gate")
+            parts = ["无交易意图，未提交 L5"]
+            if result.decision is not None:
+                parts.append(f"decision={result.decision.action}")
+            if rationale:
+                parts.append(f"reason={rationale}")
+            if isinstance(dg, dict) and dg.get("verdict") and dg.get("verdict") != "allow":
+                parts.append(
+                    f"data_gate={dg.get('verdict')} reasons={dg.get('reasons') or []}"
+                )
+            message = " | ".join(parts)
             return _as_trade_result(result, message=message)
 
         if dry_run:

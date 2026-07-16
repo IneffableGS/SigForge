@@ -135,7 +135,16 @@ async def prepare_snapshot(
         require_healthy(layer_checks, lh_cfg)
         layer_checks.append(check_l6_memory_preflight(app.memory, lh_cfg))
         require_healthy(layer_checks, lh_cfg)
-        _step("L1/L6 健康检查通过")
+        dg = snapshot.metadata.get("data_gate") if isinstance(snapshot.metadata, dict) else None
+        if isinstance(dg, dict) and dg.get("verdict") and dg.get("verdict") != "allow":
+            reasons = dg.get("reasons") or []
+            _step(
+                f"L1 data_gate={dg.get('verdict')} reasons={reasons} "
+                f"(开仓仍受 gate 约束；平仓可继续)"
+            )
+            _step("L1/L6 健康检查通过（硬门槛）")
+        else:
+            _step("L1/L6 健康检查通过")
 
     return snapshot, horizon, SnapshotRuntime(
         flags=runtime_flags,
