@@ -1,7 +1,7 @@
 # Full Analysis Trace 设计（State-frozen 研究复现）
 
 **日期:** 2026-07-16  
-**状态:** 待实现  
+**状态:** 计划已就绪（见 `docs/superpowers/plans/2026-07-16-full-analysis-trace.md`）  
 **用户确认:** 方案 2（双层模型）；优先级 D>A>C；Replay=B；存储=C；入口 CLI>UI；数值过程=A+B  
 **前置:** 现有 `EventBus` + `SQLiteEventStore` + `GET /trace/{id}/replay`；`ChatClient` / `ToolRegistry`；L1–L4 编排  
 **非目标:** UI MVP、what-if 重跑、OTel、神经网络内部逐步状态、独立 Planning 子系统、胖 payload 写入 EventStore
@@ -239,4 +239,5 @@ observability:
 | 方案 2 双层模型 | 2026-07-16 |
 | 优先级 D>A>C；Replay B；存储 C；CLI>UI；数值 C | 2026-07-16 |
 | 设计 §1–§4 | 2026-07-16 |
-| 本文 spec | 待用户审阅文件后进入 implementation plan |
+| 本文 spec | 2026-07-16 用户确认 |
+| Implementation plan | 2026-07-16 已写入 |
