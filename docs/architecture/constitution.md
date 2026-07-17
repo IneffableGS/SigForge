@@ -39,7 +39,9 @@ SigForge 是 **AI Native 的加密量化操作系统**（Crypto Quant Operating 
 
 ## 5. 权威与修订
 
-裁决顺序：**Accepted ADR > Constitution / Language Pack > Blueprint > 旧 docs**
+裁决顺序：**Accepted ADR > Constitution / trade-intent-spine & execution-lifecycle > Language Pack > Blueprint > 旧 docs**
+
+Intent spine（`trade-intent-spine.md`）与 lifecycle 词典（`execution-lifecycle.md`）细化合同链与六段语义，细则以该两文档为准；冲突时仍以 Accepted ADR 为准。目标态链可在 Policy 与 OMS 之间显式引入 OrderCommand（见 spine §2），与 §3 一行式路径不矛盾。
 
 - 每年对照 ADR-0001 做 Identity Review
 - 出现身份漂移（对标 Plus、AI 直达下单等）时立即复审

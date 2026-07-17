@@ -2,7 +2,7 @@
 
 > **类型:** 合同脊柱规范  
 > **日期:** 2026-07-18  
-> **裁决:** Accepted ADR > 本规范 > Language Pack > Blueprint  
+> **裁决:** Accepted ADR > Constitution / trade-intent-spine & execution-lifecycle > Language Pack > Blueprint > 旧 docs  
 > **相关 ADR:** ADR-0003  
 > **代码对照:** `src/sigforge/contracts/intent.py`
 
@@ -53,7 +53,7 @@
 | dissent | 异议列表 | Supervisor/Builder | 审计 | |
 | thesis_summary | 论点摘要 | Supervisor/Builder | 审计 | |
 | leverage | 杠杆 | Supervisor/Builder | Policy/OMS | 默认 1 |
-| margin_mode | isolated/cross | Supervisor/Builder | Policy/OMS | |
+| margin_mode | isolated/cross | Supervisor/Builder | Policy/OMS | 默认 isolated |
 
 ## 6. 与 Order / Approval 的关系
 
@@ -68,5 +68,6 @@
 | 项目 | 说明 | 建议阶段 |
 |---|---|---|
 | OrderResult.success | 命名易混淆生命周期语义 | Phase 1 |
+| OrderCommand 独立合同 | 现状无独立代码合同；ExecutionPipeline 直接 TradeIntent → OrderResult；Phase 1 裁决是否物化 OrderCommand | Phase 1 |
 | Intent 统一撤回 API | 目标态；需确认是否缺失 | Phase 1 |
 | Workflow publish_intent | 与 Analyze 主路径关系 | ADR-0009 / Phase 2 |

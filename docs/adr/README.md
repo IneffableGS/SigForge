@@ -38,7 +38,7 @@
 
 ## 权威顺序
 
-Accepted ADR > Constitution / Language Pack > Blueprint > 旧 docs
+Accepted ADR > Constitution / trade-intent-spine & execution-lifecycle > Language Pack > Blueprint > 旧 docs
 
 Phase 0 发现文档与代码冲突时：登记差距，不偷偷改代码。
 

@@ -2,7 +2,7 @@
 
 > **类型:** 执行生命周期词典  
 > **日期:** 2026-07-18  
-> **裁决:** Accepted ADR > 本规范 > Language Pack > Blueprint  
+> **裁决:** Accepted ADR > Constitution / trade-intent-spine & execution-lifecycle > Language Pack > Blueprint > 旧 docs  
 > **相关 ADR:** ADR-0004
 
 ## 1. 目的
@@ -60,4 +60,5 @@
 | 项目 | 说明 | 阶段 |
 |---|---|---|
 | OrderResult.success | 单布尔无法表达六段 | Phase 1 |
+| OrderCommand 独立合同 | 现状无独立代码合同；ExecutionPipeline 直接 TradeIntent → OrderResult；Phase 1 裁决是否物化 OrderCommand | Phase 1 |
 | 样例审计叙述 | 任意纸面/实盘样例按六段讲述（E1.3） | Phase 1 |
