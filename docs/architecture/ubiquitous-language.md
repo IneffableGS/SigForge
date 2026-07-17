@@ -26,9 +26,11 @@
 | Position / PositionState | 持仓 | OMS 维护的持仓真相 | Agent 口头仓位 | OMS |
 | Outcome / Reflection | 结果/反思 | 进化面归因与反思产物 | 下单 success | Evolution |
 
+> 字段主权与创建/失效细则：`docs/architecture/trade-intent-spine.md`（ADR-0003）。
+
 ## 2. 执行生命周期分段（指针）
 
-完整反例集见后续 Lifecycle Glossary（WP-0.3）。此处冻结分段名：
+完整定义与反例集：`docs/architecture/execution-lifecycle.md`（WP-0.3 / ADR-0004）。此处保留分段名速查：
 
 | 段 | 含义 | 禁止 |
 |---|---|---|

@@ -1,8 +1,8 @@
 # WP-0.3 TradeIntent 脊柱与执行生命周期设计
 
 **日期:** 2026-07-18  
-**状态:** 已批准  
-**工作流:** Superpowers brainstorming → writing-plans（计划已写）→ 待执行  
+**状态:** 已落地  
+**工作流:** Superpowers brainstorming → writing-plans → 已执行  
 **输入:** `SigForge_Evolution_Roadmap.md` WP-0.3 / ADR-0003 / ADR-0004；`docs/architecture/constitution.md`；`docs/architecture/ubiquitous-language.md`；`src/sigforge/contracts/intent.py`  
 **用户确认:** 范围 B + 文档拆分 A + 字段策略 A（对照 intent.py）+ 落地结构方案 1
 
