@@ -1,8 +1,8 @@
 # Phase 0 最小治理闭环设计
 
 **日期:** 2026-07-17  
-**状态:** 已批准  
-**工作流:** Superpowers brainstorming → writing-plans（计划已写）→ 待执行  
+**状态:** 已落地  
+**工作流:** Superpowers brainstorming → writing-plans → 已执行完毕  
 **输入:** `SigForge_Evolution_Roadmap.md`、`SigForge_Architecture_Blueprint.md`、`SigForge_Gap_Analysis.md`、`SigForge_Architecture_Audit.md`  
 **用户确认:** 范围 B + 权威关系 A + 语言 A + Language Pack 全量对齐 C + 目录方案 1
 
