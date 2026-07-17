@@ -46,7 +46,7 @@ Phase 0 发现文档与代码冲突时：登记差距，不偷偷改代码。
 
 | ID | 标题 | 状态 |
 |---|---|---|
-| 0001 | 产品身份：Alpha OS / Quant OS | Accepted（本闭环落地后） |
+| 0001 | 产品身份：Alpha OS / Quant OS | Accepted |
 | 0002 | AI 权限宪法：无直接执行权 | Accepted（本闭环落地后） |
 | 0003 | TradeIntent 作为决策—执行边界合同 | Planned |
 | 0004 | 执行生命周期分段语义 | Planned |
