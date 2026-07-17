@@ -30,7 +30,7 @@ SigForge 同时靠近多类参照物（NautilusTrader、TradingAgents、Freqtrad
 | NautilusTrader Plus | 不以超低延迟撮合内核为产品中心 |
 | TradingAgents Plus | 不以五档评级文本为终点 |
 | Freqtrade Plus | FT 不可成为大脑或决策中枢 |
-| 通用大 Agent / Swarm 平台 | 交易域约束优先，拒绝无边界 Swarm |
+| 通用多 Agent / Swarm 平台 | 交易域约束优先，拒绝无边界 Swarm |
 | 放弃路径 A 转向纯执行引擎 | 丢掉 SigForge 护城河 |
 
 ## Phase Applicability
