@@ -8,6 +8,23 @@ dist/
 *.egg-info/
 data/
 *.db
+*.sqlite
+*.sqlite-shm
+*.sqlite-wal
+tradesv3.sqlite*
+
+# Local vendor / reference checkouts (not part of SigForge source)
+TradingAgents/
+ta_repo/
+_ntsrc/
+
+# Generated / scratch
+report/
+_tmp_plan.md
+.superpowers/sdd/*.diff
+.superpowers/sdd/task-*-brief.md
+.superpowers/sdd/task-*-report.md
+
 freqtrade/user_data/config/*.local.json
 freqtrade/user_data/binance_leverage_tiers.json
 scripts/.pythonw_path
