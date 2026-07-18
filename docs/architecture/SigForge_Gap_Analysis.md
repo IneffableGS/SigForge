@@ -225,9 +225,9 @@ src/sigforge/
 | 能力 | 状态 | 证据 |
 |------|------|------|
 | 多点扩展 | EXISTS | research/forecast/data/tools/workflow registries |
-| 统一 Plugin Host | MISSING | GAP-013 |
-| Plugin SDK / Manifest / Validator | MISSING | — |
-| Compatibility / Sandbox Tier / Dep Resolver / Catalog | MISSING | — |
+| 统一 Plugin Host | PARTIAL | M4 v0 Host + Research·Forecast facade (flag); Data/Tools/Workflow cutover deferred — P1-08 Closed (v0) |
+| Plugin SDK / Manifest / Validator | EXISTS | `sigforge.plugins.sdk` + validator; forever-denied gates |
+| Compatibility / Sandbox Tier / Dep Resolver / Catalog | PARTIAL | Compatibility + Tier + Resolver + Catalog placeholder; usage metrics / Marketplace UI not landed — P2-09/10 Closed (v0) |
 
 ### 5.9 Persistence
 
@@ -282,7 +282,7 @@ src/sigforge/
 | P1-05 | Event 目录补齐 + Envelope 增强 | **M2 landed** — spine EventTypes + `EventEnvelope`；主路径双发仍 flag 控 | ADR-0203 |
 | P1-06 | Command/Event 分离 | **M2 landed** — CommandBus；Command 不作事实 | ADR-0203 |
 | P1-07 | Risk 内拆 + Explainability | **Closed (M3)** — Exposure/Rules/Decision behind flag；稳定 `rule_id` / reason codes | Target §7 |
-| P1-08 | Plugin Host 收敛多 Registry | **Landed (M4 v0)** — Host/SDK/Resolver/Tier + Research·Forecast facade via Host (flag); Catalog placeholder; default flag off; Marketplace / Data·Tools cutover deferred; Exit pending → Closed | ADR-0204；GAP-013 |
+| P1-08 | Plugin Host 收敛多 Registry | **Closed (M4 v0)** — Host/SDK/Resolver/Tier + Research·Forecast facade via Host (flag); Catalog placeholder; default flag off; Marketplace / Data·Tools cutover deferred | ADR-0204；GAP-013 |
 | P1-09 | Agent Runtime + Memory 三层对齐 | timeout/retry/cost/trace | Target §6 |
 | P1-10 | Persistence 全链投影 | **Partial (M2)** — Ledger projector v0 (intent/outcome/prediction)；全链 Research→Outcome 仍增量 | Target §4.6 |
 | P1-11 | TradingState 一等 | **Closed (M3)** — NORMAL/REDUCING/HALTED behind flag | GAP-006 |
@@ -300,8 +300,8 @@ src/sigforge/
 | P2-06 | Feature Engine 独立演化 | Definition/Versioning/Lineage | Target §5.3 |
 | P2-07 | Risk Simulation What-if | 执行前模拟 | Target §7.7 |
 | P2-08 | Risk Hierarchy / Scenario Plugins | L0–L3 + Scenario Plugin | Target §7 |
-| P2-09 | Plugin Compatibility / Sandbox Tier / Catalog | **Landed (M4 v0)** — Compatibility + SandboxTier + Catalog placeholder (`host.list` / `docs/plugins/CATALOG.md`); usage/ops metrics **not** implemented; Marketplace UI out of scope | ADR-0204 |
-| P2-10 | Dependency Resolver（环检测） | **Landed (M4 v0)** — topo sort + cycle detect on `activate_many` | ADR-0204 |
+| P2-09 | Plugin Compatibility / Sandbox Tier / Catalog | **Closed (M4 v0)** — Compatibility + SandboxTier + Catalog placeholder (`host.list` / `docs/plugins/CATALOG.md`); usage/ops metrics **not** implemented; Marketplace UI out of scope | ADR-0204 |
+| P2-10 | Dependency Resolver（环检测） | **Closed (M4 v0)** — topo sort + cycle detect on `activate_many` | ADR-0204 |
 | P2-11 | Agent Evaluation 完整合同 | Evolution 输入产品化 | Target §6.6 |
 | P2-12 | 物理包树 `engines/*` 迁移 | 双叙事下的目录演进 | Target §2.3 |
 | P2-13 | Orchestrator 从 `application` 瘦身 | 去 God Factory | ADR-0201 |

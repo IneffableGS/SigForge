@@ -1,6 +1,6 @@
 # SigForge Migration Board
 
-> **Updated:** 2026-07-18 (M4 WP0–WP4.5 — Host/SDK/Resolver + Research·Forecast facade + Catalog placeholder; Exit pending; M3 Exit DONE)  
+> **Updated:** 2026-07-18 (M4 Exit DONE — WP0–WP4.5 + WP-EXIT; 30-pass acceptance; M5 READY)  
 > **Phases:** M0–M5 per `SigForge_Migration_Plan.md` / `SigForge_Implementation_Plan.md`  
 > **M3 plan:** [`docs/implementation/M3_Engine_Boundary_Implementation_Plan.md`](../implementation/M3_Engine_Boundary_Implementation_Plan.md)  
 > **M3 design:** [`docs/architecture/M3_Engine_Boundary_Design.md`](M3_Engine_Boundary_Design.md)  
@@ -15,8 +15,8 @@
 | M1 | Contract Layer | **DONE** (WP0–WP7; see Exit checklist — **not** Policy full seq / Quant OS runtime loop) |
 | M2 | Event Backbone | **DONE** (WP0–WP10; see Exit checklist — **not** ReplayEngine / Aggregate Runtime / Policy full seq) |
 | M3 | Engine Boundary | **DONE** (S1–S5; flags default off; paper spine available — see Exit checklist) |
-| M4 | Plugin Host | **IN PROGRESS** (WP0–WP4.5 landed; Exit checklist below — **not** DONE until WP-EXIT) |
-| M5 | AI Evolution | BLOCKED on M4 |
+| M4 | Plugin Host | **DONE** (WP0–WP4.5 + Exit; flag default off; see Exit checklist — **not** Marketplace / usage metrics / Data·Tools cutover / M5 Agent Runtime) |
+| M5 | AI Evolution | **READY** (blocked cleared by M4 Exit) |
 
 ## Naming
 
@@ -46,11 +46,11 @@
 | P1-07 | Risk split + explainability | M3 | **Closed** — Exposure/Rules/Decision behind flag; stable `rule_id` / reason codes |
 | P1-11 | TradingState | M3 | **Closed** — NORMAL/REDUCING/HALTED behind flag |
 | P1-12 | OMS/Execution boundary | M3 | **Closed** — tests + `engine-boundary-map.md`; logical boundary (no `engines/*` move) |
-| P1-08 | Plugin Host | M4 | **Landed (M4 v0)** — Host/SDK/Resolver/Tier + Research·Forecast via Host (flag); Catalog placeholder; flag default off; Exit → Closed pending |
+| P1-08 | Plugin Host | M4 | **Closed (M4 v0)** — Host/SDK/Resolver/Tier + Research·Forecast via Host (flag); Catalog placeholder; flag default off; Marketplace / Data·Tools cutover deferred |
 | P1-09 | Agent Runtime | M5 | Open |
 | P2-01 | Schema Registry | M2 | **Landed (v0)** — `SchemaRegistry` type+version; strict bus flag default off |
-| P2-09 | Compatibility / Tier / Catalog | M4 | **Landed (M4 v0)** — Compatibility + SandboxTier + Catalog placeholder; usage metrics **not** implemented |
-| P2-10 | Dependency Resolver | M4 | **Landed (M4 v0)** — topo + cycle detect on activate paths |
+| P2-09 | Compatibility / Tier / Catalog | M4 | **Closed (M4 v0)** — Compatibility + SandboxTier + Catalog placeholder; usage metrics **not** implemented |
+| P2-10 | Dependency Resolver | M4 | **Closed (M4 v0)** — topo + cycle detect on `activate_many` |
 | P2-* (rest) | DLQ/Replay/Fusion/… | M4 / M5 | Open — ReplayEngine **explicitly M5**; DLQ not claimed |
 
 ## M0 findings (debt drivers)
@@ -144,20 +144,20 @@ Per `docs/implementation/M3_Engine_Boundary_Implementation_Plan.md` WP-EXIT + de
 
 ## M4 Exit checklist
 
-Per `docs/implementation/M4_Plugin_Host_Implementation_Plan.md` WP-EXIT + design §11. Reflects `feat/m4-plugin-host` through WP0–WP4.5. **Phase status remains IN PROGRESS until WP-EXIT marks DONE.**
+Per `docs/implementation/M4_Plugin_Host_Implementation_Plan.md` WP-EXIT + design §11. Reflects `feat/m4-plugin-host` through WP0–WP4.5 + WP-EXIT. **Phase M4 = DONE** (acceptance: **30 passed**).
 
 | # | Criterion | Status |
 |---|-----------|--------|
-| 1 | Host `list()` 含 plugin_id / version / binds_engine / permissions(granted) / tier / state | Ready for Exit — WP-M4.2 |
-| 2 | Research + Forecast 在 flag=1 经 Host 激活 | Ready for Exit — WP-M4.4 |
-| 3 | 环依赖拒绝；劣质 Manifest 拒绝；永久禁止权拒绝 | Ready for Exit — WP-M4.1/3 |
-| 4 | activation + invoke 鉴权；Execution Adapter 非 `execution_engine` 拒绝 | Ready for Exit — WP-M4.2 |
-| 5 | 无 Plugin→Broker / Hard override / Approval 放行 / OMS 真相写（静态审查 + 单测） | Ready for Exit — WP0 + Host gates |
-| 6 | flag=1：旧门面无独立状态；无双写/双读/双激活；无第三路径 | Ready for Exit — WP-M4.4 |
-| 7 | flag=0：`SIGFORGE_PLUGIN_HOST=0` 旧路径装载 Research+Forecast 通过 | Ready for Exit — WP-M4.4 |
-| 8 | 未改 M1/M2/M3 设计边界；未实现 M5 能力 | Ready for Exit — discipline |
-| 9 | Gap P1-08、P2-09/10(v0) 更新；migration-board M4 = **DONE** | **Partial** — Gap + this checklist updated at WP4.5; **DONE deferred to WP-EXIT** |
-| 10 | paper 冒烟：`pytest tests/test_research_plugin_registry.py` + Host 套件全绿 | Ready for Exit — verify at WP-EXIT |
+| 1 | Host `list()` 含 plugin_id / version / binds_engine / permissions(granted) / tier / state | **Done** — `PluginHost.list()` + `test_register_activate_list` |
+| 2 | Research + Forecast 在 flag=1 经 Host 激活 | **Done** — WP-M4.4 + `test_plugin_host_research_forecast` |
+| 3 | 环依赖拒绝；劣质 Manifest 拒绝；永久禁止权拒绝 | **Done** — WP-M4.1/3 tests |
+| 4 | activation + invoke 鉴权；Execution Adapter 非 `execution_engine` 拒绝 | **Done** — `test_plugin_permissions` |
+| 5 | 无 Plugin→Broker / Hard override / Approval 放行 / OMS 真相写（静态审查 + 单测） | **Done** — forever-denied + Host gates |
+| 6 | flag=1：旧门面无独立状态；无双写/双读/双激活；无第三路径 | **Done** — facade store / hybrid conflict tests |
+| 7 | flag=0：`SIGFORGE_PLUGIN_HOST=0` 旧路径装载 Research+Forecast 通过 | **Done** — `test_flag_off_uses_legacy_path` |
+| 8 | 未改 M1/M2/M3 设计边界；未实现 M5 能力 | **Done** — discipline (docs-only Exit) |
+| 9 | Gap P1-08、P2-09/10(v0) 更新；migration-board M4 = **DONE** | **Done** — WP-EXIT |
+| 10 | paper 冒烟：`pytest tests/test_research_plugin_registry.py` + Host 套件全绿 | **Done** — **30 passed** (WP-EXIT 2026-07-18) |
 | 11 | **Not claimed:** Marketplace UI; usage/ops metrics; Data/Tools authority cutover; M5 Agent Runtime | **Explicit** |
 
-**M4 note (2026-07-18):** Catalog placeholder (`docs/plugins/CATALOG.md` + `catalog_rows`) landed at WP4.5; do **not** mark Phase M4 DONE here.
+**M4 note (2026-07-18 WP-EXIT):** Catalog placeholder + Host suite green; Phase M4 marked **DONE**; M5 → **READY**.

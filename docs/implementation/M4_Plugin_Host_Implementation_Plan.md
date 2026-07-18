@@ -716,16 +716,16 @@ Expected: PASS
 
 **验收清单（全部勾选才可标 DONE）：**
 
-- [ ] Host `list()` 含 plugin_id / version / binds_engine / permissions(granted) / tier / state  
-- [ ] Research + Forecast 在 flag=1 经 Host 激活  
-- [ ] 环依赖拒绝；劣质 Manifest 拒绝；永久禁止权拒绝  
-- [ ] activation + invoke 鉴权；Execution Adapter 非 `execution_engine` 拒绝  
-- [ ] 无 Plugin→Broker / Hard override / Approval 放行 / OMS 真相写（静态审查 + 单测）  
-- [ ] flag=1：旧门面无独立状态；无双写/双读/双激活；无第三路径  
-- [ ] flag=0：`SIGFORGE_PLUGIN_HOST=0` 旧路径装载 Research+Forecast 通过  
-- [ ] 未改 M1/M2/M3 设计边界；未实现 M5 能力  
-- [ ] Gap P1-08、P2-09/10(v0) 更新；migration-board M4 = **DONE**  
-- [ ] 现有 paper 相关冒烟：至少 `pytest tests/test_research_plugin_registry.py` + Host 套件全绿  
+- [x] Host `list()` 含 plugin_id / version / binds_engine / permissions(granted) / tier / state  
+- [x] Research + Forecast 在 flag=1 经 Host 激活  
+- [x] 环依赖拒绝；劣质 Manifest 拒绝；永久禁止权拒绝  
+- [x] activation + invoke 鉴权；Execution Adapter 非 `execution_engine` 拒绝  
+- [x] 无 Plugin→Broker / Hard override / Approval 放行 / OMS 真相写（静态审查 + 单测）  
+- [x] flag=1：旧门面无独立状态；无双写/双读/双激活；无第三路径  
+- [x] flag=0：`SIGFORGE_PLUGIN_HOST=0` 旧路径装载 Research+Forecast 通过  
+- [x] 未改 M1/M2/M3 设计边界；未实现 M5 能力  
+- [x] Gap P1-08、P2-09/10(v0) 更新；migration-board M4 = **DONE**  
+- [x] 现有 paper 相关冒烟：至少 `pytest tests/test_research_plugin_registry.py` + Host 套件全绿（**30 passed**, 2026-07-18）  
 
 **更新看板 Exit 段后 Commit：** `docs: mark M4 Plugin Host exit`
 

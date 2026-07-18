@@ -2,9 +2,9 @@
 
 > **阶段:** M4 Plugin Host  
 > **日期:** 2026-07-18  
-> **状态:** **设计已确认；实现按 Implementation Plan** — 见 `docs/implementation/M4_Plugin_Host_Implementation_Plan.md`  
+> **状态:** **实现已落地（WP0–WP4.5 + Exit DONE）** — Host/SDK/Resolver/Tier + Research·Forecast facade + Catalog placeholder；flag 默认关；见 `docs/implementation/M4_Plugin_Host_Implementation_Plan.md`  
 > **依据:** `SigForge_Target_Architecture.md` §8、`SigForge_Migration_Plan.md` Phase 4、`SigForge_Implementation_Plan.md` WP-M4.*、ADR-0204（Accepted）、`M1_Contract_Design.md`、`M2_Event_Design.md`、`M3_Engine_Boundary_Design.md`、GAP-013 / P1-08 / P2-09/10  
-> **代码变更:** WP0 起按 Implementation Plan → TDD；Host/SDK 本体属后续 WP  
+> **代码变更:** WP0–WP4.5 已按 Implementation Plan 落地；WP-EXIT 验收全绿（30 passed）  
 > **裁决顺序:** Accepted ADR > Constitution / spine / lifecycle > Target > 本文 > 旧 docs  
 > **首迁 Registry:** Research Cognition + Forecast Model（方案锁定）
 
@@ -490,28 +490,28 @@ flowchart LR
 
 ### 11.1 功能
 
-- [ ] Host `list()` 含 plugin_id、version、binds_engine、permissions(granted)、tier、state  
-- [ ] Research + Forecast 在 flag=1 时经 Host 激活  
-- [ ] 环依赖无法激活；劣质 Manifest 拒绝  
-- [ ] Manifest 申请永久禁止权 → 注册失败  
-- [ ] invoke 缺少 granted permission → 拒绝  
-- [ ] Execution Adapter 非 Execution Engine 调用 → 拒绝  
-- [ ] 无 Plugin→Broker；不能覆盖 Hard Reject；不能写 OMS 真相；不能批 Approval  
+- [x] Host `list()` 含 plugin_id、version、binds_engine、permissions(granted)、tier、state  
+- [x] Research + Forecast 在 flag=1 时经 Host 激活  
+- [x] 环依赖无法激活；劣质 Manifest 拒绝  
+- [x] Manifest 申请永久禁止权 → 注册失败  
+- [x] invoke 缺少 granted permission → 拒绝  
+- [x] Execution Adapter 非 Execution Engine 调用 → 拒绝  
+- [x] 无 Plugin→Broker；不能覆盖 Hard Reject；不能写 OMS 真相；不能批 Approval  
 
 ### 11.2 权威与迁移
 
-- [ ] flag=1：旧 registry **无**独立状态；API 仅委托 Host  
-- [ ] 不存在双写 / 双读 / 双激活  
-- [ ] 不存在第三条加载路径  
-- [ ] flag=0：旧路径可完整装载 Research + Forecast（回滚验证）  
-- [ ] Deprecate 路径与最终废弃条件已文档化（本文 §6.4）  
+- [x] flag=1：旧 registry **无**独立状态；API 仅委托 Host  
+- [x] 不存在双写 / 双读 / 双激活  
+- [x] 不存在第三条加载路径  
+- [x] flag=0：旧路径可完整装载 Research + Forecast（回滚验证）  
+- [x] Deprecate 路径与最终废弃条件已文档化（本文 §6.4）  
 
 ### 11.3 工程纪律
 
-- [ ] 未修改 M1 合同语义 / M2 Bus 拓扑 / M3 Policy·OMS 边界  
-- [ ] 未实现 M5 清单能力  
-- [ ] Gap：P1-08；P2-09/10（v0）状态更新；migration-board M4 可标 Exit  
-- [ ] `analyze` / `trade --paper` 默认（flag=0）无明显回归  
+- [x] 未修改 M1 合同语义 / M2 Bus 拓扑 / M3 Policy·OMS 边界  
+- [x] 未实现 M5 清单能力  
+- [x] Gap：P1-08；P2-09/10（v0）状态更新；migration-board M4 = **DONE**  
+- [x] `analyze` / `trade --paper` 默认（flag=0）无明显回归（`test_research_plugin_registry` + Host 套件 30 passed）  
 
 ---
 
@@ -542,8 +542,8 @@ flowchart LR
 1. ~~评审本文~~ — 已确认方案 2 + C1/C2/C3  
 2. ~~编写~~ `docs/implementation/M4_Plugin_Host_Implementation_Plan.md`  
 3. ~~同步~~ `SigForge_Implementation_Plan.md` M4 节  
-4. **执行** — 推荐 subagent-driven；自 WP0 起  
-5. **更新** migration-board：M4 `READY` → `IN PROGRESS` → `DONE`  
+4. ~~执行~~ — WP0–WP4.5 landed on `feat/m4-plugin-host`  
+5. ~~更新~~ migration-board：M4 `READY` → `IN PROGRESS` → **`DONE`**（WP-EXIT）  
 
 ### 13.2 权威输入（实现时）
 
