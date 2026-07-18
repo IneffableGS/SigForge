@@ -73,6 +73,7 @@ class ExecutionPipeline:
         evaluation_ledger: EvaluationLedger | None = None,
         use_order_command: bool = False,
         policy_spine_v1: bool = False,
+        risk_split_v0: bool = False,
     ) -> None:
         self.exchange = exchange
         self.repo = repository
@@ -82,6 +83,7 @@ class ExecutionPipeline:
         self.use_order_command = bool(use_order_command) and not live_trading
         # M3 S2: full policy spine force-disabled on live (same pattern as use_order_command).
         self.policy_spine_v1 = bool(policy_spine_v1) and not live_trading
+        self.risk_split_v0 = bool(risk_split_v0)
         self.spine_events: list[str] = []
         self.execution_backend = execution_backend
         self.signal_bridge = signal_bridge
@@ -96,6 +98,7 @@ class ExecutionPipeline:
             limits,
             live_capital_min=live_capital_min or Decimal("100"),
             live_capital_max=live_capital_max or Decimal("500"),
+            use_split=self.risk_split_v0,
         )
         self.portfolio_engine = PortfolioEngine()
         self.oms = OrderManagementSystem(exchange, self.risk_engine)

@@ -184,6 +184,8 @@ class ExecutionSettings(BaseModel):
     # M3 S2: full Pre→Size→Post→Approval→PolicyVerdict→OrderCommand spine — default OFF;
     # force-disabled when live_trading=True (same pattern as use_order_command).
     policy_spine_v1: bool = False
+    # M3 S3: Risk Exposure/Rules/Decision split — default OFF; legacy engine path preserved.
+    risk_split_v0: bool = False
 
 
 class DataProxySettings(BaseModel):

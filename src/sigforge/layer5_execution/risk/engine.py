@@ -7,8 +7,11 @@ from sigforge.contracts.execution import RiskCheckResult, RiskContext
 from sigforge.contracts.intent import IntentType, TradeIntent
 from sigforge.contracts.policy import PortfolioSizingResult
 from sigforge.layer5_execution.risk.capital_guard import check_live_capital
+from sigforge.layer5_execution.risk.decision import to_check_result
+from sigforge.layer5_execution.risk.exposure import calculate_exposure
 from sigforge.layer5_execution.risk.limits import RiskLimits
 from sigforge.layer5_execution.risk.routing import requires_approval
+from sigforge.layer5_execution.risk.rules import evaluate_post_rules, evaluate_pre_rules
 
 _OPENS_NEW_RISK = (
     IntentType.OPEN_LONG,
@@ -26,12 +29,76 @@ class RiskEngine:
         limits: RiskLimits,
         live_capital_min: Decimal = Decimal("100"),
         live_capital_max: Decimal = Decimal("500"),
+        *,
+        use_split: bool = False,
     ) -> None:
         self._limits = limits
         self._live_min = live_capital_min
         self._live_max = live_capital_max
+        self._use_split = use_split
 
     def pre_check(self, intent: TradeIntent, context: RiskContext) -> RiskCheckResult:
+        if self._use_split:
+            return self._split_pre_check(intent, context)
+        return self._legacy_pre_check(intent, context)
+
+    def post_check(
+        self,
+        intent: TradeIntent,
+        context: RiskContext,
+        confirm_price: Decimal | None = None,
+        *,
+        sizing: PortfolioSizingResult | None = None,
+    ) -> RiskCheckResult:
+        if self._use_split:
+            return self._split_post_check(
+                intent, context, confirm_price=confirm_price, sizing=sizing
+            )
+        return self._legacy_post_check(
+            intent, context, confirm_price=confirm_price, sizing=sizing
+        )
+
+    def _split_pre_check(
+        self, intent: TradeIntent, context: RiskContext
+    ) -> RiskCheckResult:
+        exposure = calculate_exposure(intent, context)
+        hits = evaluate_pre_rules(
+            exposure,
+            intent,
+            context,
+            self._limits,
+            live_capital_min=self._live_min,
+            live_capital_max=self._live_max,
+        )
+        return to_check_result(hits, phase="pre")
+
+    def _split_post_check(
+        self,
+        intent: TradeIntent,
+        context: RiskContext,
+        confirm_price: Decimal | None = None,
+        *,
+        sizing: PortfolioSizingResult | None = None,
+    ) -> RiskCheckResult:
+        pre = self._split_pre_check(intent, context)
+        if not pre.passed:
+            return pre
+        exposure = calculate_exposure(intent, context, sizing=sizing)
+        hits = evaluate_post_rules(
+            exposure,
+            intent,
+            context,
+            self._limits,
+            sizing,
+            confirm_price,
+            live_capital_min=self._live_min,
+            live_capital_max=self._live_max,
+        )
+        return to_check_result(hits, phase="post")
+
+    def _legacy_pre_check(
+        self, intent: TradeIntent, context: RiskContext
+    ) -> RiskCheckResult:
         limits = self._limits
         reasons: list[str] = []
 
@@ -97,7 +164,7 @@ class RiskEngine:
 
         return RiskCheckResult(passed=len(reasons) == 0, reasons=reasons, phase="pre")
 
-    def post_check(
+    def _legacy_post_check(
         self,
         intent: TradeIntent,
         context: RiskContext,
@@ -108,7 +175,7 @@ class RiskEngine:
         limits = self._limits
         reasons: list[str] = []
 
-        pre = self.pre_check(intent, context)
+        pre = self._legacy_pre_check(intent, context)
         if not pre.passed:
             return pre
 
