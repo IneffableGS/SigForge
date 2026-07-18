@@ -7,6 +7,8 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
+from sigforge.contracts.intent_source import IntentSource
+
 
 class IntentType(str, Enum):
     OPEN_LONG = "open_long"
@@ -38,6 +40,10 @@ class TradeIntent(BaseModel):
     intent_id: str
     symbol: str
     intent_type: IntentType
+    intent_source: IntentSource | None = None
+    correlation_id: str | None = None
+    prediction_ref: str | None = None
+    signal_ref: str | None = None
     confidence: float = Field(ge=0.0, le=1.0)
     entry: EntrySpec | None = None
     exit: ExitSpec

@@ -1,24 +1,10 @@
 from __future__ import annotations
 
-import uuid
-from datetime import datetime, timedelta, timezone
-from decimal import Decimal
-
-from sigforge.contracts.intent import EntrySpec, ExitSpec, IntentType, TradeIntent
-from sigforge.layer4_decision.indicators import compute_indicators, ohlcv_bars_to_dicts
-from sigforge.layer4_decision.schema import ReasoningStep, TradeDecision
+from sigforge.contracts.intent import TradeIntent
+from sigforge.contracts.intent_source import IntentSource
 from sigforge.layer1_data.models import MarketSnapshot
-
-
-_ACTION_TO_INTENT = {
-    "open_long": IntentType.OPEN_LONG,
-    "open_short": IntentType.OPEN_SHORT,
-    "add": IntentType.ADD,
-    "close": IntentType.CLOSE,
-    "reduce": IntentType.FORCE_REDUCE,
-    "reverse": IntentType.REVERSE,
-    "hold": None,
-}
+from sigforge.layer4_decision.intent_builder import TradeIntentBuilder
+from sigforge.layer4_decision.schema import TradeDecision
 
 
 class ExecutionSupervisorAgent:
@@ -35,42 +21,13 @@ class ExecutionSupervisorAgent:
         agent_votes: dict | None = None,
         dissent: list[str] | None = None,
     ) -> TradeIntent | None:
-        intent_type = _ACTION_TO_INTENT.get(decision.action)
-        if intent_type is None:
-            return None
-
-        ohlcv = ohlcv_bars_to_dicts(snapshot.ohlcv)
-        price = compute_indicators(ohlcv).get("price", 0.0)
-        now = datetime.now(timezone.utc)
-
-        chain = decision.reasoning_chain + [
-            ReasoningStep(
-                agent_id=self.agent_id,
-                step="intent_mapping",
-                summary=f"Mapped {decision.action} -> {intent_type.value}",
-                confidence=decision.confidence,
-            )
-        ]
-
-        return TradeIntent(
-            intent_id=f"sig-{uuid.uuid4().hex[:12]}",
-            symbol=decision.symbol,
-            intent_type=intent_type,
-            confidence=round(decision.confidence, 3),
-            entry=EntrySpec(
-                type="limit",
-                price=Decimal(str(round(price, 8))) if price else None,
-                size_pct_equity=Decimal(str(round(decision.position_size, 4))),
-            ),
-            exit=ExitSpec(
-                stop_loss_pct=Decimal(str(round(decision.stop_loss_pct, 4))),
-                take_profit_pct=Decimal(str(round(decision.take_profit_pct, 4))),
-            ),
-            valid_until=now + timedelta(seconds=self._approval_timeout_sec),
+        return TradeIntentBuilder().build(
+            IntentSource.AI,
+            decision,
+            snapshot=snapshot,
             agent_votes=agent_votes or {},
             dissent=dissent or [],
-            thesis_summary=decision.rationale,
-            leverage=decision.leverage,
+            approval_timeout_sec=self._approval_timeout_sec,
         )
 
     def validate_decision(self, decision: TradeDecision) -> list[str]:
