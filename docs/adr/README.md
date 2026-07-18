@@ -76,6 +76,27 @@ Phase 0 发现文档与代码冲突时：登记差距，不偷偷改代码。
 ## Review Trigger
 ```
 
+## Target Architecture 索引（ADR-0201–0206）
+
+> 源自 `docs/architecture/SigForge_Target_Architecture.md`。  
+> **编号说明：** Bootstrap 已占用 `0001`–`0012`（Accepted），故目标架构决策使用 Phase 2 段 `0201`+，避免覆盖既有裁决。
+
+| ID | 标题 | 状态 |
+|---|---|---|
+| 0201 | Four Plane Architecture | Accepted |
+| 0202 | Contract Spine Design | Accepted |
+| 0203 | Event Driven Architecture（Contract + Event + Orchestrator） | Accepted |
+| 0204 | Plugin Host Architecture | Accepted |
+| 0205 | AI Permission Boundary | Accepted |
+| 0206 | OMS / Execution Separation | Accepted |
+
+与 Bootstrap 关系（摘要）：
+
+- 0205 **细化** ADR-0002（不削弱）
+- 0206 **细化** ADR-0004/0005（OMS 真相 vs Adapter）
+- 0203 **细化** ADR-0008（拒绝 Swarm；保留 Orchestrator）
+- 0202 **扩展** ADR-0003 脊柱至 AlphaAssessment / Outcome 一级合同等
+
 ## 参考
 
 - `SigForge_Evolution_Roadmap.md` §4
@@ -84,3 +105,4 @@ Phase 0 发现文档与代码冲突时：登记差距，不偷偷改代码。
 - `SigForge_Architecture_Blueprint.md`
 - `docs/architecture/phase0-exit-report.md`
 - `docs/architecture/Phase1_Runtime_Citizens_Plan.md`
+- `docs/architecture/SigForge_Target_Architecture.md`
