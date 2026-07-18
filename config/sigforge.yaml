@@ -280,6 +280,9 @@ execution:
   # P0 testnet soak（单机）：intent → SignalBridge → Freqtrade；见 docs/ops/p0-live-alpha-runbook.md
   backend: freqtrade
   auto_confirm_modes: []
+  # M1 WP5: OrderCommand dual path — default OFF. Force-disabled on live regardless
+  # of this value (see ExecutionPipeline.use_order_command). Do not enable on live.
+  # use_order_command: false
   freqtrade:
     enabled: true
     config_path: freqtrade/user_data/config/sigforge_testnet.json

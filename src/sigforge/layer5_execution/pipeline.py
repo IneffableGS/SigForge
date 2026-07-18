@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from sigforge.audit.logger import AuditLogger
+from sigforge.contracts.adapters.policy_partial import build_policy_partial
 from sigforge.contracts.execution import OrderResult, PendingApproval, RiskContext
 from sigforge.contracts.intent import IntentType, TradeIntent
 from sigforge.layer5_execution.approval import ApprovalManager
@@ -14,6 +15,7 @@ from sigforge.layer5_execution.bridge.store import SignalBridge
 from sigforge.layer5_execution.exchange.base import ExchangeClient
 from sigforge.layer5_execution.fallback.controller import FallbackDecision, NativeFallbackController
 from sigforge.layer5_execution.oms import OrderManagementSystem
+from sigforge.layer5_execution.order_command_factory import from_intent_and_partial
 from sigforge.layer5_execution.position_ops import REDUCE_FRACTION
 from sigforge.layer5_execution.position_service import build_position_from_execution
 from sigforge.layer5_execution.protector import Protector
@@ -56,10 +58,14 @@ class ExecutionPipeline:
         whitelist_enabled: bool = False,
         whitelist_path: str | Path | None = None,
         evaluation_ledger: EvaluationLedger | None = None,
+        use_order_command: bool = False,
     ) -> None:
         self.exchange = exchange
         self.repo = repository
         self._live_trading = live_trading
+        # Safety: OrderCommand path is force-disabled on live regardless of the flag
+        # (WP5 constraint — code+config dual check, never enabled on live).
+        self.use_order_command = bool(use_order_command) and not live_trading
         self.execution_backend = execution_backend
         self.signal_bridge = signal_bridge
         self.expected_edge_bps = expected_edge_bps
@@ -201,16 +207,57 @@ class ExecutionPipeline:
             self.audit.log_execution(approval_id, result, trace_id=trace_id)
             return result
         open_position = self._open_position_for(intent)
-        result = self.oms.execute_intent(
-            intent,
-            context,
-            confirm_price=confirm_price,
-            open_position=open_position,
-        )
+        if self.use_order_command:
+            result = self._execute_via_order_command(
+                intent,
+                context,
+                open_position,
+                approval_id=approval_id,
+                confirm_price=confirm_price,
+            )
+        else:
+            result = self.oms.execute_intent(
+                intent,
+                context,
+                confirm_price=confirm_price,
+                open_position=open_position,
+            )
         self.audit.log_execution(approval_id, result, trace_id=trace_id)
         if result.success:
             self._after_execution(intent, result, open_position, trace_id=trace_id)
         return result
+
+    def _execute_via_order_command(
+        self,
+        intent: TradeIntent,
+        context: RiskContext,
+        open_position,
+        *,
+        approval_id: str | None,
+        confirm_price: Decimal | None,
+    ) -> OrderResult:
+        """Feature-flagged OrderCommand path (WP5). Never bypasses real risk evidence."""
+        pre = self.risk_engine.pre_check(intent, context)
+        approval_status = "confirmed" if approval_id else "not_required"
+        partial = build_policy_partial(intent.intent_id, pre, approval_status)
+        if not partial.allowed:
+            reasons = pre.reasons or ["order command 策略裁决未通过"]
+            return OrderResult(success=False, message="; ".join(reasons))
+
+        price = confirm_price or context.current_price
+        command = from_intent_and_partial(
+            intent, partial, equity=context.equity_usdt, price=price
+        )
+        if command is None:
+            return OrderResult(success=False, message="order command 生成失败")
+
+        return self.oms.execute_command(
+            command,
+            context,
+            confirm_price=confirm_price,
+            open_position=open_position,
+            intent=intent,
+        )
 
     @staticmethod
     def _bridge_side(intent: TradeIntent) -> str:

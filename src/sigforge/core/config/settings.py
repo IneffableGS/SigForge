@@ -176,6 +176,9 @@ class ExecutionSettings(BaseModel):
     )
     freqtrade: ExecutionFreqtradeSettings = Field(default_factory=ExecutionFreqtradeSettings)
     native_fallback: NativeFallbackSettings = Field(default_factory=NativeFallbackSettings)
+    # M1 WP5: OrderCommand dual path — default OFF, never enable on live (force-disabled in
+    # ExecutionPipeline regardless of this flag when live_trading=True).
+    use_order_command: bool = False
 
 
 class DataProxySettings(BaseModel):

@@ -169,6 +169,7 @@ def _build_execution_pipeline(
         whitelist_enabled=execution_backend == "freqtrade" and ft.whitelist_enabled,
         whitelist_path=wl_path,
         evaluation_ledger=evaluation_ledger,
+        use_order_command=settings.execution.use_order_command,
     )
 
 

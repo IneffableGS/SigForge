@@ -4,6 +4,7 @@ from decimal import Decimal
 
 from sigforge.contracts.execution import OrderResult, RiskContext
 from sigforge.contracts.intent import IntentType, TradeIntent
+from sigforge.contracts.order_command import OrderCommand
 from sigforge.contracts.position import Position
 from sigforge.layer5_execution.exchange.base import ExchangeClient
 from sigforge.layer5_execution.position_ops import (
@@ -15,6 +16,10 @@ from sigforge.layer5_execution.position_ops import (
 from sigforge.layer5_execution.risk.engine import RiskEngine
 from sigforge.layer5_execution.risk.routing import requires_approval
 from sigforge.layer5_execution.risk.sizing import compute_order_amount
+
+
+_MIN_SIZE_PCT = Decimal("0.01")
+_MAX_SIZE_PCT = Decimal("0.10")
 
 
 class OrderManagementSystem:
@@ -95,6 +100,39 @@ class OrderManagementSystem:
             position_id=f"pos-{intent.intent_id[-10:]}",
             leverage=intent.leverage,
             liquidation_price=liquidation_price,
+        )
+
+    def execute_command(
+        self,
+        command: OrderCommand,
+        context: RiskContext,
+        *,
+        confirm_price: Decimal | None = None,
+        open_position: Position | None = None,
+        intent: TradeIntent | None = None,
+    ) -> OrderResult:
+        """Execute an authorized OrderCommand (M1: delegates to execute_intent).
+
+        M1 keeps a single execution path (execute_intent) so risk checks are never
+        bypassed. The command's authorized size overrides the intent's requested size,
+        clamped to EntrySpec bounds, before reusing the existing exchange placement logic.
+        """
+        if intent is None:
+            return OrderResult(success=False, message="execute_command 缺少源 TradeIntent（M1 必需）")
+
+        exec_intent = intent
+        size_pct = command.authorized_size_pct
+        if intent.entry is not None and size_pct is not None:
+            clamped = max(_MIN_SIZE_PCT, min(_MAX_SIZE_PCT, size_pct))
+            if clamped != intent.entry.size_pct_equity:
+                new_entry = intent.entry.model_copy(update={"size_pct_equity": clamped})
+                exec_intent = intent.model_copy(update={"entry": new_entry})
+
+        return self.execute_intent(
+            exec_intent,
+            context,
+            confirm_price,
+            open_position=open_position,
         )
 
     def _execute_close(
