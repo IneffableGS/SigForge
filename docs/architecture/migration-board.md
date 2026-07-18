@@ -1,7 +1,9 @@
 # SigForge Migration Board
 
-> **Updated:** 2026-07-18 (M2 WP10 — Event Backbone exit docs; acceptance 58 passed)  
-> **Phases:** M0–M5 per `SigForge_Migration_Plan.md` / `SigForge_Implementation_Plan.md`
+> **Updated:** 2026-07-18 (M3 WP0 — Engine Boundary board + design/plan alignment)  
+> **Phases:** M0–M5 per `SigForge_Migration_Plan.md` / `SigForge_Implementation_Plan.md`  
+> **M3 plan:** [`docs/implementation/M3_Engine_Boundary_Implementation_Plan.md`](../implementation/M3_Engine_Boundary_Implementation_Plan.md)  
+> **M3 design:** [`docs/architecture/M3_Engine_Boundary_Design.md`](M3_Engine_Boundary_Design.md)
 
 ## Phase status
 
@@ -10,7 +12,7 @@
 | M0 | Architecture Foundation | **DONE** |
 | M1 | Contract Layer | **DONE** (WP0–WP7; see Exit checklist — **not** Policy full seq / Quant OS runtime loop) |
 | M2 | Event Backbone | **DONE** (WP0–WP10; see Exit checklist — **not** ReplayEngine / Aggregate Runtime / Policy full seq) |
-| M3 | Engine Boundary | **READY** (M2 DONE; blocked cleared) |
+| M3 | Engine Boundary | **IN PROGRESS** (M2 DONE; blocked cleared; WP0 docs) |
 | M4 | Plugin Host | BLOCKED on M3 |
 | M5 | AI Evolution | BLOCKED on M4 |
 
