@@ -37,6 +37,25 @@ async def test_projector_is_idempotent_on_event_id(tmp_path):
 
 
 @pytest.mark.asyncio
+async def test_dual_publish_same_stage_is_skipped(tmp_path):
+    """Legacy + past-tense map to the same stage; keep one row per (corr, stage)."""
+    ledger = DecisionLedger(tmp_path / "l.db")
+    proj = DecisionLedgerProjector(ledger)
+
+    first = await proj.project(
+        _envelope(event_type="trade_intent", event_id="legacy-intent")
+    )
+    second = await proj.project(
+        _envelope(event_type="trade_intent_submitted", event_id="spine-intent")
+    )
+
+    assert first.status == "applied"
+    assert second.status == "skipped"
+    chain = ledger.get_chain("c")
+    assert len([x for x in chain if x["stage"] == "TRADE_INTENT"]) == 1
+
+
+@pytest.mark.asyncio
 async def test_unmapped_event_type_is_skipped(tmp_path):
     ledger = DecisionLedger(tmp_path / "l.db")
     proj = DecisionLedgerProjector(ledger)

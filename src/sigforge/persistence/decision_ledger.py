@@ -55,6 +55,18 @@ class DecisionLedger:
             ).fetchone()
         return row is not None
 
+    def has_stage(self, correlation_id: str, stage: str) -> bool:
+        with sqlite3.connect(self._path) as conn:
+            row = conn.execute(
+                """
+                SELECT 1 FROM decision_ledger
+                WHERE correlation_id = ? AND stage = ?
+                LIMIT 1
+                """,
+                (correlation_id, stage),
+            ).fetchone()
+        return row is not None
+
     def append(
         self,
         *,

@@ -92,9 +92,12 @@ async def test_paper_path_emits_spine_events(tmp_path):
     assert "outcome" in types
     assert "outcome_recorded" in types
 
-    stages = {row["stage"] for row in app.decision_ledger.get_chain(trace_id)}
+    chain = app.decision_ledger.get_chain(trace_id)
+    stages = {row["stage"] for row in chain}
     assert "TRADE_INTENT" in stages
     assert "OUTCOME" in stages
+    assert len([r for r in chain if r["stage"] == "TRADE_INTENT"]) == 1
+    assert len([r for r in chain if r["stage"] == "OUTCOME"]) == 1
 
 
 @pytest.mark.asyncio

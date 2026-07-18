@@ -41,6 +41,9 @@ class DecisionLedgerProjector:
         if self._ledger.has_event_id(event.event_id):
             return ProjectResult(status="skipped")
 
+        if self._ledger.has_stage(event.correlation_id, stage):
+            return ProjectResult(status="skipped")
+
         ref_id = _extract_ref_id(event.payload)
         try:
             self._ledger.append(
