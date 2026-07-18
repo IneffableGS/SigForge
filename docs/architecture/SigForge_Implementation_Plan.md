@@ -398,52 +398,89 @@
 
 # M4 — Plugin Host
 
-**Depends on:** M3 Exit；ADR-0204 Accepted  
-**Gap:** P1-08, P2-09/10(v0)
+**Depends on:** M3 Exit；ADR-0204 Accepted；设计见 `M4_Plugin_Host_Design.md`  
+**Detailed plan:** `docs/implementation/M4_Plugin_Host_Implementation_Plan.md`  
+**Gap:** P1-08, P2-09/10(v0)  
+**Approach:** 方案 2 — Host 权威 + 旧 Registry Compatibility Adapter（门面）  
+**First migrate:** Research Cognition + Forecast Model  
+**Do not change:** M1 Contract / M2 Event / M3 Policy·OMS 已确认边界；禁止提前实现 M5
+
+### M4 Global Constraints（C1 / C2 / C3）
+
+| ID | 约束 |
+|----|------|
+| **C1** | Flag 开启后 Host 为**唯一** Registry 权威；旧 registry **无独立状态**，仅 Compatibility Adapter；`register`/`discover`/`activate` **必须委托** Host；**禁止**双写、双读、双激活 |
+| **C2** | Manifest `permissions` = 申请 ≠ 拥有；Host 在 **activation** 与 **invoke** 校验；永久禁止：Hard Reject 覆盖、Approval 放行、OMS 真相写入、Broker 直连；Execution Adapter Plugin **仅** Execution Engine 可调用 |
+| **C3** | 必须完整回滚；`SIGFORGE_PLUGIN_HOST=0` 恢复旧路径；flag=1 时 Host 为**唯一激活入口**；迁移期**禁止第三条**插件加载路径 |
+
+**Deprecate:** 旧门面保留至废弃条件满足（见 `M4_Plugin_Host_Design.md` §6.4）；删除门面须单独可回滚 PR。
+
+### WP-M4.0: Switch skeleton + board
+
+**Files:**
+- Modify: `core/config/settings.py` — `plugins.host_enabled`（默认 false）；环境变量 `SIGFORGE_PLUGIN_HOST`
+- Modify: `docs/architecture/migration-board.md` — M4 IN PROGRESS
+- Test: `tests/test_plugin_host_flag.py` — 默认 0；解析 0/1
 
 ### WP-M4.1: Plugin SDK + Manifest
 
 **Files:**
 - Create: `src/sigforge/plugins/sdk/base.py` — `BasePlugin`
 - Create: `src/sigforge/plugins/sdk/manifest.py` — Manifest schema  
-- Create: `src/sigforge/plugins/sdk/validator.py`  
+- Create: `src/sigforge/plugins/sdk/validator.py` — 含永久禁止权拒绝  
 - Create: `src/sigforge/plugins/sdk/lifecycle.py`  
 - Test: `tests/test_plugin_sdk.py`
 
-### WP-M4.2: Plugin Host core
+**Produces:** 合法 Manifest 可解析；含 `risk.hard_reject.override` 等 → 注册级拒绝
+
+### WP-M4.2: Plugin Host core + Tier + Permissions
 
 **Files:**
-- Create: `src/sigforge/plugins/host.py` — register/activate/disable/list  
-- Create: `src/sigforge/plugins/resolver.py` — graph、拓扑、环检测  
+- Create: `src/sigforge/plugins/host.py` — register/activate/disable/list/invoke_gate  
 - Create: `src/sigforge/plugins/tiers.py` — Sandbox Tier 0–3  
-- Test: `tests/test_plugin_host.py`, `tests/test_plugin_resolver.py`
+- Create: `src/sigforge/plugins/permissions.py` — REQUESTED vs GRANTED；caller_role  
+- Test: `tests/test_plugin_host.py`, `tests/test_plugin_permissions.py`
 
-**Rule:** Tier3 无交易决策权；不能覆盖 Hard Risk
+**Rule:** Tier3 无交易决策权；activation + invoke 双阶段鉴权；Execution Adapter 非 Execution Engine → 拒绝
 
-### WP-M4.3: Migrate two registries behind Host
+### WP-M4.3: Compatibility + Dependency Resolver
 
 **Files:**
-- Modify: `layer3_research/plugin_registry.py` — 适配 Host  
-- Modify: `layer2_forecast/registry.py` — 适配 Host  
-- Modify: `application/factory.py` — Profile 经 Host 装载  
-- Keep: 旧 API 一层 deprecate 包装  
-- Test: `tests/test_plugin_host_research_forecast.py`
+- Create: `src/sigforge/plugins/compatibility.py`  
+- Create: `src/sigforge/plugins/resolver.py` — graph、拓扑、环检测  
+- Test: `tests/test_plugin_resolver.py`, `tests/test_plugin_compatibility.py`
 
-**Rollback:** `SIGFORGE_PLUGIN_HOST=0` 回旧 registry
+**Rule:** 环 → 整批拒绝激活（禁止部分 ACTIVE）
 
-### WP-M4.4: Catalog placeholder
+### WP-M4.4: Migrate Research + Forecast facades
+
+**Files:**
+- Modify: `layer3_research/plugin_registry.py` — flag=1 委托 Host（**无**本地插件状态）；flag=0 旧路径  
+- Modify: `layer2_forecast/registry.py` — 同上  
+- Modify: `application/factory.py` — Profile 仅经唯一入口装载（Host 或 legacy，由 flag 二选一）  
+- Test: `tests/test_plugin_host_research_forecast.py` — 含无双写/无双激活/无第三路径断言  
+
+**Rollback:** `SIGFORGE_PLUGIN_HOST=0` 完整恢复旧 registry 路径  
+**Forbidden:** factory 在 flag=1 时直接 `engine.register` 绕过 Host
+
+### WP-M4.5: Catalog placeholder + Exit docs
 
 **Files:**
 - Create: `docs/plugins/CATALOG.md` 或 `persistence` 表结构草稿  
-- Test: 可选 list API 单测
+- Modify: Gap / migration-board — P1-08、P2-09/10(v0)  
+- Test: 可选 Host list API 单测
 
 ### M4 阶段验收标准
 
-- [ ] Host 可列出 plugin_id/version/engine/permissions/tier  
-- [ ] Research + Forecast（或 Data + Tools）经 Host 激活  
-- [ ] 环依赖拒绝；劣质 Manifest 拒绝  
-- [ ] 无 Plugin→Broker；factory 经 Host  
-- [ ] Gap 更新  
+- [ ] Host 可列出 plugin_id/version/binds_engine/permissions(granted)/tier/state  
+- [ ] Research + Forecast 经 Host 激活（flag=1）  
+- [ ] 环依赖拒绝；劣质 Manifest 拒绝；永久禁止权拒绝  
+- [ ] activation + invoke 鉴权；Execution Adapter 调用方受限  
+- [ ] 无 Plugin→Broker / Hard override / Approval 放行 / OMS 真相写  
+- [ ] flag=1：旧 registry 无独立状态；无双写/双读/双激活；无第三路径  
+- [ ] flag=0：旧路径完整回滚验证通过  
+- [ ] 未改 M1/M2/M3 已确认边界；未实现 M5 能力  
+- [ ] Gap 更新；Deprecate/废弃条件已文档化  
 
 **Exit → M5**
 
@@ -541,7 +578,7 @@ flowchart LR
 | M1 Contract Spine | WP-M1.1–1.6 |
 | M2 Event Backbone | WP-M2.1–2.5 |
 | M3 Engine Boundary | WP-M3.1–3.6 |
-| M4 Plugin Host | WP-M4.1–4.4 |
+| M4 Plugin Host | WP-M4.0–4.5（见 `M4_Plugin_Host_Design.md`） |
 | M5 AI Evolution | WP-M5.1–5.5 |
 | 小步迁移 | 每 WP 独立；flag；禁大搬迁 |
 | 文件影响 | 各 WP Files + 总览表 |
