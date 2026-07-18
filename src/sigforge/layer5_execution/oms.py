@@ -5,6 +5,7 @@ from decimal import Decimal
 from sigforge.contracts.execution import OrderResult, RiskContext
 from sigforge.contracts.intent import IntentType, TradeIntent
 from sigforge.contracts.order_command import OrderCommand
+from sigforge.contracts.policy import PortfolioSizingResult
 from sigforge.contracts.position import Position
 from sigforge.layer5_execution.exchange.base import ExchangeClient
 from sigforge.layer5_execution.position_ops import (
@@ -34,9 +35,12 @@ class OrderManagementSystem:
         confirm_price: Decimal | None = None,
         *,
         open_position: Position | None = None,
+        sizing: PortfolioSizingResult | None = None,
     ) -> OrderResult:
         if requires_approval(intent.intent_type):
-            check = self.risk_engine.post_check(intent, context, confirm_price)
+            check = self.risk_engine.post_check(
+                intent, context, confirm_price, sizing=sizing
+            )
         else:
             check = self.risk_engine.pre_check(intent, context)
         if not check.passed:
@@ -116,6 +120,7 @@ class OrderManagementSystem:
         M1 keeps a single execution path (execute_intent) so risk checks are never
         bypassed. The command's authorized size overrides the intent's requested size,
         clamped to EntrySpec bounds, before reusing the existing exchange placement logic.
+        Hard Risk post_check receives sizing built from the command's authorized fields.
         """
         if intent is None:
             return OrderResult(success=False, message="execute_command 缺少源 TradeIntent（M1 必需）")
@@ -128,11 +133,17 @@ class OrderManagementSystem:
                 new_entry = intent.entry.model_copy(update={"size_pct_equity": clamped})
                 exec_intent = intent.model_copy(update={"entry": new_entry})
 
+        sizing = PortfolioSizingResult(
+            target_size_pct=command.authorized_size_pct,
+            authorized_quantity=command.authorized_quantity,
+            method="order_command",
+        )
         return self.execute_intent(
             exec_intent,
             context,
             confirm_price,
             open_position=open_position,
+            sizing=sizing,
         )
 
     def _execute_close(

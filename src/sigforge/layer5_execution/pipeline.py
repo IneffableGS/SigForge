@@ -620,6 +620,7 @@ class ExecutionPipeline:
                     risk_post=None,
                     approval_status="not_required",
                 )
+                self._spine_emit(EventType.POLICY_VERDICT_RECORDED)
                 return ProposalResult(
                     intent, None, False, reasons, message="风控预检未通过"
                 )
@@ -631,6 +632,7 @@ class ExecutionPipeline:
                     risk_post=post_verdict,
                     approval_status="not_required",
                 )
+                self._spine_emit(EventType.POLICY_VERDICT_RECORDED)
                 return ProposalResult(
                     intent,
                     None,
@@ -687,7 +689,7 @@ class ExecutionPipeline:
             confirm_price = self.exchange.fetch_ticker_price(intent.symbol)
 
         if self.policy_spine_v1:
-            self._spine_emit(EventType.APPROVAL_APPROVED)
+            # Prefer Pre→Size→Post, then approval_approved, then PolicyVerdict→OrderCommand
             pre_verdict, sizing, post_verdict, reasons = self._spine_pre_size_post(
                 intent, context, confirm_price=confirm_price
             )
@@ -699,10 +701,12 @@ class ExecutionPipeline:
                     risk_post=post_verdict,
                     approval_status="confirmed",
                 )
+                self._spine_emit(EventType.POLICY_VERDICT_RECORDED)
                 return OrderResult(
                     success=False,
                     message="; ".join(reasons) if reasons else "策略序风控未通过",
                 )
+            self._spine_emit(EventType.APPROVAL_APPROVED)
             return self._execute_via_policy_spine(
                 intent,
                 context,

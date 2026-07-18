@@ -120,11 +120,18 @@ def test_paper_spine_happy_path_emits_sequence_and_executes(tmp_path, monkeypatc
             EventType.RISK_PRE_PASSED.value,
             EventType.PORTFOLIO_SIZED.value,
             EventType.RISK_POST_PASSED.value,
+            EventType.APPROVAL_APPROVED.value,
             EventType.POLICY_VERDICT_RECORDED.value,
             EventType.ORDER_COMMAND_ISSUED.value,
         ],
     )
-    assert EventType.ORDER_COMMAND_ISSUED.value in pipe.spine_events
+    # Confirm-time order: last post before approval_approved, then verdict → command
+    events = pipe.spine_events
+    post_idxs = [i for i, e in enumerate(events) if e == EventType.RISK_POST_PASSED.value]
+    approval_idx = events.index(EventType.APPROVAL_APPROVED.value)
+    verdict_idx = events.index(EventType.POLICY_VERDICT_RECORDED.value)
+    command_idx = events.index(EventType.ORDER_COMMAND_ISSUED.value)
+    assert post_idxs[-1] < approval_idx < verdict_idx < command_idx
 
 
 def test_spine_pre_reject_issues_no_order_command(tmp_path):
@@ -136,9 +143,32 @@ def test_spine_pre_reject_issues_no_order_command(tmp_path):
     assert result.risk_passed is False
     assert result.approval is None
     assert EventType.RISK_PRE_REJECTED.value in pipe.spine_events
+    assert EventType.POLICY_VERDICT_RECORDED.value in pipe.spine_events
     assert EventType.ORDER_COMMAND_ISSUED.value not in pipe.spine_events
     assert repo.count_open_positions() == 0
 
+
+def test_execute_command_passes_authorized_sizing_to_post_check(tmp_path, monkeypatch):
+    """OMS must re-check Hard Risk with command authorized sizing, not bare intent."""
+    pipe, ex, repo = _pipeline(tmp_path, policy_spine_v1=True)
+    captured: list[PortfolioSizingResult | None] = []
+    original = pipe.risk_engine.post_check
+
+    def spy(intent, context, confirm_price=None, *, sizing=None):
+        captured.append(sizing)
+        return original(intent, context, confirm_price, sizing=sizing)
+
+    monkeypatch.setattr(pipe.risk_engine, "post_check", spy)
+
+    result = pipe.propose(_intent())
+    order = pipe.confirm_and_execute(result.approval.approval_id)
+
+    assert order.success is True
+    # Last post_check is OMS execute_command gate — must carry authorized sizing
+    assert captured, "expected post_check calls"
+    last_sizing = captured[-1]
+    assert last_sizing is not None
+    assert last_sizing.target_size_pct is not None or last_sizing.authorized_quantity is not None
 
 def test_hard_cannot_allow_order_command_when_pre_failed():
     pre = RiskVerdict(stage="PRE", passed=False, reason_codes=["blocked"])
