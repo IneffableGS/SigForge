@@ -301,7 +301,7 @@ src/sigforge/
 | P2-07 | Risk Simulation What-if | 执行前模拟 | Target §7.7 |
 | P2-08 | Risk Hierarchy / Scenario Plugins | L0–L3 + Scenario Plugin | Target §7 |
 | P2-09 | Plugin Compatibility / Sandbox Tier / Catalog | **Landed (M4 v0)** — Compatibility + SandboxTier + Catalog placeholder (`host.list` / `docs/plugins/CATALOG.md`); usage/ops metrics **not** implemented; Marketplace UI out of scope | ADR-0204 |
-| P2-10 | Dependency Resolver（环检测） | **Landed (M4 v0)** — topo sort + cycle detect on `activate` / `activate_many` | ADR-0204 |
+| P2-10 | Dependency Resolver（环检测） | **Landed (M4 v0)** — topo sort + cycle detect on `activate_many` | ADR-0204 |
 | P2-11 | Agent Evaluation 完整合同 | Evolution 输入产品化 | Target §6.6 |
 | P2-12 | 物理包树 `engines/*` 迁移 | 双叙事下的目录演进 | Target §2.3 |
 | P2-13 | Orchestrator 从 `application` 瘦身 | 去 God Factory | ADR-0201 |
