@@ -1,8 +1,8 @@
 # WP-0.8 Phase Gate & Exit Report + Phase 1 Plan 设计
 
 **日期:** 2026-07-18  
-**状态:** 已批准  
-**工作流:** brainstorming → writing-plans → 待执行  
+**状态:** 已落地  
+**工作流:** brainstorming → writing-plans → 已执行  
 **用户确认:** 范围 C + 签字方式 C + 文档布局 A + 内容组织方案 3（重规划式）
 
 ---
