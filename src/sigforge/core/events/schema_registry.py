@@ -8,6 +8,10 @@ Kind = Literal["event", "command"]
 SchemaRef = Any
 
 
+class SchemaValidationError(Exception):
+    """Raised when strict registry validation rejects an envelope."""
+
+
 @dataclass(frozen=True)
 class ValidationResult:
     ok: bool
