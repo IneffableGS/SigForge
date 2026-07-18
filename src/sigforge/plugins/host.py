@@ -3,11 +3,13 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any, Callable
 
+from sigforge.plugins.compatibility import check_compatibility
 from sigforge.plugins.permissions import (
     PluginPermissionError,
     assert_invoke_allowed,
     grant_permissions,
 )
+from sigforge.plugins.resolver import CycleError, DependencyResolver
 from sigforge.plugins.sdk.manifest import PluginManifest
 from sigforge.plugins.sdk.validator import validate_manifest
 
@@ -47,6 +49,11 @@ class PluginHost:
         if entry.state == "ACTIVE" and entry.instance is not None:
             return entry.instance
 
+        check_compatibility(
+            entry.manifest,
+            engine_version=self.engine_version,
+            contract_version=self.contract_version,
+        )
         granted = grant_permissions(
             list(entry.manifest.permissions),
             tier=int(entry.manifest.tier),
@@ -68,16 +75,29 @@ class PluginHost:
         binds_engine: str,
         bind_target: Any,
     ) -> list[str]:
-        activated: list[str] = []
+        candidates: list[PluginManifest] = []
         for plugin_id in plugin_ids:
             entry = self._entries.get(plugin_id)
             if entry is None:
                 continue
             if entry.manifest.binds_engine != binds_engine:
                 continue
+            candidates.append(entry.manifest)
+
+        if not candidates:
+            return []
+
+        try:
+            order = DependencyResolver().sort_activate_order(candidates)
+        except CycleError:
+            return []
+
+        activated: list[str] = []
+        for plugin_id in order:
             self.activate(plugin_id, bind_target=bind_target)
             activated.append(plugin_id)
         return activated
+
 
     def disable(self, plugin_id: str) -> None:
         entry = self._require_entry(plugin_id)
