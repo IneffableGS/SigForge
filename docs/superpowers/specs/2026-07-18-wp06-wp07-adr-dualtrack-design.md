@@ -1,8 +1,8 @@
 # WP-0.6 剩余 ADR + WP-0.7 Dual-Track / Provenance 设计
 
 **日期:** 2026-07-18  
-**状态:** 已批准  
-**工作流:** brainstorming → writing-plans → 待执行  
+**状态:** 已落地  
+**工作流:** brainstorming → writing-plans → 已执行  
 **用户确认:** 范围 B + 文档拆分 A + 设计摘要一次确认
 
 ---

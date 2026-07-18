@@ -72,7 +72,9 @@
 | Backtest Engine | 历史仿真与重放 | 不发明不可映射的私有成功指标 |
 | Plugin Engine | 插件生命周期与契约 | 不拥有策略主权 |
 
-> 现状主包映射与禁止依赖边：`docs/architecture/engine-boundary-map.md`（WP-0.5 / ADR-0006）。
+> 现状主包映射与禁止依赖边：`docs/architecture/engine-boundary-map.md`（WP-0.5 / ADR-0006）。  
+> Analyze 主路径 vs Workflow 旁路：`docs/architecture/dual-track-policy.md`（ADR-0009）。  
+> 数据降级/血统：`docs/architecture/data-provenance-rules.md`（配合 ADR-0006）。
 
 ## 5. 基础设施
 

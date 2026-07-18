@@ -37,7 +37,7 @@ SigForge 是 **AI Native 的加密量化操作系统**（Crypto Quant Operating 
 - **Analyze** 路径是生产主路径
 - **Workflow** 是实验旁路
 - 未达 parity 前，Workflow **不得**写 live `OrderCommand`
-- 细则见后续 Dual-Track Policy / ADR-0009
+- 细则见 `docs/architecture/dual-track-policy.md`（ADR-0009）；数据降级可观测性见 `docs/architecture/data-provenance-rules.md`
 
 ## 5. 权威与修订
 
