@@ -1,8 +1,8 @@
 # WP-0.5 Engine Boundary Map + ADR-0006 设计
 
 **日期:** 2026-07-18  
-**状态:** 已批准  
-**工作流:** Superpowers brainstorming → writing-plans（计划已写）→ 待执行  
+**状态:** 已落地  
+**工作流:** Superpowers brainstorming → writing-plans → 已执行（Task 1–3）  
 **输入:** Roadmap WP-0.5 / ADR-0006；Blueprint §2.2；Language Pack §4；Constitution 硬边界 #3；`src/sigforge` 顶层包  
 **用户确认:** 范围 B + 文档拆分 A + 映射粒度方案 1
 

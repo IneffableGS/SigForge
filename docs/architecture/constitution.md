@@ -19,7 +19,7 @@ SigForge 是 **AI Native 的加密量化操作系统**（Crypto Quant Operating 
 
 1. **AI 永不直达下单**
 2. **外部执行器永不成为大脑**（含 Freqtrade 等；仅为可替换执行适配器）
-3. **研究/分析行情与执行环境分离**（分析默认主网市场真相；paper / testnet / live 只改变执行路径）
+3. **研究/分析行情与执行环境分离**（分析默认主网市场真相；paper / testnet / live 只改变执行路径；细则见 ADR-0006）
 
 ## 3. 合同脊柱
 

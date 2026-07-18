@@ -72,6 +72,8 @@
 | Backtest Engine | 历史仿真与重放 | 不发明不可映射的私有成功指标 |
 | Plugin Engine | 插件生命周期与契约 | 不拥有策略主权 |
 
+> 现状主包映射与禁止依赖边：`docs/architecture/engine-boundary-map.md`（WP-0.5 / ADR-0006）。
+
 ## 5. 基础设施
 
 | 英文 | 中文 | 唯一义 | 不是什么 |
