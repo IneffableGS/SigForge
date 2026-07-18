@@ -534,14 +534,49 @@ def _build_cognitive_stack(
     ensure_ml_artifacts(settings)
     metrics = Metrics()
     forecast_engine = ForecastEngine(bus=bus, metrics=metrics)
-    register_forecast_models(
-        forecast_engine,
-        settings.forecast,
-        env=load_provider_env_settings(),
-        data_dir=data_dir or Path("data"),
-    )
     research_engine = ResearchEngine(bus=bus, memory=memory)
-    register_research_plugins(research_engine, list(settings.research.plugins))
+    provider_env = load_provider_env_settings()
+    resolved_data_dir = data_dir or Path("data")
+    from sigforge.plugins.flag import resolve_plugin_host_enabled
+
+    host_enabled = resolve_plugin_host_enabled(settings.plugins.host_enabled)
+    if host_enabled:
+        import sigforge
+        from sigforge.plugins.builtins.forecast import register_builtin_forecast_manifests
+        from sigforge.plugins.builtins.research import register_builtin_research_manifests
+        from sigforge.plugins.host import PluginHost
+
+        host = PluginHost(engine_version=sigforge.__version__)
+        register_builtin_forecast_manifests(
+            host,
+            settings.forecast,
+            env=provider_env,
+            data_dir=resolved_data_dir,
+        )
+        register_builtin_research_manifests(host)
+        register_forecast_models(
+            forecast_engine,
+            settings.forecast,
+            env=provider_env,
+            data_dir=resolved_data_dir,
+            host=host,
+            host_enabled=True,
+        )
+        register_research_plugins(
+            research_engine,
+            list(settings.research.plugins),
+            host=host,
+            host_enabled=True,
+            settings=settings,
+        )
+    else:
+        register_forecast_models(
+            forecast_engine,
+            settings.forecast,
+            env=provider_env,
+            data_dir=resolved_data_dir,
+        )
+        register_research_plugins(research_engine, list(settings.research.plugins))
     agents_dir = Path(settings.council.json_agents_dir)
     if not agents_dir.is_absolute():
         agents_dir = Path(config_dir) / agents_dir
