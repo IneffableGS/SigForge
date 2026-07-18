@@ -1,6 +1,6 @@
 # SigForge Migration Board
 
-> **Updated:** 2026-07-18 (M1 WP7 — contract slice exit docs)  
+> **Updated:** 2026-07-18 (M2 WP0 — Event Backbone started; design confirmed)  
 > **Phases:** M0–M5 per `SigForge_Migration_Plan.md` / `SigForge_Implementation_Plan.md`
 
 ## Phase status
@@ -9,7 +9,7 @@
 |-------|------|--------|
 | M0 | Architecture Foundation | **DONE** |
 | M1 | Contract Layer | **DONE** (WP0–WP7; see Exit checklist — **not** Policy full seq / Quant OS runtime loop) |
-| M2 | Event Backbone | READY (blocked cleared) |
+| M2 | Event Backbone | **IN PROGRESS** (M1 DONE; blocked cleared; ADR-0203 Accepted) |
 | M3 | Engine Boundary | BLOCKED on M2 |
 | M4 | Plugin Host | BLOCKED on M3 |
 | M5 | AI Evolution | BLOCKED on M4 |
