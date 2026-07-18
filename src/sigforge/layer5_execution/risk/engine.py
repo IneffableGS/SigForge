@@ -5,6 +5,7 @@ from decimal import Decimal
 
 from sigforge.contracts.execution import RiskCheckResult, RiskContext
 from sigforge.contracts.intent import IntentType, TradeIntent
+from sigforge.contracts.policy import PortfolioSizingResult
 from sigforge.layer5_execution.risk.capital_guard import check_live_capital
 from sigforge.layer5_execution.risk.limits import RiskLimits
 from sigforge.layer5_execution.risk.routing import requires_approval
@@ -101,6 +102,8 @@ class RiskEngine:
         intent: TradeIntent,
         context: RiskContext,
         confirm_price: Decimal | None = None,
+        *,
+        sizing: PortfolioSizingResult | None = None,
     ) -> RiskCheckResult:
         limits = self._limits
         reasons: list[str] = []
@@ -116,5 +119,17 @@ class RiskEngine:
                     reasons.append(
                         f"价格漂移 {float(drift):.2%} 超过阈值 {limits.price_drift_pct:.2%}"
                     )
+
+        if sizing is not None:
+            size_pct = sizing.target_size_pct
+            if size_pct is None and sizing.authorized_quantity is not None:
+                if context.equity_usdt > 0 and context.current_price > 0:
+                    size_pct = (
+                        sizing.authorized_quantity * context.current_price
+                    ) / context.equity_usdt
+            if size_pct is not None and float(size_pct) > limits.max_position_pct:
+                reasons.append(
+                    f"sizing 仓位 {float(size_pct):.2%} 超过上限 {limits.max_position_pct:.2%}"
+                )
 
         return RiskCheckResult(passed=len(reasons) == 0, reasons=reasons, phase="post")

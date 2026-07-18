@@ -16,6 +16,16 @@ _STAGE_BY_EVENT_TYPE: dict[str, str] = {
     "outcome_recorded": "OUTCOME",
     "prediction_published": "PREDICTION",
     "forecast": "PREDICTION",
+    # M3 S2 policy spine stages
+    "risk_pre_passed": "RISK_PRE",
+    "risk_pre_rejected": "RISK_PRE",
+    "portfolio_sized": "PORTFOLIO",
+    "risk_post_passed": "RISK_POST",
+    "risk_post_rejected": "RISK_POST",
+    "approval_approved": "APPROVAL",
+    "approval_denied": "APPROVAL",
+    "policy_verdict_recorded": "POLICY_VERDICT",
+    "order_command_issued": "ORDER_COMMAND",
 }
 
 

@@ -8,14 +8,27 @@ from typing import TYPE_CHECKING
 
 from sigforge.audit.logger import AuditLogger
 from sigforge.contracts.adapters.policy_partial import build_policy_partial
-from sigforge.contracts.execution import OrderResult, PendingApproval, RiskContext
+from sigforge.contracts.adapters.policy_verdict import build_policy_verdict
+from sigforge.contracts.adapters.risk_to_verdict import to_risk_verdict
+from sigforge.contracts.execution import (
+    OrderResult,
+    PendingApproval,
+    RiskCheckResult,
+    RiskContext,
+)
 from sigforge.contracts.intent import IntentType, TradeIntent
+from sigforge.contracts.policy import PortfolioSizingResult, RiskVerdict
+from sigforge.core.events.catalog import EventType
 from sigforge.layer5_execution.approval import ApprovalManager
 from sigforge.layer5_execution.bridge.store import SignalBridge
 from sigforge.layer5_execution.exchange.base import ExchangeClient
 from sigforge.layer5_execution.fallback.controller import FallbackDecision, NativeFallbackController
 from sigforge.layer5_execution.oms import OrderManagementSystem
-from sigforge.layer5_execution.order_command_factory import from_intent_and_partial
+from sigforge.layer5_execution.order_command_factory import (
+    from_intent_and_partial,
+    from_intent_and_policy,
+)
+from sigforge.layer5_execution.portfolio.engine import PortfolioEngine
 from sigforge.layer5_execution.position_ops import REDUCE_FRACTION
 from sigforge.layer5_execution.position_service import build_position_from_execution
 from sigforge.layer5_execution.protector import Protector
@@ -59,6 +72,7 @@ class ExecutionPipeline:
         whitelist_path: str | Path | None = None,
         evaluation_ledger: EvaluationLedger | None = None,
         use_order_command: bool = False,
+        policy_spine_v1: bool = False,
     ) -> None:
         self.exchange = exchange
         self.repo = repository
@@ -66,6 +80,9 @@ class ExecutionPipeline:
         # Safety: OrderCommand path is force-disabled on live regardless of the flag
         # (WP5 constraint — code+config dual check, never enabled on live).
         self.use_order_command = bool(use_order_command) and not live_trading
+        # M3 S2: full policy spine force-disabled on live (same pattern as use_order_command).
+        self.policy_spine_v1 = bool(policy_spine_v1) and not live_trading
+        self.spine_events: list[str] = []
         self.execution_backend = execution_backend
         self.signal_bridge = signal_bridge
         self.expected_edge_bps = expected_edge_bps
@@ -80,6 +97,7 @@ class ExecutionPipeline:
             live_capital_min=live_capital_min or Decimal("100"),
             live_capital_max=live_capital_max or Decimal("500"),
         )
+        self.portfolio_engine = PortfolioEngine()
         self.oms = OrderManagementSystem(exchange, self.risk_engine)
         self.approval_manager = ApprovalManager(self.store)
         self.audit = AuditLogger(audit_dir)
@@ -496,9 +514,153 @@ class ExecutionPipeline:
             realized_pnl=realized,
         )
 
+    def _spine_emit(self, event_type: EventType | str) -> None:
+        value = event_type.value if isinstance(event_type, EventType) else str(event_type)
+        self.spine_events.append(value)
+
+    def _spine_pre_size_post(
+        self,
+        intent: TradeIntent,
+        context: RiskContext,
+        *,
+        confirm_price: Decimal | None = None,
+    ) -> tuple[RiskVerdict, PortfolioSizingResult | None, RiskVerdict | None, list[str]]:
+        """Run Pre → Size → Post for the policy spine; emit stage events."""
+        pre = self.risk_engine.pre_check(intent, context)
+        pre_verdict = to_risk_verdict(pre)
+        self._spine_emit(
+            EventType.RISK_PRE_PASSED if pre.passed else EventType.RISK_PRE_REJECTED
+        )
+        if not pre.passed:
+            return pre_verdict, None, None, pre.reasons
+
+        sizing = self.portfolio_engine.size(intent, context, pre=pre_verdict)
+        self._spine_emit(EventType.PORTFOLIO_SIZED)
+
+        post = self.risk_engine.post_check(
+            intent, context, confirm_price, sizing=sizing
+        )
+        post_verdict = to_risk_verdict(post)
+        self._spine_emit(
+            EventType.RISK_POST_PASSED if post.passed else EventType.RISK_POST_REJECTED
+        )
+        if not post.passed:
+            return pre_verdict, sizing, post_verdict, post.reasons
+        return pre_verdict, sizing, post_verdict, []
+
+    def _execute_via_policy_spine(
+        self,
+        intent: TradeIntent,
+        context: RiskContext,
+        *,
+        risk_pre: RiskVerdict,
+        sizing: PortfolioSizingResult | None,
+        risk_post: RiskVerdict | None,
+        approval_status: str,
+        trace_id: str | None = None,
+        approval_id: str | None = None,
+        confirm_price: Decimal | None = None,
+    ) -> OrderResult:
+        """Executable spine path: PolicyVerdict → OrderCommand → OMS.execute_command."""
+        verdict = build_policy_verdict(
+            intent.intent_id,
+            risk_pre=risk_pre,
+            sizing=sizing,
+            risk_post=risk_post,
+            approval_status=approval_status,  # type: ignore[arg-type]
+        )
+        self._spine_emit(EventType.POLICY_VERDICT_RECORDED)
+        if not verdict.allowed:
+            return OrderResult(success=False, message="策略裁决未通过")
+
+        price = confirm_price or context.current_price
+        command = from_intent_and_policy(
+            intent, verdict, equity=context.equity_usdt, price=price
+        )
+        if command is None:
+            return OrderResult(success=False, message="order command 生成失败")
+
+        self._spine_emit(EventType.ORDER_COMMAND_ISSUED)
+        open_position = self._open_position_for(intent)
+        result = self.oms.execute_command(
+            command,
+            context,
+            confirm_price=confirm_price,
+            open_position=open_position,
+            intent=intent,
+        )
+        self.audit.log_execution(approval_id, result, trace_id=trace_id)
+        if result.success:
+            self._after_execution(intent, result, open_position, trace_id=trace_id)
+        return result
+
     def propose(self, intent: TradeIntent, *, trace_id: str | None = None) -> ProposalResult:
         protector_report = self.run_protector()
         context = self._context(intent)
+
+        if self.policy_spine_v1:
+            pre_verdict, sizing, post_verdict, reasons = self._spine_pre_size_post(
+                intent, context
+            )
+            self.audit.log_proposal(
+                intent,
+                RiskCheckResult(
+                    passed=pre_verdict.passed,
+                    reasons=pre_verdict.reason_codes.copy(),
+                    phase="pre",
+                ),
+                trace_id=trace_id,
+            )
+
+            if not pre_verdict.passed:
+                build_policy_verdict(
+                    intent.intent_id,
+                    risk_pre=pre_verdict,
+                    sizing=None,
+                    risk_post=None,
+                    approval_status="not_required",
+                )
+                return ProposalResult(
+                    intent, None, False, reasons, message="风控预检未通过"
+                )
+            if post_verdict is None or not post_verdict.passed:
+                build_policy_verdict(
+                    intent.intent_id,
+                    risk_pre=pre_verdict,
+                    sizing=sizing,
+                    risk_post=post_verdict,
+                    approval_status="not_required",
+                )
+                return ProposalResult(
+                    intent,
+                    None,
+                    False,
+                    reasons,
+                    message="风控后检未通过",
+                )
+            if requires_approval(intent.intent_type):
+                approval = self.approval_manager.create_pending(intent)
+                self.audit.log_pending(approval, trace_id=trace_id)
+                msg = "已创建待确认信号"
+                if protector_report.get("force_reduced") or protector_report.get(
+                    "closed_positions"
+                ):
+                    msg += "（Protector 已处理持仓保护）"
+                return ProposalResult(intent, approval, True, [], message=msg)
+
+            result = self._execute_via_policy_spine(
+                intent,
+                context,
+                risk_pre=pre_verdict,
+                sizing=sizing,
+                risk_post=post_verdict,
+                approval_status="not_required",
+                trace_id=trace_id,
+            )
+            return ProposalResult(
+                intent, None, True, [], auto_result=result, message=result.message
+            )
+
         pre = self.risk_engine.pre_check(intent, context)
         self.audit.log_proposal(intent, pre, trace_id=trace_id)
         if not pre.passed:
@@ -523,6 +685,36 @@ class ExecutionPipeline:
         confirm_price = None
         if not self._uses_freqtrade_bridge():
             confirm_price = self.exchange.fetch_ticker_price(intent.symbol)
+
+        if self.policy_spine_v1:
+            self._spine_emit(EventType.APPROVAL_APPROVED)
+            pre_verdict, sizing, post_verdict, reasons = self._spine_pre_size_post(
+                intent, context, confirm_price=confirm_price
+            )
+            if not pre_verdict.passed or post_verdict is None or not post_verdict.passed:
+                build_policy_verdict(
+                    intent.intent_id,
+                    risk_pre=pre_verdict,
+                    sizing=sizing,
+                    risk_post=post_verdict,
+                    approval_status="confirmed",
+                )
+                return OrderResult(
+                    success=False,
+                    message="; ".join(reasons) if reasons else "策略序风控未通过",
+                )
+            return self._execute_via_policy_spine(
+                intent,
+                context,
+                risk_pre=pre_verdict,
+                sizing=sizing,
+                risk_post=post_verdict,
+                approval_status="confirmed",
+                trace_id=trace_id,
+                approval_id=approval_id,
+                confirm_price=confirm_price,
+            )
+
         return self._route_execution(
             intent,
             context,
@@ -533,4 +725,6 @@ class ExecutionPipeline:
 
     def reject(self, approval_id: str, reason: str = "用户拒绝", *, trace_id: str | None = None) -> None:
         self.approval_manager.reject(approval_id)
+        if self.policy_spine_v1:
+            self._spine_emit(EventType.APPROVAL_DENIED)
         self.audit.log_rejection(approval_id, reason, trace_id=trace_id)

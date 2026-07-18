@@ -235,6 +235,7 @@ def _build_execution_pipeline(
         whitelist_path=wl_path,
         evaluation_ledger=evaluation_ledger,
         use_order_command=settings.execution.use_order_command,
+        policy_spine_v1=settings.execution.policy_spine_v1,
     )
 
 

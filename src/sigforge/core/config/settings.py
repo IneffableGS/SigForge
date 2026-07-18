@@ -181,6 +181,9 @@ class ExecutionSettings(BaseModel):
     use_order_command: bool = False
     # M3 S1: PortfolioEngine v0 — default OFF; callers keep using compute_order_amount directly.
     portfolio_engine_v0: bool = False
+    # M3 S2: full Pre→Size→Post→Approval→PolicyVerdict→OrderCommand spine — default OFF;
+    # force-disabled when live_trading=True (same pattern as use_order_command).
+    policy_spine_v1: bool = False
 
 
 class DataProxySettings(BaseModel):
