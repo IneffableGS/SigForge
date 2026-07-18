@@ -1,11 +1,13 @@
 # SigForge Migration Board
 
-> **Updated:** 2026-07-18 (M4 Exit DONE — WP0–WP4.5 + WP-EXIT; 30-pass acceptance; M5 READY)  
+> **Updated:** 2026-07-19 (M5 WP0 IN PROGRESS — flags/dependency graph/negative-path scaffold; flags default off)  
 > **Phases:** M0–M5 per `SigForge_Migration_Plan.md` / `SigForge_Implementation_Plan.md`  
 > **M3 plan:** [`docs/implementation/M3_Engine_Boundary_Implementation_Plan.md`](../implementation/M3_Engine_Boundary_Implementation_Plan.md)  
 > **M3 design:** [`docs/architecture/M3_Engine_Boundary_Design.md`](M3_Engine_Boundary_Design.md)  
 > **M4 design:** [`docs/architecture/M4_Plugin_Host_Design.md`](M4_Plugin_Host_Design.md)  
-> **M4 plan:** [`docs/implementation/M4_Plugin_Host_Implementation_Plan.md`](../implementation/M4_Plugin_Host_Implementation_Plan.md)
+> **M4 plan:** [`docs/implementation/M4_Plugin_Host_Implementation_Plan.md`](../implementation/M4_Plugin_Host_Implementation_Plan.md)  
+> **M5 design:** [`docs/architecture/M5_AI_Runtime_Design.md`](M5_AI_Runtime_Design.md)  
+> **M5 plan:** [`docs/implementation/M5_AI_Runtime_Implementation_Plan.md`](../implementation/M5_AI_Runtime_Implementation_Plan.md)
 
 ## Phase status
 
@@ -16,7 +18,7 @@
 | M2 | Event Backbone | **DONE** (WP0–WP10; see Exit checklist — **not** ReplayEngine / Aggregate Runtime / Policy full seq) |
 | M3 | Engine Boundary | **DONE** (S1–S5; flags default off; paper spine available — see Exit checklist) |
 | M4 | Plugin Host | **DONE** (WP0–WP4.5 + Exit; flag default off; see Exit checklist — **not** Marketplace / usage metrics / Data·Tools cutover / M5 Agent Runtime) |
-| M5 | AI Evolution | **READY** (blocked cleared by M4 Exit) |
+| M5 | AI Evolution | **IN PROGRESS** (WP0 done — flags + dependency graph + negative-path scaffold; runtime behavior unchanged at flag=0) |
 
 ## Naming
 

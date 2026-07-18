@@ -661,6 +661,18 @@ class PluginHostSettings(BaseModel):
     host_enabled: bool = False
 
 
+class AiRuntimeSettings(BaseModel):
+    """M5 AI Runtime / Evolution flags — default all OFF (C-M5-24 dependency graph)."""
+
+    runtime_enabled: bool = False
+    ai_output_governance: bool = False
+    memory_layers_enabled: bool = False
+    agent_evaluation: bool = False
+    evolution_propose: bool = False
+    evolution_production_activate: bool = False
+    replay_engine: bool = False
+
+
 class SigForgeSettings(BaseModel):
     exchange: str = "binance"
     testnet: bool = True
@@ -704,6 +716,7 @@ class SigForgeSettings(BaseModel):
     observability: ObservabilitySettings = Field(default_factory=ObservabilitySettings)
     event: EventSettings = Field(default_factory=EventSettings)
     plugins: PluginHostSettings = Field(default_factory=PluginHostSettings)
+    ai: AiRuntimeSettings = Field(default_factory=AiRuntimeSettings)
 
 
 class EnvSettings(BaseSettings):
