@@ -52,7 +52,7 @@ Phase 0 发现文档与代码冲突时：登记差距，不偷偷改代码。
 | 0004 | 执行生命周期分段语义 | Accepted |
 | 0005 | 外部执行适配器定位（含 Freqtrade 等） | Planned |
 | 0006 | 分析行情与执行环境分离 | Planned |
-| 0007 | Policy Plane 分层：软门禁 / 硬风控 / Approval | Planned |
+| 0007 | Policy Plane 分层：软门禁 / 硬风控 / Approval | Accepted |
 | 0008 | 中心化 Orchestrator，拒绝默认 Swarm | Planned |
 | 0009 | Analyze 主路径 vs Workflow 旁路 | Planned |
 | 0010 | 统一语言：Risk / Portfolio / Signal / Strategy | Planned |
