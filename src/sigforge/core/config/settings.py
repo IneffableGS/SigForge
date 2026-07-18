@@ -179,6 +179,8 @@ class ExecutionSettings(BaseModel):
     # M1 WP5: OrderCommand dual path — default OFF, never enable on live (force-disabled in
     # ExecutionPipeline regardless of this flag when live_trading=True).
     use_order_command: bool = False
+    # M3 S1: PortfolioEngine v0 — default OFF; callers keep using compute_order_amount directly.
+    portfolio_engine_v0: bool = False
 
 
 class DataProxySettings(BaseModel):
