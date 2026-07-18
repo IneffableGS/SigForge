@@ -3,7 +3,7 @@ from __future__ import annotations
 import json
 import sqlite3
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timezone
 from pathlib import Path
 
 from sigforge.core.events.base import Event
@@ -62,6 +62,16 @@ CREATE UNIQUE INDEX IF NOT EXISTS uq_event_aggregate_sequence
       AND aggregate_id IS NOT NULL
       AND sequence IS NOT NULL;
 """
+
+
+def _ensure_utc(dt: datetime) -> datetime:
+    if dt.tzinfo is None:
+        return dt.replace(tzinfo=timezone.utc)
+    return dt.astimezone(timezone.utc)
+
+
+def _utc_iso(dt: datetime) -> str:
+    return _ensure_utc(dt).isoformat()
 
 
 class SQLiteEventStore:
@@ -145,7 +155,7 @@ class SQLiteEventStore:
                     str(event.event_type),
                     trace_id,
                     source,
-                    timestamp.isoformat(),
+                    _utc_iso(timestamp),
                     json.dumps(event.payload),
                     correlation_id,
                     causation_id,
@@ -179,10 +189,10 @@ class SQLiteEventStore:
         if query.aggregate_type is not None:
             conditions.append("aggregate_type = ? AND aggregate_id = ?")
             parameters.extend((query.aggregate_type, query.aggregate_id))
+        time_range_utc: tuple[datetime, datetime] | None = None
         if query.time_range is not None:
             start, end = query.time_range
-            conditions.append("timestamp >= ? AND timestamp <= ?")
-            parameters.extend((start.isoformat(), end.isoformat()))
+            time_range_utc = (_ensure_utc(start), _ensure_utc(end))
         if query.event_types is not None:
             placeholders = ", ".join("?" for _ in query.event_types)
             conditions.append(f"event_type IN ({placeholders})")
@@ -196,17 +206,17 @@ class SQLiteEventStore:
             sql += " WHERE " + " AND ".join(f"({condition})" for condition in conditions)
         if query.aggregate_type is not None:
             sql += " ORDER BY sequence, rowid"
-        else:
+        elif time_range_utc is None:
             sql += " ORDER BY timestamp, rowid"
 
         with self._connect() as conn:
             rows = conn.execute(sql, parameters).fetchall()
 
-        return [
+        envelopes = [
             EventEnvelope(
                 event_id=row["event_id"],
                 event_type=row["event_type"],
-                occurred_at=datetime.fromisoformat(row["timestamp"]),
+                occurred_at=_ensure_utc(datetime.fromisoformat(row["timestamp"])),
                 correlation_id=row["correlation_id"] or row["trace_id"],
                 causation_id=row["causation_id"],
                 producer=row["source"],
@@ -224,6 +234,18 @@ class SQLiteEventStore:
             )
             for row in rows
         ]
+
+        if time_range_utc is not None:
+            start_utc, end_utc = time_range_utc
+            envelopes = [
+                envelope
+                for envelope in envelopes
+                if start_utc <= envelope.occurred_at <= end_utc
+            ]
+            if query.aggregate_type is None:
+                envelopes.sort(key=lambda envelope: (envelope.occurred_at, envelope.event_id))
+
+        return envelopes
 
     async def by_trace(self, trace_id: str) -> list[Event]:
         with self._connect() as conn:

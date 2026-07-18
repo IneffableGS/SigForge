@@ -1,9 +1,12 @@
 import sqlite3
+from datetime import datetime, timedelta, timezone
 
 import pytest
 
 from sigforge.core.events.envelope import EventEnvelope
 from sigforge.persistence.event_store import EventQuery, SQLiteEventStore
+
+JST = timezone(timedelta(hours=9))
 
 
 @pytest.mark.asyncio
@@ -153,6 +156,84 @@ async def test_append_rejects_non_next_sequence(tmp_path):
 
     with pytest.raises(ValueError, match="sequence must be 1"):
         await store.append(event)
+
+
+@pytest.mark.asyncio
+async def test_read_time_range_filters_by_utc_not_lexicographic_iso(tmp_path):
+    store = SQLiteEventStore(tmp_path / "e.db")
+    early_jst = datetime(2026, 7, 18, 9, 0, 0, tzinfo=JST)
+    later_utc = datetime(2026, 7, 18, 1, 0, 0, tzinfo=timezone.utc)
+    assert early_jst < later_utc
+    assert early_jst.isoformat() > later_utc.isoformat()
+
+    await store.append(
+        EventEnvelope(
+            event_id="early-jst",
+            event_type="market_data",
+            occurred_at=early_jst,
+            correlation_id="corr-time",
+            producer="l1",
+            schema_version="v1",
+            payload={"slot": "early"},
+        )
+    )
+    await store.append(
+        EventEnvelope(
+            event_id="later-utc",
+            event_type="market_data",
+            occurred_at=later_utc,
+            correlation_id="corr-time",
+            producer="l1",
+            schema_version="v1",
+            payload={"slot": "later"},
+        )
+    )
+
+    start = datetime(2026, 7, 17, 23, 0, 0, tzinfo=timezone.utc)
+    end = datetime(2026, 7, 18, 0, 30, 0, tzinfo=timezone.utc)
+    rows = await store.read(
+        EventQuery(correlation_id="corr-time", time_range=(start, end))
+    )
+
+    assert [row.event_id for row in rows] == ["early-jst"]
+
+
+@pytest.mark.asyncio
+async def test_read_time_range_orders_by_utc_when_offsets_differ(tmp_path):
+    store = SQLiteEventStore(tmp_path / "e.db")
+    early_jst = datetime(2026, 7, 18, 9, 0, 0, tzinfo=JST)
+    later_utc = datetime(2026, 7, 18, 1, 0, 0, tzinfo=timezone.utc)
+
+    await store.append(
+        EventEnvelope(
+            event_id="later-utc",
+            event_type="market_data",
+            occurred_at=later_utc,
+            correlation_id="corr-order",
+            producer="l1",
+            schema_version="v1",
+            payload={},
+        )
+    )
+    await store.append(
+        EventEnvelope(
+            event_id="early-jst",
+            event_type="market_data",
+            occurred_at=early_jst,
+            correlation_id="corr-order",
+            producer="l1",
+            schema_version="v1",
+            payload={},
+        )
+    )
+
+    start = datetime(2026, 7, 17, 22, 0, 0, tzinfo=timezone.utc)
+    end = datetime(2026, 7, 18, 2, 0, 0, tzinfo=timezone.utc)
+    rows = await store.read(
+        EventQuery(correlation_id="corr-order", time_range=(start, end))
+    )
+
+    assert [row.event_id for row in rows] == ["early-jst", "later-utc"]
 
 
 @pytest.mark.asyncio
