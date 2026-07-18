@@ -1,8 +1,8 @@
 # WP-0.4 Policy Plane Charter + ADR-0005 设计
 
 **日期:** 2026-07-18  
-**状态:** 已批准  
-**工作流:** Superpowers brainstorming → writing-plans（计划已写）→ 待执行  
+**状态:** 已落地  
+**工作流:** Superpowers brainstorming → writing-plans → 已执行  
 **输入:** `SigForge_Evolution_Roadmap.md` WP-0.4 / ADR-0005 / ADR-0007；Constitution；Language Pack §3；Blueprint Policy Shell；`contracts/execution.py`；既有 DataGate / AlphaGate / OpsGate  
 **用户确认:** 范围 C→额外 ADR-0005；文档拆分 A；落地结构方案 1
 

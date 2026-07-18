@@ -53,6 +53,9 @@
 | Approval / HITL | 审批 | 人工批准权威层 | 自动 soft gate |
 | TradingState | 交易状态 | NORMAL / REDUCING / HALTED 全局运行语义 | 单个订单状态 |
 
+> 决策权矩阵与层级权威：`docs/architecture/policy-plane-charter.md`（ADR-0007）。  
+> 外部执行适配器边界：ADR-0005。
+
 ## 4. 十一引擎
 
 | Engine | 一句话职责 | Forbidden（一句话） |

@@ -30,6 +30,8 @@ SigForge 是 **AI Native 的加密量化操作系统**（Crypto Quant Operating 
 - TradeIntent 是认知侧可提交的最高决策合同，**不是** Order
 - 禁止用评级文本、聊天结论或 Signal 散文替代 TradeIntent
 
+**Policy 与执行指针：** Policy 三层（Soft / Hard / Approval）见 `docs/architecture/policy-plane-charter.md`（ADR-0007）；外部执行器（含 Freqtrade）仅为可替换适配器，见 ADR-0005。
+
 ## 4. 双轨纪律（摘要）
 
 - **Analyze** 路径是生产主路径
