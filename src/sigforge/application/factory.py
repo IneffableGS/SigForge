@@ -237,6 +237,7 @@ def _build_execution_pipeline(
         use_order_command=settings.execution.use_order_command,
         policy_spine_v1=settings.execution.policy_spine_v1,
         risk_split_v0=settings.execution.risk_split_v0,
+        trading_state_v0=settings.execution.trading_state_v0,
     )
 
 

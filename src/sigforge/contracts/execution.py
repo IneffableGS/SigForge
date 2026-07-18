@@ -7,6 +7,7 @@ from typing import Literal
 from pydantic import BaseModel, Field
 
 from sigforge.contracts.intent import TradeIntent
+from sigforge.contracts.trading_state import TradingState
 
 
 class RiskContext(BaseModel):
@@ -16,6 +17,7 @@ class RiskContext(BaseModel):
     daily_pnl_pct: Decimal = Decimal("0")
     pending_approval_symbols: set[str] = Field(default_factory=set)
     trading_halted: bool = False
+    trading_state: TradingState | None = None
     api_failures: int = 0
     live_trading: bool = False
 

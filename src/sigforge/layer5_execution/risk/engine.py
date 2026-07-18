@@ -11,7 +11,11 @@ from sigforge.layer5_execution.risk.decision import to_check_result
 from sigforge.layer5_execution.risk.exposure import calculate_exposure
 from sigforge.layer5_execution.risk.limits import RiskLimits
 from sigforge.layer5_execution.risk.routing import requires_approval
-from sigforge.layer5_execution.risk.rules import evaluate_post_rules, evaluate_pre_rules
+from sigforge.layer5_execution.risk.rules import (
+    evaluate_post_rules,
+    evaluate_pre_rules,
+    evaluate_trading_state_rules,
+)
 
 _OPENS_NEW_RISK = (
     IntentType.OPEN_LONG,
@@ -31,11 +35,13 @@ class RiskEngine:
         live_capital_max: Decimal = Decimal("500"),
         *,
         use_split: bool = False,
+        use_trading_state: bool = False,
     ) -> None:
         self._limits = limits
         self._live_min = live_capital_min
         self._live_max = live_capital_max
         self._use_split = use_split
+        self._use_trading_state = use_trading_state
 
     def pre_check(self, intent: TradeIntent, context: RiskContext) -> RiskCheckResult:
         if self._use_split:
@@ -69,6 +75,7 @@ class RiskEngine:
             self._limits,
             live_capital_min=self._live_min,
             live_capital_max=self._live_max,
+            use_trading_state=self._use_trading_state,
         )
         return to_check_result(hits, phase="pre")
 
@@ -102,7 +109,10 @@ class RiskEngine:
         limits = self._limits
         reasons: list[str] = []
 
-        if context.trading_halted:
+        if self._use_trading_state:
+            for hit in evaluate_trading_state_rules(intent, context):
+                reasons.append(f"[{hit.rule_id}] {hit.narrative}")
+        elif context.trading_halted:
             reasons.append("系统熔断：交易已暂停")
 
         if context.api_failures >= 5:

@@ -18,6 +18,7 @@ from sigforge.contracts.execution import (
 )
 from sigforge.contracts.intent import IntentType, TradeIntent
 from sigforge.contracts.policy import PortfolioSizingResult, RiskVerdict
+from sigforge.contracts.trading_state import TradingState
 from sigforge.core.events.catalog import EventType
 from sigforge.layer5_execution.approval import ApprovalManager
 from sigforge.layer5_execution.bridge.store import SignalBridge
@@ -74,6 +75,7 @@ class ExecutionPipeline:
         use_order_command: bool = False,
         policy_spine_v1: bool = False,
         risk_split_v0: bool = False,
+        trading_state_v0: bool = False,
     ) -> None:
         self.exchange = exchange
         self.repo = repository
@@ -84,6 +86,7 @@ class ExecutionPipeline:
         # M3 S2: full policy spine force-disabled on live (same pattern as use_order_command).
         self.policy_spine_v1 = bool(policy_spine_v1) and not live_trading
         self.risk_split_v0 = bool(risk_split_v0)
+        self.trading_state_v0 = bool(trading_state_v0)
         self.spine_events: list[str] = []
         self.execution_backend = execution_backend
         self.signal_bridge = signal_bridge
@@ -99,6 +102,7 @@ class ExecutionPipeline:
             live_capital_min=live_capital_min or Decimal("100"),
             live_capital_max=live_capital_max or Decimal("500"),
             use_split=self.risk_split_v0,
+            use_trading_state=self.trading_state_v0,
         )
         self.portfolio_engine = PortfolioEngine()
         self.oms = OrderManagementSystem(exchange, self.risk_engine)
@@ -131,13 +135,19 @@ class ExecutionPipeline:
     def _context(self, intent: TradeIntent) -> RiskContext:
         equity = self.exchange.fetch_balance_usdt()
         price = self.exchange.fetch_ticker_price(intent.symbol)
+        halted = self.store.circuit_breaker.trading_halted
+        trading_state = None
+        if self.trading_state_v0:
+            # halted ⇒ HALTED; else NORMAL for now (REDUCING via context override / future signal)
+            trading_state = TradingState.HALTED if halted else TradingState.NORMAL
         return RiskContext(
             equity_usdt=equity,
             current_price=price,
             open_position_count=self.store.open_position_count,
             daily_pnl_pct=self.store.daily_pnl_pct,
             pending_approval_symbols=self.store.pending_symbols(),
-            trading_halted=self.store.circuit_breaker.trading_halted,
+            trading_halted=halted,
+            trading_state=trading_state,
             api_failures=self.store.circuit_breaker.api_failure_count,
             live_trading=self._live_trading,
         )

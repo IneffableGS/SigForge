@@ -20,6 +20,7 @@ from sigforge.contracts.position import Position
 from sigforge.contracts.prediction import ModelOutput, Prediction, PredictionDirection
 from sigforge.contracts.research import ResearchEvidence
 from sigforge.contracts.signal import SignalBundle
+from sigforge.contracts.trading_state import TradingState
 
 __all__ = [
     "AiOutputLevel",
@@ -45,4 +46,5 @@ __all__ = [
     "RiskVerdict",
     "SignalBundle",
     "TradeIntent",
+    "TradingState",
 ]

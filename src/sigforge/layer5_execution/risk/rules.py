@@ -7,6 +7,7 @@ from decimal import Decimal
 from sigforge.contracts.execution import RiskContext
 from sigforge.contracts.intent import IntentType, TradeIntent
 from sigforge.contracts.policy import PortfolioSizingResult
+from sigforge.contracts.trading_state import TradingState
 from sigforge.layer5_execution.risk.capital_guard import check_live_capital
 from sigforge.layer5_execution.risk.exposure import ExposureSnapshot
 from sigforge.layer5_execution.risk.limits import RiskLimits
@@ -29,6 +30,40 @@ class RuleHit:
     narrative: str = ""
 
 
+def effective_trading_state(context: RiskContext) -> TradingState:
+    """halted bool wins; else explicit enum; else NORMAL."""
+    if context.trading_halted:
+        return TradingState.HALTED
+    if context.trading_state is not None:
+        return context.trading_state
+    return TradingState.NORMAL
+
+
+def evaluate_trading_state_rules(
+    intent: TradeIntent, context: RiskContext
+) -> list[RuleHit]:
+    state = effective_trading_state(context)
+    if intent.intent_type not in _OPENS_NEW_RISK:
+        return []
+    if state == TradingState.HALTED:
+        return [
+            RuleHit(
+                rule_id="TRADING_STATE_HALTED",
+                trigger_value=state.value,
+                narrative="交易状态 HALTED：禁止新开仓/加仓/反手",
+            )
+        ]
+    if state == TradingState.REDUCING:
+        return [
+            RuleHit(
+                rule_id="TRADING_STATE_REDUCING",
+                trigger_value=state.value,
+                narrative="交易状态 REDUCING：仅允许减仓/平仓",
+            )
+        ]
+    return []
+
+
 def evaluate_pre_rules(
     exposure: ExposureSnapshot,
     intent: TradeIntent,
@@ -37,10 +72,13 @@ def evaluate_pre_rules(
     *,
     live_capital_min: Decimal = Decimal("100"),
     live_capital_max: Decimal = Decimal("500"),
+    use_trading_state: bool = False,
 ) -> list[RuleHit]:
     hits: list[RuleHit] = []
 
-    if exposure.trading_halted:
+    if use_trading_state:
+        hits.extend(evaluate_trading_state_rules(intent, context))
+    elif exposure.trading_halted:
         hits.append(
             RuleHit(
                 rule_id="TRADING_HALTED",

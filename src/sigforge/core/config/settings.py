@@ -186,6 +186,8 @@ class ExecutionSettings(BaseModel):
     policy_spine_v1: bool = False
     # M3 S3: Risk Exposure/Rules/Decision split — default OFF; legacy engine path preserved.
     risk_split_v0: bool = False
+    # M3 S4: TradingState NORMAL|REDUCING|HALTED — default OFF; legacy trading_halted only.
+    trading_state_v0: bool = False
 
 
 class DataProxySettings(BaseModel):
