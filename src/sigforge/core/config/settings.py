@@ -188,6 +188,8 @@ class ExecutionSettings(BaseModel):
     risk_split_v0: bool = False
     # M3 S4: TradingState NORMAL|REDUCING|HALTED — default OFF; legacy trading_halted only.
     trading_state_v0: bool = False
+    # M3 S5: assert adapter accept ≠ Filled — default OFF; rollback = false.
+    oms_truth_strict: bool = False
 
 
 class DataProxySettings(BaseModel):

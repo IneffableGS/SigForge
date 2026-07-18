@@ -238,6 +238,7 @@ def _build_execution_pipeline(
         policy_spine_v1=settings.execution.policy_spine_v1,
         risk_split_v0=settings.execution.risk_split_v0,
         trading_state_v0=settings.execution.trading_state_v0,
+        oms_truth_strict=settings.execution.oms_truth_strict,
     )
 
 

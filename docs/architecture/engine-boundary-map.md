@@ -20,8 +20,8 @@
 | Signal Engine | Cognition | `layer2_factor/`、`layer2_forecast/`、`layer2_graph/` | SignalBundle / 评分信号 | 用散文替代合同；直接下单 |
 | Risk Engine | Policy | `layer5_execution/risk/` | Hard Risk 预检与否决 | 直连交易所；冒认 Approval |
 | Portfolio Engine | Policy | 目标一等公民；现状碎片含 `layer4_decision/agents/portfolio_manager.py` 等 | 组合约束 / 配置目标 | Agent 建议当已执行配置；直连交易所 |
-| OMS Engine | Execution | `layer5_execution/`（store / pipeline 真相侧） | Order / Fill / Position 真相 | 研究推理；改 Signal 权重 |
-| Execution Engine | Execution | `layer5_execution/bridge/`、exchange 适配 | 路由与 Adapter 执行 | alpha 决策；绕过 OMS 真相（ADR-0005） |
+| OMS Engine | Execution | `layer5_execution/oms.py` + Repository（pipeline after-exec / `record_fill`） | Order / Fill / Position **唯一**真相（ADR-0206）；收录 Adapter 回执 | 研究推理；改 Signal 权重；把 Adapter 入队成功称为 Filled |
+| Execution Engine | Execution | `layer5_execution/bridge/`、exchange 适配 | 路由与 Adapter 执行；enqueue/accept 回执 | alpha 决策；绕过 OMS 真相（ADR-0005）；第二本账 / 权威 Position API；Filled≠accepted（ADR-0206） |
 | Backtest Engine | Evolution | `application/*backtest*`、replay 相关 | 合同同构仿真与重放 | 私有不可映射 success 指标 |
 | Plugin Engine | Cross-cutting | 各 `*registry*` / plugin 包 | 发现 / 注册 / 权限声明 | 拥有策略主权或放行权 |
 

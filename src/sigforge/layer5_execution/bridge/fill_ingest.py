@@ -19,6 +19,14 @@ _EXIT_INTENTS = frozenset({"close", "reduce", "force_reduce", "reverse"})
 
 
 class FillIngestService:
+    """Bridge fill → EvaluationLedger projection (not OMS position truth).
+
+    ADR-0206 / M3 S5: this service must **not** write authoritative Position /
+    Fill books. Repository is optional and used only for entry-price lookup
+    when computing PnL. OMS / ``pipeline._record_fill`` → ``OMS.record_fill``
+    remains the sole truth write path for Repository fills/positions.
+    """
+
     def __init__(
         self,
         bridge: SignalBridge,
@@ -29,6 +37,7 @@ class FillIngestService:
         self._bridge = bridge
         self._ledger = ledger
         self._bus = bus
+        # Read-only for PnL entry lookup — never save_position / record_fill here.
         self._repository = repository
 
     def ingest_pending(self) -> list[dict]:

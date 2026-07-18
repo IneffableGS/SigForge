@@ -76,6 +76,7 @@ class ExecutionPipeline:
         policy_spine_v1: bool = False,
         risk_split_v0: bool = False,
         trading_state_v0: bool = False,
+        oms_truth_strict: bool = False,
     ) -> None:
         self.exchange = exchange
         self.repo = repository
@@ -87,6 +88,8 @@ class ExecutionPipeline:
         self.policy_spine_v1 = bool(policy_spine_v1) and not live_trading
         self.risk_split_v0 = bool(risk_split_v0)
         self.trading_state_v0 = bool(trading_state_v0)
+        # M3 S5: adapter accept ≠ Filled; strict raises on violating after-exec paths.
+        self.oms_truth_strict = bool(oms_truth_strict)
         self.spine_events: list[str] = []
         self.execution_backend = execution_backend
         self.signal_bridge = signal_bridge
@@ -105,7 +108,9 @@ class ExecutionPipeline:
             use_trading_state=self.trading_state_v0,
         )
         self.portfolio_engine = PortfolioEngine()
-        self.oms = OrderManagementSystem(exchange, self.risk_engine)
+        self.oms = OrderManagementSystem(
+            exchange, self.risk_engine, repository=repository
+        )
         self.approval_manager = ApprovalManager(self.store)
         self.audit = AuditLogger(audit_dir)
         self.protector = Protector(
@@ -234,6 +239,7 @@ class ExecutionPipeline:
                 self._after_execution(intent, result, open_position, trace_id=trace_id)
             return result
         if self._uses_freqtrade_bridge():
+            # Adapter/bridge enqueue only — must not call _after_execution / mark filled.
             result = self._queue_freqtrade_intent(intent, trace_id=trace_id)
             self.audit.log_execution(approval_id, result, trace_id=trace_id)
             return result
@@ -341,10 +347,27 @@ class ExecutionPipeline:
 
     @staticmethod
     def _freqtrade_queued_result(intent: TradeIntent) -> OrderResult:
+        # success=True means adapter accepted/enqueued — not OMS fill truth (ADR-0206).
         return OrderResult(
             success=True,
-            message="queued for freqtrade",
+            message="queued for freqtrade (adapter accept, not filled)",
             client_order_id=intent.intent_id,
+        )
+
+    @staticmethod
+    def _is_adapter_acceptance_only(result: OrderResult) -> bool:
+        """True when OrderResult is enqueue/accept without fill economics."""
+        if not result.success:
+            return False
+        if result.fill_price is not None and result.amount is not None:
+            return False
+        msg = (result.message or "").lower()
+        return (
+            "queued" in msg
+            or "accepted" in msg
+            or "not filled" in msg
+            or result.fill_price is None
+            or result.amount is None
         )
 
     def _queue_freqtrade_intent(
@@ -462,6 +485,14 @@ class ExecutionPipeline:
         *,
         trace_id: str | None = None,
     ) -> None:
+        # Adapter accept/enqueue must never open positions or record fills.
+        if self._is_adapter_acceptance_only(result):
+            if self.oms_truth_strict:
+                raise ValueError(
+                    "oms_truth_strict: adapter acceptance is not a fill "
+                    f"(message={result.message!r})"
+                )
+            return
         if result.success and result.fill_price and result.amount:
             self._record_fill(intent, result, open_position, trace_id=trace_id)
         if not result.success:
@@ -490,6 +521,7 @@ class ExecutionPipeline:
         *,
         trace_id: str | None = None,
     ) -> None:
+        """Pipeline OMS-plane fill writer — delegates persistence to OMS.record_fill."""
         from sigforge.layer5_execution.position_ops import entry_side_for_intent, exit_side_for
 
         if open_position and intent.intent_type in {IntentType.CLOSE, IntentType.FORCE_REDUCE, IntentType.REVERSE}:
@@ -516,7 +548,7 @@ class ExecutionPipeline:
             trace_id=trace_id,
             bridge_side=self._bridge_fill_side(intent, open_position),
         )
-        self.repo.record_fill(
+        self.oms.record_fill(
             fill_id=str(fill_id),
             symbol=intent.symbol,
             side=side,

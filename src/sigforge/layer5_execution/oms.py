@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from decimal import Decimal
+from typing import TYPE_CHECKING
 
 from sigforge.contracts.execution import OrderResult, RiskContext
 from sigforge.contracts.intent import IntentType, TradeIntent
@@ -18,15 +19,57 @@ from sigforge.layer5_execution.risk.engine import RiskEngine
 from sigforge.layer5_execution.risk.routing import requires_approval
 from sigforge.layer5_execution.risk.sizing import compute_order_amount
 
+if TYPE_CHECKING:
+    from sigforge.persistence.repository import Repository
+
 
 _MIN_SIZE_PCT = Decimal("0.01")
 _MAX_SIZE_PCT = Decimal("0.10")
 
 
 class OrderManagementSystem:
-    def __init__(self, exchange: ExchangeClient, risk_engine: RiskEngine) -> None:
+    """OMS = Order / Fill / Position sole truth (ADR-0206).
+
+    Adapter/Bridge accept or enqueue success is not a fill. Persist fills via
+    ``record_fill`` (Repository behind this facade). ``execute_command`` consumes
+    authorized_* from OrderCommand before placement.
+    """
+
+    def __init__(
+        self,
+        exchange: ExchangeClient,
+        risk_engine: RiskEngine,
+        repository: Repository | None = None,
+    ) -> None:
         self.exchange = exchange
         self.risk_engine = risk_engine
+        self.repository = repository
+
+    def record_fill(
+        self,
+        *,
+        fill_id: str,
+        symbol: str,
+        side: str,
+        amount: Decimal,
+        price: Decimal,
+        intent_type: str,
+        trace_id: str | None = None,
+        realized_pnl: Decimal | None = None,
+    ) -> None:
+        """Named OMS-plane writer for fill truth (wraps Repository.record_fill)."""
+        if self.repository is None:
+            raise RuntimeError("OMS.record_fill requires repository")
+        self.repository.record_fill(
+            fill_id=fill_id,
+            symbol=symbol,
+            side=side,
+            amount=amount,
+            price=price,
+            intent_type=intent_type,
+            trace_id=trace_id,
+            realized_pnl=realized_pnl,
+        )
 
     def execute_intent(
         self,
