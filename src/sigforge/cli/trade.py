@@ -111,6 +111,9 @@ async def cmd_trade(args) -> int:
                     result.intent,
                     order,
                     regime=result.regime,
+                    event_envelope_v2=bool(
+                        app.settings and app.settings.event.event_envelope_v2
+                    ),
                 )
         elif decision is False:
             try:

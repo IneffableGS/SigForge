@@ -39,13 +39,25 @@ async def publish_outcome(
     order: OrderResult,
     *,
     regime: str = "",
+    event_envelope_v2: bool = False,
 ) -> None:
     outcome = build_outcome(trace_id, intent, order, regime=regime)
+    payload = outcome.model_dump(mode="json")
     await bus.publish(
         Event(
             event_type=EventType.OUTCOME,
             trace_id=trace_id,
             source="layer5_execution.outcome",
-            payload=outcome.model_dump(mode="json"),
+            payload=payload,
         )
     )
+    if event_envelope_v2:
+        # Dual-publish past-tense spine type; legacy OUTCOME subscribers keep working.
+        await bus.publish(
+            Event(
+                event_type=EventType.OUTCOME_RECORDED,
+                trace_id=trace_id,
+                source="layer5_execution.outcome",
+                payload=payload,
+            )
+        )

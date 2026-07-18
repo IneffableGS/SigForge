@@ -18,7 +18,11 @@ from sigforge.core.config.settings import (
     load_provider_env_settings,
     load_sigforge_settings,
 )
+from sigforge.core.event_bus.compat import to_envelope
 from sigforge.core.event_bus.inprocess import InProcessEventBus
+from sigforge.core.events.catalog import EventType
+from sigforge.core.events.command_bus import InProcessCommandBus
+from sigforge.core.events.schema_registry import SchemaRegistry
 from sigforge.core.observability.metrics import Metrics
 from sigforge.core.observability.trace import new_trace_id
 from sigforge.intelligence.tools.builtins import build_builtin_registry
@@ -65,11 +69,71 @@ from sigforge.layer7_evolution.alpha.ops_gate import build_alpha_decay_monitor
 from sigforge.layer7_evolution.service import EvolutionService
 from sigforge.layer7_evolution.ledger import EvaluationLedger
 from sigforge.persistence.decision_ledger import DecisionLedger
+from sigforge.persistence.decision_ledger_projector import DecisionLedgerProjector
 from sigforge.persistence.event_store import SQLiteEventStore
 from sigforge.persistence.repository import Repository
 from sigforge.persistence.signal_store import SignalStore
 
 ExecutionMode = Literal["paper", "testnet", "live"]
+
+_SPINE_REGISTRY_TYPES = (
+    EventType.TRADE_INTENT,
+    EventType.TRADE_INTENT_SUBMITTED,
+    EventType.OUTCOME,
+    EventType.OUTCOME_RECORDED,
+    EventType.PREDICTION_PUBLISHED,
+    EventType.FORECAST,
+)
+
+
+def _build_event_bus(
+    event_store: SQLiteEventStore,
+    settings: SigForgeSettings,
+) -> InProcessEventBus:
+    registry: SchemaRegistry | None = None
+    strict = settings.event.schema_registry_strict
+    if strict:
+        registry = SchemaRegistry()
+        for event_type in _SPINE_REGISTRY_TYPES:
+            for version in ("v1", "legacy"):
+                registry.register(
+                    str(event_type),
+                    kind="event",
+                    version=version,
+                    compatibility="backward",
+                )
+    return InProcessEventBus(
+        store=event_store,
+        registry=registry,
+        strict_registry=strict,
+    )
+
+
+def _wire_ledger_projector(
+    bus: InProcessEventBus,
+    ledger: DecisionLedger,
+    settings: SigForgeSettings,
+) -> DecisionLedgerProjector | None:
+    if not settings.event.ledger_projector_v1:
+        return None
+    projector = DecisionLedgerProjector(ledger)
+
+    async def _on_event(event) -> None:
+        await projector.project(to_envelope(event))
+
+    for event_type in projector.interested_types:
+        bus.subscribe(event_type, _on_event)
+    return projector
+
+
+def _maybe_command_bus(
+    settings: SigForgeSettings,
+    bus: InProcessEventBus,
+) -> InProcessCommandBus | None:
+    if not settings.event.command_bus_v1:
+        return None
+    registry = SchemaRegistry() if settings.event.schema_registry_strict else None
+    return InProcessCommandBus(registry=registry, event_bus=bus)
 
 
 @dataclass
@@ -96,6 +160,7 @@ class SigForgeApp:
     alpha_gate: AlphaGate | None = None
     data_market_mode: str = "mainnet"
     data_dir: Path = Path("data")
+    command_bus: InProcessCommandBus | None = None
 
 
 def _resolve_signal_bridge_path(settings: SigForgeSettings, data_dir: Path) -> Path:
@@ -228,7 +293,7 @@ def build_testnet_app(
     center = ConfigCenter(config_dir)
     limits = load_risk_limits(center)
     event_store = SQLiteEventStore(data_dir / "sigforge_events.db")
-    bus = InProcessEventBus(store=event_store)
+    bus = _build_event_bus(event_store, settings)
 
     hub = MarketDataHub(bus=bus)
     attach_cache(hub, settings, str(data_dir / "sigforge_market_cache.db"))
@@ -262,13 +327,17 @@ def build_testnet_app(
             live_trading=False,
             data_dir=data_dir,
         )
-        intent_handler = ExecutionIntentHandler(pipeline)
+        intent_handler = ExecutionIntentHandler(
+            pipeline,
+            event_envelope_v2=settings.event.event_envelope_v2,
+        )
         intent_handler.register(bus)
 
     signal_store = SignalStore(data_dir / "sigforge_signals.db")
     forecast_store = ForecastStore(data_dir / "sigforge_forecasts.db")
     evaluation_ledger = EvaluationLedger(data_dir / "sigforge_evaluation.db")
     decision_ledger = DecisionLedger(data_dir / "sigforge_decision_ledger.db")
+    _wire_ledger_projector(bus, decision_ledger, settings)
     _apply_forecast_weights(forecast_engine, forecast_store)
 
     return SigForgeApp(
@@ -294,6 +363,7 @@ def build_testnet_app(
         alpha_gate=_build_alpha_gate(settings, signal_store),
         data_market_mode=settings.data_market_mode,
         data_dir=data_dir,
+        command_bus=_maybe_command_bus(settings, bus),
     )
 
 
@@ -323,7 +393,7 @@ def build_live_app(
     center = ConfigCenter(config_dir)
     limits = load_risk_limits(center)
     event_store = SQLiteEventStore(data_dir / "sigforge_events.db")
-    bus = InProcessEventBus(store=event_store)
+    bus = _build_event_bus(event_store, settings)
 
     hub = MarketDataHub(bus=bus)
     attach_cache(hub, settings, str(data_dir / "sigforge_market_cache.db"))
@@ -357,13 +427,17 @@ def build_live_app(
             live_trading=True,
             data_dir=data_dir,
         )
-        intent_handler = ExecutionIntentHandler(pipeline)
+        intent_handler = ExecutionIntentHandler(
+            pipeline,
+            event_envelope_v2=settings.event.event_envelope_v2,
+        )
         intent_handler.register(bus)
 
     signal_store = SignalStore(data_dir / "sigforge_signals.db")
     forecast_store = ForecastStore(data_dir / "sigforge_forecasts.db")
     evaluation_ledger = EvaluationLedger(data_dir / "sigforge_evaluation.db")
     decision_ledger = DecisionLedger(data_dir / "sigforge_decision_ledger.db")
+    _wire_ledger_projector(bus, decision_ledger, settings)
     _apply_forecast_weights(forecast_engine, forecast_store)
 
     return SigForgeApp(
@@ -389,6 +463,7 @@ def build_live_app(
         alpha_gate=_build_alpha_gate(settings, signal_store),
         data_market_mode=settings.data_market_mode,
         data_dir=data_dir,
+        command_bus=_maybe_command_bus(settings, bus),
     )
 
 
@@ -536,7 +611,7 @@ def build_paper_app(
     center = ConfigCenter(config_dir)
     limits = load_risk_limits(center)
     event_store = SQLiteEventStore(data_dir / "sigforge_events.db")
-    bus = InProcessEventBus(store=event_store)
+    bus = _build_event_bus(event_store, settings)
 
     hub = MarketDataHub(bus=bus)
     if use_static:
@@ -562,6 +637,7 @@ def build_paper_app(
     forecast_store = ForecastStore(data_dir / "sigforge_forecasts.db")
     evaluation_ledger = EvaluationLedger(data_dir / "sigforge_evaluation.db")
     decision_ledger = DecisionLedger(data_dir / "sigforge_decision_ledger.db")
+    _wire_ledger_projector(bus, decision_ledger, settings)
     forecast_engine, research_engine, decision, evolution, memory, metrics = _build_cognitive_stack(
         bus, config_dir, memory=memory, settings=settings, data_dir=data_dir, hub=hub
     )
@@ -586,7 +662,10 @@ def build_paper_app(
             data_dir=data_dir,
             evaluation_ledger=evaluation_ledger,
         )
-        intent_handler = ExecutionIntentHandler(pipeline)
+        intent_handler = ExecutionIntentHandler(
+            pipeline,
+            event_envelope_v2=settings.event.event_envelope_v2,
+        )
         intent_handler.register(bus)
 
     return SigForgeApp(
@@ -611,6 +690,7 @@ def build_paper_app(
         alpha_gate=_build_alpha_gate(settings, signal_store),
         data_market_mode=settings.data_market_mode,
         data_dir=data_dir,
+        command_bus=_maybe_command_bus(settings, bus),
     )
 
 
@@ -744,14 +824,25 @@ class AnalyzeService:
                 )
             return "data_gate_block", dg_reason
 
+        payload = intent.model_dump(mode="json")
         await self._app.bus.publish(
             Event(
                 event_type=EventType.TRADE_INTENT,
                 trace_id=trace_id,
                 source="layer4_decision.supervisor",
-                payload=intent.model_dump(mode="json"),
+                payload=payload,
             )
         )
+        if self._app.settings and self._app.settings.event.event_envelope_v2:
+            # Dual-publish past-tense spine; legacy TRADE_INTENT subscribers keep working.
+            await self._app.bus.publish(
+                Event(
+                    event_type=EventType.TRADE_INTENT_SUBMITTED,
+                    trace_id=trace_id,
+                    source="layer4_decision.supervisor",
+                    payload=payload,
+                )
+            )
         return None, None
 
     async def analyze(

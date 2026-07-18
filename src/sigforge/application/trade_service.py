@@ -241,12 +241,16 @@ class TradeService:
             )
             message = order.message
             if order.success:
+                spine_v2 = bool(
+                    self._app.settings and self._app.settings.event.event_envelope_v2
+                )
                 await publish_outcome(
                     self._app.bus,
                     result.trace_id,
                     intent,
                     order,
                     regime=result.regime,
+                    event_envelope_v2=spine_v2,
                 )
         elif proposal.approval:
             aid = proposal.approval.approval_id

@@ -10,9 +10,16 @@ from sigforge.application.outcome import publish_outcome
 class ExecutionIntentHandler:
     """L5 subscriber — executes TradeIntentEvent via hard-coded risk + approval routing."""
 
-    def __init__(self, pipeline: ExecutionPipeline, bus=None) -> None:
+    def __init__(
+        self,
+        pipeline: ExecutionPipeline,
+        bus=None,
+        *,
+        event_envelope_v2: bool = False,
+    ) -> None:
         self._pipeline = pipeline
         self._bus = bus
+        self._event_envelope_v2 = event_envelope_v2
         self.last_proposal: ProposalResult | None = None
         self.last_trace_id: str | None = None
         self.last_intent: TradeIntent | None = None
@@ -34,6 +41,7 @@ class ExecutionIntentHandler:
                 event.trace_id,
                 intent,
                 self.last_proposal.auto_result,
+                event_envelope_v2=self._event_envelope_v2,
             )
 
     def register(self, bus) -> None:

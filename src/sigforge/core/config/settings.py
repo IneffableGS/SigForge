@@ -619,6 +619,15 @@ class ObservabilitySettings(BaseModel):
     analysis_trace: AnalysisTraceSettings = Field(default_factory=AnalysisTraceSettings)
 
 
+class EventSettings(BaseModel):
+    """M2 event backbone feature flags — all default OFF (rollback = leave false)."""
+
+    event_envelope_v2: bool = False
+    command_bus_v1: bool = False
+    ledger_projector_v1: bool = False
+    schema_registry_strict: bool = False
+
+
 class FactorLabSettings(BaseModel):
     db_path: str = "factor_panel.db"
     default_timeframe: str = "1h"
@@ -676,6 +685,7 @@ class SigForgeSettings(BaseModel):
     llm: LLMSettings = Field(default_factory=LLMSettings)
     social: SocialSettings = Field(default_factory=SocialSettings)
     observability: ObservabilitySettings = Field(default_factory=ObservabilitySettings)
+    event: EventSettings = Field(default_factory=EventSettings)
 
 
 class EnvSettings(BaseSettings):
