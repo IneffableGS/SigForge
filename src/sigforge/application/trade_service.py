@@ -1,11 +1,125 @@
 from __future__ import annotations
 
+import logging
 from collections.abc import Callable
 
 from sigforge.application.factory import AnalyzeService, SigForgeApp
-from sigforge.application.outcome import publish_outcome
+from sigforge.application.outcome import build_outcome, publish_outcome
 from sigforge.application.schema import AnalyzeResult, TradeResult
+from sigforge.contracts.adapters.forecast_to_prediction import to_prediction
+from sigforge.contracts.adapters.trade_outcome_to_outcome import to_outcome
+from sigforge.contracts.execution import OrderResult
+from sigforge.contracts.intent import TradeIntent
+from sigforge.layer2_forecast.schema import Forecast
 from sigforge.layer5_execution.risk.routing import requires_approval
+from sigforge.persistence.decision_ledger import DecisionLedger
+
+
+logger = logging.getLogger(__name__)
+
+
+def _ledger_append(
+    ledger: DecisionLedger,
+    *,
+    correlation_id: str,
+    stage: str,
+    payload: dict,
+    ref_id: str | None,
+) -> None:
+    try:
+        ledger.append(
+            correlation_id=correlation_id,
+            stage=stage,
+            payload=payload,
+            ref_id=ref_id,
+        )
+    except Exception:
+        # The ledger is an observational projection and must never block trading.
+        logger.exception("decision ledger append failed trace=%s stage=%s", correlation_id, stage)
+
+
+def _record_analysis_decisions(
+    ledger: DecisionLedger | None,
+    *,
+    correlation_id: str,
+    forecast: Forecast | None,
+    intent: TradeIntent | None,
+) -> TradeIntent | None:
+    if ledger is None:
+        return intent
+
+    prediction = None
+    try:
+        prediction = to_prediction(forecast) if forecast is not None else None
+        if prediction is not None:
+            _ledger_append(
+                ledger,
+                correlation_id=correlation_id,
+                stage="PREDICTION",
+                ref_id=prediction.prediction_id,
+                payload=prediction.model_dump(mode="json"),
+            )
+    except Exception:
+        logger.exception("decision ledger prediction projection failed trace=%s", correlation_id)
+
+    if intent is not None:
+        try:
+            updates = {}
+            if intent.correlation_id is None:
+                updates["correlation_id"] = correlation_id
+            if intent.prediction_ref is None and prediction is not None:
+                updates["prediction_ref"] = prediction.prediction_id
+            if updates:
+                intent = intent.model_copy(update=updates)
+            _ledger_append(
+                ledger,
+                correlation_id=correlation_id,
+                stage="TRADE_INTENT",
+                ref_id=intent.intent_id,
+                payload=intent.model_dump(mode="json"),
+            )
+        except Exception:
+            logger.exception("decision ledger intent projection failed trace=%s", correlation_id)
+    return intent
+
+
+def _record_order_decisions(
+    ledger: DecisionLedger | None,
+    *,
+    correlation_id: str,
+    intent: TradeIntent,
+    order: OrderResult | None,
+    regime: str,
+    outcome_present: bool,
+) -> None:
+    if ledger is None or order is None:
+        return
+    _ledger_append(
+        ledger,
+        correlation_id=correlation_id,
+        stage="ORDER_RESULT",
+        ref_id=order.order_id,
+        payload=order.model_dump(mode="json"),
+    )
+    if outcome_present:
+        try:
+            outcome = to_outcome(build_outcome(correlation_id, intent, order, regime=regime))
+            outcome = outcome.model_copy(
+                update={
+                    "intent_id": intent.intent_id,
+                    "order_id": order.order_id,
+                    "prediction_ref": intent.prediction_ref,
+                }
+            )
+            _ledger_append(
+                ledger,
+                correlation_id=correlation_id,
+                stage="OUTCOME",
+                ref_id=outcome.outcome_id,
+                payload=outcome.model_dump(mode="json"),
+            )
+        except Exception:
+            logger.exception("decision ledger outcome projection failed trace=%s", correlation_id)
 
 
 def _as_trade_result(
@@ -70,7 +184,14 @@ class TradeService:
             progress=progress,
             data_gate_path="trade_open",
         )
-        intent = result.intent
+        decision_ledger = getattr(self._app, "decision_ledger", None)
+        intent = _record_analysis_decisions(
+            decision_ledger,
+            correlation_id=result.trace_id,
+            forecast=result.forecast,
+            intent=result.intent,
+        )
+        result.intent = intent
         proposal = None
         order = None
         message = ""
@@ -134,4 +255,12 @@ class TradeService:
             order = proposal.auto_result
             message = proposal.message
 
+        _record_order_decisions(
+            decision_ledger,
+            correlation_id=result.trace_id,
+            intent=intent,
+            order=order,
+            regime=result.regime,
+            outcome_present=bool(order and order.success and proposal and proposal.approval),
+        )
         return _as_trade_result(result, proposal=proposal, order=order, message=message)

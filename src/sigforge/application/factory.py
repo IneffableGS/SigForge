@@ -64,6 +64,7 @@ from sigforge.layer7_evolution.alpha.gate import AlphaGate
 from sigforge.layer7_evolution.alpha.ops_gate import build_alpha_decay_monitor
 from sigforge.layer7_evolution.service import EvolutionService
 from sigforge.layer7_evolution.ledger import EvaluationLedger
+from sigforge.persistence.decision_ledger import DecisionLedger
 from sigforge.persistence.event_store import SQLiteEventStore
 from sigforge.persistence.repository import Repository
 from sigforge.persistence.signal_store import SignalStore
@@ -91,6 +92,7 @@ class SigForgeApp:
     signal_store: SignalStore | None = None
     forecast_store: ForecastStore | None = None
     evaluation_ledger: EvaluationLedger | None = None
+    decision_ledger: DecisionLedger | None = None
     alpha_gate: AlphaGate | None = None
     data_market_mode: str = "mainnet"
     data_dir: Path = Path("data")
@@ -265,6 +267,7 @@ def build_testnet_app(
     signal_store = SignalStore(data_dir / "sigforge_signals.db")
     forecast_store = ForecastStore(data_dir / "sigforge_forecasts.db")
     evaluation_ledger = EvaluationLedger(data_dir / "sigforge_evaluation.db")
+    decision_ledger = DecisionLedger(data_dir / "sigforge_decision_ledger.db")
     _apply_forecast_weights(forecast_engine, forecast_store)
 
     return SigForgeApp(
@@ -286,6 +289,7 @@ def build_testnet_app(
         signal_store=signal_store,
         forecast_store=forecast_store,
         evaluation_ledger=evaluation_ledger,
+        decision_ledger=decision_ledger,
         alpha_gate=_build_alpha_gate(settings, signal_store),
         data_market_mode=settings.data_market_mode,
         data_dir=data_dir,
@@ -358,6 +362,7 @@ def build_live_app(
     signal_store = SignalStore(data_dir / "sigforge_signals.db")
     forecast_store = ForecastStore(data_dir / "sigforge_forecasts.db")
     evaluation_ledger = EvaluationLedger(data_dir / "sigforge_evaluation.db")
+    decision_ledger = DecisionLedger(data_dir / "sigforge_decision_ledger.db")
     _apply_forecast_weights(forecast_engine, forecast_store)
 
     return SigForgeApp(
@@ -379,6 +384,7 @@ def build_live_app(
         signal_store=signal_store,
         forecast_store=forecast_store,
         evaluation_ledger=evaluation_ledger,
+        decision_ledger=decision_ledger,
         alpha_gate=_build_alpha_gate(settings, signal_store),
         data_market_mode=settings.data_market_mode,
         data_dir=data_dir,
@@ -554,6 +560,7 @@ def build_paper_app(
     signal_store = SignalStore(data_dir / "sigforge_signals.db")
     forecast_store = ForecastStore(data_dir / "sigforge_forecasts.db")
     evaluation_ledger = EvaluationLedger(data_dir / "sigforge_evaluation.db")
+    decision_ledger = DecisionLedger(data_dir / "sigforge_decision_ledger.db")
     forecast_engine, research_engine, decision, evolution, memory, metrics = _build_cognitive_stack(
         bus, config_dir, memory=memory, settings=settings, data_dir=data_dir, hub=hub
     )
@@ -599,6 +606,7 @@ def build_paper_app(
         signal_store=signal_store,
         forecast_store=forecast_store,
         evaluation_ledger=evaluation_ledger,
+        decision_ledger=decision_ledger,
         alpha_gate=_build_alpha_gate(settings, signal_store),
         data_market_mode=settings.data_market_mode,
         data_dir=data_dir,
