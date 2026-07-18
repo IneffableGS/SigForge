@@ -3,7 +3,7 @@ import sqlite3
 import pytest
 
 from sigforge.core.events.envelope import EventEnvelope
-from sigforge.persistence.event_store import SQLiteEventStore
+from sigforge.persistence.event_store import EventQuery, SQLiteEventStore
 
 
 @pytest.mark.asyncio
@@ -38,6 +38,97 @@ async def test_by_trace_reads_correlation_alias(tmp_path):
     )
     rows = await store.by_trace("tr")
     assert len(rows) == 1
+
+
+@pytest.mark.asyncio
+async def test_read_by_correlation_returns_envelopes(tmp_path):
+    store = SQLiteEventStore(tmp_path / "e.db")
+    first = EventEnvelope(
+        event_id="e1",
+        event_type="order_accepted",
+        correlation_id="corr-1",
+        producer="oms",
+        schema_version="v1",
+        payload={"index": 1},
+    )
+    second = first.model_copy(
+        update={
+            "event_id": "e2",
+            "event_type": "order_routed",
+            "payload": {"index": 2},
+        }
+    )
+    await store.append(first)
+    await store.append(second)
+
+    rows = await store.read(EventQuery(correlation_id="corr-1"))
+
+    assert [row.event_id for row in rows] == ["e1", "e2"]
+    assert all(isinstance(row, EventEnvelope) for row in rows)
+
+
+@pytest.mark.asyncio
+async def test_read_accepts_trace_id_alias(tmp_path):
+    store = SQLiteEventStore(tmp_path / "e.db")
+    await store.append(
+        EventEnvelope(
+            event_id="e1",
+            event_type="order_accepted",
+            correlation_id="trace-1",
+            producer="oms",
+            schema_version="v1",
+            payload={},
+        )
+    )
+
+    rows = await store.read(EventQuery(trace_id="trace-1"))
+
+    assert [row.event_id for row in rows] == ["e1"]
+
+
+@pytest.mark.asyncio
+async def test_read_by_aggregate_returns_sequence_order(tmp_path):
+    store = SQLiteEventStore(tmp_path / "e.db")
+    first = EventEnvelope(
+        event_id="e1",
+        event_type="order_accepted",
+        correlation_id="corr-1",
+        producer="oms",
+        schema_version="v1",
+        aggregate_type="Order",
+        aggregate_id="o1",
+        payload={},
+    )
+    await store.append(first)
+    await store.append(first.model_copy(update={"event_id": "e2"}))
+
+    rows = await store.read(EventQuery(aggregate_type="Order", aggregate_id="o1"))
+
+    assert [row.sequence for row in rows] == [1, 2]
+    assert [row.event_id for row in rows] == ["e1", "e2"]
+
+
+@pytest.mark.asyncio
+async def test_read_filters_after_sequence(tmp_path):
+    store = SQLiteEventStore(tmp_path / "e.db")
+    first = EventEnvelope(
+        event_id="e1",
+        event_type="order_accepted",
+        correlation_id="corr-1",
+        producer="oms",
+        schema_version="v1",
+        aggregate_type="Order",
+        aggregate_id="o1",
+        payload={},
+    )
+    await store.append(first)
+    await store.append(first.model_copy(update={"event_id": "e2"}))
+
+    rows = await store.read(
+        EventQuery(aggregate_type="Order", aggregate_id="o1", after_sequence=1)
+    )
+
+    assert [row.sequence for row in rows] == [2]
 
 
 @pytest.mark.asyncio

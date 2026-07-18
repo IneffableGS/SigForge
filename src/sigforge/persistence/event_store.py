@@ -2,11 +2,24 @@ from __future__ import annotations
 
 import json
 import sqlite3
+from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 
 from sigforge.core.events.base import Event
 from sigforge.core.events.envelope import EventEnvelope
+
+
+@dataclass(frozen=True, slots=True)
+class EventQuery:
+    correlation_id: str | None = None
+    trace_id: str | None = None
+    aggregate_type: str | None = None
+    aggregate_id: str | None = None
+    time_range: tuple[datetime, datetime] | None = None
+    event_types: tuple[str, ...] | None = None
+    after_sequence: int | None = None
+
 
 _CREATE_TABLE = """
 CREATE TABLE IF NOT EXISTS event_store (
@@ -144,6 +157,73 @@ class SQLiteEventStore:
                     json.dumps(payload_ref) if payload_ref is not None else None,
                 ),
             )
+
+    async def read(self, query: EventQuery) -> list[EventEnvelope]:
+        if (
+            query.correlation_id is not None
+            and query.trace_id is not None
+            and query.correlation_id != query.trace_id
+        ):
+            raise ValueError("correlation_id and trace_id aliases must match")
+        if (query.aggregate_type is None) != (query.aggregate_id is None):
+            raise ValueError("aggregate_type and aggregate_id must be provided together")
+        if query.event_types == ():
+            return []
+
+        conditions: list[str] = []
+        parameters: list[object] = []
+        correlation_id = query.correlation_id or query.trace_id
+        if correlation_id is not None:
+            conditions.append("(correlation_id = ? OR trace_id = ?)")
+            parameters.extend((correlation_id, correlation_id))
+        if query.aggregate_type is not None:
+            conditions.append("aggregate_type = ? AND aggregate_id = ?")
+            parameters.extend((query.aggregate_type, query.aggregate_id))
+        if query.time_range is not None:
+            start, end = query.time_range
+            conditions.append("timestamp >= ? AND timestamp <= ?")
+            parameters.extend((start.isoformat(), end.isoformat()))
+        if query.event_types is not None:
+            placeholders = ", ".join("?" for _ in query.event_types)
+            conditions.append(f"event_type IN ({placeholders})")
+            parameters.extend(query.event_types)
+        if query.after_sequence is not None:
+            conditions.append("sequence > ?")
+            parameters.append(query.after_sequence)
+
+        sql = "SELECT * FROM event_store"
+        if conditions:
+            sql += " WHERE " + " AND ".join(f"({condition})" for condition in conditions)
+        if query.aggregate_type is not None:
+            sql += " ORDER BY sequence, rowid"
+        else:
+            sql += " ORDER BY timestamp, rowid"
+
+        with self._connect() as conn:
+            rows = conn.execute(sql, parameters).fetchall()
+
+        return [
+            EventEnvelope(
+                event_id=row["event_id"],
+                event_type=row["event_type"],
+                occurred_at=datetime.fromisoformat(row["timestamp"]),
+                correlation_id=row["correlation_id"] or row["trace_id"],
+                causation_id=row["causation_id"],
+                producer=row["source"],
+                plane=row["plane"],
+                schema_version=row["schema_version"] or "legacy",
+                aggregate_type=row["aggregate_type"],
+                aggregate_id=row["aggregate_id"],
+                sequence=row["sequence"],
+                payload=json.loads(row["payload"]),
+                payload_ref=(
+                    json.loads(row["payload_ref"])
+                    if row["payload_ref"] is not None
+                    else None
+                ),
+            )
+            for row in rows
+        ]
 
     async def by_trace(self, trace_id: str) -> list[Event]:
         with self._connect() as conn:
