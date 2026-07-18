@@ -1,11 +1,11 @@
 # SigForge 目标架构差距分析（Gap Analysis）
 
 > **类型:** 现状 vs Target Architecture 差距盘点（基于源码）  
-> **日期:** 2026-07-18  
+> **日期:** 2026-07-18（M2 WP10 更新 Event/Command/Registry/Projector 状态）  
 > **对照:** `docs/architecture/SigForge_Target_Architecture.md`  
 > **现状基线:** `docs/architecture/SigForge_Current_Architecture.md`  
-> **范围:** `src/sigforge`（只读；不修改代码）  
-> **相关:** `phase0-gap-backlog.md`、ADR-0001–0012（Accepted）、ADR-0201–0206（Proposed）  
+> **范围:** `src/sigforge`（差距盘点；实现状态以 migration-board / 代码为准）  
+> **相关:** `phase0-gap-backlog.md`、ADR-0001–0012（Accepted）、ADR-0201–0206（Accepted）  
 > **说明:** 仓库根目录另有历史文件 `SigForge_Gap_Analysis.md`（Benchmark 差距）；**本文**为 Quant OS Target 差距专用文档。
 
 ---
@@ -33,7 +33,7 @@ SigForge `0.6.0` 是 **七层门控 TradeIntent 流水线**：CLI/`application` 
 |--------|------|
 | 四平面 + Control | layer0–7 + application（平面未一等化） |
 | 完整合同脊柱 | 仅 `TradeIntent` + 部分近义类型 |
-| Contract + Event + Orchestrator | 同步编排为主；事件目录不全；无 Command 分离 |
+| Contract + Event + Orchestrator | 同步编排为主；M2 已补 Envelope/CommandBus/Registry/Projector（flag 默认关）；Policy 全序仍缺 |
 | 一等 Portfolio / Alpha / Signal / Plugin Host | 缺失或碎片 |
 | OMS 唯一真相 | OMS 存在，但 Bridge 形成第二本账风险 |
 | Decision Ledger + Replay Engine | 分散存储；replay ≠ 事件流决策回放 |
@@ -157,13 +157,15 @@ src/sigforge/
 
 | 能力 | 状态 | 证据 |
 |------|------|------|
-| InProcessEventBus | EXISTS | `core/event_bus/inprocess.py` |
-| 脊柱事件目录 | PARTIAL | `EventType` 有 MARKET_DATA…TRADE_INTENT/ORDER/OUTCOME；缺 RISK_PRE/POST、PORTFOLIO_SIZED、ORDER_COMMAND、ALPHA_ASSESSED 等 |
-| Envelope（correlation/causation/schema_version） | PARTIAL | `Event` 有 event_id/trace_id/source/payload；缺目标信封全字段 |
-| Command/Event 分离 | MISSING | 无 Command 类型与 Command→Handler→Event |
-| Event Schema Registry | MISSING | — |
-| Retry / DLQ / Manual Review | MISSING | publish 内联 await handlers |
-| Hybrid Event Sourcing 声明落地 | PARTIAL | EventStore append-only；Order/Decision 未完整事件溯源 |
+| InProcessEventBus | EXISTS | `core/event_bus/inprocess.py` — M2：可选 Registry gate + Envelope 兼容 |
+| 脊柱事件目录 | PARTIAL → **M2 v0** | 新增 prediction/risk/portfolio/approval/order_command/outcome past-tense 等；旧 `trade_intent`/`outcome` 保留；Alpha/Signal 仍缺主路径事件 |
+| Envelope（correlation/causation/schema_version） | **EXISTS (M2)** | `EventEnvelope` + legacy `Event` Adapter；Store 新列/sequence |
+| Command/Event 分离 | **EXISTS (M2)** | `CommandEnvelope` + `InProcessCommandBus`；Command 不入 EventStore/Ledger |
+| Event Schema Registry | **EXISTS (M2 v0)** | `SchemaRegistry` type+version；`schema_registry_strict` 默认 false |
+| Decision Ledger Projector | **EXISTS (M2 v0)** | `DecisionLedgerProjector`；intent/outcome/prediction；flag `ledger_projector_v1` 默认 false |
+| Retry / DLQ / Manual Review | MISSING | publish 内联 await handlers；完整 DLQ 未宣称 |
+| Hybrid Event Sourcing 声明落地 | PARTIAL | EventStore append-only + sequence；完整 Aggregate Runtime / ReplayEngine → 非 M2 |
+| ReplayEngine（决策流） | MISSING | **M5**；M2 仅契约 |
 
 ### 5.3 OMS
 
@@ -267,7 +269,7 @@ src/sigforge/
 | P0-05 | **PolicyVerdict** | M1: `PolicyVerdictPartial` + invariants; full narrative → M3 | ADR-0202 |
 | P0-06 | **AI 执行边界持续加固** | 缺 L0–L3 与独立 Builder；防 Tool/Workflow 旁路 | ADR-0002/0205 |
 | P0-07 | **Outcome** | M1: contract + min-write tests; evolution-quality fields partial | ADR-0202 |
-| P0-08 | **Decision Ledger** | M1 v0 landed; full Research→Outcome projection → M2 | Target §1.8 |
+| P0-08 | **Decision Ledger** | M1 v0 + M2 projector v0 (flag off default); full Research→Outcome chain still incremental | Target §1.8 |
 
 ### P1 — 应该解决（目标架构完整性）
 
@@ -277,12 +279,12 @@ src/sigforge/
 | P1-02 | SignalBundle | M1 type only; Signal Engine → M5 | Target §3.6 |
 | P1-03 | Prediction | M1 adapter landed; SM / Registry enhancement → M2+ | Target §5；ADR-0202 |
 | P1-04 | ResearchEvidence | M1 contract + adapter landed | Target spine |
-| P1-05 | Event 目录补齐 + Envelope 增强 | correlation/causation/schema_version | ADR-0203 |
-| P1-06 | Command/Event 分离 | Command 不作事实 | ADR-0203 |
+| P1-05 | Event 目录补齐 + Envelope 增强 | **M2 landed** — spine EventTypes + `EventEnvelope`；主路径双发仍 flag 控 | ADR-0203 |
+| P1-06 | Command/Event 分离 | **M2 landed** — CommandBus；Command 不作事实 | ADR-0203 |
 | P1-07 | Risk 内拆 + Explainability | Exposure/Rule/Decision；rule_id 等 | Target §7 |
 | P1-08 | Plugin Host 收敛多 Registry | SDK/Manifest 起步 | ADR-0204；GAP-013 |
 | P1-09 | Agent Runtime + Memory 三层对齐 | timeout/retry/cost/trace | Target §6 |
-| P1-10 | Persistence 全链投影 | 打通分散 store → Ledger 视图 | Target §4.6 |
+| P1-10 | Persistence 全链投影 | **Partial (M2)** — Ledger projector v0 (intent/outcome/prediction)；全链 Research→Outcome 仍增量 | Target §4.6 |
 | P1-11 | TradingState 一等 | 替代单一 `trading_halted` | GAP-006 |
 | P1-12 | OMS/Execution 边界硬化（可先逻辑后搬包） | 同包可暂存，语义须先分清 | ADR-0206 |
 
@@ -290,9 +292,9 @@ src/sigforge/
 
 | ID | 差距 | 说明 | 关联 |
 |----|------|------|------|
-| P2-01 | Event Schema Registry + Migration | 版本兼容 | ADR-0203 |
+| P2-01 | Event Schema Registry + Migration | **M2 v0 landed** — type+version validate；复杂 migration/跨集群未做 | ADR-0203 |
 | P2-02 | Retry / DLQ / Manual Review | 事件失败治理 | ADR-0203 |
-| P2-03 | Replay Engine（事件流决策回放） | 区别于 OHLCV 重算回测 | Target §9.9 |
+| P2-03 | Replay Engine（事件流决策回放） | **M5** — 区别于 OHLCV 重算回测；M2 未实现 | Target §9.9 |
 | P2-04 | Hybrid Event Sourcing 全面化 | Order/Fill/Position/Decision | ADR-0203 |
 | P2-05 | Fusion 策略插件族 | Bayesian/Stacking/Dynamic | Target §5.6 |
 | P2-06 | Feature Engine 独立演化 | Definition/Versioning/Lineage | Target §5.3 |

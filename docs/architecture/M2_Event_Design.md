@@ -1,8 +1,9 @@
 # M2 事件架构设计（Event Architecture Design）
 
-> **阶段:** M2 Event Backbone（设计已确认 — 实现进行中）  
+> **阶段:** M2 Event Backbone（设计已确认 — 实现完成 WP0–WP10）  
 > **日期:** 2026-07-18  
-> **状态:** 设计已确认（2026-07-18）— 允许 `docs/implementation/M2_Event_Implementation_Plan.md` 驱动编码  
+> **状态:** 设计已确认；实现验收通过（2026-07-18）— ReplayEngine / Aggregate Runtime / Policy 全序仍延后  
+
 > **实现:** 见 Implementation Plan；本文仍不含业务代码 diff  
 > **评审补充:** CommandEnvelope 必含字段、Handler/Aggregate 契约边界、Event 不可变、Store vs Ledger、OMS 边界、双生命周期、发布前 Schema 校验、同 aggregate 因果序（均已并入正文）
 > **依据:** `SigForge_Target_Architecture.md` §9、`SigForge_Migration_Plan.md` Phase 2、`M1_Contract_Design.md`、ADR-0203（Accepted）、现状 `core/event_bus` + `persistence/event_store`  

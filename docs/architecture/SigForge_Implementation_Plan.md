@@ -252,9 +252,10 @@
 
 **Depends on:** M1 Exit  
 **ADRs:** 0203、0008  
-**Gap:** P1-05, P1-06, P1-10, P2-01(v0)
+**Gap:** P1-05, P1-06, P1-10, P2-01(v0)  
+**Status (2026-07-18):** **DONE** — 细粒度 WP0–WP10 见 `docs/implementation/M2_Event_Implementation_Plan.md`；验收 58 passed；ReplayEngine / Aggregate Runtime / Policy 全序 **未**宣称。
 
-### WP-M2.1: EventType catalog expansion
+### WP-M2.1: EventType catalog expansion ✅
 
 **Files:**
 - Modify: `src/sigforge/core/events/catalog.py`
@@ -263,7 +264,7 @@
 **Produces:** 枚举含 `ALPHA_ASSESSED`, `SIGNAL_READY`, `RISK_PRE_PASSED/REJECTED`, `PORTFOLIO_SIZED`, `RISK_POST_*`, `APPROVAL_*`, `ORDER_COMMAND_ISSUED`, 等（与 Target §9.5 对齐）  
 **Rollback:** 仅增枚举，消费者未订阅则无害
 
-### WP-M2.2: Event envelope fields
+### WP-M2.2: Event envelope fields ✅
 
 **Files:**
 - Modify: `src/sigforge/core/events/base.py` — 可选字段 `correlation_id`, `causation_id`, `schema_version`, `plane`；`trace_id` 保留  
@@ -273,7 +274,7 @@
 **Risks:** 旧事件反序列化 → 字段默认空  
 **Rollback:** 字段 Optional
 
-### WP-M2.3: Command model (not ledger facts)
+### WP-M2.3: Command model (not ledger facts) ✅
 
 **Files:**
 - Create: `src/sigforge/core/events/commands.py` — `Command` envelope  
@@ -283,7 +284,7 @@
 **Dependencies:** WP-M2.2、M1 Ledger  
 **Rollback:** 删除 Command 层，恢复直接调用
 
-### WP-M2.4: Spine emit points (thin)
+### WP-M2.4: Spine emit points (thin) ✅（flag 控 dual-publish；非全 layer 埋点）
 
 **Files:**
 - Modify: `application/decision_pipeline.py`（或等价）— forecast/research/council 完成发事件  
@@ -294,7 +295,7 @@
 **Risks:** 漏发 → 契约测试锁集合  
 **Rollback:** 埋点 no-op flag
 
-### WP-M2.5: Ledger projector + Schema Registry v0
+### WP-M2.5: Ledger projector + Schema Registry v0 ✅
 
 **Files:**
 - Create: `src/sigforge/persistence/decision_ledger_projector.py`
