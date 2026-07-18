@@ -1,6 +1,6 @@
 # SigForge Migration Board
 
-> **Updated:** 2026-07-18 (M3 WP0 — Engine Boundary board + design/plan alignment)  
+> **Updated:** 2026-07-18 (M3 Exit — Engine Boundary DONE; S1–S5 landed; flags default off)  
 > **Phases:** M0–M5 per `SigForge_Migration_Plan.md` / `SigForge_Implementation_Plan.md`  
 > **M3 plan:** [`docs/implementation/M3_Engine_Boundary_Implementation_Plan.md`](../implementation/M3_Engine_Boundary_Implementation_Plan.md)  
 > **M3 design:** [`docs/architecture/M3_Engine_Boundary_Design.md`](M3_Engine_Boundary_Design.md)
@@ -12,8 +12,8 @@
 | M0 | Architecture Foundation | **DONE** |
 | M1 | Contract Layer | **DONE** (WP0–WP7; see Exit checklist — **not** Policy full seq / Quant OS runtime loop) |
 | M2 | Event Backbone | **DONE** (WP0–WP10; see Exit checklist — **not** ReplayEngine / Aggregate Runtime / Policy full seq) |
-| M3 | Engine Boundary | **IN PROGRESS** (M2 DONE; blocked cleared; WP0 docs) |
-| M4 | Plugin Host | BLOCKED on M3 |
+| M3 | Engine Boundary | **DONE** (S1–S5; flags default off; paper spine available — see Exit checklist) |
+| M4 | Plugin Host | **READY** (unblocked by M3 Exit; no M4 code yet) |
 | M5 | AI Evolution | BLOCKED on M4 |
 
 ## Naming
@@ -29,10 +29,10 @@
 | Gap ID | Title | Phase | Status |
 |--------|-------|-------|--------|
 | P0-01 | OrderCommand | M1 | **Contract landed (M1)** — `OrderCommand` + `order_command_factory`; flag path `use_order_command=false` default; live force-off; OMS still default `execute_intent` |
-| P0-02 | Policy sequence | M3 (types M1) | Open — Pre→Portfolio→Post **not** landed; M1 only `PolicyVerdictPartial` from real Risk/Approval |
-| P0-03 | Portfolio engine | M3 | Open |
-| P0-04 | OMS sole truth | M3 | Open |
-| P0-05 | PolicyVerdict | M1 + M3 | **Partial (M1)** — `PolicyVerdictPartial` + adapters + invariant tests; full `PolicyVerdict` / sequence → M3 |
+| P0-02 | Policy sequence | M3 (types M1) | **Closed** — paper + `policy_spine_v1` Pre→Size→Post→Approval→Verdict→OrderCommand (flag default off; live force-off) |
+| P0-03 | Portfolio engine | M3 | **Closed** — PortfolioEngine v0 hard sizing (`equity_pct_v0`); PM Agent remains soft advisor |
+| P0-04 | OMS sole truth | M3 | **Closed** — paper path + `oms_truth_strict`; adapter accept ≠ Filled; **note:** live `fill_ingest` Position residual remains |
+| P0-05 | PolicyVerdict | M1 + M3 | **Closed for wiring** — full `PolicyVerdict` object on spine (flag path); Partial adapters retained |
 | P0-06 | AI boundary hardening | M1 types + M5 runtime | Partial — spine types + Builder; L0–L3 runtime → M5 |
 | P0-07 | Outcome multi-quality | M1 | **Contract landed (M1)** — `Outcome` contract + `to_outcome` + min-write tests; L7 `TradeOutcome` bridge retained |
 | P0-08 | Decision Ledger | M1 v0 + M2 projector | **Partial+** — M1 v0 + M2 `DecisionLedgerProjector` (intent/outcome/prediction; flag `ledger_projector_v1=false` default); full Research→Outcome chain still incremental |
@@ -41,7 +41,9 @@
 | P1-03 | Prediction | M1 + M2 | **Partial** — M1 adapter + M2 `prediction_published` EventType / optional projection |
 | P1-04 | ResearchEvidence | M1 | **Contract landed (M1)** — `ResearchEvidence` + `research_to_evidence` adapter |
 | P1-05/06/10 | Events / Command / projection | M2 | **Landed (M2 v0)** — spine EventTypes + Envelope; CommandBus; Ledger projector; flags default off |
-| P1-07/11/12 | Risk split / TradingState / OMS-Exec | M3 | Open |
+| P1-07 | Risk split + explainability | M3 | **Closed** — Exposure/Rules/Decision behind flag; stable `rule_id` / reason codes |
+| P1-11 | TradingState | M3 | **Closed** — NORMAL/REDUCING/HALTED behind flag |
+| P1-12 | OMS/Execution boundary | M3 | **Closed** — tests + `engine-boundary-map.md`; logical boundary (no `engines/*` move) |
 | P1-08 | Plugin Host | M4 | Open |
 | P1-09 | Agent Runtime | M5 | Open |
 | P2-01 | Schema Registry | M2 | **Landed (v0)** — `SchemaRegistry` type+version; strict bus flag default off |
@@ -112,3 +114,24 @@ Per `docs/implementation/M2_Event_Implementation_Plan.md` WP10 + design §11. Re
 | 11 | **Not claimed:** ReplayEngine (M5); full Aggregate/ES Runtime; Policy Pre→Portfolio→Post (M3); full DLQ / distributed bus | **Explicit** |
 
 **M2 acceptance suite (2026-07-18):** 58 passed — catalog, envelope, store, registry, command(+separation), aggregate, ledger projector, event_bus(+compat), spine emit.
+
+---
+
+## M3 Exit checklist
+
+Per `docs/implementation/M3_Engine_Boundary_Implementation_Plan.md` WP-EXIT + design §8. Reflects `feat/m3-engine-boundary` through S1–S5 + Exit docs.
+
+| # | Criterion | Status |
+|---|-----------|--------|
+| 1 | paper + `policy_spine_v1`：完整 Policy 序可见 | **Done** — S2; `test_policy_sequence.py` |
+| 2 | PortfolioEngine 边界 / hard sizing | **Done** — S1; `test_portfolio_engine.py` |
+| 3 | Hard Reject 不可覆盖；reject → 无 OrderCommand | **Done** — S2 |
+| 4 | Risk explainability：稳定 `rule_id` / reason codes | **Done** — S3; `test_risk_explainability.py` |
+| 5 | Adapter 成功 ≠ Filled；OMS sole truth | **Done** — S5; `test_oms_truth_source.py` |
+| 6 | Execution 无独立 Position 真相 API | **Done** — S5 + boundary-map |
+| 7 | TradingState 三态行为 | **Done** — S4; `test_trading_state.py` |
+| 8 | Flags default off；paper spine available；live force-off spine/command | **Done** |
+| 9 | Gap / migration-board updated | **Done** — WP-EXIT |
+| 10 | **Not claimed:** ReplayEngine (M5); Plugin Host (M4); Agent Runtime / L0–L3 (M5); physical `engines/*`; Alpha main path; live default `policy_spine_v1` | **Explicit** |
+
+**M3 acceptance suite (2026-07-18):** 42 passed — portfolio, policy_sequence, risk_explainability, trading_state, oms_truth_source, policy_partial_invariants, order_command_path, spine_events_emitted, command_event_separation.

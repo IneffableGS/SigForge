@@ -263,10 +263,10 @@ src/sigforge/
 | ID | 差距 | 说明 | 关联 |
 |----|------|------|------|
 | P0-01 | **OrderCommand** | M1: type + flag path (default off); OMS default still `execute_intent` | ADR-0202/0206 |
-| P0-02 | **Policy 脊柱顺序未落地** | 缺 Risk Pre → Portfolio → Risk Post → Approval → OrderCommand | ADR-0202；§7 Target |
-| P0-03 | **Portfolio 非一等引擎** | 软 PM Agent ≠ 资金分配真相 | ADR-0201；GAP-004 |
-| P0-04 | **OMS 非唯一事实源风险** | SignalBridge 第二本账 | ADR-0206；GAP-008 |
-| P0-05 | **PolicyVerdict** | M1: `PolicyVerdictPartial` + invariants; full narrative → M3 | ADR-0202 |
+| P0-02 | **Policy 脊柱顺序** | **Closed (M3)** — paper + `policy_spine_v1` Pre→Size→Post→Approval→Verdict→OrderCommand（flag default off；live force-off） | ADR-0202；§7 Target |
+| P0-03 | **Portfolio 一等引擎** | **Closed (M3 v0)** — `PortfolioEngine` hard sizing；PM Agent 仍为软顾问 | ADR-0201；GAP-004 |
+| P0-04 | **OMS 唯一事实源** | **Closed (M3 paper)** — adapter accept ≠ Filled；`oms_truth_strict`；**note:** live `fill_ingest` Position residual | ADR-0206；GAP-008 |
+| P0-05 | **PolicyVerdict** | **Closed for wiring (M3)** — full `PolicyVerdict` on spine；Partial adapters retained | ADR-0202 |
 | P0-06 | **AI 执行边界持续加固** | 缺 L0–L3 与独立 Builder；防 Tool/Workflow 旁路 | ADR-0002/0205 |
 | P0-07 | **Outcome** | M1: contract + min-write tests; evolution-quality fields partial | ADR-0202 |
 | P0-08 | **Decision Ledger** | M1 v0 + M2 projector v0 (flag off default); full Research→Outcome chain still incremental | Target §1.8 |
@@ -281,12 +281,12 @@ src/sigforge/
 | P1-04 | ResearchEvidence | M1 contract + adapter landed | Target spine |
 | P1-05 | Event 目录补齐 + Envelope 增强 | **M2 landed** — spine EventTypes + `EventEnvelope`；主路径双发仍 flag 控 | ADR-0203 |
 | P1-06 | Command/Event 分离 | **M2 landed** — CommandBus；Command 不作事实 | ADR-0203 |
-| P1-07 | Risk 内拆 + Explainability | Exposure/Rule/Decision；rule_id 等 | Target §7 |
+| P1-07 | Risk 内拆 + Explainability | **Closed (M3)** — Exposure/Rules/Decision behind flag；稳定 `rule_id` / reason codes | Target §7 |
 | P1-08 | Plugin Host 收敛多 Registry | SDK/Manifest 起步 | ADR-0204；GAP-013 |
 | P1-09 | Agent Runtime + Memory 三层对齐 | timeout/retry/cost/trace | Target §6 |
 | P1-10 | Persistence 全链投影 | **Partial (M2)** — Ledger projector v0 (intent/outcome/prediction)；全链 Research→Outcome 仍增量 | Target §4.6 |
-| P1-11 | TradingState 一等 | 替代单一 `trading_halted` | GAP-006 |
-| P1-12 | OMS/Execution 边界硬化（可先逻辑后搬包） | 同包可暂存，语义须先分清 | ADR-0206 |
+| P1-11 | TradingState 一等 | **Closed (M3)** — NORMAL/REDUCING/HALTED behind flag | GAP-006 |
+| P1-12 | OMS/Execution 边界硬化（可先逻辑后搬包） | **Closed (M3)** — tests + `engine-boundary-map`；逻辑边界（无 `engines/*` 搬迁） | ADR-0206 |
 
 ### P2 — 后续优化
 

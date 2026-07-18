@@ -569,15 +569,15 @@ def test_fill_only_after_oms_record():
 
 ### 验收（对齐 Design §8 + Migration Phase 3）
 
-- [ ] paper 路径可见完整 Policy 序（flag on）  
-- [ ] PortfolioEngine 边界测试 PASS  
-- [ ] Hard Reject 不可覆盖  
-- [ ] Explainability 含稳定 rule_id/原因码  
-- [ ] Adapter 成功 ≠ Filled  
-- [ ] Execution 无独立 Position 真相 API  
-- [ ] TradingState 三态行为测试 PASS  
-- [ ] M1/M2 既有验收套件无明显回归  
-- [ ] **未宣称：** ReplayEngine、Plugin Host、Agent Runtime、`engines/*` 搬迁、Alpha 主路径  
+- [x] paper 路径可见完整 Policy 序（flag on）  
+- [x] PortfolioEngine 边界测试 PASS  
+- [x] Hard Reject 不可覆盖  
+- [x] Explainability 含稳定 rule_id/原因码  
+- [x] Adapter 成功 ≠ Filled  
+- [x] Execution 无独立 Position 真相 API  
+- [x] TradingState 三态行为测试 PASS  
+- [x] M1/M2 既有验收套件无明显回归  
+- [x] **未宣称：** ReplayEngine、Plugin Host、Agent Runtime、`engines/*` 搬迁、Alpha 主路径  
 
 **建议回归命令：**
 
@@ -585,11 +585,13 @@ def test_fill_only_after_oms_record():
 rtk pytest tests/test_portfolio_engine.py tests/test_policy_sequence.py tests/test_risk_explainability.py tests/test_trading_state.py tests/test_oms_truth_source.py tests/test_policy_partial_invariants.py tests/test_order_command_path.py tests/test_spine_events_emitted.py tests/test_command_event_separation.py -q
 ```
 
-- [ ] **Step 1:** 跑上列套件 + 必要 paper 路径测试 → 全绿  
-- [ ] **Step 2:** 更新 Gap / board  
-- [ ] **Step 3:** Commit docs `docs: mark M3 Engine Boundary exit`
+**Exit acceptance (2026-07-18):** 42 passed.
 
-**Exit → M4 仍 BLOCKED until 本 Exit 勾选完成；不得提前开 M4 编码。**
+- [x] **Step 1:** 跑上列套件 + 必要 paper 路径测试 → 全绿  
+- [x] **Step 2:** 更新 Gap / board  
+- [x] **Step 3:** Commit docs `docs: mark M3 Engine Boundary exit`
+
+**Exit → M3 DONE；M4 READY（未开 M4 编码）。**
 
 ---
 

@@ -1,11 +1,11 @@
 # M3 引擎边界设计（Engine Boundary Design）
 
-> **阶段:** M3 Engine Boundary（设计文档 — 未实现代码）  
+> **阶段:** M3 Engine Boundary  
 > **日期:** 2026-07-18  
-> **状态:** 设计已确认（2026-07-18）— 允许 `M3_Engine_Boundary_Implementation_Plan.md` 驱动编码（S1+）  
+> **状态:** **Implementation landed (S1–S5)** — 2026-07-18 Exit；flags default off；paper spine available；见 migration-board M3 Exit checklist  
 > **依据:** `SigForge_Target_Architecture.md` §1–§3 / §7、`SigForge_Migration_Plan.md` Phase 3、`SigForge_Implementation_Plan.md` WP-M3.*、`M1_Contract_Design.md`、`M2_Event_Design.md`、`M2_Event_Implementation_Plan.md`、ADR-0201/0206/0005/0007（Accepted）、`policy-plane-charter.md`、`engine-boundary-map.md`  
-> **实现:** 见 `docs/implementation/M3_Engine_Boundary_Implementation_Plan.md`；本文仍不含业务代码 diff  
-> **代码变更:** 本文**不修改业务代码**；实现须按 S1→S5 切片 + TDD  
+> **实现:** 见 `docs/implementation/M3_Engine_Boundary_Implementation_Plan.md`（`feat/m3-engine-boundary` through Exit）  
+> **代码变更:** 本文本身不改业务代码；实现已按 S1→S5 + TDD 落地  
 > **裁决顺序:** Accepted ADR > Constitution / spine / lifecycle > Target > 本文 > 旧 docs  
 
 ---
