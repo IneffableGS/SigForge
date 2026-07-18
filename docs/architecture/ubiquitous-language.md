@@ -99,6 +99,8 @@
 
 ## 7. 差距附录（E0.7 预登记）
 
+> 正式汇总：`docs/architecture/phase0-gap-backlog.md`（E0.7）。Exit：`phase0-exit-report.md`。
+
 | 项目 | 文档目标义 | 现状观察 | 建议阶段 |
 |---|---|---|---|
 | TradeIntent | 决策—执行边界合同 | 已存在 `src/sigforge/contracts/intent.py` | 巩固（Phase 1） |

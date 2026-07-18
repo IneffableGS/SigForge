@@ -54,4 +54,4 @@
 | OMS / Execution 同包 | 边界叙述需硬化 | Phase 1 |
 | 多 Registry | Plugin 生命周期未统一 | Phase 3/4 |
 | OrderCommand 未物化 | 见 trade-intent-spine §7 | Phase 1 |
-| Workflow 旁路纪律 | 待 ADR-0009 | WP-0.7 |
+| Workflow live/compare 执行对照 | 原则见 ADR-0009 / dual-track；代码路径对照见 gap backlog GAP-011/012 | Phase 1/2 |

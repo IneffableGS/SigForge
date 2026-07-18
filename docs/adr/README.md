@@ -82,3 +82,5 @@ Phase 0 发现文档与代码冲突时：登记差距，不偷偷改代码。
 - `docs/architecture/constitution.md`
 - `docs/architecture/ubiquitous-language.md`
 - `SigForge_Architecture_Blueprint.md`
+- `docs/architecture/phase0-exit-report.md`
+- `docs/architecture/Phase1_Runtime_Citizens_Plan.md`

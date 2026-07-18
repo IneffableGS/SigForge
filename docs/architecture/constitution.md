@@ -49,6 +49,8 @@ Intent spine（`trade-intent-spine.md`）与 lifecycle 词典（`execution-lifec
 - 出现身份漂移（对标 Plus、AI 直达下单等）时立即复审
 - Phase 0 发现与代码冲突：只登记差距，不偷偷重构
 
+Phase 0 Exit：`docs/architecture/phase0-exit-report.md`；差距 backlog：`phase0-gap-backlog.md`；Phase 1 规划：`Phase1_Runtime_Citizens_Plan.md`。
+
 ## 附录 A：红线（Forbidden）
 
 | 红线 | 说明 |
