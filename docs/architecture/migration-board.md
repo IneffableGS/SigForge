@@ -1,9 +1,11 @@
 # SigForge Migration Board
 
-> **Updated:** 2026-07-18 (M3 Exit — Engine Boundary DONE; S1–S5 landed; flags default off)  
+> **Updated:** 2026-07-18 (M4 WP0 — Plugin Host flag skeleton; M3 Exit DONE)  
 > **Phases:** M0–M5 per `SigForge_Migration_Plan.md` / `SigForge_Implementation_Plan.md`  
 > **M3 plan:** [`docs/implementation/M3_Engine_Boundary_Implementation_Plan.md`](../implementation/M3_Engine_Boundary_Implementation_Plan.md)  
-> **M3 design:** [`docs/architecture/M3_Engine_Boundary_Design.md`](M3_Engine_Boundary_Design.md)
+> **M3 design:** [`docs/architecture/M3_Engine_Boundary_Design.md`](M3_Engine_Boundary_Design.md)  
+> **M4 design:** [`docs/architecture/M4_Plugin_Host_Design.md`](M4_Plugin_Host_Design.md)  
+> **M4 plan:** [`docs/implementation/M4_Plugin_Host_Implementation_Plan.md`](../implementation/M4_Plugin_Host_Implementation_Plan.md)
 
 ## Phase status
 
@@ -13,7 +15,7 @@
 | M1 | Contract Layer | **DONE** (WP0–WP7; see Exit checklist — **not** Policy full seq / Quant OS runtime loop) |
 | M2 | Event Backbone | **DONE** (WP0–WP10; see Exit checklist — **not** ReplayEngine / Aggregate Runtime / Policy full seq) |
 | M3 | Engine Boundary | **DONE** (S1–S5; flags default off; paper spine available — see Exit checklist) |
-| M4 | Plugin Host | **READY** (unblocked by M3 Exit; no M4 code yet) |
+| M4 | Plugin Host | **IN PROGRESS** (WP0 flag skeleton; Host/SDK not yet) |
 | M5 | AI Evolution | BLOCKED on M4 |
 
 ## Naming

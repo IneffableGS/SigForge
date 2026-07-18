@@ -655,6 +655,12 @@ class FactorLabSettings(BaseModel):
     volume_ping: VolumePingSettings = Field(default_factory=VolumePingSettings)
 
 
+class PluginHostSettings(BaseModel):
+    """M4 Plugin Host — default OFF (rollback = leave false / SIGFORGE_PLUGIN_HOST=0)."""
+
+    host_enabled: bool = False
+
+
 class SigForgeSettings(BaseModel):
     exchange: str = "binance"
     testnet: bool = True
@@ -697,6 +703,7 @@ class SigForgeSettings(BaseModel):
     social: SocialSettings = Field(default_factory=SocialSettings)
     observability: ObservabilitySettings = Field(default_factory=ObservabilitySettings)
     event: EventSettings = Field(default_factory=EventSettings)
+    plugins: PluginHostSettings = Field(default_factory=PluginHostSettings)
 
 
 class EnvSettings(BaseSettings):

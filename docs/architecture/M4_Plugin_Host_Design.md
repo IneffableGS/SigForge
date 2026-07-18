@@ -2,9 +2,9 @@
 
 > **阶段:** M4 Plugin Host  
 > **日期:** 2026-07-18  
-> **状态:** **设计已确认** — 实现见 `docs/implementation/M4_Plugin_Host_Implementation_Plan.md`  
+> **状态:** **设计已确认；实现按 Implementation Plan** — 见 `docs/implementation/M4_Plugin_Host_Implementation_Plan.md`  
 > **依据:** `SigForge_Target_Architecture.md` §8、`SigForge_Migration_Plan.md` Phase 4、`SigForge_Implementation_Plan.md` WP-M4.*、ADR-0204（Accepted）、`M1_Contract_Design.md`、`M2_Event_Design.md`、`M3_Engine_Boundary_Design.md`、GAP-013 / P1-08 / P2-09/10  
-> **代码变更:** 设计阶段**不修改业务代码**；实现按 Implementation Plan → TDD  
+> **代码变更:** WP0 起按 Implementation Plan → TDD；Host/SDK 本体属后续 WP  
 > **裁决顺序:** Accepted ADR > Constitution / spine / lifecycle > Target > 本文 > 旧 docs  
 > **首迁 Registry:** Research Cognition + Forecast Model（方案锁定）
 
