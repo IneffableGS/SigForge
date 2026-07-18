@@ -11,7 +11,11 @@ from sigforge.core.config.settings import (
 from sigforge.layer2_forecast.engine import ForecastEngine
 from sigforge.layer2_forecast.registry import register_forecast_models
 from sigforge.layer3_research.engine import ResearchEngine
-from sigforge.layer3_research.plugin_registry import register_research_plugins
+from sigforge.layer3_research.plugin_registry import (
+    ConflictingResearchPluginsError,
+    UnknownResearchPluginError,
+    register_research_plugins,
+)
 from sigforge.plugins.host import PluginHost
 
 
@@ -28,6 +32,34 @@ def test_flag_on_requires_host():
     engine = ResearchEngine()
     with pytest.raises(RuntimeError, match="PluginHost"):
         register_research_plugins(engine, ["rule_based"], host_enabled=True, host=None)
+
+
+def test_flag_on_host_path_rejects_unknown_and_hybrid_conflict():
+    from sigforge.plugins.builtins.research import register_builtin_research_manifests
+
+    host = PluginHost(engine_version="0.6.0")
+    register_builtin_research_manifests(host)
+    engine = ResearchEngine()
+    with pytest.raises(UnknownResearchPluginError):
+        register_research_plugins(
+            engine, ["not_a_plugin"], host=host, host_enabled=True
+        )
+    with pytest.raises(ConflictingResearchPluginsError):
+        register_research_plugins(
+            engine, ["hybrid", "crypto_sentiment"], host=host, host_enabled=True
+        )
+
+
+def test_forecast_flag_on_requires_host():
+    forecast_settings = ForecastSettings(
+        models=["heuristic"],
+        kronos=KronosForecastSettings(enabled=False),
+    )
+    engine = ForecastEngine()
+    with pytest.raises(RuntimeError, match="PluginHost"):
+        register_forecast_models(
+            engine, forecast_settings, host_enabled=True, host=None
+        )
 
 
 def test_flag_on_activates_via_host_once():

@@ -43,6 +43,7 @@ def register_research_plugins(
         return _legacy_register_research_plugins(engine, plugin_ids)
     if host is None:
         raise RuntimeError("PluginHost required when host_enabled")
+    validate_research_plugin_ids(plugin_ids)
     return host.activate_many(
         plugin_ids,
         binds_engine="research",
