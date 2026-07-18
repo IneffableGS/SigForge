@@ -1,4 +1,5 @@
 from sigforge.plugins.host import PluginHost
+from sigforge.plugins.resolver import CycleError
 from sigforge.plugins.sdk.manifest import PluginManifest
 from sigforge.plugins.sdk.validator import PluginManifestError
 import pytest
@@ -35,3 +36,35 @@ def test_forever_denied_cannot_register():
     )
     with pytest.raises(PluginManifestError):
         host.register(m, factory=lambda: Dummy("evil"))
+
+
+def test_activate_many_cycle_raises_and_no_partial_active():
+    host = PluginHost(engine_version="0.6.0")
+    host.register(
+        PluginManifest(
+            plugin_id="a",
+            version="1.0.0",
+            binds_engine="forecast",
+            tier=0,
+            permissions=["compute.run"],
+            dependencies=["b"],
+        ),
+        factory=lambda: Dummy("a"),
+    )
+    host.register(
+        PluginManifest(
+            plugin_id="b",
+            version="1.0.0",
+            binds_engine="forecast",
+            tier=0,
+            permissions=["compute.run"],
+            dependencies=["a"],
+        ),
+        factory=lambda: Dummy("b"),
+    )
+    target = type("E", (), {"register": lambda self, p: None})()
+    with pytest.raises(CycleError):
+        host.activate_many(["a", "b"], binds_engine="forecast", bind_target=target)
+    states = {row["plugin_id"]: row["state"] for row in host.list()}
+    assert states["a"] != "ACTIVE"
+    assert states["b"] != "ACTIVE"

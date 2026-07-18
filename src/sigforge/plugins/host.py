@@ -9,7 +9,7 @@ from sigforge.plugins.permissions import (
     assert_invoke_allowed,
     grant_permissions,
 )
-from sigforge.plugins.resolver import CycleError, DependencyResolver
+from sigforge.plugins.resolver import DependencyResolver
 from sigforge.plugins.sdk.manifest import PluginManifest
 from sigforge.plugins.sdk.validator import validate_manifest
 
@@ -75,8 +75,12 @@ class PluginHost:
         binds_engine: str,
         bind_target: Any,
     ) -> list[str]:
+        seen: set[str] = set()
         candidates: list[PluginManifest] = []
         for plugin_id in plugin_ids:
+            if plugin_id in seen:
+                continue
+            seen.add(plugin_id)
             entry = self._entries.get(plugin_id)
             if entry is None:
                 continue
@@ -87,10 +91,7 @@ class PluginHost:
         if not candidates:
             return []
 
-        try:
-            order = DependencyResolver().sort_activate_order(candidates)
-        except CycleError:
-            return []
+        order = DependencyResolver().sort_activate_order(candidates)
 
         activated: list[str] = []
         for plugin_id in order:
