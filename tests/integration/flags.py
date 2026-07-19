@@ -160,6 +160,24 @@ LIVE_FORCE_OFF_REQUEST = ExecutionFlagProfile(
 )
 
 
+# --- Personal Live Trading MVP flags (WP-00 scaffold; product default OFF) ---
+# Documented here for checklist / future acceptance profiles. Do NOT add to
+# PAPER_SPINE_ON — G01-B / PEW semantics must stay unchanged until dedicated WPs.
+LIVE_MVP_EXECUTION_FLAGS: tuple[str, ...] = (
+    "mode_runtime_v0",
+    "oms_lifecycle_v0",
+    "execution_quote_v0",
+    "risk_guard_v0",
+    "fill_immutable_v0",
+    "outcome_lifecycle_v0",
+    "approval_expired_v0",
+    "kill_switch_v0",
+    "adapter_idempotency_v0",
+    "recovery_v0",
+    "strategy_port_v0",
+)
+
+
 def profile_by_name(name: str) -> IntegrationFlagProfile:
     key = name.strip().upper()
     mapping = {

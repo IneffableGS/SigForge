@@ -283,6 +283,19 @@ execution:
   # M1 WP5: OrderCommand dual path — default OFF. Force-disabled on live regardless
   # of this value (see ExecutionPipeline.use_order_command). Do not enable on live.
   # use_order_command: false
+  # Personal Live Trading MVP flags — default OFF; enable one WP at a time (see
+  # docs/implementation/Live_MVP_WP_Checklist.md). Rollback = leave false / omit.
+  # mode_runtime_v0: false
+  # oms_lifecycle_v0: false
+  # execution_quote_v0: false
+  # risk_guard_v0: false
+  # fill_immutable_v0: false
+  # outcome_lifecycle_v0: false
+  # approval_expired_v0: false
+  # kill_switch_v0: false
+  # adapter_idempotency_v0: false
+  # recovery_v0: false
+  # strategy_port_v0: false
   freqtrade:
     enabled: true
     config_path: freqtrade/user_data/config/sigforge_testnet.json

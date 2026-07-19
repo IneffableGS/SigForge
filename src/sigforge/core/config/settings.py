@@ -190,6 +190,18 @@ class ExecutionSettings(BaseModel):
     trading_state_v0: bool = False
     # M3 S5: assert adapter accept ≠ Filled — default OFF; rollback = false.
     oms_truth_strict: bool = False
+    # Personal Live Trading MVP — all default OFF; enable per WP (rollback = false).
+    mode_runtime_v0: bool = False
+    oms_lifecycle_v0: bool = False
+    execution_quote_v0: bool = False
+    risk_guard_v0: bool = False
+    fill_immutable_v0: bool = False
+    outcome_lifecycle_v0: bool = False
+    approval_expired_v0: bool = False
+    kill_switch_v0: bool = False
+    adapter_idempotency_v0: bool = False
+    recovery_v0: bool = False
+    strategy_port_v0: bool = False
 
 
 class DataProxySettings(BaseModel):
