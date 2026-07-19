@@ -230,7 +230,12 @@ def cmd_positions(args) -> int:
 
 
 def cmd_mode_promote(args) -> int:
-    """Promote paper→testnet→live via ModeRuntime (requires mode_runtime_v0)."""
+    """Promote paper→testnet→live via ModeRuntime (requires mode_runtime_v0).
+
+    Updates TradingContext/mode only — does **not** hot-swap Fake↔Binance.
+    For real testnet/live orders use ``build_testnet_app`` / ``build_live_app``
+    or CLI ``--testnet`` / ``--live``.
+    """
     from sigforge.application.factory import build_app
     from sigforge.application.mode_runtime import (
         ModeTransitionError,
@@ -263,12 +268,24 @@ def cmd_mode_promote(args) -> int:
     except (PromoteRejected, ModeTransitionError) as exc:
         print(f"FAIL: {exc}")
         return 1
-    print(f"OK: mode={ctx.mode.value} venue={ctx.venue} allow_real_order={ctx.allow_real_order}")
+    print(
+        f"OK: mode={ctx.mode.value} venue={ctx.venue} "
+        f"allow_real_order={ctx.allow_real_order}"
+    )
+    print(
+        "NOTE: ModeRuntime promote updates TradingContext/mode only; "
+        "it does not hot-swap Fake↔Binance. "
+        "Real testnet/live requires build_testnet_app/build_live_app "
+        "or CLI --testnet/--live."
+    )
     return 0
 
 
 def cmd_mode_demote(args) -> int:
-    """Demote to a lower mode — never deletes fills/ledger/events."""
+    """Demote to a lower mode — Context/mode only; never deletes fills/ledger/events.
+
+    Does **not** hot-swap exchange adapters (same boundary as promote).
+    """
     from sigforge.application.factory import build_app
     from sigforge.application.mode_runtime import ModeTransitionError
     from sigforge.contracts.trading_context import TradingMode
@@ -284,7 +301,10 @@ def cmd_mode_demote(args) -> int:
     except ModeTransitionError as exc:
         print(f"FAIL: {exc}")
         return 1
-    print(f"OK: demoted to mode={ctx.mode.value} venue={ctx.venue} (ledger/fills retained)")
+    print(
+        f"OK: demoted to mode={ctx.mode.value} venue={ctx.venue} "
+        f"(ledger/fills retained; adapter not swapped)"
+    )
     return 0
 
 
@@ -314,7 +334,11 @@ def register_parsers(sub: argparse._SubParsersAction) -> None:
 
     mode_promote = sub.add_parser(
         "mode-promote",
-        help="升档 paper→testnet→live（需 mode_runtime_v0 + 显式 confirm）",
+        help=(
+            "升档 paper→testnet→live：只更新 TradingContext/mode，"
+            "不热切换 Fake↔Binance（真实下单用 --testnet/--live 重建；"
+            "需 mode_runtime_v0 + 显式 confirm）"
+        ),
     )
     mode_promote.add_argument("--to", required=True, choices=["testnet", "live"])
     mode_promote.add_argument(
@@ -328,7 +352,10 @@ def register_parsers(sub: argparse._SubParsersAction) -> None:
 
     mode_demote = sub.add_parser(
         "mode-demote",
-        help="降档（只改 mode/Context；不删 Fill/Ledger/Events）",
+        help=(
+            "降档：只改 mode/TradingContext，不热切换适配器，"
+            "不删 Fill/Ledger/Events"
+        ),
     )
     mode_demote.add_argument("--to", required=True, choices=["paper", "testnet"])
     mode_demote.add_argument("--paper", action="store_true")

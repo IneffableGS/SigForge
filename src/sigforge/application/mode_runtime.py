@@ -5,6 +5,10 @@ Flag OFF leaves G01-B / ``build_paper_app`` unchanged (no Context injection).
 
 Promote requires an explicit confirm token plus readiness checks.
 Demote only changes mode/context fields — never deletes fills, ledger, or events.
+
+**Adapter boundary:** promote/demote update ``TradingContext`` / mode only.
+They do **not** hot-swap Fake↔Binance. Real testnet/live execution requires
+``build_testnet_app`` / ``build_live_app`` (or CLI ``--testnet`` / ``--live``).
 """
 
 from __future__ import annotations
@@ -213,6 +217,7 @@ class ModeRuntime:
         return ReadinessReport(ok=all(c.ok for c in checks), checks=checks)
 
     def promote(self, target: TradingMode | str, *, confirm: str) -> TradingContext:
+        """Raise mode/Context one step. Does not swap exchange adapters."""
         target_mode = _coerce_mode(target)
         if _MODE_RANK[target_mode] <= _MODE_RANK[self._mode]:
             raise ModeTransitionError(
@@ -241,7 +246,7 @@ class ModeRuntime:
         return ctx
 
     def demote(self, target: TradingMode | str) -> TradingContext:
-        """Lower mode/flags only. Never delete fills, ledger rows, or events."""
+        """Lower mode/Context only. Never delete fills/ledger/events or swap adapters."""
         target_mode = _coerce_mode(target)
         if _MODE_RANK[target_mode] >= _MODE_RANK[self._mode]:
             raise ModeTransitionError(

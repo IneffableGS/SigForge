@@ -121,9 +121,23 @@ pytest \
 
 > 下列步骤用于人工升档 / 试跑。通过本清单**不**等于 production live ready，也**不**证明 PnL 正确。
 
+### ModeRuntime promote ≠ 适配器热切换（重要）
+
+`ModeRuntime.promote` / `demote`（及 CLI `mode-promote` / `mode-demote`）**只**更新 `TradingContext` / mode 字段（venue、allow_real_order、risk_profile、approval_policy 等）。
+
+它们**不会**热切换 Fake ↔ Binance 执行适配器，也**不会**把当前进程里的 paper FakeExchange 换成 testnet/live Binance 客户端。
+
+真实 testnet / live 下单必须用工厂按档位重建应用：
+
+- `build_testnet_app` / `build_live_app`
+- 或 CLI：`sigforge trade --testnet` / `sigforge trade --live`（及对应 `trade-confirm`）
+
+进程内 promote 后若仍挂着 FakeExchange，只能用于 Context / 门禁演练，**不能**当作已接上真实 venue。
+
 ### 升档前（promote）
 
 - [ ] 确认目标 mode：`paper` → `testnet` → `live`（显式确认）
+- [ ] 若需真实下单：用 `build_testnet_app` / `build_live_app`（或 `--testnet` / `--live`）重建，而非仅依赖 promote
 - [ ] API key / venue preflight 通过；`allow_real_order` 与 mode 一致
 - [ ] Risk limits / capital_limit 已按档位收紧
 - [ ] 可选：Position Sync 已跑且无 opens_blocked
@@ -139,7 +153,7 @@ pytest \
 
 ### 降档（demote）
 
-- [ ] 随时可 demote；仅改 mode / 关 flag
+- [ ] 随时可 demote；**仅**改 mode / TradingContext（及可选关 flag）——**不**热切换适配器
 - [ ] **不删除** EventStore / DecisionLedger / OMS Fill 历史事实
 
 ### 明确不做（本 MVP）
