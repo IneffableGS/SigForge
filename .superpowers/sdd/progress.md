@@ -15,7 +15,9 @@ Base: cd9b91a
 - WP-05: complete (830964f..432fcea, Spec ✅ Quality Approved)
 - WP-06: complete (see task-6-report.md)
 - WP-07: complete (see task-7-report.md)
-- WP-08..WP-10: pending
+- WP-08: complete (see task-8-report.md)
+- WP-09: complete (see task-9-report.md)
+- WP-10: complete (see task-10-report.md) — Spec Accepted; Exit checklist
 
 ## Global Constraints
 - Single spine; flags default OFF; G01-B/PEW T0 every WP

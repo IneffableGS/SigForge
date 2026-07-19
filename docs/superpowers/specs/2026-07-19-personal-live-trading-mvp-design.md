@@ -1,9 +1,11 @@
 # Personal Live Trading MVP — Architecture Design
 
-> **Status:** Draft for review（设计冻结待用户确认后转 Implementation Plan）  
+> **Status:** Accepted  
 > **Date:** 2026-07-19  
 > **Approach:** A — 脊柱硬化演进（Spine Hardening）  
-> **Non-claim:** 本文不宣称 production live readiness、收益正确性、OKX 执行或 Freqtrade 主路径就绪。
+> **Plan:** [`docs/superpowers/plans/2026-07-19-personal-live-trading-mvp.md`](../../plans/2026-07-19-personal-live-trading-mvp.md)  
+> **Checklist:** [`docs/implementation/Live_MVP_WP_Checklist.md`](../../../implementation/Live_MVP_WP_Checklist.md)  
+> **Non-claim:** 本文**不**宣称 production live readiness、PnL / 收益正确性、OKX 执行就绪，或 Freqtrade 作为 MVP 主路径。主网人工 HITL 试跑为**运营项**，非自动化 Golden。
 
 ## 1. 目标与约束
 
@@ -328,3 +330,25 @@ TradeIntent
 | 日期 | 变更 |
 |------|------|
 | 2026-07-19 | 初稿：§1–§4 头脑风暴冻结；§4 经评审修订（双事实、完整脊柱回测、Recovery、CI/Exit 分门） |
+| 2026-07-19 | **Accepted：** Implementation Plan WP-00..WP-10 落地；本表收录计划级修订（相对初稿增量） |
+
+### 10.1 计划级修订落地（Accepted）
+
+相对初稿，Implementation Plan 明确并已实现的增量如下（详见 Plan「计划级修订」与各 WP）：
+
+| 修订 | 落点 WP | 摘要 |
+|------|---------|------|
+| Fill 不可变 · Position 计算态 | WP-03 | Fill append-only / idempotent by `fill_id`；Position 自 Fill 派生，不得双真相 |
+| Outcome 生命周期 | WP-02 | Outcome 显式状态；不得用 `OrderResult.success` 冒充 Outcome / Filled |
+| Approval Expired | WP-04 | Expired 为一等终态；过期不得 confirm 进 OrderCommand |
+| ExecutionQuote.`quote_id` | WP-01 · WP-05 · WP-07 | 执行报价必含 `quote_id`；RiskGuard.post / PositionSizer 可引用审计 |
+| Binance `client_order_id` 幂等 | WP-07 | 稳定业务键 → client order id；重试前 query，失败闭包 |
+| TradingContext kill / trading state | WP-01 · WP-05 | Kill / HALTED 等禁止新开仓类 Intent 进入真单 |
+
+**CI / Exit 分门（与 §5.5 一致）：**
+
+- **CI 硬门（每 PR）：** T0 + T1 + T3  
+- **MVP Exit：** T2 + T4 + T5 + T6  
+- **运营（非 Golden）：** 主网 / testnet 人工 HITL 试跑、promote/demote 清单 — 见 `Live_MVP_WP_Checklist.md`
+
+**仍成立的 Non-claim：** 非 production live ready；非 PnL 正确性证明；OKX 与 Freqtrade **不是** MVP 主路径。

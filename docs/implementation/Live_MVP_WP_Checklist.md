@@ -1,27 +1,48 @@
 # Personal Live Trading MVP — WP Checklist
 
 **Plan:** `docs/superpowers/plans/2026-07-19-personal-live-trading-mvp.md`  
-**Spec:** `docs/superpowers/specs/2026-07-19-personal-live-trading-mvp-design.md`
+**Spec:** `docs/superpowers/specs/2026-07-19-personal-live-trading-mvp-design.md`（**Status: Accepted**）
+
+## Non-claim（始终成立）
+
+本 MVP **不**宣称：
+
+- production live readiness  
+- PnL / 收益正确性  
+- OKX 执行就绪  
+- Freqtrade 作为主执行路径或 StrategyPort  
+
+Human HITL（testnet/live 开仓类）为**运营要求**，不是自动化 Golden。
 
 ## Baseline (T0) — must stay green every WP
 
 ```bash
-pytest tests/integration/test_wp_g01b_golden_chain.py tests/integration/test_pew_exit_smoke.py tests/test_pew0_intent_wiring.py tests/test_pew1_outcome_wiring.py -q
+pytest tests/integration/test_wp_g01b_golden_chain.py \
+       tests/integration/test_pew_exit_smoke.py \
+       tests/test_pew0_intent_wiring.py \
+       tests/test_pew1_outcome_wiring.py \
+       tests/test_live_mvp_flags_default_off.py -q
 ```
 
 **Constraints:** G01-B Golden and PEW boundaries unchanged; `PAPER_SPINE_ON` acceptance profile unchanged; all MVP flags default OFF unless a WP explicitly enables one.
 
-## WP-00 — Baseline Freeze & Flag Scaffold
+---
 
-| Item | Status |
-|------|--------|
-| T0 green | Record in WP report |
-| MVP flags in `ExecutionSettings` (default `False`) | WP-00 |
-| `config/sigforge.yaml` commented examples only | WP-00 |
-| `tests/integration/flags.py` `LIVE_MVP_EXECUTION_FLAGS` | WP-00 |
-| Default `SigForgeSettings` assertion test | WP-00 |
+## Work packages
 
-**Rollback:** Keep all `execution.*_v0` flags `false` (or omit); no runtime behavior change.
+| WP | Title | Status |
+|----|-------|--------|
+| WP-00 | Baseline Freeze & Flag Scaffold | Complete |
+| WP-01 | Contracts — TradingContext · ExecutionQuote · Kill/State | Complete |
+| WP-02 | Outcome lifecycle | Complete |
+| WP-03 | Fill immutable · OMS ACK≠Filled | Complete |
+| WP-04 | Approval Expired | Complete |
+| WP-05 | RiskGuard · PositionSizer · Kill | Complete |
+| WP-06 | ModeRuntime paper↔testnet↔live | Complete |
+| WP-07 | Binance idempotency · ExecutionQuote source | Complete |
+| WP-08 | Fill Recovery · Position Sync · Exchange Failure | Complete |
+| WP-09 | StrategyPort · BacktestPort (full spine) | Complete |
+| WP-10 | MVP Exit Gate · Docs · Ops Checklist | Complete |
 
 ## Feature flags (`execution.*`, default OFF)
 
@@ -39,7 +60,90 @@ pytest tests/integration/test_wp_g01b_golden_chain.py tests/integration/test_pew
 | `recovery_v0` | WP-08 |
 | `strategy_port_v0` | WP-09 |
 
-## Later gates (from plan)
+**Rollback:** 关对应 flag / demote mode；**不删除** EventStore / Ledger / OMS Fill 历史事实。
 
-- **T1+:** per-WP integration tests (see plan § WP-01..WP-10)
-- **MVP Exit:** T2 + T4 + T5 + T6 (Spec §5.5)
+---
+
+## Gate suites
+
+### CI 硬门 — T0 + T1 + T3（每 PR）
+
+| ID | 内容 | 代表测试（可扩展） |
+|----|------|-------------------|
+| T0 | G01-B Golden + PEW（禁 glue）+ flags default OFF | `test_wp_g01b_golden_chain` · `test_pew_exit_smoke` · `test_pew0_*` · `test_pew1_*` · `test_live_mvp_flags_default_off` |
+| T1 | 硬拒 / Approval 拒绝无 OrderCommand、无 Fill；ModeRuntime / Kill 纪律 | `test_wp_it1_reject_paths` · `test_mode_runtime` · `test_risk_guard_kill_switch` · `test_approval_policy_matrix` |
+| T3 | OMS 状态机；ACK≠Filled；仅 `record_fill` | `test_oms_ack_not_filled` · `test_oms_fill_immutable` · `test_oms_truth_source` |
+
+CI job：`.github/workflows/ci.yml` → `live-mvp-hard-gate`（与全量 `test` job 并存；不把 Exit 重套件绑进默认 PR 硬门）。
+
+```bash
+# CI hard-gate (T0+T1+T3)
+pytest \
+  tests/integration/test_wp_g01b_golden_chain.py \
+  tests/integration/test_pew_exit_smoke.py \
+  tests/test_pew0_intent_wiring.py \
+  tests/test_pew1_outcome_wiring.py \
+  tests/test_live_mvp_flags_default_off.py \
+  tests/integration/test_wp_it1_reject_paths.py \
+  tests/test_mode_runtime.py \
+  tests/test_risk_guard_kill_switch.py \
+  tests/test_approval_policy_matrix.py \
+  tests/test_oms_ack_not_filled.py \
+  tests/test_oms_fill_immutable.py \
+  tests/test_oms_truth_source.py \
+  -q
+```
+
+### MVP Exit — T2 + T4 + T5 + T6
+
+| ID | 内容 | 代表测试 |
+|----|------|----------|
+| T2 | TradingContext 矩阵；开仓 HITL；ExecutionQuote 绑定 venue | `tests/integration/test_trading_context_matrix.py` |
+| T4 | StrategyPort → 完整脊柱 → Fake fill → Outcome/Ledger | `tests/integration/test_backtest_full_spine_smoke.py` |
+| T5 | Fill Recovery、Position Sync、Exchange Failure | `test_fill_recovery` · `test_position_sync_blocks_open` · `test_exchange_failure_states` |
+| T6 | testnet/live 过期 ExecutionQuote 硬拒开仓 | `tests/test_execution_quote_stale_gate.py` |
+
+```bash
+# Exit suite (T2+T4+T5+T6) — run at exit / release, not required as sole PR hard-gate
+pytest \
+  tests/integration/test_trading_context_matrix.py \
+  tests/integration/test_backtest_full_spine_smoke.py \
+  tests/test_fill_recovery.py \
+  tests/test_position_sync_blocks_open.py \
+  tests/test_exchange_failure_states.py \
+  tests/test_execution_quote_stale_gate.py \
+  -q
+```
+
+---
+
+## Ops checklist（运营项 · 非自动化 Golden）
+
+> 下列步骤用于人工升档 / 试跑。通过本清单**不**等于 production live ready，也**不**证明 PnL 正确。
+
+### 升档前（promote）
+
+- [ ] 确认目标 mode：`paper` → `testnet` → `live`（显式确认）
+- [ ] API key / venue preflight 通过；`allow_real_order` 与 mode 一致
+- [ ] Risk limits / capital_limit 已按档位收紧
+- [ ] 可选：Position Sync 已跑且无 opens_blocked
+- [ ] MVP flags 仅开启本档所需能力；其余保持 OFF 可一键回滚
+- [ ] Kill switch / trading state 可用（HALTED 时禁止新开仓）
+
+### HITL（testnet / live）
+
+- [ ] OPEN_LONG / OPEN_SHORT / ADD / REVERSE：**必须**人工确认（ApprovalPolicy）
+- [ ] CLOSE / REDUCE：按配置可自动；确认失败安全路径
+- [ ] 过期 Approval（Expired）不得再 confirm 进 OrderCommand
+- [ ] 主网试跑记录：correlation_id / order_id / fill_id / quote_id 可审计
+
+### 降档（demote）
+
+- [ ] 随时可 demote；仅改 mode / 关 flag
+- [ ] **不删除** EventStore / DecisionLedger / OMS Fill 历史事实
+
+### 明确不做（本 MVP）
+
+- [ ] 不以收益 / Alpha 指标作为架构验收门
+- [ ] 不把 OKX / Freqtrade 当作主路径验收
+- [ ] 不宣称 FullStore 全量 Policy 进 EventStore
