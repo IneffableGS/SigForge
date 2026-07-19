@@ -163,11 +163,13 @@
 **Legacy / Target:** Runtime **不替代** Legacy Pipeline；管道仍为输入来源（C-M5-20）。
 
 **Implementation Steps:**
-- [ ] Step 1: 失败测试 — ABORTED ⇒ `trade_intent is None`；cost/trace 字段存在  
-- [ ] Step 2: 实现 SM + Session + Resilience + Facade  
-- [ ] Step 3: Orchestrator 双路径（flag 分支）  
-- [ ] Step 4: 测试通过；确认 Session 状态未写入 OMS  
-- [ ] Step 5: 提交本 WP  
+- [x] Step 1: 失败测试 — ABORTED ⇒ `trade_intent is None`；cost/trace 字段存在  
+- [x] Step 2: 实现 SM + Session + Resilience + Facade  
+- [x] Step 3: Orchestrator 双路径（flag 分支）  
+- [x] Step 4: 测试通过；确认 Session 状态未写入 OMS（Runtime 仅认知会话）  
+- [ ] Step 5: 提交本 WP（由用户触发）  
+
+**WP-M5.1 Status:** **DONE** (2026-07-19) — `test_agent_*` + `test_decision_orchestrator` 绿；默认 flag=0 走 Legacy `_analyze_impl`。
 
 **Tests:**
 - Session `ABORTED` / 超时 → 无 Intent  
@@ -198,10 +200,10 @@
 **Legacy / Target:** 底层仍 `MemoryStore`+`MemoryKind`；Facade 为 Target API。
 
 **Implementation Steps:**
-- [ ] Step 1: 失败测试 — Agent 写 Semantic → 拒绝；Working 跨 session 读 → 空/拒绝  
-- [ ] Step 2: 实现 mapping + Facade + policy  
-- [ ] Step 3: Runtime/Orchestrator 接线（flag）  
-- [ ] Step 4: Semantic 召回不进入 Risk 权威输入（单测/边界断言）  
+- [x] Step 1: 失败测试 — Agent 写 Semantic → 拒绝；Working 跨 session 读 → 空/拒绝  
+- [x] Step 2: 实现 mapping + Facade + policy  
+- [x] Step 3: Runtime/Orchestrator 接线（flag）  
+- [x] Step 4: Semantic 召回不进入 Risk 权威输入（单测/边界断言）  
 - [ ] Step 5: 提交  
 
 **Tests:**
@@ -210,6 +212,7 @@
 - `MemoryKind.RESEARCH` ≠ `ResearchEvidence`（文档断言或类型隔离测试）  
 - flag=0 旧 write/query 可用  
 
+**Status:** Steps 1–4 DONE（2026-07-19）；待用户要求后提交。  
 **Rollback:** `MEMORY_LAYERS=0` → 直用 MemoryKind；Facade 闲置。
 
 ---
@@ -233,10 +236,10 @@
 **Legacy / Target:** Legacy enum **不得**作治理判断（C-M5-6）；L3 Candidate ≠ TradeIntent（C-M5-5）。
 
 **Implementation Steps:**
-- [ ] Step 1: 失败测试 — L2/`TradeDecision` 直送 Policy 失败；非 Builder 不能产出 Intent；缺 level 的 AI 源拒绝  
-- [ ] Step 2: Adapter + Gate + Builder/Supervisor 强制  
-- [ ] Step 3: flag=0 保持 M1 ignore 兼容  
-- [ ] Step 4: Negative：Agent→OrderCommand = 0  
+- [x] Step 1: 失败测试 — L2/`TradeDecision` 直送 Policy 失败；非 Builder 不能产出 Intent；缺 level 的 AI 源拒绝  
+- [x] Step 2: Adapter + Gate + Builder/Supervisor 强制  
+- [x] Step 3: flag=0 保持 M1 ignore 兼容  
+- [x] Step 4: Negative：Agent→OrderCommand = 0  
 - [ ] Step 5: 提交  
 
 **Tests:**
@@ -244,6 +247,7 @@
 - `if AiOutputLevel.INTENT` 不得单独放行（必须经 governance_level）  
 - Runtime Gate 不调用 RiskEngine  
 
+**Status:** Steps 1–4 DONE（2026-07-19）；待用户要求后提交。  
 **Rollback:** `AI_OUTPUT_GOVERNANCE=0` → Builder 忽略 level（M1 行为）；登记债务。
 
 ---
@@ -265,13 +269,14 @@
 **Legacy / Target:** C-M5-3；Target 终态仅 Host。
 
 **Implementation Steps:**
-- [ ] Step 1: 失败测试 — 非 Execution Engine 调 adapter → 拒绝；永久禁止权拒绝  
-- [ ] Step 2: 实现 Gateway 双路径  
-- [ ] Step 3: Negative：Plugin→Risk Override = 0  
+- [x] Step 1: 失败测试 — 非 Execution Engine 调 adapter → 拒绝；永久禁止权拒绝  
+- [x] Step 2: 实现 Gateway 双路径  
+- [x] Step 3: Negative：Plugin→Risk Override = 0  
 - [ ] Step 4: 提交  
 
 **Tests:** caller_role；flag0/1；无第三路径。
 
+**Status:** Steps 1–3 DONE（2026-07-19）；待用户要求后提交。  
 **Rollback:** `PLUGIN_HOST=0` → legacy `ToolRegistry.call`。
 
 ---
@@ -294,13 +299,14 @@
 **Legacy / Target:** 保留 `Evaluation`/`TradeOutcome` 兼容；新记录为 Target 形状。
 
 **Implementation Steps:**
-- [ ] Step 1: 失败测试 — 指标字段齐全；Reflector 写 Semantic → 拒绝  
-- [ ] Step 2: 实现 EvaluationRecord + 接线  
-- [ ] Step 3: Evaluation Gate 钩子（供 Drift / 5.6：无最低质量则不可升 Production）  
+- [x] Step 1: 失败测试 — 指标字段齐全；Reflector 写 Semantic → 拒绝  
+- [x] Step 2: 实现 EvaluationRecord + 接线  
+- [x] Step 3: Evaluation Gate 钩子（供 Drift / 5.6：无最低质量则不可升 Production）  
 - [ ] Step 4: 提交  
 
 **Tests:** 输入集四族指标；C-M5-9（不读 Memory 当成交事实）；flag=0 旧路径。
 
+**Status:** Steps 1–3 DONE（2026-07-19）；待用户要求后提交。  
 **Rollback:** `AGENT_EVALUATION=0`；停写新评估段。
 
 ---
@@ -323,13 +329,14 @@
 **Legacy / Target:** `optimizer_auto_apply` **不得**映射为 Activate（C-M5-23）。
 
 **Implementation Steps:**
-- [ ] Step 1: 失败测试 — propose 不改配置文件/内存 live；新 version 不覆盖旧；Research≠Production 指针  
-- [ ] Step 2: 实现 Registry + Planner  
-- [ ] Step 3: Negative：Evolution→Live Config = 0  
+- [x] Step 1: 失败测试 — propose 不改配置文件/内存 live；新 version 不覆盖旧；Research≠Production 指针  
+- [x] Step 2: 实现 Registry + Planner  
+- [x] Step 3: Negative：Evolution→Live Config = 0  
 - [ ] Step 4: 提交  
 
 **Tests:** C-M5-11…14；touches_hard_risk 提案不可静默生效；无 OMS/Risk 真相写。
 
+**Status:** Steps 1–3 DONE（2026-07-19）；待用户要求后提交。  
 **Rollback:** `EVOLUTION_PROPOSE=0`；历史 version 保留只读。
 
 ---
@@ -351,13 +358,14 @@
 **Legacy / Target:** 替代/收口 `optimizer_auto_apply` 生产写路径。
 
 **Implementation Steps:**
-- [ ] Step 1: 失败测试 — Proposal→Apply 短路失败；无 Approval 不 Apply；Activate flag 单独为真但 Propose=0 → 强制 OFF  
-- [ ] Step 2: 实现四段流水线 + version 指针  
-- [ ] Step 3: rollback 不修改 EventStore/Ledger/OMS 历史（C-M5-25 R1）  
+- [x] Step 1: 失败测试 — Proposal→Apply 短路失败；无 Approval 不 Apply；Activate flag 单独为真但 Propose=0 → 强制 OFF  
+- [x] Step 2: 实现四段流水线 + version 指针  
+- [x] Step 3: rollback 不修改 EventStore/Ledger/OMS 历史（C-M5-25 R1）  
 - [ ] Step 4: 提交  
 
 **Tests:** C-M5-21/23；Research 不可静默升 Production；Apply 发事件（若接 M2）但不经 Replay 激活。
 
+**Status:** Steps 1–3 DONE（2026-07-19）；待用户要求后提交。  
 **Rollback:** `PRODUCTION_ACTIVATE=0` + `rollback(to_version)`；指针回退。
 
 ---
@@ -381,14 +389,15 @@
 **Legacy / Target:** 增强 `by_trace` 为叙事；不删旧查询。
 
 **Implementation Steps:**
-- [ ] Step 1: 失败测试 — 无写 Store/Ledger；缺失 version=`unavailable`；无 CommandBus/Broker 依赖  
-- [ ] Step 2: 实现 Engine + Assembler  
-- [ ] Step 3: CLI/API 接线；文档字符串区分三种/四种 replay 词汇  
-- [ ] Step 4: Negative：Replay→CommandBus = 0  
+- [x] Step 1: 失败测试 — 无写 Store/Ledger；缺失 version=`unavailable`；无 CommandBus/Broker 依赖  
+- [x] Step 2: 实现 Engine + Assembler  
+- [x] Step 3: CLI/API 接线；文档字符串区分三种/四种 replay 词汇  
+- [x] Step 4: Negative：Replay→CommandBus = 0  
 - [ ] Step 5: 提交  
 
 **Tests:** C-M5-15…19/22；spine_coverage；不重算 Risk/Approval；与 Simulation 类型隔离。
 
+**Status:** Steps 1–4 DONE（2026-07-19）；CLI=`decision-replay`（与 `replay-backtest` / `trace replay` 隔离）；待用户要求后提交。  
 **Rollback:** `REPLAY_ENGINE=0` 整模块下线；无事实污染。
 
 ---

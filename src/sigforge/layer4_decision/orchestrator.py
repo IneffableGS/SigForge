@@ -32,8 +32,10 @@ from sigforge.layer1_data.models import MarketSnapshot
 
 if TYPE_CHECKING:
     from sigforge.core.event_bus.protocol import EventBus
+    from sigforge.layer6_memory.facade import MemoryFacade
     from sigforge.layer6_memory.store import MemoryStore
     from sigforge.layer4_decision.json_agents.runner import JsonAgentRunner
+    from sigforge.layer4_decision.runtime.facade import AgentRuntime
 
 
 logger = logging.getLogger(__name__)
@@ -55,6 +57,10 @@ class DecisionOrchestrator:
         offline_sizing_path: str = "data/rl_models/offline_sizing.json",
         json_runner: JsonAgentRunner | None = None,
         json_seats: list[str] | None = None,
+        agent_runtime_enabled: bool | None = None,
+        memory_layers_enabled: bool | None = None,
+        ai_output_governance_enabled: bool | None = None,
+        session_timeout_sec: float = 300.0,
     ) -> None:
         self._bus = bus
         self._memory = memory
@@ -73,9 +79,156 @@ class DecisionOrchestrator:
             offline_sizing_enabled=offline_sizing_enabled,
             offline_sizing_path=offline_sizing_path,
         )
-        self._supervisor = ExecutionSupervisorAgent()
         self._json_runner = json_runner
         self._json_seats = list(json_seats or [])
+        self._agent_runtime_enabled = agent_runtime_enabled
+        self._memory_layers_enabled = memory_layers_enabled
+        self._ai_output_governance_enabled = ai_output_governance_enabled
+        self._session_timeout_sec = float(session_timeout_sec)
+        self._runtime: AgentRuntime | None = None
+        self._memory_facade: MemoryFacade | None = None
+        # Supervisor governance mirrors resolved flag (rebuilt via _get_supervisor)
+        self._supervisor = ExecutionSupervisorAgent(
+            governance_enabled=bool(ai_output_governance_enabled)
+            if ai_output_governance_enabled is not None
+            else False
+        )
+
+    def _runtime_enabled(self) -> bool:
+        if self._agent_runtime_enabled is not None:
+            return bool(self._agent_runtime_enabled)
+        from sigforge.core.config.settings import AiRuntimeSettings
+        from sigforge.layer4_decision.runtime.flags import resolve_m5_flags
+
+        return resolve_m5_flags(AiRuntimeSettings()).agent_runtime
+
+    def _memory_layers_on(self) -> bool:
+        """MemoryFacade path requires MEMORY_LAYERS (+ Runtime dependency via flag graph)."""
+        if self._memory_layers_enabled is not None:
+            return bool(self._memory_layers_enabled) and self._runtime_enabled()
+        from sigforge.core.config.settings import AiRuntimeSettings
+        from sigforge.layer4_decision.runtime.flags import resolve_m5_flags
+
+        flags = resolve_m5_flags(AiRuntimeSettings())
+        return flags.memory_layers
+
+    def _ai_output_governance_on(self) -> bool:
+        if self._ai_output_governance_enabled is not None:
+            return bool(self._ai_output_governance_enabled) and self._runtime_enabled()
+        from sigforge.core.config.settings import AiRuntimeSettings
+        from sigforge.layer4_decision.runtime.flags import resolve_m5_flags
+
+        return resolve_m5_flags(AiRuntimeSettings()).ai_output_governance
+
+    def _get_supervisor(self) -> ExecutionSupervisorAgent:
+        on = self._ai_output_governance_on()
+        if getattr(self._supervisor, "_governance_enabled", False) != on:
+            self._supervisor = ExecutionSupervisorAgent(governance_enabled=on)
+        return self._supervisor
+
+    def _get_memory_facade(self) -> MemoryFacade:
+        if self._memory_facade is None:
+            from sigforge.layer6_memory.facade import MemoryFacade
+
+            if self._memory is None:
+                raise RuntimeError("MemoryFacade requires MemoryStore")
+            self._memory_facade = MemoryFacade(self._memory)
+        return self._memory_facade
+
+    def _get_runtime(self) -> AgentRuntime:
+        if self._runtime is None:
+            from sigforge.layer4_decision.runtime.facade import AgentRuntime
+
+            self._runtime = AgentRuntime(session_timeout_sec=self._session_timeout_sec)
+        return self._runtime
+
+    async def _memory_write_working(
+        self,
+        *,
+        text: str,
+        symbol: str,
+        correlation_id: str,
+        metadata: dict | None = None,
+        source_agent_id: str | None = None,
+    ) -> None:
+        """Mid-pipeline / post-decision notes → Working only under MEMORY_LAYERS (C-M5-10)."""
+        from sigforge.layer4_decision.runtime.session import current_session_id
+        from sigforge.layer6_memory.layers import MemoryLayer
+        from sigforge.layer6_memory.schema import MemoryDoc, MemoryKind
+
+        session_id = current_session_id()
+        if not session_id:
+            # Without Runtime session, fall back to legacy store (do not invent Episodic)
+            if self._memory:
+                await self._memory.write(
+                    MemoryKind.SHORT,
+                    MemoryDoc(
+                        kind=MemoryKind.SHORT,
+                        symbol=symbol,
+                        text=text,
+                        metadata={**(metadata or {}), "trace_id": correlation_id},
+                    ),
+                )
+            return
+        await self._get_memory_facade().write(
+            MemoryLayer.WORKING,
+            MemoryDoc(
+                kind=MemoryKind.SHORT,
+                symbol=symbol,
+                text=text,
+                metadata=dict(metadata or {}),
+            ),
+            caller_role="runtime",
+            session_id=session_id,
+            correlation_id=correlation_id,
+            symbol=symbol,
+            source_agent_id=source_agent_id,
+        )
+
+    async def _memory_recall_context(
+        self, *, symbol: str, debate_bias: str, correlation_id: str
+    ) -> tuple[str, str, bool]:
+        """Returns (memory_context, recall_summary, had_docs)."""
+        from sigforge.layer4_decision.runtime.session import current_session_id
+        from sigforge.layer6_memory.layers import MemoryLayer
+        from sigforge.layer6_memory.schema import MemoryKind
+
+        del correlation_id
+        if self._memory_layers_on() and self._memory:
+            facade = self._get_memory_facade()
+            session_id = current_session_id() or ""
+            docs = await facade.query(
+                MemoryLayer.EPISODIC,
+                f"{symbol} {debate_bias} trading outcome",
+                k=3,
+                caller_role="runtime",
+                session_id=session_id or None,
+                symbol=symbol,
+                allowed_symbols=frozenset({symbol}),
+            )
+            if not docs and session_id:
+                docs = await facade.recent(
+                    MemoryLayer.WORKING,
+                    symbol,
+                    n=3,
+                    caller_role="runtime",
+                    session_id=session_id,
+                )
+        elif self._memory:
+            docs = await self._memory.query(
+                MemoryKind.REFLECTION,
+                f"{symbol} {debate_bias} trading outcome",
+                k=3,
+            )
+            if not docs:
+                docs = await self._memory.recent(MemoryKind.SHORT, symbol, n=3)
+        else:
+            docs = []
+
+        if docs:
+            memory_context = " | ".join(d.text[:160] for d in docs)
+            return memory_context, memory_context[:240], True
+        return "", "memory.query: no prior reflections (empty recall)", False
 
     async def analyze(
         self,
@@ -92,6 +245,71 @@ class DecisionOrchestrator:
         publish_intent: bool = True,
         debate_llm_enabled: bool | None = None,
     ) -> tuple[DecisionState, TradeIntent | None]:
+        if not self._runtime_enabled():
+            return await self._analyze_impl(
+                symbol,
+                snapshot,
+                forecast,
+                research,
+                scenario,
+                trace_id=trace_id,
+                has_position=has_position,
+                position_side=position_side,
+                publish=publish,
+                publish_intent=publish_intent,
+                debate_llm_enabled=debate_llm_enabled,
+            )
+
+        from sigforge.layer4_decision.runtime.agent_sm import SessionStatus
+
+        correlation_id = trace_id or new_trace_id()
+
+        async def _pipeline():
+            return await self._analyze_impl(
+                symbol,
+                snapshot,
+                forecast,
+                research,
+                scenario,
+                trace_id=correlation_id,
+                has_position=has_position,
+                position_side=position_side,
+                publish=publish,
+                publish_intent=publish_intent,
+                debate_llm_enabled=debate_llm_enabled,
+            )
+
+        result = await self._get_runtime().run_session(
+            correlation_id=correlation_id,
+            symbol=symbol,
+            pipeline=_pipeline,
+        )
+        if result.status is SessionStatus.ABORTED:
+            state: DecisionState = result.decision_state or {
+                "trace_id": correlation_id,
+                "symbol": symbol,
+                "errors": [result.abort_reason or "aborted"],
+                "decision": None,
+            }
+            return state, None
+        return result.decision_state, result.trade_intent
+
+    async def _analyze_impl(
+        self,
+        symbol: str,
+        snapshot: MarketSnapshot,
+        forecast: Forecast | None = None,
+        research: Research | None = None,
+        scenario: ScenarioForecast | None = None,
+        *,
+        trace_id: str | None = None,
+        has_position: bool = False,
+        position_side: str | None = None,
+        publish: bool = True,
+        publish_intent: bool = True,
+        debate_llm_enabled: bool | None = None,
+    ) -> tuple[DecisionState, TradeIntent | None]:
+        """Legacy L4 pipeline implementation (input source for Runtime; C-M5-20)."""
         from sigforge.core.observability.analysis_trace.context import get_recorder
         from sigforge.core.observability.analysis_trace.models import SpanKind
 
@@ -166,22 +384,34 @@ class DecisionOrchestrator:
                     if analysts_id:
                         _record_agent_report(rec, analysts_id, report)
                     if self._memory:
-                        from sigforge.layer6_memory.schema import MemoryDoc, MemoryKind
-
-                        await self._memory.write(
-                            MemoryKind.EXPERIENCE,
-                            MemoryDoc(
-                                kind=MemoryKind.EXPERIENCE,
+                        meta = {
+                            "trace_id": trace,
+                            "agent_id": report.agent_id,
+                            "bias": report.bias,
+                            "confidence": report.confidence,
+                        }
+                        text = f"{report.agent_id}: {report.thesis[:240]}"
+                        if self._memory_layers_on():
+                            # Mid-pipeline EXPERIENCE → Working (not Episodic; C-M5-10)
+                            await self._memory_write_working(
+                                text=text,
                                 symbol=symbol,
-                                text=f"{report.agent_id}: {report.thesis[:240]}",
-                                metadata={
-                                    "trace_id": trace,
-                                    "agent_id": report.agent_id,
-                                    "bias": report.bias,
-                                    "confidence": report.confidence,
-                                },
-                            ),
-                        )
+                                correlation_id=trace,
+                                metadata=meta,
+                                source_agent_id=report.agent_id,
+                            )
+                        else:
+                            from sigforge.layer6_memory.schema import MemoryDoc, MemoryKind
+
+                            await self._memory.write(
+                                MemoryKind.EXPERIENCE,
+                                MemoryDoc(
+                                    kind=MemoryKind.EXPERIENCE,
+                                    symbol=symbol,
+                                    text=text,
+                                    metadata=meta,
+                                ),
+                            )
                     if publish and self._bus:
                         await self._bus.publish(
                             Event(
@@ -309,26 +539,17 @@ class DecisionOrchestrator:
 
             memory_context = ""
             if self._memory:
-                from sigforge.layer6_memory.schema import MemoryKind
-
-                docs = await self._memory.query(
-                    MemoryKind.REFLECTION,
-                    f"{symbol} {debate.bias} trading outcome",
-                    k=3,
+                memory_context, recall_summary, had_docs = await self._memory_recall_context(
+                    symbol=symbol,
+                    debate_bias=debate.bias,
+                    correlation_id=trace,
                 )
-                if not docs:
-                    docs = await self._memory.recent(MemoryKind.SHORT, symbol, n=3)
-                if docs:
-                    memory_context = " | ".join(d.text[:160] for d in docs)
-                    recall_summary = memory_context[:240]
-                else:
-                    recall_summary = "memory.query: no prior reflections (empty recall)"
                 chain.append(
                     ReasoningStep(
                         agent_id="memory",
                         step="memory_recall",
                         summary=recall_summary,
-                        confidence=0.55 if docs else 0.35,
+                        confidence=0.55 if had_docs else 0.35,
                     )
                 )
 
@@ -407,14 +628,47 @@ class DecisionOrchestrator:
             )
             supervisor_status = "ok"
             try:
-                errors = self._supervisor.validate_decision(decision)
+                supervisor = self._get_supervisor()
+                governance_level = None
+                if self._ai_output_governance_on() and decision.action != "hold":
+                    from sigforge.layer4_decision.runtime.output_level_gate import (
+                        OutputLevelGate,
+                        promote_to_l3_candidate,
+                    )
+
+                    # Pipeline complete ≠ L3; explicit promote from PM (≤L2) only
+                    gate = OutputLevelGate()
+                    base = gate.default_level_for_step("portfolio_manager")
+                    promo = promote_to_l3_candidate(
+                        current=base,
+                        reason="supervisor_entry",
+                        correlation_id=trace,
+                    )
+                    if promo.promoted:
+                        governance_level = promo.governance_level
+                        chain.append(
+                            ReasoningStep(
+                                agent_id="runtime",
+                                step="promote_l3",
+                                summary=f"promoted {base.name}→L3 ({promo.reason})",
+                                confidence=decision.confidence,
+                            )
+                        )
+                    else:
+                        governance_level = promo.governance_level
+
+                errors = supervisor.validate_decision(
+                    decision, governance_level=governance_level
+                )
                 intent = None
                 if not errors and decision.action != "hold":
-                    intent = self._supervisor.to_trade_intent(
+                    intent = supervisor.to_trade_intent(
                         decision,
                         snapshot,
                         agent_votes=agent_votes,
                         dissent=[n for n in risk.notes if "未批准" in n or "抑制" in n],
+                        governance_level=governance_level,
+                        correlation_id=trace,
                     )
                     if intent and publish and publish_intent and self._bus:
                         await self._bus.publish(
@@ -432,7 +686,13 @@ class DecisionOrchestrator:
                         intent_type = getattr(raw_type, "value", raw_type)
                     rec.put_json_artifact(
                         supervisor_id,
-                        {"errors": errors, "intent_type": intent_type},
+                        {
+                            "errors": errors,
+                            "intent_type": intent_type,
+                            "governance_level": (
+                                int(governance_level) if governance_level is not None else None
+                            ),
+                        },
                     )
             except Exception:
                 supervisor_status = "error"
@@ -445,17 +705,27 @@ class DecisionOrchestrator:
                         pass
 
             if self._memory and decision.reasoning_chain:
-                from sigforge.layer6_memory.schema import MemoryDoc, MemoryKind
-
-                await self._memory.write(
-                    MemoryKind.SHORT,
-                    MemoryDoc(
-                        kind=MemoryKind.SHORT,
-                        symbol=symbol,
+                meta = {"trace_id": trace, "action": decision.action}
+                if self._memory_layers_on():
+                    await self._memory_write_working(
                         text=decision.rationale,
-                        metadata={"trace_id": trace, "action": decision.action},
-                    ),
-                )
+                        symbol=symbol,
+                        correlation_id=trace,
+                        metadata=meta,
+                        source_agent_id="portfolio_manager",
+                    )
+                else:
+                    from sigforge.layer6_memory.schema import MemoryDoc, MemoryKind
+
+                    await self._memory.write(
+                        MemoryKind.SHORT,
+                        MemoryDoc(
+                            kind=MemoryKind.SHORT,
+                            symbol=symbol,
+                            text=decision.rationale,
+                            metadata=meta,
+                        ),
+                    )
 
             state = {
                 "trace_id": trace,

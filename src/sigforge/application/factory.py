@@ -585,6 +585,9 @@ def _build_cognitive_stack(
         agents_dir=agents_dir,
         hub=hub,
     )
+    from sigforge.layer4_decision.runtime.flags import resolve_m5_flags
+
+    m5_flags = resolve_m5_flags(settings.ai)
     decision = DecisionOrchestrator(
         bus=bus,
         memory=memory,
@@ -595,6 +598,9 @@ def _build_cognitive_stack(
         offline_sizing_path=settings.evolution.offline_sizing_path,
         json_runner=json_runner,
         json_seats=settings.council.json_seats,
+        agent_runtime_enabled=m5_flags.agent_runtime,
+        memory_layers_enabled=m5_flags.memory_layers,
+        ai_output_governance_enabled=m5_flags.ai_output_governance,
     )
     evolution = EvolutionService(
         bus=bus,
@@ -603,6 +609,8 @@ def _build_cognitive_stack(
         optimizer_dry_run=settings.evolution.optimizer_dry_run,
         optimizer_auto_apply=settings.evolution.optimizer_auto_apply,
         optimizer_min_trades=settings.evolution.optimizer_min_trades,
+        agent_evaluation_enabled=m5_flags.agent_evaluation,
+        evolution_propose_enabled=m5_flags.evolution_propose,
     )
     evolution.register(bus)
     return forecast_engine, research_engine, decision, evolution, memory, metrics

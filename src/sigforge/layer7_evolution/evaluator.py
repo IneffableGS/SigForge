@@ -1,5 +1,12 @@
 from __future__ import annotations
 
+from typing import Any
+
+from sigforge.contracts.outcome import Outcome
+from sigforge.layer7_evolution.evaluation_record import (
+    EvaluationMetrics,
+    EvaluationRecord,
+)
 from sigforge.layer7_evolution.schema import AgentAttribution, Evaluation, TradeOutcome
 
 
@@ -19,6 +26,96 @@ class TradeEvaluator:
             hit=hit,
             pnl_pct=outcome.pnl_pct,
             success=outcome.success,
+            agent_attributions=attributions,
+            summary=summary,
+        )
+
+    async def evaluate_record(
+        self,
+        *,
+        correlation_id: str,
+        symbol: str,
+        outcome: TradeOutcome | None = None,
+        spine_outcome: Outcome | None = None,
+        cost: dict[str, Any] | None = None,
+        governance: dict[str, Any] | None = None,
+    ) -> EvaluationRecord:
+        """Build Target EvaluationRecord from Outcome/Ledger facts + cost/trace.
+
+        Does not accept Memory as a trade-fact source (C-M5-9).
+        """
+        trade = outcome
+        hit: bool | None = None
+        pnl_pct: float | None = None
+        attributions: list[AgentAttribution] = []
+        summary = ""
+
+        if trade is not None:
+            legacy = await self.evaluate(correlation_id, trade)
+            hit = legacy.hit
+            pnl_pct = legacy.pnl_pct
+            attributions = list(legacy.agent_attributions)
+            summary = legacy.summary
+        elif spine_outcome is not None:
+            success = bool(spine_outcome.success)
+            pnl = float(spine_outcome.pnl_pct) if spine_outcome.pnl_pct is not None else 0.0
+            hit = success and pnl >= 0
+            pnl_pct = pnl
+            summary = f"{symbol} spine outcome success={success} pnl_pct={pnl:.4f}"
+
+        cost = cost or {}
+        gov = governance or {}
+        tokens_in = int(cost.get("llm_tokens_in", cost.get("tokens_in", 0)) or 0)
+        tokens_out = int(cost.get("llm_tokens_out", cost.get("tokens_out", 0)) or 0)
+        tool_calls = int(cost.get("tool_calls", 0) or 0)
+        total_tokens = tokens_in + tokens_out
+        cost_per_decision = float(total_tokens + tool_calls * 10) if (
+            total_tokens or tool_calls
+        ) else None
+        cost_efficiency = None
+        if cost_per_decision is not None and cost_per_decision > 0 and hit is not None:
+            cost_efficiency = (1.0 if hit else 0.0) / cost_per_decision
+
+        evidence = None
+        if spine_outcome is not None and spine_outcome.alpha_quality is not None:
+            evidence = float(spine_outcome.alpha_quality)
+        elif hit is not None:
+            evidence = 0.7 if hit else 0.3
+
+        metrics = EvaluationMetrics(
+            evidence_quality=evidence,
+            hit=hit,
+            pnl_pct=pnl_pct,
+            prediction_accuracy=(
+                float(spine_outcome.prediction_accuracy)
+                if spine_outcome and spine_outcome.prediction_accuracy is not None
+                else None
+            ),
+            cost_efficiency=cost_efficiency,
+            cost_per_decision=cost_per_decision,
+            tokens_in=tokens_in,
+            tokens_out=tokens_out,
+            tool_calls=tool_calls,
+            risk_decision_quality=(
+                float(spine_outcome.risk_decision_quality)
+                if spine_outcome and spine_outcome.risk_decision_quality is not None
+                else None
+            ),
+            execution_quality=(
+                float(spine_outcome.execution_quality)
+                if spine_outcome and spine_outcome.execution_quality is not None
+                else None
+            ),
+            promoted_to_l3=gov.get("promoted_to_l3"),
+            supervisor_rejected=gov.get("supervisor_rejected"),
+            aborted=gov.get("aborted"),
+        )
+
+        return EvaluationRecord(
+            correlation_id=correlation_id,
+            symbol=symbol,
+            outcome_ref=spine_outcome.outcome_id if spine_outcome else None,
+            metrics=metrics,
             agent_attributions=attributions,
             summary=summary,
         )

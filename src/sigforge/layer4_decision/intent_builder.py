@@ -4,7 +4,7 @@ import uuid
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 
-from sigforge.contracts.ai_output import AiOutputLevel
+from sigforge.contracts.ai_output import AiOutputLevel, GovernanceLevel
 from sigforge.contracts.intent import EntrySpec, ExitSpec, IntentType, TradeIntent
 from sigforge.contracts.intent_source import IntentSource
 from sigforge.layer1_data.models import MarketSnapshot
@@ -24,6 +24,9 @@ _ACTION_TO_INTENT = {
 
 
 class TradeIntentBuilder:
+    def __init__(self, *, governance_enabled: bool = False) -> None:
+        self._governance_enabled = governance_enabled
+
     def build(
         self,
         source: IntentSource,
@@ -36,14 +39,21 @@ class TradeIntentBuilder:
         signal_ref: str | None = None,
         correlation_id: str | None = None,
         ai_output_level: AiOutputLevel | None = None,
+        governance_level: GovernanceLevel | None = None,
         approval_timeout_sec: int = 300,
     ) -> TradeIntent | None:
         """Build an intent from a decision.
 
-        ``ai_output_level`` is reserved for future policy validation and is
-        intentionally ignored in M1.
+        When ``governance_enabled`` (M5 flag): only Target ``governance_level`` L3
+        may produce a TradeIntent for AI sources. Legacy ``ai_output_level`` is
+        ignored as authority (C-M5-6) — callers must translate via Adapter first.
+        When flag off: M1 ignore-level behavior (compat / rollback).
         """
-        del ai_output_level
+        del ai_output_level  # never authoritative (C-M5-6)
+        if self._governance_enabled and source is IntentSource.AI:
+            if governance_level is not GovernanceLevel.L3:
+                return None
+
         decision = decision_or_payload
         intent_type = _ACTION_TO_INTENT.get(decision.action)
         if intent_type is None:

@@ -119,6 +119,10 @@ class PluginHost:
             )
         return rows
 
+    def plugin_binds_engine(self, plugin_id: str) -> str:
+        """Public metadata for ToolGateway path gates (no invoke side effects)."""
+        return self._require_entry(plugin_id).manifest.binds_engine
+
     def invoke(
         self,
         plugin_id: str,

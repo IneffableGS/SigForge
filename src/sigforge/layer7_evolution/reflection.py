@@ -1,6 +1,11 @@
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
+
 from sigforge.layer7_evolution.schema import Evaluation, Reflection, TradeOutcome
+
+if TYPE_CHECKING:
+    from sigforge.layer6_memory.facade import MemoryFacade
 
 
 class RuleBasedReflection:
@@ -24,3 +29,34 @@ class RuleBasedReflection:
             text=text,
             lessons=lessons,
         )
+
+    async def persist_episodic(
+        self,
+        evaluation: Evaluation,
+        outcome: TradeOutcome,
+        *,
+        facade: MemoryFacade,
+        correlation_id: str,
+    ) -> Reflection:
+        """Write reflection to Episodic only (C-M5-10); never Semantic."""
+        from sigforge.layer6_memory.layers import MemoryLayer
+        from sigforge.layer6_memory.schema import MemoryDoc, MemoryKind
+
+        reflection = await self.reflect(evaluation, outcome)
+        await facade.write(
+            MemoryLayer.EPISODIC,
+            MemoryDoc(
+                kind=MemoryKind.REFLECTION,
+                symbol=outcome.symbol,
+                text=reflection.text,
+                metadata={
+                    "trace_id": correlation_id,
+                    "lessons": list(reflection.lessons),
+                },
+            ),
+            caller_role="reflector",
+            correlation_id=correlation_id,
+            symbol=outcome.symbol,
+            source_agent_id="reflector",
+        )
+        return reflection
