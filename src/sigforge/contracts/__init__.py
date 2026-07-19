@@ -31,6 +31,7 @@ from sigforge.contracts.position import Position
 from sigforge.contracts.prediction import ModelOutput, Prediction, PredictionDirection
 from sigforge.contracts.research import ResearchEvidence
 from sigforge.contracts.signal import SignalBundle
+from sigforge.contracts.strategy_port import StrategyPort
 from sigforge.contracts.trading_state import TradingState
 
 __all__ = [
@@ -63,6 +64,7 @@ __all__ = [
     "RiskContext",
     "RiskVerdict",
     "SignalBundle",
+    "StrategyPort",
     "TradeIntent",
     "TradingContext",
     "TradingMode",

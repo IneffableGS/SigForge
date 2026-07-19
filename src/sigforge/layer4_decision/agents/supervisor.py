@@ -1,14 +1,21 @@
 from __future__ import annotations
 
+from collections.abc import Callable
+
 from sigforge.contracts.ai_output import GovernanceLevel
 from sigforge.contracts.intent import TradeIntent
 from sigforge.contracts.intent_source import IntentSource
+from sigforge.contracts.trading_context import TradingContext
 from sigforge.layer1_data.models import MarketSnapshot
 from sigforge.layer4_decision.intent_builder import TradeIntentBuilder
 from sigforge.layer4_decision.schema import TradeDecision
 
+DecisionProvider = Callable[[MarketSnapshot, TradingContext], TradeDecision | None]
+
 
 class ExecutionSupervisorAgent:
+    """Supervisor implements StrategyPort: TradeIntent only — no OMS/Exchange."""
+
     agent_id = "execution_supervisor"
 
     def __init__(
@@ -16,10 +23,30 @@ class ExecutionSupervisorAgent:
         *,
         approval_timeout_sec: int = 300,
         governance_enabled: bool = False,
+        decision_provider: DecisionProvider | None = None,
     ) -> None:
         self._approval_timeout_sec = approval_timeout_sec
         self._governance_enabled = governance_enabled
+        self._decision_provider = decision_provider
         self._builder = TradeIntentBuilder(governance_enabled=governance_enabled)
+
+    def propose(
+        self,
+        snapshot: MarketSnapshot,
+        context: TradingContext,
+    ) -> TradeIntent | None:
+        """StrategyPort: snapshot + context → TradeIntent | None.
+
+        Does not inject or call OMS / Exchange. Kill-switch on context skips.
+        """
+        if context.kill_switch:
+            return None
+        if self._decision_provider is None:
+            return None
+        decision = self._decision_provider(snapshot, context)
+        if decision is None or decision.action == "hold":
+            return None
+        return self.to_trade_intent(decision, snapshot)
 
     def to_trade_intent(
         self,

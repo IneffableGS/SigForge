@@ -1,0 +1,26 @@
+"""StrategyPort — strategy emits TradeIntent only (WP-09).
+
+Implementations must not depend on OMS, Exchange adapters, or Repository writers.
+Freqtrade is excluded from the MVP StrategyPort surface.
+"""
+
+from __future__ import annotations
+
+from typing import Protocol, runtime_checkable
+
+from sigforge.contracts.intent import TradeIntent
+from sigforge.contracts.trading_context import TradingContext
+from sigforge.layer1_data.models import MarketSnapshot
+
+
+@runtime_checkable
+class StrategyPort(Protocol):
+    """Single tradeable outlet from strategy / supervisor into the spine."""
+
+    def propose(
+        self,
+        snapshot: MarketSnapshot,
+        context: TradingContext,
+    ) -> TradeIntent | None:
+        """Return a TradeIntent candidate, or None to skip."""
+        ...
