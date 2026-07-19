@@ -8,6 +8,7 @@ from pathlib import Path
 
 from sigforge.contracts.execution import PendingApproval
 from sigforge.contracts.intent import TradeIntent
+from sigforge.contracts.order_lifecycle import OrderStatus
 from sigforge.contracts.position import Position
 
 _SCHEMA = """
@@ -50,6 +51,13 @@ CREATE TABLE IF NOT EXISTS execution_fills (
     trace_id TEXT,
     realized_pnl TEXT,
     filled_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS oms_orders (
+    order_id TEXT PRIMARY KEY,
+    symbol TEXT NOT NULL,
+    status TEXT NOT NULL,
+    client_order_id TEXT,
+    updated_at TEXT NOT NULL
 );
 """
 
@@ -179,6 +187,13 @@ class Repository:
             ).fetchone()
         return row["value"] if row else default
 
+    def get_fill(self, fill_id: str) -> dict | None:
+        with self._connect() as conn:
+            row = conn.execute(
+                "SELECT * FROM execution_fills WHERE fill_id = ?", (fill_id,)
+            ).fetchone()
+        return dict(row) if row else None
+
     def record_fill(
         self,
         *,
@@ -191,15 +206,32 @@ class Repository:
         trace_id: str | None = None,
         realized_pnl: Decimal | None = None,
         filled_at: datetime | None = None,
-    ) -> None:
+        immutable: bool = False,
+    ) -> bool:
+        """Persist a fill. Returns True if a new row was written.
+
+        When ``immutable=True`` (fill_immutable_v0), duplicate ``fill_id`` is an
+        idempotent no-op — historical fields are never updated in place.
+        """
+        if immutable and self.get_fill(fill_id) is not None:
+            return False
         ts = (filled_at or datetime.now(timezone.utc)).isoformat()
+        sql = (
+            """
+            INSERT INTO execution_fills
+            (fill_id, symbol, side, amount, price, intent_type, trace_id, realized_pnl, filled_at)
+            VALUES (?,?,?,?,?,?,?,?,?)
+            """
+            if immutable
+            else """
+            INSERT OR REPLACE INTO execution_fills
+            (fill_id, symbol, side, amount, price, intent_type, trace_id, realized_pnl, filled_at)
+            VALUES (?,?,?,?,?,?,?,?,?)
+            """
+        )
         with self._connect() as conn:
             conn.execute(
-                """
-                INSERT OR REPLACE INTO execution_fills
-                (fill_id, symbol, side, amount, price, intent_type, trace_id, realized_pnl, filled_at)
-                VALUES (?,?,?,?,?,?,?,?,?)
-                """,
+                sql,
                 (
                     fill_id,
                     symbol,
@@ -212,6 +244,7 @@ class Repository:
                     ts,
                 ),
             )
+        return True
 
     def list_fills(self, limit: int = 50) -> list[dict]:
         with self._connect() as conn:
@@ -220,6 +253,114 @@ class Repository:
                 (limit,),
             ).fetchall()
         return [dict(row) for row in rows]
+
+    def list_fills_for_symbol(self, symbol: str) -> list[dict]:
+        with self._connect() as conn:
+            rows = conn.execute(
+                "SELECT * FROM execution_fills WHERE symbol = ? ORDER BY filled_at ASC",
+                (symbol,),
+            ).fetchall()
+        return [dict(row) for row in rows]
+
+    def save_order_status(
+        self,
+        *,
+        order_id: str,
+        symbol: str,
+        status: OrderStatus | str,
+        client_order_id: str | None = None,
+        updated_at: datetime | None = None,
+    ) -> None:
+        ts = (updated_at or datetime.now(timezone.utc)).isoformat()
+        status_value = status.value if isinstance(status, OrderStatus) else str(status)
+        with self._connect() as conn:
+            conn.execute(
+                """
+                INSERT OR REPLACE INTO oms_orders
+                (order_id, symbol, status, client_order_id, updated_at)
+                VALUES (?,?,?,?,?)
+                """,
+                (order_id, symbol, status_value, client_order_id, ts),
+            )
+
+    def get_order(self, order_id: str) -> dict | None:
+        with self._connect() as conn:
+            row = conn.execute(
+                "SELECT * FROM oms_orders WHERE order_id = ?", (order_id,)
+            ).fetchone()
+        return dict(row) if row else None
+
+    def get_order_status(self, order_id: str) -> OrderStatus | None:
+        row = self.get_order(order_id)
+        if row is None:
+            return None
+        return OrderStatus(row["status"])
+
+    def recompute_position(self, symbol: str) -> Position | None:
+        """Project open position for ``symbol`` from immutable fill history."""
+        fills = self.list_fills_for_symbol(symbol)
+        qty = Decimal("0")
+        avg_entry = Decimal("0")
+        opened_at: datetime | None = None
+        signal_id = f"projected-{symbol}"
+
+        for fill in fills:
+            amount = Decimal(str(fill["amount"]))
+            price = Decimal(str(fill["price"]))
+            signed = amount if fill["side"] == "buy" else -amount
+            if qty == 0:
+                qty = signed
+                avg_entry = price
+                opened_at = datetime.fromisoformat(fill["filled_at"])
+                signal_id = str(fill.get("trace_id") or fill["fill_id"])
+            elif (qty > 0 and signed > 0) or (qty < 0 and signed < 0):
+                new_qty = qty + signed
+                avg_entry = (avg_entry * abs(qty) + price * abs(signed)) / abs(new_qty)
+                qty = new_qty
+            else:
+                if abs(signed) < abs(qty):
+                    qty = qty + signed
+                elif abs(signed) == abs(qty):
+                    qty = Decimal("0")
+                    avg_entry = Decimal("0")
+                    opened_at = None
+                else:
+                    remainder = abs(signed) - abs(qty)
+                    qty = remainder if signed > 0 else -remainder
+                    avg_entry = price
+                    opened_at = datetime.fromisoformat(fill["filled_at"])
+                    signal_id = str(fill.get("trace_id") or fill["fill_id"])
+
+        existing = self.get_open_position_for_symbol(symbol)
+        if qty == 0:
+            if existing is not None:
+                self.close_position(existing.position_id)
+            return None
+
+        side: str = "long" if qty > 0 else "short"
+        size = abs(qty)
+        now = datetime.now(timezone.utc)
+        position = Position(
+            position_id=existing.position_id if existing else f"pos-{symbol.replace('/', '_').lower()}",
+            symbol=symbol,
+            side=side,  # type: ignore[arg-type]
+            size=size,
+            entry_price=avg_entry,
+            stop_loss_order_id=existing.stop_loss_order_id if existing else None,
+            take_profit_order_ids=list(existing.take_profit_order_ids) if existing else [],
+            stop_loss_price=existing.stop_loss_price if existing else None,
+            take_profit_price=existing.take_profit_price if existing else None,
+            trailing_pct=existing.trailing_pct if existing else None,
+            trailing_anchor=existing.trailing_anchor if existing else None,
+            signal_id=existing.signal_id if existing else signal_id,
+            status="open",
+            opened_at=existing.opened_at if existing else (opened_at or now),
+            closed_at=None,
+            leverage=existing.leverage if existing else 1,
+            liquidation_price=existing.liquidation_price if existing else None,
+        )
+        self.save_position(position)
+        return position
 
     def pnl_summary(self) -> dict:
         with self._connect() as conn:

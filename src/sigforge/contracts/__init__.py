@@ -16,6 +16,10 @@ from sigforge.contracts.trading_context import (
 from sigforge.contracts.intent import EntrySpec, ExitSpec, IntentType, TradeIntent
 from sigforge.contracts.intent_source import IntentSource
 from sigforge.contracts.order_command import OrderCommand
+from sigforge.contracts.order_lifecycle import (
+    OrderStatus,
+    can_transition as can_transition_order,
+)
 from sigforge.contracts.outcome import Outcome, OutcomeLifecycleState, can_transition
 from sigforge.contracts.policy import (
     PolicyVerdict,
@@ -42,10 +46,12 @@ __all__ = [
     "ModelOutput",
     "OrderCommand",
     "OrderResult",
+    "OrderStatus",
     "Outcome",
     "OutcomeLifecycleState",
     "PendingApproval",
     "can_transition",
+    "can_transition_order",
     "PolicyVerdict",
     "PolicyVerdictPartial",
     "PortfolioSizingResult",

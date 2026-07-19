@@ -79,6 +79,8 @@ class ExecutionPipeline:
         risk_split_v0: bool = False,
         trading_state_v0: bool = False,
         oms_truth_strict: bool = False,
+        oms_lifecycle_v0: bool = False,
+        fill_immutable_v0: bool = False,
         ledger_projector: DecisionLedgerProjector | None = None,
     ) -> None:
         self.exchange = exchange
@@ -93,6 +95,9 @@ class ExecutionPipeline:
         self.trading_state_v0 = bool(trading_state_v0)
         # M3 S5: adapter accept ≠ Filled; strict raises on violating after-exec paths.
         self.oms_truth_strict = bool(oms_truth_strict)
+        # WP-03: OMS lifecycle + immutable fills — default OFF (G01-B unchanged).
+        self.oms_lifecycle_v0 = bool(oms_lifecycle_v0)
+        self.fill_immutable_v0 = bool(fill_immutable_v0)
         self.spine_events: list[str] = []
         # Optional: project spine EventTypes into DecisionLedger (existing projector).
         self.ledger_projector = ledger_projector
@@ -119,7 +124,11 @@ class ExecutionPipeline:
         )
         self.portfolio_engine = PortfolioEngine()
         self.oms = OrderManagementSystem(
-            exchange, self.risk_engine, repository=repository
+            exchange,
+            self.risk_engine,
+            repository=repository,
+            oms_lifecycle_v0=self.oms_lifecycle_v0,
+            fill_immutable_v0=self.fill_immutable_v0,
         )
         self.approval_manager = ApprovalManager(self.store)
         self.audit = AuditLogger(audit_dir)
@@ -505,6 +514,11 @@ class ExecutionPipeline:
             return
         if result.success and result.fill_price and result.amount:
             self._record_fill(intent, result, open_position, trace_id=trace_id)
+        # WP-03 flag ON: Position is derived from fills; skip ad-hoc mutation path.
+        if self.oms_lifecycle_v0 or self.fill_immutable_v0:
+            if result.success and result.fill_price and result.amount:
+                self.oms.recompute_position(intent.symbol)
+            return
         if not result.success:
             return
         if intent.intent_type == IntentType.CLOSE and open_position is not None:

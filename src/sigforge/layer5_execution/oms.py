@@ -3,9 +3,12 @@ from __future__ import annotations
 from decimal import Decimal
 from typing import TYPE_CHECKING
 
+from datetime import datetime
+
 from sigforge.contracts.execution import OrderResult, RiskContext
 from sigforge.contracts.intent import IntentType, TradeIntent
 from sigforge.contracts.order_command import OrderCommand
+from sigforge.contracts.order_lifecycle import OrderStatus, can_transition
 from sigforge.contracts.policy import PortfolioSizingResult
 from sigforge.contracts.position import Position
 from sigforge.layer5_execution.exchange.base import ExchangeClient
@@ -40,10 +43,15 @@ class OrderManagementSystem:
         exchange: ExchangeClient,
         risk_engine: RiskEngine,
         repository: Repository | None = None,
+        *,
+        oms_lifecycle_v0: bool = False,
+        fill_immutable_v0: bool = False,
     ) -> None:
         self.exchange = exchange
         self.risk_engine = risk_engine
         self.repository = repository
+        self.oms_lifecycle_v0 = bool(oms_lifecycle_v0)
+        self.fill_immutable_v0 = bool(fill_immutable_v0)
 
     def record_fill(
         self,
@@ -56,11 +64,16 @@ class OrderManagementSystem:
         intent_type: str,
         trace_id: str | None = None,
         realized_pnl: Decimal | None = None,
-    ) -> None:
-        """Named OMS-plane writer for fill truth (wraps Repository.record_fill)."""
+        filled_at: datetime | None = None,
+    ) -> bool:
+        """Named OMS-plane writer for fill truth (wraps Repository.record_fill).
+
+        When ``fill_immutable_v0`` is ON, duplicate ``fill_id`` is an idempotent
+        no-op. Returns whether a new fill row was written.
+        """
         if self.repository is None:
             raise RuntimeError("OMS.record_fill requires repository")
-        self.repository.record_fill(
+        wrote = self.repository.record_fill(
             fill_id=fill_id,
             symbol=symbol,
             side=side,
@@ -69,7 +82,54 @@ class OrderManagementSystem:
             intent_type=intent_type,
             trace_id=trace_id,
             realized_pnl=realized_pnl,
+            filled_at=filled_at,
+            immutable=self.fill_immutable_v0,
         )
+        if wrote and (self.oms_lifecycle_v0 or self.fill_immutable_v0):
+            self.recompute_position(symbol)
+        return wrote
+
+    def recompute_position(self, symbol: str) -> Position | None:
+        """Project Position from fills (source of truth when lifecycle flags ON)."""
+        if self.repository is None:
+            raise RuntimeError("OMS.recompute_position requires repository")
+        return self.repository.recompute_position(symbol)
+
+    def create_order(
+        self,
+        *,
+        order_id: str,
+        symbol: str,
+        client_order_id: str | None = None,
+    ) -> OrderStatus:
+        if self.repository is None:
+            raise RuntimeError("OMS.create_order requires repository")
+        self.repository.save_order_status(
+            order_id=order_id,
+            symbol=symbol,
+            status=OrderStatus.CREATED,
+            client_order_id=client_order_id,
+        )
+        return OrderStatus.CREATED
+
+    def transition_order(self, order_id: str, target: OrderStatus) -> OrderStatus:
+        if self.repository is None:
+            raise RuntimeError("OMS.transition_order requires repository")
+        row = self.repository.get_order(order_id)
+        if row is None:
+            raise ValueError(f"unknown order_id={order_id!r}")
+        current = OrderStatus(row["status"])
+        if not can_transition(current, target):
+            raise ValueError(
+                f"illegal order transition: {current.value} -> {target.value}"
+            )
+        self.repository.save_order_status(
+            order_id=order_id,
+            symbol=row["symbol"],
+            status=target,
+            client_order_id=row.get("client_order_id"),
+        )
+        return target
 
     def execute_intent(
         self,

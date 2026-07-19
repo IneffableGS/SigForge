@@ -239,6 +239,8 @@ def _build_execution_pipeline(
         risk_split_v0=settings.execution.risk_split_v0,
         trading_state_v0=settings.execution.trading_state_v0,
         oms_truth_strict=settings.execution.oms_truth_strict,
+        oms_lifecycle_v0=settings.execution.oms_lifecycle_v0,
+        fill_immutable_v0=settings.execution.fill_immutable_v0,
     )
 
 
