@@ -81,6 +81,15 @@ class BinanceExchange:
     def client_order_id_for(self, business_key: str) -> str:
         return stable_client_order_id(business_key)
 
+    @staticmethod
+    def _is_order_not_found(exc: BaseException) -> bool:
+        """True only for venue not-found; transient/API errors must propagate."""
+        name = type(exc).__name__
+        if name in {"OrderNotFound", "OrderNotFoundError"}:
+            return True
+        msg = str(exc).lower()
+        return "order not found" in msg or "unknown order" in msg
+
     def query_order(
         self,
         symbol: str,
@@ -97,8 +106,10 @@ class BinanceExchange:
                     symbol,
                     {"origClientOrderId": client_order_id},
                 )
-        except Exception:
-            return None
+        except Exception as exc:
+            if self._is_order_not_found(exc):
+                return None
+            raise
         return None
 
     def submit_order(
