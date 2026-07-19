@@ -111,16 +111,21 @@ class RiskGuard:
     ) -> RiskContext:
         if not self.kill_switch_v0 or trading_context is None:
             return context
-        state = (
-            TradingState.HALTED
-            if trading_context.kill_switch
-            else trading_context.trading_state
-        )
+        # Merge halt sources for open rejection:
+        # kill_switch OR circuit-breaker trading_halted OR trading_state==HALTED.
+        # Do not wipe RiskContext.trading_halted — effective_trading_state()
+        # maps it to HALTED (opens-only) when use_trading_state is on.
+        if (
+            trading_context.kill_switch
+            or context.trading_halted
+            or trading_context.trading_state == TradingState.HALTED
+        ):
+            state = TradingState.HALTED
+        else:
+            state = trading_context.trading_state
         return context.model_copy(
             update={
                 "trading_state": state,
-                # Prefer enum rules (opens-only) over legacy trading_halted (all intents).
-                "trading_halted": False,
             }
         )
 

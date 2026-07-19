@@ -160,6 +160,28 @@ def test_reducing_rejects_open_allows_close() -> None:
     assert close_result.passed is True
 
 
+def test_circuit_breaker_halt_not_wiped_by_normal_trading_context() -> None:
+    """TradingContext NORMAL must not clear RiskContext.trading_halted (circuit breaker)."""
+    guard = _guard(kill_switch_v0=True)
+    result = guard.pre(
+        _intent(),
+        _risk_ctx(trading_halted=True),
+        trading_context=_trading_context(trading_state=TradingState.NORMAL),
+    )
+    assert result.passed is False
+    assert any("HALTED" in r.upper() for r in result.reasons)
+
+
+def test_kill_switch_allows_close() -> None:
+    guard = _guard(kill_switch_v0=True)
+    result = guard.pre(
+        _close_intent(),
+        _risk_ctx(open_position_count=1),
+        trading_context=_trading_context(kill_switch=True),
+    )
+    assert result.passed is True
+
+
 def test_kill_switch_flag_off_ignores_kill_context() -> None:
     """kill_switch_v0 OFF: TradingContext.kill_switch must not change legacy path."""
     guard = _guard(kill_switch_v0=False)

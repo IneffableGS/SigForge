@@ -6,6 +6,16 @@
 **Status:** DONE  
 **BASE:** `830964f`
 
+## Follow-up (review fix)
+
+**Finding:** `_overlay_trading_state` forced `trading_halted=False` when overlaying TradingContext, wiping circuit-breaker halt so OPEN_* incorrectly passed when Context was NORMAL.
+
+**Fix:** Merge halt sources — `kill_switch` OR `RiskContext.trading_halted` OR `trading_state==HALTED` → effective HALTED. Do not clear `trading_halted` on overlay. Default OFF path unchanged.
+
+**Regression:** `test_circuit_breaker_halt_not_wiped_by_normal_trading_context`; also `test_kill_switch_allows_close`.
+
+**Verify:** 40 passed (same suite as below).
+
 ## Summary
 
 WP-05 separates qualification (RiskGuard) from sizing (PositionSizer), enforces `TradingContext.kill_switch` / `trading_state`, and binds `ExecutionQuote.quote_id` into post/sizing when flags are ON. Default OFF preserves the legacy risk path (G01-B / PEW T0 green).
@@ -52,11 +62,13 @@ pytest tests/test_risk_guard_kill_switch.py \
   tests/test_live_mvp_flags_default_off.py -q
 ```
 
-**Result:** 38 passed
+**Result:** 40 passed
 
 Coverage:
 - [x] T1: kill / HALTED hard rejects opens (auditable reason codes)
 - [x] REDUCING rejects open, allows CLOSE
+- [x] Circuit-breaker `trading_halted` preserved under NORMAL TradingContext overlay
+- [x] kill_switch allows CLOSE (opens still rejected)
 - [x] kill_switch_v0 OFF ignores TradingContext.kill_switch
 - [x] PositionSizer binds quote_id; uses quote price when flag ON
 - [x] post/sizing missing quote_id + allow_real_order → reject
