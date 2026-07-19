@@ -61,6 +61,8 @@ class MarketSnapshot(BaseModel):
     symbol: str
     timeframe: str = "1h"
     market_type: str = "future"
+    analysis_venue: str | None = None
+    captured_at: datetime | None = None
     ohlcv: list[OHLCVBar] = Field(default_factory=list)
     funding_rate: float | None = None
     open_interest: float | None = None

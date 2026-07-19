@@ -6,6 +6,13 @@ from sigforge.contracts.execution import (
     RiskCheckResult,
     RiskContext,
 )
+from sigforge.contracts.execution_quote import ExecutionQuote
+from sigforge.contracts.trading_context import (
+    CapitalLimit,
+    ExecutionBackend,
+    TradingContext,
+    TradingMode,
+)
 from sigforge.contracts.intent import EntrySpec, ExitSpec, IntentType, TradeIntent
 from sigforge.contracts.intent_source import IntentSource
 from sigforge.contracts.order_command import OrderCommand
@@ -25,7 +32,10 @@ from sigforge.contracts.trading_state import TradingState
 __all__ = [
     "AiOutputLevel",
     "AlphaAssessment",
+    "CapitalLimit",
     "EntrySpec",
+    "ExecutionBackend",
+    "ExecutionQuote",
     "ExitSpec",
     "IntentSource",
     "IntentType",
@@ -46,5 +56,7 @@ __all__ = [
     "RiskVerdict",
     "SignalBundle",
     "TradeIntent",
+    "TradingContext",
+    "TradingMode",
     "TradingState",
 ]
