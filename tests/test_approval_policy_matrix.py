@@ -6,7 +6,7 @@ import pytest
 
 from sigforge.contracts.intent import IntentType
 from sigforge.core.config.settings import ExecutionSettings
-from sigforge.layer5_execution.approval_policy import requires_approval
+from sigforge.layer5_execution.approval_policy import requires_approval, should_auto_confirm
 from sigforge.layer5_execution.risk import routing as routing_mod
 
 
@@ -97,3 +97,47 @@ def test_flag_off_preserves_legacy_requires_approval(intent_type: IntentType) ->
 
 def test_approval_expired_flag_defaults_off() -> None:
     assert ExecutionSettings().approval_expired_v0 is False
+
+
+@pytest.mark.parametrize(
+    ("mode", "intent_type"),
+    [
+        ("testnet", IntentType.OPEN_LONG),
+        ("testnet", IntentType.ADD),
+        ("live", IntentType.OPEN_SHORT),
+        ("live", IntentType.REVERSE),
+    ],
+)
+def test_should_auto_confirm_blocks_must_hitl_when_flag_on(
+    mode: str, intent_type: IntentType
+) -> None:
+    assert (
+        should_auto_confirm(
+            intent_type,
+            mode=mode,
+            auto_confirm_modes=[mode, "paper"],
+            approval_expired_v0=True,
+        )
+        is False
+    )
+
+
+def test_should_auto_confirm_allows_paper_and_flag_off_legacy() -> None:
+    assert (
+        should_auto_confirm(
+            IntentType.OPEN_LONG,
+            mode="paper",
+            auto_confirm_modes=["paper"],
+            approval_expired_v0=True,
+        )
+        is True
+    )
+    assert (
+        should_auto_confirm(
+            IntentType.OPEN_LONG,
+            mode="testnet",
+            auto_confirm_modes=["testnet"],
+            approval_expired_v0=False,
+        )
+        is True
+    )

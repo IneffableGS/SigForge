@@ -48,6 +48,35 @@ def legacy_requires_approval(intent_type: IntentType) -> bool:
     return intent_type in _LEGACY_REQUIRES_APPROVAL
 
 
+def should_auto_confirm(
+    intent_type: IntentType | None,
+    *,
+    mode: str,
+    auto_confirm_modes: Collection[str] | None,
+    approval_expired_v0: bool = False,
+) -> bool:
+    """Whether application-layer settings may auto-confirm a PendingApproval.
+
+    Explicit ``--confirm`` / ``auto_confirm=True`` bypasses this helper.
+
+    Flag OFF → mode ∈ ``auto_confirm_modes`` (G01-B legacy).
+    Flag ON → same, except testnet/live × OPEN*/ADD/REVERSE never auto
+    via settings (must HITL). Paper open types may still auto.
+    """
+    normalized_mode = (mode or "paper").strip().lower()
+    modes = {(m or "").strip().lower() for m in (auto_confirm_modes or [])}
+    if normalized_mode not in modes:
+        return False
+    if (
+        approval_expired_v0
+        and intent_type is not None
+        and intent_type in _MUST_HITL_TYPES
+        and normalized_mode in _REAL_ORDER_MODES
+    ):
+        return False
+    return True
+
+
 def requires_approval(
     intent_type: IntentType,
     *,
@@ -64,9 +93,13 @@ def requires_approval(
     - testnet/live + OPEN_LONG/OPEN_SHORT/ADD/REVERSE → always HITL
     - CLOSE / FORCE_REDUCE → HITL iff ``auto_close_reduce`` is False
     - paper open types → still require PendingApproval (auto via
-      ``auto_confirm_modes`` at application layer; ``auto_confirm_modes``
-      does not skip HITL for testnet/live open types)
+      ``should_auto_confirm`` / ``auto_confirm_modes`` at application layer;
+      ``auto_confirm_modes`` does not skip HITL for testnet/live open types)
     """
+    # auto_confirm_modes is application-layer only (see should_auto_confirm);
+    # routing always creates PendingApproval for must-HITL / paper open types.
+    _ = auto_confirm_modes
+
     if not approval_expired_v0:
         return legacy_requires_approval(intent_type)
 
@@ -75,8 +108,7 @@ def requires_approval(
     if intent_type in _MUST_HITL_TYPES:
         if normalized_mode in _REAL_ORDER_MODES:
             return True
-        # paper: keep pending so auto_confirm_modes can confirm without human.
-        _ = auto_confirm_modes  # documented hook; routing still requires pending
+        # paper: keep pending so should_auto_confirm can confirm without human.
         return True
 
     if intent_type in _CLOSE_REDUCE_TYPES:

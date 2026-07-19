@@ -11,6 +11,7 @@ from sigforge.contracts.adapters.trade_outcome_to_outcome import to_outcome
 from sigforge.contracts.execution import OrderResult
 from sigforge.contracts.intent import TradeIntent
 from sigforge.layer2_forecast.schema import Forecast
+from sigforge.layer5_execution.approval_policy import should_auto_confirm
 from sigforge.layer5_execution.risk.routing import requires_approval
 from sigforge.persistence.decision_ledger import DecisionLedger
 
@@ -172,8 +173,7 @@ class TradeService:
         resolved_has_position = (open_pos is not None) or has_position
         position_side = open_pos.side if open_pos else ("long" if has_position else None)
         settings = self._app.settings
-        if settings and not dry_run and not auto_confirm:
-            auto_confirm = self._app.mode in list(settings.execution.auto_confirm_modes)
+        explicit_auto_confirm = auto_confirm
         result = await self._analyze.analyze(
             symbol,
             trace_id=trace_id,
@@ -219,11 +219,30 @@ class TradeService:
             context = self._app.pipeline._context(intent)
             pre = self._app.pipeline.risk_engine.pre_check(intent, context)
             if pre.passed:
-                approval = requires_approval(intent.intent_type)
+                if settings and settings.execution.approval_expired_v0:
+                    approval = requires_approval(
+                        intent.intent_type,
+                        mode=self._app.mode,
+                        approval_expired_v0=True,
+                        auto_close_reduce=settings.execution.auto_close_reduce,
+                        auto_confirm_modes=settings.execution.auto_confirm_modes,
+                    )
+                else:
+                    approval = requires_approval(intent.intent_type)
                 message = f"dry-run: 风控通过; requires_approval={approval}"
             else:
                 message = f"dry-run: 风控未通过 — {', '.join(pre.reasons)}"
             return _as_trade_result(result, message=message)
+
+        if not explicit_auto_confirm and settings:
+            auto_confirm = should_auto_confirm(
+                intent.intent_type,
+                mode=self._app.mode,
+                auto_confirm_modes=settings.execution.auto_confirm_modes,
+                approval_expired_v0=settings.execution.approval_expired_v0,
+            )
+        else:
+            auto_confirm = explicit_auto_confirm
 
         proposal = self._app.intent_handler.last_proposal
         if proposal is None and result.state.get("ops_gate_block"):

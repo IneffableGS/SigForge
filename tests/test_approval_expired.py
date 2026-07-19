@@ -178,6 +178,94 @@ def test_flag_off_expired_confirm_still_blocked_legacy(tmp_path, monkeypatch) ->
     assert repo.list_fills() == []
 
 
+def test_should_auto_confirm_blocks_testnet_must_hitl_when_flag_on() -> None:
+    from sigforge.layer5_execution.approval_policy import should_auto_confirm
+
+    assert (
+        should_auto_confirm(
+            IntentType.OPEN_LONG,
+            mode="testnet",
+            auto_confirm_modes=["testnet", "paper"],
+            approval_expired_v0=True,
+        )
+        is False
+    )
+    assert (
+        should_auto_confirm(
+            IntentType.OPEN_LONG,
+            mode="paper",
+            auto_confirm_modes=["paper"],
+            approval_expired_v0=True,
+        )
+        is True
+    )
+    assert (
+        should_auto_confirm(
+            IntentType.OPEN_LONG,
+            mode="testnet",
+            auto_confirm_modes=["testnet"],
+            approval_expired_v0=False,
+        )
+        is True
+    )
+
+
+@pytest.mark.asyncio
+async def test_flag_on_auto_confirm_modes_cannot_skip_testnet_open_long(tmp_path) -> None:
+    """Flag ON: testnet in auto_confirm_modes must not auto-confirm OPEN_LONG."""
+    from types import SimpleNamespace
+
+    from sigforge.application.schema import AnalyzeResult
+    from sigforge.application.trade_service import TradeService
+
+    pipe, _ex, repo = _pipeline(tmp_path, mode="testnet", approval_expired_v0=True)
+    intent = make_intent(correlation_id="auto-hitl-block")
+    proposal = pipe.propose(intent, trace_id="auto-hitl-block")
+    assert proposal.approval is not None
+    assert proposal.approval.status == "pending"
+
+    settings = SimpleNamespace(
+        execution=SimpleNamespace(
+            auto_confirm_modes=["testnet", "paper"],
+            approval_expired_v0=True,
+        ),
+        event=SimpleNamespace(production_event_wiring_v1=False, event_envelope_v2=False),
+    )
+    app = SimpleNamespace(
+        mode="testnet",
+        settings=settings,
+        pipeline=pipe,
+        intent_handler=SimpleNamespace(last_proposal=proposal),
+        metrics=SimpleNamespace(inc=lambda *a, **k: None),
+        decision_ledger=None,
+        bus=None,
+        event_store=None,
+    )
+    service = TradeService.__new__(TradeService)
+    service._app = app
+
+    async def _fake_analyze(*_a, **_k):
+        return AnalyzeResult(
+            trace_id="auto-hitl-block",
+            symbol=intent.symbol,
+            snapshot=None,  # type: ignore[arg-type]
+            forecast=None,  # type: ignore[arg-type]
+            research=None,  # type: ignore[arg-type]
+            intent=intent,
+        )
+
+    service._analyze = SimpleNamespace(analyze=_fake_analyze)
+
+    result = await service.trade("BTC/USDT", auto_confirm=False)
+
+    assert result.order is None
+    stored = pipe.store.get_pending(proposal.approval.approval_id)
+    assert stored is not None
+    assert stored.status == "pending"
+    assert repo.list_fills() == []
+    assert EventType.ORDER_COMMAND_ISSUED.value not in pipe.spine_events
+
+
 def test_flag_on_close_auto_skips_pending_on_testnet(tmp_path) -> None:
     """CLOSE with auto_close_reduce may skip HITL under matrix (flag ON)."""
     pipe, _ex, repo = _pipeline(tmp_path, mode="testnet", approval_expired_v0=True)

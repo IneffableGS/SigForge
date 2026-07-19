@@ -56,15 +56,13 @@ async def cmd_trade(args) -> int:
     from sigforge.application.factory import build_app
     from sigforge.application.trade_service import TradeService
 
+    from sigforge.layer5_execution.approval_policy import should_auto_confirm
+
     mode = mode_from_args(args)
     app = build_app(mode, with_execution=True)
     service = TradeService(app)
     progress = _trade_progress(args)
-    # Resolve whether settings would auto-confirm (same as TradeService)
     settings = app.settings
-    will_auto = bool(args.confirm)
-    if settings and not args.dry_run and not args.confirm:
-        will_auto = app.mode in list(settings.execution.auto_confirm_modes)
 
     try:
         result = await service.trade(
@@ -83,6 +81,17 @@ async def cmd_trade(args) -> int:
             print(f"FAIL: {exc}")
             return 1
         raise
+
+    # Same policy as TradeService: settings auto-confirm cannot skip must-HITL.
+    will_auto = bool(args.confirm)
+    if settings and not args.dry_run and not args.confirm:
+        intent_type = result.intent.intent_type if result.intent is not None else None
+        will_auto = should_auto_confirm(
+            intent_type,
+            mode=app.mode,
+            auto_confirm_modes=settings.execution.auto_confirm_modes,
+            approval_expired_v0=settings.execution.approval_expired_v0,
+        )
 
     # Interactive HITL: pending approval, no order yet
     proposal = result.proposal
