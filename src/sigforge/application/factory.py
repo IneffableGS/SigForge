@@ -779,11 +779,16 @@ def build_paper_app(
 
     mode_runtime = None
     if pipeline is not None:
+        # When mode_runtime_v0 ON, bind process/.env keys so promote readiness
+        # can see BINANCE_* — flag OFF still skips ModeRuntime (env unused).
+        runtime_env = (
+            load_env_settings() if settings.execution.mode_runtime_v0 else None
+        )
         mode_runtime = bind_mode_runtime(
             pipeline,
             settings,
             mode="paper",
-            env=None,
+            env=runtime_env,
             repository=repository,
             event_store=event_store,
             decision_ledger=decision_ledger,

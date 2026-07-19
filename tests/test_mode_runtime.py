@@ -205,3 +205,35 @@ def test_bind_pipeline_injects_context(tmp_path: Path) -> None:
     assert pipe.trading_context is ctx
     assert pipe.mode == "paper"
     assert pipe.trading_context.venue == "fake"
+
+
+def test_paper_app_mode_runtime_passes_keys_readiness_for_testnet(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """build_paper_app must bind ModeRuntime with env so promote keys check can pass."""
+    from sigforge.application.factory import build_paper_app
+
+    monkeypatch.setattr(
+        "sigforge.application.factory.load_env_settings",
+        lambda: _env(configured=True),
+    )
+    app = build_paper_app(
+        data_dir=tmp_path / "paper-keys",
+        with_execution=True,
+        static_data=True,
+        settings=_settings(mode_runtime_v0=True),
+    )
+    assert app.mode_runtime is not None
+    report = app.mode_runtime.check_readiness(TradingMode.TESTNET)
+    assert report.ok, [c for c in report.checks if not c.ok]
+    keys = next(c for c in report.checks if c.name == "api_keys")
+    assert keys.ok
+
+    ctx = app.mode_runtime.promote(
+        TradingMode.TESTNET,
+        confirm=confirm_token_for(TradingMode.TESTNET),
+    )
+    assert ctx.mode == TradingMode.TESTNET
+    assert ctx.venue == "binance_testnet"
+    # WP-07: no Fake→Binance hot-swap on promote.
+    assert isinstance(app.pipeline.exchange, FakeExchange)
