@@ -47,7 +47,7 @@ class ExecutionStore:
     def get_pending(self, approval_id: str) -> PendingApproval | None:
         return self.pending_approvals.get(approval_id)
 
-    def expire_stale(self) -> list[str]:
+    def expire_stale(self, *, include_timeout: bool = False) -> list[str]:
         now = datetime.now(timezone.utc)
         expired: list[str] = []
         for approval_id, approval in self.pending_approvals.items():
@@ -56,12 +56,20 @@ class ExecutionStore:
             valid_until = approval.intent.valid_until
             if valid_until.tzinfo is None:
                 valid_until = valid_until.replace(tzinfo=timezone.utc)
-            if now > valid_until:
+            timed_out = False
+            if include_timeout:
+                created = approval.created_at
+                if created.tzinfo is None:
+                    created = created.replace(tzinfo=timezone.utc)
+                timed_out = (now - created).total_seconds() > self.approval_timeout_sec
+            if now > valid_until or timed_out:
                 approval.status = "expired"
                 self.update_pending(approval)
                 expired.append(approval_id)
         return expired
 
-    def list_pending_approvals(self) -> list[PendingApproval]:
-        self.expire_stale()
+    def list_pending_approvals(
+        self, *, include_timeout: bool = False
+    ) -> list[PendingApproval]:
+        self.expire_stale(include_timeout=include_timeout)
         return [a for a in self.pending_approvals.values() if a.status == "pending"]

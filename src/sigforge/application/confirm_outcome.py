@@ -36,6 +36,11 @@ async def confirm_and_ensure_outcome(
     if pipeline is None:
         raise ValueError("execution pipeline not configured")
 
+    # WP-04: expired/rejected terminal — fail before OrderCommand / Outcome.
+    ensure = getattr(pipeline, "approval_manager", None)
+    if ensure is not None and hasattr(ensure, "ensure_confirmable"):
+        ensure.ensure_confirmable(approval_id)
+
     intent = _resolve_pending_intent(pipeline, approval_id)
     order = pipeline.confirm_and_execute(approval_id, trace_id=trace_id)
 

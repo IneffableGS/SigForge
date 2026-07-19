@@ -174,6 +174,8 @@ class ExecutionSettings(BaseModel):
     auto_confirm_modes: list[Literal["paper", "testnet", "live"]] = Field(
         default_factory=lambda: ["paper"]
     )
+    # WP-04: when approval_expired_v0 ON, CLOSE/FORCE_REDUCE may skip HITL.
+    auto_close_reduce: bool = True
     freqtrade: ExecutionFreqtradeSettings = Field(default_factory=ExecutionFreqtradeSettings)
     native_fallback: NativeFallbackSettings = Field(default_factory=NativeFallbackSettings)
     # M1 WP5: OrderCommand dual path — default OFF, never enable on live (force-disabled in

@@ -36,7 +36,7 @@ from sigforge.layer5_execution.position_service import build_position_from_execu
 from sigforge.layer5_execution.protector import Protector
 from sigforge.layer5_execution.risk.engine import RiskEngine
 from sigforge.layer5_execution.risk.limits import RiskLimits
-from sigforge.layer5_execution.risk.routing import requires_approval
+from sigforge.layer5_execution.approval_policy import requires_approval
 from sigforge.layer5_execution.store import ExecutionStore
 from sigforge.persistence.repository import Repository
 
@@ -81,6 +81,10 @@ class ExecutionPipeline:
         oms_truth_strict: bool = False,
         oms_lifecycle_v0: bool = False,
         fill_immutable_v0: bool = False,
+        approval_expired_v0: bool = False,
+        mode: str = "paper",
+        auto_close_reduce: bool = True,
+        auto_confirm_modes: list[str] | None = None,
         ledger_projector: DecisionLedgerProjector | None = None,
     ) -> None:
         self.exchange = exchange
@@ -98,6 +102,11 @@ class ExecutionPipeline:
         # WP-03: OMS lifecycle + immutable fills — default OFF (G01-B unchanged).
         self.oms_lifecycle_v0 = bool(oms_lifecycle_v0)
         self.fill_immutable_v0 = bool(fill_immutable_v0)
+        # WP-04: HITL matrix + expired terminal — default OFF (G01-B unchanged).
+        self.approval_expired_v0 = bool(approval_expired_v0)
+        self.mode = mode or "paper"
+        self.auto_close_reduce = bool(auto_close_reduce)
+        self.auto_confirm_modes = auto_confirm_modes
         # Per-order fill sequence for unique fill_id under lifecycle/immutable flags.
         self._fill_seq_by_order: dict[str, int] = {}
         self.spine_events: list[str] = []
@@ -132,7 +141,13 @@ class ExecutionPipeline:
             oms_lifecycle_v0=self.oms_lifecycle_v0,
             fill_immutable_v0=self.fill_immutable_v0,
         )
-        self.approval_manager = ApprovalManager(self.store)
+        self.approval_manager = ApprovalManager(
+            self.store,
+            mode=self.mode,
+            approval_expired_v0=self.approval_expired_v0,
+            auto_close_reduce=self.auto_close_reduce,
+            auto_confirm_modes=self.auto_confirm_modes,
+        )
         self.audit = AuditLogger(audit_dir)
         self.protector = Protector(
             exchange,
@@ -157,6 +172,15 @@ class ExecutionPipeline:
 
     def list_pending(self) -> list[PendingApproval]:
         return self.approval_manager.list_pending()
+
+    def _requires_approval(self, intent: TradeIntent) -> bool:
+        return requires_approval(
+            intent.intent_type,
+            mode=self.mode,
+            approval_expired_v0=self.approval_expired_v0,
+            auto_close_reduce=self.auto_close_reduce,
+            auto_confirm_modes=self.auto_confirm_modes,
+        )
 
     def _context(self, intent: TradeIntent) -> RiskContext:
         equity = self.exchange.fetch_balance_usdt()
@@ -788,7 +812,7 @@ class ExecutionPipeline:
                     reasons,
                     message="风控后检未通过",
                 )
-            if requires_approval(intent.intent_type):
+            if self._requires_approval(intent):
                 approval = self.approval_manager.create_pending(intent)
                 self.audit.log_pending(approval, trace_id=trace_id)
                 msg = "已创建待确认信号"
@@ -815,7 +839,7 @@ class ExecutionPipeline:
         self.audit.log_proposal(intent, pre, trace_id=trace_id)
         if not pre.passed:
             return ProposalResult(intent, None, False, pre.reasons, message="风控预检未通过")
-        if requires_approval(intent.intent_type):
+        if self._requires_approval(intent):
             approval = self.approval_manager.create_pending(intent)
             self.audit.log_pending(approval, trace_id=trace_id)
             msg = "已创建待确认信号"
@@ -829,6 +853,8 @@ class ExecutionPipeline:
         self, approval_id: str, *, trace_id: str | None = None
     ) -> OrderResult:
         self.run_protector()
+        # WP-04: expired is terminal — fail before any OrderCommand / Fill path.
+        self.approval_manager.ensure_confirmable(approval_id)
         approval = self.approval_manager.confirm(approval_id)
         intent = approval.intent
         self._spine_correlation_id = self._resolve_spine_correlation(intent, trace_id)

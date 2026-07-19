@@ -205,6 +205,7 @@ def _build_execution_pipeline(
     live_capital_min: Decimal | None = None,
     live_capital_max: Decimal | None = None,
     live_trading: bool = False,
+    mode: str = "paper",
     data_dir: Path | None = None,
     evaluation_ledger: EvaluationLedger | None = None,
 ) -> ExecutionPipeline:
@@ -241,6 +242,10 @@ def _build_execution_pipeline(
         oms_truth_strict=settings.execution.oms_truth_strict,
         oms_lifecycle_v0=settings.execution.oms_lifecycle_v0,
         fill_immutable_v0=settings.execution.fill_immutable_v0,
+        approval_expired_v0=settings.execution.approval_expired_v0,
+        mode=mode,
+        auto_close_reduce=settings.execution.auto_close_reduce,
+        auto_confirm_modes=list(settings.execution.auto_confirm_modes),
     )
 
 
@@ -331,6 +336,7 @@ def build_testnet_app(
             live_capital_min=Decimal(str(settings.live_capital_min_usdt)),
             live_capital_max=Decimal(str(settings.live_capital_max_usdt)),
             live_trading=False,
+            mode="testnet",
             data_dir=data_dir,
         )
 
@@ -437,6 +443,7 @@ def build_live_app(
             live_capital_min=Decimal(str(settings.live_capital_min_usdt)),
             live_capital_max=Decimal(str(settings.live_capital_max_usdt)),
             live_trading=True,
+            mode="live",
             data_dir=data_dir,
         )
 
@@ -720,6 +727,7 @@ def build_paper_app(
             limits,
             settings,
             audit_dir=data_dir / "audit",
+            mode="paper",
             data_dir=data_dir,
             evaluation_ledger=evaluation_ledger,
         )
