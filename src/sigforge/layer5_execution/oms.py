@@ -177,9 +177,10 @@ class OrderManagementSystem:
     ) -> OrderStatus:
         """Map exchange failure to OMS terminal/exception states (WP-08).
 
-        Retryable (timeout / rate-limit / disconnect): keep Submitted until
-        ``finalize=True`` then Failed. Hard reject → Rejected (or Failed from
-        PartialFilled, which cannot transition to Rejected).
+        Retryable (timeout / rate-limit / disconnect): keep Submitted or
+        PartialFilled until ``finalize=True`` then Failed. Hard reject →
+        Rejected (or Failed from PartialFilled, which cannot transition to
+        Rejected).
         """
         if not self.oms_lifecycle_v0:
             raise RuntimeError("apply_exchange_failure requires oms_lifecycle_v0")
@@ -191,8 +192,11 @@ class OrderManagementSystem:
         current = OrderStatus(row["status"])
 
         if kind in _RETRYABLE_FAILURES:
-            if current == OrderStatus.SUBMITTED and not finalize:
-                return OrderStatus.SUBMITTED
+            if not finalize and current in {
+                OrderStatus.SUBMITTED,
+                OrderStatus.PARTIAL_FILLED,
+            }:
+                return current
             target = OrderStatus.FAILED
             if current == target:
                 return current

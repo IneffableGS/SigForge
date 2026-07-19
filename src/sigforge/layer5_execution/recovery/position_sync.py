@@ -48,6 +48,10 @@ class PositionSync:
     def last_alert(self) -> str | None:
         return self._last_alert
 
+    def clear_open_block(self) -> None:
+        """Clear the opens_blocked latch (e.g. after rematch)."""
+        self._opens_blocked = False
+
     def sync(
         self,
         symbol: str,
@@ -78,15 +82,16 @@ class PositionSync:
         venue = Decimal(str(venue_size))
         matched = oms_size == venue
         alert: str | None = None
-        blocked = False
-        if not matched:
+        if matched:
+            # Rematch must clear latch so RiskGuard can allow opens again.
+            self.clear_open_block()
+        else:
             alert = (
                 f"position mismatch for {symbol}: oms_size={oms_size} "
                 f"venue_size={venue}"
             )
             self._last_alert = alert
             if mode in _BLOCK_MODES:
-                blocked = True
                 self._opens_blocked = True
 
         return PositionSyncResult(
@@ -94,5 +99,5 @@ class PositionSync:
             oms_size=oms_size,
             venue_size=venue,
             alert=alert,
-            opens_blocked=blocked,
+            opens_blocked=self._opens_blocked,
         )

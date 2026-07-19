@@ -107,6 +107,22 @@ def test_hard_reject_from_partial_filled_is_failed(tmp_path) -> None:
     assert repo.get_order_status(oid) == OrderStatus.FAILED
 
 
+def test_retryable_failure_keeps_partial_filled_until_finalize(tmp_path) -> None:
+    oms, repo = _oms(tmp_path)
+    oid = _submitted(oms, "ord-pf-retry")
+    oms.transition_order(oid, OrderStatus.PARTIAL_FILLED)
+
+    status = oms.apply_exchange_failure(oid, ExchangeFailureKind.TIMEOUT)
+    assert status == OrderStatus.PARTIAL_FILLED
+    assert repo.get_order_status(oid) == OrderStatus.PARTIAL_FILLED
+
+    status = oms.apply_exchange_failure(
+        oid, ExchangeFailureKind.DISCONNECT, finalize=True
+    )
+    assert status == OrderStatus.FAILED
+    assert repo.get_order_status(oid) == OrderStatus.FAILED
+
+
 def test_apply_exchange_failure_requires_lifecycle_flag(tmp_path) -> None:
     repo = Repository(tmp_path / "fail-off.db")
     ex = FakeExchange(balance=Decimal("300"), prices={"BTC/USDT": Decimal("100")})

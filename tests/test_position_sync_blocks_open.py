@@ -183,3 +183,40 @@ def test_risk_guard_blocks_opens_when_position_sync_blocked(tmp_path) -> None:
 
     close = guard.pre(_intent(IntentType.CLOSE), ctx, trading_context=tc)
     assert close.passed is True or not any("POSITION_SYNC" in r for r in close.reasons)
+
+
+def test_position_sync_rematch_clears_open_block_for_risk_guard(tmp_path) -> None:
+    """Mismatch latches opens_blocked; rematch must clear so RiskGuard allows opens."""
+    oms, _repo, _ex = _oms_with_position(tmp_path, size=Decimal("0.1"))
+    sync = PositionSync(oms, recovery_v0=True)
+    guard = RiskGuard(
+        RiskEngine(_limits()),
+        recovery_v0=True,
+        position_sync=sync,
+    )
+    ctx = RiskContext(equity_usdt=Decimal("300"), current_price=Decimal("100"))
+    tc = _trading_context(mode=TradingMode.TESTNET)
+
+    mismatch = sync.sync(
+        "BTC/USDT",
+        venue_size=Decimal("0.5"),
+        mode=TradingMode.TESTNET,
+    )
+    assert mismatch.matched is False
+    assert sync.opens_blocked is True
+    blocked = guard.pre(_intent(IntentType.OPEN_LONG), ctx, trading_context=tc)
+    assert blocked.passed is False
+    assert any("POSITION_SYNC" in r for r in blocked.reasons)
+
+    rematch = sync.sync(
+        "BTC/USDT",
+        venue_size=Decimal("0.1"),
+        mode=TradingMode.TESTNET,
+    )
+    assert rematch.matched is True
+    assert rematch.opens_blocked is False
+    assert sync.opens_blocked is False
+
+    allowed = guard.pre(_intent(IntentType.OPEN_LONG), ctx, trading_context=tc)
+    assert allowed.passed is True
+    assert not any("POSITION_SYNC" in r for r in allowed.reasons)
