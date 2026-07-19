@@ -418,12 +418,13 @@
 **Feature Flag:** 随 envelope / 上述 flags；不新增「跳过依赖」开关。
 
 **Implementation Steps:**
-- [ ] Step 1: 失败测试 — 无 Evaluation 窗口不可 Production promote；Replay coverage 报告  
-- [ ] Step 2: 埋点 + Drift 四控制最小实现  
-- [ ] Step 3: 提交  
+- [x] Step 1: 失败测试 — 无 Evaluation 窗口不可 Production promote；Replay coverage 报告  
+- [x] Step 2: 埋点 + Drift 四控制最小实现  
+- [x] Step 3: 提交  
 
 **Tests:** DRIFT-1…4；事件先注册再发布。
 
+**Status:** DONE（2026-07-19）— cognitive events + DriftControls + VersionPinning + Replay Validation。  
 **Rollback:** 停发新事件类型；Gate 可配置为 warn-only（登记债务，Exit 前须强制）。
 
 ---
@@ -440,14 +441,15 @@
 **Dependencies:** WP-M5.1–5.9。
 
 **Implementation Steps:**
-- [ ] Step 1: 跑满 §5 Exit / Design §1.5 验收清单  
-- [ ] Step 2: Negative Path 五边全部硬断言  
-- [ ] Step 3: Flag 依赖图非法组合全覆盖  
-- [ ] Step 4: 更新 Gap P0-06 / P1-09 / P2-03 / P2-11；board M5=DONE  
-- [ ] Step 5: 确认未实现 Out of Scope 项  
+- [x] Step 1: 跑满 §5 Exit / Design §1.5 验收清单  
+- [x] Step 2: Negative Path 五边全部硬断言  
+- [x] Step 3: Flag 依赖图非法组合全覆盖  
+- [x] Step 4: 更新 Gap P0-06 / P1-09 / P2-03 / P2-11；board M5=DONE  
+- [x] Step 5: 确认未实现 Out of Scope 项  
 
-**Tests:** 见下节验收矩阵。
+**Tests:** 见下节验收矩阵；`tests/test_m5_exit.py`。
 
+**Status:** **EXIT DONE（2026-07-19）** — M5 board = DONE；flags default off。  
 **Rollback:** N/A（文档+验证）；若失败则保持 board IN PROGRESS，不宣称 Exit。
 
 ---

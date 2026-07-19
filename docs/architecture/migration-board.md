@@ -1,6 +1,6 @@
 # SigForge Migration Board
 
-> **Updated:** 2026-07-19 (M5 WP0–WP-M5.8 — Controlled Pipeline + ReplayEngine; flags default off)  
+> **Updated:** 2026-07-19 (M5 EXIT — WP0–WP-M5.9 done; flags default off → Legacy)  
 > **Phases:** M0–M5 per `SigForge_Migration_Plan.md` / `SigForge_Implementation_Plan.md`  
 > **M3 plan:** [`docs/implementation/M3_Engine_Boundary_Implementation_Plan.md`](../implementation/M3_Engine_Boundary_Implementation_Plan.md)  
 > **M3 design:** [`docs/architecture/M3_Engine_Boundary_Design.md`](M3_Engine_Boundary_Design.md)  
@@ -15,10 +15,10 @@
 |-------|------|--------|
 | M0 | Architecture Foundation | **DONE** |
 | M1 | Contract Layer | **DONE** (WP0–WP7; see Exit checklist — **not** Policy full seq / Quant OS runtime loop) |
-| M2 | Event Backbone | **DONE** (WP0–WP10; see Exit checklist — **not** ReplayEngine / Aggregate Runtime / Policy full seq) |
+| M2 | Event Backbone | **DONE** (WP0–WP10; see Exit checklist — **not** Aggregate Runtime / Policy full seq; ReplayEngine delivered in M5) |
 | M3 | Engine Boundary | **DONE** (S1–S5; flags default off; paper spine available — see Exit checklist) |
 | M4 | Plugin Host | **DONE** (WP0–WP4.5 + Exit; flag default off; see Exit checklist — **not** Marketplace / usage metrics / Data·Tools cutover / M5 Agent Runtime) |
-| M5 | AI Evolution | **IN PROGRESS** (WP0–WP-M5.8 done — + Pipeline + ReplayEngine; remaining WP-M5.9 / EXIT) |
+| M5 | AI Evolution | **DONE** (WP0–WP-M5.9 + Exit; flags default off; see Exit checklist — **not** M6 / marketplace / Simulation / engines/* move) |
 
 ## Naming
 
@@ -37,7 +37,7 @@
 | P0-03 | Portfolio engine | M3 | **Closed** — PortfolioEngine v0 hard sizing (`equity_pct_v0`); PM Agent remains soft advisor |
 | P0-04 | OMS sole truth | M3 | **Closed** — paper path + `oms_truth_strict`; adapter accept ≠ Filled; **note:** live `fill_ingest` Position residual remains |
 | P0-05 | PolicyVerdict | M1 + M3 | **Closed for wiring** — full `PolicyVerdict` object on spine (flag path); Partial adapters retained |
-| P0-06 | AI boundary hardening | M1 types + M5 runtime | Partial — WP-M5.3 Gate/Builder/Supervisor enforce L3 under flag; default off = M1 ignore |
+| P0-06 | AI boundary hardening | M1 types + M5 runtime | **Closed (M5 v0)** — L0–L3 Gate/Builder/Supervisor under flag; default off = M1 ignore rollback |
 | P0-07 | Outcome multi-quality | M1 | **Contract landed (M1)** — `Outcome` contract + `to_outcome` + min-write tests; L7 `TradeOutcome` bridge retained |
 | P0-08 | Decision Ledger | M1 v0 + M2 projector | **Partial+** — M1 v0 + M2 `DecisionLedgerProjector` (intent/outcome/prediction; flag `ledger_projector_v1=false` default); full Research→Outcome chain still incremental |
 | P1-01 | AlphaAssessment | M1 + M5 | **Partial (M1)** — type in `contracts/alpha.py`; **unwired** on main path (debt) |
@@ -49,11 +49,13 @@
 | P1-11 | TradingState | M3 | **Closed** — NORMAL/REDUCING/HALTED behind flag |
 | P1-12 | OMS/Execution boundary | M3 | **Closed** — tests + `engine-boundary-map.md`; logical boundary (no `engines/*` move) |
 | P1-08 | Plugin Host | M4 | **Closed (M4 v0)** — Host/SDK/Resolver/Tier + Research·Forecast via Host (flag); Catalog placeholder; flag default off; Marketplace / Data·Tools cutover deferred |
-| P1-09 | Agent Runtime | M5 | Partial — WP-M5.1 shell done; Tools/Eval/Evolution/Replay still open |
+| P1-09 | Agent Runtime | M5 | **Closed (M5 v0)** — Runtime SM/timeout/cost/trace + ToolGateway; flag default off |
 | P2-01 | Schema Registry | M2 | **Landed (v0)** — `SchemaRegistry` type+version; strict bus flag default off |
 | P2-09 | Compatibility / Tier / Catalog | M4 | **Closed (M4 v0)** — Compatibility + SandboxTier + Catalog placeholder; usage metrics **not** implemented |
 | P2-10 | Dependency Resolver | M4 | **Closed (M4 v0)** — topo + cycle detect on `activate_many` |
-| P2-* (rest) | DLQ/Replay/Fusion/… | M4 / M5 | Partial — ReplayEngine v0 (WP-M5.8); DLQ/Fusion still open |
+| P2-03 | Replay Engine | M5 | **Closed (M5 v0)** — Decision Flow ReplayEngine + `decision-replay` CLI; ≠ OHLCV backtest |
+| P2-11 | Agent Evaluation | M5 | **Closed (M5 v0)** — EvaluationRecord → Evolution input + Gate; flag default off |
+| P2-* (rest) | DLQ/Fusion/… | M4 / M5 | Open — DLQ/Fusion not claimed |
 
 ## M0 findings (debt drivers)
 
@@ -163,3 +165,22 @@ Per `docs/implementation/M4_Plugin_Host_Implementation_Plan.md` WP-EXIT + design
 | 11 | **Not claimed:** Marketplace UI; usage/ops metrics; Data/Tools authority cutover; M5 Agent Runtime | **Explicit** |
 
 **M4 note (2026-07-18 WP-EXIT):** Catalog placeholder + Host suite green; Phase M4 marked **DONE**; M5 → **READY**.
+
+## M5 Exit checklist
+
+| # | Criterion | Status |
+|---|-----------|--------|
+| 1 | AgentRuntime timeout/retry/cost/trace；flag=0 → Legacy L4 | **Done** — WP-M5.1 |
+| 2 | 仅 L3 → Supervisor → Builder → TradeIntent（flag 治理） | **Done** — WP-M5.3 |
+| 3 | Memory Working/Episodic/Semantic + Read/Write Policy | **Done** — WP-M5.2 |
+| 4 | ToolGateway dual-path；禁 Agent→Execution Adapter | **Done** — WP-M5.4 |
+| 5 | EvaluationRecord → Evolution 输入；Reflector→Episodic | **Done** — WP-M5.5 |
+| 6 | Versioned Proposal/Registry；Propose≠Activate | **Done** — WP-M5.6 |
+| 7 | Controlled Pipeline validate→approve→apply/rollback | **Done** — WP-M5.7 |
+| 8 | ReplayEngine 只读 Narrative；≠ Simulation / Decision | **Done** — WP-M5.8 |
+| 9 | AI Drift 四控制 + 认知事件埋点 | **Done** — WP-M5.9 |
+| 10 | Negative Path 五边硬断言；全 flag=0 | **Done** — `test_m5_exit` / `test_m5_negative_paths` |
+| 11 | Gap P0-06 / P1-09 / P2-03 / P2-11 更新；board M5=**DONE** | **Done** — WP-EXIT |
+| 12 | **Not claimed:** M6；Evolution marketplace；Simulation；`engines/*` 大搬迁；无人值守 Production Activate | **Explicit** |
+
+**M5 note (2026-07-19 WP-EXIT):** Runtime/Memory/Governance/Tools/Eval/Evolution/Replay/Drift behind default-off flags; Phase M5 marked **DONE**.

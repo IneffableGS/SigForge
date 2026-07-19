@@ -38,4 +38,7 @@ class EventType(StrEnum):
     OUTCOME_RECORDED = "outcome_recorded"
     REFLECTION = "reflection"
     ALERT = "alert"
+    # M5 cognitive events (L4-d) — for Replay narrative; ≠ TradeIntent
+    AI_L3_CANDIDATE = "ai_l3_candidate"
+    AI_SUPERVISOR_RESULT = "ai_supervisor_result"
     DATA_TOPIC = DATA_TOPIC

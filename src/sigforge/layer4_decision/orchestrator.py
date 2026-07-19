@@ -654,6 +654,21 @@ class DecisionOrchestrator:
                                 confidence=decision.confidence,
                             )
                         )
+                        if publish and self._bus:
+                            from sigforge.layer4_decision.runtime.cognitive_events import (
+                                build_l3_candidate_event,
+                                publish_cognitive,
+                            )
+
+                            await publish_cognitive(
+                                self._bus,
+                                build_l3_candidate_event(
+                                    correlation_id=trace,
+                                    symbol=symbol,
+                                    action=decision.action,
+                                    governance_level=int(governance_level),
+                                ),
+                            )
                     else:
                         governance_level = promo.governance_level
 
@@ -679,6 +694,22 @@ class DecisionOrchestrator:
                                 payload=intent.model_dump(mode="json"),
                             )
                         )
+                if self._ai_output_governance_on() and publish and self._bus:
+                    from sigforge.layer4_decision.runtime.cognitive_events import (
+                        build_supervisor_result_event,
+                        publish_cognitive,
+                    )
+
+                    await publish_cognitive(
+                        self._bus,
+                        build_supervisor_result_event(
+                            correlation_id=trace,
+                            symbol=symbol,
+                            accepted=intent is not None,
+                            errors=errors,
+                            intent_id=getattr(intent, "intent_id", None) if intent else None,
+                        ),
+                    )
                 if supervisor_id:
                     intent_type = None
                     if intent is not None:

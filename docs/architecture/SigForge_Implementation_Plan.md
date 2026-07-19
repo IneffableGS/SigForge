@@ -489,7 +489,11 @@
 # M5 — AI Evolution
 
 **Depends on:** M4 Exit；ADR-0205  
-**Gap:** P0-06(闭环), P1-09, P2-03, P2-11
+**Gap:** P0-06(闭环), P1-09, P2-03, P2-11  
+
+> **Superseded for file-level work (2026-07-19):** 下列旧版 WP-M5.1–5.5 骨架编号已被  
+> [`docs/implementation/M5_AI_Runtime_Implementation_Plan.md`](../implementation/M5_AI_Runtime_Implementation_Plan.md)  
+> （WP0 → WP-M5.1…9 → EXIT）取代。**Phase M5 = DONE**（flags default off）。保留本节仅作历史索引。
 
 ### WP-M5.1: Agent Runtime + state machine
 
