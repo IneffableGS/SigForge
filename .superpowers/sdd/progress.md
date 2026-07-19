@@ -14,7 +14,8 @@ Base: cd9b91a
 - WP-04: complete (7b6a1b0..830964f)
 - WP-05: complete (830964f..432fcea, Spec ✅ Quality Approved)
 - WP-06: complete (see task-6-report.md)
-- WP-07..WP-10: pending
+- WP-07: complete (see task-7-report.md)
+- WP-08..WP-10: pending
 
 ## Global Constraints
 - Single spine; flags default OFF; G01-B/PEW T0 every WP

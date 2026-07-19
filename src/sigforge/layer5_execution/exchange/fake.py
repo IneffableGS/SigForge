@@ -1,22 +1,33 @@
 from __future__ import annotations
 
 import itertools
+from collections.abc import Iterator
 from decimal import Decimal
+
+from sigforge.layer5_execution.exchange.binance import stable_client_order_id
 
 
 class FakeExchange:
-    """In-memory ExchangeClient for tests and paper trading. Never touches network."""
+    """In-memory ExchangeClient for tests and paper trading. Never touches network.
+
+    WP-07: submit / query / fill_stream compatible; adapter_idempotency_v0 default OFF
+    so G01-B create_entry_order behavior is unchanged.
+    """
 
     def __init__(
         self,
         balance: Decimal = Decimal("1000"),
         prices: dict[str, Decimal] | None = None,
+        *,
+        adapter_idempotency_v0: bool = False,
     ) -> None:
         self._balance = balance
         self._prices: dict[str, Decimal] = prices or {}
         self._orders: dict[str, dict] = {}
+        self._by_client_id: dict[str, str] = {}
         self._ids = itertools.count(1)
         self.leverage_calls: list[tuple[str, int]] = []
+        self.adapter_idempotency_v0 = bool(adapter_idempotency_v0)
 
     def set_price(self, symbol: str, price: Decimal) -> None:
         self._prices[symbol] = price
@@ -46,9 +57,57 @@ class FakeExchange:
             "price": float(price),
             "average": float(price),
             "status": status,
+            "filled": float(amount) if status in {"closed", "filled"} else 0.0,
         }
         self._orders[order_id] = order
         return order
+
+    def query_order(
+        self,
+        symbol: str,
+        *,
+        order_id: str | None = None,
+        client_order_id: str | None = None,
+    ) -> dict | None:
+        if order_id:
+            order = self._orders.get(order_id)
+            if order is None or order.get("symbol") != symbol:
+                return None
+            return order
+        if client_order_id:
+            mapped = self._by_client_id.get(client_order_id)
+            if mapped is None:
+                return None
+            order = self._orders.get(mapped)
+            if order is None or order.get("symbol") != symbol:
+                return None
+            return order
+        return None
+
+    def submit_order(
+        self,
+        symbol: str,
+        side: str,
+        order_type: str,
+        amount: Decimal,
+        price: Decimal | None = None,
+        *,
+        business_key: str | None = None,
+        client_order_id: str | None = None,
+    ) -> dict:
+        cid = client_order_id
+        if business_key:
+            cid = stable_client_order_id(business_key)
+        elif cid and self.adapter_idempotency_v0:
+            cid = stable_client_order_id(cid)
+        return self.create_entry_order(
+            symbol,
+            side,
+            order_type,
+            amount,
+            price,
+            client_order_id=cid,
+        )
 
     def create_entry_order(
         self,
@@ -59,10 +118,18 @@ class FakeExchange:
         price: Decimal | None = None,
         client_order_id: str | None = None,
     ) -> dict:
+        cid = client_order_id
+        if cid and self.adapter_idempotency_v0:
+            cid = stable_client_order_id(cid)
+            existing = self.query_order(symbol, client_order_id=cid)
+            if existing is not None:
+                return existing
+
         fill_price = price if price is not None else self.fetch_ticker_price(symbol)
         order = self._new_order(symbol, side, amount, "closed", fill_price)
-        if client_order_id:
-            order["clientOrderId"] = client_order_id
+        if cid:
+            order["clientOrderId"] = cid
+            self._by_client_id[cid] = order["id"]
         return order
 
     def create_stop_loss(
@@ -100,8 +167,34 @@ class FakeExchange:
         order["status"] = "canceled"
         return order
 
+    def fill_stream(
+        self,
+        symbol: str,
+        *,
+        order_id: str | None = None,
+        client_order_id: str | None = None,
+    ) -> Iterator[dict]:
+        order = self.query_order(
+            symbol, order_id=order_id, client_order_id=client_order_id
+        )
+        if order is None:
+            return
+        status = str(order.get("status", "")).lower()
+        filled = float(order.get("filled") or 0)
+        if status in {"closed", "filled"} or filled > 0:
+            yield {
+                "id": order.get("id"),
+                "clientOrderId": order.get("clientOrderId") or client_order_id,
+                "symbol": symbol,
+                "side": order.get("side"),
+                "amount": order.get("filled") or order.get("amount"),
+                "price": order.get("average") or order.get("price"),
+                "status": order.get("status"),
+            }
+
     def fill_order(self, order_id: str) -> None:
         self._orders[order_id]["status"] = "closed"
+        self._orders[order_id]["filled"] = float(self._orders[order_id]["amount"])
 
     def order_is_open(self, order_id: str, symbol: str) -> bool:
         order = self._orders.get(order_id)

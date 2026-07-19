@@ -331,6 +331,7 @@ def build_testnet_app(
             testnet=settings.testnet and env.testnet,
             market_type=settings.market_type,
             exchange_id=settings.exchange,
+            adapter_idempotency_v0=settings.execution.adapter_idempotency_v0,
         )
         pipeline = _build_execution_pipeline(
             exchange,
@@ -453,6 +454,7 @@ def build_live_app(
             testnet=False,
             market_type=settings.market_type,
             exchange_id=settings.exchange,
+            adapter_idempotency_v0=settings.execution.adapter_idempotency_v0,
         )
         pipeline = _build_execution_pipeline(
             exchange,

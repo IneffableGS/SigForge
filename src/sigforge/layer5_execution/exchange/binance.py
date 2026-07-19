@@ -1,11 +1,31 @@
 from __future__ import annotations
 
+import hashlib
+import re
+from collections.abc import Iterator
 from decimal import Decimal
 from typing import Any
 
+_CLIENT_ORDER_ID_MAX = 36
+_SAFE_CLIENT_ORDER_ID = re.compile(r"[^a-zA-Z0-9_-]")
+
+
+def stable_client_order_id(business_key: str) -> str:
+    """Deterministic Binance-safe clientOrderId from a business key (intent/command)."""
+    cleaned = _SAFE_CLIENT_ORDER_ID.sub("", business_key or "")
+    if 1 <= len(cleaned) <= _CLIENT_ORDER_ID_MAX:
+        return cleaned
+    return hashlib.sha256((business_key or "").encode("utf-8")).hexdigest()[
+        :_CLIENT_ORDER_ID_MAX
+    ]
+
 
 class BinanceExchange:
-    """ccxt-backed Binance adapter (spot + futures). Pass a client for tests."""
+    """ccxt-backed Binance adapter (spot + futures). Pass a client for tests.
+
+    Pure execution: submit / cancel / query / fill_stream. Never writes
+    Repository fills/positions or publishes Outcome.
+    """
 
     def __init__(
         self,
@@ -15,9 +35,12 @@ class BinanceExchange:
         testnet: bool = True,
         market_type: str = "spot",
         exchange_id: str = "binance",
+        *,
+        adapter_idempotency_v0: bool = False,
     ) -> None:
         self._market_type = market_type
         self._exchange_id = exchange_id
+        self.adapter_idempotency_v0 = bool(adapter_idempotency_v0)
         self._exchange = client if client is not None else self._build(api_key, api_secret, testnet)
 
     def _build(self, api_key: str, api_secret: str, testnet: bool):
@@ -55,6 +78,54 @@ class BinanceExchange:
             return
         self._exchange.set_leverage(leverage, symbol)
 
+    def client_order_id_for(self, business_key: str) -> str:
+        return stable_client_order_id(business_key)
+
+    def query_order(
+        self,
+        symbol: str,
+        *,
+        order_id: str | None = None,
+        client_order_id: str | None = None,
+    ) -> dict | None:
+        try:
+            if order_id:
+                return self._exchange.fetch_order(order_id, symbol)
+            if client_order_id:
+                return self._exchange.fetch_order(
+                    None,
+                    symbol,
+                    {"origClientOrderId": client_order_id},
+                )
+        except Exception:
+            return None
+        return None
+
+    def submit_order(
+        self,
+        symbol: str,
+        side: str,
+        order_type: str,
+        amount: Decimal,
+        price: Decimal | None = None,
+        *,
+        business_key: str | None = None,
+        client_order_id: str | None = None,
+    ) -> dict:
+        cid = client_order_id
+        if business_key:
+            cid = stable_client_order_id(business_key)
+        elif cid and self.adapter_idempotency_v0:
+            cid = stable_client_order_id(cid)
+        return self.create_entry_order(
+            symbol,
+            side,
+            order_type,
+            amount,
+            price,
+            client_order_id=cid,
+        )
+
     def create_entry_order(
         self,
         symbol: str,
@@ -64,9 +135,16 @@ class BinanceExchange:
         price: Decimal | None = None,
         client_order_id: str | None = None,
     ) -> dict:
+        cid = client_order_id
+        if cid and self.adapter_idempotency_v0:
+            cid = stable_client_order_id(cid)
+            existing = self.query_order(symbol, client_order_id=cid)
+            if existing is not None:
+                return existing
+
         params: dict = {}
-        if client_order_id:
-            params["newClientOrderId"] = client_order_id
+        if cid:
+            params["newClientOrderId"] = cid
         if order_type == "market":
             return self._exchange.create_order(symbol, "market", side, float(amount), None, params)
         return self._exchange.create_order(
@@ -119,6 +197,32 @@ class BinanceExchange:
 
     def cancel_order(self, order_id: str, symbol: str) -> dict:
         return self._exchange.cancel_order(order_id, symbol)
+
+    def fill_stream(
+        self,
+        symbol: str,
+        *,
+        order_id: str | None = None,
+        client_order_id: str | None = None,
+    ) -> Iterator[dict]:
+        """MVP fill stream via query poll (WS deferred). Yields only; never persists."""
+        order = self.query_order(
+            symbol, order_id=order_id, client_order_id=client_order_id
+        )
+        if order is None:
+            return
+        status = str(order.get("status", "")).lower()
+        filled = float(order.get("filled") or 0)
+        if status in {"closed", "filled"} or filled > 0:
+            yield {
+                "id": order.get("id"),
+                "clientOrderId": order.get("clientOrderId") or client_order_id,
+                "symbol": symbol,
+                "side": order.get("side"),
+                "amount": order.get("filled") or order.get("amount"),
+                "price": order.get("average") or order.get("price"),
+                "status": order.get("status"),
+            }
 
     def order_is_open(self, order_id: str, symbol: str) -> bool:
         try:

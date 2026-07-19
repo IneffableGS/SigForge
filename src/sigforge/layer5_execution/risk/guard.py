@@ -8,7 +8,7 @@ from sigforge.contracts.execution import RiskCheckResult, RiskContext
 from sigforge.contracts.execution_quote import ExecutionQuote
 from sigforge.contracts.intent import IntentType, TradeIntent
 from sigforge.contracts.policy import PortfolioSizingResult
-from sigforge.contracts.trading_context import TradingContext
+from sigforge.contracts.trading_context import TradingContext, TradingMode
 from sigforge.contracts.trading_state import TradingState
 from sigforge.layer5_execution.risk.engine import RiskEngine
 from sigforge.layer5_execution.risk.rules import evaluate_trading_state_rules
@@ -19,6 +19,8 @@ _OPENS_NEW_RISK = (
     IntentType.ADD,
     IntentType.REVERSE,
 )
+
+_HARD_STALE_MODES = frozenset({TradingMode.TESTNET, TradingMode.LIVE})
 
 
 class RiskGuard:
@@ -77,6 +79,14 @@ class RiskGuard:
         )
         if quote_hits:
             return RiskCheckResult(passed=False, reasons=quote_hits, phase="post")
+
+        stale_hits = self._stale_quote_hits(
+            intent,
+            trading_context=trading_context,
+            execution_quote=execution_quote,
+        )
+        if stale_hits:
+            return RiskCheckResult(passed=False, reasons=stale_hits, phase="post")
 
         ctx = self._overlay_trading_state(context, trading_context)
         if self.kill_switch_v0 and trading_context is not None:
@@ -157,3 +167,26 @@ class RiskGuard:
                 "ExecutionQuote.quote_id"
             ]
         return []
+
+    def _stale_quote_hits(
+        self,
+        intent: TradeIntent,
+        *,
+        trading_context: TradingContext | None,
+        execution_quote: ExecutionQuote | None,
+    ) -> list[str]:
+        """T6 precursor: stale ExecutionQuote hard-rejects opens on testnet/live."""
+        if not self.execution_quote_v0:
+            return []
+        if trading_context is None or execution_quote is None:
+            return []
+        if trading_context.mode not in _HARD_STALE_MODES:
+            return []
+        if intent.intent_type not in _OPENS_NEW_RISK:
+            return []
+        if not execution_quote.stale:
+            return []
+        return [
+            "[EXECUTION_QUOTE_STALE] stale ExecutionQuote hard-rejects opens "
+            "on testnet/live"
+        ]

@@ -196,6 +196,8 @@ class ExecutionSettings(BaseModel):
     mode_runtime_v0: bool = False
     oms_lifecycle_v0: bool = False
     execution_quote_v0: bool = False
+    # WP-07: stale / age gate for ExecutionQuote (≠ Hub cache TTL).
+    execution_quote_max_age_ms: int = Field(default=5000, ge=0)
     risk_guard_v0: bool = False
     fill_immutable_v0: bool = False
     outcome_lifecycle_v0: bool = False
