@@ -229,6 +229,65 @@ def cmd_positions(args) -> int:
     return 0
 
 
+def cmd_mode_promote(args) -> int:
+    """Promote paper→testnet→live via ModeRuntime (requires mode_runtime_v0)."""
+    from sigforge.application.factory import build_app
+    from sigforge.application.mode_runtime import (
+        ModeTransitionError,
+        PromoteRejected,
+        confirm_token_for,
+    )
+    from sigforge.contracts.trading_context import TradingMode
+
+    mode = mode_from_args(args)
+    app = build_app(mode, with_execution=True)
+    if app.mode_runtime is None:
+        print("FAIL: mode_runtime_v0 is OFF — enable execution.mode_runtime_v0")
+        return 1
+    target = TradingMode(str(args.to).strip().lower())
+    confirm = args.confirm or ""
+    if not confirm:
+        try:
+            expected = confirm_token_for(target)
+        except ModeTransitionError as exc:
+            print(f"FAIL: {exc}")
+            return 1
+        print(f"显式确认升档到 {target.value}，请输入: {expected}")
+        try:
+            confirm = input("confirm> ").strip()
+        except EOFError:
+            print("FAIL: confirm required")
+            return 1
+    try:
+        ctx = app.mode_runtime.promote(target, confirm=confirm)
+    except (PromoteRejected, ModeTransitionError) as exc:
+        print(f"FAIL: {exc}")
+        return 1
+    print(f"OK: mode={ctx.mode.value} venue={ctx.venue} allow_real_order={ctx.allow_real_order}")
+    return 0
+
+
+def cmd_mode_demote(args) -> int:
+    """Demote to a lower mode — never deletes fills/ledger/events."""
+    from sigforge.application.factory import build_app
+    from sigforge.application.mode_runtime import ModeTransitionError
+    from sigforge.contracts.trading_context import TradingMode
+
+    mode = mode_from_args(args)
+    app = build_app(mode, with_execution=True)
+    if app.mode_runtime is None:
+        print("FAIL: mode_runtime_v0 is OFF — enable execution.mode_runtime_v0")
+        return 1
+    target = TradingMode(str(args.to).strip().lower())
+    try:
+        ctx = app.mode_runtime.demote(target)
+    except ModeTransitionError as exc:
+        print(f"FAIL: {exc}")
+        return 1
+    print(f"OK: demoted to mode={ctx.mode.value} venue={ctx.venue} (ledger/fills retained)")
+    return 0
+
+
 def register_parsers(sub: argparse._SubParsersAction) -> None:
     trade = sub.add_parser("trade", help="[主] L1→L4 后提交 TradeIntent 到 L5")
     trade.add_argument("symbol", default="BTC/USDT", nargs="?", help="Trading pair")
@@ -253,6 +312,29 @@ def register_parsers(sub: argparse._SubParsersAction) -> None:
     positions_cmd = sub.add_parser("positions", help="列出当前持仓与待确认信号")
     positions_cmd.add_argument("--json", action="store_true")
 
+    mode_promote = sub.add_parser(
+        "mode-promote",
+        help="升档 paper→testnet→live（需 mode_runtime_v0 + 显式 confirm）",
+    )
+    mode_promote.add_argument("--to", required=True, choices=["testnet", "live"])
+    mode_promote.add_argument(
+        "--confirm",
+        default="",
+        help="显式确认串：PROMOTE_TO_TESTNET / PROMOTE_TO_LIVE",
+    )
+    mode_promote.add_argument("--paper", action="store_true")
+    mode_promote.add_argument("--testnet", action="store_true")
+    mode_promote.add_argument("--live", action="store_true")
+
+    mode_demote = sub.add_parser(
+        "mode-demote",
+        help="降档（只改 mode/Context；不删 Fill/Ledger/Events）",
+    )
+    mode_demote.add_argument("--to", required=True, choices=["paper", "testnet"])
+    mode_demote.add_argument("--paper", action="store_true")
+    mode_demote.add_argument("--testnet", action="store_true")
+    mode_demote.add_argument("--live", action="store_true")
+
 
 def dispatch(command: str, args) -> int | None:
     if command == "trade":
@@ -261,4 +343,8 @@ def dispatch(command: str, args) -> int | None:
         return cmd_trade_confirm(args)
     if command == "positions":
         return cmd_positions(args)
+    if command == "mode-promote":
+        return cmd_mode_promote(args)
+    if command == "mode-demote":
+        return cmd_mode_demote(args)
     return None

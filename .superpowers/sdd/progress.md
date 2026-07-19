@@ -4,25 +4,19 @@ Plan: docs/superpowers/plans/2026-07-19-personal-live-trading-mvp.md
 Design: docs/superpowers/specs/2026-07-19-personal-live-trading-mvp-design.md
 Branch: feat/personal-live-trading-mvp
 Worktree: D:\SigForge\.worktrees\personal-live-trading-mvp
-Base: cd9b91a (G01-B freeze)
+Base: cd9b91a
 
 ## Tasks
-- WP-00: complete (commits cd9b91a..ebbc06c, review clean; minor: docs scope in same range)
-- WP-01: complete (commits ebbc06c..f9fc5d2, review clean; minors: default omission tests, symbol min_length, CapitalLimit bounds)
-- WP-02: complete (commits f9fc5d2..cf1828a, Spec ✅ Quality Approved; follow-ups before flag ON: EventStore lifecycle consistency, compensation_queue wiring)
-- WP-03: complete (commits cf1828a..7b6a1b0, Spec ✅ Quality Approved after fill_id partial-fill fix)
-- WP-04: complete (see task-4-report.md; approval_expired_v0 default OFF)
-- WP-05: pending
-- WP-06: pending
-- WP-07: pending
-- WP-08: pending
-- WP-09: pending
-- WP-10: pending
+- WP-00: complete (cd9b91a..ebbc06c)
+- WP-01: complete (ebbc06c..f9fc5d2)
+- WP-02: complete (f9fc5d2..cf1828a)
+- WP-03: complete (cf1828a..7b6a1b0)
+- WP-04: complete (7b6a1b0..830964f)
+- WP-05: complete (830964f..432fcea, Spec ✅ Quality Approved)
+- WP-06: complete (see task-6-report.md)
+- WP-07..WP-10: pending
 
 ## Global Constraints
-- Single trading spine; no independent live_spine
-- G01-B / PEW T0 green every WP; flags default OFF
-- PEW sole Intent/Outcome publish entry
-- No FullStore / Replay / AI Runtime / Freqtrade main path
-- Fill immutable; Position computed from fills (WP-03+)
-- ACK ≠ Filled; only record_fill creates fills
+- Single spine; flags default OFF; G01-B/PEW T0 every WP
+- PEW sole Intent/Outcome publish; no FullStore/Replay/AI/Freqtrade main path
+- RiskGuard ≠ PositionSizer; Fill immutable; ACK ≠ Filled

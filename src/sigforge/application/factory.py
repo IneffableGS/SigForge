@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import Literal
 
 from sigforge.application.execution_handler import ExecutionIntentHandler
+from sigforge.application.mode_runtime import ModeRuntime, bind_mode_runtime
 from sigforge.application.schema import AnalyzeResult
 from sigforge.core.config.center import ConfigCenter
 from sigforge.core.config.settings import (
@@ -161,6 +162,7 @@ class SigForgeApp:
     data_market_mode: str = "mainnet"
     data_dir: Path = Path("data")
     command_bus: InProcessCommandBus | None = None
+    mode_runtime: ModeRuntime | None = None
 
 
 def _resolve_signal_bridge_path(settings: SigForgeSettings, data_dir: Path) -> Path:
@@ -350,7 +352,18 @@ def build_testnet_app(
     projector = _wire_ledger_projector(bus, decision_ledger, settings)
     if pipeline is not None and projector is not None:
         pipeline.ledger_projector = projector
+    mode_runtime = None
     if pipeline is not None:
+        mode_runtime = bind_mode_runtime(
+            pipeline,
+            settings,
+            mode="testnet",
+            env=env,
+            repository=repository,
+            event_store=event_store,
+            decision_ledger=decision_ledger,
+            evaluation_ledger=evaluation_ledger,
+        )
         intent_handler = ExecutionIntentHandler(
             pipeline,
             event_envelope_v2=settings.event.event_envelope_v2,
@@ -361,7 +374,7 @@ def build_testnet_app(
         intent_handler.register(bus)
     _apply_forecast_weights(forecast_engine, forecast_store)
 
-    return SigForgeApp(
+    app = SigForgeApp(
         bus=bus,
         hub=hub,
         forecast_engine=forecast_engine,
@@ -385,7 +398,11 @@ def build_testnet_app(
         data_market_mode=settings.data_market_mode,
         data_dir=data_dir,
         command_bus=_maybe_command_bus(settings, bus),
+        mode_runtime=mode_runtime,
     )
+    if mode_runtime is not None:
+        mode_runtime.attach_app(app)
+    return app
 
 
 def build_live_app(
@@ -457,7 +474,18 @@ def build_live_app(
     projector = _wire_ledger_projector(bus, decision_ledger, settings)
     if pipeline is not None and projector is not None:
         pipeline.ledger_projector = projector
+    mode_runtime = None
     if pipeline is not None:
+        mode_runtime = bind_mode_runtime(
+            pipeline,
+            settings,
+            mode="live",
+            env=env,
+            repository=repository,
+            event_store=event_store,
+            decision_ledger=decision_ledger,
+            evaluation_ledger=evaluation_ledger,
+        )
         intent_handler = ExecutionIntentHandler(
             pipeline,
             event_envelope_v2=settings.event.event_envelope_v2,
@@ -468,7 +496,7 @@ def build_live_app(
         intent_handler.register(bus)
     _apply_forecast_weights(forecast_engine, forecast_store)
 
-    return SigForgeApp(
+    app = SigForgeApp(
         bus=bus,
         hub=hub,
         forecast_engine=forecast_engine,
@@ -492,7 +520,11 @@ def build_live_app(
         data_market_mode=settings.data_market_mode,
         data_dir=data_dir,
         command_bus=_maybe_command_bus(settings, bus),
+        mode_runtime=mode_runtime,
     )
+    if mode_runtime is not None:
+        mode_runtime.attach_app(app)
+    return app
 
 
 def _build_memory_store(settings: SigForgeSettings, data_dir: Path) -> MemoryStore:
@@ -745,7 +777,20 @@ def build_paper_app(
         )
         intent_handler.register(bus)
 
-    return SigForgeApp(
+    mode_runtime = None
+    if pipeline is not None:
+        mode_runtime = bind_mode_runtime(
+            pipeline,
+            settings,
+            mode="paper",
+            env=None,
+            repository=repository,
+            event_store=event_store,
+            decision_ledger=decision_ledger,
+            evaluation_ledger=evaluation_ledger,
+        )
+
+    app = SigForgeApp(
         bus=bus,
         hub=hub,
         forecast_engine=forecast_engine,
@@ -768,7 +813,11 @@ def build_paper_app(
         data_market_mode=settings.data_market_mode,
         data_dir=data_dir,
         command_bus=_maybe_command_bus(settings, bus),
+        mode_runtime=mode_runtime,
     )
+    if mode_runtime is not None:
+        mode_runtime.attach_app(app)
+    return app
 
 
 def _default_uptrend_bars() -> list[dict]:

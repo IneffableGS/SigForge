@@ -119,7 +119,7 @@ class ExecutionPipeline:
         self.mode = mode or "paper"
         self.auto_close_reduce = bool(auto_close_reduce)
         self.auto_confirm_modes = auto_confirm_modes
-        # Light TradingContext / ExecutionQuote injection (ModeRuntime lands in WP-06).
+        # TradingContext: factory binds via ModeRuntime when mode_runtime_v0 ON.
         self.trading_context = trading_context
         self.execution_quote = execution_quote
         # Per-order fill sequence for unique fill_id under lifecycle/immutable flags.
