@@ -4,7 +4,7 @@ from sigforge.contracts.intent import TradeIntent
 from sigforge.core.events.base import Event
 from sigforge.core.events.catalog import EventType
 from sigforge.layer5_execution.pipeline import ExecutionPipeline, ProposalResult
-from sigforge.application.outcome import publish_outcome
+from sigforge.application.outcome import ensure_outcome_published
 
 
 class ExecutionIntentHandler:
@@ -16,10 +16,16 @@ class ExecutionIntentHandler:
         bus=None,
         *,
         event_envelope_v2: bool = False,
+        production_event_wiring_v1: bool = False,
+        decision_ledger=None,
+        event_store=None,
     ) -> None:
         self._pipeline = pipeline
         self._bus = bus
         self._event_envelope_v2 = event_envelope_v2
+        self._production_event_wiring_v1 = production_event_wiring_v1
+        self._decision_ledger = decision_ledger
+        self._event_store = event_store
         self.last_proposal: ProposalResult | None = None
         self.last_trace_id: str | None = None
         self.last_intent: TradeIntent | None = None
@@ -36,12 +42,15 @@ class ExecutionIntentHandler:
             and self.last_proposal.auto_result
             and self.last_proposal.auto_result.success
         ):
-            await publish_outcome(
+            pew = self._production_event_wiring_v1
+            await ensure_outcome_published(
                 self._bus,
                 event.trace_id,
                 intent,
                 self.last_proposal.auto_result,
                 event_envelope_v2=self._event_envelope_v2,
+                decision_ledger=self._decision_ledger if pew else None,
+                event_store=self._event_store if pew else None,
             )
 
     def register(self, bus) -> None:

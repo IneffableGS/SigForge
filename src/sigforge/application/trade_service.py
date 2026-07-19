@@ -4,7 +4,7 @@ import logging
 from collections.abc import Callable
 
 from sigforge.application.factory import AnalyzeService, SigForgeApp
-from sigforge.application.outcome import build_outcome, publish_outcome
+from sigforge.application.outcome import build_outcome, ensure_outcome_published
 from sigforge.application.schema import AnalyzeResult, TradeResult
 from sigforge.contracts.adapters.forecast_to_prediction import to_prediction
 from sigforge.contracts.adapters.trade_outcome_to_outcome import to_outcome
@@ -241,16 +241,22 @@ class TradeService:
             )
             message = order.message
             if order.success:
-                spine_v2 = bool(
-                    self._app.settings and self._app.settings.event.event_envelope_v2
+                pew_v1 = bool(
+                    self._app.settings
+                    and self._app.settings.event.production_event_wiring_v1
                 )
-                await publish_outcome(
+                await ensure_outcome_published(
                     self._app.bus,
                     result.trace_id,
                     intent,
                     order,
                     regime=result.regime,
-                    event_envelope_v2=spine_v2,
+                    event_envelope_v2=bool(
+                        self._app.settings
+                        and self._app.settings.event.event_envelope_v2
+                    ),
+                    decision_ledger=self._app.decision_ledger if pew_v1 else None,
+                    event_store=self._app.event_store if pew_v1 else None,
                 )
         elif proposal.approval:
             aid = proposal.approval.approval_id

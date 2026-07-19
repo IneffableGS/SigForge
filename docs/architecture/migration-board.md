@@ -1,6 +1,6 @@
 # SigForge Migration Board
 
-> **Updated:** 2026-07-19 (M5 EXIT — WP0–WP-M5.9 done; flags default off → Legacy)  
+> **Updated:** 2026-07-19 (G01-B-Ledger v0 PASS — Production Event Golden; **≠ FullStore / ≠ live ready**)  
 > **Phases:** M0–M5 per `SigForge_Migration_Plan.md` / `SigForge_Implementation_Plan.md`  
 > **M3 plan:** [`docs/implementation/M3_Engine_Boundary_Implementation_Plan.md`](../implementation/M3_Engine_Boundary_Implementation_Plan.md)  
 > **M3 design:** [`docs/architecture/M3_Engine_Boundary_Design.md`](M3_Engine_Boundary_Design.md)  
@@ -184,3 +184,30 @@ Per `docs/implementation/M4_Plugin_Host_Implementation_Plan.md` WP-EXIT + design
 | 12 | **Not claimed:** M6；Evolution marketplace；Simulation；`engines/*` 大搬迁；无人值守 Production Activate | **Explicit** |
 
 **M5 note (2026-07-19 WP-EXIT):** Runtime/Memory/Governance/Tools/Eval/Evolution/Replay/Drift behind default-off flags; Phase M5 marked **DONE**.
+
+## PEW Exit (Paper wiring v0) — 2026-07-19
+
+> **Claim:** Paper/Test **Production Event Wiring v0** + **G01-B-Ledger v0** Golden.  
+> **Not claimed:** FullStore EventStore spine; Replay PASS; Integration Validation full matrix PASS; live trading readiness.
+
+| # | Criterion | Status |
+|---|-----------|--------|
+| P1 | `ensure_trade_intent_published` single Application entry; Pipeline ≠ Intent producer | **Done** — PEW-0 |
+| P2 | `ensure_outcome_published` + `confirm_and_ensure_outcome`; Pipeline/OMS ≠ Outcome producer | **Done** — PEW-1 |
+| P3 | `event.production_event_wiring_v1` default **OFF**; Acceptance Profile A harness **ON** | **Done** — PEW-3 |
+| P4 | Exit smoke: Intent → propose → confirm → OMS → Outcome **without** Intent/Outcome glue | **Done** — `tests/integration/test_pew_exit_smoke.py` |
+| P5 | Idempotent Intent/Outcome; `pew_v1=0` confirm does not force Outcome | **Done** — PEW-0/1/EXIT tests |
+| P6 | **G01-B-Ledger v0** Production Event Golden (no glue; Store Intent/Outcome + Ledger chain) | **Done** — `tests/integration/test_wp_g01b_golden_chain.py` |
+
+## G01-B-Ledger v0 (2026-07-19)
+
+| # | Criterion | Status |
+|---|-----------|--------|
+| B1 | AnalyzeService Intent publish → Handler.propose → confirm → OMS → Outcome；**无** Intent/Outcome glue | **Done** |
+| B2 | Same `correlation_id` across Store Intent/Outcome + Ledger chain | **Done** |
+| B3 | Ledger order: TRADE_INTENT → … → POLICY_VERDICT → ORDER_COMMAND → OUTCOME | **Done** |
+| B4 | PolicyVerdict → OrderCommand trace; OMS `execute_command` exactly once | **Done** |
+| B5 | EventStore reconciles `trade_intent` + `outcome` (v0); Policy/Command **not** required in Store | **Done** (R2 boundary) |
+| B6 | **Not claimed:** FullStore; Replay PASS; M6/Plugin/AI; live ready | **Explicit** |
+
+**Remaining gaps (explicit):** Policy/OrderCommand often sync→Ledger only (Obs-E1); G01-A may still use glue for its own suite; Replay not a G01-B gate; ≠ live ready.

@@ -26,6 +26,8 @@ _EVENT_TO_SPINE: dict[str, str] = {
     "trade_intent_submitted": "trade_intent",
     "order_command": "order_command",
     "order_command_created": "order_command",
+    # Pipeline / EventType.ORDER_COMMAND_ISSUED (Obs-R2 alignment; no new EventType)
+    "order_command_issued": "order_command",
     "outcome": "outcome",
     "outcome_recorded": "outcome",
 }

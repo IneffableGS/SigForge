@@ -752,11 +752,13 @@ def create_app(
 
     @app.post("/trade/confirm")
     async def trade_confirm(body: TradeConfirmRequest) -> dict[str, Any]:
+        from sigforge.application.confirm_outcome import confirm_and_ensure_outcome
+
         sf = app.state.sf
         if sf.pipeline is None:
             raise HTTPException(status_code=503, detail="execution pipeline not configured")
         try:
-            order = sf.pipeline.confirm_and_execute(body.approval_id)
+            order = await confirm_and_ensure_outcome(sf, body.approval_id)
         except (KeyError, ValueError) as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
         return {"success": order.success, "message": order.message, "order_id": order.order_id}

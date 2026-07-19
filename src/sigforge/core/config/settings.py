@@ -637,6 +637,8 @@ class EventSettings(BaseModel):
     command_bus_v1: bool = False
     ledger_projector_v1: bool = False
     schema_registry_strict: bool = False
+    # PEW-0: Intent production wiring (ensure + idempotency). Default OFF.
+    production_event_wiring_v1: bool = False
 
 
 class FactorLabSettings(BaseModel):

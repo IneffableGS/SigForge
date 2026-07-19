@@ -99,6 +99,79 @@ async def test_prediction_published_maps_to_prediction(tmp_path):
 
 
 @pytest.mark.asyncio
+async def test_order_command_ref_id_prefers_command_id(tmp_path):
+    """WP-H2 / Obs-L1: ORDER_COMMAND ref_id is command_id, not intent_id."""
+    ledger = DecisionLedger(tmp_path / "l.db")
+    proj = DecisionLedgerProjector(ledger)
+    env = _envelope(
+        event_type="order_command_issued",
+        event_id="cmd-1",
+        payload={
+            "intent_id": "intent-should-not-win",
+            "command_id": "cmd-abc",
+        },
+    )
+
+    result = await proj.project(env)
+
+    assert result.status == "applied"
+    row = ledger.get_chain("c")[0]
+    assert row["stage"] == "ORDER_COMMAND"
+    assert row["ref_id"] == "cmd-abc"
+    assert row["payload"]["command_id"] == "cmd-abc"
+
+
+@pytest.mark.asyncio
+async def test_stage_aware_ref_ids_for_verdict_intent_outcome(tmp_path):
+    ledger = DecisionLedger(tmp_path / "l.db")
+    proj = DecisionLedgerProjector(ledger)
+
+    assert (
+        await proj.project(
+            _envelope(
+                event_type="trade_intent",
+                event_id="i1",
+                correlation_id="c1",
+                payload={"intent_id": "intent-1", "symbol": "BTC/USDT"},
+            )
+        )
+    ).status == "applied"
+    assert (
+        await proj.project(
+            _envelope(
+                event_type="policy_verdict_recorded",
+                event_id="v1",
+                correlation_id="c1",
+                payload={
+                    "intent_id": "intent-1",
+                    "verdict_id": "verdict-1",
+                    "allowed": True,
+                },
+            )
+        )
+    ).status == "applied"
+    assert (
+        await proj.project(
+            _envelope(
+                event_type="outcome",
+                event_id="o1",
+                correlation_id="c1",
+                payload={
+                    "outcome_id": "outcome-1",
+                    "intent_id": "intent-1",
+                    "order_id": "cmd-1",
+                },
+            )
+        )
+    ).status == "applied"
+
+    by_stage = {r["stage"]: r for r in ledger.get_chain("c1")}
+    assert by_stage["TRADE_INTENT"]["ref_id"] == "intent-1"
+    assert by_stage["POLICY_VERDICT"]["ref_id"] == "verdict-1"
+    assert by_stage["OUTCOME"]["ref_id"] == "outcome-1"
+
+
+@pytest.mark.asyncio
 async def test_legacy_db_without_event_id_migrates(tmp_path):
     db_path = tmp_path / "legacy.db"
     with sqlite3.connect(db_path) as conn:

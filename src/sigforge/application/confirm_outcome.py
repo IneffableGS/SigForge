@@ -1,0 +1,60 @@
+"""Application confirm → Outcome wiring (PEW-1).
+
+Does not live in Pipeline/OMS — callers use this after human/API confirm.
+"""
+
+from __future__ import annotations
+
+from typing import Any
+
+from sigforge.application.outcome import ensure_outcome_published
+from sigforge.contracts.execution import OrderResult
+from sigforge.contracts.intent import TradeIntent
+
+
+def _resolve_pending_intent(pipeline: Any, approval_id: str) -> TradeIntent | None:
+    for pending in pipeline.list_pending():
+        if pending.approval_id == approval_id:
+            return pending.intent
+    return None
+
+
+def _pew_v1_on(settings: Any) -> bool:
+    return bool(settings and getattr(settings, "event", None)
+                and settings.event.production_event_wiring_v1)
+
+
+async def confirm_and_ensure_outcome(
+    app: Any,
+    approval_id: str,
+    *,
+    trace_id: str | None = None,
+    regime: str = "",
+) -> OrderResult:
+    """confirm_and_execute; when pew_v1 ON and success, ensure Outcome published."""
+    pipeline = app.pipeline
+    if pipeline is None:
+        raise ValueError("execution pipeline not configured")
+
+    intent = _resolve_pending_intent(pipeline, approval_id)
+    order = pipeline.confirm_and_execute(approval_id, trace_id=trace_id)
+
+    if not _pew_v1_on(getattr(app, "settings", None)):
+        return order
+
+    if not order.success or intent is None:
+        return order
+
+    corr = trace_id or getattr(intent, "correlation_id", None) or approval_id
+    settings = app.settings
+    await ensure_outcome_published(
+        app.bus,
+        corr,
+        intent,
+        order,
+        regime=regime,
+        event_envelope_v2=bool(settings and settings.event.event_envelope_v2),
+        decision_ledger=getattr(app, "decision_ledger", None),
+        event_store=getattr(app, "event_store", None),
+    )
+    return order

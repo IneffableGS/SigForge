@@ -96,16 +96,27 @@ async def cmd_trade(args) -> int:
         decision = _prompt_approval(aid, result.message or "等待人工确认")
         if decision is True:
             try:
-                order = app.pipeline.confirm_and_execute(aid, trace_id=result.trace_id)
+                from sigforge.application.confirm_outcome import confirm_and_ensure_outcome
+
+                order = await confirm_and_ensure_outcome(
+                    app, aid, trace_id=result.trace_id, regime=result.regime
+                )
             except (KeyError, ValueError) as exc:
                 print(f"FAIL: {exc}")
                 return 1
             result.order = order
             result.message = order.message
-            if order.success and result.intent:
-                from sigforge.application.outcome import publish_outcome
+            if (
+                order.success
+                and result.intent
+                and not (
+                    app.settings and app.settings.event.production_event_wiring_v1
+                )
+            ):
+                # pew_v1 OFF: preserve legacy interactive Outcome publish
+                from sigforge.application.outcome import ensure_outcome_published
 
-                await publish_outcome(
+                await ensure_outcome_published(
                     app.bus,
                     result.trace_id,
                     result.intent,
@@ -139,6 +150,7 @@ async def cmd_trade(args) -> int:
 
 
 def cmd_trade_confirm(args) -> int:
+    from sigforge.application.confirm_outcome import confirm_and_ensure_outcome
     from sigforge.application.factory import build_app
 
     mode = mode_from_args(args)
@@ -147,7 +159,7 @@ def cmd_trade_confirm(args) -> int:
         print("FAIL: execution pipeline not configured")
         return 1
     try:
-        order = app.pipeline.confirm_and_execute(args.approval_id)
+        order = asyncio.run(confirm_and_ensure_outcome(app, args.approval_id))
     except (KeyError, ValueError) as exc:
         print(f"FAIL: {exc}")
         return 1

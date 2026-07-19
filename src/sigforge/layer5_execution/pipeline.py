@@ -17,9 +17,10 @@ from sigforge.contracts.execution import (
     RiskContext,
 )
 from sigforge.contracts.intent import IntentType, TradeIntent
-from sigforge.contracts.policy import PortfolioSizingResult, RiskVerdict
+from sigforge.contracts.policy import PolicyVerdict, PortfolioSizingResult, RiskVerdict
 from sigforge.contracts.trading_state import TradingState
 from sigforge.core.events.catalog import EventType
+from sigforge.core.events.envelope import EventEnvelope
 from sigforge.layer5_execution.approval import ApprovalManager
 from sigforge.layer5_execution.bridge.store import SignalBridge
 from sigforge.layer5_execution.exchange.base import ExchangeClient
@@ -41,6 +42,7 @@ from sigforge.persistence.repository import Repository
 
 if TYPE_CHECKING:
     from sigforge.layer7_evolution.ledger import EvaluationLedger
+    from sigforge.persistence.decision_ledger_projector import DecisionLedgerProjector
 
 
 @dataclass
@@ -77,6 +79,7 @@ class ExecutionPipeline:
         risk_split_v0: bool = False,
         trading_state_v0: bool = False,
         oms_truth_strict: bool = False,
+        ledger_projector: DecisionLedgerProjector | None = None,
     ) -> None:
         self.exchange = exchange
         self.repo = repository
@@ -91,6 +94,13 @@ class ExecutionPipeline:
         # M3 S5: adapter accept ≠ Filled; strict raises on violating after-exec paths.
         self.oms_truth_strict = bool(oms_truth_strict)
         self.spine_events: list[str] = []
+        # Optional: project spine EventTypes into DecisionLedger (existing projector).
+        self.ledger_projector = ledger_projector
+        self._spine_correlation_id: str | None = None
+        self.last_policy_verdict: PolicyVerdict | None = None
+        self._last_risk_pre: RiskVerdict | None = None
+        self._last_sizing: PortfolioSizingResult | None = None
+        self._last_risk_post: RiskVerdict | None = None
         self.execution_backend = execution_backend
         self.signal_bridge = signal_bridge
         self.expected_edge_bps = expected_edge_bps
@@ -559,9 +569,47 @@ class ExecutionPipeline:
             realized_pnl=realized,
         )
 
-    def _spine_emit(self, event_type: EventType | str) -> None:
+    def _resolve_spine_correlation(
+        self, intent: TradeIntent | None, trace_id: str | None
+    ) -> str | None:
+        if intent is not None and intent.correlation_id:
+            return intent.correlation_id
+        if trace_id:
+            return trace_id
+        if intent is not None:
+            return intent.intent_id
+        return None
+
+    def _spine_emit(
+        self,
+        event_type: EventType | str,
+        *,
+        payload: dict | None = None,
+    ) -> None:
         value = event_type.value if isinstance(event_type, EventType) else str(event_type)
         self.spine_events.append(value)
+        if self.ledger_projector is None or not self._spine_correlation_id:
+            return
+        envelope = EventEnvelope(
+            event_type=value,
+            correlation_id=self._spine_correlation_id,
+            producer="layer5_execution.pipeline",
+            schema_version="v1",
+            payload=dict(payload or {}),
+        )
+        self.ledger_projector.project_sync(envelope)
+
+    def _record_spine_verdict(self, verdict: PolicyVerdict) -> None:
+        self.last_policy_verdict = verdict
+        self._spine_emit(
+            EventType.POLICY_VERDICT_RECORDED,
+            payload={
+                "intent_id": verdict.intent_id,
+                "allowed": verdict.allowed,
+                "approval_status": verdict.approval_status,
+                "verdict_id": verdict.verdict_id,
+            },
+        )
 
     def _spine_pre_size_post(
         self,
@@ -574,20 +622,33 @@ class ExecutionPipeline:
         pre = self.risk_engine.pre_check(intent, context)
         pre_verdict = to_risk_verdict(pre)
         self._spine_emit(
-            EventType.RISK_PRE_PASSED if pre.passed else EventType.RISK_PRE_REJECTED
+            EventType.RISK_PRE_PASSED if pre.passed else EventType.RISK_PRE_REJECTED,
+            payload={
+                "intent_id": intent.intent_id,
+                "passed": pre.passed,
+                "reason_codes": list(pre_verdict.reason_codes),
+            },
         )
         if not pre.passed:
             return pre_verdict, None, None, pre.reasons
 
         sizing = self.portfolio_engine.size(intent, context, pre=pre_verdict)
-        self._spine_emit(EventType.PORTFOLIO_SIZED)
+        self._spine_emit(
+            EventType.PORTFOLIO_SIZED,
+            payload={"intent_id": intent.intent_id},
+        )
 
         post = self.risk_engine.post_check(
             intent, context, confirm_price, sizing=sizing
         )
         post_verdict = to_risk_verdict(post)
         self._spine_emit(
-            EventType.RISK_POST_PASSED if post.passed else EventType.RISK_POST_REJECTED
+            EventType.RISK_POST_PASSED if post.passed else EventType.RISK_POST_REJECTED,
+            payload={
+                "intent_id": intent.intent_id,
+                "passed": post.passed,
+                "reason_codes": list(post_verdict.reason_codes),
+            },
         )
         if not post.passed:
             return pre_verdict, sizing, post_verdict, post.reasons
@@ -614,7 +675,7 @@ class ExecutionPipeline:
             risk_post=risk_post,
             approval_status=approval_status,  # type: ignore[arg-type]
         )
-        self._spine_emit(EventType.POLICY_VERDICT_RECORDED)
+        self._record_spine_verdict(verdict)
         if not verdict.allowed:
             return OrderResult(success=False, message="策略裁决未通过")
 
@@ -625,7 +686,13 @@ class ExecutionPipeline:
         if command is None:
             return OrderResult(success=False, message="order command 生成失败")
 
-        self._spine_emit(EventType.ORDER_COMMAND_ISSUED)
+        self._spine_emit(
+            EventType.ORDER_COMMAND_ISSUED,
+            payload={
+                "intent_id": intent.intent_id,
+                "command_id": command.command_id,
+            },
+        )
         open_position = self._open_position_for(intent)
         result = self.oms.execute_command(
             command,
@@ -642,11 +709,15 @@ class ExecutionPipeline:
     def propose(self, intent: TradeIntent, *, trace_id: str | None = None) -> ProposalResult:
         protector_report = self.run_protector()
         context = self._context(intent)
+        self._spine_correlation_id = self._resolve_spine_correlation(intent, trace_id)
 
         if self.policy_spine_v1:
             pre_verdict, sizing, post_verdict, reasons = self._spine_pre_size_post(
                 intent, context
             )
+            self._last_risk_pre = pre_verdict
+            self._last_sizing = sizing
+            self._last_risk_post = post_verdict
             self.audit.log_proposal(
                 intent,
                 RiskCheckResult(
@@ -658,26 +729,26 @@ class ExecutionPipeline:
             )
 
             if not pre_verdict.passed:
-                build_policy_verdict(
+                verdict = build_policy_verdict(
                     intent.intent_id,
                     risk_pre=pre_verdict,
                     sizing=None,
                     risk_post=None,
                     approval_status="not_required",
                 )
-                self._spine_emit(EventType.POLICY_VERDICT_RECORDED)
+                self._record_spine_verdict(verdict)
                 return ProposalResult(
                     intent, None, False, reasons, message="风控预检未通过"
                 )
             if post_verdict is None or not post_verdict.passed:
-                build_policy_verdict(
+                verdict = build_policy_verdict(
                     intent.intent_id,
                     risk_pre=pre_verdict,
                     sizing=sizing,
                     risk_post=post_verdict,
                     approval_status="not_required",
                 )
-                self._spine_emit(EventType.POLICY_VERDICT_RECORDED)
+                self._record_spine_verdict(verdict)
                 return ProposalResult(
                     intent,
                     None,
@@ -728,6 +799,7 @@ class ExecutionPipeline:
         self.run_protector()
         approval = self.approval_manager.confirm(approval_id)
         intent = approval.intent
+        self._spine_correlation_id = self._resolve_spine_correlation(intent, trace_id)
         context = self._context(intent)
         confirm_price = None
         if not self._uses_freqtrade_bridge():
@@ -738,20 +810,30 @@ class ExecutionPipeline:
             pre_verdict, sizing, post_verdict, reasons = self._spine_pre_size_post(
                 intent, context, confirm_price=confirm_price
             )
+            self._last_risk_pre = pre_verdict
+            self._last_sizing = sizing
+            self._last_risk_post = post_verdict
             if not pre_verdict.passed or post_verdict is None or not post_verdict.passed:
-                build_policy_verdict(
+                verdict = build_policy_verdict(
                     intent.intent_id,
                     risk_pre=pre_verdict,
                     sizing=sizing,
                     risk_post=post_verdict,
                     approval_status="confirmed",
                 )
-                self._spine_emit(EventType.POLICY_VERDICT_RECORDED)
+                self._record_spine_verdict(verdict)
                 return OrderResult(
                     success=False,
                     message="; ".join(reasons) if reasons else "策略序风控未通过",
                 )
-            self._spine_emit(EventType.APPROVAL_APPROVED)
+            self._spine_emit(
+                EventType.APPROVAL_APPROVED,
+                payload={
+                    "intent_id": intent.intent_id,
+                    "approval_id": approval_id,
+                    "approval_status": "confirmed",
+                },
+            )
             return self._execute_via_policy_spine(
                 intent,
                 context,
@@ -773,7 +855,26 @@ class ExecutionPipeline:
         )
 
     def reject(self, approval_id: str, reason: str = "用户拒绝", *, trace_id: str | None = None) -> None:
-        self.approval_manager.reject(approval_id)
+        approval = self.approval_manager.reject(approval_id)
+        intent = approval.intent
+        self._spine_correlation_id = self._resolve_spine_correlation(intent, trace_id)
         if self.policy_spine_v1:
-            self._spine_emit(EventType.APPROVAL_DENIED)
+            self._spine_emit(
+                EventType.APPROVAL_DENIED,
+                payload={
+                    "intent_id": intent.intent_id,
+                    "approval_id": approval_id,
+                    "approval_status": "rejected",
+                    "reason": reason,
+                },
+            )
+            if self._last_risk_pre is not None:
+                verdict = build_policy_verdict(
+                    intent.intent_id,
+                    risk_pre=self._last_risk_pre,
+                    sizing=self._last_sizing,
+                    risk_post=self._last_risk_post,
+                    approval_status="rejected",
+                )
+                self._record_spine_verdict(verdict)
         self.audit.log_rejection(approval_id, reason, trace_id=trace_id)

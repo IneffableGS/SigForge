@@ -66,6 +66,7 @@ pythonpath = ["src"]
 asyncio_mode = "auto"
 markers = [
     "timesfm_integration: loads real TimesFM checkpoint (memory-heavy)",
+    "m1_m5_integration: M1–M5 Integration Validation suite (Paper/Test; ≠ live ready)",
 ]
 
 # Dead-code: `vulture src/ tests/ freqtrade/ vulture_whitelist.py` (allowlist);

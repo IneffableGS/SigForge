@@ -331,17 +331,23 @@ def build_testnet_app(
             live_trading=False,
             data_dir=data_dir,
         )
-        intent_handler = ExecutionIntentHandler(
-            pipeline,
-            event_envelope_v2=settings.event.event_envelope_v2,
-        )
-        intent_handler.register(bus)
 
     signal_store = SignalStore(data_dir / "sigforge_signals.db")
     forecast_store = ForecastStore(data_dir / "sigforge_forecasts.db")
     evaluation_ledger = EvaluationLedger(data_dir / "sigforge_evaluation.db")
     decision_ledger = DecisionLedger(data_dir / "sigforge_decision_ledger.db")
-    _wire_ledger_projector(bus, decision_ledger, settings)
+    projector = _wire_ledger_projector(bus, decision_ledger, settings)
+    if pipeline is not None and projector is not None:
+        pipeline.ledger_projector = projector
+    if pipeline is not None:
+        intent_handler = ExecutionIntentHandler(
+            pipeline,
+            event_envelope_v2=settings.event.event_envelope_v2,
+            production_event_wiring_v1=settings.event.production_event_wiring_v1,
+            decision_ledger=decision_ledger,
+            event_store=event_store,
+        )
+        intent_handler.register(bus)
     _apply_forecast_weights(forecast_engine, forecast_store)
 
     return SigForgeApp(
@@ -431,17 +437,23 @@ def build_live_app(
             live_trading=True,
             data_dir=data_dir,
         )
-        intent_handler = ExecutionIntentHandler(
-            pipeline,
-            event_envelope_v2=settings.event.event_envelope_v2,
-        )
-        intent_handler.register(bus)
 
     signal_store = SignalStore(data_dir / "sigforge_signals.db")
     forecast_store = ForecastStore(data_dir / "sigforge_forecasts.db")
     evaluation_ledger = EvaluationLedger(data_dir / "sigforge_evaluation.db")
     decision_ledger = DecisionLedger(data_dir / "sigforge_decision_ledger.db")
-    _wire_ledger_projector(bus, decision_ledger, settings)
+    projector = _wire_ledger_projector(bus, decision_ledger, settings)
+    if pipeline is not None and projector is not None:
+        pipeline.ledger_projector = projector
+    if pipeline is not None:
+        intent_handler = ExecutionIntentHandler(
+            pipeline,
+            event_envelope_v2=settings.event.event_envelope_v2,
+            production_event_wiring_v1=settings.event.production_event_wiring_v1,
+            decision_ledger=decision_ledger,
+            event_store=event_store,
+        )
+        intent_handler.register(bus)
     _apply_forecast_weights(forecast_engine, forecast_store)
 
     return SigForgeApp(
@@ -684,7 +696,7 @@ def build_paper_app(
     forecast_store = ForecastStore(data_dir / "sigforge_forecasts.db")
     evaluation_ledger = EvaluationLedger(data_dir / "sigforge_evaluation.db")
     decision_ledger = DecisionLedger(data_dir / "sigforge_decision_ledger.db")
-    _wire_ledger_projector(bus, decision_ledger, settings)
+    projector = _wire_ledger_projector(bus, decision_ledger, settings)
     forecast_engine, research_engine, decision, evolution, memory, metrics = _build_cognitive_stack(
         bus, config_dir, memory=memory, settings=settings, data_dir=data_dir, hub=hub
     )
@@ -709,9 +721,14 @@ def build_paper_app(
             data_dir=data_dir,
             evaluation_ledger=evaluation_ledger,
         )
+        if projector is not None:
+            pipeline.ledger_projector = projector
         intent_handler = ExecutionIntentHandler(
             pipeline,
             event_envelope_v2=settings.event.event_envelope_v2,
+            production_event_wiring_v1=settings.event.production_event_wiring_v1,
+            decision_ledger=decision_ledger,
+            event_store=event_store,
         )
         intent_handler.register(bus)
 
@@ -829,8 +846,7 @@ class AnalyzeService:
         data_gate=None,
     ) -> tuple[str | None, str | None]:
         from sigforge.application.data_gate import should_block_open_for_data_gate
-        from sigforge.core.events.base import Event
-        from sigforge.core.events.catalog import EventType
+        from sigforge.application.trade_intent_publish import ensure_trade_intent_published
 
         gate_result, block_reason = self._ops_gate_soft_block(intent)
         if block_reason:
@@ -871,25 +887,19 @@ class AnalyzeService:
                 )
             return "data_gate_block", dg_reason
 
-        payload = intent.model_dump(mode="json")
-        await self._app.bus.publish(
-            Event(
-                event_type=EventType.TRADE_INTENT,
-                trace_id=trace_id,
-                source="layer4_decision.supervisor",
-                payload=payload,
-            )
+        pew_v1 = bool(
+            self._app.settings and self._app.settings.event.production_event_wiring_v1
         )
-        if self._app.settings and self._app.settings.event.event_envelope_v2:
-            # Dual-publish past-tense spine; legacy TRADE_INTENT subscribers keep working.
-            await self._app.bus.publish(
-                Event(
-                    event_type=EventType.TRADE_INTENT_SUBMITTED,
-                    trace_id=trace_id,
-                    source="layer4_decision.supervisor",
-                    payload=payload,
-                )
-            )
+        await ensure_trade_intent_published(
+            self._app.bus,
+            intent,
+            trace_id=trace_id,
+            event_envelope_v2=bool(
+                self._app.settings and self._app.settings.event.event_envelope_v2
+            ),
+            decision_ledger=self._app.decision_ledger if pew_v1 else None,
+            event_store=self._app.event_store if pew_v1 else None,
+        )
         return None, None
 
     async def analyze(

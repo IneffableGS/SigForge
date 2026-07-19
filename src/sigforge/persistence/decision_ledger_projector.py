@@ -43,7 +43,8 @@ class DecisionLedgerProjector:
     def __init__(self, ledger: DecisionLedger) -> None:
         self._ledger = ledger
 
-    async def project(self, event: EventEnvelope) -> ProjectResult:
+    def project_sync(self, event: EventEnvelope) -> ProjectResult:
+        """Synchronous project path for sync callers (e.g. ExecutionPipeline)."""
         stage = _STAGE_BY_EVENT_TYPE.get(event.event_type)
         if stage is None:
             return ProjectResult(status="skipped")
@@ -54,7 +55,7 @@ class DecisionLedgerProjector:
         if self._ledger.has_stage(event.correlation_id, stage):
             return ProjectResult(status="skipped")
 
-        ref_id = _extract_ref_id(event.payload)
+        ref_id = _extract_ref_id(event.payload, stage=stage)
         try:
             self._ledger.append(
                 correlation_id=event.correlation_id,
@@ -67,9 +68,35 @@ class DecisionLedgerProjector:
             return ProjectResult(status="skipped")
         return ProjectResult(status="applied")
 
+    async def project(self, event: EventEnvelope) -> ProjectResult:
+        return self.project_sync(event)
 
-def _extract_ref_id(payload: dict[str, Any]) -> str | None:
-    for key in ("ref_id", "intent_id", "prediction_id", "outcome_id", "order_id"):
+
+# Stage-aware primary keys for audit display (Obs-L1 / WP-H2).
+# Explicit ref_id in payload still wins within each stage's key list.
+_REF_KEYS_BY_STAGE: dict[str, tuple[str, ...]] = {
+    "ORDER_COMMAND": ("ref_id", "command_id"),
+    "POLICY_VERDICT": ("ref_id", "verdict_id"),
+    "TRADE_INTENT": ("ref_id", "intent_id"),
+    "OUTCOME": ("ref_id", "outcome_id", "order_id"),
+    "PREDICTION": ("ref_id", "prediction_id"),
+}
+
+_FALLBACK_REF_KEYS: tuple[str, ...] = (
+    "ref_id",
+    "intent_id",
+    "prediction_id",
+    "outcome_id",
+    "order_id",
+    "command_id",
+    "verdict_id",
+)
+
+
+def _extract_ref_id(payload: dict[str, Any], *, stage: str) -> str | None:
+    """Resolve ledger ref_id with stage-aware preference (no new Contract fields)."""
+    keys = _REF_KEYS_BY_STAGE.get(stage, _FALLBACK_REF_KEYS)
+    for key in keys:
         value = payload.get(key)
         if isinstance(value, str) and value:
             return value

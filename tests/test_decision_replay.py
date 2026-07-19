@@ -118,3 +118,46 @@ def test_replay_narrative_not_simulation_type():
     assert not hasattr(ReplayNarrative, "ohlcv")
     assert ReplayNarrative.model_fields["is_decision"].default is False
     assert ReplayNarrative.model_fields["produces_facts"].default is False
+
+
+@pytest.mark.asyncio
+async def test_order_command_issued_counts_toward_spine_coverage(tmp_path):
+    """WP-H1 / Obs-R2: existing EventType.ORDER_COMMAND_ISSUED maps to order_command."""
+    store = SQLiteEventStore(tmp_path / "e.db")
+    await store.append(
+        EventEnvelope(
+            event_id="e-intent",
+            event_type=EventType.TRADE_INTENT.value,
+            correlation_id="corr-h1",
+            producer="test",
+            schema_version="1",
+            payload={"intent_id": "i-h1"},
+        )
+    )
+    await store.append(
+        EventEnvelope(
+            event_id="e-cmd",
+            event_type=EventType.ORDER_COMMAND_ISSUED.value,
+            correlation_id="corr-h1",
+            producer="layer5_execution.pipeline",
+            schema_version="1",
+            payload={"intent_id": "i-h1", "command_id": "cmd-h1"},
+        )
+    )
+    await store.append(
+        EventEnvelope(
+            event_id="e-out",
+            event_type=EventType.OUTCOME.value,
+            correlation_id="corr-h1",
+            producer="test",
+            schema_version="1",
+            payload={"success": True},
+        )
+    )
+    engine = ReplayEngine(store)
+    narrative = await engine.replay(ReplayRequest(correlation_id="corr-h1"))
+    assert narrative.spine_coverage.get("trade_intent") is True
+    assert narrative.spine_coverage.get("order_command") is True
+    assert narrative.spine_coverage.get("outcome") is True
+    assert not any(g.expected_spine_node == "order_command" for g in narrative.gaps)
+    assert any(s.event_type == EventType.ORDER_COMMAND_ISSUED.value for s in narrative.steps)
