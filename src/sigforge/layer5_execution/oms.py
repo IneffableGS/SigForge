@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from decimal import Decimal
+from enum import StrEnum
 from typing import TYPE_CHECKING
 
 from datetime import datetime
@@ -28,6 +29,42 @@ if TYPE_CHECKING:
 
 _MIN_SIZE_PCT = Decimal("0.01")
 _MAX_SIZE_PCT = Decimal("0.10")
+
+
+class ExchangeFailureKind(StrEnum):
+    """Venue failure classification for OMS state mapping (WP-08)."""
+
+    TIMEOUT = "timeout"
+    RATE_LIMIT = "rate_limit"
+    DISCONNECT = "disconnect"
+    HARD_REJECT = "hard_reject"
+
+
+_RETRYABLE_FAILURES = frozenset(
+    {
+        ExchangeFailureKind.TIMEOUT,
+        ExchangeFailureKind.RATE_LIMIT,
+        ExchangeFailureKind.DISCONNECT,
+    }
+)
+
+
+def classify_exchange_failure(exc: BaseException | str) -> ExchangeFailureKind:
+    """Map exception / message heuristics to ExchangeFailureKind."""
+    text = str(exc).lower()
+    name = type(exc).__name__.lower() if isinstance(exc, BaseException) else ""
+    if isinstance(exc, TimeoutError) or "timeout" in text or "timed out" in text:
+        return ExchangeFailureKind.TIMEOUT
+    if "429" in text or "rate limit" in text or "ratelimit" in text:
+        return ExchangeFailureKind.RATE_LIMIT
+    if (
+        isinstance(exc, ConnectionError)
+        or "disconnect" in text
+        or "connection" in text
+        or "connection" in name
+    ):
+        return ExchangeFailureKind.DISCONNECT
+    return ExchangeFailureKind.HARD_REJECT
 
 
 class OrderManagementSystem:
@@ -130,6 +167,52 @@ class OrderManagementSystem:
             client_order_id=row.get("client_order_id"),
         )
         return target
+
+    def apply_exchange_failure(
+        self,
+        order_id: str,
+        kind: ExchangeFailureKind,
+        *,
+        finalize: bool = False,
+    ) -> OrderStatus:
+        """Map exchange failure to OMS terminal/exception states (WP-08).
+
+        Retryable (timeout / rate-limit / disconnect): keep Submitted until
+        ``finalize=True`` then Failed. Hard reject → Rejected (or Failed from
+        PartialFilled, which cannot transition to Rejected).
+        """
+        if not self.oms_lifecycle_v0:
+            raise RuntimeError("apply_exchange_failure requires oms_lifecycle_v0")
+        if self.repository is None:
+            raise RuntimeError("OMS.apply_exchange_failure requires repository")
+        row = self.repository.get_order(order_id)
+        if row is None:
+            raise ValueError(f"unknown order_id={order_id!r}")
+        current = OrderStatus(row["status"])
+
+        if kind in _RETRYABLE_FAILURES:
+            if current == OrderStatus.SUBMITTED and not finalize:
+                return OrderStatus.SUBMITTED
+            target = OrderStatus.FAILED
+            if current == target:
+                return current
+            return self.transition_order(order_id, target)
+
+        # Hard reject
+        if current == OrderStatus.PARTIAL_FILLED:
+            target = OrderStatus.FAILED
+        elif current in {
+            OrderStatus.CREATED,
+            OrderStatus.PENDING_APPROVAL,
+            OrderStatus.ACCEPTED,
+            OrderStatus.SUBMITTED,
+        }:
+            target = OrderStatus.REJECTED
+        else:
+            target = OrderStatus.FAILED
+        if current == target:
+            return current
+        return self.transition_order(order_id, target)
 
     def execute_intent(
         self,

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from decimal import Decimal
+from typing import TYPE_CHECKING
 
 from sigforge.contracts.execution import RiskCheckResult, RiskContext
 from sigforge.contracts.execution_quote import ExecutionQuote
@@ -12,6 +13,9 @@ from sigforge.contracts.trading_context import TradingContext, TradingMode
 from sigforge.contracts.trading_state import TradingState
 from sigforge.layer5_execution.risk.engine import RiskEngine
 from sigforge.layer5_execution.risk.rules import evaluate_trading_state_rules
+
+if TYPE_CHECKING:
+    from sigforge.layer5_execution.recovery.position_sync import PositionSync
 
 _OPENS_NEW_RISK = (
     IntentType.OPEN_LONG,
@@ -32,10 +36,14 @@ class RiskGuard:
         *,
         kill_switch_v0: bool = False,
         execution_quote_v0: bool = False,
+        recovery_v0: bool = False,
+        position_sync: PositionSync | None = None,
     ) -> None:
         self._engine = engine
         self.kill_switch_v0 = bool(kill_switch_v0)
         self.execution_quote_v0 = bool(execution_quote_v0)
+        self.recovery_v0 = bool(recovery_v0)
+        self.position_sync = position_sync
 
     def pre(
         self,
@@ -47,6 +55,10 @@ class RiskGuard:
         kill_hits = self._kill_switch_hits(intent, trading_context)
         if kill_hits:
             return RiskCheckResult(passed=False, reasons=kill_hits, phase="pre")
+
+        sync_hits = self._position_sync_hits(intent, trading_context)
+        if sync_hits:
+            return RiskCheckResult(passed=False, reasons=sync_hits, phase="pre")
 
         ctx = self._overlay_trading_state(context, trading_context)
         if self.kill_switch_v0 and trading_context is not None:
@@ -71,6 +83,10 @@ class RiskGuard:
         kill_hits = self._kill_switch_hits(intent, trading_context)
         if kill_hits:
             return RiskCheckResult(passed=False, reasons=kill_hits, phase="post")
+
+        sync_hits = self._position_sync_hits(intent, trading_context)
+        if sync_hits:
+            return RiskCheckResult(passed=False, reasons=sync_hits, phase="post")
 
         quote_hits = self._quote_required_hits(
             trading_context=trading_context,
@@ -98,6 +114,23 @@ class RiskGuard:
         return self._engine.post_check(
             intent, ctx, confirm_price, sizing=sizing
         )
+
+    def _position_sync_hits(
+        self,
+        intent: TradeIntent,
+        trading_context: TradingContext | None,
+    ) -> list[str]:
+        """WP-08: block opens on testnet/live when PositionSync reports mismatch."""
+        if not self.recovery_v0 or self.position_sync is None:
+            return []
+        if not self.position_sync.opens_blocked:
+            return []
+        if trading_context is not None and trading_context.mode == TradingMode.PAPER:
+            return []
+        if intent.intent_type not in _OPENS_NEW_RISK:
+            return []
+        alert = self.position_sync.last_alert or "position sync mismatch"
+        return [f"[POSITION_SYNC] opens blocked: {alert}"]
 
     def _kill_switch_hits(
         self,

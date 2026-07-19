@@ -296,6 +296,22 @@ class Repository:
             return None
         return OrderStatus(row["status"])
 
+    def list_orders(
+        self,
+        *,
+        statuses: frozenset[OrderStatus] | set[OrderStatus] | list[OrderStatus] | None = None,
+    ) -> list[dict]:
+        """List OMS orders, optionally filtered by lifecycle status."""
+        with self._connect() as conn:
+            rows = conn.execute(
+                "SELECT * FROM oms_orders ORDER BY updated_at ASC"
+            ).fetchall()
+        out = [dict(row) for row in rows]
+        if statuses is None:
+            return out
+        allowed = {s.value if isinstance(s, OrderStatus) else str(s) for s in statuses}
+        return [r for r in out if r["status"] in allowed]
+
     def recompute_position(self, symbol: str) -> Position | None:
         """Project open position for ``symbol`` from immutable fill history."""
         fills = self.list_fills_for_symbol(symbol)
