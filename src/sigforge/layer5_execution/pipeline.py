@@ -16,8 +16,10 @@ from sigforge.contracts.execution import (
     RiskCheckResult,
     RiskContext,
 )
+from sigforge.contracts.execution_quote import ExecutionQuote
 from sigforge.contracts.intent import IntentType, TradeIntent
 from sigforge.contracts.policy import PolicyVerdict, PortfolioSizingResult, RiskVerdict
+from sigforge.contracts.trading_context import TradingContext
 from sigforge.contracts.trading_state import TradingState
 from sigforge.core.events.catalog import EventType
 from sigforge.core.events.envelope import EventEnvelope
@@ -30,11 +32,12 @@ from sigforge.layer5_execution.order_command_factory import (
     from_intent_and_partial,
     from_intent_and_policy,
 )
-from sigforge.layer5_execution.portfolio.engine import PortfolioEngine
+from sigforge.layer5_execution.portfolio.engine import PortfolioEngine, PositionSizer
 from sigforge.layer5_execution.position_ops import REDUCE_FRACTION
 from sigforge.layer5_execution.position_service import build_position_from_execution
 from sigforge.layer5_execution.protector import Protector
 from sigforge.layer5_execution.risk.engine import RiskEngine
+from sigforge.layer5_execution.risk.guard import RiskGuard
 from sigforge.layer5_execution.risk.limits import RiskLimits
 from sigforge.layer5_execution.approval_policy import requires_approval
 from sigforge.layer5_execution.store import ExecutionStore
@@ -82,10 +85,15 @@ class ExecutionPipeline:
         oms_lifecycle_v0: bool = False,
         fill_immutable_v0: bool = False,
         approval_expired_v0: bool = False,
+        risk_guard_v0: bool = False,
+        kill_switch_v0: bool = False,
+        execution_quote_v0: bool = False,
         mode: str = "paper",
         auto_close_reduce: bool = True,
         auto_confirm_modes: list[str] | None = None,
         ledger_projector: DecisionLedgerProjector | None = None,
+        trading_context: TradingContext | None = None,
+        execution_quote: ExecutionQuote | None = None,
     ) -> None:
         self.exchange = exchange
         self.repo = repository
@@ -104,9 +112,16 @@ class ExecutionPipeline:
         self.fill_immutable_v0 = bool(fill_immutable_v0)
         # WP-04: HITL matrix + expired terminal — default OFF (G01-B unchanged).
         self.approval_expired_v0 = bool(approval_expired_v0)
+        # WP-05: RiskGuard / PositionSizer / Kill Switch — default OFF (G01-B unchanged).
+        self.risk_guard_v0 = bool(risk_guard_v0)
+        self.kill_switch_v0 = bool(kill_switch_v0)
+        self.execution_quote_v0 = bool(execution_quote_v0)
         self.mode = mode or "paper"
         self.auto_close_reduce = bool(auto_close_reduce)
         self.auto_confirm_modes = auto_confirm_modes
+        # Light TradingContext / ExecutionQuote injection (ModeRuntime lands in WP-06).
+        self.trading_context = trading_context
+        self.execution_quote = execution_quote
         # Per-order fill sequence for unique fill_id under lifecycle/immutable flags.
         self._fill_seq_by_order: dict[str, int] = {}
         self.spine_events: list[str] = []
@@ -126,14 +141,25 @@ class ExecutionPipeline:
         self.whitelist_path = Path(whitelist_path) if whitelist_path else self.data_dir / "freqtrade_whitelist.json"
         self.evaluation_ledger = evaluation_ledger
         self.store = ExecutionStore(repository, approval_timeout_sec=limits.approval_timeout_sec)
+        # Kill / trading-state rules need use_trading_state when kill_switch_v0 ON.
+        use_trading_state = self.trading_state_v0 or self.kill_switch_v0
         self.risk_engine = RiskEngine(
             limits,
             live_capital_min=live_capital_min or Decimal("100"),
             live_capital_max=live_capital_max or Decimal("500"),
             use_split=self.risk_split_v0,
-            use_trading_state=self.trading_state_v0,
+            use_trading_state=use_trading_state,
+        )
+        self.risk_guard = RiskGuard(
+            self.risk_engine,
+            kill_switch_v0=self.kill_switch_v0,
+            execution_quote_v0=self.execution_quote_v0,
         )
         self.portfolio_engine = PortfolioEngine()
+        self.position_sizer = PositionSizer(
+            self.portfolio_engine,
+            execution_quote_v0=self.execution_quote_v0,
+        )
         self.oms = OrderManagementSystem(
             exchange,
             self.risk_engine,
@@ -762,10 +788,133 @@ class ExecutionPipeline:
             self._after_execution(intent, result, open_position, trace_id=trace_id)
         return result
 
+    def _guard_pre_size_post(
+        self,
+        intent: TradeIntent,
+        context: RiskContext,
+        *,
+        confirm_price: Decimal | None = None,
+        skip_size_post: bool = False,
+    ) -> tuple[RiskVerdict, PortfolioSizingResult | None, RiskVerdict | None, list[str]]:
+        """WP-05 spine stages: RiskGuard.pre → (Approval) → PositionSizer → RiskGuard.post."""
+        pre = self.risk_guard.pre(
+            intent, context, trading_context=self.trading_context
+        )
+        pre_verdict = to_risk_verdict(pre)
+        self._spine_emit(
+            EventType.RISK_PRE_PASSED if pre.passed else EventType.RISK_PRE_REJECTED,
+            payload={
+                "intent_id": intent.intent_id,
+                "passed": pre.passed,
+                "reason_codes": list(pre_verdict.reason_codes),
+            },
+        )
+        if not pre.passed:
+            return pre_verdict, None, None, pre.reasons
+        if skip_size_post:
+            return pre_verdict, None, None, []
+
+        sizing = self.position_sizer.size(
+            intent,
+            context,
+            pre=pre_verdict,
+            execution_quote=self.execution_quote,
+        )
+        self._spine_emit(
+            EventType.PORTFOLIO_SIZED,
+            payload={
+                "intent_id": intent.intent_id,
+                "quote_id": sizing.quote_id,
+            },
+        )
+
+        post = self.risk_guard.post(
+            intent,
+            context,
+            confirm_price,
+            sizing=sizing,
+            trading_context=self.trading_context,
+            execution_quote=self.execution_quote,
+        )
+        post_verdict = to_risk_verdict(post)
+        self._spine_emit(
+            EventType.RISK_POST_PASSED if post.passed else EventType.RISK_POST_REJECTED,
+            payload={
+                "intent_id": intent.intent_id,
+                "passed": post.passed,
+                "reason_codes": list(post_verdict.reason_codes),
+                "quote_id": sizing.quote_id,
+            },
+        )
+        if not post.passed:
+            return pre_verdict, sizing, post_verdict, post.reasons
+        return pre_verdict, sizing, post_verdict, []
+
     def propose(self, intent: TradeIntent, *, trace_id: str | None = None) -> ProposalResult:
         protector_report = self.run_protector()
         context = self._context(intent)
         self._spine_correlation_id = self._resolve_spine_correlation(intent, trace_id)
+
+        # WP-05: RiskGuard.pre → Approval → PositionSizer → RiskGuard.post
+        if self.risk_guard_v0:
+            pre_verdict, _, _, reasons = self._guard_pre_size_post(
+                intent, context, skip_size_post=True
+            )
+            self._last_risk_pre = pre_verdict
+            self._last_sizing = None
+            self._last_risk_post = None
+            self.audit.log_proposal(
+                intent,
+                RiskCheckResult(
+                    passed=pre_verdict.passed,
+                    reasons=list(reasons) if reasons else pre_verdict.reason_codes.copy(),
+                    phase="pre",
+                ),
+                trace_id=trace_id,
+            )
+            if not pre_verdict.passed:
+                return ProposalResult(
+                    intent, None, False, reasons, message="风控预检未通过"
+                )
+            if self._requires_approval(intent):
+                approval = self.approval_manager.create_pending(intent)
+                self.audit.log_pending(approval, trace_id=trace_id)
+                msg = "已创建待确认信号"
+                if protector_report.get("force_reduced") or protector_report.get(
+                    "closed_positions"
+                ):
+                    msg += "（Protector 已处理持仓保护）"
+                return ProposalResult(intent, approval, True, [], message=msg)
+
+            pre_verdict, sizing, post_verdict, reasons = self._guard_pre_size_post(
+                intent, context
+            )
+            self._last_risk_pre = pre_verdict
+            self._last_sizing = sizing
+            self._last_risk_post = post_verdict
+            if not pre_verdict.passed or post_verdict is None or not post_verdict.passed:
+                return ProposalResult(
+                    intent,
+                    None,
+                    False,
+                    reasons,
+                    message="风控未通过",
+                )
+            if self.policy_spine_v1:
+                result = self._execute_via_policy_spine(
+                    intent,
+                    context,
+                    risk_pre=pre_verdict,
+                    sizing=sizing,
+                    risk_post=post_verdict,
+                    approval_status="not_required",
+                    trace_id=trace_id,
+                )
+            else:
+                result = self._route_execution(intent, context, trace_id=trace_id)
+            return ProposalResult(
+                intent, None, True, [], auto_result=result, message=result.message
+            )
 
         if self.policy_spine_v1:
             pre_verdict, sizing, post_verdict, reasons = self._spine_pre_size_post(
@@ -862,6 +1011,47 @@ class ExecutionPipeline:
         confirm_price = None
         if not self._uses_freqtrade_bridge():
             confirm_price = self.exchange.fetch_ticker_price(intent.symbol)
+
+        # WP-05: after Approval — PositionSizer → RiskGuard.post (re-run pre for kill flip).
+        if self.risk_guard_v0:
+            pre_verdict, sizing, post_verdict, reasons = self._guard_pre_size_post(
+                intent, context, confirm_price=confirm_price
+            )
+            self._last_risk_pre = pre_verdict
+            self._last_sizing = sizing
+            self._last_risk_post = post_verdict
+            if not pre_verdict.passed or post_verdict is None or not post_verdict.passed:
+                return OrderResult(
+                    success=False,
+                    message="; ".join(reasons) if reasons else "风控未通过",
+                )
+            if self.policy_spine_v1:
+                self._spine_emit(
+                    EventType.APPROVAL_APPROVED,
+                    payload={
+                        "intent_id": intent.intent_id,
+                        "approval_id": approval_id,
+                        "approval_status": "confirmed",
+                    },
+                )
+                return self._execute_via_policy_spine(
+                    intent,
+                    context,
+                    risk_pre=pre_verdict,
+                    sizing=sizing,
+                    risk_post=post_verdict,
+                    approval_status="confirmed",
+                    trace_id=trace_id,
+                    approval_id=approval_id,
+                    confirm_price=confirm_price,
+                )
+            return self._route_execution(
+                intent,
+                context,
+                trace_id=trace_id,
+                approval_id=approval_id,
+                confirm_price=confirm_price,
+            )
 
         if self.policy_spine_v1:
             # Prefer Pre→Size→Post, then approval_approved, then PolicyVerdict→OrderCommand

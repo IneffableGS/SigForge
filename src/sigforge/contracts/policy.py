@@ -20,6 +20,8 @@ class PortfolioSizingResult(BaseModel):
     notional: Decimal | None = None
     leverage_cap: int | None = Field(default=None, ge=1)
     method: str
+    # WP-05: bound ExecutionQuote.quote_id for audit when execution_quote_v0 ON.
+    quote_id: str | None = None
 
 
 class PolicyVerdictPartial(BaseModel):

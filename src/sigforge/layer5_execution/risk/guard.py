@@ -1,0 +1,154 @@
+"""RiskGuard — qualification / veto facade (no sizing math)."""
+
+from __future__ import annotations
+
+from decimal import Decimal
+
+from sigforge.contracts.execution import RiskCheckResult, RiskContext
+from sigforge.contracts.execution_quote import ExecutionQuote
+from sigforge.contracts.intent import IntentType, TradeIntent
+from sigforge.contracts.policy import PortfolioSizingResult
+from sigforge.contracts.trading_context import TradingContext
+from sigforge.contracts.trading_state import TradingState
+from sigforge.layer5_execution.risk.engine import RiskEngine
+from sigforge.layer5_execution.risk.rules import evaluate_trading_state_rules
+
+_OPENS_NEW_RISK = (
+    IntentType.OPEN_LONG,
+    IntentType.OPEN_SHORT,
+    IntentType.ADD,
+    IntentType.REVERSE,
+)
+
+
+class RiskGuard:
+    """Hard qualification gate. AI/strategy cannot bypass. Does not size orders."""
+
+    def __init__(
+        self,
+        engine: RiskEngine,
+        *,
+        kill_switch_v0: bool = False,
+        execution_quote_v0: bool = False,
+    ) -> None:
+        self._engine = engine
+        self.kill_switch_v0 = bool(kill_switch_v0)
+        self.execution_quote_v0 = bool(execution_quote_v0)
+
+    def pre(
+        self,
+        intent: TradeIntent,
+        context: RiskContext,
+        *,
+        trading_context: TradingContext | None = None,
+    ) -> RiskCheckResult:
+        kill_hits = self._kill_switch_hits(intent, trading_context)
+        if kill_hits:
+            return RiskCheckResult(passed=False, reasons=kill_hits, phase="pre")
+
+        ctx = self._overlay_trading_state(context, trading_context)
+        if self.kill_switch_v0 and trading_context is not None:
+            # Reuse trading-state rule bodies (no duplication of narratives).
+            state_hits = evaluate_trading_state_rules(intent, ctx)
+            if state_hits:
+                reasons = [f"[{h.rule_id}] {h.narrative}" for h in state_hits]
+                return RiskCheckResult(passed=False, reasons=reasons, phase="pre")
+
+        return self._engine.pre_check(intent, ctx)
+
+    def post(
+        self,
+        intent: TradeIntent,
+        context: RiskContext,
+        confirm_price: Decimal | None = None,
+        *,
+        sizing: PortfolioSizingResult | None = None,
+        trading_context: TradingContext | None = None,
+        execution_quote: ExecutionQuote | None = None,
+    ) -> RiskCheckResult:
+        kill_hits = self._kill_switch_hits(intent, trading_context)
+        if kill_hits:
+            return RiskCheckResult(passed=False, reasons=kill_hits, phase="post")
+
+        quote_hits = self._quote_required_hits(
+            trading_context=trading_context,
+            execution_quote=execution_quote,
+            sizing=sizing,
+        )
+        if quote_hits:
+            return RiskCheckResult(passed=False, reasons=quote_hits, phase="post")
+
+        ctx = self._overlay_trading_state(context, trading_context)
+        if self.kill_switch_v0 and trading_context is not None:
+            state_hits = evaluate_trading_state_rules(intent, ctx)
+            if state_hits:
+                reasons = [f"[{h.rule_id}] {h.narrative}" for h in state_hits]
+                return RiskCheckResult(passed=False, reasons=reasons, phase="post")
+
+        return self._engine.post_check(
+            intent, ctx, confirm_price, sizing=sizing
+        )
+
+    def _kill_switch_hits(
+        self,
+        intent: TradeIntent,
+        trading_context: TradingContext | None,
+    ) -> list[str]:
+        if not self.kill_switch_v0 or trading_context is None:
+            return []
+        if not trading_context.kill_switch:
+            return []
+        if intent.intent_type not in _OPENS_NEW_RISK:
+            return []
+        return [
+            "[KILL_SWITCH] kill switch active: open / add / reverse intents rejected"
+        ]
+
+    def _overlay_trading_state(
+        self,
+        context: RiskContext,
+        trading_context: TradingContext | None,
+    ) -> RiskContext:
+        if not self.kill_switch_v0 or trading_context is None:
+            return context
+        state = (
+            TradingState.HALTED
+            if trading_context.kill_switch
+            else trading_context.trading_state
+        )
+        return context.model_copy(
+            update={
+                "trading_state": state,
+                # Prefer enum rules (opens-only) over legacy trading_halted (all intents).
+                "trading_halted": False,
+            }
+        )
+
+    def _quote_required_hits(
+        self,
+        *,
+        trading_context: TradingContext | None,
+        execution_quote: ExecutionQuote | None,
+        sizing: PortfolioSizingResult | None,
+    ) -> list[str]:
+        if not self.execution_quote_v0:
+            return []
+        if trading_context is None or not trading_context.allow_real_order:
+            return []
+        quote_id = execution_quote.quote_id if execution_quote is not None else None
+        if not quote_id:
+            return [
+                "[EXECUTION_QUOTE_REQUIRED] allow_real_order requires "
+                "ExecutionQuote.quote_id for RiskGuard.post"
+            ]
+        if sizing is not None and not sizing.quote_id:
+            return [
+                "[EXECUTION_QUOTE_REQUIRED] PositionSizer result missing quote_id "
+                "while allow_real_order is set"
+            ]
+        if sizing is not None and sizing.quote_id != quote_id:
+            return [
+                "[EXECUTION_QUOTE_MISMATCH] sizing.quote_id does not match "
+                "ExecutionQuote.quote_id"
+            ]
+        return []

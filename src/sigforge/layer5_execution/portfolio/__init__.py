@@ -1,3 +1,3 @@
-from sigforge.layer5_execution.portfolio.engine import PortfolioEngine
+from sigforge.layer5_execution.portfolio.engine import PortfolioEngine, PositionSizer
 
-__all__ = ["PortfolioEngine"]
+__all__ = ["PortfolioEngine", "PositionSizer"]
