@@ -5,7 +5,7 @@ Design: docs/superpowers/specs/2026-07-19-personal-live-trading-mvp-design.md
 Branch: feat/personal-live-trading-mvp
 Worktree: D:\SigForge\.worktrees\personal-live-trading-mvp
 Base: cd9b91a (G01-B freeze)
-HEAD: e47e889
+HEAD: e47e889 (feat tip; + sdd progress note commits after)
 
 ## Tasks
 - WP-00: complete (cd9b91a..ebbc06c)
@@ -23,8 +23,8 @@ HEAD: e47e889
 All WP task reviews: Spec ✅ · Quality Approved (after listed fix commits).
 
 ## Branch-review fixes (post WP-10)
-- Important 1: ModeRuntime promote/demote docs+CLI — Context/mode only; **not** Fake↔Binance hot-swap; real testnet/live via `build_*_app` / `--testnet`/`--live` (c8e7a84)
-- Important 2: when `execution_quote_v0` ON + `allow_real_order`, confirm path binds `fetch_execution_quote` before size/post; stale/venue mismatch hard-reject; flag OFF unchanged (feat commit)
+- Important 1: ModeRuntime promote/demote docs+CLI — Context/mode only; **not** Fake↔Binance hot-swap; real testnet/live via `build_*_app` / `--testnet`/`--live` (`c8e7a84`)
+- Important 2: when `execution_quote_v0` ON + `allow_real_order`, confirm path binds `fetch_execution_quote` before size/post; stale/venue mismatch hard-reject; flag OFF unchanged (`e47e889`)
 
 ## Global Constraints (held)
 - Single spine; flags default OFF; G01-B/PEW T0 every WP
