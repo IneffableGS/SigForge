@@ -150,6 +150,46 @@ def test_lifecycle_on_after_real_fill_uses_projection_not_ad_hoc_only(tmp_path) 
     assert again.entry_price == pos.entry_price
 
 
+def test_partial_fills_same_order_id_two_rows_under_immutable_flag(tmp_path) -> None:
+    """Under fill_immutable_v0, same order_id partial fills must not collide on fill_id."""
+    pipe, _ex, repo, _bridge = _pipeline(
+        tmp_path, oms_lifecycle_v0=True, fill_immutable_v0=True
+    )
+    intent = _intent()
+    first = OrderResult(
+        success=True,
+        order_id="ord-partial-1",
+        client_order_id=intent.intent_id,
+        message="partial fill 1",
+        fill_price=Decimal("100"),
+        amount=Decimal("0.10"),
+    )
+    second = OrderResult(
+        success=True,
+        order_id="ord-partial-1",
+        client_order_id=intent.intent_id,
+        message="partial fill 2",
+        fill_price=Decimal("110"),
+        amount=Decimal("0.05"),
+    )
+    pipe._after_execution(intent, first, None, trace_id="tr-pf-1")
+    pipe._after_execution(intent, second, None, trace_id="tr-pf-2")
+
+    fills = repo.list_fills()
+    assert len(fills) == 2
+    fill_ids = {f["fill_id"] for f in fills}
+    assert len(fill_ids) == 2
+    assert all(fid.startswith("ord-partial-1:") for fid in fill_ids)
+
+    pos = repo.get_open_position_for_symbol(intent.symbol)
+    assert pos is not None
+    assert pos.size == Decimal("0.15")
+    # VWAP: (0.10*100 + 0.05*110) / 0.15
+    assert pos.entry_price == (Decimal("100") * Decimal("0.10") + Decimal("110") * Decimal("0.05")) / Decimal(
+        "0.15"
+    )
+
+
 def test_oms_truth_strict_still_rejects_adapter_as_filled(tmp_path) -> None:
     pipe, _ex, repo, _bridge = _pipeline(
         tmp_path, oms_lifecycle_v0=True, oms_truth_strict=True

@@ -98,6 +98,8 @@ class ExecutionPipeline:
         # WP-03: OMS lifecycle + immutable fills — default OFF (G01-B unchanged).
         self.oms_lifecycle_v0 = bool(oms_lifecycle_v0)
         self.fill_immutable_v0 = bool(fill_immutable_v0)
+        # Per-order fill sequence for unique fill_id under lifecycle/immutable flags.
+        self._fill_seq_by_order: dict[str, int] = {}
         self.spine_events: list[str] = []
         # Optional: project spine EventTypes into DecisionLedger (existing projector).
         self.ledger_projector = ledger_projector
@@ -564,7 +566,7 @@ class ExecutionPipeline:
             else:
                 realized = (open_position.entry_price - result.fill_price) * qty
 
-        fill_id = result.order_id or result.client_order_id or f"fill-{intent.intent_id}"
+        fill_id = self._allocate_fill_id(intent, result)
         self._mirror_paper_fill_to_bridge(
             intent,
             result,
@@ -582,6 +584,22 @@ class ExecutionPipeline:
             trace_id=trace_id,
             realized_pnl=realized,
         )
+
+    def _allocate_fill_id(self, intent: TradeIntent, result: OrderResult) -> str:
+        """Stable fill_id: legacy order_id when flags OFF; per-fill unique when ON."""
+        if result.trade_id:
+            return str(result.trade_id)
+        legacy = result.order_id or result.client_order_id or f"fill-{intent.intent_id}"
+        if not (self.fill_immutable_v0 or self.oms_lifecycle_v0):
+            return str(legacy)
+        order_key = result.order_id or result.client_order_id or intent.intent_id
+        seq = self._next_fill_seq(str(order_key))
+        return f"{order_key}:{seq}"
+
+    def _next_fill_seq(self, order_key: str) -> int:
+        n = self._fill_seq_by_order.get(order_key, 0) + 1
+        self._fill_seq_by_order[order_key] = n
+        return n
 
     def _resolve_spine_correlation(
         self, intent: TradeIntent | None, trace_id: str | None

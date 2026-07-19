@@ -39,6 +39,7 @@ class OrderResult(BaseModel):
     success: bool
     order_id: str | None = None
     client_order_id: str | None = None
+    trade_id: str | None = None
     message: str = ""
     fill_price: Decimal | None = None
     amount: Decimal | None = None
