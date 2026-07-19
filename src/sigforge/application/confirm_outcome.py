@@ -47,6 +47,11 @@ async def confirm_and_ensure_outcome(
 
     corr = trace_id or getattr(intent, "correlation_id", None) or approval_id
     settings = app.settings
+    lifecycle_on = bool(
+        settings
+        and getattr(settings, "execution", None)
+        and settings.execution.outcome_lifecycle_v0
+    )
     await ensure_outcome_published(
         app.bus,
         corr,
@@ -56,5 +61,6 @@ async def confirm_and_ensure_outcome(
         event_envelope_v2=bool(settings and settings.event.event_envelope_v2),
         decision_ledger=getattr(app, "decision_ledger", None),
         event_store=getattr(app, "event_store", None),
+        outcome_lifecycle_v0=lifecycle_on,
     )
     return order

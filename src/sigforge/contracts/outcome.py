@@ -4,9 +4,20 @@ from decimal import Decimal
 
 from pydantic import BaseModel
 
+from sigforge.contracts.outcome_lifecycle import (
+    OutcomeLifecycleState,
+    can_transition,
+)
+
+__all__ = [
+    "Outcome",
+    "OutcomeLifecycleState",
+    "can_transition",
+]
+
 
 class Outcome(BaseModel):
-    """多维结果合同。状态机 M1 不做。"""
+    """多维结果合同。审计生命周期见 OutcomeLifecycleState（flag 门控）。"""
 
     outcome_id: str
     correlation_id: str | None = None
@@ -22,3 +33,4 @@ class Outcome(BaseModel):
     alpha_quality: float | None = None
     risk_decision_quality: float | None = None
     execution_quality: float | None = None
+    lifecycle: OutcomeLifecycleState | None = None

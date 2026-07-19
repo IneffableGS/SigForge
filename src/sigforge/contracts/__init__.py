@@ -16,7 +16,7 @@ from sigforge.contracts.trading_context import (
 from sigforge.contracts.intent import EntrySpec, ExitSpec, IntentType, TradeIntent
 from sigforge.contracts.intent_source import IntentSource
 from sigforge.contracts.order_command import OrderCommand
-from sigforge.contracts.outcome import Outcome
+from sigforge.contracts.outcome import Outcome, OutcomeLifecycleState, can_transition
 from sigforge.contracts.policy import (
     PolicyVerdict,
     PolicyVerdictPartial,
@@ -43,7 +43,9 @@ __all__ = [
     "OrderCommand",
     "OrderResult",
     "Outcome",
+    "OutcomeLifecycleState",
     "PendingApproval",
+    "can_transition",
     "PolicyVerdict",
     "PolicyVerdictPartial",
     "PortfolioSizingResult",
