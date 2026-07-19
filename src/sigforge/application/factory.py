@@ -248,6 +248,7 @@ def _build_execution_pipeline(
         risk_guard_v0=settings.execution.risk_guard_v0,
         kill_switch_v0=settings.execution.kill_switch_v0,
         execution_quote_v0=settings.execution.execution_quote_v0,
+        execution_quote_max_age_ms=settings.execution.execution_quote_max_age_ms,
         mode=mode,
         auto_close_reduce=settings.execution.auto_close_reduce,
         auto_confirm_modes=list(settings.execution.auto_confirm_modes),

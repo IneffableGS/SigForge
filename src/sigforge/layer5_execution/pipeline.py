@@ -26,6 +26,10 @@ from sigforge.core.events.envelope import EventEnvelope
 from sigforge.layer5_execution.approval import ApprovalManager
 from sigforge.layer5_execution.bridge.store import SignalBridge
 from sigforge.layer5_execution.exchange.base import ExchangeClient
+from sigforge.layer5_execution.exchange.execution_quotes import (
+    DEFAULT_EXECUTION_QUOTE_MAX_AGE_MS,
+    fetch_execution_quote,
+)
 from sigforge.layer5_execution.fallback.controller import FallbackDecision, NativeFallbackController
 from sigforge.layer5_execution.oms import OrderManagementSystem
 from sigforge.layer5_execution.order_command_factory import (
@@ -88,6 +92,7 @@ class ExecutionPipeline:
         risk_guard_v0: bool = False,
         kill_switch_v0: bool = False,
         execution_quote_v0: bool = False,
+        execution_quote_max_age_ms: int = DEFAULT_EXECUTION_QUOTE_MAX_AGE_MS,
         mode: str = "paper",
         auto_close_reduce: bool = True,
         auto_confirm_modes: list[str] | None = None,
@@ -116,6 +121,7 @@ class ExecutionPipeline:
         self.risk_guard_v0 = bool(risk_guard_v0)
         self.kill_switch_v0 = bool(kill_switch_v0)
         self.execution_quote_v0 = bool(execution_quote_v0)
+        self.execution_quote_max_age_ms = int(execution_quote_max_age_ms)
         self.mode = mode or "paper"
         self.auto_close_reduce = bool(auto_close_reduce)
         self.auto_confirm_modes = auto_confirm_modes
@@ -788,6 +794,24 @@ class ExecutionPipeline:
             self._after_execution(intent, result, open_position, trace_id=trace_id)
         return result
 
+    def _ensure_execution_quote(self, intent: TradeIntent) -> None:
+        """Fetch+bind ExecutionQuote for allow_real_order paths when flag ON.
+
+        Flag OFF / paper (no allow_real_order): leave ``execution_quote`` unchanged
+        so G01-B behavior is preserved.
+        """
+        if not self.execution_quote_v0:
+            return
+        ctx = self.trading_context
+        if ctx is None or not ctx.allow_real_order:
+            return
+        self.execution_quote = fetch_execution_quote(
+            self.exchange,
+            symbol=intent.symbol,
+            venue=ctx.venue,
+            max_age_ms=self.execution_quote_max_age_ms,
+        )
+
     def _guard_pre_size_post(
         self,
         intent: TradeIntent,
@@ -813,6 +837,8 @@ class ExecutionPipeline:
             return pre_verdict, None, None, pre.reasons
         if skip_size_post:
             return pre_verdict, None, None, []
+
+        self._ensure_execution_quote(intent)
 
         sizing = self.position_sizer.size(
             intent,

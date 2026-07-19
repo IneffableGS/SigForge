@@ -96,6 +96,13 @@ class RiskGuard:
         if quote_hits:
             return RiskCheckResult(passed=False, reasons=quote_hits, phase="post")
 
+        venue_hits = self._venue_mismatch_hits(
+            trading_context=trading_context,
+            execution_quote=execution_quote,
+        )
+        if venue_hits:
+            return RiskCheckResult(passed=False, reasons=venue_hits, phase="post")
+
         stale_hits = self._stale_quote_hits(
             intent,
             trading_context=trading_context,
@@ -200,6 +207,26 @@ class RiskGuard:
                 "ExecutionQuote.quote_id"
             ]
         return []
+
+    def _venue_mismatch_hits(
+        self,
+        *,
+        trading_context: TradingContext | None,
+        execution_quote: ExecutionQuote | None,
+    ) -> list[str]:
+        if not self.execution_quote_v0:
+            return []
+        if trading_context is None or execution_quote is None:
+            return []
+        if not trading_context.allow_real_order:
+            return []
+        if execution_quote.venue == trading_context.venue:
+            return []
+        return [
+            "[EXECUTION_QUOTE_VENUE_MISMATCH] ExecutionQuote.venue "
+            f"{execution_quote.venue!r} != TradingContext.venue "
+            f"{trading_context.venue!r}"
+        ]
 
     def _stale_quote_hits(
         self,
