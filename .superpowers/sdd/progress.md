@@ -5,11 +5,11 @@ Design: docs/superpowers/specs/2026-07-20-native-shadow-testnet-live-design.md
 Branch: feat/native-shadow-testnet-live
 Worktree: D:\SigForge\.worktrees\native-shadow-testnet-live
 Base: b6df294
-HEAD: (see git log)
+HEAD: 1d5d7f8
 
 ## Tasks
 - WP-A: complete (A1..A4) — Dry Run mode, factory, submit guard, CLI
-- WP-B: pending — Native alpha projection + Sample Quality
+- WP-B: in progress — B1/B2 done; B3/B4 pending
 - WP-C: pending — Emergency + phased ops_gate + capital limits
 - WP-D: pending — Runbook + Checklist + P0 demotion
 
@@ -17,7 +17,11 @@ HEAD: (see git log)
 - A1: 4f6303e TradingMode.DRY_RUN + validator
 - A2: 614fa7b build_dry_run_app
 - A3: 1270d97 pipeline dry_run submit deny
-- A4: (latest) CLI --shadow-dry-run
+- A4: 1f6eb16 CLI --shadow-dry-run
+
+## WP-B commits
+- B1: a763d3b FT fill-ingest → ft_shadow_alpha (not live_alpha)
+- B2: 1d5d7f8 Native OMS fill → live_alpha projection (flag-gated)
 
 ## Global Constraints (held)
 - Single spine; flags default OFF; G01-B/PEW T0
