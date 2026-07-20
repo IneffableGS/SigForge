@@ -1,17 +1,19 @@
 # Native Shadow / Testnet / Small-Capital Live — Design
 
-> **Status:** Accepted (design freeze)  
+> **Status:** Accepted (Design Freeze + Ops Safety Review patches)  
 > **Date:** 2026-07-20  
-> **Approach:** 方案 2 — 脊柱小硬化 + 运营包  
+> **Approach:** 方案 2 — 脊柱小硬化 + 运营包（Spine Hardening + Ops Package）  
 > **Depends on:** [`2026-07-19-personal-live-trading-mvp-design.md`](./2026-07-19-personal-live-trading-mvp-design.md)（WP-00…WP-10 Complete）  
-> **Runbook (ops):** `docs/ops/native-shadow-testnet-live-runbook.md`（实现阶段创建；本文件为设计源）  
-> **Checklist (ops):** `docs/implementation/Native_Soak_WP_Checklist.md`（实现阶段创建）
+> **Plan:** [`docs/superpowers/plans/2026-07-20-native-shadow-testnet-live.md`](../plans/2026-07-20-native-shadow-testnet-live.md)  
+> **Runbook (ops):** `docs/ops/native-shadow-testnet-live-runbook.md`（WP-D 创建）  
+> **Checklist (ops):** `docs/implementation/Native_Soak_WP_Checklist.md`（WP-D 创建）
 
 ### Non-claim
 
 本文**不**宣称：production live readiness、PnL / 收益正确性、OKX 执行就绪、Freqtrade 作为升档主路径。  
 Human HITL（testnet/live 开仓类）为**运营要求**，不是自动化 Golden。  
-gap / decay / excess_alpha 首版为**观察指标**，不是 Live 硬门。
+gap / decay / excess_alpha 首版为**观察指标**，不是 Live 硬门。  
+`valid_ratio` 告警不是 No-Go 条件。
 
 ---
 
@@ -24,10 +26,10 @@ gap / decay / excess_alpha 首版为**观察指标**，不是 Live 硬门。
 | Freqtrade | 可选 Analytics Shadow；不在升档梯子；不共享 testnet/live 交易 key；不参与 Go/No-Go |
 | Shadow | **Native Dry Run**（非 FT 旁路） |
 | 升档梯子 | paper → Native Dry Run → Binance Testnet soak → Small Capital Live（≤200 USDT） |
-| Soak | Dry Run ≥3–5 天；Testnet ≥14 天 + ≥50 笔 Native Outcome 样本 |
-| Go/No-Go | 分阶段：Phase1 运营硬门；Phase2 样本+soak+资本硬门；gap/decay/excess 参考 |
+| Soak | Dry Run ≥3–5 天；Testnet ≥14 天 + ≥50 **valid** Native Outcome 样本 |
+| Go/No-Go | P0 Emergency 横切；Phase1 运营硬门；Phase2 样本+资本+Checklist；gap/decay/excess 观察；`valid_ratio` Warning |
 | 部署 | 本机 Dry Run + 短 Testnet → VPS 做 14 天 soak 与 Live |
-| 实现策略 | 方案 2（最小代码硬化 + 运营包）；不做常驻 Runner / 大 Dashboard |
+| 实现策略 | 方案 2；不做常驻 Runner / 大 Dashboard / 新 Risk Engine / Phase3 |
 
 ---
 
@@ -35,40 +37,27 @@ gap / decay / excess_alpha 首版为**观察指标**，不是 Live 硬门。
 
 ### 1.1 目标
 
-在 Live MVP 架构已 Accepted 的前提下，交付可运营的升档闭环：
-
 1. **Dry Run 显式能力** — 进程级 Native Shadow，禁 venue 真单  
-2. **Native Outcome→alpha** — 升档样本唯一来自 Native OMS 闭环  
-3. **分阶段 ops_gate** — Phase1 / Phase2 硬门分离  
-4. **Native Runbook** — 唯一升档运营手册（本机→VPS）
+2. **Native Outcome→alpha** — 升档样本唯一来自 Native OMS 闭环；Sample Quality 过滤计数  
+3. **分阶段 ops_gate + P0 Emergency** — Emergency 覆盖 Phase1/2；Phase1/2 硬门分离  
+4. **Native Runbook + Promotion Checklist** — 唯一升档运营手册（本机→VPS）
 
 ### 1.2 硬约束（执行真相）
 
-1. **Native OMS 为唯一执行事实源**  
-   Intent、Order、Fill、Position、Outcome 均以 Native 链路为准。  
-   Freqtrade **不进入执行路径**，**不拥有**成交事实写入权。
-
-2. **成交事实**  
-   testnet / live 成交只能来自 `OMS.record_fill()`。  
-   Adapter ACK ≠ Filled。
-
-3. **AI / Strategy 边界**  
-   只提出 TradeIntent；不可绕过 RiskGuard / ApprovalPolicy。
-
-4. **小步可回滚**  
-   Flag 默认纪律保持；降档不删除 EventStore / Ledger / OMS 历史事实。  
-   不引入第二执行引擎；不建设常驻 Runner 平台与大型 Dashboard。
-
-5. **G01-B**  
-   Paper Production Event Golden 不可回归；不把 Golden 绑成 live 路径。
+1. **Native OMS 为唯一执行事实源** — Intent/Order/Fill/Position/Outcome 以 Native 为准；FT 无成交写入权。  
+2. **成交事实** — testnet/live 仅 `OMS.record_fill()`；ACK ≠ Filled。  
+3. **AI / Strategy** — 只提 TradeIntent；不可绕过 RiskGuard / ApprovalPolicy。  
+4. **小步可回滚** — Flag 默认 OFF；降档不删账本事实；不引入第二执行引擎 / Runner / Dashboard。  
+5. **G01-B** — Golden 不可回归；不把 Golden 绑成 live 路径。  
+6. **不修改** OMS / RiskGuard / ApprovalPolicy / TradingContext / ExchangeAdapter **核心合同**（仅扩展枚举字段、配置键、闩与投影过滤）。
 
 ### 1.3 与旧 P0 的关系
 
 | 旧 P0 | 本设计 |
 |-------|--------|
 | Freqtrade 执行 + fill-ingest → `live_alpha` | Native Outcome → `live_alpha`（语义重定义） |
-| `p0-live-alpha-runbook.md` 升档主手册 | **降级**为 FT Analytics Shadow 参考 |
-| 单一 gate（常含 FT health / gap 硬门） | Phase1 / Phase2；FT health 不参与；gap/decay/excess 观察 |
+| `p0-live-alpha-runbook.md` 升档主手册 | **Deprecated for promotion**；FT Analytics Shadow 参考 |
+| 单一 gate（常含 FT health） | P0 Emergency + Phase1/2；`require_ft_health: false`（Native 升档档） |
 
 ---
 
@@ -90,19 +79,15 @@ L1 MarketDataHub → MarketSnapshot → Strategy / L2–L4
                          │
               OMS.record_fill() ＝ Filled 真相
                          │
-              Outcome → EvaluationLedger (live_alpha 投影)
+              Outcome → EvaluationLedger (live_alpha 投影 + Sample Quality)
                          │
-              alpha-report / 分阶段 ops_gate
+              alpha-report / P0 Emergency + Phase1/2 ops_gate
 ```
-
-**双轨：**
 
 | 轨 | 职责 | 不负责 |
 |----|------|--------|
 | Native 执行轨 | 完整脊柱至 Fill/Outcome | Alpha 研究、FT 撮合 |
-| Analytics 轨 | 消费 Native Outcome/Fill；报告与分阶段门禁 | 下单、成交写入 |
-
-Freqtrade（若启用）= 独立 Analytics Shadow 进程/容器；独立 key；**不在**升档梯子。
+| Analytics 轨 | 消费 Native Outcome/Fill；报告与门禁 | 下单、成交写入 |
 
 ---
 
@@ -113,195 +98,249 @@ Freqtrade（若启用）= 独立 Analytics Shadow 进程/容器；独立 key；*
 | 语义 | 进入方式 | Exchange | `allow_real_order` | 成交 |
 |------|----------|----------|--------------------|------|
 | paper | `build_paper_app` | FakeExchange | false | Fake → OMS |
-| **Native Dry Run / Shadow** | `build_dry_run_app`（新增） | Binance testnet **配置可注入**（鉴权/行情/Quote） | **false（构造强制）** | **禁止** venue 真单与交易所 fill |
+| **Native Dry Run** | `build_dry_run_app` | Binance testnet 配置可注入 | **false（构造强制）** | **禁止** venue 真单与交易所 fill |
 | testnet | `build_testnet_app` | Binance Testnet | true | 仅 `record_fill` |
 | live | `build_live_app` | Binance Mainnet | true | 仅 `record_fill` |
 
-**定义冻结：**
+- Dry Run ≠ paper；≠ CLI 单次 `--dry-run`。  
+- 标识：`mode=dry_run`，`venue=binance_testnet`。  
+- `submit_order` 在 `allow_real_order=false` 时**失败关闭**。  
+- `promote`/`demote` 只改 Context；语义切换必须**重建 app**。
 
-- Dry Run **不是** paper（Fake vs 真实 venue 配置）。  
-- Dry Run **不是** CLI 单次 `--dry-run`（仅风控预检）。  
-- 建议标识：`mode=dry_run`，`venue=binance_testnet`，与 testnet 真单日志可区分。  
-- `submit_order` 在 `allow_real_order=false` 时**失败关闭**，不得静默成功 ACK。
-
-### 3.2 行为矩阵
+### 3.2 行为矩阵（摘要）
 
 | 维度 | paper | Dry Run | testnet | live |
 |------|-------|---------|---------|------|
-| 开仓 HITL | 可 auto | 必须演练 Approval 路径 | 必须人工 | 必须人工 |
-| CLOSE/REDUCE | 可配置 | 可配置（仍无真单） | 可配置 | 可配置 |
-| ExecutionQuote | 宽松 | 必须可拉且绑定 venue；按 testnet 规则演练 stale | stale 硬拒开仓 | stale 硬拒开仓 |
-| Capital | 宽松 | 可配置演练 200 顶 | 中 | **≤200 USDT 硬顶** |
-| Outcome→升档 alpha | 否（`paper_alpha`） | **否**（可选 `dry_run_alpha`，不计升档） | 是 | 是（运营观察） |
-| Golden | 可 | 否 | 否 | 否 |
-| 部署 | 本机 | 本机 3–5 天 | 本机短跑 → VPS ≥14 天 | VPS；独立 mainnet key |
-
-### 3.3 ModeRuntime 边界
-
-```
-paper ──(重建 app)──► dry_run ──(重建)──► testnet ──(重建)──► live
-                         ▲                    │
-                         └──── 降档 / 重建回退（不删账本）─┘
-```
-
-- `promote` / `demote` **只**改 TradingContext，**不**热切换 Adapter，**不**改变执行语义。  
-- Dry Run → Testnet → Live：**停旧进程 + 重新 `build_*_app`**。  
-- 禁止用「testnet + allow_real_order=false」口头代替显式 `dry_run` 语义。
+| 开仓 HITL | 可 auto | 演练 Approval | 必须人工 | 必须人工 |
+| ExecutionQuote | 宽松 | 必须绑定 venue | stale 硬拒开仓 | stale 硬拒开仓 |
+| Capital | 宽松 | 可演练薄限额 | 中 | **≤200 + Thin Limits** |
+| 升档 alpha | 否 | 否 | valid 样本 | 运营观察 |
+| 部署 | 本机 | 本机 3–5 天 | 本机→VPS ≥14 天 | VPS；独立 mainnet key |
 
 ---
 
-## 4. Native Outcome → alpha 与分阶段 ops_gate
+## 4. P0 Emergency Gate（Ops Safety Patch）
 
-### 4.1 Alpha 真相源
+### 4.0 优先级
+
+**P0 Emergency Gate 为最高优先级**，横切覆盖 Phase1 与 Phase2：
+
+```
+P0 Emergency Active ──► Phase1/Phase2 go 无效；禁升档与开仓类
+        │
+        ▼ (CLEAR)
+   Phase1 Operational Gate
+        │
+        ▼
+   Phase2 Sample + Capital + Checklist
+```
+
+**不**新增 Phase3；**不**新增 Risk Engine / Emergency Service。
+
+### 4.1 复用与闩
+
+| 机制 | 用途 |
+|------|------|
+| `kill_switch` / `trading_state=HALTED` | 拒 OPEN / ADD / REVERSE（现有 RiskGuard 行为） |
+| `promotion_locked` | 禁 Dry Run→Testnet、Testnet→Live（ops_gate + Runbook Hard） |
+| Emergency 原因码 | 写入 Context/审计/告警（实现可用旗标 + reason 字符串） |
+
+### 4.2 Active 时允许 / 禁止
+
+```
+allow:  CLOSE / REDUCE / RECOVERY（Fill Recovery、Position Sync rematch）
+deny:   OPEN / ADD / REVERSE / PROMOTION（含任何升档重建 go）
+```
+
+解除：人工确认 + Sync/Recovery 清单 + CLEAR 旗标；**禁止自动解除**。
+
+### 4.3 触发（首版）
+
+unexpected venue order（含 Dry Run 误真单）、position mismatch 超时、duplicate fill、ledger corruption、recovery failed、capital bypass、OMS state corruption、Runbook 定义的其他致命故障。
+
+---
+
+## 5. Native Outcome → alpha · Sample Quality · 分阶段 ops_gate
+
+### 5.1 Alpha 真相源
 
 | 规则 | 说明 |
 |------|------|
-| 写入链 | `OMS.record_fill()` → Outcome（PEW-1）→ EvaluationLedger 投影 |
-| Kind | `live_alpha` = **Native** testnet/live 样本（语义重定义；不再代表 Freqtrade） |
-| 升档计数 | 仅 `mode ∈ {testnet, live}` 且具备真实 OMS Fill/Outcome 闭环 |
-| 排除 | paper、Dry Run、FT bridge fill、无 OMS fill 的 intent |
-| 幂等 | 同一 `fill_id` / outcome id 不计重复样本 |
-| FT | 不得写入升档用 `live_alpha`；可保留独立 `ft_shadow_alpha`（默认不启用、不进 ops_gate） |
+| 写入链 | `OMS.record_fill()` → Outcome → EvaluationLedger |
+| Kind | `live_alpha` = Native testnet/live 样本（不再代表 FT） |
+| 升档计数 | 仅 **valid** 样本（见 §5.2） |
+| 排除 | paper、Dry Run、FT bridge、无 OMS fill |
+| 幂等 | 同 `fill_id` / outcome id 不计重复 |
+| FT | 不得写升档 `live_alpha`；可选 `ft_shadow_alpha`（默认关、不进 ops_gate） |
 
-`paper_alpha` 仍专用于 paper。Dry Run 可选 `dry_run_alpha`，ops_gate **忽略**。
+### 5.2 Sample Quality Gate
 
-execution-gap：intent 预期价 vs **Native** fill 价。
+| 规则 | 级别 |
+|------|------|
+| fill 存在 + `fill_id`；Outcome 终态完整；fee 存在（含显式 0）；去重；非 orphan；`mode ∈ {testnet,live}` | **Hard（计数资格）** |
+| **`valid_samples >= 50`** | **Hard（Phase2）** |
+| **`valid_ratio < 0.95`** | **Warning only** — **不**单独构成 No-Go |
+| gap / decay / excess | Observation |
 
-### 4.2 Phase 1 — Native Operational Gate
+不合格样本**永不**计入 50。完整性 ≠ Alpha Quality。
 
-证明具备持续运行 Testnet 的能力（出 Dry Run / 维持 Testnet 运营合格）。
+### 5.3 Phase 1 — Native Operational Gate
 
-| 检查 | 硬/参考 | 门槛 |
-|------|---------|------|
-| Dry Run 天数 | 硬 | ≥3 天（目标 3–5）无致命故障 |
-| HITL / Approval / Kill / stale quote 演练清单 | 硬 | 全过 |
-| Adapter 守卫（Dry Run 禁真单） | 硬 | 可测失败关闭 |
-| 重建升档纪律 | 硬 | 使用 `build_testnet_app`，非仅 promote |
-| 样本 / 14d soak | 参考 | 不挡进入 Testnet 真单 |
-| gap / decay / excess | 参考 | 不挡 |
-| FT health | 跳过 | 不参与 |
+| 检查 | 硬/参考 |
+|------|---------|
+| Emergency CLEAR | 硬 |
+| Dry Run ≥3 天（目标 3–5）无致命故障 | 硬 |
+| HITL / Approval / Kill / stale 演练清单 | 硬 |
+| Adapter 禁真单可测 | 硬 |
+| 使用 `build_testnet_app` 重建 | 硬 |
+| 样本 / 14d / gap / decay / excess | 参考 |
+| FT health | 跳过 |
 
-致命故障（runbook 细化）：反复崩溃、账本损坏、误真单、Position Sync 静默改写等。
+### 5.4 Phase 2 — Sample + Capital + Checklist
 
-### 4.3 Phase 2 — Native Outcome + 精简 Alpha Gate
+| 检查 | 硬/参考 |
+|------|---------|
+| Emergency CLEAR | 硬 |
+| Testnet ≥14 天 | 硬 |
+| **valid_samples ≥ 50** | 硬 |
+| Capital Thin Limits 已配置（见 §6） | 硬 |
+| Promotion Checklist Hard 项 | 硬（§7） |
+| `valid_ratio < 95%` | Warning |
+| gap / decay / excess | 参考 |
+| FT health | 跳过 |
 
-进入 ≤200 USDT Live 的条件。
+Soft-block：仅 **phase2_no_go 且 mode=live** 时挡开仓类；勿误杀 testnet soak。
 
-| 检查 | 硬/参考 | 门槛 |
-|------|---------|------|
-| Testnet 连续天数 | 硬 | ≥14 天 |
-| Native `live_alpha` 样本 | 硬 | ≥50 笔 |
-| 资本硬顶 | 硬 | `live_capital_max_usdt=200` + 独立 mainnet key |
-| Position Sync / Recovery / HITL 升档清单 | 硬 | 全过 |
-| execution-gap p50 | 参考 | 记录，不硬挡 |
-| decay / excess_alpha | 参考 | 记录，不硬挡 |
-| FT health | 跳过 | 不参与 |
-
-**Verdict：** `phase1_go|no_go`、`phase2_go|no_go`。  
-CLI：`sig-forge admin ops-gate --phase 1|2`（或一次输出两阶段）。
-
-Soft-block 建议：仅在 **phase2_no_go** 且目标 mode=live 时阻挡开仓类 intent；勿用 phase2 样本不足误杀 testnet soak。
-
-### 4.4 配置默认（Native 升档档）
+### 5.5 配置默认（Native 升档档）
 
 - `alpha.ops_gate.require_ft_health: false`  
-- 首版不把 gap/decay/excess 阈值设为阻断（可保留字段供观察）
+- `alpha.min_live_samples: 50`（计 **valid**）  
+- `alpha.soak_days_target: 14`  
+- 首版不把 gap/decay/excess 设为阻断  
 
 ---
 
-## 5. 运营包
+## 6. Capital Thin Limits（≤200 USDT Live）
 
-### 5.1 文档单一入口
+| 键 | 默认 | 说明 |
+|----|------|------|
+| `live_capital_max_usdt` | **200** | 冻结硬顶 |
+| `max_position_notional_usdt` | **100** | ≤50% 资本 |
+| `max_open_orders` | **3** | 防挂单喷溅 |
+| `max_total_exposure_usdt` | **200** | 与资本硬顶对齐 |
+| `max_daily_loss_percent` | **0.10** | 相对 `live_capital_max_usdt`（200→等效 20） |
+| `max_daily_loss_usdt` | `null` | **若设置则优先生效**；否则用 percent×capital_max |
+
+落入现有 CapitalGuard / Risk 配置；**不**引入 Portfolio Risk 引擎。日亏触发 → HALTED 开仓（复用 Kill/状态）。
+
+---
+
+## 7. Promotion Checklist（双层）
+
+### 7.1 ops_gate 自动化子集（Hard）
+
+- Emergency CLEAR  
+- soak_days ≥ 14  
+- valid_samples ≥ 50  
+- capital_max ≤ 200 且 Thin Limits 键已配置  
+- Position Sync `opens_blocked == false`（查询时点）  
+
+### 7.2 Runbook 人工 Hard
+
+```
+[ ] Emergency CLEAR
+[ ] ≥14 days Testnet soak
+[ ] ≥50 valid Native Outcome samples
+[ ] Capital PASS (200 + thin limits)
+[ ] Position Sync PASS (promotion-time)
+[ ] Recovery PASS
+[ ] HITL PASS
+[ ] Kill PASS
+[ ] Mainnet Key PASS（独立 key）
+[ ] IP Whitelist PASS
+[ ] Rebuild build_live_app（非 promote）
+        ↓
+      Phase2 GO
+```
+
+---
+
+## 8. Position Sync
+
+| 场景 | 策略 | 级别 |
+|------|------|------|
+| Promotion（任意升档）前 | 必须 Sync PASS | **Mandatory Hard** |
+| Restart 后、首笔开仓类前 | 必须 Sync | **Mandatory Hard** |
+| Testnet soak 例行 | 启动 + **每 30 min**（建议） | **Runbook Default**（非 Hard Gate） |
+| Live ≤200 例行 | 启动 + **每 15 min** + 空闲≥30min 后首次 OPEN 前（建议） | **Runbook Default**（非 Hard Gate） |
+
+不一致 → 告警 + 阻断开仓；**不静默改写** OMS Position（MVP 已冻结）。
+
+---
+
+## 9. 运营包
+
+### 9.1 文档单一入口
 
 | 文档 | 角色 |
 |------|------|
 | `docs/ops/native-shadow-testnet-live-runbook.md` | **唯一升档运营手册** |
-| `docs/implementation/Native_Soak_WP_Checklist.md` | 与代码切片对齐的勾选清单 |
-| `docs/ops/p0-live-alpha-runbook.md` | **Deprecated for promotion**；FT Analytics Shadow 参考 |
-| `docs/implementation/Live_MVP_WP_Checklist.md` | 架构验收；不重复维护升档流程；链到 Native Runbook |
+| `docs/implementation/Native_Soak_WP_Checklist.md` | WP 勾选 + Promotion Checklist |
+| `docs/ops/p0-live-alpha-runbook.md` | Deprecated for promotion |
+| `docs/implementation/Live_MVP_WP_Checklist.md` | 架构验收；链到 Native Runbook |
 
-### 5.2 运行阶段（操作序）
+### 9.2 运行阶段
 
 ```
 Native Dry Run（本机 3–5 天）
   → Testnet 真单短跑（本机）
-  → VPS Testnet Soak（≥14 天，样本→50）
+  → VPS Testnet Soak（≥14 天，valid→50）
   → Small Capital Live（≤200 USDT，VPS）
 ```
 
-切换语义：停旧进程 + `build_dry_run_app` / `build_testnet_app` / `build_live_app`。  
-禁止 promote 热切换执行语义。
-
-### 5.3 VPS 迁移原则
-
-- VPS = Testnet Soak 与 Live **正式**运行环境。  
-- 迁移：**配置、密钥策略、运行环境**；不把「执行状态热迁移」当作升档手段。  
-- 样本 DB：**禁止双写**导致 alpha/sample 计数污染（单一写入端或明确接续策略）。  
-- FT **默认不部署**；若启用仅 Analytics Shadow、独立 key、不进 ops_gate。  
-- HITL：runbook 指定一种默认通道（本机连 VPS CLI/API 或告警+确认）。
-
-### 5.4 Stage 要点（供 Runbook 展开）
-
-**Stage 0 — 本机就绪：** testnet key、preflight、flags 纪律、明确重建 app。  
-
-**Stage 1 — Dry Run：** 全链路演练；禁真单证据；每日健康；Phase1 go → 允许重建 testnet。  
-
-**Stage 2 — 本机 Testnet 短跑：** HITL 闭环；Native→`live_alpha`；Phase1 维持。  
-
-**Stage 3 — VPS Soak：** 常驻 + cron（alpha-report、ops-gate、告警）；→ Phase2 go。  
-
-**Stage 4 — Live ≤200：** 独立 mainnet key + IP 白名单；HITL；首周收敛频率；随时停机/降档。
+切换：停旧进程 + `build_*_app`。禁止 promote 热切换执行语义。  
+VPS：迁配置/密钥/环境；禁样本双写；FT 默认不部署。
 
 ---
 
-## 6. 验收标准（本阶段 Done）
-
-### 6.1 代码 / 测试
+## 10. 验收标准（Done）
 
 1. Dry Run 工厂 + 构造级 `allow_real_order=false`；submit 禁真单可测  
-2. Native Fill/Outcome → `live_alpha`；FT 不再写入升档 kind（或仅 `ft_shadow_alpha`）  
-3. 分阶段 ops_gate；Phase2 硬门 = 14d + 50 + 资本 200 配置；gap/decay/excess/FT 非硬挡  
-4. T0+T1+T3 不回归；Live MVP flags 默认 OFF 纪律保持  
-
-### 6.2 文档 / 运营
-
-5. Native Runbook + Soak Checklist 可执行  
-6. 旧 P0 runbook 已降级声明  
-7. Non-claim 可见  
-
-### 6.3 运营通过（非 Golden）
-
-8. Phase1 go 后至少一次本机 testnet 真单 HITL 闭环  
-9. Phase2 go 前必须：≥14 天 Testnet + ≥50 Native Outcome + 200 USDT 限制已配置；其后才允许 `build_live_app`
+2. Native→`live_alpha`；FT 不写升档 kind；Sample Quality 过滤；valid≥50 Hard；ratio Warning  
+3. P0 Emergency（Kill/HALTED + promotion_locked）；Phase1/2 ops_gate；Thin Limits 配置  
+4. Native Runbook + Checklist；P0 降级声明；Sync 节奏为 Runbook 默认；Promotion/Restart Mandatory  
+5. T0+T1+T3 不回归；flags 默认 OFF  
+6. Non-claim 可见；不以收益为 Live 硬门  
 
 ---
 
-## 7. 显式非目标
+## 11. 显式非目标
 
-- 常驻 Runner 平台、大型 Dashboard  
-- FT 重回执行主路径或共享 testnet/live 交易 key  
-- 以收益 / excess alpha 为正作为首版 Live 硬门  
-- OKX、全自动无 HITL 开仓  
-- 宣称 production live readiness / PnL 正确性  
-- 用 ModeRuntime.promote 代替重建 app  
-
----
-
-## 8. 建议实现切片（Roadmap → Implementation Plan）
-
-| 切片 | 内容 |
-|------|------|
-| WP-A | `build_dry_run_app` + Adapter 守卫 + CLI/文档与单次 `--dry-run` 命名区分 |
-| WP-B | Outcome→`live_alpha`；停 FT 升档写入；幂等；可选 `ft_shadow_alpha` / `dry_run_alpha` |
-| WP-C | 分阶段 ops_gate + Native 升档配置默认（`require_ft_health: false`） |
-| WP-D | Native Runbook + Soak Checklist + P0 降级声明 + Live MVP Checklist 链接 |
-
-每切片：TDD；小步可回滚；不改 G01-B harness 为 live 路径。
+- 常驻 Runner、大型 Dashboard、新 Risk Engine、Emergency Service、Phase3  
+- FT 主路径 / 共享 testnet/live 交易 key  
+- 以收益 / excess / `valid_ratio` 为 Live No-Go  
+- OKX / 无 HITL 全自动开仓 / Production Ready 宣称  
+- 用 promote 代替重建 app  
+- 重设计 OMS / RiskGuard / ApprovalPolicy 核心合同  
 
 ---
 
-## 9. 修订记录
+## 12. 实现切片（→ Plan WP-A…D）
+
+| WP | 内容 |
+|----|------|
+| WP-A | `build_dry_run_app` + Adapter 守卫 + CLI 命名区分 |
+| WP-B | Outcome→`live_alpha`；停 FT 升档写入；Sample Quality；幂等 |
+| WP-C | P0 Emergency + Phase1/2 ops_gate + Capital Thin Limits + soft-block |
+| WP-D | Native Runbook + Checklist + P0 降级 + Sync 默认建议文案 |
+
+Flags 默认 OFF；TDD；小步可回滚；不回归 G01-B。
+
+---
+
+## 13. 修订记录
 
 | 日期 | 变更 |
 |------|------|
-| 2026-07-20 | 初稿：头脑风暴 §1–§4 冻结 Accepted；方案 2；双轨 Analytics 挂 Native；Shadow=Dry Run；资本硬顶 200 USDT |
+| 2026-07-20 | 初稿 §1–§4 冻结 |
+| 2026-07-20 | **Accepted + Ops Safety patches：** P0 Emergency；Sample Quality（valid Hard / ratio Warning）；Capital Thin Limits（daily loss %）；Promotion Checklist 双层；Position Sync Mandatory vs Runbook Default；Revise→Go |
