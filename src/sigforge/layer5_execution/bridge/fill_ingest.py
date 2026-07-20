@@ -108,7 +108,7 @@ class FillIngestService:
         if bench is not None:
             live_payload["excess_alpha_bps"] = alpha_bps - float(bench)
 
-        kind = "paper_alpha" if fill["engine"] == FillEngine.PAPER else "live_alpha"
+        kind = self._ledger_kind_for_fill(fill["engine"])
         self._ledger.append(
             trace_id=fill["trace_id"],
             symbol=intent["symbol"],
@@ -157,6 +157,14 @@ class FillIngestService:
             },
             outcome,
         )
+
+    @staticmethod
+    def _ledger_kind_for_fill(engine: str) -> str:
+        if engine == FillEngine.PAPER:
+            return "paper_alpha"
+        if engine == FillEngine.FREQTRADE:
+            return "ft_shadow_alpha"
+        return "live_alpha"
 
     def _compute_pnl(self, fill: dict, intent: dict) -> tuple[Decimal | None, float]:
         if intent.get("intent_type") not in _EXIT_INTENTS:
