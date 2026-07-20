@@ -19,7 +19,7 @@ from sigforge.contracts.execution import (
 from sigforge.contracts.execution_quote import ExecutionQuote
 from sigforge.contracts.intent import IntentType, TradeIntent
 from sigforge.contracts.policy import PolicyVerdict, PortfolioSizingResult, RiskVerdict
-from sigforge.contracts.trading_context import TradingContext
+from sigforge.contracts.trading_context import TradingContext, TradingMode
 from sigforge.contracts.trading_state import TradingState
 from sigforge.core.events.catalog import EventType
 from sigforge.core.events.envelope import EventEnvelope
@@ -286,6 +286,14 @@ class ExecutionPipeline:
             )
         return decision
 
+    def _deny_dry_run_real_submit(self) -> OrderResult | None:
+        ctx = self.trading_context
+        if ctx is None:
+            return None
+        if ctx.mode == TradingMode.DRY_RUN and not ctx.allow_real_order:
+            return OrderResult(success=False, message="[DRY_RUN] real submit denied")
+        return None
+
     def _route_execution(
         self,
         intent: TradeIntent,
@@ -295,6 +303,8 @@ class ExecutionPipeline:
         approval_id: str | None = None,
         confirm_price: Decimal | None = None,
     ) -> OrderResult:
+        if denied := self._deny_dry_run_real_submit():
+            return denied
         fallback = self._evaluate_fallback()
         if self._uses_freqtrade_bridge() and fallback.should_fallback:
             if not self.native_fallback or not self.native_fallback.allow_intent(
@@ -351,6 +361,8 @@ class ExecutionPipeline:
         confirm_price: Decimal | None,
     ) -> OrderResult:
         """Feature-flagged OrderCommand path (WP5). Never bypasses real risk evidence."""
+        if denied := self._deny_dry_run_real_submit():
+            return denied
         pre = self.risk_engine.pre_check(intent, context)
         approval_status = "confirmed" if approval_id else "not_required"
         partial = build_policy_partial(intent.intent_id, pre, approval_status)
@@ -756,6 +768,8 @@ class ExecutionPipeline:
         confirm_price: Decimal | None = None,
     ) -> OrderResult:
         """Executable spine path: PolicyVerdict → OrderCommand → OMS.execute_command."""
+        if denied := self._deny_dry_run_real_submit():
+            return denied
         verdict = build_policy_verdict(
             intent.intent_id,
             risk_pre=risk_pre,
