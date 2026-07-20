@@ -175,6 +175,7 @@ LIVE_MVP_EXECUTION_FLAGS: tuple[str, ...] = (
     "adapter_idempotency_v0",
     "recovery_v0",
     "strategy_port_v0",
+    "native_alpha_projection_v0",
 )
 
 

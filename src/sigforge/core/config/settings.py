@@ -206,6 +206,7 @@ class ExecutionSettings(BaseModel):
     adapter_idempotency_v0: bool = False
     recovery_v0: bool = False
     strategy_port_v0: bool = False
+    native_alpha_projection_v0: bool = False
 
 
 class DataProxySettings(BaseModel):

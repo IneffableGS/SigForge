@@ -252,6 +252,7 @@ def _build_execution_pipeline(
         mode=mode,
         auto_close_reduce=settings.execution.auto_close_reduce,
         auto_confirm_modes=list(settings.execution.auto_confirm_modes),
+        native_alpha_projection_v0=settings.execution.native_alpha_projection_v0,
     )
 
 

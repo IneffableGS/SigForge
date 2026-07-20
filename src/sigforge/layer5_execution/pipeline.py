@@ -99,6 +99,7 @@ class ExecutionPipeline:
         ledger_projector: DecisionLedgerProjector | None = None,
         trading_context: TradingContext | None = None,
         execution_quote: ExecutionQuote | None = None,
+        native_alpha_projection_v0: bool = False,
     ) -> None:
         self.exchange = exchange
         self.repo = repository
@@ -128,6 +129,7 @@ class ExecutionPipeline:
         # TradingContext: factory binds via ModeRuntime when mode_runtime_v0 ON.
         self.trading_context = trading_context
         self.execution_quote = execution_quote
+        self.native_alpha_projection_v0 = bool(native_alpha_projection_v0)
         # Per-order fill sequence for unique fill_id under lifecycle/immutable flags.
         self._fill_seq_by_order: dict[str, int] = {}
         self.spine_events: list[str] = []
@@ -652,6 +654,21 @@ class ExecutionPipeline:
             trace_id=trace_id,
             realized_pnl=realized,
         )
+        if self.native_alpha_projection_v0 and self.evaluation_ledger is not None:
+            from sigforge.layer7_evolution.alpha.native_projection import (
+                project_native_fill_to_live_alpha,
+            )
+
+            project_native_fill_to_live_alpha(
+                self.evaluation_ledger,
+                trace_id=trace_id or intent.intent_id,
+                symbol=intent.symbol,
+                fill_id=str(fill_id),
+                intent=intent,
+                order=result,
+                trading_context=self.trading_context,
+                mode=self.mode,
+            )
 
     def _allocate_fill_id(self, intent: TradeIntent, result: OrderResult) -> str:
         """Stable fill_id: legacy order_id when flags OFF; per-fill unique when ON."""
