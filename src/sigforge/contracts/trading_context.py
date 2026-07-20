@@ -3,13 +3,14 @@ from __future__ import annotations
 from decimal import Decimal
 from enum import StrEnum
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 from sigforge.contracts.trading_state import TradingState
 
 
 class TradingMode(StrEnum):
     PAPER = "paper"
+    DRY_RUN = "dry_run"
     TESTNET = "testnet"
     LIVE = "live"
 
@@ -35,3 +36,9 @@ class TradingContext(BaseModel):
     allow_real_order: bool = False
     kill_switch: bool = False
     trading_state: TradingState = TradingState.NORMAL
+
+    @model_validator(mode="after")
+    def _dry_run_forbids_real_orders(self) -> TradingContext:
+        if self.mode == TradingMode.DRY_RUN and self.allow_real_order:
+            raise ValueError("allow_real_order must be False when mode is DRY_RUN")
+        return self
