@@ -312,10 +312,15 @@ def register_parsers(sub: argparse._SubParsersAction) -> None:
     trade = sub.add_parser("trade", help="[主] L1→L4 后提交 TradeIntent 到 L5")
     trade.add_argument("symbol", default="BTC/USDT", nargs="?", help="Trading pair")
     trade.add_argument("--paper", action="store_true", help="Paper mode (default)")
+    trade.add_argument(
+        "--shadow-dry-run",
+        action="store_true",
+        help="Native Dry Run (process mode): full spine, no venue orders — NOT the same as --dry-run precheck",
+    )
     trade.add_argument("--testnet", action="store_true", help="Execute on Binance testnet (analysis data stays mainnet)")
     trade.add_argument("--live", action="store_true", help="Execute on Binance mainnet (requires API keys)")
     trade.add_argument("--confirm", action="store_true", help="Auto-confirm pending approval")
-    trade.add_argument("--dry-run", action="store_true", help="Risk pre-check only; no orders or approvals")
+    trade.add_argument("--dry-run", action="store_true", help="Single-shot risk pre-check only; no orders or approvals")
     trade.add_argument("--json", action="store_true", help="JSON output")
     trade.add_argument(
         "--profile",
@@ -325,6 +330,7 @@ def register_parsers(sub: argparse._SubParsersAction) -> None:
 
     trade_confirm = sub.add_parser("trade-confirm", help="确认待审批交易信号")
     trade_confirm.add_argument("approval_id", help="待确认 approval_id")
+    trade_confirm.add_argument("--shadow-dry-run", action="store_true")
     trade_confirm.add_argument("--testnet", action="store_true")
     trade_confirm.add_argument("--live", action="store_true")
     trade_confirm.add_argument("--json", action="store_true")
