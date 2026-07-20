@@ -75,7 +75,7 @@ from sigforge.persistence.event_store import SQLiteEventStore
 from sigforge.persistence.repository import Repository
 from sigforge.persistence.signal_store import SignalStore
 
-ExecutionMode = Literal["paper", "testnet", "live"]
+ExecutionMode = Literal["paper", "dry_run", "testnet", "live"]
 
 _SPINE_REGISTRY_TYPES = (
     EventType.TRADE_INTENT,
@@ -263,6 +263,13 @@ def build_app(
     with_execution: bool = True,
     **kwargs,
 ) -> SigForgeApp:
+    if mode == "dry_run":
+        return build_dry_run_app(
+            config_dir=config_dir,
+            data_dir=data_dir,
+            with_execution=with_execution,
+            **kwargs,
+        )
     if mode == "testnet":
         return build_testnet_app(
             config_dir=config_dir,
@@ -283,6 +290,135 @@ def build_app(
         with_execution=with_execution,
         **kwargs,
     )
+
+
+def build_dry_run_app(
+    *,
+    config_dir: str | Path = "config",
+    data_dir: str | Path = "data",
+    with_execution: bool = True,
+    env: EnvSettings | None = None,
+    settings: SigForgeSettings | None = None,
+) -> SigForgeApp:
+    """Native Shadow dry run — Binance testnet config with allow_real_order forced false."""
+    config_dir = Path(config_dir)
+    data_dir = Path(data_dir)
+    data_dir.mkdir(parents=True, exist_ok=True)
+
+    env = env or load_env_settings()
+    settings = settings or load_sigforge_settings(config_dir)
+    from sigforge.core.config.proxy import apply_data_proxy
+
+    apply_data_proxy(settings)
+    if not settings.execution.mode_runtime_v0:
+        settings = settings.model_copy(
+            update={
+                "execution": settings.execution.model_copy(update={"mode_runtime_v0": True}),
+            }
+        )
+    if with_execution and not env.is_configured:
+        raise ValueError(
+            "Dry Run 执行需要配置 BINANCE_API_KEY 与 BINANCE_API_SECRET（.env 或环境变量）"
+        )
+
+    center = ConfigCenter(config_dir)
+    limits = load_risk_limits(center)
+    event_store = SQLiteEventStore(data_dir / "sigforge_events.db")
+    bus = _build_event_bus(event_store, settings)
+
+    hub = MarketDataHub(bus=bus)
+    attach_cache(hub, settings, str(data_dir / "sigforge_market_cache.db"))
+    register_market_data_sources(hub, env, settings)
+
+    memory = _build_memory_store(settings, data_dir)
+    forecast_engine, research_engine, decision, evolution, _, metrics = _build_cognitive_stack(
+        bus, config_dir, memory=memory, settings=settings, data_dir=data_dir, hub=hub
+    )
+
+    pipeline = None
+    intent_handler = None
+    repository = None
+    if with_execution:
+        repository = Repository(data_dir / "sigforge.db")
+        exchange = BinanceExchange(
+            api_key=env.api_key,
+            api_secret=env.api_secret,
+            testnet=True,
+            market_type=settings.market_type,
+            exchange_id=settings.exchange,
+            adapter_idempotency_v0=settings.execution.adapter_idempotency_v0,
+        )
+        pipeline = _build_execution_pipeline(
+            exchange,
+            repository,
+            limits,
+            settings,
+            audit_dir=data_dir / "audit",
+            live_capital_min=Decimal(str(settings.live_capital_min_usdt)),
+            live_capital_max=Decimal(str(settings.live_capital_max_usdt)),
+            live_trading=False,
+            mode="dry_run",
+            data_dir=data_dir,
+        )
+
+    signal_store = SignalStore(data_dir / "sigforge_signals.db")
+    forecast_store = ForecastStore(data_dir / "sigforge_forecasts.db")
+    evaluation_ledger = EvaluationLedger(data_dir / "sigforge_evaluation.db")
+    decision_ledger = DecisionLedger(data_dir / "sigforge_decision_ledger.db")
+    projector = _wire_ledger_projector(bus, decision_ledger, settings)
+    if pipeline is not None and projector is not None:
+        pipeline.ledger_projector = projector
+    mode_runtime = None
+    if pipeline is not None:
+        mode_runtime = bind_mode_runtime(
+            pipeline,
+            settings,
+            mode="dry_run",
+            env=env,
+            repository=repository,
+            event_store=event_store,
+            decision_ledger=decision_ledger,
+            evaluation_ledger=evaluation_ledger,
+        )
+        intent_handler = ExecutionIntentHandler(
+            pipeline,
+            event_envelope_v2=settings.event.event_envelope_v2,
+            production_event_wiring_v1=settings.event.production_event_wiring_v1,
+            decision_ledger=decision_ledger,
+            event_store=event_store,
+        )
+        intent_handler.register(bus)
+    _apply_forecast_weights(forecast_engine, forecast_store)
+
+    app = SigForgeApp(
+        bus=bus,
+        hub=hub,
+        forecast_engine=forecast_engine,
+        research_engine=research_engine,
+        decision=decision,
+        pipeline=pipeline,
+        intent_handler=intent_handler,
+        evolution=evolution,
+        memory=memory,
+        metrics=metrics,
+        event_store=event_store,
+        repository=repository,
+        mode="dry_run",
+        settings=settings,
+        env=env,
+        signal_store=signal_store,
+        forecast_store=forecast_store,
+        evaluation_ledger=evaluation_ledger,
+        decision_ledger=decision_ledger,
+        alpha_gate=_build_alpha_gate(settings, signal_store),
+        data_market_mode=settings.data_market_mode,
+        data_dir=data_dir,
+        command_bus=_maybe_command_bus(settings, bus),
+        mode_runtime=mode_runtime,
+    )
+    if mode_runtime is not None:
+        mode_runtime.attach_app(app)
+    return app
 
 
 def build_testnet_app(

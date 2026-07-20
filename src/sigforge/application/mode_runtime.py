@@ -41,18 +41,21 @@ _MODE_RANK: dict[TradingMode, int] = {
 
 _VENUE: dict[TradingMode, str] = {
     TradingMode.PAPER: "fake",
+    TradingMode.DRY_RUN: "binance_testnet",
     TradingMode.TESTNET: "binance_testnet",
     TradingMode.LIVE: "binance_live",
 }
 
 _RISK_PROFILE: dict[TradingMode, str] = {
     TradingMode.PAPER: "paper_default",
+    TradingMode.DRY_RUN: "dry_run_default",
     TradingMode.TESTNET: "testnet_default",
     TradingMode.LIVE: "live_default",
 }
 
 _APPROVAL_POLICY: dict[TradingMode, str] = {
     TradingMode.PAPER: "paper_auto",
+    TradingMode.DRY_RUN: "dry_run_hitl",
     TradingMode.TESTNET: "testnet_hitl",
     TradingMode.LIVE: "live_hitl",
 }
@@ -144,6 +147,12 @@ class ModeRuntime:
     @property
     def kill_switch(self) -> bool:
         return self._kill_switch
+
+    @property
+    def context(self) -> TradingContext:
+        if self._pipeline is not None and self._pipeline.trading_context is not None:
+            return self._pipeline.trading_context
+        return self.build_context()
 
     def build_context(self) -> TradingContext:
         return self._context_for(self._mode)
@@ -292,6 +301,9 @@ class ModeRuntime:
                 min_usdt=Decimal("0"),
                 max_usdt=Decimal("1000000"),
             )
+            allow_real = False
+        elif mode == TradingMode.DRY_RUN:
+            capital = CapitalLimit(min_usdt=min_c, max_usdt=max_c)
             allow_real = False
         else:
             capital = CapitalLimit(min_usdt=min_c, max_usdt=max_c)
