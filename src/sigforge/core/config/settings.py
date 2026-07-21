@@ -1,4 +1,4 @@
-from __future__ import annotations
+﻿from __future__ import annotations
 
 from pathlib import Path
 
@@ -124,13 +124,37 @@ class DataGateSettings(BaseModel):
     )
 
 
+class CapitalThinLimitsSettings(BaseModel):
+    """Small-capital live trading limits (capital_thin_limits_v0).
+
+    live_capital_max_usdt: total capital ceiling for live trading.
+    max_position_notional_usdt: max notional per open position.
+    max_open_orders: max concurrent open orders.
+    max_total_exposure_usdt: max total open notional across all positions.
+    max_daily_loss_percent: daily loss % of live_capital_max_usdt (used when max_daily_loss_usdt is None).
+    max_daily_loss_usdt: explicit daily loss cap (takes priority over percent).
+    """
+
+    live_capital_max_usdt: float = Field(default=200.0, gt=0)
+    max_position_notional_usdt: float = Field(default=100.0, gt=0)
+    max_open_orders: int = Field(default=3, ge=1)
+    max_total_exposure_usdt: float = Field(default=200.0, gt=0)
+    max_daily_loss_percent: float = Field(default=0.10, gt=0, le=1.0)
+    max_daily_loss_usdt: float | None = None
+
+    def effective_max_daily_loss_usdt(self) -> "Decimal":
+        from decimal import Decimal
+        if self.max_daily_loss_usdt is not None:
+            return Decimal(str(self.max_daily_loss_usdt))
+        return Decimal(str(self.live_capital_max_usdt)) * Decimal(str(self.max_daily_loss_percent))
+
 class OpsGateSettings(BaseModel):
     enabled: bool = True
     gap_p50_max_bps: float = 15.0
     excess_min_bps: float = 0.0
     excess_window_days: int = Field(default=30, ge=1, le=365)
     soft_block_modes: list[Literal["paper", "testnet", "live"]] = Field(
-        default_factory=lambda: ["testnet", "live"]
+        default_factory=lambda: ["live"]
     )
     force_open: bool = False
     require_ft_health: bool = True
@@ -207,6 +231,10 @@ class ExecutionSettings(BaseModel):
     recovery_v0: bool = False
     strategy_port_v0: bool = False
     native_alpha_projection_v0: bool = False
+    # Native Shadow / Testnet / Small-Capital Live — all default OFF.
+    emergency_gate_v0: bool = False
+    ops_gate_phases_v0: bool = False
+    capital_thin_limits_v0: bool = False
 
 
 class DataProxySettings(BaseModel):
@@ -718,6 +746,7 @@ class SigForgeSettings(BaseModel):
     layer_health: LayerHealthSettings = Field(default_factory=LayerHealthSettings)
     data_gate: DataGateSettings = Field(default_factory=DataGateSettings)
     memory: MemorySettings = Field(default_factory=MemorySettings)
+    capital_thin_limits: CapitalThinLimitsSettings = Field(default_factory=CapitalThinLimitsSettings)
     alpha: AlphaSettings = Field(default_factory=AlphaSettings)
     execution: ExecutionSettings = Field(default_factory=ExecutionSettings)
     data_proxy: DataProxySettings = Field(default_factory=DataProxySettings)
@@ -791,3 +820,6 @@ def load_provider_env_settings() -> ProviderEnvSettings:
 
 def load_env_settings() -> EnvSettings:
     return EnvSettings()
+
+
+

@@ -1,4 +1,4 @@
-from __future__ import annotations
+﻿from __future__ import annotations
 
 from decimal import Decimal
 from enum import StrEnum
@@ -36,9 +36,12 @@ class TradingContext(BaseModel):
     allow_real_order: bool = False
     kill_switch: bool = False
     trading_state: TradingState = TradingState.NORMAL
+    promotion_locked: bool = False
+    emergency_reason: str | None = None
 
     @model_validator(mode="after")
     def _dry_run_forbids_real_orders(self) -> TradingContext:
         if self.mode == TradingMode.DRY_RUN and self.allow_real_order:
             raise ValueError("allow_real_order must be False when mode is DRY_RUN")
         return self
+
