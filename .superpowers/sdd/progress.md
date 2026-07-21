@@ -5,11 +5,11 @@ Design: docs/superpowers/specs/2026-07-20-native-shadow-testnet-live-design.md
 Branch: feat/native-shadow-testnet-live
 Worktree: D:\SigForge\.worktrees\native-shadow-testnet-live
 Base: b6df294
-HEAD: pending-B3-commit
+HEAD: 3c19922 (B3); B4 pending commit
 
 ## Tasks
 - WP-A: complete (A1..A4) — Dry Run mode, factory, submit guard, CLI
-- WP-B: in progress — B1/B2/B3 done; B4 pending
+- WP-B: in progress — B1/B2/B3/B4 done; pending commit
 - WP-C: pending — Emergency + phased ops_gate + capital limits
 - WP-D: pending — Runbook + Checklist + P0 demotion
 
@@ -22,7 +22,8 @@ HEAD: pending-B3-commit
 ## WP-B commits
 - B1: a763d3b FT fill-ingest -> ft_shadow_alpha (not live_alpha)
 - B2: 1d5d7f8 Native OMS fill -> live_alpha projection (flag-gated)
-- B3: [pending commit] Native live_alpha sample quality assessor
+- B3: 3c19922 Native live_alpha sample quality assessor
+- B4: [pending commit] sample_progress valid count + ops_gate ratio warning
 
 ## Notes
 - B3 implementation: sample_quality.py (stdlib-only) + tests/test_sample_quality.py
@@ -32,3 +33,5 @@ HEAD: pending-B3-commit
 ## Global Constraints (held)
 - Single spine; flags default OFF; G01-B/PEW T0
 - No new Risk Engine / Runner / Dashboard / Phase3
+
+

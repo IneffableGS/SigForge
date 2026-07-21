@@ -1,4 +1,4 @@
-from __future__ import annotations
+﻿from __future__ import annotations
 
 import json
 import sqlite3
@@ -43,6 +43,8 @@ class OpsGateResult:
     checks: list[OpsCheck]
     reason: str
     live_count: int = 0
+    total_count: int = 0
+    valid_ratio: float = 1.0
     soak_days: float | None = None
     p50_gap_bps: float | None = None
     excess_mean_bps: float | None = None
@@ -146,6 +148,18 @@ def evaluate_ops_gate(
             threshold=progress.soak_days_target,
             message=progress.message if not progress.soak_ready else "",
         ),
+        OpsCheck(
+            key="valid_ratio",
+            status="warning" if progress.total_count > 0 and progress.valid_ratio < 0.95 else "pass",
+            value=round(progress.valid_ratio, 4) if progress.total_count > 0 else None,
+            threshold=0.95,
+            message=(
+                f"valid_ratio {progress.valid_ratio:.3f} < 0.95"
+                f" ({progress.live_count}/{progress.total_count} valid)"
+                if progress.total_count > 0 and progress.valid_ratio < 0.95
+                else ""
+            ),
+        ),
         _gap_check(gap_report.p50_gap_bps, settings.gap_p50_max_bps),
         _excess_check(excess_mean, settings.excess_min_bps),
         decay_check,
@@ -185,6 +199,8 @@ def evaluate_ops_gate(
         checks=checks,
         reason=reason,
         live_count=progress.live_count,
+        total_count=progress.total_count,
+        valid_ratio=progress.valid_ratio,
         soak_days=progress.soak_days,
         p50_gap_bps=gap_report.p50_gap_bps,
         excess_mean_bps=excess_mean,
@@ -381,3 +397,4 @@ def _is_recent(created_at: str, cutoff: datetime) -> bool:
     if parsed.tzinfo is None:
         parsed = parsed.replace(tzinfo=timezone.utc)
     return parsed >= cutoff
+
