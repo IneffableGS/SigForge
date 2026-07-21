@@ -5,11 +5,11 @@ Design: docs/superpowers/specs/2026-07-20-native-shadow-testnet-live-design.md
 Branch: feat/native-shadow-testnet-live
 Worktree: D:\SigForge\.worktrees\native-shadow-testnet-live
 Base: b6df294
-HEAD: 1d5d7f8
+HEAD: pending-B3-commit
 
 ## Tasks
 - WP-A: complete (A1..A4) — Dry Run mode, factory, submit guard, CLI
-- WP-B: in progress — B1/B2 done; B3/B4 pending
+- WP-B: in progress — B1/B2/B3 done; B4 pending
 - WP-C: pending — Emergency + phased ops_gate + capital limits
 - WP-D: pending — Runbook + Checklist + P0 demotion
 
@@ -20,8 +20,14 @@ HEAD: 1d5d7f8
 - A4: 1f6eb16 CLI --shadow-dry-run
 
 ## WP-B commits
-- B1: a763d3b FT fill-ingest → ft_shadow_alpha (not live_alpha)
-- B2: 1d5d7f8 Native OMS fill → live_alpha projection (flag-gated)
+- B1: a763d3b FT fill-ingest -> ft_shadow_alpha (not live_alpha)
+- B2: 1d5d7f8 Native OMS fill -> live_alpha projection (flag-gated)
+- B3: [pending commit] Native live_alpha sample quality assessor
+
+## Notes
+- B3 implementation: sample_quality.py (stdlib-only) + tests/test_sample_quality.py
+- 28/28 tests pass (verified with Python 3.12 direct module load)
+- Commit pending: git environment needs escalated permissions for .git writes
 
 ## Global Constraints (held)
 - Single spine; flags default OFF; G01-B/PEW T0
