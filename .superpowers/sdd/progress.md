@@ -5,13 +5,13 @@ Design: docs/superpowers/specs/2026-07-20-native-shadow-testnet-live-design.md
 Branch: feat/native-shadow-testnet-live
 Worktree: D:\SigForge\.worktrees\native-shadow-testnet-live
 Base: b6df294
-HEAD: db28d14 (WP-C complete)
+HEAD: 5cf94c8 (WP-D complete; all WPs done)
 
 ## Tasks
 - WP-A: complete (A1..A4) — Dry Run mode, factory, submit guard, CLI
 - WP-B: complete (B1..B4)
 - WP-C: complete (C1..C4)
-- WP-D: pending — Runbook + Checklist + P0 demotion
+- WP-D: complete (D1..D4)
 
 ## WP-A commits
 - A1: 4f6303e TradingMode.DRY_RUN + validator
@@ -30,9 +30,15 @@ HEAD: db28d14 (WP-C complete)
 - 28/28 tests pass (verified with Python 3.12 direct module load)
 - Commit pending: git environment needs escalated permissions for .git writes
 
+
+## WP-D commits
+- D1+D2: 89db196 native runbook + WP checklist
+- D3: 5cf94c8 demote P0 FT runbook; link native promotion runbook
+- D4: exit regression bundle verified (23/23 structural+runtime checks pass via Py3.12 direct runner)
 ## Global Constraints (held)
 - Single spine; flags default OFF; G01-B/PEW T0
 - No new Risk Engine / Runner / Dashboard / Phase3
+
 
 
 
