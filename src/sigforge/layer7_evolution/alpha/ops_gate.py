@@ -82,21 +82,34 @@ def should_soft_block_open(
     intent_type,
     result: OpsGateResult,
     settings: OpsGateSettings,
+    emergency_active: bool = False,
 ) -> tuple[bool, str]:
+    """Return (block, reason).
+
+    C4 rules:
+    - emergency_active=True  => block OPEN on live/testnet (never starve recovery)
+    - mode="live" + no_go    => block OPEN
+    - mode="testnet" + no_go => NOT blocked (testnet soak must continue)
+    - force_open             => bypass soft-block (ops override)
+    """
+    intent_value = getattr(intent_type, "value", str(intent_type))
+    if intent_value not in _OPEN_LIKE_INTENTS:
+        return False, ""
+
+    if emergency_active:
+        if mode in {"live", "testnet"}:
+            return True, f"P0 emergency active: blocking open intent ({intent_value})"
+        return False, ""
+
     if not getattr(settings, "enabled", False):
         return False, ""
     if mode not in set(getattr(settings, "soft_block_modes", [])):
-        return False, ""
-
-    intent_value = getattr(intent_type, "value", str(intent_type))
-    if intent_value not in _OPEN_LIKE_INTENTS:
         return False, ""
     if result.verdict != "no_go":
         return False, ""
     if getattr(settings, "force_open", False):
         return False, f"ops_gate no_go bypassed by force_open: {result.reason}"
     return True, f"ops_gate no_go: {result.reason}"
-
 
 def evaluate_ops_gate(
     ledger: EvaluationLedger,
@@ -397,4 +410,175 @@ def _is_recent(created_at: str, cutoff: datetime) -> bool:
     if parsed.tzinfo is None:
         parsed = parsed.replace(tzinfo=timezone.utc)
     return parsed >= cutoff
+
+
+
+# ---------------------------------------------------------------------------
+# C2: Phased ops gate (ops_gate_phases_v0)
+# ---------------------------------------------------------------------------
+
+from typing import Literal as _Literal
+
+
+@dataclass
+class OpsGatePhasedResult:
+    phase1: OpsGateResult
+    phase2: OpsGateResult
+    verdict: OpsGateVerdict   # "go" only when both phases go
+    reason: str
+
+
+def _phase1_result(
+    *,
+    emergency_active: bool,
+) -> OpsGateResult:
+    """Phase 1: only hard check is Emergency CLEAR."""
+    if emergency_active:
+        return OpsGateResult(
+            verdict="no_go",
+            checks=[OpsCheck(key="emergency", status="fail", value=True, threshold=False,
+                             message="P0 emergency active — clear before Phase 1")],
+            reason="P0 emergency active",
+        )
+    return OpsGateResult(
+        verdict="go",
+        checks=[OpsCheck(key="emergency", status="pass", value=False, threshold=False,
+                         message="emergency clear")],
+        reason="Phase 1 operational gate: emergency clear",
+    )
+
+
+def _phase2_result(
+    base: OpsGateResult,
+    *,
+    emergency_active: bool,
+    capital_configured: bool,
+    phase2_min_samples: int = 50,
+    phase2_min_soak_days: int = 4,
+) -> OpsGateResult:
+    """Phase 2: Hard = emergency clear + soak + valid samples + capital."""
+    extra_checks: list[OpsCheck] = []
+
+    # Emergency hard check
+    if emergency_active:
+        extra_checks.append(OpsCheck(
+            key="emergency", status="fail", value=True, threshold=False,
+            message="P0 emergency active — must be cleared for Phase 2",
+        ))
+
+    # Capital thin limits configured
+    if not capital_configured:
+        extra_checks.append(OpsCheck(
+            key="capital_thin_limits", status="fail", value=False, threshold=True,
+            message="capital_thin_limits_v0 not configured; set live_capital_max_usdt",
+        ))
+
+    # Combine with base checks
+    all_checks = base.checks + extra_checks
+
+    # valid samples hard gate (≥50)
+    samples_check = next((c for c in base.checks if c.key == "samples"), None)
+    valid_ok = samples_check is not None and samples_check.status == "pass" and \
+               (samples_check.value or 0) >= phase2_min_samples
+
+    # soak hard gate (≥4d)
+    soak_check = next((c for c in base.checks if c.key == "soak"), None)
+    soak_ok = soak_check is not None and soak_check.status == "pass" and \
+              (soak_check.value or 0) >= phase2_min_soak_days
+
+    hard_fail = (
+        emergency_active
+        or not capital_configured
+        or not valid_ok
+        or not soak_ok
+    )
+
+    if hard_fail:
+        reasons = []
+        if emergency_active:
+            reasons.append("emergency active")
+        if not valid_ok:
+            v = samples_check.value if samples_check else 0
+            reasons.append(f"valid_samples {v} < {phase2_min_samples}")
+        if not soak_ok:
+            d = soak_check.value if soak_check else 0
+            reasons.append(f"soak {d:.1f}d < {phase2_min_soak_days}d")
+        if not capital_configured:
+            reasons.append("capital_thin_limits not configured")
+        return OpsGateResult(
+            verdict="no_go",
+            checks=all_checks,
+            reason="Phase 2 hard gate: " + "; ".join(reasons),
+            live_count=base.live_count,
+            total_count=base.total_count,
+            valid_ratio=base.valid_ratio,
+            soak_days=base.soak_days,
+        )
+
+    return OpsGateResult(
+        verdict="go",
+        checks=all_checks,
+        reason="Phase 2 sample + capital gate: go",
+        live_count=base.live_count,
+        total_count=base.total_count,
+        valid_ratio=base.valid_ratio,
+        soak_days=base.soak_days,
+    )
+
+
+def evaluate_ops_gate_phased(
+    ledger: "EvaluationLedger",
+    alpha_settings: "AlphaSettings",
+    *,
+    emergency_active: bool = False,
+    capital_configured: bool = False,
+    ft_health_ok: bool | None = None,
+    decay_ok: bool | None = None,
+    decay_monitor=None,
+    phase: _Literal[1, 2, "all"] = "all",
+) -> OpsGatePhasedResult:
+    """Phased ops gate evaluation (ops_gate_phases_v0).
+
+    When flag is OFF callers should use evaluate_ops_gate() directly.
+    phase=1  -> only Phase 1 evaluated (Phase 2 = disabled placeholder)
+    phase=2  -> Phase 1 assumed pass; only Phase 2 evaluated
+    phase="all" (default) -> both evaluated; verdict = go iff both go
+    """
+    base = evaluate_ops_gate(
+        ledger,
+        alpha_settings,
+        ft_health_ok=ft_health_ok,
+        decay_ok=decay_ok,
+        decay_monitor=decay_monitor,
+    )
+
+    p1 = _phase1_result(emergency_active=emergency_active)
+    p2 = _phase2_result(
+        base,
+        emergency_active=emergency_active,
+        capital_configured=capital_configured,
+    )
+
+    if phase == 1:
+        return OpsGatePhasedResult(phase1=p1, phase2=_disabled_result(), verdict=p1.verdict, reason=p1.reason)
+    if phase == 2:
+        return OpsGatePhasedResult(phase1=_pass_result(), phase2=p2, verdict=p2.verdict, reason=p2.reason)
+
+    # "all"
+    if p1.verdict == "no_go":
+        verdict, reason = "no_go", p1.reason
+    elif p2.verdict == "no_go":
+        verdict, reason = "no_go", p2.reason
+    else:
+        verdict, reason = "go", "Phase 1 + Phase 2: go"
+
+    return OpsGatePhasedResult(phase1=p1, phase2=p2, verdict=verdict, reason=reason)
+
+
+def _disabled_result() -> OpsGateResult:
+    return OpsGateResult(verdict="disabled", checks=[], reason="not evaluated")
+
+
+def _pass_result() -> OpsGateResult:
+    return OpsGateResult(verdict="go", checks=[], reason="assumed pass")
 

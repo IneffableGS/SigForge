@@ -1,4 +1,4 @@
-from __future__ import annotations
+﻿from __future__ import annotations
 
 import argparse
 import asyncio
@@ -72,6 +72,8 @@ def register_admin_parsers(parent, *, legacy: bool = False) -> None:
     if ops_gate is not None:
         ops_gate.add_argument("--json", action="store_true")
         ops_gate.add_argument("--push", action="store_true", help="Push ops gate summary to Feishu")
+        ops_gate.add_argument("--phase", choices=["1", "2", "all"], default="all",
+                              help="Ops gate phase (1=operational, 2=sample+capital, all=both)")
 
     daily_alpha = _add(
         "daily-alpha",
@@ -1153,5 +1155,6 @@ def cmd_santiment_sync(args) -> int:
         n_ok, n_fail = len(payload["ok"]), len(payload["fail"])
         print(f"summary ok={n_ok} fail={n_fail}")
     return 0 if not payload["fail"] else 1
+
 
 
