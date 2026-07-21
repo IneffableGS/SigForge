@@ -1,4 +1,4 @@
-# Personal Live Trading MVP — WP Checklist
+﻿# Personal Live Trading MVP — WP Checklist
 
 **Plan:** `docs/superpowers/plans/2026-07-19-personal-live-trading-mvp.md`  
 **Spec:** `docs/superpowers/specs/2026-07-19-personal-live-trading-mvp-design.md`（**Status: Accepted**）
@@ -117,6 +117,12 @@ pytest \
 
 ---
 
+## Native Soak 升档（Ops 主路径）
+
+> Native Shadow / Testnet / Small-Capital Live 升档以
+> [`docs/ops/native-shadow-testnet-live-runbook.md`](../ops/native-shadow-testnet-live-runbook.md)
+> 为**唯一升档手册**，配套 [`docs/implementation/Native_Soak_WP_Checklist.md`](Native_Soak_WP_Checklist.md)。
+> 旧 Freqtrade P0 runbook 已 **DEPRECATED for promotion**（仅作 `ft_shadow_alpha` 参考）。
 ## Ops checklist（运营项 · 非自动化 Golden）
 
 > 下列步骤用于人工升档 / 试跑。通过本清单**不**等于 production live ready，也**不**证明 PnL 正确。
@@ -161,3 +167,4 @@ pytest \
 - [ ] 不以收益 / Alpha 指标作为架构验收门
 - [ ] 不把 OKX / Freqtrade 当作主路径验收
 - [ ] 不宣称 FullStore 全量 Policy 进 EventStore
+

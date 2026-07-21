@@ -1,4 +1,9 @@
-# P0 实盘闭环 — 最小运营 Runbook
+﻿# P0 实盘闭环 — 最小运营 Runbook
+
+> **⚠️ DEPRECATED for promotion（升档已弃用）.**
+> Freqtrade 路径**不再**作为升档主路径。Native Shadow / Testnet / Small-Capital Live 升档请以
+> [`docs/ops/native-shadow-testnet-live-runbook.md`](native-shadow-testnet-live-runbook.md) 为唯一手册。
+> 本文仅保留为 Freqtrade testnet 参考（`ft_shadow_alpha`，不写升档 `live_alpha`、不过 ops_gate）。
 
 **目标：** 在 testnet 上跑通「信号 → Freqtrade 成交 → fill 回灌 → alpha 报表 → 执行 gap → Go/No-Go」，**暂不做** Factor Lab 新功能扩展。
 
@@ -307,3 +312,4 @@ sig-forge admin freqtrade-backtest
 sig-forge admin freqtrade-start --testnet
 docker compose --profile freqtrade logs -f freqtrade
 ```
+
