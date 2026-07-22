@@ -122,6 +122,7 @@ class ModeRuntime:
         mode: TradingMode | str = TradingMode.PAPER,
         kill_switch: bool = False,
         trading_state: TradingState = TradingState.NORMAL,
+        promotion_locked: bool = False,
         repository: Repository | None = None,
         event_store: SQLiteEventStore | None = None,
         decision_ledger: DecisionLedger | None = None,
@@ -132,6 +133,7 @@ class ModeRuntime:
         self._mode = _coerce_mode(mode)
         self._kill_switch = bool(kill_switch)
         self._trading_state = trading_state
+        self._promotion_locked = bool(promotion_locked)
         # Retention handles — demote must never delete through these.
         self._repository = repository
         self._event_store = event_store
@@ -245,6 +247,12 @@ class ModeRuntime:
                 f"explicit confirm required: pass confirm={expected!r}"
             )
 
+        current_ctx = self.context
+        if current_ctx.promotion_locked or self._promotion_locked:
+            raise PromoteRejected(
+                "promotion_locked — clear emergency per runbook before promote"
+            )
+
         report = self.check_readiness(target_mode)
         if not report.ok:
             raise PromoteRejected(report.failure_summary())
@@ -287,6 +295,9 @@ class ModeRuntime:
             app.mode = self._mode.value
 
     def _sync_pipeline(self, ctx: TradingContext) -> None:
+        self._kill_switch = bool(ctx.kill_switch)
+        self._trading_state = ctx.trading_state
+        self._promotion_locked = bool(ctx.promotion_locked)
         if self._pipeline is not None:
             self._pipeline.trading_context = ctx
             self._pipeline.mode = ctx.mode.value
@@ -318,6 +329,7 @@ class ModeRuntime:
             allow_real_order=allow_real,
             kill_switch=self._kill_switch,
             trading_state=self._trading_state,
+            promotion_locked=self._promotion_locked,
         )
 
 

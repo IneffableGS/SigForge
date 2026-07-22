@@ -76,6 +76,26 @@ def render_ops_gate_feishu(result: OpsGateResult) -> str:
     return "\n".join(lines)
 
 
+def render_ops_gate_phased_feishu(result: "OpsGatePhasedResult") -> str:
+    lines = [
+        f"Live Alpha Ops Gate (phased): {result.verdict.upper()}",
+        f"Reason: {result.reason}",
+        f"Phase 1: {result.phase1.verdict.upper()} — {result.phase1.reason}",
+        f"Phase 2: {result.phase2.verdict.upper()} — {result.phase2.reason}",
+    ]
+    return "\n".join(lines)
+
+
+def capital_thin_limits_configured(
+    *,
+    capital_thin_limits_v0: bool,
+    live_capital_max_usdt: float,
+) -> bool:
+    if not capital_thin_limits_v0:
+        return True
+    return live_capital_max_usdt > 0
+
+
 def should_soft_block_open(
     *,
     mode: str,
@@ -481,7 +501,7 @@ def _phase2_result(
     valid_ok = samples_check is not None and samples_check.status == "pass" and \
                (samples_check.value or 0) >= phase2_min_samples
 
-    # soak hard gate (≥4d)
+    # soak hard gate (design: alpha.soak_days_target, default 14d)
     soak_check = next((c for c in base.checks if c.key == "soak"), None)
     soak_ok = soak_check is not None and soak_check.status == "pass" and \
               (soak_check.value or 0) >= phase2_min_soak_days
@@ -501,7 +521,7 @@ def _phase2_result(
             v = samples_check.value if samples_check else 0
             reasons.append(f"valid_samples {v} < {phase2_min_samples}")
         if not soak_ok:
-            d = soak_check.value if soak_check else 0
+            d = soak_check.value if soak_check and soak_check.value is not None else 0.0
             reasons.append(f"soak {d:.1f}d < {phase2_min_soak_days}d")
         if not capital_configured:
             reasons.append("capital_thin_limits not configured")
@@ -553,14 +573,17 @@ def evaluate_ops_gate_phased(
     )
 
     p1 = _phase1_result(emergency_active=emergency_active)
+
+    if phase == 1:
+        return OpsGatePhasedResult(phase1=p1, phase2=_disabled_result(), verdict=p1.verdict, reason=p1.reason)
+
     p2 = _phase2_result(
         base,
         emergency_active=emergency_active,
         capital_configured=capital_configured,
+        phase2_min_soak_days=alpha_settings.soak_days_target,
     )
 
-    if phase == 1:
-        return OpsGatePhasedResult(phase1=p1, phase2=_disabled_result(), verdict=p1.verdict, reason=p1.reason)
     if phase == 2:
         return OpsGatePhasedResult(phase1=_pass_result(), phase2=p2, verdict=p2.verdict, reason=p2.reason)
 

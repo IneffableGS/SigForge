@@ -38,7 +38,12 @@ class PendingApproval(BaseModel):
 class OrderResult(BaseModel):
     success: bool
     order_id: str | None = None
+    """Compatible venue/legacy order id (typically exchange id after ACK)."""
     client_order_id: str | None = None
+    internal_order_id: str | None = None
+    """OMS lifecycle primary key (oms_orders.order_id when lifecycle path is used)."""
+    exchange_order_id: str | None = None
+    """Venue-returned order id; never used as OMS lifecycle PK."""
     trade_id: str | None = None
     message: str = ""
     fill_price: Decimal | None = None

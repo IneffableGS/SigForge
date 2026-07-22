@@ -197,6 +197,17 @@ def _build_alpha_gate(
     return AlphaGate(settings.alpha, decay_monitor=decay_monitor)
 
 
+def _force_native_backend(settings: SigForgeSettings) -> SigForgeSettings:
+    """Native soak factories must not inherit yaml freqtrade backend."""
+    if settings.execution.backend == "native":
+        return settings
+    return settings.model_copy(
+        update={
+            "execution": settings.execution.model_copy(update={"backend": "native"}),
+        }
+    )
+
+
 def _build_execution_pipeline(
     exchange,
     repository: Repository,
@@ -253,6 +264,8 @@ def _build_execution_pipeline(
         auto_close_reduce=settings.execution.auto_close_reduce,
         auto_confirm_modes=list(settings.execution.auto_confirm_modes),
         native_alpha_projection_v0=settings.execution.native_alpha_projection_v0,
+        capital_thin_limits_v0=settings.execution.capital_thin_limits_v0,
+        capital_thin_limits=settings.capital_thin_limits,
     )
 
 
@@ -307,7 +320,7 @@ def build_dry_run_app(
     data_dir.mkdir(parents=True, exist_ok=True)
 
     env = env or load_env_settings()
-    settings = settings or load_sigforge_settings(config_dir)
+    settings = _force_native_backend(settings or load_sigforge_settings(config_dir))
     from sigforge.core.config.proxy import apply_data_proxy
 
     apply_data_proxy(settings)
@@ -336,6 +349,11 @@ def build_dry_run_app(
         bus, config_dir, memory=memory, settings=settings, data_dir=data_dir, hub=hub
     )
 
+    signal_store = SignalStore(data_dir / "sigforge_signals.db")
+    forecast_store = ForecastStore(data_dir / "sigforge_forecasts.db")
+    evaluation_ledger = EvaluationLedger(data_dir / "sigforge_evaluation.db")
+    decision_ledger = DecisionLedger(data_dir / "sigforge_decision_ledger.db")
+
     pipeline = None
     intent_handler = None
     repository = None
@@ -360,12 +378,8 @@ def build_dry_run_app(
             live_trading=False,
             mode="dry_run",
             data_dir=data_dir,
+            evaluation_ledger=evaluation_ledger,
         )
-
-    signal_store = SignalStore(data_dir / "sigforge_signals.db")
-    forecast_store = ForecastStore(data_dir / "sigforge_forecasts.db")
-    evaluation_ledger = EvaluationLedger(data_dir / "sigforge_evaluation.db")
-    decision_ledger = DecisionLedger(data_dir / "sigforge_decision_ledger.db")
     projector = _wire_ledger_projector(bus, decision_ledger, settings)
     if pipeline is not None and projector is not None:
         pipeline.ledger_projector = projector
@@ -435,7 +449,7 @@ def build_testnet_app(
     data_dir.mkdir(parents=True, exist_ok=True)
 
     env = env or load_env_settings()
-    settings = settings or load_sigforge_settings(config_dir)
+    settings = _force_native_backend(settings or load_sigforge_settings(config_dir))
     from sigforge.core.config.proxy import apply_data_proxy
 
     apply_data_proxy(settings)
@@ -457,6 +471,11 @@ def build_testnet_app(
     forecast_engine, research_engine, decision, evolution, _, metrics = _build_cognitive_stack(
         bus, config_dir, memory=memory, settings=settings, data_dir=data_dir, hub=hub
     )
+
+    signal_store = SignalStore(data_dir / "sigforge_signals.db")
+    forecast_store = ForecastStore(data_dir / "sigforge_forecasts.db")
+    evaluation_ledger = EvaluationLedger(data_dir / "sigforge_evaluation.db")
+    decision_ledger = DecisionLedger(data_dir / "sigforge_decision_ledger.db")
 
     pipeline = None
     intent_handler = None
@@ -482,12 +501,8 @@ def build_testnet_app(
             live_trading=False,
             mode="testnet",
             data_dir=data_dir,
+            evaluation_ledger=evaluation_ledger,
         )
-
-    signal_store = SignalStore(data_dir / "sigforge_signals.db")
-    forecast_store = ForecastStore(data_dir / "sigforge_forecasts.db")
-    evaluation_ledger = EvaluationLedger(data_dir / "sigforge_evaluation.db")
-    decision_ledger = DecisionLedger(data_dir / "sigforge_decision_ledger.db")
     projector = _wire_ledger_projector(bus, decision_ledger, settings)
     if pipeline is not None and projector is not None:
         pipeline.ledger_projector = projector
@@ -558,7 +573,7 @@ def build_live_app(
     data_dir.mkdir(parents=True, exist_ok=True)
 
     env = env or load_env_settings()
-    settings = settings or load_sigforge_settings(config_dir)
+    settings = _force_native_backend(settings or load_sigforge_settings(config_dir))
     from sigforge.core.config.proxy import apply_data_proxy
 
     apply_data_proxy(settings)
@@ -580,6 +595,11 @@ def build_live_app(
     forecast_engine, research_engine, decision, evolution, _, metrics = _build_cognitive_stack(
         bus, config_dir, memory=memory, settings=settings, data_dir=data_dir, hub=hub
     )
+
+    signal_store = SignalStore(data_dir / "sigforge_signals.db")
+    forecast_store = ForecastStore(data_dir / "sigforge_forecasts.db")
+    evaluation_ledger = EvaluationLedger(data_dir / "sigforge_evaluation.db")
+    decision_ledger = DecisionLedger(data_dir / "sigforge_decision_ledger.db")
 
     pipeline = None
     intent_handler = None
@@ -605,12 +625,8 @@ def build_live_app(
             live_trading=True,
             mode="live",
             data_dir=data_dir,
+            evaluation_ledger=evaluation_ledger,
         )
-
-    signal_store = SignalStore(data_dir / "sigforge_signals.db")
-    forecast_store = ForecastStore(data_dir / "sigforge_forecasts.db")
-    evaluation_ledger = EvaluationLedger(data_dir / "sigforge_evaluation.db")
-    decision_ledger = DecisionLedger(data_dir / "sigforge_decision_ledger.db")
     projector = _wire_ledger_projector(bus, decision_ledger, settings)
     if pipeline is not None and projector is not None:
         pipeline.ledger_projector = projector
@@ -1009,21 +1025,45 @@ class AnalyzeService:
             if now - cached_at <= gate_settings.result_cache_sec:
                 return cached_result
 
+        from sigforge.application.emergency_gate import is_emergency_active
         from sigforge.layer7_evolution.alpha import ops_gate
 
-        result = ops_gate.evaluate_ops_gate(
-            self._app.evaluation_ledger,
-            self._app.settings.alpha,
-            ft_health_ok=(
-                self._ops_gate_ft_health_ok()
-                if gate_settings.require_ft_health
-                else None
-            ),
-            decay_monitor=ops_gate.build_alpha_decay_monitor(
-                self._app.settings.alpha,
-                getattr(self._app, "signal_store", None),
-            ),
+        emergency_active = False
+        if self._app.pipeline is not None and self._app.pipeline.trading_context is not None:
+            emergency_active = is_emergency_active(self._app.pipeline.trading_context)
+
+        capital_ok = ops_gate.capital_thin_limits_configured(
+            capital_thin_limits_v0=self._app.settings.execution.capital_thin_limits_v0,
+            live_capital_max_usdt=self._app.settings.capital_thin_limits.live_capital_max_usdt,
         )
+
+        ft_ok = (
+            self._ops_gate_ft_health_ok()
+            if gate_settings.require_ft_health
+            else None
+        )
+        decay_mon = ops_gate.build_alpha_decay_monitor(
+            self._app.settings.alpha,
+            getattr(self._app, "signal_store", None),
+        )
+
+        if self._app.settings.execution.ops_gate_phases_v0:
+            result = ops_gate.evaluate_ops_gate_phased(
+                self._app.evaluation_ledger,
+                self._app.settings.alpha,
+                emergency_active=emergency_active,
+                capital_configured=capital_ok,
+                ft_health_ok=ft_ok,
+                decay_monitor=decay_mon,
+                phase="all",
+            )
+        else:
+            result = ops_gate.evaluate_ops_gate(
+                self._app.evaluation_ledger,
+                self._app.settings.alpha,
+                ft_health_ok=ft_ok,
+                decay_monitor=decay_mon,
+            )
         self._ops_gate_cache = (now, result)
         return result
 
@@ -1031,17 +1071,28 @@ class AnalyzeService:
         if self._app.settings is None or self._app.evaluation_ledger is None:
             return None, ""
 
+        from sigforge.application.emergency_gate import is_emergency_active
         from sigforge.layer7_evolution.alpha import ops_gate
 
         gate_settings = self._app.settings.alpha.ops_gate
         result = self._cached_ops_gate_result()
         if result is None:
             return None, ""
+
+        emergency_active = False
+        if self._app.pipeline is not None and self._app.pipeline.trading_context is not None:
+            emergency_active = is_emergency_active(self._app.pipeline.trading_context)
+
+        gate_result = result
+        if self._app.settings.execution.ops_gate_phases_v0:
+            gate_result = result.phase2
+
         blocked, reason = ops_gate.should_soft_block_open(
             mode=self._app.mode,
             intent_type=intent.intent_type,
-            result=result,
+            result=gate_result,
             settings=gate_settings,
+            emergency_active=emergency_active,
         )
         return result, reason if blocked else ""
 

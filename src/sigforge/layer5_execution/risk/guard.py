@@ -15,7 +15,9 @@ from sigforge.layer5_execution.risk.engine import RiskEngine
 from sigforge.layer5_execution.risk.rules import evaluate_trading_state_rules
 
 if TYPE_CHECKING:
+    from sigforge.core.config.settings import CapitalThinLimitsSettings
     from sigforge.layer5_execution.recovery.position_sync import PositionSync
+    from sigforge.persistence.repository import Repository
 
 _OPENS_NEW_RISK = (
     IntentType.OPEN_LONG,
@@ -38,12 +40,18 @@ class RiskGuard:
         execution_quote_v0: bool = False,
         recovery_v0: bool = False,
         position_sync: PositionSync | None = None,
+        capital_thin_limits_v0: bool = False,
+        capital_thin_limits: CapitalThinLimitsSettings | None = None,
+        repository: Repository | None = None,
     ) -> None:
         self._engine = engine
         self.kill_switch_v0 = bool(kill_switch_v0)
         self.execution_quote_v0 = bool(execution_quote_v0)
         self.recovery_v0 = bool(recovery_v0)
         self.position_sync = position_sync
+        self.capital_thin_limits_v0 = bool(capital_thin_limits_v0)
+        self._capital_thin_limits = capital_thin_limits
+        self._repository = repository
 
     def pre(
         self,
@@ -59,6 +67,10 @@ class RiskGuard:
         sync_hits = self._position_sync_hits(intent, trading_context)
         if sync_hits:
             return RiskCheckResult(passed=False, reasons=sync_hits, phase="pre")
+
+        thin_hits = self._thin_capital_hits(intent, trading_context, context)
+        if thin_hits:
+            return RiskCheckResult(passed=False, reasons=thin_hits, phase="pre")
 
         ctx = self._overlay_trading_state(context, trading_context)
         if self.kill_switch_v0 and trading_context is not None:
@@ -87,6 +99,10 @@ class RiskGuard:
         sync_hits = self._position_sync_hits(intent, trading_context)
         if sync_hits:
             return RiskCheckResult(passed=False, reasons=sync_hits, phase="post")
+
+        thin_hits = self._thin_capital_hits(intent, trading_context, context)
+        if thin_hits:
+            return RiskCheckResult(passed=False, reasons=thin_hits, phase="post")
 
         quote_hits = self._quote_required_hits(
             trading_context=trading_context,
@@ -153,6 +169,36 @@ class RiskGuard:
         return [
             "[KILL_SWITCH] kill switch active: open / add / reverse intents rejected"
         ]
+
+    def _thin_capital_hits(
+        self,
+        intent: TradeIntent,
+        trading_context: TradingContext | None,
+        context: RiskContext,
+    ) -> list[str]:
+        if not self.capital_thin_limits_v0 or self._capital_thin_limits is None:
+            return []
+        if trading_context is None or trading_context.mode != TradingMode.LIVE:
+            return []
+        if intent.intent_type not in _OPENS_NEW_RISK:
+            return []
+
+        from sigforge.layer5_execution.risk.capital_guard import check_thin_capital_limits
+
+        total_notional = Decimal("0")
+        if self._repository is not None:
+            for pos in self._repository.list_open_positions():
+                total_notional += pos.size * pos.entry_price
+
+        result = check_thin_capital_limits(
+            intent,
+            equity_usdt=context.equity_usdt,
+            open_position_count=context.open_position_count,
+            daily_pnl_pct=context.daily_pnl_pct,
+            total_open_notional_usdt=total_notional,
+            limits=self._capital_thin_limits,
+        )
+        return list(result.reasons)
 
     def _overlay_trading_state(
         self,

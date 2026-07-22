@@ -386,15 +386,52 @@ def cmd_ops_gate(args) -> int:
     from dataclasses import asdict
 
     from sigforge.layer7_evolution.alpha.ops_gate import (
+        capital_thin_limits_configured,
         evaluate_ops_gate,
+        evaluate_ops_gate_phased,
         render_ops_gate_feishu,
+        render_ops_gate_phased_feishu,
     )
+    from sigforge.application.emergency_gate import is_emergency_active
     from sigforge.notifications.feishu import FeishuNotifier
 
     app = analysis_app()
     if app.evaluation_ledger is None or app.settings is None:
         print("evaluation ledger not configured", file=sys.stderr)
         return 1
+
+    phase_arg = getattr(args, "phase", "all")
+    phase: int | str = int(phase_arg) if phase_arg in {"1", "2"} else "all"
+    emergency_active = False
+    if app.pipeline is not None and app.pipeline.trading_context is not None:
+        emergency_active = is_emergency_active(app.pipeline.trading_context)
+
+    capital_ok = capital_thin_limits_configured(
+        capital_thin_limits_v0=app.settings.execution.capital_thin_limits_v0,
+        live_capital_max_usdt=app.settings.capital_thin_limits.live_capital_max_usdt,
+    )
+
+    if app.settings.execution.ops_gate_phases_v0:
+        result = evaluate_ops_gate_phased(
+            app.evaluation_ledger,
+            app.settings.alpha,
+            emergency_active=emergency_active,
+            capital_configured=capital_ok,
+            ft_health_ok=_freqtrade_health_ok(app.settings),
+            decay_monitor=_ops_gate_decay_monitor(app),
+            phase=phase,
+        )
+        render = render_ops_gate_phased_feishu(result)
+        if args.json:
+            print(json.dumps(asdict(result), ensure_ascii=False, indent=2))
+        else:
+            print(render)
+        if getattr(args, "push", False):
+            resp = FeishuNotifier().send_text(render)
+            if not resp.get("ok"):
+                print(f"feishu push failed: {resp}", file=sys.stderr)
+                return 1
+        return 1 if result.verdict == "no_go" else 0
 
     result = evaluate_ops_gate(
         app.evaluation_ledger,

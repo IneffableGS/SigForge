@@ -57,9 +57,16 @@ CREATE TABLE IF NOT EXISTS oms_orders (
     symbol TEXT NOT NULL,
     status TEXT NOT NULL,
     client_order_id TEXT,
-    updated_at TEXT NOT NULL
+    updated_at TEXT NOT NULL,
+    internal_order_id TEXT,
+    exchange_order_id TEXT
 );
 """
+
+_OMS_ORDER_NEW_COLUMNS = {
+    "internal_order_id": "TEXT",
+    "exchange_order_id": "TEXT",
+}
 
 
 class Repository:
@@ -68,6 +75,22 @@ class Repository:
         self.db_path.parent.mkdir(parents=True, exist_ok=True)
         with self._connect() as conn:
             conn.executescript(_SCHEMA)
+            self._migrate_oms_orders(conn)
+
+    @staticmethod
+    def _migrate_oms_orders(conn: sqlite3.Connection) -> None:
+        cols = {row[1] for row in conn.execute("PRAGMA table_info(oms_orders)").fetchall()}
+        for name, decl in _OMS_ORDER_NEW_COLUMNS.items():
+            if name not in cols:
+                conn.execute(f"ALTER TABLE oms_orders ADD COLUMN {name} {decl}")
+        conn.execute(
+            """
+            UPDATE oms_orders
+            SET internal_order_id = order_id
+            WHERE internal_order_id IS NULL OR internal_order_id = ''
+            """
+        )
+        conn.commit()
 
     def _connect(self) -> sqlite3.Connection:
         conn = sqlite3.connect(self.db_path)
@@ -270,18 +293,53 @@ class Repository:
         status: OrderStatus | str,
         client_order_id: str | None = None,
         updated_at: datetime | None = None,
+        internal_order_id: str | None = None,
+        exchange_order_id: str | None = None,
     ) -> None:
         ts = (updated_at or datetime.now(timezone.utc)).isoformat()
         status_value = status.value if isinstance(status, OrderStatus) else str(status)
+        existing = self.get_order(order_id)
+        iid = internal_order_id
+        eid = exchange_order_id
+        if existing is not None:
+            if iid is None:
+                iid = existing.get("internal_order_id") or order_id
+            if eid is None:
+                eid = existing.get("exchange_order_id")
+            if client_order_id is None:
+                client_order_id = existing.get("client_order_id")
+        else:
+            iid = iid or order_id
         with self._connect() as conn:
             conn.execute(
                 """
                 INSERT OR REPLACE INTO oms_orders
-                (order_id, symbol, status, client_order_id, updated_at)
-                VALUES (?,?,?,?,?)
+                (order_id, symbol, status, client_order_id, updated_at,
+                 internal_order_id, exchange_order_id)
+                VALUES (?,?,?,?,?,?,?)
                 """,
-                (order_id, symbol, status_value, client_order_id, ts),
+                (order_id, symbol, status_value, client_order_id, ts, iid, eid),
             )
+
+    def bind_exchange_order_id(
+        self,
+        order_id: str,
+        exchange_order_id: str,
+        *,
+        updated_at: datetime | None = None,
+    ) -> None:
+        row = self.get_order(order_id)
+        if row is None:
+            raise ValueError(f"unknown order_id={order_id!r}")
+        self.save_order_status(
+            order_id=order_id,
+            symbol=row["symbol"],
+            status=row["status"],
+            client_order_id=row.get("client_order_id"),
+            internal_order_id=row.get("internal_order_id") or order_id,
+            exchange_order_id=exchange_order_id,
+            updated_at=updated_at,
+        )
 
     def get_order(self, order_id: str) -> dict | None:
         with self._connect() as conn:

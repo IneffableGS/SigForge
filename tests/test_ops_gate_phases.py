@@ -187,9 +187,11 @@ def test_phased_result_has_expected_fields(tmp_path):
 def test_cli_ops_gate_phase_flag_registered():
     """--phase is accepted as a valid argument by the admin CLI parser."""
     import argparse
-    from sigforge.cli.admin import build_admin_parser
-    parser = build_admin_parser()
-    # Should not raise
+    from sigforge.cli.admin import register_admin_parsers
+
+    parser = argparse.ArgumentParser()
+    sub = parser.add_subparsers(dest="command")
+    register_admin_parsers(sub)
     args = parser.parse_args(["ops-gate", "--phase", "2"])
     assert args.phase == "2"
 
@@ -210,7 +212,7 @@ def _go_result() -> OpsGateResult:
     return OpsGateResult(verdict="go", checks=[], reason="test go")
 
 
-def _settings(enabled: bool = True, modes=None) -> OpsGateSettings:
+def _ops_gate_settings(enabled: bool = True, modes=None) -> OpsGateSettings:
     s = OpsGateSettings()
     s.enabled = enabled
     if modes is not None:
@@ -232,7 +234,7 @@ def test_c4_live_phase2_no_go_blocks_open():
         mode="live",
         intent_type=_IntentOpen(),
         result=_no_go_result(),
-        settings=_settings(modes=["live"]),
+        settings=_ops_gate_settings(modes=["live"]),
     )
     assert blocked is True
     assert reason != ""
@@ -244,7 +246,7 @@ def test_c4_testnet_phase2_no_go_does_not_block():
         mode="testnet",
         intent_type=_IntentOpen(),
         result=_no_go_result(),
-        settings=_settings(modes=["live"]),  # testnet NOT in soft_block_modes
+        settings=_ops_gate_settings(modes=["live"]),  # testnet NOT in soft_block_modes
     )
     assert blocked is False
 
@@ -255,7 +257,7 @@ def test_c4_emergency_blocks_live_open():
         mode="live",
         intent_type=_IntentOpen(),
         result=_go_result(),  # verdict=go, but emergency overrides
-        settings=_settings(),
+        settings=_ops_gate_settings(),
         emergency_active=True,
     )
     assert blocked is True
@@ -268,7 +270,7 @@ def test_c4_emergency_blocks_testnet_open():
         mode="testnet",
         intent_type=_IntentOpen(),
         result=_go_result(),
-        settings=_settings(),
+        settings=_ops_gate_settings(),
         emergency_active=True,
     )
     assert blocked is True
@@ -281,7 +283,7 @@ def test_c4_emergency_does_not_block_close():
         mode="live",
         intent_type=_IntentClose(),
         result=_go_result(),
-        settings=_settings(),
+        settings=_ops_gate_settings(),
         emergency_active=True,
     )
     assert blocked is False
@@ -293,7 +295,7 @@ def test_c4_no_block_when_go_verdict():
         mode="live",
         intent_type=_IntentOpen(),
         result=_go_result(),
-        settings=_settings(modes=["live"]),
+        settings=_ops_gate_settings(modes=["live"]),
     )
     assert blocked is False
 

@@ -54,10 +54,12 @@ class FillRecovery:
 
         symbol = row["symbol"]
         client_order_id = row.get("client_order_id")
+        exchange_order_id = row.get("exchange_order_id")
+        venue_order_id = exchange_order_id or None
         wrote = 0
         for fill in self.exchange.fill_stream(
             symbol,
-            order_id=order_id,
+            order_id=venue_order_id,
             client_order_id=client_order_id,
         ):
             fill_id = self._fill_id(order_id, fill)
@@ -77,7 +79,12 @@ class FillRecovery:
             ):
                 wrote += 1
 
-        self._refresh_order_status(order_id, symbol, client_order_id)
+        self._refresh_order_status(
+            order_id,
+            symbol,
+            client_order_id,
+            exchange_order_id=exchange_order_id,
+        )
         return wrote
 
     def _fill_id(self, order_id: str, fill: dict) -> str:
@@ -92,9 +99,13 @@ class FillRecovery:
         order_id: str,
         symbol: str,
         client_order_id: str | None,
+        *,
+        exchange_order_id: str | None = None,
     ) -> None:
         order = self.exchange.query_order(
-            symbol, order_id=order_id, client_order_id=client_order_id
+            symbol,
+            order_id=exchange_order_id or None,
+            client_order_id=client_order_id,
         )
         if order is None:
             return

@@ -138,14 +138,17 @@ class OrderManagementSystem:
         order_id: str,
         symbol: str,
         client_order_id: str | None = None,
+        internal_order_id: str | None = None,
     ) -> OrderStatus:
         if self.repository is None:
             raise RuntimeError("OMS.create_order requires repository")
+        iid = internal_order_id or order_id
         self.repository.save_order_status(
             order_id=order_id,
             symbol=symbol,
             status=OrderStatus.CREATED,
             client_order_id=client_order_id,
+            internal_order_id=iid,
         )
         return OrderStatus.CREATED
 
@@ -165,8 +168,16 @@ class OrderManagementSystem:
             symbol=row["symbol"],
             status=target,
             client_order_id=row.get("client_order_id"),
+            internal_order_id=row.get("internal_order_id") or order_id,
+            exchange_order_id=row.get("exchange_order_id"),
         )
         return target
+
+    def bind_exchange_order_id(self, order_id: str, exchange_order_id: str) -> None:
+        """Attach venue order id without changing OMS lifecycle PK (order_id)."""
+        if self.repository is None:
+            raise RuntimeError("OMS.bind_exchange_order_id requires repository")
+        self.repository.bind_exchange_order_id(order_id, exchange_order_id)
 
     def apply_exchange_failure(
         self,
@@ -264,6 +275,15 @@ class OrderManagementSystem:
             self.exchange.set_leverage(intent.symbol, intent.leverage)
 
         client_order_id = f"{intent.intent_id}_entry"
+        internal_order_id = f"oms-{intent.intent_id}-entry"
+        if self.oms_lifecycle_v0:
+            self.create_order(
+                order_id=internal_order_id,
+                symbol=intent.symbol,
+                client_order_id=client_order_id,
+                internal_order_id=internal_order_id,
+            )
+            self.transition_order(internal_order_id, OrderStatus.ACCEPTED)
         try:
             order = self.exchange.create_entry_order(
                 symbol=intent.symbol,
@@ -274,7 +294,19 @@ class OrderManagementSystem:
                 client_order_id=client_order_id,
             )
         except Exception as exc:  # noqa: BLE001
+            if self.oms_lifecycle_v0:
+                try:
+                    self.apply_exchange_failure(
+                        internal_order_id, ExchangeFailureKind.HARD_REJECT, finalize=True
+                    )
+                except Exception:  # noqa: BLE001
+                    pass
             return OrderResult(success=False, message=f"下单失败: {exc}")
+
+        exchange_order_id = str(order.get("id")) if order.get("id") is not None else None
+        if self.oms_lifecycle_v0 and exchange_order_id:
+            self.bind_exchange_order_id(internal_order_id, exchange_order_id)
+            self.transition_order(internal_order_id, OrderStatus.SUBMITTED)
 
         fill_price = Decimal(str(order.get("average") or order.get("price") or price))
         protection = self._place_protection(intent, side, amount, fill_price)
@@ -282,8 +314,10 @@ class OrderManagementSystem:
 
         return OrderResult(
             success=True,
-            order_id=str(order.get("id")),
+            order_id=exchange_order_id,
             client_order_id=client_order_id,
+            internal_order_id=internal_order_id if self.oms_lifecycle_v0 else None,
+            exchange_order_id=exchange_order_id if self.oms_lifecycle_v0 else None,
             message="订单已提交",
             fill_price=fill_price,
             amount=amount,
@@ -396,6 +430,16 @@ class OrderManagementSystem:
         if entry_side is None:
             return OrderResult(success=False, message="反手方向无效")
         amount = self.exchange.amount_to_precision(intent.symbol, position.size)
+        client_order_id = f"{intent.intent_id}_reverse_open"
+        internal_order_id = f"oms-{intent.intent_id}-reverse_open"
+        if self.oms_lifecycle_v0:
+            self.create_order(
+                order_id=internal_order_id,
+                symbol=intent.symbol,
+                client_order_id=client_order_id,
+                internal_order_id=internal_order_id,
+            )
+            self.transition_order(internal_order_id, OrderStatus.ACCEPTED)
         try:
             order = self.exchange.create_entry_order(
                 symbol=intent.symbol,
@@ -403,17 +447,31 @@ class OrderManagementSystem:
                 order_type="market",
                 amount=amount,
                 price=None,
-                client_order_id=f"{intent.intent_id}_reverse_open",
+                client_order_id=client_order_id,
             )
         except Exception as exc:  # noqa: BLE001
+            if self.oms_lifecycle_v0:
+                try:
+                    self.apply_exchange_failure(
+                        internal_order_id, ExchangeFailureKind.HARD_REJECT, finalize=True
+                    )
+                except Exception:  # noqa: BLE001
+                    pass
             return OrderResult(success=False, message=f"反手开仓失败: {exc}")
+
+        exchange_order_id = str(order.get("id")) if order.get("id") is not None else None
+        if self.oms_lifecycle_v0 and exchange_order_id:
+            self.bind_exchange_order_id(internal_order_id, exchange_order_id)
+            self.transition_order(internal_order_id, OrderStatus.SUBMITTED)
 
         fill_price = Decimal(str(order.get("average") or order.get("price") or context.current_price))
         protection = self._place_protection(intent, entry_side, amount, fill_price)
         return OrderResult(
             success=True,
-            order_id=str(order.get("id")),
-            client_order_id=f"{intent.intent_id}_reverse_open",
+            order_id=exchange_order_id,
+            client_order_id=client_order_id,
+            internal_order_id=internal_order_id if self.oms_lifecycle_v0 else None,
+            exchange_order_id=exchange_order_id if self.oms_lifecycle_v0 else None,
             message="反手订单已提交",
             fill_price=fill_price,
             amount=amount,
@@ -446,6 +504,15 @@ class OrderManagementSystem:
         self._cancel_position_protection(position)
 
         client_order_id = f"{intent.intent_id}_{client_suffix}"
+        internal_order_id = f"oms-{intent.intent_id}-{client_suffix}"
+        if self.oms_lifecycle_v0:
+            self.create_order(
+                order_id=internal_order_id,
+                symbol=intent.symbol,
+                client_order_id=client_order_id,
+                internal_order_id=internal_order_id,
+            )
+            self.transition_order(internal_order_id, OrderStatus.ACCEPTED)
         try:
             order = self.exchange.create_entry_order(
                 symbol=intent.symbol,
@@ -456,13 +523,27 @@ class OrderManagementSystem:
                 client_order_id=client_order_id,
             )
         except Exception as exc:  # noqa: BLE001
+            if self.oms_lifecycle_v0:
+                try:
+                    self.apply_exchange_failure(
+                        internal_order_id, ExchangeFailureKind.HARD_REJECT, finalize=True
+                    )
+                except Exception:  # noqa: BLE001
+                    pass
             return OrderResult(success=False, message=f"平仓失败: {exc}")
+
+        exchange_order_id = str(order.get("id")) if order.get("id") is not None else None
+        if self.oms_lifecycle_v0 and exchange_order_id:
+            self.bind_exchange_order_id(internal_order_id, exchange_order_id)
+            self.transition_order(internal_order_id, OrderStatus.SUBMITTED)
 
         fill_price = Decimal(str(order.get("average") or order.get("price") or context.current_price))
         return OrderResult(
             success=True,
-            order_id=str(order.get("id")),
+            order_id=exchange_order_id,
             client_order_id=client_order_id,
+            internal_order_id=internal_order_id if self.oms_lifecycle_v0 else None,
+            exchange_order_id=exchange_order_id if self.oms_lifecycle_v0 else None,
             message=message,
             fill_price=fill_price,
             amount=amount,

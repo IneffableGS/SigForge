@@ -18,6 +18,7 @@ from sigforge.contracts.execution import (
 )
 from sigforge.contracts.execution_quote import ExecutionQuote
 from sigforge.contracts.intent import IntentType, TradeIntent
+from sigforge.contracts.order_lifecycle import OrderStatus, can_transition
 from sigforge.contracts.policy import PolicyVerdict, PortfolioSizingResult, RiskVerdict
 from sigforge.contracts.trading_context import TradingContext, TradingMode
 from sigforge.contracts.trading_state import TradingState
@@ -100,6 +101,8 @@ class ExecutionPipeline:
         trading_context: TradingContext | None = None,
         execution_quote: ExecutionQuote | None = None,
         native_alpha_projection_v0: bool = False,
+        capital_thin_limits_v0: bool = False,
+        capital_thin_limits=None,
     ) -> None:
         self.exchange = exchange
         self.repo = repository
@@ -130,6 +133,8 @@ class ExecutionPipeline:
         self.trading_context = trading_context
         self.execution_quote = execution_quote
         self.native_alpha_projection_v0 = bool(native_alpha_projection_v0)
+        self.capital_thin_limits_v0 = bool(capital_thin_limits_v0)
+        self.capital_thin_limits = capital_thin_limits
         # Per-order fill sequence for unique fill_id under lifecycle/immutable flags.
         self._fill_seq_by_order: dict[str, int] = {}
         self.spine_events: list[str] = []
@@ -162,6 +167,9 @@ class ExecutionPipeline:
             self.risk_engine,
             kill_switch_v0=self.kill_switch_v0,
             execution_quote_v0=self.execution_quote_v0,
+            capital_thin_limits_v0=self.capital_thin_limits_v0,
+            capital_thin_limits=self.capital_thin_limits,
+            repository=repository,
         )
         self.portfolio_engine = PortfolioEngine()
         self.position_sizer = PositionSizer(
@@ -654,17 +662,28 @@ class ExecutionPipeline:
             trace_id=trace_id,
             realized_pnl=realized,
         )
+        if self.oms_lifecycle_v0:
+            lifecycle_id = result.internal_order_id
+            if lifecycle_id and self.oms.repository is not None:
+                current = self.oms.repository.get_order_status(lifecycle_id)
+                if current is not None and current != OrderStatus.FILLED:
+                    if can_transition(current, OrderStatus.FILLED):
+                        self.oms.transition_order(lifecycle_id, OrderStatus.FILLED)
         if self.native_alpha_projection_v0 and self.evaluation_ledger is not None:
+            from sigforge.application.outcome import build_outcome
             from sigforge.layer7_evolution.alpha.native_projection import (
-                project_native_fill_to_live_alpha,
+                project_native_outcome_to_live_alpha,
             )
 
-            project_native_fill_to_live_alpha(
+            outcome = build_outcome(
+                trace_id or intent.intent_id,
+                intent,
+                result,
+            )
+            project_native_outcome_to_live_alpha(
                 self.evaluation_ledger,
-                trace_id=trace_id or intent.intent_id,
-                symbol=intent.symbol,
+                outcome,
                 fill_id=str(fill_id),
-                intent=intent,
                 order=result,
                 trading_context=self.trading_context,
                 mode=self.mode,
