@@ -67,6 +67,31 @@ class BinanceExchange:
         ticker = self._exchange.fetch_ticker(symbol)
         return Decimal(str(ticker["last"]))
 
+    def fetch_position_size(self, symbol: str) -> Decimal:
+        """Signed net position from venue (futures contracts or spot base balance)."""
+        if hasattr(self._exchange, "fetch_positions"):
+            try:
+                positions = self._exchange.fetch_positions([symbol])
+            except TypeError:
+                positions = self._exchange.fetch_positions()
+            for pos in positions or []:
+                if pos.get("symbol") != symbol:
+                    continue
+                contracts = pos.get("contracts")
+                if contracts is None:
+                    contracts = pos.get("positionAmt") or pos.get("amount") or 0
+                size = Decimal(str(contracts))
+                side = str(pos.get("side") or "").lower()
+                if side == "short" and size > 0:
+                    return -size
+                if side == "long" and size > 0:
+                    return size
+                return size
+        balance = self._exchange.fetch_balance()
+        base = symbol.split("/")[0] if "/" in symbol else symbol
+        total = balance.get("total", {}).get(base, 0)
+        return Decimal(str(total or 0))
+
     def amount_to_precision(self, symbol: str, amount: Decimal) -> Decimal:
         return Decimal(str(self._exchange.amount_to_precision(symbol, float(amount))))
 

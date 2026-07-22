@@ -12,6 +12,7 @@ from sigforge.application.execution_handler import ExecutionIntentHandler
 from sigforge.application.mode_runtime import ModeRuntime, bind_mode_runtime
 from sigforge.application.schema import AnalyzeResult
 from sigforge.core.config.center import ConfigCenter
+from sigforge.core.config.errors import validate_recovery_risk_guard_interlock
 from sigforge.core.config.settings import (
     EnvSettings,
     SigForgeSettings,
@@ -222,6 +223,11 @@ def _build_execution_pipeline(
     data_dir: Path | None = None,
     evaluation_ledger: EvaluationLedger | None = None,
 ) -> ExecutionPipeline:
+    validate_recovery_risk_guard_interlock(
+        recovery_v0=settings.execution.recovery_v0,
+        risk_guard_v0=settings.execution.risk_guard_v0,
+        mode=mode,
+    )
     execution_backend = settings.execution.backend
     signal_bridge: SignalBridge | None = None
     native_fallback: NativeFallbackController | None = None
@@ -266,6 +272,7 @@ def _build_execution_pipeline(
         native_alpha_projection_v0=settings.execution.native_alpha_projection_v0,
         capital_thin_limits_v0=settings.execution.capital_thin_limits_v0,
         capital_thin_limits=settings.capital_thin_limits,
+        recovery_v0=settings.execution.recovery_v0,
     )
 
 

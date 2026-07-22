@@ -96,7 +96,7 @@ def _oms_with_position(tmp_path, *, size: Decimal = Decimal("0.1")):
 
 def test_position_sync_match_does_not_block(tmp_path) -> None:
     oms, _repo, _ex = _oms_with_position(tmp_path, size=Decimal("0.1"))
-    sync = PositionSync(oms, recovery_v0=True)
+    sync = PositionSync(oms, recovery_v0=True, mode=TradingMode.TESTNET)
     result = sync.sync(
         "BTC/USDT",
         venue_size=Decimal("0.1"),
@@ -111,7 +111,7 @@ def test_position_sync_match_does_not_block(tmp_path) -> None:
 def test_position_sync_mismatch_alerts_and_blocks_testnet_live(tmp_path) -> None:
     oms, repo, _ex = _oms_with_position(tmp_path, size=Decimal("0.1"))
     oms.record_fill = MagicMock(wraps=oms.record_fill)
-    sync = PositionSync(oms, recovery_v0=True)
+    sync = PositionSync(oms, recovery_v0=True, mode=TradingMode.TESTNET)
 
     result = sync.sync(
         "BTC/USDT",
@@ -137,7 +137,7 @@ def test_position_sync_mismatch_alerts_and_blocks_testnet_live(tmp_path) -> None
 
 def test_position_sync_mismatch_on_paper_alerts_but_does_not_block(tmp_path) -> None:
     oms, _repo, _ex = _oms_with_position(tmp_path, size=Decimal("0.1"))
-    sync = PositionSync(oms, recovery_v0=True)
+    sync = PositionSync(oms, recovery_v0=True, mode=TradingMode.PAPER)
     result = sync.sync(
         "BTC/USDT",
         venue_size=Decimal("0.0"),
@@ -164,7 +164,7 @@ def test_position_sync_flag_off_never_blocks(tmp_path) -> None:
 
 def test_risk_guard_blocks_opens_when_position_sync_blocked(tmp_path) -> None:
     oms, _repo, _ex = _oms_with_position(tmp_path, size=Decimal("0.1"))
-    sync = PositionSync(oms, recovery_v0=True)
+    sync = PositionSync(oms, recovery_v0=True, mode=TradingMode.TESTNET)
     sync.sync(
         "BTC/USDT",
         venue_size=Decimal("0.5"),
@@ -188,7 +188,7 @@ def test_risk_guard_blocks_opens_when_position_sync_blocked(tmp_path) -> None:
 def test_position_sync_rematch_clears_open_block_for_risk_guard(tmp_path) -> None:
     """Mismatch latches opens_blocked; rematch must clear so RiskGuard allows opens."""
     oms, _repo, _ex = _oms_with_position(tmp_path, size=Decimal("0.1"))
-    sync = PositionSync(oms, recovery_v0=True)
+    sync = PositionSync(oms, recovery_v0=True, mode=TradingMode.TESTNET)
     guard = RiskGuard(
         RiskEngine(_limits()),
         recovery_v0=True,

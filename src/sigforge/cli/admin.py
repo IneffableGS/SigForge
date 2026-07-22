@@ -112,6 +112,19 @@ def register_admin_parsers(parent, *, legacy: bool = False) -> None:
         offline_sizing.add_argument("--json", action="store_true")
 
     doctor = _add("doctor", help=f"{prefix}Testnet API & data connectivity")
+    native_recovery = _add(
+        "native-recovery",
+        help=f"{prefix}Explicit Native fill recover + position sync (Restart Mandatory)",
+    )
+    if native_recovery is not None:
+        native_recovery.add_argument("--config-dir", default="config")
+        native_recovery.add_argument("--data-dir", default="data")
+        native_recovery.add_argument("--mode", choices=["testnet", "live"], default="testnet")
+        native_recovery.add_argument("--all-symbols", action="store_true")
+        native_recovery.add_argument("--skip-recover", action="store_true")
+        native_recovery.add_argument("--skip-sync", action="store_true")
+        native_recovery.add_argument("--report-path", default=None)
+        native_recovery.add_argument("--json", action="store_true")
     doctor.add_argument("--testnet", action="store_true", default=True)
     doctor.add_argument("symbol", default="BTC/USDT", nargs="?")
     doctor.add_argument("--model-health", action="store_true", help="L2 registry / providers / memory config (no model load)")
@@ -257,6 +270,10 @@ def dispatch_admin(args) -> int:
         return cmd_offline_sizing_train(args)
     if cmd == "doctor":
         return asyncio.run(cmd_doctor(args))
+    if cmd == "native-recovery":
+        from sigforge.cli.admin_native_recovery import cmd_native_recovery
+
+        return cmd_native_recovery(args)
     if cmd == "freqtrade-export":
         return asyncio.run(cmd_freqtrade_export(args))
     if cmd == "freqtrade-backtest":

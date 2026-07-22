@@ -41,6 +41,8 @@ from sigforge.layer5_execution.portfolio.engine import PortfolioEngine, Position
 from sigforge.layer5_execution.position_ops import REDUCE_FRACTION
 from sigforge.layer5_execution.position_service import build_position_from_execution
 from sigforge.layer5_execution.protector import Protector
+from sigforge.layer5_execution.recovery.fill_recovery import FillRecovery
+from sigforge.layer5_execution.recovery.position_sync import PositionSync
 from sigforge.layer5_execution.risk.engine import RiskEngine
 from sigforge.layer5_execution.risk.guard import RiskGuard
 from sigforge.layer5_execution.risk.limits import RiskLimits
@@ -103,6 +105,7 @@ class ExecutionPipeline:
         native_alpha_projection_v0: bool = False,
         capital_thin_limits_v0: bool = False,
         capital_thin_limits=None,
+        recovery_v0: bool = False,
     ) -> None:
         self.exchange = exchange
         self.repo = repository
@@ -135,6 +138,7 @@ class ExecutionPipeline:
         self.native_alpha_projection_v0 = bool(native_alpha_projection_v0)
         self.capital_thin_limits_v0 = bool(capital_thin_limits_v0)
         self.capital_thin_limits = capital_thin_limits
+        self.recovery_v0 = bool(recovery_v0)
         # Per-order fill sequence for unique fill_id under lifecycle/immutable flags.
         self._fill_seq_by_order: dict[str, int] = {}
         self.spine_events: list[str] = []
@@ -163,10 +167,33 @@ class ExecutionPipeline:
             use_split=self.risk_split_v0,
             use_trading_state=use_trading_state,
         )
+        self.oms = OrderManagementSystem(
+            exchange,
+            self.risk_engine,
+            repository=repository,
+            oms_lifecycle_v0=self.oms_lifecycle_v0,
+            fill_immutable_v0=self.fill_immutable_v0,
+        )
+        if self.recovery_v0:
+            self.position_sync = PositionSync(
+                self.oms,
+                recovery_v0=True,
+                mode=self.mode,
+            )
+            self.fill_recovery = FillRecovery(
+                self.oms,
+                exchange,
+                recovery_v0=True,
+            )
+        else:
+            self.position_sync = None
+            self.fill_recovery = None
         self.risk_guard = RiskGuard(
             self.risk_engine,
             kill_switch_v0=self.kill_switch_v0,
             execution_quote_v0=self.execution_quote_v0,
+            recovery_v0=self.recovery_v0,
+            position_sync=self.position_sync,
             capital_thin_limits_v0=self.capital_thin_limits_v0,
             capital_thin_limits=self.capital_thin_limits,
             repository=repository,
@@ -175,13 +202,6 @@ class ExecutionPipeline:
         self.position_sizer = PositionSizer(
             self.portfolio_engine,
             execution_quote_v0=self.execution_quote_v0,
-        )
-        self.oms = OrderManagementSystem(
-            exchange,
-            self.risk_engine,
-            repository=repository,
-            oms_lifecycle_v0=self.oms_lifecycle_v0,
-            fill_immutable_v0=self.fill_immutable_v0,
         )
         self.approval_manager = ApprovalManager(
             self.store,

@@ -185,6 +185,23 @@ Live 升档档文档默认值（`CapitalThinLimitsSettings`）：
 
 Promotion/Restart 的 Position Sync 是 Mandatory；15/30min 周期仅为默认建议，可按运营调整，不作硬门禁。
 
+### 6.1 Restart / Day0 Recovery（Explicit，Mandatory）
+
+进程重启后、首笔 OPEN 类交易前，**必须**显式执行 Native Recovery（禁止依赖 Pipeline 自动恢复）：
+
+```powershell
+# Soak 配置与数据目录（示例）
+sig-forge admin native-recovery --config-dir config/soak_testnet --data-dir data/soak_testnet --all-symbols
+
+# 日常重启（Active Exposure 默认）
+sig-forge admin native-recovery --config-dir config/soak_testnet --data-dir data/soak_testnet
+```
+
+**门禁：** exit code `0` 且 `opens_blocked=false` 后才允许交易。  
+`2` = BLOCKED（mismatch / 未 sync）；`1` = ERROR。
+
+报告写入：`data/soak_testnet/ops/recovery-report-*.json`
+
 ---
 
 ## 7. 降档（demote）
@@ -205,6 +222,9 @@ sig-forge trade --shadow-dry-run ...
 sig-forge admin ops-gate --phase 1
 sig-forge admin ops-gate --phase 2
 sig-forge admin ops-gate --phase all --json
+
+# Native Recovery（Restart Mandatory，需 recovery_v0 ON）
+sig-forge admin native-recovery --config-dir config/soak_testnet --data-dir data/soak_testnet --all-symbols
 
 # 样本 / 报告
 sig-forge admin fill-ingest

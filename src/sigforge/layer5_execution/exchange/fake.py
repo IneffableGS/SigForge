@@ -25,12 +25,19 @@ class FakeExchange:
         self._prices: dict[str, Decimal] = prices or {}
         self._orders: dict[str, dict] = {}
         self._by_client_id: dict[str, str] = {}
+        self._position_sizes: dict[str, Decimal] = {}
         self._ids = itertools.count(1)
         self.leverage_calls: list[tuple[str, int]] = []
         self.adapter_idempotency_v0 = bool(adapter_idempotency_v0)
 
     def set_price(self, symbol: str, price: Decimal) -> None:
         self._prices[symbol] = price
+
+    def set_position_size(self, symbol: str, size: Decimal) -> None:
+        self._position_sizes[symbol] = size
+
+    def fetch_position_size(self, symbol: str) -> Decimal:
+        return self._position_sizes.get(symbol, Decimal("0"))
 
     def fetch_balance_usdt(self) -> Decimal:
         return self._balance
