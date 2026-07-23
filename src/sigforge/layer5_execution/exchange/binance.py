@@ -10,6 +10,42 @@ _CLIENT_ORDER_ID_MAX = 36
 _SAFE_CLIENT_ORDER_ID = re.compile(r"[^a-zA-Z0-9_-]")
 
 
+class VenuePositionFetchError(RuntimeError):
+    """Futures position could not be read from the venue (fail-closed for Recovery)."""
+
+
+def _position_symbol_matches(requested: str, venue_symbol: str) -> bool:
+    """Match OMS symbol (e.g. BTC/USDT) to ccxt futures symbol (e.g. BTC/USDT:USDT)."""
+    if not venue_symbol:
+        return False
+    if requested == venue_symbol:
+        return True
+    if venue_symbol.startswith(f"{requested}:"):
+        return True
+    req_compact = requested.replace("/", "")
+    ven_base = venue_symbol.split(":", 1)[0].replace("/", "")
+    return req_compact == ven_base
+
+
+def _signed_position_size_from_record(pos: dict) -> Decimal:
+    info = pos.get("info") or {}
+    raw_amt = info.get("positionAmt")
+    if raw_amt is not None:
+        return Decimal(str(raw_amt))
+    contracts = pos.get("contracts")
+    if contracts is None:
+        contracts = pos.get("positionAmt") or pos.get("amount") or 0
+    size = Decimal(str(contracts or 0))
+    if size == 0:
+        return Decimal("0")
+    side = str(pos.get("side") or "").lower()
+    if side == "short":
+        return -abs(size)
+    if side == "long":
+        return abs(size)
+    return size
+
+
 def stable_client_order_id(business_key: str) -> str:
     """Deterministic Binance-safe clientOrderId from a business key (intent/command)."""
     cleaned = _SAFE_CLIENT_ORDER_ID.sub("", business_key or "")
@@ -68,29 +104,31 @@ class BinanceExchange:
         return Decimal(str(ticker["last"]))
 
     def fetch_position_size(self, symbol: str) -> Decimal:
-        """Signed net position from venue (futures contracts or spot base balance)."""
-        if hasattr(self._exchange, "fetch_positions"):
+        """Signed net USDT-M futures position (long+, short-, flat=0).
+
+        Reads venue futures positions only. Wallet/collateral balances are ignored.
+        Raises VenuePositionFetchError when the futures position API is unavailable.
+        """
+        if not hasattr(self._exchange, "fetch_positions"):
+            raise VenuePositionFetchError(
+                f"futures position API unavailable for {symbol}: "
+                "exchange has no fetch_positions"
+            )
+        try:
             try:
                 positions = self._exchange.fetch_positions([symbol])
             except TypeError:
                 positions = self._exchange.fetch_positions()
-            for pos in positions or []:
-                if pos.get("symbol") != symbol:
-                    continue
-                contracts = pos.get("contracts")
-                if contracts is None:
-                    contracts = pos.get("positionAmt") or pos.get("amount") or 0
-                size = Decimal(str(contracts))
-                side = str(pos.get("side") or "").lower()
-                if side == "short" and size > 0:
-                    return -size
-                if side == "long" and size > 0:
-                    return size
-                return size
-        balance = self._exchange.fetch_balance()
-        base = symbol.split("/")[0] if "/" in symbol else symbol
-        total = balance.get("total", {}).get(base, 0)
-        return Decimal(str(total or 0))
+        except Exception as exc:
+            raise VenuePositionFetchError(
+                f"futures position fetch failed for {symbol}: {exc}"
+            ) from exc
+
+        for pos in positions or []:
+            if not _position_symbol_matches(symbol, str(pos.get("symbol") or "")):
+                continue
+            return _signed_position_size_from_record(pos)
+        return Decimal("0")
 
     def amount_to_precision(self, symbol: str, amount: Decimal) -> Decimal:
         return Decimal(str(self._exchange.amount_to_precision(symbol, float(amount))))

@@ -1,8 +1,77 @@
 # Operational Verification-03C — Native Testnet Soak Readiness
 
 **Date:** 2026-07-22  
-**Status:** Readiness prep (config/ops only; no OMS/RiskGuard/Pipeline architecture change)  
-**Prior gates:** OV-04C PASS · OV-03B Day0 baseline captured · OV-03B **NO-GO** (persistent config)
+**Status:** **GO (Wiring)** · **GO (Mini Soak Gate)** · **14d Soak RUNNING**  
+**Soak Day0:** `2026-07-22 23:29:14`（本地） / `2026-07-22 15:29:14 UTC`  
+**Soak Day14 target:** `2026-08-05 23:29:14`（本地） / `2026-08-05 15:29:14 UTC`  
+**Code Freeze:** 2026-07-22 → 2026-08-05（见 [native-soak-14d-ops.md](./native-soak-14d-ops.md)）  
+**Prior gates:** OV-04C PASS · Native Recovery Wiring · Position Source Hardening · Day0 Recovery PASS · First Trade + Mini Soak (≥3) 2026-07-22T09:35Z
+
+**Soak Ops Pack：**
+
+| 文档 | 用途 |
+|------|------|
+| [native-soak-14d-ops.md](./native-soak-14d-ops.md) | Code Freeze · 总览 · Day14 出口 |
+| [native-soak-daily-checklist.md](./native-soak-daily-checklist.md) | 每日检查 |
+| [native-soak-restart-drill.md](./native-soak-restart-drill.md) | Day3 / Day7 / Day12 Drill |
+| [native-soak-metrics.md](./native-soak-metrics.md) | 指标定义与累计表 |
+| [native-soak-incident-log.md](./native-soak-incident-log.md) | Incident 记录 |
+
+---
+
+## 0. OV-03C 验证摘要（2026-07-22）
+
+| 步骤 | 结果 | 证据 |
+|------|------|------|
+| 1. Soak 配置 | **PASS** | `backend=native`, `recovery_v0=true`, `risk_guard_v0=true` |
+| 2. Restart Drill（未 recovery） | **PASS** | `opens_blocked=true`, `recovery_state=init_required`; OPEN / ADD / REVERSE 均被 `[POSITION_SYNC]` 拒绝 |
+| 3. Recovery Drill（`--all-symbols`） | **PASS** | exit `0`；BTC/ETH futures flat vs OMS 0（见 §0.3） |
+| 4. 首笔 Soak Trade | **PASS** | dual-ID + fill + `live_alpha`（见 §0.4） |
+| 5. Pipeline propose（blocked 态） | **PASS** | `risk_reasons=['[POSITION_SYNC] opens blocked: ...']` |
+| 6. Fail-Closed 回归 | **PASS** | OPEN/ADD/REVERSE blocked → sync 后 OPEN 放行 |
+| 7. Mini Soak Gate（≥3 trades） | **PASS** | 3 fills / 3 live_alpha；restart recovery synced |
+
+**裁决：**
+
+- **OV-03C Wiring / Fail-Closed / CLI：** **GO**
+- **Mini Soak Gate：** **GO**（2026-07-22T09:35Z）
+- **14d Soak Day0 计时：** **STARTED** — `Soak Day0 = 2026-07-22 23:29:14`
+
+Recovery 报告（PASS）：`data/soak_testnet/ops/recovery-report-20260722T090310Z.json`
+
+### 0.1 Day0 Closure — Recovery Before State（2026-07-22T08:26Z 只读）
+
+```json
+{
+  "oms_position": "0 (positions 表空；oms_orders=0；execution_fills=0)",
+  "venue_position": "0.01 (fetch_position_size 读自 futures wallet BTC crossWalletBalance，非合约仓位)",
+  "mismatch": true
+}
+```
+
+**根因（ops 发现，非代码变更）：**
+
+- `fetch_position_size("BTC/USDT")` 在 ccxt 返回 `BTC/USDT:USDT` 合约符号时未命中 futures position 分支，**回退**到 `fetch_balance().BTC`（= `0.01`）。
+- 同期 venue 实际状态：BTCUSDT **合约空仓**（已 ops 平掉原 `-0.0242` short）；ETHUSDT isolated long `1.027`（`--all-symbols` 下 ETH 仍 PASS，因 ETH 钱包余额为 0）。
+- Testnet `fapi/v1/convert/*` 返回 500；`sapi/v1/asset/transfer` 等返回 `202` 空体且余额不变；Spot testnet key 与 futures testnet key **不通用**（`-2015`）。
+
+**Phase 2 已尝试（venue 真实修复）：**
+
+1. `reduceOnly` market BUY `0.0242` → 平掉 BTCUSDT futures short ✅  
+2. Spot / Convert / Transfer API → 无法清零 `0.01` BTC wallet 余额 ❌  
+
+**解除阻塞需人工（Testnet UI）：**
+
+登录 [Binance Futures Testnet](https://testnet.binancefuture.com/) → Wallet → 将 **0.01 BTC** 跨钱包余额 Convert/Transfer 为 USDT（或转出），使 `fetch_position_size("BTC/USDT")==0`。
+
+### 0.2 Runtime Dependency Checklist（Day0）
+
+| 依赖 | 状态 | 说明 |
+|------|------|------|
+| `BINANCE_API_KEY` / `SECRET` | ✅ | futures testnet 可用 |
+| `OPENAI_API_KEY` / `LLM_API_KEY` | ❌ | `native_soak_trade.py --dry-run` live-preflight 失败 |
+| Recovery PASS | ❌ | exit `2` BLOCKED |
+| HTTP proxy (`config/soak_testnet`) | ✅ | `127.0.0.1:7890` |
 
 ---
 
@@ -11,7 +80,7 @@
 | 项 | 默认开发 `config/` | Soak `config/soak_testnet/` |
 |----|-------------------|-----------------------------|
 | 主文件 | `sigforge.yaml`（`backend: freqtrade`，flags OFF） | `sigforge.yaml`（`backend: native`，Soak flags ON） |
-| 数据目录 | `data/` | **建议** `data/soak_testnet/`（与开发 ledger 隔离） |
+| 数据目录 | `data/` | **`data/soak_testnet/`**（与开发 ledger 隔离） |
 | FT health | `require_ft_health: true` | `require_ft_health: false` |
 | HITL | `auto_confirm_modes: []` | 保持 `[]` |
 
@@ -22,7 +91,7 @@
 - `mode_runtime_v0` / `execution_quote_v0` / `risk_guard_v0` / `kill_switch_v0`
 - `fill_immutable_v0` / `outcome_lifecycle_v0` / `approval_expired_v0`
 - `adapter_idempotency_v0`
-- `recovery_v0: true`（模块可用；见 §3 接线缺口）
+- **`recovery_v0: true`**（Pipeline DI + Fail-Closed + CLI）
 - `emergency_gate_v0` / `ops_gate_phases_v0` / `capital_thin_limits_v0`
 
 ### 加载方式
@@ -47,58 +116,53 @@ CLI `sig-forge trade --testnet` **默认仍读** `config/`（无 `--config-dir`�
 | 入口 | 结果 |
 |------|------|
 | `build_testnet_app(...)` | mode=testnet，`_force_native_backend` → native，`BinanceExchange`，`signal_bridge=null` |
-| `sig-forge trade … --testnet` | 调用 `build_app("testnet")` → 同上（但 **config_dir 固定为 `config/`**） |
+| `scripts/native_soak_trade.py` | 固定 `config/soak_testnet` + `data/soak_testnet` |
+| `sig-forge admin native-recovery` | Explicit recover + sync + ops JSON report |
 
 ### 误入风险（运营，不改架构）
 
 | 风险 | 触发 | 运营解决 |
 |------|------|----------|
-| 误入 paper | 漏写 `--testnet`；或 `sf serve`（`build_app("paper", with_execution=False)`） | Soak 禁 `serve`/`sf start`；只用 soak 脚本；checklist 写明禁止无 flag 的 `trade` |
-| 进入 SignalBridge | 默认 yaml `backend: freqtrade` + 非 testnet factory | Soak 配置强制 `backend: native`；禁止 FT trade / fill-ingest 作为升档路径 |
-| 绕过 OMS lifecycle | flags OFF 时仍可下单但不写 `oms_orders` | Soak 配置强制 `oms_lifecycle_v0` + `native_alpha_projection_v0`；Day0 后每日核对 `oms_orders` Δ |
-| mode-promote 假安全感 | `mode-promote --to testnet` 不换适配器 | Runbook 已声明；Soak 禁止用 promote 当真入口 |
+| 误入 paper | 漏写 `--testnet`；或 `sf serve` | Soak 禁 `serve`/`sf start`；只用 soak 脚本 |
+| 进入 SignalBridge | 默认 yaml `backend: freqtrade` | Soak 配置强制 `backend: native` |
+| 绕过 OMS lifecycle | flags OFF | Soak 配置强制 lifecycle + alpha projection |
+| Restart 未 recovery 即交易 | 进程重启后忘记 sync | **Fail-Closed：** `opens_blocked=true` 直至 `native-recovery` PASS |
+| mode-promote 假安全感 | promote 不换适配器 | Soak 禁止用 promote 当真入口 |
 
-**结论：** `sig-forge trade --testnet` 是**唯一正确的 CLI 模式开关**，但**不是唯一足够的 Soak 入口**——必须叠加 `config/soak_testnet` + `data/soak_testnet`（经脚本）。
+**结论：** Soak 必须使用 `config/soak_testnet` + `data/soak_testnet` + Restart Mandatory `native-recovery`。
 
 ---
 
-## 3. PositionSync / FillRecovery（只读分析）
+## 3. PositionSync / FillRecovery（OV-03C 已验证）
 
-### 现状（`build_testnet_app`）
+### 接线状态（`build_testnet_app` + `recovery_v0=true`）
 
 | 组件 | 注入？ | 证据 |
 |------|--------|------|
-| PositionSync | **否** | `RiskGuard(..., recovery_v0` 未传；`position_sync=None`) |
-| FillRecovery | **否** | factory / pipeline 无构造与挂载 |
-| `recovery_v0` settings | 可读 | Soak yaml 可为 true，但 **未传入 RiskGuard** |
+| PositionSync | **是** | `pipeline.position_sync` 非 None；initial `opens_blocked=true`（testnet） |
+| FillRecovery | **是** | `pipeline.fill_recovery` 非 None |
+| RiskGuard | **是** | `risk_guard.position_sync is pipeline.position_sync` |
+| 配置互锁 | **是** | `recovery_v0=true` + testnet/live 要求 `risk_guard_v0=true`，否则 `ConfigurationError` |
 
-### 缺失位置
+### Restart Mandatory 流程
 
-1. `ExecutionPipeline.__init__`（`pipeline.py` ~166–173）：构造 `RiskGuard` 时未传 `recovery_v0` / `position_sync`
-2. `_build_execution_pipeline` / `build_testnet_app`：未创建 `PositionSync(oms)` / `FillRecovery(oms, exchange)`
-3. 无 CLI/admin 命令在 Restart 时强制 `PositionSync.sync()`
+```powershell
+# Day0 / 每次重启后首笔 OPEN 前（Mandatory）
+sig-forge admin native-recovery --config-dir config/soak_testnet --data-dir data/soak_testnet --all-symbols
 
-### 最小补丁方案（**未实施**）
+# 门禁：exit 0 且 opens_blocked=false
+python scripts/native_soak_trade.py BTC/USDT --confirm
+```
 
-1. 在 `ExecutionPipeline` 于 OMS 创建后：  
-   `position_sync = PositionSync(oms, recovery_v0=settings.recovery_v0)`  
-   `fill_recovery = FillRecovery(oms, exchange, recovery_v0=...)`  
-2. 构造 `RiskGuard(..., recovery_v0=..., position_sync=position_sync)`  
-3. 将二者挂到 `pipeline` 属性，供 Restart/ops 调用（可选：admin 薄封装）
+### OV-03C Restart Drill 结果
 
-**预计 diff：** ~40–80 行（`pipeline.py` + 可选 `factory.py` / 1 个 admin 入口 + 1–2 测试）
-
-### Frozen Principles 判定
-
-| 原则 | 是否违反 |
-|------|----------|
-| 不改 OMS 合同 / `record_fill` | 否 |
-| 不改 RiskGuard **规则**（仅接线已有构造参数） | 否 |
-| 不新执行引擎 / Runner / Dashboard | 否 |
-| 不改 Promotion Gate 阈值 | 否 |
-| Flag 默认 OFF（主配置） | 否（仅 Soak 配置 ON） |
-
-→ **允许作为后续最小接线 WP**；OV-03C **不直接改代码**。
+```
+opens_blocked: True
+recovery_state: init_required
+open_long   → POSITION_SYNC block
+add_position → POSITION_SYNC block
+reverse     → POSITION_SYNC block
+```
 
 ---
 
@@ -107,23 +171,72 @@ CLI `sig-forge trade --testnet` **默认仍读** `config/`（无 `--config-dir`�
 | 域 | 状态 | 说明 |
 |----|------|------|
 | Native runtime | **READY** | testnet + native + BinanceExchange；OV-04C 已证 |
-| Config | **READY（隔离配置已建）** | `config/soak_testnet/`；默认 `config/` 仍非 Soak |
-| OMS | **READY（配置开）** | lifecycle + dual-ID 路径已证；须用 soak 配置 |
-| PositionSync | **READY（实现后）** | Fail-Closed + `admin native-recovery` |
-| Recovery | **READY（实现后）** | FillRecovery DI + CLI |
-| Emergency | **READY（机制+配置）** | flag ON in soak；当前 CLEAR |
-| Capital | **READY（配置）** | thin limits 200；flag ON in soak |
+| Config | **READY** | `config/soak_testnet/` 隔离配置 |
+| OMS | **READY** | lifecycle + dual-ID；须用 soak 配置 |
+| PositionSync | **READY** | Fail-Closed + `admin native-recovery`；OV-03C Restart Drill PASS |
+| Recovery | **READY** | CLI PASS；futures-only position source；Day0 synced |
+| Emergency | **READY** | flag ON in soak；当前 CLEAR |
+| Capital | **READY** | thin limits 200；flag ON in soak |
+| Day0 Trade 闭环 | **READY** | ≥3 native trades + live_alpha；Mini Soak Gate PASS |
 
 ---
 
 ## 5. 是否可以开始 Day0 14 天 Soak？
 
-**NO-GO（完整 Runbook Soak）** — 因 Position Sync / Fill Recovery 在 `build_testnet_app` 路径未注入，Restart Mandatory 无法落地。
+### OV-03C Wiring：**GO**
 
-**可选：有限 Day0（已知缺口）** — 仅当运营书面接受：
+Native Recovery Wiring 已实现并通过 Restart Drill；Fail-Closed 与 CLI 行为符合 Spec。
 
-- 仅用 `scripts/native_soak_trade.py` + `config/soak_testnet` + `data/soak_testnet`
-- 每日人工核对 venue vs OMS 持仓；Restart 前人工 sync 检查表
-- 不宣称 Phase2 Promotion Ready
+### 14d Soak Day0：**STARTED**
 
-推荐顺序：先做 §3 最小接线 WP → 重跑 OV-03C → 再 **GO Day0**。
+```text
+Soak Day0  = 2026-07-22 23:29:14 (local) / 2026-07-22 15:29:14 UTC
+Soak Day14 = 2026-08-05 23:29:14 (local) / 2026-08-05 15:29:14 UTC
+```
+
+观察窗口：Native Testnet · `config/soak_testnet` · `data/soak_testnet` · 每次重启后 Mandatory `native-recovery --all-symbols`。
+
+---
+
+## 6. Day0 解除阻塞检查清单
+
+- [x] Venue futures 与 OMS 一致（BTC/ETH flat 后 recovery PASS）
+- [x] `native-recovery --all-symbols` → `verdict=PASS`, `opens_blocked=false`
+- [x] `LLM_API_KEY` 已配置（`.env`；脚本需 `bootstrap_env()`）
+- [x] 首笔 soak trade 成功（dual-ID + fill + live_alpha）
+- [x] Mini Soak ≥3 trades 闭环
+- [x] Fail-Closed 回归 — 2026-07-22T08:35Z
+- [x] **14d Soak Day0 计时启动** — 2026-07-22 23:29:14
+
+### 0.3 Recovery PASS（2026-07-22T09:03Z）
+
+报告：`data/soak_testnet/ops/recovery-report-20260722T090310Z.json`
+
+- ETH 孤儿仓 `positionAmt=1.027` isolated long 已 reduceOnly 平掉
+- Position Source Hardening 后 BTC wallet 不再误报
+
+### 0.4 First Native Trade + Mini Soak（2026-07-22T09:30–09:35Z）
+
+| # | internal_order_id | exchange_order_id | fill_id | intent | live_alpha |
+|---|-------------------|-------------------|---------|--------|------------|
+| 1 | `oms-sig-2d2ffb6a6595-entry` | `23322166134` | `23322166134:1` | open_long | id=5 |
+| 2 | `oms-sig-712efe63e06f-entry` | `23322641713` | `23322641713:1` | add_position | id=8 |
+| 3 | `oms-sig-52ff59489505-entry` | `23322825255` | `23322825255:1` | add_position | id=11 |
+
+OMS position：BTC/USDT long `0.0093`（与 venue futures 一致；restart recovery synced）
+
+### OV-03C Day0 Closure Report（2026-07-22T15:29Z UTC）
+
+```json
+{
+  "recovery_status": "PASS (synced, opens_blocked=false)",
+  "first_trade_status": "PASS (3/3 dual-ID + fill + live_alpha)",
+  "mini_soak_gate": "PASS",
+  "soak_status": "RUNNING",
+  "soak_day0": "2026-07-22 23:29:14",
+  "soak_day14_target": "2026-08-05 23:29:14",
+  "code_freeze": "2026-07-22..2026-08-05",
+  "blockers": [],
+  "next_action": "Daily checklist + Day3/7/12 restart drills; Day14 Operational Review GO/NO-GO"
+}
+```
