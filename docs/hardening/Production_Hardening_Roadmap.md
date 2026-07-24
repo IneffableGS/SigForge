@@ -1,11 +1,18 @@
 # SigForge Production Hardening Roadmap
 
+> **SUPERSEDED for Phase 1+**  
+> 自 2026-07-25 起，Phase 1 及之后以  
+> [`Production_Hardening_Roadmap_v2.md`](./Production_Hardening_Roadmap_v2.md)  
+> 与 [`Production_Architecture_Review.md`](./Production_Architecture_Review.md) 为准。  
+> 本文件保留作为 Phase 0 历史合同；勿再按本文件的 Phase 1–6 排期实施。
+
 | Field | Value |
 |---|---|
 | **Baseline** | `v0.1.0-audit-baseline` |
 | **Branch** | `develop/production-hardening` |
 | **Audit** | `docs/audit/Quant_Trading_System_Production_Audit_Report.md` |
 | **Tracker** | `docs/hardening/P0_Issue_Tracker.md` |
+| **Status** | Phase 0 historical · Phase 1+ superseded by v2 |
 
 ---
 

@@ -7,8 +7,11 @@
 | **Baseline Tag** | `v0.1.0-audit-baseline` (`f41b7c1`) |
 | **Code Freeze** | Native Soak window (see `docs/ops/`) |
 | **Report Date** | 2026-07-24 |
-| **Status** | BASELINED — Hardening not yet started |
+| **Status** | BASELINED — historical audit artifact |
 | **Related** | `SigForge_Architecture_Audit.md`, `docs/architecture/SigForge_Gap_Analysis.md`, Native Soak ops pack |
+| **Supersession (Phase 0.8)** | Maturity ladder, Phase mapping, and Hardening authority → [`docs/architecture/Production_Architecture_Specification.md`](../architecture/Production_Architecture_Specification.md) (**FROZEN**). This audit’s findings remain valid; its Phase/Solution pointers and “Production Candidate” label are **not** the implementation schedule. |
+
+> **Phase 0.8 maturity note:** Governance assessment = **MVP → Production Candidate transition**. The label “Production Candidate” below describes capability breadth at audit time, **not** authorization for real capital.
 
 ---
 
@@ -16,7 +19,7 @@
 
 ## 当前系统等级
 
-**Production Candidate**
+**Production Candidate**（能力面标签；治理口径见 PAS：MVP → Candidate 过渡带）
 
 系统已具备：
 

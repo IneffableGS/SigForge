@@ -2,6 +2,26 @@
 
 适用于 SigForge 自 `v0.1.0-audit-baseline` 起的 Production Hardening 工作。
 
+**Canonical architecture (FROZEN):** `docs/architecture/Production_Architecture_Specification.md`
+
+---
+
+## Planning Rule (Trading Planes)
+
+排期与设计单位是 **Plane**，不是 P0 Issue 瀑布。
+
+```text
+Truth → Safety → Risk → Ops → Research → Validation → (Prop Desk)
+```
+
+禁止：
+
+- P0 Issue Driven Development 作为主计划方式
+- 边开发边改冻结架构（须 Freeze Amendment）
+- 将 Institution / Multi-Venue 等 Non Goals 塞进 Hardening
+
+P0 / P1 ID 仅作 **追踪标签**。
+
 ---
 
 ## Branch Rule
@@ -22,21 +42,22 @@ develop/production-hardening
 
 ## Commit Rule
 
-每个 P0 / P1 必须独立 commit。
+在同一 Plane 内，每个逻辑交付（通常对应一个主 Issue 或一个合同切片）独立 commit。
 
 示例：
 
 ```text
-fix(P0-6): add live safety gate
 fix(P0-2): fail-closed position sync on mismatch
-fix(P0-1): enforce daily loss hard limit
+fix(phase1-truth): add fill reconciliation report contract
+fix(P0-4): persist kill-switch safe-state
 ```
 
 要求：
 
-- Commit message 含 Issue ID（`P0-x` / `P1-x`）
-- 一个 commit 只服务一个主 Issue（允许必要的测试/文档陪同文件）
-- 禁止「大爆炸」提交：无关格式化、无关重构、多 Issue 混装
+- 优先标注 Plane 或 Issue ID，便于追溯
+- 一个 commit 只服务一个主交付切片（允许必要的测试/文档陪同文件）
+- 禁止「大爆炸」提交：无关格式化、无关重构、跨 Plane 混装
+- **不得**为了“关掉一个 P0”而破坏所属 Plane 合同
 
 ---
 
@@ -70,15 +91,18 @@ Review 检查清单：
 
 ## Safety Rule
 
-- Phase 0 禁止改交易/策略/Alpha/OMS/EMS/Risk/Position/回测核心逻辑（本阶段仅治理与文档）。
-- 未关闭 Tracker 中 P0-1…P0-6 前，**不得**建议或执行无门禁真实资金交易。
+- Phase 0 / 0.8：仅治理与文档；禁止交易核心实现。
+- 未完成 Truth + Safety + Risk 强制验收前，**不得**建议或执行无门禁真实资金交易。
+- 资本升档遵循 PAS Chapter 7 Capital Scaling Roadmap。
 - 破坏性操作（force push、丢弃 baseline tag、跳过 hooks）需 Release Manager 显式批准。
 
 ---
 
 ## Related Documents
 
-- `docs/audit/Quant_Trading_System_Production_Audit_Report.md`
-- `docs/hardening/Production_Hardening_Roadmap.md`
+- `docs/architecture/Production_Architecture_Specification.md` (**FROZEN**)
+- `docs/hardening/Architecture_Freeze_Confirmation.md`
+- `docs/hardening/Production_Hardening_Roadmap_v2.md`
 - `docs/hardening/P0_Issue_Tracker.md`
 - `docs/hardening/Change_Log.md`
+- `docs/audit/Quant_Trading_System_Production_Audit_Report.md`（historical）
