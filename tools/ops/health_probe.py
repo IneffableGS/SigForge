@@ -106,10 +106,10 @@ def probe_health(*, probe_binance: bool = False) -> HealthSnapshot:
                 f"exposure {snap.exposure_usdt} > live thin max {cap}; {_CAPITAL_NOTE_TESTNET}"
             )
         else:
-            snap.capital_status = "OK"
+            snap.capital_status = "PASS"
             snap.capital_note = _CAPITAL_NOTE_TESTNET
     else:
-        snap.capital_status = "OK" if snap.database_ok else "UNKNOWN"
+        snap.capital_status = "PASS" if snap.database_ok else "ERROR"
         snap.capital_note = _CAPITAL_NOTE_TESTNET if snap.database_ok else ""
 
     if probe_binance:

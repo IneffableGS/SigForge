@@ -27,6 +27,19 @@
 
 
 
+
+### INC-20260723-04
+
+- **Time:** 2026-07-23T16:16:17
+- **Severity:** Critical
+- **Symptom:** Recovery ERROR: futures position fetch failed for BTC/USDT: binance {"code":-1021,"msg":"Timestamp for this request is outside of the recvWindow."}
+- **Impact:** Recovery / Runtime
+- **Evidence:** D:\SigForge\data\soak_testnet\ops\recovery-report-20260723T081616Z.json
+- **Root cause:** recovery CLI error
+- **Action:** Keep opens_blocked; fix network/API; re-run recovery
+- **Resolution:** OPEN
+- **Follow-up:** ops only; no architecture change
+
 ### INC-20260723-03
 
 - **Time:** 2026-07-23T13:45:44

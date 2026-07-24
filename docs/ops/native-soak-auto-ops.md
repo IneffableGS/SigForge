@@ -136,17 +136,17 @@ python scripts/ops/generate_dashboard.py
 | Incident（本轮） | 每个 -2（最多 -10） |
 | Restart Drill FAIL | -20 |
 
-- Status：`GREEN` (≥90) / `YELLOW` (70–89) / `RED` (<70)
+- Status（统一 `OperationalStatus`）：`PASS` (≥90) / `WARNING` (70–89) / `ERROR` (<70)；安全阻断为 `BLOCKED`
 - Human Action：`NO` / `CHECK` / `ACTION REQUIRED`（推送直接给出，无需自行判断）
 
 飞书使用 **Interactive Card**（应用机器人）：
 
-- 标题：`Native Testnet Soak Daily Report`（加粗 Header）
-- 副标题：`Soak Day X / 14` + Code Freeze 区间
-- 八段固定结构：总体状态 → Recovery → 仓位成交 → 运行统计 → 资金 → 下一阶段 → 建议 → 报告路径
-- 两列 Key-Value + 中文说明；无 Emoji
-- 颜色：PASS/GREEN/NO/CLEAR 绿；WARNING/CHECK 橙；ERROR/YES 红；INFO 蓝
-- 仅改展示层（`tools/ops/report_render.py`），不改交易 / Scheduler / Metrics / Recovery 逻辑
+- 标题：`Native Testnet Soak Daily Report`
+- 副标题：`Soak Day X / 14`
+- 统一结构：Overall → System Health → Recovery → Position → Capital → Runtime → Next Action
+- 状态枚举：`PASS` / `INFO` / `WARNING` / `BLOCKED` / `ERROR`（定义见 `src/sigforge/ops/status.py`）
+- 颜色：PASS=green · INFO=blue · WARNING=orange · BLOCKED=red · ERROR=red；禁止 Emoji / 自定义色
+- 仅改展示层（status / report_render / dashboard），不改交易 / Scheduler / Recovery 核心逻辑
 
 ### Day14 聚合
 
@@ -158,8 +158,8 @@ python scripts/ops/day14_report.py --force   # 草稿
 
 通知标题示例：
 
-- `Native Soak Day2 · GREEN`
-- `[Native Soak 事件] Day2 · RED · BLOCKED`
+- `Native Soak Day2 · PASS`
+- `[Native Soak 事件] Day2 · ACTION REQUIRED · BLOCKED`
 
 ---
 

@@ -15,6 +15,7 @@ from .soak_calendar import (
     TZ_SHANGHAI,
     soak_day_number,
 )
+from sigforge.ops.status import OperationalStatus, overall_from_score
 
 HEALTH_SCORE_PATH = OPS_DIR / "health-score.json"
 
@@ -36,7 +37,7 @@ class HealthScoreResult:
     soak_day: int
     day_progress: str
     score: int
-    status: str  # GREEN | YELLOW | RED
+    status: str  # PASS | WARNING | BLOCKED | ERROR | INFO
     human_action: str  # NO | CHECK | ACTION REQUIRED
     human_action_required: bool
     next_milestone: str
@@ -86,11 +87,7 @@ def next_milestone(now: datetime | None = None) -> str:
 
 
 def _status_from_score(score: int) -> str:
-    if score >= 90:
-        return "GREEN"
-    if score >= 70:
-        return "YELLOW"
-    return "RED"
+    return overall_from_score(score).value
 
 
 def _human_action(
@@ -106,6 +103,7 @@ def _human_action(
     incidents_new: int = 0,
 ) -> str:
     v = str(overall_verdict).upper()
+    st = str(status).upper()
     if (
         not recovery_ok
         or not position_match
@@ -113,10 +111,11 @@ def _human_action(
         or opens_blocked
         or drill_fail
         or v in {"BLOCKED", "INCIDENT", "ERROR"}
+        or st in {OperationalStatus.BLOCKED.value, OperationalStatus.ERROR.value}
         or score < 70
     ):
         return "ACTION REQUIRED"
-    if status == "YELLOW" or v == "WARNING" or score < 100 or incidents_new > 0:
+    if st == OperationalStatus.WARNING.value or v == "WARNING" or score < 100 or incidents_new > 0:
         return "CHECK"
     return "NO"
 
@@ -132,7 +131,7 @@ def compute_health_score(
     database_ok: bool = True,
     eval_db_ok: bool = True,
     emergency_status: str = "CLEAR",
-    capital_status: str = "OK",
+    capital_status: str = "PASS",
     incidents_new: int = 0,
     overall_verdict: str = "PASS",
     drill_results: list[dict[str, Any]] | None = None,
@@ -145,7 +144,7 @@ def compute_health_score(
     drills = drill_results if drill_results is not None else []
 
     recovery_ok = str(recovery_verdict).upper() == "PASS" and not opens_blocked
-    emergency_ok = str(emergency_status).upper() in {"CLEAR", "UNKNOWN"}
+    emergency_ok = str(emergency_status).upper() in {"CLEAR", "PASS", "UNKNOWN"}
     runtime_ok = bool(database_ok) and bool(eval_db_ok)
     drill_fail = any(str(d.get("verdict", "")).upper() == "FAIL" for d in drills)
     n_inc = max(0, int(incidents_new or 0))
@@ -161,9 +160,13 @@ def compute_health_score(
     }
     score = max(0, min(100, 100 + sum(deductions.values())))
     status = _status_from_score(score)
-    # Hard failures always RED regardless of remaining score math edge cases
-    if not recovery_ok or not position_match or not emergency_ok or opens_blocked:
-        status = "RED"
+    # Hard safety failures → BLOCKED; unknown emergency → ERROR
+    if not recovery_ok or not position_match or opens_blocked:
+        status = OperationalStatus.BLOCKED.value
+        score = min(score, 69)
+    elif not emergency_ok:
+        # TRIGGERED → BLOCKED (safety stop); scoring already deducted
+        status = OperationalStatus.BLOCKED.value
         score = min(score, 69)
 
     action = _human_action(
@@ -182,7 +185,6 @@ def compute_health_score(
     if str(capital_status).upper() == "INFO":
         notes.append("testnet capital INFO ignored in score")
 
-    # Keep components alias for older consumers (positive remaining weight view)
     components = {k: float(abs(v)) for k, v in deductions.items() if v < 0}
     if not components:
         components = {"healthy": 100.0}

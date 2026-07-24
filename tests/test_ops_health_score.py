@@ -28,10 +28,10 @@ def _base(**overrides):
     return data
 
 
-def test_health_score_perfect_is_100_green_no_action():
+def test_health_score_perfect_is_100_pass_no_action():
     result = compute_health_score(**_base())
     assert result["score"] == 100
-    assert result["status"] == "GREEN"
+    assert result["status"] == "PASS"
     assert result["human_action"] == "NO"
     assert result["human_action_required"] is False
 
@@ -42,7 +42,7 @@ def test_recovery_fail_minus_40_action_required():
     )
     assert result["deductions"]["recovery_fail"] == -40
     assert result["score"] <= 60
-    assert result["status"] == "RED"
+    assert result["status"] == "BLOCKED"
     assert result["human_action"] == "ACTION REQUIRED"
 
 
@@ -50,6 +50,7 @@ def test_position_mismatch_minus_30():
     result = compute_health_score(**_base(position_match=False, overall_verdict="BLOCKED"))
     assert result["deductions"]["position_mismatch"] == -30
     assert result["human_action"] == "ACTION REQUIRED"
+    assert result["status"] == "BLOCKED"
 
 
 def test_incident_minus_2_capped_at_10():
@@ -62,7 +63,7 @@ def test_incident_minus_2_capped_at_10():
     many = compute_health_score(**_base(incidents_new=9, overall_verdict="PASS"))
     assert many["deductions"]["incident"] == -10
     assert many["score"] == 90
-    assert many["status"] == "GREEN"
+    assert many["status"] == "PASS"
     assert many["human_action"] == "CHECK"
 
 
@@ -72,7 +73,7 @@ def test_drill_fail_minus_20():
     )
     assert result["deductions"]["restart_drill_fail"] == -20
     assert result["score"] == 80
-    assert result["status"] == "YELLOW"
+    assert result["status"] == "WARNING"
     assert result["human_action"] == "ACTION REQUIRED"
 
 
@@ -80,6 +81,7 @@ def test_emergency_minus_30():
     result = compute_health_score(**_base(emergency_status="TRIGGERED"))
     assert result["deductions"]["emergency"] == -30
     assert result["human_action"] == "ACTION REQUIRED"
+    assert result["status"] == "BLOCKED"
 
 
 def test_next_milestones_include_drill_time():
