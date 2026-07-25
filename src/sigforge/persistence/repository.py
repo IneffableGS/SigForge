@@ -457,6 +457,39 @@ class Repository:
             "recent_fills": self.list_fills(10),
         }
 
+    def save_execution_truth_state(self, result: object) -> None:
+        """Persist Execution Truth startup result (ETAS §5)."""
+        from datetime import datetime, timezone
+
+        payload = {
+            "truth_verified": bool(getattr(result, "truth_verified", False)),
+            "opens_blocked": bool(getattr(result, "opens_blocked", True)),
+            "recovery_state": str(
+                getattr(getattr(result, "recovery_state", None), "value", getattr(result, "recovery_state", ""))
+            ),
+            "reconciliation_pass": bool(
+                getattr(getattr(result, "reconciliation", None), "passed", False)
+            ),
+            "sev1_count": int(
+                getattr(getattr(result, "reconciliation", None), "sev1_count", 0)
+            ),
+            "recover_count": int(getattr(result, "recover_count", 0)),
+            "symbols_synced": list(getattr(result, "symbols_synced", ()) or ()),
+            "error": getattr(result, "error", None),
+            "updated_at": datetime.now(timezone.utc).isoformat(),
+        }
+        self.set_state("execution_truth_state", json.dumps(payload))
+
+    def load_execution_truth_state(self) -> dict | None:
+        raw = self.get_state("execution_truth_state", "")
+        if not raw:
+            return None
+        try:
+            data = json.loads(raw)
+        except json.JSONDecodeError:
+            return None
+        return data if isinstance(data, dict) else None
+
     def _row_to_position(self, row: sqlite3.Row) -> Position:
         return Position(
             position_id=row["position_id"],

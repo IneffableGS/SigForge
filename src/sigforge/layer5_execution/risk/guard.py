@@ -68,6 +68,10 @@ class RiskGuard:
         if sync_hits:
             return RiskCheckResult(passed=False, reasons=sync_hits, phase="pre")
 
+        truth_hits = self._truth_verified_hits(intent, trading_context)
+        if truth_hits:
+            return RiskCheckResult(passed=False, reasons=truth_hits, phase="pre")
+
         thin_hits = self._thin_capital_hits(intent, trading_context, context)
         if thin_hits:
             return RiskCheckResult(passed=False, reasons=thin_hits, phase="pre")
@@ -99,6 +103,10 @@ class RiskGuard:
         sync_hits = self._position_sync_hits(intent, trading_context)
         if sync_hits:
             return RiskCheckResult(passed=False, reasons=sync_hits, phase="post")
+
+        truth_hits = self._truth_verified_hits(intent, trading_context)
+        if truth_hits:
+            return RiskCheckResult(passed=False, reasons=truth_hits, phase="post")
 
         thin_hits = self._thin_capital_hits(intent, trading_context, context)
         if thin_hits:
@@ -154,6 +162,33 @@ class RiskGuard:
             return []
         alert = self.position_sync.last_alert or "position sync mismatch"
         return [f"[POSITION_SYNC] opens blocked: {alert}"]
+
+    def _truth_verified_hits(
+        self,
+        intent: TradeIntent,
+        trading_context: TradingContext | None,
+    ) -> list[str]:
+        """Phase 1B: block opens unless Execution Truth Verified (ETAS §6)."""
+        if not self.recovery_v0 or self._repository is None:
+            return []
+        if intent.intent_type not in _OPENS_NEW_RISK:
+            return []
+        if trading_context is None or trading_context.mode not in _HARD_STALE_MODES:
+            return []
+
+        state = self._repository.load_execution_truth_state()
+        if state is None:
+            return [
+                "[TRUTH] opens blocked: execution truth not verified "
+                "(run native-recovery / startup truth)"
+            ]
+        if state.get("truth_verified") is True:
+            return []
+        recovery_state = state.get("recovery_state") or "unknown"
+        return [
+            f"[TRUTH] opens blocked: truth_verified=false "
+            f"(recovery_state={recovery_state})"
+        ]
 
     def _kill_switch_hits(
         self,

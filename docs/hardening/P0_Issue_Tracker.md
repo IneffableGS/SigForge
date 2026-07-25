@@ -18,7 +18,7 @@
 | ID | Issue | Severity | Status | Phase (v2 / FROZEN) |
 |---|---|---|---|---|
 | P0-1 | Daily Loss Risk | P0 | OPEN | Phase3 Risk Control Plane |
-| P0-2 | Position Sync | P0 | OPEN | Phase1 Execution Truth Plane |
+| P0-2 | Position Sync | P0 | IN_PROGRESS | Phase1 Execution Truth Plane |
 | P0-3 | Stop Loss Protection | P0 | OPEN | Phase3 Risk Control Plane |
 | P0-4 | Kill Switch | P0 | OPEN | Phase2 Safety Control Plane |
 | P0-5 | Backtest Reliability | P0 | OPEN | Phase5 Research Trust Plane |

@@ -247,13 +247,24 @@ def test_native_recovery_cli_pass_empty_exposure(tmp_path, monkeypatch) -> None:
         def list_orders(self, *, statuses=None):
             return []
 
+        def save_execution_truth_state(self, result) -> None:
+            self.last_truth = result
+
+    class _Oms:
+        def __init__(self) -> None:
+            self.exchange = _Ex()
+            self.repository = _Repo()
+
+        def recompute_position(self, symbol: str):
+            return None
+
     class _Pipe:
         signal_bridge = None
         recovery_v0 = True
-        oms = type("O", (), {"exchange": _Ex()})()
+        oms = _Oms()
         position_sync = _Sync()
         fill_recovery = _Recover()
-        repo = _Repo()
+        repo = oms.repository
 
     class _FakeApp:
         mode = "testnet"
@@ -268,6 +279,7 @@ def test_native_recovery_cli_pass_empty_exposure(tmp_path, monkeypatch) -> None:
                         "backend": "native",
                         "recovery_v0": True,
                         "oms_lifecycle_v0": True,
+                        "fill_immutable_v0": True,
                         "native_alpha_projection_v0": True,
                     },
                 )(),
@@ -337,13 +349,24 @@ def test_native_recovery_cli_blocked_on_mismatch(tmp_path, monkeypatch) -> None:
         def list_orders(self, *, statuses=None):
             return []
 
+        def save_execution_truth_state(self, result) -> None:
+            self.last_truth = result
+
+    class _Oms:
+        def __init__(self) -> None:
+            self.exchange = _Ex()
+            self.repository = _Repo()
+
+        def recompute_position(self, symbol: str):
+            return None
+
     class _Pipe:
         signal_bridge = None
         recovery_v0 = True
-        oms = type("O", (), {"exchange": _Ex()})()
+        oms = _Oms()
         position_sync = _Sync()
         fill_recovery = _Recover()
-        repo = _Repo()
+        repo = oms.repository
 
     class _FakeApp:
         mode = "testnet"
@@ -358,6 +381,7 @@ def test_native_recovery_cli_blocked_on_mismatch(tmp_path, monkeypatch) -> None:
                         "backend": "native",
                         "recovery_v0": True,
                         "oms_lifecycle_v0": True,
+                        "fill_immutable_v0": True,
                         "native_alpha_projection_v0": True,
                     },
                 )(),
@@ -403,6 +427,7 @@ def test_native_recovery_cli_error_not_native_path(tmp_path, monkeypatch) -> Non
                         "backend": "freqtrade",
                         "recovery_v0": True,
                         "oms_lifecycle_v0": True,
+                        "fill_immutable_v0": True,
                         "native_alpha_projection_v0": True,
                     },
                 )(),
