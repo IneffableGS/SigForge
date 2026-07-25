@@ -89,11 +89,15 @@ Get-ScheduledTask -TaskName 'SigForge-NativeSoak*'
 | Task | 时间（本地） | 动作 |
 |------|--------------|------|
 | `SigForge-NativeSoak-Daily` | 每天 **09:30** | `run_daily.ps1` → daily_check |
+| `SigForge-NativeSoak-DailyWatchdog` | 每天 **10:15** | 若当日 `daily-report` 缺失则补跑并推送 |
 | `SigForge-NativeSoak-Drill-Day3` | 2026-07-25 **09:45** | restart_drill |
 | `SigForge-NativeSoak-Drill-Day7` | 2026-07-29 **09:45** | restart_drill |
 | `SigForge-NativeSoak-Drill-Day12` | 2026-08-03 **09:45** | restart_drill |
 
 机器时区请设为 **China Standard Time**，与 Soak Day0 本地时钟一致。
+
+任务已加固：`WakeToRun`、休眠后 `StartWhenAvailable` 补跑、失败重试 3×/5min、`Hidden`/`NonInteractive`。  
+**Soak 期间请保持 AC 供电并关闭睡眠 / Modern Standby**——笔记本 Connected Standby 是日报漏推的最常见根因。
 
 ---
 

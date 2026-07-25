@@ -8,8 +8,7 @@
 | **Roadmap** | `docs/hardening/Production_Hardening_Roadmap_v2.md` (**FROZEN**) |
 | **Status Legend** | `OPEN` · `IN_PROGRESS` · `BLOCKED` · `DONE` · `WONTFIX` |
 
-> **Phase 0.8 note:** Phase 列已与 Trading Planes / Roadmap v2 对齐。  
-> P0 IDs 是追踪标签；**交付规划单位是 Plane，不是 Issue 瀑布。**
+> Phase 列与 Trading Planes / Roadmap v2 对齐。P0 IDs 为追踪标签；交付单位是 Plane。
 
 ---
 
@@ -17,19 +16,30 @@
 
 | ID | Issue | Severity | Status | Phase (v2 / FROZEN) |
 |---|---|---|---|---|
-| P0-1 | Daily Loss Risk | P0 | OPEN | Phase3 Risk Control Plane |
-| P0-2 | Position Sync | P0 | IN_PROGRESS | Phase1 Execution Truth Plane |
+| P0-1 | Daily Loss Risk | P0 | **IN_PROGRESS** (Design→Implementing; 3B RiskState DONE) | Phase3 Risk Control Plane |
+| P0-2 | Position Sync / Execution Truth | P0 | IN_PROGRESS | Phase1 Execution Truth Plane |
 | P0-3 | Stop Loss Protection | P0 | OPEN | Phase3 Risk Control Plane |
 | P0-4 | Kill Switch | P0 | OPEN | Phase2 Safety Control Plane |
 | P0-5 | Backtest Reliability | P0 | OPEN | Phase5 Research Trust Plane |
 | P0-6 | Live Safety Gate | P0 | OPEN | Phase2 Safety Control Plane |
 
-### Plane contract additions (tracked with Planes, may use Change Log `—` or future IDs)
+### Phase 1 Gate Blocking Issues (from Phase 1C)
+
+| ID | Issue | Status | Closed in |
+|---|---|---|---|
+| BLK-1 | Skip flags bypass Fail Closed on testnet/live | **CLOSED** | Phase 1D |
+| BLK-2 | Order/Fill reconciliation missing | **CLOSED** | Phase 1D |
+| BLK-3 | Testnet Verification Evidence Pack missing | **CLOSED** | Phase 1D |
+
+**Phase 1C-R (2026-07-25):** Re-Verification **PASS** · Phase 1 Gate **PASS** · Phase 1 Complete (Truth) **TRUE**  
+**Next allowed:** `Start Phase 2 - Safety Control Plane` (not auto-started).
+
+### Plane contract additions
 
 | Capability | Plane |
 |---|---|
-| Fill Confirmation / Fill Truth / Reconciliation | Phase1 Truth |
-| Startup Recovery / State Persistence | Phase1 Truth |
+| Fill Confirmation / Fill Truth / Full Reconciliation | Phase1 Truth |
+| Startup Recovery / State Persistence / Skip Policy | Phase1 Truth |
 | Emergency Flatten / Trading Safety Layer | Phase2 Safety |
 | Equity Service / Drawdown / Exposure | Phase3 Risk |
 
@@ -37,20 +47,6 @@
 
 ## Notes
 
-1. Hardening P0-1…P0-6 ≠ architecture Gap `P0-01`…`P0-08` — 勿混用。  
-2. 实现按 **Plane** 排期；commit 可标注 Issue ID 以便追溯。  
-3. 状态变更同步 `Change_Log.md`。  
-4. **未完成 Truth+Safety+Risk 强制项前，禁止无门禁真实资金交易。**
-
----
-
-## Closure Checklist (per issue)
-
-关闭任一 P0 前必须具备：
-
-- [ ] 代码变更在 `develop/production-hardening`
-- [ ] 所属 Plane 合同未破坏（无假安全）
-- [ ] 自动化测试通过
-- [ ] 审计/运维文档更新
-- [ ] Change Log 条目
-- [ ] Review：无无关大改
+1. Hardening P0-1…P0-6 ≠ architecture Gap `P0-01`…`P0-08`。  
+2. 未完成 Truth+Safety+Risk 强制项前，禁止无门禁真实资金交易。  
+3. Phase 1 Complete 仍取决于 Re-Verification Gate PASS。

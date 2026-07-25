@@ -102,7 +102,7 @@ from sigforge.contracts.trading_context import TradingMode
 async def main():
     app = build_testnet_app(config_dir=Path(r"{cfg_s}"), data_dir=Path(r"{data_s}"))
     pipe = app.pipeline
-    pipe.fills_recovery.recover_open_orders()
+    pipe.fill_recovery.recover_open_orders()
     for sym in app.settings.symbols:
         venue = pipe.oms.exchange.fetch_position_size(sym)
         res = pipe.position_sync.sync(sym, venue_size=venue, mode=TradingMode.TESTNET)

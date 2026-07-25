@@ -490,6 +490,42 @@ class Repository:
             return None
         return data if isinstance(data, dict) else None
 
+    def save_safety_state(self, payload: dict) -> None:
+        """Persist Safety Control Plane snapshot (SCAS §7 / Phase 2B-1)."""
+        from datetime import datetime, timezone
+
+        body = dict(payload)
+        body.setdefault("updated_at", datetime.now(timezone.utc).isoformat())
+        self.set_state("safety_state", json.dumps(body))
+
+    def load_safety_state(self) -> dict | None:
+        raw = self.get_state("safety_state", "")
+        if not raw:
+            return None
+        try:
+            data = json.loads(raw)
+        except json.JSONDecodeError:
+            return None
+        return data if isinstance(data, dict) else None
+
+    def save_risk_state(self, payload: dict) -> None:
+        """Persist Risk Control Plane snapshot (RCAS / Phase 3B)."""
+        from datetime import datetime, timezone
+
+        body = dict(payload)
+        body.setdefault("timestamp", datetime.now(timezone.utc).isoformat())
+        self.set_state("risk_state", json.dumps(body))
+
+    def load_risk_state(self) -> dict | None:
+        raw = self.get_state("risk_state", "")
+        if not raw:
+            return None
+        try:
+            data = json.loads(raw)
+        except json.JSONDecodeError:
+            return None
+        return data if isinstance(data, dict) else None
+
     def _row_to_position(self, row: sqlite3.Row) -> Position:
         return Position(
             position_id=row["position_id"],

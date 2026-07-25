@@ -125,6 +125,64 @@ def register_admin_parsers(parent, *, legacy: bool = False) -> None:
         native_recovery.add_argument("--skip-sync", action="store_true")
         native_recovery.add_argument("--report-path", default=None)
         native_recovery.add_argument("--json", action="store_true")
+
+    kill_cmd = _add(
+        "kill",
+        help=f"{prefix}Safety Kill Switch → HALTED (confirm=KILL_HALT)",
+    )
+    if kill_cmd is not None:
+        kill_cmd.add_argument("--data-dir", default="data")
+        kill_cmd.add_argument("--reason", default="ops_manual")
+        kill_cmd.add_argument("--operator", default="ops")
+        kill_cmd.add_argument(
+            "--confirm",
+            default="",
+            help="Required token KILL_HALT",
+        )
+        kill_cmd.add_argument("--json", action="store_true")
+
+    resume_cmd = _add(
+        "resume",
+        help=f"{prefix}Explicit Safety resume HALTED→NORMAL (confirm=RESUME_TRADING; Truth Verified)",
+    )
+    if resume_cmd is not None:
+        resume_cmd.add_argument("--data-dir", default="data")
+        resume_cmd.add_argument("--reason", default="ops_resume")
+        resume_cmd.add_argument("--operator", default="ops")
+        resume_cmd.add_argument(
+            "--confirm",
+            default="",
+            help="Required token RESUME_TRADING",
+        )
+        resume_cmd.add_argument("--json", action="store_true")
+
+    kill_status = _add("kill-status", help=f"{prefix}Show durable Kill / Safety state")
+    if kill_status is not None:
+        kill_status.add_argument("--data-dir", default="data")
+        kill_status.add_argument("--json", action="store_true")
+
+    flatten_cmd = _add(
+        "flatten",
+        help=f"{prefix}Emergency Flatten (confirm=FLATTEN_POSITION; venue-truth reduce-only)",
+    )
+    if flatten_cmd is not None:
+        flatten_cmd.add_argument("--config-dir", default="config")
+        flatten_cmd.add_argument("--data-dir", default="data")
+        flatten_cmd.add_argument("--mode", choices=["testnet", "live"], default="testnet")
+        flatten_cmd.add_argument("--reason", default="ops_flatten")
+        flatten_cmd.add_argument("--operator", default="ops")
+        flatten_cmd.add_argument(
+            "--confirm",
+            default="",
+            help="Required token FLATTEN_POSITION",
+        )
+        flatten_cmd.add_argument(
+            "--symbols",
+            default="",
+            help="Comma-separated symbols (required for targeted flatten)",
+        )
+        flatten_cmd.add_argument("--json", action="store_true")
+
     doctor.add_argument("--testnet", action="store_true", default=True)
     doctor.add_argument("symbol", default="BTC/USDT", nargs="?")
     doctor.add_argument("--model-health", action="store_true", help="L2 registry / providers / memory config (no model load)")
@@ -274,6 +332,22 @@ def dispatch_admin(args) -> int:
         from sigforge.cli.admin_native_recovery import cmd_native_recovery
 
         return cmd_native_recovery(args)
+    if cmd == "kill":
+        from sigforge.cli.admin_kill import cmd_kill
+
+        return cmd_kill(args)
+    if cmd == "resume":
+        from sigforge.cli.admin_kill import cmd_resume
+
+        return cmd_resume(args)
+    if cmd == "kill-status":
+        from sigforge.cli.admin_kill import cmd_kill_status
+
+        return cmd_kill_status(args)
+    if cmd == "flatten":
+        from sigforge.cli.admin_flatten import cmd_flatten
+
+        return cmd_flatten(args)
     if cmd == "freqtrade-export":
         return asyncio.run(cmd_freqtrade_export(args))
     if cmd == "freqtrade-backtest":

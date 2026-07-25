@@ -7,6 +7,10 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from sigforge.contracts.trading_context import TradingMode
+from sigforge.layer5_execution.truth.skip_policy import (
+    SkipFlagsForbiddenError,
+    assert_skip_flags_allowed,
+)
 from sigforge.layer5_execution.truth.startup import ExecutionTruthStartup
 
 
@@ -26,27 +30,49 @@ def run_native_recovery(
     data_dir = Path(data_dir)
     data_dir.mkdir(parents=True, exist_ok=True)
 
+    report: dict = {
+        "ts": datetime.now(timezone.utc).isoformat(),
+        "mode": mode,
+        "config_dir": str(config_dir),
+        "data_dir": str(data_dir),
+        "skip_recover": bool(skip_recover),
+        "skip_sync": bool(skip_sync),
+    }
+
+    # BLK-1: refuse before app build when flags violate Hard mode policy
+    try:
+        assert_skip_flags_allowed(
+            mode=mode,
+            skip_recover=skip_recover,
+            skip_sync=skip_sync,
+        )
+    except SkipFlagsForbiddenError as exc:
+        report["verdict"] = "ERROR"
+        report["reason"] = "skip_flags_forbidden"
+        report["error"] = str(exc)
+        _write_report(data_dir, report, report_path)
+        return 1, report
+
     if mode == "live":
         app = build_live_app(config_dir=config_dir, data_dir=data_dir)
     else:
         app = build_testnet_app(config_dir=config_dir, data_dir=data_dir)
 
     pipe = app.pipeline
-    report: dict = {
-        "ts": datetime.now(timezone.utc).isoformat(),
-        "mode": app.mode,
-        "backend": app.settings.execution.backend,
-        "config_dir": str(config_dir),
-        "data_dir": str(data_dir),
-        "flags": {
-            "recovery_v0": app.settings.execution.recovery_v0,
-            "oms_lifecycle_v0": app.settings.execution.oms_lifecycle_v0,
-            "fill_immutable_v0": bool(
-                getattr(app.settings.execution, "fill_immutable_v0", False)
-            ),
-            "native_alpha_projection_v0": app.settings.execution.native_alpha_projection_v0,
-        },
-    }
+    report.update(
+        {
+            "mode": app.mode,
+            "backend": app.settings.execution.backend,
+            "flags": {
+                "recovery_v0": app.settings.execution.recovery_v0,
+                "oms_lifecycle_v0": app.settings.execution.oms_lifecycle_v0,
+                "fill_immutable_v0": bool(
+                    getattr(app.settings.execution, "fill_immutable_v0", False)
+                ),
+                "native_alpha_projection_v0": app.settings.execution.native_alpha_projection_v0,
+            },
+        }
+    )
 
     if pipe is None:
         report["verdict"] = "ERROR"

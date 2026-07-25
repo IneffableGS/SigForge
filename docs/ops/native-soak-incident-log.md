@@ -27,6 +27,19 @@
 
 
 
+
+### INC-20260725-01
+
+- **Time:** 2026-07-25T12:11:02
+- **Severity:** High
+- **Symptom:** Restart Drill FAIL (Day3)
+- **Impact:** Restart / Recovery / Trade
+- **Evidence:** D:\SigForge\data\soak_testnet\ops\drills\restart-drill-day3-20260725T041102Z.json
+- **Root cause:** see drill report
+- **Action:** Re-run drill after venue/API ops fix; do not change trading architecture
+- **Resolution:** OPEN
+- **Follow-up:** ops only; no architecture change
+
 ### INC-20260723-03
 
 - **Time:** 2026-07-23T13:45:44

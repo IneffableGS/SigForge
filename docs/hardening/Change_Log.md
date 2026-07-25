@@ -1,29 +1,37 @@
 # SigForge Production Hardening Change Log
 
-?? `develop/production-hardening` ?? Production Hardening ??????  
-????????????????-only ??????
+Tracks `develop/production-hardening` Production Hardening changes.  
+Prefer docs-only or scoped commits; always record Issue ID when applicable.
 
 | Date | Commit | Issue ID | Change | Affected Modules | Test Result |
 |---|---|---|---|---|---|
-| 2026-07-24 | `f41b7c1` (tag `v0.1.0-audit-baseline`) | ? | Audit baseline frozen; Phase 0 docs added under `docs/audit/` and `docs/hardening/` | docs/audit, docs/hardening | N/A (docs-only Phase 0) |
-| 2026-07-25 | `d9a1502` | ? | Phase 0.8 Architecture Freeze: PAS + conflict review + freeze confirmation; tracker Phase remap to v2; architecture review + roadmap v2 | docs/architecture, docs/hardening, docs/audit | N/A (docs-only Phase 0.8) |
+| 2026-07-24 | `f41b7c1` (tag `v0.1.0-audit-baseline`) | ? | Audit baseline frozen; Phase 0 docs under `docs/audit/` and `docs/hardening/` | docs/audit, docs/hardening | N/A (docs-only Phase 0) |
+| 2026-07-25 | `d9a1502` | ? | Phase 0.8 Architecture Freeze: PAS + conflict review + freeze confirmation; tracker Phase remap to v2 | docs/architecture, docs/hardening, docs/audit | N/A (docs-only Phase 0.8) |
 | 2026-07-25 | `8fd0e20` | ? | Phase 1A: Execution Truth Architecture Spec FROZEN + Freeze Review Report | docs/architecture, docs/hardening | N/A (docs-only Phase 1A) |
-| 2026-07-25 | `b0080f1` | P0-2 | Phase 1B: Execution Truth Plane core ? Truth Verified, Sync Universe, Reconciliation, Startup orchestrator, RiskGuard fail-closed, native-recovery wiring | layer5_execution/truth, risk/guard, cli/admin_native_recovery, persistence | pytest truth+recovery 45 passed |
+| 2026-07-25 | `b0080f1` | P0-2 | Phase 1B: Execution Truth Plane core | layer5_execution/truth, risk/guard, cli, persistence | pytest truth+recovery 45 passed |
+| 2026-07-25 | (pending) | P0-2 | Phase 1D: close BLK-1/2/3 ? skip forbidden, order/fill recon, testnet evidence pack | truth/skip_policy, reconciliation, startup, cli, docs/hardening | pytest truth suites 74 passed |
+| 2026-07-25 | (pending) | P0-4 / P0-6 | Phase 2A: Safety Control Plane Design FROZEN (SCAS v1.0) + Freeze Review/Confirmation | docs/architecture, docs/hardening | N/A (docs-only Phase 2A) |
+| 2026-07-25 | (pending) | P0-4 / P0-6 | Phase 2B-0: Implementation Plan + Readiness Report (APPROVED; no code) | docs/architecture/Phase2B_Implementation_Plan.md, docs/hardening/Phase2B_Readiness_Report.md | N/A (docs-only Phase 2B-0) |
+| 2026-07-25 | (pending) | P0-4 | Phase 2B-1: Safety State Machine ? persist, transitions, audit, hydrate | layer5_execution/safety, persistence/repository, emergency_gate, mode_runtime, pipeline | pytest safety+emergency+kill 52 passed |
+| 2026-07-25 | (pending) | P0-6 | Phase 2B-2: Trading Safety Gate ? fail-closed open permission + OMS bypass stop | safety/gate, risk/guard, oms, pipeline | pytest gate+truth+safety+kill 50 passed |
+| 2026-07-25 | (pending) | P0-4 | Phase 2B-3: Kill Switch ? KillSwitch + admin CLI + durable HALT | safety/kill, cli/admin_kill, admin.py, emergency_gate | pytest kill+gate+safety+emergency 60 passed |
+| 2026-07-25 | (pending) | P0-4 | Phase 2B-4: Emergency Flatten ? venue-truth reduce-only + single-flight | safety/flatten, exchange reduce_only, admin_flatten | pytest flatten+safety+kill 41 passed |
+| 2026-07-25 | (pending) | P0-4 / P0-6 | Phase 2B-5: Safety Integration Hardening + Verification Report | tests/test_phase2b5_*, docs/hardening Phase2B5 reports | pytest safety plane suite 65 passed |
+| 2026-07-25 | (pending) | P0-1 | Phase 3A: Risk Control Plane Architecture (RCAS) + Design Review APPROVED | docs/architecture/Risk_Control_Plane_Architecture_Specification.md, Phase3A_Risk_Design_Review.md | N/A (docs-only Phase 3A) |
+| 2026-07-25 | (pending) | P0-1 | Phase 3B: RiskState Service + EquityEngine + persistence | layer5_execution/risk_state, repository | pytest test_risk_state_service 10 passed |
 
 ---
 
 ## Entry Template
 
-???????
-
 | Date | Commit | Issue ID | Change | Affected Modules | Test Result |
 |---|---|---|---|---|---|
-| YYYY-MM-DD | `abcdef1` | P0-X | ????????? | `path/...` | PASS / FAIL + ???? |
+| YYYY-MM-DD | `abcdef1` | P0-X | Short description | `path/...` | PASS / FAIL + notes |
 
 ---
 
 ## Rules
 
-- Issue ID ?? `P0_Issue_Tracker.md` ?? ID???? issue ???/?????? `?`?
-- ??????? P0 ???? commit / ?? Change Log ??
-- Test Result ???????????docs-only??
+- Issue ID uses `P0_Issue_Tracker.md` IDs when applicable; else `?`.
+- Every hardening-relevant commit should get a Change Log row.
+- Test Result: suite summary, or N/A for docs-only.

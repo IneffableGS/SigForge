@@ -60,6 +60,10 @@ class RiskGuard:
         *,
         trading_context: TradingContext | None = None,
     ) -> RiskCheckResult:
+        gate_hits = self._safety_gate_hits(intent, trading_context)
+        if gate_hits:
+            return RiskCheckResult(passed=False, reasons=gate_hits, phase="pre")
+
         kill_hits = self._kill_switch_hits(intent, trading_context)
         if kill_hits:
             return RiskCheckResult(passed=False, reasons=kill_hits, phase="pre")
@@ -96,6 +100,10 @@ class RiskGuard:
         trading_context: TradingContext | None = None,
         execution_quote: ExecutionQuote | None = None,
     ) -> RiskCheckResult:
+        gate_hits = self._safety_gate_hits(intent, trading_context)
+        if gate_hits:
+            return RiskCheckResult(passed=False, reasons=gate_hits, phase="post")
+
         kill_hits = self._kill_switch_hits(intent, trading_context)
         if kill_hits:
             return RiskCheckResult(passed=False, reasons=kill_hits, phase="post")
@@ -162,6 +170,25 @@ class RiskGuard:
             return []
         alert = self.position_sync.last_alert or "position sync mismatch"
         return [f"[POSITION_SYNC] opens blocked: {alert}"]
+
+    def _safety_gate_hits(
+        self,
+        intent: TradeIntent,
+        trading_context: TradingContext | None,
+    ) -> list[str]:
+        """Phase 2B-2: Trading Safety Gate — unified open permission (fail-closed)."""
+        if self._repository is None:
+            return []
+        if intent.intent_type not in _OPENS_NEW_RISK:
+            return []
+        from sigforge.layer5_execution.safety.gate import TradingSafetyGate
+
+        decision = TradingSafetyGate(self._repository).evaluate(
+            intent, trading_context=trading_context
+        )
+        if decision.allowed:
+            return []
+        return list(decision.reasons)
 
     def _truth_verified_hits(
         self,

@@ -36,6 +36,8 @@ class ExchangeClient(Protocol):
         amount: Decimal,
         price: Decimal | None = None,
         client_order_id: str | None = None,
+        *,
+        reduce_only: bool = False,
     ) -> dict: ...
 
     def submit_order(

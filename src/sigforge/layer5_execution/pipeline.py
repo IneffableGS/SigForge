@@ -134,6 +134,12 @@ class ExecutionPipeline:
         self.auto_confirm_modes = auto_confirm_modes
         # TradingContext: factory binds via ModeRuntime when mode_runtime_v0 ON.
         self.trading_context = trading_context
+        if self.trading_context is not None:
+            from sigforge.application.emergency_gate import (
+                hydrate_trading_context_from_safety,
+            )
+
+            hydrate_trading_context_from_safety(self.trading_context, repository)
         self.execution_quote = execution_quote
         self.native_alpha_projection_v0 = bool(native_alpha_projection_v0)
         self.capital_thin_limits_v0 = bool(capital_thin_limits_v0)
@@ -198,6 +204,11 @@ class ExecutionPipeline:
             capital_thin_limits=self.capital_thin_limits,
             repository=repository,
         )
+        # Phase 2B-2: seed Safety NORMAL once if absent (not a resume from HALT).
+        if repository is not None and repository.load_safety_state() is None:
+            from sigforge.layer5_execution.safety import SafetyStateMachine
+
+            SafetyStateMachine(repository)
         self.portfolio_engine = PortfolioEngine()
         self.position_sizer = PositionSizer(
             self.portfolio_engine,
@@ -350,6 +361,7 @@ class ExecutionPipeline:
                 context,
                 confirm_price=confirm_price,
                 open_position=open_position,
+                trading_context=self.trading_context,
             )
             self.audit.log_execution(approval_id, result, trace_id=trace_id)
             if result.success:
@@ -375,6 +387,7 @@ class ExecutionPipeline:
                 context,
                 confirm_price=confirm_price,
                 open_position=open_position,
+                trading_context=self.trading_context,
             )
         self.audit.log_execution(approval_id, result, trace_id=trace_id)
         if result.success:
@@ -413,6 +426,7 @@ class ExecutionPipeline:
             confirm_price=confirm_price,
             open_position=open_position,
             intent=intent,
+            trading_context=self.trading_context,
         )
 
     @staticmethod
@@ -858,6 +872,7 @@ class ExecutionPipeline:
             confirm_price=confirm_price,
             open_position=open_position,
             intent=intent,
+            trading_context=self.trading_context,
         )
         self.audit.log_execution(approval_id, result, trace_id=trace_id)
         if result.success:

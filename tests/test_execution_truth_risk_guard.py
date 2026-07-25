@@ -82,6 +82,9 @@ def test_risk_guard_blocks_when_sync_clear_but_truth_not_verified(tmp_path) -> N
         "execution_truth_state",
         '{"truth_verified": false, "opens_blocked": false, "recovery_state": "synced"}',
     )
+    from sigforge.layer5_execution.safety import SafetyStateMachine
+
+    SafetyStateMachine(repo)
     oms = OrderManagementSystem(
         MagicMock(),
         RiskEngine(_limits()),
@@ -100,7 +103,7 @@ def test_risk_guard_blocks_when_sync_clear_but_truth_not_verified(tmp_path) -> N
     )
     result = guard.pre(_intent(), _risk_ctx(), trading_context=_ctx())
     assert result.passed is False
-    assert any("TRUTH" in r for r in result.reasons)
+    assert any("TRUTH" in r or "truth" in r.lower() for r in result.reasons)
 
 
 def test_risk_guard_allows_open_when_truth_verified_and_sync_clear(tmp_path) -> None:
@@ -120,6 +123,9 @@ def test_risk_guard_allows_open_when_truth_verified_and_sync_clear(tmp_path) -> 
             },
         )()
     )
+    from sigforge.layer5_execution.safety import SafetyStateMachine
+
+    SafetyStateMachine(repo)  # persist Safety NORMAL for Trading Safety Gate
     oms = OrderManagementSystem(
         MagicMock(),
         RiskEngine(_limits()),
