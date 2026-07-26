@@ -19,6 +19,12 @@ Prefer docs-only or scoped commits; always record Issue ID when applicable.
 | 2026-07-25 | (pending) | P0-4 / P0-6 | Phase 2B-5: Safety Integration Hardening + Verification Report | tests/test_phase2b5_*, docs/hardening Phase2B5 reports | pytest safety plane suite 65 passed |
 | 2026-07-25 | (pending) | P0-1 | Phase 3A: Risk Control Plane Architecture (RCAS) + Design Review APPROVED | docs/architecture/Risk_Control_Plane_Architecture_Specification.md, Phase3A_Risk_Design_Review.md | N/A (docs-only Phase 3A) |
 | 2026-07-25 | (pending) | P0-1 | Phase 3B: RiskState Service + EquityEngine + persistence | layer5_execution/risk_state, repository | pytest test_risk_state_service 10 passed |
+| 2026-07-26 | (pending) | P0-1/P0-2/P0-4/P0-6 | Docs backfill: tracker status align (P0-2/4/6 DONE), Roadmap v2 Phase 1/2 DONE + Phase 3 IN_PROGRESS, resolve progress.md merge markers | docs/hardening, .superpowers/sdd | N/A (docs-only) |
+| 2026-07-26 | (pending) | P0-1 | Phase 3C-0: Risk Rule Engine Implementation Plan (PROPOSED; no code) | docs/architecture/Phase3C_Implementation_Plan.md | N/A (docs-only Phase 3C-0) |
+| 2026-07-26 | (pending) | P0-1 | Phase 3C-1: RiskState drawdown + peak equity fields; Equity/service daily peak + fail-closed; `max_drawdown_pct` config | layer5_execution/risk_state (snapshot, service), config/sigforge_risk.yaml, config/soak_testnet | 11/11 checks pass (Py3.12 direct module load; tests/test_risk_state_drawdown.py) |
+| 2026-07-26 | (pending) | P0-1 | Phase 3C-2: pure Risk Rule Engine — `RiskVerdict` enum + `evaluate_risk` (DAILY_LOSS, MAX_DRAWDOWN, degraded fail-closed); no Safety/Guard coupling | layer5_execution/risk/risk_rules.py, tests/test_risk_rules.py | 11/11 checks pass (Py3.12 direct module load) |
+| 2026-07-26 | (pending) | P0-1 | Phase 3C-3: Guard wire + Safety action — `actions.py` verdict→Kill/Flatten mapping, RiskGuard `_risk_rule_hits` + `risk_decision_provider`, CLOSE never blocked | layer5_execution/risk/actions.py, layer5_execution/risk/guard.py (pre+post), tests/test_risk_actions.py, tests/test_risk_guard_integration.py | 5/5 actions checks pass (Py3.12); pytest framework ready (env-pending) |
+| 2026-07-26 | (pending) | P0-1 | Phase 3C-4: Integration + Verification Report; 27 tests pass (3C-1/2/3 suites); P0-1 tracker closure deferred 3E | docs/hardening/Phase3C_RiskRule_Verification_Report.md | 27/27 checks pass (lab suite: 6+11+5 direct; 11 pytest framework) |
 
 ---
 

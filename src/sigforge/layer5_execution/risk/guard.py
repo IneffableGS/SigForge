@@ -15,7 +15,10 @@ from sigforge.layer5_execution.risk.engine import RiskEngine
 from sigforge.layer5_execution.risk.rules import evaluate_trading_state_rules
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
     from sigforge.core.config.settings import CapitalThinLimitsSettings
+    from sigforge.layer5_execution.risk.risk_rules import RiskDecision
     from sigforge.layer5_execution.recovery.position_sync import PositionSync
     from sigforge.persistence.repository import Repository
 
@@ -43,6 +46,8 @@ class RiskGuard:
         capital_thin_limits_v0: bool = False,
         capital_thin_limits: CapitalThinLimitsSettings | None = None,
         repository: Repository | None = None,
+        risk_rules_v0: bool = False,
+        risk_decision_provider: "Callable[[], RiskDecision | None] | None" = None,
     ) -> None:
         self._engine = engine
         self.kill_switch_v0 = bool(kill_switch_v0)
@@ -52,6 +57,8 @@ class RiskGuard:
         self.capital_thin_limits_v0 = bool(capital_thin_limits_v0)
         self._capital_thin_limits = capital_thin_limits
         self._repository = repository
+        self.risk_rules_v0 = bool(risk_rules_v0)
+        self._risk_decision_provider = risk_decision_provider
 
     def pre(
         self,
@@ -75,6 +82,10 @@ class RiskGuard:
         truth_hits = self._truth_verified_hits(intent, trading_context)
         if truth_hits:
             return RiskCheckResult(passed=False, reasons=truth_hits, phase="pre")
+
+        risk_rule_hits = self._risk_rule_hits(intent)
+        if risk_rule_hits:
+            return RiskCheckResult(passed=False, reasons=risk_rule_hits, phase="pre")
 
         thin_hits = self._thin_capital_hits(intent, trading_context, context)
         if thin_hits:
@@ -115,6 +126,10 @@ class RiskGuard:
         truth_hits = self._truth_verified_hits(intent, trading_context)
         if truth_hits:
             return RiskCheckResult(passed=False, reasons=truth_hits, phase="post")
+
+        risk_rule_hits = self._risk_rule_hits(intent)
+        if risk_rule_hits:
+            return RiskCheckResult(passed=False, reasons=risk_rule_hits, phase="post")
 
         thin_hits = self._thin_capital_hits(intent, trading_context, context)
         if thin_hits:
@@ -231,6 +246,22 @@ class RiskGuard:
         return [
             "[KILL_SWITCH] kill switch active: open / add / reverse intents rejected"
         ]
+
+    def _risk_rule_hits(self, intent: TradeIntent) -> list[str]:
+        """Deny OPEN/ADD/REVERSE when Risk verdict blocks opens (Phase 3C-3).
+
+        CLOSE/REDUCE never blocked at Risk layer. Flag-gated (risk_rules_v0);
+        default off => legacy behaviour unchanged. Callable provider pattern
+        allows RiskStateService to inject latest decision without coupling.
+        """
+        if not self.risk_rules_v0 or self._risk_decision_provider is None:
+            return []
+        if intent.intent_type not in _OPENS_NEW_RISK:
+            return []
+        decision = self._risk_decision_provider()
+        if decision is None or not decision.opens_blocked:
+            return []
+        return [f"[RISK_RULE_{decision.rule_id}] {decision.reason}"]
 
     def _thin_capital_hits(
         self,

@@ -16,12 +16,12 @@
 
 | ID | Issue | Severity | Status | Phase (v2 / FROZEN) |
 |---|---|---|---|---|
-| P0-1 | Daily Loss Risk | P0 | **IN_PROGRESS** (Design→Implementing; 3B RiskState DONE) | Phase3 Risk Control Plane |
-| P0-2 | Position Sync / Execution Truth | P0 | IN_PROGRESS | Phase1 Execution Truth Plane |
-| P0-3 | Stop Loss Protection | P0 | OPEN | Phase3 Risk Control Plane |
-| P0-4 | Kill Switch | P0 | OPEN | Phase2 Safety Control Plane |
+| P0-1 | Daily Loss Risk | P0 | **IN_PROGRESS** (3A design APPROVED; 3B RiskState DONE; Rule Engine 3C-3E pending) | Phase3 Risk Control Plane |
+| P0-2 | Position Sync / Execution Truth | P0 | **DONE** (Phase 1 Complete; 1C-R Re-Verification PASS) | Phase1 Execution Truth Plane |
+| P0-3 | Stop Loss Protection | P0 | OPEN (Phase 3F wave) | Phase3 Risk Control Plane |
+| P0-4 | Kill Switch | P0 | **DONE** (Phase 2B COMPLETE; KillSwitch + admin CLI + durable HALT) | Phase2 Safety Control Plane |
 | P0-5 | Backtest Reliability | P0 | OPEN | Phase5 Research Trust Plane |
-| P0-6 | Live Safety Gate | P0 | OPEN | Phase2 Safety Control Plane |
+| P0-6 | Live Safety Gate | P0 | **DONE** (Phase 2B COMPLETE; Trading Safety Gate v1 fail-closed) | Phase2 Safety Control Plane |
 
 ### Phase 1 Gate Blocking Issues (from Phase 1C)
 
@@ -32,7 +32,9 @@
 | BLK-3 | Testnet Verification Evidence Pack missing | **CLOSED** | Phase 1D |
 
 **Phase 1C-R (2026-07-25):** Re-Verification **PASS** · Phase 1 Gate **PASS** · Phase 1 Complete (Truth) **TRUE**  
-**Next allowed:** `Start Phase 2 - Safety Control Plane` (not auto-started).
+**Phase 2 (2026-07-25):** Safety Control Plane **COMPLETE** (2B-1…2B-5; 65 tests passed) — Kill / Gate / Flatten / State Machine.  
+**Phase 3 (2026-07-25):** 3A Risk design **APPROVED**; 3B RiskState + EquityEngine **COMPLETE** (10 tests passed).  
+**Next allowed:** `Start Phase 3C - Risk Rule Engine` (not auto-started).
 
 ### Plane contract additions
 

@@ -38,9 +38,9 @@ v2 改为 **Trading Planes**：先设计平面合同，再分波交付。
 ```text
 Phase 0    Audit Baseline                         [DONE]
 Phase 0.8  Production Architecture Freeze         [DONE / FROZEN]
-Phase 1    Execution Truth Plane                  [NEXT — 未开工]
-Phase 2    Safety Control Plane                   (Kill · Gate · Flatten · Safety Layer)
-Phase 3    Risk Control Plane                     (Equity · Daily Loss · DD · Exposure · Stops)
+Phase 1    Execution Truth Plane                  [DONE — 1C-R Re-Verification PASS]
+Phase 2    Safety Control Plane                   [DONE — 2B-1..2B-5; Kill · Gate · Flatten · Safety Layer]
+Phase 3    Risk Control Plane                     [IN_PROGRESS — 3A design APPROVED · 3B RiskState DONE · 3C→3E pending]
 Phase 4    Operational Reliability Plane
 Phase 5    Research Trust Plane
 Phase 6    Small Capital Validation Plane         → Personal Production Grade (≤180d)
@@ -73,6 +73,8 @@ Phase 0 → 0.8 → 1 → 2 → 3 → 6
 ---
 
 ## Phase 1 — Execution Truth Plane
+
+**Status:** DONE (1A design frozen · 1B/1D implemented · 1C-R Re-Verification PASS)
 
 ### Objective
 
@@ -114,6 +116,8 @@ Truth 未过，不得宣称 Gate 有效。
 
 ## Phase 2 — Safety Control Plane
 
+**Status:** DONE (2A design frozen · 2B-1..2B-5 implemented; 65 tests passed)
+
 ### Objective
 
 建立 **可停机、可准入** 的安全原语。
@@ -154,6 +158,8 @@ Gate **检查** Safety 原语；Kill/Flatten **实现** 安全态。二者同 Ph
 ---
 
 ## Phase 3 — Risk Control Plane
+
+**Status:** IN_PROGRESS (3A design APPROVED · 3B RiskState + EquityEngine DONE · 3C→3E pending)
 
 ### Objective
 

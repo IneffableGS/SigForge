@@ -32,6 +32,8 @@ class RiskSnapshot:
     daily_pnl_usdt: Decimal
     daily_pnl_pct: Decimal
     day_start_equity_usdt: Decimal
+    peak_equity_usdt: Decimal
+    drawdown_pct: Decimal
     trusted: bool
     degraded: bool
     mode: str
@@ -62,6 +64,8 @@ class RiskSnapshot:
             "daily_pnl_usdt": str(self.daily_pnl_usdt),
             "daily_pnl_pct": str(self.daily_pnl_pct),
             "day_start_equity_usdt": str(self.day_start_equity_usdt),
+            "peak_equity_usdt": str(self.peak_equity_usdt),
+            "drawdown_pct": str(self.drawdown_pct),
             "trusted": self.trusted,
             "degraded": self.degraded,
             "mode": self.mode,
@@ -94,6 +98,8 @@ class RiskSnapshot:
             daily_pnl_usdt=_d(data.get("daily_pnl_usdt")),
             daily_pnl_pct=_d(data.get("daily_pnl_pct")),
             day_start_equity_usdt=_d(data.get("day_start_equity_usdt")),
+            peak_equity_usdt=_d(data.get("peak_equity_usdt")),
+            drawdown_pct=_d(data.get("drawdown_pct")),
             trusted=bool(data.get("trusted", False)),
             degraded=bool(data.get("degraded", True)),
             mode=str(data.get("mode", "")),

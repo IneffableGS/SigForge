@@ -63,6 +63,16 @@ class RiskStateService:
         else:
             daily_pct = Decimal("0")
 
+        peak_equity = self._peak_equity(
+            prev, computed.equity_usdt, trusted=trusted
+        )
+        if trusted and peak_equity > 0:
+            drawdown_pct = (peak_equity - computed.equity_usdt) / peak_equity
+            if drawdown_pct < 0:
+                drawdown_pct = Decimal("0")
+        else:
+            drawdown_pct = Decimal("0")
+
         sources = dict(computed.sources)
         sources["truth"] = "verified" if truth_ok else "unverified"
 
@@ -82,6 +92,8 @@ class RiskStateService:
             daily_pnl_usdt=daily_pnl if trusted else Decimal("0"),
             daily_pnl_pct=daily_pct if trusted else Decimal("0"),
             day_start_equity_usdt=day_start,
+            peak_equity_usdt=peak_equity if trusted else Decimal("0"),
+            drawdown_pct=drawdown_pct,
             trusted=trusted,
             degraded=degraded,
             mode=mode,
@@ -131,3 +143,29 @@ class RiskStateService:
         if prev is not None and prev.day_start_equity_usdt > 0:
             return prev.day_start_equity_usdt
         return current_equity if current_equity > 0 else Decimal("0")
+
+    def _peak_equity(
+        self,
+        prev: RiskSnapshot | None,
+        current_equity: Decimal,
+        *,
+        trusted: bool,
+    ) -> Decimal:
+        """Daily high-water mark; retained within a UTC day, resets across days.
+
+        Only trusted equity advances the peak; untrusted refresh keeps prior peak.
+        """
+        today = datetime.now(timezone.utc).date().isoformat()
+        prev_peak = Decimal("0")
+        if prev is not None and prev.timestamp:
+            try:
+                prev_day = datetime.fromisoformat(prev.timestamp).date().isoformat()
+            except ValueError:
+                prev_day = ""
+            if prev_day == today:
+                prev_peak = prev.peak_equity_usdt
+        if not trusted:
+            return prev_peak
+        if current_equity > prev_peak:
+            return current_equity
+        return prev_peak
