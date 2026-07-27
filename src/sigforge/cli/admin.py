@@ -273,6 +273,14 @@ def register_admin_parsers(parent, *, legacy: bool = False) -> None:
     live_gate.add_argument("--save", action="store_true", help="写入 docs/hardening/Phase6_Gate_Evidence_<date>.md")
     live_gate.add_argument("--json", action="store_true", help="JSON 输出")
     live_gate.add_argument("--docs-dir", default="docs/hardening", help="报告搜索目录")
+    obs_log = _add("observation-log", help=f"{prefix}Phase 6 观察窗事故记录（open/resolve/list）")
+    obs_log.add_argument("action", choices=["open", "resolve", "list", "summary"], help="操作类型")
+    obs_log.add_argument("--category", choices=["truth", "risk", "ops", "other"], default="other")
+    obs_log.add_argument("--desc", default="", help="事故描述（open 用）")
+    obs_log.add_argument("--id", default="", dest="event_id", help="事故 ID（resolve 用）")
+    obs_log.add_argument("--explanation", default="", help="解释说明（resolve 用）")
+    obs_log.add_argument("--log-path", default="data/obs/observation_window.jsonl", help="JSONL 存储路径")
+    obs_log.add_argument("--json", action="store_true", help="JSON 输出")
 
     news_digest = _add(
         "news-digest",
@@ -375,6 +383,8 @@ def dispatch_admin(args) -> int:
         return asyncio.run(cmd_ft_sync_whitelist(args))
     if cmd == "finrl-experiment":
         return asyncio.run(cmd_finrl_experiment(args))
+    if cmd == "observation-log":
+        return cmd_observation_log(args)
     if cmd == "live-gate":
         return cmd_live_gate(args)
     if cmd == "live-preflight":
@@ -452,6 +462,65 @@ def cmd_live_gate(args) -> int:
         print(f"\nReport saved: {out_path}")
 
     return 0 if report.verdict == "GO" else 1
+
+def cmd_observation_log(args) -> int:
+    import json
+    from pathlib import Path
+
+    from sigforge.application.observation_log import ObservationLog
+
+    log = ObservationLog(Path(args.log_path))
+    action = args.action
+
+    if action == "open":
+        if not args.desc:
+            print("ERROR: --desc required for open")
+            return 1
+        evt = log.open_event(args.category, args.desc)
+        if args.json:
+            print(json.dumps(evt.to_dict(), ensure_ascii=False, indent=2))
+        else:
+            print(f"[OPENED] id={evt.event_id}  category={evt.category}  {evt.timestamp}")
+            print(f"  {evt.description}")
+        return 0
+
+    if action == "resolve":
+        if not args.event_id:
+            print("ERROR: --id required for resolve")
+            return 1
+        evt = log.resolve_event(args.event_id, args.explanation)
+        if args.json:
+            print(json.dumps(evt.to_dict(), ensure_ascii=False, indent=2))
+        else:
+            print(f"[RESOLVED] resolves={args.event_id}  {evt.timestamp}")
+            print(f"  explanation: {evt.explanation}")
+        return 0
+
+    if action == "summary":
+        s = log.summary()
+        if args.json:
+            print(json.dumps(s, ensure_ascii=False, indent=2))
+        else:
+            clear = "YES (observation window CLEAR)" if s["observation_window_clear"] else "NO — open incidents remain"
+            print(f"Total events : {s['total']}")
+            print(f"Open         : {s['open']}")
+            print(f"Resolved     : {s['resolved']}")
+            print(f"Window clear : {clear}")
+        return 0 if s["observation_window_clear"] else 1
+
+    # action == "list"
+    events = log.load()
+    if args.json:
+        print(json.dumps([e.to_dict() for e in events], ensure_ascii=False, indent=2))
+    else:
+        if not events:
+            print("(no events)")
+        for e in events:
+            tag = "[ OPEN ]" if e.event_type == "open" else "[RESOLVE]"
+            print(f"{tag} {e.event_id}  {e.category:6s}  {e.timestamp}  {e.description}")
+            if e.explanation:
+                print(f"          explanation: {e.explanation}")
+    return 0
 
 async def cmd_leaderboard(args) -> int:
     from sigforge.layer7_evolution.leaderboard import AgentLeaderboard
