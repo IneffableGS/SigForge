@@ -671,8 +671,21 @@ class AnalysisTraceSettings(BaseModel):
     limits: AnalysisTraceLimitsSettings = Field(default_factory=AnalysisTraceLimitsSettings)
 
 
+class OpsSettings(BaseModel):
+    """Phase 4 Operational Reliability flags/thresholds — all default OFF/safe."""
+
+    ops_alerts_v0: bool = False
+    ops_stops_v0: bool = False
+    ops_block_open_v0: bool = False
+    heartbeat_warn_sec: float = 45.0
+    heartbeat_critical_sec: float = 120.0
+    api_failure_critical: int = 5
+    alerts_path: str = "data/ops/alerts.jsonl"
+
+
 class ObservabilitySettings(BaseModel):
     analysis_trace: AnalysisTraceSettings = Field(default_factory=AnalysisTraceSettings)
+    ops: OpsSettings = Field(default_factory=OpsSettings)
 
 
 class EventSettings(BaseModel):
