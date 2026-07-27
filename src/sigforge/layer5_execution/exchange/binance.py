@@ -208,6 +208,8 @@ class BinanceExchange:
         amount: Decimal,
         price: Decimal | None = None,
         client_order_id: str | None = None,
+        *,
+        reduce_only: bool = False,
     ) -> dict:
         cid = client_order_id
         if cid and self.adapter_idempotency_v0:
@@ -219,6 +221,8 @@ class BinanceExchange:
         params: dict = {}
         if cid:
             params["newClientOrderId"] = cid
+        if reduce_only:
+            params["reduceOnly"] = True
         if order_type == "market":
             return self._exchange.create_order(symbol, "market", side, float(amount), None, params)
         return self._exchange.create_order(

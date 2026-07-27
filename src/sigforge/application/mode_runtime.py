@@ -295,6 +295,13 @@ class ModeRuntime:
             app.mode = self._mode.value
 
     def _sync_pipeline(self, ctx: TradingContext) -> None:
+        # Phase 2B-1: durable Safety State overrides in-memory kill/state on bind.
+        if self._repository is not None:
+            from sigforge.application.emergency_gate import (
+                hydrate_trading_context_from_safety,
+            )
+
+            hydrate_trading_context_from_safety(ctx, self._repository)
         self._kill_switch = bool(ctx.kill_switch)
         self._trading_state = ctx.trading_state
         self._promotion_locked = bool(ctx.promotion_locked)

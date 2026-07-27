@@ -29,6 +29,10 @@ class FakeExchange:
         self._ids = itertools.count(1)
         self.leverage_calls: list[tuple[str, int]] = []
         self.adapter_idempotency_v0 = bool(adapter_idempotency_v0)
+        self.fail_fetch_position: bool = False
+        self.fail_cancel: bool = False
+        self.fail_stop_loss: bool = False
+        self.fail_entry: bool = False
 
     def set_price(self, symbol: str, price: Decimal) -> None:
         self._prices[symbol] = price
@@ -37,6 +41,8 @@ class FakeExchange:
         self._position_sizes[symbol] = size
 
     def fetch_position_size(self, symbol: str) -> Decimal:
+        if self.fail_fetch_position:
+            raise RuntimeError("venue position unavailable")
         return self._position_sizes.get(symbol, Decimal("0"))
 
     def fetch_balance_usdt(self) -> Decimal:
@@ -124,7 +130,11 @@ class FakeExchange:
         amount: Decimal,
         price: Decimal | None = None,
         client_order_id: str | None = None,
+        *,
+        reduce_only: bool = False,
     ) -> dict:
+        if self.fail_entry:
+            raise RuntimeError("entry order failed")
         cid = client_order_id
         if cid and self.adapter_idempotency_v0:
             cid = stable_client_order_id(cid)
@@ -137,6 +147,18 @@ class FakeExchange:
         if cid:
             order["clientOrderId"] = cid
             self._by_client_id[cid] = order["id"]
+        if reduce_only:
+            order["reduceOnly"] = True
+            pos = self._position_sizes.get(symbol, Decimal("0"))
+            side_l = side.lower()
+            if pos > 0 and side_l == "sell":
+                self._position_sizes[symbol] = max(Decimal("0"), pos - amount)
+            elif pos < 0 and side_l == "buy":
+                self._position_sizes[symbol] = min(Decimal("0"), pos + amount)
+            else:
+                raise RuntimeError(
+                    f"reduce_only side mismatch: pos={pos} side={side}"
+                )
         return order
 
     def create_stop_loss(
@@ -147,6 +169,8 @@ class FakeExchange:
         stop_price: Decimal,
         limit_price: Decimal | None = None,
     ) -> dict:
+        if self.fail_stop_loss:
+            raise RuntimeError("stop-loss placement failed")
         return self._new_order(symbol, side, amount, "open", stop_price)
 
     def create_take_profit(
@@ -170,6 +194,8 @@ class FakeExchange:
         return self._orders[order_id]
 
     def cancel_order(self, order_id: str, symbol: str) -> dict:
+        if self.fail_cancel:
+            raise RuntimeError("cancel failed")
         order = self._orders[order_id]
         order["status"] = "canceled"
         return order

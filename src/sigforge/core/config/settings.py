@@ -1,4 +1,4 @@
-﻿from __future__ import annotations
+from __future__ import annotations
 
 from pathlib import Path
 
@@ -671,8 +671,30 @@ class AnalysisTraceSettings(BaseModel):
     limits: AnalysisTraceLimitsSettings = Field(default_factory=AnalysisTraceLimitsSettings)
 
 
+class ResearchTrustSettings(BaseModel):
+    """Phase 5 Research Trust flags -- all default OFF."""
+    research_trust_v0: bool = False
+    walk_forward_spine_v0: bool = False
+    live_comparison_v0: bool = False
+    walk_forward_min_win_rate: float = 0.50
+    walk_forward_max_std: float = 0.20
+
+
+class OpsSettings(BaseModel):
+    """Phase 4 Operational Reliability flags/thresholds — all default OFF/safe."""
+
+    ops_alerts_v0: bool = False
+    ops_stops_v0: bool = False
+    ops_block_open_v0: bool = False
+    heartbeat_warn_sec: float = 45.0
+    heartbeat_critical_sec: float = 120.0
+    api_failure_critical: int = 5
+    alerts_path: str = "data/ops/alerts.jsonl"
+
+
 class ObservabilitySettings(BaseModel):
     analysis_trace: AnalysisTraceSettings = Field(default_factory=AnalysisTraceSettings)
+    ops: OpsSettings = Field(default_factory=OpsSettings)
 
 
 class EventSettings(BaseModel):
@@ -762,6 +784,7 @@ class SigForgeSettings(BaseModel):
     llm: LLMSettings = Field(default_factory=LLMSettings)
     social: SocialSettings = Field(default_factory=SocialSettings)
     observability: ObservabilitySettings = Field(default_factory=ObservabilitySettings)
+    research_trust: ResearchTrustSettings = Field(default_factory=ResearchTrustSettings)
     event: EventSettings = Field(default_factory=EventSettings)
     plugins: PluginHostSettings = Field(default_factory=PluginHostSettings)
     ai: AiRuntimeSettings = Field(default_factory=AiRuntimeSettings)

@@ -15,7 +15,10 @@ from sigforge.layer5_execution.risk.engine import RiskEngine
 from sigforge.layer5_execution.risk.rules import evaluate_trading_state_rules
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
     from sigforge.core.config.settings import CapitalThinLimitsSettings
+    from sigforge.layer5_execution.risk.risk_rules import RiskDecision
     from sigforge.layer5_execution.recovery.position_sync import PositionSync
     from sigforge.persistence.repository import Repository
 
@@ -43,6 +46,9 @@ class RiskGuard:
         capital_thin_limits_v0: bool = False,
         capital_thin_limits: CapitalThinLimitsSettings | None = None,
         repository: Repository | None = None,
+        risk_rules_v0: bool = False,
+        risk_decision_provider: "Callable[[], RiskDecision | None] | None" = None,
+        ops_block_open_provider: "Callable[[], bool] | None" = None,
     ) -> None:
         self._engine = engine
         self.kill_switch_v0 = bool(kill_switch_v0)
@@ -52,6 +58,9 @@ class RiskGuard:
         self.capital_thin_limits_v0 = bool(capital_thin_limits_v0)
         self._capital_thin_limits = capital_thin_limits
         self._repository = repository
+        self.risk_rules_v0 = bool(risk_rules_v0)
+        self._risk_decision_provider = risk_decision_provider
+        self._ops_block_open_provider = ops_block_open_provider
 
     def pre(
         self,
@@ -60,6 +69,10 @@ class RiskGuard:
         *,
         trading_context: TradingContext | None = None,
     ) -> RiskCheckResult:
+        gate_hits = self._safety_gate_hits(intent, trading_context)
+        if gate_hits:
+            return RiskCheckResult(passed=False, reasons=gate_hits, phase="pre")
+
         kill_hits = self._kill_switch_hits(intent, trading_context)
         if kill_hits:
             return RiskCheckResult(passed=False, reasons=kill_hits, phase="pre")
@@ -67,6 +80,18 @@ class RiskGuard:
         sync_hits = self._position_sync_hits(intent, trading_context)
         if sync_hits:
             return RiskCheckResult(passed=False, reasons=sync_hits, phase="pre")
+
+        truth_hits = self._truth_verified_hits(intent, trading_context)
+        if truth_hits:
+            return RiskCheckResult(passed=False, reasons=truth_hits, phase="pre")
+
+        risk_rule_hits = self._risk_rule_hits(intent)
+        if risk_rule_hits:
+            return RiskCheckResult(passed=False, reasons=risk_rule_hits, phase="pre")
+
+        ops_hits = self._ops_block_open_hits(intent)
+        if ops_hits:
+            return RiskCheckResult(passed=False, reasons=ops_hits, phase="pre")
 
         thin_hits = self._thin_capital_hits(intent, trading_context, context)
         if thin_hits:
@@ -92,6 +117,10 @@ class RiskGuard:
         trading_context: TradingContext | None = None,
         execution_quote: ExecutionQuote | None = None,
     ) -> RiskCheckResult:
+        gate_hits = self._safety_gate_hits(intent, trading_context)
+        if gate_hits:
+            return RiskCheckResult(passed=False, reasons=gate_hits, phase="post")
+
         kill_hits = self._kill_switch_hits(intent, trading_context)
         if kill_hits:
             return RiskCheckResult(passed=False, reasons=kill_hits, phase="post")
@@ -99,6 +128,14 @@ class RiskGuard:
         sync_hits = self._position_sync_hits(intent, trading_context)
         if sync_hits:
             return RiskCheckResult(passed=False, reasons=sync_hits, phase="post")
+
+        truth_hits = self._truth_verified_hits(intent, trading_context)
+        if truth_hits:
+            return RiskCheckResult(passed=False, reasons=truth_hits, phase="post")
+
+        risk_rule_hits = self._risk_rule_hits(intent)
+        if risk_rule_hits:
+            return RiskCheckResult(passed=False, reasons=risk_rule_hits, phase="post")
 
         thin_hits = self._thin_capital_hits(intent, trading_context, context)
         if thin_hits:
@@ -155,6 +192,52 @@ class RiskGuard:
         alert = self.position_sync.last_alert or "position sync mismatch"
         return [f"[POSITION_SYNC] opens blocked: {alert}"]
 
+    def _safety_gate_hits(
+        self,
+        intent: TradeIntent,
+        trading_context: TradingContext | None,
+    ) -> list[str]:
+        """Phase 2B-2: Trading Safety Gate — unified open permission (fail-closed)."""
+        if self._repository is None:
+            return []
+        if intent.intent_type not in _OPENS_NEW_RISK:
+            return []
+        from sigforge.layer5_execution.safety.gate import TradingSafetyGate
+
+        decision = TradingSafetyGate(self._repository).evaluate(
+            intent, trading_context=trading_context
+        )
+        if decision.allowed:
+            return []
+        return list(decision.reasons)
+
+    def _truth_verified_hits(
+        self,
+        intent: TradeIntent,
+        trading_context: TradingContext | None,
+    ) -> list[str]:
+        """Phase 1B: block opens unless Execution Truth Verified (ETAS §6)."""
+        if not self.recovery_v0 or self._repository is None:
+            return []
+        if intent.intent_type not in _OPENS_NEW_RISK:
+            return []
+        if trading_context is None or trading_context.mode not in _HARD_STALE_MODES:
+            return []
+
+        state = self._repository.load_execution_truth_state()
+        if state is None:
+            return [
+                "[TRUTH] opens blocked: execution truth not verified "
+                "(run native-recovery / startup truth)"
+            ]
+        if state.get("truth_verified") is True:
+            return []
+        recovery_state = state.get("recovery_state") or "unknown"
+        return [
+            f"[TRUTH] opens blocked: truth_verified=false "
+            f"(recovery_state={recovery_state})"
+        ]
+
     def _kill_switch_hits(
         self,
         intent: TradeIntent,
@@ -169,6 +252,34 @@ class RiskGuard:
         return [
             "[KILL_SWITCH] kill switch active: open / add / reverse intents rejected"
         ]
+
+    def _risk_rule_hits(self, intent: TradeIntent) -> list[str]:
+        """Deny OPEN/ADD/REVERSE when Risk verdict blocks opens (Phase 3C-3).
+
+        CLOSE/REDUCE never blocked at Risk layer. Flag-gated (risk_rules_v0);
+        default off => legacy behaviour unchanged. Callable provider pattern
+        allows RiskStateService to inject latest decision without coupling.
+        """
+        if not self.risk_rules_v0 or self._risk_decision_provider is None:
+            return []
+        if intent.intent_type not in _OPENS_NEW_RISK:
+            return []
+        decision = self._risk_decision_provider()
+        if decision is None or not decision.opens_blocked:
+            return []
+        return [f"[RISK_RULE_{decision.rule_id}] {decision.reason}"]
+
+    def _ops_block_open_hits(self, intent: TradeIntent) -> list[str]:
+        # Phase 4: 顾问式 ops 硬门禁；仅对开新风险的意图，CLOSE 永不受影响。
+        if self._ops_block_open_provider is None:
+            return []
+        if intent.intent_type not in _OPENS_NEW_RISK:
+            return []
+        try:
+            blocked = bool(self._ops_block_open_provider())
+        except Exception:  # noqa: BLE001
+            return []
+        return ["[OPS_BLOCK_OPEN] ops health degraded — opens blocked"] if blocked else []
 
     def _thin_capital_hits(
         self,

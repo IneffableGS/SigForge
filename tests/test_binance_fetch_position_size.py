@@ -139,13 +139,31 @@ def test_native_recovery_exit_one_on_position_fetch_error(tmp_path, monkeypatch)
         def recover_open_orders(self) -> int:
             return 0
 
+    class _Repo:
+        def list_open_positions(self):
+            return []
+
+        def list_orders(self, *, statuses=None):
+            return []
+
+        def save_execution_truth_state(self, result) -> None:
+            self.last = result
+
+    class _Oms:
+        def __init__(self) -> None:
+            self.exchange = _Ex()
+            self.repository = _Repo()
+
+        def recompute_position(self, symbol: str):
+            return None
+
     class _Pipe:
         signal_bridge = None
         recovery_v0 = True
-        oms = type("O", (), {"exchange": _Ex()})()
+        oms = _Oms()
         position_sync = _Sync()
         fill_recovery = _Recover()
-        repo = object()
+        repo = oms.repository
 
     class _FakeApp:
         mode = "testnet"
@@ -160,6 +178,7 @@ def test_native_recovery_exit_one_on_position_fetch_error(tmp_path, monkeypatch)
                         "backend": "native",
                         "recovery_v0": True,
                         "oms_lifecycle_v0": True,
+                        "fill_immutable_v0": True,
                         "native_alpha_projection_v0": True,
                     },
                 )(),

@@ -887,6 +887,17 @@ def register_parsers(sub: argparse._SubParsersAction) -> None:
     pnl_bt.add_argument("--paper", action="store_true")
     pnl_bt.add_argument("--json", action="store_true")
 
+    wf_trust = sub.add_parser(
+        "walk-forward",
+        help="[P5] Walk-forward backtest reliability check",
+    )
+    wf_trust.add_argument("symbol", default="BTC/USDT", nargs="?")
+    wf_trust.add_argument("--train", type=int, default=100)
+    wf_trust.add_argument("--test", type=int, default=50)
+    wf_trust.add_argument("--step", type=int, default=25)
+    wf_trust.add_argument("--bars", type=int, default=400)
+    wf_trust.add_argument("--json", action="store_true")
+
 
 def dispatch(command: str, args) -> int | None:
     legacy_admin = {
@@ -907,8 +918,40 @@ def dispatch(command: str, args) -> int | None:
         "forecast-retrain": cmd_forecast_retrain,
         "replay-backtest": lambda a: asyncio.run(cmd_replay_backtest(a)),
         "pnl-backtest": lambda a: asyncio.run(cmd_pnl_backtest(a)),
+        "walk-forward": lambda a: asyncio.run(cmd_walk_forward(a)),
     }
     if command in primary:
         return primary[command](args)
     return None
 
+
+async def cmd_walk_forward(args) -> int:
+    import json as _json
+    from sigforge.application.walk_forward import WalkForwardService
+    from sigforge.layer1_data.snapshot_guard import InsufficientMarketDataError
+
+    app = analysis_app
+    try:
+        snap = await app.fetch_market_data(args.symbol, bars=getattr(args, "bars", 400))
+    except InsufficientMarketDataError as e:
+        print(f"ERROR: {e}")
+        return 1
+    bars = []
+    for b in snap.ohlcv:
+        bars.append(b.__dict__ if hasattr(b, "__dict__") else {"open": b.open, "high": b.high, "low": b.low, "close": b.close, "volume": b.volume})
+    report = WalkForwardService().run(
+        bars, symbol=args.symbol,
+        train_size=getattr(args, "train", 100),
+        test_size=getattr(args, "test", 50),
+        step=getattr(args, "step", 25),
+    )
+    if getattr(args, "json", False):
+        print(_json.dumps(report.to_report(), ensure_ascii=False, indent=2))
+    else:
+        r = report.to_report()
+        print(f"Symbol:          {r[chr(39)+"symbol"+chr(39)]}")
+        print(f"Windows:         {r[chr(39)+"windows"+chr(39)]}")
+        print(f"Mean win rate:   {r[chr(39)+"mean_win_rate"+chr(39)]:.2%}")
+        print(f"Std win rate:    {r[chr(39)+"std_win_rate"+chr(39)]:.4f}")
+        print(f"Passed:          {r[chr(39)+"passed"+chr(39)]}")
+    return 0

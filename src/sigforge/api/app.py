@@ -193,8 +193,37 @@ def create_app(
             app.state.sf = build_app(mode_name, with_execution=execution)
 
     @app.get("/health")
-    async def health() -> dict[str, str]:
-        return {"status": "ok", "service": "sigforge", "mode": app.state.sf.mode}
+    async def health() -> dict:
+        # Phase 4: enrich with execution-plane ops signals; NEVER 500 (fall back).
+        base = {"status": "ok", "service": "sigforge", "mode": app.state.sf.mode}
+        try:
+            sf = app.state.sf
+            repo = getattr(sf, "repository", None)
+            if repo is not None:
+                truth = repo.load_execution_truth_state()
+                if truth is not None:
+                    base["truth_verified"] = bool(truth.get("truth_verified"))
+                try:
+                    from sigforge.layer5_execution.safety.machine import (
+                        SafetyStateMachine,
+                    )
+
+                    base["safety_state"] = str(SafetyStateMachine(repo).state.value)
+                except Exception:  # noqa: BLE001
+                    pass
+                ops_raw = repo.get_state("ops_health", "")
+                if ops_raw:
+                    import json as _json
+
+                    try:
+                        ops = _json.loads(ops_raw)
+                        base["ops_score"] = ops.get("score")
+                        base["block_open"] = bool(ops.get("block_open"))
+                    except (ValueError, TypeError):
+                        pass
+        except Exception:  # noqa: BLE001
+            return {"status": "ok", "service": "sigforge", "mode": app.state.sf.mode}
+        return base
 
     @app.get("/metrics")
     async def metrics() -> Response:

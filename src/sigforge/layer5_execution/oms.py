@@ -237,7 +237,23 @@ class OrderManagementSystem:
         *,
         open_position: Position | None = None,
         sizing: PortfolioSizingResult | None = None,
+        trading_context: object | None = None,
     ) -> OrderResult:
+        # Phase 2B-2: Safety Gate hard stop — cannot bypass via OMS-only path.
+        if self.repository is not None:
+            from sigforge.contracts.trading_context import TradingContext
+            from sigforge.layer5_execution.safety.gate import TradingSafetyGate
+
+            ctx = trading_context if isinstance(trading_context, TradingContext) else None
+            decision = TradingSafetyGate(self.repository).evaluate(
+                intent, trading_context=ctx
+            )
+            if decision.denied:
+                return OrderResult(
+                    success=False,
+                    message="; ".join(decision.reasons) or "[SAFETY_GATE] DENY",
+                )
+
         if requires_approval(intent.intent_type):
             check = self.risk_engine.post_check(
                 intent, context, confirm_price, sizing=sizing
@@ -338,6 +354,7 @@ class OrderManagementSystem:
         confirm_price: Decimal | None = None,
         open_position: Position | None = None,
         intent: TradeIntent | None = None,
+        trading_context: object | None = None,
     ) -> OrderResult:
         """Execute an authorized OrderCommand (M1: delegates to execute_intent).
 
@@ -368,6 +385,7 @@ class OrderManagementSystem:
             confirm_price,
             open_position=open_position,
             sizing=sizing,
+            trading_context=trading_context,
         )
 
     def _execute_close(

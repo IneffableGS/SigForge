@@ -15,6 +15,7 @@ class BacktestResult:
     win_rate: float
     avg_return_pct: float
     notes: str
+    disclosure: object | None = None
 
 
 class BacktestService:
@@ -27,6 +28,7 @@ class BacktestService:
         symbol: str = "BTC/USDT",
         forward_bars: int = 6,
         min_bars: int = 30,
+        disclosure: object | None = None,
     ) -> BacktestResult:
         dicts = ohlcv_bars_to_dicts(bars)
         if len(dicts) < min_bars + forward_bars:
@@ -81,4 +83,5 @@ class BacktestService:
             win_rate=wr,
             avg_return_pct=avg,
             notes=f"MA20+RSI trend rule, forward={forward_bars} bars",
+            disclosure=disclosure,
         )

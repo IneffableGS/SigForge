@@ -125,6 +125,69 @@ def register_admin_parsers(parent, *, legacy: bool = False) -> None:
         native_recovery.add_argument("--skip-sync", action="store_true")
         native_recovery.add_argument("--report-path", default=None)
         native_recovery.add_argument("--json", action="store_true")
+
+    ops_tick = _add("ops-health-tick", help=f"{prefix}Run one ops-reliability health tick (Phase 4)")
+    if ops_tick is not None:
+        ops_tick.add_argument("--data-dir", default="data")
+        ops_tick.add_argument("--json", action="store_true")
+
+    kill_cmd = _add(
+        "kill",
+        help=f"{prefix}Safety Kill Switch → HALTED (confirm=KILL_HALT)",
+    )
+    if kill_cmd is not None:
+        kill_cmd.add_argument("--data-dir", default="data")
+        kill_cmd.add_argument("--reason", default="ops_manual")
+        kill_cmd.add_argument("--operator", default="ops")
+        kill_cmd.add_argument(
+            "--confirm",
+            default="",
+            help="Required token KILL_HALT",
+        )
+        kill_cmd.add_argument("--json", action="store_true")
+
+    resume_cmd = _add(
+        "resume",
+        help=f"{prefix}Explicit Safety resume HALTED→NORMAL (confirm=RESUME_TRADING; Truth Verified)",
+    )
+    if resume_cmd is not None:
+        resume_cmd.add_argument("--data-dir", default="data")
+        resume_cmd.add_argument("--reason", default="ops_resume")
+        resume_cmd.add_argument("--operator", default="ops")
+        resume_cmd.add_argument(
+            "--confirm",
+            default="",
+            help="Required token RESUME_TRADING",
+        )
+        resume_cmd.add_argument("--json", action="store_true")
+
+    kill_status = _add("kill-status", help=f"{prefix}Show durable Kill / Safety state")
+    if kill_status is not None:
+        kill_status.add_argument("--data-dir", default="data")
+        kill_status.add_argument("--json", action="store_true")
+
+    flatten_cmd = _add(
+        "flatten",
+        help=f"{prefix}Emergency Flatten (confirm=FLATTEN_POSITION; venue-truth reduce-only)",
+    )
+    if flatten_cmd is not None:
+        flatten_cmd.add_argument("--config-dir", default="config")
+        flatten_cmd.add_argument("--data-dir", default="data")
+        flatten_cmd.add_argument("--mode", choices=["testnet", "live"], default="testnet")
+        flatten_cmd.add_argument("--reason", default="ops_flatten")
+        flatten_cmd.add_argument("--operator", default="ops")
+        flatten_cmd.add_argument(
+            "--confirm",
+            default="",
+            help="Required token FLATTEN_POSITION",
+        )
+        flatten_cmd.add_argument(
+            "--symbols",
+            default="",
+            help="Comma-separated symbols (required for targeted flatten)",
+        )
+        flatten_cmd.add_argument("--json", action="store_true")
+
     doctor.add_argument("--testnet", action="store_true", default=True)
     doctor.add_argument("symbol", default="BTC/USDT", nargs="?")
     doctor.add_argument("--model-health", action="store_true", help="L2 registry / providers / memory config (no model load)")
@@ -205,6 +268,20 @@ def register_admin_parsers(parent, *, legacy: bool = False) -> None:
     live_pf.add_argument("--profile", default="live_credible")
     live_pf.add_argument("--json", action="store_true")
 
+    live_gate = _add("live-gate", help=f"{prefix}Phase 6 Gate 证据包聚合（Go/No-Go 报告）")
+    live_gate.add_argument("symbol", default="BTC/USDT", nargs="?")
+    live_gate.add_argument("--save", action="store_true", help="写入 docs/hardening/Phase6_Gate_Evidence_<date>.md")
+    live_gate.add_argument("--json", action="store_true", help="JSON 输出")
+    live_gate.add_argument("--docs-dir", default="docs/hardening", help="报告搜索目录")
+    obs_log = _add("observation-log", help=f"{prefix}Phase 6 观察窗事故记录（open/resolve/list）")
+    obs_log.add_argument("action", choices=["open", "resolve", "list", "summary"], help="操作类型")
+    obs_log.add_argument("--category", choices=["truth", "risk", "ops", "other"], default="other")
+    obs_log.add_argument("--desc", default="", help="事故描述（open 用）")
+    obs_log.add_argument("--id", default="", dest="event_id", help="事故 ID（resolve 用）")
+    obs_log.add_argument("--explanation", default="", help="解释说明（resolve 用）")
+    obs_log.add_argument("--log-path", default="data/obs/observation_window.jsonl", help="JSONL 存储路径")
+    obs_log.add_argument("--json", action="store_true", help="JSON 输出")
+
     news_digest = _add(
         "news-digest",
         help=f"{prefix}RSS/headline digest via news_digest CognitionPlugin (read-only)",
@@ -274,6 +351,26 @@ def dispatch_admin(args) -> int:
         from sigforge.cli.admin_native_recovery import cmd_native_recovery
 
         return cmd_native_recovery(args)
+    if cmd == "ops-health-tick":
+        from sigforge.cli.admin_ops import cmd_ops_health_tick
+
+        return cmd_ops_health_tick(args)
+    if cmd == "kill":
+        from sigforge.cli.admin_kill import cmd_kill
+
+        return cmd_kill(args)
+    if cmd == "resume":
+        from sigforge.cli.admin_kill import cmd_resume
+
+        return cmd_resume(args)
+    if cmd == "kill-status":
+        from sigforge.cli.admin_kill import cmd_kill_status
+
+        return cmd_kill_status(args)
+    if cmd == "flatten":
+        from sigforge.cli.admin_flatten import cmd_flatten
+
+        return cmd_flatten(args)
     if cmd == "freqtrade-export":
         return asyncio.run(cmd_freqtrade_export(args))
     if cmd == "freqtrade-backtest":
@@ -286,6 +383,10 @@ def dispatch_admin(args) -> int:
         return asyncio.run(cmd_ft_sync_whitelist(args))
     if cmd == "finrl-experiment":
         return asyncio.run(cmd_finrl_experiment(args))
+    if cmd == "observation-log":
+        return cmd_observation_log(args)
+    if cmd == "live-gate":
+        return cmd_live_gate(args)
     if cmd == "live-preflight":
         return cmd_live_preflight(args)
     if cmd == "news-digest":
@@ -335,6 +436,91 @@ def cmd_live_preflight(args) -> int:
         print("\n".join(report.lines()))
     return 0 if report.ok else 1
 
+
+
+def cmd_live_gate(args) -> int:
+    import json
+    from datetime import datetime, timezone
+    from pathlib import Path
+
+    from sigforge.application.factory import build_app
+    from sigforge.application.phase6_gate import run_phase6_gate
+
+    app = build_app("paper", with_execution=False)
+    docs_dir = Path(args.docs_dir)
+    report = run_phase6_gate(app, args.symbol, docs_dir=docs_dir)
+
+    if args.json:
+        print(json.dumps(report.to_dict(), ensure_ascii=False, indent=2))
+    else:
+        print("\n".join(report.summary_lines()))
+
+    if getattr(args, "save", False):
+        date_str = datetime.now(timezone.utc).strftime("%Y%m%d_%H%M%S")
+        out_path = docs_dir / f"Phase6_Gate_Evidence_{date_str}.md"
+        out_path.write_text(report.to_markdown(), encoding="utf-8")
+        print(f"\nReport saved: {out_path}")
+
+    return 0 if report.verdict == "GO" else 1
+
+def cmd_observation_log(args) -> int:
+    import json
+    from pathlib import Path
+
+    from sigforge.application.observation_log import ObservationLog
+
+    log = ObservationLog(Path(args.log_path))
+    action = args.action
+
+    if action == "open":
+        if not args.desc:
+            print("ERROR: --desc required for open")
+            return 1
+        evt = log.open_event(args.category, args.desc)
+        if args.json:
+            print(json.dumps(evt.to_dict(), ensure_ascii=False, indent=2))
+        else:
+            print(f"[OPENED] id={evt.event_id}  category={evt.category}  {evt.timestamp}")
+            print(f"  {evt.description}")
+        return 0
+
+    if action == "resolve":
+        if not args.event_id:
+            print("ERROR: --id required for resolve")
+            return 1
+        evt = log.resolve_event(args.event_id, args.explanation)
+        if args.json:
+            print(json.dumps(evt.to_dict(), ensure_ascii=False, indent=2))
+        else:
+            print(f"[RESOLVED] resolves={args.event_id}  {evt.timestamp}")
+            print(f"  explanation: {evt.explanation}")
+        return 0
+
+    if action == "summary":
+        s = log.summary()
+        if args.json:
+            print(json.dumps(s, ensure_ascii=False, indent=2))
+        else:
+            clear = "YES (observation window CLEAR)" if s["observation_window_clear"] else "NO — open incidents remain"
+            print(f"Total events : {s['total']}")
+            print(f"Open         : {s['open']}")
+            print(f"Resolved     : {s['resolved']}")
+            print(f"Window clear : {clear}")
+        return 0 if s["observation_window_clear"] else 1
+
+    # action == "list"
+    events = log.load()
+    if args.json:
+        print(json.dumps([e.to_dict() for e in events], ensure_ascii=False, indent=2))
+    else:
+        if not events:
+            print("(no events)")
+        for e in events:
+            tag = "[ OPEN ]" if e.event_type == "open" else "[RESOLVE]"
+            print(f"{tag} {e.event_id}  {e.category:6s}  {e.timestamp}  {e.description}")
+            if e.explanation:
+                print(f"          explanation: {e.explanation}")
+    return 0
 
 async def cmd_leaderboard(args) -> int:
     from sigforge.layer7_evolution.leaderboard import AgentLeaderboard
