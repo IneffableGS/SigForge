@@ -27,3 +27,9 @@ class CircuitBreaker:
         self.api_failure_count = 0
         self.trading_halted = False
         self.halt_reasons.clear()
+
+    def should_escalate(self) -> bool:
+        # Advisory: True when the venue-API failure guard has tripped. Ops plane
+        # reads this to request a Safety HALT via the single auto:ops boundary;
+        # CircuitBreaker itself stays Safety-free.
+        return self.trading_halted
