@@ -4,7 +4,7 @@
 |---|---|
 | **Date** | 2026-07-27 |
 | **Phase** | 4 — Operational Reliability Plane (ops health + alerting + incidents + escalation) |
-| **Status** | **COMPLETE (core)** |
+| **Status** | **COMPLETE** |
 | **Design** | `docs/superpowers/specs/2026-07-27-phase4-operational-reliability-design.md`; Roadmap v2 §"Phase 4" |
 | **Lab suite** | health 9 + notifier 4 + incident 8 + escalation 5 + circuit_breaker 3 + service 8 = **37/37** (Py3.12 direct load / logic harness) |
 | **pytest** | `tests/test_ops_health.py`, `test_ops_notifier.py`, `test_ops_incident.py`, `test_ops_escalation.py`, `test_ops_service.py` — framework ready (env-pending) |
@@ -25,6 +25,10 @@
 | Config | `ObservabilitySettings.ops: OpsSettings` (flags + thresholds) | `core/config/settings.py` |
 | Health surface | `GET /health` enriched (truth_verified, safety_state, ops_score, block_open); never 500s | `api/app.py` |
 | Runbook | Restart + Kill drill templates + incident close conditions | `docs/hardening/Ops_Reliability_Runbook.md` |
+| Ops runner | `OpsReliabilityRunner.tick()` — 纯库式采集输入→`evaluate()`（无线程/定时器） | `ops/runner.py` |
+| Admin CLI | `sig-forge admin ops-health-tick` — 跑一轮 tick 打印 report | `cli/admin_ops.py`, `cli/admin.py` |
+| Per-check auto-close | incident 按 check 维度对账；check 恢复→`close_reason=auto:recovered`；开单去重 | `ops/incident.py`, `ops/service.py` |
+| Ops open-gate provider | `RiskGuard._ops_block_open_hits(...)` + pipeline `ops_block_open_v0` 注入 provider；CLOSE 豁免 | `risk/guard.py`, `pipeline.py` |
 
 ### Orchestration path
 
@@ -78,15 +82,19 @@ subsection (default_factory) — existing configs unaffected. `/health` keeps
 ## Known Gaps (explicit, deferred)
 
 1. **External alert transport** — `Notifier` interface only; `FileNotifier` JSONL sink now. Lark/webhook/email transports are a future extension (network blocked in this env).
-2. **Automatic incident close** — health-recovery auto-close deferred; manual close (operator + reason) per runbook §3.
-3. **Scheduler/cron driver** — `evaluate()` is a callable; the periodic runner (and its input wiring: real heartbeat age + api-failure feed) belongs to a thin Phase 4 runner / Phase 4.x.
-4. **`block_open` hard gate** — surfaced + persisted; wiring as a hard pre-open gate is behind `ops_block_open_v0` (default OFF) and not yet threaded into the pre-open path.
-5. **`last_order_age`** — None-safe; no order-timestamp source guaranteed present.
-6. **pytest execution** — `.venv` broken + network blocked; pydantic-dependent paths verified via Py3.12 direct-load + logic harness. Run `pytest tests/test_ops_*` once env restored.
+2. **`last_order_age`** — None-safe; no order-timestamp source guaranteed present.
+3. **pytest execution** — `.venv` broken + network blocked; pydantic-dependent paths verified via Py3.12 direct-load + logic harness. Run `pytest tests/test_ops_*` once env restored.
+
+### Delivered since core (2026-07-27 收尾)
+
+- **Automatic incident close** — 已交付：per-check 对账，check 恢复→`auto:recovered`（4-5）。
+- **Scheduler/cron driver 输入接线** — 已交付库式 runner + CLI（`OpsReliabilityRunner.tick()` / `ops-health-tick`）；周期触发仍由外部调度器负责（4-6）。
+- **`block_open` hard gate** — 已交付：`ops_block_open_v0` 接入 RiskGuard pre-open，CLOSE 豁免（4-7）。
 
 ```text
-Phase 4 Operational Reliability (core) = COMPLETE
-Failures alert (audit always) · health scored · incidents durable · escalation = auto:ops (flag-gated)
+Phase 4 Operational Reliability = COMPLETE
+Failures alert (audit always) · health scored · incidents durable (per-check auto-close) · escalation = auto:ops (flag-gated)
+Library runner + admin CLI (ops-health-tick) · ops_block_open_v0 open-gate (CLOSE exempt)
 All new behavior flag-gated OFF by default = zero regression
-Deferred: transport, auto-close, scheduler/runner, hard block-open gate
+Deferred: external alert transport · last_order_age
 ```

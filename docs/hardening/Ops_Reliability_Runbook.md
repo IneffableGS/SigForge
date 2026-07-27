@@ -36,9 +36,12 @@
 | OPEN | auto-created on SEV1/SEV2 alert | `open_incident(...)` |
 | CLOSED | operator ack OR health recovered (recorded) | `close_incident(id, reason=...)` |
 
-**Close conditions (manual):** close an incident only after (a) the underlying
-check has returned healthy for at least one `evaluate()` round, AND (b) an
-operator has recorded a `close_reason`. Auto-close is a deferred enhancement.
+**Close conditions.** Two paths:
+- **自动关闭 (Phase 4):** 当某个 check 恢复 `healthy`，`OpsReliabilityService.evaluate()`
+  会自动关闭该 check 对应的 OPEN incident，`close_reason=auto:recovered`（按 check 维度对账，
+  每个 check 独立去重，避免重复开单）。
+- **手动关闭:** 仍可用 —— 运维在 (a) 底层 check 已恢复 healthy 且 (b) 记录了 `close_reason`
+  后调用 `close_incident(id, reason=...)`。
 
 ## 4. Escalation contract
 
@@ -48,6 +51,22 @@ operator has recorded a `close_reason`. Auto-close is a deferred enhancement.
   clears Kill and never mutates Execution Truth.
 - `observability.ops.ops_block_open_v0` OFF (default): `block_open` is advisory,
   surfaced via `/health`. Opens remain gated by Safety (Phase 2B) + Risk (Phase 3).
+- `observability.ops.ops_block_open_v0` ON: `block_open` 成为**开仓硬门禁** —— RiskGuard
+  在 pre-open 阶段对 OPEN_LONG/OPEN_SHORT/ADD/REVERSE 拒绝并返回 `[OPS_BLOCK_OPEN]`；
+  **CLOSE/REDUCE 永远豁免**（平仓不受 ops 门禁影响）。Safety 仍是唯一 HALT 权威，
+  ops 门禁只是附加的顾问式拦截。
+
+## 4b. CLI —— 单轮健康 tick
+
+运维可手动跑一轮 ops 健康检查并打印 report（JSON）：
+
+```bash
+sig-forge admin ops-health-tick --data-dir data
+```
+
+它构造 `OpsReliabilityService` + `OpsReliabilityRunner`，采集执行面输入
+（Execution Truth / Safety 状态 / 心跳年龄 / API 失败计数）后调用 `evaluate()`，
+返回一次 `to_report()` 结果。纯库式驱动，无线程/定时器；周期调度由外部 cron/调度器负责。
 
 ---
 

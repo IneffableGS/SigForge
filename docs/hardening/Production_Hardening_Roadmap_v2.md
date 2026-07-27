@@ -41,7 +41,7 @@ Phase 0.8  Production Architecture Freeze         [DONE / FROZEN]
 Phase 1    Execution Truth Plane                  [DONE — 1C-R Re-Verification PASS]
 Phase 2    Safety Control Plane                   [DONE — 2B-1..2B-5; Kill · Gate · Flatten · Safety Layer]
 Phase 3    Risk Control Plane                     [DONE — 3A→3F COMPLETE · Daily-Loss/DD/Exposure closed-loop · P0-1 + P0-3 CLOSED]
-Phase 4    Operational Reliability Plane        [CORE DONE — ops health/alert/incident + auto:ops escalation (flag-gated) · deferred: transport/auto-close/scheduler]
+Phase 4    Operational Reliability Plane        [DONE — runner+auto-close+block_open gate · deferred: external transport/last_order_age]
 Phase 5    Research Trust Plane
 Phase 6    Small Capital Validation Plane         → Personal Production Grade (≤180d)
 Phase 7    Prop Desk Evolution                    (181–365d)
@@ -198,7 +198,7 @@ Gate **检查** Safety 原语；Kill/Flatten **实现** 安全态。二者同 Ph
 
 ## Phase 4 — Operational Reliability Plane
 
-**Status:** CORE COMPLETE (2026-07-27) — 关键失败告警 + Health 评分/block_open + Incident 记录 + `auto:ops` 升级（flag-gated, 单一 HALT 权威）+ `/health` 面板 + Restart/Kill 演练模板. 延后: 外部告警传输 / 事件自动关闭 / 周期调度 runner / 硬 block-open 门禁. 证据: `docs/hardening/Phase4_Operational_Reliability_Report.md`.
+**Status:** COMPLETE (2026-07-27) — 关键失败告警 + Health 评分/block_open + Incident 记录（per-check 自动关闭 auto:recovered）+ `auto:ops` 升级（flag-gated, 单一 HALT 权威）+ `/health` 面板 + Restart/Kill 演练模板 + 库式 runner tick + `admin ops-health-tick` CLI + `ops_block_open_v0` 开仓硬门禁（CLOSE 豁免）. 延后: 外部告警传输 / last_order_age. 证据: `docs/hardening/Phase4_Operational_Reliability_Report.md`.
 
 ### Objective
 
