@@ -126,6 +126,11 @@ def register_admin_parsers(parent, *, legacy: bool = False) -> None:
         native_recovery.add_argument("--report-path", default=None)
         native_recovery.add_argument("--json", action="store_true")
 
+    ops_tick = _add("ops-health-tick", help=f"{prefix}Run one ops-reliability health tick (Phase 4)")
+    if ops_tick is not None:
+        ops_tick.add_argument("--data-dir", default="data")
+        ops_tick.add_argument("--json", action="store_true")
+
     kill_cmd = _add(
         "kill",
         help=f"{prefix}Safety Kill Switch → HALTED (confirm=KILL_HALT)",
@@ -332,6 +337,10 @@ def dispatch_admin(args) -> int:
         from sigforge.cli.admin_native_recovery import cmd_native_recovery
 
         return cmd_native_recovery(args)
+    if cmd == "ops-health-tick":
+        from sigforge.cli.admin_ops import cmd_ops_health_tick
+
+        return cmd_ops_health_tick(args)
     if cmd == "kill":
         from sigforge.cli.admin_kill import cmd_kill
 
