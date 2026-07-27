@@ -106,6 +106,7 @@ class ExecutionPipeline:
         capital_thin_limits_v0: bool = False,
         capital_thin_limits=None,
         recovery_v0: bool = False,
+        protector_stops_v0: bool = False,
     ) -> None:
         self.exchange = exchange
         self.repo = repository
@@ -127,6 +128,8 @@ class ExecutionPipeline:
         # WP-05: RiskGuard / PositionSizer / Kill Switch — default OFF (G01-B unchanged).
         self.risk_guard_v0 = bool(risk_guard_v0)
         self.kill_switch_v0 = bool(kill_switch_v0)
+        # Phase 3F: Protector protective-stop escalation ? default OFF (zero regression).
+        self.protector_stops_v0 = bool(protector_stops_v0)
         self.execution_quote_v0 = bool(execution_quote_v0)
         self.execution_quote_max_age_ms = int(execution_quote_max_age_ms)
         self.mode = mode or "paper"
@@ -222,12 +225,22 @@ class ExecutionPipeline:
             auto_confirm_modes=self.auto_confirm_modes,
         )
         self.audit = AuditLogger(audit_dir)
+        protector_kill_switch = None
+        protector_flatten = None
+        if self.protector_stops_v0 and execution_backend == "native":
+            from sigforge.layer5_execution.safety import EmergencyFlatten, KillSwitch
+
+            protector_kill_switch = KillSwitch(repository)
+            protector_flatten = EmergencyFlatten(repository, exchange)
         self.protector = Protector(
             exchange,
             repository,
             signal_bridge=signal_bridge,
             execution_backend=execution_backend,
             resolve_engine_target=self._protector_engine_target,
+            kill_switch=protector_kill_switch,
+            emergency_flatten=protector_flatten,
+            protector_stops_v0=self.protector_stops_v0,
         )
 
     def _protector_engine_target(self) -> str:
@@ -240,8 +253,10 @@ class ExecutionPipeline:
             return EngineTarget.NATIVE
         return EngineTarget.FREQTRADE
 
-    def run_protector(self) -> dict:
-        return self.protector.run_once()
+    def run_protector(self, *, trace_id: str | None = None) -> dict:
+        report = self.protector.run_once()
+        self.audit.log_protector(report, trace_id=trace_id)
+        return report
 
     def list_pending(self) -> list[PendingApproval]:
         return self.approval_manager.list_pending()
@@ -962,7 +977,7 @@ class ExecutionPipeline:
         return pre_verdict, sizing, post_verdict, []
 
     def propose(self, intent: TradeIntent, *, trace_id: str | None = None) -> ProposalResult:
-        protector_report = self.run_protector()
+        protector_report = self.run_protector(trace_id=trace_id)
         context = self._context(intent)
         self._spine_correlation_id = self._resolve_spine_correlation(intent, trace_id)
 
@@ -1112,7 +1127,7 @@ class ExecutionPipeline:
     def confirm_and_execute(
         self, approval_id: str, *, trace_id: str | None = None
     ) -> OrderResult:
-        self.run_protector()
+        self.run_protector(trace_id=trace_id)
         # WP-04: expired is terminal — fail before any OrderCommand / Fill path.
         self.approval_manager.ensure_confirmable(approval_id)
         approval = self.approval_manager.confirm(approval_id)

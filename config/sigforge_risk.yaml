@@ -11,3 +11,5 @@ max_leverage: 3
 liquidation_buffer_pct: 0.2
 # Phase 3D — absolute notional hard cap (account-level HALT if exceeded)
 max_notional_hard_cap_usdt: 5000
+# Phase 3F ? Protector protective-stop escalation threshold (consecutive misses before HALT)
+protector_escalate_after_misses: 3
