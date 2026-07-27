@@ -36,6 +36,7 @@ class BacktestSpineResult:
     outcome_published: bool
     message: str = ""
     skipped: bool = False
+    disclosure: object | None = None
 
 
 class BacktestSpineRunner:
