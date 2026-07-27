@@ -107,6 +107,7 @@ class ExecutionPipeline:
         capital_thin_limits=None,
         recovery_v0: bool = False,
         protector_stops_v0: bool = False,
+        ops_block_open_v0: bool = False,
     ) -> None:
         self.exchange = exchange
         self.repo = repository
@@ -130,6 +131,7 @@ class ExecutionPipeline:
         self.kill_switch_v0 = bool(kill_switch_v0)
         # Phase 3F: Protector protective-stop escalation ? default OFF (zero regression).
         self.protector_stops_v0 = bool(protector_stops_v0)
+        self.ops_block_open_v0 = bool(ops_block_open_v0)
         self.execution_quote_v0 = bool(execution_quote_v0)
         self.execution_quote_max_age_ms = int(execution_quote_max_age_ms)
         self.mode = mode or "paper"
@@ -197,6 +199,19 @@ class ExecutionPipeline:
         else:
             self.position_sync = None
             self.fill_recovery = None
+        def _ops_block_open() -> bool:
+            if repository is None:
+                return False
+            import json as _json
+            raw = repository.get_state("ops_health", "")
+            if not raw:
+                return False
+            try:
+                return bool(_json.loads(raw).get("block_open"))
+            except (ValueError, TypeError):
+                return False
+
+        ops_provider = _ops_block_open if self.ops_block_open_v0 else None
         self.risk_guard = RiskGuard(
             self.risk_engine,
             kill_switch_v0=self.kill_switch_v0,
@@ -206,6 +221,7 @@ class ExecutionPipeline:
             capital_thin_limits_v0=self.capital_thin_limits_v0,
             capital_thin_limits=self.capital_thin_limits,
             repository=repository,
+            ops_block_open_provider=ops_provider,
         )
         # Phase 2B-2: seed Safety NORMAL once if absent (not a resume from HALT).
         if repository is not None and repository.load_safety_state() is None:

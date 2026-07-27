@@ -48,6 +48,7 @@ class RiskGuard:
         repository: Repository | None = None,
         risk_rules_v0: bool = False,
         risk_decision_provider: "Callable[[], RiskDecision | None] | None" = None,
+        ops_block_open_provider: "Callable[[], bool] | None" = None,
     ) -> None:
         self._engine = engine
         self.kill_switch_v0 = bool(kill_switch_v0)
@@ -59,6 +60,7 @@ class RiskGuard:
         self._repository = repository
         self.risk_rules_v0 = bool(risk_rules_v0)
         self._risk_decision_provider = risk_decision_provider
+        self._ops_block_open_provider = ops_block_open_provider
 
     def pre(
         self,
@@ -86,6 +88,10 @@ class RiskGuard:
         risk_rule_hits = self._risk_rule_hits(intent)
         if risk_rule_hits:
             return RiskCheckResult(passed=False, reasons=risk_rule_hits, phase="pre")
+
+        ops_hits = self._ops_block_open_hits(intent)
+        if ops_hits:
+            return RiskCheckResult(passed=False, reasons=ops_hits, phase="pre")
 
         thin_hits = self._thin_capital_hits(intent, trading_context, context)
         if thin_hits:
@@ -262,6 +268,18 @@ class RiskGuard:
         if decision is None or not decision.opens_blocked:
             return []
         return [f"[RISK_RULE_{decision.rule_id}] {decision.reason}"]
+
+    def _ops_block_open_hits(self, intent: TradeIntent) -> list[str]:
+        # Phase 4: 顾问式 ops 硬门禁；仅对开新风险的意图，CLOSE 永不受影响。
+        if self._ops_block_open_provider is None:
+            return []
+        if intent.intent_type not in _OPENS_NEW_RISK:
+            return []
+        try:
+            blocked = bool(self._ops_block_open_provider())
+        except Exception:  # noqa: BLE001
+            return []
+        return ["[OPS_BLOCK_OPEN] ops health degraded — opens blocked"] if blocked else []
 
     def _thin_capital_hits(
         self,
