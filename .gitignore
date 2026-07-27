@@ -19,6 +19,8 @@ ta_repo/
 _ntsrc/
 
 # Generated / scratch
+.scratch/
+.venv312/
 report/
 _tmp_plan.md
 .superpowers/sdd/*.diff

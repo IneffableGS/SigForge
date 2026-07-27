@@ -250,9 +250,9 @@ Risk Rule Engine
 |---|---|---|
 | **3A** | This design | Current |
 | **3B** | RiskState + EquityEngine + persist | `Start Phase 3B` |
-| **3C** | Rule Engine Daily Loss + DD + Guard wire | After 3B |
-| **3D** | Exposure / Margin + Safety Kill/Flatten hooks | After 3C |
-| **3E** | Integration + Testnet Risk drills + close P0-1 tracker | After 3D |
+| **3C** | Rule Engine Daily Loss + DD + Guard wire | After 3B — **DONE** |
+| **3D** | Exposure / Margin + Safety Kill/Flatten hooks | After 3C — **DONE** |
+| **3E** | Integration + Testnet Risk drills + close P0-1 tracker | After 3D — **DONE (P0-1 CLOSED)** |
 
 Stops protective exits: **3F** (optional parallel after 3C) — not required to mark P0-1 closed if Daily Loss+DD+Kill linkage PASS.
 
@@ -260,14 +260,14 @@ Stops protective exits: **3F** (optional parallel after 3C) — not required to 
 
 ## 8. Acceptance Criteria (Phase 3 Complete)
 
-- [ ] EquityEngine produces durable RiskState on testnet/live  
-- [ ] Daily Loss breach → no new opens + Safety HALT  
-- [ ] Max DD breach → no new opens + Safety HALT  
-- [ ] Degraded RiskState → fail-closed (no silent allow)  
-- [ ] Flatten/Kill only via Safety Plane  
-- [ ] No Truth mutation by Risk  
-- [ ] P0-1 tracker → CLOSED with evidence  
-- [ ] Testnet risk drill checklist archived  
+- [x] EquityEngine produces durable RiskState on testnet/live — Phase 3B  
+- [x] Daily Loss breach → no new opens + Safety HALT — Phase 3E  
+- [x] Max DD breach → no new opens + Safety HALT — Phase 3E  
+- [x] Degraded RiskState → fail-closed (no silent allow) — Phase 3E  
+- [x] Flatten/Kill only via Safety Plane — actions.py  
+- [x] No Truth mutation by Risk — Phase 3E test  
+- [x] P0-1 tracker → CLOSED with evidence — Phase3E_Integration_Report.md  
+- [x] Testnet risk drill checklist archived — Phase3E_Integration_Report.md §Drill  
 
 ---
 

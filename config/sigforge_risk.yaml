@@ -9,3 +9,5 @@ price_drift_pct: 0.005
 # Contract/leverage limits
 max_leverage: 3
 liquidation_buffer_pct: 0.2
+# Phase 3D — absolute notional hard cap (account-level HALT if exceeded)
+max_notional_hard_cap_usdt: 5000

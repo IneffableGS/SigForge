@@ -34,6 +34,38 @@ class RiskRuleConfig:
     max_daily_loss_pct: Decimal
     max_drawdown_pct: Decimal
     warn_ratio: Decimal = Decimal("0.8")
+    # Phase 3D — position / exposure / margin limits
+    max_open_positions: int = 3
+    max_position_pct: Decimal = Decimal("0.08")
+    max_leverage: Decimal = Decimal("3")
+    max_notional_hard_cap_usdt: Decimal | None = None
+
+    @classmethod
+    def from_mapping(cls, data: dict[str, Any]) -> "RiskRuleConfig":
+        """Build a RiskRuleConfig from a parsed ``sigforge_risk.yaml`` mapping.
+
+        Only Rule Engine keys are consumed; unrelated RiskLimits keys (for
+        example ``approval_timeout_sec``) are ignored. Kept here (not in
+        ``limits.py``) so the pure evaluator stays importable without the
+        pydantic/config stack.
+        """
+
+        def _dec(key: str, default: str) -> Decimal:
+            raw = data.get(key)
+            return Decimal(str(raw)) if raw is not None else Decimal(default)
+
+        hard_cap_raw = data.get("max_notional_hard_cap_usdt")
+        hard_cap = Decimal(str(hard_cap_raw)) if hard_cap_raw is not None else None
+        open_raw = data.get("max_open_positions")
+        return cls(
+            max_daily_loss_pct=_dec("max_daily_loss_pct", "0.03"),
+            max_drawdown_pct=_dec("max_drawdown_pct", "0.10"),
+            warn_ratio=_dec("warn_ratio", "0.8"),
+            max_open_positions=int(open_raw) if open_raw is not None else 3,
+            max_position_pct=_dec("max_position_pct", "0.08"),
+            max_leverage=_dec("max_leverage", "3"),
+            max_notional_hard_cap_usdt=hard_cap,
+        )
 
 
 @dataclass(frozen=True)
@@ -45,11 +77,20 @@ class RiskDecision:
     reason: str
     trigger_value: str | None = None
     limit_value: str | None = None
+    deny_open: bool = False
 
     @property
     def opens_blocked(self) -> bool:
-        """OPEN/ADD/REVERSE denied for HALT/EMERGENCY; ALLOW/WARN permit opens."""
-        return self.verdict in (RiskVerdict.HALT, RiskVerdict.EMERGENCY)
+        """OPEN/ADD/REVERSE denied for HALT/EMERGENCY or an explicit deny_open.
+
+        ``deny_open`` covers position-level limit breaches (POSITION_COUNT /
+        POSITION_PCT / soft EXPOSURE) that block opening new risk but must NOT
+        trigger an account-level Kill.
+        """
+        return (
+            self.verdict in (RiskVerdict.HALT, RiskVerdict.EMERGENCY)
+            or self.deny_open
+        )
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -59,6 +100,7 @@ class RiskDecision:
             "trigger_value": self.trigger_value,
             "limit_value": self.limit_value,
             "opens_blocked": self.opens_blocked,
+            "deny_open": self.deny_open,
         }
 
 
@@ -102,6 +144,65 @@ def evaluate_risk(snapshot: RiskSnapshot, config: RiskRuleConfig) -> RiskDecisio
             trigger_value=str(snapshot.drawdown_pct),
             limit_value=str(dd_limit),
         )
+
+    # 3b. Exposure hard cap (account-level HALT).
+    if (
+        config.max_notional_hard_cap_usdt is not None
+        and snapshot.notional_exposure_usdt > config.max_notional_hard_cap_usdt
+    ):
+        return RiskDecision(
+            verdict=RiskVerdict.HALT,
+            rule_id="EXPOSURE_NOTIONAL",
+            reason="Total notional over hard cap — Safety HALT",
+            trigger_value=str(snapshot.notional_exposure_usdt),
+            limit_value=str(config.max_notional_hard_cap_usdt),
+        )
+
+    # 3c. Exposure leverage proxy (deny-open only; no Kill).
+    if snapshot.equity_usdt > 0:
+        implied_leverage = snapshot.notional_exposure_usdt / snapshot.equity_usdt
+        if implied_leverage > config.max_leverage:
+            return RiskDecision(
+                verdict=RiskVerdict.WARN,
+                rule_id="EXPOSURE_NOTIONAL",
+                reason="Implied leverage over limit — deny new opens",
+                trigger_value=str(implied_leverage),
+                limit_value=str(config.max_leverage),
+                deny_open=True,
+            )
+
+    # 3d. Position count (deny-open only). An additional open would exceed max.
+    open_count = sum(1 for v in snapshot.exposure.values() if Decimal(str(v)) != 0)
+    if open_count >= config.max_open_positions:
+        return RiskDecision(
+            verdict=RiskVerdict.WARN,
+            rule_id="POSITION_COUNT",
+            reason="Open position count at limit — deny new opens",
+            trigger_value=str(open_count),
+            limit_value=str(config.max_open_positions),
+            deny_open=True,
+        )
+
+    # 3e. Single-name concentration (deny-open only).
+    if snapshot.equity_usdt > 0:
+        for row in snapshot.position_summary:
+            try:
+                size = abs(Decimal(str(row.get("venue_size", "0"))))
+                mark = Decimal(str(row.get("mark") or "0"))
+            except (ArithmeticError, ValueError):
+                continue
+            if size == 0 or mark <= 0:
+                continue
+            name_pct = (size * mark) / snapshot.equity_usdt
+            if name_pct > config.max_position_pct:
+                return RiskDecision(
+                    verdict=RiskVerdict.WARN,
+                    rule_id="POSITION_PCT",
+                    reason="Single-name exposure over limit — deny new opens",
+                    trigger_value=str(name_pct),
+                    limit_value=str(config.max_position_pct),
+                    deny_open=True,
+                )
 
     # 4. Soft warning zone (approaching a limit but not breached).
     daily_warn = daily_loss_limit * config.warn_ratio

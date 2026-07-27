@@ -119,7 +119,7 @@ def test_risk_rules_close_never_blocked() -> None:
         risk_rules_v0=True,
         risk_decision_provider=provider,
     )
-    result = guard.pre(_intent(IntentType.CLOSE_LONG), _ctx())
+    result = guard.pre(_intent(IntentType.CLOSE), _ctx())
     assert result.passed is True
 
 

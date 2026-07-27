@@ -40,7 +40,7 @@ Phase 0    Audit Baseline                         [DONE]
 Phase 0.8  Production Architecture Freeze         [DONE / FROZEN]
 Phase 1    Execution Truth Plane                  [DONE — 1C-R Re-Verification PASS]
 Phase 2    Safety Control Plane                   [DONE — 2B-1..2B-5; Kill · Gate · Flatten · Safety Layer]
-Phase 3    Risk Control Plane                     [IN_PROGRESS — 3A design APPROVED · 3B RiskState DONE · 3C→3E pending]
+Phase 3    Risk Control Plane                     [P0-1 DONE — 3A→3E COMPLETE · Daily-Loss/DD/Exposure closed-loop · P0-3 Stops = 3F]
 Phase 4    Operational Reliability Plane
 Phase 5    Research Trust Plane
 Phase 6    Small Capital Validation Plane         → Personal Production Grade (≤180d)
@@ -159,7 +159,7 @@ Gate **检查** Safety 原语；Kill/Flatten **实现** 安全态。二者同 Ph
 
 ## Phase 3 — Risk Control Plane
 
-**Status:** IN_PROGRESS (3A design APPROVED · 3B RiskState + EquityEngine DONE · 3C→3E pending)
+**Status:** P0-1 DONE (3A→3E COMPLETE · Daily-Loss + Max-DD + Exposure closed-loop → Safety HALT, non-bypassable · P0-3 Protective Stops deferred to Phase 3F)
 
 ### Objective
 
@@ -189,8 +189,8 @@ Gate **检查** Safety 原语；Kill/Flatten **实现** 安全态。二者同 Ph
 
 ### Acceptance Criteria
 
-- [ ] 超日亏/回撤无法继续开仓（无旁路）
-- [ ] Equity 数据源与降级行为有测试
+- [x] 超日亏/回撤无法继续开仓（无旁路） — Phase 3E
+- [x] Equity 数据源与降级行为有测试 — Phase 3B/3E fail-closed
 - [ ] 保护性退出演练通过
 - [ ] Tracker：P0-1、P0-3 达关闭条件
 

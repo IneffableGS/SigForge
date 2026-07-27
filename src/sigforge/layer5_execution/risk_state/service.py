@@ -8,10 +8,21 @@ from typing import TYPE_CHECKING
 
 from sigforge.layer5_execution.risk_state.equity import EquityEngine
 from sigforge.layer5_execution.risk_state.snapshot import RiskSnapshot
+from sigforge.layer5_execution.risk.risk_rules import (
+    RiskDecision,
+    RiskRuleConfig,
+    RiskVerdict,
+    evaluate_risk,
+)
 
 if TYPE_CHECKING:
     from sigforge.layer5_execution.exchange.base import ExchangeClient
     from sigforge.persistence.repository import Repository
+    from sigforge.layer5_execution.risk.actions import (
+        RiskActionResult,
+        _FlattenLike,
+        _KillLike,
+    )
 
 
 class RiskStateUntrustedError(RuntimeError):
@@ -108,6 +119,66 @@ class RiskStateService:
         if require_trusted and not trusted:
             raise RiskStateUntrustedError(error or "risk_state_untrusted")
         return snap
+
+    def evaluate_and_enact(
+        self,
+        snapshot: RiskSnapshot,
+        config: RiskRuleConfig,
+        *,
+        kill_switch: "_KillLike",
+        emergency_flatten: "_FlattenLike | None" = None,
+    ) -> "tuple[RiskDecision, RiskActionResult]":
+        """Run the Rule Engine over a snapshot, persist the verdict, and enact Safety.
+
+        The persisted ``last_verdict`` / ``opens_blocked_by_risk`` fields are the
+        source RiskGuard reads via ``decision_provider``. Safety side-effects are
+        delegated to ``risk.actions.apply_risk_action`` (the only Kill/Flatten
+        caller) so this service never writes ``TradingContext.kill_switch`` or
+        mutates Truth. Idempotent: re-enacting an already-HALTED account is a
+        no-op at the Safety layer.
+        """
+        from sigforge.layer5_execution.risk.actions import apply_risk_action
+
+        decision = evaluate_risk(snapshot, config)
+        self._persist_decision(snapshot, decision)
+        result = apply_risk_action(
+            decision,
+            kill_switch=kill_switch,
+            emergency_flatten=emergency_flatten,
+        )
+        return decision, result
+
+    def latest_decision(self) -> "RiskDecision | None":
+        """Read back the last persisted RiskDecision (RiskGuard provider hook)."""
+        raw = self._repository.load_risk_state()
+        if not raw:
+            return None
+        blob = raw.get("last_decision")
+        if not blob:
+            return None
+        try:
+            verdict = RiskVerdict(str(blob.get("verdict")))
+        except ValueError:
+            return None
+        return RiskDecision(
+            verdict=verdict,
+            rule_id=str(blob.get("rule_id", "")),
+            reason=str(blob.get("reason", "")),
+            trigger_value=blob.get("trigger_value"),
+            limit_value=blob.get("limit_value"),
+            deny_open=bool(blob.get("deny_open", False)),
+        )
+
+    def _persist_decision(
+        self, snapshot: RiskSnapshot, decision: RiskDecision
+    ) -> None:
+        """Persist verdict alongside the snapshot blob (append-only enrichment)."""
+        body = snapshot.to_dict()
+        decision_dict = decision.to_dict()
+        body["last_verdict"] = decision.verdict.value
+        body["opens_blocked_by_risk"] = decision.opens_blocked
+        body["last_decision"] = decision_dict
+        self._repository.save_risk_state(body)
 
     def load(self) -> RiskSnapshot | None:
         raw = self._repository.load_risk_state()
