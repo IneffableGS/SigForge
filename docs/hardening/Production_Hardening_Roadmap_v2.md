@@ -40,7 +40,7 @@ Phase 0    Audit Baseline                         [DONE]
 Phase 0.8  Production Architecture Freeze         [DONE / FROZEN]
 Phase 1    Execution Truth Plane                  [DONE — 1C-R Re-Verification PASS]
 Phase 2    Safety Control Plane                   [DONE — 2B-1..2B-5; Kill · Gate · Flatten · Safety Layer]
-Phase 3    Risk Control Plane                     [P0-1 DONE — 3A→3E COMPLETE · Daily-Loss/DD/Exposure closed-loop · P0-3 Stops = 3F]
+Phase 3    Risk Control Plane                     [DONE — 3A→3F COMPLETE · Daily-Loss/DD/Exposure closed-loop · P0-1 + P0-3 CLOSED]
 Phase 4    Operational Reliability Plane
 Phase 5    Research Trust Plane
 Phase 6    Small Capital Validation Plane         → Personal Production Grade (≤180d)
@@ -159,7 +159,7 @@ Gate **检查** Safety 原语；Kill/Flatten **实现** 安全态。二者同 Ph
 
 ## Phase 3 — Risk Control Plane
 
-**Status:** P0-1 DONE (3A→3E COMPLETE · Daily-Loss + Max-DD + Exposure closed-loop → Safety HALT, non-bypassable · P0-3 Protective Stops deferred to Phase 3F)
+**Status:** DONE (3A→3F COMPLETE · Daily-Loss + Max-DD + Exposure closed-loop → Safety HALT, non-bypassable · P0-3 Protective Stops graded escalation COMPLETE · P0-1 + P0-3 CLOSED)
 
 ### Objective
 
@@ -191,8 +191,8 @@ Gate **检查** Safety 原语；Kill/Flatten **实现** 安全态。二者同 Ph
 
 - [x] 超日亏/回撤无法继续开仓（无旁路） — Phase 3E
 - [x] Equity 数据源与降级行为有测试 — Phase 3B/3E fail-closed
-- [ ] 保护性退出演练通过
-- [ ] Tracker：P0-1、P0-3 达关闭条件
+- [x] 保护性退出演练通过 — Phase 3F（演练清单已归档；test_protector_stops_integration.py）
+- [x] Tracker：P0-1、P0-3 达关闭条件 — Phase 3E / 3F
 
 ---
 

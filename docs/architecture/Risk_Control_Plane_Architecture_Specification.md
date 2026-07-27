@@ -201,7 +201,7 @@ Config remains `sigforge_risk.yaml` (+ new `max_drawdown_pct`, margin thresholds
 
 ### 4.4 Stops (Phase 3 scope note)
 
-Protective Stop Loss **productization** is in PAS Phase 3 deliverables but **implementation wave after** Equity/Daily Loss/DD closed loop (P0-1 first). Design reserve: Stops consume Truth sizes; failures escalate to Safety, not invent exits.
+Protective Stop Loss **productization** is in PAS Phase 3 deliverables, **implemented in Phase 3F (COMPLETE)** after Equity/Daily Loss/DD closed loop (P0-1 first). Delivered: Protector replenishes orphan SL/TP each round; repeated failures (`escalate_after_misses`, default 3) escalate to Safety HALT (`auto:protector`); near-liquidation force-reduce failure escalates to immediate Kill + EmergencyFlatten (`auto:protector_unrecoverable`) via the single `protector_escalation` boundary. Stops consume Truth sizes and escalate to Safety, never invent exits; flag `protector_stops_v0` OFF by default. Evidence: `docs/hardening/Phase3F_Protective_Stops_Report.md`. **P0-3 CLOSED.**
 
 ---
 
@@ -254,7 +254,7 @@ Risk Rule Engine
 | **3D** | Exposure / Margin + Safety Kill/Flatten hooks | After 3C — **DONE** |
 | **3E** | Integration + Testnet Risk drills + close P0-1 tracker | After 3D — **DONE (P0-1 CLOSED)** |
 
-Stops protective exits: **3F** (optional parallel after 3C) — not required to mark P0-1 closed if Daily Loss+DD+Kill linkage PASS.
+Stops protective exits: **3F** — **COMPLETE** (graded escalation → Safety HALT/EMERGENCY, non-bypassable; P0-3 CLOSED; Phase 3 DONE).
 
 ---
 

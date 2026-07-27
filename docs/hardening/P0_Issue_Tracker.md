@@ -18,7 +18,7 @@
 |---|---|---|---|---|
 | P0-1 | Daily Loss Risk | P0 | **DONE** (Phase 3C–3E COMPLETE; Daily-Loss/DD/Exposure closed-loop → Safety HALT, non-bypassable; evidence: `docs/hardening/Phase3E_Integration_Report.md`) | Phase3 Risk Control Plane |
 | P0-2 | Position Sync / Execution Truth | P0 | **DONE** (Phase 1 Complete; 1C-R Re-Verification PASS) | Phase1 Execution Truth Plane |
-| P0-3 | Stop Loss Protection | P0 | OPEN (Phase 3F wave) | Phase3 Risk Control Plane |
+| P0-3 | Stop Loss Protection | P0 | **DONE** (Phase 3F COMPLETE; graded protective-stop escalation → Safety HALT/EMERGENCY, non-bypassable, flag-gated; evidence: `docs/hardening/Phase3F_Protective_Stops_Report.md`) | Phase3 Risk Control Plane |
 | P0-4 | Kill Switch | P0 | **DONE** (Phase 2B COMPLETE; KillSwitch + admin CLI + durable HALT) | Phase2 Safety Control Plane |
 | P0-5 | Backtest Reliability | P0 | OPEN | Phase5 Research Trust Plane |
 | P0-6 | Live Safety Gate | P0 | **DONE** (Phase 2B COMPLETE; Trading Safety Gate v1 fail-closed) | Phase2 Safety Control Plane |
@@ -33,8 +33,8 @@
 
 **Phase 1C-R (2026-07-25):** Re-Verification **PASS** · Phase 1 Gate **PASS** · Phase 1 Complete (Truth) **TRUE**  
 **Phase 2 (2026-07-25):** Safety Control Plane **COMPLETE** (2B-1…2B-5; 65 tests passed) — Kill / Gate / Flatten / State Machine.  
-**Phase 3 (2026-07-27):** 3A design **APPROVED**; 3B RiskState **COMPLETE**; 3C Rule Engine (Daily Loss + Max DD + Guard/Safety wire) **COMPLETE**; 3D Exposure/Margin **COMPLETE**; 3E Integration + service wiring + P0-1 close **COMPLETE**. **P0-1 CLOSED.**  
-**Next allowed:** `Start Phase 3F - Protective Stops (P0-3)` or `Start Phase 4 - Operational Reliability` (not auto-started).
+**Phase 3 (2026-07-27):** 3A design **APPROVED**; 3B RiskState **COMPLETE**; 3C Rule Engine (Daily Loss + Max DD + Guard/Safety wire) **COMPLETE**; 3D Exposure/Margin **COMPLETE**; 3E Integration + service wiring + P0-1 close **COMPLETE**; 3F Protective Stops + P0-3 close **COMPLETE**. **P0-1 + P0-3 CLOSED. Phase 3 DONE.**  
+**Next allowed:** `Start Phase 4 - Operational Reliability` (not auto-started).
 
 ### Plane contract additions
 
