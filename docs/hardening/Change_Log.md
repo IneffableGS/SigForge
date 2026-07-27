@@ -38,6 +38,15 @@ Prefer docs-only or scoped commits; always record Issue ID when applicable.
 | 2026-07-27 | (pending) | Phase4 | Phase 4-7: RiskGuard ops_block_open provider + pipeline ops_block_open_v0 (仅拦 OPEN/ADD/REVERSE, CLOSE 豁免) | layer5_execution/risk/guard.py, layer5_execution/pipeline.py, tests/test_ops_block_open.py | 5/5 logic harness pass; pytest env-pending (pydantic) |
 | 2026-07-27 | (pending) | Phase4 | Phase 4-8: 文档收尾 (Runbook CLI/自动关闭/门禁 · Phase4 报告 · tracker · roadmap); **Phase 4 COMPLETE** | docs/hardening/Ops_Reliability_Runbook.md, Phase4_Operational_Reliability_Report.md, P0_Issue_Tracker.md, Change_Log.md, Production_Hardening_Roadmap_v2.md | docs-only |
 
+| 2026-07-27 | (pending) | Phase5 | 5-1 BacktestDisclosure + ResearchEvidence 三字段 + ResearchTrustSettings | contracts/backtest_disclosure.py, contracts/research.py, core/config/settings.py | AST OK + harness 3/3 |
+| 2026-07-27 | (pending) | Phase5 | 5-2 WalkForwardService 纯数值层 | application/walk_forward.py | AST OK + harness 3 windows passed |
+| 2026-07-27 | (pending) | Phase5 | 5-3 WalkForwardSpineRunner flag-gated | application/walk_forward_spine.py | AST OK + harness PASS |
+| 2026-07-27 | (pending) | Phase5 | 5-4 LiveComparisonService flag-gated | application/live_comparison.py | AST OK + harness PASS |
+| 2026-07-27 | (pending) | Phase5 | 5-5 BacktestResult/SpineResult 携带 disclosure | application/backtest_service.py, backtest_spine.py | AST OK |
+| 2026-07-27 | (pending) | Phase5 | 5-6 alpha_gate research_trust_v0 门禁 | workflow/nodes/alpha_gate.py | AST OK + harness 4/4 PASS |
+| 2026-07-27 | (pending) | Phase5 | 5-7 CLI admin walk-forward 子命令 | cli/forecast.py | AST OK |
+| 2026-07-27 | (pending) | Phase5 | 5-8 文档收尾；**Phase 5 COMPLETE** | docs/hardening/ | docs-only |
+
 ---
 
 ## Entry Template

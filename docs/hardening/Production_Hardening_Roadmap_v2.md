@@ -42,7 +42,7 @@ Phase 1    Execution Truth Plane                  [DONE — 1C-R Re-Verification
 Phase 2    Safety Control Plane                   [DONE — 2B-1..2B-5; Kill · Gate · Flatten · Safety Layer]
 Phase 3    Risk Control Plane                     [DONE — 3A→3F COMPLETE · Daily-Loss/DD/Exposure closed-loop · P0-1 + P0-3 CLOSED]
 Phase 4    Operational Reliability Plane        [DONE — runner+auto-close+block_open gate · deferred: external transport/last_order_age]
-Phase 5    Research Trust Plane
+Phase 5    Research Trust Plane                [DONE — BacktestDisclosure+WalkForward+ResearchTrustGate]
 Phase 6    Small Capital Validation Plane         → Personal Production Grade (≤180d)
 Phase 7    Prop Desk Evolution                    (181–365d)
 ```

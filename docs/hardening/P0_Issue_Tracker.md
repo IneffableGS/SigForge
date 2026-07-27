@@ -20,7 +20,7 @@
 | P0-2 | Position Sync / Execution Truth | P0 | **DONE** (Phase 1 Complete; 1C-R Re-Verification PASS) | Phase1 Execution Truth Plane |
 | P0-3 | Stop Loss Protection | P0 | **DONE** (Phase 3F COMPLETE; graded protective-stop escalation → Safety HALT/EMERGENCY, non-bypassable, flag-gated; evidence: `docs/hardening/Phase3F_Protective_Stops_Report.md`) | Phase3 Risk Control Plane |
 | P0-4 | Kill Switch | P0 | **DONE** (Phase 2B COMPLETE; KillSwitch + admin CLI + durable HALT) | Phase2 Safety Control Plane |
-| P0-5 | Backtest Reliability | P0 | OPEN | Phase5 Research Trust Plane |
+| P0-5 | Backtest Reliability | P0 | **DONE** (Phase 5 COMPLETE; BacktestDisclosure + WalkForwardService + ResearchTrustGate) | Phase5 Research Trust Plane |
 | P0-6 | Live Safety Gate | P0 | **DONE** (Phase 2B COMPLETE; Trading Safety Gate v1 fail-closed) | Phase2 Safety Control Plane |
 
 ### Phase 1 Gate Blocking Issues (from Phase 1C)
