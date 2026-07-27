@@ -31,6 +31,8 @@ class FakeExchange:
         self.adapter_idempotency_v0 = bool(adapter_idempotency_v0)
         self.fail_fetch_position: bool = False
         self.fail_cancel: bool = False
+        self.fail_stop_loss: bool = False
+        self.fail_entry: bool = False
 
     def set_price(self, symbol: str, price: Decimal) -> None:
         self._prices[symbol] = price
@@ -131,6 +133,8 @@ class FakeExchange:
         *,
         reduce_only: bool = False,
     ) -> dict:
+        if self.fail_entry:
+            raise RuntimeError("entry order failed")
         cid = client_order_id
         if cid and self.adapter_idempotency_v0:
             cid = stable_client_order_id(cid)
@@ -165,6 +169,8 @@ class FakeExchange:
         stop_price: Decimal,
         limit_price: Decimal | None = None,
     ) -> dict:
+        if self.fail_stop_loss:
+            raise RuntimeError("stop-loss placement failed")
         return self._new_order(symbol, side, amount, "open", stop_price)
 
     def create_take_profit(
