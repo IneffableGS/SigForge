@@ -268,6 +268,12 @@ def register_admin_parsers(parent, *, legacy: bool = False) -> None:
     live_pf.add_argument("--profile", default="live_credible")
     live_pf.add_argument("--json", action="store_true")
 
+    live_gate = _add("live-gate", help=f"{prefix}Phase 6 Gate 证据包聚合（Go/No-Go 报告）")
+    live_gate.add_argument("symbol", default="BTC/USDT", nargs="?")
+    live_gate.add_argument("--save", action="store_true", help="写入 docs/hardening/Phase6_Gate_Evidence_<date>.md")
+    live_gate.add_argument("--json", action="store_true", help="JSON 输出")
+    live_gate.add_argument("--docs-dir", default="docs/hardening", help="报告搜索目录")
+
     news_digest = _add(
         "news-digest",
         help=f"{prefix}RSS/headline digest via news_digest CognitionPlugin (read-only)",
@@ -369,6 +375,8 @@ def dispatch_admin(args) -> int:
         return asyncio.run(cmd_ft_sync_whitelist(args))
     if cmd == "finrl-experiment":
         return asyncio.run(cmd_finrl_experiment(args))
+    if cmd == "live-gate":
+        return cmd_live_gate(args)
     if cmd == "live-preflight":
         return cmd_live_preflight(args)
     if cmd == "news-digest":
@@ -418,6 +426,32 @@ def cmd_live_preflight(args) -> int:
         print("\n".join(report.lines()))
     return 0 if report.ok else 1
 
+
+
+def cmd_live_gate(args) -> int:
+    import json
+    from datetime import datetime, timezone
+    from pathlib import Path
+
+    from sigforge.application.factory import build_app
+    from sigforge.application.phase6_gate import run_phase6_gate
+
+    app = build_app("paper", with_execution=False)
+    docs_dir = Path(args.docs_dir)
+    report = run_phase6_gate(app, args.symbol, docs_dir=docs_dir)
+
+    if args.json:
+        print(json.dumps(report.to_dict(), ensure_ascii=False, indent=2))
+    else:
+        print("\n".join(report.summary_lines()))
+
+    if getattr(args, "save", False):
+        date_str = datetime.now(timezone.utc).strftime("%Y%m%d_%H%M%S")
+        out_path = docs_dir / f"Phase6_Gate_Evidence_{date_str}.md"
+        out_path.write_text(report.to_markdown(), encoding="utf-8")
+        print(f"\nReport saved: {out_path}")
+
+    return 0 if report.verdict == "GO" else 1
 
 async def cmd_leaderboard(args) -> int:
     from sigforge.layer7_evolution.leaderboard import AgentLeaderboard
