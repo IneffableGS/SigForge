@@ -34,7 +34,8 @@
 **Phase 1C-R (2026-07-25):** Re-Verification **PASS** · Phase 1 Gate **PASS** · Phase 1 Complete (Truth) **TRUE**  
 **Phase 2 (2026-07-25):** Safety Control Plane **COMPLETE** (2B-1…2B-5; 65 tests passed) — Kill / Gate / Flatten / State Machine.  
 **Phase 3 (2026-07-27):** 3A design **APPROVED**; 3B RiskState **COMPLETE**; 3C Rule Engine (Daily Loss + Max DD + Guard/Safety wire) **COMPLETE**; 3D Exposure/Margin **COMPLETE**; 3E Integration + service wiring + P0-1 close **COMPLETE**; 3F Protective Stops + P0-3 close **COMPLETE**. **P0-1 + P0-3 CLOSED. Phase 3 DONE.**  
-**Next allowed:** `Start Phase 4 - Operational Reliability` (not auto-started).
+**Phase 4 (2026-07-27):** Operational Reliability Plane **COMPLETE (core)** — ops health scorer + Notifier (audit always-on, file sink flag-gated) + durable IncidentLog + `auto:ops` escalation boundary (flag-gated) + enriched `/health` + Restart/Kill drill runbook. Evidence: `docs/hardening/Phase4_Operational_Reliability_Report.md`. Deferred (documented): external alert transport, incident auto-close, periodic scheduler/runner, hard block-open gate.  
+**Next allowed:** `Start Phase 5 - Research Trust Plane (P0-5)` (not auto-started).
 
 ### Plane contract additions
 
