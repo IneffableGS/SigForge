@@ -73,3 +73,26 @@ def test_corrupt_blob_recovers():
     assert log.list_all() == []
     log.open_incident(severity="SEV1", source="ops", reason="x")
     assert len(log.list_all()) == 1
+
+
+def test_open_with_check_sets_source():
+    from sigforge.layer5_execution.ops.incident import IncidentLog
+    class R:
+        def __init__(s): s._={}
+        def get_state(s,k,d="0"): return s._.get(k,d)
+        def set_state(s,k,v): s._[k]=v
+    log = IncidentLog(R())
+    inc = log.open_incident(severity="SEV1", source="ops", reason="hb", check="heartbeat")
+    assert inc.check == "heartbeat" and inc.source == "ops:heartbeat"
+    assert log.find_open_by_check("heartbeat") is not None
+    assert log.close_by_check("heartbeat", reason="auto:recovered") is True
+    assert log.find_open_by_check("heartbeat") is None
+
+
+def test_close_by_check_missing_false():
+    from sigforge.layer5_execution.ops.incident import IncidentLog
+    class R:
+        def __init__(s): s._={}
+        def get_state(s,k,d="0"): return s._.get(k,d)
+        def set_state(s,k,v): s._[k]=v
+    assert IncidentLog(R()).close_by_check("nope", reason="x") is False

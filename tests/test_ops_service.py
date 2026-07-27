@@ -106,3 +106,15 @@ def test_latest_health_rehydrates():
 def test_latest_health_none_when_absent():
     svc, repo, audit = _svc(settings=Settings())
     assert svc.latest_health() is None
+
+
+def test_dedup_open_and_auto_close():
+    from sigforge.layer5_execution.ops.incident import IncidentLog
+    repo = FakeRepo(); audit = FakeAudit(); log = IncidentLog(repo)
+    svc = OpsReliabilityService(repo, audit, settings=Settings(), incident_log=log)
+    svc.evaluate(truth_verified=False, safety_state="normal", heartbeat_age_sec=5, api_failure_count=0)
+    svc.evaluate(truth_verified=False, safety_state="normal", heartbeat_age_sec=5, api_failure_count=0)
+    assert len(log.list_open()) == 1
+    svc.evaluate(truth_verified=True, safety_state="normal", heartbeat_age_sec=5, api_failure_count=0)
+    assert log.list_open() == []
+    assert log.list_all()[0].close_reason == "auto:recovered"

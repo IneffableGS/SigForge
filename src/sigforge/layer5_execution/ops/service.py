@@ -78,22 +78,35 @@ class OpsReliabilityService:
 
         critical_names = []
         for check in report.checks:
-            if check.ok:
-                continue
-            severity = "SEV1" if check.severity == "critical" else "SEV2"
-            if check.severity == "critical":
-                critical_names.append(check.name)
-            alert = Alert(
-                alert_type="ops_" + check.name,
-                severity=severity,
-                message=check.detail,
-                payload={"score": report.score, "block_open": report.block_open},
-            )
-            self._emit(alert, trace_id)
-            if self.incident_log is not None:
-                self.incident_log.open_incident(
-                    severity=severity, source="ops", reason=check.detail
+            if not check.ok:
+                severity = "SEV1" if check.severity == "critical" else "SEV2"
+                if check.severity == "critical":
+                    critical_names.append(check.name)
+                alert = Alert(
+                    alert_type="ops_" + check.name,
+                    severity=severity,
+                    message=check.detail,
+                    payload={"score": report.score, "block_open": report.block_open},
                 )
+                self._emit(alert, trace_id)
+                if (
+                    self.incident_log is not None
+                    and self.incident_log.find_open_by_check(check.name) is None
+                ):
+                    self.incident_log.open_incident(
+                        severity=severity,
+                        source="ops",
+                        reason=check.detail,
+                        check=check.name,
+                    )
+            else:
+                if (
+                    self.incident_log is not None
+                    and self.incident_log.find_open_by_check(check.name) is not None
+                ):
+                    self.incident_log.close_by_check(
+                        check.name, reason="auto:recovered"
+                    )
 
         escalations = []
         if (

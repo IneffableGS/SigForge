@@ -23,6 +23,7 @@ class Incident:
     status: str = "OPEN"
     closed_at: str | None = None
     close_reason: str | None = None
+    check: str | None = None
 
     def to_dict(self) -> dict:
         return {
@@ -34,6 +35,7 @@ class Incident:
             "status": self.status,
             "closed_at": self.closed_at,
             "close_reason": self.close_reason,
+            "check": self.check,
         }
 
     @classmethod
@@ -47,6 +49,7 @@ class Incident:
             status=str(data.get("status", "OPEN")),
             closed_at=data.get("closed_at"),
             close_reason=data.get("close_reason"),
+            check=data.get("check"),
         )
 
 
@@ -79,16 +82,19 @@ class IncidentLog:
         reason: str,
         now: str | None = None,
         incident_id: str | None = None,
+        check: str | None = None,
     ) -> Incident:
         if severity not in SEVERITIES:
             raise ValueError(f"unknown severity: {severity!r}")
+        resolved_source = f"ops:{check}" if check else source
         incident = Incident(
             incident_id=incident_id or uuid4().hex,
             opened_at=now or _now(),
             severity=severity,
-            source=source,
+            source=resolved_source,
             reason=reason,
             status="OPEN",
+            check=check,
         )
         rows = self._load()
         rows.append(incident.to_dict())
@@ -114,3 +120,23 @@ class IncidentLog:
 
     def list_all(self) -> list[Incident]:
         return [Incident.from_dict(r) for r in self._load()]
+
+    def find_open_by_check(self, check: str):
+        for inc in self.list_open():
+            if inc.check == check:
+                return inc
+        return None
+
+    def close_by_check(self, check: str, *, reason: str, now: str | None = None) -> bool:
+        rows = self._load()
+        changed = False
+        for row in rows:
+            if row.get("check") == check and row.get("status") == "OPEN":
+                row["status"] = "CLOSED"
+                row["closed_at"] = now or _now()
+                row["close_reason"] = reason
+                changed = True
+                break
+        if changed:
+            self._save(rows)
+        return changed
