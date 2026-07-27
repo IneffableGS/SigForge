@@ -289,7 +289,8 @@ execution:
   # oms_lifecycle_v0: false
   # execution_quote_v0: false
   # risk_guard_v0: false
-  # fill_immutable_v0: false
+  fill_immutable_v0: true
+  emergency_gate_v0: true
   # outcome_lifecycle_v0: false
   # approval_expired_v0: false
   # kill_switch_v0: false
