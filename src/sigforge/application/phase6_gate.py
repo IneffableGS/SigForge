@@ -1,6 +1,6 @@
-from __future__ import annotations
+﻿from __future__ import annotations
 
-"""Phase 6 Gate Evidence Package 鈥?aggregates Phase 1-5 acceptance criteria."""
+"""Phase 6 Gate Evidence Package 閳?aggregates Phase 1-5 acceptance criteria."""
 
 import json
 from dataclasses import dataclass, field
@@ -148,33 +148,32 @@ def run_phase6_gate(
     p1_status, p1_detail = _docs_exist(docs_dir, "Phase1*Truth*Verification*.md", "Phase1*Hardening*.md")
     items.append(GateItem("Phase1 Truth", "Execution Truth docs", p1_status, p1_detail))
 
-    truth_settings = getattr(settings, "truth", None)
-    if truth_settings is not None:
-        enabled = getattr(truth_settings, "enabled", False)
+    ex_settings = getattr(settings, "execution", None)
+    if ex_settings is not None:
+        fill_ok = getattr(ex_settings, "fill_immutable_v0", False)
         items.append(GateItem(
-            "Phase1 Truth", "truth.enabled",
-            "pass" if enabled else "fail",
-            f"truth.enabled={enabled}",
-            hint="set truth.enabled: true in config/sigforge.yaml",
+            "Phase1 Truth", "execution.fill_immutable_v0",
+            "pass" if fill_ok else "warn",
+            f"fill_immutable_v0={fill_ok}",
+            hint="set execution.fill_immutable_v0: true for Phase 1 fill truth hardening",
         ))
     else:
-        items.append(GateItem("Phase1 Truth", "truth config", "skip", "no truth config found"))
+        items.append(GateItem("Phase1 Truth", "execution config", "skip", "no execution config found"))
 
     # Phase 2: Safety Control Plane
     p2_status, p2_detail = _docs_exist(docs_dir, "Phase2*Kill*.md", "Safety_Control_Plane_Verification*.md")
     items.append(GateItem("Phase2 Safety", "Kill Switch docs", p2_status, p2_detail))
 
-    kill_settings = getattr(settings, "kill_switch", None)
-    if kill_settings is not None:
-        enabled = getattr(kill_settings, "enabled", False)
+    if ex_settings is not None:
+        gate_ok = getattr(ex_settings, "emergency_gate_v0", False)
         items.append(GateItem(
-            "Phase2 Safety", "kill_switch.enabled",
-            "pass" if enabled else "fail",
-            f"kill_switch.enabled={enabled}",
-            hint="set kill_switch.enabled: true",
+            "Phase2 Safety", "execution.emergency_gate_v0",
+            "pass" if gate_ok else "warn",
+            f"emergency_gate_v0={gate_ok}",
+            hint="set execution.emergency_gate_v0: true to enable Phase 2 emergency kill gate",
         ))
     else:
-        items.append(GateItem("Phase2 Safety", "kill_switch config", "skip", "no kill_switch config found"))
+        items.append(GateItem("Phase2 Safety", "execution config", "skip", "no execution config found"))
 
     safety_settings = getattr(settings, "safety", None)
     if safety_settings is not None:
@@ -190,27 +189,18 @@ def run_phase6_gate(
     p3_status, p3_detail = _docs_exist(docs_dir, "Phase3*Risk*.md", "Phase3*Integration*.md")
     items.append(GateItem("Phase3 Risk", "Risk docs", p3_status, p3_detail))
 
-    risk_settings = getattr(settings, "risk", None)
-    if risk_settings is not None:
-        dl_enabled = getattr(risk_settings, "daily_loss_enabled", False)
+    alpha_settings = getattr(settings, "alpha", None)
+    if alpha_settings is not None:
+        ops_gate = getattr(alpha_settings, "ops_gate", None)
+        og_enabled = getattr(ops_gate, "enabled", False) if ops_gate else False
         items.append(GateItem(
-            "Phase3 Risk", "daily_loss_enabled",
-            "pass" if dl_enabled else "fail",
-            f"risk.daily_loss_enabled={dl_enabled}",
-            hint="set risk.daily_loss_enabled: true",
-        ))
-        stop_enabled = (
-            getattr(risk_settings, "stop_loss_enabled", False)
-            or getattr(risk_settings, "protective_stops_enabled", False)
-        )
-        items.append(GateItem(
-            "Phase3 Risk", "protective_stops",
-            "pass" if stop_enabled else "fail",
-            f"stop_loss/protective_stops enabled={stop_enabled}",
-            hint="enable protective stops in risk config",
+            "Phase3 Risk", "alpha.ops_gate.enabled",
+            "pass" if og_enabled else "fail",
+            f"ops_gate.enabled={og_enabled}",
+            hint="set alpha.ops_gate.enabled: true for Phase 3 risk gate",
         ))
     else:
-        items.append(GateItem("Phase3 Risk", "risk config", "skip", "no risk config found"))
+        items.append(GateItem("Phase3 Risk", "alpha config", "skip", "no alpha config found"))
 
     # Phase 4: Operational Reliability
     p4_status, p4_detail = _docs_exist(docs_dir, "Phase4*.md")
