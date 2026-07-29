@@ -53,6 +53,8 @@ class AlphaGate:
         symbol: str,
         composite_factor_score: float | None = None,
         min_factor_score: float | None = None,
+        expected_return: float | None = None,
+        expected_drawdown: float | None = None,
     ) -> AlphaGateResult:
         if not self._settings.enabled:
             return AlphaGateResult(
@@ -81,6 +83,23 @@ class AlphaGate:
                 ),
                 expected_edge_bps=expected_edge_bps,
             )
+
+        if (
+            self._settings.rr_gate_enabled
+            and expected_return is not None
+            and expected_drawdown is not None
+            and expected_drawdown > 0
+        ):
+            rr_ratio = abs(expected_return) / expected_drawdown
+            if rr_ratio < self._settings.min_rr_ratio:
+                return AlphaGateResult(
+                    allowed=False,
+                    reason=(
+                        f"rr_ratio {rr_ratio:.2f} below "
+                        f"min_rr_ratio {self._settings.min_rr_ratio}"
+                    ),
+                    expected_edge_bps=expected_edge_bps,
+                )
 
         if self._decay_monitor is not None:
             decay = self._decay_monitor.decay(regime, symbol)
