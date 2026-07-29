@@ -27,7 +27,31 @@ def _to_model_output(model_name: str, payload: Any) -> ModelOutput:
     )
 
 
-def to_prediction(forecast: Forecast) -> Prediction:
+def _expected_drawdown(forecast: Forecast) -> tuple[float | None, str | None]:
+    q = forecast.quantiles or {}
+    p50 = q.get("p50")
+    if p50 in (None, 0):
+        return None, "drawdown_unavailable"
+    if forecast.trend == "up":
+        p_lo = q.get("p10")
+        if p_lo is None:
+            return None, "drawdown_unavailable"
+        return abs(p_lo - p50) / p50, None
+    if forecast.trend == "down":
+        p_hi = q.get("p90")
+        if p_hi is None:
+            return None, "drawdown_unavailable"
+        return abs(p_hi - p50) / p50, None
+    return None, "drawdown_unavailable"
+
+
+def _regime_probability(regime: str | None) -> tuple[dict[str, float], str | None]:
+    if regime is None:
+        return {"unknown": 1.0}, "missing_regime"
+    return {regime: 1.0}, None
+
+
+def to_prediction(forecast: Forecast, *, regime: str | None = None) -> Prediction:
     """Map a layer-two forecast into the prediction contract."""
     confidence = forecast.confidence
     extensions: dict[str, Any] = {
@@ -48,6 +72,13 @@ def to_prediction(forecast: Forecast) -> Prediction:
         confidence *= _MISSING_PROBABILITY_CONFIDENCE_FACTOR
         extensions["degrade_reason"] = "missing_direction_probability"
 
+    drawdown, drawdown_flag = _expected_drawdown(forecast)
+    if drawdown_flag:
+        extensions[drawdown_flag] = True
+    regime_prob, regime_flag = _regime_probability(regime)
+    if regime_flag:
+        extensions.setdefault("degrade_reason", regime_flag)
+
     return Prediction(
         prediction_id=str(uuid4()),
         symbol=forecast.symbol,
@@ -62,5 +93,7 @@ def to_prediction(forecast: Forecast) -> Prediction:
             for model_name, payload in forecast.model_ensemble.items()
         ],
         model_health=forecast.model_health.copy(),
+        expected_drawdown=drawdown,
+        regime_probability=regime_prob,
         extensions=extensions,
     )
