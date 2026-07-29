@@ -164,6 +164,8 @@ class OpsGateSettings(BaseModel):
 class AlphaSettings(BaseModel):
     enabled: bool = True
     min_edge_bps: float = Field(default=8.0, ge=0)
+    rr_gate_enabled: bool = False
+    min_rr_ratio: float = Field(default=1.5, ge=0)
     decay_window_days: int = Field(default=30, ge=7, le=365)
     decay_halt_threshold: float = Field(default=-0.05)
     decay_metric: Literal["hit_rate", "ic"] = "ic"
