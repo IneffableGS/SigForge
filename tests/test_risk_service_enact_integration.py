@@ -15,13 +15,13 @@ Section 8 Phase 3 acceptance bullets:
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 
 import pytest
 
 from sigforge.contracts.execution import RiskContext
-from sigforge.contracts.intent import IntentType, TradeIntent
+from sigforge.contracts.intent import EntrySpec, ExitSpec, IntentType, TradeIntent
 from sigforge.layer5_execution.exchange.fake import FakeExchange
 from sigforge.layer5_execution.risk.guard import RiskGuard
 from sigforge.layer5_execution.risk.risk_rules import RiskRuleConfig, RiskVerdict
@@ -115,14 +115,20 @@ def _intent(intent_type=IntentType.OPEN_LONG) -> TradeIntent:
         intent_id="i1",
         intent_type=intent_type,
         symbol="BTC/USDT",
-        quantity_usdt=Decimal("100"),
-        metadata={},
+        confidence=0.7,
+        entry=EntrySpec(type="limit", price=Decimal("100"), size_pct_equity=Decimal("0.05")),
+        exit=ExitSpec(stop_loss_pct=Decimal("0.02"), take_profit_pct=Decimal("0.06")),
+        valid_until=datetime.now(timezone.utc) + timedelta(hours=1),
+        agent_votes={},
+        dissent=[],
+        thesis_summary="t",
     )
 
 
 def _ctx() -> RiskContext:
     return RiskContext(
         equity_usdt=Decimal("1000"),
+        current_price=Decimal("100"),
         daily_pnl_pct=Decimal("0"),
         open_position_count=0,
         trading_halted=False,

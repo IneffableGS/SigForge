@@ -205,6 +205,8 @@ def test_snapshot_serialization_roundtrip() -> None:
         daily_pnl_usdt=Decimal("0"),
         daily_pnl_pct=Decimal("0"),
         day_start_equity_usdt=Decimal("100"),
+        peak_equity_usdt=Decimal("100"),
+        drawdown_pct=Decimal("0"),
         trusted=True,
         degraded=False,
         mode="testnet",
