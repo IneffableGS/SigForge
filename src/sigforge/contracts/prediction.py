@@ -31,6 +31,8 @@ class Prediction(BaseModel):
     probability: float | None = Field(default=None, ge=0.0, le=1.0)
     confidence: float = Field(ge=0.0, le=1.0)
     expected_return: float
+    expected_drawdown: float | None = None
+    regime_probability: dict[str, float] = Field(default_factory=dict)
     model_outputs: list[ModelOutput] = Field(default_factory=list)
     model_health: dict[str, str] = Field(default_factory=dict)
     snapshot_ref: str | None = None
