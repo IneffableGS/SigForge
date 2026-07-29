@@ -64,9 +64,11 @@ packages = ["src/sigforge"]
 testpaths = ["tests"]
 pythonpath = ["src"]
 asyncio_mode = "auto"
+addopts = "-m 'not embedding_integration'"
 markers = [
     "timesfm_integration: loads real TimesFM checkpoint (memory-heavy)",
     "m1_m5_integration: M1–M5 Integration Validation suite (Paper/Test; ≠ live ready)",
+    "embedding_integration: loads real sentence-transformers embedding model (network)",
 ]
 
 # Dead-code: `vulture src/ tests/ freqtrade/ vulture_whitelist.py` (allowlist);

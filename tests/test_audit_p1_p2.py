@@ -86,6 +86,7 @@ def test_legacy_chronos_id_is_not_registered():
     assert any("chronos" in h and "removed" in h for h in hints)
 
 
+@pytest.mark.embedding_integration
 def test_build_memory_store_embedding_mode(tmp_path: Path):
     from sigforge.application.factory import _build_memory_store
     from sigforge.core.config.settings import MemorySettings, SigForgeSettings
@@ -112,6 +113,7 @@ def test_resolve_embedding_prefers_openai():
     assert isinstance(resolved.client, OpenAIEmbeddingClient)
 
 
+@pytest.mark.embedding_integration
 def test_resolve_embedding_auto_prefers_local_when_available():
     from sigforge.layer6_memory.embedding import LocalEmbeddingClient, resolve_embedding_client
     from sigforge.core.config.settings import MemorySettings
@@ -159,6 +161,7 @@ def test_build_forecast_engine_for_doctor_no_memory(tmp_path: Path):
     assert "heuristic" in engine._models
 
 
+@pytest.mark.embedding_integration
 @pytest.mark.asyncio
 async def test_local_embedding_single_text_shape():
     from sigforge.layer6_memory.embedding import LocalEmbeddingClient
