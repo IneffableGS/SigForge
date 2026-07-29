@@ -45,13 +45,14 @@ def _record_analysis_decisions(
     correlation_id: str,
     forecast: Forecast | None,
     intent: TradeIntent | None,
+    regime: str = "",
 ) -> TradeIntent | None:
     if ledger is None:
         return intent
 
     prediction = None
     try:
-        prediction = to_prediction(forecast) if forecast is not None else None
+        prediction = to_prediction(forecast, regime=regime) if forecast is not None else None
         if prediction is not None:
             _ledger_append(
                 ledger,
@@ -190,6 +191,7 @@ class TradeService:
             correlation_id=result.trace_id,
             forecast=result.forecast,
             intent=result.intent,
+            regime=result.regime,
         )
         result.intent = intent
         proposal = None
