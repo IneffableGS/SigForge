@@ -949,9 +949,9 @@ async def cmd_walk_forward(args) -> int:
         print(_json.dumps(report.to_report(), ensure_ascii=False, indent=2))
     else:
         r = report.to_report()
-        print(f"Symbol:          {r[chr(39)+"symbol"+chr(39)]}")
-        print(f"Windows:         {r[chr(39)+"windows"+chr(39)]}")
-        print(f"Mean win rate:   {r[chr(39)+"mean_win_rate"+chr(39)]:.2%}")
-        print(f"Std win rate:    {r[chr(39)+"std_win_rate"+chr(39)]:.4f}")
-        print(f"Passed:          {r[chr(39)+"passed"+chr(39)]}")
+        print(f"Symbol:          {r['symbol']}")
+        print(f"Windows:         {r['windows']}")
+        print(f"Mean win rate:   {r['mean_win_rate']:.2%}")
+        print(f"Std win rate:    {r['std_win_rate']:.4f}")
+        print(f"Passed:          {r['passed']}")
     return 0
