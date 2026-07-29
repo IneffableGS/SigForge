@@ -49,6 +49,7 @@ def _forecast(**kw) -> Forecast:
         trend="up",
         horizon=12,
         quantiles={"p10": 98.0, "p50": 100.0, "p90": 103.0},
+        direction_prob=0.6,
     )
     base.update(kw)
     return Forecast(**base)
@@ -90,3 +91,10 @@ def test_malformed_quantile_unavailable():
     )
     assert pred.expected_drawdown is None
     assert "drawdown_unavailable" in pred.extensions["degrade_reasons"]
+
+
+def test_missing_direction_prob_recorded_in_reasons():
+    f = _forecast(direction_prob=None, trend="up")
+    pred = to_prediction(f, regime="trending")
+    assert pred.extensions.get("degrade_reason") == "missing_direction_probability"
+    assert "missing_direction_probability" in pred.extensions["degrade_reasons"]

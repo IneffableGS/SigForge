@@ -83,6 +83,7 @@ def to_prediction(forecast: Forecast, *, regime: str | None = None) -> Predictio
     ):
         confidence *= _MISSING_PROBABILITY_CONFIDENCE_FACTOR
         extensions["degrade_reason"] = "missing_direction_probability"
+        _append_degrade_reason(extensions, "missing_direction_probability")
 
     drawdown, drawdown_flag = _expected_drawdown(forecast)
     if drawdown_flag:
