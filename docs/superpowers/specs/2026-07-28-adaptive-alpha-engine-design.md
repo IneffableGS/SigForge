@@ -47,6 +47,17 @@ AAE Phase 3A 的唯一目标是建立 **裁判（Governance 门槛）+ 记分牌
 | 可撤销 | 全部新增为可选字段/新函数，无 schema 迁移，旧测试全绿 |
 | 可迭代 | 假设库 status 流转；记分牌复用于后续每个 Alpha |
 
+### 1.4 Prediction v2 字段落点（对齐 ADR-0301）
+
+grill 评审已定案：`expected_drawdown` 与 `regime_probability` 采用**强类型可选字段**
+直接加入 `contracts/prediction.py::Prediction`（默认值保证向后兼容），
+**不走 extensions 灰度**。此为合同脊柱变更，依据 ADR-0301。
+
+- `expected_drawdown: float | None = None`
+- `regime_probability: dict[str, float] = {}`
+
+估算口径（grill 定案，修正原 p05 错误）：`expected_drawdown` 存**正数幅度**，由分位数派生——LONG 用 `abs(p10-p50)/p50`，SHORT 用 `abs(p90-p50)/p50`（`Forecast.quantiles` 实际键为 p10/p50/p90，无 p05）。缺分位数 → `None` + 留痕。
+向后兼容由回归测试保证（旧 Prediction 反序列化不报错）。
 ---
 
 ## 2. Alpha 假设登记表
@@ -145,6 +156,7 @@ AlphaScorecard:
 ### 3.4 文件级改动预览（非实现）
 | 文件 | 改动 | 冻结区? |
 |---|---|---|
+| `contracts/prediction.py` | 新增 2 可选强类型字段（ADR-0301，合同脊柱变更，非冻结区） | 否 |
 | `layer2_factor/ic.py` | 新增 `information_ratio()` | 否 |
 | `layer2_forecast/walkforward.py` | `WalkForwardResult` 加 3 可选风险字段 + 派生 | 否 |
 | `layer7_evolution/alpha/scorecard.py` | 新建 `AlphaScorecard` | 否 |

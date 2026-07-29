@@ -1,0 +1,45 @@
+﻿# SigForge
+
+Crypto Alpha Operating System：认知决策（L0–L4）+ 受控执行（L5，已冻结）+ 进化闭环（L7）。
+本 glossary 记录 SigForge 特有的领域术语，供设计与评审对齐语言，不含实现细节。
+
+## Language
+
+**Alpha Hypothesis**:
+一条可证伪的 Alpha 主张，必须含五要素：来源、预期方向、生效 regime、可证伪 IC 区间、失效条件。
+登记于 Alpha 假设库，经晋级流程流转 status。
+_Avoid_: signal idea, strategy guess
+
+**AlphaScorecard**:
+Alpha 验证的单一真相面，聚合 IC / IC_IR / Sharpe / MaxDD / Calmar / Stability / Decay。
+Governance 门槛判定只读它。
+_Avoid_: metrics dict, evaluation result
+
+**Governance Gate**:
+Alpha 晋级的硬门禁链：backlog → validating → passed → shadow → small_capital → production（任一不过则 killed）。
+门槛阈值冻结为 ADR，绕过即违规。
+_Avoid_: promotion check, approval flow
+
+**Regime**:
+市场状态单标签，取值 event_risk / high_volatility / trending / ranging。
+当前有三处检测实现，须收敛为单一真相源后才可概率化（见 ADR-0302）。
+_Avoid_: market state, market condition, phase
+
+**Hard Sizing Truth**:
+`PortfolioEngine`（L5 Policy 段）对单个 TradeIntent 的授权仓位裁决，是仓位的唯一真相面。
+组合优化只能产软建议，不得改写它（见 ADR-0304）。
+_Avoid_: position size, allocation
+
+**Frozen Zone**:
+已冻结不可破坏的执行面：Execution Truth、OMS Contract、Risk Gate、Safety State Machine、Fill/Outcome 数据链路。
+AAE Phase 任何模块不得改写其语义。
+_Avoid_: execution layer, L5
+
+**strategy_source**:
+一笔 TradeIntent / Outcome 的策略归因标签，用于 Strategy Bandit 权重回灌。
+须在 3C 同时补入 TradeIntent 与 Outcome（见 ADR-0305 相关共识）。
+_Avoid_: strategy id, agent id
+
+**AAE Phase**:
+Adaptive Alpha Engine Phase（原 "Phase 3"）。目标是建裁判与记分牌、验证 Alpha 是否真实存在，不追求盈利本身。
+_Avoid_: Phase 3, alpha sprint
