@@ -36,12 +36,18 @@ def _expected_drawdown(forecast: Forecast) -> tuple[float | None, str | None]:
         p_lo = q.get("p10")
         if p_lo is None:
             return None, "drawdown_unavailable"
-        return abs(p_lo - p50) / p50, None
+        downside = p50 - p_lo
+        if downside <= 0:
+            return None, "drawdown_unavailable"
+        return downside / p50, None
     if forecast.trend == "down":
         p_hi = q.get("p90")
         if p_hi is None:
             return None, "drawdown_unavailable"
-        return abs(p_hi - p50) / p50, None
+        downside = p_hi - p50
+        if downside <= 0:
+            return None, "drawdown_unavailable"
+        return downside / p50, None
     return None, "drawdown_unavailable"
 
 
@@ -49,6 +55,12 @@ def _regime_probability(regime: str | None) -> tuple[dict[str, float], str | Non
     if regime is None:
         return {"unknown": 1.0}, "missing_regime"
     return {regime: 1.0}, None
+
+
+def _append_degrade_reason(extensions: dict, reason: str) -> None:
+    reasons = extensions.setdefault("degrade_reasons", [])
+    if reason not in reasons:
+        reasons.append(reason)
 
 
 def to_prediction(forecast: Forecast, *, regime: str | None = None) -> Prediction:
@@ -74,10 +86,10 @@ def to_prediction(forecast: Forecast, *, regime: str | None = None) -> Predictio
 
     drawdown, drawdown_flag = _expected_drawdown(forecast)
     if drawdown_flag:
-        extensions[drawdown_flag] = True
+        _append_degrade_reason(extensions, drawdown_flag)
     regime_prob, regime_flag = _regime_probability(regime)
     if regime_flag:
-        extensions.setdefault("degrade_reason", regime_flag)
+        _append_degrade_reason(extensions, regime_flag)
 
     return Prediction(
         prediction_id=str(uuid4()),

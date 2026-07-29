@@ -1,8 +1,11 @@
 from __future__ import annotations
 
 from datetime import datetime, timezone
+from decimal import Decimal
 
+from sigforge.contracts.adapters.forecast_to_prediction import to_prediction
 from sigforge.contracts.prediction import Prediction, PredictionDirection
+from sigforge.layer2_forecast.schema import Forecast
 
 
 def test_prediction_has_v2_fields_with_defaults():
@@ -35,12 +38,6 @@ def test_prediction_accepts_v2_values():
     assert p.regime_probability == {"trending": 1.0}
 
 
-from decimal import Decimal
-
-from sigforge.contracts.adapters.forecast_to_prediction import to_prediction
-from sigforge.layer2_forecast.schema import Forecast
-
-
 def _forecast(**kw) -> Forecast:
     base = dict(
         symbol="BTC/USDT",
@@ -71,10 +68,25 @@ def test_drawdown_from_p90_for_short():
 def test_regime_none_degrades_to_unknown():
     pred = to_prediction(_forecast())
     assert pred.regime_probability == {"unknown": 1.0}
-    assert pred.extensions.get("degrade_reason")
+    assert "missing_regime" in pred.extensions["degrade_reasons"]
 
 
 def test_missing_quantiles_yields_none_drawdown():
     pred = to_prediction(_forecast(quantiles={}), regime="trending")
     assert pred.expected_drawdown is None
-    assert pred.extensions.get("drawdown_unavailable")
+    assert "drawdown_unavailable" in pred.extensions["degrade_reasons"]
+
+
+def test_flat_trend_has_no_drawdown():
+    pred = to_prediction(_forecast(trend="flat"), regime="ranging")
+    assert pred.expected_drawdown is None
+    assert "drawdown_unavailable" in pred.extensions["degrade_reasons"]
+
+
+def test_malformed_quantile_unavailable():
+    pred = to_prediction(
+        _forecast(quantiles={"p10": 101.0, "p50": 100.0, "p90": 103.0}),
+        regime="trending",
+    )
+    assert pred.expected_drawdown is None
+    assert "drawdown_unavailable" in pred.extensions["degrade_reasons"]
