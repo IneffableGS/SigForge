@@ -1,4 +1,4 @@
-﻿from __future__ import annotations
+from __future__ import annotations
 
 import math
 
@@ -105,3 +105,30 @@ def test_forecast_settings_has_regime_v2_flags():
     assert s.regime_k1 > 0
     assert s.regime_k2 > 0
     assert s.regime_k3 > 0
+
+
+def _make_forecast():
+    from sigforge.layer2_forecast.schema import Forecast
+
+    return Forecast(
+        symbol="BTC/USDT", horizon=6, trend="up", confidence=0.7,
+        forecast_return=0.03, forecast_price=105.0, direction_prob=0.7,
+        volatility=0.02, risk_score=0.3,
+    )
+
+
+def test_to_prediction_accepts_distribution():
+    from sigforge.contracts.adapters.forecast_to_prediction import to_prediction
+
+    forecast = _make_forecast()
+    dist = {"trending": 0.6, "ranging": 0.3, "high_volatility": 0.1}
+    pred = to_prediction(forecast, regime="trending", regime_probability=dist)
+    assert pred.regime_probability == dist
+
+
+def test_to_prediction_legacy_one_hot_unchanged():
+    from sigforge.contracts.adapters.forecast_to_prediction import to_prediction
+
+    forecast = _make_forecast()
+    pred = to_prediction(forecast, regime="trending")
+    assert pred.regime_probability == {"trending": 1.0}
