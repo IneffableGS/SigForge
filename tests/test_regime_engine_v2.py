@@ -96,3 +96,12 @@ def test_high_news_urgency_is_event_risk():
 def test_calm_flat_is_ranging():
     a = RegimeEngineV2().assess(_snap(_flat_bars(), fear_greed=50))
     assert a.dominant_regime == "ranging"
+
+def test_forecast_settings_has_regime_v2_flags():
+    from sigforge.core.config.settings import ForecastSettings
+
+    s = ForecastSettings()
+    assert s.regime_v2_enabled is False
+    assert s.regime_k1 > 0
+    assert s.regime_k2 > 0
+    assert s.regime_k3 > 0
