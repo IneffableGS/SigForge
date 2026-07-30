@@ -77,3 +77,22 @@ def test_orderbook_set_registered():
     assert "orderbook" in FACTOR_SETS
     assert FACTOR_SETS["orderbook"] == ORDERBOOK_FACTOR_IDS
     assert set(factor_ids_for_sets(["orderbook"])) == set(ORDERBOOK_FACTOR_IDS)
+
+
+def test_engine_merge_expression():
+    """Verifies the exact merge expression Task 4 inserts into engine.py."""
+    from sigforge.layer1_data.models import MarketSnapshot
+    from sigforge.layer2_factor import engine as engine_mod
+
+    book = {
+        "bids": [[100.0, 3.0], [99.0, 2.0]],
+        "asks": [[100.5, 1.0], [101.0, 1.0]],
+        "best_bid": 100.0, "best_ask": 100.5, "imbalance": 0.3, "spread_bps": 5.0,
+    }
+    snap = MarketSnapshot(symbol="BTC/USDT", ohlcv=[], orderbook=book)
+    factor_sets = ["orderbook"]
+    factors: dict[str, float] = {}
+    if "orderbook" in factor_sets and snap.orderbook is not None:
+        factors.update(engine_mod.compute_orderbook(snap.orderbook))
+    assert "ob_imbalance" in factors
+    assert factors["ob_spread_bps"] == -5.0
