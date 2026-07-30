@@ -247,6 +247,7 @@ async def test_run_forecast_returns_trend_from_engine():
         settings=SimpleNamespace(
             forecast=SimpleNamespace(
                 regime_router_enabled=False,
+                regime_v2_enabled=False,
                 multi_horizon=SimpleNamespace(enabled=False, horizons=[12]),
             )
         ),

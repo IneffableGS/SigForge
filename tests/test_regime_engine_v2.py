@@ -132,3 +132,20 @@ def test_to_prediction_legacy_one_hot_unchanged():
     forecast = _make_forecast()
     pred = to_prediction(forecast, regime="trending")
     assert pred.regime_probability == {"trending": 1.0}
+
+def test_pipeline_stashes_distribution_when_enabled():
+    """When regime_v2_enabled, run_forecast writes distribution to metadata."""
+    from sigforge.application import decision_pipeline as dp
+
+    snap = _snap(_trend_bars(step=2.0))
+    dp.maybe_stash_regime_v2(snap, enabled=True)
+    assert "regime_v2" in snap.metadata
+    assert abs(sum(snap.metadata["regime_v2"].values()) - 1.0) < 1e-9
+
+
+def test_pipeline_no_stash_when_disabled():
+    from sigforge.application import decision_pipeline as dp
+
+    snap = _snap(_trend_bars(step=2.0))
+    dp.maybe_stash_regime_v2(snap, enabled=False)
+    assert "regime_v2" not in snap.metadata

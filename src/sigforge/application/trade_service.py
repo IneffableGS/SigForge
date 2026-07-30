@@ -46,13 +46,18 @@ def _record_analysis_decisions(
     forecast: Forecast | None,
     intent: TradeIntent | None,
     regime: str = "",
+    regime_probability: dict[str, float] | None = None,
 ) -> TradeIntent | None:
     if ledger is None:
         return intent
 
     prediction = None
     try:
-        prediction = to_prediction(forecast, regime=regime) if forecast is not None else None
+        prediction = (
+            to_prediction(forecast, regime=regime, regime_probability=regime_probability)
+            if forecast is not None
+            else None
+        )
         if prediction is not None:
             _ledger_append(
                 ledger,
@@ -192,6 +197,11 @@ class TradeService:
             forecast=result.forecast,
             intent=result.intent,
             regime=result.regime,
+            regime_probability=(
+                result.snapshot.metadata.get("regime_v2")
+                if result.snapshot is not None and isinstance(result.snapshot.metadata, dict)
+                else None
+            ),
         )
         result.intent = intent
         proposal = None
