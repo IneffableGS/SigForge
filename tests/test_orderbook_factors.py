@@ -1,4 +1,4 @@
-﻿from __future__ import annotations
+from __future__ import annotations
 
 from sigforge.layer2_factor.orderbook import ORDERBOOK_FACTOR_IDS, compute_orderbook
 
@@ -58,6 +58,17 @@ def test_zero_mid_returns_empty():
 def test_malformed_levels_do_not_raise():
     ob = {"bids": [["x", "y"]], "asks": [[100.5, 1.0]], "best_bid": 100.0, "best_ask": 100.5}
     assert compute_orderbook(ob) == {}
+
+
+def test_malformed_deep_levels_do_not_raise():
+    ob = {
+        "bids": [[100.0, 3.0], ["x", "y"], [99.0, 2.0]],
+        "asks": [[100.5, 1.0], [None, 1.0], [101.0, 1.0]],
+        "best_bid": 100.0, "best_ask": 100.5,
+    }
+    out = compute_orderbook(ob)
+    assert isinstance(out, dict)
+    assert "ob_imbalance" in out
 
 
 def test_bid_heavy_book_is_bullish():

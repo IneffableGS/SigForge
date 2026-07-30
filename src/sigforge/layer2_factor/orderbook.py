@@ -1,4 +1,4 @@
-﻿from __future__ import annotations
+from __future__ import annotations
 
 ORDERBOOK_FACTOR_IDS: list[str] = [
     "ob_imbalance",
@@ -16,7 +16,10 @@ def _notional(levels: list) -> float:
     for level in levels:
         if not level or len(level) < 2:
             continue
-        price, qty = float(level[0]), float(level[1])
+        try:
+            price, qty = float(level[0]), float(level[1])
+        except (TypeError, ValueError):
+            continue
         total += price * qty
     return total
 
@@ -52,12 +55,18 @@ def compute_orderbook(ob: dict | None) -> dict[str, float]:
         if total > 0:
             out["ob_imbalance"] = (bid_notional - ask_notional) / total
     else:
-        out["ob_imbalance"] = float(imbalance)
+        try:
+            out["ob_imbalance"] = float(imbalance)
+        except (TypeError, ValueError):
+            pass
 
     spread_bps = ob.get("spread_bps")
     if spread_bps is None:
         spread_bps = (best_ask - best_bid) / mid * 10000.0
-    out["ob_spread_bps"] = -float(spread_bps)
+    try:
+        out["ob_spread_bps"] = -float(spread_bps)
+    except (TypeError, ValueError):
+        pass
 
     denom = bid_qty0 + ask_qty0
     if denom > 0:
