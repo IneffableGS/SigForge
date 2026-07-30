@@ -39,3 +39,33 @@ def test_depth_slope_in_unit_range():
 
 def test_tob_concentration_in_unit_range():
     assert 0.0 <= compute_orderbook(_book())["ob_tob_concentration"] <= 1.0
+
+
+def test_none_book_returns_empty():
+    assert compute_orderbook(None) == {}
+
+
+def test_empty_sides_return_empty():
+    assert compute_orderbook({"bids": [], "asks": []}) == {}
+    assert compute_orderbook({"bids": [[100.0, 1.0]], "asks": []}) == {}
+
+
+def test_zero_mid_returns_empty():
+    ob = {"bids": [[0.0, 1.0]], "asks": [[0.0, 1.0]], "best_bid": 0.0, "best_ask": 0.0}
+    assert compute_orderbook(ob) == {}
+
+
+def test_malformed_levels_do_not_raise():
+    ob = {"bids": [["x", "y"]], "asks": [[100.5, 1.0]], "best_bid": 100.0, "best_ask": 100.5}
+    assert compute_orderbook(ob) == {}
+
+
+def test_bid_heavy_book_is_bullish():
+    ob = {
+        "bids": [[100.0, 10.0], [99.0, 5.0]],
+        "asks": [[100.5, 1.0], [101.0, 1.0]],
+        "best_bid": 100.0, "best_ask": 100.5, "imbalance": 0.6,
+    }
+    out = compute_orderbook(ob)
+    assert out["ob_imbalance"] > 0.0
+    assert out["ob_microprice_dev"] > 0.0
