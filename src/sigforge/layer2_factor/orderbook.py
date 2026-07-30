@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import math
+
 ORDERBOOK_FACTOR_IDS: list[str] = [
     "ob_imbalance",
     "ob_spread_bps",
@@ -14,11 +16,9 @@ _NEAR_LEVELS = 5
 def _notional(levels: list) -> float:
     total = 0.0
     for level in levels:
-        if not level or len(level) < 2:
-            continue
         try:
             price, qty = float(level[0]), float(level[1])
-        except (TypeError, ValueError):
+        except (TypeError, ValueError, IndexError, KeyError):
             continue
         total += price * qty
     return total
@@ -37,7 +37,9 @@ def compute_orderbook(ob: dict | None) -> dict[str, float]:
         best_ask = float(ob.get("best_ask") or asks[0][0])
         bid_qty0 = float(bids[0][1])
         ask_qty0 = float(asks[0][1])
-    except (TypeError, ValueError, IndexError):
+    except (TypeError, ValueError, IndexError, KeyError):
+        return {}
+    if not (math.isfinite(best_bid) and math.isfinite(best_ask)):
         return {}
     if best_bid <= 0 or best_ask <= 0:
         return {}

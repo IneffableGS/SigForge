@@ -71,6 +71,37 @@ def test_malformed_deep_levels_do_not_raise():
     assert "ob_imbalance" in out
 
 
+def test_scalar_deep_levels_do_not_raise():
+    ob = {
+        "bids": [[100.0, 3.0], 99.0, [98.0, 1.0]],
+        "asks": [[100.5, 1.0], 101.0, [102.0, 1.0]],
+        "best_bid": 100.0, "best_ask": 100.5,
+    }
+    out = compute_orderbook(ob)
+    assert isinstance(out, dict)
+    assert "ob_imbalance" in out
+
+
+def test_dict_deep_levels_do_not_raise():
+    ob = {
+        "bids": [[100.0, 3.0], {"price": 99.0}, [98.0, 1.0]],
+        "asks": [[100.5, 1.0], {"px": 101.0}, [102.0, 1.0]],
+        "best_bid": 100.0, "best_ask": 100.5,
+    }
+    out = compute_orderbook(ob)
+    assert isinstance(out, dict)
+    assert "ob_imbalance" in out
+
+
+def test_nan_best_prices_return_empty():
+    ob = {
+        "bids": [[float("nan"), 1.0]],
+        "asks": [[float("nan"), 1.0]],
+        "best_bid": float("nan"), "best_ask": float("nan"),
+    }
+    assert compute_orderbook(ob) == {}
+
+
 def test_bid_heavy_book_is_bullish():
     ob = {
         "bids": [[100.0, 10.0], [99.0, 5.0]],
