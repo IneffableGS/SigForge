@@ -74,7 +74,7 @@ class RegimeEngineV2:
         event_risk = max(fg_extreme, urgency_score)
         high_vol = _sigmoid(self._k2 * (vol - _VOL_THRESHOLD))
         trending = _sigmoid(self._k3 * (trend_gap - _TREND_THRESHOLD))
-        ranging = max(0.0, 1.0 - max(high_vol, trending))
+        ranging = max(0.0, 1.0 - max(high_vol, trending, event_risk))
 
         scores = {
             "trending": trending,
@@ -94,3 +94,4 @@ class RegimeEngineV2:
             confidence=max(prob.values()),
             scores=scores,
         )
+

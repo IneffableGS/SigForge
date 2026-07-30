@@ -52,3 +52,47 @@ def test_no_ohlcv_falls_back_to_ranging():
     assert a.dominant_regime == "ranging"
     assert a.regime_probability["ranging"] == 1.0
     assert a.confidence == 1.0
+
+def _trend_bars(n=60, start=100.0, step=1.0):
+    bars = []
+    price = start
+    for i in range(n):
+        bars.append({"timestamp": i, "open": price, "high": price,
+                     "low": price, "close": price, "volume": 1.0})
+        price += step
+    return bars
+
+
+def _volatile_bars(n=60, price=100.0, rng=8.0):
+    bars = []
+    for i in range(n):
+        hi = price + rng
+        lo = price - rng
+        bars.append({"timestamp": i, "open": price, "high": hi,
+                     "low": lo, "close": price, "volume": 1.0})
+    return bars
+
+
+def test_strong_trend_is_trending():
+    a = RegimeEngineV2().assess(_snap(_trend_bars(step=2.0)))
+    assert a.dominant_regime == "trending"
+
+
+def test_high_range_is_high_volatility():
+    a = RegimeEngineV2().assess(_snap(_volatile_bars(rng=10.0)))
+    assert a.dominant_regime == "high_volatility"
+
+
+def test_extreme_sentiment_is_event_risk():
+    a = RegimeEngineV2().assess(_snap(_flat_bars(), fear_greed=90))
+    assert a.dominant_regime == "event_risk"
+
+
+def test_high_news_urgency_is_event_risk():
+    a = RegimeEngineV2().assess(_snap(_flat_bars(), urgency=0.9))
+    assert a.dominant_regime == "event_risk"
+
+
+def test_calm_flat_is_ranging():
+    a = RegimeEngineV2().assess(_snap(_flat_bars(), fear_greed=50))
+    assert a.dominant_regime == "ranging"
