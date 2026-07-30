@@ -69,3 +69,11 @@ def test_bid_heavy_book_is_bullish():
     out = compute_orderbook(ob)
     assert out["ob_imbalance"] > 0.0
     assert out["ob_microprice_dev"] > 0.0
+
+
+def test_orderbook_set_registered():
+    from sigforge.layer2_factor.registry import FACTOR_SETS, factor_ids_for_sets
+
+    assert "orderbook" in FACTOR_SETS
+    assert FACTOR_SETS["orderbook"] == ORDERBOOK_FACTOR_IDS
+    assert set(factor_ids_for_sets(["orderbook"])) == set(ORDERBOOK_FACTOR_IDS)

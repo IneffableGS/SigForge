@@ -1,9 +1,10 @@
-from __future__ import annotations
+﻿from __future__ import annotations
 
 import math
 
 from sigforge.layer1_data.models import MarketSnapshot, OHLCVBar
 from sigforge.layer2_forecast.training.ohlcv_features import _momentum, _rsi, _volatility
+from sigforge.layer2_factor.orderbook import ORDERBOOK_FACTOR_IDS
 
 FACTOR_SETS: dict[str, list[str]] = {
     "technical": [
@@ -40,6 +41,7 @@ FACTOR_SETS: dict[str, list[str]] = {
         "graph_neighbor_mom",
         "defi_systemic_score",
     ],
+    "orderbook": ORDERBOOK_FACTOR_IDS,
 }
 
 ALL_FACTOR_IDS: list[str] = sorted({fid for ids in FACTOR_SETS.values() for fid in ids})
