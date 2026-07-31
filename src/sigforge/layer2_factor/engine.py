@@ -19,6 +19,7 @@ from sigforge.layer2_factor.registry import (
     compute_technical,
     factor_ids_for_sets,
 )
+from sigforge.layer2_factor.orderbook import compute_orderbook
 from sigforge.layer2_factor.volume_ping import compute_volume_ping, volume_ping_factors
 from sigforge.layer2_graph.features import GRAPH_FACTOR_IDS, apply_graph_factors_to_panel
 from sigforge.layer2_factor.schema import FactorRankResult, ScanResult
@@ -181,6 +182,8 @@ class FactorEngine:
                                 logger.debug("factor volume_ping skip %s: %s", symbol, exc)
                 if "derivatives" in factor_sets:
                     factors.update(compute_derivatives(snap))
+                if "orderbook" in factor_sets and snap.orderbook is not None:
+                    factors.update(compute_orderbook(snap.orderbook))
                 factors = {k: v for k, v in factors.items() if k in wanted}
                 if factors:
                     panel[symbol] = factors
