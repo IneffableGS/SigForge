@@ -153,6 +153,23 @@ async def prepare_snapshot(
     )
 
 
+def maybe_stash_regime_v2(
+    snapshot,
+    *,
+    enabled: bool,
+    k1: float = 0.12,
+    k2: float = 200.0,
+    k3: float = 350.0,
+) -> None:
+    """Stash a soft regime distribution onto snapshot.metadata when enabled."""
+    if not enabled:
+        return
+    from sigforge.layer2_forecast.regime_engine_v2 import RegimeEngineV2
+
+    assessment = RegimeEngineV2(k1=k1, k2=k2, k3=k3).assess(snapshot)
+    snapshot.metadata["regime_v2"] = assessment.regime_probability
+
+
 async def run_forecast(
     app: Any,
     symbol: str,
@@ -179,6 +196,16 @@ async def run_forecast(
         router = RegimeRouter()
         available = list(app.forecast_engine._models.keys())
         regime_hint, forecast_models = router.route(snapshot, available=available)
+
+    if app.settings and app.settings.forecast.regime_v2_enabled:
+        _fc = app.settings.forecast
+        maybe_stash_regime_v2(
+            snapshot,
+            enabled=True,
+            k1=_fc.regime_k1,
+            k2=_fc.regime_k2,
+            k3=_fc.regime_k3,
+        )
 
     _step(f"L2 预测 horizon={horizon} …")
     use_multi = (

@@ -63,7 +63,12 @@ def _append_degrade_reason(extensions: dict, reason: str) -> None:
         reasons.append(reason)
 
 
-def to_prediction(forecast: Forecast, *, regime: str | None = None) -> Prediction:
+def to_prediction(
+    forecast: Forecast,
+    *,
+    regime: str | None = None,
+    regime_probability: dict[str, float] | None = None,
+) -> Prediction:
     """Map a layer-two forecast into the prediction contract."""
     confidence = forecast.confidence
     extensions: dict[str, Any] = {
@@ -88,7 +93,10 @@ def to_prediction(forecast: Forecast, *, regime: str | None = None) -> Predictio
     drawdown, drawdown_flag = _expected_drawdown(forecast)
     if drawdown_flag:
         _append_degrade_reason(extensions, drawdown_flag)
-    regime_prob, regime_flag = _regime_probability(regime)
+    if regime_probability:
+        regime_prob, regime_flag = regime_probability, None
+    else:
+        regime_prob, regime_flag = _regime_probability(regime)
     if regime_flag:
         _append_degrade_reason(extensions, regime_flag)
 

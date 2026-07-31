@@ -283,6 +283,10 @@ class ForecastSettings(BaseModel):
     )
     regime_router_enabled: bool = True
     event_market_enabled: bool = True
+    regime_v2_enabled: bool = False
+    regime_k1: float = 0.12
+    regime_k2: float = 200.0
+    regime_k3: float = 350.0
     kronos: KronosForecastSettings = Field(default_factory=KronosForecastSettings)
     timesfm: TimesFmSettings = Field(default_factory=TimesFmSettings)
     chronos2: Chronos2Settings = Field(default_factory=Chronos2Settings)
