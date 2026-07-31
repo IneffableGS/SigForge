@@ -1,4 +1,5 @@
 from sigforge.layer7_evolution.alpha.gate import AlphaGate, AlphaGateResult
+from sigforge.layer7_evolution.alpha.governance import GateVerdict, evaluate_gate
 from sigforge.layer7_evolution.alpha.metrics import (
     ALPHA_KINDS,
     AlphaMetrics,
@@ -15,6 +16,7 @@ from sigforge.layer7_evolution.alpha.report import (
     render_text,
 )
 from sigforge.layer7_evolution.alpha.ops_gate import OpsCheck, OpsGateResult, evaluate_ops_gate
+from sigforge.layer7_evolution.alpha.scorecard import AlphaScorecard, build_scorecard
 
 __all__ = [
     "ALPHA_KINDS",
@@ -22,6 +24,8 @@ __all__ = [
     "AlphaGateResult",
     "AlphaMetrics",
     "AlphaReport",
+    "AlphaScorecard",
+    "GateVerdict",
     "LayerMetrics",
     "OpsCheck",
     "OpsGateResult",
@@ -30,6 +34,8 @@ __all__ = [
     "aggregate_signal_hit_rate",
     "build_alpha_metrics",
     "build_alpha_report",
+    "build_scorecard",
+    "evaluate_gate",
     "evaluate_ops_gate",
     "render_json",
     "render_text",

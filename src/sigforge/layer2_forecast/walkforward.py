@@ -6,6 +6,11 @@ from sigforge.application.walk_windows import iter_walk_windows
 from sigforge.layer1_data.derivative_history import snapshot_with_derivatives
 from sigforge.layer1_data.models import OHLCVBar
 from sigforge.layer2_forecast.engine import ForecastEngine
+from sigforge.layer2_forecast.risk_metrics import (
+    sharpe as _sharpe,
+    max_drawdown as _max_dd,
+    calmar as _calmar,
+)
 
 
 @dataclass
@@ -29,6 +34,9 @@ class WalkForwardResult:
     per_model: dict[str, dict] = field(default_factory=dict)
     baselines: dict[str, dict] = field(default_factory=dict)
     points: list[WalkForwardPoint] = field(default_factory=list)
+    sharpe: float | None = None
+    max_dd: float | None = None
+    calmar: float | None = None
 
 
 class ForecastWalkForward:
@@ -132,6 +140,15 @@ class ForecastWalkForward:
                 "direction_accuracy": baseline_buyhold_correct / baseline_steps,
             }
 
+        ordered: dict[int, float] = {}
+        for p in points:
+            ordered.setdefault(p.bar_index, p.actual_return)
+        window_returns = [ordered[k] for k in sorted(ordered)]
+        wf_sharpe = _sharpe(window_returns, periods_per_year=1) if len(window_returns) >= 2 else None
+        wf_maxdd = _max_dd(window_returns) if window_returns else None
+        ann_return = (sum(window_returns) / len(window_returns)) if window_returns else 0.0
+        wf_calmar = _calmar(annualized_return=ann_return, max_dd=wf_maxdd) if wf_maxdd else None
+
         return WalkForwardResult(
             symbol=symbol,
             horizon=horizon,
@@ -142,6 +159,9 @@ class ForecastWalkForward:
             per_model=per_model,
             baselines=baselines,
             points=points,
+            sharpe=wf_sharpe,
+            max_dd=wf_maxdd,
+            calmar=wf_calmar,
         )
 
 
