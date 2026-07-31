@@ -287,6 +287,15 @@ class ForecastSettings(BaseModel):
     regime_k1: float = 0.12
     regime_k2: float = 200.0
     regime_k3: float = 350.0
+    bandit_enabled: bool = False
+    bandit_alpha: float = 1.0
+    bandit_gamma: float = 0.98
+    bandit_lambda_return: float = 1.0
+    bandit_lambda_drawdown: float = 0.5
+    bandit_lambda_volatility: float = 0.3
+    bandit_lambda_cost: float = 0.2
+    bandit_horizon_bars: int = 6
+    bandit_scorecard_decay: float = 0.9
     kronos: KronosForecastSettings = Field(default_factory=KronosForecastSettings)
     timesfm: TimesFmSettings = Field(default_factory=TimesFmSettings)
     chronos2: Chronos2Settings = Field(default_factory=Chronos2Settings)
