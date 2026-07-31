@@ -41,6 +41,18 @@ def information_coefficient(signals) -> float | None:
     return num / (den_x * den_y)
 
 
+def rolling_ic_stability(ics: list[float]) -> float | None:
+    """Sign-consistency of rolling IC = max(pos_count, neg_count) / nonzero_count.
+    Returns 1.0 when all same sign, 0.5 when evenly split. None if <2 nonzero samples.
+    """
+    signs = [1 if x > 0 else -1 for x in ics if x != 0]
+    if len(signs) < 2:
+        return None
+    pos = sum(1 for s in signs if s > 0)
+    neg = len(signs) - pos
+    return max(pos, neg) / len(signs)
+
+
 class AlphaDecayMonitor:
     """Rolling signal decay — hit_rate-0.5 or information coefficient."""
 
