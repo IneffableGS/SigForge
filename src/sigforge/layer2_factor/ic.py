@@ -7,6 +7,21 @@ from sigforge.layer2_factor.schema import FactorICResult
 from sigforge.layer2_factor.store import FactorPanelStore
 
 
+def information_ratio(ics: list[float]) -> float | None:
+    """IC information ratio = mean(IC) / sample_std(IC). None if <2 samples or zero std."""
+    n = len(ics)
+    if n < 2:
+        return None
+    mean_ic = sum(ics) / n
+    var = sum((x - mean_ic) ** 2 for x in ics) / (n - 1)
+    if var <= 0:
+        return None
+    std = math.sqrt(var)
+    if std <= max(abs(mean_ic), 1.0) * 1e-12:
+        return None
+    return mean_ic / std
+
+
 def pearson(xs: list[float], ys: list[float]) -> float | None:
     n = len(xs)
     if n < 3 or n != len(ys):
@@ -65,12 +80,7 @@ def compute_ic_from_store(
         )
 
     mean_ic = sum(ics) / len(ics)
-    if len(ics) > 1:
-        var = sum((x - mean_ic) ** 2 for x in ics) / (len(ics) - 1)
-        std = math.sqrt(var) if var > 0 else 0.0
-        ic_ir = mean_ic / std if std else None
-    else:
-        ic_ir = None
+    ic_ir = information_ratio(ics)
     hit_rate = sum(1 for x in ics if x > 0) / len(ics)
 
     store.save_ic(
@@ -109,8 +119,7 @@ def compute_ic_from_panel_history(
     if not ics:
         return FactorICResult(factor_id=factor_id, horizon=horizon, window_days=window_days, sample_n=0)
     mean_ic = sum(ics) / len(ics)
-    std = math.sqrt(sum((x - mean_ic) ** 2 for x in ics) / max(len(ics) - 1, 1)) if len(ics) > 1 else 0.0
-    ic_ir = mean_ic / std if std else None
+    ic_ir = information_ratio(ics)
     hit_rate = sum(1 for x in ics if x > 0) / len(ics)
     return FactorICResult(
         factor_id=factor_id,
