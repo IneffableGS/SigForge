@@ -170,6 +170,30 @@ def maybe_stash_regime_v2(
     snapshot.metadata["regime_v2"] = assessment.regime_probability
 
 
+def maybe_stash_bandit(
+    app,
+    snapshot,
+    *,
+    recorder=None,
+):
+    """Shadow-only bandit stash. Observe-only; never affects decision/execution.
+
+    No-op unless a recorder is provided by the caller. Mirrors maybe_stash_regime_v2.
+    """
+    if recorder is None:
+        return None
+    from sigforge.layer7_evolution.bandit.context import ContextV1Provider
+
+    context = ContextV1Provider().build(snapshot)
+    price = snapshot.ohlcv[-1].close if getattr(snapshot, "ohlcv", None) else 0.0
+    return recorder.stash(
+        trace_id=snapshot.trace_id,
+        symbol=snapshot.symbol,
+        context=context,
+        price_at_signal=float(price),
+    )
+
+
 async def run_forecast(
     app: Any,
     symbol: str,
@@ -206,6 +230,9 @@ async def run_forecast(
             k2=_fc.regime_k2,
             k3=_fc.regime_k3,
         )
+
+    if app.settings and getattr(app.settings.forecast, "bandit_enabled", False):
+        maybe_stash_bandit(app, snapshot, recorder=getattr(app, "bandit_recorder", None))
 
     _step(f"L2 预测 horizon={horizon} …")
     use_multi = (
