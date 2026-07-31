@@ -40,6 +40,7 @@ class ConfigPatch(BaseModel):
     adjustments: dict[str, float] = Field(default_factory=dict)
     dry_run: bool = True
     message: str = ""
+    downgrades: list[str] = Field(default_factory=list)
 
 
 class Reflection(BaseModel):
