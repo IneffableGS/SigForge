@@ -3,34 +3,15 @@ from __future__ import annotations
 from pathlib import Path
 
 from sigforge.core.config.center import ConfigCenter
-from sigforge.layer4_decision.indicators import compute_indicators, ohlcv_bars_to_dicts
+from sigforge.layer2_forecast.regime_engine_v2 import RegimeEngineV2
 from sigforge.layer1_data.models import MarketSnapshot
 
 
 def detect_regime_from_snapshot(snapshot: MarketSnapshot) -> str:
-    """Lightweight regime for L2 model routing (no analyst reports required)."""
-    if snapshot.fear_greed_index is not None and (
-        snapshot.fear_greed_index >= 85 or snapshot.fear_greed_index <= 10
-    ):
-        return "event_risk"
-
-    intel = snapshot.metadata.get("news_intelligence") or {}
-    if float(intel.get("urgency", 0.0)) >= 0.8:
-        return "event_risk"
-
-    ohlcv = ohlcv_bars_to_dicts(snapshot.ohlcv)
-    if not ohlcv:
-        return "ranging"
-
-    indicators = compute_indicators(ohlcv)
-    volatility = indicators.get("volatility") or 0.0
-    ma20, ma50 = indicators.get("ma20"), indicators.get("ma50")
-
-    if volatility > 0.035:
-        return "high_volatility"
-    if ma20 is not None and ma50 is not None and ma50 > 0 and abs(ma20 - ma50) / ma50 > 0.02:
-        return "trending"
-    return "ranging"
+    """Lightweight regime for L2 model routing (delegates to RegimeEngineV2)."""
+    engine = RegimeEngineV2()
+    assessment = engine.assess(snapshot)
+    return assessment.dominant_regime
 
 
 class RegimeRouter:
