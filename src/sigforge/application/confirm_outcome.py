@@ -30,6 +30,7 @@ async def confirm_and_ensure_outcome(
     *,
     trace_id: str | None = None,
     regime: str = "",
+    regime_probability: dict[str, float] | None = None,
 ) -> OrderResult:
     """confirm_and_execute; when pew_v1 ON and success, ensure Outcome published."""
     pipeline = app.pipeline
@@ -63,6 +64,7 @@ async def confirm_and_ensure_outcome(
         intent,
         order,
         regime=regime,
+        regime_probability=regime_probability,
         event_envelope_v2=bool(settings and settings.event.event_envelope_v2),
         decision_ledger=getattr(app, "decision_ledger", None),
         event_store=getattr(app, "event_store", None),

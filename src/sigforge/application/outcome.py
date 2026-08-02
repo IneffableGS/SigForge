@@ -61,6 +61,7 @@ def build_outcome(
     order: OrderResult,
     *,
     regime: str = "",
+    regime_probability: dict[str, float] | None = None,
 ) -> TradeOutcome:
     return TradeOutcome(
         trace_id=trace_id,
@@ -70,6 +71,7 @@ def build_outcome(
         pnl_pct=0.0,
         agent_votes=intent.agent_votes,
         regime=regime,
+        regime_probability=regime_probability,
         message=order.message,
     )
 
@@ -80,10 +82,13 @@ def _outcome_payload(
     order: OrderResult,
     *,
     regime: str = "",
+    regime_probability: dict[str, float] | None = None,
     lifecycle: OutcomeLifecycleState | None = None,
 ) -> dict[str, Any]:
     """Bus payload: TradeOutcome fields + correlation/intent/order ids for PEW-1 idempotency."""
-    payload = build_outcome(trace_id, intent, order, regime=regime).model_dump(mode="json")
+    payload = build_outcome(
+        trace_id, intent, order, regime=regime, regime_probability=regime_probability
+    ).model_dump(mode="json")
     payload["correlation_id"] = trace_id
     payload["intent_id"] = intent.intent_id
     if order.order_id is not None:
@@ -213,6 +218,7 @@ async def ensure_outcome_published(
     order: OrderResult,
     *,
     regime: str = "",
+    regime_probability: dict[str, float] | None = None,
     event_envelope_v2: bool = False,
     decision_ledger: _LedgerLike | None = None,
     event_store: _StoreLike | None = None,
@@ -245,7 +251,9 @@ async def ensure_outcome_published(
             ):
                 return EnsureOutcomeResult(status=EnsureOutcomeStatus.ALREADY_PUBLISHED)
 
-        payload = _outcome_payload(trace_id, intent, order, regime=regime)
+        payload = _outcome_payload(
+            trace_id, intent, order, regime=regime, regime_probability=regime_probability
+        )
         await _publish_outcome_events(
             bus,
             trace_id=trace_id,
@@ -278,6 +286,7 @@ async def ensure_outcome_published(
         intent,
         order,
         regime=regime,
+        regime_probability=regime_probability,
         lifecycle=OutcomeLifecycleState.PENDING,
     )
 
@@ -290,6 +299,7 @@ async def ensure_outcome_published(
             intent,
             order,
             regime=regime,
+            regime_probability=regime_probability,
             lifecycle=OutcomeLifecycleState.RECORDED,
         )
         await _publish_outcome_events(
@@ -343,6 +353,7 @@ async def ensure_outcome_published(
             intent,
             order,
             regime=regime,
+            regime_probability=regime_probability,
             lifecycle=OutcomeLifecycleState.FAILED_AUDIT,
         )
         if not store_has:
@@ -372,6 +383,7 @@ async def ensure_outcome_published(
         intent,
         order,
         regime=regime,
+        regime_probability=regime_probability,
         lifecycle=OutcomeLifecycleState.RECORDED,
     )
     if not store_has:
