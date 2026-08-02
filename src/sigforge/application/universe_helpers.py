@@ -1,10 +1,13 @@
 from __future__ import annotations
 
 from pathlib import Path
+from typing import TYPE_CHECKING
 
-from sigforge.application.factory import SigForgeApp
 from sigforge.application.symbols.registry import SymbolRegistry
 from sigforge.layer0_universe.service import UniverseService
+
+if TYPE_CHECKING:
+    from sigforge.application.factory import SigForgeApp
 
 
 def symbol_registry_for(app: SigForgeApp) -> SymbolRegistry:

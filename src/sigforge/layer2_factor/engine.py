@@ -3,9 +3,8 @@ from __future__ import annotations
 import asyncio
 import logging
 from datetime import datetime, timezone
-from typing import Literal
+from typing import TYPE_CHECKING, Literal
 
-from sigforge.application.factory import SigForgeApp
 from sigforge.application.universe_helpers import universe_service_for
 from sigforge.core.config.settings import AnalysisProfileSettings, SigForgeSettings
 from sigforge.layer1_data.models import DataKind, DataQuery, OHLCVBar, SnapshotQuery
@@ -24,6 +23,9 @@ from sigforge.layer2_factor.volume_ping import compute_volume_ping, volume_ping_
 from sigforge.layer2_graph.features import GRAPH_FACTOR_IDS, apply_graph_factors_to_panel
 from sigforge.layer2_factor.schema import FactorRankResult, ScanResult
 from sigforge.layer2_factor.store import FactorPanelStore
+
+if TYPE_CHECKING:
+    from sigforge.application.factory import SigForgeApp
 
 logger = logging.getLogger(__name__)
 
