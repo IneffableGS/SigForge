@@ -149,3 +149,92 @@ def test_optimizer_empty_adjustments(tmp_path):
     
     adjustments = optimizer._compute_adjustments(empty_attrs)
     assert adjustments == {}  # Should return empty dict when no meaningful adjustments
+
+
+def test_filter_by_regime_exact_match():
+    optimizer = RegimeWeightOptimizer(min_trades=1)
+    attrs = [
+        AgentAttribution(agent_id="a", aligned_trades=3, aligned_wins=2, contribution_score=0.5, regime="trending"),
+        AgentAttribution(agent_id="b", aligned_trades=3, aligned_wins=1, contribution_score=0.2, regime="ranging"),
+    ]
+    trending = optimizer._filter_by_regime(attrs, "trending")
+    assert [a.agent_id for a in trending] == ["a"]
+    ranging = optimizer._filter_by_regime(attrs, "ranging")
+    assert [a.agent_id for a in ranging] == ["b"]
+
+
+def test_filter_by_regime_empty_label_returns_all():
+    optimizer = RegimeWeightOptimizer(min_trades=1)
+    attrs = [
+        AgentAttribution(agent_id="a", aligned_trades=3, aligned_wins=2, contribution_score=0.5),
+        AgentAttribution(agent_id="b", aligned_trades=3, aligned_wins=1, contribution_score=0.2),
+    ]
+    assert optimizer._filter_by_regime(attrs, "trending") == attrs
+
+
+def test_regime_distribution_from_evaluations_prefers_carried():
+    optimizer = RegimeWeightOptimizer(min_trades=1)
+    evs = [
+        Evaluation(
+            trace_id="t1", symbol="BTC/USDT", hit=True, pnl_pct=0.02, success=True,
+            regime="trending",
+            regime_probability={"trending": 0.7, "ranging": 0.3},
+        ),
+    ]
+    dist = optimizer._regime_distribution_from_evaluations(evs, fallback="ranging")
+    assert dist == {"trending": 0.7, "ranging": 0.3}
+
+
+def test_regime_distribution_from_evaluations_falls_back_to_single_hot():
+    optimizer = RegimeWeightOptimizer(min_trades=1)
+    evs = [
+        Evaluation(
+            trace_id="t1", symbol="BTC/USDT", hit=True, pnl_pct=0.02, success=True,
+            regime="trending",
+        ),
+    ]
+    dist = optimizer._regime_distribution_from_evaluations(evs, fallback="trending")
+    assert dist == {"trending": 1.0}
+
+
+@pytest.mark.asyncio
+async def test_propose_update_flag_on_builds_distribution(tmp_path):
+    config_dir = tmp_path / "config"
+    config_dir.mkdir()
+    (config_dir / "sigforge_regime_weights.yaml").write_text(
+        "ranging:\n  technical: 0.5\n  flow: 0.5\n",
+        encoding="utf-8",
+    )
+    optimizer = RegimeWeightOptimizer(config_dir=config_dir, min_trades=1, use_probabilities=True)
+    ev = Evaluation(
+        trace_id="t1", symbol="BTC/USDT", hit=True, pnl_pct=0.02, success=True,
+        regime="trending",
+        regime_probability={"trending": 0.7, "ranging": 0.3},
+        agent_attributions=[
+            AgentAttribution(agent_id="technical", aligned_trades=2, aligned_wins=2, contribution_score=0.5, regime="trending"),
+        ],
+    )
+    patch = await optimizer.propose_update([ev], regime="trending", dry_run=True)
+    assert isinstance(patch.regime, str)
+    assert "probability-weighted" in patch.message or "probability" in patch.message.lower()
+
+
+@pytest.mark.asyncio
+async def test_propose_update_flag_off_keeps_single_regime(tmp_path):
+    config_dir = tmp_path / "config"
+    config_dir.mkdir()
+    (config_dir / "sigforge_regime_weights.yaml").write_text(
+        "ranging:\n  technical: 0.5\n  flow: 0.5\n",
+        encoding="utf-8",
+    )
+    optimizer = RegimeWeightOptimizer(config_dir=config_dir, min_trades=1, use_probabilities=False)
+    ev = Evaluation(
+        trace_id="t1", symbol="BTC/USDT", hit=True, pnl_pct=0.02, success=True,
+        regime="trending",
+        regime_probability={"trending": 0.7, "ranging": 0.3},
+        agent_attributions=[
+            AgentAttribution(agent_id="technical", aligned_trades=2, aligned_wins=2, contribution_score=0.5, regime="trending"),
+        ],
+    )
+    patch = await optimizer.propose_update([ev], regime="trending", dry_run=True)
+    assert patch.regime == "trending"

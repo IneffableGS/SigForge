@@ -43,6 +43,13 @@ class RegimeWeightOptimizer:
                 message=f'Evaluations count {len(evaluations)} less than minimum {self._min_trades}',
             )
 
+        # Resolve regime input: explicit dict wins; otherwise flag-gated
+        # probabilistic resolution from evaluations when enabled.
+        if isinstance(regime, str) and self._use_probabilities:
+            regime = self._regime_distribution_from_evaluations(
+                evaluations, fallback=regime
+            )
+
         all_attrs: list[AgentAttribution] = []
         for ev in evaluations:
             all_attrs.extend(ev.agent_attributions)
@@ -65,7 +72,7 @@ class RegimeWeightOptimizer:
                 regime=regime_summary if isinstance(regime, dict) else regime,
                 adjustments=adjustments,
                 dry_run=True,
-                message='Simulation mode - no configuration changes',
+                message=f'Simulation mode - no configuration changes ({regime_summary})',
             )
 
         current = self._center.load('sigforge_regime_weights')
@@ -137,10 +144,34 @@ class RegimeWeightOptimizer:
         return final_adjustments
 
     def _filter_by_regime(self, attributions: list[AgentAttribution], regime: str) -> list[AgentAttribution]:
-        '''Filter attributions by regime (simplified - in practice would need regime tracking).'''
-        # For now, return all attributions with regime metadata in the future
-        # This is a placeholder - real implementation would track which regime each attribution belongs to
-        return attributions
+        """Exact-match attributions whose regime label equals the target.
+
+        Attributions with empty labels (legacy/pre-migration data) return all
+        attributions so unlabeled records keep working.
+        """
+        if not regime:
+            return attributions
+        tagged = [a for a in attributions if a.regime]
+        if not tagged:
+            return attributions
+        return [a for a in attributions if a.regime == regime]
+
+    def _regime_distribution_from_evaluations(
+        self,
+        evaluations: list[Evaluation],
+        *,
+        fallback: str,
+    ) -> dict[str, float]:
+        """Build a regime distribution for probabilistic updates.
+
+        Prefers the distribution carried on the most recent evaluation
+        (from decision-time snapshot.metadata['regime_v2']); falls back to a
+        single-hot distribution of the dominant label.
+        """
+        for ev in reversed(evaluations):
+            if ev.regime_probability:
+                return dict(ev.regime_probability)
+        return {fallback: 1.0}
 
     def _apply_adjustments(
         self,
