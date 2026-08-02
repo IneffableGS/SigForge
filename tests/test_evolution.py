@@ -48,3 +48,21 @@ async def test_optimizer_dry_run_proposes_adjustments(tmp_path):
     )
     assert patch.dry_run is True
     assert "technical" in patch.adjustments or patch.message
+
+
+@pytest.mark.asyncio
+async def test_evaluator_stamps_regime_on_evaluation_and_attributions():
+    outcome = TradeOutcome(
+        trace_id="t1",
+        symbol="BTC/USDT",
+        success=True,
+        side="long",
+        pnl_pct=0.02,
+        regime="trending",
+        regime_probability={"trending": 0.7, "ranging": 0.3},
+        agent_votes={"technical": {"bias": "long", "confidence": 0.8}},
+    )
+    evaluation = await TradeEvaluator().evaluate("t1", outcome)
+    assert evaluation.regime == "trending"
+    assert evaluation.regime_probability == {"trending": 0.7, "ranging": 0.3}
+    assert evaluation.agent_attributions[0].regime == "trending"

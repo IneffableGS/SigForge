@@ -31,6 +31,8 @@ class TradeEvaluator:
             success=outcome.success,
             agent_attributions=attributions,
             summary=summary,
+            regime=outcome.regime,
+            regime_probability=outcome.regime_probability,
         )
 
     async def evaluate_record(
@@ -147,7 +149,7 @@ class TradeEvaluator:
             confidence = float(vote.get("confidence", 0.0))
             aligned = (side == "long" and bias == "long") or (side == "short" and bias == "short")
             if agent_id not in stats:
-                stats[agent_id] = AgentAttribution(agent_id=agent_id)
+                stats[agent_id] = AgentAttribution(agent_id=agent_id, regime=outcome.regime)
             if not aligned:
                 continue
             entry = stats[agent_id]
