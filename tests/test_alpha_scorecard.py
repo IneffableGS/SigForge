@@ -41,5 +41,18 @@ def test_scorecard_is_serializable():
     assert d["hypothesis_id"] == "H03"
     assert set(d.keys()) == {
         "hypothesis_id", "ic_mean", "ic_ir", "sharpe", "max_dd",
-        "calmar", "stability", "decay", "sample_n", "is_oos",
+        "calmar", "stability", "decay", "execution_quality", "sample_n", "is_oos",
     }
+
+
+def test_scorecard_with_execution_quality():
+    """Test execution_quality field integration in scorecard."""
+    card = build_scorecard(
+        hypothesis_id="H04",
+        ics=[0.05, 0.10],
+        window_returns=[0.01, 0.02],
+        is_oos="OOS",
+        execution_quality=0.85,
+    )
+    assert card.execution_quality == 0.85
+    assert card.hypothesis_id == "H04"

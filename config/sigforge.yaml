@@ -128,6 +128,13 @@ forecast:
     llm_enabled: true
   regime_router_enabled: true
   event_market_enabled: true
+  # ADR-0302/0308: Regime v2 probability pipeline (shadow mode for testnet)
+  regime_v2_enabled: true
+  regime_k1: 0.12
+  regime_k2: 200.0
+  regime_k3: 350.0
+  # ADR-0303: Strategy Bandit shadow stash (observe-only, default OFF)
+  bandit_enabled: false
   prediction:
     enabled: true
     artifact_dir: data/models

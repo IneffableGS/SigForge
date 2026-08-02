@@ -12,6 +12,7 @@ from sigforge.layer7_evolution.alpha.pruning import (
     PruningVerdict,
     evaluate_pruning,
 )
+from sigforge.layer7_evolution.alpha.hypothesis_registry import HypothesisRegistry
 from sigforge.layer7_evolution.schema import ConfigPatch
 
 if TYPE_CHECKING:
@@ -60,6 +61,7 @@ def run_pruning(
     ledger: EvaluationLedger,
     config: PruningConfig,
     *,
+    registry: HypothesisRegistry | None = None,
     apply: bool = False,
 ) -> ConfigPatch:
     """Offline replay of gate history into a downgrade-only ConfigPatch proposal.
@@ -70,6 +72,7 @@ def run_pruning(
     ``sigforge_alpha_status.yaml`` is deferred until a consumer exists. Weight
     files and any frozen-zone config are never touched.
     """
+    registry = registry or HypothesisRegistry()
     snapshots = load_gate_snapshots(ledger)
     verdicts = evaluate_pruning(snapshots, config)
 

@@ -1,17 +1,18 @@
-# Native Soak — Incident Log
 
-**Soak:** 2026-07-22 23:29:14 → 2026-08-05 23:29:14  
-**规则：** Soak 期间所有异常必须登记；关闭前写清根因与动作。  
-**禁止：** 为消除 Incident 而绕过 Recovery / RiskGuard / PositionSync。
 
----
+### INC-20260801-01
 
-## 模板
+- **Time:** 2026-08-01T20:09:00
+- **Severity:** Critical
+- **Symptom:** Recovery ERROR: empty_stdout
+- **Impact:** Recovery / Runtime
+- **Evidence:** n/a
+- **Root cause:** recovery CLI error
+- **Action:** Keep opens_blocked; fix network/API; re-run recovery
+- **Resolution:** OPEN
+- **Follow-up:** ops only; no architecture change
 
-```text
-### INC-YYYYMMDD-NN
-- Time:
-- Severity: SEV1 (交易/安全) | SEV2 (可运行但降级) | SEV3 (观察)
+��行但降级) | SEV3 (观察)
 - Symptom:
 - Impact: Recovery / Trade / Fill / live_alpha / Emergency
 - Evidence: report path / order id / logs
@@ -27,6 +28,97 @@
 
 
 
+
+
+
+
+
+
+
+
+### INC-20260802-01
+
+- **Time:** 2026-08-02T09:30:11
+- **Severity:** Critical
+- **Symptom:** Recovery ERROR: empty_stdout
+- **Impact:** Recovery / Runtime
+- **Evidence:** n/a
+- **Root cause:** recovery CLI error
+- **Action:** Keep opens_blocked; fix network/API; re-run recovery
+- **Resolution:** OPEN
+- **Follow-up:** ops only; no architecture change
+
+### INC-20260801-01
+
+- **Time:** 2026-08-01T20:09:00
+- **Severity:** Critical
+- **Symptom:** Recovery ERROR: empty_stdout
+- **Impact:** Recovery / Runtime
+- **Evidence:** n/a
+- **Root cause:** recovery CLI error
+- **Action:** Keep opens_blocked; fix network/API; re-run recovery
+- **Resolution:** OPEN
+- **Follow-up:** ops only; no architecture change
+
+### INC-20260731-01
+
+- **Time:** 2026-07-31T09:30:05
+- **Severity:** Critical
+- **Symptom:** Recovery ERROR: empty_stdout
+- **Impact:** Recovery / Runtime
+- **Evidence:** n/a
+- **Root cause:** recovery CLI error
+- **Action:** Keep opens_blocked; fix network/API; re-run recovery
+- **Resolution:** OPEN
+- **Follow-up:** ops only; no architecture change
+
+### INC-20260730-01
+
+- **Time:** 2026-07-30T09:30:06
+- **Severity:** Critical
+- **Symptom:** Recovery ERROR: empty_stdout
+- **Impact:** Recovery / Runtime
+- **Evidence:** n/a
+- **Root cause:** recovery CLI error
+- **Action:** Keep opens_blocked; fix network/API; re-run recovery
+- **Resolution:** OPEN
+- **Follow-up:** ops only; no architecture change
+
+### INC-20260729-02
+
+- **Time:** 2026-07-29T09:45:05
+- **Severity:** High
+- **Symptom:** Restart Drill FAIL (Day7)
+- **Impact:** Restart / Recovery / Trade
+- **Evidence:** D:\SigForge\data\soak_testnet\ops\drills\restart-drill-day7-20260729T014505Z.json
+- **Root cause:** see drill report
+- **Action:** Re-run drill after venue/API ops fix; do not change trading architecture
+- **Resolution:** OPEN
+- **Follow-up:** ops only; no architecture change
+
+### INC-20260729-01
+
+- **Time:** 2026-07-29T09:30:11
+- **Severity:** Critical
+- **Symptom:** Recovery ERROR: empty_stdout
+- **Impact:** Recovery / Runtime
+- **Evidence:** n/a
+- **Root cause:** recovery CLI error
+- **Action:** Keep opens_blocked; fix network/API; re-run recovery
+- **Resolution:** OPEN
+- **Follow-up:** ops only; no architecture change
+
+### INC-20260728-01
+
+- **Time:** 2026-07-28T09:30:08
+- **Severity:** Critical
+- **Symptom:** Recovery ERROR: empty_stdout
+- **Impact:** Recovery / Runtime
+- **Evidence:** n/a
+- **Root cause:** recovery CLI error
+- **Action:** Keep opens_blocked; fix network/API; re-run recovery
+- **Resolution:** OPEN
+- **Follow-up:** ops only; no architecture change
 
 ### INC-20260725-01
 

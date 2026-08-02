@@ -824,6 +824,8 @@ def _build_cognitive_stack(
     decision._regime_v2_enabled = bool(
         settings.forecast.regime_v2_enabled
     )
+    from sigforge.layer4_decision.portfolio_advisor import PortfolioAdvisor
+    decision._portfolio_advisor = PortfolioAdvisor()
     evolution = EvolutionService(
         bus=bus,
         memory=memory,

@@ -19,6 +19,7 @@ class AlphaScorecard:
     calmar: float | None
     stability: float | None
     decay: float | None
+    execution_quality: float | None
     sample_n: int
     is_oos: Literal["IS", "OOS"]
 
@@ -31,6 +32,7 @@ def build_scorecard(
     is_oos: Literal["IS", "OOS"],
     periods_per_year: int = 1,
     decay: float | None = None,
+    execution_quality: float | None = None,
 ) -> AlphaScorecard:
     """Aggregate all judge metrics into one serializable scorecard.
     Pure computation only: reads metric inputs, never touches execution/TradeIntent.
@@ -51,6 +53,7 @@ def build_scorecard(
         calmar=cal,
         stability=stab,
         decay=decay,
+        execution_quality=execution_quality,
         sample_n=len(ics),
         is_oos=is_oos,
     )

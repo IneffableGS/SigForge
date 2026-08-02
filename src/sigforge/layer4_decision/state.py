@@ -23,6 +23,7 @@ class DecisionState(TypedDict, total=False):
     scenario: ScenarioForecast | None
     dual_brain: dict | None
     regime: str
+    portfolio_advice: dict | None
     analyst_reports: list[AnalystReport]
     debate: DebateConclusion | None
     risk: RiskAssessment | None

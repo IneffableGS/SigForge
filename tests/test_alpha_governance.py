@@ -6,6 +6,7 @@ def _card(**kw):
     base = dict(
         hypothesis_id="H01", ic_mean=0.05, ic_ir=0.5, sharpe=1.5,
         max_dd=0.10, calmar=0.8, stability=0.9, decay=None,
+        execution_quality=0.85,
         sample_n=250, is_oos="IS",
     )
     base.update(kw)

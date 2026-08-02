@@ -53,3 +53,4 @@ class TradeIntent(BaseModel):
     thesis_summary: str
     leverage: int = Field(default=1, ge=1)
     margin_mode: Literal["isolated", "cross"] = "isolated"
+    strategy_source: dict | None = None

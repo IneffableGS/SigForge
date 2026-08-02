@@ -17,6 +17,7 @@ from sigforge.layer7_evolution.alpha.pruning import (
     PruningVerdict,
     evaluate_pruning,
 )
+from sigforge.layer7_evolution.alpha.hypothesis_registry import HypothesisRegistry, AlphaHypothesis
 
 ORDERBOOK_HYPOTHESIS_ID = 'ob_alpha_v1'
 
@@ -107,6 +108,25 @@ class OrderbookAlphaEvaluator:
     '''
     hypothesis_id: str = ORDERBOOK_HYPOTHESIS_ID
     pruning_config: PruningConfig = field(default_factory=PruningConfig)
+    registry: HypothesisRegistry = field(default_factory=HypothesisRegistry)
+
+    def __post_init__(self):
+        '''Register the orderbook hypothesis if not already present.'''
+        from sigforge.layer7_evolution.alpha.hypothesis_registry import AlphaHypothesis
+        if self.registry.get(self.hypothesis_id) is None:
+            self.registry.register(
+                AlphaHypothesis(
+                    hypothesis_id=self.hypothesis_id,
+                    name="Orderbook Imbalance Momentum",
+                    source="ob_imbalance",
+                    expected_direction="long",
+                    effective_regime="all",
+                    falsifiable_ic_range=(-0.01, 0.01),
+                    invalidation_condition="IC below 0.01 for 200+ samples or kill ratio > 0.6 in pruning window",
+                    description="Orderbook bid/ask imbalance predicts short-term price direction.",
+                    status="backlog",
+                )
+            )
 
     def evaluate(
         self,
@@ -128,6 +148,9 @@ class OrderbookAlphaEvaluator:
             decay=decay,
         )
         verdict = evaluate_gate(card, min_sample_n=min_sample_n)
+        # Wire verdict back to hypothesis registry for status tracking
+        status_map = {"passed": "passed", "killed": "killed", "backlog": "validating"}
+        self.registry.update_status(self.hypothesis_id, status_map.get(verdict.status, "validating"))
         return card, verdict
 
     def evaluate_pruning(

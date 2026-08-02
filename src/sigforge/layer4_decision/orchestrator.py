@@ -22,6 +22,7 @@ from sigforge.layer4_decision.agents.risk import RiskAgent
 from sigforge.layer4_decision.agents.supervisor import ExecutionSupervisorAgent
 from sigforge.layer4_decision.dual_brain import compute_dual_brain
 from sigforge.layer4_decision.regime import detect_regime, detect_regime_with_probability
+from sigforge.layer4_decision.portfolio_advisor import PortfolioAdvisor
 from sigforge.layer4_decision.schema import ReasoningStep
 from sigforge.layer4_decision.state import DecisionState
 from sigforge.contracts.intent import TradeIntent
@@ -86,6 +87,7 @@ class DecisionOrchestrator:
         self._ai_output_governance_enabled = ai_output_governance_enabled
         self._session_timeout_sec = float(session_timeout_sec)
         self._regime_v2_enabled = False
+        self._portfolio_advisor: PortfolioAdvisor | None = None
         self._runtime: AgentRuntime | None = None
         self._memory_facade: MemoryFacade | None = None
         # Supervisor governance mirrors resolved flag (rebuilt via _get_supervisor)
@@ -387,6 +389,13 @@ class DecisionOrchestrator:
                     regime = detect_regime(snapshot, reports)
                 dual_brain = compute_dual_brain(forecast, scenario)
 
+                # ADR-0304: soft portfolio advisory (advisory-only, never touches hard sizing)
+                portfolio_advice = None
+                if self._portfolio_advisor is not None:
+                    closes = {symbol: [bar.close for bar in snapshot.ohlcv]} if snapshot.ohlcv else {}
+                    if closes:
+                        portfolio_advice = self._portfolio_advisor.advise(closes)
+
                 for report in reports:
                     if analysts_id:
                         _record_agent_report(rec, analysts_id, report)
@@ -612,6 +621,7 @@ class DecisionOrchestrator:
                     "scenario": scenario,
                     "dual_brain": dual_brain,
                     "regime": regime,
+                    "portfolio_advice": portfolio_advice.to_metadata() if portfolio_advice else None,
                     "analyst_reports": reports,
                     "debate": debate,
                     "risk": risk,
@@ -775,6 +785,7 @@ class DecisionOrchestrator:
                 "scenario": scenario,
                 "dual_brain": dual_brain,
                 "regime": regime,
+                "portfolio_advice": portfolio_advice.to_metadata() if portfolio_advice else None,
                 "analyst_reports": reports,
                 "debate": debate,
                 "risk": risk,

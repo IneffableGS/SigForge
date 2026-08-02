@@ -13,6 +13,9 @@ from sigforge.layer7_evolution.schema import AgentAttribution, Evaluation, Trade
 class TradeEvaluator:
     """Evaluate a single trade outcome and build agent attributions."""
 
+    def __init__(self, *, execution_quality_observer=None) -> None:
+        self._execution_quality_observer = execution_quality_observer
+
     async def evaluate(self, trace_id: str, outcome: TradeOutcome) -> Evaluation:
         hit = outcome.success and outcome.pnl_pct >= 0
         attributions = self._build_attributions(outcome)
@@ -101,10 +104,8 @@ class TradeEvaluator:
                 if spine_outcome and spine_outcome.risk_decision_quality is not None
                 else None
             ),
-            execution_quality=(
-                float(spine_outcome.execution_quality)
-                if spine_outcome and spine_outcome.execution_quality is not None
-                else None
+            execution_quality=self._resolve_execution_quality(
+                spine_outcome, symbol
             ),
             promoted_to_l3=gov.get("promoted_to_l3"),
             supervisor_rejected=gov.get("supervisor_rejected"),
@@ -119,6 +120,24 @@ class TradeEvaluator:
             agent_attributions=attributions,
             summary=summary,
         )
+
+    def _resolve_execution_quality(
+        self,
+        spine_outcome: Outcome | None,
+        symbol: str,
+    ) -> float | None:
+        """Resolve execution quality from spine outcome or fill records (ADR-0306).
+
+        If spine_outcome already has execution_quality, use it.
+        Otherwise, if an ExecutionQualityObserver is configured, read fill records.
+        """
+        if spine_outcome is not None and spine_outcome.execution_quality is not None:
+            return float(spine_outcome.execution_quality)
+        if self._execution_quality_observer is not None:
+            obs = self._execution_quality_observer.observe(symbol=symbol)
+            if obs.sample_count > 0:
+                return obs.to_scorecard_value()
+        return None
 
     def _build_attributions(self, outcome: TradeOutcome) -> list[AgentAttribution]:
         stats: dict[str, AgentAttribution] = {}

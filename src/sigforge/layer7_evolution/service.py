@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 from sigforge.contracts.adapters.trade_outcome_to_outcome import to_outcome
@@ -41,7 +42,13 @@ class EvolutionService:
     ) -> None:
         self._bus = bus
         self._memory = memory
-        self._evaluator = TradeEvaluator()
+        from sigforge.layer7_evolution.alpha.execution_quality import ExecutionQualityObserver
+        self._config_dir = config_dir
+        self._evaluator = TradeEvaluator(
+            execution_quality_observer=ExecutionQualityObserver(
+                bridge_path=str(Path(config_dir).parent / "data" / "sigforge_signals.db")
+            )
+        )
         self._reflection = RuleBasedReflection()
         self._optimizer = RegimeWeightOptimizer(
             config_dir=config_dir,

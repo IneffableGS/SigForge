@@ -64,6 +64,16 @@ class TradeIntentBuilder:
             price = compute_indicators(ohlcv_bars_to_dicts(snapshot.ohlcv)).get("price", 0.0)
         now = datetime.now(timezone.utc)
 
+        strategy_source = None
+        if isinstance(agent_votes, dict):
+            for agent_id, vote in agent_votes.items():
+                if isinstance(vote, dict) and "hypothesis_id" in vote:
+                    strategy_source = {
+                        "hypothesis_id": vote["hypothesis_id"],
+                        "agent_id": agent_id,
+                    }
+                    break
+
         return TradeIntent(
             intent_id=f"sig-{uuid.uuid4().hex[:12]}",
             symbol=decision.symbol,
@@ -87,4 +97,5 @@ class TradeIntentBuilder:
             dissent=dissent or [],
             thesis_summary=decision.rationale,
             leverage=decision.leverage,
+            strategy_source=strategy_source,
         )
