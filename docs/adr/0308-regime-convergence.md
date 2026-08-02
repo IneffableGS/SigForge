@@ -52,3 +52,19 @@ Meanwhile `RegimeEngineV2` was introduced (soft probabilistic regime, configurab
 - All legacy tests (`test_phase4_5_roadmap.py::test_detect_regime_from_snapshot_event_risk`, `test_prediction_phase2.py::test_detect_training_regime_high_volatility`) must pass unchanged
 - `test_regime_engine_v2.py` suite remains green
 - Regime labels produced by wrappers must match legacy behavior on known snapshots
+
+## Implementation Status
+
+- **Status: Implemented** (2026-08-02, verified against code relationships)
+- Single truth source: `RegimeEngineV2.assess()` (`src/sigforge/layer2_forecast/regime_engine_v2.py`)
+- Three legacy functions are thin wrappers delegating to `RegimeEngineV2`:
+  - `layer2_forecast/regime_router.py::detect_regime_from_snapshot` → `assess().dominant_regime`
+  - `layer4_decision/regime.py::detect_regime` → `assess().dominant_regime` (reports unused, preserved)
+  - `layer2_forecast/training/regime.py::detect_training_regime` → ephemeral snapshot → `assess().dominant_regime`
+- Soft probability surfaced via:
+  - `detect_regime_with_probability` (L4 orchestrator, `_regime_v2_enabled` flag-gated)
+  - `RegimeRouter.route_with_probabilities` (L2 model routing)
+  - `decision_pipeline.maybe_stash_regime_v2` + `to_prediction(regime_probability=...)` (ledger projection)
+- Config: `ForecastSettings.regime_v2_enabled` (default False), `regime_k1/k2/k3`; `config/sigforge.yaml` enables the flag
+- Slope defaults (`k1=0.12, k2=200.0, k3=350.0`) identical in `RegimeEngineV2.__init__` and `ForecastSettings`
+- Verified: 22 regime tests + legacy compat tests pass; no downstream breaking changes

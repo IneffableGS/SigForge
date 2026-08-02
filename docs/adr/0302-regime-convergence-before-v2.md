@@ -1,6 +1,6 @@
 ﻿# ADR-0302: Regime 检测收敛先于概率化升级
 
-- Status: Accepted
+- Status: Accepted (prerequisite satisfied via ADR-0308, Implemented 2026-08-02)
 - Date: 2026-07-29
 - Phase: 3 (Adaptive Alpha Engine)
 
