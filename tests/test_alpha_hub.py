@@ -145,6 +145,36 @@ def test_alpha_optimize_insufficient_samples(tmp_path):
     assert "不足" in patch.message
 
 
+def test_live_outcomes_from_ledger_reads_regime_probability(tmp_path):
+    from sigforge.layer7_evolution.alpha.optimizer_run import (
+        _live_outcomes_from_ledger,
+    )
+
+    ledger = EvaluationLedger(tmp_path / "eval.db")
+    ledger.append(
+        trace_id="t1",
+        symbol="BTC/USDT",
+        kind="live_alpha",
+        payload={
+            "pnl_pct": 0.02,
+            "success": True,
+            "side": "long",
+            "regime_probability": {"trending": 0.7, "ranging": 0.3},
+        },
+        regime="trending",
+    )
+    ledger.append(
+        trace_id="t2",
+        symbol="BTC/USDT",
+        kind="live_alpha",
+        payload={"pnl_pct": -0.01, "success": False, "side": "short"},
+        regime="ranging",
+    )
+    outcomes = _live_outcomes_from_ledger(ledger.db_path, limit=10)
+    assert outcomes[0][1].regime_probability == {"trending": 0.7, "ranging": 0.3}
+    assert outcomes[1][1].regime_probability is None
+
+
 def test_build_alpha_report_from_ledger(tmp_path):
     from sigforge.core.config.settings import AlphaSettings
     from sigforge.layer7_evolution.alpha.report import build_alpha_report

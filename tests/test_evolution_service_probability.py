@@ -21,6 +21,7 @@ async def test_evolution_service_forwards_flag_to_optimizer(tmp_path):
         optimizer_min_trades=1,
     )
     assert service._optimizer._use_probabilities is True
+    assert service._planner._optimizer._use_probabilities is True
 
 
 @pytest.mark.asyncio

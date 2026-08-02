@@ -226,12 +226,10 @@ def test_planner_dry_run_probabilistic_when_flag_on(tmp_path: Path):
     path = tmp_path / "sigforge_regime_weights.yaml"
     path.write_text(yaml.safe_dump(weights), encoding="utf-8")
 
-    from sigforge.layer7_evolution.optimizer import RegimeWeightOptimizer
-
     reg = EvolutionRegistry()
-    optimizer = RegimeWeightOptimizer(config_dir=tmp_path, min_trades=1, use_probabilities=True)
-    planner = EvolutionPlanner(registry=reg, config_dir=tmp_path, min_trades=1)
-    planner._optimizer = optimizer  # inject flag-enabled optimizer
+    planner = EvolutionPlanner(
+        registry=reg, config_dir=tmp_path, min_trades=1, use_probabilities=True
+    )
 
     ev = Evaluation(
         trace_id="t1",

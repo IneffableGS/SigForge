@@ -33,12 +33,14 @@ class EvolutionPlanner:
         registry: EvolutionRegistry,
         config_dir: str | Path = "config",
         min_trades: int = 1,
+        use_probabilities: bool = False,
     ) -> None:
         self._registry = registry
         self._config_dir = Path(config_dir)
         self._optimizer = RegimeWeightOptimizer(
             config_dir=self._config_dir,
             min_trades=min_trades,
+            use_probabilities=use_probabilities,
         )
 
     @staticmethod

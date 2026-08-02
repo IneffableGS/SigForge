@@ -73,6 +73,9 @@ def _live_outcomes_from_ledger(db_path, *, limit: int) -> list[tuple[str, TradeO
         pnl_pct = float(payload.get("pnl_pct", 0.0))
         success = bool(payload.get("success", pnl_pct >= 0))
         meta = payload.get("metadata") or {}
+        regime_probability = payload.get("regime_probability")
+        if not isinstance(regime_probability, dict):
+            regime_probability = None
         results.append(
             (
                 trace_id,
@@ -84,6 +87,7 @@ def _live_outcomes_from_ledger(db_path, *, limit: int) -> list[tuple[str, TradeO
                     pnl_pct=pnl_pct,
                     agent_votes=meta.get("agent_votes") or payload.get("agent_votes") or {},
                     regime=regime or "",
+                    regime_probability=regime_probability,
                     message="from live_alpha ledger",
                 ),
             )

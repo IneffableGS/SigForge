@@ -68,6 +68,7 @@ class EvolutionService:
             registry=self._evolution_registry,
             config_dir=config_dir,
             min_trades=optimizer_min_trades,
+            use_probabilities=optimizer_use_probabilities,
         )
         self._last_evolution_update: EvolutionUpdate | None = None
 
