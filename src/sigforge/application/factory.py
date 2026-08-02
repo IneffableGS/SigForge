@@ -833,6 +833,7 @@ def _build_cognitive_stack(
         optimizer_dry_run=settings.evolution.optimizer_dry_run,
         optimizer_auto_apply=settings.evolution.optimizer_auto_apply,
         optimizer_min_trades=settings.evolution.optimizer_min_trades,
+        optimizer_use_probabilities=settings.evolution.optimizer_use_probabilities,
         agent_evaluation_enabled=m5_flags.agent_evaluation,
         evolution_propose_enabled=m5_flags.evolution_propose,
     )

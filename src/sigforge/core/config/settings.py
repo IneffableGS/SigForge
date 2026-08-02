@@ -407,6 +407,7 @@ class EvolutionSettings(BaseModel):
     optimizer_dry_run: bool = False
     optimizer_auto_apply: bool = True
     optimizer_min_trades: int = Field(default=10, ge=1, le=100)
+    optimizer_use_probabilities: bool = False
     offline_sizing_enabled: bool = False
     offline_sizing_path: str = "data/rl_models/offline_sizing.json"
     offline_sizing_min_samples: int = Field(default=10, ge=3, le=500)

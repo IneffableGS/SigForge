@@ -37,6 +37,7 @@ class EvolutionService:
         optimizer_dry_run: bool = False,
         optimizer_auto_apply: bool = True,
         optimizer_min_trades: int = 10,
+        optimizer_use_probabilities: bool = False,
         agent_evaluation_enabled: bool = False,
         evolution_propose_enabled: bool = False,
     ) -> None:
@@ -53,6 +54,7 @@ class EvolutionService:
         self._optimizer = RegimeWeightOptimizer(
             config_dir=config_dir,
             min_trades=optimizer_min_trades,
+            use_probabilities=optimizer_use_probabilities,
         )
         self._optimizer_dry_run = optimizer_dry_run
         self._optimizer_auto_apply = optimizer_auto_apply

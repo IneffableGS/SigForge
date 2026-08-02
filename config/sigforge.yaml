@@ -185,6 +185,7 @@ evolution:
   optimizer_dry_run: true
   optimizer_auto_apply: true
   optimizer_min_trades: 50
+  optimizer_use_probabilities: false
   # OUTCOME 杈?min_trades 鍚庤嚜鍔ㄥ啓 sigforge_regime_weights.yaml锛堝彲鏀瑰洖 dry_run: true锛?
   offline_sizing_enabled: false
   offline_sizing_path: data/rl_models/offline_sizing.json

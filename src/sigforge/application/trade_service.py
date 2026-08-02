@@ -276,12 +276,19 @@ class TradeService:
                     self._app.settings
                     and self._app.settings.event.production_event_wiring_v1
                 )
+                regime_probability = (
+                    result.snapshot.metadata.get("regime_v2")
+                    if result.snapshot is not None
+                    and isinstance(result.snapshot.metadata, dict)
+                    else None
+                )
                 await ensure_outcome_published(
                     self._app.bus,
                     result.trace_id,
                     intent,
                     order,
                     regime=result.regime,
+                    regime_probability=regime_probability,
                     event_envelope_v2=bool(
                         self._app.settings
                         and self._app.settings.event.event_envelope_v2

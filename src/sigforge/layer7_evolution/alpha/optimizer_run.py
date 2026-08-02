@@ -35,6 +35,7 @@ async def run_alpha_optimize(app: SigForgeApp, *, apply: bool = False) -> Config
 
     optimizer = RegimeWeightOptimizer(
         min_trades=min_trades,
+        use_probabilities=bool(settings.evolution.optimizer_use_probabilities),
     )
     regime = outcomes[-1].regime or "ranging"
     dry_run = True
