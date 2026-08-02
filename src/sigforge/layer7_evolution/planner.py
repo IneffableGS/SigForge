@@ -166,21 +166,14 @@ class EvolutionPlanner:
     def _dry_run_patch_sync(
         self, evaluations: list[Evaluation], *, regime: str
     ) -> ConfigPatch:
-        """Compute adjustments without writing files (mirrors optimizer dry_run)."""
+        """Compute adjustments without writing files (mirrors optimizer dry_run).
+
+        Delegates to the shared optimizer so flag-gated probabilistic behavior
+        stays in sync with the async path.
+        """
         if len(evaluations) < self._optimizer._min_trades:  # noqa: SLF001
             return ConfigPatch(
                 dry_run=True,
                 message=f"评估数 {len(evaluations)} 不足最低 {self._optimizer._min_trades}",
             )
-        all_attrs = []
-        for ev in evaluations:
-            all_attrs.extend(ev.agent_attributions)
-        adjustments = self._optimizer._compute_adjustments(all_attrs)  # noqa: SLF001
-        if not adjustments:
-            return ConfigPatch(dry_run=True, message="无可用权重调整")
-        return ConfigPatch(
-            regime=regime,
-            adjustments=adjustments,
-            dry_run=True,
-            message="预览模式，未写入配置",
-        )
+        return self._optimizer._dry_run_patch_sync(evaluations, regime=regime)  # noqa: SLF001

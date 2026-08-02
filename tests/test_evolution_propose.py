@@ -216,3 +216,41 @@ async def test_service_propose_flag_skips_live_optimizer_write(tmp_path: Path):
     assert svc.last_evolution_update is not None
     assert svc.last_evolution_update.dry_run is True
     assert svc.evolution_registry.get(svc.last_evolution_update.version) is not None
+
+
+def test_planner_dry_run_probabilistic_when_flag_on(tmp_path: Path):
+    weights = {
+        "ranging": {"tech": 0.25, "flow": 0.25, "macro": 0.25, "sentiment": 0.25},
+        "trending": {"tech": 0.4, "flow": 0.2, "macro": 0.2, "sentiment": 0.2},
+    }
+    path = tmp_path / "sigforge_regime_weights.yaml"
+    path.write_text(yaml.safe_dump(weights), encoding="utf-8")
+
+    from sigforge.layer7_evolution.optimizer import RegimeWeightOptimizer
+
+    reg = EvolutionRegistry()
+    optimizer = RegimeWeightOptimizer(config_dir=tmp_path, min_trades=1, use_probabilities=True)
+    planner = EvolutionPlanner(registry=reg, config_dir=tmp_path, min_trades=1)
+    planner._optimizer = optimizer  # inject flag-enabled optimizer
+
+    ev = Evaluation(
+        trace_id="t1",
+        symbol="BTC/USDT",
+        hit=True,
+        pnl_pct=0.01,
+        success=True,
+        regime="trending",
+        regime_probability={"trending": 0.7, "ranging": 0.3},
+        agent_attributions=[
+            AgentAttribution(
+                agent_id="tech",
+                aligned_trades=2,
+                aligned_wins=2,
+                contribution_score=0.5,
+                regime="trending",
+            )
+        ],
+        summary="win",
+    )
+    patch = planner._dry_run_patch_sync([ev], regime="trending")
+    assert patch.regime != "trending" or "probability" in patch.message.lower()

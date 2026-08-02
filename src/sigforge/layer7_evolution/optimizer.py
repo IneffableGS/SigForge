@@ -92,6 +92,38 @@ class RegimeWeightOptimizer:
             message=f'Config updated with backup {backup.name}',
         )
 
+    def _dry_run_patch_sync(
+        self, evaluations: list[Evaluation], *, regime: str
+    ) -> ConfigPatch:
+        """Synchronous dry-run view of propose_update (never writes files)."""
+        if len(evaluations) < self._min_trades:
+            return ConfigPatch(
+                dry_run=True,
+                message=f"Evaluations count {len(evaluations)} less than minimum {self._min_trades}",
+            )
+        resolved = regime
+        if self._use_probabilities:
+            resolved = self._regime_distribution_from_evaluations(
+                evaluations, fallback=regime
+            )
+        all_attrs: list[AgentAttribution] = []
+        for ev in evaluations:
+            all_attrs.extend(ev.agent_attributions)
+        if isinstance(resolved, dict):
+            adjustments = self._compute_probabilistic_adjustments(all_attrs, resolved)
+            regime_summary = f"probability-weighted ({len(resolved)} regimes)"
+        else:
+            adjustments = self._compute_adjustments(all_attrs)
+            regime_summary = f"single-regime ({resolved})"
+        if not adjustments:
+            return ConfigPatch(dry_run=True, message="No meaningful adjustments found")
+        return ConfigPatch(
+            regime=regime_summary,
+            adjustments=adjustments,
+            dry_run=True,
+            message=f"Simulation mode - no configuration changes ({regime_summary})",
+        )
+
     def _compute_adjustments(self, attributions: list[AgentAttribution]) -> dict[str, float]:
         '''Legacy single-regime adjustment computation.'''
         merged: dict[str, AgentAttribution] = {}
