@@ -14,6 +14,7 @@ class TradeOutcome(BaseModel):
     pnl_pct: float = 0.0
     agent_votes: dict = Field(default_factory=dict)
     regime: str = ""
+    regime_probability: dict[str, float] | None = None
     message: str = ""
 
 
@@ -22,6 +23,7 @@ class AgentAttribution(BaseModel):
     aligned_trades: int = 0
     aligned_wins: int = 0
     contribution_score: float = 0.0
+    regime: str = ""
 
 
 class Evaluation(BaseModel):
@@ -32,6 +34,8 @@ class Evaluation(BaseModel):
     success: bool
     agent_attributions: list[AgentAttribution] = Field(default_factory=list)
     summary: str = ""
+    regime: str = ""
+    regime_probability: dict[str, float] | None = None
 
 
 class ConfigPatch(BaseModel):
