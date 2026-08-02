@@ -821,6 +821,9 @@ def _build_cognitive_stack(
         memory_layers_enabled=m5_flags.memory_layers,
         ai_output_governance_enabled=m5_flags.ai_output_governance,
     )
+    decision._regime_v2_enabled = bool(
+        settings.forecast.regime_v2_enabled
+    )
     evolution = EvolutionService(
         bus=bus,
         memory=memory,

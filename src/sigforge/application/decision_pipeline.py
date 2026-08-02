@@ -219,7 +219,12 @@ async def run_forecast(
 
         router = RegimeRouter()
         available = list(app.forecast_engine._models.keys())
-        regime_hint, forecast_models = router.route(snapshot, available=available)
+        if app.settings and app.settings.forecast.regime_v2_enabled:
+            regime_hint, forecast_models = router.route_with_probabilities(
+                snapshot, available=available
+            )
+        else:
+            regime_hint, forecast_models = router.route(snapshot, available=available)
 
     if app.settings and app.settings.forecast.regime_v2_enabled:
         _fc = app.settings.forecast

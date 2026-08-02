@@ -21,7 +21,7 @@ from sigforge.layer4_decision.agents.portfolio_manager import PortfolioManagerAg
 from sigforge.layer4_decision.agents.risk import RiskAgent
 from sigforge.layer4_decision.agents.supervisor import ExecutionSupervisorAgent
 from sigforge.layer4_decision.dual_brain import compute_dual_brain
-from sigforge.layer4_decision.regime import detect_regime
+from sigforge.layer4_decision.regime import detect_regime, detect_regime_with_probability
 from sigforge.layer4_decision.schema import ReasoningStep
 from sigforge.layer4_decision.state import DecisionState
 from sigforge.contracts.intent import TradeIntent
@@ -85,6 +85,7 @@ class DecisionOrchestrator:
         self._memory_layers_enabled = memory_layers_enabled
         self._ai_output_governance_enabled = ai_output_governance_enabled
         self._session_timeout_sec = float(session_timeout_sec)
+        self._regime_v2_enabled = False
         self._runtime: AgentRuntime | None = None
         self._memory_facade: MemoryFacade | None = None
         # Supervisor governance mirrors resolved flag (rebuilt via _get_supervisor)
@@ -377,7 +378,13 @@ class DecisionOrchestrator:
                             )
                         )
 
-                regime = detect_regime(snapshot, reports)
+                regime_probability = None
+                if getattr(self, '_regime_v2_enabled', False):
+                    assessment = detect_regime_with_probability(snapshot, reports)
+                    regime = assessment.dominant_regime
+                    regime_probability = assessment.regime_probability
+                else:
+                    regime = detect_regime(snapshot, reports)
                 dual_brain = compute_dual_brain(forecast, scenario)
 
                 for report in reports:
@@ -569,6 +576,7 @@ class DecisionOrchestrator:
                     risk,
                     regime,
                     has_position=has_position,
+                    regime_probability=regime_probability,
                     position_side=position_side,
                     reasoning_chain=chain,
                     dual_brain=dual_brain,

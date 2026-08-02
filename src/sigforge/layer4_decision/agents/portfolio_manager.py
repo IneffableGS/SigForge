@@ -51,6 +51,30 @@ class PortfolioManagerAgent:
     def refresh_weights(self) -> None:
         self._weights = load_regime_weights(self._config_dir)
 
+    def _resolve_regime_weights(
+        self,
+        regime: str,
+        regime_probability: dict[str, float] | None = None,
+    ) -> dict[str, float]:
+        """Resolve agent weights for a regime, optionally probability-weighted.
+
+        When regime_probability is provided, blend weights across all regimes
+        proportional to their probabilities. This produces a smooth weight
+        distribution that reflects regime uncertainty rather than a hard
+        single-regime lookup.
+        """
+        if not regime_probability:
+            return self._weights.get(regime, self._weights.get("ranging", {}))
+
+        blended: dict[str, float] = {}
+        for reg, prob in regime_probability.items():
+            if prob <= 0:
+                continue
+            reg_weights = self._weights.get(reg, self._weights.get("ranging", {}))
+            for agent_id, w in reg_weights.items():
+                blended[agent_id] = blended.get(agent_id, 0.0) + w * prob
+        return blended or self._weights.get(regime, self._weights.get("ranging", {}))
+
     def _offline_size_multiplier(self) -> float:
         if not self._offline_sizing_enabled:
             return 1.0
@@ -83,6 +107,7 @@ class PortfolioManagerAgent:
         regime: str,
         *,
         has_position: bool = False,
+        regime_probability: dict[str, float] | None = None,
         position_side: str | None = None,
         reasoning_chain: list[ReasoningStep] | None = None,
         dual_brain: dict | None = None,
@@ -112,7 +137,7 @@ class PortfolioManagerAgent:
                 reasoning_chain=chain,
             )
 
-        weights = self._weights.get(regime, self._weights.get("ranging", {}))
+        weights = self._resolve_regime_weights(regime, regime_probability)
         scale = max(0.5, min(1.2, float(calibration_scale)))
         weighted_score = 0.0
         for report in reports:
