@@ -29,10 +29,10 @@
 - **Symptom:** Restart Drill FAIL (Day12)
 - **Impact:** Restart / Recovery / Trade
 - **Evidence:** D:\SigForge\data\soak_testnet\ops\drills\restart-drill-day12-20260803T014913Z.json
-- **Root cause:** see drill report
-- **Action:** Re-run drill after venue/API ops fix; do not change trading architecture
-- **Resolution:** OPEN
-- **Follow-up:** ops only; no architecture change
+- **Root cause:** trade 阶段 `data_gate=block reasons=['FUNDING_AND_OI_FAILED','CORE_BELOW_FLOOR']`。funding/OI fallback 链仅含 Binance 主域名（api/fapi.binance.com 返回 HTTP 451 地区限制）+ Bybit（403），无可用兜底 → 两者同时 FETCH_FAILED → testnet 模式数据门禁 block → L5 未提交。OHLCV 靠 CoinGecko 兜底成功但 core_score 仍 < 70（testnet floor）
+- **Action:** 新增 Gate.io 公开 API 兜底源 `GateFundingSource`（futures/usdt/funding_rate）与 `GateOpenInterestSource`（futures/usdt/contract_stats），追加进 `_perp_funding_fallback_sources` / `_perp_open_interest_fallback_sources`（futures + spot 两种 mainnet 注册路径均生效）。数据门禁从 block 恢复 allow（core_score 88）；重跑 drill 验证 **PASS**（trade 成功、dual_id=true、fills 5→6、live_alpha 4→5）
+- **Resolution:** CLOSED
+- **Follow-up:** 每日 health check 应恢复 GREEN；长期考虑将 Gate 也纳入 funding_history 的历史数据源
 
 ### INC-20260802-01
 

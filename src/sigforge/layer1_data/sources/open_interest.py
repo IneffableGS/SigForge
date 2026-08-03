@@ -4,6 +4,7 @@ import asyncio
 from typing import Any
 
 from sigforge.core.exchange.ccxt_factory import create_binance_exchange
+from sigforge.layer1_data.http_client import market_data_http_client
 from sigforge.layer1_data.models import DataKind, DataQuery
 
 
@@ -62,6 +63,34 @@ class CcxtExchangeOpenInterestSource:
         symbol = _ccxt_perp_symbol(query.symbol)
         oi = await asyncio.to_thread(self._exchange.fetch_open_interest, symbol)
         value = oi.get("openInterestAmount") or oi.get("openInterest") or 0.0
+        return {"open_interest": float(value)}
+
+
+class GateOpenInterestSource:
+    """Open interest via Gate.io public API (usable when Binance fapi returns HTTP 451)."""
+
+    source_id = "gate_open_interest"
+    data_kind = DataKind.OPEN_INTEREST
+    base_url = "https://api.gateio.ws"
+
+    def __init__(self, base_url: str | None = None) -> None:
+        if base_url is not None:
+            self.base_url = base_url.rstrip("/")
+
+    async def fetch(self, query: DataQuery) -> dict[str, float]:
+        from sigforge.layer1_data.sources.funding import _gate_futures_symbol
+
+        contract = _gate_futures_symbol(query.symbol)
+        url = f"{self.base_url}/api/v4/futures/usdt/contract_stats"
+        async with market_data_http_client(timeout=15.0) as client:
+            resp = await client.get(url, params={"contract": contract, "limit": 1})
+            resp.raise_for_status()
+            rows = resp.json()
+        if not isinstance(rows, list) or not rows:
+            raise RuntimeError(f"gate open interest empty for {contract}")
+        value = rows[0].get("open_interest")
+        if value is None:
+            raise RuntimeError(f"gate open interest missing for {contract}")
         return {"open_interest": float(value)}
 
 

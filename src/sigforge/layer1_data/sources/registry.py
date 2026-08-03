@@ -17,12 +17,20 @@ from sigforge.layer1_data.sources.defillama import DefiLlamaSource
 from sigforge.layer1_data.sources.etf_flow import EtfFlowSource
 from sigforge.layer1_data.sources.fallback import FallbackDataSource
 from sigforge.layer1_data.sources.fred_macro import EnhancedMacroSource
-from sigforge.layer1_data.sources.funding import CcxtExchangeFundingSource, CcxtFundingSource
+from sigforge.layer1_data.sources.funding import (
+    CcxtExchangeFundingSource,
+    CcxtFundingSource,
+    GateFundingSource,
+)
 from sigforge.layer1_data.sources.news import ArchivingNewsSource, RssNewsSource, StaticNewsSource
 from sigforge.layer1_data.sources.onchain import build_free_onchain_stack
 from sigforge.layer1_data.sources.ohlcv import CcxtExchangeOHLCVSource, CcxtOHLCVSource
 from sigforge.layer1_data.sources.coingecko import CoinGeckoOHLCVSource
-from sigforge.layer1_data.sources.open_interest import CcxtExchangeOpenInterestSource, CcxtOpenInterestSource
+from sigforge.layer1_data.sources.open_interest import (
+    CcxtExchangeOpenInterestSource,
+    CcxtOpenInterestSource,
+    GateOpenInterestSource,
+)
 from sigforge.layer1_data.sources.public_binance import (
     PublicBinanceFuturesAggTradesSource,
     PublicBinanceFuturesMarkSource,
@@ -268,6 +276,7 @@ def _perp_funding_fallback_sources() -> list:
         PublicBinanceFuturesMarkSource(),
         _mainnet_ccxt_funding(),
         CcxtExchangeFundingSource("bybit", market_type="linear"),
+        GateFundingSource(),
     ]
 
 
@@ -276,6 +285,7 @@ def _perp_open_interest_fallback_sources() -> list:
         PublicBinanceOpenInterestSource(),
         CcxtExchangeOpenInterestSource("bybit", market_type="linear"),
         CcxtExchangeOpenInterestSource("binance", market_type="future"),
+        GateOpenInterestSource(),
     ]
 
 
