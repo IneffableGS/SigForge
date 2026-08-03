@@ -128,37 +128,3 @@ class MeanReversionAgent:
             thesis="均值回归：无明显极端偏离",
             evidence=["价格处于布林带中部"],
         )
-
-
-class SchoolMacroAgent:
-    """Trading-school macro view (BTC dominance); distinct from funding-rate MacroAgent."""
-
-    agent_id = "school_macro"
-
-    def analyze(self, snapshot: MarketSnapshot) -> AnalystReport:
-        macro = snapshot.macro or {}
-        onchain = snapshot.onchain or {}
-        btc_dominance = onchain.get("btc_dominance_pct") or macro.get("btc_dominance_pct")
-        if btc_dominance is None:
-            return AnalystReport(
-                agent_id=self.agent_id,
-                bias="neutral",
-                confidence=0.35,
-                thesis="宏观流派：BTC 主导地位数据不可用",
-                evidence=["等待链上/宏观数据源"],
-            )
-
-        dominance = float(btc_dominance)
-        if snapshot.symbol.startswith("BTC"):
-            bias = "long" if dominance > 55 else "neutral"
-        else:
-            bias = "long" if dominance < 50 else "neutral"
-
-        return AnalystReport(
-            agent_id=self.agent_id,
-            bias=bias,
-            confidence=0.5,
-            thesis=f"宏观流派：BTC 主导地位 {dominance:.1f}%",
-            evidence=[f"BTC dominance = {dominance:.1f}%"],
-            metadata={"btc_dominance": dominance},
-        )

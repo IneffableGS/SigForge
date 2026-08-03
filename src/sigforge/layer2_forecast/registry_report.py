@@ -1,14 +1,11 @@
 from __future__ import annotations
 
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import Any
 
 from sigforge.core.config.settings import ForecastSettings, ProviderEnvSettings, SigForgeSettings, load_provider_env_settings
 from sigforge.layer1_data.models import MarketSnapshot, OHLCVBar
 from sigforge.layer2_forecast.engine import ForecastEngine
-
-if TYPE_CHECKING:
-    from sigforge.application.factory import SigForgeApp
 
 
 def _ml_artifact_paths(artifact_dir: Path) -> list[Path]:
@@ -186,22 +183,3 @@ async def build_model_health_runtime(engine: ForecastEngine) -> dict[str, Any]:
         "fallback_models": fallback_models,
         "ok": not fallback_models,
     }
-
-
-async def build_model_health_report(
-    app: SigForgeApp,
-    *,
-    include_runtime: bool = False,
-) -> dict[str, Any]:
-    """Aggregate registry (+ optional runtime probe) for doctor / API."""
-    registry = forecast_registry_status(app.settings.forecast, app.forecast_engine)
-    result: dict[str, Any] = {
-        "registry": registry,
-        "ok": not registry["missing"],
-    }
-    if include_runtime:
-        runtime_block = await build_model_health_runtime(app.forecast_engine)
-        result["runtime"] = runtime_block["runtime"]
-        result["fallback_models"] = runtime_block["fallback_models"]
-        result["ok"] = result["ok"] and runtime_block["ok"]
-    return result

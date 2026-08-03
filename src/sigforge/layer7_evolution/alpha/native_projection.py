@@ -6,7 +6,6 @@ import json
 import sqlite3
 
 from sigforge.contracts.execution import OrderResult
-from sigforge.contracts.intent import TradeIntent
 from sigforge.contracts.trading_context import TradingContext, TradingMode
 from sigforge.layer7_evolution.ledger import EvaluationLedger
 from sigforge.layer7_evolution.schema import TradeOutcome
@@ -94,34 +93,3 @@ def project_native_outcome_to_live_alpha(
         payload=payload,
     )
     return True
-
-
-def project_native_fill_to_live_alpha(
-    ledger: EvaluationLedger,
-    *,
-    trace_id: str,
-    symbol: str,
-    fill_id: str,
-    intent: TradeIntent,
-    order: OrderResult,
-    trading_context: TradingContext | None,
-    mode: str,
-    regime: str = "",
-    regime_probability: dict[str, float] | None = None,
-) -> bool:
-    """Build Outcome from fill, then project to live_alpha (OMS.record_fill → Outcome → Ledger)."""
-    from sigforge.application.outcome import build_outcome
-
-    outcome = build_outcome(
-        trace_id, intent, order, regime=regime, regime_probability=regime_probability
-    )
-    return project_native_outcome_to_live_alpha(
-        ledger,
-        outcome,
-        fill_id=fill_id,
-        order=order,
-        trading_context=trading_context,
-        mode=mode,
-        regime=regime,
-        regime_probability=regime_probability,
-    )

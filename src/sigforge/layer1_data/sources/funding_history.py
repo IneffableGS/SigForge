@@ -153,33 +153,6 @@ async def fetch_open_interest_history_with_source(
             ) from binance_err
 
 
-async def fetch_funding_history(
-    symbol: str,
-    *,
-    limit: int = 500,
-    base_url: str = FAPI_BASE,
-) -> list[tuple[int, float]]:
-    """Funding history (Binance preferred, Gate.io fallback). Provenance available via *_with_source."""
-    series, _ = await fetch_funding_history_with_source(
-        symbol, limit=limit, base_url=base_url
-    )
-    return series
-
-
-async def fetch_open_interest_history(
-    symbol: str,
-    *,
-    period: str = "1h",
-    limit: int = 500,
-    base_url: str = FAPI_BASE,
-) -> list[tuple[int, float]]:
-    """OI history (Binance preferred, Gate.io fallback). Provenance available via *_with_source."""
-    series, _ = await fetch_open_interest_history_with_source(
-        symbol, period=period, limit=limit, base_url=base_url
-    )
-    return series
-
-
 _OI_PERIOD_MAP = {
     "1m": "5m",
     "3m": "5m",

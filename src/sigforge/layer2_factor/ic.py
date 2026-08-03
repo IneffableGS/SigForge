@@ -101,32 +101,3 @@ def compute_ic_from_store(
         hit_rate=hit_rate,
         sample_n=len(ics),
     )
-
-
-def compute_ic_from_panel_history(
-    panel_history: list[dict[str, dict[str, float]]],
-    forward_history: list[dict[str, float]],
-    *,
-    factor_id: str,
-    horizon: str,
-    window_days: int,
-) -> FactorICResult:
-    ics: list[float] = []
-    for panel, forward in zip(panel_history, forward_history):
-        ic = cross_sectional_ic_at_ts(panel, forward, factor_id)
-        if ic is not None:
-            ics.append(ic)
-    if not ics:
-        return FactorICResult(factor_id=factor_id, horizon=horizon, window_days=window_days, sample_n=0)
-    mean_ic = sum(ics) / len(ics)
-    ic_ir = information_ratio(ics)
-    hit_rate = sum(1 for x in ics if x > 0) / len(ics)
-    return FactorICResult(
-        factor_id=factor_id,
-        horizon=horizon,
-        window_days=window_days,
-        ic_mean=mean_ic,
-        ic_ir=ic_ir,
-        hit_rate=hit_rate,
-        sample_n=len(ics),
-    )

@@ -43,10 +43,6 @@ class LivePreflightReport:
         return out
 
 
-def _symbol_slug(symbol: str) -> str:
-    return symbol.split(":", 1)[0].replace("/", "_").lower()
-
-
 def ml_artifact_ready(settings, symbol: str, *, horizons: list[int] | None = None) -> PreflightCheck:
     art_dir = Path(settings.forecast.prediction.artifact_dir)
     base = symbol.split(":", 1)[0]

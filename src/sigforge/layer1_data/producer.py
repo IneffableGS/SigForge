@@ -1,17 +1,9 @@
 from __future__ import annotations
 
-from typing import Any, Protocol, runtime_checkable
+from typing import Any
 
-from sigforge.layer1_data.models import DataKind
 from sigforge.layer1_data.sources.base import DataSource
 from sigforge.layer1_data.topics import parse_topic, topic_to_query
-
-
-@runtime_checkable
-class Producer(Protocol):
-    data_kind: DataKind
-
-    async def refresh(self, topics: list[str]) -> dict[str, Any]: ...
 
 
 class SourceProducer:

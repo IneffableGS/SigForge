@@ -128,12 +128,6 @@ class PublicBinanceFuturesMarkSource:
         }
 
 
-class PublicBinanceFundingSource(PublicBinanceFuturesMarkSource):
-    """Alias for backward compatibility."""
-
-    source_id = "binance_public_funding"
-
-
 class PublicBinanceOpenInterestSource:
     source_id = "binance_futures_open_interest"
     data_kind = DataKind.OPEN_INTEREST

@@ -72,37 +72,6 @@ class TechnicalAgent:
         )
 
 
-class FundamentalAgent:
-    agent_id = "fundamental"
-
-    def analyze(self, snapshot: MarketSnapshot, research: Research | None = None) -> AnalystReport:
-        ohlcv = ohlcv_bars_to_dicts(snapshot.ohlcv)
-        if len(ohlcv) < 30:
-            return AnalystReport(
-                agent_id=self.agent_id,
-                bias="neutral",
-                confidence=0.3,
-                thesis=f"{snapshot.symbol} 基本面数据不足",
-                evidence=["OHLCV 样本不足"],
-            )
-        closes = [bar["close"] for bar in ohlcv[-30:]]
-        momentum = (closes[-1] - closes[0]) / closes[0]
-        if momentum > 0.05:
-            bias, confidence = "long", min(0.55 + momentum, 0.85)
-        elif momentum < -0.05:
-            bias, confidence = "short", min(0.55 + abs(momentum), 0.85)
-        else:
-            bias, confidence = "neutral", 0.45
-        return AnalystReport(
-            agent_id=self.agent_id,
-            bias=bias,
-            confidence=confidence,
-            thesis=f"{snapshot.symbol} 30 日动量 {momentum:.2%}",
-            evidence=[f"momentum_30d={momentum:.2%}"],
-            metadata={"momentum_30d": momentum},
-        )
-
-
 class SentimentAgent:
     agent_id = "sentiment"
 

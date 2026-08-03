@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import asyncio
 from typing import Any, Literal
 
 from sigforge.core.config.settings import EnvSettings, SigForgeSettings, load_env_settings, load_sigforge_settings
@@ -43,10 +42,6 @@ async def probe_testnet_connectivity(
         "fear_greed_index": snapshot.fear_greed_index,
         "testnet": settings.testnet and env.testnet,
     }
-
-
-def probe_testnet_sync(**kwargs) -> dict[str, Any]:
-    return asyncio.run(probe_testnet_connectivity(**kwargs))
 
 
 async def probe_mainnet_market_data(

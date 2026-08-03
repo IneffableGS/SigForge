@@ -126,30 +126,3 @@ async def build_benchmark_summary(
         benchmark_return_bps=benchmark_bps,
         excess_alpha_bps=excess,
     )
-
-
-def enrich_live_alpha_benchmark_bps(
-    ledger: EvaluationLedger,
-    *,
-    benchmark_bps: float,
-) -> int:
-    """Backfill benchmark_bps on live_alpha rows missing it; returns updated count."""
-    updated = 0
-    with sqlite3.connect(ledger.db_path) as conn:
-        rows = conn.execute(
-            "SELECT id, payload FROM evaluation_entries WHERE kind = 'live_alpha'",
-        ).fetchall()
-        for row_id, payload_json in rows:
-            payload = json.loads(payload_json)
-            if payload.get("benchmark_bps") is not None:
-                continue
-            payload["benchmark_bps"] = benchmark_bps
-            alpha = float(payload.get("alpha_bps", 0.0))
-            payload["excess_alpha_bps"] = alpha - benchmark_bps
-            conn.execute(
-                "UPDATE evaluation_entries SET payload = ? WHERE id = ?",
-                (json.dumps(payload, ensure_ascii=False), row_id),
-            )
-            updated += 1
-        conn.commit()
-    return updated

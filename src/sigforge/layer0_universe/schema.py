@@ -3,13 +3,6 @@ from __future__ import annotations
 from pydantic import BaseModel, Field
 
 
-class UniverseSymbolInfo(BaseModel):
-    symbol: str
-    volume_24h_usdt: float | None = None
-    last_price: float | None = None
-    percentage_24h: float | None = None
-
-
 class UniverseStats(BaseModel):
     exchange: str
     market_type: str

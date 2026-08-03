@@ -1,4 +1,4 @@
-﻿from __future__ import annotations
+from __future__ import annotations
 
 import json
 import sqlite3
@@ -118,22 +118,6 @@ def sample_progress_to_dict(progress: LiveSampleProgress) -> dict:
         "soak_ready": progress.soak_ready,
         "message": progress.message,
     }
-
-
-def render_sample_progress_text(progress: LiveSampleProgress) -> str:
-    lines = [
-        "Live Sample Progress",
-        f"  samples={progress.live_count}/{progress.min_samples}  remaining={progress.remaining}",
-        f"  valid_ratio={progress.valid_ratio:.2f}  total={progress.total_count}",
-        f"  progress={progress.progress_pct:.0f}%  gate_ready={progress.gate_ready}",
-    ]
-    if progress.soak_days is not None:
-        lines.append(
-            f"  soak={progress.soak_days:.1f}/{progress.soak_days_target}d  soak_ready={progress.soak_ready}"
-        )
-    if progress.message:
-        lines.append(f"  note={progress.message}")
-    return "\n".join(lines)
 
 
 def render_sample_progress_feishu(progress: LiveSampleProgress) -> str:

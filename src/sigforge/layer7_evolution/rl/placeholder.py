@@ -1,12 +1,6 @@
 from __future__ import annotations
 
 import sqlite3
-from typing import Protocol, runtime_checkable
-
-
-@runtime_checkable
-class RLTrainer(Protocol):
-    async def train(self, dataset_path: str) -> dict: ...
 
 
 class RuleBasedPositionSizer:

@@ -49,11 +49,3 @@ Headlines:
             return max(min(signal, 1.0), -1.0)
         except Exception:
             return None
-
-
-async def enrich_snapshot_news_signal(snapshot: MarketSnapshot) -> None:
-    """Write blended LLM news signal into snapshot.metadata for L2 feature builder."""
-    scorer = NewsLLMScorer()
-    llm_signal = await scorer.score(snapshot)
-    if llm_signal is not None:
-        snapshot.metadata["llm_news_signal"] = llm_signal

@@ -1,4 +1,4 @@
-﻿from __future__ import annotations
+from __future__ import annotations
 
 import argparse
 import asyncio
@@ -437,7 +437,6 @@ def cmd_live_preflight(args) -> int:
     return 0 if report.ok else 1
 
 
-
 def cmd_live_gate(args) -> int:
     import json
     from datetime import datetime, timezone
@@ -840,17 +839,6 @@ def cmd_offline_sizing_train(args) -> int:
         if policy.message:
             print(f"  {policy.message}")
     return 0 if policy.sample_n >= evo.offline_sizing_min_samples else 1
-
-
-def memory_embedding_warning(app) -> str | None:
-    mode = getattr(app.memory, "_embedding_mode", "")
-    if mode in {"disabled", "fake_no_key", "fake_no_local", "fake"}:
-        return (
-            "L6 memory 未启用语义检索：运行 `pip install -e \".[memory]\"`，"
-            "配置 OPENAI_API_KEY 或 embedding_backend: local，"
-            "再执行 `sig-forge admin doctor --model-health-embedding` 验证"
-        )
-    return None
 
 
 def print_secrets_block(secrets_report: dict) -> None:
@@ -1395,6 +1383,3 @@ def cmd_santiment_sync(args) -> int:
         n_ok, n_fail = len(payload["ok"]), len(payload["fail"])
         print(f"summary ok={n_ok} fail={n_fail}")
     return 0 if not payload["fail"] else 1
-
-
-

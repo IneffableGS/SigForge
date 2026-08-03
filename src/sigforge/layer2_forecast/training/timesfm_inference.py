@@ -169,11 +169,3 @@ def timesfm_to_direction_prob(forecast_return: float, volatility: float) -> floa
     scale = max(volatility, 0.005) * 4
     logit = forecast_return / scale
     return max(min(0.5 + math.tanh(logit) * 0.45, 0.95), 0.05)
-
-
-def reset_timesfm_runtime_for_tests() -> None:
-    """Test helper to clear cached model."""
-    global _RUNTIME, _LOAD_ERROR, _LOAD_ATTEMPTED
-    _RUNTIME = None
-    _LOAD_ERROR = None
-    _LOAD_ATTEMPTED = False

@@ -21,15 +21,6 @@ def integrations_secrets(config_dir: str | Path = DEFAULT_CONFIG_DIR) -> list[di
     return list(reg.get("secrets") or [])
 
 
-def integrations_paths(config_dir: str | Path = DEFAULT_CONFIG_DIR) -> dict[str, Any]:
-    reg = load_integrations_registry(config_dir)
-    return dict(reg.get("paths") or {})
-
-
 def integrations_public_services(config_dir: str | Path = DEFAULT_CONFIG_DIR) -> list[dict[str, Any]]:
     reg = load_integrations_registry(config_dir)
     return list(reg.get("public_services") or [])
-
-
-def clear_integrations_cache() -> None:
-    load_integrations_registry.cache_clear()
