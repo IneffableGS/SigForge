@@ -76,6 +76,34 @@ def test_drill_fail_minus_20():
     assert result["human_action"] == "ACTION REQUIRED"
 
 
+def test_drill_latest_pass_overrides_historical_fail():
+    result = compute_health_score(
+        **_base(
+            drill_results=[
+                {"verdict": "FAIL", "soak_day": 3, "ts": "2026-07-25T04:11:02"},
+                {"verdict": "PASS", "soak_day": 12, "ts": "2026-08-03T02:43:17"},
+            ]
+        )
+    )
+    assert result["deductions"]["restart_drill_fail"] == 0
+    assert result["score"] == 100
+    assert result["status"] == "GREEN"
+    assert result["human_action"] == "NO"
+
+
+def test_drill_latest_fail_still_deducts():
+    result = compute_health_score(
+        **_base(
+            drill_results=[
+                {"verdict": "PASS", "soak_day": 7, "ts": "2026-07-29T02:00:00"},
+                {"verdict": "FAIL", "soak_day": 12, "ts": "2026-08-03T01:49:13"},
+            ]
+        )
+    )
+    assert result["deductions"]["restart_drill_fail"] == -20
+    assert result["status"] == "YELLOW"
+
+
 def test_emergency_minus_30():
     result = compute_health_score(**_base(emergency_status="TRIGGERED"))
     assert result["deductions"]["emergency"] == -30

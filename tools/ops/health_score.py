@@ -147,7 +147,14 @@ def compute_health_score(
     recovery_ok = str(recovery_verdict).upper() == "PASS" and not opens_blocked
     emergency_ok = str(emergency_status).upper() in {"CLEAR", "UNKNOWN"}
     runtime_ok = bool(database_ok) and bool(eval_db_ok)
-    drill_fail = any(str(d.get("verdict", "")).upper() == "FAIL" for d in drills)
+    # Drill reflects the *latest* restart-drill outcome, not any historical failure:
+    # a failed drill that has since been re-run to PASS must not keep deducting.
+    ordered = sorted(
+        drills,
+        key=lambda d: (str(d.get("ts") or ""), str(d.get("name") or "")),
+    )
+    latest_drill = ordered[-1] if ordered else {}
+    drill_fail = str(latest_drill.get("verdict", "")).upper() == "FAIL"
     n_inc = max(0, int(incidents_new or 0))
     incident_penalty = min(PENALTY_INCIDENT_CAP, n_inc * PENALTY_INCIDENT_EACH)
 
@@ -220,8 +227,11 @@ def load_drill_results(drill_dir: Path | None = None) -> list[dict[str, Any]]:
                 "path": str(p),
                 "verdict": data.get("verdict"),
                 "soak_day": data.get("soak_day"),
+                "ts": data.get("ts"),
             }
         )
+    # Oldest first (filename day-prefix sorting is not chronological across day numbers).
+    out.sort(key=lambda d: (str(d.get("ts") or ""), d["name"]))
     return out
 
 
