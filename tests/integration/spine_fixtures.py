@@ -21,6 +21,7 @@ from sigforge.persistence.decision_ledger_projector import DecisionLedgerProject
 from sigforge.persistence.event_store import SQLiteEventStore
 from sigforge.persistence.repository import Repository
 
+from tests.conftest import make_paper_trading_context
 from tests.integration.flags import (
     FLAGS_OFF,
     PAPER_SPINE_ON,
@@ -107,6 +108,7 @@ def make_pipeline(
         make_limits(),
         audit_dir=tmp_path / "audit",
         ledger_projector=projector,
+        trading_context=make_paper_trading_context(),
         **exec_flags.as_pipeline_kwargs(),
     )
     return pipe, ex, repo

@@ -59,6 +59,8 @@ def _freqtrade_pipeline(tmp_path):
 
 
 def _paper_pipeline(tmp_path):
+    from tests.conftest import make_paper_trading_context
+
     ex = FakeExchange(balance=Decimal("300"), prices={"BTC/USDT": Decimal("100")})
     repo = Repository(tmp_path / "paper.db")
     bridge = SignalBridge(tmp_path / "paper_signals.db")
@@ -69,6 +71,7 @@ def _paper_pipeline(tmp_path):
         audit_dir=tmp_path / "audit",
         execution_backend="paper",
         signal_bridge=bridge,
+        trading_context=make_paper_trading_context(),
     )
     return pipe, ex, repo, bridge
 
@@ -82,7 +85,7 @@ def test_pipeline_freqtrade_queues_bridge_without_oms_execute(tmp_path, monkeypa
     monkeypatch.setattr(pipe.oms, "execute_intent", _boom)
     monkeypatch.setattr(
         "sigforge.layer5_execution.pipeline.requires_approval",
-        lambda _intent_type: False,
+        lambda _intent_type, **kwargs: False,
     )
 
     result = pipe.propose(_intent(), trace_id="tr-bridge-1")
@@ -128,11 +131,11 @@ def test_pipeline_paper_records_bridge_fill_after_oms_execute(tmp_path, monkeypa
     pipe, _ex, repo, bridge = _paper_pipeline(tmp_path)
     monkeypatch.setattr(
         "sigforge.layer5_execution.pipeline.requires_approval",
-        lambda _intent_type: False,
+        lambda _intent_type, **kwargs: False,
     )
     monkeypatch.setattr(
         "sigforge.layer5_execution.oms.requires_approval",
-        lambda _intent_type: False,
+        lambda _intent_type, **kwargs: False,
     )
 
     result = pipe.propose(_intent(), trace_id="tr-paper-1")
@@ -164,11 +167,11 @@ def test_pipeline_paper_auto_ingests_bridge_fill_when_ledger_attached(tmp_path, 
     pipe.evaluation_ledger = ledger
     monkeypatch.setattr(
         "sigforge.layer5_execution.pipeline.requires_approval",
-        lambda _intent_type: False,
+        lambda _intent_type, **kwargs: False,
     )
     monkeypatch.setattr(
         "sigforge.layer5_execution.oms.requires_approval",
-        lambda _intent_type: False,
+        lambda _intent_type, **kwargs: False,
     )
 
     result = pipe.propose(_intent(), trace_id="tr-paper-ledger")

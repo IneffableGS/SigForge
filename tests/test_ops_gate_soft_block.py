@@ -52,7 +52,7 @@ def test_soft_block_rejects_testnet_open_when_no_go():
         mode="testnet",
         intent_type=IntentType.OPEN_LONG,
         result=_no_go(),
-        settings=OpsGateSettings(),
+        settings=OpsGateSettings(soft_block_modes=["testnet", "live"]),
     )
 
     assert blocked is True
@@ -65,7 +65,9 @@ def test_soft_block_force_open_allows_no_go_open():
         mode="testnet",
         intent_type=IntentType.OPEN_LONG,
         result=_no_go(),
-        settings=OpsGateSettings(force_open=True),
+        settings=OpsGateSettings(
+            soft_block_modes=["testnet", "live"], force_open=True
+        ),
     )
 
     assert blocked is False
@@ -121,6 +123,7 @@ async def test_publish_trade_intent_soft_blocks_testnet_open(monkeypatch, tmp_pa
         bus=bus,
         mode="testnet",
         settings=settings,
+        pipeline=None,
         evaluation_ledger=ledger,
     )
     monkeypatch.setattr(

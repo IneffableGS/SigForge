@@ -139,3 +139,60 @@ def test_native_alpha_projection_idempotent_by_fill_id(tmp_path) -> None:
     pipe._record_fill(intent, order, None, trace_id="trace-1")
 
     assert ledger.count("live_alpha") == 1
+
+
+def test_native_alpha_projection_writes_regime_probability(tmp_path) -> None:
+    from sigforge.layer7_evolution.alpha.native_projection import (
+        project_native_outcome_to_live_alpha,
+    )
+    from sigforge.application.outcome import build_outcome
+
+    ledger = EvaluationLedger(tmp_path / "eval.db")
+    intent = _intent()
+    order = _success_order()
+    outcome = build_outcome(
+        "trace-rp",
+        intent,
+        order,
+        regime="trending",
+        regime_probability={"trending": 0.7, "ranging": 0.3},
+    )
+    ok = project_native_outcome_to_live_alpha(
+        ledger,
+        outcome,
+        fill_id="fill-rp-1",
+        order=order,
+        trading_context=_testnet_context(),
+        mode="testnet",
+        regime="trending",
+        regime_probability=outcome.regime_probability,
+    )
+    assert ok is True
+    rows = [r for r in ledger.by_trace("trace-rp") if r["kind"] == "live_alpha"]
+    assert len(rows) == 1
+    assert rows[0]["payload"]["regime_probability"] == {"trending": 0.7, "ranging": 0.3}
+
+
+def test_native_alpha_projection_regime_probability_defaults_none(tmp_path) -> None:
+    from sigforge.layer7_evolution.alpha.native_projection import (
+        project_native_outcome_to_live_alpha,
+    )
+    from sigforge.application.outcome import build_outcome
+
+    ledger = EvaluationLedger(tmp_path / "eval.db")
+    intent = _intent()
+    order = _success_order()
+    outcome = build_outcome("trace-norp", intent, order, regime="ranging")
+    ok = project_native_outcome_to_live_alpha(
+        ledger,
+        outcome,
+        fill_id="fill-norp-1",
+        order=order,
+        trading_context=_testnet_context(),
+        mode="testnet",
+        regime="ranging",
+    )
+    assert ok is True
+    rows = [r for r in ledger.by_trace("trace-norp") if r["kind"] == "live_alpha"]
+    assert len(rows) == 1
+    assert rows[0]["payload"].get("regime_probability") is None

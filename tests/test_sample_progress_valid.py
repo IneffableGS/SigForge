@@ -41,6 +41,7 @@ def _insert_row(
     oms_fill: bool = True,
     fee_usdt: float = 0.0,
     created_at: str | None = None,
+    excess_alpha_bps: float | None = None,
 ) -> None:
     """Insert a live_alpha row directly into the ledger DB."""
     import json
@@ -52,12 +53,37 @@ def _insert_row(
         "outcome_id": f"outcome-{fill_id}",
         "success": True,
     }
+    if excess_alpha_bps is not None:
+        payload["excess_alpha_bps"] = excess_alpha_bps
     ts = created_at or datetime.now(timezone.utc).isoformat()
     with sqlite3.connect(ledger.db_path) as conn:
         conn.execute(
             "INSERT INTO evaluation_entries (trace_id, symbol, kind, regime, payload, created_at)"
             " VALUES (?, ?, ?, ?, ?, ?)",
             (fill_id, "BTC/USDT", "live_alpha", "", json.dumps(payload), ts),
+        )
+
+
+def _insert_gap_row(
+    ledger: EvaluationLedger,
+    *,
+    fill_id: str,
+    gap_bps: float,
+    created_at: str | None = None,
+) -> None:
+    """Insert an execution_gap row so gap_p50 resolves to pass."""
+    import json
+    payload = {
+        "gap_bps": gap_bps,
+        "fill_price": 100.0,
+        "expected_price": 100.0,
+    }
+    ts = created_at or datetime.now(timezone.utc).isoformat()
+    with sqlite3.connect(ledger.db_path) as conn:
+        conn.execute(
+            "INSERT INTO evaluation_entries (trace_id, symbol, kind, regime, payload, created_at)"
+            " VALUES (?, ?, ?, ?, ?, ?)",
+            (fill_id, "BTC/USDT", "execution_gap", "", json.dumps(payload), ts),
         )
 
 
@@ -170,10 +196,15 @@ def test_ops_gate_ratio_warning_does_not_cause_no_go(tmp_path):
 
     # 9 valid, 1 invalid => ratio=0.9 < 0.95, but valid >= min_samples
     for i in range(9):
-        _insert_row(ledger, fill_id=f"v{i}")
+        _insert_row(ledger, fill_id=f"v{i}", excess_alpha_bps=4.0)
     _insert_row(ledger, fill_id="bad1", oms_fill=False)
+    # Include execution_gap rows so gap_p50 resolves to pass (not inconclusive)
+    _insert_gap_row(ledger, fill_id="g1", gap_bps=2.0)
+    _insert_gap_row(ledger, fill_id="g2", gap_bps=-1.0)
 
-    result = evaluate_ops_gate(ledger, settings)
+    # require_ft_health=False + decay_ok=True so the only non-pass is the ratio warning
+    settings.ops_gate.require_ft_health = False
+    result = evaluate_ops_gate(ledger, settings, decay_ok=True)
 
     # Warning check present
     ratio_checks = [c for c in result.checks if "ratio" in c.key.lower() or "valid_ratio" in c.key.lower()]

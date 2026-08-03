@@ -78,11 +78,17 @@ def _pipeline(
     trading_context: TradingContext | None = None,
     max_age_ms: int = 5000,
 ) -> tuple[ExecutionPipeline, FakeExchange]:
+    from tests.conftest import seed_execution_truth_ok, seed_safety_normal
+
     ex = FakeExchange(
         balance=Decimal("300"),
         prices={"BTC/USDT": Decimal("100")},
     )
     repo = Repository(tmp_path / "qf.db")
+    # Testnet is a hard Safety Gate mode — persist Truth + Safety NORMAL so the
+    # open-permission gate allows the exercise (test focus is quote binding).
+    seed_execution_truth_ok(repo)
+    seed_safety_normal(repo)
     pipe = ExecutionPipeline(
         ex,
         repo,

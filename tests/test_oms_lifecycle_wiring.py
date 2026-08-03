@@ -46,7 +46,11 @@ def _intent(intent_id: str = "intent-1") -> TradeIntent:
 
 
 def test_execute_intent_lifecycle_writes_oms_orders_with_dual_ids(tmp_path: Path) -> None:
+    from tests.conftest import seed_execution_truth_ok, seed_safety_normal
+
     repo = Repository(tmp_path / "sigforge.db")
+    seed_execution_truth_ok(repo)
+    seed_safety_normal(repo)
     exchange = FakeExchange(prices={"BTC/USDT": Decimal("100")})
     oms = OrderManagementSystem(
         exchange,
@@ -92,7 +96,11 @@ def test_execute_intent_lifecycle_writes_oms_orders_with_dual_ids(tmp_path: Path
 
 
 def test_lifecycle_flag_off_does_not_write_oms_orders(tmp_path: Path) -> None:
+    from tests.conftest import seed_execution_truth_ok, seed_safety_normal
+
     repo = Repository(tmp_path / "sigforge.db")
+    seed_execution_truth_ok(repo)
+    seed_safety_normal(repo)
     exchange = FakeExchange(prices={"BTC/USDT": Decimal("100")})
     oms = OrderManagementSystem(
         exchange,

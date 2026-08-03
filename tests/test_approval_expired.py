@@ -25,8 +25,21 @@ def _pipeline(
     policy_spine_v1: bool = True,
     use_order_command: bool = True,
 ) -> tuple[ExecutionPipeline, FakeExchange, Repository]:
+    from tests.conftest import (
+        make_paper_trading_context,
+        seed_execution_truth_ok,
+        seed_safety_normal,
+    )
+
     ex = FakeExchange(balance=Decimal("300"), prices={"BTC/USDT": Decimal("100")})
     repo = Repository(tmp_path / "appr.db")
+    trading_context = None
+    if mode in {"testnet", "live"}:
+        # Fail-closed Safety Gate requires persisted Truth + Safety NORMAL.
+        seed_execution_truth_ok(repo)
+        seed_safety_normal(repo)
+    else:
+        trading_context = make_paper_trading_context()
     pipe = ExecutionPipeline(
         ex,
         repo,
@@ -37,6 +50,7 @@ def _pipeline(
         oms_truth_strict=True,
         approval_expired_v0=approval_expired_v0,
         mode=mode,
+        trading_context=trading_context,
     )
     return pipe, ex, repo
 

@@ -29,7 +29,15 @@ def _append_live_alpha(
         trace_id=trace_id,
         symbol="BTC/USDT",
         kind="live_alpha",
-        payload={"alpha_bps": 10.0, "excess_alpha_bps": excess_alpha_bps},
+        payload={
+            "alpha_bps": 10.0,
+            "excess_alpha_bps": excess_alpha_bps,
+            # B3 sample-quality hard requirements (fill-loop closure markers)
+            "fill_id": f"{trace_id}-fill",
+            "oms_fill": True,
+            "fee_usdt": 0.0,
+            "mode": "testnet",
+        },
         regime="trending",
     )
     _set_created_at(ledger, trace_id, created_at)

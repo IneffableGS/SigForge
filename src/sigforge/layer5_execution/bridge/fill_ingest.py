@@ -87,6 +87,9 @@ class FillIngestService:
         pnl_usdt, pnl_pct = self._compute_pnl(fill, intent)
         alpha_bps = self._alpha_bps(fill, intent, pnl_pct)
         meta = intent.get("metadata") or {}
+        regime_probability = meta.get("regime_probability")
+        if not isinstance(regime_probability, dict):
+            regime_probability = None
         live_payload = {
             "alpha_bps": alpha_bps,
             "benchmark_bps": self._benchmark_bps_at_fill(meta, fill),
@@ -100,6 +103,7 @@ class FillIngestService:
             "expected_edge_bps": intent.get("expected_edge_bps"),
             "side": intent.get("side"),
             "agent_votes": meta.get("agent_votes") or {},
+            "regime_probability": regime_probability,
         }
         if pnl_usdt is not None:
             live_payload["pnl_usdt"] = float(pnl_usdt)
@@ -145,6 +149,7 @@ class FillIngestService:
             pnl_pct=pnl_pct,
             agent_votes=meta.get("agent_votes") or {},
             regime=str(intent.get("regime") or ""),
+            regime_probability=regime_probability,
             message=f"fill ingested engine={fill['engine']}",
         )
         return (

@@ -13,7 +13,15 @@ from sigforge.layer7_evolution.alpha.ops_gate import OpsCheck, OpsGateResult
 def _fake_app():
     return SimpleNamespace(
         evaluation_ledger=object(),
-        settings=SimpleNamespace(alpha=object()),
+        pipeline=None,
+        settings=SimpleNamespace(
+            alpha=object(),
+            execution=SimpleNamespace(
+                capital_thin_limits_v0=False,
+                ops_gate_phases_v0=False,
+            ),
+            capital_thin_limits=SimpleNamespace(live_capital_max_usdt=1000.0),
+        ),
     )
 
 

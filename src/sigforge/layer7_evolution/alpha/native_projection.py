@@ -39,8 +39,15 @@ def project_native_outcome_to_live_alpha(
     trading_context: TradingContext | None,
     mode: str,
     regime: str = "",
+    regime_probability: dict[str, float] | None = None,
 ) -> bool:
-    """Outcome → EvaluationLedger projection for Native promotion samples."""
+    """Outcome → EvaluationLedger projection for Native promotion samples.
+
+    ``regime_probability`` is written into the ledger payload so offline
+    probabilistic optimization can rebuild the full regime distribution.
+    It falls back to the value already carried by the TradeOutcome when the
+    caller did not pass it explicitly.
+    """
     effective_mode = mode
     venue = "unknown"
     if trading_context is not None:
@@ -55,6 +62,8 @@ def project_native_outcome_to_live_alpha(
         return False
 
     correlation_id = outcome.trace_id
+    if regime_probability is None:
+        regime_probability = outcome.regime_probability
     payload = {
         "alpha_bps": 0.0,
         "fill_id": fill_id,
@@ -70,6 +79,7 @@ def project_native_outcome_to_live_alpha(
         "oms_fill": True,
         "side": outcome.side,
         "agent_votes": outcome.agent_votes or {},
+        "regime_probability": regime_probability,
     }
     if order.fill_price and order.amount:
         notional = float(order.fill_price) * float(order.amount)
@@ -97,11 +107,14 @@ def project_native_fill_to_live_alpha(
     trading_context: TradingContext | None,
     mode: str,
     regime: str = "",
+    regime_probability: dict[str, float] | None = None,
 ) -> bool:
     """Build Outcome from fill, then project to live_alpha (OMS.record_fill → Outcome → Ledger)."""
     from sigforge.application.outcome import build_outcome
 
-    outcome = build_outcome(trace_id, intent, order, regime=regime)
+    outcome = build_outcome(
+        trace_id, intent, order, regime=regime, regime_probability=regime_probability
+    )
     return project_native_outcome_to_live_alpha(
         ledger,
         outcome,
@@ -110,4 +123,5 @@ def project_native_fill_to_live_alpha(
         trading_context=trading_context,
         mode=mode,
         regime=regime,
+        regime_probability=regime_probability,
     )

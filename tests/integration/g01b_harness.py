@@ -49,6 +49,15 @@ def build_g01b_harness(
     settings = PAPER_SPINE_ON.to_settings()
     assert settings.event.production_event_wiring_v1 is True
     assert settings.event.ledger_projector_v1 is True
+    # Safety Gate treats pipeline without a bound TradingContext as a hard mode.
+    # Paper acceptance harness must mirror production paper binding (paper soft gate).
+    settings = settings.model_copy(
+        update={
+            "execution": settings.execution.model_copy(
+                update={"mode_runtime_v0": True}
+            )
+        }
+    )
 
     data_dir = tmp_path / "g01b0_data"
     app = build_paper_app(

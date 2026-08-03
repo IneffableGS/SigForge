@@ -164,7 +164,7 @@ def test_build_testnet_app_injects_recovery_when_flag_on(tmp_path) -> None:
     from pathlib import Path
 
     from sigforge.application.factory import build_testnet_app
-    from sigforge.core.config.settings import load_sigforge_settings
+    from sigforge.core.config.settings import EnvSettings, load_sigforge_settings
 
     settings = load_sigforge_settings(Path("config/soak_testnet"))
     settings = settings.model_copy(deep=True)
@@ -173,6 +173,7 @@ def test_build_testnet_app_injects_recovery_when_flag_on(tmp_path) -> None:
         config_dir=Path("config/soak_testnet"),
         data_dir=tmp_path,
         settings=settings,
+        env=EnvSettings(api_key="k", api_secret="s"),
     )
     pipe = app.pipeline
     assert pipe is not None
@@ -186,12 +187,17 @@ def test_build_testnet_app_no_recovery_when_flag_off(tmp_path) -> None:
     from pathlib import Path
 
     from sigforge.application.factory import build_testnet_app
-    from sigforge.core.config.settings import load_sigforge_settings
+    from sigforge.core.config.settings import EnvSettings, load_sigforge_settings
 
     settings = load_sigforge_settings(Path("config"))
     settings = settings.model_copy(deep=True)
     settings.execution = settings.execution.model_copy(update={"recovery_v0": False})
-    app = build_testnet_app(config_dir=Path("config"), data_dir=tmp_path, settings=settings)
+    app = build_testnet_app(
+        config_dir=Path("config"),
+        data_dir=tmp_path,
+        settings=settings,
+        env=EnvSettings(api_key="k", api_secret="s"),
+    )
     assert app.pipeline.position_sync is None
     assert app.pipeline.fill_recovery is None
 

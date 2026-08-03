@@ -7,11 +7,17 @@ from sigforge.layer7_evolution.alpha.sample_progress import (
 
 def _append_live(ledger, symbol: str, alpha_bps: float) -> None:
     ledger.append(
-        trace_id="t",
+        trace_id=f"t-{alpha_bps}",
         symbol=symbol,
         kind="live_alpha",
         regime="trend",
-        payload={"alpha_bps": alpha_bps},
+        payload={
+            "alpha_bps": alpha_bps,
+            "fill_id": f"fill-{alpha_bps}",
+            "oms_fill": True,
+            "fee_usdt": 0.0,
+            "mode": "testnet",
+        },
     )
 
 

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from decimal import Decimal
+
 import pytest
 
 
@@ -47,3 +49,56 @@ def _guard_local_embedding_download(request, monkeypatch):
         return False
 
     monkeypatch.setattr(emb.LocalEmbeddingClient, "_ensure_model", _skip_ensure)
+
+
+def seed_execution_truth_ok(repo) -> None:
+    """Persist an Execution Truth snapshot marked verified (Safety Gate allow)."""
+    repo.save_execution_truth_state(
+        type(
+            "R",
+            (),
+            {
+                "truth_verified": True,
+                "opens_blocked": False,
+                "recovery_state": "synced",
+                "reconciliation": type("C", (), {"passed": True, "sev1_count": 0})(),
+                "recover_count": 0,
+                "symbols_synced": (),
+                "error": None,
+            },
+        )()
+    )
+
+
+def seed_safety_normal(repo):
+    """Persist Safety NORMAL so the Trading Safety Gate does not fail-closed."""
+    from sigforge.layer5_execution.safety import SafetyStateMachine
+
+    return SafetyStateMachine(repo)
+
+
+def make_paper_trading_context(**overrides):
+    """Build a paper-mode TradingContext (gate treats paper as non-hard)."""
+    from sigforge.contracts.trading_context import (
+        CapitalLimit,
+        ExecutionBackend,
+        TradingContext,
+        TradingMode,
+    )
+    from sigforge.contracts.trading_state import TradingState
+
+    base = dict(
+        mode=TradingMode.PAPER,
+        venue="paper",
+        execution_backend=ExecutionBackend.NATIVE,
+        risk_profile="paper_default",
+        approval_policy="auto",
+        capital_limit=CapitalLimit(
+            min_usdt=Decimal("0"), max_usdt=Decimal("1000000")
+        ),
+        allow_real_order=False,
+        kill_switch=False,
+        trading_state=TradingState.NORMAL,
+    )
+    base.update(overrides)
+    return TradingContext(**base)

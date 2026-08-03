@@ -18,6 +18,9 @@ def _seed_panel(
     n_ts: int = 20,
     n_syms: int = 10,
 ) -> None:
+    import random
+
+    rng = random.Random(42)
     symbols = [f"SYM{i}/USDT" for i in range(n_syms)]
     for t in range(n_ts):
         ts = f"2026-06-{t + 1:02d}T12:00:00+00:00"
@@ -30,7 +33,10 @@ def _seed_panel(
                 "funding_rate": factor_val * 0.5,
                 "volatility_20d": float(i),
             }
-            fwd[sym] = factor_val * 0.01
+            # Add independent noise so cross-sectional rank IC varies across ts
+            # (a monotonic tilt keeps IC constant -> sample std 0 -> ic_ir=None).
+            noise = rng.uniform(-0.3, 0.3) * (0.25 + abs(factor_val) * 0.05)
+            fwd[sym] = factor_val * 0.01 + noise
         for sym, fac in panel.items():
             store.upsert_factors(ts=ts, exchange=exchange, symbol=sym, factors=fac, tier="fast")
         for sym, ret in fwd.items():

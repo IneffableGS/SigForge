@@ -34,6 +34,8 @@ def _intent(intent_type=IntentType.OPEN_LONG):
 
 
 def _pipeline(tmp_path, *, use_order_command: bool = False, live_trading: bool = False):
+    from tests.conftest import make_paper_trading_context
+
     ex = FakeExchange(balance=Decimal("300"), prices={"BTC/USDT": Decimal("100")})
     repo = Repository(tmp_path / "qf.db")
     pipe = ExecutionPipeline(
@@ -43,6 +45,7 @@ def _pipeline(tmp_path, *, use_order_command: bool = False, live_trading: bool =
         audit_dir=tmp_path / "audit",
         use_order_command=use_order_command,
         live_trading=live_trading,
+        trading_context=make_paper_trading_context(),
     )
     return pipe, ex, repo
 

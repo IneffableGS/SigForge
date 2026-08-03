@@ -134,6 +134,9 @@ def _notify_view(report: dict[str, Any]) -> dict[str, Any]:
     recovery_state = str(r.get("recovery_state") or "—")
 
     next_m = hs.get("next_milestone")
+    # Prefer report-provided milestone; only compute live when the report does
+    # not carry one (daily_check stamps health_score.next_milestone itself).
+    report_provided = bool(next_m) and "\n" not in str(next_m)
     if not next_m or "\n" in str(next_m):
         try:
             from tools.ops.health_score import next_milestone as _nm
@@ -149,16 +152,17 @@ def _notify_view(report: dict[str, Any]) -> dict[str, Any]:
     if "(" in next_m and next_m.endswith(")"):
         next_title = next_m[: next_m.rfind("(")].strip()
         next_date = next_m[next_m.rfind("(") + 1 : -1].strip()
-    try:
-        from tools.ops.health_score import DRILL_CLOCK, next_milestones
+    if not report_provided:
+        try:
+            from tools.ops.health_score import DRILL_CLOCK, next_milestones
 
-        items = next_milestones()
-        if items:
-            next_title = str(items[0].get("title") or next_title).replace("（今天）", "")
-            next_date = str(items[0].get("when") or next_date)
-    except Exception:  # noqa: BLE001
-        if next_date and " " not in next_date and next_date != "—":
-            next_date = f"{next_date} 09:45"
+            items = next_milestones()
+            if items:
+                next_title = str(items[0].get("title") or next_title).replace("（今天）", "")
+                next_date = str(items[0].get("when") or next_date)
+        except Exception:  # noqa: BLE001
+            if next_date and " " not in next_date and next_date != "—":
+                next_date = f"{next_date} 09:45"
 
     exposure = h.get("exposure_usdt")
     cap_max = h.get("capital_max_usdt")

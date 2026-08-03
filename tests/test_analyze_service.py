@@ -4,6 +4,12 @@ from decimal import Decimal
 
 from sigforge.application.factory import AnalyzeService, build_paper_app
 from sigforge.application.trade_service import TradeService
+from sigforge.core.config.settings import (
+    ExecutionSettings,
+    ForecastSettings,
+    PredictionSettings,
+    SigForgeSettings,
+)
 from sigforge.core.events.catalog import EventType
 
 
@@ -61,6 +67,13 @@ async def test_trade_service_l1_l5_paper_confirm(tmp_path):
         prices={"BTC/USDT": Decimal(str(bars[-1]["close"]))},
         with_execution=True,
         static_data=True,
+        settings=SigForgeSettings(
+            execution=ExecutionSettings(mode_runtime_v0=True),
+            # Isolate the L1->L5 chain from locally trained ml-direction artifacts
+            # (data/models/*.joblib): on strong synthetic uptrend the pretrained
+            # model can vote "down", making this assertion non-deterministic.
+            forecast=ForecastSettings(prediction=PredictionSettings(enabled=False)),
+        ),
     )
     result = await TradeService(app).trade(
         "BTC/USDT",

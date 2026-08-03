@@ -50,6 +50,8 @@ def _intent(*, size_pct: str = "0.05", intent_type=IntentType.OPEN_LONG):
 
 
 def _pipeline(tmp_path, *, policy_spine_v1: bool = False, live_trading: bool = False):
+    from tests.conftest import make_paper_trading_context
+
     ex = FakeExchange(balance=Decimal("300"), prices={"BTC/USDT": Decimal("100")})
     repo = Repository(tmp_path / "qf.db")
     pipe = ExecutionPipeline(
@@ -59,6 +61,7 @@ def _pipeline(tmp_path, *, policy_spine_v1: bool = False, live_trading: bool = F
         audit_dir=tmp_path / "audit",
         policy_spine_v1=policy_spine_v1,
         live_trading=live_trading,
+        trading_context=make_paper_trading_context(),
     )
     return pipe, ex, repo
 

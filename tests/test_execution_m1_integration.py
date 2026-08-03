@@ -18,9 +18,17 @@ def _limits():
 
 
 def test_full_paper_flow_propose_confirm_protect(tmp_path):
+    from tests.conftest import make_paper_trading_context
+
     ex = FakeExchange(balance=Decimal("300"), prices={"BTC/USDT": Decimal("100")})
     repo = Repository(tmp_path / "qf.db")
-    pipe = ExecutionPipeline(ex, repo, _limits(), audit_dir=tmp_path / "audit")
+    pipe = ExecutionPipeline(
+        ex,
+        repo,
+        _limits(),
+        audit_dir=tmp_path / "audit",
+        trading_context=make_paper_trading_context(),
+    )
 
     intent = TradeIntent(
         intent_id="i1", symbol="BTC/USDT", intent_type=IntentType.OPEN_LONG, confidence=0.8,

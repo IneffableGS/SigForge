@@ -27,6 +27,14 @@ async def test_register_ccxt_sources_fetches_snapshot():
     hub = MarketDataHub()
     env = EnvSettings(api_key="key", api_secret="secret", testnet=True)
     settings = SigForgeSettings(testnet=True)
+    # DerivativesStackSource autostarts a real Binance liquidation WS feed. Isolate
+    # this unit test from the network so it is deterministic in sandboxed/offline CI.
+    dp = settings.data_providers.model_copy(deep=True)
+    dp.derivatives_extra_enabled = False
+    dp.liquidation_feed = dp.liquidation_feed.model_copy(
+        update={"binance_ws_enabled": False, "ws_autostart": False}
+    )
+    settings = settings.model_copy(update={"data_providers": dp})
     register_ccxt_sources(hub, env, settings, spot_client=_MockSpot(), future_client=_MockFuture())
 
     snapshot = await hub.get_snapshot(SnapshotQuery(symbol="BTC/USDT"), publish=False)

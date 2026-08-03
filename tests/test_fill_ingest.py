@@ -41,10 +41,10 @@ def test_fill_ingest_writes_live_alpha_and_marks_ingested(tmp_path):
 
     rows = ledger.by_trace("tr-fill")
     kinds = [row["kind"] for row in rows]
-    assert "live_alpha" in kinds
+    assert "ft_shadow_alpha" in kinds
     assert "execution_gap" in kinds
 
-    live = next(row for row in rows if row["kind"] == "live_alpha")
+    live = next(row for row in rows if row["kind"] == "ft_shadow_alpha")
     assert live["payload"]["fill_id"] == fill_id
     assert live["payload"]["alpha_bps"] is not None
 
@@ -83,7 +83,7 @@ def test_fill_ingest_without_expected_price_skips_execution_gap(tmp_path):
     svc.ingest_pending()
 
     rows = ledger.by_trace("tr-no-gap")
-    assert [row["kind"] for row in rows] == ["live_alpha"]
+    assert [row["kind"] for row in rows] == ["ft_shadow_alpha"]
 
 
 def test_fill_ingest_computes_close_pnl_from_metadata(tmp_path):
@@ -120,3 +120,75 @@ def test_fill_ingest_computes_close_pnl_from_metadata(tmp_path):
     live = ledger.by_trace("tr-close")[0]
     assert live["payload"]["pnl_usdt"] == 0.5
     assert live["payload"]["pnl_pct"] > 0
+
+
+def test_fill_ingest_propagates_regime_probability_from_metadata(tmp_path):
+    bridge = SignalBridge(tmp_path / "signals.db")
+    ledger = EvaluationLedger(tmp_path / "eval.db")
+
+    intent_id = bridge.insert_intent(
+        trace_id="tr-rp",
+        symbol="BTC/USDT",
+        intent_type="open_long",
+        side="long",
+        size_pct_equity=0.05,
+        confidence=0.7,
+        regime="trending",
+        expected_edge_bps=10.0,
+        engine_target="freqtrade",
+        metadata={
+            "expected_price": 50_000.0,
+            "regime_probability": {"trending": 0.6, "ranging": 0.4},
+        },
+    )
+    bridge.insert_fill(
+        signal_intent_id=intent_id,
+        trace_id="tr-rp",
+        engine="native",
+        fill_price=50_010.0,
+        amount=0.01,
+        fee_usdt=0.5,
+        slippage_bps=2.0,
+        success=True,
+    )
+
+    svc = FillIngestService(bridge, ledger)
+    results = svc.ingest_pending()
+    assert len(results) == 1
+
+    live = next(r for r in ledger.by_trace("tr-rp") if r["kind"] == "live_alpha")
+    assert live["payload"]["regime_probability"] == {"trending": 0.6, "ranging": 0.4}
+
+
+def test_fill_ingest_defaults_regime_probability_none(tmp_path):
+    bridge = SignalBridge(tmp_path / "signals.db")
+    ledger = EvaluationLedger(tmp_path / "eval.db")
+
+    intent_id = bridge.insert_intent(
+        trace_id="tr-norp",
+        symbol="BTC/USDT",
+        intent_type="open_long",
+        side="long",
+        size_pct_equity=0.05,
+        confidence=0.7,
+        regime="ranging",
+        expected_edge_bps=10.0,
+        engine_target="freqtrade",
+        metadata={"expected_price": 50_000.0},
+    )
+    bridge.insert_fill(
+        signal_intent_id=intent_id,
+        trace_id="tr-norp",
+        engine="native",
+        fill_price=50_010.0,
+        amount=0.01,
+        fee_usdt=0.5,
+        slippage_bps=2.0,
+        success=True,
+    )
+
+    svc = FillIngestService(bridge, ledger)
+    svc.ingest_pending()
+
+    live = next(r for r in ledger.by_trace("tr-norp") if r["kind"] == "live_alpha")
+    assert live["payload"].get("regime_probability") is None

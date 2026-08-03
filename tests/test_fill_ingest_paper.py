@@ -50,7 +50,7 @@ def test_ingest_paper_fill_writes_paper_alpha(tmp_path):
     assert paper["payload"]["engine"] == FillEngine.PAPER
 
 
-def test_ingest_freqtrade_fill_still_writes_live_alpha(tmp_path):
+def test_ingest_freqtrade_fill_writes_ft_shadow_alpha(tmp_path):
     bridge = SignalBridge(tmp_path / "signals.db")
     ledger = EvaluationLedger(tmp_path / "eval.db")
 
@@ -82,8 +82,9 @@ def test_ingest_freqtrade_fill_still_writes_live_alpha(tmp_path):
 
     rows = ledger.by_trace("tr-ft")
     kinds = [row["kind"] for row in rows]
-    assert "live_alpha" in kinds
+    assert "ft_shadow_alpha" in kinds
     assert "paper_alpha" not in kinds
+    assert "live_alpha" not in kinds
 
 
 def test_insert_intent_accepts_shadow_status(tmp_path):
