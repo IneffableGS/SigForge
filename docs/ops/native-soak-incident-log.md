@@ -1,24 +1,20 @@
 
+# Native Soak — Incident Log
 
-### INC-20260801-01
+## 模板（Template）
 
-- **Time:** 2026-08-01T20:09:00
-- **Severity:** Critical
-- **Symptom:** Recovery ERROR: empty_stdout
-- **Impact:** Recovery / Runtime
-- **Evidence:** n/a
-- **Root cause:** recovery CLI error
-- **Action:** Keep opens_blocked; fix network/API; re-run recovery
-- **Resolution:** OPEN
-- **Follow-up:** ops only; no architecture change
+```markdown
+### INC-YYYYMMDD-NN
 
-��行但降级) | SEV3 (观察)
-- Symptom:
-- Impact: Recovery / Trade / Fill / live_alpha / Emergency
-- Evidence: report path / order id / logs
-- Action: (ops only; no architecture change unless Critical Fix)
-- Resolution: OPEN | MITIGATED | CLOSED
-- Follow-up:
+- **Time:** YYYY-MM-DDTHH:MM:SS
+- **Severity:** Critical | High | Medium | Low | SEV3（观察）
+- **Symptom:
+- **Impact:** Recovery / Trade / Fill / live_alpha / Emergency
+- **Evidence:** report path / order id / logs
+- **Root cause:** 
+- **Action:** (ops only; no architecture change unless Critical Fix)
+- **Resolution:** OPEN | MITIGATED | CLOSED
+- **Follow-up:**
 ```
 
 ---
@@ -26,15 +22,17 @@
 ## Log
 
 
+### INC-20260803-01
 
-
-
-
-
-
-
-
-
+- **Time:** 2026-08-03T09:49:13
+- **Severity:** High
+- **Symptom:** Restart Drill FAIL (Day12)
+- **Impact:** Restart / Recovery / Trade
+- **Evidence:** D:\SigForge\data\soak_testnet\ops\drills\restart-drill-day12-20260803T014913Z.json
+- **Root cause:** see drill report
+- **Action:** Re-run drill after venue/API ops fix; do not change trading architecture
+- **Resolution:** OPEN
+- **Follow-up:** ops only; no architecture change
 
 ### INC-20260802-01
 
@@ -42,11 +40,11 @@
 - **Severity:** Critical
 - **Symptom:** Recovery ERROR: empty_stdout
 - **Impact:** Recovery / Runtime
-- **Evidence:** n/a
-- **Root cause:** recovery CLI error
-- **Action:** Keep opens_blocked; fix network/API; re-run recovery
-- **Resolution:** OPEN
-- **Follow-up:** ops only; no architecture change
+- **Evidence:** daily-report-2026-08-02.json；根因复现于 worktree ac4b5b5（`STDOUT_LEN=0 RC=1`）
+- **Root cause:** 循环导入 `ImportError: cannot import name 'SigForgeApp'`（factory.py → alpha.gate → scorecard → layer2_factor.engine/daily/universe_helpers 顶层导入 SigForgeApp → 回环）。已由 commit `1a17103`（2026-08-02T16:22）修复：三处 SigForgeApp 运行时导入移入 `TYPE_CHECKING`
+- **Action:** 代码已修复（1a17103）；重跑 recovery 验证 PASS
+- **Resolution:** CLOSED（根因已由 1a17103 修复）
+- **Follow-up:** 下一次 daily check 应恢复 PASS
 
 ### INC-20260801-01
 
@@ -54,11 +52,11 @@
 - **Severity:** Critical
 - **Symptom:** Recovery ERROR: empty_stdout
 - **Impact:** Recovery / Runtime
-- **Evidence:** n/a
-- **Root cause:** recovery CLI error
-- **Action:** Keep opens_blocked; fix network/API; re-run recovery
-- **Resolution:** OPEN
-- **Follow-up:** ops only; no architecture change
+- **Evidence:** daily-report-2026-08-01.json；与 INC-20260802-01 同源
+- **Root cause:** 循环导入 `ImportError: cannot import name 'SigForgeApp'`（同 INC-20260802-01）
+- **Action:** 已由 commit `1a17103`（2026-08-02）修复
+- **Resolution:** CLOSED（根因同 1a17103）
+- **Follow-up:** 无
 
 ### INC-20260731-01
 
@@ -66,11 +64,11 @@
 - **Severity:** Critical
 - **Symptom:** Recovery ERROR: empty_stdout
 - **Impact:** Recovery / Runtime
-- **Evidence:** n/a
-- **Root cause:** recovery CLI error
-- **Action:** Keep opens_blocked; fix network/API; re-run recovery
-- **Resolution:** OPEN
-- **Follow-up:** ops only; no architecture change
+- **Evidence:** daily-report-2026-07-31.json；与 INC-20260802-01 同源
+- **Root cause:** 循环导入 `ImportError: cannot import name 'SigForgeApp'`（同 INC-20260802-01）
+- **Action:** 已由 commit `1a17103`（2026-08-02）修复
+- **Resolution:** CLOSED（根因同 1a17103）
+- **Follow-up:** 无
 
 ### INC-20260730-01
 
@@ -78,11 +76,11 @@
 - **Severity:** Critical
 - **Symptom:** Recovery ERROR: empty_stdout
 - **Impact:** Recovery / Runtime
-- **Evidence:** n/a
-- **Root cause:** recovery CLI error
-- **Action:** Keep opens_blocked; fix network/API; re-run recovery
-- **Resolution:** OPEN
-- **Follow-up:** ops only; no architecture change
+- **Evidence:** daily-report-2026-07-30.json；与 INC-20260802-01 同源
+- **Root cause:** 循环导入 `ImportError: cannot import name 'SigForgeApp'`（同 INC-20260802-01）
+- **Action:** 已由 commit `1a17103`（2026-08-02）修复
+- **Resolution:** CLOSED（根因同 1a17103）
+- **Follow-up:** 无
 
 ### INC-20260729-02
 
@@ -91,10 +89,10 @@
 - **Symptom:** Restart Drill FAIL (Day7)
 - **Impact:** Restart / Recovery / Trade
 - **Evidence:** D:\SigForge\data\soak_testnet\ops\drills\restart-drill-day7-20260729T014505Z.json
-- **Root cause:** see drill report
-- **Action:** Re-run drill after venue/API ops fix; do not change trading architecture
-- **Resolution:** OPEN
-- **Follow-up:** ops only; no architecture change
+- **Root cause:** recovery 子进程 `forecast.py` f-string SyntaxError（同 INC-20260729-01）→ CLI 无法 import → drill recovery 阶段失败
+- **Action:** `bf5f758`（7/29 22:54）已修复语法错误；恢复后重跑 drill
+- **Resolution:** CLOSED（根因同 bf5f758）
+- **Follow-up:** Day12 drill 重跑验证
 
 ### INC-20260729-01
 
@@ -102,11 +100,11 @@
 - **Severity:** Critical
 - **Symptom:** Recovery ERROR: empty_stdout
 - **Impact:** Recovery / Runtime
-- **Evidence:** n/a
-- **Root cause:** recovery CLI error
-- **Action:** Keep opens_blocked; fix network/API; re-run recovery
-- **Resolution:** OPEN
-- **Follow-up:** ops only; no architecture change
+- **Evidence:** daily-report-2026-07-29.json；drill day7 报告保留完整 stderr（SyntaxError traceback）
+- **Root cause:** `src/sigforge/cli/forecast.py` f-string SyntaxError（`{r[chr(39)+"symbol"+chr(39)]}` 破坏 Python 3.11 解析）→ CLI 无法 import → stdout 空。已由 commit `bf5f758`（2026-07-29T22:54）修复
+- **Action:** 代码已修复；重跑 recovery 验证
+- **Resolution:** CLOSED（根因已由 bf5f758 修复）
+- **Follow-up:** 无
 
 ### INC-20260728-01
 
@@ -114,11 +112,11 @@
 - **Severity:** Critical
 - **Symptom:** Recovery ERROR: empty_stdout
 - **Impact:** Recovery / Runtime
-- **Evidence:** n/a
-- **Root cause:** recovery CLI error
-- **Action:** Keep opens_blocked; fix network/API; re-run recovery
-- **Resolution:** OPEN
-- **Follow-up:** ops only; no architecture change
+- **Evidence:** daily-report-2026-07-28.json；同 INC-20260729-01
+- **Root cause:** `forecast.py` f-string SyntaxError（同 INC-20260729-01）；已由 commit `bf5f758` 修复
+- **Action:** 代码已修复
+- **Resolution:** CLOSED（根因同 bf5f758）
+- **Follow-up:** 无
 
 ### INC-20260725-01
 
@@ -127,10 +125,10 @@
 - **Symptom:** Restart Drill FAIL (Day3)
 - **Impact:** Restart / Recovery / Trade
 - **Evidence:** D:\SigForge\data\soak_testnet\ops\drills\restart-drill-day3-20260725T041102Z.json
-- **Root cause:** see drill report
-- **Action:** Re-run drill after venue/API ops fix; do not change trading architecture
-- **Resolution:** OPEN
-- **Follow-up:** ops only; no architecture change
+- **Root cause:** `restart_drill.py` 内联代码属性名 typo：`pipe.fills_recovery`（应为 `pipe.fill_recovery`）→ `AttributeError: 'ExecutionPipeline' object has no attribute 'fills_recovery'`。recovery 阶段 PASS，trade 阶段失败。已修正为 `pipe.fill_recovery`
+- **Action:** 属性名已修正；恢复后重跑 drill
+- **Resolution:** CLOSED（typo 已修正）
+- **Follow-up:** Day12 drill 重跑验证
 
 ### INC-20260723-03
 
@@ -223,6 +221,25 @@
 - **Action:** 观察代理与网络；不改门禁
 - **Resolution:** OPEN（观察）
 - **Follow-up:** 若持续导致无法交易 → 升 SEV2 并记日检
+
+### INC-20260802-02（排查小结）
+
+- **Time:** 2026-08-02T23:0x（排查完成）
+- **Severity:** 信息（排查处置记录）
+- **Symptom:** 7/28-8/2 连续 6 起 `Recovery ERROR: empty_stdout` 根因归档
+- **Impact:** 无新增
+- **Evidence:** 
+  - `bf5f758`（7/29 22:54）修复 `forecast.py` f-string SyntaxError
+  - `1a17103`（8/2 16:22）修复 `SigForgeApp` 循环导入（engine/daily/universe_helpers → TYPE_CHECKING）
+  - drill day7 报告（restart-drill-day7-20260729T014505Z.json）保留完整 stderr traceback
+- **Root cause:** 
+  1. 7/28-7/29：`forecast.py` f-string 语法错误（chr(39) 混淆破坏 3.11 解析）→ CLI import 崩溃 → stdout 空
+  2. 7/30-8/2：循环导入 `ImportError: cannot import name 'SigForgeApp'` → 同上
+- **Action:** 两处根因均已在代码层修复；当前 HEAD 手动运行 `native-recovery --all-symbols --json` 返回 PASS（RC=0，stdout 含 JSON）
+- **Resolution:** CLOSED
+- **Follow-up:** 
+  - 观察 8/3 09:30 daily check 是否恢复 PASS
+  - **改进项**：`daily_check.run_native_recovery` 在 `empty_stdout` 时捕获的 stderr 未持久化到 daily-report（`build_report` 的 recovery 子集不含 stderr 字段），导致本次排查证据缺失。建议把 `stderr` 纳入 report dict 输出（非 Code Freeze 内的架构变更，属于 ops 观测改进）
 
 ---
 
