@@ -4,7 +4,7 @@ import math
 
 from pydantic import BaseModel, Field
 
-from sigforge.layer1_data.models import MarketSnapshot
+from sigforge.layer1_data.models import MarketSnapshot, OHLCVBar
 from sigforge.layer4_decision.indicators import compute_indicators, ohlcv_bars_to_dicts
 
 REGIME_CLASSES: tuple[str, ...] = (
@@ -95,3 +95,21 @@ class RegimeEngineV2:
             scores=scores,
         )
 
+
+def detect_regime(snapshot: MarketSnapshot) -> str:
+    """Regime label (delegates to RegimeEngineV2)."""
+    return RegimeEngineV2().assess(snapshot).dominant_regime
+
+
+def detect_regime_with_probability(snapshot: MarketSnapshot) -> RegimeAssessment:
+    """Full RegimeAssessment incl. probability distribution (delegates to RegimeEngineV2)."""
+    return RegimeEngineV2().assess(snapshot)
+
+
+def detect_training_regime(bars: list[OHLCVBar]) -> str:
+    """Lightweight OHLCV-only regime tag for training evaluation (delegates to RegimeEngineV2)."""
+    if not bars:
+        snapshot = MarketSnapshot(symbol="SYNTHETIC", ohlcv=[])
+    else:
+        snapshot = MarketSnapshot(symbol="SYNTHETIC", ohlcv=bars)
+    return RegimeEngineV2().assess(snapshot).dominant_regime

@@ -10,7 +10,8 @@ from sigforge.layer1_data.providers.openbb_macro import OpenBBMacroProvider
 from sigforge.layer2_forecast.engine import ForecastEngine
 from sigforge.layer2_forecast.models.heuristic import HeuristicForecastModel
 from sigforge.layer2_forecast.models.event_market import EventMarketModel
-from sigforge.layer2_forecast.regime_router import RegimeRouter, detect_regime_from_snapshot
+from sigforge.layer2_forecast.regime_router import RegimeRouter
+from sigforge.layer2_forecast.regime_engine_v2 import detect_regime
 from sigforge.layer2_forecast.walkforward import ForecastWalkForward
 from sigforge.layer3_scenario.engine import ScenarioEngine
 from sigforge.layer7_evolution.ledger import EvaluationLedger
@@ -49,9 +50,9 @@ def test_regime_router_picks_subset():
     assert all(m in {"heuristic", "macro-timesfm", "kronos-small"} for m in models)
 
 
-def test_detect_regime_from_snapshot_event_risk():
+def test_detect_regime_event_risk():
     snap = MarketSnapshot(symbol="BTC/USDT", fear_greed_index=5, ohlcv=_bars(30))
-    assert detect_regime_from_snapshot(snap) == "event_risk"
+    assert detect_regime(snap) == "event_risk"
 
 
 @pytest.mark.asyncio

@@ -4,15 +4,8 @@ from typing import Literal
 from pathlib import Path
 
 from sigforge.core.config.center import ConfigCenter
-from sigforge.layer2_forecast.regime_engine_v2 import RegimeEngineV2
+from sigforge.layer2_forecast.regime_engine_v2 import RegimeEngineV2, detect_regime
 from sigforge.layer1_data.models import MarketSnapshot
-
-
-def detect_regime_from_snapshot(snapshot: MarketSnapshot) -> str:
-    '''Lightweight regime for L2 model routing (delegates to RegimeEngineV2).'''
-    engine = RegimeEngineV2()
-    assessment = engine.assess(snapshot)
-    return assessment.dominant_regime
 
 
 class RegimeRouter:
@@ -80,7 +73,7 @@ class RegimeRouter:
 
     def route(self, snapshot: MarketSnapshot, *, available: list[str] | None = None) -> tuple[str, list[str]]:
         '''Legacy route method - returns single regime and model list.'''
-        regime = detect_regime_from_snapshot(snapshot)
+        regime = detect_regime(snapshot)
         return regime, self.models_for(regime, available=available)
     
     def route_with_probabilities(

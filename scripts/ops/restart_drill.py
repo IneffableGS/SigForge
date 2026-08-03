@@ -16,7 +16,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 
-from notification import OpsNotifier  # noqa: E402
+from tools.ops.notify import OpsNotifier  # noqa: E402
 from tools.ops.incident_collector import Incident, append_incident  # noqa: E402
 from tools.ops.paths import CONFIG_DIR, DATA_DIR, DRILL_DIR, EVAL_DB, SIGFORGE_DB, ensure_ops_dirs  # noqa: E402
 from tools.ops.soak_calendar import soak_day_number  # noqa: E402

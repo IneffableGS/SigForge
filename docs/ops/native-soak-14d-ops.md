@@ -40,7 +40,7 @@
 |------|------|
 | Critical Bug Fix | 导致无法下单 / 无法 recovery / 数据损坏的致命缺陷（须记 Incident） |
 | 文档 | Soak checklist、runbook、incident log、metrics 填报 |
-| 运维脚本 | 只读检查、日检汇总、报表导出、**Auto Ops Pack**（`scripts/ops/`、`notification/`）；不得改交易语义 |
+| 运维脚本 | 只读检查、日检汇总、报表导出、**Auto Ops Pack**（`scripts/ops/`、`tools/ops/`）；不得改交易语义 |
 
 任何 Critical Fix 必须：先记 Incident → 最小 diff → 回归相关 pytest → 再继续 Soak。
 

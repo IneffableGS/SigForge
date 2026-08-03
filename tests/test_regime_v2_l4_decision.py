@@ -4,7 +4,7 @@ from __future__ import annotations
 import pytest
 from unittest.mock import Mock, patch
 
-from sigforge.layer4_decision.regime import detect_regime, detect_regime_with_probability
+from sigforge.layer2_forecast.regime_engine_v2 import detect_regime, detect_regime_with_probability
 from sigforge.layer4_decision.agents.portfolio_manager import PortfolioManagerAgent
 from sigforge.layer1_data.models import MarketSnapshot, OHLCVBar
 from sigforge.layer4_decision.schema import (
@@ -62,7 +62,7 @@ class TestDetectRegimeWithProbability:
     def test_returns_assessment_with_probability(self):
         snapshot = _make_snapshot()
         reports = _make_reports()
-        assessment = detect_regime_with_probability(snapshot, reports)
+        assessment = detect_regime_with_probability(snapshot)
         assert assessment.dominant_regime in ("trending", "ranging", "high_volatility", "event_risk")
         assert isinstance(assessment.regime_probability, dict)
         assert abs(sum(assessment.regime_probability.values()) - 1.0) < 1e-6
@@ -71,8 +71,8 @@ class TestDetectRegimeWithProbability:
     def test_dominant_matches_legacy_detect_regime(self):
         snapshot = _make_snapshot()
         reports = _make_reports()
-        legacy = detect_regime(snapshot, reports)
-        assessment = detect_regime_with_probability(snapshot, reports)
+        legacy = detect_regime(snapshot)
+        assessment = detect_regime_with_probability(snapshot)
         assert legacy == assessment.dominant_regime
 
 

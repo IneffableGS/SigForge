@@ -7,7 +7,7 @@ from sigforge.layer1_data.models import OHLCVBar
 from sigforge.layer2_forecast.training.extended_features import EXTENDED_FEATURE_NAMES, extract_extended_features
 from sigforge.layer2_forecast.training.labels import direction_label, forward_return
 from sigforge.layer2_forecast.training.ohlcv_features import OHLCV_FEATURE_NAMES, extract_ohlcv_features
-from sigforge.layer2_forecast.training.regime import detect_training_regime
+from sigforge.layer2_forecast.regime_engine_v2 import detect_training_regime
 
 
 @dataclass

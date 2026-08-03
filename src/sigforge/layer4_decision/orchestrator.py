@@ -21,7 +21,7 @@ from sigforge.layer4_decision.agents.portfolio_manager import PortfolioManagerAg
 from sigforge.layer4_decision.agents.risk import RiskAgent
 from sigforge.layer4_decision.agents.supervisor import ExecutionSupervisorAgent
 from sigforge.layer4_decision.dual_brain import compute_dual_brain
-from sigforge.layer4_decision.regime import detect_regime, detect_regime_with_probability
+from sigforge.layer2_forecast.regime_engine_v2 import detect_regime, detect_regime_with_probability
 from sigforge.layer4_decision.portfolio_advisor import PortfolioAdvisor
 from sigforge.layer4_decision.schema import ReasoningStep
 from sigforge.layer4_decision.state import DecisionState
@@ -382,11 +382,11 @@ class DecisionOrchestrator:
 
                 regime_probability = None
                 if getattr(self, '_regime_v2_enabled', False):
-                    assessment = detect_regime_with_probability(snapshot, reports)
+                    assessment = detect_regime_with_probability(snapshot)
                     regime = assessment.dominant_regime
                     regime_probability = assessment.regime_probability
                 else:
-                    regime = detect_regime(snapshot, reports)
+                    regime = detect_regime(snapshot)
                 dual_brain = compute_dual_brain(forecast, scenario)
 
                 # ADR-0304: soft portfolio advisory (advisory-only, never touches hard sizing)

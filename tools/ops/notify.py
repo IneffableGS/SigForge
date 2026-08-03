@@ -13,7 +13,7 @@ from dataclasses import dataclass, field
 from email.message import EmailMessage
 from typing import Any
 
-from .config import NotifyConfig, load_notify_config
+from .notify_config import NotifyConfig, load_notify_config
 
 FEISHU_API_BASE = "https://open.feishu.cn/open-apis"
 _token_cache: dict[str, tuple[str, float]] = {}

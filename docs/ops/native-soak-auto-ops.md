@@ -2,7 +2,7 @@
 
 **Status:** ENABLED (ops automation)  
 **Code Freeze:** unchanged — no trading core modifications  
-**Pack root:** `notification/` · `tools/ops/` · `scripts/ops/` · `docs/ops/`
+**Pack root:** · `tools/ops/` · `scripts/ops/` · `docs/ops/`
 
 将 14d Soak 从人工巡检升级为自动运营观察：每日自动 Recovery、指标采集、日报、飞书/邮件通知；仅异常时人工介入。
 
@@ -12,7 +12,7 @@
 
 | 路径 | 职责 |
 |------|------|
-| `notification/` | 独立通知（飞书 Webhook + SMTP），不依赖 Pipeline/OMS |
+| `tools/ops/notify.py` | 独立通知（飞书 Webhook + SMTP），不依赖 Pipeline/OMS |
 | `tools/ops/` | Metrics / Incident / Health / Report 渲染（只读 DB + recovery JSON） |
 | `scripts/ops/daily_check.py` | 每日：native-recovery → metrics → verdict → 日报 → 通知 |
 | `scripts/ops/restart_drill.py` | Day3/7/12：recovery + confirm trade → Drill Report → 通知 |

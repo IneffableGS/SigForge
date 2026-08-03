@@ -61,7 +61,7 @@ def test_extended_features_include_funding_and_oi():
 
 
 def test_detect_training_regime_high_volatility():
-    from sigforge.layer2_forecast.training.regime import detect_training_regime
+    from sigforge.layer2_forecast.regime_engine_v2 import detect_training_regime
 
     bars = _bars_trending(count=60)
     # inject volatility spike on last bars

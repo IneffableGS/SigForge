@@ -15,7 +15,7 @@ from sigforge.core.config.bootstrap import bootstrap_env  # noqa: E402
 
 bootstrap_env(env_file=ROOT / ".env")
 
-from notification import OpsNotifier  # noqa: E402
+from tools.ops.notify import OpsNotifier  # noqa: E402
 from tools.ops.dashboard import write_dashboard  # noqa: E402
 from tools.ops.health_probe import probe_health  # noqa: E402
 from tools.ops.health_score import (  # noqa: E402

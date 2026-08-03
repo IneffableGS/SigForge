@@ -16,7 +16,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 
-from notification import OpsNotifier  # noqa: E402
+from tools.ops.notify import OpsNotifier  # noqa: E402
 from tools.ops.health_probe import probe_health  # noqa: E402
 from tools.ops.incident_collector import (  # noqa: E402
     append_incident,
