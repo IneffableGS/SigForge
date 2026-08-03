@@ -5,8 +5,8 @@ from pathlib import Path
 from sigforge.layer1_data.feature_store import FeatureStore
 from sigforge.layer1_data.models import MarketSnapshot, OHLCVBar
 from sigforge.layer1_data.sources.funding_history import (
-    fetch_funding_history,
-    fetch_open_interest_history,
+    fetch_funding_history_with_source,
+    fetch_open_interest_history_with_source,
     normalize_oi_period,
 )
 from sigforge.layer2_forecast.training.history_data import align_series_to_bars
@@ -37,15 +37,16 @@ async def _load_series(
     fetcher,
     *,
     limit: int,
-) -> list[tuple[int, float]]:
+) -> tuple[list[tuple[int, float]], str]:
+    """Load a (series, source) tuple; cached series are marked with source 'cache'."""
     if store is not None:
         cached = store.get_series(symbol, series_type)
         if len(cached) >= min(limit, 20):
-            return cached[-limit:]
-    series = await fetcher()
+            return cached[-limit:], "cache"
+    series, source = await fetcher()
     if store is not None and series:
         store.put_series(symbol, series_type, series)
-    return series
+    return series, source
 
 
 async def enrich_snapshot_derivative_history(
@@ -58,19 +59,19 @@ async def enrich_snapshot_derivative_history(
         return snapshot
     try:
         limit = min(len(snapshot.ohlcv), 500)
-        funding_series = await _load_series(
+        funding_series, funding_source = await _load_series(
             feature_store,
             snapshot.symbol,
             "funding",
-            lambda: fetch_funding_history(snapshot.symbol, limit=limit),
+            lambda: fetch_funding_history_with_source(snapshot.symbol, limit=limit),
             limit=limit,
         )
         oi_period = normalize_oi_period(snapshot.timeframe)
-        oi_series = await _load_series(
+        oi_series, oi_source = await _load_series(
             feature_store,
             snapshot.symbol,
             f"open_interest:{oi_period}",
-            lambda: fetch_open_interest_history(
+            lambda: fetch_open_interest_history_with_source(
                 snapshot.symbol,
                 period=oi_period,
                 limit=limit,
@@ -82,6 +83,9 @@ async def enrich_snapshot_derivative_history(
         snapshot.metadata[METADATA_FUNDING_SERIES] = funding_series
         snapshot.metadata[METADATA_OI_SERIES] = oi_series
         snapshot.metadata["oi_period"] = oi_period
+        # Data provenance: which venue supplied the series (binance | gate | cache).
+        snapshot.metadata["funding_source"] = funding_source
+        snapshot.metadata["oi_source"] = oi_source
         attach_aligned_derivatives(
             snapshot,
             funding_rates=funding_aligned,
@@ -107,18 +111,20 @@ async def prepare_backtest_derivatives(
     try:
         limit = min(len(bars), 500)
         oi_period = normalize_oi_period(timeframe)
-        funding_series = await _load_series(
+        funding_series, _ = await _load_series(
             feature_store,
             symbol,
             "funding",
-            lambda: fetch_funding_history(symbol, limit=limit),
+            lambda: fetch_funding_history_with_source(symbol, limit=limit),
             limit=limit,
         )
-        oi_series = await _load_series(
+        oi_series, _ = await _load_series(
             feature_store,
             symbol,
             f"open_interest:{oi_period}",
-            lambda: fetch_open_interest_history(symbol, period=oi_period, limit=limit),
+            lambda: fetch_open_interest_history_with_source(
+                symbol, period=oi_period, limit=limit
+            ),
             limit=limit,
         )
         return build_backtest_derivative_context(bars, funding_series=funding_series, oi_series=oi_series)
