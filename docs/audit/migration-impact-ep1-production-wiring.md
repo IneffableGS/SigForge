@@ -95,9 +95,9 @@
 
 ## 6. 开放问题
 1. per-bucket 聚合的桶宽：按日 / 按 horizon / 按固定条数？（factor 路径按 ts 天然成桶，signal 需要显式定义）
-2. `experiment.run_round` 的 `ics_provider` 签名（`Callable[[str], list[float]]`）是否足够承载 source_spec 上下文，还是需要升级为 `Callable[[AlphaHypothesis], list[float]]`？
+2. `experiment.run_round` 的 `ics_provider` 签名（`Callable[[str], list[float]]`）是否足够承载 source_spec 上下文，还是需要升级为 `Callable[[AlphaHypothesis], list[float]]`？ ✅ **决议（ADR-0507 v0.2 AD-2）：升级接线而非签名——新增 `validate_hook: Callable[[AlphaHypothesis], ValidationRun]`，`ics_provider` 退役（仅供 legacy fixture）。**
 3. `window_returns` 从哪来（factor 路径无 canonical window_returns，ep1 baseline 用固定常量）——生产 harness 需要真实 forward returns 或显式 None 语义。
-4. 连续验证的触发时机：CLI 手动 / B3 实验轮内 / 定时调度？（B4 周期推进已有 cursor，接线后可用同一节奏）
+4. 连续验证的触发时机：CLI 手动 / B3 实验轮内 / 定时调度？（B4 周期推进已有 cursor，接线后可用同一节奏） ✅ **决议（ADR-0507 v0.2 AD-3）：v0.1 = B3 轮起始冻结候选快照自动验证；定时/调度 defer。**
 
 ## 附录：本次实际检查的文件清单
 - `layer2_factor/research.py`、`layer2_factor/ic.py`、`layer2_factor/store.py`、`layer2_factor/registry.py`、`layer2_factor/schema.py`

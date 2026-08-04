@@ -812,6 +812,7 @@ def cmd_alpha_experiment(args: argparse.Namespace) -> int:
     read-only scheduling simulation (BE-6): zero writes — no EvaluationLedger
     is opened, no DraftStore save, no Ledger transitions.
     """
+    from sigforge.layer2_factor.store import FactorPanelStore
     from sigforge.layer7_evolution.alpha.draft import DraftStore
     from sigforge.layer7_evolution.alpha.experiment import (
         ExperimentConfig,
@@ -820,6 +821,7 @@ def cmd_alpha_experiment(args: argparse.Namespace) -> int:
         validate_cycle_id,
     )
     from sigforge.layer7_evolution.alpha.research_directive import ResearchDirective
+    from sigforge.layer7_evolution.alpha.validation_runner import make_validate_hook
     from sigforge.layer7_evolution.ledger import EvaluationLedger
 
     cycle_id = args.cycle
@@ -856,6 +858,12 @@ def cmd_alpha_experiment(args: argparse.Namespace) -> int:
             )
         else:
             evaluation = EvaluationLedger(db_path.parent / "sigforge_evaluation.db")
+            factor_db, _signal_db = _validate_store_paths(
+                args.data_dir, getattr(args, "factor_db", None), None
+            )
+            hook = make_validate_hook(
+                registry, evaluation, FactorPanelStore(factor_db)
+            )
             result = run_experiment(
                 directive=directive,
                 registry=registry,
@@ -865,6 +873,7 @@ def cmd_alpha_experiment(args: argparse.Namespace) -> int:
                 cycle_id=cycle_id,
                 seed=args.seed,
                 cycle_floor=args.cycle_floor,
+                validate_hook=hook,
             )
         if args.json:
             print(json.dumps(result.to_dict(), ensure_ascii=False, indent=2))
@@ -887,6 +896,20 @@ def cmd_alpha_experiment(args: argparse.Namespace) -> int:
                 f"    digest: passed={len(r.digest['passed'])} "
                 f"killed={len(r.digest['killed'])} backlog={len(r.digest['backlog'])}"
             )
+            print(
+                f"    snapshot: total={r.snapshot_total} auto_validated={r.auto_validated} "
+                f"deferred={r.deferred} unsupported={r.unsupported} "
+                f"guardrail_skipped={r.guardrail_skipped}"
+            )
+            for cand in r.per_candidate:
+                gs = cand.get("gate_status")
+                sr = cand.get("skipped_reason") or ""
+                line = f"    validate {cand.get('hypothesis_id')}: gate={gs}"
+                if sr:
+                    line += f" skipped={sr}"
+                print(line)
+            for hid, err in r.hook_errors:
+                print(f"    hook_error {hid}: {err}")
         return 0 if result.schedule["passed"] else 1
     finally:
         ledger.close()
@@ -1179,6 +1202,8 @@ def register_parsers(sub: argparse._SubParsersAction) -> None:
                                 help="operator reference for the advisory monotonicity warning")
     experiment_run.add_argument("--dry-run", action="store_true",
                                 help="read-only scheduling simulation (BE-6; zero writes)")
+    experiment_run.add_argument("--factor-db", dest="factor_db", default=None,
+                                help="factor panel db path override (round-start auto-validation)")
     experiment_run.add_argument("--data-dir", dest="data_dir", default=None)
     experiment_run.add_argument("--json", action="store_true")
 

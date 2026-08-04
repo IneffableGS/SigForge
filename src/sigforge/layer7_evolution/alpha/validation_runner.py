@@ -59,7 +59,10 @@ from sigforge.layer7_evolution.alpha.scorecard import build_scorecard
 from sigforge.layer7_evolution.alpha.spec import SourceSpec, ValidationSpec
 
 if TYPE_CHECKING:
-    from sigforge.layer7_evolution.alpha.hypothesis_registry import HypothesisRegistry
+    from sigforge.layer7_evolution.alpha.hypothesis_registry import (
+        AlphaHypothesis,
+        HypothesisRegistry,
+    )
     from sigforge.layer7_evolution.ledger import EvaluationLedger
 
 _TERMINAL_STATUSES = frozenset({"passed", "killed"})
@@ -375,3 +378,64 @@ def provider_for(
         )
 
     return provider
+def resolve_auto_validation_source(
+    hypothesis: "AlphaHypothesis",
+) -> tuple[SourceSpec | None, str]:
+    """Source tri-state resolution for round-start auto-validation (ADR-0507 AD-4 / B3).
+
+    Precedence is fixed (deterministic, pure function):
+    - ``signal:`` prefix -> (None, "signal_auto_validation_deferred")
+    - unknown ``x:`` prefix -> (None, "unsupported_source")
+    - otherwise (bare factor id) -> (SourceSpec.for_factor(source), "")
+
+    A skip here is NOT a kill: it never writes evidence/lifecycle and never
+    changes status; the round simply reports deferred / unsupported.
+    """
+    source = hypothesis.source
+    if source.startswith("signal:"):
+        return None, "signal_auto_validation_deferred"
+    if ":" in source:
+        return None, "unsupported_source"
+    return SourceSpec.for_factor(source), ""
+
+
+def make_validate_hook(
+    registry: "HypothesisRegistry",
+    evaluation: "EvaluationLedger",
+    factor_store,
+    *,
+    exchange: str = "binance",
+) -> Callable[["AlphaHypothesis"], ValidationRun]:
+    """Return the canonical round validation hook (ADR-0507 AD-2).
+
+    Truth-write chain: validate_hook -> run_validation -> EvaluationLedger /
+    LifecycleLedger. The hook is the sole writer of validation truth inside a
+    round; run_round never writes verdict/lifecycle events itself. Factor path
+    only (signal auto-validation deferred, AD-4). Skips (guardrail /
+    deferred / unsupported / no_ic_points / no_window_returns) write nothing.
+    """
+    def hook(hypothesis: "AlphaHypothesis") -> ValidationRun:
+        spec, reason = resolve_auto_validation_source(hypothesis)
+        if spec is None:
+            return ValidationRun(
+                hypothesis_id=hypothesis.hypothesis_id,
+                measured=0,
+                gate_status="skipped",
+                judgment=None,
+                ic_mean=None,
+                normalized_ic_mean=None,
+                sample_n=0,
+                status_after=hypothesis.status,
+                reason_primary=None,
+                skipped_reason=reason,
+            )
+        return run_validation(
+            registry,
+            evaluation,
+            hypothesis_id=hypothesis.hypothesis_id,
+            source_spec=spec,
+            factor_store=factor_store,
+            exchange=exchange,
+        )
+
+    return hook

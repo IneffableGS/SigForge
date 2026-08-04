@@ -44,12 +44,18 @@ from sigforge.layer7_evolution.alpha.policy import ValidationPolicy
 from sigforge.layer7_evolution.alpha.research_agent import generate_drafts
 from sigforge.layer7_evolution.alpha.scorecard import build_scorecard
 from sigforge.layer7_evolution.alpha.spec import SourceSpec, ValidationSpec
+from sigforge.layer7_evolution.alpha.validation_runner import (
+    can_auto_validate,
+    resolve_auto_validation_source,
+)
 from sigforge.layer7_evolution.ledger import EvaluationLedger
 
 if TYPE_CHECKING:
     from sigforge.layer7_evolution.alpha.draft import DraftDecision, DraftHypothesis
+    from sigforge.layer7_evolution.alpha.hypothesis_registry import AlphaHypothesis
     from sigforge.layer7_evolution.alpha.memory import HypothesisMemory
     from sigforge.layer7_evolution.alpha.research_directive import ResearchDirective
+    from sigforge.layer7_evolution.alpha.validation_runner import ValidationRun
 
 # Killed-reason mapping (ADR-B3 v0.3 评审点①; orderbook_alpha.py precedent):
 # sample-class failures -> SAMPLE_INSUFFICIENT; everything else -> IC_BELOW_RANGE.
@@ -178,6 +184,13 @@ class RoundResult:
     approved_ids: tuple[str, ...]
     validated_ids: tuple[str, ...]
     digest: dict
+    snapshot_total: int = 0
+    auto_validated: int = 0
+    deferred: int = 0
+    unsupported: int = 0
+    guardrail_skipped: int = 0
+    hook_errors: tuple[tuple[str, str], ...] = ()
+    per_candidate: tuple[dict, ...] = ()
 
     def to_dict(self) -> dict:
         return {
@@ -193,6 +206,13 @@ class RoundResult:
             "approved_ids": list(self.approved_ids),
             "validated_ids": list(self.validated_ids),
             "digest": dict(self.digest),
+            "snapshot_total": self.snapshot_total,
+            "auto_validated": self.auto_validated,
+            "deferred": self.deferred,
+            "unsupported": self.unsupported,
+            "guardrail_skipped": self.guardrail_skipped,
+            "hook_errors": list(self.hook_errors),
+            "per_candidate": [dict(c) for c in self.per_candidate],
         }
 
 
@@ -206,6 +226,58 @@ def _aggregate_reasons(eliminated: tuple["DraftHypothesis", ...]) -> dict[str, i
         code = draft.review_reason or "ELIMINATED"
         counts[code] = counts.get(code, 0) + 1
     return counts
+
+
+@dataclass(frozen=True)
+class _SnapshotPlan:
+    """Round-start frozen candidate snapshot (ADR-0507 AD-3 / B2/B3).
+
+    candidates: eligible backlog hypotheses (guardrail ok + factor source),
+    frozen and deterministically sorted by hypothesis_id. counts buckets the
+    excluded backlog hypotheses (deferred / unsupported / guardrail_skipped).
+    total = candidates + all skip buckets.
+    """
+
+    candidates: tuple["AlphaHypothesis", ...]
+    counts: dict[str, int]
+    total: int = 0
+
+    def __post_init__(self) -> None:
+        if self.total == 0:
+            object.__setattr__(
+                self, "total", len(self.candidates) + sum(self.counts.values())
+            )
+
+
+def _snapshot_plan(registry: HypothesisRegistry) -> _SnapshotPlan:
+    """Build the frozen round-start candidate snapshot (pure, zero writes).
+
+    Deterministic ordering (hypothesis_id) keeps candidate order, statistics
+    and validation order stable across identical inputs. Skips (guardrail /
+    deferred / unsupported) are counted, never written and never kill.
+    """
+    candidates: list["AlphaHypothesis"] = []
+    counts = {"deferred": 0, "unsupported": 0, "guardrail_skipped": 0}
+    for hypothesis in registry.all():
+        if hypothesis.status != "backlog":
+            continue
+        ok, _reason = can_auto_validate(
+            effective_regime=hypothesis.effective_regime,
+            current_status=hypothesis.status,
+        )
+        if not ok:
+            counts["guardrail_skipped"] += 1
+            continue
+        spec, reason = resolve_auto_validation_source(hypothesis)
+        if spec is None:
+            if reason == "signal_auto_validation_deferred":
+                counts["deferred"] += 1
+            else:
+                counts["unsupported"] += 1
+            continue
+        candidates.append(hypothesis)
+    candidates.sort(key=lambda h: h.hypothesis_id)
+    return _SnapshotPlan(candidates=tuple(candidates), counts=counts)
 
 
 def _contract_exists(draft: "DraftHypothesis", registry: HypothesisRegistry) -> bool:
@@ -270,6 +342,7 @@ def run_round(
     approval_callback: "Callable[['DraftHypothesis'], 'DraftDecision'] | None" = None,
     ics_provider: "Callable[[str], list[float]] | None" = None,
     window_returns: "list[float] | None" = None,
+    validate_hook: "Callable[['AlphaHypothesis'], 'ValidationRun'] | None" = None,
 ) -> RoundResult:
     """Run one experiment round: generate -> G1-G5 -> queue -> (approve -> validate).
 
@@ -289,28 +362,60 @@ def run_round(
     if approval_callback is not None and (ics_provider is None or window_returns is None):
         raise ValueError("approval_callback requires ics_provider and window_returns")
 
+    # Round-start frozen candidate snapshot (ADR-0507 AD-3): built BEFORE
+    # generation; eligible backlog hypotheses only; each candidate validated at
+    # most once this round; skips (deferred / unsupported / guardrail) are
+    # counted, never written, never kill (B2/B3/B4).
+    plan = _snapshot_plan(registry)
+    approved_ids: list[str] = []
+    validated_ids: list[str] = []
+    auto_validated_ids: list[str] = []
+    per_candidate: list[dict] = []
+    hook_errors: dict[str, str] = {}
+    if validate_hook is not None:
+        for hypothesis in plan.candidates:
+            try:
+                run = validate_hook(hypothesis)
+            except Exception as exc:  # B1: hook_error isolated per candidate
+                hook_errors[hypothesis.hypothesis_id] = f"{type(exc).__name__}: {exc}"
+                per_candidate.append(
+                    {
+                        "hypothesis_id": hypothesis.hypothesis_id,
+                        "gate_status": "skipped",
+                        "skipped_reason": "hook_error",
+                    }
+                )
+                continue
+            per_candidate.append(run.to_dict())
+            if run.gate_status != "skipped":
+                # auto_validated counts verdict-producing runs only (skips stay
+                # visible in per_candidate); B6 conservation holds when every
+                # executed candidate yields a terminal verdict.
+                auto_validated_ids.append(hypothesis.hypothesis_id)
+                validated_ids.append(hypothesis.hypothesis_id)
+
     _memories, drafts, batch_id, survivors, eliminated, skipped = _generate_batch(
         directive, registry, evaluation, cycle_id, round_index, seed
     )
     for draft in (*survivors, *eliminated):
         store.save(draft)
 
-    approved_ids: list[str] = []
-    validated_ids: list[str] = []
     if approval_callback is not None:
         for draft in survivors:
             decision = approval_callback(draft)
             if decision.action == "approved" and decision.hypothesis_id:
                 approved_ids.append(decision.hypothesis_id)
-        for hypothesis_id in approved_ids:
-            validate_step(
-                registry,
-                evaluation,
-                hypothesis_id,
-                ics=ics_provider(hypothesis_id),
-                window_returns=window_returns,
-            )
-            validated_ids.append(hypothesis_id)
+        if validate_hook is None:
+            # Legacy deprecated path (B7): in-round validation via validate_step.
+            for hypothesis_id in approved_ids:
+                validate_step(
+                    registry,
+                    evaluation,
+                    hypothesis_id,
+                    ics=ics_provider(hypothesis_id),
+                    window_returns=window_returns,
+                )
+                validated_ids.append(hypothesis_id)
 
     final_memories = build_memory_view(registry, evaluation_ledger=evaluation)
     return RoundResult(
@@ -330,6 +435,13 @@ def run_round(
         digest=cycle_digest(
             final_memories, cycle_start=cycle_start_from_memories(_memories)
         ),
+        snapshot_total=plan.total,
+        auto_validated=len(auto_validated_ids),
+        deferred=plan.counts["deferred"],
+        unsupported=plan.counts["unsupported"],
+        guardrail_skipped=plan.counts["guardrail_skipped"],
+        hook_errors=tuple(hook_errors.items()),
+        per_candidate=tuple(per_candidate),
     )
 
 
@@ -454,6 +566,7 @@ def run_experiment(
     approval_callback: "Callable[['DraftHypothesis'], 'DraftDecision'] | None" = None,
     ics_provider: "Callable[[str], list[float]] | None" = None,
     window_returns: "list[float] | None" = None,
+    validate_hook: "Callable[['AlphaHypothesis'], 'ValidationRun'] | None" = None,
     active_runs: int = 0,
     last_run_at: str | None = None,
     now: str | None = None,
@@ -497,6 +610,7 @@ def run_experiment(
                 approval_callback=approval_callback,
                 ics_provider=ics_provider,
                 window_returns=window_returns,
+                validate_hook=validate_hook,
             )
         )
     return ExperimentResult(
@@ -544,6 +658,10 @@ def simulate_experiment(
         )
 
     rounds: list[RoundResult] = []
+    # Dry-run snapshot PLAN mode (ADR-0507 B5): candidates + resolution +
+    # skip preview only; validate_hook is never called, no measurement, zero
+    # writes (evaluation=None guarantees no EvaluationLedger file is created).
+    plan = _snapshot_plan(registry)
     for round_index in range(1, config.max_rounds + 1):
         _memories, drafts, batch_id, survivors, eliminated, skipped = _generate_batch(
             directive, registry, evaluation, cycle_id, round_index, seed
@@ -564,6 +682,19 @@ def simulate_experiment(
                 validated_ids=(),
                 digest=cycle_digest(
                     final_memories, cycle_start=cycle_start_from_memories(_memories)
+                ),
+                snapshot_total=plan.total,
+                auto_validated=0,
+                deferred=plan.counts["deferred"],
+                unsupported=plan.counts["unsupported"],
+                guardrail_skipped=plan.counts["guardrail_skipped"],
+                per_candidate=tuple(
+                    {
+                        "hypothesis_id": h.hypothesis_id,
+                        "gate_status": "planned",
+                        "skipped_reason": "",
+                    }
+                    for h in plan.candidates
                 ),
             )
         )
