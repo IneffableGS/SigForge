@@ -1,0 +1,96 @@
+{
+  "stage": "I2 OHLCV Backfill",
+  "universe_version": "binance_spot_v1",
+  "fingerprint": "973815b94920",
+  "exchange": "binance",
+  "testnet": false,
+  "market_type": "spot",
+  "timeframe": "4h",
+  "symbols": [
+    "BTC/USDT",
+    "ETH/USDT",
+    "BNB/USDT",
+    "SOL/USDT",
+    "XRP/USDT",
+    "ADA/USDT",
+    "DOGE/USDT",
+    "AVAX/USDT",
+    "LINK/USDT",
+    "DOT/USDT",
+    "MATIC/USDT",
+    "UNI/USDT",
+    "ATOM/USDT",
+    "LTC/USDT",
+    "BCH/USDT",
+    "NEAR/USDT",
+    "APT/USDT",
+    "ARB/USDT",
+    "OP/USDT",
+    "SUI/USDT"
+  ],
+  "requested_range": {
+    "since": "2026-06-15T12:00:00+00:00",
+    "until": "2026-08-04T08:00:00+00:00"
+  },
+  "actual_range": {
+    "since": "2026-06-15T12:00:00+00:00",
+    "until": "2026-08-04T08:00:00+00:00"
+  },
+  "rows_fetched": 5719,
+  "rows_written": 5700,
+  "rows_skipped_incomplete": 19,
+  "missing_ranges": [
+    {
+      "symbol": "MATIC/USDT",
+      "rows": 0,
+      "reason": "fetch returned no bars (MATIC delisted on Binance spot; replaced by POL/USDT)"
+    }
+  ],
+  "duplicate_count": 0,
+  "replay_consistency": {
+    "row_count_stable": true,
+    "content_hash": "1eaf0d820a9c745f",
+    "hash_stable": true
+  },
+  "data_quality": {
+    "symbols_all_in_universe": true,
+    "exchange_is_binance": true,
+    "market_type_is_spot": true,
+    "timeframe_is_4h": true,
+    "invalid_ohlc_count": 0,
+    "duplicate_keys": 0,
+    "per_symbol_counts": {
+      "XRP/USDT": 300,
+      "UNI/USDT": 300,
+      "SUI/USDT": 300,
+      "SOL/USDT": 300,
+      "OP/USDT": 300,
+      "NEAR/USDT": 300,
+      "LTC/USDT": 300,
+      "LINK/USDT": 300,
+      "ETH/USDT": 300,
+      "DOT/USDT": 300,
+      "DOGE/USDT": 300,
+      "BTC/USDT": 300,
+      "BNB/USDT": 300,
+      "BCH/USDT": 300,
+      "AVAX/USDT": 300,
+      "ATOM/USDT": 300,
+      "ARB/USDT": 300,
+      "APT/USDT": 300,
+      "ADA/USDT": 300
+    },
+    "total_rows": 5700,
+    "symbols_with_zero_rows": [
+      "MATIC/USDT"
+    ]
+  },
+  "execution_timestamp": "2026-08-04T15:17:26.202165+00:00",
+  "elapsed_s_first": 34.2,
+  "elapsed_s_replay": 33.7,
+  "result": "PASS",
+  "note": "I2 OHLCV Backfill = PASS; R0/R1/R2 = NOT EXECUTED; NOT Real-Market Measurement Acceptance | MATIC/USDT missing (0 rows) explicitly recorded - NOT silently backfilled",
+  "symbols_missing": [
+    "MATIC/USDT"
+  ]
+}

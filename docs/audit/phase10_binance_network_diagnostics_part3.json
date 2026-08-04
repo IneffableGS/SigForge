@@ -1,0 +1,46 @@
+{
+  "ccxt_version": "4.5.59",
+  "constraint": "testnet=False + explicit market_type (B-2)",
+  "markets": {
+    "spot": {
+      "ok": true,
+      "symbols": 4552,
+      "usdt_pairs": 722,
+      "sample": [
+        "0G/BNB",
+        "0G/FDUSD",
+        "0G/TRY",
+        "0G/USDC",
+        "0G/USDT",
+        "0G/USDT:USDT",
+        "1000000BOB/USDT:USDT",
+        "1000000MOG/USDT:USDT"
+      ],
+      "ms": 13934,
+      "options_defaultType": "spot"
+    },
+    "future": {
+      "ok": true,
+      "symbols": 4552,
+      "usdt_pairs": 722,
+      "sample": [
+        "0G/BNB",
+        "0G/FDUSD",
+        "0G/TRY",
+        "0G/USDC",
+        "0G/USDT",
+        "0G/USDT:USDT",
+        "1000000BOB/USDT:USDT",
+        "1000000MOG/USDT:USDT"
+      ],
+      "ms": 14700,
+      "options_defaultType": "future"
+    }
+  },
+  "r0_5_whitelist_availability": {
+    "spot_pass": true,
+    "future_pass": true,
+    "threshold": ">=10 obtainable symbols",
+    "pass": true
+  }
+}

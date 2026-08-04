@@ -1,0 +1,14 @@
+{
+  "probe_ts": "2026-08-04T14:17:26.962417+00:00",
+  "constraint": "testnet=False + explicit market_type (B-2 / M2)",
+  "markets": {
+    "spot": {
+      "status": "failed",
+      "error": "RequestTimeout: binance GET https://api.binance.com/api/v3/exchangeInfo"
+    },
+    "future": {
+      "status": "failed",
+      "error": "RequestTimeout: binance GET https://api.binance.com/api/v3/exchangeInfo"
+    }
+  }
+}

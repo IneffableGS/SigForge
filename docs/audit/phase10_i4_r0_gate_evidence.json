@@ -1,0 +1,43 @@
+{
+  "gate": "R0 Data Readiness",
+  "universe_version": "binance_spot_v1",
+  "fingerprint": "973815b94920",
+  "symbols_available": 19,
+  "symbols_missing": [
+    "MATIC/USDT"
+  ],
+  "per_factor": {
+    "ret_24h": {
+      "ic_points": 210,
+      "effective_timestamps": 210,
+      "symbol_coverage": 19
+    },
+    "ret_4h": {
+      "ic_points": 210,
+      "effective_timestamps": 210,
+      "symbol_coverage": 19
+    },
+    "vol_24h": {
+      "ic_points": 210,
+      "effective_timestamps": 210,
+      "symbol_coverage": 19
+    }
+  },
+  "max_effective_timestamps": 210,
+  "max_ic_points": 210,
+  "pit_violations": [],
+  "checks": {
+    "universe_auditable": true,
+    "symbols_available_ge_10": true,
+    "effective_timestamps_ge_210": true,
+    "ic_points_ge_200": true,
+    "pit_compliant": true,
+    "panel_traceable": true,
+    "replay_reproducible": true,
+    "zero_alpha_write": true
+  },
+  "zero_alpha_write": true,
+  "r0_passed": true,
+  "note": "R0 PASS != R1 Measurement Integrity; R0 PASS != Real-Market Measurement Acceptance",
+  "r1_r2": "NOT EXECUTED"
+}
