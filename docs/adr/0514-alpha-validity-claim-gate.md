@@ -3,6 +3,7 @@
 > **Status: Approved – v0.3（Final Review PASS；Required Decision Closure 完成）**
 > **v0.2 修订（2026-08-05）：** 架构方向 APPROVED；六项冻结裁决见 Frozen Decisions。
 > **v0.3 修订（2026-08-05）：** Final Review APPROVED；7 项 Open Decisions 全部 CLOSED / DEFERRED（见 Decision Closure Record）；可进入 Issue Breakdown。
+> **v0.3 实施状态（2026-08-05）：** Implemented（EP1 Phase 11 Claim Gate；退出门 14/14 PASS；Alpha Validity 仍 NOT CLAIMED；Phase 10 dry-run 保持 INSUFFICIENT）。
 > **Architecture Freeze: A2 v0.1 · EP1 v0.2（既有冻结不动；本 ADR 为新增主张层）**
 > **Date: 2026-08-05**
 > **Related:** `docs/adr/0513-real-factor-panel-measurement-acceptance.md`（HR-8 否定式边界）· `docs/adr/0509-regime-sliced-validation.md`（HR-1/HR-2/HR-3、all baseline）· `docs/adr/0510-pit-regime-label-pipeline.md`（AD-4 news PIT 后置）· `docs/adr/0511-injected-measurement-evidence.md`（measurement_source 系统派生）· `docs/adr/0512-cycle2-provenance-contract.md` · `docs/adr/0507-ep1-round-validation-hook.md`（AD-3 scheduler defer）· `docs/adr/0502-alpha-knowledge-graph.md`（B2 关联投影）· `docs/audit/phase10-real-factor-panel-measurement-acceptance.md`

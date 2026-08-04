@@ -1,0 +1,49 @@
+# EP1 Phase 11 Implementation Log — Alpha Validity Claim Gate（ADR-0514）
+
+> **Status: Implemented（定向验证通过，退出门 14/14 PASS，已提交）** · 2026-08-05
+> **Basis:** `docs/adr/0514-alpha-validity-claim-gate.md` v0.3 Approved（Frozen Decisions + Decision Closure Record + HG-1..HG-4）· `docs/implementation/EP1_Phase11_Issue_Breakdown.md` v0.1 Approved · `docs/implementation/EP1_Phase11_Implementation_Plan.md` v0.1 Approved
+> **Branch:** `codex/ep1-phase11-claim-gate`
+
+## 范围
+
+I1 `ClaimPolicy` v1 · I2 claim 证据读取 + REAL-PROV + HG-1 label provenance · I3 OOS 切分 + research freeze（HG-2）· I4 per-window 统计 + 独立 bootstrap（HG-3）· I5 ClaimVerdict + 报告 · I6 `sf alpha claim` CLI · I7 退出门（HG-4 dry-run）· I8 文档。**不含** News PIT / 真实 regime 切片 / XREG / 真实 signal 验收 / scheduler / Economic Validity。
+
+## 实现项
+
+- **P1-I1** `src/sigforge/layer7_evolution/alpha/claim_policy.py`：`ClaimPolicy` v1（frozen dataclass，独立 claim plane，默认值冻结：sample_n≥200/cycle、IC-IR≥0.30、hit_rate>0.52、stability≥0.60、单侧 95% CI lower bound>0、min_oos_cycles=3）；不 import / 不修改 ValidationPolicy；无 ic_method 维度。
+- **P1-I2** `claim_evidence.py`：`ClaimSubmission` / `ClaimEvidenceSet` / `ClaimInsufficiency`；`load_claim_evidence` 过滤 `measurement_source=="measured"`；REAL-PROV（evidence_trace_unresolvable / real_provenance_missing / universe_fingerprint_mismatch / panel_unavailable）；HG-1（regime claim 缺 label_version/coverage/source → `label_provenance_incomplete`，无 fallback）。
+- **P2-I3** `oos_split.py`：35 天连续不重叠日历窗口；窗口完整性按窗口内 IC 点数（`sample_counts`）判定；`partition_oos` 完整窗口 <3 → `INSUFFICIENT(insufficient_oos_cycles)`；research freeze（提交物 + 窗口重叠 → `NOT_CLAIMED(oos_freeze_conflict)`）；**从不读取 is_oos**（HG-2，静态 + 动态守卫）。
+- **P2-I4** `claim_stats.py`：per-window 统计（ic_mean / ic_ir / hit_rate / stability / circular block bootstrap 单侧 95% CI，block length=max(1,sqrt(n))，R=5000）；per-window 独立 seed 流 `derive_window_seed`（HG-3，无 pooling API）；AND hard gates；FALSIFIED 判定。
+- **P3-I5** `claim_verdict.py`：`evaluate_claim` 编排（短路：per_regime→`regime_slice_evidence_missing`、cross_regime→`cross_regime_evidence_missing`、event_risk→`news_pit_missing`）；`ClaimVerdict`（CLAIMED / NOT_CLAIMED / INSUFFICIENT / FALSIFIED）；JSON + Markdown 报告（含 HR-C2 声明）；零写入。
+- **P3-I6** `src/sigforge/cli/alpha.py`：新增 `claim assess` 子命令（`--dry-run` 零产物；退出码 0=产出判定，1=错误）。
+- **P4-I7** `scripts/phase11_claim_exit_gate.py`：14 项断言全 PASS（含 HG-1..4）。
+- **P4-I8** 本 Log + ADR-0514 状态行。
+
+## 关键实现事实
+
+- OOS 窗口完整性 = 窗口内 IC 序列点数之和（`sample_counts`），非 run 次数。
+- 方向归一化复用 `canonical.canonicalize_ic_series`；`ic_ir` / `stability` 复用 `information_ratio` / `rolling_ic_stability`。
+- research freeze 产物：`data/claim_submissions/<hyp>-<data_cutoff>-<window_end>.json`（claim-plane 产物，非 Ledger）。
+- Phase 10 真实 dry-run：H-R1 / H-R2 / H-R3 均 `INSUFFICIENT(insufficient_oos_cycles)`；**无任何 CLAIMED 输出**；`data/phase10_r1/*.db` 与 `data/factor_panel_phase10.db` sha256 零变更（HG-4）。
+
+## 验证汇总
+
+- claim 定向测试：6 文件 **46 passed**（claim_policy 4 / claim_evidence 7 / oos_split 6 / claim_stats 6 / claim_verdict 8 / cli_claim 9）。
+- 退出门：`scripts/phase11_claim_exit_gate.py` **14/14 PASS**（报告见 `docs/audit/EP1_Phase11_exit_gate_report.md|json`）。
+- 既有门回归：`scripts/ep1_production_wiring_exit_gate.py` PASS（E-1/E-2/E-3/E-4 + A2/B1-B5/EP1 six gates subprocess 全绿）。
+- A2-REAL-1：对 `data/phase10_r1` 副本执行 `run_cycle_validation`，观测 `passed=true / cycle2_total=5`；原件零变更；结果仅观测，不构成 Alpha Validity。
+- 判定语义零修改：`git diff --name-only 4d9a542..HEAD` 校验 scorecard / governance / policy / lifecycle / validation_runner / measure / memory / regime_label / news_archive / knowledge_graph / experiment / loop **零命中**。
+
+## 变更面
+
+- 新增：5 个 claim 模块、退出门脚本、6 个测试文件、`docs/audit/EP1_Phase11_exit_gate_report.*`、本 Log。
+- 最小接线：`cli/alpha.py` 仅新增 `claim` 子命令。
+- 未触碰任何禁触模块与 Phase 10 历史证据。
+
+## 后续（不属本期，按 ADR-0514 Non-Goals 转交）
+
+- News PIT（event_risk claim 前置，保持 INSUFFICIENT）。
+- 真实 regime 切片测量（per_regime claim 前置）。
+- XREG 跨 regime 只读聚合（cross_regime claim 前置）。
+- 真实 signal 测量验收。
+- walk-forward OOS、Economic Validity / Profitability / Trading Value、scheduler。
