@@ -66,6 +66,79 @@ class LineageVerdict:
         return {"ok": self.ok, "failed": list(self.failed), "message": self.message}
 
 
+@dataclass(frozen=True)
+class ProvenanceRef:
+    """Structured cycle-2 provenance: research motivation referencing a REAL
+    cycle-1 decision (ADR-0512 H1 / ?? 1).
+
+    decision_reference MUST resolve to a real trace/event (e.g. an
+    EvaluationLedger trace or lifecycle terminal event reference); field
+    presence alone does NOT make a ref valid.
+    """
+
+    cycle_id: str
+    hypothesis_id: str
+    verdict: str
+    decision_reference: str
+
+    def to_dict(self) -> dict:
+        return {
+            "cycle_id": self.cycle_id,
+            "hypothesis_id": self.hypothesis_id,
+            "verdict": self.verdict,
+            "decision_reference": self.decision_reference,
+        }
+
+    @classmethod
+    def from_dict(cls, payload: dict) -> "ProvenanceRef":
+        return cls(
+            cycle_id=str(payload.get("cycle_id", "")),
+            hypothesis_id=str(payload.get("hypothesis_id", "")),
+            verdict=str(payload.get("verdict", "")),
+            decision_reference=str(payload.get("decision_reference", "")),
+        )
+
+    def is_resolvable(self, *, decision_references: set[str]) -> bool:
+        """Valid = parseable AND locatable (?? 1): all fields present AND
+        decision_reference resolves to a real trace/event."""
+        return bool(
+            self.cycle_id
+            and self.hypothesis_id
+            and self.verdict
+            and self.decision_reference
+            and self.decision_reference in decision_references
+        )
+
+
+def resolve_provenance_refs(evidence: dict) -> list[ProvenanceRef]:
+    """Parse provenance from approval evidence (ADR-0512).
+
+    New format: list of ProvenanceRef dicts (cycle_id / hypothesis_id /
+    verdict / decision_reference). Legacy format: list of hypothesis_id
+    strings -> fallback refs (empty decision_reference keeps old evidence
+    parseable for exit-B hypothesis_id matching; only NEW provenance must be
+    locatable).
+    """
+    raw = evidence.get("provenance")
+    if not isinstance(raw, list):
+        return []
+    refs: list[ProvenanceRef] = []
+    for item in raw:
+        if isinstance(item, dict):
+            try:
+                refs.append(ProvenanceRef.from_dict(item))
+            except (TypeError, ValueError):
+                continue
+        elif isinstance(item, str) and item.strip():
+            refs.append(
+                ProvenanceRef(
+                    cycle_id="", hypothesis_id=item.strip(), verdict="",
+                    decision_reference="",
+                )
+            )
+    return refs
+
+
 def lineage_required(lineage: ResearchLineage | None) -> LineageVerdict:
     """G2 hard rule (4): a draft must declare its lineage."""
     if lineage is None:

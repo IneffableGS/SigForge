@@ -30,7 +30,11 @@ from enum import Enum
 from pathlib import Path
 from typing import TYPE_CHECKING, Literal
 
-from sigforge.layer7_evolution.alpha.lineage import LineageBasis, ResearchLineage
+from sigforge.layer7_evolution.alpha.lineage import (
+    LineageBasis,
+    ProvenanceRef,
+    ResearchLineage,
+)
 
 if TYPE_CHECKING:
     from sigforge.layer3_research.hypothesis import FactorHypothesis
@@ -167,6 +171,8 @@ class DraftHypothesis:
     symbol: str = ""
     source_type: str = ""
     provenance: tuple[str, ...] = ()
+    machine_generated_provenance: tuple["ProvenanceRef", ...] = ()
+    human_approved_provenance: tuple["ProvenanceRef", ...] = ()
     extends_prior: str | None = None
     human_override: str | None = None
     lineage: ResearchLineage | None = None
@@ -193,6 +199,8 @@ class DraftHypothesis:
             "author_of_record": self.author_of_record,
             "symbol": self.symbol,
             "provenance": list(self.provenance),
+            "machine_generated_provenance": [r.to_dict() for r in self.machine_generated_provenance],
+            "human_approved_provenance": [r.to_dict() for r in self.human_approved_provenance],
             "extends_prior": self.extends_prior,
             "human_override": self.human_override,
         }
@@ -229,6 +237,14 @@ class DraftHypothesis:
             author_of_record=str(payload.get("author_of_record", "")),
             symbol=str(payload.get("symbol", "")),
             provenance=tuple(str(x) for x in payload.get("provenance", [])),
+            machine_generated_provenance=tuple(
+                ProvenanceRef.from_dict(x) for x in payload.get("machine_generated_provenance", [])
+                if isinstance(x, dict)
+            ),
+            human_approved_provenance=tuple(
+                ProvenanceRef.from_dict(x) for x in payload.get("human_approved_provenance", [])
+                if isinstance(x, dict)
+            ),
             extends_prior=payload.get("extends_prior"),
             human_override=payload.get("human_override"),
             lineage=(
@@ -425,6 +441,7 @@ def _approval_evidence(
     *,
     author_of_record: str,
     reason_primary: str | None,
+    final_provenance: tuple[ProvenanceRef, ...] = (),
 ) -> str:
     return json.dumps(
         {
@@ -432,7 +449,7 @@ def _approval_evidence(
             "author_of_record": author_of_record,
             "symbol": draft.symbol,
             "rationale": draft.rationale,
-            "provenance": list(draft.provenance),
+            "provenance": [r.to_dict() for r in final_provenance] + list(draft.provenance),
             "extends_prior": draft.extends_prior,
             "human_override": draft.human_override,
             "lineage": draft.lineage.to_dict() if draft.lineage is not None else None,
@@ -497,6 +514,51 @@ def approve_draft(
             reason=memory_check.message,
         )
 
+    # ADR-0512 H3 / ?? 3: NEW_SOURCE drafts need a research-motivation
+    # reference (human first, machine fallback). Missing -> BLOCK - an
+    # approval-action failure: the draft stays a draft, never enters backlog,
+    # never reaches the validation stage (BLOCK != KILLED).
+    # AD-2 boundary: the cycle-1 first round has NO verdicts to reference
+    # (machine provenance is empty by design) -> exempt; once any terminal
+    # verdict exists (cycle-2+), a NEW_SOURCE with both empty is BLOCKED.
+    if draft.lineage is not None and draft.lineage.basis == LineageBasis.NEW_SOURCE:
+        if draft.human_approved_provenance:
+            final_provenance = draft.human_approved_provenance
+        elif draft.machine_generated_provenance:
+            final_provenance = draft.machine_generated_provenance
+        else:
+            has_verdicts = any(
+                h.status in ("passed", "killed") for h in registry.all()
+            )
+            if has_verdicts:
+                return DraftDecision(
+                    draft_id=draft.draft_id,
+                    action="blocked",
+                    reason="provenance_missing",
+                    failed=("provenance",),
+                )
+            final_provenance = ()
+    else:
+        final_provenance = ()
+
+    # ?? 1: provenance must be parseable AND locatable - every ref's
+    # decision_reference must resolve to a real terminal event in the ledger.
+    if final_provenance:
+        decision_references = {
+            f"terminal:{h.hypothesis_id}:{registry.ledger.events(h.hypothesis_id)[-1].timestamp}"
+            for h in registry.all()
+            if h.status in ("passed", "killed")
+            and registry.ledger.events(h.hypothesis_id)
+        }
+        for ref in final_provenance:
+            if not ref.is_resolvable(decision_references=decision_references):
+                return DraftDecision(
+                    draft_id=draft.draft_id,
+                    action="blocked",
+                    reason="provenance_unresolvable",
+                    failed=("provenance",),
+                )
+
     from sigforge.layer7_evolution.alpha.hypothesis_registry import AlphaHypothesis
 
     hypothesis = AlphaHypothesis(
@@ -520,7 +582,8 @@ def approve_draft(
     registry.register(
         hypothesis,
         creation_evidence=_approval_evidence(
-            draft, author_of_record=author, reason_primary=memory_check.reason_primary
+            draft, author_of_record=author, reason_primary=memory_check.reason_primary,
+            final_provenance=final_provenance,
         ),
     )
     return DraftDecision(

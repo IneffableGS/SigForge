@@ -24,6 +24,7 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
 from sigforge.layer7_evolution.alpha.canonical import regimes_overlap
+from sigforge.layer7_evolution.alpha.lineage import resolve_provenance_refs
 from sigforge.layer7_evolution.alpha.cycle_ledger import (
     CYCLE_STATUS_ADVANCED,
     CYCLE_STATUS_BLOCKED,
@@ -244,7 +245,11 @@ def check_exit_b(
             # (draft-approved hypotheses), not every hypothesis whose creation
             # timestamp lands after cycle_start (A2 exit audit finding).
             continue
-        referenced = set(evidence.get("provenance", []))
+        # ADR-0512 AD-4: read the FINAL approved provenance (structured
+        # ProvenanceRef dicts; legacy hypothesis-id strings fall back).
+        referenced = {
+            r.hypothesis_id for r in resolve_provenance_refs(evidence)
+        }
         extends = evidence.get("extends_prior")
         if extends:
             referenced.add(extends)

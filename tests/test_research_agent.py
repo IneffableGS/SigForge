@@ -28,7 +28,7 @@ _ALLOWED_DRAFT_KEYS = {
     "falsifiable_ic_range", "invalidation_condition", "description", "name",
     "rationale", "author_of_record", "symbol", "provenance", "extends_prior",
     "human_override", "lineage", "context", "review_state", "review_reason",
-    "gate_verdicts",
+    "gate_verdicts", "machine_generated_provenance", "human_approved_provenance",
 }
 
 

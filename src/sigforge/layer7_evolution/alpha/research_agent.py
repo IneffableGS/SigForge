@@ -23,6 +23,7 @@ from typing import TYPE_CHECKING, Literal
 from sigforge.layer7_evolution.alpha.canonical import content_hash
 from sigforge.layer7_evolution.alpha.draft import DraftHypothesis, validate_draft_contract
 from sigforge.layer7_evolution.alpha.lineage import (
+    ProvenanceRef,
     LineageBasis,
     ResearchLineage,
     lineage_required,
@@ -236,6 +237,7 @@ def _build_draft(
     rng: random.Random,
     injection: MemoryInjection,
     path: Literal["rule", "llm"],
+    machine_provenance: tuple[ProvenanceRef, ...] = (),
 ) -> DraftHypothesis:
     dh = directive.directive_hash()
     width = rng.choice(_RANGE_WIDTHS)
@@ -271,9 +273,57 @@ def _build_draft(
         rationale="deterministic rule generation from directive",
         symbol=symbol,
         provenance=(provenance,),
+        machine_generated_provenance=machine_provenance,
         lineage=lineage,
         context=ctx,
         school=directive.school,
+    )
+
+
+def _pick_machine_provenance(
+    memories: list["HypothesisMemory"],
+    *,
+    cycle_id: str,
+) -> tuple[ProvenanceRef, ...]:
+    """ADR-0512 AD-2 / ?? 2: deterministic research-motivation reference.
+
+    Tie-breaker (hard-coded): recent killed -> latest terminal created_at ->
+    hypothesis_id ascending. decision_reference locates the referenced
+    hypothesis' terminal lifecycle event (a real, resolvable object).
+    Empty when no terminal verdict exists (cycle-1 first round has no
+    reference obligation).
+    """
+    from datetime import datetime
+
+    terminals = [
+        m for m in memories
+        if m.current_status in ("passed", "killed") and m.lifecycle
+    ]
+    if not terminals:
+        return ()
+
+    def _epoch(ts: str) -> float:
+        try:
+            return datetime.fromisoformat(ts.replace("Z", "+00:00")).timestamp()
+        except ValueError:
+            return 0.0
+
+    best = sorted(
+        terminals,
+        key=lambda m: (
+            0 if m.current_status == "killed" else 1,
+            -_epoch(m.lifecycle[-1].timestamp),
+            m.hypothesis_id,
+        ),
+    )[0]
+    terminal = best.lifecycle[-1]
+    return (
+        ProvenanceRef(
+            cycle_id=cycle_id,
+            hypothesis_id=best.hypothesis_id,
+            verdict=best.current_status,
+            decision_reference=f"terminal:{best.hypothesis_id}:{terminal.timestamp}",
+        ),
     )
 
 
@@ -292,6 +342,9 @@ def rule_generate(
     params = _candidate_params(directive, memories, injection)
     rng.shuffle(params)
     selected = params[:budget]
+    machine_provenance = _pick_machine_provenance(
+        memories, cycle_id=directive.reference_cycle
+    )
     return [
         _build_draft(
             p,
@@ -301,6 +354,9 @@ def rule_generate(
             rng=rng,
             injection=injection,
             path="rule",
+            machine_provenance=(
+                machine_provenance if p["basis"] == LineageBasis.NEW_SOURCE else ()
+            ),
         )
         for i, p in enumerate(selected)
     ]
@@ -357,6 +413,7 @@ def _draft_from_llm_item(
     index: int,
     directive: "ResearchDirective",
     seed: int,
+    machine_provenance: tuple[ProvenanceRef, ...] = (),
     injection: MemoryInjection,
 ) -> DraftHypothesis | None:
     rng_raw = item.get("falsifiable_ic_range")
@@ -394,6 +451,7 @@ def _draft_from_llm_item(
         rationale=str(item.get("rationale", "")),
         symbol=symbol,
         provenance=(provenance,),
+        machine_generated_provenance=machine_provenance,
         lineage=lineage,
         context=str(item.get("context", "")),
         school=directive.school,
@@ -463,8 +521,15 @@ async def _llm_generate(
     for index, item in enumerate(payload[:budget]):
         if not isinstance(item, dict):
             continue
+        machine_provenance = ()
+        lineage = _lineage_from_item(item)
+        if lineage is not None and lineage.basis == LineageBasis.NEW_SOURCE:
+            machine_provenance = _pick_machine_provenance(
+                memories, cycle_id=directive.reference_cycle
+            )
         draft = _draft_from_llm_item(
-            item, index=index, directive=directive, seed=seed, injection=injection
+            item, index=index, directive=directive, seed=seed, injection=injection,
+            machine_provenance=machine_provenance,
         )
         if draft is None:
             continue

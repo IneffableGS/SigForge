@@ -19,6 +19,7 @@ _A2_DRAFT_KEYS = {
     "falsifiable_ic_range", "invalidation_condition", "description", "name",
     "rationale", "author_of_record", "symbol", "provenance",
     "extends_prior", "human_override",
+    "machine_generated_provenance", "human_approved_provenance",
 }
 
 

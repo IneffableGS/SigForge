@@ -13,7 +13,10 @@ if str(_ROOT) not in sys.path:
 
 from scripts.a2_exit_gate import RETURNS
 
+from dataclasses import replace
+
 from sigforge.layer7_evolution.alpha.draft import DraftStore, approve_draft, reject_draft
+from sigforge.layer7_evolution.alpha.lineage import ProvenanceRef
 from sigforge.layer7_evolution.alpha.experiment import (
     ExperimentConfig,
     resume_state,
@@ -232,6 +235,20 @@ class TestReplayResume:
             # resume: operator approves the deferred draft from the queue
             pending = store.load(state["pending_queue"][0])
             assert pending is not None
+            # ADR-0512: NEW_SOURCE approval requires a locatable human
+            # provenance once cycle-1 verdicts exist (cycle-2 semantics).
+            if pending.lineage and pending.lineage.basis.value == "NEW_SOURCE":
+                h02_events = lifecycle.events("H02")
+                h02_ts = h02_events[-1].timestamp if h02_events else "2026-08-04T00:00:00+00:00"
+                pending = replace(
+                    pending,
+                    human_approved_provenance=(
+                        ProvenanceRef(
+                            cycle_id="B3C-1", hypothesis_id="H02", verdict="passed",
+                            decision_reference=f"terminal:H02:{h02_ts}",
+                        ),
+                    ),
+                )
             decision = approve_draft(
                 pending, registry, memories=build_memory_view(registry),
                 author_of_record="reviewer",
