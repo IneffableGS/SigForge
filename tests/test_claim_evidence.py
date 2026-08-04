@@ -7,6 +7,7 @@ panel / real provenance) and HG-1 label_version provenance completeness.
 from __future__ import annotations
 
 import sqlite3
+from datetime import datetime, timedelta, timezone
 
 from sigforge.layer7_evolution.alpha.claim_evidence import (
     ClaimEvidenceSet,
@@ -30,16 +31,18 @@ def make_evidence(
     *,
     measurement_source: str = "measured",
     measured_regime: str = "all",
+    factor_id: str = "ret_4h",
+    sample_n: int = 210,
 ) -> ValidationEvidence:
     return ValidationEvidence(
         hypothesis_id=hypothesis_id,
         ic_mean=0.05,
         ic_ir=0.5,
-        sample_n=210,
+        sample_n=sample_n,
         verdict_status="passed",
         judgment="validated",
         ic_method="cross_sectional_pearson",
-        factor_id="ret_4h",
+        factor_id=factor_id,
         normalized_ic_mean=0.05,
         falsifiable_ic_range=(-0.02, 0.02),
         ic_series=[0.05] * 210,
@@ -61,7 +64,14 @@ def seed_ledger(tmp_path, *, source: str = "measured") -> EvaluationLedger:
     return ledger
 
 
-def make_synthetic_panel(db_path, *, symbols: int = 12, timestamps: int = 220) -> None:
+def make_panel(
+    db_path,
+    *,
+    symbols: tuple[str, ...] = tuple(f"SYM{i:02d}" for i in range(12)),
+    timestamps: int = 220,
+    gap_hours: int = 4,
+    factor_id: str = "ret_4h",
+) -> None:
     conn = sqlite3.connect(str(db_path))
     try:
         conn.executescript(
@@ -77,13 +87,38 @@ def make_synthetic_panel(db_path, *, symbols: int = 12, timestamps: int = 220) -
             )
             """
         )
+        start = datetime(2026, 1, 1, tzinfo=timezone.utc)
         for i in range(timestamps):
-            ts = f"2026-01-01T{(i % 24):02d}:00:00+00:00"
-            for j in range(symbols):
+            ts = (start + timedelta(hours=i * gap_hours)).isoformat()
+            for symbol in symbols:
                 conn.execute(
                     "INSERT OR REPLACE INTO factor_values VALUES (?, 'binance', ?, 'ret_4h', ?, 'fast')",
-                    (ts, f"SYM{j:02d}", 0.01 * (j + 1)),
+                    (ts, symbol, 0.01),
                 )
+        conn.commit()
+    finally:
+        conn.close()
+
+
+def make_label_store(db_path, *, version: str = "pit_v1") -> None:
+    conn = sqlite3.connect(str(db_path))
+    try:
+        conn.executescript(
+            """
+            CREATE TABLE IF NOT EXISTS regime_label (
+                ts TEXT NOT NULL,
+                symbol TEXT NOT NULL,
+                label TEXT NOT NULL,
+                label_version TEXT NOT NULL,
+                source TEXT NOT NULL DEFAULT 'regime_engine_v2',
+                PRIMARY KEY (ts, symbol, label_version)
+            )
+            """
+        )
+        conn.execute(
+            "INSERT OR REPLACE INTO regime_label VALUES ('2026-01-01', 'BTC/USDT', 'trending', ?, 'regime_engine_v2')",
+            (version,),
+        )
         conn.commit()
     finally:
         conn.close()
@@ -113,7 +148,7 @@ def test_injected_evidence_rejected(tmp_path) -> None:
 def test_real_provenance_missing_for_synthetic_panel(tmp_path) -> None:
     ledger = seed_ledger(tmp_path)
     panel = tmp_path / "synthetic_panel.db"
-    make_synthetic_panel(panel)
+    make_panel(panel)
     submission = base_submission(
         universe_version="synthetic_xyz",
         fingerprint="deadbeef",
@@ -158,11 +193,14 @@ def test_label_provenance_incomplete(tmp_path) -> None:
 
 def test_label_provenance_complete(tmp_path) -> None:
     ledger = seed_ledger(tmp_path)
+    label_db = tmp_path / "labels.db"
+    make_label_store(label_db, version="pit_v1")
     submission = base_submission(
         claim_type="per_regime",
         label_version="pit_v1",
         label_coverage=0.8,
         label_source="regime_engine_v2",
+        label_db=str(label_db),
     )
     result = load_claim_evidence(submission, ledger)
     assert isinstance(result, ClaimEvidenceSet)
@@ -181,3 +219,98 @@ def test_phase10_panel_passes_real_prov() -> None:
     assert result.panel_summary["symbols"] >= 10
     assert result.panel_summary["timestamps"] >= 210
     assert len(result.trace_ids) == len(result.evidence)
+
+
+def test_label_db_required(tmp_path) -> None:
+    ledger = seed_ledger(tmp_path)
+    submission = base_submission(
+        claim_type="per_regime",
+        label_version="pit_v1",
+        label_coverage=0.8,
+        label_source="regime_engine_v2",
+        label_db="",
+    )
+    result = load_claim_evidence(submission, ledger)
+    assert isinstance(result, ClaimInsufficiency)
+    assert result.reason == "label_provenance_incomplete"
+
+
+def test_label_version_not_in_store(tmp_path) -> None:
+    ledger = seed_ledger(tmp_path)
+    label_db = tmp_path / "labels.db"
+    make_label_store(label_db, version="pit_v1")
+    submission = base_submission(
+        claim_type="per_regime",
+        label_version="pit_v9",
+        label_coverage=0.8,
+        label_source="regime_engine_v2",
+        label_db=str(label_db),
+    )
+    result = load_claim_evidence(submission, ledger)
+    assert isinstance(result, ClaimInsufficiency)
+    assert result.reason == "label_provenance_incomplete"
+
+
+def test_factor_mismatch_insufficient(tmp_path) -> None:
+    ledger = EvaluationLedger(tmp_path / "eval.db")
+    record_validation_evidence(
+        ledger,
+        make_evidence(factor_id="bogus_factor"),
+        trace_id="val-H-T1-1",
+        regime="all",
+    )
+    result = load_claim_evidence(base_submission(), ledger)
+    assert isinstance(result, ClaimInsufficiency)
+    assert result.reason == "factor_mismatch"
+
+
+def test_sample_mismatch_insufficient(tmp_path) -> None:
+    ledger = EvaluationLedger(tmp_path / "eval.db")
+    record_validation_evidence(
+        ledger,
+        make_evidence(sample_n=99999),
+        trace_id="val-H-T1-1",
+        regime="all",
+    )
+    result = load_claim_evidence(base_submission(), ledger)
+    assert isinstance(result, ClaimInsufficiency)
+    assert result.reason == "sample_mismatch"
+
+
+def test_panel_timeframe_mismatch(tmp_path) -> None:
+    ledger = seed_ledger(tmp_path)
+    panel = tmp_path / "daily_panel.db"
+    make_panel(
+        panel,
+        symbols=("BTC/USDT", "ETH/USDT", "SOL/USDT", "XRP/USDT", "ADA/USDT",
+                 "DOGE/USDT", "AVAX/USDT", "LINK/USDT", "DOT/USDT", "UNI/USDT"),
+        gap_hours=24,
+    )
+    result = load_claim_evidence(base_submission(panel_db=str(panel)), ledger)
+    assert isinstance(result, ClaimInsufficiency)
+    assert result.reason == "panel_timeframe_mismatch"
+
+
+def test_panel_symbol_mismatch(tmp_path) -> None:
+    ledger = seed_ledger(tmp_path)
+    panel = tmp_path / "unknown_symbol_panel.db"
+    make_panel(
+        panel,
+        symbols=(
+            "BTC/USDT", "ETH/USDT", "SOL/USDT", "XRP/USDT", "ADA/USDT",
+            "DOGE/USDT", "AVAX/USDT", "LINK/USDT", "DOT/USDT", "UNI/USDT",
+            "NOT_IN_UNIVERSE/USDT",
+        ),
+    )
+    result = load_claim_evidence(base_submission(panel_db=str(panel)), ledger)
+    assert isinstance(result, ClaimInsufficiency)
+    assert result.reason == "panel_symbol_mismatch"
+
+
+def test_duplicate_trace_ids_rejected(tmp_path) -> None:
+    ledger = EvaluationLedger(tmp_path / "eval.db")
+    record_validation_evidence(ledger, make_evidence(), trace_id="dup-1", regime="all")
+    record_validation_evidence(ledger, make_evidence(), trace_id="dup-1", regime="all")
+    result = load_claim_evidence(base_submission(), ledger)
+    assert isinstance(result, ClaimInsufficiency)
+    assert result.reason == "evidence_trace_unresolvable"

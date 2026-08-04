@@ -19,7 +19,9 @@ from __future__ import annotations
 
 import json
 import sqlite3
+from collections import Counter
 from dataclasses import dataclass
+from datetime import datetime
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -51,6 +53,7 @@ class ClaimSubmission:
     label_version: str = ""
     label_coverage: float | None = None
     label_source: str = ""
+    label_db: str = ""
     seed: int = 0
 
     def __post_init__(self) -> None:
@@ -99,10 +102,21 @@ def load_claim_evidence(
             detail=f"hypothesis {submission.hypothesis_id}: no measured evidence",
         )
 
+    trace_ids = [row["trace_id"] for row in measured]
+    if any(not trace_id for trace_id in trace_ids):
+        return ClaimInsufficiency(
+            "evidence_trace_unresolvable",
+            detail="empty trace_id present",
+        )
+    if len(set(trace_ids)) != len(trace_ids):
+        return ClaimInsufficiency(
+            "evidence_trace_unresolvable",
+            detail=f"duplicate trace_ids={sorted(t for t in set(trace_ids) if trace_ids.count(t) > 1)}",
+        )
     unresolved = [
-        row["trace_id"]
-        for row in measured
-        if not _trace_resolvable(evaluation_ledger, row["trace_id"])
+        trace_id
+        for row, trace_id in zip(measured, trace_ids)
+        if not _trace_resolvable(evaluation_ledger, trace_id)
     ]
     if unresolved:
         return ClaimInsufficiency(
@@ -120,6 +134,19 @@ def load_claim_evidence(
             return ClaimInsufficiency(
                 "label_provenance_incomplete",
                 detail="label_version/label_coverage/label_source required for regime claims",
+            )
+        if not submission.label_db:
+            return ClaimInsufficiency(
+                "label_provenance_incomplete",
+                detail="label_db required for regime claims (HG-1 store verification)",
+            )
+        if not _label_version_exists(submission.label_db, submission.label_version):
+            return ClaimInsufficiency(
+                "label_provenance_incomplete",
+                detail=(
+                    f"label_version={submission.label_version!r} not found in "
+                    f"label store {submission.label_db!r}"
+                ),
             )
 
     contract = _universe_contract(submission.universe_version)
@@ -147,6 +174,47 @@ def load_claim_evidence(
             "panel_unavailable",
             detail=f"panel={submission.panel_db!r} summary={summary}",
         )
+    universe_symbols = set(str(s) for s in contract.get("symbols", []))
+    unknown_symbols = sorted(set(summary["symbol_list"]) - universe_symbols)
+    if unknown_symbols:
+        return ClaimInsufficiency(
+            "panel_symbol_mismatch",
+            detail=f"panel symbols outside universe: {unknown_symbols[:5]}",
+        )
+    if summary.get("timeframe_hours") != 4:
+        return ClaimInsufficiency(
+            "panel_timeframe_mismatch",
+            detail=(
+                f"panel timeframe is not 4h "
+                f"(timeframe_hours={summary.get('timeframe_hours')})"
+            ),
+        )
+
+    # P2-1 evidence <-> panel binding: factor presence + sample plausibility.
+    panel_factors = set(summary["factors"])
+    panel_ts_count = int(summary["timestamps"])
+    for row in measured:
+        payload = row["payload"]
+        factor_id = payload.get("factor_id")
+        if not factor_id:
+            return ClaimInsufficiency(
+                "factor_mismatch",
+                detail=f"evidence without factor_id (trace={row['trace_id']})",
+            )
+        if factor_id not in panel_factors:
+            return ClaimInsufficiency(
+                "factor_mismatch",
+                detail=f"factor_id={factor_id!r} absent from panel {submission.panel_db!r}",
+            )
+        sample_n = int(payload.get("sample_n") or 0)
+        if sample_n < 1 or sample_n > panel_ts_count:
+            return ClaimInsufficiency(
+                "sample_mismatch",
+                detail=(
+                    f"evidence sample_n={sample_n} incompatible with panel "
+                    f"timestamps={panel_ts_count} (trace={row['trace_id']})"
+                ),
+            )
 
     evidence = tuple(
         _evidence_from_payload(row["payload"], row["created_at"]) for row in measured
@@ -180,18 +248,66 @@ def _universe_contract(universe_version: str) -> dict | None:
 
 
 def _panel_summary(panel_db: str) -> dict | None:
+    """Read-only panel metadata: symbols/timestamps/factors + 4h timeframe."""
     path = Path(panel_db)
     if not path.is_file():
         return None
     try:
         with sqlite3.connect(str(path)) as conn:
             conn.execute("PRAGMA query_only = ON")
-            symbols = conn.execute(
-                "SELECT COUNT(DISTINCT symbol) FROM factor_values"
-            ).fetchone()[0]
-            timestamps = conn.execute(
-                "SELECT COUNT(DISTINCT ts) FROM factor_values"
-            ).fetchone()[0]
+            symbols = [
+                row[0]
+                for row in conn.execute("SELECT DISTINCT symbol FROM factor_values")
+            ]
+            timestamps = [
+                row[0]
+                for row in conn.execute(
+                    "SELECT DISTINCT ts FROM factor_values ORDER BY ts"
+                )
+            ]
+            factors = [
+                row[0]
+                for row in conn.execute(
+                    "SELECT DISTINCT factor_id FROM factor_values"
+                )
+            ]
     except sqlite3.Error:
         return None
-    return {"symbols": int(symbols), "timestamps": int(timestamps)}
+    gaps: list[float] = []
+    for a, b in zip(timestamps, timestamps[1:]):
+        try:
+            hours = (
+                datetime.fromisoformat(b) - datetime.fromisoformat(a)
+            ).total_seconds() / 3600.0
+        except ValueError:
+            return None
+        gaps.append(hours)
+    timeframe_hours: int | None = None
+    if gaps and all(gap % 4 == 0 for gap in gaps):
+        mode = Counter(gaps).most_common(1)[0][0]
+        if mode == 4.0:
+            timeframe_hours = 4
+    return {
+        "symbols": len(set(symbols)),
+        "timestamps": len(timestamps),
+        "symbol_list": sorted(set(symbols)),
+        "factors": sorted(set(factors)),
+        "timeframe_hours": timeframe_hours,
+    }
+
+
+def _label_version_exists(label_db: str, label_version: str) -> bool:
+    """Read-only check that label_version has rows in the regime label store."""
+    path = Path(label_db)
+    if not path.is_file():
+        return False
+    try:
+        with sqlite3.connect(str(path)) as conn:
+            conn.execute("PRAGMA query_only = ON")
+            row = conn.execute(
+                "SELECT COUNT(*) FROM regime_label WHERE label_version = ?",
+                (label_version,),
+            ).fetchone()
+    except sqlite3.Error:
+        return False
+    return bool(row and int(row[0]) > 0)
