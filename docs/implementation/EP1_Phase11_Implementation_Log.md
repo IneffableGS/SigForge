@@ -47,3 +47,17 @@ I1 `ClaimPolicy` v1 · I2 claim 证据读取 + REAL-PROV + HG-1 label provenance
 - XREG 跨 regime 只读聚合（cross_regime claim 前置）。
 - 真实 signal 测量验收。
 - walk-forward OOS、Economic Validity / Profitability / Trading Value、scheduler。
+
+## Review Findings Resolution（2026-08-05，随 PR #4 更新）
+
+按 receiving-code-review 工作流逐项验证并修复 Phase 11 Final Review 发现：
+
+- **P1-1（成立，已修复）**：`claim_verdict.evaluate_claim` 新增 `lifecycle_db` 只读参数与 terminal 守卫——killed / DECAY / IC_BELOW_RANGE terminal 与 killed evidence 一律 `NOT_CLAIMED(terminal_hypothesis / terminal_evidence)`，顺序在 cycle sufficiency 之后（保持 Phase 10 dry-run `INSUFFICIENT(insufficient_oos_cycles)`）。**周期边界对齐（CycleLedger ADVANCED / terminal）超出当前可无冲突实现范围：Phase 10 假设无 CycleLedger ADVANCED 边界，强制对齐会改变 HG-4 冻结的 dry-run 结果；已作为 ADR follow-up 记录，未擅自宣称日历窗口符合 ADR 冻结语义。**
+- **P2-1（成立，已修复）**：`claim_evidence` 增加 evidence↔panel 绑定：`factor_id` 必须存在于 panel（`factor_mismatch`）、`sample_n` 不得超出 panel ts 数（`sample_mismatch`）。
+- **P2-2（成立，已修复）**：CLI 默认 `data/claim_submissions/`、freeze 默认开启、`CLAIMED` 必须携带 lifecycle + submission 记录（否则 `NOT_CLAIMED(missing_claim_evidence)`）；`--dry-run` 零产物。
+- **P2-3（成立，已修复）**：`ClaimSubmission.label_db` + `_label_version_exists` 真实解析 RegimeLabelStore（label_version 必须存在于 store）；claim evidence 校验层可独立执行 HG-1。
+- **P2-4（成立，已修复）**：每个 OOS 窗口只允许一个独立测量 run，多 run → `NOT_CLAIMED(duplicate_runs_in_window)`，杜绝 sample 重复计数。
+- **P3-1（成立，已修复）**：trace 检查改为空/重复 trace_id 拒绝（不再恒真 no-op）。
+- **P3-2（成立，已修复）**：panel 校验增加 4h timeframe（`panel_timeframe_mismatch`）与 symbol ⊆ universe（`panel_symbol_mismatch`）。
+
+验证：claim 定向测试 **58 passed**；退出门断言扩展至 16 项；Phase 10 证据零变更。

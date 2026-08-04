@@ -1,6 +1,6 @@
 # EP1 Phase 11 Claim Gate
 
-> **Run:** 2026-08-04T17:16:26.588745+00:00 · **Branch:** codex/ep1-phase11-claim-gate · **Status:** PASS
+> **Run:** 2026-08-04T23:27:12.217836+00:00 · **Branch:** codex/ep1-phase11-claim-gate · **Status:** PASS
 
 ## Assertions
 
@@ -26,11 +26,13 @@ json: data\ep1_phase3_exit_gate\exit_report.json
  |
 | 10 | a2_real1_readonly_cycle_check | PASS | {"passed": true, "cycle2_total": 5, "note": "observation only; never an Alpha Validity claim (A2-REAL-1)"} |
 | 11 | hr_c2_present | PASS | ClaimVerdict is a claim-plane audit result only. It does not automatically conve |
-| 12 | hg1_label_provenance_guard | PASS | label_provenance_incomplete wired to regime claim types (HG-1) |
+| 12 | hg1_label_provenance_guard | PASS | label_provenance_incomplete wired to regime claim types + label store verification (HG-1) |
 | 13 | hg2_never_reads_is_oos | PASS | hits=[] |
 | 14 | hg3_no_pooling_api | PASS | pool_names=[] |
 | 15 | hg4_historical_zero_change | PASS | phase10 ledgers byte-identical across the gate run |
-| 16 | claim_tests | PASS | 46 passed in 7.39s |
+| 16 | terminal_hypothesis_never_clamed | PASS | status=NOT_CLAIMED reason=terminal_hypothesis |
+| 17 | claim_evidence_and_freeze_guards | PASS | no_submission=missing_claim_evidence with_submission=CLAIMED |
+| 18 | claim_tests | PASS | 58 passed in 7.80s |
 
 ## Phase 10 Real Dry-Run (HG-4)
 

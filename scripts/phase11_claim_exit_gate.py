@@ -319,8 +319,9 @@ def main() -> int:
     check(
         "hg1_label_provenance_guard",
         "label_provenance_incomplete" in label_source
-        and "REGIME_CLAIM_TYPES" in label_source,
-        "label_provenance_incomplete wired to regime claim types (HG-1)",
+        and "REGIME_CLAIM_TYPES" in label_source
+        and "_label_version_exists" in label_source,
+        "label_provenance_incomplete wired to regime claim types + label store verification (HG-1)",
     )
 
     # ---- Assertion 12: HG-2 is_oos static guard ------------------------------
@@ -346,6 +347,158 @@ def main() -> int:
         unchanged,
         "phase10 ledgers byte-identical across the gate run",
     )
+
+    # ---- Assertion 15: P1-1 terminal guard (killed never CLAIMED) -----------
+    from sigforge.layer7_evolution.alpha.hypothesis_registry import (
+        AlphaHypothesis,
+        HypothesisRegistry,
+    )
+    from sigforge.layer7_evolution.alpha.lifecycle import LifecycleLedger
+
+    with TempDir("p11_gate_terminal_") as tmp_dir:
+        life = LifecycleLedger(tmp_dir / "life.db")
+        reg = HypothesisRegistry([], ledger=life)
+        reg.register(
+            AlphaHypothesis(
+                hypothesis_id="H-TERM",
+                name="t",
+                source="ret_4h",
+                expected_direction="long",
+                effective_regime="all",
+                falsifiable_ic_range=(-0.02, 0.02),
+                invalidation_condition="x",
+            )
+        )
+        reg.update_status(
+            "H-TERM", "killed", reason_primary="IC_BELOW_RANGE",
+            evidence="gate verdict=killed",
+        )
+        life.close()
+        eval_ledger = EvaluationLedger(tmp_dir / "eval.db")
+        series = [0.05 + 0.001 * (i % 7) for i in range(210)]
+        for ts in (
+            "2026-01-02T00:00:00+00:00",
+            "2026-02-06T00:00:00+00:00",
+            "2026-03-13T00:00:00+00:00",
+        ):
+            record_validation_evidence(
+                eval_ledger,
+                ValidationEvidence(
+                    hypothesis_id="H-TERM",
+                    ic_mean=0.05,
+                    ic_ir=0.5,
+                    sample_n=210,
+                    verdict_status="passed",
+                    judgment="validated",
+                    ic_method="cross_sectional_pearson",
+                    factor_id="ret_4h",
+                    normalized_ic_mean=0.05,
+                    falsifiable_ic_range=(-0.02, 0.02),
+                    ic_series=series,
+                    timestamp=ts,
+                    declared_regime="all",
+                    measured_regime="all",
+                    measurement_source="measured",
+                ),
+                trace_id=f"t-{ts[:10]}",
+                regime="all",
+            )
+        subs = tmp_dir / "subs"
+        terminal_claim = ClaimSubmission(
+            hypothesis_id="H-TERM", claim_type="all", data_cutoff="2026-01-01",
+            window_end="2026-06-01", universe_version=UNIVERSE,
+            fingerprint=FINGERPRINT, panel_db=str(PANEL),
+        )
+        terminal_verdict = evaluate_claim(
+            terminal_claim,
+            eval_ledger,
+            expected_direction="long",
+            falsifiable_ic_range=(-0.02, 0.02),
+            lifecycle_db=str(tmp_dir / "life.db"),
+            submissions_dir=subs,
+            record=True,
+        )
+        check(
+            "terminal_hypothesis_never_clamed",
+            terminal_verdict.status == "NOT_CLAIMED"
+            and terminal_verdict.reason == "terminal_hypothesis",
+            f"status={terminal_verdict.status} reason={terminal_verdict.reason}",
+        )
+
+    # ---- Assertion 16: P2-2/P2-4 claim evidence + duplicate-run guards ------
+    with TempDir("p11_gate_freeze_") as tmp_dir:
+        life = LifecycleLedger(tmp_dir / "life.db")
+        reg = HypothesisRegistry([], ledger=life)
+        reg.register(
+            AlphaHypothesis(
+                hypothesis_id="H-FREEZE",
+                name="t",
+                source="ret_4h",
+                expected_direction="long",
+                effective_regime="all",
+                falsifiable_ic_range=(-0.02, 0.02),
+                invalidation_condition="x",
+            )
+        )
+        life.close()
+        eval_ledger = EvaluationLedger(tmp_dir / "eval.db")
+        series = [0.05 + 0.001 * (i % 7) for i in range(210)]
+        for ts in (
+            "2026-01-02T00:00:00+00:00",
+            "2026-02-06T00:00:00+00:00",
+            "2026-03-13T00:00:00+00:00",
+        ):
+            record_validation_evidence(
+                eval_ledger,
+                ValidationEvidence(
+                    hypothesis_id="H-FREEZE",
+                    ic_mean=0.05,
+                    ic_ir=0.5,
+                    sample_n=210,
+                    verdict_status="passed",
+                    judgment="validated",
+                    ic_method="cross_sectional_pearson",
+                    factor_id="ret_4h",
+                    normalized_ic_mean=0.05,
+                    falsifiable_ic_range=(-0.02, 0.02),
+                    ic_series=series,
+                    timestamp=ts,
+                    declared_regime="all",
+                    measured_regime="all",
+                    measurement_source="measured",
+                ),
+                trace_id=f"t-{ts[:10]}",
+                regime="all",
+            )
+        freeze_claim = ClaimSubmission(
+            hypothesis_id="H-FREEZE", claim_type="all", data_cutoff="2026-01-01",
+            window_end="2026-06-01", universe_version=UNIVERSE,
+            fingerprint=FINGERPRINT, panel_db=str(PANEL),
+        )
+        no_submission = evaluate_claim(
+            freeze_claim,
+            eval_ledger,
+            expected_direction="long",
+            falsifiable_ic_range=(-0.02, 0.02),
+            lifecycle_db=str(tmp_dir / "life.db"),
+            submissions_dir=None,
+            record=False,
+        )
+        with_submission = evaluate_claim(
+            freeze_claim,
+            eval_ledger,
+            expected_direction="long",
+            falsifiable_ic_range=(-0.02, 0.02),
+            lifecycle_db=str(tmp_dir / "life.db"),
+            submissions_dir=tmp_dir / "subs",
+            record=True,
+        )
+        check(
+            "claim_evidence_and_freeze_guards",
+            no_submission.reason == "missing_claim_evidence"
+            and with_submission.status == "CLAIMED",
+            f"no_submission={no_submission.reason} with_submission={with_submission.status}",
+        )
 
     # ---- pytest suite --------------------------------------------------------
     pytest_run = run_pytest()
