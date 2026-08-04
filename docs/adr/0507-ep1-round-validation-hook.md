@@ -57,7 +57,7 @@ EP1 Phase 1-4 已落地生产验证链路（`run_validation` 全链 + `sf alpha 
 
 - **Phase 1（接线）**：`validate_hook` 契约 + run_round 轮起始 backlog 扫描 + CLI `experiment run` store 装配与扫描报告；旧参数 deprecated 兼容；B3 退出门双路径全绿。
 - **Phase 2（收尾）**：新测试（hook 纯测量、扫描守卫、dry-run 零写、guardrail 保持、signal 手动路径不受影响）+ 文档 + 迁移分析 开放问题 2/4 标记决议。
-- **Phase 3（defer，不在本 ADR 实施范围）**：定时/调度连续验证；signal-source 自动验证（V1 source-type 标记 ADR）；regime 切片（ADR-B）；`validate_step` / `ics_provider` / `provider_for` 最终删除评审（零删除纪律的退出条件）。
+- **Phase 3（defer，不在本 ADR 实施范围）**：定时/调度连续验证（ADR-0507 AD-3）；signal-source 自动验证（V1 source-type 标记 ADR）；regime 切片（ADR-B）。~~`validate_step` / `ics_provider` / `provider_for` 最终删除评审~~ —— **已关闭（2026-08-04）**：ADR-0511 Injected Measurement Evidence 落地 + Legacy Path Deletion 完成（见 `docs/implementation/EP1_Phase9_Implementation_Log.md`），零删除纪律退出条件达成。
 
 ## Phase Applicability
 

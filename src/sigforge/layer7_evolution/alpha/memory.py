@@ -67,6 +67,7 @@ class ValidationEvidence:
     window_returns_source: str = ""
     declared_regime: str = ""
     measured_regime: str = ""
+    measurement_source: str = ""
 
     @classmethod
     def from_validation(
@@ -79,6 +80,7 @@ class ValidationEvidence:
         timestamp: str = "",
         window_returns_source: str = "",
         measured_regime: str = "",
+        measurement_source: str = "",
     ) -> "ValidationEvidence":
         """Build the evidence record at the validation boundary (M3 wiring will call this).
 
@@ -110,6 +112,7 @@ class ValidationEvidence:
             window_returns_source=window_returns_source,
             declared_regime=hypothesis.effective_regime,
             measured_regime=measured_regime,
+            measurement_source=measurement_source,
         )
 
     def to_dict(self) -> dict:
@@ -134,6 +137,7 @@ class ValidationEvidence:
             "window_returns_source": self.window_returns_source,
             "declared_regime": self.declared_regime,
             "measured_regime": self.measured_regime,
+            "measurement_source": self.measurement_source,
         }
 
 
@@ -199,6 +203,7 @@ def _evidence_from_payload(payload: dict, created_at: str) -> ValidationEvidence
         timestamp=str(payload.get("timestamp") or created_at),
         declared_regime=str(payload.get("declared_regime", "")),
         measured_regime=str(payload.get("measured_regime", "")),
+        measurement_source=str(payload.get("measurement_source", "")),
     )
 
 

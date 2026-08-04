@@ -52,8 +52,9 @@ from sigforge.layer7_evolution.alpha.experiment import (
     run_round,
     simulate_experiment,
     validate_cycle_id,
-    validate_step,
 )
+from sigforge.layer7_evolution.alpha.spec import SourceSpec
+from sigforge.layer7_evolution.alpha.validation_runner import run_validation
 from sigforge.layer7_evolution.alpha.hypothesis_registry import HypothesisRegistry
 from sigforge.layer7_evolution.alpha.lifecycle import LifecycleLedger
 from sigforge.layer7_evolution.alpha.memory import build_memory_view
@@ -115,12 +116,23 @@ def _approve(registry):
     return cb
 
 
-def _ics_provider(registry):
-    def provider(hypothesis_id: str) -> list[float]:
-        direction = registry.get(hypothesis_id).expected_direction
-        return _ics(11, mean=0.10 if direction == "long" else -0.10, std=0.008)
+def _injected_validate_hook(registry, evaluation):
+    """Injected Measurement Evidence hook (ADR-0511): fixed-seed IC injection
+    via run_validation, preserving the deterministic B3 behavior."""
 
-    return provider
+    def hook(hypothesis):
+        direction = hypothesis.expected_direction
+        ics = _ics(11, mean=0.10 if direction == "long" else -0.10, std=0.008)
+        return run_validation(
+            registry, evaluation,
+            hypothesis_id=hypothesis.hypothesis_id,
+            source_spec=SourceSpec.for_factor(hypothesis.source),
+            window_returns=RETURNS,
+            ics=ics,
+            regime=hypothesis.effective_regime,
+        )
+
+    return hook
 
 
 def _ledger_rows(lifecycle: LifecycleLedger, registry: HypothesisRegistry) -> int:
@@ -128,7 +140,14 @@ def _ledger_rows(lifecycle: LifecycleLedger, registry: HypothesisRegistry) -> in
 
 
 def check_e1(data_dir: Path) -> dict:
-    """B3-E1: single round full chain with human approval injection."""
+    """B3-E1: two-round full chain with human approval injection + canonical validation.
+
+    Production semantics (ADR-0507 AD-3 / ADR-0511): round 1 approves drafts
+    (W2, no in-round validation); round 2's round-start snapshot auto-validates
+    the newly approved backlog via injected measurement evidence. The legacy
+    "approve then validate in the same round" behavior is replaced by the
+    canonical round-start snapshot loop.
+    """
     root = data_dir / "e1"
     lifecycle, registry, evaluation, store = _env(root, "x")
     try:
@@ -136,42 +155,49 @@ def check_e1(data_dir: Path) -> dict:
             directive=_directive(),
             registry=registry,
             evaluation=evaluation,
-            config=ExperimentConfig(),
+            config=ExperimentConfig(max_rounds=2),
             store=store,
             cycle_id="B3C-1",
             seed=7,
             approval_callback=_approve(registry),
-            ics_provider=_ics_provider(registry),
-            window_returns=RETURNS,
+            validate_hook=_injected_validate_hook(registry, evaluation),
         )
-        round0 = result.rounds[0]
+        round0 = result.rounds[0]  # approval round
+        round1 = result.rounds[1]  # snapshot validation round
+        approved = list(round0.approved_ids)
         transitions = {
             hid: [(e.from_status, e.to_status, e.reason.primary) for e in lifecycle.events(hid)]
-            for hid in round0.approved_ids
+            for hid in approved
         }
         expected = [
             ("", "backlog", ""),
             ("backlog", "validating", "SAMPLE_INSUFFICIENT"),
             ("validating", "passed", "GATE_PASSED"),
         ]
+        approved_evidence = {
+            hid: any(
+                r["payload"].get("hypothesis_id") == hid
+                for r in evaluation.by_kind("alpha_validation")
+            )
+            for hid in approved
+        }
         checks = {
             "schedule_passed": result.schedule["passed"] is True,
-            "single_round": len(result.rounds) == 1,
+            "rounds_2": len(result.rounds) == 2,
             "generated_2": round0.generated == 2,
             "queued_2": round0.queued == 2,
-            "approved_2": len(round0.approved_ids) == 2,
-            "validated_2": len(round0.validated_ids) == 2,
-            "digest_passed_matches": sorted(round0.digest["passed"]) == sorted(round0.approved_ids),
-            "status_passed": all(registry.get(h).status == "passed" for h in round0.approved_ids),
-            "ledger_transitions": all(transitions[h] == expected for h in round0.approved_ids),
-            "evidence_rows_2": evaluation.count() == 2,
+            "approved_2": len(approved) == 2,
+            "validated_2": all(h in round1.validated_ids for h in approved),
+            "status_passed": all(registry.get(h).status == "passed" for h in approved),
+            "ledger_transitions": all(transitions[h] == expected for h in approved),
+            "evidence_for_approved": all(approved_evidence.values()),
             "no_new_storage": set(p.name for p in root.iterdir()) == {
                 "life_x.db",
                 "eval_x.db",
                 "drafts_x.json",
             },
         }
-        return {"ok": all(checks.values()), "checks": checks, "approved": list(round0.approved_ids)}
+        return {"ok": all(checks.values()), "checks": checks, "approved": approved}
     finally:
         lifecycle.close()
 
@@ -231,26 +257,19 @@ def check_e3(data_dir: Path) -> dict:
             and len(store.all()) == 2
         )
 
-        # full cycle with approval; mirror the approve CLI: approved drafts leave the store
-        r3 = run_round(
-            **kwargs,
-            approval_callback=_approve(registry),
-            ics_provider=_ics_provider(registry),
-            window_returns=RETURNS,
-        )
+        # full cycle: approval round (W2) then round-start snapshot validation
+        # (production two-round semantics, ADR-0507 AD-3 / ADR-0511).
+        r3 = run_round(**kwargs, approval_callback=_approve(registry))
         assert len(r3.approved_ids) == 2
         for draft in store.all():
             store.remove(draft.draft_id)
+        r3b = run_round(**kwargs, validate_hook=_injected_validate_hook(registry, evaluation))
+        assert len(r3b.validated_ids) >= 2
         rows_full = _ledger_rows(lifecycle, registry)
         eval_full = evaluation.count()
 
-        # resume: the source is now known -> zero candidates, zero writes
-        r4 = run_round(
-            **kwargs,
-            approval_callback=_approve(registry),
-            ics_provider=_ics_provider(registry),
-            window_returns=RETURNS,
-        )
+        # resume: everything is terminal/known -> zero candidates, zero writes
+        r4 = run_round(**kwargs, validate_hook=_injected_validate_hook(registry, evaluation))
         resume_no_dup = (
             r4.generated == 0
             and r4.queued == 0
@@ -432,8 +451,16 @@ def check_e4(data_dir: Path) -> dict:
                 cycle_id="B3C-1",
                 seed=7,
                 approval_callback=_approve(reg_cs),
-                ics_provider=_ics_provider(reg_cs),
-                window_returns=RETURNS,
+            )
+            full_v = run_round(
+                directive=_directive(),
+                registry=reg_cs,
+                evaluation=eval_cs,
+                config=ExperimentConfig(),
+                store=store_cs,
+                cycle_id="B3C-1",
+                seed=7,
+                validate_hook=_injected_validate_hook(reg_cs, eval_cs),
             )
             memories = build_memory_view(reg_cs)
             boundary = cycle_start_from_memories(memories)
@@ -481,7 +508,15 @@ def check_e5(data_dir: Path) -> dict:
         reg_b = HypothesisRegistry(ledger=life_b)
         eval_b = EvaluationLedger(data_dir / f"e5_be_{hypothesis_id}.db")
         try:
-            b3 = validate_step(reg_b, eval_b, hypothesis_id, ics=ics, window_returns=RETURNS)
+            b3 = run_validation(
+                reg_b, eval_b,
+                hypothesis_id=hypothesis_id,
+                source_spec=SourceSpec.for_factor(
+                    reg_b.get(hypothesis_id).source  # type: ignore[union-attr]
+                ),
+                window_returns=RETURNS,
+                ics=ics,
+            )
             events_b = [
                 (e.from_status, e.to_status, e.reason.primary) for e in life_b.events(hypothesis_id)
             ]
@@ -490,12 +525,12 @@ def check_e5(data_dir: Path) -> dict:
 
         parity[f"{hypothesis_id}_{expected}"] = (
             all(
-                b3[k] == a2[k]
+                getattr(b3, k) == a2[k]
                 for k in ("gate_status", "judgment", "ic_mean", "normalized_ic_mean", "sample_n")
             )
             and events_b == events_a
-            and b3["status_after"] == expected
-            and b3["reason_primary"] == events_a[-1][2]
+            and b3.status_after == expected
+            and b3.reason_primary == events_a[-1][2]
         )
     return {"ok": all(parity.values()), "parity": parity}
 

@@ -46,6 +46,8 @@ from sigforge.layer7_evolution.alpha.cycle_ledger import (
 )
 from sigforge.layer7_evolution.alpha.draft import DraftHypothesis, DraftStore, approve_draft
 from sigforge.layer7_evolution.alpha.experiment import ExperimentConfig, run_round
+from sigforge.layer7_evolution.alpha.spec import SourceSpec
+from sigforge.layer7_evolution.alpha.validation_runner import run_validation
 from sigforge.layer7_evolution.alpha.hypothesis_registry import (
     AlphaHypothesis,
     HypothesisRegistry,
@@ -309,14 +311,24 @@ def _approve(registry):
     return cb
 
 
-def _ics_provider(registry):
-    from scripts.a2_exit_gate import _ics
+def _injected_validate_hook(registry, evaluation):
+    """Injected Measurement Evidence hook (ADR-0511): fixed-seed IC injection
+    via run_validation, preserving the deterministic B4 behavior."""
+    from scripts.a2_exit_gate import RETURNS, _ics
 
-    def provider(hypothesis_id: str) -> list[float]:
-        direction = registry.get(hypothesis_id).expected_direction
-        return _ics(11, mean=0.10 if direction == "long" else -0.10, std=0.008)
+    def hook(hypothesis):
+        direction = hypothesis.expected_direction
+        ics = _ics(11, mean=0.10 if direction == "long" else -0.10, std=0.008)
+        return run_validation(
+            registry, evaluation,
+            hypothesis_id=hypothesis.hypothesis_id,
+            source_spec=SourceSpec.for_factor(hypothesis.source),
+            window_returns=RETURNS,
+            ics=ics,
+            regime=hypothesis.effective_regime,
+        )
 
-    return provider
+    return hook
 
 
 # --- E1..E5 checks ------------------------------------------------------------
@@ -333,6 +345,8 @@ def check_e1(data_dir: Path) -> dict:
     try:
         from scripts.a2_exit_gate import RETURNS
 
+        from scripts.a2_exit_gate import RETURNS
+
         round_result = run_round(
             directive=_directive(),
             registry=registry,
@@ -342,8 +356,18 @@ def check_e1(data_dir: Path) -> dict:
             cycle_id="B3C-1",
             seed=7,
             approval_callback=_approve(registry),
-            ics_provider=_ics_provider(registry),
-            window_returns=RETURNS,
+        )
+        # production two-round semantics: round-start snapshot auto-validates
+        # the approved backlog via injected measurement evidence (ADR-0511)
+        run_round(
+            directive=_directive(),
+            registry=registry,
+            evaluation=evaluation,
+            config=ExperimentConfig(),
+            store=store,
+            cycle_id="B3C-1",
+            seed=7,
+            validate_hook=_injected_validate_hook(registry, evaluation),
         )
         cl = CycleLedger(root / "alpha_cycle.db")
         try:

@@ -34,9 +34,6 @@ trace_id.
 
 Entry points:
 - run_validation: measure + gate + evidence + lifecycle in one call.
-- provider_for: PURE measurement provider for experiment.run_round's
-  ics_provider contract (Callable[[str], list[float]], factor path only in
-  Phase 2); the provider never writes.
 """
 from __future__ import annotations
 
@@ -263,18 +260,23 @@ def run_validation(
     bucket_width: str = "1d",
     regime: str | None = None,
     label_provider=None,
+    ics: list[float] | None = None,
 ) -> ValidationRun:
     """One production-wiring validation run (measure -> gate -> evidence -> state).
 
     Only effective_regime == "all" hypotheses are validated (regime slicing
-    lands later). Writes mirror experiment.validate_step: backlog verdicts
-    record evidence and move the hypothesis to validating; passed / killed
-    additionally append a terminal lifecycle event.
+    lands later). Writes mirror the canonical chain (ADR-0511): backlog
+    verdicts record evidence and move the hypothesis to validating; passed /
+    killed additionally append a terminal lifecycle event.
     """
     hypothesis = registry.get(hypothesis_id)
     if hypothesis is None:
         raise RuntimeError(f"hypothesis {hypothesis_id} not registered")
     effective_regime = regime if regime is not None else hypothesis.effective_regime
+    # Injected Measurement Evidence / Test Override (ADR-0511 AD-1):
+    # ics=None -> real _measure; ics=[] is a VALID injected empty sequence
+    # (None != empty) that flows through the exact same canonical path.
+    injected = ics is not None
     ok, skip_reason = can_auto_validate(
         effective_regime=hypothesis.effective_regime,
         current_status=hypothesis.status,
@@ -288,19 +290,33 @@ def run_validation(
             skipped_reason=skip_reason,
         )
 
-    ics, derived_returns, derived_source = _measure(
-        source_spec,
-        factor_store=factor_store,
-        signals=signals,
-        signal_store=signal_store,
-        symbol=symbol,
-        since_iso=since_iso,
-        exchange=exchange,
-        bucket_width=bucket_width,
-        regime=effective_regime,
-        label_provider=label_provider,
-    )
-    if not ics:
+    if injected:
+        # ADR-0511 AD-3: injected evidence requires explicit window_returns
+        # with length == len(ics) (hard error, never silently aligned).
+        if window_returns is None:
+            raise ValueError("injected ics requires explicit window_returns")
+        if len(window_returns) != len(ics):
+            raise ValueError(
+                f"injected ics/window_returns length mismatch: "
+                f"{len(ics)} != {len(window_returns)}"
+            )
+        measurement_ics = ics
+        derived_returns = None
+        derived_source = None
+    else:
+        measurement_ics, derived_returns, derived_source = _measure(
+            source_spec,
+            factor_store=factor_store,
+            signals=signals,
+            signal_store=signal_store,
+            symbol=symbol,
+            since_iso=since_iso,
+            exchange=exchange,
+            bucket_width=bucket_width,
+            regime=effective_regime,
+            label_provider=label_provider,
+        )
+    if not measurement_ics:
         return ValidationRun(
             hypothesis_id=hypothesis_id, measured=0, gate_status="skipped",
             judgment=None, ic_mean=None, normalized_ic_mean=None, sample_n=0,
@@ -316,7 +332,7 @@ def run_validation(
         wr = derived_returns or []
     if not wr:
         return ValidationRun(
-            hypothesis_id=hypothesis_id, measured=len(ics), gate_status="skipped",
+            hypothesis_id=hypothesis_id, measured=len(measurement_ics), gate_status="skipped",
             judgment=None, ic_mean=None, normalized_ic_mean=None, sample_n=0,
             status_after=hypothesis.status, reason_primary=None,
             skipped_reason="no_window_returns",
@@ -327,7 +343,7 @@ def run_validation(
     )
     card = build_scorecard(
         hypothesis_id=hypothesis_id,
-        ics=ics,
+        ics=measurement_ics,
         window_returns=wr,
         is_oos=is_oos,
     )
@@ -336,6 +352,7 @@ def run_validation(
         hypothesis=hypothesis, card=card, verdict=verdict, spec=spec,
         window_returns_source=wr_source,
         measured_regime=effective_regime,
+        measurement_source="injected" if injected else "measured",
     )
     record_validation_evidence(
         evaluation, evidence,
@@ -364,7 +381,7 @@ def run_validation(
     after = registry.get(hypothesis_id)
     return ValidationRun(
         hypothesis_id=hypothesis_id,
-        measured=len(ics),
+        measured=len(measurement_ics),
         gate_status=verdict.status,
         judgment=verdict.judgment,
         ic_mean=card.ic_mean,
@@ -376,29 +393,7 @@ def run_validation(
     )
 
 
-def provider_for(
-    registry: "HypothesisRegistry",
-    factor_store,
-    *,
-    exchange: str = "binance",
-) -> Callable[[str], list[float]]:
-    """Return a PURE measurement ics_provider for experiment.run_round.
 
-    Contract: Callable[[str], list[float]] - hypothesis_id -> IC series.
-    Measurement only, zero writes (factor path; signal ics_provider wiring is
-    Phase 3 with the CLI). run_round owns the validation step.
-    """
-    def provider(hypothesis_id: str) -> list[float]:
-        hypothesis = registry.get(hypothesis_id)
-        if hypothesis is None:
-            raise RuntimeError(f"hypothesis {hypothesis_id} not registered")
-        return build_ics(
-            SourceSpec.for_factor(hypothesis.source),
-            factor_store=factor_store,
-            exchange=exchange,
-        )
-
-    return provider
 def canonical_source_identity(
     source_type: str, source: str
 ) -> tuple[str, str] | None:
@@ -423,7 +418,6 @@ def canonical_source_identity(
             return ("signal", source[len("signal:"):])
         return ("factor", source)
     return None
-
 
 def resolve_auto_validation_source(
     hypothesis: "AlphaHypothesis",

@@ -197,7 +197,7 @@ def cmd_alpha_validate(args: argparse.Namespace) -> int:
 
     Source resolution: --source factor:<id> | signal:<spec> when given;
     otherwise defaults to factor:<hypothesis.source> (the factor-path
-    convention shared with provider_for). Signal specs additionally require
+    convention shared with the canonical validation entry). Signal specs additionally require
     --symbol (single-symbol time-series IC, ADR-0506 AD-1).
 
     --dry-run runs the full chain against throwaway copies of the involved

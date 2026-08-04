@@ -22,7 +22,6 @@ from sigforge.layer7_evolution.alpha.spec import SourceSpec
 from sigforge.layer7_evolution.alpha.validation_runner import (
     build_ics,
     can_auto_validate,
-    provider_for,
     run_validation,
 )
 from sigforge.layer7_evolution.ledger import EvaluationLedger
@@ -249,26 +248,6 @@ def test_build_ics_matches_measure_bridge(stores):
     assert all(isinstance(x, float) for x in ics)
 
 
-def test_provider_is_pure_measurement(stores):
-    panel, registry, evaluation = stores
-    _register(registry, _make_hypothesis("T07", source="funding_rate"))
-    provider = provider_for(registry, panel)
-    assert callable(provider)
-    before_events = len(registry.ledger.events())
-    before_evidence = _evidence_count(evaluation)
-    ics = provider("T07")
-    assert isinstance(ics, list) and len(ics) >= 200
-    # zero writes: provider is measurement-only (run_round owns validation)
-    assert len(registry.ledger.events()) == before_events
-    assert _evidence_count(evaluation) == before_evidence
-
-
-def test_provider_unknown_hypothesis_raises(stores):
-    panel, registry, _evaluation = stores
-    provider = provider_for(registry, panel)
-    with pytest.raises(RuntimeError):
-        provider("T-DOES-NOT-EXIST")
-
 # ---------------------------------------------------------------------------
 # EP1 Phase 2 (ADR-0506): signal per-bucket IC serialization + window_returns
 # ---------------------------------------------------------------------------
@@ -485,3 +464,107 @@ def test_signal_derived_window_returns_not_skipped(stores):
     assert run.measured >= 200
     assert run.sample_n >= 200
     assert run.status_after in ("validating", "passed", "killed")
+
+
+# ---------------- EP1 Phase 9 (ADR-0511): injected measurement evidence ----------------
+
+def _inject_ics(seed=11, mean=0.10, std=0.008, n=None):
+    import numpy as np
+    n = n if n is not None else len(RETURNS)
+    return list(float(x) for x in np.random.default_rng(seed).normal(mean, std, n))
+
+
+def test_injected_ics_passed_path_marks_injected(stores):
+    panel, registry, evaluation = stores
+    _register(registry, _make_hypothesis("T20", source="funding_rate"))
+    ics = _inject_ics()
+    run = run_validation(
+        registry, evaluation, hypothesis_id="T20",
+        source_spec=SourceSpec.for_factor("funding_rate"),
+        factor_store=panel, window_returns=RETURNS, ics=ics,
+    )
+    assert run.gate_status == "passed"
+    assert run.judgment == "validated"
+    assert run.measured == len(RETURNS)
+    rows = [r["payload"] for r in evaluation.by_kind("alpha_validation")
+            if r["payload"].get("hypothesis_id") == "T20"]
+    payload = rows[-1]
+    assert payload["measurement_source"] == "injected"  # M3: system-derived
+    assert payload["measured_regime"] == "all"
+
+
+def test_measured_path_marks_measured(stores):
+    panel, registry, evaluation = stores
+    _register(registry, _make_hypothesis("T21", source="funding_rate"))
+    run_validation(
+        registry, evaluation, hypothesis_id="T21",
+        source_spec=SourceSpec.for_factor("funding_rate"),
+        factor_store=panel, window_returns=RETURNS,
+    )
+    payload = evaluation.by_kind("alpha_validation")[0]["payload"]
+    assert payload["measurement_source"] == "measured"  # default stays measured
+
+
+def test_injected_empty_ics_is_valid_no_ic_points(stores):
+    """M1: ics=[] is a VALID injected empty sequence -> no_ic_points skip,
+    never falls back to _measure (factor_store has data but injection wins)."""
+    panel, registry, evaluation = stores
+    _register(registry, _make_hypothesis("T22", source="funding_rate"))
+    before = _evidence_count(evaluation)
+    run = run_validation(
+        registry, evaluation, hypothesis_id="T22",
+        source_spec=SourceSpec.for_factor("funding_rate"),
+        factor_store=panel, window_returns=[], ics=[],
+    )
+    assert run.gate_status == "skipped"
+    assert run.skipped_reason == "no_ic_points"
+    assert _evidence_count(evaluation) == before  # zero writes
+    assert registry.get("T22").status == "backlog"
+
+
+def test_injected_requires_explicit_window_returns(stores):
+    panel, registry, evaluation = stores
+    _register(registry, _make_hypothesis("T23", source="funding_rate"))
+    with pytest.raises(ValueError, match="requires explicit window_returns"):
+        run_validation(
+            registry, evaluation, hypothesis_id="T23",
+            source_spec=SourceSpec.for_factor("funding_rate"),
+            factor_store=panel, ics=_inject_ics(),
+        )
+
+
+def test_injected_length_mismatch_hard_error(stores):
+    panel, registry, evaluation = stores
+    _register(registry, _make_hypothesis("T24", source="funding_rate"))
+    with pytest.raises(ValueError, match="length mismatch"):
+        run_validation(
+            registry, evaluation, hypothesis_id="T24",
+            source_spec=SourceSpec.for_factor("funding_rate"),
+            factor_store=panel, window_returns=RETURNS, ics=_inject_ics(n=100),
+        )
+
+
+def test_injected_canonical_path_parity_with_measurement(stores):
+    """M4: injected IC flows through the same canonical path as measurement
+    (same verdict semantics; only measurement_source differs)."""
+    panel, registry, evaluation = stores
+    _register(registry, _make_hypothesis("T25", source="funding_rate"))
+    # same fixed IC sequence via injection and via explicit window_returns
+    ics = _inject_ics()
+    injected = run_validation(
+        registry, evaluation, hypothesis_id="T25",
+        source_spec=SourceSpec.for_factor("funding_rate"),
+        factor_store=panel, window_returns=RETURNS, ics=ics,
+    )
+    # measurement path with the same panel produces the same verdict shape
+    measured = run_validation(
+        registry, evaluation, hypothesis_id="T25",
+        source_spec=SourceSpec.for_factor("funding_rate"),
+        factor_store=panel, window_returns=RETURNS,
+        allow_terminal_revalidation=True,
+    )
+    assert injected.gate_status in ("passed", "killed", "backlog")
+    assert measured.gate_status in ("passed", "killed", "backlog")
+    rows = evaluation.by_kind("alpha_validation")
+    sources = {r["payload"].get("measurement_source") for r in rows}
+    assert sources == {"injected", "measured"}

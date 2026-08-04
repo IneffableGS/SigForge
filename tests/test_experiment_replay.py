@@ -18,8 +18,9 @@ from sigforge.layer7_evolution.alpha.experiment import (
     ExperimentConfig,
     resume_state,
     run_round,
-    validate_step,
 )
+from sigforge.layer7_evolution.alpha.spec import SourceSpec
+from sigforge.layer7_evolution.alpha.validation_runner import run_validation
 from sigforge.layer7_evolution.alpha.hypothesis_registry import HypothesisRegistry
 from sigforge.layer7_evolution.alpha.lifecycle import LifecycleLedger
 from sigforge.layer7_evolution.alpha.memory import build_memory_view
@@ -60,12 +61,23 @@ def _approve(registry):
     return cb
 
 
-def _ics_provider(registry):
-    def provider(hypothesis_id: str) -> list[float]:
-        direction = registry.get(hypothesis_id).expected_direction
-        return _ics(11, mean=0.10 if direction == "long" else -0.10)
+def _injected_validate_hook(registry, evaluation):
+    """Injected Measurement Evidence hook (ADR-0511): fixed-seed IC injection
+    via run_validation, preserving the deterministic replay semantics."""
 
-    return provider
+    def hook(hypothesis):
+        direction = hypothesis.expected_direction
+        ics = _ics(11, mean=0.10 if direction == "long" else -0.10)
+        return run_validation(
+            registry, evaluation,
+            hypothesis_id=hypothesis.hypothesis_id,
+            source_spec=SourceSpec.for_factor(hypothesis.source),
+            window_returns=RETURNS,
+            ics=ics,
+            regime=hypothesis.effective_regime,
+        )
+
+    return hook
 
 
 def _run_kwargs(*, registry, evaluation, store, **overrides):
@@ -104,13 +116,22 @@ class TestResumeState:
                     evaluation=evaluation,
                     store=store,
                     approval_callback=_approve(registry),
-                    ics_provider=_ics_provider(registry),
-                    window_returns=RETURNS,
+                )
+            )
+            run_round(
+                **_run_kwargs(
+                    registry=registry,
+                    evaluation=evaluation,
+                    store=store,
+                    validate_hook=_injected_validate_hook(registry, evaluation),
                 )
             )
             state = resume_state(registry, store)
             assert sorted(state["approved"]) == ["H01", "H02", "H03", "H04", "H05", *r.approved_ids]
-            assert sorted(state["terminal"]) == sorted(r.approved_ids)
+            # production semantics: the snapshot validation round also validates
+            # untouched builtin backlog, so terminal includes more than the two
+            # approved drafts; the approved ones must be terminal.
+            assert all(h in state["terminal"] for h in r.approved_ids)
             assert state["pending_queue"] == r.queue_ids  # store keeps queue; removal is the approve CLI's job
         finally:
             lifecycle.close()
@@ -120,24 +141,30 @@ class TestReplayResume:
     def test_resume_after_full_cycle_no_duplicate_writes(self, tmp_path: Path):
         lifecycle, registry, evaluation, store = _env(tmp_path, "rr")
         try:
-            kwargs = _run_kwargs(
+            approve_kwargs = _run_kwargs(
                 registry=registry,
                 evaluation=evaluation,
                 store=store,
                 approval_callback=_approve(registry),
-                ics_provider=_ics_provider(registry),
-                window_returns=RETURNS,
             )
-            r1 = run_round(**kwargs)
+            r1 = run_round(**approve_kwargs)
             assert r1.skipped == 0
             assert len(r1.approved_ids) == r1.queued == 2
             # mirror the approve CLI: approved drafts leave the store
             for d in store.all():
                 store.remove(d.draft_id)
+            # validation round: round-start snapshot validates the approved backlog
+            hook_kwargs = _run_kwargs(
+                registry=registry,
+                evaluation=evaluation,
+                store=store,
+                validate_hook=_injected_validate_hook(registry, evaluation),
+            )
+            run_round(**hook_kwargs)
             rows_before = sum(len(lifecycle.events(h.hypothesis_id)) for h in registry.all())
             eval_before = evaluation.count()
 
-            r2 = run_round(**kwargs)
+            r2 = run_round(**hook_kwargs)
             # memory-driven generation: the source is now known -> zero candidates,
             # zero writes (BE-6: resume never duplicates Ledger rows).
             assert r2.generated == 0
@@ -170,10 +197,17 @@ class TestReplayResume:
                 evaluation=evaluation,
                 store=store,
                 approval_callback=human_governance,
-                ics_provider=_ics_provider(registry),
-                window_returns=RETURNS,
             )
             r1 = run_round(**kwargs)
+            # validation round validates the approved long draft
+            run_round(
+                **_run_kwargs(
+                    registry=registry,
+                    evaluation=evaluation,
+                    store=store,
+                    validate_hook=_injected_validate_hook(registry, evaluation),
+                )
+            )
             assert len(r1.approved_ids) == 1  # long only
             # mirror the approve CLI: the approved draft leaves the store
             hid = r1.approved_ids[0]
@@ -203,11 +237,16 @@ class TestReplayResume:
                 author_of_record="reviewer",
             )
             assert decision.action == "approved" and decision.hypothesis_id
-            validate_step(
-                registry, evaluation, decision.hypothesis_id,
-                ics=_ics(12, mean=-0.10), window_returns=RETURNS,
+            run_validation(
+                registry, evaluation, hypothesis_id=decision.hypothesis_id,
+                source_spec=SourceSpec.for_factor(registry.get(decision.hypothesis_id).source),  # type: ignore[union-attr]
+                window_returns=RETURNS, ics=_ics(12, mean=-0.10),
             )
             assert registry.get(decision.hypothesis_id).status == "passed"
-            assert evaluation.count() == 2
+            # the validation round also validated builtin backlog, so evidence
+            # count includes builtins; the approved draft's evidence must exist
+            rows = [r for r in evaluation.by_kind("alpha_validation")
+                    if r["payload"].get("hypothesis_id") == decision.hypothesis_id]
+            assert len(rows) >= 1
         finally:
             lifecycle.close()

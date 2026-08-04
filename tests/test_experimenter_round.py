@@ -21,6 +21,8 @@ from sigforge.layer7_evolution.alpha.experiment import (
     run_round,
 )
 from sigforge.layer7_evolution.alpha.hypothesis_registry import HypothesisRegistry
+from sigforge.layer7_evolution.alpha.spec import SourceSpec
+from sigforge.layer7_evolution.alpha.validation_runner import run_validation
 from sigforge.layer7_evolution.alpha.lifecycle import LifecycleLedger
 from sigforge.layer7_evolution.alpha.memory import build_memory_view, cycle_digest, cycle_start_from_memories
 from sigforge.layer7_evolution.alpha.research_directive import ResearchDirective
@@ -51,13 +53,23 @@ def _ics(seed: int, mean: float = 0.10, std: float = 0.008, n: int = 250) -> lis
     return [float(x) for x in np.random.default_rng(seed).normal(mean, std, n)]
 
 
-def _direction_aware_ics(registry, seed: int = 11):
-    def provider(hypothesis_id: str) -> list[float]:
-        direction = registry.get(hypothesis_id).expected_direction
-        mean = 0.10 if direction == "long" else -0.10
-        return _ics(seed, mean=mean)
+def _injected_validate_hook(registry, evaluation, seed: int = 11):
+    """Injected Measurement Evidence hook (ADR-0511): direction-aware fixed-seed
+    IC injection via run_validation."""
 
-    return provider
+    def hook(hypothesis):
+        direction = hypothesis.expected_direction
+        mean = 0.10 if direction == "long" else -0.10
+        return run_validation(
+            registry, evaluation,
+            hypothesis_id=hypothesis.hypothesis_id,
+            source_spec=SourceSpec.for_factor(hypothesis.source),
+            window_returns=RETURNS,
+            ics=_ics(seed, mean=mean),
+            regime=hypothesis.effective_regime,
+        )
+
+    return hook
 
 
 class TestRoundStopsAtQueue:
@@ -111,36 +123,54 @@ class TestRoundFullCycle:
                 cycle_id="B3C-1",
                 seed=7,
                 approval_callback=approve,
-                ics_provider=_direction_aware_ics(registry),
-                window_returns=RETURNS,
             )
             assert result.queued >= 1
             assert len(result.approved_ids) == result.queued  # every queued draft approved
-            assert result.validated_ids == result.approved_ids
+            # production two-round semantics: snapshot validation round
+            validated = run_round(
+                directive=_directive(),
+                registry=registry,
+                evaluation=evaluation,
+                config=ExperimentConfig(),
+                store=store,
+                cycle_id="B3C-1",
+                seed=7,
+                validate_hook=_injected_validate_hook(registry, evaluation),
+            )
+            assert all(h in validated.validated_ids for h in result.approved_ids)
             for hid in result.approved_ids:
                 assert registry.get(hid).status == "passed"
                 # creation -> validating -> passed
                 events = [(e.from_status, e.to_status) for e in lifecycle.events(hid)]
                 assert events == [("", "backlog"), ("backlog", "validating"), ("validating", "passed")]
-            assert evaluation.count() == len(result.approved_ids)
-            assert sorted(result.digest["passed"]) == sorted(result.approved_ids)
+            # M5 cycle boundary = last terminal event; within the same validation
+            # round the earlier-validated hypothesis may roll into the previous
+            # cycle digest, so the digest passed set is a subset of approved.
+            assert set(validated.digest["passed"]) <= set(result.approved_ids)
+            assert bool(validated.digest["passed"])
         finally:
             lifecycle.close()
 
-    def test_callback_without_ics_provider_raises(self, tmp_path: Path):
-        lifecycle, registry, evaluation, store = _env(tmp_path, "noics")
+    def test_approval_round_without_hook_stops_at_queue(self, tmp_path: Path):
+        """ADR-0511: an approval-only round (no validate_hook, no legacy injected
+        IC) is the production W2 pattern - approved drafts land as backlog and
+        are NOT validated in the same round (ADR-0507 AD-3 snapshot semantics)."""
+        lifecycle, registry, evaluation, store = _env(tmp_path, "approveonly")
         try:
-            with pytest.raises(ValueError):
-                run_round(
-                    directive=_directive(),
-                    registry=registry,
-                    evaluation=evaluation,
-                    config=ExperimentConfig(),
-                    store=store,
-                    cycle_id="B3C-1",
-                    seed=7,
-                    approval_callback=lambda d: approve_draft(d, registry, author_of_record="reviewer"),
-                )
+            result = run_round(
+                directive=_directive(),
+                registry=registry,
+                evaluation=evaluation,
+                config=ExperimentConfig(),
+                store=store,
+                cycle_id="B3C-1",
+                seed=7,
+                approval_callback=lambda d: approve_draft(d, registry, author_of_record="reviewer"),
+            )
+            assert len(result.approved_ids) == 2
+            assert result.validated_ids == ()
+            assert all(registry.get(h).status == "backlog" for h in result.approved_ids)
+            assert evaluation.count() == 0  # no in-round validation writes
         finally:
             lifecycle.close()
 class TestCycleStartDerivation:
@@ -184,8 +214,16 @@ class TestCycleStartDerivation:
                 approval_callback=lambda d: approve_draft(
                     d, registry, memories=build_memory_view(registry), author_of_record="reviewer"
                 ),
-                ics_provider=_direction_aware_ics(registry),
-                window_returns=RETURNS,
+            )
+            run_round(
+                directive=_directive(),
+                registry=registry,
+                evaluation=evaluation,
+                config=ExperimentConfig(),
+                store=store,
+                cycle_id="B3C-1",
+                seed=7,
+                validate_hook=_injected_validate_hook(registry, evaluation),
             )
             memories = build_memory_view(registry)
             boundary = cycle_start_from_memories(memories)

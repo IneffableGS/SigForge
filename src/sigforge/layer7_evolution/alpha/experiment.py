@@ -6,9 +6,8 @@
 - BE-2 / BE-3 / BE-8: ExperimentConfig is the frozen scheduling contract;
   budget stays a ResearchDirective field (research_directive.py) — no new
   storage, no budget counter persisted; round summaries are derived.
-- BE-1 / F2: validate_step wraps the M1-path components (scorecard -> spec ->
-  gate -> evidence -> lifecycle transitions) WITHOUT copying the
-  scripts/a2_exit_gate.py harness; parity is locked by
+- BE-1 / F2: validation flows through the canonical run_validation entry
+  (ADR-0511); parity with scripts/a2_exit_gate.py is locked by
   tests/test_experiment_validate_parity.py (B3-E5).
 - BE-6 (I4): replay/resume derives state ONLY from the Lifecycle Ledger
   (through the registry projection) + DraftStore; already-processed drafts
@@ -31,19 +30,13 @@ from typing import TYPE_CHECKING, Callable
 
 from sigforge.layer7_evolution.alpha.batch import process_batch
 from sigforge.layer7_evolution.alpha.draft import DraftStore
-from sigforge.layer7_evolution.alpha.governance import evaluate_hypothesis_gate
 from sigforge.layer7_evolution.alpha.hypothesis_registry import HypothesisRegistry
 from sigforge.layer7_evolution.alpha.memory import (
-    ValidationEvidence,
     build_memory_view,
     cycle_digest,
     cycle_start_from_memories,
-    record_validation_evidence,
 )
-from sigforge.layer7_evolution.alpha.policy import ValidationPolicy
 from sigforge.layer7_evolution.alpha.research_agent import generate_drafts
-from sigforge.layer7_evolution.alpha.scorecard import build_scorecard
-from sigforge.layer7_evolution.alpha.spec import SourceSpec, ValidationSpec
 from sigforge.layer7_evolution.alpha.validation_runner import (
     can_auto_validate,
     canonical_source_identity,
@@ -59,9 +52,6 @@ if TYPE_CHECKING:
     from sigforge.layer7_evolution.alpha.validation_runner import ValidationRun
 
 # Killed-reason mapping (ADR-B3 v0.3 评审点①; orderbook_alpha.py precedent):
-# sample-class failures -> SAMPLE_INSUFFICIENT; everything else -> IC_BELOW_RANGE.
-_SAMPLE_CLASS_CHECKS = frozenset({"sample_n", "sample_quality"})
-
 # Cycle id format (BE-4): operator-declared B3C-<n>, always enforced.
 _CYCLE_RE = re.compile(r"^B3C-(\d+)$")
 
@@ -90,83 +80,6 @@ class ExperimentConfig:
             )
         if self.max_rounds < 1:
             raise ValueError("max_rounds must be >= 1")
-
-
-def _killed_reason(failed_checks: list[str]) -> str:
-    if any(check in _SAMPLE_CLASS_CHECKS for check in failed_checks):
-        return "SAMPLE_INSUFFICIENT"
-    return "IC_BELOW_RANGE"
-
-
-def validate_step(
-    registry: HypothesisRegistry,
-    evaluation: EvaluationLedger,
-    hypothesis_id: str,
-    *,
-    ics: list[float],
-    window_returns: list[float],
-    is_oos: str = "OOS",
-) -> dict:
-    """One M1-path validation step: scorecard -> spec -> gate -> evidence -> lifecycle.
-
-    Transition semantics mirror scripts/a2_exit_gate.validate() for passed /
-    killed verdicts (validating start -> passed | killed); a backlog verdict
-    records evidence and keeps the hypothesis in validating (no terminal
-    event). Parity with the a2 harness is locked by tests
-    (test_experiment_validate_parity.py, B3-E5).
-    """
-    hypothesis = registry.get(hypothesis_id)
-    if hypothesis is None:
-        raise RuntimeError(f"hypothesis {hypothesis_id} not registered")
-    spec = ValidationSpec(
-        hypothesis=hypothesis,
-        source_spec=SourceSpec.for_factor(hypothesis.source),
-        policy=ValidationPolicy(),
-    )
-    card = build_scorecard(
-        hypothesis_id=hypothesis_id, ics=ics, window_returns=window_returns, is_oos=is_oos
-    )
-    verdict = evaluate_hypothesis_gate(card, spec)
-    evidence = ValidationEvidence.from_validation(
-        hypothesis=hypothesis, card=card, verdict=verdict, spec=spec
-    )
-    record_validation_evidence(evaluation, evidence, trace_id=f"val-{hypothesis_id}")
-
-    registry.update_status(
-        hypothesis_id,
-        "validating",
-        reason_primary="SAMPLE_INSUFFICIENT",
-        evidence="validation started",
-    )
-    terminal_reason: str | None = None
-    if verdict.status == "passed":
-        registry.update_status(
-            hypothesis_id,
-            "passed",
-            reason_primary="GATE_PASSED",
-            evidence="gate verdict=passed",
-        )
-        terminal_reason = "GATE_PASSED"
-    elif verdict.status == "killed":
-        reason = _killed_reason(verdict.failed_checks)
-        registry.update_status(
-            hypothesis_id,
-            "killed",
-            reason_primary=reason,
-            evidence="gate verdict=killed",
-        )
-        terminal_reason = reason
-
-    return {
-        "hypothesis_id": hypothesis_id,
-        "gate_status": verdict.status,
-        "judgment": verdict.judgment,
-        "ic_mean": card.ic_mean,
-        "normalized_ic_mean": evidence.normalized_ic_mean,
-        "sample_n": card.sample_n,
-        "status_after": registry.get(hypothesis_id).status,  # type: ignore[union-attr]
-        "reason_primary": terminal_reason,
-    }
 
 
 @dataclass(frozen=True)
@@ -349,8 +262,6 @@ def run_round(
     round_index: int = 1,
     seed: int | None = None,
     approval_callback: "Callable[['DraftHypothesis'], 'DraftDecision'] | None" = None,
-    ics_provider: "Callable[[str], list[float]] | None" = None,
-    window_returns: "list[float] | None" = None,
     validate_hook: "Callable[['AlphaHypothesis'], 'ValidationRun'] | None" = None,
 ) -> RoundResult:
     """Run one experiment round: generate -> G1-G5 -> queue -> (approve -> validate).
@@ -359,17 +270,18 @@ def run_round(
     approval_callback is provided it is the HUMAN's approval channel (the
     caller simulates or represents the reviewer); machine automation stops at
     the queue otherwise. Auto-validation only touches hypotheses the callback
-    approved, and requires ics_provider + window_returns. Round index is
-    bounded by config.max_rounds (rejected before any write). Drafts whose V1
-    contract is already a registered hypothesis are skipped on replay/resume
-    (BE-6) — not re-saved, not re-approved, not re-validated.
+    approved. Round index is bounded by config.max_rounds (rejected before
+    any write). Drafts whose V1 contract is already a registered hypothesis
+    are skipped on replay/resume (BE-6) — not re-saved, not re-approved,
+    not re-validated.
     """
     if round_index < 1 or round_index > config.max_rounds:
         raise ValueError(
             f"round_index {round_index} out of range for max_rounds={config.max_rounds}"
         )
-    if approval_callback is not None and (ics_provider is None or window_returns is None):
-        raise ValueError("approval_callback requires ics_provider and window_returns")
+    # Approval rounds (W2, no in-round validation) are valid: approval_callback
+    # alone stops at the queue; the approved backlog is validated by a later
+    # round's snapshot via validate_hook -> run_validation (ADR-0511).
 
     # Round-start frozen candidate snapshot (ADR-0507 AD-3): built BEFORE
     # generation; eligible backlog hypotheses only; each candidate validated at
@@ -414,17 +326,6 @@ def run_round(
             decision = approval_callback(draft)
             if decision.action == "approved" and decision.hypothesis_id:
                 approved_ids.append(decision.hypothesis_id)
-        if validate_hook is None:
-            # Legacy deprecated path (B7): in-round validation via validate_step.
-            for hypothesis_id in approved_ids:
-                validate_step(
-                    registry,
-                    evaluation,
-                    hypothesis_id,
-                    ics=ics_provider(hypothesis_id),
-                    window_returns=window_returns,
-                )
-                validated_ids.append(hypothesis_id)
 
     final_memories = build_memory_view(registry, evaluation_ledger=evaluation)
     return RoundResult(
@@ -573,8 +474,6 @@ def run_experiment(
     cycle_id: str,
     seed: int | None = None,
     approval_callback: "Callable[['DraftHypothesis'], 'DraftDecision'] | None" = None,
-    ics_provider: "Callable[[str], list[float]] | None" = None,
-    window_returns: "list[float] | None" = None,
     validate_hook: "Callable[['AlphaHypothesis'], 'ValidationRun'] | None" = None,
     active_runs: int = 0,
     last_run_at: str | None = None,
@@ -617,8 +516,6 @@ def run_experiment(
                 round_index=round_index,
                 seed=seed,
                 approval_callback=approval_callback,
-                ics_provider=ics_provider,
-                window_returns=window_returns,
                 validate_hook=validate_hook,
             )
         )
