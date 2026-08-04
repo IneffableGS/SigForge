@@ -72,6 +72,28 @@ class EvaluationLedger:
             )
         return out
 
+    def by_kind(self, kind: str) -> list[dict]:
+        with sqlite3.connect(self._path) as conn:
+            rows = conn.execute(
+                "SELECT id, trace_id, symbol, kind, regime, payload, created_at "
+                "FROM evaluation_entries WHERE kind = ? ORDER BY id",
+                (kind,),
+            ).fetchall()
+        out: list[dict] = []
+        for id_, trace_id, symbol, kind_, regime, payload, created_at in rows:
+            out.append(
+                {
+                    "id": id_,
+                    "trace_id": trace_id,
+                    "symbol": symbol,
+                    "kind": kind_,
+                    "regime": regime,
+                    "payload": json.loads(payload),
+                    "created_at": created_at,
+                }
+            )
+        return out
+
     def count(self, kind: str | None = None) -> int:
         with sqlite3.connect(self._path) as conn:
             if kind:

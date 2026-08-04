@@ -201,6 +201,27 @@ class TestApprove:
         lifecycle.close()
 
 
+    def test_approve_records_school_in_creation_evidence(self, tmp_path):
+        lifecycle = LifecycleLedger(tmp_path / "lifecycle.db")
+        registry = HypothesisRegistry(ledger=lifecycle)
+        decision = approve_draft(
+            _valid_draft(school="school_macro"), registry, author_of_record="analyst-1"
+        )
+        assert decision.action == "approved"
+        evidence = json.loads(lifecycle.events(decision.hypothesis_id)[0].reason.evidence)
+        assert evidence["school"] == "school_macro"
+        lifecycle.close()
+
+    def test_school_none_absent_from_creation_evidence(self, tmp_path):
+        lifecycle = LifecycleLedger(tmp_path / "lifecycle.db")
+        registry = HypothesisRegistry(ledger=lifecycle)
+        decision = approve_draft(_valid_draft(), registry, author_of_record="analyst-1")
+        assert decision.action == "approved"
+        evidence = json.loads(lifecycle.events(decision.hypothesis_id)[0].reason.evidence)
+        assert evidence.get("school") is None
+        lifecycle.close()
+
+
 class TestReject:
     def test_reject_returns_decision_without_ledger_writes(self, tmp_path):
         lifecycle = LifecycleLedger(tmp_path / "lifecycle.db")
@@ -276,6 +297,14 @@ class TestDraftStore:
         assert loaded.author_of_record == "analyst-1"
         assert store.remove("DR-TEST-000001")
         assert store.all() == []
+
+    def test_school_roundtrip_via_store(self, tmp_path):
+        store = DraftStore(tmp_path / "drafts.json")
+        draft = _valid_draft(draft_id="DR-SCHOOL-1", school="school_turtle")
+        store.save(draft)
+        loaded = store.load("DR-SCHOOL-1")
+        assert loaded is not None
+        assert loaded.school == "school_turtle"
 
     def test_remove_missing_returns_false(self, tmp_path):
         store = DraftStore(tmp_path / "drafts.json")

@@ -53,6 +53,25 @@ class TestResearchDirective:
         assert r == d
         assert r.directive_hash() == d.directive_hash()
 
+    def test_school_default_none_hash_stable(self):
+        a = ResearchDirective(symbols=["BTC/USDT"], sources=["funding_zscore"], budget=10)
+        b = ResearchDirective(
+            symbols=["BTC/USDT"], sources=["funding_zscore"], budget=10, school=None
+        )
+        assert a.school is None
+        assert "school" not in a.canonical()
+        assert a.directive_hash() == b.directive_hash()
+
+    def test_school_roundtrip_and_hash_changes(self):
+        plain = ResearchDirective(symbols=["BTC/USDT"], budget=10)
+        tagged = ResearchDirective(symbols=["BTC/USDT"], budget=10, school="school_macro")
+        assert tagged.school == "school_macro"
+        assert tagged.directive_hash() != plain.directive_hash()
+        r = ResearchDirective.from_dict(tagged.to_dict())
+        assert r == tagged
+        assert r.school == "school_macro"
+        assert r.directive_hash() == tagged.directive_hash()
+
     def test_from_dict_rejects_unknown_lineage_code(self):
         with pytest.raises(ValueError):
             ResearchDirective.from_dict(

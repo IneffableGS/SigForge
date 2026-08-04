@@ -87,6 +87,13 @@ class TestGeneratorRule:
         assert any(c.hypothesis_id == "H02" for c in injection.death_causes)
 
 
+    def test_school_passthrough_to_drafts(self):
+        directive = _directive(school="school_macro")
+        drafts = rule_generate(directive, memories=[], seed=42)
+        assert drafts
+        assert all(d.school == "school_macro" for d in drafts)
+
+
 class TestGeneratorProvenance:
     def test_three_elements_on_rule_path(self):
         directive = _directive()

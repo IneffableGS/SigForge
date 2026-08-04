@@ -1,6 +1,6 @@
 # B1 Exit Gate Report
 
-> **Run:** 2026-08-04T02:51:40.794606+00:00; **Status:** PASS
+> **Run:** 2026-08-04T04:28:25.293872+00:00; **Status:** PASS
 > **Basis:** ADR-0501 section B1 acceptance (4 frozen criteria); modeled on `scripts/a2_exit_gate.py`.
 > **Parity baseline:** `docs/audit/parity_baseline/b1_validation_baseline.json` (I12a, fixed seeds 101/202/505).
 

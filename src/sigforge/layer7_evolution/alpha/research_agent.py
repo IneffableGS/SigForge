@@ -273,6 +273,7 @@ def _build_draft(
         provenance=(provenance,),
         lineage=lineage,
         context=ctx,
+        school=directive.school,
     )
 
 
@@ -395,6 +396,7 @@ def _draft_from_llm_item(
         provenance=(provenance,),
         lineage=lineage,
         context=str(item.get("context", "")),
+        school=directive.school,
     )
 
 

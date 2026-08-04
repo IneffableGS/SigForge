@@ -14,6 +14,8 @@ Layering constraints (hard):
 """
 from __future__ import annotations
 
+import json
+
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from typing import TYPE_CHECKING, Literal
@@ -49,6 +51,7 @@ class ResearchStrategyCandidate:
     verdict_status: str
     judgment: str
     reason_primary: str
+    attributed_arm: str | None = None  # B5: arm-school attribution (None = no feedback)
 
     def to_dict(self) -> dict:
         return {
@@ -65,6 +68,7 @@ class ResearchStrategyCandidate:
             "verdict_status": self.verdict_status,
             "judgment": self.judgment,
             "reason_primary": self.reason_primary,
+            "attributed_arm": self.attributed_arm,
         }
 
 
@@ -103,6 +107,25 @@ class BanditEligiblePool:
         }
 
 
+def _school_from_creation(memory: HypothesisMemory) -> str | None:
+    """B5 G-1: derive arm-school attribution from draft approval evidence.
+
+    Reads the `school` field of the creation event's evidence JSON (written by
+    approve_draft via _approval_evidence). No school / malformed evidence /
+    builtin or legacy hypotheses -> None (no attribution, no guessing). Only a
+    derived projection: no new truth source or persistent storage.
+    """
+    for event in memory.lifecycle:
+        if event.from_status == "":
+            try:
+                evidence = json.loads(event.reason.evidence or "{}")
+            except (ValueError, TypeError):
+                return None
+            school = evidence.get("school")
+            return school if isinstance(school, str) and school else None
+    return None
+
+
 def build_strategy_candidates(
     memories: list[HypothesisMemory],
 ) -> list[ResearchStrategyCandidate]:
@@ -135,9 +158,22 @@ def build_strategy_candidates(
                 verdict_status=last_validation.verdict_status,
                 judgment=last_validation.judgment,
                 reason_primary=terminal.reason.primary if terminal else "GATE_PASSED",
+                attributed_arm=_school_from_creation(memory),
             )
         )
     return candidates
+
+
+def feedback_eligible(
+    candidates: list[ResearchStrategyCandidate],
+) -> list[ResearchStrategyCandidate]:
+    """B5 G-2: candidates allowed to produce Outcome feedback.
+
+    Only candidates with a valid attributed_arm (a member of bandit ARM_IDS)
+    qualify; None or unknown attribution never produces feedback.
+    bandit_eligible_pool semantics are untouched (zero-change boundary).
+    """
+    return [c for c in candidates if c.attributed_arm in ARM_IDS]
 
 
 def _assert_not_arms(candidate_ids: list[str]) -> None:

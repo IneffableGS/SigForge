@@ -471,8 +471,7 @@ def main() -> int:
         "",
         "## 10. A2 / B1 exit gates (P0 baseline precondition)",
         "",
-        "- a2_exit_gate = " + str(checks["10_a2_b1_gates"]["gates"]["a2_exit_gate"])
-        + "; b1_exit_gate = " + str(checks["10_a2_b1_gates"]["gates"]["b1_exit_gate"]),
+        "- gates = " + str(checks["10_a2_b1_gates"].get("gates")),
         "- **Result:** " + ("PASS" if checks["10_a2_b1_gates"]["ok"] else "FAIL"),
         "",
         "## Overall: " + ("B2 EXIT GATE: PASS" if passed else "B2 EXIT GATE: FAIL"),

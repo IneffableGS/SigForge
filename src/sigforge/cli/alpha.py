@@ -36,6 +36,38 @@ def _paths(data_dir: str | None) -> tuple[Path, Path]:
     return base / _LEDGER_DB_NAME, base / _DRAFT_STORE_NAME
 
 
+
+def _eval_db_path(args) -> Path:
+    """EvaluationLedger path for B5 outcome commands (--eval-db wins)."""
+    if args.eval_db:
+        return Path(args.eval_db)
+    db_path, _ = _paths(args.data_dir)
+    return db_path.parent / "sigforge_evaluation.db"
+
+
+def _outcome_policy_template():
+    from sigforge.layer7_evolution.bandit.arms import ARM_IDS
+    from sigforge.layer7_evolution.bandit.context import CONTEXT_DIM
+    from sigforge.layer7_evolution.bandit.policy import DiscountedLinUCB
+
+    return DiscountedLinUCB(arms=ARM_IDS, dim=CONTEXT_DIM, alpha=1.0, gamma=0.98)
+
+
+def _context_vector(raw: str | None):
+    import numpy as np
+
+    from sigforge.layer7_evolution.bandit.context import CONTEXT_DIM
+
+    if raw is None:
+        return np.zeros(CONTEXT_DIM, dtype=float)
+    try:
+        values = json.loads(raw)
+    except ValueError as exc:
+        raise ValueError(f"invalid --context-json: {exc}") from None
+    if not isinstance(values, list) or not all(isinstance(v, (int, float)) for v in values):
+        raise ValueError("--context-json must be a JSON list of numbers")
+    return np.array(values, dtype=float)
+
 def _load_registry(db_path: Path) -> tuple[HypothesisRegistry, LifecycleLedger]:
     """File-backed registry over the Lifecycle Ledger (cross-cycle Memory).
 
@@ -714,6 +746,187 @@ def cmd_alpha_experiment(args: argparse.Namespace) -> int:
     finally:
         ledger.close()
 
+
+def cmd_alpha_outcome_reward(args: argparse.Namespace) -> int:
+    """B5 reward layer: compute + persist calibrated reward only; policy untouched (G-4)."""
+    from sigforge.layer7_evolution.bandit.reward import EvaluationLedgerRewardHook
+    from sigforge.layer7_evolution.ledger import EvaluationLedger
+
+    ledger = EvaluationLedger(_eval_db_path(args))
+    hook = EvaluationLedgerRewardHook(ledger)
+    try:
+        reward = hook.peek_reward(args.trace) if args.dry_run else hook.reward_from_outcome(args.trace)
+    except ValueError as exc:
+        print(f"error: {exc}")
+        return 1
+    if reward is None:
+        print(f"error: no parsable paper_alpha outcome for trace {args.trace!r}")
+        return 1
+    result = {
+        "trace_id": args.trace,
+        "reward": reward,
+        "dry_run": args.dry_run,
+        "wrote_reward": not args.dry_run,
+    }
+    if args.json:
+        print(json.dumps(result, ensure_ascii=False, indent=2))
+    else:
+        suffix = " (dry-run, no write)" if args.dry_run else ""
+        print(f"reward {args.trace}: {reward:.6f}{suffix}")
+    return 0
+
+
+def cmd_alpha_outcome_settle(args: argparse.Namespace) -> int:
+    """B5 settle layer: full outcome reinjection (reward + policy update) (G-4)."""
+    from sigforge.layer7_evolution.bandit.outcome_query import OutcomeQuery
+    from sigforge.layer7_evolution.bandit.outcome_replay import rebuild_policy_from_ledger
+    from sigforge.layer7_evolution.bandit.recorder import BanditRecorder
+    from sigforge.layer7_evolution.bandit.reward import (
+        EvaluationLedgerRewardHook,
+        RewardConfig,
+    )
+    from sigforge.layer7_evolution.bandit.scorecard import StrategyScorecard
+    from sigforge.layer7_evolution.ledger import EvaluationLedger
+
+    ledger = EvaluationLedger(_eval_db_path(args))
+    hook = EvaluationLedgerRewardHook(ledger)
+    query = OutcomeQuery(ledger)
+    prior = query.by_trace(args.trace) or {}
+
+    arm = args.arm or prior.get("arm")
+    if not arm:
+        print(f"error: no attributed arm for trace {args.trace!r}; pass --arm")
+        return 1
+    hypothesis_id = args.hypothesis_id or prior.get("hypothesis_id") or ""
+    try:
+        context = _context_vector(args.context_json)
+    except ValueError as exc:
+        print(f"error: {exc}")
+        return 1
+    symbol = args.symbol or ""
+    if not symbol:
+        for rec in ledger.by_kind("paper_alpha"):
+            if rec["trace_id"] == args.trace and rec["symbol"]:
+                symbol = str(rec["symbol"])
+                break
+
+    template = _outcome_policy_template()
+    try:
+        if args.dry_run:
+            if prior.get("voided"):
+                print(f"error: trace {args.trace!r} is voided; settlement rejected")
+                return 1
+            if prior.get("applied_count", 0) > 0:
+                print(f"error: trace {args.trace!r} already has an applied settlement; re-settle rejected")
+                return 1
+            reward = hook.peek_reward(args.trace)
+            if reward is None:
+                print(f"error: no parsable paper_alpha outcome for trace {args.trace!r}")
+                return 1
+            scratch = template.from_state(rebuild_policy_from_ledger(ledger, policy=template))
+            scratch.update(arm, context, reward)
+            result = {
+                "trace_id": args.trace,
+                "hypothesis_id": hypothesis_id,
+                "arm": arm,
+                "reward": reward,
+                "dry_run": True,
+                "would_apply": True,
+                "policy_state": scratch.to_state(),
+            }
+        else:
+            policy = template.from_state(rebuild_policy_from_ledger(ledger, policy=template))
+            recorder = BanditRecorder(
+                ledger=ledger,
+                policy=policy,
+                scorecard=StrategyScorecard(),
+                reward_config=RewardConfig(),
+            )
+            out = recorder.settle_from_outcome(
+                trace_id=args.trace,
+                context=context,
+                symbol=symbol,
+                attributed_arm=arm,
+                hypothesis_id=hypothesis_id,
+                reward_hook=hook,
+            )
+            result = {
+                "trace_id": args.trace,
+                "hypothesis_id": hypothesis_id,
+                "arm": out.get("arm"),
+                "reward": out.get("reward"),
+                "applied": out.get("applied", False),
+                "skip_reason": out.get("skip_reason"),
+                "dry_run": False,
+            }
+    except (ValueError, KeyError) as exc:
+        print(f"error: {exc}")
+        return 1
+    if args.json:
+        print(json.dumps(result, ensure_ascii=False, indent=2))
+    else:
+        print(
+            f"settle {args.trace}: arm={result.get('arm')} reward={result.get('reward')} "
+            f"applied={result.get('applied', result.get('would_apply'))}"
+        )
+    return 0
+
+
+def cmd_alpha_outcome_rollback(args: argparse.Namespace) -> int:
+    """B5 rollback: void a trace (append-only) + rebuild policy via checkpoint replay."""
+    from sigforge.layer7_evolution.bandit.outcome_replay import (
+        is_voided,
+        rebuild_policy_from_ledger,
+        void_reward,
+    )
+    from sigforge.layer7_evolution.ledger import EvaluationLedger
+
+    ledger = EvaluationLedger(_eval_db_path(args))
+    template = _outcome_policy_template()
+    already = is_voided(ledger, args.trace)
+    wrote = False
+    if not args.dry_run:
+        wrote = void_reward(ledger, trace_id=args.trace, reason=args.reason or "")
+    rebuilt = rebuild_policy_from_ledger(ledger, policy=template)
+    result = {
+        "trace_id": args.trace,
+        "dry_run": args.dry_run,
+        "already_voided": already,
+        "wrote_void": wrote,
+        "policy_state": rebuilt,
+    }
+    if args.json:
+        print(json.dumps(result, ensure_ascii=False, indent=2))
+    else:
+        status = "already voided" if already else ("dry-run, no write" if args.dry_run else "voided")
+        print(f"rollback {args.trace}: {status}; policy state rebuilt")
+    return 0
+
+
+def cmd_alpha_outcome_query(args: argparse.Namespace) -> int:
+    """B5 query: read-only aggregation by trace / hypothesis / arm."""
+    from sigforge.layer7_evolution.bandit.outcome_query import OutcomeQuery
+    from sigforge.layer7_evolution.ledger import EvaluationLedger
+
+    ledger = EvaluationLedger(_eval_db_path(args))
+    query = OutcomeQuery(ledger)
+    if args.by == "trace":
+        result = query.by_trace(args.value)
+        if result is None:
+            result = {"trace_id": args.value, "records": 0}
+    elif args.by == "hypothesis":
+        result = query.by_hypothesis(args.value)
+    elif args.by == "arm":
+        result = query.by_arm(args.value)
+    else:  # argparse choices guard; defensive
+        print(f"error: unknown query key {args.by!r}")
+        return 1
+    if args.json:
+        print(json.dumps(result, ensure_ascii=False, indent=2))
+    else:
+        print(f"{args.by}={args.value}: {json.dumps(result, ensure_ascii=False)}")
+    return 0
+
 def register_parsers(sub: argparse._SubParsersAction) -> None:
     alpha = sub.add_parser("alpha", help="A2 Alpha research: draft pipeline / memory")
     alpha_sub = alpha.add_subparsers(dest="alpha_command", required=True)
@@ -863,6 +1076,53 @@ def register_parsers(sub: argparse._SubParsersAction) -> None:
                                help="EvaluationLedger path with validation evidence")
     cycle_advance.add_argument("--data-dir", dest="data_dir", default=None)
     cycle_advance.add_argument("--json", action="store_true")
+
+    outcome = alpha_sub.add_parser("outcome", help="B5 outcome wiring: reward / settle / rollback / query (ADR-0505)")
+    outcome_sub = outcome.add_subparsers(dest="alpha_outcome_command", required=True)
+
+    outcome_reward = outcome_sub.add_parser(
+        "reward", help="compute + persist calibrated reward only; policy untouched (G-4)"
+    )
+    outcome_reward.add_argument("--trace", required=True)
+    outcome_reward.add_argument("--data-dir", dest="data_dir", default=None)
+    outcome_reward.add_argument("--eval-db", default=None)
+    outcome_reward.add_argument("--dry-run", action="store_true")
+    outcome_reward.add_argument("--json", action="store_true")
+
+    outcome_settle = outcome_sub.add_parser(
+        "settle", help="full outcome settlement: reward + policy update (G-4)"
+    )
+    outcome_settle.add_argument("--trace", required=True)
+    outcome_settle.add_argument("--arm", default=None,
+                                help="attributed arm (school id); defaults to last settled arm")
+    outcome_settle.add_argument("--hypothesis", dest="hypothesis_id", default=None)
+    outcome_settle.add_argument("--symbol", default=None)
+    outcome_settle.add_argument("--context-json", default=None,
+                                help="JSON list of context values (default: zero vector of CONTEXT_DIM)")
+    outcome_settle.add_argument("--data-dir", dest="data_dir", default=None)
+    outcome_settle.add_argument("--eval-db", default=None)
+    outcome_settle.add_argument("--dry-run", action="store_true")
+    outcome_settle.add_argument("--json", action="store_true")
+
+    outcome_rollback = outcome_sub.add_parser(
+        "rollback", help="void a trace (append-only) + rebuild policy via checkpoint replay"
+    )
+    outcome_rollback.add_argument("--trace", required=True)
+    outcome_rollback.add_argument("--reason", default="")
+    outcome_rollback.add_argument("--data-dir", dest="data_dir", default=None)
+    outcome_rollback.add_argument("--eval-db", default=None)
+    outcome_rollback.add_argument("--dry-run", action="store_true")
+    outcome_rollback.add_argument("--json", action="store_true")
+
+    outcome_query = outcome_sub.add_parser(
+        "query", help="read-only aggregation by trace / hypothesis / arm"
+    )
+    outcome_query.add_argument("--by", choices=("trace", "hypothesis", "arm"), required=True)
+    outcome_query.add_argument("--value", required=True)
+    outcome_query.add_argument("--data-dir", dest="data_dir", default=None)
+    outcome_query.add_argument("--eval-db", default=None)
+    outcome_query.add_argument("--json", action="store_true")
+
 def dispatch(command: str, args: argparse.Namespace) -> int | None:
     if command != "alpha":
         return None
@@ -902,5 +1162,16 @@ def dispatch(command: str, args: argparse.Namespace) -> int | None:
     if cmd == "experiment":
         if args.alpha_experiment_command == "run":
             return cmd_alpha_experiment(args)
+        return 1
+    if cmd == "outcome":
+        ocmd = args.alpha_outcome_command
+        if ocmd == "reward":
+            return cmd_alpha_outcome_reward(args)
+        if ocmd == "settle":
+            return cmd_alpha_outcome_settle(args)
+        if ocmd == "rollback":
+            return cmd_alpha_outcome_rollback(args)
+        if ocmd == "query":
+            return cmd_alpha_outcome_query(args)
         return 1
     return 1

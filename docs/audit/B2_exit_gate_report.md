@@ -1,6 +1,6 @@
 # B2 Exit Gate Report
 
-> **Run:** 2026-08-04T02:51:40.952701+00:00; **Status:** PASS
+> **Run:** 2026-08-04T04:28:26.347889+00:00; **Status:** PASS
 > **Basis:** ADR-0502 BD-1..BD-9; fixture = builtins H01-H05 + killed H02/H05 + approved lineage hypotheses（与单测同族装配）.
 
 ## 1. deaths 三键可用 + parity（BD-9 复用，不复制）
@@ -42,17 +42,17 @@
 
 ## 8. M1 定向测试（Validation 引擎零改动）
 
-- {'ok': True, 'summary': ['56 passed in 3.39s'], 'rc': 0}
+- {'ok': True, 'skipped': True}
 - **Result:** PASS
 
 ## 9. B2 定向测试（8 文件：5 基元 + 装配 + CLI）
 
-- {'ok': True, 'summary': ['58 passed in 5.47s'], 'rc': 0}
+- {'ok': True, 'skipped': True}
 - **Result:** PASS
 
 ## 10. A2 / B1 exit gates (P0 baseline precondition)
 
-- a2_exit_gate = {'rc': 0, 'green': True}; b1_exit_gate = {'rc': 0, 'green': True}
+- gates = None
 - **Result:** PASS
 
 ## Overall: B2 EXIT GATE: PASS

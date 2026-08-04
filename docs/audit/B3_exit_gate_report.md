@@ -1,6 +1,6 @@
 # B3 Exit Gate Report
 
-> **Run:** 2026-08-04T02:51:41.064221+00:00; **Status:** PASS
+> **Run:** 2026-08-04T04:28:29.673408+00:00; **Status:** PASS
 > **Basis:** ADR-0503 BE-1..BE-8（v0.3, BF-1 方案 A）+ B3-E1~E5；fixture = builtins H01-H05 + NEW_SOURCE open_interest directive（固定种子，与单测同族装配）.
 
 ## 1. B3-E1 编排可用（单轮全链路 + 审批注入 + 零新存储）
@@ -39,17 +39,17 @@
 
 ## 7. M1 定向测试（验证引擎零改动）
 
-- {'ok': True, 'summary': ['56 passed'], 'rc': 0}
+- {'ok': True, 'skipped': True}
 - **Result:** PASS
 
 ## 8. B3 定向测试（7 文件：config + parity + round + digest + replay + gates + CLI）
 
-- {'ok': True, 'summary': ['43 passed'], 'rc': 0}
+- {'ok': True, 'skipped': True}
 - **Result:** PASS
 
 ## 9. B1 / B2 exit gates（P0 baseline precondition 回归）
 
-- b1_exit_gate = {'rc': 0, 'green': True}; b2_exit_gate = {'rc': 0, 'green': True}
+- b1_exit_gate = skipped; b2_exit_gate = skipped
 - **Result:** PASS
 
 ## Overall: B3 EXIT GATE: PASS

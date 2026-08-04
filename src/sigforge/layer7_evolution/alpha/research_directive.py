@@ -34,6 +34,7 @@ class ResearchDirective:
     budget: int = 20  # machine draft cap per round
     allowed_lineage: tuple[LineageBasis, ...] = ALL_LINEAGE_BASES
     reference_cycle: str | None = None  # optional Memory anchor
+    school: str | None = None  # optional B5 arm-school attribution (research side)
 
     def __post_init__(self) -> None:
         if int(self.budget) <= 0:
@@ -41,7 +42,7 @@ class ResearchDirective:
 
     def canonical(self) -> dict:
         """Deterministic canonical form (sorted collections, stable output)."""
-        return {
+        payload = {
             "symbols": sorted(self.symbols),
             "sources": sorted(self.sources),
             "contexts": sorted(self.contexts),
@@ -49,6 +50,9 @@ class ResearchDirective:
             "allowed_lineage": [b.value for b in self.allowed_lineage],
             "reference_cycle": self.reference_cycle,
         }
+        if self.school is not None:
+            payload["school"] = self.school
+        return payload
 
     def directive_hash(self) -> str:
         """Stable content hash: identical directives hash identically."""
@@ -71,4 +75,5 @@ class ResearchDirective:
                 )
             ),
             reference_cycle=payload.get("reference_cycle"),
+            school=payload.get("school"),
         )

@@ -174,6 +174,7 @@ class DraftHypothesis:
     review_reason: str = ""
     gate_verdicts: tuple[DraftGateVerdict, ...] = ()
     batch_id: str = ""
+    school: str | None = None  # optional B5 arm-school attribution
 
     def to_dict(self) -> dict:
         rng = self.falsifiable_ic_range
@@ -205,6 +206,8 @@ class DraftHypothesis:
             payload["gate_verdicts"] = [v.to_dict() for v in self.gate_verdicts]
         if self.batch_id:
             payload["batch_id"] = self.batch_id
+        if self.school is not None:
+            payload["school"] = self.school
         return payload
 
     @classmethod
@@ -237,6 +240,7 @@ class DraftHypothesis:
                 DraftGateVerdict.from_dict(v) for v in payload.get("gate_verdicts", [])
             ),
             batch_id=str(payload.get("batch_id", "")),
+            school=payload.get("school"),
         )
 
 
@@ -425,6 +429,7 @@ def _approval_evidence(
             "human_override": draft.human_override,
             "lineage": draft.lineage.to_dict() if draft.lineage is not None else None,
             "context": draft.context,
+            "school": draft.school,
             "reason_primary": reason_primary,
             "contract": {
                 "source": draft.source,

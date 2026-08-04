@@ -2,8 +2,10 @@ from __future__ import annotations
 
 import numpy as np
 
+from .arms import ARM_IDS
+from .outcome_replay import has_applied_settlement, is_voided
 from .policy import BanditPolicy, Recommendation
-from .reward import RewardConfig, counterfactual_reward
+from .reward import OutcomeRewardHook, RewardConfig, counterfactual_reward
 from .scorecard import StrategyScorecard
 
 
@@ -25,6 +27,10 @@ class BanditRecorder:
     @property
     def scorecard(self) -> StrategyScorecard:
         return self._scorecard
+
+    @property
+    def policy(self) -> BanditPolicy:
+        return self._policy
 
     def stash(self, *, trace_id: str, symbol: str, context: np.ndarray,
               price_at_signal: float) -> Recommendation:
@@ -70,3 +76,77 @@ class BanditRecorder:
             payload=self._policy.to_state(),
         )
         return {"arm": arm, "reward": reward, "return_pct": ret}
+
+    def settle_from_outcome(
+        self,
+        *,
+        trace_id: str,
+        context: np.ndarray,
+        symbol: str,
+        attributed_arm: str | None,
+        hypothesis_id: str,
+        reward_hook: OutcomeRewardHook | None = None,
+        price_after: float = 0.0,
+        drawdown: float = 0.0,
+        volatility: float = 0.0,
+        execution_cost: float = 0.0,
+    ) -> dict:
+        """Settle with real outcome reward when available; fall back to counterfactual.
+
+        Outcome present -> calibrated reward fully overrides the counterfactual
+        path and is applied to the attributed arm. Unattributed / unknown arm ->
+        observation record only, no policy / scorecard weight change. The
+        existing settle() is untouched and remains the counterfactual fallback.
+        """
+        if is_voided(self._ledger, trace_id):
+            raise ValueError(f"trace_id={trace_id} is voided; outcome settlement rejected")
+        if has_applied_settlement(self._ledger, trace_id):
+            raise ValueError(
+                f"trace_id={trace_id} already has an applied settlement; re-settle rejected"
+            )
+        reward = reward_hook.reward_from_outcome(trace_id) if reward_hook is not None else None
+        if reward is None:
+            return self.settle(
+                trace_id=trace_id, price_after=price_after, drawdown=drawdown,
+                volatility=volatility, execution_cost=execution_cost, symbol=symbol,
+            )
+        ctx = np.asarray(context, dtype=float)
+        valid_arm = attributed_arm is not None and attributed_arm in ARM_IDS
+        if not valid_arm:
+            self._ledger.append(
+                trace_id=trace_id, symbol=symbol, kind="bandit_settled",
+                payload={
+                    "trace_id": trace_id,
+                    "hypothesis_id": hypothesis_id,
+                    "arm": attributed_arm,
+                    "reward": reward,
+                    "context": ctx.tolist(),
+                    "context_dim": int(ctx.size),
+                    "return_source": "paper_alpha",
+                    "applied": False,
+                    "skip_reason": "unattributed_arm",
+                },
+            )
+            return {"arm": None, "reward": reward, "applied": False,
+                    "skip_reason": "unattributed_arm"}
+        self._policy.update(attributed_arm, ctx, reward)
+        self._scorecard.update(attributed_arm, reward)
+        self._ledger.append(
+            trace_id=trace_id, symbol=symbol, kind="bandit_settled",
+            payload={
+                "trace_id": trace_id,
+                "hypothesis_id": hypothesis_id,
+                "arm": attributed_arm,
+                "reward": reward,
+                "context": ctx.tolist(),
+                "context_dim": int(ctx.size),
+                "return_source": "paper_alpha",
+                "applied": True,
+            },
+        )
+        self._ledger.append(
+            trace_id=trace_id, symbol=symbol, kind="bandit_state",
+            payload=self._policy.to_state(),
+        )
+        return {"arm": attributed_arm, "reward": reward, "applied": True,
+                "return_source": "paper_alpha"}

@@ -7,11 +7,13 @@ import pytest
 
 from sigforge.layer7_evolution.alpha.hypothesis_registry import HypothesisRegistry
 from sigforge.layer7_evolution.alpha.lifecycle import LifecycleLedger
+from sigforge.layer7_evolution.alpha.draft import DraftHypothesis, approve_draft
 from sigforge.layer7_evolution.alpha.loop import (
     BanditEligiblePool,
     ResearchStrategyCandidate,
     bandit_eligible_pool,
     build_strategy_candidates,
+    feedback_eligible,
     run_research_loop,
 )
 from sigforge.layer7_evolution.alpha.memory import ValidationEvidence, record_validation_evidence
@@ -112,6 +114,77 @@ class TestBuildStrategyCandidates:
         _, _, pool = run_research_loop(registry, evaluation_ledger=evaluation)
         assert "H03" not in pool.candidate_ids
         assert "H04" not in pool.candidate_ids
+
+
+    def test_attributed_arm_derived_from_creation_evidence(self, tmp_path):
+        lifecycle = LifecycleLedger(tmp_path / "lifecycle.db")
+        registry = HypothesisRegistry(ledger=lifecycle)
+        evaluation = EvaluationLedger(tmp_path / "eval.db")
+        decision = approve_draft(
+            DraftHypothesis(
+                draft_id="DR-SCH-1",
+                source="funding_zscore",
+                expected_direction="long",
+                effective_regime="all",
+                falsifiable_ic_range=(-0.02, 0.02),
+                invalidation_condition="IC negative for 200+ samples in OOS",
+                name="School Tagged",
+                school="school_macro",
+            ),
+            registry,
+            author_of_record="analyst-1",
+        )
+        assert decision.action == "approved"
+        hid = decision.hypothesis_id
+        registry.update_status(hid, "validating", reason_primary="SAMPLE_INSUFFICIENT",
+                               evidence="n=50 < 200")
+        registry.update_status(hid, "passed", reason_primary="GATE_PASSED",
+                               evidence="gate verdict=passed")
+        record_validation_evidence(
+            evaluation, _evidence(hid, ic_mean=0.15, verdict_status="passed",
+                                  judgment="validated"), trace_id="val-sch"
+        )
+        _, candidates, _ = run_research_loop(registry, evaluation_ledger=evaluation)
+        assert len(candidates) == 1
+        assert candidates[0].attributed_arm == "school_macro"
+        lifecycle.close()
+
+    def test_attributed_arm_none_without_school(self, tmp_path):
+        registry, lifecycle, evaluation = _seed(tmp_path)
+        _, candidates, _ = run_research_loop(registry, evaluation_ledger=evaluation)
+        assert len(candidates) == 1
+        assert candidates[0].attributed_arm is None
+
+
+class TestFeedbackEligible:
+    def test_only_valid_arms_qualify(self):
+        ok = ResearchStrategyCandidate(
+            candidate_id="CAND-A", hypothesis_id="H01", source="s",
+            effective_regime="all", expected_direction="long", ic_mean=0.1,
+            normalized_ic_mean=0.1, ic_ir=0.5, sample_n=250,
+            validation_timestamp="t", verdict_status="passed", judgment="validated",
+            reason_primary="GATE_PASSED", attributed_arm="school_macro",
+        )
+        none_arm = ResearchStrategyCandidate(
+            candidate_id="CAND-B", hypothesis_id="H02", source="s",
+            effective_regime="all", expected_direction="long", ic_mean=0.1,
+            normalized_ic_mean=0.1, ic_ir=0.5, sample_n=250,
+            validation_timestamp="t", verdict_status="passed", judgment="validated",
+            reason_primary="GATE_PASSED", attributed_arm=None,
+        )
+        unknown = ResearchStrategyCandidate(
+            candidate_id="CAND-C", hypothesis_id="H03", source="s",
+            effective_regime="all", expected_direction="long", ic_mean=0.1,
+            normalized_ic_mean=0.1, ic_ir=0.5, sample_n=250,
+            validation_timestamp="t", verdict_status="passed", judgment="validated",
+            reason_primary="GATE_PASSED", attributed_arm="not_a_school",
+        )
+        eligible = feedback_eligible([ok, none_arm, unknown])
+        assert [c.candidate_id for c in eligible] == ["CAND-A"]
+        assert all(c.attributed_arm in ARM_IDS for c in eligible)
+
+    def test_empty_input_returns_empty(self):
+        assert feedback_eligible([]) == []
 
 
 class TestEligiblePool:
