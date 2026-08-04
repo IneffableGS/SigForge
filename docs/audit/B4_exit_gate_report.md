@@ -1,6 +1,6 @@
 # B4 Exit Gate Report
 
-> **Run:** 2026-08-04T17:16:15.826059+00:00; **Status:** PASS
+> **Run:** 2026-08-04T23:34:25.068657+00:00; **Status:** PASS
 > **Basis:** ADR-0504 BC-1..BC-7 (v0.1) · B4-E1~E5 · fixture = M5 seeded family + B3-style open_interest full cycle (fixed seeds).
 
 ## 1. B4-E1 推进可用（单周期 advance -> ADVANCED + cursor 前进；--dry-run 零写入，含 CLI 子进程）
