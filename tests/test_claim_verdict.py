@@ -183,14 +183,20 @@ def test_clamed_with_three_complete_windows(tmp_path) -> None:
             trace_id=f"t-{ts[:10]}",
             regime="all",
         )
+    lifecycle_db = _seed_lifecycle(tmp_path)
+    subs = tmp_path / "subs"
     verdict = evaluate_claim(
         submission(),
         ledger,
         expected_direction="long",
         falsifiable_ic_range=(-0.02, 0.02),
+        lifecycle_db=lifecycle_db,
+        submissions_dir=subs,
+        record=True,
     )
     assert verdict.status == "CLAIMED", verdict.to_dict()
     assert verdict.complete_windows == 3
+    assert len(list(subs.glob("*.json"))) == 1
 
 
 def _seed_lifecycle(tmp_path, *, hypothesis_id: str = "H-T", terminal_reason: str | None = None) -> str:
@@ -293,3 +299,60 @@ def test_terminal_evidence_blocks_clamed(tmp_path) -> None:
     )
     assert verdict.status == "NOT_CLAIMED"
     assert verdict.reason == "terminal_evidence"
+
+
+def test_clamed_requires_lifecycle_and_submission(tmp_path) -> None:
+    ledger = _seed_three_positive_runs(tmp_path)
+    lifecycle_db = _seed_lifecycle(tmp_path)
+    verdict = evaluate_claim(
+        submission(),
+        ledger,
+        expected_direction="long",
+        falsifiable_ic_range=(-0.02, 0.02),
+        lifecycle_db=lifecycle_db,
+        submissions_dir=tmp_path / "subs",
+        record=False,
+    )
+    assert verdict.status == "NOT_CLAIMED"
+    assert verdict.reason == "missing_claim_evidence"
+
+    without_lifecycle = evaluate_claim(
+        submission(),
+        ledger,
+        expected_direction="long",
+        falsifiable_ic_range=(-0.02, 0.02),
+        submissions_dir=tmp_path / "subs2",
+        record=True,
+    )
+    assert without_lifecycle.status == "NOT_CLAIMED"
+    assert without_lifecycle.reason == "missing_claim_evidence"
+
+
+def test_duplicate_runs_in_window_not_clamed(tmp_path) -> None:
+    ledger = EvaluationLedger(tmp_path / "eval.db")
+    ics = [0.05 + 0.001 * math.sin(i) for i in range(210)]
+    # Two runs in window 1 + one run in each of windows 2 and 3.
+    for ts in (
+        "2026-01-02T00:00:00+00:00",
+        "2026-01-02T06:00:00+00:00",
+        "2026-02-06T00:00:00+00:00",
+        "2026-03-13T00:00:00+00:00",
+    ):
+        record_validation_evidence(
+            ledger,
+            make_evidence("H-T", ts, ics),
+            trace_id=f"t-{ts.replace(':', '')[:14]}",
+            regime="all",
+        )
+    lifecycle_db = _seed_lifecycle(tmp_path)
+    verdict = evaluate_claim(
+        submission(),
+        ledger,
+        expected_direction="long",
+        falsifiable_ic_range=(-0.02, 0.02),
+        lifecycle_db=lifecycle_db,
+        submissions_dir=tmp_path / "subs",
+        record=True,
+    )
+    assert verdict.status == "NOT_CLAIMED"
+    assert verdict.reason == "duplicate_runs_in_window"

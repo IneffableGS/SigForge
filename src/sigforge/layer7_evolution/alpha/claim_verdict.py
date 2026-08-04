@@ -174,11 +174,24 @@ def evaluate_claim(
     all_passed = True
     all_falsified = True
     for index, window in enumerate(partition.complete):
-        series: list[float] = []
-        for evidence_row in evidence:
-            day = str(evidence_row.timestamp)[:10]
-            if window.start <= day <= window.end:
-                series.extend(evidence_row.ic_series or [])
+        runs = [
+            evidence_row
+            for evidence_row in evidence
+            if window.start <= str(evidence_row.timestamp)[:10] <= window.end
+        ]
+        if len(runs) > 1:
+            return ClaimVerdict(
+                **base,
+                status="NOT_CLAIMED",
+                reason="duplicate_runs_in_window",
+                detail=(
+                    f"window {window.start}..{window.end} has {len(runs)} runs; "
+                    "one independent measurement per OOS cycle is required"
+                ),
+                evidence_count=len(evidence),
+                complete_windows=len(partition.complete),
+            )
+        series: list[float] = list(runs[0].ic_series or [])
         normalized = normalize_ics(series, expected_direction)
         seed = derive_window_seed(submission.seed, index)
         stats = window_claim_stats(normalized, policy, window_seed=seed)
@@ -204,20 +217,30 @@ def evaluate_claim(
             }
         )
 
-    if record and submissions_dir is not None:
-        record_submission(submission, submissions_dir)
-
     if all_passed:
-        status, reason = "CLAIMED", "and_gates_passed"
+        missing = []
+        if lifecycle_db is None:
+            missing.append("lifecycle")
+        if submissions_dir is None or not record:
+            missing.append("submission")
+        if missing:
+            status, reason = "NOT_CLAIMED", "missing_claim_evidence"
+            detail = f"missing={missing}"
+        else:
+            record_submission(submission, submissions_dir)
+            status, reason = "CLAIMED", "and_gates_passed"
+            detail = f"complete windows={len(partition.complete)}"
     elif all_falsified:
         status, reason = "FALSIFIED", "falsified"
+        detail = f"complete windows={len(partition.complete)}"
     else:
         status, reason = "NOT_CLAIMED", "gate_failed"
+        detail = f"complete windows={len(partition.complete)}"
     return ClaimVerdict(
         **base,
         status=status,
         reason=reason,
-        detail=f"complete windows={len(partition.complete)}",
+        detail=detail,
         evidence_count=len(evidence),
         complete_windows=len(partition.complete),
         windows=tuple(window_summaries),

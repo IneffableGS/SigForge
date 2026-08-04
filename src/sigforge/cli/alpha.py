@@ -1243,9 +1243,6 @@ def cmd_alpha_claim_assess(args: argparse.Namespace) -> int:
     )
     from sigforge.layer7_evolution.ledger import EvaluationLedger
 
-    if args.dry_run and args.record_submission:
-        print("error: --record-submission cannot be combined with --dry-run")
-        return 1
     try:
         submission = ClaimSubmission(
             hypothesis_id=args.hypothesis,
@@ -1265,6 +1262,9 @@ def cmd_alpha_claim_assess(args: argparse.Namespace) -> int:
         return 1
 
     eval_db = _eval_db_path(args)
+    lifecycle_db, _ = _paths(args.data_dir)
+    submissions_dir = args.submissions_dir or str(Path(_DEFAULT_DATA_DIR) / "claim_submissions")
+    record = args.record_submission or (not args.dry_run)
     try:
         evaluation = EvaluationLedger(eval_db)
         verdict = evaluate_claim(
@@ -1274,8 +1274,9 @@ def cmd_alpha_claim_assess(args: argparse.Namespace) -> int:
             expected_direction=args.direction,
             falsifiable_ic_range=args.ic_range,
             effective_regime=args.regime,
-            submissions_dir=args.submissions_dir,
-            record=args.record_submission,
+            lifecycle_db=lifecycle_db,
+            submissions_dir=submissions_dir,
+            record=record,
         )
     except Exception as exc:
         print(f"error: claim evaluation failed: {exc}")

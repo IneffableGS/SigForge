@@ -31,8 +31,8 @@ def _ns(tmp_path, **kwargs) -> argparse.Namespace:
         label_coverage=None,
         label_source="",
         seed=0,
-        submissions_dir=None,
-        record_submission=False,
+        submissions_dir=str(tmp_path / "subs"),
+        record_submission=True,
         out_dir=None,
         json=False,
         md=False,
@@ -104,9 +104,18 @@ def test_dry_run_zero_write(tmp_path) -> None:
     assert not list(subs.glob("*"))
 
 
-def test_record_submission_conflict_with_dry_run(tmp_path) -> None:
-    rc = cmd_alpha_claim_assess(_ns(tmp_path, dry_run=True, record_submission=True))
-    assert rc == 1
+def test_dry_run_ignores_record_submission(tmp_path) -> None:
+    rc = cmd_alpha_claim_assess(
+        _ns(
+            tmp_path,
+            hypothesis="H-R1",
+            data_dir="data/phase10_r1",
+            dry_run=True,
+            record_submission=True,
+        )
+    )
+    assert rc == 0
+    assert not list((tmp_path / "subs").glob("*"))
 
 
 def test_per_regime_short_circuit(tmp_path, capsys) -> None:
