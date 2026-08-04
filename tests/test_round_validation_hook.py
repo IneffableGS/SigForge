@@ -216,11 +216,14 @@ def test_snapshot_plan_categorization_and_determinism(tmp_path):
         tmp_path=tmp_path,
     )
     plan = _snapshot_plan(registry)
-    # signal candidates are now auto-validatable (ADR-0508); legacy signal:
-    # prefix resolves via inference -> candidate; model: prefix -> unsupported
-    assert [h.hypothesis_id for h in plan.candidates] == ["H-A", "H-B", "H-SIGNAL"]
-    assert plan.counts == {"deferred": 0, "unsupported": 1, "guardrail_skipped": 1}
-    assert plan.total == 5  # 3 candidates + 2 skip buckets
+    # signal candidates are auto-validatable (ADR-0508); regime-specific
+    # hypotheses enter candidates too (ADR-0509 AD-8 - guardrail no longer
+    # skips regime != all); model: prefix -> unsupported
+    assert [h.hypothesis_id for h in plan.candidates] == [
+        "H-A", "H-B", "H-REGIME", "H-SIGNAL",
+    ]
+    assert plan.counts == {"deferred": 0, "unsupported": 1, "guardrail_skipped": 0}
+    assert plan.total == 5  # 4 candidates + 1 skip bucket
     assert _snapshot_plan(registry) == plan  # deterministic
 
 
@@ -238,7 +241,7 @@ def test_skips_write_nothing_without_hook(tmp_path, panel):
     result = _run_round(registry, evaluation, tmp_path=tmp_path)
     assert result.snapshot_total == 4
     assert result.auto_validated == 0
-    assert result.deferred == 0 and result.unsupported == 1 and result.guardrail_skipped == 1
+    assert result.deferred == 0 and result.unsupported == 1 and result.guardrail_skipped == 0
     assert evaluation.count(kind="alpha_validation") == 0
     assert all(h.status == "backlog" for h in registry.all())
 

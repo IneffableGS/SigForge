@@ -76,6 +76,8 @@ def factor_ic_series_with_returns(
     factor_id: str,
     horizon: str,
     window_days: int,
+    regime: str = "all",
+    label_provider=None,
 ) -> tuple[list[IcPoint], list[float]]:
     """Single-pass factor IC series + aligned window returns (EP1 Phase 4).
 
@@ -86,10 +88,20 @@ def factor_ic_series_with_returns(
     series and persisted via store.save_ic (D5/D2) when non-empty; empty series
     returns ([], []) with no writes. ``factor_window_returns`` stays the
     legacy/reference implementation (P4 parity oracle) and is not called here.
+
+    Regime slicing (ADR-0509 AD-3 / HR-1): regime='all' (default) does NOT
+    filter timestamps - the IC series is identical to the pre-slicing baseline.
+    Non-all regimes keep only timestamps whose point-in-time label matches
+    (label_provider(ts) == regime); unlabelled timestamps are excluded
+    (AD-1 shrink). label_provider: Callable[[str], str | None].
     """
     timestamps = factor_store.list_timestamps(
         exchange=exchange, limit=max(window_days, 10)
     )
+    if regime != "all" and label_provider is not None:
+        timestamps = [
+            ts for ts in timestamps if label_provider(ts) == regime
+        ]
     points: list[IcPoint] = []
     returns: list[float] = []
     for ts in timestamps:

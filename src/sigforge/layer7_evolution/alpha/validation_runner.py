@@ -169,11 +169,14 @@ def can_auto_validate(
     current_status: str,
     allow_terminal_revalidation: bool = False,
 ) -> tuple[bool, str]:
-    """Guardrails. Returns (ok, skip_reason)."""
+    """Guardrails. Returns (ok, skip_reason).
+
+    ADR-0509 AD-8: regime is no longer a skip reason - regime-specific
+    hypotheses enter auto-validation (sliced by point-in-time labels).
+    Terminal hypotheses are still not re-validated by default.
+    """
     if current_status in _TERMINAL_STATUSES and not allow_terminal_revalidation:
         return False, "already_terminal"
-    if effective_regime != "all":
-        return False, "regime_slicing_not_supported_phase1"
     return True, ""
 
 
@@ -187,6 +190,8 @@ def _measure(
     since_iso: str | None = None,
     exchange: str = "binance",
     bucket_width: str = "1d",
+    regime: str = "all",
+    label_provider=None,
 ) -> tuple[list[float], list[float] | None, str | None]:
     """Measure IC series + derive aligned window_returns for any SourceSpec.
 
@@ -202,6 +207,8 @@ def _measure(
             factor_id=source_spec.factor_id,
             horizon=source_spec.horizon,
             window_days=source_spec.window_days,
+            regime=regime,
+            label_provider=label_provider,
         )
         ics = [p.ic for p in points]
         if not ics:
@@ -218,6 +225,14 @@ def _measure(
                 datetime.now(timezone.utc) - timedelta(days=source_spec.window_days)
             ).isoformat()
             signals = signal_store.evaluated_in_window(symbol=symbol, since_iso=since)
+        if regime != "all" and label_provider is not None:
+            # ADR-0509 AD-3: keep only signals whose PIT label matches the
+            # declared regime (label ts granularity = calendar day, matching
+            # signal buckets). analysis_signals.regime is NEVER read here (AD-1).
+            signals = [
+                s for s in signals
+                if label_provider(str(getattr(s, "created_at", ""))[:10]) == regime
+            ]
         points, bucket_returns = signal_ic_series_with_returns(
             signals, bucket_width=bucket_width
         )
@@ -246,6 +261,8 @@ def run_validation(
     is_oos: str = "OOS",
     allow_terminal_revalidation: bool = False,
     bucket_width: str = "1d",
+    regime: str | None = None,
+    label_provider=None,
 ) -> ValidationRun:
     """One production-wiring validation run (measure -> gate -> evidence -> state).
 
@@ -257,6 +274,7 @@ def run_validation(
     hypothesis = registry.get(hypothesis_id)
     if hypothesis is None:
         raise RuntimeError(f"hypothesis {hypothesis_id} not registered")
+    effective_regime = regime if regime is not None else hypothesis.effective_regime
     ok, skip_reason = can_auto_validate(
         effective_regime=hypothesis.effective_regime,
         current_status=hypothesis.status,
@@ -279,6 +297,8 @@ def run_validation(
         since_iso=since_iso,
         exchange=exchange,
         bucket_width=bucket_width,
+        regime=effective_regime,
+        label_provider=label_provider,
     )
     if not ics:
         return ValidationRun(
@@ -315,11 +335,12 @@ def run_validation(
     evidence = ValidationEvidence.from_validation(
         hypothesis=hypothesis, card=card, verdict=verdict, spec=spec,
         window_returns_source=wr_source,
+        measured_regime=effective_regime,
     )
     record_validation_evidence(
         evaluation, evidence,
         trace_id=trace_id or _trace_id_for(hypothesis_id),
-        regime=hypothesis.effective_regime,
+        regime=effective_regime,  # ledger top-level = measured_regime (ADR-0509 HR-2)
     )
 
     registry.update_status(
@@ -454,6 +475,7 @@ def make_validate_hook(
     signal_store=None,
     default_symbol: str = "BTC/USDT",
     exchange: str = "binance",
+    label_provider=None,
 ) -> Callable[["AlphaHypothesis"], ValidationRun]:
     """Return the canonical round validation hook (ADR-0507 AD-2 / ADR-0508 AD-3).
 
@@ -499,6 +521,8 @@ def make_validate_hook(
                 signal_store=signal_store,
                 symbol=symbol,
                 exchange=exchange,
+                regime=hypothesis.effective_regime,
+                label_provider=label_provider,
             )
         return run_validation(
             registry,
@@ -507,6 +531,8 @@ def make_validate_hook(
             source_spec=spec,
             factor_store=factor_store,
             exchange=exchange,
+            regime=hypothesis.effective_regime,
+            label_provider=label_provider,
         )
 
     return hook

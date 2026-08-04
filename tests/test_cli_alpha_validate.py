@@ -322,14 +322,14 @@ def test_terminal_skipped_zero_write(tmp_path, seeded_stores, capsys):
     assert before == after
 
 
-def test_regime_skipped_zero_write(tmp_path, seeded_stores, capsys):
+def test_regime_enters_auto_validation(tmp_path, seeded_stores, capsys):
     data_dir = _data_dir(tmp_path, seeded_stores)
-    before = {p: _sha256(p) for p in _db_files(data_dir)}
     rc = cli_alpha.cmd_alpha_validate(_ns(data_dir, hypothesis="REG1"))
     assert rc == 0
-    assert "regime_slicing_not_supported_phase1" in capsys.readouterr().out
-    after = {p: _sha256(p) for p in _db_files(data_dir)}
-    assert before == after
+    out = capsys.readouterr().out
+    # ADR-0509 AD-8: regime-specific hypotheses are validated (not skipped)
+    assert "regime_slicing_not_supported_phase1" not in out
+    assert "gate=" in out
 
 
 # ---------------------------------------------------------------------------

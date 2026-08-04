@@ -65,6 +65,8 @@ class ValidationEvidence:
     ic_series: list[float] | None = None
     timestamp: str = ""
     window_returns_source: str = ""
+    declared_regime: str = ""
+    measured_regime: str = ""
 
     @classmethod
     def from_validation(
@@ -76,8 +78,14 @@ class ValidationEvidence:
         spec: ValidationSpec,
         timestamp: str = "",
         window_returns_source: str = "",
+        measured_regime: str = "",
     ) -> "ValidationEvidence":
-        """Build the evidence record at the validation boundary (M3 wiring will call this)."""
+        """Build the evidence record at the validation boundary (M3 wiring will call this).
+
+        declared_regime comes from the hypothesis contract (researcher claim);
+        measured_regime is the actually-sliced regime of this validation run
+        (ADR-0509 HR-2). Both are preserved; neither overwrites the other.
+        """
         direction = spec.expected_direction
         return cls(
             hypothesis_id=hypothesis.hypothesis_id,
@@ -100,6 +108,8 @@ class ValidationEvidence:
             ic_series=list(card.ic_series) if card.ic_series else None,
             timestamp=timestamp or datetime.now(timezone.utc).isoformat(),
             window_returns_source=window_returns_source,
+            declared_regime=hypothesis.effective_regime,
+            measured_regime=measured_regime,
         )
 
     def to_dict(self) -> dict:
@@ -122,6 +132,8 @@ class ValidationEvidence:
             "ic_series": list(self.ic_series) if self.ic_series else None,
             "timestamp": self.timestamp,
             "window_returns_source": self.window_returns_source,
+            "declared_regime": self.declared_regime,
+            "measured_regime": self.measured_regime,
         }
 
 
@@ -185,6 +197,8 @@ def _evidence_from_payload(payload: dict, created_at: str) -> ValidationEvidence
         failed_checks=list(payload.get("failed_checks", [])),
         ic_series=list(payload["ic_series"]) if payload.get("ic_series") else None,
         timestamp=str(payload.get("timestamp") or created_at),
+        declared_regime=str(payload.get("declared_regime", "")),
+        measured_regime=str(payload.get("measured_regime", "")),
     )
 
 
@@ -195,6 +209,7 @@ class DeathCause:
     hypothesis_id: str
     source: str
     effective_regime: str
+    measured_regime: str
     reason_primary: str
     evidence: str
     killed_at: str
@@ -206,6 +221,7 @@ class DeathCause:
             "hypothesis_id": self.hypothesis_id,
             "source": self.source,
             "effective_regime": self.effective_regime,
+            "measured_regime": self.measured_regime,
             "reason_primary": self.reason_primary,
             "evidence": self.evidence,
             "killed_at": self.killed_at,
@@ -289,6 +305,7 @@ def build_hypothesis_memory(
             hypothesis_id=hypothesis.hypothesis_id,
             source=hypothesis.source,
             effective_regime=hypothesis.effective_regime,
+            measured_regime=last_validation.measured_regime if last_validation else "",
             reason_primary=terminal.reason.primary,
             evidence=terminal.reason.evidence,
             killed_at=terminal.timestamp,
@@ -372,6 +389,21 @@ def death_ledger_by_regime(memories: list[HypothesisMemory]) -> dict[str, list[D
     grouped: dict[str, list[DeathCause]] = {}
     for cause in death_ledger(memories):
         grouped.setdefault(cause.effective_regime, []).append(cause)
+    return grouped
+
+
+def death_ledger_by_measured_regime(
+    memories: list[HypothesisMemory],
+) -> dict[str, list[DeathCause]]:
+    """Group death causes by measured_regime (ADR-0509 AD-6 / HR-2).
+
+    Answers "in which regime was this hypothesis actually measured dead",
+    distinct from death_ledger_by_regime (declared). Both projections are
+    kept; measured never overwrites declared.
+    """
+    grouped: dict[str, list[DeathCause]] = {}
+    for cause in death_ledger(memories):
+        grouped.setdefault(cause.measured_regime or "unknown", []).append(cause)
     return grouped
 
 

@@ -105,8 +105,9 @@ def _evidence_count(evaluation: EvaluationLedger) -> int:
 def test_can_auto_validate_guardrails():
     ok, reason = can_auto_validate(effective_regime="all", current_status="backlog")
     assert ok and reason == ""
+    # ADR-0509 AD-8: regime-specific hypotheses enter auto-validation (sliced)
     ok, reason = can_auto_validate(effective_regime="trending", current_status="backlog")
-    assert not ok and reason == "regime_slicing_not_supported_phase1"
+    assert ok and reason == ""
     ok, reason = can_auto_validate(effective_regime="all", current_status="passed")
     assert not ok and reason == "already_terminal"
     ok, reason = can_auto_validate(
@@ -169,7 +170,7 @@ def test_run_validation_direction_normalization(stores):
     assert run.judgment == "falsified"
 
 
-def test_run_validation_regime_guardrail_skips(stores):
+def test_run_validation_regime_enters_auto_validation(stores):
     panel, registry, evaluation = stores
     before = _evidence_count(evaluation)
     _register(registry, _make_hypothesis("T04", source="funding_rate", regime="trending"))
@@ -180,12 +181,12 @@ def test_run_validation_regime_guardrail_skips(stores):
         factor_store=panel,
         window_returns=RETURNS,
     )
-    assert run.gate_status == "skipped"
-    assert run.skipped_reason == "regime_slicing_not_supported_phase1"
-    assert run.status_after == "backlog"
-    # zero writes on skip
-    assert _evidence_count(evaluation) == before
-    assert registry.get("T04").status == "backlog"  # type: ignore[union-attr]
+    # ADR-0509 AD-8: regime no longer skips; effective regime derives from the
+    # hypothesis contract when the caller passes None
+    assert run.measured > 0
+    assert run.gate_status in ("passed", "killed", "backlog")
+    assert run.status_after != "backlog"
+    assert _evidence_count(evaluation) == before + 1
 
 
 def test_run_validation_terminal_guardrail(stores):
