@@ -64,6 +64,7 @@ class ValidationEvidence:
     failed_checks: list[str] = field(default_factory=list)
     ic_series: list[float] | None = None
     timestamp: str = ""
+    window_returns_source: str = ""
 
     @classmethod
     def from_validation(
@@ -74,6 +75,7 @@ class ValidationEvidence:
         verdict: GateVerdict,
         spec: ValidationSpec,
         timestamp: str = "",
+        window_returns_source: str = "",
     ) -> "ValidationEvidence":
         """Build the evidence record at the validation boundary (M3 wiring will call this)."""
         direction = spec.expected_direction
@@ -97,6 +99,7 @@ class ValidationEvidence:
             failed_checks=list(verdict.failed_checks),
             ic_series=list(card.ic_series) if card.ic_series else None,
             timestamp=timestamp or datetime.now(timezone.utc).isoformat(),
+            window_returns_source=window_returns_source,
         )
 
     def to_dict(self) -> dict:
@@ -118,6 +121,7 @@ class ValidationEvidence:
             "failed_checks": list(self.failed_checks),
             "ic_series": list(self.ic_series) if self.ic_series else None,
             "timestamp": self.timestamp,
+            "window_returns_source": self.window_returns_source,
         }
 
 

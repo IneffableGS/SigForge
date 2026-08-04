@@ -1,38 +1,54 @@
-"""EP1 Phase 1 - production wiring harness for the factor path.
+"""EP1 Phase 1/2 - production wiring harness (factor + signal paths).
 
-Wires the generic IC measurement bridge (``measure_ic_series``, factor branch)
-into the validation chain:
+Wires the generic IC measurement bridge into the validation chain:
 
-    SourceSpec -> measure (factor panel) -> scorecard -> spec gate -> evidence
+    SourceSpec -> measure -> scorecard -> spec gate -> evidence
     -> lifecycle transition
 
 Validation-engine components (build_scorecard / evaluate_hypothesis_gate /
 record_validation_evidence / registry transitions) are REUSED unchanged
 (ADR-EP1 + B1-B5 zero-change freeze). This module adds only the measurement
-adapter and the Phase-1 guardrails.
+adapter, window_returns derivation and the guardrails.
 
-Phase-1 guardrails (docs/audit/migration-impact-ep1-production-wiring.md D2-B):
-- Factor hypotheses with effective_regime != "all" are NOT auto-validated
-  (the factor panel has no regime slicing yet) - skipped, no writes.
-- Hypotheses already in a terminal state (passed / killed) are not re-validated
-  by default (allow_terminal_revalidation=False) - skipped, no writes, avoiding
-  terminal-state churn under continuous validation.
-- No IC points measured -> skipped, no writes (backlog protection).
+Guardrails:
+- Phase-1: factor hypotheses with effective_regime != "all" are NOT
+  auto-validated (factor panel has no regime slicing yet) - skipped, no writes.
+- Terminal hypotheses (passed / killed) are not re-validated by default
+  (allow_terminal_revalidation=False) - skipped, no writes.
+- No IC points measured -> skipped (no_ic_points).
+- IC points measured but no window_returns derivable -> skipped
+  (no_window_returns), instead of silently backlogging on missing
+  sharpe/max_dd/calmar (ADR-0506 AD-2/AD-3).
 
-Two entry points:
-- run_validation: measure + gate + evidence + lifecycle in one call (Phase-1
-  harness entry; also the future CLI / scheduler primitive).
-- provider_for: PURE measurement provider satisfying experiment.run_round's
-  ics_provider contract (Callable[[str], list[float]]); run_round owns the
-  validation step, so the provider never writes.
+window_returns semantics (ADR-0506 AD-2):
+- factor path: per-ts equal-weight cross-sectional forward-return mean,
+  aligned with the IC series ts (equal_weight_cross_sectional_v0.1).
+- signal path: per-bucket mean return_pct aligned with the per-bucket IC
+  series (signal_bucket_mean_v0.1); serialization per ADR-0506 AD-1.
+- Explicit window_returns overrides derivation (window_returns_source=explicit).
+
+trace_id (ADR-0506 AD-4): default is per-run unique
+(val-<hypothesis_id>-<UTC microseconds>) so multi-round validation records
+stay distinguishable; idempotency is guaranteed by the guardrails, not by
+trace_id.
+
+Entry points:
+- run_validation: measure + gate + evidence + lifecycle in one call.
+- provider_for: PURE measurement provider for experiment.run_round's
+  ics_provider contract (Callable[[str], list[float]], factor path only in
+  Phase 2); the provider never writes.
 """
 from __future__ import annotations
 
 from dataclasses import dataclass
+from datetime import datetime, timedelta, timezone
 from typing import TYPE_CHECKING, Callable, Literal
 
 from sigforge.layer7_evolution.alpha.governance import evaluate_hypothesis_gate
-from sigforge.layer7_evolution.alpha.measure import measure_ic_series
+from sigforge.layer7_evolution.alpha.measure import (
+    measure_ic_series,
+    signal_ic_series_with_returns,
+)
 from sigforge.layer7_evolution.alpha.memory import (
     ValidationEvidence,
     record_validation_evidence,
@@ -51,13 +67,17 @@ _TERMINAL_STATUSES = frozenset({"passed", "killed"})
 # failures -> SAMPLE_INSUFFICIENT; everything else -> IC_BELOW_RANGE.
 _SAMPLE_CLASS_CHECKS = frozenset({"sample_n", "sample_quality"})
 
+WINDOW_RETURNS_FACTOR = "equal_weight_cross_sectional_v0.1"
+WINDOW_RETURNS_SIGNAL = "signal_bucket_mean_v0.1"
+WINDOW_RETURNS_EXPLICIT = "explicit"
+
 
 @dataclass(frozen=True)
 class ValidationRun:
     """Outcome of one production-wiring validation attempt.
 
     skipped_reason is non-empty when the run did NOT touch any store
-    (guardrail rejection or no measured IC points).
+    (guardrail rejection, no IC points, or no window_returns).
     """
 
     hypothesis_id: str
@@ -69,6 +89,7 @@ class ValidationRun:
     sample_n: int
     status_after: str | None
     reason_primary: str | None
+    window_returns_source: str = ""
     skipped_reason: str = ""
 
     def to_dict(self) -> dict:
@@ -82,6 +103,7 @@ class ValidationRun:
             "sample_n": self.sample_n,
             "status_after": self.status_after,
             "reason_primary": self.reason_primary,
+            "window_returns_source": self.window_returns_source,
             "skipped_reason": self.skipped_reason,
         }
 
@@ -92,18 +114,44 @@ def _killed_reason(failed_checks: list[str]) -> str:
     return "IC_BELOW_RANGE"
 
 
+def _trace_id_for(hypothesis_id: str) -> str:
+    stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%f")
+    return f"val-{hypothesis_id}-{stamp}"
+
+
 def build_ics(
     source_spec: SourceSpec,
     *,
-    factor_store,
+    factor_store=None,
     exchange: str = "binance",
 ) -> list[float]:
-    """Measure an IC series for a factor SourceSpec via the generic bridge.
+    """Measure a FACTOR-path IC series via the generic bridge (Phase 1 API).
 
     Returns [] when no IC points could be measured (insufficient data).
     """
     points = measure_ic_series(source_spec, factor_store=factor_store, exchange=exchange)
     return [p.ic for p in points]
+
+
+def factor_window_returns(
+    factor_store,
+    *,
+    exchange: str,
+    horizon: str,
+    ics_ts: list[str],
+) -> list[float]:
+    """Derive per-ts equal-weight cross-sectional forward-return means.
+
+    ADR-0506 AD-2 (factor branch): aligned with the measured IC series - every
+    IC ts has forward returns (IC computation required len(forward) >= 3), so
+    a mean is always present.
+    """
+    returns: list[float] = []
+    for ts in ics_ts:
+        fwd = factor_store.load_forward_returns(ts=ts, exchange=exchange, horizon=horizon)
+        vals = [v for v in fwd.values() if v is not None]
+        returns.append(sum(vals) / len(vals) if vals else 0.0)
+    return returns
 
 
 def can_auto_validate(
@@ -112,12 +160,65 @@ def can_auto_validate(
     current_status: str,
     allow_terminal_revalidation: bool = False,
 ) -> tuple[bool, str]:
-    """Phase-1 guardrails. Returns (ok, skip_reason)."""
+    """Guardrails. Returns (ok, skip_reason)."""
     if current_status in _TERMINAL_STATUSES and not allow_terminal_revalidation:
         return False, "already_terminal"
     if effective_regime != "all":
         return False, "regime_slicing_not_supported_phase1"
     return True, ""
+
+
+def _measure(
+    source_spec: SourceSpec,
+    *,
+    factor_store=None,
+    signals=None,
+    signal_store=None,
+    symbol: str = "",
+    since_iso: str | None = None,
+    exchange: str = "binance",
+    bucket_width: str = "1d",
+) -> tuple[list[float], list[float] | None, str | None]:
+    """Measure IC series + derive aligned window_returns for any SourceSpec.
+
+    Returns (ics, window_returns, window_returns_source). window_returns is
+    None only when measurement produced no IC points (nothing to align).
+    """
+    if source_spec.factor_id is not None:
+        if factor_store is None:
+            raise RuntimeError("factor_store is required for factor source specs")
+        points = measure_ic_series(
+            source_spec, factor_store=factor_store, exchange=exchange
+        )
+        ics = [p.ic for p in points]
+        if not ics:
+            return [], None, None
+        ics_ts = [p.ts for p in points]
+        returns = factor_window_returns(
+            factor_store, exchange=exchange,
+            horizon=source_spec.horizon, ics_ts=ics_ts,
+        )
+        return ics, returns, WINDOW_RETURNS_FACTOR
+
+    if source_spec.signal_spec is not None:
+        if signals is None:
+            if signal_store is None or not symbol:
+                raise RuntimeError(
+                    "signals or (signal_store, symbol) are required for signal source specs"
+                )
+            since = since_iso or (
+                datetime.now(timezone.utc) - timedelta(days=source_spec.window_days)
+            ).isoformat()
+            signals = signal_store.evaluated_in_window(symbol=symbol, since_iso=since)
+        points, bucket_returns = signal_ic_series_with_returns(
+            signals, bucket_width=bucket_width
+        )
+        ics = [p.ic for p in points]
+        if not ics:
+            return [], None, None
+        return ics, bucket_returns, WINDOW_RETURNS_SIGNAL
+
+    raise RuntimeError("source spec must declare factor_id or signal_spec")
 
 
 def run_validation(
@@ -126,19 +227,24 @@ def run_validation(
     *,
     hypothesis_id: str,
     source_spec: SourceSpec,
-    factor_store,
+    factor_store=None,
+    signals=None,
+    signal_store=None,
+    symbol: str = "",
+    since_iso: str | None = None,
     window_returns: list[float] | None = None,
     exchange: str = "binance",
     trace_id: str = "",
     is_oos: str = "OOS",
     allow_terminal_revalidation: bool = False,
+    bucket_width: str = "1d",
 ) -> ValidationRun:
     """One production-wiring validation run (measure -> gate -> evidence -> state).
 
-    Only effective_regime == "all" factor hypotheses are validated in Phase 1
-    (regime slicing lands in Phase 2). Writes mirror experiment.validate_step:
-    backlog verdicts record evidence and move the hypothesis to validating;
-    passed / killed additionally append a terminal lifecycle event.
+    Only effective_regime == "all" hypotheses are validated (regime slicing
+    lands later). Writes mirror experiment.validate_step: backlog verdicts
+    record evidence and move the hypothesis to validating; passed / killed
+    additionally append a terminal lifecycle event.
     """
     hypothesis = registry.get(hypothesis_id)
     if hypothesis is None:
@@ -155,7 +261,17 @@ def run_validation(
             status_after=hypothesis.status, reason_primary=None,
             skipped_reason=skip_reason,
         )
-    ics = build_ics(source_spec, factor_store=factor_store, exchange=exchange)
+
+    ics, derived_returns, derived_source = _measure(
+        source_spec,
+        factor_store=factor_store,
+        signals=signals,
+        signal_store=signal_store,
+        symbol=symbol,
+        since_iso=since_iso,
+        exchange=exchange,
+        bucket_width=bucket_width,
+    )
     if not ics:
         return ValidationRun(
             hypothesis_id=hypothesis_id, measured=0, gate_status="skipped",
@@ -163,21 +279,38 @@ def run_validation(
             status_after=hypothesis.status, reason_primary=None,
             skipped_reason="no_ic_points",
         )
+
+    if window_returns is not None:
+        wr_source = WINDOW_RETURNS_EXPLICIT
+        wr = window_returns
+    else:
+        wr_source = derived_source or ""
+        wr = derived_returns or []
+    if not wr:
+        return ValidationRun(
+            hypothesis_id=hypothesis_id, measured=len(ics), gate_status="skipped",
+            judgment=None, ic_mean=None, normalized_ic_mean=None, sample_n=0,
+            status_after=hypothesis.status, reason_primary=None,
+            skipped_reason="no_window_returns",
+        )
+
     spec = ValidationSpec(
         hypothesis=hypothesis, source_spec=source_spec, policy=ValidationPolicy()
     )
     card = build_scorecard(
         hypothesis_id=hypothesis_id,
         ics=ics,
-        window_returns=window_returns or [],
+        window_returns=wr,
         is_oos=is_oos,
     )
     verdict = evaluate_hypothesis_gate(card, spec)
     evidence = ValidationEvidence.from_validation(
-        hypothesis=hypothesis, card=card, verdict=verdict, spec=spec
+        hypothesis=hypothesis, card=card, verdict=verdict, spec=spec,
+        window_returns_source=wr_source,
     )
     record_validation_evidence(
-        evaluation, evidence, trace_id=trace_id or f"val-{hypothesis_id}",
+        evaluation, evidence,
+        trace_id=trace_id or _trace_id_for(hypothesis_id),
         regime=hypothesis.effective_regime,
     )
 
@@ -210,6 +343,7 @@ def run_validation(
         sample_n=card.sample_n,
         status_after=after.status if after else None,
         reason_primary=reason_primary,
+        window_returns_source=wr_source,
     )
 
 
@@ -222,8 +356,8 @@ def provider_for(
     """Return a PURE measurement ics_provider for experiment.run_round.
 
     Contract: Callable[[str], list[float]] - hypothesis_id -> IC series.
-    Measurement only, zero writes: run_round owns the validation step, so the
-    provider never appends evidence or lifecycle events.
+    Measurement only, zero writes (factor path; signal ics_provider wiring is
+    Phase 3 with the CLI). run_round owns the validation step.
     """
     def provider(hypothesis_id: str) -> list[float]:
         hypothesis = registry.get(hypothesis_id)

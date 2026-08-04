@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import random
 from datetime import datetime, timedelta, timezone
+from types import SimpleNamespace
 
 import pytest
 
@@ -266,3 +267,220 @@ def test_provider_unknown_hypothesis_raises(stores):
     provider = provider_for(registry, panel)
     with pytest.raises(RuntimeError):
         provider("T-DOES-NOT-EXIST")
+
+# ---------------------------------------------------------------------------
+# EP1 Phase 2 (ADR-0506): signal per-bucket IC serialization + window_returns
+# ---------------------------------------------------------------------------
+
+
+def _signal(day: int, idx: int, *, sign: int = 1, ret: float = 0.01):
+    """One lightweight signal object (duck-typed: created_at / bias / return_pct)."""
+    ts = (datetime(2026, 1, 1, tzinfo=timezone.utc) + timedelta(days=day)).isoformat()
+    return SimpleNamespace(
+        created_at=ts,
+        bias="long" if sign > 0 else "short",
+        return_pct=ret,
+    )
+
+
+def _positive_signal_batch(n_days: int = 210, per_day: int = 3, seed: int = 7) -> list:
+    """Signals whose return is positively correlated with bias sign -> high IC."""
+    rng = random.Random(seed)
+    out = []
+    for day in range(n_days):
+        for idx in range(per_day):
+            sign = 1 if (day + idx) % 2 == 0 else -1
+            ret = 0.05 * sign + rng.uniform(-0.005, 0.005)
+            out.append(_signal(day, idx, sign=sign, ret=ret))
+    return out
+
+
+def _noise_signal_batch(n_days: int = 210, per_day: int = 3, seed: int = 11) -> list:
+    """Signals whose return is independent of bias sign -> IC ~ 0 (noise band)."""
+    rng = random.Random(seed)
+    out = []
+    for day in range(n_days):
+        for idx in range(per_day):
+            sign = 1 if (day + idx) % 2 == 0 else -1
+            ret = rng.uniform(-0.01, 0.01)
+            out.append(_signal(day, idx, sign=sign, ret=ret))
+    return out
+
+
+def test_signal_ic_series_buckets():
+    from sigforge.layer7_evolution.alpha.measure import signal_ic_series
+
+    signals = [_signal(0, 0, sign=1, ret=0.01), _signal(0, 1, sign=-1, ret=-0.01),
+               _signal(1, 0, sign=1, ret=0.02), _signal(1, 1, sign=-1, ret=-0.02),
+               _signal(2, 0, sign=1, ret=0.03), _signal(2, 1, sign=-1, ret=-0.03)]
+    points = signal_ic_series(signals)
+    assert [p.ts for p in points] == ["2026-01-01", "2026-01-02", "2026-01-03"]
+    assert all(p.ic > 0.9 for p in points)  # near-perfect directional agreement
+
+
+def test_signal_ic_series_skips_sparse_bucket():
+    from sigforge.layer7_evolution.alpha.measure import signal_ic_series
+
+    signals = [
+        _signal(0, 0, sign=1, ret=0.01), _signal(0, 1, sign=-1, ret=-0.01),
+        _signal(1, 0, sign=1, ret=0.02),  # only 1 signal -> bucket skipped
+        _signal(2, 0, sign=1, ret=0.03), _signal(2, 1, sign=-1, ret=-0.03),
+    ]
+    points = signal_ic_series(signals)
+    assert [p.ts for p in points] == ["2026-01-01", "2026-01-03"]
+
+
+def test_signal_bucket_returns_aligned():
+    from sigforge.layer7_evolution.alpha.measure import signal_bucket_returns, signal_ic_series
+
+    signals = [
+        _signal(0, 0, sign=1, ret=0.02), _signal(0, 1, sign=-1, ret=-0.01),
+        _signal(1, 0, sign=1, ret=0.04),
+        _signal(2, 0, sign=1, ret=0.06), _signal(2, 1, sign=-1, ret=-0.02),
+    ]
+    points = signal_ic_series(signals)
+    returns = signal_bucket_returns(signals)
+    assert len(points) == len(returns) == 2
+    assert abs(returns[0] - 0.005) < 1e-9   # mean(0.02, -0.01)
+    assert abs(returns[1] - 0.02) < 1e-9    # mean(0.06, -0.02)
+
+
+def test_signal_run_validation_passed(stores):
+    _panel, registry, evaluation = stores
+    signals = _positive_signal_batch()
+    _register(registry, _make_hypothesis("T08", source="ob_imbalance"))
+    run = run_validation(
+        registry, evaluation,
+        hypothesis_id="T08",
+        source_spec=SourceSpec.for_signal("ob_imbalance"),
+        signals=signals,
+        window_returns=RETURNS,  # gate-friendly window series (signal IC is the focus)
+    )
+    assert run.gate_status == "passed"
+    assert run.judgment == "validated"
+    assert run.sample_n >= 200
+    assert run.window_returns_source == "explicit"
+    assert run.status_after == "passed"
+    assert run.reason_primary == "GATE_PASSED"
+
+
+def test_signal_run_validation_killed_noise(stores):
+    _panel, registry, evaluation = stores
+    signals = _noise_signal_batch()
+    _register(registry, _make_hypothesis("T09", source="ob_imbalance"))
+    run = run_validation(
+        registry, evaluation,
+        hypothesis_id="T09",
+        source_spec=SourceSpec.for_signal("ob_imbalance"),
+        signals=signals,
+        window_returns=RETURNS,
+    )
+    assert run.gate_status == "killed"
+    assert run.judgment == "falsified"
+    assert run.status_after == "killed"
+
+
+def test_window_returns_derived_factor(stores):
+    panel, registry, evaluation = stores
+    _register(registry, _make_hypothesis("T10", source="funding_rate"))
+    run = run_validation(
+        registry, evaluation,
+        hypothesis_id="T10",
+        source_spec=SourceSpec.for_factor("funding_rate"),
+        factor_store=panel,
+        # window_returns omitted -> derived from panel forward_returns
+    )
+    # Derived window_returns are used (no skip); the gate verdict is data-driven
+    # (synthetic panel forward returns are all positive -> calmar None -> backlog),
+    # so we assert the harness contract, not the verdict.
+    assert run.skipped_reason == ""
+    assert run.window_returns_source == "equal_weight_cross_sectional_v0.1"
+    assert run.measured >= 200
+    assert run.status_after in ("validating", "passed", "killed")
+    rows = evaluation.by_kind("alpha_validation")
+    assert any(r["payload"].get("window_returns_source") == "equal_weight_cross_sectional_v0.1" for r in rows)
+
+
+def test_explicit_window_returns_source(stores):
+    panel, registry, evaluation = stores
+    _register(registry, _make_hypothesis("T11", source="funding_rate"))
+    run = run_validation(
+        registry, evaluation,
+        hypothesis_id="T11",
+        source_spec=SourceSpec.for_factor("funding_rate"),
+        factor_store=panel,
+        window_returns=RETURNS,
+    )
+    assert run.gate_status == "passed"
+    assert run.window_returns_source == "explicit"
+
+
+def test_no_window_returns_skipped(stores):
+    panel, registry, evaluation = stores
+    before = _evidence_count(evaluation)
+    _register(registry, _make_hypothesis("T12", source="funding_rate"))
+    run = run_validation(
+        registry, evaluation,
+        hypothesis_id="T12",
+        source_spec=SourceSpec.for_factor("funding_rate"),
+        factor_store=panel,
+        window_returns=[],
+    )
+    assert run.gate_status == "skipped"
+    assert run.skipped_reason == "no_window_returns"
+    assert _evidence_count(evaluation) == before
+
+
+def test_trace_id_round_unique(stores):
+    panel, registry, evaluation = stores
+    _register(registry, _make_hypothesis("T13", source="funding_rate"))
+    run_validation(
+        registry, evaluation,
+        hypothesis_id="T13",
+        source_spec=SourceSpec.for_factor("funding_rate"),
+        factor_store=panel,
+        window_returns=RETURNS,
+        allow_terminal_revalidation=True,
+    )
+    run_validation(
+        registry, evaluation,
+        hypothesis_id="T13",
+        source_spec=SourceSpec.for_factor("funding_rate"),
+        factor_store=panel,
+        window_returns=RETURNS,
+        allow_terminal_revalidation=True,
+    )
+    rows = evaluation.by_kind("alpha_validation")
+    traces = [r["trace_id"] for r in rows if r["payload"].get("hypothesis_id") == "T13"]
+    assert len(traces) == 2
+    assert traces[0] != traces[1]
+    assert all(t.startswith("val-T13-") for t in traces)
+
+
+def test_signal_requires_signals_or_store(stores):
+    _panel, registry, evaluation = stores
+    _register(registry, _make_hypothesis("T14", source="ob_imbalance"))
+    with pytest.raises(RuntimeError):
+        run_validation(
+            registry, evaluation,
+            hypothesis_id="T14",
+            source_spec=SourceSpec.for_signal("ob_imbalance"),
+        )
+
+
+def test_signal_derived_window_returns_not_skipped(stores):
+    _panel, registry, evaluation = stores
+    signals = _positive_signal_batch()
+    _register(registry, _make_hypothesis("T15", source="ob_imbalance"))
+    run = run_validation(
+        registry, evaluation,
+        hypothesis_id="T15",
+        source_spec=SourceSpec.for_signal("ob_imbalance"),
+        signals=signals,
+        # window_returns omitted -> derived per-bucket means (ADR-0506 AD-2)
+    )
+    assert run.skipped_reason == ""
+    assert run.window_returns_source == "signal_bucket_mean_v0.1"
+    assert run.measured >= 200
+    assert run.sample_n >= 200
+    assert run.status_after in ("validating", "passed", "killed")
