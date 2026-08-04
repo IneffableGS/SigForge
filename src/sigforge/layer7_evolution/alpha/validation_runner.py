@@ -46,6 +46,7 @@ from typing import TYPE_CHECKING, Callable, Literal
 
 from sigforge.layer7_evolution.alpha.governance import evaluate_hypothesis_gate
 from sigforge.layer7_evolution.alpha.measure import (
+    factor_ic_series_with_returns,
     measure_ic_series,
     signal_ic_series_with_returns,
 )
@@ -145,6 +146,11 @@ def factor_window_returns(
     ADR-0506 AD-2 (factor branch): aligned with the measured IC series - every
     IC ts has forward returns (IC computation required len(forward) >= 3), so
     a mean is always present.
+
+    EP1 Phase 4: kept as the legacy/reference implementation and P4 parity
+    oracle (zero-deletion discipline). Production callers (``_measure``) now
+    use ``factor_ic_series_with_returns``; this function is retained for
+    oracle tests and any legacy consumers.
     """
     returns: list[float] = []
     for ts in ics_ts:
@@ -187,17 +193,16 @@ def _measure(
     if source_spec.factor_id is not None:
         if factor_store is None:
             raise RuntimeError("factor_store is required for factor source specs")
-        points = measure_ic_series(
-            source_spec, factor_store=factor_store, exchange=exchange
+        points, returns = factor_ic_series_with_returns(
+            factor_store,
+            exchange=exchange,
+            factor_id=source_spec.factor_id,
+            horizon=source_spec.horizon,
+            window_days=source_spec.window_days,
         )
         ics = [p.ic for p in points]
         if not ics:
             return [], None, None
-        ics_ts = [p.ts for p in points]
-        returns = factor_window_returns(
-            factor_store, exchange=exchange,
-            horizon=source_spec.horizon, ics_ts=ics_ts,
-        )
         return ics, returns, WINDOW_RETURNS_FACTOR
 
     if source_spec.signal_spec is not None:

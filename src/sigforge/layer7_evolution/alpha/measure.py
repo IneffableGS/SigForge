@@ -1,8 +1,9 @@
 """Generic IC measurement bridge (ADR-EP1 #6 / I9).
 
-SourceSpec -> IC series. Factor specs use the cross-sectional factor-panel
-path (build_factor_report kept as the factor adapter; parity preserved).
-Signal specs use the directional-Pearson path (decay.information_coefficient).
+SourceSpec -> IC series. Factor specs use the single-pass cross-sectional
+factor-panel path (factor_ic_series_with_returns; parity with
+build_factor_report.ic_series preserved via oracle tests). Signal specs use
+the directional-Pearson path (decay.information_coefficient).
 
 Dual-path note (ADR-0401 Alt-5 / ADR-0506):
 - measure_ic_series keeps the LEGACY batch-level signal semantics (single
@@ -17,7 +18,10 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from sigforge.layer2_factor.research import build_factor_report
+from sigforge.layer2_factor.ic import (
+    cross_sectional_ic_at_ts,
+    information_ratio,
+)
 from sigforge.layer7_evolution.alpha.decay import information_coefficient
 from sigforge.layer7_evolution.alpha.spec import SourceSpec
 
@@ -45,15 +49,14 @@ def measure_ic_series(
     if source_spec.factor_id is not None:
         if factor_store is None:
             raise ValueError("factor_store is required for factor source specs")
-        report = build_factor_report(
+        points, _returns = factor_ic_series_with_returns(
             factor_store,
             exchange=exchange,
             factor_id=source_spec.factor_id,
             horizon=source_spec.horizon,
             window_days=source_spec.window_days,
-            include_ic_series=True,
         )
-        return [IcPoint(ts=p.ts, ic=p.ic) for p in report.ic_series]
+        return points
 
     if source_spec.signal_spec is not None:
         if signals is None:
@@ -64,6 +67,60 @@ def measure_ic_series(
         return [IcPoint(ts="batch", ic=ic)]
 
     raise ValueError("source spec must declare factor_id or signal_spec")
+
+
+def factor_ic_series_with_returns(
+    factor_store,
+    *,
+    exchange: str,
+    factor_id: str,
+    horizon: str,
+    window_days: int,
+) -> tuple[list[IcPoint], list[float]]:
+    """Single-pass factor IC series + aligned window returns (EP1 Phase 4).
+
+    One pass over the factor panel timestamps: per-ts cross-sectional IC plus
+    the equal-weight forward-return mean aligned to that ts. Skip rules mirror
+    ``research._ic_series`` exactly (len(forward) < 3; pearson None -> skip).
+    Aggregates (ic_mean / ic_ir / hit_rate / sample_n) are recomputed from the
+    series and persisted via store.save_ic (D5/D2) when non-empty; empty series
+    returns ([], []) with no writes. ``factor_window_returns`` stays the
+    legacy/reference implementation (P4 parity oracle) and is not called here.
+    """
+    timestamps = factor_store.list_timestamps(
+        exchange=exchange, limit=max(window_days, 10)
+    )
+    points: list[IcPoint] = []
+    returns: list[float] = []
+    for ts in timestamps:
+        panel = factor_store.load_panel(ts=ts, exchange=exchange)
+        forward = factor_store.load_forward_returns(
+            ts=ts, exchange=exchange, horizon=horizon
+        )
+        if len(forward) < 3:
+            continue
+        ic = cross_sectional_ic_at_ts(panel, forward, factor_id)
+        if ic is None:
+            continue
+        points.append(IcPoint(ts=ts, ic=ic))
+        vals = [v for v in forward.values() if v is not None]
+        returns.append(sum(vals) / len(vals) if vals else 0.0)
+
+    if points:
+        ics = [p.ic for p in points]
+        mean_ic = sum(ics) / len(ics)
+        ic_ir = information_ratio(ics)
+        hit_rate = sum(1 for x in ics if x > 0) / len(ics)
+        factor_store.save_ic(
+            factor_id=factor_id,
+            horizon=horizon,
+            window_days=window_days,
+            ic_mean=mean_ic,
+            ic_ir=ic_ir,
+            hit_rate=hit_rate,
+            sample_n=len(ics),
+        )
+    return points, returns
 
 
 def _signal_buckets(signals, *, bucket_width: str = "1d") -> list[tuple[str, list]]:
