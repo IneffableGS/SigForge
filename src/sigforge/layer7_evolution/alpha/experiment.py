@@ -46,6 +46,7 @@ from sigforge.layer7_evolution.alpha.scorecard import build_scorecard
 from sigforge.layer7_evolution.alpha.spec import SourceSpec, ValidationSpec
 from sigforge.layer7_evolution.alpha.validation_runner import (
     can_auto_validate,
+    canonical_source_identity,
     resolve_auto_validation_source,
 )
 from sigforge.layer7_evolution.ledger import EvaluationLedger
@@ -289,9 +290,17 @@ def _contract_exists(draft: "DraftHypothesis", registry: HypothesisRegistry) -> 
     the same default approve_draft uses.
     """
     draft_range = draft.falsifiable_ic_range or (0.0, 0.0)
+    draft_identity = canonical_source_identity(draft.source_type, draft.source)
+    if draft_identity is None:
+        # contract/source conflict (C1) never matches an existing contract
+        return False
     for hypothesis in registry.all():
+        hypothesis_identity = canonical_source_identity(
+            hypothesis.source_type, hypothesis.source
+        )
         if (
-            hypothesis.source == draft.source
+            hypothesis_identity is not None
+            and hypothesis_identity == draft_identity
             and hypothesis.expected_direction == draft.expected_direction
             and hypothesis.effective_regime == draft.effective_regime
             and hypothesis.falsifiable_ic_range == draft_range

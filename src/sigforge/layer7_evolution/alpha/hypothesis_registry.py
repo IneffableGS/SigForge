@@ -47,6 +47,8 @@ class AlphaHypothesis:
     effective_regime: RegimeLabel
     falsifiable_ic_range: tuple[float, float]
     invalidation_condition: str
+    source_type: Literal["", "factor", "signal", "model"] = ""
+    symbol: str = ""
     status: HypothesisStatus = "backlog"
     description: str = ""
 
@@ -208,6 +210,8 @@ class HypothesisRegistry:
             effective_regime=hypothesis.effective_regime,
             falsifiable_ic_range=hypothesis.falsifiable_ic_range,
             invalidation_condition=hypothesis.invalidation_condition,
+            source_type=hypothesis.source_type,
+            symbol=hypothesis.symbol,
             status=status,
             description=hypothesis.description,
         )
@@ -261,6 +265,20 @@ def restore_from_ledger(
     return HypothesisRegistry(base + revived, ledger=ledger)
 
 
+def _revived_source_type(source_type: str, source: str) -> str:
+    """Infer source_type when reviving pre-0508 contracts (D4=A, read-time only).
+
+    Contracts written before ADR-0508 carry no source_type; a legacy
+    'signal:' prefix is inferred as signal so resolution never sees a false
+    factor/signal conflict. Never rewrites persisted data.
+    """
+    if source_type in ("factor", "signal", "model"):
+        return source_type
+    if source.startswith("signal:"):
+        return "signal"
+    return "factor"
+
+
 def _hypothesis_from_creation_evidence(
     ledger: LifecycleLedger,
     hypothesis_id: str,
@@ -279,11 +297,14 @@ def _hypothesis_from_creation_evidence(
     if not isinstance(contract, dict):
         return None
     rng = contract.get("falsifiable_ic_range")
+    source = str(contract.get("source", ""))
     try:
         return AlphaHypothesis(
             hypothesis_id=hypothesis_id,
             name=str(contract.get("name") or contract.get("description") or hypothesis_id),
-            source=str(contract.get("source", "")),
+            source=source,
+            source_type=_revived_source_type(str(contract.get("source_type", "")), source),
+            symbol=str(contract.get("symbol", "")),
             expected_direction=str(contract.get("expected_direction", "")),
             effective_regime=str(contract.get("effective_regime", "")),
             falsifiable_ic_range=tuple(rng) if isinstance(rng, list) and len(rng) == 2 else (0.0, 0.0),

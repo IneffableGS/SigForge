@@ -165,6 +165,7 @@ class DraftHypothesis:
     rationale: str = ""
     author_of_record: str = ""
     symbol: str = ""
+    source_type: str = ""
     provenance: tuple[str, ...] = ()
     extends_prior: str | None = None
     human_override: str | None = None
@@ -181,6 +182,7 @@ class DraftHypothesis:
         payload = {
             "draft_id": self.draft_id,
             "source": self.source,
+            "source_type": self.source_type,
             "expected_direction": self.expected_direction,
             "effective_regime": self.effective_regime,
             "falsifiable_ic_range": list(rng) if rng else None,
@@ -216,6 +218,7 @@ class DraftHypothesis:
         return cls(
             draft_id=str(payload.get("draft_id", "")),
             source=str(payload.get("source", "")),
+            source_type=str(payload.get("source_type", "")),
             expected_direction=str(payload.get("expected_direction", "")),
             effective_regime=str(payload.get("effective_regime", "")),
             falsifiable_ic_range=tuple(rng) if isinstance(rng, list) and len(rng) == 2 else None,
@@ -265,6 +268,11 @@ def validate_draft_contract(draft: DraftHypothesis) -> DraftContractVerdict:
     failed: list[str] = []
     if not draft.source.strip():
         failed.append("source")
+    if draft.source_type not in ("", "factor", "signal", "model"):
+        failed.append("source_type")
+    elif draft.source_type == "factor" and draft.source.startswith("signal:"):
+        # explicit factor + legacy signal prefix = contract conflict (C1), never silent
+        failed.append("source_type")
     if draft.expected_direction not in VALID_DIRECTIONS:
         failed.append("expected_direction")
     if draft.effective_regime not in _VALID_REGIMES:
@@ -433,6 +441,12 @@ def _approval_evidence(
             "reason_primary": reason_primary,
             "contract": {
                 "source": draft.source,
+                "source_type": (
+                    "signal"
+                    if (not draft.source_type and draft.source.startswith("signal:"))
+                    else (draft.source_type or "factor")
+                ),
+                "symbol": draft.symbol,
                 "expected_direction": draft.expected_direction,
                 "effective_regime": draft.effective_regime,
                 "falsifiable_ic_range": (
@@ -489,6 +503,12 @@ def approve_draft(
         hypothesis_id=_next_hypothesis_id(registry),
         name=draft.name or draft.description or draft.source,
         source=draft.source,
+        source_type=(
+            "signal"
+            if (not draft.source_type and draft.source.startswith("signal:"))
+            else (draft.source_type or "factor")
+        ),
+        symbol=draft.symbol,
         expected_direction=draft.expected_direction,  # type: ignore[arg-type]
         effective_regime=draft.effective_regime,  # type: ignore[arg-type]
         falsifiable_ic_range=draft.falsifiable_ic_range or (0.0, 0.0),

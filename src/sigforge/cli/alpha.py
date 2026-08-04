@@ -813,6 +813,7 @@ def cmd_alpha_experiment(args: argparse.Namespace) -> int:
     is opened, no DraftStore save, no Ledger transitions.
     """
     from sigforge.layer2_factor.store import FactorPanelStore
+    from sigforge.persistence.signal_store import SignalStore
     from sigforge.layer7_evolution.alpha.draft import DraftStore
     from sigforge.layer7_evolution.alpha.experiment import (
         ExperimentConfig,
@@ -858,11 +859,15 @@ def cmd_alpha_experiment(args: argparse.Namespace) -> int:
             )
         else:
             evaluation = EvaluationLedger(db_path.parent / "sigforge_evaluation.db")
-            factor_db, _signal_db = _validate_store_paths(
-                args.data_dir, getattr(args, "factor_db", None), None
+            factor_db, signal_db = _validate_store_paths(
+                args.data_dir, getattr(args, "factor_db", None),
+                getattr(args, "signal_db", None),
             )
+            signal_store = SignalStore(signal_db) if signal_db else None
             hook = make_validate_hook(
-                registry, evaluation, FactorPanelStore(factor_db)
+                registry, evaluation, FactorPanelStore(factor_db),
+                signal_store=signal_store,
+                default_symbol=getattr(args, "symbol", None) or "BTC/USDT",
             )
             result = run_experiment(
                 directive=directive,
@@ -1204,6 +1209,10 @@ def register_parsers(sub: argparse._SubParsersAction) -> None:
                                 help="read-only scheduling simulation (BE-6; zero writes)")
     experiment_run.add_argument("--factor-db", dest="factor_db", default=None,
                                 help="factor panel db path override (round-start auto-validation)")
+    experiment_run.add_argument("--signal-db", dest="signal_db", default=None,
+                                help="signal store db path override (signal auto-validation)")
+    experiment_run.add_argument("--symbol", dest="symbol", default=None,
+                                help="default symbol for signal auto-validation (default BTC/USDT)")
     experiment_run.add_argument("--data-dir", dest="data_dir", default=None)
     experiment_run.add_argument("--json", action="store_true")
 

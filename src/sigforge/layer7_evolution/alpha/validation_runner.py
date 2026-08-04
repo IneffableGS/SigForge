@@ -378,22 +378,69 @@ def provider_for(
         )
 
     return provider
+def canonical_source_identity(
+    source_type: str, source: str
+) -> tuple[str, str] | None:
+    """Canonical (source_type, normalized_source) for contract identity (ADR-0508 C2).
+
+    signal sources strip the legacy 'signal:' prefix; explicit factor combined
+    with a legacy signal prefix is a contract conflict (C1) and returns None.
+    symbol never participates in the canonical identity (validation execution
+    context only). Legacy (empty source_type) infers: 'signal:' prefix ->
+    signal, bare string -> factor (D4=A).
+    """
+    if source_type == "factor":
+        if source.startswith("signal:"):
+            return None
+        return ("factor", source)
+    if source_type == "signal":
+        if source.startswith("signal:"):
+            return ("signal", source[len("signal:"):])
+        return ("signal", source)
+    if source_type == "":
+        if source.startswith("signal:"):
+            return ("signal", source[len("signal:"):])
+        return ("factor", source)
+    return None
+
+
 def resolve_auto_validation_source(
     hypothesis: "AlphaHypothesis",
 ) -> tuple[SourceSpec | None, str]:
-    """Source tri-state resolution for round-start auto-validation (ADR-0507 AD-4 / B3).
+    """Source resolution for round-start auto-validation (ADR-0508 AD-4 / C1).
 
-    Precedence is fixed (deterministic, pure function):
-    - ``signal:`` prefix -> (None, "signal_auto_validation_deferred")
-    - unknown ``x:`` prefix -> (None, "unsupported_source")
-    - otherwise (bare factor id) -> (SourceSpec.for_factor(source), "")
+    Four-level precedence (deterministic pure function):
+    1. explicit source_type: factor -> for_factor; signal -> for_signal
+       (legacy 'signal:' prefix stripped); model/unknown -> unsupported.
+    2. canonical bare source (no prefix) -> factor (default mapping).
+    3. legacy: empty source_type + 'signal:' prefix -> signal (stripped).
+    4. explicit source_type conflicting with legacy prefix
+       (factor + 'signal:...') -> contract_source_conflict; anything else
+       unparseable -> unsupported_source.
 
-    A skip here is NOT a kill: it never writes evidence/lifecycle and never
-    changes status; the round simply reports deferred / unsupported.
+    Every skip here is NOT a kill: it never writes evidence/lifecycle and
+    never changes status; the round simply reports the reason (C3/C6).
     """
+    source_type = getattr(hypothesis, "source_type", "") or ""
     source = hypothesis.source
+    if source_type == "factor":
+        if source.startswith("signal:"):
+            return None, "contract_source_conflict"
+        return SourceSpec.for_factor(source), ""
+    if source_type == "signal":
+        normalized = source[len("signal:"):] if source.startswith("signal:") else source
+        if not normalized:
+            return None, "unsupported_source"
+        return SourceSpec.for_signal(normalized), ""
+    if source_type:
+        # explicit model or unknown value: no automatic validation path
+        return None, "unsupported_source"
+    # legacy: empty source_type (D4=A read-time inference)
     if source.startswith("signal:"):
-        return None, "signal_auto_validation_deferred"
+        normalized = source[len("signal:"):]
+        if not normalized:
+            return None, "unsupported_source"
+        return SourceSpec.for_signal(normalized), ""
     if ":" in source:
         return None, "unsupported_source"
     return SourceSpec.for_factor(source), ""
@@ -404,15 +451,24 @@ def make_validate_hook(
     evaluation: "EvaluationLedger",
     factor_store,
     *,
+    signal_store=None,
+    default_symbol: str = "BTC/USDT",
     exchange: str = "binance",
 ) -> Callable[["AlphaHypothesis"], ValidationRun]:
-    """Return the canonical round validation hook (ADR-0507 AD-2).
+    """Return the canonical round validation hook (ADR-0507 AD-2 / ADR-0508 AD-3).
 
     Truth-write chain: validate_hook -> run_validation -> EvaluationLedger /
     LifecycleLedger. The hook is the sole writer of validation truth inside a
-    round; run_round never writes verdict/lifecycle events itself. Factor path
-    only (signal auto-validation deferred, AD-4). Skips (guardrail /
-    deferred / unsupported / no_ic_points / no_window_returns) write nothing.
+    round; run_round never writes verdict/lifecycle events itself.
+
+    Factor path: source_spec.factor_id -> run_validation(factor_store=...).
+    Signal path: source_spec.signal_spec -> run_validation(signal_store=...,
+    symbol=...). symbol coverage chain (ADR-0508 C4/C5): hypothesis.symbol >
+    default_symbol; missing symbol or un-wired signal_store ->
+    signal_auto_validation_deferred (zero writes). factor never consumes symbol.
+
+    Skips (guardrail / deferred / unsupported / contract_source_conflict /
+    no_ic_points / no_window_returns) write nothing (C3/C6).
     """
     def hook(hypothesis: "AlphaHypothesis") -> ValidationRun:
         spec, reason = resolve_auto_validation_source(hypothesis)
@@ -429,6 +485,21 @@ def make_validate_hook(
                 reason_primary=None,
                 skipped_reason=reason,
             )
+        if spec.signal_spec is not None:
+            if signal_store is None:
+                return _skip_run(hypothesis, "signal_auto_validation_deferred")
+            symbol = getattr(hypothesis, "symbol", "") or default_symbol
+            if not symbol:
+                return _skip_run(hypothesis, "signal_auto_validation_deferred")
+            return run_validation(
+                registry,
+                evaluation,
+                hypothesis_id=hypothesis.hypothesis_id,
+                source_spec=spec,
+                signal_store=signal_store,
+                symbol=symbol,
+                exchange=exchange,
+            )
         return run_validation(
             registry,
             evaluation,
@@ -439,3 +510,21 @@ def make_validate_hook(
         )
 
     return hook
+
+
+def _skip_run(
+    hypothesis: "AlphaHypothesis", reason: str
+) -> ValidationRun:
+    """Zero-write skipped ValidationRun (shared by hook skip branches)."""
+    return ValidationRun(
+        hypothesis_id=hypothesis.hypothesis_id,
+        measured=0,
+        gate_status="skipped",
+        judgment=None,
+        ic_mean=None,
+        normalized_ic_mean=None,
+        sample_n=0,
+        status_after=hypothesis.status,
+        reason_primary=None,
+        skipped_reason=reason,
+    )

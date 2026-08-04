@@ -13,14 +13,17 @@ Covers the frozen boundary assertions:
 from __future__ import annotations
 
 import random
+import sqlite3
 from datetime import datetime, timedelta, timezone
 
 import pytest
 
 from sigforge.layer2_factor.store import FactorPanelStore
-from sigforge.layer7_evolution.alpha.draft import DraftStore
+from sigforge.persistence.signal_store import SignalStore
+from sigforge.layer7_evolution.alpha.draft import DraftHypothesis, DraftStore
 from sigforge.layer7_evolution.alpha.experiment import (
     ExperimentConfig,
+    _contract_exists,
     _snapshot_plan,
     run_round,
     simulate_experiment,
@@ -28,8 +31,13 @@ from sigforge.layer7_evolution.alpha.experiment import (
 from sigforge.layer7_evolution.alpha.hypothesis_registry import (
     AlphaHypothesis,
     HypothesisRegistry,
+    restore_from_ledger,
 )
-from sigforge.layer7_evolution.alpha.lifecycle import LifecycleLedger
+from sigforge.layer7_evolution.alpha.lifecycle import (
+    HypothesisTransitionEvent,
+    LifecycleLedger,
+    TransitionReason,
+)
 from sigforge.layer7_evolution.alpha.research_directive import ResearchDirective
 from sigforge.layer7_evolution.alpha.validation_runner import (
     make_validate_hook,
@@ -76,6 +84,8 @@ def _h(
     *,
     direction: str = "long",
     regime: str = "all",
+    source_type: str = "",
+    symbol: str = "",
 ) -> AlphaHypothesis:
     return AlphaHypothesis(
         hypothesis_id=hypothesis_id,
@@ -83,6 +93,8 @@ def _h(
         source=source,
         expected_direction=direction,  # type: ignore[arg-type]
         effective_regime=regime,  # type: ignore[arg-type]
+        source_type=source_type,
+        symbol=symbol,
         falsifiable_ic_range=(-0.02, 0.02),
         invalidation_condition="IC inside range for 200+ samples OOS",
     )
@@ -94,6 +106,42 @@ def panel(tmp_path_factory):
     store = FactorPanelStore(str(tmp / "panel.db"))
     _seed_panel(store)
     return store
+
+
+@pytest.fixture(scope="module")
+def signal_store(tmp_path_factory):
+    tmp = tmp_path_factory.mktemp("p6_signal")
+    store = SignalStore(str(tmp / "signals.db"))
+    _seed_signals(store, symbol="ETH/USDT", n_days=60)
+    return store
+
+
+def _seed_signals(store: SignalStore, symbol: str, n_days: int = 60) -> None:
+    """Seed outcome_checked signals spread across days (per-bucket IC computable)."""
+    rng = random.Random(SEED)
+    base = datetime(2026, 5, 1, tzinfo=timezone.utc)
+    for d in range(n_days):
+        ts = (base + timedelta(days=d, hours=8)).isoformat()
+        price = 100.0 + d * 0.5
+        for k in range(4):
+            bias = "long" if (d + k) % 2 == 0 else "short"
+            sid = store.record(
+                trace_id=f"p6sig-{d}-{k}",
+                symbol=symbol,
+                regime="all",
+                bias=bias,
+                confidence=0.7,
+                price_at_signal=price,
+                agent_votes={"default": {"bias": bias, "confidence": 0.7}},
+            )
+            ret = 0.01 if bias == "long" else -0.008
+            store.mark_outcome(
+                sid, price_after=price * (1 + ret), return_pct=ret, correct=bias == "long"
+            )
+            with sqlite3.connect(str(store.db_path)) as conn:
+                conn.execute(
+                    "UPDATE analysis_signals SET created_at = ? WHERE id = ?", (ts, sid)
+                )
 
 
 def _registry(*hypotheses: AlphaHypothesis, tmp_path) -> tuple[HypothesisRegistry, LifecycleLedger]:
@@ -128,12 +176,33 @@ def _run_round(registry, evaluation, *, validate_hook=None, store=None, tmp_path
 
 # ---------------- B3: source tri-state + deterministic ordering ----------------
 
-def test_resolve_auto_validation_source_tri_state():
+def test_resolve_auto_validation_source_quad_state():
+    # C1-1 legacy bare string -> factor
     spec, reason = resolve_auto_validation_source(_h("H1", "return_7d"))
     assert spec is not None and spec.factor_id == "return_7d" and reason == ""
+    # C1-2 legacy signal: prefix -> signal (stripped)
     spec, reason = resolve_auto_validation_source(_h("H2", "signal:ob_imbalance"))
-    assert spec is None and reason == "signal_auto_validation_deferred"
-    spec, reason = resolve_auto_validation_source(_h("H3", "model:whatever"))
+    assert spec is not None and spec.signal_spec == "ob_imbalance" and reason == ""
+    # C1-3 explicit signal + legacy prefix -> same normalized spec
+    spec, reason = resolve_auto_validation_source(
+        _h("H3", "signal:ob_imbalance", source_type="signal")
+    )
+    assert spec is not None and spec.signal_spec == "ob_imbalance"
+    # C1-4 explicit signal + bare source
+    spec, reason = resolve_auto_validation_source(
+        _h("H4", "ob_imbalance", source_type="signal")
+    )
+    assert spec is not None and spec.signal_spec == "ob_imbalance"
+    # C1-5 explicit factor + legacy signal prefix -> contract_source_conflict
+    spec, reason = resolve_auto_validation_source(
+        _h("H5", "signal:ob_imbalance", source_type="factor")
+    )
+    assert spec is None and reason == "contract_source_conflict"
+    # C1-6 explicit model / unknown -> unsupported
+    spec, reason = resolve_auto_validation_source(_h("H6", "whatever", source_type="model"))
+    assert spec is None and reason == "unsupported_source"
+    # C1-7 legacy model: prefix -> unsupported
+    spec, reason = resolve_auto_validation_source(_h("H7", "model:whatever"))
     assert spec is None and reason == "unsupported_source"
 
 
@@ -147,9 +216,11 @@ def test_snapshot_plan_categorization_and_determinism(tmp_path):
         tmp_path=tmp_path,
     )
     plan = _snapshot_plan(registry)
-    assert [h.hypothesis_id for h in plan.candidates] == ["H-A", "H-B"]  # stable order
-    assert plan.counts == {"deferred": 1, "unsupported": 1, "guardrail_skipped": 1}
-    assert plan.total == 5  # 2 candidates + 3 skip buckets
+    # signal candidates are now auto-validatable (ADR-0508); legacy signal:
+    # prefix resolves via inference -> candidate; model: prefix -> unsupported
+    assert [h.hypothesis_id for h in plan.candidates] == ["H-A", "H-B", "H-SIGNAL"]
+    assert plan.counts == {"deferred": 0, "unsupported": 1, "guardrail_skipped": 1}
+    assert plan.total == 5  # 3 candidates + 2 skip buckets
     assert _snapshot_plan(registry) == plan  # deterministic
 
 
@@ -167,7 +238,7 @@ def test_skips_write_nothing_without_hook(tmp_path, panel):
     result = _run_round(registry, evaluation, tmp_path=tmp_path)
     assert result.snapshot_total == 4
     assert result.auto_validated == 0
-    assert result.deferred == 1 and result.unsupported == 1 and result.guardrail_skipped == 1
+    assert result.deferred == 0 and result.unsupported == 1 and result.guardrail_skipped == 1
     assert evaluation.count(kind="alpha_validation") == 0
     assert all(h.status == "backlog" for h in registry.all())
 
@@ -272,7 +343,8 @@ def test_dry_run_plan_mode_zero_write(tmp_path, panel):
     round_result = result.rounds[0]
     assert round_result.auto_validated == 0  # B5: hooks never execute
     assert round_result.snapshot_total == 2
-    assert round_result.deferred == 1
+    assert round_result.deferred == 0
+    assert len(round_result.per_candidate) == 2  # factor + signal both planned
     assert all(c["gate_status"] == "planned" for c in round_result.per_candidate)
     assert not (tmp_path / "eval.db").exists()  # no EvaluationLedger created
     assert all(h.status == "backlog" for h in registry.all())
@@ -312,3 +384,192 @@ def test_write_ownership_hook_only(tmp_path, panel):
     assert result.deferred == 0 and result.unsupported == 0 and result.guardrail_skipped == 0
     assert result.snapshot_total == 2
     assert all(h.status != "killed" for h in registry.all())
+
+
+# ---------------- EP1 Phase 6: C2 canonical identity ----------------
+
+
+def test_canonical_identity_contract_exists(tmp_path):
+    def _draft(source, *, source_type="", symbol=""):
+        return DraftHypothesis(
+            draft_id="D1",
+            source=source,
+            source_type=source_type,
+            symbol=symbol,
+            expected_direction="long",
+            effective_regime="all",
+            falsifiable_ic_range=(-0.02, 0.02),
+            invalidation_condition="IC inside range for 200+ samples OOS",
+        )
+
+    registry, _ledger = _registry(
+        _h("H1", "ob_imbalance", source_type="signal", symbol="ETH/USDT"),
+        tmp_path=tmp_path,
+    )
+    # legacy signal:foo vs explicit signal+foo -> same canonical identity
+    assert _contract_exists(_draft("signal:ob_imbalance"), registry) is True
+    # different symbol -> SAME contract (symbol never enters the hash, C2)
+    assert (
+        _contract_exists(
+            _draft("ob_imbalance", source_type="signal", symbol="BTC/USDT"), registry
+        )
+        is True
+    )
+    # explicit factor + legacy signal prefix -> conflict, never matches
+    assert (
+        _contract_exists(_draft("signal:ob_imbalance", source_type="factor"), registry)
+        is False
+    )
+    # legacy factor identity does not drift
+    registry2, _ledger2 = _registry(_h("H2", "return_7d"), tmp_path=tmp_path)
+    assert _contract_exists(_draft("return_7d"), registry2) is True
+
+
+# ---------------- EP1 Phase 6: C4/C5 symbol chain + factor isolation ----------------
+
+
+def test_signal_hook_symbol_coverage_chain(tmp_path, signal_store):
+    registry, ledger = _registry(
+        _h("H-SIG-ETH", "ob_imbalance", source_type="signal", symbol="ETH/USDT"),
+        _h("H-SIG-DEFAULT", "funding_reversal", source_type="signal", symbol=""),
+        tmp_path=tmp_path,
+    )
+    evaluation = _eval(tmp_path)
+    hook = make_validate_hook(
+        registry, evaluation, None,
+        signal_store=signal_store, default_symbol="ETH/USDT", exchange=EXCHANGE,
+    )
+    result = _run_round(registry, evaluation, validate_hook=hook, tmp_path=tmp_path)
+    # per-hypothesis symbol and experiment default both resolve to ETH data
+    assert result.auto_validated == 2
+    assert result.deferred == 0
+    assert evaluation.count(kind="alpha_validation") == 2
+
+
+def test_factor_ignores_symbol(tmp_path, panel):
+    registry, ledger = _registry(
+        _h("H-F", "return_7d", symbol="ETH/USDT"),  # symbol set but factor type
+        tmp_path=tmp_path,
+    )
+    evaluation = _eval(tmp_path)
+    hook = make_validate_hook(registry, evaluation, panel, exchange=EXCHANGE)
+    result = _run_round(registry, evaluation, validate_hook=hook, tmp_path=tmp_path)
+    assert result.auto_validated == 1  # symbol never consumed by factor path (C5)
+
+
+def test_signal_store_unwired_deferred(tmp_path):
+    registry, ledger = _registry(
+        _h("H-SIG", "ob_imbalance", source_type="signal", symbol="ETH/USDT"),
+        tmp_path=tmp_path,
+    )
+    evaluation = _eval(tmp_path)
+    hook = make_validate_hook(registry, evaluation, None, exchange=EXCHANGE)
+    result = _run_round(registry, evaluation, validate_hook=hook, tmp_path=tmp_path)
+    assert result.auto_validated == 0
+    assert result.per_candidate[0]["skipped_reason"] == "signal_auto_validation_deferred"
+    assert evaluation.count(kind="alpha_validation") == 0
+    assert registry.get("H-SIG").status == "backlog"
+
+
+def test_signal_symbol_missing_deferred(tmp_path, signal_store):
+    registry, ledger = _registry(
+        _h("H-SIG", "ob_imbalance", source_type="signal", symbol=""),
+        tmp_path=tmp_path,
+    )
+    evaluation = _eval(tmp_path)
+    hook = make_validate_hook(
+        registry, evaluation, None,
+        signal_store=signal_store, default_symbol="", exchange=EXCHANGE,
+    )
+    result = _run_round(registry, evaluation, validate_hook=hook, tmp_path=tmp_path)
+    assert result.auto_validated == 0
+    assert result.per_candidate[0]["skipped_reason"] == "signal_auto_validation_deferred"
+    assert evaluation.count(kind="alpha_validation") == 0
+
+
+# ---------------- EP1 Phase 6: C6 no_ic_points vs unsupported ----------------
+
+
+def test_signal_no_ic_points_vs_unsupported(tmp_path):
+    registry, ledger = _registry(
+        _h("H-SIG-EMPTY", "ob_imbalance", source_type="signal", symbol="ETH/USDT"),
+        tmp_path=tmp_path,
+    )
+    evaluation = _eval(tmp_path)
+    empty_store = SignalStore(str(tmp_path / "empty_signals.db"))
+    hook = make_validate_hook(
+        registry, evaluation, None,
+        signal_store=empty_store, default_symbol="ETH/USDT", exchange=EXCHANGE,
+    )
+    result = _run_round(registry, evaluation, validate_hook=hook, tmp_path=tmp_path)
+    assert result.auto_validated == 0
+    per = result.per_candidate[0]
+    # data-insufficient (no IC points) is no_ic_points, NOT unsupported (C6)
+    assert per["skipped_reason"] == "no_ic_points"
+    assert result.unsupported == 0
+
+
+# ---------------- EP1 Phase 6: C7 signal/factor unified run_validation ----------------
+
+
+def test_signal_factor_parity_same_run_validation(tmp_path, panel, signal_store):
+    registry, ledger = _registry(
+        _h("H-F", "return_7d"),
+        _h("H-SIG", "ob_imbalance", source_type="signal", symbol="ETH/USDT"),
+        tmp_path=tmp_path,
+    )
+    evaluation = _eval(tmp_path)
+    hook = make_validate_hook(
+        registry, evaluation, panel,
+        signal_store=signal_store, default_symbol="ETH/USDT", exchange=EXCHANGE,
+    )
+    result = _run_round(registry, evaluation, validate_hook=hook, tmp_path=tmp_path)
+    assert result.auto_validated == 2
+    assert evaluation.count(kind="alpha_validation") == 2
+    for cand in result.per_candidate:
+        # both paths share the same run_validation shape: measured > 0, verdict present
+        assert cand["measured"] > 0
+        assert cand["gate_status"] in ("passed", "killed", "backlog")
+    # lifecycle parity: both hypotheses left backlog (validating or terminal)
+    assert all(h.status != "backlog" for h in registry.all())
+
+
+# ---------------- EP1 Phase 6: legacy contract revival (D4=A read-time inference) ----------------
+
+
+def test_legacy_signal_contract_revival_infers_source_type(tmp_path):
+    import json
+
+    ledger = LifecycleLedger(str(tmp_path / "legacy.db"))
+    ledger.append(
+        HypothesisTransitionEvent(
+            hypothesis_id="H9",
+            from_status="",
+            to_status="backlog",
+            reason=TransitionReason(
+                primary="",
+                evidence=json.dumps(
+                    {
+                        "event": "draft_approved",
+                        "contract": {
+                            "source": "signal:ob_imbalance",  # pre-0508, no source_type
+                            "expected_direction": "long",
+                            "effective_regime": "all",
+                            "falsifiable_ic_range": [-0.02, 0.02],
+                            "invalidation_condition": "IC inside range for 200+ samples OOS",
+                            "name": "legacy signal",
+                            "description": "",
+                        },
+                    },
+                    ensure_ascii=False,
+                ),
+            ),
+        )
+    )
+    registry = restore_from_ledger(ledger)
+    h = registry.get("H9")
+    assert h is not None
+    # read-time inference: legacy signal: prefix -> source_type signal, no conflict
+    assert h.source_type == "signal"
+    spec, reason = resolve_auto_validation_source(h)
+    assert spec is not None and spec.signal_spec == "ob_imbalance" and reason == ""
