@@ -11,6 +11,8 @@ from __future__ import annotations
 import json
 import math
 
+from sigforge.layer7_evolution.alpha.hypothesis_registry import AlphaHypothesis
+from sigforge.layer7_evolution.alpha.lifecycle import LifecycleLedger
 from sigforge.layer7_evolution.alpha.claim_evidence import ClaimSubmission
 from sigforge.layer7_evolution.alpha.claim_verdict import (
     ClaimVerdict,
@@ -35,13 +37,14 @@ def make_evidence(
     ics: list[float],
     *,
     source: str = "measured",
+    verdict_status: str = "passed",
 ) -> ValidationEvidence:
     return ValidationEvidence(
         hypothesis_id=hypothesis_id,
         ic_mean=sum(ics) / len(ics),
         ic_ir=0.5,
         sample_n=len(ics),
-        verdict_status="passed",
+        verdict_status=verdict_status,
         judgment="validated",
         ic_method="cross_sectional_pearson",
         factor_id="ret_4h",
@@ -188,3 +191,105 @@ def test_clamed_with_three_complete_windows(tmp_path) -> None:
     )
     assert verdict.status == "CLAIMED", verdict.to_dict()
     assert verdict.complete_windows == 3
+
+
+def _seed_lifecycle(tmp_path, *, hypothesis_id: str = "H-T", terminal_reason: str | None = None) -> str:
+    """Register H-T in a lifecycle db; optionally kill it with a terminal reason."""
+    db = tmp_path / "life.db"
+    ledger = LifecycleLedger(db)
+    hypothesis = AlphaHypothesis(
+        hypothesis_id=hypothesis_id,
+        name="t",
+        source="ret_4h",
+        expected_direction="long",
+        effective_regime="all",
+        falsifiable_ic_range=(-0.02, 0.02),
+        invalidation_condition="x",
+    )
+    from sigforge.layer7_evolution.alpha.hypothesis_registry import HypothesisRegistry
+
+    registry = HypothesisRegistry([], ledger=ledger)
+    registry.register(hypothesis)
+    if terminal_reason is not None:
+        registry.update_status(
+            hypothesis_id, "killed", reason_primary=terminal_reason,
+            evidence="gate verdict=killed",
+        )
+    ledger.close()
+    return str(db)
+
+
+def _seed_three_positive_runs(tmp_path) -> EvaluationLedger:
+    ledger = EvaluationLedger(tmp_path / "eval.db")
+    ics = [0.05 + 0.001 * math.sin(i) for i in range(210)]
+    for ts in (
+        "2026-01-02T00:00:00+00:00",
+        "2026-02-06T00:00:00+00:00",
+        "2026-03-13T00:00:00+00:00",
+    ):
+        record_validation_evidence(
+            ledger,
+            make_evidence("H-T", ts, ics),
+            trace_id=f"t-{ts[:10]}",
+            regime="all",
+        )
+    return ledger
+
+
+def test_killed_terminal_cannot_be_clamed(tmp_path) -> None:
+    lifecycle_db = _seed_lifecycle(tmp_path, terminal_reason="IC_BELOW_RANGE")
+    ledger = _seed_three_positive_runs(tmp_path)
+    subs = tmp_path / "subs"
+    verdict = evaluate_claim(
+        submission(),
+        ledger,
+        expected_direction="long",
+        falsifiable_ic_range=(-0.02, 0.02),
+        lifecycle_db=lifecycle_db,
+        submissions_dir=subs,
+        record=True,
+    )
+    assert verdict.status == "NOT_CLAIMED", verdict.to_dict()
+    assert verdict.reason == "terminal_hypothesis"
+
+
+def test_decay_terminal_blocks_clamed(tmp_path) -> None:
+    lifecycle_db = _seed_lifecycle(tmp_path, terminal_reason="DECAY")
+    ledger = _seed_three_positive_runs(tmp_path)
+    verdict = evaluate_claim(
+        submission(),
+        ledger,
+        expected_direction="long",
+        falsifiable_ic_range=(-0.02, 0.02),
+        lifecycle_db=lifecycle_db,
+        submissions_dir=tmp_path / "subs",
+        record=True,
+    )
+    assert verdict.status == "NOT_CLAIMED"
+    assert verdict.reason == "terminal_hypothesis"
+
+
+def test_terminal_evidence_blocks_clamed(tmp_path) -> None:
+    ledger = EvaluationLedger(tmp_path / "eval.db")
+    ics = [0.05 + 0.001 * math.sin(i) for i in range(210)]
+    for ts in (
+        "2026-01-02T00:00:00+00:00",
+        "2026-02-06T00:00:00+00:00",
+        "2026-03-13T00:00:00+00:00",
+    ):
+        record_validation_evidence(
+            ledger,
+            make_evidence("H-T", ts, ics, verdict_status="killed"),
+            trace_id=f"t-{ts[:10]}",
+            regime="all",
+        )
+    verdict = evaluate_claim(
+        submission(),
+        ledger,
+        expected_direction="long",
+        falsifiable_ic_range=(-0.02, 0.02),
+        submissions_dir=tmp_path / "subs",
+        record=True,
+    )
+    assert verdict.status == "NOT_CLAIMED"
+    assert verdict.reason == "terminal_evidence"

@@ -82,6 +82,7 @@ def evaluate_claim(
     expected_direction: str = "long",
     falsifiable_ic_range: tuple[float, float] = (-0.02, 0.02),
     effective_regime: str = "all",
+    lifecycle_db: str | Path | None = None,
     submissions_dir: str | Path | None = None,
     record: bool = False,
 ) -> ClaimVerdict:
@@ -144,6 +145,28 @@ def evaluate_claim(
             status="INSUFFICIENT",
             reason=partition.reason,
             detail=partition.detail,
+            evidence_count=len(evidence),
+        )
+
+    # P1-1 terminal guard: a killed / DECAY / IC_BELOW_RANGE hypothesis can
+    # never be CLAIMED, and killed evidence rows are never claim evidence for
+    # a positive claim. Runs AFTER cycle sufficiency so the Phase 10 dry-run
+    # keeps INSUFFICIENT(insufficient_oos_cycles) (HG-4 ordering).
+    terminal = _terminal_state(lifecycle_db, submission.hypothesis_id)
+    if terminal is not None:
+        return ClaimVerdict(
+            **base,
+            status="NOT_CLAIMED",
+            reason="terminal_hypothesis",
+            detail=terminal,
+            evidence_count=len(evidence),
+        )
+    if any(e.verdict_status == "killed" for e in evidence):
+        return ClaimVerdict(
+            **base,
+            status="NOT_CLAIMED",
+            reason="terminal_evidence",
+            detail="claim evidence contains killed verdict rows",
             evidence_count=len(evidence),
         )
 
@@ -249,3 +272,32 @@ def verdict_markdown(verdict: ClaimVerdict) -> str:
     lines.append(HR_C2_STATEMENT)
     lines.append("")
     return "\n".join(lines)
+
+
+def _terminal_state(
+    lifecycle_db: str | Path | None,
+    hypothesis_id: str,
+) -> str | None:
+    """Read-only terminal state from the LifecycleLedger (None = not terminal /
+    lifecycle evidence absent). Never writes."""
+    if lifecycle_db is None:
+        return None
+    path = Path(lifecycle_db)
+    if not path.is_file():
+        return None
+    from sigforge.layer7_evolution.alpha.lifecycle import LifecycleLedger
+
+    ledger = LifecycleLedger(str(path))
+    try:
+        events = ledger.events(hypothesis_id)
+    finally:
+        ledger.close()
+    if not events:
+        return None
+    latest = events[-1]
+    if latest.to_status == "killed":
+        return f"hypothesis is killed (reason={latest.reason.primary})"
+    for event in events:
+        if event.to_status == "killed" and event.reason.primary in ("DECAY", "IC_BELOW_RANGE"):
+            return f"terminal event reason={event.reason.primary}"
+    return None
