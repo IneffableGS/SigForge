@@ -3,6 +3,8 @@ from __future__ import annotations
 import argparse
 import asyncio
 import json
+import shutil
+import tempfile
 from dataclasses import replace
 from datetime import datetime, timezone
 from pathlib import Path
@@ -35,6 +37,27 @@ def _paths(data_dir: str | None) -> tuple[Path, Path]:
     base = Path(data_dir or _DEFAULT_DATA_DIR)
     return base / _LEDGER_DB_NAME, base / _DRAFT_STORE_NAME
 
+def _validate_store_paths(
+    data_dir: str | None,
+    factor_override: str | None,
+    signal_override: str | None,
+) -> tuple[Path, Path]:
+    """Resolve factor / signal store db paths (defaults follow app settings)."""
+    base = Path(data_dir or _DEFAULT_DATA_DIR)
+    factor = Path(factor_override) if factor_override else base / "factor_panel.db"
+    signal = Path(signal_override) if signal_override else base / "sigforge_signals.db"
+    return factor, signal
+
+
+def _parse_validate_source(raw: str) -> "SourceSpec":
+    """Parse --source into a SourceSpec (factor:<id> | signal:<spec>)."""
+    from sigforge.layer7_evolution.alpha.spec import SourceSpec
+
+    if raw.startswith("factor:"):
+        return SourceSpec.for_factor(raw[len("factor:"):])
+    if raw.startswith("signal:"):
+        return SourceSpec.for_signal(raw[len("signal:"):])
+    raise ValueError("--source must be 'factor:<id>' or 'signal:<spec>'")
 
 
 def _eval_db_path(args) -> Path:
@@ -163,6 +186,129 @@ def _draft_line(d: DraftHypothesis) -> str:
     batch = f" batch={d.batch_id}" if d.batch_id else ""
     return (f"{d.draft_id}  {d.source:24} {d.expected_direction or '-':8} "
             f"{d.effective_regime or '-':16} author={d.author_of_record or '-'}{state}{batch}")
+
+
+def cmd_alpha_validate(args: argparse.Namespace) -> int:
+    """EP1 Phase 3 - production wiring validation for one hypothesis.
+
+    Human-triggered (W2/ADR-0501): the CLI never approves. This runs the real
+    chain run_validation (measure -> scorecard -> spec gate -> evidence ->
+    lifecycle transition) for one registered hypothesis.
+
+    Source resolution: --source factor:<id> | signal:<spec> when given;
+    otherwise defaults to factor:<hypothesis.source> (the factor-path
+    convention shared with provider_for). Signal specs additionally require
+    --symbol (single-symbol time-series IC, ADR-0506 AD-1).
+
+    --dry-run runs the full chain against throwaway copies of the involved
+    stores; production db files are byte-identical afterwards.
+    """
+    from sigforge.layer2_factor.store import FactorPanelStore
+    from sigforge.layer7_evolution.alpha.spec import SourceSpec
+    from sigforge.layer7_evolution.alpha.validation_runner import (
+        can_auto_validate,
+        run_validation,
+    )
+    from sigforge.layer7_evolution.ledger import EvaluationLedger
+    from sigforge.persistence.signal_store import SignalStore
+
+    db_path, _ = _paths(args.data_dir)
+    factor_db, signal_db = _validate_store_paths(
+        args.data_dir, args.factor_db, args.signal_db
+    )
+    eval_db = db_path.parent / "sigforge_evaluation.db"
+
+    tmp = None
+    ledger = None
+    try:
+        if args.dry_run:
+            tmp = tempfile.TemporaryDirectory(prefix="sf_validate_dryrun_")
+            tmp_dir = Path(tmp.name)
+            for src, name in (
+                (db_path, "alpha_lifecycle.db"),
+                (eval_db, "sigforge_evaluation.db"),
+                (factor_db, "factor_panel.db"),
+                (signal_db, "sigforge_signals.db"),
+            ):
+                if src.exists():
+                    shutil.copy2(src, tmp_dir / name)
+            db_path = tmp_dir / "alpha_lifecycle.db"
+            eval_db = tmp_dir / "sigforge_evaluation.db"
+            factor_db = tmp_dir / "factor_panel.db"
+            signal_db = tmp_dir / "sigforge_signals.db"
+
+        registry, ledger = _load_registry(db_path)
+        try:
+            hypothesis = registry.get(args.hypothesis)
+            if hypothesis is None:
+                print(f"error: hypothesis {args.hypothesis} not registered")
+                return 1
+            ok, skip_reason = can_auto_validate(
+                effective_regime=hypothesis.effective_regime,
+                current_status=hypothesis.status,
+            )
+            if not ok:
+                print(f"validate {args.hypothesis}: skipped ({skip_reason})")
+                return 0
+            try:
+                if args.source:
+                    spec = _parse_validate_source(args.source)
+                else:
+                    spec = SourceSpec.for_factor(hypothesis.source)
+            except ValueError as exc:
+                print(f"error: {exc}")
+                return 1
+            if spec.signal_spec is not None and not args.symbol:
+                print("error: --symbol is required for signal source specs")
+                return 1
+
+            try:
+                evaluation = EvaluationLedger(eval_db)
+            except Exception as exc:
+                print(f"error: cannot open evaluation ledger: {exc}")
+                return 1
+            if spec.factor_id is not None:
+                factor_store = FactorPanelStore(factor_db)
+                signal_store = None
+            else:
+                factor_store = None
+                signal_store = SignalStore(signal_db)
+            run = run_validation(
+                registry,
+                evaluation,
+                hypothesis_id=args.hypothesis,
+                source_spec=spec,
+                factor_store=factor_store,
+                signal_store=signal_store,
+                symbol=args.symbol or "",
+            )
+        except Exception as exc:
+            print(f"error: validation failed: {exc}")
+            return 1
+        finally:
+            if ledger is not None:
+                ledger.close()
+
+        if args.json:
+            print(json.dumps(run.to_dict(), ensure_ascii=False, indent=2))
+        else:
+            print(
+                f"validate {args.hypothesis}: gate={run.gate_status} "
+                f"judgment={run.judgment} ic_mean={run.ic_mean} "
+                f"normalized_ic_mean={run.normalized_ic_mean} sample_n={run.sample_n} "
+                f"status_after={run.status_after} reason={run.reason_primary} "
+                f"wr_source={run.window_returns_source}"
+            )
+            if run.skipped_reason:
+                print(f"  skipped: {run.skipped_reason}")
+        return 0
+    finally:
+        if tmp is not None:
+            try:
+                tmp.cleanup()
+            except OSError:
+                # Windows may briefly hold the temp sqlite file; harmless.
+                pass
 
 
 def cmd_alpha_draft(args: argparse.Namespace) -> int:
@@ -421,7 +567,6 @@ def cmd_alpha_agent_draft(args: argparse.Namespace) -> int:
     for draft in result.survivors:
         print(f"  queued    {_draft_line(draft)}")
     return 0
-
 
 
 def cmd_alpha_cycle_check(args: argparse.Namespace) -> int:
@@ -975,6 +1120,23 @@ def register_parsers(sub: argparse._SubParsersAction) -> None:
     reject.add_argument("--data-dir", dest="data_dir", default=None)
     reject.add_argument("--json", action="store_true")
 
+    validate = alpha_sub.add_parser(
+        "validate", help="EP1 production wiring: validate one hypothesis (human-triggered)"
+    )
+    validate.add_argument("--hypothesis", required=True,
+                          help="registered hypothesis id")
+    validate.add_argument("--source", default="",
+                          help="factor:<id> | signal:<spec> (default: factor:<hypothesis.source>)")
+    validate.add_argument("--symbol", default="",
+                          help="symbol for signal specs (required for signal path)")
+    validate.add_argument("--data-dir", dest="data_dir", default=None)
+    validate.add_argument("--factor-db", dest="factor_db", default=None,
+                          help="override factor panel db path")
+    validate.add_argument("--signal-db", dest="signal_db", default=None,
+                          help="override signal store db path")
+    validate.add_argument("--dry-run", action="store_true",
+                          help="full chain on throwaway copies; zero production writes")
+    validate.add_argument("--json", action="store_true")
 
 
     agent = alpha_sub.add_parser("agent", help="B1 research agent: batch generation -> gates -> queue")
@@ -1135,6 +1297,8 @@ def dispatch(command: str, args: argparse.Namespace) -> int | None:
         return cmd_alpha_approve(args)
     if cmd == "reject":
         return cmd_alpha_reject(args)
+    if cmd == "validate":
+        return cmd_alpha_validate(args)
 
     if cmd == "graph":
         gcmd = args.alpha_graph_command

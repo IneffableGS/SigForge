@@ -4,6 +4,7 @@
 > 日期：2026-08-04　范围：只读调研（未修改 `src/`、`tests/`）　方法：codegraph + rg + 定向源码阅读
 > **Phase 1 状态（2026-08-04）：已实现**——`src/sigforge/layer7_evolution/alpha/validation_runner.py`（factor 路径生产 harness + 纯测量 provider）+ `tests/test_validation_runner.py`（10 passed）+ M1 定向回归 32 passed。见 `docs/implementation/EP1_Phase1_Implementation_Log.md`。Phase 2（signal 序列化）/ Phase 3（CLI 挂载）待实施。
 > **Phase 2 状态（2026-08-04）：已实现**——signal per-bucket IC 序列化（`measure.py` `signal_ic_series*`）+ window_returns 派生语义（`validation_runner.py`，ADR-0506 v0.2）+ trace_id 轮次唯一化。`tests/test_validation_runner.py` 21 passed，定向回归 113 passed。见 `docs/implementation/EP1_Phase2_Implementation_Log.md`。Phase 3（CLI 挂载 / signal ics_provider 接线）待实施。
+> **Phase 3 状态（2026-08-04）：已实现**——`sf alpha validate` CLI（factor + signal 双路径，人类触发）+ `scripts/ep1_production_wiring_exit_gate.py`（E-1~E-4 全 PASS）+ `tests/test_cli_alpha_validate.py`（13 用例）。详见 `docs/implementation/EP1_Phase3_Implementation_Log.md`。`experiment run --production` 按 D-1 决策不做。
 > 结论摘要：**测量函数本身已存在且可复用**——factor 路径 = `build_factor_report`（生产函数，`layer2_factor/research.py`），signal 路径 = `decay.information_coefficient`（`layer7_evolution/alpha/decay.py`）。真正缺的是三件事：①**生产 harness**（SourceSpec → 测量 → scorecard → Gate → evidence → 状态迁移的连续驱动入口）；②**signal 路径的 IC 序列化**（现只有 batch 级单点，`scorecard.sample_n=1` 永远达不到 `judgment_min_samples=200`，signal 假设永久 backlog）；③**regime 维度与 horizon 对齐**（factor 面板无 regime 切分；signal outcome 用 latest-close 近似）。迁移面集中在 `measure.py` 扩展 + 新 harness；验证引擎（scorecard / governance / memory）零改动。
 
 ## 1. 现状清单（测量段三条路径）
