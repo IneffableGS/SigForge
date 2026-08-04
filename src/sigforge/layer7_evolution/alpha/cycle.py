@@ -237,6 +237,13 @@ def check_exit_b(
     violations: list[str] = []
     for memory in cycle2:
         evidence = _approval_evidence(memory)
+        if not evidence:
+            # Builtin scaffolding / non-draft members (e.g. creation-only rows
+            # with evidence 'initial registration') carry no cycle-2 draft
+            # reference obligation - M5's duty subject is 'cycle-2 drafts'
+            # (draft-approved hypotheses), not every hypothesis whose creation
+            # timestamp lands after cycle_start (A2 exit audit finding).
+            continue
         referenced = set(evidence.get("provenance", []))
         extends = evidence.get("extends_prior")
         if extends:

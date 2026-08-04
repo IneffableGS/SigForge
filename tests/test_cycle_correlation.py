@@ -356,6 +356,28 @@ class TestExitB:
         assert "H06" in check.violations
         lifecycle.close()
 
+    def test_builtin_scaffolding_in_cycle2_no_reference_obligation(self, tmp_path):
+        """A2 exit audit: builtins registered after cycle_start land in cycle 2
+        but are not drafts - M5's reference duty applies to 'cycle-2 drafts'
+        only, so scaffolding must not trigger a B violation."""
+        lifecycle = LifecycleLedger(tmp_path / "alpha_lifecycle.db")
+        for hid, final, reason in (
+            ("H01", "passed", "GATE_PASSED"),
+            ("H02", "killed", "IC_BELOW_RANGE"),
+        ):
+            lifecycle.append(_ev(hid, "", "backlog", "", "initial registration"))
+            lifecycle.append(_ev(hid, "backlog", "validating", "SAMPLE_INSUFFICIENT",
+                                 "n=210", "2026-08-01T09:00:00+00:00"))
+            lifecycle.append(_ev(hid, "validating", final, reason,
+                                 "gate verdict", "2026-08-01T10:00:00+00:00"))
+        # builtins H03/H04/H05 register NOW (creation timestamp > CYCLE_START)
+        registry = HypothesisRegistry(ledger=lifecycle)
+        cycle1, cycle2 = split_cycles(build_memory_view(registry), CYCLE_START)
+        assert any(m.hypothesis_id in ("H03", "H04", "H05") for m in cycle2)
+        check = check_exit_b(cycle1, cycle2)
+        assert check.ok
+        lifecycle.close()
+
     def test_extends_prior_counts_as_reference(self, tmp_path):
         registry, lifecycle, _ = _seed_cycle1(tmp_path)
         approve_draft(
