@@ -6,6 +6,7 @@ import sys
 from sigforge.core.config.bootstrap import bootstrap_env
 
 from sigforge.cli import (
+    alpha,
     admin,
     agent_cmd,
     analysis,
@@ -39,6 +40,7 @@ def main(argv: list[str] | None = None) -> int:
     )
     sub = parser.add_subparsers(dest="command", required=True)
 
+    alpha.register_parsers(sub)
     analysis.register_parsers(sub)
     trade.register_parsers(sub)
     forecast.register_parsers(sub)
@@ -75,6 +77,7 @@ def main(argv: list[str] | None = None) -> int:
         paper,
         tools,
         agent_cmd,
+        alpha,
         trace_cmd,
         decision_replay_cmd,
         admin,

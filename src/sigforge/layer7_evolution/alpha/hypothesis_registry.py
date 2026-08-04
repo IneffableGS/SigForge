@@ -1,15 +1,28 @@
-﻿# src/sigforge/layer7_evolution/alpha/hypothesis_registry.py
+# src/sigforge/layer7_evolution/alpha/hypothesis_registry.py
 """Alpha Hypothesis Registry.
 
 Formal registry for Alpha hypotheses with five required elements:
 source, expected direction, effective regime, falsifiable IC range, invalidation condition.
 Each hypothesis gets a stable hypothesis_id (e.g. H01, H02) used across
 Scorecard, Governance Gate, and Pruning pipeline.
+
+Architecture (ADR-EP1 #6 / AD-5): the Registry is a RUNTIME PROJECTION.
+The Lifecycle Ledger is the source of truth; status changes are appended as
+HypothesisTransitionEvents and the in-memory dict is a cache rebuilt from the
+ledger on startup.
 """
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+import json
+
+from dataclasses import dataclass
 from typing import Literal
+
+from sigforge.layer7_evolution.alpha.lifecycle import (
+    HypothesisTransitionEvent,
+    LifecycleLedger,
+    TransitionReason,
+)
 
 
 RegimeLabel = Literal["trending", "ranging", "high_volatility", "event_risk", "all"]
@@ -94,20 +107,50 @@ _BUILTIN_HYPOTHESES: list[AlphaHypothesis] = [
 
 
 class HypothesisRegistry:
-    """Registry for Alpha hypotheses.
+    """Runtime projection over the Hypothesis Lifecycle Ledger.
 
     Provides lookup by hypothesis_id and iteration over all registered hypotheses.
-    Used by Scorecard, Governance Gate, and Pruning pipeline.
+    Used by Scorecard, Governance Gate, and Pruning pipeline. Status writes go
+    through the ledger; the in-memory dict is a cache.
     """
 
-    def __init__(self, hypotheses: list[AlphaHypothesis] | None = None) -> None:
+    def __init__(
+        self,
+        hypotheses: list[AlphaHypothesis] | None = None,
+        *,
+        ledger: LifecycleLedger | None = None,
+    ) -> None:
         self._hypotheses: dict[str, AlphaHypothesis] = {}
+        self._ledger = ledger or LifecycleLedger()
         for h in (hypotheses or _BUILTIN_HYPOTHESES):
             self.register(h)
 
-    def register(self, hypothesis: AlphaHypothesis) -> None:
+    @property
+    def ledger(self) -> LifecycleLedger:
+        """The Lifecycle Ledger backing this registry (source of truth)."""
+        return self._ledger
+
+    def register(
+        self, hypothesis: AlphaHypothesis, *, creation_evidence: str = "initial registration",
+    ) -> None:
         if hypothesis.hypothesis_id in self._hypotheses:
             raise ValueError(f"Hypothesis {hypothesis.hypothesis_id} already registered")
+        latest = self._ledger.latest_status(hypothesis.hypothesis_id)
+        if latest is None:
+            # First registration: record a creation event so replay is complete.
+            # creation_evidence lets the M4 Draft Pipeline carry author-of-record
+            # + provenance into the Ledger at approval time.
+            self._ledger.append(
+                HypothesisTransitionEvent(
+                    hypothesis_id=hypothesis.hypothesis_id,
+                    from_status="",
+                    to_status=hypothesis.status,
+                    reason=TransitionReason(primary="", evidence=creation_evidence),
+                )
+            )
+        else:
+            # Ledger already holds lifecycle facts (e.g. restart): restore state.
+            hypothesis = self._with_status(hypothesis, latest)
         self._hypotheses[hypothesis.hypothesis_id] = hypothesis
 
     def get(self, hypothesis_id: str) -> AlphaHypothesis | None:
@@ -125,24 +168,49 @@ class HypothesisRegistry:
             if h.effective_regime == regime or h.effective_regime == "all"
         ]
 
-    def update_status(self, hypothesis_id: str, status: HypothesisStatus) -> AlphaHypothesis | None:
-        """Update a hypothesis status (e.g. from GateVerdict). Returns updated hypothesis."""
+    def update_status(
+        self,
+        hypothesis_id: str,
+        status: HypothesisStatus,
+        *,
+        reason_primary: str,
+        evidence: str = "",
+    ) -> AlphaHypothesis | None:
+        """Transition a hypothesis status via the Lifecycle Ledger.
+
+        Every transition requires a standardized reason.primary (controlled
+        vocabulary in lifecycle.REASON_PRIMARY_CODES). Returns updated hypothesis,
+        or None if the hypothesis is not registered.
+        """
         old = self._hypotheses.get(hypothesis_id)
         if old is None:
             return None
-        updated = AlphaHypothesis(
-            hypothesis_id=old.hypothesis_id,
-            name=old.name,
-            source=old.source,
-            expected_direction=old.expected_direction,
-            effective_regime=old.effective_regime,
-            falsifiable_ic_range=old.falsifiable_ic_range,
-            invalidation_condition=old.invalidation_condition,
-            status=status,
-            description=old.description,
-        )
+        updated = self._with_status(old, status)
+        if old.status != status:
+            self._ledger.append(
+                HypothesisTransitionEvent(
+                    hypothesis_id=hypothesis_id,
+                    from_status=old.status,
+                    to_status=status,
+                    reason=TransitionReason(primary=reason_primary, evidence=evidence),
+                )
+            )
         self._hypotheses[hypothesis_id] = updated
         return updated
+
+    @staticmethod
+    def _with_status(hypothesis: AlphaHypothesis, status: HypothesisStatus) -> AlphaHypothesis:
+        return AlphaHypothesis(
+            hypothesis_id=hypothesis.hypothesis_id,
+            name=hypothesis.name,
+            source=hypothesis.source,
+            expected_direction=hypothesis.expected_direction,
+            effective_regime=hypothesis.effective_regime,
+            falsifiable_ic_range=hypothesis.falsifiable_ic_range,
+            invalidation_condition=hypothesis.invalidation_condition,
+            status=status,
+            description=hypothesis.description,
+        )
 
 
 # strategy_source tag for TradeIntent / Outcome attribution
@@ -163,3 +231,65 @@ class StrategySourceTag:
             "agent_id": self.agent_id,
             "regime": self.regime,
         }
+
+
+def restore_from_ledger(
+    ledger: LifecycleLedger,
+    *,
+    hypotheses: list[AlphaHypothesis] | None = None,
+) -> "HypothesisRegistry":
+    """Reconstruct the registry projection from the Lifecycle Ledger.
+
+    Builtin hypotheses are restored by id (status replayed from the ledger).
+    Hypotheses registered after startup (e.g. M4 draft approvals) are revived
+    from their creation-event evidence when it carries the full V1 contract
+    (written by the draft pipeline at approval time). Ledger ids without
+    contract evidence cannot be revived and are skipped.
+
+    This keeps the Ledger the source of truth across process restarts: the
+    registry is rebuilt, never migrated.
+    """
+    base = list(hypotheses) if hypotheses is not None else list(_BUILTIN_HYPOTHESES)
+    known = {h.hypothesis_id for h in base}
+    revived: list[AlphaHypothesis] = []
+    for hypothesis_id in sorted(ledger.replay().keys()):
+        if hypothesis_id in known:
+            continue
+        contract = _hypothesis_from_creation_evidence(ledger, hypothesis_id)
+        if contract is not None:
+            revived.append(contract)
+    return HypothesisRegistry(base + revived, ledger=ledger)
+
+
+def _hypothesis_from_creation_evidence(
+    ledger: LifecycleLedger,
+    hypothesis_id: str,
+) -> AlphaHypothesis | None:
+    """Rebuild one draft-approved hypothesis from its creation-event evidence."""
+    events = ledger.events(hypothesis_id)
+    if not events or events[0].from_status != "":
+        return None
+    try:
+        payload = json.loads(events[0].reason.evidence)
+    except (ValueError, TypeError):
+        return None
+    if not isinstance(payload, dict):
+        return None
+    contract = payload.get("contract")
+    if not isinstance(contract, dict):
+        return None
+    rng = contract.get("falsifiable_ic_range")
+    try:
+        return AlphaHypothesis(
+            hypothesis_id=hypothesis_id,
+            name=str(contract.get("name") or contract.get("description") or hypothesis_id),
+            source=str(contract.get("source", "")),
+            expected_direction=str(contract.get("expected_direction", "")),
+            effective_regime=str(contract.get("effective_regime", "")),
+            falsifiable_ic_range=tuple(rng) if isinstance(rng, list) and len(rng) == 2 else (0.0, 0.0),
+            invalidation_condition=str(contract.get("invalidation_condition", "")),
+            status="backlog",
+            description=str(contract.get("description", "")),
+        )
+    except (TypeError, ValueError):
+        return None

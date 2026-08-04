@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import re
+import warnings
 from dataclasses import dataclass
 
 from sigforge.intelligence.llm_client import create_chat_client, llm_configured
@@ -68,6 +69,19 @@ async def generate_factor_hypothesis(
     use_llm: bool = True,
     model: str = "gpt-4o-mini",
 ) -> FactorHypothesis:
+    """Generate a factor hypothesis (legacy single-shot generator).
+
+    DEPRECATED since A2 M4: use the Draft Pipeline
+    (sigforge.layer7_evolution.alpha.draft). Kept as the Legacy Adapter for
+    regression tests, output alignment, and gray migration until A2 exit.
+    """
+    warnings.warn(
+        "generate_factor_hypothesis is deprecated (A2 M4): use the Draft "
+        "Pipeline (sigforge.layer7_evolution.alpha.draft) instead. Kept as "
+        "Legacy Adapter until A2 exit.",
+        DeprecationWarning,
+        stacklevel=2,
+    )
     settings = load_sigforge_settings()
     if not use_llm or not llm_configured(settings.llm):
         return _rule_hypothesis(symbol, snapshot)

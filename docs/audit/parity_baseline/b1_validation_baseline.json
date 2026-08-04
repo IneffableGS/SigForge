@@ -1,0 +1,151 @@
+{
+  "schema": "b1-validation-baseline/v1",
+  "captured_at": "2026-08-03T15:58:44.781736+00:00",
+  "harness": "a2_exit_gate functions (ValidationSpec/build_scorecard/evaluate_hypothesis_gate/ValidationEvidence)",
+  "seed_note": "fixed IC seeds 101/202/505; a2_exit_gate uses hash() which is process-randomized",
+  "cases": [
+    {
+      "hypothesis_id": "H01",
+      "expected_direction": "long",
+      "effective_regime": "all",
+      "falsifiable_ic_range": [
+        -0.02,
+        0.02
+      ],
+      "gate_status": "passed",
+      "judgment": "validated",
+      "failed_checks": [],
+      "ic_mean": 0.09944239944573646,
+      "ic_ir": 12.024314118444822,
+      "sample_n": 250,
+      "normalized_ic_mean": 0.09944239944573646,
+      "ic_seed": 101,
+      "ic_series_hash": "54e4f322f7c3f10c",
+      "ic_series_head": [
+        0.093679,
+        0.083723,
+        0.104826,
+        0.105954,
+        0.097523,
+        0.102939,
+        0.113683,
+        0.108486
+      ],
+      "window_returns_hash": "189e51bb822b9d94",
+      "a2_expected_status": "passed",
+      "matches_a2_expectation": true
+    },
+    {
+      "hypothesis_id": "H02",
+      "expected_direction": "long",
+      "effective_regime": "all",
+      "falsifiable_ic_range": [
+        -0.01,
+        0.01
+      ],
+      "gate_status": "killed",
+      "judgment": "falsified",
+      "failed_checks": [
+        "falsifiable_ic_range",
+        "ic_mean"
+      ],
+      "ic_mean": 0.0051888298138493254,
+      "ic_ir": 1.655993969769693,
+      "sample_n": 250,
+      "normalized_ic_mean": 0.0051888298138493254,
+      "ic_seed": 202,
+      "ic_series_hash": "323ab1d385136ae5",
+      "ic_series_head": [
+        0.010435,
+        0.002813,
+        0.001743,
+        0.003794,
+        0.001542,
+        0.009525,
+        0.00764,
+        0.006913
+      ],
+      "window_returns_hash": "189e51bb822b9d94",
+      "a2_expected_status": "killed",
+      "matches_a2_expectation": true
+    },
+    {
+      "hypothesis_id": "H05",
+      "expected_direction": "short",
+      "effective_regime": "event_risk",
+      "falsifiable_ic_range": [
+        -0.02,
+        0.02
+      ],
+      "gate_status": "killed",
+      "judgment": "falsified",
+      "failed_checks": [
+        "falsifiable_ic_range",
+        "ic_mean",
+        "ic_ir"
+      ],
+      "ic_mean": 0.05031447070017922,
+      "ic_ir": 9.541062553981767,
+      "sample_n": 250,
+      "normalized_ic_mean": -0.05031447070017922,
+      "ic_seed": 505,
+      "ic_series_hash": "1d6704ba8317162a",
+      "ic_series_head": [
+        0.056359,
+        0.043739,
+        0.05211,
+        0.041858,
+        0.048806,
+        0.049005,
+        0.053266,
+        0.046737
+      ],
+      "window_returns_hash": "189e51bb822b9d94",
+      "a2_expected_status": "killed",
+      "matches_a2_expectation": true
+    }
+  ],
+  "validation_policy_defaults": {
+    "computation_min_samples": 3,
+    "judgment_min_samples": 200,
+    "window_min_samples": 10,
+    "decay_window_days": 30,
+    "ic_mean_min": "{<IcMethod.CROSS_SECTIONAL_PEARSON: 'cross_sectional_pearson'>: 0.02, <IcMethod.DIRECTIONAL_PEARSON: 'directional_pearson'>: 0.02}",
+    "ic_ir_min": "{<IcMethod.CROSS_SECTIONAL_PEARSON: 'cross_sectional_pearson'>: 0.3, <IcMethod.DIRECTIONAL_PEARSON: 'directional_pearson'>: 0.3}",
+    "sharpe_min": 1.0,
+    "max_dd_max": 0.2,
+    "calmar_min": 0.5
+  },
+  "draft_serialization_shape": {
+    "to_dict_keys": [
+      "author_of_record",
+      "description",
+      "draft_id",
+      "effective_regime",
+      "expected_direction",
+      "extends_prior",
+      "falsifiable_ic_range",
+      "human_override",
+      "invalidation_condition",
+      "name",
+      "provenance",
+      "rationale",
+      "source",
+      "symbol"
+    ],
+    "has_lineage": false,
+    "has_context": false,
+    "has_review_state": false
+  },
+  "draft_store_behavior": {
+    "save_then_load_roundtrip": true,
+    "remove_returns_true": true,
+    "remove_then_load_none": true,
+    "cli_facts": {
+      "cmd_alpha_approve_removes": "cli/alpha.py:188 store.remove after approve",
+      "cmd_alpha_reject_removes": "cli/alpha.py:208 store.remove after reject"
+    }
+  },
+  "window_returns_hash": "189e51bb822b9d94",
+  "reproducible_self_check": true
+}

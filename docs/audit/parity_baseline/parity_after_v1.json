@@ -1,0 +1,99 @@
+{
+  "meta": {
+    "freeze": "A2 v0.1",
+    "adr": "ADR-EP1 v0.2",
+    "purpose": "EP1 P5 post-migration replay (spec-driven gate)",
+    "generated_at": "2026-08-03T07:47:21.910802+00:00",
+    "script": "scripts/ep1_validate_migration.py",
+    "baseline": "docs/audit/parity_baseline/baseline_v0.json",
+    "inputs": "same inputs as baseline (factor IC series re-derived and asserted equal; orderbook synthetic series replayed)"
+  },
+  "hypotheses": [
+    {
+      "hypothesis_id": "H01",
+      "name": "Funding Extreme Mean Reversion",
+      "expected_direction": "long",
+      "path": "factor_panel",
+      "before_status": "passed",
+      "after_status": "passed",
+      "flip": false,
+      "judgment": "validated",
+      "failed_checks": [],
+      "sample_n": 210,
+      "raw_ic_mean": 0.18476438061712458,
+      "normalized_ic_mean": 0.18476438061712458,
+      "raw_ic_ir": 0.6030794591887023,
+      "normalized_ic_ir": 0.6030794591887023
+    },
+    {
+      "hypothesis_id": "R1",
+      "name": "Momentum continuation (representative factor)",
+      "expected_direction": "long",
+      "path": "factor_panel",
+      "before_status": "passed",
+      "after_status": "passed",
+      "flip": false,
+      "judgment": "validated",
+      "failed_checks": [],
+      "sample_n": 210,
+      "raw_ic_mean": 0.18476438061712458,
+      "normalized_ic_mean": 0.18476438061712458,
+      "raw_ic_ir": 0.6030794591887023,
+      "normalized_ic_ir": 0.6030794591887023
+    },
+    {
+      "hypothesis_id": "R2",
+      "name": "Noise factor (IC-threshold kill path)",
+      "expected_direction": "long",
+      "path": "factor_panel",
+      "before_status": "killed",
+      "after_status": "killed",
+      "flip": false,
+      "judgment": "falsified",
+      "failed_checks": [
+        "falsifiable_ic_range",
+        "ic_mean",
+        "ic_ir"
+      ],
+      "sample_n": 210,
+      "raw_ic_mean": 0.0062391430775271635,
+      "normalized_ic_mean": 0.0062391430775271635,
+      "raw_ic_ir": 0.020075161115430732,
+      "normalized_ic_ir": 0.020075161115430732
+    },
+    {
+      "hypothesis_id": "S1",
+      "name": "Short-bias probe (direction-blind probe)",
+      "expected_direction": "short",
+      "path": "factor_panel",
+      "before_status": "killed",
+      "after_status": "passed",
+      "flip": true,
+      "judgment": "validated",
+      "failed_checks": [],
+      "sample_n": 210,
+      "raw_ic_mean": -0.18476438061712458,
+      "normalized_ic_mean": 0.18476438061712458,
+      "raw_ic_ir": -0.6030794591887023,
+      "normalized_ic_ir": 0.6030794591887023
+    },
+    {
+      "hypothesis_id": "H02",
+      "name": "Orderbook Imbalance Momentum",
+      "expected_direction": "long",
+      "path": "orderbook_evaluator (test-mode only)",
+      "before_status": "backlog",
+      "after_status": "backlog",
+      "flip": false,
+      "judgment": "insufficient_evidence",
+      "failed_checks": [
+        "calmar"
+      ],
+      "sample_n": 250,
+      "raw_ic_mean": 0.045999999999999985,
+      "normalized_ic_mean": 0.045999999999999985,
+      "raw_ic_ir": 4.5016407265317415,
+      "normalized_ic_ir": 4.5016407265317415
+    }
+  ]
+}

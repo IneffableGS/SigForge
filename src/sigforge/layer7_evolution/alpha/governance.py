@@ -2,15 +2,21 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from typing import Literal
 
+from sigforge.layer7_evolution.alpha.canonical import canonical_ic_value
+from sigforge.layer7_evolution.alpha.policy import IcMethod, ValidationPolicy
 from sigforge.layer7_evolution.alpha.scorecard import AlphaScorecard
+from sigforge.layer7_evolution.alpha.spec import ValidationSpec
 
-# spec 4.2 thresholds (crypto conservative). Changing these requires a new ADR.
-IC_MEAN_MIN = 0.02
-IC_IR_MIN = 0.3
-SHARPE_MIN = 1.0
-MAX_DD_MAX = 0.20
-CALMAR_MIN = 0.5
+# spec 4.2 thresholds (crypto conservative). Single source: ValidationPolicy.
+# Changing these requires a new ADR.
+_DEFAULT_POLICY = ValidationPolicy()
+IC_MEAN_MIN = _DEFAULT_POLICY.ic_mean_min_for(IcMethod.CROSS_SECTIONAL_PEARSON)
+IC_IR_MIN = _DEFAULT_POLICY.ic_ir_min_for(IcMethod.CROSS_SECTIONAL_PEARSON)
+SHARPE_MIN = _DEFAULT_POLICY.sharpe_min
+MAX_DD_MAX = _DEFAULT_POLICY.max_dd_max
+CALMAR_MIN = _DEFAULT_POLICY.calmar_min
 
 
 @dataclass
@@ -18,10 +24,17 @@ class GateVerdict:
     status: str                      # "passed" | "killed" | "backlog"
     failed_checks: list[str] = field(default_factory=list)
     missing_metrics: list[str] = field(default_factory=list)
+    # ADR-EP1 AD-2 (I6): semantic judgment behind the status mapping.
+    # falsified -> killed / validated -> passed / insufficient_evidence -> backlog.
+    judgment: Literal["falsified", "validated", "insufficient_evidence"] | None = None
 
 
 def evaluate_gate(card: AlphaScorecard, *, min_sample_n: int = 200) -> GateVerdict:
-    """Read-only gate judgement over an AlphaScorecard. Never computes metrics itself.
+    """LEGACY direction-blind gate (pre-EP1 contract, dual-path principle).
+
+    Kept byte-for-byte behavior-compatible for parity baselines and the
+    test-mode orderbook path. New validation code must use
+    evaluate_hypothesis_gate (ValidationSpec-driven, canonical domain).
 
     - Insufficient sample or any None metric -> backlog (cannot judge yet).
     - Threshold breach on a present metric -> killed.
@@ -57,3 +70,81 @@ def evaluate_gate(card: AlphaScorecard, *, min_sample_n: int = 200) -> GateVerdi
         return GateVerdict(status="killed", failed_checks=breached, missing_metrics=missing)
 
     return GateVerdict(status="passed", failed_checks=[], missing_metrics=[])
+
+
+def evaluate_hypothesis_gate(
+    card: AlphaScorecard,
+    spec: ValidationSpec,
+    *,
+    min_sample_n: int | None = None,
+) -> GateVerdict:
+    """Spec-driven hypothesis gate (ADR-EP1 AD-2 / I6).
+
+    Judges whether the HYPOTHESIS is falsified / validated / insufficiently
+    evidenced, in the canonical (direction-normalized) domain:
+
+    - sample_n < judgment threshold or any judge metric missing
+      -> insufficient_evidence -> backlog
+    - normalized IC inside falsifiable_ic_range (noise band)
+      -> falsified -> killed
+    - normalized IC outside the range on the WRONG side
+      -> falsified -> killed
+    - normalized IC outside the range on the CORRECT side: thresholds decide
+      -> any breach -> falsified -> killed; all pass -> validated -> passed
+
+    Canonical normalization (canonical_ic_value) never mutates the raw IC
+    evidence carried on the scorecard (ic_series). stability/decay remain
+    outside the gate verdict (decay monitor owns them).
+    """
+    policy = spec.policy
+    if min_sample_n is None:
+        min_sample_n = policy.judgment_min_samples
+    direction = spec.expected_direction
+    lo, hi = spec.falsifiable_ic_range
+    method = spec.source_spec.ic_method
+
+    missing = [
+        name
+        for name, value in (
+            ("ic_mean", card.ic_mean),
+            ("ic_ir", card.ic_ir),
+            ("sharpe", card.sharpe),
+            ("max_dd", card.max_dd),
+            ("calmar", card.calmar),
+        )
+        if value is None
+    ]
+    insufficient = (["sample_n"] if card.sample_n < min_sample_n else []) + missing
+    if insufficient:
+        return GateVerdict(
+            status="backlog",
+            failed_checks=insufficient,
+            missing_metrics=missing,
+            judgment="insufficient_evidence",
+        )
+
+    # canonical domain (raw IC evidence untouched)
+    norm_ic_mean = canonical_ic_value(card.ic_mean, direction)
+    norm_ic_ir = canonical_ic_value(card.ic_ir, direction) if card.ic_ir is not None else None
+
+    failed: list[str] = []
+    if norm_ic_mean is not None:
+        if lo <= norm_ic_mean <= hi:
+            failed.append("falsifiable_ic_range")   # noise band: edge indistinguishable from 0
+        elif norm_ic_mean < lo:
+            failed.append("falsifiable_ic_range")   # outside band, wrong direction
+
+    checks = {
+        "ic_mean": (norm_ic_mean, lambda v: v > policy.ic_mean_min_for(method)),
+        "ic_ir": (norm_ic_ir, lambda v: v > policy.ic_ir_min_for(method)),
+        "sharpe": (card.sharpe, lambda v: v > policy.sharpe_min),
+        "max_dd": (card.max_dd, lambda v: v < policy.max_dd_max),
+        "calmar": (card.calmar, lambda v: v > policy.calmar_min),
+    }
+    for name, (value, ok) in checks.items():
+        if value is not None and not ok(value):
+            failed.append(name)
+
+    if failed:
+        return GateVerdict(status="killed", failed_checks=failed, missing_metrics=[], judgment="falsified")
+    return GateVerdict(status="passed", failed_checks=[], missing_metrics=[], judgment="validated")

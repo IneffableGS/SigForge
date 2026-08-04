@@ -18,6 +18,7 @@
 - Phase 2：`0201`+
 - Phase 3：`0301`+
 - Phase 4：`0401`+
+- Phase 5（B — Autonomous Alpha Operating System）：`0501`+
 
 ## 状态机
 

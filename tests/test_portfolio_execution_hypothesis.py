@@ -200,7 +200,7 @@ class TestHypothesisRegistry:
 
     def test_update_status(self):
         reg = HypothesisRegistry()
-        updated = reg.update_status("H01", "validating")
+        updated = reg.update_status("H01", "validating", reason_primary="SAMPLE_INSUFFICIENT")
         assert updated is not None
         assert updated.status == "validating"
         assert reg.get("H01").status == "validating"
@@ -211,3 +211,4 @@ class TestHypothesisRegistry:
         assert d["hypothesis_id"] == "H01"
         assert d["agent_id"] == "technical"
         assert d["regime"] == "trending"
+

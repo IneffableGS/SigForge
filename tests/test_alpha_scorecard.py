@@ -22,6 +22,7 @@ def test_build_scorecard_from_ics_and_returns():
     assert card.stability == 1.0        # all IC positive
     assert card.sample_n == 3
     assert card.is_oos == "OOS"
+    assert card.ic_series == ics  # raw IC evidence carried for Alpha Memory
 
 
 def test_build_scorecard_empty_is_safe():
@@ -41,7 +42,7 @@ def test_scorecard_is_serializable():
     assert d["hypothesis_id"] == "H03"
     assert set(d.keys()) == {
         "hypothesis_id", "ic_mean", "ic_ir", "sharpe", "max_dd",
-        "calmar", "stability", "decay", "execution_quality", "sample_n", "is_oos",
+        "calmar", "stability", "decay", "execution_quality", "sample_n", "is_oos", "ic_series",
     }
 
 

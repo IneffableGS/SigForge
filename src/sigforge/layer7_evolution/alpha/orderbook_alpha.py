@@ -150,7 +150,18 @@ class OrderbookAlphaEvaluator:
         verdict = evaluate_gate(card, min_sample_n=min_sample_n)
         # Wire verdict back to hypothesis registry for status tracking
         status_map = {"passed": "passed", "killed": "killed", "backlog": "validating"}
-        self.registry.update_status(self.hypothesis_id, status_map.get(verdict.status, "validating"))
+        reason_map = {
+            "passed": "GATE_PASSED",
+            "killed": "IC_BELOW_RANGE",
+            "backlog": "SAMPLE_INSUFFICIENT",
+        }
+        new_status = status_map.get(verdict.status, "validating")
+        self.registry.update_status(
+            self.hypothesis_id,
+            new_status,
+            reason_primary=reason_map.get(verdict.status, "SAMPLE_INSUFFICIENT"),
+            evidence=f"gate verdict={verdict.status}; failed_checks={verdict.failed_checks}",
+        )
         return card, verdict
 
     def evaluate_pruning(
@@ -212,3 +223,5 @@ def record_orderbook_signal(
         agent_votes=agent_votes,
         horizon_bars=horizon_bars,
     )
+
+

@@ -51,9 +51,23 @@ async def test_web_news_source(monkeypatch):
 @pytest.mark.asyncio
 async def test_rule_hypothesis():
     from sigforge.layer1_data.models import MarketSnapshot
+    from sigforge.layer7_evolution.alpha.draft import draft_from_legacy, legacy_alignment_report
 
     snap = MarketSnapshot(symbol="BTC/USDT", funding_rate=0.001)
-    hyp = await generate_factor_hypothesis("BTC/USDT", snap, [], use_llm=False)
+    with pytest.warns(DeprecationWarning):
+        hyp = await generate_factor_hypothesis("BTC/USDT", snap, [], use_llm=False)
+    assert hyp.factor_id in ("funding_zscore", "return_7d", "liq_bias")
+
+    # A2 M4: the generator is deprecated but kept as a Legacy Adapter; its
+    # output must still lift into the Draft Pipeline with explicit gaps.
+    result = draft_from_legacy(hyp)
+    assert result.draft.source == hyp.factor_id
+    assert result.draft.description == hyp.description
+    assert "expected_direction" in result.missing_fields
+    report = legacy_alignment_report(result)
+    assert report["status"] == "deprecated"
+    assert report["mapped_fields"] == ["source", "description", "rationale"]
+
     assert hyp.factor_id in ("funding_zscore", "return_7d", "liq_bias")
 
 

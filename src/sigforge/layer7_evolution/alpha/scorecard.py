@@ -22,6 +22,9 @@ class AlphaScorecard:
     execution_quality: float | None
     sample_n: int
     is_oos: Literal["IS", "OOS"]
+    # Raw IC series evidence (ADR-EP1 AD-2 / I5): canonical normalization must
+    # NOT mutate this list; Alpha Memory keeps raw + normalized side by side.
+    ic_series: list[float] | None = None
 
 
 def build_scorecard(
@@ -56,4 +59,5 @@ def build_scorecard(
         execution_quality=execution_quality,
         sample_n=len(ics),
         is_oos=is_oos,
+        ic_series=list(ics) if ics else None,
     )
