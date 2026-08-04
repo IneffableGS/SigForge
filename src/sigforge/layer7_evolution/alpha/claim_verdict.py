@@ -1,0 +1,251 @@
+"""ClaimVerdict + claim evaluation orchestration (ADR-0514 / EP1 Phase 11 I5).
+
+evaluate_claim is a READ-ONLY audit: it never writes any Ledger / Registry /
+lifecycle and never produces verdict events (ZERO-WRITE). Claim submissions
+may be recorded as claim-plane artifacts (data/claim_submissions/) when
+--record-submission is set; recording is not a Ledger write. All positive
+conditions are AND hard gates (GATE-AND); each OOS cycle is evaluated with its
+own bootstrap CI (HG-3).
+"""
+
+from __future__ import annotations
+
+import json
+from dataclasses import asdict, dataclass, field
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import TYPE_CHECKING, Literal
+
+from sigforge.layer7_evolution.alpha.claim_evidence import (
+    ClaimInsufficiency,
+    ClaimSubmission,
+    load_claim_evidence,
+)
+from sigforge.layer7_evolution.alpha.claim_policy import ClaimPolicy
+from sigforge.layer7_evolution.alpha.claim_stats import (
+    decide_falsified,
+    derive_window_seed,
+    evaluate_window,
+    normalize_ics,
+    window_claim_stats,
+)
+from sigforge.layer7_evolution.alpha.oos_split import (
+    check_freeze_conflict,
+    partition_oos,
+    record_submission,
+)
+
+if TYPE_CHECKING:
+    from sigforge.layer7_evolution.ledger import EvaluationLedger
+
+ClaimStatus = Literal["CLAIMED", "NOT_CLAIMED", "INSUFFICIENT", "FALSIFIED"]
+
+HR_C2_STATEMENT = (
+    "ClaimVerdict is a claim-plane audit result only. It does not automatically "
+    "convert Real-Market Measurement Acceptance, gate passed/validated, or "
+    "cycle check PASS into Alpha Validity (HR-C2)."
+)
+
+
+@dataclass(frozen=True)
+class ClaimVerdict:
+    hypothesis_id: str
+    status: ClaimStatus
+    reason: str
+    detail: str = ""
+    evidence_count: int = 0
+    complete_windows: int = 0
+    windows: tuple[dict, ...] = ()
+    submission: dict = field(default_factory=dict)
+    generated_at: str = ""
+
+    def to_dict(self) -> dict:
+        return {
+            "hypothesis_id": self.hypothesis_id,
+            "status": self.status,
+            "reason": self.reason,
+            "detail": self.detail,
+            "evidence_count": self.evidence_count,
+            "complete_windows": self.complete_windows,
+            "windows": list(self.windows),
+            "submission": self.submission,
+            "generated_at": self.generated_at,
+            "hr_c2": HR_C2_STATEMENT,
+        }
+
+
+def evaluate_claim(
+    submission: ClaimSubmission,
+    evaluation_ledger: "EvaluationLedger",
+    *,
+    policy: ClaimPolicy | None = None,
+    expected_direction: str = "long",
+    falsifiable_ic_range: tuple[float, float] = (-0.02, 0.02),
+    effective_regime: str = "all",
+    submissions_dir: str | Path | None = None,
+    record: bool = False,
+) -> ClaimVerdict:
+    """Evaluate one hypothesis-level claim (read-only; ZERO-WRITE)."""
+    policy = policy or ClaimPolicy()
+    base = {
+        "hypothesis_id": submission.hypothesis_id,
+        "submission": asdict(submission),
+        "generated_at": datetime.now(timezone.utc).isoformat(),
+    }
+
+    # Claim-type short-circuits (v1): dependent evidence is a later ADR.
+    if submission.claim_type == "per_regime":
+        return ClaimVerdict(
+            **base,
+            status="INSUFFICIENT",
+            reason="regime_slice_evidence_missing",
+            detail="real regime slice measurement is a later ADR (LABEL-REAL)",
+        )
+    if submission.claim_type == "cross_regime":
+        return ClaimVerdict(
+            **base,
+            status="INSUFFICIENT",
+            reason="cross_regime_evidence_missing",
+            detail="cross-regime read-only aggregation is a later ADR (XREG)",
+        )
+    if effective_regime == "event_risk":
+        return ClaimVerdict(
+            **base,
+            status="INSUFFICIENT",
+            reason="news_pit_missing",
+            detail="News PIT is a hard prerequisite for event_risk claims (EVENT-RISK)",
+        )
+
+    loaded = load_claim_evidence(submission, evaluation_ledger)
+    if isinstance(loaded, ClaimInsufficiency):
+        return ClaimVerdict(
+            **base, status="INSUFFICIENT", reason=loaded.reason, detail=loaded.detail
+        )
+
+    if submissions_dir is not None:
+        freeze = check_freeze_conflict(submission, submissions_dir)
+        if not freeze.ok:
+            return ClaimVerdict(
+                **base,
+                status="NOT_CLAIMED",
+                reason="oos_freeze_conflict",
+                detail=f"conflicts={freeze.conflicts}",
+            )
+
+    evidence = loaded.evidence
+    timestamps = [e.timestamp for e in evidence]
+    sample_counts = [len(e.ic_series or []) for e in evidence]
+    partition = partition_oos(
+        timestamps, submission, policy=policy, sample_counts=sample_counts
+    )
+    if isinstance(partition, ClaimInsufficiency):
+        return ClaimVerdict(
+            **base,
+            status="INSUFFICIENT",
+            reason=partition.reason,
+            detail=partition.detail,
+            evidence_count=len(evidence),
+        )
+
+    window_summaries: list[dict] = []
+    all_passed = True
+    all_falsified = True
+    for index, window in enumerate(partition.complete):
+        series: list[float] = []
+        for evidence_row in evidence:
+            day = str(evidence_row.timestamp)[:10]
+            if window.start <= day <= window.end:
+                series.extend(evidence_row.ic_series or [])
+        normalized = normalize_ics(series, expected_direction)
+        seed = derive_window_seed(submission.seed, index)
+        stats = window_claim_stats(normalized, policy, window_seed=seed)
+        window_mean = sum(normalized) / len(normalized)
+        passed = evaluate_window(stats, window_mean, falsifiable_ic_range, policy)
+        falsified = decide_falsified(stats, window_mean, falsifiable_ic_range)
+        all_passed = all_passed and passed
+        all_falsified = all_falsified and falsified
+        window_summaries.append(
+            {
+                "window_index": index,
+                "start": window.start,
+                "end": window.end,
+                "sample_n": stats.sample_n,
+                "ic_mean": stats.ic_mean,
+                "ic_ir": stats.ic_ir,
+                "hit_rate": stats.hit_rate,
+                "stability": stats.stability,
+                "ci_lower": stats.ci_lower,
+                "ci_upper": stats.ci_upper,
+                "passed": passed,
+                "falsified": falsified,
+            }
+        )
+
+    if record and submissions_dir is not None:
+        record_submission(submission, submissions_dir)
+
+    if all_passed:
+        status, reason = "CLAIMED", "and_gates_passed"
+    elif all_falsified:
+        status, reason = "FALSIFIED", "falsified"
+    else:
+        status, reason = "NOT_CLAIMED", "gate_failed"
+    return ClaimVerdict(
+        **base,
+        status=status,
+        reason=reason,
+        detail=f"complete windows={len(partition.complete)}",
+        evidence_count=len(evidence),
+        complete_windows=len(partition.complete),
+        windows=tuple(window_summaries),
+    )
+
+
+def write_report(verdict: ClaimVerdict, out_dir: str | Path) -> tuple[Path, Path]:
+    """Write claim report artifacts (claim-plane; never a Ledger write)."""
+    directory = Path(out_dir)
+    directory.mkdir(parents=True, exist_ok=True)
+    stamp = verdict.generated_at.replace("-", "").replace(":", "")[:15]
+    base = directory / f"{verdict.hypothesis_id}-{stamp}"
+    json_path = base.with_suffix(".json")
+    md_path = base.with_suffix(".md")
+    json_path.write_text(
+        json.dumps(verdict.to_dict(), ensure_ascii=False, indent=2), encoding="utf-8"
+    )
+    md_path.write_text(verdict_markdown(verdict), encoding="utf-8")
+    return json_path, md_path
+
+
+def verdict_markdown(verdict: ClaimVerdict) -> str:
+    """Human-readable report body (auditable; always carries HR-C2)."""
+    lines = [
+        f"# Claim Verdict: {verdict.hypothesis_id}",
+        "",
+        f"- status: {verdict.status}",
+        f"- reason: {verdict.reason}",
+        f"- detail: {verdict.detail}",
+        f"- evidence_count: {verdict.evidence_count}",
+        f"- complete_windows: {verdict.complete_windows}",
+        "",
+        "## Windows",
+        "",
+    ]
+    if verdict.windows:
+        lines.append(
+            "| idx | start | end | sample_n | ic_mean | ic_ir | hit_rate | "
+            "stability | ci_lower | ci_upper | passed | falsified |"
+        )
+        lines.append("|---|---|---|---|---|---|---|---|---|---|---|---|")
+        for w in verdict.windows:
+            lines.append(
+                f"| {w['window_index']} | {w['start']} | {w['end']} | {w['sample_n']} | "
+                f"{w['ic_mean']:.6f} | {w['ic_ir']} | {w['hit_rate']:.4f} | "
+                f"{w['stability']} | {w['ci_lower']:.6f} | {w['ci_upper']:.6f} | "
+                f"{w['passed']} | {w['falsified']} |"
+            )
+    else:
+        lines.append("(none)")
+    lines.append("")
+    lines.append(HR_C2_STATEMENT)
+    lines.append("")
+    return "\n".join(lines)

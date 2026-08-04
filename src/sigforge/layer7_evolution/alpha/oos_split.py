@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import datetime as dt
 import json
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
@@ -96,13 +97,31 @@ def partition_oos(
     submission: ClaimSubmission,
     *,
     policy: ClaimPolicy | None = None,
+    sample_counts: Sequence[int] | None = None,
 ) -> OosPartition | ClaimInsufficiency:
-    """Partition and require >= min_oos_cycles complete windows."""
+    """Partition and require >= min_oos_cycles complete windows.
+
+    Window completeness counts the IC points inside the window: when
+    sample_counts is provided (one per evidence timestamp), the window sample
+    size is the sum of its runs' IC-series lengths; otherwise it is the number
+    of evidence timestamps in the window.
+    """
     policy = policy or ClaimPolicy()
     windows = split_oos_windows(
         evidence_timestamps, submission.data_cutoff, submission.window_end
     )
-    complete = complete_windows(windows, min_samples=policy.sample_n_min)
+    complete: list[OosWindow] = []
+    for window in windows:
+        count = len(window.timestamps)
+        if sample_counts is not None:
+            indices = [
+                i
+                for i, ts in enumerate(evidence_timestamps)
+                if window.start <= str(ts)[:10] <= window.end
+            ]
+            count = sum(sample_counts[i] for i in indices)
+        if count >= policy.sample_n_min:
+            complete.append(window)
     if len(complete) < policy.min_oos_cycles:
         return ClaimInsufficiency(
             "insufficient_oos_cycles",
