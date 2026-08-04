@@ -24,7 +24,7 @@ from sigforge.layer7_evolution.alpha.research_agent import (
 from sigforge.layer7_evolution.alpha.research_directive import ResearchDirective
 
 _ALLOWED_DRAFT_KEYS = {
-    "draft_id", "source", "expected_direction", "effective_regime",
+    "draft_id", "source", "source_type", "expected_direction", "effective_regime",
     "falsifiable_ic_range", "invalidation_condition", "description", "name",
     "rationale", "author_of_record", "symbol", "provenance", "extends_prior",
     "human_override", "lineage", "context", "review_state", "review_reason",

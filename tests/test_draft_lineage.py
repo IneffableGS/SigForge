@@ -15,7 +15,7 @@ from sigforge.layer7_evolution.alpha.lineage import LineageBasis, ResearchLineag
 from sigforge.layer7_evolution.alpha.memory import build_memory_view
 
 _A2_DRAFT_KEYS = {
-    "draft_id", "source", "expected_direction", "effective_regime",
+    "draft_id", "source", "source_type", "expected_direction", "effective_regime",
     "falsifiable_ic_range", "invalidation_condition", "description", "name",
     "rationale", "author_of_record", "symbol", "provenance",
     "extends_prior", "human_override",
