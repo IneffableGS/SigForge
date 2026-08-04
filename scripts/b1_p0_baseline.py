@@ -23,6 +23,25 @@ import shutil
 from datetime import datetime, timezone
 from pathlib import Path
 
+def _safe_reset_data_dir(data_dir: Path) -> Path:
+    """Reset a gate data directory under a path guard (never outside repo).
+
+    Rejects the repo root and any target resolved outside the repo root.
+    """
+    repo_root = Path(__file__).resolve().parents[1]
+    target = data_dir.expanduser().resolve()
+    root = repo_root.resolve()
+    try:
+        target.relative_to(root)
+    except ValueError:
+        raise RuntimeError(f"refusing to delete outside repo root: {target}")
+    if target == root:
+        raise RuntimeError(f"refusing to delete repo root: {target}")
+    if target.exists():
+        shutil.rmtree(target)
+    target.mkdir(parents=True, exist_ok=True)
+    return data_dir
+
 import a2_exit_gate as aeg  # same functions; fixed seeds (not hash())
 
 from sigforge.layer7_evolution.alpha.governance import evaluate_hypothesis_gate
@@ -135,10 +154,7 @@ def main() -> int:
     parser.add_argument("--report", default="docs/audit/b1_validation_parity_baseline.md")
     args = parser.parse_args()
 
-    data_dir = Path(args.data_dir)
-    if data_dir.exists():
-        shutil.rmtree(data_dir)
-    data_dir.mkdir(parents=True, exist_ok=True)
+    data_dir = _safe_reset_data_dir(Path(args.data_dir))
     out = Path(args.out)
     out.parent.mkdir(parents=True, exist_ok=True)
     report = Path(args.report)

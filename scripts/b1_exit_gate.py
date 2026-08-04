@@ -34,6 +34,25 @@ from contextlib import redirect_stdout
 from datetime import datetime, timezone
 from pathlib import Path
 
+def _safe_reset_data_dir(data_dir: Path) -> Path:
+    """Reset a gate data directory under a path guard (never outside repo).
+
+    Rejects the repo root and any target resolved outside the repo root.
+    """
+    repo_root = Path(__file__).resolve().parents[1]
+    target = data_dir.expanduser().resolve()
+    root = repo_root.resolve()
+    try:
+        target.relative_to(root)
+    except ValueError:
+        raise RuntimeError(f"refusing to delete outside repo root: {target}")
+    if target == root:
+        raise RuntimeError(f"refusing to delete repo root: {target}")
+    if target.exists():
+        shutil.rmtree(target)
+    target.mkdir(parents=True, exist_ok=True)
+    return data_dir
+
 import a2_exit_gate as aeg  # real validation path; fixed seeds come from b1_p0_baseline
 import b1_p0_baseline as p0  # frozen-baseline capture harness (fixed seeds 101/202/505)
 
@@ -425,10 +444,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(description="B1 exit-gate runner (ADR-0501 section B1)")
     parser.add_argument("--data-dir", default="data/b1_exit_gate")
     args = parser.parse_args()
-    data_dir = Path(args.data_dir)
-    if data_dir.exists():
-        shutil.rmtree(data_dir)
-    data_dir.mkdir(parents=True, exist_ok=True)
+    data_dir = _safe_reset_data_dir(Path(args.data_dir))
 
     checks = {
         "1_contract_stability": check_contract_stability(),
