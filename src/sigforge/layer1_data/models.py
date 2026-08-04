@@ -25,6 +25,7 @@ class DataQuery(BaseModel):
     kind: DataKind
     timeframe: str | None = None
     limit: int = Field(default=100, ge=1, le=1000)
+    since: int | None = None
 
 
 class SnapshotQuery(BaseModel):

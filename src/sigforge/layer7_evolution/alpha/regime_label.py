@@ -129,15 +129,74 @@ class RegimeLabelStore:
         return provider
 
 
-def label_regime_from_bars(ohlcv_bars, *, symbol: str = "SYNTHETIC") -> str:
+def label_regime_from_bars(
+    ohlcv_bars,
+    *,
+    symbol: str = "SYNTHETIC",
+    fear_greed_index: int | None = None,
+) -> str:
     """Pure point-in-time regime label from an OHLCV window (HR-3).
 
-    Caller guarantees the window ends at the label ts (data[:ts]); fg/news
-    are absent so event_risk degrades to 0 (trending / ranging /
-    high_volatility still resolved from vol/MA).
+    Caller guarantees the window ends at the label ts (data[:ts]). fg is
+    optional (ADR-0510 AD-3); when absent the engine degrades event_risk to 0
+    (never a fabricated value - D7).
     """
     from sigforge.layer1_data.models import MarketSnapshot
     from sigforge.layer2_forecast.regime_engine_v2 import RegimeEngineV2
 
-    snapshot = MarketSnapshot(symbol=symbol, ohlcv=list(ohlcv_bars))
+    snapshot = MarketSnapshot(
+        symbol=symbol,
+        ohlcv=list(ohlcv_bars),
+        fear_greed_index=fear_greed_index,
+    )
     return RegimeEngineV2().assess(snapshot).dominant_regime
+
+
+def annotate_regime_labels(
+    store: RegimeLabelStore,
+    symbol: str,
+    *,
+    ts_list: list[str],
+    ohlcv_provider,
+    fg_provider=None,
+    label_version: str = DEFAULT_LABEL_VERSION,
+    lookback_days: int = 70,
+) -> dict[str, int]:
+    """Incrementally annotate PIT regime labels (ADR-0510 AD-1/AD-5/AD-7).
+
+    - ohlcv_provider(day, lookback_days) -> list[OHLCVBar] window ENDING at ts
+      (data[:ts], HR-1); empty/raise = no annotation for that ts.
+    - fg_provider(day) -> int | None (AD-3); missing fg is passed as None
+      (event_risk degrades to 0 inside the engine - D7, never fabricated).
+    - Only ts with a successful PIT window are written; missing/failed ts are
+      NOT written and no fallback/unknown/future-backfill entries are created
+      (D7: regime_label holds only real PIT labels).
+    - Existing labels for the version are skipped (incremental idempotent).
+
+    Returns {"labelled": n, "skipped_existing": n, "failed": n}.
+    """
+    annotated = 0
+    skipped = 0
+    failed = 0
+    for ts in ts_list:
+        day = str(ts)[:10]
+        if store.label_for(day, symbol, label_version=label_version) is not None:
+            skipped += 1
+            continue
+        try:
+            bars = ohlcv_provider(day, lookback_days)
+            if not bars:
+                failed += 1
+                continue
+            fg_value = None
+            if fg_provider is not None:
+                fg_value = fg_provider(day)
+            label = label_regime_from_bars(
+                bars, symbol=symbol, fear_greed_index=fg_value
+            )
+        except Exception:
+            failed += 1
+            continue
+        store.upsert(day, symbol, label, label_version=label_version)
+        annotated += 1
+    return {"labelled": annotated, "skipped_existing": skipped, "failed": failed}

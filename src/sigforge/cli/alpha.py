@@ -204,6 +204,7 @@ def cmd_alpha_validate(args: argparse.Namespace) -> int:
     stores; production db files are byte-identical afterwards.
     """
     from sigforge.layer2_factor.store import FactorPanelStore
+    from sigforge.layer7_evolution.alpha.regime_label import RegimeLabelStore
     from sigforge.layer7_evolution.alpha.spec import SourceSpec
     from sigforge.layer7_evolution.alpha.validation_runner import (
         can_auto_validate,
@@ -273,6 +274,14 @@ def cmd_alpha_validate(args: argparse.Namespace) -> int:
             else:
                 factor_store = None
                 signal_store = SignalStore(signal_db)
+            label_provider = None
+            label_db = getattr(args, "regime_label_db", None)
+            if label_db:
+                label_store = RegimeLabelStore(label_db)
+                try:
+                    label_provider = label_store.label_provider(args.symbol or "BTC/USDT")
+                finally:
+                    label_store.close()
             run = run_validation(
                 registry,
                 evaluation,
@@ -281,6 +290,7 @@ def cmd_alpha_validate(args: argparse.Namespace) -> int:
                 factor_store=factor_store,
                 signal_store=signal_store,
                 symbol=args.symbol or "",
+                label_provider=label_provider,
             )
         except Exception as exc:
             print(f"error: validation failed: {exc}")
@@ -309,6 +319,111 @@ def cmd_alpha_validate(args: argparse.Namespace) -> int:
             except OSError:
                 # Windows may briefly hold the temp sqlite file; harmless.
                 pass
+
+
+def cmd_alpha_regime_label(args: argparse.Namespace) -> int:
+    """Annotate PIT regime labels via daily OHLCV + fg history (ADR-0510 AD-1/AD-5).
+
+    Incremental and idempotent: existing labels for pit_v1 are skipped; only
+    ts with a successful PIT window are written (no fallback / no unknown
+    entries / no future backfill - D7). Failed ts are reported; the CLI
+    returns non-zero when any annotation failed (HR-2: validation never
+    depends on this succeeding).
+    """
+    import asyncio
+    from datetime import date, datetime, timedelta, timezone
+
+    from sigforge.layer1_data.models import DataKind, DataQuery, OHLCVBar
+    from sigforge.layer1_data.sources.ohlcv import CcxtOHLCVSource
+    from sigforge.layer1_data.sources.social import FearGreedSource
+    from sigforge.layer7_evolution.alpha.regime_label import (
+        RegimeLabelStore,
+        annotate_regime_labels,
+    )
+
+    symbol = args.symbol or "BTC/USDT"
+    since = args.since
+    until = args.until
+    lookback_days = getattr(args, "lookback_days", 70) or 70
+    label_db = Path(getattr(args, "label_db", None) or (
+        Path(args.data_dir or _DEFAULT_DATA_DIR) / "regime_labels.db"
+    ))
+
+    start = date.fromisoformat(since) if since else date.today() - timedelta(days=365)
+    end = date.fromisoformat(until) if until else date.today()
+    if start > end:
+        print("error: --since must be <= --until")
+        return 1
+    ts_list: list[str] = []
+    day = start
+    while day <= end:
+        ts_list.append(day.isoformat())
+        day += timedelta(days=1)
+
+    ohlcv = CcxtOHLCVSource()
+    fg = FearGreedSource()
+
+    async def _fetch_all_bars() -> list[OHLCVBar]:
+        end_ms = int(datetime(end.year, end.month, end.day, tzinfo=timezone.utc).timestamp() * 1000)
+        since_ms = end_ms - (lookback_days + len(ts_list)) * 86400 * 1000
+        query = DataQuery(
+            symbol=symbol, kind=DataKind.OHLCV, timeframe="1d",
+            limit=lookback_days + len(ts_list) + 5, since=since_ms,
+        )
+        raw = await ohlcv.fetch(query)
+        return [
+            OHLCVBar(
+                timestamp=r["timestamp"], open=r["open"], high=r["high"],
+                low=r["low"], close=r["close"], volume=r["volume"],
+            )
+            for r in raw
+        ]
+
+    async def _fetch_fg_history() -> list[tuple[str, int]]:
+        return await fg.fetch_history(365)
+
+    try:
+        all_bars = asyncio.run(_fetch_all_bars())
+        fg_history = asyncio.run(_fetch_fg_history())
+    except Exception:
+        # Offline / data-source failure (L6): no bars -> every ts fails
+        # annotation (reported, non-zero exit); validation never depends on
+        # this succeeding (HR-2). No fallback rows are written (D7).
+        all_bars = []
+        fg_history = []
+
+    def ohlcv_provider(day_str: str, lb: int) -> list[OHLCVBar]:
+        day_ms = int(datetime.fromisoformat(day_str).replace(tzinfo=timezone.utc).timestamp() * 1000)
+        window = [b for b in all_bars if b.timestamp <= day_ms]  # data[:ts] (HR-1)
+        return window[-lb:]
+
+    def fg_provider(day_str: str):
+        # fg(ts) = newest historical entry with date <= ts (ADR-0510 AD-3)
+        for fg_date, value in fg_history:
+            if fg_date <= day_str:
+                return value
+        return None
+
+    store = RegimeLabelStore(label_db)
+    try:
+        result = annotate_regime_labels(
+            store, symbol,
+            ts_list=ts_list,
+            ohlcv_provider=ohlcv_provider,
+            fg_provider=fg_provider,
+            lookback_days=lookback_days,
+        )
+    finally:
+        store.close()
+
+    if getattr(args, "json", False):
+        print(json.dumps({"symbol": symbol, **result}, ensure_ascii=False, indent=2))
+    else:
+        print(
+            f"regime label {symbol}: labelled={result['labelled']} "
+            f"skipped_existing={result['skipped_existing']} failed={result['failed']}"
+        )
+    return 1 if result["failed"] else 0
 
 
 def cmd_alpha_draft(args: argparse.Namespace) -> int:
@@ -813,6 +928,7 @@ def cmd_alpha_experiment(args: argparse.Namespace) -> int:
     is opened, no DraftStore save, no Ledger transitions.
     """
     from sigforge.layer2_factor.store import FactorPanelStore
+    from sigforge.layer7_evolution.alpha.regime_label import RegimeLabelStore
     from sigforge.persistence.signal_store import SignalStore
     from sigforge.layer7_evolution.alpha.draft import DraftStore
     from sigforge.layer7_evolution.alpha.experiment import (
@@ -864,10 +980,21 @@ def cmd_alpha_experiment(args: argparse.Namespace) -> int:
                 getattr(args, "signal_db", None),
             )
             signal_store = SignalStore(signal_db) if signal_db else None
+            label_provider = None
+            label_db = getattr(args, "regime_label_db", None)
+            if label_db:
+                label_store = RegimeLabelStore(label_db)
+                try:
+                    label_provider = label_store.label_provider(
+                        getattr(args, "symbol", None) or "BTC/USDT"
+                    )
+                finally:
+                    label_store.close()
             hook = make_validate_hook(
                 registry, evaluation, FactorPanelStore(factor_db),
                 signal_store=signal_store,
                 default_symbol=getattr(args, "symbol", None) or "BTC/USDT",
+                label_provider=label_provider,
             )
             result = run_experiment(
                 directive=directive,
@@ -1164,6 +1291,8 @@ def register_parsers(sub: argparse._SubParsersAction) -> None:
                           help="override signal store db path")
     validate.add_argument("--dry-run", action="store_true",
                           help="full chain on throwaway copies; zero production writes")
+    validate.add_argument("--regime-label-db", dest="regime_label_db", default=None,
+                          help="regime label db (PIT label slicing, ADR-0510)")
     validate.add_argument("--json", action="store_true")
 
 
@@ -1213,8 +1342,23 @@ def register_parsers(sub: argparse._SubParsersAction) -> None:
                                 help="signal store db path override (signal auto-validation)")
     experiment_run.add_argument("--symbol", dest="symbol", default=None,
                                 help="default symbol for signal auto-validation (default BTC/USDT)")
+    experiment_run.add_argument("--regime-label-db", dest="regime_label_db", default=None,
+                                help="regime label db (PIT label slicing, ADR-0510)")
     experiment_run.add_argument("--data-dir", dest="data_dir", default=None)
     experiment_run.add_argument("--json", action="store_true")
+
+    regime = alpha_sub.add_parser("regime", help="Regime PIT labels: annotate / query (ADR-0510)")
+    regime_sub = regime.add_subparsers(dest="alpha_regime_command", required=True)
+
+    regime_label = regime_sub.add_parser("label", help="Annotate PIT regime labels (incremental idempotent)")
+    regime_label.add_argument("--symbol", default="BTC/USDT")
+    regime_label.add_argument("--since", default=None, help="ISO date (default: 365 days back)")
+    regime_label.add_argument("--until", default=None, help="ISO date (default: today)")
+    regime_label.add_argument("--lookback-days", dest="lookback_days", type=int, default=70,
+                              help="OHLCV window length for MA20/MA50 (default 70)")
+    regime_label.add_argument("--label-db", dest="label_db", default=None)
+    regime_label.add_argument("--data-dir", dest="data_dir", default=None)
+    regime_label.add_argument("--json", action="store_true")
 
     cycle = alpha_sub.add_parser("cycle", help="Cycle validation: digest + A2 exit assertions")
     graph = alpha_sub.add_parser("graph", help="B2 Alpha Knowledge Graph: read-only query primitives")
@@ -1356,6 +1500,10 @@ def dispatch(command: str, args: argparse.Namespace) -> int | None:
     if cmd == "agent":
         if args.agent_command == "draft":
             return cmd_alpha_agent_draft(args)
+        return 1
+    if cmd == "regime":
+        if args.alpha_regime_command == "label":
+            return cmd_alpha_regime_label(args)
         return 1
     if cmd == "experiment":
         if args.alpha_experiment_command == "run":

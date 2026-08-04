@@ -1,10 +1,14 @@
 from __future__ import annotations
 
+from datetime import datetime, timezone
+
 import requests
 
 from sigforge.layer1_data.models import DataKind, DataQuery
 
 FEAR_GREED_URL = "https://api.alternative.me/fng/?limit=1"
+FEAR_GREED_BASE_URL = "https://api.alternative.me/fng/"
+FEAR_GREED_MAX_HISTORY = 365
 CRYPTOPANIC_API = "https://cryptopanic.com/api/developer/v2/posts/"
 
 
@@ -85,6 +89,32 @@ class FearGreedSource:
             "fear_greed_index": value,
             "event_risk": value >= 85 or value <= 10,
         }
+
+    def fetch_history(self, limit: int = FEAR_GREED_MAX_HISTORY) -> list[tuple[str, int]]:
+        """Historical Fear & Greed series, [(date, value), ...] newest-first.
+
+        ADR-0510 AD-3: alternative.me fng supports limit up to 365. Returns []
+        on failure - the caller treats missing fg as absent (no fallback,
+        D7: fg unavailable degrades event_risk to 0, never fabricates).
+        """
+        try:
+            response = self._session.get(
+                f"{FEAR_GREED_BASE_URL}?limit={limit}", timeout=5
+            )
+            response.raise_for_status()
+            out: list[tuple[str, int]] = []
+            for item in response.json().get("data", []):
+                value = item.get("value")
+                ts = item.get("timestamp")
+                if value is None or ts is None:
+                    continue
+                date = datetime.fromtimestamp(
+                    int(ts), tz=timezone.utc
+                ).strftime("%Y-%m-%d")
+                out.append((date, int(value)))
+            return out
+        except (requests.RequestException, KeyError, ValueError, TypeError):
+            return []
 
 
 class StaticSocialSource:

@@ -48,7 +48,7 @@ class CcxtOHLCVSource:
             self._exchange.fetch_ohlcv,
             query.symbol,
             timeframe,
-            None,
+            query.since,
             query.limit,
         )
         return [
@@ -93,7 +93,7 @@ class CcxtExchangeOHLCVSource:
             self._exchange.fetch_ohlcv,
             query.symbol,
             timeframe,
-            None,
+            query.since,
             query.limit,
         )
         return [
