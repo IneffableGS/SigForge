@@ -1,6 +1,6 @@
 # B2 Exit Gate Report
 
-> **Run:** 2026-08-04T04:28:26.347889+00:00; **Status:** PASS
+> **Run:** 2026-08-05T04:31:55.598382+00:00; **Status:** PASS
 > **Basis:** ADR-0502 BD-1..BD-9; fixture = builtins H01-H05 + killed H02/H05 + approved lineage hypotheses（与单测同族装配）.
 
 ## 1. deaths 三键可用 + parity（BD-9 复用，不复制）

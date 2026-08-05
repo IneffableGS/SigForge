@@ -1,12 +1,12 @@
 # B3 Exit Gate Report
 
-> **Run:** 2026-08-04T04:28:29.673408+00:00; **Status:** PASS
+> **Run:** 2026-08-05T04:31:58.906572+00:00; **Status:** PASS
 > **Basis:** ADR-0503 BE-1..BE-8（v0.3, BF-1 方案 A）+ B3-E1~E5；fixture = builtins H01-H05 + NEW_SOURCE open_interest directive（固定种子，与单测同族装配）.
 
 ## 1. B3-E1 编排可用（单轮全链路 + 审批注入 + 零新存储）
 
 - approved: ['H06', 'H07']
-- checks: {'schedule_passed': True, 'single_round': True, 'generated_2': True, 'queued_2': True, 'approved_2': True, 'validated_2': True, 'digest_passed_matches': True, 'status_passed': True, 'ledger_transitions': True, 'evidence_rows_2': True, 'no_new_storage': True}
+- checks: {'schedule_passed': True, 'rounds_2': True, 'generated_2': True, 'queued_2': True, 'approved_2': True, 'validated_2': True, 'status_passed': True, 'ledger_transitions': True, 'evidence_for_approved': True, 'no_new_storage': True}
 - **Result:** PASS
 
 ## 2. B3-E2 预算执行（budget 截断 + 三字段摘要）
@@ -17,7 +17,7 @@
 ## 3. B3-E3 幂等可重放（重放同 batch + 续跑不重复写 + --dry-run 零写入）
 
 - replay batch: {'batch_id': 'B3-B3C-1-R1-783d03b7-7', 'queue_ids': ['DR-783d03b7-7-000', 'DR-783d03b7-7-001']}
-- rows: {'before_full': 5, 'full': 11, 'after_resume': 11}
+- rows: {'before_full': 5, 'full': 21, 'after_resume': 21}
 - cli_rc: 0
 - checks: {'replay_same_batch': True, 'resume_no_duplicate_writes': True, 'dry_run_simulation_zero_write': True, 'cli_dry_run_zero_write': True}
 - **Result:** PASS

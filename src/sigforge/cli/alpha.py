@@ -1227,6 +1227,86 @@ def cmd_alpha_outcome_query(args: argparse.Namespace) -> int:
         print(f"{args.by}={args.value}: {json.dumps(result, ensure_ascii=False)}")
     return 0
 
+def cmd_alpha_claim_assess(args: argparse.Namespace) -> int:
+    """ADR-0514 claim gate: read-only Alpha Validity audit for one hypothesis.
+
+    Zero-write to any Ledger / Registry / lifecycle. Claim submissions may be
+    recorded as claim-plane artifacts with --record-submission; --dry-run
+    produces a verdict with no artifact writes at all.
+    """
+    from sigforge.layer7_evolution.alpha.claim_evidence import ClaimSubmission
+    from sigforge.layer7_evolution.alpha.claim_policy import ClaimPolicy
+    from sigforge.layer7_evolution.alpha.claim_verdict import (
+        evaluate_claim,
+        verdict_markdown,
+        write_report,
+    )
+    from sigforge.layer7_evolution.ledger import EvaluationLedger
+
+    try:
+        submission = ClaimSubmission(
+            hypothesis_id=args.hypothesis,
+            claim_type=args.claim_type,
+            data_cutoff=args.data_cutoff,
+            window_end=args.window_end,
+            universe_version=args.universe_version,
+            fingerprint=args.fingerprint,
+            panel_db=args.panel_db,
+            label_version=args.label_version,
+            label_coverage=args.label_coverage,
+            label_source=args.label_source,
+            cycle_db=args.cycle_db,
+            seed=args.seed,
+        )
+    except ValueError as exc:
+        print(f"error: {exc}")
+        return 1
+
+    eval_db = _eval_db_path(args)
+    lifecycle_db, _ = _paths(args.data_dir)
+    submissions_dir = args.submissions_dir or str(Path(_DEFAULT_DATA_DIR) / "claim_submissions")
+    record = args.record_submission or (not args.dry_run)
+    try:
+        evaluation = EvaluationLedger(eval_db)
+        verdict = evaluate_claim(
+            submission,
+            evaluation,
+            policy=ClaimPolicy(),
+            expected_direction=args.direction,
+            falsifiable_ic_range=args.ic_range,
+            effective_regime=args.regime,
+            lifecycle_db=lifecycle_db,
+            submissions_dir=submissions_dir,
+            record=record,
+        )
+    except Exception as exc:
+        print(f"error: claim evaluation failed: {exc}")
+        return 1
+
+    report_paths = None
+    if args.out_dir and not args.dry_run:
+        try:
+            report_paths = write_report(verdict, args.out_dir)
+        except OSError as exc:
+            print(f"error: cannot write report: {exc}")
+            return 1
+    if args.json:
+        print(json.dumps(verdict.to_dict(), ensure_ascii=False, indent=2))
+    elif args.md:
+        print(verdict_markdown(verdict))
+    else:
+        print(
+            f"claim {verdict.hypothesis_id}: status={verdict.status} "
+            f"reason={verdict.reason} evidence={verdict.evidence_count} "
+            f"complete_windows={verdict.complete_windows}"
+        )
+        if verdict.detail:
+            print(f"  detail: {verdict.detail}")
+        if report_paths:
+            print(f"  report: {report_paths[0]}")
+    return 0
+
+
 def register_parsers(sub: argparse._SubParsersAction) -> None:
     alpha = sub.add_parser("alpha", help="A2 Alpha research: draft pipeline / memory")
     alpha_sub = alpha.add_subparsers(dest="alpha_command", required=True)
@@ -1463,6 +1543,59 @@ def register_parsers(sub: argparse._SubParsersAction) -> None:
     outcome_query.add_argument("--eval-db", default=None)
     outcome_query.add_argument("--json", action="store_true")
 
+    claim = alpha_sub.add_parser(
+        "claim", help="ADR-0514 claim gate: read-only Alpha Validity audit"
+    )
+    claim_sub = claim.add_subparsers(dest="alpha_claim_command", required=True)
+    claim_assess = claim_sub.add_parser(
+        "assess", help="Evaluate one hypothesis claim (zero-write)"
+    )
+    claim_assess.add_argument("--hypothesis", required=True)
+    claim_assess.add_argument(
+        "--type", dest="claim_type", required=True,
+        choices=["all", "per_regime", "cross_regime", "falsified"],
+    )
+    claim_assess.add_argument(
+        "--direction", dest="direction", required=True,
+        choices=["long", "short", "neutral"],
+    )
+    claim_assess.add_argument(
+        "--ic-range", dest="ic_range", type=_parse_ic_range, metavar="LO,HI",
+        required=True,
+    )
+    claim_assess.add_argument(
+        "--regime", default="all",
+        choices=["trending", "ranging", "high_volatility", "event_risk", "all"],
+    )
+    claim_assess.add_argument("--data-dir", dest="data_dir", default=None)
+    claim_assess.add_argument("--eval-db", dest="eval_db", default=None)
+    claim_assess.add_argument("--panel-db", dest="panel_db", required=True)
+    claim_assess.add_argument("--universe", dest="universe_version", default="binance_spot_v1")
+    claim_assess.add_argument("--fingerprint", default="")
+    claim_assess.add_argument(
+        "--data-cutoff", dest="data_cutoff", required=True,
+        help="ISO date (research freeze boundary)",
+    )
+    claim_assess.add_argument("--window-end", dest="window_end", required=True, help="ISO date")
+    claim_assess.add_argument("--label-version", dest="label_version", default="")
+    claim_assess.add_argument("--label-coverage", dest="label_coverage", type=float, default=None)
+    claim_assess.add_argument("--label-source", dest="label_source", default="")
+    claim_assess.add_argument(
+        "--cycle-db", dest="cycle_db", default="",
+        help="CycleLedger db path (alpha_cycle.db) for PERSIST-3 real cycle boundaries",
+    )
+    claim_assess.add_argument("--seed", type=int, default=0)
+    claim_assess.add_argument("--submissions-dir", dest="submissions_dir", default=None)
+    claim_assess.add_argument("--record-submission", action="store_true")
+    claim_assess.add_argument("--out-dir", dest="out_dir", default=None)
+    claim_assess.add_argument("--json", action="store_true")
+    claim_assess.add_argument("--md", action="store_true")
+    claim_assess.add_argument(
+        "--dry-run", action="store_true",
+        help="compute the verdict with zero artifact writes",
+    )
+
+
 def dispatch(command: str, args: argparse.Namespace) -> int | None:
     if command != "alpha":
         return None
@@ -1519,5 +1652,9 @@ def dispatch(command: str, args: argparse.Namespace) -> int | None:
             return cmd_alpha_outcome_rollback(args)
         if ocmd == "query":
             return cmd_alpha_outcome_query(args)
+        return 1
+    if cmd == "claim":
+        if args.alpha_claim_command == "assess":
+            return cmd_alpha_claim_assess(args)
         return 1
     return 1
