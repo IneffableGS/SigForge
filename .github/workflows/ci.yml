@@ -25,7 +25,7 @@ jobs:
         run: pytest -q --ignore=tests/test_tsfm_kronos_inference.py
 
   # Live MVP CI hard-gate: T0 + T1 + T3 only.
-  # Exit suite (T2+T4+T5+T6) stays out of this job — see Live_MVP_WP_Checklist.md.
+  # Exit suite (T2+T4+T5+T6) stays out of this job -> see Live_MVP_WP_Checklist.md.
   live-mvp-hard-gate:
     runs-on: ubuntu-latest
     steps:
