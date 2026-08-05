@@ -405,6 +405,9 @@ def test_ndjson_log_append_per_run(mod, tmp_path, monkeypatch):
     assert _run(mod, tmp_path, universe_file=u_file) == 2
     lines = _log_path(tmp_path).read_text(encoding="utf-8").strip().splitlines()
     assert len(lines) == 2
+    parsed = [json.loads(line) for line in lines]
+    assert [p["exit_code"] for p in parsed] == [0, 2]
+    assert all(p["run_timestamp"] for p in parsed)
 
 
 def test_heartbeat_schema_fields_present(mod, tmp_path, monkeypatch):
@@ -455,6 +458,3 @@ def test_exit_code_constants(mod):
     assert mod.EXIT_OK == 0
     assert mod.EXIT_RETRYABLE == 2
     assert mod.EXIT_GUARD == 3
-    parsed = [json.loads(line) for line in lines]
-    assert [p["exit_code"] for p in parsed] == [0, 2]
-    assert all(p["run_timestamp"] for p in parsed)

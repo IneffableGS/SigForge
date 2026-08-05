@@ -28,6 +28,7 @@ import argparse
 import hashlib
 import json
 import sqlite3
+import uuid
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -91,6 +92,26 @@ PHASE10_FILES = (
 CANONICAL_MTIME_NAMES = ("alpha_lifecycle.db", "sigforge_evaluation.db")
 CYCLE_DB_NAME = "alpha_cycle.db"
 
+EXIT_OK = 0
+EXIT_RETRYABLE = 2
+EXIT_GUARD = 3
+
+ALLOWED_WRITE_NAMES = (
+    OHLCV_DB_NAME,
+    PANEL_DB_NAME,
+    STATUS_NAME,
+    LOG_NAME,
+)
+CANONICAL_DENIED_NAMES = (
+    CYCLE_DB_NAME,
+    "alpha_lifecycle.db",
+    "sigforge_evaluation.db",
+)
+
+
+class Phase13GuardError(RuntimeError):
+    """Raised when a write path violates the phase13 boundary."""
+
 
 def _parse_dt(value: str) -> datetime:
     return datetime.fromisoformat(value.replace("Z", "+00:00"))
@@ -136,6 +157,37 @@ def compute_readiness(
         "independent_windows_available": len(post) // window_days,
         "readiness": classify_readiness(len(post)),
     }
+
+
+def remaining_bars(post_approval_ts_count: int) -> tuple[int, int, int]:
+    c1 = max(0, REQUIRED_WINDOW_DAYS - post_approval_ts_count)
+    c2 = max(0, REQUIRED_WINDOW_DAYS * 2 - post_approval_ts_count)
+    c3 = max(0, REQUIRED_WINDOW_DAYS * 3 - post_approval_ts_count)
+    return c1, c2, c3
+
+
+def assert_write_allowed(path: Path, allowed: set[Path], denied: set[Path]) -> None:
+    resolved = path.resolve()
+    if resolved in {d.resolve() for d in denied}:
+        raise Phase13GuardError(f"denied write path: {path}")
+    if resolved not in {a.resolve() for a in allowed}:
+        raise Phase13GuardError(f"write path not allowed: {path}")
+
+
+def startup_guard(data_dir: Path, phase10_root: Path, status_out: Path, log_out: Path) -> list[str]:
+    problems: list[str] = []
+    allowed = {data_dir / name for name in ALLOWED_WRITE_NAMES}
+    denied = {data_dir / name for name in CANONICAL_DENIED_NAMES}
+    for rel, _expected in PHASE10_FILES:
+        denied.add(phase10_root / rel)
+    denied.add(data_dir / "claim_submissions")
+    overlap = allowed & denied
+    if overlap:
+        problems.append(f"allow_deny_overlap:{sorted(str(p) for p in overlap)}")
+    for p in (status_out, log_out):
+        if p.parent != data_dir and data_dir not in p.parents:
+            problems.append(f"artifact_outside_data_dir:{p}")
+    return problems
 
 
 def check_integrity(
@@ -273,13 +325,19 @@ def _fail(
     approval_ts: str,
     code: int,
     message: str,
+    *,
+    run_id: str,
+    stage: str,
 ) -> int:
     append_ndjson(
         log_out,
         {
+            "schema_version": 1,
+            "run_id": run_id,
             "run_timestamp": run_ts,
             "approval_timestamp": approval_ts,
             "exit_code": code,
+            "stage": stage,
             "error": message,
         },
     )
@@ -303,9 +361,25 @@ def main(argv: list[str] | None = None) -> int:
     approval_ts = args.approval_timestamp or APPROVAL_TIMESTAMP
 
     run_ts = datetime.now(timezone.utc).isoformat()
+    run_id = str(uuid.uuid4())
     universe = json.loads(universe_file.read_text(encoding="utf-8"))
     ohlcv_db = data_dir / OHLCV_DB_NAME
     panel_db = data_dir / PANEL_DB_NAME
+
+    guard_problems = startup_guard(data_dir, phase10_root, status_out, log_out)
+    if guard_problems:
+        return _fail(
+            log_out, run_ts, approval_ts, EXIT_GUARD,
+            f"startup guard: {guard_problems}",
+            run_id=run_id, stage="startup_guard",
+        )
+    allowed = {data_dir / name for name in ALLOWED_WRITE_NAMES}
+    denied = {data_dir / name for name in CANONICAL_DENIED_NAMES}
+    for rel, _expected in PHASE10_FILES:
+        denied.add(phase10_root / rel)
+    denied.add(data_dir / "claim_submissions")
+    assert_write_allowed(ohlcv_db, allowed, denied)
+    assert_write_allowed(panel_db, allowed, denied)
 
     # Read-only pre-snapshot of canonical state.
     mtime_before = _snapshot_mtimes(data_dir)
@@ -322,7 +396,10 @@ def main(argv: list[str] | None = None) -> int:
             target_bars=args.target_bars,
         )
     except Exception as exc:  # network/API failure: retryable, panel untouched
-        return _fail(log_out, run_ts, approval_ts, 2, f"backfill failed: {exc}")
+        return _fail(
+            log_out, run_ts, approval_ts, EXIT_RETRYABLE,
+            f"backfill failed: {exc}", run_id=run_id, stage="backfill",
+        )
 
     # 2) Factor panel rebuild (idempotent full rebuild from the raw store).
     try:
@@ -330,7 +407,10 @@ def main(argv: list[str] | None = None) -> int:
             store, FactorPanelStore(panel_db), universe=universe
         )
     except Exception as exc:
-        return _fail(log_out, run_ts, approval_ts, 3, f"panel rebuild failed: {exc}")
+        return _fail(
+            log_out, run_ts, approval_ts, EXIT_GUARD,
+            f"panel rebuild failed: {exc}", run_id=run_id, stage="panel",
+        )
 
     # 3) Readiness (read-only).
     con = sqlite3.connect(f"file:{panel_db}?mode=ro", uri=True)
@@ -340,13 +420,29 @@ def main(argv: list[str] | None = None) -> int:
     )]
     con.close()
     readiness = compute_readiness(distinct_ts, approval_ts)
+    c1, c2, c3 = remaining_bars(readiness["post_approval_ts_count"])
+    dup_keys = store.duplicate_keys()
+    con2 = sqlite3.connect(f"file:{panel_db}?mode=ro", uri=True)
+    con2.execute("PRAGMA query_only=ON")
+    try:
+        factor_dup = con2.execute(
+            "SELECT COUNT(*) - COUNT(DISTINCT ts || '|' || exchange || '|' || "
+            "symbol || '|' || factor_id) FROM factor_values"
+        ).fetchone()[0]
+        ts_rows = [r[0] for r in con2.execute("SELECT DISTINCT ts FROM factor_values ORDER BY ts")]
+        parsed = [_parse_dt(t) for t in ts_rows]
+        monotonic_ok = all(parsed[i] < parsed[i + 1] for i in range(len(parsed) - 1))
+    finally:
+        con2.close()
 
     # 4) Integrity audit (never auto-fixes).
     closed_cutoff = backfill_summary["requested_until_iso"]
     ok_int, violations = check_integrity(store, panel_db, closed_cutoff, universe)
     if not ok_int:
         return _fail(
-            log_out, run_ts, approval_ts, 3, f"integrity violations: {violations}"
+            log_out, run_ts, approval_ts, EXIT_GUARD,
+            f"integrity violations: {violations}",
+            run_id=run_id, stage="integrity",
         )
 
     # 5) Canonical protection (read-only guard).
@@ -362,12 +458,20 @@ def main(argv: list[str] | None = None) -> int:
     )
     if not ok_can:
         return _fail(
-            log_out, run_ts, approval_ts, 3, f"canonical guard: {guard_details}"
+            log_out, run_ts, approval_ts, EXIT_GUARD,
+            f"canonical guard: {guard_details}",
+            run_id=run_id, stage="canonical",
         )
 
     # 6) Success artifact (only after every guard passed).
+    files_touched = [str(ohlcv_db), str(panel_db), str(status_out), str(log_out)]
+    for f in files_touched:
+        assert_write_allowed(Path(f), allowed, denied)
     status = {
+        "schema_version": 1,
+        "run_id": run_id,
         "run_timestamp": run_ts,
+        "stage": "complete",
         "approval_timestamp": approval_ts,
         "latest_closed_bar": readiness["latest_closed_bar"],
         "total_distinct_ts": readiness["total_distinct_ts"],
@@ -377,6 +481,26 @@ def main(argv: list[str] | None = None) -> int:
         "required_total_post_approval_ts": readiness["required_total_post_approval_ts"],
         "independent_windows_available": readiness["independent_windows_available"],
         "readiness": readiness["readiness"],
+        "C1_remaining": c1,
+        "C2_remaining": c2,
+        "C3_remaining": c3,
+        "backfill_result": {
+            "ok": True,
+            "rows_fetched": backfill_summary.get("rows_fetched"),
+            "rows_written": backfill_summary.get("rows_written"),
+            "skipped_incomplete": backfill_summary.get("rows_skipped_incomplete"),
+        },
+        "panel_result": {
+            "ok": True,
+            "symbols_with_data": panel_summary.get("symbols_with_data"),
+            "symbols_total": panel_summary.get("symbols_total"),
+            "total_factor_ts": panel_summary.get("total_factor_ts"),
+        },
+        "duplicate_keys": dup_keys + factor_dup,
+        "monotonicity_status": "OK" if monotonic_ok else "VIOLATION",
+        "pit_violation_count": len(panel_summary.get("pit_violations", [])),
+        "universe_fingerprint": backfill_summary.get("fingerprint", ""),
+        "coverage": f"{panel_summary.get('symbols_with_data')}/{panel_summary.get('symbols_total')}",
         "backfill_summary": backfill_summary,
         "panel_summary": panel_summary,
         "pit_violations": list(panel_summary.get("pit_violations", [])),
@@ -384,8 +508,8 @@ def main(argv: list[str] | None = None) -> int:
         "canonical_touched": False,
         "cycle_db_exists_before": guard_details["cycle_db_exists_before"],
         "cycle_db_exists_after": guard_details["cycle_db_exists_after"],
-        "files_touched": [str(ohlcv_db), str(panel_db), str(status_out), str(log_out)],
-        "exit_code": 0,
+        "files_touched": files_touched,
+        "exit_code": EXIT_OK,
     }
     write_status(status_out, status)
     append_ndjson(log_out, status)
