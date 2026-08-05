@@ -387,21 +387,30 @@ def main() -> int:
     with TempDir("p11_gate_terminal_") as tmp_dir:
         cycle_db = _three_cycle_db(tmp_dir)
         life = LifecycleLedger(tmp_dir / "life.db")
-        reg = HypothesisRegistry([], ledger=life)
-        reg.register(
-            AlphaHypothesis(
+        from sigforge.layer7_evolution.alpha.lifecycle import (
+            HypothesisTransitionEvent,
+            TransitionReason,
+        )
+
+        life.append(
+            HypothesisTransitionEvent(
                 hypothesis_id="H-TERM",
-                name="t",
-                source="ret_4h",
-                expected_direction="long",
-                effective_regime="all",
-                falsifiable_ic_range=(-0.02, 0.02),
-                invalidation_condition="x",
+                from_status="",
+                to_status="backlog",
+                reason=TransitionReason(primary="", evidence="initial registration"),
+                timestamp="2025-12-01T00:00:00+00:00",
             )
         )
-        reg.update_status(
-            "H-TERM", "killed", reason_primary="IC_BELOW_RANGE",
-            evidence="gate verdict=killed",
+        life.append(
+            HypothesisTransitionEvent(
+                hypothesis_id="H-TERM",
+                from_status="backlog",
+                to_status="killed",
+                reason=TransitionReason(
+                    primary="IC_BELOW_RANGE", evidence="gate verdict=killed"
+                ),
+                timestamp="2026-01-15T00:00:00+00:00",
+            )
         )
         life.close()
         eval_ledger = EvaluationLedger(tmp_dir / "eval.db")
@@ -459,16 +468,18 @@ def main() -> int:
     with TempDir("p11_gate_freeze_") as tmp_dir:
         cycle_db = _three_cycle_db(tmp_dir)
         life = LifecycleLedger(tmp_dir / "life.db")
-        reg = HypothesisRegistry([], ledger=life)
-        reg.register(
-            AlphaHypothesis(
+        from sigforge.layer7_evolution.alpha.lifecycle import (
+            HypothesisTransitionEvent,
+            TransitionReason,
+        )
+
+        life.append(
+            HypothesisTransitionEvent(
                 hypothesis_id="H-FREEZE",
-                name="t",
-                source="ret_4h",
-                expected_direction="long",
-                effective_regime="all",
-                falsifiable_ic_range=(-0.02, 0.02),
-                invalidation_condition="x",
+                from_status="",
+                to_status="backlog",
+                reason=TransitionReason(primary="", evidence="initial registration"),
+                timestamp="2025-12-01T00:00:00+00:00",
             )
         )
         life.close()

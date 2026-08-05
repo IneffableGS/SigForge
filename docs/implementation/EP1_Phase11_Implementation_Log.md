@@ -72,3 +72,15 @@ I1 `ClaimPolicy` v1 · I2 claim 证据读取 + REAL-PROV + HG-1 label provenance
 - **`claim_verdict`**：接入 `resolve_cycle_boundaries` + `partition_by_boundaries`；`ClaimVerdict.cycles`（boundary provenance：cycle_id/start/end/source/event_id/timestamp）；`CLAIMED` 必须真实 cycle provenance（无 provenance → `NOT_CLAIMED(missing_cycle_provenance)`；<3 → `INSUFFICIENT(insufficient_oos_cycles)`）。
 - **`claim_evidence` / `cli/alpha.py`**：`ClaimSubmission.cycle_db` + `--cycle-db`（默认空 → terminal fallback）。
 - **验证**：claim 定向测试 **78 passed**（新增 cycle_boundary 17 + partition 3）；退出门 **16/16 PASS**（HG-4 dry-run 保持 `INSUFFICIENT(insufficient_oos_cycles)`）；EP1 production wiring PASS；Phase 10 不可变（3 rows / measured / 210 / all / killed / falsified，SHA256 MATCH）；禁触模块零 diff；`is_oos` 0 命中；ZERO-WRITE 通过。
+
+## Phase 12 Claim Correctness Guards（2026-08-05）
+
+- **`src/sigforge/layer7_evolution/alpha/claim_guards.py`（新增，pure/read-only/deterministic）**：
+  - `selection_timestamp(lifecycle_events)`：canonical creation event（events[0].timestamp）；
+  - `selection_before_cutoff(lifecycle_events, data_cutoff)`：≤ cutoff pass；`> cutoff` → `selection_after_cutoff`；无 events → `missing_selection_provenance`；
+  - `derive_measurement_window(panel_ts, run_ts, window_days)`：run 时刻 panel 中 ≤ run_ts 的最近 `window_days` 个 distinct ts（与 `list_timestamps` DESC-limit 语义一致）；
+  - `cross_cycle_windows_independent(windows_by_cycle)`：跨 cycle 窗口两两不相交（同 cycle 多 run 不参与）。
+- **`claim_evidence.py`**：`ClaimSubmission.window_days=210`；`read_panel_timestamps_readonly`（URI mode=ro + query_only，ZERO-WRITE）。
+- **`claim_verdict.py` 接线顺序（冻结）**：cycle resolution → **selection-before-cutoff** → **measurement-window independence** → terminal guard → 既有统计 gates。Phase 10 dry-run 因 cycle sufficiency 先行而保持 `INSUFFICIENT(insufficient_oos_cycles)`。
+- **失败语义**：`selection_after_cutoff` / `missing_selection_provenance` / `overlapping_measurement_windows`（均 `NOT_CLAIMED`）；malformed/不可推导窗口 → `cycle_mapping_failed`（conservative）。
+- **验证**：Phase 12 定向 **21 passed**；claim 全量 **108 passed**；全量 pytest **2472 passed**（唯一失败为 `test_ccxt_registry` 网络快照瞬时抖动，独立运行 PASS，CI PASS）；Phase 10 不可变（SHA256 MATCH）；ZERO-WRITE 静态/对抗复验通过；禁触模块零 diff。

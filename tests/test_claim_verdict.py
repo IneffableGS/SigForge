@@ -133,7 +133,7 @@ def make_panel(db_path: Path, *, symbols: tuple[str, ...] = PANEL_SYMBOLS) -> No
             """
         )
         start = datetime(2026, 1, 1, tzinfo=timezone.utc)
-        for i in range(220):
+        for i in range(700):
             ts = (start + timedelta(hours=i * 4)).isoformat()
             for symbol in symbols:
                 conn.execute(
@@ -331,26 +331,34 @@ def test_clamed_with_three_complete_windows(tmp_path) -> None:
 
 
 def _seed_lifecycle(tmp_path, *, hypothesis_id: str = "H-T", terminal_reason: str | None = None) -> str:
-    """Register H-T in a lifecycle db; optionally kill it with a terminal reason."""
+    """Register H-T (creation <= Phase 12 data_cutoff); optionally kill it."""
     db = tmp_path / "life.db"
     ledger = LifecycleLedger(db)
-    hypothesis = AlphaHypothesis(
-        hypothesis_id=hypothesis_id,
-        name="t",
-        source="ret_4h",
-        expected_direction="long",
-        effective_regime="all",
-        falsifiable_ic_range=(-0.02, 0.02),
-        invalidation_condition="x",
+    from sigforge.layer7_evolution.alpha.lifecycle import (
+        HypothesisTransitionEvent,
+        TransitionReason,
     )
-    from sigforge.layer7_evolution.alpha.hypothesis_registry import HypothesisRegistry
 
-    registry = HypothesisRegistry([], ledger=ledger)
-    registry.register(hypothesis)
+    ledger.append(
+        HypothesisTransitionEvent(
+            hypothesis_id=hypothesis_id,
+            from_status="",
+            to_status="backlog",
+            reason=TransitionReason(primary="", evidence="initial registration"),
+            timestamp="2025-12-01T00:00:00+00:00",
+        )
+    )
     if terminal_reason is not None:
-        registry.update_status(
-            hypothesis_id, "killed", reason_primary=terminal_reason,
-            evidence="gate verdict=killed",
+        ledger.append(
+            HypothesisTransitionEvent(
+                hypothesis_id=hypothesis_id,
+                from_status="backlog",
+                to_status="killed",
+                reason=TransitionReason(
+                    primary=terminal_reason, evidence="gate verdict=killed"
+                ),
+                timestamp="2026-01-15T00:00:00+00:00",
+            )
         )
     ledger.close()
     return str(db)
@@ -463,16 +471,16 @@ def test_duplicate_runs_in_window_not_clamed(tmp_path) -> None:
     ledger = EvaluationLedger(tmp_path / "eval.db")
     ics = [0.05 + 0.001 * math.sin(i) for i in range(210)]
     # Two runs in window 1 + one run in each of windows 2 and 3.
-    for ts in (
+    for index, ts in enumerate((
         "2026-01-02T00:00:00+00:00",
-        "2026-01-02T06:00:00+00:00",
+        "2026-01-02T00:00:00+00:00",
         "2026-02-06T00:00:00+00:00",
         "2026-03-13T00:00:00+00:00",
-    ):
+    )):
         record_validation_evidence(
             ledger,
             make_evidence("H-T", ts, ics),
-            trace_id=f"t-{ts.replace(':', '')[:14]}",
+            trace_id=f"t-{ts.replace(':', '')[:14]}-{index}",
             regime="all",
         )
     lifecycle_db = _seed_lifecycle(tmp_path)
