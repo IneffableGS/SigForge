@@ -1,0 +1,15 @@
+# Risk limits for the sigforge execution layer (spot + contracts).
+max_position_pct: 0.08
+max_risk_per_trade_pct: 0.015
+max_daily_loss_pct: 0.03
+max_drawdown_pct: 0.10
+max_open_positions: 3
+approval_timeout_sec: 90
+price_drift_pct: 0.005
+# Contract/leverage limits
+max_leverage: 3
+liquidation_buffer_pct: 0.2
+# Phase 3D — absolute notional hard cap (account-level HALT if exceeded)
+max_notional_hard_cap_usdt: 5000
+# Phase 3F ? Protector protective-stop escalation threshold (consecutive misses before HALT)
+protector_escalate_after_misses: 3

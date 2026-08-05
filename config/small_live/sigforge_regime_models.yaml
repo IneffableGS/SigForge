@@ -1,0 +1,29 @@
+trending:
+  - heuristic
+  - structural
+  - ml-direction
+  - kronos-small
+
+ranging:
+  - heuristic
+  - structural
+  - ml-direction
+  - macro-timesfm
+
+high_volatility:
+  - heuristic
+  - ml-direction
+  - macro-timesfm
+
+event_risk:
+  - heuristic
+  - structural
+  - ml-direction
+  - macro-timesfm
+  - kronos-small
+
+default:
+  - heuristic
+  - structural
+  - ml-direction
+  - macro-timesfm
