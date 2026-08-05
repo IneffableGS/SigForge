@@ -405,6 +405,56 @@ def test_ndjson_log_append_per_run(mod, tmp_path, monkeypatch):
     assert _run(mod, tmp_path, universe_file=u_file) == 2
     lines = _log_path(tmp_path).read_text(encoding="utf-8").strip().splitlines()
     assert len(lines) == 2
+
+
+def test_heartbeat_schema_fields_present(mod, tmp_path, monkeypatch):
+    u_file, _ = _write_universe(tmp_path)
+    _patch_sources(monkeypatch)
+    assert _run(mod, tmp_path, universe_file=u_file) == 0
+    status = json.loads(_status_path(tmp_path).read_text(encoding="utf-8"))
+    assert status["schema_version"] == 1
+    assert len(status["run_id"]) == 36
+    assert status["stage"] == "complete"
+    assert status["exit_code"] == 0
+    assert status["C1_remaining"] == 210
+    assert status["C2_remaining"] == 420
+    assert status["C3_remaining"] == 630
+    assert "duplicate_keys" in status
+    assert status["monotonicity_status"] == "OK"
+    assert "pit_violation_count" in status
+    assert "universe_fingerprint" in status
+    assert status["coverage"]
+    assert status["canonical_touched"] is False
+    assert set(status["files_touched"]) == {
+        str(tmp_path / "ohlcv_history_phase13.db"),
+        str(tmp_path / "factor_panel_phase13.db"),
+        str(_status_path(tmp_path)),
+        str(_log_path(tmp_path)),
+    }
+
+
+def test_failure_record_has_run_id_and_stage(mod, tmp_path, monkeypatch):
+    u_file, _ = _write_universe(tmp_path)
+    _patch_sources(monkeypatch, raise_once=True)
+    assert _run(mod, tmp_path, universe_file=u_file) == 2
+    rec = json.loads(_log_path(tmp_path).read_text(encoding="utf-8").strip().splitlines()[-1])
+    assert rec["exit_code"] == 2
+    assert rec["stage"] == "backfill"
+    assert len(rec["run_id"]) == 36
+
+
+def test_remaining_bars_boundaries(mod):
+    assert mod.remaining_bars(0) == (210, 420, 630)
+    assert mod.remaining_bars(210) == (0, 210, 420)
+    assert mod.remaining_bars(420) == (0, 0, 210)
+    assert mod.remaining_bars(630) == (0, 0, 0)
+    assert mod.remaining_bars(700) == (0, 0, 0)
+
+
+def test_exit_code_constants(mod):
+    assert mod.EXIT_OK == 0
+    assert mod.EXIT_RETRYABLE == 2
+    assert mod.EXIT_GUARD == 3
     parsed = [json.loads(line) for line in lines]
     assert [p["exit_code"] for p in parsed] == [0, 2]
     assert all(p["run_timestamp"] for p in parsed)
