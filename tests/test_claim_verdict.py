@@ -157,9 +157,41 @@ def local_submission(tmp_path, **overrides) -> ClaimSubmission:
         fingerprint=FINGERPRINT,
         panel_db=str(panel),
         universe_dir=str(universe_dir),
+        cycle_db="",
     )
     kwargs.update(overrides)
     return ClaimSubmission(**kwargs)
+
+
+def make_cycle_db(tmp_path, *, name: str = "alpha_cycle.db") -> str:
+    """Three ADVANCED cycles covering (2026-01-02 .. 2026-04-01)."""
+    from sigforge.layer7_evolution.alpha.cycle_ledger import (
+        CYCLE_STATUS_ADVANCED,
+        CycleEvent,
+        CycleLedger,
+    )
+
+    path = tmp_path / name
+    if path.exists():
+        path.unlink()
+    ledger = CycleLedger(path)
+    events = [
+        ("B3C-1", None, "2026-02-01"),
+        ("B3C-2", "2026-02-01", "2026-03-01"),
+        ("B3C-3", "2026-03-01", "2026-04-01"),
+    ]
+    for index, (cycle_id, cycle_start, boundary) in enumerate(events, start=1):
+        ledger.append(
+            CycleEvent(
+                cycle_id=cycle_id,
+                status=CYCLE_STATUS_ADVANCED,
+                cycle_start=cycle_start,
+                boundary=boundary,
+                advanced_at=f"2026-01-01T00:{index:02d}:00+00:00",
+            )
+        )
+    ledger.close()
+    return str(tmp_path / name)
 
 
 def test_verdict_states() -> None:
@@ -260,6 +292,7 @@ def test_phase10_dry_run_insufficient_oos_cycles() -> None:
         ledger,
         expected_direction="long",
         falsifiable_ic_range=(-0.02, 0.02),
+        lifecycle_db="data/phase10_r1/alpha_lifecycle.db",
     )
     assert verdict.status == "INSUFFICIENT"
     assert verdict.reason == "insufficient_oos_cycles"
@@ -282,7 +315,7 @@ def test_clamed_with_three_complete_windows(tmp_path) -> None:
     lifecycle_db = _seed_lifecycle(tmp_path)
     subs = tmp_path / "subs"
     verdict = evaluate_claim(
-        local_submission(tmp_path),
+        local_submission(tmp_path, cycle_db=make_cycle_db(tmp_path)),
         ledger,
         expected_direction="long",
         falsifiable_ic_range=(-0.02, 0.02),
@@ -343,7 +376,7 @@ def test_killed_terminal_cannot_be_clamed(tmp_path) -> None:
     ledger = _seed_three_positive_runs(tmp_path)
     subs = tmp_path / "subs"
     verdict = evaluate_claim(
-        local_submission(tmp_path),
+        local_submission(tmp_path, cycle_db=make_cycle_db(tmp_path)),
         ledger,
         expected_direction="long",
         falsifiable_ic_range=(-0.02, 0.02),
@@ -359,7 +392,7 @@ def test_decay_terminal_blocks_clamed(tmp_path) -> None:
     lifecycle_db = _seed_lifecycle(tmp_path, terminal_reason="DECAY")
     ledger = _seed_three_positive_runs(tmp_path)
     verdict = evaluate_claim(
-        local_submission(tmp_path),
+        local_submission(tmp_path, cycle_db=make_cycle_db(tmp_path)),
         ledger,
         expected_direction="long",
         falsifiable_ic_range=(-0.02, 0.02),
@@ -386,7 +419,7 @@ def test_terminal_evidence_blocks_clamed(tmp_path) -> None:
             regime="all",
         )
     verdict = evaluate_claim(
-        local_submission(tmp_path),
+        local_submission(tmp_path, cycle_db=make_cycle_db(tmp_path)),
         ledger,
         expected_direction="long",
         falsifiable_ic_range=(-0.02, 0.02),
@@ -401,7 +434,7 @@ def test_clamed_requires_lifecycle_and_submission(tmp_path) -> None:
     ledger = _seed_three_positive_runs(tmp_path)
     lifecycle_db = _seed_lifecycle(tmp_path)
     verdict = evaluate_claim(
-        local_submission(tmp_path),
+        local_submission(tmp_path, cycle_db=make_cycle_db(tmp_path)),
         ledger,
         expected_direction="long",
         falsifiable_ic_range=(-0.02, 0.02),
@@ -413,7 +446,7 @@ def test_clamed_requires_lifecycle_and_submission(tmp_path) -> None:
     assert verdict.reason == "missing_claim_evidence"
 
     without_lifecycle = evaluate_claim(
-        local_submission(tmp_path),
+        local_submission(tmp_path, cycle_db=make_cycle_db(tmp_path)),
         ledger,
         expected_direction="long",
         falsifiable_ic_range=(-0.02, 0.02),
@@ -442,7 +475,7 @@ def test_duplicate_runs_in_window_not_clamed(tmp_path) -> None:
         )
     lifecycle_db = _seed_lifecycle(tmp_path)
     verdict = evaluate_claim(
-        local_submission(tmp_path),
+        local_submission(tmp_path, cycle_db=make_cycle_db(tmp_path)),
         ledger,
         expected_direction="long",
         falsifiable_ic_range=(-0.02, 0.02),

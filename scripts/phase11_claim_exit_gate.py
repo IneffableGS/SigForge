@@ -235,7 +235,11 @@ def main() -> int:
             fingerprint=FINGERPRINT, panel_db=str(PANEL),
         )
         verdict = evaluate_claim(
-            claim, real_ledger, expected_direction="long", falsifiable_ic_range=(-0.02, 0.02)
+            claim,
+            real_ledger,
+            expected_direction="long",
+            falsifiable_ic_range=(-0.02, 0.02),
+            lifecycle_db=str(LIFE_DB),
         )
         dry_runs[hyp] = {"status": verdict.status, "reason": verdict.reason}
     hg4_ok = all(
@@ -354,8 +358,34 @@ def main() -> int:
         HypothesisRegistry,
     )
     from sigforge.layer7_evolution.alpha.lifecycle import LifecycleLedger
+    from sigforge.layer7_evolution.alpha.cycle_ledger import (
+        CYCLE_STATUS_ADVANCED,
+        CycleEvent,
+        CycleLedger,
+    )
+
+    def _three_cycle_db(tmp_dir):
+        ledger = CycleLedger(tmp_dir / "alpha_cycle.db")
+        events = [
+            ("B3C-1", None, "2026-02-01"),
+            ("B3C-2", "2026-02-01", "2026-03-01"),
+            ("B3C-3", "2026-03-01", "2026-04-01"),
+        ]
+        for index, (cycle_id, cycle_start, boundary) in enumerate(events, start=1):
+            ledger.append(
+                CycleEvent(
+                    cycle_id=cycle_id,
+                    status=CYCLE_STATUS_ADVANCED,
+                    cycle_start=cycle_start,
+                    boundary=boundary,
+                    advanced_at=f"2026-01-01T00:{index:02d}:00+00:00",
+                )
+            )
+        ledger.close()
+        return str(tmp_dir / "alpha_cycle.db")
 
     with TempDir("p11_gate_terminal_") as tmp_dir:
+        cycle_db = _three_cycle_db(tmp_dir)
         life = LifecycleLedger(tmp_dir / "life.db")
         reg = HypothesisRegistry([], ledger=life)
         reg.register(
@@ -407,7 +437,7 @@ def main() -> int:
         terminal_claim = ClaimSubmission(
             hypothesis_id="H-TERM", claim_type="all", data_cutoff="2026-01-01",
             window_end="2026-06-01", universe_version=UNIVERSE,
-            fingerprint=FINGERPRINT, panel_db=str(PANEL),
+            fingerprint=FINGERPRINT, panel_db=str(PANEL), cycle_db=cycle_db,
         )
         terminal_verdict = evaluate_claim(
             terminal_claim,
@@ -427,6 +457,7 @@ def main() -> int:
 
     # ---- Assertion 16: P2-2/P2-4 claim evidence + duplicate-run guards ------
     with TempDir("p11_gate_freeze_") as tmp_dir:
+        cycle_db = _three_cycle_db(tmp_dir)
         life = LifecycleLedger(tmp_dir / "life.db")
         reg = HypothesisRegistry([], ledger=life)
         reg.register(
@@ -473,7 +504,7 @@ def main() -> int:
         freeze_claim = ClaimSubmission(
             hypothesis_id="H-FREEZE", claim_type="all", data_cutoff="2026-01-01",
             window_end="2026-06-01", universe_version=UNIVERSE,
-            fingerprint=FINGERPRINT, panel_db=str(PANEL),
+            fingerprint=FINGERPRINT, panel_db=str(PANEL), cycle_db=cycle_db,
         )
         no_submission = evaluate_claim(
             freeze_claim,

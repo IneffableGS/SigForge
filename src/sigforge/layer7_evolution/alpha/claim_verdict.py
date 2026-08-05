@@ -29,9 +29,13 @@ from sigforge.layer7_evolution.alpha.claim_stats import (
     normalize_ics,
     window_claim_stats,
 )
+from sigforge.layer7_evolution.alpha.cycle_boundary import (
+    CycleBoundary,
+    resolve_cycle_boundaries,
+)
 from sigforge.layer7_evolution.alpha.oos_split import (
     check_freeze_conflict,
-    partition_oos,
+    partition_by_boundaries,
     record_submission,
 )
 
@@ -56,6 +60,7 @@ class ClaimVerdict:
     evidence_count: int = 0
     complete_windows: int = 0
     windows: tuple[dict, ...] = ()
+    cycles: tuple[dict, ...] = ()
     submission: dict = field(default_factory=dict)
     generated_at: str = ""
 
@@ -68,6 +73,7 @@ class ClaimVerdict:
             "evidence_count": self.evidence_count,
             "complete_windows": self.complete_windows,
             "windows": list(self.windows),
+            "cycles": list(self.cycles),
             "submission": self.submission,
             "generated_at": self.generated_at,
             "hr_c2": HR_C2_STATEMENT,
@@ -136,8 +142,35 @@ def evaluate_claim(
     evidence = loaded.evidence
     timestamps = [e.timestamp for e in evidence]
     sample_counts = [len(e.ic_series or []) for e in evidence]
-    partition = partition_oos(
-        timestamps, submission, policy=policy, sample_counts=sample_counts
+
+    # PERSIST-3: real cycle identity comes from CycleLedger ADVANCED boundaries
+    # or hypothesis terminal-event fallback — never from 35-day calendar
+    # windows. Missing provenance cannot produce CLAIMED.
+    resolution = resolve_cycle_boundaries(
+        submission.cycle_db or None,
+        lifecycle_db,
+        submission.hypothesis_id,
+        submission.data_cutoff,
+        submission.window_end,
+        timestamps,
+        sample_counts=sample_counts,
+    )
+    cycles_meta = tuple(asdict(boundary) for boundary in resolution.boundaries)
+    if not resolution.ok:
+        if resolution.reason == "missing_cycle_provenance":
+            status, reason = "NOT_CLAIMED", "missing_cycle_provenance"
+        else:
+            status, reason = "INSUFFICIENT", resolution.reason
+        return ClaimVerdict(
+            **base,
+            status=status,
+            reason=reason,
+            detail=resolution.detail,
+            evidence_count=len(evidence),
+            cycles=cycles_meta,
+        )
+    partition = partition_by_boundaries(
+        timestamps, resolution.boundaries, sample_counts=sample_counts
     )
     if isinstance(partition, ClaimInsufficiency):
         return ClaimVerdict(
@@ -146,6 +179,7 @@ def evaluate_claim(
             reason=partition.reason,
             detail=partition.detail,
             evidence_count=len(evidence),
+            cycles=cycles_meta,
         )
 
     # P1-1 terminal guard: a killed / DECAY / IC_BELOW_RANGE hypothesis can
@@ -160,6 +194,7 @@ def evaluate_claim(
             reason="terminal_hypothesis",
             detail=terminal,
             evidence_count=len(evidence),
+            cycles=cycles_meta,
         )
     if any(e.verdict_status == "killed" for e in evidence):
         return ClaimVerdict(
@@ -168,28 +203,27 @@ def evaluate_claim(
             reason="terminal_evidence",
             detail="claim evidence contains killed verdict rows",
             evidence_count=len(evidence),
+            cycles=cycles_meta,
         )
 
     window_summaries: list[dict] = []
     all_passed = True
     all_falsified = True
-    for index, window in enumerate(partition.complete):
-        runs = [
-            evidence_row
-            for evidence_row in evidence
-            if window.start <= str(evidence_row.timestamp)[:10] <= window.end
-        ]
+    for index, cycle in enumerate(partition.cycles):
+        runs = [evidence[i] for i in cycle.run_indices]
         if len(runs) > 1:
             return ClaimVerdict(
                 **base,
                 status="NOT_CLAIMED",
                 reason="duplicate_runs_in_window",
                 detail=(
-                    f"window {window.start}..{window.end} has {len(runs)} runs; "
+                    f"cycle {cycle.cycle_id} ({cycle.start}..{cycle.end}) "
+                    f"has {len(runs)} runs; "
                     "one independent measurement per OOS cycle is required"
                 ),
                 evidence_count=len(evidence),
-                complete_windows=len(partition.complete),
+                complete_windows=len(partition.cycles),
+                cycles=cycles_meta,
             )
         series: list[float] = list(runs[0].ic_series or [])
         normalized = normalize_ics(series, expected_direction)
@@ -203,8 +237,9 @@ def evaluate_claim(
         window_summaries.append(
             {
                 "window_index": index,
-                "start": window.start,
-                "end": window.end,
+                "cycle_id": cycle.cycle_id,
+                "start": cycle.start,
+                "end": cycle.end,
                 "sample_n": stats.sample_n,
                 "ic_mean": stats.ic_mean,
                 "ic_ir": stats.ic_ir,
@@ -229,21 +264,22 @@ def evaluate_claim(
         else:
             record_submission(submission, submissions_dir)
             status, reason = "CLAIMED", "and_gates_passed"
-            detail = f"complete windows={len(partition.complete)}"
+            detail = f"complete cycles={len(partition.cycles)}"
     elif all_falsified:
         status, reason = "FALSIFIED", "falsified"
-        detail = f"complete windows={len(partition.complete)}"
+        detail = f"complete cycles={len(partition.cycles)}"
     else:
         status, reason = "NOT_CLAIMED", "gate_failed"
-        detail = f"complete windows={len(partition.complete)}"
+        detail = f"complete cycles={len(partition.cycles)}"
     return ClaimVerdict(
         **base,
         status=status,
         reason=reason,
         detail=detail,
         evidence_count=len(evidence),
-        complete_windows=len(partition.complete),
+        complete_windows=len(partition.cycles),
         windows=tuple(window_summaries),
+        cycles=cycles_meta,
     )
 
 

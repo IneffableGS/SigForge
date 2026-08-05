@@ -55,6 +55,7 @@ class ClaimSubmission:
     label_source: str = ""
     label_db: str = ""
     universe_dir: str = ""
+    cycle_db: str = ""
     seed: int = 0
 
     def __post_init__(self) -> None:

@@ -38,6 +38,7 @@ def _ns(tmp_path, **kwargs) -> argparse.Namespace:
         label_version="",
         label_coverage=None,
         label_source="",
+        cycle_db="",
         seed=0,
         submissions_dir=str(tmp_path / "subs"),
         record_submission=True,
@@ -71,11 +72,14 @@ def test_parser_smoke_claim_assess() -> None:
             "2026-08-05",
             "--panel-db",
             REAL_PANEL,
+            "--cycle-db",
+            "data/alpha_cycle.db",
         ]
     )
     assert args.alpha_command == "claim"
     assert args.alpha_claim_command == "assess"
     assert args.claim_type == "all"
+    assert args.cycle_db == "data/alpha_cycle.db"
 
 
 @pytest.mark.skipif(

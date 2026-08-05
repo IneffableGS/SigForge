@@ -1255,6 +1255,7 @@ def cmd_alpha_claim_assess(args: argparse.Namespace) -> int:
             label_version=args.label_version,
             label_coverage=args.label_coverage,
             label_source=args.label_source,
+            cycle_db=args.cycle_db,
             seed=args.seed,
         )
     except ValueError as exc:
@@ -1579,6 +1580,10 @@ def register_parsers(sub: argparse._SubParsersAction) -> None:
     claim_assess.add_argument("--label-version", dest="label_version", default="")
     claim_assess.add_argument("--label-coverage", dest="label_coverage", type=float, default=None)
     claim_assess.add_argument("--label-source", dest="label_source", default="")
+    claim_assess.add_argument(
+        "--cycle-db", dest="cycle_db", default="",
+        help="CycleLedger db path (alpha_cycle.db) for PERSIST-3 real cycle boundaries",
+    )
     claim_assess.add_argument("--seed", type=int, default=0)
     claim_assess.add_argument("--submissions-dir", dest="submissions_dir", default=None)
     claim_assess.add_argument("--record-submission", action="store_true")
