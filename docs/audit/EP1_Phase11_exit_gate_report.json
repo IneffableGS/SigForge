@@ -1,6 +1,6 @@
 {
   "gate": "EP1 Phase 11 Claim Gate",
-  "run_at": "2026-08-04T23:46:47.285475+00:00",
+  "run_at": "2026-08-05T00:14:10.627279+00:00",
   "branch": "codex/ep1-phase11-claim-gate",
   "passed": true,
   "assertions": [
@@ -92,7 +92,7 @@
     {
       "name": "claim_tests",
       "ok": true,
-      "detail": "58 passed in 16.22s"
+      "detail": "58 passed in 7.70s"
     }
   ],
   "dry_run": {

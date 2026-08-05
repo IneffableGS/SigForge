@@ -10,6 +10,10 @@ from __future__ import annotations
 
 import json
 import math
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+
+import pytest
 
 from sigforge.layer7_evolution.alpha.hypothesis_registry import AlphaHypothesis
 from sigforge.layer7_evolution.alpha.lifecycle import LifecycleLedger
@@ -29,6 +33,18 @@ from sigforge.layer7_evolution.ledger import EvaluationLedger
 REAL_UNIVERSE = "binance_spot_v1"
 REAL_FINGERPRINT = "973815b94920"
 REAL_PANEL = "data/factor_panel_phase10.db"
+
+UNIVERSE_VERSION = "binance_spot_v1"
+FINGERPRINT = "973815b94920"
+PANEL_SYMBOLS = (
+    "BTC/USDT", "ETH/USDT", "SOL/USDT", "XRP/USDT", "ADA/USDT",
+    "DOGE/USDT", "AVAX/USDT", "LINK/USDT", "DOT/USDT", "UNI/USDT",
+)
+
+REAL_ARTIFACTS = (
+    Path("data/factor_panel_phase10.db").is_file()
+    and Path("data/phase10_r1/sigforge_evaluation.db").is_file()
+)
 
 
 def make_evidence(
@@ -72,6 +88,80 @@ def submission(**overrides) -> ClaimSubmission:
     return ClaimSubmission(**kwargs)
 
 
+def make_universe(
+    tmp_path,
+    *,
+    version: str = UNIVERSE_VERSION,
+    fingerprint: str = FINGERPRINT,
+    symbols: tuple[str, ...] = PANEL_SYMBOLS,
+) -> Path:
+    directory = Path(tmp_path) / "universe"
+    directory.mkdir(parents=True, exist_ok=True)
+    (directory / f"{version}.json").write_text(
+        json.dumps(
+            {
+                "fingerprint": fingerprint,
+                "symbols": list(symbols),
+                "testnet": False,
+                "market_type": "spot",
+            },
+            ensure_ascii=False,
+        ),
+        encoding="utf-8",
+    )
+    return directory
+
+
+def make_panel(db_path: Path, *, symbols: tuple[str, ...] = PANEL_SYMBOLS) -> None:
+    import sqlite3
+
+    conn = sqlite3.connect(str(db_path))
+    try:
+        conn.executescript(
+            """
+            CREATE TABLE IF NOT EXISTS factor_values (
+                ts TEXT NOT NULL,
+                exchange TEXT NOT NULL,
+                symbol TEXT NOT NULL,
+                factor_id TEXT NOT NULL,
+                value REAL,
+                tier TEXT NOT NULL DEFAULT 'fast',
+                PRIMARY KEY (ts, exchange, symbol, factor_id)
+            )
+            """
+        )
+        start = datetime(2026, 1, 1, tzinfo=timezone.utc)
+        for i in range(220):
+            ts = (start + timedelta(hours=i * 4)).isoformat()
+            for symbol in symbols:
+                conn.execute(
+                    "INSERT OR REPLACE INTO factor_values VALUES (?, 'binance', ?, 'ret_4h', ?, 'fast')",
+                    (ts, symbol, 0.01),
+                )
+        conn.commit()
+    finally:
+        conn.close()
+
+
+def local_submission(tmp_path, **overrides) -> ClaimSubmission:
+    """Self-contained submission: tmp universe contract + tmp factor panel."""
+    universe_dir = make_universe(tmp_path)
+    panel = Path(tmp_path) / "panel.db"
+    make_panel(panel)
+    kwargs = dict(
+        hypothesis_id="H-T",
+        claim_type="all",
+        data_cutoff="2026-01-01",
+        window_end="2026-06-01",
+        universe_version=UNIVERSE_VERSION,
+        fingerprint=FINGERPRINT,
+        panel_db=str(panel),
+        universe_dir=str(universe_dir),
+    )
+    kwargs.update(overrides)
+    return ClaimSubmission(**kwargs)
+
+
 def test_verdict_states() -> None:
     for status in ("CLAIMED", "NOT_CLAIMED", "INSUFFICIENT", "FALSIFIED"):
         verdict = ClaimVerdict(hypothesis_id="H", status=status, reason="r")  # type: ignore[arg-type]
@@ -91,7 +181,9 @@ def test_zero_write(tmp_path) -> None:
     )
     before = ledger.count()
     subs = tmp_path / "subs"
-    verdict = evaluate_claim(submission(), ledger, submissions_dir=subs, record=False)
+    verdict = evaluate_claim(
+        local_submission(tmp_path), ledger, submissions_dir=subs, record=False
+    )
     assert ledger.count() == before
     assert not list(subs.glob("*.json"))
     assert verdict.status in ("INSUFFICIENT", "NOT_CLAIMED", "FALSIFIED")
@@ -148,6 +240,10 @@ def test_short_circuits(tmp_path) -> None:
     assert (event_risk.status, event_risk.reason) == ("INSUFFICIENT", "news_pit_missing")
 
 
+@pytest.mark.skipif(
+    not REAL_ARTIFACTS,
+    reason="real Phase 10 artifacts absent (CI checkout has no data/)",
+)
 def test_phase10_dry_run_insufficient_oos_cycles() -> None:
     ledger = EvaluationLedger("data/phase10_r1/sigforge_evaluation.db")
     claim = ClaimSubmission(
@@ -186,7 +282,7 @@ def test_clamed_with_three_complete_windows(tmp_path) -> None:
     lifecycle_db = _seed_lifecycle(tmp_path)
     subs = tmp_path / "subs"
     verdict = evaluate_claim(
-        submission(),
+        local_submission(tmp_path),
         ledger,
         expected_direction="long",
         falsifiable_ic_range=(-0.02, 0.02),
@@ -247,7 +343,7 @@ def test_killed_terminal_cannot_be_clamed(tmp_path) -> None:
     ledger = _seed_three_positive_runs(tmp_path)
     subs = tmp_path / "subs"
     verdict = evaluate_claim(
-        submission(),
+        local_submission(tmp_path),
         ledger,
         expected_direction="long",
         falsifiable_ic_range=(-0.02, 0.02),
@@ -263,7 +359,7 @@ def test_decay_terminal_blocks_clamed(tmp_path) -> None:
     lifecycle_db = _seed_lifecycle(tmp_path, terminal_reason="DECAY")
     ledger = _seed_three_positive_runs(tmp_path)
     verdict = evaluate_claim(
-        submission(),
+        local_submission(tmp_path),
         ledger,
         expected_direction="long",
         falsifiable_ic_range=(-0.02, 0.02),
@@ -290,7 +386,7 @@ def test_terminal_evidence_blocks_clamed(tmp_path) -> None:
             regime="all",
         )
     verdict = evaluate_claim(
-        submission(),
+        local_submission(tmp_path),
         ledger,
         expected_direction="long",
         falsifiable_ic_range=(-0.02, 0.02),
@@ -305,7 +401,7 @@ def test_clamed_requires_lifecycle_and_submission(tmp_path) -> None:
     ledger = _seed_three_positive_runs(tmp_path)
     lifecycle_db = _seed_lifecycle(tmp_path)
     verdict = evaluate_claim(
-        submission(),
+        local_submission(tmp_path),
         ledger,
         expected_direction="long",
         falsifiable_ic_range=(-0.02, 0.02),
@@ -317,7 +413,7 @@ def test_clamed_requires_lifecycle_and_submission(tmp_path) -> None:
     assert verdict.reason == "missing_claim_evidence"
 
     without_lifecycle = evaluate_claim(
-        submission(),
+        local_submission(tmp_path),
         ledger,
         expected_direction="long",
         falsifiable_ic_range=(-0.02, 0.02),
@@ -346,7 +442,7 @@ def test_duplicate_runs_in_window_not_clamed(tmp_path) -> None:
         )
     lifecycle_db = _seed_lifecycle(tmp_path)
     verdict = evaluate_claim(
-        submission(),
+        local_submission(tmp_path),
         ledger,
         expected_direction="long",
         falsifiable_ic_range=(-0.02, 0.02),

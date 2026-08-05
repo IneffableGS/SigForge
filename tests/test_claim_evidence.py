@@ -6,8 +6,12 @@ panel / real provenance) and HG-1 label_version provenance completeness.
 
 from __future__ import annotations
 
+import json
 import sqlite3
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
+
+import pytest
 
 from sigforge.layer7_evolution.alpha.claim_evidence import (
     ClaimEvidenceSet,
@@ -24,6 +28,18 @@ from sigforge.layer7_evolution.ledger import EvaluationLedger
 REAL_UNIVERSE = "binance_spot_v1"
 REAL_FINGERPRINT = "973815b94920"
 REAL_PANEL = "data/factor_panel_phase10.db"
+
+UNIVERSE_VERSION = "binance_spot_v1"
+FINGERPRINT = "973815b94920"
+PANEL_SYMBOLS = (
+    "BTC/USDT", "ETH/USDT", "SOL/USDT", "XRP/USDT", "ADA/USDT",
+    "DOGE/USDT", "AVAX/USDT", "LINK/USDT", "DOT/USDT", "UNI/USDT",
+)
+
+REAL_ARTIFACTS = (
+    Path("data/factor_panel_phase10.db").is_file()
+    and Path("data/phase10_r1/sigforge_evaluation.db").is_file()
+)
 
 
 def make_evidence(
@@ -67,7 +83,7 @@ def seed_ledger(tmp_path, *, source: str = "measured") -> EvaluationLedger:
 def make_panel(
     db_path,
     *,
-    symbols: tuple[str, ...] = tuple(f"SYM{i:02d}" for i in range(12)),
+    symbols: tuple[str, ...] = PANEL_SYMBOLS,
     timestamps: int = 220,
     gap_hours: int = 4,
     factor_id: str = "ret_4h",
@@ -76,7 +92,7 @@ def make_panel(
     try:
         conn.executescript(
             """
-            CREATE TABLE factor_values (
+            CREATE TABLE IF NOT EXISTS factor_values (
                 ts TEXT NOT NULL,
                 exchange TEXT NOT NULL,
                 symbol TEXT NOT NULL,
@@ -98,6 +114,49 @@ def make_panel(
         conn.commit()
     finally:
         conn.close()
+
+
+def make_universe(
+    tmp_path,
+    *,
+    version: str = UNIVERSE_VERSION,
+    fingerprint: str = FINGERPRINT,
+    symbols: tuple[str, ...] = PANEL_SYMBOLS,
+) -> Path:
+    directory = Path(tmp_path) / "universe"
+    directory.mkdir(parents=True, exist_ok=True)
+    (directory / f"{version}.json").write_text(
+        json.dumps(
+            {
+                "fingerprint": fingerprint,
+                "symbols": list(symbols),
+                "testnet": False,
+                "market_type": "spot",
+            },
+            ensure_ascii=False,
+        ),
+        encoding="utf-8",
+    )
+    return directory
+
+
+def local_submission(tmp_path, **overrides) -> ClaimSubmission:
+    """Self-contained submission: tmp universe contract + tmp factor panel."""
+    universe_dir = make_universe(tmp_path)
+    panel = Path(tmp_path) / "panel.db"
+    make_panel(panel, symbols=PANEL_SYMBOLS)
+    kwargs = dict(
+        hypothesis_id="H-T1",
+        claim_type="all",
+        data_cutoff="2026-01-01",
+        window_end="2026-06-01",
+        universe_version=UNIVERSE_VERSION,
+        fingerprint=FINGERPRINT,
+        panel_db=str(panel),
+        universe_dir=str(universe_dir),
+    )
+    kwargs.update(overrides)
+    return ClaimSubmission(**kwargs)
 
 
 def make_label_store(db_path, *, version: str = "pit_v1") -> None:
@@ -161,7 +220,7 @@ def test_real_provenance_missing_for_synthetic_panel(tmp_path) -> None:
 
 def test_universe_fingerprint_mismatch(tmp_path) -> None:
     ledger = seed_ledger(tmp_path)
-    result = load_claim_evidence(base_submission(fingerprint="WRONG_FINGERPRINT"), ledger)
+    result = load_claim_evidence(local_submission(tmp_path, fingerprint="WRONG_FINGERPRINT"), ledger)
     assert isinstance(result, ClaimInsufficiency)
     assert result.reason == "universe_fingerprint_mismatch"
 
@@ -169,7 +228,7 @@ def test_universe_fingerprint_mismatch(tmp_path) -> None:
 def test_panel_unavailable(tmp_path) -> None:
     ledger = seed_ledger(tmp_path)
     missing = tmp_path / "missing_panel.db"
-    result = load_claim_evidence(base_submission(panel_db=str(missing)), ledger)
+    result = load_claim_evidence(local_submission(tmp_path, panel_db=str(missing)), ledger)
     assert isinstance(result, ClaimInsufficiency)
     assert result.reason == "panel_unavailable"
 
@@ -195,7 +254,8 @@ def test_label_provenance_complete(tmp_path) -> None:
     ledger = seed_ledger(tmp_path)
     label_db = tmp_path / "labels.db"
     make_label_store(label_db, version="pit_v1")
-    submission = base_submission(
+    submission = local_submission(
+        tmp_path,
         claim_type="per_regime",
         label_version="pit_v1",
         label_coverage=0.8,
@@ -206,6 +266,10 @@ def test_label_provenance_complete(tmp_path) -> None:
     assert isinstance(result, ClaimEvidenceSet)
 
 
+@pytest.mark.skipif(
+    not REAL_ARTIFACTS,
+    reason="real Phase 10 artifacts absent (CI checkout has no data/)",
+)
 def test_phase10_panel_passes_real_prov() -> None:
     ledger = EvaluationLedger("data/phase10_r1/sigforge_evaluation.db")
     submission = base_submission(
@@ -259,7 +323,7 @@ def test_factor_mismatch_insufficient(tmp_path) -> None:
         trace_id="val-H-T1-1",
         regime="all",
     )
-    result = load_claim_evidence(base_submission(), ledger)
+    result = load_claim_evidence(local_submission(tmp_path), ledger)
     assert isinstance(result, ClaimInsufficiency)
     assert result.reason == "factor_mismatch"
 
@@ -272,7 +336,7 @@ def test_sample_mismatch_insufficient(tmp_path) -> None:
         trace_id="val-H-T1-1",
         regime="all",
     )
-    result = load_claim_evidence(base_submission(), ledger)
+    result = load_claim_evidence(local_submission(tmp_path), ledger)
     assert isinstance(result, ClaimInsufficiency)
     assert result.reason == "sample_mismatch"
 
@@ -282,11 +346,10 @@ def test_panel_timeframe_mismatch(tmp_path) -> None:
     panel = tmp_path / "daily_panel.db"
     make_panel(
         panel,
-        symbols=("BTC/USDT", "ETH/USDT", "SOL/USDT", "XRP/USDT", "ADA/USDT",
-                 "DOGE/USDT", "AVAX/USDT", "LINK/USDT", "DOT/USDT", "UNI/USDT"),
+        symbols=PANEL_SYMBOLS,
         gap_hours=24,
     )
-    result = load_claim_evidence(base_submission(panel_db=str(panel)), ledger)
+    result = load_claim_evidence(local_submission(tmp_path, panel_db=str(panel)), ledger)
     assert isinstance(result, ClaimInsufficiency)
     assert result.reason == "panel_timeframe_mismatch"
 
@@ -296,13 +359,9 @@ def test_panel_symbol_mismatch(tmp_path) -> None:
     panel = tmp_path / "unknown_symbol_panel.db"
     make_panel(
         panel,
-        symbols=(
-            "BTC/USDT", "ETH/USDT", "SOL/USDT", "XRP/USDT", "ADA/USDT",
-            "DOGE/USDT", "AVAX/USDT", "LINK/USDT", "DOT/USDT", "UNI/USDT",
-            "NOT_IN_UNIVERSE/USDT",
-        ),
+        symbols=PANEL_SYMBOLS + ("NOT_IN_UNIVERSE/USDT",),
     )
-    result = load_claim_evidence(base_submission(panel_db=str(panel)), ledger)
+    result = load_claim_evidence(local_submission(tmp_path, panel_db=str(panel)), ledger)
     assert isinstance(result, ClaimInsufficiency)
     assert result.reason == "panel_symbol_mismatch"
 

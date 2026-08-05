@@ -54,6 +54,7 @@ class ClaimSubmission:
     label_coverage: float | None = None
     label_source: str = ""
     label_db: str = ""
+    universe_dir: str = ""
     seed: int = 0
 
     def __post_init__(self) -> None:
@@ -149,7 +150,9 @@ def load_claim_evidence(
                 ),
             )
 
-    contract = _universe_contract(submission.universe_version)
+    contract = _universe_contract(
+        submission.universe_version, submission.universe_dir
+    )
     if contract is None:
         return ClaimInsufficiency(
             "real_provenance_missing",
@@ -235,8 +238,9 @@ def _trace_resolvable(evaluation_ledger: "EvaluationLedger", trace_id: str) -> b
     )
 
 
-def _universe_contract(universe_version: str) -> dict | None:
-    path = Path("data") / "universe" / f"{universe_version}.json"
+def _universe_contract(universe_version: str, universe_dir: str = "") -> dict | None:
+    base = Path(universe_dir) if universe_dir else Path("data") / "universe"
+    path = base / f"{universe_version}.json"
     if not path.is_file():
         return None
     try:

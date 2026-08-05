@@ -4,6 +4,9 @@ from __future__ import annotations
 
 import argparse
 import json
+from pathlib import Path
+
+import pytest
 
 from sigforge.cli import alpha as cli_alpha
 from sigforge.cli.alpha import cmd_alpha_claim_assess
@@ -11,6 +14,11 @@ from sigforge.cli.alpha import cmd_alpha_claim_assess
 REAL_UNIVERSE = "binance_spot_v1"
 REAL_FINGERPRINT = "973815b94920"
 REAL_PANEL = "data/factor_panel_phase10.db"
+
+REAL_ARTIFACTS = (
+    Path("data/factor_panel_phase10.db").is_file()
+    and Path("data/phase10_r1/sigforge_evaluation.db").is_file()
+)
 
 
 def _ns(tmp_path, **kwargs) -> argparse.Namespace:
@@ -70,6 +78,10 @@ def test_parser_smoke_claim_assess() -> None:
     assert args.claim_type == "all"
 
 
+@pytest.mark.skipif(
+    not REAL_ARTIFACTS,
+    reason="real Phase 10 artifacts absent (CI checkout has no data/)",
+)
 def test_phase10_all_dry_run_insufficient(tmp_path, capsys) -> None:
     rc = cmd_alpha_claim_assess(
         _ns(
@@ -86,6 +98,10 @@ def test_phase10_all_dry_run_insufficient(tmp_path, capsys) -> None:
     assert payload["reason"] == "insufficient_oos_cycles"
 
 
+@pytest.mark.skipif(
+    not REAL_ARTIFACTS,
+    reason="real Phase 10 artifacts absent (CI checkout has no data/)",
+)
 def test_dry_run_zero_write(tmp_path) -> None:
     out = tmp_path / "out"
     subs = tmp_path / "subs"
@@ -104,6 +120,10 @@ def test_dry_run_zero_write(tmp_path) -> None:
     assert not list(subs.glob("*"))
 
 
+@pytest.mark.skipif(
+    not REAL_ARTIFACTS,
+    reason="real Phase 10 artifacts absent (CI checkout has no data/)",
+)
 def test_dry_run_ignores_record_submission(tmp_path) -> None:
     rc = cmd_alpha_claim_assess(
         _ns(
@@ -147,6 +167,10 @@ def test_bad_claim_type_rejected(tmp_path) -> None:
     assert rc == 1
 
 
+@pytest.mark.skipif(
+    not REAL_ARTIFACTS,
+    reason="real Phase 10 artifacts absent (CI checkout has no data/)",
+)
 def test_report_written_non_dry(tmp_path) -> None:
     out = tmp_path / "out"
     rc = cmd_alpha_claim_assess(
