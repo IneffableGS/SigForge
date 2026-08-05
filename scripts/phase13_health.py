@@ -64,7 +64,7 @@ def _task_status(task_name: str) -> dict:
         )
     except Exception as exc:  # pragma: no cover - env dependent
         return {"present": False, "error": str(exc)}
-    if proc.returncode != 0 or "TaskName" not in proc.stdout:
+    if proc.returncode != 0 or "<Task" not in proc.stdout:
         return {"present": False}
     return {"present": True, "state": "Ready", "action": proc.stdout}
 
@@ -129,7 +129,7 @@ def main(argv: list[str] | None = None) -> int:
     repo_root = Path(__file__).resolve().parents[1]
     data_dir = Path(args.data_dir) if args.data_dir else repo_root / "data"
     phase10_root = Path(args.phase10_root) if args.phase10_root else repo_root / "data"
-    universe_file = Path(args.universe_file) if args.universe_file else repo_root / "data" / UNIVERSE_REL
+    universe_file = Path(args.universe_file) if args.universe_file else data_dir / UNIVERSE_REL
     report_dir = Path(args.report_dir) if args.report_dir else data_dir / "phase13_watchdog"
     status = _load_json(data_dir / STATUS_NAME)
     records = _last_ndjson_records(data_dir / LOG_NAME)
