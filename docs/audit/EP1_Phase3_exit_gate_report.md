@@ -1,6 +1,6 @@
 # EP1 Phase 3 Exit Gate Report - Production Wiring
 
-> **Run:** 2026-08-04T23:49:51.034477+00:00; **Status:** PASS
+> **Run:** 2026-08-05T00:13:59.927445+00:00; **Status:** PASS
 > **Basis:** migration-impact ?4 Phase 3.2 ? Issue Breakdown E-1..E-4 ? ADR-0506 v0.2
 > **Fixture:** seed=42 ? factor panel (220ts x 10sym, trending) + reference window_returns ? signal store (200 daily buckets, 500 signals)
 
@@ -21,7 +21,7 @@
 
 ## 4. EP1 targeted pytest set
 
-- {'ok': True, 'summary': ['49 passed in 36.69s'], 'rc': 0}
+- {'ok': True, 'summary': ['49 passed in 37.23s'], 'rc': 0}
 - **Result:** PASS
 
 ## 5. A2 / B1 / B2 / B3 / B4 / B5 exit gates (subprocess; E-3 zero-change boundary)
