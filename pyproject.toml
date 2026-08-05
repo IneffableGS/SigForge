@@ -19,7 +19,8 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-dev = ["pytest>=8.0", "pytest-asyncio>=0.23", "chromadb>=0.5", "openai>=1.0"]
+dev = ["pytest>=8.0", "pytest-asyncio>=0.23", "pytest-cov>=5.0", "chromadb>=0.5", "openai>=1.0"]
+security = ["pip-audit>=2.8"]
 llm = ["openai>=1.0"]
 forecast = [
     "torch>=2.0",
@@ -73,3 +74,9 @@ markers = [
 
 # Dead-code: `vulture src/ tests/ freqtrade/ vulture_whitelist.py` (allowlist);
 # strict imports only: `vulture src/ tests/ freqtrade/ --min-confidence 80`
+
+[tool.coverage.run]
+source = ["sigforge"]
+
+[tool.coverage.report]
+fail_under = 0
