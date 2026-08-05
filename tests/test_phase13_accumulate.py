@@ -120,7 +120,20 @@ def _run(mod, tmp_path, *, universe_file=None, extra=()):
         "--status-out", str(_status_path(tmp_path)),
         "--log-out", str(_log_path(tmp_path)),
     ]
-    return mod.main([*args, *extra])
+    # Hermetic phase10 baseline: tests must not depend on the gitignored
+    # data/phase10_r1/ checkout files (absent in CI). Inject a synthetic
+    # baseline under tmp_path unless the caller already provides one.
+    saved_phase10 = None
+    if not any(a == "--phase10-root" for a in extra):
+        baseline = _write_phase10(tmp_path)
+        saved_phase10 = mod.PHASE10_FILES
+        mod.PHASE10_FILES = list(baseline.items())
+        args += ["--phase10-root", str(tmp_path)]
+    try:
+        return mod.main([*args, *extra])
+    finally:
+        if saved_phase10 is not None:
+            mod.PHASE10_FILES = saved_phase10
 
 
 # ---------------- 1. Closed-bar boundary ----------------
