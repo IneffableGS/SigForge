@@ -31,6 +31,7 @@ from sigforge.layer7_evolution.alpha.claim_stats import (
 )
 from sigforge.layer7_evolution.alpha.cycle_boundary import (
     CycleBoundary,
+    read_lifecycle_events_readonly,
     resolve_cycle_boundaries,
 )
 from sigforge.layer7_evolution.alpha.oos_split import (
@@ -61,6 +62,7 @@ class ClaimVerdict:
     complete_windows: int = 0
     windows: tuple[dict, ...] = ()
     cycles: tuple[dict, ...] = ()
+    provenance_fingerprint: str = ""
     submission: dict = field(default_factory=dict)
     generated_at: str = ""
 
@@ -74,6 +76,7 @@ class ClaimVerdict:
             "complete_windows": self.complete_windows,
             "windows": list(self.windows),
             "cycles": list(self.cycles),
+            "provenance_fingerprint": self.provenance_fingerprint,
             "submission": self.submission,
             "generated_at": self.generated_at,
             "hr_c2": HR_C2_STATEMENT,
@@ -168,6 +171,7 @@ def evaluate_claim(
             detail=resolution.detail,
             evidence_count=len(evidence),
             cycles=cycles_meta,
+            provenance_fingerprint=resolution.fingerprint,
         )
     partition = partition_by_boundaries(
         timestamps, resolution.boundaries, sample_counts=sample_counts
@@ -180,6 +184,7 @@ def evaluate_claim(
             detail=partition.detail,
             evidence_count=len(evidence),
             cycles=cycles_meta,
+            provenance_fingerprint=resolution.fingerprint,
         )
 
     # P1-1 terminal guard: a killed / DECAY / IC_BELOW_RANGE hypothesis can
@@ -195,6 +200,7 @@ def evaluate_claim(
             detail=terminal,
             evidence_count=len(evidence),
             cycles=cycles_meta,
+            provenance_fingerprint=resolution.fingerprint,
         )
     if any(e.verdict_status == "killed" for e in evidence):
         return ClaimVerdict(
@@ -204,6 +210,7 @@ def evaluate_claim(
             detail="claim evidence contains killed verdict rows",
             evidence_count=len(evidence),
             cycles=cycles_meta,
+            provenance_fingerprint=resolution.fingerprint,
         )
 
     window_summaries: list[dict] = []
@@ -224,6 +231,7 @@ def evaluate_claim(
                 evidence_count=len(evidence),
                 complete_windows=len(partition.cycles),
                 cycles=cycles_meta,
+                provenance_fingerprint=resolution.fingerprint,
             )
         series: list[float] = list(runs[0].ic_series or [])
         normalized = normalize_ics(series, expected_direction)
@@ -280,6 +288,7 @@ def evaluate_claim(
         complete_windows=len(partition.cycles),
         windows=tuple(window_summaries),
         cycles=cycles_meta,
+        provenance_fingerprint=resolution.fingerprint,
     )
 
 
@@ -337,26 +346,20 @@ def _terminal_state(
     lifecycle_db: str | Path | None,
     hypothesis_id: str,
 ) -> str | None:
-    """Read-only terminal state from the LifecycleLedger (None = not terminal /
-    lifecycle evidence absent). Never writes."""
+    """Read-only terminal state (None = not terminal / provenance absent).
+    Uses the read-only lifecycle reader; never writes."""
     if lifecycle_db is None:
         return None
-    path = Path(lifecycle_db)
-    if not path.is_file():
-        return None
-    from sigforge.layer7_evolution.alpha.lifecycle import LifecycleLedger
-
-    ledger = LifecycleLedger(str(path))
-    try:
-        events = ledger.events(hypothesis_id)
-    finally:
-        ledger.close()
+    events = read_lifecycle_events_readonly(lifecycle_db, hypothesis_id)
     if not events:
         return None
     latest = events[-1]
-    if latest.to_status == "killed":
-        return f"hypothesis is killed (reason={latest.reason.primary})"
+    if latest["to_status"] == "killed":
+        return f"hypothesis is killed (reason={latest['reason_primary']})"
     for event in events:
-        if event.to_status == "killed" and event.reason.primary in ("DECAY", "IC_BELOW_RANGE"):
-            return f"terminal event reason={event.reason.primary}"
+        if event["to_status"] == "killed" and event["reason_primary"] in (
+            "DECAY",
+            "IC_BELOW_RANGE",
+        ):
+            return f"terminal event reason={event['reason_primary']}"
     return None

@@ -7,6 +7,9 @@ Provider is pure / read-only / deterministic (no Ledger / Registry writes).
 
 from __future__ import annotations
 
+import hashlib
+import shutil
+import sqlite3
 from pathlib import Path
 
 import pytest
@@ -58,6 +61,7 @@ def make_lifecycle(
     *,
     hypothesis_id: str = "H-T",
     terminal_reason: str | None = "IC_BELOW_RANGE",
+    terminal_timestamp: str | None = None,
     name: str = "life.db",
 ) -> str:
     ledger = LifecycleLedger(tmp_path / name)
@@ -74,12 +78,30 @@ def make_lifecycle(
         )
     )
     if terminal_reason is not None:
-        registry.update_status(
-            hypothesis_id,
-            "killed",
-            reason_primary=terminal_reason,
-            evidence="gate verdict=killed",
-        )
+        if terminal_timestamp is None:
+            registry.update_status(
+                hypothesis_id,
+                "killed",
+                reason_primary=terminal_reason,
+                evidence="gate verdict=killed",
+            )
+        else:
+            from sigforge.layer7_evolution.alpha.lifecycle import (
+                HypothesisTransitionEvent,
+                TransitionReason,
+            )
+
+            ledger.append(
+                HypothesisTransitionEvent(
+                    hypothesis_id=hypothesis_id,
+                    from_status="backlog",
+                    to_status="killed",
+                    reason=TransitionReason(
+                        primary=terminal_reason, evidence="gate verdict=killed"
+                    ),
+                    timestamp=terminal_timestamp,
+                )
+            )
     ledger.close()
     return str(tmp_path / name)
 
@@ -238,7 +260,11 @@ def test_no_cross_cycle_pooling(tmp_path) -> None:
 
 
 def test_terminal_fallback_when_no_advanced(tmp_path) -> None:
-    lifecycle_db = make_lifecycle(tmp_path, terminal_reason="IC_BELOW_RANGE")
+    lifecycle_db = make_lifecycle(
+        tmp_path,
+        terminal_reason="IC_BELOW_RANGE",
+        terminal_timestamp="2026-08-04T15:00:00+00:00",
+    )
     evidence = ["2026-08-01T12:00:00+00:00"]
     resolution = resolve_cycle_boundaries(
         None,
@@ -255,7 +281,11 @@ def test_terminal_fallback_when_no_advanced(tmp_path) -> None:
 
 
 def test_single_terminal_fallback_insufficient(tmp_path) -> None:
-    lifecycle_db = make_lifecycle(tmp_path, terminal_reason="IC_BELOW_RANGE")
+    lifecycle_db = make_lifecycle(
+        tmp_path,
+        terminal_reason="IC_BELOW_RANGE",
+        terminal_timestamp="2026-08-04T15:00:00+00:00",
+    )
     evidence = ["2026-08-01T12:00:00+00:00"]
     resolution = resolve_cycle_boundaries(
         None,
@@ -315,3 +345,138 @@ def test_boundary_source_event_provenance_auditable(tmp_path) -> None:
         assert boundary.boundary_source
         assert boundary.source_event_id
         assert boundary.source_timestamp
+
+
+def _sha256(path: Path) -> str:
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def _phase10_artifacts_present() -> bool:
+    return Path("data/phase10_r1/sigforge_evaluation.db").is_file()
+
+
+def test_readonly_cycle_db_no_write_on_arbitrary_sqlite(tmp_path) -> None:
+    if not _phase10_artifacts_present():
+        pytest.skip("real Phase 10 artifacts absent (CI)")
+    target = tmp_path / "arb.db"
+    shutil.copy2("data/phase10_r1/sigforge_evaluation.db", target)
+    before = _sha256(target)
+    resolution = resolve_cycle_boundaries(
+        str(target), None, "H-T", DATA_CUTOFF, WINDOW_END,
+        three_evidence(), sample_counts=[210, 210, 210],
+    )
+    assert _sha256(target) == before
+    assert resolution.ok is False
+    assert resolution.reason == "missing_cycle_provenance"
+
+
+def test_readonly_lifecycle_db_no_write_on_arbitrary_sqlite(tmp_path) -> None:
+    if not _phase10_artifacts_present():
+        pytest.skip("real Phase 10 artifacts absent (CI)")
+    target = tmp_path / "arb_life.db"
+    shutil.copy2("data/phase10_r1/sigforge_evaluation.db", target)
+    before = _sha256(target)
+    resolution = resolve_cycle_boundaries(
+        None, str(target), "H-T", "2026-07-01", "2026-08-05",
+        ["2026-08-01T12:00:00+00:00"], sample_counts=[210],
+    )
+    assert _sha256(target) == before
+    assert resolution.reason == "missing_cycle_provenance"
+
+
+def test_missing_schema_untouched(tmp_path) -> None:
+    db = tmp_path / "dummy.db"
+    conn = sqlite3.connect(str(db))
+    conn.execute("CREATE TABLE foo (x TEXT)")
+    conn.commit()
+    conn.close()
+    before = _sha256(db)
+    resolution = resolve_cycle_boundaries(
+        str(db), None, "H-T", DATA_CUTOFF, WINDOW_END,
+        three_evidence(), sample_counts=[210, 210, 210],
+    )
+    assert _sha256(db) == before
+    assert resolution.reason == "missing_cycle_provenance"
+
+
+def test_future_boundary_rejected(tmp_path) -> None:
+    cycle_db = make_cycle_db(tmp_path, [("B3C-1", None, "2026-12-31")])
+    resolution = resolve_cycle_boundaries(
+        cycle_db, None, "H-T", DATA_CUTOFF, WINDOW_END,
+        three_evidence(), sample_counts=[210, 210, 210],
+    )
+    assert resolution.ok is False
+    assert resolution.reason == "cycle_mapping_failed"
+
+
+def test_boundary_gt_window_end_rejected(tmp_path) -> None:
+    cycle_db = make_cycle_db(tmp_path, [("B3C-1", None, "2026-05-01")])
+    resolution = resolve_cycle_boundaries(
+        cycle_db, None, "H-T", DATA_CUTOFF, WINDOW_END,
+        three_evidence(), sample_counts=[210, 210, 210],
+    )
+    assert resolution.reason == "cycle_mapping_failed"
+
+
+def test_shared_boundary_timestamp_unique_owner(tmp_path) -> None:
+    """[start, end): evidence on the shared boundary day (end_i == start_{i+1})
+    must belong to exactly one (the next) cycle."""
+    cycle_db = make_cycle_db(tmp_path, three_advanced_events())
+    evidence = [
+        "2026-01-15T12:00:00+00:00",
+        "2026-02-01T12:00:00+00:00",
+        "2026-03-15T12:00:00+00:00",
+    ]
+    resolution = resolve_cycle_boundaries(
+        cycle_db, None, "H-T", DATA_CUTOFF, WINDOW_END,
+        evidence, sample_counts=[210, 210, 210],
+    )
+    assert resolution.ok is True
+    assert resolution.counted == 3
+
+
+def test_malformed_date_mapping_failed(tmp_path) -> None:
+    from sigforge.layer7_evolution.alpha.cycle_ledger import (
+        CYCLE_STATUS_ADVANCED,
+        CycleEvent,
+        CycleLedger,
+    )
+
+    db = tmp_path / "bad.db"
+    ledger = CycleLedger(db)
+    ledger.append(
+        CycleEvent(
+            cycle_id="B3C-1",
+            status=CYCLE_STATUS_ADVANCED,
+            cycle_start=None,
+            boundary="not-a-date",
+            advanced_at="2026-01-01T00:01:00+00:00",
+        )
+    )
+    ledger.close()
+    resolution = resolve_cycle_boundaries(
+        str(db), None, "H-T", DATA_CUTOFF, WINDOW_END,
+        three_evidence(), sample_counts=[210, 210, 210],
+    )
+    assert resolution.ok is False
+    assert resolution.reason == "cycle_mapping_failed"
+
+
+def test_provenance_fingerprint_deterministic(tmp_path) -> None:
+    cycle_db = make_cycle_db(tmp_path, three_advanced_events())
+    first = resolve_cycle_boundaries(
+        cycle_db, None, "H-T", DATA_CUTOFF, WINDOW_END,
+        three_evidence(), sample_counts=[210, 210, 210],
+    )
+    second = resolve_cycle_boundaries(
+        cycle_db, None, "H-T", DATA_CUTOFF, WINDOW_END,
+        three_evidence(), sample_counts=[210, 210, 210],
+    )
+    assert first.fingerprint
+    assert first.fingerprint == second.fingerprint
+    other = make_cycle_db(tmp_path, [("B3C-1", None, "2026-02-01")], name="alpha_cycle2.db")
+    third = resolve_cycle_boundaries(
+        other, None, "H-T", DATA_CUTOFF, WINDOW_END,
+        three_evidence(), sample_counts=[210, 210, 210],
+    )
+    assert third.fingerprint != first.fingerprint

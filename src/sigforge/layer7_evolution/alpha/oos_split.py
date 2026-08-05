@@ -227,7 +227,7 @@ def partition_by_boundaries(
         matches = [
             cycle_index
             for cycle_index, boundary in enumerate(boundaries)
-            if boundary.start <= day <= boundary.end
+            if boundary.start <= day < boundary.end
         ]
         if len(matches) != 1:
             return ClaimInsufficiency(

@@ -10,6 +10,8 @@ from __future__ import annotations
 
 import json
 import math
+import hashlib
+import shutil
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -485,3 +487,42 @@ def test_duplicate_runs_in_window_not_clamed(tmp_path) -> None:
     )
     assert verdict.status == "NOT_CLAIMED"
     assert verdict.reason == "duplicate_runs_in_window"
+
+
+def test_phase10_copies_byte_identical_through_claim(tmp_path) -> None:
+    """Adversarial: arbitrary existing SQLite (incl. Phase 10 copies) passed as
+    cycle_db / lifecycle_db must remain byte-identical (ZERO-WRITE)."""
+    if not REAL_ARTIFACTS:
+        pytest.skip("real Phase 10 artifacts absent (CI)")
+
+    eval_copy = tmp_path / "eval.db"
+    life_copy = tmp_path / "life.db"
+    shutil.copy2("data/phase10_r1/sigforge_evaluation.db", eval_copy)
+    shutil.copy2("data/phase10_r1/alpha_lifecycle.db", life_copy)
+
+    def digest(path: Path) -> str:
+        return hashlib.sha256(path.read_bytes()).hexdigest()
+
+    before_eval = digest(eval_copy)
+    before_life = digest(life_copy)
+    ledger = EvaluationLedger(str(eval_copy))
+    claim = ClaimSubmission(
+        hypothesis_id="H-R1",
+        claim_type="all",
+        data_cutoff="2026-07-01",
+        window_end="2026-08-05",
+        universe_version=REAL_UNIVERSE,
+        fingerprint=REAL_FINGERPRINT,
+        panel_db=REAL_PANEL,
+        cycle_db=str(eval_copy),
+    )
+    verdict = evaluate_claim(
+        claim,
+        ledger,
+        expected_direction="long",
+        falsifiable_ic_range=(-0.02, 0.02),
+        lifecycle_db=str(life_copy),
+    )
+    assert verdict.status in ("NOT_CLAIMED", "INSUFFICIENT")
+    assert digest(eval_copy) == before_eval
+    assert digest(life_copy) == before_life
