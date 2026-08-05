@@ -51,8 +51,8 @@
         "listen_ip_address": "127.0.0.1",
         "listen_port": 8080,
         "username": "freqtrade",
-        "password": "freqtrade",
-        "jwt_secret_key": "somethingRandomSomethingRandom123"
+        "password": "${FREQTRADE_API_PASSWORD}",
+        "jwt_secret_key": "${FREQTRADE_JWT_SECRET_KEY}"
     },
     "bot_name": "sigforge-testnet-docker",
     "initial_state": "running",

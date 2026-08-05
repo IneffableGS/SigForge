@@ -22,5 +22,5 @@ def test_create_app_without_watch_loop(tmp_path):
         build_paper_app(data_dir=tmp_path / "data", static_data=True),
         watch_loop=False,
     )
-    with TestClient(app) as client:
+    with TestClient(app, headers={"X-API-Key": "test-secret-key"}) as client:
         assert client.get("/health").status_code == 200

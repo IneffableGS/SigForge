@@ -1,0 +1,11 @@
+title = "SigForge gitleaks config"
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Non-secret test fixtures and env templates"
+paths = [
+    '''tests/''',
+    '''\.env\.example$''',
+]

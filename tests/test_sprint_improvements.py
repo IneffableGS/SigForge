@@ -14,7 +14,7 @@ from sigforge.application.factory import build_paper_app
 @pytest.fixture
 def client(tmp_path):
     app = create_app(build_paper_app(data_dir=tmp_path / "data", static_data=True))
-    return TestClient(app)
+    return TestClient(app, headers={"X-API-Key": "test-secret-key"})
 
 
 def test_api_auth_optional_when_unset(client):
@@ -25,7 +25,7 @@ def test_api_auth_optional_when_unset(client):
 def test_api_auth_required_when_set(tmp_path, monkeypatch):
     monkeypatch.setenv("SIGFORGE_API_KEY", "test-secret")
     app = create_app(build_paper_app(data_dir=tmp_path / "data", static_data=True))
-    authed = TestClient(app)
+    authed = TestClient(app, headers={"X-API-Key": "test-secret-key"})
     assert authed.get("/symbols").status_code == 401
     assert (
         authed.get("/symbols", headers={"Authorization": "Bearer test-secret"}).status_code
@@ -46,7 +46,7 @@ def test_alerts_history_endpoint(tmp_path):
         pushed_at=datetime.now(timezone.utc),
     )
     app = create_app(build_paper_app(data_dir=data_dir, static_data=True))
-    client = TestClient(app)
+    client = TestClient(app, headers={"X-API-Key": "test-secret-key"})
     resp = client.get("/alerts/history")
     assert resp.status_code == 200
     body = resp.json()

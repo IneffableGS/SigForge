@@ -19,6 +19,9 @@ pytestmark = pytest.mark.parametrize(
     ],
 )
 def test_api_routes_ok(tmp_path, method, path, kwargs):
-    client = TestClient(create_app(build_paper_app(data_dir=tmp_path / "data", static_data=True)))
+    client = TestClient(
+        create_app(build_paper_app(data_dir=tmp_path / "data", static_data=True)),
+        headers={"X-API-Key": "test-secret-key"},
+    )
     resp = getattr(client, method)(path, **kwargs)
     assert resp.status_code == 200, f"{method.upper()} {path} -> {resp.status_code}"

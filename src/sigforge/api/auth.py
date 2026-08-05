@@ -14,15 +14,14 @@ def resolve_api_key() -> str:
 
 
 class APIKeyMiddleware(BaseHTTPMiddleware):
-    """Optional Bearer / X-API-Key gate when SIGFORGE_API_KEY is set."""
+    """Bearer / X-API-Key gate. Default-deny: without a configured key every
+    non-public path returns 401."""
 
     def __init__(self, app, api_key: str = "") -> None:
         super().__init__(app)
         self._api_key = api_key
 
     async def dispatch(self, request: Request, call_next):
-        if not self._api_key:
-            return await call_next(request)
         path = request.url.path
         if any(path == prefix or path.startswith(f"{prefix}/") for prefix in _PUBLIC_PREFIXES):
             return await call_next(request)
@@ -31,12 +30,12 @@ class APIKeyMiddleware(BaseHTTPMiddleware):
             token = auth[7:].strip()
         else:
             token = request.headers.get("X-API-Key", "").strip()
-        if token != self._api_key:
+        if not self._api_key or token != self._api_key:
             return JSONResponse({"detail": "Unauthorized"}, status_code=401)
         return await call_next(request)
 
 
-def install_api_auth(app, api_key: str | None = None) -> None:
+def install_api_auth(app, api_key: str | None = None, require_auth: bool = True) -> None:
     key = resolve_api_key() if api_key is None else api_key.strip()
-    if key:
+    if key or require_auth:
         app.add_middleware(APIKeyMiddleware, api_key=key)

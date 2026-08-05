@@ -121,3 +121,13 @@ docker compose up sigforge --build
 - Strategy `timeframe` 默认 `1h`，与 SigForge `default_timeframe` 对齐
 - `minimal_roi` 设为 `{ "0": 100 }` 等效禁用 ROI 退出；止损来自 intent `stop_loss_pct` / metadata
 - Live 前务必在 testnet soak ≥7 天，确认 fill 回写率 > 95%
+
+## Config API server credentials (E0/P1)
+
+`freqtrade/user_data/config/*.json` reads `api_server.password` and
+`jwt_secret_key` from environment variables (no credentials are committed):
+
+- `FREQTRADE_API_PASSWORD`
+- `FREQTRADE_JWT_SECRET_KEY`
+
+`api_server` stays disabled (`enabled: false`) until both variables are set.

@@ -77,6 +77,12 @@ def seed_safety_normal(repo):
     return SafetyStateMachine(repo)
 
 
+@pytest.fixture(autouse=True)
+def _set_test_api_key(monkeypatch):
+    """Provide a test API key so existing API tests keep working under default-deny."""
+    monkeypatch.setenv("SIGFORGE_API_KEY", "test-secret-key")
+
+
 def make_paper_trading_context(**overrides):
     """Build a paper-mode TradingContext (gate treats paper as non-hard)."""
     from sigforge.contracts.trading_context import (

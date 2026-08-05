@@ -9,7 +9,7 @@ from sigforge.application.factory import build_app
 
 def test_api_health_and_analyze(tmp_path):
     qf_app = build_app("paper", data_dir=tmp_path / "data", with_execution=False, static_data=True)
-    client = TestClient(create_app(qf_app))
+    client = TestClient(create_app(qf_app), headers={"X-API-Key": "test-secret-key"})
 
     health = client.get("/health")
     assert health.status_code == 200
@@ -28,7 +28,7 @@ def test_api_health_and_analyze(tmp_path):
 
 def test_api_trade_endpoint(tmp_path):
     qf_app = build_app("paper", data_dir=tmp_path / "data", with_execution=True, static_data=True)
-    client = TestClient(create_app(qf_app))
+    client = TestClient(create_app(qf_app), headers={"X-API-Key": "test-secret-key"})
 
     resp = client.post("/trade", json={"symbol": "BTC/USDT", "dry_run": True})
     assert resp.status_code == 200
@@ -39,7 +39,7 @@ def test_api_trade_endpoint(tmp_path):
 
 def test_api_positions_and_pending(tmp_path):
     qf_app = build_app("paper", data_dir=tmp_path / "data", with_execution=True, static_data=True)
-    client = TestClient(create_app(qf_app))
+    client = TestClient(create_app(qf_app), headers={"X-API-Key": "test-secret-key"})
 
     pos = client.get("/positions")
     assert pos.status_code == 200
