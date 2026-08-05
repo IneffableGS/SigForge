@@ -56,6 +56,7 @@ class ClaimSubmission:
     label_db: str = ""
     universe_dir: str = ""
     cycle_db: str = ""
+    window_days: int = 210
     seed: int = 0
 
     def __post_init__(self) -> None:
@@ -316,3 +317,25 @@ def _label_version_exists(label_db: str, label_version: str) -> bool:
     except sqlite3.Error:
         return False
     return bool(row and int(row[0]) > 0)
+
+
+def read_panel_timestamps_readonly(panel_db: str) -> list[str] | None:
+    """Read-only distinct panel timestamps (ascending), or None when the file
+    is missing / not a factor panel. ZERO-WRITE: URI mode=ro + query_only."""
+    path = Path(panel_db)
+    if not path.is_file():
+        return None
+    try:
+        with sqlite3.connect(path.resolve().as_uri(), uri=True) as conn:
+            conn.execute("PRAGMA query_only = ON")
+            table = conn.execute(
+                "SELECT 1 FROM sqlite_master WHERE type='table' AND name='factor_values'"
+            ).fetchone()
+            if table is None:
+                return None
+            rows = conn.execute(
+                "SELECT DISTINCT ts FROM factor_values ORDER BY ts"
+            ).fetchall()
+    except sqlite3.Error:
+        return None
+    return [row[0] for row in rows]

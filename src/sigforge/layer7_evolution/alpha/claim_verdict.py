@@ -20,6 +20,12 @@ from sigforge.layer7_evolution.alpha.claim_evidence import (
     ClaimInsufficiency,
     ClaimSubmission,
     load_claim_evidence,
+    read_panel_timestamps_readonly,
+)
+from sigforge.layer7_evolution.alpha.claim_guards import (
+    cross_cycle_windows_independent,
+    derive_measurement_window,
+    selection_before_cutoff,
 )
 from sigforge.layer7_evolution.alpha.claim_policy import ClaimPolicy
 from sigforge.layer7_evolution.alpha.claim_stats import (
@@ -182,6 +188,44 @@ def evaluate_claim(
             status="INSUFFICIENT",
             reason=partition.reason,
             detail=partition.detail,
+            evidence_count=len(evidence),
+            cycles=cycles_meta,
+            provenance_fingerprint=resolution.fingerprint,
+        )
+
+    # P1-1 selection-before-cutoff (research freeze integrity). Runs after
+    # cycle sufficiency so Phase 10 keeps INSUFFICIENT(insufficient_oos_cycles).
+    if lifecycle_db is not None:
+        lifecycle_events = read_lifecycle_events_readonly(
+            lifecycle_db, submission.hypothesis_id
+        )
+        ok_selection, selection_reason = selection_before_cutoff(
+            lifecycle_events or [], submission.data_cutoff
+        )
+        if not ok_selection:
+            return ClaimVerdict(
+                **base,
+                status="NOT_CLAIMED",
+                reason=selection_reason,
+                detail=f"data_cutoff={submission.data_cutoff}",
+                evidence_count=len(evidence),
+                cycles=cycles_meta,
+                provenance_fingerprint=resolution.fingerprint,
+            )
+
+    # P1-2 per-cycle measurement-window independence (no re-run inflation).
+    window_block = _measurement_window_block_reason(
+        resolution.boundaries,
+        submission.panel_db,
+        evidence,
+        submission.window_days,
+    )
+    if window_block is not None:
+        return ClaimVerdict(
+            **base,
+            status="NOT_CLAIMED",
+            reason=window_block,
+            detail="cross-cycle measurement windows are not independent",
             evidence_count=len(evidence),
             cycles=cycles_meta,
             provenance_fingerprint=resolution.fingerprint,
@@ -362,4 +406,48 @@ def _terminal_state(
             "IC_BELOW_RANGE",
         ):
             return f"terminal event reason={event['reason_primary']}"
+    return None
+
+
+def _measurement_window_block_reason(
+    boundaries: tuple[CycleBoundary, ...],
+    panel_db: str,
+    evidence: tuple,
+    window_days: int,
+) -> str | None:
+    """Derive each run's measurement window and reject any cross-cycle overlap.
+
+    Returns None when windows are independent across cycles, otherwise a stable
+    reason code: "overlapping_measurement_windows" or the conservative
+    "cycle_mapping_failed" when windows cannot be derived / mapped.
+    """
+    panel_ts = read_panel_timestamps_readonly(panel_db)
+    if panel_ts is None:
+        return "cycle_mapping_failed"
+    runs_by_cycle: list[list[int]] = [[] for _ in boundaries]
+    for index, evidence_row in enumerate(evidence):
+        day = str(evidence_row.timestamp)[:10]
+        matches = [
+            cycle_index
+            for cycle_index, boundary in enumerate(boundaries)
+            if boundary.start <= day < boundary.end
+        ]
+        if len(matches) != 1:
+            return "cycle_mapping_failed"
+        runs_by_cycle[matches[0]].append(index)
+    windows_by_cycle: list[list[frozenset[str]]] = []
+    for indices in runs_by_cycle:
+        if not indices:
+            continue
+        windows: list[frozenset[str]] = []
+        for index in indices:
+            window = derive_measurement_window(
+                panel_ts, evidence[index].timestamp, window_days
+            )
+            if not window:
+                return "cycle_mapping_failed"
+            windows.append(window)
+        windows_by_cycle.append(windows)
+    if not cross_cycle_windows_independent(windows_by_cycle):
+        return "overlapping_measurement_windows"
     return None
