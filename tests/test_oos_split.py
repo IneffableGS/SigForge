@@ -14,10 +14,14 @@ from sigforge.layer7_evolution.alpha.claim_evidence import (
     ClaimInsufficiency,
     ClaimSubmission,
 )
+from sigforge.layer7_evolution.alpha.cycle_boundary import CycleBoundary
 from sigforge.layer7_evolution.alpha.oos_split import (
+    BoundaryCycle,
+    BoundaryPartition,
     OosPartition,
     check_freeze_conflict,
     complete_windows,
+    partition_by_boundaries,
     partition_oos,
     record_submission,
     split_oos_windows,
@@ -113,3 +117,51 @@ def test_submission_record_idempotent(tmp_path) -> None:
     assert first == second
     assert first.is_file()
     assert len(list(tmp_path.glob("*.json"))) == 1
+
+
+def _three_boundaries() -> tuple[CycleBoundary, ...]:
+    return (
+        CycleBoundary("B3C-1", "2026-01-02", "2026-02-01", "ADVANCED", "1", "t1"),
+        CycleBoundary("B3C-2", "2026-02-01", "2026-03-01", "ADVANCED", "2", "t2"),
+        CycleBoundary("B3C-3", "2026-03-01", "2026-04-01", "ADVANCED", "3", "t3"),
+    )
+
+
+def test_partition_by_boundaries_counts_per_cycle() -> None:
+    timestamps = [
+        "2026-01-15T12:00:00+00:00",
+        "2026-02-15T12:00:00+00:00",
+        "2026-03-15T12:00:00+00:00",
+    ]
+    partition = partition_by_boundaries(
+        timestamps, _three_boundaries(), sample_counts=[210, 210, 210]
+    )
+    assert isinstance(partition, BoundaryPartition)
+    assert [c.cycle_id for c in partition.cycles] == ["B3C-1", "B3C-2", "B3C-3"]
+    assert [c.sample_n for c in partition.cycles] == [210, 210, 210]
+
+
+def test_partition_run_unique_ownership_and_incomplete_excluded() -> None:
+    timestamps = [
+        "2026-01-15T12:00:00+00:00",
+        "2026-01-20T12:00:00+00:00",
+        "2026-02-15T12:00:00+00:00",
+    ]
+    partition = partition_by_boundaries(
+        timestamps, _three_boundaries(), sample_counts=[210, 100, 210]
+    )
+    assert isinstance(partition, BoundaryPartition)
+    first = partition.cycles[0]
+    assert first.cycle_id == "B3C-1"
+    assert first.run_indices == (0, 1)
+    assert first.sample_n == 310
+    assert [c.cycle_id for c in partition.cycles] == ["B3C-1", "B3C-2"]
+
+
+def test_partition_mapping_failed_outside() -> None:
+    timestamps = ["2026-05-01T12:00:00+00:00"]
+    result = partition_by_boundaries(
+        timestamps, _three_boundaries(), sample_counts=[210]
+    )
+    assert isinstance(result, ClaimInsufficiency)
+    assert result.reason == "cycle_mapping_failed"

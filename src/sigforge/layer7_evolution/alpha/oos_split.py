@@ -23,6 +23,7 @@ from sigforge.layer7_evolution.alpha.claim_evidence import (
     ClaimSubmission,
 )
 from sigforge.layer7_evolution.alpha.claim_policy import ClaimPolicy
+from sigforge.layer7_evolution.alpha.cycle_boundary import CycleBoundary
 
 OOS_WINDOW_DAYS = 35  # per-window calendar length (deterministic Issue Breakdown decision)
 
@@ -44,6 +45,24 @@ class OosPartition:
 class FreezeCheck:
     ok: bool
     conflicts: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class BoundaryCycle:
+    """One real cycle (boundary identity) with its runs and independent sample_n."""
+
+    cycle_id: str
+    start: str
+    end: str
+    run_indices: tuple[int, ...]
+    sample_n: int
+
+
+@dataclass(frozen=True)
+class BoundaryPartition:
+    """Counted cycles only (each sample_n >= min_samples)."""
+
+    cycles: tuple[BoundaryCycle, ...] = ()
 
 
 def _date(value: str) -> dt.date:
@@ -180,3 +199,56 @@ def record_submission(
     with path.open("w", encoding="utf-8") as handle:
         json.dump(record, handle, ensure_ascii=False, sort_keys=True)
     return path
+
+
+def partition_by_boundaries(
+    evidence_timestamps: list[str],
+    boundaries: tuple[CycleBoundary, ...],
+    *,
+    sample_counts: Sequence[int] | None = None,
+    min_samples: int = 200,
+) -> BoundaryPartition | ClaimInsufficiency:
+    """Group evidence runs into explicit cycle boundaries (PERSIST-3).
+
+    Ordered, non-overlapping, start < end, one run per cycle (unique
+    ownership); per-cycle sample_n is computed independently (no cross-cycle
+    pooling). Only cycles with sample_n >= min_samples are returned.
+    """
+    counts = (
+        list(sample_counts)
+        if sample_counts is not None
+        else [1] * len(evidence_timestamps)
+    )
+    if len(counts) != len(evidence_timestamps):
+        raise ValueError("sample_counts must align with evidence_timestamps")
+    runs_by_cycle: list[list[int]] = [[] for _ in boundaries]
+    for index, (timestamp, count) in enumerate(zip(evidence_timestamps, counts)):
+        day = str(timestamp)[:10]
+        matches = [
+            cycle_index
+            for cycle_index, boundary in enumerate(boundaries)
+            if boundary.start <= day <= boundary.end
+        ]
+        if len(matches) != 1:
+            return ClaimInsufficiency(
+                "cycle_mapping_failed",
+                detail=f"evidence {day} maps to {len(matches)} cycles",
+            )
+        runs_by_cycle[matches[0]].append(index)
+    cycles: list[BoundaryCycle] = []
+    for boundary, indices in zip(boundaries, runs_by_cycle):
+        if not indices:
+            continue
+        sample_n = sum(counts[i] for i in indices)
+        if sample_n < min_samples:
+            continue
+        cycles.append(
+            BoundaryCycle(
+                cycle_id=boundary.cycle_id,
+                start=boundary.start,
+                end=boundary.end,
+                run_indices=tuple(indices),
+                sample_n=sample_n,
+            )
+        )
+    return BoundaryPartition(cycles=tuple(cycles))
