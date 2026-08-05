@@ -184,7 +184,7 @@ def test_api_forecast_endpoints(tmp_path: Path):
     from sigforge.application.factory import build_app
 
     qf_app = build_app("paper", data_dir=tmp_path / "data", with_execution=False, static_data=True)
-    client = TestClient(create_app(qf_app))
+    client = TestClient(create_app(qf_app), headers={"X-API-Key": "test-secret-key"})
 
     quality = client.get("/forecast/quality")
     assert quality.status_code == 200

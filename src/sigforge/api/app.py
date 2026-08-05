@@ -128,6 +128,7 @@ def create_app(
     *,
     mode: str = "paper",
     watch_loop: bool = False,
+    api_key: str | None = None,
 ) -> FastAPI:
     sf = app_state or build_app(mode, with_execution=False)
 
@@ -1055,7 +1056,7 @@ def create_app(
 
         app.mount("/ui", StaticFiles(directory=str(_static), html=True), name="ui")
 
-    install_api_auth(app)
+    install_api_auth(app, api_key=api_key)
     return app
 
 

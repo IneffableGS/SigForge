@@ -54,7 +54,7 @@ def test_scan_api_dry_run(tmp_path):
     from sigforge.api.app import create_app
 
     sf = build_app("paper", data_dir=tmp_path / "data", with_execution=False, static_data=True)
-    client = TestClient(create_app(sf, watch_loop=False))
+    client = TestClient(create_app(sf, watch_loop=False), headers={"X-API-Key": "test-secret-key"})
 
     mock_result = ScanResult(
         profile="universe_momentum",
@@ -81,7 +81,7 @@ def test_factor_research_api_endpoints(tmp_path):
     sf = build_app("paper", data_dir=tmp_path / "data", with_execution=False, static_data=True)
     store = FactorPanelStore(tmp_path / "data" / "factor_panel.db")
     _seed_panel(store)
-    client = TestClient(create_app(sf, watch_loop=False))
+    client = TestClient(create_app(sf, watch_loop=False), headers={"X-API-Key": "test-secret-key"})
 
     report = client.get("/factor/report?factor_id=return_7d&horizon=4h&window=20d")
     assert report.status_code == 200
