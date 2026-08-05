@@ -1,6 +1,6 @@
 # B3 Exit Gate Report
 
-> **Run:** 2026-08-05T00:13:54.145134+00:00; **Status:** PASS
+> **Run:** 2026-08-05T04:31:58.906572+00:00; **Status:** PASS
 > **Basis:** ADR-0503 BE-1..BE-8（v0.3, BF-1 方案 A）+ B3-E1~E5；fixture = builtins H01-H05 + NEW_SOURCE open_interest directive（固定种子，与单测同族装配）.
 
 ## 1. B3-E1 编排可用（单轮全链路 + 审批注入 + 零新存储）

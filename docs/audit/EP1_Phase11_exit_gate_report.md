@@ -1,6 +1,6 @@
 # EP1 Phase 11 Claim Gate
 
-> **Run:** 2026-08-05T00:14:10.627279+00:00 · **Branch:** codex/ep1-phase11-claim-gate · **Status:** PASS
+> **Run:** 2026-08-05T04:29:47.647790+00:00 · **Branch:** codex/ep1-phase11-claim-gate · **Status:** PASS
 
 ## Assertions
 
@@ -32,7 +32,7 @@ json: data\ep1_phase3_exit_gate\exit_report.json
 | 15 | hg4_historical_zero_change | PASS | phase10 ledgers byte-identical across the gate run |
 | 16 | terminal_hypothesis_never_clamed | PASS | status=NOT_CLAIMED reason=terminal_hypothesis |
 | 17 | claim_evidence_and_freeze_guards | PASS | no_submission=missing_claim_evidence with_submission=CLAIMED |
-| 18 | claim_tests | PASS | 58 passed in 7.70s |
+| 18 | claim_tests | PASS | 61 passed in 6.70s |
 
 ## Phase 10 Real Dry-Run (HG-4)
 

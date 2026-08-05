@@ -1,6 +1,7 @@
 # EP1 Phase 11 PERSIST-3 Cycle Boundary Implementation — Design & Plan（待批准）
 
-> **Status: Draft for Approval – v0.1（本轮仅设计，不实现）**
+> **Status: Approved & Implemented – v0.2（2026-08-05）**
+> **Implementation:** `src/sigforge/layer7_evolution/alpha/cycle_boundary.py` · `oos_split.partition_by_boundaries` · claim_verdict/claim_evidence/cli 接线（见 Implementation Log）
 > **Basis:** `docs/adr/0514-alpha-validity-claim-gate.md` v0.3（PERSIST-3 冻结语义）· `docs/implementation/EP1_Phase11_Issue_Breakdown.md` v0.1 · `docs/implementation/EP1_Phase11_Implementation_Plan.md` v0.1 · `docs/implementation/EP1_Phase11_Implementation_Log.md`（RESULT B 审计结论）
 > **Branch:** `codex/ep1-phase11-claim-gate`
 

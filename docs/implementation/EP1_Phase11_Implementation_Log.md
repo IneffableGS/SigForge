@@ -61,3 +61,14 @@ I1 `ClaimPolicy` v1 · I2 claim 证据读取 + REAL-PROV + HG-1 label provenance
 - **P3-2（成立，已修复）**：panel 校验增加 4h timeframe（`panel_timeframe_mismatch`）与 symbol ⊆ universe（`panel_symbol_mismatch`）。
 
 验证：claim 定向测试 **58 passed**；退出门断言扩展至 16 项；Phase 10 证据零变更。
+
+## PERSIST-3 Cycle Boundary Implementation（2026-08-05，随 PR #4 更新）
+
+- **`src/sigforge/layer7_evolution/alpha/cycle_boundary.py`（新增）**：`CycleBoundary` / `CycleResolution` / `resolve_cycle_boundaries(...)`（pure / read-only / deterministic / ZERO-WRITE）。
+  - ADVANCED 主路径：只读 CycleLedger ADVANCED events → 有序、不重叠、`start < end`、`end_i == start_{i+1}` 相接；首区间 `cycle_start=None → data_cutoff+1d`；evidence-driven 唯一映射；per-cycle 独立 sample_n。
+  - TERMINAL_FALLBACK：仅当无 ADVANCED 数据；读当前 hypothesis killed terminal 时间戳，单 hypothesis 至多 1 个边界 → 无法伪造 ≥3。
+  - 结果语义：`insufficient_oos_cycles` / `missing_cycle_provenance` / `cycle_mapping_failed`。
+- **`oos_split.partition_by_boundaries(...)`**：boundary 驱动分组（ordered / non-overlapping / run 唯一归属 / per-cycle sample_n 独立 / 无跨 cycle pooling）；`split_oos_windows` / `partition_oos` 保留为 legacy sampling utility，**不再承担 cycle identity**。
+- **`claim_verdict`**：接入 `resolve_cycle_boundaries` + `partition_by_boundaries`；`ClaimVerdict.cycles`（boundary provenance：cycle_id/start/end/source/event_id/timestamp）；`CLAIMED` 必须真实 cycle provenance（无 provenance → `NOT_CLAIMED(missing_cycle_provenance)`；<3 → `INSUFFICIENT(insufficient_oos_cycles)`）。
+- **`claim_evidence` / `cli/alpha.py`**：`ClaimSubmission.cycle_db` + `--cycle-db`（默认空 → terminal fallback）。
+- **验证**：claim 定向测试 **78 passed**（新增 cycle_boundary 17 + partition 3）；退出门 **16/16 PASS**（HG-4 dry-run 保持 `INSUFFICIENT(insufficient_oos_cycles)`）；EP1 production wiring PASS；Phase 10 不可变（3 rows / measured / 210 / all / killed / falsified，SHA256 MATCH）；禁触模块零 diff；`is_oos` 0 命中；ZERO-WRITE 通过。
