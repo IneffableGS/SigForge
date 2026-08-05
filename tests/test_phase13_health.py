@@ -31,6 +31,13 @@ def _write_ndjson(path: Path, records: list[dict]) -> None:
     path.write_text("\n".join(json.dumps(r, default=str) for r in records) + "\n", encoding="utf-8")
 
 
+def _mock_env(monkeypatch, mod) -> None:
+    monkeypatch.setattr(mod, "_phase10_hashes", lambda *a, **k: [])
+    monkeypatch.setattr(mod, "_universe_fingerprint", lambda *a, **k: "fp")
+    monkeypatch.setattr(mod, "_panel_counts", lambda *a, **k: {"duplicate_keys": 0, "monotonicity_ok": True})
+    monkeypatch.setattr(mod, "_canonical_mtimes", lambda *a, **k: {})
+
+
 def test_healthy_exit0_and_report(tmp_path, mod, monkeypatch):
     status = tmp_path / "phase13_accumulation_status.json"
     status.write_text(json.dumps({
@@ -41,10 +48,7 @@ def test_healthy_exit0_and_report(tmp_path, mod, monkeypatch):
     log = tmp_path / "phase13_accumulation.ndjson"
     _write_ndjson(log, [{"run_timestamp": _now().isoformat(), "exit_code": 0}])
     monkeypatch.setattr(mod, "_task_status", lambda *a, **k: {"present": True, "state": "Ready", "action": "phase13_accumulate.py"})
-    monkeypatch.setattr(mod, "_phase10_hashes", lambda *a, **k: [])
-    monkeypatch.setattr(mod, "_universe_fingerprint", lambda *a, **k: "fp")
-    monkeypatch.setattr(mod, "_panel_counts", lambda *a, **k: {"duplicate_keys": 0, "monotonicity_ok": True})
-    monkeypatch.setattr(mod, "_canonical_mtimes", lambda *a, **k: {})
+    _mock_env(monkeypatch, mod)
     rc = mod.main(["--data-dir", str(tmp_path), "--report-dir", str(tmp_path / "watchdog"), "--json"])
     assert rc == 0
     reports = list((tmp_path / "watchdog").glob("health-*.json"))
@@ -56,6 +60,7 @@ def test_stale_heartbeat_alert(tmp_path, mod, monkeypatch):
     log = tmp_path / "phase13_accumulation.ndjson"
     _write_ndjson(log, [{"run_timestamp": old, "exit_code": 0}])
     monkeypatch.setattr(mod, "_task_status", lambda *a, **k: {"present": True, "state": "Ready", "action": "phase13_accumulate.py"})
+    _mock_env(monkeypatch, mod)
     rc = mod.main(["--data-dir", str(tmp_path), "--report-dir", str(tmp_path / "watchdog"), "--json"])
     assert rc == 3
 
@@ -65,6 +70,7 @@ def test_consecutive_exit2_warning_then_alert(tmp_path, mod, monkeypatch):
     recs = [{"run_timestamp": now, "exit_code": 2}] * 3
     _write_ndjson(tmp_path / "phase13_accumulation.ndjson", recs)
     monkeypatch.setattr(mod, "_task_status", lambda *a, **k: {"present": True, "state": "Ready", "action": "phase13_accumulate.py"})
+    _mock_env(monkeypatch, mod)
     assert mod.main(["--data-dir", str(tmp_path), "--report-dir", str(tmp_path / "watchdog"), "--json"]) == 2
     recs = [{"run_timestamp": now, "exit_code": 2}] * 6
     _write_ndjson(tmp_path / "phase13_accumulation.ndjson", recs)
@@ -87,12 +93,14 @@ def test_phase10_hash_mismatch_alert(tmp_path, mod, monkeypatch):
 def test_task_missing_alert(tmp_path, mod, monkeypatch):
     _write_ndjson(tmp_path / "phase13_accumulation.ndjson", [{"run_timestamp": _now().isoformat(), "exit_code": 0}])
     monkeypatch.setattr(mod, "_task_status", lambda *a, **k: {"present": False})
+    _mock_env(monkeypatch, mod)
     assert mod.main(["--data-dir", str(tmp_path), "--report-dir", str(tmp_path / "watchdog"), "--json"]) == 3
 
 
 def test_task_action_tampered_alert(tmp_path, mod, monkeypatch):
     _write_ndjson(tmp_path / "phase13_accumulation.ndjson", [{"run_timestamp": _now().isoformat(), "exit_code": 0}])
     monkeypatch.setattr(mod, "_task_status", lambda *a, **k: {"present": True, "state": "Ready", "action": "sf alpha cycle advance"})
+    _mock_env(monkeypatch, mod)
     assert mod.main(["--data-dir", str(tmp_path), "--report-dir", str(tmp_path / "watchdog"), "--json"]) == 3
 
 
