@@ -1,0 +1,9 @@
+[Unit]
+Description=Run SigForge Phase 13 accumulation every 4h + 15min (UTC)
+
+[Timer]
+OnCalendar=*-*-* 00:15,04:15,08:15,12:15,16:15,20:15
+Persistent=true
+
+[Install]
+WantedBy=timers.target

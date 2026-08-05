@@ -1,0 +1,17 @@
+[Unit]
+Description=SigForge Phase 13 OOS data accumulation (data-only, no research decisions)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=dedicated
+WorkingDirectory=/opt/sigforge
+ExecStart=/opt/sigforge/.venv/bin/python /opt/sigforge/scripts/phase13_accumulate.py
+Restart=on-failure
+RestartSec=60
+ProtectSystem=strict
+ReadWritePaths=/opt/sigforge/data
+
+[Install]
+WantedBy=multi-user.target
