@@ -81,4 +81,7 @@ jobs:
           python -m pip install --upgrade pip
           pip install -e ".[dev,security]"
       - name: pip-audit
-        run: pip-audit
+        # Explicit exemption for PYSEC-2026-311 (chromadb 1.5.9) ONLY.
+        # Reason/owner/expiry: docs/ops/dependency-audit-followup.md.
+        # Any other advisory still fails this job.
+        run: pip-audit --ignore-vuln PYSEC-2026-311
