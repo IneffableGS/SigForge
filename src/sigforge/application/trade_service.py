@@ -262,7 +262,6 @@ class TradeService:
             pipeline = self._app.pipeline
             if result.intent is not None and pipeline is not None:
                 from sigforge.application.first_live_bootstrap import (
-                    BootstrapDenied,
                     FirstLiveBootstrap,
                 )
 
@@ -295,20 +294,15 @@ class TradeService:
                                 f"bootstrap-status/release required): {message}"
                             )
                         else:
-                            try:
-                                bootstrap.release(
-                                    claimed["auth_id"],
-                                    reason=(
-                                        "propose rejected without approval/order; "
-                                        "no fill provable"
-                                    ),
-                                )
-                                message = f"bootstrap claim released (propose failed): {message}"
-                            except (BootstrapDenied, ValueError):
-                                message = (
-                                    f"bootstrap in_flight (release failed; manual "
-                                    f"bootstrap-status/release required): {message}"
-                                )
+                            # I13: release requires a mechanical ReleaseProof.
+                            # No auto-release from this path — keep in_flight
+                            # (fail-closed) and direct the operator to run
+                            # native-recovery, then bootstrap-release --proof.
+                            message = (
+                                f"bootstrap in_flight (propose failed; manual "
+                                f"bootstrap-status/release with proof required): "
+                                f"{message}"
+                            )
         elif proposal is None and result.state.get("data_gate_block"):
             message = str(result.state["data_gate_block"])
         elif proposal is None:

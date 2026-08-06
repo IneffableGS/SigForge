@@ -79,6 +79,43 @@ def claim_one(bs: FirstLiveBootstrap, symbol: str = "SOL/USDT") -> str:
     return auth_id
 
 
+def valid_proof(
+    auth_id: str,
+    symbol: str,
+    clock: Clock,
+    *,
+    correlation_id: str | None = "corr-1",
+    generated_ago: int = 60,
+    valid_sec: int = 120,
+    evidence_overrides: dict | None = None,
+    verdict: str = "VERIFIED_NO_FILL_NO_ORDER",
+) -> dict:
+    now = clock()
+    evidence = {
+        "truth_verified": True,
+        "reconciliation_pass": True,
+        "opens_blocked": False,
+        "local_order_absent": True,
+        "local_fill_absent": True,
+        "venue_order_absent": True,
+        "venue_position_verified": True,
+    }
+    if evidence_overrides:
+        evidence.update(evidence_overrides)
+    return {
+        "verdict": verdict,
+        "auth_id": auth_id,
+        "symbol": symbol,
+        "correlation_id": correlation_id,
+        "generated_at": (now - timedelta(seconds=generated_ago)).isoformat(),
+        "expires_at": (
+            now + timedelta(seconds=valid_sec - generated_ago)
+        ).isoformat(),
+        "evidence": evidence,
+        "error": None,
+    }
+
+
 # ---------------------------------------------------------------------------
 # 1. State machine: requested -> authorized -> in_flight -> consumed
 # ---------------------------------------------------------------------------
@@ -139,8 +176,9 @@ def test_consume_transitions_to_consumed_permanent(repo, audit_dir, clock) -> No
     # a different authorization cannot consume this tombstone
     with pytest.raises(BootstrapConflict):
         bs.consume("bt-auth-other", fill_id="fill-x")
+    proof = valid_proof(auth_id, "SOL/USDT", clock)
     with pytest.raises(BootstrapConflict):
-        bs.release(auth_id, operator="tester", reason="nope")
+        bs.release(auth_id, proof, operator="tester", reason="nope")
     with pytest.raises(BootstrapConflict):
         bs.invalidate(auth_id, operator="tester", reason="nope")
     with pytest.raises(BootstrapConflict):
@@ -200,18 +238,22 @@ def test_invalidate_blocks_all_paths(repo, audit_dir, clock) -> None:
 def test_release_requires_operator_and_reason(repo, audit_dir, clock) -> None:
     bs = make_bs(repo, audit_dir, clock)
     auth_id = claim_one(bs)
-    with pytest.raises(ValueError):
-        bs.release(auth_id, operator="tester", reason="")
-    rel = bs.release(auth_id, operator="tester", reason="no order provable")
+    # reason-only release is forbidden (I13): proof is mandatory
+    with pytest.raises(BootstrapDenied):
+        bs.release(auth_id, None, operator="tester", reason="reason only")
+    proof = valid_proof(auth_id, "SOL/USDT", clock)
+    rel = bs.release(auth_id, proof, operator="tester", reason="recovery ok")
     assert rel["status"] == "authorized"
     assert rel["released_at"] is not None
+    assert rel["release_reason"] == "recovery ok"
 
 
 def test_release_uses_operator_fallback_chain(repo, audit_dir, clock, monkeypatch) -> None:
     monkeypatch.setenv("SIGFORGE_OPERATOR", "release-op")
     bs = FirstLiveBootstrap(repo, audit_dir=audit_dir, clock=clock)
     auth_id = claim_one(bs)
-    rel = bs.release(auth_id, operator="", reason="no fill provable")
+    proof = valid_proof(auth_id, "SOL/USDT", clock)
+    rel = bs.release(auth_id, proof, operator="", reason="no fill provable")
     assert rel["released_by"] == "release-op"
 
 
@@ -219,8 +261,9 @@ def test_release_not_allowed_from_consumed(repo, audit_dir, clock) -> None:
     bs = make_bs(repo, audit_dir, clock)
     auth_id = claim_one(bs)
     bs.consume(auth_id, fill_id="f")
+    proof = valid_proof(auth_id, "SOL/USDT", clock)
     with pytest.raises(BootstrapConflict):
-        bs.release(auth_id, operator="tester", reason="x")
+        bs.release(auth_id, proof, operator="tester", reason="x")
 
 
 def test_expired_never_auto_renews(repo, audit_dir, clock) -> None:
@@ -377,7 +420,8 @@ def test_zero_fill_rejected_order_does_not_consume(repo, audit_dir, clock) -> No
     # venue rejected / no fill: consume is never called -> still in_flight
     assert bs.status()["status"] == "in_flight"
     # explicit release (proven no fill) is the only way back
-    rel = bs.release(auth_id, operator="tester", reason="order rejected, no fill")
+    proof = valid_proof(auth_id, "SOL/USDT", clock)
+    rel = bs.release(auth_id, proof, operator="tester", reason="order rejected, no fill")
     assert rel["status"] == "authorized"
     assert rel.get("consumed_at") is None
 
@@ -603,7 +647,8 @@ async def test_trade_bootstrap_release_when_propose_fails(repo, tmp_path, audit_
     )
     result = await service.trade("SOL/USDT")
     assert app.pipeline.calls
-    assert bs.status()["status"] == "authorized"
+    # I13: no auto-release on propose failure — stays in_flight (fail-closed)
+    assert bs.status()["status"] == "in_flight"
     assert "bootstrap" in result.message.lower()
 
 
@@ -790,12 +835,38 @@ def test_admin_bootstrap_cli_full_flow(tmp_path, capsys) -> None:
     assert auth_id in status_out
     assert "authorized" in status_out
 
+    # I13: release requires a mechanical ReleaseProof file; write one.
+    proof_file = tmp_path / "proof.json"
+    proof_file.write_text(
+        json.dumps(
+            {
+                "verdict": "VERIFIED_NO_FILL_NO_ORDER",
+                "auth_id": auth_id,
+                "symbol": "SOL/USDT",
+                "correlation_id": None,
+                "generated_at": "2026-08-06T05:00:00+00:00",
+                "expires_at": "2026-08-06T05:05:00+00:00",
+                "evidence": {
+                    "truth_verified": True,
+                    "reconciliation_pass": True,
+                    "opens_blocked": False,
+                    "local_order_absent": True,
+                    "local_fill_absent": True,
+                    "venue_order_absent": True,
+                    "venue_position_verified": True,
+                },
+                "error": None,
+            }
+        ),
+        encoding="utf-8",
+    )
     # release requires in_flight; authorized -> release must fail (no-op safety)
     assert (
         cmd_bootstrap_release(
             _cli_args(
                 data_dir=str(data_dir),
                 auth_id=auth_id,
+                proof=str(proof_file),
                 reason="should fail from authorized",
                 operator="tester",
                 json=False,
@@ -837,6 +908,94 @@ def test_admin_bootstrap_cli_wrong_nonce_fails(tmp_path, capsys) -> None:
         == 1
     )
     assert "FAIL" in capsys.readouterr().out
+
+
+def test_admin_reservation_cli_status_and_clear(tmp_path, capsys) -> None:
+    from sigforge.application.execution_reservation import ExecutionReservation
+    from sigforge.cli.admin import cmd_reservation_clear, cmd_reservation_status
+    from sigforge.persistence.repository import Repository
+
+    data_dir = tmp_path / "cli_res"
+    repo = Repository(data_dir / "sigforge.db")
+    ExecutionReservation(repo, audit_dir=data_dir / "audit").acquire("appr-cli")
+    assert (
+        cmd_reservation_status(
+            _cli_args(data_dir=str(data_dir), approval_id=None, json=False)
+        )
+        == 0
+    )
+    assert "appr-cli" in capsys.readouterr().out
+    assert (
+        cmd_reservation_clear(
+            _cli_args(
+                data_dir=str(data_dir),
+                approval_id="appr-cli",
+                reason="manual",
+                operator="op",
+                json=False,
+            )
+        )
+        == 0
+    )
+    assert "cleared" in capsys.readouterr().out
+    assert (
+        cmd_reservation_status(
+            _cli_args(data_dir=str(data_dir), approval_id=None, json=False)
+        )
+        == 0
+    )
+    assert "none" in capsys.readouterr().out
+
+
+def test_late_fill_after_release_invalidates_and_audits(
+    tmp_path, audit_dir, clock
+) -> None:
+    pipe, repo, _ledger = _live_pipeline(tmp_path)
+    bs = make_bs(repo, audit_dir, clock)
+    auth_id = authorize_one(bs, symbol="SOL/USDT")
+    assert bs.claim("SOL/USDT", correlation_id="late") is not None
+    proof = valid_proof(auth_id, "SOL/USDT", clock, correlation_id="late")
+    rel = bs.release(auth_id, proof, operator="tester", reason="recovered")
+    assert rel["status"] == "authorized"
+
+    intent = make_intent(symbol="SOL/USDT", size_pct="0.05")
+    stamped = FirstLiveBootstrap.stamp_intent(intent, auth_id)
+    result = type(
+        "R",
+        (),
+        {
+            "success": True,
+            "message": "ok",
+            "fill_price": Decimal("74"),
+            "amount": Decimal("0.1"),
+            "order_id": "ord-late",
+            "client_order_id": "c-late",
+            "internal_order_id": "i-late",
+            "trade_id": None,
+            "stop_loss_order_id": None,
+            "take_profit_order_id": None,
+            "stop_loss_price": None,
+            "take_profit_price": None,
+            "position_id": None,
+            "leverage": 1,
+            "liquidation_price": None,
+        },
+    )()
+    pipe._record_fill(stamped, result, None, trace_id="late")
+    assert bs.status()["status"] == "invalidated"
+    # late fill must never re-authorize a second bootstrap
+    assert bs.claim("SOL/USDT", correlation_id="again") is None
+    with pytest.raises(BootstrapConflict):
+        bs.request("SOL/USDT")
+    # audit contains the invalidation
+    events = [
+        json.loads(line)
+        for p in audit_dir.glob("audit-*.jsonl")
+        for line in p.read_text().splitlines()
+    ]
+    invalidations = [e for e in events if e["event"] == "bootstrap_invalidate"]
+    assert invalidations
+    assert "late fill after release" in (invalidations[-1].get("reason") or "")
 
 
 # ---------------------------------------------------------------------------
@@ -908,8 +1067,12 @@ def test_crash_A_claim_then_restart_stays_in_flight_and_requires_manual_release(
     assert bs2.allows_open("SOL/USDT") is False
     assert bs2.claim("SOL/USDT") is None  # no second bootstrap order
     # manual release after proven no order/fill
+    proof = valid_proof(bs2.status()["auth_id"], "SOL/USDT", clock)
     rel = bs2.release(
-        bs2.status()["auth_id"], operator="tester", reason="recovery: no order, no fill"
+        bs2.status()["auth_id"],
+        proof,
+        operator="tester",
+        reason="recovery: no order, no fill",
     )
     assert rel["status"] == "authorized"
 
@@ -931,8 +1094,10 @@ def test_crash_C_restart_release_only_with_explicit_operator(repo, audit_dir, cl
     bs2 = make_bs(repo, audit_dir, clock)
     # never auto-released on restart
     assert bs2.status()["status"] == "in_flight"
+    proof = valid_proof(bs2.status()["auth_id"], "SOL/USDT", clock)
     rel = bs2.release(
         bs2.status()["auth_id"],
+        proof,
         operator="tester",
         reason="recovery: no fill, no open order",
     )
@@ -958,3 +1123,610 @@ def test_restart_never_auto_reauthorizes(repo, audit_dir, clock) -> None:
     bs2 = make_bs(repo, audit_dir, clock)
     assert bs2.status()["status"] == "expired"
     assert bs2.allows_open("SOL/USDT") is False
+
+
+# ---------------------------------------------------------------------------
+# 14b. Crash/restart matrix — explicit scenarios S2/S4/S7/S8
+# (S1/S3/S5/S6/S9/S10/S11/S12 are covered by the tests above.)
+# ---------------------------------------------------------------------------
+
+
+def test_crash_S2_approval_created_then_restart_confirm_allowed(tmp_path) -> None:
+    pipe, _ex, repo = _live_pipeline(tmp_path)
+    intent = make_intent(symbol="SOL/USDT", size_pct="0.05")
+    proposal = pipe.propose(intent, trace_id="s2")
+    assert proposal.approval is not None
+    approval_id = proposal.approval.approval_id
+    # simulate restart: brand-new pipeline over the same durable DB
+    pipe2, _ex2, _repo2 = _live_pipeline(tmp_path)
+    result = pipe2.confirm_and_execute(approval_id, trace_id="s2-restart")
+    assert result.success is True
+
+
+def test_crash_S4_venue_submitted_local_order_blocks_release(
+    repo, audit_dir, clock
+) -> None:
+    bs = make_bs(repo, audit_dir, clock)
+    auth_id = claim_one(bs)
+    # a local order exists -> proof can never be VERIFIED_NO_FILL_NO_ORDER
+    proof = valid_proof(
+        auth_id, "SOL/USDT", clock, evidence_overrides={"venue_order_absent": False}
+    )
+    with pytest.raises(BootstrapDenied):
+        bs.release(auth_id, proof, operator="tester", reason="order exists")
+    assert bs.status()["status"] == "in_flight"
+
+
+def test_crash_S7_venue_unknown_blocks_release(repo, audit_dir, clock) -> None:
+    bs = make_bs(repo, audit_dir, clock)
+    auth_id = claim_one(bs)
+    proof = valid_proof(
+        auth_id, "SOL/USDT", clock, evidence_overrides={"venue_position_verified": False}
+    )
+    with pytest.raises(BootstrapDenied):
+        bs.release(auth_id, proof, operator="tester", reason="venue unknown")
+    assert bs.status()["status"] == "in_flight"
+
+
+def test_crash_S8_network_partition_blocks_release(repo, audit_dir, clock) -> None:
+    bs = make_bs(repo, audit_dir, clock)
+    auth_id = claim_one(bs)
+    proof = valid_proof(auth_id, "SOL/USDT", clock, verdict="UNKNOWN")
+    with pytest.raises(BootstrapDenied):
+        bs.release(auth_id, proof, operator="tester", reason="network partition")
+    assert bs.status()["status"] == "in_flight"
+
+
+# ---------------------------------------------------------------------------
+# 15. Final security review: concurrent propose / confirm / release evidence
+# ---------------------------------------------------------------------------
+
+
+def test_concurrent_claim_and_propose_single_flight_real_threads(
+    repo, audit_dir, clock
+) -> None:
+    """4 concurrent claim+propose attempts on the same auth_id/symbol:
+    exactly one claim (SQLite CAS) succeeds, hence exactly one propose call.
+    Propose is only reachable after a successful claim (trade_service wiring).
+    """
+    seed_safety_normal(repo)
+    seed_execution_truth_ok(repo)
+    bs = make_bs(repo, audit_dir, clock)
+    authorize_one(bs)
+    propose_calls: list[str] = []
+    lock = threading.Lock()
+    start = threading.Barrier(4)
+
+    def worker() -> None:
+        b = FirstLiveBootstrap(repo, audit_dir=audit_dir, operator="w", clock=clock)
+        start.wait()
+        claimed = b.claim("SOL/USDT", correlation_id=f"w-{threading.get_ident()}")
+        if claimed is not None:
+            with lock:
+                propose_calls.append(claimed["auth_id"])
+
+    threads = [threading.Thread(target=worker) for _ in range(4)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    assert len(propose_calls) == 1
+    assert bs.status()["status"] == "in_flight"
+    assert bs.claim("SOL/USDT", correlation_id="after") is None
+
+
+def test_confirm_toctou_double_confirm_possible(repo, audit_dir, clock, monkeypatch) -> None:
+    """Demonstrates the PRE-EXISTING approval-gate TOCTOU: two concurrent confirms
+    of the SAME approval_id can both pass the pending->confirmed gate when the
+    read window overlaps (ExecutionStore is an in-memory dict; status transition
+    is not atomic). Bootstrap does not introduce this, and does not close it:
+    venue double-fill is guarded only by the pre-existing adapter idempotency
+    (stable clientOrderId + query-before-submit, adapter_idempotency_v0=true in
+    the small_live profile) plus Binance duplicate clientOrderId rejection.
+    """
+    from sigforge.layer5_execution.approval import ApprovalManager
+    from sigforge.layer5_execution.store import ExecutionStore
+
+    seed_safety_normal(repo)
+    seed_execution_truth_ok(repo)
+    store = ExecutionStore(repo, approval_timeout_sec=90)
+    manager = ApprovalManager(
+        store, mode="live", approval_expired_v0=True, auto_confirm_modes=[]
+    )
+    intent = make_intent(intent_type=IntentType.OPEN_LONG)
+    approval = manager.create_pending(intent)
+    assert approval is not None
+
+    original_get = store.get_pending
+    overlap = threading.Barrier(2)
+
+    def racing_get(approval_id):
+        # Stale snapshot: each concurrent caller (e.g. two `trade-confirm`
+        # processes) reads its own pending copy before either writes.
+        record = original_get(approval_id)
+        try:
+            overlap.wait(timeout=5)
+        except threading.BrokenBarrierError:
+            pass
+        return record.model_copy(deep=True)
+
+    monkeypatch.setattr(store, "get_pending", racing_get)
+    results: list[str] = []
+    lock = threading.Lock()
+    start = threading.Barrier(2)
+
+    def worker() -> None:
+        start.wait()
+        try:
+            manager.confirm(approval.approval_id)
+            outcome = "confirmed"
+        except ValueError:
+            outcome = "denied"
+        with lock:
+            results.append(outcome)
+
+    threads = [threading.Thread(target=worker) for _ in range(2)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    # Both confirm calls pass the gate -> the TOCTOU is real at the approval layer.
+    assert results.count("confirmed") == 2
+
+
+def test_release_denied_without_mechanical_proof(repo, audit_dir, clock) -> None:
+    """I13: reason-only release is forbidden; invalid proofs keep in_flight."""
+    bs = make_bs(repo, audit_dir, clock)
+    auth_id = claim_one(bs)
+    for bad in (
+        None,
+        {},
+        valid_proof(auth_id, "SOL/USDT", clock, correlation_id="wrong"),
+    ):
+        with pytest.raises(BootstrapDenied):
+            bs.release(auth_id, bad, operator="tester", reason="reason only")
+        assert bs.status()["status"] == "in_flight"
+
+
+# ---------------------------------------------------------------------------
+# 16. Late-fill remediation (R1-R10): unified bootstrap lifecycle reconciliation
+# ---------------------------------------------------------------------------
+
+
+class StubOMS:
+    def __init__(self, repo: Repository) -> None:
+        self.repository = repo
+        self.record_fill_calls: list[dict] = []
+
+    def record_fill(self, **kwargs):
+        self.record_fill_calls.append(kwargs)
+        return True
+
+
+class StubExchange:
+    def __init__(self, fills: list | None = None, fail: bool = False) -> None:
+        self.fills = fills or []
+        self.fail = fail
+
+    def fill_stream(self, symbol: str, **kwargs):
+        if self.fail:
+            raise RuntimeError("venue API unavailable")
+        return iter(self.fills)
+
+    def query_order(self, symbol: str, *, order_id=None, client_order_id=None):
+        return None
+
+
+def _insert_recoverable_order(
+    repo: Repository, *, order_id: str, client_order_id: str
+) -> None:
+    import sqlite3
+
+    with sqlite3.connect(str(repo.db_path)) as conn:
+        conn.execute(
+            "INSERT INTO oms_orders "
+            "(order_id, symbol, status, client_order_id, updated_at, exchange_order_id) "
+            "VALUES (?, 'SOL/USDT', 'submitted', ?, 'now', 'ex-1')",
+            (order_id, client_order_id),
+        )
+
+
+def _record_linkage(bs: FirstLiveBootstrap, auth_id: str) -> None:
+    bs.record_order(
+        auth_id,
+        order_id="ord-ex",
+        client_order_id="intent-x_entry",
+        internal_order_id="oms-intent-x-entry",
+    )
+
+
+def _make_fill_recovery(repo: Repository, audit_dir: Path, clock: Clock, exchange=None):
+    from sigforge.layer5_execution.recovery.fill_recovery import FillRecovery
+
+    oms = StubOMS(repo)
+    ex = exchange or StubExchange()
+    reconciler_calls: list[dict] = []
+
+    def reconciler(context: dict) -> None:
+        reconciler_calls.append(context)
+        from sigforge.application.first_live_bootstrap import reconcile_after_fill
+
+        reconcile_after_fill(
+            repo,
+            audit_dir,
+            symbol=context["symbol"],
+            fill_id=context["fill_id"],
+            internal_order_id=context["order_id"],
+            client_order_id=context["client_order_id"],
+            exchange_order_id=context["exchange_order_id"],
+            clock=clock,
+        )
+
+    fr = FillRecovery(oms, ex, recovery_v0=True, after_fill_reconciler=reconciler)
+    return fr, oms, reconciler_calls
+
+
+def test_R1_recovery_fill_consumes_in_flight_bootstrap(repo, audit_dir, clock) -> None:
+    from sigforge.application.first_live_bootstrap import reconcile_after_fill
+
+    bs = make_bs(repo, audit_dir, clock)
+    auth_id = claim_one(bs)
+    _record_linkage(bs, auth_id)
+    reconcile_after_fill(
+        repo,
+        audit_dir,
+        symbol="SOL/USDT",
+        fill_id="recovery:oms-intent-x-entry:t1",
+        internal_order_id="oms-intent-x-entry",
+        client_order_id="intent-x_entry",
+        clock=clock,
+    )
+    assert bs.status()["status"] == "consumed"
+
+
+def test_R2_recovery_partial_fill_consumes_bootstrap(
+    repo, audit_dir, clock, tmp_path
+) -> None:
+    bs = make_bs(repo, audit_dir, clock)
+    auth_id = claim_one(bs)
+    _record_linkage(bs, auth_id)
+    _insert_recoverable_order(
+        repo, order_id="oms-intent-x-entry", client_order_id="intent-x_entry"
+    )
+    fr, oms, calls = _make_fill_recovery(
+        repo,
+        audit_dir,
+        clock,
+        exchange=StubExchange(
+            fills=[
+                {
+                    "id": "f-partial",
+                    "trade_id": "t1",
+                    "amount": "0.01",
+                    "price": "74",
+                    "side": "buy",
+                }
+            ]
+        ),
+    )
+    wrote = fr.recover_open_orders(intent_type="open_long")
+    assert wrote == 1
+    assert len(oms.record_fill_calls) == 1
+    assert calls, "reconciler must fire on recovery fill"
+    assert bs.status()["status"] == "consumed"
+
+
+def test_R3_recovery_late_fill_after_release_invalidates_permanently(
+    repo, audit_dir, clock
+) -> None:
+    from sigforge.application.first_live_bootstrap import reconcile_after_fill
+
+    bs = make_bs(repo, audit_dir, clock)
+    auth_id = claim_one(bs)
+    _record_linkage(bs, auth_id)
+    proof = valid_proof(auth_id, "SOL/USDT", clock)
+    assert (
+        bs.release(auth_id, proof, operator="tester", reason="recovered")["status"]
+        == "authorized"
+    )
+    reconcile_after_fill(
+        repo,
+        audit_dir,
+        symbol="SOL/USDT",
+        fill_id="recovery:oms-intent-x-entry:t9",
+        internal_order_id="oms-intent-x-entry",
+        client_order_id="intent-x_entry",
+        clock=clock,
+    )
+    rec = bs.status()
+    assert rec["status"] == "invalidated"
+    assert rec.get("permanent") is True
+    assert bs.claim("SOL/USDT", correlation_id="again") is None
+    with pytest.raises(BootstrapConflict):
+        bs.request("SOL/USDT")
+
+
+def test_R4_recovery_unknown_does_not_change_bootstrap_state(
+    repo, audit_dir, clock
+) -> None:
+    bs = make_bs(repo, audit_dir, clock)
+    claim_one(bs)
+    _insert_recoverable_order(
+        repo, order_id="oms-intent-x-entry", client_order_id="intent-x_entry"
+    )
+    # venue UNKNOWN: fill_stream yields nothing -> no fill persisted -> no reconcile
+    fr, oms, calls = _make_fill_recovery(
+        repo, audit_dir, clock, exchange=StubExchange(fills=[])
+    )
+    assert fr.recover_open_orders(intent_type="open_long") == 0
+    assert oms.record_fill_calls == []
+    assert calls == []
+    assert bs.status()["status"] == "in_flight"
+    # venue API unavailable: exception propagates, state unchanged
+    fr2, _oms2, _calls2 = _make_fill_recovery(
+        repo, audit_dir, clock, exchange=StubExchange(fail=True)
+    )
+    with pytest.raises(RuntimeError):
+        fr2.recover_open_orders(intent_type="open_long")
+    assert bs.status()["status"] == "in_flight"
+
+
+def test_R5_recovery_fill_does_not_execute_again(repo, audit_dir, clock) -> None:
+    from sigforge.application.first_live_bootstrap import reconcile_after_fill
+
+    bs = make_bs(repo, audit_dir, clock)
+    auth_id = claim_one(bs)
+    _record_linkage(bs, auth_id)
+    reconcile_after_fill(
+        repo,
+        audit_dir,
+        symbol="SOL/USDT",
+        fill_id="recovery:oms-intent-x-entry:t1",
+        internal_order_id="oms-intent-x-entry",
+        clock=clock,
+    )
+    assert bs.status()["status"] == "consumed"
+    assert bs.claim("SOL/USDT", correlation_id="second") is None
+    with pytest.raises(BootstrapConflict):
+        bs.request("SOL/USDT")
+
+
+def test_R6_pipeline_fill_regression(tmp_path, audit_dir, clock) -> None:
+    from sigforge.application.first_live_bootstrap import reconcile_after_fill
+
+    pipe, repo, _ledger = _live_pipeline(tmp_path)
+    bs = make_bs(repo, audit_dir, clock)
+    auth_id = authorize_one(bs, symbol="SOL/USDT")
+    assert bs.claim("SOL/USDT", correlation_id="reg") is not None
+    intent = make_intent(symbol="SOL/USDT", size_pct="0.05")
+    stamped = FirstLiveBootstrap.stamp_intent(intent, auth_id)
+    proposal = pipe.propose(stamped, trace_id="reg")
+    assert proposal.approval is not None
+    order = pipe.confirm_and_execute(proposal.approval.approval_id, trace_id="reg")
+    assert order.success is True
+    assert bs.status()["status"] == "consumed"
+    # double reconciliation is idempotent (no state rollback, no double audit)
+    reconcile_after_fill(
+        repo,
+        audit_dir,
+        symbol="SOL/USDT",
+        fill_id="replay",
+        internal_order_id="oms-intent-x-entry",
+        client_order_id="intent-x_entry",
+        auth_id=auth_id,
+        clock=clock,
+    )
+    assert bs.status()["status"] == "consumed"
+
+
+def test_R7_recovery_unresolvable_auth_mapping_fail_closed(
+    repo, audit_dir, clock, tmp_path
+) -> None:
+    from sigforge.application.first_live_bootstrap import reconcile_after_fill
+
+    bs = make_bs(repo, audit_dir, clock)
+    auth_id = claim_one(bs)
+    _record_linkage(bs, auth_id)
+    reconcile_after_fill(
+        repo,
+        audit_dir,
+        symbol="SOL/USDT",
+        fill_id="recovery:other:t1",
+        internal_order_id="oms-other-entry",
+        client_order_id="other_entry",
+        clock=clock,
+    )
+    assert bs.status()["status"] == "in_flight"
+    events = [
+        json.loads(line)
+        for p in audit_dir.glob("audit-*.jsonl")
+        for line in p.read_text().splitlines()
+    ]
+    assert any(e["event"] == "bootstrap_reconcile_unresolved" for e in events)
+    # no linkage recorded at all -> unresolved as well
+    repo2 = Repository(tmp_path / "b2.db")
+    audit2 = tmp_path / "audit2"
+    bs2 = make_bs(repo2, audit2, clock)
+    claim_one(bs2)
+    reconcile_after_fill(
+        repo2,
+        audit2,
+        symbol="SOL/USDT",
+        fill_id="recovery:x:t1",
+        internal_order_id="oms-x",
+        clock=clock,
+    )
+    assert bs2.status()["status"] == "in_flight"
+    assert auth_id
+
+
+def test_R8_concurrent_pipeline_recovery_reconciliation_exactly_once(
+    repo, audit_dir, clock
+) -> None:
+    from sigforge.application.first_live_bootstrap import reconcile_after_fill
+
+    bs = make_bs(repo, audit_dir, clock)
+    auth_id = claim_one(bs)
+    _record_linkage(bs, auth_id)
+    barrier = threading.Barrier(2)
+    errors: list[str] = []
+    lock = threading.Lock()
+
+    def worker_auth() -> None:
+        barrier.wait()
+        try:
+            reconcile_after_fill(
+                repo,
+                audit_dir,
+                symbol="SOL/USDT",
+                fill_id="recovery:a:t1",
+                auth_id=auth_id,
+                clock=clock,
+            )
+        except Exception as exc:  # noqa: BLE001
+            with lock:
+                errors.append(f"auth:{exc}")
+
+    def worker_linkage() -> None:
+        barrier.wait()
+        try:
+            reconcile_after_fill(
+                repo,
+                audit_dir,
+                symbol="SOL/USDT",
+                fill_id="recovery:l:t1",
+                internal_order_id="oms-intent-x-entry",
+                clock=clock,
+            )
+        except Exception as exc:  # noqa: BLE001
+            with lock:
+                errors.append(f"link:{exc}")
+
+    threads = [threading.Thread(target=worker_auth), threading.Thread(target=worker_linkage)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    assert errors == []
+    assert bs.status()["status"] == "consumed"
+
+
+def test_R9_release_vs_recovery_fill_races(
+    repo, audit_dir, clock, tmp_path
+) -> None:
+    from sigforge.application.first_live_bootstrap import reconcile_after_fill
+
+    # Race A: release first -> authorized -> late-fill reconcile -> invalidated(permanent)
+    bs = make_bs(repo, audit_dir, clock)
+    auth_id = claim_one(bs)
+    _record_linkage(bs, auth_id)
+    proof = valid_proof(auth_id, "SOL/USDT", clock)
+    assert (
+        bs.release(auth_id, proof, operator="tester", reason="race-a")["status"]
+        == "authorized"
+    )
+    reconcile_after_fill(
+        repo,
+        audit_dir,
+        symbol="SOL/USDT",
+        fill_id="recovery:race-a:t1",
+        internal_order_id="oms-intent-x-entry",
+        clock=clock,
+    )
+    rec = bs.status()
+    assert rec["status"] == "invalidated"
+    assert rec.get("permanent") is True
+
+    # Race B: fill first -> consumed -> release denied
+    repo2 = Repository(tmp_path / "b9.db")
+    audit2 = tmp_path / "audit9"
+    bs2 = make_bs(repo2, audit2, clock)
+    auth_id2 = claim_one(bs2)
+    _record_linkage(bs2, auth_id2)
+    reconcile_after_fill(
+        repo2,
+        audit2,
+        symbol="SOL/USDT",
+        fill_id="recovery:race-b:t1",
+        internal_order_id="oms-intent-x-entry",
+        auth_id=auth_id2,
+        clock=clock,
+    )
+    assert bs2.status()["status"] == "consumed"
+    proof2 = valid_proof(auth_id2, "SOL/USDT", clock)
+    with pytest.raises(BootstrapConflict):
+        bs2.release(auth_id2, proof2, operator="tester", reason="race-b")
+
+
+def test_R10_reconcile_integrity_error_observable_fail_closed(
+    repo, audit_dir, clock
+) -> None:
+    from sigforge.application.first_live_bootstrap import reconcile_after_fill
+
+    bs = make_bs(repo, audit_dir, clock)
+    auth_id = claim_one(bs)
+    repo.set_state(FirstLiveBootstrap.STATE_KEY, "{not-json")
+    reconcile_after_fill(
+        repo,
+        audit_dir,
+        symbol="SOL/USDT",
+        fill_id="recovery:corrupt:t1",
+        internal_order_id="oms-intent-x-entry",
+        auth_id=auth_id,
+        clock=clock,
+    )
+    events = [
+        json.loads(line)
+        for p in audit_dir.glob("audit-*.jsonl")
+        for line in p.read_text().splitlines()
+    ]
+    assert any(e["event"] == "bootstrap_reconcile_error" for e in events)
+
+
+def test_second_confirm_never_reaches_oms(tmp_path, monkeypatch) -> None:
+    """I12 pipeline-level proof: concurrent confirm of the same approval_id
+    yields exactly one execution side effect at OMS."""
+    pipe, repo, _ledger = _live_pipeline(tmp_path)
+    ex = pipe.exchange
+    intent = make_intent(symbol="SOL/USDT", size_pct="0.05")
+    proposal = pipe.propose(intent, trace_id="it")
+    assert proposal.approval is not None
+    approval_id = proposal.approval.approval_id
+
+    oms_calls: list[str] = []
+    original = ex.create_entry_order
+
+    def spy(*args, **kwargs):
+        oms_calls.append("create_entry_order")
+        return original(*args, **kwargs)
+
+    monkeypatch.setattr(ex, "create_entry_order", spy)
+    results: list[bool] = []
+    lock = threading.Lock()
+    barrier = threading.Barrier(2)
+
+    def worker() -> None:
+        barrier.wait()
+        try:
+            result = pipe.confirm_and_execute(approval_id, trace_id="it")
+            with lock:
+                results.append(bool(result.success))
+        except Exception:  # noqa: BLE001 — loser may hit terminal approval state
+            with lock:
+                results.append(False)
+
+    threads = [threading.Thread(target=worker) for _ in range(2)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+
+    assert results.count(True) == 1
+    assert len(oms_calls) == 1
+    from sigforge.application.execution_reservation import ExecutionReservation
+
+    reservation = ExecutionReservation(repo, audit_dir=tmp_path / "audit").get(
+        approval_id
+    )
+    assert reservation is not None
+    assert reservation["status"] in ("reserved", "executed")

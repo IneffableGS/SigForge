@@ -23,10 +23,12 @@ class FillRecovery:
         exchange: ExchangeClient,
         *,
         recovery_v0: bool = False,
+        after_fill_reconciler=None,
     ) -> None:
         self.oms = oms
         self.exchange = exchange
         self.recovery_v0 = bool(recovery_v0)
+        self.after_fill_reconciler = after_fill_reconciler
 
     def recover_open_orders(self, *, intent_type: str = "open_long") -> int:
         if not self.recovery_v0:
@@ -78,6 +80,17 @@ class FillRecovery:
                 trace_id=order_id,
             ):
                 wrote += 1
+                if self.after_fill_reconciler is not None:
+                    self.after_fill_reconciler(
+                        {
+                            "symbol": symbol,
+                            "fill_id": fill_id,
+                            "order_id": order_id,
+                            "client_order_id": client_order_id,
+                            "exchange_order_id": exchange_order_id,
+                            "intent_type": intent_type,
+                        }
+                    )
 
         self._refresh_order_status(
             order_id,

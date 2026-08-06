@@ -221,6 +221,11 @@ class FirstLiveBootstrap:
         existing = self._load()
         if existing is not None:
             status = existing.get("status")
+            if existing.get("permanent"):
+                raise BootstrapConflict(
+                    "bootstrap permanently invalidated (e.g. late fill); "
+                    "no new authorization allowed"
+                )
             if status == "consumed":
                 raise BootstrapConflict("bootstrap consumed tombstone is permanent")
             if status in {"authorized", "in_flight"}:
@@ -344,17 +349,43 @@ class FirstLiveBootstrap:
         )
         return record
 
-    def release(self, auth_id: str, *, operator: str = "", reason: str = "") -> dict:
-        """Explicit human release: in_flight -> authorized (only after proven no fill)."""
+    def release(
+        self,
+        auth_id: str,
+        proof,
+        *,
+        operator: str = "",
+        reason: str = "",
+    ) -> dict:
+        """Explicit human release: in_flight -> authorized, gated by a
+        mechanically verifiable ReleaseProof (I13). ``reason`` is audit-only and
+        never authorizes the transition.
+
+        Any missing/invalid/expired/UNKNOWN proof keeps the authorization
+        in_flight (fail-closed).
+        """
         identity = self._operator() if not operator.strip() else resolve_operator(operator)
-        if not reason.strip():
-            raise ValueError("release requires a non-empty reason (proof of no fill)")
         self.expire()
         now = self._now()
 
         def _apply(conn, record):
             if record.get("auth_id") != auth_id:
                 raise BootstrapDenied(f"unknown auth_id {auth_id!r}")
+            from sigforge.layer5_execution.recovery.release_proof import (
+                ReleaseProofError,
+                verify_release_proof,
+            )
+
+            try:
+                verify_release_proof(
+                    proof,
+                    auth_id=auth_id,
+                    symbol=record.get("symbol", ""),
+                    correlation_id=record.get("correlation_id"),
+                    now=now,
+                )
+            except ReleaseProofError as exc:
+                raise BootstrapDenied(f"release proof invalid: {exc}") from exc
             return {
                 "status": "authorized",
                 "released_at": _iso(now),
@@ -408,8 +439,56 @@ class FirstLiveBootstrap:
         )
         return record
 
-    def invalidate(self, auth_id: str, *, operator: str = "", reason: str = "") -> dict:
-        """Manual invalidation: authorized|in_flight -> invalidated (terminal)."""
+    def record_order(
+        self,
+        auth_id: str,
+        *,
+        order_id: str | None = None,
+        client_order_id: str | None = None,
+        internal_order_id: str | None = None,
+    ) -> dict:
+        """Record the executed order's linkage for recovery-time auth resolution.
+
+        Idempotent (fields are only set when non-empty); meaningful while the
+        authorization is in_flight (pre-fill). Without this linkage, a recovery
+        fill cannot be mapped to the auth and stays fail-closed (unresolved).
+        """
+        now = self._now()
+
+        def _apply(conn, record):
+            if record.get("auth_id") != auth_id:
+                raise BootstrapDenied(f"unknown auth_id {auth_id!r}")
+            return {
+                "order_id": order_id or record.get("order_id"),
+                "client_order_id": client_order_id or record.get("client_order_id"),
+                "internal_order_id": internal_order_id or record.get("internal_order_id"),
+                "order_linked_at": _iso(now),
+            }
+
+        record = self._cas(expected=("in_flight",), apply=_apply)
+        self._audit(
+            "bootstrap_order_linked",
+            auth_id=auth_id,
+            order_id=record.get("order_id"),
+            client_order_id=record.get("client_order_id"),
+            internal_order_id=record.get("internal_order_id"),
+        )
+        return record
+
+    def invalidate(
+        self,
+        auth_id: str,
+        *,
+        operator: str = "",
+        reason: str = "",
+        permanent: bool = False,
+    ) -> dict:
+        """Invalidation: authorized|in_flight -> invalidated (terminal).
+
+        ``permanent=True`` additionally blocks any future bootstrap request
+        (used by the late-fill safety hardening: a released bootstrap that
+        later receives a fill must never be re-authorized).
+        """
         identity = self._operator() if not operator.strip() else resolve_operator(operator)
         if not reason.strip():
             raise ValueError("invalidate requires a non-empty reason")
@@ -423,6 +502,7 @@ class FirstLiveBootstrap:
                 "invalidated_at": _iso(now),
                 "invalidated_by": identity,
                 "invalidate_reason": reason,
+                "permanent": permanent,
             }
 
         record = self._cas(expected=("authorized", "in_flight"), apply=_apply)
@@ -534,3 +614,126 @@ class FirstLiveBootstrap:
         source = intent.strategy_source or {}
         auth_id = source.get("first_live_bootstrap")
         return str(auth_id) if auth_id else None
+
+
+def reconcile_after_fill(
+    repository,
+    audit_dir=None,
+    *,
+    symbol: str,
+    fill_id: str,
+    order_id: str | None = None,
+    client_order_id: str | None = None,
+    internal_order_id: str | None = None,
+    exchange_order_id: str | None = None,
+    auth_id: str | None = None,
+    clock=None,
+) -> None:
+    """Unified bootstrap lifecycle reconciliation after ANY real fill.
+
+    Pipeline path passes ``auth_id`` (intent stamp). Recovery path resolves the
+    auth via the recorded order linkage; an unresolvable mapping is audited and
+    left fail-closed (no consume / invalidate / authorize / re-claim).
+
+    Transitions: IN_FLIGHT+fill -> CONSUMED; AUTHORIZED+late fill ->
+    INVALIDATED(permanent). CONSUMED/INVALIDATED are terminal; repeated calls
+    are idempotent. UNKNOWN never mutates state. Integrity errors are audited
+    and never silently swallowed.
+    """
+    if not fill_id:
+        return
+    svc = FirstLiveBootstrap(repository, audit_dir=audit_dir, clock=clock)
+    raw = repository.get_state(STATE_KEY, "")
+    if not raw:
+        return  # no bootstrap authorization
+    try:
+        record = json.loads(raw)
+    except (json.JSONDecodeError, TypeError) as exc:
+        svc._audit(
+            "bootstrap_reconcile_error",
+            symbol=symbol,
+            fill_id=fill_id,
+            error=f"corrupt bootstrap record: {exc}",
+        )
+        return
+    if not isinstance(record, dict):
+        svc._audit(
+            "bootstrap_reconcile_error",
+            symbol=symbol,
+            fill_id=fill_id,
+            error="bootstrap record is not a dict",
+        )
+        return
+    if record.get("symbol") != symbol:
+        svc._audit(
+            "bootstrap_reconcile_unresolved",
+            symbol=symbol,
+            fill_id=fill_id,
+            reason=f"symbol mismatch: fill {symbol!r} != record {record.get('symbol')!r}",
+        )
+        return
+
+    resolved: str | None = None
+    unresolved_reason: str | None = None
+    if auth_id:
+        if record.get("auth_id") == auth_id:
+            resolved = auth_id
+        else:
+            unresolved_reason = (
+                f"auth_id mismatch: provided {auth_id!r} != "
+                f"record {record.get('auth_id')!r}"
+            )
+    else:
+        rec_iid = record.get("internal_order_id")
+        rec_cid = record.get("client_order_id")
+        rec_oid = record.get("order_id")
+        linked = (
+            (rec_iid and internal_order_id and rec_iid == internal_order_id)
+            or (rec_cid and client_order_id and rec_cid == client_order_id)
+            or (rec_oid and exchange_order_id and rec_oid == exchange_order_id)
+        )
+        if linked:
+            resolved = record.get("auth_id")
+        else:
+            unresolved_reason = (
+                "no order linkage match (recovery auth resolution failed); "
+                "refusing any state change"
+            )
+
+    if resolved is None:
+        svc._audit(
+            "bootstrap_reconcile_unresolved",
+            symbol=symbol,
+            fill_id=fill_id,
+            auth_id=auth_id,
+            order_id=order_id,
+            client_order_id=client_order_id,
+            internal_order_id=internal_order_id,
+            exchange_order_id=exchange_order_id,
+            reason=unresolved_reason,
+        )
+        return
+
+    status = record.get("status")
+    try:
+        if status == "in_flight":
+            svc.consume(resolved, fill_id=fill_id, order_id=order_id)
+        elif status == "authorized":
+            svc.invalidate(
+                resolved,
+                operator="system",
+                reason=f"recovered late fill after release (fill_id={fill_id})",
+                permanent=True,
+            )
+        # consumed / invalidated / expired / requested -> idempotent no-op
+    except (BootstrapConflict, BootstrapDenied, ValueError):
+        # benign CAS race or already-terminal: the state is already correct
+        pass
+    except Exception as exc:  # noqa: BLE001 — integrity errors must be observable
+        svc._audit(
+            "bootstrap_reconcile_error",
+            symbol=symbol,
+            fill_id=fill_id,
+            auth_id=resolved,
+            error=str(exc),
+        )

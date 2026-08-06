@@ -3,6 +3,7 @@ from __future__ import annotations
 import argparse
 import asyncio
 import json
+from pathlib import Path
 
 from sigforge.application.first_live_bootstrap import (
     BootstrapConflict,
@@ -234,6 +235,11 @@ def register_admin_parsers(parent, *, legacy: bool = False) -> None:
     if bootstrap_release is not None:
         bootstrap_release.add_argument("--data-dir", default="data")
         bootstrap_release.add_argument("--auth-id", required=True)
+        bootstrap_release.add_argument(
+            "--proof",
+            required=True,
+            help="Path to ReleaseProof JSON (VERIFIED_NO_FILL_NO_ORDER)",
+        )
         bootstrap_release.add_argument("--reason", required=True)
         bootstrap_release.add_argument("--operator", default="")
         bootstrap_release.add_argument("--json", action="store_true")
@@ -248,6 +254,26 @@ def register_admin_parsers(parent, *, legacy: bool = False) -> None:
         bootstrap_invalidate.add_argument("--reason", required=True)
         bootstrap_invalidate.add_argument("--operator", default="")
         bootstrap_invalidate.add_argument("--json", action="store_true")
+
+    reservation_status = _add(
+        "reservation-status",
+        help=f"{prefix}Show durable execution reservations",
+    )
+    if reservation_status is not None:
+        reservation_status.add_argument("--data-dir", default="data")
+        reservation_status.add_argument("--approval-id", default=None)
+        reservation_status.add_argument("--json", action="store_true")
+
+    reservation_clear = _add(
+        "reservation-clear",
+        help=f"{prefix}Manually clear an execution reservation (operator+reason+audit)",
+    )
+    if reservation_clear is not None:
+        reservation_clear.add_argument("--data-dir", default="data")
+        reservation_clear.add_argument("--approval-id", required=True)
+        reservation_clear.add_argument("--reason", required=True)
+        reservation_clear.add_argument("--operator", default="")
+        reservation_clear.add_argument("--json", action="store_true")
 
     doctor.add_argument("--testnet", action="store_true", default=True)
     doctor.add_argument("symbol", default="BTC/USDT", nargs="?")
@@ -478,9 +504,17 @@ def cmd_bootstrap_status(args) -> int:
 
 def cmd_bootstrap_release(args) -> int:
     try:
+        from pathlib import Path
+
+        proof = json.loads(Path(args.proof).read_text(encoding="utf-8"))
+    except Exception as exc:
+        print(f"FAIL: cannot read proof: {exc}")
+        return 1
+    try:
         svc = _bootstrap_service(getattr(args, "data_dir", "data"))
         rec = svc.release(
             args.auth_id,
+            proof,
             operator=getattr(args, "operator", ""),
             reason=args.reason,
         )
@@ -519,6 +553,61 @@ def cmd_bootstrap_invalidate(args) -> int:
         "reason": rec.get("invalidate_reason"),
     }
     _print_bootstrap(report, json_out=bool(getattr(args, "json", False)))
+    return 0
+
+
+def cmd_reservation_status(args) -> int:
+    from sigforge.application.execution_reservation import ExecutionReservation
+    from sigforge.persistence.repository import Repository
+
+    repo = Repository(Path(getattr(args, "data_dir", "data")) / "sigforge.db")
+    svc = ExecutionReservation(repo, audit_dir=Path(getattr(args, "data_dir", "data")) / "audit")
+    approval_id = getattr(args, "approval_id", None)
+    rows = [svc.get(approval_id)] if approval_id else svc.status()
+    rows = [r for r in rows if r is not None]
+    report = {"ok": True, "reservations": rows}
+    if args.json:
+        print(json.dumps(report, ensure_ascii=False, indent=2))
+    else:
+        if not rows:
+            print("reservation-status: none")
+        for r in rows:
+            print(f"{r['approval_id']}: status={r['status']} acquired_at={r['acquired_at']}")
+    return 0
+
+
+def cmd_reservation_clear(args) -> int:
+    from sigforge.application.execution_reservation import (
+        ExecutionReservation,
+        ReservationConflict,
+        ReservationNotFound,
+    )
+    from sigforge.persistence.repository import Repository
+
+    try:
+        repo = Repository(Path(getattr(args, "data_dir", "data")) / "sigforge.db")
+        svc = ExecutionReservation(
+            repo, audit_dir=Path(getattr(args, "data_dir", "data")) / "audit"
+        )
+        row = svc.clear(
+            args.approval_id,
+            operator=getattr(args, "operator", ""),
+            reason=args.reason,
+        )
+    except (ReservationConflict, ReservationNotFound, ValueError) as exc:
+        print(f"FAIL: {exc}")
+        return 1
+    report = {
+        "ok": True,
+        "approval_id": row["approval_id"],
+        "status": row["status"],
+        "operator": row["operator"],
+        "reason": row["reason"],
+    }
+    if args.json:
+        print(json.dumps(report, ensure_ascii=False, indent=2))
+    else:
+        print(f"reservation-clear: {row['approval_id']} cleared (by {row['operator']})")
     return 0
 
 
@@ -592,6 +681,10 @@ def dispatch_admin(args) -> int:
         return cmd_bootstrap_release(args)
     if cmd == "bootstrap-invalidate":
         return cmd_bootstrap_invalidate(args)
+    if cmd == "reservation-status":
+        return cmd_reservation_status(args)
+    if cmd == "reservation-clear":
+        return cmd_reservation_clear(args)
     if cmd == "freqtrade-export":
         return asyncio.run(cmd_freqtrade_export(args))
     if cmd == "freqtrade-backtest":

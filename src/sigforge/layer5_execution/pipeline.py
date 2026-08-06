@@ -195,6 +195,7 @@ class ExecutionPipeline:
                 self.oms,
                 exchange,
                 recovery_v0=True,
+                after_fill_reconciler=self._reconcile_bootstrap_after_fill,
             )
         else:
             self.position_sync = None
@@ -396,7 +397,13 @@ class ExecutionPipeline:
             )
             self.audit.log_execution(approval_id, result, trace_id=trace_id)
             if result.success:
-                self._after_execution(intent, result, open_position, trace_id=trace_id)
+                self._after_execution(
+                    intent,
+                    result,
+                    open_position,
+                    trace_id=trace_id,
+                    approval_id=approval_id,
+                )
             return result
         if self._uses_freqtrade_bridge():
             # Adapter/bridge enqueue only — must not call _after_execution / mark filled.
@@ -422,7 +429,13 @@ class ExecutionPipeline:
             )
         self.audit.log_execution(approval_id, result, trace_id=trace_id)
         if result.success:
-            self._after_execution(intent, result, open_position, trace_id=trace_id)
+            self._after_execution(
+                intent,
+                result,
+                open_position,
+                trace_id=trace_id,
+                approval_id=approval_id,
+            )
         return result
 
     def _execute_via_order_command(
@@ -648,7 +661,48 @@ class ExecutionPipeline:
         open_position,
         *,
         trace_id: str | None = None,
+        approval_id: str | None = None,
     ) -> None:
+        # R1-B: mark the durable reservation executed once the execution attempt
+        # succeeded (best-effort bookkeeping; never blocks the fill path).
+        if approval_id and result.success and self.repo is not None:
+            try:
+                from sigforge.application.execution_reservation import (
+                    ExecutionReservation,
+                )
+
+                ExecutionReservation(
+                    self.repo, audit_dir=self.data_dir / "audit"
+                ).mark_executed(
+                    approval_id,
+                    execution_id=str(
+                        result.order_id or result.internal_order_id or ""
+                    ),
+                )
+            except Exception:  # noqa: BLE001
+                pass
+        # Late-fill remediation: record the executed order linkage so recovery
+        # fills can be uniquely mapped to the bootstrap auth (unified boundary).
+        if result.success and self.repo is not None:
+            try:
+                from sigforge.application.first_live_bootstrap import (
+                    BootstrapConflict,
+                    BootstrapDenied,
+                    FirstLiveBootstrap,
+                )
+
+                auth_id = FirstLiveBootstrap.auth_id_from_intent(intent)
+                if auth_id:
+                    FirstLiveBootstrap(
+                        self.repo, audit_dir=self.data_dir / "audit"
+                    ).record_order(
+                        auth_id,
+                        order_id=str(result.order_id or ""),
+                        client_order_id=str(result.client_order_id or ""),
+                        internal_order_id=str(result.internal_order_id or ""),
+                    )
+            except (BootstrapConflict, BootstrapDenied):
+                pass
         # Adapter accept/enqueue must never open positions or record fills.
         if self._is_adapter_acceptance_only(result):
             if self.oms_truth_strict:
@@ -753,27 +807,25 @@ class ExecutionPipeline:
                 trading_context=self.trading_context,
                 mode=self.mode,
             )
-        # First-Live Bootstrap: any real fill (including partial) permanently
-        # consumes the single-use authorization. Best-effort and idempotent.
+        # First-Live Bootstrap: any real fill (including partial) flows through
+        # the SAME lifecycle reconciliation as recovery fills (unified boundary).
         from sigforge.application.first_live_bootstrap import (
-            BootstrapConflict,
-            BootstrapDenied,
             FirstLiveBootstrap,
+            reconcile_after_fill,
         )
 
         auth_id = FirstLiveBootstrap.auth_id_from_intent(intent)
         if auth_id and self.repo is not None:
-            try:
-                FirstLiveBootstrap(
-                    self.repo, audit_dir=self.data_dir / "audit"
-                ).consume(
-                    auth_id,
-                    fill_id=str(fill_id),
-                    order_id=str(result.order_id or ""),
-                )
-            except (BootstrapConflict, BootstrapDenied):
-                # The fill itself is already recorded; consumption is idempotent.
-                pass
+            reconcile_after_fill(
+                self.repo,
+                self.data_dir / "audit",
+                symbol=intent.symbol,
+                fill_id=str(fill_id),
+                order_id=str(result.order_id or ""),
+                client_order_id=str(result.client_order_id or ""),
+                internal_order_id=str(result.internal_order_id or ""),
+                auth_id=auth_id,
+            )
 
     def _allocate_fill_id(self, intent: TradeIntent, result: OrderResult) -> str:
         """Stable fill_id: legacy order_id when flags OFF; per-fill unique when ON."""
@@ -928,7 +980,13 @@ class ExecutionPipeline:
         )
         self.audit.log_execution(approval_id, result, trace_id=trace_id)
         if result.success:
-            self._after_execution(intent, result, open_position, trace_id=trace_id)
+            self._after_execution(
+                intent,
+                result,
+                open_position,
+                trace_id=trace_id,
+                approval_id=approval_id,
+            )
         return result
 
     def _ensure_execution_quote(self, intent: TradeIntent) -> None:
@@ -1161,13 +1219,56 @@ class ExecutionPipeline:
         result = self._route_execution(intent, context, trace_id=trace_id)
         return ProposalResult(intent, None, True, [], auto_result=result, message=result.message)
 
+    def _acquire_execution_reservation(
+        self, approval_id: str, trace_id: str | None = None
+    ):
+        """R1-B: atomically acquire the durable execution reservation.
+
+        Returns the reservation row on success, None on denial/error (fail-closed:
+        execution must never proceed without a reservation). When no repository
+        exists, legacy behavior is preserved (no durable store available).
+        """
+        if self.repo is None:
+            return True
+        from sigforge.application.execution_reservation import (
+            ExecutionReservation,
+            ReservationConflict,
+        )
+
+        try:
+            return ExecutionReservation(
+                self.repo, audit_dir=self.data_dir / "audit"
+            ).acquire(approval_id, correlation_id=trace_id)
+        except ReservationConflict:
+            return None
+        except Exception:  # noqa: BLE001 — fail-closed: deny without reservation
+            return None
+
+    def _reconcile_bootstrap_after_fill(self, context: dict) -> None:
+        """Recovery-fill adapter into the unified bootstrap lifecycle
+        reconciliation (pipeline and recovery fills share the same boundary).
+        """
+        if self.repo is None:
+            return
+        from sigforge.application.first_live_bootstrap import reconcile_after_fill
+
+        reconcile_after_fill(
+            self.repo,
+            self.data_dir / "audit",
+            symbol=str(context.get("symbol") or ""),
+            fill_id=str(context.get("fill_id") or ""),
+            order_id=str(context.get("order_id") or ""),
+            client_order_id=str(context.get("client_order_id") or ""),
+            internal_order_id=str(context.get("order_id") or ""),
+            exchange_order_id=str(context.get("exchange_order_id") or ""),
+        )
+
     def confirm_and_execute(
         self, approval_id: str, *, trace_id: str | None = None
     ) -> OrderResult:
         self.run_protector(trace_id=trace_id)
         # WP-04: expired is terminal — fail before any OrderCommand / Fill path.
-        self.approval_manager.ensure_confirmable(approval_id)
-        approval = self.approval_manager.confirm(approval_id)
+        approval = self.approval_manager.ensure_confirmable(approval_id)
         intent = approval.intent
         # First-Live Bootstrap: a stamped intent must still be valid at confirm.
         # This check runs BEFORE RiskGuard/Quote and only validates the bootstrap
@@ -1196,6 +1297,17 @@ class ExecutionPipeline:
                 return OrderResult(
                     success=False, message=f"bootstrap denied at confirm: {exc}"
                 )
+        # R1-B: durable execution reservation — atomic single-flight per approval_id.
+        # reservation != authorization != risk approval != order != fill.
+        # Any concurrent/second confirm is DENIED here and never reaches OMS.
+        reservation = self._acquire_execution_reservation(approval_id, trace_id)
+        if reservation is None:
+            return OrderResult(
+                success=False,
+                message="execution reservation denied: approval already executing",
+            )
+        approval = self.approval_manager.confirm(approval_id)
+        intent = approval.intent
         self._spine_correlation_id = self._resolve_spine_correlation(intent, trace_id)
         context = self._context(intent)
         confirm_price = None
