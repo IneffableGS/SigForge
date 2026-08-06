@@ -231,6 +231,7 @@ class ExecutionSettings(BaseModel):
     kill_switch_v0: bool = False
     adapter_idempotency_v0: bool = False
     recovery_v0: bool = False
+    submission_ledger_v0: bool = False
     strategy_port_v0: bool = False
     native_alpha_projection_v0: bool = False
     # Native Shadow / Testnet / Small-Capital Live — all default OFF.
@@ -759,6 +760,10 @@ class AiRuntimeSettings(BaseModel):
 
 
 class SigForgeSettings(BaseModel):
+    # WP-01: profile role gates live trading. "analysis" profiles are
+    # observation-only and must reject live execution at build time.
+    profile_role: Literal["analysis", "trading"] = "trading"
+
     exchange: str = "binance"
     testnet: bool = True
     market_type: str = "future"

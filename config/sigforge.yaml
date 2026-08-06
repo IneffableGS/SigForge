@@ -1,5 +1,6 @@
 ﻿# sigforge testnet profile 鈥?requires BINANCE_API_KEY / BINANCE_API_SECRET in .env
 exchange: binance
+profile_role: analysis
 testnet: true
 market_type: future
 # Analysis always uses mainnet data (Option A); testnet is for trade execution only.

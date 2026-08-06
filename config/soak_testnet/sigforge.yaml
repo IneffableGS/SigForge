@@ -2,6 +2,7 @@
 # Load via: build_testnet_app(config_dir="config/soak_testnet", data_dir="data/soak_testnet")
 # Do NOT use default sf serve / paper / freqtrade for this soak.
 exchange: binance
+profile_role: trading
 testnet: true
 market_type: future
 data_market_mode: mainnet
@@ -303,6 +304,7 @@ execution:
   kill_switch_v0: true
   adapter_idempotency_v0: true
   recovery_v0: true
+  submission_ledger_v0: true
   native_alpha_projection_v0: true
   emergency_gate_v0: true
   ops_gate_phases_v0: true

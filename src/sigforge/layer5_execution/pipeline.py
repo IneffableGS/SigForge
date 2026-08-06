@@ -47,6 +47,7 @@ from sigforge.layer5_execution.risk.engine import RiskEngine
 from sigforge.layer5_execution.risk.guard import RiskGuard
 from sigforge.layer5_execution.risk.limits import RiskLimits
 from sigforge.layer5_execution.approval_policy import requires_approval
+from sigforge.layer5_execution.submission.ledger import IntentSubmissionLedger
 from sigforge.layer5_execution.store import ExecutionStore
 from sigforge.persistence.repository import Repository
 
@@ -108,6 +109,7 @@ class ExecutionPipeline:
         recovery_v0: bool = False,
         protector_stops_v0: bool = False,
         ops_block_open_v0: bool = False,
+        submission_ledger_v0: bool = False,
     ) -> None:
         self.exchange = exchange
         self.repo = repository
@@ -150,6 +152,12 @@ class ExecutionPipeline:
         self.capital_thin_limits_v0 = bool(capital_thin_limits_v0)
         self.capital_thin_limits = capital_thin_limits
         self.recovery_v0 = bool(recovery_v0)
+        self.submission_ledger_v0 = bool(submission_ledger_v0)
+        self.submission_ledger = (
+            IntentSubmissionLedger(Path(data_dir) / "submission_ledger.db")
+            if self.submission_ledger_v0
+            else None
+        )
         # Per-order fill sequence for unique fill_id under lifecycle/immutable flags.
         self._fill_seq_by_order: dict[str, int] = {}
         self.spine_events: list[str] = []
@@ -366,6 +374,39 @@ class ExecutionPipeline:
             return OrderResult(success=False, message="[DRY_RUN] real submit denied")
         return None
 
+    def _mark_execution_outcome(
+        self,
+        intent: TradeIntent,
+        result: OrderResult,
+        *,
+        exception: BaseException | None = None,
+    ) -> None:
+        """Record the submission ledger outcome after an OMS/bridge attempt.
+
+        success 鈫?SUBMITTED; timeout-class failures 鈫?UNKNOWN (must reconcile
+        before retry); other failures 鈫?FAILED (safe to retry).
+        """
+        if self.submission_ledger is None:
+            return
+        if result.success:
+            self.submission_ledger.mark_submitted(
+                intent.intent_id,
+                client_order_id=result.client_order_id or intent.intent_id,
+                exchange_order_id=result.exchange_order_id or result.order_id,
+            )
+            return
+        text = f"{result.message or ''} {exception or ''}".lower()
+        if exception is not None or "timeout" in text or "timed out" in text:
+            self.submission_ledger.mark_unknown(
+                intent.intent_id,
+                reason=f"exchange outcome unknown: {result.message or exception}",
+            )
+            return
+        self.submission_ledger.mark_failed(
+            intent.intent_id,
+            reason=result.message or "oms rejected intent",
+        )
+
     def _route_execution(
         self,
         intent: TradeIntent,
@@ -377,23 +418,47 @@ class ExecutionPipeline:
     ) -> OrderResult:
         if denied := self._deny_dry_run_real_submit():
             return denied
+        if self.submission_ledger is not None:
+            if not self.submission_ledger.claim(intent):
+                prior = self.submission_ledger.get(intent.intent_id)
+                state = prior.state.value if prior is not None else "unknown"
+                return OrderResult(
+                    success=False,
+                    message=f"[SINGLE_FLIGHT] intent already submitted (state={state})",
+                    client_order_id=intent.intent_id,
+                )
+            self.submission_ledger.mark_submitting(intent.intent_id)
         fallback = self._evaluate_fallback()
         if self._uses_freqtrade_bridge() and fallback.should_fallback:
             if not self.native_fallback or not self.native_fallback.allow_intent(
                 intent.intent_type.value, fallback
             ):
+                if self.submission_ledger is not None:
+                    self.submission_ledger.mark_failed(
+                        intent.intent_id,
+                        reason="native fallback rejected intent",
+                    )
                 return OrderResult(
                     success=False,
                     message=f"native fallback active (close-only): rejected {intent.intent_type.value}",
                 )
             open_position = self._open_position_for(intent)
-            result = self.oms.execute_intent(
-                intent,
-                context,
-                confirm_price=confirm_price,
-                open_position=open_position,
-                trading_context=self.trading_context,
-            )
+            try:
+                result = self.oms.execute_intent(
+                    intent,
+                    context,
+                    confirm_price=confirm_price,
+                    open_position=open_position,
+                    trading_context=self.trading_context,
+                )
+            except Exception as exc:  # noqa: BLE001
+                if self.submission_ledger is not None:
+                    self.submission_ledger.mark_unknown(
+                        intent.intent_id,
+                        reason=f"exchange outcome unknown: {exc}",
+                    )
+                raise
+            self._mark_execution_outcome(intent, result)
             self.audit.log_execution(approval_id, result, trace_id=trace_id)
             if result.success:
                 self._after_execution(intent, result, open_position, trace_id=trace_id)
@@ -401,25 +466,35 @@ class ExecutionPipeline:
         if self._uses_freqtrade_bridge():
             # Adapter/bridge enqueue only — must not call _after_execution / mark filled.
             result = self._queue_freqtrade_intent(intent, trace_id=trace_id)
+            self._mark_execution_outcome(intent, result)
             self.audit.log_execution(approval_id, result, trace_id=trace_id)
             return result
         open_position = self._open_position_for(intent)
-        if self.use_order_command:
-            result = self._execute_via_order_command(
-                intent,
-                context,
-                open_position,
-                approval_id=approval_id,
-                confirm_price=confirm_price,
-            )
-        else:
-            result = self.oms.execute_intent(
-                intent,
-                context,
-                confirm_price=confirm_price,
-                open_position=open_position,
-                trading_context=self.trading_context,
-            )
+        try:
+            if self.use_order_command:
+                result = self._execute_via_order_command(
+                    intent,
+                    context,
+                    open_position,
+                    approval_id=approval_id,
+                    confirm_price=confirm_price,
+                )
+            else:
+                result = self.oms.execute_intent(
+                    intent,
+                    context,
+                    confirm_price=confirm_price,
+                    open_position=open_position,
+                    trading_context=self.trading_context,
+                )
+        except Exception as exc:  # noqa: BLE001
+            if self.submission_ledger is not None:
+                self.submission_ledger.mark_unknown(
+                    intent.intent_id,
+                    reason=f"exchange outcome unknown: {exc}",
+                )
+            raise
+        self._mark_execution_outcome(intent, result)
         self.audit.log_execution(approval_id, result, trace_id=trace_id)
         if result.success:
             self._after_execution(intent, result, open_position, trace_id=trace_id)

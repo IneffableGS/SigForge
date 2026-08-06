@@ -273,6 +273,7 @@ def _build_execution_pipeline(
         capital_thin_limits_v0=settings.execution.capital_thin_limits_v0,
         capital_thin_limits=settings.capital_thin_limits,
         recovery_v0=settings.execution.recovery_v0,
+        submission_ledger_v0=settings.execution.submission_ledger_v0,
     )
 
 
@@ -584,6 +585,12 @@ def build_live_app(
     from sigforge.core.config.proxy import apply_data_proxy
 
     apply_data_proxy(settings)
+    if settings.profile_role != "trading":
+        raise ValueError(
+            "LIVE BLOCKED: profile_role=%r is not 'trading' (analysis/observation "
+            "profiles must not run live execution). Use a dedicated live profile "
+            "with all safety flags enabled." % settings.profile_role
+        )
     if with_execution and not env.is_configured:
         raise ValueError(
             "主网执行需要配置 BINANCE_API_KEY 与 BINANCE_API_SECRET（.env 或环境变量）"
