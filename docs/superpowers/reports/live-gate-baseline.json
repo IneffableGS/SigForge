@@ -1,0 +1,51 @@
+{
+  "captured_at": "2026-08-06T02:32:42.359512+00:00",
+  "claim_dirs": [],
+  "files": {
+    "D:\\SigForge\\data\\alpha_lifecycle.db": {
+      "sha256": "5f7762a96e96f85e92ed685248121919013604d4e7d5a99823d49867abd7b917",
+      "mtime_utc": "2026-08-05T08:06:00.336911+00:00",
+      "size": 16384
+    },
+    "D:\\SigForge\\data\\alpha_drafts.json": {
+      "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+      "mtime_utc": "2026-08-05T08:06:00.343800+00:00",
+      "size": 2
+    },
+    "D:\\SigForge\\data\\phase10_r1\\sigforge_evaluation.db": {
+      "sha256": "156ab57db11cc415bcbc4f3a3e39a9de3a052324df535e5b6550d0507cc148d9",
+      "mtime_utc": "2026-08-04T15:37:44.072366+00:00",
+      "size": 32768
+    },
+    "D:\\SigForge\\data\\phase10_r1\\alpha_lifecycle.db": {
+      "sha256": "1a376e9ca6da68a6dfd60df7ef77e949e563d4750f8eed39aa701c858a58be94",
+      "mtime_utc": "2026-08-04T15:37:44.076580+00:00",
+      "size": 16384
+    },
+    "D:\\SigForge\\data\\factor_panel_phase10.db": {
+      "sha256": "5b91f0d8d7cf6df85d3abf0f5720462c81be6d4ed8f90301619a3d2008718f53",
+      "mtime_utc": "2026-08-04T15:37:44.068364+00:00",
+      "size": 3915776
+    },
+    "D:\\SigForge\\data\\ohlcv_history_phase13.db": {
+      "sha256": "b8a337b57b8a70b4b4bdce64ee7c01fe2a839df8ac1a5a1b5ce2e65149cba64d",
+      "mtime_utc": "2026-08-06T01:06:34.818355+00:00",
+      "size": 3960832
+    },
+    "D:\\SigForge\\data\\factor_panel_phase13.db": {
+      "sha256": "a17113834de5b782de2019f67c95c29888fcc4388eacdfed71f77cc9b5ab6319",
+      "mtime_utc": "2026-08-06T01:06:58.645617+00:00",
+      "size": 9273344
+    },
+    "D:\\SigForge\\data\\phase13_accumulation_status.json": {
+      "sha256": "2dad4eb2abb9c1af2edb24f60ea2a9f74cb1e42658e91e0ba3d212c3a9940065",
+      "mtime_utc": "2026-08-06T01:06:59.368244+00:00",
+      "size": 9891
+    },
+    "D:\\SigForge\\data\\phase13_accumulation.ndjson": {
+      "sha256": "e47c6de9f1ff960ce5c14e668c3483306cfbf0ca2d705006b3d93bcc05a8b6f1",
+      "mtime_utc": "2026-08-06T01:06:59.370247+00:00",
+      "size": 43966
+    }
+  }
+}
