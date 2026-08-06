@@ -753,6 +753,27 @@ class ExecutionPipeline:
                 trading_context=self.trading_context,
                 mode=self.mode,
             )
+        # First-Live Bootstrap: any real fill (including partial) permanently
+        # consumes the single-use authorization. Best-effort and idempotent.
+        from sigforge.application.first_live_bootstrap import (
+            BootstrapConflict,
+            BootstrapDenied,
+            FirstLiveBootstrap,
+        )
+
+        auth_id = FirstLiveBootstrap.auth_id_from_intent(intent)
+        if auth_id and self.repo is not None:
+            try:
+                FirstLiveBootstrap(
+                    self.repo, audit_dir=self.data_dir / "audit"
+                ).consume(
+                    auth_id,
+                    fill_id=str(fill_id),
+                    order_id=str(result.order_id or ""),
+                )
+            except (BootstrapConflict, BootstrapDenied):
+                # The fill itself is already recorded; consumption is idempotent.
+                pass
 
     def _allocate_fill_id(self, intent: TradeIntent, result: OrderResult) -> str:
         """Stable fill_id: legacy order_id when flags OFF; per-fill unique when ON."""
@@ -1148,6 +1169,33 @@ class ExecutionPipeline:
         self.approval_manager.ensure_confirmable(approval_id)
         approval = self.approval_manager.confirm(approval_id)
         intent = approval.intent
+        # First-Live Bootstrap: a stamped intent must still be valid at confirm.
+        # This check runs BEFORE RiskGuard/Quote and only validates the bootstrap
+        # authorization; it never relaxes any risk/safety control.
+        from sigforge.application.first_live_bootstrap import (
+            BootstrapDenied,
+            FirstLiveBootstrap,
+        )
+
+        auth_id = FirstLiveBootstrap.auth_id_from_intent(intent)
+        if auth_id:
+            if self.repo is None:
+                return OrderResult(
+                    success=False,
+                    message="bootstrap denied at confirm: repository unavailable",
+                )
+            try:
+                bootstrap_svc = FirstLiveBootstrap(
+                    self.repo, audit_dir=self.data_dir / "audit"
+                )
+                bootstrap_svc.validate_for_confirm(auth_id, symbol=intent.symbol)
+                bootstrap_svc.record_approval(
+                    auth_id, approval_id=approval_id, symbol=intent.symbol
+                )
+            except BootstrapDenied as exc:
+                return OrderResult(
+                    success=False, message=f"bootstrap denied at confirm: {exc}"
+                )
         self._spine_correlation_id = self._resolve_spine_correlation(intent, trace_id)
         context = self._context(intent)
         confirm_price = None

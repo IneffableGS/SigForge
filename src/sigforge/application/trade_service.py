@@ -259,6 +259,56 @@ class TradeService:
         proposal = self._app.intent_handler.last_proposal
         if proposal is None and result.state.get("ops_gate_block"):
             message = str(result.state["ops_gate_block"])
+            pipeline = self._app.pipeline
+            if result.intent is not None and pipeline is not None:
+                from sigforge.application.first_live_bootstrap import (
+                    BootstrapDenied,
+                    FirstLiveBootstrap,
+                )
+
+                bootstrap = FirstLiveBootstrap(
+                    pipeline.repo,
+                    audit_dir=getattr(pipeline, "data_dir", "data") / "audit",
+                )
+                if bootstrap.allows_open(result.intent.symbol):
+                    claimed = bootstrap.claim(
+                        result.intent.symbol, correlation_id=result.trace_id
+                    )
+                    if claimed is not None:
+                        stamped = FirstLiveBootstrap.stamp_intent(
+                            result.intent, claimed["auth_id"]
+                        )
+                        try:
+                            proposed = pipeline.propose(stamped, trace_id=result.trace_id)
+                        except Exception:  # noqa: BLE001
+                            proposed = None
+                        if (
+                            proposed is not None
+                            and (proposed.approval is not None or proposed.risk_passed)
+                        ):
+                            proposal = proposed
+                            message = proposed.message
+                        elif proposed is None:
+                            # propose raised: cannot prove no approval/order -> fail closed
+                            message = (
+                                f"bootstrap in_flight (propose raised; manual "
+                                f"bootstrap-status/release required): {message}"
+                            )
+                        else:
+                            try:
+                                bootstrap.release(
+                                    claimed["auth_id"],
+                                    reason=(
+                                        "propose rejected without approval/order; "
+                                        "no fill provable"
+                                    ),
+                                )
+                                message = f"bootstrap claim released (propose failed): {message}"
+                            except (BootstrapDenied, ValueError):
+                                message = (
+                                    f"bootstrap in_flight (release failed; manual "
+                                    f"bootstrap-status/release required): {message}"
+                                )
         elif proposal is None and result.state.get("data_gate_block"):
             message = str(result.state["data_gate_block"])
         elif proposal is None:

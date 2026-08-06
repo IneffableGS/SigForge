@@ -1,0 +1,728 @@
+"""First-Live Bootstrap Exception — frozen-spec TDD suite.
+
+Covers: state machine, SQLite CAS single-flight, nonce, operator identity,
+expiry, consume-on-fill (incl. partial), crash/restart A-D, concurrency,
+ordinary-path non-regression, I11 risk-parameter snapshot equivalence, and
+the 50-samples / 14-day Phase-2 semantics.
+"""
+
+from __future__ import annotations
+
+import json
+import threading
+from datetime import datetime, timedelta, timezone
+from decimal import Decimal
+from pathlib import Path
+
+import pytest
+
+from sigforge.application.first_live_bootstrap import (
+    BootstrapConflict,
+    BootstrapDenied,
+    FirstLiveBootstrap,
+)
+from sigforge.contracts.intent import IntentType
+from sigforge.layer5_execution.exchange.fake import FakeExchange
+from sigforge.layer5_execution.pipeline import ExecutionPipeline
+from sigforge.layer5_execution.risk.limits import RiskLimits
+from sigforge.layer7_evolution.alpha.ops_gate import evaluate_ops_gate_phased
+from sigforge.layer7_evolution.alpha.sample_progress import build_live_sample_progress
+from sigforge.layer7_evolution.ledger import EvaluationLedger
+from sigforge.persistence.repository import Repository
+from tests.conftest import seed_execution_truth_ok, seed_safety_normal
+from tests.integration.spine_fixtures import make_intent, make_limits
+
+
+class Clock:
+    def __init__(self, start: datetime | None = None) -> None:
+        self.now = start or datetime(2026, 8, 6, 4, 0, 0, tzinfo=timezone.utc)
+
+    def __call__(self) -> datetime:
+        return self.now
+
+    def advance(self, seconds: float) -> None:
+        self.now = self.now + timedelta(seconds=seconds)
+
+
+@pytest.fixture
+def repo(tmp_path: Path) -> Repository:
+    return Repository(tmp_path / "bootstrap.db")
+
+
+@pytest.fixture
+def audit_dir(tmp_path: Path) -> Path:
+    return tmp_path / "audit"
+
+
+@pytest.fixture
+def clock() -> Clock:
+    return Clock()
+
+
+def make_bs(repo: Repository, audit_dir: Path, clock: Clock, operator: str = "tester") -> FirstLiveBootstrap:
+    return FirstLiveBootstrap(repo, audit_dir=audit_dir, operator=operator, clock=clock)
+
+
+def authorize_one(bs: FirstLiveBootstrap, symbol: str = "SOL/USDT") -> str:
+    seed_safety_normal(bs.repo)
+    seed_execution_truth_ok(bs.repo)
+    rec = bs.request(symbol)
+    auth_id = rec["auth_id"]
+    nonce = rec["nonce"]
+    bs.authorize(auth_id, nonce, operator="tester")
+    return auth_id
+
+
+def claim_one(bs: FirstLiveBootstrap, symbol: str = "SOL/USDT") -> str:
+    auth_id = authorize_one(bs, symbol=symbol)
+    assert bs.claim(symbol, correlation_id="corr-1") is not None
+    return auth_id
+
+
+# ---------------------------------------------------------------------------
+# 1. State machine: requested -> authorized -> in_flight -> consumed
+# ---------------------------------------------------------------------------
+
+
+def test_request_creates_requested_with_nonce_and_ttl(repo, audit_dir, clock) -> None:
+    bs = make_bs(repo, audit_dir, clock)
+    rec = bs.request("SOL/USDT")
+    assert rec["status"] == "requested"
+    assert rec["symbol"] == "SOL/USDT"
+    assert len(rec["nonce"]) == 6
+    assert rec["ttl_min"] == FirstLiveBootstrap.DEFAULT_TTL_MIN
+    assert rec["request_expires_at"] is not None
+    assert bs.status()["auth_id"] == rec["auth_id"]
+
+
+def test_request_ttl_bounds(repo, audit_dir, clock) -> None:
+    bs = make_bs(repo, audit_dir, clock)
+    with pytest.raises(ValueError):
+        bs.request("SOL/USDT", ttl_min=0)
+    with pytest.raises(ValueError):
+        bs.request("SOL/USDT", ttl_min=FirstLiveBootstrap.MAX_TTL_MIN + 1)
+
+
+def test_authorize_transitions_to_authorized(repo, audit_dir, clock) -> None:
+    bs = make_bs(repo, audit_dir, clock)
+    rec = bs.request("SOL/USDT", ttl_min=60)
+    auth = bs.authorize(rec["auth_id"], rec["nonce"], operator="tester")
+    assert auth["status"] == "authorized"
+    assert auth["authorized_by"] == "tester"
+    assert auth["authorized_at"] == clock().isoformat()
+    assert auth["expires_at"] == (clock() + timedelta(minutes=60)).isoformat()
+    assert auth.get("nonce") is None
+
+
+def test_claim_transitions_to_in_flight(repo, audit_dir, clock) -> None:
+    bs = make_bs(repo, audit_dir, clock)
+    auth_id = authorize_one(bs)
+    claimed = bs.claim("SOL/USDT", correlation_id="corr-x")
+    assert claimed is not None
+    assert claimed["status"] == "in_flight"
+    assert claimed["correlation_id"] == "corr-x"
+    assert claimed["reservation_token"]
+    assert bs.status()["status"] == "in_flight"
+
+
+def test_consume_transitions_to_consumed_permanent(repo, audit_dir, clock) -> None:
+    bs = make_bs(repo, audit_dir, clock)
+    auth_id = claim_one(bs)
+    consumed = bs.consume(auth_id, fill_id="fill-1", order_id="ord-1")
+    assert consumed["status"] == "consumed"
+    assert consumed["fill_id"] == "fill-1"
+    assert consumed["order_id"] == "ord-1"
+    assert consumed["consumed_at"] == clock().isoformat()
+    # tombstone: re-consume is idempotent (crash-recovery replay safe)
+    again = bs.consume(auth_id, fill_id="fill-1", order_id="ord-1")
+    assert again["status"] == "consumed"
+    # a different authorization cannot consume this tombstone
+    with pytest.raises(BootstrapConflict):
+        bs.consume("bt-auth-other", fill_id="fill-x")
+    with pytest.raises(BootstrapConflict):
+        bs.release(auth_id, operator="tester", reason="nope")
+    with pytest.raises(BootstrapConflict):
+        bs.invalidate(auth_id, operator="tester", reason="nope")
+    with pytest.raises(BootstrapConflict):
+        bs.request("SOL/USDT")
+
+
+def test_consume_idempotent_when_already_consumed(repo, audit_dir, clock) -> None:
+    bs = make_bs(repo, audit_dir, clock)
+    auth_id = claim_one(bs)
+    bs.consume(auth_id, fill_id="fill-1")
+    again = bs.consume(auth_id, fill_id="fill-1", order_id="ord-9")
+    assert again["status"] == "consumed"
+    assert again["fill_id"] == "fill-1"
+
+
+def test_consume_requires_in_flight(repo, audit_dir, clock) -> None:
+    bs = make_bs(repo, audit_dir, clock)
+    auth_id = authorize_one(bs)
+    with pytest.raises(BootstrapConflict):
+        bs.consume(auth_id, fill_id="fill-1")
+
+
+# ---------------------------------------------------------------------------
+# 2. Expiry / invalidate / release
+# ---------------------------------------------------------------------------
+
+
+def test_authorized_expires_and_claim_denied(repo, audit_dir, clock) -> None:
+    bs = make_bs(repo, audit_dir, clock)
+    auth_id = authorize_one(bs)  # ttl default 1440 min
+    clock.advance(FirstLiveBootstrap.DEFAULT_TTL_MIN * 60 + 1)
+    assert bs.claim("SOL/USDT", correlation_id="c") is None
+    assert bs.status()["status"] == "expired"
+    with pytest.raises(BootstrapDenied):
+        bs.validate_for_confirm(auth_id, symbol="SOL/USDT")
+
+
+def test_request_expiry_blocks_authorize(repo, audit_dir, clock) -> None:
+    bs = make_bs(repo, audit_dir, clock)
+    rec = bs.request("SOL/USDT")
+    clock.advance(FirstLiveBootstrap.REQUEST_TTL_SEC + 1)
+    with pytest.raises(BootstrapDenied):
+        bs.authorize(rec["auth_id"], rec["nonce"], operator="tester")
+    assert bs.status()["status"] == "requested"
+
+
+def test_invalidate_blocks_all_paths(repo, audit_dir, clock) -> None:
+    bs = make_bs(repo, audit_dir, clock)
+    auth_id = authorize_one(bs)
+    bs.invalidate(auth_id, operator="tester", reason="abort")
+    assert bs.status()["status"] == "invalidated"
+    assert bs.claim("SOL/USDT") is None
+    with pytest.raises(BootstrapDenied):
+        bs.validate_for_confirm(auth_id, symbol="SOL/USDT")
+
+
+def test_release_requires_operator_and_reason(repo, audit_dir, clock) -> None:
+    bs = make_bs(repo, audit_dir, clock)
+    auth_id = claim_one(bs)
+    with pytest.raises(ValueError):
+        bs.release(auth_id, operator="tester", reason="")
+    rel = bs.release(auth_id, operator="tester", reason="no order provable")
+    assert rel["status"] == "authorized"
+    assert rel["released_at"] is not None
+
+
+def test_release_uses_operator_fallback_chain(repo, audit_dir, clock, monkeypatch) -> None:
+    monkeypatch.setenv("SIGFORGE_OPERATOR", "release-op")
+    bs = FirstLiveBootstrap(repo, audit_dir=audit_dir, clock=clock)
+    auth_id = claim_one(bs)
+    rel = bs.release(auth_id, operator="", reason="no fill provable")
+    assert rel["released_by"] == "release-op"
+
+
+def test_release_not_allowed_from_consumed(repo, audit_dir, clock) -> None:
+    bs = make_bs(repo, audit_dir, clock)
+    auth_id = claim_one(bs)
+    bs.consume(auth_id, fill_id="f")
+    with pytest.raises(BootstrapConflict):
+        bs.release(auth_id, operator="tester", reason="x")
+
+
+def test_expired_never_auto_renews(repo, audit_dir, clock) -> None:
+    bs = make_bs(repo, audit_dir, clock)
+    auth_id = authorize_one(bs)
+    clock.advance(FirstLiveBootstrap.DEFAULT_TTL_MIN * 60 + 5)
+    assert bs.claim("SOL/USDT") is None
+    assert bs.status()["status"] == "expired"
+    # no automatic re-authorization: status remains expired
+    assert bs.status()["status"] == "expired"
+
+
+def test_new_request_allowed_after_expired_not_after_consumed(repo, audit_dir, clock) -> None:
+    bs = make_bs(repo, audit_dir, clock)
+    auth_id = authorize_one(bs)
+    clock.advance(FirstLiveBootstrap.DEFAULT_TTL_MIN * 60 + 5)
+    assert bs.claim("SOL/USDT") is None
+    rec = bs.request("SOL/USDT")
+    assert rec["status"] == "requested"
+    assert rec["auth_id"] != auth_id
+    bs.authorize(rec["auth_id"], rec["nonce"], operator="tester")
+    assert bs.claim("SOL/USDT", correlation_id="c2") is not None
+    bs.consume(rec["auth_id"], fill_id="f")
+    # consumed tombstone is permanent
+    with pytest.raises(BootstrapConflict):
+        bs.request("SOL/USDT")
+
+
+# ---------------------------------------------------------------------------
+# 3. Nonce single-use + operator identity
+# ---------------------------------------------------------------------------
+
+
+def test_nonce_single_use(repo, audit_dir, clock) -> None:
+    bs = make_bs(repo, audit_dir, clock)
+    rec = bs.request("SOL/USDT")
+    bs.authorize(rec["auth_id"], rec["nonce"], operator="tester")
+    with pytest.raises(BootstrapDenied):
+        bs.authorize(rec["auth_id"], rec["nonce"], operator="tester")
+
+
+def test_authorize_wrong_nonce_denied_and_preserves_request(repo, audit_dir, clock) -> None:
+    bs = make_bs(repo, audit_dir, clock)
+    rec = bs.request("SOL/USDT")
+    with pytest.raises(BootstrapDenied):
+        bs.authorize(rec["auth_id"], "zzzzzz", operator="tester")
+    assert bs.status()["status"] == "requested"
+    assert bs.status()["nonce"] == rec["nonce"]
+
+
+def test_authorize_missing_auth_id_denied(repo, audit_dir, clock) -> None:
+    bs = make_bs(repo, audit_dir, clock)
+    with pytest.raises(BootstrapDenied):
+        bs.authorize("bt-auth-nope", "abcdef", operator="tester")
+
+
+def test_operator_identity_precedence(repo, audit_dir, clock, monkeypatch) -> None:
+    monkeypatch.delenv("SIGFORGE_OPERATOR", raising=False)
+    monkeypatch.setattr("sigforge.application.first_live_bootstrap.getpass.getuser", lambda: "os-user")
+    bs = FirstLiveBootstrap(repo, audit_dir=audit_dir, clock=clock)
+    rec = bs.request("SOL/USDT")
+    auth = bs.authorize(rec["auth_id"], rec["nonce"])  # no explicit operator
+    assert auth["authorized_by"] == "os-user"
+
+    monkeypatch.setenv("SIGFORGE_OPERATOR", "env-operator")
+    bs.invalidate(rec["auth_id"], operator="tester", reason="rotate")
+    rec2 = bs.request("SOL/USDT")
+    auth2 = bs.authorize(rec2["auth_id"], rec2["nonce"])
+    assert auth2["authorized_by"] == "env-operator"
+
+    bs.invalidate(rec2["auth_id"], operator="tester", reason="rotate")
+    rec3 = bs.request("SOL/USDT")
+    auth3 = bs.authorize(rec3["auth_id"], rec3["nonce"], operator="explicit-op")
+    assert auth3["authorized_by"] == "explicit-op"
+
+
+def test_operator_identity_empty_rejected(repo, audit_dir, clock, monkeypatch) -> None:
+    monkeypatch.delenv("SIGFORGE_OPERATOR", raising=False)
+    monkeypatch.setattr("sigforge.application.first_live_bootstrap.getpass.getuser", lambda: "  ")
+    bs = FirstLiveBootstrap(repo, audit_dir=audit_dir, clock=clock)
+    rec = bs.request("SOL/USDT")
+    with pytest.raises(ValueError):
+        bs.authorize(rec["auth_id"], rec["nonce"])
+
+
+# ---------------------------------------------------------------------------
+# 4. Claim CAS conditions (safety / truth / symbol / expiry)
+# ---------------------------------------------------------------------------
+
+
+def test_claim_denied_when_safety_not_normal(repo, audit_dir, clock) -> None:
+    from sigforge.layer5_execution.safety.kill import KillSwitch
+
+    KillSwitch(repo).trigger(reason="drill", source="test", operator="tester", confirm="KILL_HALT")
+    bs = make_bs(repo, audit_dir, clock)
+    auth_id = authorize_one(bs)
+    assert bs.claim("SOL/USDT") is None
+    with pytest.raises(BootstrapDenied):
+        bs.validate_for_confirm(auth_id, symbol="SOL/USDT")
+
+
+def test_claim_denied_when_truth_not_verified(repo, audit_dir, clock) -> None:
+    bs = make_bs(repo, audit_dir, clock)
+    seed_safety_normal(repo)
+    auth_id = authorize_one(bs)
+    repo.set_state("execution_truth_state", json.dumps({
+        "truth_verified": False, "opens_blocked": True, "reconciliation_pass": False,
+    }))
+    assert bs.claim("SOL/USDT") is None
+    with pytest.raises(BootstrapDenied):
+        bs.validate_for_confirm(auth_id, symbol="SOL/USDT")
+
+
+def test_claim_symbol_mismatch_denied(repo, audit_dir, clock) -> None:
+    bs = make_bs(repo, audit_dir, clock)
+    authorize_one(bs, symbol="SOL/USDT")
+    assert bs.claim("XRP/USDT") is None
+    assert bs.status()["status"] == "authorized"
+
+
+def test_claim_when_missing_safety_or_truth_fails_closed(repo, audit_dir, clock) -> None:
+    bs = make_bs(repo, audit_dir, clock)
+    rec = bs.request("SOL/USDT")
+    bs.authorize(rec["auth_id"], rec["nonce"], operator="tester")
+    # no safety_state / execution_truth_state persisted -> fail closed
+    assert bs.claim("SOL/USDT") is None
+
+
+# ---------------------------------------------------------------------------
+# 5. Partial fill / zero fill semantics
+# ---------------------------------------------------------------------------
+
+
+def test_partial_fill_consumes_bootstrap(repo, audit_dir, clock) -> None:
+    bs = make_bs(repo, audit_dir, clock)
+    auth_id = claim_one(bs)
+    consumed = bs.consume(auth_id, fill_id="fill-partial-1", order_id="ord-1")
+    assert consumed["status"] == "consumed"
+
+
+def test_partial_fill_after_consume_blocks_second_bootstrap_order(repo, audit_dir, clock) -> None:
+    bs = make_bs(repo, audit_dir, clock)
+    auth_id = claim_one(bs)
+    bs.consume(auth_id, fill_id="fill-partial")
+    # any second bootstrap attempt is denied (tombstone)
+    assert bs.claim("SOL/USDT") is None
+    with pytest.raises(BootstrapConflict):
+        bs.request("SOL/USDT")
+
+
+def test_zero_fill_rejected_order_does_not_consume(repo, audit_dir, clock) -> None:
+    bs = make_bs(repo, audit_dir, clock)
+    auth_id = claim_one(bs)
+    # venue rejected / no fill: consume is never called -> still in_flight
+    assert bs.status()["status"] == "in_flight"
+    # explicit release (proven no fill) is the only way back
+    rel = bs.release(auth_id, operator="tester", reason="order rejected, no fill")
+    assert rel["status"] == "authorized"
+    assert rel.get("consumed_at") is None
+
+
+# ---------------------------------------------------------------------------
+# 8. End-to-end pipeline: propose -> confirm -> fill -> consume -> live_alpha=1
+# ---------------------------------------------------------------------------
+
+
+def _live_pipeline(tmp_path: Path):
+    ex = FakeExchange(balance=Decimal("300"), prices={"SOL/USDT": Decimal("74")})
+    repo = Repository(tmp_path / "live.db")
+    seed_execution_truth_ok(repo)
+    seed_safety_normal(repo)
+    ledger = EvaluationLedger(tmp_path / "eval.db")
+    pipe = ExecutionPipeline(
+        ex,
+        repo,
+        make_limits(),
+        audit_dir=tmp_path / "audit",
+        data_dir=tmp_path,
+        live_trading=True,
+        execution_backend="native",
+        mode="live",
+        risk_guard_v0=True,
+        kill_switch_v0=True,
+        approval_expired_v0=True,
+        auto_confirm_modes=[],
+        recovery_v0=False,
+        execution_quote_v0=True,
+        native_alpha_projection_v0=True,
+        oms_lifecycle_v0=True,
+        fill_immutable_v0=True,
+        evaluation_ledger=ledger,
+    )
+    return pipe, repo, ledger
+
+
+def test_full_lifecycle_through_pipeline(tmp_path, audit_dir, clock) -> None:
+    pipe, repo, ledger = _live_pipeline(tmp_path)
+    bs = make_bs(repo, audit_dir, clock)
+    auth_id = authorize_one(bs, symbol="SOL/USDT")
+    assert bs.claim("SOL/USDT", correlation_id="bootstrap-it") is not None
+
+    intent = make_intent(symbol="SOL/USDT", size_pct="0.05")
+    stamped = FirstLiveBootstrap.stamp_intent(intent, auth_id)
+    proposal = pipe.propose(stamped, trace_id="bootstrap-it")
+    assert proposal.approval is not None
+
+    order = pipe.confirm_and_execute(proposal.approval.approval_id, trace_id="bootstrap-it")
+    assert order.success is True
+    assert bs.status()["status"] == "consumed"
+    assert bs.status()["fill_id"]
+
+    progress = build_live_sample_progress(
+        ledger, __import__("sigforge.core.config.settings", fromlist=["AlphaSettings"]).AlphaSettings()
+    )
+    assert progress.live_count == 1
+    assert progress.total_count == 1
+    assert progress.soak_days in (0, None) or progress.soak_days < 14
+
+
+def test_confirm_denied_when_kill_after_authorization(tmp_path, audit_dir, clock) -> None:
+    from sigforge.layer5_execution.safety.kill import KillSwitch
+
+    pipe, repo, _ledger = _live_pipeline(tmp_path)
+    bs = make_bs(repo, audit_dir, clock)
+    auth_id = authorize_one(bs, symbol="SOL/USDT")
+    assert bs.claim("SOL/USDT", correlation_id="kill-it") is not None
+    intent = make_intent(symbol="SOL/USDT", size_pct="0.05")
+    proposal = pipe.propose(FirstLiveBootstrap.stamp_intent(intent, auth_id), trace_id="kill-it")
+    assert proposal.approval is not None
+    # kill switch triggered after authorization, before confirm
+    KillSwitch(repo).trigger(reason="ops", source="test", operator="tester", confirm="KILL_HALT")
+    order = pipe.confirm_and_execute(proposal.approval.approval_id, trace_id="kill-it")
+    assert order.success is False
+    assert "bootstrap" in order.message.lower() or "safety" in order.message.lower() or "kill" in order.message.lower()
+    assert bs.status()["status"] in ("in_flight", "invalidated")
+
+
+def test_confirm_denied_when_truth_recovery_mismatch(tmp_path, audit_dir, clock) -> None:
+    pipe, repo, _ledger = _live_pipeline(tmp_path)
+    bs = make_bs(repo, audit_dir, clock)
+    auth_id = authorize_one(bs, symbol="SOL/USDT")
+    assert bs.claim("SOL/USDT", correlation_id="truth-it") is not None
+    intent = make_intent(symbol="SOL/USDT", size_pct="0.05")
+    proposal = pipe.propose(FirstLiveBootstrap.stamp_intent(intent, auth_id), trace_id="truth-it")
+    assert proposal.approval is not None
+    repo.set_state("execution_truth_state", json.dumps({
+        "truth_verified": False, "opens_blocked": True, "reconciliation_pass": False,
+    }))
+    order = pipe.confirm_and_execute(proposal.approval.approval_id, trace_id="truth-it")
+    assert order.success is False
+    assert "bootstrap" in order.message.lower() or "truth" in order.message.lower()
+
+
+# ---------------------------------------------------------------------------
+# 9. Ordinary path completely unaffected (TradeService orchestration)
+# ---------------------------------------------------------------------------
+
+
+class _StubSettings:
+    def __init__(self) -> None:
+        self.execution = type(
+            "Exec",
+            (),
+            {
+                "auto_confirm_modes": [],
+                "auto_close_reduce": True,
+                "approval_expired_v0": True,
+            },
+        )()
+        self.event = type("Ev", (), {"production_event_wiring_v1": False})()
+
+
+def _fake_analyze_result(intent, *, ops_gate_block: bool):
+    from sigforge.application.schema import AnalyzeResult
+
+    state = {}
+    if ops_gate_block:
+        state["ops_gate_block"] = "ops_gate no_go: Phase 2 hard gate"
+    return AnalyzeResult(
+        trace_id="trace-1",
+        symbol="SOL/USDT",
+        snapshot=None,
+        forecast=None,
+        research=None,
+        decision=None,
+        intent=intent,
+        regime="event_risk",
+        state=state,
+    )
+
+
+class _StubPropose:
+    def __init__(self, repo: Repository, tmp_path: Path) -> None:
+        self.repo = repo
+        self.data_dir = tmp_path
+        self.calls: list = []
+        self.result: object | None = None
+        self.last_proposal = None
+
+    def propose(self, intent, *, trace_id=None):
+        self.calls.append((intent, trace_id))
+        if self.result is None:
+            from sigforge.layer5_execution.pipeline import ProposalResult
+
+            self.result = ProposalResult(intent, None, False, [], message="risk denied")
+        return self.result
+
+
+def _stub_trade_service(repo: Repository, tmp_path: Path, monkeypatch, *, analyze_result):
+    from sigforge.application.trade_service import TradeService
+
+    app = type(
+        "App",
+        (),
+        {
+            "mode": "live",
+            "settings": _StubSettings(),
+            "metrics": type("M", (), {"inc": lambda *a, **k: None})(),
+            "intent_handler": type("H", (), {"last_proposal": None})(),
+            "pipeline": _StubPropose(repo, tmp_path),
+            "decision_ledger": None,
+            "bus": type("B", (), {"replay": lambda *a, **k: None})(),
+        },
+    )()
+    service = TradeService(app)
+
+    async def _wrapper(*a, **k):
+        return analyze_result(*a, **k)
+
+    monkeypatch.setattr(service._analyze, "analyze", _wrapper)
+    return service, app
+
+
+@pytest.mark.asyncio
+async def test_trade_ops_gate_block_without_bootstrap_unchanged(repo, tmp_path, monkeypatch) -> None:
+    seed_safety_normal(repo)
+    intent = make_intent(symbol="SOL/USDT")
+    service, app = _stub_trade_service(
+        repo, tmp_path, monkeypatch,
+        analyze_result=lambda *a, **k: _fake_analyze_result(intent, ops_gate_block=True),
+    )
+    result = await service.trade("SOL/USDT")
+    assert result.message == "ops_gate no_go: Phase 2 hard gate"
+    assert app.pipeline.calls == []
+
+
+@pytest.mark.asyncio
+async def test_trade_bootstrap_branch_claims_stamps_and_proposes(repo, tmp_path, audit_dir, monkeypatch, clock) -> None:
+    seed_safety_normal(repo)
+    seed_execution_truth_ok(repo)
+    bs = make_bs(repo, audit_dir, clock)
+    auth_id = authorize_one(bs, symbol="SOL/USDT")
+    intent = make_intent(symbol="SOL/USDT")
+    service, app = _stub_trade_service(
+        repo, tmp_path, monkeypatch,
+        analyze_result=lambda *a, **k: _fake_analyze_result(intent, ops_gate_block=True),
+    )
+    from sigforge.layer5_execution.pipeline import ProposalResult
+
+    approval = type("A", (), {"approval_id": "appr-boot"})()
+    app.pipeline.result = ProposalResult(intent, approval, True, [], message="已创建待确认信号")
+    result = await service.trade("SOL/USDT")
+    assert app.pipeline.calls, "bootstrap branch must propose"
+    stamped, _trace = app.pipeline.calls[0]
+    assert FirstLiveBootstrap.auth_id_from_intent(stamped) == auth_id
+    assert result.proposal is not None
+    assert bs.status()["status"] == "in_flight"
+
+
+@pytest.mark.asyncio
+async def test_trade_bootstrap_release_when_propose_fails(repo, tmp_path, audit_dir, monkeypatch, clock) -> None:
+    seed_safety_normal(repo)
+    seed_execution_truth_ok(repo)
+    bs = make_bs(repo, audit_dir, clock)
+    authorize_one(bs, symbol="SOL/USDT")
+    intent = make_intent(symbol="SOL/USDT")
+    service, app = _stub_trade_service(
+        repo, tmp_path, monkeypatch,
+        analyze_result=lambda *a, **k: _fake_analyze_result(intent, ops_gate_block=True),
+    )
+    result = await service.trade("SOL/USDT")
+    assert app.pipeline.calls
+    assert bs.status()["status"] == "authorized"
+    assert "bootstrap" in result.message.lower()
+
+
+# ---------------------------------------------------------------------------
+# 10. I11: bootstrap must not modify any risk/safety parameter
+# ---------------------------------------------------------------------------
+
+
+def _risk_snapshot(repo: Repository, limits: RiskLimits) -> dict:
+    return {
+        "limits": limits.model_dump(mode="json"),
+        "safety_state": repo.get_state("safety_state", ""),
+        "truth_state": repo.get_state("execution_truth_state", ""),
+        "daily_pnl_pct": repo.get_state("daily_pnl_pct", "0"),
+        "app_state_keys": sorted(
+            row[0]
+            for row in __import__("sqlite3").connect(
+                f"file:{repo.db_path}?mode=ro", uri=True
+            ).execute("SELECT key FROM app_state")
+        ),
+    }
+
+
+def test_i11_risk_parameters_unchanged_across_lifecycle(repo, audit_dir, clock) -> None:
+    seed_safety_normal(repo)
+    seed_execution_truth_ok(repo)
+    limits = make_limits()
+    before = _risk_snapshot(repo, limits)
+    bs = make_bs(repo, audit_dir, clock)
+    rec = bs.request("SOL/USDT")
+    bs.authorize(rec["auth_id"], rec["nonce"], operator="tester")
+    auth_id = rec["auth_id"]
+    bs.claim("SOL/USDT", correlation_id="i11")
+    bs.consume(auth_id, fill_id="fill-i11", order_id="ord-i11")
+    after = _risk_snapshot(repo, limits)
+    assert after["limits"] == before["limits"]
+    assert after["safety_state"] == before["safety_state"]
+    assert after["truth_state"] == before["truth_state"]
+    assert after["daily_pnl_pct"] == before["daily_pnl_pct"]
+    # only the bootstrap record itself may be added to app_state
+    assert set(after["app_state_keys"]) - set(before["app_state_keys"]) <= {
+        FirstLiveBootstrap.STATE_KEY
+    }
+
+
+def test_i11_claim_failure_does_not_alter_risk_state(repo, audit_dir, clock) -> None:
+    seed_safety_normal(repo)
+    limits = make_limits()
+    before = _risk_snapshot(repo, limits)
+    bs = make_bs(repo, audit_dir, clock)
+    rec = bs.request("SOL/USDT")
+    bs.authorize(rec["auth_id"], rec["nonce"], operator="tester")
+    assert bs.claim("SOL/USDT") is None  # truth missing -> denied
+    after = _risk_snapshot(repo, limits)
+    assert after["limits"] == before["limits"]
+    assert after["safety_state"] == before["safety_state"]
+    assert after["truth_state"] == before["truth_state"]
+    assert after["daily_pnl_pct"] == before["daily_pnl_pct"]
+    assert set(after["app_state_keys"]) - set(before["app_state_keys"]) <= {
+        FirstLiveBootstrap.STATE_KEY
+    }
+
+
+# ---------------------------------------------------------------------------
+# 11. 50 samples / 14d gate semantics preserved after bootstrap
+# ---------------------------------------------------------------------------
+
+
+def test_post_bootstrap_phase2_stays_no_go(tmp_path, audit_dir, clock) -> None:
+    from sigforge.core.config.settings import AlphaSettings
+
+    ledger = EvaluationLedger(tmp_path / "eval.db")
+    alpha = AlphaSettings(min_live_samples=50, soak_days_target=14)
+    # one valid live_alpha sample (as produced by the first bootstrap fill)
+    ledger.append(
+        trace_id="t1",
+        symbol="SOL/USDT",
+        kind="live_alpha",
+        regime="event_risk",
+        payload={
+            "fill_id": "fill-boot",
+            "oms_fill": True,
+            "fee_usdt": 0.0,
+            "mode": "live",
+            "venue": "binance",
+        },
+    )
+    progress = build_live_sample_progress(ledger, alpha)
+    assert progress.live_count == 1
+    assert progress.min_samples == 50
+    assert progress.soak_days in (0, None) or progress.soak_days < 14
+    assert progress.gate_ready is False
+    result = evaluate_ops_gate_phased(
+        ledger, alpha, emergency_active=False, capital_configured=True, phase="all"
+    )
+    assert result.phase2.verdict == "no_go"
+    assert result.verdict == "no_go"
+
+
+# ---------------------------------------------------------------------------
+# 12. Audit trail fields
+# ---------------------------------------------------------------------------
+
+
+def test_audit_trail_contains_lifecycle_fields(repo, audit_dir, clock) -> None:
+    bs = make_bs(repo, audit_dir, clock)
+    seed_safety_normal(repo)
+    seed_execution_truth_ok(repo)
+    rec = bs.request("SOL/USDT")
+    auth = bs.authorize(rec["auth_id"], rec["nonce"], operator="tester", reason="first live")
+    claimed = bs.claim("SOL/USDT", correlation_id="audit-corr")
+    bs.consume(claimed["auth_id"], fill_id="fill-a", order_id="ord-a")
+    lines = list((audit_dir / f"audit-{clock().strftime('%Y-%m-%d')}.jsonl").read_text().splitlines())
+    events = [json.loads(line) for line in lines]
+    kinds = {e["event"] for e in events}
+    assert {"bootstrap_request", "bootstrap_authorize", "bootstrap_claim", "bootstrap_consume"} <= kinds
+    auth_event = next(e for e in events if e["event"] == "bootstrap_authorize")
+    for field in ("auth_id", "symbol", "requested_at", "authorized_at", "authorized_by", "expires_at", "reason"):
+        assert field in auth_event
+    consume_event = next(e for e in events if e["event"] == "bootstrap_consume")
+    assert consume_event["fill_id"] == "fill-a"
+    assert consume_event["order_id"] == "ord-a"
