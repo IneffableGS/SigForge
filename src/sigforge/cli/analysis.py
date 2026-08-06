@@ -208,7 +208,12 @@ def cmd_serve(args) -> int:
     from sigforge.api.app import create_app
     from sigforge.application.factory import build_app
 
-    sf = build_app("paper", with_execution=False)
+    sf = build_app(
+        "paper",
+        config_dir=args.config_dir,
+        data_dir=args.data_dir,
+        with_execution=False,
+    )
     watch_loop = not args.no_watch
     app = create_app(sf, watch_loop=watch_loop)
     print(f"SigForge UI: http://{args.host}:{args.port}/ui/")
@@ -323,6 +328,16 @@ def register_parsers(sub: argparse._SubParsersAction) -> None:
     serve = sub.add_parser("serve", help="启动 Web API + 仪表盘；默认后台长期运行开仓提醒")
     serve.add_argument("--host", default="127.0.0.1")
     serve.add_argument("--port", type=int, default=8000)
+    serve.add_argument(
+        "--config-dir",
+        default="config",
+        help="配置目录（默认 config；trading 用 config/soak_testnet）",
+    )
+    serve.add_argument(
+        "--data-dir",
+        default="data",
+        help="数据目录（默认 data；trading 用 data/soak_testnet）",
+    )
     serve.add_argument("--no-watch", action="store_true", help="不启动后台开仓提醒轮询")
 
     dashboard = sub.add_parser("dashboard", help="终端 TUI 仪表盘 (需 pip install sigforge[dashboard])")

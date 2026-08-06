@@ -136,6 +136,7 @@ def create_app(
     async def lifespan(app: FastAPI):
         watch_task: asyncio.Task | None = None
         fill_task: asyncio.Task | None = None
+        heartbeat_task: asyncio.Task | None = None
         alerts = sf.settings.alerts if sf.settings else None
         if watch_loop and alerts and alerts.enabled and alerts.run_on_serve:
             from sigforge.application.alerts.watch_service import run_alert_watch_loop
@@ -171,8 +172,24 @@ def create_app(
                 "serve: background fill ingest enabled (every %ss)",
                 sf.settings.execution.freqtrade.heartbeat_sec,
             )
+        from sigforge.application.runtime_health import build_heartbeat_payload, write_heartbeat
+
+        data_dir = getattr(sf, "data_dir", None)
+        if data_dir is not None:
+            heartbeat_path = data_dir / "health" / "sigforge_heartbeat.json"
+
+            async def _heartbeat_loop() -> None:
+                while True:
+                    try:
+                        write_heartbeat(build_heartbeat_payload(sf), heartbeat_path)
+                    except Exception:  # noqa: BLE001
+                        logger.exception("serve: heartbeat write failed")
+                    await asyncio.sleep(10)
+
+            heartbeat_task = asyncio.create_task(_heartbeat_loop())
+            logger.info("serve: heartbeat enabled -> %s", heartbeat_path)
         yield
-        for task in (watch_task, fill_task):
+        for task in (watch_task, fill_task, heartbeat_task):
             if task is not None:
                 task.cancel()
                 with suppress(asyncio.CancelledError):
@@ -200,6 +217,32 @@ def create_app(
         try:
             sf = app.state.sf
             repo = getattr(sf, "repository", None)
+            from sigforge.application.runtime_health import (
+                build_heartbeat_payload,
+                compute_health_status,
+                heartbeat_age_sec,
+            )
+
+            payload = build_heartbeat_payload(sf)
+            health_status = compute_health_status(payload)
+            base["health_status"] = health_status
+            base["process"] = {
+                "pid": payload.pid,
+                "uptime_sec": payload.uptime_sec,
+                "heartbeat_age_sec": round(heartbeat_age_sec(payload), 1),
+                "service_instance_id": payload.service_instance_id,
+            }
+            base["profile"] = {"profile_role": payload.profile_role}
+            base["runtime"] = {
+                "mode": payload.runtime_mode,
+                "git_revision": payload.git_revision,
+                "started_at": payload.started_at,
+            }
+            base["safety"] = {
+                "safety_state": payload.safety_state,
+                "truth_status": payload.truth_status,
+            }
+            base["approval"] = {"pending_count": payload.pending_approval_count}
             if repo is not None:
                 truth = repo.load_execution_truth_state()
                 if truth is not None:
