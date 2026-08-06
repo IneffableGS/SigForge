@@ -1220,8 +1220,14 @@ class ExecutionPipeline:
     ) -> OrderResult:
         self.run_protector(trace_id=trace_id)
         # WP-04: expired is terminal — fail before any OrderCommand / Fill path.
-        self.approval_manager.ensure_confirmable(approval_id)
         approval = self.approval_manager.confirm(approval_id)
+        if approval is None:
+            # Replay / lost race: no execution right.
+            return OrderResult(
+                success=False,
+                message="[APPROVAL] already processed or confirmation lost race",
+                client_order_id=approval_id,
+            )
         intent = approval.intent
         self._spine_correlation_id = self._resolve_spine_correlation(intent, trace_id)
         context = self._context(intent)
@@ -1321,6 +1327,8 @@ class ExecutionPipeline:
 
     def reject(self, approval_id: str, reason: str = "用户拒绝", *, trace_id: str | None = None) -> None:
         approval = self.approval_manager.reject(approval_id)
+        if approval is None:
+            return  # already processed / replay: idempotent no-op
         intent = approval.intent
         self._spine_correlation_id = self._resolve_spine_correlation(intent, trace_id)
         if self.policy_spine_v1:

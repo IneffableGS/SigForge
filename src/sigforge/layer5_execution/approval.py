@@ -49,17 +49,51 @@ class ApprovalManager:
         self.store.add_pending(approval)
         return approval
 
-    def confirm(self, approval_id: str) -> PendingApproval:
-        approval = self._active(approval_id)
-        approval.status = "confirmed"
-        self.store.update_pending(approval)
-        return approval
+    def confirm(self, approval_id: str) -> PendingApproval | None:
+        """Atomically confirm. Returns the confirmed approval only for the
+        single winner; None for replay / already processed (never re-executes)."""
+        approval = self.store.get_pending(approval_id)
+        if approval is None:
+            raise KeyError(f"未找到待确认记录: {approval_id}")
+        if approval.status == "expired":
+            raise ValueError("信号已过期")
+        if approval.status in {"confirmed", "rejected"}:
+            return None  # already processed: idempotent, never re-execute
+        if self._is_expired(approval):
+            self.store.expire_pending_by_id(approval_id)
+            raise ValueError("信号已过期")
+        if not self.store.record_approval_event(approval_id, "confirm"):
+            return None  # replay / duplicate attempt
+        return self.store.claim_confirmation(approval_id)
 
-    def reject(self, approval_id: str) -> PendingApproval:
-        approval = self._active(approval_id)
-        approval.status = "rejected"
-        self.store.update_pending(approval)
-        return approval
+    def reject(self, approval_id: str) -> PendingApproval | None:
+        """Atomically reject. Returns the rejected approval only for the
+        single winner; None for replay / already processed."""
+        approval = self.store.get_pending(approval_id)
+        if approval is None:
+            raise KeyError(f"未找到待确认记录: {approval_id}")
+        if approval.status == "expired":
+            raise ValueError("信号已过期")
+        if approval.status in {"confirmed", "rejected"}:
+            return None
+        if self._is_expired(approval):
+            self.store.expire_pending_by_id(approval_id)
+            raise ValueError("信号已过期")
+        if not self.store.record_approval_event(approval_id, "reject"):
+            return None
+        return self.store.claim_rejection(approval_id)
+
+    def _is_expired(self, approval: PendingApproval) -> bool:
+        now = datetime.now(timezone.utc)
+        valid_until = approval.intent.valid_until
+        if valid_until.tzinfo is None:
+            valid_until = valid_until.replace(tzinfo=timezone.utc)
+        if now > valid_until:
+            return True
+        created = approval.created_at
+        if created.tzinfo is None:
+            created = created.replace(tzinfo=timezone.utc)
+        return (now - created).total_seconds() > self.store.approval_timeout_sec
 
     def list_pending(self) -> list[PendingApproval]:
         return self.store.list_pending_approvals(

@@ -13,9 +13,11 @@ from sigforge.contracts.intent import TradeIntent
 
 
 def _resolve_pending_intent(pipeline: Any, approval_id: str) -> TradeIntent | None:
-    for pending in pipeline.list_pending():
-        if pending.approval_id == approval_id:
-            return pending.intent
+    store = getattr(pipeline, "approval_manager", None)
+    if store is not None and getattr(store, "store", None) is not None:
+        approval = store.store.get_pending(approval_id)
+        if approval is not None:
+            return approval.intent
     return None
 
 
@@ -38,10 +40,6 @@ async def confirm_and_ensure_outcome(
         raise ValueError("execution pipeline not configured")
 
     # WP-04: expired/rejected terminal — fail before OrderCommand / Outcome.
-    ensure = getattr(pipeline, "approval_manager", None)
-    if ensure is not None and hasattr(ensure, "ensure_confirmable"):
-        ensure.ensure_confirmable(approval_id)
-
     intent = _resolve_pending_intent(pipeline, approval_id)
     order = pipeline.confirm_and_execute(approval_id, trace_id=trace_id)
 

@@ -191,11 +191,13 @@ async def test_reject_does_not_produce_outcome(tmp_path):
     assert rows == []
     assert not ledger.has_stage(corr, "OUTCOME")
 
-    # confirm helper must not invent Outcome after reject (approval gone)
-    with pytest.raises((KeyError, ValueError)):
-        await confirm_and_ensure_outcome(
-            app, proposal.approval.approval_id, trace_id=corr
-        )
+    # confirm helper must not invent Outcome after reject (approval gone).
+    # WP-03: terminal approvals return already_processed (success=False)
+    # instead of raising; outcome must still never be published.
+    order = await confirm_and_ensure_outcome(
+        app, proposal.approval.approval_id, trace_id=corr
+    )
+    assert order.success is False
     rows_after = await store.read(
         EventQuery(correlation_id=corr, event_types=("outcome",))
     )

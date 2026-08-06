@@ -35,7 +35,16 @@ CREATE TABLE IF NOT EXISTS pending_approvals (
     approval_id TEXT PRIMARY KEY,
     intent_json TEXT NOT NULL,
     status TEXT NOT NULL,
-    created_at TEXT NOT NULL
+    created_at TEXT NOT NULL,
+    expires_at TEXT
+);
+CREATE TABLE IF NOT EXISTS approval_events (
+    event_id TEXT PRIMARY KEY,
+    approval_id TEXT NOT NULL,
+    action TEXT NOT NULL,
+    actor TEXT,
+    created_at TEXT NOT NULL,
+    processed_at TEXT
 );
 CREATE TABLE IF NOT EXISTS app_state (
     key TEXT PRIMARY KEY,
@@ -76,6 +85,30 @@ class Repository:
         with self._connect() as conn:
             conn.executescript(_SCHEMA)
             self._migrate_oms_orders(conn)
+            self._migrate_pending_approvals(conn)
+
+    @staticmethod
+    def _migrate_pending_approvals(conn: sqlite3.Connection) -> None:
+        """Idempotent migration: add expires_at + backfill from intent_json."""
+        cols = {row[1] for row in conn.execute("PRAGMA table_info(pending_approvals)")}
+        if "expires_at" not in cols:
+            conn.execute("ALTER TABLE pending_approvals ADD COLUMN expires_at TEXT")
+        # Backfill expires_at for legacy rows (from intent.valid_until).
+        rows = conn.execute(
+            "SELECT approval_id, intent_json FROM pending_approvals WHERE expires_at IS NULL"
+        ).fetchall()
+        for approval_id, intent_json in rows:
+            try:
+                intent = TradeIntent.model_validate_json(intent_json)
+                valid_until = intent.valid_until
+                if valid_until.tzinfo is None:
+                    valid_until = valid_until.replace(tzinfo=timezone.utc)
+                conn.execute(
+                    "UPDATE pending_approvals SET expires_at = ? WHERE approval_id = ?",
+                    (valid_until.isoformat(), approval_id),
+                )
+            except Exception:  # noqa: BLE001 - preserve row, leave NULL (app-layer guard)
+                continue
 
     @staticmethod
     def _migrate_oms_orders(conn: sqlite3.Connection) -> None:
@@ -172,18 +205,111 @@ class Repository:
                 (closed.isoformat(), position_id),
             )
 
-    def save_pending(self, approval: PendingApproval) -> None:
+    def save_pending(
+        self,
+        approval: PendingApproval,
+        *,
+        expires_at: str | None = None,
+    ) -> None:
+        if expires_at is None:
+            with self._connect() as conn:
+                row = conn.execute(
+                    "SELECT expires_at FROM pending_approvals WHERE approval_id = ?",
+                    (approval.approval_id,),
+                ).fetchone()
+            if row is not None and row["expires_at"]:
+                expires_at = str(row["expires_at"])
         with self._connect() as conn:
             conn.execute(
-                "INSERT OR REPLACE INTO pending_approvals (approval_id, intent_json, status, created_at) "
-                "VALUES (?,?,?,?)",
+                "INSERT OR REPLACE INTO pending_approvals "
+                "(approval_id, intent_json, status, created_at, expires_at) "
+                "VALUES (?,?,?,?,?)",
                 (
                     approval.approval_id,
                     approval.intent.model_dump_json(),
                     approval.status,
                     approval.created_at.isoformat(),
+                    expires_at,
                 ),
             )
+
+    def claim_pending(
+        self,
+        approval_id: str,
+        target_status: str,
+        now_iso: str,
+    ) -> PendingApproval | None:
+        """Atomic conditional transition pending -> target.
+
+        SQLite guarantees a single winner across processes/connections:
+        the UPDATE matches at most one row in status 'pending' that is not
+        expired. Returns the transitioned approval for the winner, None for
+        every loser (already processed / expired / unknown).
+        """
+        with self._connect() as conn:
+            cur = conn.execute(
+                "UPDATE pending_approvals SET status = ? "
+                "WHERE approval_id = ? AND status = 'pending' "
+                "AND (expires_at IS NULL OR expires_at > ?)",
+                (target_status, approval_id, now_iso),
+            )
+            if cur.rowcount != 1:
+                return None
+            row = conn.execute(
+                "SELECT * FROM pending_approvals WHERE approval_id = ?",
+                (approval_id,),
+            ).fetchone()
+        return self._row_to_pending(row) if row is not None else None
+
+    def expire_pending_rows(self, now_iso: str) -> list[str]:
+        """Atomically expire all pending approvals past their expires_at."""
+        with self._connect() as conn:
+            rows = conn.execute(
+                "SELECT approval_id FROM pending_approvals "
+                "WHERE status = 'pending' AND expires_at IS NOT NULL AND expires_at <= ?",
+                (now_iso,),
+            ).fetchall()
+            ids = [str(r["approval_id"]) for r in rows]
+            if ids:
+                placeholders = ",".join("?" for _ in ids)
+                conn.execute(
+                    f"UPDATE pending_approvals SET status = 'expired' "
+                    f"WHERE approval_id IN ({placeholders}) AND status = 'pending'",
+                    ids,
+                )
+        return ids
+
+    def expire_pending_by_id(self, approval_id: str, now_iso: str) -> bool:
+        """Atomically expire a specific pending approval (status='pending' only)."""
+        _ = now_iso
+        with self._connect() as conn:
+            cur = conn.execute(
+                "UPDATE pending_approvals SET status = 'expired' "
+                "WHERE approval_id = ? AND status = 'pending'",
+                (approval_id,),
+            )
+            return cur.rowcount == 1
+
+    def record_approval_event(
+        self,
+        event_id: str,
+        approval_id: str,
+        action: str,
+        *,
+        actor: str | None = None,
+        created_at: str | None = None,
+    ) -> bool:
+        """Persist an approval action event. Returns True only on first insert."""
+        from datetime import datetime as _dt
+
+        created = created_at or _dt.now(timezone.utc).isoformat()
+        with self._connect() as conn:
+            cur = conn.execute(
+                "INSERT OR IGNORE INTO approval_events "
+                "(event_id, approval_id, action, actor, created_at) VALUES (?,?,?,?,?)",
+                (event_id, approval_id, action, actor, created),
+            )
+            return cur.rowcount == 1
 
     def get_pending(self, approval_id: str) -> PendingApproval | None:
         with self._connect() as conn:

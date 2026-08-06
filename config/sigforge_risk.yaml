@@ -4,7 +4,7 @@ max_risk_per_trade_pct: 0.015
 max_daily_loss_pct: 0.03
 max_drawdown_pct: 0.10
 max_open_positions: 3
-approval_timeout_sec: 90
+approval_timeout_sec: 600
 price_drift_pct: 0.005
 # Contract/leverage limits
 max_leverage: 3
