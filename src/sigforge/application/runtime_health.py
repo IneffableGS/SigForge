@@ -20,6 +20,16 @@ from pydantic import BaseModel, Field
 HEARTBEAT_SCHEMA_VERSION = 1
 DEFAULT_HEARTBEAT_MAX_AGE_SEC = 30
 
+_service_instance_id: str | None = None
+
+
+def _process_instance_id() -> str:
+    """Stable per-process service instance id (changes on restart)."""
+    global _service_instance_id
+    if _service_instance_id is None:
+        _service_instance_id = uuid.uuid4().hex[:12]
+    return _service_instance_id
+
 
 class HeartbeatPayload(BaseModel):
     service_instance_id: str
@@ -103,7 +113,9 @@ def build_heartbeat_payload(app: Any, *, service_instance_id: str | None = None)
     profile_role = getattr(settings, "profile_role", "analysis")
     runtime_mode = getattr(app, "mode", "paper")
     return HeartbeatPayload(
-        service_instance_id=service_instance_id or getattr(app, "_service_instance_id", None) or str(uuid.uuid4())[:8],
+        service_instance_id=service_instance_id
+        or getattr(app, "_service_instance_id", None)
+        or _process_instance_id(),
         pid=os.getpid(),
         started_at=started_at,
         last_heartbeat_at=datetime.now(timezone.utc).isoformat(),
@@ -142,6 +154,16 @@ def heartbeat_is_fresh(payload: HeartbeatPayload, *, max_age_sec: int = DEFAULT_
     return heartbeat_age_sec(payload) <= max_age_sec
 
 
+def heartbeat_is_blocked(payload: HeartbeatPayload) -> bool:
+    """Blocked: Safety HALTED (case-insensitive) or trading profile with unverified truth."""
+    safety = (payload.safety_state or "").strip().lower()
+    if safety == "halted":
+        return True
+    if payload.profile_role == "trading" and payload.truth_status is not True:
+        return True
+    return False
+
+
 def compute_health_status(
     payload: HeartbeatPayload,
     *,
@@ -155,9 +177,7 @@ def compute_health_status(
     healthy: process alive + heartbeat fresh + runtime initialized.
     """
     _ = now
-    if payload.safety_state == "HALTED":
-        return "blocked"
-    if payload.profile_role == "trading" and payload.truth_status is not True:
+    if heartbeat_is_blocked(payload):
         return "blocked"
     if not heartbeat_is_fresh(payload, max_age_sec=heartbeat_max_age_sec):
         return "degraded"

@@ -391,6 +391,13 @@ observability:
     limits:
       max_artifact_bytes: 2000000
       max_calc_steps_per_span: 200
+  # WP-05 runtime watchdog: observation + alerting only (default OFF).
+  watchdog:
+    enabled: false
+    interval_sec: 60
+    degraded_threshold_sec: 45
+    stale_threshold_sec: 120
+    cooldown_sec: 3600
 capital_thin_limits:
   live_capital_max_usdt: 200.0
   max_position_notional_usdt: 100.0

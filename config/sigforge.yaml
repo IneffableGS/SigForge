@@ -409,6 +409,13 @@ observability:
     ops_alerts_v0: true
     ops_stops_v0: true
     ops_block_open_v0: true
+  # WP-05 runtime watchdog: observation + alerting only (default OFF).
+  watchdog:
+    enabled: false
+    interval_sec: 60
+    degraded_threshold_sec: 45
+    stale_threshold_sec: 120
+    cooldown_sec: 3600
 
 # --- Phase 5: Research Trust flags (flag-gated, safe defaults were OFF) ---
 research_trust:

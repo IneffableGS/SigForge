@@ -709,9 +709,27 @@ class OpsSettings(BaseModel):
     alerts_path: str = "data/ops/alerts.jsonl"
 
 
+class WatchdogSettings(BaseModel):
+    """WP-05 runtime watchdog (default OFF / fail-closed).
+
+    The watchdog only observes the heartbeat file and alerts; it never
+    executes trades or modifies Truth/Safety/OMS state.
+    """
+
+    enabled: bool = False
+    interval_sec: int = Field(default=60, ge=10)
+    heartbeat_path: str = "data/health/sigforge_heartbeat.json"
+    state_path: str = "data/health/watchdog_state.json"
+    degraded_threshold_sec: float = Field(default=45.0, ge=10)
+    stale_threshold_sec: float = Field(default=120.0, ge=30)
+    cooldown_sec: float = Field(default=3600.0, ge=0)
+    push_channel: Literal["feishu_app", "none"] = "feishu_app"
+
+
 class ObservabilitySettings(BaseModel):
     analysis_trace: AnalysisTraceSettings = Field(default_factory=AnalysisTraceSettings)
     ops: OpsSettings = Field(default_factory=OpsSettings)
+    watchdog: WatchdogSettings = Field(default_factory=WatchdogSettings)
 
 
 class EventSettings(BaseModel):
