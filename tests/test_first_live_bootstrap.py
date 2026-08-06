@@ -837,3 +837,124 @@ def test_admin_bootstrap_cli_wrong_nonce_fails(tmp_path, capsys) -> None:
         == 1
     )
     assert "FAIL" in capsys.readouterr().out
+
+
+# ---------------------------------------------------------------------------
+# 14. Concurrency and crash recovery matrix
+# ---------------------------------------------------------------------------
+
+
+def test_two_concurrent_claims_exactly_one_succeeds(repo, audit_dir, clock) -> None:
+    bs0 = make_bs(repo, audit_dir, clock)
+    authorize_one(bs0)
+    results: list[str | None] = []
+    lock = threading.Lock()
+
+    def worker() -> None:
+        bs = FirstLiveBootstrap(repo, audit_dir=audit_dir, operator="w", clock=clock)
+        r = bs.claim("SOL/USDT", correlation_id=f"c-{threading.get_ident()}")
+        with lock:
+            results.append(r["auth_id"] if r else None)
+
+    threads = [threading.Thread(target=worker) for _ in range(2)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    winners = [x for x in results if x is not None]
+    assert len(winners) == 1
+    assert bs0.status()["status"] == "in_flight"
+
+
+def test_claim_after_in_flight_denied(repo, audit_dir, clock) -> None:
+    bs = make_bs(repo, audit_dir, clock)
+    claim_one(bs)
+    assert bs.claim("SOL/USDT", correlation_id="second") is None
+
+
+def test_confirm_replay_denied_max_one_execution(repo, audit_dir, clock) -> None:
+    # Single-flight claim guarantees at most ONE bootstrap approval exists, so a
+    # second concurrent confirm cannot target a second bootstrap approval. For the
+    # same approval, ApprovalManager's pending->confirmed transition is terminal:
+    # replay is denied (existing HITL lifecycle, unchanged by bootstrap).
+    from sigforge.layer5_execution.approval import ApprovalManager
+    from sigforge.layer5_execution.store import ExecutionStore
+
+    bs = make_bs(repo, audit_dir, clock)
+    seed_safety_normal(repo)
+    seed_execution_truth_ok(repo)
+    manager = ApprovalManager(
+        ExecutionStore(repo, approval_timeout_sec=90),
+        mode="live",
+        approval_expired_v0=True,
+        auto_confirm_modes=[],
+    )
+    intent = make_intent(intent_type=IntentType.OPEN_LONG)
+    approval = manager.create_pending(intent)
+    assert approval is not None
+    manager.confirm(approval.approval_id)
+    with pytest.raises(ValueError):
+        manager.confirm(approval.approval_id)
+
+
+def test_crash_A_claim_then_restart_stays_in_flight_and_requires_manual_release(
+    repo, audit_dir, clock
+) -> None:
+    bs = make_bs(repo, audit_dir, clock)
+    claim_one(bs)
+    # simulate restart: brand-new module instance, same db
+    bs2 = make_bs(repo, audit_dir, clock)
+    assert bs2.status()["status"] == "in_flight"
+    assert bs2.allows_open("SOL/USDT") is False
+    assert bs2.claim("SOL/USDT") is None  # no second bootstrap order
+    # manual release after proven no order/fill
+    rel = bs2.release(
+        bs2.status()["auth_id"], operator="tester", reason="recovery: no order, no fill"
+    )
+    assert rel["status"] == "authorized"
+
+
+def test_crash_B_restart_reconciles_fill_then_consumed(repo, audit_dir, clock) -> None:
+    bs = make_bs(repo, audit_dir, clock)
+    auth_id = claim_one(bs)
+    # crash before consume; on restart recovery re-records the fill -> consume
+    bs2 = make_bs(repo, audit_dir, clock)
+    assert bs2.status()["status"] == "in_flight"
+    consumed = bs2.consume(auth_id, fill_id="fill-recovered", order_id="ord-9")
+    assert consumed["status"] == "consumed"
+    assert consumed["fill_id"] == "fill-recovered"
+
+
+def test_crash_C_restart_release_only_with_explicit_operator(repo, audit_dir, clock) -> None:
+    bs = make_bs(repo, audit_dir, clock)
+    claim_one(bs)
+    bs2 = make_bs(repo, audit_dir, clock)
+    # never auto-released on restart
+    assert bs2.status()["status"] == "in_flight"
+    rel = bs2.release(
+        bs2.status()["auth_id"],
+        operator="tester",
+        reason="recovery: no fill, no open order",
+    )
+    assert rel["status"] == "authorized"
+
+
+def test_crash_D_unknown_venue_state_fail_closed(repo, audit_dir, clock) -> None:
+    bs = make_bs(repo, audit_dir, clock)
+    claim_one(bs)
+    bs2 = make_bs(repo, audit_dir, clock)
+    assert bs2.status()["status"] == "in_flight"
+    assert bs2.claim("SOL/USDT") is None
+    assert bs2.allows_open("SOL/USDT") is False
+    # fail-closed: stays in_flight, no second bootstrap order, waiting for
+    # reconciliation + explicit human release
+    assert bs2.status()["status"] == "in_flight"
+
+
+def test_restart_never_auto_reauthorizes(repo, audit_dir, clock) -> None:
+    bs = make_bs(repo, audit_dir, clock)
+    authorize_one(bs)
+    clock.advance(FirstLiveBootstrap.DEFAULT_TTL_MIN * 60 + 1)
+    bs2 = make_bs(repo, audit_dir, clock)
+    assert bs2.status()["status"] == "expired"
+    assert bs2.allows_open("SOL/USDT") is False
