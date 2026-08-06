@@ -19,6 +19,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 PROOF_MAX_AGE_SEC = 300  # expires_at - generated_at must be <= 5 minutes
+PROOF_CLOCK_SKEW_SEC = 60  # generated_at must not be in the future beyond this
 VERDICT_VERIFIED = "VERIFIED_NO_FILL_NO_ORDER"
 VERDICT_UNKNOWN = "UNKNOWN"
 
@@ -112,6 +113,8 @@ def verify_release_proof(
     expires = _parse_iso(proof.expires_at)
     if generated is None or expires is None:
         raise ReleaseProofError("invalid generated_at/expires_at")
+    if generated > now + timedelta(seconds=PROOF_CLOCK_SKEW_SEC):
+        raise ReleaseProofError("proof generated_at is in the future")
     if expires <= now:
         raise ReleaseProofError("proof expired")
     age = (expires - generated).total_seconds()

@@ -331,6 +331,33 @@ def test_verify_freshness_over_five_minutes(repo, audit_dir, clock) -> None:
         )
 
 
+def test_verify_future_generated_at_rejected(repo, audit_dir, clock) -> None:
+    """generated_at must not be in the future (clock-skew bounded)."""
+    now = clock()
+    proof = {
+        "verdict": VERDICT_VERIFIED,
+        "auth_id": "auth-1",
+        "symbol": "SOL/USDT",
+        "correlation_id": None,
+        "generated_at": (now + timedelta(hours=1)).isoformat(),
+        "expires_at": (now + timedelta(hours=1, seconds=120)).isoformat(),
+        "evidence": {
+            "truth_verified": True,
+            "reconciliation_pass": True,
+            "opens_blocked": False,
+            "local_order_absent": True,
+            "local_fill_absent": True,
+            "venue_order_absent": True,
+            "venue_position_verified": True,
+        },
+        "error": None,
+    }
+    with pytest.raises(ReleaseProofError):
+        verify_release_proof(
+            proof, auth_id="auth-1", symbol="SOL/USDT", now=now
+        )
+
+
 def test_verify_wrong_auth_id(repo, audit_dir, clock) -> None:
     proof = build_proof("auth-1", "SOL/USDT", clock)
     with pytest.raises(ReleaseProofError):
