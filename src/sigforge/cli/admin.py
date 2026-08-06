@@ -4,6 +4,10 @@ import argparse
 import asyncio
 import json
 
+from sigforge.application.first_live_bootstrap import (
+    BootstrapConflict,
+    BootstrapDenied,
+)
 from sigforge.cli.helpers import (
     analysis_app,
     console_safe,
@@ -188,6 +192,63 @@ def register_admin_parsers(parent, *, legacy: bool = False) -> None:
         )
         flatten_cmd.add_argument("--json", action="store_true")
 
+    bootstrap_request = _add(
+        "bootstrap-request",
+        help=f"{prefix}Request first-live bootstrap authorization (single-use nonce)",
+    )
+    if bootstrap_request is not None:
+        bootstrap_request.add_argument("--data-dir", default="data")
+        bootstrap_request.add_argument("--symbol", required=True)
+        bootstrap_request.add_argument(
+            "--ttl-min", type=int, default=1440, help="Authorization TTL in minutes"
+        )
+        bootstrap_request.add_argument("--reason", default="")
+        bootstrap_request.add_argument("--json", action="store_true")
+
+    bootstrap_authorize = _add(
+        "bootstrap-authorize",
+        help=f"{prefix}Authorize first-live bootstrap with nonce challenge",
+    )
+    if bootstrap_authorize is not None:
+        bootstrap_authorize.add_argument("--data-dir", default="data")
+        bootstrap_authorize.add_argument("--auth-id", required=True)
+        bootstrap_authorize.add_argument(
+            "--confirm", required=True, help="Challenge token <auth_id>:<nonce6>"
+        )
+        bootstrap_authorize.add_argument("--operator", default="")
+        bootstrap_authorize.add_argument("--reason", default="")
+        bootstrap_authorize.add_argument("--json", action="store_true")
+
+    bootstrap_status = _add(
+        "bootstrap-status",
+        help=f"{prefix}Show first-live bootstrap state",
+    )
+    if bootstrap_status is not None:
+        bootstrap_status.add_argument("--data-dir", default="data")
+        bootstrap_status.add_argument("--json", action="store_true")
+
+    bootstrap_release = _add(
+        "bootstrap-release",
+        help=f"{prefix}Release in-flight bootstrap (manual, after proof of no fill)",
+    )
+    if bootstrap_release is not None:
+        bootstrap_release.add_argument("--data-dir", default="data")
+        bootstrap_release.add_argument("--auth-id", required=True)
+        bootstrap_release.add_argument("--reason", required=True)
+        bootstrap_release.add_argument("--operator", default="")
+        bootstrap_release.add_argument("--json", action="store_true")
+
+    bootstrap_invalidate = _add(
+        "bootstrap-invalidate",
+        help=f"{prefix}Invalidate first-live bootstrap (manual abort)",
+    )
+    if bootstrap_invalidate is not None:
+        bootstrap_invalidate.add_argument("--data-dir", default="data")
+        bootstrap_invalidate.add_argument("--auth-id", required=True)
+        bootstrap_invalidate.add_argument("--reason", required=True)
+        bootstrap_invalidate.add_argument("--operator", default="")
+        bootstrap_invalidate.add_argument("--json", action="store_true")
+
     doctor.add_argument("--testnet", action="store_true", default=True)
     doctor.add_argument("symbol", default="BTC/USDT", nargs="?")
     doctor.add_argument("--model-health", action="store_true", help="L2 registry / providers / memory config (no model load)")
@@ -311,6 +372,156 @@ def register_admin_parsers(parent, *, legacy: bool = False) -> None:
         san_sync.add_argument("--json", action="store_true")
 
 
+def _bootstrap_service(data_dir):
+    from pathlib import Path
+
+    from sigforge.application.first_live_bootstrap import FirstLiveBootstrap
+    from sigforge.persistence.repository import Repository
+
+    repo = Repository(Path(data_dir) / "sigforge.db")
+    return FirstLiveBootstrap(repo, audit_dir=Path(data_dir) / "audit")
+
+
+def _print_bootstrap(report: dict, *, json_out: bool) -> None:
+    if json_out:
+        print(json.dumps(report, ensure_ascii=False, indent=2))
+        return
+    for key, value in report.items():
+        print(f"{key}: {value}")
+
+
+def cmd_bootstrap_request(args) -> int:
+    try:
+        svc = _bootstrap_service(getattr(args, "data_dir", "data"))
+        rec = svc.request(
+            args.symbol,
+            ttl_min=getattr(args, "ttl_min", 1440),
+            reason=getattr(args, "reason", ""),
+        )
+    except (BootstrapConflict, ValueError) as exc:
+        print(f"FAIL: {exc}")
+        return 1
+    challenge = f"{rec['auth_id']}:{rec['nonce']}"
+    report = {
+        "ok": True,
+        "auth_id": rec["auth_id"],
+        "symbol": rec["symbol"],
+        "status": rec["status"],
+        "ttl_min": rec["ttl_min"],
+        "request_expires_at": rec["request_expires_at"],
+        "challenge": challenge,
+        "hint": f"admin bootstrap-authorize --auth-id {rec['auth_id']} --confirm {challenge}",
+    }
+    _print_bootstrap(report, json_out=bool(getattr(args, "json", False)))
+    return 0
+
+
+def cmd_bootstrap_authorize(args) -> int:
+    try:
+        svc = _bootstrap_service(getattr(args, "data_dir", "data"))
+        confirm = args.confirm
+        if ":" in confirm:
+            confirm_auth, nonce = confirm.split(":", 1)
+            if confirm_auth != args.auth_id:
+                print("FAIL: confirm auth_id mismatch")
+                return 1
+        else:
+            nonce = confirm
+        rec = svc.authorize(
+            args.auth_id,
+            nonce,
+            operator=getattr(args, "operator", ""),
+            reason=getattr(args, "reason", ""),
+        )
+    except (BootstrapConflict, BootstrapDenied, ValueError) as exc:
+        print(f"FAIL: {exc}")
+        return 1
+    report = {
+        "ok": True,
+        "auth_id": rec["auth_id"],
+        "symbol": rec["symbol"],
+        "status": rec["status"],
+        "authorized_at": rec.get("authorized_at"),
+        "authorized_by": rec.get("authorized_by"),
+        "expires_at": rec.get("expires_at"),
+    }
+    _print_bootstrap(report, json_out=bool(getattr(args, "json", False)))
+    return 0
+
+
+def cmd_bootstrap_status(args) -> int:
+    svc = _bootstrap_service(getattr(args, "data_dir", "data"))
+    rec = svc.status()
+    if rec is None:
+        print("bootstrap-status: no authorization record")
+        return 0
+    report = {
+        "ok": True,
+        "auth_id": rec.get("auth_id"),
+        "symbol": rec.get("symbol"),
+        "status": rec.get("status"),
+        "requested_at": rec.get("requested_at"),
+        "authorized_at": rec.get("authorized_at"),
+        "authorized_by": rec.get("authorized_by"),
+        "expires_at": rec.get("expires_at"),
+        "consumed_at": rec.get("consumed_at"),
+        "fill_id": rec.get("fill_id"),
+        "order_id": rec.get("order_id"),
+        "correlation_id": rec.get("correlation_id"),
+        "reservation_token": rec.get("reservation_token"),
+        "invalidated_by": rec.get("invalidated_by"),
+        "invalidate_reason": rec.get("invalidate_reason"),
+    }
+    _print_bootstrap(report, json_out=bool(getattr(args, "json", False)))
+    return 0
+
+
+def cmd_bootstrap_release(args) -> int:
+    try:
+        svc = _bootstrap_service(getattr(args, "data_dir", "data"))
+        rec = svc.release(
+            args.auth_id,
+            operator=getattr(args, "operator", ""),
+            reason=args.reason,
+        )
+    except (BootstrapConflict, BootstrapDenied, ValueError) as exc:
+        print(f"FAIL: {exc}")
+        return 1
+    report = {
+        "ok": True,
+        "auth_id": rec["auth_id"],
+        "status": rec["status"],
+        "released_at": rec.get("released_at"),
+        "released_by": rec.get("released_by"),
+        "reason": rec.get("release_reason"),
+    }
+    _print_bootstrap(report, json_out=bool(getattr(args, "json", False)))
+    return 0
+
+
+def cmd_bootstrap_invalidate(args) -> int:
+    try:
+        svc = _bootstrap_service(getattr(args, "data_dir", "data"))
+        rec = svc.invalidate(
+            args.auth_id,
+            operator=getattr(args, "operator", ""),
+            reason=args.reason,
+        )
+    except (BootstrapConflict, BootstrapDenied, ValueError) as exc:
+        print(f"FAIL: {exc}")
+        return 1
+    report = {
+        "ok": True,
+        "auth_id": rec["auth_id"],
+        "status": rec["status"],
+        "invalidated_at": rec.get("invalidated_at"),
+        "invalidated_by": rec.get("invalidated_by"),
+        "reason": rec.get("invalidate_reason"),
+    }
+    _print_bootstrap(report, json_out=bool(getattr(args, "json", False)))
+    return 0
+
+
 def dispatch_admin(args) -> int:
     from sigforge.cli import forecast as forecast_cli
 
@@ -371,6 +582,16 @@ def dispatch_admin(args) -> int:
         from sigforge.cli.admin_flatten import cmd_flatten
 
         return cmd_flatten(args)
+    if cmd == "bootstrap-request":
+        return cmd_bootstrap_request(args)
+    if cmd == "bootstrap-authorize":
+        return cmd_bootstrap_authorize(args)
+    if cmd == "bootstrap-status":
+        return cmd_bootstrap_status(args)
+    if cmd == "bootstrap-release":
+        return cmd_bootstrap_release(args)
+    if cmd == "bootstrap-invalidate":
+        return cmd_bootstrap_invalidate(args)
     if cmd == "freqtrade-export":
         return asyncio.run(cmd_freqtrade_export(args))
     if cmd == "freqtrade-backtest":

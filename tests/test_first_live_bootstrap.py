@@ -726,3 +726,114 @@ def test_audit_trail_contains_lifecycle_fields(repo, audit_dir, clock) -> None:
     consume_event = next(e for e in events if e["event"] == "bootstrap_consume")
     assert consume_event["fill_id"] == "fill-a"
     assert consume_event["order_id"] == "ord-a"
+
+
+# ---------------------------------------------------------------------------
+# 13. Admin CLI lifecycle
+# ---------------------------------------------------------------------------
+
+
+def _cli_args(**kw):
+    return type("Args", (), kw)()
+
+
+def _challenge_from_out(out: str) -> str:
+    for line in out.splitlines():
+        if line.startswith("challenge: "):
+            return line.split("challenge: ", 1)[1].strip()
+    raise AssertionError(f"challenge not found in output: {out}")
+
+
+def test_admin_bootstrap_cli_full_flow(tmp_path, capsys) -> None:
+    from sigforge.cli.admin import (
+        cmd_bootstrap_authorize,
+        cmd_bootstrap_request,
+        cmd_bootstrap_release,
+        cmd_bootstrap_status,
+    )
+
+    data_dir = tmp_path / "cli_data"
+    assert (
+        cmd_bootstrap_request(
+            _cli_args(
+                data_dir=str(data_dir),
+                symbol="SOL/USDT",
+                ttl_min=60,
+                reason="cli",
+                json=False,
+            )
+        )
+        == 0
+    )
+    challenge = _challenge_from_out(capsys.readouterr().out)
+    auth_id, nonce = challenge.split(":")
+    assert auth_id.startswith("bt-auth-")
+    assert len(nonce) == 6
+
+    assert (
+        cmd_bootstrap_authorize(
+            _cli_args(
+                data_dir=str(data_dir),
+                auth_id=auth_id,
+                confirm=challenge,
+                operator="tester",
+                reason="cli",
+                json=False,
+            )
+        )
+        == 0
+    )
+    assert "authorized" in capsys.readouterr().out
+
+    assert cmd_bootstrap_status(_cli_args(data_dir=str(data_dir), json=False)) == 0
+    status_out = capsys.readouterr().out
+    assert auth_id in status_out
+    assert "authorized" in status_out
+
+    # release requires in_flight; authorized -> release must fail (no-op safety)
+    assert (
+        cmd_bootstrap_release(
+            _cli_args(
+                data_dir=str(data_dir),
+                auth_id=auth_id,
+                reason="should fail from authorized",
+                operator="tester",
+                json=False,
+            )
+        )
+        == 1
+    )
+
+
+def test_admin_bootstrap_cli_wrong_nonce_fails(tmp_path, capsys) -> None:
+    from sigforge.cli.admin import cmd_bootstrap_authorize, cmd_bootstrap_request
+
+    data_dir = tmp_path / "cli_data2"
+    assert (
+        cmd_bootstrap_request(
+            _cli_args(
+                data_dir=str(data_dir),
+                symbol="SOL/USDT",
+                ttl_min=60,
+                reason="",
+                json=False,
+            )
+        )
+        == 0
+    )
+    challenge = _challenge_from_out(capsys.readouterr().out)
+    auth_id = challenge.split(":")[0]
+    assert (
+        cmd_bootstrap_authorize(
+            _cli_args(
+                data_dir=str(data_dir),
+                auth_id=auth_id,
+                confirm=f"{auth_id}:zzzzzz",
+                operator="tester",
+                reason="",
+                json=False,
+            )
+        )
+        == 1
+    )
+    assert "FAIL" in capsys.readouterr().out
