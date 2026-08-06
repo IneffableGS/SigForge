@@ -6,7 +6,17 @@ from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.requests import Request
 from starlette.responses import JSONResponse
 
-_PUBLIC_PREFIXES = ("/health", "/metrics", "/ui", "/docs", "/openapi.json", "/redoc")
+_PUBLIC_PREFIXES = (
+    "/health",
+    "/metrics",
+    "/ui",
+    "/docs",
+    "/openapi.json",
+    "/redoc",
+    # Feishu callbacks cannot carry the SigForge API key; the endpoint performs
+    # its own fail-closed signature/token verification.
+    "/feishu/callback",
+)
 
 
 def resolve_api_key() -> str:

@@ -1,12 +1,13 @@
 from __future__ import annotations
 
 import asyncio
+import inspect
 import logging
 from contextlib import asynccontextmanager, suppress
 from typing import Any
 
-from fastapi import FastAPI, HTTPException
-from fastapi.responses import PlainTextResponse, Response
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.responses import JSONResponse, PlainTextResponse, Response
 from pydantic import BaseModel, Field
 
 from sigforge.application.backtest_service import BacktestService
@@ -846,6 +847,96 @@ def create_app(
         except (KeyError, ValueError) as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
         return {"ok": True}
+
+    @app.post("/feishu/callback")
+    async def feishu_callback(request: Request) -> JSONResponse:
+        """Inbound Feishu webhook: URL verification / approval confirm-reject.
+
+        Chain: signature + token verification (fail-closed) -> schema ->
+        replay idempotency -> ApprovalAction -> existing confirm/reject chain.
+        The Feishu callback NEVER holds execution rights: it can only invoke
+        the same confirm/reject path as ``/trade/confirm`` / ``/trade/reject``,
+        which still passes RiskGuard -> Approval atomicity -> OMS.
+        """
+
+        from sigforge.notifications.feishu_callback import (
+            CallbackResult,
+            FeishuCallbackAdapter,
+            FeishuCallbackConfig,
+        )
+
+        sf = app.state.sf
+        repo = getattr(sf, "repository", None)
+
+        def _record_event(
+            event_key: str, approval_id: str, action: str, actor: str | None
+        ) -> bool:
+            if repo is None:
+                logger.error("feishu callback: no repository (fail-closed)")
+                raise RuntimeError("repository_not_configured")
+            return repo.record_approval_event(event_key, approval_id, action, actor=actor)
+
+        async def _confirm(approval_id: str, actor: str | None = None) -> dict[str, Any]:
+            from sigforge.application.confirm_outcome import confirm_and_ensure_outcome
+
+            order = await confirm_and_ensure_outcome(sf, approval_id)
+            if not order.success:
+                logger.warning("feishu confirm rejected by pipeline: %s", order.message)
+            return {
+                "success": order.success,
+                "message": order.message,
+                "order_id": order.order_id,
+            }
+
+        def _reject(
+            approval_id: str,
+            actor: str | None = None,
+            reason: str = "feishu",
+        ) -> dict[str, Any]:
+            if sf.pipeline is None:
+                return {"ok": False, "error": "execution pipeline not configured"}
+            sf.pipeline.reject(approval_id, reason=reason)
+            return {"ok": True, "approval_id": approval_id}
+
+        adapter = FeishuCallbackAdapter(
+            FeishuCallbackConfig.from_env(),
+            confirm_action=_confirm,
+            reject_action=_reject,
+            idempotency_record=_record_event,
+        )
+        raw = await request.body()
+        headers = {key.lower(): value for key, value in request.headers.items()}
+        result = adapter.handle_raw(raw, headers)
+
+        response = result.response
+        if inspect.isawaitable(response):
+            try:
+                response = await response
+            except Exception as exc:  # noqa: BLE001
+                # Unknown/expired approvals surface here (KeyError/ValueError
+                # from the existing chain). Respond as a permanent rejection so
+                # Feishu stops retrying; the failure is logged for ops.
+                logger.warning("feishu callback action failed: %s", exc)
+                result = CallbackResult(
+                    status="rejected",
+                    reason=f"action_failed:{exc}",
+                    event_key=result.event_key,
+                )
+                response = None
+
+        if result.status == "ok":
+            if response is not None:
+                return JSONResponse(response)
+            return JSONResponse({"code": 0, "status": "ok"})
+        if result.status == "ignored":
+            return JSONResponse({"code": 0, "status": "ignored"})
+        # Rejections are already logged by the adapter; 200 prevents Feishu
+        # retry storms for permanently-rejected events while keeping the
+        # failure visible in application logs (observability layer can alert).
+        return JSONResponse(
+            {"code": 1, "status": "rejected", "reason": result.reason},
+            status_code=200,
+        )
 
     @app.get("/pnl/summary")
     async def pnl_summary() -> dict[str, Any]:

@@ -856,6 +856,8 @@ class ProviderEnvSettings(BaseSettings):
     feishu_chat_id: str = Field(default="", validation_alias="FEISHU_CHAT_ID")
     feishu_receive_id: str = Field(default="", validation_alias="FEISHU_RECEIVE_ID")
     feishu_receive_id_type: str = Field(default="chat_id", validation_alias="FEISHU_RECEIVE_ID_TYPE")
+    feishu_verification_token: str = Field(default="", validation_alias="FEISHU_VERIFICATION_TOKEN")
+    feishu_encrypt_key: str = Field(default="", validation_alias="FEISHU_ENCRYPT_KEY")
 
 
 def load_provider_env_settings() -> ProviderEnvSettings:

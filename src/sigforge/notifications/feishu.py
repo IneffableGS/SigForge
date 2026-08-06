@@ -1,11 +1,14 @@
 from __future__ import annotations
 
+import logging
 import os
 
 import httpx
 
 from sigforge.layer4_decision.reports.schema import AnalysisReport
 from sigforge.notifications.feishu_app import FeishuAppClient
+
+logger = logging.getLogger(__name__)
 
 
 def build_report_card(report: AnalysisReport, markdown: str) -> dict:
@@ -59,8 +62,15 @@ class FeishuNotifier:
     def send_report(self, report: AnalysisReport, markdown: str) -> dict:
         card = build_report_card(report, markdown)
         if self._app.configured:
-            return self._app.send_interactive_card(card)
+            try:
+                return self._log_result(
+                    "send_report", "feishu_app", self._app.send_interactive_card(card)
+                )
+            except Exception as exc:  # noqa: BLE001
+                logger.error("feishu send_report failed: %s", exc)
+                return {"ok": False, "channel": "feishu_app", "error": str(exc)}
         if not self._url:
+            logger.warning("feishu send_report skipped: no channel configured")
             return {
                 "ok": False,
                 "error": "Configure FEISHU_APP_ID/SECRET/CHAT_ID or LARK_WEBHOOK_URL",
@@ -70,14 +80,24 @@ class FeishuNotifier:
             resp = httpx.post(self._url, json=payload, timeout=15.0)
             resp.raise_for_status()
             data = resp.json()
-            return {"ok": data.get("code", 0) == 0, "channel": "feishu_webhook", "response": data}
+            return self._log_result(
+                "send_report",
+                "feishu_webhook",
+                {"ok": data.get("code", 0) == 0, "channel": "feishu_webhook", "response": data},
+            )
         except Exception as exc:
+            logger.error("feishu send_report failed: %s", exc)
             return {"ok": False, "channel": "feishu_webhook", "error": str(exc)}
 
     def send_text(self, text: str) -> dict:
         if self._app.configured:
-            return self._app.send_text(text)
+            try:
+                return self._log_result("send_text", "feishu_app", self._app.send_text(text))
+            except Exception as exc:  # noqa: BLE001
+                logger.error("feishu send_text failed: %s", exc)
+                return {"ok": False, "channel": "feishu_app", "error": str(exc)}
         if not self._url:
+            logger.warning("feishu send_text skipped: no channel configured")
             return {
                 "ok": False,
                 "error": "Configure FEISHU_APP_ID/SECRET/CHAT_ID or LARK_WEBHOOK_URL",
@@ -86,8 +106,11 @@ class FeishuNotifier:
         try:
             resp = httpx.post(self._url, json=payload, timeout=15.0)
             resp.raise_for_status()
-            return {"ok": True, "channel": "feishu_webhook"}
+            return self._log_result(
+                "send_text", "feishu_webhook", {"ok": True, "channel": "feishu_webhook"}
+            )
         except Exception as exc:
+            logger.error("feishu send_text failed: %s", exc)
             return {"ok": False, "channel": "feishu_webhook", "error": str(exc)}
 
     def send_alert(self, markdown: str, *, symbol: str, action: str) -> dict:
@@ -101,7 +124,24 @@ class FeishuNotifier:
             "elements": [{"tag": "div", "text": {"tag": "lark_md", "content": markdown[:4000]}}],
         }
         if self._app.configured:
-            out = self._app.send_interactive_card(card)
-            out["channel"] = "feishu_app"
-            return out
+            try:
+                out = self._app.send_interactive_card(card)
+                out["channel"] = "feishu_app"
+                return self._log_result("send_alert", "feishu_app", out)
+            except Exception as exc:  # noqa: BLE001
+                logger.error("feishu send_alert failed: %s", exc)
+                return {"ok": False, "channel": "feishu_app", "error": str(exc)}
         return self.send_text(markdown)
+
+    @staticmethod
+    def _log_result(channel: str, action: str, result: dict) -> dict:
+        """R10: notification failures must never be silent."""
+
+        if not result.get("ok"):
+            logger.error(
+                "feishu %s failed channel=%s error=%s",
+                action,
+                channel,
+                result.get("error") or result.get("response") or "unknown",
+            )
+        return result
