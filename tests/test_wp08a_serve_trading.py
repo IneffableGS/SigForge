@@ -34,7 +34,7 @@ def test_validate_accepts_soak_trading_profile() -> None:
 def test_validate_rejects_observation_mode() -> None:
     err = _serve_trading_validate("config/soak_testnet", "paper")
     assert err is not None
-    assert "testnet" in err and "live" in err
+    assert "mainnet" in err and "demo" in err and "testnet" in err
 
 
 def test_validate_rejects_missing_config_dir(tmp_path) -> None:
@@ -49,6 +49,8 @@ def test_cli_serve_trading_rejects_analysis_profile() -> None:
             "-m",
             "sigforge.cli.main",
             "serve-trading",
+            "--env",
+            "testnet",
             "--config-dir",
             "config",
         ],
@@ -73,7 +75,7 @@ def test_build_service_command_uses_trading_entry() -> None:
     )
     args = cmd["args"]
     assert "serve-trading" in args
-    assert "--mode" in args
+    assert "--env" in args
     assert "testnet" in args
     assert "serve" not in args  # observation entry must not be the trading service
     assert "--config-dir" in args and "config/soak_testnet" in args
@@ -100,7 +102,7 @@ def test_install_service_script_dry_run_uses_trading_entry() -> None:
     assert out.returncode == 0, joined
     assert "[DRY-RUN]" in joined
     assert "serve-trading" in joined
-    assert "--mode" in joined
+    assert "--env" in joined
 
 
 def test_serve_trading_app_has_execution_runtime(tmp_path, monkeypatch) -> None:

@@ -73,10 +73,12 @@ class BinanceExchange:
         exchange_id: str = "binance",
         *,
         adapter_idempotency_v0: bool = False,
+        environment: Any = None,
     ) -> None:
         self._market_type = market_type
         self._exchange_id = exchange_id
         self.adapter_idempotency_v0 = bool(adapter_idempotency_v0)
+        self._environment = environment
         self._exchange = client if client is not None else self._build(api_key, api_secret, testnet)
 
     def _build(self, api_key: str, api_secret: str, testnet: bool):
@@ -88,6 +90,7 @@ class BinanceExchange:
             api_secret=api_secret,
             testnet=testnet,
             market_type=self._market_type,  # type: ignore[arg-type]
+            environment=self._environment,
         )
 
     @property

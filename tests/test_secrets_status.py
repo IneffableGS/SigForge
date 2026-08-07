@@ -4,6 +4,7 @@ from pathlib import Path
 
 from sigforge.application.secrets_status import build_secrets_report
 from sigforge.core.config.settings import EnvSettings, ProviderEnvSettings, SigForgeSettings
+from sigforge.core.secrets.provider import fingerprint_api_key
 
 
 def test_secrets_report_never_includes_raw_values(monkeypatch):
@@ -30,6 +31,20 @@ def test_secrets_report_missing_when_empty():
     binance = next(r for r in report["secrets"] if r["env_var"] == "BINANCE_API_KEY")
     assert binance["status"] == "missing"
     assert report["composites"]["binance_execution_ready"] is False
+
+
+def test_secrets_report_binance_fingerprint_no_secret(monkeypatch):
+    monkeypatch.setenv("BINANCE_API_KEY", "binance-secret")
+    secret_value = "b7f1-unique-secret-value-xyz"
+    report = build_secrets_report(
+        env=EnvSettings(api_key="binance-secret", api_secret=secret_value),
+        providers=ProviderEnvSettings(),
+    )
+    binance = next(r for r in report["secrets"] if r["env_var"] == "BINANCE_API_KEY")
+    assert binance["fingerprint"] == fingerprint_api_key("binance-secret")
+    dumped = str(report)
+    assert "binance-secret" not in dumped
+    assert secret_value not in dumped
 
 
 def test_secrets_cryptoquant_active_requires_stack_and_key(monkeypatch):

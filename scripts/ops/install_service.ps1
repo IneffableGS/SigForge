@@ -2,6 +2,7 @@ param(
     [string]$ConfigDir = "config/soak_testnet",
     [string]$DataDir = "data/soak_testnet",
     [string]$ServiceName = "SigForgeService",
+    [string]$Env = "testnet",
     [switch]$WhatIf
 )
 
@@ -25,7 +26,7 @@ $StdoutLog = Join-Path $LogDir "service_stdout.log"
 $StderrLog = Join-Path $LogDir "service_stderr.log"
 $ServiceArgs = @(
     "-m", "sigforge.cli.main", "serve-trading",
-    "--mode", "testnet",
+    "--env", $Env,
     "--config-dir", $ConfigDir,
     "--data-dir", $DataDir,
     "--host", "127.0.0.1",

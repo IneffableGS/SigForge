@@ -18,7 +18,7 @@ paths:
 secrets:
   - env_var: BINANCE_API_KEY
     paid: free
-    purpose: Testnet/live trade execution; authenticated CCXT when not on mainnet public data
+    purpose: "LEGACY MAINNET-ONLY source (compat). Demo/testnet never read this; use BINANCE_DEMO_* / BINANCE_TESTNET_* / BINANCE_MAINNET_*"
     website: https://www.binance.com/en/my/settings/api-management
     signup: https://www.binance.com/en/my/settings/api-management
     resolver: binance.api_key
@@ -26,11 +26,41 @@ secrets:
 
   - env_var: BINANCE_API_SECRET
     paid: free
-    purpose: Pairs with BINANCE_API_KEY
+    purpose: "LEGACY MAINNET-ONLY source (compat). Pairs with BINANCE_API_KEY"
     website: https://www.binance.com/en/my/settings/api-management
     signup: https://www.binance.com/en/my/settings/api-management
     resolver: binance.api_secret
     used_by: [trade, doctor]
+
+  - env_var: BINANCE_DEMO_API_KEY
+    paid: free
+    purpose: "Demo Trading (demo-fapi.binance.com) API key; never falls back to BINANCE_API_KEY"
+    website: https://demo.binance.com/en/my/settings/api-management
+    signup: https://demo.binance.com/en/my/settings/api-management
+    resolver: env.BINANCE_DEMO_API_KEY
+    used_by: [serve-trading]
+
+  - env_var: BINANCE_DEMO_API_SECRET
+    paid: free
+    purpose: "Demo Trading API secret; pairs with BINANCE_DEMO_API_KEY"
+    website: https://demo.binance.com/en/my/settings/api-management
+    signup: https://demo.binance.com/en/my/settings/api-management
+    resolver: env.BINANCE_DEMO_API_SECRET
+    used_by: [serve-trading]
+
+  - env_var: BINANCE_TESTNET_API_KEY
+    paid: free
+    purpose: "Classic Testnet (testnet.binancefuture.com, LEGACY/DEPRECATED) API key"
+    website: https://testnet.binancefuture.com
+    resolver: env.BINANCE_TESTNET_API_KEY
+    used_by: [serve-trading]
+
+  - env_var: BINANCE_TESTNET_API_SECRET
+    paid: free
+    purpose: "Classic Testnet API secret; pairs with BINANCE_TESTNET_API_KEY"
+    website: https://testnet.binancefuture.com
+    resolver: env.BINANCE_TESTNET_API_SECRET
+    used_by: [serve-trading]
 
   - env_var: BINANCE_TESTNET
     paid: n/a

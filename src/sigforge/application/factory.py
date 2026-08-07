@@ -164,6 +164,7 @@ class SigForgeApp:
     data_dir: Path = Path("data")
     command_bus: InProcessCommandBus | None = None
     mode_runtime: ModeRuntime | None = None
+    binance_environment: Any | None = None
 
 
 def _resolve_signal_bridge_path(settings: SigForgeSettings, data_dir: Path) -> Path:
@@ -207,6 +208,55 @@ def _force_native_backend(settings: SigForgeSettings) -> SigForgeSettings:
             "execution": settings.execution.model_copy(update={"backend": "native"}),
         }
     )
+
+
+def resolve_environment_credentials(
+    environment: Any,
+    env: EnvSettings | None,
+    *,
+    confirm_live: bool = False,
+    credential_provider: Any = None,
+) -> tuple[EnvSettings, Any]:
+    """Resolve credentials + validated environment for a trading factory.
+
+    Legacy internal API: ``environment=None`` keeps the old EnvSettings path
+    (no environment guessing). Production CLI must always pass an explicit
+    environment; demo/testnet never fall back to BINANCE_API_KEY.
+
+    Returns ``(env, resolved_environment)`` where resolved_environment is
+    None for legacy callers.
+    """
+
+    if environment is None:
+        return env, None
+
+    from sigforge.core.config.binance_env import (
+        BinanceEnvironment,
+        BinanceEnvironmentProfile,
+        resolve_binance_environment,
+        validate_environment_consistency,
+    )
+
+    resolved = resolve_binance_environment(environment)
+    profile = BinanceEnvironmentProfile.for_environment(resolved)
+    provider = credential_provider
+    if provider is None:
+        from sigforge.core.secrets.provider import BinanceCredentialProvider
+
+        provider = BinanceCredentialProvider()
+    creds = provider.get_credentials(resolved)
+    validate_environment_consistency(
+        resolved,
+        endpoint=profile.endpoint,
+        credential_source=creds.source,
+        confirm_live=confirm_live,
+    )
+    resolved_env = EnvSettings(
+        api_key=creds.api_key,
+        api_secret=creds.api_secret,
+        testnet=resolved is not BinanceEnvironment.MAINNET,
+    )
+    return resolved_env, resolved
 
 
 def _build_execution_pipeline(
@@ -321,13 +371,23 @@ def build_dry_run_app(
     with_execution: bool = True,
     env: EnvSettings | None = None,
     settings: SigForgeSettings | None = None,
+    environment: Any = None,
+    confirm_live: bool = False,
+    credential_provider: Any = None,
 ) -> SigForgeApp:
     """Native Shadow dry run — Binance testnet config with allow_real_order forced false."""
     config_dir = Path(config_dir)
     data_dir = Path(data_dir)
     data_dir.mkdir(parents=True, exist_ok=True)
 
-    env = env or load_env_settings()
+    env, resolved_env = resolve_environment_credentials(
+        environment,
+        env,
+        confirm_live=confirm_live,
+        credential_provider=credential_provider,
+    )
+    if env is None:
+        env = load_env_settings()
     settings = _force_native_backend(settings or load_sigforge_settings(config_dir))
     from sigforge.core.config.proxy import apply_data_proxy
 
@@ -374,6 +434,7 @@ def build_dry_run_app(
             market_type=settings.market_type,
             exchange_id=settings.exchange,
             adapter_idempotency_v0=settings.execution.adapter_idempotency_v0,
+            environment=resolved_env,
         )
         pipeline = _build_execution_pipeline(
             exchange,
@@ -427,6 +488,7 @@ def build_dry_run_app(
         event_store=event_store,
         repository=repository,
         mode="dry_run",
+        binance_environment=resolved_env,
         settings=settings,
         env=env,
         signal_store=signal_store,
@@ -451,12 +513,22 @@ def build_testnet_app(
     with_execution: bool = True,
     env: EnvSettings | None = None,
     settings: SigForgeSettings | None = None,
+    environment: Any = None,
+    confirm_live: bool = False,
+    credential_provider: Any = None,
 ) -> SigForgeApp:
     config_dir = Path(config_dir)
     data_dir = Path(data_dir)
     data_dir.mkdir(parents=True, exist_ok=True)
 
-    env = env or load_env_settings()
+    env, resolved_env = resolve_environment_credentials(
+        environment,
+        env,
+        confirm_live=confirm_live,
+        credential_provider=credential_provider,
+    )
+    if env is None:
+        env = load_env_settings()
     settings = _force_native_backend(settings or load_sigforge_settings(config_dir))
     from sigforge.core.config.proxy import apply_data_proxy
 
@@ -497,6 +569,7 @@ def build_testnet_app(
             market_type=settings.market_type,
             exchange_id=settings.exchange,
             adapter_idempotency_v0=settings.execution.adapter_idempotency_v0,
+            environment=resolved_env,
         )
         pipeline = _build_execution_pipeline(
             exchange,
@@ -550,6 +623,7 @@ def build_testnet_app(
         event_store=event_store,
         repository=repository,
         mode="testnet",
+        binance_environment=resolved_env,
         settings=settings,
         env=env,
         signal_store=signal_store,
@@ -574,13 +648,23 @@ def build_live_app(
     with_execution: bool = True,
     env: EnvSettings | None = None,
     settings: SigForgeSettings | None = None,
+    environment: Any = None,
+    confirm_live: bool = False,
+    credential_provider: Any = None,
 ) -> SigForgeApp:
     """Mainnet execution — requires API keys and explicit live_trading capital guards."""
     config_dir = Path(config_dir)
     data_dir = Path(data_dir)
     data_dir.mkdir(parents=True, exist_ok=True)
 
-    env = env or load_env_settings()
+    env, resolved_env = resolve_environment_credentials(
+        environment,
+        env,
+        confirm_live=confirm_live,
+        credential_provider=credential_provider,
+    )
+    if env is None:
+        env = load_env_settings()
     settings = _force_native_backend(settings or load_sigforge_settings(config_dir))
     from sigforge.core.config.proxy import apply_data_proxy
 
@@ -627,6 +711,7 @@ def build_live_app(
             market_type=settings.market_type,
             exchange_id=settings.exchange,
             adapter_idempotency_v0=settings.execution.adapter_idempotency_v0,
+            environment=resolved_env,
         )
         pipeline = _build_execution_pipeline(
             exchange,
@@ -680,6 +765,7 @@ def build_live_app(
         event_store=event_store,
         repository=repository,
         mode="live",
+        binance_environment=resolved_env,
         settings=settings,
         env=env,
         signal_store=signal_store,

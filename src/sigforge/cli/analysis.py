@@ -229,7 +229,7 @@ def cmd_serve(args) -> int:
     return 0
 
 
-def _serve_trading_validate(config_dir: str, mode: str) -> str | None:
+def _serve_trading_validate(config_dir: str, environment: str) -> str | None:
     """Return an error message when the profile cannot host a trading runtime.
 
     WP-08A: serve-trading is the execution-enabled runtime for a trading
@@ -248,9 +248,52 @@ def _serve_trading_validate(config_dir: str, mode: str) -> str | None:
             f"(profile_role='trading'); got {settings.profile_role!r}; "
             "analysis/observation profiles are fail-closed for the trading runtime"
         )
-    if mode not in {"testnet", "live"}:
-        return f"serve-trading mode must be 'testnet' or 'live'; got {mode!r}"
+    if environment not in {"mainnet", "demo", "testnet"}:
+        return (
+            f"serve-trading environment must be 'mainnet', 'demo', or 'testnet'; "
+            f"got {environment!r}"
+        )
     return None
+
+
+def resolve_serve_trading_environment(
+    *,
+    env: str | None,
+    mode: str | None,
+) -> "BinanceEnvironment":
+    """Resolve the serve-trading Binance environment (fail-closed).
+
+    ``--env`` is the new first-class selector. ``--mode`` remains a legacy
+    alias (live -> mainnet, testnet -> testnet). Both supplied must agree;
+    neither supplied fails closed (no default, never defaults to mainnet).
+    """
+
+    from sigforge.core.config.binance_env import (
+        BinanceEnvironment,
+        EnvironmentValidationError,
+        resolve_binance_environment,
+    )
+
+    legacy_mode = mode is not None and str(mode).strip().lower() in {"live", "testnet"}
+    if env is not None:
+        resolved_env = resolve_binance_environment(env)
+    elif legacy_mode:
+        resolved_env = resolve_binance_environment(mode, legacy_mode=True)
+    else:
+        raise EnvironmentValidationError(
+            "serve-trading requires an explicit environment: "
+            "--env mainnet | demo | testnet "
+            "(legacy --mode live|testnet remains supported; no default environment)"
+        )
+
+    if legacy_mode and env is not None:
+        alias_env = resolve_binance_environment(mode, legacy_mode=True)
+        if alias_env is not resolved_env:
+            raise EnvironmentValidationError(
+                f"serve-trading environment conflict: --env={env!r} vs "
+                f"--mode={mode!r} (must agree; use only one selector)"
+            )
+    return resolved_env
 
 
 def cmd_serve_trading(args) -> int:
@@ -261,7 +304,16 @@ def cmd_serve_trading(args) -> int:
     POST /trade / CLI through the existing Risk/Approval/Ledger/OMS chain.
     """
 
-    error = _serve_trading_validate(args.config_dir, args.mode)
+    try:
+        environment = resolve_serve_trading_environment(
+            env=getattr(args, "env", None),
+            mode=getattr(args, "mode", None),
+        )
+    except Exception as exc:  # noqa: BLE001
+        print(f"FAIL: {exc}")
+        return 1
+
+    error = _serve_trading_validate(args.config_dir, environment.value)
     if error:
         print(f"FAIL: {error}")
         return 1
@@ -273,15 +325,26 @@ def cmd_serve_trading(args) -> int:
     from sigforge.api.app import create_app
     from sigforge.application.factory import build_app
 
-    sf = build_app(
-        args.mode,
-        config_dir=args.config_dir,
-        data_dir=args.data_dir,
-        with_execution=True,
+    build_mode = (
+        "live"
+        if environment.value == "mainnet"
+        else "testnet"
     )
+    try:
+        sf = build_app(
+            build_mode,
+            config_dir=args.config_dir,
+            data_dir=args.data_dir,
+            with_execution=True,
+            environment=environment,
+            confirm_live=bool(getattr(args, "confirm_live", False)),
+        )
+    except Exception as exc:  # noqa: BLE001
+        print(f"FAIL: serve-trading startup blocked (fail-closed): {exc}")
+        return 1
     # WP-08B: pin the runtime mode so /trade cannot switch profiles on the
     # trading service, then run startup recovery (trading profiles only).
-    sf._runtime_mode = args.mode
+    sf._runtime_mode = environment.value
     if getattr(sf.settings, "profile_role", "") == "trading":
         from sigforge.application.trading_runtime import (
             run_trading_startup_recovery,
@@ -431,9 +494,20 @@ def register_parsers(sub: argparse._SubParsersAction) -> None:
     serve_trading.add_argument("--port", type=int, default=8000)
     serve_trading.add_argument(
         "--mode",
-        choices=["testnet", "live"],
-        default="testnet",
-        help="交易模式（默认 testnet）",
+        default=None,
+        help="legacy alias: live->mainnet, testnet->testnet (prefer --env)",
+    )
+    serve_trading.add_argument(
+        "--env",
+        choices=["mainnet", "demo", "testnet"],
+        default=None,
+        help="Binance environment (new first-class selector; required unless --mode given)",
+    )
+    serve_trading.add_argument(
+        "--confirm-live",
+        action="store_true",
+        default=False,
+        help="explicit live confirmation required for --env mainnet",
     )
     serve_trading.add_argument(
         "--config-dir",

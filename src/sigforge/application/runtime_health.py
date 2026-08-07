@@ -45,6 +45,10 @@ class HeartbeatPayload(BaseModel):
     truth_status: bool | None = None
     pending_approval_count: int | None = None
     heartbeat_schema_version: int = HEARTBEAT_SCHEMA_VERSION
+    binance_environment: str | None = None
+    binance_endpoint: str | None = None
+    credential_source: str | None = None
+    credential_fingerprint: str | None = None
 
     def model_dump_json(self, **kwargs: Any) -> str:  # pragma: no cover - pydantic
         return super().model_dump_json(**kwargs)
@@ -117,6 +121,22 @@ def build_heartbeat_payload(
 
     profile_role = getattr(settings, "profile_role", "analysis")
     runtime_mode = getattr(app, "mode", "paper")
+    binance_env = getattr(app, "binance_environment", None)
+    binance_endpoint = None
+    credential_source = None
+    credential_fingerprint = None
+    if binance_env is not None:
+        from sigforge.core.config.binance_env import BinanceEnvironmentProfile
+
+        profile = BinanceEnvironmentProfile.for_environment(binance_env)
+        binance_endpoint = profile.endpoint
+        env_settings = getattr(app, "env", None)
+        if env_settings is not None and getattr(env_settings, "api_key", ""):
+            from sigforge.core.secrets.provider import fingerprint_api_key
+
+            credential_fingerprint = fingerprint_api_key(env_settings.api_key)
+            # Source is derived from the profile's declared source names.
+            credential_source = profile.api_key_source
     return HeartbeatPayload(
         service_instance_id=service_instance_id
         or getattr(app, "_service_instance_id", None)
@@ -132,6 +152,14 @@ def build_heartbeat_payload(
         safety_state=_safety_state(repo),
         truth_status=_truth_status(repo),
         pending_approval_count=_pending_approval_count(app),
+        binance_environment=(
+            binance_env.value if hasattr(binance_env, "value") else str(binance_env)
+        )
+        if binance_env is not None
+        else None,
+        binance_endpoint=binance_endpoint,
+        credential_source=credential_source,
+        credential_fingerprint=credential_fingerprint,
     )
 
 

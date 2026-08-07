@@ -11,6 +11,9 @@
 ```powershell
 sig-forge serve                         # API/observation runtime（/health、/metrics、心跳、可选 alert watch、freqtrade fill-ingest）；不启动 trading loop，不自动下单
 sig-forge serve --no-watch              # 仅 Web runtime（不启动 alert watch）
+sig-forge serve-trading --env demo       # Trading runtime (DEMO profile, demo-fapi.binance.com, demo credentials)
+sig-forge serve-trading --env testnet    # Trading runtime (CLASSIC TESTNET profile, testnet.binancefuture.com, legacy)
+sig-forge serve-trading --env mainnet --confirm-live   # LIVE runtime (fapi.binance.com, mainnet credentials + live gate)
 sig-forge watch                         # 独立告警守护进程（30 分钟轮询）
 sig-forge watch --once --push           # 手动跑一轮并推送飞书
 sig-forge analyze BTC/USDT -t 15m       # 指定 K 线周期
@@ -233,6 +236,27 @@ uvicorn sigforge.api.app:app --reload
 可选鉴权：在 `.env` 设置 `SIGFORGE_API_KEY` 后，除 `/health`、`/metrics`、`/ui/*` 外需 `Authorization: Bearer <key>` 或 `X-API-Key` 头。
 
 常用端点：`POST /analyze` · `GET /ohlcv` · `GET /symbols` · `POST /watch/once` · `GET /alerts/history` · `GET /signals/summary`
+
+## Binance Trading Environments
+
+SigForge keeps three independent Binance environments. Environment is a
+first-class selector (never guessed from an endpoint or a testnet flag):
+
+| Env | CLI | Endpoint | Credential env vars |
+| --- | --- | --- | --- |
+| MAINNET / LIVE | `serve-trading --env mainnet --confirm-live` | `fapi.binance.com` | `BINANCE_MAINNET_API_KEY` / `BINANCE_MAINNET_API_SECRET` (legacy: `BINANCE_API_KEY` / `BINANCE_API_SECRET`) |
+| DEMO | `serve-trading --env demo` | `demo-fapi.binance.com` | `BINANCE_DEMO_API_KEY` / `BINANCE_DEMO_API_SECRET` |
+| CLASSIC TESTNET (LEGACY/DEPRECATED) | `serve-trading --env testnet` | `testnet.binancefuture.com` | `BINANCE_TESTNET_API_KEY` / `BINANCE_TESTNET_API_SECRET` |
+
+Fail-closed rules:
+
+- No default environment: `serve-trading` without `--env` (and without legacy
+  `--mode`) refuses to start.
+- Demo/Testnet never read `BINANCE_API_KEY` (no cross-environment shadowing).
+- Mainnet requires `--confirm-live`; detecting a mainnet key is not confirmation.
+- `--mode live|testnet` remains as a legacy alias and must agree with `--env`.
+
+See `docs/superpowers/specs/2026-08-07-binance-multi-env-credential-isolation-audit.md`.
 
 ## Configuration
 

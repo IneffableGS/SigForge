@@ -25,15 +25,70 @@ _BINANCE_TESTNET_FAPI_URLS = {
     "fapiPrivateV3": "https://testnet.binancefuture.com/fapi/v3",
 }
 
+_BINANCE_DEMO_FAPI = "https://demo-fapi.binance.com/fapi/v1"
+_BINANCE_DEMO_FAPI_URLS = {
+    "fapiPublic": _BINANCE_DEMO_FAPI,
+    "fapiPrivate": _BINANCE_DEMO_FAPI,
+    "fapiPublicV2": "https://demo-fapi.binance.com/fapi/v2",
+    "fapiPrivateV2": "https://demo-fapi.binance.com/fapi/v2",
+    "fapiPublicV3": "https://demo-fapi.binance.com/fapi/v3",
+    "fapiPrivateV3": "https://demo-fapi.binance.com/fapi/v3",
+}
+
+
+def binance_fapi_urls_for(environment: Any) -> dict[str, str]:
+    """Resolve Binance USDT-M futures REST URLs from an Environment Profile.
+
+    Environment is a first-class selector; ``testnet=True`` alone no longer
+    decides the endpoint (Demo != Classic Testnet).
+    """
+
+    from sigforge.core.config.binance_env import (
+        BinanceEnvironment,
+        BinanceEnvironmentProfile,
+    )
+
+    if isinstance(environment, str):
+        environment = BinanceEnvironment(environment)
+    if not isinstance(environment, BinanceEnvironment):
+        raise ValueError(
+            f"invalid Binance environment {environment!r}; "
+            "must be BinanceEnvironment (mainnet|demo|testnet)"
+        )
+    profile = BinanceEnvironmentProfile.for_environment(environment)
+    base = profile.endpoint.rstrip("/")
+    return {
+        "fapiPublic": f"{base}/fapi/v1",
+        "fapiPrivate": f"{base}/fapi/v1",
+        "fapiPublicV2": f"{base}/fapi/v2",
+        "fapiPrivateV2": f"{base}/fapi/v2",
+        "fapiPublicV3": f"{base}/fapi/v3",
+        "fapiPrivateV3": f"{base}/fapi/v3",
+    }
+
 
 def create_binance_futures_testnet_exchange(
     *,
     api_key: str = "",
     api_secret: str = "",
+    environment: Any = None,
 ) -> Any:
-    """USDT-M testnet via explicit fapi URLs (ccxt futures sandbox is deprecated)."""
+    """USDT-M testnet/demo via explicit fapi URLs.
+
+    When ``environment`` is provided the URLs come from the Environment Profile
+    and ``set_sandbox_mode`` is intentionally NOT called: ccxt's sandbox
+    override would silently replace demo URLs with the classic testnet host.
+    Legacy callers (environment=None) keep the classic testnet + sandbox
+    behavior for backward compatibility.
+    """
     import ccxt
 
+    explicit_environment = environment is not None
+    urls = (
+        binance_fapi_urls_for(environment)
+        if explicit_environment
+        else dict(_BINANCE_TESTNET_FAPI_URLS)
+    )
     exchange = ccxt.binance(
         {
             "apiKey": api_key,
@@ -49,10 +104,11 @@ def create_binance_futures_testnet_exchange(
                 "fetchMarkets": {"types": ["linear"]},
                 "disableFuturesSandboxWarning": True,
             },
-            "urls": {"api": dict(_BINANCE_TESTNET_FAPI_URLS)},
+            "urls": {"api": urls},
         }
     )
-    exchange.set_sandbox_mode(True)
+    if not explicit_environment:
+        exchange.set_sandbox_mode(True)
     return exchange
 
 
@@ -110,6 +166,7 @@ def create_execution_exchange(
     api_secret: str = "",
     testnet: bool = True,
     market_type: MarketType = "spot",
+    environment: Any = None,
 ) -> Any:
     """Create ccxt client for L5 execution (binance, okx)."""
     import ccxt
@@ -119,8 +176,16 @@ def create_execution_exchange(
         raise ValueError(f"unsupported execution exchange: {exchange_id}")
 
     cls = ccxt.binance if exchange_id == "binance" else ccxt.okx
-    if testnet and exchange_id == "binance" and market_type in ("future", "swap"):
-        return create_binance_futures_testnet_exchange(api_key=api_key, api_secret=api_secret)
+    if (
+        exchange_id == "binance"
+        and market_type in ("future", "swap")
+        and (testnet or environment is not None)
+    ):
+        return create_binance_futures_testnet_exchange(
+            api_key=api_key,
+            api_secret=api_secret,
+            environment=environment,
+        )
     exchange = cls(
         _ccxt_config(
             apiKey=api_key,

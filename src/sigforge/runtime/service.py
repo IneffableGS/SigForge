@@ -16,7 +16,7 @@ def build_service_command(
     venv_python: Path,
     config_dir: str,
     data_dir: str,
-    mode: str = "testnet",
+    environment: str = "testnet",
 ) -> dict[str, object]:
     """Build the trading-runtime invocation used by the Windows service.
 
@@ -27,8 +27,8 @@ def build_service_command(
         "-m",
         "sigforge.cli.main",
         "serve-trading",
-        "--mode",
-        mode,
+        "--env",
+        environment,
         "--config-dir",
         str(config_dir),
         "--data-dir",

@@ -8,17 +8,55 @@ from sigforge.layer1_data.models import SnapshotQuery
 from sigforge.layer1_data.sources.registry import attach_cache, register_ccxt_sources
 
 
+def _probe_environment_metadata(
+    environment: Any,
+    credential_provider: Any,
+) -> dict[str, Any]:
+    """Build probe metadata for an explicit environment (no secret leak)."""
+    from sigforge.core.config.binance_env import BinanceEnvironmentProfile
+
+    profile = BinanceEnvironmentProfile.for_environment(environment)
+    source = ""
+    fingerprint = ""
+    if credential_provider is not None:
+        try:
+            creds = credential_provider.get_credentials(environment)
+            source = creds.source
+            fingerprint = creds.fingerprint
+        except Exception:  # noqa: BLE001
+            source = ""
+    return {
+        "environment": getattr(environment, "value", str(environment)),
+        "endpoint": profile.endpoint,
+        "credential_source": source,
+        "credential_fingerprint": fingerprint,
+    }
+
+
 async def probe_testnet_connectivity(
     env: EnvSettings | None = None,
     settings: SigForgeSettings | None = None,
     *,
     symbol: str = "BTC/USDT",
+    environment: Any = None,
+    credential_provider: Any = None,
 ) -> dict[str, Any]:
     """Verify API keys and ccxt public/private endpoints."""
-    env = env or load_env_settings()
+    if environment is not None:
+        from sigforge.application.factory import resolve_environment_credentials
+
+        env, _ = resolve_environment_credentials(
+            environment,
+            env,
+            credential_provider=credential_provider,
+        )
+        meta = _probe_environment_metadata(environment, credential_provider)
+    else:
+        env = env or load_env_settings()
+        meta = {}
     settings = settings or load_sigforge_settings()
     if not env.is_configured:
-        return {"ok": False, "error": "BINANCE_API_KEY / BINANCE_API_SECRET 未配置"}
+        return {**meta, "ok": False, "error": "BINANCE_API_KEY / BINANCE_API_SECRET 未配置"}
 
     hub = MarketDataHub()
     spot, future = register_ccxt_sources(hub, env, settings)
@@ -30,9 +68,10 @@ async def probe_testnet_connectivity(
             publish=False,
         )
     except Exception as exc:
-        return {"ok": False, "error": f"MarketDataHub 拉取失败: {exc}"}
+        return {**meta, "ok": False, "error": f"MarketDataHub 拉取失败: {exc}"}
 
     return {
+        **meta,
         "ok": True,
         "symbol": symbol,
         "ohlcv_bars": len(snapshot.ohlcv),

@@ -1,7 +1,17 @@
 #!/usr/bin/env python3
-"""Verify Binance USDT-M futures testnet API keys (.env → testnet.binancefuture.com)."""
+"""Verify Binance USDT-M futures environment API keys (profile-driven, Phase 2a).
+
+Usage:
+  python scripts/p0_validate_testnet.py --env demo
+  python scripts/p0_validate_testnet.py --env testnet
+  python scripts/p0_validate_testnet.py --env mainnet (read-only balance)
+
+Environment profile drives both credential source and endpoint; demo/testnet
+never fall back to BINANCE_API_KEY.
+"""
 from __future__ import annotations
 
+import argparse
 import sys
 from pathlib import Path
 
@@ -9,44 +19,76 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT / "src") not in sys.path:
     sys.path.insert(0, str(ROOT / "src"))
 
-from sigforge.core.config.settings import load_env_settings  # noqa: E402
-from sigforge.core.exchange.ccxt_factory import (  # noqa: E402
-    create_binance_futures_testnet_exchange,
-)
+
+def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--env",
+        choices=["mainnet", "demo", "testnet"],
+        default="testnet",
+        help="Binance environment (default testnet for legacy compat)",
+    )
+    return parser.parse_args(argv)
 
 
-def main() -> int:
-    env = load_env_settings()
-    if not env.is_configured:
-        print("ERROR: set BINANCE_API_KEY / BINANCE_API_SECRET in .env")
+def main(argv: list[str] | None = None) -> int:
+    args = _parse_args(argv)
+
+    from sigforge.core.config.binance_env import (
+        BinanceEnvironmentProfile,
+        resolve_binance_environment,
+        validate_environment_consistency,
+    )
+    from sigforge.core.exchange.ccxt_factory import (
+        create_binance_futures_testnet_exchange,
+    )
+    from sigforge.core.secrets.provider import BinanceCredentialProvider
+
+    environment = resolve_binance_environment(args.env)
+    profile = BinanceEnvironmentProfile.for_environment(environment)
+    provider = BinanceCredentialProvider()
+    try:
+        creds = provider.get_credentials(environment)
+    except Exception as exc:  # noqa: BLE001
+        print(f"ERROR: credentials missing for {environment.value!r}: {exc}")
         return 1
+    validate_environment_consistency(
+        environment,
+        endpoint=profile.endpoint,
+        credential_source=creds.source,
+        confirm_live=True,  # read-only probe; live gate is for trading startup
+    )
+    print(
+        f"env={environment.value} endpoint={profile.endpoint} "
+        f"credential_source={creds.source} fingerprint={creds.fingerprint}"
+    )
 
     exchange = create_binance_futures_testnet_exchange(
-        api_key=env.api_key,
-        api_secret=env.api_secret,
+        api_key=creds.api_key,
+        api_secret=creds.api_secret,
+        environment=environment,
     )
 
     try:
         markets = exchange.load_markets()
         print(f"OK: load_markets linear={len(markets)}")
-    except Exception as exc:
-        print(f"FAIL: load_markets — {exc}")
-        print("Hint: use keys from https://testnet.binancefuture.com/ (not mainnet / spot testnet)")
+    except Exception as exc:  # noqa: BLE001
+        print(f"FAIL: load_markets - {exc}")
+        print(f"Hint: check credentials for {environment.value!r} at {profile.endpoint}")
         return 1
 
     try:
         balance = exchange.fetch_balance()
         usdt = balance.get("USDT") or balance.get("total", {}).get("USDT")
         print(f"OK: fetch_balance USDT={usdt}")
-    except Exception as exc:
-        print(f"FAIL: fetch_balance — {exc}")
-        print("Hint: -2015 = wrong key, IP whitelist, or futures testnet permission")
-        print("  1. Create key at https://testnet.binancefuture.com/")
-        print("  2. Disable IP whitelist for testnet, or add current egress IP")
-        print("  3. Re-run: python scripts/p0_sync_ft_keys.py")
+    except Exception as exc:  # noqa: BLE001
+        print(f"FAIL: fetch_balance - {exc}")
+        print("Hint: -2015 = wrong key, IP whitelist, or permission")
+        print(f"  1. Create key for {environment.value!r} at the matching portal")
+        print("  2. Disable IP whitelist or add current egress IP")
         return 1
 
-    print("Testnet API keys look valid for P0.")
+    print(f"{environment.value} API keys look valid.")
     return 0
 
 

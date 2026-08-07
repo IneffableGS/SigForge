@@ -127,10 +127,12 @@ class ModeRuntime:
         event_store: SQLiteEventStore | None = None,
         decision_ledger: DecisionLedger | None = None,
         evaluation_ledger: EvaluationLedger | None = None,
+        environment: Any | None = None,
     ) -> None:
         self._settings = settings
         self._env = env
         self._mode = _coerce_mode(mode)
+        self._environment = environment
         self._kill_switch = bool(kill_switch)
         self._trading_state = trading_state
         self._promotion_locked = bool(promotion_locked)
@@ -168,6 +170,32 @@ class ModeRuntime:
                 ReadinessCheck("target", True, "paper needs no elevate checks")
             )
             return ReadinessReport(ok=True, checks=checks)
+
+        if self._environment is not None:
+            from sigforge.core.config.binance_env import BinanceEnvironment
+
+            target_env = (
+                BinanceEnvironment.MAINNET
+                if target_mode == TradingMode.LIVE
+                else BinanceEnvironment.DEMO
+            )
+            env_ok = self._environment is target_env
+            checks.append(
+                ReadinessCheck(
+                    "environment",
+                    env_ok,
+                    (
+                        f"runtime environment={self._environment.value} matches "
+                        f"target {target_mode.value}"
+                        if env_ok
+                        else (
+                            f"runtime environment={self._environment.value} does not "
+                            f"match target {target_mode.value}; "
+                            "no cross-environment promote"
+                        )
+                    ),
+                )
+            )
 
         keys_ok = bool(self._env is not None and self._env.is_configured)
         checks.append(

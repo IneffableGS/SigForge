@@ -187,6 +187,10 @@ def _entry_from_registry(
 
     if resolver == "binance.testnet":
         row["note"] = f"value={env.testnet}"
+    elif resolver == "binance.api_key" and filled:
+        from sigforge.core.secrets.provider import fingerprint_api_key
+
+        row["fingerprint"] = fingerprint_api_key(str(raw))
     elif env_var := spec.get("env_var"):
         if spec.get("note"):
             row["note"] = spec["note"]
