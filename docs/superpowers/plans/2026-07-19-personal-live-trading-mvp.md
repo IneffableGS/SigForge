@@ -1,5 +1,13 @@
 # Personal Live Trading MVP Implementation Plan
 
+> **Status: HISTORICAL / SUPERSEDED（2026-08-07 标注）**
+> 本计划描述 2026-07-19 的 Personal Live Trading MVP 工作（含 WP-09 StrategyPort）。
+> 相关实现已完成并默认 flag-gated OFF（见
+> `docs/implementation/Live_MVP_WP_Checklist.md` WP-09 注）。
+> 当前 gap-closure 以 `docs/superpowers/specs/2026-08-06-sigforge-post-audit-gap-closure-design.md`
+> 为准；WP-07 3Commas capability 仍未实施。
+> 保留本文件仅为历史记录；内容未被改写。
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.  
 > **本计划约定：** 只描述工程步骤与验收；实现时代码由执行者编写。禁止在本计划范围内进入 FullStore、Replay Engine、AI Runtime、Freqtrade 主路径。
 

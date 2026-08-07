@@ -41,7 +41,7 @@ pytest tests/integration/test_wp_g01b_golden_chain.py \
 | WP-06 | ModeRuntime paper↔testnet↔live | Complete |
 | WP-07 | Binance idempotency · ExecutionQuote source | Complete |
 | WP-08 | Fill Recovery · Position Sync · Exchange Failure | Complete |
-| WP-09 | StrategyPort · BacktestPort (full spine) | Complete |
+| WP-09 | StrategyPort · BacktestPort (full spine) | Complete（implementation）；**flag-gated OFF / experimental track**（见下注） |
 | WP-10 | MVP Exit Gate · Docs · Ops Checklist | Complete |
 
 ## Feature flags (`execution.*`, default OFF)
@@ -59,6 +59,15 @@ pytest tests/integration/test_wp_g01b_golden_chain.py \
 | `adapter_idempotency_v0` | WP-07 |
 | `recovery_v0` | WP-08 |
 | `strategy_port_v0` | WP-09 |
+
+> **WP-09 status note（2026-08-07）：** StrategyPort 契约已实现并有测试保护
+> （`tests/test_strategy_port_no_oms_dep.py`、`tests/integration/test_backtest_full_spine_smoke.py`），
+> 但属于 **experimental / backtest track**：唯一消费者是 `BacktestSpineRunner`
+> （backtest-only），`execution.strategy_port_v0` 默认 OFF 且两个 shipped config
+> 均为 OFF；**production execution 不经过 StrategyPort**（生产路径为
+> L4 `DecisionOrchestrator → TradeIntent → pipeline.propose`）。
+> 本项不等于“production-ready / enabled”，也不等于“Incomplete”；
+> 它是已实现但默认关闭的实验轨能力。
 
 **Rollback:** 关对应 flag / demote mode；**不删除** EventStore / Ledger / OMS Fill 历史事实。
 

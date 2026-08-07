@@ -9,13 +9,20 @@
 ## 交易仪表盘与开仓提醒
 
 ```powershell
-sig-forge serve                         # Web API + 静态页 + 后台 30 分钟开仓扫描
-sig-forge serve --no-watch              # 仅 Web，不跑后台告警
+sig-forge serve                         # API/observation runtime（/health、/metrics、心跳、可选 alert watch、freqtrade fill-ingest）；不启动 trading loop，不自动下单
+sig-forge serve --no-watch              # 仅 Web runtime（不启动 alert watch）
 sig-forge watch                         # 独立告警守护进程（30 分钟轮询）
 sig-forge watch --once --push           # 手动跑一轮并推送飞书
 sig-forge analyze BTC/USDT -t 15m       # 指定 K 线周期
 sig-forge dashboard                     # 终端 TUI（需 pip install sigforge[dashboard]）
 ```
+
+> `sig-forge serve` 是 **API / observation runtime**，不是自动策略循环：
+> 它启动 FastAPI（`/health`、`/metrics`、`/ui` 等）、心跳文件写入，并可选启动
+> alert watch（信号扫描，只发分析/告警消息，不产生订单）与 freqtrade fill-ingest
+> （当 profile 启用 freqtrade backend 时）。**不会自动产生 TradeIntent、不会自动下单、
+> 不启动 trading loop、不自动执行 Startup Recovery。** 交易触发只能通过显式 API
+> 入口（如 `POST /trade`）或显式 CLI 命令完成。
 
 浏览器打开 `http://127.0.0.1:8000/ui/` 查看 Lightweight Charts 仪表盘。
 
@@ -218,7 +225,7 @@ sig-forge scan --profile universe_momentum --dry-run
 ## HTTP API
 
 ```powershell
-sig-forge serve                         # 推荐：内置 uvicorn + 后台 watch
+sig-forge serve                         # 推荐：内置 uvicorn + 可选后台 alert watch（API/observation runtime，不自动交易）
 # 或
 uvicorn sigforge.api.app:app --reload
 ```

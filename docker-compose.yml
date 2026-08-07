@@ -1,3 +1,4 @@
+# CANONICAL compose file (2026-08-07). Use: docker compose -f docker-compose.yml ...
 services:
   sigforge:
     build: .

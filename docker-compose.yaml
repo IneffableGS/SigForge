@@ -1,3 +1,6 @@
+# DEPRECATED (2026-08-07): use docker-compose.yml (canonical stack with
+# sigforge + freqtrade profile). This file is retained for history only;
+# container semantics are unchanged.
 services:
   sigforge-api:
     build: .

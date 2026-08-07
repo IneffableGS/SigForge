@@ -112,18 +112,34 @@ Changed:       仅新增 docs/audit/2026-08-06-recon-audit-3commas-feishu-runtim
 
 ## 5. Existing Findings Status（审计报告 R1–R10）
 
+> 2026-08-07 更新：以下状态基于 WP-01~WP-05 实际提交与测试证据刷新
+> （详细证据见 `docs/audit/2026-08-06-recon-audit-3commas-feishu-runtime.md` 附录）。
+
 | ID | 状态 | 说明 |
 |---|---|---|
-| R1 跨进程确认丢 | **OPEN** | `get_pending` 内存态，未修复；P0 后 P2（WP-03） |
-| R2 并发确认原子性 | **OPEN** | 见 NF-P0-3；本设计明确「理论可能重复执行」 |
+| R1 跨进程确认丢 | **RESOLVED** | WP-03：SQLite 读回 + 原子迁移（`test_wp03_concurrent_process.py`） |
+| R2 并发确认原子性 | **RESOLVED** | WP-03：`UPDATE ... WHERE status='pending'` + `approval_events` 唯一键；N 并发确认 ≤1 执行 |
 | R3 陈旧/过期确认 | **PARTIAL** | `valid_until`+timeout+quote age 已有；确认卡片报价时间戳未做（P2/P3） |
-| R4 消息重放 | **OPEN** | 无幂等表（P2/P3） |
-| R5 `_fill_seq` 内存态 | **OPEN** | 见 NF-P1-2；需设计评审 |
-| R6 飞书回调鉴权 | **OPEN** | 无入站（P2/P3） |
-| R7 `pending_symbols` 只查内存 | **OPEN** | 与 R1 同源（WP-03） |
+| R4 消息重放 | **RESOLVED** | WP-03/WP-04：`approval_events` 幂等 + callback event 幂等 |
+| R5 `_fill_seq` 内存态 | **PARTIAL** | 设计评审完成：`2026-08-06-fill-id-design-review.md`；实现未做 |
+| R6 飞书回调鉴权 | **RESOLVED** | WP-04：`X-Lark-Signature` + verification token + fail-closed |
+| R7 `pending_symbols` 只查内存 | **RESOLVED** | WP-03：SQLite 回读参与 pending 集合 |
 | R8 服务重启丢失 in-flight 订单 | **PARTIAL** | Startup Recovery 冻结存在但 `recovery_v0` 默认关；服务化后需验证（WP-02/WP-08） |
 | R9 睡眠期间错过信号 | **PARTIAL** | 如实承诺唤醒后恢复（服务化后） |
-| R10 通知失败静默 | **OPEN** | 发送失败不重试（P2） |
+| R10 通知失败静默 | **RESOLVED（silent 部分）** | WP-04/05：失败落日志 + watchdog 告警可见；通知重试为非目标 |
+
+### WP-01~WP-05 Implementation Status（2026-08-07）
+
+| WP | Commit | 状态 |
+| --- | --- | --- |
+| WP-01 Intent Ledger / Default Profile | `cc830c0` | COMPLETE |
+| WP-02 Windows Runtime Baseline | `725bb03` | COMPLETE（真实 SCM drill 属 WP-08） |
+| WP-03 Approval Atomicity / Persistence | `ab907a4` | COMPLETE |
+| WP-04 Feishu Callback | `8c152b9` | COMPLETE（生产侧 E2E 未验证） |
+| WP-05 Watchdog / Alerting | `334dab0` | COMPLETE（外部 supervisor 属 WP-08） |
+| WP-06 Maintainability / Docs | （进行中） | 见 `2026-08-07-sigforge-wp06-maintainability-design.md` |
+| WP-07 3Commas capability | — | **未实施**（独立 work package，需另行批准） |
+| WP-08 集成 + 真实 drill | — | **未完成** |
 
 ---
 

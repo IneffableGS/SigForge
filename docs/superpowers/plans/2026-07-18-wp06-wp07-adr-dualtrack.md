@@ -1,5 +1,11 @@
 # WP-0.6 Remaining ADR + WP-0.7 Dual-Track / Provenance Plan
 
+> **Status: HISTORICAL / SUPERSEDED（2026-08-07 标注）**
+> 本计划描述 2026-07-18 的 ADR / Dual-Track 收尾工作，已完成使命。
+> 当前架构事实以 `docs/architecture/`、`docs/audit/2026-08-06-recon-audit-3commas-feishu-runtime.md`
+> 与 `docs/superpowers/specs/2026-08-06-sigforge-post-audit-gap-closure-design.md` 为准。
+> 保留本文件仅为历史记录；内容未被改写。
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans. Steps use checkbox (`- [ ]`) syntax.
 
 **Goal:** Accept ADR-0008–0012；发布 Dual-Track 与 Data Provenance 政策；更新指针。

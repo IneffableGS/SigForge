@@ -485,7 +485,7 @@ Feishu → 只产生 ApprovalAction → ApprovalManager（幂等/过期/终态�
 ### P5 — Runtime Self-Healing（强化）
 - 目标：崩溃/重启/唤醒恢复闭环 + 健康告警
 - 修改：`scripts/ops/`（watchdog 检查服务心跳+审批滞留→飞书告警）；`api/app.py` /health 增强
-- 新增：心跳 watchdog 脚本、异常重启通知（复用 OpsNotifier + FeishuNotifier）
+- 新增：心跳 watchdog 脚本、异常重启通知（WP-05 实际实现：`WatchdogAlert → FeishuNotifier + structured log`；`OpsNotifier` 仅用于 soak 批处理工具链，不参与 watchdog）
 - 不应修改：交易冻结区
 - 测试：杀服务→自动重启→恢复；睡眠/唤醒（人工标注 OS 限制）→恢复；心跳超龄→告警
 - 验收：任何进程级故障在 ≤N 分钟内自动恢复并产生飞书通知；无重复订单
@@ -515,3 +515,57 @@ Feishu → 只产生 ApprovalAction → ApprovalManager（幂等/过期/终态�
 2. P3 中 Approval 超时当前 90s（`limits.approval_timeout_sec`）对飞书人工确认是否过短？建议调整到 5–15 分钟（需要改配置，不改语义）。
 3. P4 的 DCA/网格/多级 TP 是否要纳入本轮（可拆独立 work package）？
 4. 报告放置 `docs/audit/` 是否合适（建议保留在仓库内供评审）？
+
+---
+
+## 附录：Finding Status after WP-01 ~ WP-05（2026-08-07 更新）
+
+> 本节依据 WP-01~WP-05 的实际提交与测试证据更新，不是重新猜测状态。
+
+| ID | Finding | Status | Evidence / Commit |
+| --- | --- | --- | --- |
+| NF-P0-1 | Intent 级重复提交防护缺失 | **RESOLVED** | Intent Submission Ledger（WP-01 `cc830c0`；`tests/test_intent_submission_ledger.py`、`test_wp01_intent_single_flight_integration.py`） |
+| NF-P0-2 | 默认 profile 安全 flag 弱 | **RESOLVED** | 默认 `config/` 定位 analysis、live 执行被 `build_live_app()` 拒绝（WP-01） |
+| NF-P0-3 | Approval 非原子迁移 | **RESOLVED** | SQLite 条件更新原子迁移（WP-03 `ab907a4`）；与 Submission Ledger 构成双层防线 |
+| NF-P1-1 | 交易主服务无常驻 | **PARTIAL** | NSSM 脚本已建（WP-02 `725bb03`）；**真实 Windows SCM install/start/restart/reboot drill 未验证**（WP-08） |
+| NF-P1-2 | `_fill_seq` 内存态 | **PARTIAL** | 设计评审完成：`docs/superpowers/specs/2026-08-06-fill-id-design-review.md`（WP-01）；**实现未做** |
+| NF-P1-3 | /health 不完整 | **RESOLVED** | /health 暴露 heartbeat age / pending / process / profile / truth / safety（WP-02；`test_wp02_health_api.py`） |
+| NF-P2-1 | 跨进程 pending 不可读 | **RESOLVED** | SQLite 回读 + 幂等表（WP-03；`test_wp03_concurrent_process.py`） |
+| NF-P2-2 | 无飞书入站 | **RESOLVED** | Feishu Callback Adapter + URL verification + 签名（WP-04 `8c152b9`；`test_wp04_feishu_callback.py`） |
+| NF-P2-3 | approval timeout 90s 过短 | **RESOLVED** | 统一 `approval_timeout_sec=600`；WP-06 将 soak_testnet 配置同步为 600 |
+| NF-P2-4 | 双重 ensure 窗口 | **RESOLVED** | confirm 原子迁移收敛（WP-03） |
+| NF-P3-1 | 通知抽象并存 | **PARTIAL** | 三层职责已文档化（WP-06）；N3 与 N1 Feishu client 重复仍存在，合并为 future work |
+| NF-P3-2 | workflow 并存 | **PARTIAL** | 历史计划已标记 superseded（WP-06）；phase13 未清理（future work） |
+| NF-P3-3 | 文档/代码偏差 | **PARTIAL** | profile 矩阵与 serve 职责文档补齐（WP-06）；`strategy_port_v0` 定位为 experimental/backtest track |
+| R1 | 跨进程确认丢失 | **RESOLVED** | WP-03（SQLite 读回 + 原子迁移） |
+| R2 | 重复确认重复订单 | **RESOLVED** | WP-03（`UPDATE ... WHERE status='pending'` + `approval_events` 唯一键；`test_wp03_concurrent_process.py`） |
+| R3 | 过期/陈旧确认 | **PARTIAL** | `valid_until` + timeout + quote age 已生效；**确认卡片报价时间戳未实现** |
+| R4 | 消息重放 | **RESOLVED** | WP-03/WP-04（`approval_events` 幂等 + callback event 幂等；`test_wp04_feishu_callback.py::test_replay_event_processed_once`） |
+| R5 | `_fill_seq` 内存态 | **PARTIAL** | 设计评审完成（见 NF-P1-2）；实现未做 |
+| R6 | 飞书回调鉴权不足 | **RESOLVED** | WP-04（`X-Lark-Signature` + verification token + fail-closed；`test_wp04_feishu_callback.py`） |
+| R7 | `pending_symbols` 只查内存 | **RESOLVED** | WP-03（SQLite 回读参与 pending 集合） |
+| R8 | 服务重启丢失 in-flight 订单 | **PARTIAL** | Startup Recovery 冻结存在；**未接入 serve、未做服务级 drill**（WP-08） |
+| R9 | 睡眠错过信号 | **PARTIAL** | 如实承诺唤醒后恢复；**S3 行为未在真实服务上验证**（WP-08） |
+| R10 | 通知失败静默 | **RESOLVED（silent 部分）** | WP-04/05：FeishuNotifier 失败落日志、watchdog 告警发送失败可见且不影响交易状态；**通知重试明确为非目标** |
+
+### 明确 NOT VERIFIED（不得写成 VERIFIED）
+
+```text
+Windows Service install/start/stop            NOT VERIFIED（WP-08）
+SCM crash restart                             NOT VERIFIED（WP-08）
+Windows reboot recovery                       NOT VERIFIED（WP-08）
+Sleep(S3)/wake 行为                           NOT VERIFIED（WP-08）
+Task Scheduler 注册的 watchdog                NOT VERIFIED（WP-08）
+Feishu 生产侧 E2E（真实 webhook/卡片回调）    NOT VERIFIED（需真实飞书配置）
+Live trading                                  NOT VERIFIED（从未声称）
+Startup Recovery 接入 serve                   NOT VERIFIED（代码存在，未接线）
+```
+
+### strategy_port_v0 定位（WP-06 文档重定位）
+
+> `StrategyPort`（`contracts/strategy_port.py`）是 **experimental / backtest track**：
+> 唯一消费者是 `BacktestSpineRunner`（`backtest_spine.py`），
+> `execution.strategy_port_v0` 默认 OFF 且两个 config 均为 OFF。
+> **Production execution 不经过 StrategyPort**：生产路径是
+> `L4 DecisionOrchestrator → TradeIntent → pipeline.propose`。
+> 契约、实现与 flag semantics 均不变更。
