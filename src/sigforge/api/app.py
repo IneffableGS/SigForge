@@ -79,7 +79,7 @@ class FavoriteRequest(BaseModel):
 
 class TradeRequest(BaseModel):
     symbol: str = "BTC/USDT"
-    mode: str = Field(default="paper", pattern="^(paper|testnet|live)$")
+    mode: str = Field(default="paper", pattern="^(paper|testnet|live|demo)$")
     auto_confirm: bool = False
     dry_run: bool = False
     horizon: int = Field(default=6, ge=1, le=48)
@@ -772,7 +772,11 @@ def create_app(
                     "requested_mode": body.mode,
                 },
             )
-        _rebuild(body.mode, execution=True)
+        # demo is the WP-08F soak environment selector; it maps onto the
+        # existing testnet-mode execution pipeline (environment=DEMO is bound
+        # at serve-trading build time). Never rebuilds as paper/mainnet.
+        execution_mode = "testnet" if body.mode == "demo" else body.mode
+        _rebuild(execution_mode, execution=True)
         from sigforge.application.trading_runtime import runtime_blocked_reason
 
         blocked = runtime_blocked_reason(app.state.sf)
