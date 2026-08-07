@@ -19,6 +19,35 @@ from sigforge.persistence.decision_ledger import DecisionLedger
 logger = logging.getLogger(__name__)
 
 
+def _force_open_intent(symbol: str) -> TradeIntent:
+    """Minimal LONG market intent for the explicit Demo soak driver (S1).
+
+    Direction is fixed LONG and size is the smallest default (1% equity); both
+    go through the existing risk/precision checks unchanged. This intent still
+    requires HITL approval (testnet OPEN_LONG is in the must-HITL matrix) and
+    flows through SafetyGate / Risk / Ledger / OMS exactly like any other open.
+    """
+
+    from datetime import datetime, timedelta, timezone
+    from decimal import Decimal
+    from uuid import uuid4
+
+    from sigforge.contracts.intent import EntrySpec, ExitSpec, IntentType
+
+    return TradeIntent(
+        intent_id=f"soak-force-{uuid4().hex[:12]}",
+        symbol=symbol,
+        intent_type=IntentType.OPEN_LONG,
+        confidence=0.7,
+        entry=EntrySpec(type="market", size_pct_equity=Decimal("0.01")),
+        exit=ExitSpec(stop_loss_pct=Decimal("0.02"), take_profit_pct=Decimal("0.06")),
+        valid_until=datetime.now(timezone.utc) + timedelta(minutes=10),
+        agent_votes={},
+        dissent=[],
+        thesis_summary="wp08f-f5-force-open",
+    )
+
+
 def _ledger_append(
     ledger: DecisionLedger,
     *,
@@ -173,6 +202,7 @@ class TradeService:
         horizon: int = 6,
         profile: str = "live_credible",
         progress: Callable[[str], None] | None = None,
+        force_open: bool = False,
     ) -> TradeResult:
         self._app.metrics.inc("trade_requests", {"symbol": symbol.replace("/", "_")})
         open_pos = self._app.pipeline.repo.get_open_position_for_symbol(symbol)
@@ -207,6 +237,15 @@ class TradeService:
         proposal = None
         order = None
         message = ""
+
+        if intent is None and force_open:
+            # S1 explicit sample driver: turn a hold decision into a minimal
+            # LONG intent, then proceed through the SAME propose -> approval
+            # (HITL) -> SafetyGate -> Risk -> Ledger -> OMS chain.
+            intent = _force_open_intent(result.symbol)
+            result.intent = intent
+            proposal = self._app.pipeline.propose(intent, trace_id=result.trace_id)
+            self._app.intent_handler.last_proposal = proposal
 
         if intent is None:
             rationale = ""

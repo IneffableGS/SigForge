@@ -83,6 +83,9 @@ class TradeRequest(BaseModel):
     auto_confirm: bool = False
     dry_run: bool = False
     horizon: int = Field(default=6, ge=1, le=48)
+    # S1: explicit sample driver for the Demo soak only. Turning a hold
+    # decision into a minimal LONG intent; still HITL + all gates.
+    force_open: bool = False
 
 
 class TradeConfirmRequest(BaseModel):
@@ -772,6 +775,14 @@ def create_app(
                     "requested_mode": body.mode,
                 },
             )
+        if body.force_open and body.mode != "demo":
+            raise HTTPException(
+                status_code=400,
+                detail={
+                    "error": "force_open is demo-only (WP-08F F-5 sample driver)",
+                    "mode": body.mode,
+                },
+            )
         # demo is the WP-08F soak environment selector; it maps onto the
         # existing testnet-mode execution pipeline (environment=DEMO is bound
         # at serve-trading build time). Never rebuilds as paper/mainnet.
@@ -792,6 +803,7 @@ def create_app(
                 auto_confirm=body.auto_confirm,
                 dry_run=body.dry_run,
                 horizon=body.horizon,
+                force_open=body.force_open,
             )
         except Exception as exc:
             _market_data_http_error(exc)
