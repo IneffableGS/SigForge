@@ -22,8 +22,9 @@ logger = logging.getLogger(__name__)
 def _force_open_intent(symbol: str) -> TradeIntent:
     """Minimal LONG market intent for the explicit Demo soak driver (S1).
 
-    Direction is fixed LONG and size is the smallest default (1% equity); both
-    go through the existing risk/precision checks unchanged. This intent still
+    Direction is fixed LONG and size is a fixed 2% of equity (1% can fall below
+    the venue min notional after precision floor at realistic BTC prices);
+    both go through the existing risk/precision checks unchanged. This intent still
     requires HITL approval (testnet OPEN_LONG is in the must-HITL matrix) and
     flows through SafetyGate / Risk / Ledger / OMS exactly like any other open.
     """
@@ -39,7 +40,7 @@ def _force_open_intent(symbol: str) -> TradeIntent:
         symbol=symbol,
         intent_type=IntentType.OPEN_LONG,
         confidence=0.7,
-        entry=EntrySpec(type="market", size_pct_equity=Decimal("0.01")),
+        entry=EntrySpec(type="market", size_pct_equity=Decimal("0.02")),
         exit=ExitSpec(stop_loss_pct=Decimal("0.02"), take_profit_pct=Decimal("0.06")),
         valid_until=datetime.now(timezone.utc) + timedelta(minutes=10),
         agent_votes={},

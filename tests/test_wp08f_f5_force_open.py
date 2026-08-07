@@ -38,7 +38,8 @@ def test_force_open_intent_is_minimal_long_market():
     assert intent.intent_type == IntentType.OPEN_LONG
     assert intent.entry is not None
     assert intent.entry.type == "market"
-    assert intent.entry.size_pct_equity == Decimal("0.01")
+    # 2% keeps the notional above the venue min (50 USDT) after precision floor.
+    assert intent.entry.size_pct_equity == Decimal("0.02")
     assert intent.valid_until > datetime.now(timezone.utc)
 
 
