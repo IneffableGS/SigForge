@@ -96,7 +96,12 @@ def _pending_approval_count(app: Any) -> int | None:
         return None
 
 
-def build_heartbeat_payload(app: Any, *, service_instance_id: str | None = None) -> HeartbeatPayload:
+def build_heartbeat_payload(
+    app: Any,
+    *,
+    service_instance_id: str | None = None,
+    process_status: str = "running",
+) -> HeartbeatPayload:
     """Build a heartbeat snapshot from the running app (best-effort read-only)."""
     settings = getattr(app, "settings", None)
     repo = getattr(app, "repository", None)
@@ -123,7 +128,7 @@ def build_heartbeat_payload(app: Any, *, service_instance_id: str | None = None)
         profile_role=str(profile_role),
         runtime_mode=str(runtime_mode),
         git_revision=_git_revision(),
-        process_status="running",
+        process_status=process_status,
         safety_state=_safety_state(repo),
         truth_status=_truth_status(repo),
         pending_approval_count=_pending_approval_count(app),

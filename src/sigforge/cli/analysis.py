@@ -283,8 +283,14 @@ def cmd_serve_trading(args) -> int:
     # trading service, then run startup recovery (trading profiles only).
     sf._runtime_mode = args.mode
     if getattr(sf.settings, "profile_role", "") == "trading":
-        from sigforge.application.trading_runtime import run_trading_startup_recovery
+        from sigforge.application.trading_runtime import (
+            run_trading_startup_recovery,
+            write_startup_heartbeat,
+        )
 
+        # WP-08D F1: heartbeat must exist before recovery so the watchdog never
+        # misclassifies the service as missing during the recovery window.
+        write_startup_heartbeat(sf)
         recovery = run_trading_startup_recovery(sf)
         print(
             f"serve-trading startup recovery: phase={recovery['phase']} "

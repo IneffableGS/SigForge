@@ -116,6 +116,34 @@ def run_ledger_recovery(
     return [r.to_dict() for r in service.reconcile_all()]
 
 
+def write_startup_heartbeat(
+    sf: Any,
+    *,
+    status: str = "recovering",
+) -> Any | None:
+    """Write a one-shot startup heartbeat BEFORE recovery (WP-08D F1).
+
+    The lifespan heartbeat loop only starts once uvicorn serves; without this
+    write, the watchdog would see the service as heartbeat-missing during the
+    (potentially long) startup-recovery window. This is observability only:
+    it never gates or mutates execution/risk/safety state.
+    """
+
+    data_dir = getattr(sf, "data_dir", None)
+    if data_dir is None:
+        return None
+    from pathlib import Path
+
+    from sigforge.application.runtime_health import (
+        build_heartbeat_payload,
+        write_heartbeat,
+    )
+
+    path = Path(data_dir) / "health" / "sigforge_heartbeat.json"
+    payload = build_heartbeat_payload(sf, process_status=status)
+    return write_heartbeat(payload, path)
+
+
 def run_trading_startup_recovery(
     sf: Any,
     *,
