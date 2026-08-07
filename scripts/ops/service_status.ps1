@@ -1,5 +1,6 @@
 param(
-    [string]$ServiceName = "SigForgeService"
+    [string]$ServiceName = "SigForgeService",
+    [string]$DataDir = "data/soak_testnet"
 )
 
 # WP-02: show service + heartbeat status (read-only).
@@ -13,7 +14,7 @@ if ($svc) {
 } else {
     Write-Host "Service: $ServiceName NOT INSTALLED"
 }
-$hb = Join-Path $Root "data\health\sigforge_heartbeat.json"
+$hb = Join-Path $Root (Join-Path $DataDir "health\sigforge_heartbeat.json")
 if (Test-Path $hb) {
     $raw = Get-Content $hb -Raw | ConvertFrom-Json
     Write-Host "Heartbeat:"

@@ -16,12 +16,19 @@ def build_service_command(
     venv_python: Path,
     config_dir: str,
     data_dir: str,
+    mode: str = "testnet",
 ) -> dict[str, object]:
-    """Build the sig-forge serve invocation used by the service."""
+    """Build the trading-runtime invocation used by the Windows service.
+
+    WP-08A: the service runs ``serve-trading`` (execution-enabled, trading
+    profile required), never the observation ``serve``.
+    """
     args = [
         "-m",
-        "sigforge.cli",
-        "serve",
+        "sigforge.cli.main",
+        "serve-trading",
+        "--mode",
+        mode,
         "--config-dir",
         str(config_dir),
         "--data-dir",
@@ -47,6 +54,7 @@ def build_nssm_install_args(
     stdout_log: str = "",
     stderr_log: str = "",
     restart_delay_ms: int = 5000,
+    stop_timeout_ms: int = 30000,
 ) -> list[str]:
     """Build NSSM 'set' command arguments (dry-run friendly, no SCM calls).
 
@@ -75,4 +83,5 @@ def build_nssm_install_args(
         args += ["AppStdout", stdout_log]
     if stderr_log:
         args += ["AppStderr", stderr_log]
+    args += ["AppStopMethodConsole", str(stop_timeout_ms)]
     return args

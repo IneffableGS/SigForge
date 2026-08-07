@@ -24,7 +24,8 @@ New-Item -ItemType Directory -Force -Path $LogDir | Out-Null
 $StdoutLog = Join-Path $LogDir "service_stdout.log"
 $StderrLog = Join-Path $LogDir "service_stderr.log"
 $ServiceArgs = @(
-    "-m", "sigforge.cli", "serve",
+    "-m", "sigforge.cli.main", "serve-trading",
+    "--mode", "testnet",
     "--config-dir", $ConfigDir,
     "--data-dir", $DataDir,
     "--host", "127.0.0.1",
@@ -33,6 +34,7 @@ $ServiceArgs = @(
 
 Write-Host "Installing service: $ServiceName"
 Write-Host "  python      : $Python"
+Write-Host "  entry       : sig-forge serve-trading (execution-enabled trading runtime)"
 Write-Host "  config-dir  : $ConfigDir"
 Write-Host "  data-dir    : $DataDir"
 Write-Host "  working dir : $Root"
@@ -41,6 +43,7 @@ if ($WhatIf) {
     Write-Host "[DRY-RUN] would set AppParameters: $($ServiceArgs -join ' ')"
     Write-Host "[DRY-RUN] would set Start=SERVICE_AUTO_START, AppExit=Restart, AppRestartDelay=5000"
     Write-Host "[DRY-RUN] would set AppStdout/AppStderr under $LogDir"
+    Write-Host "[DRY-RUN] would set AppStopMethodConsole=30000 (graceful stop timeout)"
     exit 0
 }
 
@@ -57,4 +60,5 @@ nssm set $ServiceName AppExit Default Restart | Out-Null
 nssm set $ServiceName AppRestartDelay 5000 | Out-Null
 nssm set $ServiceName AppStdout $StdoutLog | Out-Null
 nssm set $ServiceName AppStderr $StderrLog | Out-Null
+nssm set $ServiceName AppStopMethodConsole 30000 | Out-Null
 Write-Host "Installed. Start with: nssm start $ServiceName"

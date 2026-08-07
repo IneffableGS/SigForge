@@ -229,6 +229,67 @@ def cmd_serve(args) -> int:
     return 0
 
 
+def _serve_trading_validate(config_dir: str, mode: str) -> str | None:
+    """Return an error message when the profile cannot host a trading runtime.
+
+    WP-08A: serve-trading is the execution-enabled runtime for a trading
+    profile only. Analysis/observation profiles are fail-closed.
+    """
+
+    from sigforge.core.config.settings import load_sigforge_settings
+
+    try:
+        settings = load_sigforge_settings(config_dir)
+    except Exception as exc:  # noqa: BLE001
+        return f"config load failed for {config_dir!r}: {exc}"
+    if settings.profile_role != "trading":
+        return (
+            f"serve-trading requires a trading profile "
+            f"(profile_role='trading'); got {settings.profile_role!r}; "
+            "analysis/observation profiles are fail-closed for the trading runtime"
+        )
+    if mode not in {"testnet", "live"}:
+        return f"serve-trading mode must be 'testnet' or 'live'; got {mode!r}"
+    return None
+
+
+def cmd_serve_trading(args) -> int:
+    """Execution-enabled trading runtime (WP-08A).
+
+    Contract: trading profile required; execution runtime explicitly enabled;
+    NO automatic TradeIntent; NO strategy loop; trading only via explicit
+    POST /trade / CLI through the existing Risk/Approval/Ledger/OMS chain.
+    """
+
+    error = _serve_trading_validate(args.config_dir, args.mode)
+    if error:
+        print(f"FAIL: {error}")
+        return 1
+    try:
+        import uvicorn
+    except ImportError:
+        print("FAIL: pip install sigforge[api]")
+        return 1
+    from sigforge.api.app import create_app
+    from sigforge.application.factory import build_app
+
+    sf = build_app(
+        args.mode,
+        config_dir=args.config_dir,
+        data_dir=args.data_dir,
+        with_execution=True,
+    )
+    app = create_app(sf, watch_loop=args.watch)
+    print(f"SigForge Trading Runtime: http://{args.host}:{args.port}/ui/")
+    print(
+        "serve-trading: execution runtime ENABLED; "
+        "NO automatic TradeIntent; NO strategy loop; "
+        "trading only via explicit POST /trade / CLI"
+    )
+    uvicorn.run(app, host=args.host, port=args.port, log_level="info")
+    return 0
+
+
 def cmd_dashboard(args) -> int:
     try:
         from sigforge.tui.app import run_dashboard
@@ -340,6 +401,34 @@ def register_parsers(sub: argparse._SubParsersAction) -> None:
     )
     serve.add_argument("--no-watch", action="store_true", help="不启动后台开仓提醒轮询")
 
+    serve_trading = sub.add_parser(
+        "serve-trading",
+        help="WP-08A 生产交易 runtime（启动执行环境，trading profile 专用）",
+    )
+    serve_trading.add_argument("--host", default="127.0.0.1")
+    serve_trading.add_argument("--port", type=int, default=8000)
+    serve_trading.add_argument(
+        "--mode",
+        choices=["testnet", "live"],
+        default="testnet",
+        help="交易模式（默认 testnet）",
+    )
+    serve_trading.add_argument(
+        "--config-dir",
+        default="config/soak_testnet",
+        help="配置目录（必须是 trading profile）",
+    )
+    serve_trading.add_argument(
+        "--data-dir",
+        default="data/soak_testnet",
+        help="数据目录（默认 data/soak_testnet）",
+    )
+    serve_trading.add_argument(
+        "--watch",
+        action="store_true",
+        help="可选启动 alert watch 轮询（默认关闭；trading runtime 不默认运行分析轮询）",
+    )
+
     dashboard = sub.add_parser("dashboard", help="终端 TUI 仪表盘 (需 pip install sigforge[dashboard])")
     dashboard.add_argument("--paper", action="store_true")
 
@@ -427,6 +516,8 @@ def dispatch(command: str, args) -> int | None:
         return asyncio.run(cmd_alert_test(args))
     if command == "serve":
         return cmd_serve(args)
+    if command == "serve-trading":
+        return cmd_serve_trading(args)
     if command == "dashboard":
         return cmd_dashboard(args)
     if command == "brief":
