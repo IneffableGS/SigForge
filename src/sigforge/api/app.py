@@ -239,6 +239,17 @@ def create_app(
                 "git_revision": payload.git_revision,
                 "started_at": payload.started_at,
             }
+            from sigforge.application.trading_runtime import (
+                evaluate_trading_runtime_state,
+            )
+
+            if payload.profile_role == "trading" and repo is not None:
+                runtime_state = evaluate_trading_runtime_state(repo)
+                base["runtime"]["phase"] = runtime_state.phase
+                if runtime_state.phase == "blocked":
+                    base["runtime"]["recovery_error"] = runtime_state.recovery_error
+            else:
+                base["runtime"]["phase"] = "analysis"
             base["safety"] = {
                 "safety_state": payload.safety_state,
                 "truth_status": payload.truth_status,
@@ -751,7 +762,25 @@ def create_app(
 
     @app.post("/trade")
     async def trade(body: TradeRequest) -> dict[str, Any]:
+        runtime_mode = getattr(app.state.sf, "_runtime_mode", None)
+        if runtime_mode is not None and body.mode != runtime_mode:
+            raise HTTPException(
+                status_code=400,
+                detail={
+                    "error": "runtime mode mismatch",
+                    "runtime_mode": runtime_mode,
+                    "requested_mode": body.mode,
+                },
+            )
         _rebuild(body.mode, execution=True)
+        from sigforge.application.trading_runtime import runtime_blocked_reason
+
+        blocked = runtime_blocked_reason(app.state.sf)
+        if blocked:
+            raise HTTPException(
+                status_code=503,
+                detail={"error": "runtime blocked", "reason": blocked},
+            )
         service = TradeService(app.state.sf)
         try:
             result = await service.trade(
@@ -827,10 +856,17 @@ def create_app(
     @app.post("/trade/confirm")
     async def trade_confirm(body: TradeConfirmRequest) -> dict[str, Any]:
         from sigforge.application.confirm_outcome import confirm_and_ensure_outcome
+        from sigforge.application.trading_runtime import runtime_blocked_reason
 
         sf = app.state.sf
         if sf.pipeline is None:
             raise HTTPException(status_code=503, detail="execution pipeline not configured")
+        blocked = runtime_blocked_reason(sf)
+        if blocked:
+            raise HTTPException(
+                status_code=503,
+                detail={"error": "runtime blocked", "reason": blocked},
+            )
         try:
             order = await confirm_and_ensure_outcome(sf, body.approval_id)
         except (KeyError, ValueError) as exc:

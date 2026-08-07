@@ -126,6 +126,19 @@ def register_admin_parsers(parent, *, legacy: bool = False) -> None:
         native_recovery.add_argument("--report-path", default=None)
         native_recovery.add_argument("--json", action="store_true")
 
+    ledger_reconcile = _add(
+        "ledger-reconcile",
+        help=f"{prefix}Reconcile UNKNOWN/SUBMITTING submission-ledger entries "
+        "against venue evidence (WP-08B)",
+    )
+    if ledger_reconcile is not None:
+        ledger_reconcile.add_argument("--config-dir", default="config/soak_testnet")
+        ledger_reconcile.add_argument("--data-dir", default="data/soak_testnet")
+        ledger_reconcile.add_argument("--mode", choices=["testnet", "live"], default="testnet")
+        ledger_reconcile.add_argument("--intent-id", default=None)
+        ledger_reconcile.add_argument("--symbol", default=None)
+        ledger_reconcile.add_argument("--json", action="store_true")
+
     ops_tick = _add("ops-health-tick", help=f"{prefix}Run one ops-reliability health tick (Phase 4)")
     if ops_tick is not None:
         ops_tick.add_argument("--data-dir", default="data")
@@ -351,6 +364,10 @@ def dispatch_admin(args) -> int:
         from sigforge.cli.admin_native_recovery import cmd_native_recovery
 
         return cmd_native_recovery(args)
+    if cmd == "ledger-reconcile":
+        from sigforge.cli.admin_ledger_reconcile import cmd_ledger_reconcile
+
+        return cmd_ledger_reconcile(args)
     if cmd == "ops-health-tick":
         from sigforge.cli.admin_ops import cmd_ops_health_tick
 

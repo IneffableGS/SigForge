@@ -279,6 +279,22 @@ def cmd_serve_trading(args) -> int:
         data_dir=args.data_dir,
         with_execution=True,
     )
+    # WP-08B: pin the runtime mode so /trade cannot switch profiles on the
+    # trading service, then run startup recovery (trading profiles only).
+    sf._runtime_mode = args.mode
+    if getattr(sf.settings, "profile_role", "") == "trading":
+        from sigforge.application.trading_runtime import run_trading_startup_recovery
+
+        recovery = run_trading_startup_recovery(sf)
+        print(
+            f"serve-trading startup recovery: phase={recovery['phase']} "
+            f"reason={recovery.get('reason', '')}"
+        )
+        if recovery["phase"] == "blocked":
+            print(
+                "serve-trading: runtime BLOCKED (fail-closed); "
+                "/trade and confirm rejected until recovery succeeds"
+            )
     app = create_app(sf, watch_loop=args.watch)
     print(f"SigForge Trading Runtime: http://{args.host}:{args.port}/ui/")
     print(
