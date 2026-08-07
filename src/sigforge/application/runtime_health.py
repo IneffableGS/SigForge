@@ -31,6 +31,25 @@ def _process_instance_id() -> str:
     return _service_instance_id
 
 
+def _process_started_at() -> str:
+    """Real process creation time (matches the watchdog PID-reuse guard).
+
+    The watchdog compares the heartbeat's started_at against the process
+    create_time (psutil) with a 30s tolerance. Using ``now`` on every heartbeat
+    write made the difference grow to the process uptime, so a healthy
+    long-running service was misclassified as dead (WP-08F F-5 B2).
+    """
+    try:
+        import psutil
+
+        created = datetime.fromtimestamp(
+            psutil.Process(os.getpid()).create_time(), tz=timezone.utc
+        )
+        return created.isoformat()
+    except Exception:  # noqa: BLE001 - observability must never crash
+        return datetime.now(timezone.utc).isoformat()
+
+
 class HeartbeatPayload(BaseModel):
     service_instance_id: str
     pid: int
@@ -110,7 +129,7 @@ def build_heartbeat_payload(
     settings = getattr(app, "settings", None)
     repo = getattr(app, "repository", None)
     started = getattr(app.state, "started_at", None) if hasattr(app, "state") else None
-    started_at = started or datetime.now(timezone.utc).isoformat()
+    started_at = started or _process_started_at()
     try:
         started_dt = datetime.fromisoformat(started_at)
         if started_dt.tzinfo is None:
