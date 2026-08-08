@@ -15,7 +15,7 @@ from typing import Any
 
 def run_fill_correction(
     *,
-    config_dir: str | Path = "config/soak_testnet",
+    config_dir: str | Path = "config/soak_demo",
     data_dir: str | Path = "data/soak_testnet_v2",
     fill_id: str,
     reason: str,

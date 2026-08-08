@@ -1,0 +1,409 @@
+# SigForge Demo Trading soak profile — isolated from config/sigforge.yaml
+# Load via: build_demo_app(config_dir="config/soak_demo", data_dir="data/soak_demo")
+#   or: sig-forge serve-trading --env demo --config-dir config/soak_demo --data-dir data/soak_demo
+# Do NOT use default sf serve / paper / freqtrade for this soak.
+exchange: binance
+profile_role: trading
+testnet: false
+market_type: future
+data_market_mode: mainnet
+default_timeframe: 1h
+ohlcv_limit: 1000
+min_ohlcv_bars: 10
+data_cache_ttl_sec: 120
+data_cache_ttl_by_kind:
+  orderbook: 15
+  tick: 15
+  funding: 60
+  open_interest: 60
+  ohlcv: 90
+  derivatives: 120
+  onchain: 300
+  defi: 300
+  social: 600
+  news: 900
+  macro: 3600
+fallback_source_timeout_sec: 22
+live_capital_min_usdt: 100.0
+live_capital_max_usdt: 2000.0
+symbols:
+- BTC/USDT
+- ETH/USDT
+news_feeds:
+- https://www.coindesk.com/arc/outboundfeeds/rss/
+- https://www.theblock.co/rss.xml
+- https://cointelegraph.com/rss
+- https://decrypt.co/feed
+- https://blockworks.co/feed/
+- https://www.dlnews.com/arc/outboundfeeds/rss/
+- https://thedefiant.io/feed/
+- https://bitcoinmagazine.com/.rss/full/
+- https://www.federalreserve.gov/feeds/press_monetary.xml
+- https://www.sec.gov/news/pressreleases.rss
+- https://www.cftc.gov/RSS/RSSGP/rssgp.xml
+- https://www.cnbc.com/id/10000664/device/rss/rss.html
+data_providers:
+  fred_enabled: true
+  defi_enabled: true
+  derivatives_extra_enabled: true
+  coinglass_enabled: false
+  liquidation_feed:
+    enabled: true
+    coinalyze_enabled: true
+    binance_ws_enabled: true
+    xoomar_enabled: true
+    ws_autostart: true
+    rollup_db: liquidation_rollup.db
+  defi_symbol_aware: true
+  etf_flow:
+    enabled: true
+    provider: auto
+    dir: etf_flow
+    max_age_days: 3
+    url: ''
+    api_key: ''
+    api_key_header: x-soso-api-key
+  santiment:
+    enabled: true
+    cache_dir: santiment
+    slugs:
+    - bitcoin
+    - ethereum
+    - solana
+    metrics:
+    - exchange_inflow
+    - exchange_outflow
+    - whale_transaction_volume_100k_usd_to_inf
+    - social_volume_total
+    max_lag_days_for_primary: 0
+    lag_confidence_floor: 0.25
+  web_scrape:
+    enabled: false
+    obscura_cmd: obscura
+    global_urls: []
+    allowed_domains: []
+  onchain:
+    providers:
+    - derived
+    - mempool
+    - etherscan
+    - cryptoquant
+    cryptoquant_exchange: all_exchange
+defi_chains:
+- ethereum
+- solana
+- arbitrum
+forecast:
+  default_horizon: 12
+  models:
+  - heuristic
+  - structural
+  - ml-direction
+  - kronos-small
+  kronos:
+    enabled: true
+    model_name: NeoQuasar/Kronos-small
+    tokenizer_name: NeoQuasar/Kronos-Tokenizer-base
+    device: cpu
+    max_context: 512
+    auto_clone: true
+  timesfm:
+    enabled: false
+    repo_id: google/timesfm-2.5-200m-pytorch
+    max_context: 1024
+    max_horizon: 256
+  chronos2:
+    enabled: false
+    repo_id: amazon/chronos-2
+    device: cpu
+    max_context: 512
+  ensemble:
+    drop_fallback_duplicates: true
+    min_models: 1
+  news:
+    llm_enabled: true
+  regime_router_enabled: true
+  event_market_enabled: true
+  prediction:
+    enabled: true
+    artifact_dir: data/models
+    bootstrap_if_missing: true
+    backend: lightgbm
+    min_train_samples: 60
+    feature_set: extended
+    calibrate: true
+    tune: false
+    fetch_funding_history: true
+    auto_retrain_after_eval: false
+    feature_store_enabled: true
+    feature_store_dir: feature_store
+    graph_features_enabled: false
+    retrain:
+      enabled: false
+      interval_hours: 24
+      min_evaluated: 50
+      accuracy_threshold: 0.52
+      brier_threshold: 0.26
+      horizons:
+      - 6
+      - 12
+      - 24
+  multi_horizon:
+    enabled: true
+    horizons:
+    - 6
+    - 12
+    - 24
+  timegpt:
+    enabled: false
+    freq: H
+scenario:
+  enabled: true
+  max_agents: 12
+  simulation_rounds: 2
+  run_only_when_news: true
+  llm_model: gpt-4o-mini
+  extract_entities: true
+council:
+  json_seats:
+  - trend_follower
+  - funding_carry
+  - onchain_flow
+  json_agents_dir: agents
+evolution:
+  finrl_min_forecasts: 100
+  debate_llm_enabled: true
+  schools_enabled: false
+  optimizer_dry_run: true
+  optimizer_auto_apply: true
+  optimizer_min_trades: 50
+  offline_sizing_enabled: false
+  offline_sizing_path: data/rl_models/offline_sizing.json
+  offline_sizing_min_samples: 10
+  finrl:
+    enabled: true
+    device: auto
+    timesteps: 10000
+    model_dir: data/rl_models
+layer_health:
+  enabled: true
+  min_data_quality_score: 70
+  required_data_fields:
+  - ohlcv
+  - funding
+  - open_interest
+  optional_data_fields:
+  - open_interest
+  forbidden_field_statuses:
+  - placeholder
+  - missing
+  - fetch_failed
+  block_source_errors: true
+  block_ohlcv_fallback: false
+  require_ml_direction_ok: true
+  reject_bootstrap_artifacts: false
+  forbid_l2_fallback: false
+  require_scenario_when_enabled: false
+  require_memory_operational: false
+  require_memory_query: false
+memory:
+  backend: chroma
+  chroma_path: sigforge_chroma
+  embedding_backend: disabled
+  embedding_model: text-embedding-3-small
+  local_embedding_model: BAAI/bge-m3
+research:
+  plugins:
+  - hybrid
+  - news_digest
+ask:
+  enable_llm: false
+  max_context_chars: 4000
+workflow:
+  dir: workflows
+news_search:
+  enabled: true
+  provider: gemini_grounding
+  model_id: gemini-2.5-flash
+llm:
+  provider: openai
+  model: gpt-4o-mini
+  base_url: ''
+social:
+  cryptopanic_enabled: true
+alpha:
+  enabled: true
+  min_edge_bps: 8
+  min_live_samples: 50
+  soak_days_target: 14
+  decay_window_days: 30
+  decay_halt_threshold: -0.05
+  decay_metric: ic
+  benchmark: btc_buy_hold
+  ops_gate:
+    enabled: true
+    gap_p50_max_bps: 15
+    excess_min_bps: 0
+    excess_window_days: 30
+    soft_block_modes:
+    - live
+    force_open: true
+    require_ft_health: false
+    result_cache_sec: 60
+data_gate:
+  enabled: true
+  legacy_blend_core: 0.7
+  legacy_blend_context: 0.3
+  floors:
+    paper:
+      core: 55
+      context: 40
+    testnet:
+      core: 70
+      context: 50
+    live:
+      core: 85
+      context: 60
+  degrade:
+    spot_fallback:
+      size_mult: 0.5
+      confidence_cap: 0.55
+    geo_or_funding:
+      size_mult: 0.5
+      confidence_cap: 0.5
+    oi_only:
+      size_mult: 0.75
+      confidence_cap: 0.6
+    context_thin:
+      size_mult: 0.75
+      confidence_cap: 0.65
+execution:
+  backend: native
+  auto_confirm_modes: []
+  freqtrade:
+    enabled: false
+    config_path: freqtrade/user_data/config/sigforge_testnet.json
+    strategy: SigForgeSignalStrategy
+    signal_bridge: data/sigforge_signals.db
+    heartbeat_sec: 30
+    process: external
+    whitelist_path: freqtrade_whitelist.json
+    whitelist_enabled: true
+  native_fallback:
+    enabled: false
+    allow_open: false
+    heartbeat_timeout_sec: 60
+    max_pending_age_sec: 120
+    max_failures_15min: 3
+  mode_runtime_v0: true
+  oms_lifecycle_v0: true
+  execution_quote_v0: true
+  risk_guard_v0: true
+  fill_immutable_v0: true
+  outcome_lifecycle_v0: true
+  approval_expired_v0: true
+  kill_switch_v0: true
+  adapter_idempotency_v0: true
+  recovery_v0: true
+  submission_ledger_v0: true
+  ledger_reconcile_interval_sec: 300
+  native_alpha_projection_v0: true
+  emergency_gate_v0: true
+  ops_gate_phases_v0: true
+  capital_thin_limits_v0: true
+  strategy_port_v0: false
+data_proxy:
+  http_proxy: http://127.0.0.1:7890
+  https_proxy: http://127.0.0.1:7890
+alerts:
+  enabled: true
+  min_confidence: 0.6
+  poll_interval_sec: 1800
+  cooldown_minutes: 30
+  push_channel: feishu_app
+  run_on_serve: true
+  scan_mode: lite
+  watch_profile: watch_fast
+  volume_ping_filter: false
+  volume_ping_min_pings: 1
+ui:
+  timeframes:
+  - 1m
+  - 5m
+  - 15m
+  - 1h
+  - 4h
+  - 1d
+  debounce_ms: 2000
+  web_enabled: true
+universe:
+  enabled: true
+  exchange: binance
+  market_type: swap
+  quote: USDT
+  mode: watchlist
+  symbol: null
+  refresh_hours: 6
+  filters:
+    min_volume_24h_usdt: 5000000
+    min_listing_days: 7
+    exclude_symbols:
+    - USDC/USDT
+    - BUSD/USDT
+    exclude_leverage_tokens: true
+    max_symbols: 250
+  storage:
+    markets_cache: universe/markets_cache.json
+    ticker_cache: universe/ticker_cache.json
+    ticker_cache_ttl_sec: 300
+factor_lab:
+  db_path: factor_panel.db
+  default_timeframe: 1h
+  ohlcv_bars: 120
+  forward_horizons:
+  - 4h
+  - 1d
+  onchain_daily_cache: universe/onchain_daily.json
+  news_macro_symbol: BTC/USDT
+  leaderboard_path: factor_leaderboard.json
+  graph:
+    enabled: true
+    anchor_symbol: BTC/USDT
+    lookback_bars: 24
+    lead_lag_max: 3
+    min_symbols: 3
+  volume_ping:
+    enabled: true
+    bars_1m: 60
+    ping_vol_pct_threshold: 0.3
+    ping_net_btc_threshold: 10.0
+    min_pings_yellow: 3
+    min_pings_red: 5
+analysis:
+  default_profile: universe_momentum
+observability:
+  analysis_trace:
+    enabled: true
+    hot_retention_days: 14
+    data_root: data
+    capture:
+      llm_full_text: true
+      tool_io: true
+      calc_steps: true
+    limits:
+      max_artifact_bytes: 2000000
+      max_calc_steps_per_span: 200
+  # WP-05 runtime watchdog: observation + alerting only (default OFF).
+  watchdog:
+    enabled: false
+    interval_sec: 60
+    degraded_threshold_sec: 45
+    stale_threshold_sec: 120
+    cooldown_sec: 3600
+capital_thin_limits:
+  live_capital_max_usdt: 200.0
+  max_position_notional_usdt: 100.0
+  max_open_orders: 3
+  max_total_exposure_usdt: 200.0
+  max_daily_loss_percent: 0.1
+  max_daily_loss_usdt: null

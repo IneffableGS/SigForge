@@ -68,7 +68,7 @@ def build_nssm_install_args(
             if "config" in cfg and "soak" not in cfg and "small" not in cfg:
                 raise ValueError(
                     f"analysis profile {cfg!r} is not allowed as a service profile; "
-                    "use config/soak_testnet or config/small_live"
+                    "use config/soak_demo or config/small_live"
                 )
     args = [
         "nssm", "set", service_name,

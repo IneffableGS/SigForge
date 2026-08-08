@@ -9,7 +9,7 @@ from typing import Any
 
 def run_online_adaptation_tick(
     *,
-    config_dir: str | Path = "config/soak_testnet",
+    config_dir: str | Path = "config/soak_demo",
     data_dir: str | Path = "data/soak_testnet_v2",
     json_out: bool = False,
     _sf: Any = None,

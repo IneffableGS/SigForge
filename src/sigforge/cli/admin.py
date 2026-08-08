@@ -137,8 +137,8 @@ def register_admin_parsers(parent, *, legacy: bool = False) -> None:
         "against venue evidence (WP-08B)",
     )
     if ledger_reconcile is not None:
-        ledger_reconcile.add_argument("--config-dir", default="config/soak_testnet")
-        ledger_reconcile.add_argument("--data-dir", default="data/soak_testnet")
+        ledger_reconcile.add_argument("--config-dir", default="config/soak_demo")
+        ledger_reconcile.add_argument("--data-dir", default="data/soak_testnet_v2")
         ledger_reconcile.add_argument(
             "--mode",
             choices=["demo", "live", "testnet"],
@@ -155,7 +155,7 @@ def register_admin_parsers(parent, *, legacy: bool = False) -> None:
         "correction + reconciliation only",
     )
     if fill_correction is not None:
-        fill_correction.add_argument("--config-dir", default="config/soak_testnet")
+        fill_correction.add_argument("--config-dir", default="config/soak_demo")
         fill_correction.add_argument("--data-dir", default="data/soak_testnet_v2")
         fill_correction.add_argument("--fill-id", required=True)
         fill_correction.add_argument("--reason", required=True)
@@ -170,7 +170,7 @@ def register_admin_parsers(parent, *, legacy: bool = False) -> None:
         "refresh-candidate only; never auto-retrains/trades)",
     )
     if online_tick is not None:
-        online_tick.add_argument("--config-dir", default="config/soak_testnet")
+        online_tick.add_argument("--config-dir", default="config/soak_demo")
         online_tick.add_argument("--data-dir", default="data/soak_testnet_v2")
         online_tick.add_argument("--json", action="store_true")
 

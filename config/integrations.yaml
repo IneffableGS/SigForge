@@ -50,24 +50,24 @@ secrets:
 
   - env_var: BINANCE_TESTNET_API_KEY
     paid: free
-    purpose: "Classic Testnet (testnet.binancefuture.com, LEGACY/DEPRECATED) API key"
+    purpose: "RETIRED (fail-closed): classic Futures Testnet retired; no consumers"
     website: https://testnet.binancefuture.com
     resolver: env.BINANCE_TESTNET_API_KEY
-    used_by: [serve-trading]
+    used_by: []
 
   - env_var: BINANCE_TESTNET_API_SECRET
     paid: free
-    purpose: "Classic Testnet API secret; pairs with BINANCE_TESTNET_API_KEY"
+    purpose: "RETIRED (fail-closed): pairs with BINANCE_TESTNET_API_KEY; no consumers"
     website: https://testnet.binancefuture.com
     resolver: env.BINANCE_TESTNET_API_SECRET
-    used_by: [serve-trading]
+    used_by: []
 
   - env_var: BINANCE_TESTNET
     paid: n/a
-    purpose: Use Binance testnet for execution (default true)
+    purpose: "RETIRED legacy flag; demo is the test environment"
     website: https://testnet.binancefuture.com
     resolver: binance.testnet
-    always_filled: true
+    always_filled: false
 
   - env_var: OPENAI_API_KEY
     paid: paid
