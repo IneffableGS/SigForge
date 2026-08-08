@@ -203,6 +203,38 @@ def _build_alpha_gate(
     return AlphaGate(settings.alpha, decay_monitor=decay_monitor)
 
 
+def _build_alpha_decision_service(
+    settings: SigForgeSettings,
+    decision_ledger: DecisionLedger | None,
+) -> AlphaDecisionService | None:
+    """Build AlphaDecisionService with gateway thresholds from settings."""
+
+    if decision_ledger is None:
+        return None
+    from sigforge.layer7_evolution.alpha.decision_gateway import (
+        AlphaDecisionGateway,
+        AlphaDecisionGatewayConfig,
+    )
+
+    decision_settings = getattr(settings.alpha, "decision", None)
+    gateway_config = AlphaDecisionGatewayConfig(
+        min_samples=(
+            int(decision_settings.min_samples)
+            if decision_settings is not None
+            else 10
+        ),
+        min_alpha_score=(
+            decision_settings.min_alpha_score
+            if decision_settings is not None
+            else None
+        ),
+    )
+    return AlphaDecisionService(
+        ledger=decision_ledger,
+        gateway=AlphaDecisionGateway(config=gateway_config),
+    )
+
+
 def _build_bandit_recorder(
     settings: SigForgeSettings,
     evaluation_ledger: EvaluationLedger | None,
@@ -563,7 +595,9 @@ def build_dry_run_app(
         evaluation_ledger=evaluation_ledger,
         decision_ledger=decision_ledger,
         alpha_gate=_build_alpha_gate(settings, signal_store),
-        alpha_decision_service=AlphaDecisionService(ledger=decision_ledger),
+        alpha_decision_service=_build_alpha_decision_service(
+            settings, decision_ledger
+        ),
         bandit_recorder=bandit_recorder,
         alpha_feedback_loop=_build_alpha_feedback_loop(
             evaluation_ledger, bandit_recorder
@@ -704,7 +738,9 @@ def build_testnet_app(
         evaluation_ledger=evaluation_ledger,
         decision_ledger=decision_ledger,
         alpha_gate=_build_alpha_gate(settings, signal_store),
-        alpha_decision_service=AlphaDecisionService(ledger=decision_ledger),
+        alpha_decision_service=_build_alpha_decision_service(
+            settings, decision_ledger
+        ),
         bandit_recorder=bandit_recorder,
         alpha_feedback_loop=_build_alpha_feedback_loop(
             evaluation_ledger, bandit_recorder
@@ -852,7 +888,9 @@ def build_live_app(
         evaluation_ledger=evaluation_ledger,
         decision_ledger=decision_ledger,
         alpha_gate=_build_alpha_gate(settings, signal_store),
-        alpha_decision_service=AlphaDecisionService(ledger=decision_ledger),
+        alpha_decision_service=_build_alpha_decision_service(
+            settings, decision_ledger
+        ),
         bandit_recorder=bandit_recorder,
         alpha_feedback_loop=_build_alpha_feedback_loop(
             evaluation_ledger, bandit_recorder
@@ -1162,7 +1200,9 @@ def build_paper_app(
         evaluation_ledger=evaluation_ledger,
         decision_ledger=decision_ledger,
         alpha_gate=_build_alpha_gate(settings, signal_store),
-        alpha_decision_service=AlphaDecisionService(ledger=decision_ledger),
+        alpha_decision_service=_build_alpha_decision_service(
+            settings, decision_ledger
+        ),
         bandit_recorder=bandit_recorder,
         alpha_feedback_loop=_build_alpha_feedback_loop(
             evaluation_ledger, bandit_recorder
