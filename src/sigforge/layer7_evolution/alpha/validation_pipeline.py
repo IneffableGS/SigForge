@@ -45,9 +45,15 @@ class RoundTripPair:
     pnl_usdt: float
     entry_filled_at: str
     exit_filled_at: str
+    decision_id: str | None = None
+    strategy_id: str | None = None
+    regime: str | None = None
 
     def to_payload(self, *, family: str) -> dict[str, Any]:
         return {
+            "decision_id": self.decision_id,
+            "strategy_id": self.strategy_id,
+            "regime": self.regime,
             "symbol": self.symbol,
             "family": family,
             "pnl": self.pnl_usdt,
@@ -66,6 +72,11 @@ class RoundTripPair:
 class ValidationPipelineConfig:
     family: str = "drill"
     symbol: str = "BTC/USDT"
+    # Optional attribution metadata; missing values are recorded as None and
+    # never guessed.
+    decision_id: str | None = None
+    strategy_id: str | None = None
+    regime: str | None = None
     # Evaluation ledger kind written by the pipeline; ShadowEvaluationPipeline
     # must include it in source_kinds to consume the records.
     source_kind: str = "shadow_alpha"
@@ -92,7 +103,13 @@ def _to_float(value: Any) -> float | None:
         return None
 
 
-def pair_fills(fills: list[dict]) -> list[RoundTripPair]:
+def pair_fills(
+    fills: list[dict],
+    *,
+    decision_id: str | None = None,
+    strategy_id: str | None = None,
+    regime: str | None = None,
+) -> list[RoundTripPair]:
     """Pair entry+exit fills by symbol/time (time-ascending input expected)."""
 
     ordered = sorted(
@@ -110,7 +127,13 @@ def pair_fills(fills: list[dict]) -> list[RoundTripPair]:
             continue
         if _is_exit(fill) and symbol in pending_entry:
             entry = pending_entry.pop(symbol)
-            pair = _build_pair(entry, fill)
+            pair = _build_pair(
+                entry,
+                fill,
+                decision_id=decision_id,
+                strategy_id=strategy_id,
+                regime=regime,
+            )
             if pair is not None:
                 pairs.append(pair)
     return pairs
@@ -119,6 +142,10 @@ def pair_fills(fills: list[dict]) -> list[RoundTripPair]:
 def _build_pair(
     entry: dict,
     exit_fill: dict,
+    *,
+    decision_id: str | None = None,
+    strategy_id: str | None = None,
+    regime: str | None = None,
 ) -> RoundTripPair | None:
     entry_price = _to_float(entry.get("price"))
     exit_price = _to_float(exit_fill.get("price"))
@@ -143,6 +170,9 @@ def _build_pair(
         pnl_usdt=pnl,
         entry_filled_at=str(entry.get("filled_at") or ""),
         exit_filled_at=str(exit_fill.get("filled_at") or ""),
+        decision_id=decision_id,
+        strategy_id=strategy_id,
+        regime=regime,
     )
 
 
@@ -163,7 +193,12 @@ class AlphaValidationPipeline:
         """Pair OMS fills and write idempotent outcome records."""
 
         fills = repository.list_fills_for_symbol(self._config.symbol)
-        pairs = pair_fills(list(fills or []))
+        pairs = pair_fills(
+            list(fills or []),
+            decision_id=self._config.decision_id,
+            strategy_id=self._config.strategy_id,
+            regime=self._config.regime,
+        )
         existing = self._existing_entry_ids(ledger)
         written = 0
         skipped = 0

@@ -67,6 +67,11 @@ def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         default="data/soak_testnet",
         help="Runtime data directory (G7 canonical soak uses data/soak_testnet_v2)",
     )
+    parser.add_argument(
+        "--regime",
+        default="",
+        help="Regime metadata propagated into the evidence chain (e.g. trending)",
+    )
     return parser.parse_args(argv)
 
 
@@ -319,7 +324,7 @@ async def _run_real_demo_order(
         last_price=last_price,
         equity_usdt=equity_usdt,
     )
-    proposal = sf.pipeline.propose(intent)
+    proposal = sf.pipeline.propose(intent, trace_id=intent.intent_id)
     if proposal.approval is None:
         print(f"FAIL: no approval created: {proposal.message}")
         return 1
@@ -328,7 +333,12 @@ async def _run_real_demo_order(
 
     from sigforge.application.confirm_outcome import confirm_and_ensure_outcome
 
-    order = await confirm_and_ensure_outcome(sf, approval_id)
+    order = await confirm_and_ensure_outcome(
+        sf,
+        approval_id,
+        trace_id=intent.intent_id,
+        regime=args.regime,
+    )
     print(json.dumps({"order_success": order.success, "message": order.message}))
     if not order.success:
         return 1
@@ -376,10 +386,12 @@ def _build_intent(
         size_pct = (target * last_price / equity_usdt).quantize(Decimal("0.0001"))
         size_pct = min(Decimal("0.10"), max(Decimal("0.01"), size_pct))
 
+    intent_id = f"f1-{uuid4().hex[:12]}"
     return TradeIntent(
-        intent_id=f"f1-{uuid4().hex[:12]}",
+        intent_id=intent_id,
         symbol=args.symbol,
         intent_type=IntentType.OPEN_LONG if args.side == "buy" else IntentType.OPEN_SHORT,
+        correlation_id=intent_id,
         confidence=0.7,
         entry=EntrySpec(type=args.order_type, size_pct_equity=size_pct),
         exit=ExitSpec(stop_loss_pct=Decimal("0.02"), take_profit_pct=Decimal("0.06")),

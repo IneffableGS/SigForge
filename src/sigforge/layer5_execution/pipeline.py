@@ -799,7 +799,7 @@ class ExecutionPipeline:
             amount=result.amount or Decimal("0"),
             price=result.fill_price,
             intent_type=intent.intent_type.value,
-            trace_id=trace_id,
+            trace_id=trace_id or intent.intent_id,
             realized_pnl=realized,
         )
         if self.oms_lifecycle_v0:
