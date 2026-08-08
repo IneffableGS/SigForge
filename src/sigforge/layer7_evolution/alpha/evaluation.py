@@ -67,6 +67,25 @@ class AlphaScore:
         }
 
 
+@dataclass
+class AlphaScoreSet:
+    """Unified set of AlphaScore per alpha kind / family (bandit/optimizer input)."""
+
+    scores: dict[str, AlphaScore] = field(default_factory=dict)
+
+    def to_dict(self) -> dict[str, dict[str, Any]]:
+        return {k: v.to_dict() for k, v in self.scores.items()}
+
+    def __getitem__(self, key: str) -> AlphaScore:
+        return self.scores[key]
+
+    def __iter__(self):
+        return iter(self.scores)
+
+    def __len__(self) -> int:
+        return len(self.scores)
+
+
 def _to_float(value: object) -> float | None:
     if value is None:
         return None
@@ -120,24 +139,20 @@ def _daily_means(records: list[dict]) -> list[float]:
     return [sum(v) / len(v) for v in per_day.values()]
 
 
-def evaluate_alpha_from_ledger(
-    ledger: Any,
+def evaluate_alpha_from_records(
+    records: list[dict],
     *,
     kind: str = "paper_alpha",
     symbol: str = "",
     config: AlphaEvaluationConfig | None = None,
     now: datetime | None = None,
 ) -> AlphaScore:
-    """Evaluate one alpha kind over a rolling window of ledger outcomes."""
+    """Evaluate one alpha kind over a pre-filtered window of outcome records."""
 
     config = config or AlphaEvaluationConfig()
     now = now or datetime.now(timezone.utc)
     window_start = now - timedelta(days=config.window_days)
-    try:
-        records = ledger.by_kind(kind) or []
-    except Exception:  # noqa: BLE001 - evaluation must never raise on ledger read
-        records = []
-    records = _records_since(records, window_start)
+    records = _records_since(list(records or []), window_start)
     if symbol:
         records = [r for r in records if (r.get("payload") or {}).get("symbol") == symbol]
 
@@ -202,3 +217,48 @@ def evaluate_alpha_from_ledger(
         regime_samples=regime_counts,
         score=score,
     )
+
+
+def evaluate_alpha_from_ledger(
+    ledger: Any,
+    *,
+    kind: str = "paper_alpha",
+    symbol: str = "",
+    config: AlphaEvaluationConfig | None = None,
+    now: datetime | None = None,
+) -> AlphaScore:
+    """Evaluate one alpha kind over a rolling window of ledger outcomes."""
+
+    try:
+        records = ledger.by_kind(kind) or []
+    except Exception:  # noqa: BLE001 - evaluation must never raise on ledger read
+        records = []
+    return evaluate_alpha_from_records(
+        records,
+        kind=kind,
+        symbol=symbol,
+        config=config,
+        now=now,
+    )
+
+
+def build_alpha_score_set(
+    ledger: Any,
+    *,
+    kinds: list[str] | None = None,
+    config: AlphaEvaluationConfig | None = None,
+    now: datetime | None = None,
+) -> AlphaScoreSet:
+    """One AlphaScore per kind (e.g. paper_alpha / shadow_alpha)."""
+
+    from sigforge.layer7_evolution.alpha.metrics import ALPHA_KINDS
+
+    target = kinds or list(ALPHA_KINDS)
+    scores: dict[str, AlphaScore] = {}
+    for kind in target:
+        score = evaluate_alpha_from_ledger(
+            ledger, kind=kind, config=config, now=now
+        )
+        if score.samples > 0:
+            scores[kind] = score
+    return AlphaScoreSet(scores=scores)
