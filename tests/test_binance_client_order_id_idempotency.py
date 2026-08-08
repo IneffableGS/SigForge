@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import time
 from decimal import Decimal
 
 import pytest
@@ -61,6 +62,7 @@ class _MockCcxt:
             "status": "open",
             "clientOrderId": cid,
             "filled": 0.0,
+            "timestamp": int(time.time() * 1000),
         }
         self._by_id[oid] = order
         if cid:

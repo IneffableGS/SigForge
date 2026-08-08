@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 from collections.abc import Callable
 from decimal import Decimal
+from typing import Any
 
 from sigforge.contracts.position import Position
 from sigforge.layer5_execution.bridge.schema import EngineTarget
@@ -42,6 +43,7 @@ class Protector:
         emergency_flatten=None,
         protector_stops_v0: bool = False,
         escalate_after_misses: int = 3,
+        oms: Any | None = None,
     ) -> None:
         self.exchange = exchange
         self.repo = repository
@@ -54,6 +56,9 @@ class Protector:
         self.protector_stops_v0 = bool(protector_stops_v0)
         self.escalate_after_misses = int(escalate_after_misses)
         self._pending_liquidation_failures: list[ProtectorFailure] = []
+        # OMS makes protector-initiated closes ledger-visible (order row +
+        # fill + position projection); legacy paths still record via repo.
+        self.oms = oms
 
     def _uses_bridge_monitoring(self) -> bool:
         return self.execution_backend == "freqtrade" and self.signal_bridge is not None
@@ -177,9 +182,54 @@ class Protector:
             if oid
         )
         if sl_filled or tp_filled:
+            if self.oms is not None:
+                try:
+                    self._record_protection_close(
+                        position, sl_filled=sl_filled, tp_filled=tp_filled
+                    )
+                except Exception as exc:  # noqa: BLE001 - fail visible, never silent
+                    report["errors"].append(
+                        f"{position.position_id}: protection_close_ledger_record_failed: {exc}"
+                    )
             self.repo.close_position(position.position_id)
             position.status = "closed"
             report["closed_positions"].append(position.position_id)
+
+    def _record_protection_close(
+        self, position: Position, *, sl_filled: bool, tp_filled: bool
+    ) -> None:
+        """Record a real SL/TP venue execution in the OMS ledger (no blind spot)."""
+        oid = position.stop_loss_order_id if sl_filled else None
+        if not oid and tp_filled and position.take_profit_order_ids:
+            oid = position.take_profit_order_ids[0]
+        if not oid:
+            return
+        side = "sell" if position.side == "long" else "buy"
+        price = position.stop_loss_price if sl_filled else position.take_profit_price
+        try:
+            venue = self.exchange.fetch_order(oid, position.symbol)
+            avg = (venue or {}).get("average") or (venue or {}).get("price")
+            if avg is not None:
+                price = Decimal(str(avg))
+        except Exception:  # noqa: BLE001
+            pass
+        if price is None or price <= 0:
+            raise ValueError("protection close price unknown; cannot record ledger truth")
+        cid = (
+            f"protector-sl-{position.position_id}"
+            if sl_filled
+            else f"protector-tp-{position.position_id}"
+        )
+        self.oms.record_execution(
+            symbol=position.symbol,
+            side=side,
+            amount=position.size,
+            price=price,
+            client_order_id=cid,
+            exchange_order_id=oid,
+            intent_type="close",
+            trace_id=f"protector-{position.position_id}",
+        )
 
     def _check_liquidation(self, position: Position, report: dict) -> bool:
         if not position.liquidation_price or position.leverage <= 1:
@@ -199,24 +249,87 @@ class Protector:
             report["force_reduced"].append(position.position_id)
             return True
         self._cancel_protection(position)
-        exit_side = "sell" if position.side == "long" else "buy"
-        try:
-            self.exchange.create_entry_order(position.symbol, exit_side, "market", position.size)
-        except Exception:  # noqa: BLE001
-            if self.protector_stops_v0 and self.kill_switch is not None:
-                self._pending_liquidation_failures.append(
-                    ProtectorFailure(
-                        position_id=position.position_id,
-                        kind="liquidation_unrecoverable",
-                        reason="force_reduce_failed",
+        if self.oms is not None:
+            result = self.oms.execute_reduce_only_close(
+                symbol=position.symbol,
+                amount=position.size,
+                client_order_id=f"protector-liq-{position.position_id}",
+                reason="liquidation_proximity",
+            )
+            if not result.success:
+                if self.protector_stops_v0 and self.kill_switch is not None:
+                    self._pending_liquidation_failures.append(
+                        ProtectorFailure(
+                            position_id=position.position_id,
+                            kind="liquidation_unrecoverable",
+                            reason="force_reduce_failed",
+                        )
                     )
-                )
-                report["errors"].append(f"{position.position_id}: force_reduce_failed")
+                    report["errors"].append(
+                        f"{position.position_id}: force_reduce_failed"
+                    )
                 return True
+        else:
+            exit_side = "sell" if position.side == "long" else "buy"
+            try:
+                order = self.exchange.create_entry_order(
+                    position.symbol, exit_side, "market", position.size
+                )
+            except Exception:  # noqa: BLE001
+                if self.protector_stops_v0 and self.kill_switch is not None:
+                    self._pending_liquidation_failures.append(
+                        ProtectorFailure(
+                            position_id=position.position_id,
+                            kind="liquidation_unrecoverable",
+                            reason="force_reduce_failed",
+                        )
+                    )
+                    report["errors"].append(
+                        f"{position.position_id}: force_reduce_failed"
+                    )
+                return True
+            self._record_legacy_force_close(order, position, exit_side)
         self.repo.close_position(position.position_id)
         position.status = "closed"
         report["force_reduced"].append(position.position_id)
         return True
+
+    def _record_legacy_force_close(
+        self, order: dict, position: Position, side: str
+    ) -> None:
+        """Record a protector force-close in the ledger when no OMS is wired."""
+        oid = str(order.get("id") or "")
+        if not oid:
+            return
+        avg = order.get("average") or order.get("price")
+        if avg is None:
+            try:
+                venue = self.exchange.fetch_order(oid, position.symbol)
+                avg = (venue or {}).get("average") or (venue or {}).get("price")
+            except Exception:  # noqa: BLE001
+                avg = None
+        if avg is None or Decimal(str(avg)) <= 0:
+            return
+        cid = str(order.get("clientOrderId") or f"protector-liq-{position.position_id}")
+        internal = f"oms-ext-{cid}"
+        self.repo.save_order_status(
+            order_id=internal,
+            symbol=position.symbol,
+            status="filled",
+            client_order_id=cid,
+            internal_order_id=internal,
+            exchange_order_id=oid,
+        )
+        self.repo.record_fill(
+            fill_id=f"{oid}:1",
+            symbol=position.symbol,
+            side=side,
+            amount=position.size,
+            price=Decimal(str(avg)),
+            intent_type="close",
+            trace_id=internal,
+        )
+        self.repo.recompute_position(position.symbol)
 
     def _cancel_protection(self, position: Position) -> None:
         for oid in [position.stop_loss_order_id, *position.take_profit_order_ids]:

@@ -234,7 +234,7 @@ def test_factory_live_build_point_present() -> None:
     )
     count = len(
         re.findall(
-            r"bandit_recorder=_build_bandit_recorder\(settings, evaluation_ledger\)",
+            r"bandit_recorder = _build_bandit_recorder\(settings, evaluation_ledger\)",
             source,
         )
     )

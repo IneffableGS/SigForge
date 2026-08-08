@@ -156,7 +156,14 @@ def test_same_client_order_id_returns_existing_without_second_create():
 
     ex, client = _make_exchange()
     cid = stable_client_order_id("f2a-intent-entry")
-    existing = {"id": "existing-1", "clientOrderId": cid, "status": "new"}
+    existing = {
+        "id": "existing-1",
+        "clientOrderId": cid,
+        "status": "new",
+        "symbol": "BTC/USDT:USDT",
+        "side": "buy",
+        "timestamp": int(__import__("time").time() * 1000),
+    }
     client.existing_for_cid = existing
 
     # Submit with a stable cid: adapter queries by cid first; mock returns the

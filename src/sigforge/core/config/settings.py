@@ -263,6 +263,9 @@ class ExecutionSettings(BaseModel):
     adapter_idempotency_v0: bool = False
     recovery_v0: bool = False
     submission_ledger_v0: bool = False
+    # Production Hardening P1-1: periodic UNKNOWN/SUBMITTING ledger
+    # reconciliation interval for the trading runtime (seconds).
+    ledger_reconcile_interval_sec: int = Field(default=300, ge=10)
     strategy_port_v0: bool = False
     native_alpha_projection_v0: bool = False
     # Native Shadow / Testnet / Small-Capital Live — all default OFF.
@@ -874,6 +877,10 @@ class EnvSettings(BaseSettings):
     api_secret: str = ""
     testnet: bool = True
     spot_api_base: str = ""
+    # Actual credential source env var resolved by BinanceCredentialProvider
+    # (e.g. "BINANCE_MAINNET_API_KEY" or legacy "BINANCE_API_KEY"). Empty when
+    # credentials were loaded through the legacy EnvSettings path.
+    credential_source: str = ""
 
     @property
     def is_configured(self) -> bool:

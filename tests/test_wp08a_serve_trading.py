@@ -60,7 +60,8 @@ def test_cli_serve_trading_rejects_analysis_profile() -> None:
         cwd=str(ROOT),
     )
     joined = (proc.stdout or "") + (proc.stderr or "")
-    assert proc.returncode == 1, joined
+    # F-6 exit-code contract: config/profile validation failure = CONFIG_ERROR(3).
+    assert proc.returncode == 3, joined
     assert "trading profile" in joined
 
 

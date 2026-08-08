@@ -267,11 +267,17 @@ def run_trading_startup_recovery(
     sf: Any,
     *,
     venue_connected: bool = True,
+    sleep: Callable[[float], None] | None = None,
 ) -> dict:
     """Run ledger reconciliation then ExecutionTruthStartup for a trading runtime.
 
-    Returns the runtime phase decision; the truth snapshot is persisted by
-    ``ExecutionTruthStartup`` itself (unchanged Truth contract).
+    G3-R: when the venue fetch fails transiently at startup (e.g. the machine's
+    VPN tunnel is not yet ready after a reboot), the reconciliation is retried
+    with a bounded schedule (see ``recovery_resilience``). Retries are audited;
+    the first and last error are preserved; a final failure still leaves the
+    runtime fail-closed (phase=blocked, truth unverified). Returns the runtime
+    phase decision; the truth snapshot is persisted by ``ExecutionTruthStartup``
+    itself (unchanged Truth contract).
     """
 
     pipeline = getattr(sf, "pipeline", None)
@@ -298,10 +304,17 @@ def run_trading_startup_recovery(
         }
 
     # Step 1: ledger UNKNOWN/SUBMITTING reconciliation (venue evidence first).
-    ledger_results = run_ledger_recovery(sf)
+    # Startup runs in a fresh process (no in-flight submits), so the F-1 age
+    # gate is disabled here to preserve the exact WP-08B startup semantics.
+    ledger_results = run_ledger_recovery(sf, min_submitting_age_sec=0)
 
     # Step 2: ExecutionTruthStartup (fill recovery -> position sync -> recon).
     from sigforge.contracts.trading_context import TradingMode
+    from sigforge.application.recovery_resilience import (
+        classify_recovery_error,
+        max_attempts_for,
+        retry_delays_for,
+    )
     from sigforge.layer5_execution.truth.startup import ExecutionTruthStartup
 
     settings = getattr(sf, "settings", None)
@@ -320,25 +333,170 @@ def run_trading_startup_recovery(
         position_fetch_mode="futures_position",
         position_mode="net_one_way",
     )
-    result = startup.run(
-        configured_universe=symbols,
-        venue_connected=venue_connected,
-    )
+    audit = getattr(pipeline, "audit", None)
+    do_sleep = sleep or time.sleep
 
-    if result.truth_verified:
-        return {
-            "phase": "ready",
-            "reason": "startup recovery complete; execution truth verified",
-            "truth_verified": True,
-            "ledger_results": ledger_results,
-        }
-    return {
-        "phase": "blocked",
-        "reason": (
-            "startup recovery failed; execution truth unverified "
-            f"(recovery_state={getattr(result.recovery_state, 'value', result.recovery_state)})"
-        ),
-        "truth_verified": False,
-        "recovery_error": result.error,
-        "ledger_results": ledger_results,
-    }
+    attempt = 1
+    first_error: str | None = None
+    last_error: str | None = None
+    error_class = "unknown"
+    while True:
+        result = startup.run(
+            configured_universe=symbols,
+            venue_connected=venue_connected,
+        )
+        if result.truth_verified:
+            return {
+                "phase": "ready",
+                "reason": "startup recovery complete; execution truth verified",
+                "truth_verified": True,
+                "ledger_results": ledger_results,
+                "retry_attempts": attempt,
+                "error_class": error_class,
+                "first_error": first_error,
+                "last_error": last_error,
+            }
+        if result.error_exc is None:
+            # Persistent reconciliation mismatch (no transient venue error):
+            # fail immediately -- never consume the retry budget, never emit
+            # recovery_retry (waiting cannot change a state mismatch).
+            return {
+                "phase": "blocked",
+                "reason": (
+                    "startup recovery failed; execution truth unverified "
+                    f"(recovery_state={getattr(result.recovery_state, 'value', result.recovery_state)})"
+                ),
+                "truth_verified": False,
+                "recovery_error": result.error,
+                "error_class": "mismatch",
+                "retry_attempts": attempt,
+                "first_error": result.error,
+                "last_error": result.error,
+                "ledger_results": ledger_results,
+            }
+        last_error = result.error or (
+            f"{type(result.error_exc).__name__}: {result.error_exc}"
+            if result.error_exc is not None
+            else None
+        )
+        if first_error is None:
+            first_error = last_error
+        error_class = classify_recovery_error(result.error_exc).value
+        max_attempts = max_attempts_for(
+            classify_recovery_error(result.error_exc)
+        )
+        if attempt >= max_attempts:
+            if audit is not None:
+                audit.log_recovery_retry(
+                    attempt=attempt,
+                    max_attempts=max_attempts,
+                    error_class=error_class,
+                    delay_sec=0.0,
+                    error=last_error or "",
+                    final=True,
+                )
+            return {
+                "phase": "blocked",
+                "reason": (
+                    "startup recovery failed; execution truth unverified "
+                    f"(recovery_state={getattr(result.recovery_state, 'value', result.recovery_state)})"
+                ),
+                "truth_verified": False,
+                "recovery_error": result.error,
+                "error_class": error_class,
+                "retry_attempts": attempt,
+                "first_error": first_error,
+                "last_error": last_error,
+                "ledger_results": ledger_results,
+            }
+        delays = retry_delays_for(classify_recovery_error(result.error_exc))
+        delay = float(delays[min(attempt - 1, len(delays) - 1)])
+        if audit is not None:
+            audit.log_recovery_retry(
+                attempt=attempt,
+                max_attempts=max_attempts,
+                error_class=error_class,
+                delay_sec=delay,
+                error=last_error or "",
+                final=False,
+            )
+        do_sleep(delay)
+        attempt += 1
+
+
+def should_run_truth_healing(sf: Any) -> bool:
+    """True when the runtime owns a trading pipeline and truth healing applies."""
+
+    settings = getattr(sf, "settings", None)
+    if settings is None or getattr(settings, "profile_role", "") != "trading":
+        return False
+    pipeline = getattr(sf, "pipeline", None)
+    if pipeline is None or not getattr(pipeline, "recovery_v0", False):
+        return False
+    if getattr(pipeline, "oms", None) is None or getattr(sf, "repository", None) is None:
+        return False
+    return True
+
+
+async def run_periodic_truth_healing(
+    sf: Any,
+    *,
+    min_interval_sec: int = 300,
+    max_per_hour: int = 3,
+    sleep: Any | None = None,
+    now_fn: Callable[[], float] | None = None,
+) -> None:
+    """Controlled self-healing for a failed truth reconciliation (G3-R).
+
+    Re-runs the SAME startup-recovery path (``run_trading_startup_recovery``,
+    including its bounded retry) when the persisted truth state is unverified,
+    at most every ``min_interval_sec`` and at most ``max_per_hour`` times per
+    rolling hour. Never bypasses startup recovery / reconciliation; any final
+    failure keeps the runtime fail-closed (opens_blocked=true). Each attempt is
+    audited via ``recovery_heal``.
+    """
+
+    interval = max(60, int(min_interval_sec))
+    do_sleep = sleep or asyncio.sleep
+    now = now_fn or time.monotonic
+    attempts: list[float] = []
+    while True:
+        await do_sleep(interval)
+        if not should_run_truth_healing(sf):
+            continue
+        try:
+            truth = (sf.repository.load_execution_truth_state() or {})
+        except Exception:  # noqa: BLE001
+            continue
+        if truth.get("truth_verified") is True:
+            continue
+        ts = now()
+        attempts = [t for t in attempts if ts - t < 3600.0]
+        if len(attempts) >= max_per_hour:
+            continue
+        if attempts and ts - attempts[-1] < float(interval):
+            continue
+        attempts.append(ts)
+        try:
+            recovery = await asyncio.to_thread(run_trading_startup_recovery, sf)
+        except Exception as exc:  # noqa: BLE001
+            logger.exception("serve-trading: truth healing tick failed")
+            recovery = {"phase": "error", "error": str(exc)}
+        audit = getattr(getattr(sf, "pipeline", None), "audit", None)
+        if audit is not None:
+            audit.log_recovery_heal(
+                phase=recovery.get("phase", "error"),
+                error_class=recovery.get("error_class") or "unknown",
+                error=recovery.get("last_error")
+                or recovery.get("recovery_error")
+                or recovery.get("error")
+                or "",
+                attempts_in_hour=len(attempts),
+            )
+        logger.info(
+            "serve-trading: truth healing attempt phase=%s attempts_in_hour=%s",
+            recovery.get("phase"),
+            len(attempts),
+        )
+        if recovery.get("phase") == "ready":
+            logger.info("serve-trading: truth healing recovered to READY")

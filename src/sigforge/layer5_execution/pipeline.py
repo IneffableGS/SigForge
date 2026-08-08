@@ -255,7 +255,7 @@ class ExecutionPipeline:
             from sigforge.layer5_execution.safety import EmergencyFlatten, KillSwitch
 
             protector_kill_switch = KillSwitch(repository)
-            protector_flatten = EmergencyFlatten(repository, exchange)
+            protector_flatten = EmergencyFlatten(repository, exchange, oms=self.oms)
         self.protector = Protector(
             exchange,
             repository,
@@ -265,6 +265,7 @@ class ExecutionPipeline:
             kill_switch=protector_kill_switch,
             emergency_flatten=protector_flatten,
             protector_stops_v0=self.protector_stops_v0,
+            oms=self.oms,
         )
 
     def _protector_engine_target(self) -> str:

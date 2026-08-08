@@ -13,6 +13,7 @@ from sigforge.contracts.order_lifecycle import OrderStatus, can_transition
 from sigforge.contracts.policy import PortfolioSizingResult
 from sigforge.contracts.position import Position
 from sigforge.layer5_execution.exchange.base import ExchangeClient
+from sigforge.layer5_execution.exchange.binance import IdempotencyCollisionError
 from sigforge.layer5_execution.position_ops import (
     REDUCE_FRACTION,
     entry_side_for_intent,
@@ -131,6 +132,228 @@ class OrderManagementSystem:
         if self.repository is None:
             raise RuntimeError("OMS.recompute_position requires repository")
         return self.repository.recompute_position(symbol)
+
+    def record_execution(
+        self,
+        *,
+        symbol: str,
+        side: str,
+        amount: Decimal,
+        price: Decimal,
+        client_order_id: str,
+        exchange_order_id: str,
+        intent_type: str = "close",
+        filled_at: datetime | None = None,
+        trace_id: str | None = None,
+        internal_order_id: str | None = None,
+        fill_id: str | None = None,
+    ) -> dict:
+        """Record a venue execution that changed position outside the intent path.
+
+        Execution ownership contract: any adapter-level execution that mutates a
+        venue position MUST be recorded here (or via ``execute_reduce_only_close``)
+        so "exchange succeeded" is never "ledger unaware". Uses the standard
+        repository writers (order row + fill + position projection) and is
+        idempotent: a duplicate ``exchange_order_id`` / ``fill_id`` is a no-op.
+        """
+        if self.repository is None:
+            raise RuntimeError("OMS.record_execution requires repository")
+        if amount is None or amount <= 0:
+            raise ValueError("record_execution requires amount > 0")
+        if price is None or price <= 0:
+            raise ValueError("record_execution requires a known fill price")
+        if not exchange_order_id:
+            raise ValueError("record_execution requires exchange_order_id")
+        internal = internal_order_id or f"oms-ext-{client_order_id or exchange_order_id}"
+        self.repository.save_order_status(
+            order_id=internal,
+            symbol=symbol,
+            status=OrderStatus.FILLED,
+            client_order_id=client_order_id,
+            internal_order_id=internal,
+            exchange_order_id=exchange_order_id,
+            updated_at=filled_at,
+        )
+        fid = fill_id or f"{exchange_order_id}:1"
+        wrote = self.record_fill(
+            fill_id=fid,
+            symbol=symbol,
+            side=side,
+            amount=amount,
+            price=price,
+            intent_type=intent_type,
+            trace_id=trace_id or internal,
+            filled_at=filled_at,
+        )
+        self.recompute_position(symbol)
+        return {
+            "fill_id": fid,
+            "fill_written": bool(wrote),
+            "order_id": internal,
+            "exchange_order_id": exchange_order_id,
+        }
+
+    def execute_reduce_only_close(
+        self,
+        *,
+        symbol: str,
+        amount: Decimal,
+        client_order_id: str,
+        intent_type: str = "close",
+        reason: str = "operational_reduce_only_close",
+    ) -> OrderResult:
+        """Sanctioned operational reduce-only close with full ledger provenance.
+
+        The only sanctioned way for non-intent operational paths (drill cleanup,
+        emergency flatten, protector force-close) to reduce a venue position.
+        G6 hardening: success requires the venue position to have DECREASED
+        (``venue_after < venue_before``). A historical clientOrderId collision,
+        a stale idempotency hit, or "order filled" without an actual position
+        reduction returns failure, records NO fill, does not touch the OMS
+        position and leaves the order row REJECTED (never recoverable).
+        ``close_execution_verified`` reflects the verification result.
+        """
+        if self.repository is None:
+            raise RuntimeError("OMS.execute_reduce_only_close requires repository")
+        venue_before = Decimal(str(self.exchange.fetch_position_size(symbol)))
+        if venue_before == 0:
+            return OrderResult(
+                success=True,
+                order_id=None,
+                amount=Decimal("0"),
+                message="no_venue_position_to_close",
+                close_execution_verified=True,
+            )
+        side = "sell" if venue_before > 0 else "buy"
+        qty = min(abs(amount), abs(venue_before))
+        qty = Decimal(str(self.exchange.amount_to_precision(symbol, qty)))
+        if qty <= 0:
+            return OrderResult(
+                success=False,
+                message="invalid_reduce_amount",
+                close_execution_verified=False,
+            )
+        internal_order_id = f"oms-ext-{client_order_id}"
+        # Order-row + status writes are unconditional: the operational close
+        # contract requires ledger visibility regardless of lifecycle flags.
+        self.create_order(
+            order_id=internal_order_id,
+            symbol=symbol,
+            client_order_id=client_order_id,
+            internal_order_id=internal_order_id,
+        )
+        self.transition_order(internal_order_id, OrderStatus.ACCEPTED)
+        try:
+            order = self.exchange.create_entry_order(
+                symbol,
+                side,
+                "market",
+                qty,
+                None,
+                client_order_id=client_order_id,
+                reduce_only=True,
+            )
+        except IdempotencyCollisionError as exc:
+            if self.oms_lifecycle_v0:
+                try:
+                    self.apply_exchange_failure(
+                        internal_order_id, ExchangeFailureKind.HARD_REJECT, finalize=True
+                    )
+                except Exception:  # noqa: BLE001
+                    pass
+            return OrderResult(
+                success=False,
+                message=f"close_collision: {exc}",
+                close_execution_verified=False,
+            )
+        except Exception as exc:  # noqa: BLE001
+            if self.oms_lifecycle_v0:
+                try:
+                    self.apply_exchange_failure(
+                        internal_order_id, ExchangeFailureKind.HARD_REJECT, finalize=True
+                    )
+                except Exception:  # noqa: BLE001
+                    pass
+            return OrderResult(
+                success=False,
+                message=f"reduce_only_close_failed: {exc}",
+                close_execution_verified=False,
+            )
+        exchange_order_id = str(order.get("id") or "")
+        if not exchange_order_id:
+            return OrderResult(
+                success=False,
+                message="no_exchange_order_id",
+                amount=qty,
+                close_execution_verified=False,
+            )
+        self.bind_exchange_order_id(internal_order_id, exchange_order_id)
+        self.transition_order(internal_order_id, OrderStatus.SUBMITTED)
+
+        # G6 mandatory verification: the venue position must have decreased.
+        venue_after = Decimal(str(self.exchange.fetch_position_size(symbol)))
+        if venue_after >= venue_before:
+            if self.oms_lifecycle_v0:
+                try:
+                    self.apply_exchange_failure(
+                        internal_order_id, ExchangeFailureKind.HARD_REJECT, finalize=True
+                    )
+                except Exception:  # noqa: BLE001
+                    pass
+            return OrderResult(
+                success=False,
+                message=(
+                    "close_unverified: venue position not reduced "
+                    f"(before={venue_before} after={venue_after})"
+                ),
+                amount=qty,
+                close_execution_verified=False,
+            )
+        reduced = venue_before - venue_after
+        fill_price: Decimal | None = None
+        try:
+            venue = self.exchange.fetch_order(exchange_order_id, symbol)
+            if venue:
+                avg = venue.get("average") or venue.get("price")
+                if avg is not None:
+                    fill_price = Decimal(str(avg))
+        except Exception:  # noqa: BLE001
+            pass
+        if fill_price is not None and fill_price > 0 and reduced > 0:
+            self.record_execution(
+                symbol=symbol,
+                side=side,
+                amount=reduced,
+                price=fill_price,
+                client_order_id=client_order_id,
+                exchange_order_id=exchange_order_id,
+                intent_type=intent_type,
+                internal_order_id=internal_order_id,
+            )
+            return OrderResult(
+                success=True,
+                order_id=exchange_order_id,
+                client_order_id=client_order_id,
+                internal_order_id=internal_order_id,
+                exchange_order_id=exchange_order_id,
+                fill_price=fill_price,
+                amount=reduced,
+                message=reason,
+                close_execution_verified=True,
+            )
+        # Verified reduction but no fill price in the response: the order row
+        # stays SUBMITTED (a REAL execution) so startup FillRecovery records
+        # the actual fill -- never a fabricated one.
+        return OrderResult(
+            success=True,
+            order_id=exchange_order_id,
+            client_order_id=client_order_id,
+            internal_order_id=internal_order_id,
+            exchange_order_id=exchange_order_id,
+            message=f"{reason}:awaiting_fill_recovery",
+            amount=reduced,
+            close_execution_verified=True,
+        )
 
     def create_order(
         self,

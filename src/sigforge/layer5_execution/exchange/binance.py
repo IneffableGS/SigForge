@@ -2,12 +2,24 @@ from __future__ import annotations
 
 import hashlib
 import re
+import time
 from collections.abc import Iterator
 from decimal import Decimal
 from typing import Any
 
 _CLIENT_ORDER_ID_MAX = 36
 _SAFE_CLIENT_ORDER_ID = re.compile(r"[^a-zA-Z0-9_-]")
+# A legitimate idempotent retry reuses the same clientOrderId within seconds;
+# anything older is a historical-order collision and must fail closed.
+_IDEMPOTENCY_RECENCY_SEC = 300
+
+
+class IdempotencyCollisionError(RuntimeError):
+    """An idempotency query matched an order that is not the current execution.
+
+    Raised by the adapter instead of silently returning a historical order, so
+    a reused clientOrderId can never pollute the close path (G6 root cause).
+    """
 
 
 class VenuePositionFetchError(RuntimeError):
@@ -54,6 +66,53 @@ def stable_client_order_id(business_key: str) -> str:
     return hashlib.sha256((business_key or "").encode("utf-8")).hexdigest()[
         :_CLIENT_ORDER_ID_MAX
     ]
+
+
+def validate_idempotent_order_match(
+    *,
+    requested_symbol: str,
+    requested_side: str,
+    requested_reduce_only: bool,
+    existing: dict | None,
+) -> None:
+    """Fail-closed check that an idempotency hit is the CURRENT execution.
+
+    The query already matched the requested clientOrderId, so the run marker is
+    implied by clientOrderId equality. We additionally require symbol, side and
+    reduceOnly to match AND the order to be recent; a stale (historical)
+    reused clientOrderId raises ``IdempotencyCollisionError``.
+    """
+
+    if existing is None:
+        raise IdempotencyCollisionError("idempotency hit missing order record")
+    ex_symbol = str(existing.get("symbol") or "")
+    if not _position_symbol_matches(requested_symbol, ex_symbol):
+        raise IdempotencyCollisionError(
+            f"idempotency symbol mismatch: requested={requested_symbol} existing={ex_symbol}"
+        )
+    ex_side = str(existing.get("side") or "").lower()
+    if ex_side != str(requested_side).lower():
+        raise IdempotencyCollisionError(
+            f"idempotency side mismatch: requested={requested_side} existing={ex_side}"
+        )
+    ex_reduce = bool(existing.get("reduceOnly") or existing.get("reduce_only"))
+    if ex_reduce != bool(requested_reduce_only):
+        raise IdempotencyCollisionError(
+            f"idempotency reduceOnly mismatch: requested={requested_reduce_only} "
+            f"existing={ex_reduce}"
+        )
+    ts = existing.get("timestamp")
+    if ts is None:
+        raise IdempotencyCollisionError(
+            "idempotency hit has no timestamp (cannot prove recency)"
+        )
+    ts_sec = float(ts) / 1000.0 if float(ts) > 1e12 else float(ts)
+    age = time.time() - ts_sec
+    if age > _IDEMPOTENCY_RECENCY_SEC:
+        raise IdempotencyCollisionError(
+            f"idempotency hit is stale (age={age:.0f}s > "
+            f"{_IDEMPOTENCY_RECENCY_SEC}s); refusing historical order reuse"
+        )
 
 
 class BinanceExchange:
@@ -219,6 +278,12 @@ class BinanceExchange:
             cid = stable_client_order_id(cid)
             existing = self.query_order(symbol, client_order_id=cid)
             if existing is not None:
+                validate_idempotent_order_match(
+                    requested_symbol=symbol,
+                    requested_side=side,
+                    requested_reduce_only=reduce_only,
+                    existing=existing,
+                )
                 return existing
 
         params: dict = {}

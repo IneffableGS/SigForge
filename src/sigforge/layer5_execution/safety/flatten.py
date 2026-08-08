@@ -62,10 +62,61 @@ class EmergencyFlatten:
         exchange: ExchangeClient,
         *,
         symbols: tuple[str, ...] | list[str] = (),
+        oms: Any | None = None,
     ) -> None:
         self._repository = repository
         self._exchange = exchange
         self._symbols = tuple(s for s in symbols if str(s).strip())
+        # OMS makes the reduce-only close ledger-visible (order row + fill +
+        # position projection). Without it, flatten still records the real
+        # execution via the repository writer (never ledger-blind).
+        self._oms = oms
+
+    def _record_flatten_execution(
+        self,
+        order: dict,
+        symbol: str,
+        side: str,
+        amount: Decimal,
+    ) -> None:
+        """Record the real flatten close in the ledger (when no OMS is wired).
+
+        Repository-level provenance: order row + fill + fill-projected position,
+        keyed by the real venue order id, so the flatten execution is never
+        ledger-blind even without an OMS.
+        """
+        oid = str(order.get("id") or "")
+        if not oid:
+            return
+        cid = str(order.get("clientOrderId") or f"flat-{symbol.replace('/', '')}")
+        avg = order.get("average") or order.get("price")
+        if avg is None:
+            try:
+                venue = self._exchange.fetch_order(oid, symbol)
+                avg = (venue or {}).get("average") or (venue or {}).get("price")
+            except Exception:  # noqa: BLE001
+                avg = None
+        if avg is None or Decimal(str(avg)) <= 0:
+            return
+        internal = f"oms-ext-{cid}"
+        self._repository.save_order_status(
+            order_id=internal,
+            symbol=symbol,
+            status="filled",
+            client_order_id=cid,
+            internal_order_id=internal,
+            exchange_order_id=oid,
+        )
+        self._repository.record_fill(
+            fill_id=f"{oid}:1",
+            symbol=symbol,
+            side=side,
+            amount=amount,
+            price=Decimal(str(avg)),
+            intent_type="close",
+            trace_id=internal,
+        )
+        self._repository.recompute_position(symbol)
 
     def request(
         self,
@@ -189,7 +240,7 @@ class EmergencyFlatten:
                 sm=sm,
             )
 
-        # --- Reduce-only closes ---
+        # --- Reduce-only closes (ledger-visible) ---
         try:
             for symbol in symbols:
                 size = Decimal(position_before[symbol])
@@ -204,23 +255,39 @@ class EmergencyFlatten:
                 amount = self._exchange.amount_to_precision(symbol, amount)
                 if amount <= 0:
                     continue
-                order = self._exchange.create_entry_order(
-                    symbol,
-                    side,
-                    "market",
-                    amount,
-                    None,
-                    client_order_id=f"flat-{campaign_id[:8]}-{symbol.replace('/', '')}",
-                    reduce_only=True,
-                )
+                cid = f"flat-{campaign_id[:8]}-{symbol.replace('/', '')}"
+                if self._oms is not None:
+                    result = self._oms.execute_reduce_only_close(
+                        symbol=symbol,
+                        amount=amount,
+                        client_order_id=cid,
+                        reason="emergency_flatten",
+                    )
+                    if not result.success:
+                        raise RuntimeError(f"flatten close failed: {result.message}")
+                    order_id = result.exchange_order_id or result.order_id
+                    status = "filled" if result.fill_price else "submitted"
+                else:
+                    order = self._exchange.create_entry_order(
+                        symbol,
+                        side,
+                        "market",
+                        amount,
+                        None,
+                        client_order_id=cid,
+                        reduce_only=True,
+                    )
+                    order_id = order.get("id")
+                    status = order.get("status")
+                    self._record_flatten_execution(order, symbol, side, amount)
                 flatten_orders.append(
                     {
                         "symbol": symbol,
                         "side": side,
                         "amount": str(amount),
-                        "order_id": order.get("id"),
+                        "order_id": order_id,
                         "reduceOnly": True,
-                        "status": order.get("status"),
+                        "status": status,
                     }
                 )
         except Exception as exc:  # noqa: BLE001

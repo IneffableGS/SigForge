@@ -3,6 +3,9 @@ from __future__ import annotations
 import argparse
 import asyncio
 import json
+import sys
+
+from sigforge.contracts.exit_codes import ExitCode
 
 from sigforge.cli.helpers import (
     analysis_app,
@@ -200,6 +203,23 @@ async def cmd_alert_test(args) -> int:
 
 
 def cmd_serve(args) -> int:
+    from sigforge.runtime.single_instance import SingleInstanceLock, lock_summary
+
+    lock = SingleInstanceLock(args.data_dir, runtime="serve")
+    if not lock.acquire():
+        print(
+            f"FAIL: another 'serve' instance is already running on data dir "
+            f"{args.data_dir!r} (holder: {lock_summary(lock.holder())}); "
+            "refusing to start (single-instance protection)"
+        )
+        return 1
+    try:
+        return _serve_impl(args)
+    finally:
+        lock.release()
+
+
+def _serve_impl(args) -> int:
     try:
         import uvicorn
     except ImportError:
@@ -302,6 +322,10 @@ def cmd_serve_trading(args) -> int:
     Contract: trading profile required; execution runtime explicitly enabled;
     NO automatic TradeIntent; NO strategy loop; trading only via explicit
     POST /trade / CLI through the existing Risk/Approval/Ledger/OMS chain.
+
+    F-6 exit-code contract: fail-closed refusals exit SAFETY_BLOCK/CONFIG_ERROR
+    (NSSM must NOT auto-restart), unexpected crashes exit UNEXPECTED_CRASH
+    (NSSM auto-restarts), controlled shutdown exits OK.
     """
 
     try:
@@ -311,17 +335,65 @@ def cmd_serve_trading(args) -> int:
         )
     except Exception as exc:  # noqa: BLE001
         print(f"FAIL: {exc}")
-        return 1
+        return int(ExitCode.CONFIG_ERROR)
 
     error = _serve_trading_validate(args.config_dir, environment.value)
     if error:
         print(f"FAIL: {error}")
-        return 1
+        return int(ExitCode.CONFIG_ERROR)
+    from sigforge.runtime.single_instance import SingleInstanceLock, lock_summary
+
+    lock = SingleInstanceLock(
+        args.data_dir,
+        runtime=f"serve-trading:{environment.value}",
+    )
+    if not lock.acquire():
+        print(
+            f"FAIL: another serve-trading instance is already running on data dir "
+            f"{args.data_dir!r} (holder: {lock_summary(lock.holder())}); "
+            "refusing to start (single-instance protection)"
+        )
+        return int(ExitCode.SAFETY_BLOCK)
+    if environment.value == "mainnet":
+        # Production Hardening Phase 3: config-level live gate before any
+        # execution app is constructed (fail-closed, never infers live).
+        from sigforge.application.live_preflight import (
+            render_preflight,
+            run_live_preflight,
+        )
+
+        result = run_live_preflight(
+            config_dir=args.config_dir,
+            data_dir=args.data_dir,
+            confirm_live=bool(getattr(args, "confirm_live", False)),
+        )
+        if not result.passed:
+            print("FAIL: live preflight gate blocked startup (fail-closed)")
+            for line in render_preflight(result):
+                print(line)
+            return int(ExitCode.SAFETY_BLOCK)
+    try:
+        return _serve_trading_impl(args, environment)
+    except KeyboardInterrupt:
+        print("serve-trading: interrupted (clean exit)")
+        return int(ExitCode.OK)
+    except Exception as exc:  # noqa: BLE001 - unexpected crash contract
+        print(
+            f"serve-trading: UNEXPECTED CRASH "
+            f"(exit={int(ExitCode.UNEXPECTED_CRASH)}): {exc!r}",
+            file=sys.stderr,
+        )
+        return int(ExitCode.UNEXPECTED_CRASH)
+    finally:
+        lock.release()
+
+
+def _serve_trading_impl(args, environment) -> int:
     try:
         import uvicorn
     except ImportError:
         print("FAIL: pip install sigforge[api]")
-        return 1
+        return int(ExitCode.CONFIG_ERROR)
     from sigforge.api.app import create_app
     from sigforge.application.factory import build_app
 
@@ -341,7 +413,7 @@ def cmd_serve_trading(args) -> int:
         )
     except Exception as exc:  # noqa: BLE001
         print(f"FAIL: serve-trading startup blocked (fail-closed): {exc}")
-        return 1
+        return int(ExitCode.CONFIG_ERROR)
     # WP-08B: pin the runtime mode so /trade cannot switch profiles on the
     # trading service, then run startup recovery (trading profiles only).
     sf._runtime_mode = environment.value

@@ -76,6 +76,19 @@ def _unknown_entry(ledger, intent: TradeIntent) -> None:
     ledger.mark_unknown(intent.intent_id, reason="exchange timeout")
 
 
+def _age_entry(ledger, intent_id: str, seconds: int) -> None:
+    """Backdate an entry's updated_at (simulates an elapsed grace period)."""
+
+    iso = (datetime.now(timezone.utc) - timedelta(seconds=seconds)).isoformat()
+    con = ledger._connect()
+    con.execute(
+        "UPDATE intent_submissions SET updated_at=? WHERE intent_id=?",
+        (iso, intent_id),
+    )
+    con.commit()
+    con.close()
+
+
 # ---------------------------------------------------------------- state machine
 
 
@@ -149,7 +162,7 @@ def test_startup_recovery_runs_truth_startup(monkeypatch, tmp_path) -> None:
         "sigforge.layer5_execution.truth.startup.ExecutionTruthStartup",
         FakeTruthStartup,
     )
-    monkeypatch.setattr(tr, "run_ledger_recovery", lambda sf: [])
+    monkeypatch.setattr(tr, "run_ledger_recovery", lambda sf, **kwargs: [])
 
     repo = Repository(tmp_path / "sigforge.db")
     ledger = IntentSubmissionLedger(tmp_path / "sub.db")
@@ -304,6 +317,9 @@ def test_submitting_with_order_resolved_submitted(tmp_path) -> None:
     intent = _intent("i-submitting")
     ledger.claim(intent)
     ledger.mark_submitting(intent.intent_id)
+    # F-1: the SUBMITTING age-gate must not block an entry whose in-flight
+    # submission window has elapsed (venue evidence is then safe to use).
+    _age_entry(ledger, intent.intent_id, 120)
     ex.create_entry_order(
         symbol="BTC/USDT",
         side="buy",

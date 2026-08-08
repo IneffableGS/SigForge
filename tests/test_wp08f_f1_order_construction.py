@@ -7,6 +7,7 @@ called. Uses a mock ccxt client; never touches the network or submits orders.
 
 from __future__ import annotations
 
+import time
 from decimal import Decimal
 
 from sigforge.layer5_execution.exchange.binance import (
@@ -201,7 +202,13 @@ def test_precision_delegates_to_ccxt_exchange():
 
 def test_idempotent_adapter_queries_existing_order_before_create():
     client = _RecordingCcxt()
-    existing = {"id": "already-there", "status": "open"}
+    existing = {
+        "id": "already-there",
+        "status": "open",
+        "symbol": "BTC/USDT:USDT",
+        "side": "buy",
+        "timestamp": int(time.time() * 1000),
+    }
     client.query_results.append(existing)
     ex = BinanceExchange(
         client=client,

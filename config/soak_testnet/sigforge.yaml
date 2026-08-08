@@ -305,6 +305,7 @@ execution:
   adapter_idempotency_v0: true
   recovery_v0: true
   submission_ledger_v0: true
+  ledger_reconcile_interval_sec: 300
   native_alpha_projection_v0: true
   emergency_gate_v0: true
   ops_gate_phases_v0: true

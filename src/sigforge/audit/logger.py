@@ -67,3 +67,74 @@ class AuditLogger:
 
     def log_alert(self, alert_type: str, payload: dict, trace_id: str | None = None) -> None:
         self._write("alert", {"alert_type": alert_type, **payload}, trace_id)
+
+    def log_recovery_retry(
+        self,
+        *,
+        attempt: int,
+        max_attempts: int,
+        error_class: str,
+        delay_sec: float,
+        error: str,
+        final: bool = False,
+        trace_id: str | None = None,
+    ) -> None:
+        """Audit a bounded startup-recovery retry (G3-R)."""
+        self._write(
+            "recovery_retry",
+            {
+                "attempt": attempt,
+                "max_attempts": max_attempts,
+                "error_class": error_class,
+                "delay_sec": delay_sec,
+                "error": str(error)[:500],
+                "final": bool(final),
+            },
+            trace_id,
+        )
+
+    def log_recovery_heal(
+        self,
+        *,
+        phase: str,
+        error_class: str,
+        error: str,
+        attempts_in_hour: int,
+        trace_id: str | None = None,
+    ) -> None:
+        """Audit a controlled self-healing recovery attempt (G3-R)."""
+        self._write(
+            "recovery_heal",
+            {
+                "phase": phase,
+                "error_class": error_class,
+                "error": str(error)[:500],
+                "attempts_in_hour": attempts_in_hour,
+            },
+            trace_id,
+        )
+
+    def log_fill_correction(
+        self,
+        *,
+        correction_id: str,
+        original_fill_id: str,
+        correction_type: str,
+        reason: str,
+        source: str,
+        evidence: str,
+        trace_id: str | None = None,
+    ) -> None:
+        """Audit an audited fill correction creation (G6 recovery)."""
+        self._write(
+            "fill_correction_created",
+            {
+                "correction_id": correction_id,
+                "original_fill_id": original_fill_id,
+                "correction_type": correction_type,
+                "reason": reason,
+                "source": source,
+                "evidence": evidence,
+            },
+            trace_id,
+        )

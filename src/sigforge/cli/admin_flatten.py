@@ -62,6 +62,7 @@ def run_flatten(
         pipe.oms.repository or app.repository,
         pipe.oms.exchange,
         symbols=sym_list,
+        oms=pipe.oms,
     )
     try:
         result = eng.request(

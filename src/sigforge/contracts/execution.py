@@ -55,3 +55,6 @@ class OrderResult(BaseModel):
     position_id: str | None = None
     leverage: int = 1
     liquidation_price: Decimal | None = None
+    close_execution_verified: bool | None = None
+    """G6: True only when a reduce-only close verified the venue position
+    actually decreased; False on an unverified/collided close attempt."""

@@ -1,10 +1,14 @@
 from __future__ import annotations
 
 import itertools
+import time
 from collections.abc import Iterator
 from decimal import Decimal
 
-from sigforge.layer5_execution.exchange.binance import stable_client_order_id
+from sigforge.layer5_execution.exchange.binance import (
+    stable_client_order_id,
+    validate_idempotent_order_match,
+)
 
 
 class FakeExchange:
@@ -71,6 +75,7 @@ class FakeExchange:
             "average": float(price),
             "status": status,
             "filled": float(amount) if status in {"closed", "filled"} else 0.0,
+            "timestamp": int(time.time() * 1000),
         }
         self._orders[order_id] = order
         return order
@@ -140,6 +145,12 @@ class FakeExchange:
             cid = stable_client_order_id(cid)
             existing = self.query_order(symbol, client_order_id=cid)
             if existing is not None:
+                validate_idempotent_order_match(
+                    requested_symbol=symbol,
+                    requested_side=side,
+                    requested_reduce_only=reduce_only,
+                    existing=existing,
+                )
                 return existing
 
         fill_price = price if price is not None else self.fetch_ticker_price(symbol)

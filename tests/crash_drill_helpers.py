@@ -202,7 +202,15 @@ def op_ledger_reconcile(db: str, data_dir: str, venue_file: str) -> int:
         balance=Decimal("300"),
         prices={"BTC/USDT": Decimal("100")},
     )
-    service = LedgerRecoveryService(pipe.submission_ledger, venue, repo)
+    # Post-crash reconciliation runs in a fresh process (the crashed submit
+    # died with its process), so the F-1 age-gate is disabled — identical to
+    # the startup-recovery semantics in run_trading_startup_recovery.
+    service = LedgerRecoveryService(
+        pipe.submission_ledger,
+        venue,
+        repo,
+        min_submitting_age_sec=0,
+    )
     results = service.reconcile_all()
     print(
         json.dumps([r.to_dict() for r in results], ensure_ascii=False),

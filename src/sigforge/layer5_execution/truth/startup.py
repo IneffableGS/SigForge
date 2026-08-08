@@ -35,6 +35,7 @@ class TruthStartupResult:
     symbols_synced: tuple[str, ...]
     snapshot: TruthSnapshot
     error: str | None = None
+    error_exc: BaseException | None = None
 
 
 class ExecutionTruthStartup:
@@ -79,6 +80,7 @@ class ExecutionTruthStartup:
 
         recover_count = 0
         error: str | None = None
+        error_exc: BaseException | None = None
         if not skip_recover:
             try:
                 recover_count = self.fill_recovery.recover_open_orders()
@@ -90,6 +92,7 @@ class ExecutionTruthStartup:
                     symbols_synced=(),
                     venue_connected=venue_connected,
                     error=error,
+                    error_exc=exc,
                     local_sizes={},
                     venue_sizes={},
                     local_orders={},
@@ -136,6 +139,7 @@ class ExecutionTruthStartup:
                         f"venue_fetch_failed:{symbol}:{exc}"
                     )
                     error = str(exc)
+                    error_exc = exc
                     break
                 result = self.position_sync.sync(
                     symbol,
@@ -158,6 +162,7 @@ class ExecutionTruthStartup:
             symbols_synced=tuple(synced),
             venue_connected=venue_connected and error is None,
             error=error,
+            error_exc=error_exc,
             local_sizes=local_sizes,
             venue_sizes=venue_sizes,
             local_orders=local_orders,
@@ -272,6 +277,7 @@ class ExecutionTruthStartup:
         symbols_synced: tuple[str, ...],
         venue_connected: bool,
         error: str | None,
+        error_exc: BaseException | None = None,
         local_sizes: dict[str, Decimal],
         venue_sizes: dict[str, Decimal],
         local_orders: dict[str, str],
@@ -313,6 +319,7 @@ class ExecutionTruthStartup:
             symbols_synced=symbols_synced,
             snapshot=snap,
             error=error,
+            error_exc=error_exc,
         )
         self.oms.repository.save_execution_truth_state(result)
         return result

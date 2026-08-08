@@ -154,8 +154,13 @@ def build_heartbeat_payload(
             from sigforge.core.secrets.provider import fingerprint_api_key
 
             credential_fingerprint = fingerprint_api_key(env_settings.api_key)
-            # Source is derived from the profile's declared source names.
-            credential_source = profile.api_key_source
+            # F-2: prefer the ACTUAL source recorded during credential
+            # resolution; fall back to the profile's declared source only for
+            # legacy callers that never resolved through the provider.
+            credential_source = (
+                getattr(env_settings, "credential_source", "")
+                or profile.api_key_source
+            )
     return HeartbeatPayload(
         service_instance_id=service_instance_id
         or getattr(app, "_service_instance_id", None)

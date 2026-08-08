@@ -5,6 +5,7 @@ import sqlite3
 from datetime import datetime, timezone
 from decimal import Decimal
 from pathlib import Path
+from uuid import uuid4
 
 from sigforge.contracts.execution import PendingApproval
 from sigforge.contracts.intent import TradeIntent
@@ -70,7 +71,18 @@ CREATE TABLE IF NOT EXISTS oms_orders (
     internal_order_id TEXT,
     exchange_order_id TEXT
 );
+CREATE TABLE IF NOT EXISTS fill_corrections (
+    correction_id TEXT PRIMARY KEY,
+    original_fill_id TEXT NOT NULL,
+    correction_type TEXT NOT NULL,
+    reason TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    source TEXT,
+    evidence TEXT
+);
 """
+
+_FILL_CORRECTION_TYPES = ("VOID",)
 
 _OMS_ORDER_NEW_COLUMNS = {
     "internal_order_id": "TEXT",
@@ -416,6 +428,97 @@ class Repository:
             ).fetchall()
         return [dict(row) for row in rows]
 
+    # ------------------------------------------------------------------
+    # Audited fill corrections (G6 recovery). Original fill rows are never
+    # deleted or updated; projection switches to "effective fills".
+    # ------------------------------------------------------------------
+
+    def create_fill_correction(
+        self,
+        *,
+        original_fill_id: str,
+        correction_type: str = "VOID",
+        reason: str,
+        source: str,
+        evidence: str = "",
+        correction_id: str | None = None,
+    ) -> dict:
+        """Persist an audited fill correction (VOID) without touching the fill.
+
+        The original fill row stays immutable; OMS position projection and
+        reconciliation use ``effective_fills_for_symbol`` which excludes
+        voided fills. Raises when the fill is unknown or already voided.
+        """
+
+        if correction_type not in _FILL_CORRECTION_TYPES:
+            raise ValueError(
+                f"unsupported correction_type={correction_type!r} "
+                f"(supported: {_FILL_CORRECTION_TYPES})"
+            )
+        if self.get_fill(original_fill_id) is None:
+            raise ValueError(f"unknown fill_id={original_fill_id!r}")
+        existing = self.list_fill_corrections()
+        if any(
+            c["original_fill_id"] == original_fill_id
+            and c["correction_type"] == correction_type
+            for c in existing
+        ):
+            raise ValueError(
+                f"fill {original_fill_id!r} already has a "
+                f"{correction_type} correction"
+            )
+        cid = correction_id or f"corr-{uuid4().hex[:12]}"
+        ts = datetime.now(timezone.utc).isoformat()
+        with self._connect() as conn:
+            conn.execute(
+                """
+                INSERT INTO fill_corrections
+                (correction_id, original_fill_id, correction_type, reason,
+                 created_at, source, evidence)
+                VALUES (?,?,?,?,?,?,?)
+                """,
+                (cid, original_fill_id, correction_type, reason, ts, source, evidence),
+            )
+        return {
+            "correction_id": cid,
+            "original_fill_id": original_fill_id,
+            "correction_type": correction_type,
+            "reason": reason,
+            "created_at": ts,
+            "source": source,
+            "evidence": evidence,
+        }
+
+    def get_fill_correction(self, correction_id: str) -> dict | None:
+        with self._connect() as conn:
+            row = conn.execute(
+                "SELECT * FROM fill_corrections WHERE correction_id = ?",
+                (correction_id,),
+            ).fetchone()
+        return dict(row) if row else None
+
+    def list_fill_corrections(self) -> list[dict]:
+        with self._connect() as conn:
+            rows = conn.execute(
+                "SELECT * FROM fill_corrections ORDER BY created_at ASC"
+            ).fetchall()
+        return [dict(row) for row in rows]
+
+    def list_voided_fill_ids(self) -> frozenset[str]:
+        return frozenset(
+            c["original_fill_id"]
+            for c in self.list_fill_corrections()
+            if c["correction_type"] == "VOID"
+        )
+
+    def effective_fills_for_symbol(self, symbol: str) -> list[dict]:
+        """Raw fills minus voided fills (used for OMS position projection)."""
+
+        voided = self.list_voided_fill_ids()
+        return [
+            f for f in self.list_fills_for_symbol(symbol) if f["fill_id"] not in voided
+        ]
+
     def save_order_status(
         self,
         *,
@@ -503,7 +606,7 @@ class Repository:
 
     def recompute_position(self, symbol: str) -> Position | None:
         """Project open position for ``symbol`` from immutable fill history."""
-        fills = self.list_fills_for_symbol(symbol)
+        fills = self.effective_fills_for_symbol(symbol)
         qty = Decimal("0")
         avg_entry = Decimal("0")
         opened_at: datetime | None = None

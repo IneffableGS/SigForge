@@ -85,3 +85,33 @@ def build_nssm_install_args(
         args += ["AppStderr", stderr_log]
     args += ["AppStopMethodConsole", str(stop_timeout_ms)]
     return args
+
+
+def build_nssm_control_args(
+    service_name: str,
+    action: str,
+) -> list[str]:
+    """Build an ``nssm`` lifecycle command (start/stop/restart/status/remove).
+
+    Production Hardening Phase 2: the service lifecycle is expressible as
+    pure command construction so it is testable without an SCM.
+    """
+
+    action = action.strip().lower()
+    if action == "remove":
+        return ["nssm", "remove", service_name, "confirm"]
+    if action in {"start", "stop", "restart", "status"}:
+        return ["nssm", action, service_name]
+    raise ValueError(
+        f"unsupported nssm action {action!r}; expected "
+        "start|stop|restart|status|remove"
+    )
+
+
+def service_command_preview(
+    service_name: str,
+    action: str,
+) -> str:
+    """Human-readable one-line command for dry-run / audit output."""
+
+    return " ".join(build_nssm_control_args(service_name, action))

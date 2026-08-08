@@ -22,6 +22,32 @@
 ## Log
 
 
+
+
+### INC-20260808-01
+
+- **Time:** 2026-08-08T10:15:20
+- **Severity:** Critical
+- **Symptom:** Recovery ERROR: futures position fetch failed for BTC/USDT: binance {"code":-2015,"msg":"Invalid API-key, IP, or permissions for action"}
+- **Impact:** Recovery / Runtime
+- **Evidence:** D:\SigForge\data\soak_testnet\ops\recovery-report-20260808T021517Z.json
+- **Root cause:** recovery CLI error
+- **Action:** Keep opens_blocked; fix network/API; re-run recovery
+- **Resolution:** OPEN
+- **Follow-up:** ops only; no architecture change
+
+### INC-20260807-01
+
+- **Time:** 2026-08-07T09:30:17
+- **Severity:** Critical
+- **Symptom:** Recovery ERROR: futures position fetch failed for BTC/USDT: binance {"code":-2015,"msg":"Invalid API-key, IP, or permissions for action"}
+- **Impact:** Recovery / Runtime
+- **Evidence:** D:\SigForge\data\soak_testnet\ops\recovery-report-20260807T013016Z.json
+- **Root cause:** recovery CLI error
+- **Action:** Keep opens_blocked; fix network/API; re-run recovery
+- **Resolution:** OPEN
+- **Follow-up:** ops only; no architecture change
+
 ### INC-20260803-01
 
 - **Time:** 2026-08-03T09:49:13
