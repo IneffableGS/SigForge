@@ -14,6 +14,9 @@ REQUIRED_FLAGS = (
     "oms_lifecycle_v0",
     "execution_quote_v0",
     "risk_guard_v0",
+    "risk_rules_v0",
+    "risk_halting_v0",
+    "protector_stops_v0",
     "fill_immutable_v0",
     "outcome_lifecycle_v0",
     "approval_expired_v0",
@@ -53,6 +56,7 @@ def test_small_live_profile_fields() -> None:
     assert settings.execution.ledger_reconcile_interval_sec >= 10
     for flag in REQUIRED_FLAGS:
         assert getattr(settings.execution, flag) is True, flag
+    assert settings.execution.risk_check_interval_sec >= 10
 
 
 def test_small_live_auxiliary_yamls_parse() -> None:

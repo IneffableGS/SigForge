@@ -272,6 +272,16 @@ class ExecutionSettings(BaseModel):
     emergency_gate_v0: bool = False
     ops_gate_phases_v0: bool = False
     capital_thin_limits_v0: bool = False
+    # Small-Capital Live Safety Closure (Rev.2): wire the EXISTING Risk Rule
+    # Engine into the runtime (no second risk/kill path).
+    # risk_rules_v0  : RiskGuard enforces RiskStateService.latest_decision.
+    # risk_halting_v0: periodic refresh + evaluate_and_enact (auto HALT).
+    # protector_stops_v0: Phase 3F protective-stop escalation (pipeline param).
+    risk_rules_v0: bool = False
+    risk_halting_v0: bool = False
+    protector_stops_v0: bool = False
+    # Periodic risk-halt check interval (seconds, >=10).
+    risk_check_interval_sec: int = Field(default=300, ge=10)
 
 
 class DataProxySettings(BaseModel):

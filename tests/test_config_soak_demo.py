@@ -31,6 +31,14 @@ def test_soak_demo_aux_yamls_parse() -> None:
         assert isinstance(data, dict) and data, name
 
 
+def test_soak_demo_risk_rule_limits_finite_positive() -> None:
+    data = yaml.safe_load((SOAK_DEMO / "sigforge_risk.yaml").read_text(encoding="utf-8"))
+    daily = data["max_daily_loss_pct"]
+    drawdown = data["max_drawdown_pct"]
+    assert isinstance(daily, (int, float)) and daily > 0
+    assert isinstance(drawdown, (int, float)) and drawdown > 0
+
+
 def test_soak_demo_profile_fields() -> None:
     from sigforge.core.config.settings import load_sigforge_settings
 
@@ -41,6 +49,10 @@ def test_soak_demo_profile_fields() -> None:
     assert settings.execution.ledger_reconcile_interval_sec >= 10
     assert settings.execution.recovery_v0 is True
     assert settings.execution.oms_lifecycle_v0 is True
+    assert settings.execution.risk_rules_v0 is True
+    assert settings.execution.risk_halting_v0 is True
+    assert settings.execution.protector_stops_v0 is True
+    assert settings.execution.risk_check_interval_sec >= 10
 
 
 def test_soak_demo_council_agents_present() -> None:

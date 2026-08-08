@@ -3,6 +3,17 @@ import pytest
 from sigforge.core.config.settings import EnvSettings, SigForgeSettings, load_sigforge_settings
 
 
+def test_execution_safety_closure_defaults() -> None:
+    from sigforge.core.config.settings import ExecutionSettings
+
+    cfg = ExecutionSettings()
+    assert cfg.risk_halting_v0 is False
+    assert cfg.risk_rules_v0 is False
+    assert cfg.protector_stops_v0 is False
+    assert cfg.risk_check_interval_sec == 300
+    assert cfg.risk_check_interval_sec >= 10
+
+
 def test_load_sigforge_settings(tmp_path):
     cfg = tmp_path / "config"
     cfg.mkdir()

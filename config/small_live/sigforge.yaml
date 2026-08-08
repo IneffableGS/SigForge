@@ -313,6 +313,10 @@ execution:
   emergency_gate_v0: true
   ops_gate_phases_v0: true
   capital_thin_limits_v0: true
+  risk_rules_v0: true
+  risk_halting_v0: true
+  protector_stops_v0: true
+  risk_check_interval_sec: 300
   strategy_port_v0: false
 data_proxy:
   http_proxy: http://127.0.0.1:7890
