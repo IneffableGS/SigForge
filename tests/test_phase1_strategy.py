@@ -37,20 +37,40 @@ def test_cli_admin_dispatch_exists():
 
 
 @pytest.mark.asyncio
-async def test_fill_ingest_missing_service_message_is_backend_neutral(monkeypatch, capsys):
+async def test_fill_ingest_lightweight_path_is_backend_neutral(
+    monkeypatch, tmp_path, capsys
+):
+    """S1-A: fill-ingest builds bridge+ledger directly, never a full App."""
+
+    from pathlib import Path
+    from types import SimpleNamespace
+
     from sigforge.cli import admin
     from sigforge.application import factory
 
-    monkeypatch.setattr(factory, "build_app", lambda *args, **kwargs: object())
-    monkeypatch.setattr(factory, "build_fill_ingest_service", lambda _app: None)
+    built = {"app": 0}
 
-    rc = await admin.cmd_fill_ingest(SimpleNamespace(testnet=False, live=False, json=False))
+    def _fail_if_build_app(*_args, **_kwargs):
+        built["app"] += 1
+        raise AssertionError("fill-ingest must not build the full App")
 
-    assert rc == 1
+    monkeypatch.setattr(factory, "build_app", _fail_if_build_app)
+    config_dir = Path(__file__).resolve().parents[1] / "config" / "soak_demo"
+    rc = await admin.cmd_fill_ingest(
+        SimpleNamespace(
+            testnet=False,
+            live=False,
+            json=False,
+            config_dir=str(config_dir),
+            data_dir=str(tmp_path),
+        )
+    )
+
+    assert built["app"] == 0
+    assert rc == 0
     out = capsys.readouterr().out
-    assert "evaluation ledger" in out
-    assert "SignalBridge" in out
-    assert "freqtrade" not in out.lower()
+    assert "processed=0" in out
+    assert (tmp_path / "sigforge_evaluation.db").exists()
 
 
 def test_pipeline_has_protector(tmp_path):

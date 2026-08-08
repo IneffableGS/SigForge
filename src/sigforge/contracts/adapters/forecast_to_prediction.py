@@ -51,6 +51,20 @@ def _expected_drawdown(forecast: Forecast) -> tuple[float | None, str | None]:
     return None, "drawdown_unavailable"
 
 
+def expected_drawdown_from_forecast(forecast: Forecast) -> float | None:
+    """Public drawdown magnitude used by the production AlphaGate path (S1-B).
+
+    Same quantile derivation as ``_expected_drawdown``; returns only the
+    magnitude (None when unavailable). Defensive: never raises, so the gate
+    path can never break analysis. Additive — no behavior change.
+    """
+    try:
+        value, _reason = _expected_drawdown(forecast)
+        return value
+    except (AttributeError, TypeError, ValueError):
+        return None
+
+
 def _regime_probability(regime: str | None) -> tuple[dict[str, float], str | None]:
     if regime is None:
         return {"unknown": 1.0}, "missing_regime"
