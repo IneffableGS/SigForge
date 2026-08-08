@@ -1,9 +1,9 @@
 """Alpha Decision Service (Phase AL-3.4 runtime wiring + audit).
 
 Thin orchestration over the AL-3 components: gateway (build), approval layer
-(submit/approve/reject/expire), capital allocator + intent adapter (approved
 decisions only). Every stage is projected into the DecisionLedger under
-``ALPHA_DECISION*`` stages. Nothing here auto-approves or auto-executes; the
+``ALPHA_DECISION*`` stages (CREATED / VALIDATED / APPROVED / REJECTED /
+EXPIRED / INTENT_BUILT). Nothing here auto-approves or auto-executes; the
 resulting TradeIntent still goes through ExecutionPipeline.
 """
 
@@ -48,11 +48,18 @@ class AlphaDecisionService:
         self._decisions: dict[str, AlphaDecision] = {}
 
     def build_decision(self, **kwargs: Any) -> AlphaDecision:
-        """Build a validated/rejected decision and project the audit fact."""
+        """Build a decision and project CREATED (+ VALIDATED) audit facts.
+
+        Idempotent: the deterministic ``event_id`` (decision_id:stage) and the
+        DecisionLedger unique index prevent duplicate events across repeated
+        analyze calls with the same decision.
+        """
 
         decision = self._gateway.build(**kwargs)
         self._decisions[decision.decision_id] = decision
-        self.record_audit(decision, stage="ALPHA_DECISION")
+        self.record_audit(decision, stage="ALPHA_DECISION_CREATED")
+        if decision.status.value == "validated":
+            self.record_audit(decision, stage="ALPHA_DECISION_VALIDATED")
         return decision
 
     def submit_for_approval(self, decision_id: str) -> AlphaDecision:

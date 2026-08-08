@@ -8,7 +8,7 @@ from types import SimpleNamespace
 import pytest
 
 from sigforge.application.factory import build_app
-from sigforge.contracts.alpha_decision import AlphaDecisionStatus
+from sigforge.contracts.alpha_decision import AlphaDecision, AlphaDecisionStatus
 from sigforge.layer7_evolution.alpha.decision_service import (
     AlphaDecisionService,
     attach_alpha_decision_service,
@@ -59,7 +59,8 @@ def test_full_lifecycle_with_audit(tmp_path) -> None:
     service, ledger = _service(tmp_path)
     decision = service.build_decision(**_build_args())
     assert decision.status == AlphaDecisionStatus.VALIDATED
-    assert ledger.has_stage(decision.decision_id, "ALPHA_DECISION")
+    assert ledger.has_stage(decision.decision_id, "ALPHA_DECISION_CREATED")
+    assert ledger.has_stage(decision.decision_id, "ALPHA_DECISION_VALIDATED")
 
     service.submit_for_approval(decision.decision_id)
     approved = service.approve(decision.decision_id)
@@ -82,12 +83,55 @@ def test_unapproved_decision_cannot_build_intent(tmp_path) -> None:
 
 def test_audit_is_idempotent(tmp_path) -> None:
     service, ledger = _service(tmp_path)
-    decision = service.build_decision(**_build_args())
-    first = service.record_audit(decision, stage="ALPHA_DECISION_MANUAL")
-    second = service.record_audit(decision, stage="ALPHA_DECISION_MANUAL")
+    decision = AlphaDecision(
+        decision_id="manual-d1",
+        strategy_id="momentum",
+        symbol="BTC/USDT",
+        confidence=0.6,
+    )
+    first = service.record_audit(decision, stage="ALPHA_DECISION_CREATED")
+    second = service.record_audit(decision, stage="ALPHA_DECISION_CREATED")
     assert first is not None
     assert second is None
-    assert ledger.has_stage(decision.decision_id, "ALPHA_DECISION_MANUAL")
+    assert ledger.has_stage(decision.decision_id, "ALPHA_DECISION_CREATED")
+
+
+def test_rejected_decision_only_writes_created(tmp_path) -> None:
+    service, ledger = _service(tmp_path)
+    args = _build_args()
+    args["alpha_scores"] = AlphaScoreSet(
+        scores={
+            "momentum": AlphaScore(
+                kind="shadow_alpha",
+                samples=3,  # below min_samples -> rejected
+                score=0.5,
+            )
+        }
+    )
+    decision = service.build_decision(**args)
+    assert decision.status == AlphaDecisionStatus.REJECTED
+    assert ledger.has_stage(decision.decision_id, "ALPHA_DECISION_CREATED")
+    assert not ledger.has_stage(decision.decision_id, "ALPHA_DECISION_VALIDATED")
+
+
+def test_repeated_analyze_does_not_duplicate_events(tmp_path) -> None:
+    service, ledger = _service(tmp_path)
+    decision = service.build_decision(**_build_args())
+    # Simulate a second analyze pass producing the same deterministic decision.
+    duplicate = decision.model_copy(deep=True)
+    service._decisions[duplicate.decision_id] = duplicate
+    service.record_audit(duplicate, stage="ALPHA_DECISION_CREATED")
+    service.record_audit(duplicate, stage="ALPHA_DECISION_VALIDATED")
+    events = [
+        r
+        for r in ledger.get_chain(decision.decision_id)
+        if r["stage"] in {
+            "ALPHA_DECISION_CREATED",
+            "ALPHA_DECISION_VALIDATED",
+        }
+    ]
+    assert sum(1 for e in events if e["stage"] == "ALPHA_DECISION_CREATED") == 1
+    assert sum(1 for e in events if e["stage"] == "ALPHA_DECISION_VALIDATED") == 1
 
 
 def test_attach_is_idempotent() -> None:
