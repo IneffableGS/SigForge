@@ -29,6 +29,7 @@ class ShadowSeriesStats:
     records: int = 0
     pnl: float = 0.0
     return_pct: float | None = None
+    volatility: float | None = None
     sharpe: float | None = None
     annualized_sharpe: float | None = None
     max_drawdown: float = 0.0
@@ -38,6 +39,7 @@ class ShadowSeriesStats:
             "records": self.records,
             "pnl": self.pnl,
             "return_pct": self.return_pct,
+            "volatility": self.volatility,
             "sharpe": self.sharpe,
             "annualized_sharpe": self.annualized_sharpe,
             "max_drawdown": self.max_drawdown,
@@ -134,6 +136,7 @@ def _stats_from_daily(
         records=records,
         pnl=pnl,
         return_pct=sum(daily),
+        volatility=std,
         sharpe=sharpe,
         annualized_sharpe=annualized,
         max_drawdown=_max_drawdown(daily),

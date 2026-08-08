@@ -33,14 +33,22 @@ class OutcomeRewardHook(Protocol):
 class EvaluationLedgerRewardHook:
     """B5 I3: calibrate real paper_alpha outcomes into bandit rewards (reward layer only).
 
-    Reads the latest ``paper_alpha`` record for a trace from EvaluationLedger,
-    computes a calibrated reward via RewardConfig, and appends a
-    ``bandit_outcome_reward`` record. Does not touch policy / bandit state.
+    Reads the latest outcome record (``source_kind``, default ``paper_alpha``)
+    for a trace from EvaluationLedger, computes a calibrated reward via
+    RewardConfig, and appends a ``bandit_outcome_reward`` record. Does not
+    touch policy / bandit state.
     """
 
-    def __init__(self, ledger, reward_config: RewardConfig | None = None) -> None:
+    def __init__(
+        self,
+        ledger,
+        reward_config: RewardConfig | None = None,
+        *,
+        source_kind: str = "paper_alpha",
+    ) -> None:
         self._ledger = ledger
         self._config = reward_config if reward_config is not None else RewardConfig()
+        self._source_kind = source_kind
 
     @staticmethod
     def _to_float(value: object) -> float | None:
@@ -55,7 +63,7 @@ class EvaluationLedgerRewardHook:
         """Return (calibrated reward, outcome record) or (None, None)."""
         outcome = None
         for rec in self._ledger.by_trace(trace_id):
-            if rec["kind"] == "paper_alpha":
+            if rec["kind"] == self._source_kind:
                 outcome = rec
         if outcome is None:
             return None, None
@@ -90,7 +98,7 @@ class EvaluationLedgerRewardHook:
                 "trace_id": trace_id,
                 "symbol": symbol,
                 "reward": reward,
-                "source_kind": "paper_alpha",
+                "source_kind": self._source_kind,
                 "outcome_ref": outcome["created_at"],
                 "created_at": datetime.now(timezone.utc).isoformat(),
             },
