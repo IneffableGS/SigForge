@@ -503,7 +503,16 @@ def build_dry_run_app(
     confirm_live: bool = False,
     credential_provider: Any = None,
 ) -> SigForgeApp:
-    """Native Shadow dry run — Binance testnet config with allow_real_order forced false."""
+    """Native Shadow dry run — Binance Demo config with allow_real_order forced false.
+
+    S2 patch: the default execution environment is BinanceEnvironment.DEMO
+    (classic testnet is retired and fail-closed); dry-run never submits real
+    orders (allow_real_order=False is unchanged).
+    """
+    if environment is None:
+        from sigforge.core.config.binance_env import BinanceEnvironment
+
+        environment = BinanceEnvironment.DEMO
     config_dir = Path(config_dir)
     data_dir = Path(data_dir)
     data_dir.mkdir(parents=True, exist_ok=True)
@@ -528,7 +537,8 @@ def build_dry_run_app(
         )
     if with_execution and not env.is_configured:
         raise ValueError(
-            "Dry Run 执行需要配置 BINANCE_API_KEY 与 BINANCE_API_SECRET（.env 或环境变量）"
+            "Dry Run 执行需要配置 BINANCE_DEMO_API_KEY 与 "
+            "BINANCE_DEMO_API_SECRET（.env 或环境变量；demo 为测试环境）"
         )
 
     center = ConfigCenter(config_dir)
