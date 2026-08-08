@@ -462,6 +462,36 @@ def build_app(
     )
 
 
+def build_demo_app(
+    *,
+    config_dir: str | Path = "config",
+    data_dir: str | Path = "data",
+    with_execution: bool = True,
+    env: EnvSettings | None = None,
+    settings: SigForgeSettings | None = None,
+    confirm_live: bool = False,
+    credential_provider: Any = None,
+) -> SigForgeApp:
+    """Demo Trading app (S2): canonical test-environment builder.
+
+    Forces BinanceEnvironment.DEMO (demo-fapi.binance.com). The internal
+    pipeline mode label stays "testnet" (TradingMode.TESTNET is retained as a
+    legacy/internal semantic); the endpoint is governed by the environment.
+    """
+    from sigforge.core.config.binance_env import BinanceEnvironment
+
+    return build_testnet_app(
+        config_dir=config_dir,
+        data_dir=data_dir,
+        with_execution=with_execution,
+        env=env,
+        settings=settings,
+        environment=BinanceEnvironment.DEMO,
+        confirm_live=confirm_live,
+        credential_provider=credential_provider,
+    )
+
+
 def build_dry_run_app(
     *,
     config_dir: str | Path = "config",

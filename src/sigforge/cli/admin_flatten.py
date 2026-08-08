@@ -17,14 +17,14 @@ def run_flatten(
     *,
     config_dir: str | Path = "config",
     data_dir: str | Path = "data",
-    mode: str = "testnet",
+    mode: str = "demo",
     reason: str = "ops_flatten",
     operator: str = "ops",
     confirm: str = "",
     symbols: str = "",
     json_out: bool = False,
 ) -> tuple[int, dict]:
-    from sigforge.application.factory import build_live_app, build_testnet_app
+    from sigforge.application.factory import build_demo_app, build_live_app
 
     data_dir = Path(data_dir)
     data_dir.mkdir(parents=True, exist_ok=True)
@@ -34,10 +34,18 @@ def run_flatten(
         "mode": mode,
     }
 
+    if mode == "testnet":
+        report["ok"] = False
+        report["error"] = (
+            "classic Binance Futures Testnet is retired and fail-closed; "
+            "use --mode demo as the test environment"
+        )
+        return 3, report
+
     if mode == "live":
         app = build_live_app(config_dir=config_dir, data_dir=data_dir)
     else:
-        app = build_testnet_app(config_dir=config_dir, data_dir=data_dir)
+        app = build_demo_app(config_dir=config_dir, data_dir=data_dir)
 
     pipe = app.pipeline
     if pipe is None or pipe.oms is None:

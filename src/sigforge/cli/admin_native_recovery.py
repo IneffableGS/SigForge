@@ -18,13 +18,13 @@ def run_native_recovery(
     *,
     config_dir: str | Path = "config",
     data_dir: str | Path = "data",
-    mode: str = "testnet",
+    mode: str = "demo",
     all_symbols: bool = False,
     skip_recover: bool = False,
     skip_sync: bool = False,
     report_path: str | Path | None = None,
 ) -> tuple[int, dict]:
-    from sigforge.application.factory import build_live_app, build_testnet_app
+    from sigforge.application.factory import build_demo_app, build_live_app
 
     config_dir = Path(config_dir)
     data_dir = Path(data_dir)
@@ -53,15 +53,33 @@ def run_native_recovery(
         _write_report(data_dir, report, report_path)
         return 1, report
 
+    if mode == "testnet":
+        report["verdict"] = "ERROR"
+        report["reason"] = "deprecated_testnet"
+        report["error"] = (
+            "classic Binance Futures Testnet (testnet.binancefuture.com) is "
+            "retired and fail-closed; use --mode demo (--env demo) as the "
+            "test environment"
+        )
+        _write_report(data_dir, report, report_path)
+        return 3, report
+
     if mode == "live":
         app = build_live_app(config_dir=config_dir, data_dir=data_dir)
+    elif mode == "demo":
+        app = build_demo_app(config_dir=config_dir, data_dir=data_dir)
     else:
-        app = build_testnet_app(config_dir=config_dir, data_dir=data_dir)
+        report["verdict"] = "ERROR"
+        report["reason"] = "unsupported_mode"
+        report["error"] = f"unsupported native-recovery mode: {mode!r}"
+        _write_report(data_dir, report, report_path)
+        return 3, report
 
     pipe = app.pipeline
     report.update(
         {
             "mode": app.mode,
+            "environment": mode,
             "backend": app.settings.execution.backend,
             "flags": {
                 "recovery_v0": app.settings.execution.recovery_v0,
@@ -178,7 +196,7 @@ def cmd_native_recovery(args) -> int:
     code, report = run_native_recovery(
         config_dir=getattr(args, "config_dir", "config"),
         data_dir=getattr(args, "data_dir", "data"),
-        mode=getattr(args, "mode", "testnet"),
+        mode=getattr(args, "mode", "demo"),
         all_symbols=getattr(args, "all_symbols", False),
         skip_recover=getattr(args, "skip_recover", False),
         skip_sync=getattr(args, "skip_sync", False),

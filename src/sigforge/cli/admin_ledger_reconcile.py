@@ -11,15 +11,28 @@ import json
 
 
 def cmd_ledger_reconcile(args) -> int:
-    from sigforge.application.factory import build_app
+    from sigforge.application.factory import build_app, build_demo_app
     from sigforge.application.trading_runtime import run_ledger_recovery
 
-    sf = build_app(
-        args.mode,
-        config_dir=args.config_dir,
-        data_dir=args.data_dir,
-        with_execution=True,
-    )
+    if args.mode == "testnet":
+        print(
+            "FAIL: classic Binance Futures Testnet is retired and fail-closed; "
+            "use --mode demo as the test environment"
+        )
+        return 3
+    if args.mode == "demo":
+        sf = build_demo_app(
+            config_dir=args.config_dir,
+            data_dir=args.data_dir,
+            with_execution=True,
+        )
+    else:
+        sf = build_app(
+            args.mode,
+            config_dir=args.config_dir,
+            data_dir=args.data_dir,
+            with_execution=True,
+        )
     results = run_ledger_recovery(
         sf,
         intent_id=args.intent_id,

@@ -126,7 +126,7 @@ def test_doctor_prints_ops_gate_verdict(monkeypatch, capsys):
     from sigforge.core.config import settings as settings_mod
     from sigforge.layer7_evolution.alpha import ops_gate
 
-    async def fake_probe_testnet_connectivity(*, symbol, settings):
+    async def fake_probe_testnet_connectivity(*, symbol, settings, **kwargs):
         return {
             "ok": True,
             "symbol": symbol,

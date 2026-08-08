@@ -304,7 +304,7 @@ def test_native_recovery_cli_pass_empty_exposure(tmp_path, monkeypatch) -> None:
     code, report = run_native_recovery(
         config_dir=tmp_path,
         data_dir=tmp_path,
-        mode="testnet",
+        mode="demo",
     )
     assert code == 0
     assert report["verdict"] == "PASS"
@@ -406,7 +406,7 @@ def test_native_recovery_cli_blocked_on_mismatch(tmp_path, monkeypatch) -> None:
     code, report = run_native_recovery(
         config_dir=tmp_path,
         data_dir=tmp_path,
-        mode="testnet",
+        mode="demo",
     )
     assert code == 2
     assert report["verdict"] == "BLOCKED"
@@ -452,7 +452,7 @@ def test_native_recovery_cli_error_not_native_path(tmp_path, monkeypatch) -> Non
     code, report = run_native_recovery(
         config_dir=tmp_path,
         data_dir=tmp_path,
-        mode="testnet",
+        mode="demo",
     )
     assert code == 1
     assert report["verdict"] == "ERROR"

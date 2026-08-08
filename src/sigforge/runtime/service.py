@@ -16,7 +16,7 @@ def build_service_command(
     venv_python: Path,
     config_dir: str,
     data_dir: str,
-    environment: str = "testnet",
+    environment: str = "demo",
 ) -> dict[str, object]:
     """Build the trading-runtime invocation used by the Windows service.
 

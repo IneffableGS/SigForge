@@ -24,7 +24,7 @@ def test_build_service_command_uses_venv_python():
     assert "-m" in cmd["args"]
     assert "sigforge.cli.main" in cmd["args"]
     assert "serve-trading" in cmd["args"]
-    assert "--env" in cmd["args"] and "testnet" in cmd["args"]
+    assert "--env" in cmd["args"] and "demo" in cmd["args"]
     assert "--config-dir" in cmd["args"]
     assert "config/soak_testnet" in cmd["args"]
     assert "--data-dir" in cmd["args"]

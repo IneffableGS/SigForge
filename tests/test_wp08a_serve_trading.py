@@ -50,7 +50,7 @@ def test_cli_serve_trading_rejects_analysis_profile() -> None:
             "sigforge.cli.main",
             "serve-trading",
             "--env",
-            "testnet",
+            "demo",
             "--config-dir",
             "config",
         ],
@@ -77,7 +77,7 @@ def test_build_service_command_uses_trading_entry() -> None:
     args = cmd["args"]
     assert "serve-trading" in args
     assert "--env" in args
-    assert "testnet" in args
+    assert "demo" in args
     assert "serve" not in args  # observation entry must not be the trading service
     assert "--config-dir" in args and "config/soak_testnet" in args
     assert "--data-dir" in args and "data/soak_testnet" in args

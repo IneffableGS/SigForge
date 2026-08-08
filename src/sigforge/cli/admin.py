@@ -119,7 +119,12 @@ def register_admin_parsers(parent, *, legacy: bool = False) -> None:
     if native_recovery is not None:
         native_recovery.add_argument("--config-dir", default="config")
         native_recovery.add_argument("--data-dir", default="data")
-        native_recovery.add_argument("--mode", choices=["testnet", "live"], default="testnet")
+        native_recovery.add_argument(
+            "--mode",
+            choices=["demo", "live", "testnet"],
+            default="demo",
+            help="execution environment (testnet deprecated/fail-closed; default demo)",
+        )
         native_recovery.add_argument("--all-symbols", action="store_true")
         native_recovery.add_argument("--skip-recover", action="store_true")
         native_recovery.add_argument("--skip-sync", action="store_true")
@@ -134,7 +139,12 @@ def register_admin_parsers(parent, *, legacy: bool = False) -> None:
     if ledger_reconcile is not None:
         ledger_reconcile.add_argument("--config-dir", default="config/soak_testnet")
         ledger_reconcile.add_argument("--data-dir", default="data/soak_testnet")
-        ledger_reconcile.add_argument("--mode", choices=["testnet", "live"], default="testnet")
+        ledger_reconcile.add_argument(
+            "--mode",
+            choices=["demo", "live", "testnet"],
+            default="demo",
+            help="execution environment (testnet deprecated/fail-closed; default demo)",
+        )
         ledger_reconcile.add_argument("--intent-id", default=None)
         ledger_reconcile.add_argument("--symbol", default=None)
         ledger_reconcile.add_argument("--json", action="store_true")
@@ -211,7 +221,12 @@ def register_admin_parsers(parent, *, legacy: bool = False) -> None:
     if flatten_cmd is not None:
         flatten_cmd.add_argument("--config-dir", default="config")
         flatten_cmd.add_argument("--data-dir", default="data")
-        flatten_cmd.add_argument("--mode", choices=["testnet", "live"], default="testnet")
+        flatten_cmd.add_argument(
+            "--mode",
+            choices=["demo", "live", "testnet"],
+            default="demo",
+            help="execution environment (testnet deprecated/fail-closed; default demo)",
+        )
         flatten_cmd.add_argument("--reason", default="ops_flatten")
         flatten_cmd.add_argument("--operator", default="ops")
         flatten_cmd.add_argument(
@@ -226,7 +241,12 @@ def register_admin_parsers(parent, *, legacy: bool = False) -> None:
         )
         flatten_cmd.add_argument("--json", action="store_true")
 
-    doctor.add_argument("--testnet", action="store_true", default=True)
+    doctor.add_argument(
+        "--env",
+        choices=["demo", "mainnet"],
+        default="demo",
+        help="connectivity probe environment (testnet retired; default demo)",
+    )
     doctor.add_argument("symbol", default="BTC/USDT", nargs="?")
     doctor.add_argument("--model-health", action="store_true", help="L2 registry / providers / memory config (no model load)")
     doctor.add_argument(
@@ -1079,7 +1099,14 @@ async def cmd_doctor(args) -> int:
     run_testnet = not market_data and not news_feeds and not model_health_only and not secrets_only
 
     if run_testnet:
-        report = await probe_testnet_connectivity(symbol=args.symbol, settings=settings)
+        from sigforge.core.config.binance_env import resolve_binance_environment
+
+        probe_env = resolve_binance_environment(getattr(args, "env", "demo"))
+        report = await probe_testnet_connectivity(
+            symbol=args.symbol,
+            settings=settings,
+            environment=probe_env,
+        )
         ok = bool(report.get("ok"))
     else:
         if market_data:

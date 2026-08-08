@@ -153,10 +153,12 @@ def test_cmd_serve_trading_heartbeat_before_recovery(monkeypatch, tmp_path) -> N
     args = SimpleNamespace(
         config_dir="config/soak_testnet",
         data_dir=str(tmp_path),
-        mode="testnet",
+        env="demo",
+        mode=None,
         host="127.0.0.1",
         port=8123,
         watch=False,
+        confirm_live=False,
     )
     assert ca.cmd_serve_trading(args) == 0
     assert calls == ["heartbeat", "recovery", "uvicorn"]

@@ -290,6 +290,7 @@ def resolve_serve_trading_environment(
 
     from sigforge.core.config.binance_env import (
         BinanceEnvironment,
+        DeprecatedTestnetError,
         EnvironmentValidationError,
         resolve_binance_environment,
     )
@@ -313,6 +314,11 @@ def resolve_serve_trading_environment(
                 f"serve-trading environment conflict: --env={env!r} vs "
                 f"--mode={mode!r} (must agree; use only one selector)"
             )
+    if resolved_env is BinanceEnvironment.TESTNET:
+        raise DeprecatedTestnetError(
+            "classic Binance Futures Testnet (testnet.binancefuture.com) is "
+            "retired and fail-closed; use --env demo as the test environment"
+        )
     return resolved_env
 
 
@@ -567,13 +573,15 @@ def register_parsers(sub: argparse._SubParsersAction) -> None:
     serve_trading.add_argument(
         "--mode",
         default=None,
-        help="legacy alias: live->mainnet, testnet->testnet (prefer --env)",
+        help="legacy alias: live->mainnet, testnet->DEPRECATED/fail-closed "
+        "(prefer --env demo|mainnet)",
     )
     serve_trading.add_argument(
         "--env",
         choices=["mainnet", "demo", "testnet"],
         default=None,
-        help="Binance environment (new first-class selector; required unless --mode given)",
+        help="Binance environment (testnet deprecated/fail-closed; "
+        "required unless --mode given)",
     )
     serve_trading.add_argument(
         "--confirm-live",

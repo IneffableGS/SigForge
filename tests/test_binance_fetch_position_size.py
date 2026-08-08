@@ -194,7 +194,7 @@ def test_native_recovery_exit_one_on_position_fetch_error(tmp_path, monkeypatch)
     code, report = run_native_recovery(
         config_dir=tmp_path,
         data_dir=tmp_path,
-        mode="testnet",
+        mode="demo",
         all_symbols=True,
     )
     assert code == 1

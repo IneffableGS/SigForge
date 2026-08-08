@@ -17,7 +17,7 @@ from sigforge.contracts.exit_codes import ExitCode
 
 def _args(**overrides) -> SimpleNamespace:
     base = dict(
-        env="testnet",
+        env="demo",
         mode=None,
         config_dir="config/soak_testnet",
         data_dir="data/exitcode_test",
@@ -83,6 +83,13 @@ def test_contract_values_stable() -> None:
 def test_env_resolution_failure_is_config_error() -> None:
     # neither --env nor --mode -> fail-closed CONFIG_ERROR
     assert cmd_serve_trading(_args(env=None, mode=None)) == int(
+        ExitCode.CONFIG_ERROR
+    )
+
+
+def test_env_testnet_is_config_error() -> None:
+    # S2: classic testnet is retired -> deprecation fail-closed CONFIG_ERROR.
+    assert cmd_serve_trading(_args(env="testnet")) == int(
         ExitCode.CONFIG_ERROR
     )
 

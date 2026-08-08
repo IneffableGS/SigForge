@@ -160,7 +160,7 @@ def _serve_args(tmp_path: Path) -> Namespace:
         host="127.0.0.1",
         port=8000,
         config_dir="config/soak_testnet",
-        env="testnet",
+        env="demo",
         mode=None,
         confirm_live=False,
         watch=False,
