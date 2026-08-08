@@ -4,7 +4,7 @@ $ErrorActionPreference = "Continue"
 $Root = (Resolve-Path (Join-Path $PSScriptRoot "..\..")).Path
 Set-Location $Root
 
-$logDir = Join-Path $Root "data\soak_testnet\ops\daily"
+$logDir = Join-Path $Root "data\soak_testnet_v2\ops\daily"
 New-Item -ItemType Directory -Force -Path $logDir | Out-Null
 $stamp = Get-Date -Format "yyyyMMdd-HHmmss"
 $day = Get-Date -Format "yyyy-MM-dd"

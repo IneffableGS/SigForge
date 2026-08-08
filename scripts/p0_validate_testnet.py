@@ -3,7 +3,7 @@
 
 Usage:
   python scripts/p0_validate_testnet.py --env demo
-  python scripts/p0_validate_testnet.py --env testnet
+  python scripts/p0_validate_testnet.py --env testnet  # DEPRECATED / fail-closed
   python scripts/p0_validate_testnet.py --env mainnet (read-only balance)
 
 Environment profile drives both credential source and endpoint; demo/testnet
@@ -25,8 +25,8 @@ def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument(
         "--env",
         choices=["mainnet", "demo", "testnet"],
-        default="testnet",
-        help="Binance environment (default testnet for legacy compat)",
+        default="demo",
+        help="Binance environment (default demo; testnet deprecated/fail-closed)",
     )
     return parser.parse_args(argv)
 

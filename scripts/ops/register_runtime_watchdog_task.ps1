@@ -1,6 +1,6 @@
 param(
     [string]$TaskName = "SigForge-Runtime-Watchdog",
-    [string]$DataDir = "data/soak_testnet",
+    [string]$DataDir = "data/soak_testnet_v2",
     [int]$IntervalMinutes = 1,
     [switch]$WhatIf,
     [switch]$Unregister,

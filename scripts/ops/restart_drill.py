@@ -98,12 +98,12 @@ ROOT = Path(r"{root_s}")
 sys.path.insert(0, str(ROOT))
 from sigforge.core.config.bootstrap import bootstrap_env
 bootstrap_env(env_file=ROOT / ".env")
-from sigforge.application.factory import build_testnet_app
+from sigforge.application.factory import build_demo_app
 from sigforge.application.trade_service import TradeService
 from sigforge.contracts.trading_context import TradingMode
 
 async def main():
-    app = build_testnet_app(config_dir=Path(r"{cfg_s}"), data_dir=Path(r"{data_s}"))
+    app = build_demo_app(config_dir=Path(r"{cfg_s}"), data_dir=Path(r"{data_s}"))
     pipe = app.pipeline
     pipe.fill_recovery.recover_open_orders()
     for sym in app.settings.symbols:

@@ -2,7 +2,7 @@ param(
     [string]$ConfigDir = "config/soak_testnet",
     [string]$DataDir = "data/soak_testnet",
     [string]$ServiceName = "SigForgeService",
-    [string]$Env = "testnet",
+    [string]$Env = "demo",
     [switch]$Start,
     [switch]$WhatIf
 )

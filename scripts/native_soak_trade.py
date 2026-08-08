@@ -6,15 +6,15 @@ for the 14-day soak: that profile still defaults to freqtrade + flags OFF.
 
 Day0 / Restart (Mandatory) — run recovery before first trade::
 
-    sig-forge admin native-recovery --config-dir config/soak_testnet --data-dir data/soak_testnet --all-symbols
+    sig-forge admin native-recovery --mode demo --config-dir config/soak_testnet --data-dir data/soak_testnet_v2 --all-symbols
 
 Then::
     python scripts/native_soak_trade.py BTC/USDT
     python scripts/native_soak_trade.py BTC/USDT --confirm
     python scripts/native_soak_trade.py BTC/USDT --dry-run
 
-This wraps TradeService on ``build_testnet_app(config_dir=config/soak_testnet,
-data_dir=data/soak_testnet)``. HITL still applies unless ``--confirm`` /
+This wraps TradeService on ``build_demo_app(config_dir=config/soak_testnet,
+data_dir=data/soak_testnet_v2)``. HITL still applies unless ``--confirm`` /
 auto_confirm_modes (soak profile keeps auto_confirm empty).
 """
 
@@ -27,7 +27,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 SOAK_CONFIG = ROOT / "config" / "soak_testnet"
-SOAK_DATA = ROOT / "data" / "soak_testnet"
+SOAK_DATA = ROOT / "data" / "soak_testnet_v2"
 
 
 def _parse_args() -> argparse.Namespace:
@@ -47,7 +47,7 @@ def _parse_args() -> argparse.Namespace:
         "--data-dir",
         type=Path,
         default=SOAK_DATA,
-        help="Soak data/ledger dir (default: data/soak_testnet)",
+        help="Soak data/ledger dir (default: data/soak_testnet_v2)",
     )
     return p.parse_args()
 
@@ -58,10 +58,10 @@ async def _main() -> int:
         print(f"FAIL: missing soak config {args.config_dir / 'sigforge.yaml'}", file=sys.stderr)
         return 2
 
-    from sigforge.application.factory import build_testnet_app
+    from sigforge.application.factory import build_demo_app
     from sigforge.application.trade_service import TradeService
 
-    app = build_testnet_app(config_dir=args.config_dir, data_dir=args.data_dir)
+    app = build_demo_app(config_dir=args.config_dir, data_dir=args.data_dir)
     pipe = app.pipeline
     assert pipe is not None
     print(
