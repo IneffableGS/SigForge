@@ -30,7 +30,7 @@
 ### Step 1 — Restart
 
 1. 停止当前 soak 交易进程（若有）
-2. **新建** `build_testnet_app` / 新进程（模拟真实重启）
+2. **新建** `build_demo_app` / 新进程（模拟真实重启；classic testnet 已退役/fail-closed）
 3. **不要先交易**；先确认 Fail-Closed：
    - `opens_blocked=true`
    - `recovery_state=init_required`

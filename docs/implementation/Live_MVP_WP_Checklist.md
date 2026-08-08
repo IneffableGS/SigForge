@@ -144,15 +144,15 @@ pytest \
 
 真实 testnet / live 下单必须用工厂按档位重建应用：
 
-- `build_testnet_app` / `build_live_app`
-- 或 CLI：`sigforge trade --testnet` / `sigforge trade --live`（及对应 `trade-confirm`）
+- `build_demo_app` / `build_live_app`
+- 或 CLI：`serve-trading --env demo` / `sigforge trade --live`（及对应 `trade-confirm`；`--testnet` 已退役）
 
 进程内 promote 后若仍挂着 FakeExchange，只能用于 Context / 门禁演练，**不能**当作已接上真实 venue。
 
 ### 升档前（promote）
 
 - [ ] 确认目标 mode：`paper` → `testnet` → `live`（显式确认）
-- [ ] 若需真实下单：用 `build_testnet_app` / `build_live_app`（或 `--testnet` / `--live`）重建，而非仅依赖 promote
+- [ ] 若需真实下单：用 `build_demo_app` / `build_live_app`（或 `serve-trading --env demo` / `--live`）重建，而非仅依赖 promote
 - [ ] API key / venue preflight 通过；`allow_real_order` 与 mode 一致
 - [ ] Risk limits / capital_limit 已按档位收紧
 - [ ] 可选：Position Sync 已跑且无 opens_blocked

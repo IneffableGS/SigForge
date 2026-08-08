@@ -2,7 +2,7 @@
 
 **Crypto Alpha OS** — 分析 + alpha 闭环 + Freqtrade live 执行；左脑时序预测、右脑叙事研究、多 Agent 合议决策。
 
-**Data policy (Option A):** `analyze` / `brief` / `forecast-walkforward` 始终使用 **mainnet** 行情；`trade --testnet` 仅影响下单执行。
+**Data policy (Option A):** `analyze` / `brief` / `forecast-walkforward` 始终使用 **mainnet** 行情；测试执行使用 **Binance Demo Trading**（`--env demo`），classic testnet 已退役（fail-closed）。
 
 > **Risk notice:** For research and education only. Live trading carries risk of loss.
 
@@ -12,7 +12,7 @@
 sig-forge serve                         # API/observation runtime（/health、/metrics、心跳、可选 alert watch、freqtrade fill-ingest）；不启动 trading loop，不自动下单
 sig-forge serve --no-watch              # 仅 Web runtime（不启动 alert watch）
 sig-forge serve-trading --env demo       # Trading runtime (DEMO profile, demo-fapi.binance.com, demo credentials)
-sig-forge serve-trading --env testnet    # Trading runtime (CLASSIC TESTNET profile, testnet.binancefuture.com, legacy)
+sig-forge serve-trading --env testnet    # DEPRECATED / FAIL-CLOSED（classic testnet 已退役；请用 --env demo）
 sig-forge serve-trading --env mainnet --confirm-live   # LIVE runtime (fapi.binance.com, mainnet credentials + live gate)
 sig-forge watch                         # 独立告警守护进程（30 分钟轮询）
 sig-forge watch --once --push           # 手动跑一轮并推送飞书
@@ -246,7 +246,7 @@ first-class selector (never guessed from an endpoint or a testnet flag):
 | --- | --- | --- | --- |
 | MAINNET / LIVE | `serve-trading --env mainnet --confirm-live` | `fapi.binance.com` | `BINANCE_MAINNET_API_KEY` / `BINANCE_MAINNET_API_SECRET` (legacy: `BINANCE_API_KEY` / `BINANCE_API_SECRET`) |
 | DEMO | `serve-trading --env demo` | `demo-fapi.binance.com` | `BINANCE_DEMO_API_KEY` / `BINANCE_DEMO_API_SECRET` |
-| CLASSIC TESTNET (LEGACY/DEPRECATED) | `serve-trading --env testnet` | `testnet.binancefuture.com` | `BINANCE_TESTNET_API_KEY` / `BINANCE_TESTNET_API_SECRET` |
+| CLASSIC TESTNET (RETIRED / FAIL-CLOSED) | `serve-trading --env testnet` → deprecation error (rc=3) | `testnet.binancefuture.com`（不再可达） | `BINANCE_TESTNET_API_KEY` / `BINANCE_TESTNET_API_SECRET`（无需配置） |
 
 Fail-closed rules:
 

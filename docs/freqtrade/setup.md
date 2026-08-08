@@ -51,7 +51,7 @@ data/
 
 ```powershell
 # testnet
-sig-forge admin freqtrade-start --testnet
+sig-forge admin freqtrade-start --testnet   # DEPRECATED：classic testnet 已退役（freqtrade 非主执行路径）
 
 # live
 sig-forge admin freqtrade-start --live

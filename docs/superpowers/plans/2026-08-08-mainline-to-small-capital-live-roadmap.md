@@ -33,7 +33,7 @@
 
 | ID | Blocker | Required action | Approval gate |
 |---|---|---|---|
-| P0-E1 | Binance classic testnet credentials invalid (`-2015`) | Fix key/IP whitelist/futures permission at Binance portal; then WP-08F-1 probe + testnet E2E. | Credentials — STOP for user. |
+| P0-E1 | Binance classic testnet credentials invalid (`-2015`) | **CLOSED 2026-08-08** (S1–S6 + restart window verified): classic testnet retired/fail-closed; Demo Trading is the sole test environment; `config/soak_demo` in use; testnet credentials no longer required for live promotion. | Closed by migration + rollout verification. |
 | P0-E2 | Reboot / S3 sleep-wake drill not executed | Admin session: NSSM reboot drill + sleep-wake drill with crash-verify evidence. | Irreversible/disruptive ops — STOP for user. |
 | P0-E3 | First real trade (≤200 USDT, HITL) | Execute `small_live` pre-live checklist §6: preflight --probe → dry-run → native-recovery → HITL first order. | Real money — STOP for user. |
 
@@ -61,7 +61,7 @@ P0-C1 + P0-C2 + P0-C3 (this milestone, TDD, branch codex/p0-small-live-isolation
   -> targeted + WP-08 + security + env/execution regression, ruff clean
   -> logical commits: (1) production hardening as-is, (2) phase13 in-flight
      windowless-subprocess work, (3) P0 closure
-  -> hand to user: testnet credentials fix (P0-E1) -> reboot/S3 drill (P0-E2)
+  -> P0-E1 closed (classic testnet retired) -> reboot/S3 drill (P0-E2)
      -> small_live pre-live checklist -> first live trade (P0-E3)
 P1-1/P1-2/P1-3 (after P0, with user decisions)
 P2-1..P2-4 (continuously, low risk)

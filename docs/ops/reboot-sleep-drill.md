@@ -25,7 +25,7 @@ BLOCKED BY ENVIRONMENT = 环境缺失（无 NSSM / 无管理员 / 不允许 rebo
 2. NSSM 已安装（`nssm version` 可用）。
 3. Task Scheduler watchdog 已真实注册（`register_runtime_watchdog_task.ps1`）。
 4. 允许执行 reboot 与 S3 sleep/wake。
-5. Binance Testnet 凭据：无效（-2015）时可验证“recovery 失败→BLOCKED”路径；
+5. Binance Demo 凭据：classic testnet 已退役（fail-closed）；可验证“recovery 失败→BLOCKED”路径；
    有效时验证“recovery 成功→READY”路径。两者均为合法验收，不绕过鉴权。
 
 ---

@@ -17,7 +17,7 @@
 | 3 | **Trade Count** | `oms_orders` 行数（`data/soak_testnet_v2/sigforge.db`） | 较昨日不异常回退；记录累计 | ☐ |
 | 4 | **Fill Count** | `execution_fills` 行数 | 与成功成交一致；记录累计 | ☐ |
 | 5 | **live_alpha Count** | `evaluation_entries WHERE kind='live_alpha'` | 仅 valid Native sample；记录累计 | ☐ |
-| 6 | **Runtime Health** | soak 进程 / 代理 / API 可达性 | Binance testnet 可查仓位；无持续超时风暴 | ☐ |
+| 6 | **Runtime Health** | soak 进程 / 代理 / API 可达性 | Binance Demo 可查仓位；无持续超时风暴 | ☐ |
 | 7 | **Emergency Status** | Context / audit / kill_switch | Emergency **CLEAR**；无未解释 HALTED | ☐ |
 | 8 | **Capital Limit Status** | thin limits / equity | 未突破 `capital_thin_limits`；无 bypass | ☐ |
 

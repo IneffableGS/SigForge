@@ -306,14 +306,14 @@ sig-forge news [SYMBOL] [--push] [--json]
 ### B1. `trade`
 
 ```bash
-sig-forge trade [SYMBOL] [--paper|--testnet|--live] [--confirm] [--dry-run] [--json] [--profile NAME]
+sig-forge trade [SYMBOL] [--paper|--testnet|--live] [--confirm] [--dry-run] [--json] [--profile NAME]   # --testnet: DEPRECATED/FAIL-CLOSED（classic testnet 已退役）
 ```
 
 | 参数 | 类型 | 必填 | 默认值 | 说明 |
 |------|------|------|--------|------|
 | `symbol` | str | 否 | `BTC/USDT` | |
 | `--paper` | flag | 否 | False | paper（默认模式） |
-| `--testnet` | flag | 否 | False | Binance testnet 执行 |
+| `--testnet` | flag | 否 | False | DEPRECATED/FAIL-CLOSED（classic testnet 已退役；测试环境用 `serve-trading --env demo`） |
 | `--live` | flag | 否 | False | mainnet 执行 |
 | `--confirm` | flag | 否 | False | 自动确认待审批 |
 | `--dry-run` | flag | 否 | False | 仅风控预检 |
@@ -326,7 +326,7 @@ sig-forge trade [SYMBOL] [--paper|--testnet|--live] [--confirm] [--dry-run] [--j
 **示例：**
 ```bash
 sig-forge trade BTC/USDT --dry-run --json
-sig-forge trade BTC/USDT --testnet --confirm
+sig-forge trade BTC/USDT --testnet --confirm   # DEPRECATED：classic testnet 已退役（fail-closed）
 ```
 
 ---
@@ -334,19 +334,19 @@ sig-forge trade BTC/USDT --testnet --confirm
 ### B2. `trade-confirm`
 
 ```bash
-sig-forge trade-confirm APPROVAL_ID [--testnet|--live] [--json]
+sig-forge trade-confirm APPROVAL_ID [--testnet|--live] [--json]   # --testnet DEPRECATED/FAIL-CLOSED
 ```
 
 | 参数 | 类型 | 必填 | 默认值 | 说明 |
 |------|------|------|--------|------|
 | `approval_id` | str | **是** | — | |
-| `--testnet` / `--live` | flag | 否 | False | 模式（默认 paper） |
+| `--testnet` / `--live` | flag | 否 | False | 模式（默认 paper；`--testnet` 已退役/fail-closed） |
 | `--json` | flag | 否 | False | |
 
 **功能：** 确认待审批交易。  
 **链：** `pipeline.confirm_and_execute`  
 **注意：** 成功路径**未**调用 `publish_outcome`（与 `trade` HITL 不同）  
-**示例：** `sig-forge trade-confirm <approval_id> --testnet`
+**示例：** `sig-forge trade-confirm <approval_id> --testnet`（DEPRECATED；demo 走 `serve-trading --env demo` 的 approval 流）
 
 ---
 
@@ -1002,13 +1002,13 @@ sig-forge admin offline-sizing-train [--apply] [--json]
 ### F15. `admin doctor`
 
 ```bash
-sig-forge admin doctor [SYMBOL] [--testnet] [--model-health] [--model-health-runtime] [--model-health-embedding] [--news-feeds] [--market-data] [--secrets] [--layer-health] [--json]
+sig-forge admin doctor [SYMBOL] [--env demo|mainnet] [--model-health] [--model-health-runtime] [--model-health-embedding] [--news-feeds] [--market-data] [--secrets] [--layer-health] [--json]
 ```
 
 | 参数 | 类型 | 必填 | 默认值 | 说明 |
 |------|------|------|--------|------|
 | `symbol` | str | 否 | `BTC/USDT` | |
-| `--testnet` | flag | 否 | True | argparse store_true+default True |
+| `--env` | choice | 否 | demo | connectivity 探测环境（testnet 已退役；默认 demo） |
 | `--model-health` | flag | 否 | False | L2 静态健康 |
 | `--model-health-runtime` | flag | 否 | False | 加载 Kronos/TimesFM（OOM 风险） |
 | `--model-health-embedding` | flag | 否 | False | embedding smoke |
@@ -1068,11 +1068,11 @@ sig-forge admin freqtrade-health
 ### F20. `admin freqtrade-start`
 
 ```bash
-sig-forge admin freqtrade-start [--testnet|--live]
+sig-forge admin freqtrade-start [--testnet|--live]   # freqtrade 非主执行路径；--testnet 已退役
 ```
 
 **打印** freqtrade trade 启动命令（本身不启进程——以 `cmd_freqtrade_start` / `format_freqtrade_start_command` 为准）。  
-**示例：** `sig-forge admin freqtrade-start --testnet`
+**示例：** `sig-forge admin freqtrade-start --testnet`（DEPRECATED；demo 用 native `serve-trading --env demo`）
 
 ---
 
@@ -1410,7 +1410,7 @@ sf
 
 1. **CLI 模块互相跳转**：`admin.dispatch_admin` 直接调用 `forecast_cli.cmd_*`；forecast.dispatch 又承载 admin legacy。
 2. **分析栈写死 paper**：`analysis_app()` 固定 `build_app("paper", with_execution=False)`，多个 `--paper` 旗标无效。
-3. **positions 硬编码 paper**：无法用 `--testnet/--live` 查其它模式仓位。
+3. **positions 硬编码 paper**：无法用 `--live` 查其它模式仓位（`--testnet` 已退役）。
 4. **Windows 运维逻辑**（cron/start/stop）与 Python CLI 分裂（ps1）。
 
 ### 4.6 可合并模块建议

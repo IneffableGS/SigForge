@@ -5,6 +5,10 @@
 > **HEAD:** `95fe1c4`（WP-08D）
 > **Verdict:** READY WITH CONDITIONS（代码层）→ **IMPLEMENTATION BLOCKED BY ENVIRONMENT**
 > （Binance Testnet `-2015`，2026-08-07 实测复现）。
+>
+> **Outcome（2026-08-08, Retire Classic Testnet Migration S1–S6）：** classic
+> testnet 已正式退役（fail-closed）；WP-08F 的真实环境验证改为 **Binance Demo
+> Trading**（F-5 14 天 demo soak 已运行）。本文档保留为历史审计证据。
 
 ---
 

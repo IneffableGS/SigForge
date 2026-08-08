@@ -62,7 +62,8 @@ Recovery 报告（PASS）：`data/soak_testnet/ops/recovery-report-20260722T0903
 
 **解除阻塞需人工（Testnet UI）：**
 
-登录 [Binance Futures Testnet](https://testnet.binancefuture.com/) → Wallet → 将 **0.01 BTC** 跨钱包余额 Convert/Transfer 为 USDT（或转出），使 `fetch_position_size("BTC/USDT")==0`。
+登录 [Binance Demo Trading](https://demo.binance.com/en/my/settings/api-management) → Demo Wallet → 将 **0.01 BTC** 跨钱包余额 Convert/Transfer 为 USDT（或转出），使 `fetch_position_size("BTC/USDT")==0`。
+（classic testnet 已退役/fail-closed。）
 
 ### 0.2 Runtime Dependency Checklist（Day0）
 
@@ -97,13 +98,13 @@ Recovery 报告（PASS）：`data/soak_testnet/ops/recovery-report-20260722T0903
 ### 加载方式
 
 ```text
-build_testnet_app(
+build_demo_app(
   config_dir="config/soak_testnet",
   data_dir="data/soak_testnet",
 )
 ```
 
-CLI `sig-forge trade --testnet` **默认仍读** `config/`（无 `--config-dir`），因此 Soak **不得**只靠裸 `--testnet` + 默认 yaml。
+CLI `sig-forge trade --testnet` 已退役（fail-closed）；Soak 使用 `serve-trading --env demo` / `scripts/native_soak_trade.py`（demo）。
 
 运营入口脚本：`scripts/native_soak_trade.py`（见 §2）。
 
@@ -115,7 +116,7 @@ CLI `sig-forge trade --testnet` **默认仍读** `config/`（无 `--config-dir`�
 
 | 入口 | 结果 |
 |------|------|
-| `build_testnet_app(...)` | mode=testnet，`_force_native_backend` → native，`BinanceExchange`，`signal_bridge=null` |
+| `build_demo_app(...)` | mode=testnet（内部标签），`_force_native_backend` → native，`BinanceExchange`（demo endpoint），`signal_bridge=null` |
 | `scripts/native_soak_trade.py` | 固定 `config/soak_testnet` + `data/soak_testnet` |
 | `sig-forge admin native-recovery` | Explicit recover + sync + ops JSON report |
 
@@ -123,7 +124,7 @@ CLI `sig-forge trade --testnet` **默认仍读** `config/`（无 `--config-dir`�
 
 | 风险 | 触发 | 运营解决 |
 |------|------|----------|
-| 误入 paper | 漏写 `--testnet`；或 `sf serve` | Soak 禁 `serve`/`sf start`；只用 soak 脚本 |
+| 误入 paper | 漏传 `--env demo`；或 `sf serve` | Soak 禁 `serve`/`sf start`；只用 soak 脚本（demo） |
 | 进入 SignalBridge | 默认 yaml `backend: freqtrade` | Soak 配置强制 `backend: native` |
 | 绕过 OMS lifecycle | flags OFF | Soak 配置强制 lifecycle + alpha projection |
 | Restart 未 recovery 即交易 | 进程重启后忘记 sync | **Fail-Closed：** `opens_blocked=true` 直至 `native-recovery` PASS |
@@ -135,7 +136,7 @@ CLI `sig-forge trade --testnet` **默认仍读** `config/`（无 `--config-dir`�
 
 ## 3. PositionSync / FillRecovery（OV-03C 已验证）
 
-### 接线状态（`build_testnet_app` + `recovery_v0=true`）
+### 接线状态（`build_demo_app` + `recovery_v0=true`）
 
 | 组件 | 注入？ | 证据 |
 |------|--------|------|

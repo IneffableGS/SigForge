@@ -53,7 +53,7 @@ powershell -ExecutionPolicy Bypass -File scripts/p0_daily_check.ps1
 
 | # | 动作 | 何时 | 命令 |
 |---|------|------|------|
-| C1 | 手动 trade | L4 出 intent 且 layer_health 通过 | `sig-forge trade ETH/USDT --testnet --confirm` |
+| C1 | 手动 trade | L4 出 intent 且 layer_health 通过 | demo 环境：`python scripts/native_soak_trade.py ETH/USDT --confirm`（classic testnet 已退役） |
 | C2 | Watch 扫描 | serve 已开、`alerts.run_on_serve` | 自动；或 `sig-forge watch --once` |
 | C3 | 清 stale cache | L1 质量分 <80 且 cache stale | 删 `data/sigforge_market_cache.db` 后 **只跑 1 次** trade |
 

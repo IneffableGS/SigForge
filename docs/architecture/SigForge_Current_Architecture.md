@@ -281,7 +281,7 @@ CLI cmd_trade
 行情策略（README / ADR-0006）：
 
 - `analyze` / 研究类命令使用 **mainnet** 市场真相
-- `trade --testnet` / live **只改变执行路径**，不把分析行情切到假市场（Option A）
+- `--env demo`（测试执行）/ `--live` **只改变执行路径**，不把分析行情切到假市场（Option A；classic testnet 已退役/fail-closed）
 
 ### 5.3 Workflow 旁路（已编码）
 

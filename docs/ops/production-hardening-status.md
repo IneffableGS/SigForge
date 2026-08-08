@@ -24,7 +24,9 @@
 ```text
 NSSM real install / start / stop / restart / reboot drill   BLOCKED (no nssm)
 S3 sleep/wake real drill                                    BLOCKED (no permission)
-Binance classic testnet credentials                         BLOCKED (-2015)
+Binance classic testnet (testnet.binancefuture.com)          RETIRED (S1-S6 migration); fail-closed
+                                                             -> P0-E1 CLOSED 2026-08-08（restart window verified;
+                                                                config/soak_demo + data/soak_testnet_v2; observation approved）
 Feishu production-side E2E (AES body optional)              NOT VERIFIED
 Live trading (small_live first trade)                       NOT VERIFIED
 ```

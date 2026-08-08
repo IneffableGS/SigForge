@@ -1,4 +1,4 @@
-﻿# Native Shadow / Testnet / Small-Capital Live — Runbook
+﻿# Native Shadow / Demo / Small-Capital Live — Runbook
 
 **唯一升档手册（Single Promotion Runbook）.** 覆盖 Native Dry Run → Testnet soak → ≤200 USDT Live 的完整阶段化升档流程。
 
@@ -17,9 +17,9 @@ Human HITL（testnet/live 开仓类）为**运营强制**，非自动化 Golden�
 
 | Stage | 语义 | 进入方式 | Exchange | allow_real_order | 成交写升档 |
 |-------|------|----------|----------|------------------|-----------|
-| 0 | 本机 Dry Run（Shadow） | `build_dry_run_app` / `--shadow-dry-run` | Binance testnet 配置可注入但 submit 关闭 | **false（构造强制）** | 否 |
-| 1 | 本机短 Testnet | `build_testnet_app` / `--testnet` | Binance Testnet | true | valid 样本 |
-| 2 | VPS soak（≥14d） | `build_testnet_app` on VPS | Binance Testnet | true | valid 样本 |
+| 0 | 本机 Dry Run（Shadow） | `build_dry_run_app` / `--shadow-dry-run` | Binance Demo 配置可注入但 submit 关闭 | **false（构造强制）** | 否 |
+| 1 | 本机短 Demo | `build_demo_app` / `serve-trading --env demo` | Binance Demo Trading | true | valid 样本 |
+| 2 | VPS soak（≥14d） | `build_demo_app` on VPS | Binance Demo Trading | true | valid 样本 |
 | 3 | Live ≤200 USDT | `build_live_app` / `--live` | Binance Mainnet | true | 运营观察 |
 
 **Shadow = Native Dry Run**（`mode=dry_run`, `allow_real_order=false`），**不是** Freqtrade。
@@ -31,7 +31,7 @@ Dry Run / paper **不写** `live_alpha`。
 
 真实 testnet / live 下单**必须**用工厂按档位**重建应用**：
 
-- Stage 1/2: `build_testnet_app`（或 CLI `--testnet`）
+- Stage 1/2: `build_demo_app`（或 CLI `serve-trading --env demo`；classic testnet 已退役）
 - Stage 3: `build_live_app`（或 CLI `--live`）
 
 进程内 promote 后若仍挂 FakeExchange，只能用于 Context / 门禁演练，**不能**当作已接上真实 venue。
@@ -104,7 +104,7 @@ CLI: `sig-forge admin ops-gate --phase 1|2|all`。
 | Dry Run ≥3 天（目标 3–7）无致命故障 | 硬 |
 | HITL / Approval / Kill / stale 演练清单 | 硬 |
 | Adapter 禁真单可测 | 硬 |
-| 使用 `build_testnet_app` 重建 | 硬 |
+| 使用 `build_demo_app` 重建 | 硬 |
 | 样本 / 14d / gap / decay / excess | 参考 |
 | FT health | 跳过（`require_ft_health=false`） |
 
@@ -154,7 +154,7 @@ Live 升档档文档默认值（`CapitalThinLimitsSettings`）：
 - [ ] Dry Run ≥3d 无致命故障
 - [ ] Adapter 禁真单可测通过（submit 在 `allow_real_order=false` 失败关闭）
 - [ ] HITL / Kill / stale 演练清单通过
-- [ ] 用 `build_testnet_app` 重建（非仅 promote）
+- [ ] 用 `build_demo_app` 重建（非仅 promote）
 
 ### 5.2 Phase 2 通过（Testnet → Live ≤200）
 

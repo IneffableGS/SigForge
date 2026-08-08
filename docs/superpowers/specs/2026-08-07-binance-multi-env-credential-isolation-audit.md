@@ -158,6 +158,10 @@ Demo Trading。建议：
   兼容 profile（可运行但不再作为默认），并在文档标注 deprecated。
 - 不擅自删除任何 endpoint 支持；删除/弃用需单独设计批准。
 
+**Outcome（2026-08-08, Retire Classic Testnet Migration S1–S6）：** Classic Testnet 已按本审计 §7.3 方向正式退役——profile 保留为
+`DEPRECATED + FAIL-CLOSED`（无任何 credential fallback，`environment=None` 在 exchange factory 层 fail-closed），
+`BINANCE_TESTNET_*` 不再被消费，Demo Trading（`demo-fapi.binance.com`）成为唯一正式测试环境。历史证据保留不变。
+
 ## 8. Design Options
 
 ### Option A — Explicit BINANCE_ENV + per-environment env var names

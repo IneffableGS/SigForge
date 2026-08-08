@@ -52,7 +52,7 @@ Human HITL（testnet/live 开仓类）为**运营要求**，非自动化 Golden�
 见 `docs/ops/native-shadow-testnet-live-runbook.md` §5（全文）。摘要：
 
 - [ ] Emergency CLEAR + `promotion_locked=False`（人工确认放开）
-- [ ] Phase 1 go（Dry Run ≥3d、adapter 禁真单可测、HITL/Kill/stale 演练、`build_testnet_app` 重建）
+- [ ] Phase 1 go（Dry Run ≥3d、adapter 禁真单可测、HITL/Kill/stale 演练、`build_demo_app` 重建）
 - [ ] Phase 2 go（soak ≥14d、valid_samples ≥50、Capital Thin Limits 已配、`build_live_app` 重建、独立 live Key + IP 白名单）
 - [ ] Position Sync（Promotion Mandatory，无 opens_blocked）
 - [ ] MVP flags 仅开本档所需，其余 OFF 可回滚

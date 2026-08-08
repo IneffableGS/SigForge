@@ -11,7 +11,8 @@
 
 ## 1. 当前唯一目标
 
-证明 **Native OMS + Recovery + RiskGuard + Binance Testnet** 能连续稳定运行 **14 天**。
+证明 **Native OMS + Recovery + RiskGuard + Binance Demo Trading** 能连续稳定运行 **14 天**。
+（classic testnet 已退役/fail-closed；本 soak 的 v2 线为 demo。）
 
 本阶段验证的是 **Operational Stability**，不是架构设计或功能开发。
 
