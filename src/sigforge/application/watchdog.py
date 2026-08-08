@@ -55,6 +55,10 @@ SEVERITY_BY_TYPE = {
     "service_blocked": "SEV1",
     "service_degraded": "SEV2",
     "service_recovered": "SEV3",
+    "truth_unverified": "SEV1",
+    "truth_state_drift": "SEV1",
+    "opens_blocked": "SEV1",
+    "truth_sev1": "SEV1",
 }
 
 # Store state machine.
@@ -306,6 +310,11 @@ class WatchdogAlertManager:
 
         if observation.status == HEALTHY:
             for fingerprint, entry in list(state.items()):
+                if ":" not in fingerprint:
+                    continue
+                _, failure_type = fingerprint.rsplit(":", 1)
+                if failure_type not in FAILURE_TYPES.values():
+                    continue  # truth-drift keys are managed by transition_truth
                 if entry.get("state") in {STATE_ALERTING, STATE_DEGRADED}:
                     alerts.append(
                         self._recovery_alert(observation, fingerprint, now_ts)
@@ -363,6 +372,98 @@ class WatchdogAlertManager:
         self._store.save(state)
         return alerts
 
+    def transition_truth(
+        self,
+        observation: ServiceObservation,
+        truth: dict | None,
+    ) -> list[WatchdogAlert]:
+        """Truth-drift alerts (P1-2): truth_verified / recovery_state /
+        opens_blocked / sev1. Same dedup+recovery semantics as observation
+        alerts; read-only, never touches trading state."""
+
+        state = self._store.load()
+        alerts: list[WatchdogAlert] = []
+        now_ts = self._now()
+        instance = observation.service_instance_id or "unknown"
+
+        active = {
+            failure_type: reason
+            for failure_type, reason in truth_drift_conditions(truth)
+        }
+
+        # Recover truth keys that are no longer active.
+        for fingerprint, entry in list(state.items()):
+            if ":" not in fingerprint:
+                continue
+            _, failure_type = fingerprint.rsplit(":", 1)
+            if failure_type not in {
+                "truth_unverified",
+                "truth_state_drift",
+                "opens_blocked",
+                "truth_sev1",
+            }:
+                continue
+            if failure_type in active:
+                continue
+            if entry.get("state") in {STATE_ALERTING, STATE_DEGRADED}:
+                alerts.append(
+                    self._recovery_alert(observation, fingerprint, now_ts)
+                )
+                entry["state"] = STATE_RECOVERED
+                entry["last_recovered_at"] = _now_iso()
+            elif entry.get("state") == STATE_RECOVERED and failure_type in {
+                "truth_unverified",
+                "truth_state_drift",
+                "opens_blocked",
+                "truth_sev1",
+            }:
+                # keep RECOVERED markers once set
+                pass
+
+        # Raise / dedupe active truth conditions.
+        for failure_type, reason in active.items():
+            fingerprint = f"{instance}:{failure_type}"
+            entry = state.get(fingerprint) or {}
+            entry_state = entry.get("state", STATE_NORMAL)
+            should_emit = entry_state in {STATE_NORMAL, STATE_RECOVERED}
+            if not should_emit and entry.get("last_alert_at"):
+                try:
+                    last = datetime.fromisoformat(entry["last_alert_at"]).timestamp()
+                except (ValueError, TypeError):
+                    last = 0.0
+                should_emit = (now_ts - last) >= self._cooldown_sec
+            if should_emit:
+                alerts.append(
+                    WatchdogAlert(
+                        severity=SEVERITY_BY_TYPE[failure_type],
+                        alert_type=failure_type,
+                        fingerprint=fingerprint,
+                        status="raised",
+                        detected_at=_now_iso(),
+                        service_instance_id=observation.service_instance_id,
+                        pid=observation.pid,
+                        last_heartbeat=observation.last_heartbeat_at,
+                        reason=reason,
+                    )
+                )
+                entry.update(
+                    {
+                        "state": STATE_ALERTING,
+                        "first_alert_at": entry.get("first_alert_at") or _now_iso(),
+                        "last_alert_at": _now_iso(),
+                        "alert_count": int(entry.get("alert_count", 0)) + 1,
+                        "last_reason": reason,
+                        "last_alert_type": failure_type,
+                    }
+                )
+            else:
+                entry.setdefault("state", STATE_ALERTING)
+                entry["last_reason"] = reason
+            state[fingerprint] = entry
+
+        self._store.save(state)
+        return alerts
+
     def _recovery_alert(
         self,
         observation: ServiceObservation,
@@ -385,6 +486,46 @@ class WatchdogAlertManager:
 
 def format_watchdog_alert(alert: WatchdogAlert) -> str:
     return alert.to_text()
+
+
+def truth_drift_conditions(truth: dict | None) -> list[tuple[str, str]]:
+    """Active truth-drift conditions (P1-2). Empty dict/None -> no drift."""
+
+    if not truth:
+        return []
+    conditions: list[tuple[str, str]] = []
+    if truth.get("truth_verified") is not True:
+        conditions.append(("truth_unverified", "truth_verified != true"))
+    recovery = str(truth.get("recovery_state") or "unknown")
+    if recovery != "synced":
+        conditions.append(("truth_state_drift", f"recovery_state={recovery}"))
+    if truth.get("opens_blocked") is True:
+        conditions.append(("opens_blocked", "opens_blocked=true"))
+    sev1 = int(truth.get("sev1_count") or 0)
+    if sev1 > 0:
+        conditions.append(("truth_sev1", f"sev1_count={sev1}"))
+    return conditions
+
+
+def load_truth_state(data_dir: str | Path) -> dict | None:
+    """Read-only execution-truth snapshot from the runtime data dir."""
+
+    import sqlite3
+
+    db = Path(data_dir) / "sigforge.db"
+    if not db.exists():
+        return None
+    try:
+        con = sqlite3.connect(f"file:{db}?mode=ro", uri=True, timeout=5.0)
+        try:
+            row = con.execute(
+                "SELECT value FROM app_state WHERE key='execution_truth_state'"
+            ).fetchone()
+            return json.loads(row[0]) if row else None
+        finally:
+            con.close()
+    except Exception:  # noqa: BLE001 - observability read must never raise
+        return None
 
 
 def emit_watchdog_alert(
@@ -444,6 +585,7 @@ def run_watchdog_once(
     probe: ProcessProbe = probe_process_alive,
     notifier: Callable[[str], dict] | None = None,
     dry_run: bool = False,
+    data_dir: str | Path | None = None,
 ) -> WatchdogRunResult:
     """One watchdog check: observe -> dedupe -> alert (never execute)."""
 
@@ -458,6 +600,9 @@ def run_watchdog_once(
         cooldown_sec=cooldown_sec,
     )
     alerts = manager.transition(observation)
+    if data_dir is not None and observation.status not in {DEAD, MISSING, MALFORMED}:
+        truth = load_truth_state(data_dir)
+        alerts = alerts + manager.transition_truth(observation, truth)
     results = [
         emit_watchdog_alert(alert, notifier=notifier, dry_run=dry_run)
         for alert in alerts

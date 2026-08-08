@@ -139,6 +139,21 @@ def register_admin_parsers(parent, *, legacy: bool = False) -> None:
         ledger_reconcile.add_argument("--symbol", default=None)
         ledger_reconcile.add_argument("--json", action="store_true")
 
+    fill_correction = _add(
+        "fill-correction",
+        help=f"{prefix}Audited fill correction (VOID) - immutable fill, "
+        "correction + reconciliation only",
+    )
+    if fill_correction is not None:
+        fill_correction.add_argument("--config-dir", default="config/soak_testnet")
+        fill_correction.add_argument("--data-dir", default="data/soak_testnet_v2")
+        fill_correction.add_argument("--fill-id", required=True)
+        fill_correction.add_argument("--reason", required=True)
+        fill_correction.add_argument("--source", required=True)
+        fill_correction.add_argument("--evidence", default="")
+        fill_correction.add_argument("--type", choices=["VOID"], default="VOID")
+        fill_correction.add_argument("--json", action="store_true")
+
     ops_tick = _add("ops-health-tick", help=f"{prefix}Run one ops-reliability health tick (Phase 4)")
     if ops_tick is not None:
         ops_tick.add_argument("--data-dir", default="data")
@@ -279,6 +294,22 @@ def register_admin_parsers(parent, *, legacy: bool = False) -> None:
     live_pf = _add("live-preflight", help=f"{prefix}实盘可信前置检查（L2 模型 / ML artifact / 门禁）")
     live_pf.add_argument("symbol", default="BTC/USDT", nargs="?")
     live_pf.add_argument("--profile", default="live_credible")
+    live_pf.add_argument(
+        "--config-dir",
+        default=None,
+        help="Production Hardening: run the environment/profile preflight gate "
+        "against this config dir (e.g. config/small_live)",
+    )
+    live_pf.add_argument(
+        "--data-dir",
+        default=None,
+        help="Data dir for the production preflight gate (default: data/small_live)",
+    )
+    live_pf.add_argument(
+        "--probe",
+        action="store_true",
+        help="read-only fetch_balance probe against the mainnet venue",
+    )
     live_pf.add_argument("--json", action="store_true")
 
     live_gate = _add("live-gate", help=f"{prefix}Phase 6 Gate 证据包聚合（Go/No-Go 报告）")
@@ -368,6 +399,10 @@ def dispatch_admin(args) -> int:
         from sigforge.cli.admin_ledger_reconcile import cmd_ledger_reconcile
 
         return cmd_ledger_reconcile(args)
+    if cmd == "fill-correction":
+        from sigforge.cli.admin_fill_correction import cmd_fill_correction
+
+        return cmd_fill_correction(args)
     if cmd == "ops-health-tick":
         from sigforge.cli.admin_ops import cmd_ops_health_tick
 
@@ -438,11 +473,50 @@ def cmd_live_preflight(args) -> int:
 
     app = build_app("paper", with_execution=False)
     report = run_live_preflight(app, args.symbol, profile=args.profile)
+
+    prod_result = None
+    if args.config_dir or args.data_dir:
+        from sigforge.application.live_preflight import (
+            render_preflight,
+            run_live_preflight as run_prod_preflight,
+        )
+
+        probe_exchange = None
+        if args.probe:
+            from sigforge.core.config.binance_env import BinanceEnvironment
+
+            try:
+                live_app = build_app(
+                    "live",
+                    config_dir=args.config_dir or "config/small_live",
+                    data_dir=args.data_dir or "data/small_live",
+                    with_execution=True,
+                    environment=BinanceEnvironment.MAINNET,
+                    confirm_live=True,
+                )
+            except Exception as exc:  # noqa: BLE001 - probe must fail cleanly
+                print(f"FAIL: live-preflight --probe could not build live app: {exc}")
+                return 1
+            probe_exchange = (
+                live_app.pipeline.exchange if live_app.pipeline is not None else None
+            )
+            if probe_exchange is None:
+                print("FAIL: live-preflight --probe requires an execution pipeline")
+                return 1
+        prod_result = run_prod_preflight(
+            config_dir=args.config_dir or "config/small_live",
+            data_dir=args.data_dir or "data/small_live",
+            probe_exchange=probe_exchange,
+        )
+
     if args.json:
         payload = {
             "symbol": report.symbol,
             "profile": report.profile,
             "ok": report.ok,
+            "production_gate": (
+                prod_result.to_dict() if prod_result is not None else None
+            ),
             "checks": [
                 {"name": c.name, "ok": c.ok, "message": c.message, "hint": c.hint}
                 for c in report.checks
@@ -451,7 +525,15 @@ def cmd_live_preflight(args) -> int:
         print(json.dumps(payload, ensure_ascii=False, indent=2))
     else:
         print("\n".join(report.lines()))
-    return 0 if report.ok else 1
+        if prod_result is not None:
+            print("\n".join(render_preflight(prod_result)))
+        else:
+            print(
+                "NOTE: production gate skipped; pass --config-dir/--data-dir "
+                "to run the environment/profile preflight gate"
+            )
+    ok = report.ok and (prod_result is None or prod_result.passed)
+    return 0 if ok else 1
 
 
 def cmd_live_gate(args) -> int:

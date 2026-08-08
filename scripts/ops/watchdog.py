@@ -35,6 +35,12 @@ def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--degraded", type=float, default=45.0)
     parser.add_argument("--stale", type=float, default=120.0)
     parser.add_argument("--cooldown", type=float, default=3600.0)
+    parser.add_argument(
+        "--data-dir",
+        default=None,
+        help="Runtime data dir to read execution-truth drift (read-only; "
+        "e.g. data/soak_testnet_v2)",
+    )
     parser.add_argument("--interval", type=int, default=60)
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--once", action="store_true", default=False)
@@ -82,6 +88,7 @@ def main(argv: list[str] | None = None) -> int:
             cooldown_sec=args.cooldown,
             notifier=notifier,
             dry_run=args.dry_run,
+            data_dir=args.data_dir,
         )
         summary = {
             "ts": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),

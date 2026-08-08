@@ -141,6 +141,8 @@ def create_app(
         watch_task: asyncio.Task | None = None
         fill_task: asyncio.Task | None = None
         heartbeat_task: asyncio.Task | None = None
+        ledger_task: asyncio.Task | None = None
+        heal_task: asyncio.Task | None = None
         alerts = sf.settings.alerts if sf.settings else None
         if watch_loop and alerts and alerts.enabled and alerts.run_on_serve:
             from sigforge.application.alerts.watch_service import run_alert_watch_loop
@@ -192,8 +194,38 @@ def create_app(
 
             heartbeat_task = asyncio.create_task(_heartbeat_loop())
             logger.info("serve: heartbeat enabled -> %s", heartbeat_path)
+        from sigforge.application.trading_runtime import (
+            run_periodic_ledger_reconciliation,
+            should_run_ledger_reconciliation,
+        )
+
+        if should_run_ledger_reconciliation(sf):
+            interval = max(
+                10,
+                int(sf.settings.execution.ledger_reconcile_interval_sec),
+            )
+            ledger_task = asyncio.create_task(
+                run_periodic_ledger_reconciliation(sf, interval_sec=interval)
+            )
+            logger.info(
+                "serve-trading: periodic ledger reconciliation enabled (every %ss)",
+                interval,
+            )
+        from sigforge.application.trading_runtime import (
+            run_periodic_truth_healing,
+            should_run_truth_healing,
+        )
+
+        if should_run_truth_healing(sf):
+            heal_task = asyncio.create_task(run_periodic_truth_healing(sf))
+            logger.info(
+                "serve-trading: truth healing enabled "
+                "(every %ss, max %s/hour)",
+                300,
+                3,
+            )
         yield
-        for task in (watch_task, fill_task, heartbeat_task):
+        for task in (watch_task, fill_task, heartbeat_task, ledger_task, heal_task):
             if task is not None:
                 task.cancel()
                 with suppress(asyncio.CancelledError):
@@ -242,6 +274,7 @@ def create_app(
                 "git_revision": payload.git_revision,
                 "started_at": payload.started_at,
             }
+            base["runtime"]["environment"] = payload.binance_environment
             from sigforge.application.trading_runtime import (
                 evaluate_trading_runtime_state,
             )
@@ -258,6 +291,12 @@ def create_app(
                 "truth_status": payload.truth_status,
             }
             base["approval"] = {"pending_count": payload.pending_approval_count}
+            base["binance"] = {
+                "environment": payload.binance_environment,
+                "endpoint": payload.binance_endpoint,
+                "credential_source": payload.credential_source,
+                "credential_fingerprint": payload.credential_fingerprint,
+            }
             if repo is not None:
                 truth = repo.load_execution_truth_state()
                 if truth is not None:
@@ -286,8 +325,13 @@ def create_app(
 
     @app.get("/metrics")
     async def metrics() -> Response:
-        body = app.state.sf.metrics.render()
-        return PlainTextResponse(body.decode("utf-8"), media_type="text/plain; version=0.0.4")
+        from sigforge.api.metrics import render_metrics_prometheus
+
+        body = render_metrics_prometheus(app.state.sf)
+        return PlainTextResponse(
+            body.decode("utf-8"),
+            media_type="text/plain; version=0.0.4",
+        )
 
     @app.post("/analyze")
     async def analyze(body: AnalyzeRequest) -> Any:
