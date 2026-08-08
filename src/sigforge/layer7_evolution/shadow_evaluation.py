@@ -25,9 +25,14 @@ class ShadowEvaluationPipeline:
         self,
         ledger: Any,
         config: AlphaEvaluationConfig | None = None,
+        *,
+        source_kinds: tuple[str, ...] | list[str] | None = None,
     ) -> None:
         self._ledger = ledger
         self._config = config or AlphaEvaluationConfig()
+        # Default keeps legacy behavior: shadow_alpha only. Production may
+        # explicitly add paper_alpha / ft_shadow_alpha as data sources.
+        self._source_kinds = tuple(source_kinds or ("shadow_alpha",))
 
     def snapshot(
         self,
@@ -61,7 +66,9 @@ class ShadowEvaluationPipeline:
     ) -> tuple[AlphaScoreSet, int]:
         now = now or datetime.now(timezone.utc)
         try:
-            records = self._ledger.by_kind("shadow_alpha") or []
+            records: list[dict] = []
+            for kind in self._source_kinds:
+                records.extend(self._ledger.by_kind(kind) or [])
         except Exception:  # noqa: BLE001 - pipeline must never raise on read
             records = []
         window_start = now - timedelta(days=self._config.window_days)

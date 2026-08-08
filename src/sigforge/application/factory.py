@@ -163,6 +163,7 @@ class SigForgeApp:
     alpha_gate: AlphaGate | None = None
     alpha_decision_service: AlphaDecisionService | None = None
     bandit_recorder: Any | None = None
+    alpha_feedback_loop: Any | None = None
     data_market_mode: str = "mainnet"
     data_dir: Path = Path("data")
     command_bus: InProcessCommandBus | None = None
@@ -232,6 +233,24 @@ def _build_bandit_recorder(
         scorecard=scorecard,
         reward_config=RewardConfig(),
     )
+
+
+def _build_alpha_feedback_loop(
+    evaluation_ledger: EvaluationLedger | None,
+    bandit_recorder: Any | None,
+):
+    """Build the explicitly-invoked observation feedback loop (never auto-runs)."""
+
+    if evaluation_ledger is None:
+        return None
+    from sigforge.layer7_evolution.alpha_feedback_loop import (
+        AlphaFeedbackLoop,
+    )
+
+    scorecard = (
+        bandit_recorder.scorecard if bandit_recorder is not None else None
+    )
+    return AlphaFeedbackLoop(evaluation_ledger, scorecard=scorecard)
 
 
 def _force_native_backend(settings: SigForgeSettings) -> SigForgeSettings:
@@ -521,6 +540,7 @@ def build_dry_run_app(
         intent_handler.register(bus)
     _apply_forecast_weights(forecast_engine, forecast_store)
 
+    bandit_recorder = _build_bandit_recorder(settings, evaluation_ledger)
     app = SigForgeApp(
         bus=bus,
         hub=hub,
@@ -544,7 +564,10 @@ def build_dry_run_app(
         decision_ledger=decision_ledger,
         alpha_gate=_build_alpha_gate(settings, signal_store),
         alpha_decision_service=AlphaDecisionService(ledger=decision_ledger),
-        bandit_recorder=_build_bandit_recorder(settings, evaluation_ledger),
+        bandit_recorder=bandit_recorder,
+        alpha_feedback_loop=_build_alpha_feedback_loop(
+            evaluation_ledger, bandit_recorder
+        ),
         data_market_mode=settings.data_market_mode,
         data_dir=data_dir,
         command_bus=_maybe_command_bus(settings, bus),
@@ -658,6 +681,7 @@ def build_testnet_app(
         intent_handler.register(bus)
     _apply_forecast_weights(forecast_engine, forecast_store)
 
+    bandit_recorder = _build_bandit_recorder(settings, evaluation_ledger)
     app = SigForgeApp(
         bus=bus,
         hub=hub,
@@ -681,7 +705,10 @@ def build_testnet_app(
         decision_ledger=decision_ledger,
         alpha_gate=_build_alpha_gate(settings, signal_store),
         alpha_decision_service=AlphaDecisionService(ledger=decision_ledger),
-        bandit_recorder=_build_bandit_recorder(settings, evaluation_ledger),
+        bandit_recorder=bandit_recorder,
+        alpha_feedback_loop=_build_alpha_feedback_loop(
+            evaluation_ledger, bandit_recorder
+        ),
         data_market_mode=settings.data_market_mode,
         data_dir=data_dir,
         command_bus=_maybe_command_bus(settings, bus),
@@ -802,6 +829,7 @@ def build_live_app(
         intent_handler.register(bus)
     _apply_forecast_weights(forecast_engine, forecast_store)
 
+    bandit_recorder = _build_bandit_recorder(settings, evaluation_ledger)
     app = SigForgeApp(
         bus=bus,
         hub=hub,
@@ -825,7 +853,10 @@ def build_live_app(
         decision_ledger=decision_ledger,
         alpha_gate=_build_alpha_gate(settings, signal_store),
         alpha_decision_service=AlphaDecisionService(ledger=decision_ledger),
-        bandit_recorder=_build_bandit_recorder(settings, evaluation_ledger),
+        bandit_recorder=bandit_recorder,
+        alpha_feedback_loop=_build_alpha_feedback_loop(
+            evaluation_ledger, bandit_recorder
+        ),
         data_market_mode=settings.data_market_mode,
         data_dir=data_dir,
         command_bus=_maybe_command_bus(settings, bus),
@@ -1110,6 +1141,7 @@ def build_paper_app(
             evaluation_ledger=evaluation_ledger,
         )
 
+    bandit_recorder = _build_bandit_recorder(settings, evaluation_ledger)
     app = SigForgeApp(
         bus=bus,
         hub=hub,
@@ -1131,7 +1163,10 @@ def build_paper_app(
         decision_ledger=decision_ledger,
         alpha_gate=_build_alpha_gate(settings, signal_store),
         alpha_decision_service=AlphaDecisionService(ledger=decision_ledger),
-        bandit_recorder=_build_bandit_recorder(settings, evaluation_ledger),
+        bandit_recorder=bandit_recorder,
+        alpha_feedback_loop=_build_alpha_feedback_loop(
+            evaluation_ledger, bandit_recorder
+        ),
         data_market_mode=settings.data_market_mode,
         data_dir=data_dir,
         command_bus=_maybe_command_bus(settings, bus),

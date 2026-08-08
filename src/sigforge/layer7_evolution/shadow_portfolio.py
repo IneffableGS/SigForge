@@ -159,14 +159,19 @@ class ShadowPortfolioService:
         self,
         ledger: Any,
         config: ShadowPortfolioConfig | None = None,
+        *,
+        source_kinds: tuple[str, ...] | list[str] | None = None,
     ) -> None:
         self._ledger = ledger
         self._config = config or ShadowPortfolioConfig()
+        self._source_kinds = tuple(source_kinds or ("shadow_alpha",))
 
     def metrics(self, *, now: datetime | None = None) -> ShadowPortfolioMetrics:
         now = now or datetime.now(timezone.utc)
         try:
-            records = self._ledger.by_kind("shadow_alpha") or []
+            records: list[dict] = []
+            for kind in self._source_kinds:
+                records.extend(self._ledger.by_kind(kind) or [])
         except Exception:  # noqa: BLE001 - portfolio metrics never raise on read
             records = []
         window_start = now - timedelta(days=self._config.window_days)

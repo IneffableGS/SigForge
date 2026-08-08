@@ -172,6 +172,12 @@ class AlphaDecisionSettings(BaseModel):
     integration_mode: Literal["off", "audit_only", "enhance"] = "audit_only"
     min_samples: int = Field(default=10, ge=1)
     min_alpha_score: float | None = None
+    # Evaluation source kinds for AlphaScoreSet. Default keeps legacy
+    # shadow_alpha-only; production may explicitly add paper_alpha /
+    # ft_shadow_alpha so real ledger outcomes feed the alpha decision layer.
+    source_kinds: list[str] = Field(
+        default_factory=lambda: ["shadow_alpha"]
+    )
 
 
 class AlphaSettings(BaseModel):

@@ -24,6 +24,10 @@ from sigforge.layer7_evolution.bandit.reward import (
 @dataclass(frozen=True)
 class ShadowRewardFeedbackConfig:
     source_kind: str = "shadow_alpha"
+    # True keeps the AL-3.3 settle-visibility behavior (writes bandit_settled).
+    # Observation loops (Alpha Feedback Closed Loop) set False so no settle
+    # record is produced.
+    write_settled: bool = True
 
 
 class ShadowRewardFeedback:
@@ -37,6 +41,7 @@ class ShadowRewardFeedback:
     ) -> None:
         self._ledger = ledger
         cfg = config or ShadowRewardFeedbackConfig()
+        self._config = cfg
         self._source_kind = cfg.source_kind
         self._hook = EvaluationLedgerRewardHook(
             ledger,
@@ -86,20 +91,23 @@ class ShadowRewardFeedback:
             scorecard.update(arm, float(reward))
             if policy is not None and context is not None:
                 policy.update(arm, context, float(reward))
-            self._ledger.append(
-                trace_id=trace_id,
-                symbol="",
-                kind="bandit_settled",
-                payload={
-                    "trace_id": trace_id,
-                    "family": family,
-                    "arm": arm,
-                    "reward": float(reward),
-                    "return_source": self._source_kind,
-                    "applied": True,
-                },
+            if self._config.write_settled:
+                self._ledger.append(
+                    trace_id=trace_id,
+                    symbol="",
+                    kind="bandit_settled",
+                    payload={
+                        "trace_id": trace_id,
+                        "family": family,
+                        "arm": arm,
+                        "reward": float(reward),
+                        "return_source": self._source_kind,
+                        "applied": True,
+                    },
+                )
+            applied.append(
+                {"family": family, "arm": arm, "reward": float(reward)}
             )
-            applied.append({"family": family, "arm": arm, "reward": float(reward)})
 
         return {
             "applied": applied,

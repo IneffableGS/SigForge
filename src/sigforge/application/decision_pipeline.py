@@ -534,6 +534,10 @@ def run_alpha_decision(
         if decision_settings is not None
         else "audit_only"
     )
+    source_kinds = tuple(
+        getattr(decision_settings, "source_kinds", None)
+        or ("shadow_alpha",)
+    )
     if mode == "off":
         return {"mode": mode, "skipped": True, "intent": intent}
 
@@ -553,6 +557,7 @@ def run_alpha_decision(
         from sigforge.layer7_evolution.alpha.strategy_selection import (
             StrategySelectionEngine,
         )
+        from sigforge.layer7_evolution.bandit.prior import BanditPriorAdapter
         from sigforge.layer7_evolution.shadow_evaluation import (
             ShadowEvaluationPipeline,
         )
@@ -562,11 +567,16 @@ def run_alpha_decision(
             regime = str(state.get("regime") or "")
 
         pipeline = ShadowEvaluationPipeline(
-            getattr(app, "evaluation_ledger", None)
+            getattr(app, "evaluation_ledger", None),
+            source_kinds=source_kinds,
         )
         alpha_scores = pipeline.score_set(symbol=symbol)
+        prior = BanditPriorAdapter().from_alpha_scores(
+            getattr(alpha_scores, "scores", {})
+        )
         selection = StrategySelectionEngine().select(
             alpha_scores,
+            bandit_prior=prior,
             regime=regime,
         )
         strategy_id = (
@@ -589,6 +599,9 @@ def run_alpha_decision(
             "strategy_id": strategy_id,
             "status": decision.status.value,
             "regime": regime,
+            "prior_weights": dict(
+                getattr(prior, "family_weights", {}) or {}
+            ),
             "intent": intent,
         }
         if mode == "enhance" and decision.status.value == "validated":
