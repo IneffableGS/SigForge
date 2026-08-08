@@ -24,12 +24,6 @@ from typing import Any
 
 _ENTRY_SIDES = frozenset({"buy"})
 _EXIT_SIDES = frozenset({"sell"})
-_ENTRY_INTENTS = frozenset(
-    {"open_long", "open_short", "add", "add_position"}
-)
-_EXIT_INTENTS = frozenset(
-    {"close", "reduce", "force_reduce", "reverse"}
-)
 
 
 @dataclass(frozen=True)
@@ -84,14 +78,15 @@ class ValidationPipelineConfig:
 
 def _is_entry(fill: dict) -> bool:
     side = str(fill.get("side") or "").lower()
-    intent = str(fill.get("intent_type") or "").lower()
-    return side in _ENTRY_SIDES or intent in _ENTRY_INTENTS
+    # Deterministic side-first semantics: a BUY is an entry regardless of a
+    # misleading intent_type (e.g. a recovered close fill mistakenly labelled
+    # open_long). Unknown sides are never guessed (fail-closed).
+    return side in _ENTRY_SIDES
 
 
 def _is_exit(fill: dict) -> bool:
     side = str(fill.get("side") or "").lower()
-    intent = str(fill.get("intent_type") or "").lower()
-    return side in _EXIT_SIDES or intent in _EXIT_INTENTS
+    return side in _EXIT_SIDES
 
 
 def _to_float(value: Any) -> float | None:

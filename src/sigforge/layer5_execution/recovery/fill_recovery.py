@@ -40,7 +40,12 @@ class FillRecovery:
             total += self.recover_order(row["order_id"], intent_type=intent_type)
         return total
 
-    def recover_order(self, order_id: str, *, intent_type: str = "open_long") -> int:
+    def recover_order(
+        self,
+        order_id: str,
+        *,
+        intent_type: str | None = None,
+    ) -> int:
         if not self.recovery_v0:
             return 0
         if self.oms.repository is None:
@@ -56,6 +61,11 @@ class FillRecovery:
         client_order_id = row.get("client_order_id")
         exchange_order_id = row.get("exchange_order_id")
         venue_order_id = exchange_order_id or None
+        effective_intent = (
+            intent_type
+            if intent_type is not None
+            else self._resolve_intent_type(row)
+        )
         wrote = 0
         for fill in self.exchange.fill_stream(
             symbol,
@@ -74,7 +84,7 @@ class FillRecovery:
                 side=side,
                 amount=amount,
                 price=price,
-                intent_type=intent_type,
+                intent_type=effective_intent,
                 trace_id=order_id,
             ):
                 wrote += 1
@@ -86,6 +96,20 @@ class FillRecovery:
             exchange_order_id=exchange_order_id,
         )
         return wrote
+
+    @staticmethod
+    def _resolve_intent_type(row: dict) -> str:
+        """Deterministic intent for recovery without an explicit caller value.
+
+        close/reduce-only orders (cleanup/reduce clientOrderIds) must never be
+        recovered as open_long; unknown context falls back to open_long (the
+        legacy default for open orders).
+        """
+
+        client_order_id = str(row.get("client_order_id") or "").lower()
+        if "cleanup" in client_order_id or "reduce" in client_order_id:
+            return "force_reduce"
+        return "open_long"
 
     def _fill_id(self, order_id: str, fill: dict) -> str:
         trade_id = fill.get("trade_id") or fill.get("fill_id")
