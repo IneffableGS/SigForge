@@ -475,3 +475,144 @@ def run_alpha_gate(
         composite_factor_score=composite_score,
         min_factor_score=min_factor_score if prof and prof.alpha_gate else None,
     )
+
+
+def _alpha_failure_audit(app: Any, trace_id: str, symbol: str, reason: str) -> None:
+    """Record an alpha-layer failure without ever raising (observe only)."""
+
+    ledger = getattr(app, "evaluation_ledger", None)
+    if ledger is None:
+        return
+    try:
+        ledger.append(
+            trace_id=trace_id,
+            symbol=symbol,
+            kind="alpha_decision_error",
+            payload={"reason": reason},
+        )
+    except Exception:  # noqa: BLE001 - audit must never block the trade path
+        pass
+
+
+def _intent_direction(intent: Any) -> str:
+    try:
+        value = getattr(intent, "intent_type", None)
+        raw = str(getattr(value, "value", value) or "")
+    except Exception:  # noqa: BLE001
+        raw = ""
+    if "short" in raw:
+        return "short"
+    return "long"
+
+
+def run_alpha_decision(
+    app: Any,
+    symbol: str,
+    forecast: Any,
+    state: dict[str, Any] | None,
+    intent: Any,
+    trace_id: str,
+) -> dict[str, Any]:
+    """Alpha Decision Intelligence Layer (P0-1b).
+
+    Decision intelligence only - never an execution authority. Consumes the
+    AL-1/AL-2 outputs (AlphaScoreSet / StrategySelection) and projects an
+    AlphaDecision audit via AlphaDecisionService.
+
+    Modes (AlphaDecisionSettings.integration_mode):
+      off       -> complete no-op; council path byte-for-byte unchanged.
+      audit_only-> create AlphaDecision + CREATED/VALIDATED audit; intent
+                   untouched.
+      enhance   -> audit + enrich intent metadata (decision_id/strategy_id)
+                   WITHOUT changing direction / size / symbol.
+
+    Any alpha-layer failure is audited and must never block the council path.
+    """
+
+    settings = getattr(app, "settings", None)
+    alpha_settings = getattr(settings, "alpha", None)
+    decision_settings = getattr(alpha_settings, "decision", None)
+    mode = (
+        decision_settings.integration_mode
+        if decision_settings is not None
+        else "audit_only"
+    )
+    if mode == "off":
+        return {"mode": mode, "skipped": True, "intent": intent}
+
+    try:
+        service = getattr(app, "alpha_decision_service", None)
+        if service is None:
+            _alpha_failure_audit(
+                app, trace_id, symbol, "alpha_decision_service_missing"
+            )
+            return {
+                "mode": mode,
+                "skipped": True,
+                "error": "alpha_decision_service_missing",
+                "intent": intent,
+            }
+
+        from sigforge.layer7_evolution.alpha.strategy_selection import (
+            StrategySelectionEngine,
+        )
+        from sigforge.layer7_evolution.shadow_evaluation import (
+            ShadowEvaluationPipeline,
+        )
+
+        regime = ""
+        if isinstance(state, dict):
+            regime = str(state.get("regime") or "")
+
+        pipeline = ShadowEvaluationPipeline(
+            getattr(app, "evaluation_ledger", None)
+        )
+        alpha_scores = pipeline.score_set(symbol=symbol)
+        selection = StrategySelectionEngine().select(
+            alpha_scores,
+            regime=regime,
+        )
+        strategy_id = (
+            selection.selected[0] if selection.selected else "council"
+        )
+        decision = service.build_decision(
+            alpha_scores=alpha_scores,
+            strategy_selection=selection,
+            allocation=dict(selection.weights or {}),
+            strategy_id=strategy_id,
+            symbol=symbol,
+            direction=_intent_direction(intent),
+            regime_context=regime,
+            decision_id=f"analyze-{trace_id}-{strategy_id}",
+        )
+
+        result: dict[str, Any] = {
+            "mode": mode,
+            "decision_id": decision.decision_id,
+            "status": decision.status.value,
+            "intent": intent,
+        }
+        if mode == "enhance" and decision.status.value == "validated":
+            strategy_source = dict(intent.strategy_source or {})
+            strategy_source.update(
+                {
+                    "strategy_id": strategy_id,
+                    "decision_id": decision.decision_id,
+                }
+            )
+            enriched = intent.model_copy(
+                update={"strategy_source": strategy_source}
+            )
+            result["intent"] = enriched
+            result["enhanced"] = True
+        return result
+    except Exception as exc:  # noqa: BLE001 - alpha layer must never block
+        _alpha_failure_audit(
+            app, trace_id, symbol, f"alpha_decision_error: {exc}"
+        )
+        return {
+            "mode": mode,
+            "skipped": True,
+            "error": str(exc),
+            "intent": intent,
+        }

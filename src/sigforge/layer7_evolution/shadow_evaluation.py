@@ -35,6 +35,30 @@ class ShadowEvaluationPipeline:
         now: datetime | None = None,
         symbol: str = "",
     ) -> dict[str, Any]:
+        score_set, window_records = self._aggregate(now=now, symbol=symbol)
+        return {
+            "alpha_score_set": score_set.to_dict(),
+            "families": sorted(score_set),
+            "window_records": window_records,
+        }
+
+    def score_set(
+        self,
+        *,
+        now: datetime | None = None,
+        symbol: str = "",
+    ) -> AlphaScoreSet:
+        """Object-form AlphaScoreSet (consumable by AL-3 gateway inputs)."""
+
+        score_set, _ = self._aggregate(now=now, symbol=symbol)
+        return score_set
+
+    def _aggregate(
+        self,
+        *,
+        now: datetime | None,
+        symbol: str,
+    ) -> tuple[AlphaScoreSet, int]:
         now = now or datetime.now(timezone.utc)
         try:
             records = self._ledger.by_kind("shadow_alpha") or []
@@ -65,8 +89,4 @@ class ShadowEvaluationPipeline:
                 now=now,
             )
         score_set = AlphaScoreSet(scores=scores)
-        return {
-            "alpha_score_set": score_set.to_dict(),
-            "families": sorted(scores),
-            "window_records": len(records),
-        }
+        return score_set, len(records)

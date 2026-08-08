@@ -161,6 +161,19 @@ class OpsGateSettings(BaseModel):
     result_cache_sec: float = Field(default=60.0, ge=0.0, le=600.0)
 
 
+class AlphaDecisionSettings(BaseModel):
+    """Alpha Decision Intelligence Layer (P0-1b).
+
+    Decision intelligence only - never an execution authority. The integration
+    layer must not change direction / size / symbol and must not create a
+    second execution path.
+    """
+
+    integration_mode: Literal["off", "audit_only", "enhance"] = "audit_only"
+    min_samples: int = Field(default=10, ge=1)
+    min_alpha_score: float | None = None
+
+
 class AlphaSettings(BaseModel):
     enabled: bool = True
     min_edge_bps: float = Field(default=8.0, ge=0)
@@ -173,6 +186,7 @@ class AlphaSettings(BaseModel):
     min_live_samples: int = Field(default=50, ge=1, le=1000)
     soak_days_target: int = Field(default=14, ge=1, le=365)
     ops_gate: OpsGateSettings = Field(default_factory=OpsGateSettings)
+    decision: AlphaDecisionSettings = Field(default_factory=AlphaDecisionSettings)
 
 
 class ExecutionFreqtradeSettings(BaseModel):

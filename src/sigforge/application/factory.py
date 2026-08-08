@@ -1340,6 +1340,7 @@ class AnalyzeService:
         try:
             from sigforge.application.decision_pipeline import (
                 prepare_snapshot,
+                run_alpha_decision,
                 run_alpha_gate,
                 run_council,
                 run_forecast,
@@ -1431,6 +1432,15 @@ class AnalyzeService:
                 if gate_result.allowed:
                     if self._app.pipeline is not None:
                         self._app.pipeline.expected_edge_bps = gate_result.expected_edge_bps
+                    alpha_result = run_alpha_decision(
+                        self._app,
+                        symbol,
+                        forecast,
+                        state,
+                        intent,
+                        trace,
+                    )
+                    intent = alpha_result.get("intent", intent)
                     block_key, block_reason = await self._publish_trade_intent(
                         trace,
                         intent,
