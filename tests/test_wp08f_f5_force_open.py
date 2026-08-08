@@ -62,7 +62,7 @@ def test_force_open_non_demo_fails_closed(monkeypatch, tmp_path):
 
     sf = build_app(
         "testnet",
-        config_dir="config/soak_testnet",
+        config_dir="config/soak_demo",
         data_dir=str(tmp_path / "data"),
         with_execution=True,
         environment=BinanceEnvironment.DEMO,
@@ -92,7 +92,7 @@ async def test_force_open_hold_creates_approval_not_execution(monkeypatch, tmp_p
 
     sf = build_app(
         "testnet",
-        config_dir="config/soak_testnet",
+        config_dir="config/soak_demo",
         data_dir=str(tmp_path / "data"),
         with_execution=True,
         environment=BinanceEnvironment.DEMO,
@@ -162,7 +162,7 @@ def test_default_force_open_false_request_accepted_without_demo_restriction(
 
     sf = build_app(
         "testnet",
-        config_dir="config/soak_testnet",
+        config_dir="config/soak_demo",
         data_dir=str(tmp_path / "data"),
         with_execution=True,
         environment=BinanceEnvironment.DEMO,

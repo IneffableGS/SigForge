@@ -41,12 +41,12 @@ def test_build_demo_app_delegates_with_demo_environment(monkeypatch) -> None:
 
     monkeypatch.setattr(factory, "build_testnet_app", _fake_testnet_app)
     factory.build_demo_app(
-        config_dir="config/soak_testnet",
+        config_dir="config/soak_demo",
         data_dir="data/tmp_demo",
         with_execution=True,
     )
     assert captured["environment"] is BinanceEnvironment.DEMO
-    assert captured["config_dir"] == "config/soak_testnet"
+    assert captured["config_dir"] == "config/soak_demo"
     assert captured["data_dir"] == "data/tmp_demo"
     assert captured["with_execution"] is True
 

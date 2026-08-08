@@ -86,7 +86,7 @@ def _wd(args: list[str]) -> subprocess.CompletedProcess:
 
 def test_supervisor_script_exists_and_dry_run(tmp_path) -> None:
     assert SCRIPT.is_file()
-    proc = _ps("-WhatIf", "-DataDir", "data/soak_testnet")
+    proc = _ps("-WhatIf", "-DataDir", "data/soak_testnet_v2")
     joined = (proc.stdout or "") + (proc.stderr or "")
     assert proc.returncode == 0, joined
     assert "[DRY-RUN]" in joined

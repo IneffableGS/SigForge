@@ -64,7 +64,7 @@ def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     )
     parser.add_argument(
         "--data-dir",
-        default="data/soak_testnet",
+        default="data/soak_testnet_v2",
         help="Runtime data directory (G7 canonical soak uses data/soak_testnet_v2)",
     )
     parser.add_argument(
@@ -299,7 +299,7 @@ async def _run_real_demo_order(
 
     sf = build_app(
         "testnet",
-        config_dir="config/soak_testnet",
+        config_dir="config/soak_demo",
         data_dir=args.data_dir,
         with_execution=True,
         environment=ctx["environment"],

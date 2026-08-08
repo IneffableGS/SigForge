@@ -88,7 +88,7 @@ def run_fill_correction(
 
 def cmd_fill_correction(args) -> int:
     code, report = run_fill_correction(
-        config_dir=getattr(args, "config_dir", "config/soak_testnet"),
+        config_dir=getattr(args, "config_dir", "config/soak_demo"),
         data_dir=getattr(args, "data_dir", "data/soak_testnet_v2"),
         fill_id=args.fill_id,
         reason=args.reason,

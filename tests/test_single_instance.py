@@ -159,7 +159,7 @@ def _serve_args(tmp_path: Path) -> Namespace:
         data_dir=str(tmp_path),
         host="127.0.0.1",
         port=8000,
-        config_dir="config/soak_testnet",
+        config_dir="config/soak_demo",
         env="demo",
         mode=None,
         confirm_live=False,

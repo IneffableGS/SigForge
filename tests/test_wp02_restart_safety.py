@@ -38,7 +38,7 @@ def _trading_app(tmp_path):
     from sigforge.core.config.center import ConfigCenter
     from sigforge.layer5_execution.risk.limits import load_risk_limits
 
-    settings = load_sigforge_settings("config/soak_testnet")
+    settings = load_sigforge_settings("config/soak_demo")
     settings = settings.model_copy(
         update={
             "execution": settings.execution.model_copy(
@@ -52,7 +52,7 @@ def _trading_app(tmp_path):
     )
     app = build_app(
         "paper",
-        config_dir="config/soak_testnet",
+        config_dir="config/soak_demo",
         data_dir=str(tmp_path),
         with_execution=True,
         static_data=True,

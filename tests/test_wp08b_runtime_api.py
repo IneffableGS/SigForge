@@ -19,7 +19,7 @@ def _trading_sf(tmp_path_factory, monkeypatch):
 
     sf = build_app(
         "testnet",
-        config_dir="config/soak_testnet",
+        config_dir="config/soak_demo",
         data_dir=str(tmp_path_factory.mktemp("data")),
         with_execution=True,
         environment=BinanceEnvironment.DEMO,

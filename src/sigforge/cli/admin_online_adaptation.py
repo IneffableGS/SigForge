@@ -62,7 +62,7 @@ def run_online_adaptation_tick(
 
 def cmd_online_adaptation_tick(args) -> int:
     code, report = run_online_adaptation_tick(
-        config_dir=getattr(args, "config_dir", "config/soak_testnet"),
+        config_dir=getattr(args, "config_dir", "config/soak_demo"),
         data_dir=getattr(args, "data_dir", "data/soak_testnet_v2"),
         json_out=bool(getattr(args, "json", False)),
     )

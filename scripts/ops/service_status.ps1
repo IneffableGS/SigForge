@@ -1,6 +1,6 @@
 param(
     [string]$ServiceName = "SigForgeService",
-    [string]$DataDir = "data/soak_testnet"
+    [string]$DataDir = "data/soak_testnet_v2"
 )
 
 # WP-02: show service + heartbeat status (read-only).

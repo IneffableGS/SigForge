@@ -28,11 +28,11 @@ def test_validate_rejects_analysis_profile() -> None:
 
 
 def test_validate_accepts_soak_trading_profile() -> None:
-    assert _serve_trading_validate("config/soak_testnet", "testnet") is None
+    assert _serve_trading_validate("config/soak_demo", "testnet") is None
 
 
 def test_validate_rejects_observation_mode() -> None:
-    err = _serve_trading_validate("config/soak_testnet", "paper")
+    err = _serve_trading_validate("config/soak_demo", "paper")
     assert err is not None
     assert "mainnet" in err and "demo" in err and "testnet" in err
 
@@ -71,16 +71,16 @@ def test_build_service_command_uses_trading_entry() -> None:
     cmd = build_service_command(
         repo_root=Path("D:/SigForge"),
         venv_python=Path("D:/SigForge/.venv/Scripts/python.exe"),
-        config_dir="config/soak_testnet",
-        data_dir="data/soak_testnet",
+        config_dir="config/soak_demo",
+        data_dir="data/soak_testnet_v2",
     )
     args = cmd["args"]
     assert "serve-trading" in args
     assert "--env" in args
     assert "demo" in args
     assert "serve" not in args  # observation entry must not be the trading service
-    assert "--config-dir" in args and "config/soak_testnet" in args
-    assert "--data-dir" in args and "data/soak_testnet" in args
+    assert "--config-dir" in args and "config/soak_demo" in args
+    assert "--data-dir" in args and "data/soak_testnet_v2" in args
 
 
 def test_install_service_script_dry_run_uses_trading_entry() -> None:
@@ -120,7 +120,7 @@ def test_serve_trading_app_has_execution_runtime(tmp_path, monkeypatch) -> None:
     with pytest.raises(DeprecatedTestnetError):
         build_app(
             "testnet",
-            config_dir="config/soak_testnet",
+            config_dir="config/soak_demo",
             data_dir=str(tmp_path / "data"),
             with_execution=True,
         )

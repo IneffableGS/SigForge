@@ -119,5 +119,5 @@ def probe_health(*, probe_binance: bool = False) -> HealthSnapshot:
         except Exception as exc:  # noqa: BLE001
             snap.binance_probe = f"error:{exc}"
 
-    snap.proxy_note = "see config/soak_testnet data_proxy"
+    snap.proxy_note = "see config/soak_demo data_proxy"
     return snap

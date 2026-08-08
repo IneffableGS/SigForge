@@ -5,7 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-CONFIG_DIR = ROOT / "config" / "soak_testnet"
+CONFIG_DIR = ROOT / "config" / "soak_demo"
 DATA_DIR = ROOT / "data" / "soak_testnet_v2"
 OPS_DIR = DATA_DIR / "ops"
 DAILY_DIR = OPS_DIR / "daily"

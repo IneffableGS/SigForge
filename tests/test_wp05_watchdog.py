@@ -419,7 +419,7 @@ def test_watchdog_config_default_off():
     from sigforge.core.config.settings import WatchdogSettings, load_sigforge_settings
 
     assert WatchdogSettings().enabled is False
-    for config_dir in ("config", "config/soak_testnet"):
+    for config_dir in ("config", "config/soak_demo"):
         settings = load_sigforge_settings(config_dir)
         assert settings.observability.watchdog.enabled is False
 

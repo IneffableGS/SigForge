@@ -60,7 +60,7 @@ def test_small_live_preflight_passes() -> None:
 
 
 def test_soak_config_fails_live_preflight() -> None:
-    result = _run("config/soak_testnet", "data/soak_testnet")
+    result = _run("config/soak_demo", "data/soak_testnet")
     assert result.passed is False
     by_name = {c.name: c for c in result.checks}
     assert by_name["symbols"].ok is False
@@ -136,7 +136,7 @@ def test_serve_trading_mainnet_gate_blocks_soak_profile(tmp_path, capsys) -> Non
         data_dir=str(tmp_path / "data"),
         host="127.0.0.1",
         port=8000,
-        config_dir="config/soak_testnet",
+        config_dir="config/soak_demo",
         env="mainnet",
         mode=None,
         confirm_live=True,

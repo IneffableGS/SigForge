@@ -17,8 +17,8 @@ def test_build_service_command_uses_venv_python():
     cmd = build_service_command(
         repo_root=Path("D:/SigForge"),
         venv_python=Path("D:/SigForge/.venv/Scripts/python.exe"),
-        config_dir="config/soak_testnet",
-        data_dir="data/soak_testnet",
+        config_dir="config/soak_demo",
+        data_dir="data/soak_testnet_v2",
     )
     assert cmd["python"] == "D:/SigForge/.venv/Scripts/python.exe"
     assert "-m" in cmd["args"]
@@ -26,16 +26,16 @@ def test_build_service_command_uses_venv_python():
     assert "serve-trading" in cmd["args"]
     assert "--env" in cmd["args"] and "demo" in cmd["args"]
     assert "--config-dir" in cmd["args"]
-    assert "config/soak_testnet" in cmd["args"]
+    assert "config/soak_demo" in cmd["args"]
     assert "--data-dir" in cmd["args"]
-    assert "data/soak_testnet" in cmd["args"]
+    assert "data/soak_testnet_v2" in cmd["args"]
 
 
 def test_nssm_install_args_include_recovery_and_working_dir():
     args = build_nssm_install_args(
         service_name=SERVICE_NAME,
         python_path="D:/SigForge/.venv/Scripts/python.exe",
-        args_list=["-m", "sigforge.cli", "serve", "--config-dir", "config/soak_testnet"],
+        args_list=["-m", "sigforge.cli", "serve", "--config-dir", "config/soak_demo"],
         working_dir="D:/SigForge",
         stdout_log="D:/SigForge/data/logs/service_stdout.log",
         stderr_log="D:/SigForge/data/logs/service_stderr.log",

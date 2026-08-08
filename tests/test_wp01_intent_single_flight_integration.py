@@ -196,5 +196,5 @@ def test_soak_profile_allows_live_build_configuration():
     """The dedicated trading profile is explicitly role=trading."""
     from sigforge.core.config.settings import load_sigforge_settings
 
-    settings = load_sigforge_settings("config/soak_testnet")
+    settings = load_sigforge_settings("config/soak_demo")
     assert settings.profile_role == "trading"

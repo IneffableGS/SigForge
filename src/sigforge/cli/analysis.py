@@ -555,12 +555,12 @@ def register_parsers(sub: argparse._SubParsersAction) -> None:
     serve.add_argument(
         "--config-dir",
         default="config",
-        help="配置目录（默认 config；trading 用 config/soak_testnet）",
+        help="配置目录（默认 config；trading 用 config/soak_demo）",
     )
     serve.add_argument(
         "--data-dir",
         default="data",
-        help="数据目录（默认 data；trading 用 data/soak_testnet）",
+        help="数据目录（默认 data；trading 用 data/soak_testnet_v2）",
     )
     serve.add_argument("--no-watch", action="store_true", help="不启动后台开仓提醒轮询")
 
@@ -591,13 +591,13 @@ def register_parsers(sub: argparse._SubParsersAction) -> None:
     )
     serve_trading.add_argument(
         "--config-dir",
-        default="config/soak_testnet",
+        default="config/soak_demo",
         help="配置目录（必须是 trading profile）",
     )
     serve_trading.add_argument(
         "--data-dir",
-        default="data/soak_testnet",
-        help="数据目录（默认 data/soak_testnet）",
+        default="data/soak_testnet_v2",
+        help="数据目录（默认 data/soak_testnet_v2）",
     )
     serve_trading.add_argument(
         "--watch",

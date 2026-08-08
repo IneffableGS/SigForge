@@ -29,7 +29,7 @@ class _FakeProvider:
 
 def test_build_testnet_app_demo_uses_demo_endpoint(tmp_path):
     app = build_testnet_app(
-        config_dir="config/soak_testnet",
+        config_dir="config/soak_demo",
         data_dir=tmp_path / "data",
         with_execution=True,
         env=EnvSettings(api_key="ignored", api_secret="ignored", testnet=True),
@@ -43,7 +43,7 @@ def test_build_testnet_app_demo_uses_demo_endpoint(tmp_path):
 
 def test_build_live_app_mainnet_with_confirm_uses_mainnet_endpoint(tmp_path):
     app = build_live_app(
-        config_dir="config/soak_testnet",
+        config_dir="config/soak_demo",
         data_dir=tmp_path / "data",
         with_execution=True,
         env=EnvSettings(api_key="ignored", api_secret="ignored", testnet=True),
@@ -59,7 +59,7 @@ def test_build_live_app_mainnet_with_confirm_uses_mainnet_endpoint(tmp_path):
 def test_build_live_app_mainnet_without_confirm_fails_closed(tmp_path):
     with pytest.raises(EnvironmentValidationError):
         build_live_app(
-            config_dir="config/soak_testnet",
+            config_dir="config/soak_demo",
             data_dir=tmp_path / "data",
             with_execution=False,
             env=EnvSettings(api_key="ignored", api_secret="ignored", testnet=True),
@@ -86,7 +86,7 @@ def test_build_testnet_app_demo_without_demo_credentials_fails(monkeypatch, tmp_
 
     with pytest.raises(CredentialNotFoundError):
         build_testnet_app(
-            config_dir="config/soak_testnet",
+            config_dir="config/soak_demo",
             data_dir=tmp_path / "data",
             with_execution=False,
             env=EnvSettings(api_key="ignored", api_secret="ignored", testnet=True),

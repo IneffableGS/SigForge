@@ -21,7 +21,7 @@ def test_default_profile_approval_timeout_600() -> None:
 
 
 def test_soak_testnet_profile_approval_timeout_600() -> None:
-    limits = load_risk_limits(ConfigCenter("config/soak_testnet"))
+    limits = load_risk_limits(ConfigCenter("config/soak_demo"))
     assert limits.approval_timeout_sec == 600
 
 

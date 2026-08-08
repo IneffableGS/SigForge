@@ -171,12 +171,12 @@ def test_build_testnet_app_injects_recovery_when_flag_on(tmp_path) -> None:
     from sigforge.core.config.binance_env import DeprecatedTestnetError
     from sigforge.core.config.settings import EnvSettings, load_sigforge_settings
 
-    settings = load_sigforge_settings(Path("config/soak_testnet"))
+    settings = load_sigforge_settings(Path("config/soak_demo"))
     settings = settings.model_copy(deep=True)
     settings.execution = settings.execution.model_copy(update={"recovery_v0": True})
     with pytest.raises(DeprecatedTestnetError):
         build_testnet_app(
-            config_dir=Path("config/soak_testnet"),
+            config_dir=Path("config/soak_demo"),
             data_dir=tmp_path,
             settings=settings,
             env=EnvSettings(api_key="k", api_secret="s"),
@@ -212,14 +212,14 @@ def test_build_testnet_app_rejects_recovery_without_risk_guard(tmp_path) -> None
     from sigforge.core.config.binance_env import DeprecatedTestnetError
     from sigforge.core.config.settings import EnvSettings, load_sigforge_settings
 
-    settings = load_sigforge_settings(Path("config/soak_testnet"))
+    settings = load_sigforge_settings(Path("config/soak_demo"))
     settings = settings.model_copy(deep=True)
     settings.execution = settings.execution.model_copy(
         update={"recovery_v0": True, "risk_guard_v0": False}
     )
     with pytest.raises(DeprecatedTestnetError):
         build_testnet_app(
-            config_dir=Path("config/soak_testnet"),
+            config_dir=Path("config/soak_demo"),
             data_dir=tmp_path,
             settings=settings,
             env=EnvSettings(api_key="k", api_secret="s"),

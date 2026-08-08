@@ -105,7 +105,7 @@ def test_admin_fill_correction_void(tmp_path) -> None:
     assert repo.get_open_position_for_symbol("BTC/USDT").side == "short"
 
     code, report = run_fill_correction(
-        config_dir="config/soak_testnet",
+        config_dir="config/soak_demo",
         data_dir=str(tmp_path),
         fill_id="28529624801:1",
         reason="G6 idempotency collision historical order reused",
@@ -128,7 +128,7 @@ def test_admin_fill_correction_unknown_fill(tmp_path) -> None:
 
     sf, repo, oms, ex = _fake_sf(tmp_path)
     code, report = run_fill_correction(
-        config_dir="config/soak_testnet",
+        config_dir="config/soak_demo",
         data_dir=str(tmp_path),
         fill_id="nope:1",
         reason="r",
@@ -146,7 +146,7 @@ def test_admin_fill_correction_double_void(tmp_path) -> None:
     sf, repo, oms, ex = _fake_sf(tmp_path)
     _seed(oms)
     run_fill_correction(
-        config_dir="config/soak_testnet",
+        config_dir="config/soak_demo",
         data_dir=str(tmp_path),
         fill_id="28529624801:1",
         reason="r1",
@@ -154,7 +154,7 @@ def test_admin_fill_correction_double_void(tmp_path) -> None:
         _sf=sf,
     )
     code, report = run_fill_correction(
-        config_dir="config/soak_testnet",
+        config_dir="config/soak_demo",
         data_dir=str(tmp_path),
         fill_id="28529624801:1",
         reason="r2",

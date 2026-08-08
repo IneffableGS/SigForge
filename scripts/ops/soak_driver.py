@@ -167,7 +167,7 @@ def _run_sample(args: argparse.Namespace, key: str) -> dict:
 
     sf = build_app(
         "testnet",
-        config_dir="config/soak_testnet",
+        config_dir="config/soak_demo",
         data_dir="data/soak_testnet_v2",
         with_execution=True,
         environment=BinanceEnvironment.DEMO,

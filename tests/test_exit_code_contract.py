@@ -19,7 +19,7 @@ def _args(**overrides) -> SimpleNamespace:
     base = dict(
         env="demo",
         mode=None,
-        config_dir="config/soak_testnet",
+        config_dir="config/soak_demo",
         data_dir="data/exitcode_test",
         host="127.0.0.1",
         port=8000,

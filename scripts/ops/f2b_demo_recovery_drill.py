@@ -226,7 +226,7 @@ def _real_recovery_lifecycle(ctx: dict, args: argparse.Namespace, plan: dict, cr
 
     # G. Controlled UNKNOWN: drill-local ledger DB (unique path, no cleanup race
     # on Windows), intent outcome marked UNKNOWN (simulated outcome loss).
-    ledger_path = ROOT / "data" / "soak_testnet" / f"f2b_drill_ledger_{stamp}.db"
+    ledger_path = ROOT / "data" / "soak_testnet_v2" / f"f2b_drill_ledger_{stamp}.db"
     ledger = IntentSubmissionLedger(ledger_path)
     ledger.claim(intent)
     ledger.mark_submitting(intent.intent_id)
@@ -284,10 +284,10 @@ def _real_recovery_lifecycle(ctx: dict, args: argparse.Namespace, plan: dict, cr
     from sigforge.application.factory import build_app
     from sigforge.application.trading_runtime import run_trading_startup_recovery
 
-    restart_data_dir = ROOT / "data" / "soak_testnet" / f"f2b_restart_{stamp}"
+    restart_data_dir = ROOT / "data" / "soak_testnet_v2" / f"f2b_restart_{stamp}"
     sf = build_app(
         "testnet",
-        config_dir="config/soak_testnet",
+        config_dir="config/soak_demo",
         data_dir=str(restart_data_dir),
         with_execution=True,
         environment=ctx["environment"],

@@ -151,7 +151,7 @@ def test_cmd_serve_trading_heartbeat_before_recovery(monkeypatch, tmp_path) -> N
     )
 
     args = SimpleNamespace(
-        config_dir="config/soak_testnet",
+        config_dir="config/soak_demo",
         data_dir=str(tmp_path),
         env="demo",
         mode=None,

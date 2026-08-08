@@ -1,6 +1,6 @@
 param(
-    [string]$ConfigDir = "config/soak_testnet",
-    [string]$DataDir = "data/soak_testnet",
+    [string]$ConfigDir = "config/soak_demo",
+    [string]$DataDir = "data/soak_testnet_v2",
     [string]$ServiceName = "SigForgeService",
     [string]$Env = "demo",
     [switch]$Start,
@@ -42,7 +42,7 @@ if (-not (Test-Path $Python)) {
     throw "venv python not found: $Python"
 }
 if ($ConfigDir -eq "config" -or $ConfigDir -eq ".\config") {
-    throw "analysis profile is not allowed as a service profile; use config/soak_testnet"
+    throw "analysis profile is not allowed as a service profile; use config/soak_demo"
 }
 
 New-Item -ItemType Directory -Force -Path $LogDir | Out-Null

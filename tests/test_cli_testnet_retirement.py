@@ -41,7 +41,7 @@ def test_cmd_serve_trading_env_testnet_returns_config_error(tmp_path) -> None:
     args = SimpleNamespace(
         env="testnet",
         mode=None,
-        config_dir="config/soak_testnet",
+        config_dir="config/soak_demo",
         data_dir=str(tmp_path / "data"),
         host="127.0.0.1",
         port=8001,

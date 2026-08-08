@@ -5,7 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-AGENTS_DIR = ROOT / "config" / "soak_testnet" / "agents"
+AGENTS_DIR = ROOT / "config" / "soak_demo" / "agents"
 
 
 def test_soak_agents_dir_exists() -> None:
@@ -15,7 +15,7 @@ def test_soak_agents_dir_exists() -> None:
 def test_all_council_seats_have_agent_definitions() -> None:
     from sigforge.core.config.settings import load_sigforge_settings
 
-    settings = load_sigforge_settings(str(ROOT / "config" / "soak_testnet"))
+    settings = load_sigforge_settings(str(ROOT / "config" / "soak_demo"))
     seats = settings.council.json_seats
     assert seats, "soak profile must declare council seats"
     for seat in seats:
@@ -34,5 +34,5 @@ def test_agent_definitions_load() -> None:
 def test_soak_ledger_reconcile_interval_configured() -> None:
     from sigforge.core.config.settings import load_sigforge_settings
 
-    settings = load_sigforge_settings(str(ROOT / "config" / "soak_testnet"))
+    settings = load_sigforge_settings(str(ROOT / "config" / "soak_demo"))
     assert settings.execution.ledger_reconcile_interval_sec >= 10
