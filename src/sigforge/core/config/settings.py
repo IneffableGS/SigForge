@@ -189,6 +189,17 @@ class AlphaSettings(BaseModel):
     decision: AlphaDecisionSettings = Field(default_factory=AlphaDecisionSettings)
 
 
+class BanditRuntimeSettings(BaseModel):
+    """Bandit runtime observation-only recording (P0-1c). Default OFF.
+
+    When enabled, analyze records ``bandit_pending`` observations only. It
+    never settles rewards, never updates policy / arm weights / scorecard, and
+    never influences TradeIntent / sizing / execution.
+    """
+
+    enabled: bool = False
+
+
 class ExecutionFreqtradeSettings(BaseModel):
     enabled: bool = True
     config_path: str = "freqtrade/user_data/config/sigforge_live.json"
@@ -311,6 +322,9 @@ class ForecastSettings(BaseModel):
     bandit_lambda_cost: float = 0.2
     bandit_horizon_bars: int = 6
     bandit_scorecard_decay: float = 0.9
+    bandit_runtime: BanditRuntimeSettings = Field(
+        default_factory=BanditRuntimeSettings
+    )
     kronos: KronosForecastSettings = Field(default_factory=KronosForecastSettings)
     timesfm: TimesFmSettings = Field(default_factory=TimesFmSettings)
     chronos2: Chronos2Settings = Field(default_factory=Chronos2Settings)

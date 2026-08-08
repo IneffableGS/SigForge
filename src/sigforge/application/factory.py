@@ -162,6 +162,7 @@ class SigForgeApp:
     decision_ledger: DecisionLedger | None = None
     alpha_gate: AlphaGate | None = None
     alpha_decision_service: AlphaDecisionService | None = None
+    bandit_recorder: Any | None = None
     data_market_mode: str = "mainnet"
     data_dir: Path = Path("data")
     command_bus: InProcessCommandBus | None = None
@@ -199,6 +200,38 @@ def _build_alpha_gate(
 ) -> AlphaGate:
     decay_monitor = build_alpha_decay_monitor(settings.alpha, signal_store)
     return AlphaGate(settings.alpha, decay_monitor=decay_monitor)
+
+
+def _build_bandit_recorder(
+    settings: SigForgeSettings,
+    evaluation_ledger: EvaluationLedger | None,
+):
+    """Build an observe-only bandit recorder (never settles in runtime)."""
+
+    if evaluation_ledger is None:
+        return None
+    from sigforge.layer7_evolution.bandit.arms import ARM_IDS
+    from sigforge.layer7_evolution.bandit.context import CONTEXT_DIM
+    from sigforge.layer7_evolution.bandit.policy import DiscountedLinUCB
+    from sigforge.layer7_evolution.bandit.recorder import BanditRecorder
+    from sigforge.layer7_evolution.bandit.reward import RewardConfig
+    from sigforge.layer7_evolution.bandit.scorecard import StrategyScorecard
+
+    policy = DiscountedLinUCB(
+        arms=ARM_IDS,
+        dim=CONTEXT_DIM,
+        alpha=1.0,
+        gamma=0.98,
+    )
+    scorecard = StrategyScorecard(
+        decay=settings.forecast.bandit_scorecard_decay
+    )
+    return BanditRecorder(
+        ledger=evaluation_ledger,
+        policy=policy,
+        scorecard=scorecard,
+        reward_config=RewardConfig(),
+    )
 
 
 def _force_native_backend(settings: SigForgeSettings) -> SigForgeSettings:
@@ -511,6 +544,7 @@ def build_dry_run_app(
         decision_ledger=decision_ledger,
         alpha_gate=_build_alpha_gate(settings, signal_store),
         alpha_decision_service=AlphaDecisionService(ledger=decision_ledger),
+        bandit_recorder=_build_bandit_recorder(settings, evaluation_ledger),
         data_market_mode=settings.data_market_mode,
         data_dir=data_dir,
         command_bus=_maybe_command_bus(settings, bus),
@@ -647,6 +681,7 @@ def build_testnet_app(
         decision_ledger=decision_ledger,
         alpha_gate=_build_alpha_gate(settings, signal_store),
         alpha_decision_service=AlphaDecisionService(ledger=decision_ledger),
+        bandit_recorder=_build_bandit_recorder(settings, evaluation_ledger),
         data_market_mode=settings.data_market_mode,
         data_dir=data_dir,
         command_bus=_maybe_command_bus(settings, bus),
@@ -790,6 +825,7 @@ def build_live_app(
         decision_ledger=decision_ledger,
         alpha_gate=_build_alpha_gate(settings, signal_store),
         alpha_decision_service=AlphaDecisionService(ledger=decision_ledger),
+        bandit_recorder=_build_bandit_recorder(settings, evaluation_ledger),
         data_market_mode=settings.data_market_mode,
         data_dir=data_dir,
         command_bus=_maybe_command_bus(settings, bus),
@@ -1095,6 +1131,7 @@ def build_paper_app(
         decision_ledger=decision_ledger,
         alpha_gate=_build_alpha_gate(settings, signal_store),
         alpha_decision_service=AlphaDecisionService(ledger=decision_ledger),
+        bandit_recorder=_build_bandit_recorder(settings, evaluation_ledger),
         data_market_mode=settings.data_market_mode,
         data_dir=data_dir,
         command_bus=_maybe_command_bus(settings, bus),
@@ -1340,6 +1377,7 @@ class AnalyzeService:
         try:
             from sigforge.application.decision_pipeline import (
                 prepare_snapshot,
+                record_bandit_observation,
                 run_alpha_decision,
                 run_alpha_gate,
                 run_council,
@@ -1441,6 +1479,12 @@ class AnalyzeService:
                         trace,
                     )
                     intent = alpha_result.get("intent", intent)
+                    record_bandit_observation(
+                        self._app,
+                        alpha_result,
+                        snapshot,
+                        trace,
+                    )
                     block_key, block_reason = await self._publish_trade_intent(
                         trace,
                         intent,

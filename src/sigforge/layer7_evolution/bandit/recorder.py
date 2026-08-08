@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from datetime import datetime, timezone
+
 import numpy as np
 
 from .arms import ARM_IDS
@@ -52,6 +54,62 @@ class BanditRecorder:
             },
         )
         return rec
+
+    def record_observation(
+        self,
+        *,
+        trace_id: str,
+        decision_id: str,
+        strategy_id: str | None,
+        symbol: str,
+        regime: str,
+        context: np.ndarray,
+        arm: str | None = None,
+        family: str | None = None,
+        now: str | None = None,
+    ) -> dict | None:
+        """Runtime observation-only: write ``bandit_pending``, update nothing.
+
+        Idempotent per decision_id: repeated analyze with the same decision_id
+        produces exactly one observation. A missing strategy_id is recorded as
+        None (never guessed). Never calls policy.update / scorecard.update /
+        settle_from_outcome and never touches TradeIntent / execution.
+        """
+
+        if self._has_observation(decision_id):
+            return None
+        payload = {
+            "decision_id": decision_id,
+            "strategy_id": strategy_id,
+            "symbol": symbol,
+            "regime": regime,
+            "timestamp": now or datetime.now(timezone.utc).isoformat(),
+            "arm": arm or strategy_id,
+            "family": family or strategy_id,
+            "context": np.asarray(context, dtype=float).tolist(),
+            "probability": None,
+            "confidence": None,
+            "expected_reward": None,
+            "observation_only": True,
+        }
+        self._ledger.append(
+            trace_id=trace_id,
+            symbol=symbol,
+            kind="bandit_pending",
+            payload=payload,
+        )
+        return payload
+
+    def _has_observation(self, decision_id: str) -> bool:
+        try:
+            records = self._ledger.by_kind("bandit_pending") or []
+        except Exception:  # noqa: BLE001 - observation must never raise
+            return False
+        return any(
+            isinstance(rec.get("payload"), dict)
+            and rec["payload"].get("decision_id") == decision_id
+            for rec in records
+        )
 
     def settle(self, *, trace_id: str, price_after: float, drawdown: float,
                volatility: float, execution_cost: float, symbol: str = "") -> dict:

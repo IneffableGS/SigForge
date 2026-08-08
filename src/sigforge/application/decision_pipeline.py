@@ -236,9 +236,6 @@ async def run_forecast(
             k3=_fc.regime_k3,
         )
 
-    if app.settings and getattr(app.settings.forecast, "bandit_enabled", False):
-        maybe_stash_bandit(app, snapshot, recorder=getattr(app, "bandit_recorder", None))
-
     _step(f"L2 预测 horizon={horizon} …")
     use_multi = (
         runtime.multi_horizon
@@ -589,7 +586,9 @@ def run_alpha_decision(
         result: dict[str, Any] = {
             "mode": mode,
             "decision_id": decision.decision_id,
+            "strategy_id": strategy_id,
             "status": decision.status.value,
+            "regime": regime,
             "intent": intent,
         }
         if mode == "enhance" and decision.status.value == "validated":
@@ -614,5 +613,52 @@ def run_alpha_decision(
             "mode": mode,
             "skipped": True,
             "error": str(exc),
+            "regime": regime if "regime" in locals() else "",
             "intent": intent,
         }
+
+
+def record_bandit_observation(
+    app: Any,
+    alpha_result: dict[str, Any],
+    snapshot: Any,
+    trace_id: str,
+) -> dict[str, Any] | None:
+    """Observation-only bandit recording after a validated AlphaDecision.
+
+    No-op unless BanditRuntimeSettings.enabled and a recorder is mounted.
+    Never settles / updates policy / scorecard / arm weights.
+    """
+
+    settings = getattr(app, "settings", None)
+    forecast = getattr(settings, "forecast", None)
+    runtime = getattr(forecast, "bandit_runtime", None)
+    if not (runtime and runtime.enabled):
+        return None
+    recorder = getattr(app, "bandit_recorder", None)
+    if recorder is None:
+        return None
+    if alpha_result.get("status") != "validated":
+        return None
+    try:
+        from sigforge.layer7_evolution.bandit.context import (
+            ContextV1Provider,
+        )
+
+        context = ContextV1Provider().build(snapshot)
+        return recorder.record_observation(
+            trace_id=trace_id,
+            decision_id=str(alpha_result.get("decision_id") or ""),
+            strategy_id=str(alpha_result.get("strategy_id") or ""),
+            symbol=str(getattr(snapshot, "symbol", "")),
+            regime=str(alpha_result.get("regime") or ""),
+            context=context,
+        )
+    except Exception as exc:  # noqa: BLE001 - observation never blocks trading
+        _alpha_failure_audit(
+            app,
+            trace_id,
+            str(getattr(snapshot, "symbol", "")),
+            f"bandit_observation_error: {exc}",
+        )
+        return None
