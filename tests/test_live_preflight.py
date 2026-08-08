@@ -57,6 +57,113 @@ def test_small_live_preflight_passes() -> None:
     assert "flag:recovery_v0" in names
     assert "credentials" in names
     assert "venue_probe" in names
+    assert "flag:risk_rules_v0" in names
+    assert "flag:risk_halting_v0" in names
+    assert "flag:protector_stops_v0" in names
+    assert "risk_rule_limits" in names
+    assert {c.name for c in result.checks if not c.ok} <= set()
+
+
+def _tmp_small_live(tmp_path, **sigforge_overrides):
+    import shutil
+
+    import yaml
+
+    cfg = tmp_path / f"cfg_{len(list(tmp_path.iterdir()))}"
+    shutil.copytree(ROOT / "config" / "small_live", cfg)
+    p = cfg / "sigforge.yaml"
+    data = yaml.safe_load(p.read_text(encoding="utf-8"))
+    for path, value in sigforge_overrides.items():
+        node = data
+        parts = path.split(".")
+        for part in parts[:-1]:
+            node = node[part]
+        node[parts[-1]] = value
+    p.write_text(yaml.safe_dump(data, sort_keys=False), encoding="utf-8")
+    return cfg
+
+
+def _tmp_risk_limits(tmp_path, **risk_overrides):
+    import shutil
+
+    import yaml
+
+    cfg = tmp_path / f"cfg_{len(list(tmp_path.iterdir()))}"
+    shutil.copytree(ROOT / "config" / "small_live", cfg)
+    p = cfg / "sigforge_risk.yaml"
+    data = yaml.safe_load(p.read_text(encoding="utf-8"))
+    for key, value in risk_overrides.items():
+        if value is None:
+            data.pop(key, None)
+        else:
+            data[key] = value
+    p.write_text(yaml.safe_dump(data, sort_keys=False), encoding="utf-8")
+    return cfg
+
+
+def _by_name(result):
+    return {c.name: c for c in result.checks}
+
+
+def test_preflight_requires_risk_rules_flag(tmp_path) -> None:
+    cfg = _tmp_small_live(tmp_path, **{"execution.risk_rules_v0": False})
+    result = _run(cfg, tmp_path / "data")
+    assert result.passed is False
+    assert _by_name(result)["flag:risk_rules_v0"].ok is False
+
+
+def test_preflight_requires_risk_halting_flag(tmp_path) -> None:
+    cfg = _tmp_small_live(tmp_path, **{"execution.risk_halting_v0": False})
+    result = _run(cfg, tmp_path / "data")
+    assert result.passed is False
+    assert _by_name(result)["flag:risk_halting_v0"].ok is False
+
+
+def test_preflight_requires_protector_stops_flag(tmp_path) -> None:
+    cfg = _tmp_small_live(tmp_path, **{"execution.protector_stops_v0": False})
+    result = _run(cfg, tmp_path / "data")
+    assert result.passed is False
+    assert _by_name(result)["flag:protector_stops_v0"].ok is False
+
+
+def test_preflight_requires_finite_positive_daily_loss(tmp_path) -> None:
+    for value in (0, -0.03, float("inf"), float("nan"), None):
+        cfg = _tmp_risk_limits(tmp_path, max_daily_loss_pct=value)
+        result = _run(cfg, tmp_path / "data")
+        assert result.passed is False
+        assert _by_name(result)["risk_rule_limits"].ok is False
+
+
+def test_preflight_requires_finite_positive_drawdown(tmp_path) -> None:
+    for value in (0, -0.1, float("inf"), None):
+        cfg = _tmp_risk_limits(tmp_path, max_drawdown_pct=value)
+        result = _run(cfg, tmp_path / "data")
+        assert result.passed is False
+        assert _by_name(result)["risk_rule_limits"].ok is False
+
+
+def test_soak_demo_risk_safety_gate_components_ok(tmp_path) -> None:
+    """soak_demo keeps the same safety-gate contract (flags + risk limits)."""
+    import shutil
+
+    import yaml
+
+    cfg = tmp_path / "cfg"
+    shutil.copytree(ROOT / "config" / "soak_demo", cfg)
+    # Align only the gates unrelated to this task so component checks are clear:
+    data = yaml.safe_load((cfg / "sigforge.yaml").read_text(encoding="utf-8"))
+    data["symbols"] = ["BTC/USDT"]
+    data["alpha"]["ops_gate"]["force_open"] = False
+    data["live_capital_max_usdt"] = 200.0
+    (cfg / "sigforge.yaml").write_text(
+        yaml.safe_dump(data, sort_keys=False), encoding="utf-8"
+    )
+    result = _run(cfg, tmp_path / "data")
+    by_name = _by_name(result)
+    assert by_name["flag:risk_rules_v0"].ok is True
+    assert by_name["flag:risk_halting_v0"].ok is True
+    assert by_name["flag:protector_stops_v0"].ok is True
+    assert by_name["risk_rule_limits"].ok is True
 
 
 def test_soak_config_fails_live_preflight() -> None:

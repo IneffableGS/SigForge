@@ -11,6 +11,7 @@ Never submits orders and never mutates trading state.
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -37,6 +38,9 @@ REQUIRED_SAFETY_FLAGS: tuple[tuple[str, str], ...] = (
     ("emergency_gate_v0", "emergency gate"),
     ("ops_gate_phases_v0", "ops gate phases"),
     ("capital_thin_limits_v0", "thin capital limits"),
+    ("risk_rules_v0", "risk rule engine"),
+    ("risk_halting_v0", "auto risk halting"),
+    ("protector_stops_v0", "protective stop escalation"),
 )
 
 
@@ -109,6 +113,44 @@ def _check_isolation_config(
     )
 
 
+def _check_risk_rule_limits(config_dir: str | Path) -> PreflightCheck:
+    """Live gate: the Risk Rule Engine thresholds must be present, finite and
+    positive in the profile's ``sigforge_risk.yaml`` (single source of truth).
+    ``capital_thin_limits`` is NOT interpreted as the daily-loss threshold."""
+
+    problems: list[str] = []
+    try:
+        from sigforge.core.config.center import ConfigCenter
+
+        raw = ConfigCenter(str(config_dir)).load("sigforge_risk")
+    except Exception as exc:  # noqa: BLE001 - fail-closed on unreadable limits
+        return _check(
+            "risk_rule_limits",
+            False,
+            f"risk yaml load failed for {config_dir!r}: {exc}",
+        )
+
+    def _finite_positive(key: str) -> bool:
+        value = raw.get(key)
+        if value is None or isinstance(value, bool):
+            return False
+        try:
+            number = float(value)
+        except (TypeError, ValueError):
+            return False
+        return math.isfinite(number) and number > 0
+
+    if not _finite_positive("max_daily_loss_pct"):
+        problems.append("max_daily_loss_pct must be finite and > 0")
+    if not _finite_positive("max_drawdown_pct"):
+        problems.append("max_drawdown_pct must be finite and > 0")
+    return _check(
+        "risk_rule_limits",
+        not problems,
+        "; ".join(problems) or "risk yaml limits valid",
+    )
+
+
 def run_live_preflight(
     *,
     config_dir: str | Path,
@@ -147,6 +189,7 @@ def run_live_preflight(
     for flag, label in REQUIRED_SAFETY_FLAGS:
         value = getattr(settings.execution, flag, None)
         checks.append(_check(f"flag:{flag}", value is True, f"{label}={value!r}"))
+    checks.append(_check_risk_rule_limits(config_dir))
     checks.append(
         _check(
             "auto_confirm_modes",
