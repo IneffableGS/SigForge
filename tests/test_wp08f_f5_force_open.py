@@ -48,21 +48,24 @@ def test_force_open_intent_is_minimal_long_market():
 # ---------------------------------------------------------------------------
 
 
-def test_force_open_non_demo_fails_closed(monkeypatch):
+def test_force_open_non_demo_fails_closed(monkeypatch, tmp_path):
     # Plain app (no _runtime_mode pin): force_open + non-demo mode must 400.
     monkeypatch.setenv("SIGFORGE_API_KEY", "test-secret-key")
+    # S1: legacy testnet construction is retired; build the app on DEMO.
+    monkeypatch.setenv("BINANCE_DEMO_API_KEY", "force-open-fake-demo-key")
+    monkeypatch.setenv("BINANCE_DEMO_API_SECRET", "force-open-fake-demo-secret")
     from fastapi.testclient import TestClient
 
     from sigforge.api.app import create_app
     from sigforge.application.factory import build_app
-    from sigforge.core.config.settings import EnvSettings
+    from sigforge.core.config.binance_env import BinanceEnvironment
 
     sf = build_app(
         "testnet",
         config_dir="config/soak_testnet",
-        data_dir="data/soak_testnet_v2",
+        data_dir=str(tmp_path / "data"),
         with_execution=True,
-        env=EnvSettings(api_key="k", api_secret="s"),
+        environment=BinanceEnvironment.DEMO,
     )
     with TestClient(create_app(sf, watch_loop=False)) as client:
         resp = client.post(
@@ -143,21 +146,26 @@ async def test_force_open_hold_creates_approval_not_execution(monkeypatch, tmp_p
 # ---------------------------------------------------------------------------
 
 
-def test_default_force_open_false_request_accepted_without_demo_restriction(monkeypatch):
+def test_default_force_open_false_request_accepted_without_demo_restriction(
+    monkeypatch, tmp_path
+):
     # mode=testnet without force_open must NOT hit the demo-only check.
     monkeypatch.setenv("SIGFORGE_API_KEY", "test-secret-key")
+    # S1: legacy testnet construction is retired; build the app on DEMO.
+    monkeypatch.setenv("BINANCE_DEMO_API_KEY", "force-open-fake-demo-key")
+    monkeypatch.setenv("BINANCE_DEMO_API_SECRET", "force-open-fake-demo-secret")
     from fastapi.testclient import TestClient
 
     from sigforge.api.app import create_app
     from sigforge.application.factory import build_app
-    from sigforge.core.config.settings import EnvSettings
+    from sigforge.core.config.binance_env import BinanceEnvironment
 
     sf = build_app(
         "testnet",
         config_dir="config/soak_testnet",
-        data_dir="data/soak_testnet_v2",
+        data_dir=str(tmp_path / "data"),
         with_execution=True,
-        env=EnvSettings(api_key="k", api_secret="s"),
+        environment=BinanceEnvironment.DEMO,
     )
     with TestClient(create_app(sf, watch_loop=False)) as client:
         resp = client.post(

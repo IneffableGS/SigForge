@@ -10,15 +10,19 @@ pytest.importorskip("fastapi")
 
 
 def _trading_sf(tmp_path_factory, monkeypatch):
-    monkeypatch.setenv("BINANCE_API_KEY", "wp08b-fake-key")
-    monkeypatch.setenv("BINANCE_API_SECRET", "wp08b-fake-secret")
+    # S1: legacy testnet construction is retired; build the trading app with an
+    # explicit DEMO environment (mode label stays "testnet" internally).
+    monkeypatch.setenv("BINANCE_DEMO_API_KEY", "wp08b-fake-demo-key")
+    monkeypatch.setenv("BINANCE_DEMO_API_SECRET", "wp08b-fake-demo-secret")
     from sigforge.application.factory import build_app
+    from sigforge.core.config.binance_env import BinanceEnvironment
 
     sf = build_app(
         "testnet",
         config_dir="config/soak_testnet",
         data_dir=str(tmp_path_factory.mktemp("data")),
         with_execution=True,
+        environment=BinanceEnvironment.DEMO,
     )
     sf._runtime_mode = "testnet"
     return sf

@@ -4,8 +4,11 @@ from sigforge.application.factory import build_testnet_app
 from sigforge.core.config.settings import EnvSettings
 
 
-def test_build_testnet_app_requires_api_keys_for_execution(tmp_path):
-    with pytest.raises(ValueError, match="BINANCE_API_KEY"):
+def test_build_testnet_app_execution_is_retired_fail_closed(tmp_path):
+    """S1: legacy testnet execution construction is retired (fail-closed)."""
+    from sigforge.core.config.binance_env import DeprecatedTestnetError
+
+    with pytest.raises(DeprecatedTestnetError):
         build_testnet_app(
             config_dir="config",
             data_dir=tmp_path / "data",

@@ -107,25 +107,20 @@ def test_install_service_script_dry_run_uses_trading_entry() -> None:
 
 
 def test_serve_trading_app_has_execution_runtime(tmp_path, monkeypatch) -> None:
-    """serve-trading builds an execution-enabled app; /health stays read-only."""
-    pytest.importorskip("fastapi")
-    monkeypatch.setenv("BINANCE_API_KEY", "wp08a-fake-key")
-    monkeypatch.setenv("BINANCE_API_SECRET", "wp08a-fake-secret")
+    """S1: serve-trading without an explicit environment is retired.
 
-    from fastapi.testclient import TestClient
-
-    from sigforge.api.app import create_app
+    The legacy build_app("testnet", environment=None) path would construct the
+    classic testnet exchange; it must fail closed. /health runtime coverage
+    for explicit demo environments is retained by test_health_binance_env /
+    test_wp08b_runtime_recovery.
+    """
     from sigforge.application.factory import build_app
+    from sigforge.core.config.binance_env import DeprecatedTestnetError
 
-    sf = build_app(
-        "testnet",
-        config_dir="config/soak_testnet",
-        data_dir=str(tmp_path / "data"),
-        with_execution=True,
-    )
-    assert sf.pipeline is not None
-    client = TestClient(create_app(sf, watch_loop=False))
-    with client:
-        resp = client.get("/health")
-        assert resp.status_code == 200
-        assert resp.json()["status"] == "ok"
+    with pytest.raises(DeprecatedTestnetError):
+        build_app(
+            "testnet",
+            config_dir="config/soak_testnet",
+            data_dir=str(tmp_path / "data"),
+            with_execution=True,
+        )

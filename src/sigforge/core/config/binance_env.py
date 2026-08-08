@@ -23,6 +23,16 @@ class EnvironmentValidationError(ValueError):
     """Environment / credential / endpoint consistency failure (fail-closed)."""
 
 
+class DeprecatedTestnetError(EnvironmentValidationError):
+    """Classic Binance Futures Testnet is retired and must fail closed.
+
+    Raised whenever a caller resolves credentials, validates consistency or
+    constructs an endpoint/exchange for ``BinanceEnvironment.TESTNET`` — even
+    when a classic-testnet key pair is configured. No alias to demo and no
+    fallback to any other credential source.
+    """
+
+
 class BinanceEnvironment(str, Enum):
     MAINNET = "mainnet"
     DEMO = "demo"
@@ -169,6 +179,13 @@ def validate_environment_consistency(
     """
 
     profile = BinanceEnvironmentProfile.for_environment(environment)
+
+    if environment is BinanceEnvironment.TESTNET:
+        raise DeprecatedTestnetError(
+            "classic Binance Futures Testnet (testnet.binancefuture.com) is "
+            "retired and fail-closed; use --env demo as the test environment "
+            "(mainnet requires --confirm-live)"
+        )
 
     if endpoint is not None and endpoint.rstrip("/") != profile.endpoint.rstrip("/"):
         raise EnvironmentValidationError(

@@ -623,6 +623,24 @@ def build_testnet_app(
     confirm_live: bool = False,
     credential_provider: Any = None,
 ) -> SigForgeApp:
+    from sigforge.core.config.binance_env import (
+        BinanceEnvironment,
+        DeprecatedTestnetError,
+    )
+
+    if environment is BinanceEnvironment.TESTNET or (
+        environment is None and with_execution
+    ):
+        # S1: classic Futures Testnet is retired and fail-closed. The legacy
+        # environment=None path would otherwise construct the classic testnet
+        # exchange (or implicitly load BINANCE_API_KEY). Explicit DEMO
+        # environments remain supported (build_demo_app wiring lands in S2).
+        raise DeprecatedTestnetError(
+            "build_testnet_app is retired: classic Binance Futures Testnet "
+            "(testnet.binancefuture.com) is fail-closed with no credential "
+            "fallback; use --env demo as the test environment"
+        )
+
     config_dir = Path(config_dir)
     data_dir = Path(data_dir)
     data_dir.mkdir(parents=True, exist_ok=True)

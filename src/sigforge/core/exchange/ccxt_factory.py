@@ -46,6 +46,7 @@ def binance_fapi_urls_for(environment: Any) -> dict[str, str]:
     from sigforge.core.config.binance_env import (
         BinanceEnvironment,
         BinanceEnvironmentProfile,
+        DeprecatedTestnetError,
     )
 
     if isinstance(environment, str):
@@ -54,6 +55,12 @@ def binance_fapi_urls_for(environment: Any) -> dict[str, str]:
         raise ValueError(
             f"invalid Binance environment {environment!r}; "
             "must be BinanceEnvironment (mainnet|demo|testnet)"
+        )
+    if environment is BinanceEnvironment.TESTNET:
+        raise DeprecatedTestnetError(
+            "classic Binance Futures Testnet (testnet.binancefuture.com) is "
+            "retired and fail-closed; use BinanceEnvironment.DEMO for the "
+            "test environment"
         )
     profile = BinanceEnvironmentProfile.for_environment(environment)
     base = profile.endpoint.rstrip("/")
@@ -73,22 +80,26 @@ def create_binance_futures_testnet_exchange(
     api_secret: str = "",
     environment: Any = None,
 ) -> Any:
-    """USDT-M testnet/demo via explicit fapi URLs.
+    """USDT-M demo/mainnet exchange via explicit fapi URLs.
 
     When ``environment`` is provided the URLs come from the Environment Profile
     and ``set_sandbox_mode`` is intentionally NOT called: ccxt's sandbox
     override would silently replace demo URLs with the classic testnet host.
-    Legacy callers (environment=None) keep the classic testnet + sandbox
-    behavior for backward compatibility.
+    ``environment=None`` is fail-closed: the legacy implicit classic-testnet
+    sandbox path is retired and must never be constructed.
     """
     import ccxt
 
-    explicit_environment = environment is not None
-    urls = (
-        binance_fapi_urls_for(environment)
-        if explicit_environment
-        else dict(_BINANCE_TESTNET_FAPI_URLS)
-    )
+    from sigforge.core.config.binance_env import EnvironmentValidationError
+
+    if environment is None:
+        raise EnvironmentValidationError(
+            "explicit Binance environment required to construct an execution "
+            "exchange (mainnet|demo); environment=None implied the retired "
+            "classic testnet and is fail-closed"
+        )
+
+    urls = binance_fapi_urls_for(environment)
     exchange = ccxt.binance(
         {
             "apiKey": api_key,
@@ -107,8 +118,6 @@ def create_binance_futures_testnet_exchange(
             "urls": {"api": urls},
         }
     )
-    if not explicit_environment:
-        exchange.set_sandbox_mode(True)
     return exchange
 
 

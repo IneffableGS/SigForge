@@ -161,52 +161,55 @@ def test_fake_fetch_position_size_settable() -> None:
 
 
 def test_build_testnet_app_injects_recovery_when_flag_on(tmp_path) -> None:
+    """S1: legacy testnet execution construction is retired (fail-closed).
+
+    Recovery injection coverage moves to the demo factory in S2.
+    """
     from pathlib import Path
 
     from sigforge.application.factory import build_testnet_app
+    from sigforge.core.config.binance_env import DeprecatedTestnetError
     from sigforge.core.config.settings import EnvSettings, load_sigforge_settings
 
     settings = load_sigforge_settings(Path("config/soak_testnet"))
     settings = settings.model_copy(deep=True)
     settings.execution = settings.execution.model_copy(update={"recovery_v0": True})
-    app = build_testnet_app(
-        config_dir=Path("config/soak_testnet"),
-        data_dir=tmp_path,
-        settings=settings,
-        env=EnvSettings(api_key="k", api_secret="s"),
-    )
-    pipe = app.pipeline
-    assert pipe is not None
-    assert pipe.position_sync is not None
-    assert pipe.fill_recovery is not None
-    assert pipe.risk_guard.position_sync is pipe.position_sync
-    assert pipe.position_sync.opens_blocked is True
+    with pytest.raises(DeprecatedTestnetError):
+        build_testnet_app(
+            config_dir=Path("config/soak_testnet"),
+            data_dir=tmp_path,
+            settings=settings,
+            env=EnvSettings(api_key="k", api_secret="s"),
+        )
 
 
 def test_build_testnet_app_no_recovery_when_flag_off(tmp_path) -> None:
+    """S1: legacy testnet execution construction is retired (fail-closed)."""
     from pathlib import Path
 
     from sigforge.application.factory import build_testnet_app
+    from sigforge.core.config.binance_env import DeprecatedTestnetError
     from sigforge.core.config.settings import EnvSettings, load_sigforge_settings
 
     settings = load_sigforge_settings(Path("config"))
     settings = settings.model_copy(deep=True)
     settings.execution = settings.execution.model_copy(update={"recovery_v0": False})
-    app = build_testnet_app(
-        config_dir=Path("config"),
-        data_dir=tmp_path,
-        settings=settings,
-        env=EnvSettings(api_key="k", api_secret="s"),
-    )
-    assert app.pipeline.position_sync is None
-    assert app.pipeline.fill_recovery is None
+    with pytest.raises(DeprecatedTestnetError):
+        build_testnet_app(
+            config_dir=Path("config"),
+            data_dir=tmp_path,
+            settings=settings,
+            env=EnvSettings(api_key="k", api_secret="s"),
+        )
 
 
 def test_build_testnet_app_rejects_recovery_without_risk_guard(tmp_path) -> None:
+    """S1: retirement guard fires before interlock validation (fail-closed);
+    interlock coverage moves to the demo factory in S2."""
     from pathlib import Path
 
     from sigforge.application.factory import build_testnet_app
-    from sigforge.core.config.errors import ConfigurationError
+    from sigforge.core.config.binance_env import DeprecatedTestnetError
     from sigforge.core.config.settings import EnvSettings, load_sigforge_settings
 
     settings = load_sigforge_settings(Path("config/soak_testnet"))
@@ -214,7 +217,7 @@ def test_build_testnet_app_rejects_recovery_without_risk_guard(tmp_path) -> None
     settings.execution = settings.execution.model_copy(
         update={"recovery_v0": True, "risk_guard_v0": False}
     )
-    with pytest.raises(ConfigurationError, match="risk_guard_v0"):
+    with pytest.raises(DeprecatedTestnetError):
         build_testnet_app(
             config_dir=Path("config/soak_testnet"),
             data_dir=tmp_path,

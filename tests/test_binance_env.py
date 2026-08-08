@@ -155,14 +155,20 @@ def test_validate_mainnet_without_confirm_fails():
         )
 
 
-def test_validate_demo_and_testnet_do_not_require_confirm():
+def test_validate_demo_does_not_require_confirm():
     validate_environment_consistency(
         BinanceEnvironment.DEMO,
         endpoint="https://demo-fapi.binance.com",
         credential_source="BINANCE_DEMO_API_KEY",
         confirm_live=False,
     )
-    validate_environment_consistency(
+
+
+def test_validate_testnet_is_retired_fail_closed():
+    from sigforge.core.config.binance_env import DeprecatedTestnetError
+
+    with pytest.raises(DeprecatedTestnetError):
+        validate_environment_consistency(
         BinanceEnvironment.TESTNET,
         endpoint="https://testnet.binancefuture.com",
         credential_source="BINANCE_TESTNET_API_KEY",
@@ -201,7 +207,9 @@ def test_demo_provider_never_falls_back_to_legacy_mainnet(monkeypatch):
         )
 
 
-def test_testnet_provider_never_falls_back_to_legacy_mainnet(monkeypatch):
+def test_testnet_provider_is_retired_no_fallback(monkeypatch):
+    from sigforge.core.config.binance_env import DeprecatedTestnetError
+
     monkeypatch.setenv("BINANCE_API_KEY", "mainnet-key")
     monkeypatch.setenv("BINANCE_API_SECRET", "mainnet-secret")
     monkeypatch.delenv("BINANCE_TESTNET_API_KEY", raising=False)
@@ -210,7 +218,7 @@ def test_testnet_provider_never_falls_back_to_legacy_mainnet(monkeypatch):
     from pathlib import Path
 
     empty_dotenv = Path(tempfile.mkdtemp()) / "empty.env"
-    with pytest.raises(CredentialNotFoundError):
+    with pytest.raises(DeprecatedTestnetError):
         BinanceCredentialProvider(dotenv_path=empty_dotenv).get_credentials(
             BinanceEnvironment.TESTNET
         )

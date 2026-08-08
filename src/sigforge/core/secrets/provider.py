@@ -24,6 +24,7 @@ from typing import Mapping
 from sigforge.core.config.binance_env import (
     BinanceEnvironment,
     BinanceEnvironmentProfile,
+    DeprecatedTestnetError,
 )
 
 
@@ -106,6 +107,12 @@ class BinanceCredentialProvider:
         self,
         environment: BinanceEnvironment,
     ) -> BinanceCredential:
+        if environment is BinanceEnvironment.TESTNET:
+            raise DeprecatedTestnetError(
+                "classic Binance Futures Testnet (testnet.binancefuture.com) "
+                "is retired and fail-closed: no credential fallback is "
+                "performed; use --env demo as the test environment"
+            )
         profile = BinanceEnvironmentProfile.for_environment(environment)
         key_source, secret_source = self._resolve_sources(profile)
         api_key = _value_from_env(key_source, self._environ)
