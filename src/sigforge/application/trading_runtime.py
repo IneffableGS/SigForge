@@ -15,10 +15,15 @@ The recovery runner wires:
 
 from __future__ import annotations
 
+import asyncio
+import logging
+import time
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, Callable
 
 from sigforge.layer5_execution.recovery.ledger_recovery import LedgerRecoveryService
+
+logger = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True)
@@ -93,8 +98,15 @@ def run_ledger_recovery(
     *,
     intent_id: str | None = None,
     symbol: str | None = None,
+    min_submitting_age_sec: int = 60,
 ) -> list[dict]:
-    """Reconcile UNKNOWN/SUBMITTING ledger entries against venue evidence."""
+    """Reconcile UNKNOWN/SUBMITTING ledger entries against venue evidence.
+
+    ``min_submitting_age_sec`` gates SUBMITTING entries only (F-1): entries
+    younger than the grace period are left untouched so an in-flight submit
+    can never be marked FAILED by a venue query racing it. UNKNOWN entries are
+    reconciled regardless of age (fail-closed semantics unchanged).
+    """
 
     pipeline = getattr(sf, "pipeline", None)
     ledger = getattr(pipeline, "submission_ledger", None)
@@ -109,11 +121,118 @@ def run_ledger_recovery(
                 "error": "recovery not wired",
             }
         ]
-    service = LedgerRecoveryService(ledger, exchange, getattr(sf, "repository", None))
+    service = LedgerRecoveryService(
+        ledger,
+        exchange,
+        getattr(sf, "repository", None),
+        min_submitting_age_sec=min_submitting_age_sec,
+    )
     if intent_id is not None:
         result = service.reconcile(intent_id, symbol=symbol)
         return [result.to_dict()] if result is not None else []
     return [r.to_dict() for r in service.reconcile_all()]
+
+
+def should_run_ledger_reconciliation(sf: Any) -> bool:
+    """True when the runtime owns a submission ledger and periodic
+    reconciliation is meaningful (trading profile + flag ON)."""
+
+    settings = getattr(sf, "settings", None)
+    if settings is None:
+        return False
+    if getattr(settings, "profile_role", "") != "trading":
+        return False
+    if not getattr(settings.execution, "submission_ledger_v0", False):
+        return False
+    pipeline = getattr(sf, "pipeline", None)
+    if pipeline is None:
+        return False
+    return getattr(pipeline, "submission_ledger", None) is not None
+
+
+def should_run_fill_recovery(sf: Any) -> bool:
+    """True when the runtime owns a wired FillRecovery (recovery_v0 + components)."""
+
+    settings = getattr(sf, "settings", None)
+    if settings is None:
+        return False
+    if getattr(settings, "profile_role", "") != "trading":
+        return False
+    pipeline = getattr(sf, "pipeline", None)
+    if pipeline is None:
+        return False
+    if not getattr(pipeline, "recovery_v0", False):
+        return False
+    return getattr(pipeline, "fill_recovery", None) is not None
+
+
+async def run_periodic_ledger_reconciliation(
+    sf: Any,
+    *,
+    interval_sec: int,
+    sleep: Any = asyncio.sleep,
+) -> None:
+    """Background loop reconciling UNKNOWN/SUBMITTING ledger entries.
+
+    Only invokes the existing fail-safe reconciliation path (venue evidence
+    required; venue failure / ambiguity leaves entries untouched). Never
+    mutates execution/risk/safety state and never re-submits.
+    """
+
+    interval = max(10, int(interval_sec))
+    while True:
+        await sleep(interval)
+        try:
+            results = await asyncio.to_thread(
+                run_ledger_recovery,
+                sf,
+                min_submitting_age_sec=60,
+            )
+        except Exception:  # noqa: BLE001 - a tick must never kill the runtime
+            logger.exception("periodic ledger reconciliation tick failed")
+            continue
+        if results:
+            logger.info(
+                "periodic ledger reconciliation: processed %s entries",
+                len(results),
+            )
+
+
+async def run_periodic_fill_recovery(
+    sf: Any,
+    *,
+    interval_sec: int = 300,
+    sleep: Any = asyncio.sleep,
+) -> None:
+    """Background loop consuming SUBMITTED orders via the existing FillRecovery.
+
+    Resolves the awaiting_fill_recovery evidence gap: a reduce-only cleanup that
+    succeeded on the venue but had no fill price in the response leaves the OMS
+    order SUBMITTED. This loop re-runs the existing recovery path (venue fill
+    evidence -> OMS.record_fill, idempotent under fill_immutable_v0). Never
+    creates orders, never re-submits, never touches execution/risk/safety.
+    """
+
+    interval = max(60, int(interval_sec))
+    while True:
+        await sleep(interval)
+        try:
+            pipeline = getattr(sf, "pipeline", None)
+            if pipeline is None or not getattr(pipeline, "recovery_v0", False):
+                continue
+            fill_recovery = getattr(pipeline, "fill_recovery", None)
+            if fill_recovery is None:
+                continue
+            recovered = await asyncio.to_thread(
+                fill_recovery.recover_open_orders
+            )
+            if recovered:
+                logger.info(
+                    "periodic fill recovery: recovered %s fill(s)",
+                    recovered,
+                )
+        except Exception:  # noqa: BLE001 - a tick must never kill the runtime
+            logger.exception("periodic fill recovery tick failed")
 
 
 def write_startup_heartbeat(

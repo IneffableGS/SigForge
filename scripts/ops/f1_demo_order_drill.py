@@ -357,7 +357,14 @@ async def _run_real_demo_order(
     if cleanup_result is None:
         return 1
     # Stage L: final safety check.
-    _final_safety_gate(sf, args.symbol, baseline)
+    _final_safety_gate(
+        sf,
+        args.symbol,
+        baseline,
+        awaiting_fill_recovery=bool(
+            cleanup_result.get("awaiting_fill_recovery", False)
+        ),
+    )
     return 0
 
 
@@ -509,6 +516,7 @@ def _cleanup_position(
         )
         return None
     order_id = result.exchange_order_id or result.order_id
+    awaiting_fill_recovery = "awaiting_fill_recovery" in str(result.message)
     print(
         "cleanup="
         + json.dumps(
@@ -521,10 +529,15 @@ def _cleanup_position(
                 "ledger": "oms.record_execution",
                 "client_order_id": client_order_id,
                 "close_execution_verified": result.close_execution_verified,
+                "awaiting_fill_recovery": awaiting_fill_recovery,
             }
         )
     )
-    return {"closed": delta, "order_id": order_id}
+    return {
+        "closed": delta,
+        "order_id": order_id,
+        "awaiting_fill_recovery": awaiting_fill_recovery,
+    }
 
 
 def _read_local_position(sf, symbol: str) -> Decimal:
@@ -543,8 +556,21 @@ def _read_local_position(sf, symbol: str) -> Decimal:
     return size if pos.side == "long" else -size
 
 
-def _final_safety_gate(sf, symbol: str, baseline: Decimal) -> None:
-    """HARD post-cleanup assertions (G6): venue/local must equal baseline."""
+def _final_safety_gate(
+    sf,
+    symbol: str,
+    baseline: Decimal,
+    *,
+    awaiting_fill_recovery: bool = False,
+) -> None:
+    """HARD post-cleanup assertions (G6): venue/local must equal baseline.
+
+    When the OMS reports awaiting_fill_recovery (venue closed but fill price
+    was not in the response), a flat venue with a pending local fill is a
+    RECOVERY_PENDING state, not an execution failure: the periodic fill
+    recovery loop re-records the real venue fill. Non-recovery mismatches keep
+    the hard fail-closed raise.
+    """
 
     ex = sf.pipeline.exchange
     try:
@@ -570,6 +596,14 @@ def _final_safety_gate(sf, symbol: str, baseline: Decimal) -> None:
             f"local position {local_pos} != baseline {baseline} "
             "(OMS/venue mismatch)"
         )
+    if awaiting_fill_recovery:
+        print(
+            "RECOVERY_PENDING=true "
+            "(venue flat; local fill awaiting periodic fill recovery)"
+        )
+        failures = [
+            f for f in failures if not f.startswith("local position ")
+        ]
     if failures:
         raise RuntimeError("FINAL SAFETY GATE FAILED: " + "; ".join(failures))
 

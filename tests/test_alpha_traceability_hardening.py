@@ -297,18 +297,10 @@ def test_6_policy_state_unchanged_after_feedback() -> None:
 
 
 def test_7_no_oms_risk_safety_approval_modifications() -> None:
-    # This hardening unit only touches the allowed files. Verify the pipeline
-    # diff is exactly the Phase B trace fallback (no OMS/risk/safety edits).
+    # Phase B (committed in 82c8411) must be present in the pipeline source;
+    # this hardening unit itself only touches trading_runtime / drill / api.
     root = Path(__file__).resolve().parents[1]
-    diff = subprocess.run(
-        ["git", "diff", "--", "src/sigforge/layer5_execution/pipeline.py"],
-        cwd=root,
-        capture_output=True,
-        text=True,
-        check=True,
-    ).stdout
-    # The Phase B edit is the exact trace fallback replacement; it must exist
-    # in the working-tree diff. Other pre-existing uncommitted pipeline hunks
-    # (protector wiring from earlier hardening) are not part of this unit.
-    assert "-            trace_id=trace_id," in diff
-    assert "+            trace_id=trace_id or intent.intent_id," in diff
+    source = (
+        root / "src/sigforge/layer5_execution/pipeline.py"
+    ).read_text(encoding="utf-8")
+    assert "trace_id=trace_id or intent.intent_id," in source

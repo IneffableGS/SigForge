@@ -143,6 +143,7 @@ def create_app(
         heartbeat_task: asyncio.Task | None = None
         ledger_task: asyncio.Task | None = None
         heal_task: asyncio.Task | None = None
+        fill_recovery_task: asyncio.Task | None = None
         alerts = sf.settings.alerts if sf.settings else None
         if watch_loop and alerts and alerts.enabled and alerts.run_on_serve:
             from sigforge.application.alerts.watch_service import run_alert_watch_loop
@@ -196,6 +197,8 @@ def create_app(
             logger.info("serve: heartbeat enabled -> %s", heartbeat_path)
         from sigforge.application.trading_runtime import (
             run_periodic_ledger_reconciliation,
+            run_periodic_fill_recovery,
+            should_run_fill_recovery,
             should_run_ledger_reconciliation,
         )
 
@@ -209,6 +212,14 @@ def create_app(
             )
             logger.info(
                 "serve-trading: periodic ledger reconciliation enabled (every %ss)",
+                interval,
+            )
+        if should_run_fill_recovery(sf):
+            fill_recovery_task = asyncio.create_task(
+                run_periodic_fill_recovery(sf, interval_sec=interval)
+            )
+            logger.info(
+                "serve-trading: periodic fill recovery enabled (every %ss)",
                 interval,
             )
         from sigforge.application.trading_runtime import (
@@ -225,7 +236,14 @@ def create_app(
                 3,
             )
         yield
-        for task in (watch_task, fill_task, heartbeat_task, ledger_task, heal_task):
+        for task in (
+            watch_task,
+            fill_task,
+            heartbeat_task,
+            ledger_task,
+            heal_task,
+            fill_recovery_task,
+        ):
             if task is not None:
                 task.cancel()
                 with suppress(asyncio.CancelledError):
