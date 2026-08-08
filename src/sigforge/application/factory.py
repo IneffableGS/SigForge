@@ -67,6 +67,7 @@ from sigforge.layer6_memory.store import MemoryStore
 
 logger = logging.getLogger(__name__)
 from sigforge.layer7_evolution.alpha.gate import AlphaGate
+from sigforge.layer7_evolution.alpha.decision_service import AlphaDecisionService
 from sigforge.layer7_evolution.alpha.ops_gate import build_alpha_decay_monitor
 from sigforge.layer7_evolution.service import EvolutionService
 from sigforge.layer7_evolution.ledger import EvaluationLedger
@@ -160,6 +161,7 @@ class SigForgeApp:
     evaluation_ledger: EvaluationLedger | None = None
     decision_ledger: DecisionLedger | None = None
     alpha_gate: AlphaGate | None = None
+    alpha_decision_service: AlphaDecisionService | None = None
     data_market_mode: str = "mainnet"
     data_dir: Path = Path("data")
     command_bus: InProcessCommandBus | None = None
@@ -508,6 +510,7 @@ def build_dry_run_app(
         evaluation_ledger=evaluation_ledger,
         decision_ledger=decision_ledger,
         alpha_gate=_build_alpha_gate(settings, signal_store),
+        alpha_decision_service=AlphaDecisionService(ledger=decision_ledger),
         data_market_mode=settings.data_market_mode,
         data_dir=data_dir,
         command_bus=_maybe_command_bus(settings, bus),
@@ -643,6 +646,7 @@ def build_testnet_app(
         evaluation_ledger=evaluation_ledger,
         decision_ledger=decision_ledger,
         alpha_gate=_build_alpha_gate(settings, signal_store),
+        alpha_decision_service=AlphaDecisionService(ledger=decision_ledger),
         data_market_mode=settings.data_market_mode,
         data_dir=data_dir,
         command_bus=_maybe_command_bus(settings, bus),
@@ -785,6 +789,7 @@ def build_live_app(
         evaluation_ledger=evaluation_ledger,
         decision_ledger=decision_ledger,
         alpha_gate=_build_alpha_gate(settings, signal_store),
+        alpha_decision_service=AlphaDecisionService(ledger=decision_ledger),
         data_market_mode=settings.data_market_mode,
         data_dir=data_dir,
         command_bus=_maybe_command_bus(settings, bus),
@@ -1089,6 +1094,7 @@ def build_paper_app(
         evaluation_ledger=evaluation_ledger,
         decision_ledger=decision_ledger,
         alpha_gate=_build_alpha_gate(settings, signal_store),
+        alpha_decision_service=AlphaDecisionService(ledger=decision_ledger),
         data_market_mode=settings.data_market_mode,
         data_dir=data_dir,
         command_bus=_maybe_command_bus(settings, bus),
