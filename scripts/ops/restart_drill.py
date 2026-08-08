@@ -16,6 +16,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 
+from sigforge.core.subproc import no_window_creation_flags  # noqa: E402
+
 from tools.ops.notify import OpsNotifier  # noqa: E402
 from tools.ops.incident_collector import Incident, append_incident  # noqa: E402
 from tools.ops.paths import CONFIG_DIR, DATA_DIR, DRILL_DIR, EVAL_DB, SIGFORGE_DB, ensure_ops_dirs  # noqa: E402
@@ -68,6 +70,7 @@ def run_recovery() -> tuple[int, dict]:
         encoding="utf-8",
         errors="replace",
         timeout=180,
+        creationflags=no_window_creation_flags(),
     )
     out = proc.stdout or ""
     report: dict = {}
@@ -137,6 +140,7 @@ raise SystemExit(asyncio.run(main()))
         encoding="utf-8",
         errors="replace",
         timeout=600,
+        creationflags=no_window_creation_flags(),
     )
     out = (proc.stdout or "").strip()
     # last JSON line

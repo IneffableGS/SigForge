@@ -11,6 +11,7 @@ from pathlib import Path
 from typing import Any
 
 from sigforge.core.config.settings import SigForgeSettings
+from sigforge.core.subproc import no_window_creation_flags
 from sigforge.layer5_execution.bridge.intent_signals import (
     insert_fill_event,
     map_intent_to_signals,
@@ -313,4 +314,4 @@ def run_freqtrade_backtest(
     if timerange:
         cmd.extend(["--timerange", timerange])
     print(f"Running: {' '.join(cmd)}")
-    return subprocess.call(cmd)
+    return subprocess.call(cmd, creationflags=no_window_creation_flags())

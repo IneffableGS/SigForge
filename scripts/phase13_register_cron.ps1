@@ -10,19 +10,12 @@ $ErrorActionPreference = "Stop"
 $TaskName = "SigForge-Phase13-Accumulate"
 $RepoRoot = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
 
-# Resolve the project pythonw.exe (writes scripts/.pythonw_path, gitignored).
-& "$PSScriptRoot\_ensure_pythonw_path.ps1" | Out-Null
-$Pythonw = (Get-Content (Join-Path $PSScriptRoot ".pythonw_path") -Raw).Trim()
-if (-not (Test-Path $Pythonw)) {
-    throw "pythonw not found: $Pythonw (re-run scripts\_ensure_pythonw_path.ps1)"
-}
-
 $ScriptPath = Join-Path $RepoRoot "scripts\phase13_accumulate.py"
 $LogPath = Join-Path $RepoRoot "data\phase13_accumulation.ndjson"
 
 $Action = New-ScheduledTaskAction `
-    -Execute $Pythonw `
-    -Argument ('"{0}"' -f $ScriptPath) `
+    -Execute "powershell.exe" `
+    -Argument ('-NoProfile -NonInteractive -ExecutionPolicy Bypass -WindowStyle Hidden -File "{0}"' -f (Join-Path $RepoRoot "scripts\phase13_accumulate_hidden.ps1")) `
     -WorkingDirectory $RepoRoot
 
 # Six runs/day, ~15 minutes after each 4h bar closes (00/04/08/12/16/20 UTC;
@@ -64,7 +57,7 @@ Register-ScheduledTask `
     | Out-Null
 
 Write-Host "Registered scheduled task: $TaskName"
-Write-Host "  pythonw : $Pythonw"
+Write-Host "  launcher: powershell.exe -WindowStyle Hidden -> python.exe -> phase13_accumulate.py"
 Write-Host "  script  : $ScriptPath"
 Write-Host "  triggers: 00:15 / 04:15 / 08:15 / 12:15 / 16:15 / 20:15"
 Write-Host "  ndjson  : $LogPath"

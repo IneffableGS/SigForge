@@ -16,6 +16,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 
+from sigforge.core.subproc import no_window_creation_flags  # noqa: E402
+
 from tools.ops.notify import OpsNotifier  # noqa: E402
 from tools.ops.health_probe import probe_health  # noqa: E402
 from tools.ops.incident_collector import (  # noqa: E402
@@ -76,6 +78,7 @@ def run_native_recovery() -> tuple[int, dict]:
             encoding="utf-8",
             errors="replace",
             timeout=180,
+            creationflags=no_window_creation_flags(),
         )
     except FileNotFoundError:
         proc = subprocess.run(
@@ -86,6 +89,7 @@ def run_native_recovery() -> tuple[int, dict]:
             encoding="utf-8",
             errors="replace",
             timeout=180,
+            creationflags=no_window_creation_flags(),
         )
     report: dict = {}
     out = (proc.stdout or "").strip()

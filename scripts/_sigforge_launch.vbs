@@ -27,6 +27,15 @@ If Len(pythonw) = 0 Or Not fso.FileExists(pythonw) Then
     WScript.Quit 1
 End If
 
+Dim pythonExe
+pythonExe = ""
+If LCase(Right(pythonw, 11)) = "pythonw.exe" Then
+    pythonExe = Left(pythonw, Len(pythonw) - 11) & "python.exe"
+End If
+If Len(pythonExe) > 0 And fso.FileExists(pythonExe) Then
+    pythonw = pythonExe
+End If
+
 If WScript.Arguments.Count = 0 Then
     WScript.Echo "Usage: wscript //Nologo _sigforge_launch.vbs <sig-forge-args...>"
     WScript.Quit 1

@@ -6,6 +6,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+from sigforge.core.subproc import no_window_creation_flags
+
 _OPS = frozenset(
     {
         "status",
@@ -65,7 +67,7 @@ def _run_ps1(script: str, *args: str) -> int:
         str(ps1),
         *args,
     ]
-    return subprocess.call(cmd, cwd=root)
+    return subprocess.call(cmd, cwd=root, creationflags=no_window_creation_flags())
 
 
 def _dispatch_op(op: str, rest: list[str]) -> int:

@@ -6,6 +6,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+from sigforge.core.subproc import no_window_creation_flags
+
 logger = logging.getLogger(__name__)
 
 KRONOS_GIT_URL = "https://github.com/shiyu-coder/Kronos.git"
@@ -31,6 +33,7 @@ def _clone_kronos_repo(target: Path) -> None:
         check=True,
         capture_output=True,
         text=True,
+        creationflags=no_window_creation_flags(),
     )
 
 

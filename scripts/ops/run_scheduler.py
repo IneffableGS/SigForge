@@ -11,11 +11,18 @@ import subprocess
 import sys
 from pathlib import Path
 
+from sigforge.core.subproc import no_window_creation_flags
+
 ROOT = Path(__file__).resolve().parents[2]
 
 
 def _run(script: str) -> None:
-    subprocess.run([sys.executable, str(ROOT / "scripts" / "ops" / script)], cwd=str(ROOT), check=False)
+    subprocess.run(
+        [sys.executable, str(ROOT / "scripts" / "ops" / script)],
+        cwd=str(ROOT),
+        check=False,
+        creationflags=no_window_creation_flags(),
+    )
 
 
 def main() -> int:

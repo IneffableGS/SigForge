@@ -6,6 +6,8 @@ from urllib.parse import urlparse
 
 import httpx
 
+from sigforge.core.subproc import no_window_creation_flags
+
 
 class ObscuraFetchClient:
     """Fetch rendered page text via Obscura CLI or plain HTTP fallback."""
@@ -50,6 +52,7 @@ class ObscuraFetchClient:
             str(int(self._timeout)),
             stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.DEVNULL,
+            creationflags=no_window_creation_flags(),
         )
         try:
             stdout, _ = await asyncio.wait_for(proc.communicate(), timeout=self._timeout + 5)

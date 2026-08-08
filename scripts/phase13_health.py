@@ -17,6 +17,8 @@ import subprocess
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
+from sigforge.core.subproc import no_window_creation_flags
+
 STATUS_NAME = "phase13_accumulation_status.json"
 LOG_NAME = "phase13_accumulation.ndjson"
 UNIVERSE_REL = "universe/binance_spot_v1.json"
@@ -61,6 +63,7 @@ def _task_status(task_name: str) -> dict:
         proc = subprocess.run(
             ["schtasks", "/query", "/tn", task_name, "/xml"],
             capture_output=True, text=True, timeout=30, check=False,
+            creationflags=no_window_creation_flags(),
         )
     except Exception as exc:  # pragma: no cover - env dependent
         return {"present": False, "error": str(exc)}
