@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from argparse import Namespace
+from decimal import Decimal
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -37,17 +38,17 @@ class _FakeExchange:
         self._balance = balance
         self._error = error
 
-    def fetch_balance(self):
+    def fetch_balance_usdt(self):
         if self._error is not None:
             raise self._error
-        return self._balance or {}
+        return self._balance or Decimal("0")
 
 
 def test_small_live_preflight_passes() -> None:
     result = _run(
         "config/small_live",
         "data/small_live",
-        probe_exchange=_FakeExchange(balance={"USDT": {"free": 150.0}}),
+        probe_exchange=_FakeExchange(balance=Decimal("150.0")),
     )
     assert result.passed is True, [
         (c.name, c.detail) for c in result.checks if not c.ok
@@ -62,6 +63,25 @@ def test_small_live_preflight_passes() -> None:
     assert "flag:protector_stops_v0" in names
     assert "risk_rule_limits" in names
     assert {c.name for c in result.checks if not c.ok} <= set()
+
+
+def test_venue_probe_uses_fetch_balance_usdt_contract(tmp_path) -> None:
+    """The real BinanceExchange adapter exposes fetch_balance_usdt(); the
+    venue probe must call exactly that method (no fetch_balance needed)."""
+
+    class _RealAdapterContract:
+        def fetch_balance_usdt(self):
+            return Decimal("150.0")
+
+    result = _run(
+        "config/small_live",
+        "data/small_live",
+        probe_exchange=_RealAdapterContract(),
+    )
+    assert result.passed is True, [
+        (c.name, c.detail) for c in result.checks if not c.ok
+    ]
+    assert _by_name(result)["venue_probe"].ok is True
 
 
 def _tmp_small_live(tmp_path, **sigforge_overrides):
@@ -166,6 +186,44 @@ def test_soak_demo_risk_safety_gate_components_ok(tmp_path) -> None:
     assert by_name["risk_rule_limits"].ok is True
 
 
+def test_cmd_live_preflight_does_not_touch_canonical_data(tmp_path, monkeypatch) -> None:
+    """Explicit --config-dir/--data-dir must isolate the WHOLE preflight
+    (including the layer-health app build) — no canonical data/ writes."""
+    from sigforge.application import live_credible
+    from sigforge.cli.admin import cmd_live_preflight
+
+    canonical_chroma = ROOT / "data" / "sigforge_chroma" / "chroma.sqlite3"
+    canonical_chroma.parent.mkdir(parents=True, exist_ok=True)
+    before_ns = (
+        canonical_chroma.stat().st_mtime_ns if canonical_chroma.exists() else None
+    )
+
+    def _fake_layer_preflight(app, symbol, profile):
+        return SimpleNamespace(symbol=symbol, ok=True, lines=lambda: [])
+
+    monkeypatch.setattr(
+        live_credible, "run_live_preflight", _fake_layer_preflight
+    )
+
+    args = Namespace(
+        symbol="BTC/USDT",
+        config_dir="config/small_live",
+        data_dir=str(tmp_path / "data"),
+        probe=False,
+        profile="live_credible",
+        json=False,
+    )
+    rc = cmd_live_preflight(args)
+    assert rc == 0
+
+    after_ns = (
+        canonical_chroma.stat().st_mtime_ns if canonical_chroma.exists() else None
+    )
+    assert after_ns == before_ns, "canonical data/sigforge_chroma was modified"
+    # small_live context must land in the provided data dir, not canonical data/.
+    assert (tmp_path / "data" / "sigforge_chroma" / "chroma.sqlite3").exists()
+
+
 def test_soak_config_fails_live_preflight() -> None:
     result = _run("config/soak_demo", "data/soak_testnet")
     assert result.passed is False
@@ -195,7 +253,7 @@ def test_isolation_config_gate_rejects_cwd_relative_providers(tmp_path) -> None:
     result = _run(
         cfg,
         tmp_path / "data",
-        probe_exchange=_FakeExchange(balance={"USDT": {"free": 150.0}}),
+        probe_exchange=_FakeExchange(balance=Decimal("150.0")),
     )
     assert result.passed is False
     by_name = {c.name: c for c in result.checks}
@@ -207,7 +265,7 @@ def test_isolation_config_gate_passes_with_disabled_providers() -> None:
     result = _run(
         "config/small_live",
         "data/small_live",
-        probe_exchange=_FakeExchange(balance={"USDT": {"free": 150.0}}),
+        probe_exchange=_FakeExchange(balance=Decimal("150.0")),
     )
     by_name = {c.name: c for c in result.checks}
     assert by_name["isolation_config"].ok is True

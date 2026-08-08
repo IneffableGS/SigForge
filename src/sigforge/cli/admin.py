@@ -505,7 +505,18 @@ def cmd_live_preflight(args) -> int:
     from sigforge.application.live_credible import run_live_preflight
     from sigforge.application.factory import build_app
 
-    app = build_app("paper", with_execution=False)
+    if args.config_dir or args.data_dir:
+        # Isolation: the layer-health section must use the SAME config/data
+        # context as the prod gate — never build a default config/+data/ app
+        # that writes into canonical data/.
+        app = build_app(
+            "paper",
+            with_execution=False,
+            config_dir=args.config_dir or "config/small_live",
+            data_dir=args.data_dir or "data/small_live",
+        )
+    else:
+        app = build_app("paper", with_execution=False)
     report = run_live_preflight(app, args.symbol, profile=args.profile)
 
     prod_result = None

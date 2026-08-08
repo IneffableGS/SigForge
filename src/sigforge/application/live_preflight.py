@@ -4,7 +4,7 @@ Read-only, fail-closed validation run BEFORE any live execution path:
   * config-level invariants (profile / backend / safety flags / HITL /
     capital band / symbol set / data isolation);
   * environment / credential consistency (mainnet only, no cross-env fallback);
-  * optional read-only venue probe (fetch_balance) when explicitly requested.
+  * optional read-only venue probe (fetch_balance_usdt) when explicitly requested.
 
 Never submits orders and never mutates trading state.
 """
@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass
+from decimal import Decimal
 from pathlib import Path
 from typing import Any
 
@@ -281,8 +282,8 @@ def run_live_preflight(
 
     if probe_exchange is not None:
         try:
-            balance = probe_exchange.fetch_balance()
-            probe_ok = isinstance(balance, dict)
+            balance = probe_exchange.fetch_balance_usdt()
+            probe_ok = isinstance(balance, Decimal)
             probe_detail = (
                 "read-only balance probe succeeded"
                 if probe_ok
