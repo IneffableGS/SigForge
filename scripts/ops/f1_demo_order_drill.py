@@ -62,6 +62,11 @@ def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         default="",
         help="Explicit HITL confirmation for --real (approval confirm token)",
     )
+    parser.add_argument(
+        "--data-dir",
+        default="data/soak_testnet",
+        help="Runtime data directory (G7 canonical soak uses data/soak_testnet_v2)",
+    )
     return parser.parse_args(argv)
 
 
@@ -290,7 +295,7 @@ async def _run_real_demo_order(
     sf = build_app(
         "testnet",
         config_dir="config/soak_testnet",
-        data_dir="data/soak_testnet",
+        data_dir=args.data_dir,
         with_execution=True,
         environment=ctx["environment"],
         confirm_live=False,
@@ -468,46 +473,93 @@ def _cleanup_position(
         print(f"FAIL: unexpected negative delta {delta}; stopping cleanup")
         return None
 
-    ex = sf.pipeline.exchange
-    # Reduce-only close: opposite side, exact delta, no increase.
-    side = "sell" if delta > 0 else "buy"
-    try:
-        result = ex.create_entry_order(
-            symbol,
-            side,
-            "market",
-            delta,
-            client_order_id="f1-cleanup-reduce",
-            reduce_only=True,
+    from uuid import uuid4
+
+    # Ledger-visible reduce-only close: OMS places the venue order AND records
+    # the real execution (order row + fill + position projection), so the
+    # cleanup can never leave a "venue flat / OMS open" truth blind spot. G6:
+    # the clientOrderId must be UNIQUE per run so idempotency can never hit a
+    # historical cleanup order (the fixed "f1-cleanup-reduce" collided with the
+    # 08-07 drill and suppressed the real close).
+    run_id = uuid4().hex[:16]
+    client_order_id = f"f1-cleanup-reduce-{run_id}"
+    oms = sf.pipeline.oms
+    result = oms.execute_reduce_only_close(
+        symbol=symbol,
+        amount=delta,
+        client_order_id=client_order_id,
+        reason="f1_drill_cleanup",
+    )
+    if not result.success:
+        print(
+            f"cleanup_error={result.message} "
+            f"close_execution_verified={result.close_execution_verified}"
         )
-    except Exception as exc:  # noqa: BLE001
-        print(f"cleanup_error={exc}")
         return None
+    order_id = result.exchange_order_id or result.order_id
     print(
         "cleanup="
         + json.dumps(
             {
-                "order_id": result.get("id"),
+                "order_id": order_id,
                 "reduce_only": True,
-                "side": side,
+                "side": "sell" if delta > 0 else "buy",
                 "amount": str(delta),
-                "status": result.get("status"),
+                "status": "filled" if result.fill_price else "submitted",
+                "ledger": "oms.record_execution",
+                "client_order_id": client_order_id,
+                "close_execution_verified": result.close_execution_verified,
             }
         )
     )
-    return {"closed": delta, "order_id": result.get("id")}
+    return {"closed": delta, "order_id": order_id}
+
+
+def _read_local_position(sf, symbol: str) -> Decimal:
+    """Signed local OMS position size for ``symbol`` (0 when flat)."""
+
+    repo = getattr(sf, "repository", None)
+    if repo is None:
+        oms = getattr(getattr(sf, "pipeline", None), "oms", None)
+        repo = getattr(oms, "repository", None) if oms is not None else None
+    if repo is None:
+        raise RuntimeError("final safety gate: repository unavailable")
+    pos = repo.get_open_position_for_symbol(symbol)
+    if pos is None:
+        return Decimal("0")
+    size = pos.size
+    return size if pos.side == "long" else -size
 
 
 def _final_safety_gate(sf, symbol: str, baseline: Decimal) -> None:
+    """HARD post-cleanup assertions (G6): venue/local must equal baseline."""
+
     ex = sf.pipeline.exchange
     try:
         open_orders = ex.fetch_open_orders(symbol)
     except Exception:  # noqa: BLE001
         open_orders = []
     final_pos = _read_position(sf, symbol)
+    local_pos = _read_local_position(sf, symbol)
     delta = final_pos - baseline
     print(f"final_position={final_pos} baseline={baseline} delta={delta}")
     print(f"open_orders={len(open_orders or [])}")
+    print(f"local_position={local_pos}")
+    failures = []
+    if open_orders:
+        failures.append(f"open orders remain: {len(open_orders or [])}")
+    if final_pos != baseline:
+        failures.append(
+            f"venue position {final_pos} != baseline {baseline} "
+            "(round-trip did not close)"
+        )
+    if local_pos != baseline:
+        failures.append(
+            f"local position {local_pos} != baseline {baseline} "
+            "(OMS/venue mismatch)"
+        )
+    if failures:
+        raise RuntimeError("FINAL SAFETY GATE FAILED: " + "; ".join(failures))
 
 
 def main(argv: list[str] | None = None) -> int:

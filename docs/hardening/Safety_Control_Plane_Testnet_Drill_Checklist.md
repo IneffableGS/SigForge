@@ -19,7 +19,7 @@ pytest tests/test_phase2b5_safety_integration.py \
 → 65 passed (2026-07-25)
 ```
 
-Live Testnet rows below are **Ops-executed**; archive outputs under `data/soak_testnet/ops/safety_drill_YYYYMMDD/`.
+Live Testnet rows below are **Ops-executed**; archive outputs under `data/soak_testnet_v2/ops/safety_drill_YYYYMMDD/`.
 
 ---
 
@@ -35,8 +35,8 @@ Live Testnet rows below are **Ops-executed**; archive outputs under `data/soak_t
 ### D1 — Kill
 
 ```text
-sig-forge admin kill --confirm=KILL_HALT --reason=drill --data-dir=data/soak_testnet
-sig-forge admin kill-status --data-dir=data/soak_testnet --json
+sig-forge admin kill --confirm=KILL_HALT --reason=drill --data-dir=data/soak_testnet_v2
+sig-forge admin kill-status --data-dir=data/soak_testnet_v2 --json
 ```
 
 | Check | Expected | Result | Evidence path |
@@ -49,7 +49,7 @@ sig-forge admin kill-status --data-dir=data/soak_testnet --json
 
 ```text
 sig-forge admin flatten --confirm=FLATTEN_POSITION --symbols=BTC/USDT \
-  --mode=testnet --config-dir=config/soak_testnet --data-dir=data/soak_testnet --json
+  --mode=testnet --config-dir=config/soak_testnet --data-dir=data/soak_testnet_v2 --json
 ```
 
 | Check | Expected | Result | Evidence path |
@@ -62,7 +62,7 @@ sig-forge admin flatten --confirm=FLATTEN_POSITION --symbols=BTC/USDT \
 
 ```text
 # With HALTED persisted: restart process / rebuild app
-sig-forge admin kill-status --data-dir=data/soak_testnet --json
+sig-forge admin kill-status --data-dir=data/soak_testnet_v2 --json
 ```
 
 | Check | Expected | Result | Evidence path |
@@ -83,8 +83,8 @@ sig-forge admin kill-status --data-dir=data/soak_testnet --json
 ### D5 — Reconcile / Resume
 
 ```text
-sig-forge admin native-recovery --mode=testnet --config-dir=config/soak_testnet --data-dir=data/soak_testnet
-sig-forge admin resume --confirm=RESUME_TRADING --data-dir=data/soak_testnet
+sig-forge admin native-recovery --mode=testnet --config-dir=config/soak_testnet --data-dir=data/soak_testnet_v2
+sig-forge admin resume --confirm=RESUME_TRADING --data-dir=data/soak_testnet_v2
 ```
 
 | Check | Expected | Result | Evidence path |

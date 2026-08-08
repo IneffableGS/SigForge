@@ -2,7 +2,7 @@
 
 **Soak Day0:** 2026-07-22 23:29:14  
 **Day14 target:** 2026-08-05 23:29:14  
-**Config / Data:** `config/soak_testnet` · `data/soak_testnet`
+**Config / Data:** `config/soak_testnet` · `data/soak_testnet_v2`
 
 每日至少执行一次。结果填入下方「日检记录」或同等表格（飞书/表格均可）。
 
@@ -12,9 +12,9 @@
 
 | # | 检查项 | 命令 / 方法 | PASS 标准 | 结果 |
 |---|--------|-------------|-----------|------|
-| 1 | **Recovery PASS** | `sig-forge admin native-recovery --config-dir config/soak_testnet --data-dir data/soak_testnet --all-symbols --json` | exit `0`；`verdict=PASS`；`opens_blocked=false`；`recovery_state=synced` | ☐ |
+| 1 | **Recovery PASS** | `sig-forge admin native-recovery --config-dir config/soak_testnet --data-dir data/soak_testnet_v2 --all-symbols --json` | exit `0`；`verdict=PASS`；`opens_blocked=false`；`recovery_state=synced` | ☐ |
 | 2 | **Position Match** | 读 recovery report `symbols[]` | 每个 symbol `matched=true`；无 `mismatch` | ☐ |
-| 3 | **Trade Count** | `oms_orders` 行数（`data/soak_testnet/sigforge.db`） | 较昨日不异常回退；记录累计 | ☐ |
+| 3 | **Trade Count** | `oms_orders` 行数（`data/soak_testnet_v2/sigforge.db`） | 较昨日不异常回退；记录累计 | ☐ |
 | 4 | **Fill Count** | `execution_fills` 行数 | 与成功成交一致；记录累计 | ☐ |
 | 5 | **live_alpha Count** | `evaluation_entries WHERE kind='live_alpha'` | 仅 valid Native sample；记录累计 | ☐ |
 | 6 | **Runtime Health** | soak 进程 / 代理 / API 可达性 | Binance testnet 可查仓位；无持续超时风暴 | ☐ |
@@ -26,17 +26,17 @@
 ```powershell
 sig-forge admin native-recovery `
   --config-dir config/soak_testnet `
-  --data-dir data/soak_testnet `
+  --data-dir data/soak_testnet_v2 `
   --all-symbols `
   --json
 ```
 
-报告路径：`data/soak_testnet/ops/recovery-report-*.json`
+报告路径：`data/soak_testnet_v2/ops/recovery-report-*.json`
 
 ### 只读计数（可选）
 
 ```powershell
-python -c "import sqlite3; c=sqlite3.connect('data/soak_testnet/sigforge.db'); print('oms', c.execute('select count(*) from oms_orders').fetchone()[0]); print('fills', c.execute('select count(*) from execution_fills').fetchone()[0]); e=sqlite3.connect('data/soak_testnet/sigforge_evaluation.db'); print('live_alpha', e.execute(\"select count(*) from evaluation_entries where kind='live_alpha'\").fetchone()[0])"
+python -c "import sqlite3; c=sqlite3.connect('data/soak_testnet_v2/sigforge.db'); print('oms', c.execute('select count(*) from oms_orders').fetchone()[0]); print('fills', c.execute('select count(*) from execution_fills').fetchone()[0]); e=sqlite3.connect('data/soak_testnet_v2/sigforge_evaluation.db'); print('live_alpha', e.execute(\"select count(*) from evaluation_entries where kind='live_alpha'\").fetchone()[0])"
 ```
 
 ---

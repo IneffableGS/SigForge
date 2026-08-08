@@ -52,7 +52,7 @@ BLOCKED BY ENVIRONMENT = 环境缺失（无 NSSM / 无管理员 / 不允许 rebo
 
 - 操作：`scripts/ops/service_status.ps1`；`Invoke-WebRequest http://127.0.0.1:8000/health`。
 - 预期：服务 RUNNING；`/health` 200；`runtime.phase` ∈ {ready, blocked}；
-  `data/soak_testnet/health/sigforge_heartbeat.json` 新鲜（age < 30s）。
+  `data/soak_testnet_v2/health/sigforge_heartbeat.json` 新鲜（age < 30s）。
 - 分类：REAL VERIFIED / BLOCKED。
 - 失败分类：/health 500 或心跳陈旧 → 查日志；心跳缺失 → 查 F1 启动心跳与 lifespan。
 
@@ -84,7 +84,7 @@ BLOCKED BY ENVIRONMENT = 环境缺失（无 NSSM / 无管理员 / 不允许 rebo
 
 - 操作：观察 serve-trading 启动日志与 /health。
 - 预期：先打印 `startup recovery: phase=...`；随后 /health `runtime.phase` 一致；
-  `data/soak_testnet/ops/recovery-report-*.json` 或 truth 快照更新。
+  `data/soak_testnet_v2/ops/recovery-report-*.json` 或 truth 快照更新。
 - 分类：REAL VERIFIED（binance 凭据有效→READY；-2015→BLOCKED）/ BLOCKED。
 
 ## Drill 8 — BLOCKED 时 /trade 与 /trade/confirm 拒绝
@@ -141,7 +141,7 @@ BLOCKED BY ENVIRONMENT = 环境缺失（无 NSSM / 无管理员 / 不允许 rebo
 2. /health JSON（phase、truth_verified、heartbeat_age）
 3. heartbeat JSON（service_instance_id、process_status、last_heartbeat_at）
 4. service_stdout.log / service_stderr.log
-5. recovery-report-*.json（data/soak_testnet/ops/）
+5. recovery-report-*.json（data/soak_testnet_v2/ops/）
 6. watchdog_state.json + 任务 LastTaskResult
 7. approval_events / intent_submissions 查询（无重复）
 8. SCM 事件日志（reboot/kill 恢复）
