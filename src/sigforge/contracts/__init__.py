@@ -1,5 +1,11 @@
 from sigforge.contracts.ai_output import AiOutputLevel
 from sigforge.contracts.alpha import AlphaAssessment
+from sigforge.contracts.alpha_decision import (
+    AlphaDecision,
+    AlphaDecisionStatus,
+    can_transition as can_transition_alpha_decision,
+    transition as transition_alpha_decision,
+)
 from sigforge.contracts.execution import (
     OrderResult,
     PendingApproval,
@@ -37,6 +43,8 @@ from sigforge.contracts.trading_state import TradingState
 __all__ = [
     "AiOutputLevel",
     "AlphaAssessment",
+    "AlphaDecision",
+    "AlphaDecisionStatus",
     "CapitalLimit",
     "EntrySpec",
     "ExecutionBackend",
@@ -52,6 +60,7 @@ __all__ = [
     "OutcomeLifecycleState",
     "PendingApproval",
     "can_transition",
+    "can_transition_alpha_decision",
     "can_transition_order",
     "PolicyVerdict",
     "PolicyVerdictPartial",
@@ -69,4 +78,5 @@ __all__ = [
     "TradingContext",
     "TradingMode",
     "TradingState",
+    "transition_alpha_decision",
 ]
