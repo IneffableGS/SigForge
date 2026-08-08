@@ -114,6 +114,35 @@ class AuditLogger:
             trace_id,
         )
 
+    def log_risk_halting(
+        self,
+        *,
+        kind: str,
+        rule_id: str | None = None,
+        verdict: str | None = None,
+        kill_triggered: bool = False,
+        reason: str = "",
+        mode: str = "",
+        trace_id: str | None = None,
+    ) -> None:
+        """Audit a periodic Risk Rule Engine check (Task 2).
+
+        kind ∈ {skipped, untrusted_skip, refresh_error, evaluation_error,
+        halt, noop}. Never records credentials.
+        """
+        self._write(
+            "risk_halting",
+            {
+                "kind": kind,
+                "rule_id": rule_id,
+                "verdict": verdict,
+                "kill_triggered": bool(kill_triggered),
+                "reason": str(reason)[:500],
+                "mode": mode,
+            },
+            trace_id,
+        )
+
     def log_fill_correction(
         self,
         *,

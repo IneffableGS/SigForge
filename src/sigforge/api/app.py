@@ -144,6 +144,7 @@ def create_app(
         ledger_task: asyncio.Task | None = None
         heal_task: asyncio.Task | None = None
         fill_recovery_task: asyncio.Task | None = None
+        risk_task: asyncio.Task | None = None
         alerts = sf.settings.alerts if sf.settings else None
         if watch_loop and alerts and alerts.enabled and alerts.run_on_serve:
             from sigforge.application.alerts.watch_service import run_alert_watch_loop
@@ -235,6 +236,23 @@ def create_app(
                 300,
                 3,
             )
+        from sigforge.application.trading_runtime import (
+            run_periodic_risk_halting,
+            should_run_risk_halting,
+        )
+
+        if should_run_risk_halting(sf):
+            risk_interval = max(
+                10,
+                int(sf.settings.execution.risk_check_interval_sec),
+            )
+            risk_task = asyncio.create_task(
+                run_periodic_risk_halting(sf, interval_sec=risk_interval)
+            )
+            logger.info(
+                "serve-trading: periodic risk halting enabled (every %ss)",
+                risk_interval,
+            )
         yield
         for task in (
             watch_task,
@@ -243,6 +261,7 @@ def create_app(
             ledger_task,
             heal_task,
             fill_recovery_task,
+            risk_task,
         ):
             if task is not None:
                 task.cancel()

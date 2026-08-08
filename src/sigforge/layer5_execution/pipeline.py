@@ -4,7 +4,7 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from decimal import Decimal
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any, Callable
 
 from sigforge.audit.logger import AuditLogger
 from sigforge.contracts.adapters.policy_partial import build_policy_partial
@@ -108,6 +108,8 @@ class ExecutionPipeline:
         capital_thin_limits=None,
         recovery_v0: bool = False,
         protector_stops_v0: bool = False,
+        risk_rules_v0: bool = False,
+        risk_decision_provider: Callable[[], Any] | None = None,
         ops_block_open_v0: bool = False,
         submission_ledger_v0: bool = False,
     ) -> None:
@@ -133,6 +135,10 @@ class ExecutionPipeline:
         self.kill_switch_v0 = bool(kill_switch_v0)
         # Phase 3F: Protector protective-stop escalation ? default OFF (zero regression).
         self.protector_stops_v0 = bool(protector_stops_v0)
+        # Risk Rule Engine wiring (Task 2): RiskGuard consumes the latest
+        # RiskStateService decision to block opens when risk_rules_v0 is ON.
+        self.risk_rules_v0 = bool(risk_rules_v0)
+        self._risk_decision_provider = risk_decision_provider
         self.ops_block_open_v0 = bool(ops_block_open_v0)
         self.execution_quote_v0 = bool(execution_quote_v0)
         self.execution_quote_max_age_ms = int(execution_quote_max_age_ms)
@@ -223,6 +229,8 @@ class ExecutionPipeline:
         self.risk_guard = RiskGuard(
             self.risk_engine,
             kill_switch_v0=self.kill_switch_v0,
+            risk_rules_v0=self.risk_rules_v0,
+            risk_decision_provider=self._risk_decision_provider,
             execution_quote_v0=self.execution_quote_v0,
             recovery_v0=self.recovery_v0,
             position_sync=self.position_sync,

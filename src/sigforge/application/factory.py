@@ -166,6 +166,8 @@ class SigForgeApp:
     alpha_feedback_loop: Any | None = None
     data_market_mode: str = "mainnet"
     data_dir: Path = Path("data")
+    config_dir: Path = Path("config")
+    risk_state_service: Any | None = None
     command_bus: InProcessCommandBus | None = None
     mode_runtime: ModeRuntime | None = None
     binance_environment: Any | None = None
@@ -367,6 +369,13 @@ def _build_execution_pipeline(
         risk_guard_v0=settings.execution.risk_guard_v0,
         mode=mode,
     )
+    # Task 2: single RiskStateService per app; the SAME instance is wired as
+    # RiskGuard's decision provider and exposed on the pipeline/app.
+    from sigforge.layer5_execution.risk_state import RiskStateService
+
+    risk_state_service = RiskStateService(
+        repository, exchange, symbols=settings.symbols
+    )
     execution_backend = settings.execution.backend
     signal_bridge: SignalBridge | None = None
     native_fallback: NativeFallbackController | None = None
@@ -402,6 +411,8 @@ def _build_execution_pipeline(
         fill_immutable_v0=settings.execution.fill_immutable_v0,
         approval_expired_v0=settings.execution.approval_expired_v0,
         risk_guard_v0=settings.execution.risk_guard_v0,
+        risk_rules_v0=settings.execution.risk_rules_v0,
+        risk_decision_provider=risk_state_service.latest_decision,
         kill_switch_v0=settings.execution.kill_switch_v0,
         execution_quote_v0=settings.execution.execution_quote_v0,
         execution_quote_max_age_ms=settings.execution.execution_quote_max_age_ms,
@@ -414,6 +425,7 @@ def _build_execution_pipeline(
         recovery_v0=settings.execution.recovery_v0,
         submission_ledger_v0=settings.execution.submission_ledger_v0,
     )
+    pipeline.risk_state_service = risk_state_service
     if data_dir is not None:
         from sigforge.application.outcome_compensation import (
             SQLiteOutcomeCompensationQueue,
@@ -627,6 +639,8 @@ def build_dry_run_app(
         event_store=event_store,
         repository=repository,
         mode="dry_run",
+        config_dir=config_dir,
+        risk_state_service=pipeline.risk_state_service if pipeline is not None else None,
         binance_environment=resolved_env,
         settings=settings,
         env=env,
@@ -788,6 +802,8 @@ def build_testnet_app(
         event_store=event_store,
         repository=repository,
         mode="testnet",
+        config_dir=config_dir,
+        risk_state_service=pipeline.risk_state_service if pipeline is not None else None,
         binance_environment=resolved_env,
         settings=settings,
         env=env,
@@ -938,6 +954,8 @@ def build_live_app(
         event_store=event_store,
         repository=repository,
         mode="live",
+        config_dir=config_dir,
+        risk_state_service=pipeline.risk_state_service if pipeline is not None else None,
         binance_environment=resolved_env,
         settings=settings,
         env=env,
@@ -1252,6 +1270,8 @@ def build_paper_app(
         event_store=event_store,
         repository=repository,
         mode="paper",
+        config_dir=config_dir,
+        risk_state_service=pipeline.risk_state_service if pipeline is not None else None,
         settings=settings,
         signal_store=signal_store,
         forecast_store=forecast_store,

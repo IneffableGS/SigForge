@@ -19,11 +19,137 @@ import asyncio
 import logging
 import time
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any, Callable
 
 from sigforge.layer5_execution.recovery.ledger_recovery import LedgerRecoveryService
 
 logger = logging.getLogger(__name__)
+
+
+def should_run_risk_halting(sf: Any) -> bool:
+    """True when the trading runtime owns the Risk Rule Engine wiring (Task 2)."""
+
+    settings = getattr(sf, "settings", None)
+    if settings is None or getattr(settings, "profile_role", "") != "trading":
+        return False
+    if not getattr(settings.execution, "risk_halting_v0", False):
+        return False
+    if getattr(sf, "risk_state_service", None) is None:
+        return False
+    if getattr(sf, "repository", None) is None:
+        return False
+    return True
+
+
+async def run_risk_halting_check(sf: Any) -> dict:
+    """Run ONE Risk Rule Engine check (trusted-only, fail-closed).
+
+    refresh(require_trusted=True) -> RiskRuleConfig.from_limits(risk yaml) ->
+    RiskStateService.evaluate_and_enact(...) -> existing apply_risk_action.
+    No hand-rolled threshold logic. Untrusted/error -> audit + skip (never
+    auto-HALT on bad data).
+    """
+
+    base = {
+        "kind": "skipped",
+        "rule_id": None,
+        "verdict": None,
+        "kill_triggered": False,
+        "reason": None,
+        "mode": getattr(sf, "mode", ""),
+    }
+    audit = getattr(getattr(sf, "pipeline", None), "audit", None)
+
+    def _log(kind: str, **extra) -> None:
+        if audit is not None:
+            audit.log_risk_halting(
+                kind=kind,
+                mode=base["mode"],
+                **extra,
+            )
+
+    if not should_run_risk_halting(sf):
+        return dict(base)
+
+    from sigforge.core.config.center import ConfigCenter
+    from sigforge.layer5_execution.risk.risk_rules import RiskRuleConfig
+    from sigforge.layer5_execution.risk_state import RiskStateUntrustedError
+    from sigforge.layer5_execution.safety.kill import KillSwitch
+
+    svc = sf.risk_state_service
+    config_dir = Path(getattr(sf, "config_dir", "config"))
+    try:
+        config = await asyncio.to_thread(
+            lambda: RiskRuleConfig.from_mapping(
+                ConfigCenter(str(config_dir)).load("sigforge_risk")
+            )
+        )
+        snapshot = await asyncio.to_thread(
+            lambda: svc.refresh(mode=base["mode"], require_trusted=True)
+        )
+    except RiskStateUntrustedError as exc:
+        _log("untrusted_skip", reason=str(exc))
+        return {**base, "kind": "untrusted_skip", "reason": str(exc)}
+    except Exception as exc:  # noqa: BLE001 - refresh failure must not kill the loop
+        _log("refresh_error", reason=repr(exc))
+        return {**base, "kind": "refresh_error", "reason": repr(exc)}
+
+    try:
+        kill_switch = KillSwitch(sf.repository)
+        decision, result = await asyncio.to_thread(
+            lambda: svc.evaluate_and_enact(
+                snapshot,
+                config,
+                kill_switch=kill_switch,
+                emergency_flatten=None,
+            )
+        )
+    except Exception as exc:  # noqa: BLE001 - evaluation failure must not kill the loop
+        _log("evaluation_error", reason=repr(exc))
+        return {**base, "kind": "evaluation_error", "reason": repr(exc)}
+
+    kind = "halt" if result.kill_triggered else "noop"
+    verdict = getattr(decision, "verdict", None)
+    rule_id = getattr(decision, "rule_id", None)
+    _log(
+        kind,
+        rule_id=rule_id,
+        verdict=getattr(verdict, "value", verdict),
+        kill_triggered=result.kill_triggered,
+        reason=getattr(decision, "reason", ""),
+    )
+    return {
+        **base,
+        "kind": kind,
+        "rule_id": rule_id,
+        "verdict": getattr(verdict, "value", verdict),
+        "kill_triggered": result.kill_triggered,
+        "reason": getattr(decision, "reason", ""),
+    }
+
+
+async def run_periodic_risk_halting(
+    sf: Any,
+    *,
+    interval_sec: int | None = None,
+    sleep: Any | None = None,
+) -> None:
+    """Periodic Risk Rule Engine loop (Task 2). Never blocks startup; a single
+    failed check never terminates the loop; cancellable via task.cancel()."""
+
+    if interval_sec is None:
+        interval_sec = int(
+            getattr(sf.settings.execution, "risk_check_interval_sec", 300)
+        )
+    interval = max(10, interval_sec)
+    do_sleep = sleep or asyncio.sleep
+    while True:
+        try:
+            await run_risk_halting_check(sf)
+        except Exception:  # noqa: BLE001 - never kill the background task
+            logger.exception("serve-trading: risk halting tick failed")
+        await do_sleep(interval)
 
 
 @dataclass(frozen=True)
