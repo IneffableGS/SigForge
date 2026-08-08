@@ -154,6 +154,16 @@ def register_admin_parsers(parent, *, legacy: bool = False) -> None:
         fill_correction.add_argument("--type", choices=["VOID"], default="VOID")
         fill_correction.add_argument("--json", action="store_true")
 
+    online_tick = _add(
+        "online-adaptation-tick",
+        help=f"{prefix}Online adaptation tick (Phase 1: audit + decay + "
+        "refresh-candidate only; never auto-retrains/trades)",
+    )
+    if online_tick is not None:
+        online_tick.add_argument("--config-dir", default="config/soak_testnet")
+        online_tick.add_argument("--data-dir", default="data/soak_testnet_v2")
+        online_tick.add_argument("--json", action="store_true")
+
     ops_tick = _add("ops-health-tick", help=f"{prefix}Run one ops-reliability health tick (Phase 4)")
     if ops_tick is not None:
         ops_tick.add_argument("--data-dir", default="data")
@@ -403,6 +413,10 @@ def dispatch_admin(args) -> int:
         from sigforge.cli.admin_fill_correction import cmd_fill_correction
 
         return cmd_fill_correction(args)
+    if cmd == "online-adaptation-tick":
+        from sigforge.cli.admin_online_adaptation import cmd_online_adaptation_tick
+
+        return cmd_online_adaptation_tick(args)
     if cmd == "ops-health-tick":
         from sigforge.cli.admin_ops import cmd_ops_health_tick
 

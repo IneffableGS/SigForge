@@ -560,7 +560,10 @@ def evaluate_ops_gate_phased(
     """Phased ops gate evaluation (ops_gate_phases_v0).
 
     When flag is OFF callers should use evaluate_ops_gate() directly.
-    phase=1  -> only Phase 1 evaluated (Phase 2 = disabled placeholder)
+    phase=1  -> only Phase 1 evaluated; Phase 2 intentionally short-circuited
+                (``_disabled_result``) -- NOT an unimplemented feature. Phase 2
+                (capital + soak + samples) is fully implemented and evaluated
+                when phase=2 or phase="all".
     phase=2  -> Phase 1 assumed pass; only Phase 2 evaluated
     phase="all" (default) -> both evaluated; verdict = go iff both go
     """

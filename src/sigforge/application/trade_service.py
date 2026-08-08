@@ -335,6 +335,11 @@ class TradeService:
                     ),
                     decision_ledger=self._app.decision_ledger if pew_v1 else None,
                     event_store=self._app.event_store if pew_v1 else None,
+                    compensation_queue=getattr(
+                        getattr(self._app, "pipeline", None),
+                        "compensation_queue",
+                        None,
+                    ),
                 )
         elif proposal.approval:
             aid = proposal.approval.approval_id

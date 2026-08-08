@@ -67,5 +67,8 @@ async def confirm_and_ensure_outcome(
         decision_ledger=getattr(app, "decision_ledger", None),
         event_store=getattr(app, "event_store", None),
         outcome_lifecycle_v0=lifecycle_on,
+        compensation_queue=getattr(
+            getattr(app, "pipeline", None), "compensation_queue", None
+        ),
     )
     return order

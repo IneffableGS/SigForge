@@ -256,6 +256,9 @@ def resolve_environment_credentials(
         api_secret=creds.api_secret,
         testnet=resolved is not BinanceEnvironment.MAINNET,
     )
+    # F-2: keep the ACTUAL resolved source (explicit env var or legacy
+    # fallback) so observability never mislabels it as the declared source.
+    resolved_env.credential_source = creds.source
     return resolved_env, resolved
 
 
@@ -289,7 +292,7 @@ def _build_execution_pipeline(
             native_fallback = NativeFallbackController(settings.execution.native_fallback)
     ft = settings.execution.freqtrade
     wl_path = bridge_dir / ft.whitelist_path
-    return ExecutionPipeline(
+    pipeline = ExecutionPipeline(
         exchange,
         repository,
         limits,
@@ -325,6 +328,15 @@ def _build_execution_pipeline(
         recovery_v0=settings.execution.recovery_v0,
         submission_ledger_v0=settings.execution.submission_ledger_v0,
     )
+    if data_dir is not None:
+        from sigforge.application.outcome_compensation import (
+            SQLiteOutcomeCompensationQueue,
+        )
+
+        pipeline.compensation_queue = SQLiteOutcomeCompensationQueue(
+            data_dir / "outcome_compensation.db"
+        )
+    return pipeline
 
 
 def build_app(

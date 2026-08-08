@@ -26,7 +26,7 @@ def counterfactual_reward(
 
 
 class OutcomeRewardHook(Protocol):
-    """Real-outcome reward calibration link (Batch 2: interface only, not implemented)."""
+    """Real-outcome reward calibration link (see EvaluationLedgerRewardHook)."""
 
     def reward_from_outcome(self, trace_id: str) -> float | None: ...
 
@@ -101,3 +101,15 @@ class EvaluationLedgerRewardHook:
         """Compute calibrated reward without writing (dry-run support)."""
         reward, _outcome = self._parse_outcome(trace_id)
         return reward
+
+
+def build_default_reward_hook(
+    evaluation_ledger: object,
+    reward_config: RewardConfig | None = None,
+) -> EvaluationLedgerRewardHook:
+    """Default reward-hook wiring for bandit settlement paths."""
+
+    return EvaluationLedgerRewardHook(
+        evaluation_ledger,
+        reward_config=reward_config if reward_config is not None else RewardConfig(),
+    )
