@@ -59,7 +59,12 @@ async def cmd_trade(args) -> int:
     from sigforge.layer5_execution.approval_policy import should_auto_confirm
 
     mode = mode_from_args(args)
-    app = build_app(mode, with_execution=True)
+    app = build_app(
+        mode,
+        with_execution=True,
+        config_dir=getattr(args, "config_dir", "config"),
+        data_dir=getattr(args, "data_dir", "data"),
+    )
     service = TradeService(app)
     progress = _trade_progress(args)
     settings = app.settings
@@ -163,7 +168,12 @@ def cmd_trade_confirm(args) -> int:
     from sigforge.application.factory import build_app
 
     mode = mode_from_args(args)
-    app = build_app(mode, with_execution=True)
+    app = build_app(
+        mode,
+        with_execution=True,
+        config_dir=getattr(args, "config_dir", "config"),
+        data_dir=getattr(args, "data_dir", "data"),
+    )
     if app.pipeline is None:
         print("FAIL: execution pipeline not configured")
         return 1
@@ -327,6 +337,16 @@ def register_parsers(sub: argparse._SubParsersAction) -> None:
         default="live_credible",
         help="分析 profile（默认 live_credible：全层门禁 + preflight）",
     )
+    trade.add_argument(
+        "--config-dir",
+        default="config",
+        help="配置目录（small_live: config/small_live）",
+    )
+    trade.add_argument(
+        "--data-dir",
+        default="data",
+        help="运行时数据目录（small_live: data/small_live，隔离不变量）",
+    )
 
     trade_confirm = sub.add_parser("trade-confirm", help="确认待审批交易信号")
     trade_confirm.add_argument("approval_id", help="待确认 approval_id")
@@ -334,6 +354,16 @@ def register_parsers(sub: argparse._SubParsersAction) -> None:
     trade_confirm.add_argument("--testnet", action="store_true")
     trade_confirm.add_argument("--live", action="store_true")
     trade_confirm.add_argument("--json", action="store_true")
+    trade_confirm.add_argument(
+        "--config-dir",
+        default="config",
+        help="配置目录（small_live: config/small_live）",
+    )
+    trade_confirm.add_argument(
+        "--data-dir",
+        default="data",
+        help="运行时数据目录（small_live: data/small_live，隔离不变量）",
+    )
 
     positions_cmd = sub.add_parser("positions", help="列出当前持仓与待确认信号")
     positions_cmd.add_argument("--json", action="store_true")
