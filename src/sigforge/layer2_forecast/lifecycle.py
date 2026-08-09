@@ -23,9 +23,13 @@ from typing import Any
 EVENT_INITIALIZED = "INITIALIZED"
 EVENT_SUSPENDED = "SUSPENDED"
 EVENT_REVALIDATED = "REVALIDATED"
+EVENT_DEMOTED = "DEMOTED"
+EVENT_KILLED = "KILLED"
 
 STATE_ACTIVE = "active"
 STATE_SUSPENDED = "suspended"
+STATE_DEMOTED = "demoted"
+STATE_KILLED = "killed"
 
 REQUIRE_LIFECYCLE_STAGES = frozenset({"demo", "small_live"})
 
@@ -48,6 +52,7 @@ class LifecycleEvent:
     operator: str
     created_at: str
     receipt_hash: str
+    to_stage: str = ""
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -57,6 +62,7 @@ class LifecycleEvent:
             "operator": self.operator,
             "created_at": self.created_at,
             "receipt_hash": self.receipt_hash,
+            "to_stage": self.to_stage,
         }
 
 
@@ -92,6 +98,15 @@ class ModelLifecycleRegistry:
                 "CREATE INDEX IF NOT EXISTS idx_lifecycle_model ON "
                 "model_lifecycle_events(model_id)"
             )
+            cols = [
+                str(r["name"])
+                for r in conn.execute("PRAGMA table_info(model_lifecycle_events)")
+            ]
+            if "to_stage" not in cols:
+                conn.execute(
+                    "ALTER TABLE model_lifecycle_events "
+                    "ADD COLUMN to_stage TEXT NOT NULL DEFAULT ''"
+                )
             conn.commit()
 
     def init(self, *, operator: str) -> LifecycleEvent:
@@ -111,14 +126,28 @@ class ModelLifecycleRegistry:
         reason: str,
         operator: str,
         created_at: str | None = None,
+        to_stage: str = "",
     ) -> LifecycleEvent:
-        if event not in {EVENT_INITIALIZED, EVENT_SUSPENDED, EVENT_REVALIDATED}:
+        if event not in {
+            EVENT_INITIALIZED,
+            EVENT_SUSPENDED,
+            EVENT_REVALIDATED,
+            EVENT_DEMOTED,
+            EVENT_KILLED,
+        }:
             raise ValueError(f"unsupported lifecycle event: {event}")
+        if self.is_killed(model_id):
+            raise ValueError(
+                f"model {model_id} is permanently killed; no lifecycle events allowed"
+            )
+        if event == EVENT_DEMOTED and not to_stage:
+            raise ValueError("DEMOTED requires to_stage")
         core = {
             "model_id": model_id,
             "event": event,
             "reason": reason,
             "operator": operator,
+            "to_stage": to_stage,
         }
         receipt_hash = hashlib.sha256(
             _canonical_json(core).encode("utf-8")
@@ -130,13 +159,14 @@ class ModelLifecycleRegistry:
             operator=operator,
             created_at=created_at or datetime.now(timezone.utc).isoformat(),
             receipt_hash=receipt_hash,
+            to_stage=to_stage,
         )
         with self._connect() as conn:
             conn.execute(
                 """
                 INSERT INTO model_lifecycle_events
-                    (model_id, event, reason, operator, created_at, receipt_hash)
-                VALUES (?, ?, ?, ?, ?, ?)
+                    (model_id, event, reason, operator, created_at, receipt_hash, to_stage)
+                VALUES (?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     event_record.model_id,
@@ -145,6 +175,7 @@ class ModelLifecycleRegistry:
                     event_record.operator,
                     event_record.created_at,
                     event_record.receipt_hash,
+                    event_record.to_stage,
                 ),
             )
             conn.commit()
@@ -170,7 +201,22 @@ class ModelLifecycleRegistry:
         if not events:
             return STATE_ACTIVE
         latest = events[-1]
-        return STATE_SUSPENDED if latest.event == EVENT_SUSPENDED else STATE_ACTIVE
+        if latest.event == EVENT_KILLED:
+            return STATE_KILLED
+        if latest.event == EVENT_SUSPENDED:
+            return STATE_SUSPENDED
+        if latest.event == EVENT_DEMOTED:
+            return STATE_DEMOTED
+        return STATE_ACTIVE
+
+    def is_killed(self, model_id: str) -> bool:
+        return self.effective_state(model_id) == STATE_KILLED
+
+    def latest_demotion(self, model_id: str):
+        demotions = [
+            e for e in self.history(model_id) if e.event == EVENT_DEMOTED
+        ]
+        return demotions[-1] if demotions else None
 
     @staticmethod
     def _from_row(row: sqlite3.Row) -> LifecycleEvent:
@@ -181,6 +227,7 @@ class ModelLifecycleRegistry:
             operator=row["operator"],
             created_at=row["created_at"],
             receipt_hash=row["receipt_hash"],
+            to_stage=str(row["to_stage"] or ""),
         )
 
 
