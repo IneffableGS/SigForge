@@ -46,6 +46,9 @@ from sigforge.layer7_evolution.promotion.stages import PROMOTION_STAGES, STAGE_I
 BOOTSTRAP_ALLOWED_STAGES: tuple[str, ...] = ("research", "backtest")
 BOOTSTRAP_PROVENANCE_FIELD = "bootstrap_source"
 
+ARTIFACT_KIND_PER_HORIZON = "per_horizon"
+ARTIFACT_KIND_JOINT = "joint"
+
 # Unique, auditable profile(config_dir basename) -> target promotion stage.
 # Unknown profiles resolve to None; callers must fail closed, never default
 # a runtime profile to demo/small_live implicitly.
@@ -76,6 +79,24 @@ def resolve_target_stage(
     if stage is None or stage not in PROMOTION_STAGES:
         return None
     return stage
+
+
+def detect_artifact_kind(
+    artifact_metadata: dict[str, Any],
+    manifest: RunManifest | None,
+) -> tuple[str, list[str]]:
+    """Determine artifact_kind from metadata + manifest joint markers.
+
+    joint is an independent multi-horizon identity: BOTH the artifact metadata
+    and the manifest must declare joint=true; any mismatch is fail-closed.
+    """
+    meta_joint = bool(artifact_metadata.get("joint", False))
+    manifest_joint = bool((manifest.data or {}).get("joint", False)) if manifest is not None else False
+    if meta_joint != manifest_joint:
+        return "unknown", ["joint provenance mismatch"]
+    if meta_joint:
+        return ARTIFACT_KIND_JOINT, []
+    return ARTIFACT_KIND_PER_HORIZON, []
 
 
 @dataclass(frozen=True)
@@ -119,7 +140,36 @@ class ModelAdmissionGate:
         reasons: list[str] = []
         if target_stage not in STAGE_INDEX:
             reasons.append(f"unknown target stage: {target_stage}")
-        expected_model_id = derive_model_id(symbol, horizon, config_fingerprint_value)
+        kind, kind_reasons = detect_artifact_kind(artifact_metadata, manifest)
+        reasons.extend(kind_reasons)
+
+        first_horizon: int | None = None
+        joint_horizons: list[int] = []
+        if kind == ARTIFACT_KIND_JOINT:
+            raw_horizons = artifact_metadata.get("horizons")
+            if not raw_horizons:
+                reasons.append("joint artifact horizons missing or empty")
+            else:
+                joint_horizons = [int(h) for h in raw_horizons]
+            raw_first = artifact_metadata.get("horizon")
+            if raw_first is None:
+                reasons.append("joint artifact first horizon missing")
+            else:
+                first_horizon = int(raw_first)
+                if joint_horizons and first_horizon not in joint_horizons:
+                    reasons.append("joint first horizon not in horizons")
+            if manifest is not None and first_horizon is not None:
+                if manifest.horizon != first_horizon:
+                    reasons.append(
+                        f"joint manifest horizon mismatch: {manifest.horizon} != "
+                        f"{first_horizon}"
+                    )
+
+        expected_model_id = derive_model_id(
+            symbol,
+            first_horizon if kind == ARTIFACT_KIND_JOINT and first_horizon is not None else horizon,
+            config_fingerprint_value,
+        )
 
         # identity chain: artifact metadata model_id
         metadata_model_id = str(artifact_metadata.get("model_id") or "")
@@ -154,14 +204,20 @@ class ModelAdmissionGate:
             )
 
         # horizon identity (default-horizon fallback cannot bypass this)
-        metadata_horizon = artifact_metadata.get("horizon")
-        if metadata_horizon is None:
-            reasons.append("artifact horizon unknown (metadata missing horizon)")
-        elif int(metadata_horizon) != int(horizon):
-            reasons.append(
-                f"horizon identity mismatch: artifact h{metadata_horizon} != "
-                f"requested h{horizon}"
-            )
+        if kind == ARTIFACT_KIND_JOINT:
+            if joint_horizons and int(horizon) not in joint_horizons:
+                reasons.append(
+                    f"horizon not covered by joint artifact: requested h{horizon}"
+                )
+        else:
+            metadata_horizon = artifact_metadata.get("horizon")
+            if metadata_horizon is None:
+                reasons.append("artifact horizon unknown (metadata missing horizon)")
+            elif int(metadata_horizon) != int(horizon):
+                reasons.append(
+                    f"horizon identity mismatch: artifact h{metadata_horizon} != "
+                    f"requested h{horizon}"
+                )
 
         # promotion stage admission (promotion registry is the sole authority)
         if self._registry is None:
