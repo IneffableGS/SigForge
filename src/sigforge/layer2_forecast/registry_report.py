@@ -182,6 +182,122 @@ def build_forecast_engine_for_doctor(
     return engine
 
 
+def build_ml_direction_admission_status(
+    settings: SigForgeSettings,
+    data_dir: Path,
+    *,
+    config_dir: str | Path | None = None,
+    config_fingerprint_value: str = "",
+) -> list[dict]:
+    """Read-only per-artifact admission status for doctor (Sprint 9 Commit 3).
+
+    Never trains, never promotes, never writes artifacts/registry/canonical
+    data, and never performs venue calls. Missing information is reported as
+    ``available=false`` / ``None`` - never guessed.
+    """
+    from sigforge.layer2_forecast.admission import ModelAdmissionGate, resolve_target_stage
+    from sigforge.layer2_forecast.training.artifact import (
+        artifact_path_for,
+        load_artifact_metadata,
+    )
+    from sigforge.layer2_forecast.training.manifest import (
+        artifact_fingerprint,
+        load_run_manifests,
+    )
+    from sigforge.layer7_evolution.promotion.registry import PromotionRegistry
+
+    prediction = settings.forecast.prediction
+    if not prediction.enabled:
+        return []
+    target_stage = resolve_target_stage(config_dir=config_dir)
+    if target_stage is None:
+        return [
+            {
+                "available": False,
+                "allowed": False,
+                "model_id": None,
+                "target_stage": None,
+                "current_stage": None,
+                "manifest_fingerprint": None,
+                "artifact_fingerprint": None,
+                "bootstrap": None,
+                "reasons": ["target stage unresolvable (fail-closed)"],
+            }
+        ]
+
+    artifact_dir = Path(prediction.artifact_dir)
+    registry_path = data_dir / "promotion" / "promotion_registry.db"
+    registry = PromotionRegistry(registry_path) if registry_path.exists() else None
+    manifests = load_run_manifests(artifact_dir) if artifact_dir.is_dir() else []
+    horizons = settings.forecast.multi_horizon.horizons or [
+        settings.forecast.default_horizon
+    ]
+    statuses: list[dict] = []
+    for symbol in settings.symbols or ["BTC/USDT"]:
+        for horizon in horizons:
+            horizon = int(horizon)
+            path = artifact_path_for(artifact_dir, symbol, horizon=horizon)
+            if not path.exists():
+                statuses.append(
+                    {
+                        "available": False,
+                        "allowed": False,
+                        "model_id": None,
+                        "symbol": symbol,
+                        "horizon": horizon,
+                        "target_stage": target_stage,
+                        "current_stage": None,
+                        "manifest_fingerprint": None,
+                        "artifact_fingerprint": None,
+                        "bootstrap": None,
+                        "reasons": ["artifact missing"],
+                    }
+                )
+                continue
+            metadata = load_artifact_metadata(path)
+            actual_fp = artifact_fingerprint(path)
+            metadata_horizon = int(metadata.get("horizon", horizon))
+            manifest = next(
+                (
+                    m
+                    for m in manifests
+                    if m.symbol == symbol and m.horizon == metadata_horizon
+                ),
+                None,
+            )
+            gate = ModelAdmissionGate(registry=registry)
+            verdict = gate.admit(
+                symbol=symbol,
+                horizon=horizon,
+                config_fingerprint_value=config_fingerprint_value,
+                artifact_metadata=metadata,
+                artifact_fingerprint=actual_fp,
+                manifest=manifest,
+                target_stage=target_stage,
+            )
+            current = (
+                registry.current_stage(verdict.model_id) if registry is not None else None
+            )
+            statuses.append(
+                {
+                    "available": True,
+                    "allowed": verdict.allowed,
+                    "model_id": verdict.model_id,
+                    "symbol": symbol,
+                    "horizon": horizon,
+                    "target_stage": target_stage,
+                    "current_stage": current,
+                    "manifest_fingerprint": (
+                        manifest.manifest_fingerprint if manifest is not None else None
+                    ),
+                    "artifact_fingerprint": actual_fp,
+                    "bootstrap": bool(metadata.get("bootstrap", False)),
+                    "reasons": list(verdict.reasons),
+                }
+            )
+    return statuses
+
+
 async def build_model_health_runtime(engine: ForecastEngine) -> dict[str, Any]:
     """Heavy L2 dry-run probes (loads Kronos/TimesFM weights)."""
     runtime = await probe_forecast_runtime(engine)

@@ -172,10 +172,11 @@ def _ml_direction_factory(
     if target_stage is None or not config_fingerprint_value:
         return None
     data_dir_path = PathCls(data_dir) if data_dir else PathCls("data")
+    registry_path = data_dir_path / "promotion" / "promotion_registry.db"
+    if not registry_path.exists():
+        return None
     gate = ModelAdmissionGate(
-        registry=PromotionRegistry(
-            data_dir_path / "promotion" / "promotion_registry.db"
-        )
+        registry=PromotionRegistry(registry_path)
     )
 
     def factory() -> Any:

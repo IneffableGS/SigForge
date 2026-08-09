@@ -156,13 +156,16 @@ def _register_ml_direction(
         )
         return
     data_dir_path = Path(data_dir) if data_dir else Path("data")
-    gate = ModelAdmissionGate(
-        registry=PromotionRegistry(
-            data_dir_path / "promotion" / "promotion_registry.db"
-        )
-    )
     artifact_dir = Path(settings.prediction.artifact_dir)
     if artifact_dir.exists() and any(artifact_dir.glob("*_h*.joblib")):
+        registry_path = data_dir_path / "promotion" / "promotion_registry.db"
+        if not registry_path.exists():
+            hints.append(
+                "ml-direction: not registered - promotion registry missing "
+                "(fail-closed, read-only)"
+            )
+            return
+        gate = ModelAdmissionGate(registry=PromotionRegistry(registry_path))
         engine.register(
             MLDirectionForecastModel(
                 artifact_dir=artifact_dir,

@@ -1573,6 +1573,16 @@ async def cmd_doctor(args) -> int:
         if getattr(args, "model_health", False):
             mh["data_providers"] = data_providers_status(settings)
             mh["memory"] = peek_embedding_backend(settings.memory, openai_api_key=api_key)
+            from sigforge.layer2_forecast.registry_report import (
+                build_ml_direction_admission_status,
+            )
+
+            mh["forecast_admission"] = build_ml_direction_admission_status(
+                settings,
+                data_dir,
+                config_dir=config_dir,
+                config_fingerprint_value=doctor_config_fp,
+            )
             engine = build_forecast_engine_for_doctor(
                 settings,
                 data_dir,

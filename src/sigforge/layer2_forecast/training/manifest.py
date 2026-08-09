@@ -128,17 +128,19 @@ def build_run_manifest(
     artifact_paths: dict[str, str | Path],
     feature_schema_version: int = 3,
     generated_at: str | None = None,
+    extra_data: dict[str, Any] | None = None,
 ) -> RunManifest:
     """Deterministic run manifest (generated_at excluded from fingerprint)."""
     cfp = config_fingerprint(settings)
     mid = model_id(symbol, horizon, cfp)
+    data = {**data_provenance(bars), **(extra_data or {})}
     core = {
         "model_id": mid,
         "symbol": symbol,
         "horizon": int(horizon),
         "config_fingerprint": cfp,
         "feature_schema_version": feature_schema_version,
-        "data": data_provenance(bars),
+        "data": data,
         "artifact_fingerprints": {
             name: artifact_fingerprint(path) for name, path in artifact_paths.items()
         },
@@ -150,7 +152,7 @@ def build_run_manifest(
         horizon=int(horizon),
         config_fingerprint=cfp,
         feature_schema_version=feature_schema_version,
-        data=core["data"],
+        data=data,
         artifact_fingerprints=core["artifact_fingerprints"],
         generated_at=generated_at or datetime.now(timezone.utc).isoformat(),
         manifest_fingerprint=mfp,
