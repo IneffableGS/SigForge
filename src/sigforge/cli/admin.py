@@ -405,6 +405,32 @@ def register_admin_parsers(parent, *, legacy: bool = False) -> None:
         )
         revalidation_status.add_argument("--json", action="store_true")
 
+    online_learning = _add(
+        "online-learning",
+        help=f"{prefix}Online learning governance - policy/tick/proposal (Sprint 22)",
+    )
+    if online_learning is not None:
+        online_learning.add_argument(
+            "action", choices=["policy", "tick", "proposal", "status"]
+        )
+        online_learning.add_argument("--enabled", default="false")
+        online_learning.add_argument("--mode", default="dry_run")
+        online_learning.add_argument("--scope", default="")
+        online_learning.add_argument("--config-fingerprint", default="")
+        online_learning.add_argument("--model-ids", default="")
+        online_learning.add_argument("--decay-json", default=None)
+        online_learning.add_argument("--model-id", default="")
+        online_learning.add_argument("--patch-fingerprint", default="")
+        online_learning.add_argument("--proposal-id", default="")
+        online_learning.add_argument("--status", default="")
+        online_learning.add_argument("--operator", default="ops")
+        online_learning.add_argument(
+            "--data-dir",
+            default="data/soak_testnet_v2",
+            help="profile data dir (default: soak ops profile)",
+        )
+        online_learning.add_argument("--json", action="store_true")
+
     offline_sizing = _add(
         "offline-sizing-train",
         help=f"{prefix}Train offline size multiplier from fill-ingest ledger",
@@ -761,6 +787,8 @@ def dispatch_admin(args) -> int:
         return cmd_ensemble_trace(args)
     if cmd == "model-revalidation-status":
         return cmd_model_revalidation_status(args)
+    if cmd == "online-learning":
+        return cmd_online_learning(args)
     if cmd == "offline-sizing-train":
         return cmd_offline_sizing_train(args)
     if cmd == "doctor":
@@ -2142,6 +2170,81 @@ def cmd_model_revalidation_status(args) -> int:
         )
         for reason in payload["reasons"]:
             print(f"  - {reason}")
+    return 0
+
+
+def cmd_online_learning(args) -> int:
+    """Sprint 22: online learning governance (policy/tick/proposal/status)."""
+
+    import json
+
+    from pathlib import Path
+
+    from sigforge.layer7_evolution.online_governance import (
+        OnlineLearningGovernanceRegistry,
+        build_online_governance_status,
+    )
+
+    data_dir = Path(getattr(args, "data_dir", "data/soak_testnet_v2"))
+    registry = OnlineLearningGovernanceRegistry(
+        data_dir / "model_governance" / "online_learning.db"
+    )
+    action = args.action
+    if action == "status":
+        status = build_online_governance_status(registry)
+        if getattr(args, "json", False):
+            print(json.dumps(status.to_dict(), ensure_ascii=False, indent=2))
+        else:
+            print(
+                f"online-learning status: guarded={status.guarded} "
+                f"ticks={status.tick_count} proposals={status.proposal_count}"
+            )
+        return 0
+    if action == "policy":
+        policy = registry.register_policy(
+            enabled=str(getattr(args, "enabled", "false")).lower() == "true",
+            mode=getattr(args, "mode", "dry_run"),
+            scope=getattr(args, "scope", ""),
+            config_fingerprint=getattr(args, "config_fingerprint", ""),
+            operator=getattr(args, "operator", "ops"),
+        )
+        event = policy.to_dict()
+    elif action == "tick":
+        model_ids = [
+            m.strip() for m in str(getattr(args, "model_ids", "")).split(",") if m.strip()
+        ]
+        decay = json.loads(args.decay_json) if getattr(args, "decay_json", None) else {}
+        tick = registry.record_tick(
+            model_ids=model_ids,
+            decay_metrics=decay,
+            operator=getattr(args, "operator", "ops"),
+        )
+        event = tick.to_dict()
+    elif action == "proposal":
+        if getattr(args, "status", ""):
+            resolution = registry.resolve_proposal(
+                args.proposal_id,
+                status=args.status,
+                operator=getattr(args, "operator", "ops"),
+            )
+            event = resolution.to_dict()
+        else:
+            proposal = registry.submit_proposal(
+                model_id=args.model_id,
+                patch_fingerprint=getattr(args, "patch_fingerprint", ""),
+                operator=getattr(args, "operator", "ops"),
+            )
+            event = proposal.to_dict()
+    else:
+        print(f"unknown online-learning action: {action}")
+        return 1
+    if getattr(args, "json", False):
+        print(json.dumps(event, ensure_ascii=False, indent=2))
+    else:
+        print(
+            f"online-learning {action}: "
+            f"{event.get('tick_id') or event.get('policy_id') or event.get('proposal_id') or ''}"
+        )
     return 0
 
 
