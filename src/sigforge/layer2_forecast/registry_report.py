@@ -159,7 +159,13 @@ async def probe_forecast_runtime(engine: ForecastEngine, *, horizon: int = 6) ->
     return report
 
 
-def build_forecast_engine_for_doctor(settings: SigForgeSettings, data_dir: Path) -> ForecastEngine:
+def build_forecast_engine_for_doctor(
+    settings: SigForgeSettings,
+    data_dir: Path,
+    *,
+    config_dir: str | Path | None = None,
+    config_fingerprint_value: str = "",
+) -> ForecastEngine:
     """Register L2 models without loading memory / market hub (doctor lightweight path)."""
     from sigforge.core.config.settings import load_provider_env_settings
     from sigforge.layer2_forecast.registry import register_forecast_models
@@ -170,6 +176,8 @@ def build_forecast_engine_for_doctor(settings: SigForgeSettings, data_dir: Path)
         settings.forecast,
         env=load_provider_env_settings(),
         data_dir=data_dir,
+        config_dir=config_dir,
+        config_fingerprint_value=config_fingerprint_value,
     )
     return engine
 

@@ -28,6 +28,8 @@ def register_builtin_forecast_manifests(
     *,
     env: ProviderEnvSettings | None = None,
     data_dir: str | Path | None = None,
+    config_dir: str | Path | None = None,
+    config_fingerprint_value: str = "",
 ) -> None:
     """Register forecast model manifests+factories the Host may activate."""
     from sigforge.layer2_forecast.registry_legacy import _prepare_kronos_path
@@ -64,7 +66,12 @@ def register_builtin_forecast_manifests(
                 factories.setdefault(model_id, _event_market_factory())
         elif model_id in {"ml-direction", "ml_direction", "prediction"}:
             if settings.prediction.enabled:
-                factory = _ml_direction_factory(settings)
+                factory = _ml_direction_factory(
+                    settings,
+                    config_dir=config_dir,
+                    data_dir=data_dir,
+                    config_fingerprint_value=config_fingerprint_value,
+                )
                 if factory is not None:
                     factories.setdefault(model_id, factory)
         elif model_id == "timegpt":
@@ -146,12 +153,30 @@ def _event_market_factory() -> Callable[[], Any]:
     return factory
 
 
-def _ml_direction_factory(settings: ForecastSettings) -> Callable[[], Any] | None:
+def _ml_direction_factory(
+    settings: ForecastSettings,
+    *,
+    config_dir: str | Path | None = None,
+    data_dir: str | Path | None = None,
+    config_fingerprint_value: str = "",
+) -> Callable[[], Any] | None:
     from pathlib import Path as PathCls
 
     artifact_dir = PathCls(settings.prediction.artifact_dir)
     if not (artifact_dir.exists() and any(artifact_dir.glob("*_h*.joblib"))):
         return None
+    from sigforge.layer2_forecast.admission import ModelAdmissionGate, resolve_target_stage
+    from sigforge.layer7_evolution.promotion.registry import PromotionRegistry
+
+    target_stage = resolve_target_stage(config_dir=config_dir)
+    if target_stage is None or not config_fingerprint_value:
+        return None
+    data_dir_path = PathCls(data_dir) if data_dir else PathCls("data")
+    gate = ModelAdmissionGate(
+        registry=PromotionRegistry(
+            data_dir_path / "promotion" / "promotion_registry.db"
+        )
+    )
 
     def factory() -> Any:
         from sigforge.layer2_forecast.models.ml_direction import MLDirectionForecastModel
@@ -159,6 +184,9 @@ def _ml_direction_factory(settings: ForecastSettings) -> Callable[[], Any] | Non
         return MLDirectionForecastModel(
             artifact_dir=artifact_dir,
             default_horizon=settings.default_horizon,
+            admission_gate=gate,
+            config_fingerprint_value=config_fingerprint_value,
+            target_stage=target_stage,
         )
 
     return factory

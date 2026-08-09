@@ -10,6 +10,7 @@ from sigforge.layer2_forecast.training.artifact import (
     artifact_path_for,
     joint_artifact_path_for,
     load_artifact,
+    load_artifact_metadata,
 )
 from sigforge.layer2_forecast.training.ohlcv_features import features_vector
 from sigforge.layer2_forecast.training.snapshot_features import (
@@ -29,6 +30,9 @@ class MLDirectionForecastModel:
         *,
         artifact_dir: str | Path | None = None,
         default_horizon: int = 12,
+        admission_gate: Any = None,
+        config_fingerprint_value: str = "",
+        target_stage: str = "",
     ) -> None:
         if artifact_path is None and artifact_dir is None:
             raise ValueError("artifact_path or artifact_dir required")
@@ -37,6 +41,20 @@ class MLDirectionForecastModel:
         self._default_horizon = default_horizon
         self._cache: dict[str, object] = {}
         self._artifact_model_id: str | None = None
+        self._admission_gate = admission_gate
+        self._config_fingerprint_value = config_fingerprint_value
+        self._target_stage = target_stage
+        self._last_admission = None
+        if admission_gate is not None and (
+            not config_fingerprint_value or not target_stage
+        ):
+            raise ValueError(
+                "admission requires config_fingerprint_value and target_stage"
+            )
+
+    @property
+    def admission_enabled(self) -> bool:
+        return self._admission_gate is not None
 
     async def predict(self, snapshot: MarketSnapshot, horizon: int) -> RawForecast:
         if not snapshot.ohlcv:
@@ -139,7 +157,44 @@ class MLDirectionForecastModel:
             self._cache[cache_key] = None
             return None
 
+        if self._admission_gate is not None:
+            verdict = self._admission_check(symbol, horizon, path)
+            self._last_admission = verdict
+            if not verdict.allowed:
+                # fail-closed: no load, no implicit fallback to another artifact
+                self._cache[cache_key] = None
+                return None
+
         loaded = load_artifact(path)
         self._artifact_model_id = (loaded.metadata or {}).get("model_id")
         self._cache[cache_key] = loaded
         return loaded
+
+    def _admission_check(self, symbol: str, horizon: int, path: Path):
+        """Sprint 9: identity-chain admission before loading (read-only)."""
+        from sigforge.layer2_forecast.training.manifest import (
+            artifact_fingerprint,
+            load_run_manifests,
+        )
+
+        metadata = load_artifact_metadata(path)
+        actual_fingerprint = artifact_fingerprint(path)
+        manifest = None
+        if self._artifact_dir is not None:
+            metadata_horizon = int(metadata.get("horizon", horizon))
+            for candidate in load_run_manifests(self._artifact_dir):
+                if (
+                    candidate.symbol == symbol
+                    and candidate.horizon == metadata_horizon
+                ):
+                    manifest = candidate
+                    break
+        return self._admission_gate.admit(
+            symbol=symbol,
+            horizon=horizon,
+            config_fingerprint_value=self._config_fingerprint_value,
+            artifact_metadata=metadata,
+            artifact_fingerprint=actual_fingerprint,
+            manifest=manifest,
+            target_stage=self._target_stage,
+        )

@@ -1136,6 +1136,11 @@ def _build_cognitive_stack(
     from sigforge.layer2_forecast.training.bootstrap import ensure_ml_artifacts
 
     ensure_ml_artifacts(settings)
+    from sigforge.layer2_forecast.training.manifest import (
+        config_fingerprint as forecast_config_fingerprint,
+    )
+
+    forecast_config_fp = forecast_config_fingerprint(settings)
     metrics = Metrics()
     forecast_engine = ForecastEngine(bus=bus, metrics=metrics)
     research_engine = ResearchEngine(bus=bus, memory=memory)
@@ -1155,6 +1160,8 @@ def _build_cognitive_stack(
             settings.forecast,
             env=provider_env,
             data_dir=resolved_data_dir,
+            config_dir=config_dir,
+            config_fingerprint_value=forecast_config_fp,
         )
         register_builtin_research_manifests(host)
         register_forecast_models(
@@ -1162,6 +1169,8 @@ def _build_cognitive_stack(
             settings.forecast,
             env=provider_env,
             data_dir=resolved_data_dir,
+            config_dir=config_dir,
+            config_fingerprint_value=forecast_config_fp,
             host=host,
             host_enabled=True,
         )
@@ -1178,6 +1187,8 @@ def _build_cognitive_stack(
             settings.forecast,
             env=provider_env,
             data_dir=resolved_data_dir,
+            config_dir=config_dir,
+            config_fingerprint_value=forecast_config_fp,
         )
         register_research_plugins(research_engine, list(settings.research.plugins))
     agents_dir = Path(settings.council.json_agents_dir)

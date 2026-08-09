@@ -1512,6 +1512,11 @@ async def cmd_doctor(args) -> int:
         else load_sigforge_settings()
     )
     settings = _rebase_artifact_dir(settings, data_dir)
+    from sigforge.layer2_forecast.training.manifest import (
+        config_fingerprint as forecast_config_fingerprint,
+    )
+
+    doctor_config_fp = forecast_config_fingerprint(settings)
     report: dict = {}
     ok = True
     market_data = getattr(args, "market_data", False)
@@ -1568,7 +1573,12 @@ async def cmd_doctor(args) -> int:
         if getattr(args, "model_health", False):
             mh["data_providers"] = data_providers_status(settings)
             mh["memory"] = peek_embedding_backend(settings.memory, openai_api_key=api_key)
-            engine = build_forecast_engine_for_doctor(settings, data_dir)
+            engine = build_forecast_engine_for_doctor(
+                settings,
+                data_dir,
+                config_dir=config_dir,
+                config_fingerprint_value=doctor_config_fp,
+            )
             mh["forecast_registry"] = forecast_registry_status(settings.forecast, engine)
             forecast_store = ForecastStore(data_dir / "sigforge_forecasts.db")
             pred = settings.forecast.prediction
@@ -1596,7 +1606,12 @@ async def cmd_doctor(args) -> int:
 
         if getattr(args, "model_health_runtime", False):
             if engine is None:
-                engine = build_forecast_engine_for_doctor(settings, data_dir)
+                engine = build_forecast_engine_for_doctor(
+                    settings,
+                    data_dir,
+                    config_dir=config_dir,
+                    config_fingerprint_value=doctor_config_fp,
+                )
             runtime_block = await build_model_health_runtime(engine)
             mh["forecast_runtime"] = runtime_block["runtime"]
             mh["forecast_fallback_models"] = runtime_block["fallback_models"]
@@ -1611,7 +1626,12 @@ async def cmd_doctor(args) -> int:
         from sigforge.layer2_forecast.registry_report import build_forecast_engine_for_doctor
 
         memory = _build_memory_store(settings, data_dir, with_memory=False)
-        engine = build_forecast_engine_for_doctor(settings, data_dir)
+        engine = build_forecast_engine_for_doctor(
+            settings,
+            data_dir,
+            config_dir=config_dir,
+            config_fingerprint_value=doctor_config_fp,
+        )
         lh_report = assess_static_layer_health(settings, memory=memory, forecast_engine=engine)
         report["layer_health"] = {
             "enabled": settings.layer_health.enabled,
