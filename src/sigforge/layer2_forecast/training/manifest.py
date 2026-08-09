@@ -129,9 +129,14 @@ def build_run_manifest(
     feature_schema_version: int = 3,
     generated_at: str | None = None,
     extra_data: dict[str, Any] | None = None,
+    config_fingerprint_override: str | None = None,
 ) -> RunManifest:
     """Deterministic run manifest (generated_at excluded from fingerprint)."""
-    cfp = config_fingerprint(settings)
+    cfp = (
+        config_fingerprint_override
+        if config_fingerprint_override is not None
+        else config_fingerprint(settings)
+    )
     mid = model_id(symbol, horizon, cfp)
     data = {**data_provenance(bars), **(extra_data or {})}
     core = {
@@ -199,6 +204,7 @@ def write_manifests_for_results(
     bars: list[Any],
     settings: Any,
     artifact_dir: str | Path,
+    config_fingerprint_override: str | None = None,
 ) -> list[RunManifest]:
     """Write one deterministic run manifest per trained artifact result."""
     written: list[RunManifest] = []
@@ -212,6 +218,7 @@ def write_manifests_for_results(
             settings=settings,
             bars=bars,
             artifact_paths={"model": path},
+            config_fingerprint_override=config_fingerprint_override,
         )
         save_run_manifest(artifact_dir, manifest)
         written.append(manifest)

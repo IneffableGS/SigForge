@@ -92,6 +92,7 @@ def run_auto_retrain(
     train_config: TrainConfig | None = None,
     funding_rates: list[float] | None = None,
     open_interest: list[float] | None = None,
+    config_fingerprint_value: str = "",
 ) -> AutoRetrainResult:
     return run_auto_retrain_all_horizons(
         store,
@@ -105,6 +106,7 @@ def run_auto_retrain(
         train_config=train_config,
         funding_rates=funding_rates,
         open_interest=open_interest,
+        config_fingerprint_value=config_fingerprint_value,
     )
 
 
@@ -121,6 +123,7 @@ def run_auto_retrain_all_horizons(
     train_config: TrainConfig | None = None,
     funding_rates: list[float] | None = None,
     open_interest: list[float] | None = None,
+    config_fingerprint_value: str = "",
 ) -> AutoRetrainResult:
     checked = check_retrain_needed(
         store,
@@ -149,6 +152,7 @@ def run_auto_retrain_all_horizons(
     for horizon in horizons:
         config = TrainConfig(
             horizon=horizon,
+            config_fingerprint=config_fingerprint_value,
             min_bars=base_config.min_bars,
             min_train_samples=base_config.min_train_samples,
             step=base_config.step,
@@ -177,6 +181,18 @@ def run_auto_retrain_all_horizons(
             checked=checked,
             trained=False,
             reason=last_error or "training failed",
+        )
+    if config_fingerprint_value:
+        from sigforge.layer2_forecast.training.manifest import (
+            write_manifests_for_results,
+        )
+
+        write_manifests_for_results(
+            results,
+            bars=bars,
+            settings=None,
+            artifact_dir=artifact_dir,
+            config_fingerprint_override=config_fingerprint_value,
         )
 
     last = results[-1]

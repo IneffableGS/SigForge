@@ -159,9 +159,11 @@ class JointDirectionTrainer:
             model=wrapped,
             feature_names=names,
             calibrator=calibrator,
+            config_fingerprint=config.config_fingerprint or None,
             metadata={
                 "symbol": symbol,
                 "horizons": horizons,
+                "horizon": int(horizons[0]),
                 "joint": True,
                 "trained_at": datetime.now(UTC).isoformat(),
                 "backend": config.backend,

@@ -54,6 +54,11 @@ def ensure_ml_artifacts(
     created: list[str] = []
     bars = _synthetic_bars()
     horizons = settings.forecast.multi_horizon.horizons or [settings.forecast.default_horizon]
+    from sigforge.layer2_forecast.training.manifest import (
+        config_fingerprint as manifest_config_fingerprint,
+    )
+
+    bootstrap_cfp = manifest_config_fingerprint(settings)
 
     for symbol in syms:
         for horizon in horizons:
@@ -66,6 +71,7 @@ def ensure_ml_artifacts(
                     bars,
                     TrainConfig(
                         horizon=horizon,
+                        config_fingerprint=bootstrap_cfp,
                         min_bars=40,
                         min_train_samples=min(pred.min_train_samples, 40),
                         step=6,
@@ -84,12 +90,11 @@ def ensure_ml_artifacts(
                     from sigforge.layer2_forecast.training.manifest import (
                         artifact_fingerprint,
                         build_run_manifest,
-                        config_fingerprint as manifest_config_fingerprint,
                         model_id as manifest_model_id,
                         save_run_manifest,
                     )
 
-                    cfp = manifest_config_fingerprint(settings)
+                    cfp = bootstrap_cfp
                     # Rewrite ONLY the .meta.json (never the joblib): keeping the
                     # artifact bytes untouched makes the stored artifact_fingerprint
                     # stable and consistent with the admission identity chain.

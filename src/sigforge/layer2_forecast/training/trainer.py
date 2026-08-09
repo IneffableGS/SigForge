@@ -29,6 +29,9 @@ class TrainConfig:
     purge_gap: int = 0
     embargo_pct: float = 0.0
     graph_features: bool = False
+    # Sprint 10: deterministic training-provenance stamp (model_id derives from
+    # symbol + horizon + this fingerprint); empty disables the stamp (legacy).
+    config_fingerprint: str = ""
 
 
 @dataclass
@@ -128,6 +131,7 @@ class DirectionTrainer:
             model=wrapped,
             feature_names=names,
             calibrator=calibrator,
+            config_fingerprint=config.config_fingerprint or None,
             metadata={
                 "symbol": symbol,
                 "horizon": config.horizon,
