@@ -141,7 +141,7 @@ class MLDirectionForecastModel:
         path = self._artifact_path
         if path is None and self._artifact_dir is not None:
             joint = joint_artifact_path_for(self._artifact_dir, symbol)
-            if joint.exists():
+            if joint.exists() and _joint_covers_horizon(joint, horizon):
                 path = joint
             else:
                 candidate = artifact_path_for(self._artifact_dir, symbol, horizon=horizon)
@@ -198,3 +198,18 @@ class MLDirectionForecastModel:
             manifest=manifest,
             target_stage=self._target_stage,
         )
+
+
+def _joint_covers_horizon(joint_path: Path, horizon: int) -> bool:
+    """Read-only check: does the joint artifact declare coverage of horizon?"""
+    try:
+        metadata = load_artifact_metadata(joint_path)
+    except Exception:  # noqa: BLE001 - unreadable joint metadata => not preferred
+        return False
+    if metadata.get("joint") is not True:
+        return False
+    horizons = metadata.get("horizons")
+    if isinstance(horizons, (list, tuple)) and horizons:
+        return int(horizon) in {int(h) for h in horizons}
+    declared = metadata.get("horizon")
+    return declared is not None and int(declared) == int(horizon)
