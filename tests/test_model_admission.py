@@ -164,6 +164,85 @@ def test_revalidated_model_allowed_at_demo(tmp_path) -> None:
     assert verdict.allowed is True
 
 
+def test_killed_model_blocked_even_at_research(tmp_path) -> None:
+    lifecycle = ModelLifecycleRegistry(
+        tmp_path / "data" / "model_governance" / "model_lifecycle.db"
+    )
+    lifecycle.init(operator="test")
+    lifecycle.record_event(_mid(), "KILLED", reason="falsified", operator="test")
+    gate = ModelAdmissionGate(
+        registry=_registry(tmp_path, "research"),
+        lifecycle_registry=lifecycle,
+    )
+    verdict = _admit(gate, target_stage="research")
+    assert verdict.allowed is False
+    assert any("killed" in r for r in verdict.reasons)
+
+
+def test_suspended_model_blocked_even_at_research_when_lifecycle_present(tmp_path) -> None:
+    lifecycle = ModelLifecycleRegistry(
+        tmp_path / "data" / "model_governance" / "model_lifecycle.db"
+    )
+    lifecycle.init(operator="test")
+    lifecycle.record_event(_mid(), "SUSPENDED", reason="decay", operator="test")
+    gate = ModelAdmissionGate(
+        registry=_registry(tmp_path, "research"),
+        lifecycle_registry=lifecycle,
+    )
+    verdict = _admit(gate, target_stage="research")
+    assert verdict.allowed is False
+    assert any("suspended" in r for r in verdict.reasons)
+
+
+def test_demoted_model_blocked_until_repromotion(tmp_path) -> None:
+    lifecycle = ModelLifecycleRegistry(
+        tmp_path / "data" / "model_governance" / "model_lifecycle.db"
+    )
+    lifecycle.init(operator="test")
+    registry = PromotionRegistry(
+        tmp_path / "data" / "promotion" / "promotion_registry.db"
+    )
+    registry.record(
+        model_id=_mid(),
+        from_stage=None,
+        to_stage="small_live",
+        evidence_refs={},
+        manifest_fingerprint="",
+        promoted_by="test",
+        human_approved=True,
+        now="2026-08-09T00:00:00+00:00",
+    )
+    demotion_ts = "2026-08-10T12:00:00+00:00"
+    lifecycle.record_event(
+        _mid(), "DEMOTED", reason="regression", operator="test", to_stage="backtest",
+        created_at=demotion_ts,
+    )
+    gate = ModelAdmissionGate(registry=registry, lifecycle_registry=lifecycle)
+    # demotion after promotion -> blocked even at research (no stage granted)
+    verdict = _admit(gate, target_stage="research")
+    assert verdict.allowed is False
+    assert any("demoted" in r and "re-promotion required" in r for r in verdict.reasons)
+
+    # re-promotion AFTER the demotion restores qualification
+    repromo_ts = "2026-08-11T00:00:00+00:00"
+    registry.record(
+        model_id=_mid(),
+        from_stage=None,
+        to_stage="paper",
+        evidence_refs={},
+        manifest_fingerprint="",
+        promoted_by="test",
+        human_approved=False,
+        now=repromo_ts,
+    )
+    verdict = _admit(gate, target_stage="research")
+    assert verdict.allowed is True
+    # but not beyond the re-promoted stage
+    verdict = _admit(gate, target_stage="demo")
+    assert verdict.allowed is False
+    assert any("promotion stage insufficient" in r for r in verdict.reasons)
+
+
 def test_unknown_target_stage_fails_closed(tmp_path) -> None:
     gate = ModelAdmissionGate(registry=_registry(tmp_path, "research"))
     verdict = _admit(gate, target_stage="production")

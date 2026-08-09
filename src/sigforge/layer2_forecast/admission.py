@@ -45,6 +45,9 @@ from sigforge.layer7_evolution.promotion.stages import PROMOTION_STAGES, STAGE_I
 from sigforge.layer2_forecast.lifecycle import (
     REQUIRE_LIFECYCLE_STAGES,
     STATE_ACTIVE,
+    STATE_DEMOTED,
+    STATE_KILLED,
+    STATE_SUSPENDED,
 )
 
 # Bootstrap policy (admission-layer only; never mutates config).
@@ -245,20 +248,35 @@ class ModelAdmissionGate:
                     f"promotion stage insufficient: {current} < {target_stage}"
                 )
 
-        # lifecycle state (Sprint 15): suspended models are BLOCKED even when
-        # promotion records allow the stage. demo/small_live require an
-        # explicitly initialized lifecycle registry (fail-closed; never active
-        # by default).
-        if target_stage in REQUIRE_LIFECYCLE_STAGES:
-            if self._lifecycle_registry is None:
-                reasons.append(
-                    "lifecycle registry unavailable "
-                    "(fail-closed for demo/small_live; run model-lifecycle init)"
+        # lifecycle state (Sprint 15/17): suspended/killed/demoted models are
+        # BLOCKED even when promotion records allow the stage. demo/small_live
+        # additionally require an explicitly initialized lifecycle registry
+        # (fail-closed; never active by default).
+        if self._lifecycle_registry is not None:
+            state = self._lifecycle_registry.effective_state(expected_model_id)
+            if state == STATE_KILLED:
+                reasons.append("model lifecycle state: killed (permanent)")
+            elif state == STATE_SUSPENDED:
+                reasons.append("model lifecycle state: suspended (not active)")
+            elif state == STATE_DEMOTED:
+                demotion = self._lifecycle_registry.latest_demotion(
+                    expected_model_id
                 )
-            else:
-                state = self._lifecycle_registry.effective_state(expected_model_id)
-                if state != STATE_ACTIVE:
-                    reasons.append(f"model lifecycle state: {state} (not active)")
+                latest_promoted_at = ""
+                if self._registry is not None:
+                    history = self._registry.history(expected_model_id)
+                    if history:
+                        latest_promoted_at = history[-1].promoted_at
+                if demotion is not None and demotion.created_at > latest_promoted_at:
+                    reasons.append(
+                        f"model demoted to {demotion.to_stage}; "
+                        "re-promotion required"
+                    )
+        elif target_stage in REQUIRE_LIFECYCLE_STAGES:
+            reasons.append(
+                "lifecycle registry unavailable "
+                "(fail-closed for demo/small_live; run model-lifecycle init)"
+            )
 
         # bootstrap policy
         if artifact_metadata.get("bootstrap") is True:
