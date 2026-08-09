@@ -221,6 +221,32 @@ def register_admin_parsers(parent, *, legacy: bool = False) -> None:
         )
         promotion_history.add_argument("--json", action="store_true")
 
+    model_validation = _add(
+        "model-validation",
+        help=f"{prefix}Emit model-bound validation evidence envelopes (Sprint 11)",
+    )
+    if model_validation is not None:
+        model_validation.add_argument("--model-id", required=True)
+        model_validation.add_argument("--manifest-fingerprint", required=True)
+        model_validation.add_argument("--symbol", default="BTC/USDT")
+        model_validation.add_argument("--horizon", type=int, required=True)
+        model_validation.add_argument("--stage", required=True)
+        model_validation.add_argument(
+            "--data-dir",
+            default="data/soak_testnet_v2",
+            help="profile data dir (default: soak ops profile)",
+        )
+        model_validation.add_argument("--evidence-dir", default=None)
+        model_validation.add_argument("--oos-ic-mean", type=float, default=None)
+        model_validation.add_argument("--oos-ic-ir", type=float, default=None)
+        model_validation.add_argument("--walk-forward-passed", action="store_true")
+        model_validation.add_argument("--stability", type=float, default=None)
+        model_validation.add_argument("--decay", type=float, default=None)
+        model_validation.add_argument("--governance-verdict", default="backlog")
+        model_validation.add_argument("--risk-json", default=None)
+        model_validation.add_argument("--simulated", action="store_true")
+        model_validation.add_argument("--json", action="store_true")
+
     offline_sizing = _add(
         "offline-sizing-train",
         help=f"{prefix}Train offline size multiplier from fill-ingest ledger",
@@ -557,6 +583,8 @@ def dispatch_admin(args) -> int:
         return cmd_model_promote(args)
     if cmd == "promotion-history":
         return cmd_promotion_history(args)
+    if cmd == "model-validation":
+        return cmd_model_validation(args)
     if cmd == "offline-sizing-train":
         return cmd_offline_sizing_train(args)
     if cmd == "doctor":
@@ -1346,6 +1374,65 @@ def cmd_promotion_history(args) -> int:
                 f"-> {record.to_stage} by={record.promoted_by} "
                 f"receipt={record.receipt_hash[:12]}"
             )
+    return 0
+
+
+def cmd_model_validation(args) -> int:
+    """Sprint 11: emit model-bound validation evidence envelopes.
+
+    Computes nothing itself - it binds already-computed metrics (provided as
+    flags) to model_id + manifest_fingerprint and writes Sprint 8 envelopes
+    that the Promotion Gate can consume. Evidence emission only.
+    """
+
+    import json
+
+    from pathlib import Path
+
+    from sigforge.layer2_forecast.validation import (
+        build_model_validation_report,
+        emit_validation_envelopes,
+    )
+
+    data_dir = Path(getattr(args, "data_dir", "data/soak_testnet_v2"))
+    evidence_dir = Path(
+        getattr(args, "evidence_dir", None)
+        or (data_dir / "promotion" / "evidence")
+    )
+    risk: dict = {}
+    if getattr(args, "risk_json", None):
+        risk = json.loads(args.risk_json)
+    report = build_model_validation_report(
+        model_id=args.model_id,
+        manifest_fingerprint=args.manifest_fingerprint,
+        symbol=args.symbol,
+        horizon=args.horizon,
+        oos_ic_mean=getattr(args, "oos_ic_mean", None),
+        oos_ic_ir=getattr(args, "oos_ic_ir", None),
+        walk_forward_passed=bool(getattr(args, "walk_forward_passed", False)) or None,
+        stability=getattr(args, "stability", None),
+        decay=getattr(args, "decay", None),
+        risk=risk,
+        governance_verdict=getattr(args, "governance_verdict", "backlog"),
+        simulated=bool(getattr(args, "simulated", False)),
+    )
+    written = emit_validation_envelopes(
+        report, stage=args.stage, evidence_dir=evidence_dir
+    )
+    payload = {
+        "report": report.to_dict(),
+        "evidence_dir": str(evidence_dir),
+        "written": written,
+    }
+    if getattr(args, "json", False):
+        print(json.dumps(payload, ensure_ascii=False, indent=2, default=str))
+    else:
+        print(
+            f"model-validation: {args.model_id} @ {args.stage} "
+            f"oos_ic={report.oos_ic_mean} wf={report.walk_forward_passed}"
+        )
+        for name, fingerprint in written.items():
+            print(f"  {name}.json -> {fingerprint}")
     return 0
 
 
