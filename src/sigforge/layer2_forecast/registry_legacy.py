@@ -190,6 +190,11 @@ def _register_ml_direction(
             registry=PromotionRegistry(registry_path),
             lifecycle_registry=lifecycle_registry,
         )
+        receipt_dir = (
+            data_dir_path / "model_governance" / "admission_receipts.db"
+            if data_dir_path.resolve() != Path("data").resolve()
+            else None
+        )
         engine.register(
             MLDirectionForecastModel(
                 artifact_dir=artifact_dir,
@@ -197,6 +202,7 @@ def _register_ml_direction(
                 admission_gate=gate,
                 config_fingerprint_value=config_fingerprint_value,
                 target_stage=target_stage,
+                admission_receipt_dir=receipt_dir,
             )
         )
     else:

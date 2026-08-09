@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import logging
 import math
 from decimal import Decimal
 from pathlib import Path
@@ -18,6 +19,8 @@ from sigforge.layer2_forecast.training.snapshot_features import (
     build_ml_features,
 )
 
+logger = logging.getLogger(__name__)
+
 
 class MLDirectionForecastModel:
     """Direction classifier loaded from trained artifacts (per symbol + horizon)."""
@@ -33,6 +36,7 @@ class MLDirectionForecastModel:
         admission_gate: Any = None,
         config_fingerprint_value: str = "",
         target_stage: str = "",
+        admission_receipt_dir: str | Path | None = None,
     ) -> None:
         if artifact_path is None and artifact_dir is None:
             raise ValueError("artifact_path or artifact_dir required")
@@ -45,6 +49,13 @@ class MLDirectionForecastModel:
         self._config_fingerprint_value = config_fingerprint_value
         self._target_stage = target_stage
         self._last_admission = None
+        self._last_receipt_error: str | None = None
+        self._last_artifact_fingerprint = ""
+        self._last_manifest_fingerprint = ""
+        self._admission_receipt_dir = (
+            Path(admission_receipt_dir) if admission_receipt_dir is not None else None
+        )
+        self._receipted: set[tuple[str, str, bool]] = set()
         if admission_gate is not None and (
             not config_fingerprint_value or not target_stage
         ):
@@ -160,6 +171,8 @@ class MLDirectionForecastModel:
         if self._admission_gate is not None:
             verdict = self._admission_check(symbol, horizon, path)
             self._last_admission = verdict
+            if self._admission_receipt_dir is not None:
+                self._write_admission_receipt(verdict)
             if not verdict.allowed:
                 # fail-closed: no load, no implicit fallback to another artifact
                 self._cache[cache_key] = None
@@ -179,6 +192,7 @@ class MLDirectionForecastModel:
 
         metadata = load_artifact_metadata(path)
         actual_fingerprint = artifact_fingerprint(path)
+        self._last_artifact_fingerprint = actual_fingerprint
         manifest = None
         if self._artifact_dir is not None:
             metadata_horizon = int(metadata.get("horizon", horizon))
@@ -189,6 +203,9 @@ class MLDirectionForecastModel:
                 ):
                     manifest = candidate
                     break
+        self._last_manifest_fingerprint = (
+            manifest.manifest_fingerprint if manifest is not None else ""
+        )
         return self._admission_gate.admit(
             symbol=symbol,
             horizon=horizon,
@@ -198,6 +215,51 @@ class MLDirectionForecastModel:
             manifest=manifest,
             target_stage=self._target_stage,
         )
+
+    def _write_admission_receipt(self, verdict) -> None:
+        """Persist an audit receipt (throttled; failure never bypasses verdict)."""
+        key = (
+            self._last_artifact_fingerprint,
+            verdict.target_stage,
+            verdict.allowed,
+        )
+        if key in self._receipted:
+            return
+        self._receipted.add(key)
+        try:
+            from sigforge.layer2_forecast.admission_receipt import (
+                AdmissionReceiptRegistry,
+            )
+
+            gate = self._admission_gate
+            promotion = getattr(gate, "_registry", None)
+            lifecycle = getattr(gate, "_lifecycle_registry", None)
+            effective = (
+                promotion.current_stage(verdict.model_id)
+                if promotion is not None
+                else None
+            )
+            state = (
+                lifecycle.effective_state(verdict.model_id)
+                if lifecycle is not None
+                else "unknown"
+            )
+            registry = AdmissionReceiptRegistry(self._admission_receipt_dir)
+            registry.record(
+                model_id=verdict.model_id,
+                artifact_fingerprint=self._last_artifact_fingerprint,
+                manifest_fingerprint=self._last_manifest_fingerprint,
+                target_stage=verdict.target_stage,
+                effective_stage=effective or "",
+                lifecycle_state=state,
+                allowed=verdict.allowed,
+            )
+            self._last_receipt_error = None
+        except Exception as exc:  # noqa: BLE001 - audit failure is non-bypassing
+            self._last_receipt_error = str(exc)
+            logger.warning(
+                "admission receipt write failed (verdict unchanged): %s", exc
+            )
 
 
 def _joint_covers_horizon(joint_path: Path, horizon: int) -> bool:

@@ -192,6 +192,11 @@ def _ml_direction_factory(
         registry=PromotionRegistry(registry_path),
         lifecycle_registry=lifecycle_registry,
     )
+    receipt_dir = (
+        data_dir_path / "model_governance" / "admission_receipts.db"
+        if data_dir_path.resolve() != PathCls("data").resolve()
+        else None
+    )
 
     def factory() -> Any:
         from sigforge.layer2_forecast.models.ml_direction import MLDirectionForecastModel
@@ -202,6 +207,7 @@ def _ml_direction_factory(
             admission_gate=gate,
             config_fingerprint_value=config_fingerprint_value,
             target_stage=target_stage,
+            admission_receipt_dir=receipt_dir,
         )
 
     return factory
