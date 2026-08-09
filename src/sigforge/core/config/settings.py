@@ -427,6 +427,20 @@ class OrderbookFeedSettings(BaseModel):
     symbols: list[str] = Field(default_factory=lambda: ["BTC/USDT"])
 
 
+class TradesFeedSettings(BaseModel):
+    """Realtime Binance Futures aggTrade WebSocket feed (Sprint 3C).
+
+    CVD direction comes only from the reliable aggTrade ``m`` flag; never
+    derived from orderbook diffs.
+    """
+
+    enabled: bool = True
+    ws_autostart: bool = True
+    max_queue_size: int = Field(default=500, ge=10, le=5000)
+    window_sec: int = Field(default=60, ge=10, le=600)
+    symbols: list[str] = Field(default_factory=lambda: ["BTC/USDT"])
+
+
 class SantimentSettings(BaseModel):
     """Santiment SanAPI disk cache (CLI sync; analyze reads only)."""
 
@@ -453,6 +467,7 @@ class DataProvidersSettings(BaseModel):
     defi_symbol_aware: bool = True
     liquidation_feed: LiquidationFeedSettings = Field(default_factory=LiquidationFeedSettings)
     orderbook_feed: OrderbookFeedSettings = Field(default_factory=OrderbookFeedSettings)
+    trades_feed: TradesFeedSettings = Field(default_factory=TradesFeedSettings)
     etf_flow: EtfFlowSettings = Field(default_factory=EtfFlowSettings)
     santiment: SantimentSettings = Field(default_factory=SantimentSettings)
     web_scrape: WebScrapeSettings = Field(default_factory=WebScrapeSettings)
