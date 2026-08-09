@@ -275,6 +275,37 @@ def register_admin_parsers(parent, *, legacy: bool = False) -> None:
         )
         ensemble_status.add_argument("--json", action="store_true")
 
+    mh_link = _add(
+        "model-hypothesis-link",
+        help=f"{prefix}Record model_id <-> hypothesis linkage (Sprint 13)",
+    )
+    if mh_link is not None:
+        mh_link.add_argument("--model-id", required=True)
+        mh_link.add_argument("--hypothesis-id", required=True)
+        mh_link.add_argument("--source", default="")
+        mh_link.add_argument("--expected-direction", default="")
+        mh_link.add_argument("--effective-regime", default="")
+        mh_link.add_argument("--symbol", default="BTC/USDT")
+        mh_link.add_argument(
+            "--data-dir",
+            default="data/soak_testnet_v2",
+            help="profile data dir (default: soak ops profile)",
+        )
+        mh_link.add_argument("--json", action="store_true")
+
+    mh_links = _add(
+        "model-hypothesis-links",
+        help=f"{prefix}Read-only hypothesis linkage history (Sprint 13)",
+    )
+    if mh_links is not None:
+        mh_links.add_argument("--model-id", required=True)
+        mh_links.add_argument(
+            "--data-dir",
+            default="data/soak_testnet_v2",
+            help="profile data dir (default: soak ops profile)",
+        )
+        mh_links.add_argument("--json", action="store_true")
+
     offline_sizing = _add(
         "offline-sizing-train",
         help=f"{prefix}Train offline size multiplier from fill-ingest ledger",
@@ -617,6 +648,10 @@ def dispatch_admin(args) -> int:
         return cmd_ensemble_snapshot(args)
     if cmd == "ensemble-status":
         return cmd_ensemble_status(args)
+    if cmd == "model-hypothesis-link":
+        return cmd_model_hypothesis_link(args)
+    if cmd == "model-hypothesis-links":
+        return cmd_model_hypothesis_links(args)
     if cmd == "offline-sizing-train":
         return cmd_offline_sizing_train(args)
     if cmd == "doctor":
@@ -1551,6 +1586,85 @@ def cmd_ensemble_status(args) -> int:
         print(f"ensemble-status: {len(history)} snapshot(s)")
         if champion is not None:
             print(f"  champion={champion.model_id} weight={champion.weight}")
+    return 0
+
+
+def cmd_model_hypothesis_link(args) -> int:
+    """Sprint 13: record an append-only model <-> hypothesis linkage."""
+
+    import json
+
+    from pathlib import Path
+
+    from sigforge.layer7_evolution.alpha.model_hypothesis import (
+        ModelHypothesisLinkRegistry,
+    )
+
+    data_dir = Path(getattr(args, "data_dir", "data/soak_testnet_v2"))
+    registry = ModelHypothesisLinkRegistry(
+        data_dir / "model_governance" / "model_hypothesis_links.db"
+    )
+    link = registry.record_link(
+        model_id=args.model_id,
+        hypothesis_id=args.hypothesis_id,
+        source=getattr(args, "source", ""),
+        expected_direction=getattr(args, "expected_direction", ""),
+        effective_regime=getattr(args, "effective_regime", ""),
+        symbol=getattr(args, "symbol", "BTC/USDT"),
+    )
+    if getattr(args, "json", False):
+        print(json.dumps(link.to_dict(), ensure_ascii=False, indent=2))
+    else:
+        print(
+            f"model-hypothesis-link: {link.model_id} -> {link.hypothesis_id} "
+            f"fp={link.link_fingerprint[:12]}"
+        )
+    return 0
+
+
+def cmd_model_hypothesis_links(args) -> int:
+    """Sprint 13: read-only hypothesis linkage history (never writes)."""
+
+    import json
+
+    from pathlib import Path
+
+    from sigforge.layer7_evolution.alpha.model_hypothesis import (
+        ModelHypothesisLinkRegistry,
+    )
+
+    data_dir = Path(getattr(args, "data_dir", "data/soak_testnet_v2"))
+    db_path = data_dir / "model_governance" / "model_hypothesis_links.db"
+    if not db_path.exists():
+        payload = {
+            "model_id": args.model_id,
+            "count": 0,
+            "history": [],
+            "latest": None,
+        }
+        if getattr(args, "json", False):
+            print(json.dumps(payload, ensure_ascii=False, indent=2))
+        else:
+            print(f"model-hypothesis-links: 0 link(s) for {args.model_id}")
+        return 0
+    registry = ModelHypothesisLinkRegistry(db_path)
+    history = registry.history(args.model_id)
+    latest = registry.latest(args.model_id)
+    payload = {
+        "model_id": args.model_id,
+        "count": len(history),
+        "history": [h.to_dict() for h in history],
+        "latest": latest.to_dict() if latest is not None else None,
+    }
+    if getattr(args, "json", False):
+        print(json.dumps(payload, ensure_ascii=False, indent=2))
+    else:
+        print(f"model-hypothesis-links: {len(history)} link(s) for {args.model_id}")
+        for link in history:
+            print(
+                f"  {link.linked_at} {link.model_id} -> {link.hypothesis_id} "
+                f"regime={link.effective_regime}"
+            )
     return 0
 
 
