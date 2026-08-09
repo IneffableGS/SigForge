@@ -112,6 +112,23 @@ def register_admin_parsers(parent, *, legacy: bool = False) -> None:
         )
         fill_ingest.add_argument("--json", action="store_true")
 
+    first_order_evidence = _add(
+        "first-order-evidence",
+        help=f"{prefix}Read-only first-order live evidence aggregation (Sprint 3B)",
+    )
+    if first_order_evidence is not None:
+        first_order_evidence.add_argument(
+            "--config-dir",
+            default="config/soak_demo",
+            help="配置目录（默认 config/soak_demo；ops/soak profile）",
+        )
+        first_order_evidence.add_argument(
+            "--data-dir",
+            default="data/soak_testnet_v2",
+            help="数据目录（默认 data/soak_testnet_v2；soak ops data）",
+        )
+        first_order_evidence.add_argument("--json", action="store_true")
+
     offline_sizing = _add(
         "offline-sizing-train",
         help=f"{prefix}Train offline size multiplier from fill-ingest ledger",
@@ -436,6 +453,8 @@ def dispatch_admin(args) -> int:
         return cmd_weights_status(args)
     if cmd == "fill-ingest":
         return asyncio.run(cmd_fill_ingest(args))
+    if cmd == "first-order-evidence":
+        return asyncio.run(cmd_first_order_evidence(args))
     if cmd == "offline-sizing-train":
         return cmd_offline_sizing_train(args)
     if cmd == "doctor":
@@ -974,6 +993,39 @@ async def cmd_fill_ingest(args) -> int:
                 f"  fill_id={row['fill_id']} trace={row['trace_id']} "
                 f"status={row['status']} alpha_bps={row.get('alpha_bps')}"
             )
+    return 0
+
+
+async def cmd_first_order_evidence(args) -> int:
+    """Sprint 3B: read-only first-order live evidence aggregation."""
+
+    from pathlib import Path
+
+    from sigforge.application.factory import _resolve_signal_bridge_path
+    from sigforge.core.config.settings import load_sigforge_settings
+    from sigforge.layer7_evolution.alpha.first_order_evidence import (
+        build_first_order_evidence,
+    )
+    from sigforge.layer7_evolution.ledger import EvaluationLedger
+
+    config_dir = getattr(args, "config_dir", "config/soak_demo")
+    data_dir = Path(getattr(args, "data_dir", "data/soak_testnet_v2"))
+    data_dir.mkdir(parents=True, exist_ok=True)
+    settings = load_sigforge_settings(config_dir)
+    ledger = EvaluationLedger(data_dir / "sigforge_evaluation.db")
+    bridge_path = _resolve_signal_bridge_path(settings, data_dir)
+    evidence = build_first_order_evidence(ledger, bridge_path=bridge_path)
+    if getattr(args, "json", False):
+        print(json.dumps(evidence.to_dict(), ensure_ascii=False, indent=2, default=str))
+    else:
+        payload = evidence.to_dict()
+        print(f"first-order-evidence: status={payload['status']}")
+        print(f"  fills={payload['fills']} engines={payload['engines']}")
+        print(f"  latest_fill_ts={payload['latest_fill_ts']}")
+        print(f"  tca={payload['tca']}")
+        print(f"  pnl={payload['pnl']}")
+        print(f"  regimes={payload['regimes']}")
+        print(f"  paper_fills={payload['paper_fills']} (simulated)")
     return 0
 
 
