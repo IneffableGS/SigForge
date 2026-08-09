@@ -51,6 +51,8 @@ class EnsembleSnapshot:
     weights_source: str
     config_fingerprint: str
     ensemble_fingerprint: str
+    excluded_members: tuple[dict[str, Any], ...] = ()
+    champion_rejected_reason: str = ""
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -60,6 +62,8 @@ class EnsembleSnapshot:
             "weights_source": self.weights_source,
             "config_fingerprint": self.config_fingerprint,
             "ensemble_fingerprint": self.ensemble_fingerprint,
+            "excluded_members": [dict(e) for e in self.excluded_members],
+            "champion_rejected_reason": self.champion_rejected_reason,
         }
 
 
@@ -70,6 +74,8 @@ def build_ensemble_snapshot(
     config_fingerprint: str,
     version: int = 1,
     created_at: str | None = None,
+    excluded_members: tuple[dict[str, Any], ...] | list[dict[str, Any]] = (),
+    champion_rejected_reason: str = "",
 ) -> EnsembleSnapshot:
     """Deterministic snapshot; created_at excluded from the fingerprint."""
     ordered = tuple(sorted(members, key=lambda m: m.model_id))
@@ -88,6 +94,8 @@ def build_ensemble_snapshot(
         weights_source=weights_source,
         config_fingerprint=config_fingerprint,
         ensemble_fingerprint=fingerprint,
+        excluded_members=tuple(dict(e) for e in excluded_members),
+        champion_rejected_reason=champion_rejected_reason,
     )
 
 
@@ -167,6 +175,20 @@ class EnsembleGovernanceRegistry:
                 )
                 """
             )
+            cols = [
+                str(r["name"])
+                for r in conn.execute("PRAGMA table_info(ensemble_snapshots)")
+            ]
+            if "excluded_members" not in cols:
+                conn.execute(
+                    "ALTER TABLE ensemble_snapshots ADD COLUMN "
+                    "excluded_members TEXT NOT NULL DEFAULT '[]'"
+                )
+            if "champion_rejected_reason" not in cols:
+                conn.execute(
+                    "ALTER TABLE ensemble_snapshots ADD COLUMN "
+                    "champion_rejected_reason TEXT NOT NULL DEFAULT ''"
+                )
             conn.commit()
 
     def record_snapshot(self, snapshot: EnsembleSnapshot) -> EnsembleSnapshot:
@@ -182,13 +204,16 @@ class EnsembleGovernanceRegistry:
                 weights_source=snapshot.weights_source,
                 config_fingerprint=snapshot.config_fingerprint,
                 ensemble_fingerprint=snapshot.ensemble_fingerprint,
+                excluded_members=snapshot.excluded_members,
+                champion_rejected_reason=snapshot.champion_rejected_reason,
             )
             conn.execute(
                 """
                 INSERT INTO ensemble_snapshots
                     (version, created_at, members, weights_source,
-                     config_fingerprint, ensemble_fingerprint)
-                VALUES (?, ?, ?, ?, ?, ?)
+                     config_fingerprint, ensemble_fingerprint,
+                     excluded_members, champion_rejected_reason)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     recorded.version,
@@ -197,6 +222,8 @@ class EnsembleGovernanceRegistry:
                     recorded.weights_source,
                     recorded.config_fingerprint,
                     recorded.ensemble_fingerprint,
+                    json.dumps([dict(e) for e in recorded.excluded_members], sort_keys=True),
+                    recorded.champion_rejected_reason,
                 ),
             )
             conn.commit()
@@ -234,7 +261,65 @@ class EnsembleGovernanceRegistry:
             weights_source=str(row["weights_source"]),
             config_fingerprint=str(row["config_fingerprint"]),
             ensemble_fingerprint=str(row["ensemble_fingerprint"]),
+            excluded_members=tuple(dict(e) for e in json.loads(row["excluded_members"] or "[]")),
+            champion_rejected_reason=str(row["champion_rejected_reason"] or ""),
         )
+
+
+def validate_members_against_governance(
+    members: tuple[EnsembleMember, ...] | list[EnsembleMember],
+    *,
+    promotion_registry: Any,
+    lifecycle_registry: Any,
+    target_stage: str,
+) -> tuple[list[EnsembleMember], list[dict[str, Any]]]:
+    """Split ensemble members into validated vs excluded (fail-closed).
+
+    A member is validated only when its promotion stage >= target_stage and
+    its lifecycle state is active. For demo/small_live a lifecycle registry is
+    REQUIRED (missing => every member excluded, never "missing = active").
+    """
+    from sigforge.layer2_forecast.lifecycle import (
+        REQUIRE_LIFECYCLE_STAGES,
+        STATE_ACTIVE,
+    )
+    from sigforge.layer7_evolution.promotion.stages import STAGE_INDEX
+
+    validated: list[EnsembleMember] = []
+    excluded: list[dict[str, Any]] = []
+    lifecycle_required = target_stage in REQUIRE_LIFECYCLE_STAGES
+    for member in members:
+        reasons: list[str] = []
+        current = (
+            promotion_registry.current_stage(member.model_id)
+            if promotion_registry is not None
+            else None
+        )
+        if promotion_registry is None:
+            reasons.append("promotion registry unavailable")
+        elif current is None:
+            reasons.append("promotion stage missing")
+        elif target_stage in STAGE_INDEX and STAGE_INDEX[current] < STAGE_INDEX[target_stage]:
+            reasons.append(
+                f"promotion stage insufficient: {current} < {target_stage}"
+            )
+        if lifecycle_registry is not None:
+            state = lifecycle_registry.effective_state(member.model_id)
+            if state != STATE_ACTIVE:
+                reasons.append(f"lifecycle state: {state}")
+        elif lifecycle_required:
+            reasons.append("lifecycle registry unavailable (fail-closed)")
+        if reasons:
+            excluded.append(
+                {
+                    "model_id": member.model_id,
+                    "weight": float(member.weight),
+                    "reason": "; ".join(reasons),
+                }
+            )
+        else:
+            validated.append(member)
+    return validated, excluded
 
 
 def record_runtime_snapshot(
