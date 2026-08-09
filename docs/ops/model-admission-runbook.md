@@ -172,3 +172,26 @@ are not force-fitted into pseudo-governance).
 
 Nothing in this module touches `layer5_execution`, `config/small_live`,
 `config/soak_demo`, credentials, Safety Gate, HITL, or live_preflight.
+
+## 12. Joint artifacts (multi-horizon identity, Sprint 14)
+
+Joint artifacts (`*_joint.joblib`) are an independent `artifact_kind` with an
+explicit multi-horizon identity:
+
+- Both the artifact metadata (`joint: true` + `horizons: [...]`) and the run
+  manifest (`data.joint: true`) must declare joint; any mismatch is BLOCKED
+  (`joint provenance mismatch`).
+- The expected `model_id` is derived from the joint first horizon
+  (`model_id(symbol, horizons[0], config_fingerprint)`), never from a single
+  requested horizon - joint cannot impersonate a per-horizon model.
+- A requested horizon must be covered by `metadata.horizons`, otherwise
+  BLOCKED (`horizon not covered by joint artifact`).
+- The manifest horizon must equal the metadata first horizon, otherwise
+  BLOCKED (`joint manifest horizon mismatch`).
+- Whether joint enters higher stages is decided by joint-specific validation
+  evidence and promotion like any other model - there is **no hardcoded
+  demo/small_live block**.
+- Resolve-time selection prefers joint only when it declares coverage of the
+  requested horizon; otherwise the per-horizon candidate is selected and the
+  normal `fallback -> admission -> load` chain applies (admission is never
+  bypassed).
