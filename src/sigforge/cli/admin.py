@@ -368,6 +368,25 @@ def register_admin_parsers(parent, *, legacy: bool = False) -> None:
         )
         audit_reconcile.add_argument("--json", action="store_true")
 
+    ensemble_trace = _add(
+        "ensemble-trace",
+        help=f"{prefix}Forecast <-> ensemble snapshot <-> receipt trace (Sprint 20)",
+    )
+    if ensemble_trace is not None:
+        ensemble_trace.add_argument(
+            "action", choices=["record", "status"]
+        )
+        ensemble_trace.add_argument("--trace-id", required=True)
+        ensemble_trace.add_argument("--symbol", default="BTC/USDT")
+        ensemble_trace.add_argument("--horizon", type=int, default=6)
+        ensemble_trace.add_argument("--model-ensemble", default=None)
+        ensemble_trace.add_argument(
+            "--data-dir",
+            default="data/soak_testnet_v2",
+            help="profile data dir (default: soak ops profile)",
+        )
+        ensemble_trace.add_argument("--json", action="store_true")
+
     offline_sizing = _add(
         "offline-sizing-train",
         help=f"{prefix}Train offline size multiplier from fill-ingest ledger",
@@ -720,6 +739,8 @@ def dispatch_admin(args) -> int:
         return cmd_model_health_check(args)
     if cmd == "audit-reconcile":
         return cmd_audit_reconcile(args)
+    if cmd == "ensemble-trace":
+        return cmd_ensemble_trace(args)
     if cmd == "offline-sizing-train":
         return cmd_offline_sizing_train(args)
     if cmd == "doctor":
@@ -1967,6 +1988,86 @@ def cmd_audit_reconcile(args) -> int:
         for finding in report.findings:
             print(f"  [{finding.severity}] {finding.code}: {finding.detail}")
     return 0 if report.ok else 1
+
+
+def cmd_ensemble_trace(args) -> int:
+    """Sprint 20: record/read forecast-ensemble traces (ops-triggered)."""
+
+    import json
+
+    from pathlib import Path
+
+    from sigforge.layer2_forecast.admission_receipt import AdmissionReceiptRegistry
+    from sigforge.layer2_forecast.ensemble_governance import EnsembleGovernanceRegistry
+    from sigforge.layer2_forecast.ensemble_trace import (
+        ForecastEnsembleTraceRegistry,
+        build_forecast_ensemble_trace,
+    )
+
+    data_dir = Path(getattr(args, "data_dir", "data/soak_testnet_v2"))
+    trace_db = data_dir / "model_governance" / "ensemble_trace.db"
+    if args.action == "status":
+        if not trace_db.exists():
+            payload = {
+                "trace_id": args.trace_id,
+                "available": False,
+                "reasons": ["no ensemble trace registry for profile"],
+            }
+            if getattr(args, "json", False):
+                print(json.dumps(payload, ensure_ascii=False, indent=2))
+            else:
+                print(f"ensemble-trace status: no trace for {args.trace_id}")
+            return 0
+        registry = ForecastEnsembleTraceRegistry(trace_db)
+        history = registry.history(args.trace_id)
+        latest = history[-1] if history else None
+        payload = {
+            "trace_id": args.trace_id,
+            "available": True,
+            "count": len(history),
+            "latest": latest.to_dict() if latest is not None else None,
+        }
+        if getattr(args, "json", False):
+            print(json.dumps(payload, ensure_ascii=False, indent=2))
+        else:
+            print(
+                f"ensemble-trace status: {args.trace_id} "
+                f"({len(history)} record(s))"
+            )
+        return 0
+
+    # record: read snapshot + receipts (read-only), then write the trace
+    ensemble_registry = EnsembleGovernanceRegistry(
+        data_dir / "model_governance" / "ensemble_registry.db"
+    )
+    receipt_registry = AdmissionReceiptRegistry(
+        data_dir / "model_governance" / "admission_receipts.db"
+    )
+    latest_snapshot = ensemble_registry.latest()
+    receipts_by_model: dict[str, Any] = {}
+    for receipt in receipt_registry.history():
+        if receipt.allowed:
+            receipts_by_model.setdefault(receipt.model_id, receipt)
+    model_ensemble = (
+        json.loads(args.model_ensemble) if args.model_ensemble else {}
+    )
+    trace = build_forecast_ensemble_trace(
+        trace_id=args.trace_id,
+        symbol=args.symbol,
+        horizon=args.horizon,
+        model_ensemble=model_ensemble,
+        ensemble_latest=latest_snapshot,
+        receipts_by_model=receipts_by_model,
+    )
+    registry = ForecastEnsembleTraceRegistry(trace_db)
+    registry.record(trace)
+    if getattr(args, "json", False):
+        print(json.dumps(trace.to_dict(), ensure_ascii=False, indent=2))
+    else:
+        print(
+            f"ensemble-trace record: {trace.trace_id} reconciled={trace.reconciled}"
+        )
+    return 0
 
 
 def cmd_offline_sizing_train(args) -> int:
