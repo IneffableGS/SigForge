@@ -1015,10 +1015,20 @@ async def cmd_first_order_evidence(args) -> int:
     ledger = EvaluationLedger(data_dir / "sigforge_evaluation.db")
     bridge_path = _resolve_signal_bridge_path(settings, data_dir)
     evidence = build_first_order_evidence(ledger, bridge_path=bridge_path)
+    from sigforge.layer7_evolution.alpha.operational_readiness import (
+        build_operational_readiness,
+    )
+
+    readiness = build_operational_readiness(
+        settings,
+        heartbeat_path=data_dir / "health" / "sigforge_heartbeat.json",
+    )
+    evidence_dict = evidence.to_dict()
+    evidence_dict["operational_readiness"] = readiness.to_dict()
     if getattr(args, "json", False):
-        print(json.dumps(evidence.to_dict(), ensure_ascii=False, indent=2, default=str))
+        print(json.dumps(evidence_dict, ensure_ascii=False, indent=2, default=str))
     else:
-        payload = evidence.to_dict()
+        payload = evidence_dict
         print(f"first-order-evidence: status={payload['status']}")
         print(f"  fills={payload['fills']} engines={payload['engines']}")
         print(f"  latest_fill_ts={payload['latest_fill_ts']}")
@@ -1026,6 +1036,7 @@ async def cmd_first_order_evidence(args) -> int:
         print(f"  pnl={payload['pnl']}")
         print(f"  regimes={payload['regimes']}")
         print(f"  paper_fills={payload['paper_fills']} (simulated)")
+        print(f"  readiness_ok={payload['operational_readiness']['ok']}")
     return 0
 
 
