@@ -20,8 +20,10 @@ def test_replay_report_shape_and_flags() -> None:
     assert report.research_only is True
     assert "ob_ofi_1m" in report.factor_ids
     assert "ob_depth_slope_trend" in report.factor_ids
+    assert "ob_cvd_slope_1m" in report.factor_ids
     assert report.sample_windows == 120
     assert len(report.ic_series["ob_ofi_1m"]) > 0
+    assert len(report.ic_series["ob_cvd_slope_1m"]) > 0
     assert -1.0 <= report.oos_ic_mean["ob_ofi_1m"] <= 1.0
     payload = report.to_dict()
     assert payload["simulated"] is True

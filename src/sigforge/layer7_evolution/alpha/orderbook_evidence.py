@@ -15,6 +15,7 @@ from typing import Any
 
 from sigforge.layer2_factor.ic import information_ratio, pearson
 from sigforge.layer2_factor.orderbook_timeseries import ORDERBOOK_TIMESERIES_FACTOR_IDS
+from sigforge.layer2_factor.trades import TRADES_FACTOR_IDS
 
 DISCLAIMER = (
     "SIMULATED / RESEARCH_ONLY - pipeline integrity evidence, "
@@ -29,13 +30,17 @@ def _simulated_series(
 ) -> tuple[dict[str, list[float]], list[float]]:
     """Deterministic simulated factor + forward-return series (NOT live data)."""
     rng = random.Random(seed)
-    factors: dict[str, list[float]] = {fid: [] for fid in ORDERBOOK_TIMESERIES_FACTOR_IDS}
+    factor_ids = ORDERBOOK_TIMESERIES_FACTOR_IDS + TRADES_FACTOR_IDS
+    factors: dict[str, list[float]] = {fid: [] for fid in factor_ids}
     returns: list[float] = []
     for w in range(n_windows):
         ofi = math.sin(w / 5.0) * 0.5 + (rng.random() - 0.5) * 0.2
         trend = math.cos(w / 7.0) * 0.3 + (rng.random() - 0.5) * 0.1
         factors["ob_ofi_1m"].append(ofi)
         factors["ob_depth_slope_trend"].append(trend)
+        factors["ob_cvd_slope_1m"].append(
+            math.cos(w / 9.0) * 0.4 + (rng.random() - 0.5) * 0.15
+        )
         returns.append(0.005 * ofi + (rng.random() - 0.5) * 0.01)
     return factors, returns
 
@@ -78,7 +83,8 @@ def run_orderbook_evidence_replay(
     ic_mean: dict[str, float] = {}
     ic_ir: dict[str, float | None] = {}
     oos_ic_mean: dict[str, float] = {}
-    for fid in ORDERBOOK_TIMESERIES_FACTOR_IDS:
+    factor_ids = ORDERBOOK_TIMESERIES_FACTOR_IDS + TRADES_FACTOR_IDS
+    for fid in factor_ids:
         xs = factors[fid]
         ics = [
             v
@@ -92,7 +98,7 @@ def run_orderbook_evidence_replay(
         oos_ic = pearson(xs[split:], returns[split:])
         oos_ic_mean[fid] = round(oos_ic, 4) if oos_ic is not None else 0.0
     return OrderbookEvidenceReport(
-        factor_ids=tuple(ORDERBOOK_TIMESERIES_FACTOR_IDS),
+        factor_ids=tuple(factor_ids),
         ic_series=ic_series,
         ic_mean=ic_mean,
         ic_ir=ic_ir,
