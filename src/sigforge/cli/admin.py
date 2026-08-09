@@ -431,6 +431,36 @@ def register_admin_parsers(parent, *, legacy: bool = False) -> None:
         )
         online_learning.add_argument("--json", action="store_true")
 
+    portfolio_snapshot = _add(
+        "portfolio-snapshot",
+        help=f"{prefix}Record append-only portfolio governance snapshot (Sprint 23)",
+    )
+    if portfolio_snapshot is not None:
+        portfolio_snapshot.add_argument("--universe", required=True)
+        portfolio_snapshot.add_argument("--membership", required=True)
+        portfolio_snapshot.add_argument("--allocation", required=True)
+        portfolio_snapshot.add_argument("--correlation-json", default=None)
+        portfolio_snapshot.add_argument("--target-stage", required=True)
+        portfolio_snapshot.add_argument("--config-fingerprint", default="")
+        portfolio_snapshot.add_argument(
+            "--data-dir",
+            default="data/soak_testnet_v2",
+            help="profile data dir (default: soak ops profile)",
+        )
+        portfolio_snapshot.add_argument("--json", action="store_true")
+
+    portfolio_status = _add(
+        "portfolio-status",
+        help=f"{prefix}Read-only portfolio governance status (Sprint 23)",
+    )
+    if portfolio_status is not None:
+        portfolio_status.add_argument(
+            "--data-dir",
+            default="data/soak_testnet_v2",
+            help="profile data dir (default: soak ops profile)",
+        )
+        portfolio_status.add_argument("--json", action="store_true")
+
     offline_sizing = _add(
         "offline-sizing-train",
         help=f"{prefix}Train offline size multiplier from fill-ingest ledger",
@@ -789,6 +819,10 @@ def dispatch_admin(args) -> int:
         return cmd_model_revalidation_status(args)
     if cmd == "online-learning":
         return cmd_online_learning(args)
+    if cmd == "portfolio-snapshot":
+        return cmd_portfolio_snapshot(args)
+    if cmd == "portfolio-status":
+        return cmd_portfolio_status(args)
     if cmd == "offline-sizing-train":
         return cmd_offline_sizing_train(args)
     if cmd == "doctor":
@@ -2244,6 +2278,94 @@ def cmd_online_learning(args) -> int:
         print(
             f"online-learning {action}: "
             f"{event.get('tick_id') or event.get('policy_id') or event.get('proposal_id') or ''}"
+        )
+    return 0
+
+
+def cmd_portfolio_snapshot(args) -> int:
+    """Sprint 23: record an append-only multi-asset portfolio snapshot."""
+
+    import json
+
+    from pathlib import Path
+
+    from sigforge.layer2_forecast.lifecycle import ModelLifecycleRegistry
+    from sigforge.layer7_evolution.portfolio_governance import (
+        MultiAssetPortfolioRegistry,
+        build_portfolio_snapshot,
+    )
+    from sigforge.layer7_evolution.promotion.registry import PromotionRegistry
+
+    data_dir = Path(getattr(args, "data_dir", "data/soak_testnet_v2"))
+    promo_path = data_dir / "promotion" / "promotion_registry.db"
+    lifecycle_path = data_dir / "model_governance" / "model_lifecycle.db"
+    promotion_registry = PromotionRegistry(promo_path) if promo_path.exists() else None
+    lifecycle_registry = (
+        ModelLifecycleRegistry(lifecycle_path) if lifecycle_path.exists() else None
+    )
+    snapshot = build_portfolio_snapshot(
+        universe=json.loads(args.universe),
+        membership=json.loads(args.membership),
+        allocation=json.loads(args.allocation),
+        correlation_evidence=(
+            json.loads(args.correlation_json)
+            if getattr(args, "correlation_json", None)
+            else {}
+        ),
+        target_stage=args.target_stage,
+        config_fingerprint=getattr(args, "config_fingerprint", ""),
+        promotion_registry=promotion_registry,
+        lifecycle_registry=lifecycle_registry,
+    )
+    registry = MultiAssetPortfolioRegistry(
+        data_dir / "model_governance" / "portfolio.db"
+    )
+    recorded = registry.record_snapshot(snapshot)
+    if getattr(args, "json", False):
+        print(json.dumps(recorded.to_dict(), ensure_ascii=False, indent=2))
+    else:
+        print(
+            f"portfolio-snapshot: v{recorded.version} "
+            f"universe={len(recorded.universe)} "
+            f"excluded={len(recorded.excluded_members)}"
+        )
+    return 0
+
+
+def cmd_portfolio_status(args) -> int:
+    """Sprint 23: read-only portfolio status (never writes)."""
+
+    import json
+
+    from pathlib import Path
+
+    from sigforge.layer7_evolution.portfolio_governance import (
+        MultiAssetPortfolioRegistry,
+        build_portfolio_status,
+    )
+
+    data_dir = Path(getattr(args, "data_dir", "data/soak_testnet_v2"))
+    db_path = data_dir / "model_governance" / "portfolio.db"
+    if not db_path.exists():
+        payload = {
+            "available": False,
+            "latest": None,
+            "count": 0,
+            "reasons": ["no portfolio registry for profile"],
+        }
+        if getattr(args, "json", False):
+            print(json.dumps(payload, ensure_ascii=False, indent=2))
+        else:
+            print("portfolio-status: no registry (read-only)")
+        return 0
+    status = build_portfolio_status(MultiAssetPortfolioRegistry(db_path))
+    if getattr(args, "json", False):
+        print(json.dumps(status.to_dict(), ensure_ascii=False, indent=2))
+    else:
+        latest = status.latest
+        print(
+            f"portfolio-status: {status.count} snapshot(s) "
+            f"latest=v{latest.version if latest else '-'}"
         )
     return 0
 
