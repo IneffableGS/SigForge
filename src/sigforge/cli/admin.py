@@ -187,6 +187,40 @@ def register_admin_parsers(parent, *, legacy: bool = False) -> None:
         model_manifest.add_argument("--artifact-dir", default=None)
         model_manifest.add_argument("--json", action="store_true")
 
+    model_promote = _add(
+        "model-promote",
+        help=f"{prefix}Promotion control plane: fail-closed promote + append-only receipt (Sprint 7)",
+    )
+    if model_promote is not None:
+        model_promote.add_argument("--model-id", required=True)
+        model_promote.add_argument("--to-stage", required=True)
+        model_promote.add_argument(
+            "--data-dir",
+            default="data/soak_testnet_v2",
+            help="profile data dir (default: soak ops profile)",
+        )
+        model_promote.add_argument("--evidence-dir", default=None)
+        model_promote.add_argument(
+            "--human-approve",
+            action="store_true",
+            help="explicit human approval for small_live (never automatic)",
+        )
+        model_promote.add_argument("--promoted-by", default="ops")
+        model_promote.add_argument("--json", action="store_true")
+
+    promotion_history = _add(
+        "promotion-history",
+        help=f"{prefix}Read-only promotion history (Sprint 7)",
+    )
+    if promotion_history is not None:
+        promotion_history.add_argument("--model-id", required=True)
+        promotion_history.add_argument(
+            "--data-dir",
+            default="data/soak_testnet_v2",
+            help="profile data dir (default: soak ops profile)",
+        )
+        promotion_history.add_argument("--json", action="store_true")
+
     offline_sizing = _add(
         "offline-sizing-train",
         help=f"{prefix}Train offline size multiplier from fill-ingest ledger",
@@ -519,6 +553,10 @@ def dispatch_admin(args) -> int:
         return cmd_observability_status(args)
     if cmd == "model-manifest":
         return cmd_model_manifest(args)
+    if cmd == "model-promote":
+        return cmd_model_promote(args)
+    if cmd == "promotion-history":
+        return cmd_promotion_history(args)
     if cmd == "offline-sizing-train":
         return cmd_offline_sizing_train(args)
     if cmd == "doctor":
@@ -1214,6 +1252,99 @@ def cmd_model_manifest(args) -> int:
                 f"  {manifest.symbol} h{manifest.horizon} "
                 f"model_id={manifest.model_id} "
                 f"cfg={manifest.config_fingerprint[:12]}"
+            )
+    return 0
+
+
+def cmd_model_promote(args) -> int:
+    """Sprint 7: fail-closed promotion gate + append-only receipt via CLI.
+
+    Reuses the Promotion Gate/Registry from Commit 1; this handler only
+    orchestrates them (no duplicated governance logic).
+    """
+
+    import json
+
+    from pathlib import Path
+
+    from sigforge.layer7_evolution.promotion import (
+        FileEvidenceProvider,
+        PromotionRegistry,
+        promote,
+    )
+
+    data_dir = Path(getattr(args, "data_dir", "data/soak_testnet_v2"))
+    evidence_dir = Path(
+        getattr(args, "evidence_dir", None) or (data_dir / "promotion" / "evidence")
+    )
+    registry = PromotionRegistry(data_dir / "promotion" / "promotion_registry.db")
+    provider = FileEvidenceProvider(evidence_dir)
+    verdict, record = promote(
+        args.model_id,
+        args.to_stage,
+        registry=registry,
+        evidence_provider=provider,
+        human_approved=bool(getattr(args, "human_approve", False)),
+        promoted_by=getattr(args, "promoted_by", "ops"),
+    )
+    payload = {
+        "model_id": args.model_id,
+        "target_stage": args.to_stage,
+        "verdict": verdict.to_dict(),
+        "receipt": record.to_dict() if record is not None else None,
+    }
+    if getattr(args, "json", False):
+        print(json.dumps(payload, ensure_ascii=False, indent=2, default=str))
+    else:
+        status = "ALLOWED" if verdict.allowed else "BLOCKED"
+        print(f"model-promote: {args.model_id} -> {args.to_stage}: {status}")
+        for reason in verdict.reasons:
+            print(f"  - {reason}")
+        if record is not None:
+            print(f"  receipt={record.receipt_hash}")
+    return 0 if verdict.allowed and record is not None else 1
+
+
+def cmd_promotion_history(args) -> int:
+    """Sprint 7: read-only promotion history (never writes the registry)."""
+
+    import json
+
+    from pathlib import Path
+
+    from sigforge.layer7_evolution.promotion import PromotionRegistry
+
+    data_dir = Path(getattr(args, "data_dir", "data/soak_testnet_v2"))
+    db_path = data_dir / "promotion" / "promotion_registry.db"
+    if not db_path.exists():
+        payload = {
+            "model_id": args.model_id,
+            "count": 0,
+            "records": [],
+            "current_stage": None,
+        }
+        if getattr(args, "json", False):
+            print(json.dumps(payload, ensure_ascii=False, indent=2, default=str))
+        else:
+            print(f"promotion-history: 0 record(s) for {args.model_id}")
+        return 0
+    registry = PromotionRegistry(db_path)
+    records = registry.history(args.model_id)
+    payload = {
+        "model_id": args.model_id,
+        "count": len(records),
+        "records": [r.to_dict() for r in records],
+        "current_stage": registry.current_stage(args.model_id),
+    }
+    if getattr(args, "json", False):
+        print(json.dumps(payload, ensure_ascii=False, indent=2, default=str))
+    else:
+        print(f"promotion-history: {len(records)} record(s) for {args.model_id}")
+        for record in records:
+            print(
+                f"  {record.promoted_at} {record.from_stage or '-'} "
+                f"-> {record.to_stage} by={record.promoted_by} "
+                f"receipt={record.receipt_hash[:12]}"
             )
     return 0
 
