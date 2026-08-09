@@ -117,8 +117,9 @@ def test_orderbook_set_registered():
     from sigforge.layer2_factor.registry import FACTOR_SETS, factor_ids_for_sets
 
     assert "orderbook" in FACTOR_SETS
-    assert FACTOR_SETS["orderbook"] == ORDERBOOK_FACTOR_IDS
-    assert set(factor_ids_for_sets(["orderbook"])) == set(ORDERBOOK_FACTOR_IDS)
+    # Sprint 3A: the orderbook set now also carries the timeseries factors.
+    assert set(ORDERBOOK_FACTOR_IDS) <= set(FACTOR_SETS["orderbook"])
+    assert set(ORDERBOOK_FACTOR_IDS) <= set(factor_ids_for_sets(["orderbook"]))
 
 
 def test_engine_merge_expression():

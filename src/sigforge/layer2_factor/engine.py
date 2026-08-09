@@ -46,6 +46,34 @@ class FactorEngine:
     def store(self) -> FactorPanelStore:
         return self._store
 
+    def _orderbook_store(self):
+        """Lazy, profile-isolated orderbook timeseries store (Sprint 3A).
+
+        Also lazy-starts the diffDepth feed when the active settings enable
+        autostart (mirrors the liquidation-feed pattern; app builds stay
+        network-free until orderbook factors are actually computed).
+        """
+        try:
+            from pathlib import Path
+
+            from sigforge.layer1_data.sources.orderbook.timeseries_store import (
+                OrderbookTimeseriesStore,
+            )
+            from sigforge.layer1_data.sources.orderbook.wiring import (
+                ensure_orderbook_feed_started,
+            )
+
+            data_dir = getattr(self._app, "data_dir", None) or Path("data")
+            store = OrderbookTimeseriesStore(
+                Path(data_dir) / "orderbook_timeseries.db"
+            )
+            settings = getattr(self._app, "settings", None)
+            if settings is not None:
+                ensure_orderbook_feed_started(store, settings)
+            return store
+        except Exception:  # noqa: BLE001 - factors must never break on feed issues
+            return None
+
     def _bucket_ts(self) -> str:
         return datetime.now(timezone.utc).replace(minute=0, second=0, microsecond=0).isoformat()
 
@@ -186,6 +214,27 @@ class FactorEngine:
                     factors.update(compute_derivatives(snap))
                 if "orderbook" in factor_sets and snap.orderbook is not None:
                     factors.update(compute_orderbook(snap.orderbook))
+                if "orderbook" in factor_sets:
+                    try:
+                        from sigforge.layer2_factor.orderbook_timeseries import (
+                            compute_orderbook_timeseries,
+                        )
+
+                        ob_store = self._orderbook_store()
+                        if ob_store is not None:
+                            factors.update(
+                                compute_orderbook_timeseries(
+                                    ob_store,
+                                    symbol,
+                                    window_sec=(
+                                        self._settings.data_providers.orderbook_feed.window_sec
+                                    ),
+                                )
+                            )
+                    except Exception:  # noqa: BLE001 - never break the panel
+                        logger.debug(
+                            "orderbook timeseries factors unavailable", exc_info=True
+                        )
                 factors = {k: v for k, v in factors.items() if k in wanted}
                 if factors:
                     panel[symbol] = factors
