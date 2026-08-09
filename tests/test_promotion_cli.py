@@ -6,6 +6,7 @@ import argparse
 import json
 from pathlib import Path
 
+from sigforge.contracts.evidence_envelope import make_envelope
 from sigforge.cli.admin import register_admin_parsers
 from sigforge.cli.main import main as cli_main
 
@@ -21,13 +22,34 @@ def _manifest(model_id: str) -> dict:
     }
 
 
-def _setup(evidence_dir: Path, model_id: str, names: tuple[str, ...]) -> None:
+def _setup(
+    evidence_dir: Path,
+    model_id: str,
+    stage: str,
+    names: tuple[str, ...],
+    *,
+    research_only: bool = False,
+) -> None:
     evidence_dir.mkdir(parents=True, exist_ok=True)
     (evidence_dir / "run_manifest-000000000001.json").write_text(
         json.dumps(_manifest(model_id)), encoding="utf-8"
     )
     for name in names:
-        (evidence_dir / f"{name}.json").write_text("{}", encoding="utf-8")
+        scope = (
+            "system" if name in ("risk_evidence", "tca", "live_preflight") else "model"
+        )
+        envelope = make_envelope(
+            model_id="" if scope == "system" else model_id,
+            manifest_fingerprint="" if scope == "system" else "fp_manifest",
+            evidence_name=name,
+            stage=stage,
+            scope=scope,
+            data={"producer": "test"},
+            research_only=research_only,
+        )
+        (evidence_dir / f"{name}.json").write_text(
+            json.dumps(envelope.to_dict()), encoding="utf-8"
+        )
 
 
 def _admin_parser() -> argparse.ArgumentParser:
@@ -77,7 +99,7 @@ def test_promotion_history_parser_registered(tmp_path) -> None:
 def test_model_promote_success_writes_receipt(tmp_path, capsys) -> None:
     data_dir = tmp_path / "data"
     evidence_dir = tmp_path / "ev"
-    _setup(evidence_dir, "m1", ())
+    _setup(evidence_dir, "m1", "research", ())
     rc = cli_main(
         [
             "admin",
@@ -105,7 +127,7 @@ def test_model_promote_success_writes_receipt(tmp_path, capsys) -> None:
 def test_model_promote_missing_evidence_fails_closed(tmp_path, capsys) -> None:
     data_dir = tmp_path / "data"
     evidence_dir = tmp_path / "ev"
-    _setup(evidence_dir, "m1", ())
+    _setup(evidence_dir, "m1", "research", ())
     rc = cli_main(
         [
             "admin",
@@ -152,7 +174,7 @@ def test_model_promote_missing_evidence_fails_closed(tmp_path, capsys) -> None:
 def test_model_promote_unknown_stage_fails_closed(tmp_path, capsys) -> None:
     data_dir = tmp_path / "data"
     evidence_dir = tmp_path / "ev"
-    _setup(evidence_dir, "m1", ())
+    _setup(evidence_dir, "m1", "research", ())
     rc = cli_main(
         [
             "admin",
@@ -187,8 +209,12 @@ def test_model_promote_small_live_requires_human_approval(
         "tca",
         "live_preflight",
     )
-    _setup(evidence_dir, "m1", all_evidence)
+    evidence_dir.mkdir(parents=True, exist_ok=True)
+    (evidence_dir / "run_manifest-000000000001.json").write_text(
+        json.dumps(_manifest("m1")), encoding="utf-8"
+    )
     for stage in ("research", "backtest", "paper", "dry_run", "demo"):
+        _setup(evidence_dir, "m1", stage, all_evidence)
         rc = cli_main(
             [
                 "admin",
@@ -206,6 +232,7 @@ def test_model_promote_small_live_requires_human_approval(
         )
         assert rc == 0, stage
         capsys.readouterr()
+    _setup(evidence_dir, "m1", "small_live", all_evidence)
     # without explicit human approval -> blocked
     rc = cli_main(
         [
@@ -254,7 +281,7 @@ def test_model_promote_small_live_requires_human_approval(
 def test_promotion_history_read_only(tmp_path, capsys) -> None:
     data_dir = tmp_path / "data"
     evidence_dir = tmp_path / "ev"
-    _setup(evidence_dir, "m1", ())
+    _setup(evidence_dir, "m1", "research", ())
     assert (
         cli_main(
             [
@@ -323,7 +350,7 @@ def test_promotion_history_missing_db_is_read_only(tmp_path, capsys) -> None:
 def test_promotion_cli_data_isolation(tmp_path, capsys) -> None:
     data_dir = tmp_path / "data"
     evidence_dir = tmp_path / "ev"
-    _setup(evidence_dir, "m1", ())
+    _setup(evidence_dir, "m1", "research", ())
     assert (
         cli_main(
             [

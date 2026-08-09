@@ -9,6 +9,7 @@ from pathlib import Path
 
 import pytest
 
+from sigforge.contracts.evidence_envelope import make_envelope
 from sigforge.layer7_evolution.promotion.gate import (
     FileEvidenceProvider,
     promote,
@@ -39,10 +40,47 @@ def _write_manifest(dir_path: Path, model_id: str) -> Path:
     return p
 
 
-def _provider(evidence_dir: Path, model_id: str, names: tuple[str, ...] = ()) -> FileEvidenceProvider:
-    _write_manifest(evidence_dir, model_id)
+def _write_evidence(
+    evidence_dir: Path,
+    model_id: str,
+    stage: str,
+    names: tuple[str, ...],
+    *,
+    fingerprint: str = "fp_manifest",
+    research_only: bool = False,
+    scope_override: str | None = None,
+) -> None:
+    evidence_dir.mkdir(parents=True, exist_ok=True)
     for name in names:
-        (evidence_dir / f"{name}.json").write_text("{}", encoding="utf-8")
+        scope = scope_override or (
+            "system" if name in ("risk_evidence", "tca", "live_preflight") else "model"
+        )
+        envelope = make_envelope(
+            model_id="" if scope == "system" else model_id,
+            manifest_fingerprint="" if scope == "system" else fingerprint,
+            evidence_name=name,
+            stage=stage,
+            scope=scope,
+            data={"producer": "test"},
+            research_only=research_only,
+        )
+        (evidence_dir / f"{name}.json").write_text(
+            json.dumps(envelope.to_dict()), encoding="utf-8"
+        )
+
+
+def _provider(
+    evidence_dir: Path,
+    model_id: str,
+    stage: str,
+    names: tuple[str, ...] = (),
+    *,
+    fingerprint: str = "fp_manifest",
+) -> FileEvidenceProvider:
+    _write_manifest(evidence_dir, model_id)
+    _write_evidence(
+        evidence_dir, model_id, stage, names, fingerprint=fingerprint
+    )
     return FileEvidenceProvider(evidence_dir)
 
 
@@ -63,7 +101,9 @@ def test_stages_ordered_and_evidence_map() -> None:
 
 def test_first_promotion_must_be_research(tmp_path) -> None:
     registry = PromotionRegistry(tmp_path / "promo.db")
-    provider = _provider(tmp_path / "ev", "m1", names=("backtest_disclosure",))
+    provider = _provider(
+        tmp_path / "ev", "m1", "backtest", names=("backtest_disclosure",)
+    )
     verdict, record = promote(
         "m1", "backtest", registry=registry, evidence_provider=provider
     )
@@ -74,7 +114,7 @@ def test_first_promotion_must_be_research(tmp_path) -> None:
 
 def test_unknown_stage_fails_closed(tmp_path) -> None:
     registry = PromotionRegistry(tmp_path / "promo.db")
-    provider = _provider(tmp_path / "ev", "m1")
+    provider = _provider(tmp_path / "ev", "m1", "research")
     verdict, record = promote(
         "m1", "production", registry=registry, evidence_provider=provider
     )
@@ -85,7 +125,9 @@ def test_unknown_stage_fails_closed(tmp_path) -> None:
 
 def test_skip_stage_is_blocked(tmp_path) -> None:
     registry = PromotionRegistry(tmp_path / "promo.db")
-    provider = _provider(tmp_path / "ev", "m1", names=("backtest_disclosure",))
+    provider = _provider(
+        tmp_path / "ev", "m1", "research", names=("backtest_disclosure",)
+    )
     promote("m1", "research", registry=registry, evidence_provider=provider)
     verdict, _ = promote("m1", "paper", registry=registry, evidence_provider=provider)
     assert verdict.allowed is False
@@ -94,7 +136,7 @@ def test_skip_stage_is_blocked(tmp_path) -> None:
 
 def test_missing_evidence_fails_closed(tmp_path) -> None:
     registry = PromotionRegistry(tmp_path / "promo.db")
-    provider = _provider(tmp_path / "ev", "m1", names=())  # no backtest evidence
+    provider = _provider(tmp_path / "ev", "m1", "backtest", names=())
     promote("m1", "research", registry=registry, evidence_provider=provider)
     verdict, _ = promote("m1", "backtest", registry=registry, evidence_provider=provider)
     assert verdict.allowed is False
@@ -103,7 +145,7 @@ def test_missing_evidence_fails_closed(tmp_path) -> None:
 
 def test_manifest_mismatch_blocks(tmp_path) -> None:
     registry = PromotionRegistry(tmp_path / "promo.db")
-    provider = _provider(tmp_path / "ev", "OTHER_MODEL")
+    provider = _provider(tmp_path / "ev", "OTHER_MODEL", "research")
     promote("m1", "research", registry=registry, evidence_provider=provider)
     # m1 has no manifest in this provider -> manifest missing
     verdict, _ = promote("m1", "backtest", registry=registry, evidence_provider=provider)
@@ -121,12 +163,17 @@ def test_small_live_requires_human_approval(tmp_path) -> None:
         "tca",
         "live_preflight",
     )
-    provider = _provider(tmp_path / "ev", "m1", names=all_evidence)
+    ev_dir = tmp_path / "ev"
+    _write_manifest(ev_dir, "m1")
     for stage in ("research", "backtest", "paper", "dry_run", "demo"):
+        _write_evidence(ev_dir, "m1", stage, all_evidence)
+        provider = FileEvidenceProvider(ev_dir)
         verdict, _ = promote(
             "m1", stage, registry=registry, evidence_provider=provider
         )
         assert verdict.allowed is True, (stage, verdict.reasons)
+    _write_evidence(ev_dir, "m1", "small_live", all_evidence)
+    provider = FileEvidenceProvider(ev_dir)
     verdict, record = promote(
         "m1",
         "small_live",
@@ -148,6 +195,167 @@ def test_small_live_requires_human_approval(tmp_path) -> None:
     assert verdict2.allowed is True
     assert record2 is not None
     assert registry.current_stage("m1") == "small_live"
+
+
+def test_unbound_evidence_model_id_mismatch_blocks(tmp_path) -> None:
+    registry = PromotionRegistry(tmp_path / "promo.db")
+    ev_dir = tmp_path / "ev"
+    _write_manifest(ev_dir, "m1")
+    _write_evidence(ev_dir, "OTHER_MODEL", "backtest", ("backtest_disclosure",))
+    provider = FileEvidenceProvider(ev_dir)
+    promote("m1", "research", registry=registry, evidence_provider=provider)
+    verdict, record = promote(
+        "m1", "backtest", registry=registry, evidence_provider=provider
+    )
+    assert verdict.allowed is False
+    assert any("unbound evidence: backtest_disclosure" in r for r in verdict.reasons)
+    assert any("model_id mismatch" in r for r in verdict.reasons)
+    assert record is None
+
+
+def test_unbound_evidence_manifest_mismatch_blocks(tmp_path) -> None:
+    registry = PromotionRegistry(tmp_path / "promo.db")
+    ev_dir = tmp_path / "ev"
+    _write_manifest(ev_dir, "m1")
+    _write_evidence(
+        ev_dir, "m1", "backtest", ("backtest_disclosure",), fingerprint="other_fp"
+    )
+    provider = FileEvidenceProvider(ev_dir)
+    promote("m1", "research", registry=registry, evidence_provider=provider)
+    verdict, record = promote(
+        "m1", "backtest", registry=registry, evidence_provider=provider
+    )
+    assert verdict.allowed is False
+    assert any("unbound evidence: backtest_disclosure" in r for r in verdict.reasons)
+    assert any("manifest_fingerprint mismatch" in r for r in verdict.reasons)
+    assert record is None
+
+
+def test_unbound_evidence_stage_mismatch_blocks(tmp_path) -> None:
+    registry = PromotionRegistry(tmp_path / "promo.db")
+    ev_dir = tmp_path / "ev"
+    _write_manifest(ev_dir, "m1")
+    _write_evidence(ev_dir, "m1", "paper", ("backtest_disclosure",))
+    provider = FileEvidenceProvider(ev_dir)
+    promote("m1", "research", registry=registry, evidence_provider=provider)
+    verdict, _ = promote(
+        "m1", "backtest", registry=registry, evidence_provider=provider
+    )
+    assert verdict.allowed is False
+    assert any("stage mismatch" in r for r in verdict.reasons)
+
+
+def test_unbound_evidence_malformed_blocks(tmp_path) -> None:
+    registry = PromotionRegistry(tmp_path / "promo.db")
+    ev_dir = tmp_path / "ev"
+    _write_manifest(ev_dir, "m1")
+    (ev_dir / "backtest_disclosure.json").write_text("{}", encoding="utf-8")
+    provider = FileEvidenceProvider(ev_dir)
+    promote("m1", "research", registry=registry, evidence_provider=provider)
+    verdict, _ = promote(
+        "m1", "backtest", registry=registry, evidence_provider=provider
+    )
+    assert verdict.allowed is False
+    assert any("unbound evidence: backtest_disclosure" in r for r in verdict.reasons)
+
+
+def test_research_only_evidence_blocks_small_live(tmp_path) -> None:
+    registry = PromotionRegistry(tmp_path / "promo.db")
+    ev_dir = tmp_path / "ev"
+    _write_manifest(ev_dir, "m1")
+    all_evidence = (
+        "backtest_disclosure",
+        "oos_ic",
+        "governance_pass",
+        "risk_evidence",
+        "tca",
+        "live_preflight",
+    )
+    for stage in ("research", "backtest", "paper", "dry_run", "demo"):
+        _write_evidence(ev_dir, "m1", stage, all_evidence)
+        verdict, _ = promote(
+            "m1",
+            stage,
+            registry=registry,
+            evidence_provider=FileEvidenceProvider(ev_dir),
+        )
+        assert verdict.allowed is True, (stage, verdict.reasons)
+    # oos_ic is research-only -> must block small_live even with human approval
+    _write_evidence(ev_dir, "m1", "small_live", all_evidence)
+    _write_evidence(
+        ev_dir,
+        "m1",
+        "small_live",
+        ("oos_ic",),
+        research_only=True,
+    )
+    verdict, record = promote(
+        "m1",
+        "small_live",
+        registry=registry,
+        evidence_provider=FileEvidenceProvider(ev_dir),
+        human_approved=True,
+    )
+    assert verdict.allowed is False
+    assert any("research_only" in r for r in verdict.reasons)
+    assert record is None
+
+
+def test_system_scope_evidence_accepted_for_demo(tmp_path) -> None:
+    registry = PromotionRegistry(tmp_path / "promo.db")
+    ev_dir = tmp_path / "ev"
+    _write_manifest(ev_dir, "m1")
+    all_evidence = (
+        "backtest_disclosure",
+        "oos_ic",
+        "governance_pass",
+        "risk_evidence",
+        "tca",
+    )
+    for stage in ("research", "backtest", "paper", "dry_run", "demo"):
+        _write_evidence(ev_dir, "m1", stage, all_evidence)
+        verdict, _ = promote(
+            "m1",
+            stage,
+            registry=registry,
+            evidence_provider=FileEvidenceProvider(ev_dir),
+        )
+        assert verdict.allowed is True, (stage, verdict.reasons)
+
+
+def test_model_evidence_with_system_scope_rejected(tmp_path) -> None:
+    registry = PromotionRegistry(tmp_path / "promo.db")
+    ev_dir = tmp_path / "ev"
+    _write_manifest(ev_dir, "m1")
+    _write_evidence(
+        ev_dir,
+        "m1",
+        "backtest",
+        ("backtest_disclosure",),
+        scope_override="system",
+    )
+    provider = FileEvidenceProvider(ev_dir)
+    promote("m1", "research", registry=registry, evidence_provider=provider)
+    verdict, _ = promote(
+        "m1", "backtest", registry=registry, evidence_provider=provider
+    )
+    assert verdict.allowed is False
+    assert any("scope mismatch" in r for r in verdict.reasons)
+
+
+def test_receipt_evidence_refs_carry_envelope_fingerprints(tmp_path) -> None:
+    registry = PromotionRegistry(tmp_path / "promo.db")
+    ev_dir = tmp_path / "ev"
+    _write_manifest(ev_dir, "m1")
+    _write_evidence(ev_dir, "m1", "backtest", ("backtest_disclosure",))
+    provider = FileEvidenceProvider(ev_dir)
+    promote("m1", "research", registry=registry, evidence_provider=provider)
+    _, record = promote(
+        "m1", "backtest", registry=registry, evidence_provider=provider
+    )
+    assert record is not None
+    ref = record.evidence_refs["backtest_disclosure"]
+    assert len(ref) == 64
 
 
 def test_registry_append_only_history_and_receipt(tmp_path) -> None:

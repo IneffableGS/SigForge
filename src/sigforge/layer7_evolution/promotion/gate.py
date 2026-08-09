@@ -12,6 +12,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from sigforge.contracts.evidence_envelope import EvidenceEnvelope, parse_envelope
 from sigforge.layer7_evolution.promotion.registry import (
     PromotionRecord,
     PromotionRegistry,
@@ -23,11 +24,25 @@ from sigforge.layer7_evolution.promotion.stages import (
 )
 
 
+@dataclass(frozen=True)
+class EvidenceCheck:
+    """Result of one evidence file check (present + binding reasons)."""
+
+    present: bool
+    reasons: tuple[str, ...] = ()
+
+    @property
+    def allowed(self) -> bool:
+        return self.present and not self.reasons
+
+
 class FileEvidenceProvider:
     """Read-only evidence provider over an evidence directory.
 
     - manifest: the ``run_manifest-*.json`` whose ``model_id`` matches.
-    - evidence(name): ``<name>.json`` or ``<name>`` exists in the directory.
+    - evidence(name): ``<name>.json`` must be a valid EvidenceEnvelope bound
+      to the requested model_id / manifest_fingerprint / evidence_name / stage
+      (Sprint 8: file existence alone is never sufficient).
     """
 
     def __init__(self, evidence_dir: str | Path) -> None:
@@ -45,9 +60,48 @@ class FileEvidenceProvider:
                 return payload
         return None
 
-    def evidence(self, model_id: str, name: str) -> bool:
-        del model_id
-        return (self._dir / f"{name}.json").exists() or (self._dir / name).exists()
+    def _envelope_path(self, name: str) -> Path:
+        return self._dir / f"{name}.json"
+
+    def evidence_envelope(self, name: str) -> EvidenceEnvelope | None:
+        """Parse the envelope file; None when missing/malformed/mismatched."""
+        path = self._envelope_path(name)
+        if not path.exists():
+            return None
+        try:
+            return parse_envelope(path.read_text(encoding="utf-8"))
+        except Exception:  # noqa: BLE001 - fail-closed on any parse error
+            return None
+
+    def evidence(
+        self,
+        model_id: str,
+        name: str,
+        *,
+        manifest_fingerprint: str = "",
+        target_stage: str = "",
+    ) -> EvidenceCheck:
+        path = self._envelope_path(name)
+        if not path.exists():
+            return EvidenceCheck(present=False)
+        envelope = self.evidence_envelope(name)
+        if envelope is None:
+            return EvidenceCheck(
+                present=True,
+                reasons=("unparseable or fingerprint-mismatched envelope",),
+            )
+        from sigforge.layer7_evolution.promotion.evidence import (
+            EvidenceBindingValidator,
+        )
+
+        reasons = EvidenceBindingValidator().validate(
+            envelope,
+            model_id=model_id,
+            manifest_fingerprint=manifest_fingerprint,
+            evidence_name=name,
+            target_stage=target_stage,
+        )
+        return EvidenceCheck(present=True, reasons=tuple(reasons))
 
 
 @dataclass(frozen=True)
@@ -93,13 +147,26 @@ def validate_promotion(
     manifest = evidence_provider.manifest(model_id) if evidence_provider else None
     if manifest is None:
         reasons.append("manifest missing or model_id mismatch")
+    manifest_fingerprint = str((manifest or {}).get("manifest_fingerprint", ""))
 
     if to_stage in STAGE_INDEX:
         for name in required_evidence(to_stage):
             if name in ("manifest", "human_approval"):
                 continue
-            if evidence_provider is None or not evidence_provider.evidence(model_id, name):
+            if evidence_provider is None:
                 reasons.append(f"missing evidence: {name}")
+                continue
+            check = evidence_provider.evidence(
+                model_id,
+                name,
+                manifest_fingerprint=manifest_fingerprint,
+                target_stage=to_stage,
+            )
+            if not check.present:
+                reasons.append(f"missing evidence: {name}")
+            elif not check.allowed:
+                reasons.append(f"unbound evidence: {name}")
+                reasons.extend(f"  {r}" for r in check.reasons)
 
     if stage_requires_human(to_stage) and not human_approved:
         reasons.append("human approval required")
@@ -134,11 +201,14 @@ def promote(
     if not verdict.allowed:
         return verdict, None
     manifest = evidence_provider.manifest(model_id) or {}
-    evidence_refs = {
-        name: f"{name}.json"
-        for name in required_evidence(to_stage)
-        if name not in ("manifest", "human_approval")
-    }
+    evidence_refs: dict[str, str] = {}
+    for name in required_evidence(to_stage):
+        if name in ("manifest", "human_approval"):
+            continue
+        envelope = evidence_provider.evidence_envelope(name)
+        evidence_refs[name] = (
+            envelope.envelope_fingerprint if envelope is not None else f"{name}.json"
+        )
     record = registry.record(
         model_id=model_id,
         from_stage=verdict.from_stage,
