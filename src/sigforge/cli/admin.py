@@ -129,6 +129,29 @@ def register_admin_parsers(parent, *, legacy: bool = False) -> None:
         )
         first_order_evidence.add_argument("--json", action="store_true")
 
+    hitl_gate = _add(
+        "hitl-gate",
+        help=f"{prefix}Small-Live HITL readiness gate (read-only, fail-closed; Sprint 4)",
+    )
+    if hitl_gate is not None:
+        hitl_gate.add_argument(
+            "--config-dir",
+            default="config/small_live",
+            help="配置目录（默认 config/small_live）",
+        )
+        hitl_gate.add_argument(
+            "--data-dir",
+            default="data/small_live",
+            help="数据目录（默认 data/small_live）",
+        )
+        hitl_gate.add_argument("--symbol", default="BTC/USDT")
+        hitl_gate.add_argument(
+            "--check-fills",
+            action="store_true",
+            help="附注首单后 evidence（不改变 gate verdict）",
+        )
+        hitl_gate.add_argument("--json", action="store_true")
+
     offline_sizing = _add(
         "offline-sizing-train",
         help=f"{prefix}Train offline size multiplier from fill-ingest ledger",
@@ -455,6 +478,8 @@ def dispatch_admin(args) -> int:
         return asyncio.run(cmd_fill_ingest(args))
     if cmd == "first-order-evidence":
         return asyncio.run(cmd_first_order_evidence(args))
+    if cmd == "hitl-gate":
+        return cmd_hitl_gate(args)
     if cmd == "offline-sizing-train":
         return cmd_offline_sizing_train(args)
     if cmd == "doctor":
@@ -1038,6 +1063,55 @@ async def cmd_first_order_evidence(args) -> int:
         print(f"  paper_fills={payload['paper_fills']} (simulated)")
         print(f"  readiness_ok={payload['operational_readiness']['ok']}")
     return 0
+
+
+def cmd_hitl_gate(args) -> int:
+    """Sprint 4: read-only Small-Live HITL gate (fail-closed)."""
+
+    import json
+
+    from pathlib import Path
+
+    from sigforge.application.factory import build_app
+    from sigforge.application.hitl_gate import run_hitl_gate
+
+    config_dir = getattr(args, "config_dir", "config/small_live")
+    data_dir = Path(getattr(args, "data_dir", "data/small_live"))
+    symbol = getattr(args, "symbol", "BTC/USDT")
+    app = build_app(
+        "paper",
+        config_dir=config_dir,
+        data_dir=data_dir,
+        with_execution=True,
+    )
+    verdict = run_hitl_gate(
+        app,
+        symbol=symbol,
+        heartbeat_path=data_dir / "health" / "sigforge_heartbeat.json",
+    )
+    payload = verdict.to_dict()
+    if getattr(args, "check_fills", False):
+        # Informational annex only: first-order evidence NEVER changes the gate
+        # verdict (responsibility separation; Sprint 4 adjustment).
+        from sigforge.application.factory import _resolve_signal_bridge_path
+        from sigforge.layer7_evolution.alpha.first_order_evidence import (
+            build_first_order_evidence,
+        )
+
+        evidence = build_first_order_evidence(
+            app.evaluation_ledger,
+            bridge_path=_resolve_signal_bridge_path(app.settings, data_dir),
+        )
+        payload["evidence"] = evidence.to_dict()
+        payload["evidence"]["verdict_impact"] = "none"
+    if getattr(args, "json", False):
+        print(json.dumps(payload, ensure_ascii=False, indent=2, default=str))
+    else:
+        print(f"hitl-gate: {verdict.verdict}")
+        for reason in verdict.reasons:
+            print(f"  - {reason}")
+        print(f"  {verdict.human_approval_boundary}")
+    return 0 if verdict.verdict == "READY" else 1
 
 
 def cmd_offline_sizing_train(args) -> int:
