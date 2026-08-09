@@ -152,6 +152,23 @@ def register_admin_parsers(parent, *, legacy: bool = False) -> None:
         )
         hitl_gate.add_argument("--json", action="store_true")
 
+    observability_status = _add(
+        "observability-status",
+        help=f"{prefix}Unified read-only observability status (Sprint 5)",
+    )
+    if observability_status is not None:
+        observability_status.add_argument(
+            "--config-dir",
+            default="config/small_live",
+            help="配置目录（默认 config/small_live）",
+        )
+        observability_status.add_argument(
+            "--data-dir",
+            default="data/small_live",
+            help="数据目录（默认 data/small_live）",
+        )
+        observability_status.add_argument("--json", action="store_true")
+
     offline_sizing = _add(
         "offline-sizing-train",
         help=f"{prefix}Train offline size multiplier from fill-ingest ledger",
@@ -480,6 +497,8 @@ def dispatch_admin(args) -> int:
         return asyncio.run(cmd_first_order_evidence(args))
     if cmd == "hitl-gate":
         return cmd_hitl_gate(args)
+    if cmd == "observability-status":
+        return cmd_observability_status(args)
     if cmd == "offline-sizing-train":
         return cmd_offline_sizing_train(args)
     if cmd == "doctor":
@@ -1112,6 +1131,35 @@ def cmd_hitl_gate(args) -> int:
             print(f"  - {reason}")
         print(f"  {verdict.human_approval_boundary}")
     return 0 if verdict.verdict == "READY" else 1
+
+
+def cmd_observability_status(args) -> int:
+    """Sprint 5: read-only unified observability status."""
+
+    import json
+
+    from pathlib import Path
+
+    from sigforge.core.config.settings import load_sigforge_settings
+    from sigforge.layer7_evolution.observability.status import (
+        build_observability_status,
+    )
+
+    config_dir = getattr(args, "config_dir", "config/small_live")
+    data_dir = Path(getattr(args, "data_dir", "data/small_live"))
+    settings = load_sigforge_settings(config_dir)
+    status = build_observability_status(data_dir, settings=settings)
+    if getattr(args, "json", False):
+        print(json.dumps(status.to_dict(), ensure_ascii=False, indent=2, default=str))
+    else:
+        payload = status.to_dict()
+        print("observability-status (read-only)")
+        for section in ("runtime_health", "watchdog", "recovery", "incidents", "alerts_channel"):
+            value = payload[section]
+            ok = value.get("available", True)
+            print(f"  {section}: {'available' if ok else 'unavailable'} "
+                  f"({value.get('reason', '')})")
+    return 0
 
 
 def cmd_offline_sizing_train(args) -> int:
