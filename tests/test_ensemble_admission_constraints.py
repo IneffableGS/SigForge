@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 
 from sigforge.layer2_forecast.ensemble_governance import (
@@ -203,3 +204,35 @@ def test_record_runtime_snapshot_with_governance_context(tmp_path) -> None:
     latest = registry.latest()
     assert latest is not None
     assert len(latest.excluded_members) == 1
+
+
+def test_cli_ensemble_snapshot_with_target_stage_validates(tmp_path, capsys) -> None:
+    from sigforge.cli.main import main as cli_main
+
+    data_dir = tmp_path / "data"
+    _promotion(tmp_path)
+    _lifecycle(tmp_path)
+    rc = cli_main(
+        [
+            "admin",
+            "ensemble-snapshot",
+            "--model-weights",
+            '{"model_a": 0.4, "model_b": 0.6}',
+            "--weights-source",
+            "quality",
+            "--config-fingerprint",
+            "cfg",
+            "--manifests",
+            '{"model_a": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "model_b": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"}',
+            "--target-stage",
+            "paper",
+            "--data-dir",
+            str(data_dir),
+            "--json",
+        ]
+    )
+    assert rc == 0
+    payload = json.loads(capsys.readouterr().out)
+    assert [m["model_id"] for m in payload["members"]] == ["model_a"]
+    assert [e["model_id"] for e in payload["excluded_members"]] == ["model_b"]
+    assert payload["champion_rejected_reason"]

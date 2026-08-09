@@ -257,6 +257,12 @@ def register_admin_parsers(parent, *, legacy: bool = False) -> None:
         ensemble_snapshot.add_argument("--config-fingerprint", default="")
         ensemble_snapshot.add_argument("--manifests", default=None)
         ensemble_snapshot.add_argument(
+            "--target-stage",
+            default="",
+            help="when set, members are validated against promotion+lifecycle "
+            "and champion must be admitted (fail-closed)",
+        )
+        ensemble_snapshot.add_argument(
             "--data-dir",
             default="data/soak_testnet_v2",
             help="profile data dir (default: soak ops profile)",
@@ -1551,11 +1557,26 @@ def cmd_ensemble_snapshot(args) -> int:
     data_dir = Path(getattr(args, "data_dir", "data/soak_testnet_v2"))
     weights = json.loads(args.model_weights)
     manifests = json.loads(args.manifests) if getattr(args, "manifests", None) else {}
+    promotion_registry = lifecycle_registry = None
+    target_stage = getattr(args, "target_stage", "") or ""
+    if target_stage:
+        from sigforge.layer2_forecast.lifecycle import ModelLifecycleRegistry
+        from sigforge.layer7_evolution.promotion.registry import PromotionRegistry
+
+        promo_path = data_dir / "promotion" / "promotion_registry.db"
+        lifecycle_path = data_dir / "model_governance" / "model_lifecycle.db"
+        if promo_path.exists():
+            promotion_registry = PromotionRegistry(promo_path)
+        if lifecycle_path.exists():
+            lifecycle_registry = ModelLifecycleRegistry(lifecycle_path)
     snapshot = snapshot_from_weights(
         weights,
         manifests=manifests,
         config_fingerprint=getattr(args, "config_fingerprint", ""),
         weights_source=getattr(args, "weights_source", "manual"),
+        promotion_registry=promotion_registry,
+        lifecycle_registry=lifecycle_registry,
+        target_stage=target_stage,
     )
     registry = EnsembleGovernanceRegistry(
         data_dir / "model_governance" / "ensemble_registry.db"
@@ -1606,12 +1627,20 @@ def cmd_ensemble_status(args) -> int:
     registry = EnsembleGovernanceRegistry(db_path)
     history = registry.history()
     latest = registry.latest()
-    champion = select_champion(latest.members) if latest is not None else None
+    champion = None
+    if latest is not None and not latest.champion_rejected_reason:
+        champion = select_champion(latest.members)
     payload = {
         "available": True,
         "count": len(history),
         "latest": latest.to_dict() if latest is not None else None,
         "champion": champion.to_dict() if champion is not None else None,
+        "champion_rejected_reason": (
+            latest.champion_rejected_reason if latest is not None else None
+        ),
+        "excluded_members": (
+            list(latest.excluded_members) if latest is not None else []
+        ),
     }
     if getattr(args, "json", False):
         print(json.dumps(payload, ensure_ascii=False, indent=2))
