@@ -256,6 +256,16 @@ def register_admin_parsers(parent, *, legacy: bool = False) -> None:
         default="demo",
         help="connectivity probe environment (testnet retired; default demo)",
     )
+    doctor.add_argument(
+        "--config-dir",
+        default="config",
+        help="配置目录（默认 config；诊断默认 canonical analysis profile）",
+    )
+    doctor.add_argument(
+        "--data-dir",
+        default="data",
+        help="数据目录（默认 data；诊断默认 canonical data）",
+    )
     doctor.add_argument("symbol", default="BTC/USDT", nargs="?")
     doctor.add_argument("--model-health", action="store_true", help="L2 registry / providers / memory config (no model load)")
     doctor.add_argument(
@@ -1111,13 +1121,25 @@ def print_ops_gate_doctor_line(ops: dict) -> None:
 
 
 async def cmd_doctor(args) -> int:
+    from pathlib import Path
+
     from sigforge.application.connectivity import probe_mainnet_market_data, probe_testnet_connectivity
+    from sigforge.application.factory import _rebase_artifact_dir
     from sigforge.application.secrets_status import build_secrets_report
     from sigforge.core.config.settings import load_sigforge_settings
     from sigforge.layer1_data.news_feed_check import probe_news_feeds
     from sigforge.layer7_evolution.quality_monitor import quality_report
 
-    settings = load_sigforge_settings()
+    # Sprint 2A: doctor honors explicit dirs (defaults to canonical analysis
+    # profile for back-compat) and never constructs Chroma for static checks.
+    data_dir = Path(getattr(args, "data_dir", "data"))
+    config_dir = getattr(args, "config_dir", None)
+    settings = (
+        load_sigforge_settings(config_dir)
+        if config_dir
+        else load_sigforge_settings()
+    )
+    settings = _rebase_artifact_dir(settings, data_dir)
     report: dict = {}
     ok = True
     market_data = getattr(args, "market_data", False)
@@ -1167,7 +1189,6 @@ async def cmd_doctor(args) -> int:
         )
         from sigforge.layer6_memory.embedding import peek_embedding_backend, probe_embedding_smoke
 
-        data_dir = Path("data")
         api_key = os.getenv("OPENAI_API_KEY", "") or os.getenv("LLM_API_KEY", "")
         mh: dict = {}
         engine = None
@@ -1217,8 +1238,7 @@ async def cmd_doctor(args) -> int:
         from sigforge.application.layer_health import assess_static_layer_health
         from sigforge.layer2_forecast.registry_report import build_forecast_engine_for_doctor
 
-        data_dir = Path("data")
-        memory = _build_memory_store(settings, data_dir)
+        memory = _build_memory_store(settings, data_dir, with_memory=False)
         engine = build_forecast_engine_for_doctor(settings, data_dir)
         lh_report = assess_static_layer_health(settings, memory=memory, forecast_engine=engine)
         report["layer_health"] = {

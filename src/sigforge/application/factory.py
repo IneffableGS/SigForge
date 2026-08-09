@@ -196,6 +196,53 @@ def _resolve_bridge_path(bridge_path: Path, data_dir: Path) -> Path:
     return data_dir / bridge_path
 
 
+def signal_store_path(data_dir: Path) -> Path:
+    """Canonical SignalStore DB location for a data dir.
+
+    Contract (Sprint 2A): SignalStore lives at ``<data_dir>/sigforge_signals.db``
+    while SignalBridge lives at the resolver path (``<data_dir>/data/...`` for
+    isolated profiles). The default repo data dir intentionally shares one
+    file (both stores' tables coexist there); isolated profiles keep them in
+    distinct files.
+    """
+    return data_dir / "sigforge_signals.db"
+
+
+def _rebase_artifact_dir(
+    settings: SigForgeSettings | None,
+    data_dir: Path,
+) -> SigForgeSettings | None:
+    """Rebase ``forecast.prediction.artifact_dir`` under the active data dir.
+
+    Mirror of the SignalBridge resolver convention: absolute paths stay;
+    repo-relative ``data/...`` paths keep their identity for the default data
+    dir (name ``data``) and are rebased under isolated profile dirs.
+    """
+    if settings is None:
+        return None
+    forecast = getattr(settings, "forecast", None)
+    if forecast is None:
+        return settings
+    prediction = getattr(forecast, "prediction", None)
+    if prediction is None:
+        return settings
+    raw = Path(prediction.artifact_dir)
+    if raw.is_absolute() or (raw.parts and raw.parts[0] == data_dir.name):
+        return settings
+    resolved = data_dir / raw
+    return settings.model_copy(
+        update={
+            "forecast": forecast.model_copy(
+                update={
+                    "prediction": prediction.model_copy(
+                        update={"artifact_dir": str(resolved)}
+                    )
+                }
+            )
+        }
+    )
+
+
 def build_fill_ingest_service(app: SigForgeApp) -> FillIngestService | None:
     if app.evaluation_ledger is None or app.settings is None:
         return None
@@ -567,6 +614,7 @@ def build_dry_run_app(
     from sigforge.core.config.proxy import apply_data_proxy
 
     apply_data_proxy(settings)
+    settings = _rebase_artifact_dir(settings, data_dir)
     if not settings.execution.mode_runtime_v0:
         settings = settings.model_copy(
             update={
@@ -593,7 +641,7 @@ def build_dry_run_app(
         bus, config_dir, memory=memory, settings=settings, data_dir=data_dir, hub=hub
     )
 
-    signal_store = SignalStore(data_dir / "sigforge_signals.db")
+    signal_store = SignalStore(signal_store_path(data_dir))
     forecast_store = ForecastStore(data_dir / "sigforge_forecasts.db")
     evaluation_ledger = EvaluationLedger(data_dir / "sigforge_evaluation.db")
     decision_ledger = DecisionLedger(data_dir / "sigforge_decision_ledger.db")
@@ -738,6 +786,7 @@ def build_testnet_app(
     from sigforge.core.config.proxy import apply_data_proxy
 
     apply_data_proxy(settings)
+    settings = _rebase_artifact_dir(settings, data_dir)
     if with_execution and not env.is_configured:
         raise ValueError(
             "Testnet 执行需要配置 BINANCE_API_KEY 与 BINANCE_API_SECRET（.env 或环境变量）"
@@ -757,7 +806,7 @@ def build_testnet_app(
         bus, config_dir, memory=memory, settings=settings, data_dir=data_dir, hub=hub
     )
 
-    signal_store = SignalStore(data_dir / "sigforge_signals.db")
+    signal_store = SignalStore(signal_store_path(data_dir))
     forecast_store = ForecastStore(data_dir / "sigforge_forecasts.db")
     evaluation_ledger = EvaluationLedger(data_dir / "sigforge_evaluation.db")
     decision_ledger = DecisionLedger(data_dir / "sigforge_decision_ledger.db")
@@ -885,6 +934,7 @@ def build_live_app(
     from sigforge.core.config.proxy import apply_data_proxy
 
     apply_data_proxy(settings)
+    settings = _rebase_artifact_dir(settings, data_dir)
     if settings.profile_role != "trading":
         raise ValueError(
             "LIVE BLOCKED: profile_role=%r is not 'trading' (analysis/observation "
@@ -910,7 +960,7 @@ def build_live_app(
         bus, config_dir, memory=memory, settings=settings, data_dir=data_dir, hub=hub
     )
 
-    signal_store = SignalStore(data_dir / "sigforge_signals.db")
+    signal_store = SignalStore(signal_store_path(data_dir))
     forecast_store = ForecastStore(data_dir / "sigforge_forecasts.db")
     evaluation_ledger = EvaluationLedger(data_dir / "sigforge_evaluation.db")
     decision_ledger = DecisionLedger(data_dir / "sigforge_decision_ledger.db")
@@ -1078,6 +1128,11 @@ def _build_cognitive_stack(
     from sigforge.core.config.proxy import apply_data_proxy
 
     apply_data_proxy(settings)
+    resolved_data_dir = data_dir or Path("data")
+    # Sprint 2A: rebase prediction artifacts under the active data dir so app
+    # builds never write CWD-relative canonical data/models from an isolated
+    # profile. Default dir (named "data") keeps the repo-relative path.
+    settings = _rebase_artifact_dir(settings, resolved_data_dir)
     from sigforge.layer2_forecast.training.bootstrap import ensure_ml_artifacts
 
     ensure_ml_artifacts(settings)
@@ -1085,7 +1140,6 @@ def _build_cognitive_stack(
     forecast_engine = ForecastEngine(bus=bus, metrics=metrics)
     research_engine = ResearchEngine(bus=bus, memory=memory)
     provider_env = load_provider_env_settings()
-    resolved_data_dir = data_dir or Path("data")
     from sigforge.plugins.flag import resolve_plugin_host_enabled
 
     host_enabled = resolve_plugin_host_enabled(settings.plugins.host_enabled)
@@ -1197,6 +1251,7 @@ def build_paper_app(
     from sigforge.core.config.proxy import apply_data_proxy
 
     apply_data_proxy(settings)
+    settings = _rebase_artifact_dir(settings, data_dir)
     # Paper harness always uses FakeExchange OMS — do not inherit soak yaml (freqtrade + close-only fallback).
     if settings.execution.backend != "paper":
         settings = settings.model_copy(
@@ -1236,7 +1291,7 @@ def build_paper_app(
         bars = _default_uptrend_bars()
 
     memory = _build_memory_store(settings, data_dir, with_memory=with_memory)
-    signal_store = SignalStore(data_dir / "sigforge_signals.db")
+    signal_store = SignalStore(signal_store_path(data_dir))
     forecast_store = ForecastStore(data_dir / "sigforge_forecasts.db")
     evaluation_ledger = EvaluationLedger(data_dir / "sigforge_evaluation.db")
     decision_ledger = DecisionLedger(data_dir / "sigforge_decision_ledger.db")

@@ -35,3 +35,11 @@ def test_env_settings_not_configured_by_default():
 def test_env_settings_configured_when_keys_present():
     env = EnvSettings(api_key="k", api_secret="s")
     assert env.is_configured is True
+
+
+def test_default_config_force_open_false() -> None:
+    """Sprint 2A: the default analysis config must not enable the ops-gate
+    force_open override (P1 hygiene)."""
+
+    settings = load_sigforge_settings("config")
+    assert settings.alpha.ops_gate.force_open is False
