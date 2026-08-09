@@ -33,10 +33,12 @@ Notes:
   model. A missing or mismatched manifest blocks promotion.
 - `human_approval` is **not** a file: it is the explicit `--human-approve`
   CLI flag, mandatory for `small_live` only.
-- Evidence files are looked up as `<name>.json` (or `<name>`) inside the
-  evidence directory. Presence is enough for the gate; quality/validity is
-  owned by the evidence producers (backtest / OOS / governance / risk / TCA /
-  live_preflight modules).
+- Evidence files are looked up as `<name>.json` inside the evidence directory
+  and must be **EvidenceEnvelope** documents (Sprint 8). File existence alone
+  is never sufficient: the gate verifies the envelope binds to the promoted
+  `model_id + manifest_fingerprint + evidence_name + stage + scope`.
+  Quality/validity is owned by the evidence producers (backtest / OOS /
+  governance / risk / TCA / live_preflight modules).
 
 ## 2. CLI usage
 
@@ -94,13 +96,60 @@ with exit code `0`.
 - **Unknown stage:** any unrecognized `--to-stage` is BLOCKED (the gate never
   raises a raw error; the CLI exits `1`).
 - **Missing evidence / manifest mismatch:** BLOCKED.
+- **Unbound evidence (Sprint 8):** a present evidence file whose envelope does
+  not bind to the promoted model/manifest/stage/scope is BLOCKED with
+  itemized binding reasons.
 - **`small_live` human approval:** entering `small_live` without
   `--human-approve` is BLOCKED. Approval is a deliberate, explicit operator
   action; there is no automatic path into `small_live`.
 - A blocked promotion writes **no** registry record, so the ledger only ever
   contains successful promotions.
 
-## 4. Receipt / history / lineage
+## 4. Evidence envelope & binding (Sprint 8)
+
+Every promotion-required evidence artifact is wrapped in an
+`EvidenceEnvelope`:
+
+```json
+{
+  "model_id": "…",
+  "manifest_fingerprint": "…",
+  "evidence_name": "backtest_disclosure",
+  "stage": "backtest",
+  "scope": "model",
+  "produced_at": "…",
+  "data": { },
+  "research_only": false,
+  "envelope_fingerprint": "…"
+}
+```
+
+- `envelope_fingerprint` is a deterministic SHA-256 over
+  `model_id + manifest_fingerprint + evidence_name + stage + scope +
+  research_only + data`. `produced_at` is intentionally excluded, so identical
+  evidence always fingerprints identically and tampering breaks the
+  fingerprint.
+- The promotion gate parses each `<name>.json`, verifies the fingerprint, and
+  requires:
+  - `model_id` and `manifest_fingerprint` equal to the promoted manifest;
+  - `evidence_name` equal to the required evidence name;
+  - `stage` equal to the target promotion stage;
+  - `scope` matching the declared policy.
+- **Scope policy:** `backtest_disclosure`, `oos_ic`, `governance_pass` are
+  `scope="model"` (must bind model + manifest). `risk_evidence`, `tca`,
+  `live_preflight` are `scope="system"` by design — they are portfolio /
+  execution / environment-level and are **never** presented as model-bound.
+- **Research-only:** envelopes with `research_only: true` (e.g. orderbook
+  IC/OOS replay, `SIMULATED / RESEARCH_ONLY`) can never be used for
+  `small_live`.
+- Producers can stamp envelopes additively without changing their original
+  outputs via the emitters in
+  `sigforge.layer7_evolution.promotion.evidence`
+  (`backtest_disclosure_envelope`, `factor_ic_envelope`,
+  `governance_envelope`, `risk_evidence_envelope`, `tca_envelope`,
+  `orderbook_evidence_envelope`) and `write_evidence_envelope()`.
+
+## 5. Receipt / history / lineage
 
 - Every successful promotion writes an append-only record to
   `<data-dir>/promotion/promotion_registry.db` (SQLite, profile-isolated).
@@ -114,23 +163,26 @@ with exit code `0`.
 - `manifest_fingerprint` on the receipt links the promotion to the exact
   Sprint 6 model manifest (which itself binds config / data / artifact
   fingerprints), giving a full research to production lineage per `model_id`.
+- `evidence_refs` on the receipt stores each evidence envelope's
+  `envelope_fingerprint`, pinning the exact evidence snapshot used for that
+  promotion even if the `<name>.json` file is later re-emitted.
 - `promotion-history` lists all records in order and reports
   `current_stage` (the most recent `to_stage`).
 
-## 5. Responsibility boundary (do not blur)
+## 6. Responsibility boundary (do not blur)
 
 | Layer | Owns | Promotion control plane does NOT |
 | --- | --- | --- |
-| Promotion gate (Sprint 7) | stage order, manifest binding, evidence presence, human-approval flag, append-only receipt | judge evidence quality |
+| Promotion gate (Sprint 7/8) | stage order, manifest binding, evidence envelope binding, human-approval flag, append-only receipt | judge evidence quality |
 | Safety Gate / risk / kill / flatten (frozen P0-E3) | live safety semantics, risk limits, kill/flatten | modify or bypass them |
 | HITL gate (Sprint 4) | pre-trade `READY/BLOCKED` verdict + human approval boundary | produce or consume HITL verdicts |
 | `live_preflight` | live production preflight checks | anything beyond referencing the `live_preflight` evidence name for `small_live` |
-| Evidence producers | backtest / OOS / governance / risk / TCA quality | anything beyond checking the evidence file exists |
+| Evidence producers | backtest / OOS / governance / risk / TCA quality | anything beyond emitting bound envelopes for the gate |
 
 Promotion records governance intent; it does **not** automatically start
 trading, open live, or alter any frozen safety/execution semantics.
 
-## 6. Safety
+## 7. Safety
 
 - Nothing in this module touches `layer5_execution`, `config/small_live`,
   `config/soak_demo`, credentials, or live execution paths.
