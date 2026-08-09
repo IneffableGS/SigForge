@@ -83,6 +83,7 @@ def test_build_service_command_uses_trading_entry() -> None:
     assert "--data-dir" in args and "data/soak_testnet_v2" in args
 
 
+@pytest.mark.windows_only
 def test_install_service_script_dry_run_uses_trading_entry() -> None:
     out = subprocess.run(
         [

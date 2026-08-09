@@ -15,6 +15,8 @@ import sys
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
+import pytest
+
 from sigforge.application.runtime_health import HeartbeatPayload, write_heartbeat
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -84,6 +86,7 @@ def _wd(args: list[str]) -> subprocess.CompletedProcess:
     )
 
 
+@pytest.mark.windows_only
 def test_supervisor_script_exists_and_dry_run(tmp_path) -> None:
     assert SCRIPT.is_file()
     proc = _ps("-WhatIf", "-DataDir", "data/soak_testnet_v2")
@@ -94,6 +97,7 @@ def test_supervisor_script_exists_and_dry_run(tmp_path) -> None:
     assert "StartWhenAvailable" in joined
 
 
+@pytest.mark.windows_only
 def test_supervisor_verify_reports_not_registered() -> None:
     # Read-only: use a unique task name so it cannot collide with a real one.
     proc = _ps("-Verify", "-TaskName", "SigForge-WP08E-Test-Nonexistent")
@@ -102,6 +106,7 @@ def test_supervisor_verify_reports_not_registered() -> None:
     assert "NOT REGISTERED" in joined
 
 
+@pytest.mark.windows_only
 def test_supervisor_unregister_dry_run() -> None:
     proc = _ps(
         "-Unregister",

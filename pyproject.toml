@@ -79,6 +79,7 @@ markers = [
     "timesfm_integration: loads real TimesFM checkpoint (memory-heavy)",
     "m1_m5_integration: M1–M5 Integration Validation suite (Paper/Test; ≠ live ready)",
     "embedding_integration: loads real sentence-transformers embedding model (network)",
+    "windows_only: PowerShell/NSSM/Windows-deployment tests; run on a Windows runner",
 ]
 
 # Dead-code: `vulture src/ tests/ freqtrade/ vulture_whitelist.py` (allowlist);

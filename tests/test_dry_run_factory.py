@@ -2,7 +2,7 @@ from sigforge.application.factory import build_dry_run_app
 from sigforge.core.config.settings import EnvSettings
 
 
-def test_build_dry_run_app_mode_and_no_real_order(tmp_path):
+def test_build_dry_run_app_mode_and_no_real_order(tmp_path, binance_fake_demo_credentials):
     app = build_dry_run_app(
         config_dir="config",
         data_dir=tmp_path / "data",

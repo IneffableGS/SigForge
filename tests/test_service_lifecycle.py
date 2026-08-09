@@ -47,6 +47,7 @@ def test_service_command_preview() -> None:
     )
 
 
+@pytest.mark.windows_only
 def test_service_control_script_dry_run() -> None:
     script = ROOT / "scripts" / "ops" / "service_control.ps1"
     assert script.is_file()
@@ -71,6 +72,7 @@ def test_service_control_script_dry_run() -> None:
     assert "[DRY-RUN] nssm start SigForgeService" in joined
 
 
+@pytest.mark.windows_only
 def test_install_service_dry_run_reports_idempotent_mode() -> None:
     out = subprocess.run(
         [
