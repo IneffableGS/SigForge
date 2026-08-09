@@ -33,6 +33,7 @@ class AlphaReport:
     analyzers: dict | None = None
     risk_evidence: dict | None = None
     tca: dict | None = None
+    orderbook_evidence: dict | None = None
 
 
 def build_alpha_report(
@@ -48,6 +49,7 @@ def build_alpha_report(
     analyzers: dict | None = None,
     risk_evidence: dict | None = None,
     tca: dict | None = None,
+    orderbook_evidence: dict | None = None,
 ) -> AlphaReport:
     layers, recent_rejections = aggregate_from_ledger(ledger)
     decay_snapshots: list[dict] = []
@@ -67,6 +69,7 @@ def build_alpha_report(
         analyzers=analyzers,
         risk_evidence=risk_evidence,
         tca=tca,
+        orderbook_evidence=orderbook_evidence,
     )
 
 
@@ -115,6 +118,8 @@ def report_to_dict(report: AlphaReport) -> dict:
         payload["risk_evidence"] = report.risk_evidence
     if report.tca:
         payload["tca"] = report.tca
+    if report.orderbook_evidence:
+        payload["orderbook_evidence"] = report.orderbook_evidence
     return payload
 
 

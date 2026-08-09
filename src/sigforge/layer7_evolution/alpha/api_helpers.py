@@ -100,6 +100,17 @@ async def build_full_alpha_report(app: SigForgeApp) -> AlphaReport | None:
             tca = None
     except Exception:  # noqa: BLE001 - report must never fail on evidence
         tca = None
+    # Sprint 3A Commit 4: orderbook IC/OOS replay evidence (SIMULATED /
+    # RESEARCH_ONLY — pipeline integrity, not live alpha validity).
+    orderbook_evidence = None
+    try:
+        from sigforge.layer7_evolution.alpha.orderbook_evidence import (
+            run_orderbook_evidence_replay,
+        )
+
+        orderbook_evidence = run_orderbook_evidence_replay().to_dict()
+    except Exception:  # noqa: BLE001 - report must never fail on evidence
+        orderbook_evidence = None
     return build_alpha_report(
         ledger=app.evaluation_ledger,
         alpha_settings=app.settings.alpha,
@@ -112,6 +123,7 @@ async def build_full_alpha_report(app: SigForgeApp) -> AlphaReport | None:
         analyzers=analyzers,
         risk_evidence=risk_evidence,
         tca=tca,
+        orderbook_evidence=orderbook_evidence,
     )
 
 
