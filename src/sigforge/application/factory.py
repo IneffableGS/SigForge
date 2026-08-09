@@ -697,7 +697,11 @@ def build_dry_run_app(
         )
         intent_handler.register(bus)
     _apply_forecast_weights(
-        forecast_engine, forecast_store, settings=settings, data_dir=data_dir
+        forecast_engine,
+        forecast_store,
+        settings=settings,
+        data_dir=data_dir,
+        config_dir=config_dir,
     )
 
     bandit_recorder = _build_bandit_recorder(settings, evaluation_ledger)
@@ -864,7 +868,11 @@ def build_testnet_app(
         )
         intent_handler.register(bus)
     _apply_forecast_weights(
-        forecast_engine, forecast_store, settings=settings, data_dir=data_dir
+        forecast_engine,
+        forecast_store,
+        settings=settings,
+        data_dir=data_dir,
+        config_dir=config_dir,
     )
 
     bandit_recorder = _build_bandit_recorder(settings, evaluation_ledger)
@@ -1020,7 +1028,11 @@ def build_live_app(
         )
         intent_handler.register(bus)
     _apply_forecast_weights(
-        forecast_engine, forecast_store, settings=settings, data_dir=data_dir
+        forecast_engine,
+        forecast_store,
+        settings=settings,
+        data_dir=data_dir,
+        config_dir=config_dir,
     )
 
     bandit_recorder = _build_bandit_recorder(settings, evaluation_ledger)
@@ -1248,6 +1260,7 @@ def _apply_forecast_weights(
     *,
     settings=None,
     data_dir=None,
+    config_dir=None,
 ) -> None:
     weights = forecast_store.model_weights()
     if weights:
@@ -1258,7 +1271,10 @@ def _apply_forecast_weights(
             )
 
             record_runtime_snapshot(
-                settings=settings, data_dir=data_dir, weights=weights
+                settings=settings,
+                data_dir=data_dir,
+                weights=weights,
+                config_dir=config_dir,
             )
 
 
@@ -1331,7 +1347,11 @@ def build_paper_app(
         bus, config_dir, memory=memory, settings=settings, data_dir=data_dir, hub=hub
     )
     _apply_forecast_weights(
-        forecast_engine, forecast_store, settings=settings, data_dir=data_dir
+        forecast_engine,
+        forecast_store,
+        settings=settings,
+        data_dir=data_dir,
+        config_dir=config_dir,
     )
 
     pipeline = None

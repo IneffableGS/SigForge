@@ -116,6 +116,9 @@ def snapshot_from_weights(
     config_fingerprint: str,
     weights_source: str,
     created_at: str | None = None,
+    promotion_registry: Any = None,
+    lifecycle_registry: Any = None,
+    target_stage: str = "",
 ) -> EnsembleSnapshot:
     """Build a snapshot from a raw weights dict + manifest fingerprint map."""
     members: list[EnsembleMember] = []
@@ -128,7 +131,29 @@ def snapshot_from_weights(
                 role="member",
             )
         )
-    champion = select_champion(tuple(members))
+    excluded: tuple[dict[str, Any], ...] = ()
+    champion_rejected_reason = ""
+    if target_stage and (
+        promotion_registry is not None or lifecycle_registry is not None
+    ):
+        validated, excluded_list = validate_members_against_governance(
+            tuple(members),
+            promotion_registry=promotion_registry,
+            lifecycle_registry=lifecycle_registry,
+            target_stage=target_stage,
+        )
+        members = validated
+        excluded = tuple(dict(e) for e in excluded_list)
+        excluded_ids = {e["model_id"] for e in excluded}
+        top_weight_id = max(weights, key=lambda k: float(weights[k]))
+        if top_weight_id in excluded_ids:
+            champion_rejected_reason = (
+                f"champion {top_weight_id} not admitted (excluded from ensemble)"
+            )
+    if not champion_rejected_reason:
+        champion = select_champion(tuple(members))
+    else:
+        champion = None
     if champion is not None:
         members = [
             EnsembleMember(
@@ -144,6 +169,8 @@ def snapshot_from_weights(
         weights_source=weights_source,
         config_fingerprint=config_fingerprint,
         created_at=created_at,
+        excluded_members=excluded,
+        champion_rejected_reason=champion_rejected_reason,
     )
 
 
@@ -327,6 +354,9 @@ def record_runtime_snapshot(
     settings: Any,
     data_dir: str | Path,
     weights: dict[str, float],
+    config_dir: str | Path | None = None,
+    promotion_registry: Any = None,
+    lifecycle_registry: Any = None,
 ) -> EnsembleSnapshot | None:
     """Record runtime ensemble provenance for profile data dirs only (additive).
 
@@ -343,6 +373,23 @@ def record_runtime_snapshot(
         return None
     if Path(data_dir).resolve() == Path("data").resolve():
         return None
+    from sigforge.layer2_forecast.admission import resolve_target_stage
+
+    target_stage = resolve_target_stage(config_dir=config_dir) if config_dir else None
+    if promotion_registry is None and target_stage is not None:
+        promo_path = Path(data_dir) / "promotion" / "promotion_registry.db"
+        if promo_path.exists():
+            promotion_registry = __import__(
+                "sigforge.layer7_evolution.promotion.registry",
+                fromlist=["PromotionRegistry"],
+            ).PromotionRegistry(promo_path)
+    if lifecycle_registry is None and target_stage is not None:
+        lifecycle_path = Path(data_dir) / "model_governance" / "model_lifecycle.db"
+        if lifecycle_path.exists():
+            lifecycle_registry = __import__(
+                "sigforge.layer2_forecast.lifecycle",
+                fromlist=["ModelLifecycleRegistry"],
+            ).ModelLifecycleRegistry(lifecycle_path)
     artifact_dir = Path(
         getattr(getattr(settings, "forecast", None), "prediction", None).artifact_dir
         if getattr(getattr(settings, "forecast", None), "prediction", None)
@@ -360,6 +407,9 @@ def record_runtime_snapshot(
         manifests=manifests,
         config_fingerprint=cfp,
         weights_source="forecast_store_quality",
+        promotion_registry=promotion_registry,
+        lifecycle_registry=lifecycle_registry,
+        target_stage=target_stage or "",
     )
     registry = EnsembleGovernanceRegistry(
         Path(data_dir) / "model_governance" / "ensemble_registry.db"

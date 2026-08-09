@@ -8,6 +8,8 @@ from sigforge.layer2_forecast.ensemble_governance import (
     EnsembleGovernanceRegistry,
     EnsembleMember,
     build_ensemble_snapshot,
+    record_runtime_snapshot,
+    snapshot_from_weights,
     validate_members_against_governance,
 )
 from sigforge.layer2_forecast.lifecycle import ModelLifecycleRegistry
@@ -135,3 +137,69 @@ def test_fingerprint_excludes_excluded_metadata() -> None:
         excluded_members=(),
     )
     assert a.ensemble_fingerprint == b.ensemble_fingerprint
+
+
+def test_snapshot_from_weights_excludes_unpromoted_and_champion_constrained(
+    tmp_path,
+) -> None:
+    promo = _promotion(tmp_path)
+    lifecycle = _lifecycle(tmp_path)
+    snapshot = snapshot_from_weights(
+        {MID_A: 0.4, MID_B: 0.6},  # model_b top weight but only research
+        manifests={MID_A: "a" * 64, MID_B: "b" * 64},
+        config_fingerprint="cfg",
+        weights_source="quality",
+        promotion_registry=promo,
+        lifecycle_registry=lifecycle,
+        target_stage="paper",
+    )
+    assert [m.model_id for m in snapshot.members] == [MID_A]
+    assert [e["model_id"] for e in snapshot.excluded_members] == [MID_B]
+    assert snapshot.champion_rejected_reason
+    # champion (top weight) excluded -> no champion claimed
+    assert all(m.role != "champion" for m in snapshot.members)
+
+
+def test_snapshot_from_weights_without_validation_context_unchanged() -> None:
+    snapshot = snapshot_from_weights(
+        {MID_A: 0.7, MID_B: 0.3},
+        manifests={MID_A: "a" * 64, MID_B: "b" * 64},
+        config_fingerprint="cfg",
+        weights_source="quality",
+    )
+    assert len(snapshot.members) == 2
+    assert snapshot.excluded_members == ()
+    assert snapshot.champion_rejected_reason == ""
+    by_id = {m.model_id: m for m in snapshot.members}
+    assert by_id[MID_A].role == "champion"
+
+
+def test_record_runtime_snapshot_with_governance_context(tmp_path) -> None:
+    from sigforge.core.config.settings import ForecastSettings, SigForgeSettings
+
+    settings = SigForgeSettings(
+        symbols=["BTC/USDT"],
+        forecast=ForecastSettings(
+            default_horizon=6,
+            prediction={"enabled": True, "artifact_dir": str(tmp_path / "models")},
+        ),
+    )
+    promo = _promotion(tmp_path)
+    lifecycle = _lifecycle(tmp_path)
+    snapshot = record_runtime_snapshot(
+        settings=settings,
+        data_dir=tmp_path / "profile_data",
+        weights={MID_A: 0.7, MID_B: 0.3},
+        config_dir="config/paper",
+        promotion_registry=promo,
+        lifecycle_registry=lifecycle,
+    )
+    assert snapshot is not None
+    assert [m.model_id for m in snapshot.members] == [MID_A]
+    assert [e["model_id"] for e in snapshot.excluded_members] == [MID_B]
+    db = tmp_path / "profile_data" / "model_governance" / "ensemble_registry.db"
+    assert db.exists()
+    registry = EnsembleGovernanceRegistry(db)
+    latest = registry.latest()
+    assert latest is not None
+    assert len(latest.excluded_members) == 1
