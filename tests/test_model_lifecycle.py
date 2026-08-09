@@ -89,11 +89,13 @@ def test_cli_init_suspend_status(tmp_path, capsys) -> None:
     capsys.readouterr()
     assert cli_main(["admin", "model-lifecycle", "suspend", "--model-id", MID, "--reason", "decay breach", "--operator", "ops", "--data-dir", str(data_dir), "--json"]) == 0
     capsys.readouterr()
+    assert cli_main(["admin", "model-lifecycle", "revalidate", "--model-id", MID, "--reason", "passed", "--operator", "ops", "--data-dir", str(data_dir), "--json"]) == 0
+    capsys.readouterr()
     rc = cli_main(["admin", "model-lifecycle", "status", "--model-id", MID, "--data-dir", str(data_dir), "--json"])
     assert rc == 0
     payload = json.loads(capsys.readouterr().out)
-    assert payload["state"] == "suspended"
-    assert payload["count"] == 1
+    assert payload["state"] == "active"
+    assert payload["count"] == 2
     db = data_dir / "model_governance" / "model_lifecycle.db"
     before = db.read_bytes()
     assert cli_main(["admin", "model-lifecycle", "status", "--model-id", MID, "--data-dir", str(data_dir), "--json"]) == 0

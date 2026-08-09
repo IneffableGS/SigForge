@@ -312,7 +312,7 @@ def register_admin_parsers(parent, *, legacy: bool = False) -> None:
     )
     if model_lifecycle is not None:
         model_lifecycle.add_argument(
-            "action", choices=["init", "suspend", "status"]
+            "action", choices=["init", "suspend", "revalidate", "status"]
         )
         model_lifecycle.add_argument("--model-id", default="")
         model_lifecycle.add_argument("--reason", default="")
@@ -1759,6 +1759,16 @@ def cmd_model_lifecycle(args) -> int:
         event = registry.record_event(
             args.model_id,
             EVENT_SUSPENDED,
+            reason=getattr(args, "reason", ""),
+            operator=getattr(args, "operator", "ops"),
+        )
+    elif action == "revalidate":
+        if not args.model_id:
+            print("model-lifecycle revalidate requires --model-id")
+            return 1
+        event = registry.record_event(
+            args.model_id,
+            "REVALIDATED",
             reason=getattr(args, "reason", ""),
             operator=getattr(args, "operator", "ops"),
         )
