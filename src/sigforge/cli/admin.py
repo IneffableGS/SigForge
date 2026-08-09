@@ -245,6 +245,10 @@ def register_admin_parsers(parent, *, legacy: bool = False) -> None:
         model_validation.add_argument("--governance-verdict", default="backlog")
         model_validation.add_argument("--risk-json", default=None)
         model_validation.add_argument("--simulated", action="store_true")
+        model_validation.add_argument(
+            "--joint", action="store_true", help="emit joint multi-horizon validation"
+        )
+        model_validation.add_argument("--per-horizon-metrics", default=None)
         model_validation.add_argument("--json", action="store_true")
 
     ensemble_snapshot = _add(
@@ -1519,23 +1523,43 @@ def cmd_model_validation(args) -> int:
     risk: dict = {}
     if getattr(args, "risk_json", None):
         risk = json.loads(args.risk_json)
-    report = build_model_validation_report(
-        model_id=args.model_id,
-        manifest_fingerprint=args.manifest_fingerprint,
-        symbol=args.symbol,
-        horizon=args.horizon,
-        oos_ic_mean=getattr(args, "oos_ic_mean", None),
-        oos_ic_ir=getattr(args, "oos_ic_ir", None),
-        walk_forward_passed=bool(getattr(args, "walk_forward_passed", False)) or None,
-        stability=getattr(args, "stability", None),
-        decay=getattr(args, "decay", None),
-        risk=risk,
-        governance_verdict=getattr(args, "governance_verdict", "backlog"),
-        simulated=bool(getattr(args, "simulated", False)),
-    )
-    written = emit_validation_envelopes(
-        report, stage=args.stage, evidence_dir=evidence_dir
-    )
+    if getattr(args, "joint", False):
+        from sigforge.layer2_forecast.validation import (
+            build_joint_validation_report,
+            emit_joint_validation_envelopes,
+        )
+
+        per_horizon = json.loads(args.per_horizon_metrics) if args.per_horizon_metrics else {}
+        report = build_joint_validation_report(
+            model_id=args.model_id,
+            manifest_fingerprint=args.manifest_fingerprint,
+            symbol=args.symbol,
+            horizons=sorted({int(h) for h in per_horizon} | {args.horizon}),
+            per_horizon=per_horizon,
+            governance_verdict=getattr(args, "governance_verdict", "backlog"),
+            simulated=bool(getattr(args, "simulated", False)),
+        )
+        written = emit_joint_validation_envelopes(
+            report, stage=args.stage, evidence_dir=evidence_dir
+        )
+    else:
+        report = build_model_validation_report(
+            model_id=args.model_id,
+            manifest_fingerprint=args.manifest_fingerprint,
+            symbol=args.symbol,
+            horizon=args.horizon,
+            oos_ic_mean=getattr(args, "oos_ic_mean", None),
+            oos_ic_ir=getattr(args, "oos_ic_ir", None),
+            walk_forward_passed=bool(getattr(args, "walk_forward_passed", False)) or None,
+            stability=getattr(args, "stability", None),
+            decay=getattr(args, "decay", None),
+            risk=risk,
+            governance_verdict=getattr(args, "governance_verdict", "backlog"),
+            simulated=bool(getattr(args, "simulated", False)),
+        )
+        written = emit_validation_envelopes(
+            report, stage=args.stage, evidence_dir=evidence_dir
+        )
     payload = {
         "report": report.to_dict(),
         "evidence_dir": str(evidence_dir),

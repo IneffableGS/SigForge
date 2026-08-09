@@ -73,6 +73,147 @@ class ModelValidationReport:
         )
 
 
+@dataclass(frozen=True)
+class JointModelValidationReport:
+    """Sprint 18: multi-horizon validation bound to a joint model identity."""
+
+    model_id: str
+    manifest_fingerprint: str
+    symbol: str
+    horizons: tuple[int, ...]
+    per_horizon: dict[str, dict[str, Any]]
+    governance_verdict: str = "backlog"
+    simulated: bool = False
+    generated_at: str = ""
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "model_id": self.model_id,
+            "manifest_fingerprint": self.manifest_fingerprint,
+            "symbol": self.symbol,
+            "horizons": [int(h) for h in self.horizons],
+            "per_horizon": {
+                str(h): dict(v) for h, v in sorted(self.per_horizon.items())
+            },
+            "governance_verdict": self.governance_verdict,
+            "simulated": bool(self.simulated),
+            "generated_at": self.generated_at,
+            "joint": True,
+        }
+
+    @classmethod
+    def from_dict(cls, payload: dict[str, Any]) -> "JointModelValidationReport":
+        return cls(
+            model_id=str(payload["model_id"]),
+            manifest_fingerprint=str(payload["manifest_fingerprint"]),
+            symbol=str(payload["symbol"]),
+            horizons=tuple(int(h) for h in payload["horizons"]),
+            per_horizon={
+                str(h): dict(v) for h, v in payload.get("per_horizon", {}).items()
+            },
+            governance_verdict=str(payload.get("governance_verdict", "backlog")),
+            simulated=bool(payload.get("simulated", False)),
+            generated_at=str(payload.get("generated_at", "")),
+        )
+
+
+def build_joint_validation_report(
+    *,
+    model_id: str,
+    manifest_fingerprint: str,
+    symbol: str,
+    horizons: tuple[int, ...] | list[int],
+    per_horizon: dict[int | str, dict[str, Any]],
+    governance_verdict: str = "backlog",
+    simulated: bool = False,
+    generated_at: str | None = None,
+) -> JointModelValidationReport:
+    return JointModelValidationReport(
+        model_id=model_id,
+        manifest_fingerprint=manifest_fingerprint,
+        symbol=symbol,
+        horizons=tuple(int(h) for h in horizons),
+        per_horizon={
+            str(h): dict(v) for h, v in per_horizon.items()
+        },
+        governance_verdict=governance_verdict,
+        simulated=bool(simulated),
+        generated_at=generated_at or datetime.now(timezone.utc).isoformat(),
+    )
+
+
+def from_multi_horizon_metrics(
+    metrics: dict[int | str, dict[str, Any]],
+    *,
+    model_id: str,
+    manifest_fingerprint: str,
+    symbol: str,
+    horizons: tuple[int, ...] | list[int],
+    generated_at: str | None = None,
+) -> JointModelValidationReport:
+    """Adapter: bind per-horizon OOS/walk-forward metrics to a joint identity."""
+    return build_joint_validation_report(
+        model_id=model_id,
+        manifest_fingerprint=manifest_fingerprint,
+        symbol=symbol,
+        horizons=horizons,
+        per_horizon=metrics,
+        generated_at=generated_at,
+    )
+
+
+def emit_joint_validation_envelopes(
+    report: JointModelValidationReport,
+    *,
+    stage: str,
+    evidence_dir: str | Path,
+    produced_at: str | None = None,
+) -> dict[str, str]:
+    """Write joint oos_ic + governance_pass envelopes (name -> fingerprint)."""
+    from sigforge.layer7_evolution.promotion.evidence import write_evidence_envelope
+
+    data = {
+        "joint": True,
+        "horizons": [int(h) for h in report.horizons],
+        "per_horizon": {
+            str(h): dict(v) for h, v in sorted(report.per_horizon.items())
+        },
+        "simulated": report.simulated,
+    }
+    oos_env = make_envelope(
+        model_id=report.model_id,
+        manifest_fingerprint=report.manifest_fingerprint,
+        evidence_name="oos_ic",
+        stage=stage,
+        scope="model",
+        data=data,
+        research_only=report.simulated,
+        produced_at=produced_at,
+    )
+    gov_env = make_envelope(
+        model_id=report.model_id,
+        manifest_fingerprint=report.manifest_fingerprint,
+        evidence_name="governance_pass",
+        stage=stage,
+        scope="model",
+        data={
+            "status": report.governance_verdict,
+            "joint": True,
+            "horizons": [int(h) for h in report.horizons],
+            "per_horizon": {
+                str(h): dict(v) for h, v in sorted(report.per_horizon.items())
+            },
+        },
+        research_only=report.simulated,
+        produced_at=produced_at,
+    )
+    paths = {
+        "oos_ic": write_evidence_envelope(oos_env, evidence_dir),
+        "governance_pass": write_evidence_envelope(gov_env, evidence_dir),
+    }
+    return {name: _read_fingerprint(path) for name, path in paths.items()}
+
+
 def build_model_validation_report(
     *,
     model_id: str,
