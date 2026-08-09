@@ -306,6 +306,35 @@ def register_admin_parsers(parent, *, legacy: bool = False) -> None:
         )
         mh_links.add_argument("--json", action="store_true")
 
+    model_lifecycle = _add(
+        "model-lifecycle",
+        help=f"{prefix}Model lifecycle (init/suspend/status) - human-driven (Sprint 15)",
+    )
+    if model_lifecycle is not None:
+        model_lifecycle.add_argument(
+            "action", choices=["init", "suspend", "status"]
+        )
+        model_lifecycle.add_argument("--model-id", default="")
+        model_lifecycle.add_argument("--reason", default="")
+        model_lifecycle.add_argument("--operator", default="ops")
+        model_lifecycle.add_argument(
+            "--data-dir",
+            default="data/soak_testnet_v2",
+            help="profile data dir (default: soak ops profile)",
+        )
+        model_lifecycle.add_argument("--json", action="store_true")
+
+    model_health = _add(
+        "model-health-check",
+        help=f"{prefix}Read-only model health recommendation (Sprint 15)",
+    )
+    if model_health is not None:
+        model_health.add_argument("--decay", type=float, default=None)
+        model_health.add_argument("--oos-ic-mean", type=float, default=None)
+        model_health.add_argument("--walk-forward-passed", action="store_true")
+        model_health.add_argument("--risk-breach", action="store_true")
+        model_health.add_argument("--json", action="store_true")
+
     offline_sizing = _add(
         "offline-sizing-train",
         help=f"{prefix}Train offline size multiplier from fill-ingest ledger",
@@ -652,6 +681,10 @@ def dispatch_admin(args) -> int:
         return cmd_model_hypothesis_link(args)
     if cmd == "model-hypothesis-links":
         return cmd_model_hypothesis_links(args)
+    if cmd == "model-lifecycle":
+        return cmd_model_lifecycle(args)
+    if cmd == "model-health-check":
+        return cmd_model_health_check(args)
     if cmd == "offline-sizing-train":
         return cmd_offline_sizing_train(args)
     if cmd == "doctor":
@@ -1665,6 +1698,107 @@ def cmd_model_hypothesis_links(args) -> int:
                 f"  {link.linked_at} {link.model_id} -> {link.hypothesis_id} "
                 f"regime={link.effective_regime}"
             )
+    return 0
+
+
+def cmd_model_lifecycle(args) -> int:
+    """Sprint 15: human-driven model lifecycle events (init/suspend/status)."""
+
+    import json
+
+    from pathlib import Path
+
+    from sigforge.layer2_forecast.lifecycle import (
+        EVENT_SUSPENDED,
+        ModelLifecycleRegistry,
+    )
+
+    data_dir = Path(getattr(args, "data_dir", "data/soak_testnet_v2"))
+    db_path = data_dir / "model_governance" / "model_lifecycle.db"
+    action = args.action
+    if action == "status":
+        if not db_path.exists():
+            payload = {
+                "model_id": args.model_id,
+                "available": False,
+                "state": "unknown",
+                "count": 0,
+                "history": [],
+                "reasons": ["lifecycle registry not initialized (run init)"],
+            }
+            if getattr(args, "json", False):
+                print(json.dumps(payload, ensure_ascii=False, indent=2))
+            else:
+                print(f"model-lifecycle status: not initialized for {args.model_id}")
+            return 0
+        registry = ModelLifecycleRegistry(db_path)
+        history = registry.history(args.model_id)
+        payload = {
+            "model_id": args.model_id,
+            "available": True,
+            "state": registry.effective_state(args.model_id),
+            "count": len(history),
+            "history": [e.to_dict() for e in history],
+        }
+        if getattr(args, "json", False):
+            print(json.dumps(payload, ensure_ascii=False, indent=2))
+        else:
+            print(
+                f"model-lifecycle status: {args.model_id} -> "
+                f"{payload['state']} ({len(history)} event(s))"
+            )
+        return 0
+
+    registry = ModelLifecycleRegistry(db_path)
+    if action == "init":
+        event = registry.init(operator=getattr(args, "operator", "ops"))
+    elif action == "suspend":
+        if not args.model_id:
+            print("model-lifecycle suspend requires --model-id")
+            return 1
+        event = registry.record_event(
+            args.model_id,
+            EVENT_SUSPENDED,
+            reason=getattr(args, "reason", ""),
+            operator=getattr(args, "operator", "ops"),
+        )
+    else:
+        print(f"unknown lifecycle action: {action}")
+        return 1
+    if getattr(args, "json", False):
+        print(json.dumps(event.to_dict(), ensure_ascii=False, indent=2))
+    else:
+        print(
+            f"model-lifecycle {action}: {event.model_id} "
+            f"receipt={event.receipt_hash[:12]}"
+        )
+    return 0
+
+
+def cmd_model_health_check(args) -> int:
+    """Sprint 15: read-only advisory model health (never suspends/writes)."""
+
+    import json
+
+    from sigforge.layer2_forecast.lifecycle import evaluate_model_health
+
+    check = evaluate_model_health(
+        decay=getattr(args, "decay", None),
+        oos_ic_mean=getattr(args, "oos_ic_mean", None),
+        walk_forward_passed=(
+            True if getattr(args, "walk_forward_passed", False) else None
+        ),
+        risk_breach=bool(getattr(args, "risk_breach", False)),
+    )
+    if getattr(args, "json", False):
+        print(json.dumps(check.to_dict(), ensure_ascii=False, indent=2))
+    else:
+        print(
+            f"model-health-check: healthy={check.healthy} "
+            f"suspend_recommended={check.suspend_recommended}"
+        )
+        for reason in check.reasons:
+            print(f"  - {reason}")
     return 0
 
 
