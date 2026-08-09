@@ -34,7 +34,10 @@ def _bridge_for_app(app: Any, data_dir: Path) -> SignalBridge:
         from sigforge.application.factory import _resolve_signal_bridge_path
 
         return SignalBridge(_resolve_signal_bridge_path(settings, data_dir))
-    return SignalBridge(data_dir / "sigforge_signals.db")
+    # S1-A: keep the single resolver convention even without an app/settings.
+    from sigforge.application.factory import _resolve_bridge_path
+
+    return SignalBridge(_resolve_bridge_path(Path("data/sigforge_signals.db"), data_dir))
 
 
 def _as_payload(intent: Any) -> dict[str, Any]:

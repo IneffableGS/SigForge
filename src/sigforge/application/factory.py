@@ -174,11 +174,23 @@ class SigForgeApp:
 
 
 def _resolve_signal_bridge_path(settings: SigForgeSettings, data_dir: Path) -> Path:
-    bridge_path = Path(settings.execution.freqtrade.signal_bridge)
+    return _resolve_bridge_path(
+        Path(settings.execution.freqtrade.signal_bridge), data_dir
+    )
+
+
+def _resolve_bridge_path(bridge_path: Path, data_dir: Path) -> Path:
+    """Single SignalBridge path convention (S1-A).
+
+    Canonical profile-data design: config paths are repo-relative
+    (``data/sigforge_signals.db``). The default repo data dir keeps that path
+    as-is (``data/sigforge_signals.db``); an isolated profile data dir rebases
+    the repo-relative path under the active data root
+    (``data/<profile>/data/sigforge_signals.db``) so a profile run never
+    reads/writes canonical state. Absolute paths are kept unchanged.
+    """
     if bridge_path.is_absolute():
         return bridge_path
-    # Config/FT use repo-relative paths like "data/sigforge_signals.db"; do not
-    # prepend data_dir again or we read/write "data/data/..." while FT uses "data/...".
     if bridge_path.parts and bridge_path.parts[0] == data_dir.name:
         return bridge_path
     return data_dir / bridge_path
@@ -255,17 +267,23 @@ def _build_bandit_recorder(
     policy = DiscountedLinUCB(
         arms=ARM_IDS,
         dim=CONTEXT_DIM,
-        alpha=1.0,
-        gamma=0.98,
+        alpha=settings.forecast.bandit_alpha,
+        gamma=settings.forecast.bandit_gamma,
     )
     scorecard = StrategyScorecard(
         decay=settings.forecast.bandit_scorecard_decay
+    )
+    reward_config = RewardConfig(
+        lambda_return=settings.forecast.bandit_lambda_return,
+        lambda_drawdown=settings.forecast.bandit_lambda_drawdown,
+        lambda_volatility=settings.forecast.bandit_lambda_volatility,
+        lambda_cost=settings.forecast.bandit_lambda_cost,
     )
     return BanditRecorder(
         ledger=evaluation_ledger,
         policy=policy,
         scorecard=scorecard,
-        reward_config=RewardConfig(),
+        reward_config=reward_config,
     )
 
 
@@ -443,6 +461,7 @@ def build_app(
     config_dir: str | Path = "config",
     data_dir: str | Path = "data",
     with_execution: bool = True,
+    with_memory: bool = True,
     **kwargs,
 ) -> SigForgeApp:
     if mode == "dry_run":
@@ -450,6 +469,7 @@ def build_app(
             config_dir=config_dir,
             data_dir=data_dir,
             with_execution=with_execution,
+            with_memory=with_memory,
             **kwargs,
         )
     if mode == "testnet":
@@ -457,6 +477,7 @@ def build_app(
             config_dir=config_dir,
             data_dir=data_dir,
             with_execution=with_execution,
+            with_memory=with_memory,
             **kwargs,
         )
     if mode == "live":
@@ -464,12 +485,14 @@ def build_app(
             config_dir=config_dir,
             data_dir=data_dir,
             with_execution=with_execution,
+            with_memory=with_memory,
             **kwargs,
         )
     return build_paper_app(
         config_dir=config_dir,
         data_dir=data_dir,
         with_execution=with_execution,
+        with_memory=with_memory,
         **kwargs,
     )
 
@@ -479,6 +502,7 @@ def build_demo_app(
     config_dir: str | Path = "config",
     data_dir: str | Path = "data",
     with_execution: bool = True,
+    with_memory: bool = True,
     env: EnvSettings | None = None,
     settings: SigForgeSettings | None = None,
     confirm_live: bool = False,
@@ -496,6 +520,7 @@ def build_demo_app(
         config_dir=config_dir,
         data_dir=data_dir,
         with_execution=with_execution,
+        with_memory=with_memory,
         env=env,
         settings=settings,
         environment=BinanceEnvironment.DEMO,
@@ -509,6 +534,7 @@ def build_dry_run_app(
     config_dir: str | Path = "config",
     data_dir: str | Path = "data",
     with_execution: bool = True,
+    with_memory: bool = True,
     env: EnvSettings | None = None,
     settings: SigForgeSettings | None = None,
     environment: Any = None,
@@ -562,7 +588,7 @@ def build_dry_run_app(
     attach_cache(hub, settings, str(data_dir / "sigforge_market_cache.db"))
     register_market_data_sources(hub, env, settings)
 
-    memory = _build_memory_store(settings, data_dir)
+    memory = _build_memory_store(settings, data_dir, with_memory=with_memory)
     forecast_engine, research_engine, decision, evolution, _, metrics = _build_cognitive_stack(
         bus, config_dir, memory=memory, settings=settings, data_dir=data_dir, hub=hub
     )
@@ -671,6 +697,7 @@ def build_testnet_app(
     config_dir: str | Path = "config",
     data_dir: str | Path = "data",
     with_execution: bool = True,
+    with_memory: bool = True,
     env: EnvSettings | None = None,
     settings: SigForgeSettings | None = None,
     environment: Any = None,
@@ -725,7 +752,7 @@ def build_testnet_app(
     attach_cache(hub, settings, str(data_dir / "sigforge_market_cache.db"))
     register_market_data_sources(hub, env, settings)
 
-    memory = _build_memory_store(settings, data_dir)
+    memory = _build_memory_store(settings, data_dir, with_memory=with_memory)
     forecast_engine, research_engine, decision, evolution, _, metrics = _build_cognitive_stack(
         bus, config_dir, memory=memory, settings=settings, data_dir=data_dir, hub=hub
     )
@@ -834,6 +861,7 @@ def build_live_app(
     config_dir: str | Path = "config",
     data_dir: str | Path = "data",
     with_execution: bool = True,
+    with_memory: bool = True,
     env: EnvSettings | None = None,
     settings: SigForgeSettings | None = None,
     environment: Any = None,
@@ -877,7 +905,7 @@ def build_live_app(
     attach_cache(hub, settings, str(data_dir / "sigforge_market_cache.db"))
     register_market_data_sources(hub, env, settings)
 
-    memory = _build_memory_store(settings, data_dir)
+    memory = _build_memory_store(settings, data_dir, with_memory=with_memory)
     forecast_engine, research_engine, decision, evolution, _, metrics = _build_cognitive_stack(
         bus, config_dir, memory=memory, settings=settings, data_dir=data_dir, hub=hub
     )
@@ -981,11 +1009,22 @@ def build_live_app(
     return app
 
 
-def _build_memory_store(settings: SigForgeSettings, data_dir: Path) -> MemoryStore:
+def _build_memory_store(
+    settings: SigForgeSettings,
+    data_dir: Path,
+    *,
+    with_memory: bool = True,
+) -> MemoryStore:
     import os
 
     from sigforge.layer6_memory.embedding import resolve_embedding_client
     from sigforge.layer6_memory.platform import prefer_fake_embedding_on_arm
+
+    if not with_memory:
+        # Ops commands (e.g. fill-ingest) must not construct Chroma state they
+        # never use (S1-A): in-memory store, zero disk writes.
+        logger.info("L6 memory: skipped (with_memory=False) — in-memory store only")
+        return InMemoryMemoryStore()
 
     mem_cfg = settings.memory
     if prefer_fake_embedding_on_arm() and mem_cfg.embedding_backend == "auto":
@@ -1142,6 +1181,7 @@ def build_paper_app(
     *,
     config_dir: str | Path = "config",
     data_dir: str | Path = "data",
+    with_memory: bool = True,
     ohlcv_bars: list[dict] | None = None,
     balance_usdt: Decimal = Decimal("10000"),
     prices: dict[str, Decimal] | None = None,
@@ -1195,7 +1235,7 @@ def build_paper_app(
         register_mainnet_analysis_sources(hub, settings, data_dir=str(data_dir))
         bars = _default_uptrend_bars()
 
-    memory = _build_memory_store(settings, data_dir)
+    memory = _build_memory_store(settings, data_dir, with_memory=with_memory)
     signal_store = SignalStore(data_dir / "sigforge_signals.db")
     forecast_store = ForecastStore(data_dir / "sigforge_forecasts.db")
     evaluation_ledger = EvaluationLedger(data_dir / "sigforge_evaluation.db")

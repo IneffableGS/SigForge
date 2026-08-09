@@ -8,6 +8,8 @@ import sqlite3
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
+import psutil
+
 from sigforge.application.watchdog import (
     load_truth_state,
     run_watchdog_once,
@@ -29,12 +31,18 @@ def _truth(**overrides) -> dict:
 
 def _write_heartbeat(path: Path, *, truth_status: bool = True) -> None:
     now = datetime.now(timezone.utc)
+    # Deterministic identity: started_at must match the real pytest process
+    # create_time so probe_process_alive's ±30s identity window holds in any
+    # run mode (fresh / full suite / CI), not only in short-lived processes.
+    created = datetime.fromtimestamp(
+        psutil.Process(os.getpid()).create_time(), tz=timezone.utc
+    )
     payload = {
         "service_instance_id": "svc-truth",
         "pid": os.getpid(),
-        "started_at": (now - timedelta(seconds=30)).isoformat(),
+        "started_at": created.isoformat(),
         "last_heartbeat_at": (now - timedelta(seconds=5)).isoformat(),
-        "uptime_sec": 30.0,
+        "uptime_sec": max(0.0, (now - created).total_seconds()),
         "profile_role": "trading",
         "runtime_mode": "testnet",
         "git_revision": "abc",

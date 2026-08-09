@@ -1,13 +1,16 @@
 from __future__ import annotations
 
+import logging
 from pathlib import Path
 
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from sigforge.core.config.center import ConfigCenter
+
+logger = logging.getLogger(__name__)
 
 
 class ForecastEnsembleSettings(BaseModel):
@@ -53,6 +56,9 @@ class TimeGPTSettings(BaseModel):
 
 
 class FinRLSettings(BaseModel):
+    # DEFERRED (S1-C): no runtime consumer. The FinRL trainer is an optional
+    # ``[finrl]`` extra and is research/CLI-only; this flag does NOT wire a
+    # production runtime. Do not remove without a written disposition.
     enabled: bool = True
     device: str = "auto"
     timesteps: int = Field(default=10_000, ge=1000, le=200_000)
@@ -332,13 +338,20 @@ class ForecastSettings(BaseModel):
     regime_k1: float = 0.12
     regime_k2: float = 200.0
     regime_k3: float = 350.0
+    # DEPRECATED (S1-C): no runtime consumer — runtime observation is
+    # controlled by ``bandit_runtime.enabled``. Kept for config back-compat;
+    # setting it true emits a deprecation warning and changes nothing.
     bandit_enabled: bool = False
+    # Wired into BanditRecorder via factory._build_bandit_recorder (S1-C).
     bandit_alpha: float = 1.0
     bandit_gamma: float = 0.98
+    # Wired into RewardConfig via factory._build_bandit_recorder (S1-C).
     bandit_lambda_return: float = 1.0
     bandit_lambda_drawdown: float = 0.5
     bandit_lambda_volatility: float = 0.3
     bandit_lambda_cost: float = 0.2
+    # DEPRECATED (S1-C): no consumer found; retained for the future bandit
+    # context-schema / outcome-window design. Do not wire blindly.
     bandit_horizon_bars: int = 6
     bandit_scorecard_decay: float = 0.9
     bandit_runtime: BanditRuntimeSettings = Field(
@@ -352,6 +365,17 @@ class ForecastSettings(BaseModel):
     ensemble: ForecastEnsembleSettings = Field(default_factory=ForecastEnsembleSettings)
     prediction: PredictionSettings = Field(default_factory=PredictionSettings)
     multi_horizon: MultiHorizonSettings = Field(default_factory=MultiHorizonSettings)
+
+    @field_validator("bandit_enabled")
+    @classmethod
+    def _deprecate_bandit_enabled(cls, value: bool) -> bool:
+        if value:
+            logger.warning(
+                "forecast.bandit_enabled is deprecated: it has no runtime "
+                "consumer. Use forecast.bandit_runtime.enabled to control "
+                "observe-only bandit recording."
+            )
+        return value
 
 
 class OnChainProviderSettings(BaseModel):

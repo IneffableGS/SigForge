@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from decimal import Decimal
+import os
 
 import pytest
 
@@ -108,3 +109,32 @@ def make_paper_trading_context(**overrides):
     )
     base.update(overrides)
     return TradingContext(**base)
+
+
+# Deterministic CI-safe fake credentials (presence-validation only).
+# Explicitly non-secret test values; injected into the test process env only
+# (never into .env / GitHub Secrets), and only when the real env is absent.
+_FAKE_DEMO_API_KEY = "ci-fake-demo-key-not-a-real-secret"
+_FAKE_DEMO_API_SECRET = "ci-fake-demo-secret-not-a-real-secret"
+_FAKE_MAINNET_API_KEY = "ci-fake-mainnet-key-not-a-real-secret"
+_FAKE_MAINNET_API_SECRET = "ci-fake-mainnet-secret-not-a-real-secret"
+
+
+@pytest.fixture
+def binance_fake_demo_credentials(monkeypatch):
+    """Provide BINANCE_DEMO_* presence for app-construction tests (no venue
+    calls). Never overrides real process env vars."""
+    if not os.environ.get("BINANCE_DEMO_API_KEY"):
+        monkeypatch.setenv("BINANCE_DEMO_API_KEY", _FAKE_DEMO_API_KEY)
+    if not os.environ.get("BINANCE_DEMO_API_SECRET"):
+        monkeypatch.setenv("BINANCE_DEMO_API_SECRET", _FAKE_DEMO_API_SECRET)
+
+
+@pytest.fixture
+def binance_fake_mainnet_credentials(monkeypatch):
+    """Provide BINANCE_MAINNET_* presence for preflight-gate tests (probe
+    disabled, no venue calls). Never overrides real process env vars."""
+    if not os.environ.get("BINANCE_MAINNET_API_KEY"):
+        monkeypatch.setenv("BINANCE_MAINNET_API_KEY", _FAKE_MAINNET_API_KEY)
+    if not os.environ.get("BINANCE_MAINNET_API_SECRET"):
+        monkeypatch.setenv("BINANCE_MAINNET_API_SECRET", _FAKE_MAINNET_API_SECRET)

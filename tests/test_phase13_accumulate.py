@@ -54,8 +54,12 @@ def _universe(*, symbols=("BTC/USDT", "ETH/USDT")):
     }
 
 
-def _patch_sources(monkeypatch, *, exclude_ts=(), raise_once=False):
-    """Deterministic closed-bar source; optionally simulates network failure."""
+def _patch_sources(monkeypatch, *, exclude_ts=(), raise_once=False, cutoff_ms=None):
+    """Deterministic closed-bar source; optionally simulates network failure.
+
+    ``cutoff_ms`` pins the closed-bar boundary so count assertions do not
+    drift with the real current date (used by the heartbeat schema test).
+    """
     class Source:
         def __init__(self, exchange):
             self.exchange = exchange
@@ -66,7 +70,11 @@ def _patch_sources(monkeypatch, *, exclude_ts=(), raise_once=False):
                 self.raise_once = False
                 raise RuntimeError("simulated network failure")
             since = query.since
-            cutoff = end_cutoff_ms(timeframe=TIMEFRAME)
+            cutoff = (
+                cutoff_ms
+                if cutoff_ms is not None
+                else end_cutoff_ms(timeframe=TIMEFRAME)
+            )
             out = []
             ts = since
             i = 0
@@ -412,16 +420,30 @@ def test_ndjson_log_append_per_run(mod, tmp_path, monkeypatch):
 
 def test_heartbeat_schema_fields_present(mod, tmp_path, monkeypatch):
     u_file, _ = _write_universe(tmp_path)
-    _patch_sources(monkeypatch)
+    # Freeze the clock so the generated bar timeline (and therefore the
+    # post-approval counts) is identical in every environment/run.
+    fixed_now = datetime(2026, 8, 8, 0, 0, tzinfo=timezone.utc)
+    fixed_cutoff_ms = end_cutoff_ms(now=fixed_now, timeframe=TIMEFRAME)
+    _patch_sources(monkeypatch, cutoff_ms=fixed_cutoff_ms)
+    monkeypatch.setattr(
+        "sigforge.layer2_factor.backfill.end_cutoff_ms",
+        lambda **kwargs: fixed_cutoff_ms,
+    )
     assert _run(mod, tmp_path, universe_file=u_file) == 0
     status = json.loads(_status_path(tmp_path).read_text(encoding="utf-8"))
     assert status["schema_version"] == 1
     assert len(status["run_id"]) == 36
     assert status["stage"] == "complete"
     assert status["exit_code"] == 0
-    assert status["C1_remaining"] == 210
-    assert status["C2_remaining"] == 420
-    assert status["C3_remaining"] == 630
+    # Deterministic expectation derived from the same closed-bar generator:
+    # C1/C2/C3 must equal the production remaining_bars() of the actual
+    # post-approval count (NOT_READY tier, pinned by the fixed cutoff).
+    post = int(status["post_approval_ts_count"])
+    assert 0 < post < status["required_window_days"]
+    exp_c1, exp_c2, exp_c3 = mod.remaining_bars(post)
+    assert status["C1_remaining"] == exp_c1
+    assert status["C2_remaining"] == exp_c2
+    assert status["C3_remaining"] == exp_c3
     assert "duplicate_keys" in status
     assert status["monotonicity_status"] == "OK"
     assert "pit_violation_count" in status

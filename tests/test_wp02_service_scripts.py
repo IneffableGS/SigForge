@@ -5,6 +5,8 @@ from __future__ import annotations
 import subprocess
 from pathlib import Path
 
+import pytest
+
 
 SCRIPTS = [
     "scripts/ops/install_service.ps1",
@@ -18,6 +20,7 @@ def test_service_scripts_exist():
         assert Path(rel).is_file(), f"missing script: {rel}"
 
 
+@pytest.mark.windows_only
 def test_install_service_dry_run_does_not_touch_scm():
     """-WhatIf must print the plan and exit 0 without registering anything."""
     out = subprocess.run(
@@ -40,6 +43,7 @@ def test_install_service_dry_run_does_not_touch_scm():
     assert "nssm install" in joined
 
 
+@pytest.mark.windows_only
 def test_uninstall_service_dry_run():
     out = subprocess.run(
         [

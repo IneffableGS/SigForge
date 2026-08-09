@@ -179,6 +179,9 @@ def maybe_stash_bandit(
     """Shadow-only bandit stash. Observe-only; never affects decision/execution.
 
     No-op unless a recorder is provided by the caller. Mirrors maybe_stash_regime_v2.
+    DEPRECATED (S1-C): superseded by ``record_bandit_observation`` (the runtime
+    observation path). Kept as the test-guarded legacy stash seam with zero
+    runtime/CLI callers; do not extend.
     """
     if recorder is None:
         return None
@@ -435,6 +438,18 @@ def run_alpha_gate(
         forecast.direction_prob if forecast else None,
         confidence=forecast.confidence if forecast else None,
     )
+    expected_return = None
+    expected_drawdown = None
+    if forecast is not None:
+        # S1-B: forward prediction v2 fields into AlphaGate.allow so the R/R
+        # gate can evaluate them. rr_gate_enabled stays False in all shipped
+        # configs; this is pure wiring, no live gating behavior change.
+        from sigforge.contracts.adapters.forecast_to_prediction import (
+            expected_drawdown_from_forecast,
+        )
+
+        expected_return = getattr(forecast, "forecast_return", None)
+        expected_drawdown = expected_drawdown_from_forecast(forecast)
     regime = ""
     if isinstance(decision_state, dict):
         regime = str(decision_state.get("regime") or "")
@@ -471,6 +486,8 @@ def run_alpha_gate(
         symbol=symbol,
         composite_factor_score=composite_score,
         min_factor_score=min_factor_score if prof and prof.alpha_gate else None,
+        expected_return=expected_return,
+        expected_drawdown=expected_drawdown,
     )
 
 

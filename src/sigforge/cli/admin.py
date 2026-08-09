@@ -100,7 +100,16 @@ def register_admin_parsers(parent, *, legacy: bool = False) -> None:
 
     fill_ingest = _add("fill-ingest", help=f"{prefix}Ingest SignalBridge fills into ledger")
     if fill_ingest is not None:
-        fill_ingest.add_argument("--paper", action="store_true")
+        fill_ingest.add_argument(
+            "--config-dir",
+            default="config/soak_demo",
+            help="配置目录（默认 config/soak_demo；ops/soak profile）",
+        )
+        fill_ingest.add_argument(
+            "--data-dir",
+            default="data/soak_testnet_v2",
+            help="数据目录（默认 data/soak_testnet_v2；soak ops data）",
+        )
         fill_ingest.add_argument("--json", action="store_true")
 
     offline_sizing = _add(
@@ -923,14 +932,28 @@ def cmd_weights_status(args) -> int:
 
 
 async def cmd_fill_ingest(args) -> int:
-    from sigforge.application.factory import build_app, build_fill_ingest_service
+    from pathlib import Path
 
-    mode = mode_from_args(args)
-    app = build_app(mode, with_execution=True)
-    svc = build_fill_ingest_service(app)
-    if svc is None:
-        print("fill ingest requires SignalBridge and evaluation ledger")
-        return 1
+    from sigforge.application.factory import _resolve_signal_bridge_path
+    from sigforge.core.config.settings import load_sigforge_settings
+    from sigforge.layer5_execution.bridge.fill_ingest import FillIngestService
+    from sigforge.layer5_execution.bridge.store import SignalBridge
+    from sigforge.layer7_evolution.ledger import EvaluationLedger
+
+    config_dir = getattr(args, "config_dir", "config/soak_demo")
+    data_dir = Path(getattr(args, "data_dir", "data/soak_testnet_v2"))
+    data_dir.mkdir(parents=True, exist_ok=True)
+    # S1-A lightweight path: build only what ingest needs (settings + bridge +
+    # evaluation ledger). No full App / Chroma / forecast / hub construction.
+    settings = load_sigforge_settings(config_dir)
+    bridge = SignalBridge(_resolve_signal_bridge_path(settings, data_dir))
+    ledger = EvaluationLedger(data_dir / "sigforge_evaluation.db")
+    svc = FillIngestService(
+        bridge,
+        ledger,
+        bus=None,
+        repository=None,
+    )
     results = await svc.ingest_pending_async()
     if args.json:
         print(json.dumps({"ingested": len(results), "results": results}, ensure_ascii=False, indent=2))

@@ -186,7 +186,9 @@ def test_soak_demo_risk_safety_gate_components_ok(tmp_path) -> None:
     assert by_name["risk_rule_limits"].ok is True
 
 
-def test_cmd_live_preflight_does_not_touch_canonical_data(tmp_path, monkeypatch) -> None:
+def test_cmd_live_preflight_does_not_touch_canonical_data(
+    tmp_path, monkeypatch, binance_fake_mainnet_credentials
+) -> None:
     """Explicit --config-dir/--data-dir must isolate the WHOLE preflight
     (including the layer-health app build) — no canonical data/ writes."""
     from sigforge.application import live_credible
@@ -313,7 +315,9 @@ def test_serve_trading_mainnet_gate_blocks_soak_profile(tmp_path, capsys) -> Non
     assert "live preflight gate blocked startup" in out
 
 
-def test_admin_live_preflight_cli_passes(monkeypatch) -> None:
+def test_admin_live_preflight_cli_passes(
+    monkeypatch, binance_fake_mainnet_credentials
+) -> None:
     from sigforge.cli.admin import cmd_live_preflight
     from sigforge.application import live_credible
 

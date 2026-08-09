@@ -83,7 +83,9 @@ def test_force_open_non_demo_fails_closed(monkeypatch, tmp_path):
 
 
 @pytest.mark.asyncio
-async def test_force_open_hold_creates_approval_not_execution(monkeypatch, tmp_path):
+async def test_force_open_hold_creates_approval_not_execution(
+    monkeypatch, tmp_path, binance_fake_demo_credentials
+):
     from sigforge.application.factory import build_app
     from sigforge.application.trade_service import TradeService
     from sigforge.contracts.trading_context import TradingMode

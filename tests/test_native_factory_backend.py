@@ -16,7 +16,9 @@ def _ft_settings() -> SigForgeSettings:
     )
 
 
-def test_build_dry_run_app_forces_native_backend(tmp_path):
+def test_build_dry_run_app_forces_native_backend(
+    tmp_path, binance_fake_demo_credentials
+):
     app = build_dry_run_app(
         config_dir="config",
         data_dir=tmp_path / "data",
