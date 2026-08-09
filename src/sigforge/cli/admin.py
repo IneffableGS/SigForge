@@ -318,11 +318,22 @@ def register_admin_parsers(parent, *, legacy: bool = False) -> None:
     )
     if model_lifecycle is not None:
         model_lifecycle.add_argument(
-            "action", choices=["init", "suspend", "revalidate", "status"]
+            "action",
+            choices=[
+                "init",
+                "suspend",
+                "revalidate",
+                "demote",
+                "kill",
+                "status",
+                "check",
+            ],
         )
         model_lifecycle.add_argument("--model-id", default="")
+        model_lifecycle.add_argument("--to-stage", default="")
         model_lifecycle.add_argument("--reason", default="")
         model_lifecycle.add_argument("--operator", default="ops")
+        model_lifecycle.add_argument("--confirm", default="")
         model_lifecycle.add_argument(
             "--data-dir",
             default="data/soak_testnet_v2",
@@ -1738,6 +1749,8 @@ def cmd_model_lifecycle(args) -> int:
     from pathlib import Path
 
     from sigforge.layer2_forecast.lifecycle import (
+        EVENT_DEMOTED,
+        EVENT_KILLED,
         EVENT_SUSPENDED,
         ModelLifecycleRegistry,
     )
@@ -1801,6 +1814,63 @@ def cmd_model_lifecycle(args) -> int:
             reason=getattr(args, "reason", ""),
             operator=getattr(args, "operator", "ops"),
         )
+    elif action == "demote":
+        if not args.model_id or not args.to_stage:
+            print("model-lifecycle demote requires --model-id and --to-stage")
+            return 1
+        event = registry.record_event(
+            args.model_id,
+            EVENT_DEMOTED,
+            reason=getattr(args, "reason", ""),
+            operator=getattr(args, "operator", "ops"),
+            to_stage=args.to_stage,
+        )
+    elif action == "kill":
+        if not args.model_id:
+            print("model-lifecycle kill requires --model-id")
+            return 1
+        if getattr(args, "confirm", "") != "KILL_MODEL":
+            print("model-lifecycle kill requires --confirm KILL_MODEL")
+            return 1
+        event = registry.record_event(
+            args.model_id,
+            EVENT_KILLED,
+            reason=getattr(args, "reason", ""),
+            operator=getattr(args, "operator", "ops"),
+        )
+    elif action == "check":
+        if not db_path.exists():
+            payload = {
+                "model_id": args.model_id,
+                "available": False,
+                "state": "unknown",
+                "is_killed": False,
+                "demoted_to": None,
+                "reasons": ["lifecycle registry not initialized (run init)"],
+            }
+            if getattr(args, "json", False):
+                print(json.dumps(payload, ensure_ascii=False, indent=2))
+            else:
+                print(f"model-lifecycle check: not initialized for {args.model_id}")
+            return 0
+        registry = ModelLifecycleRegistry(db_path)
+        demotion = registry.latest_demotion(args.model_id)
+        payload = {
+            "model_id": args.model_id,
+            "available": True,
+            "state": registry.effective_state(args.model_id),
+            "is_killed": registry.is_killed(args.model_id),
+            "demoted_to": demotion.to_stage if demotion is not None else None,
+            "history_count": len(registry.history(args.model_id)),
+        }
+        if getattr(args, "json", False):
+            print(json.dumps(payload, ensure_ascii=False, indent=2))
+        else:
+            print(
+                f"model-lifecycle check: {args.model_id} state={payload['state']} "
+                f"killed={payload['is_killed']} demoted_to={payload['demoted_to']}"
+            )
+        return 0
     else:
         print(f"unknown lifecycle action: {action}")
         return 1

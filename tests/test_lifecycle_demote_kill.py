@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 
 import pytest
@@ -79,3 +80,29 @@ def test_lifecycle_event_carries_to_stage(tmp_path) -> None:
     )
     payload = event.to_dict()
     assert payload["to_stage"] == "research"
+
+
+def test_cli_demote_kill_check(tmp_path, capsys) -> None:
+    from sigforge.cli.main import main as cli_main
+
+    data_dir = tmp_path / "data"
+    assert cli_main(["admin", "model-lifecycle", "init", "--data-dir", str(data_dir), "--operator", "ops", "--json"]) == 0
+    capsys.readouterr()
+    assert cli_main(["admin", "model-lifecycle", "demote", "--model-id", MID, "--to-stage", "backtest", "--reason", "regression", "--operator", "ops", "--data-dir", str(data_dir), "--json"]) == 0
+    capsys.readouterr()
+    rc = cli_main(["admin", "model-lifecycle", "check", "--model-id", MID, "--data-dir", str(data_dir), "--json"])
+    assert rc == 0
+    payload = json.loads(capsys.readouterr().out)
+    assert payload["state"] == "demoted"
+    assert payload["demoted_to"] == "backtest"
+
+    # kill requires confirm token
+    assert cli_main(["admin", "model-lifecycle", "kill", "--model-id", MID, "--reason", "falsified", "--operator", "ops", "--data-dir", str(data_dir), "--json"]) == 1
+    assert cli_main(["admin", "model-lifecycle", "kill", "--model-id", MID, "--reason", "falsified", "--operator", "ops", "--confirm", "KILL_MODEL", "--data-dir", str(data_dir), "--json"]) == 0
+    capsys.readouterr()
+    db = data_dir / "model_governance" / "model_lifecycle.db"
+    before = db.read_bytes()
+    rc = cli_main(["admin", "model-lifecycle", "check", "--model-id", MID, "--data-dir", str(data_dir), "--json"])
+    payload = json.loads(capsys.readouterr().out)
+    assert payload["is_killed"] is True
+    assert db.read_bytes() == before  # check is read-only
