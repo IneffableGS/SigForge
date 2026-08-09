@@ -6,9 +6,8 @@
   (near-levels / total notional, same semantics as static ``ob_depth_slope``)
   over the window, scaled per-second drift to [-1, 1].
 
-``ob_cvd_slope_1m`` is intentionally MISSING this sprint: CVD must come from
-reliable trades/aggTrades direction data and no trades WS feed exists yet.
-It is NOT fabricated from diffDepth (approved Sprint 3A constraint).
+Sprint 3C adds ``ob_cvd_slope_1m`` backed by the real trades (aggTrade) data
+plane; it is NEVER fabricated from diffDepth.
 """
 
 from __future__ import annotations
@@ -20,8 +19,8 @@ ORDERBOOK_TIMESERIES_FACTOR_IDS: list[str] = [
     "ob_depth_slope_trend",
 ]
 
-# Approved Sprint 3A constraint: CVD requires reliable trades/aggTrades data.
-CVD_SLOPE_STATUS = "MISSING"
+# Sprint 3C: CVD slope is available from the real trades data plane.
+CVD_SLOPE_STATUS = "AVAILABLE"
 
 _NEAR_LEVELS = 5
 

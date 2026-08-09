@@ -74,6 +74,29 @@ class FactorEngine:
         except Exception:  # noqa: BLE001 - factors must never break on feed issues
             return None
 
+    def _trades_store(self):
+        """Lazy, profile-isolated trades timeseries store (Sprint 3C)."""
+        try:
+            from pathlib import Path
+
+            from sigforge.layer1_data.sources.trades.timeseries_store import (
+                TradeTimeseriesStore,
+            )
+            from sigforge.layer1_data.sources.trades.wiring import (
+                ensure_trades_feed_started,
+            )
+
+            data_dir = getattr(self._app, "data_dir", None) or Path("data")
+            store = TradeTimeseriesStore(
+                Path(data_dir) / "trades_timeseries.db"
+            )
+            settings = getattr(self._app, "settings", None)
+            if settings is not None:
+                ensure_trades_feed_started(store, settings)
+            return store
+        except Exception:  # noqa: BLE001 - factors must never break on feed issues
+            return None
+
     def _bucket_ts(self) -> str:
         return datetime.now(timezone.utc).replace(minute=0, second=0, microsecond=0).isoformat()
 
@@ -234,6 +257,25 @@ class FactorEngine:
                     except Exception:  # noqa: BLE001 - never break the panel
                         logger.debug(
                             "orderbook timeseries factors unavailable", exc_info=True
+                        )
+                if "orderbook" in factor_sets:
+                    try:
+                        from sigforge.layer2_factor.trades import compute_cvd_slope
+
+                        trades_store = self._trades_store()
+                        if trades_store is not None:
+                            factors.update(
+                                compute_cvd_slope(
+                                    trades_store,
+                                    symbol,
+                                    window_sec=(
+                                        self._settings.data_providers.trades_feed.window_sec
+                                    ),
+                                )
+                            )
+                    except Exception:  # noqa: BLE001 - never break the panel
+                        logger.debug(
+                            "cvd slope factor unavailable", exc_info=True
                         )
                 factors = {k: v for k, v in factors.items() if k in wanted}
                 if factors:
