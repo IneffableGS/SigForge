@@ -696,7 +696,9 @@ def build_dry_run_app(
             event_store=event_store,
         )
         intent_handler.register(bus)
-    _apply_forecast_weights(forecast_engine, forecast_store)
+    _apply_forecast_weights(
+        forecast_engine, forecast_store, settings=settings, data_dir=data_dir
+    )
 
     bandit_recorder = _build_bandit_recorder(settings, evaluation_ledger)
     app = SigForgeApp(
@@ -861,7 +863,9 @@ def build_testnet_app(
             event_store=event_store,
         )
         intent_handler.register(bus)
-    _apply_forecast_weights(forecast_engine, forecast_store)
+    _apply_forecast_weights(
+        forecast_engine, forecast_store, settings=settings, data_dir=data_dir
+    )
 
     bandit_recorder = _build_bandit_recorder(settings, evaluation_ledger)
     app = SigForgeApp(
@@ -1015,7 +1019,9 @@ def build_live_app(
             event_store=event_store,
         )
         intent_handler.register(bus)
-    _apply_forecast_weights(forecast_engine, forecast_store)
+    _apply_forecast_weights(
+        forecast_engine, forecast_store, settings=settings, data_dir=data_dir
+    )
 
     bandit_recorder = _build_bandit_recorder(settings, evaluation_ledger)
     app = SigForgeApp(
@@ -1236,10 +1242,24 @@ def _build_cognitive_stack(
     return forecast_engine, research_engine, decision, evolution, memory, metrics
 
 
-def _apply_forecast_weights(forecast_engine: ForecastEngine, forecast_store: ForecastStore) -> None:
+def _apply_forecast_weights(
+    forecast_engine: ForecastEngine,
+    forecast_store: ForecastStore,
+    *,
+    settings=None,
+    data_dir=None,
+) -> None:
     weights = forecast_store.model_weights()
     if weights:
         forecast_engine.set_model_weights(weights)
+        if settings is not None and data_dir is not None:
+            from sigforge.layer2_forecast.ensemble_governance import (
+                record_runtime_snapshot,
+            )
+
+            record_runtime_snapshot(
+                settings=settings, data_dir=data_dir, weights=weights
+            )
 
 
 def build_paper_app(
@@ -1310,7 +1330,9 @@ def build_paper_app(
     forecast_engine, research_engine, decision, evolution, memory, metrics = _build_cognitive_stack(
         bus, config_dir, memory=memory, settings=settings, data_dir=data_dir, hub=hub
     )
-    _apply_forecast_weights(forecast_engine, forecast_store)
+    _apply_forecast_weights(
+        forecast_engine, forecast_store, settings=settings, data_dir=data_dir
+    )
 
     pipeline = None
     intent_handler = None

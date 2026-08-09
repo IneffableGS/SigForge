@@ -247,6 +247,34 @@ def register_admin_parsers(parent, *, legacy: bool = False) -> None:
         model_validation.add_argument("--simulated", action="store_true")
         model_validation.add_argument("--json", action="store_true")
 
+    ensemble_snapshot = _add(
+        "ensemble-snapshot",
+        help=f"{prefix}Record append-only ensemble governance snapshot (Sprint 12)",
+    )
+    if ensemble_snapshot is not None:
+        ensemble_snapshot.add_argument("--model-weights", required=True)
+        ensemble_snapshot.add_argument("--weights-source", default="manual")
+        ensemble_snapshot.add_argument("--config-fingerprint", default="")
+        ensemble_snapshot.add_argument("--manifests", default=None)
+        ensemble_snapshot.add_argument(
+            "--data-dir",
+            default="data/soak_testnet_v2",
+            help="profile data dir (default: soak ops profile)",
+        )
+        ensemble_snapshot.add_argument("--json", action="store_true")
+
+    ensemble_status = _add(
+        "ensemble-status",
+        help=f"{prefix}Read-only ensemble governance status (Sprint 12)",
+    )
+    if ensemble_status is not None:
+        ensemble_status.add_argument(
+            "--data-dir",
+            default="data/soak_testnet_v2",
+            help="profile data dir (default: soak ops profile)",
+        )
+        ensemble_status.add_argument("--json", action="store_true")
+
     offline_sizing = _add(
         "offline-sizing-train",
         help=f"{prefix}Train offline size multiplier from fill-ingest ledger",
@@ -585,6 +613,10 @@ def dispatch_admin(args) -> int:
         return cmd_promotion_history(args)
     if cmd == "model-validation":
         return cmd_model_validation(args)
+    if cmd == "ensemble-snapshot":
+        return cmd_ensemble_snapshot(args)
+    if cmd == "ensemble-status":
+        return cmd_ensemble_status(args)
     if cmd == "offline-sizing-train":
         return cmd_offline_sizing_train(args)
     if cmd == "doctor":
@@ -1433,6 +1465,92 @@ def cmd_model_validation(args) -> int:
         )
         for name, fingerprint in written.items():
             print(f"  {name}.json -> {fingerprint}")
+    return 0
+
+
+def cmd_ensemble_snapshot(args) -> int:
+    """Sprint 12: record an append-only ensemble governance snapshot."""
+
+    import json
+
+    from pathlib import Path
+
+    from sigforge.layer2_forecast.ensemble_governance import (
+        EnsembleGovernanceRegistry,
+        snapshot_from_weights,
+    )
+
+    data_dir = Path(getattr(args, "data_dir", "data/soak_testnet_v2"))
+    weights = json.loads(args.model_weights)
+    manifests = json.loads(args.manifests) if getattr(args, "manifests", None) else {}
+    snapshot = snapshot_from_weights(
+        weights,
+        manifests=manifests,
+        config_fingerprint=getattr(args, "config_fingerprint", ""),
+        weights_source=getattr(args, "weights_source", "manual"),
+    )
+    registry = EnsembleGovernanceRegistry(
+        data_dir / "model_governance" / "ensemble_registry.db"
+    )
+    recorded = registry.record_snapshot(snapshot)
+    if getattr(args, "json", False):
+        print(json.dumps(recorded.to_dict(), ensure_ascii=False, indent=2))
+    else:
+        print(
+            f"ensemble-snapshot: v{recorded.version} "
+            f"fingerprint={recorded.ensemble_fingerprint[:12]}"
+        )
+        for member in recorded.members:
+            print(
+                f"  {member.model_id} weight={member.weight} "
+                f"role={member.role} mfp={member.manifest_fingerprint[:12]}"
+            )
+    return 0
+
+
+def cmd_ensemble_status(args) -> int:
+    """Sprint 12: read-only ensemble status (never writes the registry)."""
+
+    import json
+
+    from pathlib import Path
+
+    from sigforge.layer2_forecast.ensemble_governance import (
+        EnsembleGovernanceRegistry,
+        select_champion,
+    )
+
+    data_dir = Path(getattr(args, "data_dir", "data/soak_testnet_v2"))
+    db_path = data_dir / "model_governance" / "ensemble_registry.db"
+    if not db_path.exists():
+        payload = {
+            "available": False,
+            "count": 0,
+            "latest": None,
+            "champion": None,
+            "reasons": ["no ensemble registry for profile"],
+        }
+        if getattr(args, "json", False):
+            print(json.dumps(payload, ensure_ascii=False, indent=2))
+        else:
+            print("ensemble-status: no registry (read-only, nothing to show)")
+        return 0
+    registry = EnsembleGovernanceRegistry(db_path)
+    history = registry.history()
+    latest = registry.latest()
+    champion = select_champion(latest.members) if latest is not None else None
+    payload = {
+        "available": True,
+        "count": len(history),
+        "latest": latest.to_dict() if latest is not None else None,
+        "champion": champion.to_dict() if champion is not None else None,
+    }
+    if getattr(args, "json", False):
+        print(json.dumps(payload, ensure_ascii=False, indent=2))
+    else:
+        print(f"ensemble-status: {len(history)} snapshot(s)")
+        if champion is not None:
+            print(f"  champion={champion.model_id} weight={champion.weight}")
     return 0
 
 
