@@ -475,6 +475,18 @@ def register_binance_futures_sources(
         logging.getLogger(__name__).warning(
             "orderbook feed wiring skipped", exc_info=True
         )
+    # Sprint 3C: profile-isolated trades timeseries store (listener is
+    # lazy-started at factor consumption; never breaks source registration).
+    try:
+        import logging
+
+        from sigforge.layer1_data.sources.trades.wiring import wire_trades_feed
+
+        wire_trades_feed(settings, data_dir)
+    except Exception:  # noqa: BLE001 - feed wiring must never break sources
+        logging.getLogger(__name__).warning(
+            "trades feed wiring skipped", exc_info=True
+        )
 
 
 def register_binance_spot_sources(
