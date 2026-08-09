@@ -356,6 +356,18 @@ def register_admin_parsers(parent, *, legacy: bool = False) -> None:
         model_health.add_argument("--risk-breach", action="store_true")
         model_health.add_argument("--json", action="store_true")
 
+    audit_reconcile = _add(
+        "audit-reconcile",
+        help=f"{prefix}Read-only runtime audit reconciliation (Sprint 19)",
+    )
+    if audit_reconcile is not None:
+        audit_reconcile.add_argument(
+            "--data-dir",
+            default="data/soak_testnet_v2",
+            help="profile data dir (default: soak ops profile)",
+        )
+        audit_reconcile.add_argument("--json", action="store_true")
+
     offline_sizing = _add(
         "offline-sizing-train",
         help=f"{prefix}Train offline size multiplier from fill-ingest ledger",
@@ -706,6 +718,8 @@ def dispatch_admin(args) -> int:
         return cmd_model_lifecycle(args)
     if cmd == "model-health-check":
         return cmd_model_health_check(args)
+    if cmd == "audit-reconcile":
+        return cmd_audit_reconcile(args)
     if cmd == "offline-sizing-train":
         return cmd_offline_sizing_train(args)
     if cmd == "doctor":
@@ -1933,6 +1947,26 @@ def cmd_model_health_check(args) -> int:
         for reason in check.reasons:
             print(f"  - {reason}")
     return 0
+
+
+def cmd_audit_reconcile(args) -> int:
+    """Sprint 19: read-only runtime audit reconciliation (never writes)."""
+
+    import json
+
+    from pathlib import Path
+
+    from sigforge.layer2_forecast.reconciliation import reconcile_runtime_audit
+
+    data_dir = Path(getattr(args, "data_dir", "data/soak_testnet_v2"))
+    report = reconcile_runtime_audit(data_dir)
+    if getattr(args, "json", False):
+        print(json.dumps(report.to_dict(), ensure_ascii=False, indent=2))
+    else:
+        print(f"audit-reconcile: ok={report.ok}")
+        for finding in report.findings:
+            print(f"  [{finding.severity}] {finding.code}: {finding.detail}")
+    return 0 if report.ok else 1
 
 
 def cmd_offline_sizing_train(args) -> int:
