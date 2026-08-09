@@ -166,6 +166,10 @@ def _ml_direction_factory(
     if not (artifact_dir.exists() and any(artifact_dir.glob("*_h*.joblib"))):
         return None
     from sigforge.layer2_forecast.admission import ModelAdmissionGate, resolve_target_stage
+    from sigforge.layer2_forecast.lifecycle import (
+        REQUIRE_LIFECYCLE_STAGES,
+        ModelLifecycleRegistry,
+    )
     from sigforge.layer7_evolution.promotion.registry import PromotionRegistry
 
     target_stage = resolve_target_stage(config_dir=config_dir)
@@ -175,8 +179,18 @@ def _ml_direction_factory(
     registry_path = data_dir_path / "promotion" / "promotion_registry.db"
     if not registry_path.exists():
         return None
+    lifecycle_path = data_dir_path / "model_governance" / "model_lifecycle.db"
+    if (
+        target_stage in REQUIRE_LIFECYCLE_STAGES
+        and not lifecycle_path.exists()
+    ):
+        return None
+    lifecycle_registry = (
+        ModelLifecycleRegistry(lifecycle_path) if lifecycle_path.exists() else None
+    )
     gate = ModelAdmissionGate(
-        registry=PromotionRegistry(registry_path)
+        registry=PromotionRegistry(registry_path),
+        lifecycle_registry=lifecycle_registry,
     )
 
     def factory() -> Any:

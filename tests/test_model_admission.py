@@ -12,6 +12,7 @@ from sigforge.layer2_forecast.training.manifest import (
     RunManifest,
     model_id as derive_model_id,
 )
+from sigforge.layer2_forecast.lifecycle import ModelLifecycleRegistry
 from sigforge.layer7_evolution.promotion.registry import PromotionRegistry
 
 SYMBOL = "BTC/USDT"
@@ -102,7 +103,63 @@ def test_happy_path_allowed_at_research(tmp_path) -> None:
 
 
 def test_happy_path_allowed_at_demo_when_promoted(tmp_path) -> None:
+    lifecycle = ModelLifecycleRegistry(
+        tmp_path / "data" / "model_governance" / "model_lifecycle.db"
+    )
+    lifecycle.init(operator="test")
+    gate = ModelAdmissionGate(
+        registry=_registry(tmp_path, "demo"),
+        lifecycle_registry=lifecycle,
+    )
+    verdict = _admit(gate, target_stage="demo")
+    assert verdict.allowed is True
+
+
+def test_lifecycle_registry_missing_fails_closed_at_demo(tmp_path) -> None:
     gate = ModelAdmissionGate(registry=_registry(tmp_path, "demo"))
+    verdict = _admit(gate, target_stage="demo")
+    assert verdict.allowed is False
+    assert any("lifecycle registry unavailable" in r for r in verdict.reasons)
+
+
+def test_lifecycle_not_required_below_demo(tmp_path) -> None:
+    gate = ModelAdmissionGate(registry=_registry(tmp_path, "research"))
+    verdict = _admit(gate, target_stage="research")
+    assert verdict.allowed is True
+
+
+def test_suspended_model_blocked_at_demo(tmp_path) -> None:
+    lifecycle = ModelLifecycleRegistry(
+        tmp_path / "data" / "model_governance" / "model_lifecycle.db"
+    )
+    lifecycle.init(operator="test")
+    lifecycle.record_event(
+        _mid(), "SUSPENDED", reason="decay breach", operator="test"
+    )
+    gate = ModelAdmissionGate(
+        registry=_registry(tmp_path, "demo"),
+        lifecycle_registry=lifecycle,
+    )
+    verdict = _admit(gate, target_stage="demo")
+    assert verdict.allowed is False
+    assert any("lifecycle state: suspended" in r for r in verdict.reasons)
+
+
+def test_revalidated_model_allowed_at_demo(tmp_path) -> None:
+    lifecycle = ModelLifecycleRegistry(
+        tmp_path / "data" / "model_governance" / "model_lifecycle.db"
+    )
+    lifecycle.init(operator="test")
+    lifecycle.record_event(
+        _mid(), "SUSPENDED", reason="decay breach", operator="test"
+    )
+    lifecycle.record_event(
+        _mid(), "REVALIDATED", reason="passed", operator="test"
+    )
+    gate = ModelAdmissionGate(
+        registry=_registry(tmp_path, "demo"),
+        lifecycle_registry=lifecycle,
+    )
     verdict = _admit(gate, target_stage="demo")
     assert verdict.allowed is True
 

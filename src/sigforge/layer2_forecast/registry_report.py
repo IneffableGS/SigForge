@@ -196,6 +196,10 @@ def build_ml_direction_admission_status(
     ``available=false`` / ``None`` - never guessed.
     """
     from sigforge.layer2_forecast.admission import ModelAdmissionGate, resolve_target_stage
+    from sigforge.layer2_forecast.lifecycle import (
+        REQUIRE_LIFECYCLE_STAGES,
+        ModelLifecycleRegistry,
+    )
     from sigforge.layer2_forecast.training.artifact import (
         artifact_path_for,
         load_artifact_metadata,
@@ -228,6 +232,10 @@ def build_ml_direction_admission_status(
     artifact_dir = Path(prediction.artifact_dir)
     registry_path = data_dir / "promotion" / "promotion_registry.db"
     registry = PromotionRegistry(registry_path) if registry_path.exists() else None
+    lifecycle_path = data_dir / "model_governance" / "model_lifecycle.db"
+    lifecycle_registry = (
+        ModelLifecycleRegistry(lifecycle_path) if lifecycle_path.exists() else None
+    )
     manifests = load_run_manifests(artifact_dir) if artifact_dir.is_dir() else []
     horizons = settings.forecast.multi_horizon.horizons or [
         settings.forecast.default_horizon
@@ -265,7 +273,9 @@ def build_ml_direction_admission_status(
                 ),
                 None,
             )
-            gate = ModelAdmissionGate(registry=registry)
+            gate = ModelAdmissionGate(
+                registry=registry, lifecycle_registry=lifecycle_registry
+            )
             verdict = gate.admit(
                 symbol=symbol,
                 horizon=horizon,
@@ -278,6 +288,11 @@ def build_ml_direction_admission_status(
             current = (
                 registry.current_stage(verdict.model_id) if registry is not None else None
             )
+            lifecycle_state = (
+                lifecycle_registry.effective_state(verdict.model_id)
+                if lifecycle_registry is not None
+                else None
+            )
             statuses.append(
                 {
                     "available": True,
@@ -287,6 +302,7 @@ def build_ml_direction_admission_status(
                     "horizon": horizon,
                     "target_stage": target_stage,
                     "current_stage": current,
+                    "lifecycle_state": lifecycle_state,
                     "manifest_fingerprint": (
                         manifest.manifest_fingerprint if manifest is not None else None
                     ),

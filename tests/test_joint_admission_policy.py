@@ -5,6 +5,7 @@ from __future__ import annotations
 import pytest
 
 from sigforge.layer2_forecast.admission import ModelAdmissionGate
+from sigforge.layer2_forecast.lifecycle import ModelLifecycleRegistry
 from sigforge.layer2_forecast.training.manifest import (
     RunManifest,
     model_id as derive_model_id,
@@ -90,7 +91,14 @@ def test_joint_admitted_at_research_with_covered_horizon(tmp_path) -> None:
 
 def test_joint_not_hard_blocked_at_demo_when_promoted(tmp_path) -> None:
     # correction #1: no hardcoded demo/small_live BLOCK - stage decided by promotion
-    gate = ModelAdmissionGate(registry=_registry(tmp_path, "demo"))
+    lifecycle = ModelLifecycleRegistry(
+        tmp_path / "data" / "model_governance" / "model_lifecycle.db"
+    )
+    lifecycle.init(operator="test")
+    gate = ModelAdmissionGate(
+        registry=_registry(tmp_path, "demo"),
+        lifecycle_registry=lifecycle,
+    )
     verdict = _admit(gate, horizon=24, target_stage="demo")
     assert verdict.allowed is True
 

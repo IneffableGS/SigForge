@@ -140,6 +140,10 @@ def _register_ml_direction(
 ) -> None:
     from sigforge.layer2_forecast.models.ml_direction import MLDirectionForecastModel
     from sigforge.layer2_forecast.admission import ModelAdmissionGate, resolve_target_stage
+    from sigforge.layer2_forecast.lifecycle import (
+        REQUIRE_LIFECYCLE_STAGES,
+        ModelLifecycleRegistry,
+    )
     from sigforge.layer7_evolution.promotion.registry import PromotionRegistry
 
     target_stage = resolve_target_stage(config_dir=config_dir)
@@ -165,7 +169,27 @@ def _register_ml_direction(
                 "(fail-closed, read-only)"
             )
             return
-        gate = ModelAdmissionGate(registry=PromotionRegistry(registry_path))
+        lifecycle_path = (
+            data_dir_path / "model_governance" / "model_lifecycle.db"
+        )
+        if (
+            target_stage in REQUIRE_LIFECYCLE_STAGES
+            and not lifecycle_path.exists()
+        ):
+            hints.append(
+                "ml-direction: not registered - lifecycle registry missing "
+                f"(fail-closed for {target_stage}; run model-lifecycle init)"
+            )
+            return
+        lifecycle_registry = (
+            ModelLifecycleRegistry(lifecycle_path)
+            if lifecycle_path.exists()
+            else None
+        )
+        gate = ModelAdmissionGate(
+            registry=PromotionRegistry(registry_path),
+            lifecycle_registry=lifecycle_registry,
+        )
         engine.register(
             MLDirectionForecastModel(
                 artifact_dir=artifact_dir,

@@ -13,6 +13,7 @@ from sigforge.layer2_forecast.engine import ForecastEngine
 from sigforge.layer2_forecast.models import ml_direction as mdl
 from sigforge.layer2_forecast.registry import register_forecast_models
 from sigforge.layer2_forecast.training.bootstrap import ensure_ml_artifacts
+from sigforge.layer2_forecast.lifecycle import ModelLifecycleRegistry
 from sigforge.layer2_forecast.training.manifest import (
     config_fingerprint,
     load_run_manifests,
@@ -60,6 +61,11 @@ def _registry(tmp_path: Path, stage: str, mid: str) -> PromotionRegistry:
         promoted_by="test",
         human_approved=stage == "small_live",
     )
+    if stage in ("demo", "small_live"):
+        lifecycle = ModelLifecycleRegistry(
+            tmp_path / "data" / "model_governance" / "model_lifecycle.db"
+        )
+        lifecycle.init(operator="test")
     return registry
 
 
@@ -200,6 +206,39 @@ def test_registration_blocked_when_promotion_registry_missing(tmp_path) -> None:
     assert any("promotion registry missing" in h for h in hints)
     # no registry file created (read-only fail-closed)
     assert not (tmp_path / "data_no_registry" / "promotion" / "promotion_registry.db").exists()
+
+
+def test_registration_blocked_when_lifecycle_missing_for_demo(tmp_path) -> None:
+    artifact_dir = _bootstrap_dir(tmp_path)
+    mid = derive_model_id(SYMBOL, HORIZON, config_fingerprint(_settings(artifact_dir)))
+    promo = PromotionRegistry(tmp_path / "data" / "promotion" / "promotion_registry.db")
+    promo.record(
+        model_id=mid,
+        from_stage=None,
+        to_stage="demo",
+        evidence_refs={},
+        manifest_fingerprint="",
+        promoted_by="test",
+        human_approved=False,
+    )
+    # NOTE: lifecycle registry intentionally NOT initialized
+    engine = ForecastEngine()
+    settings = ForecastSettings(
+        default_horizon=HORIZON,
+        multi_horizon={"horizons": [HORIZON]},
+        models=["ml-direction"],
+        prediction={"enabled": True, "artifact_dir": str(artifact_dir)},
+    )
+    hints = register_forecast_models(
+        engine,
+        settings,
+        data_dir=str(tmp_path / "data"),
+        config_dir="config/soak_demo",
+        config_fingerprint_value=config_fingerprint(_settings(artifact_dir)),
+    )
+    assert "ml-direction" not in engine._models  # noqa: SLF001
+    assert any("lifecycle registry missing" in h for h in hints)
+    assert not (tmp_path / "data" / "model_governance" / "model_lifecycle.db").exists()
 
 
 def test_unknown_profile_fail_closed_registration(tmp_path) -> None:

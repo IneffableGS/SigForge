@@ -10,6 +10,7 @@ from sigforge.layer2_forecast.registry_report import (
     build_forecast_engine_for_doctor,
     build_ml_direction_admission_status,
 )
+from sigforge.layer2_forecast.lifecycle import ModelLifecycleRegistry
 from sigforge.layer2_forecast.training.manifest import (
     config_fingerprint,
     model_id as derive_model_id,
@@ -87,6 +88,29 @@ def test_doctor_admission_status_reports_blocked_with_reasons(tmp_path) -> None:
     assert entry["allowed"] is False
     assert any("manifest missing" in r for r in entry["reasons"])
     assert entry["manifest_fingerprint"] is None  # unknown, not guessed
+
+
+def test_doctor_admission_status_reports_lifecycle_state(tmp_path) -> None:
+    artifact_dir = _setup_artifact_dir(tmp_path)
+    settings = _settings(tmp_path, artifact_dir)
+    cfg = "cfg_fingerprint_v1"
+    mid = derive_model_id(SYMBOL, HORIZON, cfg)
+    _with_registry(tmp_path, "demo", mid)
+    lifecycle = ModelLifecycleRegistry(
+        tmp_path / "data" / "model_governance" / "model_lifecycle.db"
+    )
+    lifecycle.init(operator="test")
+    lifecycle.record_event(mid, "SUSPENDED", reason="decay", operator="test")
+    statuses = build_ml_direction_admission_status(
+        settings,
+        tmp_path / "data",
+        config_dir="config/soak_demo",
+        config_fingerprint_value=cfg,
+    )
+    entry = statuses[0]
+    assert entry["lifecycle_state"] == "suspended"
+    assert entry["allowed"] is False
+    assert any("lifecycle state: suspended" in r for r in entry["reasons"])
 
 
 def test_doctor_admission_status_read_only(tmp_path) -> None:

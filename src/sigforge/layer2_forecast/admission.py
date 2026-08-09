@@ -42,6 +42,11 @@ from sigforge.layer2_forecast.training.manifest import (
 from sigforge.layer7_evolution.promotion.registry import PromotionRegistry
 from sigforge.layer7_evolution.promotion.stages import PROMOTION_STAGES, STAGE_INDEX
 
+from sigforge.layer2_forecast.lifecycle import (
+    REQUIRE_LIFECYCLE_STAGES,
+    STATE_ACTIVE,
+)
+
 # Bootstrap policy (admission-layer only; never mutates config).
 BOOTSTRAP_ALLOWED_STAGES: tuple[str, ...] = ("research", "backtest")
 BOOTSTRAP_PROVENANCE_FIELD = "bootstrap_source"
@@ -122,8 +127,14 @@ class AdmissionVerdict:
 class ModelAdmissionGate:
     """Fail-closed admission for one artifact (identity chain + promotion + bootstrap)."""
 
-    def __init__(self, *, registry: PromotionRegistry | None = None) -> None:
+    def __init__(
+        self,
+        *,
+        registry: PromotionRegistry | None = None,
+        lifecycle_registry: Any = None,
+    ) -> None:
         self._registry = registry
+        self._lifecycle_registry = lifecycle_registry
 
     def admit(
         self,
@@ -233,6 +244,21 @@ class ModelAdmissionGate:
                 reasons.append(
                     f"promotion stage insufficient: {current} < {target_stage}"
                 )
+
+        # lifecycle state (Sprint 15): suspended models are BLOCKED even when
+        # promotion records allow the stage. demo/small_live require an
+        # explicitly initialized lifecycle registry (fail-closed; never active
+        # by default).
+        if target_stage in REQUIRE_LIFECYCLE_STAGES:
+            if self._lifecycle_registry is None:
+                reasons.append(
+                    "lifecycle registry unavailable "
+                    "(fail-closed for demo/small_live; run model-lifecycle init)"
+                )
+            else:
+                state = self._lifecycle_registry.effective_state(expected_model_id)
+                if state != STATE_ACTIVE:
+                    reasons.append(f"model lifecycle state: {state} (not active)")
 
         # bootstrap policy
         if artifact_metadata.get("bootstrap") is True:
