@@ -36,6 +36,7 @@ class MLDirectionForecastModel:
         self._artifact_dir = Path(artifact_dir) if artifact_dir else None
         self._default_horizon = default_horizon
         self._cache: dict[str, object] = {}
+        self._artifact_model_id: str | None = None
 
     async def predict(self, snapshot: MarketSnapshot, horizon: int) -> RawForecast:
         if not snapshot.ohlcv:
@@ -85,6 +86,19 @@ class MLDirectionForecastModel:
         confidence = min(abs(direction_prob - 0.5) * 2.0, 1.0)
         p50 = last * (1 + forecast_return)
         band = last * vol * math.sqrt(horizon)
+        details = {
+            "engine": "ml-direction",
+            "backend": artifact.metadata.get("backend", "sklearn"),
+            "artifact": str(artifact.path),
+            "calibrated": artifact.metadata.get("calibrated", False),
+            "brier_score": artifact.metadata.get("brier_score"),
+            "feature_set": artifact.metadata.get("feature_set", "ohlcv"),
+            "derivative_feature_mode": snapshot.metadata.get(METADATA_FEATURE_MODE, "unknown"),
+            "joint": artifact.metadata.get("joint", False),
+        }
+        if self._artifact_model_id:
+            # Sprint 6: traceable model provenance in the prediction payload.
+            details["model_id"] = self._artifact_model_id
 
         return RawForecast(
             forecast_price=forecast_price,
@@ -98,16 +112,7 @@ class MLDirectionForecastModel:
             direction_prob=direction_prob,
             quantiles={"p10": p50 - band, "p50": p50, "p90": p50 + band},
             forecast_path=[last * (1 + forecast_return * (k / horizon)) for k in range(1, horizon + 1)],
-            details={
-                "engine": "ml-direction",
-                "backend": artifact.metadata.get("backend", "sklearn"),
-                "artifact": str(artifact.path),
-                "calibrated": artifact.metadata.get("calibrated", False),
-                "brier_score": artifact.metadata.get("brier_score"),
-                "feature_set": artifact.metadata.get("feature_set", "ohlcv"),
-                "derivative_feature_mode": snapshot.metadata.get(METADATA_FEATURE_MODE, "unknown"),
-                "joint": artifact.metadata.get("joint", False),
-            },
+            details=details,
         )
 
     def _resolve_artifact(self, symbol: str, horizon: int):
@@ -135,5 +140,6 @@ class MLDirectionForecastModel:
             return None
 
         loaded = load_artifact(path)
+        self._artifact_model_id = (loaded.metadata or {}).get("model_id")
         self._cache[cache_key] = loaded
         return loaded

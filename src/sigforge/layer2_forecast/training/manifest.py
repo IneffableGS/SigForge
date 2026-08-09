@@ -189,3 +189,28 @@ def load_run_manifests(artifact_dir: str | Path) -> list[RunManifest]:
         except Exception:  # noqa: BLE001 - skip unreadable/invalid manifests
             continue
     return out
+
+
+def write_manifests_for_results(
+    results: list[Any],
+    *,
+    bars: list[Any],
+    settings: Any,
+    artifact_dir: str | Path,
+) -> list[RunManifest]:
+    """Write one deterministic run manifest per trained artifact result."""
+    written: list[RunManifest] = []
+    for result in results:
+        path = getattr(result, "artifact_path", None)
+        if not path:
+            continue
+        manifest = build_run_manifest(
+            symbol=str(result.symbol),
+            horizon=int(getattr(result, "horizon", 0)),
+            settings=settings,
+            bars=bars,
+            artifact_paths={"model": path},
+        )
+        save_run_manifest(artifact_dir, manifest)
+        written.append(manifest)
+    return written

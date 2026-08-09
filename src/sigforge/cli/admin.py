@@ -169,6 +169,24 @@ def register_admin_parsers(parent, *, legacy: bool = False) -> None:
         )
         observability_status.add_argument("--json", action="store_true")
 
+    model_manifest = _add(
+        "model-manifest",
+        help=f"{prefix}Inspect model run manifests (read-only; Sprint 6)",
+    )
+    if model_manifest is not None:
+        model_manifest.add_argument(
+            "--config-dir",
+            default="config",
+            help="配置目录（默认 config）",
+        )
+        model_manifest.add_argument(
+            "--data-dir",
+            default="data",
+            help="数据目录（默认 data）",
+        )
+        model_manifest.add_argument("--artifact-dir", default=None)
+        model_manifest.add_argument("--json", action="store_true")
+
     offline_sizing = _add(
         "offline-sizing-train",
         help=f"{prefix}Train offline size multiplier from fill-ingest ledger",
@@ -499,6 +517,8 @@ def dispatch_admin(args) -> int:
         return cmd_hitl_gate(args)
     if cmd == "observability-status":
         return cmd_observability_status(args)
+    if cmd == "model-manifest":
+        return cmd_model_manifest(args)
     if cmd == "offline-sizing-train":
         return cmd_offline_sizing_train(args)
     if cmd == "doctor":
@@ -1159,6 +1179,42 @@ def cmd_observability_status(args) -> int:
             ok = value.get("available", True)
             print(f"  {section}: {'available' if ok else 'unavailable'} "
                   f"({value.get('reason', '')})")
+    return 0
+
+
+def cmd_model_manifest(args) -> int:
+    """Sprint 6: read-only inspection of model run manifests."""
+
+    import json
+
+    from pathlib import Path
+
+    from sigforge.application.factory import _rebase_artifact_dir
+    from sigforge.core.config.settings import load_sigforge_settings
+    from sigforge.layer2_forecast.training.manifest import load_run_manifests
+
+    config_dir = getattr(args, "config_dir", "config")
+    data_dir = Path(getattr(args, "data_dir", "data"))
+    settings = load_sigforge_settings(config_dir)
+    artifact_dir = getattr(args, "artifact_dir", None) or str(
+        _rebase_artifact_dir(settings, data_dir).forecast.prediction.artifact_dir
+    )
+    manifests = load_run_manifests(artifact_dir)
+    payload = {
+        "artifact_dir": artifact_dir,
+        "count": len(manifests),
+        "manifests": [m.to_dict() for m in manifests],
+    }
+    if getattr(args, "json", False):
+        print(json.dumps(payload, ensure_ascii=False, indent=2, default=str))
+    else:
+        print(f"model-manifest: {len(manifests)} manifest(s) in {artifact_dir}")
+        for manifest in manifests:
+            print(
+                f"  {manifest.symbol} h{manifest.horizon} "
+                f"model_id={manifest.model_id} "
+                f"cfg={manifest.config_fingerprint[:12]}"
+            )
     return 0
 
 

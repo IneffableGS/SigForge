@@ -111,6 +111,33 @@ async def build_full_alpha_report(app: SigForgeApp) -> AlphaReport | None:
         orderbook_evidence = run_orderbook_evidence_replay().to_dict()
     except Exception:  # noqa: BLE001 - report must never fail on evidence
         orderbook_evidence = None
+    # Sprint 6: model provenance (model_id + config fingerprint) from trained
+    # artifacts - traceability only, never affects decisions.
+    model_provenance = None
+    try:
+        from sigforge.application.factory import _rebase_artifact_dir
+        from sigforge.layer2_forecast.training.artifact import (
+            artifact_path_for,
+            load_artifact_metadata,
+        )
+
+        art_dir = _rebase_artifact_dir(app.settings, app.data_dir).forecast.prediction.artifact_dir
+        default_horizon = app.settings.forecast.default_horizon
+        model_provenance = {}
+        for symbol in symbols[:5]:
+            meta = load_artifact_metadata(
+                artifact_path_for(art_dir, symbol, horizon=default_horizon)
+            )
+            if meta.get("model_id"):
+                model_provenance[symbol] = {
+                    "model_id": meta["model_id"],
+                    "config_fingerprint": meta.get("config_fingerprint"),
+                    "artifact_fingerprint": meta.get("artifact_fingerprint"),
+                }
+        if not model_provenance:
+            model_provenance = None
+    except Exception:  # noqa: BLE001 - report must never fail on evidence
+        model_provenance = None
     return build_alpha_report(
         ledger=app.evaluation_ledger,
         alpha_settings=app.settings.alpha,
@@ -124,6 +151,7 @@ async def build_full_alpha_report(app: SigForgeApp) -> AlphaReport | None:
         risk_evidence=risk_evidence,
         tca=tca,
         orderbook_evidence=orderbook_evidence,
+        model_provenance=model_provenance,
     )
 
 
