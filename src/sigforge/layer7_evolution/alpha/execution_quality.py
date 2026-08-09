@@ -120,23 +120,39 @@ class ExecutionQualityObserver:
 
         try:
             with sqlite3.connect(self._bridge_path) as conn:
-                # Check if fills table exists with slippage column
+                # Canonical bridge schema uses fill_events (Sprint 2B fix);
+                # legacy 'fills' table is kept as a fallback.
+                table = "fill_events"
                 cursor = conn.execute(
-                    "SELECT name FROM sqlite_master WHERE type='table' AND name='fills'"
+                    "SELECT name FROM sqlite_master WHERE type='table' AND name='fill_events'"
                 )
                 if cursor.fetchone() is None:
-                    return []
+                    cursor = conn.execute(
+                        "SELECT name FROM sqlite_master WHERE type='table' AND name='fills'"
+                    )
+                    if cursor.fetchone() is None:
+                        return []
+                    table = "fills"
 
-                # Try to read slippage_bps column
                 try:
                     if symbol:
-                        rows = conn.execute(
-                            "SELECT slippage_bps FROM fills WHERE symbol = ? AND slippage_bps IS NOT NULL ORDER BY id DESC LIMIT ?",
-                            (symbol, limit),
-                        ).fetchall()
+                        if table == "fill_events":
+                            rows = conn.execute(
+                                "SELECT f.slippage_bps FROM fill_events f "
+                                "JOIN signal_intents i ON i.id = f.signal_intent_id "
+                                "WHERE i.symbol = ? AND f.slippage_bps IS NOT NULL "
+                                "ORDER BY f.id DESC LIMIT ?",
+                                (symbol, limit),
+                            ).fetchall()
+                        else:
+                            rows = conn.execute(
+                                "SELECT slippage_bps FROM fills WHERE symbol = ? "
+                                "AND slippage_bps IS NOT NULL ORDER BY id DESC LIMIT ?",
+                                (symbol, limit),
+                            ).fetchall()
                     else:
                         rows = conn.execute(
-                            "SELECT slippage_bps FROM fills WHERE slippage_bps IS NOT NULL ORDER BY id DESC LIMIT ?",
+                            f"SELECT slippage_bps FROM {table} WHERE slippage_bps IS NOT NULL ORDER BY id DESC LIMIT ?",
                             (limit,),
                         ).fetchall()
                     slippages = [abs(float(r[0])) for r in rows if r[0] is not None]

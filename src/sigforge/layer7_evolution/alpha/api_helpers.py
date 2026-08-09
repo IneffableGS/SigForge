@@ -75,6 +75,31 @@ async def build_full_alpha_report(app: SigForgeApp) -> AlphaReport | None:
     analyzers = analyzers_to_dict(compute_alpha_analyzers(app.evaluation_ledger))
 
     symbols = whitelist.symbols if whitelist and whitelist.entries else list(app.settings.symbols)
+    # Sprint 2B: risk evidence (Monte Carlo / stress) + TCA from real ledger /
+    # bridge state — read-only, advisory sections of the ops report.
+    risk_evidence = None
+    try:
+        from sigforge.layer7_evolution.risk_evidence import (
+            build_risk_evidence,
+            pnls_from_ledger,
+        )
+
+        pnls = pnls_from_ledger(app.evaluation_ledger)
+        if len(pnls) >= 10:
+            risk_evidence = build_risk_evidence(pnls)
+    except Exception:  # noqa: BLE001 - report must never fail on evidence
+        risk_evidence = None
+    tca = None
+    try:
+        from sigforge.application.factory import _resolve_signal_bridge_path
+        from sigforge.layer7_evolution.alpha.tca import tca_summary
+
+        bridge_path = _resolve_signal_bridge_path(app.settings, app.data_dir)
+        tca = tca_summary(bridge_path)
+        if not tca.get("sample_count"):
+            tca = None
+    except Exception:  # noqa: BLE001 - report must never fail on evidence
+        tca = None
     return build_alpha_report(
         ledger=app.evaluation_ledger,
         alpha_settings=app.settings.alpha,
@@ -85,6 +110,8 @@ async def build_full_alpha_report(app: SigForgeApp) -> AlphaReport | None:
         portfolio_alpha=portfolio_alpha,
         sample_progress=sample_progress,
         analyzers=analyzers,
+        risk_evidence=risk_evidence,
+        tca=tca,
     )
 
 

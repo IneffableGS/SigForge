@@ -588,8 +588,24 @@ def run_alpha_decision(
             source_kinds=source_kinds,
         )
         alpha_scores = pipeline.score_set(symbol=symbol)
+        regime_routing = None
+        if regime:
+            try:
+                # Sprint 2B: regime conditions the strategy-selection prior
+                # (advisory only; never touches execution).
+                from sigforge.layer7_evolution.alpha.regime_routing import (
+                    route_alpha_by_regime,
+                )
+
+                regime_routing = route_alpha_by_regime(
+                    regime=regime,
+                    alpha_scores=getattr(alpha_scores, "scores", {}),
+                )
+            except Exception:  # noqa: BLE001 - routing must never block
+                regime_routing = None
         prior = BanditPriorAdapter().from_alpha_scores(
-            getattr(alpha_scores, "scores", {})
+            getattr(alpha_scores, "scores", {}),
+            regime_routing=regime_routing,
         )
         selection = StrategySelectionEngine().select(
             alpha_scores,

@@ -642,7 +642,14 @@ def _default_analysis_profiles() -> dict[str, AnalysisProfileSettings]:
         "factor_research": AnalysisProfileSettings(
             mode="universe",
             deep_analysis="none",
-            factor_sets=["technical", "derivatives", "onchain", "news", "graph"],
+            factor_sets=[
+                "technical",
+                "derivatives",
+                "orderbook",
+                "onchain",
+                "news",
+                "graph",
+            ],
             ic_enabled=True,
         ),
         "live_alpha": AnalysisProfileSettings(
