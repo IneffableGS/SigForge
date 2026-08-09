@@ -387,6 +387,24 @@ def register_admin_parsers(parent, *, legacy: bool = False) -> None:
         )
         ensemble_trace.add_argument("--json", action="store_true")
 
+    revalidation_status = _add(
+        "model-revalidation-status",
+        help=f"{prefix}Read-only model revalidation status (Sprint 21)",
+    )
+    if revalidation_status is not None:
+        revalidation_status.add_argument("--model-id", required=True)
+        revalidation_status.add_argument("--max-interval-days", type=int, default=30)
+        revalidation_status.add_argument("--decay", type=float, default=None)
+        revalidation_status.add_argument("--oos-ic-mean", type=float, default=None)
+        revalidation_status.add_argument("--walk-forward-passed", action="store_true")
+        revalidation_status.add_argument("--risk-breach", action="store_true")
+        revalidation_status.add_argument(
+            "--data-dir",
+            default="data/soak_testnet_v2",
+            help="profile data dir (default: soak ops profile)",
+        )
+        revalidation_status.add_argument("--json", action="store_true")
+
     offline_sizing = _add(
         "offline-sizing-train",
         help=f"{prefix}Train offline size multiplier from fill-ingest ledger",
@@ -741,6 +759,8 @@ def dispatch_admin(args) -> int:
         return cmd_audit_reconcile(args)
     if cmd == "ensemble-trace":
         return cmd_ensemble_trace(args)
+    if cmd == "model-revalidation-status":
+        return cmd_model_revalidation_status(args)
     if cmd == "offline-sizing-train":
         return cmd_offline_sizing_train(args)
     if cmd == "doctor":
@@ -2067,6 +2087,61 @@ def cmd_ensemble_trace(args) -> int:
         print(
             f"ensemble-trace record: {trace.trace_id} reconciled={trace.reconciled}"
         )
+    return 0
+
+
+def cmd_model_revalidation_status(args) -> int:
+    """Sprint 21: read-only revalidation status (never writes)."""
+
+    import json
+
+    from pathlib import Path
+
+    from sigforge.layer2_forecast.lifecycle import (
+        ModelLifecycleRegistry,
+        evaluate_model_health,
+    )
+    from sigforge.layer2_forecast.revalidation import build_revalidation_status
+
+    data_dir = Path(getattr(args, "data_dir", "data/soak_testnet_v2"))
+    db_path = data_dir / "model_governance" / "model_lifecycle.db"
+    if not db_path.exists():
+        payload = {
+            "model_id": args.model_id,
+            "available": False,
+            "reasons": ["lifecycle registry not initialized (run init)"],
+        }
+        if getattr(args, "json", False):
+            print(json.dumps(payload, ensure_ascii=False, indent=2))
+        else:
+            print(f"model-revalidation-status: not initialized for {args.model_id}")
+        return 0
+    lifecycle = ModelLifecycleRegistry(db_path)
+    health = evaluate_model_health(
+        decay=getattr(args, "decay", None),
+        oos_ic_mean=getattr(args, "oos_ic_mean", None),
+        walk_forward_passed=(
+            True if getattr(args, "walk_forward_passed", False) else None
+        ),
+        risk_breach=bool(getattr(args, "risk_breach", False)),
+    )
+    status = build_revalidation_status(
+        model_id=args.model_id,
+        lifecycle_registry=lifecycle,
+        health_check=health,
+        max_interval_days=getattr(args, "max_interval_days", 30),
+    )
+    payload = {"available": True, **status.to_dict()}
+    if getattr(args, "json", False):
+        print(json.dumps(payload, ensure_ascii=False, indent=2))
+    else:
+        print(
+            f"model-revalidation-status: {args.model_id} state={payload['state']} "
+            f"due={payload['revalidation_due']} "
+            f"suspend_recommended={payload['recommend_suspend']}"
+        )
+        for reason in payload["reasons"]:
+            print(f"  - {reason}")
     return 0
 
 
