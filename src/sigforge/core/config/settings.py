@@ -627,6 +627,7 @@ class AnalysisProfileSettings(BaseModel):
     council_enabled: bool = False
     ic_enabled: bool = False
     alpha_gate: bool = False
+    alpha_runtime_enabled: bool = False
     min_factor_score: float = Field(default=0.0)
     runtime: AnalysisProfileRuntime = Field(default_factory=AnalysisProfileRuntime)
 

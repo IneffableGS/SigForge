@@ -7,3 +7,5 @@ Started: 2026-08-10
 
 - Task 1: Production Alpha Provider
   (complete: 8 passed, regression 25 passed, review clean)
+- Task 2: Production Shadow Runtime
+  (complete: 3 passed, regression 52 passed, review clean)

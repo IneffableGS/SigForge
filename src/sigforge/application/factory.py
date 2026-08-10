@@ -1635,6 +1635,7 @@ class AnalyzeService:
         progress: Callable[[str], None] | None = None,
         data_gate_path: str | None = None,
         alpha_provider: Callable[[str, int, str], list] | None = None,
+        alpha_authority_approved: bool = False,
     ) -> AnalyzeResult:
         def _step(msg: str) -> None:
             if progress is not None:
@@ -1719,6 +1720,34 @@ class AnalyzeService:
                     horizon=horizon,
                     mode="shadow",
                 )
+            elif profile and self._app.settings is not None:
+                # Wave N P2: production shadow runtime - when the resolved
+                # profile enables it, build the real production provider and
+                # run it through the same advisory resolver. Default (flag
+                # off) is untouched.
+                from sigforge.layer2_factor.profiles import resolve_profile
+
+                resolved_profile = resolve_profile(self._app.settings, profile)
+                if resolved_profile.alpha_runtime_enabled:
+                    from sigforge.layer7_evolution.alpha.production_provider import (
+                        build_production_alpha_provider,
+                    )
+                    from sigforge.layer7_evolution.alpha.runtime_factory import (
+                        build_alpha_runtime_resolver,
+                    )
+
+                    production_provider = build_production_alpha_provider(
+                        self._app,
+                        profile=profile,
+                    )
+                    if production_provider is not None:
+                        alpha_resolver = build_alpha_runtime_resolver(
+                            self._app,
+                            production_provider,
+                            symbol=symbol,
+                            horizon=horizon,
+                            mode="shadow",
+                        )
 
             forecast, regime_hint = await run_forecast(
                 self._app,
@@ -1780,6 +1809,48 @@ class AnalyzeService:
                     OpenDataVerdict.model_validate(data_gate_meta),
                 )
 
+            alpha_authority = None
+            if (
+                alpha_provider is not None
+                and intent is not None
+                and state.get("alpha_resolved")
+            ):
+                # Wave K Phase 3: evaluate Decision Authority from the resolver
+                # output (same registry/health/decay/evidence sources). Only an
+                # approved ENHANCE_ACTIVE verdict is additively bound to the
+                # intent (strategy_source) and may feed the gate; every other
+                # state / default mode keeps zero decision impact.
+                from sigforge.layer7_evolution.alpha.authority import (
+                    AlphaAuthorityState,
+                    bind_authority_to_intent,
+                )
+                from sigforge.layer7_evolution.alpha.runtime_factory import (
+                    evaluate_authority_from_resolved,
+                )
+
+                decision_settings = getattr(
+                    getattr(self._app.settings, "alpha", None),
+                    "decision",
+                    None,
+                )
+                integration_mode = (
+                    decision_settings.integration_mode
+                    if decision_settings is not None
+                    else "audit_only"
+                )
+                alpha_authority = evaluate_authority_from_resolved(
+                    self._app,
+                    state.get("alpha_resolved"),
+                    symbol=symbol,
+                    regime=str(state.get("regime") or ""),
+                    integration_mode=integration_mode,
+                    human_approved=alpha_authority_approved,
+                )
+                if (
+                    alpha_authority.state is AlphaAuthorityState.ENHANCE_ACTIVE
+                ):
+                    intent = bind_authority_to_intent(intent, alpha_authority)
+
             if intent is not None and self._app.intent_handler is not None:
                 gate_result = run_alpha_gate(
                     self._app,
@@ -1787,6 +1858,7 @@ class AnalyzeService:
                     forecast,
                     state,
                     profile=profile,
+                    alpha_authority=alpha_authority,
                 )
                 if gate_result.allowed:
                     if self._app.pipeline is not None:
