@@ -461,6 +461,61 @@ def register_admin_parsers(parent, *, legacy: bool = False) -> None:
         )
         portfolio_status.add_argument("--json", action="store_true")
 
+    regime_model = _add(
+        "regime-model",
+        help=f"{prefix}Register regime/HMM detector (Sprint 24)",
+    )
+    if regime_model is not None:
+        regime_model.add_argument(
+            "action", choices=["register", "status"]
+        )
+        regime_model.add_argument(
+            "--engine-type", choices=["regime_engine_v2", "hmm"], default="regime_engine_v2"
+        )
+        regime_model.add_argument("--params-fingerprint", default="")
+        regime_model.add_argument("--trained-on", default="")
+        regime_model.add_argument("--operator", default="ops")
+        regime_model.add_argument(
+            "--data-dir",
+            default="data/soak_testnet_v2",
+            help="profile data dir (default: soak ops profile)",
+        )
+        regime_model.add_argument("--json", action="store_true")
+
+    regime_evidence = _add(
+        "regime-evidence",
+        help=f"{prefix}Emit regime evidence envelope (Sprint 24)",
+    )
+    if regime_evidence is not None:
+        regime_evidence.add_argument(
+            "action", choices=["emit"]
+        )
+        regime_evidence.add_argument("--detector-version", type=int, required=True)
+        regime_evidence.add_argument("--dominant", required=True)
+        regime_evidence.add_argument("--confidence", type=float, required=True)
+        regime_evidence.add_argument("--probabilities-json", required=True)
+        regime_evidence.add_argument("--transition-matrix-fingerprint", default=None)
+        regime_evidence.add_argument("--simulated", action="store_true")
+        regime_evidence.add_argument("--evidence-dir", default=None)
+        regime_evidence.add_argument(
+            "--data-dir",
+            default="data/soak_testnet_v2",
+            help="profile data dir (default: soak ops profile)",
+        )
+        regime_evidence.add_argument("--json", action="store_true")
+
+    regime_status = _add(
+        "regime-status",
+        help=f"{prefix}Read-only regime governance status (Sprint 24)",
+    )
+    if regime_status is not None:
+        regime_status.add_argument(
+            "--data-dir",
+            default="data/soak_testnet_v2",
+            help="profile data dir (default: soak ops profile)",
+        )
+        regime_status.add_argument("--json", action="store_true")
+
     offline_sizing = _add(
         "offline-sizing-train",
         help=f"{prefix}Train offline size multiplier from fill-ingest ledger",
@@ -823,6 +878,12 @@ def dispatch_admin(args) -> int:
         return cmd_portfolio_snapshot(args)
     if cmd == "portfolio-status":
         return cmd_portfolio_status(args)
+    if cmd == "regime-model":
+        return cmd_regime_model(args)
+    if cmd == "regime-evidence":
+        return cmd_regime_evidence(args)
+    if cmd == "regime-status":
+        return cmd_regime_status(args)
     if cmd == "offline-sizing-train":
         return cmd_offline_sizing_train(args)
     if cmd == "doctor":
@@ -2367,6 +2428,147 @@ def cmd_portfolio_status(args) -> int:
             f"portfolio-status: {status.count} snapshot(s) "
             f"latest=v{latest.version if latest else '-'}"
         )
+    return 0
+
+
+def cmd_regime_model(args) -> int:
+    """Sprint 24: regime/HMM detector register/status."""
+
+    import json
+
+    from pathlib import Path
+
+    from sigforge.layer2_forecast.regime_governance import (
+        RegimeModelRegistry,
+        build_regime_governance_status,
+    )
+
+    data_dir = Path(getattr(args, "data_dir", "data/soak_testnet_v2"))
+    db_path = data_dir / "model_governance" / "regime_models.db"
+    if args.action == "status":
+        if not db_path.exists():
+            payload = {
+                "available": False,
+                "latest_available": False,
+                "latest": None,
+                "evidence_count": 0,
+                "reasons": ["no regime registry for profile"],
+            }
+            if getattr(args, "json", False):
+                print(json.dumps(payload, ensure_ascii=False, indent=2))
+            else:
+                print("regime-model status: no registry (read-only)")
+            return 0
+        status = build_regime_governance_status(RegimeModelRegistry(db_path))
+        if getattr(args, "json", False):
+            print(json.dumps(status.to_dict(), ensure_ascii=False, indent=2))
+        else:
+            print(
+                f"regime-model status: latest_available={status.latest_available}"
+            )
+        return 0
+    registry = RegimeModelRegistry(db_path)
+    detector = registry.register(
+        engine_type=args.engine_type,
+        params_fingerprint=getattr(args, "params_fingerprint", ""),
+        trained_on=getattr(args, "trained_on", ""),
+        registered_by=getattr(args, "operator", "ops"),
+    )
+    if getattr(args, "json", False):
+        print(json.dumps(detector.to_dict(), ensure_ascii=False, indent=2))
+    else:
+        print(
+            f"regime-model register: v{detector.version} "
+            f"engine={detector.engine_type}"
+        )
+    return 0
+
+
+def cmd_regime_evidence(args) -> int:
+    """Sprint 24: emit regime evidence envelope (advisory, scope=system)."""
+
+    import json
+
+    from pathlib import Path
+
+    from sigforge.layer2_forecast.regime_governance import (
+        RegimeEvidenceReport,
+        RegimeModelRegistry,
+        emit_regime_evidence_envelope,
+    )
+
+    data_dir = Path(getattr(args, "data_dir", "data/soak_testnet_v2"))
+    evidence_dir = Path(
+        getattr(args, "evidence_dir", None) or (data_dir / "promotion" / "evidence")
+    )
+    registry = RegimeModelRegistry(
+        data_dir / "model_governance" / "regime_models.db"
+    )
+    detector = next(
+        (d for d in registry.history() if d.version == args.detector_version),
+        None,
+    )
+    if detector is None:
+        print(f"regime-evidence: detector v{args.detector_version} not found")
+        return 1
+    report = RegimeEvidenceReport(
+        detector_version=args.detector_version,
+        engine_type=detector.engine_type,
+        dominant_regime=args.dominant,
+        confidence=args.confidence,
+        regime_probability=json.loads(args.probabilities_json),
+        transition_matrix_fingerprint=getattr(
+            args, "transition_matrix_fingerprint", None
+        ),
+        simulated=bool(getattr(args, "simulated", False)),
+    )
+    fingerprint = emit_regime_evidence_envelope(
+        report, evidence_dir=evidence_dir
+    )
+    registry.record_evidence(args.detector_version, fingerprint)
+    payload = {"fingerprint": fingerprint, "report": report.to_dict()}
+    if getattr(args, "json", False):
+        print(json.dumps(payload, ensure_ascii=False, indent=2))
+    else:
+        print(
+            f"regime-evidence emit: detector v{args.detector_version} "
+            f"fingerprint={fingerprint[:12]}"
+        )
+    return 0
+
+
+def cmd_regime_status(args) -> int:
+    """Sprint 24: read-only regime governance status (never writes)."""
+
+    import json
+
+    from pathlib import Path
+
+    from sigforge.layer2_forecast.regime_governance import (
+        RegimeModelRegistry,
+        build_regime_governance_status,
+    )
+
+    data_dir = Path(getattr(args, "data_dir", "data/soak_testnet_v2"))
+    db_path = data_dir / "model_governance" / "regime_models.db"
+    if not db_path.exists():
+        payload = {
+            "available": False,
+            "latest_available": False,
+            "latest": None,
+            "evidence_count": 0,
+            "reasons": ["no regime registry for profile"],
+        }
+        if getattr(args, "json", False):
+            print(json.dumps(payload, ensure_ascii=False, indent=2))
+        else:
+            print("regime-status: no registry (read-only)")
+        return 0
+    status = build_regime_governance_status(RegimeModelRegistry(db_path))
+    if getattr(args, "json", False):
+        print(json.dumps(status.to_dict(), ensure_ascii=False, indent=2))
+    else:
+        print(f"regime-status: latest_available={status.latest_available}")
     return 0
 
 
