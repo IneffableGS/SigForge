@@ -12,3 +12,5 @@ Started: 2026-08-10
   (complete: 6 passed, regression 110 passed, review clean)
 - Task 3: Regime / Weight Wiring
   (complete: 13 passed, regression 123 passed, review clean)
+- Task 4: Shadow vs Combined — read-only comparison
+  (complete: 11 passed, regression 126 passed, review clean)
