@@ -8,3 +8,5 @@ Started: 2026-08-10
   (complete: read-only, `phase0-audit.md`)
 - Task 1: Multi-Alpha Combination Core
   (complete: 18 passed, regression 116 passed, review clean)
+- Task 2: Decision Context Seam — AlphaCombination → DecisionState
+  (complete: 6 passed, regression 110 passed, review clean)

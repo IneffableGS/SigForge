@@ -161,3 +161,30 @@ def combine_alpha_signals(
         regime=regime,
         reasons=tuple(reasons),
     )
+
+
+def attach_combination_to_state(
+    state: dict[str, Any],
+    *,
+    regime: str = "",
+    weights: dict[str, float] | None = None,
+) -> dict[str, Any]:
+    """Advisory: attach the combination of state's eligible signals.
+
+    Fail-closed: no signals -> state unchanged; blocked combination ->
+    ``state["alpha_combination"] = None`` (zero decision impact). NEVER
+    produces or derives ``expected_edge_bps``.
+    """
+    signals = state.get("alpha_signals") or []
+    if not signals:
+        return state
+    combination = combine_alpha_signals(
+        signals=signals,
+        regime=regime,
+        weights=weights,
+    )
+    if combination.state != "combined":
+        state["alpha_combination"] = None
+        return state
+    state["alpha_combination"] = combination.to_dict()
+    return state
