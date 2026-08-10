@@ -606,6 +606,26 @@ def register_admin_parsers(parent, *, legacy: bool = False) -> None:
         )
         orderbook_evidence.add_argument("--json", action="store_true")
 
+    alpha_produce = _add(
+        "alpha-produce",
+        help=f"{prefix}Production alpha signal: real factor panel -> signal -> S26/S28/S27",
+    )
+    if alpha_produce is not None:
+        alpha_produce.add_argument("--data-dir", default="data/soak_testnet_v2")
+        alpha_produce.add_argument("--store-path", default=None)
+        alpha_produce.add_argument("--symbol", required=True)
+        alpha_produce.add_argument("--horizon", type=int, default=12)
+        alpha_produce.add_argument("--exchange", default="binance_futures")
+        alpha_produce.add_argument("--config-fingerprint", default="")
+        alpha_produce.add_argument("--hypothesis-id", default="ob_alpha_v1")
+        alpha_produce.add_argument("--hypothesis-db", default=None)
+        alpha_produce.add_argument("--model-id", default="")
+        alpha_produce.add_argument("--operator", default="ops")
+        alpha_produce.add_argument("--window-days", type=int, default=7)
+        alpha_produce.add_argument("--min-windows", type=int, default=10)
+        alpha_produce.add_argument("--evidence-dir", default=None)
+        alpha_produce.add_argument("--json", action="store_true")
+
     multi_asset_signal = _add(
         "multi-asset-signal",
         help=f"{prefix}Multi-asset signal governance (Sprint 29)",
@@ -1170,6 +1190,8 @@ def dispatch_admin(args) -> int:
         return cmd_factor_closure(args)
     if cmd == "orderbook-evidence":
         return cmd_orderbook_evidence(args)
+    if cmd == "alpha-produce":
+        return cmd_alpha_produce(args)
     if cmd == "multi-asset-signal":
         return cmd_multi_asset_signal(args)
     if cmd == "alpha-generation-closure":
@@ -3168,6 +3190,154 @@ def cmd_orderbook_evidence(args) -> int:
             f"windows={evidence.sample_windows}"
         )
     return 0 if not evidence.no_data else 1
+
+
+def cmd_alpha_produce(args) -> int:
+    """Production alpha signal: real factor panel -> signal -> S26/S28/S27."""
+
+    import json
+
+    from pathlib import Path
+
+    from sigforge.layer2_factor.store import FactorPanelStore
+    from sigforge.layer7_evolution.alpha.factor_closure import (
+        FactorHypothesisSignalClosureRegistry,
+    )
+    from sigforge.layer7_evolution.alpha.generation import AlphaGenerationRegistry
+    from sigforge.layer7_evolution.alpha.lifecycle import LifecycleLedger
+    from sigforge.layer7_evolution.alpha.signal_production import (
+        ProductionSignalProducer,
+        maybe_record_closure,
+    )
+
+    data_dir = Path(getattr(args, "data_dir", "data/soak_testnet_v2"))
+    store_path = Path(getattr(args, "store_path", "") or (data_dir / "factor_panel.db"))
+    if not store_path.exists():
+        payload = {
+            "signal": None,
+            "reasons": ["factor panel store missing (fail-closed)"],
+            "generation_run_id": None,
+            "evidence_fingerprint": None,
+            "closure_id": None,
+        }
+        if getattr(args, "json", False):
+            print(json.dumps(payload, ensure_ascii=False, indent=2))
+        else:
+            print("alpha-produce: NO_DATA (factor panel store missing)")
+        return 1
+
+    from sigforge.layer2_forecast.realtime_alpha_evidence import (
+        emit_realtime_alpha_evidence,
+        realtime_orderbook_evidence,
+    )
+
+    store = FactorPanelStore(store_path)
+    generation_registry = AlphaGenerationRegistry(
+        data_dir / "model_governance" / "alpha_generation.db"
+    )
+    closure_registry = FactorHypothesisSignalClosureRegistry(
+        data_dir / "model_governance" / "factor_closure.db"
+    )
+    hypothesis_db = Path(
+        getattr(args, "hypothesis_db", "")
+        or (data_dir / "model_governance" / "hypotheses.db")
+    )
+
+    def hypothesis_exists(hypothesis_id: str) -> bool:
+        if not hypothesis_db.exists():
+            return False
+        try:
+            from sigforge.layer7_evolution.alpha.hypothesis_registry import (
+                restore_from_ledger,
+            )
+
+            restored = restore_from_ledger(LifecycleLedger(hypothesis_db))
+            return restored.get(hypothesis_id) is not None
+        except Exception:  # noqa: BLE001 - fail-closed on ledger errors
+            return False
+
+    producer = ProductionSignalProducer(
+        factor_store=store,
+        generation_registry=generation_registry,
+        closure_registry=closure_registry,
+        hypothesis_id=getattr(args, "hypothesis_id", "ob_alpha_v1"),
+        hypothesis_exists=hypothesis_exists,
+    )
+    result = producer.produce(
+        symbol=getattr(args, "symbol", ""),
+        horizon=getattr(args, "horizon", 12),
+        exchange=getattr(args, "exchange", "binance_futures"),
+        config_fingerprint=getattr(args, "config_fingerprint", ""),
+        model_id=getattr(args, "model_id", ""),
+        operator=getattr(args, "operator", "ops"),
+    )
+    if result.signal is None:
+        payload = {
+            "signal": None,
+            "reasons": list(result.reasons),
+            "generation_run_id": None,
+            "evidence_fingerprint": None,
+            "closure_id": None,
+        }
+        if getattr(args, "json", False):
+            print(json.dumps(payload, ensure_ascii=False, indent=2))
+        else:
+            print("alpha-produce: FAIL-CLOSED " + "; ".join(result.reasons))
+        return 1
+
+    evidence = realtime_orderbook_evidence(
+        store,
+        factor_ids=result.signal.factor_ids,
+        exchange=getattr(args, "exchange", "binance_futures"),
+        horizon=str(result.signal.horizon),
+        window_days=getattr(args, "window_days", 7),
+        min_windows=getattr(args, "min_windows", 10),
+    )
+    evidence_fingerprint = None
+    closure = None
+    if not evidence.no_data:
+        evidence_dir = Path(
+            getattr(args, "evidence_dir", "")
+            or (data_dir / "promotion" / "evidence")
+        )
+        evidence_fingerprint = emit_realtime_alpha_evidence(
+            evidence,
+            evidence_dir=evidence_dir,
+        )
+        try:
+            closure = maybe_record_closure(
+                closure_registry,
+                result.signal,
+                ic_envelope_fp=evidence_fingerprint,
+                hypothesis_exists=hypothesis_exists,
+                operator=getattr(args, "operator", "ops"),
+            )
+        except ValueError as exc:
+            print(f"alpha-produce: closure skipped: {exc}")
+
+    run = result.generation_run
+    payload = {
+        "signal": result.signal.to_dict(),
+        "generation_run_id": run.run_id if run is not None else None,
+        "generation_receipt_hash": run.receipt_hash if run is not None else None,
+        "evidence": evidence.to_dict(),
+        "evidence_fingerprint": evidence_fingerprint,
+        "closure_id": closure.closure_id if closure is not None else None,
+        "closure_fingerprint": (
+            closure.closure_fingerprint if closure is not None else None
+        ),
+        "reasons": [],
+    }
+    if getattr(args, "json", False):
+        print(json.dumps(payload, ensure_ascii=False, indent=2))
+    else:
+        print(
+            f"alpha-produce: alpha_ref={result.signal.alpha_ref} "
+            f"run={run.run_id if run else '-'} "
+            f"evidence={evidence_fingerprint or 'NO_DATA'} "
+            f"closure={closure.closure_id if closure else '-'}"
+        )
+    return 0
 
 
 def cmd_multi_asset_signal(args) -> int:
