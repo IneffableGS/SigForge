@@ -10,3 +10,5 @@ Started: 2026-08-10
   (complete: 18 passed, regression 116 passed, review clean)
 - Task 2: Decision Context Seam — AlphaCombination → DecisionState
   (complete: 6 passed, regression 110 passed, review clean)
+- Task 3: Regime / Weight Wiring
+  (complete: 13 passed, regression 123 passed, review clean)

@@ -34,6 +34,7 @@ class AlphaCombination:
     weights: dict[str, float]
     combined_score: float | None
     regime: str
+    weight_source: str = "equal"
     reasons: tuple[str, ...] = ()
 
     def to_dict(self) -> dict[str, Any]:
@@ -44,6 +45,7 @@ class AlphaCombination:
             "weights": dict(self.weights),
             "combined_score": self.combined_score,
             "regime": self.regime,
+            "weight_source": self.weight_source,
             "reasons": list(self.reasons),
         }
 
@@ -55,6 +57,7 @@ def _blocked(reasons: list[str], regime: str) -> AlphaCombination:
         weights={},
         combined_score=None,
         regime=regime,
+        weight_source="none",
         reasons=tuple(reasons),
     )
 
@@ -64,6 +67,7 @@ def combine_alpha_signals(
     signals: list[Any] | tuple[Any, ...],
     regime: str = "",
     weights: dict[str, float] | None = None,
+    weight_source: str = "equal",
 ) -> AlphaCombination:
     """Combine eligible alpha signals into an advisory combination."""
     signals = list(signals or [])
@@ -74,6 +78,7 @@ def combine_alpha_signals(
             weights={},
             combined_score=None,
             regime=regime,
+            weight_source=weight_source,
             reasons=("no alpha signals (fail-closed)",),
         )
 
@@ -159,6 +164,7 @@ def combine_alpha_signals(
         weights=normalized,
         combined_score=combined_score,
         regime=regime,
+        weight_source=weight_source,
         reasons=tuple(reasons),
     )
 
@@ -168,6 +174,7 @@ def attach_combination_to_state(
     *,
     regime: str = "",
     weights: dict[str, float] | None = None,
+    weight_source: str = "equal",
 ) -> dict[str, Any]:
     """Advisory: attach the combination of state's eligible signals.
 
@@ -182,9 +189,51 @@ def attach_combination_to_state(
         signals=signals,
         regime=regime,
         weights=weights,
+        weight_source=weight_source,
     )
     if combination.state != "combined":
         state["alpha_combination"] = None
         return state
     state["alpha_combination"] = combination.to_dict()
     return state
+
+
+def attach_routed_combination_to_state(
+    state: dict[str, Any],
+    *,
+    regime: str = "",
+    explicit_weights: dict[str, float] | None = None,
+    alpha_scores: dict[str, Any] | None = None,
+    route_config: Any | None = None,
+    alpha_ref_family: Any | None = None,
+) -> dict[str, Any]:
+    """Advisory attach with weight resolution (explicit > regime > equal).
+
+    Invalid explicit weights -> ``state["alpha_combination"] = None``
+    (fail-closed, no silent fallback). Unavailable regime routing -> equal
+    default. Never produces ``expected_edge_bps``.
+    """
+    from sigforge.layer7_evolution.alpha.combination_weights import (
+        resolve_combination_weights,
+    )
+
+    signals = state.get("alpha_signals") or []
+    resolution = resolve_combination_weights(
+        signals=signals,
+        regime=regime,
+        explicit_weights=explicit_weights,
+        alpha_scores=alpha_scores,
+        route_config=route_config,
+        alpha_ref_family=alpha_ref_family,
+    )
+    if resolution.source == "invalid_explicit":
+        if signals:
+            state["alpha_combination"] = None
+        return state
+    source = resolution.source if resolution.source in ("explicit", "regime") else "equal"
+    return attach_combination_to_state(
+        state,
+        regime=regime,
+        weights=resolution.weights,
+        weight_source=source,
+    )

@@ -844,13 +844,14 @@ class DecisionOrchestrator:
                 if resolved_alpha is not None:
                     attach_resolved_alpha(state, resolved_alpha)
             if state.get("alpha_signals"):
-                # Wave M Phase 2: advisory multi-alpha combination context.
-                # Only when eligible signals exist; never produces an edge.
+                # Wave M Phase 2/3: advisory multi-alpha combination context
+                # with regime/weight wiring. Only when eligible signals exist;
+                # never produces an edge; default (no sources) == equal weights.
                 from sigforge.layer7_evolution.alpha.combination import (
-                    attach_combination_to_state,
+                    attach_routed_combination_to_state,
                 )
 
-                attach_combination_to_state(state, regime=regime)
+                attach_routed_combination_to_state(state, regime=regime)
             return state, intent
         except Exception:
             status = "error"
