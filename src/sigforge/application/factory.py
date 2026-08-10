@@ -1634,6 +1634,7 @@ class AnalyzeService:
         profile: str | None = None,
         progress: Callable[[str], None] | None = None,
         data_gate_path: str | None = None,
+        alpha_provider: Callable[[str, int, str], list] | None = None,
     ) -> AnalyzeResult:
         def _step(msg: str) -> None:
             if progress is not None:
@@ -1701,6 +1702,24 @@ class AnalyzeService:
             lh_cfg = runtime_ctx.lh_cfg
             layer_checks = runtime_ctx.layer_checks
 
+            alpha_resolver = None
+            if alpha_provider is not None:
+                # Phase B: production alpha signals -> Wave I resolver gate ->
+                # DecisionOrchestrator shadow. Advisory only; mode is hard-bound
+                # to shadow so a live signal can never enter the decision path
+                # through this seam. Default (alpha_provider=None) is untouched.
+                from sigforge.layer7_evolution.alpha.runtime_factory import (
+                    build_alpha_runtime_resolver,
+                )
+
+                alpha_resolver = build_alpha_runtime_resolver(
+                    self._app,
+                    alpha_provider,
+                    symbol=symbol,
+                    horizon=horizon,
+                    mode="shadow",
+                )
+
             forecast, regime_hint = await run_forecast(
                 self._app,
                 symbol,
@@ -1748,6 +1767,7 @@ class AnalyzeService:
                 publish_intent=self._app.intent_handler is None,
                 runtime=runtime,
                 progress=progress,
+                alpha_resolver=alpha_resolver,
             )
             decision = state.get("decision")
 

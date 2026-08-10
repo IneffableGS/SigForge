@@ -395,6 +395,8 @@ async def run_council(
     publish_intent: bool = False,
     runtime: AnalysisRuntimeFlags | None = None,
     progress: Callable[[str], None] | None = None,
+    alpha_signals: list | None = None,
+    alpha_resolver: Any | None = None,
 ) -> tuple[dict[str, Any], Any]:
     def _step(msg: str) -> None:
         if progress is not None:
@@ -414,6 +416,8 @@ async def run_council(
         publish=publish,
         publish_intent=publish_intent,
         debate_llm_enabled=debate_llm,
+        alpha_signals=alpha_signals,
+        alpha_resolver=alpha_resolver,
     )
     decision = state.get("decision")
     if decision and getattr(decision, "confidence", None) is not None:
