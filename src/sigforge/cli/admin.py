@@ -626,6 +626,43 @@ def register_admin_parsers(parent, *, legacy: bool = False) -> None:
         )
         multi_asset_signal.add_argument("--json", action="store_true")
 
+    generation_closure = _add(
+        "alpha-generation-closure",
+        help=f"{prefix}Generation -> validation -> promotion closure (Sprint 30)",
+    )
+    if generation_closure is not None:
+        generation_closure.add_argument(
+            "action", choices=["register", "status"]
+        )
+        generation_closure.add_argument("--generation-run-id", required=True)
+        generation_closure.add_argument("--validation-envelopes", default=None)
+        generation_closure.add_argument("--promotion-stage", default="")
+        generation_closure.add_argument("--promotion-receipt", default="")
+        generation_closure.add_argument("--operator", default="ops")
+        generation_closure.add_argument(
+            "--data-dir",
+            default="data/soak_testnet_v2",
+            help="profile data dir (default: soak ops profile)",
+        )
+        generation_closure.add_argument("--json", action="store_true")
+
+    eligibility = _add(
+        "online-learning-eligibility",
+        help=f"{prefix}Read-only online-learning eligibility gate (Sprint 30)",
+    )
+    if eligibility is not None:
+        eligibility.add_argument("--generation-closed", action="store_true")
+        eligibility.add_argument("--scorecard-stable", action="store_true")
+        eligibility.add_argument("--drift-monitored", action="store_true")
+        eligibility.add_argument("--model-versioning", action="store_true")
+        eligibility.add_argument("--policy-dry-run", action="store_true")
+        eligibility.add_argument(
+            "--data-dir",
+            default="data/soak_testnet_v2",
+            help="profile data dir (default: soak ops profile)",
+        )
+        eligibility.add_argument("--json", action="store_true")
+
     offline_sizing = _add(
         "offline-sizing-train",
         help=f"{prefix}Train offline size multiplier from fill-ingest ledger",
@@ -1004,6 +1041,10 @@ def dispatch_admin(args) -> int:
         return cmd_orderbook_evidence(args)
     if cmd == "multi-asset-signal":
         return cmd_multi_asset_signal(args)
+    if cmd == "alpha-generation-closure":
+        return cmd_alpha_generation_closure(args)
+    if cmd == "online-learning-eligibility":
+        return cmd_online_learning_eligibility(args)
     if cmd == "offline-sizing-train":
         return cmd_offline_sizing_train(args)
     if cmd == "doctor":
@@ -3051,6 +3092,108 @@ def cmd_multi_asset_signal(args) -> int:
             f"universe={len(recorded.universe)} "
             f"excluded={len(recorded.excluded_symbols)}"
         )
+    return 0
+
+
+def cmd_alpha_generation_closure(args) -> int:
+    """Sprint 30: generation closure register/status."""
+
+    import json
+
+    from pathlib import Path
+
+    from sigforge.layer7_evolution.alpha.generation import AlphaGenerationRegistry
+    from sigforge.layer7_evolution.alpha.generation_closure import (
+        AlphaGenerationClosureRegistry,
+        build_alpha_generation_closure,
+    )
+
+    data_dir = Path(getattr(args, "data_dir", "data/soak_testnet_v2"))
+    db_path = data_dir / "model_governance" / "alpha_generation_closure.db"
+    if args.action == "status":
+        if not db_path.exists():
+            payload = {
+                "available": False,
+                "count": 0,
+                "latest": None,
+                "reasons": ["no alpha generation closure registry for profile"],
+            }
+            if getattr(args, "json", False):
+                print(json.dumps(payload, ensure_ascii=False, indent=2))
+            else:
+                print("alpha-generation-closure status: no registry (read-only)")
+            return 0
+        registry = AlphaGenerationClosureRegistry(db_path)
+        history = registry.history()
+        latest = history[-1] if history else None
+        payload = {
+            "available": bool(history),
+            "count": len(history),
+            "latest": latest.to_dict() if latest is not None else None,
+        }
+        if getattr(args, "json", False):
+            print(json.dumps(payload, ensure_ascii=False, indent=2))
+        else:
+            print(f"alpha-generation-closure status: {len(history)} closure(s)")
+        return 0
+    registry = AlphaGenerationClosureRegistry(db_path)
+    generation_registry = AlphaGenerationRegistry(
+        data_dir / "model_governance" / "alpha_generation.db"
+    )
+    run_ids = {run.run_id for run in generation_registry.history()}
+    closure = build_alpha_generation_closure(
+        generation_run_id=args.generation_run_id,
+        validation_envelopes=(
+            json.loads(args.validation_envelopes)
+            if getattr(args, "validation_envelopes", None)
+            else {}
+        ),
+        promotion_stage=getattr(args, "promotion_stage", ""),
+        promotion_receipt=getattr(args, "promotion_receipt", ""),
+        registered_by=getattr(args, "operator", "ops"),
+    )
+    try:
+        recorded = registry.record_closure(
+            closure=closure,
+            generation_run_exists=lambda rid: rid in run_ids,
+        )
+    except ValueError as exc:
+        print(f"alpha-generation-closure register FAILED: {exc}")
+        return 1
+    if getattr(args, "json", False):
+        print(json.dumps(recorded.to_dict(), ensure_ascii=False, indent=2))
+    else:
+        print(
+            f"alpha-generation-closure register: {recorded.generation_run_id} "
+            f"closure={recorded.closure_id}"
+        )
+    return 0
+
+
+def cmd_online_learning_eligibility(args) -> int:
+    """Sprint 30: read-only online-learning eligibility (never enables)."""
+
+    import json
+
+    from sigforge.layer7_evolution.alpha.generation_closure import (
+        evaluate_online_learning_eligibility,
+    )
+
+    eligibility = evaluate_online_learning_eligibility(
+        generation_closed=bool(getattr(args, "generation_closed", False)),
+        scorecard_stable=bool(getattr(args, "scorecard_stable", False)),
+        drift_monitored=bool(getattr(args, "drift_monitored", False)),
+        model_versioning_exists=bool(getattr(args, "model_versioning", False)),
+        policy_dry_run=bool(getattr(args, "policy_dry_run", False)),
+    )
+    if getattr(args, "json", False):
+        print(json.dumps(eligibility.to_dict(), ensure_ascii=False, indent=2))
+    else:
+        print(
+            f"online-learning-eligibility: eligible={eligibility.eligible}"
+        )
+        for reason in eligibility.reasons:
+            print(f"  - {reason}")
     return 0
 
 
