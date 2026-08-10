@@ -717,6 +717,18 @@ def register_admin_parsers(parent, *, legacy: bool = False) -> None:
         )
         alpha_registry.add_argument("--json", action="store_true")
 
+    alpha_health = _add(
+        "alpha-health",
+        help=f"{prefix}Read-only alpha health score (Wave H2)",
+    )
+    if alpha_health is not None:
+        alpha_health.add_argument("--alpha-ref", required=True)
+        alpha_health.add_argument("--validation-json", default=None)
+        alpha_health.add_argument("--runtime-json", default=None)
+        alpha_health.add_argument("--decay", type=float, default=None)
+        alpha_health.add_argument("--data-dir", default="data/soak_testnet_v2")
+        alpha_health.add_argument("--json", action="store_true")
+
     offline_sizing = _add(
         "offline-sizing-train",
         help=f"{prefix}Train offline size multiplier from fill-ingest ledger",
@@ -1105,6 +1117,8 @@ def dispatch_admin(args) -> int:
         return cmd_alpha_readiness(args)
     if cmd == "alpha-registry":
         return cmd_alpha_registry(args)
+    if cmd == "alpha-health":
+        return cmd_alpha_health(args)
     if cmd == "offline-sizing-train":
         return cmd_offline_sizing_train(args)
     if cmd == "doctor":
@@ -3430,6 +3444,41 @@ def cmd_alpha_registry(args) -> int:
         print(
             f"alpha-registry register: {record.alpha_ref} "
             f"state={record.initial_state}"
+        )
+    return 0
+
+
+def cmd_alpha_health(args) -> int:
+    """Wave H2: read-only alpha health score."""
+
+    import json
+
+    from sigforge.layer7_evolution.alpha.lifecycle_governance.health import (
+        build_alpha_health,
+    )
+
+    validation = (
+        json.loads(args.validation_json)
+        if getattr(args, "validation_json", None)
+        else None
+    )
+    runtime = (
+        json.loads(args.runtime_json)
+        if getattr(args, "runtime_json", None)
+        else None
+    )
+    health = build_alpha_health(
+        alpha_ref=args.alpha_ref,
+        validation=validation,
+        runtime=runtime,
+        decay=getattr(args, "decay", None),
+    )
+    if getattr(args, "json", False):
+        print(json.dumps(health.to_dict(), ensure_ascii=False, indent=2))
+    else:
+        print(
+            f"alpha-health: {args.alpha_ref} state={health.state} "
+            f"score={health.score}"
         )
     return 0
 
