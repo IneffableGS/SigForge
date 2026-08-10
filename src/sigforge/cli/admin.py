@@ -663,6 +663,38 @@ def register_admin_parsers(parent, *, legacy: bool = False) -> None:
         )
         eligibility.add_argument("--json", action="store_true")
 
+    alpha_attribution = _add(
+        "alpha-attribution",
+        help=f"{prefix}Read-only alpha attribution via decision-ledger trace (Wave G-A)",
+    )
+    if alpha_attribution is not None:
+        alpha_attribution.add_argument(
+            "--data-dir",
+            default="data/soak_testnet_v2",
+            help="profile data dir (default: soak ops profile)",
+        )
+        alpha_attribution.add_argument(
+            "--kinds", default="live_alpha,paper_alpha"
+        )
+        alpha_attribution.add_argument("--json", action="store_true")
+
+    alpha_readiness = _add(
+        "alpha-readiness",
+        help=f"{prefix}Read-only production alpha readiness (READY != ENABLED; Wave G-A)",
+    )
+    if alpha_readiness is not None:
+        alpha_readiness.add_argument(
+            "--data-dir",
+            default="data/soak_testnet_v2",
+            help="profile data dir (default: soak ops profile)",
+        )
+        alpha_readiness.add_argument("--generation-closed", action="store_true")
+        alpha_readiness.add_argument("--scorecard-stable", action="store_true")
+        alpha_readiness.add_argument("--drift-monitored", action="store_true")
+        alpha_readiness.add_argument("--model-versioning", action="store_true")
+        alpha_readiness.add_argument("--policy-dry-run", action="store_true")
+        alpha_readiness.add_argument("--json", action="store_true")
+
     offline_sizing = _add(
         "offline-sizing-train",
         help=f"{prefix}Train offline size multiplier from fill-ingest ledger",
@@ -1045,6 +1077,10 @@ def dispatch_admin(args) -> int:
         return cmd_alpha_generation_closure(args)
     if cmd == "online-learning-eligibility":
         return cmd_online_learning_eligibility(args)
+    if cmd == "alpha-attribution":
+        return cmd_alpha_attribution(args)
+    if cmd == "alpha-readiness":
+        return cmd_alpha_readiness(args)
     if cmd == "offline-sizing-train":
         return cmd_offline_sizing_train(args)
     if cmd == "doctor":
@@ -3195,6 +3231,119 @@ def cmd_online_learning_eligibility(args) -> int:
         for reason in eligibility.reasons:
             print(f"  - {reason}")
     return 0
+
+
+def cmd_alpha_attribution(args) -> int:
+    """Wave G-A: read-only alpha attribution via decision-ledger trace."""
+
+    import json
+
+    from pathlib import Path
+
+    from sigforge.layer7_evolution.alpha.attribution import (
+        build_alpha_attribution,
+    )
+    from sigforge.layer7_evolution.alpha.trace import AlphaTraceResolver
+    from sigforge.layer7_evolution.ledger import EvaluationLedger
+    from sigforge.persistence.decision_ledger import DecisionLedger
+
+    data_dir = Path(getattr(args, "data_dir", "data/soak_testnet_v2"))
+    eval_ledger = EvaluationLedger(data_dir / "sigforge_evaluation.db")
+    dec_ledger = DecisionLedger(data_dir / "sigforge_decision_ledger.db")
+    resolver = AlphaTraceResolver(
+        events_provider=lambda cid: dec_ledger.get_chain(cid)
+    )
+    kinds = [
+        k.strip()
+        for k in str(getattr(args, "kinds", "live_alpha,paper_alpha")).split(",")
+        if k.strip()
+    ]
+    records: list[dict] = []
+    for kind in kinds:
+        records.extend(eval_ledger.by_kind(kind))
+    report = build_alpha_attribution(
+        records,
+        alpha_refs=None,
+        alpha_ref_resolver=resolver.resolve,
+    )
+    if getattr(args, "json", False):
+        print(json.dumps(report.to_dict(), ensure_ascii=False, indent=2))
+    else:
+        print(
+            f"alpha-attribution: total={report.total_trades} "
+            f"resolved={report.resolved_count} "
+            f"unmatched={report.unmatched_trades} "
+            f"coverage={report.coverage_ratio}"
+        )
+    return 0
+
+
+def cmd_alpha_readiness(args) -> int:
+    """Wave G-A: read-only production alpha readiness (READY != ENABLED)."""
+
+    import json
+
+    from pathlib import Path
+
+    from sigforge.layer7_evolution.alpha.generation_closure import (
+        evaluate_online_learning_eligibility,
+    )
+    from sigforge.layer7_evolution.alpha.production_readiness import (
+        assess_readiness_from_components,
+    )
+
+    data_dir = Path(getattr(args, "data_dir", "data/soak_testnet_v2"))
+    dec_db = data_dir / "sigforge_decision_ledger.db"
+    eval_db = data_dir / "sigforge_evaluation.db"
+
+    def bridge_ok() -> bool:
+        from sigforge.layer7_evolution.alpha.runtime_bridge import (
+            AlphaSignalRuntimeBridge,
+        )
+
+        return AlphaSignalRuntimeBridge() is not None
+
+    def resolver_ok() -> bool:
+        if not dec_db.exists():
+            return False
+        from sigforge.layer7_evolution.alpha.trace import AlphaTraceResolver
+        from sigforge.persistence.decision_ledger import DecisionLedger
+
+        ledger = DecisionLedger(dec_db)
+        AlphaTraceResolver(events_provider=lambda cid: ledger.get_chain(cid))
+        ledger.get_chain("__probe__")
+        return True
+
+    def attribution_ok() -> bool:
+        if not eval_db.exists():
+            return False
+        from sigforge.layer7_evolution.ledger import EvaluationLedger
+
+        EvaluationLedger(eval_db).count("live_alpha")
+        return True
+
+    def eligibility_ok() -> bool:
+        return evaluate_online_learning_eligibility(
+            generation_closed=bool(getattr(args, "generation_closed", False)),
+            scorecard_stable=bool(getattr(args, "scorecard_stable", False)),
+            drift_monitored=bool(getattr(args, "drift_monitored", False)),
+            model_versioning_exists=bool(getattr(args, "model_versioning", False)),
+            policy_dry_run=bool(getattr(args, "policy_dry_run", False)),
+        ).eligible
+
+    readiness = assess_readiness_from_components(
+        bridge_probe=bridge_ok,
+        trace_resolver_probe=resolver_ok,
+        attribution_probe=attribution_ok,
+        eligibility_probe=eligibility_ok,
+    )
+    if getattr(args, "json", False):
+        print(json.dumps(readiness.to_dict(), ensure_ascii=False, indent=2))
+    else:
+        print(f"alpha-readiness: ready={readiness.ready} enabled={readiness.enabled}")
+        for reason in readiness.reasons:
+            print(f"  - {reason}")
+    return 0 if readiness.ready else 1
 
 
 def cmd_offline_sizing_train(args) -> int:
