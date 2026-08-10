@@ -17,6 +17,7 @@ from sigforge.layer1_data.models import MarketSnapshot
 class DecisionState(TypedDict, total=False):
     trace_id: str
     symbol: str
+    alpha_signals: list
     snapshot: MarketSnapshot
     forecast: Forecast | None
     research: Research | None

@@ -44,6 +44,7 @@ class TradeIntent(BaseModel):
     correlation_id: str | None = None
     prediction_ref: str | None = None
     signal_ref: str | None = None
+    alpha_ref: str | None = None
     confidence: float = Field(ge=0.0, le=1.0)
     entry: EntrySpec | None = None
     exit: ExitSpec
