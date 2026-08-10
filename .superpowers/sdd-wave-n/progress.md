@@ -1,0 +1,9 @@
+# SDD Progress Ledger — Wave N: Production Alpha Runtime Enablement (shadow)
+
+Plan: Wave N (Phase 0 audit) — P1 Production Alpha Provider → P2 Production
+Shadow Runtime → P3 Outcome Closure → P4 Learning Loop Driver → P5 Runtime
+Enablement Readiness. Shadow/advisory only; authority stays BLOCKED.
+Started: 2026-08-10
+
+- Task 1: Production Alpha Provider
+  (complete: 8 passed, regression 25 passed, review clean)
