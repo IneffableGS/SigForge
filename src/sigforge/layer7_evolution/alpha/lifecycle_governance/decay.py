@@ -55,6 +55,8 @@ def assess_alpha_decay(
     if recommend_suspend and health_state:
         reasons.append(f"health state {health_state}")
     recommend_retire = breach and trend == "rising"
+    if recommend_retire:
+        reasons.append("retire recommended (persistent rising decay)")
     return AlphaDecayAssessment(
         alpha_ref=alpha_ref,
         decay=decay,
