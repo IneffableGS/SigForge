@@ -695,6 +695,84 @@ def register_admin_parsers(parent, *, legacy: bool = False) -> None:
         alpha_readiness.add_argument("--policy-dry-run", action="store_true")
         alpha_readiness.add_argument("--json", action="store_true")
 
+    alpha_registry = _add(
+        "alpha-registry",
+        help=f"{prefix}Alpha lifecycle registry register/status (Wave H1)",
+    )
+    if alpha_registry is not None:
+        alpha_registry.add_argument(
+            "action", choices=["register", "status"]
+        )
+        alpha_registry.add_argument("--alpha-ref", required=True)
+        alpha_registry.add_argument("--hypothesis-id", default="")
+        alpha_registry.add_argument("--model-id", default="")
+        alpha_registry.add_argument("--source", default="")
+        alpha_registry.add_argument("--evidence", default=None)
+        alpha_registry.add_argument("--generation-run-id", default="")
+        alpha_registry.add_argument("--closure-receipt", default="")
+        alpha_registry.add_argument(
+            "--data-dir",
+            default="data/soak_testnet_v2",
+            help="profile data dir (default: soak ops profile)",
+        )
+        alpha_registry.add_argument("--json", action="store_true")
+
+    alpha_health = _add(
+        "alpha-health",
+        help=f"{prefix}Read-only alpha health score (Wave H2)",
+    )
+    if alpha_health is not None:
+        alpha_health.add_argument("--alpha-ref", required=True)
+        alpha_health.add_argument("--validation-json", default=None)
+        alpha_health.add_argument("--runtime-json", default=None)
+        alpha_health.add_argument("--decay", type=float, default=None)
+        alpha_health.add_argument("--data-dir", default="data/soak_testnet_v2")
+        alpha_health.add_argument("--json", action="store_true")
+
+    alpha_decay = _add(
+        "alpha-decay",
+        help=f"{prefix}Read-only alpha decay assessment (Wave H3)",
+    )
+    if alpha_decay is not None:
+        alpha_decay.add_argument(
+            "action", choices=["check"]
+        )
+        alpha_decay.add_argument("--alpha-ref", required=True)
+        alpha_decay.add_argument("--decay", type=float, default=None)
+        alpha_decay.add_argument("--threshold", type=float, default=0.5)
+        alpha_decay.add_argument(
+            "--trend", choices=["rising", "stable", "declining"], default=None
+        )
+        alpha_decay.add_argument(
+            "--health-state",
+            choices=["healthy", "marginal", "unhealthy", "not_scored"],
+            default=None,
+        )
+        alpha_decay.add_argument("--json", action="store_true")
+
+    alpha_lifecycle = _add(
+        "alpha-lifecycle",
+        help=f"{prefix}Alpha promotion governance (promote/suspend/retire/state; Wave H4)",
+    )
+    if alpha_lifecycle is not None:
+        alpha_lifecycle.add_argument(
+            "action", choices=["promote", "suspend", "retire", "state"]
+        )
+        alpha_lifecycle.add_argument("--alpha-ref", required=True)
+        alpha_lifecycle.add_argument("--to", default="")
+        alpha_lifecycle.add_argument("--reason", default="")
+        alpha_lifecycle.add_argument("--operator", default="ops")
+        alpha_lifecycle.add_argument("--human-approve", action="store_true")
+        alpha_lifecycle.add_argument("--health-json", default=None)
+        alpha_lifecycle.add_argument("--decay-json", default=None)
+        alpha_lifecycle.add_argument("--confirm", default="")
+        alpha_lifecycle.add_argument(
+            "--data-dir",
+            default="data/soak_testnet_v2",
+            help="profile data dir (default: soak ops profile)",
+        )
+        alpha_lifecycle.add_argument("--json", action="store_true")
+
     offline_sizing = _add(
         "offline-sizing-train",
         help=f"{prefix}Train offline size multiplier from fill-ingest ledger",
@@ -1081,6 +1159,14 @@ def dispatch_admin(args) -> int:
         return cmd_alpha_attribution(args)
     if cmd == "alpha-readiness":
         return cmd_alpha_readiness(args)
+    if cmd == "alpha-registry":
+        return cmd_alpha_registry(args)
+    if cmd == "alpha-health":
+        return cmd_alpha_health(args)
+    if cmd == "alpha-decay":
+        return cmd_alpha_decay(args)
+    if cmd == "alpha-lifecycle":
+        return cmd_alpha_lifecycle(args)
     if cmd == "offline-sizing-train":
         return cmd_offline_sizing_train(args)
     if cmd == "doctor":
@@ -3344,6 +3430,238 @@ def cmd_alpha_readiness(args) -> int:
         for reason in readiness.reasons:
             print(f"  - {reason}")
     return 0 if readiness.ready else 1
+
+
+def cmd_alpha_registry(args) -> int:
+    """Wave H1: alpha lifecycle registry register/status."""
+
+    import json
+
+    from pathlib import Path
+
+    from sigforge.layer7_evolution.alpha.lifecycle_governance.registry import (
+        AlphaLifecycleRegistry,
+    )
+
+    data_dir = Path(getattr(args, "data_dir", "data/soak_testnet_v2"))
+    db_path = data_dir / "model_governance" / "alpha_registry.db"
+    if args.action == "status":
+        if not db_path.exists():
+            payload = {
+                "alpha_ref": args.alpha_ref,
+                "available": False,
+                "state": "unknown",
+                "reasons": ["no alpha registry for profile"],
+            }
+            if getattr(args, "json", False):
+                print(json.dumps(payload, ensure_ascii=False, indent=2))
+            else:
+                print(f"alpha-registry status: no registry for {args.alpha_ref}")
+            return 0
+        status = AlphaLifecycleRegistry(db_path).status(args.alpha_ref)
+        if getattr(args, "json", False):
+            print(json.dumps(status, ensure_ascii=False, indent=2))
+        else:
+            print(
+                f"alpha-registry status: {args.alpha_ref} -> "
+                f"{status['state']} (available={status['available']})"
+            )
+        return 0
+    registry = AlphaLifecycleRegistry(db_path)
+    evidence = (
+        json.loads(args.evidence)
+        if getattr(args, "evidence", None)
+        else {}
+    )
+    try:
+        record = registry.register(
+            alpha_ref=args.alpha_ref,
+            hypothesis_id=getattr(args, "hypothesis_id", ""),
+            model_id=getattr(args, "model_id", ""),
+            source=getattr(args, "source", ""),
+            evidence_fingerprints=evidence,
+            generation_run_id=getattr(args, "generation_run_id", ""),
+            closure_receipt=getattr(args, "closure_receipt", ""),
+        )
+    except ValueError as exc:
+        print(f"alpha-registry register FAILED: {exc}")
+        return 1
+    if getattr(args, "json", False):
+        print(json.dumps(record.to_dict(), ensure_ascii=False, indent=2))
+    else:
+        print(
+            f"alpha-registry register: {record.alpha_ref} "
+            f"state={record.initial_state}"
+        )
+    return 0
+
+
+def cmd_alpha_health(args) -> int:
+    """Wave H2: read-only alpha health score."""
+
+    import json
+
+    from sigforge.layer7_evolution.alpha.lifecycle_governance.health import (
+        build_alpha_health,
+    )
+
+    validation = (
+        json.loads(args.validation_json)
+        if getattr(args, "validation_json", None)
+        else None
+    )
+    runtime = (
+        json.loads(args.runtime_json)
+        if getattr(args, "runtime_json", None)
+        else None
+    )
+    health = build_alpha_health(
+        alpha_ref=args.alpha_ref,
+        validation=validation,
+        runtime=runtime,
+        decay=getattr(args, "decay", None),
+    )
+    if getattr(args, "json", False):
+        print(json.dumps(health.to_dict(), ensure_ascii=False, indent=2))
+    else:
+        print(
+            f"alpha-health: {args.alpha_ref} state={health.state} "
+            f"score={health.score}"
+        )
+    return 0
+
+
+def cmd_alpha_decay(args) -> int:
+    """Wave H3: read-only alpha decay assessment."""
+
+    import json
+
+    from sigforge.layer7_evolution.alpha.lifecycle_governance.decay import (
+        assess_alpha_decay,
+    )
+
+    assessment = assess_alpha_decay(
+        alpha_ref=args.alpha_ref,
+        decay=getattr(args, "decay", None),
+        threshold=getattr(args, "threshold", 0.5),
+        trend=getattr(args, "trend", None),
+        health_state=getattr(args, "health_state", None),
+    )
+    if getattr(args, "json", False):
+        print(json.dumps(assessment.to_dict(), ensure_ascii=False, indent=2))
+    else:
+        print(
+            f"alpha-decay: {args.alpha_ref} breach={assessment.breach} "
+            f"suspend_recommended={assessment.recommend_suspend} "
+            f"retire_recommended={assessment.recommend_retire}"
+        )
+    return 0
+
+
+def cmd_alpha_lifecycle(args) -> int:
+    """Wave H4: alpha promotion governance (human CLI)."""
+
+    import json
+
+    from pathlib import Path
+
+    from sigforge.layer7_evolution.alpha.lifecycle_governance.registry import (
+        AlphaLifecycleRegistry,
+    )
+
+    data_dir = Path(getattr(args, "data_dir", "data/soak_testnet_v2"))
+    db_path = data_dir / "model_governance" / "alpha_registry.db"
+    if args.action == "state":
+        if not db_path.exists():
+            payload = {
+                "alpha_ref": args.alpha_ref,
+                "available": False,
+                "state": "unknown",
+                "reasons": ["no alpha registry for profile"],
+            }
+            if getattr(args, "json", False):
+                print(json.dumps(payload, ensure_ascii=False, indent=2))
+            else:
+                print(f"alpha-lifecycle state: no registry for {args.alpha_ref}")
+            return 0
+        status = AlphaLifecycleRegistry(db_path).status(args.alpha_ref)
+        if getattr(args, "json", False):
+            print(json.dumps(status, ensure_ascii=False, indent=2))
+        else:
+            print(
+                f"alpha-lifecycle state: {args.alpha_ref} -> "
+                f"{status['state']}"
+            )
+        return 0
+
+    registry = AlphaLifecycleRegistry(db_path)
+    from sigforge.layer7_evolution.alpha.lifecycle_governance.promotion import (
+        AlphaPromotionGovernance,
+    )
+
+    gov = AlphaPromotionGovernance(registry)
+    to_state = ""
+    if args.action == "promote":
+        to_state = getattr(args, "to", "")
+        if to_state not in ("shadow", "live"):
+            print("alpha-lifecycle promote requires --to shadow|live")
+            return 1
+    elif args.action == "suspend":
+        to_state = "suspended"
+    elif args.action == "retire":
+        to_state = "retired"
+        if getattr(args, "confirm", "") != "RETIRE_ALPHA":
+            print("alpha-lifecycle retire requires --confirm RETIRE_ALPHA")
+            return 1
+
+    health = None
+    if getattr(args, "health_json", None):
+        from sigforge.layer7_evolution.alpha.lifecycle_governance.health import (
+            build_alpha_health,
+        )
+
+        payload = json.loads(args.health_json)
+        health = build_alpha_health(
+            alpha_ref=args.alpha_ref,
+            validation=payload.get("validation"),
+            runtime=payload.get("runtime"),
+            decay=payload.get("decay"),
+        )
+    decay_assessment = None
+    if getattr(args, "decay_json", None):
+        from sigforge.layer7_evolution.alpha.lifecycle_governance.decay import (
+            assess_alpha_decay,
+        )
+
+        payload = json.loads(args.decay_json)
+        decay_assessment = assess_alpha_decay(
+            alpha_ref=args.alpha_ref,
+            decay=payload.get("decay"),
+            threshold=payload.get("threshold", 0.5),
+            trend=payload.get("trend"),
+            health_state=payload.get("health_state"),
+        )
+    try:
+        event = gov.transition(
+            args.alpha_ref,
+            to_state,
+            reason=getattr(args, "reason", ""),
+            operator=getattr(args, "operator", "ops"),
+            human_approved=bool(getattr(args, "human_approve", False)),
+            health=health,
+            decay_assessment=decay_assessment,
+        )
+    except ValueError as exc:
+        print(f"alpha-lifecycle {args.action} FAILED: {exc}")
+        return 1
+    if getattr(args, "json", False):
+        print(json.dumps(event.to_dict(), ensure_ascii=False, indent=2))
+    else:
+        print(
+            f"alpha-lifecycle {args.action}: {args.alpha_ref} "
+            f"{event.from_state} -> {event.to_state}"
+        )
+    return 0
 
 
 def cmd_offline_sizing_train(args) -> int:
