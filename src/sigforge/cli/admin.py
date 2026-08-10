@@ -709,6 +709,35 @@ def register_admin_parsers(parent, *, legacy: bool = False) -> None:
         )
         combination_readiness.add_argument("--json", action="store_true")
 
+    runtime_readiness = _add(
+        "alpha-runtime-readiness",
+        help=f"{prefix}Read-only shadow runtime enablement readiness gate (Wave N P5)",
+    )
+    if runtime_readiness is not None:
+        runtime_readiness.add_argument(
+            "--evidence-source",
+            choices=["none", "test_fixture", "real_validated"],
+            default="none",
+            help="Production outcome provenance (default none = current reality)",
+        )
+        runtime_readiness.add_argument(
+            "--production-outcomes",
+            type=int,
+            default=0,
+            help="Real production alpha outcomes count (default 0)",
+        )
+        runtime_readiness.add_argument(
+            "--approved",
+            action="store_true",
+            help="Human approval flag (default False)",
+        )
+        runtime_readiness.add_argument(
+            "--profile-enabled",
+            action="store_true",
+            help="Alpha runtime profile flag enabled (default False)",
+        )
+        runtime_readiness.add_argument("--json", action="store_true")
+
     multi_asset_signal = _add(
         "multi-asset-signal",
         help=f"{prefix}Multi-asset signal governance (Sprint 29)",
@@ -1287,6 +1316,8 @@ def dispatch_admin(args) -> int:
         return cmd_alpha_learning_triggers(args)
     if cmd == "alpha-combination-readiness":
         return cmd_alpha_combination_readiness(args)
+    if cmd == "alpha-runtime-readiness":
+        return cmd_alpha_runtime_readiness(args)
     if cmd == "multi-asset-signal":
         return cmd_multi_asset_signal(args)
     if cmd == "alpha-generation-closure":
@@ -3616,6 +3647,42 @@ def cmd_alpha_combination_readiness(args) -> int:
         for reason in report.reasons:
             print(f"  - {reason}")
     return 0 if report.production_enablement_ready else 1
+
+
+def cmd_alpha_runtime_readiness(args) -> int:
+    """Wave N P5: read-only shadow runtime enablement readiness (no enable)."""
+
+    import json
+
+    from sigforge.layer7_evolution.alpha.runtime_readiness import (
+        evaluate_runtime_enablement_readiness,
+    )
+
+    report = evaluate_runtime_enablement_readiness(
+        provider_ok=True,
+        shadow_runtime_ok=True,
+        outcome_closure_ok=True,
+        learning_driver_ok=True,
+        evidence_source=getattr(args, "evidence_source", "none"),
+        production_outcomes=int(
+            getattr(args, "production_outcomes", 0) or 0
+        ),
+        human_approved=bool(getattr(args, "approved", False)),
+        profile_enabled=bool(getattr(args, "profile_enabled", False)),
+    )
+    if getattr(args, "json", False):
+        print(json.dumps(report.to_dict(), ensure_ascii=False, indent=2))
+    else:
+        print(
+            f"alpha-runtime-readiness: technically={report.technically_ready} "
+            f"evidence={report.evidence_ready} "
+            f"operational={report.operationally_ready} "
+            f"shadow_enablement={report.shadow_runtime_enablement_ready} "
+            f"decision_authority={report.decision_authority_enabled}"
+        )
+        for reason in report.reasons:
+            print(f"  - {reason}")
+    return 0 if report.shadow_runtime_enablement_ready else 1
 
 
 def cmd_multi_asset_signal(args) -> int:

@@ -13,3 +13,6 @@ Started: 2026-08-10
   (complete: 4 passed, regression 53 passed, review clean)
 - Task 4: Learning Loop Driver (production)
   (complete: 5 passed, regression 53 passed, review clean)
+- Task 5: Runtime Enablement Readiness (final)
+  (complete: 12 passed, regression 206 passed, review clean; Wave N closed -
+  shadow enablement intentionally BLOCKED, decision authority BLOCKED)
