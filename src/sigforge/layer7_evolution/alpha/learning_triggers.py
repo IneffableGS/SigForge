@@ -10,6 +10,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
+from pathlib import Path
 from typing import Any
 
 from sigforge.layer7_evolution.alpha.learning_loop import (
@@ -184,4 +185,42 @@ def run_learning_loop_triggers(
         coverage_ratio=loop.coverage_ratio,
         no_data=loop.no_data,
         reasons=loop.reasons,
+    )
+
+
+def run_production_learning_closure(
+    *,
+    data_dir: str | Path,
+    kinds: tuple[str, ...] = ("live_alpha", "paper_alpha"),
+    max_interval_days: int = 30,
+    now: str | None = None,
+) -> Any:
+    """Wave N P3: production outcome closure over a profile data_dir.
+
+    Builds the profile EvaluationLedger / DecisionLedger / H1 registry and runs
+    the read-only attribution -> learning assessment loop. Never executes
+    lifecycle actions.
+    """
+    from pathlib import Path
+
+    from sigforge.layer7_evolution.alpha.lifecycle_governance.registry import (
+        AlphaLifecycleRegistry,
+    )
+    from sigforge.layer7_evolution.ledger import EvaluationLedger
+    from sigforge.persistence.decision_ledger import DecisionLedger
+
+    data_dir = Path(data_dir)
+    eval_ledger = EvaluationLedger(data_dir / "sigforge_evaluation.db")
+    dec_ledger = DecisionLedger(data_dir / "sigforge_decision_ledger.db")
+    registry_db = data_dir / "model_governance" / "alpha_registry.db"
+    registry = (
+        AlphaLifecycleRegistry(registry_db) if registry_db.exists() else None
+    )
+    return assess_learning_loop(
+        eval_ledger=eval_ledger,
+        dec_ledger=dec_ledger,
+        registry=registry,
+        kinds=kinds,
+        revalidation_window_days=max_interval_days,
+        now=now,
     )

@@ -9,3 +9,5 @@ Started: 2026-08-10
   (complete: 8 passed, regression 25 passed, review clean)
 - Task 2: Production Shadow Runtime
   (complete: 3 passed, regression 52 passed, review clean)
+- Task 3: Outcome Closure
+  (complete: 4 passed, regression 53 passed, review clean)
