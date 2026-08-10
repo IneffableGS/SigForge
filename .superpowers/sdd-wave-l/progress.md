@@ -9,3 +9,5 @@ Started: 2026-08-10
   (complete: 10 passed, regression 72 passed, review clean)
 - Task 2: Lifecycle Trigger Seam + Revalidation/Retrain Trigger
   (complete: 11 passed, regression 107 passed, review clean)
+- Task 3: Loop Driver Wiring + H4 Human Consumption Entry
+  (complete: 11 passed, regression 119 passed, review clean)

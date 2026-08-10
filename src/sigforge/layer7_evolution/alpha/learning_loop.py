@@ -37,6 +37,53 @@ def _is_stale(
         return True
 
 
+def _validation_by_hypothesis(eval_ledger: Any) -> dict[str, dict[str, Any]]:
+    """Measured alpha_validation payloads keyed by hypothesis_id (read-only)."""
+    out: dict[str, dict[str, Any]] = {}
+    try:
+        rows = eval_ledger.by_kind("alpha_validation")
+    except Exception:  # noqa: BLE001 - fail-closed
+        return out
+    for row in rows:
+        payload = row.get("payload") or {}
+        if payload.get("measurement_source") != "measured":
+            continue
+        hypothesis_id = payload.get("hypothesis_id")
+        if hypothesis_id:
+            out[hypothesis_id] = payload
+    return out
+
+
+def _validation_for(
+    registry: Any,
+    validation_by_hyp: dict[str, dict[str, Any]],
+    alpha_ref: str,
+) -> dict[str, Any] | None:
+    """Validation evidence for an alpha (via its H1 hypothesis binding)."""
+    try:
+        records = registry.history(alpha_ref)
+    except Exception:  # noqa: BLE001 - fail-closed
+        return None
+    if not records:
+        return None
+    payload = validation_by_hyp.get(records[-1].hypothesis_id)
+    if not payload:
+        return None
+    return {
+        key: payload[key]
+        for key in (
+            "ic_mean",
+            "ic_ir",
+            "stability",
+            "walk_forward_passed",
+            "decay",
+            "sample_n",
+            "timestamp",
+        )
+        if payload.get(key) is not None
+    }
+
+
 @dataclass(frozen=True)
 class LearningAssessment:
     """Advisory per-alpha learning signal (read-only, never executed)."""
@@ -196,10 +243,6 @@ def assess_learning_loop(
     """
     from sigforge.layer7_evolution.alpha.attribution import (
         build_alpha_attribution,
-    )
-    from sigforge.layer7_evolution.alpha.runtime_factory import (
-        _validation_by_hypothesis,
-        _validation_for,
     )
     from sigforge.layer7_evolution.alpha.trace import AlphaTraceResolver
 

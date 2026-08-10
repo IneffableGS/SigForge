@@ -663,6 +663,14 @@ def register_admin_parsers(parent, *, legacy: bool = False) -> None:
     )
     if learning_triggers is not None:
         learning_triggers.add_argument(
+            "action",
+            nargs="?",
+            choices=["run", "status"],
+            default="run",
+            help="run = operator on-demand driver call; status = read advisory "
+            "trigger records (HUMAN ACTION REQUIRED)",
+        )
+        learning_triggers.add_argument(
             "--data-dir",
             default="data/soak_testnet_v2",
             help="profile data dir (default: soak ops profile)",
@@ -3433,14 +3441,16 @@ def cmd_alpha_authority_readiness(args) -> int:
 
 
 def cmd_alpha_learning_triggers(args) -> int:
-    """Wave L Phase 2: advisory learning-loop lifecycle/revalidation triggers."""
+    """Wave L Phase 3: advisory learning-loop driver + H4 status view."""
 
     import json
 
     from pathlib import Path
 
-    from sigforge.layer7_evolution.alpha.learning_triggers import (
-        run_learning_loop_triggers,
+    from sigforge.layer7_evolution.alpha.learning_driver import (
+        LearningLoopDriverConfig,
+        h4_action_hint,
+        run_learning_loop_driver,
     )
     from sigforge.layer7_evolution.ledger import EvaluationLedger
     from sigforge.persistence.decision_ledger import DecisionLedger
@@ -3456,12 +3466,73 @@ def cmd_alpha_learning_triggers(args) -> int:
         )
 
         registry = AlphaLifecycleRegistry(registry_db)
-    report = run_learning_loop_triggers(
+
+    action = getattr(args, "action", "run")
+    if action == "status":
+        records: list[dict] = []
+        for row in eval_ledger.by_kind("alpha_learning_trigger"):
+            payload = dict(row.get("payload") or {})
+            kind = str(payload.get("kind", ""))
+            alpha_ref = str(payload.get("alpha_ref", ""))
+            advisory = bool(payload.get("advisory_only", True))
+            marker = (
+                "HUMAN ACTION REQUIRED"
+                if advisory
+                else "informational"
+            )
+            records.append(
+                {
+                    "id": row.get("id"),
+                    "created_at": row.get("created_at"),
+                    "kind": kind,
+                    "alpha_ref": alpha_ref,
+                    "advisory_only": advisory,
+                    "marker": marker,
+                    "hint": h4_action_hint(kind, alpha_ref=alpha_ref or "<alpha_ref>"),
+                }
+            )
+        payload_out = {
+            "human_action_required": True,
+            "count": len(records),
+            "records": records,
+        }
+        if getattr(args, "json", False):
+            print(json.dumps(payload_out, ensure_ascii=False, indent=2))
+        else:
+            print(
+                f"alpha-learning-triggers status: {len(records)} advisory "
+                f"record(s) - HUMAN ACTION REQUIRED"
+            )
+            for record in records:
+                print(
+                    f"  - [{record['marker']}] {record['alpha_ref']}: "
+                    f"{record['kind']} -> {record['hint']}"
+                )
+        return 0
+
+    # run: operator-invoked on-demand driver call (force; advisory-only).
+    result = run_learning_loop_driver(
         eval_ledger=eval_ledger,
         dec_ledger=dec_ledger,
         registry=registry,
-        operator=getattr(args, "operator", "ops"),
+        config=LearningLoopDriverConfig(
+            operator=getattr(args, "operator", "ops"),
+        ),
+        force=True,
     )
+    if result.skipped:
+        payload = {
+            "skipped": True,
+            "reason": result.reason,
+            "triggers": [],
+            "no_data": False,
+        }
+        if getattr(args, "json", False):
+            print(json.dumps(payload, ensure_ascii=False, indent=2))
+        else:
+            print(f"alpha-learning-triggers run: SKIPPED - {result.reason}")
+        return 0
+    report = result.report
     if getattr(args, "json", False):
         print(json.dumps(report.to_dict(), ensure_ascii=False, indent=2))
     else:
