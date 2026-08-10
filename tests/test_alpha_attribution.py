@@ -65,3 +65,37 @@ def test_skips_non_numeric_pnl() -> None:
     ob1 = report.per_alpha["ob_1"]
     assert ob1.trades == 1
     assert ob1.total_pnl_pct == 0.01
+
+
+def test_resolver_closes_trace_to_alpha_ref() -> None:
+    records = [
+        {
+            "trace_id": "t1",
+            "payload": {"pnl_pct": 0.02, "correlation_id": "t1"},
+        },
+        {
+            "trace_id": "t2",
+            "payload": {"pnl_pct": 0.01},  # no correlation_id -> unresolved
+        },
+    ]
+    report = build_alpha_attribution(
+        records,
+        alpha_refs={"ob_1"},
+        alpha_ref_resolver=lambda cid: "ob_1" if cid == "t1" else None,
+    )
+    assert report.per_alpha["ob_1"].trades == 1
+    assert report.unmatched_trades == 1
+    assert report.resolved_count == 1
+    assert report.coverage_ratio == round(1 / 2, 4)
+
+
+def test_resolver_error_fails_closed_to_unmatched() -> None:
+    records = [{"trace_id": "t1", "payload": {"pnl_pct": 0.01}}]
+    report = build_alpha_attribution(
+        records,
+        alpha_refs={"ob_1"},
+        alpha_ref_resolver=lambda cid: (_ for _ in ()).throw(RuntimeError("ledger down")),
+    )
+    assert report.per_alpha == {}
+    assert report.unmatched_trades == 1
+    assert report.coverage_ratio == 0.0
