@@ -10,6 +10,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import datetime
+from pathlib import Path
 from typing import Any
 
 from sigforge.layer7_evolution.alpha.learning_triggers import (
@@ -134,3 +135,68 @@ def run_learning_loop_driver(
         now=now,
     )
     return DriverRunResult(skipped=False, reason="", report=report)
+
+
+def run_production_learning_driver(
+    *,
+    data_dir: str | Path,
+    config: LearningLoopDriverConfig | None = None,
+    force: bool = False,
+    now: str | None = None,
+) -> DriverRunResult:
+    """Wave N P4: production driver over a profile data_dir (reuse Wave L)."""
+    from sigforge.layer7_evolution.alpha.lifecycle_governance.registry import (
+        AlphaLifecycleRegistry,
+    )
+    from sigforge.layer7_evolution.ledger import EvaluationLedger
+    from sigforge.persistence.decision_ledger import DecisionLedger
+
+    data_dir = Path(data_dir)
+    eval_ledger = EvaluationLedger(data_dir / "sigforge_evaluation.db")
+    dec_ledger = DecisionLedger(data_dir / "sigforge_decision_ledger.db")
+    registry_db = data_dir / "model_governance" / "alpha_registry.db"
+    registry = (
+        AlphaLifecycleRegistry(registry_db) if registry_db.exists() else None
+    )
+    return run_learning_loop_driver(
+        eval_ledger=eval_ledger,
+        dec_ledger=dec_ledger,
+        registry=registry,
+        config=config,
+        force=force,
+        now=now,
+    )
+
+
+def list_h4_action_items(
+    *,
+    data_dir: str | Path,
+) -> tuple[dict[str, Any], ...]:
+    """Wave N P4: read-only H4 action items from advisory trigger records."""
+    from sigforge.layer7_evolution.ledger import EvaluationLedger
+
+    data_dir = Path(data_dir)
+    eval_ledger = EvaluationLedger(data_dir / "sigforge_evaluation.db")
+    items: list[dict[str, Any]] = []
+    try:
+        rows = eval_ledger.by_kind("alpha_learning_trigger")
+    except Exception:  # noqa: BLE001 - fail-closed
+        return ()
+    for row in rows:
+        payload = row.get("payload") or {}
+        kind = str(payload.get("kind", ""))
+        alpha_ref = str(payload.get("alpha_ref", ""))
+        advisory = bool(payload.get("advisory_only", True))
+        items.append(
+            {
+                "alpha_ref": alpha_ref,
+                "kind": kind,
+                "created_at": row.get("created_at"),
+                "advisory_only": advisory,
+                "marker": (
+                    HUMAN_ACTION_REQUIRED_MARKER if advisory else "informational"
+                ),
+                "hint": h4_action_hint(kind, alpha_ref=alpha_ref or "<alpha_ref>"),
+            }
+        )
+    return tuple(items)
