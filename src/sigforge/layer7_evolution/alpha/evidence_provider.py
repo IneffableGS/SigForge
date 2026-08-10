@@ -56,7 +56,14 @@ class AlphaEvidenceProvider:
         self._decay_provider = decay_provider
         self._as_of_provider = as_of_provider
 
-    def resolve(self, alpha_ref: str) -> AlphaEvidenceBundle:
+    def resolve(
+        self,
+        alpha_ref: str,
+        *,
+        window_days: int = 0,
+        min_coverage: float = 0.0,
+        now: str | None = None,
+    ) -> AlphaEvidenceBundle:
         records = self._registry.history(alpha_ref)
         if not records:
             return AlphaEvidenceBundle(
@@ -91,6 +98,29 @@ class AlphaEvidenceProvider:
             if isinstance(runtime, dict) and runtime.get("coverage_ratio") is not None
             else None
         )
+        if (
+            isinstance(runtime, dict)
+            and coverage_ratio is not None
+            and coverage_ratio < min_coverage
+        ):
+            reasons.append(f"coverage below threshold: {coverage_ratio} < {min_coverage}")
+            runtime = None
+            if "runtime" in sources:
+                sources.remove("runtime")
+        stale = False
+        if as_of and window_days > 0:
+            try:
+                from datetime import datetime, timezone
+
+                as_of_dt = datetime.fromisoformat(as_of)
+                now_dt = datetime.fromisoformat(now) if now else datetime.now(timezone.utc)
+                if (now_dt - as_of_dt).days > window_days:
+                    stale = True
+                    reasons.append(
+                        f"evidence stale: as_of {as_of} older than {window_days} days"
+                    )
+            except Exception:  # noqa: BLE001 - unparseable as_of is not stale
+                pass
         return AlphaEvidenceBundle(
             alpha_ref=alpha_ref,
             validation=dict(validation) if validation else None,
@@ -100,5 +130,6 @@ class AlphaEvidenceProvider:
             as_of=as_of,
             sources=tuple(sources),
             no_data=not sources,
+            stale=stale,
             reasons=tuple(reasons),
         )
