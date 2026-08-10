@@ -695,6 +695,28 @@ def register_admin_parsers(parent, *, legacy: bool = False) -> None:
         alpha_readiness.add_argument("--policy-dry-run", action="store_true")
         alpha_readiness.add_argument("--json", action="store_true")
 
+    alpha_registry = _add(
+        "alpha-registry",
+        help=f"{prefix}Alpha lifecycle registry register/status (Wave H1)",
+    )
+    if alpha_registry is not None:
+        alpha_registry.add_argument(
+            "action", choices=["register", "status"]
+        )
+        alpha_registry.add_argument("--alpha-ref", required=True)
+        alpha_registry.add_argument("--hypothesis-id", default="")
+        alpha_registry.add_argument("--model-id", default="")
+        alpha_registry.add_argument("--source", default="")
+        alpha_registry.add_argument("--evidence", default=None)
+        alpha_registry.add_argument("--generation-run-id", default="")
+        alpha_registry.add_argument("--closure-receipt", default="")
+        alpha_registry.add_argument(
+            "--data-dir",
+            default="data/soak_testnet_v2",
+            help="profile data dir (default: soak ops profile)",
+        )
+        alpha_registry.add_argument("--json", action="store_true")
+
     offline_sizing = _add(
         "offline-sizing-train",
         help=f"{prefix}Train offline size multiplier from fill-ingest ledger",
@@ -1081,6 +1103,8 @@ def dispatch_admin(args) -> int:
         return cmd_alpha_attribution(args)
     if cmd == "alpha-readiness":
         return cmd_alpha_readiness(args)
+    if cmd == "alpha-registry":
+        return cmd_alpha_registry(args)
     if cmd == "offline-sizing-train":
         return cmd_offline_sizing_train(args)
     if cmd == "doctor":
@@ -3344,6 +3368,70 @@ def cmd_alpha_readiness(args) -> int:
         for reason in readiness.reasons:
             print(f"  - {reason}")
     return 0 if readiness.ready else 1
+
+
+def cmd_alpha_registry(args) -> int:
+    """Wave H1: alpha lifecycle registry register/status."""
+
+    import json
+
+    from pathlib import Path
+
+    from sigforge.layer7_evolution.alpha.lifecycle_governance.registry import (
+        AlphaLifecycleRegistry,
+    )
+
+    data_dir = Path(getattr(args, "data_dir", "data/soak_testnet_v2"))
+    db_path = data_dir / "model_governance" / "alpha_registry.db"
+    if args.action == "status":
+        if not db_path.exists():
+            payload = {
+                "alpha_ref": args.alpha_ref,
+                "available": False,
+                "state": "unknown",
+                "reasons": ["no alpha registry for profile"],
+            }
+            if getattr(args, "json", False):
+                print(json.dumps(payload, ensure_ascii=False, indent=2))
+            else:
+                print(f"alpha-registry status: no registry for {args.alpha_ref}")
+            return 0
+        status = AlphaLifecycleRegistry(db_path).status(args.alpha_ref)
+        if getattr(args, "json", False):
+            print(json.dumps(status, ensure_ascii=False, indent=2))
+        else:
+            print(
+                f"alpha-registry status: {args.alpha_ref} -> "
+                f"{status['state']} (available={status['available']})"
+            )
+        return 0
+    registry = AlphaLifecycleRegistry(db_path)
+    evidence = (
+        json.loads(args.evidence)
+        if getattr(args, "evidence", None)
+        else {}
+    )
+    try:
+        record = registry.register(
+            alpha_ref=args.alpha_ref,
+            hypothesis_id=getattr(args, "hypothesis_id", ""),
+            model_id=getattr(args, "model_id", ""),
+            source=getattr(args, "source", ""),
+            evidence_fingerprints=evidence,
+            generation_run_id=getattr(args, "generation_run_id", ""),
+            closure_receipt=getattr(args, "closure_receipt", ""),
+        )
+    except ValueError as exc:
+        print(f"alpha-registry register FAILED: {exc}")
+        return 1
+    if getattr(args, "json", False):
+        print(json.dumps(record.to_dict(), ensure_ascii=False, indent=2))
+    else:
+        print(
+            f"alpha-registry register: {record.alpha_ref} "
+            f"state={record.initial_state}"
+        )
+    return 0
 
 
 def cmd_offline_sizing_train(args) -> int:
