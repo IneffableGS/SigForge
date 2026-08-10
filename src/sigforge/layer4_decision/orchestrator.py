@@ -248,6 +248,7 @@ class DecisionOrchestrator:
         publish_intent: bool = True,
         debate_llm_enabled: bool | None = None,
         alpha_signals: list | None = None,
+        alpha_resolver: Any | None = None,
     ) -> tuple[DecisionState, TradeIntent | None]:
         if not self._runtime_enabled():
             return await self._analyze_impl(
@@ -263,6 +264,7 @@ class DecisionOrchestrator:
                 publish_intent=publish_intent,
                 debate_llm_enabled=debate_llm_enabled,
                 alpha_signals=alpha_signals,
+                alpha_resolver=alpha_resolver,
             )
 
         from sigforge.layer4_decision.runtime.agent_sm import SessionStatus
@@ -283,6 +285,7 @@ class DecisionOrchestrator:
                 publish_intent=publish_intent,
                 debate_llm_enabled=debate_llm_enabled,
                 alpha_signals=alpha_signals,
+                alpha_resolver=alpha_resolver,
             )
 
         result = await self._get_runtime().run_session(
@@ -315,6 +318,7 @@ class DecisionOrchestrator:
         publish_intent: bool = True,
         debate_llm_enabled: bool | None = None,
         alpha_signals: list | None = None,
+        alpha_resolver: Any | None = None,
     ) -> tuple[DecisionState, TradeIntent | None]:
         """Legacy L4 pipeline implementation (input source for Runtime; C-M5-20)."""
         from sigforge.core.observability.analysis_trace.context import get_recorder
@@ -804,6 +808,13 @@ class DecisionOrchestrator:
                 )
 
                 attach_alpha_shadow(state, alpha_signals)
+            elif alpha_resolver is not None:
+                from sigforge.layer7_evolution.alpha.lifecycle_governance.runtime_resolver import (
+                    attach_resolved_alpha,
+                )
+
+                resolved = alpha_resolver(symbol, regime)
+                attach_resolved_alpha(state, resolved)
             return state, intent
         except Exception:
             status = "error"

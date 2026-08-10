@@ -773,6 +773,27 @@ def register_admin_parsers(parent, *, legacy: bool = False) -> None:
         )
         alpha_lifecycle.add_argument("--json", action="store_true")
 
+    alpha_runtime_resolve = _add(
+        "alpha-runtime-resolve",
+        help=f"{prefix}Read-only alpha runtime resolver (Wave I P3)",
+    )
+    if alpha_runtime_resolve is not None:
+        alpha_runtime_resolve.add_argument("--candidate-refs", required=True)
+        alpha_runtime_resolve.add_argument(
+            "--mode", choices=["live", "shadow"], default="live"
+        )
+        alpha_runtime_resolve.add_argument("--symbol", default="BTC/USDT")
+        alpha_runtime_resolve.add_argument("--regime", default="")
+        alpha_runtime_resolve.add_argument("--signals-json", required=True)
+        alpha_runtime_resolve.add_argument("--health-json", default=None)
+        alpha_runtime_resolve.add_argument("--decay-json", default=None)
+        alpha_runtime_resolve.add_argument(
+            "--data-dir",
+            default="data/soak_testnet_v2",
+            help="profile data dir (default: soak ops profile)",
+        )
+        alpha_runtime_resolve.add_argument("--json", action="store_true")
+
     offline_sizing = _add(
         "offline-sizing-train",
         help=f"{prefix}Train offline size multiplier from fill-ingest ledger",
@@ -1167,6 +1188,8 @@ def dispatch_admin(args) -> int:
         return cmd_alpha_decay(args)
     if cmd == "alpha-lifecycle":
         return cmd_alpha_lifecycle(args)
+    if cmd == "alpha-runtime-resolve":
+        return cmd_alpha_runtime_resolve(args)
     if cmd == "offline-sizing-train":
         return cmd_offline_sizing_train(args)
     if cmd == "doctor":
@@ -3660,6 +3683,115 @@ def cmd_alpha_lifecycle(args) -> int:
         print(
             f"alpha-lifecycle {args.action}: {args.alpha_ref} "
             f"{event.from_state} -> {event.to_state}"
+        )
+    return 0
+
+
+def cmd_alpha_runtime_resolve(args) -> int:
+    """Wave I P3: read-only alpha runtime resolver.
+
+    Signals are supplied by the production chain via --signals-json; the
+    resolver only filters candidates by governance eligibility. Never invents
+    signals.
+    """
+
+    import json
+
+    from pathlib import Path
+
+    from sigforge.layer7_evolution.alpha.lifecycle_governance.decay import (
+        assess_alpha_decay,
+    )
+    from sigforge.layer7_evolution.alpha.lifecycle_governance.health import (
+        build_alpha_health,
+    )
+    from sigforge.layer7_evolution.alpha.lifecycle_governance.registry import (
+        AlphaLifecycleRegistry,
+    )
+    from sigforge.layer7_evolution.alpha.lifecycle_governance.runtime_resolver import (
+        AlphaRuntimeResolver,
+    )
+    from sigforge.layer7_evolution.alpha.runtime_bridge import AlphaSignalInput
+
+    data_dir = Path(getattr(args, "data_dir", "data/soak_testnet_v2"))
+    db_path = data_dir / "model_governance" / "alpha_registry.db"
+    candidate_refs = [
+        r.strip()
+        for r in str(getattr(args, "candidate_refs", "")).split(",")
+        if r.strip()
+    ]
+    signals = json.loads(args.signals_json)
+    health_map = (
+        json.loads(args.health_json) if getattr(args, "health_json", None) else {}
+    )
+    decay_map = (
+        json.loads(args.decay_json) if getattr(args, "decay_json", None) else {}
+    )
+    if not db_path.exists():
+        payload = {
+            "symbol": args.symbol,
+            "regime": getattr(args, "regime", ""),
+            "mode": getattr(args, "mode", "live"),
+            "eligible": [],
+            "rejected": [
+                {"alpha_ref": ref, "reasons": ["no alpha registry for profile"]}
+                for ref in candidate_refs
+            ],
+        }
+        if getattr(args, "json", False):
+            print(json.dumps(payload, ensure_ascii=False, indent=2))
+        else:
+            print("alpha-runtime-resolve: no registry (fail-closed)")
+        return 1
+    registry = AlphaLifecycleRegistry(db_path)
+
+    def signal_provider(alpha_ref: str):
+        payload = signals.get(alpha_ref)
+        if not payload:
+            return None
+        return AlphaSignalInput(**payload)
+
+    def health_provider(alpha_ref: str):
+        payload = health_map.get(alpha_ref)
+        if not payload:
+            return None
+        return build_alpha_health(
+            alpha_ref=alpha_ref,
+            validation=payload.get("validation"),
+            runtime=payload.get("runtime"),
+            decay=payload.get("decay"),
+        )
+
+    def decay_provider(alpha_ref: str):
+        payload = decay_map.get(alpha_ref)
+        if not payload:
+            return None
+        return assess_alpha_decay(
+            alpha_ref=alpha_ref,
+            decay=payload.get("decay"),
+            threshold=payload.get("threshold", 0.5),
+            trend=payload.get("trend"),
+            health_state=payload.get("health_state"),
+        )
+
+    resolver = AlphaRuntimeResolver(
+        registry=registry,
+        health_provider=health_provider,
+        decay_provider=decay_provider,
+        signal_provider=signal_provider,
+    )
+    resolved = resolver.resolve(
+        candidate_refs,
+        symbol=getattr(args, "symbol", "BTC/USDT"),
+        regime=getattr(args, "regime", ""),
+        mode=getattr(args, "mode", "live"),
+    )
+    if getattr(args, "json", False):
+        print(json.dumps(resolved.to_dict(), ensure_ascii=False, indent=2))
+    else:
+        print(
+            f"alpha-runtime-resolve: {len(resolved.eligible)} eligible / "
+            f"{len(resolved.rejected)} rejected"
         )
     return 0
 
