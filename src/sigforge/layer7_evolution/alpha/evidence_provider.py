@@ -133,3 +133,96 @@ class AlphaEvidenceProvider:
             stale=stale,
             reasons=tuple(reasons),
         )
+
+
+def build_evidence_provider(
+    data_dir: str | Path,
+    *,
+    registry: Any,
+) -> AlphaEvidenceProvider:
+    """Wire an AlphaEvidenceProvider to real profile ledgers (read-only).
+
+    validation: EvaluationLedger alpha_validation (measured) by hypothesis_id;
+    runtime: G4 attribution via evaluation + decision ledgers; decay/as_of from
+    the latest validation payload.
+    """
+    from pathlib import Path
+
+    from sigforge.layer7_evolution.alpha.attribution import build_alpha_attribution
+    from sigforge.layer7_evolution.alpha.trace import AlphaTraceResolver
+    from sigforge.layer7_evolution.ledger import EvaluationLedger
+    from sigforge.persistence.decision_ledger import DecisionLedger
+
+    data_dir = Path(data_dir)
+    eval_ledger = EvaluationLedger(data_dir / "sigforge_evaluation.db")
+    dec_ledger = DecisionLedger(data_dir / "sigforge_decision_ledger.db")
+
+    validation_by_hyp: dict[str, dict] = {}
+    for row in eval_ledger.by_kind("alpha_validation"):
+        payload = row.get("payload") or {}
+        if payload.get("measurement_source") == "measured":
+            hypothesis_id = payload.get("hypothesis_id")
+            if hypothesis_id:
+                validation_by_hyp[hypothesis_id] = payload
+
+    def validation_provider(alpha_ref: str):
+        records = registry.history(alpha_ref)
+        if not records:
+            return None
+        payload = validation_by_hyp.get(records[-1].hypothesis_id)
+        if not payload:
+            return None
+        return {
+            key: payload[key]
+            for key in (
+                "ic_mean",
+                "ic_ir",
+                "stability",
+                "walk_forward_passed",
+                "decay",
+            )
+            if payload.get(key) is not None
+        }
+
+    def runtime_provider(alpha_ref: str):
+        records: list[dict] = []
+        for kind in ("live_alpha", "paper_alpha"):
+            records.extend(eval_ledger.by_kind(kind))
+        resolver = AlphaTraceResolver(
+            events_provider=lambda cid: dec_ledger.get_chain(cid)
+        )
+        report = build_alpha_attribution(
+            records,
+            alpha_refs=None,
+            alpha_ref_resolver=resolver.resolve,
+        )
+        attr = report.per_alpha.get(alpha_ref)
+        if attr is None:
+            return None
+        return {
+            "win_rate": attr.win_rate,
+            "avg_pnl": attr.avg_pnl_pct,
+            "coverage_ratio": report.coverage_ratio,
+        }
+
+    def decay_provider(alpha_ref: str):
+        records = registry.history(alpha_ref)
+        if not records:
+            return None
+        payload = validation_by_hyp.get(records[-1].hypothesis_id)
+        return payload.get("decay") if payload else None
+
+    def as_of_provider(alpha_ref: str):
+        records = registry.history(alpha_ref)
+        if not records:
+            return None
+        payload = validation_by_hyp.get(records[-1].hypothesis_id)
+        return payload.get("timestamp") if payload else None
+
+    return AlphaEvidenceProvider(
+        registry=registry,
+        validation_provider=validation_provider,
+        runtime_provider=runtime_provider,
+        decay_provider=decay_provider,
+        as_of_provider=as_of_provider,
+    )
