@@ -516,6 +516,28 @@ def register_admin_parsers(parent, *, legacy: bool = False) -> None:
         )
         regime_status.add_argument("--json", action="store_true")
 
+    alpha_closure = _add(
+        "alpha-closure",
+        help=f"{prefix}Alpha research lifecycle closure (Sprint 25)",
+    )
+    if alpha_closure is not None:
+        alpha_closure.add_argument(
+            "action", choices=["register", "status"]
+        )
+        alpha_closure.add_argument("--hypothesis-id", required=True)
+        alpha_closure.add_argument("--model-id", default="")
+        alpha_closure.add_argument("--validation-envelopes", default=None)
+        alpha_closure.add_argument("--promotion-stage", default="")
+        alpha_closure.add_argument("--promotion-receipt", default="")
+        alpha_closure.add_argument("--research-evidence-fp", default="")
+        alpha_closure.add_argument("--operator", default="ops")
+        alpha_closure.add_argument(
+            "--data-dir",
+            default="data/soak_testnet_v2",
+            help="profile data dir (default: soak ops profile)",
+        )
+        alpha_closure.add_argument("--json", action="store_true")
+
     offline_sizing = _add(
         "offline-sizing-train",
         help=f"{prefix}Train offline size multiplier from fill-ingest ledger",
@@ -884,6 +906,8 @@ def dispatch_admin(args) -> int:
         return cmd_regime_evidence(args)
     if cmd == "regime-status":
         return cmd_regime_status(args)
+    if cmd == "alpha-closure":
+        return cmd_alpha_closure(args)
     if cmd == "offline-sizing-train":
         return cmd_offline_sizing_train(args)
     if cmd == "doctor":
@@ -2569,6 +2593,84 @@ def cmd_regime_status(args) -> int:
         print(json.dumps(status.to_dict(), ensure_ascii=False, indent=2))
     else:
         print(f"regime-status: latest_available={status.latest_available}")
+    return 0
+
+
+def cmd_alpha_closure(args) -> int:
+    """Sprint 25: alpha research lifecycle closure register/status."""
+
+    import json
+
+    from pathlib import Path
+
+    from sigforge.layer7_evolution.alpha.closure import (
+        AlphaClosureRegistry,
+        build_alpha_closure,
+        build_alpha_closure_status,
+    )
+    from sigforge.layer7_evolution.alpha.model_hypothesis import (
+        ModelHypothesisLinkRegistry,
+    )
+
+    data_dir = Path(getattr(args, "data_dir", "data/soak_testnet_v2"))
+    db_path = data_dir / "model_governance" / "alpha_closure.db"
+    if args.action == "status":
+        if not db_path.exists():
+            payload = {
+                "hypothesis_id": args.hypothesis_id,
+                "count": 0,
+                "latest": None,
+                "reasons": ["no alpha closure registry for profile"],
+            }
+            if getattr(args, "json", False):
+                print(json.dumps(payload, ensure_ascii=False, indent=2))
+            else:
+                print(
+                    f"alpha-closure status: no registry for {args.hypothesis_id}"
+                )
+            return 0
+        status = build_alpha_closure_status(
+            AlphaClosureRegistry(db_path), args.hypothesis_id
+        )
+        if getattr(args, "json", False):
+            print(json.dumps(status.to_dict(), ensure_ascii=False, indent=2))
+        else:
+            print(
+                f"alpha-closure status: {args.hypothesis_id} "
+                f"({status.count} closure(s))"
+            )
+        return 0
+    registry = AlphaClosureRegistry(db_path)
+    link_registry = ModelHypothesisLinkRegistry(
+        data_dir / "model_governance" / "model_hypothesis_links.db"
+    )
+    closure = build_alpha_closure(
+        hypothesis_id=args.hypothesis_id,
+        model_id=getattr(args, "model_id", ""),
+        validation_envelopes=(
+            json.loads(args.validation_envelopes)
+            if getattr(args, "validation_envelopes", None)
+            else {}
+        ),
+        promotion_stage=getattr(args, "promotion_stage", ""),
+        promotion_receipt=getattr(args, "promotion_receipt", ""),
+        research_evidence_fp=getattr(args, "research_evidence_fp", ""),
+        registered_by=getattr(args, "operator", "ops"),
+    )
+    try:
+        recorded = registry.record_closure(
+            closure=closure, link_registry=link_registry
+        )
+    except ValueError as exc:
+        print(f"alpha-closure register FAILED: {exc}")
+        return 1
+    if getattr(args, "json", False):
+        print(json.dumps(recorded.to_dict(), ensure_ascii=False, indent=2))
+    else:
+        print(
+            f"alpha-closure register: {recorded.hypothesis_id} "
+            f"closure={recorded.closure_id}"
+        )
     return 0
 
 
