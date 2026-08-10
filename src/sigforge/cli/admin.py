@@ -538,6 +538,32 @@ def register_admin_parsers(parent, *, legacy: bool = False) -> None:
         )
         alpha_closure.add_argument("--json", action="store_true")
 
+    alpha_generation = _add(
+        "alpha-generation",
+        help=f"{prefix}Alpha signal generation governance ledger (Sprint 26)",
+    )
+    if alpha_generation is not None:
+        alpha_generation.add_argument(
+            "action", choices=["run", "status"]
+        )
+        alpha_generation.add_argument("--generator", default="")
+        alpha_generation.add_argument("--config-fingerprint", default="")
+        alpha_generation.add_argument("--symbol", default="")
+        alpha_generation.add_argument("--horizon", type=int, default=0)
+        alpha_generation.add_argument("--factor-ids", default="")
+        alpha_generation.add_argument("--signal-count", type=int, default=0)
+        alpha_generation.add_argument("--drafts-json", default=None)
+        alpha_generation.add_argument("--bars", type=int, default=0)
+        alpha_generation.add_argument("--first-ts", default="")
+        alpha_generation.add_argument("--last-ts", default="")
+        alpha_generation.add_argument("--operator", default="ops")
+        alpha_generation.add_argument(
+            "--data-dir",
+            default="data/soak_testnet_v2",
+            help="profile data dir (default: soak ops profile)",
+        )
+        alpha_generation.add_argument("--json", action="store_true")
+
     offline_sizing = _add(
         "offline-sizing-train",
         help=f"{prefix}Train offline size multiplier from fill-ingest ledger",
@@ -908,6 +934,8 @@ def dispatch_admin(args) -> int:
         return cmd_regime_status(args)
     if cmd == "alpha-closure":
         return cmd_alpha_closure(args)
+    if cmd == "alpha-generation":
+        return cmd_alpha_generation(args)
     if cmd == "offline-sizing-train":
         return cmd_offline_sizing_train(args)
     if cmd == "doctor":
@@ -2670,6 +2698,82 @@ def cmd_alpha_closure(args) -> int:
         print(
             f"alpha-closure register: {recorded.hypothesis_id} "
             f"closure={recorded.closure_id}"
+        )
+    return 0
+
+
+def cmd_alpha_generation(args) -> int:
+    """Sprint 26: alpha signal generation governance run/status."""
+
+    import json
+
+    from pathlib import Path
+
+    from sigforge.layer7_evolution.alpha.generation import (
+        AlphaGenerationRegistry,
+        build_alpha_generation_run,
+        build_alpha_generation_status,
+    )
+
+    data_dir = Path(getattr(args, "data_dir", "data/soak_testnet_v2"))
+    db_path = data_dir / "model_governance" / "alpha_generation.db"
+    if args.action == "status":
+        if not db_path.exists():
+            payload = {
+                "available": False,
+                "count": 0,
+                "latest": None,
+                "reasons": ["no alpha generation registry for profile"],
+            }
+            if getattr(args, "json", False):
+                print(json.dumps(payload, ensure_ascii=False, indent=2))
+            else:
+                print("alpha-generation status: no registry (read-only)")
+            return 0
+        status = build_alpha_generation_status(AlphaGenerationRegistry(db_path))
+        if getattr(args, "json", False):
+            print(json.dumps(status.to_dict(), ensure_ascii=False, indent=2))
+        else:
+            print(f"alpha-generation status: {status.count} run(s)")
+        return 0
+    registry = AlphaGenerationRegistry(db_path)
+    factor_ids = [
+        f.strip()
+        for f in str(getattr(args, "factor_ids", "")).split(",")
+        if f.strip()
+    ]
+    drafts = (
+        json.loads(args.drafts_json)
+        if getattr(args, "drafts_json", None)
+        else []
+    )
+    provenance = {
+        "bars": getattr(args, "bars", 0),
+        "first_ts": getattr(args, "first_ts", ""),
+        "last_ts": getattr(args, "last_ts", ""),
+    }
+    run = build_alpha_generation_run(
+        generator=getattr(args, "generator", ""),
+        config_fingerprint=getattr(args, "config_fingerprint", ""),
+        symbol=getattr(args, "symbol", ""),
+        horizon=getattr(args, "horizon", 0),
+        factor_ids=factor_ids,
+        signal_count=getattr(args, "signal_count", 0),
+        drafts=drafts,
+        data_provenance=provenance,
+        registered_by=getattr(args, "operator", "ops"),
+    )
+    try:
+        recorded = registry.record_run(run=run)
+    except ValueError as exc:
+        print(f"alpha-generation run FAILED: {exc}")
+        return 1
+    if getattr(args, "json", False):
+        print(json.dumps(recorded.to_dict(), ensure_ascii=False, indent=2))
+    else:
+        print(
+            f"alpha-generation run: {recorded.run_id} "
+            f"generator={recorded.generator} signals={recorded.signal_count}"
         )
     return 0
 
