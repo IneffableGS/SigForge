@@ -151,3 +151,19 @@ class AlphaRuntimeResolver:
             eligible=tuple(eligible),
             rejected=tuple(rejected),
         )
+
+
+def attach_resolved_alpha(
+    state: dict[str, Any],
+    resolved: ResolvedAlphaSignals,
+) -> dict[str, Any]:
+    """Attach resolver output to a decision state (advisory; no eligible => no signals)."""
+    from sigforge.layer7_evolution.alpha.shadow_comparison import attach_alpha_shadow
+
+    state["alpha_resolved"] = resolved.to_dict()
+    signals = [entry["signal"] for entry in resolved.eligible]
+    if not signals:
+        return state
+    state["alpha_signals"] = signals
+    attach_alpha_shadow(state, signals)
+    return state

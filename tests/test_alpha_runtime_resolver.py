@@ -15,7 +15,9 @@ from sigforge.layer7_evolution.alpha.lifecycle_governance.registry import (
 )
 from sigforge.layer7_evolution.alpha.lifecycle_governance.runtime_resolver import (
     AlphaRuntimeResolver,
+    ResolvedAlphaSignals,
     alpha_passes_gate,
+    attach_resolved_alpha,
     is_live_eligible,
 )
 from sigforge.layer7_evolution.alpha.runtime_bridge import AlphaSignalInput
@@ -216,3 +218,34 @@ def test_live_eligibility_and_gate() -> None:
     assert blocked.eligible is False
     assert any("evidence" in r for r in blocked.reasons)
     assert alpha_passes_gate(_healthy(), _no_breach()) is True
+
+
+def test_attach_resolved_alpha_eligible() -> None:
+    signal = _signal("ob_1")
+    resolved = ResolvedAlphaSignals(
+        symbol="BTC/USDT",
+        regime="trending",
+        mode="live",
+        eligible=({"alpha_ref": "ob_1", "signal": signal},),
+        rejected=(),
+    )
+    state = {"symbol": "BTC/USDT", "regime": "trending"}
+    attach_resolved_alpha(state, resolved)
+    assert state["alpha_signals"] == [signal]
+    assert "alpha_shadow" in state
+    assert state["alpha_resolved"]["eligible"][0]["alpha_ref"] == "ob_1"
+
+
+def test_attach_resolved_alpha_empty_eligible_advisory_only() -> None:
+    resolved = ResolvedAlphaSignals(
+        symbol="BTC/USDT",
+        regime="trending",
+        mode="live",
+        eligible=(),
+        rejected=({"alpha_ref": "ob_2", "reasons": ["state not live"]},),
+    )
+    state = {"symbol": "BTC/USDT", "regime": "trending"}
+    attach_resolved_alpha(state, resolved)
+    assert "alpha_resolved" in state
+    assert "alpha_signals" not in state  # no eligible -> no signals (fail-closed)
+    assert "alpha_shadow" not in state
