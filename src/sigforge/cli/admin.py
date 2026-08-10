@@ -678,6 +678,37 @@ def register_admin_parsers(parent, *, legacy: bool = False) -> None:
         learning_triggers.add_argument("--operator", default="ops")
         learning_triggers.add_argument("--json", action="store_true")
 
+    combination_readiness = _add(
+        "alpha-combination-readiness",
+        help=f"{prefix}Read-only Production Alpha Combination readiness gate (Wave M P5)",
+    )
+    if combination_readiness is not None:
+        combination_readiness.add_argument(
+            "--evidence-source",
+            choices=["none", "test_fixture", "real_validated"],
+            default="none",
+            help="Multi-alpha evidence provenance (default none = current "
+            "reality; test fixtures are never production evidence)",
+        )
+        combination_readiness.add_argument(
+            "--multi-alpha-count",
+            type=int,
+            default=0,
+            help="Number of combined alphas with real evidence (default 0)",
+        )
+        combination_readiness.add_argument(
+            "--approved",
+            action="store_true",
+            help="Human approval flag (default False; never auto-approved)",
+        )
+        combination_readiness.add_argument(
+            "--integration-mode",
+            choices=["off", "audit_only", "enhance"],
+            default="audit_only",
+            help="Alpha decision integration mode (default audit_only)",
+        )
+        combination_readiness.add_argument("--json", action="store_true")
+
     multi_asset_signal = _add(
         "multi-asset-signal",
         help=f"{prefix}Multi-asset signal governance (Sprint 29)",
@@ -1254,6 +1285,8 @@ def dispatch_admin(args) -> int:
         return cmd_alpha_authority_readiness(args)
     if cmd == "alpha-learning-triggers":
         return cmd_alpha_learning_triggers(args)
+    if cmd == "alpha-combination-readiness":
+        return cmd_alpha_combination_readiness(args)
     if cmd == "multi-asset-signal":
         return cmd_multi_asset_signal(args)
     if cmd == "alpha-generation-closure":
@@ -3547,6 +3580,42 @@ def cmd_alpha_learning_triggers(args) -> int:
                 f"  - {trigger.alpha_ref}: {trigger.kind} (advisory_only=True)"
             )
     return 0
+
+
+def cmd_alpha_combination_readiness(args) -> int:
+    """Wave M Phase 5: read-only combination readiness gate (never enables)."""
+
+    import json
+
+    from sigforge.layer7_evolution.alpha.combination_readiness import (
+        evaluate_combination_readiness,
+    )
+
+    report = evaluate_combination_readiness(
+        combination_core_ok=True,
+        decision_context_ok=True,
+        weight_wiring_ok=True,
+        comparison_ok=True,
+        evidence_present=(
+            int(getattr(args, "multi_alpha_count", 0) or 0) > 0
+        ),
+        evidence_source=getattr(args, "evidence_source", "none"),
+        multi_alpha_count=int(getattr(args, "multi_alpha_count", 0) or 0),
+        human_approved=bool(getattr(args, "approved", False)),
+        integration_mode=getattr(args, "integration_mode", "audit_only"),
+    )
+    if getattr(args, "json", False):
+        print(json.dumps(report.to_dict(), ensure_ascii=False, indent=2))
+    else:
+        print(
+            f"alpha-combination-readiness: technically={report.technically_ready} "
+            f"evidence={report.evidence_ready} "
+            f"operational={report.operationally_ready} "
+            f"production_enablement={report.production_enablement_ready}"
+        )
+        for reason in report.reasons:
+            print(f"  - {reason}")
+    return 0 if report.production_enablement_ready else 1
 
 
 def cmd_multi_asset_signal(args) -> int:

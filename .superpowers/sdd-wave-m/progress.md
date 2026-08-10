@@ -14,3 +14,6 @@ Started: 2026-08-10
   (complete: 13 passed, regression 123 passed, review clean)
 - Task 4: Shadow vs Combined — read-only comparison
   (complete: 11 passed, regression 126 passed, review clean)
+- Task 5: Production Alpha Combination Readiness Gate (final)
+  (complete: 13 passed, regression 185 passed, review clean; Wave M closed -
+  production enablement intentionally BLOCKED)
