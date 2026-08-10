@@ -75,6 +75,69 @@ async def build_full_alpha_report(app: SigForgeApp) -> AlphaReport | None:
     analyzers = analyzers_to_dict(compute_alpha_analyzers(app.evaluation_ledger))
 
     symbols = whitelist.symbols if whitelist and whitelist.entries else list(app.settings.symbols)
+    # Sprint 2B: risk evidence (Monte Carlo / stress) + TCA from real ledger /
+    # bridge state — read-only, advisory sections of the ops report.
+    risk_evidence = None
+    try:
+        from sigforge.layer7_evolution.risk_evidence import (
+            build_risk_evidence,
+            pnls_from_ledger,
+        )
+
+        pnls = pnls_from_ledger(app.evaluation_ledger)
+        if len(pnls) >= 10:
+            risk_evidence = build_risk_evidence(pnls)
+    except Exception:  # noqa: BLE001 - report must never fail on evidence
+        risk_evidence = None
+    tca = None
+    try:
+        from sigforge.application.factory import _resolve_signal_bridge_path
+        from sigforge.layer7_evolution.alpha.tca import tca_summary
+
+        bridge_path = _resolve_signal_bridge_path(app.settings, app.data_dir)
+        tca = tca_summary(bridge_path)
+        if not tca.get("sample_count"):
+            tca = None
+    except Exception:  # noqa: BLE001 - report must never fail on evidence
+        tca = None
+    # Sprint 3A Commit 4: orderbook IC/OOS replay evidence (SIMULATED /
+    # RESEARCH_ONLY — pipeline integrity, not live alpha validity).
+    orderbook_evidence = None
+    try:
+        from sigforge.layer7_evolution.alpha.orderbook_evidence import (
+            run_orderbook_evidence_replay,
+        )
+
+        orderbook_evidence = run_orderbook_evidence_replay().to_dict()
+    except Exception:  # noqa: BLE001 - report must never fail on evidence
+        orderbook_evidence = None
+    # Sprint 6: model provenance (model_id + config fingerprint) from trained
+    # artifacts - traceability only, never affects decisions.
+    model_provenance = None
+    try:
+        from sigforge.application.factory import _rebase_artifact_dir
+        from sigforge.layer2_forecast.training.artifact import (
+            artifact_path_for,
+            load_artifact_metadata,
+        )
+
+        art_dir = _rebase_artifact_dir(app.settings, app.data_dir).forecast.prediction.artifact_dir
+        default_horizon = app.settings.forecast.default_horizon
+        model_provenance = {}
+        for symbol in symbols[:5]:
+            meta = load_artifact_metadata(
+                artifact_path_for(art_dir, symbol, horizon=default_horizon)
+            )
+            if meta.get("model_id"):
+                model_provenance[symbol] = {
+                    "model_id": meta["model_id"],
+                    "config_fingerprint": meta.get("config_fingerprint"),
+                    "artifact_fingerprint": meta.get("artifact_fingerprint"),
+                }
+        if not model_provenance:
+            model_provenance = None
+    except Exception:  # noqa: BLE001 - report must never fail on evidence
+        model_provenance = None
     return build_alpha_report(
         ledger=app.evaluation_ledger,
         alpha_settings=app.settings.alpha,
@@ -85,6 +148,10 @@ async def build_full_alpha_report(app: SigForgeApp) -> AlphaReport | None:
         portfolio_alpha=portfolio_alpha,
         sample_progress=sample_progress,
         analyzers=analyzers,
+        risk_evidence=risk_evidence,
+        tca=tca,
+        orderbook_evidence=orderbook_evidence,
+        model_provenance=model_provenance,
     )
 
 

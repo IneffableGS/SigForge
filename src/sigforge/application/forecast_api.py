@@ -32,6 +32,11 @@ async def train_forecast(
     pred = app.settings.forecast.prediction
     funding_rates = open_interest = None
     feature_set = pred.feature_set
+    from sigforge.layer2_forecast.training.manifest import (
+        config_fingerprint as manifest_config_fingerprint,
+    )
+
+    api_cfp = manifest_config_fingerprint(app.settings)
     if pred.fetch_funding_history and feature_set == "extended":
         store = _feature_store_for(app.settings, app.data_dir)
         funding_rates, open_interest = await prepare_backtest_derivatives(
@@ -44,6 +49,7 @@ async def train_forecast(
 
     config = TrainConfig(
         horizon=horizon,
+        config_fingerprint=api_cfp,
         backend=pred.backend,
         feature_set=feature_set,
         calibrate=pred.calibrate,
@@ -66,6 +72,20 @@ async def train_forecast(
             funding_rates=funding_rates,
             open_interest=open_interest,
         )
+        from sigforge.layer2_forecast.training.manifest import (
+            build_run_manifest,
+            save_run_manifest,
+        )
+
+        joint_manifest = build_run_manifest(
+            symbol=symbol,
+            horizon=int(train_horizons[0]),
+            settings=app.settings,
+            bars=snapshot.ohlcv,
+            artifact_paths={"model": result.artifact_path},
+            extra_data={"joint": True},
+        )
+        save_run_manifest(pred.artifact_dir, joint_manifest)
         return {
             "mode": "joint",
             "symbol": result.symbol,
@@ -81,6 +101,7 @@ async def train_forecast(
     for h in ([horizon] if not horizons else horizons):
         cfg = TrainConfig(
             horizon=h,
+            config_fingerprint=api_cfp,
             backend=config.backend,
             feature_set=config.feature_set,
             calibrate=config.calibrate,
@@ -99,6 +120,14 @@ async def train_forecast(
             open_interest=open_interest,
         )
         results.append(tr)
+    from sigforge.layer2_forecast.training.manifest import write_manifests_for_results
+
+    write_manifests_for_results(
+        results,
+        bars=snapshot.ohlcv,
+        settings=app.settings,
+        artifact_dir=pred.artifact_dir,
+    )
     return {
         "mode": "per_horizon",
         "results": [

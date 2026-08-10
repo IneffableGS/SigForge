@@ -7,6 +7,10 @@ from pathlib import Path
 from typing import Any
 
 from sigforge.layer2_forecast.training.calibrator import IsotonicCalibrator
+from sigforge.layer2_forecast.training.manifest import (
+    artifact_fingerprint,
+    model_id,
+)
 
 
 @dataclass
@@ -39,6 +43,8 @@ def save_artifact(
     feature_names: list[str],
     metadata: dict,
     calibrator: IsotonicCalibrator | None = None,
+    config_fingerprint: str | None = None,
+    data_provenance: dict | None = None,
 ) -> Path:
     import joblib
 
@@ -55,9 +61,19 @@ def save_artifact(
         },
     }
     joblib.dump(payload, target)
+    fingerprint = artifact_fingerprint(target)
     meta_path = metadata_path_for(target)
+    meta_metadata = dict(payload["metadata"])
+    meta_metadata["artifact_fingerprint"] = fingerprint
+    if config_fingerprint:
+        symbol = str(metadata.get("symbol", ""))
+        horizon = int(metadata.get("horizon", 0))
+        meta_metadata["config_fingerprint"] = config_fingerprint
+        meta_metadata["model_id"] = model_id(symbol, horizon, config_fingerprint)
+    if data_provenance is not None:
+        meta_metadata["data_provenance"] = data_provenance
     meta_path.write_text(
-        json.dumps(payload["metadata"], ensure_ascii=False, indent=2),
+        json.dumps(meta_metadata, ensure_ascii=False, indent=2),
         encoding="utf-8",
     )
     return target

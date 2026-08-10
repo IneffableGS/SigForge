@@ -28,6 +28,14 @@ from sigforge.notifications.feishu import FeishuNotifier
 logger = logging.getLogger(__name__)
 
 
+def should_run_serve_fill_ingest(settings: Any, evaluation_ledger: Any) -> bool:
+    """Serve background fill-ingest only for the freqtrade execution backend
+    with an evaluation ledger (Sprint 2A isolation gate)."""
+    if settings is None or evaluation_ledger is None:
+        return False
+    return getattr(settings.execution, "backend", None) == "freqtrade"
+
+
 def _market_data_http_error(exc: Exception) -> None:
     from sigforge.application.layer_health import LayerHealthError
     from sigforge.layer1_data.snapshot_guard import InsufficientMarketDataError
@@ -154,11 +162,7 @@ def create_app(
                 "serve: background alert watch enabled (every %s min)",
                 alerts.poll_interval_sec // 60,
             )
-        if (
-            sf.settings
-            and sf.settings.execution.backend == "freqtrade"
-            and sf.evaluation_ledger is not None
-        ):
+        if should_run_serve_fill_ingest(sf.settings, sf.evaluation_ledger):
             from sigforge.application.factory import build_fill_ingest_service
 
             async def run_fill_ingest_loop() -> None:

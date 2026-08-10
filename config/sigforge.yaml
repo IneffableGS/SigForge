@@ -267,7 +267,7 @@ alpha:
     excess_min_bps: 0
     excess_window_days: 30
     soft_block_modes: [testnet, live]
-    force_open: true   # P0 soak 涓存椂鏀惧紑锛沢ate_ready 鍓嶆敼鍥?false
+    force_open: false   # Sprint 2A: default analysis config must not enable force_open (temporary P0 soak override removed)
     require_ft_health: true
     result_cache_sec: 60
 

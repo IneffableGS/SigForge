@@ -34,6 +34,8 @@ def register_forecast_models(
     *,
     env: ProviderEnvSettings | None = None,
     data_dir: str | Path | None = None,
+    config_dir: str | Path | None = None,
+    config_fingerprint_value: str = "",
 ) -> list[str]:
     """Register configured L2 models. Returns hints for models skipped or degraded."""
     _prepare_kronos_path(env)
@@ -106,7 +108,14 @@ def register_forecast_models(
                 engine.register(EventMarketModel())
         elif model_id in {"ml-direction", "ml_direction", "prediction"}:
             if settings.prediction.enabled:
-                _register_ml_direction(engine, settings, hints)
+                _register_ml_direction(
+                    engine,
+                    settings,
+                    hints,
+                    data_dir=data_dir,
+                    config_dir=config_dir,
+                    config_fingerprint_value=config_fingerprint_value,
+                )
         elif model_id == "timegpt":
             if settings.timegpt.enabled:
                 from sigforge.layer2_forecast.models.timegpt import TimeGPTForecastModel
@@ -124,15 +133,76 @@ def _register_ml_direction(
     engine: ForecastEngine,
     settings: ForecastSettings,
     hints: list[str],
+    *,
+    data_dir: str | Path | None = None,
+    config_dir: str | Path | None = None,
+    config_fingerprint_value: str = "",
 ) -> None:
     from sigforge.layer2_forecast.models.ml_direction import MLDirectionForecastModel
+    from sigforge.layer2_forecast.admission import ModelAdmissionGate, resolve_target_stage
+    from sigforge.layer2_forecast.lifecycle import (
+        REQUIRE_LIFECYCLE_STAGES,
+        ModelLifecycleRegistry,
+    )
+    from sigforge.layer7_evolution.promotion.registry import PromotionRegistry
 
+    target_stage = resolve_target_stage(config_dir=config_dir)
+    if target_stage is None:
+        hints.append(
+            "ml-direction: not registered - runtime admission target stage "
+            "unresolvable (fail-closed)"
+        )
+        return
+    if not config_fingerprint_value:
+        hints.append(
+            "ml-direction: not registered - config fingerprint unavailable "
+            "(fail-closed, identity chain incomplete)"
+        )
+        return
+    data_dir_path = Path(data_dir) if data_dir else Path("data")
     artifact_dir = Path(settings.prediction.artifact_dir)
     if artifact_dir.exists() and any(artifact_dir.glob("*_h*.joblib")):
+        registry_path = data_dir_path / "promotion" / "promotion_registry.db"
+        if not registry_path.exists():
+            hints.append(
+                "ml-direction: not registered - promotion registry missing "
+                "(fail-closed, read-only)"
+            )
+            return
+        lifecycle_path = (
+            data_dir_path / "model_governance" / "model_lifecycle.db"
+        )
+        if (
+            target_stage in REQUIRE_LIFECYCLE_STAGES
+            and not lifecycle_path.exists()
+        ):
+            hints.append(
+                "ml-direction: not registered - lifecycle registry missing "
+                f"(fail-closed for {target_stage}; run model-lifecycle init)"
+            )
+            return
+        lifecycle_registry = (
+            ModelLifecycleRegistry(lifecycle_path)
+            if lifecycle_path.exists()
+            else None
+        )
+        gate = ModelAdmissionGate(
+            registry=PromotionRegistry(registry_path),
+            lifecycle_registry=lifecycle_registry,
+        )
+        receipt_dir = (
+            data_dir_path / "model_governance" / "admission_receipts.db"
+            if data_dir_path.resolve() != Path("data").resolve()
+            else None
+        )
         engine.register(
             MLDirectionForecastModel(
                 artifact_dir=artifact_dir,
                 default_horizon=settings.default_horizon,
+                admission_gate=gate,
+                config_fingerprint_value=config_fingerprint_value,
+                target_stage=target_stage,
+                admission_receipt_dir=receipt_dir,
             )
         )
     else:

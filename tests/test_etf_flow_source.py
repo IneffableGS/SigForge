@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+from datetime import datetime, timedelta, timezone
 
 import pytest
 
@@ -124,11 +125,14 @@ def test_data_providers_status_includes_etf_flow():
 
 @pytest.mark.asyncio
 async def test_etf_flow_reads_local_file(tmp_path):
+    # Dynamic as_of (yesterday, UTC) so the fixture stays inside max_age_days=30
+    # regardless of when the suite runs (date-drift fix).
+    as_of = (datetime.now(timezone.utc) - timedelta(days=1)).date().isoformat()
     (tmp_path / "btc.json").write_text(
         json.dumps(
             {
                 "etf_flow_24h_usd": 5_000_000.0,
-                "as_of": "2026-07-10",
+                "as_of": as_of,
                 "source": "farside",
                 "asset": "btc",
             }

@@ -113,11 +113,19 @@ async def cmd_forecast_eval(args) -> int:
         if snapshot and snapshot.ohlcv:
             pred = app.settings.forecast.prediction if app.settings else None
             artifact_dir = getattr(args, "artifact_dir", None) or (pred.artifact_dir if pred else "data/models")
+            from sigforge.layer2_forecast.training.manifest import (
+                config_fingerprint as manifest_config_fingerprint,
+            )
+
+            retrain_cfp = (
+                manifest_config_fingerprint(app.settings) if app.settings else ""
+            )
             retrain = run_auto_retrain(
                 app.forecast_store,
                 symbol,
                 snapshot.ohlcv,
                 artifact_dir=artifact_dir,
+                config_fingerprint_value=retrain_cfp,
                 min_evaluated=retrain_cfg.min_evaluated if retrain_cfg else getattr(args, "min_evaluated", 50),
                 accuracy_threshold=retrain_cfg.accuracy_threshold if retrain_cfg else getattr(args, "accuracy_threshold", 0.52),
                 brier_threshold=retrain_cfg.brier_threshold if retrain_cfg else 0.26,
@@ -328,6 +336,11 @@ def cmd_forecast_train(args) -> int:
 
     pred = app.settings.forecast.prediction
     artifact_dir = args.artifact_dir or pred.artifact_dir
+    from sigforge.layer2_forecast.training.manifest import (
+        config_fingerprint as manifest_config_fingerprint,
+    )
+
+    train_cfp = manifest_config_fingerprint(app.settings)
     horizons = (
         app.settings.forecast.multi_horizon.horizons
         if getattr(args, "all_horizons", False)
@@ -345,6 +358,7 @@ def cmd_forecast_train(args) -> int:
                 horizons,
                 TrainConfig(
                     horizon=horizons[0],
+                    config_fingerprint=train_cfp,
                     min_bars=args.min_bars,
                     min_train_samples=args.min_train_samples,
                     step=args.step,
@@ -357,6 +371,20 @@ def cmd_forecast_train(args) -> int:
                 funding_rates=funding_rates,
                 open_interest=open_interest,
             )
+            from sigforge.layer2_forecast.training.manifest import (
+                build_run_manifest,
+                save_run_manifest,
+            )
+
+            joint_manifest = build_run_manifest(
+                symbol=args.symbol,
+                horizon=int(horizons[0]),
+                settings=app.settings,
+                bars=snapshot.ohlcv,
+                artifact_paths={"model": result.artifact_path},
+                extra_data={"joint": True},
+            )
+            save_run_manifest(artifact_dir, joint_manifest)
         except (ImportError, ValueError) as exc:
             print(str(exc))
             return 1
@@ -395,6 +423,7 @@ def cmd_forecast_train(args) -> int:
                 snapshot.ohlcv,
                 TrainConfig(
                     horizon=horizon,
+                    config_fingerprint=train_cfp,
                     min_bars=args.min_bars,
                     min_train_samples=args.min_train_samples,
                     step=args.step,
@@ -414,6 +443,16 @@ def cmd_forecast_train(args) -> int:
     except ValueError as exc:
         print(str(exc))
         return 1
+
+    # Sprint 6: write deterministic run manifests for reproducibility.
+    from sigforge.layer2_forecast.training.manifest import write_manifests_for_results
+
+    write_manifests_for_results(
+        results,
+        bars=snapshot.ohlcv,
+        settings=app.settings,
+        artifact_dir=artifact_dir,
+    )
 
     if args.json:
         payload = {

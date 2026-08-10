@@ -112,6 +112,557 @@ def register_admin_parsers(parent, *, legacy: bool = False) -> None:
         )
         fill_ingest.add_argument("--json", action="store_true")
 
+    first_order_evidence = _add(
+        "first-order-evidence",
+        help=f"{prefix}Read-only first-order live evidence aggregation (Sprint 3B)",
+    )
+    if first_order_evidence is not None:
+        first_order_evidence.add_argument(
+            "--config-dir",
+            default="config/soak_demo",
+            help="配置目录（默认 config/soak_demo；ops/soak profile）",
+        )
+        first_order_evidence.add_argument(
+            "--data-dir",
+            default="data/soak_testnet_v2",
+            help="数据目录（默认 data/soak_testnet_v2；soak ops data）",
+        )
+        first_order_evidence.add_argument("--json", action="store_true")
+
+    hitl_gate = _add(
+        "hitl-gate",
+        help=f"{prefix}Small-Live HITL readiness gate (read-only, fail-closed; Sprint 4)",
+    )
+    if hitl_gate is not None:
+        hitl_gate.add_argument(
+            "--config-dir",
+            default="config/small_live",
+            help="配置目录（默认 config/small_live）",
+        )
+        hitl_gate.add_argument(
+            "--data-dir",
+            default="data/small_live",
+            help="数据目录（默认 data/small_live）",
+        )
+        hitl_gate.add_argument("--symbol", default="BTC/USDT")
+        hitl_gate.add_argument(
+            "--check-fills",
+            action="store_true",
+            help="附注首单后 evidence（不改变 gate verdict）",
+        )
+        hitl_gate.add_argument("--json", action="store_true")
+
+    observability_status = _add(
+        "observability-status",
+        help=f"{prefix}Unified read-only observability status (Sprint 5)",
+    )
+    if observability_status is not None:
+        observability_status.add_argument(
+            "--config-dir",
+            default="config/small_live",
+            help="配置目录（默认 config/small_live）",
+        )
+        observability_status.add_argument(
+            "--data-dir",
+            default="data/small_live",
+            help="数据目录（默认 data/small_live）",
+        )
+        observability_status.add_argument("--json", action="store_true")
+
+    model_manifest = _add(
+        "model-manifest",
+        help=f"{prefix}Inspect model run manifests (read-only; Sprint 6)",
+    )
+    if model_manifest is not None:
+        model_manifest.add_argument(
+            "--config-dir",
+            default="config",
+            help="配置目录（默认 config）",
+        )
+        model_manifest.add_argument(
+            "--data-dir",
+            default="data",
+            help="数据目录（默认 data）",
+        )
+        model_manifest.add_argument("--artifact-dir", default=None)
+        model_manifest.add_argument("--json", action="store_true")
+
+    model_promote = _add(
+        "model-promote",
+        help=f"{prefix}Promotion control plane: fail-closed promote + append-only receipt (Sprint 7)",
+    )
+    if model_promote is not None:
+        model_promote.add_argument("--model-id", required=True)
+        model_promote.add_argument("--to-stage", required=True)
+        model_promote.add_argument(
+            "--data-dir",
+            default="data/soak_testnet_v2",
+            help="profile data dir (default: soak ops profile)",
+        )
+        model_promote.add_argument("--evidence-dir", default=None)
+        model_promote.add_argument(
+            "--human-approve",
+            action="store_true",
+            help="explicit human approval for small_live (never automatic)",
+        )
+        model_promote.add_argument("--promoted-by", default="ops")
+        model_promote.add_argument("--json", action="store_true")
+
+    promotion_history = _add(
+        "promotion-history",
+        help=f"{prefix}Read-only promotion history (Sprint 7)",
+    )
+    if promotion_history is not None:
+        promotion_history.add_argument("--model-id", required=True)
+        promotion_history.add_argument(
+            "--data-dir",
+            default="data/soak_testnet_v2",
+            help="profile data dir (default: soak ops profile)",
+        )
+        promotion_history.add_argument("--json", action="store_true")
+
+    model_validation = _add(
+        "model-validation",
+        help=f"{prefix}Emit model-bound validation evidence envelopes (Sprint 11)",
+    )
+    if model_validation is not None:
+        model_validation.add_argument("--model-id", required=True)
+        model_validation.add_argument("--manifest-fingerprint", required=True)
+        model_validation.add_argument("--symbol", default="BTC/USDT")
+        model_validation.add_argument("--horizon", type=int, required=True)
+        model_validation.add_argument("--stage", required=True)
+        model_validation.add_argument(
+            "--data-dir",
+            default="data/soak_testnet_v2",
+            help="profile data dir (default: soak ops profile)",
+        )
+        model_validation.add_argument("--evidence-dir", default=None)
+        model_validation.add_argument("--oos-ic-mean", type=float, default=None)
+        model_validation.add_argument("--oos-ic-ir", type=float, default=None)
+        model_validation.add_argument("--walk-forward-passed", action="store_true")
+        model_validation.add_argument("--stability", type=float, default=None)
+        model_validation.add_argument("--decay", type=float, default=None)
+        model_validation.add_argument("--governance-verdict", default="backlog")
+        model_validation.add_argument("--risk-json", default=None)
+        model_validation.add_argument("--simulated", action="store_true")
+        model_validation.add_argument(
+            "--joint", action="store_true", help="emit joint multi-horizon validation"
+        )
+        model_validation.add_argument("--per-horizon-metrics", default=None)
+        model_validation.add_argument("--json", action="store_true")
+
+    ensemble_snapshot = _add(
+        "ensemble-snapshot",
+        help=f"{prefix}Record append-only ensemble governance snapshot (Sprint 12)",
+    )
+    if ensemble_snapshot is not None:
+        ensemble_snapshot.add_argument("--model-weights", required=True)
+        ensemble_snapshot.add_argument("--weights-source", default="manual")
+        ensemble_snapshot.add_argument("--config-fingerprint", default="")
+        ensemble_snapshot.add_argument("--manifests", default=None)
+        ensemble_snapshot.add_argument(
+            "--target-stage",
+            default="",
+            help="when set, members are validated against promotion+lifecycle "
+            "and champion must be admitted (fail-closed)",
+        )
+        ensemble_snapshot.add_argument(
+            "--data-dir",
+            default="data/soak_testnet_v2",
+            help="profile data dir (default: soak ops profile)",
+        )
+        ensemble_snapshot.add_argument("--json", action="store_true")
+
+    ensemble_status = _add(
+        "ensemble-status",
+        help=f"{prefix}Read-only ensemble governance status (Sprint 12)",
+    )
+    if ensemble_status is not None:
+        ensemble_status.add_argument(
+            "--data-dir",
+            default="data/soak_testnet_v2",
+            help="profile data dir (default: soak ops profile)",
+        )
+        ensemble_status.add_argument("--json", action="store_true")
+
+    mh_link = _add(
+        "model-hypothesis-link",
+        help=f"{prefix}Record model_id <-> hypothesis linkage (Sprint 13)",
+    )
+    if mh_link is not None:
+        mh_link.add_argument("--model-id", required=True)
+        mh_link.add_argument("--hypothesis-id", required=True)
+        mh_link.add_argument("--source", default="")
+        mh_link.add_argument("--expected-direction", default="")
+        mh_link.add_argument("--effective-regime", default="")
+        mh_link.add_argument("--symbol", default="BTC/USDT")
+        mh_link.add_argument(
+            "--data-dir",
+            default="data/soak_testnet_v2",
+            help="profile data dir (default: soak ops profile)",
+        )
+        mh_link.add_argument("--json", action="store_true")
+
+    mh_links = _add(
+        "model-hypothesis-links",
+        help=f"{prefix}Read-only hypothesis linkage history (Sprint 13)",
+    )
+    if mh_links is not None:
+        mh_links.add_argument("--model-id", required=True)
+        mh_links.add_argument(
+            "--data-dir",
+            default="data/soak_testnet_v2",
+            help="profile data dir (default: soak ops profile)",
+        )
+        mh_links.add_argument("--json", action="store_true")
+
+    model_lifecycle = _add(
+        "model-lifecycle",
+        help=f"{prefix}Model lifecycle (init/suspend/status) - human-driven (Sprint 15)",
+    )
+    if model_lifecycle is not None:
+        model_lifecycle.add_argument(
+            "action",
+            choices=[
+                "init",
+                "suspend",
+                "revalidate",
+                "demote",
+                "kill",
+                "status",
+                "check",
+            ],
+        )
+        model_lifecycle.add_argument("--model-id", default="")
+        model_lifecycle.add_argument("--to-stage", default="")
+        model_lifecycle.add_argument("--reason", default="")
+        model_lifecycle.add_argument("--operator", default="ops")
+        model_lifecycle.add_argument("--confirm", default="")
+        model_lifecycle.add_argument(
+            "--data-dir",
+            default="data/soak_testnet_v2",
+            help="profile data dir (default: soak ops profile)",
+        )
+        model_lifecycle.add_argument("--json", action="store_true")
+
+    model_health = _add(
+        "model-health-check",
+        help=f"{prefix}Read-only model health recommendation (Sprint 15)",
+    )
+    if model_health is not None:
+        model_health.add_argument("--decay", type=float, default=None)
+        model_health.add_argument("--oos-ic-mean", type=float, default=None)
+        model_health.add_argument("--walk-forward-passed", action="store_true")
+        model_health.add_argument("--risk-breach", action="store_true")
+        model_health.add_argument("--json", action="store_true")
+
+    audit_reconcile = _add(
+        "audit-reconcile",
+        help=f"{prefix}Read-only runtime audit reconciliation (Sprint 19)",
+    )
+    if audit_reconcile is not None:
+        audit_reconcile.add_argument(
+            "--data-dir",
+            default="data/soak_testnet_v2",
+            help="profile data dir (default: soak ops profile)",
+        )
+        audit_reconcile.add_argument("--json", action="store_true")
+
+    ensemble_trace = _add(
+        "ensemble-trace",
+        help=f"{prefix}Forecast <-> ensemble snapshot <-> receipt trace (Sprint 20)",
+    )
+    if ensemble_trace is not None:
+        ensemble_trace.add_argument(
+            "action", choices=["record", "status"]
+        )
+        ensemble_trace.add_argument("--trace-id", required=True)
+        ensemble_trace.add_argument("--symbol", default="BTC/USDT")
+        ensemble_trace.add_argument("--horizon", type=int, default=6)
+        ensemble_trace.add_argument("--model-ensemble", default=None)
+        ensemble_trace.add_argument(
+            "--data-dir",
+            default="data/soak_testnet_v2",
+            help="profile data dir (default: soak ops profile)",
+        )
+        ensemble_trace.add_argument("--json", action="store_true")
+
+    revalidation_status = _add(
+        "model-revalidation-status",
+        help=f"{prefix}Read-only model revalidation status (Sprint 21)",
+    )
+    if revalidation_status is not None:
+        revalidation_status.add_argument("--model-id", required=True)
+        revalidation_status.add_argument("--max-interval-days", type=int, default=30)
+        revalidation_status.add_argument("--decay", type=float, default=None)
+        revalidation_status.add_argument("--oos-ic-mean", type=float, default=None)
+        revalidation_status.add_argument("--walk-forward-passed", action="store_true")
+        revalidation_status.add_argument("--risk-breach", action="store_true")
+        revalidation_status.add_argument(
+            "--data-dir",
+            default="data/soak_testnet_v2",
+            help="profile data dir (default: soak ops profile)",
+        )
+        revalidation_status.add_argument("--json", action="store_true")
+
+    online_learning = _add(
+        "online-learning",
+        help=f"{prefix}Online learning governance - policy/tick/proposal (Sprint 22)",
+    )
+    if online_learning is not None:
+        online_learning.add_argument(
+            "action", choices=["policy", "tick", "proposal", "status"]
+        )
+        online_learning.add_argument("--enabled", default="false")
+        online_learning.add_argument("--mode", default="dry_run")
+        online_learning.add_argument("--scope", default="")
+        online_learning.add_argument("--config-fingerprint", default="")
+        online_learning.add_argument("--model-ids", default="")
+        online_learning.add_argument("--decay-json", default=None)
+        online_learning.add_argument("--model-id", default="")
+        online_learning.add_argument("--patch-fingerprint", default="")
+        online_learning.add_argument("--proposal-id", default="")
+        online_learning.add_argument("--status", default="")
+        online_learning.add_argument("--operator", default="ops")
+        online_learning.add_argument(
+            "--data-dir",
+            default="data/soak_testnet_v2",
+            help="profile data dir (default: soak ops profile)",
+        )
+        online_learning.add_argument("--json", action="store_true")
+
+    portfolio_snapshot = _add(
+        "portfolio-snapshot",
+        help=f"{prefix}Record append-only portfolio governance snapshot (Sprint 23)",
+    )
+    if portfolio_snapshot is not None:
+        portfolio_snapshot.add_argument("--universe", required=True)
+        portfolio_snapshot.add_argument("--membership", required=True)
+        portfolio_snapshot.add_argument("--allocation", required=True)
+        portfolio_snapshot.add_argument("--correlation-json", default=None)
+        portfolio_snapshot.add_argument("--target-stage", required=True)
+        portfolio_snapshot.add_argument("--config-fingerprint", default="")
+        portfolio_snapshot.add_argument(
+            "--data-dir",
+            default="data/soak_testnet_v2",
+            help="profile data dir (default: soak ops profile)",
+        )
+        portfolio_snapshot.add_argument("--json", action="store_true")
+
+    portfolio_status = _add(
+        "portfolio-status",
+        help=f"{prefix}Read-only portfolio governance status (Sprint 23)",
+    )
+    if portfolio_status is not None:
+        portfolio_status.add_argument(
+            "--data-dir",
+            default="data/soak_testnet_v2",
+            help="profile data dir (default: soak ops profile)",
+        )
+        portfolio_status.add_argument("--json", action="store_true")
+
+    regime_model = _add(
+        "regime-model",
+        help=f"{prefix}Register regime/HMM detector (Sprint 24)",
+    )
+    if regime_model is not None:
+        regime_model.add_argument(
+            "action", choices=["register", "status"]
+        )
+        regime_model.add_argument(
+            "--engine-type", choices=["regime_engine_v2", "hmm"], default="regime_engine_v2"
+        )
+        regime_model.add_argument("--params-fingerprint", default="")
+        regime_model.add_argument("--trained-on", default="")
+        regime_model.add_argument("--operator", default="ops")
+        regime_model.add_argument(
+            "--data-dir",
+            default="data/soak_testnet_v2",
+            help="profile data dir (default: soak ops profile)",
+        )
+        regime_model.add_argument("--json", action="store_true")
+
+    regime_evidence = _add(
+        "regime-evidence",
+        help=f"{prefix}Emit regime evidence envelope (Sprint 24)",
+    )
+    if regime_evidence is not None:
+        regime_evidence.add_argument(
+            "action", choices=["emit"]
+        )
+        regime_evidence.add_argument("--detector-version", type=int, required=True)
+        regime_evidence.add_argument("--dominant", required=True)
+        regime_evidence.add_argument("--confidence", type=float, required=True)
+        regime_evidence.add_argument("--probabilities-json", required=True)
+        regime_evidence.add_argument("--transition-matrix-fingerprint", default=None)
+        regime_evidence.add_argument("--simulated", action="store_true")
+        regime_evidence.add_argument("--evidence-dir", default=None)
+        regime_evidence.add_argument(
+            "--data-dir",
+            default="data/soak_testnet_v2",
+            help="profile data dir (default: soak ops profile)",
+        )
+        regime_evidence.add_argument("--json", action="store_true")
+
+    regime_status = _add(
+        "regime-status",
+        help=f"{prefix}Read-only regime governance status (Sprint 24)",
+    )
+    if regime_status is not None:
+        regime_status.add_argument(
+            "--data-dir",
+            default="data/soak_testnet_v2",
+            help="profile data dir (default: soak ops profile)",
+        )
+        regime_status.add_argument("--json", action="store_true")
+
+    alpha_closure = _add(
+        "alpha-closure",
+        help=f"{prefix}Alpha research lifecycle closure (Sprint 25)",
+    )
+    if alpha_closure is not None:
+        alpha_closure.add_argument(
+            "action", choices=["register", "status"]
+        )
+        alpha_closure.add_argument("--hypothesis-id", required=True)
+        alpha_closure.add_argument("--model-id", default="")
+        alpha_closure.add_argument("--validation-envelopes", default=None)
+        alpha_closure.add_argument("--promotion-stage", default="")
+        alpha_closure.add_argument("--promotion-receipt", default="")
+        alpha_closure.add_argument("--research-evidence-fp", default="")
+        alpha_closure.add_argument("--operator", default="ops")
+        alpha_closure.add_argument(
+            "--data-dir",
+            default="data/soak_testnet_v2",
+            help="profile data dir (default: soak ops profile)",
+        )
+        alpha_closure.add_argument("--json", action="store_true")
+
+    alpha_generation = _add(
+        "alpha-generation",
+        help=f"{prefix}Alpha signal generation governance ledger (Sprint 26)",
+    )
+    if alpha_generation is not None:
+        alpha_generation.add_argument(
+            "action", choices=["run", "status"]
+        )
+        alpha_generation.add_argument("--generator", default="")
+        alpha_generation.add_argument("--config-fingerprint", default="")
+        alpha_generation.add_argument("--symbol", default="")
+        alpha_generation.add_argument("--horizon", type=int, default=0)
+        alpha_generation.add_argument("--factor-ids", default="")
+        alpha_generation.add_argument("--signal-count", type=int, default=0)
+        alpha_generation.add_argument("--drafts-json", default=None)
+        alpha_generation.add_argument("--bars", type=int, default=0)
+        alpha_generation.add_argument("--first-ts", default="")
+        alpha_generation.add_argument("--last-ts", default="")
+        alpha_generation.add_argument("--operator", default="ops")
+        alpha_generation.add_argument(
+            "--data-dir",
+            default="data/soak_testnet_v2",
+            help="profile data dir (default: soak ops profile)",
+        )
+        alpha_generation.add_argument("--json", action="store_true")
+
+    factor_closure = _add(
+        "factor-closure",
+        help=f"{prefix}Factor -> hypothesis -> signal closure (Sprint 27)",
+    )
+    if factor_closure is not None:
+        factor_closure.add_argument(
+            "action", choices=["register", "status"]
+        )
+        factor_closure.add_argument("--factor-id", default="")
+        factor_closure.add_argument("--ic-envelope-fp", default="")
+        factor_closure.add_argument("--hypothesis-id", required=True)
+        factor_closure.add_argument("--signal-spec", default="")
+        factor_closure.add_argument("--model-id", default="")
+        factor_closure.add_argument("--operator", default="ops")
+        factor_closure.add_argument(
+            "--data-dir",
+            default="data/soak_testnet_v2",
+            help="profile data dir (default: soak ops profile)",
+        )
+        factor_closure.add_argument("--json", action="store_true")
+
+    orderbook_evidence = _add(
+        "orderbook-evidence",
+        help=f"{prefix}Realtime orderbook alpha evidence (Sprint 28)",
+    )
+    if orderbook_evidence is not None:
+        orderbook_evidence.add_argument(
+            "action", choices=["realtime"]
+        )
+        orderbook_evidence.add_argument("--store-path", default=None)
+        orderbook_evidence.add_argument("--exchange", default="binance_futures")
+        orderbook_evidence.add_argument("--horizon", default="1m")
+        orderbook_evidence.add_argument("--window-days", type=int, default=30)
+        orderbook_evidence.add_argument("--factor-ids", required=True)
+        orderbook_evidence.add_argument("--evidence-dir", default=None)
+        orderbook_evidence.add_argument(
+            "--data-dir",
+            default="data/soak_testnet_v2",
+            help="profile data dir (default: soak ops profile)",
+        )
+        orderbook_evidence.add_argument("--json", action="store_true")
+
+    multi_asset_signal = _add(
+        "multi-asset-signal",
+        help=f"{prefix}Multi-asset signal governance (Sprint 29)",
+    )
+    if multi_asset_signal is not None:
+        multi_asset_signal.add_argument(
+            "action", choices=["snapshot", "status"]
+        )
+        multi_asset_signal.add_argument("--universe", default=None)
+        multi_asset_signal.add_argument("--per-symbol", default=None)
+        multi_asset_signal.add_argument("--cross-sectional-ic", default=None)
+        multi_asset_signal.add_argument("--portfolio-version", type=int, default=None)
+        multi_asset_signal.add_argument("--config-fingerprint", default="")
+        multi_asset_signal.add_argument(
+            "--data-dir",
+            default="data/soak_testnet_v2",
+            help="profile data dir (default: soak ops profile)",
+        )
+        multi_asset_signal.add_argument("--json", action="store_true")
+
+    generation_closure = _add(
+        "alpha-generation-closure",
+        help=f"{prefix}Generation -> validation -> promotion closure (Sprint 30)",
+    )
+    if generation_closure is not None:
+        generation_closure.add_argument(
+            "action", choices=["register", "status"]
+        )
+        generation_closure.add_argument("--generation-run-id", required=True)
+        generation_closure.add_argument("--validation-envelopes", default=None)
+        generation_closure.add_argument("--promotion-stage", default="")
+        generation_closure.add_argument("--promotion-receipt", default="")
+        generation_closure.add_argument("--operator", default="ops")
+        generation_closure.add_argument(
+            "--data-dir",
+            default="data/soak_testnet_v2",
+            help="profile data dir (default: soak ops profile)",
+        )
+        generation_closure.add_argument("--json", action="store_true")
+
+    eligibility = _add(
+        "online-learning-eligibility",
+        help=f"{prefix}Read-only online-learning eligibility gate (Sprint 30)",
+    )
+    if eligibility is not None:
+        eligibility.add_argument("--generation-closed", action="store_true")
+        eligibility.add_argument("--scorecard-stable", action="store_true")
+        eligibility.add_argument("--drift-monitored", action="store_true")
+        eligibility.add_argument("--model-versioning", action="store_true")
+        eligibility.add_argument("--policy-dry-run", action="store_true")
+        eligibility.add_argument(
+            "--data-dir",
+            default="data/soak_testnet_v2",
+            help="profile data dir (default: soak ops profile)",
+        )
+        eligibility.add_argument("--json", action="store_true")
+
     offline_sizing = _add(
         "offline-sizing-train",
         help=f"{prefix}Train offline size multiplier from fill-ingest ledger",
@@ -255,6 +806,16 @@ def register_admin_parsers(parent, *, legacy: bool = False) -> None:
         choices=["demo", "mainnet"],
         default="demo",
         help="connectivity probe environment (testnet retired; default demo)",
+    )
+    doctor.add_argument(
+        "--config-dir",
+        default="config",
+        help="配置目录（默认 config；诊断默认 canonical analysis profile）",
+    )
+    doctor.add_argument(
+        "--data-dir",
+        default="data",
+        help="数据目录（默认 data；诊断默认 canonical data）",
     )
     doctor.add_argument("symbol", default="BTC/USDT", nargs="?")
     doctor.add_argument("--model-health", action="store_true", help="L2 registry / providers / memory config (no model load)")
@@ -426,6 +987,64 @@ def dispatch_admin(args) -> int:
         return cmd_weights_status(args)
     if cmd == "fill-ingest":
         return asyncio.run(cmd_fill_ingest(args))
+    if cmd == "first-order-evidence":
+        return asyncio.run(cmd_first_order_evidence(args))
+    if cmd == "hitl-gate":
+        return cmd_hitl_gate(args)
+    if cmd == "observability-status":
+        return cmd_observability_status(args)
+    if cmd == "model-manifest":
+        return cmd_model_manifest(args)
+    if cmd == "model-promote":
+        return cmd_model_promote(args)
+    if cmd == "promotion-history":
+        return cmd_promotion_history(args)
+    if cmd == "model-validation":
+        return cmd_model_validation(args)
+    if cmd == "ensemble-snapshot":
+        return cmd_ensemble_snapshot(args)
+    if cmd == "ensemble-status":
+        return cmd_ensemble_status(args)
+    if cmd == "model-hypothesis-link":
+        return cmd_model_hypothesis_link(args)
+    if cmd == "model-hypothesis-links":
+        return cmd_model_hypothesis_links(args)
+    if cmd == "model-lifecycle":
+        return cmd_model_lifecycle(args)
+    if cmd == "model-health-check":
+        return cmd_model_health_check(args)
+    if cmd == "audit-reconcile":
+        return cmd_audit_reconcile(args)
+    if cmd == "ensemble-trace":
+        return cmd_ensemble_trace(args)
+    if cmd == "model-revalidation-status":
+        return cmd_model_revalidation_status(args)
+    if cmd == "online-learning":
+        return cmd_online_learning(args)
+    if cmd == "portfolio-snapshot":
+        return cmd_portfolio_snapshot(args)
+    if cmd == "portfolio-status":
+        return cmd_portfolio_status(args)
+    if cmd == "regime-model":
+        return cmd_regime_model(args)
+    if cmd == "regime-evidence":
+        return cmd_regime_evidence(args)
+    if cmd == "regime-status":
+        return cmd_regime_status(args)
+    if cmd == "alpha-closure":
+        return cmd_alpha_closure(args)
+    if cmd == "alpha-generation":
+        return cmd_alpha_generation(args)
+    if cmd == "factor-closure":
+        return cmd_factor_closure(args)
+    if cmd == "orderbook-evidence":
+        return cmd_orderbook_evidence(args)
+    if cmd == "multi-asset-signal":
+        return cmd_multi_asset_signal(args)
+    if cmd == "alpha-generation-closure":
+        return cmd_alpha_generation_closure(args)
+    if cmd == "online-learning-eligibility":
+        return cmd_online_learning_eligibility(args)
     if cmd == "offline-sizing-train":
         return cmd_offline_sizing_train(args)
     if cmd == "doctor":
@@ -967,6 +1586,1617 @@ async def cmd_fill_ingest(args) -> int:
     return 0
 
 
+async def cmd_first_order_evidence(args) -> int:
+    """Sprint 3B: read-only first-order live evidence aggregation."""
+
+    from pathlib import Path
+
+    from sigforge.application.factory import _resolve_signal_bridge_path
+    from sigforge.core.config.settings import load_sigforge_settings
+    from sigforge.layer7_evolution.alpha.first_order_evidence import (
+        build_first_order_evidence,
+    )
+    from sigforge.layer7_evolution.ledger import EvaluationLedger
+
+    config_dir = getattr(args, "config_dir", "config/soak_demo")
+    data_dir = Path(getattr(args, "data_dir", "data/soak_testnet_v2"))
+    data_dir.mkdir(parents=True, exist_ok=True)
+    settings = load_sigforge_settings(config_dir)
+    ledger = EvaluationLedger(data_dir / "sigforge_evaluation.db")
+    bridge_path = _resolve_signal_bridge_path(settings, data_dir)
+    evidence = build_first_order_evidence(ledger, bridge_path=bridge_path)
+    from sigforge.layer7_evolution.alpha.operational_readiness import (
+        build_operational_readiness,
+    )
+
+    readiness = build_operational_readiness(
+        settings,
+        heartbeat_path=data_dir / "health" / "sigforge_heartbeat.json",
+    )
+    evidence_dict = evidence.to_dict()
+    evidence_dict["operational_readiness"] = readiness.to_dict()
+    if getattr(args, "json", False):
+        print(json.dumps(evidence_dict, ensure_ascii=False, indent=2, default=str))
+    else:
+        payload = evidence_dict
+        print(f"first-order-evidence: status={payload['status']}")
+        print(f"  fills={payload['fills']} engines={payload['engines']}")
+        print(f"  latest_fill_ts={payload['latest_fill_ts']}")
+        print(f"  tca={payload['tca']}")
+        print(f"  pnl={payload['pnl']}")
+        print(f"  regimes={payload['regimes']}")
+        print(f"  paper_fills={payload['paper_fills']} (simulated)")
+        print(f"  readiness_ok={payload['operational_readiness']['ok']}")
+    return 0
+
+
+def cmd_hitl_gate(args) -> int:
+    """Sprint 4: read-only Small-Live HITL gate (fail-closed)."""
+
+    import json
+
+    from pathlib import Path
+
+    from sigforge.application.factory import build_app
+    from sigforge.application.hitl_gate import run_hitl_gate
+
+    config_dir = getattr(args, "config_dir", "config/small_live")
+    data_dir = Path(getattr(args, "data_dir", "data/small_live"))
+    symbol = getattr(args, "symbol", "BTC/USDT")
+    app = build_app(
+        "paper",
+        config_dir=config_dir,
+        data_dir=data_dir,
+        with_execution=True,
+    )
+    verdict = run_hitl_gate(
+        app,
+        symbol=symbol,
+        heartbeat_path=data_dir / "health" / "sigforge_heartbeat.json",
+    )
+    payload = verdict.to_dict()
+    if getattr(args, "check_fills", False):
+        # Informational annex only: first-order evidence NEVER changes the gate
+        # verdict (responsibility separation; Sprint 4 adjustment).
+        from sigforge.application.factory import _resolve_signal_bridge_path
+        from sigforge.layer7_evolution.alpha.first_order_evidence import (
+            build_first_order_evidence,
+        )
+
+        evidence = build_first_order_evidence(
+            app.evaluation_ledger,
+            bridge_path=_resolve_signal_bridge_path(app.settings, data_dir),
+        )
+        payload["evidence"] = evidence.to_dict()
+        payload["evidence"]["verdict_impact"] = "none"
+    if getattr(args, "json", False):
+        print(json.dumps(payload, ensure_ascii=False, indent=2, default=str))
+    else:
+        print(f"hitl-gate: {verdict.verdict}")
+        for reason in verdict.reasons:
+            print(f"  - {reason}")
+        print(f"  {verdict.human_approval_boundary}")
+    return 0 if verdict.verdict == "READY" else 1
+
+
+def cmd_observability_status(args) -> int:
+    """Sprint 5: read-only unified observability status."""
+
+    import json
+
+    from pathlib import Path
+
+    from sigforge.core.config.settings import load_sigforge_settings
+    from sigforge.layer7_evolution.observability.status import (
+        build_observability_status,
+    )
+
+    config_dir = getattr(args, "config_dir", "config/small_live")
+    data_dir = Path(getattr(args, "data_dir", "data/small_live"))
+    settings = load_sigforge_settings(config_dir)
+    status = build_observability_status(data_dir, settings=settings)
+    if getattr(args, "json", False):
+        print(json.dumps(status.to_dict(), ensure_ascii=False, indent=2, default=str))
+    else:
+        payload = status.to_dict()
+        print("observability-status (read-only)")
+        for section in ("runtime_health", "watchdog", "recovery", "incidents", "alerts_channel"):
+            value = payload[section]
+            ok = value.get("available", True)
+            print(f"  {section}: {'available' if ok else 'unavailable'} "
+                  f"({value.get('reason', '')})")
+    return 0
+
+
+def cmd_model_manifest(args) -> int:
+    """Sprint 6: read-only inspection of model run manifests."""
+
+    import json
+
+    from pathlib import Path
+
+    from sigforge.application.factory import _rebase_artifact_dir
+    from sigforge.core.config.settings import load_sigforge_settings
+    from sigforge.layer2_forecast.training.manifest import load_run_manifests
+
+    config_dir = getattr(args, "config_dir", "config")
+    data_dir = Path(getattr(args, "data_dir", "data"))
+    settings = load_sigforge_settings(config_dir)
+    artifact_dir = getattr(args, "artifact_dir", None) or str(
+        _rebase_artifact_dir(settings, data_dir).forecast.prediction.artifact_dir
+    )
+    manifests = load_run_manifests(artifact_dir)
+    payload = {
+        "artifact_dir": artifact_dir,
+        "count": len(manifests),
+        "manifests": [m.to_dict() for m in manifests],
+    }
+    if getattr(args, "json", False):
+        print(json.dumps(payload, ensure_ascii=False, indent=2, default=str))
+    else:
+        print(f"model-manifest: {len(manifests)} manifest(s) in {artifact_dir}")
+        for manifest in manifests:
+            print(
+                f"  {manifest.symbol} h{manifest.horizon} "
+                f"model_id={manifest.model_id} "
+                f"cfg={manifest.config_fingerprint[:12]}"
+            )
+    return 0
+
+
+def cmd_model_promote(args) -> int:
+    """Sprint 7: fail-closed promotion gate + append-only receipt via CLI.
+
+    Reuses the Promotion Gate/Registry from Commit 1; this handler only
+    orchestrates them (no duplicated governance logic).
+    """
+
+    import json
+
+    from pathlib import Path
+
+    from sigforge.layer7_evolution.promotion import (
+        FileEvidenceProvider,
+        PromotionRegistry,
+        promote,
+    )
+
+    data_dir = Path(getattr(args, "data_dir", "data/soak_testnet_v2"))
+    evidence_dir = Path(
+        getattr(args, "evidence_dir", None) or (data_dir / "promotion" / "evidence")
+    )
+    registry = PromotionRegistry(data_dir / "promotion" / "promotion_registry.db")
+    provider = FileEvidenceProvider(evidence_dir)
+    verdict, record = promote(
+        args.model_id,
+        args.to_stage,
+        registry=registry,
+        evidence_provider=provider,
+        human_approved=bool(getattr(args, "human_approve", False)),
+        promoted_by=getattr(args, "promoted_by", "ops"),
+    )
+    payload = {
+        "model_id": args.model_id,
+        "target_stage": args.to_stage,
+        "verdict": verdict.to_dict(),
+        "receipt": record.to_dict() if record is not None else None,
+    }
+    if getattr(args, "json", False):
+        print(json.dumps(payload, ensure_ascii=False, indent=2, default=str))
+    else:
+        status = "ALLOWED" if verdict.allowed else "BLOCKED"
+        print(f"model-promote: {args.model_id} -> {args.to_stage}: {status}")
+        for reason in verdict.reasons:
+            print(f"  - {reason}")
+        if record is not None:
+            print(f"  receipt={record.receipt_hash}")
+    return 0 if verdict.allowed and record is not None else 1
+
+
+def cmd_promotion_history(args) -> int:
+    """Sprint 7: read-only promotion history (never writes the registry)."""
+
+    import json
+
+    from pathlib import Path
+
+    from sigforge.layer7_evolution.promotion import PromotionRegistry
+
+    data_dir = Path(getattr(args, "data_dir", "data/soak_testnet_v2"))
+    db_path = data_dir / "promotion" / "promotion_registry.db"
+    if not db_path.exists():
+        payload = {
+            "model_id": args.model_id,
+            "count": 0,
+            "records": [],
+            "current_stage": None,
+        }
+        if getattr(args, "json", False):
+            print(json.dumps(payload, ensure_ascii=False, indent=2, default=str))
+        else:
+            print(f"promotion-history: 0 record(s) for {args.model_id}")
+        return 0
+    registry = PromotionRegistry(db_path)
+    records = registry.history(args.model_id)
+    payload = {
+        "model_id": args.model_id,
+        "count": len(records),
+        "records": [r.to_dict() for r in records],
+        "current_stage": registry.current_stage(args.model_id),
+    }
+    if getattr(args, "json", False):
+        print(json.dumps(payload, ensure_ascii=False, indent=2, default=str))
+    else:
+        print(f"promotion-history: {len(records)} record(s) for {args.model_id}")
+        for record in records:
+            print(
+                f"  {record.promoted_at} {record.from_stage or '-'} "
+                f"-> {record.to_stage} by={record.promoted_by} "
+                f"receipt={record.receipt_hash[:12]}"
+            )
+    return 0
+
+
+def cmd_model_validation(args) -> int:
+    """Sprint 11: emit model-bound validation evidence envelopes.
+
+    Computes nothing itself - it binds already-computed metrics (provided as
+    flags) to model_id + manifest_fingerprint and writes Sprint 8 envelopes
+    that the Promotion Gate can consume. Evidence emission only.
+    """
+
+    import json
+
+    from pathlib import Path
+
+    from sigforge.layer2_forecast.validation import (
+        build_model_validation_report,
+        emit_validation_envelopes,
+    )
+
+    data_dir = Path(getattr(args, "data_dir", "data/soak_testnet_v2"))
+    evidence_dir = Path(
+        getattr(args, "evidence_dir", None)
+        or (data_dir / "promotion" / "evidence")
+    )
+    risk: dict = {}
+    if getattr(args, "risk_json", None):
+        risk = json.loads(args.risk_json)
+    if getattr(args, "joint", False):
+        from sigforge.layer2_forecast.validation import (
+            build_joint_validation_report,
+            emit_joint_validation_envelopes,
+        )
+
+        per_horizon = json.loads(args.per_horizon_metrics) if args.per_horizon_metrics else {}
+        report = build_joint_validation_report(
+            model_id=args.model_id,
+            manifest_fingerprint=args.manifest_fingerprint,
+            symbol=args.symbol,
+            horizons=sorted({int(h) for h in per_horizon} | {args.horizon}),
+            per_horizon=per_horizon,
+            governance_verdict=getattr(args, "governance_verdict", "backlog"),
+            simulated=bool(getattr(args, "simulated", False)),
+        )
+        written = emit_joint_validation_envelopes(
+            report, stage=args.stage, evidence_dir=evidence_dir
+        )
+    else:
+        report = build_model_validation_report(
+            model_id=args.model_id,
+            manifest_fingerprint=args.manifest_fingerprint,
+            symbol=args.symbol,
+            horizon=args.horizon,
+            oos_ic_mean=getattr(args, "oos_ic_mean", None),
+            oos_ic_ir=getattr(args, "oos_ic_ir", None),
+            walk_forward_passed=bool(getattr(args, "walk_forward_passed", False)) or None,
+            stability=getattr(args, "stability", None),
+            decay=getattr(args, "decay", None),
+            risk=risk,
+            governance_verdict=getattr(args, "governance_verdict", "backlog"),
+            simulated=bool(getattr(args, "simulated", False)),
+        )
+        written = emit_validation_envelopes(
+            report, stage=args.stage, evidence_dir=evidence_dir
+        )
+    payload = {
+        "report": report.to_dict(),
+        "evidence_dir": str(evidence_dir),
+        "written": written,
+    }
+    if getattr(args, "json", False):
+        print(json.dumps(payload, ensure_ascii=False, indent=2, default=str))
+    else:
+        print(
+            f"model-validation: {args.model_id} @ {args.stage} "
+            f"oos_ic={report.oos_ic_mean} wf={report.walk_forward_passed}"
+        )
+        for name, fingerprint in written.items():
+            print(f"  {name}.json -> {fingerprint}")
+    return 0
+
+
+def cmd_ensemble_snapshot(args) -> int:
+    """Sprint 12: record an append-only ensemble governance snapshot."""
+
+    import json
+
+    from pathlib import Path
+
+    from sigforge.layer2_forecast.ensemble_governance import (
+        EnsembleGovernanceRegistry,
+        snapshot_from_weights,
+    )
+
+    data_dir = Path(getattr(args, "data_dir", "data/soak_testnet_v2"))
+    weights = json.loads(args.model_weights)
+    manifests = json.loads(args.manifests) if getattr(args, "manifests", None) else {}
+    promotion_registry = lifecycle_registry = None
+    target_stage = getattr(args, "target_stage", "") or ""
+    if target_stage:
+        from sigforge.layer2_forecast.lifecycle import ModelLifecycleRegistry
+        from sigforge.layer7_evolution.promotion.registry import PromotionRegistry
+
+        promo_path = data_dir / "promotion" / "promotion_registry.db"
+        lifecycle_path = data_dir / "model_governance" / "model_lifecycle.db"
+        if promo_path.exists():
+            promotion_registry = PromotionRegistry(promo_path)
+        if lifecycle_path.exists():
+            lifecycle_registry = ModelLifecycleRegistry(lifecycle_path)
+    snapshot = snapshot_from_weights(
+        weights,
+        manifests=manifests,
+        config_fingerprint=getattr(args, "config_fingerprint", ""),
+        weights_source=getattr(args, "weights_source", "manual"),
+        promotion_registry=promotion_registry,
+        lifecycle_registry=lifecycle_registry,
+        target_stage=target_stage,
+    )
+    registry = EnsembleGovernanceRegistry(
+        data_dir / "model_governance" / "ensemble_registry.db"
+    )
+    recorded = registry.record_snapshot(snapshot)
+    if getattr(args, "json", False):
+        print(json.dumps(recorded.to_dict(), ensure_ascii=False, indent=2))
+    else:
+        print(
+            f"ensemble-snapshot: v{recorded.version} "
+            f"fingerprint={recorded.ensemble_fingerprint[:12]}"
+        )
+        for member in recorded.members:
+            print(
+                f"  {member.model_id} weight={member.weight} "
+                f"role={member.role} mfp={member.manifest_fingerprint[:12]}"
+            )
+    return 0
+
+
+def cmd_ensemble_status(args) -> int:
+    """Sprint 12: read-only ensemble status (never writes the registry)."""
+
+    import json
+
+    from pathlib import Path
+
+    from sigforge.layer2_forecast.ensemble_governance import (
+        EnsembleGovernanceRegistry,
+        select_champion,
+    )
+
+    data_dir = Path(getattr(args, "data_dir", "data/soak_testnet_v2"))
+    db_path = data_dir / "model_governance" / "ensemble_registry.db"
+    if not db_path.exists():
+        payload = {
+            "available": False,
+            "count": 0,
+            "latest": None,
+            "champion": None,
+            "reasons": ["no ensemble registry for profile"],
+        }
+        if getattr(args, "json", False):
+            print(json.dumps(payload, ensure_ascii=False, indent=2))
+        else:
+            print("ensemble-status: no registry (read-only, nothing to show)")
+        return 0
+    registry = EnsembleGovernanceRegistry(db_path)
+    history = registry.history()
+    latest = registry.latest()
+    champion = None
+    if latest is not None and not latest.champion_rejected_reason:
+        champion = select_champion(latest.members)
+    payload = {
+        "available": True,
+        "count": len(history),
+        "latest": latest.to_dict() if latest is not None else None,
+        "champion": champion.to_dict() if champion is not None else None,
+        "champion_rejected_reason": (
+            latest.champion_rejected_reason if latest is not None else None
+        ),
+        "excluded_members": (
+            list(latest.excluded_members) if latest is not None else []
+        ),
+    }
+    if getattr(args, "json", False):
+        print(json.dumps(payload, ensure_ascii=False, indent=2))
+    else:
+        print(f"ensemble-status: {len(history)} snapshot(s)")
+        if champion is not None:
+            print(f"  champion={champion.model_id} weight={champion.weight}")
+    return 0
+
+
+def cmd_model_hypothesis_link(args) -> int:
+    """Sprint 13: record an append-only model <-> hypothesis linkage."""
+
+    import json
+
+    from pathlib import Path
+
+    from sigforge.layer7_evolution.alpha.model_hypothesis import (
+        ModelHypothesisLinkRegistry,
+    )
+
+    data_dir = Path(getattr(args, "data_dir", "data/soak_testnet_v2"))
+    registry = ModelHypothesisLinkRegistry(
+        data_dir / "model_governance" / "model_hypothesis_links.db"
+    )
+    link = registry.record_link(
+        model_id=args.model_id,
+        hypothesis_id=args.hypothesis_id,
+        source=getattr(args, "source", ""),
+        expected_direction=getattr(args, "expected_direction", ""),
+        effective_regime=getattr(args, "effective_regime", ""),
+        symbol=getattr(args, "symbol", "BTC/USDT"),
+    )
+    if getattr(args, "json", False):
+        print(json.dumps(link.to_dict(), ensure_ascii=False, indent=2))
+    else:
+        print(
+            f"model-hypothesis-link: {link.model_id} -> {link.hypothesis_id} "
+            f"fp={link.link_fingerprint[:12]}"
+        )
+    return 0
+
+
+def cmd_model_hypothesis_links(args) -> int:
+    """Sprint 13: read-only hypothesis linkage history (never writes)."""
+
+    import json
+
+    from pathlib import Path
+
+    from sigforge.layer7_evolution.alpha.model_hypothesis import (
+        ModelHypothesisLinkRegistry,
+    )
+
+    data_dir = Path(getattr(args, "data_dir", "data/soak_testnet_v2"))
+    db_path = data_dir / "model_governance" / "model_hypothesis_links.db"
+    if not db_path.exists():
+        payload = {
+            "model_id": args.model_id,
+            "count": 0,
+            "history": [],
+            "latest": None,
+        }
+        if getattr(args, "json", False):
+            print(json.dumps(payload, ensure_ascii=False, indent=2))
+        else:
+            print(f"model-hypothesis-links: 0 link(s) for {args.model_id}")
+        return 0
+    registry = ModelHypothesisLinkRegistry(db_path)
+    history = registry.history(args.model_id)
+    latest = registry.latest(args.model_id)
+    payload = {
+        "model_id": args.model_id,
+        "count": len(history),
+        "history": [h.to_dict() for h in history],
+        "latest": latest.to_dict() if latest is not None else None,
+    }
+    if getattr(args, "json", False):
+        print(json.dumps(payload, ensure_ascii=False, indent=2))
+    else:
+        print(f"model-hypothesis-links: {len(history)} link(s) for {args.model_id}")
+        for link in history:
+            print(
+                f"  {link.linked_at} {link.model_id} -> {link.hypothesis_id} "
+                f"regime={link.effective_regime}"
+            )
+    return 0
+
+
+def cmd_model_lifecycle(args) -> int:
+    """Sprint 15: human-driven model lifecycle events (init/suspend/status)."""
+
+    import json
+
+    from pathlib import Path
+
+    from sigforge.layer2_forecast.lifecycle import (
+        EVENT_DEMOTED,
+        EVENT_KILLED,
+        EVENT_SUSPENDED,
+        ModelLifecycleRegistry,
+    )
+
+    data_dir = Path(getattr(args, "data_dir", "data/soak_testnet_v2"))
+    db_path = data_dir / "model_governance" / "model_lifecycle.db"
+    action = args.action
+    if action == "status":
+        if not db_path.exists():
+            payload = {
+                "model_id": args.model_id,
+                "available": False,
+                "state": "unknown",
+                "count": 0,
+                "history": [],
+                "reasons": ["lifecycle registry not initialized (run init)"],
+            }
+            if getattr(args, "json", False):
+                print(json.dumps(payload, ensure_ascii=False, indent=2))
+            else:
+                print(f"model-lifecycle status: not initialized for {args.model_id}")
+            return 0
+        registry = ModelLifecycleRegistry(db_path)
+        history = registry.history(args.model_id)
+        payload = {
+            "model_id": args.model_id,
+            "available": True,
+            "state": registry.effective_state(args.model_id),
+            "count": len(history),
+            "history": [e.to_dict() for e in history],
+        }
+        if getattr(args, "json", False):
+            print(json.dumps(payload, ensure_ascii=False, indent=2))
+        else:
+            print(
+                f"model-lifecycle status: {args.model_id} -> "
+                f"{payload['state']} ({len(history)} event(s))"
+            )
+        return 0
+
+    registry = ModelLifecycleRegistry(db_path)
+    if action == "init":
+        event = registry.init(operator=getattr(args, "operator", "ops"))
+    elif action == "suspend":
+        if not args.model_id:
+            print("model-lifecycle suspend requires --model-id")
+            return 1
+        event = registry.record_event(
+            args.model_id,
+            EVENT_SUSPENDED,
+            reason=getattr(args, "reason", ""),
+            operator=getattr(args, "operator", "ops"),
+        )
+    elif action == "revalidate":
+        if not args.model_id:
+            print("model-lifecycle revalidate requires --model-id")
+            return 1
+        event = registry.record_event(
+            args.model_id,
+            "REVALIDATED",
+            reason=getattr(args, "reason", ""),
+            operator=getattr(args, "operator", "ops"),
+        )
+    elif action == "demote":
+        if not args.model_id or not args.to_stage:
+            print("model-lifecycle demote requires --model-id and --to-stage")
+            return 1
+        event = registry.record_event(
+            args.model_id,
+            EVENT_DEMOTED,
+            reason=getattr(args, "reason", ""),
+            operator=getattr(args, "operator", "ops"),
+            to_stage=args.to_stage,
+        )
+    elif action == "kill":
+        if not args.model_id:
+            print("model-lifecycle kill requires --model-id")
+            return 1
+        if getattr(args, "confirm", "") != "KILL_MODEL":
+            print("model-lifecycle kill requires --confirm KILL_MODEL")
+            return 1
+        event = registry.record_event(
+            args.model_id,
+            EVENT_KILLED,
+            reason=getattr(args, "reason", ""),
+            operator=getattr(args, "operator", "ops"),
+        )
+    elif action == "check":
+        if not db_path.exists():
+            payload = {
+                "model_id": args.model_id,
+                "available": False,
+                "state": "unknown",
+                "is_killed": False,
+                "demoted_to": None,
+                "reasons": ["lifecycle registry not initialized (run init)"],
+            }
+            if getattr(args, "json", False):
+                print(json.dumps(payload, ensure_ascii=False, indent=2))
+            else:
+                print(f"model-lifecycle check: not initialized for {args.model_id}")
+            return 0
+        registry = ModelLifecycleRegistry(db_path)
+        demotion = registry.latest_demotion(args.model_id)
+        payload = {
+            "model_id": args.model_id,
+            "available": True,
+            "state": registry.effective_state(args.model_id),
+            "is_killed": registry.is_killed(args.model_id),
+            "demoted_to": demotion.to_stage if demotion is not None else None,
+            "history_count": len(registry.history(args.model_id)),
+        }
+        if getattr(args, "json", False):
+            print(json.dumps(payload, ensure_ascii=False, indent=2))
+        else:
+            print(
+                f"model-lifecycle check: {args.model_id} state={payload['state']} "
+                f"killed={payload['is_killed']} demoted_to={payload['demoted_to']}"
+            )
+        return 0
+    else:
+        print(f"unknown lifecycle action: {action}")
+        return 1
+    if getattr(args, "json", False):
+        print(json.dumps(event.to_dict(), ensure_ascii=False, indent=2))
+    else:
+        print(
+            f"model-lifecycle {action}: {event.model_id} "
+            f"receipt={event.receipt_hash[:12]}"
+        )
+    return 0
+
+
+def cmd_model_health_check(args) -> int:
+    """Sprint 15: read-only advisory model health (never suspends/writes)."""
+
+    import json
+
+    from sigforge.layer2_forecast.lifecycle import evaluate_model_health
+
+    check = evaluate_model_health(
+        decay=getattr(args, "decay", None),
+        oos_ic_mean=getattr(args, "oos_ic_mean", None),
+        walk_forward_passed=(
+            True if getattr(args, "walk_forward_passed", False) else None
+        ),
+        risk_breach=bool(getattr(args, "risk_breach", False)),
+    )
+    if getattr(args, "json", False):
+        print(json.dumps(check.to_dict(), ensure_ascii=False, indent=2))
+    else:
+        print(
+            f"model-health-check: healthy={check.healthy} "
+            f"suspend_recommended={check.suspend_recommended}"
+        )
+        for reason in check.reasons:
+            print(f"  - {reason}")
+    return 0
+
+
+def cmd_audit_reconcile(args) -> int:
+    """Sprint 19: read-only runtime audit reconciliation (never writes)."""
+
+    import json
+
+    from pathlib import Path
+
+    from sigforge.layer2_forecast.reconciliation import reconcile_runtime_audit
+
+    data_dir = Path(getattr(args, "data_dir", "data/soak_testnet_v2"))
+    report = reconcile_runtime_audit(data_dir)
+    if getattr(args, "json", False):
+        print(json.dumps(report.to_dict(), ensure_ascii=False, indent=2))
+    else:
+        print(f"audit-reconcile: ok={report.ok}")
+        for finding in report.findings:
+            print(f"  [{finding.severity}] {finding.code}: {finding.detail}")
+    return 0 if report.ok else 1
+
+
+def cmd_ensemble_trace(args) -> int:
+    """Sprint 20: record/read forecast-ensemble traces (ops-triggered)."""
+
+    import json
+
+    from pathlib import Path
+
+    from sigforge.layer2_forecast.admission_receipt import AdmissionReceiptRegistry
+    from sigforge.layer2_forecast.ensemble_governance import EnsembleGovernanceRegistry
+    from sigforge.layer2_forecast.ensemble_trace import (
+        ForecastEnsembleTraceRegistry,
+        build_forecast_ensemble_trace,
+    )
+
+    data_dir = Path(getattr(args, "data_dir", "data/soak_testnet_v2"))
+    trace_db = data_dir / "model_governance" / "ensemble_trace.db"
+    if args.action == "status":
+        if not trace_db.exists():
+            payload = {
+                "trace_id": args.trace_id,
+                "available": False,
+                "reasons": ["no ensemble trace registry for profile"],
+            }
+            if getattr(args, "json", False):
+                print(json.dumps(payload, ensure_ascii=False, indent=2))
+            else:
+                print(f"ensemble-trace status: no trace for {args.trace_id}")
+            return 0
+        registry = ForecastEnsembleTraceRegistry(trace_db)
+        history = registry.history(args.trace_id)
+        latest = history[-1] if history else None
+        payload = {
+            "trace_id": args.trace_id,
+            "available": True,
+            "count": len(history),
+            "latest": latest.to_dict() if latest is not None else None,
+        }
+        if getattr(args, "json", False):
+            print(json.dumps(payload, ensure_ascii=False, indent=2))
+        else:
+            print(
+                f"ensemble-trace status: {args.trace_id} "
+                f"({len(history)} record(s))"
+            )
+        return 0
+
+    # record: read snapshot + receipts (read-only), then write the trace
+    ensemble_registry = EnsembleGovernanceRegistry(
+        data_dir / "model_governance" / "ensemble_registry.db"
+    )
+    receipt_registry = AdmissionReceiptRegistry(
+        data_dir / "model_governance" / "admission_receipts.db"
+    )
+    latest_snapshot = ensemble_registry.latest()
+    receipts_by_model: dict[str, Any] = {}
+    for receipt in receipt_registry.history():
+        if receipt.allowed:
+            receipts_by_model.setdefault(receipt.model_id, receipt)
+    model_ensemble = (
+        json.loads(args.model_ensemble) if args.model_ensemble else {}
+    )
+    trace = build_forecast_ensemble_trace(
+        trace_id=args.trace_id,
+        symbol=args.symbol,
+        horizon=args.horizon,
+        model_ensemble=model_ensemble,
+        ensemble_latest=latest_snapshot,
+        receipts_by_model=receipts_by_model,
+    )
+    registry = ForecastEnsembleTraceRegistry(trace_db)
+    registry.record(trace)
+    if getattr(args, "json", False):
+        print(json.dumps(trace.to_dict(), ensure_ascii=False, indent=2))
+    else:
+        print(
+            f"ensemble-trace record: {trace.trace_id} reconciled={trace.reconciled}"
+        )
+    return 0
+
+
+def cmd_model_revalidation_status(args) -> int:
+    """Sprint 21: read-only revalidation status (never writes)."""
+
+    import json
+
+    from pathlib import Path
+
+    from sigforge.layer2_forecast.lifecycle import (
+        ModelLifecycleRegistry,
+        evaluate_model_health,
+    )
+    from sigforge.layer2_forecast.revalidation import build_revalidation_status
+
+    data_dir = Path(getattr(args, "data_dir", "data/soak_testnet_v2"))
+    db_path = data_dir / "model_governance" / "model_lifecycle.db"
+    if not db_path.exists():
+        payload = {
+            "model_id": args.model_id,
+            "available": False,
+            "reasons": ["lifecycle registry not initialized (run init)"],
+        }
+        if getattr(args, "json", False):
+            print(json.dumps(payload, ensure_ascii=False, indent=2))
+        else:
+            print(f"model-revalidation-status: not initialized for {args.model_id}")
+        return 0
+    lifecycle = ModelLifecycleRegistry(db_path)
+    health = evaluate_model_health(
+        decay=getattr(args, "decay", None),
+        oos_ic_mean=getattr(args, "oos_ic_mean", None),
+        walk_forward_passed=(
+            True if getattr(args, "walk_forward_passed", False) else None
+        ),
+        risk_breach=bool(getattr(args, "risk_breach", False)),
+    )
+    status = build_revalidation_status(
+        model_id=args.model_id,
+        lifecycle_registry=lifecycle,
+        health_check=health,
+        max_interval_days=getattr(args, "max_interval_days", 30),
+    )
+    payload = {"available": True, **status.to_dict()}
+    if getattr(args, "json", False):
+        print(json.dumps(payload, ensure_ascii=False, indent=2))
+    else:
+        print(
+            f"model-revalidation-status: {args.model_id} state={payload['state']} "
+            f"due={payload['revalidation_due']} "
+            f"suspend_recommended={payload['recommend_suspend']}"
+        )
+        for reason in payload["reasons"]:
+            print(f"  - {reason}")
+    return 0
+
+
+def cmd_online_learning(args) -> int:
+    """Sprint 22: online learning governance (policy/tick/proposal/status)."""
+
+    import json
+
+    from pathlib import Path
+
+    from sigforge.layer7_evolution.online_governance import (
+        OnlineLearningGovernanceRegistry,
+        build_online_governance_status,
+    )
+
+    data_dir = Path(getattr(args, "data_dir", "data/soak_testnet_v2"))
+    registry = OnlineLearningGovernanceRegistry(
+        data_dir / "model_governance" / "online_learning.db"
+    )
+    action = args.action
+    if action == "status":
+        status = build_online_governance_status(registry)
+        if getattr(args, "json", False):
+            print(json.dumps(status.to_dict(), ensure_ascii=False, indent=2))
+        else:
+            print(
+                f"online-learning status: guarded={status.guarded} "
+                f"ticks={status.tick_count} proposals={status.proposal_count}"
+            )
+        return 0
+    if action == "policy":
+        policy = registry.register_policy(
+            enabled=str(getattr(args, "enabled", "false")).lower() == "true",
+            mode=getattr(args, "mode", "dry_run"),
+            scope=getattr(args, "scope", ""),
+            config_fingerprint=getattr(args, "config_fingerprint", ""),
+            operator=getattr(args, "operator", "ops"),
+        )
+        event = policy.to_dict()
+    elif action == "tick":
+        model_ids = [
+            m.strip() for m in str(getattr(args, "model_ids", "")).split(",") if m.strip()
+        ]
+        decay = json.loads(args.decay_json) if getattr(args, "decay_json", None) else {}
+        tick = registry.record_tick(
+            model_ids=model_ids,
+            decay_metrics=decay,
+            operator=getattr(args, "operator", "ops"),
+        )
+        event = tick.to_dict()
+    elif action == "proposal":
+        if getattr(args, "status", ""):
+            resolution = registry.resolve_proposal(
+                args.proposal_id,
+                status=args.status,
+                operator=getattr(args, "operator", "ops"),
+            )
+            event = resolution.to_dict()
+        else:
+            proposal = registry.submit_proposal(
+                model_id=args.model_id,
+                patch_fingerprint=getattr(args, "patch_fingerprint", ""),
+                operator=getattr(args, "operator", "ops"),
+            )
+            event = proposal.to_dict()
+    else:
+        print(f"unknown online-learning action: {action}")
+        return 1
+    if getattr(args, "json", False):
+        print(json.dumps(event, ensure_ascii=False, indent=2))
+    else:
+        print(
+            f"online-learning {action}: "
+            f"{event.get('tick_id') or event.get('policy_id') or event.get('proposal_id') or ''}"
+        )
+    return 0
+
+
+def cmd_portfolio_snapshot(args) -> int:
+    """Sprint 23: record an append-only multi-asset portfolio snapshot."""
+
+    import json
+
+    from pathlib import Path
+
+    from sigforge.layer2_forecast.lifecycle import ModelLifecycleRegistry
+    from sigforge.layer7_evolution.portfolio_governance import (
+        MultiAssetPortfolioRegistry,
+        build_portfolio_snapshot,
+    )
+    from sigforge.layer7_evolution.promotion.registry import PromotionRegistry
+
+    data_dir = Path(getattr(args, "data_dir", "data/soak_testnet_v2"))
+    promo_path = data_dir / "promotion" / "promotion_registry.db"
+    lifecycle_path = data_dir / "model_governance" / "model_lifecycle.db"
+    promotion_registry = PromotionRegistry(promo_path) if promo_path.exists() else None
+    lifecycle_registry = (
+        ModelLifecycleRegistry(lifecycle_path) if lifecycle_path.exists() else None
+    )
+    snapshot = build_portfolio_snapshot(
+        universe=json.loads(args.universe),
+        membership=json.loads(args.membership),
+        allocation=json.loads(args.allocation),
+        correlation_evidence=(
+            json.loads(args.correlation_json)
+            if getattr(args, "correlation_json", None)
+            else {}
+        ),
+        target_stage=args.target_stage,
+        config_fingerprint=getattr(args, "config_fingerprint", ""),
+        promotion_registry=promotion_registry,
+        lifecycle_registry=lifecycle_registry,
+    )
+    registry = MultiAssetPortfolioRegistry(
+        data_dir / "model_governance" / "portfolio.db"
+    )
+    recorded = registry.record_snapshot(snapshot)
+    if getattr(args, "json", False):
+        print(json.dumps(recorded.to_dict(), ensure_ascii=False, indent=2))
+    else:
+        print(
+            f"portfolio-snapshot: v{recorded.version} "
+            f"universe={len(recorded.universe)} "
+            f"excluded={len(recorded.excluded_members)}"
+        )
+    return 0
+
+
+def cmd_portfolio_status(args) -> int:
+    """Sprint 23: read-only portfolio status (never writes)."""
+
+    import json
+
+    from pathlib import Path
+
+    from sigforge.layer7_evolution.portfolio_governance import (
+        MultiAssetPortfolioRegistry,
+        build_portfolio_status,
+    )
+
+    data_dir = Path(getattr(args, "data_dir", "data/soak_testnet_v2"))
+    db_path = data_dir / "model_governance" / "portfolio.db"
+    if not db_path.exists():
+        payload = {
+            "available": False,
+            "latest": None,
+            "count": 0,
+            "reasons": ["no portfolio registry for profile"],
+        }
+        if getattr(args, "json", False):
+            print(json.dumps(payload, ensure_ascii=False, indent=2))
+        else:
+            print("portfolio-status: no registry (read-only)")
+        return 0
+    status = build_portfolio_status(MultiAssetPortfolioRegistry(db_path))
+    if getattr(args, "json", False):
+        print(json.dumps(status.to_dict(), ensure_ascii=False, indent=2))
+    else:
+        latest = status.latest
+        print(
+            f"portfolio-status: {status.count} snapshot(s) "
+            f"latest=v{latest.version if latest else '-'}"
+        )
+    return 0
+
+
+def cmd_regime_model(args) -> int:
+    """Sprint 24: regime/HMM detector register/status."""
+
+    import json
+
+    from pathlib import Path
+
+    from sigforge.layer2_forecast.regime_governance import (
+        RegimeModelRegistry,
+        build_regime_governance_status,
+    )
+
+    data_dir = Path(getattr(args, "data_dir", "data/soak_testnet_v2"))
+    db_path = data_dir / "model_governance" / "regime_models.db"
+    if args.action == "status":
+        if not db_path.exists():
+            payload = {
+                "available": False,
+                "latest_available": False,
+                "latest": None,
+                "evidence_count": 0,
+                "reasons": ["no regime registry for profile"],
+            }
+            if getattr(args, "json", False):
+                print(json.dumps(payload, ensure_ascii=False, indent=2))
+            else:
+                print("regime-model status: no registry (read-only)")
+            return 0
+        status = build_regime_governance_status(RegimeModelRegistry(db_path))
+        if getattr(args, "json", False):
+            print(json.dumps(status.to_dict(), ensure_ascii=False, indent=2))
+        else:
+            print(
+                f"regime-model status: latest_available={status.latest_available}"
+            )
+        return 0
+    registry = RegimeModelRegistry(db_path)
+    detector = registry.register(
+        engine_type=args.engine_type,
+        params_fingerprint=getattr(args, "params_fingerprint", ""),
+        trained_on=getattr(args, "trained_on", ""),
+        registered_by=getattr(args, "operator", "ops"),
+    )
+    if getattr(args, "json", False):
+        print(json.dumps(detector.to_dict(), ensure_ascii=False, indent=2))
+    else:
+        print(
+            f"regime-model register: v{detector.version} "
+            f"engine={detector.engine_type}"
+        )
+    return 0
+
+
+def cmd_regime_evidence(args) -> int:
+    """Sprint 24: emit regime evidence envelope (advisory, scope=system)."""
+
+    import json
+
+    from pathlib import Path
+
+    from sigforge.layer2_forecast.regime_governance import (
+        RegimeEvidenceReport,
+        RegimeModelRegistry,
+        emit_regime_evidence_envelope,
+    )
+
+    data_dir = Path(getattr(args, "data_dir", "data/soak_testnet_v2"))
+    evidence_dir = Path(
+        getattr(args, "evidence_dir", None) or (data_dir / "promotion" / "evidence")
+    )
+    registry = RegimeModelRegistry(
+        data_dir / "model_governance" / "regime_models.db"
+    )
+    detector = next(
+        (d for d in registry.history() if d.version == args.detector_version),
+        None,
+    )
+    if detector is None:
+        print(f"regime-evidence: detector v{args.detector_version} not found")
+        return 1
+    report = RegimeEvidenceReport(
+        detector_version=args.detector_version,
+        engine_type=detector.engine_type,
+        dominant_regime=args.dominant,
+        confidence=args.confidence,
+        regime_probability=json.loads(args.probabilities_json),
+        transition_matrix_fingerprint=getattr(
+            args, "transition_matrix_fingerprint", None
+        ),
+        simulated=bool(getattr(args, "simulated", False)),
+    )
+    fingerprint = emit_regime_evidence_envelope(
+        report, evidence_dir=evidence_dir
+    )
+    registry.record_evidence(args.detector_version, fingerprint)
+    payload = {"fingerprint": fingerprint, "report": report.to_dict()}
+    if getattr(args, "json", False):
+        print(json.dumps(payload, ensure_ascii=False, indent=2))
+    else:
+        print(
+            f"regime-evidence emit: detector v{args.detector_version} "
+            f"fingerprint={fingerprint[:12]}"
+        )
+    return 0
+
+
+def cmd_regime_status(args) -> int:
+    """Sprint 24: read-only regime governance status (never writes)."""
+
+    import json
+
+    from pathlib import Path
+
+    from sigforge.layer2_forecast.regime_governance import (
+        RegimeModelRegistry,
+        build_regime_governance_status,
+    )
+
+    data_dir = Path(getattr(args, "data_dir", "data/soak_testnet_v2"))
+    db_path = data_dir / "model_governance" / "regime_models.db"
+    if not db_path.exists():
+        payload = {
+            "available": False,
+            "latest_available": False,
+            "latest": None,
+            "evidence_count": 0,
+            "reasons": ["no regime registry for profile"],
+        }
+        if getattr(args, "json", False):
+            print(json.dumps(payload, ensure_ascii=False, indent=2))
+        else:
+            print("regime-status: no registry (read-only)")
+        return 0
+    status = build_regime_governance_status(RegimeModelRegistry(db_path))
+    if getattr(args, "json", False):
+        print(json.dumps(status.to_dict(), ensure_ascii=False, indent=2))
+    else:
+        print(f"regime-status: latest_available={status.latest_available}")
+    return 0
+
+
+def cmd_alpha_closure(args) -> int:
+    """Sprint 25: alpha research lifecycle closure register/status."""
+
+    import json
+
+    from pathlib import Path
+
+    from sigforge.layer7_evolution.alpha.closure import (
+        AlphaClosureRegistry,
+        build_alpha_closure,
+        build_alpha_closure_status,
+    )
+    from sigforge.layer7_evolution.alpha.model_hypothesis import (
+        ModelHypothesisLinkRegistry,
+    )
+
+    data_dir = Path(getattr(args, "data_dir", "data/soak_testnet_v2"))
+    db_path = data_dir / "model_governance" / "alpha_closure.db"
+    if args.action == "status":
+        if not db_path.exists():
+            payload = {
+                "hypothesis_id": args.hypothesis_id,
+                "count": 0,
+                "latest": None,
+                "reasons": ["no alpha closure registry for profile"],
+            }
+            if getattr(args, "json", False):
+                print(json.dumps(payload, ensure_ascii=False, indent=2))
+            else:
+                print(
+                    f"alpha-closure status: no registry for {args.hypothesis_id}"
+                )
+            return 0
+        status = build_alpha_closure_status(
+            AlphaClosureRegistry(db_path), args.hypothesis_id
+        )
+        if getattr(args, "json", False):
+            print(json.dumps(status.to_dict(), ensure_ascii=False, indent=2))
+        else:
+            print(
+                f"alpha-closure status: {args.hypothesis_id} "
+                f"({status.count} closure(s))"
+            )
+        return 0
+    registry = AlphaClosureRegistry(db_path)
+    link_registry = ModelHypothesisLinkRegistry(
+        data_dir / "model_governance" / "model_hypothesis_links.db"
+    )
+    closure = build_alpha_closure(
+        hypothesis_id=args.hypothesis_id,
+        model_id=getattr(args, "model_id", ""),
+        validation_envelopes=(
+            json.loads(args.validation_envelopes)
+            if getattr(args, "validation_envelopes", None)
+            else {}
+        ),
+        promotion_stage=getattr(args, "promotion_stage", ""),
+        promotion_receipt=getattr(args, "promotion_receipt", ""),
+        research_evidence_fp=getattr(args, "research_evidence_fp", ""),
+        registered_by=getattr(args, "operator", "ops"),
+    )
+    try:
+        recorded = registry.record_closure(
+            closure=closure, link_registry=link_registry
+        )
+    except ValueError as exc:
+        print(f"alpha-closure register FAILED: {exc}")
+        return 1
+    if getattr(args, "json", False):
+        print(json.dumps(recorded.to_dict(), ensure_ascii=False, indent=2))
+    else:
+        print(
+            f"alpha-closure register: {recorded.hypothesis_id} "
+            f"closure={recorded.closure_id}"
+        )
+    return 0
+
+
+def cmd_alpha_generation(args) -> int:
+    """Sprint 26: alpha signal generation governance run/status."""
+
+    import json
+
+    from pathlib import Path
+
+    from sigforge.layer7_evolution.alpha.generation import (
+        AlphaGenerationRegistry,
+        build_alpha_generation_run,
+        build_alpha_generation_status,
+    )
+
+    data_dir = Path(getattr(args, "data_dir", "data/soak_testnet_v2"))
+    db_path = data_dir / "model_governance" / "alpha_generation.db"
+    if args.action == "status":
+        if not db_path.exists():
+            payload = {
+                "available": False,
+                "count": 0,
+                "latest": None,
+                "reasons": ["no alpha generation registry for profile"],
+            }
+            if getattr(args, "json", False):
+                print(json.dumps(payload, ensure_ascii=False, indent=2))
+            else:
+                print("alpha-generation status: no registry (read-only)")
+            return 0
+        status = build_alpha_generation_status(AlphaGenerationRegistry(db_path))
+        if getattr(args, "json", False):
+            print(json.dumps(status.to_dict(), ensure_ascii=False, indent=2))
+        else:
+            print(f"alpha-generation status: {status.count} run(s)")
+        return 0
+    registry = AlphaGenerationRegistry(db_path)
+    factor_ids = [
+        f.strip()
+        for f in str(getattr(args, "factor_ids", "")).split(",")
+        if f.strip()
+    ]
+    drafts = (
+        json.loads(args.drafts_json)
+        if getattr(args, "drafts_json", None)
+        else []
+    )
+    provenance = {
+        "bars": getattr(args, "bars", 0),
+        "first_ts": getattr(args, "first_ts", ""),
+        "last_ts": getattr(args, "last_ts", ""),
+    }
+    run = build_alpha_generation_run(
+        generator=getattr(args, "generator", ""),
+        config_fingerprint=getattr(args, "config_fingerprint", ""),
+        symbol=getattr(args, "symbol", ""),
+        horizon=getattr(args, "horizon", 0),
+        factor_ids=factor_ids,
+        signal_count=getattr(args, "signal_count", 0),
+        drafts=drafts,
+        data_provenance=provenance,
+        registered_by=getattr(args, "operator", "ops"),
+    )
+    try:
+        recorded = registry.record_run(run=run)
+    except ValueError as exc:
+        print(f"alpha-generation run FAILED: {exc}")
+        return 1
+    if getattr(args, "json", False):
+        print(json.dumps(recorded.to_dict(), ensure_ascii=False, indent=2))
+    else:
+        print(
+            f"alpha-generation run: {recorded.run_id} "
+            f"generator={recorded.generator} signals={recorded.signal_count}"
+        )
+    return 0
+
+
+def cmd_factor_closure(args) -> int:
+    """Sprint 27: factor -> hypothesis -> signal closure register/status."""
+
+    import json
+
+    from pathlib import Path
+
+    from sigforge.layer7_evolution.alpha.factor_closure import (
+        FactorHypothesisSignalClosureRegistry,
+        build_factor_hypothesis_closure,
+    )
+    from sigforge.layer7_evolution.alpha.hypothesis_registry import (
+        HypothesisRegistry,
+    )
+
+    data_dir = Path(getattr(args, "data_dir", "data/soak_testnet_v2"))
+    db_path = data_dir / "model_governance" / "factor_closure.db"
+    if args.action == "status":
+        if not db_path.exists():
+            payload = {
+                "hypothesis_id": args.hypothesis_id,
+                "count": 0,
+                "latest": None,
+                "reasons": ["no factor closure registry for profile"],
+            }
+            if getattr(args, "json", False):
+                print(json.dumps(payload, ensure_ascii=False, indent=2))
+            else:
+                print(
+                    f"factor-closure status: no registry for {args.hypothesis_id}"
+                )
+            return 0
+        registry = FactorHypothesisSignalClosureRegistry(db_path)
+        history = registry.history(args.hypothesis_id)
+        latest = history[-1] if history else None
+        payload = {
+            "hypothesis_id": args.hypothesis_id,
+            "count": len(history),
+            "latest": latest.to_dict() if latest is not None else None,
+        }
+        if getattr(args, "json", False):
+            print(json.dumps(payload, ensure_ascii=False, indent=2))
+        else:
+            print(
+                f"factor-closure status: {args.hypothesis_id} "
+                f"({len(history)} closure(s))"
+            )
+        return 0
+    registry = FactorHypothesisSignalClosureRegistry(db_path)
+    hypothesis_registry = HypothesisRegistry()
+    closure = build_factor_hypothesis_closure(
+        factor_id=getattr(args, "factor_id", ""),
+        ic_envelope_fp=getattr(args, "ic_envelope_fp", ""),
+        hypothesis_id=args.hypothesis_id,
+        signal_spec=getattr(args, "signal_spec", ""),
+        model_id=getattr(args, "model_id", ""),
+        registered_by=getattr(args, "operator", "ops"),
+    )
+    try:
+        recorded = registry.record_closure(
+            closure=closure,
+            hypothesis_exists=lambda hid: hypothesis_registry.get(hid) is not None,
+        )
+    except ValueError as exc:
+        print(f"factor-closure register FAILED: {exc}")
+        return 1
+    if getattr(args, "json", False):
+        print(json.dumps(recorded.to_dict(), ensure_ascii=False, indent=2))
+    else:
+        print(
+            f"factor-closure register: {recorded.factor_id} -> "
+            f"{recorded.hypothesis_id} closure={recorded.closure_id}"
+        )
+    return 0
+
+
+def cmd_orderbook_evidence(args) -> int:
+    """Sprint 28: realtime orderbook alpha evidence (read-only + envelope emit)."""
+
+    import json
+
+    from pathlib import Path
+
+    from sigforge.layer2_forecast.realtime_alpha_evidence import (
+        emit_realtime_alpha_evidence,
+        realtime_orderbook_evidence,
+    )
+
+    store_path = Path(getattr(args, "store_path", "") or "")
+    evidence_dir = Path(
+        getattr(args, "evidence_dir", None)
+        or (Path(getattr(args, "data_dir", "data/soak_testnet_v2")) / "promotion" / "evidence")
+    )
+    factor_ids = [
+        f.strip()
+        for f in str(getattr(args, "factor_ids", "")).split(",")
+        if f.strip()
+    ]
+    if not store_path.exists():
+        payload = {
+            "no_data": True,
+            "reasons": ["store path missing (fail-closed)"],
+            "ic_mean": {},
+            "oos_ic_mean": {},
+            "factor_ids": factor_ids,
+        }
+        if getattr(args, "json", False):
+            print(json.dumps(payload, ensure_ascii=False, indent=2))
+        else:
+            print("orderbook-evidence realtime: NO_DATA (store missing)")
+        return 1
+    from sigforge.layer2_factor.store import FactorPanelStore
+
+    store = FactorPanelStore(store_path)
+    evidence = realtime_orderbook_evidence(
+        store,
+        factor_ids=factor_ids,
+        exchange=getattr(args, "exchange", "binance_futures"),
+        horizon=getattr(args, "horizon", "1m"),
+        window_days=getattr(args, "window_days", 30),
+    )
+    fingerprint = None
+    if not evidence.no_data:
+        fingerprint = emit_realtime_alpha_evidence(
+            evidence, evidence_dir=evidence_dir
+        )
+    payload = evidence.to_dict()
+    payload["envelope_fingerprint"] = fingerprint
+    if getattr(args, "json", False):
+        print(json.dumps(payload, ensure_ascii=False, indent=2))
+    else:
+        print(
+            f"orderbook-evidence realtime: no_data={evidence.no_data} "
+            f"windows={evidence.sample_windows}"
+        )
+    return 0 if not evidence.no_data else 1
+
+
+def cmd_multi_asset_signal(args) -> int:
+    """Sprint 29: multi-asset signal snapshot/status."""
+
+    import json
+
+    from pathlib import Path
+
+    from sigforge.layer7_evolution.multi_asset_signal import (
+        MultiAssetSignalRegistry,
+        build_multi_asset_signal_snapshot,
+    )
+
+    data_dir = Path(getattr(args, "data_dir", "data/soak_testnet_v2"))
+    db_path = data_dir / "model_governance" / "multi_asset_signal.db"
+    if args.action == "status":
+        if not db_path.exists():
+            payload = {
+                "available": False,
+                "count": 0,
+                "latest": None,
+                "reasons": ["no multi-asset signal registry for profile"],
+            }
+            if getattr(args, "json", False):
+                print(json.dumps(payload, ensure_ascii=False, indent=2))
+            else:
+                print("multi-asset-signal status: no registry (read-only)")
+            return 0
+        registry = MultiAssetSignalRegistry(db_path)
+        history = registry.history()
+        latest = history[-1] if history else None
+        payload = {
+            "available": bool(history),
+            "count": len(history),
+            "latest": latest.to_dict() if latest is not None else None,
+        }
+        if getattr(args, "json", False):
+            print(json.dumps(payload, ensure_ascii=False, indent=2))
+        else:
+            print(
+                f"multi-asset-signal status: {len(history)} snapshot(s) "
+                f"latest=v{latest.version if latest else '-'}"
+            )
+        return 0
+    if not getattr(args, "universe", None) or not getattr(args, "per_symbol", None):
+        print("multi-asset-signal snapshot requires --universe and --per-symbol")
+        return 1
+    registry = MultiAssetSignalRegistry(db_path)
+    snapshot = build_multi_asset_signal_snapshot(
+        universe=json.loads(args.universe),
+        per_symbol=json.loads(args.per_symbol),
+        cross_sectional_ic=(
+            json.loads(args.cross_sectional_ic)
+            if getattr(args, "cross_sectional_ic", None)
+            else {}
+        ),
+        portfolio_version=getattr(args, "portfolio_version", None),
+        config_fingerprint=getattr(args, "config_fingerprint", ""),
+    )
+    recorded = registry.record_snapshot(snapshot)
+    if getattr(args, "json", False):
+        print(json.dumps(recorded.to_dict(), ensure_ascii=False, indent=2))
+    else:
+        print(
+            f"multi-asset-signal snapshot: v{recorded.version} "
+            f"universe={len(recorded.universe)} "
+            f"excluded={len(recorded.excluded_symbols)}"
+        )
+    return 0
+
+
+def cmd_alpha_generation_closure(args) -> int:
+    """Sprint 30: generation closure register/status."""
+
+    import json
+
+    from pathlib import Path
+
+    from sigforge.layer7_evolution.alpha.generation import AlphaGenerationRegistry
+    from sigforge.layer7_evolution.alpha.generation_closure import (
+        AlphaGenerationClosureRegistry,
+        build_alpha_generation_closure,
+    )
+
+    data_dir = Path(getattr(args, "data_dir", "data/soak_testnet_v2"))
+    db_path = data_dir / "model_governance" / "alpha_generation_closure.db"
+    if args.action == "status":
+        if not db_path.exists():
+            payload = {
+                "available": False,
+                "count": 0,
+                "latest": None,
+                "reasons": ["no alpha generation closure registry for profile"],
+            }
+            if getattr(args, "json", False):
+                print(json.dumps(payload, ensure_ascii=False, indent=2))
+            else:
+                print("alpha-generation-closure status: no registry (read-only)")
+            return 0
+        registry = AlphaGenerationClosureRegistry(db_path)
+        history = registry.history()
+        latest = history[-1] if history else None
+        payload = {
+            "available": bool(history),
+            "count": len(history),
+            "latest": latest.to_dict() if latest is not None else None,
+        }
+        if getattr(args, "json", False):
+            print(json.dumps(payload, ensure_ascii=False, indent=2))
+        else:
+            print(f"alpha-generation-closure status: {len(history)} closure(s)")
+        return 0
+    registry = AlphaGenerationClosureRegistry(db_path)
+    generation_registry = AlphaGenerationRegistry(
+        data_dir / "model_governance" / "alpha_generation.db"
+    )
+    run_ids = {run.run_id for run in generation_registry.history()}
+    closure = build_alpha_generation_closure(
+        generation_run_id=args.generation_run_id,
+        validation_envelopes=(
+            json.loads(args.validation_envelopes)
+            if getattr(args, "validation_envelopes", None)
+            else {}
+        ),
+        promotion_stage=getattr(args, "promotion_stage", ""),
+        promotion_receipt=getattr(args, "promotion_receipt", ""),
+        registered_by=getattr(args, "operator", "ops"),
+    )
+    try:
+        recorded = registry.record_closure(
+            closure=closure,
+            generation_run_exists=lambda rid: rid in run_ids,
+        )
+    except ValueError as exc:
+        print(f"alpha-generation-closure register FAILED: {exc}")
+        return 1
+    if getattr(args, "json", False):
+        print(json.dumps(recorded.to_dict(), ensure_ascii=False, indent=2))
+    else:
+        print(
+            f"alpha-generation-closure register: {recorded.generation_run_id} "
+            f"closure={recorded.closure_id}"
+        )
+    return 0
+
+
+def cmd_online_learning_eligibility(args) -> int:
+    """Sprint 30: read-only online-learning eligibility (never enables)."""
+
+    import json
+
+    from sigforge.layer7_evolution.alpha.generation_closure import (
+        evaluate_online_learning_eligibility,
+    )
+
+    eligibility = evaluate_online_learning_eligibility(
+        generation_closed=bool(getattr(args, "generation_closed", False)),
+        scorecard_stable=bool(getattr(args, "scorecard_stable", False)),
+        drift_monitored=bool(getattr(args, "drift_monitored", False)),
+        model_versioning_exists=bool(getattr(args, "model_versioning", False)),
+        policy_dry_run=bool(getattr(args, "policy_dry_run", False)),
+    )
+    if getattr(args, "json", False):
+        print(json.dumps(eligibility.to_dict(), ensure_ascii=False, indent=2))
+    else:
+        print(
+            f"online-learning-eligibility: eligible={eligibility.eligible}"
+        )
+        for reason in eligibility.reasons:
+            print(f"  - {reason}")
+    return 0
+
+
 def cmd_offline_sizing_train(args) -> int:
     from sigforge.application.factory import build_app
     from sigforge.layer7_evolution.rl.offline_sizing import (
@@ -1111,13 +3341,30 @@ def print_ops_gate_doctor_line(ops: dict) -> None:
 
 
 async def cmd_doctor(args) -> int:
+    from pathlib import Path
+
     from sigforge.application.connectivity import probe_mainnet_market_data, probe_testnet_connectivity
+    from sigforge.application.factory import _rebase_artifact_dir
     from sigforge.application.secrets_status import build_secrets_report
     from sigforge.core.config.settings import load_sigforge_settings
     from sigforge.layer1_data.news_feed_check import probe_news_feeds
     from sigforge.layer7_evolution.quality_monitor import quality_report
 
-    settings = load_sigforge_settings()
+    # Sprint 2A: doctor honors explicit dirs (defaults to canonical analysis
+    # profile for back-compat) and never constructs Chroma for static checks.
+    data_dir = Path(getattr(args, "data_dir", "data"))
+    config_dir = getattr(args, "config_dir", None)
+    settings = (
+        load_sigforge_settings(config_dir)
+        if config_dir
+        else load_sigforge_settings()
+    )
+    settings = _rebase_artifact_dir(settings, data_dir)
+    from sigforge.layer2_forecast.training.manifest import (
+        config_fingerprint as forecast_config_fingerprint,
+    )
+
+    doctor_config_fp = forecast_config_fingerprint(settings)
     report: dict = {}
     ok = True
     market_data = getattr(args, "market_data", False)
@@ -1167,7 +3414,6 @@ async def cmd_doctor(args) -> int:
         )
         from sigforge.layer6_memory.embedding import peek_embedding_backend, probe_embedding_smoke
 
-        data_dir = Path("data")
         api_key = os.getenv("OPENAI_API_KEY", "") or os.getenv("LLM_API_KEY", "")
         mh: dict = {}
         engine = None
@@ -1175,7 +3421,22 @@ async def cmd_doctor(args) -> int:
         if getattr(args, "model_health", False):
             mh["data_providers"] = data_providers_status(settings)
             mh["memory"] = peek_embedding_backend(settings.memory, openai_api_key=api_key)
-            engine = build_forecast_engine_for_doctor(settings, data_dir)
+            from sigforge.layer2_forecast.registry_report import (
+                build_ml_direction_admission_status,
+            )
+
+            mh["forecast_admission"] = build_ml_direction_admission_status(
+                settings,
+                data_dir,
+                config_dir=config_dir,
+                config_fingerprint_value=doctor_config_fp,
+            )
+            engine = build_forecast_engine_for_doctor(
+                settings,
+                data_dir,
+                config_dir=config_dir,
+                config_fingerprint_value=doctor_config_fp,
+            )
             mh["forecast_registry"] = forecast_registry_status(settings.forecast, engine)
             forecast_store = ForecastStore(data_dir / "sigforge_forecasts.db")
             pred = settings.forecast.prediction
@@ -1203,7 +3464,12 @@ async def cmd_doctor(args) -> int:
 
         if getattr(args, "model_health_runtime", False):
             if engine is None:
-                engine = build_forecast_engine_for_doctor(settings, data_dir)
+                engine = build_forecast_engine_for_doctor(
+                    settings,
+                    data_dir,
+                    config_dir=config_dir,
+                    config_fingerprint_value=doctor_config_fp,
+                )
             runtime_block = await build_model_health_runtime(engine)
             mh["forecast_runtime"] = runtime_block["runtime"]
             mh["forecast_fallback_models"] = runtime_block["fallback_models"]
@@ -1217,9 +3483,13 @@ async def cmd_doctor(args) -> int:
         from sigforge.application.layer_health import assess_static_layer_health
         from sigforge.layer2_forecast.registry_report import build_forecast_engine_for_doctor
 
-        data_dir = Path("data")
-        memory = _build_memory_store(settings, data_dir)
-        engine = build_forecast_engine_for_doctor(settings, data_dir)
+        memory = _build_memory_store(settings, data_dir, with_memory=False)
+        engine = build_forecast_engine_for_doctor(
+            settings,
+            data_dir,
+            config_dir=config_dir,
+            config_fingerprint_value=doctor_config_fp,
+        )
         lh_report = assess_static_layer_health(settings, memory=memory, forecast_engine=engine)
         report["layer_health"] = {
             "enabled": settings.layer_health.enabled,
