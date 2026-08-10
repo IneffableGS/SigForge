@@ -729,6 +729,27 @@ def register_admin_parsers(parent, *, legacy: bool = False) -> None:
         alpha_health.add_argument("--data-dir", default="data/soak_testnet_v2")
         alpha_health.add_argument("--json", action="store_true")
 
+    alpha_decay = _add(
+        "alpha-decay",
+        help=f"{prefix}Read-only alpha decay assessment (Wave H3)",
+    )
+    if alpha_decay is not None:
+        alpha_decay.add_argument(
+            "action", choices=["check"]
+        )
+        alpha_decay.add_argument("--alpha-ref", required=True)
+        alpha_decay.add_argument("--decay", type=float, default=None)
+        alpha_decay.add_argument("--threshold", type=float, default=0.5)
+        alpha_decay.add_argument(
+            "--trend", choices=["rising", "stable", "declining"], default=None
+        )
+        alpha_decay.add_argument(
+            "--health-state",
+            choices=["healthy", "marginal", "unhealthy", "not_scored"],
+            default=None,
+        )
+        alpha_decay.add_argument("--json", action="store_true")
+
     offline_sizing = _add(
         "offline-sizing-train",
         help=f"{prefix}Train offline size multiplier from fill-ingest ledger",
@@ -1119,6 +1140,8 @@ def dispatch_admin(args) -> int:
         return cmd_alpha_registry(args)
     if cmd == "alpha-health":
         return cmd_alpha_health(args)
+    if cmd == "alpha-decay":
+        return cmd_alpha_decay(args)
     if cmd == "offline-sizing-train":
         return cmd_offline_sizing_train(args)
     if cmd == "doctor":
@@ -3479,6 +3502,33 @@ def cmd_alpha_health(args) -> int:
         print(
             f"alpha-health: {args.alpha_ref} state={health.state} "
             f"score={health.score}"
+        )
+    return 0
+
+
+def cmd_alpha_decay(args) -> int:
+    """Wave H3: read-only alpha decay assessment."""
+
+    import json
+
+    from sigforge.layer7_evolution.alpha.lifecycle_governance.decay import (
+        assess_alpha_decay,
+    )
+
+    assessment = assess_alpha_decay(
+        alpha_ref=args.alpha_ref,
+        decay=getattr(args, "decay", None),
+        threshold=getattr(args, "threshold", 0.5),
+        trend=getattr(args, "trend", None),
+        health_state=getattr(args, "health_state", None),
+    )
+    if getattr(args, "json", False):
+        print(json.dumps(assessment.to_dict(), ensure_ascii=False, indent=2))
+    else:
+        print(
+            f"alpha-decay: {args.alpha_ref} breach={assessment.breach} "
+            f"suspend_recommended={assessment.recommend_suspend} "
+            f"retire_recommended={assessment.recommend_retire}"
         )
     return 0
 
