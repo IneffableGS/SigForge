@@ -606,6 +606,26 @@ def register_admin_parsers(parent, *, legacy: bool = False) -> None:
         )
         orderbook_evidence.add_argument("--json", action="store_true")
 
+    multi_asset_signal = _add(
+        "multi-asset-signal",
+        help=f"{prefix}Multi-asset signal governance (Sprint 29)",
+    )
+    if multi_asset_signal is not None:
+        multi_asset_signal.add_argument(
+            "action", choices=["snapshot", "status"]
+        )
+        multi_asset_signal.add_argument("--universe", default=None)
+        multi_asset_signal.add_argument("--per-symbol", default=None)
+        multi_asset_signal.add_argument("--cross-sectional-ic", default=None)
+        multi_asset_signal.add_argument("--portfolio-version", type=int, default=None)
+        multi_asset_signal.add_argument("--config-fingerprint", default="")
+        multi_asset_signal.add_argument(
+            "--data-dir",
+            default="data/soak_testnet_v2",
+            help="profile data dir (default: soak ops profile)",
+        )
+        multi_asset_signal.add_argument("--json", action="store_true")
+
     offline_sizing = _add(
         "offline-sizing-train",
         help=f"{prefix}Train offline size multiplier from fill-ingest ledger",
@@ -982,6 +1002,8 @@ def dispatch_admin(args) -> int:
         return cmd_factor_closure(args)
     if cmd == "orderbook-evidence":
         return cmd_orderbook_evidence(args)
+    if cmd == "multi-asset-signal":
+        return cmd_multi_asset_signal(args)
     if cmd == "offline-sizing-train":
         return cmd_offline_sizing_train(args)
     if cmd == "doctor":
@@ -2960,6 +2982,76 @@ def cmd_orderbook_evidence(args) -> int:
             f"windows={evidence.sample_windows}"
         )
     return 0 if not evidence.no_data else 1
+
+
+def cmd_multi_asset_signal(args) -> int:
+    """Sprint 29: multi-asset signal snapshot/status."""
+
+    import json
+
+    from pathlib import Path
+
+    from sigforge.layer7_evolution.multi_asset_signal import (
+        MultiAssetSignalRegistry,
+        build_multi_asset_signal_snapshot,
+    )
+
+    data_dir = Path(getattr(args, "data_dir", "data/soak_testnet_v2"))
+    db_path = data_dir / "model_governance" / "multi_asset_signal.db"
+    if args.action == "status":
+        if not db_path.exists():
+            payload = {
+                "available": False,
+                "count": 0,
+                "latest": None,
+                "reasons": ["no multi-asset signal registry for profile"],
+            }
+            if getattr(args, "json", False):
+                print(json.dumps(payload, ensure_ascii=False, indent=2))
+            else:
+                print("multi-asset-signal status: no registry (read-only)")
+            return 0
+        registry = MultiAssetSignalRegistry(db_path)
+        history = registry.history()
+        latest = history[-1] if history else None
+        payload = {
+            "available": bool(history),
+            "count": len(history),
+            "latest": latest.to_dict() if latest is not None else None,
+        }
+        if getattr(args, "json", False):
+            print(json.dumps(payload, ensure_ascii=False, indent=2))
+        else:
+            print(
+                f"multi-asset-signal status: {len(history)} snapshot(s) "
+                f"latest=v{latest.version if latest else '-'}"
+            )
+        return 0
+    if not getattr(args, "universe", None) or not getattr(args, "per_symbol", None):
+        print("multi-asset-signal snapshot requires --universe and --per-symbol")
+        return 1
+    registry = MultiAssetSignalRegistry(db_path)
+    snapshot = build_multi_asset_signal_snapshot(
+        universe=json.loads(args.universe),
+        per_symbol=json.loads(args.per_symbol),
+        cross_sectional_ic=(
+            json.loads(args.cross_sectional_ic)
+            if getattr(args, "cross_sectional_ic", None)
+            else {}
+        ),
+        portfolio_version=getattr(args, "portfolio_version", None),
+        config_fingerprint=getattr(args, "config_fingerprint", ""),
+    )
+    recorded = registry.record_snapshot(snapshot)
+    if getattr(args, "json", False):
+        print(json.dumps(recorded.to_dict(), ensure_ascii=False, indent=2))
+    else:
+        print(
+            f"multi-asset-signal snapshot: v{recorded.version} "
+            f"universe={len(recorded.universe)} "
+            f"excluded={len(recorded.excluded_symbols)}"
+        )
+    return 0
 
 
 def cmd_offline_sizing_train(args) -> int:
