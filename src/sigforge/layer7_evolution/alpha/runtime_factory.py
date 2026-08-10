@@ -144,6 +144,51 @@ def _to_gate_input(signal: Any) -> Any | None:
         return None
 
 
+def match_alpha_ref(
+    *,
+    symbol: str,
+    alpha_signals: list | None = None,
+    resolved: Any | None = None,
+) -> str | None:
+    """Pick the alpha_ref for a symbol from explicit signals or a resolver result.
+
+    Returns None when nothing matches (fail-closed; intent is left untouched).
+    """
+    if alpha_signals:
+        for signal in alpha_signals:
+            if (
+                getattr(signal, "symbol", "") == symbol
+                and getattr(signal, "alpha_ref", "")
+            ):
+                return signal.alpha_ref
+    if resolved is not None:
+        for entry in getattr(resolved, "eligible", ()) or ():
+            if (
+                entry.get("alpha_ref")
+                and getattr(entry.get("signal"), "symbol", "") == symbol
+            ):
+                return entry["alpha_ref"]
+    return None
+
+
+def propagate_alpha_ref(
+    intent: Any,
+    *,
+    symbol: str,
+    alpha_signals: list | None = None,
+    resolved: Any | None = None,
+) -> Any:
+    """Additively stamp ``alpha_ref`` on a TradeIntent (default unchanged)."""
+    ref = match_alpha_ref(
+        symbol=symbol,
+        alpha_signals=alpha_signals,
+        resolved=resolved,
+    )
+    if ref is None:
+        return intent
+    return intent.model_copy(update={"alpha_ref": ref})
+
+
 def build_alpha_runtime_resolver(
     app: Any,
     provider: Callable[[str, int, str], list[Any]],

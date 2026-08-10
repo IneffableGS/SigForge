@@ -702,6 +702,16 @@ class DecisionOrchestrator:
                     decision, governance_level=governance_level
                 )
                 intent = None
+                resolved_alpha = None
+                if alpha_resolver is not None:
+                    # Phase C: resolve eligible alpha once BEFORE the TRADE_INTENT
+                    # publish so alpha_ref can ride on the intent. Advisory only;
+                    # any resolver failure fails closed (no shadow) and never
+                    # blocks the council path.
+                    try:
+                        resolved_alpha = alpha_resolver(symbol, regime)
+                    except Exception:  # noqa: BLE001 - fail-closed, never block
+                        resolved_alpha = None
                 if not errors and decision.action != "hold":
                     intent = supervisor.to_trade_intent(
                         decision,
@@ -711,6 +721,19 @@ class DecisionOrchestrator:
                         governance_level=governance_level,
                         correlation_id=trace,
                     )
+                    if intent is not None and (
+                        alpha_signals is not None or resolved_alpha is not None
+                    ):
+                        from sigforge.layer7_evolution.alpha.runtime_factory import (
+                            propagate_alpha_ref,
+                        )
+
+                        intent = propagate_alpha_ref(
+                            intent,
+                            symbol=symbol,
+                            alpha_signals=alpha_signals,
+                            resolved=resolved_alpha,
+                        )
                     if intent and publish and publish_intent and self._bus:
                         await self._bus.publish(
                             Event(
@@ -813,8 +836,13 @@ class DecisionOrchestrator:
                     attach_resolved_alpha,
                 )
 
-                resolved = alpha_resolver(symbol, regime)
-                attach_resolved_alpha(state, resolved)
+                if resolved_alpha is None:
+                    try:
+                        resolved_alpha = alpha_resolver(symbol, regime)
+                    except Exception:  # noqa: BLE001 - fail-closed, never block
+                        resolved_alpha = None
+                if resolved_alpha is not None:
+                    attach_resolved_alpha(state, resolved_alpha)
             return state, intent
         except Exception:
             status = "error"
