@@ -585,6 +585,27 @@ def register_admin_parsers(parent, *, legacy: bool = False) -> None:
         )
         factor_closure.add_argument("--json", action="store_true")
 
+    orderbook_evidence = _add(
+        "orderbook-evidence",
+        help=f"{prefix}Realtime orderbook alpha evidence (Sprint 28)",
+    )
+    if orderbook_evidence is not None:
+        orderbook_evidence.add_argument(
+            "action", choices=["realtime"]
+        )
+        orderbook_evidence.add_argument("--store-path", default=None)
+        orderbook_evidence.add_argument("--exchange", default="binance_futures")
+        orderbook_evidence.add_argument("--horizon", default="1m")
+        orderbook_evidence.add_argument("--window-days", type=int, default=30)
+        orderbook_evidence.add_argument("--factor-ids", required=True)
+        orderbook_evidence.add_argument("--evidence-dir", default=None)
+        orderbook_evidence.add_argument(
+            "--data-dir",
+            default="data/soak_testnet_v2",
+            help="profile data dir (default: soak ops profile)",
+        )
+        orderbook_evidence.add_argument("--json", action="store_true")
+
     offline_sizing = _add(
         "offline-sizing-train",
         help=f"{prefix}Train offline size multiplier from fill-ingest ledger",
@@ -959,6 +980,8 @@ def dispatch_admin(args) -> int:
         return cmd_alpha_generation(args)
     if cmd == "factor-closure":
         return cmd_factor_closure(args)
+    if cmd == "orderbook-evidence":
+        return cmd_orderbook_evidence(args)
     if cmd == "offline-sizing-train":
         return cmd_offline_sizing_train(args)
     if cmd == "doctor":
@@ -2875,6 +2898,68 @@ def cmd_factor_closure(args) -> int:
             f"{recorded.hypothesis_id} closure={recorded.closure_id}"
         )
     return 0
+
+
+def cmd_orderbook_evidence(args) -> int:
+    """Sprint 28: realtime orderbook alpha evidence (read-only + envelope emit)."""
+
+    import json
+
+    from pathlib import Path
+
+    from sigforge.layer2_forecast.realtime_alpha_evidence import (
+        emit_realtime_alpha_evidence,
+        realtime_orderbook_evidence,
+    )
+
+    store_path = Path(getattr(args, "store_path", "") or "")
+    evidence_dir = Path(
+        getattr(args, "evidence_dir", None)
+        or (Path(getattr(args, "data_dir", "data/soak_testnet_v2")) / "promotion" / "evidence")
+    )
+    factor_ids = [
+        f.strip()
+        for f in str(getattr(args, "factor_ids", "")).split(",")
+        if f.strip()
+    ]
+    if not store_path.exists():
+        payload = {
+            "no_data": True,
+            "reasons": ["store path missing (fail-closed)"],
+            "ic_mean": {},
+            "oos_ic_mean": {},
+            "factor_ids": factor_ids,
+        }
+        if getattr(args, "json", False):
+            print(json.dumps(payload, ensure_ascii=False, indent=2))
+        else:
+            print("orderbook-evidence realtime: NO_DATA (store missing)")
+        return 1
+    from sigforge.layer2_factor.store import FactorPanelStore
+
+    store = FactorPanelStore(store_path)
+    evidence = realtime_orderbook_evidence(
+        store,
+        factor_ids=factor_ids,
+        exchange=getattr(args, "exchange", "binance_futures"),
+        horizon=getattr(args, "horizon", "1m"),
+        window_days=getattr(args, "window_days", 30),
+    )
+    fingerprint = None
+    if not evidence.no_data:
+        fingerprint = emit_realtime_alpha_evidence(
+            evidence, evidence_dir=evidence_dir
+        )
+    payload = evidence.to_dict()
+    payload["envelope_fingerprint"] = fingerprint
+    if getattr(args, "json", False):
+        print(json.dumps(payload, ensure_ascii=False, indent=2))
+    else:
+        print(
+            f"orderbook-evidence realtime: no_data={evidence.no_data} "
+            f"windows={evidence.sample_windows}"
+        )
+    return 0 if not evidence.no_data else 1
 
 
 def cmd_offline_sizing_train(args) -> int:
