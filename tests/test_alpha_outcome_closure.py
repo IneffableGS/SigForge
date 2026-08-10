@@ -208,3 +208,117 @@ async def test_analyze_alpha_ref_reaches_trade_intent_and_ledger(tmp_path) -> No
     intents = [e for e in chain if e.get("stage") == "TRADE_INTENT"]
     for entry in intents:
         assert (entry.get("payload") or {}).get("alpha_ref") == alpha_ref
+
+
+def test_registry_all_refs(tmp_path: Path) -> None:
+    from sigforge.layer7_evolution.alpha.lifecycle_governance.registry import (
+        AlphaLifecycleRegistry,
+    )
+
+    registry = AlphaLifecycleRegistry(
+        tmp_path / "model_governance" / "alpha_registry.db"
+    )
+    registry.register(
+        alpha_ref="ob_a",
+        hypothesis_id="ob_alpha_v1",
+        source="test",
+        evidence_fingerprints={"ic_envelope": "fp"},
+    )
+    registry.register(
+        alpha_ref="ob_b",
+        hypothesis_id="ob_alpha_v1",
+        source="test",
+        evidence_fingerprints={"ic_envelope": "fp"},
+    )
+    assert registry.all_refs() == ["ob_a", "ob_b"]
+
+
+def _seed_profile_for_attribution(data_dir: Path) -> str:
+    """Registry + TRADE_INTENT + live_alpha outcome for the closure E2E."""
+    from sigforge.layer7_evolution.alpha.lifecycle_governance.registry import (
+        AlphaLifecycleRegistry,
+    )
+    from sigforge.layer7_evolution.ledger import EvaluationLedger
+    from sigforge.persistence.decision_ledger import DecisionLedger
+
+    alpha_ref = "ob_ob_alpha_v1_BTC_USDT_12_9352399f"
+    registry = AlphaLifecycleRegistry(
+        data_dir / "model_governance" / "alpha_registry.db"
+    )
+    record = registry.register(
+        alpha_ref=alpha_ref,
+        hypothesis_id="ob_alpha_v1",
+        source="alpha-produce",
+        evidence_fingerprints={"ic_envelope": "fp_abc"},
+    )
+    registry.append_event(
+        alpha_ref=record.alpha_ref,
+        from_state="research",
+        to_state="shadow",
+        reason="promotion",
+        operator="test",
+        human_approved=True,
+        evidence_refs={"ic_envelope": "fp_abc"},
+    )
+    dec_ledger = DecisionLedger(data_dir / "sigforge_decision_ledger.db")
+    dec_ledger.append(
+        correlation_id="trace_1",
+        stage="TRADE_INTENT",
+        ref_id="intent_1",
+        payload={"intent_id": "intent_1", "alpha_ref": alpha_ref},
+    )
+    eval_ledger = EvaluationLedger(data_dir / "sigforge_evaluation.db")
+    eval_ledger.append(
+        trace_id="trace_1",
+        symbol="BTC/USDT",
+        kind="live_alpha",
+        payload={"correlation_id": "trace_1", "pnl_pct": 0.02},
+    )
+    return alpha_ref
+
+
+def test_attribution_auto_end_to_end(tmp_path: Path, capsys) -> None:
+    import argparse
+
+    from sigforge.cli.admin import cmd_alpha_attribution
+
+    data_dir = tmp_path / "data"
+    alpha_ref = _seed_profile_for_attribution(data_dir)
+    args = argparse.Namespace(
+        data_dir=str(data_dir),
+        kinds="live_alpha,paper_alpha",
+        auto=True,
+        json=True,
+    )
+    rc = cmd_alpha_attribution(args)
+    assert rc == 0
+    out = capsys.readouterr().out
+    report = __import__("json").loads(out)
+    assert report["total_trades"] == 1
+    assert report["resolved_count"] == 1
+    assert report["unmatched_trades"] == 0
+    assert report["coverage_ratio"] == 1.0
+    assert report["per_alpha"][alpha_ref]["trades"] == 1
+    assert report["per_alpha"][alpha_ref]["wins"] == 1
+    assert report["per_alpha"][alpha_ref]["win_rate"] == 1.0
+    assert report["per_alpha"][alpha_ref]["avg_pnl_pct"] == 0.02
+    assert report["per_alpha"][alpha_ref]["total_pnl_pct"] == 0.02
+
+
+def test_attribution_auto_fail_closed_no_registry(tmp_path: Path, capsys) -> None:
+    import argparse
+
+    from sigforge.cli.admin import cmd_alpha_attribution
+
+    args = argparse.Namespace(
+        data_dir=str(tmp_path / "empty"),
+        kinds="live_alpha,paper_alpha",
+        auto=True,
+        json=True,
+    )
+    rc = cmd_alpha_attribution(args)
+    assert rc == 1
+    out = capsys.readouterr().out
+    report = __import__("json").loads(out)
+    assert report["available"] is False
+    assert any("registry" in r for r in report["reasons"])

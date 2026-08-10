@@ -295,6 +295,14 @@ class AlphaLifecycleRegistry:
             ).fetchall()
         return [self._event_from_row(r) for r in rows]
 
+    def all_refs(self) -> list[str]:
+        """Read-only list of every registered alpha_ref (governance scope)."""
+        with self._connect() as conn:
+            rows = conn.execute(
+                "SELECT DISTINCT alpha_ref FROM alpha_records ORDER BY alpha_ref"
+            ).fetchall()
+            return [row[0] for row in rows]
+
     def effective_state(self, alpha_ref: str) -> str:
         events = self.history_events(alpha_ref)
         if events:

@@ -696,6 +696,12 @@ def register_admin_parsers(parent, *, legacy: bool = False) -> None:
         alpha_attribution.add_argument(
             "--kinds", default="live_alpha,paper_alpha"
         )
+        alpha_attribution.add_argument(
+            "--auto",
+            action="store_true",
+            help="Governance-scoped auto attribution: scope to registered H1 "
+            "alpha refs; fail-closed without a profile alpha registry",
+        )
         alpha_attribution.add_argument("--json", action="store_true")
 
     alpha_readiness = _add(
@@ -3540,9 +3546,32 @@ def cmd_alpha_attribution(args) -> int:
     records: list[dict] = []
     for kind in kinds:
         records.extend(eval_ledger.by_kind(kind))
+    alpha_refs = None
+    if getattr(args, "auto", False):
+        registry_db = data_dir / "model_governance" / "alpha_registry.db"
+        if not registry_db.exists():
+            payload = {
+                "available": False,
+                "reasons": ["no alpha registry for profile (fail-closed)"],
+                "total_trades": 0,
+                "resolved_count": 0,
+                "unmatched_trades": 0,
+                "coverage_ratio": 0.0,
+                "per_alpha": {},
+            }
+            if getattr(args, "json", False):
+                print(json.dumps(payload, ensure_ascii=False, indent=2))
+            else:
+                print("alpha-attribution --auto: NO_DATA (no alpha registry)")
+            return 1
+        from sigforge.layer7_evolution.alpha.lifecycle_governance.registry import (
+            AlphaLifecycleRegistry,
+        )
+
+        alpha_refs = AlphaLifecycleRegistry(registry_db).all_refs()
     report = build_alpha_attribution(
         records,
-        alpha_refs=None,
+        alpha_refs=alpha_refs,
         alpha_ref_resolver=resolver.resolve,
     )
     if getattr(args, "json", False):
