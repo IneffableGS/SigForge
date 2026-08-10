@@ -799,6 +799,11 @@ class DecisionOrchestrator:
             }
             if alpha_signals is not None:
                 state["alpha_signals"] = alpha_signals
+                from sigforge.layer7_evolution.alpha.shadow_comparison import (
+                    attach_alpha_shadow,
+                )
+
+                attach_alpha_shadow(state, alpha_signals)
             return state, intent
         except Exception:
             status = "error"

@@ -58,3 +58,22 @@ def compare_shadow(
         would_apply=would_apply,
         no_effect=not would_apply,
     )
+
+
+def attach_alpha_shadow(
+    state: dict[str, Any],
+    alpha_signals: list[Any],
+) -> dict[str, Any]:
+    """Advisory runtime trigger: attach a shadow comparison to a decision state.
+
+    Only called when alpha_signals are explicitly provided (additive; default
+    decision behavior is untouched when alpha_signals is None).
+    """
+    from sigforge.layer7_evolution.alpha.runtime_bridge import (
+        AlphaSignalRuntimeBridge,
+    )
+
+    bridge = AlphaSignalRuntimeBridge()
+    comparison = compare_shadow(state, alpha_signals, bridge)
+    state["alpha_shadow"] = comparison.to_dict()
+    return state

@@ -57,10 +57,10 @@ class AlphaAttributionReport:
 def build_alpha_attribution(
     records: list[dict[str, Any]],
     *,
-    alpha_refs: set[str],
+    alpha_refs: set[str] | None = None,
     alpha_ref_resolver: Callable[[str], str | None] | None = None,
 ) -> AlphaAttributionReport:
-    if not alpha_refs:
+    if alpha_refs is not None and not alpha_refs:
         return AlphaAttributionReport(
             total_trades=0,
             unmatched_trades=0,
@@ -69,7 +69,10 @@ def build_alpha_attribution(
             per_alpha={},
             reasons=("no alpha refs (fail-closed)",),
         )
-    buckets: dict[str, list[float]] = {ref: [] for ref in alpha_refs}
+    auto_collect = alpha_refs is None
+    buckets: dict[str, list[float]] = {}
+    if alpha_refs:
+        buckets = {ref: [] for ref in alpha_refs}
     unmatched = 0
     for record in records:
         payload = record.get("payload") or {}
@@ -97,6 +100,8 @@ def build_alpha_attribution(
             continue
         if alpha_ref in buckets:
             buckets[alpha_ref].append(float(pnl))
+        elif auto_collect and isinstance(alpha_ref, str) and alpha_ref:
+            buckets.setdefault(alpha_ref, []).append(float(pnl))
         else:
             unmatched += 1
     per_alpha: dict[str, AlphaAttribution] = {}

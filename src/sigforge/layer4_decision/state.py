@@ -18,6 +18,7 @@ class DecisionState(TypedDict, total=False):
     trace_id: str
     symbol: str
     alpha_signals: list
+    alpha_shadow: dict | None
     snapshot: MarketSnapshot
     forecast: Forecast | None
     research: Research | None
