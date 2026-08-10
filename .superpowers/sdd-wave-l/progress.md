@@ -7,3 +7,5 @@ Started: 2026-08-10
 
 - Task 1: Learning Assessment Core — Outcome → Attribution → Health/Decay
   (complete: 10 passed, regression 72 passed, review clean)
+- Task 2: Lifecycle Trigger Seam + Revalidation/Retrain Trigger
+  (complete: 11 passed, regression 107 passed, review clean)

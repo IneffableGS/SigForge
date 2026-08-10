@@ -626,6 +626,50 @@ def register_admin_parsers(parent, *, legacy: bool = False) -> None:
         alpha_produce.add_argument("--evidence-dir", default=None)
         alpha_produce.add_argument("--json", action="store_true")
 
+    authority_readiness = _add(
+        "alpha-authority-readiness",
+        help=f"{prefix}Read-only Production Alpha Decision Authority readiness gate (Wave K P5)",
+    )
+    if authority_readiness is not None:
+        authority_readiness.add_argument(
+            "--edge-bps",
+            type=float,
+            default=None,
+            help="Expected edge bps (default None = current production reality)",
+        )
+        authority_readiness.add_argument(
+            "--edge-source",
+            choices=["none", "test_fixture", "real_validated"],
+            default="none",
+            help="Edge provenance (default none; test fixtures are never "
+            "production evidence)",
+        )
+        authority_readiness.add_argument(
+            "--approved",
+            action="store_true",
+            help="Human approval flag (default False; never auto-approved)",
+        )
+        authority_readiness.add_argument(
+            "--integration-mode",
+            choices=["off", "audit_only", "enhance"],
+            default="audit_only",
+            help="Alpha decision integration mode (default audit_only)",
+        )
+        authority_readiness.add_argument("--json", action="store_true")
+
+    learning_triggers = _add(
+        "alpha-learning-triggers",
+        help=f"{prefix}Advisory learning-loop lifecycle/revalidation triggers (Wave L P2)",
+    )
+    if learning_triggers is not None:
+        learning_triggers.add_argument(
+            "--data-dir",
+            default="data/soak_testnet_v2",
+            help="profile data dir (default: soak ops profile)",
+        )
+        learning_triggers.add_argument("--operator", default="ops")
+        learning_triggers.add_argument("--json", action="store_true")
+
     multi_asset_signal = _add(
         "multi-asset-signal",
         help=f"{prefix}Multi-asset signal governance (Sprint 29)",
@@ -1198,6 +1242,10 @@ def dispatch_admin(args) -> int:
         return cmd_orderbook_evidence(args)
     if cmd == "alpha-produce":
         return cmd_alpha_produce(args)
+    if cmd == "alpha-authority-readiness":
+        return cmd_alpha_authority_readiness(args)
+    if cmd == "alpha-learning-triggers":
+        return cmd_alpha_learning_triggers(args)
     if cmd == "multi-asset-signal":
         return cmd_multi_asset_signal(args)
     if cmd == "alpha-generation-closure":
@@ -3343,6 +3391,90 @@ def cmd_alpha_produce(args) -> int:
             f"evidence={evidence_fingerprint or 'NO_DATA'} "
             f"closure={closure.closure_id if closure else '-'}"
         )
+    return 0
+
+
+def cmd_alpha_authority_readiness(args) -> int:
+    """Wave K Phase 5: read-only authority readiness gate (never auto-enables)."""
+
+    import json
+
+    from sigforge.layer7_evolution.alpha.readiness_authority import (
+        evaluate_authority_readiness,
+    )
+
+    report = evaluate_authority_readiness(
+        state_machine_complete=True,
+        resolver_gating_ok=True,
+        gate_consumer_ok=True,
+        audit_binding_ok=True,
+        comparison_ok=True,
+        fail_closed_ok=True,
+        default_path_zero_change=True,
+        frozen_zone_zero_diff=True,
+        canonical_hygiene_ok=True,
+        expected_edge_bps=getattr(args, "edge_bps", None),
+        edge_provenance=getattr(args, "edge_source", "none"),
+        human_approved=bool(getattr(args, "approved", False)),
+        integration_mode=getattr(args, "integration_mode", "audit_only"),
+    )
+    if getattr(args, "json", False):
+        print(json.dumps(report.to_dict(), ensure_ascii=False, indent=2))
+    else:
+        print(
+            f"alpha-authority-readiness: technically={report.technically_ready} "
+            f"evidence={report.evidence_ready} "
+            f"operational={report.operationally_ready} "
+            f"production_enablement={report.production_enablement_ready}"
+        )
+        for reason in report.reasons:
+            print(f"  - {reason}")
+    return 0 if report.production_enablement_ready else 1
+
+
+def cmd_alpha_learning_triggers(args) -> int:
+    """Wave L Phase 2: advisory learning-loop lifecycle/revalidation triggers."""
+
+    import json
+
+    from pathlib import Path
+
+    from sigforge.layer7_evolution.alpha.learning_triggers import (
+        run_learning_loop_triggers,
+    )
+    from sigforge.layer7_evolution.ledger import EvaluationLedger
+    from sigforge.persistence.decision_ledger import DecisionLedger
+
+    data_dir = Path(getattr(args, "data_dir", "data/soak_testnet_v2"))
+    eval_ledger = EvaluationLedger(data_dir / "sigforge_evaluation.db")
+    dec_ledger = DecisionLedger(data_dir / "sigforge_decision_ledger.db")
+    registry_db = data_dir / "model_governance" / "alpha_registry.db"
+    registry = None
+    if registry_db.exists():
+        from sigforge.layer7_evolution.alpha.lifecycle_governance.registry import (
+            AlphaLifecycleRegistry,
+        )
+
+        registry = AlphaLifecycleRegistry(registry_db)
+    report = run_learning_loop_triggers(
+        eval_ledger=eval_ledger,
+        dec_ledger=dec_ledger,
+        registry=registry,
+        operator=getattr(args, "operator", "ops"),
+    )
+    if getattr(args, "json", False):
+        print(json.dumps(report.to_dict(), ensure_ascii=False, indent=2))
+    else:
+        kinds = [t.kind for t in report.triggers]
+        print(
+            f"alpha-learning-triggers: triggers={len(report.triggers)} "
+            f"kinds={sorted(set(kinds))} trades={report.total_trades} "
+            f"no_data={report.no_data}"
+        )
+        for trigger in report.triggers:
+            print(
+                f"  - {trigger.alpha_ref}: {trigger.kind} (advisory_only=True)"
+            )
     return 0
 
 
