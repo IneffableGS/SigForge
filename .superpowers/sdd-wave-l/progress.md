@@ -1,0 +1,9 @@
+# SDD Progress Ledger — Wave L: Closed-Loop Outcome → Learning
+
+Plan: Wave L (user directive) — Outcome → Attribution → Health/Decay →
+Lifecycle → Revalidation/Retraining Trigger (minimal additive seams; reuse
+existing ledger / attribution / H2/H3/H4 / revalidation / retrain).
+Started: 2026-08-10
+
+- Task 1: Learning Assessment Core — Outcome → Attribution → Health/Decay
+  (complete: 10 passed, regression 72 passed, review clean)
