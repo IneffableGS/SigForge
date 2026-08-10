@@ -202,7 +202,7 @@ layer_health:
   - fetch_failed
   block_source_errors: true
   block_ohlcv_fallback: false
-  require_ml_direction_ok: true
+  require_ml_direction_ok: false
   reject_bootstrap_artifacts: false
   forbid_l2_fallback: false
   require_scenario_when_enabled: false
