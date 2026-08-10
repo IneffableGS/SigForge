@@ -564,6 +564,27 @@ def register_admin_parsers(parent, *, legacy: bool = False) -> None:
         )
         alpha_generation.add_argument("--json", action="store_true")
 
+    factor_closure = _add(
+        "factor-closure",
+        help=f"{prefix}Factor -> hypothesis -> signal closure (Sprint 27)",
+    )
+    if factor_closure is not None:
+        factor_closure.add_argument(
+            "action", choices=["register", "status"]
+        )
+        factor_closure.add_argument("--factor-id", default="")
+        factor_closure.add_argument("--ic-envelope-fp", default="")
+        factor_closure.add_argument("--hypothesis-id", required=True)
+        factor_closure.add_argument("--signal-spec", default="")
+        factor_closure.add_argument("--model-id", default="")
+        factor_closure.add_argument("--operator", default="ops")
+        factor_closure.add_argument(
+            "--data-dir",
+            default="data/soak_testnet_v2",
+            help="profile data dir (default: soak ops profile)",
+        )
+        factor_closure.add_argument("--json", action="store_true")
+
     offline_sizing = _add(
         "offline-sizing-train",
         help=f"{prefix}Train offline size multiplier from fill-ingest ledger",
@@ -936,6 +957,8 @@ def dispatch_admin(args) -> int:
         return cmd_alpha_closure(args)
     if cmd == "alpha-generation":
         return cmd_alpha_generation(args)
+    if cmd == "factor-closure":
+        return cmd_factor_closure(args)
     if cmd == "offline-sizing-train":
         return cmd_offline_sizing_train(args)
     if cmd == "doctor":
@@ -2774,6 +2797,82 @@ def cmd_alpha_generation(args) -> int:
         print(
             f"alpha-generation run: {recorded.run_id} "
             f"generator={recorded.generator} signals={recorded.signal_count}"
+        )
+    return 0
+
+
+def cmd_factor_closure(args) -> int:
+    """Sprint 27: factor -> hypothesis -> signal closure register/status."""
+
+    import json
+
+    from pathlib import Path
+
+    from sigforge.layer7_evolution.alpha.factor_closure import (
+        FactorHypothesisSignalClosureRegistry,
+        build_factor_hypothesis_closure,
+    )
+    from sigforge.layer7_evolution.alpha.hypothesis_registry import (
+        HypothesisRegistry,
+    )
+
+    data_dir = Path(getattr(args, "data_dir", "data/soak_testnet_v2"))
+    db_path = data_dir / "model_governance" / "factor_closure.db"
+    if args.action == "status":
+        if not db_path.exists():
+            payload = {
+                "hypothesis_id": args.hypothesis_id,
+                "count": 0,
+                "latest": None,
+                "reasons": ["no factor closure registry for profile"],
+            }
+            if getattr(args, "json", False):
+                print(json.dumps(payload, ensure_ascii=False, indent=2))
+            else:
+                print(
+                    f"factor-closure status: no registry for {args.hypothesis_id}"
+                )
+            return 0
+        registry = FactorHypothesisSignalClosureRegistry(db_path)
+        history = registry.history(args.hypothesis_id)
+        latest = history[-1] if history else None
+        payload = {
+            "hypothesis_id": args.hypothesis_id,
+            "count": len(history),
+            "latest": latest.to_dict() if latest is not None else None,
+        }
+        if getattr(args, "json", False):
+            print(json.dumps(payload, ensure_ascii=False, indent=2))
+        else:
+            print(
+                f"factor-closure status: {args.hypothesis_id} "
+                f"({len(history)} closure(s))"
+            )
+        return 0
+    registry = FactorHypothesisSignalClosureRegistry(db_path)
+    hypothesis_registry = HypothesisRegistry()
+    closure = build_factor_hypothesis_closure(
+        factor_id=getattr(args, "factor_id", ""),
+        ic_envelope_fp=getattr(args, "ic_envelope_fp", ""),
+        hypothesis_id=args.hypothesis_id,
+        signal_spec=getattr(args, "signal_spec", ""),
+        model_id=getattr(args, "model_id", ""),
+        registered_by=getattr(args, "operator", "ops"),
+    )
+    try:
+        recorded = registry.record_closure(
+            closure=closure,
+            hypothesis_exists=lambda hid: hypothesis_registry.get(hid) is not None,
+        )
+    except ValueError as exc:
+        print(f"factor-closure register FAILED: {exc}")
+        return 1
+    if getattr(args, "json", False):
+        print(json.dumps(recorded.to_dict(), ensure_ascii=False, indent=2))
+    else:
+        print(
+            f"factor-closure register: {recorded.factor_id} -> "
+            f"{recorded.hypothesis_id} closure={recorded.closure_id}"
         )
     return 0
 
