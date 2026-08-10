@@ -249,3 +249,61 @@ def test_attach_resolved_alpha_empty_eligible_advisory_only() -> None:
     assert "alpha_resolved" in state
     assert "alpha_signals" not in state  # no eligible -> no signals (fail-closed)
     assert "alpha_shadow" not in state
+
+
+def test_cli_alpha_runtime_resolve(tmp_path, capsys) -> None:
+    import json
+
+    from sigforge.cli.main import main as cli_main
+
+    data_dir = tmp_path / "data"
+    registry = _registry(tmp_path)
+    db = data_dir / "model_governance" / "alpha_registry.db"
+    assert db.exists()
+    before = db.read_bytes()
+    signal = _signal("ob_1")
+    rc = cli_main(
+        [
+            "admin",
+            "alpha-runtime-resolve",
+            "--candidate-refs",
+            "ob_1",
+            "--mode",
+            "live",
+            "--symbol",
+            "BTC/USDT",
+            "--regime",
+            "trending",
+            "--signals-json",
+            json.dumps({"ob_1": signal.to_dict()}),
+            "--health-json",
+            json.dumps(
+                {
+                    "ob_1": {
+                        "validation": {
+                            "ic_mean": 0.05,
+                            "ic_ir": 0.9,
+                            "stability": 0.8,
+                            "walk_forward_passed": True,
+                        },
+                        "runtime": {
+                            "win_rate": 0.6,
+                            "avg_pnl": 0.01,
+                            "coverage_ratio": 0.8,
+                        },
+                        "decay": 0.1,
+                    }
+                }
+            ),
+            "--decay-json",
+            json.dumps({"ob_1": {"decay": 0.1, "threshold": 0.5}}),
+            "--data-dir",
+            str(data_dir),
+            "--json",
+        ]
+    )
+    assert rc == 0
+    payload = json.loads(capsys.readouterr().out)
+    assert payload["eligible"][0]["alpha_ref"] == "ob_1"
+    assert db.read_bytes() == before  # read-only
+    assert not (Path("data") / "model_governance").exists()
