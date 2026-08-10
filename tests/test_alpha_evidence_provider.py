@@ -112,3 +112,52 @@ def test_bundle_to_dict_roundtrip() -> None:
     payload = bundle.to_dict()
     assert payload["alpha_ref"] == "ob_1"
     assert payload["no_data"] is False
+
+
+def _provider_with_as_of(tmp_path: Path, as_of: str):
+    registry = _registry(tmp_path)
+    return AlphaEvidenceProvider(
+        registry=registry,
+        validation_provider=lambda ref: {"ic_mean": 0.05},
+        runtime_provider=lambda ref: {
+            "win_rate": 0.6,
+            "avg_pnl": 0.01,
+            "coverage_ratio": 0.8,
+        },
+        decay_provider=lambda ref: 0.1,
+        as_of_provider=lambda ref: as_of,
+    )
+
+
+def test_stale_when_window_exceeded(tmp_path) -> None:
+    provider = _provider_with_as_of(tmp_path, "2026-01-01T00:00:00+00:00")
+    bundle = provider.resolve(
+        "ob_1", window_days=30, now="2026-08-10T00:00:00+00:00"
+    )
+    assert bundle.stale is True
+    assert any("stale" in r for r in bundle.reasons)
+
+
+def test_not_stale_within_window(tmp_path) -> None:
+    provider = _provider_with_as_of(tmp_path, "2026-08-01T00:00:00+00:00")
+    bundle = provider.resolve(
+        "ob_1", window_days=30, now="2026-08-10T00:00:00+00:00"
+    )
+    assert bundle.stale is False
+
+
+def test_coverage_below_threshold_excludes_runtime(tmp_path) -> None:
+    provider = _provider_with_as_of(tmp_path, "2026-08-01T00:00:00+00:00")
+    bundle = provider.resolve("ob_1", min_coverage=0.9)
+    assert bundle.runtime is None
+    assert "runtime" not in bundle.sources
+    assert any("coverage" in r for r in bundle.reasons)
+    assert bundle.validation is not None  # validation-only remains usable
+
+
+def test_invalid_as_of_not_stale(tmp_path) -> None:
+    provider = _provider_with_as_of(tmp_path, "not-a-date")
+    bundle = provider.resolve(
+        "ob_1", window_days=30, now="2026-08-10T00:00:00+00:00"
+    )
+    assert bundle.stale is False
