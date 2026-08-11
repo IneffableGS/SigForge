@@ -48,7 +48,15 @@ def _validation_for(
         return None
     return {
         key: payload[key]
-        for key in ("ic_mean", "ic_ir", "stability", "walk_forward_passed", "decay")
+        for key in (
+            "ic_mean",
+            "ic_ir",
+            "stability",
+            "walk_forward_passed",
+            "decay",
+            "sample_n",
+            "timestamp",
+        )
         if payload.get(key) is not None
     }
 
@@ -187,6 +195,110 @@ def propagate_alpha_ref(
     if ref is None:
         return intent
     return intent.model_copy(update={"alpha_ref": ref})
+
+
+def _sig_value(signal: Any, name: str, default: Any = None) -> Any:
+    if isinstance(signal, dict):
+        return signal.get(name, default)
+    return getattr(signal, name, default)
+
+
+def _registry_evidence_present(registry: Any, alpha_ref: str) -> bool:
+    try:
+        records = registry.history(alpha_ref)
+    except Exception:  # noqa: BLE001 - fail-closed
+        return False
+    return bool(records and records[-1].evidence_fingerprints)
+
+
+def evaluate_authority_from_resolved(
+    app: Any,
+    resolved: Any,
+    *,
+    symbol: str,
+    regime: str,
+    integration_mode: str = "audit_only",
+    human_approved: bool = False,
+) -> Any:
+    """Evaluate Alpha Authority from an already-resolved resolver output.
+
+    Read-only: consumes the same H1 registry / H2 health / H3 decay /
+    validation evidence as the runtime resolver and produces an
+    ``AlphaAuthorityDecision``. ``resolved`` may be a ``ResolvedAlphaSignals``
+    object or the ``state["alpha_resolved"]`` dict produced by
+    ``attach_resolved_alpha``.
+    """
+    from sigforge.layer7_evolution.alpha.authority import evaluate_alpha_authority
+
+    eligible: list[Any]
+    if isinstance(resolved, dict):
+        eligible = list(resolved.get("eligible") or [])
+    else:
+        eligible = list(getattr(resolved, "eligible", ()) or ())
+    if not eligible:
+        return evaluate_alpha_authority(
+            integration_mode=integration_mode,
+            eligible_signals=None,
+        )
+
+    entry = eligible[0]
+    if isinstance(entry, dict):
+        alpha_ref = entry.get("alpha_ref")
+        signal = entry.get("signal")
+    else:
+        alpha_ref = getattr(entry, "alpha_ref", None)
+        signal = getattr(entry, "signal", None)
+    if signal is None:
+        return evaluate_alpha_authority(
+            integration_mode=integration_mode,
+            eligible_signals=None,
+            alpha_ref=alpha_ref,
+        )
+
+    from sigforge.layer7_evolution.alpha.lifecycle_governance.registry import (
+        AlphaLifecycleRegistry,
+    )
+    from sigforge.layer7_evolution.ledger import EvaluationLedger
+    from sigforge.persistence.decision_ledger import DecisionLedger
+
+    data_dir = Path(getattr(app, "data_dir", "data"))
+    registry_db = data_dir / "model_governance" / "alpha_registry.db"
+    if not registry_db.exists():
+        return evaluate_alpha_authority(
+            integration_mode=integration_mode,
+            eligible_signals=[signal],
+            alpha_ref=alpha_ref,
+            expected_edge_bps=_sig_value(signal, "expected_edge_bps"),
+        )
+
+    registry = AlphaLifecycleRegistry(registry_db)
+    eval_ledger = EvaluationLedger(data_dir / "sigforge_evaluation.db")
+    dec_ledger = DecisionLedger(data_dir / "sigforge_decision_ledger.db")
+    health = _make_health_provider(registry, eval_ledger, dec_ledger)(alpha_ref)
+    decay = _make_decay_provider(registry, eval_ledger)(alpha_ref)
+    validation = _validation_for(
+        registry,
+        _validation_by_hypothesis(eval_ledger),
+        alpha_ref,
+    )
+    return evaluate_alpha_authority(
+        integration_mode=integration_mode,
+        eligible_signals=[signal],
+        alpha_ref=alpha_ref,
+        expected_edge_bps=_sig_value(signal, "expected_edge_bps"),
+        registry_state=registry.effective_state(alpha_ref),
+        health_ok=(
+            health is not None and getattr(health, "state", "") == "healthy"
+        ),
+        decay_ok=(
+            decay is not None and not getattr(decay, "breach", False)
+        ),
+        evidence_ok=_registry_evidence_present(registry, alpha_ref),
+        symbol_ok=_sig_value(signal, "symbol", "") == symbol,
+        regime_ok=_sig_value(signal, "regime", "") in ("", regime),
+        sample_count=validation.get("sample_n") if validation else None,
+        human_approved=human_approved,
+    )
 
 
 def build_alpha_runtime_resolver(
