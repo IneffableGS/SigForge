@@ -441,6 +441,7 @@ def advance_cycle(
     lifecycle_ledger: "LifecycleLedger | None" = None,
     cycle_id: str,
     dry_run: bool = False,
+    boundary_override: str | None = None,
 ) -> AdvanceOutcome:
     """B4 cycle advance: strict-order gate -> A-D assertions -> append decision.
 
@@ -520,12 +521,19 @@ def advance_cycle(
     )
     boundary: str | None = None
     if status == CYCLE_STATUS_ADVANCED:
-        memories = build_memory_view(
-            registry,
-            lifecycle_ledger=lifecycle_ledger,
-            evaluation_ledger=evaluation,
-        )
-        boundary = cycle_start_from_memories(memories)
+        if boundary_override:
+            # H07 OOS campaign: an explicit per-window boundary (the window's
+            # last post-cutoff timestamp) becomes the ADVANCED event boundary
+            # so resolve_cycle_boundaries can consume it (PERSIST-3). Default
+            # (None) keeps the terminal-event derivation unchanged.
+            boundary = boundary_override
+        else:
+            memories = build_memory_view(
+                registry,
+                lifecycle_ledger=lifecycle_ledger,
+                evaluation_ledger=evaluation,
+            )
+            boundary = cycle_start_from_memories(memories)
     assertions = {check.name: check.to_dict() for check in report.checks}
 
     if dry_run:
