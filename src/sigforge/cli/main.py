@@ -10,6 +10,7 @@ from sigforge.cli import (
     admin,
     agent_cmd,
     analysis,
+    candidate,
     decision_replay_cmd,
     factor,
     forecast,
@@ -46,6 +47,7 @@ def main(argv: list[str] | None = None) -> int:
     forecast.register_parsers(sub)
     factor.register_parsers(sub)
     scan.register_parsers(sub)
+    candidate.register_parsers(sub)
     universe.register_parsers(sub)
     workflow.register_parsers(sub)
     paper.register_parsers(sub)
@@ -72,6 +74,7 @@ def main(argv: list[str] | None = None) -> int:
         forecast,
         factor,
         scan,
+        candidate,
         universe,
         workflow,
         paper,

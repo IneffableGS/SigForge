@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import re
+from datetime import datetime, timezone
 
 from sigforge.core.config.settings import UniverseFilterSettings
 
@@ -25,10 +26,18 @@ def apply_universe_filters(
     *,
     filters: UniverseFilterSettings,
     volumes: dict[str, float] | None = None,
+    listing_dates: dict[str, float] | None = None,
 ) -> list[str]:
     """Filter and rank symbols by 24h quote volume (descending)."""
     volumes = volumes or {}
+    listing_dates = listing_dates or {}
     exclude = {s.upper() for s in filters.exclude_symbols}
+    cutoff_ms: float | None = None
+    if filters.min_listing_days > 0:
+        cutoff_ms = (
+            datetime.now(timezone.utc).timestamp() * 1000.0
+            - filters.min_listing_days * 86400_000.0
+        )
 
     kept: list[tuple[str, float]] = []
     for sym in symbols:
@@ -36,6 +45,12 @@ def apply_universe_filters(
             continue
         if filters.exclude_leverage_tokens and is_leverage_token(sym):
             continue
+        if cutoff_ms is not None:
+            onboard = listing_dates.get(sym)
+            # Missing listing date -> keep (no false exclusion); a present
+            # date strictly after the cutoff -> too new -> exclude.
+            if onboard is not None and float(onboard) > cutoff_ms:
+                continue
         vol = volumes.get(sym)
         if vol is not None and vol < filters.min_volume_24h_usdt:
             continue
