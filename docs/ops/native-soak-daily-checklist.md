@@ -20,6 +20,9 @@
 | 6 | **Runtime Health** | soak 进程 / 代理 / API 可达性 | Binance Demo 可查仓位；无持续超时风暴 | ☐ |
 | 7 | **Emergency Status** | Context / audit / kill_switch | Emergency **CLEAR**；无未解释 HALTED | ☐ |
 | 8 | **Capital Limit Status** | thin limits / equity | 未突破 `capital_thin_limits`；无 bypass | ☐ |
+| 9 | **Provenance Layering (P0-F)** | `scripts/p0_demo_e2e.py --require-provenance`??????? | soak force-open ??**?**?? Execution Kernel???????? `decision_source=decision_chain` ? `force_open=false`?force-open ?????? alpha/???? | ? |
+
+> P0-F ???`wp08f-f5-force-open` soak ???????????????????? `p0_demo_e2e`?dry-run?`--require-provenance`?????????
 
 ### Recovery 命令（复制用）
 
