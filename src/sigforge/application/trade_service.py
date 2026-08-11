@@ -148,12 +148,18 @@ def _record_order_decisions(
                     "prediction_ref": intent.prediction_ref,
                 }
             )
+            payload = outcome.model_dump(mode="json")
+            payload["alpha_ref"] = intent.alpha_ref
+            provenance = intent.decision_provenance
+            payload["decision_id"] = (
+                provenance.decision_id if provenance is not None else None
+            )
             _ledger_append(
                 ledger,
                 correlation_id=correlation_id,
                 stage="OUTCOME",
                 ref_id=outcome.outcome_id,
-                payload=outcome.model_dump(mode="json"),
+                payload=payload,
             )
         except Exception:
             logger.exception("decision ledger outcome projection failed trace=%s", correlation_id)

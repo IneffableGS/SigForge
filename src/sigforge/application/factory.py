@@ -1607,6 +1607,31 @@ class AnalyzeService:
                 )
             return "data_gate_block", dg_reason
 
+        # P0-E: structural provenance validation fails closed before publish.
+        from sigforge.layer4_decision.provenance import validate_provenance
+
+        verdict = validate_provenance(intent)
+        if not verdict.passed:
+            logger.warning(
+                "provenance-blocked trade intent trace=%s reasons=%s",
+                trace_id,
+                verdict.reasons,
+            )
+            if self._app.evaluation_ledger is not None:
+                self._app.evaluation_ledger.append(
+                    trace_id=trace_id,
+                    symbol=intent.symbol,
+                    kind="provenance_block",
+                    payload={
+                        "intent_type": getattr(
+                            intent.intent_type, "value", str(intent.intent_type)
+                        ),
+                        "mode": self._app.mode,
+                        "reasons": list(verdict.reasons),
+                    },
+                )
+            return "provenance_block", "; ".join(verdict.reasons)
+
         pew_v1 = bool(
             self._app.settings and self._app.settings.event.production_event_wiring_v1
         )
@@ -1877,6 +1902,30 @@ class AnalyzeService:
                         alpha_result,
                         snapshot,
                         trace,
+                    )
+                    # P0-E: canonical provenance assembly (council + alpha +
+                    # opportunity seam) before publish. strategy_source stays a
+                    # legacy carrier; build never writes to it.
+                    from sigforge.layer4_decision.provenance import build_provenance
+
+                    intent = build_provenance(
+                        intent,
+                        decision=state.get("decision"),
+                        alpha=alpha_authority,
+                        decision_id=(
+                            str(alpha_result.get("decision_id"))
+                            if alpha_result.get("decision_id")
+                            else None
+                        ),
+                        strategy_id=(
+                            str(alpha_result.get("strategy_id"))
+                            if alpha_result.get("strategy_id")
+                            else None
+                        ),
+                        regime=str(state.get("regime") or ""),
+                        opportunity=None,
+                        universe_provenance=None,
+                        model_version="",
                     )
                     block_key, block_reason = await self._publish_trade_intent(
                         trace,
