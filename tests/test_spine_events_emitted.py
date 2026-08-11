@@ -38,6 +38,7 @@ def _intent() -> TradeIntent:
         intent_id="intent-wp9",
         symbol="BTC/USDT",
         intent_type=IntentType.OPEN_LONG,
+        correlation_id="intent-wp9",
         confidence=0.8,
         entry=EntrySpec(type="market", size_pct_equity=Decimal("0.02")),
         exit=ExitSpec(stop_loss_pct=Decimal("0.02"), take_profit_pct=Decimal("0.06")),

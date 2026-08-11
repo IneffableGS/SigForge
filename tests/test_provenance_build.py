@@ -15,6 +15,8 @@ from sigforge.layer7_evolution.alpha.authority import (
     AlphaAuthorityState,
 )
 
+_FIXED_VALID_UNTIL = datetime(2026, 8, 11, 12, 0, tzinfo=timezone.utc)
+
 
 def _intent(*, strategy_source: dict | None = None, alpha_ref: str | None = None) -> TradeIntent:
     return TradeIntent(
@@ -25,7 +27,7 @@ def _intent(*, strategy_source: dict | None = None, alpha_ref: str | None = None
         confidence=0.6,
         entry=EntrySpec(type="market", size_pct_equity=Decimal("0.02")),
         exit=ExitSpec(stop_loss_pct=Decimal("0.02"), take_profit_pct=Decimal("0.06")),
-        valid_until=datetime.now(timezone.utc) + timedelta(hours=1),
+        valid_until=_FIXED_VALID_UNTIL,
         agent_votes={},
         dissent=[],
         thesis_summary="test",

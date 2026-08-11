@@ -64,6 +64,16 @@ def test_structural_pass_with_wellformed_block() -> None:
     assert verdict.passed is True
 
 
+def test_structural_pass_intent_without_intent_source() -> None:
+    """Paper/plumbing intents may omit intent_source (contract default None):
+    structural validation must NOT require it (field completeness belongs to
+    the full/P0-H gate)."""
+    intent = _intent(intent_source=None, alpha_ref="ar1",
+                     decision_provenance=_full_block())
+    verdict = validate_provenance(intent)
+    assert verdict.passed is True
+
+
 def test_structural_fail_missing_correlation() -> None:
     verdict = validate_provenance(_intent(correlation_id=None))
     assert verdict.passed is False
@@ -119,6 +129,14 @@ def test_full_mode_requires_matrix() -> None:
     intent = _intent(alpha_ref="ar1", decision_provenance=_full_block())
     verdict2 = validate_provenance(intent, mode="full")
     assert verdict2.passed is True
+
+
+def test_full_mode_requires_intent_source() -> None:
+    block = _full_block()
+    intent = _intent(intent_source=None, alpha_ref="ar1", decision_provenance=block)
+    verdict = validate_provenance(intent, mode="full")
+    assert verdict.passed is False
+    assert any("intent_source missing" in r for r in verdict.reasons)
 
 
 def test_structural_does_not_require_p0d_fields() -> None:

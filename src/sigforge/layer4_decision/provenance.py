@@ -162,13 +162,16 @@ def validate_provenance(
             value = getattr(block, field)
             if value is None or value == "" or (isinstance(value, dict) and not value):
                 reasons.append(f"{field} missing")
+        # intent_source is an intent-level provenance field: required by the
+        # full (P0-H) gate, not by structural validation (contract default
+        # is None and paper/plumbing paths may omit it).
+        if intent.intent_source is None:
+            reasons.append("intent_source missing")
         return ProvenanceVerdict(passed=not reasons, mode=mode, reasons=reasons)
 
     reasons: list[str] = []
     if not intent.correlation_id:
         reasons.append("correlation_id missing")
-    if intent.intent_source is None:
-        reasons.append("intent_source missing")
     if intent.confidence is None or not (0.0 <= float(intent.confidence) <= 1.0):
         reasons.append("confidence out of range")
     if not (intent.thesis_summary or "").strip():
