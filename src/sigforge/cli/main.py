@@ -26,8 +26,6 @@ from sigforge.cli import (
 # Backward-compatible re-exports for tests and extensions
 register_admin_parsers = admin.register_admin_parsers
 dispatch_admin = admin.dispatch_admin
-_register_admin_parsers = register_admin_parsers
-_dispatch_admin = dispatch_admin
 
 
 def main(argv: list[str] | None = None) -> int:
