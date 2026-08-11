@@ -628,6 +628,9 @@ class AnalysisProfileSettings(BaseModel):
     ic_enabled: bool = False
     alpha_gate: bool = False
     alpha_runtime_enabled: bool = False
+    # P0-D: deterministic decision fusion + risk-based sizing. Default OFF keeps
+    # the existing PM heuristic path byte-for-byte unchanged.
+    decision_fusion_v0: bool = False
     min_factor_score: float = Field(default=0.0)
     runtime: AnalysisProfileRuntime = Field(default_factory=AnalysisProfileRuntime)
 

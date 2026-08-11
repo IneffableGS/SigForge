@@ -1661,6 +1661,7 @@ class AnalyzeService:
         data_gate_path: str | None = None,
         alpha_provider: Callable[[str, int, str], list] | None = None,
         alpha_authority_approved: bool = False,
+        candidate_selection: Any | None = None,
     ) -> AnalyzeResult:
         def _step(msg: str) -> None:
             if progress is not None:
@@ -1876,6 +1877,117 @@ class AnalyzeService:
                 ):
                     intent = bind_authority_to_intent(intent, alpha_authority)
 
+            # P0-D: deterministic decision fusion + risk-based sizing
+            # (decision_fusion_v0 flag, default OFF -> PM heuristic unchanged).
+            fusion_verdict = None
+            fusion_sizing = None
+            fusion_candidate = None
+            fusion_universe = None
+            if intent is not None:
+                from sigforge.core.config.center import ConfigCenter
+                from sigforge.layer2_factor.profiles import resolve_profile
+                from sigforge.layer4_decision.fusion import (
+                    apply_fusion_to_intent,
+                    fuse_decision,
+                )
+                from sigforge.layer4_decision.sizing import (
+                    estimate_volatility_pct,
+                    risk_based_size,
+                )
+
+                resolved_profile = resolve_profile(self._app.settings, profile)
+                if resolved_profile.decision_fusion_v0:
+                    raw_limits = ConfigCenter(
+                        str(getattr(self._app, "config_dir", "config"))
+                    ).load("sigforge_risk")
+
+                    class _Limits:
+                        pass
+
+                    limits = _Limits()
+                    limits.max_position_pct = float(
+                        raw_limits.get("max_position_pct", 0.08)
+                    )
+                    limits.max_risk_per_trade_pct = float(
+                        raw_limits.get("max_risk_per_trade_pct", 0.015)
+                    )
+
+                    risk_obj = state.get("risk")
+                    risk_approved = bool(getattr(risk_obj, "approved", True))
+
+                    # Certified measured edge ONLY: from the Alpha Authority
+                    # ENHANCE_ACTIVE verdict; absent authority edge stays None.
+                    alpha_edge = None
+                    alpha_bias = None
+                    if (
+                        alpha_authority is not None
+                        and alpha_authority.state is AlphaAuthorityState.ENHANCE_ACTIVE
+                    ):
+                        alpha_edge = alpha_authority.edge_bps
+                        resolved = state.get("alpha_resolved") or {}
+                        eligible = resolved.get("eligible") or []
+                        if eligible:
+                            entry = eligible[0]
+                            signal = (
+                                entry.get("signal")
+                                if isinstance(entry, dict)
+                                else getattr(entry, "signal", None)
+                            )
+                            if signal is not None:
+                                alpha_bias = (
+                                    signal.get("bias")
+                                    if isinstance(signal, dict)
+                                    else getattr(signal, "bias", None)
+                                )
+
+                    candidate = None
+                    if candidate_selection is not None:
+                        for cand in candidate_selection.candidates:
+                            if getattr(cand, "symbol", "") == symbol:
+                                candidate = cand
+                                break
+                    if candidate is not None:
+                        fusion_candidate = candidate
+                        fusion_universe = getattr(
+                            candidate_selection, "universe_provenance", None
+                        )
+
+                    regime_v2 = None
+                    if (
+                        snapshot is not None
+                        and isinstance(snapshot.metadata, dict)
+                        and snapshot.metadata.get("regime_v2")
+                    ):
+                        regime_v2 = snapshot.metadata.get("regime_v2")
+
+                    fusion_verdict = fuse_decision(
+                        forecast=state.get("forecast"),
+                        alpha_edge_bps=alpha_edge,
+                        alpha_bias=alpha_bias,
+                        regime=str(state.get("regime") or ""),
+                        regime_probability=regime_v2,
+                        risk_approved=risk_approved,
+                        candidate_rank=(
+                            getattr(candidate, "candidate_rank", None)
+                            if candidate is not None
+                            else None
+                        ),
+                    )
+                    stop_pct = (
+                        float(intent.exit.stop_loss_pct)
+                        if intent.exit is not None
+                        else 0.02
+                    )
+                    fusion_sizing = risk_based_size(
+                        risk_limits=limits,
+                        volatility_pct=estimate_volatility_pct(snapshot.ohlcv),
+                        edge_bps=alpha_edge,
+                        stop_loss_pct=stop_pct,
+                        confidence=float(fusion_verdict.confidence),
+                        leverage_cap=int(intent.leverage or 1),
+                    )
+                    intent = apply_fusion_to_intent(intent, fusion_verdict, fusion_sizing)
+
             if intent is not None and self._app.intent_handler is not None:
                 gate_result = run_alpha_gate(
                     self._app,
@@ -1923,9 +2035,19 @@ class AnalyzeService:
                             else None
                         ),
                         regime=str(state.get("regime") or ""),
-                        opportunity=None,
-                        universe_provenance=None,
+                        opportunity=fusion_candidate,
+                        universe_provenance=fusion_universe,
                         model_version="",
+                        direction_reason=(
+                            fusion_verdict.direction_reason
+                            if fusion_verdict is not None
+                            else None
+                        ),
+                        sizing_rationale=(
+                            fusion_sizing.sizing_rationale
+                            if fusion_sizing is not None
+                            else None
+                        ),
                     )
                     block_key, block_reason = await self._publish_trade_intent(
                         trace,
