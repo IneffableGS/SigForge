@@ -89,7 +89,6 @@ class PredictionSettings(BaseModel):
     tune: bool = False
     fetch_funding_history: bool = True
     auto_retrain_after_eval: bool = False
-    joint_training_enabled: bool = True
     feature_store_enabled: bool = True
     feature_store_dir: str = "data/feature_store"
     bootstrap_if_missing: bool = True
@@ -111,8 +110,6 @@ class DataGateDegradeCoeffs(BaseModel):
 
 class DataGateSettings(BaseModel):
     enabled: bool = True
-    legacy_blend_core: float = Field(default=0.7, ge=0.0, le=1.0)
-    legacy_blend_context: float = Field(default=0.3, ge=0.0, le=1.0)
     floors: dict[str, DataGateFloorSettings] = Field(
         default_factory=lambda: {
             "paper": DataGateFloorSettings(core=55, context=40),
@@ -456,7 +453,6 @@ class SantimentSettings(BaseModel):
         ]
     )
     max_lag_days_for_primary: int = 0
-    lag_confidence_floor: float = 0.25
 
 
 class DataProvidersSettings(BaseModel):
@@ -583,7 +579,6 @@ class LayerHealthSettings(BaseModel):
 class UniverseStorageSettings(BaseModel):
     markets_cache: str = "universe/markets_cache.json"
     ticker_cache: str = "universe/ticker_cache.json"
-    ticker_cache_ttl_sec: int = Field(default=300, ge=60)
 
 
 class UniverseFilterSettings(BaseModel):
@@ -805,8 +800,6 @@ class ResearchTrustSettings(BaseModel):
     research_trust_v0: bool = False
     walk_forward_spine_v0: bool = False
     live_comparison_v0: bool = False
-    walk_forward_min_win_rate: float = 0.50
-    walk_forward_max_std: float = 0.20
 
 
 class OpsSettings(BaseModel):
@@ -818,7 +811,6 @@ class OpsSettings(BaseModel):
     heartbeat_warn_sec: float = 45.0
     heartbeat_critical_sec: float = 120.0
     api_failure_critical: int = 5
-    alerts_path: str = "data/ops/alerts.jsonl"
 
 
 class WatchdogSettings(BaseModel):
@@ -865,7 +857,6 @@ class FactorLabSettings(BaseModel):
     leaderboard_path: str = "factor_leaderboard.json"
     ic_decay_halt_delta: float = Field(default=-0.03, description="Leaderboard decay warning threshold")
     gp_min_ic: float = Field(default=0.02, ge=0.0, le=1.0)
-    mine_ingest_default: bool = True
     mined_catalog_path: str = "data/factor_mined_catalog.json"
     graph: GraphFeatureSettings = Field(default_factory=GraphFeatureSettings)
     volume_ping: VolumePingSettings = Field(default_factory=VolumePingSettings)

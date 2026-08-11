@@ -91,20 +91,6 @@ def load_artifact_metadata(path: str | Path) -> dict:
     return dict(payload.get("metadata", {}))
 
 
-def patch_artifact_metadata(path: str | Path, updates: dict) -> None:
-    target = Path(path)
-    meta = load_artifact_metadata(target)
-    meta.update(updates)
-    meta_path = metadata_path_for(target)
-    meta_path.write_text(json.dumps(meta, ensure_ascii=False, indent=2), encoding="utf-8")
-    if target.exists():
-        import joblib
-
-        payload = joblib.load(target)
-        payload["metadata"] = {**dict(payload.get("metadata", {})), **updates}
-        joblib.dump(payload, target)
-
-
 def load_artifact(path: str | Path) -> LoadedArtifact:
     import joblib
 

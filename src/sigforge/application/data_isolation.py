@@ -8,7 +8,6 @@ addition or removal caused by building/running a small-live app.
 from __future__ import annotations
 
 import hashlib
-from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
@@ -102,17 +101,3 @@ def data_dir_is_isolated(data_dir: str | Path, root: str | Path) -> tuple[bool, 
     if canonical in data.parents and data.name != "small_live":
         return False, "data_dir under data/ must be data/small_live"
     return True, "data_dir isolated"
-
-
-@dataclass(frozen=True)
-class IsolationReport:
-    isolated: bool
-    reason: str
-    diff: dict[str, list[str]]
-
-    def to_dict(self) -> dict[str, Any]:
-        return {
-            "isolated": self.isolated,
-            "reason": self.reason,
-            "diff": self.diff,
-        }

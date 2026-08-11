@@ -76,7 +76,6 @@ data_providers:
     - whale_transaction_volume_100k_usd_to_inf
     - social_volume_total
     max_lag_days_for_primary: 0
-    lag_confidence_floor: 0.25
   web_scrape:
     enabled: false
     obscura_cmd: obscura
@@ -252,8 +251,6 @@ alpha:
     result_cache_sec: 60
 data_gate:
   enabled: true
-  legacy_blend_core: 0.7
-  legacy_blend_context: 0.3
   floors:
     paper:
       core: 55
@@ -359,7 +356,6 @@ universe:
   storage:
     markets_cache: universe/markets_cache.json
     ticker_cache: universe/ticker_cache.json
-    ticker_cache_ttl_sec: 300
 factor_lab:
   db_path: factor_panel.db
   default_timeframe: 1h

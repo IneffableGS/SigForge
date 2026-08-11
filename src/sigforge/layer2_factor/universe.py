@@ -101,12 +101,3 @@ def build_universe(
         },
     }
 
-
-def write_universe(contract: dict, *, path: Path | None = None) -> Path:
-    """Persist the universe contract (idempotent; never overwrites other files)."""
-    target = path or (UNIVERSE_DIR / f"{contract['universe_version']}.json")
-    target.parent.mkdir(parents=True, exist_ok=True)
-    target.write_text(
-        json.dumps(contract, ensure_ascii=False, indent=2), encoding="utf-8"
-    )
-    return target

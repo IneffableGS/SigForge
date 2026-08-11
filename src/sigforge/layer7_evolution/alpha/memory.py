@@ -397,21 +397,6 @@ def death_ledger_by_regime(memories: list[HypothesisMemory]) -> dict[str, list[D
     return grouped
 
 
-def death_ledger_by_measured_regime(
-    memories: list[HypothesisMemory],
-) -> dict[str, list[DeathCause]]:
-    """Group death causes by measured_regime (ADR-0509 AD-6 / HR-2).
-
-    Answers "in which regime was this hypothesis actually measured dead",
-    distinct from death_ledger_by_regime (declared). Both projections are
-    kept; measured never overwrites declared.
-    """
-    grouped: dict[str, list[DeathCause]] = {}
-    for cause in death_ledger(memories):
-        grouped.setdefault(cause.measured_regime or "unknown", []).append(cause)
-    return grouped
-
-
 def death_ledger_by_reason(memories: list[HypothesisMemory]) -> dict[str, list[DeathCause]]:
     """Group death causes by reason.primary (controlled vocabulary)."""
     grouped: dict[str, list[DeathCause]] = {}
