@@ -191,16 +191,16 @@ Promotion/Restart 的 Position Sync 是 Mandatory；15/30min 周期仅为默认�
 
 ```powershell
 # Soak 配置与数据目录（示例）
-sig-forge admin native-recovery --config-dir config/soak_testnet --data-dir data/soak_testnet --all-symbols
+sig-forge admin native-recovery --config-dir config/soak_demo --data-dir data/soak_testnet_v2 --all-symbols
 
 # 日常重启（Active Exposure 默认）
-sig-forge admin native-recovery --config-dir config/soak_testnet --data-dir data/soak_testnet
+sig-forge admin native-recovery --config-dir config/soak_demo --data-dir data/soak_testnet_v2
 ```
 
 **门禁：** exit code `0` 且 `opens_blocked=false` 后才允许交易。  
 `2` = BLOCKED（mismatch / 未 sync）；`1` = ERROR。
 
-报告写入：`data/soak_testnet/ops/recovery-report-*.json`
+报告写入：`data/soak_testnet_v2/ops/recovery-report-*.json`
 
 ---
 
@@ -224,7 +224,7 @@ sig-forge admin ops-gate --phase 2
 sig-forge admin ops-gate --phase all --json
 
 # Native Recovery（Restart Mandatory，需 recovery_v0 ON）
-sig-forge admin native-recovery --config-dir config/soak_testnet --data-dir data/soak_testnet --all-symbols
+sig-forge admin native-recovery --config-dir config/soak_demo --data-dir data/soak_testnet_v2 --all-symbols
 
 # 样本 / 报告
 sig-forge admin fill-ingest

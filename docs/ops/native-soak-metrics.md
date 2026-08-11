@@ -1,8 +1,8 @@
 # Native Soak — Metrics
 
-**Soak Day0:** 2026-07-22 23:29:14  
-**Day14 target:** 2026-08-05 23:29:14  
-**数据根：** `data/soak_testnet/`
+**Soak Cycle #2 Day0:** 2026-08-08 17:02 UTC（WP-08F F-5 demo soak）
+**Day14 target:** 2026-08-22 17:02 UTC
+**数据根：** `data/soak_testnet_v2/`（Cycle #1 2026-07-22 记录保留）
 
 指标只服务 Operational Stability；**不**作为 Day14 前优化策略/Alpha 的依据。
 
@@ -81,3 +81,42 @@
 | Mismatch Count | 0 未解决 mismatch | 带病运行超过 24h |
 
 最终 GO/NO-GO 以人工 Operational Review 为准；**禁止**用指标倒逼改架构。
+
+---
+
+## Soak Cycle #2 Metrics（Day0 = 2026-08-08，WP-08F F-5 demo soak）
+
+### 2b. Day0–Day2 Baseline（8000 soak_testnet_v2，截至 2026-08-10）
+
+| Metric | Value |
+|--------|-------|
+| Recovery PASS | 运行期 recovery_state=synced / truth_verified=true |
+| Trade Success Rate | 42/42 filled（oms_orders=execution_fills=42） |
+| Fill Success Rate | 42/42（dual-ID 完整） |
+| live_alpha Count | **21** |
+| Restart Count | 见 Cycle #2 日检 / Drill 表 |
+| Incident Count | 见 [native-soak-incident-log.md](./native-soak-incident-log.md) |
+| Mismatch Count | 0（恢复后无未解释 mismatch） |
+| open positions | 0 |
+
+### 3b. 日累计表（Cycle #2，Day0 = 2026-08-08）
+
+| Soak Day | 日期 | oms_orders | fills | live_alpha | Restart | Incident |
+|----------|------|------------|-------|------------|---------|----------|
+| 0 | 2026-08-08 | 42 | 42 | 21 | 0 | |
+| 1 | 2026-08-09 | | | | | |
+| 2 | 2026-08-10 | | | | | 当前日期 |
+| 3 | 2026-08-11 | | | | RD-1 | |
+| 4 | 2026-08-12 | | | | | |
+| 5 | 2026-08-13 | | | | | |
+| 6 | 2026-08-14 | | | | | |
+| 7 | 2026-08-15 | | | | RD-2 | |
+| 8 | 2026-08-16 | | | | | |
+| 9 | 2026-08-17 | | | | | |
+| 10 | 2026-08-18 | | | | | |
+| 11 | 2026-08-19 | | | | | |
+| 12 | 2026-08-20 | | | | RD-3 | |
+| 13 | 2026-08-21 | | | | | |
+| 14 | 2026-08-22 | | | | Day14 Review | |
+
+> 历史 Cycle #1（Day0 2026-07-22）指标保留在上方第 2/3 节，不改写。

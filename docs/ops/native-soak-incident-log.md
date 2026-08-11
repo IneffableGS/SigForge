@@ -24,6 +24,19 @@
 
 
 
+
+### INC-20260811-01
+
+- **Time:** 2026-08-11T09:31:07
+- **Severity:** High
+- **Symptom:** Recovery BLOCKED: position mismatch for BTC/USDT: oms_size=0 venue_size=0.0016
+- **Impact:** Recovery / Position Match
+- **Evidence:** D:\SigForge\data\soak_testnet_v2\ops\recovery-report-20260811T013102Z.json
+- **Root cause:** venue/OMS mismatch or blocked latch
+- **Action:** Do not edit OMS; reconcile venue futures manually; re-run native-recovery
+- **Resolution:** OPEN
+- **Follow-up:** ops only; no architecture change
+
 ### INC-20260808-01
 
 - **Time:** 2026-08-08T10:15:20

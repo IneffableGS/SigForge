@@ -9,11 +9,13 @@
 
 | Drill | Soak Day | 建议日期（本地） | 窗口 |
 |-------|----------|------------------|------|
-| RD-1 | Day 3 | **2026-07-25** | Day0 + 3d |
-| RD-2 | Day 7 | **2026-07-29** | 中期 |
-| RD-3 | Day 12 | **2026-08-03** | Day14 前最后一次 |
+| RD-1 | Day 3 | **2026-08-11** | Day0 + 3d |
+| RD-2 | Day 7 | **2026-08-15** | 中期 |
+| RD-3 | Day 12 | **2026-08-20** | Day14 前最后一次 |
 
 若当日无法执行，±1 天内补做，并在 Incident Log 注明延期原因。
+
+> Soak Cycle #2（Day0 = 2026-08-08）；Cycle #1（7/22–8/5）日程为历史记录。
 
 ---
 
@@ -40,8 +42,8 @@
 
 ```powershell
 sig-forge admin native-recovery `
-  --config-dir config/soak_testnet `
-  --data-dir data/soak_testnet `
+  --config-dir config/soak_demo `
+  --data-dir data/soak_testnet_v2 `
   --all-symbols `
   --json
 ```
@@ -131,3 +133,39 @@ python scripts/native_soak_trade.py BTC/USDT --confirm
 | 计划内 Drill | 3/3 PASS | 任一次未完成且未补做 |
 | Recovery after restart | 全部 exit 0 | 多次 BLOCKED/ERROR 未根治 |
 | 全链路 | 每次 Drill 至少 1 笔 fill+live_alpha | 只能 recovery 不能成交 |
+
+---
+
+## Soak Cycle #2 Drill 结果表（Day0 = 2026-08-08）
+
+### RD-1 · Day3 · 2026-08-11
+
+| 项 | 结果 | 证据 |
+|----|------|------|
+| Fail-Closed before recovery | ☐ | |
+| Recovery exit=0 / PASS | ☐ | report: |
+| Trade success + dual-ID | ☐ | internal / exchange: |
+| Fill + live_alpha | ☐ | fill_id / live_alpha id: |
+| Overall | ☐ PASS / ☐ FAIL | |
+
+### RD-2 · Day7 · 2026-08-15
+
+| 项 | 结果 | 证据 |
+|----|------|------|
+| Fail-Closed before recovery | ☐ | |
+| Recovery exit=0 / PASS | ☐ | report: |
+| Trade success + dual-ID | ☐ | internal / exchange: |
+| Fill + live_alpha | ☐ | fill_id / live_alpha id: |
+| Overall | ☐ PASS / ☐ FAIL | |
+
+### RD-3 · Day12 · 2026-08-20
+
+| 项 | 结果 | 证据 |
+|----|------|------|
+| Fail-Closed before recovery | ☐ | |
+| Recovery exit=0 / PASS | ☐ | report: |
+| Trade success + dual-ID | ☐ | internal / exchange: |
+| Fill + live_alpha | ☐ | fill_id / live_alpha id: |
+| Overall | ☐ PASS / ☐ FAIL | |
+
+> Cycle #1 Drill 结果（7/25、7/29、8/3）保留在上方历史表。

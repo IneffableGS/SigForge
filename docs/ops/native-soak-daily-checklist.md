@@ -1,8 +1,8 @@
 # Native Soak — Daily Ops Checklist
 
-**Soak Day0:** 2026-07-22 23:29:14  
-**Day14 target:** 2026-08-05 23:29:14  
-**Config / Data:** `config/soak_testnet` · `data/soak_testnet_v2`
+**Soak Cycle #2 Day0:** 2026-08-08 17:02 UTC（WP-08F F-5 demo soak；Cycle #1 2026-07-22 记录保留为历史）
+**Day14 target:** 2026-08-22 17:02 UTC
+**Config / Data:** `config/soak_demo` · `data/soak_testnet_v2`
 
 每日至少执行一次。结果填入下方「日检记录」或同等表格（飞书/表格均可）。
 
@@ -12,7 +12,7 @@
 
 | # | 检查项 | 命令 / 方法 | PASS 标准 | 结果 |
 |---|--------|-------------|-----------|------|
-| 1 | **Recovery PASS** | `sig-forge admin native-recovery --config-dir config/soak_testnet --data-dir data/soak_testnet_v2 --all-symbols --json` | exit `0`；`verdict=PASS`；`opens_blocked=false`；`recovery_state=synced` | ☐ |
+| 1 | **Recovery PASS** | `sig-forge admin native-recovery --config-dir config/soak_demo --data-dir data/soak_testnet_v2 --all-symbols --json` | exit `0`；`verdict=PASS`；`opens_blocked=false`；`recovery_state=synced` | ☐ |
 | 2 | **Position Match** | 读 recovery report `symbols[]` | 每个 symbol `matched=true`；无 `mismatch` | ☐ |
 | 3 | **Trade Count** | `oms_orders` 行数（`data/soak_testnet_v2/sigforge.db`） | 较昨日不异常回退；记录累计 | ☐ |
 | 4 | **Fill Count** | `execution_fills` 行数 | 与成功成交一致；记录累计 | ☐ |
@@ -20,15 +20,15 @@
 | 6 | **Runtime Health** | soak 进程 / 代理 / API 可达性 | Binance Demo 可查仓位；无持续超时风暴 | ☐ |
 | 7 | **Emergency Status** | Context / audit / kill_switch | Emergency **CLEAR**；无未解释 HALTED | ☐ |
 | 8 | **Capital Limit Status** | thin limits / equity | 未突破 `capital_thin_limits`；无 bypass | ☐ |
-| 9 | **Provenance Layering (P0-F)** | `scripts/p0_demo_e2e.py --require-provenance`??????? | soak force-open ??**?**?? Execution Kernel???????? `decision_source=decision_chain` ? `force_open=false`?force-open ?????? alpha/???? | ? |
+| 9 | **Provenance Layering (P0-F)** | `scripts/p0_demo_e2e.py --require-provenance`（决策链证据） | soak force-open 样本**只**证明 Execution Kernel；决策链证据必须 `decision_source=decision_chain` 且 `force_open=false`；force-open 样本不得计为 alpha/决策证据 | ☐ |
 
-> P0-F ???`wp08f-f5-force-open` soak ???????????????????? `p0_demo_e2e`?dry-run?`--require-provenance`?????????
+> P0-F 分层：`wp08f-f5-force-open` soak 样本只证明执行稳定性；真实决策链证据来自 `p0_demo_e2e`（dry-run、`--require-provenance`），两者严格分离。
 
 ### Recovery 命令（复制用）
 
 ```powershell
 sig-forge admin native-recovery `
-  --config-dir config/soak_testnet `
+  --config-dir config/soak_demo `
   --data-dir data/soak_testnet_v2 `
   --all-symbols `
   --json
@@ -75,6 +75,28 @@ python -c "import sqlite3; c=sqlite3.connect('data/soak_testnet_v2/sigforge.db')
 | 2026-08-03 | 12 | | | | | | | | | Drill | |
 | 2026-08-04 | 13 | | | | | | | | | | |
 | 2026-08-05 | 14 | | | | | | | | | Day14 Review | |
+
+## C2. Soak Cycle #2 日检记录（Day0 = 2026-08-08，WP-08F F-5）
+
+| 日期 | Soak Day# | Recovery | Position Match | oms_orders | fills | live_alpha | Runtime | Emergency | Capital | Restart? | 备注 / Incident ID |
+|------|-----------|----------|----------------|------------|-------|------------|---------|-----------|---------|----------|-------------------|
+| 2026-08-08 | 0 | PASS | PASS | 42 | 42 | 21 | OK | CLEAR | OK | Cycle #2 Day0 | Day0 baseline（8000 soak_testnet_v2） |
+| 2026-08-09 | 1 | | | | | | | | | | |
+| 2026-08-10 | 2 | | | | | | | | | | 当前日期 |
+| 2026-08-11 | 3 | | | | | | | | | Drill RD-1 | |
+| 2026-08-12 | 4 | | | | | | | | | | |
+| 2026-08-13 | 5 | | | | | | | | | | |
+| 2026-08-14 | 6 | | | | | | | | | | |
+| 2026-08-15 | 7 | | | | | | | | | Drill RD-2 | |
+| 2026-08-16 | 8 | | | | | | | | | | |
+| 2026-08-17 | 9 | | | | | | | | | | |
+| 2026-08-18 | 10 | | | | | | | | | | |
+| 2026-08-19 | 11 | | | | | | | | | | |
+| 2026-08-20 | 12 | | | | | | | | | Drill RD-3 | |
+| 2026-08-21 | 13 | | | | | | | | | | |
+| 2026-08-22 | 14 | | | | | | | | | Day14 Review | |
+
+> 历史 Cycle #1（Day0 2026-07-22）记录保留在上方 C 表，不改写。
 
 ---
 
