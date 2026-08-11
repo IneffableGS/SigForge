@@ -17,6 +17,7 @@ Dual-path note (ADR-0401 Alt-5 / ADR-0506):
 from __future__ import annotations
 
 from dataclasses import dataclass
+from datetime import datetime
 
 from sigforge.layer2_factor.ic import (
     cross_sectional_ic_at_ts,
@@ -40,6 +41,7 @@ def measure_ic_series(
     factor_store=None,
     signals=None,
     exchange: str = "binance",
+    since_iso: str | None = None,
 ) -> list[IcPoint]:
     """Measure an IC series for any SourceSpec without bespoke evaluator code.
 
@@ -55,6 +57,7 @@ def measure_ic_series(
             factor_id=source_spec.factor_id,
             horizon=source_spec.horizon,
             window_days=source_spec.window_days,
+            since_iso=since_iso,
         )
         return points
 
@@ -69,6 +72,10 @@ def measure_ic_series(
     raise ValueError("source spec must declare factor_id or signal_spec")
 
 
+def _parse_ts(value: str) -> datetime:
+    return datetime.fromisoformat(value.replace("Z", "+00:00"))
+
+
 def factor_ic_series_with_returns(
     factor_store,
     *,
@@ -78,6 +85,8 @@ def factor_ic_series_with_returns(
     window_days: int,
     regime: str = "all",
     label_provider=None,
+    since_iso: str | None = None,
+    min_points: int | None = None,
 ) -> tuple[list[IcPoint], list[float]]:
     """Single-pass factor IC series + aligned window returns (EP1 Phase 4).
 
@@ -98,6 +107,9 @@ def factor_ic_series_with_returns(
     timestamps = factor_store.list_timestamps(
         exchange=exchange, limit=max(window_days, 10)
     )
+    if since_iso is not None:
+        cutoff = _parse_ts(since_iso)
+        timestamps = [ts for ts in timestamps if _parse_ts(ts) > cutoff]
     if regime != "all" and label_provider is not None:
         timestamps = [
             ts for ts in timestamps if label_provider(ts) == regime
@@ -118,7 +130,11 @@ def factor_ic_series_with_returns(
         vals = [v for v in forward.values() if v is not None]
         returns.append(sum(vals) / len(vals) if vals else 0.0)
 
-    if points:
+    # H07 OOS campaign hardening: when an explicit floor is provided (only set
+    # for cutoff-filtered runs), a sub-floor measurement is fail-closed and
+    # must NOT persist a factor_ic row. Default (min_points=None) keeps the
+    # pre-existing save behavior byte-for-byte.
+    if points and (min_points is None or len(points) >= min_points):
         ics = [p.ic for p in points]
         mean_ic = sum(ics) / len(ics)
         ic_ir = information_ratio(ics)

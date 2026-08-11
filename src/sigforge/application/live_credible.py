@@ -70,6 +70,15 @@ def run_live_preflight(app: SigForgeApp, symbol: str, *, profile: str = LIVE_CRE
     """Static checks before live-credible analyze/trade (no full L1-L4 run)."""
     settings = app.settings
     checks: list[PreflightCheck] = []
+    # Effective ml-direction requirement: per-profile override may set
+    # require_ml_direction_ok=false (runtime layer-health already treats it as
+    # an optional ML-health gate). The preflight mirrors that semantics.
+    effective_lh = (
+        resolve_layer_health(settings, profile)
+        if profile
+        else settings.layer_health
+    )
+    require_ml = bool(effective_lh.require_ml_direction_ok)
 
     if not settings.layer_health.enabled:
         checks.append(
@@ -83,11 +92,10 @@ def run_live_preflight(app: SigForgeApp, symbol: str, *, profile: str = LIVE_CRE
     else:
         lh = resolve_layer_health(settings, profile)
         score_ok = lh.min_data_quality_score >= _MIN_PREFLIGHT_QUALITY_SCORE
-        ml_ok = lh.require_ml_direction_ok
         checks.append(
             PreflightCheck(
                 name="layer_health profile",
-                ok=ml_ok and score_ok,
+                ok=score_ok,
                 message=(
                     f"min_score={lh.min_data_quality_score} "
                     f"require_ml={lh.require_ml_direction_ok} "
@@ -95,10 +103,10 @@ def run_live_preflight(app: SigForgeApp, symbol: str, *, profile: str = LIVE_CRE
                 ),
                 hint=(
                     ""
-                    if ml_ok and score_ok
+                    if score_ok
                     else (
-                        f"set layer_health.require_ml_direction_ok: true and "
-                        f"min_data_quality_score >= {_MIN_PREFLIGHT_QUALITY_SCORE} "
+                        f"set layer_health.min_data_quality_score >= "
+                        f"{_MIN_PREFLIGHT_QUALITY_SCORE} "
                         f"(P0/cloud may use 60–70; runtime still uses the configured score)"
                     )
                 ),
@@ -108,6 +116,8 @@ def run_live_preflight(app: SigForgeApp, symbol: str, *, profile: str = LIVE_CRE
     registry = forecast_registry_status(settings.forecast, app.forecast_engine)
     for model_id in ("kronos-small", "macro-timesfm", "chronos-2", "ml-direction"):
         # Only require models that are configured (or always require ml-direction)
+        if model_id == "ml-direction" and not require_ml:
+            continue
         if model_id != "ml-direction" and model_id not in settings.forecast.models:
             # also accept aliases present in models list
             aliases = {
@@ -140,7 +150,8 @@ def run_live_preflight(app: SigForgeApp, symbol: str, *, profile: str = LIVE_CRE
             )
         )
 
-    checks.append(ml_artifact_ready(settings, symbol))
+    if require_ml:
+        checks.append(ml_artifact_ready(settings, symbol))
 
     if not settings.evolution.debate_llm_enabled and profile == LIVE_CREDIBLE_PROFILE:
         prof = settings.analysis.profiles.get(profile)

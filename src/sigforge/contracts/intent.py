@@ -8,6 +8,7 @@ from typing import Literal
 from pydantic import BaseModel, Field
 
 from sigforge.contracts.intent_source import IntentSource
+from sigforge.contracts.provenance import DecisionProvenance
 
 
 class IntentType(str, Enum):
@@ -55,3 +56,4 @@ class TradeIntent(BaseModel):
     leverage: int = Field(default=1, ge=1)
     margin_mode: Literal["isolated", "cross"] = "isolated"
     strategy_source: dict | None = None
+    decision_provenance: DecisionProvenance | None = None

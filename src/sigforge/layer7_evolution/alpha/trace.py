@@ -24,9 +24,14 @@ def resolve_alpha_ref_from_events(
         if event.get("stage") != TRADE_INTENT_STAGE:
             continue
         payload = event.get("payload") or {}
-        alpha_ref = payload.get("alpha_ref")
-        if isinstance(alpha_ref, str) and alpha_ref:
-            return alpha_ref
+        provenance = payload.get("decision_provenance")
+        if isinstance(provenance, dict):
+            ref = provenance.get("alpha_ref")
+            if isinstance(ref, str) and ref:
+                return ref
+        legacy_ref = payload.get("alpha_ref")
+        if isinstance(legacy_ref, str) and legacy_ref:
+            return legacy_ref
         return None
     return None
 

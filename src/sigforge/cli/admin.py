@@ -606,6 +606,138 @@ def register_admin_parsers(parent, *, legacy: bool = False) -> None:
         )
         orderbook_evidence.add_argument("--json", action="store_true")
 
+    alpha_produce = _add(
+        "alpha-produce",
+        help=f"{prefix}Production alpha signal: real factor panel -> signal -> S26/S28/S27",
+    )
+    if alpha_produce is not None:
+        alpha_produce.add_argument("--data-dir", default="data/soak_testnet_v2")
+        alpha_produce.add_argument("--store-path", default=None)
+        alpha_produce.add_argument("--symbol", required=True)
+        alpha_produce.add_argument("--horizon", type=int, default=12)
+        alpha_produce.add_argument("--exchange", default="binance_futures")
+        alpha_produce.add_argument("--config-fingerprint", default="")
+        alpha_produce.add_argument("--hypothesis-id", default="ob_alpha_v1")
+        alpha_produce.add_argument("--hypothesis-db", default=None)
+        alpha_produce.add_argument("--model-id", default="")
+        alpha_produce.add_argument("--operator", default="ops")
+        alpha_produce.add_argument("--window-days", type=int, default=7)
+        alpha_produce.add_argument("--min-windows", type=int, default=10)
+        alpha_produce.add_argument("--evidence-dir", default=None)
+        alpha_produce.add_argument("--json", action="store_true")
+
+    authority_readiness = _add(
+        "alpha-authority-readiness",
+        help=f"{prefix}Read-only Production Alpha Decision Authority readiness gate (Wave K P5)",
+    )
+    if authority_readiness is not None:
+        authority_readiness.add_argument(
+            "--edge-bps",
+            type=float,
+            default=None,
+            help="Expected edge bps (default None = current production reality)",
+        )
+        authority_readiness.add_argument(
+            "--edge-source",
+            choices=["none", "test_fixture", "real_validated"],
+            default="none",
+            help="Edge provenance (default none; test fixtures are never "
+            "production evidence)",
+        )
+        authority_readiness.add_argument(
+            "--approved",
+            action="store_true",
+            help="Human approval flag (default False; never auto-approved)",
+        )
+        authority_readiness.add_argument(
+            "--integration-mode",
+            choices=["off", "audit_only", "enhance"],
+            default="audit_only",
+            help="Alpha decision integration mode (default audit_only)",
+        )
+        authority_readiness.add_argument("--json", action="store_true")
+
+    learning_triggers = _add(
+        "alpha-learning-triggers",
+        help=f"{prefix}Advisory learning-loop lifecycle/revalidation triggers (Wave L P2)",
+    )
+    if learning_triggers is not None:
+        learning_triggers.add_argument(
+            "action",
+            nargs="?",
+            choices=["run", "status"],
+            default="run",
+            help="run = operator on-demand driver call; status = read advisory "
+            "trigger records (HUMAN ACTION REQUIRED)",
+        )
+        learning_triggers.add_argument(
+            "--data-dir",
+            default="data/soak_testnet_v2",
+            help="profile data dir (default: soak ops profile)",
+        )
+        learning_triggers.add_argument("--operator", default="ops")
+        learning_triggers.add_argument("--json", action="store_true")
+
+    combination_readiness = _add(
+        "alpha-combination-readiness",
+        help=f"{prefix}Read-only Production Alpha Combination readiness gate (Wave M P5)",
+    )
+    if combination_readiness is not None:
+        combination_readiness.add_argument(
+            "--evidence-source",
+            choices=["none", "test_fixture", "real_validated"],
+            default="none",
+            help="Multi-alpha evidence provenance (default none = current "
+            "reality; test fixtures are never production evidence)",
+        )
+        combination_readiness.add_argument(
+            "--multi-alpha-count",
+            type=int,
+            default=0,
+            help="Number of combined alphas with real evidence (default 0)",
+        )
+        combination_readiness.add_argument(
+            "--approved",
+            action="store_true",
+            help="Human approval flag (default False; never auto-approved)",
+        )
+        combination_readiness.add_argument(
+            "--integration-mode",
+            choices=["off", "audit_only", "enhance"],
+            default="audit_only",
+            help="Alpha decision integration mode (default audit_only)",
+        )
+        combination_readiness.add_argument("--json", action="store_true")
+
+    runtime_readiness = _add(
+        "alpha-runtime-readiness",
+        help=f"{prefix}Read-only shadow runtime enablement readiness gate (Wave N P5)",
+    )
+    if runtime_readiness is not None:
+        runtime_readiness.add_argument(
+            "--evidence-source",
+            choices=["none", "test_fixture", "real_validated"],
+            default="none",
+            help="Production outcome provenance (default none = current reality)",
+        )
+        runtime_readiness.add_argument(
+            "--production-outcomes",
+            type=int,
+            default=0,
+            help="Real production alpha outcomes count (default 0)",
+        )
+        runtime_readiness.add_argument(
+            "--approved",
+            action="store_true",
+            help="Human approval flag (default False)",
+        )
+        runtime_readiness.add_argument(
+            "--profile-enabled",
+            action="store_true",
+            help="Alpha runtime profile flag enabled (default False)",
+        )
+        runtime_readiness.add_argument("--json", action="store_true")
+
     multi_asset_signal = _add(
         "multi-asset-signal",
         help=f"{prefix}Multi-asset signal governance (Sprint 29)",
@@ -675,6 +807,12 @@ def register_admin_parsers(parent, *, legacy: bool = False) -> None:
         )
         alpha_attribution.add_argument(
             "--kinds", default="live_alpha,paper_alpha"
+        )
+        alpha_attribution.add_argument(
+            "--auto",
+            action="store_true",
+            help="Governance-scoped auto attribution: scope to registered H1 "
+            "alpha refs; fail-closed without a profile alpha registry",
         )
         alpha_attribution.add_argument("--json", action="store_true")
 
@@ -1170,6 +1308,16 @@ def dispatch_admin(args) -> int:
         return cmd_factor_closure(args)
     if cmd == "orderbook-evidence":
         return cmd_orderbook_evidence(args)
+    if cmd == "alpha-produce":
+        return cmd_alpha_produce(args)
+    if cmd == "alpha-authority-readiness":
+        return cmd_alpha_authority_readiness(args)
+    if cmd == "alpha-learning-triggers":
+        return cmd_alpha_learning_triggers(args)
+    if cmd == "alpha-combination-readiness":
+        return cmd_alpha_combination_readiness(args)
+    if cmd == "alpha-runtime-readiness":
+        return cmd_alpha_runtime_readiness(args)
     if cmd == "multi-asset-signal":
         return cmd_multi_asset_signal(args)
     if cmd == "alpha-generation-closure":
@@ -3170,6 +3318,373 @@ def cmd_orderbook_evidence(args) -> int:
     return 0 if not evidence.no_data else 1
 
 
+def cmd_alpha_produce(args) -> int:
+    """Production alpha signal: real factor panel -> signal -> S26/S28/S27."""
+
+    import json
+
+    from pathlib import Path
+
+    from sigforge.layer2_factor.store import FactorPanelStore
+    from sigforge.layer7_evolution.alpha.factor_closure import (
+        FactorHypothesisSignalClosureRegistry,
+    )
+    from sigforge.layer7_evolution.alpha.generation import AlphaGenerationRegistry
+    from sigforge.layer7_evolution.alpha.lifecycle import LifecycleLedger
+    from sigforge.layer7_evolution.alpha.signal_production import (
+        ProductionSignalProducer,
+        maybe_record_closure,
+    )
+
+    data_dir = Path(getattr(args, "data_dir", "data/soak_testnet_v2"))
+    store_path = Path(getattr(args, "store_path", "") or (data_dir / "factor_panel.db"))
+    if not store_path.exists():
+        payload = {
+            "signal": None,
+            "reasons": ["factor panel store missing (fail-closed)"],
+            "generation_run_id": None,
+            "evidence_fingerprint": None,
+            "closure_id": None,
+        }
+        if getattr(args, "json", False):
+            print(json.dumps(payload, ensure_ascii=False, indent=2))
+        else:
+            print("alpha-produce: NO_DATA (factor panel store missing)")
+        return 1
+
+    from sigforge.layer2_forecast.realtime_alpha_evidence import (
+        emit_realtime_alpha_evidence,
+        realtime_orderbook_evidence,
+    )
+
+    store = FactorPanelStore(store_path)
+    generation_registry = AlphaGenerationRegistry(
+        data_dir / "model_governance" / "alpha_generation.db"
+    )
+    closure_registry = FactorHypothesisSignalClosureRegistry(
+        data_dir / "model_governance" / "factor_closure.db"
+    )
+    hypothesis_db = Path(
+        getattr(args, "hypothesis_db", "")
+        or (data_dir / "model_governance" / "hypotheses.db")
+    )
+
+    def hypothesis_exists(hypothesis_id: str) -> bool:
+        if not hypothesis_db.exists():
+            return False
+        try:
+            from sigforge.layer7_evolution.alpha.hypothesis_registry import (
+                restore_from_ledger,
+            )
+
+            restored = restore_from_ledger(LifecycleLedger(hypothesis_db))
+            return restored.get(hypothesis_id) is not None
+        except Exception:  # noqa: BLE001 - fail-closed on ledger errors
+            return False
+
+    producer = ProductionSignalProducer(
+        factor_store=store,
+        generation_registry=generation_registry,
+        closure_registry=closure_registry,
+        hypothesis_id=getattr(args, "hypothesis_id", "ob_alpha_v1"),
+        hypothesis_exists=hypothesis_exists,
+    )
+    result = producer.produce(
+        symbol=getattr(args, "symbol", ""),
+        horizon=getattr(args, "horizon", 12),
+        exchange=getattr(args, "exchange", "binance_futures"),
+        config_fingerprint=getattr(args, "config_fingerprint", ""),
+        model_id=getattr(args, "model_id", ""),
+        operator=getattr(args, "operator", "ops"),
+    )
+    if result.signal is None:
+        payload = {
+            "signal": None,
+            "reasons": list(result.reasons),
+            "generation_run_id": None,
+            "evidence_fingerprint": None,
+            "closure_id": None,
+        }
+        if getattr(args, "json", False):
+            print(json.dumps(payload, ensure_ascii=False, indent=2))
+        else:
+            print("alpha-produce: FAIL-CLOSED " + "; ".join(result.reasons))
+        return 1
+
+    evidence = realtime_orderbook_evidence(
+        store,
+        factor_ids=result.signal.factor_ids,
+        exchange=getattr(args, "exchange", "binance_futures"),
+        horizon=str(result.signal.horizon),
+        window_days=getattr(args, "window_days", 7),
+        min_windows=getattr(args, "min_windows", 10),
+    )
+    evidence_fingerprint = None
+    closure = None
+    if not evidence.no_data:
+        evidence_dir = Path(
+            getattr(args, "evidence_dir", "")
+            or (data_dir / "promotion" / "evidence")
+        )
+        evidence_fingerprint = emit_realtime_alpha_evidence(
+            evidence,
+            evidence_dir=evidence_dir,
+        )
+        try:
+            closure = maybe_record_closure(
+                closure_registry,
+                result.signal,
+                ic_envelope_fp=evidence_fingerprint,
+                hypothesis_exists=hypothesis_exists,
+                operator=getattr(args, "operator", "ops"),
+            )
+        except ValueError as exc:
+            print(f"alpha-produce: closure skipped: {exc}")
+
+    run = result.generation_run
+    payload = {
+        "signal": result.signal.to_dict(),
+        "generation_run_id": run.run_id if run is not None else None,
+        "generation_receipt_hash": run.receipt_hash if run is not None else None,
+        "evidence": evidence.to_dict(),
+        "evidence_fingerprint": evidence_fingerprint,
+        "closure_id": closure.closure_id if closure is not None else None,
+        "closure_fingerprint": (
+            closure.closure_fingerprint if closure is not None else None
+        ),
+        "reasons": [],
+    }
+    if getattr(args, "json", False):
+        print(json.dumps(payload, ensure_ascii=False, indent=2))
+    else:
+        print(
+            f"alpha-produce: alpha_ref={result.signal.alpha_ref} "
+            f"run={run.run_id if run else '-'} "
+            f"evidence={evidence_fingerprint or 'NO_DATA'} "
+            f"closure={closure.closure_id if closure else '-'}"
+        )
+    return 0
+
+
+def cmd_alpha_authority_readiness(args) -> int:
+    """Wave K Phase 5: read-only authority readiness gate (never auto-enables)."""
+
+    import json
+
+    from sigforge.layer7_evolution.alpha.readiness_authority import (
+        evaluate_authority_readiness,
+    )
+
+    report = evaluate_authority_readiness(
+        state_machine_complete=True,
+        resolver_gating_ok=True,
+        gate_consumer_ok=True,
+        audit_binding_ok=True,
+        comparison_ok=True,
+        fail_closed_ok=True,
+        default_path_zero_change=True,
+        frozen_zone_zero_diff=True,
+        canonical_hygiene_ok=True,
+        expected_edge_bps=getattr(args, "edge_bps", None),
+        edge_provenance=getattr(args, "edge_source", "none"),
+        human_approved=bool(getattr(args, "approved", False)),
+        integration_mode=getattr(args, "integration_mode", "audit_only"),
+    )
+    if getattr(args, "json", False):
+        print(json.dumps(report.to_dict(), ensure_ascii=False, indent=2))
+    else:
+        print(
+            f"alpha-authority-readiness: technically={report.technically_ready} "
+            f"evidence={report.evidence_ready} "
+            f"operational={report.operationally_ready} "
+            f"production_enablement={report.production_enablement_ready}"
+        )
+        for reason in report.reasons:
+            print(f"  - {reason}")
+    return 0 if report.production_enablement_ready else 1
+
+
+def cmd_alpha_learning_triggers(args) -> int:
+    """Wave L Phase 3: advisory learning-loop driver + H4 status view."""
+
+    import json
+
+    from pathlib import Path
+
+    from sigforge.layer7_evolution.alpha.learning_driver import (
+        LearningLoopDriverConfig,
+        h4_action_hint,
+        run_learning_loop_driver,
+    )
+    from sigforge.layer7_evolution.ledger import EvaluationLedger
+    from sigforge.persistence.decision_ledger import DecisionLedger
+
+    data_dir = Path(getattr(args, "data_dir", "data/soak_testnet_v2"))
+    eval_ledger = EvaluationLedger(data_dir / "sigforge_evaluation.db")
+    dec_ledger = DecisionLedger(data_dir / "sigforge_decision_ledger.db")
+    registry_db = data_dir / "model_governance" / "alpha_registry.db"
+    registry = None
+    if registry_db.exists():
+        from sigforge.layer7_evolution.alpha.lifecycle_governance.registry import (
+            AlphaLifecycleRegistry,
+        )
+
+        registry = AlphaLifecycleRegistry(registry_db)
+
+    action = getattr(args, "action", "run")
+    if action == "status":
+        records: list[dict] = []
+        for row in eval_ledger.by_kind("alpha_learning_trigger"):
+            payload = dict(row.get("payload") or {})
+            kind = str(payload.get("kind", ""))
+            alpha_ref = str(payload.get("alpha_ref", ""))
+            advisory = bool(payload.get("advisory_only", True))
+            marker = (
+                "HUMAN ACTION REQUIRED"
+                if advisory
+                else "informational"
+            )
+            records.append(
+                {
+                    "id": row.get("id"),
+                    "created_at": row.get("created_at"),
+                    "kind": kind,
+                    "alpha_ref": alpha_ref,
+                    "advisory_only": advisory,
+                    "marker": marker,
+                    "hint": h4_action_hint(kind, alpha_ref=alpha_ref or "<alpha_ref>"),
+                }
+            )
+        payload_out = {
+            "human_action_required": True,
+            "count": len(records),
+            "records": records,
+        }
+        if getattr(args, "json", False):
+            print(json.dumps(payload_out, ensure_ascii=False, indent=2))
+        else:
+            print(
+                f"alpha-learning-triggers status: {len(records)} advisory "
+                f"record(s) - HUMAN ACTION REQUIRED"
+            )
+            for record in records:
+                print(
+                    f"  - [{record['marker']}] {record['alpha_ref']}: "
+                    f"{record['kind']} -> {record['hint']}"
+                )
+        return 0
+
+    # run: operator-invoked on-demand driver call (force; advisory-only).
+    result = run_learning_loop_driver(
+        eval_ledger=eval_ledger,
+        dec_ledger=dec_ledger,
+        registry=registry,
+        config=LearningLoopDriverConfig(
+            operator=getattr(args, "operator", "ops"),
+        ),
+        force=True,
+    )
+    if result.skipped:
+        payload = {
+            "skipped": True,
+            "reason": result.reason,
+            "triggers": [],
+            "no_data": False,
+        }
+        if getattr(args, "json", False):
+            print(json.dumps(payload, ensure_ascii=False, indent=2))
+        else:
+            print(f"alpha-learning-triggers run: SKIPPED - {result.reason}")
+        return 0
+    report = result.report
+    if getattr(args, "json", False):
+        print(json.dumps(report.to_dict(), ensure_ascii=False, indent=2))
+    else:
+        kinds = [t.kind for t in report.triggers]
+        print(
+            f"alpha-learning-triggers: triggers={len(report.triggers)} "
+            f"kinds={sorted(set(kinds))} trades={report.total_trades} "
+            f"no_data={report.no_data}"
+        )
+        for trigger in report.triggers:
+            print(
+                f"  - {trigger.alpha_ref}: {trigger.kind} (advisory_only=True)"
+            )
+    return 0
+
+
+def cmd_alpha_combination_readiness(args) -> int:
+    """Wave M Phase 5: read-only combination readiness gate (never enables)."""
+
+    import json
+
+    from sigforge.layer7_evolution.alpha.combination_readiness import (
+        evaluate_combination_readiness,
+    )
+
+    report = evaluate_combination_readiness(
+        combination_core_ok=True,
+        decision_context_ok=True,
+        weight_wiring_ok=True,
+        comparison_ok=True,
+        evidence_present=(
+            int(getattr(args, "multi_alpha_count", 0) or 0) > 0
+        ),
+        evidence_source=getattr(args, "evidence_source", "none"),
+        multi_alpha_count=int(getattr(args, "multi_alpha_count", 0) or 0),
+        human_approved=bool(getattr(args, "approved", False)),
+        integration_mode=getattr(args, "integration_mode", "audit_only"),
+    )
+    if getattr(args, "json", False):
+        print(json.dumps(report.to_dict(), ensure_ascii=False, indent=2))
+    else:
+        print(
+            f"alpha-combination-readiness: technically={report.technically_ready} "
+            f"evidence={report.evidence_ready} "
+            f"operational={report.operationally_ready} "
+            f"production_enablement={report.production_enablement_ready}"
+        )
+        for reason in report.reasons:
+            print(f"  - {reason}")
+    return 0 if report.production_enablement_ready else 1
+
+
+def cmd_alpha_runtime_readiness(args) -> int:
+    """Wave N P5: read-only shadow runtime enablement readiness (no enable)."""
+
+    import json
+
+    from sigforge.layer7_evolution.alpha.runtime_readiness import (
+        evaluate_runtime_enablement_readiness,
+    )
+
+    report = evaluate_runtime_enablement_readiness(
+        provider_ok=True,
+        shadow_runtime_ok=True,
+        outcome_closure_ok=True,
+        learning_driver_ok=True,
+        evidence_source=getattr(args, "evidence_source", "none"),
+        production_outcomes=int(
+            getattr(args, "production_outcomes", 0) or 0
+        ),
+        human_approved=bool(getattr(args, "approved", False)),
+        profile_enabled=bool(getattr(args, "profile_enabled", False)),
+    )
+    if getattr(args, "json", False):
+        print(json.dumps(report.to_dict(), ensure_ascii=False, indent=2))
+    else:
+        print(
+            f"alpha-runtime-readiness: technically={report.technically_ready} "
+            f"evidence={report.evidence_ready} "
+            f"operational={report.operationally_ready} "
+            f"shadow_enablement={report.shadow_runtime_enablement_ready} "
+            f"decision_authority={report.decision_authority_enabled}"
+        )
+        for reason in report.reasons:
+            print(f"  - {reason}")
+    return 0 if report.shadow_runtime_enablement_ready else 1
+
+
 def cmd_multi_asset_signal(args) -> int:
     """Sprint 29: multi-asset signal snapshot/status."""
 
@@ -3370,9 +3885,32 @@ def cmd_alpha_attribution(args) -> int:
     records: list[dict] = []
     for kind in kinds:
         records.extend(eval_ledger.by_kind(kind))
+    alpha_refs = None
+    if getattr(args, "auto", False):
+        registry_db = data_dir / "model_governance" / "alpha_registry.db"
+        if not registry_db.exists():
+            payload = {
+                "available": False,
+                "reasons": ["no alpha registry for profile (fail-closed)"],
+                "total_trades": 0,
+                "resolved_count": 0,
+                "unmatched_trades": 0,
+                "coverage_ratio": 0.0,
+                "per_alpha": {},
+            }
+            if getattr(args, "json", False):
+                print(json.dumps(payload, ensure_ascii=False, indent=2))
+            else:
+                print("alpha-attribution --auto: NO_DATA (no alpha registry)")
+            return 1
+        from sigforge.layer7_evolution.alpha.lifecycle_governance.registry import (
+            AlphaLifecycleRegistry,
+        )
+
+        alpha_refs = AlphaLifecycleRegistry(registry_db).all_refs()
     report = build_alpha_attribution(
         records,
-        alpha_refs=None,
+        alpha_refs=alpha_refs,
         alpha_ref_resolver=resolver.resolve,
     )
     if getattr(args, "json", False):

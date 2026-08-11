@@ -627,6 +627,14 @@ class AnalysisProfileSettings(BaseModel):
     council_enabled: bool = False
     ic_enabled: bool = False
     alpha_gate: bool = False
+    alpha_runtime_enabled: bool = False
+    # P0-D: deterministic decision fusion + risk-based sizing. Default OFF keeps
+    # the existing PM heuristic path byte-for-byte unchanged.
+    decision_fusion_v0: bool = False
+    # P0-C production wiring: run universe->ranking->candidate selection and
+    # pass CandidateSelection into the decision path. Default OFF keeps the
+    # existing analyze/trade path byte-for-byte unchanged.
+    universe_to_candidate_v0: bool = False
     min_factor_score: float = Field(default=0.0)
     runtime: AnalysisProfileRuntime = Field(default_factory=AnalysisProfileRuntime)
 

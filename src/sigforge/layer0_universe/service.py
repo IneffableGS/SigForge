@@ -107,6 +107,16 @@ class UniverseService:
         markets = ex.load_markets()
         raw = self._raw_market_symbols(markets)
 
+        listing_dates: dict[str, float] = {}
+        for sym in raw:
+            info = (markets.get(sym) or {}).get("info") or {}
+            onboard = info.get("onboardDate")
+            if onboard is not None:
+                try:
+                    listing_dates[sym] = float(onboard)
+                except (TypeError, ValueError):
+                    continue
+
         volumes: dict[str, float] = {}
         if fetch_tickers:
             try:
@@ -129,6 +139,7 @@ class UniverseService:
             raw,
             filters=self._universe.filters,
             volumes=volumes or None,
+            listing_dates=listing_dates or None,
         )
 
         mpath = self.markets_cache_path()
@@ -139,10 +150,11 @@ class UniverseService:
                     "cached_at": datetime.now(timezone.utc).isoformat(),
                     "exchange": self._universe.exchange,
                     "market_type": self._universe.market_type,
-                    "quote": self._universe.quote,
-                    "symbols": filtered,
-                    "raw_count": len(raw),
-                },
+                "quote": self._universe.quote,
+                "symbols": filtered,
+                "raw_count": len(raw),
+                "listing_dates": listing_dates,
+            },
                 ensure_ascii=False,
             ),
             encoding="utf-8",

@@ -395,6 +395,8 @@ async def run_council(
     publish_intent: bool = False,
     runtime: AnalysisRuntimeFlags | None = None,
     progress: Callable[[str], None] | None = None,
+    alpha_signals: list | None = None,
+    alpha_resolver: Any | None = None,
 ) -> tuple[dict[str, Any], Any]:
     def _step(msg: str) -> None:
         if progress is not None:
@@ -414,6 +416,8 @@ async def run_council(
         publish=publish,
         publish_intent=publish_intent,
         debate_llm_enabled=debate_llm,
+        alpha_signals=alpha_signals,
+        alpha_resolver=alpha_resolver,
     )
     decision = state.get("decision")
     if decision and getattr(decision, "confidence", None) is not None:
@@ -431,13 +435,25 @@ def run_alpha_gate(
     decision_state: dict[str, Any] | None,
     *,
     profile: str | None = None,
+    alpha_authority: Any | None = None,
 ) -> Any:
     from sigforge.layer7_evolution.alpha.gate import AlphaGateResult, compute_expected_edge_bps
 
-    expected_edge_bps = compute_expected_edge_bps(
-        forecast.direction_prob if forecast else None,
-        confidence=forecast.confidence if forecast else None,
-    )
+    # Wave K Phase 2: an ENHANCE_ACTIVE AlphaAuthorityDecision may replace the
+    # forecast-derived edge. None / any other authority state keeps the
+    # existing forecast edge path byte-for-byte unchanged. The authority edge
+    # is only consumed when it is a real, validated positive value - never
+    # derived from IC/confidence/factor score.
+    from sigforge.layer7_evolution.alpha.authority import authority_edge_bps
+
+    authority_edge = authority_edge_bps(alpha_authority)
+    if authority_edge is not None:
+        expected_edge_bps = authority_edge
+    else:
+        expected_edge_bps = compute_expected_edge_bps(
+            forecast.direction_prob if forecast else None,
+            confidence=forecast.confidence if forecast else None,
+        )
     expected_return = None
     expected_drawdown = None
     if forecast is not None:

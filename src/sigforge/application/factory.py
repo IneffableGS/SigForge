@@ -1607,6 +1607,31 @@ class AnalyzeService:
                 )
             return "data_gate_block", dg_reason
 
+        # P0-E: structural provenance validation fails closed before publish.
+        from sigforge.layer4_decision.provenance import validate_provenance
+
+        verdict = validate_provenance(intent)
+        if not verdict.passed:
+            logger.warning(
+                "provenance-blocked trade intent trace=%s reasons=%s",
+                trace_id,
+                verdict.reasons,
+            )
+            if self._app.evaluation_ledger is not None:
+                self._app.evaluation_ledger.append(
+                    trace_id=trace_id,
+                    symbol=intent.symbol,
+                    kind="provenance_block",
+                    payload={
+                        "intent_type": getattr(
+                            intent.intent_type, "value", str(intent.intent_type)
+                        ),
+                        "mode": self._app.mode,
+                        "reasons": list(verdict.reasons),
+                    },
+                )
+            return "provenance_block", "; ".join(verdict.reasons)
+
         pew_v1 = bool(
             self._app.settings and self._app.settings.event.production_event_wiring_v1
         )
@@ -1634,6 +1659,9 @@ class AnalyzeService:
         profile: str | None = None,
         progress: Callable[[str], None] | None = None,
         data_gate_path: str | None = None,
+        alpha_provider: Callable[[str, int, str], list] | None = None,
+        alpha_authority_approved: bool = False,
+        candidate_selection: Any | None = None,
     ) -> AnalyzeResult:
         def _step(msg: str) -> None:
             if progress is not None:
@@ -1701,6 +1729,52 @@ class AnalyzeService:
             lh_cfg = runtime_ctx.lh_cfg
             layer_checks = runtime_ctx.layer_checks
 
+            alpha_resolver = None
+            if alpha_provider is not None:
+                # Phase B: production alpha signals -> Wave I resolver gate ->
+                # DecisionOrchestrator shadow. Advisory only; mode is hard-bound
+                # to shadow so a live signal can never enter the decision path
+                # through this seam. Default (alpha_provider=None) is untouched.
+                from sigforge.layer7_evolution.alpha.runtime_factory import (
+                    build_alpha_runtime_resolver,
+                )
+
+                alpha_resolver = build_alpha_runtime_resolver(
+                    self._app,
+                    alpha_provider,
+                    symbol=symbol,
+                    horizon=horizon,
+                    mode="shadow",
+                )
+            elif profile and self._app.settings is not None:
+                # Wave N P2: production shadow runtime - when the resolved
+                # profile enables it, build the real production provider and
+                # run it through the same advisory resolver. Default (flag
+                # off) is untouched.
+                from sigforge.layer2_factor.profiles import resolve_profile
+
+                resolved_profile = resolve_profile(self._app.settings, profile)
+                if resolved_profile.alpha_runtime_enabled:
+                    from sigforge.layer7_evolution.alpha.production_provider import (
+                        build_production_alpha_provider,
+                    )
+                    from sigforge.layer7_evolution.alpha.runtime_factory import (
+                        build_alpha_runtime_resolver,
+                    )
+
+                    production_provider = build_production_alpha_provider(
+                        self._app,
+                        profile=profile,
+                    )
+                    if production_provider is not None:
+                        alpha_resolver = build_alpha_runtime_resolver(
+                            self._app,
+                            production_provider,
+                            symbol=symbol,
+                            horizon=horizon,
+                            mode="shadow",
+                        )
+
             forecast, regime_hint = await run_forecast(
                 self._app,
                 symbol,
@@ -1748,6 +1822,7 @@ class AnalyzeService:
                 publish_intent=self._app.intent_handler is None,
                 runtime=runtime,
                 progress=progress,
+                alpha_resolver=alpha_resolver,
             )
             decision = state.get("decision")
 
@@ -1760,6 +1835,159 @@ class AnalyzeService:
                     OpenDataVerdict.model_validate(data_gate_meta),
                 )
 
+            alpha_authority = None
+            if (
+                alpha_provider is not None
+                and intent is not None
+                and state.get("alpha_resolved")
+            ):
+                # Wave K Phase 3: evaluate Decision Authority from the resolver
+                # output (same registry/health/decay/evidence sources). Only an
+                # approved ENHANCE_ACTIVE verdict is additively bound to the
+                # intent (strategy_source) and may feed the gate; every other
+                # state / default mode keeps zero decision impact.
+                from sigforge.layer7_evolution.alpha.authority import (
+                    AlphaAuthorityState,
+                    bind_authority_to_intent,
+                )
+                from sigforge.layer7_evolution.alpha.runtime_factory import (
+                    evaluate_authority_from_resolved,
+                )
+
+                decision_settings = getattr(
+                    getattr(self._app.settings, "alpha", None),
+                    "decision",
+                    None,
+                )
+                integration_mode = (
+                    decision_settings.integration_mode
+                    if decision_settings is not None
+                    else "audit_only"
+                )
+                alpha_authority = evaluate_authority_from_resolved(
+                    self._app,
+                    state.get("alpha_resolved"),
+                    symbol=symbol,
+                    regime=str(state.get("regime") or ""),
+                    integration_mode=integration_mode,
+                    human_approved=alpha_authority_approved,
+                )
+                if (
+                    alpha_authority.state is AlphaAuthorityState.ENHANCE_ACTIVE
+                ):
+                    intent = bind_authority_to_intent(intent, alpha_authority)
+
+            # P0-D: deterministic decision fusion + risk-based sizing
+            # (decision_fusion_v0 flag, default OFF -> PM heuristic unchanged).
+            fusion_verdict = None
+            fusion_sizing = None
+            fusion_candidate = None
+            fusion_universe = None
+            if intent is not None:
+                from sigforge.core.config.center import ConfigCenter
+                from sigforge.layer2_factor.profiles import resolve_profile
+                from sigforge.layer4_decision.fusion import (
+                    apply_fusion_to_intent,
+                    fuse_decision,
+                )
+                from sigforge.layer4_decision.sizing import (
+                    estimate_volatility_pct,
+                    risk_based_size,
+                )
+
+                resolved_profile = resolve_profile(self._app.settings, profile)
+                if resolved_profile.decision_fusion_v0:
+                    raw_limits = ConfigCenter(
+                        str(getattr(self._app, "config_dir", "config"))
+                    ).load("sigforge_risk")
+
+                    class _Limits:
+                        pass
+
+                    limits = _Limits()
+                    limits.max_position_pct = float(
+                        raw_limits.get("max_position_pct", 0.08)
+                    )
+                    limits.max_risk_per_trade_pct = float(
+                        raw_limits.get("max_risk_per_trade_pct", 0.015)
+                    )
+
+                    risk_obj = state.get("risk")
+                    risk_approved = bool(getattr(risk_obj, "approved", True))
+
+                    # Certified measured edge ONLY: from the Alpha Authority
+                    # ENHANCE_ACTIVE verdict; absent authority edge stays None.
+                    alpha_edge = None
+                    alpha_bias = None
+                    if (
+                        alpha_authority is not None
+                        and alpha_authority.state is AlphaAuthorityState.ENHANCE_ACTIVE
+                    ):
+                        alpha_edge = alpha_authority.edge_bps
+                        resolved = state.get("alpha_resolved") or {}
+                        eligible = resolved.get("eligible") or []
+                        if eligible:
+                            entry = eligible[0]
+                            signal = (
+                                entry.get("signal")
+                                if isinstance(entry, dict)
+                                else getattr(entry, "signal", None)
+                            )
+                            if signal is not None:
+                                alpha_bias = (
+                                    signal.get("bias")
+                                    if isinstance(signal, dict)
+                                    else getattr(signal, "bias", None)
+                                )
+
+                    candidate = None
+                    if candidate_selection is not None:
+                        for cand in candidate_selection.candidates:
+                            if getattr(cand, "symbol", "") == symbol:
+                                candidate = cand
+                                break
+                    if candidate is not None:
+                        fusion_candidate = candidate
+                        fusion_universe = getattr(
+                            candidate_selection, "universe_provenance", None
+                        )
+
+                    regime_v2 = None
+                    if (
+                        snapshot is not None
+                        and isinstance(snapshot.metadata, dict)
+                        and snapshot.metadata.get("regime_v2")
+                    ):
+                        regime_v2 = snapshot.metadata.get("regime_v2")
+
+                    fusion_verdict = fuse_decision(
+                        forecast=state.get("forecast"),
+                        alpha_edge_bps=alpha_edge,
+                        alpha_bias=alpha_bias,
+                        regime=str(state.get("regime") or ""),
+                        regime_probability=regime_v2,
+                        risk_approved=risk_approved,
+                        candidate_rank=(
+                            getattr(candidate, "candidate_rank", None)
+                            if candidate is not None
+                            else None
+                        ),
+                    )
+                    stop_pct = (
+                        float(intent.exit.stop_loss_pct)
+                        if intent.exit is not None
+                        else 0.02
+                    )
+                    fusion_sizing = risk_based_size(
+                        risk_limits=limits,
+                        volatility_pct=estimate_volatility_pct(snapshot.ohlcv),
+                        edge_bps=alpha_edge,
+                        stop_loss_pct=stop_pct,
+                        confidence=float(fusion_verdict.confidence),
+                        leverage_cap=int(intent.leverage or 1),
+                    )
+                    intent = apply_fusion_to_intent(intent, fusion_verdict, fusion_sizing)
+
             if intent is not None and self._app.intent_handler is not None:
                 gate_result = run_alpha_gate(
                     self._app,
@@ -1767,6 +1995,7 @@ class AnalyzeService:
                     forecast,
                     state,
                     profile=profile,
+                    alpha_authority=alpha_authority,
                 )
                 if gate_result.allowed:
                     if self._app.pipeline is not None:
@@ -1785,6 +2014,40 @@ class AnalyzeService:
                         alpha_result,
                         snapshot,
                         trace,
+                    )
+                    # P0-E: canonical provenance assembly (council + alpha +
+                    # opportunity seam) before publish. strategy_source stays a
+                    # legacy carrier; build never writes to it.
+                    from sigforge.layer4_decision.provenance import build_provenance
+
+                    intent = build_provenance(
+                        intent,
+                        decision=state.get("decision"),
+                        alpha=alpha_authority,
+                        decision_id=(
+                            str(alpha_result.get("decision_id"))
+                            if alpha_result.get("decision_id")
+                            else None
+                        ),
+                        strategy_id=(
+                            str(alpha_result.get("strategy_id"))
+                            if alpha_result.get("strategy_id")
+                            else None
+                        ),
+                        regime=str(state.get("regime") or ""),
+                        opportunity=fusion_candidate,
+                        universe_provenance=fusion_universe,
+                        model_version="",
+                        direction_reason=(
+                            fusion_verdict.direction_reason
+                            if fusion_verdict is not None
+                            else None
+                        ),
+                        sizing_rationale=(
+                            fusion_sizing.sizing_rationale
+                            if fusion_sizing is not None
+                            else None
+                        ),
                     )
                     block_key, block_reason = await self._publish_trade_intent(
                         trace,

@@ -189,6 +189,7 @@ def _measure(
     bucket_width: str = "1d",
     regime: str = "all",
     label_provider=None,
+    min_oos_samples: int | None = None,
 ) -> tuple[list[float], list[float] | None, str | None]:
     """Measure IC series + derive aligned window_returns for any SourceSpec.
 
@@ -206,6 +207,8 @@ def _measure(
             window_days=source_spec.window_days,
             regime=regime,
             label_provider=label_provider,
+            since_iso=since_iso,
+            min_points=min_oos_samples if since_iso is not None else None,
         )
         ics = [p.ic for p in points]
         if not ics:
@@ -261,6 +264,7 @@ def run_validation(
     regime: str | None = None,
     label_provider=None,
     ics: list[float] | None = None,
+    min_oos_samples: int = 200,
 ) -> ValidationRun:
     """One production-wiring validation run (measure -> gate -> evidence -> state).
 
@@ -315,6 +319,7 @@ def run_validation(
             bucket_width=bucket_width,
             regime=effective_regime,
             label_provider=label_provider,
+            min_oos_samples=min_oos_samples,
         )
     if not measurement_ics:
         return ValidationRun(
@@ -322,6 +327,32 @@ def run_validation(
             judgment=None, ic_mean=None, normalized_ic_mean=None, sample_n=0,
             status_after=hypothesis.status, reason_primary=None,
             skipped_reason="no_ic_points",
+        )
+
+    # H07 OOS campaign guard: a cutoff-filtered factor run must fail closed
+    # (zero writes) until it can measure >= min_oos_samples post-cutoff IC
+    # points. Only applies to real factor measurements with an explicit
+    # since_iso; default (since_iso=None) and injected-evidence paths are
+    # byte-for-byte unchanged.
+    if (
+        since_iso is not None
+        and source_spec.factor_id is not None
+        and not injected
+        and len(measurement_ics) < min_oos_samples
+    ):
+        return ValidationRun(
+            hypothesis_id=hypothesis_id,
+            measured=len(measurement_ics),
+            gate_status="skipped",
+            judgment=None,
+            ic_mean=None,
+            normalized_ic_mean=None,
+            sample_n=0,
+            status_after=hypothesis.status,
+            reason_primary=None,
+            skipped_reason=(
+                f"insufficient_oos_samples:{len(measurement_ics)}<{min_oos_samples}"
+            ),
         )
 
     if window_returns is not None:

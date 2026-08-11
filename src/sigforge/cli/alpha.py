@@ -291,6 +291,7 @@ def cmd_alpha_validate(args: argparse.Namespace) -> int:
                 signal_store=signal_store,
                 symbol=args.symbol or "",
                 label_provider=label_provider,
+                since_iso=getattr(args, "since", None) or None,
             )
         except Exception as exc:
             print(f"error: validation failed: {exc}")
@@ -319,6 +320,76 @@ def cmd_alpha_validate(args: argparse.Namespace) -> int:
             except OSError:
                 # Windows may briefly hold the temp sqlite file; harmless.
                 pass
+
+
+def cmd_alpha_campaign_status(args: argparse.Namespace) -> int:
+    """H07-style OOS accumulation readiness (read-only, zero writes).
+
+    Reads the factor panel read-only (URI mode=ro + query_only) and computes
+    post-cutoff timestamps / C1-C3 remaining for an arbitrary hypothesis
+    cutoff. Never creates or modifies files; the registry contract is only
+    read when data/alpha_lifecycle.db already exists.
+    """
+    from sigforge.layer7_evolution.alpha.campaign_readiness import (
+        campaign_readiness,
+        load_distinct_panel_ts,
+    )
+
+    data_dir = Path(args.data_dir or _DEFAULT_DATA_DIR)
+    panel_db = (
+        Path(args.panel_db)
+        if args.panel_db
+        else data_dir / "factor_panel_phase13.db"
+    )
+    ts = load_distinct_panel_ts(panel_db, exchange=args.exchange)
+    report = campaign_readiness(
+        ts,
+        args.cutoff,
+        window_days=int(args.window_days),
+        independent_windows=int(args.independent_windows),
+    )
+    payload: dict = {
+        "hypothesis_id": args.hypothesis,
+        "panel_db": str(panel_db),
+        "exchange": args.exchange,
+        **report,
+    }
+    lifecycle_db = data_dir / _LEDGER_DB_NAME
+    if lifecycle_db.is_file():
+        try:
+            registry, ledger = _load_registry(lifecycle_db)
+            try:
+                hypothesis = registry.get(args.hypothesis)
+                payload["hypothesis"] = (
+                    {
+                        "status": hypothesis.status,
+                        "source": hypothesis.source,
+                        "source_type": hypothesis.source_type,
+                        "symbol": hypothesis.symbol,
+                        "expected_direction": hypothesis.expected_direction,
+                        "effective_regime": hypothesis.effective_regime,
+                        "falsifiable_ic_range": list(hypothesis.falsifiable_ic_range),
+                        "invalidation_condition": hypothesis.invalidation_condition,
+                    }
+                    if hypothesis is not None
+                    else None
+                )
+            finally:
+                ledger.close()
+        except Exception:  # noqa: BLE001 - readiness must never fail on registry
+            payload["hypothesis"] = None
+    else:
+        payload["hypothesis"] = None
+
+    if args.json:
+        print(json.dumps(payload, ensure_ascii=False, indent=2))
+    else:
+        print(
+            f"campaign-status {args.hypothesis}: {report['readiness']} "
+            f"(post_cutoff={report['post_approval_ts_count']}/"
+            f"{report['required_total_post_approval_ts']})"
+        )
+    return 0
 
 
 def cmd_alpha_regime_label(args: argparse.Namespace) -> int:
@@ -739,14 +810,15 @@ def cmd_alpha_cycle_advance(args: argparse.Namespace) -> int:
     cycle_db = CycleLedger(db_path.parent / "alpha_cycle.db")
     evaluation = EvaluationLedger(eval_path) if eval_path.exists() else None
     try:
-        outcome = advance_cycle(
-            registry,
-            cycle_ledger=cycle_db,
-            evaluation=evaluation,
-            lifecycle_ledger=ledger,
-            cycle_id=args.cycle,
-            dry_run=args.dry_run,
-        )
+            outcome = advance_cycle(
+                registry,
+                cycle_ledger=cycle_db,
+                evaluation=evaluation,
+                lifecycle_ledger=ledger,
+                cycle_id=args.cycle,
+                dry_run=args.dry_run,
+                boundary_override=getattr(args, "boundary", None) or None,
+            )
     finally:
         ledger.close()
         cycle_db.close()
@@ -1373,7 +1445,27 @@ def register_parsers(sub: argparse._SubParsersAction) -> None:
                           help="full chain on throwaway copies; zero production writes")
     validate.add_argument("--regime-label-db", dest="regime_label_db", default=None,
                           help="regime label db (PIT label slicing, ADR-0510)")
+    validate.add_argument("--since", default=None,
+                          help="ISO data cutoff for factor OOS filtering (only ts > cutoff; "
+                               "<200 samples fails closed, zero writes)")
     validate.add_argument("--json", action="store_true")
+
+    campaign = alpha_sub.add_parser(
+        "campaign-status",
+        help="H07-style OOS accumulation readiness (read-only, zero writes)",
+    )
+    campaign.add_argument("--hypothesis", default="H07",
+                          help="hypothesis id (default H07)")
+    campaign.add_argument("--cutoff", required=True,
+                          help="ISO data cutoff / OOS start (registration timestamp)")
+    campaign.add_argument("--panel-db", dest="panel_db", default=None,
+                          help="factor panel db (default: data/factor_panel_phase13.db)")
+    campaign.add_argument("--exchange", default="binance")
+    campaign.add_argument("--window-days", dest="window_days", type=int, default=210)
+    campaign.add_argument("--independent-windows", dest="independent_windows",
+                          type=int, default=3)
+    campaign.add_argument("--data-dir", dest="data_dir", default=None)
+    campaign.add_argument("--json", action="store_true")
 
 
     agent = alpha_sub.add_parser("agent", help="B1 research agent: batch generation -> gates -> queue")
@@ -1494,6 +1586,11 @@ def register_parsers(sub: argparse._SubParsersAction) -> None:
                                help="compute the full decision with zero writes (no alpha_cycle.db)")
     cycle_advance.add_argument("--eval-db", default=None,
                                help="EvaluationLedger path with validation evidence")
+    cycle_advance.add_argument(
+        "--boundary", default=None,
+        help="explicit window boundary (ISO) written to the ADVANCED event "
+             "(H07 per-window campaign; default = terminal-event derivation)",
+    )
     cycle_advance.add_argument("--data-dir", dest="data_dir", default=None)
     cycle_advance.add_argument("--json", action="store_true")
 
@@ -1610,6 +1707,8 @@ def dispatch(command: str, args: argparse.Namespace) -> int | None:
         return cmd_alpha_reject(args)
     if cmd == "validate":
         return cmd_alpha_validate(args)
+    if cmd == "campaign-status":
+        return cmd_alpha_campaign_status(args)
 
     if cmd == "graph":
         gcmd = args.alpha_graph_command
