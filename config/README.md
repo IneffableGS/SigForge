@@ -11,7 +11,7 @@
 | [`sigforge_regime_weights.yaml`](sigforge_regime_weights.yaml) | 各 regime 下 Agent 权重 | 否 |
 | [`sigforge_regime_models.yaml`](sigforge_regime_models.yaml) | Regime → L2 模型路由 | 否 |
 | [`integrations.yaml`](integrations.yaml) | **外服注册表**：API 变量名、官网、付费等级、公开数据源 | 否 |
-| [`sigforge.example.yaml`](sigforge.example.yaml) | 配置示例 | 否 |
+| [`sigforge.example.yaml`](sigforge.example.yaml) | canonical sigforge.yaml 的示例副本（从 sigforge.yaml 重生成；复制后按环境修改） | 否 |
 | [`sigforge.cloud.yaml`](sigforge.cloud.yaml) | P0 testnet 云上推荐 profile | 否 |
 
 ## 我该改哪个文件？
