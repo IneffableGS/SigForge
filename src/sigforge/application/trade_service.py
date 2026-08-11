@@ -4,6 +4,10 @@ import logging
 from collections.abc import Callable
 
 from sigforge.application.factory import AnalyzeService, SigForgeApp
+from sigforge.application.opportunity_service import (
+    candidate_selection_enabled,
+    run_candidate_selection,
+)
 from sigforge.application.outcome import build_outcome, ensure_outcome_published
 from sigforge.application.schema import AnalyzeResult, TradeResult
 from sigforge.contracts.adapters.forecast_to_prediction import to_prediction
@@ -216,6 +220,24 @@ class TradeService:
         resolved_has_position = (open_pos is not None) or has_position
         position_side = open_pos.side if open_pos else ("long" if has_position else None)
         settings = self._app.settings
+        # P0-C production wiring (flag-gated): universe -> CandidateSelection ->
+        # analyze decision path. Degrades gracefully (audit log, no candidate)
+        # on selection errors; P0-H will enforce candidate presence.
+        candidate_selection = None
+        try:
+            if candidate_selection_enabled(settings, profile):
+                candidate_selection = run_candidate_selection(
+                    settings,
+                    self._app.data_dir,
+                    profile_name=profile,
+                    exchange="binance",
+                    timeframe="4h",
+                )
+        except Exception:  # noqa: BLE001 - selection must never block trading
+            logger.exception(
+                "candidate selection failed trace=%s symbol=%s", symbol, symbol
+            )
+            candidate_selection = None
         explicit_auto_confirm = auto_confirm
         result = await self._analyze.analyze(
             symbol,
@@ -226,6 +248,7 @@ class TradeService:
             profile=profile,
             progress=progress,
             data_gate_path="trade_open",
+            candidate_selection=candidate_selection,
         )
         decision_ledger = getattr(self._app, "decision_ledger", None)
         intent = _record_analysis_decisions(

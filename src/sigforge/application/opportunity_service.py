@@ -21,6 +21,13 @@ from sigforge.layer2_factor.rank import rank_panel
 from sigforge.layer2_factor.store import FactorPanelStore
 
 
+def candidate_selection_enabled(settings, profile_name: str | None = None) -> bool:
+    """True when the resolved analysis profile enables universe->candidate."""
+    from sigforge.layer2_factor.profiles import resolve_profile
+
+    return bool(resolve_profile(settings, profile_name).universe_to_candidate_v0)
+
+
 def _read_json(path: Path) -> dict:
     if not path.is_file():
         return {}
