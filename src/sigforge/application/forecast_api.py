@@ -149,14 +149,14 @@ async def walkforward_forecast(
     horizon: int = 12,
     bars_limit: int = 200,
 ) -> dict[str, Any]:
-    from sigforge.cli import _backtest_derivative_series
+    from sigforge.cli.forecast import backtest_derivative_series
 
     snapshot = await app.hub.get_snapshot(
         SnapshotQuery(symbol=symbol, ohlcv_limit=bars_limit),
         publish=False,
         require_min_bars=resolve_min_ohlcv_bars(app.settings),
     )
-    funding, oi = await _backtest_derivative_series(app, symbol, snapshot.ohlcv)
+    funding, oi = await backtest_derivative_series(app, symbol, snapshot.ohlcv)
     wf = ForecastWalkForward(app.forecast_engine)
     result = await wf.run(
         symbol,

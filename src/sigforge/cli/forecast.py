@@ -183,7 +183,7 @@ async def cmd_forecast_walkforward(args) -> int:
         print(f"FAIL: {exc}")
         return 1
 
-    funding_aligned, oi_aligned = await _backtest_derivative_series(app, args.symbol, snapshot.ohlcv)
+    funding_aligned, oi_aligned = await backtest_derivative_series(app, args.symbol, snapshot.ohlcv)
     wf = ForecastWalkForward(app.forecast_engine)
     result = await wf.run(
         args.symbol,
@@ -236,7 +236,7 @@ async def cmd_forecast_compare_heuristic(args) -> int:
         print(f"FAIL: {exc}")
         return 1
 
-    funding_aligned, oi_aligned = await _backtest_derivative_series(app, args.symbol, snapshot.ohlcv)
+    funding_aligned, oi_aligned = await backtest_derivative_series(app, args.symbol, snapshot.ohlcv)
     wf = ForecastWalkForward(app.forecast_engine)
     result = await wf.run(
         args.symbol,
@@ -512,7 +512,7 @@ async def cmd_replay_backtest(args) -> int:
         print(f"FAIL: {exc}")
         return 1
 
-    funding_aligned, oi_aligned = await _backtest_derivative_series(app, args.symbol, snapshot.ohlcv)
+    funding_aligned, oi_aligned = await backtest_derivative_series(app, args.symbol, snapshot.ohlcv)
 
     if getattr(args, "full", False):
         scenario = None
@@ -688,7 +688,7 @@ async def cmd_pnl_backtest(args) -> int:
         if not snapshot.ohlcv:
             print("no OHLCV data")
             return 1
-        funding_aligned, oi_aligned = await _backtest_derivative_series(app, args.symbol, snapshot.ohlcv)
+        funding_aligned, oi_aligned = await backtest_derivative_series(app, args.symbol, snapshot.ohlcv)
         svc = ExecutionBacktestService(app.forecast_engine, app.decision, app.pipeline)
         result = await svc.run(
             args.symbol,
@@ -731,7 +731,7 @@ async def cmd_pnl_backtest(args) -> int:
         print(f"FAIL: {exc}")
         return 1
 
-    funding_aligned, oi_aligned = await _backtest_derivative_series(app, args.symbol, snapshot.ohlcv)
+    funding_aligned, oi_aligned = await backtest_derivative_series(app, args.symbol, snapshot.ohlcv)
 
     scenario = None
     full = getattr(args, "full", False)

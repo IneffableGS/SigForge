@@ -232,7 +232,6 @@ _.custom_stoploss  # unused method (freqtrade\user_data\strategies\SigForgeSigna
 # ===================== suspect =====================
 _.brief_markdown_per_symbol  # unused method (src\sigforge\application\brief_service.py:105)
 PaidTier  # unused variable (src\sigforge\application\secrets_status.py:17)
-backtest_derivative_series  # unused function (src\sigforge\cli\forecast.py:149)
 _.dump_meta  # unused method (src\sigforge\layer1_data\feature_store.py:78)
 OpenBBMacroProvider  # unused class (src\sigforge\layer1_data\providers\openbb_macro.py:8)
 DataMarketMode  # unused variable (src\sigforge\layer1_data\sources\registry.py:36)
