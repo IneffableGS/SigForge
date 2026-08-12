@@ -2275,8 +2275,19 @@ def cmd_alpha_attribution(args) -> int:
         alpha_refs=alpha_refs,
         alpha_ref_resolver=resolver.resolve,
     )
+    from sigforge.layer7_evolution.alpha.attribution import (
+        evaluate_attribution_coverage,
+    )
+
+    verdict = evaluate_attribution_coverage(
+        report,
+        min_coverage=float(getattr(args, "min_coverage", 1.0) or 1.0),
+        max_unmatched=int(getattr(args, "max_unmatched", 0) or 0),
+    )
     if getattr(args, "json", False):
-        print(json.dumps(report.to_dict(), ensure_ascii=False, indent=2))
+        payload = dict(report.to_dict())
+        payload["coverage_gate"] = verdict.to_dict()
+        print(json.dumps(payload, ensure_ascii=False, indent=2))
     else:
         print(
             f"alpha-attribution: total={report.total_trades} "
@@ -2284,7 +2295,14 @@ def cmd_alpha_attribution(args) -> int:
             f"unmatched={report.unmatched_trades} "
             f"coverage={report.coverage_ratio}"
         )
-    return 0
+        print(
+            f"coverage-gate: {'PASS' if verdict.passed else 'FAIL'} "
+            f"(min_coverage={verdict.min_coverage} "
+            f"max_unmatched={verdict.max_unmatched})"
+        )
+        for reason in verdict.reasons:
+            print(f"  - {reason}")
+    return 0 if verdict.passed else 1
 
 
 def cmd_alpha_readiness(args) -> int:

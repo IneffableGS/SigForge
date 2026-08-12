@@ -54,6 +54,76 @@ class AlphaAttributionReport:
         }
 
 
+@dataclass(frozen=True)
+class AttributionCoverageVerdict:
+    """P0-G coverage gate verdict (read-only; never blocks the trade path)."""
+
+    passed: bool
+    coverage_ratio: float
+    unmatched_trades: int
+    min_coverage: float
+    max_unmatched: int
+    reasons: tuple[str, ...] = ()
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "passed": self.passed,
+            "coverage_ratio": self.coverage_ratio,
+            "unmatched_trades": self.unmatched_trades,
+            "min_coverage": self.min_coverage,
+            "max_unmatched": self.max_unmatched,
+            "reasons": list(self.reasons),
+        }
+
+
+def evaluate_attribution_coverage(
+    report: AlphaAttributionReport,
+    *,
+    min_coverage: float = 1.0,
+    max_unmatched: int = 0,
+) -> AttributionCoverageVerdict:
+    """Pure P0-G coverage gate: fail-closed on any missing/unmatched evidence.
+
+    Passes only when coverage meets the governance threshold AND unmatched
+    trades stay inside the explicit tolerance. An empty report (no trades)
+    has coverage 0.0 and therefore never passes (fail-closed).
+    """
+    try:
+        min_coverage = float(min_coverage)
+        max_unmatched = int(max_unmatched)
+    except (TypeError, ValueError):
+        return AttributionCoverageVerdict(
+            passed=False,
+            coverage_ratio=float(report.coverage_ratio or 0.0),
+            unmatched_trades=int(report.unmatched_trades or 0),
+            min_coverage=float("nan"),
+            max_unmatched=-1,
+            reasons=("invalid coverage gate thresholds (fail-closed)",),
+        )
+
+    reasons: list[str] = []
+    coverage = float(report.coverage_ratio or 0.0)
+    unmatched = int(report.unmatched_trades or 0)
+    if report.total_trades <= 0:
+        reasons.append("no attributable trades (fail-closed)")
+    if coverage < min_coverage:
+        reasons.append(
+            f"coverage {coverage:.4f} below min_coverage {min_coverage:.4f}"
+        )
+    if unmatched > max_unmatched:
+        reasons.append(
+            f"unmatched trades {unmatched} above max_unmatched {max_unmatched}"
+        )
+    return AttributionCoverageVerdict(
+        passed=not reasons,
+        coverage_ratio=coverage,
+        unmatched_trades=unmatched,
+        min_coverage=min_coverage,
+        max_unmatched=max_unmatched,
+        reasons=tuple(reasons),
+    )
+
+
 def build_alpha_attribution(
     records: list[dict[str, Any]],
     *,

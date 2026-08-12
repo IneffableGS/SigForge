@@ -876,6 +876,18 @@ def register_admin_parsers(parent, *, legacy: bool = False) -> None:
             help="Governance-scoped auto attribution: scope to registered H1 "
             "alpha refs; fail-closed without a profile alpha registry",
         )
+        alpha_attribution.add_argument(
+            "--min-coverage",
+            type=float,
+            default=1.0,
+            help="P0-G coverage gate minimum coverage ratio (default 1.0)",
+        )
+        alpha_attribution.add_argument(
+            "--max-unmatched",
+            type=int,
+            default=0,
+            help="P0-G coverage gate maximum allowed unmatched trades (default 0)",
+        )
         alpha_attribution.add_argument("--json", action="store_true")
 
     alpha_readiness = _add(
