@@ -251,6 +251,15 @@ async def test_production_path_enhance_binds_intent_and_ledger(tmp_path) -> None
     assert authority_events[-1]["payload"]["approval_source"] == "explicit_override"
     assert authority_events[-1]["payload"]["state"] == "enhance_active"
     assert authority_events[-1]["payload"]["human_approved"] is True
+    shadow_events = [
+        e
+        for e in ledger.get_chain(result.trace_id)
+        if e.get("stage") == "ALPHA_SHADOW_RUNTIME"
+    ]
+    assert shadow_events
+    assert shadow_events[-1]["payload"]["eligible_count"] == 1
+    assert shadow_events[-1]["payload"]["eligible_refs"] == [alpha_ref]
+    assert shadow_events[-1]["payload"]["rejected_count"] == 0
     intents = [
         e
         for e in ledger.get_chain(result.trace_id)

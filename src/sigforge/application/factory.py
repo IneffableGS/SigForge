@@ -989,6 +989,58 @@ def _record_authority_evidence(
         logger.warning("authority evidence write failed trace=%s", trace_id)
 
 
+def _record_shadow_runtime_evidence(
+    app: Any,
+    trace_id: str,
+    resolved: dict[str, Any],
+) -> None:
+    """Append-only shadow runtime evidence (eligible/rejected) projection.
+
+    P0-B correlation: shares ``correlation_id=trace_id`` with the
+    ``ALPHA_AUTHORITY`` record so resolver output and authority verdict are
+    traceable as one chain. Persists a lean summary (refs + counts + rejected
+    reasons), never the full signal payloads. Never raises and never changes
+    the decision path.
+    """
+    ledger = getattr(app, "decision_ledger", None)
+    if ledger is None:
+        return
+    try:
+        if ledger.has_stage(trace_id, "ALPHA_SHADOW_RUNTIME"):
+            return
+        eligible = list(resolved.get("eligible") or [])
+        rejected = list(resolved.get("rejected") or [])
+        ledger.append(
+            correlation_id=trace_id,
+            stage="ALPHA_SHADOW_RUNTIME",
+            ref_id=(eligible[0].get("alpha_ref") if eligible else None),
+            payload={
+                "symbol": resolved.get("symbol"),
+                "regime": resolved.get("regime"),
+                "mode": resolved.get("mode"),
+                "eligible_count": len(eligible),
+                "eligible_refs": [
+                    e.get("alpha_ref")
+                    for e in eligible
+                    if isinstance(e, dict)
+                ],
+                "rejected_count": len(rejected),
+                "rejected_refs": [
+                    r.get("alpha_ref")
+                    for r in rejected
+                    if isinstance(r, dict)
+                ],
+                "rejected_reasons": {
+                    r.get("alpha_ref"): r.get("reasons")
+                    for r in rejected
+                    if isinstance(r, dict) and r.get("alpha_ref")
+                },
+            },
+        )
+    except Exception:  # noqa: BLE001 - audit must never block the trade path
+        logger.warning("shadow runtime evidence write failed trace=%s", trace_id)
+
+
 class AnalyzeService:
     def __init__(self, app: SigForgeApp) -> None:
         self._app = app
@@ -1403,6 +1455,11 @@ class AnalyzeService:
                     ),
                 )
                 _record_authority_evidence(self._app, trace, alpha_authority)
+                _record_shadow_runtime_evidence(
+                    self._app,
+                    trace,
+                    state.get("alpha_resolved"),
+                )
                 if (
                     alpha_authority.state is AlphaAuthorityState.ENHANCE_ACTIVE
                 ):
