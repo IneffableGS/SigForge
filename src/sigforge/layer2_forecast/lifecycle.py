@@ -13,13 +13,13 @@ closed, never "missing = active").
 from __future__ import annotations
 
 import hashlib
-import json
 import sqlite3
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 from sigforge.persistence.sqlite import connect
+from sigforge.core.canonical_json import canonical_json
 
 EVENT_INITIALIZED = "INITIALIZED"
 EVENT_SUSPENDED = "SUSPENDED"
@@ -34,15 +34,6 @@ STATE_KILLED = "killed"
 
 REQUIRE_LIFECYCLE_STAGES = frozenset({"demo", "small_live"})
 
-
-def _canonical_json(value: Any) -> str:
-    return json.dumps(
-        value,
-        sort_keys=True,
-        separators=(",", ":"),
-        ensure_ascii=False,
-        default=str,
-    )
 
 
 @dataclass(frozen=True)
@@ -150,7 +141,7 @@ class ModelLifecycleRegistry:
             "to_stage": to_stage,
         }
         receipt_hash = hashlib.sha256(
-            _canonical_json(core).encode("utf-8")
+            canonical_json(core).encode("utf-8")
         ).hexdigest()
         event_record = LifecycleEvent(
             model_id=model_id,

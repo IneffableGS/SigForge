@@ -10,16 +10,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 from sigforge.persistence.sqlite import connect
+from sigforge.core.canonical_json import canonical_json
 
-
-def _canonical_json(value: Any) -> str:
-    return json.dumps(
-        value,
-        sort_keys=True,
-        separators=(",", ":"),
-        ensure_ascii=False,
-        default=str,
-    )
 
 
 @dataclass(frozen=True)
@@ -124,7 +116,7 @@ class PromotionRegistry:
             row = conn.execute(
                 "SELECT * FROM promotion_records WHERE id = ?", (row_id,)
             ).fetchone()
-        receipt = _canonical_json(
+        receipt = canonical_json(
             {
                 "id": row["id"],
                 "model_id": row["model_id"],

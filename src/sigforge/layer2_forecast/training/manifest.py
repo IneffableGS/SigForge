@@ -13,16 +13,8 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
+from sigforge.core.canonical_json import canonical_json
 
-
-def _canonical_json(value: Any) -> str:
-    return json.dumps(
-        value,
-        sort_keys=True,
-        separators=(",", ":"),
-        ensure_ascii=False,
-        default=str,
-    )
 
 
 def _sha256_text(text: str) -> str:
@@ -53,7 +45,7 @@ def config_fingerprint(settings: Any) -> str:
             "min_models": getattr(getattr(forecast, "ensemble", None), "min_models", None),
         },
     }
-    return _sha256_text(_canonical_json(subset))
+    return _sha256_text(canonical_json(subset))
 
 
 def data_provenance(bars: list[Any]) -> dict[str, Any]:
@@ -76,7 +68,7 @@ def model_id(symbol: str, horizon: int, config_fingerprint_value: str) -> str:
         "horizon": int(horizon),
         "config_fingerprint": config_fingerprint_value,
     }
-    return f"model_{_sha256_text(_canonical_json(core))[:16]}"
+    return f"model_{_sha256_text(canonical_json(core))[:16]}"
 
 
 @dataclass(frozen=True)
@@ -150,7 +142,7 @@ def build_run_manifest(
             name: artifact_fingerprint(path) for name, path in artifact_paths.items()
         },
     }
-    mfp = _sha256_text(_canonical_json(core))
+    mfp = _sha256_text(canonical_json(core))
     return RunManifest(
         model_id=mid,
         symbol=symbol,
@@ -190,7 +182,7 @@ def load_run_manifests(artifact_dir: str | Path) -> list[RunManifest]:
                 "data": manifest.data,
                 "artifact_fingerprints": manifest.artifact_fingerprints,
             }
-            if _sha256_text(_canonical_json(core)) != manifest.manifest_fingerprint:
+            if _sha256_text(canonical_json(core)) != manifest.manifest_fingerprint:
                 continue
             out.append(manifest)
         except Exception:  # noqa: BLE001 - skip unreadable/invalid manifests

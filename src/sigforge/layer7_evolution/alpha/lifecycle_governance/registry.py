@@ -15,6 +15,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 from sigforge.persistence.sqlite import connect
+from sigforge.core.canonical_json import canonical_json
 
 INITIAL_STATE = "research"
 VALID_STATES = frozenset(
@@ -22,18 +23,9 @@ VALID_STATES = frozenset(
 )
 
 
-def _canonical_json(value: Any) -> str:
-    return json.dumps(
-        value,
-        sort_keys=True,
-        separators=(",", ":"),
-        ensure_ascii=False,
-        default=str,
-    )
-
 
 def _fingerprint(core: dict[str, Any]) -> str:
-    return hashlib.sha256(_canonical_json(core).encode("utf-8")).hexdigest()
+    return hashlib.sha256(canonical_json(core).encode("utf-8")).hexdigest()
 
 
 @dataclass(frozen=True)

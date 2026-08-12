@@ -8,22 +8,13 @@ schemas, guards, INSERT/SELECT and row mapping stay in each registry.
 from __future__ import annotations
 
 import hashlib
-import json
 import sqlite3
 from pathlib import Path
 from typing import Any
 
+from sigforge.core.canonical_json import canonical_json
 from sigforge.persistence.sqlite import connect
 
-
-def canonical_json(value: Any) -> str:
-    return json.dumps(
-        value,
-        sort_keys=True,
-        separators=(",", ":"),
-        ensure_ascii=False,
-        default=str,
-    )
 
 
 def compute_fingerprint(core: dict[str, Any]) -> str:

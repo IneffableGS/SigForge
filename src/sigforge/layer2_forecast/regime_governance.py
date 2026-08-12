@@ -16,16 +16,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 from sigforge.persistence.sqlite import connect
+from sigforge.core.canonical_json import canonical_json
 
-
-def _canonical_json(value: Any) -> str:
-    return json.dumps(
-        value,
-        sort_keys=True,
-        separators=(",", ":"),
-        ensure_ascii=False,
-        default=str,
-    )
 
 
 @dataclass(frozen=True)
@@ -126,7 +118,7 @@ class RegimeModelRegistry:
             "registered_by": registered_by,
         }
         fingerprint = hashlib.sha256(
-            _canonical_json(core).encode("utf-8")
+            canonical_json(core).encode("utf-8")
         ).hexdigest()
         with self._connect() as conn:
             row = conn.execute(

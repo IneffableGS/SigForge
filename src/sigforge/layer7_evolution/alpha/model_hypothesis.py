@@ -10,23 +10,14 @@ promotion/admission/safety semantics.
 from __future__ import annotations
 
 import hashlib
-import json
 import sqlite3
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 from sigforge.persistence.sqlite import connect
+from sigforge.core.canonical_json import canonical_json
 
-
-def _canonical_json(value: Any) -> str:
-    return json.dumps(
-        value,
-        sort_keys=True,
-        separators=(",", ":"),
-        ensure_ascii=False,
-        default=str,
-    )
 
 
 @dataclass(frozen=True)
@@ -54,7 +45,7 @@ class ModelHypothesisLink:
 
 
 def _link_fingerprint(payload: dict[str, Any]) -> str:
-    return hashlib.sha256(_canonical_json(payload).encode("utf-8")).hexdigest()
+    return hashlib.sha256(canonical_json(payload).encode("utf-8")).hexdigest()
 
 
 class ModelHypothesisLinkRegistry:

@@ -16,16 +16,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 from sigforge.persistence.sqlite import connect
+from sigforge.core.canonical_json import canonical_json
 
-
-def _canonical_json(value: Any) -> str:
-    return json.dumps(
-        value,
-        sort_keys=True,
-        separators=(",", ":"),
-        ensure_ascii=False,
-        default=str,
-    )
 
 
 @dataclass(frozen=True)
@@ -86,7 +78,7 @@ def build_ensemble_snapshot(
         "config_fingerprint": config_fingerprint,
     }
     fingerprint = hashlib.sha256(
-        _canonical_json(core).encode("utf-8")
+        canonical_json(core).encode("utf-8")
     ).hexdigest()
     return EnsembleSnapshot(
         version=int(version),
