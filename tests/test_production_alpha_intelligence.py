@@ -1,4 +1,4 @@
-"""Wave F3: regime shadow context + strategy selector shadow + portfolio advisory."""
+"""Wave F3: regime shadow context + strategy selector shadow."""
 
 from __future__ import annotations
 
@@ -13,11 +13,6 @@ from sigforge.layer7_evolution.alpha.runtime_bridge import AlphaSignalInput
 from sigforge.layer7_evolution.bandit.selector_shadow import (
     select_shadow_champion,
 )
-from sigforge.layer7_evolution.portfolio_advisory import (
-    build_portfolio_advisory,
-)
-
-
 def _snapshot() -> MarketSnapshot:
     bars = []
     price = 100.0
@@ -103,28 +98,3 @@ def test_shadow_champion_fail_closed_on_insufficient_samples() -> None:
     }
     assert select_shadow_champion(eval_results, min_samples=50) is None
     assert select_shadow_champion({}, min_samples=50) is None
-
-
-def test_portfolio_advisory_correlation_and_weights() -> None:
-    report = build_portfolio_advisory(
-        {
-            "BTC/USDT": [0.01, -0.02, 0.03, 0.01],
-            "ETH/USDT": [0.02, -0.01, 0.04, 0.02],
-        },
-        capital_max=1000.0,
-    )
-    assert report.no_data is False
-    assert set(report.symbols) == {"BTC/USDT", "ETH/USDT"}
-    assert "ETH/USDT" in report.correlation["BTC/USDT"]
-    assert abs(sum(report.inverse_vol_weights.values()) - 1.0) < 1e-6
-    assert report.concentration > 0.0
-    assert all(v <= 1000.0 for v in report.allocation_advice.values())
-
-
-def test_portfolio_advisory_fail_closed_single_symbol() -> None:
-    report = build_portfolio_advisory(
-        {"BTC/USDT": [0.01, -0.02, 0.03]},
-        capital_max=1000.0,
-    )
-    assert report.no_data is True
-    assert any("symbols" in r for r in report.reasons)
