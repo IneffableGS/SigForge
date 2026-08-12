@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import Any, Awaitable, Callable
 
 from sigforge.contracts.outcome_lifecycle import OutcomeLifecycleState
+from sigforge.persistence.sqlite import connect
 
 
 @dataclass(frozen=True, slots=True)
@@ -109,8 +110,7 @@ class SQLiteOutcomeCompensationQueue:
             pass  # fail-safe: queue unavailable but never breaks trading
 
     def _connect(self) -> sqlite3.Connection:
-        con = sqlite3.connect(self._path, timeout=5.0)
-        con.row_factory = sqlite3.Row
+        con = connect(self._path, timeout=5.0)
         con.execute("PRAGMA busy_timeout=5000")
         return con
 

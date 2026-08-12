@@ -17,6 +17,7 @@ from sigforge.layer5_execution.bridge.intent_signals import (
     map_intent_to_signals,
     stoploss_from_intent,
 )
+from sigforge.persistence.sqlite import connect
 
 ENGINE_TARGET_FREQTRADE = "freqtrade"
 INTENT_STATUS_PENDING = "pending"
@@ -97,8 +98,7 @@ def get_bridge_path(settings: SigForgeSettings | None = None, *, data_dir: str |
 
 
 def _connect(db_path: str | Path) -> sqlite3.Connection:
-    conn = sqlite3.connect(db_path)
-    conn.row_factory = sqlite3.Row
+    conn = connect(db_path)
     return conn
 
 

@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import argparse
 import json
-import sqlite3
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
@@ -12,6 +11,7 @@ from sigforge.core.config.settings import load_sigforge_settings
 from sigforge.layer5_execution.bridge.schema import EngineTarget, FillEngine
 from sigforge.layer5_execution.bridge.store import SignalBridge
 from sigforge.layer7_evolution.ledger import EvaluationLedger
+from sigforge.persistence.sqlite import connect
 
 _PAPER_PROFILE = "paper_alpha"
 
@@ -55,8 +55,7 @@ def _timeline_rows(
     EvaluationLedger(ledger_path)
     rows: list[dict[str, Any]] = []
 
-    with sqlite3.connect(bridge_path) as conn:
-        conn.row_factory = sqlite3.Row
+    with connect(bridge_path) as conn:
         clauses = ["engine_target = ?"]
         params: list[Any] = [EngineTarget.PAPER]
         if trace_id:
@@ -133,8 +132,7 @@ def _timeline_rows(
                 }
             )
 
-    with sqlite3.connect(ledger_path) as conn:
-        conn.row_factory = sqlite3.Row
+    with connect(ledger_path) as conn:
         clauses = ["kind = ?"]
         params = [_PAPER_PROFILE]
         if trace_id:
@@ -175,8 +173,7 @@ def _timeline_rows(
 def _pnl_summary(ledger_path: Path, *, symbol: str | None, window: str) -> dict[str, Any]:
     EvaluationLedger(ledger_path)
     cutoff = _iso_cutoff(window)
-    with sqlite3.connect(ledger_path) as conn:
-        conn.row_factory = sqlite3.Row
+    with connect(ledger_path) as conn:
         clauses = ["kind = ?", "created_at >= ?"]
         params: list[Any] = [_PAPER_PROFILE, cutoff]
         if symbol:

@@ -14,6 +14,7 @@ from sigforge.core.observability.analysis_trace.models import (
     _new_id,
     _utc_now_iso,
 )
+from sigforge.persistence.sqlite import connect
 
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS analysis_traces (
@@ -76,8 +77,7 @@ class AnalysisTraceStore:
             conn.executescript(_SCHEMA)
 
     def _connect(self) -> sqlite3.Connection:
-        conn = sqlite3.connect(self._db_path)
-        conn.row_factory = sqlite3.Row
+        conn = connect(self._db_path)
         return conn
 
     def _trace_dir(self, trace_id: str) -> Path:

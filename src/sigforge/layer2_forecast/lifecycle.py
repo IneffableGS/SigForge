@@ -19,6 +19,7 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
+from sigforge.persistence.sqlite import connect
 
 EVENT_INITIALIZED = "INITIALIZED"
 EVENT_SUSPENDED = "SUSPENDED"
@@ -75,8 +76,7 @@ class ModelLifecycleRegistry:
         self._init_db()
 
     def _connect(self) -> sqlite3.Connection:
-        conn = sqlite3.connect(self._path)
-        conn.row_factory = sqlite3.Row
+        conn = connect(self._path)
         return conn
 
     def _init_db(self) -> None:
