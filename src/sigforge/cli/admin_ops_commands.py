@@ -71,6 +71,17 @@ def cmd_live_preflight(args) -> int:
             probe_exchange=probe_exchange,
         )
 
+    alpha_result = None
+    if getattr(args, "alpha", False):
+        from sigforge.application.alpha_preflight import (
+            run_alpha_preflight,
+        )
+
+        alpha_result = run_alpha_preflight(
+            config_dir=args.config_dir or "config/small_live",
+            data_dir=args.data_dir or "data/small_live",
+        )
+
     if args.json:
         payload = {
             "symbol": report.symbol,
@@ -78,6 +89,9 @@ def cmd_live_preflight(args) -> int:
             "ok": report.ok,
             "production_gate": (
                 prod_result.to_dict() if prod_result is not None else None
+            ),
+            "alpha_gate": (
+                alpha_result.to_dict() if alpha_result is not None else None
             ),
             "checks": [
                 {"name": c.name, "ok": c.ok, "message": c.message, "hint": c.hint}
@@ -94,7 +108,16 @@ def cmd_live_preflight(args) -> int:
                 "NOTE: production gate skipped; pass --config-dir/--data-dir "
                 "to run the environment/profile preflight gate"
             )
-    ok = report.ok and (prod_result is None or prod_result.passed)
+        if alpha_result is not None:
+            print(f"alpha-preflight: passed={alpha_result.passed}")
+            for c in alpha_result.checks:
+                mark = "OK" if c.ok else "FAIL"
+                print(f"  [{mark}] {c.name}: {c.detail}")
+    ok = (
+        report.ok
+        and (prod_result is None or prod_result.passed)
+        and (alpha_result is None or alpha_result.passed)
+    )
     return 0 if ok else 1
 
 

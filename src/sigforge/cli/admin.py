@@ -1253,6 +1253,12 @@ def register_admin_parsers(parent, *, legacy: bool = False) -> None:
         action="store_true",
         help="read-only fetch_balance probe against the mainnet venue",
     )
+    live_pf.add_argument(
+        "--alpha",
+        action="store_true",
+        help="P0-H: run the alpha decision-chain preflight (read-only, "
+        "additive to the existing gate)",
+    )
     live_pf.add_argument("--json", action="store_true")
 
     live_gate = _add("live-gate", help=f"{prefix}Phase 6 Gate 证据包聚合（Go/No-Go 报告）")

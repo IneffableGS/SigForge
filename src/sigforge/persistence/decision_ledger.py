@@ -106,15 +106,31 @@ class DecisionLedger:
                 """,
                 (correlation_id,),
             ).fetchall()
-        return [
-            {
-                "id": row[0],
-                "correlation_id": row[1],
-                "stage": row[2],
-                "ref_id": row[3],
-                "payload": json.loads(row[4]),
-                "created_at": row[5],
-                "event_id": row[6],
-            }
-            for row in rows
-        ]
+        return [self._row_to_dict(r) for r in rows]
+
+    def latest_by_stage(self, stage: str, limit: int = 1) -> list[dict]:
+        """Read-only newest records for a stage (P0-H preflight / evidence)."""
+        with sqlite3.connect(self._path) as conn:
+            rows = conn.execute(
+                """
+                SELECT id, correlation_id, stage, ref_id, payload, created_at, event_id
+                FROM decision_ledger
+                WHERE stage = ?
+                ORDER BY id DESC
+                LIMIT ?
+                """,
+                (stage, max(1, int(limit))),
+            ).fetchall()
+        return [self._row_to_dict(r) for r in rows]
+
+    @staticmethod
+    def _row_to_dict(row: sqlite3.Row) -> dict:
+        return {
+            "id": row[0],
+            "correlation_id": row[1],
+            "stage": row[2],
+            "ref_id": row[3],
+            "payload": json.loads(row[4]),
+            "created_at": row[5],
+            "event_id": row[6],
+        }
