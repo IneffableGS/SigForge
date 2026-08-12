@@ -686,6 +686,18 @@ def register_admin_parsers(parent, *, legacy: bool = False) -> None:
         alpha_produce.add_argument("--window-days", type=int, default=7)
         alpha_produce.add_argument("--min-windows", type=int, default=10)
         alpha_produce.add_argument("--evidence-dir", default=None)
+        alpha_produce.add_argument(
+            "--edge-from-evidence",
+            action="store_true",
+            help="P0-A: stamp expected_edge_bps from the certified measured "
+            "edge in the profile evaluation ledger (fail-closed when missing)",
+        )
+        alpha_produce.add_argument(
+            "--min-edge-bps",
+            type=float,
+            default=8.0,
+            help="P0-A minimum certified measured edge in bps (default 8.0)",
+        )
         alpha_produce.add_argument("--json", action="store_true")
 
     authority_readiness = _add(

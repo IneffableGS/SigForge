@@ -1751,6 +1751,42 @@ def cmd_alpha_produce(args) -> int:
         hypothesis_id=getattr(args, "hypothesis_id", "ob_alpha_v1"),
         hypothesis_exists=hypothesis_exists,
     )
+    measured_edge = None
+    if getattr(args, "edge_from_evidence", False):
+        from sigforge.layer7_evolution.alpha.measured_edge import (
+            load_latest_measured_validation,
+            resolve_measured_edge,
+        )
+        from sigforge.layer7_evolution.ledger import EvaluationLedger
+
+        eval_ledger = EvaluationLedger(data_dir / "sigforge_evaluation.db")
+        validation_record = load_latest_measured_validation(
+            eval_ledger,
+            getattr(args, "hypothesis_id", "ob_alpha_v1"),
+        )
+        measured_edge = resolve_measured_edge(
+            validation_record,
+            hypothesis_id=getattr(args, "hypothesis_id", "ob_alpha_v1"),
+            min_edge_bps=float(getattr(args, "min_edge_bps", 8.0) or 8.0),
+        )
+        if measured_edge is None:
+            payload = {
+                "signal": None,
+                "reasons": [
+                    "edge-from-evidence FAIL-CLOSED: no certified measured "
+                    "edge (missing/unmeasured/insufficient/stale/below "
+                    "min_edge_bps)",
+                ],
+                "generation_run_id": None,
+                "evidence_fingerprint": None,
+                "closure_id": None,
+                "measured_edge": None,
+            }
+            if getattr(args, "json", False):
+                print(json.dumps(payload, ensure_ascii=False, indent=2))
+            else:
+                print("alpha-produce --edge-from-evidence: FAIL-CLOSED")
+            return 1
     result = producer.produce(
         symbol=getattr(args, "symbol", ""),
         horizon=getattr(args, "horizon", 12),
@@ -1758,6 +1794,9 @@ def cmd_alpha_produce(args) -> int:
         config_fingerprint=getattr(args, "config_fingerprint", ""),
         model_id=getattr(args, "model_id", ""),
         operator=getattr(args, "operator", "ops"),
+        expected_edge_bps=(
+            measured_edge.edge_bps if measured_edge is not None else None
+        ),
     )
     if result.signal is None:
         payload = {
@@ -1814,6 +1853,9 @@ def cmd_alpha_produce(args) -> int:
         "closure_fingerprint": (
             closure.closure_fingerprint if closure is not None else None
         ),
+        "measured_edge": (
+            measured_edge.to_dict() if measured_edge is not None else None
+        ),
         "reasons": [],
     }
     if getattr(args, "json", False):
@@ -1821,6 +1863,7 @@ def cmd_alpha_produce(args) -> int:
     else:
         print(
             f"alpha-produce: alpha_ref={result.signal.alpha_ref} "
+            f"edge={result.signal.expected_edge_bps or '-'} "
             f"run={run.run_id if run else '-'} "
             f"evidence={evidence_fingerprint or 'NO_DATA'} "
             f"closure={closure.closure_id if closure else '-'}"

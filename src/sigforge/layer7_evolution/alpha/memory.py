@@ -68,6 +68,10 @@ class ValidationEvidence:
     declared_regime: str = ""
     measured_regime: str = ""
     measurement_source: str = ""
+    # P0-A: the REAL aligned forward returns (ADR-0506) used by the gate.
+    # Persisted so a measured edge can be recomputed/verified later from
+    # ledger evidence alone; never populated from IC or forecast accuracy.
+    window_returns: list[float] | None = None
 
     @classmethod
     def from_validation(
@@ -81,6 +85,7 @@ class ValidationEvidence:
         window_returns_source: str = "",
         measured_regime: str = "",
         measurement_source: str = "",
+        window_returns: list[float] | None = None,
     ) -> "ValidationEvidence":
         """Build the evidence record at the validation boundary (M3 wiring will call this).
 
@@ -113,6 +118,7 @@ class ValidationEvidence:
             declared_regime=hypothesis.effective_regime,
             measured_regime=measured_regime,
             measurement_source=measurement_source,
+            window_returns=list(window_returns) if window_returns else None,
         )
 
     def to_dict(self) -> dict:
@@ -138,6 +144,7 @@ class ValidationEvidence:
             "declared_regime": self.declared_regime,
             "measured_regime": self.measured_regime,
             "measurement_source": self.measurement_source,
+            "window_returns": list(self.window_returns) if self.window_returns else None,
         }
 
 
@@ -201,9 +208,15 @@ def _evidence_from_payload(payload: dict, created_at: str) -> ValidationEvidence
         failed_checks=list(payload.get("failed_checks", [])),
         ic_series=list(payload["ic_series"]) if payload.get("ic_series") else None,
         timestamp=str(payload.get("timestamp") or created_at),
+        window_returns_source=str(payload.get("window_returns_source", "")),
         declared_regime=str(payload.get("declared_regime", "")),
         measured_regime=str(payload.get("measured_regime", "")),
         measurement_source=str(payload.get("measurement_source", "")),
+        window_returns=(
+            list(payload["window_returns"])
+            if isinstance(payload.get("window_returns"), list)
+            else None
+        ),
     )
 
 

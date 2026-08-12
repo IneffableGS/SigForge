@@ -163,8 +163,15 @@ def produce_alpha_signal(
     weights: dict[str, float] | None = None,
     data_provenance: dict[str, Any] | None = None,
     min_factors: int = 1,
+    expected_edge_bps: float | None = None,
 ) -> tuple[ProductionAlphaSignal | None, tuple[str, ...]]:
-    """Build a ProductionAlphaSignal from real factor values (fail-closed)."""
+    """Build a ProductionAlphaSignal from real factor values (fail-closed).
+
+    ``expected_edge_bps`` is a PASS-THROUGH of a certified measured edge
+    (P0-A ``resolve_measured_edge``). Default None keeps the invariant that
+    no edge is ever invented here; callers must prove provenance before
+    supplying a value.
+    """
     usable = _usable_factors(factors)
     if len(usable) < max(1, min_factors):
         return None, ("no usable factor data (fail-closed)",)
@@ -193,7 +200,7 @@ def produce_alpha_signal(
         bias=bias,
         confidence=confidence,
         composite_score=composite,
-        expected_edge_bps=None,
+        expected_edge_bps=expected_edge_bps,
         factors=dict(usable),
         factor_ids=ids,
         config_fingerprint=config_fingerprint,
@@ -302,6 +309,7 @@ class ProductionSignalProducer:
         model_id: str = "",
         operator: str = "ops",
         min_factors: int = 1,
+        expected_edge_bps: float | None = None,
     ) -> ProductionSignalResult:
         ts, panel = self._factor_store.load_latest_panel(exchange=exchange)
         if ts is None:
@@ -329,6 +337,7 @@ class ProductionSignalProducer:
             weights=self._weights,
             data_provenance=provenance,
             min_factors=min_factors,
+            expected_edge_bps=expected_edge_bps,
         )
         if signal is None:
             return ProductionSignalResult(None, reasons)
