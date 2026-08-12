@@ -6,6 +6,8 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 
+from sigforge.persistence.sqlite import connect
+
 
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS analysis_signals (
@@ -108,8 +110,7 @@ class SignalStore:
             return int(signal_id)
 
     def list_pending_outcomes(self, limit: int = 50) -> list[StoredSignal]:
-        with sqlite3.connect(self._path) as conn:
-            conn.row_factory = sqlite3.Row
+        with connect(self._path) as conn:
             rows = conn.execute(
                 """
                 SELECT id, trace_id, symbol, regime, bias, confidence, price_at_signal,
@@ -232,8 +233,7 @@ class SignalStore:
         query += " ORDER BY created_at DESC LIMIT ?"
         params.append(limit)
 
-        with sqlite3.connect(self._path) as conn:
-            conn.row_factory = sqlite3.Row
+        with connect(self._path) as conn:
             rows = conn.execute(query, params).fetchall()
         return [
             StoredSignal(

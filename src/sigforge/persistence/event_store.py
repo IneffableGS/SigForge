@@ -8,6 +8,7 @@ from pathlib import Path
 
 from sigforge.core.events.base import Event
 from sigforge.core.events.envelope import EventEnvelope
+from sigforge.persistence.sqlite import connect
 
 
 @dataclass(frozen=True, slots=True)
@@ -90,8 +91,7 @@ class SQLiteEventStore:
             conn.executescript(_INDEXES)
 
     def _connect(self) -> sqlite3.Connection:
-        conn = sqlite3.connect(self._path)
-        conn.row_factory = sqlite3.Row
+        conn = connect(self._path)
         return conn
 
     async def append(self, event: Event | EventEnvelope) -> None:

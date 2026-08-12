@@ -11,6 +11,7 @@ from sigforge.contracts.execution import PendingApproval
 from sigforge.contracts.intent import TradeIntent
 from sigforge.contracts.order_lifecycle import OrderStatus
 from sigforge.contracts.position import Position
+from sigforge.persistence.sqlite import connect
 
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS positions (
@@ -138,8 +139,7 @@ class Repository:
         conn.commit()
 
     def _connect(self) -> sqlite3.Connection:
-        conn = sqlite3.connect(self.db_path, timeout=5.0)
-        conn.row_factory = sqlite3.Row
+        conn = connect(self.db_path, timeout=5.0)
         conn.execute("PRAGMA busy_timeout=5000")
         try:
             conn.execute("PRAGMA journal_mode=WAL").fetchone()
