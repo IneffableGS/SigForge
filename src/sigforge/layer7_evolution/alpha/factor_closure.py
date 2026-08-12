@@ -8,24 +8,16 @@ signals or trades.
 
 from __future__ import annotations
 
-import hashlib
 import json
 import sqlite3
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable
-from sigforge.persistence.sqlite import connect
-
-
-def _canonical_json(value: Any) -> str:
-    return json.dumps(
-        value,
-        sort_keys=True,
-        separators=(",", ":"),
-        ensure_ascii=False,
-        default=str,
-    )
+from sigforge.layer7_evolution.alpha.closure_base import (
+    AppendOnlyClosureRegistry,
+    compute_fingerprint,
+)
 
 
 @dataclass(frozen=True)
@@ -72,11 +64,9 @@ def build_factor_hypothesis_closure(
         "model_id": model_id,
         "registered_by": registered_by,
     }
-    fingerprint = hashlib.sha256(
-        _canonical_json(core).encode("utf-8")
-    ).hexdigest()
+    fingerprint_value = compute_fingerprint(core)
     return FactorHypothesisSignalClosure(
-        closure_id=f"fc_{fingerprint[:12]}",
+        closure_id=f"fc_{fingerprint_value[:12]}",
         factor_id=factor_id,
         ic_envelope_fp=ic_envelope_fp,
         hypothesis_id=hypothesis_id,
@@ -84,21 +74,12 @@ def build_factor_hypothesis_closure(
         model_id=model_id,
         registered_by=registered_by,
         created_at=created_at or datetime.now(timezone.utc).isoformat(),
-        closure_fingerprint=fingerprint,
+        closure_fingerprint=fingerprint_value,
     )
 
 
-class FactorHypothesisSignalClosureRegistry:
+class FactorHypothesisSignalClosureRegistry(AppendOnlyClosureRegistry):
     """Append-only closure ledger (INSERT + SELECT only)."""
-
-    def __init__(self, db_path: str | Path) -> None:
-        self._path = Path(db_path)
-        self._path.parent.mkdir(parents=True, exist_ok=True)
-        self._init_db()
-
-    def _connect(self) -> sqlite3.Connection:
-        conn = connect(self._path)
-        return conn
 
     def _init_db(self) -> None:
         with self._connect() as conn:

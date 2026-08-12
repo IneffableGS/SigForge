@@ -8,24 +8,16 @@ promotion itself; it only records that the chain is closed.
 
 from __future__ import annotations
 
-import hashlib
 import json
 import sqlite3
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
-from sigforge.persistence.sqlite import connect
-
-
-def _canonical_json(value: Any) -> str:
-    return json.dumps(
-        value,
-        sort_keys=True,
-        separators=(",", ":"),
-        ensure_ascii=False,
-        default=str,
-    )
+from sigforge.layer7_evolution.alpha.closure_base import (
+    AppendOnlyClosureRegistry,
+    compute_fingerprint,
+)
 
 
 @dataclass(frozen=True)
@@ -76,11 +68,9 @@ def build_alpha_closure(
         "research_evidence_fp": research_evidence_fp,
         "registered_by": registered_by,
     }
-    fingerprint = hashlib.sha256(
-        _canonical_json(core).encode("utf-8")
-    ).hexdigest()
+    fingerprint_value = compute_fingerprint(core)
     return AlphaClosure(
-        closure_id=f"closure_{fingerprint[:12]}",
+        closure_id=f"closure_{fingerprint_value[:12]}",
         hypothesis_id=hypothesis_id,
         model_id=model_id,
         validation_envelopes=dict(validation_envelopes),
@@ -89,21 +79,12 @@ def build_alpha_closure(
         research_evidence_fp=research_evidence_fp,
         registered_by=registered_by,
         created_at=created_at or datetime.now(timezone.utc).isoformat(),
-        closure_fingerprint=fingerprint,
+        closure_fingerprint=fingerprint_value,
     )
 
 
-class AlphaClosureRegistry:
+class AlphaClosureRegistry(AppendOnlyClosureRegistry):
     """Append-only closure ledger (INSERT + SELECT only; fail-closed record)."""
-
-    def __init__(self, db_path: str | Path) -> None:
-        self._path = Path(db_path)
-        self._path.parent.mkdir(parents=True, exist_ok=True)
-        self._init_db()
-
-    def _connect(self) -> sqlite3.Connection:
-        conn = connect(self._path)
-        return conn
 
     def _init_db(self) -> None:
         with self._connect() as conn:
