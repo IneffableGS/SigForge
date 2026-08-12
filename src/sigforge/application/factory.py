@@ -962,6 +962,33 @@ def _default_uptrend_bars() -> list[dict]:
     return bars
 
 
+def _record_authority_evidence(
+    app: Any,
+    trace_id: str,
+    authority: Any,
+) -> None:
+    """Append-only authority decision evidence into the DecisionLedger.
+
+    P0-B audit projection: one ``ALPHA_AUTHORITY`` record per analyze trace
+    (idempotent via ``has_stage``). Never raises and never changes the
+    authority verdict; the trade path must not depend on this write.
+    """
+    ledger = getattr(app, "decision_ledger", None)
+    if ledger is None:
+        return
+    try:
+        if ledger.has_stage(trace_id, "ALPHA_AUTHORITY"):
+            return
+        ledger.append(
+            correlation_id=trace_id,
+            stage="ALPHA_AUTHORITY",
+            ref_id=authority.alpha_ref,
+            payload=authority.to_dict(),
+        )
+    except Exception:  # noqa: BLE001 - audit must never block the trade path
+        logger.warning("authority evidence write failed trace=%s", trace_id)
+
+
 class AnalyzeService:
     def __init__(self, app: SigForgeApp) -> None:
         self._app = app
@@ -1375,6 +1402,7 @@ class AnalyzeService:
                         None if not alpha_authority_approved else True
                     ),
                 )
+                _record_authority_evidence(self._app, trace, alpha_authority)
                 if (
                     alpha_authority.state is AlphaAuthorityState.ENHANCE_ACTIVE
                 ):

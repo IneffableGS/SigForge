@@ -276,37 +276,57 @@ def evaluate_authority_from_resolved(
             expected_edge_bps=_sig_value(signal, "expected_edge_bps"),
         )
 
-    registry = AlphaLifecycleRegistry(registry_db)
-    persisted_approved = _persisted_human_approval(registry, alpha_ref)
-    eval_ledger = EvaluationLedger(data_dir / "sigforge_evaluation.db")
-    dec_ledger = DecisionLedger(data_dir / "sigforge_decision_ledger.db")
-    health = _make_health_provider(registry, eval_ledger, dec_ledger)(alpha_ref)
-    decay = _make_decay_provider(registry, eval_ledger)(alpha_ref)
-    validation = _validation_for(
-        registry,
-        _validation_by_hypothesis(eval_ledger),
-        alpha_ref,
-    )
-    return evaluate_alpha_authority(
-        integration_mode=integration_mode,
-        eligible_signals=[signal],
-        alpha_ref=alpha_ref,
-        expected_edge_bps=_sig_value(signal, "expected_edge_bps"),
-        registry_state=registry.effective_state(alpha_ref),
-        health_ok=(
-            health is not None and getattr(health, "state", "") == "healthy"
-        ),
-        decay_ok=(
-            decay is not None and not getattr(decay, "breach", False)
-        ),
-        evidence_ok=_registry_evidence_present(registry, alpha_ref),
-        symbol_ok=_sig_value(signal, "symbol", "") == symbol,
-        regime_ok=_sig_value(signal, "regime", "") in ("", regime),
-        sample_count=validation.get("sample_n") if validation else None,
-        human_approved=(
-            persisted_approved if human_approved is None else human_approved
-        ),
-    )
+    try:
+        registry = AlphaLifecycleRegistry(registry_db)
+        persisted_approved = _persisted_human_approval(registry, alpha_ref)
+        eval_ledger = EvaluationLedger(data_dir / "sigforge_evaluation.db")
+        dec_ledger = DecisionLedger(data_dir / "sigforge_decision_ledger.db")
+        health = _make_health_provider(registry, eval_ledger, dec_ledger)(
+            alpha_ref
+        )
+        decay = _make_decay_provider(registry, eval_ledger)(alpha_ref)
+        validation = _validation_for(
+            registry,
+            _validation_by_hypothesis(eval_ledger),
+            alpha_ref,
+        )
+        decision = evaluate_alpha_authority(
+            integration_mode=integration_mode,
+            eligible_signals=[signal],
+            alpha_ref=alpha_ref,
+            expected_edge_bps=_sig_value(signal, "expected_edge_bps"),
+            registry_state=registry.effective_state(alpha_ref),
+            health_ok=(
+                health is not None
+                and getattr(health, "state", "") == "healthy"
+            ),
+            decay_ok=(
+                decay is not None and not getattr(decay, "breach", False)
+            ),
+            evidence_ok=_registry_evidence_present(registry, alpha_ref),
+            symbol_ok=_sig_value(signal, "symbol", "") == symbol,
+            regime_ok=_sig_value(signal, "regime", "") in ("", regime),
+            sample_count=validation.get("sample_n") if validation else None,
+            human_approved=(
+                persisted_approved
+                if human_approved is None
+                else human_approved
+            ),
+        )
+    except Exception:  # noqa: BLE001 - corrupt/unreadable registry or ledger
+        # fails closed to advisory SHADOW; approval never consulted.
+        return evaluate_alpha_authority(
+            integration_mode=integration_mode,
+            eligible_signals=[signal],
+            alpha_ref=alpha_ref,
+            expected_edge_bps=_sig_value(signal, "expected_edge_bps"),
+        )
+
+    from dataclasses import replace
+
+    if human_approved is not None:
+        return replace(decision, approval_source="explicit_override")
+    return replace(decision, approval_source="persisted_registry")
 
 
 def _persisted_human_approval(registry: Any, alpha_ref: str) -> bool:

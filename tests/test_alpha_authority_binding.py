@@ -79,6 +79,8 @@ def test_authority_audit_metadata_fields() -> None:
     assert payload["integration_mode"] == "enhance"
     assert payload["approved"] is True
     assert payload["reasons"] == []
+    assert payload["human_approved"] is None
+    assert payload["approval_source"] == "absent"
 
 
 def test_bind_authority_active_stamps_strategy_source() -> None:
@@ -240,6 +242,15 @@ async def test_production_path_enhance_binds_intent_and_ledger(tmp_path) -> None
     from sigforge.persistence.decision_ledger import DecisionLedger
 
     ledger = DecisionLedger(data_dir / "sigforge_decision_ledger.db")
+    authority_events = [
+        e
+        for e in ledger.get_chain(result.trace_id)
+        if e.get("stage") == "ALPHA_AUTHORITY"
+    ]
+    assert authority_events
+    assert authority_events[-1]["payload"]["approval_source"] == "explicit_override"
+    assert authority_events[-1]["payload"]["state"] == "enhance_active"
+    assert authority_events[-1]["payload"]["human_approved"] is True
     intents = [
         e
         for e in ledger.get_chain(result.trace_id)

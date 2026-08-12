@@ -45,6 +45,12 @@ class AlphaAuthorityDecision:
     mode: str
     edge_bps: float | None
     reasons: tuple[str, ...] = ()
+    # P0-B audit evidence: raw approval input and its provenance. "absent"
+    # means approval was never consulted (no eligible signal / registry
+    # missing or unreadable); the runtime seam stamps these before any
+    # consumer persists the decision.
+    human_approved: bool | None = None
+    approval_source: str = "absent"
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -54,6 +60,8 @@ class AlphaAuthorityDecision:
             "mode": self.mode,
             "edge_bps": self.edge_bps,
             "reasons": list(self.reasons),
+            "human_approved": self.human_approved,
+            "approval_source": self.approval_source,
         }
 
 
@@ -95,6 +103,8 @@ def authority_audit_metadata(
         "integration_mode": decision.mode,
         "approved": decision.allowed,
         "reasons": list(decision.reasons),
+        "human_approved": decision.human_approved,
+        "approval_source": decision.approval_source,
     }
 
 
@@ -143,6 +153,7 @@ def evaluate_alpha_authority(
             mode=integration_mode,
             edge_bps=None,
             reasons=("integration mode off (fail-closed)",),
+            human_approved=human_approved,
         )
     if not eligible_signals:
         return AlphaAuthorityDecision(
@@ -152,6 +163,7 @@ def evaluate_alpha_authority(
             mode=integration_mode,
             edge_bps=None,
             reasons=("no eligible alpha signals (fail-closed)",),
+            human_approved=human_approved,
         )
 
     # 2) SHADOW: advisory only when the integration mode is not enhance.
@@ -163,6 +175,7 @@ def evaluate_alpha_authority(
             mode=integration_mode,
             edge_bps=None,
             reasons=(f"integration mode {integration_mode}: advisory only",),
+            human_approved=human_approved,
         )
 
     # 3) SHADOW: decision authority requires a human-promoted live state (H4).
@@ -175,6 +188,7 @@ def evaluate_alpha_authority(
             edge_bps=None,
             reasons=(f"registry state {registry_state or 'unknown'} not live: "
                      "advisory only",),
+            human_approved=human_approved,
         )
 
     # 4) BLOCKED: every fail-closed condition is evaluated; any failure blocks.
@@ -221,6 +235,7 @@ def evaluate_alpha_authority(
             mode=integration_mode,
             edge_bps=edge_bps,
             reasons=tuple(failures),
+            human_approved=human_approved,
         )
 
     # 5) All hard conditions green: approval decides the terminal state.
@@ -244,4 +259,5 @@ def evaluate_alpha_authority(
         mode=integration_mode,
         edge_bps=edge_bps,
         reasons=reasons,
+        human_approved=human_approved,
     )
