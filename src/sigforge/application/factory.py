@@ -12,22 +12,11 @@ from sigforge.application.execution_handler import ExecutionIntentHandler
 from sigforge.application.mode_runtime import ModeRuntime, bind_mode_runtime
 from sigforge.application.schema import AnalyzeResult
 from sigforge.core.config.center import ConfigCenter
-from sigforge.core.config.errors import validate_recovery_risk_guard_interlock
-from sigforge.core.config.settings import (
-    EnvSettings,
-    SigForgeSettings,
-    load_env_settings,
-    load_provider_env_settings,
-    load_sigforge_settings,
-)
-from sigforge.core.event_bus.compat import to_envelope
+from sigforge.core.config.settings import EnvSettings, SigForgeSettings, load_env_settings, load_sigforge_settings
 from sigforge.core.event_bus.inprocess import InProcessEventBus
-from sigforge.core.events.catalog import EventType
 from sigforge.core.events.command_bus import InProcessCommandBus
-from sigforge.core.events.schema_registry import SchemaRegistry
 from sigforge.core.observability.metrics import Metrics
 from sigforge.core.observability.trace import new_trace_id
-from sigforge.intelligence.tools.builtins import build_builtin_registry
 from sigforge.layer1_data.hub import MarketDataHub
 from sigforge.layer1_data.sources.funding import StaticFundingSource
 from sigforge.layer1_data.sources.ohlcv import StaticOHLCVSource
@@ -49,94 +38,60 @@ from sigforge.layer1_data.sources.static_microstructure import (
 )
 from sigforge.layer2_forecast.engine import ForecastEngine
 from sigforge.layer2_forecast.evaluation import ForecastStore
-from sigforge.layer2_forecast.registry import register_forecast_models
 from sigforge.layer3_research.engine import ResearchEngine
-from sigforge.layer3_research.plugin_registry import register_research_plugins
 from sigforge.layer4_decision.orchestrator import DecisionOrchestrator
-from sigforge.layer4_decision.json_agents.runner import JsonAgentRunner
 from sigforge.layer4_decision.reports.builder import ReportBuilder
 from sigforge.layer5_execution.exchange.binance import BinanceExchange
 from sigforge.layer5_execution.exchange.fake import FakeExchange
 from sigforge.layer5_execution.bridge.store import SignalBridge
 from sigforge.layer5_execution.bridge.fill_ingest import FillIngestService
-from sigforge.layer5_execution.fallback.controller import NativeFallbackController
 from sigforge.layer5_execution.pipeline import ExecutionPipeline
 from sigforge.layer5_execution.risk.limits import load_risk_limits
-from sigforge.layer6_memory.chroma_store import ChromaMemoryStore, InMemoryMemoryStore
 from sigforge.layer6_memory.store import MemoryStore
 
 logger = logging.getLogger(__name__)
 from sigforge.layer7_evolution.alpha.gate import AlphaGate
 from sigforge.layer7_evolution.alpha.decision_service import AlphaDecisionService
-from sigforge.layer7_evolution.alpha.ops_gate import build_alpha_decay_monitor
 from sigforge.layer7_evolution.service import EvolutionService
 from sigforge.layer7_evolution.ledger import EvaluationLedger
 from sigforge.persistence.decision_ledger import DecisionLedger
-from sigforge.persistence.decision_ledger_projector import DecisionLedgerProjector
 from sigforge.persistence.event_store import SQLiteEventStore
 from sigforge.persistence.repository import Repository
 from sigforge.persistence.signal_store import SignalStore
 
-ExecutionMode = Literal["paper", "dry_run", "testnet", "live"]
 
-_SPINE_REGISTRY_TYPES = (
-    EventType.TRADE_INTENT,
-    EventType.TRADE_INTENT_SUBMITTED,
-    EventType.OUTCOME,
-    EventType.OUTCOME_RECORDED,
-    EventType.PREDICTION_PUBLISHED,
-    EventType.FORECAST,
+# D020 split: assembly helpers moved to sibling modules and re-exported here so
+# the public surface of ``sigforge.application.factory`` is unchanged.
+from sigforge.application.factory_alpha import (  # noqa: F401
+    _build_alpha_decision_service,
+    _build_alpha_feedback_loop,
+    _build_alpha_gate,
+    _build_bandit_recorder,
+)
+from sigforge.application.factory_cognitive import (  # noqa: F401
+    _apply_forecast_weights,
+    _build_cognitive_stack,
+)
+from sigforge.application.factory_events import (  # noqa: F401
+    _build_event_bus,
+    _maybe_command_bus,
+    _wire_ledger_projector,
+)
+from sigforge.application.factory_memory import (  # noqa: F401
+    _build_memory_store,
+    _feature_store_for,
+)
+from sigforge.application.factory_paths import (  # noqa: F401
+    _rebase_artifact_dir,
+    _resolve_bridge_path,
+    _resolve_signal_bridge_path,
+    signal_store_path,
+)
+from sigforge.application.factory_pipeline import (  # noqa: F401
+    _build_execution_pipeline,
 )
 
-
-def _build_event_bus(
-    event_store: SQLiteEventStore,
-    settings: SigForgeSettings,
-) -> InProcessEventBus:
-    registry: SchemaRegistry | None = None
-    strict = settings.event.schema_registry_strict
-    if strict:
-        registry = SchemaRegistry()
-        for event_type in _SPINE_REGISTRY_TYPES:
-            for version in ("v1", "legacy"):
-                registry.register(
-                    str(event_type),
-                    kind="event",
-                    version=version,
-                    compatibility="backward",
-                )
-    return InProcessEventBus(
-        store=event_store,
-        registry=registry,
-        strict_registry=strict,
-    )
-
-
-def _wire_ledger_projector(
-    bus: InProcessEventBus,
-    ledger: DecisionLedger,
-    settings: SigForgeSettings,
-) -> DecisionLedgerProjector | None:
-    if not settings.event.ledger_projector_v1:
-        return None
-    projector = DecisionLedgerProjector(ledger)
-
-    async def _on_event(event) -> None:
-        await projector.project(to_envelope(event))
-
-    for event_type in projector.interested_types:
-        bus.subscribe(event_type, _on_event)
-    return projector
-
-
-def _maybe_command_bus(
-    settings: SigForgeSettings,
-    bus: InProcessEventBus,
-) -> InProcessCommandBus | None:
-    if not settings.event.command_bus_v1:
-        return None
-    registry = SchemaRegistry() if settings.event.schema_registry_strict else None
-    return InProcessCommandBus(registry=registry, event_bus=bus)
+ExecutionMode = Literal["paper", "dry_run", "testnet", "live"]
 
 
 @dataclass
@@ -173,76 +128,6 @@ class SigForgeApp:
     binance_environment: Any | None = None
 
 
-def _resolve_signal_bridge_path(settings: SigForgeSettings, data_dir: Path) -> Path:
-    return _resolve_bridge_path(
-        Path(settings.execution.freqtrade.signal_bridge), data_dir
-    )
-
-
-def _resolve_bridge_path(bridge_path: Path, data_dir: Path) -> Path:
-    """Single SignalBridge path convention (S1-A).
-
-    Canonical profile-data design: config paths are repo-relative
-    (``data/sigforge_signals.db``). The default repo data dir keeps that path
-    as-is (``data/sigforge_signals.db``); an isolated profile data dir rebases
-    the repo-relative path under the active data root
-    (``data/<profile>/data/sigforge_signals.db``) so a profile run never
-    reads/writes canonical state. Absolute paths are kept unchanged.
-    """
-    if bridge_path.is_absolute():
-        return bridge_path
-    if bridge_path.parts and bridge_path.parts[0] == data_dir.name:
-        return bridge_path
-    return data_dir / bridge_path
-
-
-def signal_store_path(data_dir: Path) -> Path:
-    """Canonical SignalStore DB location for a data dir.
-
-    Contract (Sprint 2A): SignalStore lives at ``<data_dir>/sigforge_signals.db``
-    while SignalBridge lives at the resolver path (``<data_dir>/data/...`` for
-    isolated profiles). The default repo data dir intentionally shares one
-    file (both stores' tables coexist there); isolated profiles keep them in
-    distinct files.
-    """
-    return data_dir / "sigforge_signals.db"
-
-
-def _rebase_artifact_dir(
-    settings: SigForgeSettings | None,
-    data_dir: Path,
-) -> SigForgeSettings | None:
-    """Rebase ``forecast.prediction.artifact_dir`` under the active data dir.
-
-    Mirror of the SignalBridge resolver convention: absolute paths stay;
-    repo-relative ``data/...`` paths keep their identity for the default data
-    dir (name ``data``) and are rebased under isolated profile dirs.
-    """
-    if settings is None:
-        return None
-    forecast = getattr(settings, "forecast", None)
-    if forecast is None:
-        return settings
-    prediction = getattr(forecast, "prediction", None)
-    if prediction is None:
-        return settings
-    raw = Path(prediction.artifact_dir)
-    if raw.is_absolute() or (raw.parts and raw.parts[0] == data_dir.name):
-        return settings
-    resolved = data_dir / raw
-    return settings.model_copy(
-        update={
-            "forecast": forecast.model_copy(
-                update={
-                    "prediction": prediction.model_copy(
-                        update={"artifact_dir": str(resolved)}
-                    )
-                }
-            )
-        }
-    )
-
-
 def build_fill_ingest_service(app: SigForgeApp) -> FillIngestService | None:
     if app.evaluation_ledger is None or app.settings is None:
         return None
@@ -254,102 +139,6 @@ def build_fill_ingest_service(app: SigForgeApp) -> FillIngestService | None:
         bus=app.bus,
         repository=app.repository,
     )
-
-
-def _build_alpha_gate(
-    settings: SigForgeSettings,
-    signal_store: SignalStore | None = None,
-) -> AlphaGate:
-    decay_monitor = build_alpha_decay_monitor(settings.alpha, signal_store)
-    return AlphaGate(settings.alpha, decay_monitor=decay_monitor)
-
-
-def _build_alpha_decision_service(
-    settings: SigForgeSettings,
-    decision_ledger: DecisionLedger | None,
-) -> AlphaDecisionService | None:
-    """Build AlphaDecisionService with gateway thresholds from settings."""
-
-    if decision_ledger is None:
-        return None
-    from sigforge.layer7_evolution.alpha.decision_gateway import (
-        AlphaDecisionGateway,
-        AlphaDecisionGatewayConfig,
-    )
-
-    decision_settings = getattr(settings.alpha, "decision", None)
-    gateway_config = AlphaDecisionGatewayConfig(
-        min_samples=(
-            int(decision_settings.min_samples)
-            if decision_settings is not None
-            else 10
-        ),
-        min_alpha_score=(
-            decision_settings.min_alpha_score
-            if decision_settings is not None
-            else None
-        ),
-    )
-    return AlphaDecisionService(
-        ledger=decision_ledger,
-        gateway=AlphaDecisionGateway(config=gateway_config),
-    )
-
-
-def _build_bandit_recorder(
-    settings: SigForgeSettings,
-    evaluation_ledger: EvaluationLedger | None,
-):
-    """Build an observe-only bandit recorder (never settles in runtime)."""
-
-    if evaluation_ledger is None:
-        return None
-    from sigforge.layer7_evolution.bandit.arms import ARM_IDS
-    from sigforge.layer7_evolution.bandit.context import CONTEXT_DIM
-    from sigforge.layer7_evolution.bandit.policy import DiscountedLinUCB
-    from sigforge.layer7_evolution.bandit.recorder import BanditRecorder
-    from sigforge.layer7_evolution.bandit.reward import RewardConfig
-    from sigforge.layer7_evolution.bandit.scorecard import StrategyScorecard
-
-    policy = DiscountedLinUCB(
-        arms=ARM_IDS,
-        dim=CONTEXT_DIM,
-        alpha=settings.forecast.bandit_alpha,
-        gamma=settings.forecast.bandit_gamma,
-    )
-    scorecard = StrategyScorecard(
-        decay=settings.forecast.bandit_scorecard_decay
-    )
-    reward_config = RewardConfig(
-        lambda_return=settings.forecast.bandit_lambda_return,
-        lambda_drawdown=settings.forecast.bandit_lambda_drawdown,
-        lambda_volatility=settings.forecast.bandit_lambda_volatility,
-        lambda_cost=settings.forecast.bandit_lambda_cost,
-    )
-    return BanditRecorder(
-        ledger=evaluation_ledger,
-        policy=policy,
-        scorecard=scorecard,
-        reward_config=reward_config,
-    )
-
-
-def _build_alpha_feedback_loop(
-    evaluation_ledger: EvaluationLedger | None,
-    bandit_recorder: Any | None,
-):
-    """Build the explicitly-invoked observation feedback loop (never auto-runs)."""
-
-    if evaluation_ledger is None:
-        return None
-    from sigforge.layer7_evolution.alpha_feedback_loop import (
-        AlphaFeedbackLoop,
-    )
-
-    scorecard = (
-        bandit_recorder.scorecard if bandit_recorder is not None else None
-    )
-    return AlphaFeedbackLoop(evaluation_ledger, scorecard=scorecard)
 
 
 def _force_native_backend(settings: SigForgeSettings) -> SigForgeSettings:
@@ -413,93 +202,6 @@ def resolve_environment_credentials(
     # fallback) so observability never mislabels it as the declared source.
     resolved_env.credential_source = creds.source
     return resolved_env, resolved
-
-
-def _build_execution_pipeline(
-    exchange,
-    repository: Repository,
-    limits,
-    settings: SigForgeSettings,
-    *,
-    audit_dir: Path,
-    live_capital_min: Decimal | None = None,
-    live_capital_max: Decimal | None = None,
-    live_trading: bool = False,
-    mode: str = "paper",
-    data_dir: Path | None = None,
-    evaluation_ledger: EvaluationLedger | None = None,
-) -> ExecutionPipeline:
-    validate_recovery_risk_guard_interlock(
-        recovery_v0=settings.execution.recovery_v0,
-        risk_guard_v0=settings.execution.risk_guard_v0,
-        mode=mode,
-    )
-    # Task 2: single RiskStateService per app; the SAME instance is wired as
-    # RiskGuard's decision provider and exposed on the pipeline/app.
-    from sigforge.layer5_execution.risk_state import RiskStateService
-
-    risk_state_service = RiskStateService(
-        repository, exchange, symbols=settings.symbols
-    )
-    execution_backend = settings.execution.backend
-    signal_bridge: SignalBridge | None = None
-    native_fallback: NativeFallbackController | None = None
-    bridge_dir = data_dir or audit_dir.parent
-    if execution_backend in {"paper", "freqtrade"}:
-        signal_bridge = SignalBridge(_resolve_signal_bridge_path(settings, bridge_dir))
-    if execution_backend == "freqtrade":
-        if settings.execution.native_fallback.enabled:
-            native_fallback = NativeFallbackController(settings.execution.native_fallback)
-    ft = settings.execution.freqtrade
-    wl_path = bridge_dir / ft.whitelist_path
-    pipeline = ExecutionPipeline(
-        exchange,
-        repository,
-        limits,
-        audit_dir=audit_dir,
-        live_capital_min=live_capital_min,
-        live_capital_max=live_capital_max,
-        live_trading=live_trading,
-        execution_backend=execution_backend,
-        signal_bridge=signal_bridge,
-        native_fallback=native_fallback,
-        data_dir=bridge_dir,
-        whitelist_enabled=execution_backend == "freqtrade" and ft.whitelist_enabled,
-        whitelist_path=wl_path,
-        evaluation_ledger=evaluation_ledger,
-        use_order_command=settings.execution.use_order_command,
-        policy_spine_v1=settings.execution.policy_spine_v1,
-        risk_split_v0=settings.execution.risk_split_v0,
-        trading_state_v0=settings.execution.trading_state_v0,
-        oms_truth_strict=settings.execution.oms_truth_strict,
-        oms_lifecycle_v0=settings.execution.oms_lifecycle_v0,
-        fill_immutable_v0=settings.execution.fill_immutable_v0,
-        approval_expired_v0=settings.execution.approval_expired_v0,
-        risk_guard_v0=settings.execution.risk_guard_v0,
-        risk_rules_v0=settings.execution.risk_rules_v0,
-        risk_decision_provider=risk_state_service.latest_decision,
-        kill_switch_v0=settings.execution.kill_switch_v0,
-        execution_quote_v0=settings.execution.execution_quote_v0,
-        execution_quote_max_age_ms=settings.execution.execution_quote_max_age_ms,
-        mode=mode,
-        auto_close_reduce=settings.execution.auto_close_reduce,
-        auto_confirm_modes=list(settings.execution.auto_confirm_modes),
-        native_alpha_projection_v0=settings.execution.native_alpha_projection_v0,
-        capital_thin_limits_v0=settings.execution.capital_thin_limits_v0,
-        capital_thin_limits=settings.capital_thin_limits,
-        recovery_v0=settings.execution.recovery_v0,
-        submission_ledger_v0=settings.execution.submission_ledger_v0,
-    )
-    pipeline.risk_state_service = risk_state_service
-    if data_dir is not None:
-        from sigforge.application.outcome_compensation import (
-            SQLiteOutcomeCompensationQueue,
-        )
-
-        pipeline.compensation_queue = SQLiteOutcomeCompensationQueue(
-            data_dir / "outcome_compensation.db"
-        )
-    return pipeline
 
 
 def build_app(
@@ -1075,207 +777,6 @@ def build_live_app(
     if mode_runtime is not None:
         mode_runtime.attach_app(app)
     return app
-
-
-def _build_memory_store(
-    settings: SigForgeSettings,
-    data_dir: Path,
-    *,
-    with_memory: bool = True,
-) -> MemoryStore:
-    import os
-
-    from sigforge.layer6_memory.embedding import resolve_embedding_client
-    from sigforge.layer6_memory.platform import prefer_fake_embedding_on_arm
-
-    if not with_memory:
-        # Ops commands (e.g. fill-ingest) must not construct Chroma state they
-        # never use (S1-A): in-memory store, zero disk writes.
-        logger.info("L6 memory: skipped (with_memory=False) — in-memory store only")
-        return InMemoryMemoryStore()
-
-    mem_cfg = settings.memory
-    if prefer_fake_embedding_on_arm() and mem_cfg.embedding_backend == "auto":
-        logger.warning(
-            "ARM/模拟环境检测到 sentence-transformers 可能不稳定；"
-            "语义检索将关闭（可设置 embedding_backend=openai 或 local 强制启用）"
-        )
-        mem_cfg = mem_cfg.model_copy(update={"embedding_backend": "disabled"})
-    # Embeddings require OPENAI_API_KEY; LLM_API_KEY (proxy/chat) often lacks embedding models.
-    api_key = os.getenv("OPENAI_API_KEY", "")
-    resolved = resolve_embedding_client(mem_cfg, openai_api_key=api_key)
-    if resolved.warning:
-        logger.warning("L6 memory: %s", resolved.warning)
-
-    if mem_cfg.backend == "chroma":
-        try:
-            chroma_path = Path(mem_cfg.chroma_path)
-            if not chroma_path.is_absolute():
-                chroma_path = data_dir / chroma_path
-            chroma_path.mkdir(parents=True, exist_ok=True)
-            store = ChromaMemoryStore(persist_dir=str(chroma_path), embedding=resolved.client)
-            store._embedding_mode = resolved.mode  # noqa: SLF001 — doctor introspection
-            store._embedding_model = resolved.model  # noqa: SLF001
-            return store
-        except ImportError:
-            logger.warning("chromadb 未安装，回退 InMemoryMemoryStore (pip install sigforge[memory])")
-            return InMemoryMemoryStore()
-    return InMemoryMemoryStore()
-
-
-def _feature_store_for(settings: SigForgeSettings, data_dir: Path):
-    from sigforge.layer1_data.derivative_history import resolve_feature_store
-
-    pred = settings.forecast.prediction
-    store_dir = Path(pred.feature_store_dir)
-    if not store_dir.is_absolute():
-        store_dir = data_dir / store_dir
-    return resolve_feature_store(enabled=pred.feature_store_enabled, store_dir=store_dir)
-
-
-def _build_cognitive_stack(
-    bus,
-    config_dir,
-    memory: MemoryStore,
-    settings: SigForgeSettings | None = None,
-    *,
-    hub: MarketDataHub | None = None,
-    data_dir: Path | None = None,
-):
-    settings = settings or load_sigforge_settings(config_dir)
-    from sigforge.core.config.proxy import apply_data_proxy
-
-    apply_data_proxy(settings)
-    resolved_data_dir = data_dir or Path("data")
-    # Sprint 2A: rebase prediction artifacts under the active data dir so app
-    # builds never write CWD-relative canonical data/models from an isolated
-    # profile. Default dir (named "data") keeps the repo-relative path.
-    settings = _rebase_artifact_dir(settings, resolved_data_dir)
-    from sigforge.layer2_forecast.training.bootstrap import ensure_ml_artifacts
-
-    ensure_ml_artifacts(settings)
-    from sigforge.layer2_forecast.training.manifest import (
-        config_fingerprint as forecast_config_fingerprint,
-    )
-
-    forecast_config_fp = forecast_config_fingerprint(settings)
-    metrics = Metrics()
-    forecast_engine = ForecastEngine(bus=bus, metrics=metrics)
-    research_engine = ResearchEngine(bus=bus, memory=memory)
-    provider_env = load_provider_env_settings()
-    from sigforge.plugins.flag import resolve_plugin_host_enabled
-
-    host_enabled = resolve_plugin_host_enabled(settings.plugins.host_enabled)
-    if host_enabled:
-        import sigforge
-        from sigforge.plugins.builtins.forecast import register_builtin_forecast_manifests
-        from sigforge.plugins.builtins.research import register_builtin_research_manifests
-        from sigforge.plugins.host import PluginHost
-
-        host = PluginHost(engine_version=sigforge.__version__)
-        register_builtin_forecast_manifests(
-            host,
-            settings.forecast,
-            env=provider_env,
-            data_dir=resolved_data_dir,
-            config_dir=config_dir,
-            config_fingerprint_value=forecast_config_fp,
-        )
-        register_builtin_research_manifests(host)
-        register_forecast_models(
-            forecast_engine,
-            settings.forecast,
-            env=provider_env,
-            data_dir=resolved_data_dir,
-            config_dir=config_dir,
-            config_fingerprint_value=forecast_config_fp,
-            host=host,
-            host_enabled=True,
-        )
-        register_research_plugins(
-            research_engine,
-            list(settings.research.plugins),
-            host=host,
-            host_enabled=True,
-            settings=settings,
-        )
-    else:
-        register_forecast_models(
-            forecast_engine,
-            settings.forecast,
-            env=provider_env,
-            data_dir=resolved_data_dir,
-            config_dir=config_dir,
-            config_fingerprint_value=forecast_config_fp,
-        )
-        register_research_plugins(research_engine, list(settings.research.plugins))
-    agents_dir = Path(settings.council.json_agents_dir)
-    if not agents_dir.is_absolute():
-        agents_dir = Path(config_dir) / agents_dir
-    json_runner = JsonAgentRunner(
-        tools=build_builtin_registry(),
-        agents_dir=agents_dir,
-        hub=hub,
-    )
-    from sigforge.layer4_decision.runtime.flags import resolve_m5_flags
-
-    m5_flags = resolve_m5_flags(settings.ai)
-    decision = DecisionOrchestrator(
-        bus=bus,
-        memory=memory,
-        debate_llm_enabled=settings.evolution.debate_llm_enabled,
-        schools_enabled=settings.evolution.schools_enabled,
-        config_dir=str(config_dir),
-        offline_sizing_enabled=settings.evolution.offline_sizing_enabled,
-        offline_sizing_path=settings.evolution.offline_sizing_path,
-        json_runner=json_runner,
-        json_seats=settings.council.json_seats,
-        agent_runtime_enabled=m5_flags.agent_runtime,
-        memory_layers_enabled=m5_flags.memory_layers,
-        ai_output_governance_enabled=m5_flags.ai_output_governance,
-    )
-    decision._regime_v2_enabled = bool(
-        settings.forecast.regime_v2_enabled
-    )
-    from sigforge.layer4_decision.portfolio_advisor import PortfolioAdvisor
-    decision._portfolio_advisor = PortfolioAdvisor()
-    evolution = EvolutionService(
-        bus=bus,
-        memory=memory,
-        config_dir=config_dir,
-        optimizer_dry_run=settings.evolution.optimizer_dry_run,
-        optimizer_auto_apply=settings.evolution.optimizer_auto_apply,
-        optimizer_min_trades=settings.evolution.optimizer_min_trades,
-        optimizer_use_probabilities=settings.evolution.optimizer_use_probabilities,
-        agent_evaluation_enabled=m5_flags.agent_evaluation,
-        evolution_propose_enabled=m5_flags.evolution_propose,
-    )
-    evolution.register(bus)
-    return forecast_engine, research_engine, decision, evolution, memory, metrics
-
-
-def _apply_forecast_weights(
-    forecast_engine: ForecastEngine,
-    forecast_store: ForecastStore,
-    *,
-    settings=None,
-    data_dir=None,
-    config_dir=None,
-) -> None:
-    weights = forecast_store.model_weights()
-    if weights:
-        forecast_engine.set_model_weights(weights)
-        if settings is not None and data_dir is not None:
-            from sigforge.layer2_forecast.ensemble_governance import (
-                record_runtime_snapshot,
-            )
-
-            record_runtime_snapshot(
-                settings=settings,
-                data_dir=data_dir,
-                weights=weights,
-                config_dir=config_dir,
-            )
 
 
 def build_paper_app(
