@@ -91,6 +91,7 @@ def _seed_registry(
     data_dir: Path,
     *,
     fingerprints: dict[str, str] | None = None,
+    human_approved: bool = True,
 ) -> AlphaLifecycleRegistry:
     registry = AlphaLifecycleRegistry(
         data_dir / "model_governance" / "alpha_registry.db"
@@ -111,7 +112,7 @@ def _seed_registry(
             to_state=to_state,
             reason="production pipeline promotion",
             operator="test",
-            human_approved=True,
+            human_approved=human_approved,
             evidence_refs={"ic_envelope": "fp_abc"},
         )
     return registry
@@ -313,7 +314,8 @@ def test_pending_approval_when_all_green_not_approved(tmp_path) -> None:
     assert result.allowed is False
 
 
-def test_eligible_when_approval_not_assessed(tmp_path) -> None:
+def test_enhance_active_via_persisted_approval_when_param_none(tmp_path) -> None:
+    """Default (None) consults the persisted H1 registry approval (P0-B)."""
     app = _green_app(tmp_path)
     result = evaluate_authority_from_resolved(
         app,
@@ -323,7 +325,25 @@ def test_eligible_when_approval_not_assessed(tmp_path) -> None:
         integration_mode="enhance",
         human_approved=None,
     )
-    assert _state(result) is AlphaAuthorityState.ELIGIBLE
+    assert _state(result) is AlphaAuthorityState.ENHANCE_ACTIVE
+    assert result.allowed is True
+    assert result.edge_bps == 12.5
+
+
+def test_pending_when_param_none_and_registry_unapproved(tmp_path) -> None:
+    """Default (None) with a live-but-unapproved registry stays fail-closed."""
+    data_dir = tmp_path / "data"
+    _seed_registry(data_dir, human_approved=False)
+    _seed_validation(data_dir)
+    result = evaluate_authority_from_resolved(
+        _app(data_dir),
+        _resolved_dict(),
+        symbol="BTC/USDT",
+        regime="trending",
+        integration_mode="enhance",
+        human_approved=None,
+    )
+    assert _state(result) is AlphaAuthorityState.ENHANCE_PENDING_APPROVAL
     assert result.allowed is False
 
 

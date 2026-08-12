@@ -1371,7 +1371,9 @@ class AnalyzeService:
                     symbol=symbol,
                     regime=str(state.get("regime") or ""),
                     integration_mode=integration_mode,
-                    human_approved=alpha_authority_approved,
+                    human_approved=(
+                        None if not alpha_authority_approved else True
+                    ),
                 )
                 if (
                     alpha_authority.state is AlphaAuthorityState.ENHANCE_ACTIVE

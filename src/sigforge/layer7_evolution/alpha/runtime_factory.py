@@ -218,7 +218,7 @@ def evaluate_authority_from_resolved(
     symbol: str,
     regime: str,
     integration_mode: str = "audit_only",
-    human_approved: bool = False,
+    human_approved: bool | None = None,
 ) -> Any:
     """Evaluate Alpha Authority from an already-resolved resolver output.
 
@@ -227,6 +227,11 @@ def evaluate_authority_from_resolved(
     ``AlphaAuthorityDecision``. ``resolved`` may be a ``ResolvedAlphaSignals``
     object or the ``state["alpha_resolved"]`` dict produced by
     ``attach_resolved_alpha``.
+
+    ``human_approved`` is tri-state: ``True`` / ``False`` are explicit
+    overrides (tests / ops); ``None`` (default) consults the persisted
+    approval recorded on the H1 lifecycle registry (P0-B governance path).
+    A missing / unparsable registry record fails closed to "not approved".
     """
     from sigforge.layer7_evolution.alpha.authority import evaluate_alpha_authority
 
@@ -272,6 +277,7 @@ def evaluate_authority_from_resolved(
         )
 
     registry = AlphaLifecycleRegistry(registry_db)
+    persisted_approved = _persisted_human_approval(registry, alpha_ref)
     eval_ledger = EvaluationLedger(data_dir / "sigforge_evaluation.db")
     dec_ledger = DecisionLedger(data_dir / "sigforge_decision_ledger.db")
     health = _make_health_provider(registry, eval_ledger, dec_ledger)(alpha_ref)
@@ -297,8 +303,21 @@ def evaluate_authority_from_resolved(
         symbol_ok=_sig_value(signal, "symbol", "") == symbol,
         regime_ok=_sig_value(signal, "regime", "") in ("", regime),
         sample_count=validation.get("sample_n") if validation else None,
-        human_approved=human_approved,
+        human_approved=(
+            persisted_approved if human_approved is None else human_approved
+        ),
     )
+
+
+def _persisted_human_approval(registry: Any, alpha_ref: str) -> bool:
+    """Read the latest persisted human-approval flag for an alpha (fail-closed)."""
+    try:
+        events = registry.history_events(alpha_ref)
+    except Exception:
+        return False
+    if not events:
+        return False
+    return bool(events[-1].human_approved)
 
 
 def build_alpha_runtime_resolver(
