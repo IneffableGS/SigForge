@@ -129,6 +129,45 @@ async def run_risk_halting_check(sf: Any) -> dict:
     }
 
 
+class LiveStartupTruthError(RuntimeError):
+    """MAINNET live startup Truth/Risk hardening failed (fail-closed).
+
+    Raised before any TradeIntent / approval / order can be created when the
+    single-shot ``trade --live`` path cannot verify MAINNET execution truth /
+    reconciliation and a trusted Risk state.
+    """
+
+
+async def ensure_live_startup_truth_and_risk(sf: Any) -> None:
+    """Force MAINNET Truth/Reconciliation + Risk refresh before live trading.
+
+    Reuses the existing runtime components unchanged:
+      * ``run_trading_startup_recovery`` - ledger reconciliation +
+        ExecutionTruthStartup (truth verify / fill recovery / position sync);
+      * ``run_risk_halting_check`` - RiskStateService.refresh with
+        require_trusted=True + one-shot risk-rule evaluate_and_enact.
+
+    Fail-closed: any truth / reconciliation / risk failure raises
+    ``LiveStartupTruthError`` so the caller aborts before any intent /
+    approval / order. No-op for non-live modes (callers gate on ``mode``).
+    """
+    if str(getattr(sf, "mode", "")).lower() != "live":
+        return
+    recovery = run_trading_startup_recovery(sf, venue_connected=True)
+    if recovery.get("phase") != "ready" or recovery.get("truth_verified") is not True:
+        raise LiveStartupTruthError(
+            "MAINNET truth/reconciliation not verified: "
+            f"{recovery.get('reason') or recovery.get('recovery_state') or 'blocked'}"
+        )
+    risk = await run_risk_halting_check(sf)
+    if risk.get("kind") != "noop":
+        raise LiveStartupTruthError(
+            "MAINNET risk state not trusted / fail-closed: "
+            f"kind={risk.get('kind')} "
+            f"reason={risk.get('reason') or risk.get('error') or ''}"
+        )
+
+
 async def run_periodic_risk_halting(
     sf: Any,
     *,

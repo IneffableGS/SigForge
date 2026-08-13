@@ -65,6 +65,22 @@ async def cmd_trade(args) -> int:
         config_dir=getattr(args, "config_dir", "config"),
         data_dir=getattr(args, "data_dir", "data"),
     )
+    if mode == "live":
+        # First Order Blocker B: single-shot live CLI must force MAINNET
+        # Truth/Reconciliation + Risk refresh before any TradeIntent /
+        # approval / order can be created (fail-closed). Mirrors the
+        # serve-trading runtime startup; paper/testnet/demo/dry-run and the
+        # runtime/API paths are untouched.
+        from sigforge.application.trading_runtime import (
+            LiveStartupTruthError,
+            ensure_live_startup_truth_and_risk,
+        )
+
+        try:
+            await ensure_live_startup_truth_and_risk(app)
+        except LiveStartupTruthError as exc:
+            print(f"FAIL: live startup truth/risk hardening blocked: {exc}")
+            return 1
     service = TradeService(app)
     progress = _trade_progress(args)
     settings = app.settings
