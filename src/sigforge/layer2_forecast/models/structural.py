@@ -28,14 +28,46 @@ class StructuralForecastModel:
                 details={"reason": "insufficient_features"},
             )
 
-        score = (
-            feats.momentum * 0.30
-            + feats.funding_signal * 0.12
-            + feats.derivatives_signal * 0.18
-            + feats.orderflow_signal * 0.12
-            + feats.onchain_signal * 0.13
-            + feats.news_signal * 0.15
-        )
+        # P1-A: score/agreement only over AVAILABLE features; missing sources
+        # must never masquerade as neutral 0 (which previously inflated the
+        # agreement count and confidence).
+        _SIGNAL_WEIGHTS = {
+            "momentum": 0.30,
+            "funding": 0.12,
+            "derivatives": 0.18,
+            "orderflow": 0.12,
+            "onchain": 0.13,
+            "news": 0.15,
+        }
+        available = feats.available
+        available_signals = [n for n in _SIGNAL_WEIGHTS if n in available]
+        if len(available_signals) < 2:
+            return RawForecast(
+                forecast_price=Decimal(str(feats.last_close)),
+                forecast_return=0.0,
+                confidence=0.35,
+                volatility=feats.volatility,
+                risk_score=0.5,
+                trend="flat",
+                horizon=horizon,
+                model_id=self.model_id,
+                details={
+                    "reason": "insufficient_available_features",
+                    "available": sorted(available),
+                },
+            )
+
+        avail_w = sum(_SIGNAL_WEIGHTS[n] for n in available_signals)
+
+        def _sig(name: str) -> float:
+            return getattr(
+                feats, "momentum" if name == "momentum" else f"{name}_signal"
+            )
+
+        score = sum(
+            _sig(n) * _SIGNAL_WEIGHTS[n]
+            for n in available_signals
+        ) / avail_w
         scale = horizon / 12.0
         forecast_return = max(min(score * 0.04 * scale, 0.15), -0.15)
         last = feats.last_close
@@ -63,17 +95,16 @@ class StructuralForecastModel:
 
         agreement = sum(
             1
-            for s in (
-                feats.momentum,
-                feats.funding_signal,
-                feats.derivatives_signal,
-                feats.orderflow_signal,
-                feats.onchain_signal,
-                feats.news_signal,
-            )
-            if (s > 0 and score > 0) or (s < 0 and score < 0) or abs(s) < 1e-9
+            for n in available_signals
+            for s in (_sig(n),)
+            if abs(s) > 1e-9
+            and ((s > 0 and score > 0) or (s < 0 and score < 0))
         )
         confidence = min(0.9, 0.35 + agreement * 0.1 + abs(score) * 0.3)
+        # P1-A fail-closed: low feature coverage caps confidence so degraded
+        # data cannot produce a strong directional OPEN signal.
+        if len(available_signals) < 4:
+            confidence = min(confidence, 0.5)
         risk_score = min(1.0, vol * 5 + (0.15 if abs(forecast_return) > 0.05 else 0.0))
 
         return RawForecast(
