@@ -1,12 +1,21 @@
 from __future__ import annotations
 
 import json
+from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from sigforge.intelligence.llm_client import create_chat_client, llm_configured
 from sigforge.core.config.settings import load_sigforge_settings
 
 if TYPE_CHECKING:    from sigforge.layer1_data.models import MarketSnapshot
+
+
+@dataclass(frozen=True)
+class NewsLLMScore:
+    """LLM headline verdict: direction signal AND event urgency (0..1)."""
+
+    news_signal: float
+    urgency: float
 
 
 class NewsLLMScorer:
@@ -23,7 +32,7 @@ class NewsLLMScorer:
         self._model = model or settings.llm.model
         self._temperature = temperature
 
-    async def score(self, snapshot: MarketSnapshot) -> float | None:
+    async def score(self, snapshot: MarketSnapshot) -> NewsLLMScore | None:
         if not llm_configured(self._settings) or not snapshot.news:
             return None
 
@@ -46,6 +55,10 @@ Headlines:
             )
             data = json.loads(content)
             signal = float(data.get("news_signal", 0.0))
-            return max(min(signal, 1.0), -1.0)
+            urgency = float(data.get("urgency", 0.0))
+            return NewsLLMScore(
+                news_signal=max(min(signal, 1.0), -1.0),
+                urgency=max(0.0, min(urgency, 1.0)),
+            )
         except Exception:
             return None

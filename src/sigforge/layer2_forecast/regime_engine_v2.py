@@ -67,11 +67,16 @@ class RegimeEngineV2:
         meta = snapshot.metadata or {}
         news = meta.get("news_intelligence") or {}
         urgency = news.get("urgency")
+        news_available = bool(news.get("news_available", bool(snapshot.news)))
         urgency_score = 0.0
         if urgency is not None:
             urgency_score = max(0.0, min(1.0, float(urgency)))
 
         event_risk = max(fg_extreme, urgency_score)
+        if not news_available:
+            # P1-B fail-closed: an unavailable news provider must never silently
+            # clear event risk (which would allow a degraded-data OPEN).
+            event_risk = max(event_risk, 0.6)
         high_vol = _sigmoid(self._k2 * (vol - _VOL_THRESHOLD))
         trending = _sigmoid(self._k3 * (trend_gap - _TREND_THRESHOLD))
         ranging = max(0.0, 1.0 - max(high_vol, trending, event_risk))

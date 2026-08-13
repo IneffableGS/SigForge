@@ -56,6 +56,10 @@ class NewsItem(BaseModel):
     url: str = ""
     published_at: datetime | None = None
     source: str = ""
+    # P1-B: severity metadata produced by the news source layer but previously
+    # dropped at the model boundary.
+    impact_hint: str = ""
+    regulatory_tag: str = ""
 
 
 class MarketSnapshot(BaseModel):

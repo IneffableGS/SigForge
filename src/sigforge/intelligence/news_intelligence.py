@@ -4,7 +4,6 @@ from dataclasses import dataclass
 
 from sigforge.layer1_data.models import MarketSnapshot, NewsItem
 from sigforge.layer2_forecast.news_features import BULL_WORDS, BEAR_WORDS, extract_news_event_features
-from sigforge.layer2_forecast.news_llm import NewsLLMScorer
 
 
 @dataclass
@@ -13,6 +12,7 @@ class NewsIntelligenceResult:
     urgency: float
     engine: str
     headline_count: int
+    news_available: bool = False
 
 
 def score_headlines(news: list[NewsItem], *, limit: int = 8) -> float:
@@ -35,13 +35,19 @@ class NewsIntelligence:
 
     def __init__(self, *, llm_enabled: bool = True) -> None:
         self._llm_enabled = llm_enabled
+        # Lazy import: breaks a pre-existing module-level circular import
+        # (news_llm -> intelligence.llm_client -> intelligence/__init__ ->
+        # news_intelligence -> news_llm) that broke isolated collection.
+        from sigforge.layer2_forecast.news_llm import NewsLLMScorer
+
         self._scorer = NewsLLMScorer()
 
     async def enrich(self, snapshot: MarketSnapshot) -> NewsIntelligenceResult:
         if self._llm_enabled and snapshot.news:
-            llm_signal = await self._scorer.score(snapshot)
-            if llm_signal is not None:
-                snapshot.metadata["llm_news_signal"] = llm_signal
+            llm = await self._scorer.score(snapshot)
+            if llm is not None:
+                snapshot.metadata["llm_news_signal"] = llm.news_signal
+                snapshot.metadata["llm_news_urgency"] = llm.urgency
 
         feats = extract_news_event_features(snapshot)
         result = NewsIntelligenceResult(
@@ -49,11 +55,13 @@ class NewsIntelligence:
             urgency=feats.urgency,
             engine=feats.engine,
             headline_count=feats.headline_count,
+            news_available=feats.news_available,
         )
         snapshot.metadata["news_intelligence"] = {
             "news_signal": result.news_signal,
             "urgency": result.urgency,
             "engine": result.engine,
             "headline_count": result.headline_count,
+            "news_available": result.news_available,
         }
         return result
