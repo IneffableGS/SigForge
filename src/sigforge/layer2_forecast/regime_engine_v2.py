@@ -65,15 +65,29 @@ class RegimeEngineV2:
         if fg is not None:
             fg_extreme = _sigmoid(self._k1 * (abs(float(fg) - 50.0) - _FG_EXTREME_DELTA))
         meta = snapshot.metadata or {}
-        news = meta.get("news_intelligence") or {}
-        urgency = news.get("urgency")
-        news_available = bool(news.get("news_available", bool(snapshot.news)))
+        news = meta.get("news_intelligence")
+        urgency = news.get("urgency") if news else None
+        # P1-B: fail-closed ONLY when the news pipeline is actually attached
+        # and reports no news (or the source explicitly failed/placeholder).
+        # Offline bars-only labeling (no news_intelligence attached) keeps the
+        # legacy market-structure semantics.
+        news_attached = news is not None
+        news_available = (
+            bool(news.get("news_available", False)) if news_attached else True
+        )
+        quality_blocks = (meta.get("data_quality") or {}).get("blocks", {})
+        news_block = quality_blocks.get("news") or {}
+        news_failed = str(news_block.get("status", "")).lower() in {
+            "fetch_failed",
+            "placeholder",
+            "stale",
+        }
         urgency_score = 0.0
         if urgency is not None:
             urgency_score = max(0.0, min(1.0, float(urgency)))
 
         event_risk = max(fg_extreme, urgency_score)
-        if not news_available:
+        if (news_attached and not news_available) or news_failed:
             # P1-B fail-closed: an unavailable news provider must never silently
             # clear event risk (which would allow a degraded-data OPEN).
             event_risk = max(event_risk, 0.6)

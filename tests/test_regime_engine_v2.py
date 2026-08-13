@@ -99,17 +99,29 @@ def test_high_news_urgency_is_event_risk():
 
 
 def test_calm_flat_is_ranging():
-    # P1-B: calm requires news to be AVAILABLE (low severity); missing news is
-    # fail-closed (see test_calm_no_news_fails_closed_event_risk).
-    a = RegimeEngineV2().assess(
-        _snap(_flat_bars(), fear_greed=50, news_available=True)
-    )
+    # Offline bars-only labeling (no news_intelligence attached) keeps the
+    # legacy market-structure semantics.
+    a = RegimeEngineV2().assess(_snap(_flat_bars(), fear_greed=50))
     assert a.dominant_regime == "ranging"
 
 
 def test_calm_no_news_fails_closed_event_risk():
     """P1-B: news provider unavailable must NOT silently clear event risk."""
-    a = RegimeEngineV2().assess(_snap(_flat_bars(), fear_greed=50))
+    from sigforge.layer1_data.models import MarketSnapshot, OHLCVBar
+
+    snap = MarketSnapshot(
+        symbol="BTC/USDT",
+        ohlcv=[OHLCVBar(**b) for b in _flat_bars()],
+        fear_greed_index=50,
+        metadata={
+            "news_intelligence": {
+                "news_available": False,
+                "urgency": 0.0,
+                "headline_count": 0,
+            }
+        },
+    )
+    a = RegimeEngineV2().assess(snap)
     assert a.dominant_regime == "event_risk"
 
 def test_forecast_settings_has_regime_v2_flags():
