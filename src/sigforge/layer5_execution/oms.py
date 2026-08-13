@@ -252,6 +252,7 @@ class OrderManagementSystem:
                 None,
                 client_order_id=client_order_id,
                 reduce_only=True,
+                position_side="LONG" if venue_before > 0 else "SHORT",
             )
         except IdempotencyCollisionError as exc:
             if self.oms_lifecycle_v0:
@@ -531,6 +532,7 @@ class OrderManagementSystem:
                 amount=amount,
                 price=price if intent.entry.type == "limit" else None,
                 client_order_id=client_order_id,
+                position_side="LONG" if side == "buy" else "SHORT",
             )
         except Exception as exc:  # noqa: BLE001
             if self.oms_lifecycle_v0:
@@ -689,6 +691,7 @@ class OrderManagementSystem:
                 amount=amount,
                 price=None,
                 client_order_id=client_order_id,
+                position_side="LONG" if entry_side == "buy" else "SHORT",
             )
         except Exception as exc:  # noqa: BLE001
             if self.oms_lifecycle_v0:
@@ -762,6 +765,7 @@ class OrderManagementSystem:
                 amount=amount,
                 price=None,
                 client_order_id=client_order_id,
+                position_side="LONG" if position.side == "long" else "SHORT",
             )
         except Exception as exc:  # noqa: BLE001
             if self.oms_lifecycle_v0:

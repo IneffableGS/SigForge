@@ -44,6 +44,9 @@ REQUIRED_SAFETY_FLAGS: tuple[tuple[str, str], ...] = (
     ("protector_stops_v0", "protective stop escalation"),
 )
 
+# Single-asset live MVP: exactly one symbol from this allowlist.
+ALLOWED_LIVE_SYMBOLS: frozenset[str] = frozenset({"BTC/USDT", "SOL/USDT"})
+
 
 @dataclass(frozen=True)
 class PreflightCheck:
@@ -213,7 +216,8 @@ def run_live_preflight(
     checks.append(
         _check(
             "symbols",
-            list(settings.symbols) == ["BTC/USDT"],
+            len(settings.symbols) == 1
+            and settings.symbols[0] in ALLOWED_LIVE_SYMBOLS,
             f"symbols={list(settings.symbols)!r}",
         )
     )

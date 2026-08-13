@@ -81,6 +81,19 @@ async def cmd_trade(args) -> int:
         except LiveStartupTruthError as exc:
             print(f"FAIL: live startup truth/risk hardening blocked: {exc}")
             return 1
+        from sigforge.application.trading_runtime import (
+            ensure_live_venue_readiness,
+        )
+
+        try:
+            readiness = await ensure_live_venue_readiness(app)
+            print(
+                f"OK: live venue readiness {readiness.get('rounds')}/3 "
+                f"rounds PASS"
+            )
+        except LiveStartupTruthError as exc:
+            print(f"FAIL: live venue readiness blocked: {exc}")
+            return 1
     service = TradeService(app)
     progress = _trade_progress(args)
     settings = app.settings

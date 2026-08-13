@@ -27,7 +27,7 @@ fallback_source_timeout_sec: 22
 live_capital_min_usdt: 100.0
 live_capital_max_usdt: 200.0
 symbols:
-- BTC/USDT
+- SOL/USDT
 news_feeds:
 - https://www.coindesk.com/arc/outboundfeeds/rss/
 - https://www.theblock.co/rss.xml

@@ -49,7 +49,7 @@ def test_small_live_profile_fields() -> None:
     assert settings.testnet is False
     assert settings.live_capital_min_usdt == 100.0
     assert settings.live_capital_max_usdt == 200.0
-    assert list(settings.symbols) == ["BTC/USDT"]
+    assert list(settings.symbols) == ["SOL/USDT"]
     assert settings.execution.backend == "native"
     assert settings.execution.auto_confirm_modes == []
     assert settings.alpha.ops_gate.force_open is False

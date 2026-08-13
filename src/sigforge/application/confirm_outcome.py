@@ -41,6 +41,12 @@ async def confirm_and_ensure_outcome(
 
     # WP-04: expired/rejected terminal — fail before OrderCommand / Outcome.
     intent = _resolve_pending_intent(pipeline, approval_id)
+    if intent is not None:
+        from sigforge.application.venue_gate import evaluate_intent_venue_gate
+
+        gate = await evaluate_intent_venue_gate(app, intent, dry_run=False)
+        if gate is not None:
+            return OrderResult(success=False, message=gate.message)
     order = pipeline.confirm_and_execute(approval_id, trace_id=trace_id)
 
     if not _pew_v1_on(getattr(app, "settings", None)):

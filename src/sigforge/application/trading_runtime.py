@@ -168,6 +168,46 @@ async def ensure_live_startup_truth_and_risk(sf: Any) -> None:
         )
 
 
+async def ensure_live_venue_readiness(sf: Any) -> dict:
+    """B3: layered MAINNET venue readiness before any live trading.
+
+    Requires three consecutive full rounds of public exchangeInfo + read-only
+    authenticated account + position-mode/position-risk probes. On success the
+    adapter's ``hedge_mode`` is set from the venue's dualSidePosition so
+    Hedge-mode order construction is correct. Fail-closed: raises
+    ``LiveStartupTruthError`` before any intent / approval / order.
+    """
+
+    if str(getattr(sf, "mode", "")).lower() != "live":
+        return {}
+    pipeline = getattr(sf, "pipeline", None)
+    exchange = getattr(pipeline, "exchange", None) if pipeline is not None else None
+    if exchange is None:
+        raise LiveStartupTruthError(
+            "MAINNET venue readiness: no execution exchange available"
+        )
+    symbols = list(getattr(getattr(sf, "settings", None), "symbols", []) or [])
+    if not symbols:
+        raise LiveStartupTruthError(
+            "MAINNET venue readiness: no configured symbols"
+        )
+
+    from sigforge.application.venue_readiness import run_venue_readiness
+
+    report = await asyncio.to_thread(
+        run_venue_readiness,
+        exchange,
+        symbols,
+        required_rounds=3,
+        budget=4,
+    )
+    if not report.ready:
+        raise LiveStartupTruthError(
+            f"MAINNET venue readiness failed: {report.detail}"
+        )
+    return report.to_dict()
+
+
 async def run_periodic_risk_halting(
     sf: Any,
     *,

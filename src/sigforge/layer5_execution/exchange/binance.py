@@ -74,6 +74,8 @@ def validate_idempotent_order_match(
     requested_side: str,
     requested_reduce_only: bool,
     existing: dict | None,
+    hedge_mode: bool = False,
+    requested_position_side: str | None = None,
 ) -> None:
     """Fail-closed check that an idempotency hit is the CURRENT execution.
 
@@ -95,12 +97,23 @@ def validate_idempotent_order_match(
         raise IdempotencyCollisionError(
             f"idempotency side mismatch: requested={requested_side} existing={ex_side}"
         )
-    ex_reduce = bool(existing.get("reduceOnly") or existing.get("reduce_only"))
-    if ex_reduce != bool(requested_reduce_only):
-        raise IdempotencyCollisionError(
-            f"idempotency reduceOnly mismatch: requested={requested_reduce_only} "
-            f"existing={ex_reduce}"
-        )
+    if hedge_mode:
+        # Binance Hedge (dual) mode rejects reduceOnly, so the idempotency
+        # identity is carried by positionSide instead.
+        ex_pos = str((existing.get("info") or {}).get("positionSide") or "").upper()
+        req_pos = str(requested_position_side or "").upper()
+        if not ex_pos or not req_pos or ex_pos != req_pos:
+            raise IdempotencyCollisionError(
+                f"idempotency positionSide mismatch: requested={req_pos} "
+                f"existing={ex_pos}"
+            )
+    else:
+        ex_reduce = bool(existing.get("reduceOnly") or existing.get("reduce_only"))
+        if ex_reduce != bool(requested_reduce_only):
+            raise IdempotencyCollisionError(
+                f"idempotency reduceOnly mismatch: requested={requested_reduce_only} "
+                f"existing={ex_reduce}"
+            )
     ts = existing.get("timestamp")
     if ts is None:
         raise IdempotencyCollisionError(
@@ -138,6 +151,8 @@ class BinanceExchange:
         self._exchange_id = exchange_id
         self.adapter_idempotency_v0 = bool(adapter_idempotency_v0)
         self._environment = environment
+        self.hedge_mode = False
+        self._market_cache: dict[str, dict] = {}
         self._exchange = client if client is not None else self._build(api_key, api_secret, testnet)
 
     def _build(self, api_key: str, api_secret: str, testnet: bool):
@@ -155,6 +170,60 @@ class BinanceExchange:
     @property
     def raw(self) -> Any:
         return self._exchange
+
+    def set_hedge_mode(self, enabled: bool) -> None:
+        """Declare the venue position mode (Hedge dualSidePosition=true)."""
+        self.hedge_mode = bool(enabled)
+
+    def fetch_position_mode(self) -> bool:
+        """Read-only position-mode probe (GET /fapi/v1/positionSide/dual)."""
+        method = getattr(
+            self._exchange,
+            "fapiprivate_get_positionside_dual",
+            None,
+        ) or getattr(self._exchange, "fapiPrivateGetPositionSideDual")
+        resp = method()
+        return bool(resp.get("dualSidePosition"))
+
+    def market_filters(self, symbol: str) -> dict[str, Any]:
+        """Runtime LOT_SIZE / MARKET_LOT_SIZE / MIN_NOTIONAL for a symbol."""
+        if symbol not in self._market_cache:
+            market = self._market(symbol)
+            info = market.get("info") or {}
+            filters = {f.get("filterType"): f for f in (info.get("filters") or [])}
+            lot = filters.get("MARKET_LOT_SIZE") or filters.get("LOT_SIZE") or {}
+            mn = filters.get("MIN_NOTIONAL") or {}
+            self._market_cache[symbol] = {
+                "min_qty": lot.get("minQty"),
+                "step_size": lot.get("stepSize"),
+                "min_notional": mn.get("notional"),
+                "market_symbol": market.get("symbol"),
+            }
+        return dict(self._market_cache[symbol])
+
+    def _market(self, symbol: str) -> dict:
+        try:
+            return self._exchange.market(symbol)
+        except Exception:
+            return self._exchange.market(f"{symbol}:USDT")
+
+    def _hedge_position_side(
+        self,
+        side: str,
+        *,
+        reduce_only: bool = False,
+        position_side: str | None = None,
+    ) -> str | None:
+        """Resolve Hedge-mode positionSide (None in one-way mode)."""
+        if not self.hedge_mode:
+            return None
+        if position_side:
+            return str(position_side).upper()
+        side_l = str(side).lower()
+        if reduce_only:
+            # Reduce orders close the opposite position side.
+            return "SHORT" if side_l == "buy" else "LONG"
+        return "LONG" if side_l == "buy" else "SHORT"
 
     def fetch_balance_usdt(self) -> Decimal:
         balance = self._exchange.fetch_balance()
@@ -272,8 +341,12 @@ class BinanceExchange:
         client_order_id: str | None = None,
         *,
         reduce_only: bool = False,
+        position_side: str | None = None,
     ) -> dict:
         cid = client_order_id
+        pos_side = self._hedge_position_side(
+            side, reduce_only=reduce_only, position_side=position_side
+        )
         if cid and self.adapter_idempotency_v0:
             cid = stable_client_order_id(cid)
             existing = self.query_order(symbol, client_order_id=cid)
@@ -283,13 +356,20 @@ class BinanceExchange:
                     requested_side=side,
                     requested_reduce_only=reduce_only,
                     existing=existing,
+                    hedge_mode=self.hedge_mode,
+                    requested_position_side=pos_side,
                 )
                 return existing
 
         params: dict = {}
         if cid:
             params["newClientOrderId"] = cid
-        if reduce_only:
+        if self.hedge_mode:
+            # Binance Hedge (dual) mode rejects reduceOnly; positionSide is the
+            # mandatory side selector instead.
+            if pos_side:
+                params["positionSide"] = pos_side
+        elif reduce_only:
             params["reduceOnly"] = True
         if order_type == "market":
             return self._exchange.create_order(symbol, "market", side, float(amount), None, params)
@@ -307,6 +387,9 @@ class BinanceExchange:
     ) -> dict:
         limit_price = limit_price or stop_price
         params = {"stopPrice": float(stop_price)}
+        pos_side = self._hedge_position_side(side, reduce_only=True)
+        if pos_side:
+            params["positionSide"] = pos_side
         return self._exchange.create_order(
             symbol, "STOP_LOSS_LIMIT", side, float(amount), float(limit_price), params
         )
@@ -321,6 +404,9 @@ class BinanceExchange:
     ) -> dict:
         limit_price = limit_price or stop_price
         params = {"stopPrice": float(stop_price)}
+        pos_side = self._hedge_position_side(side, reduce_only=True)
+        if pos_side:
+            params["positionSide"] = pos_side
         return self._exchange.create_order(
             symbol, "TAKE_PROFIT_LIMIT", side, float(amount), float(limit_price), params
         )

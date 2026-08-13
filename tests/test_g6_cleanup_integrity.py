@@ -62,6 +62,7 @@ class NoReduceExchange(FakeExchange):
         client_order_id=None,
         *,
         reduce_only=False,
+        position_side=None,
     ):
         cid = client_order_id
         if cid and self.adapter_idempotency_v0:

@@ -137,6 +137,7 @@ class FakeExchange:
         client_order_id: str | None = None,
         *,
         reduce_only: bool = False,
+        position_side: str | None = None,
     ) -> dict:
         if self.fail_entry:
             raise RuntimeError("entry order failed")
@@ -155,6 +156,8 @@ class FakeExchange:
 
         fill_price = price if price is not None else self.fetch_ticker_price(symbol)
         order = self._new_order(symbol, side, amount, "closed", fill_price)
+        if position_side:
+            order.setdefault("info", {})["positionSide"] = position_side
         if cid:
             order["clientOrderId"] = cid
             self._by_client_id[cid] = order["id"]

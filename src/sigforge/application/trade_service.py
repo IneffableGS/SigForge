@@ -296,6 +296,15 @@ class TradeService:
             message = " | ".join(parts)
             return _as_trade_result(result, message=message)
 
+        if intent is not None:
+            from sigforge.application.venue_gate import evaluate_intent_venue_gate
+
+            gate = await evaluate_intent_venue_gate(
+                self._app, intent, dry_run=dry_run
+            )
+            if gate is not None:
+                return _as_trade_result(result, message=gate.message)
+
         if dry_run:
             context = self._app.pipeline._context(intent)
             pre = self._app.pipeline.risk_engine.pre_check(intent, context)

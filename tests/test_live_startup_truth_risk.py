@@ -285,6 +285,10 @@ async def test_cmd_trade_live_ensure_before_trade(monkeypatch) -> None:
     async def _ok_ensure(_sf) -> None:
         calls.append("ensure")
 
+    async def _ok_readiness(_sf) -> dict:
+        calls.append("readiness")
+        return {"rounds": 3}
+
     class _StubTradeService:
         def __init__(self, app) -> None:
             self.app = app
@@ -313,13 +317,17 @@ async def test_cmd_trade_live_ensure_before_trade(monkeypatch) -> None:
         _ok_ensure,
     )
     monkeypatch.setattr(
+        "sigforge.application.trading_runtime.ensure_live_venue_readiness",
+        _ok_readiness,
+    )
+    monkeypatch.setattr(
         "sigforge.cli.trade.print_trade_result",
         lambda *a, **k: None,
     )
 
     rc = await trade_mod.cmd_trade(_trade_args())
     assert rc == 0
-    assert calls == ["ensure", "trade"]
+    assert calls == ["ensure", "readiness", "trade"]
 
 
 @pytest.mark.asyncio

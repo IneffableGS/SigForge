@@ -235,6 +235,33 @@ def test_soak_config_fails_live_preflight() -> None:
     assert by_name["data_dir_isolated"].ok is False
 
 
+def test_preflight_allows_sol_single_symbol(tmp_path) -> None:
+    cfg = _tmp_small_live(tmp_path, **{"symbols": ["SOL/USDT"]})
+    result = _run(
+        cfg,
+        tmp_path / "data",
+        probe_exchange=_FakeExchange(balance=Decimal("150.0")),
+    )
+    assert result.passed is True, [
+        (c.name, c.detail) for c in result.checks if not c.ok
+    ]
+    assert _by_name(result)["symbols"].ok is True
+
+
+def test_preflight_rejects_eth_single_symbol(tmp_path) -> None:
+    cfg = _tmp_small_live(tmp_path, **{"symbols": ["ETH/USDT"]})
+    result = _run(cfg, tmp_path / "data")
+    assert result.passed is False
+    assert _by_name(result)["symbols"].ok is False
+
+
+def test_preflight_rejects_multi_symbol(tmp_path) -> None:
+    cfg = _tmp_small_live(tmp_path, **{"symbols": ["BTC/USDT", "SOL/USDT"]})
+    result = _run(cfg, tmp_path / "data")
+    assert result.passed is False
+    assert _by_name(result)["symbols"].ok is False
+
+
 def test_isolation_config_gate_rejects_cwd_relative_providers(tmp_path) -> None:
     """An isolated data_dir must not pair with CWD-relative providers that
     would write outside data_dir (approved design §4/§5)."""
