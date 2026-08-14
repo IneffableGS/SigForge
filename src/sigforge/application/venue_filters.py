@@ -83,6 +83,31 @@ def compute_min_executable_notional(
     return max(qty * price, filters.min_notional)
 
 
+def compute_venue_min_size_pct(
+    filters: VenueOrderFilters,
+    price: Decimal,
+    equity: Decimal,
+) -> Decimal:
+    """Step-aware venue minimum order size as a fraction of equity.
+
+    The floor is ``ceil(minExec / (step * price)) * step * price / equity`` so
+    that after ``amount_to_precision`` (which rounds down to the venue step)
+    the executable notional is still >= the venue minimum. Pure math: the PM
+    consumes this value and never couples to the exchange.
+    """
+
+    if equity <= 0:
+        raise ValueError("equity must be positive")
+    min_exec = compute_min_executable_notional(filters, price)
+    step = filters.step_size
+    if step <= 0:
+        raise VenueFiltersUnavailableError("venue step_size must be positive")
+    qty = (min_exec / (step * price)).to_integral_value(
+        rounding=ROUND_CEILING
+    ) * step
+    return qty * price / equity
+
+
 class VenueOrderValidator:
     """Reject-only validator using the exact amount OMS would submit."""
 

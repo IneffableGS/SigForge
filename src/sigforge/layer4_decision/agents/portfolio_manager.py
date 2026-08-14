@@ -113,6 +113,7 @@ class PortfolioManagerAgent:
         dual_brain: dict | None = None,
         memory_context: str = "",
         calibration_scale: float = 1.0,
+        venue_min_size_pct: float | None = None,
     ) -> TradeDecision | None:
         chain = list(reasoning_chain or [])
         sl_pct, tp_pct = self._dynamic_stops(snapshot)
@@ -241,6 +242,46 @@ class PortfolioManagerAgent:
             1.0,
         )
         size = min(self._max_position_pct, 0.03 + confidence * 0.02) * self._offline_size_multiplier()
+
+        # Venue-minimum-aware floor (live-only injection; open actions only).
+        # The floor is the smallest legal venue order (step-aware); it never
+        # expands the PM cap -- when it would exceed the cap the PM fails
+        # closed with HOLD instead of opening a larger position.
+        if venue_min_size_pct is not None and action in ("open_long", "open_short"):
+            floor = float(venue_min_size_pct)
+            if floor > self._max_position_pct:
+                reason = (
+                    f"venue_min_exceeds_pm_cap: floor={floor:.4f} "
+                    f"> cap={self._max_position_pct:.4f}"
+                )
+                chain.append(
+                    ReasoningStep(
+                        agent_id=self.agent_id,
+                        step="venue_min_floor",
+                        summary=reason,
+                        confidence=confidence,
+                    )
+                )
+                return TradeDecision(
+                    symbol=symbol,
+                    action="hold",
+                    confidence=confidence,
+                    position_size=0.0,
+                    stop_loss_pct=sl_pct,
+                    take_profit_pct=tp_pct,
+                    rationale=reason,
+                    reasoning_chain=chain,
+                )
+            if floor > size:
+                size = floor
+                chain.append(
+                    ReasoningStep(
+                        agent_id=self.agent_id,
+                        step="venue_min_floor",
+                        summary=f"venue_min_floor applied: size={size:.4f}",
+                        confidence=confidence,
+                    )
+                )
 
         chain.append(
             ReasoningStep(

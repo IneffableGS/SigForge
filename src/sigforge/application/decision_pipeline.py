@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from decimal import Decimal
 from typing import Any
 
 from sigforge.application.profile_router import (
@@ -13,6 +14,47 @@ from sigforge.application.timeframe import resolve_horizon, validate_timeframe
 from sigforge.core.observability.trace import new_trace_id
 from sigforge.layer1_data.models import MarketSnapshot, SnapshotQuery
 from sigforge.layer1_data.snapshot_guard import resolve_min_ohlcv_bars
+
+
+def resolve_venue_min_size_pct(
+    app: Any,
+    symbol: str,
+    price: Decimal,
+) -> float | None:
+    """Live-only, step-aware venue minimum size (fraction of equity).
+
+    The venue minimum is resolved from the execution adapter's runtime
+    filters + the trusted live equity. Non-live modes and any resolution
+    failure return ``None`` (no floor); the B1 venue gate remains the
+    independent fail-closed backstop for under-minimum orders.
+    """
+
+    if str(getattr(app, "mode", "")).lower() != "live":
+        return None
+    pipeline = getattr(app, "pipeline", None)
+    exchange = getattr(pipeline, "exchange", None)
+    repository = getattr(pipeline, "repository", None)
+    if exchange is None or repository is None or not hasattr(exchange, "market_filters"):
+        return None
+    try:
+        state = repository.load_risk_state()
+        raw_equity = (state or {}).get("equity_usdt")
+        if raw_equity is None:
+            return None
+        equity = Decimal(str(raw_equity))
+        if equity <= 0:
+            return None
+        from sigforge.application.venue_filters import (
+            compute_venue_min_size_pct,
+            parse_market_filters,
+        )
+
+        filters = parse_market_filters(exchange.market_filters(symbol))
+        return float(
+            compute_venue_min_size_pct(filters, Decimal(str(price)), equity)
+        )
+    except Exception:  # noqa: BLE001 - B1 remains the fail-closed backstop
+        return None
 
 
 @dataclass
@@ -403,6 +445,14 @@ async def run_council(
             progress(msg)
 
     _step("L4 合议决策 …")
+    price = None
+    if snapshot is not None and snapshot.ohlcv:
+        price = Decimal(str(snapshot.ohlcv[-1].close))
+    venue_min_size_pct = (
+        resolve_venue_min_size_pct(app, symbol, price)
+        if price is not None
+        else None
+    )
     debate_llm = runtime.debate_llm if runtime is not None else None
     state, intent = await app.decision.analyze(
         symbol,
@@ -418,6 +468,7 @@ async def run_council(
         debate_llm_enabled=debate_llm,
         alpha_signals=alpha_signals,
         alpha_resolver=alpha_resolver,
+        venue_min_size_pct=venue_min_size_pct,
     )
     decision = state.get("decision")
     if decision and getattr(decision, "confidence", None) is not None:

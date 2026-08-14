@@ -249,6 +249,7 @@ class DecisionOrchestrator:
         debate_llm_enabled: bool | None = None,
         alpha_signals: list | None = None,
         alpha_resolver: Any | None = None,
+        venue_min_size_pct: float | None = None,
     ) -> tuple[DecisionState, TradeIntent | None]:
         if not self._runtime_enabled():
             return await self._analyze_impl(
@@ -265,6 +266,7 @@ class DecisionOrchestrator:
                 debate_llm_enabled=debate_llm_enabled,
                 alpha_signals=alpha_signals,
                 alpha_resolver=alpha_resolver,
+                venue_min_size_pct=venue_min_size_pct,
             )
 
         from sigforge.layer4_decision.runtime.agent_sm import SessionStatus
@@ -286,6 +288,7 @@ class DecisionOrchestrator:
                 debate_llm_enabled=debate_llm_enabled,
                 alpha_signals=alpha_signals,
                 alpha_resolver=alpha_resolver,
+                venue_min_size_pct=venue_min_size_pct,
             )
 
         result = await self._get_runtime().run_session(
@@ -319,6 +322,7 @@ class DecisionOrchestrator:
         debate_llm_enabled: bool | None = None,
         alpha_signals: list | None = None,
         alpha_resolver: Any | None = None,
+        venue_min_size_pct: float | None = None,
     ) -> tuple[DecisionState, TradeIntent | None]:
         """Legacy L4 pipeline implementation (input source for Runtime; C-M5-20)."""
         from sigforge.core.observability.analysis_trace.context import get_recorder
@@ -599,6 +603,7 @@ class DecisionOrchestrator:
                     dual_brain=dual_brain,
                     memory_context=memory_context,
                     calibration_scale=cal_scale,
+                    venue_min_size_pct=venue_min_size_pct,
                 )
                 if pm_id and decision is not None:
                     rec.put_json_artifact(
