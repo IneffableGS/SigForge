@@ -21,7 +21,13 @@ class RegimeRouter:
         if mapping is None:
             center = ConfigCenter(config_dir)
             mapping = center.load("sigforge_regime_models")
-        self._mapping = {k: list(v) for k, v in mapping.items()}
+        # Node 2: state-only regime space; event_risk keys are ignored even if
+        # present in a (Frozen) config file, so the live profile is unaffected.
+        self._mapping = {
+            k: list(v)
+            for k, v in mapping.items()
+            if k != "event_risk"
+        }
         self._use_probabilities = use_probabilities
 
     def models_for(
@@ -83,11 +89,13 @@ class RegimeRouter:
         available: list[str] | None = None
     ) -> tuple[dict[str, float], list[str]]:
         '''Probability-based route method - returns regime distribution and scored model list.'''
-        assessment = RegimeEngineV2().assess(snapshot)
+        from sigforge.layer2_forecast.regime_engine_v3 import RegimeEngineV3
+
+        assessment = RegimeEngineV3().assess(snapshot)
         model_scores = {}
         
         # Calculate weighted model scores
-        for regime, prob in assessment.regime_probability.items():
+        for regime, prob in assessment.classes.items():
             candidates = self._mapping.get(regime) or self._mapping.get("default", [])
             for model in candidates:
                 if model not in model_scores:
@@ -101,4 +109,4 @@ class RegimeRouter:
         # Sort models by score
         selected_models = sorted(model_scores, key=lambda x: model_scores[x], reverse=True)
         
-        return assessment.regime_probability, selected_models
+        return assessment.classes, selected_models

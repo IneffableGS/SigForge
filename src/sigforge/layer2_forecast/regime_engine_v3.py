@@ -37,6 +37,20 @@ class RegimeAssessmentV3:
     dominant: str = "ranging"
     sources: tuple[str, ...] = ("ohlcv", "funding", "open_interest")
 
+    # Legacy-compatible aliases so callers of RegimeEngineV2-shaped
+    # assessments (dominant_regime / regime_probability) keep working.
+    @property
+    def dominant_regime(self) -> str:
+        return self.dominant
+
+    @property
+    def regime_probability(self) -> dict[str, float]:
+        return dict(self.classes)
+
+    @property
+    def confidence(self) -> float:
+        return max(self.classes.values()) if self.classes else 0.0
+
     def to_dict(self) -> dict[str, Any]:
         return {
             "symbol": self.symbol,

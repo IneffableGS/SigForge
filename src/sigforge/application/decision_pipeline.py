@@ -204,13 +204,13 @@ def maybe_stash_regime_v2(
     k2: float = 200.0,
     k3: float = 350.0,
 ) -> None:
-    """Stash a soft regime distribution onto snapshot.metadata when enabled."""
+    """Stash a state-only soft regime distribution (Node 2: news/FGI-free)."""
     if not enabled:
         return
-    from sigforge.layer2_forecast.regime_engine_v2 import RegimeEngineV2
+    from sigforge.layer2_forecast.regime_engine_v3 import RegimeEngineV3
 
-    assessment = RegimeEngineV2(k1=k1, k2=k2, k3=k3).assess(snapshot)
-    snapshot.metadata["regime_v2"] = assessment.regime_probability
+    assessment = RegimeEngineV3(k2=k2, k3=k3).assess(snapshot)
+    snapshot.metadata["regime_v2"] = assessment.classes
 
 
 def stash_phase0_contracts(snapshot: MarketSnapshot) -> None:

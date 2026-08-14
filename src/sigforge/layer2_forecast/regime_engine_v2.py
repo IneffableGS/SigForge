@@ -116,19 +116,25 @@ class RegimeEngineV2:
 
 
 def detect_regime(snapshot: MarketSnapshot) -> str:
-    """Regime label (delegates to RegimeEngineV2)."""
-    return RegimeEngineV2().assess(snapshot).dominant_regime
+    """Regime label -- state-only (news/FGI-free) since Node 2."""
+    from sigforge.layer2_forecast.regime_engine_v3 import RegimeEngineV3
+
+    return RegimeEngineV3().assess(snapshot).dominant
 
 
 def detect_regime_with_probability(snapshot: MarketSnapshot) -> RegimeAssessment:
-    """Full RegimeAssessment incl. probability distribution (delegates to RegimeEngineV2)."""
-    return RegimeEngineV2().assess(snapshot)
+    """State-only RegimeAssessment with probability distribution."""
+    from sigforge.layer2_forecast.regime_engine_v3 import RegimeEngineV3
+
+    return RegimeEngineV3().assess(snapshot)
 
 
 def detect_training_regime(bars: list[OHLCVBar]) -> str:
-    """Lightweight OHLCV-only regime tag for training evaluation (delegates to RegimeEngineV2)."""
+    """State-only regime tag for training evaluation (news/FGI-free)."""
+    from sigforge.layer2_forecast.regime_engine_v3 import RegimeEngineV3
+
     if not bars:
         snapshot = MarketSnapshot(symbol="SYNTHETIC", ohlcv=[])
     else:
         snapshot = MarketSnapshot(symbol="SYNTHETIC", ohlcv=bars)
-    return RegimeEngineV2().assess(snapshot).dominant_regime
+    return RegimeEngineV3().assess(snapshot).dominant

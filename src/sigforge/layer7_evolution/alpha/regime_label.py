@@ -30,8 +30,8 @@ CREATE TABLE IF NOT EXISTS regime_label (
 CREATE INDEX IF NOT EXISTS idx_regime_label_label ON regime_label(label, ts);
 """
 
-DEFAULT_LABEL_VERSION = "pit_v1"
-DEFAULT_LABEL_SOURCE = "regime_engine_v2"
+DEFAULT_LABEL_VERSION = "pit_v2"
+DEFAULT_LABEL_SOURCE = "regime_engine_v3"
 
 
 class RegimeLabelStore:
@@ -135,21 +135,16 @@ def label_regime_from_bars(
     symbol: str = "SYNTHETIC",
     fear_greed_index: int | None = None,
 ) -> str:
-    """Pure point-in-time regime label from an OHLCV window (HR-3).
-
-    Caller guarantees the window ends at the label ts (data[:ts]). fg is
-    optional (ADR-0510 AD-3); when absent the engine degrades event_risk to 0
-    (never a fabricated value - D7).
-    """
+    """Pure point-in-time state-only regime label from an OHLCV window (HR-3)."""
     from sigforge.layer1_data.models import MarketSnapshot
-    from sigforge.layer2_forecast.regime_engine_v2 import RegimeEngineV2
+    from sigforge.layer2_forecast.regime_engine_v3 import RegimeEngineV3
 
     snapshot = MarketSnapshot(
         symbol=symbol,
         ohlcv=list(ohlcv_bars),
         fear_greed_index=fear_greed_index,
     )
-    return RegimeEngineV2().assess(snapshot).dominant_regime
+    return RegimeEngineV3().assess(snapshot).dominant
 
 
 def annotate_regime_labels(
