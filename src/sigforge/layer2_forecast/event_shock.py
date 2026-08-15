@@ -77,6 +77,14 @@ class EventShockVerdict:
     source_available: bool = True
     requires_news: bool = True
     reason: str = ""
+    formula_version: str = "event_shock_v1.0"
+    reference_price: float | None = None
+    volatility: float | None = None
+    impact_proxy: float | None = None
+    decay_half_life_h: float | None = None
+    decay_factor: float = 1.0
+    novelty_factor: float = 1.0
+    age_hours: float | None = None
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -99,31 +107,47 @@ class EventShockVerdict:
             "source_available": self.source_available,
             "requires_news": self.requires_news,
             "reason": self.reason,
+            "formula_version": self.formula_version,
+            "reference_price": self.reference_price,
+            "volatility": self.volatility,
+            "impact_proxy": self.impact_proxy,
+            "decay_half_life_h": self.decay_half_life_h,
+            "decay_factor": self.decay_factor,
+            "novelty_factor": self.novelty_factor,
+            "age_hours": self.age_hours,
         }
 
 
-def _vol_ratio(snapshot: MarketSnapshot) -> float:
-    """Phase-0 impact proxy: severity x max(1, vol/vol_threshold)."""
+def _impact_inputs(snapshot: MarketSnapshot) -> tuple[float, float, float]:
+    """(volatility, reference_price, impact_proxy) -- Phase-0 impact proxy."""
     if not snapshot.ohlcv:
-        return 1.0
+        return 0.0, 0.0, 1.0
     ind = compute_indicators(ohlcv_bars_to_dicts(snapshot.ohlcv))
     vol = float(ind.get("volatility") or 0.0)
-    return max(1.0, vol / _VOL_THRESHOLD) if _VOL_THRESHOLD > 0 else 1.0
+    price = float(snapshot.ohlcv[-1].close)
+    proxy = max(1.0, vol / _VOL_THRESHOLD) if _VOL_THRESHOLD > 0 else 1.0
+    return vol, price, proxy
 
 
-def _decay_factor(snapshot: MarketSnapshot, coverage: str, cfg: EventShockConfig) -> float:
+def _decay_inputs(
+    snapshot: MarketSnapshot,
+    coverage: str,
+    cfg: EventShockConfig,
+) -> tuple[float, float, float | None]:
+    """(decay_factor, half_life_h, age_hours)."""
     items = snapshot.news or []
     ts_list = [it.published_at for it in items if it.published_at is not None]
-    if not ts_list:
-        return 1.0
-    newest = max(ts_list)
-    dt_h = max(0.0, (datetime.now(timezone.utc) - newest).total_seconds() / 3600.0)
     half_life = (
         cfg.decay_half_life_per_asset_h
         if coverage == "per_asset"
         else cfg.decay_half_life_global_macro_h
     )
-    return math.exp(-dt_h / half_life) if half_life > 0 else 1.0
+    if not ts_list:
+        return 1.0, half_life, None
+    newest = max(ts_list)
+    dt_h = max(0.0, (datetime.now(timezone.utc) - newest).total_seconds() / 3600.0)
+    decay = math.exp(-dt_h / half_life) if half_life > 0 else 1.0
+    return decay, half_life, dt_h
 
 
 def evaluate_event_shock(
@@ -148,13 +172,17 @@ def evaluate_event_shock(
     )[:5]
     coverage = "global_macro"
     severity = max(0.0, min(1.0, urgency))
-    impact = severity * _vol_ratio(snapshot)
+    volatility, ref_price, impact_proxy = _impact_inputs(snapshot)
+    impact = severity * impact_proxy
+    decay, half_life_h, age_hours = _decay_inputs(snapshot, coverage, cfg)
+    novelty_factor = 1.0  # scheduled-event novelty tagging is a later calibration
 
     def _base(
         *,
         tier: str,
         direction: str,
         reason: str,
+        s_eff: float,
         size_mult: float = 1.0,
         conf_cap: float | None = None,
         block_all: bool = False,
@@ -169,17 +197,25 @@ def evaluate_event_shock(
             block_all_opens=block_all,
             size_mult=size_mult,
             confidence_cap=conf_cap,
-            effective_severity=severity,
+            effective_severity=s_eff,
             severity=severity,
             confidence=_confidence(engine, cfg),
             direction=direction,
-            novelty=1.0,
+            novelty=novelty_factor,
             market_impact=impact,
             coverage_scope=coverage,
             evidence=evidence,
             source_available=source_ok,
             requires_news=True,
             reason=reason,
+            formula_version="event_shock_v1.0",
+            reference_price=ref_price,
+            volatility=volatility,
+            impact_proxy=impact_proxy,
+            decay_half_life_h=half_life_h,
+            decay_factor=decay,
+            novelty_factor=novelty_factor,
+            age_hours=age_hours,
         )
 
     if not source_available:
@@ -188,6 +224,7 @@ def evaluate_event_shock(
                 tier="major",
                 direction="unknown",
                 reason="missing_evidence",
+                s_eff=severity,
                 conf_cap=cfg.conf_cap_major,
                 block_all=True,
                 source_ok=False,
@@ -196,21 +233,22 @@ def evaluate_event_shock(
             tier="none",
             direction="unknown",
             reason="news_unavailable_degraded",
+            s_eff=severity,
             source_ok=False,
         )
 
     direction = "long" if news_signal >= 0.1 else ("short" if news_signal <= -0.1 else "unknown")
     confidence = _confidence(engine, cfg)
-    decay = _decay_factor(snapshot, coverage, cfg)
-    s_eff = severity * decay  # novelty factor default 1.0 (scheduled tagging deferred)
+    s_eff = severity * decay * novelty_factor
 
     if s_eff < cfg.severity_medium or confidence < cfg.confidence_medium or impact < cfg.impact_medium:
-        return _base(tier="none", direction=direction, reason="ordinary_news")
+        return _base(tier="none", direction=direction, reason="ordinary_news", s_eff=s_eff)
     if s_eff < cfg.severity_major or confidence < cfg.confidence_major or impact < cfg.impact_major:
         return _base(
             tier="medium",
             direction=direction,
             reason="medium_event",
+            s_eff=s_eff,
             size_mult=cfg.size_mult_medium,
             conf_cap=cfg.conf_cap_medium,
         )
@@ -220,6 +258,7 @@ def evaluate_event_shock(
             tier="major",
             direction=direction,
             reason="major_unknown_direction",
+            s_eff=s_eff,
             conf_cap=cfg.conf_cap_major,
             block_all=True,
         )
@@ -228,6 +267,7 @@ def evaluate_event_shock(
         tier="major",
         direction=direction,
         reason=f"major_directional_{direction}",
+        s_eff=s_eff,
         size_mult=cfg.size_mult_major_same_side,
         blocked=blocked,
     )
