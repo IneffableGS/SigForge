@@ -82,6 +82,8 @@ def to_prediction(
     *,
     regime: str | None = None,
     regime_probability: dict[str, float] | None = None,
+    sentiment: dict | None = None,
+    event_shock: dict | None = None,
 ) -> Prediction:
     """Map a layer-two forecast into the prediction contract."""
     confidence = forecast.confidence
@@ -113,6 +115,11 @@ def to_prediction(
         regime_prob, regime_flag = _regime_probability(regime)
     if regime_flag:
         _append_degrade_reason(extensions, regime_flag)
+
+    if sentiment is not None:
+        extensions["sentiment_assessment"] = sentiment
+    if event_shock is not None:
+        extensions["event_shock"] = event_shock
 
     return Prediction(
         prediction_id=str(uuid4()),

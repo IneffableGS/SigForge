@@ -1387,7 +1387,7 @@ def register_parsers(sub: argparse._SubParsersAction) -> None:
     draft.add_argument("symbol", nargs="?", default="BTC/USDT")
     draft.add_argument("--source", default="", help="V1 source (factor_id or signal spec)")
     draft.add_argument("--direction", choices=["long", "short", "neutral"], default="")
-    draft.add_argument("--regime", choices=["trending", "ranging", "high_volatility", "event_risk", "all"], default="")
+    draft.add_argument("--regime", choices=["trending", "ranging", "high_volatility", "all"], default="")
     draft.add_argument("--ic-range", dest="ic_range", type=_parse_ic_range, metavar="LO,HI")
     draft.add_argument("--invalidation", default="")
     draft.add_argument("--name", default="")
@@ -1662,7 +1662,7 @@ def register_parsers(sub: argparse._SubParsersAction) -> None:
     )
     claim_assess.add_argument(
         "--regime", default="all",
-        choices=["trending", "ranging", "high_volatility", "event_risk", "all"],
+        choices=["trending", "ranging", "high_volatility", "all"],
     )
     claim_assess.add_argument("--data-dir", dest="data_dir", default=None)
     claim_assess.add_argument("--eval-db", dest="eval_db", default=None)

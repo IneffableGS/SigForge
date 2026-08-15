@@ -81,6 +81,8 @@ def _record_analysis_decisions(
     intent: TradeIntent | None,
     regime: str = "",
     regime_probability: dict[str, float] | None = None,
+    sentiment: dict | None = None,
+    event_shock: dict | None = None,
 ) -> TradeIntent | None:
     if ledger is None:
         return intent
@@ -88,7 +90,13 @@ def _record_analysis_decisions(
     prediction = None
     try:
         prediction = (
-            to_prediction(forecast, regime=regime, regime_probability=regime_probability)
+            to_prediction(
+                forecast,
+                regime=regime,
+                regime_probability=regime_probability,
+                sentiment=sentiment,
+                event_shock=event_shock,
+            )
             if forecast is not None
             else None
         )
@@ -122,6 +130,31 @@ def _record_analysis_decisions(
         except Exception:
             logger.exception("decision ledger intent projection failed trace=%s", correlation_id)
     return intent
+
+
+def _record_event_shock_ledger(app, result) -> None:
+    """Persist the EventShockVerdict per decision trace (Node 4)."""
+    if result.snapshot is None or not isinstance(result.snapshot.metadata, dict):
+        return
+    verdict = result.snapshot.metadata.get("event_shock")
+    if verdict is None:
+        return
+    try:
+        from datetime import datetime, timezone
+        from pathlib import Path
+
+        from sigforge.persistence.event_shock_ledger import EventShockLedger
+
+        EventShockLedger(
+            Path(getattr(app, "data_dir", "data")) / "event_shock_ledger.db"
+        ).record(
+            trace_id=result.trace_id,
+            symbol=result.symbol,
+            verdict=verdict,
+            ts=datetime.now(timezone.utc).isoformat(),
+        )
+    except Exception:  # noqa: BLE001 - ledger must never break trading
+        logger.exception("event_shock ledger write failed trace=%s", result.trace_id)
 
 
 def _record_order_decisions(
@@ -262,8 +295,19 @@ class TradeService:
                 if result.snapshot is not None and isinstance(result.snapshot.metadata, dict)
                 else None
             ),
+            sentiment=(
+                result.snapshot.metadata.get("sentiment_assessment")
+                if result.snapshot is not None and isinstance(result.snapshot.metadata, dict)
+                else None
+            ),
+            event_shock=(
+                result.snapshot.metadata.get("event_shock")
+                if result.snapshot is not None and isinstance(result.snapshot.metadata, dict)
+                else None
+            ),
         )
         result.intent = intent
+        _record_event_shock_ledger(self._app, result)
         proposal = None
         order = None
         message = ""

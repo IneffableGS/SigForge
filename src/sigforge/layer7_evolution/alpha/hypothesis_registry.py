@@ -25,7 +25,7 @@ from sigforge.layer7_evolution.alpha.lifecycle import (
 )
 
 
-RegimeLabel = Literal["trending", "ranging", "high_volatility", "event_risk", "all"]
+RegimeLabel = Literal["trending", "ranging", "high_volatility", "all"]
 HypothesisStatus = Literal["backlog", "validating", "passed", "shadow", "small_capital", "production", "killed"]
 
 
@@ -100,10 +100,13 @@ _BUILTIN_HYPOTHESES: list[AlphaHypothesis] = [
         name="Event Risk Sentiment Reversal",
         source="news_sentiment",
         expected_direction="short",
-        effective_regime="event_risk",
+        effective_regime="all",
         falsifiable_ic_range=(-0.02, 0.02),
-        invalidation_condition="IC positive (wrong direction) in event_risk for 100+ samples",
-        description="Extreme news sentiment events trigger short-term price reversal.",
+        invalidation_condition="IC positive (wrong direction) under event/sentiment domain for 100+ samples",
+        description=(
+            "Event-domain hypothesis (migrated from regime=event_risk): extreme "
+            "news sentiment events trigger short-term price reversal."
+        ),
     ),
 ]
 

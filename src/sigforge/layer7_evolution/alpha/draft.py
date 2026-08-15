@@ -48,7 +48,7 @@ from sigforge.layer7_evolution.alpha.canonical import VALID_DIRECTIONS, regimes_
 
 DEFAULT_DRAFT_STORE = "data/alpha_drafts.json"
 
-_VALID_REGIMES = frozenset({"trending", "ranging", "high_volatility", "event_risk", "all"})
+_VALID_REGIMES = frozenset({"trending", "ranging", "high_volatility", "all"})
 _V1_ELEMENTS = (
     "source",
     "expected_direction",

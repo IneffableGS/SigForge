@@ -124,14 +124,6 @@ def evaluate_claim(
             reason="cross_regime_evidence_missing",
             detail="cross-regime read-only aggregation is a later ADR (XREG)",
         )
-    if effective_regime == "event_risk":
-        return ClaimVerdict(
-            **base,
-            status="INSUFFICIENT",
-            reason="news_pit_missing",
-            detail="News PIT is a hard prerequisite for event_risk claims (EVENT-RISK)",
-        )
-
     loaded = load_claim_evidence(submission, evaluation_ledger)
     if isinstance(loaded, ClaimInsufficiency):
         return ClaimVerdict(
