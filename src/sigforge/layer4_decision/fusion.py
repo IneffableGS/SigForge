@@ -5,7 +5,7 @@ candidate evidence into LONG/SHORT/FLAT with a serialized ``direction_reason``
 that feeds P0-E ``DecisionProvenance.direction_reason``.
 
 Hard rules (never overridden):
-  - risk veto / event_risk veto -> FLAT;
+  - risk veto / event_shock veto -> FLAT;
   - alpha_edge_bps is accepted ONLY as a certified Alpha Authority measured
     edge; without an authority edge the value must be None and nothing is
     derived from forecast / ranking / historical estimates;

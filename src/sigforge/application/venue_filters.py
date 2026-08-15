@@ -148,13 +148,18 @@ class VenueOrderValidator:
         min_exec = compute_min_executable_notional(filters, price)
         order_notional = amount * price
         if amount < filters.min_qty or order_notional < min_exec:
+            reason = (
+                f"{intent.symbol} order below Binance minimums "
+                f"(qty {amount} < minQty {filters.min_qty} or "
+                f"notional {order_notional} < minExec {min_exec})"
+            )
+            if order_notional < min_exec:
+                # Explicit provenance marker for event-shock / sizing reductions
+                # that fall below the venue minimum (design §5.5).
+                reason += " size_below_venue_min"
             return VenueValidationResult(
                 ok=False,
-                reason=(
-                    f"{intent.symbol} order below Binance minimums "
-                    f"(qty {amount} < minQty {filters.min_qty} or "
-                    f"notional {order_notional} < minExec {min_exec})"
-                ),
+                reason=reason,
                 min_executable_notional=min_exec,
                 order_notional=order_notional,
             )

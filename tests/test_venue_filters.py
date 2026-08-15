@@ -89,6 +89,7 @@ def test_validator_rejects_sol_below_min_exec_without_adjusting() -> None:
     assert result.order_notional is not None
     assert result.order_notional < result.min_executable_notional
     assert "below" in result.reason
+    assert "size_below_venue_min" in result.reason
 
 
 def test_validator_allows_sol_above_min_exec() -> None:
@@ -135,6 +136,9 @@ def test_validator_rejects_below_min_qty() -> None:
     )
     assert result.ok is False
     assert "minQty" in result.reason
+    # qty < minQty implies notional < minExec by construction; the provenance
+    # marker is present on every under-minimum rejection.
+    assert "size_below_venue_min" in result.reason
 
 
 def test_validator_missing_filters_fails_closed() -> None:
