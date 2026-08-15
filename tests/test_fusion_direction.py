@@ -50,10 +50,11 @@ def test_alpha_edge_without_bias_ignored() -> None:
     assert not any(s.source == "alpha" for s in verdict.signals)
 
 
-def test_event_risk_veto() -> None:
+def test_stale_event_risk_regime_ignored() -> None:
     verdict = fuse_decision(forecast=_forecast(0.8, 0.9), regime="event_risk")
-    assert verdict.action == "hold"
-    assert "event_risk" in verdict.direction_reason
+    # Node 3: regime is state-only; a stale event_risk string must not veto.
+    assert verdict.action == "open_long"
+    assert "event_risk" not in verdict.direction_reason
 
 
 def test_risk_veto() -> None:

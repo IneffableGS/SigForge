@@ -221,8 +221,8 @@ class TestDeathLedger:
         assert sorted(c.hypothesis_id for c in by_source["news_sentiment"]) == ["H05"]
 
         by_regime = death_ledger_by_regime(view)
-        assert sorted(c.hypothesis_id for c in by_regime["all"]) == ["H02"]
-        assert sorted(c.hypothesis_id for c in by_regime["event_risk"]) == ["H05"]
+        assert "H05" in {c.hypothesis_id for c in by_regime["all"]}
+        assert "event_risk" not in by_regime  # state-only regime space
 
         causes = death_ledger(view)
         assert len(causes) == 2

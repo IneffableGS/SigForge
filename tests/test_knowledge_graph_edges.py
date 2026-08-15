@@ -151,9 +151,9 @@ def test_attribute_edges(graph):
     assert ("H06", "ob_imbalance") in has_source
 
     valid_in = _edge_set(graph, EDGE_VALID_IN)
-    assert ("H05", "event_risk") in valid_in      # builtin regime
+    assert ("H05", "all") in valid_in      # builtin regime (state-only)
     assert ("H08", "high_volatility") in valid_in  # explicit context
-    assert ("H09", "event_risk") in valid_in
+    assert ("H09", "all") in valid_in
     assert ("H12", "high_volatility") in valid_in
 
 

@@ -36,7 +36,12 @@ class RegimeAssessment(BaseModel):
 
 
 class RegimeEngineV2:
-    """Soft, explainable regime scoring over the 4 legacy classes."""
+    """LEGACY (deprecated): 4-class scoring incl. news/FGI event_risk.
+
+    Runtime regime is state-only via ``RegimeEngineV3`` since Node 2; this
+    class is kept only for historical parity tests and must not be used by
+    production paths.
+    """
 
     def __init__(self, *, k1: float = 0.12, k2: float = 200.0, k3: float = 350.0) -> None:
         # k1: sentiment slope; k2: volatility slope; k3: trend-gap slope.

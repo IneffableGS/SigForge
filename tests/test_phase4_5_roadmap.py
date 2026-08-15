@@ -45,14 +45,14 @@ def test_regime_router_picks_subset():
     )
     snap = MarketSnapshot(symbol="BTC/USDT", ohlcv=_bars(60, step=2.0))
     regime, models = router.route(snap, available=["heuristic", "macro-timesfm", "kronos-small"])
-    assert regime in {"trending", "ranging", "high_volatility", "event_risk"}
+    assert regime in {"trending", "ranging", "high_volatility"}
     assert models
     assert all(m in {"heuristic", "macro-timesfm", "kronos-small"} for m in models)
 
 
-def test_detect_regime_event_risk():
+def test_detect_regime_is_state_only():
     snap = MarketSnapshot(symbol="BTC/USDT", fear_greed_index=5, ohlcv=_bars(30))
-    assert detect_regime(snap) == "event_risk"
+    assert detect_regime(snap) in {"trending", "ranging", "high_volatility"}
 
 
 @pytest.mark.asyncio

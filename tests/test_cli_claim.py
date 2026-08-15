@@ -163,7 +163,8 @@ def test_event_risk_short_circuit(tmp_path, capsys) -> None:
     assert rc == 0
     payload = json.loads(capsys.readouterr().out)
     assert payload["status"] == "INSUFFICIENT"
-    assert payload["reason"] == "news_pit_missing"
+    # event_risk regime no longer short-circuits claims (Node 4).
+    assert payload["reason"] != "news_pit_missing"
 
 
 def test_bad_claim_type_rejected(tmp_path) -> None:

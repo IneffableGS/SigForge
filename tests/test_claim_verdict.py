@@ -271,7 +271,8 @@ def test_short_circuits(tmp_path) -> None:
         "cross_regime_evidence_missing",
     )
     event_risk = evaluate_claim(submission(), ledger, effective_regime="event_risk")
-    assert (event_risk.status, event_risk.reason) == ("INSUFFICIENT", "news_pit_missing")
+    # Node 4: regime is state-only; event_risk string no longer short-circuits.
+    assert event_risk.reason != "news_pit_missing"
 
 
 @pytest.mark.skipif(

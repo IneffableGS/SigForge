@@ -90,9 +90,8 @@ def test_source_grouping_content(graph):
 
 def test_regime_grouping_content(graph):
     by_regime = deaths(graph, group_by="regime")
-    assert set(by_regime) == {"all", "event_risk"}
-    assert {c.hypothesis_id for c in by_regime["all"]} == {"H02"}
-    assert {c.hypothesis_id for c in by_regime["event_risk"]} == {"H05"}
+    assert set(by_regime) == {"all"}
+    assert {c.hypothesis_id for c in by_regime["all"]} == {"H02", "H05"}
 
 
 def test_reason_grouping_content(graph):

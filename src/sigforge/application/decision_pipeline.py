@@ -467,7 +467,7 @@ async def run_council(
 
     _step("L4 合议决策 …")
     price = None
-    if snapshot is not None and snapshot.ohlcv:
+    if snapshot is not None and getattr(snapshot, "ohlcv", None):
         price = Decimal(str(snapshot.ohlcv[-1].close))
     venue_min_size_pct = (
         resolve_venue_min_size_pct(app, symbol, price)

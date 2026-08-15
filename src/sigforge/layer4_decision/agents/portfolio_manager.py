@@ -225,18 +225,6 @@ class PortfolioManagerAgent:
                 reasoning_chain=chain,
             )
 
-        if regime == "event_risk" and action in ("open_long", "open_short"):
-            return TradeDecision(
-                symbol=symbol,
-                action="hold",
-                confidence=debate.confidence,
-                position_size=0.0,
-                stop_loss_pct=sl_pct,
-                take_profit_pct=tp_pct,
-                rationale="event_risk 区间抑制新开仓",
-                reasoning_chain=chain,
-            )
-
         # EventShock gates (Node 3): direction-aware veto, then confidence /
         # size reduction. Applies to open actions only.
         event_tier = (event_shock or {}).get("tier", "none")

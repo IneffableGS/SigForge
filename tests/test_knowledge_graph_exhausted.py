@@ -58,7 +58,7 @@ def graph(tmp_path):
                            evidence="gate verdict=passed")
 
     # news_sentiment: two kills, no survivors -> exhausted from min_deaths=2
-    h07 = approve_draft(_draft("DR-B", "news_sentiment", regime="event_risk", extends_prior="H05"),
+    h07 = approve_draft(_draft("DR-B", "news_sentiment", regime="all", extends_prior="H05"),
                         registry, author_of_record="b2-test")
     assert h07.action == "approved", h07
     assert h07.hypothesis_id is not None

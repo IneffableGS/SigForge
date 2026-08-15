@@ -235,7 +235,7 @@ class TestExitA:
     def test_human_override_justifies_collision(self, tmp_path):
         registry, lifecycle, _ = _seed_cycle1(tmp_path)
         decision = approve_draft(
-            _draft(draft_id="DR-C2-3", source="news_sentiment", effective_regime="event_risk",
+            _draft(draft_id="DR-C2-3", source="news_sentiment", effective_regime="all",
                    human_override="regime-labelled data fixes prior label noise",
                    provenance=("H05",)),
             registry,
@@ -294,7 +294,7 @@ class TestExitA:
             _draft(
                 draft_id="DR-C2-L3",
                 source="news_sentiment",
-                effective_regime="event_risk",
+                effective_regime="all",
                 lineage=ResearchLineage(
                     basis=LineageBasis.OVERRIDE_PRIOR,
                     evidence="regime-labelled data fixes prior label noise",
@@ -415,7 +415,7 @@ class TestExitB:
             _draft(
                 draft_id="DR-C2-LB2",
                 source="news_sentiment",
-                effective_regime="event_risk",
+                effective_regime="all",
                 lineage=ResearchLineage(
                     basis=LineageBasis.COUNTER_HYPOTHESIS, ref_hypothesis_id="H05"
                 ),

@@ -57,12 +57,13 @@ def test_data_providers_cryptoquant_without_key():
     assert status["cryptoquant"]["active"] is False
 
 
-def test_event_risk_regime_includes_structural_and_kronos():
+def test_stale_event_risk_regime_falls_back_to_default_models():
     router = RegimeRouter(config_dir=Path("config"))
     available = ["heuristic", "structural", "ml-direction", "macro-timesfm", "kronos-small"]
     picked = router.models_for("event_risk", available=available)
+    # Node 2: event_risk is out of the regime space; mapping falls back to default.
+    assert "kronos-small" not in picked
     assert "structural" in picked
-    assert "kronos-small" in picked
     assert "heuristic" in picked
 
 
@@ -175,7 +176,7 @@ async def test_local_embedding_single_text_shape():
 
 
 @pytest.mark.asyncio
-async def test_event_risk_snapshot_routes_structural():
+async def test_state_only_snapshot_routes_state_models():
     snap = MarketSnapshot(
         symbol="BTC/USDT",
         ohlcv=_bars(30),
@@ -186,6 +187,4 @@ async def test_event_risk_snapshot_routes_structural():
         snap,
         available=["heuristic", "structural", "macro-timesfm", "kronos-small"],
     )
-    assert regime == "event_risk"
-    assert "structural" in models
-    assert "kronos-small" in models
+    assert regime in {"trending", "ranging", "high_volatility"}
