@@ -241,7 +241,6 @@ class _FakeRepository:
 
 class _FakePipeline:
     exchange = _FakeExchange()
-    repository = _FakeRepository()
 
 
 class _WiringApp:
@@ -250,6 +249,7 @@ class _WiringApp:
     def __init__(self, decision):
         self.decision = decision
         self.pipeline = _FakePipeline()
+        self.repository = _FakeRepository()
 
 
 def test_run_council_passes_event_shock_from_snapshot() -> None:

@@ -33,7 +33,10 @@ def resolve_venue_min_size_pct(
         return None
     pipeline = getattr(app, "pipeline", None)
     exchange = getattr(pipeline, "exchange", None)
-    repository = getattr(pipeline, "repository", None)
+    # The Repository lives on the SigForgeApp (ExecutionPipeline has no
+    # repository attribute); reading equity from app.repository is the
+    # canonical live seam for the venue-minimum floor (P1 regression).
+    repository = getattr(app, "repository", None)
     if exchange is None or repository is None or not hasattr(exchange, "market_filters"):
         return None
     try:

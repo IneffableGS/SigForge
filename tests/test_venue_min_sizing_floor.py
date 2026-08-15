@@ -293,13 +293,13 @@ class _FakeRepository:
 
 class _FakePipeline:
     exchange = _FakeExchange()
-    repository = _FakeRepository()
 
 
 class _FakeApp:
     def __init__(self, mode):
         self.mode = mode
         self.pipeline = _FakePipeline()
+        self.repository = _FakeRepository()
 
 
 def test_resolve_venue_min_size_pct_live_only() -> None:
@@ -315,7 +315,7 @@ def test_resolve_venue_min_size_pct_skips_non_live(mode) -> None:
 
 def test_resolve_venue_min_size_pct_missing_equity_returns_none() -> None:
     app = _FakeApp("live")
-    app.pipeline.repository = SimpleNamespace(load_risk_state=lambda: None)
+    app.repository = SimpleNamespace(load_risk_state=lambda: None)
     assert resolve_venue_min_size_pct(app, "SOL/USDT", Decimal("75.86")) is None
 
 
@@ -323,6 +323,29 @@ def test_resolve_venue_min_size_pct_missing_exchange_returns_none() -> None:
     app = _FakeApp("live")
     app.pipeline.exchange = SimpleNamespace()
     assert resolve_venue_min_size_pct(app, "SOL/USDT", Decimal("75.86")) is None
+
+
+def test_resolve_floor_uses_app_repository_not_pipeline() -> None:
+    """Regression (P1): ExecutionPipeline exposes exchange but no repository;
+    the Repository lives on the SigForgeApp. The floor must resolve from
+    app.repository so the live path actually applies it."""
+
+    pipeline = SimpleNamespace(exchange=_FakeExchange())
+    app = SimpleNamespace(
+        mode="live",
+        pipeline=pipeline,
+        repository=_FakeRepository(),
+    )
+    floor = resolve_venue_min_size_pct(app, "SOL/USDT", Decimal("75.58"))
+    assert floor is not None
+    # ceil(5.0/(0.01*75.58))*0.01*75.58/120 = 0.07*75.58/120
+    assert floor == pytest.approx(0.044088, abs=1e-5)
+
+
+def test_resolve_floor_none_without_app_repository() -> None:
+    pipeline = SimpleNamespace(exchange=_FakeExchange())
+    app = SimpleNamespace(mode="live", pipeline=pipeline, repository=None)
+    assert resolve_venue_min_size_pct(app, "SOL/USDT", Decimal("75.58")) is None
 
 
 # ------------------------------------------------ run_council wiring (seam)
