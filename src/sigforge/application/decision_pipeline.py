@@ -232,7 +232,7 @@ def stash_phase0_contracts(snapshot: MarketSnapshot) -> None:
     snapshot.metadata["sentiment_assessment"] = assess_sentiment(snapshot).to_dict()
     live = str(snapshot.metadata.get("execution_mode", "")).lower() == "live"
     snapshot.metadata["event_shock"] = evaluate_event_shock(
-        snapshot, live=live
+        snapshot, live=live, target_symbol=snapshot.symbol
     ).to_dict()
 
 

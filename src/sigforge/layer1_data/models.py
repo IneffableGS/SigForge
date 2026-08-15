@@ -60,6 +60,7 @@ class NewsItem(BaseModel):
     # dropped at the model boundary.
     impact_hint: str = ""
     regulatory_tag: str = ""
+    coverage_hint: str = ""
 
 
 class MarketSnapshot(BaseModel):

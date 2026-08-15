@@ -36,6 +36,7 @@ class EventShockConfig:
     decay_half_life_global_macro_h: float = 12.0
     novelty_scheduled_factor: float = 0.5
     live_fail_closed_on_missing_news: bool = True
+    btc_macro_symbols: frozenset[str] = frozenset({"BTC/USDT"})
 
 
 def load_event_shock_config(config_dir: str = "config") -> EventShockConfig:
@@ -77,6 +78,7 @@ class EventShockVerdict:
     source_available: bool = True
     requires_news: bool = True
     reason: str = ""
+    applies_to_target: bool = True
     formula_version: str = "event_shock_v1.0"
     reference_price: float | None = None
     volatility: float | None = None
@@ -107,6 +109,7 @@ class EventShockVerdict:
             "source_available": self.source_available,
             "requires_news": self.requires_news,
             "reason": self.reason,
+            "applies_to_target": self.applies_to_target,
             "formula_version": self.formula_version,
             "reference_price": self.reference_price,
             "volatility": self.volatility,
@@ -155,6 +158,7 @@ def evaluate_event_shock(
     *,
     config: EventShockConfig | None = None,
     live: bool = True,
+    target_symbol: str | None = None,
 ) -> EventShockVerdict:
     cfg = config or load_event_shock_config()
     ts = datetime.now(timezone.utc).isoformat()
@@ -164,18 +168,51 @@ def evaluate_event_shock(
     urgency = float(ni.get("urgency") or 0.0)
     engine = str(ni.get("engine") or "keyword")
     news_signal = float(ni.get("news_signal") or 0.0)
+    target = target_symbol or snapshot.symbol
 
     evidence = tuple(
         it.url or it.title
         for it in (snapshot.news or [])
         if (it.url or it.title)
     )[:5]
-    coverage = "global_macro"
+    coverage = _resolve_coverage_scope(snapshot)
+    applies = _coverage_applies(coverage, target, cfg)
     severity = max(0.0, min(1.0, urgency))
     volatility, ref_price, impact_proxy = _impact_inputs(snapshot)
     impact = severity * impact_proxy
     decay, half_life_h, age_hours = _decay_inputs(snapshot, coverage, cfg)
     novelty_factor = 1.0  # scheduled-event novelty tagging is a later calibration
+
+    if not applies:
+        return EventShockVerdict(
+            symbol=snapshot.symbol,
+            ts=ts,
+            tier="none",
+            blocked_directions=frozenset(),
+            block_all_opens=False,
+            size_mult=1.0,
+            confidence_cap=None,
+            effective_severity=severity * decay * novelty_factor,
+            severity=severity,
+            confidence=_confidence(engine, cfg),
+            direction="unknown",
+            novelty=novelty_factor,
+            market_impact=impact,
+            coverage_scope=coverage,
+            evidence=evidence,
+            source_available=source_available,
+            requires_news=True,
+            reason="coverage_out_of_scope",
+            applies_to_target=False,
+            formula_version="event_shock_v1.0",
+            reference_price=ref_price,
+            volatility=volatility,
+            impact_proxy=impact_proxy,
+            decay_half_life_h=half_life_h,
+            decay_factor=decay,
+            novelty_factor=novelty_factor,
+            age_hours=age_hours,
+        )
 
     def _base(
         *,
@@ -208,6 +245,7 @@ def evaluate_event_shock(
             source_available=source_ok,
             requires_news=True,
             reason=reason,
+            applies_to_target=True,
             formula_version="event_shock_v1.0",
             reference_price=ref_price,
             volatility=volatility,
@@ -271,6 +309,33 @@ def evaluate_event_shock(
         size_mult=cfg.size_mult_major_same_side,
         blocked=blocked,
     )
+
+
+def _resolve_coverage_scope(snapshot: MarketSnapshot) -> str:
+    """Coverage scope from the dominant event item's coverage_hint.
+
+    Absent hints default to ``global_macro`` (current production behavior);
+    per-asset tagging is additive via ``NewsItem.coverage_hint``.
+    """
+
+    for item in snapshot.news or []:
+        hint = (getattr(item, "coverage_hint", "") or "").strip()
+        if hint:
+            return hint
+    return "global_macro"
+
+
+def _coverage_applies(
+    scope: str,
+    target: str,
+    cfg: EventShockConfig,
+) -> bool:
+    if scope.startswith("per_asset"):
+        asset = scope.split(":", 1)[1] if ":" in scope else ""
+        return bool(asset) and asset == target
+    if scope == "btc_macro":
+        return target in cfg.btc_macro_symbols
+    return True  # global_macro (and any unknown scope treated as global)
 
 
 def _confidence(engine: str, cfg: EventShockConfig) -> float:
