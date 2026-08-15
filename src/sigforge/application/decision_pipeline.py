@@ -155,7 +155,10 @@ async def prepare_snapshot(
         await PredictionMarketIntelligence().enrich(snapshot)
 
     layer_checks: list = []
-    stash_phase0_contracts(snapshot)
+    stash_phase0_contracts(
+        snapshot,
+        config_dir=str(getattr(app, "config_dir", "config")),
+    )
     lh_cfg = resolve_layer_health(app.settings, profile) if app.settings else None
     if lh_cfg and lh_cfg.enabled:
         from sigforge.application.data_gate import DataGatePath
@@ -216,15 +219,22 @@ def maybe_stash_regime_v2(
     snapshot.metadata["regime_v2"] = assessment.classes
 
 
-def stash_phase0_contracts(snapshot: MarketSnapshot) -> None:
+def stash_phase0_contracts(
+    snapshot: MarketSnapshot,
+    config_dir: str = "config",
+) -> None:
     """Phase 0 dual-write: stash the three orthogonal contracts additively.
 
     Zero behavior change: no consumer reads these keys yet. Live flag for the
     EventShock fail-closed branch comes from the snapshot execution mode set
-    during snapshot preparation.
+    during snapshot preparation; EventShock thresholds come from the profile
+    config (Phase D).
     """
 
-    from sigforge.layer2_forecast.event_shock import evaluate_event_shock
+    from sigforge.layer2_forecast.event_shock import (
+        evaluate_event_shock,
+        load_event_shock_config,
+    )
     from sigforge.layer2_forecast.regime_engine_v3 import RegimeEngineV3
     from sigforge.layer2_forecast.sentiment import assess_sentiment
 
@@ -232,7 +242,10 @@ def stash_phase0_contracts(snapshot: MarketSnapshot) -> None:
     snapshot.metadata["sentiment_assessment"] = assess_sentiment(snapshot).to_dict()
     live = str(snapshot.metadata.get("execution_mode", "")).lower() == "live"
     snapshot.metadata["event_shock"] = evaluate_event_shock(
-        snapshot, live=live, target_symbol=snapshot.symbol
+        snapshot,
+        live=live,
+        target_symbol=snapshot.symbol,
+        config=load_event_shock_config(config_dir),
     ).to_dict()
 
 

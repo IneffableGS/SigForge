@@ -15,13 +15,6 @@ high_volatility:
   - ml-direction
   - macro-timesfm
 
-event_risk:
-  - heuristic
-  - structural
-  - ml-direction
-  - macro-timesfm
-  - kronos-small
-
 default:
   - heuristic
   - structural

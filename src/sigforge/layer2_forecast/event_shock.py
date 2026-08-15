@@ -49,11 +49,14 @@ def load_event_shock_config(config_dir: str = "config") -> EventShockConfig:
         return EventShockConfig()
     if not isinstance(raw, dict):
         return EventShockConfig()
-    known = {
-        k: v
-        for k, v in raw.items()
-        if k in EventShockConfig.__dataclass_fields__ and isinstance(v, (int, float, bool))
-    }
+    known: dict[str, Any] = {}
+    for k, v in raw.items():
+        if k not in EventShockConfig.__dataclass_fields__:
+            continue
+        if k == "btc_macro_symbols" and isinstance(v, list):
+            known[k] = frozenset(str(x) for x in v)
+        elif isinstance(v, (int, float, bool)):
+            known[k] = v
     return EventShockConfig(**known)
 
 

@@ -1,0 +1,19 @@
+# EventShockConfig for the small_live live profile (Phase D, authorized).
+# Values match code defaults; the file is the override seam for live tuning.
+severity_medium: 0.4
+severity_major: 0.7
+confidence_medium: 0.5
+confidence_major: 0.8
+impact_medium: 0.5
+impact_major: 1.5
+keyword_conf_cap: 0.5
+size_mult_medium: 0.5
+size_mult_major_same_side: 0.75
+conf_cap_medium: 0.6
+conf_cap_major: 0.5
+decay_half_life_per_asset_h: 4.0
+decay_half_life_global_macro_h: 12.0
+novelty_scheduled_factor: 0.5
+live_fail_closed_on_missing_news: true
+btc_macro_symbols:
+- BTC/USDT
