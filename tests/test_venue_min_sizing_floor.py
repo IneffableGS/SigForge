@@ -20,6 +20,7 @@ import pytest
 
 from sigforge.application.venue_filters import (
     VenueOrderFilters,
+    VenueOrderValidator,
     compute_venue_min_size_pct,
     parse_market_filters,
 )
@@ -117,18 +118,18 @@ def _floor_to_step(amount: Decimal, step: Decimal) -> Decimal:
 
 def test_floor_sol_at_75_86() -> None:
     floor = compute_venue_min_size_pct(_sol_filters(), Decimal("75.86"), Decimal("120.0"))
-    assert floor == pytest.approx(Decimal("0.044252"), abs=Decimal("0.00001"))
+    assert floor == Decimal("0.0443")
 
 
 def test_floor_price_100() -> None:
     floor = compute_venue_min_size_pct(_sol_filters(), Decimal("100"), Decimal("120.0"))
-    assert floor == pytest.approx(Decimal("0.041667"), abs=Decimal("0.00001"))
+    assert floor == Decimal("0.0417")
 
 
 def test_floor_price_350_exceeds_pm_cap() -> None:
     floor = compute_venue_min_size_pct(_sol_filters(), Decimal("350"), Decimal("120.0"))
     assert floor > Decimal("0.05")
-    assert floor == pytest.approx(Decimal("0.058333"), abs=Decimal("0.00001"))
+    assert floor == Decimal("0.0584")
 
 
 def test_floor_survives_amount_to_precision() -> None:
@@ -138,6 +139,57 @@ def test_floor_survives_amount_to_precision() -> None:
     amount = _floor_to_step(amount, Decimal("0.01"))
     assert amount == Decimal("0.07")
     assert amount * price >= Decimal("5.0")
+
+
+def test_floor_rounds_up_to_intent_precision_at_75_48() -> None:
+    """P1 precision hole: intent_builder rounds size_pct to 4dp; the floor must
+    be pre-aligned UP to 4dp so the final qty never drops below the step
+    boundary (price 75.48: exact 0.04403 -> 4dp-down 0.0440 -> qty 0.06)."""
+
+    price = Decimal("75.48")
+    floor = compute_venue_min_size_pct(_sol_filters(), price, Decimal("120.0"))
+    assert floor == Decimal("0.0441")  # ceil to 4dp
+    amount = compute_order_amount(Decimal("120.0"), floor, price, 1)
+    amount = _floor_to_step(amount, Decimal("0.01"))
+    assert amount == Decimal("0.07")
+    assert amount * price >= Decimal("5.0")
+
+
+def test_floor_rounds_up_to_intent_precision_at_75_86() -> None:
+    price = Decimal("75.86")
+    floor = compute_venue_min_size_pct(_sol_filters(), price, Decimal("120.0"))
+    assert floor == Decimal("0.0443")
+    amount = compute_order_amount(Decimal("120.0"), floor, price, 1)
+    amount = _floor_to_step(amount, Decimal("0.01"))
+    assert amount == Decimal("0.07")
+    assert amount * price >= Decimal("5.0")
+
+
+def test_size_below_venue_min_observation_at_75_48() -> None:
+    """The pre-fix 4dp-down size (0.0440) at 75.48 must be rejected by the
+    venue gate WITH the size_below_venue_min marker; the fixed floor (0.0441)
+    must pass."""
+
+    exchange = _FakeExchange()
+    validator = VenueOrderValidator(exchange)
+    price = Decimal("75.48")
+
+    legacy = SimpleNamespace(
+        symbol="SOL/USDT",
+        entry=SimpleNamespace(size_pct_equity=Decimal("0.0440")),
+        leverage=1,
+    )
+    blocked = validator.validate_intent(legacy, price=price, equity=Decimal("120.0"))
+    assert blocked.ok is False
+    assert "size_below_venue_min" in blocked.reason
+
+    fixed = SimpleNamespace(
+        symbol="SOL/USDT",
+        entry=SimpleNamespace(size_pct_equity=Decimal("0.0441")),
+        leverage=1,
+    )
+    allowed = validator.validate_intent(fixed, price=price, equity=Decimal("120.0"))
+    assert allowed.ok is True
 
 
 # ------------------------------------------------------------ PM behavior
@@ -285,6 +337,9 @@ class _FakeExchange:
     def market_filters(self, symbol):
         return {"min_qty": "0.01", "step_size": "0.01", "min_notional": "5"}
 
+    def amount_to_precision(self, symbol, amount):
+        return (amount / Decimal("0.01")).to_integral_value(rounding=ROUND_FLOOR) * Decimal("0.01")
+
 
 class _FakeRepository:
     def load_risk_state(self):
@@ -305,7 +360,7 @@ class _FakeApp:
 def test_resolve_venue_min_size_pct_live_only() -> None:
     floor = resolve_venue_min_size_pct(_FakeApp("live"), "SOL/USDT", Decimal("75.86"))
     assert floor is not None
-    assert floor == pytest.approx(0.044252, abs=1e-5)
+    assert floor == pytest.approx(0.0443, abs=1e-5)
 
 
 @pytest.mark.parametrize("mode", ["paper", "testnet", "demo", "dry_run"])
@@ -338,8 +393,8 @@ def test_resolve_floor_uses_app_repository_not_pipeline() -> None:
     )
     floor = resolve_venue_min_size_pct(app, "SOL/USDT", Decimal("75.58"))
     assert floor is not None
-    # ceil(5.0/(0.01*75.58))*0.01*75.58/120 = 0.07*75.58/120
-    assert floor == pytest.approx(0.044088, abs=1e-5)
+    # ceil(5.0/(0.01*75.58))*0.01*75.58/120 = 0.044088... -> ceil to 4dp
+    assert floor == pytest.approx(0.0441, abs=1e-5)
 
 
 def test_resolve_floor_none_without_app_repository() -> None:
@@ -388,7 +443,7 @@ async def _call_run_council(app, close):
 def test_run_council_injects_floor_in_live() -> None:
     app = _WiringApp("live")
     asyncio.run(_call_run_council(app, Decimal("75.86")))
-    assert app.decision.received == [pytest.approx(0.044252, abs=1e-5)]
+    assert app.decision.received == [pytest.approx(0.0443, abs=1e-5)]
 
 
 def test_run_council_skips_floor_in_paper() -> None:

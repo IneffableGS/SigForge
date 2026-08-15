@@ -105,7 +105,14 @@ def compute_venue_min_size_pct(
     qty = (min_exec / (step * price)).to_integral_value(
         rounding=ROUND_CEILING
     ) * step
-    return qty * price / equity
+    floor = qty * price / equity
+    # Pre-align UP to the 4-decimal precision the intent path applies
+    # (intent_builder rounds size_pct_equity to 4dp). Without this, a
+    # 4dp-down rounding could push the final qty below the step boundary
+    # (P1 precision hole); B1 remains the reject-only backstop.
+    return (floor * Decimal("10000")).to_integral_value(
+        rounding=ROUND_CEILING
+    ) / Decimal("10000")
 
 
 class VenueOrderValidator:
