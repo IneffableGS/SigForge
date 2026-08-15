@@ -474,6 +474,11 @@ async def run_council(
         if price is not None
         else None
     )
+    event_shock = (
+        snapshot.metadata.get("event_shock")
+        if snapshot is not None and isinstance(getattr(snapshot, "metadata", None), dict)
+        else None
+    )
     debate_llm = runtime.debate_llm if runtime is not None else None
     state, intent = await app.decision.analyze(
         symbol,
@@ -490,6 +495,7 @@ async def run_council(
         alpha_signals=alpha_signals,
         alpha_resolver=alpha_resolver,
         venue_min_size_pct=venue_min_size_pct,
+        event_shock=event_shock,
     )
     decision = state.get("decision")
     if decision and getattr(decision, "confidence", None) is not None:

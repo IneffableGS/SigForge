@@ -114,6 +114,7 @@ class PortfolioManagerAgent:
         memory_context: str = "",
         calibration_scale: float = 1.0,
         venue_min_size_pct: float | None = None,
+        event_shock: dict | None = None,
     ) -> TradeDecision | None:
         chain = list(reasoning_chain or [])
         sl_pct, tp_pct = self._dynamic_stops(snapshot)
@@ -236,18 +237,75 @@ class PortfolioManagerAgent:
                 reasoning_chain=chain,
             )
 
+        # EventShock gates (Node 3): direction-aware veto, then confidence /
+        # size reduction. Applies to open actions only.
+        event_tier = (event_shock or {}).get("tier", "none")
+        if event_shock and action in ("open_long", "open_short"):
+            if event_shock.get("block_all_opens"):
+                reason = "event_shock_block_all"
+                chain.append(
+                    ReasoningStep(
+                        agent_id=self.agent_id,
+                        step="event_shock",
+                        summary=reason,
+                        confidence=debate.confidence,
+                    )
+                )
+                return TradeDecision(
+                    symbol=symbol,
+                    action="hold",
+                    confidence=debate.confidence,
+                    position_size=0.0,
+                    stop_loss_pct=sl_pct,
+                    take_profit_pct=tp_pct,
+                    rationale=reason,
+                    reasoning_chain=chain,
+                )
+            action_dir = "long" if action == "open_long" else "short"
+            blocked = set(event_shock.get("blocked_directions") or [])
+            if action_dir in blocked:
+                reason = f"event_shock_directional_veto:{action_dir}"
+                chain.append(
+                    ReasoningStep(
+                        agent_id=self.agent_id,
+                        step="event_shock",
+                        summary=reason,
+                        confidence=debate.confidence,
+                    )
+                )
+                return TradeDecision(
+                    symbol=symbol,
+                    action="hold",
+                    confidence=debate.confidence,
+                    position_size=0.0,
+                    stop_loss_pct=sl_pct,
+                    take_profit_pct=tp_pct,
+                    rationale=reason,
+                    reasoning_chain=chain,
+                )
+
         confidence = min(
             debate.confidence,
             max(abs(weighted_score) * 2.0, debate.confidence * 0.5),
             1.0,
         )
+        if event_shock:
+            cap = event_shock.get("confidence_cap")
+            if cap is not None:
+                confidence = min(confidence, float(cap))
         size = min(self._max_position_pct, 0.03 + confidence * 0.02) * self._offline_size_multiplier()
+        if event_shock and event_tier not in (None, "none"):
+            size = size * float(event_shock.get("size_mult") or 1.0)
 
         # Venue-minimum-aware floor (live-only injection; open actions only).
         # The floor is the smallest legal venue order (step-aware); it never
         # expands the PM cap -- when it would exceed the cap the PM fails
         # closed with HOLD instead of opening a larger position.
-        if venue_min_size_pct is not None and action in ("open_long", "open_short"):
+        if (
+            venue_min_size_pct is not None
+            and action in ("open_long", "open_short")
+            and event_tier in (None, "none")
+        ):
             floor = float(venue_min_size_pct)
             if floor > self._max_position_pct:
                 reason = (

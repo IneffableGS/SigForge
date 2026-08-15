@@ -59,6 +59,7 @@ def fuse_decision(
     risk_approved: bool = True,
     candidate_rank: int | None = None,
     weights: dict[str, float] | None = None,
+    event_shock: dict | None = None,
 ) -> FusionVerdict:
     """Fuse evidence into a deterministic direction verdict (never trades)."""
     if not risk_approved:
@@ -68,14 +69,6 @@ def fuse_decision(
             confidence=0.0,
             direction_reason="risk veto",
         )
-    if regime == "event_risk":
-        return FusionVerdict(
-            action="hold",
-            direction="neutral",
-            confidence=0.0,
-            direction_reason="event_risk veto",
-        )
-
     w = dict(DEFAULT_WEIGHTS)
     if weights:
         w.update({k: float(v) for k, v in weights.items()})
@@ -153,6 +146,26 @@ def fuse_decision(
         action, direction = "hold", "neutral"
 
     confidence = min(1.0, abs(normalized) * 2.0 + candidate_boost * 0.2)
+    if event_shock and action in ("open_long", "open_short"):
+        if event_shock.get("block_all_opens"):
+            return FusionVerdict(
+                action="hold",
+                direction="neutral",
+                confidence=0.0,
+                direction_reason="event_shock block_all",
+                signals=tuple(signals),
+            )
+        action_dir = "long" if action == "open_long" else "short"
+        if action_dir in set(event_shock.get("blocked_directions") or []):
+            return FusionVerdict(
+                action="hold",
+                direction="neutral",
+                confidence=0.0,
+                direction_reason=f"event_shock veto {action_dir}",
+                signals=tuple(signals),
+            )
+    if event_shock and event_shock.get("confidence_cap") is not None:
+        confidence = min(confidence, float(event_shock["confidence_cap"]))
     if regime == "high_volatility":
         confidence = min(confidence, HIGH_VOL_CONFIDENCE_CAP)
 
