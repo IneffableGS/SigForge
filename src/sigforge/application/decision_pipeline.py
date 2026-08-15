@@ -236,6 +236,32 @@ def stash_phase0_contracts(snapshot: MarketSnapshot) -> None:
     ).to_dict()
 
 
+def enrich_forecast_event_payload(forecast: Any, snapshot: Any) -> dict[str, Any]:
+    """Attach Phase contracts to the FORECAST event payload (additive).
+
+    Every PREDICTION projection path (trade / analyze / serve / API) then
+    carries ``sentiment_assessment`` + ``event_shock`` in ``extensions`` so
+    replay / claim see the same evidence regardless of entry point.
+    """
+
+    payload = (
+        forecast.model_dump(mode="json")
+        if forecast is not None and hasattr(forecast, "model_dump")
+        else dict(forecast or {})
+    )
+    meta = (
+        snapshot.metadata
+        if snapshot is not None and isinstance(getattr(snapshot, "metadata", None), dict)
+        else {}
+    )
+    payload["extensions"] = {
+        "sentiment_assessment": meta.get("sentiment_assessment"),
+        "event_shock": meta.get("event_shock"),
+        "contract_source": "forecast_event",
+    }
+    return payload
+
+
 def maybe_stash_bandit(
     app,
     snapshot,
@@ -339,7 +365,7 @@ async def run_forecast(
                     event_type=EventType.FORECAST,
                     trace_id=trace_id,
                     source="layer2_forecast.term_structure",
-                    payload=forecast.model_dump(mode="json"),
+                    payload=enrich_forecast_event_payload(forecast, snapshot),
                 )
             )
     else:
