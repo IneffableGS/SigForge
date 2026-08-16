@@ -41,6 +41,8 @@ class MeasuredEdge:
     window_returns_source: str
     min_edge_bps: float
     provenance: dict[str, Any]
+    direction: str | None = None
+    horizon: int | None = None
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -54,6 +56,8 @@ class MeasuredEdge:
             "window_returns_source": self.window_returns_source,
             "min_edge_bps": self.min_edge_bps,
             "provenance": dict(self.provenance),
+            "direction": self.direction,
+            "horizon": self.horizon,
         }
 
 
@@ -79,6 +83,8 @@ def resolve_measured_edge(
     min_edge_bps: float = 8.0,
     min_samples: int = 10,
     max_age_days: int = 30,
+    require_direction: bool = False,
+    require_horizon: bool = False,
 ) -> MeasuredEdge | None:
     """Resolve a certified measured edge from one alpha_validation record.
 
@@ -118,6 +124,23 @@ def resolve_measured_edge(
     if age.total_seconds() > float(max_age_days) * 86400.0:
         return None
 
+    direction = record.get("direction")
+    if require_direction and direction not in {"long", "short"}:
+        return None
+
+    horizon = record.get("horizon")
+    if require_horizon:
+        if isinstance(horizon, bool) or not isinstance(horizon, (int, float)):
+            return None
+        horizon = int(horizon)
+        if horizon <= 0:
+            return None
+    elif horizon is not None and not isinstance(horizon, bool):
+        try:
+            horizon = int(horizon)
+        except (TypeError, ValueError):
+            horizon = None
+
     mean_return = sum(returns) / len(returns)
     edge_bps = mean_return * 10000.0
     if (
@@ -145,6 +168,8 @@ def resolve_measured_edge(
             "validation_timestamp": timestamp,
             "derivation": EDGE_DERIVATION,
         },
+        direction=str(direction) if direction in {"long", "short"} else None,
+        horizon=horizon if isinstance(horizon, int) else None,
     )
 
 
