@@ -5,7 +5,7 @@ severity_major: 0.7
 confidence_medium: 0.5
 confidence_major: 0.8
 impact_medium: 0.5
-impact_major: 1.5
+impact_major: 1.0
 keyword_conf_cap: 0.5
 size_mult_medium: 0.5
 size_mult_major_same_side: 0.75
