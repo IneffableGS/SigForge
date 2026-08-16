@@ -566,9 +566,39 @@ def run_alpha_gate(
     # derived from IC/confidence/factor score.
     from sigforge.layer7_evolution.alpha.authority import authority_edge_bps
 
+    from sigforge.layer7_evolution.alpha.edge_contract import (
+        ProductionEdge,
+        resolve_production_edge,
+    )
+
+    mode = str(getattr(app, "mode", "") or "")
     authority_edge = authority_edge_bps(alpha_authority)
+    production_edge: ProductionEdge | None = None
     if authority_edge is not None:
-        expected_edge_bps = authority_edge
+        # Alpha Authority edge is a measured edge. Preserve direction from the
+        # authority decision when available; otherwise default to long for
+        # backwards-compatible non-live callers.
+        production_edge = ProductionEdge(
+            direction=getattr(alpha_authority, "direction", None) or "long",
+            edge_bps=authority_edge,
+            provenance={"source": "alpha_authority"},
+        )
+
+    if production_edge is not None:
+        expected_edge_bps = production_edge.edge_bps
+    elif mode.strip().lower() == "live":
+        gate = getattr(app, "alpha_gate", None)
+        if gate is None:
+            return AlphaGateResult(
+                allowed=True,
+                reason="no_alpha_gate",
+                expected_edge_bps=0.0,
+            )
+        return AlphaGateResult(
+            allowed=False,
+            reason="production live requires ENHANCE_ACTIVE measured edge",
+            expected_edge_bps=0.0,
+        )
     else:
         expected_edge_bps = compute_expected_edge_bps(
             forecast.direction_prob if forecast else None,
