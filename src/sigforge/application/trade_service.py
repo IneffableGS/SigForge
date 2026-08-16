@@ -379,6 +379,25 @@ class TradeService:
             auto_confirm = explicit_auto_confirm
 
         proposal = self._app.intent_handler.last_proposal
+        if proposal is not None:
+            _ledger_append(
+                decision_ledger,
+                correlation_id=result.trace_id,
+                stage="PROPOSAL_AUTHORIZED",
+                payload={
+                    "intent_id": intent.intent_id,
+                    "symbol": intent.symbol,
+                    "intent_type": getattr(intent.intent_type, "value", str(intent.intent_type)),
+                    "alpha_ref": intent.alpha_ref,
+                    "risk_passed": bool(proposal.risk_passed),
+                    "approval_id": (
+                        proposal.approval.approval_id
+                        if proposal.approval is not None
+                        else None
+                    ),
+                },
+                ref_id=intent.intent_id,
+            )
         if proposal is None and result.state.get("ops_gate_block"):
             message = str(result.state["ops_gate_block"])
         elif proposal is None and result.state.get("data_gate_block"):
