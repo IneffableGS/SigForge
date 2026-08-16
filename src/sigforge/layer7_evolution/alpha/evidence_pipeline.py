@@ -290,7 +290,12 @@ def calibrate_and_evaluate(
     )
 
 
-def _edge_stats(returns_bps: list[float], cost_bps: float, min_samples: int) -> dict[str, Any]:
+def _edge_stats(
+    returns_bps: list[float],
+    cost_bps: float,
+    min_samples: int,
+    min_edge_bps: float,
+) -> dict[str, Any]:
     if len(returns_bps) < min_samples:
         return {
             "edge_bps": None,
@@ -304,7 +309,7 @@ def _edge_stats(returns_bps: list[float], cost_bps: float, min_samples: int) -> 
     std = statistics.stdev(returns_bps) if len(returns_bps) > 1 else 0.0
     se = std / math.sqrt(len(returns_bps))
     ci = {"low": round(edge - 1.96 * se, 3), "high": round(edge + 1.96 * se, 3)}
-    certified = edge > 0.0 and ci["low"] > 0.0
+    certified = ci["low"] >= min_edge_bps
     return {
         "edge_bps": round(edge, 3),
         "sample_count": len(returns_bps),
@@ -319,6 +324,7 @@ def compute_measured_edge(
     *,
     cost_bps: float,
     min_samples: int = 10,
+    min_edge_bps: float = 22.0,
 ) -> dict[str, Any]:
     """Measured edge from empirical OOS returns, per direction.
 
@@ -333,8 +339,8 @@ def compute_measured_edge(
         -p.forward_return * 10000 for p in points if p.raw_prob <= 0.5
     ]
     return {
-        "long": _edge_stats(long_returns, cost_bps, min_samples),
-        "short": _edge_stats(short_returns, cost_bps, min_samples),
+        "long": _edge_stats(long_returns, cost_bps, min_samples, min_edge_bps),
+        "short": _edge_stats(short_returns, cost_bps, min_samples, min_edge_bps),
         "cost_bps": cost_bps,
         "measurement_source": "measured",
         "derivation": "oos_aligned_forward_returns_mean_v1.0",

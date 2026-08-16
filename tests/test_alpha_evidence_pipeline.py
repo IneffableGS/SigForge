@@ -11,6 +11,7 @@ from sigforge.layer7_evolution.alpha.evidence_pipeline import (
     calibrate_and_evaluate,
     compute_measured_edge,
     conservative_tca,
+    _edge_stats,
     run_walkforward_oos,
     train_final_artifact,
 )
@@ -103,9 +104,24 @@ def test_conservative_tca_marks_estimates_and_derives_min_edge() -> None:
 
 
 def test_insufficient_samples_fails_closed() -> None:
-    edge = compute_measured_edge([], cost_bps=5.0, min_samples=10)
+    edge = compute_measured_edge([], cost_bps=5.0, min_samples=10, min_edge_bps=22.0)
     assert edge["long"]["edge_bps"] is None
     assert edge["short"]["edge_bps"] is None
+
+
+def test_edge_stats_certifies_only_ci_lower_ge_min_edge() -> None:
+    assert _edge_stats([21.9], cost_bps=0.0, min_samples=1, min_edge_bps=22.0)["certified"] is False
+    assert _edge_stats([22.0], cost_bps=0.0, min_samples=1, min_edge_bps=22.0)["certified"] is True
+    assert _edge_stats([0.1], cost_bps=0.0, min_samples=1, min_edge_bps=22.0)["certified"] is False
+    assert _edge_stats([-1.0], cost_bps=0.0, min_samples=1, min_edge_bps=22.0)["certified"] is False
+
+
+def test_edge_stats_positive_edge_below_min_is_not_certified() -> None:
+    # Two returns produce positive edge but a wide CI whose lower bound is < 22.
+    report = _edge_stats([90.0, 10.0], cost_bps=0.0, min_samples=2, min_edge_bps=22.0)
+    assert report["edge_bps"] > 0.0
+    assert report["confidence_interval"]["low"] < 22.0
+    assert report["certified"] is False
 
 
 def test_train_final_artifact_produces_model_and_window() -> None:
