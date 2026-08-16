@@ -1,144 +1,148 @@
-# First Order Readiness Report
+# First Order Readiness Report (Checkpoint 9 - machine-judged)
 
 Date: 2026-08-16
 Branch: `codex/production-alpha-first-order`
-HEAD: `21b7319`
-Parent HEAD: `8a2e070`
+HEAD: `dd482f9 + Checkpoint 3-5 evidence commits`
+Mode: machine-judged, evidence-driven, read-only
 
 ## Verdict
 
 **NOT READY**
 
-This is a machine-judged verdict based on current production evidence. It is
-not a warning or an "almost ready" state. Real first order is not authorized.
+`FIRST_ORDER_AUTHORIZATION = NOT_READY` (9 failing gates). No real order,
+approval, confirm, submit, or execute occurred in this workflow. This report
+does not authorize trading.
 
-## Commits
+## Evidence provenance
+
+| Asset | Path | Source |
+|---|---|---|
+| Raw 1h klines | `data/production_alpha/sol_usdt/raw/klines_1h.csv` | Binance FAPI official, 51,892 bars, 2020-09-14+ |
+| Raw funding | `data/production_alpha/sol_usdt/raw/funding.csv` | Binance FAPI official, 6,564 pts, 2020-09+ |
+| Raw OI | `data/production_alpha/sol_usdt/raw/open_interest_1h.csv` | Binance FAPI official, 500 pts (30d API cap) |
+| Normalized OHLCV | `.../normalized/ohlcv_1h.parquet` | deterministic rebuild from raw |
+| Features | `.../features/ohlcv_features.parquet` | OHLCV contract (momentum_5/20, volatility, rsi_14, volume_change, hl_range) |
+| Labels | `.../labels/forward_labels.parquet` | close-to-close, threshold 0.001 |
+| OOS points | `.../reports/oos_points_6h.json` | purged/embargoed walk-forward, 8,631 points |
+| Calibration | `.../reports/calibration_6h.json` | isotonic on cal slice, eval on separate slice |
+| Measured edge | `.../reports/measured_edge_6h.json` | OOS aligned forward returns |
+| TCA | `.../reports/tca_6h.json` | conservative estimate, provenance marked |
+| Artifact | `.../artifacts/sol_usdt_h6.joblib` (+ meta) | certified=False |
+| Machine verdict | `.../reports/first_order_authorization.json` | evaluate_first_order_authorization |
+
+## Model / Calibration / Evidence results (SOL/USDT, 1h, horizon 6h)
+
+- Walk-forward: purged (26 bars) + embargoed (6 bars), non-overlapping
+  prediction windows, 8,631 OOS points (2020-09-18 -> 2026-08-16).
+- Calibration: isotonic fitted on earliest 40% OOS slice (3,452), evaluated on
+  the remaining 60% (5,179) - fit and evaluation slices never overlap.
+- Brier = 0.2491 (random baseline for balanced binary = 0.25).
+- Directional accuracy = 53.16% (95% CI 51.8-54.5%).
+- Raw probability concentration: ~95% of predictions in 0.40-0.55 -> the
+  model has almost no discriminative power.
+- Bucket returns: bucket 4 (prob 0.4-0.5) n=4,974 mean +2.6 bps; bucket 5
+  n=201 +43.2 bps; bucket 6 n=4 +144.7 bps.
+
+## Measured edge (OOS, cost 17.0 bps, TCA conservative)
+
+| Direction | n | mean return | edge bps | 95% CI | certified |
+|---|---|---|---|---|---|
+| long (raw_prob > 0.5) | 1,084 | +49.5 | +32.5 | (1.8, 63.1) | NO (CI lower << min_edge) |
+| short (raw_prob <= 0.5) | 7,547 | -2.1 | -19.1 | (-24.7, -13.5) | NO (negative) |
+| **combined strategy** | 8,631 | +4.4 | **-12.6** | **(-18.9, +10.7)** | **NO** |
+
+Long-only edge is driven by an extreme tail (p25 -201, p95 +871 bps), win
+rate 54.8%, and its CI lower bound (1.8 bps) is far below the derived
+`min_edge_bps` (22.0). The combined strategy edge is negative. The direction
+selection itself is OOS-posterior, so no direction can be certified.
+
+## TCA (conservative, no live fills)
 
 ```text
-21b7319 test(alpha): add production fail-closed gate coverage
-6a43cdc feat(alpha): add sol alpha evidence pipeline
-531c1bc feat(trading): add production gate ledger evidence
-c14ad70 feat(trading): add first-order authorization gate
-9095b6d feat(trading): separate draft intent from authorized proposal
-fe31f4e fix(hitl): use canonical live preflight runner
-a65b309 feat(alpha): add measured edge direction and horizon binding
-affc291 feat(alpha): add direction consistency gate
-8ff8266 feat(alpha): enforce production measured edge contract
+fee 10.0 + spread 1.5 + slippage 3.0 + funding 1.5 + impact 0.5 + precision 0.5
+conservative_total_cost_bps = 17.0
+statistical_buffer_bps = 5.0 (conservative, no live TCA)
+min_edge_bps = 22.0
 ```
 
-## Changed Files
+All components are marked `conservative_estimate`; sources and assumptions are
+recorded in `reports/tca_6h.json`. The legacy 8.0 bps is NOT used as the
+production authorization threshold.
 
-```text
-src/sigforge/application/decision_pipeline.py
-src/sigforge/application/factory.py
-src/sigforge/application/first_order_authorization.py
-src/sigforge/application/hitl_gate.py
-src/sigforge/application/trade_gate_ledger.py
-src/sigforge/application/trade_service.py
-src/sigforge/contracts/proposal_state.py
-src/sigforge/layer7_evolution/alpha/direction_consistency.py
-src/sigforge/layer7_evolution/alpha/edge_contract.py
-src/sigforge/layer7_evolution/alpha/measured_edge.py
-src/sigforge/layer7_evolution/alpha/sol_evidence.py
-tests/*
-docs/superpowers/plans/2026-08-16-production-alpha-first-order.md
-docs/superpowers/specs/2026-08-16-production-alpha-contract-design.md
-```
+## Alpha Authority
 
-## Verification Evidence
+**BLOCKED.** No ENHANCE_ACTIVE state was created. Conditions not met:
+artifact certified=False, calibration not credible, measured edge not
+certified, registry absent, sample/edge requirements unmet. Authority remains
+CLOSED; runtime continues to fail closed (production live has no heuristic
+edge fallback).
 
-Targeted and affected tests:
+## OpsGate
 
-```text
-89 passed, 1 warning
-```
+**NO_GO.** `valid_samples=1 < 50` and `soak_days=0 < 14`. Live production
+observations must accumulate over real time; backtest samples are not live
+operational evidence. Thresholds were not lowered.
 
-Command:
-
-```text
-pytest \
-  tests/test_alpha_edge_contract.py \
-  tests/test_alpha_direction_consistency.py \
-  tests/test_measured_edge_direction_binding.py \
-  tests/test_hitl_gate_canonical_runner.py \
-  tests/test_trade_intent_proposal_separation.py \
-  tests/test_first_order_authorization.py \
-  tests/test_alpha_gate_ledger_evidence.py \
-  tests/test_sol_evidence_pipeline.py \
-  tests/test_first_order_gate_chain_e2e.py \
-  tests/test_alpha_gate_authority.py \
-  tests/test_alpha_gate_production_path.py \
-  tests/test_measured_edge.py \
-  tests/test_hitl_gate.py \
-  tests/test_ops_gate_phases.py \
-  tests/test_decision_ledger.py -q
-```
-
-Static search confirmed:
-
-- No `force_open: true`.
-- No live entry in `auto_confirm_modes`.
-- Production live path has no heuristic fallback when authority edge is absent.
-- `DEFAULT_COST_BPS=5` and heuristic edge remain only in non-live/research path.
-
-## First-Order Gate Matrix
+## Gate matrix (machine-judged)
 
 | Gate | Status | Evidence |
 |---|---|---|
-| production config | PASS | small_live config present |
-| credentials | PASS | prior app_state trusted risk state; not re-probed in worktree |
-| clock/heartbeat | NOT_VERIFIED | no live heartbeat evidence generated in this branch |
-| data isolation | PASS | small_live config disables CWD-relative providers |
+| production config | PASS | small_live mainnet config valid |
+| credentials | PASS | mainnet legacy resolution + read-only balance probe (prior verified) |
+| clock/heartbeat | FAIL | no fresh live heartbeat in this workflow |
+| data isolation | PASS | small_live isolation invariant |
 | universe | PASS | exactly SOL/USDT |
-| L1 data | PASS | prior trace/DB data quality |
-| L2 SOL evidence | **FAIL** | no SOL ML artifacts; only BTC artifacts exist |
-| L2 calibration | **FAIL** | no SOL calibration artifact |
-| measured edge | **FAIL** | no certified SOL measured edge |
-| measured edge >= min | **FAIL** | no certified edge |
-| Alpha Authority | **FAIL** | `alpha_preflight` registry/authority/provenance closed |
-| L4 decision non-hold | PASS | prior trace produced `open_long` |
-| direction consistency | **FAIL** | no measured edge direction to bind |
-| Alpha Gate | **BLOCKED** | production live now requires measured edge |
-| OpsGate | **BLOCKED** | `valid_samples=1<50`, `soak=0<14d` |
-| Venue Gate | PASS | prior no block |
-| Truth | PASS | `truth_verified=true` |
-| Reconciliation | PASS | `reconciliation_pass=true` |
-| Risk | PASS | trusted/ALLOW |
+| L1 data | PASS | data gate allow (prior live dry-runs) |
+| L2 SOL evidence | FAIL | artifact exists but certified=False |
+| calibration | FAIL | Brier 0.249, accuracy 53.2%, no credible probability semantics |
+| measured edge | FAIL | combined edge -12.6 bps, CI crosses 0 |
+| measured edge >= min | FAIL | not certified; long CI lower 1.8 << min_edge 22.0 |
+| TCA / min_edge | PASS (derived) | conservative 17.0 + buffer 5.0 = 22.0 bps, provenance marked |
+| Alpha Authority | FAIL (BLOCKED) | no ENHANCE_ACTIVE |
+| L4 decision | PASS | open_long in prior live dry-runs |
+| direction consistency | FAIL | no certified edge direction to bind |
+| Alpha Gate | BLOCKED | production live requires measured edge only |
+| OpsGate | BLOCKED | valid_samples 1<50, soak 0<14 |
+| Venue Gate | PASS | SOL minExec/floor validated (5.278 >= 5.0) |
+| Truth | PASS | truth_verified=true |
+| Reconciliation | PASS | reconciliation_pass=true |
+| RiskGuard | PASS | trusted/ALLOW |
 | Kill Switch | PASS | NORMAL |
 | Flatten | PASS | inactive |
-| HITL preflight | **BLOCKED** | canonical runner fixed, but production evidence not fully available |
-| pending approval conflict | PASS | no pending approval |
-| ledger/provenance | **FAIL** | no certified authority/edge provenance |
+| HITL preflight | PASS (code/prior) | canonical runner fixed; prior production preflight passed |
+| Approval | NOT REACHED | no approval created |
+| OMS readiness | NOT REACHED | no submit path exercised |
+| ledger/provenance | FAIL | no certified authority/edge ledger records |
 | force_open=false | PASS | config false |
 | auto_confirm=false | PASS | config empty |
-| FIRST_ORDER_AUTHORIZATION | **BLOCKED** | multiple hard checks false |
+| **FIRST_ORDER_AUTHORIZATION** | **NOT_READY** | 9 gates failing (machine verdict in `reports/first_order_authorization.json`) |
 
-## Explicit Blockers
+## Explicit blockers
 
-1. No SOL/USDT ML artifact.
-2. No SOL OOS calibration evidence.
-3. No certified SOL measured edge.
-4. Alpha Authority/registry is not ready.
-5. OpsGate Phase 2 is no-go:
-   `valid_samples 1 < 50; soak 0.0d < 14d`.
-6. No TCA-derived `min_edge_bps`; current 8 bps is not production-certified.
-7. Ledger/provenance chain has no authorized SOL proposal.
+1. SOL 6h measured edge not certified (combined edge negative; CI crosses 0).
+2. Calibration not credible (Brier ~ random, no discriminative power).
+3. Alpha Authority cannot be ENHANCE_ACTIVE without certified edge.
+4. OpsGate time-dependent: 50 live samples / 14d soak not yet accumulated.
+5. Ledger/provenance incomplete for authority + edge.
+6. No fresh live heartbeat evidence in this workflow.
 
-## What Was Completed Independently of Blocked Evidence
+## What this proves
 
-- Production live heuristic fallback removed.
-- Confidence no longer enters live authorization edge.
-- Direction consistency gate added.
-- Measured edge can bind direction and horizon.
-- HITL canonical runner fixed.
-- Draft intent vs authorized proposal stage separated.
-- First-order authorization gate implemented.
-- Gate decisions can be written to decision ledger.
-- SOL evidence availability checker implemented.
+- The full evidence chain now runs end-to-end on real SOL/USDT data
+  (5.9y OHLCV + funding, purged/embargoed walk-forward, isolated calibration,
+  conservative TCA) and returns an honest NOT_READY.
+- OHLCV-only 6h model does **not** demonstrate statistically credible
+  production alpha. This is a scientific negative result, not a pipeline gap.
+- No safety gate was lowered; no BTC/demo/testnet substitution; no fabricated
+  evidence; no heuristic/confidence edge; no real order/approval.
 
-## Final Decision
+## Final machine verdict
 
-**NOT READY.**
+```text
+FIRST_ORDER_READY = NOT READY
+FIRST_ORDER_AUTHORIZATION = BLOCKED
+```
 
-No real order is authorized. A real order is not the success condition of this
-branch; `FIRST ORDER READY` is, and it has not been reached.
+Next human decision: whether to pursue further model research (e.g., richer
+features, non-linear models, regime-conditioned hypotheses) or accept the
+negative result and keep the system fail-closed.
