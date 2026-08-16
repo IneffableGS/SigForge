@@ -234,7 +234,7 @@ social:
   cryptopanic_enabled: true
 alpha:
   enabled: true
-  min_edge_bps: 8
+  min_edge_bps: 22
   min_live_samples: 50
   soak_days_target: 14
   decay_window_days: 30

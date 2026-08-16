@@ -695,8 +695,8 @@ def register_admin_parsers(parent, *, legacy: bool = False) -> None:
         alpha_produce.add_argument(
             "--min-edge-bps",
             type=float,
-            default=8.0,
-            help="P0-A minimum certified measured edge in bps (default 8.0)",
+            default=22.0,
+            help="P0-A minimum certified measured edge in bps (default 22.0)",
         )
         alpha_produce.add_argument("--json", action="store_true")
 

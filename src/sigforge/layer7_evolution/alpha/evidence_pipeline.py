@@ -20,6 +20,7 @@ from sigforge.layer1_data.models import OHLCVBar
 from sigforge.layer2_forecast.training.calibration import brier_score, reliability_bins
 from sigforge.layer2_forecast.training.calibrator import IsotonicCalibrator
 from sigforge.layer2_forecast.training.purged_cv import walkforward_oos_indices
+from sigforge.layer7_evolution.alpha.production_contract import PRODUCTION_MIN_EDGE_BPS
 from sigforge.layer7_evolution.alpha.dataset import (
     FEATURE_LOOKBACK,
     OHLCV_FEATURE_NAMES,
@@ -324,7 +325,7 @@ def compute_measured_edge(
     *,
     cost_bps: float,
     min_samples: int = 10,
-    min_edge_bps: float = 22.0,
+    min_edge_bps: float = PRODUCTION_MIN_EDGE_BPS,
 ) -> dict[str, Any]:
     """Measured edge from empirical OOS returns, per direction.
 

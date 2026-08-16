@@ -187,7 +187,7 @@ def test_cli_defaults_report_blocked(capsys) -> None:
 
 def test_cli_explicit_real_edge_approved_enhance_ready(capsys) -> None:
     args = argparse.Namespace(
-        edge_bps=12.5,
+        edge_bps=25.0,
         edge_source="real_validated",
         approved=True,
         integration_mode="enhance",

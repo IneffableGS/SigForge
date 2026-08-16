@@ -97,7 +97,7 @@ def _seed_hypothesis(tmp_path: Path) -> Path:
 def _seed_measured_validation(
     data_dir: Path,
     *,
-    mean_return: float = 0.00125,
+    mean_return: float = 0.0025,
     sample_n: int = 60,
     hypothesis_id: str = HYP,
     measurement_source: str = "measured",
@@ -139,7 +139,7 @@ def _args(tmp_path: Path, store_path: Path, **overrides) -> argparse.Namespace:
         min_windows=10,
         evidence_dir=str(tmp_path / "promotion" / "evidence"),
         edge_from_evidence=False,
-        min_edge_bps=8.0,
+        min_edge_bps=22.0,
         json=True,
     )
     base.update(overrides)
@@ -160,8 +160,8 @@ def test_edge_from_evidence_produces_signal_with_edge(tmp_path, capsys) -> None:
     _seed_measured_validation(tmp_path)
     rc, payload = _produce(tmp_path, capsys, edge_from_evidence=True)
     assert rc == 0
-    assert payload["signal"]["expected_edge_bps"] == 12.5
-    assert payload["measured_edge"]["edge_bps"] == 12.5
+    assert payload["signal"]["expected_edge_bps"] == 25.0
+    assert payload["measured_edge"]["edge_bps"] == 25.0
     assert payload["measured_edge"]["hypothesis_id"] == HYP
     assert payload["measured_edge"]["derivation"] == "oos_window_returns_mean_v0.1"
     assert payload["measured_edge"]["provenance"]["measurement_source"] == "measured"
@@ -266,7 +266,7 @@ def test_full_chain_measured_edge_to_preflight_passes(tmp_path, capsys) -> None:
         human_approved=None,
     )
     assert authority.state.value == "enhance_active"
-    assert authority.edge_bps == 12.5
+    assert authority.edge_bps == 25.0
     assert authority.approval_source == "persisted_registry"
 
     ledger = DecisionLedger(tmp_path / "sigforge_decision_ledger.db")
@@ -316,7 +316,7 @@ def test_full_chain_measured_edge_to_preflight_passes(tmp_path, capsys) -> None:
                 },
                 "direction_reason": "alpha + forecast agree",
                 "confidence": 0.7,
-                "sizing_rationale": {"method": "risk_budget", "edge_bps": 12.5},
+                "sizing_rationale": {"method": "risk_budget", "edge_bps": 25.0},
                 "data_provenance": {"source": "factor_panel"},
                 "alpha_authority": authority.to_dict(),
             },
