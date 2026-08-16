@@ -604,6 +604,24 @@ def run_alpha_gate(
             forecast.direction_prob if forecast else None,
             confidence=forecast.confidence if forecast else None,
         )
+
+    if mode.strip().lower() == "live":
+        from sigforge.layer7_evolution.alpha.direction_consistency import (
+            evaluate_direction_consistency,
+        )
+
+        decision = decision_state.get("decision") if isinstance(decision_state, dict) else None
+        action = getattr(decision, "action", None) if decision is not None else None
+        action_value = getattr(action, "value", action) if action is not None else None
+        alpha_direction = getattr(production_edge, "direction", None)
+        direction = evaluate_direction_consistency(action_value, alpha_direction)
+        if not direction.allowed:
+            return AlphaGateResult(
+                allowed=False,
+                reason=direction.reason,
+                expected_edge_bps=expected_edge_bps,
+            )
+
     expected_return = None
     expected_drawdown = None
     if forecast is not None:
