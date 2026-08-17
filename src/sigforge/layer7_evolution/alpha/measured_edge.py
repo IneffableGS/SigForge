@@ -1,9 +1,7 @@
-"""P0-A: resolve a REAL measured edge from OOS validation evidence.
+"""DEPRECATED point-estimate measured-edge resolver.
 
-The only certified source of ``expected_edge_bps`` in the production chain:
-the mean of the aligned forward returns (ADR-0506 ``window_returns``) that the
-H1/H07 OOS gate actually judged, converted to basis points. IC / forecast
-accuracy / confidence / factor score are NEVER used as edge.
+Production certification now uses ``evidence_validation.validate_alpha_evidence``.
+This module remains only for legacy compatibility until all callers migrate.
 
 Every missing or degraded input fails closed by returning ``None``:
   - no record / unreadable ledger        -> None

@@ -1753,24 +1753,31 @@ def cmd_alpha_produce(args) -> int:
     )
     measured_edge = None
     if getattr(args, "edge_from_evidence", False):
+        from sigforge.layer7_evolution.alpha.evidence_validation import (
+            validate_alpha_evidence,
+        )
         from sigforge.layer7_evolution.alpha.measured_edge import (
             load_latest_measured_validation,
-            resolve_measured_edge,
         )
         from sigforge.layer7_evolution.ledger import EvaluationLedger
-        from sigforge.layer7_evolution.alpha.production_contract import PRODUCTION_MIN_EDGE_BPS
+        from sigforge.layer7_evolution.alpha.production_contract import (
+            PRODUCTION_CONSERVATIVE_TCA_BPS,
+            PRODUCTION_MIN_EDGE_BPS,
+        )
 
         eval_ledger = EvaluationLedger(data_dir / "sigforge_evaluation.db")
         validation_record = load_latest_measured_validation(
             eval_ledger,
             getattr(args, "hypothesis_id", "ob_alpha_v1"),
         )
-        measured_edge = resolve_measured_edge(
+        measured_edge = validate_alpha_evidence(
             validation_record,
             hypothesis_id=getattr(args, "hypothesis_id", "ob_alpha_v1"),
             min_edge_bps=PRODUCTION_MIN_EDGE_BPS,
+            tca_bps=PRODUCTION_CONSERVATIVE_TCA_BPS,
+            expected_horizon=str(getattr(args, "horizon", 12)),
         )
-        if measured_edge is None:
+        if measured_edge is None or not measured_edge.certified:
             payload = {
                 "signal": None,
                 "reasons": [
