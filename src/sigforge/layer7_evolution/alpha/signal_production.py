@@ -107,6 +107,27 @@ class ProductionAlphaSignal:
             "source": self.source,
         }
 
+    def to_alpha_signal(self):
+        from sigforge.layer7_evolution.alpha.signal_envelope import AlphaSignal
+
+        return AlphaSignal(
+            alpha_ref=self.alpha_ref,
+            provider_id=self.source,
+            strategy_id=self.hypothesis_id,
+            symbol=self.symbol,
+            horizon=int(self.horizon),
+            timestamp=self.produced_at,
+            direction=self.bias,
+            confidence=self.confidence,
+            predicted_edge_bps=None,
+            factors=dict(self.factors),
+            factor_ids=tuple(self.factor_ids),
+            data_provenance=dict(self.data_provenance),
+            produced_at=self.produced_at,
+            hypothesis_id=self.hypothesis_id,
+            model_id=self.model_id,
+        )
+
 
 def _composite_score(
     factors: dict[str, float],
