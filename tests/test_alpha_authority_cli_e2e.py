@@ -46,7 +46,7 @@ ALPHA_REF = "ob_ob_alpha_v1_BTC_USDT_12_9352399f"
 HYPOTHESIS_ID = "ob_alpha_v1"
 
 
-def _signal(*, edge_bps: float | None = 12.5) -> ProductionAlphaSignal:
+def _signal(*, edge_bps: float | None = 25.0) -> ProductionAlphaSignal:
     return ProductionAlphaSignal(
         alpha_ref=ALPHA_REF,
         symbol="BTC/USDT",
@@ -66,7 +66,7 @@ def _signal(*, edge_bps: float | None = 12.5) -> ProductionAlphaSignal:
     )
 
 
-def _resolved_dict(*, edge_bps: float | None = 12.5) -> dict:
+def _resolved_dict(*, edge_bps: float | None = 25.0) -> dict:
     return {
         "eligible": ({"alpha_ref": ALPHA_REF, "signal": _signal(edge_bps=edge_bps)},),
         "rejected": (),
@@ -200,7 +200,7 @@ def test_cli_approval_to_enhance_active_e2e(tmp_path) -> None:
     )
     assert result.state is AlphaAuthorityState.ENHANCE_ACTIVE
     assert result.allowed is True
-    assert result.edge_bps == 12.5
+    assert result.edge_bps == 25.0
     assert result.human_approved is True
     assert result.approval_source == "persisted_registry"
 

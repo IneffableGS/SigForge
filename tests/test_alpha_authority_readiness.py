@@ -35,7 +35,7 @@ def _code_ok() -> dict:
 def test_all_green_full_ready() -> None:
     report = evaluate_authority_readiness(
         **_code_ok(),
-        expected_edge_bps=12.5,
+        expected_edge_bps=25.0,
         edge_provenance="real_validated",
         human_approved=True,
         integration_mode="enhance",
@@ -65,7 +65,7 @@ def test_edge_none_blocks_evidence_and_production() -> None:
 def test_test_fixture_edge_not_production_evidence() -> None:
     report = evaluate_authority_readiness(
         **_code_ok(),
-        expected_edge_bps=12.5,
+        expected_edge_bps=25.0,
         edge_provenance="test_fixture",
         human_approved=True,
         integration_mode="enhance",
@@ -90,7 +90,7 @@ def test_edge_below_min_edge_bps_not_evidence() -> None:
 def test_approval_missing_blocks_operational() -> None:
     report = evaluate_authority_readiness(
         **_code_ok(),
-        expected_edge_bps=12.5,
+        expected_edge_bps=25.0,
         edge_provenance="real_validated",
         human_approved=False,
         integration_mode="enhance",
@@ -104,7 +104,7 @@ def test_approval_missing_blocks_operational() -> None:
 def test_audit_only_blocks_operational() -> None:
     report = evaluate_authority_readiness(
         **_code_ok(),
-        expected_edge_bps=12.5,
+        expected_edge_bps=25.0,
         edge_provenance="real_validated",
         human_approved=True,
         integration_mode="audit_only",
@@ -159,14 +159,14 @@ def test_current_system_reality_is_blocked() -> None:
 def test_to_dict_serializable() -> None:
     report = evaluate_authority_readiness(
         **_code_ok(),
-        expected_edge_bps=12.5,
+        expected_edge_bps=25.0,
         edge_provenance="real_validated",
         human_approved=True,
         integration_mode="enhance",
     )
     payload = report.to_dict()
     assert payload["production_enablement_ready"] is True
-    assert payload["edge_bps"] == 12.5
+    assert payload["edge_bps"] == 25.0
     assert payload["edge_provenance"] == "real_validated"
 
 

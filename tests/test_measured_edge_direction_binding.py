@@ -22,6 +22,7 @@ def test_direction_and_horizon_are_preserved():
     edge = resolve_measured_edge(
         _record(),
         hypothesis_id="ob_alpha_v1",
+        min_edge_bps=8.0,
         require_direction=True,
         require_horizon=True,
     )
@@ -46,4 +47,3 @@ def test_missing_horizon_fails_closed_when_required():
         require_horizon=True,
     )
     assert edge is None
-

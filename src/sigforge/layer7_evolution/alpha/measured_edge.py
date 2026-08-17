@@ -23,6 +23,8 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from typing import Any
 
+from sigforge.layer7_evolution.alpha.production_contract import PRODUCTION_MIN_EDGE_BPS
+
 EDGE_DERIVATION = "oos_window_returns_mean_v0.1"
 EDGE_SOURCE = "alpha_validation"
 
@@ -80,7 +82,7 @@ def resolve_measured_edge(
     record: dict[str, Any] | None,
     *,
     hypothesis_id: str,
-    min_edge_bps: float = 8.0,
+    min_edge_bps: float = PRODUCTION_MIN_EDGE_BPS,
     min_samples: int = 10,
     max_age_days: int = 30,
     require_direction: bool = False,

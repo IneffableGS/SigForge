@@ -17,6 +17,8 @@ import math
 from dataclasses import dataclass
 from typing import Any
 
+from sigforge.layer7_evolution.alpha.production_contract import PRODUCTION_MIN_EDGE_BPS
+
 
 def _valid_edge(value: Any) -> bool:
     if isinstance(value, bool):
@@ -65,7 +67,7 @@ def evaluate_authority_readiness(
     canonical_hygiene_ok: bool = False,
     expected_edge_bps: float | None = None,
     edge_provenance: str = "none",
-    min_edge_bps: float = 8.0,
+    min_edge_bps: float = PRODUCTION_MIN_EDGE_BPS,
     human_approved: bool = False,
     integration_mode: str = "audit_only",
 ) -> AuthorityReadinessReport:
