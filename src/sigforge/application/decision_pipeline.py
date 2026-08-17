@@ -572,6 +572,13 @@ def run_alpha_gate(
     )
 
     mode = str(getattr(app, "mode", "") or "")
+    if mode.strip().lower() == "live" and getattr(app, "alpha_gate", None) is None:
+        return AlphaGateResult(
+            allowed=False,
+            reason="live alpha gate missing (fail-closed)",
+            expected_edge_bps=0.0,
+        )
+
     authority_edge = authority_edge_bps(alpha_authority)
     production_edge: ProductionEdge | None = None
     if authority_edge is not None:
@@ -587,13 +594,6 @@ def run_alpha_gate(
     if production_edge is not None:
         expected_edge_bps = production_edge.edge_bps
     elif mode.strip().lower() == "live":
-        gate = getattr(app, "alpha_gate", None)
-        if gate is None:
-            return AlphaGateResult(
-                allowed=True,
-                reason="no_alpha_gate",
-                expected_edge_bps=0.0,
-            )
         return AlphaGateResult(
             allowed=False,
             reason="production live requires ENHANCE_ACTIVE measured edge",
