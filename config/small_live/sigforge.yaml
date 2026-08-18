@@ -131,7 +131,7 @@ forecast:
     bootstrap_if_missing: true
     backend: lightgbm
     min_train_samples: 60
-    feature_set: extended
+    feature_set: ohlcv
     calibrate: true
     tune: false
     fetch_funding_history: true
