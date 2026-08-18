@@ -6,7 +6,7 @@ from sigforge.contracts.first_order_candidate import (
     FirstOrderCandidate,
     rank_first_order_candidates,
 )
-from sigforge.layer2_factor.opportunity import CandidateOpportunity
+from sigforge.layer2_factor.opportunity import CandidateOpportunity, CandidateSelection
 from sigforge.layer7_evolution.alpha.evidence_envelope import AlphaEvidence
 
 
@@ -15,7 +15,7 @@ def candidate_from_opportunity_and_evidence(
     evidence: AlphaEvidence | None,
     *,
     horizon: int,
-    direction: Literal["long", "short"],
+    direction: Literal["long", "short"] | None,
     liquidity_available: bool = False,
     venue_feasible: bool = False,
     risk_approved: bool = False,
@@ -74,7 +74,7 @@ def assemble_first_order_candidates(
     *,
     evidence_lookup: Callable[[str], AlphaEvidence | None],
     horizon: int,
-    direction: Literal["long", "short"],
+    direction: Literal["long", "short"] | None,
     liquidity_available: bool = False,
     venue_feasible: bool = False,
     risk_approved: bool = False,
@@ -109,3 +109,49 @@ def recommend_first_order_candidate(
         min_edge_bps=min_edge_bps,
     )
     return ranked[0] if ranked else None
+
+
+def bind_trade_candidates(
+    selection: CandidateSelection,
+    *,
+    evidence_lookup: Callable[[str], AlphaEvidence | None],
+    horizon: int,
+    direction: Literal["long", "short"] | None,
+    liquidity_available: bool = False,
+    venue_feasible: bool = False,
+    risk_approved: bool = False,
+    safety_approved: bool = False,
+    hitl_ready: bool = False,
+) -> list[FirstOrderCandidate]:
+    """Bind discovery CandidateSelection into FirstOrderCandidate objects."""
+    return assemble_first_order_candidates(
+        selection.candidates,
+        evidence_lookup=evidence_lookup,
+        horizon=horizon,
+        direction=direction,
+        liquidity_available=liquidity_available,
+        venue_feasible=venue_feasible,
+        risk_approved=risk_approved,
+        safety_approved=safety_approved,
+        hitl_ready=hitl_ready,
+    )
+
+
+def bind_trade_candidate_for_symbol(
+    selection: CandidateSelection,
+    symbol: str,
+    *,
+    evidence_lookup: Callable[[str], AlphaEvidence | None],
+    horizon: int,
+    direction: Literal["long", "short"] | None,
+) -> FirstOrderCandidate | None:
+    """Bind one discovery opportunity for the traded symbol."""
+    for opportunity in selection.candidates:
+        if opportunity.symbol == symbol:
+            return candidate_from_opportunity_and_evidence(
+                opportunity,
+                evidence_lookup(symbol),
+                horizon=horizon,
+                direction=direction,
+            )
+    return None

@@ -10,7 +10,7 @@ class FirstOrderCandidate(BaseModel):
 
     symbol: str
     horizon: int
-    direction: Literal["long", "short"]
+    direction: Literal["long", "short"] | None = None
     strategy_id: str = ""
     model_id: str = ""
     gross_edge_bps: float

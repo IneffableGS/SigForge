@@ -4,6 +4,7 @@ import logging
 from collections.abc import Callable
 
 from sigforge.application.factory import AnalyzeService, SigForgeApp
+from sigforge.application.candidate_lifecycle import bind_trade_candidate_for_symbol
 from sigforge.application.opportunity_service import (
     candidate_selection_enabled,
     run_candidate_selection,
@@ -15,6 +16,7 @@ from sigforge.contracts.adapters.trade_outcome_to_outcome import to_outcome
 from sigforge.contracts.execution import OrderResult
 from sigforge.contracts.intent import TradeIntent
 from sigforge.layer2_forecast.schema import Forecast
+from sigforge.layer7_evolution.alpha.evidence_envelope import AlphaEvidence
 from sigforge.layer5_execution.approval_policy import should_auto_confirm
 from sigforge.layer5_execution.risk.routing import requires_approval
 from sigforge.persistence.decision_ledger import DecisionLedger
@@ -247,6 +249,7 @@ class TradeService:
         profile: str = "live_credible",
         progress: Callable[[str], None] | None = None,
         force_open: bool = False,
+        evidence_provider: Callable[[str], AlphaEvidence | None] | None = None,
     ) -> TradeResult:
         self._app.metrics.inc("trade_requests", {"symbol": symbol.replace("/", "_")})
         open_pos = self._app.pipeline.repo.get_open_position_for_symbol(symbol)
@@ -283,6 +286,27 @@ class TradeService:
             data_gate_path="trade_open",
             candidate_selection=candidate_selection,
         )
+        if candidate_selection is not None:
+            direction = None
+            if result.intent is not None:
+                raw_intent = getattr(result.intent, "intent_type", None)
+                intent_value = getattr(raw_intent, "value", raw_intent)
+                intent_str = str(intent_value or "").lower()
+                if "short" in intent_str:
+                    direction = "short"
+                elif "long" in intent_str:
+                    direction = "long"
+            bound_candidate = bind_trade_candidate_for_symbol(
+                candidate_selection,
+                symbol,
+                evidence_lookup=(evidence_provider or (lambda _symbol: None)),
+                horizon=horizon,
+                direction=direction,
+            )
+            if bound_candidate is not None:
+                result.state["candidate_binding"] = bound_candidate.model_dump(
+                    mode="json"
+                )
         decision_ledger = getattr(self._app, "decision_ledger", None)
         intent = _record_analysis_decisions(
             decision_ledger,
