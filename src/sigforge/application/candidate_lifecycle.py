@@ -171,6 +171,19 @@ def candidate_mainline_blocks_execution(
     return (
         str(mode).strip().lower() == "live"
         and not bool(force_open)
-        and bool(has_candidate_selection)
         and authorization_verdict != "READY"
+    )
+
+
+def normal_live_requires_candidate_selection(
+    *,
+    mode: str,
+    force_open: bool,
+    has_candidate_selection: bool,
+) -> bool:
+    """Normal live opportunity path requires candidate selection."""
+    return (
+        str(mode).strip().lower() == "live"
+        and not bool(force_open)
+        and not bool(has_candidate_selection)
     )

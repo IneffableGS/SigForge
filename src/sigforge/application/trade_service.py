@@ -14,6 +14,7 @@ from sigforge.application.candidate_lifecycle import (
     bind_trade_candidate_for_symbol,
     bind_trade_candidates,
     candidate_mainline_blocks_execution,
+    normal_live_requires_candidate_selection,
     recommend_first_order_candidate,
 )
 from sigforge.application.opportunity_service import (
@@ -299,6 +300,18 @@ class TradeService:
             data_gate_path="trade_open",
             candidate_selection=candidate_selection,
         )
+        if normal_live_requires_candidate_selection(
+            mode=str(getattr(self._app, "mode", "") or ""),
+            force_open=bool(force_open),
+            has_candidate_selection=candidate_selection is not None,
+        ):
+            result.state["candidate_mainline_block"] = (
+                "normal live requires candidate selection"
+            )
+            return _as_trade_result(
+                result,
+                message="normal live requires candidate selection",
+            )
         if candidate_selection is not None:
             direction = None
             if result.intent is not None:
