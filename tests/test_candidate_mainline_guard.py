@@ -1,0 +1,39 @@
+from __future__ import annotations
+
+from sigforge.application.candidate_lifecycle import candidate_mainline_blocks_execution
+
+
+def test_live_candidate_block_prevents_execution():
+    assert (
+        candidate_mainline_blocks_execution(
+            mode="live",
+            force_open=False,
+            has_candidate_selection=True,
+            authorization_verdict="NOT_READY",
+        )
+        is True
+    )
+
+
+def test_demo_soak_operational_mode_is_not_blocked_by_candidate():
+    assert (
+        candidate_mainline_blocks_execution(
+            mode="testnet",
+            force_open=True,
+            has_candidate_selection=True,
+            authorization_verdict="NOT_READY",
+        )
+        is False
+    )
+
+
+def test_live_without_candidate_selection_preserves_legacy_path():
+    assert (
+        candidate_mainline_blocks_execution(
+            mode="live",
+            force_open=False,
+            has_candidate_selection=False,
+            authorization_verdict="NOT_READY",
+        )
+        is False
+    )

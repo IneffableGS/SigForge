@@ -155,3 +155,22 @@ def bind_trade_candidate_for_symbol(
                 direction=direction,
             )
     return None
+
+
+def candidate_mainline_blocks_execution(
+    *,
+    mode: str,
+    force_open: bool,
+    has_candidate_selection: bool,
+    authorization_verdict: str,
+) -> bool:
+    """Candidate opportunity control is scoped to normal live production.
+
+    Demo/soak operational mode (force_open=true or non-live mode) is preserved.
+    """
+    return (
+        str(mode).strip().lower() == "live"
+        and not bool(force_open)
+        and bool(has_candidate_selection)
+        and authorization_verdict != "READY"
+    )

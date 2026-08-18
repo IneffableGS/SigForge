@@ -13,6 +13,7 @@ from sigforge.application.candidate_first_order_preflight import (
 from sigforge.application.candidate_lifecycle import (
     bind_trade_candidate_for_symbol,
     bind_trade_candidates,
+    candidate_mainline_blocks_execution,
     recommend_first_order_candidate,
 )
 from sigforge.application.opportunity_service import (
@@ -353,6 +354,19 @@ class TradeService:
                 "verdict": authorization.verdict,
                 "reasons": list(authorization.reasons),
             }
+            if candidate_mainline_blocks_execution(
+                mode=str(getattr(self._app, "mode", "") or ""),
+                force_open=bool(force_open),
+                has_candidate_selection=True,
+                authorization_verdict=authorization.verdict,
+            ):
+                result.state["candidate_mainline_block"] = (
+                    "candidate first-order authorization blocked"
+                )
+                return _as_trade_result(
+                    result,
+                    message="candidate first-order authorization blocked",
+                )
         decision_ledger = getattr(self._app, "decision_ledger", None)
         intent = _record_analysis_decisions(
             decision_ledger,
