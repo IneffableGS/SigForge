@@ -4,7 +4,17 @@ import logging
 from collections.abc import Callable
 
 from sigforge.application.factory import AnalyzeService, SigForgeApp
-from sigforge.application.candidate_lifecycle import bind_trade_candidate_for_symbol
+from sigforge.application.candidate_authorization_adapter import (
+    evaluate_authorization_with_candidate,
+)
+from sigforge.application.candidate_first_order_preflight import (
+    first_order_preflight_from_candidate,
+)
+from sigforge.application.candidate_lifecycle import (
+    bind_trade_candidate_for_symbol,
+    bind_trade_candidates,
+    recommend_first_order_candidate,
+)
 from sigforge.application.opportunity_service import (
     candidate_selection_enabled,
     run_candidate_selection,
@@ -17,6 +27,7 @@ from sigforge.contracts.execution import OrderResult
 from sigforge.contracts.intent import TradeIntent
 from sigforge.layer2_forecast.schema import Forecast
 from sigforge.layer7_evolution.alpha.evidence_envelope import AlphaEvidence
+from sigforge.layer7_evolution.alpha.production_contract import PRODUCTION_MIN_EDGE_BPS
 from sigforge.layer5_execution.approval_policy import should_auto_confirm
 from sigforge.layer5_execution.risk.routing import requires_approval
 from sigforge.persistence.decision_ledger import DecisionLedger
@@ -250,6 +261,7 @@ class TradeService:
         progress: Callable[[str], None] | None = None,
         force_open: bool = False,
         evidence_provider: Callable[[str], AlphaEvidence | None] | None = None,
+        operational_checks: dict | None = None,
     ) -> TradeResult:
         self._app.metrics.inc("trade_requests", {"symbol": symbol.replace("/", "_")})
         open_pos = self._app.pipeline.repo.get_open_position_for_symbol(symbol)
@@ -296,10 +308,11 @@ class TradeService:
                     direction = "short"
                 elif "long" in intent_str:
                     direction = "long"
+            evidence_lookup = evidence_provider or (lambda _symbol: None)
             bound_candidate = bind_trade_candidate_for_symbol(
                 candidate_selection,
                 symbol,
-                evidence_lookup=(evidence_provider or (lambda _symbol: None)),
+                evidence_lookup=evidence_lookup,
                 horizon=horizon,
                 direction=direction,
             )
@@ -307,6 +320,39 @@ class TradeService:
                 result.state["candidate_binding"] = bound_candidate.model_dump(
                     mode="json"
                 )
+
+            candidates = bind_trade_candidates(
+                candidate_selection,
+                evidence_lookup=evidence_lookup,
+                horizon=horizon,
+                direction=direction,
+            )
+            recommendation = recommend_first_order_candidate(
+                candidates,
+                min_edge_bps=PRODUCTION_MIN_EDGE_BPS,
+            )
+            preflight = first_order_preflight_from_candidate(
+                recommendation,
+                min_edge_bps=PRODUCTION_MIN_EDGE_BPS,
+            )
+            authorization = evaluate_authorization_with_candidate(
+                recommendation,
+                min_edge_bps=PRODUCTION_MIN_EDGE_BPS,
+                operational_checks=operational_checks or {},
+            )
+            result.state["candidate_recommendation"] = (
+                recommendation.model_dump(mode="json")
+                if recommendation is not None
+                else None
+            )
+            result.state["candidate_preflight"] = {
+                "passed": preflight.passed,
+                "reason": preflight.reason,
+            }
+            result.state["candidate_authorization"] = {
+                "verdict": authorization.verdict,
+                "reasons": list(authorization.reasons),
+            }
         decision_ledger = getattr(self._app, "decision_ledger", None)
         intent = _record_analysis_decisions(
             decision_ledger,
