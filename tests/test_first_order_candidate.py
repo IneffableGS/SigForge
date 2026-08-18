@@ -3,6 +3,7 @@ from __future__ import annotations
 from sigforge.contracts.first_order_candidate import (
     FirstOrderCandidate,
     is_first_order_eligible,
+    rank_first_order_candidates,
 )
 
 
@@ -52,3 +53,14 @@ def test_missing_risk_safety_or_hitl_blocks_first_order():
 
 def test_all_conditions_pass_is_first_order_eligible():
     assert is_first_order_eligible(_candidate(), min_edge_bps=22.0) is True
+
+
+def test_ranking_orders_by_net_edge_desc_and_excludes_uncertified():
+    low = _candidate(symbol="ETH/USDT", net_edge_bps=25.0, ci_low_bps=25.0)
+    high = _candidate(symbol="BTC/USDT", net_edge_bps=30.0, ci_low_bps=30.0)
+    uncertified = _candidate(symbol="SOL/USDT", net_edge_bps=99.0, certified=False)
+    ranked = rank_first_order_candidates(
+        [low, uncertified, high],
+        min_edge_bps=22.0,
+    )
+    assert [c.symbol for c in ranked] == ["BTC/USDT", "ETH/USDT"]

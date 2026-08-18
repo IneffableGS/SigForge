@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from typing import Literal
+from typing import Literal, Sequence
 
 from pydantic import BaseModel, Field
 
@@ -42,4 +42,28 @@ def is_first_order_eligible(
         and candidate.safety_approved
         and candidate.hitl_ready
         and bool(candidate.evidence_fingerprint)
+    )
+
+
+def rank_first_order_candidates(
+    candidates: Sequence[FirstOrderCandidate],
+    *,
+    min_edge_bps: float,
+) -> list[FirstOrderCandidate]:
+    """Rank certified candidates by net edge, symbol tie-break.
+
+    Uncertified or otherwise ineligible candidates are excluded. This is a
+    ranking boundary only; it does not authorize execution.
+    """
+    eligible = [
+        candidate
+        for candidate in candidates
+        if is_first_order_eligible(candidate, min_edge_bps=min_edge_bps)
+    ]
+    return sorted(
+        eligible,
+        key=lambda candidate: (
+            -float(candidate.net_edge_bps),
+            candidate.symbol,
+        ),
     )
