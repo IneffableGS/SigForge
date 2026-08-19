@@ -40,7 +40,7 @@ class _FakeEvalLedger:
 
 
 def _shadow_records(n: int = 12) -> list[dict]:
-    base = datetime(2026, 7, 10, tzinfo=timezone.utc)
+    base = datetime.now(timezone.utc) - timedelta(days=n)
     return [
         {
             "trace_id": f"shadow-{i}",

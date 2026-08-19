@@ -185,7 +185,7 @@ def _signal() -> ProductionAlphaSignal:
         bias="long",
         confidence=0.7,
         composite_score=2.0,
-        expected_edge_bps=12.5,
+        expected_edge_bps=25.0,
         factors={"ob_imbalance": 0.5},
         factor_ids=("ob_imbalance",),
         config_fingerprint="cfp",
