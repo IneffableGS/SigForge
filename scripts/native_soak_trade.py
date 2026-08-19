@@ -6,7 +6,7 @@ for the 14-day soak: that profile still defaults to freqtrade + flags OFF.
 
 Day0 / Restart (Mandatory) — run recovery before first trade::
 
-    sig-forge admin native-recovery --mode demo --config-dir config/soak_demo --data-dir data/soak_testnet_v2 --all-symbols
+    sig-forge admin native-recovery --mode demo --config-dir config/soak_demo --data-dir data/soak_demo --all-symbols
 
 Then::
     python scripts/native_soak_trade.py BTC/USDT
@@ -14,7 +14,7 @@ Then::
     python scripts/native_soak_trade.py BTC/USDT --dry-run
 
 This wraps TradeService on ``build_demo_app(config_dir=config/soak_demo,
-data_dir=data/soak_testnet_v2)``. HITL still applies unless ``--confirm`` /
+data_dir=data/soak_demo)``. HITL still applies unless ``--confirm`` /
 auto_confirm_modes (soak profile keeps auto_confirm empty).
 """
 
@@ -27,7 +27,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 SOAK_CONFIG = ROOT / "config" / "soak_demo"
-SOAK_DATA = ROOT / "data" / "soak_testnet_v2"
+SOAK_DATA = ROOT / "data" / "soak_demo"
 
 
 def _parse_args() -> argparse.Namespace:
@@ -47,7 +47,7 @@ def _parse_args() -> argparse.Namespace:
         "--data-dir",
         type=Path,
         default=SOAK_DATA,
-        help="Soak data/ledger dir (default: data/soak_testnet_v2)",
+        help="Soak data/ledger dir (default: data/soak_demo)",
     )
     return p.parse_args()
 

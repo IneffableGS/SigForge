@@ -6,7 +6,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 CONFIG_DIR = ROOT / "config" / "soak_demo"
-DATA_DIR = ROOT / "data" / "soak_testnet_v2"
+DATA_DIR = ROOT / "data" / "soak_demo"
 OPS_DIR = DATA_DIR / "ops"
 DAILY_DIR = OPS_DIR / "daily"
 METRICS_DIR = OPS_DIR / "metrics"

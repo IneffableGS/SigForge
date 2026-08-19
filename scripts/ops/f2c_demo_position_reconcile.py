@@ -172,7 +172,7 @@ def _real_reconcile(ctx: dict, args: argparse.Namespace, plan: dict, creds) -> i
         return 1
 
     stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%f")
-    data_dir = ROOT / "data" / "soak_testnet_v2" / f"f2c_{stamp}"
+    data_dir = ROOT / "data" / "soak_demo" / f"f2c_{stamp}"
 
     from sigforge.application.factory import build_app
     from sigforge.application.trading_runtime import run_trading_startup_recovery

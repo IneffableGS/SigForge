@@ -5,12 +5,13 @@ from __future__ import annotations
 from datetime import date, datetime
 from zoneinfo import ZoneInfo
 
-# Must match docs/ops/native-soak-14d-ops.md
-SOAK_DAY0_LOCAL = datetime(2026, 7, 22, 23, 29, 14)
-SOAK_DAY14_LOCAL = datetime(2026, 8, 5, 23, 29, 14)
+# New production-closure soak on the isolated data/soak_demo runtime.
+# Day 0 is the date the canonical Demo order lifecycle was verified.
+SOAK_DAY0_LOCAL = datetime(2026, 8, 19, 0, 0, 0)
+SOAK_DAY14_LOCAL = datetime(2026, 9, 2, 0, 0, 0)
 TZ_SHANGHAI = ZoneInfo("Asia/Shanghai")
 
-DRILL_DAYS = {3: date(2026, 7, 25), 7: date(2026, 7, 29), 12: date(2026, 8, 3)}
+DRILL_DAYS = {3: date(2026, 8, 22), 7: date(2026, 8, 26), 12: date(2026, 8, 31)}
 
 
 def soak_day_number(now: datetime | None = None) -> int:

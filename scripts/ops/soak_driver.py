@@ -29,10 +29,10 @@ def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--base-url", default="http://127.0.0.1:8000")
     parser.add_argument(
         "--api-key-file",
-        default="data/soak_testnet_v2/soak_api_key.txt",
+        default="data/soak_demo/soak_api_key.txt",
     )
     parser.add_argument("--symbol", default="BTC/USDT")
-    parser.add_argument("--out", default="data/soak_testnet_v2/soak_samples.jsonl")
+    parser.add_argument("--out", default="data/soak_demo/soak_samples.jsonl")
     parser.add_argument("--dry-run", action="store_true", default=True)
     parser.add_argument("--real", action="store_true", default=False)
     parser.add_argument("--confirm", default="", help="HITL confirmation for --real")
@@ -168,7 +168,7 @@ def _run_sample(args: argparse.Namespace, key: str) -> dict:
     sf = build_app(
         "testnet",
         config_dir="config/soak_demo",
-        data_dir="data/soak_testnet_v2",
+        data_dir="data/soak_demo",
         with_execution=True,
         environment=BinanceEnvironment.DEMO,
         confirm_live=False,

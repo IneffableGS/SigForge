@@ -20,10 +20,10 @@ Exit codes:
 param(
     [string]$RepoRoot = "",
     [string]$ServiceName = "SigForgeService",
-    [string]$DataDir = "data/soak_testnet_v2",
+    [string]$DataDir = "data/soak_demo",
     [string]$HealthUrl = "http://127.0.0.1:8000/health",
     [string]$BeforeSnapshot = "data/logs/g3r_reboot_before.json",
-    [string]$AuditDir = "data/soak_testnet_v2/audit",
+    [string]$AuditDir = "data/soak_demo/audit",
     [string]$LogDir = "data/logs",
     [switch]$SkipVenueProbe
 )

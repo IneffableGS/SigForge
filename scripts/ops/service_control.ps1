@@ -3,7 +3,7 @@ param(
     [ValidateSet("start", "stop", "restart", "status")]
     [string]$Action,
     [string]$ServiceName = "SigForgeService",
-    [string]$DataDir = "data/soak_testnet_v2",
+    [string]$DataDir = "data/soak_demo",
     [switch]$WhatIf
 )
 

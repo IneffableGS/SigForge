@@ -64,8 +64,8 @@ def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     )
     parser.add_argument(
         "--data-dir",
-        default="data/soak_testnet_v2",
-        help="Runtime data directory (G7 canonical soak uses data/soak_testnet_v2)",
+        default="data/soak_demo",
+        help="Runtime data directory (canonical soak uses data/soak_demo)",
     )
     parser.add_argument(
         "--regime",
