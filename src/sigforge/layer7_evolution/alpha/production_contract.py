@@ -1,0 +1,5 @@
+from __future__ import annotations
+
+PRODUCTION_MIN_EDGE_BPS = 22.0
+PRODUCTION_CONSERVATIVE_TCA_BPS = 17.0
+

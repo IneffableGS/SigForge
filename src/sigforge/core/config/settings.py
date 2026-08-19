@@ -185,7 +185,7 @@ class AlphaDecisionSettings(BaseModel):
 
 class AlphaSettings(BaseModel):
     enabled: bool = True
-    min_edge_bps: float = Field(default=8.0, ge=0)
+    min_edge_bps: float = Field(default=22.0, ge=0)
     rr_gate_enabled: bool = False
     min_rr_ratio: float = Field(default=1.5, ge=0)
     decay_window_days: int = Field(default=30, ge=7, le=365)

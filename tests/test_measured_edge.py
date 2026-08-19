@@ -25,7 +25,7 @@ def _record(
     *,
     hypothesis_id: str = HYP,
     measurement_source: str = "measured",
-    window_returns: tuple[float, ...] | None = (0.00125,) * 20,
+    window_returns: tuple[float, ...] | None = (0.0025,) * 20,
     sample_n: int = 20,
     timestamp: str = "2026-08-10T00:00:00+00:00",
     window_returns_source: str = "signal_bucket_mean_v0.1",
@@ -43,12 +43,12 @@ def _record(
 def test_valid_measured_edge_resolves() -> None:
     edge = resolve_measured_edge(_record(), hypothesis_id=HYP)
     assert edge is not None
-    assert edge.edge_bps == pytest.approx(12.5)
+    assert edge.edge_bps == pytest.approx(25.0)
     assert edge.hypothesis_id == HYP
     assert edge.source == "alpha_validation"
     assert edge.derivation == "oos_window_returns_mean_v0.1"
     assert edge.sample_n == 20
-    assert edge.mean_return_pct == pytest.approx(0.125)
+    assert edge.mean_return_pct == pytest.approx(0.25)
     assert edge.provenance["measurement_source"] == "measured"
     assert edge.provenance["window_returns_count"] == 20
 
@@ -152,7 +152,7 @@ def test_load_latest_picks_measured_for_hypothesis(tmp_path: Path) -> None:
         kind="alpha_validation",
         payload=_record(
             timestamp="2026-08-10T00:00:00+00:00",
-            window_returns=(0.002,) * 20,
+            window_returns=(0.0025,) * 20,
         ),
     )
     ledger.append(
@@ -178,7 +178,7 @@ def test_load_latest_picks_measured_for_hypothesis(tmp_path: Path) -> None:
     assert loaded["_evidence_trace_id"] == "latest"
     edge = resolve_measured_edge(loaded, hypothesis_id=HYP)
     assert edge is not None
-    assert edge.edge_bps == pytest.approx(20.0)
+    assert edge.edge_bps == pytest.approx(25.0)
 
 
 def test_load_latest_missing_ledger_fails_closed(tmp_path: Path) -> None:

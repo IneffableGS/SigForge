@@ -72,6 +72,7 @@ class ValidationEvidence:
     # Persisted so a measured edge can be recomputed/verified later from
     # ledger evidence alone; never populated from IC or forecast accuracy.
     window_returns: list[float] | None = None
+    horizon: str = ""
 
     @classmethod
     def from_validation(
@@ -86,6 +87,7 @@ class ValidationEvidence:
         measured_regime: str = "",
         measurement_source: str = "",
         window_returns: list[float] | None = None,
+        horizon: str = "",
     ) -> "ValidationEvidence":
         """Build the evidence record at the validation boundary (M3 wiring will call this).
 
@@ -119,6 +121,7 @@ class ValidationEvidence:
             measured_regime=measured_regime,
             measurement_source=measurement_source,
             window_returns=list(window_returns) if window_returns else None,
+            horizon=horizon,
         )
 
     def to_dict(self) -> dict:
@@ -145,6 +148,7 @@ class ValidationEvidence:
             "measured_regime": self.measured_regime,
             "measurement_source": self.measurement_source,
             "window_returns": list(self.window_returns) if self.window_returns else None,
+            "horizon": self.horizon,
         }
 
 
@@ -217,6 +221,7 @@ def _evidence_from_payload(payload: dict, created_at: str) -> ValidationEvidence
             if isinstance(payload.get("window_returns"), list)
             else None
         ),
+        horizon=str(payload.get("horizon", "")),
     )
 
 

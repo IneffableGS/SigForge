@@ -1151,6 +1151,18 @@ class AnalyzeService:
         gate_result, block_reason = self._ops_gate_soft_block(intent)
         if block_reason:
             logger.warning("soft-blocked trade intent trace=%s reason=%s", trace_id, block_reason)
+            from sigforge.application.trade_gate_ledger import record_gate_ledger
+
+            record_gate_ledger(
+                getattr(self._app, "decision_ledger", None),
+                correlation_id=trace_id,
+                gate="OPS_GATE",
+                verdict={
+                    "allowed": False,
+                    "reason": block_reason,
+                    "verdict": getattr(gate_result, "verdict", None),
+                },
+            )
             if self._app.evaluation_ledger is not None:
                 self._app.evaluation_ledger.append(
                     trace_id=trace_id,
@@ -1460,6 +1472,14 @@ class AnalyzeService:
                     trace,
                     state.get("alpha_resolved"),
                 )
+                from sigforge.application.trade_gate_ledger import record_gate_ledger
+
+                record_gate_ledger(
+                    getattr(self._app, "decision_ledger", None),
+                    correlation_id=trace,
+                    gate="ALPHA_AUTHORITY",
+                    verdict=alpha_authority.to_dict(),
+                )
                 if (
                     alpha_authority.state is AlphaAuthorityState.ENHANCE_ACTIVE
                 ):
@@ -1584,6 +1604,18 @@ class AnalyzeService:
                     state,
                     profile=profile,
                     alpha_authority=alpha_authority,
+                )
+                from sigforge.application.trade_gate_ledger import record_gate_ledger
+
+                record_gate_ledger(
+                    getattr(self._app, "decision_ledger", None),
+                    correlation_id=trace,
+                    gate="ALPHA_GATE",
+                    verdict={
+                        "allowed": gate_result.allowed,
+                        "reason": gate_result.reason,
+                        "expected_edge_bps": gate_result.expected_edge_bps,
+                    },
                 )
                 if gate_result.allowed:
                     if self._app.pipeline is not None:

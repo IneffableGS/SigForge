@@ -4,6 +4,19 @@ import logging
 from collections.abc import Callable
 
 from sigforge.application.factory import AnalyzeService, SigForgeApp
+from sigforge.application.candidate_authorization_adapter import (
+    evaluate_authorization_with_candidate,
+)
+from sigforge.application.candidate_first_order_preflight import (
+    first_order_preflight_from_candidate,
+)
+from sigforge.application.candidate_lifecycle import (
+    bind_trade_candidate_for_symbol,
+    bind_trade_candidates,
+    candidate_mainline_blocks_execution,
+    normal_live_requires_candidate_selection,
+    recommend_first_order_candidate,
+)
 from sigforge.application.opportunity_service import (
     candidate_selection_enabled,
     run_candidate_selection,
@@ -15,6 +28,8 @@ from sigforge.contracts.adapters.trade_outcome_to_outcome import to_outcome
 from sigforge.contracts.execution import OrderResult
 from sigforge.contracts.intent import TradeIntent
 from sigforge.layer2_forecast.schema import Forecast
+from sigforge.layer7_evolution.alpha.evidence_envelope import AlphaEvidence
+from sigforge.layer7_evolution.alpha.production_contract import PRODUCTION_MIN_EDGE_BPS
 from sigforge.layer5_execution.approval_policy import should_auto_confirm
 from sigforge.layer5_execution.risk.routing import requires_approval
 from sigforge.persistence.decision_ledger import DecisionLedger
@@ -247,6 +262,8 @@ class TradeService:
         profile: str = "live_credible",
         progress: Callable[[str], None] | None = None,
         force_open: bool = False,
+        evidence_provider: Callable[[str], AlphaEvidence | None] | None = None,
+        operational_checks: dict | None = None,
     ) -> TradeResult:
         self._app.metrics.inc("trade_requests", {"symbol": symbol.replace("/", "_")})
         open_pos = self._app.pipeline.repo.get_open_position_for_symbol(symbol)
@@ -283,6 +300,86 @@ class TradeService:
             data_gate_path="trade_open",
             candidate_selection=candidate_selection,
         )
+        if normal_live_requires_candidate_selection(
+            mode=str(getattr(self._app, "mode", "") or ""),
+            force_open=bool(force_open),
+            has_candidate_selection=candidate_selection is not None,
+        ):
+            result.state["candidate_mainline_block"] = (
+                "normal live requires candidate selection"
+            )
+            return _as_trade_result(
+                result,
+                message="normal live requires candidate selection",
+            )
+        if candidate_selection is not None:
+            direction = None
+            if result.intent is not None:
+                raw_intent = getattr(result.intent, "intent_type", None)
+                intent_value = getattr(raw_intent, "value", raw_intent)
+                intent_str = str(intent_value or "").lower()
+                if "short" in intent_str:
+                    direction = "short"
+                elif "long" in intent_str:
+                    direction = "long"
+            evidence_lookup = evidence_provider or (lambda _symbol: None)
+            bound_candidate = bind_trade_candidate_for_symbol(
+                candidate_selection,
+                symbol,
+                evidence_lookup=evidence_lookup,
+                horizon=horizon,
+                direction=direction,
+            )
+            if bound_candidate is not None:
+                result.state["candidate_binding"] = bound_candidate.model_dump(
+                    mode="json"
+                )
+
+            candidates = bind_trade_candidates(
+                candidate_selection,
+                evidence_lookup=evidence_lookup,
+                horizon=horizon,
+                direction=direction,
+            )
+            recommendation = recommend_first_order_candidate(
+                candidates,
+                min_edge_bps=PRODUCTION_MIN_EDGE_BPS,
+            )
+            preflight = first_order_preflight_from_candidate(
+                recommendation,
+                min_edge_bps=PRODUCTION_MIN_EDGE_BPS,
+            )
+            authorization = evaluate_authorization_with_candidate(
+                recommendation,
+                min_edge_bps=PRODUCTION_MIN_EDGE_BPS,
+                operational_checks=operational_checks or {},
+            )
+            result.state["candidate_recommendation"] = (
+                recommendation.model_dump(mode="json")
+                if recommendation is not None
+                else None
+            )
+            result.state["candidate_preflight"] = {
+                "passed": preflight.passed,
+                "reason": preflight.reason,
+            }
+            result.state["candidate_authorization"] = {
+                "verdict": authorization.verdict,
+                "reasons": list(authorization.reasons),
+            }
+            if candidate_mainline_blocks_execution(
+                mode=str(getattr(self._app, "mode", "") or ""),
+                force_open=bool(force_open),
+                has_candidate_selection=True,
+                authorization_verdict=authorization.verdict,
+            ):
+                result.state["candidate_mainline_block"] = (
+                    "candidate first-order authorization blocked"
+                )
+                return _as_trade_result(
+                    result,
+                    message="candidate first-order authorization blocked",
+                )
         decision_ledger = getattr(self._app, "decision_ledger", None)
         intent = _record_analysis_decisions(
             decision_ledger,
@@ -379,6 +476,25 @@ class TradeService:
             auto_confirm = explicit_auto_confirm
 
         proposal = self._app.intent_handler.last_proposal
+        if proposal is not None:
+            _ledger_append(
+                decision_ledger,
+                correlation_id=result.trace_id,
+                stage="PROPOSAL_AUTHORIZED",
+                payload={
+                    "intent_id": intent.intent_id,
+                    "symbol": intent.symbol,
+                    "intent_type": getattr(intent.intent_type, "value", str(intent.intent_type)),
+                    "alpha_ref": intent.alpha_ref,
+                    "risk_passed": bool(proposal.risk_passed),
+                    "approval_id": (
+                        proposal.approval.approval_id
+                        if proposal.approval is not None
+                        else None
+                    ),
+                },
+                ref_id=intent.intent_id,
+            )
         if proposal is None and result.state.get("ops_gate_block"):
             message = str(result.state["ops_gate_block"])
         elif proposal is None and result.state.get("data_gate_block"):

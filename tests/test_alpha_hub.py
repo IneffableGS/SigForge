@@ -8,7 +8,7 @@ def test_alpha_settings_defaults(tmp_path):
     cfg.write_text("alpha:\n  enabled: true\n  decay_metric: ic\n", encoding="utf-8")
     s = load_sigforge_settings(config_dir=tmp_path)
     assert s.alpha.enabled is True
-    assert s.alpha.min_edge_bps == 8
+    assert s.alpha.min_edge_bps == 22
     assert s.alpha.decay_metric == "ic"
 
 

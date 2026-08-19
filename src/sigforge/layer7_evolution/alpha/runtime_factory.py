@@ -15,6 +15,9 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any, Callable
 
+from sigforge.layer7_evolution.alpha.authority import evaluate_alpha_authority
+from sigforge.layer7_evolution.alpha.production_contract import PRODUCTION_MIN_EDGE_BPS
+
 
 def _validation_by_hypothesis(eval_ledger: Any) -> dict[str, dict[str, Any]]:
     out: dict[str, dict[str, Any]] = {}
@@ -233,7 +236,6 @@ def evaluate_authority_from_resolved(
     approval recorded on the H1 lifecycle registry (P0-B governance path).
     A missing / unparsable registry record fails closed to "not approved".
     """
-    from sigforge.layer7_evolution.alpha.authority import evaluate_alpha_authority
 
     eligible: list[Any]
     if isinstance(resolved, dict):
@@ -274,6 +276,7 @@ def evaluate_authority_from_resolved(
             eligible_signals=[signal],
             alpha_ref=alpha_ref,
             expected_edge_bps=_sig_value(signal, "expected_edge_bps"),
+            min_edge_bps=PRODUCTION_MIN_EDGE_BPS,
         )
 
     try:
@@ -312,6 +315,7 @@ def evaluate_authority_from_resolved(
                 if human_approved is None
                 else human_approved
             ),
+            min_edge_bps=PRODUCTION_MIN_EDGE_BPS,
         )
     except Exception:  # noqa: BLE001 - corrupt/unreadable registry or ledger
         # fails closed to advisory SHADOW; approval never consulted.
@@ -320,6 +324,7 @@ def evaluate_authority_from_resolved(
             eligible_signals=[signal],
             alpha_ref=alpha_ref,
             expected_edge_bps=_sig_value(signal, "expected_edge_bps"),
+            min_edge_bps=PRODUCTION_MIN_EDGE_BPS,
         )
 
     from dataclasses import replace

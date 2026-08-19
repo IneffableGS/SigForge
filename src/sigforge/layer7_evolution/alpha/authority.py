@@ -25,6 +25,8 @@ import math
 from dataclasses import dataclass
 from typing import Any, Literal
 
+from sigforge.layer7_evolution.alpha.production_contract import PRODUCTION_MIN_EDGE_BPS
+
 
 class AlphaAuthorityState(str, enum.Enum):
     NO_ALPHA = "no_alpha"
@@ -140,7 +142,7 @@ def evaluate_alpha_authority(
     sample_count: int | None = None,
     human_approved: bool | None = None,
     min_samples: int = 10,
-    min_edge_bps: float = 8.0,
+    min_edge_bps: float = PRODUCTION_MIN_EDGE_BPS,
 ) -> AlphaAuthorityDecision:
     """Pure authority verdict. Never writes; never derives an edge."""
 

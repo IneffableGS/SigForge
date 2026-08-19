@@ -172,7 +172,7 @@ def _seed_live_profile(data_dir: Path) -> str:
     return alpha_ref
 
 
-def _provider(alpha_ref: str, *, edge_bps: float | None = 12.5):
+def _provider(alpha_ref: str, *, edge_bps: float | None = 25.0):
     from sigforge.layer7_evolution.alpha.signal_production import (
         ProductionAlphaSignal,
     )
@@ -235,7 +235,7 @@ async def test_production_path_enhance_binds_intent_and_ledger(tmp_path) -> None
     block = result.intent.strategy_source["alpha_authority"]
     assert block["state"] == "enhance_active"
     assert block["alpha_ref"] == alpha_ref
-    assert block["edge_bps"] == 12.5
+    assert block["edge_bps"] == 25.0
     assert block["integration_mode"] == "enhance"
     assert block["approved"] is True
 

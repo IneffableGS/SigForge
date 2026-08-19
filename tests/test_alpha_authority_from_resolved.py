@@ -48,7 +48,7 @@ ALPHA_REF = "ob_ob_alpha_v1_BTC_USDT_12_9352399f"
 HYPOTHESIS_ID = "ob_alpha_v1"
 
 
-def _signal(*, edge_bps: float | None = 12.5) -> ProductionAlphaSignal:
+def _signal(*, edge_bps: float | None = 25.0) -> ProductionAlphaSignal:
     return ProductionAlphaSignal(
         alpha_ref=ALPHA_REF,
         symbol="BTC/USDT",
@@ -68,7 +68,7 @@ def _signal(*, edge_bps: float | None = 12.5) -> ProductionAlphaSignal:
     )
 
 
-def _resolved_object(*, edge_bps: float | None = 12.5) -> ResolvedAlphaSignals:
+def _resolved_object(*, edge_bps: float | None = 25.0) -> ResolvedAlphaSignals:
     return ResolvedAlphaSignals(
         symbol="BTC/USDT",
         regime="trending",
@@ -78,7 +78,7 @@ def _resolved_object(*, edge_bps: float | None = 12.5) -> ResolvedAlphaSignals:
     )
 
 
-def _resolved_dict(*, edge_bps: float | None = 12.5) -> dict:
+def _resolved_dict(*, edge_bps: float | None = 25.0) -> dict:
     """Same shape ``attach_resolved_alpha`` writes into the decision state."""
     return _resolved_object(edge_bps=edge_bps).to_dict()
 
@@ -296,7 +296,7 @@ def test_enhance_active_when_all_green_and_approved(tmp_path, resolved_factory) 
     )
     assert _state(result) is AlphaAuthorityState.ENHANCE_ACTIVE
     assert result.allowed is True
-    assert result.edge_bps == 12.5
+    assert result.edge_bps == 25.0
     assert result.alpha_ref == ALPHA_REF
 
 
@@ -327,7 +327,7 @@ def test_enhance_active_via_persisted_approval_when_param_none(tmp_path) -> None
     )
     assert _state(result) is AlphaAuthorityState.ENHANCE_ACTIVE
     assert result.allowed is True
-    assert result.edge_bps == 12.5
+    assert result.edge_bps == 25.0
 
 
 def test_pending_when_param_none_and_registry_unapproved(tmp_path) -> None:

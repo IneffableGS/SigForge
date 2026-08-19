@@ -26,7 +26,10 @@ PreflightRunner = Callable[[Any, str, str], Any]
 def _default_preflight(app: Any, symbol: str, profile: str) -> Any:
     from sigforge.application.live_preflight import run_live_preflight
 
-    return run_live_preflight(app, symbol, profile=profile)
+    return run_live_preflight(
+        config_dir=getattr(app, "config_dir", "config"),
+        data_dir=getattr(app, "data_dir", "data"),
+    )
 
 
 def _pending_approval_count(repository: Any) -> int:

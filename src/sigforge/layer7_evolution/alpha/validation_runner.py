@@ -385,6 +385,7 @@ def run_validation(
         measured_regime=effective_regime,
         measurement_source="injected" if injected else "measured",
         window_returns=wr,
+        horizon=source_spec.horizon,
     )
     record_validation_evidence(
         evaluation, evidence,
