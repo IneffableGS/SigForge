@@ -58,6 +58,14 @@ async def _main() -> int:
         print(f"FAIL: missing soak config {args.config_dir / 'sigforge.yaml'}", file=sys.stderr)
         return 2
 
+    # Load .env (LLM / provider keys and other non-pydantic consumers) before
+    # building the app; the canonical CLI and API already do this, but this
+    # standalone soak entry did not, which made live-preflight report
+    # "OPENAI_API_KEY / LLM_API_KEY not set" even though .env contains them.
+    from sigforge.core.config.bootstrap import bootstrap_env
+
+    bootstrap_env(env_file=ROOT / ".env")
+
     from sigforge.application.factory import build_demo_app
     from sigforge.application.trade_service import TradeService
 
