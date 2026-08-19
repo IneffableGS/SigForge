@@ -13,7 +13,11 @@ def market_data_http_client(*, timeout: float = 15.0) -> httpx.AsyncClient:
         or os.getenv("HTTP_PROXY", "")
         or os.getenv("http_proxy", "")
     )
-    kwargs: dict = {"timeout": timeout, "trust_env": True}
+    # trust_env=False: the proxy is resolved explicitly below. Keeping
+    # trust_env=True together with an explicit ``proxy=`` makes httpx re-read
+    # HTTP(S)_PROXY and double-apply the proxy, which breaks CONNECT+TLS for
+    # geo-restricted mainnet data endpoints (ConnectError/timeout).
+    kwargs: dict = {"timeout": timeout, "trust_env": False}
     if proxy:
         kwargs["proxy"] = proxy
     return httpx.AsyncClient(**kwargs)
