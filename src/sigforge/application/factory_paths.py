@@ -61,7 +61,17 @@ def _rebase_artifact_dir(
     if prediction is None:
         return settings
     raw = Path(prediction.artifact_dir)
-    if raw.is_absolute() or (raw.parts and raw.parts[0] == data_dir.name):
+    if raw.is_absolute():
+        return settings
+    # Idempotency: an earlier rebase (e.g. build_app already rebased, then
+    # _build_cognitive_stack rebases again) must not nest the path twice.
+    # ``data/<profile>/data/models`` must stay put rather than becoming
+    # ``data/<profile>/data/<profile>/data/models``.
+    try:
+        raw.resolve().relative_to(data_dir.resolve())
+    except ValueError:
+        pass
+    else:
         return settings
     resolved = data_dir / raw
     return settings.model_copy(

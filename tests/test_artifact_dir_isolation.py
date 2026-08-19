@@ -37,3 +37,19 @@ def test_default_data_dir_keeps_canonical_artifact_dir(tmp_path) -> None:
     settings = load_sigforge_settings(config_dir)
     rebased = _rebase_artifact_dir(settings, Path("data"))
     assert rebased.forecast.prediction.artifact_dir == "data/models"
+
+
+def test_rebase_artifact_dir_is_idempotent_for_nested_relative_data_dir() -> None:
+    config_dir = Path(__file__).resolve().parents[1] / "config"
+    from sigforge.application.factory import _rebase_artifact_dir
+    from sigforge.core.config.settings import load_sigforge_settings
+
+    settings = load_sigforge_settings(config_dir)
+    once = _rebase_artifact_dir(settings, Path("data/soak_demo"))
+    assert Path(once.forecast.prediction.artifact_dir) == Path(
+        "data/soak_demo/data/models"
+    )
+    twice = _rebase_artifact_dir(once, Path("data/soak_demo"))
+    assert Path(twice.forecast.prediction.artifact_dir) == Path(
+        "data/soak_demo/data/models"
+    )
