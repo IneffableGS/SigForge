@@ -427,39 +427,65 @@ class BinanceExchange:
     def fetch_order(self, order_id: str, symbol: str) -> dict:
         return self._exchange.fetch_order(order_id, symbol)
 
-    def resolve_fill(self, symbol: str, order_id: str) -> tuple[Decimal, Decimal]:
+    def resolve_fill(
+        self, symbol: str, order_id: str
+    ) -> tuple[Decimal | None, Decimal | None]:
         """Resolve the venue's final executed average price and fee for an order.
 
         The create-order response for a market order may not yet contain the
         final average/price, so OMS must not fall back to a pre-trade quote.
         ``fetch_order`` provides the volume-weighted average; ``fetch_my_trades``
-        provides the per-trade fee (the fee is not reliably present on the
-        order response). Returns ``(average_price, fee_usdt)``. Failures keep
-        ``average_price=Decimal(0)`` and ``fee_usdt=Decimal(0)``.
+        provides per-trade fills + fees (correct for partial fills). Returns
+        ``(average_price, fee_usdt)`` where either may be ``None`` when the
+        venue truth cannot be resolved (never fabricated as 0).
         """
         average: Decimal | None = None
-        fee = Decimal("0")
+        fee: Decimal | None = None
         try:
             order = self._exchange.fetch_order(order_id, symbol)
             raw_avg = order.get("average") or order.get("price")
             if raw_avg is not None:
-                average = Decimal(str(raw_avg))
+                p = Decimal(str(raw_avg))
+                if p > 0:
+                    average = p
             f = order.get("fee")
             if isinstance(f, dict) and f.get("cost"):
-                fee = Decimal(str(f["cost"]))
-        except Exception:  # noqa: BLE001 - caller falls back to quote
+                fee = self._fee_cost_in_usdt(f, average)
+        except Exception:  # noqa: BLE001 - caller treats as unresolved
             pass
-        if fee <= 0:
+        if fee is None:
             try:
                 trades = self._exchange.fetch_my_trades(symbol, limit=100)
+                total = Decimal("0")
+                found = False
                 for t in trades or []:
                     if str(t.get("order")) == str(order_id):
                         tf = t.get("fee") or {}
                         if isinstance(tf, dict) and tf.get("cost"):
-                            fee += Decimal(str(tf["cost"]))
+                            found = True
+                            total += self._fee_cost_in_usdt(tf, t.get("price"))
+                if found:
+                    fee = total
             except Exception:  # noqa: BLE001
                 pass
-        return average if average is not None else Decimal("0"), fee
+        return average, fee
+
+    @staticmethod
+    def _fee_cost_in_usdt(fee: dict, price) -> Decimal:
+        """Return fee.cost in USDT; convert base-asset fee using fill price."""
+        cost = Decimal(str(fee.get("cost") or "0"))
+        currency = str(fee.get("currency") or "USDT").upper()
+        if currency in {"USDT", "USDC", "BUSD"}:
+            return cost
+        # Base-asset fee: approximate USDT value at the fill price.
+        if price is not None:
+            try:
+                p = Decimal(str(price))
+                if p > 0:
+                    return cost * p
+            except Exception:  # noqa: BLE001
+                pass
+        return cost
 
     def cancel_order(self, order_id: str, symbol: str) -> dict:
         return self._exchange.cancel_order(order_id, symbol)

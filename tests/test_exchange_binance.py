@@ -83,7 +83,7 @@ def test_resolve_fill_uses_venue_average_and_fee():
     assert fee == Decimal("0.0047795")
 
 
-def test_resolve_fill_falls_back_to_zero_when_venue_unavailable():
+def test_resolve_fill_returns_none_when_venue_unavailable():
     class _Venue:
         def fetch_order(self, order_id, symbol):
             raise RuntimeError("venue unavailable")
@@ -93,5 +93,5 @@ def test_resolve_fill_falls_back_to_zero_when_venue_unavailable():
 
     ex = BinanceExchange(client=_Venue())
     avg, fee = ex.resolve_fill("SOL/USDT:USDT", "x")
-    assert avg == Decimal("0")
-    assert fee == Decimal("0")
+    assert avg is None
+    assert fee is None

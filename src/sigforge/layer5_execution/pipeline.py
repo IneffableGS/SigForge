@@ -777,6 +777,12 @@ class ExecutionPipeline:
         """Pipeline OMS-plane fill writer — delegates persistence to OMS.record_fill."""
         from sigforge.layer5_execution.position_ops import entry_side_for_intent, exit_side_for
 
+        if result.fill_price is None:
+            # Fail-closed: venue fill truth is unresolved. Do not persist a
+            # synthetic/quote fill; fill-recovery reconciles the real venue
+            # execution later.
+            return
+
         if open_position and intent.intent_type in {IntentType.CLOSE, IntentType.FORCE_REDUCE, IntentType.REVERSE}:
             side = exit_side_for(open_position)
         else:

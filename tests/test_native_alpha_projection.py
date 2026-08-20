@@ -125,7 +125,7 @@ def test_native_alpha_projection_flag_on_writes_one_row(tmp_path) -> None:
     assert payload["venue"] == "binance_testnet"
     assert payload["correlation_id"] == "trace-1"
     assert payload["outcome_id"] == "outcome-ord-1"
-    assert payload["fee_usdt"] == 0.0
+    assert payload["fee_usdt"] is None
     assert payload["oms_fill"] is True
 
 

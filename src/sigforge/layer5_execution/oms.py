@@ -551,13 +551,17 @@ class OrderManagementSystem:
             self.bind_exchange_order_id(internal_order_id, exchange_order_id)
             self.transition_order(internal_order_id, OrderStatus.SUBMITTED)
 
-        fill_price = Decimal(str(order.get("average") or order.get("price") or price))
-        fee_usdt = Decimal("0")
-        # Execution-truth correctness: a market order's create_order response
-        # may not yet carry the venue average fill price (or fee). Resolve the
-        # final venue truth so OMS/TCA/net-edge are not seeded with the
-        # confirm-time ticker price.
-        if intent.entry.type == "market" or not (order.get("average") or order.get("price")):
+        fill_price: Decimal | None = None
+        fee_usdt: Decimal | None = None
+        raw_avg = order.get("average") or order.get("price")
+        if raw_avg is not None:
+            try:
+                candidate = Decimal(str(raw_avg))
+                if candidate > 0:
+                    fill_price = candidate
+            except Exception:  # noqa: BLE001
+                pass
+        if intent.entry.type == "market" or fill_price is None:
             try:
                 resolved = self.exchange.resolve_fill(
                     intent.symbol, exchange_order_id
@@ -566,10 +570,28 @@ class OrderManagementSystem:
                     resolved_price, resolved_fee = resolved
                     if resolved_price is not None and resolved_price > 0:
                         fill_price = resolved_price
-                    if resolved_fee is not None:
-                        fee_usdt = resolved_fee
-            except Exception:  # noqa: BLE001 - fall back to quote; truth heal later
+                    fee_usdt = resolved_fee
+            except Exception:  # noqa: BLE001 - treated as unresolved below
                 pass
+
+        if fill_price is None:
+            # Fail closed: venue fill truth is unavailable. Never substitute
+            # confirm_price/ticker as execution truth; leave the order pending
+            # fill recovery instead.
+            return OrderResult(
+                success=True,
+                order_id=exchange_order_id,
+                client_order_id=client_order_id,
+                internal_order_id=internal_order_id if self.oms_lifecycle_v0 else None,
+                exchange_order_id=exchange_order_id if self.oms_lifecycle_v0 else None,
+                message="订单已提交，成交价待确认",
+                fill_price=None,
+                amount=amount,
+                fee_usdt=None,
+                position_id=f"pos-{intent.intent_id[-10:]}",
+                leverage=intent.leverage,
+            )
+
         protection = self._place_protection(intent, side, amount, fill_price)
         liquidation_price = self._liquidation_price(side, fill_price, intent.leverage, intent.symbol)
 
