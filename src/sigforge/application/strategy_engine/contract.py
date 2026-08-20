@@ -1,0 +1,241 @@
+from __future__ import annotations
+
+from dataclasses import dataclass
+from datetime import datetime
+from decimal import Decimal
+from enum import StrEnum
+from typing import Any, Literal
+
+
+class StrategyAction(StrEnum):
+    OPEN_LONG = "open_long"
+    OPEN_SHORT = "open_short"
+    HOLD = "hold"
+    REJECT = "reject"
+
+
+class StrategyRejectionReason(StrEnum):
+    NO_ALPHA = "NO_ALPHA"
+    NEGATIVE_NET_EDGE = "NEGATIVE_NET_EDGE"
+    INSUFFICIENT_CONFIDENCE = "INSUFFICIENT_CONFIDENCE"
+    INSUFFICIENT_SAMPLE = "INSUFFICIENT_SAMPLE"
+    CERTIFICATION_REQUIRED = "CERTIFICATION_REQUIRED"
+    CERTIFICATION_FAILED = "CERTIFICATION_FAILED"
+    COST_UNAVAILABLE = "COST_UNAVAILABLE"
+    MARKET_DATA_UNAVAILABLE = "MARKET_DATA_UNAVAILABLE"
+    HORIZON_MISMATCH = "HORIZON_MISMATCH"
+    LIQUIDITY_INSUFFICIENT = "LIQUIDITY_INSUFFICIENT"
+    RISK_BUDGET_EXCEEDED = "RISK_BUDGET_EXCEEDED"
+    LEVERAGE_UNSAFE = "LEVERAGE_UNSAFE"
+    PORTFOLIO_EXPOSURE_EXCEEDED = "PORTFOLIO_EXPOSURE_EXCEEDED"
+    POSITION_ALREADY_OPEN = "POSITION_ALREADY_OPEN"
+    SIGNAL_EXPIRED = "SIGNAL_EXPIRED"
+    REGIME_UNSUPPORTED = "REGIME_UNSUPPORTED"
+    DIRECTION_NOT_PROVEN = "DIRECTION_NOT_PROVEN"
+    EVIDENCE_INVALID = "EVIDENCE_INVALID"
+
+
+@dataclass(frozen=True)
+class MarketContext:
+    """Market/venue state at decision time; microstructure is Optional."""
+
+    symbol: str
+    timestamp: datetime
+    regime: str | None = None
+    liquidity_usdt: Decimal | None = None
+    spread_bps: Decimal | None = None
+    volatility: Decimal | None = None
+    funding_rate: Decimal | None = None
+    orderbook_microstructure: Any | None = None
+
+
+@dataclass(frozen=True)
+class ResearchAlphaContext:
+    """Research/alpha signal with cost + evidence provenance."""
+
+    probability: Decimal | None = None
+    expected_return: Decimal | None = None
+    expected_gross_edge_bps: Decimal | None = None
+    expected_cost_bps: Decimal | None = None
+    expected_net_edge_bps: Decimal | None = None
+    confidence: Decimal | None = None
+    horizon: int | None = None
+    model_version: str | None = None
+    feature_version: str | None = None
+    calibration_metadata: dict[str, Any] | None = None
+    evidence_ref: str | None = None
+    evidence_timestamp: datetime | None = None
+    long_evidence: Any | None = None
+    short_evidence: Any | None = None
+
+
+@dataclass(frozen=True)
+class EconomicOpportunityContext:
+    """A tradable economic hypothesis with certification scope + CI."""
+
+    candidate_id: str | None = None
+    certification_status: str | None = None
+    ci_low_bps: Decimal | None = None
+    ci_high_bps: Decimal | None = None
+    net_edge_bps: Decimal | None = None
+    sample_count: int | None = None
+    scope_symbol: str | None = None
+    scope_horizon: int | None = None
+    scope_regime: str | None = None
+    scope_direction: str | None = None
+    evidence_id: str | None = None
+
+
+@dataclass(frozen=True)
+class RiskContext:
+    """Account/portfolio risk state available to the strategy layer."""
+
+    equity_usdt: Decimal
+    available_balance_usdt: Decimal | None = None
+    existing_exposure_usdt: Decimal = Decimal("0")
+    portfolio_exposure_usdt: Decimal = Decimal("0")
+    max_position_usdt: Decimal | None = None
+    max_loss_usdt: Decimal | None = None
+    max_daily_loss_usdt: Decimal | None = None
+    drawdown_pct: Decimal | None = None
+    correlation: Decimal | None = None
+    allowed_leverage: int = 1
+    max_leverage: int = 3
+    margin_mode: str | None = None
+    liquidation_constraints: dict[str, Any] | None = None
+
+
+@dataclass(frozen=True)
+class StrategyContext:
+    market: MarketContext
+    research: ResearchAlphaContext
+    opportunity: EconomicOpportunityContext
+    risk: RiskContext
+    strategy_id: str | None = None
+
+
+@dataclass(frozen=True)
+class StrategyDecision:
+    """Auditable, fail-closed strategy decision (the future single authority)."""
+
+    action: StrategyAction
+    direction: Literal["long", "short"] | None = None
+    entry_price_basis: Decimal | None = None
+    expected_gross_edge_bps: Decimal | None = None
+    expected_cost_bps: Decimal | None = None
+    expected_net_edge_bps: Decimal | None = None
+    net_edge_ci_low_bps: Decimal | None = None
+    net_edge_ci_high_bps: Decimal | None = None
+    confidence: Decimal | None = None
+    horizon: int | None = None
+    stop_distance_bps: Decimal | None = None
+    take_profit_bps: Decimal | None = None
+    max_holding_seconds: int | None = None
+    exit_policy_ref: str | None = None
+    risk_budget_usdt: Decimal | None = None
+    position_size: Decimal | None = None
+    notional_usdt: Decimal | None = None
+    leverage: int = 1
+    margin_required_usdt: Decimal | None = None
+    liquidation_info: dict[str, Any] | None = None
+    candidate_id: str | None = None
+    certification_id: str | None = None
+    evidence_id: str | None = None
+    model_version: str | None = None
+    feature_version: str | None = None
+    regime: str | None = None
+    decision_timestamp: datetime | None = None
+    expiry: datetime | None = None
+    decision_reason: str | None = None
+    entry_reason: str | None = None
+    rejection_reason: StrategyRejectionReason | None = None
+
+    def is_explainable(self) -> bool:
+        if self.action in (StrategyAction.REJECT, StrategyAction.HOLD):
+            return self.rejection_reason is not None or self.decision_reason is not None
+        required = (
+            self.direction,
+            self.expected_gross_edge_bps,
+            self.expected_cost_bps,
+            self.expected_net_edge_bps,
+            self.net_edge_ci_low_bps,
+            self.confidence,
+            self.horizon,
+            self.stop_distance_bps,
+            self.take_profit_bps,
+            self.max_holding_seconds,
+            self.exit_policy_ref,
+            self.risk_budget_usdt,
+            self.position_size,
+            self.notional_usdt,
+            self.leverage,
+            self.candidate_id,
+            self.evidence_id,
+            self.model_version,
+            self.feature_version,
+            self.regime,
+            self.decision_reason,
+        )
+        return all(v is not None for v in required)
+
+    def to_intent_metadata(self) -> "StrategyIntentMetadata":
+        return StrategyIntentMetadata(
+            strategy_decision_id=self.candidate_id,
+            candidate_id=self.candidate_id,
+            certification_id=self.certification_id,
+            evidence_id=self.evidence_id,
+            model_version=self.model_version,
+            feature_version=self.feature_version,
+            regime=self.regime,
+            horizon=self.horizon,
+            expected_return=self.expected_gross_edge_bps,
+            expected_gross_edge_bps=self.expected_gross_edge_bps,
+            expected_cost_bps=self.expected_cost_bps,
+            expected_net_edge_bps=self.expected_net_edge_bps,
+            net_edge_ci_low_bps=self.net_edge_ci_low_bps,
+            net_edge_ci_high_bps=self.net_edge_ci_high_bps,
+            confidence=self.confidence,
+            risk_budget_usdt=self.risk_budget_usdt,
+            stop_distance_bps=self.stop_distance_bps,
+            take_profit_bps=self.take_profit_bps,
+            max_holding_seconds=self.max_holding_seconds,
+            position_size=self.position_size,
+            notional_usdt=self.notional_usdt,
+            leverage=self.leverage,
+            margin_required_usdt=self.margin_required_usdt,
+            decision_reason=self.decision_reason,
+            entry_reason=self.entry_reason,
+            expiry=self.expiry,
+        )
+
+
+@dataclass(frozen=True)
+class StrategyIntentMetadata:
+    """Future TradeIntent metadata contract (merged into TradeIntent later)."""
+
+    strategy_decision_id: str | None = None
+    candidate_id: str | None = None
+    certification_id: str | None = None
+    evidence_id: str | None = None
+    model_version: str | None = None
+    feature_version: str | None = None
+    regime: str | None = None
+    horizon: int | None = None
+    expected_return: Decimal | None = None
+    expected_gross_edge_bps: Decimal | None = None
+    expected_cost_bps: Decimal | None = None
+    expected_net_edge_bps: Decimal | None = None
+    net_edge_ci_low_bps: Decimal | None = None
+    net_edge_ci_high_bps: Decimal | None = None
+    confidence: Decimal | None = None
+    risk_budget_usdt: Decimal | None = None
+    stop_distance_bps: Decimal | None = None
+    take_profit_bps: Decimal | None = None
+    max_holding_seconds: int | None = None
+    position_size: Decimal | None = None
+    notional_usdt: Decimal | None = None
+    leverage: int = 1
+    margin_required_usdt: Decimal | None = None
+    decision_reason: str | None = None
+    entry_reason: str | None = None
+    expiry: datetime | None = None
