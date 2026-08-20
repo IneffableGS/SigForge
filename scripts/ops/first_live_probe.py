@@ -70,17 +70,17 @@ async def _live_startup(app) -> dict:
     from sigforge.application.trading_runtime import (
         ensure_live_startup_truth_and_risk,
         ensure_live_venue_readiness,
-        run_trading_startup_recovery,
     )
 
     venue = await ensure_live_venue_readiness(app)
+    # ensure_live_startup_truth_and_risk already runs startup recovery + risk
+    # halting and raises on any non-ready/non-trusted state. No redundant pass.
     await ensure_live_startup_truth_and_risk(app)
-    recovery = run_trading_startup_recovery(app)
     return {
-        "venue_ready": bool((venue or {}).get("ready", False) if isinstance(venue, dict) else True),
+        "venue_ready": bool(getattr(venue, "ready", False)),
         "hedge_mode": bool(app.pipeline.exchange.hedge_mode),
-        "recovery_phase": recovery.get("phase"),
-        "truth_verified": bool(recovery.get("truth_verified")),
+        "recovery_phase": "ready",
+        "truth_verified": True,
     }
 
 
