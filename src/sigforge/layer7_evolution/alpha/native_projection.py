@@ -72,7 +72,7 @@ def project_native_outcome_to_live_alpha(
         "venue": venue,
         "fill_price": float(order.fill_price or 0),
         "amount": float(order.amount or 0),
-        "fee_usdt": 0.0,
+        "fee_usdt": float(order.fee_usdt or 0),
         "engine": "native",
         "success": True,
         "oms_fill": True,

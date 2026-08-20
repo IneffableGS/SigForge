@@ -58,6 +58,7 @@ CREATE TABLE IF NOT EXISTS execution_fills (
     side TEXT NOT NULL,
     amount TEXT NOT NULL,
     price TEXT NOT NULL,
+    fee_usdt TEXT,
     intent_type TEXT NOT NULL,
     trace_id TEXT,
     realized_pnl TEXT,
@@ -99,6 +100,15 @@ class Repository:
             conn.executescript(_SCHEMA)
             self._migrate_oms_orders(conn)
             self._migrate_pending_approvals(conn)
+            self._migrate_execution_fills(conn)
+
+    @staticmethod
+    def _migrate_execution_fills(conn: sqlite3.Connection) -> None:
+        """Idempotent migration: add fee_usdt to execution_fills."""
+        cols = {row[1] for row in conn.execute("PRAGMA table_info(execution_fills)")}
+        if "fee_usdt" not in cols:
+            conn.execute("ALTER TABLE execution_fills ADD COLUMN fee_usdt TEXT")
+        conn.commit()
 
     @staticmethod
     def _migrate_pending_approvals(conn: sqlite3.Connection) -> None:
@@ -368,6 +378,7 @@ class Repository:
         side: str,
         amount: Decimal,
         price: Decimal,
+        fee_usdt: Decimal | None = None,
         intent_type: str,
         trace_id: str | None = None,
         realized_pnl: Decimal | None = None,
@@ -385,14 +396,14 @@ class Repository:
         sql = (
             """
             INSERT INTO execution_fills
-            (fill_id, symbol, side, amount, price, intent_type, trace_id, realized_pnl, filled_at)
-            VALUES (?,?,?,?,?,?,?,?,?)
+            (fill_id, symbol, side, amount, price, fee_usdt, intent_type, trace_id, realized_pnl, filled_at)
+            VALUES (?,?,?,?,?,?,?,?,?,?)
             """
             if immutable
             else """
             INSERT OR REPLACE INTO execution_fills
-            (fill_id, symbol, side, amount, price, intent_type, trace_id, realized_pnl, filled_at)
-            VALUES (?,?,?,?,?,?,?,?,?)
+            (fill_id, symbol, side, amount, price, fee_usdt, intent_type, trace_id, realized_pnl, filled_at)
+            VALUES (?,?,?,?,?,?,?,?,?,?)
             """
         )
         with self._connect() as conn:
@@ -404,6 +415,7 @@ class Repository:
                     side,
                     str(amount),
                     str(price),
+                    str(fee_usdt) if fee_usdt is not None else None,
                     intent_type,
                     trace_id,
                     str(realized_pnl) if realized_pnl is not None else None,

@@ -61,3 +61,37 @@ def test_create_entry_market_order_passes_client_order_id():
     symbol, type_, side, amount, price, params = fake.created[0]
     assert type_ == "market"
     assert params["newClientOrderId"] == "c1"
+
+
+def test_resolve_fill_uses_venue_average_and_fee():
+    class _Venue:
+        def fetch_order(self, order_id, symbol):
+            return {"id": order_id, "average": 86.90, "price": None, "fee": None}
+
+        def fetch_my_trades(self, symbol, limit=None):
+            return [
+                {
+                    "order": "233903172951",
+                    "price": 86.90,
+                    "fee": {"currency": "USDT", "cost": 0.0047795},
+                }
+            ]
+
+    ex = BinanceExchange(client=_Venue())
+    avg, fee = ex.resolve_fill("SOL/USDT:USDT", "233903172951")
+    assert avg == Decimal("86.90")
+    assert fee == Decimal("0.0047795")
+
+
+def test_resolve_fill_falls_back_to_zero_when_venue_unavailable():
+    class _Venue:
+        def fetch_order(self, order_id, symbol):
+            raise RuntimeError("venue unavailable")
+
+        def fetch_my_trades(self, symbol, limit=None):
+            raise RuntimeError("venue unavailable")
+
+    ex = BinanceExchange(client=_Venue())
+    avg, fee = ex.resolve_fill("SOL/USDT:USDT", "x")
+    assert avg == Decimal("0")
+    assert fee == Decimal("0")

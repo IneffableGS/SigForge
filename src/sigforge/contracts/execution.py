@@ -48,6 +48,8 @@ class OrderResult(BaseModel):
     message: str = ""
     fill_price: Decimal | None = None
     amount: Decimal | None = None
+    fee_usdt: Decimal | None = None
+    """Real exchange fee charged for this execution (USDT), when known."""
     stop_loss_order_id: str | None = None
     take_profit_order_id: str | None = None
     stop_loss_price: Decimal | None = None

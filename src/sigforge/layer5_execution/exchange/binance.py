@@ -427,6 +427,40 @@ class BinanceExchange:
     def fetch_order(self, order_id: str, symbol: str) -> dict:
         return self._exchange.fetch_order(order_id, symbol)
 
+    def resolve_fill(self, symbol: str, order_id: str) -> tuple[Decimal, Decimal]:
+        """Resolve the venue's final executed average price and fee for an order.
+
+        The create-order response for a market order may not yet contain the
+        final average/price, so OMS must not fall back to a pre-trade quote.
+        ``fetch_order`` provides the volume-weighted average; ``fetch_my_trades``
+        provides the per-trade fee (the fee is not reliably present on the
+        order response). Returns ``(average_price, fee_usdt)``. Failures keep
+        ``average_price=Decimal(0)`` and ``fee_usdt=Decimal(0)``.
+        """
+        average: Decimal | None = None
+        fee = Decimal("0")
+        try:
+            order = self._exchange.fetch_order(order_id, symbol)
+            raw_avg = order.get("average") or order.get("price")
+            if raw_avg is not None:
+                average = Decimal(str(raw_avg))
+            f = order.get("fee")
+            if isinstance(f, dict) and f.get("cost"):
+                fee = Decimal(str(f["cost"]))
+        except Exception:  # noqa: BLE001 - caller falls back to quote
+            pass
+        if fee <= 0:
+            try:
+                trades = self._exchange.fetch_my_trades(symbol, limit=100)
+                for t in trades or []:
+                    if str(t.get("order")) == str(order_id):
+                        tf = t.get("fee") or {}
+                        if isinstance(tf, dict) and tf.get("cost"):
+                            fee += Decimal(str(tf["cost"]))
+            except Exception:  # noqa: BLE001
+                pass
+        return average if average is not None else Decimal("0"), fee
+
     def cancel_order(self, order_id: str, symbol: str) -> dict:
         return self._exchange.cancel_order(order_id, symbol)
 

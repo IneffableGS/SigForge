@@ -129,6 +129,19 @@ def test_native_alpha_projection_flag_on_writes_one_row(tmp_path) -> None:
     assert payload["oms_fill"] is True
 
 
+def test_native_alpha_projection_writes_real_exchange_fee(tmp_path) -> None:
+    ledger = EvaluationLedger(tmp_path / "eval.db")
+    pipe = _pipeline(tmp_path, native_alpha_projection_v0=True, ledger=ledger)
+    intent = _intent()
+    order = _success_order(fee_usdt=Decimal("0.0047795"))
+
+    pipe._record_fill(intent, order, None, trace_id="trace-fee")
+
+    rows = [r for r in ledger.by_trace("trace-fee") if r["kind"] == "live_alpha"]
+    assert len(rows) == 1
+    assert rows[0]["payload"]["fee_usdt"] == 0.0047795
+
+
 def test_native_alpha_projection_idempotent_by_fill_id(tmp_path) -> None:
     ledger = EvaluationLedger(tmp_path / "eval.db")
     pipe = _pipeline(tmp_path, native_alpha_projection_v0=True, ledger=ledger)

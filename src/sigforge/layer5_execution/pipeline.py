@@ -807,6 +807,7 @@ class ExecutionPipeline:
             side=side,
             amount=result.amount or Decimal("0"),
             price=result.fill_price,
+            fee_usdt=result.fee_usdt,
             intent_type=intent.intent_type.value,
             trace_id=trace_id or intent.intent_id,
             realized_pnl=realized,

@@ -99,6 +99,7 @@ class OrderManagementSystem:
         side: str,
         amount: Decimal,
         price: Decimal,
+        fee_usdt: Decimal | None = None,
         intent_type: str,
         trace_id: str | None = None,
         realized_pnl: Decimal | None = None,
@@ -117,6 +118,7 @@ class OrderManagementSystem:
             side=side,
             amount=amount,
             price=price,
+            fee_usdt=fee_usdt,
             intent_type=intent_type,
             trace_id=trace_id,
             realized_pnl=realized_pnl,
@@ -550,6 +552,24 @@ class OrderManagementSystem:
             self.transition_order(internal_order_id, OrderStatus.SUBMITTED)
 
         fill_price = Decimal(str(order.get("average") or order.get("price") or price))
+        fee_usdt = Decimal("0")
+        # Execution-truth correctness: a market order's create_order response
+        # may not yet carry the venue average fill price (or fee). Resolve the
+        # final venue truth so OMS/TCA/net-edge are not seeded with the
+        # confirm-time ticker price.
+        if intent.entry.type == "market" or not (order.get("average") or order.get("price")):
+            try:
+                resolved = self.exchange.resolve_fill(
+                    intent.symbol, exchange_order_id
+                )
+                if resolved is not None:
+                    resolved_price, resolved_fee = resolved
+                    if resolved_price is not None and resolved_price > 0:
+                        fill_price = resolved_price
+                    if resolved_fee is not None:
+                        fee_usdt = resolved_fee
+            except Exception:  # noqa: BLE001 - fall back to quote; truth heal later
+                pass
         protection = self._place_protection(intent, side, amount, fill_price)
         liquidation_price = self._liquidation_price(side, fill_price, intent.leverage, intent.symbol)
 
@@ -562,6 +582,7 @@ class OrderManagementSystem:
             message="订单已提交",
             fill_price=fill_price,
             amount=amount,
+            fee_usdt=fee_usdt,
             stop_loss_order_id=protection.get("stop_loss_order_id"),
             take_profit_order_id=protection.get("take_profit_order_id"),
             stop_loss_price=protection.get("stop_loss_price"),
