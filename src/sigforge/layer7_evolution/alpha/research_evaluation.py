@@ -31,6 +31,7 @@ class ResearchResult:
     accuracy: float | None
     brier_score: float | None
     timestamp: datetime
+    evidence_id: str = ""
 
     def has_sufficient_evidence(self, min_samples: int = 50) -> bool:
         return self.sample_count >= min_samples and self.net_edge_bps is not None
