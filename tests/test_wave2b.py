@@ -66,11 +66,18 @@ def _trades(net_values: list[float]) -> list[PanelTrade]:
     ]
 
 
-def test_block_size_ge_sample_count_gives_degenerate_ci() -> None:
+def test_block_bootstrap_keeps_variance_when_block_adapts() -> None:
     trades = _trades([1.0, 2.0, 3.0])
     low, mean, high = time_block_bootstrap_mean_ci(trades, block_size=10, seed=0)
     assert mean == 2.0
-    assert low == 2.0 and high == 2.0
+    assert low <= mean <= high
+    assert low < high  # adaptive block keeps variance instead of degenerating
+
+
+def test_single_timestamp_is_degenerate() -> None:
+    trades = _trades([5.0])
+    low, mean, high = time_block_bootstrap_mean_ci(trades, block_size=6, seed=0)
+    assert (low, mean, high) == (5.0, 5.0, 5.0)
 
 
 def test_block_bootstrap_ci_contains_mean() -> None:

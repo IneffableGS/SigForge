@@ -55,7 +55,9 @@ def time_block_bootstrap_mean_ci(
 
     Unique timestamps are resampled in contiguous blocks; all trades at a sampled
     timestamp move together (preserves cross-sectional and short-run serial
-    dependence). Degenerate when the number of timestamps <= block_size.
+    dependence). When the number of timestamps is small relative to the declared
+    block size, the block is shrunk adaptively (>= 2 timestamps) so the bootstrap
+    keeps variance; only a single timestamp is degenerate.
     """
     if not trades:
         return (None, None, None)
@@ -64,16 +66,17 @@ def time_block_bootstrap_mean_ci(
         by_ts.setdefault(t.timestamp, []).append(t.net_bps)
     ts_keys = sorted(by_ts)
     mean = float(np.mean([v for values in by_ts.values() for v in values]))
-    if len(ts_keys) <= block_size:
+    if len(ts_keys) < 2:
         return (mean, mean, mean)
+    block = min(block_size, max(2, len(ts_keys) // 3))
     rng = np.random.default_rng(seed)
-    n_blocks = math.ceil(len(ts_keys) / block_size)
+    n_blocks = math.ceil(len(ts_keys) / block)
     means = np.empty(n_boot, dtype=float)
     for i in range(n_boot):
         starts = rng.integers(0, len(ts_keys), size=n_blocks)
         chosen: list[int] = []
         for s in starts:
-            chosen.extend(ts_keys[int(s) : int(s) + block_size])
+            chosen.extend(ts_keys[int(s) : int(s) + block])
         chosen = chosen[: len(ts_keys)]
         vals = [v for k in chosen for v in by_ts[k]]
         means[i] = float(np.mean(vals))
