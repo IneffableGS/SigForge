@@ -63,6 +63,12 @@ def _result(r) -> dict:
 
 
 def main() -> None:
+    if "--wave2d" in sys.argv:
+        from sigforge.layer7_evolution.research.wave2d import run_wave2d_evaluation
+
+        results = run_wave2d_evaluation()
+        print(json.dumps(results, indent=2, sort_keys=True))
+        return
     if "--wave2c" in sys.argv:
         from sigforge.layer7_evolution.research.wave2c import run_wave2c_evaluation
 

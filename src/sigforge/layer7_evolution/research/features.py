@@ -18,6 +18,9 @@ from sigforge.layer1_data.models import OHLCVBar
 def build_causal_frame(
     bars: Sequence[OHLCVBar],
     funding: Sequence[float | None] | None = None,
+    *,
+    vol_threshold: float = 0.035,
+    trend_threshold: float = 0.02,
 ) -> pd.DataFrame:
     df = pd.DataFrame(
         {
@@ -30,6 +33,7 @@ def build_causal_frame(
     ret = df["close"].pct_change()
 
     df["momentum_24"] = df["close"].pct_change(24)
+    df["momentum_20"] = df["close"].pct_change(20)
     df["volatility_20"] = ret.rolling(20).std()
 
     delta = df["close"].diff()
@@ -44,10 +48,10 @@ def build_causal_frame(
     df["donchian_prior_high"] = df["high"].rolling(20).max().shift(1)
     df["donchian_prior_low"] = df["low"].rolling(20).min().shift(1)
 
-    mom = df["momentum_24"]
+    mom = df["momentum_20"]
     regime = pd.Series("ranging", index=df.index, dtype="object")
-    regime[df["volatility_20"] > 0.035] = "high_volatility"
-    regime[(df["volatility_20"].notna()) & (mom.abs() > 0.02) & (df["volatility_20"] <= 0.035)] = "trending"
+    regime[df["volatility_20"] > vol_threshold] = "high_volatility"
+    regime[(df["volatility_20"].notna()) & (mom.abs() > trend_threshold) & (df["volatility_20"] <= vol_threshold)] = "trending"
     df["regime"] = regime
 
     if funding is not None:

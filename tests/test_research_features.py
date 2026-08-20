@@ -41,3 +41,38 @@ def test_fast_signal_arrays_match_per_index_signal_functions() -> None:
             assert fast[index] == slow, (
                 f"{hypothesis.hypothesis_id} mismatch at {index}: {fast[index]} != {slow}"
             )
+
+
+def test_custom_regime_thresholds_change_labels() -> None:
+    bars = _bars(200)
+    frame_default = build_causal_frame(bars, None)
+    frame_loose = build_causal_frame(bars, None, vol_threshold=0.5, trend_threshold=0.5)
+    n_default = int((frame_default["regime"] == "high_volatility").sum())
+    n_loose = int((frame_loose["regime"] == "high_volatility").sum())
+    # A loose threshold classifies fewer bars as high_volatility.
+    assert n_loose <= n_default
+
+
+def test_fast_regime_matches_slow_20bar_definition() -> None:
+    # A one-bar drop exactly 24 bars before the decision must NOT flip the
+    # regime under the 20-bar momentum definition used by causal_regime.
+    # Drop at index 20: visible to 24-bar momentum, invisible to 20-bar.
+    closes = [100.0] * 20 + [90.0] * 21
+    bars = [
+        OHLCVBar(
+            timestamp=i * 3600_000,
+            open=closes[max(0, i - 1)],
+            high=closes[i] * 1.001,
+            low=closes[i] * 0.999,
+            close=closes[i],
+            volume=1000.0,
+        )
+        for i in range(len(closes))
+    ]
+    from sigforge.layer7_evolution.research.evaluator import causal_regime
+
+    index = len(bars) - 1
+    assert causal_regime(bars, index) == "ranging"  # 20-bar momentum is 0
+    frame = build_causal_frame(bars, None)
+    # The frame's regime must agree with the slow definition (20-bar momentum).
+    assert frame["regime"].iloc[index] == "ranging"

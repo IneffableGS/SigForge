@@ -32,11 +32,18 @@ def _bars(n: int, slope: float = 0.0) -> list[OHLCVBar]:
     return bars
 
 
-def _wavy_bars(n: int) -> list[OHLCVBar]:
+def _ranging_extreme_bars(n: int) -> list[OHLCVBar]:
+    """Flat, then a shallow <0.6% decline (RSI ~0), then flat.
+
+    Under the canonical 20-bar momentum regime definition the |20-bar return|
+    stays below 0.02 (ranging) while RSI(14) is extreme at the trough.
+    """
+    closes = [100.0] * 181
+    closes.extend(100.0 - 0.6 * (k + 1) / 14.0 for k in range(14))  # -> 99.4
+    closes.extend([99.4] * (n - len(closes)))
     bars = []
-    prev = 100.0
-    for i in range(n):
-        close = 100.0 + 5.0 * math.sin(2 * math.pi * i / 40.0)
+    prev = closes[0]
+    for i, close in enumerate(closes[:n]):
         bars.append(
             OHLCVBar(
                 timestamp=1780000000000 + i * 4 * 3600_000,
@@ -97,7 +104,7 @@ def test_scenario_cost_increases_with_spread() -> None:
 
 def test_run_wave2b_cell_never_certifies_and_higher_spread_lowers_net() -> None:
     hyp = [h for h in build_wave2a_hypotheses(horizon=6, symbols=("A/USDT",), timeframe="4h", research_window="2026/2026") if h.hypothesis_id == "W2A-MR-RANG-L"][0]
-    bars = _wavy_bars(300)
+    bars = _ranging_extreme_bars(300)
     funding = [0.0001] * 300
     low_spread = run_wave2b_cell(
         hypothesis=hyp,
