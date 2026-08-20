@@ -106,7 +106,7 @@ def evaluate_pre_rules(
         )
 
     if exposure.requested_size_pct is not None:
-        size_pct = float(exposure.requested_size_pct)
+        size_pct = float(exposure.requested_size_pct) * int(intent.leverage)
         if size_pct > limits.max_position_pct:
             hits.append(
                 RuleHit(

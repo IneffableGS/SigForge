@@ -122,7 +122,7 @@ class RiskEngine:
             reasons.append(f"{intent.symbol} 已有待确认信号")
 
         if intent.entry is not None:
-            size_pct = float(intent.entry.size_pct_equity)
+            size_pct = float(intent.entry.size_pct_equity) * int(intent.leverage)
             if size_pct > limits.max_position_pct:
                 reasons.append(
                     f"仓位 {size_pct:.2%} 超过上限 {limits.max_position_pct:.2%}"

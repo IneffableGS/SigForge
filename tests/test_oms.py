@@ -53,9 +53,18 @@ def test_market_open_long_executes_with_protection():
 
 def test_leverage_is_set_and_sized():
     oms, ex = _oms()
-    result = oms.execute_intent(_intent(leverage=3), _ctx())
+    # 0.02 * 3 = 6% notional <= 8% max_position_pct (leverage-aware cap)
+    result = oms.execute_intent(
+        _intent(
+            entry=EntrySpec(
+                type="market", price=None, size_pct_equity=Decimal("0.02")
+            ),
+            leverage=3,
+        ),
+        _ctx(),
+    )
     assert ("BTC/USDT", 3) in ex.leverage_calls
-    assert result.amount == Decimal("0.45000")
+    assert result.amount == Decimal("0.18000")
     assert result.leverage == 3
     assert result.liquidation_price == Decimal("66.67")
 

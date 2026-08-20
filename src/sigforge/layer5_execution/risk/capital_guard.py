@@ -68,7 +68,11 @@ def check_thin_capital_limits(
         )
 
     if intent.intent_type in _OPEN_LIKE and intent.entry is not None:
-        proposed = equity_usdt * Decimal(str(intent.entry.size_pct_equity))
+        proposed = (
+            equity_usdt
+            * Decimal(str(intent.entry.size_pct_equity))
+            * Decimal(int(intent.leverage))
+        )
         max_notional = Decimal(str(limits.max_position_notional_usdt))
         if proposed > max_notional:
             reasons.append(
