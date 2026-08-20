@@ -40,6 +40,7 @@ class StrategyCandidate:
     net_ci_low_bps: Decimal | None
     net_ci_high_bps: Decimal | None
     sample_count: int
+    confidence: Decimal | None
     evidence_id: str
     created_at: datetime
     status: CandidateStatus
@@ -79,6 +80,7 @@ def candidate_from_research(
         net_ci_low_bps=result.ci_low_bps,
         net_ci_high_bps=result.ci_high_bps,
         sample_count=result.sample_count,
+        confidence=None,
         evidence_id=result.evidence_id,
         created_at=result.timestamp,
         status=CandidateStatus.EVALUATING,
