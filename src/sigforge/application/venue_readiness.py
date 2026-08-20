@@ -83,6 +83,14 @@ def run_venue_readiness(
     streak of ``required_rounds`` full successes.
     """
 
+    # ccxt's market()/create_order() require markets to be loaded explicitly.
+    # The execution exchange is constructed before this gate, so load markets
+    # here so market_filters() and later order construction work on the same
+    # client instance. Never submits or mutates trading state.
+    raw = getattr(exchange, "raw", None)
+    if raw is not None:
+        raw.load_markets()
+
     last_probes: tuple[VenueReadinessProbe, ...] = ()
     consecutive = 0
     for rnd in range(1, budget + 1):

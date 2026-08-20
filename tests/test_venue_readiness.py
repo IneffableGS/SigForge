@@ -89,3 +89,32 @@ def test_readiness_raises_on_hard_failure() -> None:
         run_venue_readiness(
             exchange, ["SOL/USDT"], required_rounds=3, budget=4
         )
+
+
+def test_readiness_loads_ccxt_markets_before_probing(monkeypatch) -> None:
+    """The execution exchange is built without load_markets(); the readiness
+    gate must load them so market_filters()/create_order() work on the same
+    client instance (regression for 'binance markets not loaded')."""
+
+    load_calls: list[list[str]] = []
+
+    class RawClient:
+        def __init__(self) -> None:
+            self.markets: dict = {}
+
+        def load_markets(self, *args, **kwargs) -> None:
+            load_calls.append(list(args))
+            self.markets = {"SOL/USDT:USDT": {"symbol": "SOL/USDT:USDT"}}
+
+    class ExchangeWithRaw(_FakeExchange):
+        def __init__(self) -> None:
+            super().__init__()
+            self.raw = RawClient()
+
+    exchange = ExchangeWithRaw()
+    report = run_venue_readiness(
+        exchange, ["SOL/USDT"], required_rounds=3, budget=4
+    )
+    assert report.ready is True
+    assert load_calls == [[]]
+    assert "SOL/USDT:USDT" in exchange.raw.markets
