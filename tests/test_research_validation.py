@@ -68,3 +68,18 @@ def test_run_hypothesis_validation_reports_uncertified_for_flat_market() -> None
     assert evidence.net_ci_low_bps is not None
     assert evidence.certified is False
     assert any(r.startswith("CI_BELOW_THRESHOLD") or r == "NEGATIVE_NET_EDGE" for r in evidence.certification_reasons)
+
+
+def test_mask_fail_closed_when_all_trades_blocked() -> None:
+    hypothesis, _ = builtin_hypotheses()[0]
+    evidence = run_hypothesis_validation(
+        hypothesis=hypothesis,
+        signal_fn=_always_long,
+        bars=_bars(500, slope=1.0),
+        aux={},
+        cost_bps=default_trading_cost_bps(hypothesis.prediction_horizon),
+        mask=[0] * 500,
+    )
+    assert evidence.oos_result.sample_count == 0
+    assert evidence.net_ci_low_bps is None
+    assert evidence.certified is False

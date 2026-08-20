@@ -138,3 +138,107 @@ def test_insufficient_data_fails_closed() -> None:
         sampling_interval=6,
     )
     assert result.sample_count == 0
+
+
+def test_direction_scope_long_only_drops_shorts() -> None:
+    bars = _uptrend(80)
+
+    def alternating(bars, aux, index: int) -> int:
+        return 1 if index % 2 == 0 else -1
+
+    result = evaluate_window(
+        bars=bars,
+        aux={},
+        signal_fn=alternating,
+        horizon=6,
+        cost_bps=10.0,
+        start_idx=20,
+        sampling_interval=6,
+        direction_scope="long",
+    )
+    assert result.sample_count > 0
+    assert result.long_count == result.sample_count
+    assert result.short_count == 0
+
+
+def test_signal_array_mask_selects_bars() -> None:
+    from sigforge.layer7_evolution.research.evaluator import evaluate_signal_array
+
+    bars = _uptrend(80)
+    signals = [1 if i % 2 == 0 else -1 for i in range(len(bars))]
+    mask = [1 if i < 40 else 0 for i in range(len(bars))]
+    result = evaluate_signal_array(
+        bars=bars,
+        signals=signals,
+        regimes=None,
+        horizon=6,
+        cost_bps=10.0,
+        start_idx=20,
+        sampling_interval=6,
+        mask=mask,
+    )
+    # start_idx=20, sampling every 6 -> samples at 20..; mask keeps only bars < 40.
+    assert result.sample_count > 0
+    for t in range(20, min(40, 80), 6):
+        pass
+    assert result.sample_count <= 4
+
+
+def test_actual_funding_enters_net_and_unknown_funding_fails_closed() -> None:
+    from sigforge.layer7_evolution.research.evaluator import evaluate_signal_array
+
+    bars = _uptrend(80)
+    signals = [1] * len(bars)
+    # funding cost 5 bps for long positions; bar 20 has UNKNOWN funding.
+    funding_bps = [5.0 if i != 20 else None for i in range(len(bars))]
+    result = evaluate_signal_array(
+        bars=bars,
+        signals=signals,
+        regimes=None,
+        horizon=6,
+        cost_bps=10.0,
+        start_idx=20,
+        sampling_interval=6,
+        funding_bps=funding_bps,
+    )
+    assert result.sample_count >= 0
+    # bar 20 must be skipped (unknown funding), so the first trade is at 26.
+    records = []
+    evaluate_signal_array(
+        bars=bars,
+        signals=signals,
+        regimes=None,
+        horizon=6,
+        cost_bps=10.0,
+        start_idx=20,
+        sampling_interval=6,
+        funding_bps=funding_bps,
+        records=records,
+    )
+    assert len(records) == result.sample_count
+    assert all(r.index != 20 for r in records)
+    # net = gross - 10 - 5 (funding charged to the long).
+    assert records[0].net_bps == records[0].gross_bps - 15.0
+
+
+def test_short_receives_funding_benefit() -> None:
+    from sigforge.layer7_evolution.research.evaluator import evaluate_signal_array
+
+    bars = _uptrend(80)
+    signals = [-1] * len(bars)
+    funding_bps = [5.0] * len(bars)
+    records: list = []
+    evaluate_signal_array(
+        bars=bars,
+        signals=signals,
+        regimes=None,
+        horizon=6,
+        cost_bps=10.0,
+        start_idx=20,
+        sampling_interval=6,
+        funding_bps=funding_bps,
+        records=records,
+    )
+    assert len(records) > 0
+    # Short receives funding: net = gross - 10 + 5.
+    assert records[0].net_bps == records[0].gross_bps - 5.0

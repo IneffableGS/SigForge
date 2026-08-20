@@ -29,6 +29,7 @@ class TradeRecord:
     regime: str
     gross_bps: float
     net_bps: float
+    mae_bps: float | None = None
 
 
 @dataclass(frozen=True)
@@ -109,6 +110,10 @@ def evaluate_window(
     sampling_interval: int,
     end_idx: int | None = None,
     regime_fn: Callable[[Sequence[OHLCVBar], int], str] | None = None,
+    mask: Sequence[int] | None = None,
+    direction_scope: str = "both",
+    funding_bps: Sequence[float | None] | None = None,
+    records: list[TradeRecord] | None = None,
 ) -> EvaluationResult:
     """Evaluate one signal over a non-overlapping causal walk-forward window."""
     n = len(bars)
@@ -122,6 +127,9 @@ def evaluate_window(
         for t in range(start_idx, last_sample + 1, sampling_interval):
             signal_count += 1
             target = int(signal_fn(bars[: t + 1], aux, t))
+            if mask is not None and t < len(mask) and not mask[t]:
+                target = 0
+            target = _apply_direction_scope(target, direction_scope)
             if target not in (-1, 1):
                 continue
             entry = bars[t + 1].open
@@ -130,9 +138,15 @@ def evaluate_window(
                 continue
             gross_ret = (exit_price - entry) / entry if target == 1 else (entry - exit_price) / entry
             gross_bps = gross_ret * 10000.0
-            net_bps = gross_bps - cost_bps
+            net_bps = _net_bps(gross_bps, target, cost_bps, funding_bps, t)
+            if net_bps is None:
+                continue  # fail-closed: UNKNOWN funding is never zero
             regime = regime_fn(bars, t) if regime_fn is not None else causal_regime(bars, t)
-            trades.append(TradeRecord(index=t, direction=target, regime=regime, gross_bps=gross_bps, net_bps=net_bps))
+            record = TradeRecord(index=t, direction=target, regime=regime, gross_bps=gross_bps, net_bps=net_bps)
+            record = _with_mae(record, bars, t, entry, horizon)
+            trades.append(record)
+            if records is not None:
+                records.append(record)
 
     return _aggregate(
         trades=trades,
@@ -154,6 +168,10 @@ def evaluate_signal_array(
     start_idx: int,
     sampling_interval: int,
     end_idx: int | None = None,
+    mask: Sequence[int] | None = None,
+    direction_scope: str = "both",
+    funding_bps: Sequence[float | None] | None = None,
+    records: list[TradeRecord] | None = None,
 ) -> EvaluationResult:
     """Fast path: precomputed causal signal/regime arrays (no per-call slicing)."""
     n = len(bars)
@@ -167,6 +185,9 @@ def evaluate_signal_array(
         for t in range(start_idx, last_sample + 1, sampling_interval):
             signal_count += 1
             target = int(signals[t]) if t < len(signals) else 0
+            if mask is not None and t < len(mask) and not mask[t]:
+                target = 0
+            target = _apply_direction_scope(target, direction_scope)
             if target not in (-1, 1):
                 continue
             entry = bars[t + 1].open
@@ -175,9 +196,15 @@ def evaluate_signal_array(
                 continue
             gross_ret = (exit_price - entry) / entry if target == 1 else (entry - exit_price) / entry
             gross_bps = gross_ret * 10000.0
-            net_bps = gross_bps - cost_bps
+            net_bps = _net_bps(gross_bps, target, cost_bps, funding_bps, t)
+            if net_bps is None:
+                continue
             regime = regimes[t] if regimes is not None and t < len(regimes) else causal_regime(bars, t)
-            trades.append(TradeRecord(index=t, direction=target, regime=regime, gross_bps=gross_bps, net_bps=net_bps))
+            record = TradeRecord(index=t, direction=target, regime=regime, gross_bps=gross_bps, net_bps=net_bps)
+            record = _with_mae(record, bars, t, entry, horizon)
+            trades.append(record)
+            if records is not None:
+                records.append(record)
 
     return _aggregate(
         trades=trades,
@@ -186,6 +213,56 @@ def evaluate_signal_array(
         window_start=start_idx,
         window_end=upper,
         cost_bps=cost_bps,
+    )
+
+
+def _apply_direction_scope(target: int, direction_scope: str) -> int:
+    if direction_scope == "long" and target != 1:
+        return 0
+    if direction_scope == "short" and target != -1:
+        return 0
+    return target
+
+
+def _net_bps(
+    gross_bps: float,
+    target: int,
+    cost_bps: float,
+    funding_bps: Sequence[float | None] | None,
+    index: int,
+) -> float | None:
+    """Net bps with optional per-bar actual funding (UNKNOWN funding fails closed)."""
+    if funding_bps is None:
+        return gross_bps - cost_bps
+    funding = funding_bps[index] if index < len(funding_bps) else None
+    if funding is None:
+        return None
+    fund_cost = funding if target == 1 else -funding  # short receives funding
+    return gross_bps - cost_bps - fund_cost
+
+
+def _with_mae(
+    record: TradeRecord,
+    bars: Sequence[OHLCVBar],
+    index: int,
+    entry: float,
+    horizon: int,
+) -> TradeRecord:
+    """Maximum adverse excursion in bps (positive loss magnitude)."""
+    window = bars[index + 1 : index + 2 + horizon]
+    if not window or entry <= 0:
+        return record
+    if record.direction == 1:
+        mae = (entry - min(b.low for b in window)) / entry * 10000.0
+    else:
+        mae = (max(b.high for b in window) - entry) / entry * 10000.0
+    return TradeRecord(
+        index=record.index,
+        direction=record.direction,
+        regime=record.regime,
+        gross_bps=record.gross_bps,
+        net_bps=record.net_bps,
+        mae_bps=max(0.0, mae),
     )
 
 

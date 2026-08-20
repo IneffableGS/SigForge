@@ -11,6 +11,7 @@ splits. Writes ``data/phase10b_research/results.json``.
 from __future__ import annotations
 
 import json
+import sys
 from pathlib import Path
 
 from sigforge.layer7_evolution.research.hypotheses import builtin_hypotheses_for_horizon
@@ -62,6 +63,12 @@ def _result(r) -> dict:
 
 
 def main() -> None:
+    if "--wave2a" in sys.argv:
+        from sigforge.layer7_evolution.research.wave2a import run_phase10c_evaluation
+
+        results = run_phase10c_evaluation()
+        print(json.dumps(results, indent=2, sort_keys=True))
+        return
     bars = load_sol_bars()
     funding = load_funding_aligned(bars)
     out: dict = {

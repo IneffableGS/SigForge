@@ -113,6 +113,52 @@ def default_trading_cost_bps(
     return float(total)
 
 
+def base_round_trip_cost_bps(
+    *,
+    one_leg_fee_bps: Decimal = Decimal("5"),
+    one_leg_spread_bps: Decimal = Decimal("2"),
+    one_leg_slippage_bps: Decimal = Decimal("2"),
+    one_leg_impact_bps: Decimal = Decimal("0"),
+    precision_bps: Decimal = Decimal("0.1"),
+) -> float:
+    """Round-trip cost WITHOUT funding. Funding is applied per-bar when actual
+    funding data is available; when it is not, the caller must fail closed."""
+    cost = expected_round_trip_cost(
+        one_leg_fee_bps=one_leg_fee_bps,
+        one_leg_spread_bps=one_leg_spread_bps,
+        one_leg_slippage_bps=one_leg_slippage_bps,
+        one_leg_impact_bps=one_leg_impact_bps,
+        funding_bps=Decimal("0"),
+        precision_bps=precision_bps,
+    )
+    total = cost.total_bps
+    if total is None:
+        raise ValueError("incomplete canonical cost")
+    return float(total)
+
+
+def funding_bps_per_bar(
+    funding: Sequence[float | None],
+    horizon: int,
+    *,
+    bar_hours: int = 1,
+    funding_interval_hours: int = 8,
+) -> list[float | None]:
+    """Per-bar long-side funding cost (bps) for a holding of ``horizon`` bars.
+
+    A ``None`` funding rate becomes ``None`` (UNKNOWN -> fail-closed at trade
+    time); short-side funding is the negative of the long-side value.
+    """
+    holding_frac = Decimal(horizon * bar_hours) / Decimal(funding_interval_hours)
+    out: list[float | None] = []
+    for rate in funding:
+        if rate is None:
+            out.append(None)
+        else:
+            out.append(float(funding_cost_bps(Decimal(str(rate)), holding_frac, "long")))
+    return out
+
+
 @dataclass(frozen=True)
 class HypothesisEvidence:
     hypothesis_id: str
@@ -163,6 +209,8 @@ def run_hypothesis_validation(
     seed: int = 0,
     signals: Sequence[int] | None = None,
     regimes: Sequence[str] | None = None,
+    mask: Sequence[int] | None = None,
+    funding_bps: Sequence[float | None] | None = None,
 ) -> HypothesisEvidence:
     horizon = hypothesis.prediction_horizon
     n = len(bars)
@@ -179,6 +227,9 @@ def run_hypothesis_validation(
                 bars=bars,
                 signals=signals,
                 regimes=regimes,
+                mask=mask,
+                direction_scope=hypothesis.direction_scope,
+                funding_bps=funding_bps,
                 horizon=horizon,
                 cost_bps=cost,
                 start_idx=start_idx,
@@ -189,6 +240,9 @@ def run_hypothesis_validation(
             bars=bars,
             aux=aux,
             signal_fn=signal_fn,
+            mask=mask,
+            direction_scope=hypothesis.direction_scope,
+            funding_bps=funding_bps,
             horizon=horizon,
             cost_bps=cost,
             start_idx=start_idx,
