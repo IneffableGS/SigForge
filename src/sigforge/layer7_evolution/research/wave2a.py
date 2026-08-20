@@ -261,7 +261,21 @@ def time_cluster_bootstrap_mean_ci(
 
 def _pool_metrics(trades: Sequence[PanelTrade]) -> dict[str, Any]:
     if not trades:
-        return {"sample_count": 0}
+        return {
+            "sample_count": 0,
+            "gross_edge_bps": None,
+            "net_edge_bps": None,
+            "win_rate": None,
+            "profit_factor": None,
+            "max_drawdown_bps": None,
+            "mean_mae_bps": None,
+            "tail_loss_bps": None,
+            "long_count": 0,
+            "short_count": 0,
+            "long_net_bps": None,
+            "short_net_bps": None,
+            "regime_split": {},
+        }
     net = np.asarray([t.net_bps for t in trades], dtype=float)
     gross = np.asarray([t.gross_bps for t in trades], dtype=float)
     wins = net[net > 0]
@@ -309,6 +323,7 @@ def run_cell_collect(
     funding_aligned: Sequence[float | None],
     bar_hours: int,
     sampling_interval: int | None = None,
+    base_cost_bps: float | None = None,
 ) -> tuple[list[PanelTrade], list[PanelTrade]]:
     """Collect IS and OOS PanelTrades for one symbol/window."""
     horizon = hypothesis.prediction_horizon
@@ -318,7 +333,7 @@ def run_cell_collect(
     regimes = regime_columns(frame)
     regime_target = hypothesis.regime_scope[0]
     mask = [1 if r == regime_target else 0 for r in regimes]
-    cost_bps = base_round_trip_cost_bps()
+    cost_bps = base_round_trip_cost_bps() if base_cost_bps is None else float(base_cost_bps)
     funding_bps = funding_bps_per_bar(funding_aligned, horizon, bar_hours=bar_hours)
     n = len(bars)
     min_bars, is_end, oos_start = _window_bounds(n, horizon)

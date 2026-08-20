@@ -1,0 +1,132 @@
+from __future__ import annotations
+
+import math
+
+from sigforge.layer1_data.models import OHLCVBar
+from sigforge.layer7_evolution.research.wave2a import (
+    PanelTrade,
+    build_wave2a_hypotheses,
+)
+from sigforge.layer7_evolution.research.wave2b import (
+    scenario_base_cost_bps,
+    time_block_bootstrap_mean_ci,
+    run_wave2b_cell,
+)
+
+
+def _bars(n: int, slope: float = 0.0) -> list[OHLCVBar]:
+    bars = []
+    price = 100.0
+    for i in range(n):
+        price += slope
+        bars.append(
+            OHLCVBar(
+                timestamp=1780000000000 + i * 4 * 3600_000,
+                open=price,
+                high=price * 1.001,
+                low=price * 0.999,
+                close=price,
+                volume=1000.0,
+            )
+        )
+    return bars
+
+
+def _wavy_bars(n: int) -> list[OHLCVBar]:
+    bars = []
+    prev = 100.0
+    for i in range(n):
+        close = 100.0 + 5.0 * math.sin(2 * math.pi * i / 40.0)
+        bars.append(
+            OHLCVBar(
+                timestamp=1780000000000 + i * 4 * 3600_000,
+                open=prev,
+                high=max(prev, close) * 1.001,
+                low=min(prev, close) * 0.999,
+                close=close,
+                volume=1000.0,
+            )
+        )
+        prev = close
+    return bars
+
+
+def _trades(net_values: list[float]) -> list[PanelTrade]:
+    return [
+        PanelTrade(
+            symbol="A",
+            timestamp=i,
+            direction=1,
+            regime="ranging",
+            gross_bps=v,
+            net_bps=v,
+            mae_bps=1.0,
+        )
+        for i, v in enumerate(net_values)
+    ]
+
+
+def test_block_size_ge_sample_count_gives_degenerate_ci() -> None:
+    trades = _trades([1.0, 2.0, 3.0])
+    low, mean, high = time_block_bootstrap_mean_ci(trades, block_size=10, seed=0)
+    assert mean == 2.0
+    assert low == 2.0 and high == 2.0
+
+
+def test_block_bootstrap_ci_contains_mean() -> None:
+    trades = _trades([float(i) for i in range(1, 31)])
+    low, mean, high = time_block_bootstrap_mean_ci(trades, block_size=4, seed=1)
+    assert low <= mean <= high
+    assert mean == 15.5
+
+
+def test_scenario_cost_increases_with_spread() -> None:
+    c_low = scenario_base_cost_bps(0.5)
+    c_high = scenario_base_cost_bps(8.0)
+    assert c_low < c_high
+    assert c_low == 2 * (5 + 0.5 + 2) + 0.1
+    assert c_high == 2 * (5 + 8.0 + 2) + 0.1
+
+
+def test_run_wave2b_cell_never_certifies_and_higher_spread_lowers_net() -> None:
+    hyp = [h for h in build_wave2a_hypotheses(horizon=6, symbols=("A/USDT",), timeframe="4h", research_window="2026/2026") if h.hypothesis_id == "W2A-MR-RANG-L"][0]
+    bars = _wavy_bars(300)
+    funding = [0.0001] * 300
+    low_spread = run_wave2b_cell(
+        hypothesis=hyp,
+        bars_by_symbol={"A/USDT": bars},
+        funding_by_symbol={"A/USDT": funding},
+        bar_hours=4,
+        one_leg_spread_bps=0.5,
+        block_size=6,
+    )
+    high_spread = run_wave2b_cell(
+        hypothesis=hyp,
+        bars_by_symbol={"A/USDT": bars},
+        funding_by_symbol={"A/USDT": funding},
+        bar_hours=4,
+        one_leg_spread_bps=8.0,
+        block_size=6,
+    )
+    assert low_spread["certified"] is False
+    assert "SPREAD_UNKNOWN_FAIL_CLOSED" in low_spread["certification_reasons"]
+    assert low_spread["venue_cost_verified"] is False
+    assert low_spread["oos"]["sample_count"] > 0
+    assert high_spread["oos"]["net_edge_bps"] is not None
+    assert high_spread["oos"]["net_edge_bps"] < low_spread["oos"]["net_edge_bps"]
+
+
+def test_run_wave2b_cell_fails_closed_on_unknown_funding() -> None:
+    hyp = [h for h in build_wave2a_hypotheses(horizon=6, symbols=("A/USDT",), timeframe="4h", research_window="2026/2026") if h.hypothesis_id == "W2A-MR-RANG-L"][0]
+    bars = _bars(300, slope=0.0)
+    funding = [None] * 300  # UNKNOWN funding -> fail closed
+    cell = run_wave2b_cell(
+        hypothesis=hyp,
+        bars_by_symbol={"A/USDT": bars},
+        funding_by_symbol={"A/USDT": funding},
+        bar_hours=4,
+        one_leg_spread_bps=2.0,
+        block_size=6,
+    )
+    assert cell["oos"]["sample_count"] == 0
+    assert cell["certified"] is False
