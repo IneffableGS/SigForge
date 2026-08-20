@@ -164,13 +164,14 @@ def candidate_mainline_blocks_execution(
     has_candidate_selection: bool,
     authorization_verdict: str,
 ) -> bool:
-    """Candidate opportunity control is scoped to normal live production.
+    """Candidate opportunity control is the single normal strategy authority.
 
-    Demo/soak operational mode (force_open=true or non-live mode) is preserved.
+    Any normal (non-force_open) execution path is blocked when first-order
+    authorization is not READY. Only the explicitly scoped operational
+    force_open path is exempt; it is never a strategy authority.
     """
     return (
-        str(mode).strip().lower() == "live"
-        and not bool(force_open)
+        not bool(force_open)
         and authorization_verdict != "READY"
     )
 

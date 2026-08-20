@@ -51,3 +51,27 @@ def test_legacy_symbol_path_is_blocked_without_candidate_selection_in_live():
         )
         is True
     )
+
+
+def test_normal_path_is_blocked_without_candidate_in_all_modes():
+    assert (
+        candidate_mainline_blocks_execution(
+            mode="testnet",
+            force_open=False,
+            has_candidate_selection=True,
+            authorization_verdict="NOT_READY",
+        )
+        is True
+    )
+
+
+def test_force_open_is_exempt_in_all_modes():
+    assert (
+        candidate_mainline_blocks_execution(
+            mode="testnet",
+            force_open=True,
+            has_candidate_selection=True,
+            authorization_verdict="NOT_READY",
+        )
+        is False
+    )
