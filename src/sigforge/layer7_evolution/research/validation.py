@@ -224,6 +224,7 @@ def run_hypothesis_validation(
     tests_conducted: int = 1,
     primary_hypothesis_id: str | None = None,
     venue_verified: bool = False,
+    snapshot_manifest_id: str | None = None,
 ) -> HypothesisEvidence:
     horizon = hypothesis.prediction_horizon
     n = len(bars)
@@ -293,6 +294,7 @@ def run_hypothesis_validation(
         primary_hypothesis_id=primary_hypothesis_id,
         cost_bps=cost_bps,
         venue_verified=venue_verified,
+        snapshot_manifest_id=snapshot_manifest_id,
     )
     if gov["multiplicity"]["correction_required"]:
         reasons.append("MULTIPLICITY_CORRECTION_REQUIRED")
@@ -352,6 +354,7 @@ def append_governance(
     cost_bps: float | None,
     reasons: list[str],
     venue_verified: bool = False,
+    snapshot_manifest_id: str | None = None,
 ) -> dict[str, object]:
     """Attach the governance block and multiplicity reason to a wave cell."""
     gov = governance_meta(
@@ -367,6 +370,7 @@ def append_governance(
         primary_hypothesis_id=primary_hypothesis_id,
         cost_bps=cost_bps,
         venue_verified=venue_verified,
+        snapshot_manifest_id=snapshot_manifest_id,
     )
     if gov["multiplicity"]["correction_required"]:
         reasons.append("MULTIPLICITY_CORRECTION_REQUIRED")

@@ -42,12 +42,14 @@ def evidence_identity(
     horizon: int,
     direction: str,
     parameters: dict[str, Any] | None = None,
+    dataset_fingerprint: str | None = None,
 ) -> str:
     payload = {
         "hypothesis_id": hypothesis_id,
         "dataset": dataset,
         "horizon": horizon,
         "direction": direction,
+        "dataset_fingerprint": dataset_fingerprint,
         "parameters": parameters or {},
     }
     return hashlib.sha256(
@@ -75,13 +77,16 @@ def governance_meta(
     primary_hypothesis_id: str | None = None,
     cost_bps: float | None = None,
     venue_verified: bool = False,
+    snapshot_manifest_id: str | None = None,
 ) -> dict[str, Any]:
     """Governance block attached to every research evidence record."""
+    fp = dataset_fingerprint(dataset_manifest)
     evidence_id = evidence_identity(
         hypothesis_id=hypothesis_id,
         dataset=dataset,
         horizon=horizon,
         direction=direction,
+        dataset_fingerprint=fp,
         parameters={
             "model_version": model_version,
             "feature_version": feature_version,
@@ -102,8 +107,9 @@ def governance_meta(
     return {
         "evidence_id": evidence_id,
         "evidence_version": "v1",
+        "snapshot_manifest_id": snapshot_manifest_id,
         "dataset": dataset,
-        "dataset_fingerprint": dataset_fingerprint(dataset_manifest),
+        "dataset_fingerprint": fp,
         "multiplicity": {
             "tests_conducted": int(tests_conducted),
             "primary_hypothesis_id": primary_hypothesis_id,

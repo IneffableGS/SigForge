@@ -188,6 +188,7 @@ def run_funding_carry_cell(
     tests_conducted: int = 1,
     primary_hypothesis_id: str | None = None,
     venue_verified: bool = False,
+    snapshot_manifest_id: str | None = None,
 ) -> dict[str, Any]:
     n = len(next(iter(bars_by_symbol.values())))
     min_bars, is_end, oos_start = _window_bounds(n, horizon, oos_frac=oos_frac)
@@ -262,6 +263,7 @@ def run_funding_carry_cell(
         cost_bps=base_cost_bps,
         reasons=reasons,
         venue_verified=venue_verified,
+        snapshot_manifest_id=snapshot_manifest_id,
     )
     cell["certification_reasons"] = reasons
     return cell
@@ -273,6 +275,7 @@ def run_wave2c(
     horizons: tuple[int, ...] = (6, 12, 24),
     k: int = 3,
     base_cost_bps: float = 18.1,
+    snapshot_manifest_id: str | None = None,
 ) -> dict[str, Any]:
     results: dict[str, Any] = {}
     bars_by_symbol = {s: b for s, (b, _) in panel.items()}
@@ -286,6 +289,7 @@ def run_wave2c(
             bar_hours=4,
             base_cost_bps=base_cost_bps,
             block_timestamps=6,
+            snapshot_manifest_id=snapshot_manifest_id,
         )
     results["k"] = k
     results["base_cost_bps"] = base_cost_bps
@@ -293,7 +297,7 @@ def run_wave2c(
     return results
 
 
-def run_wave2c_evaluation(snapshot_dir=None) -> dict[str, Any]:
+def run_wave2c_evaluation(snapshot_dir=None, snapshot_manifest_id=None) -> dict[str, Any]:
     """Full Wave 2C run; writes data/phase10c/wave2c_results.json."""
     from sigforge.layer7_evolution.research.wave2a import (
         PANEL_SYMBOLS,
@@ -313,7 +317,7 @@ def run_wave2c_evaluation(snapshot_dir=None) -> dict[str, Any]:
             panel[symbol] = (bars, align_funding(bars, funding_df))
         except Exception as exc:  # noqa: BLE001 - fail closed per symbol
             warnings.append(f"{symbol}: funding unavailable -> excluded ({exc})")
-    results = run_wave2c(panel=panel)
+    results = run_wave2c(panel=panel, snapshot_manifest_id=snapshot_manifest_id)
     results["warnings"] = warnings
     target = Path("data/phase10c/wave2c_results.json")
     target.parent.mkdir(parents=True, exist_ok=True)

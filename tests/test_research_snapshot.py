@@ -8,6 +8,7 @@ import pytest
 
 from sigforge.layer7_evolution.research.snapshot import (
     create_snapshot,
+    ensure_snapshot_required,
     load_snapshot_manifest,
     resolve_research_paths,
 )
@@ -74,3 +75,17 @@ def test_snapshot_detects_tampering(tmp_path) -> None:
     )
     with pytest.raises(ValueError, match="fingerprint mismatch"):
         load_snapshot_manifest(tmp_path / "snap")
+
+
+def test_certification_grade_research_requires_snapshot(tmp_path) -> None:
+    with pytest.raises(SystemExit):
+        ensure_snapshot_required(None)
+    klines, funding, db = _seed(tmp_path)
+    create_snapshot(
+        snapshot_dir=tmp_path / "snap",
+        sol_klines=klines,
+        sol_funding=funding,
+        panel_db=db,
+        label="r1-b",
+    )
+    assert ensure_snapshot_required(tmp_path / "snap").exists()

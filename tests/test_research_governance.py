@@ -9,6 +9,7 @@ from sigforge.layer7_evolution.research.governance import (
     MultiplicityStatus,
     dataset_fingerprint,
     evidence_identity,
+    governance_meta,
     venue_cost_verified_from_provider,
 )
 from sigforge.layer7_evolution.research.microstructure import (
@@ -39,6 +40,15 @@ def test_evidence_identity_is_deterministic_and_sensitive() -> None:
     c = evidence_identity(hypothesis_id="H1", dataset="sol-1h", horizon=24, direction="long", parameters={"k": 3})
     assert a == b
     assert a != c
+    d = evidence_identity(
+        hypothesis_id="H1", dataset="sol-1h", horizon=12, direction="long",
+        parameters={"k": 3}, dataset_fingerprint="fp-1",
+    )
+    e = evidence_identity(
+        hypothesis_id="H1", dataset="sol-1h", horizon=12, direction="long",
+        parameters={"k": 3}, dataset_fingerprint="fp-2",
+    )
+    assert d != e  # different snapshot -> different evidence_id
 
 
 def test_dataset_fingerprint_pins_manifest() -> None:
@@ -123,3 +133,20 @@ def test_venue_cost_verified_only_with_real_provider_data() -> None:
     assert venue_cost_verified_from_provider(None, symbol="BTC/USDT", probe_ts_ms=[1]) is False
     assert venue_cost_verified_from_provider(_NoneProvider(), symbol="BTC/USDT", probe_ts_ms=[1]) is False
     assert venue_cost_verified_from_provider(_RealProvider(), symbol="BTC/USDT", probe_ts_ms=[1, 2]) is True
+
+
+def test_governance_records_snapshot_manifest_id() -> None:
+    gov = governance_meta(
+        hypothesis_id="H1",
+        dataset="sol-1h",
+        dataset_manifest={"bars": 100, "fingerprint_x": 1},
+        horizon=12,
+        direction="long",
+        model_version="m1",
+        feature_version="f1",
+        cost_model_version="c1",
+        tests_conducted=1,
+        snapshot_manifest_id="snap-123",
+    )
+    assert gov["snapshot_manifest_id"] == "snap-123"
+    assert gov["evidence_id"]

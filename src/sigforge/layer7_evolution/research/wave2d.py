@@ -149,6 +149,7 @@ def run_wave2d_cell(
     tests_conducted: int = 1,
     primary_hypothesis_id: str | None = None,
     venue_verified: bool = False,
+    snapshot_manifest_id: str | None = None,
 ) -> dict[str, Any]:
     horizon = hypothesis.prediction_horizon
     symbols = sorted(bars_by_symbol.keys())
@@ -241,6 +242,7 @@ def run_wave2d_cell(
         cost_bps=base_cost_bps,
         reasons=reasons,
         venue_verified=venue_verified,
+        snapshot_manifest_id=snapshot_manifest_id,
     )
     cell["certification_reasons"] = reasons
     return cell
@@ -252,6 +254,7 @@ def run_wave2d(
     sol_funding: Sequence[float | None],
     panel: dict[str, tuple[list[OHLCVBar], list[float | None]]],
     horizons: tuple[int, ...] = (6, 12, 24),
+    snapshot_manifest_id: str | None = None,
 ) -> dict[str, Any]:
     from sigforge.layer7_evolution.research.wave2a import build_wave2a_hypotheses
 
@@ -293,6 +296,7 @@ def run_wave2d(
                         thresholds=FIXED_THRESHOLDS,
                         base_cost_bps=18.1,
                         block_timestamps=block,
+                        snapshot_manifest_id=snapshot_manifest_id,
                     ),
                     "calibrated": run_wave2d_cell(
                         hypothesis=hypothesis,
@@ -302,6 +306,7 @@ def run_wave2d(
                         thresholds=calibrated,
                         base_cost_bps=18.1,
                         block_timestamps=block,
+                        snapshot_manifest_id=snapshot_manifest_id,
                     ),
                     "calibrated_thresholds": {"vol": calibrated[0], "trend": calibrated[1]},
                 }
@@ -309,7 +314,7 @@ def run_wave2d(
     return out
 
 
-def run_wave2d_evaluation(snapshot_dir=None) -> dict[str, Any]:
+def run_wave2d_evaluation(snapshot_dir=None, snapshot_manifest_id=None) -> dict[str, Any]:
     """Full Wave 2D run; writes data/phase10c/wave2d_results.json."""
     from sigforge.layer7_evolution.research.validation import (
         load_funding_aligned,
@@ -335,7 +340,12 @@ def run_wave2d_evaluation(snapshot_dir=None) -> dict[str, Any]:
             panel[symbol] = (bars, align_funding(bars, funding_df))
         except Exception as exc:  # noqa: BLE001 - fail closed per symbol
             warnings.append(f"{symbol}: funding unavailable -> excluded ({exc})")
-    results = run_wave2d(sol_bars=sol_bars, sol_funding=sol_funding, panel=panel)
+    results = run_wave2d(
+        sol_bars=sol_bars,
+        sol_funding=sol_funding,
+        panel=panel,
+        snapshot_manifest_id=snapshot_manifest_id,
+    )
     results["warnings"] = warnings
     target = Path("data/phase10c/wave2d_results.json")
     target.parent.mkdir(parents=True, exist_ok=True)

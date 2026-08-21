@@ -79,6 +79,7 @@ class CellResult:
     per_symbol_oos: dict[str, float]
     certified: bool
     certification_reasons: list[str]
+    governance: dict[str, Any] = field(default_factory=dict)
 
 
 def wave2a_hypothesis(
@@ -401,6 +402,7 @@ def evaluate_cell(
     min_samples: int = 50,
     min_net_ci_low_bps: float = 22.0,
     symbol_set_label: str | None = None,
+    snapshot_manifest_id: str | None = None,
 ) -> CellResult:
     is_trades: list[PanelTrade] = []
     oos_trades: list[PanelTrade] = []
@@ -446,6 +448,35 @@ def evaluate_cell(
         min_ci=min_net_ci_low_bps,
         min_samples=min_samples,
     )
+    from sigforge.layer7_evolution.research.validation import (
+        _dataset_manifest,
+        append_governance,
+    )
+
+    first_symbol = next(iter(bars_by_symbol), None)
+    gov = {}
+    if first_symbol is not None:
+        manifest = _dataset_manifest(
+            bars_by_symbol[first_symbol],
+            funding_by_symbol.get(first_symbol),
+            "sol-1h" if bar_hours == 1 else "panel-19x4h",
+        )
+        gov = append_governance(
+            {},
+            hypothesis_id=hypothesis.hypothesis_id,
+            dataset="sol-1h" if bar_hours == 1 else "panel-19x4h",
+            manifest=manifest,
+            horizon=hypothesis.prediction_horizon,
+            direction=hypothesis.direction_scope,
+            model_version="rule-v1",
+            feature_version="ohlcv-v1",
+            cost_model_version="canonical-v1",
+            tests_conducted=1,
+            primary_hypothesis_id=None,
+            cost_bps=None,
+            reasons=reasons,
+            snapshot_manifest_id=snapshot_manifest_id,
+        )
     return CellResult(
         hypothesis_id=hypothesis.hypothesis_id,
         symbol_set=symbol_set_label or (
@@ -461,6 +492,7 @@ def evaluate_cell(
         per_symbol_oos=per_symbol,
         certified=certified,
         certification_reasons=reasons,
+        governance=gov,
     )
 
 
@@ -496,6 +528,7 @@ def run_wave2a(
     sol_funding: Sequence[float | None],
     panel: dict[str, tuple[list[OHLCVBar], list[float | None]]],
     horizons: tuple[int, ...] = WAVE2A_HORIZONS,
+    snapshot_manifest_id: str | None = None,
 ) -> dict[str, Any]:
     out: dict[str, Any] = {}
 
@@ -516,6 +549,7 @@ def run_wave2a(
             bars_by_symbol={"SOL/USDT": list(sol_bars)},
             funding_by_symbol={"SOL/USDT": list(sol_funding)},
             bar_hours=1,
+            snapshot_manifest_id=snapshot_manifest_id,
         )
         for hyp in sol_hypotheses
     ]
@@ -539,6 +573,7 @@ def run_wave2a(
             funding_by_symbol={s: f for s, (_, f) in panel.items()},
             bar_hours=4,
             symbol_set_label=f"panel-{len(panel)}x4h",
+            snapshot_manifest_id=snapshot_manifest_id,
         )
         for hyp in panel_hypotheses
     ]
@@ -546,7 +581,7 @@ def run_wave2a(
     return out
 
 
-def run_phase10c_evaluation(snapshot_dir=None) -> dict[str, Any]:
+def run_phase10c_evaluation(snapshot_dir=None, snapshot_manifest_id=None) -> dict[str, Any]:
     """Full PHASE 10C run: SOL 1h + 19-symbol 4h panel; writes results.json."""
     from sigforge.layer7_evolution.research.validation import (
         load_funding_aligned,
@@ -567,7 +602,12 @@ def run_phase10c_evaluation(snapshot_dir=None) -> dict[str, Any]:
             panel[symbol] = (bars, aligned)
         except Exception as exc:  # noqa: BLE001 - fail closed per symbol
             warnings.append(f"{symbol}: funding unavailable -> excluded ({exc})")
-    results = run_wave2a(sol_bars=sol_bars, sol_funding=sol_funding, panel=panel)
+    results = run_wave2a(
+        sol_bars=sol_bars,
+        sol_funding=sol_funding,
+        panel=panel,
+        snapshot_manifest_id=snapshot_manifest_id,
+    )
     results["warnings"] = warnings
     target = Path("data/phase10c/results.json")
     target.parent.mkdir(parents=True, exist_ok=True)

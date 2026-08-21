@@ -134,3 +134,14 @@ def resolve_research_paths(
         root / "sol_1h" / "funding.csv",
         root / "panel" / "ohlcv_history_phase13.db",
     )
+
+
+def ensure_snapshot_required(snapshot_dir: str | Path | None) -> Path:
+    """Certification-grade research fails closed without an immutable snapshot."""
+    if snapshot_dir is None:
+        raise SystemExit(
+            "certification-grade research requires --snapshot <immutable snapshot> "
+            "(live Phase 13 DB is never an allowed certification data source)"
+        )
+    load_snapshot_manifest(snapshot_dir)
+    return Path(snapshot_dir)
