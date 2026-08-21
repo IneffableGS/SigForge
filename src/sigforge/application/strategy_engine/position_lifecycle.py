@@ -254,8 +254,30 @@ class PositionManager:
                 side=side if side in ("long", "short") else "long",
                 state=PositionState.OPEN,
                 protection_registered=True,
+                opened_at=datetime.now(timezone.utc),
             )
         self._positions = known
+
+    def reconcile_with_truth(self, truth_open_ids: set[str]) -> dict:
+        """Fail-closed reconciliation against OMS/exchange truth.
+
+        Manager positions absent from truth are closed (RECONCILIATION); truth
+        positions absent from the manager are reported as UNTRACKED so the
+        runtime can halt/escalate (never silently ignored).
+        """
+        manager_ids = set(self._positions.keys())
+        closed: list[str] = []
+        for pid in manager_ids - truth_open_ids:
+            pos = self._positions[pid]
+            if pos.state in (PositionState.OPEN, PositionState.ENTRY_PENDING, PositionState.EXIT_PENDING):
+                self._positions[pid] = Position(
+                    **{**pos.__dict__, "state": PositionState.CLOSED,
+                       "exit_reason": ExitReason.RISK_EXIT,
+                       "closed_at": datetime.now(timezone.utc)}
+                )
+                closed.append(pid)
+        untracked = sorted(truth_open_ids - manager_ids)
+        return {"closed": closed, "untracked": untracked}
 
 
 def select_exit_reason(triggers: Iterable[ExitReason]) -> ExitReason | None:
