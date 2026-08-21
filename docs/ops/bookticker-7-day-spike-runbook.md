@@ -13,10 +13,17 @@
 
 ## 2. 前置检查（Phase 0）
 
-1. 磁盘：`Get-PSDrive`，可用空间 ≥ 30 GB（预计 gzip 2–3 GB/天 × 7 天 ≈ 15–21 GB + 快照/DB 余量；实测为基准）。
-2. 符号集：从 `sigforge.layer7_evolution.research.wave2a.PANEL_SYMBOLS` 读取 19 个 `XXX/USDT`，转 exchange 格式 `XXXUSDT`（BTCUSDT、ETHUSDT、SOLUSDT、XRPUSDT、DOGEUSDT、ADAUSDT、SUIUSDT、BCHUSDT、LINKUSDT、LTCUSDT、NEARUSDT、UNIUSDT、AVAXUSDT、BNBUSDT、ATOMUSDT、DOTUSDT、OPUSDT、ARBUSDT、APTUSDT）。
-3. 依赖：`websockets>=12`（环境实测 15.0.1）；无新增第三方依赖。
-4. 60 秒 smoke test（见 §7）通过后才可启动正式采集。
+正式采集 root：**`S:/sigforge/l1_spike`**（不使用 D:；root 必须为空——WORM 冲突由 preflight 与 collector 双重把关）。
+
+1. **自动 preflight**（一次性检查磁盘、root 安全、19 symbols、websockets、keyless、19 symbol WS 实时覆盖）：
+
+```powershell
+python -m sigforge.layer1_data.sources.bookticker preflight --root S:/sigforge/l1_spike --ws-seconds 15
+```
+
+退出码 0=PASS，1=FAIL。任何 FAIL 都禁止启动正式采集。
+2. 依赖：`websockets>=12`（环境实测 15.0.1）；无新增第三方依赖。
+3. 60 秒 smoke test（见 §7，在排练 root 如 `data/l1_rehearsal` 执行，**不得在正式 root 上执行**）通过后才可启动正式采集。
 
 ## 3. 数据布局与 WORM 语义
 

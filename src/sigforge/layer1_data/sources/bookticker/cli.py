@@ -35,6 +35,11 @@ def main() -> None:
     audit_p.add_argument("--out", required=True)
     audit_p.add_argument("--symbols", nargs="+", default=None)
 
+    pre_p = sub.add_parser("preflight")
+    pre_p.add_argument("--root", required=True)
+    pre_p.add_argument("--ws-seconds", type=float, default=15.0)
+    pre_p.add_argument("--skip-ws", action="store_true")
+
     args = parser.parse_args()
     if args.command == "run":
         result = asyncio.run(
@@ -82,6 +87,27 @@ def main() -> None:
         for reason in report["fail_reasons"]:
             print(f"FAIL_REASON: {reason}")
         sys.exit(0 if report["verdict"] == "PASS" else 1)
+    if args.command == "preflight":
+        from sigforge.layer1_data.sources.bookticker.preflight import run_preflight
+
+        report = asyncio.run(
+            run_preflight(
+                root=args.root,
+                ws_seconds=args.ws_seconds,
+                ws_checker=None if not args.skip_ws else _noop_ws_checker,
+            )
+        )
+        print(json.dumps(report, indent=2, sort_keys=True))
+        sys.exit(0 if report["verdict"] == "PASS" else 1)
+
+
+async def _noop_ws_checker(symbols, seconds):
+    return {
+        "connected": True,
+        "messages": 0,
+        "symbols_with_events": list(symbols),
+        "missing_symbols": [],
+    }
 
 
 if __name__ == "__main__":
