@@ -26,6 +26,9 @@ from sigforge.layer7_evolution.research.features import (
 )
 from sigforge.layer7_evolution.research.strategy_hypothesis import StrategyHypothesis
 from sigforge.layer7_evolution.research.validation import funding_bps_per_bar
+from sigforge.layer7_evolution.research.governance import (
+    venue_cost_verified_from_provider,
+)
 from sigforge.layer7_evolution.research.wave2a import (
     PanelTrade,
     _pool_metrics,
@@ -150,6 +153,10 @@ def run_wave2d_cell(
     primary_hypothesis_id: str | None = None,
     venue_verified: bool = False,
     snapshot_manifest_id: str | None = None,
+    spread_provider: Any = None,
+    probe_manifest: dict[str, Any] | None = None,
+    probe_manifest_id: str | None = None,
+    l1_snapshot_id: str | None = None,
 ) -> dict[str, Any]:
     horizon = hypothesis.prediction_horizon
     symbols = sorted(bars_by_symbol.keys())
@@ -197,7 +204,28 @@ def run_wave2d_cell(
             dist[k] = dist.get(k, 0.0) + v / len(symbols)
     oos_metrics["regime_distribution"] = dist
 
-    reasons: list[str] = ["SPREAD_UNKNOWN_FAIL_CLOSED"]
+    # Venue evidence wiring: when a real provider and probe manifest are
+    # supplied, venue_verified is derived from the unchanged
+    # venue_cost_verified_from_provider gate for EVERY dataset symbol. Any
+    # dataset symbol missing from the probe manifest fails closed.
+    if spread_provider is not None and probe_manifest is not None:
+        probes_by_symbol = probe_manifest.get("probes", {})
+        if any(symbol not in probes_by_symbol for symbol in symbols):
+            venue_verified = False
+        else:
+            venue_verified = all(
+                venue_cost_verified_from_provider(
+                    spread_provider,
+                    symbol=symbol,
+                    probe_ts_ms=probes_by_symbol[symbol],
+                )
+                for symbol in symbols
+            )
+    reasons: list[str] = (
+        ["VENUE_COST_VERIFIED"]
+        if venue_verified
+        else ["SPREAD_UNKNOWN_FAIL_CLOSED"]
+    )
     if oos_metrics.get("ci_low_bps") is None:
         reasons.append("CI_UNAVAILABLE")
     elif oos_metrics["ci_low_bps"] < min_net_ci_low_bps:
@@ -213,7 +241,10 @@ def run_wave2d_cell(
         "regime": hypothesis.regime_scope[0],
         "direction": hypothesis.direction_scope,
         "thresholds": {"vol": thresholds[0], "trend": thresholds[1]},
-        "venue_cost_verified": False,
+        "venue_cost_verified": bool(venue_verified),
+        "probe_manifest_id": probe_manifest_id
+        or (probe_manifest or {}).get("manifest_id"),
+        "l1_snapshot_id": l1_snapshot_id,
         "certified": False,
         "certification_reasons": reasons,
         "in_sample": is_metrics,
@@ -243,6 +274,9 @@ def run_wave2d_cell(
         reasons=reasons,
         venue_verified=venue_verified,
         snapshot_manifest_id=snapshot_manifest_id,
+        probe_manifest_id=probe_manifest_id
+        or (probe_manifest or {}).get("manifest_id"),
+        l1_snapshot_id=l1_snapshot_id,
     )
     cell["certification_reasons"] = reasons
     return cell
@@ -255,6 +289,10 @@ def run_wave2d(
     panel: dict[str, tuple[list[OHLCVBar], list[float | None]]],
     horizons: tuple[int, ...] = (6, 12, 24),
     snapshot_manifest_id: str | None = None,
+    spread_provider: Any = None,
+    probe_manifest: dict[str, Any] | None = None,
+    probe_manifest_id: str | None = None,
+    l1_snapshot_id: str | None = None,
 ) -> dict[str, Any]:
     from sigforge.layer7_evolution.research.wave2a import build_wave2a_hypotheses
 
@@ -297,6 +335,10 @@ def run_wave2d(
                         base_cost_bps=18.1,
                         block_timestamps=block,
                         snapshot_manifest_id=snapshot_manifest_id,
+                        spread_provider=spread_provider,
+                        probe_manifest=probe_manifest,
+                        probe_manifest_id=probe_manifest_id,
+                        l1_snapshot_id=l1_snapshot_id,
                     ),
                     "calibrated": run_wave2d_cell(
                         hypothesis=hypothesis,
@@ -307,6 +349,10 @@ def run_wave2d(
                         base_cost_bps=18.1,
                         block_timestamps=block,
                         snapshot_manifest_id=snapshot_manifest_id,
+                        spread_provider=spread_provider,
+                        probe_manifest=probe_manifest,
+                        probe_manifest_id=probe_manifest_id,
+                        l1_snapshot_id=l1_snapshot_id,
                     ),
                     "calibrated_thresholds": {"vol": calibrated[0], "trend": calibrated[1]},
                 }
@@ -314,13 +360,27 @@ def run_wave2d(
     return out
 
 
-def run_wave2d_evaluation(snapshot_dir=None, snapshot_manifest_id=None) -> dict[str, Any]:
+def run_wave2d_evaluation(
+    snapshot_dir=None,
+    snapshot_manifest_id=None,
+    spread_provider=None,
+    probe_manifest=None,
+    probe_manifest_id=None,
+    l1_snapshot_id=None,
+) -> dict[str, Any]:
     """Full Wave 2D run; writes data/phase10c/wave2d_results.json."""
     from sigforge.layer7_evolution.research.validation import (
         load_funding_aligned,
         load_sol_bars,
     )
-    from sigforge.layer7_evolution.research.snapshot import resolve_research_paths
+    from sigforge.layer7_evolution.research.microstructure import (
+        MicrostructureStore,
+        StoreSpreadProvider,
+    )
+    from sigforge.layer7_evolution.research.snapshot import (
+        resolve_l1_snapshot,
+        resolve_research_paths,
+    )
     from sigforge.layer7_evolution.research.wave2a import (
         PANEL_SYMBOLS,
         align_funding,
@@ -329,6 +389,15 @@ def run_wave2d_evaluation(snapshot_dir=None, snapshot_manifest_id=None) -> dict[
     )
 
     klines_path, funding_path, panel_db = resolve_research_paths(snapshot_dir)
+    # Certification evidence wiring: when the immutable snapshot carries real
+    # L1 (store + probe manifest), auto-wire the venue gate. Without it the
+    # provider stays None and every cell fails closed (SPREAD_UNKNOWN).
+    if spread_provider is None and probe_manifest is None:
+        l1_path, probe_manifest = resolve_l1_snapshot(snapshot_dir)
+        if l1_path is not None:
+            spread_provider = StoreSpreadProvider(MicrostructureStore(l1_path))
+            probe_manifest_id = (probe_manifest or {}).get("manifest_id")
+            l1_snapshot_id = snapshot_manifest_id
     sol_bars = load_sol_bars(path=klines_path)
     sol_funding = load_funding_aligned(sol_bars, path=funding_path)
     panel: dict[str, tuple[list[OHLCVBar], list[float | None]]] = {}
@@ -345,6 +414,10 @@ def run_wave2d_evaluation(snapshot_dir=None, snapshot_manifest_id=None) -> dict[
         sol_funding=sol_funding,
         panel=panel,
         snapshot_manifest_id=snapshot_manifest_id,
+        spread_provider=spread_provider,
+        probe_manifest=probe_manifest,
+        probe_manifest_id=probe_manifest_id,
+        l1_snapshot_id=l1_snapshot_id,
     )
     results["warnings"] = warnings
     target = Path("data/phase10c/wave2d_results.json")

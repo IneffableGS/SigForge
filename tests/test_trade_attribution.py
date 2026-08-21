@@ -24,6 +24,7 @@ def _inputs(**overrides) -> TradeAttributionInputs:
         entry_fee_usdt=Decimal("0.05"),
         exit_fee_usdt=Decimal("0.05"),
         funding_usdt=Decimal("0"),
+        slippage_bps=Decimal("0"),
         expected_gross_edge_bps=Decimal("40"),
         is_operational=False,
     )
@@ -59,5 +60,16 @@ def test_operational_trade_is_not_strategy_alpha() -> None:
 
 
 def test_funding_is_included_in_cost() -> None:
-    a = compute_trade_attribution(_inputs(funding_usdt=Decimal("0.03")))
+    a = compute_trade_attribution(
+        _inputs(funding_usdt=Decimal("0.03"), slippage_bps=Decimal("0"))
+    )
     assert a.total_cost_usdt == Decimal("0.13")
+
+
+def test_unknown_slippage_makes_total_cost_unknown() -> None:
+    # fee and funding are known, but slippage is UNKNOWN: total cost must stay
+    # UNKNOWN (never a partial sum, never zero).
+    a = compute_trade_attribution(_inputs(slippage_bps=None))
+    assert a.slippage_bps is None
+    assert a.total_cost_usdt is None
+    assert a.net_pnl_usdt is None

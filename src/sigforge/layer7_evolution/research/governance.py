@@ -78,6 +78,8 @@ def governance_meta(
     cost_bps: float | None = None,
     venue_verified: bool = False,
     snapshot_manifest_id: str | None = None,
+    probe_manifest_id: str | None = None,
+    l1_snapshot_id: str | None = None,
 ) -> dict[str, Any]:
     """Governance block attached to every research evidence record."""
     fp = dataset_fingerprint(dataset_manifest)
@@ -108,6 +110,8 @@ def governance_meta(
         "evidence_id": evidence_id,
         "evidence_version": "v1",
         "snapshot_manifest_id": snapshot_manifest_id,
+        "probe_manifest_id": probe_manifest_id,
+        "l1_snapshot_id": l1_snapshot_id,
         "dataset": dataset,
         "dataset_fingerprint": fp,
         "multiplicity": {

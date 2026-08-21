@@ -355,6 +355,8 @@ def append_governance(
     reasons: list[str],
     venue_verified: bool = False,
     snapshot_manifest_id: str | None = None,
+    probe_manifest_id: str | None = None,
+    l1_snapshot_id: str | None = None,
 ) -> dict[str, object]:
     """Attach the governance block and multiplicity reason to a wave cell."""
     gov = governance_meta(
@@ -371,6 +373,8 @@ def append_governance(
         cost_bps=cost_bps,
         venue_verified=venue_verified,
         snapshot_manifest_id=snapshot_manifest_id,
+        probe_manifest_id=probe_manifest_id,
+        l1_snapshot_id=l1_snapshot_id,
     )
     if gov["multiplicity"]["correction_required"]:
         reasons.append("MULTIPLICITY_CORRECTION_REQUIRED")

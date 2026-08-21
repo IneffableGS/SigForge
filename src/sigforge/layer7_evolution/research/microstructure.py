@@ -101,6 +101,35 @@ class MicrostructureStore:
             ).fetchone()
         return Decimal(str(row[0])) if row else None
 
+    def latest_l1_row(
+        self, *, symbol: str, ts_ms: int
+    ) -> dict[str, Any] | None:
+        """Latest real quote at or before ts_ms (None = UNKNOWN).
+
+        Read-only alignment lookup used for probe evidence; returns the matched
+        timestamp, spread and both sides of the quote so governance can audit
+        staleness. Never synthesizes a quote.
+        """
+        with sqlite3.connect(self._path) as conn:
+            row = conn.execute(
+                """
+                SELECT ts_ms, best_bid, best_ask, spread_bps, source
+                FROM l1_snapshots
+                WHERE symbol = ? AND ts_ms <= ?
+                ORDER BY ts_ms DESC LIMIT 1
+                """,
+                (symbol, ts_ms),
+            ).fetchone()
+        if row is None:
+            return None
+        return {
+            "ts_ms": int(row[0]),
+            "best_bid": Decimal(str(row[1])),
+            "best_ask": Decimal(str(row[2])),
+            "spread_bps": Decimal(str(row[3])),
+            "source": str(row[4]),
+        }
+
     def count(self) -> int:
         with sqlite3.connect(self._path) as conn:
             return int(conn.execute("SELECT COUNT(*) FROM l1_snapshots").fetchone()[0])

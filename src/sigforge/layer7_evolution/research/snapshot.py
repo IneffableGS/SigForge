@@ -44,6 +44,10 @@ def create_snapshot(
     sol_funding: str | Path,
     panel_db: str | Path,
     label: str,
+    l1_db: str | Path | None = None,
+    probe_manifest: dict[str, Any] | str | Path | None = None,
+    coverage_audit: dict[str, Any] | str | Path | None = None,
+    acquisition_manifest: dict[str, Any] | str | Path | None = None,
 ) -> dict[str, Any]:
     target = Path(snapshot_dir)
     target.mkdir(parents=True, exist_ok=True)
@@ -88,6 +92,43 @@ def create_snapshot(
             },
         },
     }
+    if l1_db is not None:
+        from sigforge.layer7_evolution.research.microstructure import (
+            MicrostructureStore,
+        )
+
+        l1_dir = target / "l1"
+        l1_dir.mkdir(exist_ok=True)
+        l1_dst = l1_dir / "l1_snapshots.db"
+        shutil.copyfile(Path(l1_db), l1_dst)
+        store = MicrostructureStore(l1_dst)
+        conn = sqlite3.connect(str(l1_dst))
+        symbols = conn.execute(
+            "SELECT COUNT(DISTINCT symbol) FROM l1_snapshots"
+        ).fetchone()[0]
+        conn.close()
+        core["datasets"]["l1_book_ticker"] = {
+            "file": "l1/l1_snapshots.db",
+            "sha256": _sha256(l1_dst),
+            "rows": int(store.count()),
+            "symbols": int(symbols),
+        }
+    for key, value, fname in (
+        ("l1_probe_manifest", probe_manifest, "l1/probe_manifest.json"),
+        ("l1_coverage_audit", coverage_audit, "l1/coverage_audit.json"),
+        ("l1_acquisition_manifest", acquisition_manifest, "l1/acquisition_manifest.json"),
+    ):
+        if value is None:
+            continue
+        dst = target / fname
+        if isinstance(value, dict):
+            dst.write_text(json.dumps(value, indent=2, sort_keys=True), encoding="utf-8")
+        else:
+            shutil.copyfile(Path(value), dst)
+        core["datasets"][key] = {
+            "file": fname,
+            "sha256": _sha256(dst),
+        }
     core["fingerprint"] = hashlib.sha256(
         json.dumps(core, sort_keys=True).encode("utf-8")
     ).hexdigest()
@@ -134,6 +175,28 @@ def resolve_research_paths(
         root / "sol_1h" / "funding.csv",
         root / "panel" / "ohlcv_history_phase13.db",
     )
+
+
+def resolve_l1_snapshot(
+    snapshot_dir: str | Path | None,
+) -> tuple[Path | None, dict[str, Any] | None]:
+    """Return (l1_store_path, probe_manifest) from a verified snapshot.
+
+    None/None when the snapshot (or no snapshot) carries no L1 dataset; this is
+    the fail-closed state (venue cost stays UNKNOWN).
+    """
+    if snapshot_dir is None:
+        return None, None
+    manifest = load_snapshot_manifest(snapshot_dir)
+    root = Path(snapshot_dir)
+    if "l1_book_ticker" not in manifest.get("datasets", {}):
+        return None, None
+    l1_path = root / "l1" / "l1_snapshots.db"
+    probe_path = root / "l1" / "probe_manifest.json"
+    probe_manifest: dict[str, Any] | None = None
+    if probe_path.exists():
+        probe_manifest = json.loads(probe_path.read_text(encoding="utf-8"))
+    return l1_path, probe_manifest
 
 
 def ensure_snapshot_required(snapshot_dir: str | Path | None) -> Path:

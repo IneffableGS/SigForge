@@ -56,8 +56,13 @@ def compute_trade_attribution(t: TradeAttributionInputs) -> TradeAttribution:
     if t.slippage_bps is not None and notional > 0:
         slippage_usdt = t.slippage_bps / Decimal("10000") * notional
 
-    parts = [v for v in (fee, t.funding_usdt, slippage_usdt) if v is not None]
-    total_cost = sum(parts, Decimal("0")) if parts else None
+    # Fail-closed: total cost is only computable when every required cost
+    # component (fee, funding, slippage) is KNOWN. An UNKNOWN component is
+    # never silently treated as zero or dropped from the aggregate.
+    if fee is not None and t.funding_usdt is not None and slippage_usdt is not None:
+        total_cost = fee + t.funding_usdt + slippage_usdt
+    else:
+        total_cost = None
     cost_complete = (
         fee is not None
         and t.funding_usdt is not None
