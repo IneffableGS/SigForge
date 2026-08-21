@@ -32,7 +32,8 @@ def test_full_paper_flow_propose_confirm_protect(tmp_path):
 
     intent = TradeIntent(
         intent_id="i1", symbol="BTC/USDT", intent_type=IntentType.OPEN_LONG, confidence=0.8,
-        entry=EntrySpec(type="market", size_pct_equity=Decimal("0.05")),
+        # fixture must satisfy its own risk limits: 0.03 * leverage 2 = 6% <= max_position_pct 8%
+        entry=EntrySpec(type="market", size_pct_equity=Decimal("0.03")),
         exit=ExitSpec(stop_loss_pct=Decimal("0.02"), take_profit_pct=Decimal("0.06")),
         valid_until=datetime.now(timezone.utc) + timedelta(hours=1),
         agent_votes={}, dissent=[], thesis_summary="contract", leverage=2,

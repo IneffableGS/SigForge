@@ -42,6 +42,12 @@ def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         "e.g. data/soak_testnet_v2)",
     )
     parser.add_argument("--interval", type=int, default=60)
+    parser.add_argument(
+        "--app-factory",
+        default="",
+        help="module:function returning the trading app; enables the same "
+        "lifecycle exit authority used by trading_runtime",
+    )
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--once", action="store_true", default=False)
     mode.add_argument("--loop", action="store_true", default=False)
@@ -68,7 +74,10 @@ def _build_notifier(args: argparse.Namespace):
 
 def main(argv: list[str] | None = None) -> int:
     args = _parse_args(argv)
-    from sigforge.application.watchdog import run_watchdog_once
+    from sigforge.application.watchdog import (
+        resolve_watchdog_exit_evaluator,
+        run_watchdog_once,
+    )
 
     heartbeat = Path(args.heartbeat)
     if not heartbeat.is_absolute():
@@ -89,6 +98,7 @@ def main(argv: list[str] | None = None) -> int:
             notifier=notifier,
             dry_run=args.dry_run,
             data_dir=args.data_dir,
+            exit_trigger_evaluator=resolve_watchdog_exit_evaluator(args.app_factory),
         )
         summary = {
             "ts": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),

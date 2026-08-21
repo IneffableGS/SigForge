@@ -622,3 +622,23 @@ def run_watchdog_once(
         state_path=str(state_path),
         exit_checks=exit_checks,
     )
+
+
+def resolve_watchdog_exit_evaluator(app_factory: str | None):
+    """Build the SAME lifecycle exit authority used by trading_runtime.
+
+    ``app_factory`` is "module:function" returning an app-like object with a
+    ``pipeline`` (oms + protector). Returns None when not configured.
+    """
+    if not app_factory:
+        return None
+    import importlib
+
+    module_name, _, fn_name = app_factory.partition(":")
+    if not module_name or not fn_name:
+        raise ValueError("--app-factory must be module:function")
+    sf = getattr(importlib.import_module(module_name), fn_name)()
+    from sigforge.application.trading_runtime import build_lifecycle_authority
+
+    _controller, evaluator = build_lifecycle_authority(sf)
+    return evaluator

@@ -16,6 +16,7 @@ from sigforge.application.trading_runtime import (
     run_periodic_lifecycle_exit_checks,
 )
 from sigforge.application.watchdog import run_watchdog_once
+from sigforge.application.watchdog import resolve_watchdog_exit_evaluator
 from sigforge.contracts.intent import EntrySpec, ExitSpec, IntentType, TradeIntent
 
 
@@ -107,3 +108,13 @@ def test_build_lifecycle_authority_attaches_bridge() -> None:
     _controller, evaluator = build_lifecycle_authority(sf)
     assert evaluator is not None
     assert protector.lifecycle_observer is not None
+
+
+def test_watchdog_exit_evaluator_unconfigured_returns_none() -> None:
+    assert resolve_watchdog_exit_evaluator(None) is None
+    assert resolve_watchdog_exit_evaluator("") is None
+
+
+def test_watchdog_exit_evaluator_requires_module_function() -> None:
+    with pytest.raises(ValueError):
+        resolve_watchdog_exit_evaluator("not-a-factory")
