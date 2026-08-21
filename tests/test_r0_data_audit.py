@@ -6,6 +6,8 @@ import json
 from decimal import Decimal
 from pathlib import Path
 
+import pytest
+
 from sigforge.layer7_evolution.research.governance import venue_cost_verified_from_provider
 from sigforge.layer7_evolution.research.microstructure import (
     MicrostructureStore,
@@ -39,8 +41,9 @@ def test_l1_spread_remains_data_insufficient_and_no_proxy() -> None:
     assert "spread_bps=Decimal(\"0\")" not in tca
 
 
-def test_no_historical_l1_acquisition_primitive_exists() -> None:
-    """Only a realtime WS orderbook feed exists; no historical L1 acquisition."""
+def test_live_acquisition_path_has_no_l1_primitive() -> None:
+    """The live data path stays realtime-only; historical L1 lives in the
+    dedicated R2-L1 acquisition module, which fails closed without data."""
     ws = Path("src/sigforge/layer1_data/sources/orderbook/binance_ws.py").read_text(
         encoding="utf-8"
     )
@@ -50,6 +53,27 @@ def test_no_historical_l1_acquisition_primitive_exists() -> None:
     )
     assert "bookTicker" not in acquisition
     assert "depth" not in acquisition
+    l1_module = Path(
+        "src/sigforge/layer7_evolution/research/l1_acquisition.py"
+    ).read_text(encoding="utf-8")
+    assert "TARDIS_BOOK_TICKER" in l1_module
+    assert "TARDIS_API_KEY" in l1_module  # fail-closed download guard
+
+
+def test_l1_acquisition_download_fails_closed_without_key(tmp_path) -> None:
+    from sigforge.layer7_evolution.research.l1_acquisition import (
+        L1AcquisitionError,
+        download_tardis_book_ticker,
+    )
+
+    with pytest.raises(L1AcquisitionError):
+        download_tardis_book_ticker(
+            symbol="BTCUSDT",
+            ts_ms=1735689600000,
+            out_path=tmp_path / "x.csv.gz",
+            api_key=None,
+        )
+    assert not (tmp_path / "x.csv.gz").exists()
 
 
 def test_snapshot_is_immutable_and_reproducible() -> None:
