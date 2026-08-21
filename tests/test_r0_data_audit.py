@@ -39,6 +39,19 @@ def test_l1_spread_remains_data_insufficient_and_no_proxy() -> None:
     assert "spread_bps=Decimal(\"0\")" not in tca
 
 
+def test_no_historical_l1_acquisition_primitive_exists() -> None:
+    """Only a realtime WS orderbook feed exists; no historical L1 acquisition."""
+    ws = Path("src/sigforge/layer1_data/sources/orderbook/binance_ws.py").read_text(
+        encoding="utf-8"
+    )
+    assert "diffDepth" in ws  # realtime only
+    acquisition = Path("src/sigforge/layer7_evolution/alpha/acquisition.py").read_text(
+        encoding="utf-8"
+    )
+    assert "bookTicker" not in acquisition
+    assert "depth" not in acquisition
+
+
 def test_snapshot_is_immutable_and_reproducible() -> None:
     manifest1 = load_snapshot_manifest("data/phase10c/snapshots/r0-20260821")
     manifest2 = load_snapshot_manifest("data/phase10c/snapshots/r0-20260821")
