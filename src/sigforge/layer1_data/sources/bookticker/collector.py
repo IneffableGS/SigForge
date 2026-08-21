@@ -36,7 +36,12 @@ from sigforge.layer1_data.sources.bookticker.rows import (
     payload_update_id,
     ws_to_csv_row,
 )
-from sigforge.layer1_data.sources.bookticker.worm import DayWriter, utc_day_of
+from sigforge.layer1_data.sources.bookticker.worm import (
+    DayWriter,
+    normalized_csv_path,
+    raw_jsonl_path,
+    utc_day_of,
+)
 
 STREAM_BASE = "wss://fstream.binance.com/public/stream"
 WATCHDOG_EMPTY_S = 60.0
@@ -75,6 +80,17 @@ async def run_collector(
     if day_manifest_path(root, today).exists():
         raise RuntimeError(
             f"day already sealed: {today.date()} (WORM: refusing overwrite)"
+        )
+    existing_today = sorted(
+        symbol
+        for symbol in symbols
+        if raw_jsonl_path(root, today, symbol).exists()
+        or normalized_csv_path(root, today, symbol).exists()
+    )
+    if existing_today:
+        raise RuntimeError(
+            "today's WORM files already exist for: "
+            f"{existing_today} (refusing start before any connection)"
         )
     url = build_stream_url(symbols)
     tracker = UpdateIdTracker()

@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import gzip
 import json
+import time
 from datetime import datetime, timezone
 
 import pytest
@@ -220,3 +221,24 @@ async def test_collector_refuses_start_when_day_already_sealed(tmp_path) -> None
             max_seconds=1.0,
             ws_factory=lambda: FakeWS([_msg("BTCUSDT", 1, T1)]),
         )
+
+
+async def test_collector_fails_fast_when_today_files_exist(tmp_path) -> None:
+    today = utc_day_of(int(time.time() * 1000))
+    raw = raw_jsonl_path(tmp_path, today, "BTCUSDT")
+    raw.parent.mkdir(parents=True, exist_ok=True)
+    raw.write_text("{}", encoding="utf-8")
+    called = {"n": 0}
+
+    async def factory():
+        called["n"] += 1
+        return FakeWS([])
+
+    with pytest.raises(RuntimeError, match="today"):
+        await run_collector(
+            symbols=["BTCUSDT"],
+            root=str(tmp_path),
+            max_seconds=1.0,
+            ws_factory=factory,
+        )
+    assert called["n"] == 0  # never even tried to connect
