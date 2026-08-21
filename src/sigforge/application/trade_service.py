@@ -219,8 +219,16 @@ class TradeService:
         self._app = app
         self._analyze = AnalyzeService(app)
         from sigforge.application.strategy_engine.exit_controller import ExitController
+        from sigforge.application.strategy_engine.exit_triggers import LifecycleBridge
 
         self._lifecycle = ExitController(oms=getattr(app.pipeline, "oms", None))
+        self._lifecycle_bridge = LifecycleBridge(self._lifecycle)
+        protector = getattr(app.pipeline, "protector", None)
+        if protector is not None:
+            protector.lifecycle_observer = self._lifecycle_bridge.notify
+            ef = getattr(protector, "emergency_flatten", None)
+            if ef is not None:
+                ef.lifecycle_observer = self._lifecycle_bridge.notify
 
     async def trade(
         self,

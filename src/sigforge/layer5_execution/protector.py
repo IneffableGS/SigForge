@@ -44,6 +44,7 @@ class Protector:
         protector_stops_v0: bool = False,
         escalate_after_misses: int = 3,
         oms: Any | None = None,
+        lifecycle_observer=None,
     ) -> None:
         self.exchange = exchange
         self.repo = repository
@@ -56,6 +57,10 @@ class Protector:
         self.protector_stops_v0 = bool(protector_stops_v0)
         self.escalate_after_misses = int(escalate_after_misses)
         self._pending_liquidation_failures: list[ProtectorFailure] = []
+        # Optional application bridge (position_id, trigger, protection_executed):
+        # the protector stays an execution-only trigger; lifecycle state stays in
+        # PositionManager.
+        self.lifecycle_observer = lifecycle_observer
         # OMS makes protector-initiated closes ledger-visible (order row +
         # fill + position projection); legacy paths still record via repo.
         self.oms = oms
@@ -182,6 +187,11 @@ class Protector:
             if oid
         )
         if sl_filled or tp_filled:
+            self._notify_lifecycle(
+                position.position_id,
+                "stop_loss" if sl_filled else "take_profit",
+                protection_executed=True,
+            )
             if self.oms is not None:
                 try:
                     self._record_protection_close(
@@ -194,6 +204,16 @@ class Protector:
             self.repo.close_position(position.position_id)
             position.status = "closed"
             report["closed_positions"].append(position.position_id)
+
+    def _notify_lifecycle(
+        self, position_id: str, trigger: str, *, protection_executed: bool
+    ) -> None:
+        if self.lifecycle_observer is None:
+            return
+        try:
+            self.lifecycle_observer(position_id, trigger, protection_executed)
+        except Exception:  # noqa: BLE001 - observer failure must not break protection
+            pass
 
     def _record_protection_close(
         self, position: Position, *, sl_filled: bool, tp_filled: bool

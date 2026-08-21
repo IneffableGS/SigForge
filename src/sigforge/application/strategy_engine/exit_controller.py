@@ -52,6 +52,10 @@ class ExitController:
     ) -> tuple[bool, str]:
         entry = intent.entry
         exit_ = intent.exit
+        horizon = None
+        source = getattr(intent, "strategy_source", None) or {}
+        if isinstance(source, dict):
+            horizon = source.get("horizon")
         ok, msg = self._manager.begin_entry(
             position_id,
             symbol,
@@ -61,6 +65,7 @@ class ExitController:
             take_profit_pct=exit_.take_profit_pct if exit_ is not None else None,
             risk_budget_pct=entry.risk_budget_pct if entry is not None else None,
             leverage=int(getattr(intent, "leverage", 1) or 1),
+            expected_horizon=int(horizon) if horizon else None,
         )
         if not ok:
             return False, msg

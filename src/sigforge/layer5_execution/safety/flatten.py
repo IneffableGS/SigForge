@@ -63,6 +63,7 @@ class EmergencyFlatten:
         *,
         symbols: tuple[str, ...] | list[str] = (),
         oms: Any | None = None,
+        lifecycle_observer=None,
     ) -> None:
         self._repository = repository
         self._exchange = exchange
@@ -71,6 +72,15 @@ class EmergencyFlatten:
         # position projection). Without it, flatten still records the real
         # execution via the repository writer (never ledger-blind).
         self._oms = oms
+        self.lifecycle_observer = lifecycle_observer
+
+    def _notify_lifecycle(self, symbol: str) -> None:
+        if self.lifecycle_observer is None:
+            return
+        try:
+            self.lifecycle_observer(symbol, "emergency_flatten", True)
+        except Exception:  # noqa: BLE001 - observer failure never blocks flatten
+            pass
 
     def _record_flatten_execution(
         self,
@@ -265,6 +275,7 @@ class EmergencyFlatten:
                     )
                     if not result.success:
                         raise RuntimeError(f"flatten close failed: {result.message}")
+                    self._notify_lifecycle(symbol)
                     order_id = result.exchange_order_id or result.order_id
                     status = "filled" if result.fill_price else "submitted"
                 else:

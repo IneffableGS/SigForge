@@ -82,6 +82,9 @@ class PositionManager:
     def get(self, position_id: str) -> Position | None:
         return self._positions.get(position_id)
 
+    def position_ids(self) -> list[str]:
+        return list(self._positions.keys())
+
     def create(self, position_id: str, symbol: str, side: Literal["long", "short"]) -> Position:
         pos = Position(position_id=position_id, symbol=symbol, side=side, state=PositionState.FLAT)
         self._positions[position_id] = pos
