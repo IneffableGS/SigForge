@@ -73,7 +73,7 @@ class ExitController:
             position_id,
             protection_registered=exit_ is not None,
             fill_ref=getattr(order_result, "order_id", None),
-            quantity=getattr(order_result, "amount", None),
+            quantity=getattr(order_result, "quantity", None) or getattr(order_result, "amount", None),
             entry_price=getattr(order_result, "fill_price", None),
         )
         return ok2, msg2
