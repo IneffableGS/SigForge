@@ -14,13 +14,9 @@ from sigforge.application.candidate_lifecycle import (
     bind_trade_candidate_for_symbol,
     bind_trade_candidates,
     candidate_mainline_blocks_execution,
-    normal_live_requires_candidate_selection,
     recommend_first_order_candidate,
 )
-from sigforge.application.opportunity_service import (
-    candidate_selection_enabled,
-    run_candidate_selection,
-)
+from sigforge.application.opportunity_service import run_candidate_selection
 from sigforge.application.outcome import build_outcome, ensure_outcome_published
 from sigforge.application.schema import AnalyzeResult, TradeResult
 from sigforge.contracts.adapters.forecast_to_prediction import to_prediction
@@ -36,36 +32,6 @@ from sigforge.persistence.decision_ledger import DecisionLedger
 
 
 logger = logging.getLogger(__name__)
-
-
-def _force_open_intent(symbol: str) -> TradeIntent:
-    """Minimal LONG market intent for the explicit Demo soak driver (S1).
-
-    Direction is fixed LONG and size is a fixed 2% of equity (1% can fall below
-    the venue min notional after precision floor at realistic BTC prices);
-    both go through the existing risk/precision checks unchanged. This intent still
-    requires HITL approval (testnet OPEN_LONG is in the must-HITL matrix) and
-    flows through SafetyGate / Risk / Ledger / OMS exactly like any other open.
-    """
-
-    from datetime import datetime, timedelta, timezone
-    from decimal import Decimal
-    from uuid import uuid4
-
-    from sigforge.contracts.intent import EntrySpec, ExitSpec, IntentType
-
-    return TradeIntent(
-        intent_id=f"soak-force-{uuid4().hex[:12]}",
-        symbol=symbol,
-        intent_type=IntentType.OPEN_LONG,
-        confidence=0.7,
-        entry=EntrySpec(type="market", size_pct_equity=Decimal("0.02")),
-        exit=ExitSpec(stop_loss_pct=Decimal("0.02"), take_profit_pct=Decimal("0.06")),
-        valid_until=datetime.now(timezone.utc) + timedelta(minutes=10),
-        agent_votes={},
-        dissent=[],
-        thesis_summary="wp08f-f5-force-open",
-    )
 
 
 def _ledger_append(
@@ -261,7 +227,6 @@ class TradeService:
         horizon: int = 6,
         profile: str = "live_credible",
         progress: Callable[[str], None] | None = None,
-        force_open: bool = False,
         evidence_provider: Callable[[str], AlphaEvidence | None] | None = None,
         operational_checks: dict | None = None,
     ) -> TradeResult:
@@ -270,20 +235,19 @@ class TradeService:
         resolved_has_position = (open_pos is not None) or has_position
         position_side = open_pos.side if open_pos else ("long" if has_position else None)
         settings = self._app.settings
-        # P0-C production wiring (flag-gated): universe -> CandidateSelection ->
-        # analyze decision path. Degrades gracefully (audit log, no candidate)
-        # on selection errors; P0-H will enforce candidate presence.
+        # Candidate authority is UNCONDITIONAL: candidate resolution always runs
+        # and its result is always required. Selection failure fails closed with
+        # NO_CERTIFIED_CANDIDATE (never a legacy L4 fallback).
         candidate_selection = None
         try:
-            if candidate_selection_enabled(settings, profile):
-                candidate_selection = run_candidate_selection(
-                    settings,
-                    self._app.data_dir,
-                    profile_name=profile,
-                    exchange="binance",
-                    timeframe="4h",
-                )
-        except Exception:  # noqa: BLE001 - selection must never block trading
+            candidate_selection = run_candidate_selection(
+                settings,
+                self._app.data_dir,
+                profile_name=profile,
+                exchange="binance",
+                timeframe="4h",
+            )
+        except Exception:  # noqa: BLE001 - selection failure fails closed
             logger.exception(
                 "candidate selection failed trace=%s symbol=%s", symbol, symbol
             )
@@ -300,86 +264,88 @@ class TradeService:
             data_gate_path="trade_open",
             candidate_selection=candidate_selection,
         )
-        if normal_live_requires_candidate_selection(
-            mode=str(getattr(self._app, "mode", "") or ""),
-            force_open=bool(force_open),
-            has_candidate_selection=candidate_selection is not None,
-        ):
+        if candidate_selection is None:
             result.state["candidate_mainline_block"] = (
-                "normal live requires candidate selection"
+                "NO_CERTIFIED_CANDIDATE: candidate selection unavailable"
             )
             return _as_trade_result(
                 result,
-                message="normal live requires candidate selection",
+                message="NO_CERTIFIED_CANDIDATE: candidate selection unavailable",
             )
-        if candidate_selection is not None:
-            direction = None
-            if result.intent is not None:
-                raw_intent = getattr(result.intent, "intent_type", None)
-                intent_value = getattr(raw_intent, "value", raw_intent)
-                intent_str = str(intent_value or "").lower()
-                if "short" in intent_str:
-                    direction = "short"
-                elif "long" in intent_str:
-                    direction = "long"
-            evidence_lookup = evidence_provider or (lambda _symbol: None)
-            bound_candidate = bind_trade_candidate_for_symbol(
-                candidate_selection,
-                symbol,
-                evidence_lookup=evidence_lookup,
-                horizon=horizon,
-                direction=direction,
+        direction = None
+        if result.intent is not None:
+            raw_intent = getattr(result.intent, "intent_type", None)
+            intent_value = getattr(raw_intent, "value", raw_intent)
+            intent_str = str(intent_value or "").lower()
+            if "short" in intent_str:
+                direction = "short"
+            elif "long" in intent_str:
+                direction = "long"
+        evidence_lookup = evidence_provider or (lambda _symbol: None)
+        bound_candidate = bind_trade_candidate_for_symbol(
+            candidate_selection,
+            symbol,
+            evidence_lookup=evidence_lookup,
+            horizon=horizon,
+            direction=direction,
+        )
+        if bound_candidate is not None:
+            result.state["candidate_binding"] = bound_candidate.model_dump(
+                mode="json"
             )
-            if bound_candidate is not None:
-                result.state["candidate_binding"] = bound_candidate.model_dump(
-                    mode="json"
-                )
 
-            candidates = bind_trade_candidates(
-                candidate_selection,
-                evidence_lookup=evidence_lookup,
-                horizon=horizon,
-                direction=direction,
+        candidates = bind_trade_candidates(
+            candidate_selection,
+            evidence_lookup=evidence_lookup,
+            horizon=horizon,
+            direction=direction,
+        )
+        recommendation = recommend_first_order_candidate(
+            candidates,
+            min_edge_bps=PRODUCTION_MIN_EDGE_BPS,
+        )
+        preflight = first_order_preflight_from_candidate(
+            recommendation,
+            min_edge_bps=PRODUCTION_MIN_EDGE_BPS,
+        )
+        authorization = evaluate_authorization_with_candidate(
+            recommendation,
+            min_edge_bps=PRODUCTION_MIN_EDGE_BPS,
+            operational_checks=operational_checks or {},
+        )
+        result.state["candidate_recommendation"] = (
+            recommendation.model_dump(mode="json")
+            if recommendation is not None
+            else None
+        )
+        result.state["candidate_preflight"] = {
+            "passed": preflight.passed,
+            "reason": preflight.reason,
+        }
+        result.state["candidate_authorization"] = {
+            "verdict": authorization.verdict,
+            "reasons": list(authorization.reasons),
+        }
+        if candidate_mainline_blocks_execution(
+            authorization_verdict=authorization.verdict,
+        ):
+            result.state["candidate_mainline_block"] = (
+                "NO_CERTIFIED_CANDIDATE: candidate first-order authorization blocked"
             )
-            recommendation = recommend_first_order_candidate(
-                candidates,
-                min_edge_bps=PRODUCTION_MIN_EDGE_BPS,
+            return _as_trade_result(
+                result,
+                message="NO_CERTIFIED_CANDIDATE: candidate first-order authorization blocked",
             )
-            preflight = first_order_preflight_from_candidate(
-                recommendation,
-                min_edge_bps=PRODUCTION_MIN_EDGE_BPS,
+        if bound_candidate is None or not bool(bound_candidate.certified):
+            # Defense in depth: even a READY authorization must be backed by a
+            # certified candidate binding before any L4/legacy intent may proceed.
+            result.state["candidate_mainline_block"] = (
+                "NO_CERTIFIED_CANDIDATE: no certified candidate binding"
             )
-            authorization = evaluate_authorization_with_candidate(
-                recommendation,
-                min_edge_bps=PRODUCTION_MIN_EDGE_BPS,
-                operational_checks=operational_checks or {},
+            return _as_trade_result(
+                result,
+                message="NO_CERTIFIED_CANDIDATE: no certified candidate binding",
             )
-            result.state["candidate_recommendation"] = (
-                recommendation.model_dump(mode="json")
-                if recommendation is not None
-                else None
-            )
-            result.state["candidate_preflight"] = {
-                "passed": preflight.passed,
-                "reason": preflight.reason,
-            }
-            result.state["candidate_authorization"] = {
-                "verdict": authorization.verdict,
-                "reasons": list(authorization.reasons),
-            }
-            if candidate_mainline_blocks_execution(
-                mode=str(getattr(self._app, "mode", "") or ""),
-                force_open=bool(force_open),
-                has_candidate_selection=True,
-                authorization_verdict=authorization.verdict,
-            ):
-                result.state["candidate_mainline_block"] = (
-                    "candidate first-order authorization blocked"
-                )
-                return _as_trade_result(
-                    result,
-                    message="candidate first-order authorization blocked",
-                )
         decision_ledger = getattr(self._app, "decision_ledger", None)
         intent = _record_analysis_decisions(
             decision_ledger,
@@ -408,15 +374,6 @@ class TradeService:
         proposal = None
         order = None
         message = ""
-
-        if intent is None and force_open:
-            # S1 explicit sample driver: turn a hold decision into a minimal
-            # LONG intent, then proceed through the SAME propose -> approval
-            # (HITL) -> SafetyGate -> Risk -> Ledger -> OMS chain.
-            intent = _force_open_intent(result.symbol)
-            result.intent = intent
-            proposal = self._app.pipeline.propose(intent, trace_id=result.trace_id)
-            self._app.intent_handler.last_proposal = proposal
 
         if intent is None:
             rationale = ""

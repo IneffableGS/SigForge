@@ -151,7 +151,8 @@ async def test_trade_flag_on_passes_candidate_selection(tmp_path, monkeypatch) -
 
 
 @pytest.mark.asyncio
-async def test_trade_flag_off_no_candidate_selection(tmp_path, monkeypatch) -> None:
+async def test_trade_always_runs_candidate_selection(tmp_path, monkeypatch) -> None:
+    """Candidate resolution is unconditional: profile flags no longer suppress it."""
     data_dir = tmp_path / "data"
     app = build_paper_app(
         data_dir=data_dir,
@@ -169,4 +170,6 @@ async def test_trade_flag_off_no_candidate_selection(tmp_path, monkeypatch) -> N
     monkeypatch.setattr(AnalyzeService, "analyze", _spy_analyze)
     with pytest.raises(_Sentinel):
         await service.trade("BTC/USDT", profile="wiring_test")
-    assert captured.get("candidate_selection") is None
+    selection = captured.get("candidate_selection")
+    assert selection is not None
+    assert getattr(selection, "candidates", None) == []

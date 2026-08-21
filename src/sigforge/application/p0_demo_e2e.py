@@ -138,11 +138,9 @@ async def run_demo_e2e(
     symbol: str = "BTC/USDT",
     profile: str = "p0_demo",
     require_provenance: bool = True,
-    force_open: bool = False,
     static_data: bool = False,
 ) -> DemoEvidence:
     """Run the dry-run decision chain and capture layered evidence."""
-    force_open_rejected(force_open)
     from pathlib import Path
 
     from sigforge.application.factory import build_paper_app
@@ -162,7 +160,6 @@ async def run_demo_e2e(
         symbol,
         dry_run=True,
         profile=profile,
-        force_open=force_open,
     )
     intent = result.intent
     if intent is not None:
@@ -171,7 +168,6 @@ async def run_demo_e2e(
     evidence = DemoEvidence(
         trace_id=result.trace_id,
         symbol=result.symbol,
-        force_open=False,
         dry_run=True,
     )
     if intent is not None:

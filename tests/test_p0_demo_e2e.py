@@ -143,22 +143,20 @@ async def test_run_demo_e2e_dry_run_no_orders(tmp_path) -> None:
     assert evidence.force_open is False
     assert evidence.dry_run is True
     assert evidence.trace_id
-    # either the council held (no intent) or an intent with provenance was
-    # produced; in both cases ledger capture ran and no order was placed.
-    assert evidence.ledger_stages  # decision ledger projection captured
-    if evidence.intent_id is not None:
-        assert "TRADE_INTENT" in evidence.ledger_stages
-        assert evidence.provenance is not None
+    # NO-CANDIDATE contract: no executable intent, no order, safe-waiting.
+    assert evidence.intent_id is None
+    assert "NO_CERTIFIED_CANDIDATE" in evidence.message
     # JSON-serializable layered evidence
     payload = evidence.to_dict()
     assert json.loads(json.dumps(payload)) == payload
 
 
 @pytest.mark.asyncio
-async def test_run_demo_e2e_force_open_raises(tmp_path) -> None:
+async def test_run_demo_e2e_has_no_force_open_parameter(tmp_path) -> None:
+    import inspect
+
+    from sigforge.application.p0_demo_e2e import run_demo_e2e
+
     data_dir = _seed_demo_env(tmp_path)
     settings = build_demo_settings(SigForgeSettings())
-    with pytest.raises(ValueError):
-        await run_demo_e2e(
-            settings, data_dir, profile="p0_demo", static_data=True, force_open=True
-        )
+    assert "force_open" not in inspect.signature(run_demo_e2e).parameters

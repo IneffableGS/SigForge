@@ -75,10 +75,11 @@ async def test_smoke_flags_off_paper_trade(tmp_path):
     app = _paper_app(tmp_path, settings=settings, with_execution=True)
     result = await TradeService(app).trade("BTC/USDT", auto_confirm=True)
     assert result.trace_id
-    if result.intent is not None:
-        assert result.order is not None
-        replayed = await app.bus.replay(result.trace_id)
-        assert EventType.TRADE_INTENT in {e.event_type for e in replayed}
+    assert result.order is None
+    assert "NO_CERTIFIED_CANDIDATE" in (result.message or "")
+    replayed = await app.bus.replay(result.trace_id)
+    # Advisory intent events may exist; no order command may ever be issued.
+    assert EventType.ORDER_COMMAND_ISSUED not in {e.event_type for e in replayed}
 
 
 @pytest.mark.asyncio
@@ -106,8 +107,8 @@ async def test_smoke_runtime_governance_paper_trade(tmp_path):
     app = _paper_app(tmp_path, settings=settings, with_execution=True)
     result = await TradeService(app).trade("BTC/USDT", auto_confirm=True)
     assert result.trace_id
-    if result.intent is not None:
-        assert result.proposal is not None
+    assert result.proposal is None
+    assert "NO_CERTIFIED_CANDIDATE" in (result.message or "")
 
 
 @pytest.mark.asyncio

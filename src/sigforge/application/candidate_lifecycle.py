@@ -159,32 +159,12 @@ def bind_trade_candidate_for_symbol(
 
 def candidate_mainline_blocks_execution(
     *,
-    mode: str,
-    force_open: bool,
-    has_candidate_selection: bool,
     authorization_verdict: str,
 ) -> bool:
-    """Candidate opportunity control is the single normal strategy authority.
+    """Unconditional candidate authority gate.
 
-    Any normal (non-force_open) execution path is blocked when first-order
-    authorization is not READY. Only the explicitly scoped operational
-    force_open path is exempt; it is never a strategy authority.
+    Execution is blocked whenever first-order authorization is not READY, in
+    EVERY mode (live/testnet/demo/soak/paper), with no force_open or
+    operational exemption. NO-CANDIDATE -> NO-INTENT -> NO-ORDER -> NO-POSITION.
     """
-    return (
-        not bool(force_open)
-        and authorization_verdict != "READY"
-    )
-
-
-def normal_live_requires_candidate_selection(
-    *,
-    mode: str,
-    force_open: bool,
-    has_candidate_selection: bool,
-) -> bool:
-    """Normal live opportunity path requires candidate selection."""
-    return (
-        str(mode).strip().lower() == "live"
-        and not bool(force_open)
-        and not bool(has_candidate_selection)
-    )
+    return authorization_verdict != "READY"
