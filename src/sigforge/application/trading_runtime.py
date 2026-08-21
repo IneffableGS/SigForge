@@ -231,6 +231,48 @@ async def run_periodic_risk_halting(
         await do_sleep(interval)
 
 
+def build_lifecycle_authority(sf: Any):
+    """Build the single lifecycle/exit authority from an app runtime.
+
+    Returns (ExitController, ExitTriggerEvaluator). The controller owns the
+    PositionManager; the bridge attaches protector/flatten notifications into
+    request_exit; the evaluator drives manager-owned exit triggers.
+    """
+    from sigforge.application.strategy_engine.exit_controller import ExitController
+    from sigforge.application.strategy_engine.exit_triggers import (
+        ExitTriggerEvaluator,
+        LifecycleBridge,
+    )
+
+    pipeline = getattr(sf, "pipeline", None)
+    controller = ExitController(oms=getattr(pipeline, "oms", None) if pipeline is not None else None)
+    bridge = LifecycleBridge(controller)
+    protector = getattr(pipeline, "protector", None) if pipeline is not None else None
+    if protector is not None:
+        protector.lifecycle_observer = bridge.notify
+        ef = getattr(protector, "emergency_flatten", None)
+        if ef is not None:
+            ef.lifecycle_observer = bridge.notify
+    return controller, ExitTriggerEvaluator(controller)
+
+
+async def run_periodic_lifecycle_exit_checks(
+    evaluator: Any,
+    *,
+    interval_sec: int = 60,
+    sleep: Any | None = None,
+) -> None:
+    """Periodic manager-owned exit trigger polling. Never kills the runtime."""
+    interval = max(10, int(interval_sec))
+    do_sleep = sleep or asyncio.sleep
+    while True:
+        try:
+            evaluator.run_exit_checks()
+        except Exception:  # noqa: BLE001 - a tick must never kill the runtime
+            logger.exception("lifecycle exit checks tick failed")
+        await do_sleep(interval)
+
+
 @dataclass(frozen=True)
 class TradingRuntimeState:
     phase: str  # "ready" | "blocked"

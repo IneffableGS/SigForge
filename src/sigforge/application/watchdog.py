@@ -573,6 +573,7 @@ class WatchdogRunResult:
     alerts: list[WatchdogAlert] = field(default_factory=list)
     notifier_results: list[dict] = field(default_factory=list)
     state_path: str = ""
+    exit_checks: dict | None = None
 
 
 def run_watchdog_once(
@@ -586,6 +587,7 @@ def run_watchdog_once(
     notifier: Callable[[str], dict] | None = None,
     dry_run: bool = False,
     data_dir: str | Path | None = None,
+    exit_trigger_evaluator=None,
 ) -> WatchdogRunResult:
     """One watchdog check: observe -> dedupe -> alert (never execute)."""
 
@@ -607,9 +609,16 @@ def run_watchdog_once(
         emit_watchdog_alert(alert, notifier=notifier, dry_run=dry_run)
         for alert in alerts
     ]
+    exit_checks = None
+    if exit_trigger_evaluator is not None:
+        try:
+            exit_checks = exit_trigger_evaluator.run_exit_checks()
+        except Exception:  # noqa: BLE001 - watchdog tick must never crash
+            logger.exception("watchdog exit checks failed")
     return WatchdogRunResult(
         observation=observation,
         alerts=alerts,
         notifier_results=results,
         state_path=str(state_path),
+        exit_checks=exit_checks,
     )
