@@ -1,0 +1,198 @@
+"""Keyless Binance USDS-M Futures ``bookTicker`` collector (combined stream).
+
+Subscribes to ``wss://fstream.binance.com/public/stream?streams=<sym>@bookTicker``
+(the only routed URL valid since Binance's 2026-04-23 WebSocket migration),
+captures every event, and writes per-symbol per-UTC-day WORM files:
+
+- raw JSONL.gz (authoritative, full payload incl. per-symbol update id ``u``)
+- normalized Tardis-compatible CSV.gz (consumed by ``l1_acquisition``)
+
+Fail-closed semantics: silence longer than ``WATCHDOG_EMPTY_S`` forces a
+reconnect; more than ``MAX_RECONNECT_ATTEMPTS`` consecutive failures raise;
+a day that is already sealed refuses to start; a partial (current) UTC day is
+never sealed -- only the previous, complete UTC day is sealed at rollover.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import random
+import time
+from datetime import datetime
+from pathlib import Path
+from typing import Any, Awaitable, Callable
+
+import websockets
+
+from sigforge.layer1_data.sources.bookticker.gap import UpdateIdTracker
+from sigforge.layer1_data.sources.bookticker.manifest import (
+    build_day_manifest,
+    day_manifest_path,
+)
+from sigforge.layer1_data.sources.bookticker.rows import (
+    exchange_symbol,
+    payload_event_time_ms,
+    payload_update_id,
+    ws_to_csv_row,
+)
+from sigforge.layer1_data.sources.bookticker.worm import DayWriter, utc_day_of
+
+STREAM_BASE = "wss://fstream.binance.com/public/stream"
+WATCHDOG_EMPTY_S = 60.0
+MAX_RECONNECT_ATTEMPTS = 5
+COLLECTOR_VERSION = "0.1.0"
+
+
+def build_stream_url(symbols: list[str]) -> str:
+    streams = "/".join(f"{s.lower()}@bookTicker" for s in sorted(set(symbols)))
+    return f"{STREAM_BASE}?streams={streams}"
+
+
+def backoff_seconds(attempt: int) -> float:
+    """Exponential backoff capped at 60s plus small jitter."""
+    base = min(60.0, 1.0 * (2 ** max(0, attempt)))
+    return base + random.uniform(0, 0.5)
+
+
+async def run_collector(
+    *,
+    symbols: list[str],
+    root: str | Path,
+    max_seconds: float | None = None,
+    ws_factory: Callable[[], Awaitable[Any]] | None = None,
+    recv_timeout_s: float = 10.0,
+) -> dict[str, Any]:
+    """Collect bookTicker events until ``max_seconds`` elapses or interrupted.
+
+    ``ws_factory`` is a test seam returning an async context manager whose
+    ``__aenter__`` yields an object with an async ``recv()`` (mirrors
+    ``websockets.connect``). ``recv_timeout_s`` bounds each ``recv`` wait so the
+    watchdog and ``max_seconds`` checks stay live.
+    """
+    root = Path(root)
+    today = utc_day_of(int(time.time() * 1000))
+    if day_manifest_path(root, today).exists():
+        raise RuntimeError(
+            f"day already sealed: {today.date()} (WORM: refusing overwrite)"
+        )
+    url = build_stream_url(symbols)
+    tracker = UpdateIdTracker()
+    writers: dict[str, DayWriter] = {}
+    active_day: datetime | None = None
+    summary: dict[str, Any] = {
+        "messages_seen": 0,
+        "malformed": 0,
+        "duplicates": 0,
+        "gaps": {},
+        "symbols": sorted(set(symbols)),
+        "days_sealed": 0,
+        "day_seal_failures": [],
+        "partial_day": None,
+    }
+    factory = ws_factory or (
+        lambda: websockets.connect(url, ping_interval=20, max_size=2 ** 22)
+    )
+    start = time.monotonic()
+    reconnect_attempt = 0
+    recv_timeout = min(recv_timeout_s, WATCHDOG_EMPTY_S)
+
+    def seal_active_day() -> None:
+        """Close and seal the previous, complete UTC day (fail-closed on error)."""
+        nonlocal active_day
+        if active_day is None or not writers:
+            return
+        for w in writers.values():
+            w.close()
+        writers.clear()
+        try:
+            build_day_manifest(
+                root=root,
+                day=active_day,
+                symbols=list(summary["symbols"]),
+                run_id=f"run-{int(start)}",
+                collector_version=COLLECTOR_VERSION,
+            )
+            summary["days_sealed"] += 1
+        except (FileNotFoundError, FileExistsError) as exc:
+            summary["day_seal_failures"].append(
+                {"day": active_day.strftime("%Y-%m-%d"), "error": str(exc)}
+            )
+        active_day = None
+
+    try:
+        while True:
+            if max_seconds is not None and time.monotonic() - start >= max_seconds:
+                break
+            try:
+                async with factory() as ws:
+                    while True:
+                        if max_seconds is not None and time.monotonic() - start >= max_seconds:
+                            raise _GracefulStop
+                        try:
+                            raw = await asyncio.wait_for(ws.recv(), timeout=recv_timeout)
+                        except asyncio.TimeoutError:
+                            if max_seconds is not None and time.monotonic() - start >= max_seconds:
+                                raise _GracefulStop from None
+                            raise _WatchdogTimeout(
+                                f"watchdog: no message for {recv_timeout:.1f}s"
+                            ) from None
+                        reconnect_attempt = 0
+                        summary["messages_seen"] += 1
+                        msg = json.loads(raw)
+                        symbol = exchange_symbol(msg)
+                        e_ms = payload_event_time_ms(msg)
+                        local_us = time.time_ns() // 1000
+                        if symbol is None or e_ms is None:
+                            summary["malformed"] += 1
+                            continue
+                        day = utc_day_of(e_ms)
+                        if active_day is None:
+                            active_day = day
+                        elif day != active_day:
+                            seal_active_day()
+                            active_day = day
+                        writer = writers.get(symbol)
+                        if writer is None or writer.day != day:
+                            if writer is not None:
+                                writer.close()
+                            writer = DayWriter(root, day, symbol)
+                            writers[symbol] = writer
+                        u = payload_update_id(msg)
+                        if u is not None:
+                            tracker.observe(symbol, u, e_ms, local_us // 1000)
+                        writer.write_raw_line(json.dumps(msg, sort_keys=True))
+                        row = ws_to_csv_row(msg, local_us)
+                        if row is None:
+                            summary["malformed"] += 1
+                        else:
+                            writer.write_csv_row(row)
+            except _GracefulStop:
+                break
+            except _WatchdogTimeout:
+                raise
+            except Exception:
+                reconnect_attempt += 1
+                if reconnect_attempt > MAX_RECONNECT_ATTEMPTS:
+                    raise RuntimeError(
+                        "collector reconnect failed after "
+                        f"{MAX_RECONNECT_ATTEMPTS} attempts"
+                    ) from None
+                await asyncio.sleep(backoff_seconds(reconnect_attempt - 1))
+    finally:
+        for w in writers.values():
+            w.close()
+        writers.clear()
+        if active_day is not None:
+            summary["partial_day"] = active_day.strftime("%Y-%m-%d")
+        summary["gaps"] = tracker.gaps
+        summary["duplicates"] = tracker.duplicates
+    return summary
+
+
+class _GracefulStop(Exception):
+    """Internal signal: max_seconds reached; stop without sealing partial day."""
+
+
+class _WatchdogTimeout(RuntimeError):
+    """Hard fail-closed signal: stream silent beyond the watchdog window."""

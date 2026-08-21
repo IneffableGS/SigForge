@@ -1,0 +1,192 @@
+"""Task 5: collector — reconnect, watchdog, WORM day rotation, fail-closed."""
+
+from __future__ import annotations
+
+import asyncio
+import json
+from datetime import datetime, timezone
+
+import pytest
+
+import sigforge.layer1_data.sources.bookticker.collector as collector_mod
+from sigforge.layer1_data.sources.bookticker.collector import (
+    backoff_seconds,
+    build_stream_url,
+    run_collector,
+)
+from sigforge.layer1_data.sources.bookticker.manifest import (
+    day_manifest_path,
+    load_day_manifest,
+)
+from sigforge.layer1_data.sources.bookticker.worm import (
+    normalized_csv_path,
+    raw_jsonl_path,
+    utc_day_of,
+)
+
+
+DAY1 = datetime(2026, 8, 21, tzinfo=timezone.utc)
+DAY2 = datetime(2026, 8, 22, tzinfo=timezone.utc)
+T1 = int(DAY1.timestamp() * 1000)  # 2026-08-21 00:00:00 UTC
+T2 = T1 + 86_400_000
+
+
+def _payload(s: str, u: int, E: int) -> dict:
+    return {
+        "e": "bookTicker",
+        "u": u,
+        "s": s,
+        "ps": s,
+        "b": "100.0",
+        "B": "1",
+        "a": "100.1",
+        "A": "1",
+        "T": E,
+        "E": E,
+        "st": 1,
+    }
+
+
+class FakeWS:
+    """Async context manager matching ``websockets.connect`` semantics."""
+
+    def __init__(self, messages: list[str], keepalive_ms: float | None = None) -> None:
+        self._messages = list(messages)
+        self._keepalive_ms = keepalive_ms
+        self._last_E: int | None = None
+        self._u = 1000
+
+    async def __aenter__(self) -> "FakeWS":
+        return self
+
+    async def __aexit__(self, *exc) -> bool:
+        return False
+
+    async def recv(self) -> str:
+        if self._messages:
+            raw = self._messages.pop(0)
+            self._last_E = json.loads(raw)["data"]["E"]
+            return raw
+        if self._keepalive_ms is None:
+            await asyncio.sleep(3600)  # hang until wait_for timeout fires
+            raise AssertionError("unreachable")
+        await asyncio.sleep(self._keepalive_ms / 1000)
+        self._u += 1
+        e = (self._last_E or 0) + 1000
+        self._last_E = e
+        return _msg("BTCUSDT", self._u, e)
+
+
+def _msg(s: str, u: int, E: int) -> str:
+    return json.dumps({"stream": f"{s.lower()}@bookTicker", "data": _payload(s, u, E)})
+
+
+def test_build_stream_url_uses_lowercase_symbols() -> None:
+    url = build_stream_url(["BTCUSDT", "ETHUSDT"])
+    assert url == (
+        "wss://fstream.binance.com/public/stream"
+        "?streams=btcusdt@bookTicker/ethusdt@bookTicker"
+    )
+
+
+def test_backoff_grows_and_caps_at_60s() -> None:
+    assert 1.0 <= backoff_seconds(0) < 1.5
+    assert backoff_seconds(6) >= 60.0
+    assert backoff_seconds(9) <= 60.5
+
+
+async def test_run_collector_writes_files_but_never_seals_partial_day(tmp_path) -> None:
+    messages = [_msg("BTCUSDT", 1, T1), _msg("BTCUSDT", 2, T1 + 1000)]
+
+    result = await run_collector(
+        symbols=["BTCUSDT"],
+        root=str(tmp_path),
+        max_seconds=1.0,
+        recv_timeout_s=0.05,
+        ws_factory=lambda: FakeWS(messages, keepalive_ms=10),
+    )
+
+    assert result["messages_seen"] >= 2
+    assert result["days_sealed"] == 0
+    assert result["partial_day"] == "2026-08-21"
+    assert raw_jsonl_path(tmp_path, DAY1, "BTCUSDT").exists()
+    assert normalized_csv_path(tmp_path, DAY1, "BTCUSDT").exists()
+    # Partial day must NOT be sealed on normal exit.
+    assert not day_manifest_path(tmp_path, DAY1).exists()
+
+
+async def test_run_collector_fails_closed_after_reconnect_loop(
+    tmp_path, monkeypatch
+) -> None:
+    class Broken:
+        async def __aenter__(self):
+            raise ConnectionError("boom")
+
+        async def __aexit__(self, *exc):
+            return False
+
+    monkeypatch.setattr(collector_mod, "MAX_RECONNECT_ATTEMPTS", 2)
+    monkeypatch.setattr(collector_mod, "backoff_seconds", lambda attempt: 0.0)
+
+    with pytest.raises(RuntimeError, match="reconnect"):
+        await run_collector(
+            symbols=["BTCUSDT"],
+            root=str(tmp_path),
+            max_seconds=20,
+            ws_factory=lambda: Broken(),
+        )
+
+
+async def test_watchdog_silence_triggers_reconnect_then_fail_closed(
+    tmp_path, monkeypatch
+) -> None:
+    messages = [_msg("BTCUSDT", 1, T1)]
+
+    with pytest.raises(RuntimeError, match="watchdog"):
+        await run_collector(
+            symbols=["BTCUSDT"],
+            root=str(tmp_path),
+            max_seconds=20,
+            recv_timeout_s=0.05,  # watchdog window for this test
+            ws_factory=lambda: FakeWS(messages),
+        )
+
+
+async def test_rollover_seals_previous_complete_utc_day(tmp_path) -> None:
+    messages = [
+        _msg("BTCUSDT", 1, T1),
+        _msg("ETHUSDT", 1, T1 + 500),
+        _msg("BTCUSDT", 2, T2),  # first event of the next UTC day
+    ]
+
+    result = await run_collector(
+        symbols=["BTCUSDT", "ETHUSDT"],
+        root=str(tmp_path),
+        max_seconds=1.0,
+        recv_timeout_s=0.05,
+        ws_factory=lambda: FakeWS(messages, keepalive_ms=10),
+    )
+
+    assert result["days_sealed"] == 1
+    assert result["day_seal_failures"] == []
+    assert result["partial_day"] == "2026-08-22"
+    manifest = load_day_manifest(tmp_path, DAY1)
+    assert manifest["day"] == "2026-08-21"
+    assert set(manifest["symbols"]) == {"BTCUSDT", "ETHUSDT"}
+
+
+async def test_collector_refuses_start_when_day_already_sealed(tmp_path) -> None:
+    import time as _time
+
+    today = utc_day_of(int(_time.time() * 1000))
+    p = day_manifest_path(tmp_path, today)
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_text("{}", encoding="utf-8")
+
+    with pytest.raises(RuntimeError, match="already sealed"):
+        await run_collector(
+            symbols=["BTCUSDT"],
+            root=str(tmp_path),
+            max_seconds=1.0,
+            ws_factory=lambda: FakeWS([_msg("BTCUSDT", 1, T1)]),
+        )
