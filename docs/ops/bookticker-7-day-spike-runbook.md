@@ -98,7 +98,8 @@ python -m sigforge.layer1_data.sources.bookticker run `
 | 3 | venue verification | `venue_verified=True`（每个 probe 命中真实 quote） |
 | 4 | probe alignment | `aligned == total`（staleness ≤ 60s） |
 | 5 | day_seal_failures | 空 |
-| 6 | snapshot | `label=spike-7d-engineering-only`，`include_research_datasets=False`，`l1_book_ticker` 存在、研究数据集不存在 |
+| 6 | u 语义 | `u` 前跳为**正常**（bookTicker 只发 top-of-book 变化，`u` 统计全部盘口更新）；`duplicates`（`u<=prev`）仅作秩序异常统计，不单独判 FAIL；事件时间 gap 由 coverage `max_gap_ms ≤ 60_000` 把关 |
+| 7 | snapshot | `label=spike-7d-engineering-only`，`include_research_datasets=False`，`l1_book_ticker` 存在、研究数据集不存在 |
 
 任一项不满足 → spike 整体 **FAIL**（fail-closed，不部分通过）。
 

@@ -1,4 +1,10 @@
-"""Task 2: per-symbol bookTicker update-id continuity tracking."""
+"""Task 2: per-symbol bookTicker update-id tracking.
+
+Corrected semantics (validated live on 2026-08-21): ``u`` is the order-book
+update id, NOT a per-message counter. bookTicker emits only top-of-book
+changes, so forward ``u`` jumps are NORMAL (never a gap). ``u`` is used only
+to detect duplicates / out-of-order delivery after a reconnect.
+"""
 
 from __future__ import annotations
 
@@ -9,18 +15,16 @@ def test_contiguous_updates_no_gap() -> None:
     t = UpdateIdTracker()
     for u in range(5, 12):
         t.observe("BTCUSDT", u, event_time_ms=1000 + u, local_time_ms=1000 + u)
-    assert t.gaps == {}
+    assert t.u_skips == {}
     assert t.counts["BTCUSDT"] == 7
 
 
-def test_gap_detected_across_reconnect() -> None:
+def test_forward_u_jump_is_normal_and_recorded_as_skip() -> None:
     t = UpdateIdTracker()
     for u in range(5, 11):
         t.observe("BTCUSDT", u, 1000 + u, 1000 + u)
-    t.observe("BTCUSDT", 15, 9999, 10000)  # jump 10 -> 15
-    assert t.gaps["BTCUSDT"][0]["from"] == 10
-    assert t.gaps["BTCUSDT"][0]["to"] == 15
-    assert t.gaps["BTCUSDT"][0]["gap_events"] == 4
+    t.observe("BTCUSDT", 15, 9999, 10000)  # forward jump 10 -> 15: NORMAL
+    assert t.u_skips["BTCUSDT"] == {"count": 1, "max_skip": 4}
 
 
 def test_duplicate_overlap_deduped() -> None:
@@ -38,6 +42,14 @@ def test_symbols_tracked_independently() -> None:
     t.observe("ETHUSDT", 500, 1, 1)
     t.observe("BTCUSDT", 101, 2, 2)
     t.observe("ETHUSDT", 503, 3, 3)
-    assert t.gaps == {"ETHUSDT": [{"from": 500, "to": 503, "gap_events": 2,
-                                   "event_time_ms": 3, "local_time_ms": 3}]}
+    assert t.u_skips == {"ETHUSDT": {"count": 1, "max_skip": 2}}
     assert t.duplicates == 0
+
+
+def test_u_regression_counts_as_duplicate_order_anomaly() -> None:
+    t = UpdateIdTracker()
+    t.observe("BTCUSDT", 100, 1, 1)
+    t.observe("BTCUSDT", 200, 2, 2)
+    t.observe("BTCUSDT", 150, 3, 3)  # u went backwards: order anomaly
+    assert t.duplicates == 1
+    assert t.last_by_symbol["BTCUSDT"] == 200

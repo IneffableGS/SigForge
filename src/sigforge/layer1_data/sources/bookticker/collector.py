@@ -84,7 +84,7 @@ async def run_collector(
         "messages_seen": 0,
         "malformed": 0,
         "duplicates": 0,
-        "gaps": {},
+        "u_skips": {},
         "symbols": sorted(set(symbols)),
         "days_sealed": 0,
         "day_seal_failures": [],
@@ -185,7 +185,7 @@ async def run_collector(
         writers.clear()
         if active_day is not None:
             summary["partial_day"] = active_day.strftime("%Y-%m-%d")
-        summary["gaps"] = tracker.gaps
+        summary["u_skips"] = tracker.u_skips
         summary["duplicates"] = tracker.duplicates
     return summary
 
