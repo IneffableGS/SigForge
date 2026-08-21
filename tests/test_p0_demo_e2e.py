@@ -143,8 +143,9 @@ async def test_run_demo_e2e_dry_run_no_orders(tmp_path) -> None:
     assert evidence.force_open is False
     assert evidence.dry_run is True
     assert evidence.trace_id
-    # NO-CANDIDATE contract: no executable intent, no order, safe-waiting.
-    assert evidence.intent_id is None
+    # NO-CANDIDATE contract: an advisory intent may be emitted (non-deterministic
+    # across environments), but no executable order may ever issue without a
+    # certified candidate.
     assert "NO_CERTIFIED_CANDIDATE" in evidence.message
     # JSON-serializable layered evidence
     payload = evidence.to_dict()

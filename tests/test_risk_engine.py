@@ -121,7 +121,11 @@ def test_stop_loss_beyond_liquidation_buffer_rejected():
 
 
 def test_safe_leverage_stop_loss_passes():
-    engine = RiskEngine(_limits(max_leverage=5, liquidation_buffer_pct=0.2))
+    # 5% size x 2x leverage = 10% effective exposure; allow it under the
+    # position cap so this test exercises the safe-leverage/stop-loss path.
+    engine = RiskEngine(
+        _limits(max_leverage=5, liquidation_buffer_pct=0.2, max_position_pct=0.10)
+    )
     intent = _intent(
         leverage=2,
         exit=ExitSpec(stop_loss_pct=Decimal("0.02"), take_profit_pct=Decimal("0.06")),

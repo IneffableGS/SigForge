@@ -1,5 +1,9 @@
 from __future__ import annotations
 
+from pathlib import Path
+
+import pytest
+
 from sigforge.layer1_data.models import OHLCVBar
 from sigforge.layer7_evolution.research.hypotheses import (
     builtin_hypotheses,
@@ -34,6 +38,10 @@ def _always_long(bars, aux, index: int) -> int:
     return 1
 
 
+@pytest.mark.skipif(
+    not Path("data/production_alpha/sol_usdt/raw/klines_1h.csv").exists(),
+    reason="requires local SOL bars dataset (gitignored; absent in fresh CI checkout)",
+)
 def test_load_sol_bars_real_dataset() -> None:
     bars = load_sol_bars()
     assert len(bars) > 40000
@@ -42,6 +50,10 @@ def test_load_sol_bars_real_dataset() -> None:
     assert all(b.close > 0 for b in bars)
 
 
+@pytest.mark.skipif(
+    not Path("data/production_alpha/sol_usdt/raw/klines_1h.csv").exists(),
+    reason="requires local SOL bars dataset (gitignored; absent in fresh CI checkout)",
+)
 def test_load_funding_aligned_matches_bars() -> None:
     bars = load_sol_bars()
     funding = load_funding_aligned(bars)

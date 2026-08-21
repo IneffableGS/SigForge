@@ -1,6 +1,9 @@
 from __future__ import annotations
 
+from pathlib import Path
+
 import pandas as pd
+import pytest
 
 from sigforge.layer1_data.models import OHLCVBar
 from sigforge.layer7_evolution.research.wave2a import (
@@ -47,6 +50,10 @@ def test_wave2a_hypothesis_matrix_validates() -> None:
     assert "W2A-MR-HVOL-S" in ids
 
 
+@pytest.mark.skipif(
+    not Path("data/ohlcv_history_phase13.db").exists(),
+    reason="requires local Phase 13 panel DB (gitignored; absent in fresh CI checkout)",
+)
 def test_load_panel_bars_real() -> None:
     bars = load_panel_bars("BTC/USDT")
     # The panel DB is live-updated by the Phase 13 accumulation job; assert a

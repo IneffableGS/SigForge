@@ -15,16 +15,16 @@ def test_ops_paths_config_dir_points_to_soak_demo() -> None:
     assert paths.CAPITAL_YAML == ROOT / "config" / "soak_demo" / "sigforge.yaml"
 
 
-def test_ops_paths_data_dir_points_to_v2() -> None:
+def test_ops_paths_data_dir_points_to_soak_demo() -> None:
     import tools.ops.paths as paths
 
-    assert paths.DATA_DIR == ROOT / "data" / "soak_testnet_v2"
+    assert paths.DATA_DIR == ROOT / "data" / "soak_demo"
 
 
 def test_native_soak_trade_config_points_to_soak_demo() -> None:
     text = (ROOT / "scripts" / "native_soak_trade.py").read_text(encoding="utf-8")
     assert 'SOAK_CONFIG = ROOT / "config" / "soak_demo"' in text
-    assert 'SOAK_DATA = ROOT / "data" / "soak_testnet_v2"' in text
+    assert 'SOAK_DATA = ROOT / "data" / "soak_demo"' in text
 
 
 def test_install_service_defaults_soak_demo() -> None:
@@ -32,7 +32,7 @@ def test_install_service_defaults_soak_demo() -> None:
         encoding="utf-8"
     )
     assert 'ConfigDir = "config/soak_demo"' in text
-    assert 'DataDir = "data/soak_testnet_v2"' in text
+    assert 'DataDir = "data/soak_demo"' in text
 
 
 def test_serve_trading_parser_defaults_soak_demo_paths() -> None:
@@ -58,12 +58,12 @@ def test_demo_drill_scripts_use_soak_demo_config() -> None:
         ).read_text(encoding="utf-8"), rel
 
 
-def test_service_control_scripts_data_default_v2() -> None:
+def test_service_control_scripts_data_default_soak_demo() -> None:
     for rel in (
         "scripts/ops/service_status.ps1",
         "scripts/ops/service_control.ps1",
         "scripts/ops/g3r_certification_verify.ps1",
     ):
-        assert 'DataDir = "data/soak_testnet_v2"' in (
+        assert 'DataDir = "data/soak_demo"' in (
             ROOT / rel
         ).read_text(encoding="utf-8"), rel

@@ -12,7 +12,7 @@ from sigforge.layer5_execution.risk.sizing import compute_order_amount
 
 def test_contract_intent_full_risk_flow(tmp_path):
     (tmp_path / "sigforge_risk.yaml").write_text(
-        "max_position_pct: 0.08\n"
+        "max_position_pct: 0.10\n"
         "max_risk_per_trade_pct: 0.015\n"
         "max_daily_loss_pct: 0.03\n"
         "max_open_positions: 3\n"

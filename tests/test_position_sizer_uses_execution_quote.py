@@ -103,7 +103,12 @@ def test_position_sizer_is_sizing_role_not_veto() -> None:
 def test_position_sizer_binds_quote_id_when_flag_on() -> None:
     sizer = PositionSizer(execution_quote_v0=True)
     quote = _quote(quote_id="q-bind-1", price=Decimal("200"))
-    result = sizer.size(_intent(), _risk_ctx(price=Decimal("100")), execution_quote=quote)
+    result = sizer.size(
+        _intent(),
+        _risk_ctx(price=Decimal("100")),
+        execution_quote=quote,
+        method="equity_pct_v0",
+    )
 
     assert result.quote_id == "q-bind-1"
     expected = compute_order_amount(
@@ -116,7 +121,12 @@ def test_position_sizer_binds_quote_id_when_flag_on() -> None:
 def test_position_sizer_flag_off_ignores_quote_price() -> None:
     sizer = PositionSizer(execution_quote_v0=False)
     quote = _quote(quote_id="q-ignored", price=Decimal("200"))
-    result = sizer.size(_intent(), _risk_ctx(price=Decimal("100")), execution_quote=quote)
+    result = sizer.size(
+        _intent(),
+        _risk_ctx(price=Decimal("100")),
+        execution_quote=quote,
+        method="equity_pct_v0",
+    )
 
     expected = compute_order_amount(
         Decimal("300"), Decimal("0.05"), Decimal("100"), 1
@@ -126,7 +136,9 @@ def test_position_sizer_flag_off_ignores_quote_price() -> None:
 
 
 def test_portfolio_engine_still_sizes_without_quote() -> None:
-    result = PortfolioEngine().size(_intent(), _risk_ctx())
+    result = PortfolioEngine().size(
+        _intent(), _risk_ctx(), method="equity_pct_v0"
+    )
     assert result.authorized_quantity is not None
     assert result.quote_id is None
 
@@ -156,7 +168,9 @@ def test_sizer_missing_quote_id_post_rejects_when_allow_real_order() -> None:
 def test_sizer_with_quote_passes_guard_post() -> None:
     quote = _quote()
     sizer = PositionSizer(execution_quote_v0=True)
-    sizing = sizer.size(_intent(), _risk_ctx(), execution_quote=quote)
+    sizing = sizer.size(
+        _intent(), _risk_ctx(), execution_quote=quote, method="equity_pct_v0"
+    )
     assert sizing.quote_id == quote.quote_id
 
     guard = RiskGuard(
@@ -184,6 +198,7 @@ def test_position_sizer_applies_leverage_cap_from_pre() -> None:
         _risk_ctx(),
         pre=pre,
         execution_quote=quote,
+        method="equity_pct_v0",
     )
     assert result.leverage_cap == 2
     assert result.quote_id == quote.quote_id

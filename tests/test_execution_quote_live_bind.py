@@ -31,7 +31,11 @@ def _intent(intent_type: IntentType = IntentType.OPEN_LONG) -> TradeIntent:
         symbol="BTC/USDT",
         intent_type=intent_type,
         confidence=0.8,
-        entry=EntrySpec(type="market", size_pct_equity=Decimal("0.05")),
+        entry=EntrySpec(
+            type="market",
+            size_pct_equity=Decimal("0.05"),
+            risk_budget_pct=Decimal("0.0015"),
+        ),
         exit=ExitSpec(stop_loss_pct=Decimal("0.02"), take_profit_pct=Decimal("0.06")),
         valid_until=datetime.now(timezone.utc) + timedelta(hours=1),
         agent_votes={},

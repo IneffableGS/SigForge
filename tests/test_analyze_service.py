@@ -45,7 +45,7 @@ async def test_analyze_respects_timeframe_param(tmp_path):
 
 
 @pytest.mark.asyncio
-async def test_trade_service_l1_l5_paper_confirm(tmp_path):
+async def test_trade_service_l1_l5_blocks_without_certified_candidate(tmp_path):
     bars = []
     price = 100.0
     for i in range(60):
@@ -80,14 +80,15 @@ async def test_trade_service_l1_l5_paper_confirm(tmp_path):
         auto_confirm=True,
     )
 
+    # L1->L5 wiring produces an advisory intent, but the candidate gate must
+    # block authorization without a certified candidate (NO-CANDIDATE
+    # contract; same expectation as tests/test_m5_smoke.py).
     assert result.intent is not None
-    assert result.proposal is not None
-    assert result.proposal.risk_passed is True
-    assert result.order is not None
-    assert result.order.success is True
-    assert app.repository is not None
+    assert result.proposal is None
+    assert result.order is None
+    assert "NO_CERTIFIED_CANDIDATE" in (result.message or "")
     positions = app.repository.list_open_positions()
-    assert len(positions) == 1
+    assert len(positions) == 0
 
     replayed = await app.bus.replay(result.trace_id)
     assert EventType.TRADE_INTENT in {e.event_type for e in replayed}

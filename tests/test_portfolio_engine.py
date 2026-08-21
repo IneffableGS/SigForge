@@ -40,7 +40,7 @@ def test_portfolio_engine_size_returns_authorized_quantity():
     context = _context(equity=Decimal("300"), price=Decimal("100"))
     suggested = intent.entry.size_pct_equity
 
-    result = PortfolioEngine().size(intent, context)
+    result = PortfolioEngine().size(intent, context, method="equity_pct_v0")
 
     assert result.method == "equity_pct_v0"
     assert result.method  # non-empty
@@ -64,7 +64,7 @@ def test_portfolio_engine_applies_leverage_cap_from_pre():
         constraints={"leverage_cap": 2},
     )
 
-    result = PortfolioEngine().size(intent, context, pre=pre)
+    result = PortfolioEngine().size(intent, context, pre=pre, method="equity_pct_v0")
 
     assert result.leverage_cap == 2
     assert result.method == "equity_pct_v0"

@@ -19,6 +19,10 @@ from sigforge.layer7_evolution.research.snapshot import (
 )
 
 
+@pytest.mark.skipif(
+    not Path("data/phase10c/funding/manifest.json").exists(),
+    reason="requires local funding manifest (gitignored; absent in fresh CI checkout)",
+)
 def test_funding_history_is_verified_with_provenance() -> None:
     manifest = json.loads(Path("data/phase10c/funding/manifest.json").read_text(encoding="utf-8"))
     assert len(manifest) == 19
@@ -76,6 +80,10 @@ def test_l1_acquisition_download_fails_closed_without_key(tmp_path) -> None:
     assert not (tmp_path / "x.csv.gz").exists()
 
 
+@pytest.mark.skipif(
+    not Path("data/phase10c/snapshots/r0-20260821/manifest.json").exists(),
+    reason="requires local immutable snapshot (gitignored; absent in fresh CI checkout)",
+)
 def test_snapshot_is_immutable_and_reproducible() -> None:
     manifest1 = load_snapshot_manifest("data/phase10c/snapshots/r0-20260821")
     manifest2 = load_snapshot_manifest("data/phase10c/snapshots/r0-20260821")

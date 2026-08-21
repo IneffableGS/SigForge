@@ -5,6 +5,7 @@ from __future__ import annotations
 from datetime import datetime
 
 from tools.ops.health_score import compute_health_score, next_milestone, next_milestones
+from tools.ops.soak_calendar import DRILL_DAYS
 
 
 def _base(**overrides):
@@ -116,5 +117,5 @@ def test_next_milestones_include_drill_time():
     assert "09:45" in items[0]["when"]
     assert any("Day14" in i["title"] for i in items)
     m = next_milestone(now=datetime(2026, 7, 23, 12, 0, 0))
-    assert m == "Day3 Restart Drill (2026-07-25)"
+    assert m == f"Day3 Restart Drill ({DRILL_DAYS[3].isoformat()})"
     assert "\n" not in m
