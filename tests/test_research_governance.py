@@ -9,6 +9,7 @@ from sigforge.layer7_evolution.research.governance import (
     MultiplicityStatus,
     dataset_fingerprint,
     evidence_identity,
+    venue_cost_verified_from_provider,
 )
 from sigforge.layer7_evolution.research.microstructure import (
     MicrostructureStore,
@@ -108,3 +109,17 @@ def test_extend_funding_history_writes_csv_and_manifest(tmp_path, monkeypatch) -
     manifest = json.loads((tmp_path / "manifest.json").read_text(encoding="utf-8"))
     assert manifest["BTCUSDT"]["rows"] == 2
     assert (tmp_path / "BTCUSDT.csv").exists()
+
+
+def test_venue_cost_verified_only_with_real_provider_data() -> None:
+    class _NoneProvider:
+        def spread_bps(self, *, symbol, ts_ms):
+            return None
+
+    class _RealProvider:
+        def spread_bps(self, *, symbol, ts_ms):
+            return Decimal("2")
+
+    assert venue_cost_verified_from_provider(None, symbol="BTC/USDT", probe_ts_ms=[1]) is False
+    assert venue_cost_verified_from_provider(_NoneProvider(), symbol="BTC/USDT", probe_ts_ms=[1]) is False
+    assert venue_cost_verified_from_provider(_RealProvider(), symbol="BTC/USDT", probe_ts_ms=[1, 2]) is True

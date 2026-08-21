@@ -63,28 +63,37 @@ def _result(r) -> dict:
 
 
 def main() -> None:
+    snapshot_dir = None
+    if "--snapshot" in sys.argv:
+        idx = sys.argv.index("--snapshot")
+        if idx + 1 >= len(sys.argv):
+            raise SystemExit("--snapshot requires a directory")
+        snapshot_dir = sys.argv[idx + 1]
+        from sigforge.layer7_evolution.research.snapshot import load_snapshot_manifest
+
+        load_snapshot_manifest(snapshot_dir)
     if "--wave2d" in sys.argv:
         from sigforge.layer7_evolution.research.wave2d import run_wave2d_evaluation
 
-        results = run_wave2d_evaluation()
+        results = run_wave2d_evaluation(snapshot_dir=snapshot_dir)
         print(json.dumps(results, indent=2, sort_keys=True))
         return
     if "--wave2c" in sys.argv:
         from sigforge.layer7_evolution.research.wave2c import run_wave2c_evaluation
 
-        results = run_wave2c_evaluation()
+        results = run_wave2c_evaluation(snapshot_dir=snapshot_dir)
         print(json.dumps(results, indent=2, sort_keys=True))
         return
     if "--wave2b" in sys.argv:
         from sigforge.layer7_evolution.research.wave2b import run_wave2b_evaluation
 
-        results = run_wave2b_evaluation()
+        results = run_wave2b_evaluation(snapshot_dir=snapshot_dir)
         print(json.dumps(results, indent=2, sort_keys=True))
         return
     if "--wave2a" in sys.argv:
         from sigforge.layer7_evolution.research.wave2a import run_phase10c_evaluation
 
-        results = run_phase10c_evaluation()
+        results = run_phase10c_evaluation(snapshot_dir=snapshot_dir)
         print(json.dumps(results, indent=2, sort_keys=True))
         return
     bars = load_sol_bars()

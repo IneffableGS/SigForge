@@ -113,3 +113,20 @@ def governance_meta(
         "venue_verified": bool(venue_verified),
         "leakage_status": "none",
     }
+
+
+def venue_cost_verified_from_provider(
+    provider: Any,
+    *,
+    symbol: str,
+    probe_ts_ms: list[int],
+) -> bool:
+    """venue_cost_verified=True ONLY when a real provider returns non-None
+    spread for every probe timestamp. None (UNKNOWN) fails closed."""
+    if provider is None or not probe_ts_ms:
+        return False
+    for ts in probe_ts_ms:
+        value = provider.spread_bps(symbol=symbol, ts_ms=ts)
+        if value is None:
+            return False
+    return True

@@ -546,20 +546,22 @@ def run_wave2a(
     return out
 
 
-def run_phase10c_evaluation() -> dict[str, Any]:
+def run_phase10c_evaluation(snapshot_dir=None) -> dict[str, Any]:
     """Full PHASE 10C run: SOL 1h + 19-symbol 4h panel; writes results.json."""
     from sigforge.layer7_evolution.research.validation import (
         load_funding_aligned,
         load_sol_bars,
     )
+    from sigforge.layer7_evolution.research.snapshot import resolve_research_paths
 
-    sol_bars = load_sol_bars()
-    sol_funding = load_funding_aligned(sol_bars)
+    klines_path, funding_path, panel_db = resolve_research_paths(snapshot_dir)
+    sol_bars = load_sol_bars(path=klines_path)
+    sol_funding = load_funding_aligned(sol_bars, path=funding_path)
     panel: dict[str, tuple[list[OHLCVBar], list[float | None]]] = {}
     warnings: list[str] = []
     for symbol in PANEL_SYMBOLS:
         try:
-            bars = load_panel_bars(symbol)
+            bars = load_panel_bars(symbol, db_path=panel_db)
             funding_df = ensure_funding_cache(symbol)
             aligned = align_funding(bars, funding_df)
             panel[symbol] = (bars, aligned)

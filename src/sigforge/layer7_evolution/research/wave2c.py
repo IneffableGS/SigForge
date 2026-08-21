@@ -293,7 +293,7 @@ def run_wave2c(
     return results
 
 
-def run_wave2c_evaluation() -> dict[str, Any]:
+def run_wave2c_evaluation(snapshot_dir=None) -> dict[str, Any]:
     """Full Wave 2C run; writes data/phase10c/wave2c_results.json."""
     from sigforge.layer7_evolution.research.wave2a import (
         PANEL_SYMBOLS,
@@ -301,12 +301,14 @@ def run_wave2c_evaluation() -> dict[str, Any]:
         ensure_funding_cache,
         load_panel_bars,
     )
+    from sigforge.layer7_evolution.research.snapshot import resolve_research_paths
 
+    _klines_path, _funding_path, panel_db = resolve_research_paths(snapshot_dir)
     panel: dict[str, tuple[list[OHLCVBar], list[float | None]]] = {}
     warnings: list[str] = []
     for symbol in PANEL_SYMBOLS:
         try:
-            bars = load_panel_bars(symbol)
+            bars = load_panel_bars(symbol, db_path=panel_db)
             funding_df = ensure_funding_cache(symbol)
             panel[symbol] = (bars, align_funding(bars, funding_df))
         except Exception as exc:  # noqa: BLE001 - fail closed per symbol
