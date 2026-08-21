@@ -131,7 +131,11 @@ def download_tardis_book_ticker(
     return target
 
 
-def iter_book_ticker_rows(path: str | Path) -> Iterator[dict[str, Any]]:
+def iter_book_ticker_rows(
+    path: str | Path,
+    *,
+    source: str = f"tardis:{TARDIS_EXCHANGE}:{TARDIS_BOOK_TICKER}",
+) -> Iterator[dict[str, Any]]:
     """Yield valid book_ticker rows from a Tardis CSV file (streaming).
 
     Only rows with both a best bid and best ask price are yielded (a one-sided
@@ -165,7 +169,7 @@ def iter_book_ticker_rows(path: str | Path) -> Iterator[dict[str, Any]]:
                 "best_ask": ask_px,
                 "bid_qty": bid_qty,
                 "ask_qty": ask_qty,
-                "source": f"tardis:{TARDIS_EXCHANGE}:{TARDIS_BOOK_TICKER}",
+                "source": source,
             }
 
 
@@ -244,6 +248,7 @@ def ingest_book_ticker_file(
     path: str | Path,
     *,
     batch_size: int = 5000,
+    source: str | None = None,
 ) -> dict[str, Any]:
     """Ingest one Tardis book_ticker file into the L1 store (ms-resolution index).
 
@@ -255,7 +260,12 @@ def ingest_book_ticker_file(
     rejected: list[str] = []
     batch: list[dict[str, Any]] = []
     valid_rows = 0
-    for row in iter_book_ticker_rows(path):
+    rows = (
+        iter_book_ticker_rows(path, source=source)
+        if source is not None
+        else iter_book_ticker_rows(path)
+    )
+    for row in rows:
         valid_rows += 1
         batch.append(row)
         if len(batch) >= batch_size:
