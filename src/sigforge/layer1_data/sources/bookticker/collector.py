@@ -46,6 +46,7 @@ from sigforge.layer1_data.sources.bookticker.worm import (
 STREAM_BASE = "wss://fstream.binance.com/public/stream"
 WATCHDOG_EMPTY_S = 60.0
 MAX_RECONNECT_ATTEMPTS = 5
+FLUSH_INTERVAL_S = 5.0
 COLLECTOR_VERSION = "0.1.0"
 
 
@@ -113,6 +114,7 @@ async def run_collector(
     start = time.monotonic()
     reconnect_attempt = 0
     recv_timeout = min(recv_timeout_s, WATCHDOG_EMPTY_S)
+    last_flush_at = start
 
     def seal_active_day() -> None:
         """Close and seal the previous, complete UTC day (fail-closed on error)."""
@@ -192,6 +194,10 @@ async def run_collector(
                             if ts_us != last_csv_ts_by_symbol.get(symbol):
                                 writer.write_csv_row(row)
                                 last_csv_ts_by_symbol[symbol] = ts_us
+                        if time.monotonic() - last_flush_at >= FLUSH_INTERVAL_S:
+                            for w in writers.values():
+                                w.flush()
+                            last_flush_at = time.monotonic()
             except _GracefulStop:
                 break
             except _WatchdogTimeout:

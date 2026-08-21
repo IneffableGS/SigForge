@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import gzip
 import json
+import os
 from datetime import datetime, timezone
 
 import pytest
@@ -63,3 +64,14 @@ def test_writer_refuses_to_reopen_existing_day(tmp_path) -> None:
 
     with pytest.raises(FileExistsError, match="WORM"):
         DayWriter(tmp_path, DAY, "BTCUSDT")
+
+
+def test_flush_writes_bytes_to_disk_mid_run(tmp_path) -> None:
+    w = DayWriter(tmp_path, DAY, "BTCUSDT")
+    for i in range(500):
+        w.write_raw_line(f'{{"u":{i},"s":"BTCUSDT"}}')
+    # Buffered gzip text writers do not hit the OS until flush/close.
+    assert os.path.getsize(w.raw_path) == 0
+    w.flush()
+    assert os.path.getsize(w.raw_path) > 0
+    w.close()

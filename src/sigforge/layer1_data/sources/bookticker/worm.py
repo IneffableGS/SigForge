@@ -80,6 +80,16 @@ class DayWriter:
     def write_csv_row(self, row: list[str]) -> None:
         self._csv_writer.writerow(row)
 
+    def flush(self) -> None:
+        """Push buffered bytes to the OS so files grow on disk mid-run.
+
+        Buffered gzip text writers in this environment only reach the OS on
+        flush/close; without periodic flush a full day's compressed data would
+        accumulate in process memory and disk monitoring would show 0 bytes.
+        """
+        self._raw.flush()
+        self._csv.flush()
+
     def close(self) -> None:
         self._raw.close()
         self._csv.close()

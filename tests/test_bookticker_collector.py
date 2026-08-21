@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import gzip
 import json
+import os
 import time
 from datetime import datetime, timezone
 
@@ -242,3 +243,23 @@ async def test_collector_fails_fast_when_today_files_exist(tmp_path) -> None:
             ws_factory=factory,
         )
     assert called["n"] == 0  # never even tried to connect
+
+
+async def test_collector_flushes_periodically_mid_run(tmp_path, monkeypatch) -> None:
+    monkeypatch.setattr(collector_mod, "FLUSH_INTERVAL_S", 0.05)
+    messages = [_msg("BTCUSDT", 1, T1), _msg("BTCUSDT", 2, T1 + 1000)]
+    task = asyncio.create_task(
+        run_collector(
+            symbols=["BTCUSDT"],
+            root=str(tmp_path),
+            max_seconds=2.0,
+            recv_timeout_s=0.1,
+            ws_factory=lambda: FakeWS(messages, keepalive_ms=10),
+        )
+    )
+    await asyncio.sleep(0.5)
+    raw_path = raw_jsonl_path(tmp_path, DAY1, "BTCUSDT")
+    assert raw_path.exists()
+    assert os.path.getsize(raw_path) > 0  # periodic flush hit the disk mid-run
+    result = await task
+    assert result["messages_seen"] > 0
