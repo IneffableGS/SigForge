@@ -14,12 +14,23 @@ from dataclasses import dataclass, field
 @dataclass(frozen=True)
 class SmallLiveReadinessState:
     certified_candidate: bool = False
+    certification_evidence_verified: bool = False
+    positive_net_economics_verified: bool = False
+    ci_lower_ge_22bps_verified: bool = False
+    sample_count_ok: bool = False
+    multiplicity_accounted: bool = False
+    no_leakage_verified: bool = False
     paper_shadow_pass: bool = False
     demo_testnet_soak_pass: bool = False
+    soak_duration_ok: bool = False
     venue_cost_verified: bool = False
+    immutable_dataset_verified: bool = False
+    snapshot_fingerprint_verified: bool = False
     strategy_engine_sole_intent_producer: bool = False
     risk_budget_sizing_sole_authority: bool = False
     leverage_constraint_enforced: bool = False
+    position_limits_ok: bool = False
+    leverage_limits_ok: bool = False
     position_manager_sole_lifecycle_exit_authority: bool = False
     reduce_only_close_verified: bool = False
     reconciliation_verified: bool = False
@@ -31,8 +42,10 @@ class SmallLiveReadinessState:
     tca_attribution_verified: bool = False
     audit_evidence_verified: bool = False
     restart_recovery_verified: bool = False
+    rollback_plan_ok: bool = False
     credential_profile_isolated: bool = False
     operational_runbook_ready: bool = False
+    operational_monitoring_ok: bool = False
 
 
 _REQUIRED = tuple(SmallLiveReadinessState.__dataclass_fields__.keys())

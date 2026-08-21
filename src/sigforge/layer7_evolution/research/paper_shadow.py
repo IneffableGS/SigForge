@@ -15,6 +15,7 @@ from decimal import Decimal
 from pathlib import Path
 from typing import Any
 from uuid import uuid4
+import hashlib
 
 from sigforge.application.strategy_engine.exit_controller import ExitController
 from sigforge.application.strategy_engine.position_lifecycle import ExitReason
@@ -33,6 +34,24 @@ class SimulatedFill:
     slippage_bps: Decimal | None
     spread_bps: Decimal | None
     timestamp: datetime
+
+
+@dataclass(frozen=True)
+class ShadowProvenance:
+    run_id: str
+    candidate_id: str | None
+    evidence_id: str | None
+    dataset_fingerprint: str | None
+    snapshot_manifest_id: str | None
+    simulator_version: str = "v1"
+    cost_model_version: str = "canonical-v1"
+    code_fingerprint: str = ""
+
+
+def _code_fingerprint() -> str:
+    return hashlib.sha256(
+        Path(__file__).read_text(encoding="utf-8").encode("utf-8")
+    ).hexdigest()[:16]
 
 
 @dataclass(frozen=True)
@@ -174,6 +193,7 @@ class PaperShadowRunner:
         entry_equity: Decimal,
         exit_price: Decimal,
         quantity: Decimal,
+        provenance: ShadowProvenance | None = None,
     ) -> dict[str, Any]:
         """Simulate one round trip; never touches a real venue."""
         fill = self._adapter.fill(intent=intent, market_price=market_price, quantity=quantity)
@@ -200,6 +220,14 @@ class PaperShadowRunner:
             "exit": out,
             "gross_pnl_usdt": gross_pnl,
             "net_pnl_usdt": net_pnl,
+            "provenance": provenance or ShadowProvenance(
+                run_id=f"shadow-{uuid4().hex[:12]}",
+                candidate_id=None,
+                evidence_id=None,
+                dataset_fingerprint=None,
+                snapshot_manifest_id=None,
+                code_fingerprint=_code_fingerprint(),
+            ),
         }
 
 
