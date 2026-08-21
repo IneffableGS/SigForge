@@ -627,4 +627,5 @@ def _cell_to_dict(cell: CellResult) -> dict[str, Any]:
         "per_symbol_oos": cell.per_symbol_oos,
         "certified": cell.certified,
         "certification_reasons": cell.certification_reasons,
+        "governance": cell.governance,
     }
