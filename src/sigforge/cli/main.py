@@ -15,6 +15,7 @@ from sigforge.cli import (
     factor,
     forecast,
     paper,
+    pilot,
     scan,
     tools,
     trace_cmd,
@@ -49,6 +50,7 @@ def main(argv: list[str] | None = None) -> int:
     universe.register_parsers(sub)
     workflow.register_parsers(sub)
     paper.register_parsers(sub)
+    pilot.register_parsers(sub)
     tools.register_parsers(sub)
     agent_cmd.register_parsers(sub)
     trace_cmd.register_parsers(sub)
@@ -76,6 +78,7 @@ def main(argv: list[str] | None = None) -> int:
         universe,
         workflow,
         paper,
+        pilot,
         tools,
         agent_cmd,
         alpha,

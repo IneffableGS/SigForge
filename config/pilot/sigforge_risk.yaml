@@ -1,0 +1,13 @@
+# Pilot risk limits: same risk-engine semantics as the canonical profile,
+# tightened for pilot constraints (leverage=1, one position, 200 USDT cap).
+max_position_pct: 0.10
+max_risk_per_trade_pct: 0.02
+max_daily_loss_pct: 0.03
+max_drawdown_pct: 0.10
+max_open_positions: 1
+approval_timeout_sec: 600
+price_drift_pct: 0.005
+max_leverage: 1
+liquidation_buffer_pct: 0.2
+max_notional_hard_cap_usdt: 200
+protector_escalate_after_misses: 3
