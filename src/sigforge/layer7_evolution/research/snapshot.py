@@ -40,58 +40,67 @@ def _panel_summary(db_path: Path) -> dict[str, Any]:
 def create_snapshot(
     *,
     snapshot_dir: str | Path,
-    sol_klines: str | Path,
-    sol_funding: str | Path,
-    panel_db: str | Path,
+    sol_klines: str | Path | None = None,
+    sol_funding: str | Path | None = None,
+    panel_db: str | Path | None = None,
     label: str,
     l1_db: str | Path | None = None,
     probe_manifest: dict[str, Any] | str | Path | None = None,
     coverage_audit: dict[str, Any] | str | Path | None = None,
     acquisition_manifest: dict[str, Any] | str | Path | None = None,
+    include_research_datasets: bool = True,
 ) -> dict[str, Any]:
     target = Path(snapshot_dir)
     target.mkdir(parents=True, exist_ok=True)
-    sol_dir = target / "sol_1h"
-    panel_dir = target / "panel"
-    sol_dir.mkdir(exist_ok=True)
-    panel_dir.mkdir(exist_ok=True)
-
-    klines_dst = sol_dir / "klines_1h.csv"
-    funding_dst = sol_dir / "funding.csv"
-    panel_dst = panel_dir / "ohlcv_history_phase13.db"
-    shutil.copyfile(Path(sol_klines), klines_dst)
-    shutil.copyfile(Path(sol_funding), funding_dst)
-    shutil.copyfile(Path(panel_db), panel_dst)
-
-    import pandas as pd
-
-    klines = pd.read_csv(klines_dst)
-    funding = pd.read_csv(funding_dst)
     core = {
         "label": label,
         "created_at": datetime.now(timezone.utc).isoformat(),
-        "datasets": {
-            "sol_1h_klines": {
-                "file": "sol_1h/klines_1h.csv",
-                "sha256": _sha256(klines_dst),
-                "rows": int(len(klines)),
-                "first": str(klines["timestamp_utc"].min()),
-                "last": str(klines["timestamp_utc"].max()),
-            },
-            "sol_1h_funding": {
-                "file": "sol_1h/funding.csv",
-                "sha256": _sha256(funding_dst),
-                "rows": int(len(funding)),
-                "first": str(funding["timestamp_utc"].min()),
-                "last": str(funding["timestamp_utc"].max()),
-            },
-            "panel_19x4h": {
-                "file": "panel/ohlcv_history_phase13.db",
-                "sha256": _sha256(panel_dst),
-                **_panel_summary(panel_dst),
-            },
-        },
+        "datasets": {},
     }
+    if include_research_datasets:
+        if sol_klines is None or sol_funding is None or panel_db is None:
+            raise ValueError(
+                "research datasets require sol_klines, sol_funding and panel_db"
+            )
+        sol_dir = target / "sol_1h"
+        panel_dir = target / "panel"
+        sol_dir.mkdir(exist_ok=True)
+        panel_dir.mkdir(exist_ok=True)
+
+        klines_dst = sol_dir / "klines_1h.csv"
+        funding_dst = sol_dir / "funding.csv"
+        panel_dst = panel_dir / "ohlcv_history_phase13.db"
+        shutil.copyfile(Path(sol_klines), klines_dst)
+        shutil.copyfile(Path(sol_funding), funding_dst)
+        shutil.copyfile(Path(panel_db), panel_dst)
+
+        import pandas as pd
+
+        klines = pd.read_csv(klines_dst)
+        funding = pd.read_csv(funding_dst)
+        core["datasets"].update(
+            {
+                "sol_1h_klines": {
+                    "file": "sol_1h/klines_1h.csv",
+                    "sha256": _sha256(klines_dst),
+                    "rows": int(len(klines)),
+                    "first": str(klines["timestamp_utc"].min()),
+                    "last": str(klines["timestamp_utc"].max()),
+                },
+                "sol_1h_funding": {
+                    "file": "sol_1h/funding.csv",
+                    "sha256": _sha256(funding_dst),
+                    "rows": int(len(funding)),
+                    "first": str(funding["timestamp_utc"].min()),
+                    "last": str(funding["timestamp_utc"].max()),
+                },
+                "panel_19x4h": {
+                    "file": "panel/ohlcv_history_phase13.db",
+                    "sha256": _sha256(panel_dst),
+                    **_panel_summary(panel_dst),
+                },
+            }
+        )
     if l1_db is not None:
         from sigforge.layer7_evolution.research.microstructure import (
             MicrostructureStore,
