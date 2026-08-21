@@ -26,6 +26,18 @@ if str(ROOT / "src") not in sys.path:
     sys.path.insert(0, str(ROOT / "src"))
 
 
+def _require_ops_authorization(argv: list[str] | None = None) -> None:
+    """Hard fail-closed gate: no executable drill without explicit ops approval."""
+    import importlib.util
+    from pathlib import Path
+
+    guard_path = Path(__file__).resolve().parents[2] / "scripts" / "ops" / "ops_guard.py"
+    spec = importlib.util.spec_from_file_location("ops_guard", guard_path)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    mod.enforce_ops_drill_authorization(argv)
+
+
 def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--symbol", default="BTC/USDT", help="OMS-style symbol")
@@ -43,6 +55,7 @@ def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         help="REAL Demo position reconciliation (requires --confirm)",
     )
     parser.add_argument("--confirm", default="", help="Explicit HITL confirmation")
+    parser.add_argument("--approve", default="", help="Explicit ops approval token")
     return parser.parse_args(argv)
 
 
@@ -273,6 +286,7 @@ def await_confirm(sf, approval_id):
 
 
 def main(argv: list[str] | None = None) -> int:
+    _require_ops_authorization(argv)
     args = _parse_args(argv)
     try:
         ctx = _demo_context()

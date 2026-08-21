@@ -24,6 +24,18 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 
 
+def _require_ops_authorization(argv: list[str] | None = None) -> None:
+    """Hard fail-closed gate: no executable drill without explicit ops approval."""
+    import importlib.util
+    from pathlib import Path
+
+    guard_path = Path(__file__).resolve().parents[2] / "scripts" / "ops" / "ops_guard.py"
+    spec = importlib.util.spec_from_file_location("ops_guard", guard_path)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    mod.enforce_ops_drill_authorization(argv)
+
+
 def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--base-url", default="http://127.0.0.1:8000")
@@ -36,6 +48,7 @@ def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--dry-run", action="store_true", default=True)
     parser.add_argument("--real", action="store_true", default=False)
     parser.add_argument("--confirm", default="", help="HITL confirmation for --real")
+    parser.add_argument("--approve", default="", help="Explicit ops approval token")
     return parser.parse_args(argv)
 
 
@@ -178,6 +191,7 @@ def _run_sample(args: argparse.Namespace, key: str) -> dict:
 
 
 def main(argv: list[str] | None = None) -> int:
+    _require_ops_authorization(argv)
     args = _parse_args(argv)
     key_file = Path(args.api_key_file)
     if args.real:

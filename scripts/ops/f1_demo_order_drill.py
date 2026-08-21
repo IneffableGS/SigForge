@@ -34,6 +34,18 @@ if str(ROOT / "src") not in sys.path:
     sys.path.insert(0, str(ROOT / "src"))
 
 
+def _require_ops_authorization(argv: list[str] | None = None) -> None:
+    """Hard fail-closed gate: no executable drill without explicit ops approval."""
+    import importlib.util
+    from pathlib import Path
+
+    guard_path = Path(__file__).resolve().parents[2] / "scripts" / "ops" / "ops_guard.py"
+    spec = importlib.util.spec_from_file_location("ops_guard", guard_path)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    mod.enforce_ops_drill_authorization(argv)
+
+
 def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
@@ -62,6 +74,7 @@ def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         default="",
         help="Explicit HITL confirmation for --real (approval confirm token)",
     )
+    parser.add_argument("--approve", default="", help="Explicit ops approval token")
     parser.add_argument(
         "--data-dir",
         default="data/soak_demo",
@@ -609,6 +622,7 @@ def _final_safety_gate(
 
 
 def main(argv: list[str] | None = None) -> int:
+    _require_ops_authorization(argv)
     args = _parse_args(argv)
     try:
         ctx = _demo_exchange(args.env)  # Stage A: configuration gate (fail-closed)
