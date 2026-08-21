@@ -215,6 +215,9 @@ class TradeService:
             raise RuntimeError("TradeService requires an app built with with_execution=True")
         self._app = app
         self._analyze = AnalyzeService(app)
+        from sigforge.application.strategy_engine.exit_controller import ExitController
+
+        self._lifecycle = ExitController(oms=getattr(app.pipeline, "oms", None))
 
     async def trade(
         self,
@@ -467,6 +470,23 @@ class TradeService:
             )
             message = order.message
             if order.success:
+                intent_type = getattr(intent.intent_type, "value", str(intent.intent_type))
+                if (
+                    intent_type in ("open_long", "open_short")
+                    and order.position_id is not None
+                ):
+                    side = "long" if intent_type == "open_long" else "short"
+                    ok, lifecycle_msg = self._lifecycle.register_open_from_fill(
+                        position_id=order.position_id,
+                        symbol=intent.symbol,
+                        side=side,
+                        intent=intent,
+                        order_result=order,
+                    )
+                    result.state["position_lifecycle"] = {
+                        "registered": ok,
+                        "message": lifecycle_msg,
+                    }
                 pew_v1 = bool(
                     self._app.settings
                     and self._app.settings.event.production_event_wiring_v1
