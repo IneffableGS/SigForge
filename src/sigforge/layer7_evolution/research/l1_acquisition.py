@@ -20,6 +20,7 @@ path returns UNKNOWN (None) and ``venue_verified`` stays False.
 from __future__ import annotations
 
 import csv
+import gzip
 import hashlib
 import json
 import math
@@ -70,6 +71,20 @@ def _utc_day_span_ms(ts_ms: int) -> tuple[int, int]:
     )
     start = int(day.timestamp() * 1000)
     return start, start + 86_400_000
+
+
+def _open_text(path: str | Path):
+    """Open a CSV file as text, transparently decompressing gzip members.
+
+    Additive compatibility: plain-text files (including fixtures named
+    ``*.csv.gz`` containing uncompressed text) are opened unchanged; real gzip
+    files are decompressed on read.
+    """
+    with open(path, "rb") as f:
+        magic = f.read(2)
+    if magic == b"\x1f\x8b":
+        return gzip.open(path, "rt", encoding="utf-8", newline="")
+    return open(path, newline="", encoding="utf-8")
 
 
 def _iter_utc_days(start_ms: int, end_ms: int) -> Iterator[datetime]:
@@ -142,7 +157,7 @@ def iter_book_ticker_rows(
     quote cannot produce a spread). Rows with bid >= ask (crossed) are skipped.
     timestamps are truncated from microseconds to milliseconds for the store.
     """
-    with open(path, newline="", encoding="utf-8") as f:
+    with _open_text(path) as f:
         reader = csv.DictReader(f)
         for raw in reader:
             try:
@@ -191,7 +206,7 @@ def scan_book_ticker_file(path: str | Path) -> dict[str, Any]:
     seen: set[int] = set()
     first_ts_us: int | None = None
     last_ts_us: int | None = None
-    with open(path, newline="", encoding="utf-8") as f:
+    with _open_text(path) as f:
         reader = csv.DictReader(f)
         for raw in reader:
             raw_rows += 1
