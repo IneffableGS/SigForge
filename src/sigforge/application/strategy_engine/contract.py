@@ -7,6 +7,25 @@ from enum import StrEnum
 from typing import Any, Literal
 
 
+@dataclass(frozen=True)
+class ExitPlan:
+    """Explicit exit/risk contract for an OPEN decision (no silent defaults)."""
+
+    risk_budget_pct: Decimal
+    stop_distance_pct: Decimal
+    take_profit_pct: Decimal
+
+    def validate(self) -> tuple[bool, list[str]]:
+        reasons: list[str] = []
+        if self.risk_budget_pct is None or self.risk_budget_pct <= 0:
+            reasons.append("INVALID_RISK_BUDGET_PCT")
+        if self.stop_distance_pct is None or self.stop_distance_pct <= 0:
+            reasons.append("INVALID_STOP_DISTANCE_PCT")
+        if self.take_profit_pct is None or self.take_profit_pct <= 0:
+            reasons.append("INVALID_TAKE_PROFIT_PCT")
+        return (not reasons, reasons)
+
+
 class StrategyAction(StrEnum):
     OPEN_LONG = "open_long"
     OPEN_SHORT = "open_short"

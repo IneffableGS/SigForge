@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Callable
+from datetime import datetime, timezone
+from decimal import Decimal
 
 from sigforge.application.factory import AnalyzeService, SigForgeApp
 from sigforge.application.candidate_authorization_adapter import (
@@ -16,6 +18,7 @@ from sigforge.application.candidate_lifecycle import (
     candidate_mainline_blocks_execution,
     recommend_first_order_candidate,
 )
+from sigforge.application.strategy_engine.contract import ExitPlan
 from sigforge.application.opportunity_service import run_candidate_selection
 from sigforge.application.outcome import build_outcome, ensure_outcome_published
 from sigforge.application.schema import AnalyzeResult, TradeResult
@@ -232,6 +235,7 @@ class TradeService:
         progress: Callable[[str], None] | None = None,
         evidence_provider: Callable[[str], AlphaEvidence | None] | None = None,
         operational_checks: dict | None = None,
+        exit_plan: ExitPlan | None = None,
     ) -> TradeResult:
         self._app.metrics.inc("trade_requests", {"symbol": symbol.replace("/", "_")})
         open_pos = self._app.pipeline.repo.get_open_position_for_symbol(symbol)
@@ -349,6 +353,67 @@ class TradeService:
                 result,
                 message="NO_CERTIFIED_CANDIDATE: no certified candidate binding",
             )
+        # P1: with a certified candidate, the StrategyEngine is the SOLE
+        # executable intent producer. The legacy L4/PM intent (result.intent at
+        # this point) is advisory only and is replaced below; it can never reach
+        # OMS.
+        from sigforge.application.strategy_engine.contract import (
+            MarketContext as StrategyMarketContext,
+        )
+        from sigforge.application.strategy_engine.strategy_intent_resolver import (
+            EvidenceMeta,
+            StrategyIntentResolver,
+        )
+
+        if exit_plan is None or not exit_plan.validate()[0]:
+            result.state["candidate_mainline_block"] = (
+                "NO_CERTIFIED_CANDIDATE: missing exit plan for certified candidate"
+            )
+            return _as_trade_result(
+                result,
+                message="NO_CERTIFIED_CANDIDATE: missing exit plan for certified candidate",
+            )
+        ev = None
+        if evidence_provider is not None:
+            raw = evidence_provider(symbol)
+            if raw is not None:
+                ev = EvidenceMeta(
+                    evidence_id=(
+                        getattr(raw, "evidence_fingerprint", None)
+                        or getattr(raw, "hypothesis_id", None)
+                    ),
+                    model_version=getattr(raw, "model_version", None),
+                    feature_version=getattr(raw, "feature_version", None),
+                    sample_count=getattr(raw, "sample_count", None),
+                    confidence=getattr(raw, "confidence", None),
+                )
+        equity = await self._account_equity()
+        captured_at = (
+            result.snapshot.captured_at
+            if result.snapshot is not None and result.snapshot.captured_at is not None
+            else datetime.now(timezone.utc)
+        )
+        strategy_market = StrategyMarketContext(
+            symbol=symbol,
+            timestamp=captured_at,
+            regime=result.regime or "ranging",
+        )
+        resolved = StrategyIntentResolver().resolve(
+            candidate=bound_candidate,
+            market=strategy_market,
+            equity_usdt=equity,
+            exit_plan=exit_plan,
+            evidence=ev,
+        )
+        if resolved is None:
+            result.state["candidate_mainline_block"] = (
+                "NO_CERTIFIED_CANDIDATE: strategy engine rejected intent"
+            )
+            return _as_trade_result(
+                result,
+                message="NO_CERTIFIED_CANDIDATE: strategy engine rejected intent",
+            )
+        result.intent = resolved
         decision_ledger = getattr(self._app, "decision_ledger", None)
         intent = _record_analysis_decisions(
             decision_ledger,
@@ -532,3 +597,13 @@ class TradeService:
             outcome_present=bool(order and order.success and proposal and proposal.approval),
         )
         return _as_trade_result(result, proposal=proposal, order=order, message=message)
+
+    async def _account_equity(self) -> Decimal | None:
+        """Account equity for strategy decisions; UNKNOWN fails closed."""
+        try:
+            exchange = getattr(self._app.pipeline, "exchange", None)
+            if exchange is None or not hasattr(exchange, "fetch_balance_usdt"):
+                return None
+            return Decimal(str(exchange.fetch_balance_usdt()))
+        except Exception:  # noqa: BLE001 - fail closed
+            return None

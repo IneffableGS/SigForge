@@ -41,7 +41,9 @@ def strategy_decision_to_intent(
     entry = EntrySpec(
         type="limit",
         price=decision.entry_price_basis,
-        size_pct_equity=decision.position_size,
+        # Informational only when risk_budget_pct is set: the layer5 sizer uses
+        # risk_budget_pct + stop, never this legacy equity-pct field.
+        size_pct_equity=max(Decimal("0.01"), min(decision.position_size, Decimal("0.10"))),
         risk_budget_pct=decision.risk_budget_pct,
     )
     exit_ = ExitSpec(
