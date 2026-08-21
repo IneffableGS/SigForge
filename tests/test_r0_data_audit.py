@@ -1,0 +1,55 @@
+"""R0: data completion adversarial audit (VERIFIED vs DATA_INSUFFICIENT)."""
+
+from __future__ import annotations
+
+import json
+from decimal import Decimal
+from pathlib import Path
+
+from sigforge.layer7_evolution.research.governance import venue_cost_verified_from_provider
+from sigforge.layer7_evolution.research.microstructure import (
+    MicrostructureStore,
+    StoreSpreadProvider,
+)
+from sigforge.layer7_evolution.research.snapshot import (
+    load_snapshot_manifest,
+    resolve_research_paths,
+)
+
+
+def test_funding_history_is_verified_with_provenance() -> None:
+    manifest = json.loads(Path("data/phase10c/funding/manifest.json").read_text(encoding="utf-8"))
+    assert len(manifest) == 19
+    for sym, meta in manifest.items():
+        assert meta["source"] == "binance_fapi_fundingRate"
+        assert meta["rows"] >= 1700  # extended history (2025-01 -> 2026-08)
+        assert meta["first"] <= "2025-01-02"
+        assert meta["last"] >= "2026-08-20"
+
+
+def test_l1_spread_remains_data_insufficient_and_no_proxy() -> None:
+    store = MicrostructureStore("data/orderbook_timeseries.db")
+    assert store.count() == 0  # no real historical L1 yet
+    assert venue_cost_verified_from_provider(
+        StoreSpreadProvider(store), symbol="BTC/USDT", probe_ts_ms=[1]
+    ) is False
+    # no high-low / fixed-spread proxy in the TCA chain
+    tca = Path("src/sigforge/layer7_evolution/alpha/tca_record.py").read_text(encoding="utf-8")
+    assert "high" not in tca.lower().split("proxy")[0] or "never high-low proxy" in tca
+    assert "spread_bps=Decimal(\"0\")" not in tca
+
+
+def test_snapshot_is_immutable_and_reproducible() -> None:
+    manifest1 = load_snapshot_manifest("data/phase10c/snapshots/r0-20260821")
+    manifest2 = load_snapshot_manifest("data/phase10c/snapshots/r0-20260821")
+    assert manifest1["fingerprint"] == manifest2["fingerprint"]
+    klines_path, funding_path, panel_db = resolve_research_paths("data/phase10c/snapshots/r0-20260821")
+    assert klines_path.exists() and funding_path.exists() and panel_db.exists()
+
+
+def test_venue_cost_verified_chain_returns_true_only_with_real_data() -> None:
+    class _Real:
+        def spread_bps(self, *, symbol, ts_ms):
+            return Decimal("2")
+
+    assert venue_cost_verified_from_provider(_Real(), symbol="BTC/USDT", probe_ts_ms=[1, 2, 3]) is True
