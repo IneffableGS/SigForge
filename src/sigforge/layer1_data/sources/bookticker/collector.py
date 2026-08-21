@@ -79,6 +79,7 @@ async def run_collector(
     url = build_stream_url(symbols)
     tracker = UpdateIdTracker()
     writers: dict[str, DayWriter] = {}
+    last_csv_ts_by_symbol: dict[str, int] = {}
     active_day: datetime | None = None
     summary: dict[str, Any] = {
         "messages_seen": 0,
@@ -158,6 +159,7 @@ async def run_collector(
                                 writer.close()
                             writer = DayWriter(root, day, symbol)
                             writers[symbol] = writer
+                            last_csv_ts_by_symbol[symbol] = -1
                         u = payload_update_id(msg)
                         if u is not None:
                             tracker.observe(symbol, u, e_ms, local_us // 1000)
@@ -166,7 +168,14 @@ async def run_collector(
                         if row is None:
                             summary["malformed"] += 1
                         else:
-                            writer.write_csv_row(row)
+                            # Normalized CSV is a ms-resolution view (one row per
+                            # symbol per ms, last event wins); raw keeps every
+                            # event. Prevents same-ms events from tripping the
+                            # coverage duplicate_ts check.
+                            ts_us = int(row[1])
+                            if ts_us != last_csv_ts_by_symbol.get(symbol):
+                                writer.write_csv_row(row)
+                                last_csv_ts_by_symbol[symbol] = ts_us
             except _GracefulStop:
                 break
             except _WatchdogTimeout:

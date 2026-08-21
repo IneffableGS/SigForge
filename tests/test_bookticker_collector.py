@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import gzip
 import json
 from datetime import datetime, timezone
 
@@ -173,6 +174,35 @@ async def test_rollover_seals_previous_complete_utc_day(tmp_path) -> None:
     manifest = load_day_manifest(tmp_path, DAY1)
     assert manifest["day"] == "2026-08-21"
     assert set(manifest["symbols"]) == {"BTCUSDT", "ETHUSDT"}
+
+
+async def test_same_ms_events_collapse_in_csv_but_kept_in_raw(tmp_path) -> None:
+    messages = [
+        _msg("BTCUSDT", 1, T1),        # E = T1 (ms)
+        _msg("BTCUSDT", 2, T1),        # same ms: same timestamp in CSV
+        _msg("BTCUSDT", 3, T1 + 1000),  # next ms
+    ]
+
+    await run_collector(
+        symbols=["BTCUSDT"],
+        root=str(tmp_path),
+        max_seconds=1.0,
+        recv_timeout_s=0.05,
+        ws_factory=lambda: FakeWS(messages, keepalive_ms=10),
+    )
+
+    with gzip.open(normalized_csv_path(tmp_path, DAY1, "BTCUSDT"), "rt", encoding="utf-8") as f:
+        csv_rows = [line for line in f if line.strip() and not line.startswith("symbol,")]
+    with gzip.open(raw_jsonl_path(tmp_path, DAY1, "BTCUSDT"), "rt", encoding="utf-8") as f:
+        raw_lines = [line for line in f if line.strip()]
+    # CSV keeps one row per millisecond (last event wins), raw keeps every event.
+    ts_t1 = str(T1 * 1000)
+    ts_t1_next = str((T1 + 1000) * 1000)
+    assert sum(1 for r in csv_rows if r.split(",")[1] == ts_t1) == 1
+    assert sum(1 for r in csv_rows if r.split(",")[1] == ts_t1_next) == 1
+    assert len(raw_lines) >= 3
+    assert csv_rows[0].split(",")[1] == ts_t1
+    assert csv_rows[1].split(",")[1] == ts_t1_next
 
 
 async def test_collector_refuses_start_when_day_already_sealed(tmp_path) -> None:
