@@ -22,6 +22,10 @@ from sigforge.layer1_data.models import OHLCVBar
 from sigforge.layer7_evolution.alpha.canonical_cost import funding_cost_bps
 from sigforge.layer7_evolution.research.wave2a import PanelTrade, _window_bounds
 from sigforge.layer7_evolution.research.wave2b import time_block_bootstrap_mean_ci
+from sigforge.layer7_evolution.research.validation import (
+    _dataset_manifest,
+    append_governance,
+)
 
 
 @dataclass(frozen=True)
@@ -181,6 +185,9 @@ def run_funding_carry_cell(
     oos_frac: float = 0.6,
     min_samples: int = 50,
     min_net_ci_low_bps: float = 22.0,
+    tests_conducted: int = 1,
+    primary_hypothesis_id: str | None = None,
+    venue_verified: bool = False,
 ) -> dict[str, Any]:
     n = len(next(iter(bars_by_symbol.values())))
     min_bars, is_end, oos_start = _window_bounds(n, horizon, oos_frac=oos_frac)
@@ -225,7 +232,7 @@ def run_funding_carry_cell(
     if oos_port.get("net_alpha_bps") is None or oos_port["net_alpha_bps"] <= 0:
         reasons.append("NEGATIVE_NET_EDGE")
 
-    return {
+    cell = {
         "horizon": horizon,
         "k": k,
         "venue_cost_verified": False,
@@ -234,6 +241,30 @@ def run_funding_carry_cell(
         "in_sample": {"long": is_long, "short": is_short, "portfolio": is_port},
         "oos": {"long": oos_long, "short": oos_short, "portfolio": oos_port, "n_rebalances": len(oos_reb)},
     }
+    first_symbol = sorted(bars_by_symbol.keys())[0]
+    manifest = _dataset_manifest(
+        bars_by_symbol[first_symbol],
+        funding_by_symbol.get(first_symbol),
+        "panel-19x4h",
+    )
+    append_governance(
+        cell,
+        hypothesis_id=f"funding-rank-k{k}-h{horizon}",
+        dataset="panel-19x4h",
+        manifest=manifest,
+        horizon=horizon,
+        direction="long-short",
+        model_version="rule-v1",
+        feature_version="funding-v1",
+        cost_model_version="canonical-v1",
+        tests_conducted=tests_conducted,
+        primary_hypothesis_id=primary_hypothesis_id,
+        cost_bps=base_cost_bps,
+        reasons=reasons,
+        venue_verified=venue_verified,
+    )
+    cell["certification_reasons"] = reasons
+    return cell
 
 
 def run_wave2c(

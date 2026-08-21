@@ -7,7 +7,7 @@ over non-overlapping causal walk-forward windows with anti-overfitting splits.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from decimal import Decimal
 from pathlib import Path
 from typing import Callable, Sequence
@@ -32,6 +32,7 @@ from sigforge.layer7_evolution.research.features import (
     signal_columns,
 )
 from sigforge.layer7_evolution.research.strategy_hypothesis import StrategyHypothesis
+from sigforge.layer7_evolution.research.governance import governance_meta
 
 
 SOL_KLINE_PATH = Path("data/production_alpha/sol_usdt/raw/klines_1h.csv")
@@ -173,6 +174,10 @@ class HypothesisEvidence:
     sample_count: int
     certified: bool
     certification_reasons: tuple[str, ...]
+    evidence_id: str = ""
+    evidence_version: str = "v1"
+    dataset_fingerprint: str = ""
+    governance: dict[str, object] = field(default_factory=dict)
 
     def summary(self) -> dict[str, object]:
         oos = self.oos_result
@@ -192,6 +197,10 @@ class HypothesisEvidence:
             "oos_short_net_bps": oos.short_net_bps,
             "oos_regime_breakdown": oos.regime_breakdown,
             "certified": self.certified,
+            "evidence_id": self.evidence_id,
+            "evidence_version": self.evidence_version,
+            "dataset_fingerprint": self.dataset_fingerprint,
+            "governance": self.governance,
         }
 
 
@@ -211,6 +220,10 @@ def run_hypothesis_validation(
     regimes: Sequence[str] | None = None,
     mask: Sequence[int] | None = None,
     funding_bps: Sequence[float | None] | None = None,
+    bar_hours: int = 1,
+    tests_conducted: int = 1,
+    primary_hypothesis_id: str | None = None,
+    venue_verified: bool = False,
 ) -> HypothesisEvidence:
     horizon = hypothesis.prediction_horizon
     n = len(bars)
@@ -265,6 +278,24 @@ def run_hypothesis_validation(
         min_net_ci_low_bps=min_net_ci_low_bps,
         min_samples=min_samples,
     )
+    dataset = "sol-1h" if bar_hours == 1 else "panel-19x4h"
+    manifest = _dataset_manifest(bars, aux.get("funding"), dataset)
+    gov = governance_meta(
+        hypothesis_id=hypothesis.hypothesis_id,
+        dataset=dataset,
+        dataset_manifest=manifest,
+        horizon=horizon,
+        direction=hypothesis.direction_scope,
+        model_version=hypothesis.model_version or "rule-v1",
+        feature_version=hypothesis.feature_version or "ohlcv-v1",
+        cost_model_version=hypothesis.cost_model_version,
+        tests_conducted=tests_conducted,
+        primary_hypothesis_id=primary_hypothesis_id,
+        cost_bps=cost_bps,
+        venue_verified=venue_verified,
+    )
+    if gov["multiplicity"]["correction_required"]:
+        reasons.append("MULTIPLICITY_CORRECTION_REQUIRED")
     return HypothesisEvidence(
         hypothesis_id=hypothesis.hypothesis_id,
         symbol=hypothesis.symbol_scope[0],
@@ -278,7 +309,69 @@ def run_hypothesis_validation(
         sample_count=sample_count,
         certified=certified,
         certification_reasons=tuple(reasons),
+        evidence_id=str(gov["evidence_id"]),
+        evidence_version=str(gov["evidence_version"]),
+        dataset_fingerprint=str(gov["dataset_fingerprint"]),
+        governance=gov,
     )
+
+
+def _dataset_manifest(
+    bars: Sequence[OHLCVBar],
+    funding_aligned: Sequence[float | None] | None,
+    dataset: str,
+) -> dict[str, object]:
+    ts = [b.timestamp for b in bars]
+    funding_count = (
+        sum(1 for v in funding_aligned if v is not None)
+        if funding_aligned is not None
+        else 0
+    )
+    return {
+        "dataset": dataset,
+        "bars": len(bars),
+        "first_ts_ms": ts[0] if ts else None,
+        "last_ts_ms": ts[-1] if ts else None,
+        "funding_known_count": funding_count,
+    }
+
+
+def append_governance(
+    cell: dict,
+    *,
+    hypothesis_id: str,
+    dataset: str,
+    manifest: dict[str, object],
+    horizon: int,
+    direction: str,
+    model_version: str,
+    feature_version: str,
+    cost_model_version: str,
+    tests_conducted: int,
+    primary_hypothesis_id: str | None,
+    cost_bps: float | None,
+    reasons: list[str],
+    venue_verified: bool = False,
+) -> dict[str, object]:
+    """Attach the governance block and multiplicity reason to a wave cell."""
+    gov = governance_meta(
+        hypothesis_id=hypothesis_id,
+        dataset=dataset,
+        dataset_manifest=manifest,
+        horizon=horizon,
+        direction=direction,
+        model_version=model_version,
+        feature_version=feature_version,
+        cost_model_version=cost_model_version,
+        tests_conducted=tests_conducted,
+        primary_hypothesis_id=primary_hypothesis_id,
+        cost_bps=cost_bps,
+        venue_verified=venue_verified,
+    )
+    if gov["multiplicity"]["correction_required"]:
+        reasons.append("MULTIPLICITY_CORRECTION_REQUIRED")
+    cell["governance"] = gov
+    return gov
 
 
 def _certification_verdict(

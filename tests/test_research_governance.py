@@ -13,6 +13,11 @@ from sigforge.layer7_evolution.research.microstructure import (
     MicrostructureStore,
     StoreSpreadProvider,
 )
+from sigforge.layer7_evolution.research.validation import (
+    _dataset_manifest,
+    run_hypothesis_validation,
+)
+from sigforge.layer7_evolution.research.hypotheses import builtin_hypotheses
 
 
 def test_multiplicity_adds_reason_without_touching_base_gate() -> None:
@@ -53,3 +58,31 @@ def test_microstructure_store_validates_and_provider_unknown_when_empty(tmp_path
     provider = StoreSpreadProvider(store)
     assert provider.spread_bps(symbol="ETH/USDT", ts_ms=10) is None  # UNKNOWN
     assert provider.spread_bps(symbol="BTC/USDT", ts_ms=1) == Decimal("2.0000000000000000")
+
+
+def test_validation_evidence_carries_governance_block() -> None:
+    from sigforge.layer1_data.models import OHLCVBar
+
+    bars = [
+        OHLCVBar(timestamp=1780000000000 + i * 3600_000, open=100.0, high=100.1, low=99.9, close=100.0, volume=1.0)
+        for i in range(200)
+    ]
+    hypothesis, signal_fn = builtin_hypotheses()[0]
+    evidence = run_hypothesis_validation(
+        hypothesis=hypothesis,
+        signal_fn=signal_fn,
+        bars=bars,
+        aux={"funding": [0.0001] * 200},
+        cost_bps=18.1,
+        tests_conducted=10,
+        primary_hypothesis_id="PRIMARY",
+    )
+    assert evidence.evidence_id
+    assert evidence.evidence_version == "v1"
+    assert evidence.dataset_fingerprint
+    assert evidence.governance["venue_verified"] is False
+    assert evidence.governance["cost_complete"] is False
+    assert evidence.governance["leakage_status"] == "none"
+    assert "MULTIPLICITY_CORRECTION_REQUIRED" in evidence.certification_reasons
+    manifest = _dataset_manifest(bars, [0.0001] * 200, "sol-1h")
+    assert manifest["bars"] == 200

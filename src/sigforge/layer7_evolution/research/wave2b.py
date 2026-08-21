@@ -23,6 +23,10 @@ from sigforge.layer7_evolution.research.wave2a import (
     _window_bounds,
     run_cell_collect,
 )
+from sigforge.layer7_evolution.research.validation import (
+    _dataset_manifest,
+    append_governance,
+)
 
 
 SPREAD_SCENARIOS = (0.5, 1.0, 2.0, 4.0, 8.0)
@@ -97,6 +101,9 @@ def run_wave2b_cell(
     block_size: int,
     min_samples: int = 50,
     min_net_ci_low_bps: float = 22.0,
+    tests_conducted: int = 1,
+    primary_hypothesis_id: str | None = None,
+    venue_verified: bool = False,
 ) -> dict[str, Any]:
     base_cost = scenario_base_cost_bps(one_leg_spread_bps)
     is_trades: list[PanelTrade] = []
@@ -146,7 +153,13 @@ def run_wave2b_cell(
     if oos.get("net_edge_bps") is None or oos["net_edge_bps"] <= 0:
         reasons.append("NEGATIVE_NET_EDGE")
 
-    return {
+    first_symbol = sorted(bars_by_symbol.keys())[0]
+    manifest = _dataset_manifest(
+        bars_by_symbol[first_symbol],
+        funding_by_symbol.get(first_symbol),
+        "sol-1h" if bar_hours == 1 else "panel-19x4h",
+    )
+    cell = {
         "hypothesis_id": hypothesis.hypothesis_id,
         "symbol_set": hypothesis.symbol_scope[0] if len(hypothesis.symbol_scope) == 1 else f"panel-{len(hypothesis.symbol_scope)}x4h",
         "horizon": hypothesis.prediction_horizon,
@@ -159,6 +172,24 @@ def run_wave2b_cell(
         "oos": oos,
         "in_sample": in_sample,
     }
+    append_governance(
+        cell,
+        hypothesis_id=hypothesis.hypothesis_id,
+        dataset="sol-1h" if bar_hours == 1 else "panel-19x4h",
+        manifest=manifest,
+        horizon=hypothesis.prediction_horizon,
+        direction=hypothesis.direction_scope,
+        model_version="rule-v1",
+        feature_version="ohlcv-v1",
+        cost_model_version="canonical-v1",
+        tests_conducted=tests_conducted,
+        primary_hypothesis_id=primary_hypothesis_id,
+        cost_bps=base_cost,
+        reasons=reasons,
+        venue_verified=venue_verified,
+    )
+    cell["certification_reasons"] = reasons
+    return cell
 
 
 def run_wave2b(

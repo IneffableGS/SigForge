@@ -59,3 +59,57 @@ def dataset_fingerprint(manifest: dict[str, Any]) -> str:
     return hashlib.sha256(
         json.dumps(manifest, sort_keys=True).encode("utf-8")
     ).hexdigest()
+
+
+def governance_meta(
+    *,
+    hypothesis_id: str,
+    dataset: str,
+    dataset_manifest: dict[str, Any],
+    horizon: int,
+    direction: str,
+    model_version: str,
+    feature_version: str,
+    cost_model_version: str,
+    tests_conducted: int,
+    primary_hypothesis_id: str | None = None,
+    cost_bps: float | None = None,
+    venue_verified: bool = False,
+) -> dict[str, Any]:
+    """Governance block attached to every research evidence record."""
+    evidence_id = evidence_identity(
+        hypothesis_id=hypothesis_id,
+        dataset=dataset,
+        horizon=horizon,
+        direction=direction,
+        parameters={
+            "model_version": model_version,
+            "feature_version": feature_version,
+            "cost_model_version": cost_model_version,
+            "cost_bps": cost_bps,
+        },
+    )
+    multiplicity = MultiplicityStatus(
+        tests_conducted=int(tests_conducted),
+        primary_hypothesis_id=primary_hypothesis_id,
+    )
+    ci_low = None  # CI gate lives in the verdict; multiplicity is additive.
+    multiplicity_reasons = multiplicity.reasons_for(
+        hypothesis_id=hypothesis_id,
+        net_ci_low_bps=ci_low,
+        min_ci_bps=0.0,
+    )
+    return {
+        "evidence_id": evidence_id,
+        "evidence_version": "v1",
+        "dataset": dataset,
+        "dataset_fingerprint": dataset_fingerprint(dataset_manifest),
+        "multiplicity": {
+            "tests_conducted": int(tests_conducted),
+            "primary_hypothesis_id": primary_hypothesis_id,
+            "correction_required": "MULTIPLICITY_CORRECTION_REQUIRED" in multiplicity_reasons,
+        },
+        "cost_complete": bool(venue_verified and cost_bps is not None),
+        "venue_verified": bool(venue_verified),
+        "leakage_status": "none",
+    }

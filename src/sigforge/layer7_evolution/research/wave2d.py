@@ -32,6 +32,10 @@ from sigforge.layer7_evolution.research.wave2a import (
     _window_bounds,
 )
 from sigforge.layer7_evolution.research.wave2b import time_block_bootstrap_mean_ci
+from sigforge.layer7_evolution.research.validation import (
+    _dataset_manifest,
+    append_governance,
+)
 
 
 FIXED_THRESHOLDS = (0.035, 0.02)
@@ -142,6 +146,9 @@ def run_wave2d_cell(
     oos_frac: float = 0.6,
     min_samples: int = 50,
     min_net_ci_low_bps: float = 22.0,
+    tests_conducted: int = 1,
+    primary_hypothesis_id: str | None = None,
+    venue_verified: bool = False,
 ) -> dict[str, Any]:
     horizon = hypothesis.prediction_horizon
     symbols = sorted(bars_by_symbol.keys())
@@ -199,7 +206,7 @@ def run_wave2d_cell(
     if oos_metrics.get("net_edge_bps") is None or oos_metrics["net_edge_bps"] <= 0:
         reasons.append("NEGATIVE_NET_EDGE")
 
-    return {
+    cell = {
         "hypothesis_id": hypothesis.hypothesis_id,
         "horizon": horizon,
         "regime": hypothesis.regime_scope[0],
@@ -213,6 +220,30 @@ def run_wave2d_cell(
         "degraded_oos": degraded,
         "cost_stressed_oos": cost_stressed,
     }
+    first_symbol = sorted(bars_by_symbol.keys())[0]
+    manifest = _dataset_manifest(
+        bars_by_symbol[first_symbol],
+        funding_by_symbol.get(first_symbol),
+        "sol-1h" if bar_hours == 1 else "panel-19x4h",
+    )
+    append_governance(
+        cell,
+        hypothesis_id=hypothesis.hypothesis_id,
+        dataset="sol-1h" if bar_hours == 1 else "panel-19x4h",
+        manifest=manifest,
+        horizon=hypothesis.prediction_horizon,
+        direction=hypothesis.direction_scope,
+        model_version="rule-v1",
+        feature_version="ohlcv-v1",
+        cost_model_version="canonical-v1",
+        tests_conducted=tests_conducted,
+        primary_hypothesis_id=primary_hypothesis_id,
+        cost_bps=base_cost_bps,
+        reasons=reasons,
+        venue_verified=venue_verified,
+    )
+    cell["certification_reasons"] = reasons
+    return cell
 
 
 def run_wave2d(
