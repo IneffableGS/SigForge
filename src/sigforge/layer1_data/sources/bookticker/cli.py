@@ -7,6 +7,7 @@ import asyncio
 import json
 import sys
 from datetime import datetime, timezone
+from pathlib import Path
 
 from sigforge.layer1_data.sources.bookticker.collector import run_collector
 from sigforge.layer1_data.sources.bookticker.manifest import build_day_manifest
@@ -32,6 +33,7 @@ def main() -> None:
     audit_p.add_argument("--start", required=True)
     audit_p.add_argument("--end", required=True)
     audit_p.add_argument("--out", required=True)
+    audit_p.add_argument("--symbols", nargs="+", default=None)
 
     args = parser.parse_args()
     if args.command == "run":
@@ -56,8 +58,30 @@ def main() -> None:
         print(json.dumps(manifest, indent=2, sort_keys=True))
         return
     if args.command == "audit":
-        print("NOT_IMPLEMENTED (Task 8)", file=sys.stderr)
-        sys.exit(2)
+        from datetime import timedelta
+
+        from sigforge.layer1_data.sources.bookticker.audit import run_spike_audit
+        from sigforge.layer7_evolution.research.wave2a import PANEL_SYMBOLS
+
+        start = datetime.strptime(args.start, "%Y-%m-%d").replace(
+            tzinfo=timezone.utc
+        )
+        end = datetime.strptime(args.end, "%Y-%m-%d").replace(tzinfo=timezone.utc)
+        report = run_spike_audit(
+            root=args.root,
+            store_path=Path(args.root) / "spike.db",
+            symbols=args.symbols or list(PANEL_SYMBOLS),
+            start_day=start,
+            end_day=end,
+            snapshot_dir=Path(args.root) / "snapshot",
+        )
+        out = Path(args.out)
+        out.parent.mkdir(parents=True, exist_ok=True)
+        out.write_text(json.dumps(report, indent=2, sort_keys=True), encoding="utf-8")
+        print(f"verdict={report['verdict']}")
+        for reason in report["fail_reasons"]:
+            print(f"FAIL_REASON: {reason}")
+        sys.exit(0 if report["verdict"] == "PASS" else 1)
 
 
 if __name__ == "__main__":
