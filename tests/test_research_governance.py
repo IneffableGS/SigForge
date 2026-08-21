@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from decimal import Decimal
 
 from sigforge.layer7_evolution.research.governance import (
@@ -12,6 +13,7 @@ from sigforge.layer7_evolution.research.governance import (
 from sigforge.layer7_evolution.research.microstructure import (
     MicrostructureStore,
     StoreSpreadProvider,
+    extend_funding_history,
 )
 from sigforge.layer7_evolution.research.validation import (
     _dataset_manifest,
@@ -86,3 +88,23 @@ def test_validation_evidence_carries_governance_block() -> None:
     assert "MULTIPLICITY_CORRECTION_REQUIRED" in evidence.certification_reasons
     manifest = _dataset_manifest(bars, [0.0001] * 200, "sol-1h")
     assert manifest["bars"] == 200
+
+
+def test_extend_funding_history_writes_csv_and_manifest(tmp_path, monkeypatch) -> None:
+    rows = [
+        {"funding_time_ms": 1, "timestamp_utc": "2025-01-01T00:00:00+00:00", "funding_rate": 0.0001},
+        {"funding_time_ms": 2, "timestamp_utc": "2025-01-01T08:00:00+00:00", "funding_rate": 0.0002},
+    ]
+
+    def _fake_fetch(symbol, *, start_ms, end_ms):
+        return rows
+
+    monkeypatch.setattr(
+        "sigforge.layer7_evolution.alpha.acquisition.fetch_binance_funding",
+        _fake_fetch,
+    )
+    report = extend_funding_history("BTC/USDT", start_ms=1, end_ms=2, cache_dir=tmp_path)
+    assert report["rows"] == 2
+    manifest = json.loads((tmp_path / "manifest.json").read_text(encoding="utf-8"))
+    assert manifest["BTCUSDT"]["rows"] == 2
+    assert (tmp_path / "BTCUSDT.csv").exists()

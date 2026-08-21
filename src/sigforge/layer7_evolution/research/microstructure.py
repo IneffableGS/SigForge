@@ -143,4 +143,16 @@ def extend_funding_history(
         df = df.drop_duplicates(subset=["funding_time_ms"], keep="last")
         df = df.sort_values("funding_time_ms")
     df.to_csv(target, index=False)
+    manifest_path = cache_dir / "manifest.json"
+    manifest: dict[str, Any] = {}
+    if manifest_path.exists():
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    manifest[exchange_symbol] = {
+        "source": "binance_fapi_fundingRate",
+        "first": str(df["timestamp_utc"].min()),
+        "last": str(df["timestamp_utc"].max()),
+        "rows": int(len(df)),
+        "fetched_at": datetime.now(timezone.utc).isoformat(),
+    }
+    manifest_path.write_text(json.dumps(manifest, indent=2, sort_keys=True), encoding="utf-8")
     return {"symbol": symbol, "appended": len(rows), "rows": int(len(df))}
