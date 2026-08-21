@@ -58,6 +58,9 @@ def _valid_context(**overrides) -> StrategyContext:
         scope_regime="trending",
         scope_direction="long",
         evidence_id="ev-1",
+        risk_budget_pct=Decimal("0.01"),
+        stop_distance_pct=Decimal("0.02"),
+        take_profit_pct=Decimal("0.06"),
     )
     risk = RiskContext(
         equity_usdt=Decimal("200"),

@@ -29,6 +29,9 @@ class EntrySpec(BaseModel):
     type: Literal["limit", "market"]
     price: Decimal | None = None
     size_pct_equity: Decimal = Field(ge=Decimal("0.01"), le=Decimal("0.10"))
+    # Risk-budget sizing contract: fraction of equity at risk at the stop.
+    # When set, the layer5 sizer MUST use risk-budget sizing (not equity-pct).
+    risk_budget_pct: Decimal | None = Field(default=None, gt=Decimal("0"), le=Decimal("1"))
 
 
 class ExitSpec(BaseModel):

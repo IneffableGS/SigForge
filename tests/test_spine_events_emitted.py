@@ -40,7 +40,11 @@ def _intent() -> TradeIntent:
         intent_type=IntentType.OPEN_LONG,
         correlation_id="intent-wp9",
         confidence=0.8,
-        entry=EntrySpec(type="market", size_pct_equity=Decimal("0.02")),
+        entry=EntrySpec(
+            type="market",
+            size_pct_equity=Decimal("0.02"),
+            risk_budget_pct=Decimal("0.02"),
+        ),
         exit=ExitSpec(stop_loss_pct=Decimal("0.02"), take_profit_pct=Decimal("0.06")),
         valid_until=datetime.now(timezone.utc) + timedelta(hours=1),
         agent_votes={},

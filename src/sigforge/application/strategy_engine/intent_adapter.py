@@ -11,18 +11,6 @@ from sigforge.contracts.intent import EntrySpec, ExitSpec, IntentType, TradeInte
 from sigforge.contracts.intent_source import IntentSource
 
 
-def _clamp_size(size: Decimal | None) -> Decimal:
-    if size is None:
-        return Decimal("0.01")
-    return max(Decimal("0.01"), min(Decimal("0.10"), size))
-
-
-def _pct(bps: Decimal | None, fallback: Decimal) -> Decimal:
-    if bps is None:
-        return fallback
-    return bps / Decimal("10000")
-
-
 def strategy_decision_to_intent(
     decision: StrategyDecision,
     *,
@@ -36,6 +24,15 @@ def strategy_decision_to_intent(
     """
     if decision.action not in (StrategyAction.OPEN_LONG, StrategyAction.OPEN_SHORT):
         return None
+    if (
+        decision.position_size is None
+        or decision.risk_budget_pct is None
+        or decision.stop_distance_pct is None
+        or decision.take_profit_pct is None
+    ):
+        # FAIL-CLOSED: no silent size/stop/take defaults; an OPEN decision must
+        # carry the complete risk-budget exit contract.
+        return None
     intent_type = (
         IntentType.OPEN_LONG
         if decision.action == StrategyAction.OPEN_LONG
@@ -44,11 +41,12 @@ def strategy_decision_to_intent(
     entry = EntrySpec(
         type="limit",
         price=decision.entry_price_basis,
-        size_pct_equity=_clamp_size(decision.position_size),
+        size_pct_equity=decision.position_size,
+        risk_budget_pct=decision.risk_budget_pct,
     )
     exit_ = ExitSpec(
-        stop_loss_pct=_pct(decision.stop_distance_bps, Decimal("0.02")),
-        take_profit_pct=_pct(decision.take_profit_bps, Decimal("0.06")),
+        stop_loss_pct=decision.stop_distance_pct,
+        take_profit_pct=decision.take_profit_pct,
     )
     return TradeIntent(
         intent_id=f"strategy-{uuid4().hex[:12]}",

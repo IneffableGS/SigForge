@@ -92,9 +92,11 @@ class StrategyEngine:
         if context.risk.equity_usdt <= 0 or (context.risk.available_balance_usdt is not None and context.risk.available_balance_usdt <= 0):
             return self._reject(context, StrategyRejectionReason.RISK_BUDGET_EXCEEDED, "insufficient equity/balance")
 
-        leverage = 1  # safe default; leverage engine lands in PHASE 7
-        if leverage > context.risk.allowed_leverage or leverage > context.risk.max_leverage:
-            return self._reject(context, StrategyRejectionReason.LEVERAGE_UNSAFE, f"leverage={leverage}")
+        allowed = context.risk.allowed_leverage
+        max_lev = context.risk.max_leverage
+        if allowed is None or max_lev is None or allowed <= 0 or max_lev <= 0:
+            return self._reject(context, StrategyRejectionReason.LEVERAGE_UNSAFE, "no valid leverage limits")
+        leverage = min(int(allowed), int(max_lev))
 
         direction = self._direction(context)
         if direction is None:
@@ -105,6 +107,11 @@ class StrategyEngine:
             return self._reject(context, StrategyRejectionReason.RISK_BUDGET_EXCEEDED, "position size unavailable")
         if context.risk.max_position_usdt is not None and notional > context.risk.max_position_usdt:
             return self._reject(context, StrategyRejectionReason.RISK_BUDGET_EXCEEDED, f"notional={notional} > max={context.risk.max_position_usdt}")
+        if (
+            context.opportunity.take_profit_pct is None
+            or context.opportunity.take_profit_pct <= 0
+        ):
+            return self._reject(context, StrategyRejectionReason.RISK_BUDGET_EXCEEDED, "missing take profit")
 
         return self._build_open(context, direction, leverage, notional)
 
@@ -121,14 +128,29 @@ class StrategyEngine:
         return None
 
     def _notional(self, context: StrategyContext) -> Decimal | None:
-        # Minimal safe sizing v0; replaced by risk-budget sizing in PHASE 6.
-        notional = context.risk.equity_usdt * Decimal("0.01")
+        # Risk-budget sizing contract: notional = equity * risk_pct / stop_pct.
+        # Missing/invalid risk inputs fail closed (never a silent default).
+        risk_pct = context.opportunity.risk_budget_pct
+        stop_pct = context.opportunity.stop_distance_pct
+        if (
+            risk_pct is None
+            or stop_pct is None
+            or risk_pct <= 0
+            or stop_pct <= 0
+        ):
+            return None
+        notional = context.risk.equity_usdt * risk_pct / stop_pct
+        if context.risk.max_position_usdt is not None and notional > context.risk.max_position_usdt:
+            notional = context.risk.max_position_usdt
         if notional <= 0:
             return None
         return notional
 
     def _build_open(self, context: StrategyContext, direction: str, leverage: int, notional: Decimal) -> StrategyDecision:
         expiry = context.market.timestamp + timedelta(seconds=300)
+        stop_pct = context.opportunity.stop_distance_pct
+        take_pct = context.opportunity.take_profit_pct
+        risk_pct = context.opportunity.risk_budget_pct
         return StrategyDecision(
             action=StrategyAction.OPEN_LONG if direction == "long" else StrategyAction.OPEN_SHORT,
             direction=direction,
@@ -140,8 +162,11 @@ class StrategyEngine:
             net_edge_ci_high_bps=context.opportunity.ci_high_bps,
             confidence=context.research.confidence,
             horizon=context.research.horizon,
-            stop_distance_bps=Decimal("50"),
-            take_profit_bps=Decimal("100"),
+            stop_distance_bps=stop_pct * Decimal("10000") if stop_pct is not None else None,
+            stop_distance_pct=stop_pct,
+            take_profit_bps=take_pct * Decimal("10000") if take_pct is not None else None,
+            take_profit_pct=take_pct,
+            risk_budget_pct=risk_pct,
             max_holding_seconds=context.research.horizon * 3600,
             exit_policy_ref="stop_take_time_reversal",
             risk_budget_usdt=notional,

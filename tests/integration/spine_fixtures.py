@@ -65,7 +65,11 @@ def make_intent(
         symbol=symbol,
         intent_type=intent_type,
         confidence=0.8,
-        entry=EntrySpec(type="market", size_pct_equity=Decimal(size_pct)),
+        entry=EntrySpec(
+            type="market",
+            size_pct_equity=Decimal(size_pct),
+            risk_budget_pct=Decimal("0.02"),
+        ),
         exit=ExitSpec(stop_loss_pct=Decimal("0.02"), take_profit_pct=Decimal("0.06")),
         valid_until=datetime.now(timezone.utc) + timedelta(hours=1),
         agent_votes={},

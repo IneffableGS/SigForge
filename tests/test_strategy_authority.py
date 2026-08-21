@@ -69,6 +69,13 @@ def test_no_candidate_rejects() -> None:
 
 
 def test_certified_candidate_opens_long() -> None:
-    decision = evaluate_strategy_authority(candidate=_candidate(), market=_market(), risk=_risk())
+    decision = evaluate_strategy_authority(
+        candidate=_candidate(),
+        market=_market(),
+        risk=_risk(),
+        risk_budget_pct=Decimal("0.01"),
+        stop_distance_pct=Decimal("0.02"),
+        take_profit_pct=Decimal("0.06"),
+    )
     assert decision.action == StrategyAction.OPEN_LONG
     assert decision.direction == "long"

@@ -289,7 +289,11 @@ def test_flag_on_close_auto_skips_pending_on_testnet(tmp_path) -> None:
         symbol="BTC/USDT",
         intent_type=IntentType.OPEN_LONG,
         confidence=0.8,
-        entry=EntrySpec(type="market", size_pct_equity=Decimal("0.05")),
+        entry=EntrySpec(
+            type="market",
+            size_pct_equity=Decimal("0.05"),
+            risk_budget_pct=Decimal("0.02"),
+        ),
         exit=ExitSpec(stop_loss_pct=Decimal("0.02"), take_profit_pct=Decimal("0.06")),
         valid_until=datetime.now(timezone.utc) + timedelta(hours=1),
         agent_votes={},

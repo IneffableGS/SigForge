@@ -84,6 +84,9 @@ class EconomicOpportunityContext:
     scope_regime: str | None = None
     scope_direction: str | None = None
     evidence_id: str | None = None
+    risk_budget_pct: Decimal | None = None
+    stop_distance_pct: Decimal | None = None
+    take_profit_pct: Decimal | None = None
 
 
 @dataclass(frozen=True)
@@ -129,7 +132,10 @@ class StrategyDecision:
     confidence: Decimal | None = None
     horizon: int | None = None
     stop_distance_bps: Decimal | None = None
+    stop_distance_pct: Decimal | None = None
     take_profit_bps: Decimal | None = None
+    take_profit_pct: Decimal | None = None
+    risk_budget_pct: Decimal | None = None
     max_holding_seconds: int | None = None
     exit_policy_ref: str | None = None
     risk_budget_usdt: Decimal | None = None
@@ -197,7 +203,10 @@ class StrategyDecision:
             confidence=self.confidence,
             risk_budget_usdt=self.risk_budget_usdt,
             stop_distance_bps=self.stop_distance_bps,
+            stop_distance_pct=self.stop_distance_pct,
             take_profit_bps=self.take_profit_bps,
+            take_profit_pct=self.take_profit_pct,
+            risk_budget_pct=self.risk_budget_pct,
             max_holding_seconds=self.max_holding_seconds,
             position_size=self.position_size,
             notional_usdt=self.notional_usdt,
@@ -230,7 +239,10 @@ class StrategyIntentMetadata:
     confidence: Decimal | None = None
     risk_budget_usdt: Decimal | None = None
     stop_distance_bps: Decimal | None = None
+    stop_distance_pct: Decimal | None = None
     take_profit_bps: Decimal | None = None
+    take_profit_pct: Decimal | None = None
+    risk_budget_pct: Decimal | None = None
     max_holding_seconds: int | None = None
     position_size: Decimal | None = None
     notional_usdt: Decimal | None = None
