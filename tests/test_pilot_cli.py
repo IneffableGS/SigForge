@@ -9,6 +9,7 @@ from sigforge.cli.pilot import (
     cmd_plan,
     cmd_readiness,
     cmd_request,
+    cmd_runtime_truth,
     cmd_status,
     cmd_stop,
     register_parsers,
@@ -23,27 +24,101 @@ def _args(command: str, **overrides) -> argparse.Namespace:
     return parser.parse_args(base)
 
 
-def test_software_gate_disables_real_execution():
-    assert PILOT_REAL_EXECUTION_ENABLED is False
+def test_enablement_switch_demo_only_human_approved():
+    # P2 Demo: human-approved in the 2026-08-22 P2 Demo Enablement Wave.
+    assert PILOT_REAL_EXECUTION_ENABLED["demo"] is True
+    # Mainnet phases stay disabled; the switch is never default-on.
+    assert PILOT_REAL_EXECUTION_ENABLED["mainnet50"] is False
+    assert PILOT_REAL_EXECUTION_ENABLED["mainnet200"] is False
+    assert PILOT_REAL_EXECUTION_ENABLED["paper"] is False
 
 
-def test_request_demo_fails_closed_without_api(tmp_path, capsys):
+def test_request_demo_requires_consent(tmp_path, capsys):
     args = _args("request", phase="demo")
     args.phase = "demo"
     code = cmd_request(args)
     assert code == 4
     out = capsys.readouterr().out
-    assert "disabled in this build" in out
+    assert "--consent-real" in out
 
 
-def test_request_mainnet_fails_closed_with_consent_flag(tmp_path, capsys):
+def test_request_mainnet_not_enabled(tmp_path, capsys):
     args = _args("request")
     args.phase = "mainnet50"
     args.consent_real = True
     code = cmd_request(args)
     assert code == 4
     out = capsys.readouterr().out
-    assert "disabled in this build" in out
+    assert "not enabled" in out
+
+
+def test_request_demo_consent_missing_credentials_fails_closed(
+    tmp_path, capsys, monkeypatch
+):
+    import sigforge.cli.pilot as pilot_cli
+
+    # Hermetic: simulate an unavailable demo credential boundary. The real
+    # boundary may resolve credentials through a provider/.env; this test
+    # only verifies the fail-closed branch before any API call.
+    def _raise(*_a, **_k):
+        raise RuntimeError("BINANCE_DEMO_* not configured (simulated)")
+
+    monkeypatch.setattr(pilot_cli, "_build_demo_runtime", _raise)
+    args = _args("request")
+    args.phase = "demo"
+    args.consent_real = True
+    args.config_dir = "config/pilot"
+    args.data_dir = str(tmp_path / "demo")
+    args.symbol = None
+    args.side = None
+    args.notional = None
+    args.equity = None
+    code = cmd_request(args)
+    assert code == 4
+    out = capsys.readouterr().out
+    assert "aborted" in out  # no order, no API call
+
+
+def test_runtime_truth_demo_missing_credentials_fails_closed(
+    tmp_path, capsys, monkeypatch
+):
+    import sigforge.cli.pilot as pilot_cli
+
+    def _raise(*_a, **_k):
+        raise RuntimeError("BINANCE_DEMO_* not configured (simulated)")
+
+    monkeypatch.setattr(pilot_cli, "_build_demo_runtime", _raise)
+    args = _args("runtime-truth")
+    args.phase = "demo"
+    args.consent_real = True
+    args.config_dir = "config/pilot"
+    args.data_dir = str(tmp_path / "demo")
+    code = cmd_runtime_truth(args)
+    assert code == 4
+    out = capsys.readouterr().out
+    assert "aborted" in out
+
+
+def test_readiness_p2_injected_runtime_truth_passes_offline(
+    tmp_path, capsys, monkeypatch
+):
+    import json
+
+    monkeypatch.setenv("BINANCE_DEMO_API_KEY", "presence-only")
+    monkeypatch.setenv("BINANCE_DEMO_API_SECRET", "presence-only")
+    evidence = tmp_path / "runtime_truth.json"
+    evidence.write_text(
+        json.dumps({"passed": True, "reconciliation_ok": True}),
+        encoding="utf-8",
+    )
+    args = _args("readiness")
+    args.phase = "demo"
+    args.config_dir = "config/pilot"
+    args.data_dir = str(tmp_path / "data")
+    args.runtime_truth = str(evidence)
+    assert cmd_readiness(args) == 0
+    out = capsys.readouterr().out
+    assert '"passed": true' in out
 
 
 def test_readiness_paper_offline(tmp_path, capsys):

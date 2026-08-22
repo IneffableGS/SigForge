@@ -1,11 +1,14 @@
 """`sig-forge pilot` - LIVE_EXECUTION_PILOT CLI (isolated capability).
 
 Hard fail-closed rules:
-  * real-order-capable phases (demo/mainnet50/mainnet200) are DISABLED in this
-    build: ``PILOT_REAL_EXECUTION_ENABLED`` is False and cannot be overridden
-    by flags (no --auto-confirm / --force / --skip-* / --bypass-* /
+  * per-phase enablement switch (``PILOT_PHASE_EXECUTION_ENABLED``) is an
+    explicit, human-approved code gate; never default-on and never settable
+    through CLI flags (no --auto-confirm / --force / --skip-* / --bypass-* /
     --synthetic-candidate exist).
   * every OPEN requires a PendingApproval; approval requires HITL.
+  * P2 Demo was human-approved for enablement in the 2026-08-22 P2 Demo
+    Enablement Wave; execution still additionally requires BINANCE_DEMO_*
+    credential sources and ``--consent-real`` per invocation.
 """
 
 from __future__ import annotations
@@ -20,8 +23,15 @@ from sigforge.pilot.context import PilotConfig, PilotPhase
 from sigforge.pilot.readiness import PilotReadinessGate
 from sigforge.pilot.state import PilotStateMachine, PilotStateStore
 
-# Software gate: real execution is intentionally disabled in this build.
-PILOT_REAL_EXECUTION_ENABLED = False
+# Per-phase real-execution enablement (independent, explicit, human-approved).
+# P2 Demo: approved 2026-08-22 (P2 Demo Enablement Wave). Mainnet: NOT
+# approved. This dict is the only switch; CLI flags cannot modify it.
+PILOT_REAL_EXECUTION_ENABLED: dict[str, bool] = {
+    "paper": False,
+    "demo": True,
+    "mainnet50": False,
+    "mainnet200": False,
+}
 
 _PHASE_MAP = {
     "paper": PilotPhase.P1_PAPER,
@@ -60,18 +70,22 @@ def _real_phase(args) -> bool:
 
 
 def _guard_real_execution(args) -> int | None:
-    """Refuse demo/mainnet execution in this build (fail-closed)."""
+    """Per-phase enablement + per-invocation human consent (fail-closed)."""
     if not _real_phase(args):
         return None
-    if not PILOT_REAL_EXECUTION_ENABLED:
+    enabled = PILOT_REAL_EXECUTION_ENABLED.get(args.phase, False)
+    if not enabled:
         print(
-            "FAIL: real-order-capable pilot execution is disabled in this build "
-            "(PILOT_REAL_EXECUTION_ENABLED=False). "
+            f"FAIL: pilot phase {args.phase!r} execution is not enabled "
+            "(PILOT_REAL_EXECUTION_ENABLED[phase]=False). "
             "No app was built; no API call was made."
         )
         return 4
     if not getattr(args, "consent_real", False):
-        print("FAIL: demo/mainnet execution requires explicit --consent-real")
+        print(
+            "FAIL: demo/mainnet execution requires explicit --consent-real "
+            "per invocation"
+        )
         return 4
     return None
 
@@ -81,7 +95,16 @@ def cmd_readiness(args) -> int:
         config_dir=args.config_dir,
         data_dir=args.data_dir,
     )
-    report = gate.evaluate(_config(args))
+    runtime_truth = None
+    if getattr(args, "runtime_truth", None):
+        try:
+            runtime_truth = json.loads(
+                Path(args.runtime_truth).read_text(encoding="utf-8")
+            )
+        except (OSError, json.JSONDecodeError) as exc:
+            print(f"FAIL: cannot read --runtime-truth evidence: {exc}")
+            return 2
+    report = gate.evaluate(_config(args), runtime_truth=runtime_truth)
     _print(report.to_dict(), args)
     return 0 if report.passed else 1
 
@@ -142,6 +165,18 @@ def _build_paper_runtime(args) -> tuple[Any, Any]:
     return app, PilotRuntime.from_app(app)
 
 
+def _build_demo_runtime(args) -> tuple[Any, Any]:
+    """Build the canonical demo app (BINANCE_DEMO_* only; never mainnet)."""
+    from sigforge.application.factory import build_demo_app
+    from sigforge.pilot.harness import PilotRuntime
+
+    app = build_demo_app(
+        config_dir=args.config_dir,
+        data_dir=args.data_dir,
+    )
+    return app, PilotRuntime.from_app(app)
+
+
 def _paper_harness(args, runtime) -> tuple[Any, str]:
     from sigforge.pilot.context import PilotPhase
     from sigforge.pilot.evidence import PilotEvidenceStore
@@ -160,14 +195,93 @@ def _paper_harness(args, runtime) -> tuple[Any, str]:
     return harness, run_id
 
 
+def _demo_harness(args, runtime) -> tuple[Any, str]:
+    from sigforge.pilot.evidence import PilotEvidenceStore
+    from sigforge.pilot.harness import PilotHarness
+
+    run_id = f"cli-demo-{datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%SZ')}"
+    config = PilotConfig.for_phase(PilotPhase.P2_DEMO, run_id=run_id)
+    harness = PilotHarness(
+        config,
+        runtime,
+        consent=True,
+        state=PilotStateMachine(initial=PilotPhase.P2_DEMO),
+        evidence=PilotEvidenceStore(Path(args.data_dir)),
+    )
+    return harness, run_id
+
+
+def cmd_runtime_truth(args) -> int:
+    """Single-run demo runtime truth: startup recovery + ledger + venue.
+
+    Human-started, human-stopped, one-shot. Uses BINANCE_DEMO_* only and never
+    touches mainnet credentials/APIs.
+    """
+    if blocked := _guard_real_execution(args):
+        return blocked
+    if args.phase != "demo":
+        print("FAIL: runtime-truth supports only --phase demo in this build")
+        return 4
+    try:
+        app, runtime = _build_demo_runtime(args)
+    except Exception as exc:  # noqa: BLE001 - fail-closed before any API call
+        print(f"FAIL: demo runtime truth aborted before API calls: {exc}")
+        return 4
+    from sigforge.application.trading_runtime import (
+        run_ledger_recovery,
+        run_trading_startup_recovery,
+    )
+    from sigforge.application.venue_readiness import run_venue_readiness
+
+    recovery = run_trading_startup_recovery(app, venue_connected=True)
+    ledger = run_ledger_recovery(app)
+    symbols = list(getattr(app.settings, "symbols", []) or [])
+    venue = run_venue_readiness(
+        runtime.exchange, symbols, required_rounds=3, budget=4
+    )
+    ok = bool(
+        recovery.get("phase") == "ready"
+        and recovery.get("truth_verified") is True
+        and venue.ready
+    )
+    evidence = {
+        "passed": ok,
+        "reconciliation_ok": ok
+        and all(r.get("error") is None for r in ledger),
+        "recovery_phase": recovery.get("phase"),
+        "truth_verified": recovery.get("truth_verified"),
+        "ledger_count": len(ledger),
+        "venue_ready": bool(venue.ready),
+        "venue_rounds": venue.rounds,
+        "ts": datetime.now(timezone.utc).isoformat(),
+    }
+    path = (
+        Path(args.data_dir)
+        / "pilot"
+        / f"runtime_truth_{datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%SZ')}.json"
+    )
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(evidence, ensure_ascii=False, indent=2), encoding="utf-8")
+    _print({**evidence, "evidence_file": str(path)}, args)
+    return 0 if ok else 1
+
+
 def cmd_request(args) -> int:
     if blocked := _guard_real_execution(args):
         return blocked
-    if args.phase != "paper":
-        print("FAIL: pilot request only supports --phase paper in this build")
+    if args.phase == "demo":
+        try:
+            app, runtime = _build_demo_runtime(args)
+        except Exception as exc:  # noqa: BLE001 - fail-closed before API
+            print(f"FAIL: demo app build aborted (no API call): {exc}")
+            return 4
+        harness, run_id = _demo_harness(args, runtime)
+    elif args.phase == "paper":
+        app, runtime = _build_paper_runtime(args)
+        harness, run_id = _paper_harness(args, runtime)
+    else:
+        print("FAIL: pilot request supports only --phase paper|demo in this build")
         return 4
-    app, runtime = _build_paper_runtime(args)
-    harness, run_id = _paper_harness(args, runtime)
     config = harness.config
     intent = harness.build_intent(
         symbol=args.symbol or config.symbol,
@@ -184,7 +298,7 @@ def cmd_request(args) -> int:
         return 1
     _print(
         {
-            "phase": "p1_paper",
+            "phase": config.phase.value,
             "run_id": run_id,
             "approval_id": proposal.approval.approval_id,
             "intent_id": intent.intent_id,
@@ -201,18 +315,26 @@ def cmd_request(args) -> int:
 def cmd_confirm(args) -> int:
     if blocked := _guard_real_execution(args):
         return blocked
-    if args.phase != "paper":
-        print("FAIL: pilot confirm only supports --phase paper in this build")
+    if args.phase not in ("paper", "demo"):
+        print("FAIL: pilot confirm supports only --phase paper|demo in this build")
         return 4
     if not args.approval_id:
         print("FAIL: --approval-id required")
         return 2
-    app, runtime = _build_paper_runtime(args)
-    harness, run_id = _paper_harness(args, runtime)
+    try:
+        if args.phase == "demo":
+            app, runtime = _build_demo_runtime(args)
+            harness, run_id = _demo_harness(args, runtime)
+        else:
+            app, runtime = _build_paper_runtime(args)
+            harness, run_id = _paper_harness(args, runtime)
+    except Exception as exc:  # noqa: BLE001 - fail-closed before API
+        print(f"FAIL: app build aborted (no API call): {exc}")
+        return 4
     order = harness.confirm(args.approval_id)
     _print(
         {
-            "phase": "p1_paper",
+            "phase": harness.config.phase.value,
             "run_id": run_id,
             "approval_id": args.approval_id,
             "order_id": order.order_id,
@@ -232,31 +354,50 @@ def cmd_confirm(args) -> int:
 def cmd_reject(args) -> int:
     if blocked := _guard_real_execution(args):
         return blocked
-    if args.phase != "paper":
-        print("FAIL: pilot reject only supports --phase paper in this build")
+    if args.phase not in ("paper", "demo"):
+        print("FAIL: pilot reject supports only --phase paper|demo in this build")
         return 4
     if not args.approval_id:
         print("FAIL: --approval-id required")
         return 2
-    app, runtime = _build_paper_runtime(args)
-    harness, _ = _paper_harness(args, runtime)
+    try:
+        if args.phase == "demo":
+            app, runtime = _build_demo_runtime(args)
+            harness, _ = _demo_harness(args, runtime)
+        else:
+            app, runtime = _build_paper_runtime(args)
+            harness, _ = _paper_harness(args, runtime)
+    except Exception as exc:  # noqa: BLE001 - fail-closed before API
+        print(f"FAIL: app build aborted (no API call): {exc}")
+        return 4
     harness.reject(args.approval_id, reason=args.reason or "operator rejected")
-    _print({"phase": "p1_paper", "approval_id": args.approval_id, "rejected": True}, args)
+    _print(
+        {"phase": harness.config.phase.value, "approval_id": args.approval_id, "rejected": True},
+        args,
+    )
     return 0
 
 
 def cmd_exit(args) -> int:
     if blocked := _guard_real_execution(args):
         return blocked
-    if args.phase != "paper":
-        print("FAIL: pilot exit only supports --phase paper in this build")
+    if args.phase not in ("paper", "demo"):
+        print("FAIL: pilot exit supports only --phase paper|demo in this build")
         return 4
-    app, runtime = _build_paper_runtime(args)
-    harness, run_id = _paper_harness(args, runtime)
+    try:
+        if args.phase == "demo":
+            app, runtime = _build_demo_runtime(args)
+            harness, run_id = _demo_harness(args, runtime)
+        else:
+            app, runtime = _build_paper_runtime(args)
+            harness, run_id = _paper_harness(args, runtime)
+    except Exception as exc:  # noqa: BLE001 - fail-closed before API
+        print(f"FAIL: app build aborted (no API call): {exc}")
+        return 4
     outcome = harness.exit_replay(symbol=args.symbol or "SOL/USDT")
     _print(
         {
-            "phase": "p1_paper",
+            "phase": harness.config.phase.value,
             "run_id": run_id,
             "symbol": args.symbol or "SOL/USDT",
             "accepted": outcome.accepted,
@@ -305,9 +446,14 @@ def _add_common(sp: argparse.ArgumentParser) -> None:
     sp.add_argument("--approval-id", dest="approval_id", default=None)
     sp.add_argument("--position-id", dest="position_id", default=None)
     sp.add_argument("--reason", default="")
+    sp.add_argument(
+        "--runtime-truth",
+        dest="runtime_truth",
+        default=None,
+        help="path to runtime_truth evidence JSON (readiness only)",
+    )
     sp.add_argument("--consent-real", dest="consent_real", action="store_true",
-                    help="explicit human consent marker (real execution still "
-                         "disabled by the software gate in this build)")
+                    help="explicit per-invocation human consent marker")
     sp.add_argument("--json", action="store_true")
 
 
@@ -321,6 +467,11 @@ def register_parsers(sub: argparse._SubParsersAction) -> None:
     _add_common(readiness)
     plan = subp.add_parser("plan", help="offline pilot intent plan")
     _add_common(plan)
+    runtime_truth = subp.add_parser(
+        "runtime-truth",
+        help="one-shot demo runtime truth: startup recovery + ledger + venue readiness",
+    )
+    _add_common(runtime_truth)
     for name, help_text in (
         ("request", "create PendingApproval (HITL)"),
         ("confirm", "human-confirm a PendingApproval"),
@@ -341,6 +492,7 @@ def dispatch(command: str, args: argparse.Namespace) -> int | None:
     handlers = {
         "readiness": cmd_readiness,
         "plan": cmd_plan,
+        "runtime-truth": cmd_runtime_truth,
         "request": cmd_request,
         "confirm": cmd_confirm,
         "reject": cmd_reject,
