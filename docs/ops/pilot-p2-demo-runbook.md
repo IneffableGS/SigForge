@@ -26,8 +26,10 @@ P2 阶段用 Binance Demo（`demo-fapi.binance.com`，`BINANCE_DEMO_API_KEY/SECR
 ## 2. 单次执行流程（每步人工触发，禁止自动发单）
 
 ```text
-1. sig-forge pilot plan     --phase demo --side long --notional 10 --equity 200
-2. sig-forge pilot request  --phase demo ...          # 创建 PendingApproval（不成交）
+1. sig-forge pilot plan     --phase demo --side long --notional 10 --equity 5000
+   # sizing 钳制到 1% 下限；真实名义 = demo equity x 1% <= 60 USDT (P2 cap)
+2. sig-forge pilot request  --phase demo --notional 10 --equity 5000 --consent-real
+   # 创建 PendingApproval（不成交）
 3. 人工核对 approval 与资金/仓位后：
    sig-forge pilot confirm  --phase demo --approval-id <id>   # 唯一真实下单入口
 4. 观察 fill truth / protection（stop/take）：

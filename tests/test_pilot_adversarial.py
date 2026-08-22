@@ -219,8 +219,8 @@ def test_daily_loss_exceeded_halts(tmp_path):
     assert proposal.approval is None
 
 
-# 6. notional > 50 rejected in P3
-def test_notional_over_50_rejected(tmp_path):
+# 6. notional > 60 rejected in P3
+def test_notional_over_60_rejected(tmp_path):
     harness, runtime, _ = _harness(
         tmp_path,
         phase=PilotPhase.P3_MAINNET_50,
@@ -235,6 +235,43 @@ def test_notional_over_50_rejected(tmp_path):
     )
     with pytest.raises(PilotIntentError):
         harness.propose(intent)
+
+
+# 6b. notional > 60 rejected in P2 demo as well
+def test_notional_over_60_rejected_p2(tmp_path):
+    harness, runtime, _ = _harness(
+        tmp_path,
+        phase=PilotPhase.P2_DEMO,
+        consent=True,
+        balance=Decimal("1000"),
+    )
+    intent = _open_intent(harness, equity=Decimal("200"))
+    intent = intent.model_copy(
+        update={
+            "entry": intent.entry.model_copy(update={"size_pct_equity": Decimal("0.10")})
+        }
+    )
+    with pytest.raises(PilotIntentError):
+        harness.propose(intent)
+
+
+# 6c. demo equity 5220.2775332 at 1% sizing -> notional ~52.20 <= 60 PASS
+def test_p2_demo_equity_5220_one_pct_passes(tmp_path):
+    harness, _, _ = _harness(
+        tmp_path,
+        phase=PilotPhase.P2_DEMO,
+        consent=True,
+        balance=Decimal("5220.2775332"),
+    )
+    intent = harness.build_intent(
+        symbol="SOL/USDT",
+        side="long",
+        equity_usdt=Decimal("5220.2775332"),
+        notional_target_usdt=Decimal("10"),
+    )
+    assert intent.entry.size_pct_equity == Decimal("0.01")
+    proposal = harness.propose(intent)
+    assert proposal.approval is not None
 
 
 # 7. notional > 200 rejected in P4
@@ -423,4 +460,3 @@ def test_state_cannot_alter_real_trading_eligible(tmp_path):
     store.save(sm)
     loaded = store.load()
     assert "real_trading_eligible" not in loaded
-

@@ -39,7 +39,7 @@ class PilotStopConditions:
 
     max_daily_loss_pct: Decimal = Decimal("0.03")
     max_drawdown_pct: Decimal = Decimal("0.10")
-    max_position_notional_usdt: Decimal = Decimal("50")
+    max_position_notional_usdt: Decimal = Decimal("60")
     max_open_positions: int = 1
 
 
@@ -56,7 +56,7 @@ class PilotConfig:
     allowed_symbols: frozenset[str] = frozenset({"SOL/USDT", "BTC/USDT"})
     side: Literal["long", "short"] = "long"
     leverage: int = 1
-    notional_cap_usdt: Decimal = Decimal("50")
+    notional_cap_usdt: Decimal = Decimal("60")
     default_notional_usdt: Decimal = Decimal("10")
     force_open: bool = False
     auto_confirm_modes: tuple[str, ...] = ()
@@ -82,8 +82,10 @@ class PilotConfig:
         cap = Decimal(self.notional_cap_usdt)
         if cap <= 0:
             problems.append("notional_cap_usdt must be > 0")
-        if self.phase == PilotPhase.P3_MAINNET_50 and cap > Decimal("50"):
-            problems.append("P3 notional cap must be <= 50 USDT")
+        if self.phase == PilotPhase.P3_MAINNET_50 and cap > Decimal("60"):
+            problems.append("P3 notional cap must be <= 60 USDT")
+        if self.phase == PilotPhase.P2_DEMO and cap > Decimal("60"):
+            problems.append("P2 notional cap must be <= 60 USDT")
         if self.phase == PilotPhase.P4_MAINNET_200 and cap > Decimal("200"):
             problems.append("P4 notional cap must be <= 200 USDT")
         if self.force_open is not False:
@@ -116,10 +118,10 @@ class PilotConfig:
         cap = {
             PilotPhase.P0_ARCHITECTURE_READY: "50",
             PilotPhase.P1_PAPER: "50",
-            PilotPhase.P2_DEMO: "50",
-            PilotPhase.P3_MAINNET_50: "50",
+            PilotPhase.P2_DEMO: "60",
+            PilotPhase.P3_MAINNET_50: "60",
             PilotPhase.P4_MAINNET_200: "200",
-        }.get(phase, "50")
+        }.get(phase, "60")
         values: dict[str, object] = {
             "phase": phase,
             "notional_cap_usdt": Decimal(cap),
@@ -138,4 +140,3 @@ class PilotConfig:
     def requires_consent(self) -> bool:
         """True when a real-order-capable phase needs explicit human consent."""
         return self.phase in REAL_CAPABLE_PHASES
-

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+from decimal import Decimal
 
 from sigforge.cli.pilot import (
     PILOT_REAL_EXECUTION_ENABLED,
@@ -119,6 +120,148 @@ def test_readiness_p2_injected_runtime_truth_passes_offline(
     assert cmd_readiness(args) == 0
     out = capsys.readouterr().out
     assert '"passed": true' in out
+
+
+def _fake_paper_runtime(tmp_path):
+    """Hermetic FakeExchange pipeline wrapped like a demo runtime."""
+    from decimal import Decimal as _D
+    from types import SimpleNamespace
+
+    from sigforge.contracts.trading_context import (
+        CapitalLimit,
+        ExecutionBackend,
+        TradingContext,
+        TradingMode,
+    )
+    from sigforge.core.config.settings import load_sigforge_settings
+    from sigforge.layer5_execution.exchange.fake import FakeExchange
+    from sigforge.layer5_execution.pipeline import ExecutionPipeline
+    from sigforge.layer5_execution.risk.limits import RiskLimits
+    from sigforge.persistence.repository import Repository
+    from sigforge.pilot.harness import PilotRuntime
+
+    settings = load_sigforge_settings("config/pilot")
+    exchange = FakeExchange(
+        balance=_D("5220.2775332"),
+        prices={"SOL/USDT": _D("150")},
+        adapter_idempotency_v0=True,
+    )
+    repo = Repository(tmp_path / "sigforge.db")
+    pipeline = ExecutionPipeline(
+        exchange,
+        repo,
+        RiskLimits(
+            max_position_pct=0.10,
+            max_risk_per_trade_pct=0.02,
+            max_daily_loss_pct=0.03,
+            max_open_positions=1,
+            approval_timeout_sec=600,
+            price_drift_pct=0.005,
+            max_leverage=1,
+            liquidation_buffer_pct=0.2,
+        ),
+        audit_dir=tmp_path / "audit",
+        live_capital_min=_D("100"),
+        live_capital_max=_D("200"),
+        live_trading=False,
+        execution_backend="native",
+        mode="paper",
+        data_dir=tmp_path,
+        oms_lifecycle_v0=True,
+        fill_immutable_v0=True,
+        risk_guard_v0=True,
+        kill_switch_v0=True,
+        execution_quote_v0=True,
+        approval_expired_v0=True,
+        auto_confirm_modes=[],
+        submission_ledger_v0=True,
+        recovery_v0=True,
+        trading_context=TradingContext(
+            mode=TradingMode.PAPER,
+            venue="fake",
+            execution_backend=ExecutionBackend.NATIVE,
+            risk_profile="pilot",
+            approval_policy="hitl",
+            capital_limit=CapitalLimit(
+                min_usdt=_D("100"), max_usdt=_D("200")
+            ),
+            allow_real_order=False,
+        ),
+    )
+    runtime = PilotRuntime(
+        pipeline=pipeline,
+        repository=repo,
+        settings=settings,
+        data_dir=tmp_path,
+        mode="paper",
+        config_dir=tmp_path / "config",
+    )
+    app = SimpleNamespace(
+        pipeline=pipeline,
+        repository=repo,
+        settings=settings,
+        mode="paper",
+    )
+    return app, runtime
+
+
+def test_request_demo_in_process_truth_failure_fail_closed(
+    tmp_path, capsys, monkeypatch
+):
+    import sigforge.application.trading_runtime as tr
+    import sigforge.cli.pilot as pilot_cli
+
+    monkeypatch.setattr(pilot_cli, "_build_demo_runtime", lambda *a, **k: (None, None))
+
+    def _blocked(*_a, **_k):
+        return {"phase": "blocked", "truth_verified": False}
+
+    monkeypatch.setattr(tr, "run_trading_startup_recovery", _blocked)
+    args = _args("request")
+    args.phase = "demo"
+    args.consent_real = True
+    args.config_dir = "config/pilot"
+    args.data_dir = str(tmp_path)
+    args.symbol = None
+    args.side = None
+    args.notional = None
+    args.equity = None
+    code = cmd_request(args)
+    assert code == 4
+    out = capsys.readouterr().out
+    assert "in-process demo truth" in out
+
+
+def test_request_demo_in_process_truth_ready_creates_approval(
+    tmp_path, capsys, monkeypatch
+):
+    import json
+
+    import sigforge.application.trading_runtime as tr
+    import sigforge.cli.pilot as pilot_cli
+
+    app, runtime = _fake_paper_runtime(tmp_path)
+    monkeypatch.setattr(
+        pilot_cli, "_build_demo_runtime", lambda *a, **k: (app, runtime)
+    )
+
+    def _ready(*_a, **_k):
+        return {"phase": "ready", "truth_verified": True}
+
+    monkeypatch.setattr(tr, "run_trading_startup_recovery", _ready)
+    args = _args("request")
+    args.phase = "demo"
+    args.consent_real = True
+    args.config_dir = "config/pilot"
+    args.data_dir = str(tmp_path)
+    args.symbol = None
+    args.side = None
+    args.notional = Decimal("10")
+    args.equity = Decimal("5000")
+    assert cmd_request(args) == 0
+    out = capsys.readouterr().out
+    approval_id = json.loads(out)["approval_id"]
+    assert approval_id.startswith("appr-")
 
 
 def test_readiness_paper_offline(tmp_path, capsys):

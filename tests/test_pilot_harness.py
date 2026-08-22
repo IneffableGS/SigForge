@@ -181,6 +181,8 @@ def test_full_chain_writes_isolated_evidence(tmp_path):
     assert confirm["snapshot_manifest_id"] is None
     assert confirm["certification_status"] is None
     assert confirm["fill_truth"]["fill_price"] == "150.0"
+    assert confirm["execution_truth"]["stop_loss_order_id"] is not None
+    assert confirm["execution_truth"]["take_profit_order_id"] is not None
     assert "reconciliation_result" in confirm
     assert "tca" in confirm
     # physically isolated: no promotion path anywhere under evidence root

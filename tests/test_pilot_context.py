@@ -23,19 +23,20 @@ def test_default_config_uses_sol_usdt_and_leverage_one():
     assert cfg.evidence_namespace == "pilot"
 
 
-def test_phase_caps_p3_50_p4_200():
+def test_phase_caps_p2_p3_60_p4_200():
     p3 = PilotConfig.for_phase(PilotPhase.P3_MAINNET_50)
     p4 = PilotConfig.for_phase(PilotPhase.P4_MAINNET_200)
     p2 = PilotConfig.for_phase(PilotPhase.P2_DEMO)
-    assert p3.notional_cap_usdt == Decimal("50")
+    assert p3.notional_cap_usdt == Decimal("60")
     assert p4.notional_cap_usdt == Decimal("200")
-    assert p2.notional_cap_usdt == Decimal("50")
+    assert p2.notional_cap_usdt == Decimal("60")
 
 
 @pytest.mark.parametrize(
     "phase,cap",
     [
-        (PilotPhase.P3_MAINNET_50, Decimal("51")),
+        (PilotPhase.P3_MAINNET_50, Decimal("61")),
+        (PilotPhase.P2_DEMO, Decimal("61")),
         (PilotPhase.P4_MAINNET_200, Decimal("201")),
     ],
 )
@@ -84,4 +85,3 @@ def test_capital_band_must_be_valid():
 def test_stop_and_take_positive():
     with pytest.raises(PilotConfigError):
         PilotConfig.for_phase(PilotPhase.P3_MAINNET_50, stop_loss_pct=Decimal("0"))
-

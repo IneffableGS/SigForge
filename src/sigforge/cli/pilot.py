@@ -211,6 +211,25 @@ def _demo_harness(args, runtime) -> tuple[Any, str]:
     return harness, run_id
 
 
+def _ensure_demo_runtime_truth_in_process(app) -> dict:
+    """Re-establish truth/reconciliation in-process (existing recovery path).
+
+    The pilot CLI is stateless: runtime-truth runs in its own process, so a
+    fresh request/confirm process starts with PositionSync=init_required.
+    Reuse the existing startup recovery (read-only) so RiskGuard's
+    [POSITION_SYNC] gate can pass in-process. Never bypasses the gate.
+    """
+    from sigforge.application.trading_runtime import run_trading_startup_recovery
+
+    recovery = run_trading_startup_recovery(app, venue_connected=True)
+    if recovery.get("phase") != "ready" or recovery.get("truth_verified") is not True:
+        raise RuntimeError(
+            "in-process demo truth not verified: "
+            f"phase={recovery.get('phase')} truth={recovery.get('truth_verified')}"
+        )
+    return recovery
+
+
 def cmd_runtime_truth(args) -> int:
     """Single-run demo runtime truth: startup recovery + ledger + venue.
 
@@ -272,6 +291,7 @@ def cmd_request(args) -> int:
     if args.phase == "demo":
         try:
             app, runtime = _build_demo_runtime(args)
+            _ensure_demo_runtime_truth_in_process(app)
         except Exception as exc:  # noqa: BLE001 - fail-closed before API
             print(f"FAIL: demo app build aborted (no API call): {exc}")
             return 4
@@ -324,6 +344,7 @@ def cmd_confirm(args) -> int:
     try:
         if args.phase == "demo":
             app, runtime = _build_demo_runtime(args)
+            _ensure_demo_runtime_truth_in_process(app)
             harness, run_id = _demo_harness(args, runtime)
         else:
             app, runtime = _build_paper_runtime(args)
@@ -344,6 +365,14 @@ def cmd_confirm(args) -> int:
             ),
             "amount": str(order.amount) if order.amount is not None else None,
             "position_id": order.position_id,
+            "stop_loss_order_id": order.stop_loss_order_id,
+            "take_profit_order_id": order.take_profit_order_id,
+            "stop_loss_price": (
+                str(order.stop_loss_price) if order.stop_loss_price is not None else None
+            ),
+            "take_profit_price": (
+                str(order.take_profit_price) if order.take_profit_price is not None else None
+            ),
             "message": order.message,
         },
         args,

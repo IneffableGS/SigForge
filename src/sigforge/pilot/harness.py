@@ -430,6 +430,18 @@ class PilotHarness:
                     "success": bool(order.success),
                     "message": order.message,
                     "position_id": order.position_id,
+                    "stop_loss_order_id": order.stop_loss_order_id,
+                    "take_profit_order_id": order.take_profit_order_id,
+                    "stop_loss_price": (
+                        str(order.stop_loss_price)
+                        if order.stop_loss_price is not None
+                        else None
+                    ),
+                    "take_profit_price": (
+                        str(order.take_profit_price)
+                        if order.take_profit_price is not None
+                        else None
+                    ),
                 },
                 "fill_truth": {
                     "fill_price": str(order.fill_price) if order.fill_price is not None else None,
