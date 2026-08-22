@@ -17,15 +17,20 @@ from __future__ import annotations
 
 import asyncio
 import json
+import os
 import random
 import time
-from datetime import datetime
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Awaitable, Callable
 
 import websockets
 
 from sigforge.layer1_data.sources.bookticker.gap import UpdateIdTracker
+from sigforge.layer1_data.sources.bookticker.heartbeat import (
+    heartbeat_file_sizes,
+    write_heartbeat,
+)
 from sigforge.layer1_data.sources.bookticker.manifest import (
     build_day_manifest,
     day_manifest_path,
@@ -68,13 +73,20 @@ async def run_collector(
     max_seconds: float | None = None,
     ws_factory: Callable[[], Awaitable[Any]] | None = None,
     recv_timeout_s: float = 10.0,
+    stop_event: asyncio.Event | None = None,
+    heartbeat_interval_s: float = FLUSH_INTERVAL_S,
 ) -> dict[str, Any]:
     """Collect bookTicker events until ``max_seconds`` elapses or interrupted.
 
     ``ws_factory`` is a test seam returning an async context manager whose
     ``__aenter__`` yields an object with an async ``recv()`` (mirrors
     ``websockets.connect``). ``recv_timeout_s`` bounds each ``recv`` wait so the
-    watchdog and ``max_seconds`` checks stay live.
+    watchdog and ``max_seconds`` checks stay live. ``stop_event`` enables a
+    Ctrl+C-equivalent graceful stop (``_GracefulStop`` -> summary returned,
+    writers closed, data flushed). A heartbeat file is written periodically
+    (``heartbeat_interval_s``) and once more on exit, so external monitors can
+    distinguish "collecting into memory buffers" from a real stall without
+    relying on external file-size stat.
     """
     root = Path(root)
     today = utc_day_of(int(time.time() * 1000))
@@ -112,9 +124,12 @@ async def run_collector(
         lambda: websockets.connect(url, ping_interval=20, max_size=2 ** 22)
     )
     start = time.monotonic()
+    start_ts_iso = datetime.now(timezone.utc).isoformat()
     reconnect_attempt = 0
     recv_timeout = min(recv_timeout_s, WATCHDOG_EMPTY_S)
     last_flush_at = start
+    last_heartbeat_at = start
+    hb_stop = asyncio.Event()
 
     def seal_active_day() -> None:
         """Close and seal the previous, complete UTC day (fail-closed on error)."""
@@ -139,13 +154,49 @@ async def run_collector(
             )
         active_day = None
 
+    def _write_hb(*, running: bool) -> None:
+        write_heartbeat(
+            root=root,
+            pid=os.getpid(),
+            start_ts=start_ts_iso,
+            ts=datetime.now(timezone.utc).isoformat(),
+            messages_seen=summary["messages_seen"],
+            malformed=summary["malformed"],
+            duplicates=tracker.duplicates,
+            u_skip_count=sum(
+                rec["count"] for rec in tracker.u_skips.values()
+            ),
+            reconnect_attempts=reconnect_attempt,
+            active_day=active_day.strftime("%Y-%m-%d") if active_day else None,
+            partial_day=summary.get("partial_day"),
+            symbols=summary["symbols"],
+            file_sizes=heartbeat_file_sizes(writers),
+            running=running,
+            collector_version=COLLECTOR_VERSION,
+        )
+
+    async def _heartbeat_loop() -> None:
+        while True:
+            _write_hb(running=True)
+            try:
+                await asyncio.wait_for(hb_stop.wait(), timeout=heartbeat_interval_s)
+                return
+            except TimeoutError:
+                continue
+
+    hb_task = asyncio.create_task(_heartbeat_loop())
+
     try:
         while True:
+            if stop_event is not None and stop_event.is_set():
+                break
             if max_seconds is not None and time.monotonic() - start >= max_seconds:
                 break
             try:
                 async with factory() as ws:
                     while True:
+                        if stop_event is not None and stop_event.is_set():
+                            raise _GracefulStop
                         if max_seconds is not None and time.monotonic() - start >= max_seconds:
                             raise _GracefulStop
                         try:
@@ -202,10 +253,14 @@ async def run_collector(
                             if ts_us != last_csv_ts_by_symbol.get(symbol):
                                 writer.write_csv_row(row)
                                 last_csv_ts_by_symbol[symbol] = ts_us
-                        if time.monotonic() - last_flush_at >= FLUSH_INTERVAL_S:
+                        now = time.monotonic()
+                        if now - last_flush_at >= FLUSH_INTERVAL_S:
                             for w in writers.values():
                                 w.flush()
-                            last_flush_at = time.monotonic()
+                            last_flush_at = now
+                        if now - last_heartbeat_at >= heartbeat_interval_s:
+                            _write_hb(running=True)
+                            last_heartbeat_at = now
             except _GracefulStop:
                 break
             except _WatchdogTimeout:
@@ -216,7 +271,9 @@ async def run_collector(
                         f"{recv_timeout:.1f}s after {MAX_RECONNECT_ATTEMPTS} "
                         "consecutive reconnect attempts"
                     ) from None
-                await asyncio.sleep(backoff_seconds(reconnect_attempt - 1))
+                await _interruptible_sleep(
+                    backoff_seconds(reconnect_attempt - 1), stop_event
+                )
             except Exception:
                 reconnect_attempt += 1
                 if reconnect_attempt > MAX_RECONNECT_ATTEMPTS:
@@ -224,8 +281,12 @@ async def run_collector(
                         "collector reconnect failed after "
                         f"{MAX_RECONNECT_ATTEMPTS} attempts"
                     ) from None
-                await asyncio.sleep(backoff_seconds(reconnect_attempt - 1))
+                await _interruptible_sleep(
+                    backoff_seconds(reconnect_attempt - 1), stop_event
+                )
     finally:
+        hb_stop.set()
+        await asyncio.gather(hb_task, return_exceptions=True)
         for w in writers.values():
             w.close()
         writers.clear()
@@ -233,7 +294,21 @@ async def run_collector(
             summary["partial_day"] = active_day.strftime("%Y-%m-%d")
         summary["u_skips"] = tracker.u_skips
         summary["duplicates"] = tracker.duplicates
+        _write_hb(running=False)
     return summary
+
+
+async def _interruptible_sleep(
+    seconds: float, stop_event: asyncio.Event | None
+) -> None:
+    """Sleep that ends early when a graceful stop is requested."""
+    if stop_event is None:
+        await asyncio.sleep(seconds)
+        return
+    try:
+        await asyncio.wait_for(stop_event.wait(), timeout=seconds)
+    except TimeoutError:
+        pass
 
 
 class _GracefulStop(Exception):

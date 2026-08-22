@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import asyncio
 import json
+import signal
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
@@ -40,16 +41,24 @@ def main() -> None:
     pre_p.add_argument("--ws-seconds", type=float, default=15.0)
     pre_p.add_argument("--skip-ws", action="store_true")
 
+    status_p = sub.add_parser("status", help="root status: days + heartbeat")
+    status_p.add_argument("--root", required=True)
+
     args = parser.parse_args()
     if args.command == "run":
         result = asyncio.run(
-            run_collector(
+            _run_collector_with_signals(
                 symbols=args.symbols,
                 root=args.root,
                 max_seconds=args.max_seconds,
             )
         )
         print(json.dumps(result, indent=2, sort_keys=True))
+        return
+    if args.command == "status":
+        from sigforge.layer1_data.sources.bookticker.status import root_status
+
+        print(json.dumps(root_status(root=args.root), indent=2, sort_keys=True))
         return
     if args.command == "seal":
         day = datetime.strptime(args.day, "%Y-%m-%d").replace(tzinfo=timezone.utc)
@@ -108,6 +117,40 @@ async def _noop_ws_checker(symbols, seconds):
         "symbols_with_events": list(symbols),
         "missing_symbols": [],
     }
+
+
+async def _run_collector_with_signals(
+    *,
+    symbols: list[str],
+    root: str,
+    max_seconds: float | None,
+) -> dict:
+    """Run the collector with Ctrl+C / Ctrl+Break mapped to graceful stop.
+
+    The signal handler sets a stop event instead of raising KeyboardInterrupt,
+    so the collector closes writers, flushes data, writes the final heartbeat,
+    and returns its summary (printed by the caller) instead of dying silently
+    or hanging on cancellation.
+    """
+    stop_event = asyncio.Event()
+
+    def _request_stop(*_args) -> None:
+        stop_event.set()
+
+    for sig_name in ("SIGINT", "SIGBREAK"):
+        sig = getattr(signal, sig_name, None)
+        if sig is None:
+            continue
+        try:
+            signal.signal(sig, _request_stop)
+        except (ValueError, OSError):
+            continue
+    return await run_collector(
+        symbols=symbols,
+        root=root,
+        max_seconds=max_seconds,
+        stop_event=stop_event,
+    )
 
 
 if __name__ == "__main__":

@@ -17,6 +17,7 @@ from sigforge.layer1_data.sources.bookticker.collector import (
     build_stream_url,
     run_collector,
 )
+from sigforge.layer1_data.sources.bookticker.heartbeat import heartbeat_path
 from sigforge.layer1_data.sources.bookticker.manifest import (
     day_manifest_path,
     load_day_manifest,
@@ -372,3 +373,59 @@ async def test_collector_flushes_periodically_without_max_seconds(
         await task
     except asyncio.CancelledError:
         pass
+
+
+async def test_collector_writes_heartbeat_during_and_after_run(
+    tmp_path, monkeypatch
+) -> None:
+    """Liveness: heartbeat is written during the run and finalized on exit."""
+    monkeypatch.setattr(collector_mod, "FLUSH_INTERVAL_S", 0.05)
+    messages = [_msg("BTCUSDT", 1, T1), _msg("BTCUSDT", 2, T1 + 1000)]
+    task = asyncio.create_task(
+        run_collector(
+            symbols=["BTCUSDT"],
+            root=str(tmp_path),
+            max_seconds=2.0,
+            recv_timeout_s=0.1,
+            heartbeat_interval_s=0.05,
+            ws_factory=lambda: FakeWS(messages, keepalive_ms=10),
+        )
+    )
+    await asyncio.sleep(0.3)
+    hb = json.loads(heartbeat_path(tmp_path).read_text(encoding="utf-8"))
+    assert hb["running"] is True
+    assert hb["messages_seen"] >= 1
+    assert hb["active_day"] == "2026-08-21"
+    assert hb["file_sizes"]["BTCUSDT"]["raw_bytes"] > 0  # process-side truth
+    result = await task
+    final = json.loads(heartbeat_path(tmp_path).read_text(encoding="utf-8"))
+    assert final["running"] is False
+    assert final["partial_day"] == "2026-08-21"
+    assert final["messages_seen"] == result["messages_seen"]
+
+
+async def test_stop_event_stops_gracefully_with_summary(tmp_path) -> None:
+    """stop_event gives Ctrl+C-equivalent graceful stop that returns data."""
+    stop_event = asyncio.Event()
+    messages = [_msg("BTCUSDT", 1, T1), _msg("BTCUSDT", 2, T1 + 1000)]
+    task = asyncio.create_task(
+        run_collector(
+            symbols=["BTCUSDT"],
+            root=str(tmp_path),
+            max_seconds=None,
+            recv_timeout_s=0.1,
+            stop_event=stop_event,
+            ws_factory=lambda: FakeWS(messages, keepalive_ms=10),
+        )
+    )
+    await asyncio.sleep(0.3)
+    stop_event.set()
+    result = await asyncio.wait_for(asyncio.shield(task), timeout=5)
+    assert result["messages_seen"] >= 1
+    assert result["partial_day"] == "2026-08-21"
+    assert task.done() and not task.cancelled()
+    # writers closed -> data flushed and readable
+    raw_path = raw_jsonl_path(tmp_path, DAY1, "BTCUSDT")
+    with gzip.open(raw_path, "rt", encoding="utf-8") as f:
+        lines = [line for line in f if line.strip()]
+    assert len(lines) >= 1
