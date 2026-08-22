@@ -149,8 +149,16 @@ async def run_collector(
                         if max_seconds is not None and time.monotonic() - start >= max_seconds:
                             raise _GracefulStop
                         try:
-                            raw = await asyncio.wait_for(ws.recv(), timeout=recv_timeout)
-                        except asyncio.TimeoutError:
+                            # ``asyncio.timeout`` (3.11+) instead of
+                            # ``asyncio.wait_for``: on Windows/Proactor,
+                            # ``wait_for`` can swallow an outer task
+                            # cancellation when the inner future completes in
+                            # the same instant (``except CancelledError: if
+                            # fut.done(): return fut.result()``), so an
+                            # unbounded collector would never stop on Ctrl+C.
+                            async with asyncio.timeout(recv_timeout):
+                                raw = await ws.recv()
+                        except TimeoutError:
                             if max_seconds is not None and time.monotonic() - start >= max_seconds:
                                 raise _GracefulStop from None
                             raise _WatchdogTimeout(

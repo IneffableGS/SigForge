@@ -346,3 +346,29 @@ async def test_collector_flushes_periodically_mid_run(tmp_path, monkeypatch) -> 
     assert os.path.getsize(raw_path) > 0  # periodic flush hit the disk mid-run
     result = await task
     assert result["messages_seen"] > 0
+
+
+async def test_collector_flushes_periodically_without_max_seconds(
+    tmp_path, monkeypatch
+) -> None:
+    """Unbounded runs must flush mid-run exactly like bounded runs."""
+    monkeypatch.setattr(collector_mod, "FLUSH_INTERVAL_S", 0.05)
+    messages = [_msg("BTCUSDT", 1, T1), _msg("BTCUSDT", 2, T1 + 1000)]
+    task = asyncio.create_task(
+        run_collector(
+            symbols=["BTCUSDT"],
+            root=str(tmp_path),
+            max_seconds=None,
+            recv_timeout_s=0.1,
+            ws_factory=lambda: FakeWS(messages, keepalive_ms=10),
+        )
+    )
+    await asyncio.sleep(0.5)
+    raw_path = raw_jsonl_path(tmp_path, DAY1, "BTCUSDT")
+    assert raw_path.exists()
+    assert os.path.getsize(raw_path) > 0  # periodic flush hit the disk mid-run
+    task.cancel()
+    try:
+        await task
+    except asyncio.CancelledError:
+        pass
