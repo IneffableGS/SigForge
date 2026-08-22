@@ -25,16 +25,16 @@ from sigforge.pilot.state import PilotStateMachine, PilotStateStore
 
 # Per-phase real-execution enablement (independent, explicit, human-approved).
 # P2 Demo: approved 2026-08-22 (P2 Demo Enablement Wave).
-# P3 Mainnet50: approved 2026-08-22 (P3 Mainnet First-Order Enablement Wave)
-# for the request -> PendingApproval -> human confirm capability. Every OPEN
-# still requires an explicit per-approval human `pilot confirm`; this switch
-# never enables auto-execution. P4 remains locked.
+# P3 Mainnet50 + P4 Mainnet200: approved 2026-08-22 (P3 First-Order Enablement
+# Wave + P4 Enablement Wave) for the request -> PendingApproval -> human
+# confirm capability. Every OPEN still requires an explicit per-approval human
+# `pilot confirm`; this switch never enables auto-execution.
 # This dict is the only switch; CLI flags cannot modify it.
 PILOT_REAL_EXECUTION_ENABLED: dict[str, bool] = {
     "paper": False,
     "demo": True,
     "mainnet50": True,
-    "mainnet200": False,
+    "mainnet200": True,
 }
 
 _PHASE_MAP = {

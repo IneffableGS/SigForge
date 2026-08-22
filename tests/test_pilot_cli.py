@@ -29,11 +29,12 @@ def _args(command: str, **overrides) -> argparse.Namespace:
 
 
 def test_enablement_switch_states():
-    # P2 Demo + P3 Mainnet50 request->approval capability: human-approved
-    # 2026-08-22. P4 stays locked; per-approval human confirm still required.
+    # P2 Demo + P3 Mainnet50 + P4 Mainnet200 request->approval capability:
+    # human-approved 2026-08-22 (P4 Enablement Wave). Per-approval human
+    # confirm still required; P4 execution never auto-promotes.
     assert PILOT_REAL_EXECUTION_ENABLED["demo"] is True
     assert PILOT_REAL_EXECUTION_ENABLED["mainnet50"] is True
-    assert PILOT_REAL_EXECUTION_ENABLED["mainnet200"] is False
+    assert PILOT_REAL_EXECUTION_ENABLED["mainnet200"] is True
     assert PILOT_REAL_EXECUTION_ENABLED["paper"] is False
 
 
