@@ -111,3 +111,23 @@ Human decision: authorize the minimal Frozen Zone Fake fix (section 3) as a
 dedicated TDD change, or explicitly accept `test_sync_closed_when_sl_filled`
 as a known-baseline failure until then. No production safety semantics are
 affected either way.
+
+## 7. Order/state contamination root cause (2026-08-22, thread leak)
+
+Bisection reproduced the full-suite-only `test_ccxt_registry` failure:
+`tests/test_alpha_authority_binding.py` (4 async paper-app tests) run before
+it. Diagnostic probe (`scripts/probe_thread_leak.py`): 4
+`build_paper_app` + `AnalyzeService.analyze` calls leak **5 non-daemon
+threads** (`asyncio_0/1/2` default-executor threads + 2 daemon threads).
+Accumulated leaked executor threads delay later `asyncio.to_thread`
+submissions past the source timeout, making the ccxt wiring test fall back
+to the real network (100 real bars).
+
+- The leak lives in Frozen `application/factory.py` (paper-app build) — a
+  proper fix requires Frozen authorization (e.g., close/shutdown the app's
+  background loop/executor after tests, or daemonize executor threads).
+- Test-side mitigation applied: `test_ccxt_registry` now runs its mocked
+  source synchronously (patch `asyncio.to_thread`) so the wiring test is
+  hermetic and executor-independent (13 passed with the binding tests).
+- `test_pilot_enablement` (same full-suite-only class) is recorded as
+  environmental/order blocker until the Frozen leak is fixed.

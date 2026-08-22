@@ -1,3 +1,5 @@
+import asyncio
+
 import pytest
 
 from sigforge.core.config.settings import EnvSettings, SigForgeSettings
@@ -23,7 +25,7 @@ class _MockFuture:
 
 
 @pytest.mark.asyncio
-async def test_register_ccxt_sources_fetches_snapshot():
+async def test_register_ccxt_sources_fetches_snapshot(monkeypatch):
     hub = MarketDataHub()
     env = EnvSettings(api_key="key", api_secret="secret", testnet=True)
     settings = SigForgeSettings(testnet=True)
@@ -35,6 +37,16 @@ async def test_register_ccxt_sources_fetches_snapshot():
         update={"binance_ws_enabled": False, "ws_autostart": False}
     )
     settings = settings.model_copy(update={"data_providers": dp})
+    # Hermeticity: earlier tests may leak non-daemon threads into the shared
+    # default asyncio executor (paper-app builds), which can delay
+    # ``asyncio.to_thread`` submissions past the source timeout and make this
+    # wiring test fall back to the real network. Run the mocked source
+    # synchronously in the loop instead: the mock is instant and the test only
+    # verifies source wiring + snapshot assembly, not executor scheduling.
+    async def _sync_to_thread(fn, *args, **kwargs):
+        return fn(*args, **kwargs)
+
+    monkeypatch.setattr(asyncio, "to_thread", _sync_to_thread)
     register_ccxt_sources(hub, env, settings, spot_client=_MockSpot(), future_client=_MockFuture())
 
     snapshot = await hub.get_snapshot(SnapshotQuery(symbol="BTC/USDT"), publish=False)
