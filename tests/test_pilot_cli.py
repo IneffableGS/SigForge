@@ -25,11 +25,11 @@ def _args(command: str, **overrides) -> argparse.Namespace:
     return parser.parse_args(base)
 
 
-def test_enablement_switch_demo_only_human_approved():
-    # P2 Demo: human-approved in the 2026-08-22 P2 Demo Enablement Wave.
+def test_enablement_switch_states():
+    # P2 Demo + P3 Mainnet50 request->approval capability: human-approved
+    # 2026-08-22. P4 stays locked; per-approval human confirm still required.
     assert PILOT_REAL_EXECUTION_ENABLED["demo"] is True
-    # Mainnet phases stay disabled; the switch is never default-on.
-    assert PILOT_REAL_EXECUTION_ENABLED["mainnet50"] is False
+    assert PILOT_REAL_EXECUTION_ENABLED["mainnet50"] is True
     assert PILOT_REAL_EXECUTION_ENABLED["mainnet200"] is False
     assert PILOT_REAL_EXECUTION_ENABLED["paper"] is False
 
@@ -43,14 +43,96 @@ def test_request_demo_requires_consent(tmp_path, capsys):
     assert "--consent-real" in out
 
 
-def test_request_mainnet_not_enabled(tmp_path, capsys):
+def test_request_mainnet_requires_consent(tmp_path, capsys):
     args = _args("request")
     args.phase = "mainnet50"
-    args.consent_real = True
     code = cmd_request(args)
     assert code == 4
     out = capsys.readouterr().out
-    assert "not enabled" in out
+    assert "--consent-real" in out
+
+
+def test_request_mainnet_consent_build_failure_fail_closed(
+    tmp_path, capsys, monkeypatch
+):
+    import sigforge.cli.pilot as pilot_cli
+
+    def _raise(*_a, **_k):
+        raise RuntimeError("mainnet credentials unavailable (simulated)")
+
+    monkeypatch.setattr(pilot_cli, "_build_mainnet_runtime", _raise)
+    args = _args("request")
+    args.phase = "mainnet50"
+    args.consent_real = True
+    args.config_dir = "config/pilot"
+    args.data_dir = str(tmp_path)
+    args.symbol = None
+    args.side = None
+    args.notional = None
+    args.equity = None
+    code = cmd_request(args)
+    assert code == 4
+    out = capsys.readouterr().out
+    assert "aborted" in out
+
+
+def test_request_mainnet_in_process_truth_failure_fail_closed(
+    tmp_path, capsys, monkeypatch
+):
+    import sigforge.cli.pilot as pilot_cli
+
+    monkeypatch.setattr(
+        pilot_cli, "_build_mainnet_runtime", lambda *a, **k: (None, None)
+    )
+
+    def _fail(*_a, **_k):
+        raise RuntimeError("in-process mainnet truth not verified")
+
+    monkeypatch.setattr(pilot_cli, "_ensure_mainnet_runtime_truth_in_process", _fail)
+    args = _args("request")
+    args.phase = "mainnet50"
+    args.consent_real = True
+    args.config_dir = "config/pilot"
+    args.data_dir = str(tmp_path)
+    args.symbol = None
+    args.side = None
+    args.notional = None
+    args.equity = None
+    code = cmd_request(args)
+    assert code == 4
+    out = capsys.readouterr().out
+    assert "aborted" in out
+
+
+def test_request_mainnet_in_process_truth_ready_creates_approval(
+    tmp_path, capsys, monkeypatch
+):
+    import json
+
+    import sigforge.cli.pilot as pilot_cli
+
+    app, runtime = _fake_paper_runtime(tmp_path)
+    monkeypatch.setattr(
+        pilot_cli, "_build_mainnet_runtime", lambda *a, **k: (app, runtime)
+    )
+    monkeypatch.setattr(
+        pilot_cli,
+        "_ensure_mainnet_runtime_truth_in_process",
+        lambda *a, **k: {"passed": True},
+    )
+    args = _args("request")
+    args.phase = "mainnet50"
+    args.consent_real = True
+    args.config_dir = "config/pilot"
+    args.data_dir = str(tmp_path)
+    args.symbol = None
+    args.side = None
+    args.notional = Decimal("10")
+    args.equity = Decimal("5000")
+    assert cmd_request(args) == 0
+    out = capsys.readouterr().out
+    approval_id = json.loads(out)["approval_id"]
+    assert approval_id.startswith("appr-")
 
 
 def test_request_demo_consent_missing_credentials_fails_closed(

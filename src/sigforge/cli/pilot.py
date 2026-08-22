@@ -24,12 +24,16 @@ from sigforge.pilot.readiness import PilotReadinessGate
 from sigforge.pilot.state import PilotStateMachine, PilotStateStore
 
 # Per-phase real-execution enablement (independent, explicit, human-approved).
-# P2 Demo: approved 2026-08-22 (P2 Demo Enablement Wave). Mainnet: NOT
-# approved. This dict is the only switch; CLI flags cannot modify it.
+# P2 Demo: approved 2026-08-22 (P2 Demo Enablement Wave).
+# P3 Mainnet50: approved 2026-08-22 (P3 Mainnet First-Order Enablement Wave)
+# for the request -> PendingApproval -> human confirm capability. Every OPEN
+# still requires an explicit per-approval human `pilot confirm`; this switch
+# never enables auto-execution. P4 remains locked.
+# This dict is the only switch; CLI flags cannot modify it.
 PILOT_REAL_EXECUTION_ENABLED: dict[str, bool] = {
     "paper": False,
     "demo": True,
-    "mainnet50": False,
+    "mainnet50": True,
     "mainnet200": False,
 }
 
@@ -177,6 +181,21 @@ def _build_demo_runtime(args) -> tuple[Any, Any]:
     return app, PilotRuntime.from_app(app)
 
 
+def _build_mainnet_runtime(args) -> tuple[Any, Any]:
+    """Build the canonical mainnet app (BINANCE_MAINNET_* only)."""
+    from sigforge.application.factory import build_live_app
+    from sigforge.core.config.binance_env import BinanceEnvironment
+    from sigforge.pilot.harness import PilotRuntime
+
+    app = build_live_app(
+        config_dir=args.config_dir,
+        data_dir=args.data_dir,
+        environment=BinanceEnvironment.MAINNET,
+        confirm_live=True,
+    )
+    return app, PilotRuntime.from_app(app)
+
+
 def _paper_harness(args, runtime) -> tuple[Any, str]:
     from sigforge.pilot.context import PilotPhase
     from sigforge.pilot.evidence import PilotEvidenceStore
@@ -211,6 +230,22 @@ def _demo_harness(args, runtime) -> tuple[Any, str]:
     return harness, run_id
 
 
+def _mainnet_harness(args, runtime) -> tuple[Any, str]:
+    from sigforge.pilot.evidence import PilotEvidenceStore
+    from sigforge.pilot.harness import PilotHarness
+
+    run_id = f"cli-mainnet-{datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%SZ')}"
+    config = PilotConfig.for_phase(PilotPhase.P3_MAINNET_50, run_id=run_id)
+    harness = PilotHarness(
+        config,
+        runtime,
+        consent=True,
+        state=PilotStateMachine(initial=PilotPhase.P3_MAINNET_50),
+        evidence=PilotEvidenceStore(Path(args.data_dir)),
+    )
+    return harness, run_id
+
+
 def _ensure_demo_runtime_truth_in_process(app) -> dict:
     """Re-establish truth/reconciliation in-process (existing recovery path).
 
@@ -228,6 +263,23 @@ def _ensure_demo_runtime_truth_in_process(app) -> dict:
             f"phase={recovery.get('phase')} truth={recovery.get('truth_verified')}"
         )
     return recovery
+
+
+def _ensure_mainnet_runtime_truth_in_process(app) -> dict:
+    """Re-establish mainnet truth/risk in-process (existing startup gate).
+
+    The stateless CLI request process starts with PositionSync=init_required;
+    reuse the sanctioned mainnet startup gate (truth/reconciliation/risk) so
+    RiskGuard's [POSITION_SYNC] gate can pass in-process. Never bypasses.
+    """
+    import asyncio
+
+    from sigforge.application.trading_runtime import (
+        ensure_live_startup_truth_and_risk,
+    )
+
+    asyncio.run(ensure_live_startup_truth_and_risk(app))
+    return {"passed": True}
 
 
 def cmd_runtime_truth(args) -> int:
@@ -296,11 +348,19 @@ def cmd_request(args) -> int:
             print(f"FAIL: demo app build aborted (no API call): {exc}")
             return 4
         harness, run_id = _demo_harness(args, runtime)
+    elif args.phase == "mainnet50":
+        try:
+            app, runtime = _build_mainnet_runtime(args)
+            _ensure_mainnet_runtime_truth_in_process(app)
+        except Exception as exc:  # noqa: BLE001 - fail-closed before API
+            print(f"FAIL: mainnet app build aborted (no API call): {exc}")
+            return 4
+        harness, run_id = _mainnet_harness(args, runtime)
     elif args.phase == "paper":
         app, runtime = _build_paper_runtime(args)
         harness, run_id = _paper_harness(args, runtime)
     else:
-        print("FAIL: pilot request supports only --phase paper|demo in this build")
+        print("FAIL: pilot request supports only --phase paper|demo|mainnet50")
         return 4
     config = harness.config
     intent = harness.build_intent(
@@ -335,8 +395,8 @@ def cmd_request(args) -> int:
 def cmd_confirm(args) -> int:
     if blocked := _guard_real_execution(args):
         return blocked
-    if args.phase not in ("paper", "demo"):
-        print("FAIL: pilot confirm supports only --phase paper|demo in this build")
+    if args.phase not in ("paper", "demo", "mainnet50"):
+        print("FAIL: pilot confirm supports only --phase paper|demo|mainnet50")
         return 4
     if not args.approval_id:
         print("FAIL: --approval-id required")
@@ -346,6 +406,10 @@ def cmd_confirm(args) -> int:
             app, runtime = _build_demo_runtime(args)
             _ensure_demo_runtime_truth_in_process(app)
             harness, run_id = _demo_harness(args, runtime)
+        elif args.phase == "mainnet50":
+            app, runtime = _build_mainnet_runtime(args)
+            _ensure_mainnet_runtime_truth_in_process(app)
+            harness, run_id = _mainnet_harness(args, runtime)
         else:
             app, runtime = _build_paper_runtime(args)
             harness, run_id = _paper_harness(args, runtime)
@@ -383,8 +447,8 @@ def cmd_confirm(args) -> int:
 def cmd_reject(args) -> int:
     if blocked := _guard_real_execution(args):
         return blocked
-    if args.phase not in ("paper", "demo"):
-        print("FAIL: pilot reject supports only --phase paper|demo in this build")
+    if args.phase not in ("paper", "demo", "mainnet50"):
+        print("FAIL: pilot reject supports only --phase paper|demo|mainnet50")
         return 4
     if not args.approval_id:
         print("FAIL: --approval-id required")
@@ -393,6 +457,9 @@ def cmd_reject(args) -> int:
         if args.phase == "demo":
             app, runtime = _build_demo_runtime(args)
             harness, _ = _demo_harness(args, runtime)
+        elif args.phase == "mainnet50":
+            app, runtime = _build_mainnet_runtime(args)
+            harness, _ = _mainnet_harness(args, runtime)
         else:
             app, runtime = _build_paper_runtime(args)
             harness, _ = _paper_harness(args, runtime)
@@ -410,13 +477,16 @@ def cmd_reject(args) -> int:
 def cmd_exit(args) -> int:
     if blocked := _guard_real_execution(args):
         return blocked
-    if args.phase not in ("paper", "demo"):
-        print("FAIL: pilot exit supports only --phase paper|demo in this build")
+    if args.phase not in ("paper", "demo", "mainnet50"):
+        print("FAIL: pilot exit supports only --phase paper|demo|mainnet50")
         return 4
     try:
         if args.phase == "demo":
             app, runtime = _build_demo_runtime(args)
             harness, run_id = _demo_harness(args, runtime)
+        elif args.phase == "mainnet50":
+            app, runtime = _build_mainnet_runtime(args)
+            harness, run_id = _mainnet_harness(args, runtime)
         else:
             app, runtime = _build_paper_runtime(args)
             harness, run_id = _paper_harness(args, runtime)
