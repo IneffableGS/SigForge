@@ -78,18 +78,24 @@ protection tests. Requires TDD + Frozen Zone authorization per project
 discipline. This single Frozen change would also fix
 `test_sync_closed_when_sl_filled` and all three `test_exchange_fake` failures.
 
-## 5. Other full-suite failures observed (2026-08-22, not Frozen-related)
+## 5. Full-suite failure classification (definitive, 2026-08-22)
 
-- `tests/test_ccxt_registry.py::test_register_ccxt_sources_fetches_snapshot`
-  — network-dependent: the live ccxt fetch returned 100 real OHLCV bars
-  instead of the fixture's 1 (fallback `timeout after 12s` logged);
-  environmental, pre-existing.
-- `tests/test_live_preflight.py::test_cmd_live_preflight_does_not_touch_
-  canonical_data` — asserts a chroma sqlite file exists, but the `chromadb`
-  dependency is not installed in this environment; environmental,
-  pre-existing.
+Full suite: **7 failed, 4670 passed, 2 skipped, 3 deselected**. All 7 are
+pre-existing / environmental; **none is caused by this wave** (all failing
+files are untouched by the wave diff). The 4 Frozen-Fake failures and the
+position-side test are fixed by this wave's commits.
 
-All failing test files/modules are untouched by this wave's diff.
+| Test | Class | Root cause |
+|------|-------|------------|
+| `test_ccxt_registry.py::test_register_ccxt_sources_fetches_snapshot` | environmental | live ccxt fetch returned 100 real OHLCV bars (network-dependent) |
+| `test_live_preflight.py::test_cmd_live_preflight_does_not_touch_canonical_data` | environmental | `import chromadb` fails -> no chroma.sqlite3 created |
+| `test_memory_chroma.py` x3 | environmental | `import chromadb` fails: broken opentelemetry chain (`opentelemetry.exporter.otlp.proto.common._exporter_metrics` missing) |
+| `test_pilot_enablement.py::test_enablement_not_ready_without_runtime_evidence` | order/state-dependent | passes standalone; fails only in full-suite ordering; unrelated to wave (pilot modules untouched) |
+| `test_research_engine.py::test_research_with_rag_and_event_replay` | environmental | RAG path imports chromadb (same broken dependency) |
+
+Action for the environmental class: fix the `opentelemetry`/`chromadb`
+dependency versions in the environment (not a code issue); the ccxt test
+needs a network-isolated fixture.
 
 ## 4. Rejected alternative (test-only, would weaken semantics)
 
