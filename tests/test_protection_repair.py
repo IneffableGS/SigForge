@@ -69,26 +69,27 @@ def _adapter(rec: _RecordingCcxt) -> BinanceExchange:
     )
 
 
-def test_stop_loss_one_way_sends_reduce_only_and_time_in_force():
+def test_stop_loss_one_way_sends_market_stop_with_reduce_only():
     rec = _RecordingCcxt()
     ex = _adapter(rec)
     ex.create_stop_loss("SOL/USDT", "sell", Decimal("0.52"), Decimal("96.97"))
     call = rec.calls[-1]
-    assert call["type"] == "STOP_LOSS_LIMIT"
+    # Binance USDT-M market-stop: ccxt maps type=market + stopLossPrice to
+    # STOP_MARKET; the adapter must express one-way reduce semantics.
+    assert call["type"] == "market"
     assert call["side"] == "sell"
     assert call["params"]["reduceOnly"] is True
-    assert call["params"]["timeInForce"] == "GTC"
-    assert abs(float(call["params"]["stopPrice"]) - 96.97) < 0.001
+    assert abs(float(call["params"]["stopLossPrice"]) - 96.97) < 0.001
 
 
-def test_take_profit_one_way_sends_reduce_only_and_time_in_force():
+def test_take_profit_one_way_sends_market_stop_with_reduce_only():
     rec = _RecordingCcxt()
     ex = _adapter(rec)
     ex.create_take_profit("SOL/USDT", "sell", Decimal("0.52"), Decimal("105.97"))
     call = rec.calls[-1]
-    assert call["type"] == "TAKE_PROFIT_LIMIT"
+    assert call["type"] == "market"
     assert call["params"]["reduceOnly"] is True
-    assert call["params"]["timeInForce"] == "GTC"
+    assert abs(float(call["params"]["takeProfitPrice"]) - 105.97) < 0.001
 
 
 def test_stop_loss_hedge_mode_uses_position_side_not_reduce_only():

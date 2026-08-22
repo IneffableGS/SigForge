@@ -385,8 +385,10 @@ class BinanceExchange:
         stop_price: Decimal,
         limit_price: Decimal | None = None,
     ) -> dict:
-        limit_price = limit_price or stop_price
-        params = {"stopPrice": float(stop_price), "timeInForce": "GTC"}
+        # Binance USDT-M futures: limit-based STOP_LOSS_LIMIT is not a valid
+        # order type for these markets; use the market-stop form (ccxt maps
+        # type=market + stopLossPrice to STOP_MARKET).
+        params = {"stopLossPrice": float(stop_price)}
         pos_side = self._hedge_position_side(side, reduce_only=True)
         if pos_side:
             params["positionSide"] = pos_side
@@ -395,7 +397,7 @@ class BinanceExchange:
             # and must be reduce-only (Binance USDT-M close semantics).
             params["reduceOnly"] = True
         return self._exchange.create_order(
-            symbol, "STOP_LOSS_LIMIT", side, float(amount), float(limit_price), params
+            symbol, "market", side, float(amount), None, params
         )
 
     def create_take_profit(
@@ -406,8 +408,9 @@ class BinanceExchange:
         stop_price: Decimal,
         limit_price: Decimal | None = None,
     ) -> dict:
-        limit_price = limit_price or stop_price
-        params = {"stopPrice": float(stop_price), "timeInForce": "GTC"}
+        # Binance USDT-M futures market-take-profit (ccxt type=market +
+        # takeProfitPrice -> TAKE_PROFIT_MARKET).
+        params = {"takeProfitPrice": float(stop_price)}
         pos_side = self._hedge_position_side(side, reduce_only=True)
         if pos_side:
             params["positionSide"] = pos_side
@@ -415,7 +418,7 @@ class BinanceExchange:
             # One-way mode: reduce-only close semantics (see create_stop_loss).
             params["reduceOnly"] = True
         return self._exchange.create_order(
-            symbol, "TAKE_PROFIT_LIMIT", side, float(amount), float(limit_price), params
+            symbol, "market", side, float(amount), None, params
         )
 
     def fetch_open_orders(self, symbol: str | None = None) -> list[dict]:
