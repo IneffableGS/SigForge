@@ -1,0 +1,23 @@
+# Pilot profile regime models (same semantics as small_live).
+trending:
+  - heuristic
+  - structural
+  - ml-direction
+  - kronos-small
+
+ranging:
+  - heuristic
+  - structural
+  - ml-direction
+  - macro-timesfm
+
+high_volatility:
+  - heuristic
+  - ml-direction
+  - macro-timesfm
+
+default:
+  - heuristic
+  - structural
+  - ml-direction
+  - macro-timesfm
