@@ -24,7 +24,9 @@ from __future__ import annotations
 
 import csv
 import gzip
+import io
 import urllib.request
+import zipfile
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -129,45 +131,75 @@ def iter_quote_rows(
     *,
     schema: QuoteSchema,
     source: str,
+    symbol: str | None = None,
 ) -> Iterator[dict[str, Any]]:
-    """Yield valid book_ticker rows from a provider CSV file (streaming).
+    """Yield valid book_ticker rows from a provider CSV file (streaming)."""
+    with open_text(path) as f:
+        text = f.read()
+    yield from iter_quote_rows_text(
+        text, schema=schema, source=source, symbol=symbol
+    )
+
+
+def iter_quote_rows_text(
+    text: str,
+    *,
+    schema: QuoteSchema,
+    source: str,
+    symbol: str | None = None,
+) -> Iterator[dict[str, Any]]:
+    """Yield valid book_ticker rows from in-memory CSV text (streaming).
 
     Only rows with both a best bid and best ask price are yielded (a one-sided
     quote cannot produce a spread). Rows with bid >= ask (crossed) are skipped.
     Timestamps are converted from provider units to milliseconds for the store.
+    ``symbol`` injects the store symbol when the provider schema has no symbol
+    column (e.g. Binance official per-symbol archive files).
     """
-    with open_text(path) as f:
-        reader = csv.DictReader(f)
-        for raw in reader:
-            try:
-                ts_raw = int(float(raw[schema.ts_field]))
-                bid = raw.get(schema.bid_field, "").strip()
-                ask = raw.get(schema.ask_field, "").strip()
-            except (TypeError, ValueError, KeyError):
-                continue  # counted by scan_quote_file as malformed
-            if not bid or not ask:
-                continue  # one-sided quote, no spread
-            try:
-                bid_px = float(bid)
-                ask_px = float(ask)
-                bid_qty = float(raw.get(schema.bid_qty_field, "") or 0)
-                ask_qty = float(raw.get(schema.ask_qty_field, "") or 0)
-            except (TypeError, ValueError):
-                continue
-            if bid_px <= 0 or ask_px <= 0 or bid_px >= ask_px:
-                continue  # crossed / invalid quote, never used as spread
-            yield {
-                "symbol": exchange_symbol_to_store(raw.get(schema.symbol_field, "")),
-                "ts_ms": ts_raw // schema.ts_scale_to_ms,
-                "best_bid": bid_px,
-                "best_ask": ask_px,
-                "bid_qty": bid_qty,
-                "ask_qty": ask_qty,
-                "source": source,
-            }
+    reader = csv.DictReader(io.StringIO(text))
+    for raw in reader:
+        try:
+            ts_raw = int(float(raw[schema.ts_field]))
+            bid = raw.get(schema.bid_field, "").strip()
+            ask = raw.get(schema.ask_field, "").strip()
+        except (TypeError, ValueError, KeyError):
+            continue  # counted by scan_quote_file as malformed
+        if not bid or not ask:
+            continue  # one-sided quote, no spread
+        try:
+            bid_px = float(bid)
+            ask_px = float(ask)
+            bid_qty = float(raw.get(schema.bid_qty_field, "") or 0)
+            ask_qty = float(raw.get(schema.ask_qty_field, "") or 0)
+        except (TypeError, ValueError):
+            continue
+        if bid_px <= 0 or ask_px <= 0 or bid_px >= ask_px:
+            continue  # crossed / invalid quote, never used as spread
+        if symbol is None:
+            raw_symbol = raw.get(schema.symbol_field, "")
+        else:
+            raw_symbol = symbol
+        yield {
+            "symbol": exchange_symbol_to_store(raw_symbol),
+            "ts_ms": ts_raw // schema.ts_scale_to_ms,
+            "best_bid": bid_px,
+            "best_ask": ask_px,
+            "bid_qty": bid_qty,
+            "ask_qty": ask_qty,
+            "source": source,
+        }
 
 
 def scan_quote_file(path: str | Path, *, schema: QuoteSchema) -> dict[str, Any]:
+    """Streaming per-file quality stats for a provider CSV file."""
+    with open_text(path) as f:
+        text = f.read()
+    return scan_quote_text(text, schema=schema, file_label=str(path))
+
+
+def scan_quote_text(
+    text: str, *, schema: QuoteSchema, file_label: str | None = None
+) -> dict[str, Any]:
     """Streaming per-file quality stats (rows, monotonicity, duplicates, gaps).
 
     Raw event count (including one-sided/malformed rows) is reported separately
@@ -187,47 +219,46 @@ def scan_quote_file(path: str | Path, *, schema: QuoteSchema) -> dict[str, Any]:
     seen: set[int] = set()
     first_ts: int | None = None
     last_ts: int | None = None
-    with open_text(path) as f:
-        reader = csv.DictReader(f)
-        for raw in reader:
-            raw_rows += 1
-            try:
-                ts_raw = int(float(raw[schema.ts_field]))
-                bid = raw.get(schema.bid_field, "").strip()
-                ask = raw.get(schema.ask_field, "").strip()
-            except (TypeError, ValueError, KeyError):
-                malformed += 1
-                continue
-            first_ts = ts_raw if first_ts is None else first_ts
-            last_ts = ts_raw
-            if ts_raw in seen:
-                duplicate_ts += 1
-            seen.add(ts_raw)
-            if prev_ts is not None and ts_raw < prev_ts:
-                monotonic_violations += 1
-            if prev_ts is not None:
-                max_gap_ticks = max(max_gap_ticks, ts_raw - prev_ts)
-            prev_ts = ts_raw
-            if not bid or not ask:
-                no_quote += 1
-                continue
-            try:
-                bid_px = float(bid)
-                ask_px = float(ask)
-            except (TypeError, ValueError):
-                malformed += 1
-                continue
-            if bid_px <= 0 or ask_px <= 0:
-                malformed += 1
-                continue
-            if bid_px >= ask_px:
-                crossed += 1
-                continue
-            valid_rows += 1
+    reader = csv.DictReader(io.StringIO(text))
+    for raw in reader:
+        raw_rows += 1
+        try:
+            ts_raw = int(float(raw[schema.ts_field]))
+            bid = raw.get(schema.bid_field, "").strip()
+            ask = raw.get(schema.ask_field, "").strip()
+        except (TypeError, ValueError, KeyError):
+            malformed += 1
+            continue
+        first_ts = ts_raw if first_ts is None else first_ts
+        last_ts = ts_raw
+        if ts_raw in seen:
+            duplicate_ts += 1
+        seen.add(ts_raw)
+        if prev_ts is not None and ts_raw < prev_ts:
+            monotonic_violations += 1
+        if prev_ts is not None:
+            max_gap_ticks = max(max_gap_ticks, ts_raw - prev_ts)
+        prev_ts = ts_raw
+        if not bid or not ask:
+            no_quote += 1
+            continue
+        try:
+            bid_px = float(bid)
+            ask_px = float(ask)
+        except (TypeError, ValueError):
+            malformed += 1
+            continue
+        if bid_px <= 0 or ask_px <= 0:
+            malformed += 1
+            continue
+        if bid_px >= ask_px:
+            crossed += 1
+            continue
+        valid_rows += 1
     scale = schema.ts_scale_to_ms
     ts_units = "us" if scale == 1000 else ("ms" if scale == 1 else "ticks")
     return {
-        "file": str(path),
+        "file": file_label,
         "raw_rows": raw_rows,
         "valid_spread_rows": valid_rows,
         "no_quote_rows": no_quote,
@@ -385,6 +416,84 @@ class BinanceWsSelfCollectedProvider(CsvBookTickerProvider):
     provider_id = "binance-ws"
     default_source = "binance-ws:binance-usds-m-futures:book_ticker"
     schema = BINANCE_WS_NORMALIZED_SCHEMA
+
+
+class BinanceOfficialBookTickerProvider(CsvBookTickerProvider):
+    """Binance official archive ``bookTicker`` (data.binance.vision).
+
+    Free, venue-native USDS-M Futures BBO covering 2023-05-16 -> 2024-04-01
+    (daily zips through 2024-03-30; monthly-only partial 2024-04-01). The CSV
+    schema differs from Tardis: no symbol column, ``best_bid_price`` /
+    ``best_ask_price`` etc., and millisecond ``event_time`` timestamps, one CSV
+    per zip. This adapter normalizes to the shared quote-row contract.
+
+    One provider instance is bound to a symbol (files are per-symbol); the
+    store symbol is injected (``BTCUSDT`` -> ``BTC/USDT``).
+    """
+
+    provider_id = "binance-official"
+    default_source = "binance-official:binance-usds-m-futures:book_ticker"
+    schema = QuoteSchema(
+        ts_field="event_time",
+        ts_scale_to_ms=1,
+        bid_field="best_bid_price",
+        ask_field="best_ask_price",
+        bid_qty_field="best_bid_qty",
+        ask_qty_field="best_ask_qty",
+    )
+
+    def __init__(self, symbol: str) -> None:
+        if not symbol:
+            raise L1AcquisitionError(
+                "binance-official provider requires an exchange symbol"
+            )
+        self.symbol = symbol
+
+    def _read_zip_text(self, path: str | Path) -> str:
+        with zipfile.ZipFile(path) as z:
+            members = [n for n in z.namelist() if n.endswith(".csv")]
+            if len(members) != 1:
+                raise L1AcquisitionError(
+                    f"expected exactly one csv in official zip, got {len(members)}"
+                )
+            with z.open(members[0]) as f:
+                return f.read().decode("utf-8", "replace")
+
+    def iter_rows(
+        self, path: str | Path, *, source: str | None = None
+    ) -> Iterator[dict[str, Any]]:
+        yield from iter_quote_rows_text(
+            self._read_zip_text(path),
+            schema=self.schema,
+            source=source or self.default_source,
+            symbol=self.symbol,
+        )
+
+    def scan_file(self, path: str | Path) -> dict[str, Any]:
+        return scan_quote_text(
+            self._read_zip_text(path), schema=self.schema, file_label=str(path)
+        )
+
+    def expected_daily_files(
+        self,
+        symbol: str,
+        *,
+        window_start_ms: int,
+        window_end_ms: int,
+        root: str | Path,
+    ) -> tuple[list[Path], list[str]]:
+        """Official layout: ``{root}/{SYMBOL}/{SYMBOL}-bookTicker-YYYY-MM-DD.zip``."""
+        symbol_dir = Path(root) / symbol
+        present: list[Path] = []
+        missing: list[str] = []
+        for day in _iter_utc_days(window_start_ms, window_end_ms):
+            fname = f"{symbol}-bookTicker-{day.strftime('%Y-%m-%d')}.zip"
+            path = symbol_dir / fname
+            if path.exists():
+                present.append(path)
+            else:
+                missing.append(fname)
+        return present, missing
 
 
 _PROVIDERS: dict[str, CsvBookTickerProvider] = {}

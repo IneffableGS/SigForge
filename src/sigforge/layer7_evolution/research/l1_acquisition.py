@@ -74,6 +74,13 @@ def tardis_book_ticker_url(symbol: str, ts_ms: int, *, base: str = TARDIS_DATASE
     return get_provider("tardis.dev").book_ticker_url(symbol, ts_ms, base=base)
 
 
+def resolve_provider(provider: str | Any) -> Any:
+    """Resolve a provider id string or pass a provider instance through."""
+    if isinstance(provider, str):
+        return get_provider(provider)
+    return provider
+
+
 def download_tardis_book_ticker(
     *,
     symbol: str,
@@ -110,7 +117,7 @@ def iter_book_ticker_rows(
     explicit ``source`` overrides the provider's default source tag. Only rows
     with both a best bid and best ask are yielded; crossed rows are skipped.
     """
-    yield from get_provider(provider).iter_rows(path, source=source)
+    yield from resolve_provider(provider).iter_rows(path, source=source)
 
 
 def scan_book_ticker_file(path: str | Path) -> dict[str, Any]:
@@ -133,7 +140,7 @@ def ingest_book_ticker_file(
     the last event, consistent with the store's PRIMARY KEY). ``provider``
     selects the registered adapter; an explicit ``source`` overrides its tag.
     """
-    rows = get_provider(provider).iter_rows(path, source=source)
+    rows = resolve_provider(provider).iter_rows(path, source=source)
     inserted = 0
     rejected: list[str] = []
     batch: list[dict[str, Any]] = []
@@ -173,7 +180,7 @@ def expected_daily_files(
     silently filled. ``provider`` selects the registered adapter (both
     ``tardis.dev`` and ``binance-ws`` share the same tree layout).
     """
-    return get_provider(provider).expected_daily_files(
+    return resolve_provider(provider).expected_daily_files(
         symbol,
         window_start_ms=window_start_ms,
         window_end_ms=window_end_ms,
