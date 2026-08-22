@@ -161,6 +161,20 @@ def test_cancel_conditional_order_uses_algo_namespace():
     assert rec.cancel_calls[-1]["algoId"] == 1
 
 
+def test_hedge_reduce_close_carries_position_side_not_reduce_only():
+    """Hedge-mode reduce-only close must send positionSide (not reduceOnly)."""
+    rec = _AlgoCcxt()
+    ex = _adapter(rec)
+    ex.set_hedge_mode(True)
+    ex.create_entry_order(
+        "SOL/USDT", "sell", "market", Decimal("0.06"), None,
+        client_order_id="close-1", reduce_only=True, position_side="LONG",
+    )
+    call = rec.create_calls[-1]
+    assert call["params"]["positionSide"] == "LONG"
+    assert "reduceOnly" not in call["params"]
+
+
 # --- protection verification ---
 
 

@@ -490,6 +490,7 @@ def cmd_exit(args) -> int:
             harness, run_id = _demo_harness(args, runtime)
         elif args.phase == "mainnet50":
             app, runtime = _build_mainnet_runtime(args)
+            _ensure_mainnet_runtime_truth_in_process(app)
             harness, run_id = _mainnet_harness(args, runtime)
         else:
             app, runtime = _build_paper_runtime(args)

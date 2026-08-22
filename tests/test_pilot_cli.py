@@ -7,6 +7,7 @@ from decimal import Decimal
 
 from sigforge.cli.pilot import (
     PILOT_REAL_EXECUTION_ENABLED,
+    cmd_exit,
     cmd_plan,
     cmd_readiness,
     cmd_request,
@@ -181,6 +182,78 @@ def test_mainnet_in_process_venue_readiness_failure_fail_closed(
     args.notional = None
     args.equity = None
     code = cmd_request(args)
+    assert code == 4
+    out = capsys.readouterr().out
+    assert "aborted" in out
+
+
+def test_cmd_exit_mainnet_runs_in_process_init_before_exit(
+    tmp_path, capsys, monkeypatch
+):
+    """Hedge account exit must run sanctioned truth+venue readiness in-process."""
+    from types import SimpleNamespace
+
+    import sigforge.cli.pilot as pilot_cli
+
+    calls: list[str] = []
+
+    class _StubHarness:
+        def __init__(self, *a, **k):
+            self.config = SimpleNamespace(phase=SimpleNamespace(value="p3_mainnet_50"))
+
+        def exit_replay(self, **k):
+            calls.append("exit")
+            return SimpleNamespace(
+                accepted=True,
+                action="closed",
+                reason="",
+                order=SimpleNamespace(close_execution_verified=True),
+            )
+
+    monkeypatch.setattr(
+        pilot_cli, "_build_mainnet_runtime", lambda *a, **k: (object(), object())
+    )
+    monkeypatch.setattr(
+        pilot_cli, "_mainnet_harness", lambda *a, **k: (_StubHarness(), "run-x")
+    )
+    monkeypatch.setattr(
+        pilot_cli,
+        "_ensure_mainnet_runtime_truth_in_process",
+        lambda app: calls.append("init"),
+    )
+    args = _args("exit")
+    args.phase = "mainnet50"
+    args.consent_real = True
+    args.config_dir = "config/pilot"
+    args.data_dir = str(tmp_path)
+    args.symbol = "SOL/USDT"
+    args.reason = ""
+    assert cmd_exit(args) == 0
+    assert calls[0] == "init"
+    assert calls[1] == "exit"
+
+
+def test_cmd_exit_mainnet_in_process_init_failure_fail_closed(
+    tmp_path, capsys, monkeypatch
+):
+    import sigforge.cli.pilot as pilot_cli
+
+    monkeypatch.setattr(
+        pilot_cli, "_build_mainnet_runtime", lambda *a, **k: (object(), object())
+    )
+
+    def _fail(*_a, **_k):
+        raise RuntimeError("in-process mainnet init failed (simulated)")
+
+    monkeypatch.setattr(pilot_cli, "_ensure_mainnet_runtime_truth_in_process", _fail)
+    args = _args("exit")
+    args.phase = "mainnet50"
+    args.consent_real = True
+    args.config_dir = "config/pilot"
+    args.data_dir = str(tmp_path)
+    args.symbol = "SOL/USDT"
+    args.reason = ""
+    code = cmd_exit(args)
     assert code == 4
     out = capsys.readouterr().out
     assert "aborted" in out
