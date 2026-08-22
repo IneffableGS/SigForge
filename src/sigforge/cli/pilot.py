@@ -235,12 +235,12 @@ def _mainnet_harness(args, runtime) -> tuple[Any, str]:
     from sigforge.pilot.harness import PilotHarness
 
     run_id = f"cli-mainnet-{datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%SZ')}"
-    config = PilotConfig.for_phase(PilotPhase.P3_MAINNET_50, run_id=run_id)
+    config = PilotConfig.for_phase(_phase(args), run_id=run_id)
     harness = PilotHarness(
         config,
         runtime,
         consent=True,
-        state=PilotStateMachine(initial=PilotPhase.P3_MAINNET_50),
+        state=PilotStateMachine(initial=_phase(args)),
         evidence=PilotEvidenceStore(Path(args.data_dir)),
     )
     return harness, run_id
@@ -363,7 +363,7 @@ def cmd_request(args) -> int:
             print(f"FAIL: demo app build aborted (no API call): {exc}")
             return 4
         harness, run_id = _demo_harness(args, runtime)
-    elif args.phase == "mainnet50":
+    elif args.phase in ("mainnet50", "mainnet200"):
         try:
             app, runtime = _build_mainnet_runtime(args)
             _ensure_mainnet_runtime_truth_in_process(app)
@@ -375,7 +375,7 @@ def cmd_request(args) -> int:
         app, runtime = _build_paper_runtime(args)
         harness, run_id = _paper_harness(args, runtime)
     else:
-        print("FAIL: pilot request supports only --phase paper|demo|mainnet50")
+        print("FAIL: pilot request supports only --phase paper|demo|mainnet50|mainnet200")
         return 4
     config = harness.config
     intent = harness.build_intent(
@@ -410,8 +410,8 @@ def cmd_request(args) -> int:
 def cmd_confirm(args) -> int:
     if blocked := _guard_real_execution(args):
         return blocked
-    if args.phase not in ("paper", "demo", "mainnet50"):
-        print("FAIL: pilot confirm supports only --phase paper|demo|mainnet50")
+    if args.phase not in ("paper", "demo", "mainnet50", "mainnet200"):
+        print("FAIL: pilot confirm supports only --phase paper|demo|mainnet50|mainnet200")
         return 4
     if not args.approval_id:
         print("FAIL: --approval-id required")
@@ -421,7 +421,7 @@ def cmd_confirm(args) -> int:
             app, runtime = _build_demo_runtime(args)
             _ensure_demo_runtime_truth_in_process(app)
             harness, run_id = _demo_harness(args, runtime)
-        elif args.phase == "mainnet50":
+        elif args.phase in ("mainnet50", "mainnet200"):
             app, runtime = _build_mainnet_runtime(args)
             _ensure_mainnet_runtime_truth_in_process(app)
             harness, run_id = _mainnet_harness(args, runtime)
@@ -462,8 +462,8 @@ def cmd_confirm(args) -> int:
 def cmd_reject(args) -> int:
     if blocked := _guard_real_execution(args):
         return blocked
-    if args.phase not in ("paper", "demo", "mainnet50"):
-        print("FAIL: pilot reject supports only --phase paper|demo|mainnet50")
+    if args.phase not in ("paper", "demo", "mainnet50", "mainnet200"):
+        print("FAIL: pilot reject supports only --phase paper|demo|mainnet50|mainnet200")
         return 4
     if not args.approval_id:
         print("FAIL: --approval-id required")
@@ -472,7 +472,7 @@ def cmd_reject(args) -> int:
         if args.phase == "demo":
             app, runtime = _build_demo_runtime(args)
             harness, _ = _demo_harness(args, runtime)
-        elif args.phase == "mainnet50":
+        elif args.phase in ("mainnet50", "mainnet200"):
             app, runtime = _build_mainnet_runtime(args)
             harness, _ = _mainnet_harness(args, runtime)
         else:
@@ -492,14 +492,14 @@ def cmd_reject(args) -> int:
 def cmd_exit(args) -> int:
     if blocked := _guard_real_execution(args):
         return blocked
-    if args.phase not in ("paper", "demo", "mainnet50"):
-        print("FAIL: pilot exit supports only --phase paper|demo|mainnet50")
+    if args.phase not in ("paper", "demo", "mainnet50", "mainnet200"):
+        print("FAIL: pilot exit supports only --phase paper|demo|mainnet50|mainnet200")
         return 4
     try:
         if args.phase == "demo":
             app, runtime = _build_demo_runtime(args)
             harness, run_id = _demo_harness(args, runtime)
-        elif args.phase == "mainnet50":
+        elif args.phase in ("mainnet50", "mainnet200"):
             app, runtime = _build_mainnet_runtime(args)
             _ensure_mainnet_runtime_truth_in_process(app)
             harness, run_id = _mainnet_harness(args, runtime)

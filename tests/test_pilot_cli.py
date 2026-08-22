@@ -5,6 +5,8 @@ from __future__ import annotations
 import argparse
 from decimal import Decimal
 
+from sigforge.pilot.context import PilotPhase
+
 from sigforge.cli.pilot import (
     PILOT_REAL_EXECUTION_ENABLED,
     cmd_exit,
@@ -309,6 +311,80 @@ def test_sanctioned_runtime_init_wrappers_delegate(monkeypatch):
     pilot_cli._ensure_demo_runtime_truth_in_process(None)
     pilot_cli._ensure_mainnet_runtime_truth_in_process(None)
     assert modes == ["demo", "mainnet50"]
+
+
+def test_mainnet_harness_p4_uses_p4_config(tmp_path):
+    """P4 (mainnet200) harness must use P4 config (cap=200), not P3."""
+    from types import SimpleNamespace
+
+    import sigforge.cli.pilot as pilot_cli
+
+    runtime = SimpleNamespace(
+        pipeline=SimpleNamespace(oms=None),
+        repository=None,
+        settings=None,
+        data_dir=tmp_path,
+        mode="paper",
+        config_dir="config/pilot",
+    )
+    args = _args("request")
+    args.phase = "mainnet200"
+    args.config_dir = "config/pilot"
+    args.data_dir = str(tmp_path)
+    harness, _ = pilot_cli._mainnet_harness(args, runtime)
+    assert harness.config.phase == PilotPhase.P4_MAINNET_200
+    assert harness.config.notional_cap_usdt == Decimal("200")
+
+
+def test_request_mainnet200_blocked_while_disabled(tmp_path, capsys, monkeypatch):
+    import sigforge.cli.pilot as pilot_cli
+
+    monkeypatch.setattr(
+        pilot_cli, "PILOT_REAL_EXECUTION_ENABLED", {"mainnet200": False}
+    )
+    args = _args("request")
+    args.phase = "mainnet200"
+    args.consent_real = True
+    code = cmd_request(args)
+    assert code == 4
+    out = capsys.readouterr().out
+    assert "not enabled" in out
+
+
+def test_request_mainnet200_wired_when_enabled(tmp_path, capsys, monkeypatch):
+    """mainnet200 request path must route through the unified init."""
+    import json
+
+    import sigforge.cli.pilot as pilot_cli
+
+    monkeypatch.setattr(
+        pilot_cli,
+        "PILOT_REAL_EXECUTION_ENABLED",
+        {"paper": False, "demo": True, "mainnet50": True, "mainnet200": True},
+    )
+    app, runtime = _fake_paper_runtime(tmp_path)
+    monkeypatch.setattr(
+        pilot_cli, "_build_mainnet_runtime", lambda *a, **k: (app, runtime)
+    )
+    monkeypatch.setattr(
+        pilot_cli,
+        "_ensure_mainnet_runtime_truth_in_process",
+        lambda *a, **k: {"passed": True},
+    )
+    args = _args("request")
+    args.phase = "mainnet200"
+    args.consent_real = True
+    args.config_dir = "config/pilot"
+    args.data_dir = str(tmp_path)
+    args.symbol = None
+    args.side = None
+    args.notional = Decimal("10")
+    args.equity = Decimal("5000")
+    assert cmd_request(args) == 0
+    out = capsys.readouterr().out
+    payload = json.loads(out)
+    assert payload["phase"] == "p4_mainnet_200"
+    assert payload["approval_id"].startswith("appr-")
 
 def test_request_demo_consent_missing_credentials_fails_closed(
     tmp_path, capsys, monkeypatch
