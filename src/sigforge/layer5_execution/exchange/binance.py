@@ -386,10 +386,14 @@ class BinanceExchange:
         limit_price: Decimal | None = None,
     ) -> dict:
         limit_price = limit_price or stop_price
-        params = {"stopPrice": float(stop_price)}
+        params = {"stopPrice": float(stop_price), "timeInForce": "GTC"}
         pos_side = self._hedge_position_side(side, reduce_only=True)
         if pos_side:
             params["positionSide"] = pos_side
+        else:
+            # One-way mode: the protection order reduces the existing position
+            # and must be reduce-only (Binance USDT-M close semantics).
+            params["reduceOnly"] = True
         return self._exchange.create_order(
             symbol, "STOP_LOSS_LIMIT", side, float(amount), float(limit_price), params
         )
@@ -403,10 +407,13 @@ class BinanceExchange:
         limit_price: Decimal | None = None,
     ) -> dict:
         limit_price = limit_price or stop_price
-        params = {"stopPrice": float(stop_price)}
+        params = {"stopPrice": float(stop_price), "timeInForce": "GTC"}
         pos_side = self._hedge_position_side(side, reduce_only=True)
         if pos_side:
             params["positionSide"] = pos_side
+        else:
+            # One-way mode: reduce-only close semantics (see create_stop_loss).
+            params["reduceOnly"] = True
         return self._exchange.create_order(
             symbol, "TAKE_PROFIT_LIMIT", side, float(amount), float(limit_price), params
         )

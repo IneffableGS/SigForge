@@ -41,6 +41,15 @@ class ExchangeFailureKind(StrEnum):
     HARD_REJECT = "hard_reject"
 
 
+class ProtectionPlacementError(RuntimeError):
+    """Required position protection could not be placed (fail-closed).
+
+    Raised when stop-loss or take-profit placement fails or returns no venue
+    order id. An entry that filled without protection must never be reported
+    as a successful protected execution.
+    """
+
+
 _RETRYABLE_FAILURES = frozenset(
     {
         ExchangeFailureKind.TIMEOUT,
@@ -592,7 +601,25 @@ class OrderManagementSystem:
                 leverage=intent.leverage,
             )
 
-        protection = self._place_protection(intent, side, amount, fill_price)
+        try:
+            protection = self._place_protection(intent, side, amount, fill_price)
+        except ProtectionPlacementError as exc:
+            # Entry filled on the venue but protection failed: fail-closed.
+            # The pipeline will not record a protected position; the venue
+            # position mismatch forces reconciliation/recovery (NO_NEW_ORDER).
+            return OrderResult(
+                success=False,
+                message=f"PROTECTION_FAILED after entry fill: {exc}",
+                order_id=exchange_order_id,
+                client_order_id=client_order_id,
+                internal_order_id=internal_order_id if self.oms_lifecycle_v0 else None,
+                exchange_order_id=exchange_order_id if self.oms_lifecycle_v0 else None,
+                fill_price=fill_price,
+                amount=amount,
+                fee_usdt=fee_usdt,
+                position_id=f"pos-{intent.intent_id[-10:]}",
+                leverage=intent.leverage,
+            )
         liquidation_price = self._liquidation_price(side, fill_price, intent.leverage, intent.symbol)
 
         return OrderResult(
@@ -752,7 +779,23 @@ class OrderManagementSystem:
             self.transition_order(internal_order_id, OrderStatus.SUBMITTED)
 
         fill_price = Decimal(str(order.get("average") or order.get("price") or context.current_price))
-        protection = self._place_protection(intent, entry_side, amount, fill_price)
+        try:
+            protection = self._place_protection(intent, entry_side, amount, fill_price)
+        except ProtectionPlacementError as exc:
+            # Reverse entry filled without protection: fail-closed (same
+            # semantics as execute_intent protection failure).
+            return OrderResult(
+                success=False,
+                message=f"PROTECTION_FAILED after reverse fill: {exc}",
+                order_id=exchange_order_id,
+                client_order_id=client_order_id,
+                internal_order_id=internal_order_id if self.oms_lifecycle_v0 else None,
+                exchange_order_id=exchange_order_id if self.oms_lifecycle_v0 else None,
+                fill_price=fill_price,
+                amount=amount,
+                position_id=f"pos-{intent.intent_id[-10:]}",
+                leverage=intent.leverage,
+            )
         return OrderResult(
             success=True,
             order_id=exchange_order_id,
@@ -865,14 +908,26 @@ class OrderManagementSystem:
         result: dict = {"stop_loss_price": stop_price, "take_profit_price": tp_price}
         try:
             sl = self.exchange.create_stop_loss(intent.symbol, exit_side, amount, stop_price)
+            if sl is None or not sl.get("id"):
+                raise ProtectionPlacementError("stop-loss order id missing")
             result["stop_loss_order_id"] = str(sl.get("id"))
-        except Exception:  # noqa: BLE001
-            result["stop_loss_order_id"] = None
+        except ProtectionPlacementError:
+            raise
+        except Exception as exc:  # noqa: BLE001
+            raise ProtectionPlacementError(
+                f"stop-loss placement failed: {exc}"
+            ) from exc
         try:
             tp = self.exchange.create_take_profit(intent.symbol, exit_side, amount, tp_price)
+            if tp is None or not tp.get("id"):
+                raise ProtectionPlacementError("take-profit order id missing")
             result["take_profit_order_id"] = str(tp.get("id"))
-        except Exception:  # noqa: BLE001
-            result["take_profit_order_id"] = None
+        except ProtectionPlacementError:
+            raise
+        except Exception as exc:  # noqa: BLE001
+            raise ProtectionPlacementError(
+                f"take-profit placement failed: {exc}"
+            ) from exc
         return result
 
     def _liquidation_price(
