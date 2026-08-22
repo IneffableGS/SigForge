@@ -1,0 +1,76 @@
+# BookTicker Forward Self-Collection — Long-Term Mainline Ops
+
+- Date: 2026-08-22 (UTC); HEAD `ee1be89`
+- Status: **RUNNING** (background process, this machine); LIVE evidence below.
+- Purpose: long-term keyless Binance USDS-M `bookTicker` forward collection
+  (the R2 long-term route). Forward data is engineering evidence only and can
+  never be passed off as the frozen historical window
+  (`L1_STATUS=DATA_INSUFFICIENT` until real contract-valid data exists).
+
+## 1. Current run (LIVE VERIFIED 2026-08-22)
+
+- Root: `S:/sigforge/l1_forward` (fresh root; no partial/WORM day was reused)
+- PID: `20124` (see `logs/forward-mainline-20260822T221600Z.pid`)
+- Symbols: 19 (full panel); bound: CLI default `--days 7` (graceful stop +
+  summary after 7 days; rollover seals completed UTC days)
+- Liveness (heartbeat, process-side truth):
+
+```text
+14:17:06Z  running=true messages_seen=109,885 reconnect_attempts=0 active_day=2026-08-22
+14:18:10Z  running=true messages_seen=256,456 reconnect_attempts=0 active_day=2026-08-22
+           (+146,571 messages in ~64s; raw bytes on disk 2,815,009)
+```
+
+- This is the first run that proves the heartbeat-based liveness check: a
+  collector is considered healthy only when `heartbeat.json` shows
+  `running=true` with a fresh `ts` AND `messages_seen` is growing across
+  samples. Raw file sizes are NOT a liveness signal.
+
+## 2. Daily checks (read-only)
+
+```powershell
+# Liveness (must show running=true, fresh ts, growing messages_seen)
+Get-Content S:/sigforge/l1_forward/heartbeat.json | ConvertFrom-Json |
+  Select-Object running,ts,messages_seen,reconnect_attempts,active_day
+
+# Root status (sealed / partial days, heartbeat state)
+python -m sigforge.layer1_data.sources.bookticker status --root S:/sigforge/l1_forward
+
+# Failure criteria (any -> investigate; do NOT blindly restart the same day):
+#  - heartbeat stale (>30s age) while running=true, or messages_seen frozen
+#  - reconnect_attempts climbing toward MAX_RECONNECT_ATTEMPTS (5)
+#  - err log non-empty; process dead before day-7 bound
+#  - status shows a partial day that is NOT the current UTC day
+```
+
+## 3. Stop / restart semantics
+
+- Graceful stop on a real console: Ctrl+C now maps to the collector's stop
+  event (writers closed, data flushed, final `running=false` heartbeat,
+  summary printed). **EXTERNAL/NOT VERIFIED in this environment**: the exec
+  session's Ctrl+C hard-kills the process instead of delivering a console
+  signal; the SIGINT path is TEST VERIFIED (stop_event unit test) and must be
+  re-verified once on a real console / service host.
+- Hard kill: loses at most the unflushed gzip buffer window (<5s of events at
+  current flush cadence); the day becomes partial/unsealed and cannot resume
+  (WORM). A new day may start on the same root after UTC midnight (the old
+  day's files are then "yesterday" and the collector starts the new day), but
+  restarting the SAME day requires a fresh root or human-approved cleanup.
+- Bounded runs: `--days N` stops gracefully after N*24h; `--days 0` runs
+  unbounded. Default `--days 7`.
+
+## 4. Long-term hosting (EXTERNAL / MANUAL condition)
+
+For uninterrupted multi-cycle collection (no exec-session hard-kill exposure,
+survives reboots, real console signals), host the collector under NSSM / a
+Windows service / a VPS. Suggested service command:
+
+```powershell
+python -m sigforge.layer1_data.sources.bookticker run --root S:/sigforge/l1_forward `
+  --symbols BTCUSDT ETHUSDT SOLUSDT XRPUSDT DOGEUSDT ADAUSDT SUIUSDT BCHUSDT `
+  LINKUSDT LTCUSDT NEARUSDT UNIUSDT AVAXUSDT BNBUSDT ATOMUSDT DOTUSDT OPUSDT `
+  ARBUSDT APTUSDT --days 0
+```
+
+Service hosting is NOT LIVE VERIFIED; the current background process is the
+LIVE evidence for this wave. No certification claim is made from forward data.
