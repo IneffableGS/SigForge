@@ -250,14 +250,43 @@ class PilotHarness:
         Enables stateless CLI flows: a fresh harness can replay the entry from
         the repository open position + fill truth and still exit through the
         existing ExitController/PositionManager authority.
+
+        Venue-only recovery: when the OMS has no open position but the venue
+        truth shows one (e.g. a fail-closed entry that filled without
+        protection), the missing entry fill is recovered through the existing
+        FillRecovery (OMS.record_fill only) and the position is then closed
+        through the same sanctioned reduce-only exit path. Fail-closed on any
+        venue/OMS mismatch, reconciliation failure or unverified close.
         """
         self._assert_active()
         repo = self._runtime.repository
         if repo is None:
             raise PilotExecutionGuard("exit_replay requires repository")
+        pipeline = self._runtime.pipeline
+        exchange = getattr(pipeline, "exchange", None)
+        if exchange is None or not hasattr(exchange, "fetch_position_size"):
+            raise PilotExecutionGuard("exchange position truth unavailable")
+        try:
+            venue_qty = Decimal(str(exchange.fetch_position_size(symbol)))
+        except Exception as exc:  # noqa: BLE001 - fail-closed
+            raise PilotExecutionGuard(f"venue position fetch failed: {exc}") from exc
         position = repo.get_open_position_for_symbol(symbol)
-        if position is None:
-            raise PilotExecutionGuard(f"no open position for {symbol}")
+        if position is None and venue_qty == 0:
+            raise PilotExecutionGuard(
+                f"no open position for {symbol} on venue or OMS"
+            )
+        if position is None and venue_qty != 0:
+            position = self._recover_venue_only_position(symbol)
+        mode = str(self._runtime.mode or "paper").lower()
+        if (
+            mode != "paper"
+            and position is not None
+            and abs(Decimal(position.size)) != abs(venue_qty)
+        ):
+            raise PilotExecutionGuard(
+                f"position sync mismatch: venue={venue_qty} OMS={position.size}"
+            )
+        self._assert_reconciliation_ok()
         fills = repo.list_fills_for_symbol(symbol)
         if not fills:
             raise PilotExecutionGuard(
@@ -292,7 +321,56 @@ class PilotHarness:
             trigger=reason,
         )
         self._append_exit_evidence(outcome, symbol, reason, kind="exit_replay")
+        if not outcome.accepted or outcome.action != "closed":
+            raise PilotExecutionGuard(
+                "exit failed: "
+                f"accepted={outcome.accepted} action={outcome.action} "
+                f"reason={outcome.reason}"
+            )
+        try:
+            venue_after = Decimal(str(exchange.fetch_position_size(symbol)))
+        except Exception as exc:  # noqa: BLE001 - fail-closed
+            raise PilotExecutionGuard(
+                f"close verification failed (venue read error): {exc}"
+            ) from exc
+        if venue_after != 0:
+            raise PilotExecutionGuard(
+                f"close verification failed: venue position={venue_after} after exit"
+            )
         return outcome
+
+    def _recover_venue_only_position(self, symbol: str) -> Any:
+        """Recover a venue-only entry fill via the existing FillRecovery."""
+        pipeline = self._runtime.pipeline
+        fill_recovery = getattr(pipeline, "fill_recovery", None)
+        if fill_recovery is None:
+            raise PilotExecutionGuard(
+                "fill recovery not wired; cannot recover venue-only position"
+            )
+        try:
+            fill_recovery.recover_open_orders()
+        except Exception as exc:  # noqa: BLE001 - fail-closed
+            raise PilotExecutionGuard(f"fill recovery failed: {exc}") from exc
+        position = self._runtime.repository.get_open_position_for_symbol(symbol)
+        if position is None:
+            raise PilotExecutionGuard(
+                "venue position could not be reconciled into OMS (fail-closed)"
+            )
+        return position
+
+    def _assert_reconciliation_ok(self) -> None:
+        """Require reconciliation PASS before exit (paper soft, real strict)."""
+        mode = str(self._runtime.mode or "paper").lower()
+        if mode == "paper":
+            return
+        repo = self._runtime.repository
+        if repo is None:
+            raise PilotExecutionGuard("repository unavailable for reconciliation")
+        truth = repo.load_execution_truth_state() or {}
+        if truth.get("reconciliation_pass") is not True:
+            raise PilotExecutionGuard(
+                "reconciliation not verified (fail-closed)"
+            )
 
     def halt(self, reason: str) -> None:
         self._state.halt(reason)
