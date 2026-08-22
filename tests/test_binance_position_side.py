@@ -131,7 +131,11 @@ def test_hedge_stop_loss_sell_gets_long_position_side() -> None:
     )
     params = fake.created[0]["params"]
     assert params["positionSide"] == "LONG"
-    assert params["stopPrice"] == 75.0
+    # Binance USDT-M market-stop: ccxt maps type=market + stopLossPrice to
+    # STOP_MARKET (venue stopPrice). This is the live-verified contract used by
+    # the P3/P4 protection orders (algo namespace, accepted by the venue);
+    # ``stopLossPrice`` is the adapter-level trigger key, never ``stopPrice``.
+    assert params["stopLossPrice"] == 75.0
 
 
 def test_hedge_take_profit_buy_gets_short_position_side() -> None:
