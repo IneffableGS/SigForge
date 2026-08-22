@@ -3,10 +3,14 @@
 Data-independent engineering closure for the L1 acquisition mainline. This
 module implements every step that can exist before real data is purchased:
 
-- Tardis.dev ``binance-futures`` ``book_ticker`` download/parse/ingest adapter
-  (real BBO from the exchange's native WebSocket best bid/offer channel);
-- acquisition provenance manifest (SHA-256 per file, provider metadata; API
-  secrets are never written and downloads fail closed without a key);
+- provider-neutral acquisition front-end (``l1_providers`` registry):
+  ``tardis.dev`` for Tardis ``binance-futures`` ``book_ticker`` (venue-native
+  BBO; downloads fail closed without a key) and ``binance-ws`` for forward
+  self-collection WORM files; any future vendor adds an adapter, never a
+  certification-gate change;
+- acquisition provenance manifest (SHA-256 per file, provider/adapter/source
+  identity; API secrets are never written and downloads fail closed without a
+  key);
 - per-symbol / per-day coverage audit (machine-readable, fail-closed);
 - deterministic certification probe sampling protocol bound to the dataset
   fingerprint (no cherry-picked timestamps, no invented window);
@@ -19,14 +23,11 @@ path returns UNKNOWN (None) and ``venue_verified`` stays False.
 
 from __future__ import annotations
 
-import csv
-import gzip
 import hashlib
 import json
 import math
 import random
-import urllib.request
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Iterable, Iterator
 
@@ -37,31 +38,26 @@ from sigforge.layer7_evolution.research.microstructure import (
 from sigforge.layer7_evolution.research.governance import (
     venue_cost_verified_from_provider,
 )
+from sigforge.layer7_evolution.research.l1_providers import (
+    BOOK_TICKER_FIELDS,
+    L1AcquisitionError,
+    TARDIS_BOOK_TICKER,
+    TARDIS_DATASETS_BASE,
+    TARDIS_EXCHANGE,
+    BinanceWsSelfCollectedProvider,  # noqa: F401  (auto-registered on import)
+    TardisBookTickerProvider,
+    exchange_symbol_to_store,
+    get_provider,
+    list_providers,
+    open_text as _open_text,
+    register_provider,
+)
 
 
-TARDIS_DATASETS_BASE = "https://datasets.tardis.dev/v1"
-TARDIS_EXCHANGE = "binance-futures"
-TARDIS_BOOK_TICKER = "book_ticker"
 PROBE_PROTOCOL_VERSION = "probe-v1"
 COVERAGE_AUDIT_VERSION = "coverage-audit-v1"
 DEFAULT_MAX_STALENESS_MS = 60_000
 DEFAULT_MIN_SAMPLES = 50  # Certification contract sample gate (>= 50 OOS samples).
-
-# Tardis CSV ``book_ticker`` column order/schema (docs.tardis.dev, CSV datasets).
-# timestamps are microseconds since epoch (UTC).
-BOOK_TICKER_FIELDS = (
-    "symbol",
-    "timestamp",
-    "local_timestamp",
-    "ask_amount",
-    "ask_price",
-    "bid_price",
-    "bid_amount",
-)
-
-
-class L1AcquisitionError(RuntimeError):
-    """Fail-closed error for any missing/invalid L1 acquisition input."""
 
 
 def _utc_day_span_ms(ts_ms: int) -> tuple[int, int]:
@@ -73,46 +69,9 @@ def _utc_day_span_ms(ts_ms: int) -> tuple[int, int]:
     return start, start + 86_400_000
 
 
-def _open_text(path: str | Path):
-    """Open a CSV file as text, transparently decompressing gzip members.
-
-    Additive compatibility: plain-text files (including fixtures named
-    ``*.csv.gz`` containing uncompressed text) are opened unchanged; real gzip
-    files are decompressed on read.
-    """
-    with open(path, "rb") as f:
-        magic = f.read(2)
-    if magic == b"\x1f\x8b":
-        return gzip.open(path, "rt", encoding="utf-8", newline="")
-    return open(path, newline="", encoding="utf-8")
-
-
-def _iter_utc_days(start_ms: int, end_ms: int) -> Iterator[datetime]:
-    day = datetime.fromtimestamp(start_ms / 1000, tz=timezone.utc).replace(
-        hour=0, minute=0, second=0, microsecond=0
-    )
-    end_day = datetime.fromtimestamp(end_ms / 1000, tz=timezone.utc).replace(
-        hour=0, minute=0, second=0, microsecond=0
-    )
-    while day <= end_day:
-        yield day
-        day += timedelta(days=1)
-
-
-def exchange_symbol_to_store(symbol: str) -> str:
-    """Map a Tardis dataset symbol (e.g. ``BTCUSDT``) to store symbol (``BTC/USDT``)."""
-    if symbol.endswith("USDT") and len(symbol) > 4:
-        return f"{symbol[:-4]}/USDT"
-    return symbol
-
-
 def tardis_book_ticker_url(symbol: str, ts_ms: int, *, base: str = TARDIS_DATASETS_BASE) -> str:
-    """Tardis CSV URL for one symbol/day, e.g. .../binance-futures/book_ticker/2025/1/2/BTCUSDT.csv.gz."""
-    dt = datetime.fromtimestamp(ts_ms / 1000, tz=timezone.utc)
-    return (
-        f"{base}/{TARDIS_EXCHANGE}/{TARDIS_BOOK_TICKER}/"
-        f"{dt.year}/{dt.month}/{dt.day}/{symbol}.csv.gz"
-    )
+    """Tardis CSV URL for one symbol/day (delegates to the Tardis adapter)."""
+    return get_provider("tardis.dev").book_ticker_url(symbol, ts_ms, base=base)
 
 
 def download_tardis_book_ticker(
@@ -123,139 +82,40 @@ def download_tardis_book_ticker(
     api_key: str | None,
     base: str = TARDIS_DATASETS_BASE,
 ) -> Path:
-    """Download one day of Tardis book_ticker for a symbol.
+    """Download one day of Tardis book_ticker (delegates to the adapter).
 
-    Fail-closed: without an API key no download is attempted. The key is sent
-    only as the ``X-API-Key`` header and is never logged or persisted.
+    Fail-closed: without the ``TARDIS_API_KEY`` credential no download is
+    attempted. The key is sent only as the ``X-API-Key`` header and is never
+    logged or persisted.
     """
-    if not api_key:
-        raise L1AcquisitionError(
-            "TARDIS_API_KEY required for Tardis dataset downloads; "
-            "download refused (fail-closed, no credential present)"
-        )
-    url = tardis_book_ticker_url(symbol, ts_ms, base=base)
-    target = Path(out_path)
-    target.parent.mkdir(parents=True, exist_ok=True)
-    request = urllib.request.Request(url, headers={"X-API-Key": api_key})
-    with urllib.request.urlopen(request) as resp, open(target, "wb") as out:  # noqa: SIM117
-        while True:
-            chunk = resp.read(1 << 20)
-            if not chunk:
-                break
-            out.write(chunk)
-    return target
+    return get_provider("tardis.dev").download(
+        symbol=symbol,
+        ts_ms=ts_ms,
+        out_path=out_path,
+        api_key=api_key,
+        base=base,
+    )
 
 
 def iter_book_ticker_rows(
     path: str | Path,
     *,
-    source: str = f"tardis:{TARDIS_EXCHANGE}:{TARDIS_BOOK_TICKER}",
+    source: str | None = None,
+    provider: str = "tardis.dev",
 ) -> Iterator[dict[str, Any]]:
-    """Yield valid book_ticker rows from a Tardis CSV file (streaming).
+    """Yield valid book_ticker rows from a provider CSV file (streaming).
 
-    Only rows with both a best bid and best ask price are yielded (a one-sided
-    quote cannot produce a spread). Rows with bid >= ask (crossed) are skipped.
-    timestamps are truncated from microseconds to milliseconds for the store.
+    Defaults to the Tardis adapter; pass ``provider`` to select another
+    registered adapter (e.g. ``binance-ws`` for self-collected WORM files). An
+    explicit ``source`` overrides the provider's default source tag. Only rows
+    with both a best bid and best ask are yielded; crossed rows are skipped.
     """
-    with _open_text(path) as f:
-        reader = csv.DictReader(f)
-        for raw in reader:
-            try:
-                ts_us = int(float(raw["timestamp"]))
-                bid = raw.get("bid_price", "").strip()
-                ask = raw.get("ask_price", "").strip()
-            except (TypeError, ValueError, KeyError):
-                continue  # counted by scan_book_ticker_file as malformed
-            if not bid or not ask:
-                continue  # one-sided quote, no spread
-            try:
-                bid_px = float(bid)
-                ask_px = float(ask)
-                bid_qty = float(raw.get("bid_amount", "") or 0)
-                ask_qty = float(raw.get("ask_amount", "") or 0)
-            except (TypeError, ValueError):
-                continue
-            if bid_px <= 0 or ask_px <= 0 or bid_px >= ask_px:
-                continue  # crossed / invalid quote, never used as spread
-            yield {
-                "symbol": exchange_symbol_to_store(raw.get("symbol", "")),
-                "ts_ms": ts_us // 1000,
-                "best_bid": bid_px,
-                "best_ask": ask_px,
-                "bid_qty": bid_qty,
-                "ask_qty": ask_qty,
-                "source": source,
-            }
+    yield from get_provider(provider).iter_rows(path, source=source)
 
 
 def scan_book_ticker_file(path: str | Path) -> dict[str, Any]:
-    """Streaming per-file quality stats (rows, monotonicity, duplicates, gaps).
-
-    Raw event count (including one-sided/malformed rows) is reported separately
-    from valid spread rows, so coverage evidence never overstates data.
-    """
-    raw_rows = 0
-    valid_rows = 0
-    no_quote = 0
-    malformed = 0
-    crossed = 0
-    duplicate_ts = 0
-    monotonic_violations = 0
-    max_gap_ms = 0
-    prev_ts: int | None = None
-    seen: set[int] = set()
-    first_ts_us: int | None = None
-    last_ts_us: int | None = None
-    with _open_text(path) as f:
-        reader = csv.DictReader(f)
-        for raw in reader:
-            raw_rows += 1
-            try:
-                ts_us = int(float(raw["timestamp"]))
-                bid = raw.get("bid_price", "").strip()
-                ask = raw.get("ask_price", "").strip()
-            except (TypeError, ValueError, KeyError):
-                malformed += 1
-                continue
-            first_ts_us = ts_us if first_ts_us is None else first_ts_us
-            last_ts_us = ts_us
-            if ts_us in seen:
-                duplicate_ts += 1
-            seen.add(ts_us)
-            if prev_ts is not None and ts_us < prev_ts:
-                monotonic_violations += 1
-            if prev_ts is not None:
-                max_gap_ms = max(max_gap_ms, (ts_us - prev_ts) // 1000)
-            prev_ts = ts_us
-            if not bid or not ask:
-                no_quote += 1
-                continue
-            try:
-                bid_px = float(bid)
-                ask_px = float(ask)
-            except (TypeError, ValueError):
-                malformed += 1
-                continue
-            if bid_px <= 0 or ask_px <= 0:
-                malformed += 1
-                continue
-            if bid_px >= ask_px:
-                crossed += 1
-                continue
-            valid_rows += 1
-    return {
-        "file": str(path),
-        "raw_rows": raw_rows,
-        "valid_spread_rows": valid_rows,
-        "no_quote_rows": no_quote,
-        "crossed_rows": crossed,
-        "malformed_rows": malformed,
-        "duplicate_ts_us": duplicate_ts,
-        "monotonic_violations": monotonic_violations,
-        "max_gap_ms": max_gap_ms,
-        "first_ts_us": first_ts_us,
-        "last_ts_us": last_ts_us,
-    }
+    """Streaming per-file quality stats for the Tardis-compatible schema."""
+    return get_provider("tardis.dev").scan_file(path)
 
 
 def ingest_book_ticker_file(
@@ -264,22 +124,20 @@ def ingest_book_ticker_file(
     *,
     batch_size: int = 5000,
     source: str | None = None,
+    provider: str = "tardis.dev",
 ) -> dict[str, Any]:
-    """Ingest one Tardis book_ticker file into the L1 store (ms-resolution index).
+    """Ingest one provider book_ticker file into the L1 store (ms-resolution index).
 
     The raw file remains the authoritative event source; the store is a derived
     ms-resolution snapshot index (rows with the same (symbol, ts_ms) collapse to
-    the last event, consistent with the store's PRIMARY KEY).
+    the last event, consistent with the store's PRIMARY KEY). ``provider``
+    selects the registered adapter; an explicit ``source`` overrides its tag.
     """
+    rows = get_provider(provider).iter_rows(path, source=source)
     inserted = 0
     rejected: list[str] = []
     batch: list[dict[str, Any]] = []
     valid_rows = 0
-    rows = (
-        iter_book_ticker_rows(path, source=source)
-        if source is not None
-        else iter_book_ticker_rows(path)
-    )
     for row in rows:
         valid_rows += 1
         batch.append(row)
@@ -307,29 +165,27 @@ def expected_daily_files(
     window_start_ms: int,
     window_end_ms: int,
     root: str | Path,
+    provider: str = "tardis.dev",
 ) -> tuple[list[Path], list[str]]:
-    """Enumerate expected daily Tardis book_ticker files for the window.
+    """Enumerate expected daily provider book_ticker files for the window.
 
     Returns (present_files, missing_day_stems). Missing days are explicit, never
-    silently filled.
+    silently filled. ``provider`` selects the registered adapter (both
+    ``tardis.dev`` and ``binance-ws`` share the same tree layout).
     """
-    root_path = Path(root)
-    symbol_dir = root_path / TARDIS_EXCHANGE / TARDIS_BOOK_TICKER / symbol
-    present: list[Path] = []
-    missing: list[str] = []
-    for day in _iter_utc_days(window_start_ms, window_end_ms):
-        fname = f"{symbol}-{day.strftime('%Y-%m-%d')}.csv.gz"
-        path = symbol_dir / fname
-        if path.exists():
-            present.append(path)
-        else:
-            missing.append(fname)
-    return present, missing
+    return get_provider(provider).expected_daily_files(
+        symbol,
+        window_start_ms=window_start_ms,
+        window_end_ms=window_end_ms,
+        root=root,
+    )
 
 
 def build_acquisition_manifest(
     *,
     provider: str,
+    provider_adapter: str | None = None,
+    source_tag: str | None = None,
     venue: str,
     market_type: str,
     data_type: str,
@@ -359,6 +215,8 @@ def build_acquisition_manifest(
         }
     manifest = {
         "provider": provider,
+        "provider_adapter": provider_adapter,
+        "source_tag": source_tag,
         "venue": venue,
         "market_type": market_type,
         "data_type": data_type,
@@ -647,8 +505,14 @@ def _cli() -> None:
     audit.add_argument("--symbols", nargs="*", required=True)
     audit.add_argument("--window-start", type=int, required=True)
     audit.add_argument("--window-end", type=int, required=True)
+    audit.add_argument("--provider", default="tardis.dev")
+
+    sub.add_parser("providers")
 
     args = parser.parse_args()
+    if args.command == "providers":
+        print(json.dumps({"providers": list_providers()}, indent=2, sort_keys=True))
+        return
     if args.command == "probes":
         manifest = generate_probe_manifest(
             dataset_fingerprint=args.fingerprint,
@@ -668,6 +532,7 @@ def _cli() -> None:
                 window_start_ms=args.window_start,
                 window_end_ms=args.window_end,
                 root=args.root,
+                provider=args.provider,
             )
         report = coverage_audit(
             symbols=args.symbols,
