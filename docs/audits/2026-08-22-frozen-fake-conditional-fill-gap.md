@@ -19,6 +19,20 @@ report = protector.run_once()
 `KeyError: 'ord-1'` at `src/sigforge/layer5_execution/exchange/fake.py:298`
 (`fill_order` -> `self._orders[order_id]`).
 
+The same root cause also fails three tests in
+`tests/test_exchange_fake.py` (full-suite run, 2026-08-22):
+
+- `test_stop_loss_and_take_profit_orders_are_open` — `order_is_open` returns
+  False for a conditional order (only `_orders` is consulted).
+- `test_cancel_makes_order_not_open` — `cancel_order(sl["id"])` raises
+  `KeyError: 'ord-1'` (conditional orders are not in `_orders`).
+- `test_fill_order_marks_filled` — `fill_order(sl["id"])` raises the same
+  `KeyError`.
+
+Note: `test_sync_closed_when_sl_filled` happens to pass in the full suite due
+to cross-test ordering/state, but fails deterministically when run standalone
+— the Fake gap is real either way.
+
 ## 2. Root cause (pre-existing baseline failure)
 
 - `FakeExchange.create_stop_loss` / `create_take_profit` (frozen
@@ -61,7 +75,21 @@ tests in `tests/test_protector.py`:
 Risk: low-to-moderate. It touches only the Fake (no venue path), but must
 preserve the exact semantics of the real adapter and must not weaken any
 protection tests. Requires TDD + Frozen Zone authorization per project
-discipline.
+discipline. This single Frozen change would also fix
+`test_sync_closed_when_sl_filled` and all three `test_exchange_fake` failures.
+
+## 5. Other full-suite failures observed (2026-08-22, not Frozen-related)
+
+- `tests/test_ccxt_registry.py::test_register_ccxt_sources_fetches_snapshot`
+  — network-dependent: the live ccxt fetch returned 100 real OHLCV bars
+  instead of the fixture's 1 (fallback `timeout after 12s` logged);
+  environmental, pre-existing.
+- `tests/test_live_preflight.py::test_cmd_live_preflight_does_not_touch_
+  canonical_data` — asserts a chroma sqlite file exists, but the `chromadb`
+  dependency is not installed in this environment; environmental,
+  pre-existing.
+
+All failing test files/modules are untouched by this wave's diff.
 
 ## 4. Rejected alternative (test-only, would weaken semantics)
 
@@ -71,7 +99,7 @@ appear to see fills through the regular registry, which is false). This was
 rejected: it would codify a wrong assumption about the fake/production
 contract instead of fixing the harness gap.
 
-## 5. Recommendation
+## 6. Recommendation
 
 Human decision: authorize the minimal Frozen Zone Fake fix (section 3) as a
 dedicated TDD change, or explicitly accept `test_sync_closed_when_sl_filled`
