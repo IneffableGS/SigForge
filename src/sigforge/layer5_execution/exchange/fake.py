@@ -37,6 +37,8 @@ class FakeExchange:
         self.fail_cancel: bool = False
         self.fail_stop_loss: bool = False
         self.fail_entry: bool = False
+        self.fail_conditional_cancel: bool = False
+        self._conditional_orders: dict[str, dict] = {}
 
     def set_price(self, symbol: str, price: Decimal) -> None:
         self._prices[symbol] = price
@@ -185,7 +187,18 @@ class FakeExchange:
     ) -> dict:
         if self.fail_stop_loss:
             raise RuntimeError("stop-loss placement failed")
-        return self._new_order(symbol, side, amount, "open", stop_price)
+        oid = f"ord-{next(self._ids)}"
+        self._register_conditional(oid, symbol, "STOP_MARKET", side, stop_price)
+        return {
+            "id": oid,
+            "symbol": symbol,
+            "side": side,
+            "status": "open",
+            "amount": float(amount),
+            "price": float(stop_price),
+            "average": None,
+            "info": {"algoStatus": "NEW"},
+        }
 
     def create_take_profit(
         self,
@@ -195,7 +208,49 @@ class FakeExchange:
         stop_price: Decimal,
         limit_price: Decimal | None = None,
     ) -> dict:
-        return self._new_order(symbol, side, amount, "open", stop_price)
+        oid = f"ord-{next(self._ids)}"
+        self._register_conditional(oid, symbol, "TAKE_PROFIT_MARKET", side, stop_price)
+        return {
+            "id": oid,
+            "symbol": symbol,
+            "side": side,
+            "status": "open",
+            "amount": float(amount),
+            "price": float(stop_price),
+            "average": None,
+            "info": {"algoStatus": "NEW"},
+        }
+
+    def _register_conditional(
+        self, order_id: str, symbol: str, order_type: str, side: str, trigger: Decimal
+    ) -> None:
+        self._conditional_orders[str(order_id)] = {
+            "algoId": order_id,
+            "orderType": order_type,
+            "side": str(side).upper(),
+            "triggerPrice": str(trigger),
+            "reduceOnly": True,
+            "positionSide": "BOTH",
+            "algoStatus": "NEW",
+            "symbol": symbol,
+        }
+
+    def fetch_open_conditional_orders(self, symbol: str | None = None) -> list[dict]:
+        return [
+            dict(o)
+            for o in self._conditional_orders.values()
+            if o["algoStatus"] == "NEW"
+            and (symbol is None or o["symbol"] == symbol)
+        ]
+
+    def cancel_conditional_order(self, symbol: str, algo_id) -> dict:
+        if self.fail_conditional_cancel:
+            raise RuntimeError("conditional cancel failed")
+        key = str(algo_id)
+        if key not in self._conditional_orders:
+            raise RuntimeError("conditional order not found")
+        self._conditional_orders[key]["algoStatus"] = "CANCELED"
+        return {"code": 200, "msg": "ok"}
 
     def fetch_open_orders(self, symbol: str | None = None) -> list[dict]:
         return [

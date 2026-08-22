@@ -83,7 +83,8 @@ def test_cancel_failure_halts(tmp_path) -> None:
     ex = FakeExchange(prices={"BTC/USDT": Decimal("100")})
     ex.set_position_size("BTC/USDT", Decimal("1"))
     ex.create_stop_loss("BTC/USDT", "sell", Decimal("1"), Decimal("90"))
-    ex.fail_cancel = True
+    # Protections are conditional/algo orders; inject failure in that path.
+    ex.fail_conditional_cancel = True
     eng = EmergencyFlatten(repo, ex, symbols=("BTC/USDT",))
     result = eng.request(
         reason="cancel_fail",

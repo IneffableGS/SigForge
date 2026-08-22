@@ -322,6 +322,12 @@ class OrderManagementSystem:
                 close_execution_verified=False,
             )
         reduced = venue_before - venue_after
+        cleanup_ok = self._cancel_residual_conditional_orders(symbol)
+        cleanup_note = (
+            ""
+            if cleanup_ok
+            else " [ALGO_CLEANUP_FAILED residual conditional orders may remain]"
+        )
         fill_price: Decimal | None = None
         try:
             venue = self.exchange.fetch_order(exchange_order_id, symbol)
@@ -350,7 +356,7 @@ class OrderManagementSystem:
                 exchange_order_id=exchange_order_id,
                 fill_price=fill_price,
                 amount=reduced,
-                message=reason,
+                message=f"{reason}{cleanup_note}",
                 close_execution_verified=True,
             )
         # Verified reduction but no fill price in the response: the order row
@@ -362,10 +368,32 @@ class OrderManagementSystem:
             client_order_id=client_order_id,
             internal_order_id=internal_order_id,
             exchange_order_id=exchange_order_id,
-            message=f"{reason}:awaiting_fill_recovery",
+            message=f"{reason}:awaiting_fill_recovery{cleanup_note}",
             amount=reduced,
             close_execution_verified=True,
         )
+
+    def _cancel_residual_conditional_orders(self, symbol: str) -> bool:
+        """Cancel residual algo protections after a close.
+
+        Returns False (and never fabricates flat) when any cancellation fails;
+        the caller surfaces ``ALGO_CLEANUP_FAILED`` so the residual conditional
+        orders remain visible to verification.
+        """
+        try:
+            residual = self.exchange.fetch_open_conditional_orders(symbol)
+        except Exception:  # noqa: BLE001
+            return False
+        ok = True
+        for algo in residual or []:
+            algo_id = algo.get("algoId")
+            if algo_id is None:
+                continue
+            try:
+                self.exchange.cancel_conditional_order(symbol, algo_id)
+            except Exception:  # noqa: BLE001
+                ok = False
+        return ok
 
     def create_order(
         self,
@@ -885,9 +913,14 @@ class OrderManagementSystem:
         for order_id in [position.stop_loss_order_id, *position.take_profit_order_ids]:
             if not order_id:
                 continue
-            if self.exchange.order_is_open(order_id, position.symbol):
+            try:
+                # STOP_MARKET / TAKE_PROFIT_MARKET protections are conditional
+                # (algo) orders; cancel in the algo namespace first.
+                self.exchange.cancel_conditional_order(position.symbol, order_id)
+            except Exception:  # noqa: BLE001
                 try:
-                    self.exchange.cancel_order(order_id, position.symbol)
+                    if self.exchange.order_is_open(order_id, position.symbol):
+                        self.exchange.cancel_order(order_id, position.symbol)
                 except Exception:  # noqa: BLE001
                     pass
 
@@ -908,9 +941,21 @@ class OrderManagementSystem:
         result: dict = {"stop_loss_price": stop_price, "take_profit_price": tp_price}
         try:
             sl = self.exchange.create_stop_loss(intent.symbol, exit_side, amount, stop_price)
-            if sl is None or not sl.get("id"):
+            sl_id = str(sl.get("id")) if sl is not None else None
+            if not sl_id:
                 raise ProtectionPlacementError("stop-loss order id missing")
-            result["stop_loss_order_id"] = str(sl.get("id"))
+            if not self._verify_conditional_order(
+                intent.symbol,
+                sl_id,
+                expected_type="STOP_MARKET",
+                expected_trigger=stop_price,
+                expected_side=exit_side,
+            ):
+                raise ProtectionPlacementError(
+                    "stop-loss algo verification failed "
+                    "(not present or fields mismatch in conditional namespace)"
+                )
+            result["stop_loss_order_id"] = sl_id
         except ProtectionPlacementError:
             raise
         except Exception as exc:  # noqa: BLE001
@@ -919,9 +964,21 @@ class OrderManagementSystem:
             ) from exc
         try:
             tp = self.exchange.create_take_profit(intent.symbol, exit_side, amount, tp_price)
-            if tp is None or not tp.get("id"):
+            tp_id = str(tp.get("id")) if tp is not None else None
+            if not tp_id:
                 raise ProtectionPlacementError("take-profit order id missing")
-            result["take_profit_order_id"] = str(tp.get("id"))
+            if not self._verify_conditional_order(
+                intent.symbol,
+                tp_id,
+                expected_type="TAKE_PROFIT_MARKET",
+                expected_trigger=tp_price,
+                expected_side=exit_side,
+            ):
+                raise ProtectionPlacementError(
+                    "take-profit algo verification failed "
+                    "(not present or fields mismatch in conditional namespace)"
+                )
+            result["take_profit_order_id"] = tp_id
         except ProtectionPlacementError:
             raise
         except Exception as exc:  # noqa: BLE001
@@ -929,6 +986,44 @@ class OrderManagementSystem:
                 f"take-profit placement failed: {exc}"
             ) from exc
         return result
+
+    def _verify_conditional_order(
+        self,
+        symbol: str,
+        algo_id: str,
+        *,
+        expected_type: str,
+        expected_trigger: Decimal,
+        expected_side: str,
+    ) -> bool:
+        """Verify a protection algo order exists in the conditional namespace."""
+        try:
+            open_algos = self.exchange.fetch_open_conditional_orders(symbol)
+        except Exception as exc:  # noqa: BLE001
+            raise ProtectionPlacementError(
+                f"conditional order query failed: {exc}"
+            ) from exc
+        for order in open_algos or []:
+            if str(order.get("algoId")) != str(algo_id):
+                continue
+            type_ok = str(order.get("orderType") or "").upper() == expected_type.upper()
+            side_ok = str(order.get("side") or "").upper() == expected_side.upper()
+            try:
+                trigger_ok = (
+                    abs(
+                        float(order.get("triggerPrice") or 0)
+                        - float(expected_trigger)
+                    )
+                    < 1e-6
+                )
+            except (TypeError, ValueError):
+                trigger_ok = False
+            if getattr(self.exchange, "hedge_mode", False):
+                fields_ok = bool(order.get("positionSide"))
+            else:
+                fields_ok = bool(order.get("reduceOnly"))
+            return bool(type_ok and side_ok and trigger_ok and fields_ok)
+        return False
 
     def _liquidation_price(
         self, entry_side: str, fill_price: Decimal, leverage: int, symbol: str

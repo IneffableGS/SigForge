@@ -434,6 +434,47 @@ class BinanceExchange:
                 continue
         return orders
 
+    def _binance_symbol(self, symbol: str) -> str:
+        """Convert an OMS symbol (SOL/USDT) to the Binance raw symbol (SOLUSDT)."""
+        market = self._market(symbol)
+        raw = market.get("symbol") or market.get("id") or symbol
+        return str(raw).split(":")[0].replace("/", "").upper()
+
+    def _conditional_method(self, camel: str, snake: str):
+        """Resolve the ccxt algo/conditional endpoint method (either naming)."""
+        for name in (camel, snake):
+            method = getattr(self._exchange, name, None)
+            if method is not None:
+                return method
+        raise RuntimeError(f"conditional endpoint unavailable: {camel}")
+
+    def fetch_open_conditional_orders(self, symbol: str) -> list[dict]:
+        """List open conditional/algo orders (STOP_MARKET / TAKE_PROFIT_MARKET).
+
+        Binance USDT-M conditional orders live in the /fapi/v1/algo namespace,
+        NOT the regular order namespace; fetch_order/fetch_open_orders cannot
+        see them (regular query returns -2013).
+        """
+        method = self._conditional_method(
+            "fapiPrivateGetOpenAlgoOrders", "fapiprivateGetOpenalgoorders"
+        )
+        return list(method({"symbol": self._binance_symbol(symbol)}) or [])
+
+    def cancel_conditional_order(self, symbol: str, algo_id) -> dict:
+        """Cancel a conditional/algo order by its algoId."""
+        method = self._conditional_method(
+            "fapiPrivateDeleteAlgoOrder", "fapiprivateDeleteAlgoorder"
+        )
+        raw_algo_id = (
+            int(algo_id) if str(algo_id).isdigit() else str(algo_id)
+        )
+        return method(
+            {
+                "symbol": self._binance_symbol(symbol),
+                "algoId": raw_algo_id,
+            }
+        )
+
     def fetch_order(self, order_id: str, symbol: str) -> dict:
         return self._exchange.fetch_order(order_id, symbol)
 

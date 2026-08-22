@@ -235,6 +235,27 @@ class EmergencyFlatten:
                         continue
                     self._exchange.cancel_order(oid, symbol)
                     cancelled.append({"symbol": symbol, "order_id": oid})
+                # Conditional/algo protections (STOP_MARKET / TAKE_PROFIT_MARKET)
+                # live in the /fapi/v1/algo namespace and must be canceled too.
+                list_method = getattr(
+                    self._exchange, "fetch_open_conditional_orders", None
+                )
+                cancel_method = getattr(
+                    self._exchange, "cancel_conditional_order", None
+                )
+                if list_method is not None and cancel_method is not None:
+                    for algo in list_method(symbol) or []:
+                        aid = algo.get("algoId")
+                        if aid is None:
+                            continue
+                        cancel_method(symbol, aid)
+                        cancelled.append(
+                            {
+                                "symbol": symbol,
+                                "order_id": str(aid),
+                                "conditional": True,
+                            }
+                        )
         except Exception as exc:  # noqa: BLE001
             self._end_halted(sm, reason="flatten_cancel_fail", source=source)
             return self._fail(
