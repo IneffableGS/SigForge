@@ -81,3 +81,47 @@ def test_status_and_stop_offline(tmp_path, capsys):
     out = capsys.readouterr().out
     assert "pilot_stopped" in out
 
+
+def test_cli_paper_request_confirm_exit(tmp_path, capsys):
+    """CLI paper flow across invocations (build_paper_app, no network)."""
+    import json
+
+    from sigforge.cli.pilot import cmd_confirm, cmd_exit, cmd_request
+
+    data_dir = str(tmp_path / "cli_paper")
+
+    req = _args("request")
+    req.phase = "paper"
+    req.config_dir = "config/pilot"
+    req.data_dir = data_dir
+    req.symbol = None
+    req.side = None
+    req.notional = None
+    req.equity = None
+    req.consent_real = False
+    assert cmd_request(req) == 0
+    out = capsys.readouterr().out
+    approval_id = json.loads(out)["approval_id"]
+
+    conf = _args("confirm")
+    conf.phase = "paper"
+    conf.config_dir = "config/pilot"
+    conf.data_dir = data_dir
+    conf.approval_id = approval_id
+    conf.consent_real = False
+    assert cmd_confirm(conf) == 0
+    out = capsys.readouterr().out
+    payload = json.loads(out)
+    assert payload["order_id"]
+    assert payload["fill_price"] == "150.0"
+
+    ex = _args("exit")
+    ex.phase = "paper"
+    ex.config_dir = "config/pilot"
+    ex.data_dir = data_dir
+    ex.symbol = None
+    ex.reason = ""
+    ex.consent_real = False
+    assert cmd_exit(ex) == 0
+    out = capsys.readouterr().out
+    assert json.loads(out)["action"] == "closed"

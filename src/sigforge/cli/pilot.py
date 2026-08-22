@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import argparse
 import json
+from datetime import datetime, timezone
 from decimal import Decimal
 from pathlib import Path
 
@@ -124,32 +125,154 @@ def cmd_plan(args) -> int:
     return 0
 
 
+def _build_paper_runtime(args) -> tuple[Any, Any]:
+    """Build the canonical paper app (FakeExchange, static, no network)."""
+    from decimal import Decimal as _Decimal
+
+    from sigforge.application.factory import build_paper_app
+    from sigforge.pilot.harness import PilotRuntime
+
+    symbol = args.symbol or "SOL/USDT"
+    app = build_paper_app(
+        config_dir=args.config_dir,
+        data_dir=args.data_dir,
+        prices={symbol: _Decimal("150")},
+        balance_usdt=_Decimal(args.equity or 200),
+    )
+    return app, PilotRuntime.from_app(app)
+
+
+def _paper_harness(args, runtime) -> tuple[Any, str]:
+    from sigforge.pilot.context import PilotPhase
+    from sigforge.pilot.evidence import PilotEvidenceStore
+    from sigforge.pilot.harness import PilotHarness
+    from sigforge.pilot.state import PilotStateMachine
+
+    run_id = f"cli-{datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%SZ')}"
+    config = PilotConfig.for_phase(PilotPhase.P1_PAPER, run_id=run_id)
+    harness = PilotHarness(
+        config,
+        runtime,
+        consent=False,
+        state=PilotStateMachine(initial=PilotPhase.P1_PAPER),
+        evidence=PilotEvidenceStore(Path(args.data_dir)),
+    )
+    return harness, run_id
+
+
 def cmd_request(args) -> int:
     if blocked := _guard_real_execution(args):
         return blocked
-    print("FAIL: pilot request requires a built runtime; not enabled in this build")
-    return 4
+    if args.phase != "paper":
+        print("FAIL: pilot request only supports --phase paper in this build")
+        return 4
+    app, runtime = _build_paper_runtime(args)
+    harness, run_id = _paper_harness(args, runtime)
+    config = harness.config
+    intent = harness.build_intent(
+        symbol=args.symbol or config.symbol,
+        side=args.side or config.side,
+        equity_usdt=Decimal(args.equity or 200),
+        notional_target_usdt=args.notional,
+    )
+    proposal = harness.propose(intent)
+    if proposal.approval is None:
+        print(
+            "FAIL: no PendingApproval created "
+            f"(risk_passed={proposal.risk_passed})"
+        )
+        return 1
+    _print(
+        {
+            "phase": "p1_paper",
+            "run_id": run_id,
+            "approval_id": proposal.approval.approval_id,
+            "intent_id": intent.intent_id,
+            "symbol": intent.symbol,
+            "risk_passed": proposal.risk_passed,
+            "evidence_dir": str(Path(args.data_dir) / "pilot" / "evidence"),
+            "next": f"sig-forge pilot confirm --approval-id {proposal.approval.approval_id}",
+        },
+        args,
+    )
+    return 0
 
 
 def cmd_confirm(args) -> int:
     if blocked := _guard_real_execution(args):
         return blocked
-    print("FAIL: pilot confirm requires a built runtime; not enabled in this build")
-    return 4
+    if args.phase != "paper":
+        print("FAIL: pilot confirm only supports --phase paper in this build")
+        return 4
+    if not args.approval_id:
+        print("FAIL: --approval-id required")
+        return 2
+    app, runtime = _build_paper_runtime(args)
+    harness, run_id = _paper_harness(args, runtime)
+    order = harness.confirm(args.approval_id)
+    _print(
+        {
+            "phase": "p1_paper",
+            "run_id": run_id,
+            "approval_id": args.approval_id,
+            "order_id": order.order_id,
+            "success": order.success,
+            "fill_price": (
+                str(order.fill_price) if order.fill_price is not None else None
+            ),
+            "amount": str(order.amount) if order.amount is not None else None,
+            "position_id": order.position_id,
+            "message": order.message,
+        },
+        args,
+    )
+    return 0 if order.success else 1
 
 
 def cmd_reject(args) -> int:
     if blocked := _guard_real_execution(args):
         return blocked
-    print("FAIL: pilot reject requires a built runtime; not enabled in this build")
-    return 4
+    if args.phase != "paper":
+        print("FAIL: pilot reject only supports --phase paper in this build")
+        return 4
+    if not args.approval_id:
+        print("FAIL: --approval-id required")
+        return 2
+    app, runtime = _build_paper_runtime(args)
+    harness, _ = _paper_harness(args, runtime)
+    harness.reject(args.approval_id, reason=args.reason or "operator rejected")
+    _print({"phase": "p1_paper", "approval_id": args.approval_id, "rejected": True}, args)
+    return 0
 
 
 def cmd_exit(args) -> int:
     if blocked := _guard_real_execution(args):
         return blocked
-    print("FAIL: pilot exit requires a built runtime; not enabled in this build")
-    return 4
+    if args.phase != "paper":
+        print("FAIL: pilot exit only supports --phase paper in this build")
+        return 4
+    app, runtime = _build_paper_runtime(args)
+    harness, run_id = _paper_harness(args, runtime)
+    outcome = harness.exit_replay(symbol=args.symbol or "SOL/USDT")
+    _print(
+        {
+            "phase": "p1_paper",
+            "run_id": run_id,
+            "symbol": args.symbol or "SOL/USDT",
+            "accepted": outcome.accepted,
+            "action": outcome.action,
+            "reason": outcome.reason,
+            "close_execution_verified": bool(
+                getattr(
+                    getattr(outcome, "order", None),
+                    "close_execution_verified",
+                    False,
+                )
+            ),
+        },
+        args,
+    )
+    return 0 if outcome.accepted and outcome.action == "closed" else 1
 
 
 def cmd_status(args) -> int:
@@ -229,4 +352,3 @@ def dispatch(command: str, args: argparse.Namespace) -> int | None:
     if handler is None:
         return 1
     return handler(args)
-

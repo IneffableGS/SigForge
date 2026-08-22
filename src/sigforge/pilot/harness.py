@@ -119,6 +119,10 @@ class PilotHarness:
         return self._config
 
     @property
+    def runtime(self) -> PilotRuntime:
+        return self._runtime
+
+    @property
     def state(self) -> PilotStateMachine:
         return self._state
 
@@ -212,6 +216,7 @@ class PilotHarness:
                     intent=intent,
                     order_result=order,
                 )
+                self._mirror_paper_venue_position(intent, order)
         self._append_confirm_evidence(approval_id, order)
         return order
 
@@ -231,8 +236,94 @@ class PilotHarness:
             position_id=position_id,
             trigger=reason,
         )
+        self._append_exit_evidence(outcome, symbol, reason, kind="exit")
+        return outcome
+
+    def exit_replay(
+        self,
+        *,
+        symbol: str,
+        reason: ExitReason = ExitReason.RISK_EXIT,
+    ) -> Any:
+        """Reconstruct lifecycle from persisted artifacts, then request exit.
+
+        Enables stateless CLI flows: a fresh harness can replay the entry from
+        the repository open position + fill truth and still exit through the
+        existing ExitController/PositionManager authority.
+        """
+        self._assert_active()
+        repo = self._runtime.repository
+        if repo is None:
+            raise PilotExecutionGuard("exit_replay requires repository")
+        position = repo.get_open_position_for_symbol(symbol)
+        if position is None:
+            raise PilotExecutionGuard(f"no open position for {symbol}")
+        fills = repo.list_fills_for_symbol(symbol)
+        if not fills:
+            raise PilotExecutionGuard(
+                f"no fills for {symbol}; cannot reconstruct entry truth"
+            )
+        fill = fills[-1]
+        quantity = Decimal(str(fill["amount"]))
+        entry_price = Decimal(str(fill["price"]))
+        if quantity <= 0 or entry_price <= 0:
+            raise PilotExecutionGuard("cannot reconstruct fill truth")
+        manager = self._lifecycle.manager
+        ok, msg = manager.begin_entry(
+            position.position_id,
+            position.symbol,
+            position.side,
+            entry_reason="exit_replay",
+            leverage=int(position.leverage or 1),
+        )
+        if not ok:
+            raise PilotExecutionGuard(f"exit replay begin_entry failed: {msg}")
+        ok2, msg2 = manager.register_open(
+            position.position_id,
+            protection_registered=True,
+            fill_ref=str(fill["fill_id"]),
+            quantity=quantity,
+            entry_price=entry_price,
+        )
+        if not ok2:
+            raise PilotExecutionGuard(f"exit replay register_open failed: {msg2}")
+        outcome = self._lifecycle.handle_exit_trigger(
+            position_id=position.position_id,
+            trigger=reason,
+        )
+        self._append_exit_evidence(outcome, symbol, reason, kind="exit_replay")
+        return outcome
+
+    def halt(self, reason: str) -> None:
+        self._state.halt(reason)
+
+    def stop(self, reason: str) -> None:
+        self._state.stop(reason)
+
+    def evidence_records(self) -> list[dict[str, Any]]:
+        return self._evidence.records(self._config.run_id)
+
+    def _mirror_paper_venue_position(self, intent: TradeIntent, order: OrderResult) -> None:
+        """Paper FakeExchange reflects the fill in venue position."""
+        if self._runtime.mode != "paper":
+            return
+        exchange = getattr(self._runtime.pipeline, "exchange", None)
+        if exchange is None or not hasattr(exchange, "set_position_size"):
+            return
+        if order.fill_price is None or order.amount is None:
+            return
+        exchange.set_position_size(intent.symbol, order.amount)
+
+    def _append_exit_evidence(
+        self,
+        outcome: Any,
+        symbol: str,
+        reason: ExitReason,
+        *,
+        kind: str,
+    ) -> None:
         self._append_evidence(
-            "exit",
+            kind,
             {
                 "symbol": symbol,
                 "side": "close",
@@ -262,15 +353,6 @@ class PilotHarness:
             },
         )
         return outcome
-
-    def halt(self, reason: str) -> None:
-        self._state.halt(reason)
-
-    def stop(self, reason: str) -> None:
-        self._state.stop(reason)
-
-    def evidence_records(self) -> list[dict[str, Any]]:
-        return self._evidence.records(self._config.run_id)
 
     def _assert_active(self) -> None:
         if self._state.current in {PilotPhase.HALTED, PilotPhase.STOPPED}:
