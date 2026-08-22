@@ -29,6 +29,17 @@ def _resolve_max_seconds(
     return None
 
 
+def _is_sealable_day(day: datetime, now: datetime | None = None) -> bool:
+    """A day can be sealed only once it is complete (strictly before today).
+
+    Sealing today or any future day would certify a partial day as complete;
+    the collector auto-seals the previous day at UTC rollover, so a manual
+    seal is legitimate only for a day that has already ended.
+    """
+    today = (now or datetime.now(timezone.utc)).date()
+    return day.date() < today
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(prog="bookticker-collector")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -77,6 +88,12 @@ def main() -> None:
         return
     if args.command == "seal":
         day = datetime.strptime(args.day, "%Y-%m-%d").replace(tzinfo=timezone.utc)
+        if not _is_sealable_day(day):
+            print(
+                f"FAIL: cannot seal {args.day}: today/future days are partial "
+                "by construction (WORM: seal only completed UTC days)"
+            )
+            return 4
         manifest = build_day_manifest(
             root=args.root,
             day=day,
