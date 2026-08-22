@@ -135,6 +135,57 @@ def test_request_mainnet_in_process_truth_ready_creates_approval(
     assert approval_id.startswith("appr-")
 
 
+def test_mainnet_in_process_runs_venue_readiness(monkeypatch):
+    """Sanctioned live startup: truth AND venue readiness (hedge mode)."""
+    import sigforge.application.trading_runtime as tr
+    import sigforge.cli.pilot as pilot_cli
+
+    calls: list[str] = []
+
+    async def _truth(_app):
+        calls.append("truth")
+
+    async def _venue(_app):
+        calls.append("venue")
+
+    monkeypatch.setattr(tr, "ensure_live_startup_truth_and_risk", _truth)
+    monkeypatch.setattr(tr, "ensure_live_venue_readiness", _venue)
+    pilot_cli._ensure_mainnet_runtime_truth_in_process(None)
+    assert calls == ["truth", "venue"]
+
+
+def test_mainnet_in_process_venue_readiness_failure_fail_closed(
+    tmp_path, capsys, monkeypatch
+):
+    import sigforge.application.trading_runtime as tr
+    import sigforge.cli.pilot as pilot_cli
+
+    async def _truth(_app):
+        return None
+
+    async def _venue(_app):
+        raise RuntimeError("venue readiness failed (simulated)")
+
+    monkeypatch.setattr(tr, "ensure_live_startup_truth_and_risk", _truth)
+    monkeypatch.setattr(tr, "ensure_live_venue_readiness", _venue)
+    monkeypatch.setattr(
+        pilot_cli, "_build_mainnet_runtime", lambda *a, **k: (None, None)
+    )
+    args = _args("request")
+    args.phase = "mainnet50"
+    args.consent_real = True
+    args.config_dir = "config/pilot"
+    args.data_dir = str(tmp_path)
+    args.symbol = None
+    args.side = None
+    args.notional = None
+    args.equity = None
+    code = cmd_request(args)
+    assert code == 4
+    out = capsys.readouterr().out
+    assert "aborted" in out
+
+
 def test_request_demo_consent_missing_credentials_fails_closed(
     tmp_path, capsys, monkeypatch
 ):

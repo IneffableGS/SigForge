@@ -266,19 +266,23 @@ def _ensure_demo_runtime_truth_in_process(app) -> dict:
 
 
 def _ensure_mainnet_runtime_truth_in_process(app) -> dict:
-    """Re-establish mainnet truth/risk in-process (existing startup gate).
+    """Re-establish mainnet truth/risk + venue readiness in-process.
 
     The stateless CLI request process starts with PositionSync=init_required;
-    reuse the sanctioned mainnet startup gate (truth/reconciliation/risk) so
-    RiskGuard's [POSITION_SYNC] gate can pass in-process. Never bypasses.
+    reuse the sanctioned live startup sequence (truth/reconciliation/risk AND
+    venue readiness) so RiskGuard's [POSITION_SYNC] gate passes in-process and
+    the adapter's hedge_mode is set from the venue (Binance -4061 fix). This
+    matches the `trade --live` startup semantics; never bypasses any gate.
     """
     import asyncio
 
     from sigforge.application.trading_runtime import (
         ensure_live_startup_truth_and_risk,
+        ensure_live_venue_readiness,
     )
 
     asyncio.run(ensure_live_startup_truth_and_risk(app))
+    asyncio.run(ensure_live_venue_readiness(app))
     return {"passed": True}
 
 
