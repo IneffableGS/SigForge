@@ -46,6 +46,16 @@ def test_fill_order_marks_filled():
     assert ex.order_is_open(sl["id"], "BTC/USDT") is False
 
 
+def test_fill_conditional_order_applies_reduce_only_position_effect():
+    """A filled STOP/TP is a reduce-only fill: it reduces the venue position."""
+    ex = FakeExchange(prices={"BTC/USDT": Decimal("100")})
+    ex.set_position_size("BTC/USDT", Decimal("1"))
+    assert ex.fetch_position_size("BTC/USDT") == Decimal("1")
+    sl = ex.create_stop_loss("BTC/USDT", "sell", Decimal("0.4"), Decimal("98"))
+    ex.fill_order(sl["id"])
+    assert ex.fetch_position_size("BTC/USDT") == Decimal("0.6")
+
+
 def test_set_leverage_recorded():
     ex = FakeExchange()
     ex.set_leverage("BTC/USDT", 3)

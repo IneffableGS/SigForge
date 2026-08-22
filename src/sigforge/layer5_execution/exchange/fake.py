@@ -188,7 +188,9 @@ class FakeExchange:
         if self.fail_stop_loss:
             raise RuntimeError("stop-loss placement failed")
         oid = f"ord-{next(self._ids)}"
-        self._register_conditional(oid, symbol, "STOP_MARKET", side, stop_price)
+        self._register_conditional(
+            oid, symbol, "STOP_MARKET", side, stop_price, amount
+        )
         return {
             "id": oid,
             "symbol": symbol,
@@ -209,7 +211,9 @@ class FakeExchange:
         limit_price: Decimal | None = None,
     ) -> dict:
         oid = f"ord-{next(self._ids)}"
-        self._register_conditional(oid, symbol, "TAKE_PROFIT_MARKET", side, stop_price)
+        self._register_conditional(
+            oid, symbol, "TAKE_PROFIT_MARKET", side, stop_price, amount
+        )
         return {
             "id": oid,
             "symbol": symbol,
@@ -222,7 +226,13 @@ class FakeExchange:
         }
 
     def _register_conditional(
-        self, order_id: str, symbol: str, order_type: str, side: str, trigger: Decimal
+        self,
+        order_id: str,
+        symbol: str,
+        order_type: str,
+        side: str,
+        trigger: Decimal,
+        amount: Decimal,
     ) -> None:
         self._conditional_orders[str(order_id)] = {
             "algoId": order_id,
@@ -233,6 +243,9 @@ class FakeExchange:
             "positionSide": "BOTH",
             "algoStatus": "NEW",
             "symbol": symbol,
+            "amount": float(amount),
+            "price": float(trigger),
+            "average": None,
         }
 
     def fetch_open_conditional_orders(self, symbol: str | None = None) -> list[dict]:
@@ -260,11 +273,36 @@ class FakeExchange:
         ]
 
     def fetch_order(self, order_id: str, symbol: str) -> dict:
-        return self._orders[order_id]
+        if order_id in self._orders:
+            return self._orders[order_id]
+        cond = self._conditional_orders.get(order_id)
+        if cond is not None:
+            algo_status = str(cond.get("algoStatus", "NEW"))
+            status = (
+                "filled"
+                if algo_status in {"FILLED", "CLOSED"}
+                else ("canceled" if algo_status == "CANCELED" else "open")
+            )
+            return {
+                "id": order_id,
+                "algoId": cond.get("algoId"),
+                "symbol": cond.get("symbol", symbol),
+                "side": str(cond.get("side", "")).lower(),
+                "amount": cond.get("amount"),
+                "price": cond.get("price"),
+                "average": cond.get("average"),
+                "status": status,
+                "info": {"algoStatus": algo_status},
+            }
+        raise KeyError(order_id)
 
     def cancel_order(self, order_id: str, symbol: str) -> dict:
         if self.fail_cancel:
             raise RuntimeError("cancel failed")
+        cond = self._conditional_orders.get(order_id)
+        if cond is not None:
+            cond["algoStatus"] = "CANCELED"
+            return cond
         order = self._orders[order_id]
         order["status"] = "canceled"
         return order
@@ -295,17 +333,35 @@ class FakeExchange:
             }
 
     def fill_order(self, order_id: str) -> None:
+        cond = self._conditional_orders.get(order_id)
+        if cond is not None:
+            # A filled STOP/TP is a reduce-only fill: it reduces/closes the
+            # venue position at the trigger price (mirrors the real adapter's
+            # algo-namespace fill semantics).
+            cond["algoStatus"] = "FILLED"
+            cond["average"] = cond.get("price")
+            side = str(cond.get("side", "")).lower()
+            amount = Decimal(str(cond.get("amount") or 0))
+            symbol = str(cond.get("symbol", ""))
+            pos = self._position_sizes.get(symbol, Decimal("0"))
+            if side == "sell" and pos > 0:
+                self._position_sizes[symbol] = max(Decimal("0"), pos - amount)
+            elif side == "buy" and pos < 0:
+                self._position_sizes[symbol] = min(Decimal("0"), pos + amount)
+            return
         self._orders[order_id]["status"] = "closed"
         self._orders[order_id]["filled"] = float(self._orders[order_id]["amount"])
 
     def order_is_open(self, order_id: str, symbol: str) -> bool:
         order = self._orders.get(order_id)
         if order is None:
-            return False
+            cond = self._conditional_orders.get(order_id)
+            return cond is not None and cond["algoStatus"] == "NEW"
         return order["status"] in {"open", "new", "partially_filled"}
 
     def order_is_filled(self, order_id: str, symbol: str) -> bool:
         order = self._orders.get(order_id)
         if order is None:
-            return False
+            cond = self._conditional_orders.get(order_id)
+            return cond is not None and cond["algoStatus"] in {"FILLED", "CLOSED"}
         return order["status"] in {"closed", "filled"}
