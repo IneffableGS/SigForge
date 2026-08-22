@@ -246,44 +246,55 @@ def _mainnet_harness(args, runtime) -> tuple[Any, str]:
     return harness, run_id
 
 
-def _ensure_demo_runtime_truth_in_process(app) -> dict:
-    """Re-establish truth/reconciliation in-process (existing recovery path).
+def _run_sanctioned_runtime_init(app, *, mode: str) -> dict:
+    """Unified sanctioned runtime initialization for the stateless pilot CLI.
 
-    The pilot CLI is stateless: runtime-truth runs in its own process, so a
-    fresh request/confirm process starts with PositionSync=init_required.
-    Reuse the existing startup recovery (read-only) so RiskGuard's
-    [POSITION_SYNC] gate can pass in-process. Never bypasses the gate.
+    Mirrors the production startup sequence per mode so request / confirm /
+    exit never diverge on truth / venue-readiness / hedge-mode state:
+
+      demo      -> run_trading_startup_recovery (truth + reconciliation)
+      mainnet*  -> ensure_live_startup_truth_and_risk
+                  + ensure_live_venue_readiness (sets adapter.hedge_mode)
+      paper     -> no-op
+
+    All paths reuse existing sanctioned gates; nothing is bypassed and a
+    failure in any of them is a fail-closed condition for the caller.
     """
-    from sigforge.application.trading_runtime import run_trading_startup_recovery
-
-    recovery = run_trading_startup_recovery(app, venue_connected=True)
-    if recovery.get("phase") != "ready" or recovery.get("truth_verified") is not True:
-        raise RuntimeError(
-            "in-process demo truth not verified: "
-            f"phase={recovery.get('phase')} truth={recovery.get('truth_verified')}"
+    mode = str(mode or "paper").lower()
+    if mode == "demo":
+        from sigforge.application.trading_runtime import (
+            run_trading_startup_recovery,
         )
-    return recovery
+
+        recovery = run_trading_startup_recovery(app, venue_connected=True)
+        if recovery.get("phase") != "ready" or recovery.get("truth_verified") is not True:
+            raise RuntimeError(
+                "in-process demo truth not verified: "
+                f"phase={recovery.get('phase')} truth={recovery.get('truth_verified')}"
+            )
+        return recovery
+    if mode in {"mainnet50", "mainnet200"}:
+        import asyncio
+
+        from sigforge.application.trading_runtime import (
+            ensure_live_startup_truth_and_risk,
+            ensure_live_venue_readiness,
+        )
+
+        asyncio.run(ensure_live_startup_truth_and_risk(app))
+        asyncio.run(ensure_live_venue_readiness(app))
+        return {"passed": True}
+    return {"passed": True}
+
+
+def _ensure_demo_runtime_truth_in_process(app) -> dict:
+    """Demo wrapper: delegate to the unified sanctioned initializer."""
+    return _run_sanctioned_runtime_init(app, mode="demo")
 
 
 def _ensure_mainnet_runtime_truth_in_process(app) -> dict:
-    """Re-establish mainnet truth/risk + venue readiness in-process.
-
-    The stateless CLI request process starts with PositionSync=init_required;
-    reuse the sanctioned live startup sequence (truth/reconciliation/risk AND
-    venue readiness) so RiskGuard's [POSITION_SYNC] gate passes in-process and
-    the adapter's hedge_mode is set from the venue (Binance -4061 fix). This
-    matches the `trade --live` startup semantics; never bypasses any gate.
-    """
-    import asyncio
-
-    from sigforge.application.trading_runtime import (
-        ensure_live_startup_truth_and_risk,
-        ensure_live_venue_readiness,
-    )
-
-    asyncio.run(ensure_live_startup_truth_and_risk(app))
-    asyncio.run(ensure_live_venue_readiness(app))
-    return {"passed": True}
+    """Mainnet wrapper: delegate to the unified sanctioned initializer."""
+    return _run_sanctioned_runtime_init(app, mode="mainnet50")
 
 
 def cmd_runtime_truth(args) -> int:

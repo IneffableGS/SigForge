@@ -259,6 +259,57 @@ def test_cmd_exit_mainnet_in_process_init_failure_fail_closed(
     assert "aborted" in out
 
 
+def test_sanctioned_runtime_init_dispatches_by_mode(monkeypatch):
+    """Unified init: demo->startup recovery; mainnet->truth+venue; paper no-op."""
+    import sigforge.application.trading_runtime as tr
+    import sigforge.cli.pilot as pilot_cli
+
+    calls: list[str] = []
+
+    def _recovery(_app, **k):
+        calls.append("recovery")
+        return {"phase": "ready", "truth_verified": True}
+
+    async def _truth(_app):
+        calls.append("truth")
+
+    async def _venue(_app):
+        calls.append("venue")
+
+    monkeypatch.setattr(tr, "run_trading_startup_recovery", _recovery)
+    monkeypatch.setattr(tr, "ensure_live_startup_truth_and_risk", _truth)
+    monkeypatch.setattr(tr, "ensure_live_venue_readiness", _venue)
+
+    demo = pilot_cli._run_sanctioned_runtime_init(None, mode="demo")
+    assert calls == ["recovery"]
+    assert demo["truth_verified"] is True
+
+    calls.clear()
+    mainnet = pilot_cli._run_sanctioned_runtime_init(None, mode="mainnet50")
+    assert calls == ["truth", "venue"]
+    assert mainnet["passed"] is True
+
+    calls.clear()
+    paper = pilot_cli._run_sanctioned_runtime_init(None, mode="paper")
+    assert calls == []
+    assert paper["passed"] is True
+
+
+def test_sanctioned_runtime_init_wrappers_delegate(monkeypatch):
+    """Demo/mainnet wrappers route through the unified initializer."""
+    import sigforge.cli.pilot as pilot_cli
+
+    modes: list[str] = []
+
+    def _unified(_app, *, mode):
+        modes.append(mode)
+        return {"passed": True}
+
+    monkeypatch.setattr(pilot_cli, "_run_sanctioned_runtime_init", _unified)
+    pilot_cli._ensure_demo_runtime_truth_in_process(None)
+    pilot_cli._ensure_mainnet_runtime_truth_in_process(None)
+    assert modes == ["demo", "mainnet50"]
+
 def test_request_demo_consent_missing_credentials_fails_closed(
     tmp_path, capsys, monkeypatch
 ):
