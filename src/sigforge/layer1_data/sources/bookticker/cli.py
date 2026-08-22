@@ -14,6 +14,21 @@ from sigforge.layer1_data.sources.bookticker.collector import run_collector
 from sigforge.layer1_data.sources.bookticker.manifest import build_day_manifest
 
 
+def _resolve_max_seconds(
+    max_seconds: float | None, days: int | None
+) -> float | None:
+    """A bounded run may be expressed in days (24h each) or seconds.
+
+    ``days=0`` / ``None`` means unbounded (the collector runs until stopped
+    gracefully, rolling over and sealing completed UTC days).
+    """
+    if max_seconds is not None:
+        return max_seconds
+    if days:
+        return float(days) * 86400.0
+    return None
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(prog="bookticker-collector")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -50,7 +65,7 @@ def main() -> None:
             _run_collector_with_signals(
                 symbols=args.symbols,
                 root=args.root,
-                max_seconds=args.max_seconds,
+                max_seconds=_resolve_max_seconds(args.max_seconds, args.days),
             )
         )
         print(json.dumps(result, indent=2, sort_keys=True))
