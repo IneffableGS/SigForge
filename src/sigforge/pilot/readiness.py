@@ -93,6 +93,9 @@ def _pilot_data_isolated(data_dir: str | Path, root: str | Path) -> tuple[bool, 
     return True, "data_dir isolated (pilot namespace)"
 
 
+pilot_data_isolated = _pilot_data_isolated
+
+
 def _risk_yaml_valid(config_dir: str | Path) -> tuple[bool, str]:
     try:
         from sigforge.core.config.center import ConfigCenter
@@ -118,6 +121,9 @@ def _risk_yaml_valid(config_dir: str | Path) -> tuple[bool, str]:
     if not _finite_positive("max_position_pct"):
         return False, "max_position_pct must be finite and > 0"
     return True, "risk yaml limits valid"
+
+
+risk_yaml_valid = _risk_yaml_valid
 
 
 class PilotReadinessGate:
