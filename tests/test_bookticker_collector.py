@@ -143,15 +143,98 @@ async def test_run_collector_fails_closed_after_reconnect_loop(
 async def test_watchdog_silence_triggers_reconnect_then_fail_closed(
     tmp_path, monkeypatch
 ) -> None:
-    messages = [_msg("BTCUSDT", 1, T1)]
+    monkeypatch.setattr(collector_mod, "MAX_RECONNECT_ATTEMPTS", 1)
+    monkeypatch.setattr(collector_mod, "backoff_seconds", lambda attempt: 0.0)
 
-    with pytest.raises(RuntimeError, match="watchdog"):
+    with pytest.raises(RuntimeError, match="reconnect"):
         await run_collector(
             symbols=["BTCUSDT"],
             root=str(tmp_path),
             max_seconds=20,
             recv_timeout_s=0.05,  # watchdog window for this test
-            ws_factory=lambda: FakeWS(messages),
+            ws_factory=lambda: FakeWS([]),  # never delivers -> exhausts
+        )
+
+
+async def test_watchdog_timeout_recovers_on_reconnect(tmp_path, monkeypatch) -> None:
+    """A single 10s silence must reconnect, not kill the collector."""
+
+    class HangOnceWS:
+        def __init__(self, messages) -> None:
+            self._messages = list(messages)
+            self._hanged = False
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *exc):
+            return False
+
+        async def recv(self):
+            if self._messages:
+                return self._messages.pop(0)
+            if not self._hanged:
+                self._hanged = True
+                await asyncio.sleep(3600)  # hang -> watchdog timeout
+            await asyncio.sleep(0.01)
+            return _msg("BTCUSDT", 2000, T2)
+
+    class ResumeWS:
+        """Post-reconnect stream: delivers T2 messages then keepalive."""
+
+        def __init__(self, after) -> None:
+            self._after = list(after)
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *exc):
+            return False
+
+        async def recv(self):
+            if self._after:
+                return self._after.pop(0)
+            await asyncio.sleep(0.01)
+            return _msg("BTCUSDT", 3000, T2)
+
+    connections = {"n": 0}
+
+    def factory():
+        connections["n"] += 1
+        if connections["n"] == 1:
+            return HangOnceWS([_msg("BTCUSDT", 1, T1)])
+        return ResumeWS(
+            after=[_msg("BTCUSDT", 2000, T2), _msg("BTCUSDT", 2001, T2)]
+        )
+
+    monkeypatch.setattr(collector_mod, "MAX_RECONNECT_ATTEMPTS", 5)
+    monkeypatch.setattr(collector_mod, "backoff_seconds", lambda attempt: 0.0)
+
+    result = await run_collector(
+        symbols=["BTCUSDT"],
+        root=str(tmp_path),
+        max_seconds=2.0,
+        recv_timeout_s=0.05,
+        ws_factory=factory,
+    )
+
+    assert connections["n"] >= 2  # reconnected after the watchdog timeout
+    assert result["messages_seen"] >= 2
+    assert result["partial_day"] == "2026-08-22"
+
+
+async def test_watchdog_timeout_exhausts_fail_closed(tmp_path, monkeypatch) -> None:
+    """Repeated watchdog timeouts beyond the bound must raise fail-closed."""
+    monkeypatch.setattr(collector_mod, "MAX_RECONNECT_ATTEMPTS", 1)
+    monkeypatch.setattr(collector_mod, "backoff_seconds", lambda attempt: 0.0)
+
+    with pytest.raises(RuntimeError, match="reconnect"):
+        await run_collector(
+            symbols=["BTCUSDT"],
+            root=str(tmp_path),
+            max_seconds=20,
+            recv_timeout_s=0.05,
+            ws_factory=lambda: FakeWS([]),
         )
 
 

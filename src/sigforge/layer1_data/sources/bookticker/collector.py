@@ -8,9 +8,9 @@ captures every event, and writes per-symbol per-UTC-day WORM files:
 - normalized Tardis-compatible CSV.gz (consumed by ``l1_acquisition``)
 
 Fail-closed semantics: silence longer than ``WATCHDOG_EMPTY_S`` forces a
-reconnect; more than ``MAX_RECONNECT_ATTEMPTS`` consecutive failures raise;
-a day that is already sealed refuses to start; a partial (current) UTC day is
-never sealed -- only the previous, complete UTC day is sealed at rollover.
+reconnect (bounded by ``MAX_RECONNECT_ATTEMPTS``); exhaustion raises. A day
+that is already sealed refuses to start; a partial (current) UTC day is never
+sealed -- only the previous, complete UTC day is sealed at rollover.
 """
 
 from __future__ import annotations
@@ -201,7 +201,14 @@ async def run_collector(
             except _GracefulStop:
                 break
             except _WatchdogTimeout:
-                raise
+                reconnect_attempt += 1
+                if reconnect_attempt > MAX_RECONNECT_ATTEMPTS:
+                    raise RuntimeError(
+                        "collector watchdog: no message for "
+                        f"{recv_timeout:.1f}s after {MAX_RECONNECT_ATTEMPTS} "
+                        "consecutive reconnect attempts"
+                    ) from None
+                await asyncio.sleep(backoff_seconds(reconnect_attempt - 1))
             except Exception:
                 reconnect_attempt += 1
                 if reconnect_attempt > MAX_RECONNECT_ATTEMPTS:
