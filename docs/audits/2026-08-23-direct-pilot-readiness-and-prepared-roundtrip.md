@@ -59,6 +59,27 @@ global flag is never auto-set).
 - **Human action (within validity window):**
   `sig-forge pilot confirm --approval-id appr-172575f5b6 --consent-real`
 
+## 3. Correctness fix — confirm self-block (2026-08-23T07:29Z)
+
+- Reported bug: `confirm --approval-id X` failed with
+  `hitl_pending: pending_approvals=1` because the pre-trade gate ran before
+  approval consumption and counted the approval being confirmed as a blocking
+  pending approval.
+- Root cause: `cmd_confirm` ran `_require_pre_trade_gate` (which requires zero
+  pending approvals) BEFORE `harness.confirm` consumed X.
+- Fix (commit `ee04ea3`): `PilotReadinessGate.evaluate` /
+  `_hitl_pending_check` accept `excluding_approval_id`; `cmd_confirm` passes
+  the approval being confirmed so it is excluded from the other-pending count.
+  Semantics preserved: no approval -> rejected; expired/consumed/replayed ->
+  rejected by the approval manager; OTHER unrelated pending approvals still
+  fail-closed; request path keeps strict zero-pending; full 13/13 gate still
+  enforced.
+- Verified: unit + integration tests (41 pilot / 158 pilot+approval batch).
+- **Status after fix: approval `appr-172575f5b6` remains valid (until
+  07:31:49Z). Human confirm required; if the window expires, a fresh
+  `sig-forge pilot request --phase mainnet200 --consent-real --notional 5.6`
+  creates a new approval.**
+
 ## 3. Isolation
 
 - This path is NOT a CERTIFIED_CANDIDATE promotion; it never writes
