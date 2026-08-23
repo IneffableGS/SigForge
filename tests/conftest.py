@@ -9,6 +9,34 @@ import pytest
 
 
 @pytest.fixture(autouse=True)
+def _shutdown_default_executor():
+    """Deterministically shut down each test loop's default executor.
+
+    ``asyncio.to_thread`` lazily creates the loop's default ThreadPoolExecutor
+    with non-daemon threads that persist after the loop closes (pytest-asyncio
+    1.3.0 does not shut it down). Paper-app analyze paths use to_thread
+    (ohlcv/funding/open-interest), so hundreds of leaked executor threads
+    accumulate across a full suite, later delaying to_thread submissions past
+    source timeouts (observed ccxt/pilot_enablement full-suite failures).
+    Shutting the executor down at loop teardown makes thread lifecycle
+    deterministic instead of masking symptoms.
+    """
+    yield
+    import asyncio
+
+    try:
+        loop = asyncio.get_event_loop()
+    except Exception:
+        return
+    if loop is None or loop.is_closed():
+        return
+    try:
+        loop.run_until_complete(loop.shutdown_default_executor())
+    except (RuntimeError, ValueError):
+        pass
+
+
+@pytest.fixture(autouse=True)
 def _guard_timesfm_weight_load(request, monkeypatch):
     """Prevent loading 200M TimesFM weights during routine unit tests (OOM on Windows)."""
     if request.node.get_closest_marker("timesfm_integration"):
