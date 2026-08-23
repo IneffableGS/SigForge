@@ -74,3 +74,19 @@
   (1000 records/symbol, first 2023-06-01, covers window).
 - zips removed after manifest recording (re-downloadable from
   data.binance.vision; hashes preserved).
+
+## 6. R3 outcome on the redefined window (2026-08-23)
+
+- Full wave2a hypothesis grid (9 hypotheses x 19 symbols x 4h) evaluated on
+  `2023-06-01..2024-03-29` with the R2 L1 store as the spread provider:
+  **venue_cost_verified = TRUE for all 9** (real official BBO answering every
+  certification probe).
+- **NO candidate passes the certification contract**: every hypothesis has
+  `CI_BELOW_THRESHOLD` (22 bps min); best is `W2A-MR-TREND-L`
+  (ci_low = 14.14 bps, net_edge = +104.8 bps, 150 OOS samples). Several also
+  fail sample-count / positive-net-edge.
+- `CERTIFIED_CANDIDATE = NONE` (unchanged, correct). R4-R7 NOT_REACHED.
+- This is a genuine research/data outcome on the redefined window; the Gate
+  (22 bps CI, >= 50 samples, positive net economics, venue-verified cost) was
+  not lowered and no candidate was fabricated.
+- Full per-hypothesis metrics: `docs/audits/2026-08-22-r2-official-evidence/r3_evaluation.json`.
