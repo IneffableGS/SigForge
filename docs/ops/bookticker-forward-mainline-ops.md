@@ -94,3 +94,24 @@ LIVE evidence for this wave. No certification claim is made from forward data.
 - Mitigation: heartbeat/status monitors remain the liveness source; a future
   long-term host (NSSM/VPS) plus separate network capacity is recommended so
   data-collection load cannot starve the collector stream.
+
+## 6. Disk budget / retention policy (2026-08-23)
+
+- Forward collection root `S:/sigforge/l1_forward` has an independent disk
+  budget: keep >= 15 GB free on `S:` for the R2 store and runtime data; if
+  free space drops below 10 GB, stop new historical acquisitions and review
+  retention.
+- The collector runs bounded (`--days 7`, default), so each cycle ends with a
+  graceful stop + summary; the next cycle restarts on the same root (new UTC
+  day files are created after rollover; a fresh day never collides with the
+  previous cycle's sealed days).
+- WORM retention: sealed days (raw + normalized CSV + manifest) are immutable
+  evidence and are kept; partial/unsealed days are FAIL evidence and are also
+  kept (never rewritten). Archive of older sealed days to offline storage is
+  an EXTERNAL/manual action when `S:` free space approaches the threshold.
+- Historical supplemental acquisition (`data/r2_supplemental`, D:) uses a
+  separate budget (hard cap 25 GB, effective = min(cap, free - safety)) with
+  automatic stop; zips are deleted after checksum-verified ingestion, so only
+  the supplemental store + manifest are retained.
+- The 3h-gap incident mitigation is operational (isolated host/network), not a
+  data rewrite: the FAIL day remains as-is.

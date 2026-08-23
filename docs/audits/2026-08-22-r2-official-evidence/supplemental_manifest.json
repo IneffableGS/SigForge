@@ -1,0 +1,96 @@
+{
+  "acquired_at": "2026-08-23T04:50:53.974450+00:00",
+  "auto_stopped": true,
+  "budget_gb_cap": 25.0,
+  "budget_gb_effective": 3.53,
+  "completed": true,
+  "coverage_class": "supplemental/sparse historical coverage",
+  "files": {
+    "ADAUSDT-2023-06-15": {
+      "day": "2023-06-15",
+      "inserted": 2358857,
+      "rejected": 0,
+      "sha256": "0e584baddeeb534d72118be6797d241b5b939be5bd935e24c6cafad000dfcce2",
+      "symbol": "ADAUSDT",
+      "zip_bytes": 31887176
+    },
+    "APTUSDT-2023-07-15": {
+      "day": "2023-07-15",
+      "inserted": 1330137,
+      "rejected": 0,
+      "sha256": "a876512f118ada2092d103f9df67810622228e6d933bf2222cf4e55891766f5a",
+      "symbol": "APTUSDT",
+      "zip_bytes": 18080636
+    },
+    "ARBUSDT-2023-08-15": {
+      "day": "2023-08-15",
+      "inserted": 1031624,
+      "rejected": 0,
+      "sha256": "c8a71964de1cef73bd9aaf4b205b60b087152c1aa55762f7e74310cdc8d0ed60",
+      "symbol": "ARBUSDT",
+      "zip_bytes": 14768827
+    },
+    "ATOMUSDT-2023-09-15": {
+      "day": "2023-09-15",
+      "inserted": 627386,
+      "rejected": 0,
+      "sha256": "f2592fc034a269b0be8052aad00363a4790ac78204f40b14a484ab6889e7bf56",
+      "symbol": "ATOMUSDT",
+      "zip_bytes": 9099603
+    },
+    "AVAXUSDT-2023-10-15": {
+      "day": "2023-10-15",
+      "inserted": 703389,
+      "rejected": 0,
+      "sha256": "4714bb9a1c5d107d4bc1d7d46bc22841c3d17d15e894c60916931cf49ca76ccb",
+      "symbol": "AVAXUSDT",
+      "zip_bytes": 9181705
+    },
+    "BCHUSDT-2023-11-15": {
+      "day": "2023-11-15",
+      "inserted": 1692890,
+      "rejected": 0,
+      "sha256": "9e579717eb6bba978890e09b01f5fb9f650c9b7c4b9aeccbfc0e839c3a0c64e8",
+      "symbol": "BCHUSDT",
+      "zip_bytes": 24581401
+    },
+    "BNBUSDT-2023-12-15": {
+      "day": "2023-12-15",
+      "inserted": 1969496,
+      "rejected": 0,
+      "sha256": "c5627bc8244c39f061ce9f785c45a9cc3ef567cb8103e1ed4bdd241c22f24616",
+      "symbol": "BNBUSDT",
+      "zip_bytes": 26449967
+    },
+    "BTCUSDT-2024-01-15": {
+      "day": "2024-01-15",
+      "inserted": 19881490,
+      "rejected": 0,
+      "sha256": "50de14aafe593160e613bcdb46e0f172cbc9ef222ae64ec84b6e3e5ef711d37f",
+      "symbol": "BTCUSDT",
+      "zip_bytes": 188017444
+    },
+    "DOGEUSDT-2024-02-15": {
+      "day": "2024-02-15",
+      "inserted": 4251697,
+      "rejected": 0,
+      "sha256": "4f748c700e6e405dc9004a5f7ccbc40f030857e0ce78c5370718f1260f3ec26c",
+      "symbol": "DOGEUSDT",
+      "zip_bytes": 56528496
+    },
+    "DOTUSDT-2024-03-15": {
+      "day": "2024-03-15",
+      "inserted": 5611353,
+      "rejected": 0,
+      "sha256": "b804c88066df61690e06cc55aa8da6dc882ab242fb1b78454e6887566f129142",
+      "symbol": "DOTUSDT",
+      "zip_bytes": 73867691
+    }
+  },
+  "files_acquired": 10,
+  "protocol": "supplemental-bookticker-v1",
+  "sampling": "diagonal interleave: candidate j = month j, symbol (j+i mod 19), day 15/5/25",
+  "store_rows": 19936831,
+  "window_end_ms": 1711756799999,
+  "window_start_ms": 1685577600000
+}
