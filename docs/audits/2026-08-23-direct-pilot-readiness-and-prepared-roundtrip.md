@@ -80,6 +80,21 @@ global flag is never auto-set).
   `sig-forge pilot request --phase mainnet200 --consent-real --notional 5.6`
   creates a new approval.**
 
+## 4. Fresh prepared approval after fix (2026-08-23T07:36:03Z)
+
+- `appr-172575f5b6` expired at 07:31:49Z without human confirm. A fresh
+  request was created with the corrected confirm gate:
+- **approval_id: `appr-9fde7408ac`** (run `cli-mainnet-20260823T073601Z`,
+  SOL/USDT, leverage=1, notional 5.6, valid until 2026-08-23T07:46:01Z)
+- Pre-trade gate passed in-process; read-only re-verification: venue flat
+  (position 0, regular 0, algo 0), OMS flat, ledger unresolved 0,
+  orders_placed 0.
+- **Status: MAINNET_READY / PREPARED_AWAITING_HUMAN_CONFIRM.** No order, no
+  confirm.
+- **Human action (within validity window):**
+  `sig-forge pilot confirm --phase mainnet200 --config-dir config/pilot
+  --data-dir pilot_data --approval-id appr-9fde7408ac --consent-real`
+
 ## 3. Isolation
 
 - This path is NOT a CERTIFIED_CANDIDATE promotion; it never writes
