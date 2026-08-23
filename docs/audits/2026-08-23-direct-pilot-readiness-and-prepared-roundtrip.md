@@ -95,6 +95,21 @@ global flag is never auto-set).
   `sig-forge pilot confirm --phase mainnet200 --config-dir config/pilot
   --data-dir pilot_data --approval-id appr-9fde7408ac --consent-real`
 
+## 5. Final prepared approval after full regression (2026-08-23T08:12:27Z)
+
+- Full pytest after the confirm-gate fix: **4696 passed / 0 failed / 2
+  skipped** (41:55). `appr-9fde7408ac` expired without human confirm; final
+  fresh request created:
+- **approval_id: `appr-dd0167f8f2`** (run `cli-mainnet-20260823T081223Z`,
+  SOL/USDT, leverage=1, notional 5.6, valid until 2026-08-23T08:22:23Z)
+- Pre-trade gate passed in-process; read-only re-verification: venue flat
+  (position 0, regular 0, algo 0), OMS flat, ledger unresolved 0,
+  orders_placed 0.
+- **Status: MAINNET_READY / PREPARED_AWAITING_HUMAN_CONFIRM.**
+- **Human action (within validity window):**
+  `sig-forge pilot confirm --phase mainnet200 --config-dir config/pilot
+  --data-dir pilot_data --approval-id appr-dd0167f8f2 --consent-real`
+
 ## 3. Isolation
 
 - This path is NOT a CERTIFIED_CANDIDATE promotion; it never writes
