@@ -145,7 +145,13 @@ def test_enablement_checklist_has_20_contract_items():
         assert name in names, f"missing enablement item {name}"
 
 
-def test_enablement_not_ready_without_runtime_evidence():
+def test_enablement_not_ready_without_runtime_evidence(monkeypatch):
+    # Hermetic: the workspace .env may provide real mainnet credentials via
+    # load_dotenv (bootstrap), which would make credential_boundary.ok True.
+    # The test's intent is "no credentials AND no runtime evidence -> not
+    # ready", so force a credential-less environment deterministically.
+    monkeypatch.delenv("BINANCE_MAINNET_API_KEY", raising=False)
+    monkeypatch.delenv("BINANCE_MAINNET_API_SECRET", raising=False)
     config = PilotConfig.for_phase(PilotPhase.P3_MAINNET_50)
     report = evaluate_p3_enablement(config=config)
     assert report.ready is False
