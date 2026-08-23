@@ -44,6 +44,21 @@ global flag is never auto-set).
 - **Human action (within validity window):**
   `sig-forge pilot confirm --approval-id appr-a22316c731 --consent-real`
 
+## 2c. Fresh prepared approval (2026-08-23T07:21:50Z)
+
+- `appr-a22316c731` expired at 07:20:33Z without human confirm. A fresh
+  request was created per the standing procedure:
+- **approval_id: `appr-172575f5b6`** (run
+  `cli-mainnet-20260823T072149Z`, SOL/USDT, leverage=1, notional 5.6,
+  valid until 2026-08-23T07:31:49Z)
+- Pre-trade gate passed in-process; read-only re-verification: venue flat
+  (position 0, regular 0, algo 0), OMS flat, ledger unresolved 0,
+  orders_placed 0.
+- **Status: MAINNET_READY / PREPARED_AWAITING_HUMAN_CONFIRM.** No order, no
+  confirm, no REAL_TRADING_ELIGIBLE change.
+- **Human action (within validity window):**
+  `sig-forge pilot confirm --approval-id appr-172575f5b6 --consent-real`
+
 ## 3. Isolation
 
 - This path is NOT a CERTIFIED_CANDIDATE promotion; it never writes
