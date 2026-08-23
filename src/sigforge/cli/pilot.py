@@ -297,6 +297,41 @@ def _ensure_mainnet_runtime_truth_in_process(app) -> dict:
     return _run_sanctioned_runtime_init(app, mode="mainnet50")
 
 
+def _run_pre_trade_gate(
+    app, runtime, args, *, runtime_truth: dict
+) -> "PilotReadinessReport":
+    """Full fail-closed pre-trade safety gate for real-capable pilot phases.
+
+    Composes the existing readiness checks (symbol allowlist, leverage=1,
+    notional cap, auto-confirm off, force-open off, capital band, risk yaml,
+    data isolation, credentials, watchdog config, live preflight, runtime
+    truth, safety state, no pending HITL approvals). An OPEN may only proceed
+    when every check passes; this gate is separate from (and never substitutes
+    for) the per-approval human confirm.
+    """
+    from sigforge.pilot.readiness import PilotReadinessGate
+
+    gate = PilotReadinessGate(config_dir=args.config_dir, data_dir=args.data_dir)
+    return gate.evaluate(
+        _config(args),
+        settings=getattr(app, "settings", None),
+        runtime=runtime,
+        runtime_truth=runtime_truth,
+    )
+
+
+def _require_pre_trade_gate(app, runtime, args, *, runtime_truth: dict) -> int | None:
+    """Return a fail-closed exit code (4) when the pre-trade gate fails."""
+    report = _run_pre_trade_gate(app, runtime, args, runtime_truth=runtime_truth)
+    if report.passed:
+        return None
+    print("FAIL: pre-trade safety gate not passed (no approval created):")
+    for check in report.checks:
+        if not check.ok:
+            print(f"  - {check.name}: {check.detail}")
+    return 4
+
+
 def cmd_runtime_truth(args) -> int:
     """Single-run demo runtime truth: startup recovery + ledger + venue.
 
@@ -366,7 +401,11 @@ def cmd_request(args) -> int:
     elif args.phase in ("mainnet50", "mainnet200"):
         try:
             app, runtime = _build_mainnet_runtime(args)
-            _ensure_mainnet_runtime_truth_in_process(app)
+            truth = _ensure_mainnet_runtime_truth_in_process(app)
+            if blocked := _require_pre_trade_gate(
+                app, runtime, args, runtime_truth=truth
+            ):
+                return blocked
         except Exception as exc:  # noqa: BLE001 - fail-closed before API
             print(f"FAIL: mainnet app build aborted (no API call): {exc}")
             return 4
@@ -423,7 +462,11 @@ def cmd_confirm(args) -> int:
             harness, run_id = _demo_harness(args, runtime)
         elif args.phase in ("mainnet50", "mainnet200"):
             app, runtime = _build_mainnet_runtime(args)
-            _ensure_mainnet_runtime_truth_in_process(app)
+            truth = _ensure_mainnet_runtime_truth_in_process(app)
+            if blocked := _require_pre_trade_gate(
+                app, runtime, args, runtime_truth=truth
+            ):
+                return blocked
             harness, run_id = _mainnet_harness(args, runtime)
         else:
             app, runtime = _build_paper_runtime(args)

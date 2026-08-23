@@ -80,6 +80,71 @@ def test_request_mainnet_consent_build_failure_fail_closed(
     assert "aborted" in out
 
 
+def test_request_mainnet_fails_closed_on_pre_trade_safety_gate(
+    tmp_path, capsys, monkeypatch
+):
+    """The full pre-trade safety gate must pass before an approval is created."""
+    import sigforge.cli.pilot as pilot_cli
+
+    class _FakeApp:
+        settings = None
+        pipeline = None
+        repository = None
+        mode = "live"
+        data_dir = "pilot_data"
+        config_dir = "config/pilot"
+
+    class _FakeReport:
+        passed = False
+        checks = (
+            type("C", (), {"name": "symbol_allowlist", "ok": False, "detail": "x"})(),
+        )
+
+    monkeypatch.setattr(pilot_cli, "_build_mainnet_runtime", lambda *_a, **_k: (_FakeApp(), object()))
+    monkeypatch.setattr(
+        pilot_cli,
+        "_ensure_mainnet_runtime_truth_in_process",
+        lambda *_a, **_k: {"passed": True},
+    )
+    monkeypatch.setattr(
+        pilot_cli, "_run_pre_trade_gate", lambda *_a, **_k: _FakeReport()
+    )
+    args = _args("request")
+    args.phase = "mainnet200"
+    args.consent_real = True
+    args.config_dir = "config/pilot"
+    args.data_dir = str(tmp_path)
+    args.symbol = None
+    args.side = None
+    args.notional = None
+    args.equity = None
+    code = cmd_request(args)
+    assert code == 4
+    out = capsys.readouterr().out
+    assert "pre-trade safety gate" in out
+
+
+def test_pre_trade_gate_rejects_symbol_allowlist_drift(tmp_path):
+    """Real gate: a settings symbol that drifts from the pilot config fails."""
+    from sigforge.pilot.context import PilotConfig, PilotPhase
+    from sigforge.pilot.readiness import PilotReadinessGate
+
+    class _Settings:
+        symbols = ["ETH/USDT"]  # drift from SOL/USDT pilot config
+        execution = type("E", (), {"auto_confirm_modes": []})()
+        alpha = type("A", (), {"ops_gate": type("G", (), {"force_open": False})()})()
+        live_capital_min_usdt = 100
+        live_capital_max_usdt = 200
+
+    gate = PilotReadinessGate(config_dir="config/pilot", data_dir="x")
+    report = gate.evaluate(
+        PilotConfig.for_phase(PilotPhase.P4_MAINNET_200),
+        settings=_Settings(),
+    )
+    assert report.passed is False
+    assert any(c.name == "symbol_allowlist" and not c.ok for c in report.checks)
+
+
 def test_request_mainnet_in_process_truth_failure_fail_closed(
     tmp_path, capsys, monkeypatch
 ):
@@ -123,6 +188,13 @@ def test_request_mainnet_in_process_truth_ready_creates_approval(
         pilot_cli,
         "_ensure_mainnet_runtime_truth_in_process",
         lambda *a, **k: {"passed": True},
+    )
+    class _PassingReport:
+        passed = True
+        checks = ()
+
+    monkeypatch.setattr(
+        pilot_cli, "_run_pre_trade_gate", lambda *a, **k: _PassingReport()
     )
     args = _args("request")
     args.phase = "mainnet50"
@@ -371,6 +443,13 @@ def test_request_mainnet200_wired_when_enabled(tmp_path, capsys, monkeypatch):
         pilot_cli,
         "_ensure_mainnet_runtime_truth_in_process",
         lambda *a, **k: {"passed": True},
+    )
+    class _PassingReport:
+        passed = True
+        checks = ()
+
+    monkeypatch.setattr(
+        pilot_cli, "_run_pre_trade_gate", lambda *a, **k: _PassingReport()
     )
     args = _args("request")
     args.phase = "mainnet200"
