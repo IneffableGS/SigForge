@@ -29,6 +29,21 @@ global flag is never auto-set).
   appr-b1dc061459 --consent-real` (per-approval human consent), then the
   standard protection/exit/reconciliation chain.
 
+## 2b. Fresh prepared approval (2026-08-23T07:10:33Z)
+
+- The first prepared approval (`appr-b1dc061459`) expired at 06:06:53Z
+  without human confirm (10-minute HITL window; the approval manager refused
+  a post-expiry reject, fail-closed). A fresh request was created:
+- **approval_id: `appr-a22316c731`** (run `cli-mainnet-20260823T071033Z`,
+  SOL/USDT, leverage=1, notional 5.6, valid until 2026-08-23T07:20:33Z)
+- Pre-trade safety gate passed in-process; read-only re-verification: venue
+  flat (position 0, regular 0, algo 0), OMS flat, ledger unresolved 0,
+  orders_placed 0.
+- **Status: MAINNET_READY / PREPARED_AWAITING_HUMAN_CONFIRM.** No order was
+  placed; no approval was consumed; no REAL_TRADING_ELIGIBLE change.
+- **Human action (within validity window):**
+  `sig-forge pilot confirm --approval-id appr-a22316c731 --consent-real`
+
 ## 3. Isolation
 
 - This path is NOT a CERTIFIED_CANDIDATE promotion; it never writes
