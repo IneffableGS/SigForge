@@ -1,0 +1,100 @@
+{
+  "detail": {
+    "ADA/USDT": {
+      "missing_probe_count": 0,
+      "probe_count": 3,
+      "venue_verified": true
+    },
+    "APT/USDT": {
+      "missing_probe_count": 0,
+      "probe_count": 3,
+      "venue_verified": true
+    },
+    "ARB/USDT": {
+      "missing_probe_count": 0,
+      "probe_count": 3,
+      "venue_verified": true
+    },
+    "ATOM/USDT": {
+      "missing_probe_count": 0,
+      "probe_count": 3,
+      "venue_verified": true
+    },
+    "AVAX/USDT": {
+      "missing_probe_count": 0,
+      "probe_count": 3,
+      "venue_verified": true
+    },
+    "BCH/USDT": {
+      "missing_probe_count": 0,
+      "probe_count": 3,
+      "venue_verified": true
+    },
+    "BNB/USDT": {
+      "missing_probe_count": 0,
+      "probe_count": 3,
+      "venue_verified": true
+    },
+    "BTC/USDT": {
+      "missing_probe_count": 0,
+      "probe_count": 3,
+      "venue_verified": true
+    },
+    "DOGE/USDT": {
+      "missing_probe_count": 0,
+      "probe_count": 3,
+      "venue_verified": true
+    },
+    "DOT/USDT": {
+      "missing_probe_count": 0,
+      "probe_count": 3,
+      "venue_verified": true
+    },
+    "ETH/USDT": {
+      "missing_probe_count": 0,
+      "probe_count": 3,
+      "venue_verified": true
+    },
+    "LINK/USDT": {
+      "missing_probe_count": 0,
+      "probe_count": 3,
+      "venue_verified": true
+    },
+    "LTC/USDT": {
+      "missing_probe_count": 0,
+      "probe_count": 3,
+      "venue_verified": true
+    },
+    "NEAR/USDT": {
+      "missing_probe_count": 0,
+      "probe_count": 3,
+      "venue_verified": true
+    },
+    "OP/USDT": {
+      "missing_probe_count": 0,
+      "probe_count": 3,
+      "venue_verified": true
+    },
+    "SOL/USDT": {
+      "missing_probe_count": 0,
+      "probe_count": 3,
+      "venue_verified": true
+    },
+    "SUI/USDT": {
+      "missing_probe_count": 0,
+      "probe_count": 3,
+      "venue_verified": true
+    },
+    "UNI/USDT": {
+      "missing_probe_count": 0,
+      "probe_count": 3,
+      "venue_verified": true
+    },
+    "XRP/USDT": {
+      "missing_probe_count": 0,
+      "probe_count": 3,
+      "venue_verified": true
+    }
+  },
+  "verified": true
+}

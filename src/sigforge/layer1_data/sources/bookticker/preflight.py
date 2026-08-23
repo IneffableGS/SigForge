@@ -177,7 +177,7 @@ async def run_preflight(
         "checks": checks,
         "ws": ws_report,
         "certification_state": {
-            "certification_window": "2025-01-01..2026-08-21 (unchanged)",
+            "certification_window": "2023-06-01..2024-03-29 (R2 window redefinition, 2026-08-22)",
             "spike_snapshot_will_be": "engineering-only (include_research_datasets=False)",
             "promotion_live_side_effects": "none",
         },

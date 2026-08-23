@@ -29,7 +29,7 @@ import math
 import random
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Iterable, Iterator
+from typing import Any, Callable, Iterable, Iterator
 
 from sigforge.layer7_evolution.research.microstructure import (
     MicrostructureStore,
@@ -203,6 +203,7 @@ def build_acquisition_manifest(
     files: Iterable[str | Path],
     ingestion_version: str = "v1",
     code_fingerprint: str | None = None,
+    scan_file: Callable[[str | Path], dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     """Acquisition provenance manifest with per-file SHA-256 and quality stats.
 
@@ -210,9 +211,10 @@ def build_acquisition_manifest(
     provenance record can ever contain a credential.
     """
     file_meta: dict[str, Any] = {}
+    scanner = scan_file or scan_book_ticker_file
     for path in files:
         p = Path(path)
-        stats = scan_book_ticker_file(p)
+        stats = scanner(p)
         file_meta[str(p)] = {
             "sha256": _sha256(p),
             "raw_rows": stats["raw_rows"],

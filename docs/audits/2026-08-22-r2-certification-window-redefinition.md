@@ -1,0 +1,55 @@
+# R2 Certification Window Redefinition — Decision Record
+
+- Date: 2026-08-22/23 (UTC); status: **HUMAN-APPROVED** (user instruction,
+  Autonomous R2->C Completion Mode).
+- Previous window: `2025-01-01 -> 2026-08-21` (unreachable with real,
+  venue-native historical BBO without paid data).
+- **New certification window: `2023-06-01 -> 2024-03-29`** (303 complete UTC
+  days, 19 symbols, Binance official Futures bookTicker archive).
+- Route: **A -> C** = Binance official historical BBO + forward
+  self-collection. No Tardis purchase; no paid historical data.
+
+## 1. Rationale (evidence, not preference)
+
+- Full archive audit (2026-08-22/23): all 19 panel symbols have 320 daily
+  files each, `2023-05-16 -> 2024-03-30`, zero missing dates within span;
+  plus a monthly-only partial `2024-04-01 00:00 -> 06:46:50Z`.
+  (`data/binance_official_bookticker_audit.json`,
+  `docs/audits/2026-08-22-binance-official-bookticker-archive-audit.md`).
+- Clean full-day common intersection: `2023-05-17 -> 2024-03-30` (319 days).
+- The approved window `2023-06-01 -> 2024-03-29` uses clean month boundaries
+  inside the fully-covered region and is completely within the archive.
+- The certification gate is probe-based (`venue_cost_verified` per
+  deterministic probe); full-window tick-level L1 is not a literal contract
+  requirement (per `docs/audits/2026-08-21-r2-data-source-decision-gate.md`
+  section 1.2). Probe-day acquisition satisfies the gate; full-window file
+  coverage remains a documented storage limitation (~259 GB vs ~73 GB free).
+
+## 2. Provenance / authority
+
+- Decision: user-approved redefinition; repository record here.
+- Single source of truth: `src/sigforge/layer7_evolution/research/r2_window.py`
+  (`R2_WINDOW_START_MS`, `R2_WINDOW_END_MS`, `R2_OOS_START_MS`,
+  `R2_WINDOW_LABEL`).
+- Operative label updated: `preflight.py` certification_state.
+- OOS split for the probe protocol: `2024-01-01` (last ~25% of the window).
+
+## 3. What changes / what does not
+
+- Changes: certification L1 window used by probe manifest, acquisition,
+  coverage accounting, and R3 evaluation window for venue-cost evidence.
+- Does NOT change: any Gate/contract thresholds (22 bps min edge, 17 bps
+  conservative TCA, 50-sample OOS gate, HITL, cap/leverage), promotion stage
+  machine, certification/promotion authority, `REAL_TRADING_ELIGIBLE`
+  (stays FALSE), `CERTIFIED_CANDIDATE` (stays NONE until real R3 evidence).
+- Historical decision docs (2026-08-21 R2 audits) are left unchanged as
+  provenance of the prior state.
+
+## 4. Evidence artifacts (this wave)
+
+- Probe manifest: `data/r2_l1_official/evidence/probe_manifest.json`
+- Acquisition manifest (sha256 per file): `.../acquisition_manifest.json`
+- Venue verification + probe alignment: `.../venue_verification.json`,
+  `.../probe_alignment.json`
+- Coverage audit (probe-day): `.../coverage_audit.json`
+- R2 L1 store: `data/r2_l1_official/r2_l1.db`

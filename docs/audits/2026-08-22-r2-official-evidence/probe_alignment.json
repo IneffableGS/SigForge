@@ -1,0 +1,465 @@
+{
+  "aligned": 57,
+  "max_staleness_ms": 60000,
+  "misaligned": 0,
+  "probes": [
+    {
+      "alignment_ok": true,
+      "matched_ts_ms": 1687825341842,
+      "probe_ts_ms": 1687825342000,
+      "spread_bps": 3.563791874554526,
+      "staleness_ms": 158,
+      "symbol": "ADA/USDT"
+    },
+    {
+      "alignment_ok": true,
+      "matched_ts_ms": 1694872327907,
+      "probe_ts_ms": 1694872328000,
+      "spread_bps": 3.9936102236421727,
+      "staleness_ms": 93,
+      "symbol": "ADA/USDT"
+    },
+    {
+      "alignment_ok": true,
+      "matched_ts_ms": 1709594157875,
+      "probe_ts_ms": 1709594158000,
+      "spread_bps": 1.2838618564642446,
+      "staleness_ms": 125,
+      "symbol": "ADA/USDT"
+    },
+    {
+      "alignment_ok": true,
+      "matched_ts_ms": 1687793321896,
+      "probe_ts_ms": 1687793322000,
+      "spread_bps": 1.312163758037003,
+      "staleness_ms": 104,
+      "symbol": "APT/USDT"
+    },
+    {
+      "alignment_ok": true,
+      "matched_ts_ms": 1697884937846,
+      "probe_ts_ms": 1697884938000,
+      "spread_bps": 1.9443904335990667,
+      "staleness_ms": 154,
+      "symbol": "APT/USDT"
+    },
+    {
+      "alignment_ok": true,
+      "matched_ts_ms": 1710565031899,
+      "probe_ts_ms": 1710565032000,
+      "spread_bps": 0.6605019815059445,
+      "staleness_ms": 101,
+      "symbol": "APT/USDT"
+    },
+    {
+      "alignment_ok": true,
+      "matched_ts_ms": 1694059721977,
+      "probe_ts_ms": 1694059722000,
+      "spread_bps": 1.097333479644464,
+      "staleness_ms": 23,
+      "symbol": "ARB/USDT"
+    },
+    {
+      "alignment_ok": true,
+      "matched_ts_ms": 1698826589839,
+      "probe_ts_ms": 1698826590000,
+      "spread_bps": 1.0570824524312896,
+      "staleness_ms": 161,
+      "symbol": "ARB/USDT"
+    },
+    {
+      "alignment_ok": true,
+      "matched_ts_ms": 1710834357998,
+      "probe_ts_ms": 1710834358000,
+      "spread_bps": 0.6619447938041967,
+      "staleness_ms": 2,
+      "symbol": "ARB/USDT"
+    },
+    {
+      "alignment_ok": true,
+      "matched_ts_ms": 1692629333603,
+      "probe_ts_ms": 1692629335000,
+      "spread_bps": 1.3168290755859888,
+      "staleness_ms": 1397,
+      "symbol": "ATOM/USDT"
+    },
+    {
+      "alignment_ok": true,
+      "matched_ts_ms": 1696735738120,
+      "probe_ts_ms": 1696735739000,
+      "spread_bps": 1.440299582313121,
+      "staleness_ms": 880,
+      "symbol": "ATOM/USDT"
+    },
+    {
+      "alignment_ok": true,
+      "matched_ts_ms": 1707870446392,
+      "probe_ts_ms": 1707870447000,
+      "spread_bps": 0.98173964264677,
+      "staleness_ms": 608,
+      "symbol": "ATOM/USDT"
+    },
+    {
+      "alignment_ok": true,
+      "matched_ts_ms": 1691131359207,
+      "probe_ts_ms": 1691131360000,
+      "spread_bps": 0.8029548739360848,
+      "staleness_ms": 793,
+      "symbol": "AVAX/USDT"
+    },
+    {
+      "alignment_ok": true,
+      "matched_ts_ms": 1697003544246,
+      "probe_ts_ms": 1697003545000,
+      "spread_bps": 1.0715816545220747,
+      "staleness_ms": 754,
+      "symbol": "AVAX/USDT"
+    },
+    {
+      "alignment_ok": true,
+      "matched_ts_ms": 1708754301098,
+      "probe_ts_ms": 1708754302000,
+      "spread_bps": 0.27586206896551724,
+      "staleness_ms": 902,
+      "symbol": "AVAX/USDT"
+    },
+    {
+      "alignment_ok": true,
+      "matched_ts_ms": 1693885020870,
+      "probe_ts_ms": 1693885021000,
+      "spread_bps": 0.5208062080099994,
+      "staleness_ms": 130,
+      "symbol": "BCH/USDT"
+    },
+    {
+      "alignment_ok": true,
+      "matched_ts_ms": 1699269624988,
+      "probe_ts_ms": 1699269625000,
+      "spread_bps": 0.41814760610495505,
+      "staleness_ms": 12,
+      "symbol": "BCH/USDT"
+    },
+    {
+      "alignment_ok": true,
+      "matched_ts_ms": 1705963614639,
+      "probe_ts_ms": 1705963615000,
+      "spread_bps": 0.4289268250836407,
+      "staleness_ms": 361,
+      "symbol": "BCH/USDT"
+    },
+    {
+      "alignment_ok": true,
+      "matched_ts_ms": 1690543168873,
+      "probe_ts_ms": 1690543169000,
+      "spread_bps": 0.4132743728561392,
+      "staleness_ms": 127,
+      "symbol": "BNB/USDT"
+    },
+    {
+      "alignment_ok": true,
+      "matched_ts_ms": 1698953025985,
+      "probe_ts_ms": 1698953026000,
+      "spread_bps": 0.43107164410725063,
+      "staleness_ms": 15,
+      "symbol": "BNB/USDT"
+    },
+    {
+      "alignment_ok": true,
+      "matched_ts_ms": 1709479589905,
+      "probe_ts_ms": 1709479590000,
+      "spread_bps": 0.24133021212925646,
+      "staleness_ms": 95,
+      "symbol": "BNB/USDT"
+    },
+    {
+      "alignment_ok": true,
+      "matched_ts_ms": 1687855460999,
+      "probe_ts_ms": 1687855461000,
+      "spread_bps": 0.03292484574709768,
+      "staleness_ms": 1,
+      "symbol": "BTC/USDT"
+    },
+    {
+      "alignment_ok": true,
+      "matched_ts_ms": 1698887005997,
+      "probe_ts_ms": 1698887006000,
+      "spread_bps": 0.0281767130737131,
+      "staleness_ms": 3,
+      "symbol": "BTC/USDT"
+    },
+    {
+      "alignment_ok": true,
+      "matched_ts_ms": 1708413180000,
+      "probe_ts_ms": 1708413180000,
+      "spread_bps": 0.019235874135828356,
+      "staleness_ms": 0,
+      "symbol": "BTC/USDT"
+    },
+    {
+      "alignment_ok": true,
+      "matched_ts_ms": 1687607340621,
+      "probe_ts_ms": 1687607341000,
+      "spread_bps": 1.4744913005013272,
+      "staleness_ms": 379,
+      "symbol": "DOGE/USDT"
+    },
+    {
+      "alignment_ok": true,
+      "matched_ts_ms": 1702330568838,
+      "probe_ts_ms": 1702330569000,
+      "spread_bps": 1.0596587898696619,
+      "staleness_ms": 162,
+      "symbol": "DOGE/USDT"
+    },
+    {
+      "alignment_ok": true,
+      "matched_ts_ms": 1705034572996,
+      "probe_ts_ms": 1705034573000,
+      "spread_bps": 1.1918951132300357,
+      "staleness_ms": 4,
+      "symbol": "DOGE/USDT"
+    },
+    {
+      "alignment_ok": true,
+      "matched_ts_ms": 1688449482807,
+      "probe_ts_ms": 1688449483000,
+      "spread_bps": 1.832508704416346,
+      "staleness_ms": 193,
+      "symbol": "DOT/USDT"
+    },
+    {
+      "alignment_ok": true,
+      "matched_ts_ms": 1702364698913,
+      "probe_ts_ms": 1702364699000,
+      "spread_bps": 1.4367816091954022,
+      "staleness_ms": 87,
+      "symbol": "DOT/USDT"
+    },
+    {
+      "alignment_ok": true,
+      "matched_ts_ms": 1704953260785,
+      "probe_ts_ms": 1704953261000,
+      "spread_bps": 1.2504689258471926,
+      "staleness_ms": 215,
+      "symbol": "DOT/USDT"
+    },
+    {
+      "alignment_ok": true,
+      "matched_ts_ms": 1690621932999,
+      "probe_ts_ms": 1690621933000,
+      "spread_bps": 0.05344792568600413,
+      "staleness_ms": 1,
+      "symbol": "ETH/USDT"
+    },
+    {
+      "alignment_ok": true,
+      "matched_ts_ms": 1700443931976,
+      "probe_ts_ms": 1700443932000,
+      "spread_bps": 0.04982660342009806,
+      "staleness_ms": 24,
+      "symbol": "ETH/USDT"
+    },
+    {
+      "alignment_ok": true,
+      "matched_ts_ms": 1711275848998,
+      "probe_ts_ms": 1711275849000,
+      "spread_bps": 0.029602614502912898,
+      "staleness_ms": 2,
+      "symbol": "ETH/USDT"
+    },
+    {
+      "alignment_ok": true,
+      "matched_ts_ms": 1686237373923,
+      "probe_ts_ms": 1686237374000,
+      "spread_bps": 1.6672224074691564,
+      "staleness_ms": 77,
+      "symbol": "LINK/USDT"
+    },
+    {
+      "alignment_ok": true,
+      "matched_ts_ms": 1701551538989,
+      "probe_ts_ms": 1701551539000,
+      "spread_bps": 0.6174745291756715,
+      "staleness_ms": 11,
+      "symbol": "LINK/USDT"
+    },
+    {
+      "alignment_ok": true,
+      "matched_ts_ms": 1705135509803,
+      "probe_ts_ms": 1705135510000,
+      "spread_bps": 0.7085665698292355,
+      "staleness_ms": 197,
+      "symbol": "LINK/USDT"
+    },
+    {
+      "alignment_ok": true,
+      "matched_ts_ms": 1689726522873,
+      "probe_ts_ms": 1689726523000,
+      "spread_bps": 1.0894432944765224,
+      "staleness_ms": 127,
+      "symbol": "LTC/USDT"
+    },
+    {
+      "alignment_ok": true,
+      "matched_ts_ms": 1702742004811,
+      "probe_ts_ms": 1702742005000,
+      "spread_bps": 1.3835085777531821,
+      "staleness_ms": 189,
+      "symbol": "LTC/USDT"
+    },
+    {
+      "alignment_ok": true,
+      "matched_ts_ms": 1708608415775,
+      "probe_ts_ms": 1708608416000,
+      "spread_bps": 1.4515894904920887,
+      "staleness_ms": 225,
+      "symbol": "LTC/USDT"
+    },
+    {
+      "alignment_ok": true,
+      "matched_ts_ms": 1688255188971,
+      "probe_ts_ms": 1688255189000,
+      "spread_bps": 6.775067750677507,
+      "staleness_ms": 29,
+      "symbol": "NEAR/USDT"
+    },
+    {
+      "alignment_ok": true,
+      "matched_ts_ms": 1702136773982,
+      "probe_ts_ms": 1702136774000,
+      "spread_bps": 3.9138943248532287,
+      "staleness_ms": 18,
+      "symbol": "NEAR/USDT"
+    },
+    {
+      "alignment_ok": true,
+      "matched_ts_ms": 1710825565928,
+      "probe_ts_ms": 1710825566000,
+      "spread_bps": 1.4892032762472078,
+      "staleness_ms": 72,
+      "symbol": "NEAR/USDT"
+    },
+    {
+      "alignment_ok": true,
+      "matched_ts_ms": 1689892138927,
+      "probe_ts_ms": 1689892139000,
+      "spread_bps": 0.6511688480823078,
+      "staleness_ms": 73,
+      "symbol": "OP/USDT"
+    },
+    {
+      "alignment_ok": true,
+      "matched_ts_ms": 1702974881895,
+      "probe_ts_ms": 1702974882000,
+      "spread_bps": 0.9004952723998199,
+      "staleness_ms": 105,
+      "symbol": "OP/USDT"
+    },
+    {
+      "alignment_ok": true,
+      "matched_ts_ms": 1708770912536,
+      "probe_ts_ms": 1708770913000,
+      "spread_bps": 0.2764722145424385,
+      "staleness_ms": 464,
+      "symbol": "OP/USDT"
+    },
+    {
+      "alignment_ok": true,
+      "matched_ts_ms": 1687344302887,
+      "probe_ts_ms": 1687344303000,
+      "spread_bps": 0.598193455763594,
+      "staleness_ms": 113,
+      "symbol": "SOL/USDT"
+    },
+    {
+      "alignment_ok": true,
+      "matched_ts_ms": 1698990275456,
+      "probe_ts_ms": 1698990276000,
+      "spread_bps": 0.2588125679382991,
+      "staleness_ms": 544,
+      "symbol": "SOL/USDT"
+    },
+    {
+      "alignment_ok": true,
+      "matched_ts_ms": 1709762637806,
+      "probe_ts_ms": 1709762638000,
+      "spread_bps": 0.07579432452097987,
+      "staleness_ms": 194,
+      "symbol": "SOL/USDT"
+    },
+    {
+      "alignment_ok": true,
+      "matched_ts_ms": 1688435321970,
+      "probe_ts_ms": 1688435322000,
+      "spread_bps": 1.4247043738424277,
+      "staleness_ms": 30,
+      "symbol": "SUI/USDT"
+    },
+    {
+      "alignment_ok": true,
+      "matched_ts_ms": 1695872402399,
+      "probe_ts_ms": 1695872403000,
+      "spread_bps": 2.297794117647059,
+      "staleness_ms": 601,
+      "symbol": "SUI/USDT"
+    },
+    {
+      "alignment_ok": true,
+      "matched_ts_ms": 1711310725984,
+      "probe_ts_ms": 1711310726000,
+      "spread_bps": 0.6048874909266876,
+      "staleness_ms": 16,
+      "symbol": "SUI/USDT"
+    },
+    {
+      "alignment_ok": true,
+      "matched_ts_ms": 1692602277761,
+      "probe_ts_ms": 1692602278000,
+      "spread_bps": 2.0661157024793386,
+      "staleness_ms": 239,
+      "symbol": "UNI/USDT"
+    },
+    {
+      "alignment_ok": true,
+      "matched_ts_ms": 1702760628397,
+      "probe_ts_ms": 1702760630000,
+      "spread_bps": 1.6212710765239948,
+      "staleness_ms": 1603,
+      "symbol": "UNI/USDT"
+    },
+    {
+      "alignment_ok": true,
+      "matched_ts_ms": 1711043763879,
+      "probe_ts_ms": 1711043764000,
+      "spread_bps": 0.8381527114240215,
+      "staleness_ms": 121,
+      "symbol": "UNI/USDT"
+    },
+    {
+      "alignment_ok": true,
+      "matched_ts_ms": 1687523267923,
+      "probe_ts_ms": 1687523268000,
+      "spread_bps": 2.0458265139116203,
+      "staleness_ms": 77,
+      "symbol": "XRP/USDT"
+    },
+    {
+      "alignment_ok": true,
+      "matched_ts_ms": 1699395419907,
+      "probe_ts_ms": 1699395420000,
+      "spread_bps": 1.4641288433382138,
+      "staleness_ms": 93,
+      "symbol": "XRP/USDT"
+    },
+    {
+      "alignment_ok": true,
+      "matched_ts_ms": 1710618349972,
+      "probe_ts_ms": 1710618350000,
+      "spread_bps": 1.638001638001638,
+      "staleness_ms": 28,
+      "symbol": "XRP/USDT"
+    }
+  ],
+  "protocol_version": "probe-alignment-v1",
+  "total": 57
+}
