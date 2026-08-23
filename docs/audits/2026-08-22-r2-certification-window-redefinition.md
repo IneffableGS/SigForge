@@ -53,3 +53,24 @@
   `.../probe_alignment.json`
 - Coverage audit (probe-day): `.../coverage_audit.json`
 - R2 L1 store: `data/r2_l1_official/r2_l1.db`
+
+## 5. R2 certification completion (2026-08-23)
+
+- 57 deterministic probes (19 symbols x 3) answered by real Binance official
+  BBO: `venue_verified_for_protocol = TRUE`.
+- Probe alignment: **57/57 aligned, 0 misaligned** (matched quote <= 60 s
+  staleness; store on `S:/sigforge/r2_l1/r2_l1.db`, 137,328,866 rows).
+- 57 daily zips downloaded from data.binance.vision and sha256
+  checksum-verified (2.8 GB); per-file hashes + quality stats recorded in
+  `evidence/acquisition_manifest.json`.
+- Immutable L1 snapshot: `data/r2_l1_official/snapshot/`, fingerprint
+  `2228d3245a469e293b5859d715121e76930bff54c2be70925e58c1d062827d60`
+  (verified `load_snapshot_manifest` round-trip).
+- Coverage audit: per-acquired-day quality PASS; window-level coverage is
+  probe-day only (storage-constrained: full 19-symbol x 303-day archive is
+  ~259 GB vs ~73 GB free) — documented, never fabricated as full coverage.
+- Research datasets staged for R3 (same window): 19 symbols x 4h klines
+  (1830 rows/symbol, `data/r3_window/`) + 8h funding
+  (1000 records/symbol, first 2023-06-01, covers window).
+- zips removed after manifest recording (re-downloadable from
+  data.binance.vision; hashes preserved).

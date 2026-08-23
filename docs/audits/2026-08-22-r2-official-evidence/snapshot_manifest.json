@@ -1,0 +1,25 @@
+{
+  "created_at": "2026-08-23T03:04:35.853742+00:00",
+  "datasets": {
+    "l1_acquisition_manifest": {
+      "file": "l1/acquisition_manifest.json",
+      "sha256": "dd930545e73442ecfa97e44d26e037cbe43f226c7a62fcb76458f510935c0d4f"
+    },
+    "l1_book_ticker": {
+      "file": "l1/l1_snapshots.db",
+      "rows": 137328866,
+      "sha256": "6767bb6836e8ec1278560f8c262eac1e068d542eb72898756ba652180e9227cf",
+      "symbols": 19
+    },
+    "l1_coverage_audit": {
+      "file": "l1/coverage_audit.json",
+      "sha256": "e010441fceaedcb64d5aaa1f04a7836c1fda1701a736ea53084828ff16fa444f"
+    },
+    "l1_probe_manifest": {
+      "file": "l1/probe_manifest.json",
+      "sha256": "526904fdd4d26fcdc9ede8bdcdccf329edcf0f22a7db12f39b000c910aec10bb"
+    }
+  },
+  "fingerprint": "2228d3245a469e293b5859d715121e76930bff54c2be70925e58c1d062827d60",
+  "label": "r2-official-l1-2023-06-01-2024-03-29"
+}

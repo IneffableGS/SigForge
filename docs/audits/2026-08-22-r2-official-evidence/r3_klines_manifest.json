@@ -1,0 +1,100 @@
+{
+  "symbols": {
+    "ADAUSDT": {
+      "first_ts": 1685577600000,
+      "last_ts": 1711915200000,
+      "rows": 1830
+    },
+    "APTUSDT": {
+      "first_ts": 1685577600000,
+      "last_ts": 1711915200000,
+      "rows": 1830
+    },
+    "ARBUSDT": {
+      "first_ts": 1685577600000,
+      "last_ts": 1711915200000,
+      "rows": 1830
+    },
+    "ATOMUSDT": {
+      "first_ts": 1685577600000,
+      "last_ts": 1711915200000,
+      "rows": 1830
+    },
+    "AVAXUSDT": {
+      "first_ts": 1685577600000,
+      "last_ts": 1711915200000,
+      "rows": 1830
+    },
+    "BCHUSDT": {
+      "first_ts": 1685577600000,
+      "last_ts": 1711915200000,
+      "rows": 1830
+    },
+    "BNBUSDT": {
+      "first_ts": 1685577600000,
+      "last_ts": 1711915200000,
+      "rows": 1830
+    },
+    "BTCUSDT": {
+      "first_ts": 1685577600000,
+      "last_ts": 1711915200000,
+      "rows": 1830
+    },
+    "DOGEUSDT": {
+      "first_ts": 1685577600000,
+      "last_ts": 1711915200000,
+      "rows": 1830
+    },
+    "DOTUSDT": {
+      "first_ts": 1685577600000,
+      "last_ts": 1711915200000,
+      "rows": 1830
+    },
+    "ETHUSDT": {
+      "first_ts": 1685577600000,
+      "last_ts": 1711915200000,
+      "rows": 1830
+    },
+    "LINKUSDT": {
+      "first_ts": 1685577600000,
+      "last_ts": 1711915200000,
+      "rows": 1830
+    },
+    "LTCUSDT": {
+      "first_ts": 1685577600000,
+      "last_ts": 1711915200000,
+      "rows": 1830
+    },
+    "NEARUSDT": {
+      "first_ts": 1685577600000,
+      "last_ts": 1711915200000,
+      "rows": 1830
+    },
+    "OPUSDT": {
+      "first_ts": 1685577600000,
+      "last_ts": 1711915200000,
+      "rows": 1830
+    },
+    "SOLUSDT": {
+      "first_ts": 1685577600000,
+      "last_ts": 1711915200000,
+      "rows": 1830
+    },
+    "SUIUSDT": {
+      "first_ts": 1685577600000,
+      "last_ts": 1711915200000,
+      "rows": 1830
+    },
+    "UNIUSDT": {
+      "first_ts": 1685577600000,
+      "last_ts": 1711915200000,
+      "rows": 1644
+    },
+    "XRPUSDT": {
+      "first_ts": 1685577600000,
+      "last_ts": 1711915200000,
+      "rows": 1644
+    }
+  },
+  "timeframe": "4h"
+}
