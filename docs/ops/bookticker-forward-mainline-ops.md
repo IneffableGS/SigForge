@@ -74,3 +74,23 @@ python -m sigforge.layer1_data.sources.bookticker run --root S:/sigforge/l1_forw
 
 Service hosting is NOT LIVE VERIFIED; the current background process is the
 LIVE evidence for this wave. No certification claim is made from forward data.
+
+## 5. Incident — first sealed day 2026-08-22 (audit FAIL)
+
+- 2026-08-23 00:00 UTC rollover sealed `2026-08-22` (manifest created, 19
+  symbols, ~13.0M raw rows). The collector rolled over cleanly to
+  `2026-08-23` and kept running (heartbeat-verified).
+- `bookticker audit 2026-08-22` verdict: **FAIL** —
+  `COVERAGE_FAIL`, `VENUE_VERIFICATION_FAIL`, `ALIGNMENT_FAIL:13/57`.
+- Root cause: a **~3h venue-stream silence 2026-08-22T20:00 -> 22:50Z** (all
+  19 symbols; per-hour message histogram shows zero events in hours 20-21).
+  The window coincided with heavy local R2 network/disk load; the proxy
+  stopped forwarding the long-lived WS while the TCP connection stayed up.
+  The collector survived (bounded reconnect kept it alive; it resumed at
+  22:50Z and rolled over) but the day's coverage has a 3h gap.
+- Fail-closed verification: the audit correctly refused a PASS; the sealed
+  day is a FAIL day for the spike acceptance matrix. The manifest remains as
+  evidence; the day cannot be resumed (WORM).
+- Mitigation: heartbeat/status monitors remain the liveness source; a future
+  long-term host (NSSM/VPS) plus separate network capacity is recommended so
+  data-collection load cannot starve the collector stream.
