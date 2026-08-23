@@ -9,6 +9,7 @@ from sigforge.pilot.context import PilotPhase
 
 from sigforge.cli.pilot import (
     PILOT_REAL_EXECUTION_ENABLED,
+    cmd_confirm,
     cmd_exit,
     cmd_plan,
     cmd_readiness,
@@ -465,6 +466,62 @@ def test_request_mainnet200_wired_when_enabled(tmp_path, capsys, monkeypatch):
     payload = json.loads(out)
     assert payload["phase"] == "p4_mainnet_200"
     assert payload["approval_id"].startswith("appr-")
+
+
+def test_confirm_does_not_self_block_on_its_own_pending_approval(
+    tmp_path, capsys, monkeypatch
+):
+    """confirm of approval X must pass the gate even while X is pending."""
+    import sigforge.cli.pilot as pilot_cli
+    from sigforge.pilot.context import PilotConfig, PilotPhase
+    from sigforge.pilot.harness import PilotHarness
+    from sigforge.pilot.state import PilotStateMachine
+    from tests.test_pilot_enablement import _runtime as _build_runtime
+
+    monkeypatch.setenv("BINANCE_MAINNET_API_KEY", "presence-only")
+    monkeypatch.setenv("BINANCE_MAINNET_API_SECRET", "presence-only")
+
+    runtime, _ = _build_runtime(tmp_path)
+    runtime.repository.save_safety_state({"state": "normal"})
+    config = PilotConfig.for_phase(PilotPhase.P4_MAINNET_200, run_id="run-conf")
+    harness = PilotHarness(
+        config,
+        runtime,
+        consent=True,
+        state=PilotStateMachine(initial=PilotPhase.P4_MAINNET_200),
+        evidence=__import__(
+            "sigforge.pilot.evidence", fromlist=["PilotEvidenceStore"]
+        ).PilotEvidenceStore(tmp_path),
+    )
+    intent = harness.build_intent(
+        symbol="SOL/USDT",
+        side="long",
+        equity_usdt=__import__("decimal").Decimal("200"),
+    )
+    proposal = harness.propose(intent)
+    approval_id = proposal.approval.approval_id
+
+    app = runtime
+    monkeypatch.setattr(
+        pilot_cli, "_build_mainnet_runtime", lambda *a, **k: (app, runtime)
+    )
+    monkeypatch.setattr(
+        pilot_cli,
+        "_ensure_mainnet_runtime_truth_in_process",
+        lambda *a, **k: {"passed": True},
+    )
+    args = _args("confirm")
+    args.phase = "mainnet200"
+    args.consent_real = True
+    args.config_dir = "config/pilot"
+    args.data_dir = str(tmp_path)
+    args.approval_id = approval_id
+    args.symbol = None
+    args.side = None
+    args.notional = None
+    args.equity = None
+    code = cmd_confirm(args)
+    assert code == 0
 
 def test_request_demo_consent_missing_credentials_fails_closed(
     tmp_path, capsys, monkeypatch

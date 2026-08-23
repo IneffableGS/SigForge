@@ -298,7 +298,7 @@ def _ensure_mainnet_runtime_truth_in_process(app) -> dict:
 
 
 def _run_pre_trade_gate(
-    app, runtime, args, *, runtime_truth: dict
+    app, runtime, args, *, runtime_truth: dict, excluding_approval_id: str | None = None
 ) -> "PilotReadinessReport":
     """Full fail-closed pre-trade safety gate for real-capable pilot phases.
 
@@ -317,12 +317,21 @@ def _run_pre_trade_gate(
         settings=getattr(app, "settings", None),
         runtime=runtime,
         runtime_truth=runtime_truth,
+        excluding_approval_id=excluding_approval_id,
     )
 
 
-def _require_pre_trade_gate(app, runtime, args, *, runtime_truth: dict) -> int | None:
+def _require_pre_trade_gate(
+    app, runtime, args, *, runtime_truth: dict, excluding_approval_id: str | None = None
+) -> int | None:
     """Return a fail-closed exit code (4) when the pre-trade gate fails."""
-    report = _run_pre_trade_gate(app, runtime, args, runtime_truth=runtime_truth)
+    report = _run_pre_trade_gate(
+        app,
+        runtime,
+        args,
+        runtime_truth=runtime_truth,
+        excluding_approval_id=excluding_approval_id,
+    )
     if report.passed:
         return None
     print("FAIL: pre-trade safety gate not passed (no approval created):")
@@ -403,7 +412,11 @@ def cmd_request(args) -> int:
             app, runtime = _build_mainnet_runtime(args)
             truth = _ensure_mainnet_runtime_truth_in_process(app)
             if blocked := _require_pre_trade_gate(
-                app, runtime, args, runtime_truth=truth
+                app,
+                runtime,
+                args,
+                runtime_truth=truth,
+                excluding_approval_id=args.approval_id,
             ):
                 return blocked
         except Exception as exc:  # noqa: BLE001 - fail-closed before API
@@ -464,7 +477,11 @@ def cmd_confirm(args) -> int:
             app, runtime = _build_mainnet_runtime(args)
             truth = _ensure_mainnet_runtime_truth_in_process(app)
             if blocked := _require_pre_trade_gate(
-                app, runtime, args, runtime_truth=truth
+                app,
+                runtime,
+                args,
+                runtime_truth=truth,
+                excluding_approval_id=args.approval_id,
             ):
                 return blocked
             harness, run_id = _mainnet_harness(args, runtime)

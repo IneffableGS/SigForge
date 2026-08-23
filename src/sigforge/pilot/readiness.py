@@ -141,6 +141,7 @@ class PilotReadinessGate:
         settings: Any = None,
         runtime: Any = None,
         runtime_truth: dict[str, Any] | None = None,
+        excluding_approval_id: str | None = None,
     ) -> PilotReadinessReport:
         checks: list[PilotReadinessCheck] = []
         if settings is None:
@@ -294,7 +295,11 @@ class PilotReadinessGate:
 
         if runtime is not None:
             checks.append(self._safety_state_check(runtime, real_phase))
-            checks.append(self._hitl_pending_check(runtime, real_phase))
+            checks.append(
+                self._hitl_pending_check(
+                    runtime, real_phase, excluding_approval_id=excluding_approval_id
+                )
+            )
 
         return PilotReadinessReport(
             phase=phase,
@@ -353,13 +358,23 @@ class PilotReadinessGate:
         except Exception as exc:  # noqa: BLE001
             return _check("safety_state", False, f"safety read error: {exc}")
 
-    def _hitl_pending_check(self, runtime: Any, real_phase: bool) -> PilotReadinessCheck:
+    def _hitl_pending_check(
+        self,
+        runtime: Any,
+        real_phase: bool,
+        *,
+        excluding_approval_id: str | None = None,
+    ) -> PilotReadinessCheck:
         pipeline = getattr(runtime, "pipeline", None)
         approval_manager = getattr(pipeline, "approval_manager", None)
         if approval_manager is None:
             return _check("hitl_pending", not real_phase, "approval manager unavailable")
         try:
-            pending = list(approval_manager.list_pending())
+            pending = [
+                a
+                for a in approval_manager.list_pending()
+                if a.approval_id != excluding_approval_id
+            ]
             return _check(
                 "hitl_pending",
                 len(pending) == 0,

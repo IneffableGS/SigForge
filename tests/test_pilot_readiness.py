@@ -74,6 +74,62 @@ def test_mainnet_readiness_fails_closed_without_runtime_truth(
     assert "runtime_truth" in names
 
 
+class _Approval:
+    def __init__(self, approval_id: str) -> None:
+        self.approval_id = approval_id
+
+
+class _ApprovalManager:
+    def __init__(self, pending) -> None:
+        self._pending = list(pending)
+
+    def list_pending(self):
+        return list(self._pending)
+
+
+class _Repo:
+    def load_safety_state(self):
+        return {"state": "normal"}
+
+
+class _Runtime:
+    def __init__(self, approval_manager) -> None:
+        self.pipeline = type("P", (), {"approval_manager": approval_manager})()
+        self.repository = _Repo()
+
+
+def test_hitl_pending_does_not_block_approval_being_confirmed(tmp_path):
+    """The approval currently being confirmed must not self-block the gate."""
+    gate = _gate(tmp_path)
+    runtime = _Runtime(_ApprovalManager([_Approval("appr-X")]))
+    check = gate._hitl_pending_check(
+        runtime, real_phase=True, excluding_approval_id="appr-X"
+    )
+    assert check.ok is True
+    assert check.detail == "pending_approvals=0"
+
+
+def test_hitl_pending_still_blocks_other_unrelated_approvals(tmp_path):
+    gate = _gate(tmp_path)
+    runtime = _Runtime(
+        _ApprovalManager([_Approval("appr-X"), _Approval("appr-Y")])
+    )
+    check = gate._hitl_pending_check(
+        runtime, real_phase=True, excluding_approval_id="appr-X"
+    )
+    assert check.ok is False
+    assert "pending_approvals=1" in check.detail
+
+
+def test_hitl_pending_without_exclusion_unchanged(tmp_path):
+    """Request path keeps strict zero-pending semantics (no exclusion)."""
+    gate = _gate(tmp_path)
+    runtime = _Runtime(_ApprovalManager([_Approval("appr-X")]))
+    check = gate._hitl_pending_check(runtime, real_phase=True)
+    assert check.ok is False
+    assert "pending_approvals=1" in check.detail
+
+
 def test_auto_confirm_modes_nonempty_fails_readiness(tmp_path):
     gate = _gate(tmp_path)
     settings = load_sigforge_settings("config/pilot").model_copy(
@@ -151,4 +207,3 @@ def test_report_distinguishes_phases(tmp_path):
     gate = _gate(tmp_path)
     report = gate.evaluate(PilotConfig.for_phase(PilotPhase.P1_PAPER))
     assert report.phase == PilotPhase.P1_PAPER
-
