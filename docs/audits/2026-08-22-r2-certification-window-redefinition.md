@@ -90,3 +90,27 @@
   (22 bps CI, >= 50 samples, positive net economics, venue-verified cost) was
   not lowered and no candidate was fabricated.
 - Full per-hypothesis metrics: `docs/audits/2026-08-22-r2-official-evidence/r3_evaluation.json`.
+
+## 7. Direct real-trading path (isolated, manual/HITL small-capital pilot)
+
+- The pilot mainnet path is an explicit, audit-trailed **direct real-trading
+  route** fully isolated from the Research/Certification path: it requires a
+  fresh pre-trade safety gate (symbol allowlist, leverage=1, notional cap,
+  auto-confirm off, force-open off, capital band, risk yaml, credentials,
+  watchdog config, live preflight, runtime truth/reconciliation, safety state,
+  zero pending approvals) BEFORE any approval is created, plus the existing
+  per-approval human confirm (HITL) and `--consent-real`.
+- It is NOT a `CERTIFIED_CANDIDATE` promotion and never sets
+  `REAL_TRADING_ELIGIBLE`. R2/R3 NO-CANDIDATE does not block this path.
+- Kill switch / emergency flatten / protection / reconciliation / ledger /
+  audit remain governed by the existing safety controls (test-verified; live
+  usage requires the standing human approval gates).
+
+## 8. Supplemental / sparse historical coverage (2026-08-23)
+
+- Storage-budgeted acquisition (hard cap 25 GB, effective = min(cap, free -
+  safety), auto-stop) of representative official days: **10 files = 10
+  distinct months x 10 distinct symbols** (2023-06-15 .. 2024-03-15), sha256
+  verified, 19.9M rows in a separate supplemental store. Labeled
+  `supplemental/sparse historical coverage`; never presented as
+  window-complete. R2 probe-day certification evidence untouched.
