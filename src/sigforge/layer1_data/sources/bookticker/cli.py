@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import asyncio
 import json
+import os
 import signal
 import sys
 from datetime import datetime, timezone
@@ -70,6 +71,12 @@ def main() -> None:
     status_p = sub.add_parser("status", help="root status: days + heartbeat")
     status_p.add_argument("--root", required=True)
 
+    monitor_p = sub.add_parser(
+        "monitor",
+        help="forward-collector ops monitor: liveness + restart-safety + disk",
+    )
+    monitor_p.add_argument("--root", required=True)
+
     args = parser.parse_args()
     if args.command == "run":
         result = asyncio.run(
@@ -86,6 +93,8 @@ def main() -> None:
 
         print(json.dumps(root_status(root=args.root), indent=2, sort_keys=True))
         return
+    if args.command == "monitor":
+        sys.exit(_run_monitor(args.root))
     if args.command == "seal":
         day = datetime.strptime(args.day, "%Y-%m-%d").replace(tzinfo=timezone.utc)
         if not _is_sealable_day(day):
@@ -183,6 +192,109 @@ async def _run_collector_with_signals(
         max_seconds=max_seconds,
         stop_event=stop_event,
     )
+
+
+def _run_monitor(root: str) -> int:
+    """One-shot forward-collector operational monitor.
+
+    Reads the heartbeat (liveness), the newest collector pid file (process
+    aliveness), the root status (current-day files / sealed), and disk
+    headroom, then emits a structured verdict with a non-zero exit code on any
+    alert. Never restarts anything: it only discovers and alerts.
+    """
+    import shutil
+    from pathlib import Path
+
+    from sigforge.layer1_data.sources.bookticker.forward_check import (
+        disk_headroom,
+        liveness_state,
+        monitor_verdict,
+        restart_safety,
+    )
+    from sigforge.layer1_data.sources.bookticker.heartbeat import heartbeat_path
+    from sigforge.layer1_data.sources.bookticker.status import root_status
+
+    root_path = Path(root)
+    hb = None
+    hb_path = heartbeat_path(root_path)
+    if hb_path.exists():
+        hb = json.loads(hb_path.read_text(encoding="utf-8"))
+    live = liveness_state(hb)
+
+    pid_file = None
+    pid_path = root_path / "logs"
+    if pid_path.is_dir():
+        candidates = sorted(pid_path.glob("*.pid"), key=lambda p: p.stat().st_mtime)
+        if candidates:
+            pid_file = candidates[-1]
+    process_alive = False
+    if pid_file is not None:
+        try:
+            pid = int(pid_file.read_text(encoding="utf-8").strip())
+            process_alive = _pid_alive(pid)
+        except (OSError, ValueError):
+            process_alive = False
+
+    status = root_status(root=root_path)
+    days = status["days"]
+    today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    today_info = days.get(today, {})
+    current_day_files = bool(today_info.get("symbols_present", 0) > 0)
+    current_day_sealed = bool(today_info.get("sealed"))
+
+    free_gb = shutil.disk_usage(str(root_path)).free / (1024 ** 3)
+    root_gb = sum(
+        p.stat().st_size
+        for p in root_path.rglob("*")
+        if p.is_file()
+    ) / (1024 ** 3)
+    disk = disk_headroom(free_gb=free_gb, forward_root_gb=root_gb)
+    restart = restart_safety(
+        heartbeat_state=live,
+        process_alive=process_alive,
+        current_day_files_exist=current_day_files,
+        current_day_sealed=current_day_sealed,
+    )
+    verdict = monitor_verdict(restart=restart, disk=disk)
+    report = {
+        "monitor": "forward-collector-ops-v1",
+        "ts": datetime.now(timezone.utc).isoformat(),
+        "root": str(root_path),
+        "liveness": live,
+        "pid_file": str(pid_file) if pid_file else None,
+        "process_alive": process_alive,
+        "days": days,
+        "current_day_files": current_day_files,
+        "current_day_sealed": current_day_sealed,
+        "disk_free_gb": round(free_gb, 2),
+        "forward_root_gb": round(root_gb, 2),
+        "disk": disk,
+        "restart": restart,
+        "verdict": verdict,
+    }
+    print(json.dumps(report, indent=2, sort_keys=True))
+    return int(verdict.get("exit_code", 1))
+
+
+def _pid_alive(pid: int) -> bool:
+    if pid <= 0:
+        return False
+    if os.name == "nt":  # noqa: SIM108 - Windows has no kill(pid, 0)
+        import ctypes
+
+        PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
+        handle = ctypes.windll.kernel32.OpenProcess(
+            PROCESS_QUERY_LIMITED_INFORMATION, False, int(pid)
+        )
+        if not handle:
+            return False
+        ctypes.windll.kernel32.CloseHandle(handle)
+        return True
+    try:
+        os.kill(pid, 0)
+    except OSError:
+        return False
+    return True
 
 
 if __name__ == "__main__":

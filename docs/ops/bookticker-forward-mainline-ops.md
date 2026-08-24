@@ -126,3 +126,13 @@ LIVE evidence for this wave. No certification claim is made from forward data.
   the supplemental store + manifest are retained.
 - The 3h-gap incident mitigation is operational (isolated host/network), not a
   data rewrite: the FAIL day remains as-is.
+
+## 7. Ops monitor + long-term hosting (2026-08-24)
+
+- `python -m sigforge.layer1_data.sources.bookticker monitor --root
+  S:/sigforge/l1_forward` emits a structured verdict: liveness (heartbeat),
+  process aliveness (newest pid file), current-day WORM state,
+  restart-safety (HEALTHY / ALERT / RESTART_SAFE / RESTART_BLOCKED), and disk
+  headroom. Exit 0 = healthy; exit 1 = alert. It never blind-restarts.
+- Windows Service (NSSM) hosting runbook:
+  `docs/ops/bookticker-nssm-service-runbook.md` (EXTERNAL verification).
