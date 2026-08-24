@@ -95,6 +95,17 @@ LIVE evidence for this wave. No certification claim is made from forward data.
   long-term host (NSSM/VPS) plus separate network capacity is recommended so
   data-collection load cannot starve the collector stream.
 
+## 5b. Incident — collector process died 2026-08-23T16:00:14Z
+
+- The background collector process died silently around 2026-08-23T16:00:14Z
+  (heartbeat last write; err log empty -> external kill / session teardown /
+  machine event, not a Python exception). `2026-08-23` remains a partial,
+  unsealed day (FAIL per WORM/runbook; data stops at ~16:00Z). The
+  pre-existing `2026-08-22` sealed-day FAIL evidence is untouched.
+- Restarted 2026-08-24T04:32Z on the same root (fresh UTC day has no WORM
+  files): PID 24500, active_day 2026-08-24, heartbeat fresh. The long-term
+  mitigation remains NSSM/VPS service hosting (EXTERNAL).
+
 ## 6. Disk budget / retention policy (2026-08-23)
 
 - Forward collection root `S:/sigforge/l1_forward` has an independent disk
