@@ -1,0 +1,1094 @@
+{
+  "bars_per_symbol": 1830,
+  "horizon": 24,
+  "results": [
+    {
+      "certification_reasons": [
+        "VENUE_COST_VERIFIED",
+        "CI_BELOW_THRESHOLD:-655.51",
+        "INSUFFICIENT_SAMPLE:10",
+        "NEGATIVE_NET_EDGE"
+      ],
+      "certified": false,
+      "cost_stressed_oos": {
+        "ci_high_bps": 231.49110391621016,
+        "ci_low_bps": -664.5619185896185,
+        "gross_edge_bps": -184.56744407761408,
+        "long_count": 6,
+        "long_net_bps": -369.2544503251251,
+        "max_drawdown_bps": 2802.030651951719,
+        "mean_mae_bps": 525.0085300111274,
+        "net_edge_bps": -212.30760407761403,
+        "profit_factor": 0.3651234795071167,
+        "regime_split": {
+          "ranging": -212.30760407761403
+        },
+        "sample_count": 10,
+        "short_count": 4,
+        "short_net_bps": 23.11266529365244,
+        "tail_loss_bps": -968.3668904150535,
+        "turnover": 0.0007694675284702986,
+        "win_rate": 0.2
+      },
+      "degraded_oos": {
+        "ci_high_bps": 262.1819705731659,
+        "ci_low_bps": -598.5032213370745,
+        "gross_edge_bps": -357.3317540151581,
+        "long_count": 0,
+        "long_net_bps": null,
+        "max_drawdown_bps": 786.134525724824,
+        "mean_mae_bps": 624.6426621741575,
+        "net_edge_bps": -367.4164740151581,
+        "profit_factor": 0.12489230893719476,
+        "regime_split": {
+          "ranging": -367.4164740151581
+        },
+        "sample_count": 5,
+        "short_count": 5,
+        "short_net_bps": -367.4164740151581,
+        "tail_loss_bps": -1130.959348507407,
+        "turnover": 0.0007672241829062452,
+        "win_rate": 0.2
+      },
+      "direction": "both",
+      "governance": {
+        "cost_complete": true,
+        "dataset": "panel-19x4h",
+        "dataset_fingerprint": "45eca3eb646191a2a24f6c743ce6affb7ac89850ac14c76b4e60b27ca1947181",
+        "evidence_id": "ccf304bf4d9cdca4a8e8a1de",
+        "evidence_version": "v1",
+        "l1_snapshot_id": "2228d3245a469e293b5859d715121e76930bff54c2be70925e58c1d062827d60",
+        "leakage_status": "none",
+        "multiplicity": {
+          "correction_required": false,
+          "primary_hypothesis_id": null,
+          "tests_conducted": 1
+        },
+        "probe_manifest_id": "cda1e9110c9eba80b5e23e2f",
+        "snapshot_manifest_id": null,
+        "venue_verified": true
+      },
+      "horizon": 24,
+      "hypothesis_id": "W2A-MR-RANG",
+      "in_sample": {
+        "ci_high_bps": 743.3215654999625,
+        "ci_low_bps": 82.13645232273949,
+        "gross_edge_bps": 589.8029359561748,
+        "long_count": 10,
+        "long_net_bps": 703.8917357548573,
+        "max_drawdown_bps": 329.7701491915991,
+        "mean_mae_bps": 289.70536194949665,
+        "net_edge_bps": 577.4164359561747,
+        "profit_factor": 12.611479337256261,
+        "regime_split": {
+          "ranging": 577.4164359561747
+        },
+        "sample_count": 12,
+        "short_count": 2,
+        "short_net_bps": -54.96006303723799,
+        "tail_loss_bps": -295.22823495654313,
+        "turnover": 0.0005969555268132525,
+        "win_rate": 0.8333333333333334
+      },
+      "l1_snapshot_id": "2228d3245a469e293b5859d715121e76930bff54c2be70925e58c1d062827d60",
+      "oos": {
+        "ci_high_bps": 240.54110391621012,
+        "ci_low_bps": -655.5119185896185,
+        "gross_edge_bps": -184.56744407761408,
+        "long_count": 6,
+        "long_net_bps": -360.20445032512515,
+        "max_drawdown_bps": 2738.680651951719,
+        "mean_mae_bps": 525.0085300111274,
+        "net_edge_bps": -203.25760407761408,
+        "profit_factor": 0.3787357457544426,
+        "regime_distribution": {
+          "high_volatility": 0.07869891384559476,
+          "ranging": 0.22637734687596187,
+          "trending": 0.6949237392784434
+        },
+        "regime_split": {
+          "ranging": -203.25760407761408
+        },
+        "sample_count": 10,
+        "short_count": 4,
+        "short_net_bps": 32.16266529365245,
+        "tail_loss_bps": -959.3168904150534,
+        "turnover": 0.0007694675284702986,
+        "win_rate": 0.2
+      },
+      "probe_manifest_id": "cda1e9110c9eba80b5e23e2f",
+      "regime": "ranging",
+      "thresholds": {
+        "trend": 0.02,
+        "vol": 0.035
+      },
+      "venue_cost_verified": true
+    },
+    {
+      "certification_reasons": [
+        "VENUE_COST_VERIFIED",
+        "CI_BELOW_THRESHOLD:-781.17",
+        "INSUFFICIENT_SAMPLE:6",
+        "NEGATIVE_NET_EDGE"
+      ],
+      "certified": false,
+      "cost_stressed_oos": {
+        "ci_high_bps": -114.01990517576228,
+        "ci_low_bps": -790.224079887467,
+        "gross_edge_bps": -330.1044503251251,
+        "long_count": 6,
+        "long_net_bps": -369.2544503251251,
+        "max_drawdown_bps": 2381.7810294011438,
+        "mean_mae_bps": 570.0070713890944,
+        "net_edge_bps": -369.2544503251251,
+        "profit_factor": 0.06980252399281012,
+        "regime_split": {
+          "ranging": -369.2544503251251
+        },
+        "sample_count": 6,
+        "short_count": 0,
+        "short_net_bps": null,
+        "tail_loss_bps": -994.5756297867613,
+        "turnover": 0.0004616805170821791,
+        "win_rate": 0.16666666666666666
+      },
+      "degraded_oos": {
+        "ci_high_bps": null,
+        "ci_low_bps": null,
+        "gross_edge_bps": null,
+        "long_count": 0,
+        "long_net_bps": null,
+        "max_drawdown_bps": null,
+        "mean_mae_bps": null,
+        "net_edge_bps": null,
+        "profit_factor": null,
+        "regime_split": {},
+        "sample_count": 0,
+        "short_count": 0,
+        "short_net_bps": null,
+        "tail_loss_bps": null,
+        "turnover": 0.0,
+        "win_rate": null
+      },
+      "direction": "long",
+      "governance": {
+        "cost_complete": true,
+        "dataset": "panel-19x4h",
+        "dataset_fingerprint": "45eca3eb646191a2a24f6c743ce6affb7ac89850ac14c76b4e60b27ca1947181",
+        "evidence_id": "0e95ba8c306e1350c538ede2",
+        "evidence_version": "v1",
+        "l1_snapshot_id": "2228d3245a469e293b5859d715121e76930bff54c2be70925e58c1d062827d60",
+        "leakage_status": "none",
+        "multiplicity": {
+          "correction_required": false,
+          "primary_hypothesis_id": null,
+          "tests_conducted": 1
+        },
+        "probe_manifest_id": "cda1e9110c9eba80b5e23e2f",
+        "snapshot_manifest_id": null,
+        "venue_verified": true
+      },
+      "horizon": 24,
+      "hypothesis_id": "W2A-MR-RANG-L",
+      "in_sample": {
+        "ci_high_bps": 840.9393342211638,
+        "ci_low_bps": 191.0545410250131,
+        "gross_edge_bps": 716.6934957548573,
+        "long_count": 10,
+        "long_net_bps": 703.8917357548573,
+        "max_drawdown_bps": 266.9666687642243,
+        "mean_mae_bps": 232.38905294947853,
+        "net_edge_bps": 703.8917357548573,
+        "profit_factor": 27.36627782086571,
+        "regime_split": {
+          "ranging": 703.8917357548573
+        },
+        "sample_count": 10,
+        "short_count": 0,
+        "short_net_bps": null,
+        "tail_loss_bps": -93.22418832403667,
+        "turnover": 0.0004974629390110437,
+        "win_rate": 0.9
+      },
+      "l1_snapshot_id": "2228d3245a469e293b5859d715121e76930bff54c2be70925e58c1d062827d60",
+      "oos": {
+        "ci_high_bps": -104.96990517576228,
+        "ci_low_bps": -781.1740798874671,
+        "gross_edge_bps": -330.1044503251251,
+        "long_count": 6,
+        "long_net_bps": -360.20445032512515,
+        "max_drawdown_bps": 2336.531029401144,
+        "mean_mae_bps": 570.0070713890944,
+        "net_edge_bps": -360.20445032512515,
+        "profit_factor": 0.07502760513106652,
+        "regime_distribution": {
+          "high_volatility": 0.07869891384559476,
+          "ranging": 0.22637734687596187,
+          "trending": 0.6949237392784434
+        },
+        "regime_split": {
+          "ranging": -360.20445032512515
+        },
+        "sample_count": 6,
+        "short_count": 0,
+        "short_net_bps": null,
+        "tail_loss_bps": -985.5256297867612,
+        "turnover": 0.0004616805170821791,
+        "win_rate": 0.16666666666666666
+      },
+      "probe_manifest_id": "cda1e9110c9eba80b5e23e2f",
+      "regime": "ranging",
+      "thresholds": {
+        "trend": 0.02,
+        "vol": 0.035
+      },
+      "venue_cost_verified": true
+    },
+    {
+      "certification_reasons": [
+        "VENUE_COST_VERIFIED",
+        "INSUFFICIENT_SAMPLE:4"
+      ],
+      "certified": false,
+      "cost_stressed_oos": {
+        "ci_high_bps": 439.86954253876786,
+        "ci_low_bps": 23.11266529365247,
+        "gross_edge_bps": 33.738065293652426,
+        "long_count": 0,
+        "long_net_bps": null,
+        "max_drawdown_bps": 542.0464594965061,
+        "mean_mae_bps": 457.5107179441766,
+        "net_edge_bps": 23.11266529365244,
+        "profit_factor": 1.0960729892799113,
+        "regime_split": {
+          "ranging": 23.11266529365244
+        },
+        "sample_count": 4,
+        "short_count": 4,
+        "short_net_bps": 23.11266529365244,
+        "tail_loss_bps": -497.52578523299314,
+        "turnover": 0.0003077870113881194,
+        "win_rate": 0.25
+      },
+      "degraded_oos": {
+        "ci_high_bps": 262.1819705731659,
+        "ci_low_bps": -598.5032213370745,
+        "gross_edge_bps": -357.3317540151581,
+        "long_count": 0,
+        "long_net_bps": null,
+        "max_drawdown_bps": 786.134525724824,
+        "mean_mae_bps": 624.6426621741575,
+        "net_edge_bps": -367.4164740151581,
+        "profit_factor": 0.12489230893719476,
+        "regime_split": {
+          "ranging": -367.4164740151581
+        },
+        "sample_count": 5,
+        "short_count": 5,
+        "short_net_bps": -367.4164740151581,
+        "tail_loss_bps": -1130.959348507407,
+        "turnover": 0.0007672241829062452,
+        "win_rate": 0.2
+      },
+      "direction": "short",
+      "governance": {
+        "cost_complete": true,
+        "dataset": "panel-19x4h",
+        "dataset_fingerprint": "45eca3eb646191a2a24f6c743ce6affb7ac89850ac14c76b4e60b27ca1947181",
+        "evidence_id": "481481ff354022181b5b4c86",
+        "evidence_version": "v1",
+        "l1_snapshot_id": "2228d3245a469e293b5859d715121e76930bff54c2be70925e58c1d062827d60",
+        "leakage_status": "none",
+        "multiplicity": {
+          "correction_required": false,
+          "primary_hypothesis_id": null,
+          "tests_conducted": 1
+        },
+        "probe_manifest_id": "cda1e9110c9eba80b5e23e2f",
+        "snapshot_manifest_id": null,
+        "venue_verified": true
+      },
+      "horizon": 24,
+      "hypothesis_id": "W2A-MR-RANG-S",
+      "in_sample": {
+        "ci_high_bps": -54.96006303723799,
+        "ci_low_bps": -329.7701491915993,
+        "gross_edge_bps": -44.64986303723798,
+        "long_count": 0,
+        "long_net_bps": null,
+        "max_drawdown_bps": 0.0,
+        "mean_mae_bps": 576.2869069495871,
+        "net_edge_bps": -54.96006303723799,
+        "profit_factor": 0.6666765432106729,
+        "regime_split": {
+          "ranging": -54.96006303723799
+        },
+        "sample_count": 2,
+        "short_count": 2,
+        "short_net_bps": -54.96006303723799,
+        "tail_loss_bps": -302.28914057616316,
+        "turnover": 9.949258780220874e-05,
+        "win_rate": 0.5
+      },
+      "l1_snapshot_id": "2228d3245a469e293b5859d715121e76930bff54c2be70925e58c1d062827d60",
+      "oos": {
+        "ci_high_bps": 448.9195425387678,
+        "ci_low_bps": 32.162665293652424,
+        "gross_edge_bps": 33.738065293652426,
+        "long_count": 0,
+        "long_net_bps": null,
+        "max_drawdown_bps": 532.9964594965062,
+        "mean_mae_bps": 457.5107179441766,
+        "net_edge_bps": 32.16266529365245,
+        "profit_factor": 1.1375727959988744,
+        "regime_distribution": {
+          "high_volatility": 0.07869891384559476,
+          "ranging": 0.22637734687596187,
+          "trending": 0.6949237392784434
+        },
+        "regime_split": {
+          "ranging": 32.16266529365245
+        },
+        "sample_count": 4,
+        "short_count": 4,
+        "short_net_bps": 32.16266529365245,
+        "tail_loss_bps": -488.4757852329932,
+        "turnover": 0.0003077870113881194,
+        "win_rate": 0.25
+      },
+      "probe_manifest_id": "cda1e9110c9eba80b5e23e2f",
+      "regime": "ranging",
+      "thresholds": {
+        "trend": 0.02,
+        "vol": 0.035
+      },
+      "venue_cost_verified": true
+    },
+    {
+      "certification_reasons": [
+        "VENUE_COST_VERIFIED",
+        "CI_BELOW_THRESHOLD:-492.05",
+        "NEGATIVE_NET_EDGE"
+      ],
+      "certified": false,
+      "cost_stressed_oos": {
+        "ci_high_bps": 91.49847082417637,
+        "ci_low_bps": -501.0985655446022,
+        "gross_edge_bps": -156.54891229489485,
+        "long_count": 22,
+        "long_net_bps": 352.01956243343517,
+        "max_drawdown_bps": 23979.408502739494,
+        "mean_mae_bps": 810.6343865396607,
+        "net_edge_bps": -161.3647946478361,
+        "profit_factor": 0.6376641141413246,
+        "regime_split": {
+          "trending": -161.3647946478361
+        },
+        "sample_count": 102,
+        "short_count": 80,
+        "short_net_bps": -302.5454928451857,
+        "tail_loss_bps": -2017.6948643449407,
+        "turnover": 0.007848568790397045,
+        "win_rate": 0.5
+      },
+      "degraded_oos": {
+        "ci_high_bps": 94.24045453547174,
+        "ci_low_bps": -875.55415982312,
+        "gross_edge_bps": -361.12103016698313,
+        "long_count": 2,
+        "long_net_bps": -44.80393504257587,
+        "max_drawdown_bps": 17541.451083988683,
+        "mean_mae_bps": 1031.0146383144438,
+        "net_edge_bps": -349.1445235003164,
+        "profit_factor": 0.39914118974139234,
+        "regime_split": {
+          "trending": -349.1445235003164
+        },
+        "sample_count": 45,
+        "short_count": 43,
+        "short_net_bps": -363.2998997076532,
+        "tail_loss_bps": -2513.580824162086,
+        "turnover": 0.006905017646156207,
+        "win_rate": 0.4666666666666667
+      },
+      "direction": "both",
+      "governance": {
+        "cost_complete": true,
+        "dataset": "panel-19x4h",
+        "dataset_fingerprint": "45eca3eb646191a2a24f6c743ce6affb7ac89850ac14c76b4e60b27ca1947181",
+        "evidence_id": "e7a95ee4b4d765d486d869ef",
+        "evidence_version": "v1",
+        "l1_snapshot_id": "2228d3245a469e293b5859d715121e76930bff54c2be70925e58c1d062827d60",
+        "leakage_status": "none",
+        "multiplicity": {
+          "correction_required": false,
+          "primary_hypothesis_id": null,
+          "tests_conducted": 1
+        },
+        "probe_manifest_id": "cda1e9110c9eba80b5e23e2f",
+        "snapshot_manifest_id": null,
+        "venue_verified": true
+      },
+      "horizon": 24,
+      "hypothesis_id": "W2A-MR-TREND",
+      "in_sample": {
+        "ci_high_bps": 133.62114604981247,
+        "ci_low_bps": -384.9832370101056,
+        "gross_edge_bps": -104.28952898446461,
+        "long_count": 138,
+        "long_net_bps": 40.42014573529018,
+        "max_drawdown_bps": 28722.48413324551,
+        "mean_mae_bps": 646.6255527843699,
+        "net_edge_bps": -118.87012898446461,
+        "profit_factor": 0.6101308074989266,
+        "regime_split": {
+          "trending": -118.87012898446461
+        },
+        "sample_count": 222,
+        "short_count": 84,
+        "short_net_bps": -380.5612945954904,
+        "tail_loss_bps": -1324.0963825191018,
+        "turnover": 0.01104367724604517,
+        "win_rate": 0.44594594594594594
+      },
+      "l1_snapshot_id": "2228d3245a469e293b5859d715121e76930bff54c2be70925e58c1d062827d60",
+      "oos": {
+        "ci_high_bps": 100.54847082417638,
+        "ci_low_bps": -492.0485655446023,
+        "gross_edge_bps": -156.54891229489485,
+        "long_count": 22,
+        "long_net_bps": 361.06956243343524,
+        "max_drawdown_bps": 23201.108502739506,
+        "mean_mae_bps": 810.6343865396607,
+        "net_edge_bps": -152.31479464783612,
+        "profit_factor": 0.6545103641970805,
+        "regime_distribution": {
+          "high_volatility": 0.07869891384559476,
+          "ranging": 0.22637734687596187,
+          "trending": 0.6949237392784434
+        },
+        "regime_split": {
+          "trending": -152.31479464783612
+        },
+        "sample_count": 102,
+        "short_count": 80,
+        "short_net_bps": -293.4954928451857,
+        "tail_loss_bps": -2008.6448643449405,
+        "turnover": 0.007848568790397045,
+        "win_rate": 0.5098039215686274
+      },
+      "probe_manifest_id": "cda1e9110c9eba80b5e23e2f",
+      "regime": "trending",
+      "thresholds": {
+        "trend": 0.02,
+        "vol": 0.035
+      },
+      "venue_cost_verified": true
+    },
+    {
+      "certification_reasons": [
+        "VENUE_COST_VERIFIED",
+        "CI_BELOW_THRESHOLD:-66.57",
+        "INSUFFICIENT_SAMPLE:22"
+      ],
+      "certified": false,
+      "cost_stressed_oos": {
+        "ci_high_bps": 1000.3592292056834,
+        "ci_low_bps": -75.62424774970543,
+        "gross_edge_bps": 391.9308533425261,
+        "long_count": 22,
+        "long_net_bps": 352.01956243343517,
+        "max_drawdown_bps": 1175.5224485856907,
+        "mean_mae_bps": 351.1616678440484,
+        "net_edge_bps": 352.01956243343517,
+        "profit_factor": 4.396367958945222,
+        "regime_split": {
+          "trending": 352.01956243343517
+        },
+        "sample_count": 22,
+        "short_count": 0,
+        "short_net_bps": null,
+        "tail_loss_bps": -384.0083255569384,
+        "turnover": 0.001692828562634657,
+        "win_rate": 0.7272727272727273
+      },
+      "degraded_oos": {
+        "ci_high_bps": -44.80393504257587,
+        "ci_low_bps": -44.80393504257587,
+        "gross_edge_bps": 7.1654649574241205,
+        "long_count": 2,
+        "long_net_bps": -44.80393504257587,
+        "max_drawdown_bps": 0.0,
+        "mean_mae_bps": 1056.8654679534495,
+        "net_edge_bps": -44.80393504257587,
+        "profit_factor": 0.5972374828636646,
+        "regime_split": {
+          "trending": -44.80393504257587
+        },
+        "sample_count": 2,
+        "short_count": 0,
+        "short_net_bps": null,
+        "tail_loss_bps": -204.7152208413245,
+        "turnover": 0.0003068896731624981,
+        "win_rate": 0.5
+      },
+      "direction": "long",
+      "governance": {
+        "cost_complete": true,
+        "dataset": "panel-19x4h",
+        "dataset_fingerprint": "45eca3eb646191a2a24f6c743ce6affb7ac89850ac14c76b4e60b27ca1947181",
+        "evidence_id": "965f188653aea5bd334f32de",
+        "evidence_version": "v1",
+        "l1_snapshot_id": "2228d3245a469e293b5859d715121e76930bff54c2be70925e58c1d062827d60",
+        "leakage_status": "none",
+        "multiplicity": {
+          "correction_required": false,
+          "primary_hypothesis_id": null,
+          "tests_conducted": 1
+        },
+        "probe_manifest_id": "cda1e9110c9eba80b5e23e2f",
+        "snapshot_manifest_id": null,
+        "venue_verified": true
+      },
+      "horizon": 24,
+      "hypothesis_id": "W2A-MR-TREND-L",
+      "in_sample": {
+        "ci_high_bps": 249.9844679920584,
+        "ci_low_bps": -37.11713198484715,
+        "gross_edge_bps": 56.4494413874641,
+        "long_count": 138,
+        "long_net_bps": 40.42014573529018,
+        "max_drawdown_bps": 3189.6795664426168,
+        "mean_mae_bps": 481.1329173066116,
+        "net_edge_bps": 40.42014573529018,
+        "profit_factor": 1.220458678756535,
+        "regime_split": {
+          "trending": 40.42014573529018
+        },
+        "sample_count": 138,
+        "short_count": 0,
+        "short_net_bps": null,
+        "tail_loss_bps": -1112.5892765577235,
+        "turnover": 0.006864988558352402,
+        "win_rate": 0.5217391304347826
+      },
+      "l1_snapshot_id": "2228d3245a469e293b5859d715121e76930bff54c2be70925e58c1d062827d60",
+      "oos": {
+        "ci_high_bps": 1009.4092292056835,
+        "ci_low_bps": -66.57424774970539,
+        "gross_edge_bps": 391.9308533425261,
+        "long_count": 22,
+        "long_net_bps": 361.06956243343524,
+        "max_drawdown_bps": 1166.4724485856905,
+        "mean_mae_bps": 351.1616678440484,
+        "net_edge_bps": 361.06956243343524,
+        "profit_factor": 4.568667320554419,
+        "regime_distribution": {
+          "high_volatility": 0.07869891384559476,
+          "ranging": 0.22637734687596187,
+          "trending": 0.6949237392784434
+        },
+        "regime_split": {
+          "trending": 361.06956243343524
+        },
+        "sample_count": 22,
+        "short_count": 0,
+        "short_net_bps": null,
+        "tail_loss_bps": -374.95832555693846,
+        "turnover": 0.001692828562634657,
+        "win_rate": 0.7272727272727273
+      },
+      "probe_manifest_id": "cda1e9110c9eba80b5e23e2f",
+      "regime": "trending",
+      "thresholds": {
+        "trend": 0.02,
+        "vol": 0.035
+      },
+      "venue_cost_verified": true
+    },
+    {
+      "certification_reasons": [
+        "VENUE_COST_VERIFIED",
+        "CI_BELOW_THRESHOLD:-683.46",
+        "NEGATIVE_NET_EDGE"
+      ],
+      "certified": false,
+      "cost_stressed_oos": {
+        "ci_high_bps": 45.767995717970585,
+        "ci_low_bps": -692.5101773512678,
+        "gross_edge_bps": -307.38084784518577,
+        "long_count": 0,
+        "long_net_bps": null,
+        "max_drawdown_bps": 29663.28615486635,
+        "mean_mae_bps": 936.9893841809537,
+        "net_edge_bps": -302.5454928451857,
+        "profit_factor": 0.439017270060981,
+        "regime_split": {
+          "trending": -302.5454928451857
+        },
+        "sample_count": 80,
+        "short_count": 80,
+        "short_net_bps": -302.5454928451857,
+        "tail_loss_bps": -2133.3097758022463,
+        "turnover": 0.006155740227762389,
+        "win_rate": 0.4375
+      },
+      "degraded_oos": {
+        "ci_high_bps": 158.52896178103998,
+        "ci_low_bps": -1025.4207013047428,
+        "gross_edge_bps": -378.250634591374,
+        "long_count": 0,
+        "long_net_bps": null,
+        "max_drawdown_bps": 17480.450270534137,
+        "mean_mae_bps": 1029.8122741451878,
+        "net_edge_bps": -363.2998997076532,
+        "profit_factor": 0.3974412280419145,
+        "regime_split": {
+          "trending": -363.2998997076532
+        },
+        "sample_count": 43,
+        "short_count": 43,
+        "short_net_bps": -363.2998997076532,
+        "tail_loss_bps": -2598.8402587966966,
+        "turnover": 0.006598127972993709,
+        "win_rate": 0.46511627906976744
+      },
+      "direction": "short",
+      "governance": {
+        "cost_complete": true,
+        "dataset": "panel-19x4h",
+        "dataset_fingerprint": "45eca3eb646191a2a24f6c743ce6affb7ac89850ac14c76b4e60b27ca1947181",
+        "evidence_id": "88065faf76639c6d9ea28f82",
+        "evidence_version": "v1",
+        "l1_snapshot_id": "2228d3245a469e293b5859d715121e76930bff54c2be70925e58c1d062827d60",
+        "leakage_status": "none",
+        "multiplicity": {
+          "correction_required": false,
+          "primary_hypothesis_id": null,
+          "tests_conducted": 1
+        },
+        "probe_manifest_id": "cda1e9110c9eba80b5e23e2f",
+        "snapshot_manifest_id": null,
+        "venue_verified": true
+      },
+      "horizon": 24,
+      "hypothesis_id": "W2A-MR-TREND-S",
+      "in_sample": {
+        "ci_high_bps": -49.00469946783483,
+        "ci_low_bps": -672.6426531351375,
+        "gross_edge_bps": -368.36069459549043,
+        "long_count": 0,
+        "long_net_bps": null,
+        "max_drawdown_bps": 32960.825244440275,
+        "mean_mae_bps": 918.5063110692585,
+        "net_edge_bps": -380.5612945954904,
+        "profit_factor": 0.245800496735175,
+        "regime_split": {
+          "trending": -380.5612945954904
+        },
+        "sample_count": 84,
+        "short_count": 84,
+        "short_net_bps": -380.5612945954904,
+        "tail_loss_bps": -1697.72866955369,
+        "turnover": 0.004178688687692767,
+        "win_rate": 0.32142857142857145
+      },
+      "l1_snapshot_id": "2228d3245a469e293b5859d715121e76930bff54c2be70925e58c1d062827d60",
+      "oos": {
+        "ci_high_bps": 54.817995717970604,
+        "ci_low_bps": -683.4601773512677,
+        "gross_edge_bps": -307.38084784518577,
+        "long_count": 0,
+        "long_net_bps": null,
+        "max_drawdown_bps": 29056.936154866355,
+        "mean_mae_bps": 936.9893841809537,
+        "net_edge_bps": -293.4954928451857,
+        "profit_factor": 0.45067190986563355,
+        "regime_distribution": {
+          "high_volatility": 0.07869891384559476,
+          "ranging": 0.22637734687596187,
+          "trending": 0.6949237392784434
+        },
+        "regime_split": {
+          "trending": -293.4954928451857
+        },
+        "sample_count": 80,
+        "short_count": 80,
+        "short_net_bps": -293.4954928451857,
+        "tail_loss_bps": -2124.259775802246,
+        "turnover": 0.006155740227762389,
+        "win_rate": 0.45
+      },
+      "probe_manifest_id": "cda1e9110c9eba80b5e23e2f",
+      "regime": "trending",
+      "thresholds": {
+        "trend": 0.02,
+        "vol": 0.035
+      },
+      "venue_cost_verified": true
+    },
+    {
+      "certification_reasons": [
+        "VENUE_COST_VERIFIED",
+        "CI_BELOW_THRESHOLD:-932.70",
+        "INSUFFICIENT_SAMPLE:4",
+        "NEGATIVE_NET_EDGE"
+      ],
+      "certified": false,
+      "cost_stressed_oos": {
+        "ci_high_bps": -493.1727733815072,
+        "ci_low_bps": -941.7490601397454,
+        "gross_edge_bps": -674.9380167619556,
+        "long_count": 1,
+        "long_net_bps": 47.9351133749588,
+        "max_drawdown_bps": 2068.561320275946,
+        "mean_mae_bps": 2220.578904569371,
+        "net_edge_bps": -648.0622167619556,
+        "profit_factor": 0.018155974632980992,
+        "regime_split": {
+          "high_volatility": -648.0622167619556
+        },
+        "sample_count": 4,
+        "short_count": 3,
+        "short_net_bps": -880.0613268075937,
+        "tail_loss_bps": -1647.8697029054101,
+        "turnover": 0.0003077870113881194,
+        "win_rate": 0.25
+      },
+      "degraded_oos": {
+        "ci_high_bps": 2340.671926760563,
+        "ci_low_bps": -207.4078052073237,
+        "gross_edge_bps": 936.3392074466946,
+        "long_count": 0,
+        "long_net_bps": null,
+        "max_drawdown_bps": 1304.6743112014915,
+        "mean_mae_bps": 751.7835540095149,
+        "net_edge_bps": 1007.7076074466945,
+        "profit_factor": 3.317147502932016,
+        "regime_split": {
+          "high_volatility": 1007.7076074466945
+        },
+        "sample_count": 3,
+        "short_count": 3,
+        "short_net_bps": 1007.7076074466945,
+        "tail_loss_bps": -975.4943594032411,
+        "turnover": 0.0004603345097437471,
+        "win_rate": 0.6666666666666666
+      },
+      "direction": "both",
+      "governance": {
+        "cost_complete": true,
+        "dataset": "panel-19x4h",
+        "dataset_fingerprint": "45eca3eb646191a2a24f6c743ce6affb7ac89850ac14c76b4e60b27ca1947181",
+        "evidence_id": "f48b021602d5566e18423c28",
+        "evidence_version": "v1",
+        "l1_snapshot_id": "2228d3245a469e293b5859d715121e76930bff54c2be70925e58c1d062827d60",
+        "leakage_status": "none",
+        "multiplicity": {
+          "correction_required": false,
+          "primary_hypothesis_id": null,
+          "tests_conducted": 1
+        },
+        "probe_manifest_id": "cda1e9110c9eba80b5e23e2f",
+        "snapshot_manifest_id": null,
+        "venue_verified": true
+      },
+      "horizon": 24,
+      "hypothesis_id": "W2A-MR-HVOL",
+      "in_sample": {
+        "ci_high_bps": 586.3200337912149,
+        "ci_low_bps": -631.6708224272835,
+        "gross_edge_bps": -215.4095364071627,
+        "long_count": 6,
+        "long_net_bps": -150.23368236168562,
+        "max_drawdown_bps": 3008.392681539099,
+        "mean_mae_bps": 1107.0889777835757,
+        "net_edge_bps": -234.24393640716286,
+        "profit_factor": 0.6131873255634102,
+        "regime_split": {
+          "high_volatility": -234.24393640716286
+        },
+        "sample_count": 11,
+        "short_count": 5,
+        "short_net_bps": -335.0562412617354,
+        "tail_loss_bps": -2364.3571996463243,
+        "turnover": 0.000547209232912148,
+        "win_rate": 0.45454545454545453
+      },
+      "l1_snapshot_id": "2228d3245a469e293b5859d715121e76930bff54c2be70925e58c1d062827d60",
+      "oos": {
+        "ci_high_bps": -484.12277338150716,
+        "ci_low_bps": -932.6990601397454,
+        "gross_edge_bps": -674.9380167619556,
+        "long_count": 1,
+        "long_net_bps": 56.985113374958814,
+        "max_drawdown_bps": 2050.4613202759465,
+        "mean_mae_bps": 2220.578904569371,
+        "net_edge_bps": -639.0122167619556,
+        "profit_factor": 0.021808026149640343,
+        "regime_distribution": {
+          "high_volatility": 0.07869891384559476,
+          "ranging": 0.22637734687596187,
+          "trending": 0.6949237392784434
+        },
+        "regime_split": {
+          "high_volatility": -639.0122167619556
+        },
+        "sample_count": 4,
+        "short_count": 3,
+        "short_net_bps": -871.0113268075938,
+        "tail_loss_bps": -1638.81970290541,
+        "turnover": 0.0003077870113881194,
+        "win_rate": 0.25
+      },
+      "probe_manifest_id": "cda1e9110c9eba80b5e23e2f",
+      "regime": "high_volatility",
+      "thresholds": {
+        "trend": 0.02,
+        "vol": 0.035
+      },
+      "venue_cost_verified": true
+    },
+    {
+      "certification_reasons": [
+        "VENUE_COST_VERIFIED",
+        "INSUFFICIENT_SAMPLE:1"
+      ],
+      "certified": false,
+      "cost_stressed_oos": {
+        "ci_high_bps": 47.9351133749588,
+        "ci_low_bps": 47.9351133749588,
+        "gross_edge_bps": 87.08511337495881,
+        "long_count": 1,
+        "long_net_bps": 47.9351133749588,
+        "max_drawdown_bps": 0.0,
+        "mean_mae_bps": 290.8314163654296,
+        "net_edge_bps": 47.9351133749588,
+        "profit_factor": Infinity,
+        "regime_split": {
+          "high_volatility": 47.9351133749588
+        },
+        "sample_count": 1,
+        "short_count": 0,
+        "short_net_bps": null,
+        "tail_loss_bps": 47.9351133749588,
+        "turnover": 7.694675284702985e-05,
+        "win_rate": 1.0
+      },
+      "degraded_oos": {
+        "ci_high_bps": null,
+        "ci_low_bps": null,
+        "gross_edge_bps": null,
+        "long_count": 0,
+        "long_net_bps": null,
+        "max_drawdown_bps": null,
+        "mean_mae_bps": null,
+        "net_edge_bps": null,
+        "profit_factor": null,
+        "regime_split": {},
+        "sample_count": 0,
+        "short_count": 0,
+        "short_net_bps": null,
+        "tail_loss_bps": null,
+        "turnover": 0.0,
+        "win_rate": null
+      },
+      "direction": "long",
+      "governance": {
+        "cost_complete": true,
+        "dataset": "panel-19x4h",
+        "dataset_fingerprint": "45eca3eb646191a2a24f6c743ce6affb7ac89850ac14c76b4e60b27ca1947181",
+        "evidence_id": "54991605140ea05e4fdb62cc",
+        "evidence_version": "v1",
+        "l1_snapshot_id": "2228d3245a469e293b5859d715121e76930bff54c2be70925e58c1d062827d60",
+        "leakage_status": "none",
+        "multiplicity": {
+          "correction_required": false,
+          "primary_hypothesis_id": null,
+          "tests_conducted": 1
+        },
+        "probe_manifest_id": "cda1e9110c9eba80b5e23e2f",
+        "snapshot_manifest_id": null,
+        "venue_verified": true
+      },
+      "horizon": 24,
+      "hypothesis_id": "W2A-MR-HVOL-L",
+      "in_sample": {
+        "ci_high_bps": 821.8975622821727,
+        "ci_low_bps": -636.2993046836149,
+        "gross_edge_bps": -139.81688236168563,
+        "long_count": 6,
+        "long_net_bps": -150.23368236168562,
+        "max_drawdown_bps": 2910.7702716219183,
+        "mean_mae_bps": 1084.4059065879335,
+        "net_edge_bps": -150.23368236168562,
+        "profit_factor": 0.7131100607742289,
+        "regime_split": {
+          "high_volatility": -150.23368236168562
+        },
+        "sample_count": 6,
+        "short_count": 0,
+        "short_net_bps": null,
+        "tail_loss_bps": -1742.5849242455072,
+        "turnover": 0.0002984777634066262,
+        "win_rate": 0.3333333333333333
+      },
+      "l1_snapshot_id": "2228d3245a469e293b5859d715121e76930bff54c2be70925e58c1d062827d60",
+      "oos": {
+        "ci_high_bps": 56.985113374958814,
+        "ci_low_bps": 56.985113374958814,
+        "gross_edge_bps": 87.08511337495881,
+        "long_count": 1,
+        "long_net_bps": 56.985113374958814,
+        "max_drawdown_bps": 0.0,
+        "mean_mae_bps": 290.8314163654296,
+        "net_edge_bps": 56.985113374958814,
+        "profit_factor": Infinity,
+        "regime_distribution": {
+          "high_volatility": 0.07869891384559476,
+          "ranging": 0.22637734687596187,
+          "trending": 0.6949237392784434
+        },
+        "regime_split": {
+          "high_volatility": 56.985113374958814
+        },
+        "sample_count": 1,
+        "short_count": 0,
+        "short_net_bps": null,
+        "tail_loss_bps": 56.985113374958814,
+        "turnover": 7.694675284702985e-05,
+        "win_rate": 1.0
+      },
+      "probe_manifest_id": "cda1e9110c9eba80b5e23e2f",
+      "regime": "high_volatility",
+      "thresholds": {
+        "trend": 0.02,
+        "vol": 0.035
+      },
+      "venue_cost_verified": true
+    },
+    {
+      "certification_reasons": [
+        "VENUE_COST_VERIFIED",
+        "CI_BELOW_THRESHOLD:-871.01",
+        "INSUFFICIENT_SAMPLE:3",
+        "NEGATIVE_NET_EDGE"
+      ],
+      "certified": false,
+      "cost_stressed_oos": {
+        "ci_high_bps": -571.622660146835,
+        "ci_low_bps": -880.0613268075937,
+        "gross_edge_bps": -928.9457268075938,
+        "long_count": 0,
+        "long_net_bps": null,
+        "max_drawdown_bps": 2068.561320275946,
+        "mean_mae_bps": 2863.8280673040176,
+        "net_edge_bps": -880.0613268075937,
+        "profit_factor": 0.0,
+        "regime_split": {
+          "high_volatility": -880.0613268075937
+        },
+        "sample_count": 3,
+        "short_count": 3,
+        "short_net_bps": -880.0613268075937,
+        "tail_loss_bps": -1711.1783524794441,
+        "turnover": 0.00023084025854108956,
+        "win_rate": 0.0
+      },
+      "degraded_oos": {
+        "ci_high_bps": 2340.671926760563,
+        "ci_low_bps": -207.4078052073237,
+        "gross_edge_bps": 936.3392074466946,
+        "long_count": 0,
+        "long_net_bps": null,
+        "max_drawdown_bps": 1304.6743112014915,
+        "mean_mae_bps": 751.7835540095149,
+        "net_edge_bps": 1007.7076074466945,
+        "profit_factor": 3.317147502932016,
+        "regime_split": {
+          "high_volatility": 1007.7076074466945
+        },
+        "sample_count": 3,
+        "short_count": 3,
+        "short_net_bps": 1007.7076074466945,
+        "tail_loss_bps": -975.4943594032411,
+        "turnover": 0.0004603345097437471,
+        "win_rate": 0.6666666666666666
+      },
+      "direction": "short",
+      "governance": {
+        "cost_complete": true,
+        "dataset": "panel-19x4h",
+        "dataset_fingerprint": "45eca3eb646191a2a24f6c743ce6affb7ac89850ac14c76b4e60b27ca1947181",
+        "evidence_id": "e939ba2bda5516359f194760",
+        "evidence_version": "v1",
+        "l1_snapshot_id": "2228d3245a469e293b5859d715121e76930bff54c2be70925e58c1d062827d60",
+        "leakage_status": "none",
+        "multiplicity": {
+          "correction_required": false,
+          "primary_hypothesis_id": null,
+          "tests_conducted": 1
+        },
+        "probe_manifest_id": "cda1e9110c9eba80b5e23e2f",
+        "snapshot_manifest_id": null,
+        "venue_verified": true
+      },
+      "horizon": 24,
+      "hypothesis_id": "W2A-MR-HVOL-S",
+      "in_sample": {
+        "ci_high_bps": 614.6869345249916,
+        "ci_low_bps": -859.9587848932684,
+        "gross_edge_bps": -306.12072126173535,
+        "long_count": 0,
+        "long_net_bps": null,
+        "max_drawdown_bps": 859.9587848932684,
+        "mean_mae_bps": 1134.3086632183463,
+        "net_edge_bps": -335.0562412617354,
+        "profit_factor": 0.5239788569556896,
+        "regime_split": {
+          "high_volatility": -335.0562412617354
+        },
+        "sample_count": 5,
+        "short_count": 5,
+        "short_net_bps": -335.0562412617354,
+        "tail_loss_bps": -2299.49833697096,
+        "turnover": 0.00024873146950552184,
+        "win_rate": 0.6
+      },
+      "l1_snapshot_id": "2228d3245a469e293b5859d715121e76930bff54c2be70925e58c1d062827d60",
+      "oos": {
+        "ci_high_bps": -562.572660146835,
+        "ci_low_bps": -871.0113268075937,
+        "gross_edge_bps": -928.9457268075938,
+        "long_count": 0,
+        "long_net_bps": null,
+        "max_drawdown_bps": 2050.4613202759465,
+        "mean_mae_bps": 2863.8280673040176,
+        "net_edge_bps": -871.0113268075938,
+        "profit_factor": 0.0,
+        "regime_distribution": {
+          "high_volatility": 0.07869891384559476,
+          "ranging": 0.22637734687596187,
+          "trending": 0.6949237392784434
+        },
+        "regime_split": {
+          "high_volatility": -871.0113268075938
+        },
+        "sample_count": 3,
+        "short_count": 3,
+        "short_net_bps": -871.0113268075938,
+        "tail_loss_bps": -1702.128352479444,
+        "turnover": 0.00023084025854108956,
+        "win_rate": 0.0
+      },
+      "probe_manifest_id": "cda1e9110c9eba80b5e23e2f",
+      "regime": "high_volatility",
+      "thresholds": {
+        "trend": 0.02,
+        "vol": 0.035
+      },
+      "venue_cost_verified": true
+    }
+  ],
+  "window": "2023-06-01..2024-03-29"
+}

@@ -91,6 +91,21 @@
   not lowered and no candidate was fabricated.
 - Full per-hypothesis metrics: `docs/audits/2026-08-22-r2-official-evidence/r3_evaluation.json`.
 
+## 6b. R3 pre-registered matrix CLOSED (h24, 2026-08-24)
+
+- The WAVE2A_HORIZONS pre-registered matrix `(6, 12, 24)` is now complete:
+  h6 (`r3_evaluation.json`), h12 (`r3_evaluation_h12.json`), h24
+  (`r3_evaluation_h24.json`), all on the same 19-symbol x 4h panel over
+  2023-06-01..2024-03-29 with the R2 L1 store as the spread provider
+  (venue_cost_verified = TRUE for all 27 cells).
+- h24 result: **no hypothesis passes the full certification gate**. The two
+  with CI >= 22 bps (W2A-MR-RANG-S ci_low=32.16, n=4; W2A-MR-HVOL-L
+  ci_low=56.99, n=1) fail the >= 50 OOS sample gate; all others fail CI or
+  net-edge. 22 bps Gate unchanged.
+- **R3 is formally fixed as COMPLETED-NO-CANDIDATE.** CERTIFIED_CANDIDATE =
+  NONE; no candidate was fabricated or parameter-tuned; no new research wave
+  is proposed from this result.
+
 ## 7. Direct real-trading path (isolated, manual/HITL small-capital pilot)
 
 - The pilot mainnet path is an explicit, audit-trailed **direct real-trading
