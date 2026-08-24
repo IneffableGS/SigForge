@@ -60,6 +60,11 @@ class FakeExchange:
     def amount_to_precision(self, symbol: str, amount: Decimal) -> Decimal:
         return amount.quantize(Decimal("0.00001"))
 
+    def amount_to_precision_ceil(self, symbol: str, amount: Decimal) -> Decimal:
+        from decimal import ROUND_CEILING
+
+        return amount.quantize(Decimal("0.00001"), rounding=ROUND_CEILING)
+
     def price_to_precision(self, symbol: str, price: Decimal) -> Decimal:
         return price.quantize(Decimal("0.01"))
 

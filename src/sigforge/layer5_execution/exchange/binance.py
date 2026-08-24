@@ -264,6 +264,26 @@ class BinanceExchange:
     def amount_to_precision(self, symbol: str, amount: Decimal) -> Decimal:
         return Decimal(str(self._exchange.amount_to_precision(symbol, float(amount))))
 
+    def amount_to_precision_ceil(self, symbol: str, amount: Decimal) -> Decimal:
+        """Round UP to the venue step (amount precision).
+
+        ccxt's amount_to_precision truncates; for fixed-notional pilot orders
+        truncation can drop the notional below Binance's minNotional (e.g.
+        5.6/94.06 = 0.05954 -> 0.05 -> 4.70 < 5). Ceil keeps the smallest step
+        at or above the requested notional (0.06 -> 5.64 >= 5).
+        """
+        from decimal import ROUND_CEILING
+
+        try:
+            market = self._market(symbol)
+            step = Decimal(str(market.get("precision", {}).get("amount") or 0))
+        except Exception:  # noqa: BLE001 - fall back to truncation
+            return self.amount_to_precision(symbol, amount)
+        if step <= 0:
+            return self.amount_to_precision(symbol, amount)
+        value = Decimal(str(amount))
+        return (value / step).to_integral_value(rounding=ROUND_CEILING) * step
+
     def price_to_precision(self, symbol: str, price: Decimal) -> Decimal:
         return Decimal(str(self._exchange.price_to_precision(symbol, float(price))))
 

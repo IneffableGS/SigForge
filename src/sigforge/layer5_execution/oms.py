@@ -551,7 +551,12 @@ class OrderManagementSystem:
             intent.leverage,
             notional_usdt=intent.entry.notional_usdt,
         )
-        amount = self.exchange.amount_to_precision(intent.symbol, amount)
+        if intent.entry.notional_usdt is not None:
+            # Fixed-notional pilot orders: round UP to the venue step so
+            # precision truncation never drops the order below minNotional.
+            amount = self.exchange.amount_to_precision_ceil(intent.symbol, amount)
+        else:
+            amount = self.exchange.amount_to_precision(intent.symbol, amount)
         price = self.exchange.price_to_precision(intent.symbol, price)
 
         if intent.leverage > 1:
