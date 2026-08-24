@@ -136,3 +136,15 @@ LIVE evidence for this wave. No certification claim is made from forward data.
   headroom. Exit 0 = healthy; exit 1 = alert. It never blind-restarts.
 - Windows Service (NSSM) hosting runbook:
   `docs/ops/bookticker-nssm-service-runbook.md` (EXTERNAL verification).
+
+## 8. Task Scheduler automation (2026-08-24)
+
+- Scheduled action: `scripts/forward_collector_monitor_alert.ps1` runs the
+  ops monitor; exit 0 (HEALTHY) -> no action; non-zero (ALERT) -> append a
+  timestamped line to `{root}/logs/monitor-alerts.log` (append-only, via
+  `ops_alert` module). Never blind-restarts.
+- Registration: `scripts/register_forward_collector_monitor_task.ps1`
+  creates a Task Scheduler task every 5 minutes. Requires admin rights and a
+  real host to verify -> EXTERNAL / MANUAL VERIFICATION (not executed by the
+  agent). Manual verify: run the action once (exit 0 = HEALTHY) and
+  `schtasks /Query /TN SigForgeForwardCollectorMonitor`.
