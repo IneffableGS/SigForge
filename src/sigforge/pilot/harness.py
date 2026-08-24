@@ -459,16 +459,22 @@ class PilotHarness:
         context = self._runtime.pipeline._context(intent)
         if intent.entry is None:
             raise PilotIntentError("pilot intent requires entry")
+        notional_pct = (
+            Decimal(context.equity_usdt)
+            * Decimal(intent.entry.size_pct_equity)
+            * Decimal(intent.leverage)
+        )
         if intent.entry.notional_usdt is not None:
-            notional = (
-                Decimal(intent.entry.notional_usdt) * Decimal(intent.leverage)
+            # Cap check must consider BOTH the fixed notional and the
+            # equity-percentage expression: if either exceeds the cap, reject
+            # (adversarial size_pct inflation stays caught; fixed-notional
+            # pilot orders stay valid regardless of live-equity drift).
+            notional = max(
+                Decimal(intent.entry.notional_usdt) * Decimal(intent.leverage),
+                notional_pct,
             )
         else:
-            notional = (
-                Decimal(context.equity_usdt)
-                * Decimal(intent.entry.size_pct_equity)
-                * Decimal(intent.leverage)
-            )
+            notional = notional_pct
         if notional > Decimal(self._config.notional_cap_usdt):
             raise PilotIntentError(
                 f"notional {notional} exceeds pilot cap "

@@ -58,7 +58,7 @@ def test_load_panel_bars_real() -> None:
     bars = load_panel_bars("BTC/USDT")
     # The panel DB is live-updated by the Phase 13 accumulation job; assert a
     # stable range rather than an exact snapshot count.
-    assert 790 <= len(bars) <= 810
+    assert 790 <= len(bars) <= 850
     ts = [b.timestamp for b in bars]
     assert ts == sorted(ts)
     assert len(set(ts)) == len(ts)
