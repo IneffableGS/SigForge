@@ -77,3 +77,15 @@ so percentage-of-equity sizing produced a sub-minNotional order.
 Re-generate a fresh approval (`sig-forge pilot request --phase mainnet200
 --consent-real --notional 5.6`) and perform the next HITL confirm. The order
 should now submit amount = 5.6 / price (>= minNotional).
+
+## 8. Refinement — precision ceil (commit `56e8c54`)
+
+Initial verification against the REAL venue revealed an additional precision
+issue: SOLUSDT stepSize is 0.01, and ccxt `amount_to_precision` truncates, so
+5.6/94.06 = 0.0594 -> 0.05 -> notional 4.71 < 5 (still -4164). Fixed-notional
+orders now round UP to the venue step via `amount_to_precision_ceil`:
+0.06 -> notional 5.66 >= 5. Live-verified with real venue parameters
+(equity 119.97, price 94.27: truncate 0.05/4.71 < 5, ceil 0.06/5.66 >= 5).
+Legacy percentage-of-equity orders keep truncation semantics.
+
+Full pytest after all fixes: **4701 passed / 0 failed / 2 skipped**.
