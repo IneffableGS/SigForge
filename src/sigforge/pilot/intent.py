@@ -70,6 +70,7 @@ def build_pilot_intent(
             type="market",
             size_pct_equity=size_pct,
             risk_budget_pct=risk_budget_pct,
+            notional_usdt=notional,
         ),
         exit=ExitSpec(stop_loss_pct=stop, take_profit_pct=take),
         valid_until=valid_until or (datetime.now(timezone.utc) + timedelta(minutes=10)),
@@ -110,4 +111,3 @@ def validate_pilot_intent(intent: TradeIntent, config: PilotConfig) -> list[str]
             f"pilot intent type must be OPEN_LONG|OPEN_SHORT, got {intent.intent_type!r}"
         )
     return reasons
-

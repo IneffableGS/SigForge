@@ -51,6 +51,29 @@ def test_market_open_long_executes_with_protection():
     assert result.take_profit_price == Decimal("106.00")
 
 
+def test_fixed_notional_intent_uses_absolute_notional_not_live_equity():
+    """A fixed 5.6 USDT notional must survive live-equity drift at confirm."""
+    oms, ex = _oms()
+    intent = _intent(
+        entry=EntrySpec(
+            type="market",
+            size_pct_equity=Decimal("0.028"),
+            notional_usdt=Decimal("5.6"),
+        )
+    )
+    ctx = RiskContext(
+        equity_usdt=Decimal("119.97"), current_price=Decimal("93.88")
+    )
+    result = oms.execute_intent(intent, ctx)
+    assert result.success is True
+    expected = (Decimal("5.6") / Decimal("93.88")).quantize(Decimal("0.00001"))
+    submitted = result.amount
+    assert submitted == ex.amount_to_precision("BTC/USDT", expected)
+    # min-notional preserved at the execution price (would have been -4164
+    # under the legacy live-equity sizing: 119.97*0.028 = 3.36 < 5)
+    assert Decimal(str(submitted)) * Decimal("93.88") >= Decimal("5")
+
+
 def test_leverage_is_set_and_sized():
     oms, ex = _oms()
     # 0.02 * 3 = 6% notional <= 8% max_position_pct (leverage-aware cap)

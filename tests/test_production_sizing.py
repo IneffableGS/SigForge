@@ -8,6 +8,7 @@ from decimal import Decimal
 from sigforge.contracts.execution import RiskContext
 from sigforge.contracts.intent import EntrySpec, ExitSpec, IntentType, TradeIntent
 from sigforge.layer5_execution.portfolio.engine import PortfolioEngine
+from sigforge.layer5_execution.risk.sizing import compute_order_amount
 from sigforge.layer5_execution.risk.risk_budget_sizing import (
     RiskBudgetSizingInputs,
     risk_budget_position_size,
@@ -39,6 +40,41 @@ def _intent(*, risk_budget_pct: Decimal | None, stop_pct: Decimal | None = Decim
 
 def _context(equity: str = "1000") -> RiskContext:
     return RiskContext(equity_usdt=Decimal(equity), current_price=Decimal("100"))
+
+
+def test_compute_order_amount_honors_fixed_notional():
+    """Fixed notional must produce amount >= min-notional regardless of live
+    equity drift (the -4164 root cause: live equity 119.97 x 0.028 -> 3.36)."""
+    fixed = compute_order_amount(
+        Decimal("119.97"), Decimal("0.028"), Decimal("93.88"),
+        notional_usdt=Decimal("5.6"),
+    )
+    assert fixed == (Decimal("5.6") / Decimal("93.88")).quantize(Decimal("0.00001"))
+    assert fixed * Decimal("93.88") >= Decimal("5")
+    legacy = compute_order_amount(
+        Decimal("119.97"), Decimal("0.028"), Decimal("93.88")
+    )
+    assert legacy * Decimal("93.88") < Decimal("5")  # the bug reproduced
+
+
+def test_fixed_notional_sizing_uses_absolute_notional():
+    engine = PortfolioEngine()
+    intent = _intent(risk_budget_pct=None)
+    intent.entry = intent.entry.model_copy(
+        update={"size_pct_equity": Decimal("0.028"), "notional_usdt": Decimal("5.6")}
+    )
+    intent.leverage = 1
+    context = RiskContext(
+        equity_usdt=Decimal("119.97"), current_price=Decimal("93.88")
+    )
+    sizing = engine.size(intent, context, pre=None)
+    assert sizing.method == "fixed_notional_v1"
+    assert sizing.notional == Decimal("5.6")
+    assert sizing.authorized_quantity is not None
+    assert (
+        Decimal(sizing.authorized_quantity) * Decimal("93.88")
+        >= Decimal("5")
+    )
 
 
 def test_risk_budget_sizing_math() -> None:

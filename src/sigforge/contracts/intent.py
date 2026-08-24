@@ -29,6 +29,12 @@ class EntrySpec(BaseModel):
     type: Literal["limit", "market"]
     price: Decimal | None = None
     size_pct_equity: Decimal = Field(ge=Decimal("0.01"), le=Decimal("0.10"))
+    # Optional absolute notional (USDT) for fixed-notional intents (pilot
+    # manual/HITL small-capital path). When set, sizing and order amount use
+    # this fixed notional instead of live_equity * size_pct (which drifts when
+    # the account equity differs from the request-time equity). Additive; None
+    # keeps the legacy percentage-of-equity semantics unchanged.
+    notional_usdt: Decimal | None = Field(default=None, gt=Decimal("0"))
     # Risk-budget sizing contract: fraction of equity at risk at the stop.
     # When set, the layer5 sizer MUST use risk-budget sizing (not equity-pct).
     risk_budget_pct: Decimal | None = Field(default=None, gt=Decimal("0"), le=Decimal("1"))

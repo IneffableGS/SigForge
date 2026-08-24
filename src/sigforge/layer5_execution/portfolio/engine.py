@@ -42,6 +42,14 @@ class PortfolioEngine:
     ) -> PortfolioSizingResult:
         entry = intent.entry
         exit_ = intent.exit
+        if entry is not None and entry.notional_usdt is not None:
+            return self._size_fixed_notional(
+                intent,
+                context,
+                pre=pre,
+                execution_quote=execution_quote,
+                execution_quote_v0=execution_quote_v0,
+            )
         has_risk_budget = (
             entry is not None
             and entry.risk_budget_pct is not None
@@ -67,6 +75,43 @@ class PortfolioEngine:
         # FAIL-CLOSED: no silent equity-pct fallback when the risk-budget
         # contract is missing.
         return PortfolioSizingResult(method="rejected")
+
+    def _size_fixed_notional(
+        self,
+        intent: TradeIntent,
+        context: RiskContext,
+        *,
+        pre: RiskVerdict | None = None,
+        execution_quote: ExecutionQuote | None = None,
+        execution_quote_v0: bool = False,
+    ) -> PortfolioSizingResult:
+        """Fixed-notional sizing for pilot manual/HITL intents.
+
+        The absolute requested notional (``entry.notional_usdt``) is preserved
+        regardless of live account-equity drift; amount = notional / price.
+        This keeps the risk gate and the OMS order amount consistent and above
+        the venue min-notional.
+        """
+        entry = intent.entry
+        if entry is None or entry.notional_usdt is None:
+            return PortfolioSizingResult(method="rejected")
+        price = context.current_price
+        quote_id: str | None = None
+        if execution_quote_v0 and execution_quote is not None:
+            price = execution_quote.price
+            quote_id = execution_quote.quote_id
+        if price <= 0:
+            return PortfolioSizingResult(method="rejected")
+        notional = Decimal(entry.notional_usdt) * Decimal(intent.leverage or 1)
+        amount = (notional / price).quantize(Decimal("0.00001"))
+        return PortfolioSizingResult(
+            method="fixed_notional_v1",
+            target_size_pct=entry.size_pct_equity,
+            authorized_quantity=amount,
+            notional=notional,
+            leverage_cap=max(1, int(intent.leverage or 1)),
+            quote_id=quote_id,
+        )
 
     def size_risk_budget(
         self,

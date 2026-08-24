@@ -459,11 +459,16 @@ class PilotHarness:
         context = self._runtime.pipeline._context(intent)
         if intent.entry is None:
             raise PilotIntentError("pilot intent requires entry")
-        notional = (
-            Decimal(context.equity_usdt)
-            * Decimal(intent.entry.size_pct_equity)
-            * Decimal(intent.leverage)
-        )
+        if intent.entry.notional_usdt is not None:
+            notional = (
+                Decimal(intent.entry.notional_usdt) * Decimal(intent.leverage)
+            )
+        else:
+            notional = (
+                Decimal(context.equity_usdt)
+                * Decimal(intent.entry.size_pct_equity)
+                * Decimal(intent.leverage)
+            )
         if notional > Decimal(self._config.notional_cap_usdt):
             raise PilotIntentError(
                 f"notional {notional} exceeds pilot cap "

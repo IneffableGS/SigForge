@@ -41,6 +41,22 @@ def test_build_long_intent_human_source():
     assert intent.strategy_source == {"pilot": True, "phase": "p3_mainnet_50"}
 
 
+def test_fixed_notional_preserved_in_intent():
+    """The absolute requested notional must survive intent construction."""
+    cfg = _config()
+    intent = build_pilot_intent(
+        cfg,
+        symbol="SOL/USDT",
+        side="long",
+        equity_usdt=Decimal("200"),
+        notional_target_usdt=Decimal("5.6"),
+    )
+    assert intent.entry is not None
+    assert intent.entry.notional_usdt == Decimal("5.6")
+    # consistent with the equity-pct expression
+    assert intent.entry.size_pct_equity == Decimal("0.028")
+
+
 def test_build_short_intent():
     cfg = _config(side="short")
     intent = build_pilot_intent(

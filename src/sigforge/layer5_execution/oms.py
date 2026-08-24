@@ -545,7 +545,11 @@ class OrderManagementSystem:
             price = intent.entry.price
 
         amount = compute_order_amount(
-            context.equity_usdt, intent.entry.size_pct_equity, price, intent.leverage
+            context.equity_usdt,
+            intent.entry.size_pct_equity,
+            price,
+            intent.leverage,
+            notional_usdt=intent.entry.notional_usdt,
         )
         amount = self.exchange.amount_to_precision(intent.symbol, amount)
         price = self.exchange.price_to_precision(intent.symbol, price)
