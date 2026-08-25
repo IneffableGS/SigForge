@@ -45,11 +45,26 @@ def test_open_decision_maps_to_trade_intent_with_metadata() -> None:
     intent = strategy_decision_to_intent(_decision(), symbol="BTC/USDT")
     assert intent is not None
     assert intent.intent_type == IntentType.OPEN_LONG
+    assert intent.entry is not None
+    assert intent.entry.type == "market"
+    assert intent.entry.price is None
     assert intent.alpha_ref == "ev-1"
     assert intent.signal_ref == "cand-1"
     assert intent.strategy_source["candidate_id"] == "cand-1"
     assert intent.strategy_source["expected_net_edge_bps"] == "25"
     assert intent.leverage == 1
+
+
+def test_entry_never_uses_probability_as_price() -> None:
+    """Regression: probability must never leak into a limit price."""
+    from dataclasses import replace
+
+    decision = replace(_decision(), entry_price_basis=Decimal("0.7"))
+    intent = strategy_decision_to_intent(decision, symbol="SOL/USDT")
+    assert intent is not None
+    assert intent.entry is not None
+    assert intent.entry.type == "market"
+    assert intent.entry.price is None
 
 
 def test_reject_decision_maps_to_none() -> None:

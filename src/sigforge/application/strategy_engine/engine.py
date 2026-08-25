@@ -154,7 +154,6 @@ class StrategyEngine:
         return StrategyDecision(
             action=StrategyAction.OPEN_LONG if direction == "long" else StrategyAction.OPEN_SHORT,
             direction=direction,
-            entry_price_basis=context.research.probability,
             expected_gross_edge_bps=context.research.expected_gross_edge_bps,
             expected_cost_bps=context.research.expected_cost_bps,
             expected_net_edge_bps=context.research.expected_net_edge_bps,

@@ -39,10 +39,12 @@ def strategy_decision_to_intent(
         else IntentType.OPEN_SHORT
     )
     entry = EntrySpec(
-        type="limit",
-        price=decision.entry_price_basis,
-        # Informational only when risk_budget_pct is set: the layer5 sizer uses
-        # risk_budget_pct + stop, never this legacy equity-pct field.
+        type="market",
+        price=None,
+        # Alpha entries are next-bar-open MARKET orders: the venue fill price
+        # is resolved at execution time (confirm_price), never a model
+        # probability. risk_budget_pct is carried for provenance; the operative
+        # position fraction is size_pct_equity (= risk_budget_pct / stop_pct).
         size_pct_equity=max(Decimal("0.01"), min(decision.position_size, Decimal("0.10"))),
         risk_budget_pct=decision.risk_budget_pct,
     )
