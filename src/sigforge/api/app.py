@@ -14,6 +14,7 @@ from sigforge.application.backtest_service import BacktestService
 from sigforge.application.brief_service import BriefService
 from sigforge.application.factory import AnalyzeService, SigForgeApp, build_app
 from sigforge.application.trade_service import TradeService
+from sigforge.application.production_evidence import build_production_evidence_provider
 from sigforge.application.notebook_export import build_notebook_payload
 from sigforge.layer0_universe.service import UniverseService
 from sigforge.application.universe_helpers import symbol_registry_for, universe_service_for
@@ -877,6 +878,9 @@ def create_app(
                 auto_confirm=body.auto_confirm,
                 dry_run=body.dry_run,
                 horizon=body.horizon,
+                evidence_provider=build_production_evidence_provider(
+                    app.state.sf, horizon=body.horizon
+                ),
             )
         except Exception as exc:
             _market_data_http_error(exc)

@@ -68,6 +68,7 @@ async def _main() -> int:
 
     from sigforge.application.factory import build_demo_app
     from sigforge.application.trade_service import TradeService
+    from sigforge.application.production_evidence import build_production_evidence_provider
 
     app = build_demo_app(config_dir=args.config_dir, data_dir=args.data_dir)
     pipe = app.pipeline
@@ -96,6 +97,7 @@ async def _main() -> int:
         auto_confirm=args.confirm,
         dry_run=args.dry_run,
         profile=args.profile,
+        evidence_provider=build_production_evidence_provider(app, horizon=6),
     )
     if args.json:
         import json

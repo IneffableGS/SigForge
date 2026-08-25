@@ -145,6 +145,7 @@ async def run_demo_e2e(
 
     from sigforge.application.factory import build_paper_app
     from sigforge.application.trade_service import TradeService
+    from sigforge.application.production_evidence import build_production_evidence_provider
     from sigforge.layer7_evolution.alpha.trace import AlphaTraceResolver
     from sigforge.persistence.decision_ledger import DecisionLedger
 
@@ -160,6 +161,7 @@ async def run_demo_e2e(
         symbol,
         dry_run=True,
         profile=profile,
+        evidence_provider=build_production_evidence_provider(app, horizon=6),
     )
     intent = result.intent
     if intent is not None:

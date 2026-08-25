@@ -196,6 +196,10 @@ class AlphaSettings(BaseModel):
     soak_days_target: int = Field(default=14, ge=1, le=365)
     ops_gate: OpsGateSettings = Field(default_factory=OpsGateSettings)
     decision: AlphaDecisionSettings = Field(default_factory=AlphaDecisionSettings)
+    # P0-B: explicit, auditable symbol -> hypothesis_id binding consumed by the
+    # production evidence provider. Empty mapping = fail-closed (no evidence).
+    # Keys are venue symbols ("SOL/USDT"), values are hypothesis ids.
+    production_evidence_symbols: dict[str, str] = Field(default_factory=dict)
 
 
 class BanditRuntimeSettings(BaseModel):

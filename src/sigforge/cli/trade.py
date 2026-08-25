@@ -55,6 +55,7 @@ def console_safe_line(text: str) -> str:
 async def cmd_trade(args) -> int:
     from sigforge.application.factory import build_app
     from sigforge.application.trade_service import TradeService
+    from sigforge.application.production_evidence import build_production_evidence_provider
 
     from sigforge.layer5_execution.approval_policy import should_auto_confirm
 
@@ -96,6 +97,7 @@ async def cmd_trade(args) -> int:
             return 1
     service = TradeService(app)
     progress = _trade_progress(args)
+    evidence_provider = build_production_evidence_provider(app, horizon=6)
     settings = app.settings
 
     try:
@@ -105,6 +107,7 @@ async def cmd_trade(args) -> int:
             dry_run=args.dry_run,
             profile=getattr(args, "profile", None) or "live_credible",
             progress=progress,
+            evidence_provider=evidence_provider,
             # When we plan interactive HITL, prevent service from leaving only a message —
             # we still get pending; auto_confirm stays False unless --confirm / auto modes.
         )
