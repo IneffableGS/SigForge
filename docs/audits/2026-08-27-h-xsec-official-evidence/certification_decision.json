@@ -1,0 +1,71 @@
+{
+  "cell_id": "H-XSEC-4H-k24-h24",
+  "certified_candidate": false,
+  "decision_reason": "CASE C: replication PASS but robustness FAIL (short leg significantly negative; degraded/cost-stressed CI lows break the research gate; long-only momentum, not the pre-registered long/short hypothesis). CASE F: formal production evidence path rejects research evidence fail-closed. => NOT CERTIFIED.",
+  "decision_tree": [
+    {
+      "case": "A multiplicity",
+      "condition": "multiplicity recorded (tests=9, correction required)",
+      "result": "PASS"
+    },
+    {
+      "case": "B replication",
+      "condition": true,
+      "result": "PASS"
+    },
+    {
+      "case": "C robustness",
+      "condition": "robustness overall == PASS (actual: FAIL)",
+      "consequence": "NOT CERTIFIED -> STOP",
+      "result": "FAIL"
+    },
+    {
+      "case": "F evidence semantics",
+      "condition": "formal production evidence path accepts research evidence",
+      "consequence": "research evidence cannot be certified without changing evidence semantics",
+      "result": "FAIL-CLOSED"
+    }
+  ],
+  "evidence_chain_recheck": {
+    "all_pass": true,
+    "items": {
+      "10_measurement_source": true,
+      "11_no_synthetic": true,
+      "12_no_lookahead": true,
+      "13_no_oos_contamination": true,
+      "14_no_pilot_human_contamination": true,
+      "15_no_gate_modification": true,
+      "16_no_frozen_zone_modification": true,
+      "1_dataset_fingerprint": true,
+      "2_preregistration_frozen": true,
+      "3_multiplicity_recorded": true,
+      "4_replication_pass": true,
+      "5_oos_sample_count_ge_50": true,
+      "6_positive_net_edge": true,
+      "7_ci_lower_ge_22": true,
+      "8_cost_semantics": true,
+      "9_evidence_provenance": true
+    }
+  },
+  "execution_blocked": true,
+  "final_state": "NOT_CERTIFIED",
+  "formal_production_path_check": {
+    "formal_path_accepts_research_evidence": false,
+    "formal_path_requires": [
+      "measurement_source == 'measured'",
+      "normal-approximation CI (_edge_stats)",
+      "TCA=17.0bps",
+      "window_returns per-sample records",
+      "evidence age <= 30 days"
+    ],
+    "formal_path_result": "REJECTED: measurement_source != 'measured' (research evidence cannot enter the production path without changing evidence semantics, which is prohibited)"
+  },
+  "hypothesis_id": "H-XSEC-4H",
+  "ladder_level": "not_eligible",
+  "ladder_reasons": [
+    "MULTIPLICITY_CORRECTION_REQUIRED",
+    "ROBUSTNESS_FAIL"
+  ],
+  "real_trading_eligible": false,
+  "real_trading_eligible_note": "REAL_TRADING_ELIGIBLE remains FALSE; it is derived from the production gate and is never set by research."
+}
