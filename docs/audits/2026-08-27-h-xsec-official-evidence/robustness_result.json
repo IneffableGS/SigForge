@@ -1,0 +1,317 @@
+{
+  "cell_id": "H-XSEC-4H-k24-h24",
+  "checks": {
+    "btc_exposure": {
+      "beta_portfolio_on_btc": -0.18233610121430247,
+      "btc_legs_long": 0,
+      "btc_legs_short": 1,
+      "corr_long_only_btc": 0.16990592451181338,
+      "corr_portfolio_btc": -0.16592464411690272,
+      "corr_portfolio_equal_weight_bench": 0.21410693614448587,
+      "intercept_portfolio_on_btc_bps": 278.1022188686732,
+      "reason": "|corr(portfolio, BTC)| >= 0.7 => edge substantially beta-driven",
+      "rebalance_positive_share": 0.5909090909090909,
+      "verdict": "PASS"
+    },
+    "cost_sensitivity": {
+      "base_1x": {
+        "ci_high_bps": 374.03885875528744,
+        "ci_low_bps": 23.40922111769252,
+        "cost_bps": 18.1,
+        "net_edge_bps": 223.75589239008994
+      },
+      "reason": "1.5x stress CI low >= 22 => PASS; net>0 => WEAK; else FAIL",
+      "stressed_1_5x": {
+        "ci_high_bps": 364.9888587552875,
+        "ci_low_bps": 14.35922111769257,
+        "cost_bps": 27.150000000000002,
+        "net_edge_bps": 214.70589239008996
+      },
+      "stressed_2x": {
+        "ci_high_bps": 355.9388587552875,
+        "ci_low_bps": 5.309221117692534,
+        "cost_bps": 36.2,
+        "net_edge_bps": 205.65589239008995
+      },
+      "verdict": "WEAK"
+    },
+    "degraded": {
+      "degraded_oos": {
+        "ci_high_bps": 360.6987691215954,
+        "ci_low_bps": -91.3805832370237,
+        "net_edge_bps": 138.28474523513762,
+        "sample_count": 66
+      },
+      "note": "degraded OOS is robustness evidence, NOT the primary certification result",
+      "reason": "degraded net>0 and CI low>0 => PASS; net>0 => WEAK; else FAIL",
+      "verdict": "WEAK"
+    },
+    "economic_interpretation": {
+      "conclusion": "The pre-registered long/short cross-sectional relative-strength hypothesis is NOT supported on the short side; the observed OOS edge is dominated by the long leg (long-only momentum, k=24). The hypothesis is NOT renamed; as specified it fails.",
+      "long_net_bps": 638.7405666257246,
+      "note": "BTC exposure is reported separately; high beta does not modify the hypothesis",
+      "short_net_bps": -191.22878184554475,
+      "verdict": "FAIL"
+    },
+    "long_short": {
+      "long": {
+        "ci_high_bps": 864.3732285810157,
+        "ci_low_bps": 268.61617115051763,
+        "gross_edge_bps": 691.2448575348154,
+        "long_count": 66,
+        "long_net_bps": 638.7405666257246,
+        "max_drawdown_bps": 4281.376243470511,
+        "mean_mae_bps": 799.5556671920367,
+        "net_edge_bps": 638.7405666257246,
+        "per_trade_sharpe": 0.422801924228571,
+        "profit_factor": 3.271401910079323,
+        "regime_split": {
+          "high_volatility": 259.5982616226716,
+          "ranging": 3431.491838650276,
+          "trending": 657.0366653704651
+        },
+        "sample_count": 66,
+        "short_count": 0,
+        "short_net_bps": null,
+        "tail_loss_bps": -1279.336711136755,
+        "win_rate": 0.6515151515151515
+      },
+      "reason": "short leg net edge <= 0: cross-sectional short side unsupported",
+      "short": {
+        "ci_high_bps": -33.56207023377469,
+        "ci_low_bps": -342.21008076073537,
+        "gross_edge_bps": -206.38560002736298,
+        "long_count": 0,
+        "long_net_bps": null,
+        "max_drawdown_bps": 13263.050931857948,
+        "mean_mae_bps": 879.428529128525,
+        "net_edge_bps": -191.22878184554475,
+        "per_trade_sharpe": -0.21670826781838093,
+        "profit_factor": 0.5713742511211598,
+        "regime_split": {
+          "high_volatility": -561.0956822896322,
+          "ranging": -89.4462896972878,
+          "trending": -190.82762734433987
+        },
+        "sample_count": 66,
+        "short_count": 66,
+        "short_net_bps": -191.22878184554475,
+        "tail_loss_bps": -1612.4455351658462,
+        "win_rate": 0.36363636363636365
+      },
+      "verdict": "FAIL"
+    },
+    "symbol_concentration": {
+      "after_dropping_largest": {
+        "ci_low_bps": -22.23928923353778,
+        "net_edge_bps": 163.83724295714427,
+        "sample_count": 119
+      },
+      "contributions": {
+        "ADA/USDT": {
+          "legs": 6,
+          "mean_net_bps": -282.5374328549394,
+          "total_net_bps": -1695.2245971296365
+        },
+        "APT/USDT": {
+          "legs": 8,
+          "mean_net_bps": 8.934200153169172,
+          "total_net_bps": 71.47360122535338
+        },
+        "ARB/USDT": {
+          "legs": 9,
+          "mean_net_bps": 128.69410390449923,
+          "total_net_bps": 1158.2469351404932
+        },
+        "ATOM/USDT": {
+          "legs": 2,
+          "mean_net_bps": 50.11992660953774,
+          "total_net_bps": 100.23985321907548
+        },
+        "AVAX/USDT": {
+          "legs": 13,
+          "mean_net_bps": 661.6763346026335,
+          "total_net_bps": 8601.792349834235
+        },
+        "BCH/USDT": {
+          "legs": 9,
+          "mean_net_bps": -180.5006806198288,
+          "total_net_bps": -1624.5061255784594
+        },
+        "BNB/USDT": {
+          "legs": 5,
+          "mean_net_bps": 192.78906753428583,
+          "total_net_bps": 963.9453376714291
+        },
+        "BTC/USDT": {
+          "legs": 1,
+          "mean_net_bps": 190.23082710208894,
+          "total_net_bps": 190.23082710208894
+        },
+        "DOGE/USDT": {
+          "legs": 9,
+          "mean_net_bps": 806.7160190120659,
+          "total_net_bps": 7260.444171108593
+        },
+        "DOT/USDT": {
+          "legs": 2,
+          "mean_net_bps": -1392.6859252200577,
+          "total_net_bps": -2785.3718504401154
+        },
+        "ETH/USDT": {
+          "legs": 6,
+          "mean_net_bps": -129.39076359244063,
+          "total_net_bps": -776.3445815546438
+        },
+        "LINK/USDT": {
+          "legs": 6,
+          "mean_net_bps": -37.08445932505004,
+          "total_net_bps": -222.50675595030026
+        },
+        "LTC/USDT": {
+          "legs": 5,
+          "mean_net_bps": -222.44454615340015,
+          "total_net_bps": -1112.2227307670007
+        },
+        "NEAR/USDT": {
+          "legs": 13,
+          "mean_net_bps": 772.241991045516,
+          "total_net_bps": 10039.145883591707
+        },
+        "OP/USDT": {
+          "legs": 10,
+          "mean_net_bps": 483.12111797235804,
+          "total_net_bps": 4831.21117972358
+        },
+        "SOL/USDT": {
+          "legs": 8,
+          "mean_net_bps": 756.3776272063177,
+          "total_net_bps": 6051.021017650542
+        },
+        "SUI/USDT": {
+          "legs": 10,
+          "mean_net_bps": 101.08057583099256,
+          "total_net_bps": 1010.8057583099255
+        },
+        "UNI/USDT": {
+          "legs": 8,
+          "mean_net_bps": -330.3883131336589,
+          "total_net_bps": -2643.1065050692714
+        },
+        "XRP/USDT": {
+          "legs": 2,
+          "mean_net_bps": 58.25201370213664,
+          "total_net_bps": 116.50402740427327
+        }
+      },
+      "largest_contributor": "NEAR/USDT",
+      "reason": "dropping NEAR/USDT keeps net positive but CI low <= 0",
+      "top_contributors": [
+        {
+          "legs": 13,
+          "mean_net_bps": 772.241991045516,
+          "symbol": "NEAR/USDT",
+          "total_net_bps": 10039.145883591707
+        },
+        {
+          "legs": 13,
+          "mean_net_bps": 661.6763346026335,
+          "symbol": "AVAX/USDT",
+          "total_net_bps": 8601.792349834235
+        },
+        {
+          "legs": 9,
+          "mean_net_bps": 806.7160190120659,
+          "symbol": "DOGE/USDT",
+          "total_net_bps": 7260.444171108593
+        },
+        {
+          "legs": 8,
+          "mean_net_bps": 756.3776272063177,
+          "symbol": "SOL/USDT",
+          "total_net_bps": 6051.021017650542
+        },
+        {
+          "legs": 10,
+          "mean_net_bps": 483.12111797235804,
+          "symbol": "OP/USDT",
+          "total_net_bps": 4831.21117972358
+        }
+      ],
+      "verdict": "WEAK"
+    },
+    "time_concentration": {
+      "monthly_net_means_bps": {
+        "2023-12": 315.8032642250069,
+        "2024-02": 49.326209869587444,
+        "2024-03": 292.9885785278302
+      },
+      "reason": "top-25% rebalances share of positive net: PASS<=0.6 WEAK<=0.8 FAIL>0.8",
+      "rebalance_count": 22,
+      "top_quarter_share_of_positive_net": 0.7347037431349038,
+      "verdict": "WEAK"
+    },
+    "uncertainty": {
+      "ci_high_bps": 374.03885875528744,
+      "ci_low_bps": 23.40922111769252,
+      "ci_width_bps": 350.6296376375949,
+      "mean_net_bps": 223.75589239008994,
+      "median_net_bps": 39.94176648359388,
+      "note": "per_trade_sharpe is mean/std per leg, NOT annualized Sharpe",
+      "p5_net_bps": -1440.2986434925804,
+      "p95_net_bps": 2503.648432197856,
+      "per_trade_sharpe": 0.1714765464053776,
+      "reason": "SNR>=0.2 and CI width<=4x|mean| => PASS; SNR>=0.1 and width<=6x => WEAK; else FAIL",
+      "sample_count": 132,
+      "std_net_bps": 1304.8775303715402,
+      "verdict": "WEAK",
+      "win_rate": 0.5075757575757576
+    }
+  },
+  "hypothesis_id": "H-XSEC-4H",
+  "predefined_checks": [
+    "long_short",
+    "btc_exposure",
+    "symbol_concentration",
+    "time_concentration",
+    "cost_sensitivity",
+    "degraded",
+    "uncertainty",
+    "economic_interpretation"
+  ],
+  "primary_oos": {
+    "ci_low_bps": 23.40922111769252,
+    "net_edge_bps": 223.75589239008994,
+    "sample_count": 132
+  },
+  "provenance": {
+    "git_head": "7b274bd268bb4eecf405adaa3fa47640c3ead558",
+    "reused_independent_replication_path": "scripts/h_xsec_4h_replication.py",
+    "script": "scripts/h_xsec_4h_robustness.py"
+  },
+  "verdict": {
+    "fail_checks": [
+      "long_short",
+      "economic_interpretation"
+    ],
+    "note": "Research-level robustness verdict; it is NOT a production Gate and does not replace the certification Gate.",
+    "overall": "FAIL",
+    "per_check": {
+      "btc_exposure": "PASS",
+      "cost_sensitivity": "WEAK",
+      "degraded": "WEAK",
+      "economic_interpretation": "FAIL",
+      "long_short": "FAIL",
+      "symbol_concentration": "WEAK",
+      "time_concentration": "WEAK",
+      "uncertainty": "WEAK"
+    },
+    "weak_checks": [
+      "symbol_concentration",
+      "time_concentration",
+      "cost_sensitivity",
+      "degraded",
+      "uncertainty"
+    ]
+  }
+}
