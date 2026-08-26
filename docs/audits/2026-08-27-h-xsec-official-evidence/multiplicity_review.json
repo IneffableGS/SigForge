@@ -1,0 +1,29 @@
+{
+  "all_cells_pre_registered_before_oos": true,
+  "evidence_level": "replication_eligibility",
+  "evidence_level_reasons": [
+    "MECHANICAL_GATE_PASS",
+    "MULTIPLICITY_RECORDED_TESTS=9",
+    "MULTIPLICITY_CORRECTION_REQUIRED",
+    "REPLICATION_PENDING"
+  ],
+  "hypothesis_id": "H-XSEC-4H",
+  "multiplicity": {
+    "correction_required": true,
+    "note": "family-level statistical evidence is not established until multiplicity correction / adjusted evidence exists; a single mechanically eligible cell is NOT an alpha discovery",
+    "primary_hypothesis_id": "H-XSEC-4H",
+    "tests_conducted": 9
+  },
+  "no_extra_unrecorded_attempts": true,
+  "no_hidden_failures": true,
+  "no_parameter_selection": true,
+  "no_repeated_oos": true,
+  "pre_registered_cells": 9,
+  "raw_cell_eligible_count": 1,
+  "raw_cell_eligible_ids": [
+    "H-XSEC-4H-k24-h24"
+  ],
+  "reported_cells": 9,
+  "selection_by_gate_only": true,
+  "statement": "No single cell of the 9-cell family may be described as Alpha. The mechanically eligible cell is only replication-eligible."
+}
