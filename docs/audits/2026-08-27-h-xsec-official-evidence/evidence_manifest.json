@@ -1,0 +1,29 @@
+{
+  "created_at": "2026-08-27T00:00:00+08:00",
+  "evidence_root": "docs\\audits\\2026-08-27-h-xsec-official-evidence",
+  "fingerprints": {
+    "dataset": "1a2d41e47d4a3a3233aa0b282093cd5d89f3ebf3605219c1d29e3d811cfb1822",
+    "l1_snapshot": "2228d3245a469e293b5859d715121e76930bff54c2be70925e58c1d062827d60",
+    "probe_manifest": "cda1e9110c9eba80b5e23e2f"
+  },
+  "formal_certification_path": {
+    "certify_candidate": "src/sigforge/layer7_evolution/alpha/strategy_candidate.py:90",
+    "ci_method": "normal approximation (edge +- 1.96*se) via evidence_pipeline._edge_stats",
+    "evidence_validation": "src/sigforge/layer7_evolution/alpha/evidence_validation.py:47",
+    "min_edge_bps": 22.0,
+    "requires_measurement_source": "measured",
+    "research_protocol_note": "Round-1/research gate uses time-block bootstrap CI and 18.1bps + real funding; production gate uses normal CI and 17bps TCA. Semantics must not be mixed.",
+    "tca_bps": 17.0
+  },
+  "git": {
+    "head": "e9887129e7a3c1f424d56f1849ed7e9d838d1925",
+    "origin_master": "cffe88935e48ab49047104a6a063a9b0d46c9ce2"
+  },
+  "round1": {
+    "committed_results_copy": "docs/audits/2026-08-27-h-xsec-official-evidence/discovery_results.json",
+    "discovery_script": "scripts/h_xsec_4h_discovery.py",
+    "discovery_tests": "tests/test_h_xsec_4h_discovery.py",
+    "pre_registration": "docs/research/2026-08-27-h-xsec-4h-preregistration.md",
+    "results_json": "data/r3_window/h_xsec_4h_results.json (gitignored; committed copy below)"
+  }
+}
