@@ -318,6 +318,8 @@ def _aggregate(
     max_dd = float(np.max(drawdown))
 
     std = float(np.std(net))
+    # Per-trade Sharpe-LIKE SNR: mean net bps / per-trade std. This is NOT an
+    # annualized Sharpe ratio; it measures single-trade signal-to-noise.
     per_trade_sharpe = net_edge / std if std > 0 else float("nan")
     tail_loss = float(np.percentile(net, 5))
 
