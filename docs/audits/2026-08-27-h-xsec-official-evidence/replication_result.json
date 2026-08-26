@@ -1,0 +1,229 @@
+{
+  "cell_id": "H-XSEC-4H-k24-h24",
+  "delta_and_tolerance": {
+    "in_sample.net_edge_bps": {
+      "delta": 0.0,
+      "first": -3.3687393550637506,
+      "ok": true,
+      "replicated": -3.3687393550637506,
+      "tolerance": 1e-06
+    },
+    "in_sample.sample_count": {
+      "delta": 0.0,
+      "first": 210,
+      "ok": true,
+      "replicated": 210,
+      "tolerance": 0
+    },
+    "oos.ci_high_bps": {
+      "delta": 0.0,
+      "first": 374.03885875528744,
+      "ok": true,
+      "replicated": 374.03885875528744,
+      "tolerance": 1e-06
+    },
+    "oos.ci_low_bps": {
+      "delta": 0.0,
+      "first": 23.40922111769252,
+      "ok": true,
+      "replicated": 23.40922111769252,
+      "tolerance": 1e-06
+    },
+    "oos.gross_edge_bps": {
+      "delta": 0.0,
+      "first": 242.4296287537263,
+      "ok": true,
+      "replicated": 242.4296287537263,
+      "tolerance": 1e-06
+    },
+    "oos.long_count": {
+      "delta": 0.0,
+      "first": 66,
+      "ok": true,
+      "replicated": 66,
+      "tolerance": 0
+    },
+    "oos.long_net_bps": {
+      "delta": 0.0,
+      "first": 638.7405666257246,
+      "ok": true,
+      "replicated": 638.7405666257246,
+      "tolerance": 1e-06
+    },
+    "oos.net_edge_bps": {
+      "delta": 0.0,
+      "first": 223.75589239008994,
+      "ok": true,
+      "replicated": 223.75589239008994,
+      "tolerance": 1e-06
+    },
+    "oos.per_trade_sharpe": {
+      "delta": 0.0,
+      "first": 0.1714765464053776,
+      "ok": true,
+      "replicated": 0.1714765464053776,
+      "tolerance": 1e-06
+    },
+    "oos.sample_count": {
+      "delta": 0.0,
+      "first": 132,
+      "ok": true,
+      "replicated": 132,
+      "tolerance": 0
+    },
+    "oos.short_count": {
+      "delta": 0.0,
+      "first": 66,
+      "ok": true,
+      "replicated": 66,
+      "tolerance": 0
+    },
+    "oos.short_net_bps": {
+      "delta": 0.0,
+      "first": -191.22878184554475,
+      "ok": true,
+      "replicated": -191.22878184554475,
+      "tolerance": 1e-06
+    },
+    "oos.total_cost_bps": {
+      "delta": 0.0,
+      "first": 18.67373636363635,
+      "ok": true,
+      "replicated": 18.67373636363635,
+      "tolerance": 1e-06
+    },
+    "oos.win_rate": {
+      "delta": 0.0,
+      "first": 0.5075757575757576,
+      "ok": true,
+      "replicated": 0.5075757575757576,
+      "tolerance": 1e-09
+    }
+  },
+  "direct_gross_cross_check_oos_bps": 242.4296287537263,
+  "fingerprints": {
+    "dataset": "1a2d41e47d4a3a3233aa0b282093cd5d89f3ebf3605219c1d29e3d811cfb1822",
+    "frozen": "1a2d41e47d4a3a3233aa0b282093cd5d89f3ebf3605219c1d29e3d811cfb1822",
+    "l1_snapshot": "2228d3245a469e293b5859d715121e76930bff54c2be70925e58c1d062827d60",
+    "probe_manifest": "cda1e9110c9eba80b5e23e2f"
+  },
+  "first_result": {
+    "in_sample": {
+      "base_cost_bps": 18.1,
+      "ci_high_bps": 54.66710995853128,
+      "ci_low_bps": -94.4114337766359,
+      "gross_edge_bps": 15.21478635922197,
+      "long_count": 105,
+      "long_net_bps": 163.813036180477,
+      "max_drawdown_bps": 16132.53613251761,
+      "mean_funding_bps": 0.4835257142857188,
+      "mean_mae_bps": 703.1695585023115,
+      "net_edge_bps": -3.3687393550637506,
+      "per_trade_sharpe": -0.0027170157000425505,
+      "profit_factor": 0.9902043759323362,
+      "regime_split": {
+        "high_volatility": 508.38930865849034,
+        "ranging": -28.510457378431557,
+        "trending": -55.992851933577455
+      },
+      "sample_count": 210,
+      "short_count": 105,
+      "short_net_bps": -170.55051489060452,
+      "tail_loss_bps": -1047.854612350408,
+      "total_cost_bps": 18.58352571428572,
+      "win_rate": 0.4857142857142857
+    },
+    "oos": {
+      "base_cost_bps": 18.1,
+      "ci_high_bps": 374.03885875528744,
+      "ci_low_bps": 23.40922111769252,
+      "gross_edge_bps": 242.4296287537263,
+      "long_count": 66,
+      "long_net_bps": 638.7405666257246,
+      "max_drawdown_bps": 5566.473595587095,
+      "mean_funding_bps": 0.5737363636363497,
+      "mean_mae_bps": 839.4920981602808,
+      "net_edge_bps": 223.75589239008994,
+      "per_trade_sharpe": 0.1714765464053776,
+      "profit_factor": 1.615260132400328,
+      "regime_split": {
+        "high_volatility": 73.07691073351172,
+        "ranging": 262.64752313746857,
+        "trending": 251.94594774005827
+      },
+      "sample_count": 132,
+      "short_count": 66,
+      "short_net_bps": -191.22878184554475,
+      "tail_loss_bps": -1440.2986434925804,
+      "total_cost_bps": 18.67373636363635,
+      "win_rate": 0.5075757575757576
+    }
+  },
+  "hypothesis_id": "H-XSEC-4H",
+  "provenance": {
+    "git_head": "e04be849e077c598a3c2c069d7fd6be8bd9cd698",
+    "independent_of": "scripts/h_xsec_4h_discovery.py",
+    "reused_canonical": [
+      "evaluate_signal_array",
+      "_window_bounds",
+      "_pool_metrics",
+      "time_block_bootstrap_mean_ci",
+      "base_round_trip_cost_bps",
+      "funding_bps_per_bar"
+    ],
+    "script": "scripts/h_xsec_4h_replication.py"
+  },
+  "replicated_result": {
+    "in_sample": {
+      "ci_high_bps": 54.66710995853128,
+      "ci_low_bps": -94.4114337766359,
+      "gross_edge_bps": 15.21478635922197,
+      "long_count": 105,
+      "long_net_bps": 163.813036180477,
+      "max_drawdown_bps": 16132.53613251761,
+      "mean_funding_bps": 0.4835257142857188,
+      "mean_mae_bps": 703.1695585023115,
+      "net_edge_bps": -3.3687393550637506,
+      "per_trade_sharpe": -0.0027170157000425505,
+      "profit_factor": 0.9902043759323362,
+      "regime_split": {
+        "high_volatility": 508.38930865849034,
+        "ranging": -28.510457378431557,
+        "trending": -55.992851933577455
+      },
+      "sample_count": 210,
+      "short_count": 105,
+      "short_net_bps": -170.55051489060452,
+      "tail_loss_bps": -1047.854612350408,
+      "total_cost_bps": 18.58352571428572,
+      "win_rate": 0.4857142857142857
+    },
+    "oos": {
+      "ci_high_bps": 374.03885875528744,
+      "ci_low_bps": 23.40922111769252,
+      "gross_edge_bps": 242.4296287537263,
+      "long_count": 66,
+      "long_net_bps": 638.7405666257246,
+      "max_drawdown_bps": 5566.473595587095,
+      "mean_funding_bps": 0.5737363636363497,
+      "mean_mae_bps": 839.4920981602808,
+      "net_edge_bps": 223.75589239008994,
+      "per_trade_sharpe": 0.1714765464053776,
+      "profit_factor": 1.615260132400328,
+      "regime_split": {
+        "high_volatility": 73.07691073351172,
+        "ranging": 262.64752313746857,
+        "trending": 251.94594774005827
+      },
+      "sample_count": 132,
+      "short_count": 66,
+      "short_net_bps": -191.22878184554475,
+      "tail_loss_bps": -1440.2986434925804,
+      "total_cost_bps": 18.67373636363635,
+      "win_rate": 0.5075757575757576
+    }
+  },
+  "reproducibility_failures": [],
+  "reproducibility_verdict": "PASS",
+  "tolerance_explanation": "deterministic canonical pipeline; edges/CI/total cost expected to match within 1e-06 bps; counts expected exact"
+}
