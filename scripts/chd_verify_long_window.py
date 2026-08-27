@@ -283,11 +283,16 @@ def main() -> int:
             .get("funding_object_content_validation", {})
             .get(exchange, {})
         )
+        proof_subdir = (
+            "api_content_proofs"
+            if source.get("fallback_to_nokey_api")
+            else "s3_content_proofs"
+        )
         expected_content = {
             "required_count": EXPECTED_FUNDING,
             "validated_count": EXPECTED_FUNDING,
             "missing_count": 0,
-            "proof_file": f"raw/funding/object_proofs/{exchange}.json",
+            "proof_file": f"raw/funding/{proof_subdir}/{exchange}.json",
         }
         if content_meta != expected_content:
             problems.append(f"{exchange}: funding content validation metadata mismatch")

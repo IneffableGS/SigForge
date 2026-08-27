@@ -128,34 +128,39 @@ def validate_api_funding(
     exchange: str,
     boundaries: list[tuple[dt.date, int, int]],
     evidence_path: Path,
+    max_workers: int,
 ) -> tuple[list[tuple[int, float]], list[str], dict]:
     started = time.time()
+
+    def prove_one(boundary: tuple[dt.date, int, int]):
+        _day, _hour, boundary_ms = boundary
+        return source.fetch_funding_boundary_proof_api(
+            symbol=exchange,
+            boundary_ms=boundary_ms,
+            exchange="binance_futures",
+        )
+
+    with ThreadPoolExecutor(max_workers=max_workers) as pool:
+        proofs = list(pool.map(prove_one, boundaries))
     rows: list[tuple[int, float]] = []
     keys: list[str] = []
     records: list[dict] = []
-    for day, hour, boundary_ms in boundaries:
-        key, ts_ms, rate = source.fetch_funding_boundary(
-            exchange, boundary_ms=boundary_ms, exchange="binance_futures"
-        )
-        if ts_ms != boundary_ms:
-            raise SystemExit(f"{exchange}: funding timestamp drift at {key}")
-        rows.append((ts_ms, rate))
-        keys.append(key)
-        records.append(
-            {
-                "object_key": key,
-                "boundary_ms": boundary_ms,
-                "boundary_utc": _iso(boundary_ms),
-                "funding_rate": rate,
-                "content_proof": "full_object_api_download_and_extraction",
-            }
-        )
+    for boundary, proof in zip(boundaries, proofs):
+        _day, _hour, boundary_ms = boundary
+        if proof.boundary_ms != boundary_ms:
+            raise SystemExit(f"{exchange}: funding timestamp drift at {proof.object_key}")
+        rows.append((proof.funding_time_ms, proof.funding_rate))
+        keys.append(proof.object_key)
+        records.append(proof.evidence())
+        if records[-1]["listed_size_bytes"] != 0:
+            raise SystemExit(f"{exchange}: API transport cannot make listing claims")
     evidence = {
         "symbol": exchange,
         "required_count": len(boundaries),
-        "listed_count": len(boundaries),
+        "listed_count": 0,
         "downloaded_validated_count": len(records),
         "missing_count": 0,
+        "content_proof": "full_object_sdk_api_download_hash_parse_extract",
         "elapsed_seconds": round(time.time() - started, 3),
         "rows": records,
     }
@@ -252,7 +257,7 @@ def main() -> int:
     funding_keys = {}
     funding_errors = 0
     if funding_proofs is not None:
-        funding_dir = raw_funding / "object_proofs"
+        funding_dir = raw_funding / "s3_content_proofs"
         funding_dir.mkdir(parents=True, exist_ok=True)
         for symbol in SYMBOLS_19:
             exchange = f"{symbol}USDT"
@@ -275,7 +280,8 @@ def main() -> int:
                     source,
                     exchange,
                     boundaries,
-                    raw_funding / "object_proofs" / f"{exchange}.json",
+                    raw_funding / "api_content_proofs" / f"{exchange}.json",
+                    args.max_workers,
                 )
             except Exception:
                 funding_errors += 1
@@ -304,7 +310,7 @@ def main() -> int:
             "required_count": len(boundaries),
             "validated_count": len(funding_keys[exchange]),
             "missing_count": 0,
-            "proof_file": f"raw/funding/object_proofs/{exchange}.json",
+            "proof_file": f"raw/funding/s3_content_proofs/{exchange}.json",
         }
         for exchange in [f"{s}USDT" for s in SYMBOLS_19]
     }
@@ -354,6 +360,8 @@ def main() -> int:
         "window": {"start": START_DT.isoformat(), "end": END_DT.isoformat(), "bars": len(grid)},
         "required_funding_boundaries_per_symbol": len(boundaries),
         "required_funding_objects": len(boundaries) * len(SYMBOLS_19),
+        "listed_required_object_count": 0 if funding_proofs is None else len(funding_proofs),
+        "object_existence_proof": "trusted_s3_prefix_listing" if funding_proofs is not None else "successful_full_exact_object_read",
         "validated_funding_objects": len(funding_keys) * len(boundaries),
         "funding_errors": funding_errors,
         "transport_status": transport_status,
