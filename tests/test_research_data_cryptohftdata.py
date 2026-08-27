@@ -13,6 +13,7 @@ from sigforge.research_data.cryptohftdata import (  # noqa: E402
     DEFAULT_API_BASE,
     PINNED_SDK_VERSION,
     CryptoHFTDataSource,
+    FundingObjectProof,
     MissingDataError,
     SdkCompatibilityError,
 )
@@ -128,6 +129,33 @@ def test_fetch_funding_boundary_returns_exact_object_key(
         0.000123,
     )
     assert seen == [result[0]]
+
+
+def test_s3_funding_proof_requires_key() -> None:
+    source = CryptoHFTDataSource()
+    with pytest.raises(CryptoHFTDataError, match="requires an API key"):
+        source.prove_funding_objects_s3(
+            boundaries=[],
+            symbols=("BTC",),
+        )
+
+
+def test_funding_object_proof_evidence_has_no_secret_surface() -> None:
+    proof = FundingObjectProof(
+        object_key="binance_futures/2026-08-20/00/BTCUSDT_mark_price.parquet",
+        boundary_ms=1_775_923_200_000,
+        symbol="BTCUSDT",
+        listed_size_bytes=123,
+        downloaded_size_bytes=123,
+        sha256="a" * 64,
+        source_rows=10,
+        funding_time_ms=1_775_923_200_000,
+        funding_rate=0.0001,
+    )
+    evidence = proof.evidence()
+    assert evidence["object_key"].endswith("BTCUSDT_mark_price.parquet")
+    assert evidence["sha256"] == "a" * 64
+    assert set(evidence).isdisjoint({"api_key", "credentials", "secret", "token"})
 
 
 def test_fetch_funding_rows_wrong_interval_fails(monkeypatch: pytest.MonkeyPatch) -> None:

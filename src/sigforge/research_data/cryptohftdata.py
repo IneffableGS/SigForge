@@ -13,8 +13,11 @@ Design constraints (see docs/superpowers/specs/2026-08-27-cryptohftdata-adapter-
 from __future__ import annotations
 
 import datetime as _dt
+import hashlib
 import math
+import tempfile
 from dataclasses import dataclass
+from concurrent.futures import ThreadPoolExecutor
 from typing import Any, Optional, Sequence
 
 import pandas as pd
@@ -48,6 +51,34 @@ class CandleCoverage:
     last_open_time_ms: Optional[int]
     gap_count: int
     interval: str = CANDLE_INTERVAL
+
+
+@dataclass(frozen=True)
+class FundingObjectProof:
+    """Evidence from one complete mark-price object (never a secret)."""
+
+    object_key: str
+    boundary_ms: int
+    symbol: str
+    listed_size_bytes: int
+    downloaded_size_bytes: int
+    sha256: str
+    source_rows: int
+    funding_time_ms: int
+    funding_rate: float
+
+    def evidence(self) -> dict[str, Any]:
+        return {
+            "object_key": self.object_key,
+            "boundary_ms": self.boundary_ms,
+            "symbol": self.symbol,
+            "listed_size_bytes": self.listed_size_bytes,
+            "downloaded_size_bytes": self.downloaded_size_bytes,
+            "sha256": self.sha256,
+            "source_rows": self.source_rows,
+            "funding_time_ms": self.funding_time_ms,
+            "funding_rate": self.funding_rate,
+        }
 
 
 def _require_sdk_version(chd: Any) -> None:
@@ -257,6 +288,138 @@ class CryptoHFTDataSource:
         ts_ms, rate = extract_funding_rows(frame, boundary_ms)
         _validate_funding_rows([(ts_ms, rate)], symbol)
         return key, ts_ms, rate
+
+    def prove_funding_objects_s3(
+        self,
+        *,
+        boundaries: Sequence[tuple[_dt.date, int, int]],
+        symbols: Sequence[str],
+        exchange: str = "binance_futures",
+        data_type: str = FUNDING_DATA_TYPE,
+        max_workers: int = 8,
+    ) -> list[FundingObjectProof]:
+        """List, fully download, hash, parse, and extract every required object."""
+        if not self.has_api_key:
+            raise CryptoHFTDataError("S3 funding proof requires an API key")
+        if max_workers <= 0:
+            raise CryptoHFTDataError("max_workers must be positive")
+
+        from cryptohftdata.bulk import BulkObject, S3CredentialProvider, download_object
+
+        provider = S3CredentialProvider(
+            self._client._request_s3_credentials, max_workers=max_workers  # noqa: SLF001
+        )
+        provider.client()
+
+        wanted: dict[str, int] = {}
+        for day, hour, boundary_ms in boundaries:
+            dt = _dt.datetime(day.year, day.month, day.day, hour, tzinfo=_UTC)
+            if int(dt.timestamp() * 1000) != boundary_ms:
+                raise CryptoHFTDataError(f"boundary/date mismatch at {day} {hour}")
+            if dt.hour not in FUNDING_HOURS_DEFAULT or (dt.minute, dt.second) != (0, 0):
+                raise CryptoHFTDataError(f"non-boundary funding timestamp: {dt.isoformat()}")
+            for symbol in symbols:
+                key = self.funding_object_key(
+                    symbol, day, hour, exchange=exchange, data_type=data_type
+                )
+                if key in wanted:
+                    raise CryptoHFTDataError(f"duplicate required funding object: {key}")
+                wanted[key] = boundary_ms
+
+        # Exact boundary prefix listing gives existence plus authoritative size
+        # without listing all 24 hours or downloading full mark_price mirrors.
+        listed: dict[str, int] = {}
+        seen_prefixes: set[str] = set()
+        for boundary_key in wanted:
+            prefix = boundary_key.rsplit("/", 1)[0] + "/"
+            if prefix in seen_prefixes:
+                continue
+            seen_prefixes.add(prefix)
+            paginator = provider.client().get_paginator("list_objects_v2")
+            found = False
+            for page in paginator.paginate(Bucket=provider.bucket, Prefix=prefix):
+                for item in page.get("Contents", []) or []:
+                    key = str(item.get("Key", ""))
+                    listed[key] = int(item.get("Size", 0))
+                    if key == boundary_key:
+                        found = True
+            if not found:
+                raise MissingDataError(
+                    f"required funding object missing from S3 listing: {boundary_key}"
+                )
+
+        missing = sorted(key for key in wanted if key not in listed)
+        if missing:
+            raise MissingDataError(
+                f"missing {len(missing)} required funding objects; first={missing[0]}"
+            )
+
+        def validate_one(boundary_key: str) -> FundingObjectProof:
+            boundary_ms = wanted[boundary_key]
+            dt = _dt.datetime.fromtimestamp(boundary_ms / 1000, tz=_UTC)
+            filename = boundary_key.rsplit("/", 1)[1]
+            symbol = filename[: -(len(data_type) + len(".parquet") + 1)]
+            obj = BulkObject(
+                key=boundary_key,
+                size=listed[boundary_key],
+                exchange=exchange,
+                symbol=symbol,
+                data_type=data_type,
+                date=dt.date().isoformat(),
+                hour=f"{dt.hour:02d}",
+                dest_path=work_root
+                / f"{symbol}-{dt.date():%Y%m%d}-{dt.hour:02d}.parquet",
+            )
+            transferred = download_object(provider, obj, decompress=True)
+            if transferred is None or not obj.dest_path.exists():
+                raise MissingDataError(f"S3 download returned no object: {boundary_key}")
+            payload = obj.dest_path.read_bytes()
+            expected = listed[boundary_key]
+            if len(payload) != transferred or (expected and len(payload) != expected):
+                raise CryptoHFTDataError(
+                    f"content size mismatch for {boundary_key}: listed={expected} "
+                    f"transferred={transferred} parsed={len(payload)}"
+                )
+            frame = pd.read_parquet(obj.dest_path)
+            source_rows = int(len(frame))
+            ts_ms, rate = extract_funding_rows(frame, boundary_ms)
+            _validate_funding_rows([(ts_ms, rate)], symbol)
+            if ts_ms != boundary_ms:
+                raise CryptoHFTDataError(
+                    f"funding timestamp mismatch for {boundary_key}: "
+                    f"{ts_ms} != {boundary_ms}"
+                )
+            proof = FundingObjectProof(
+                object_key=obj.key,
+                boundary_ms=boundary_ms,
+                symbol=symbol,
+                listed_size_bytes=expected,
+                downloaded_size_bytes=len(payload),
+                sha256=hashlib.sha256(payload).hexdigest(),
+                source_rows=source_rows,
+                funding_time_ms=ts_ms,
+                funding_rate=rate,
+            )
+            obj.dest_path.unlink(missing_ok=True)
+            return proof
+
+        work_root = Path(tempfile.mkdtemp(prefix="sigforge-chd-funding-proof-"))
+        try:
+            ordered_keys = sorted(wanted, key=lambda key: (wanted[key], key))
+            with ThreadPoolExecutor(max_workers=max_workers) as pool:
+                proofs = list(pool.map(validate_one, ordered_keys))
+        finally:
+            for path in work_root.rglob("*"):
+                if path.is_file():
+                    path.unlink(missing_ok=True)
+            work_root.rmdir()
+
+        expected_count = len(symbols) * len(boundaries)
+        if len(proofs) != expected_count:
+            raise CryptoHFTDataError(
+                f"funding proof count mismatch: {len(proofs)} != {expected_count}"
+            )
+        return sorted(proofs, key=lambda proof: (proof.symbol, proof.boundary_ms))
 
     # -- metadata -----------------------------------------------------------
 
