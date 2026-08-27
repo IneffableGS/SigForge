@@ -1,0 +1,204 @@
+{
+  "checks": [
+    {
+      "exchange": "BTCUSDT",
+      "kind": "candle",
+      "ok": true,
+      "timestamp_ms": 1787011200000,
+      "values": {
+        "close": 64147.4,
+        "high": 64541.6,
+        "low": 64000.0,
+        "open": 64504.1,
+        "volume": 16155.4
+      }
+    },
+    {
+      "exchange": "BTCUSDT",
+      "kind": "candle",
+      "ok": true,
+      "timestamp_ms": 1787400000000,
+      "values": {
+        "close": 76995.6,
+        "high": 77390.0,
+        "low": 76888.0,
+        "open": 77137.9,
+        "volume": 12410.239
+      }
+    },
+    {
+      "exchange": "BTCUSDT",
+      "kind": "candle",
+      "ok": true,
+      "timestamp_ms": 1787774400000,
+      "values": {
+        "close": 78989.4,
+        "high": 79138.7,
+        "low": 78156.5,
+        "open": 78434.9,
+        "volume": 17611.738
+      }
+    },
+    {
+      "bar_timestamp_ms": 1787011200000,
+      "exchange": "BTCUSDT",
+      "kind": "funding",
+      "ok": true,
+      "source_object": "binance_futures/2026-08-18/00/BTCUSDT_mark_price.parquet",
+      "timestamp_ms": 1787011200000
+    },
+    {
+      "bar_timestamp_ms": 1787400000000,
+      "exchange": "BTCUSDT",
+      "kind": "funding",
+      "ok": true,
+      "source_object": "binance_futures/2026-08-22/08/BTCUSDT_mark_price.parquet",
+      "timestamp_ms": 1787385600000
+    },
+    {
+      "bar_timestamp_ms": 1787774400000,
+      "exchange": "BTCUSDT",
+      "kind": "funding",
+      "ok": true,
+      "source_object": "binance_futures/2026-08-26/16/BTCUSDT_mark_price.parquet",
+      "timestamp_ms": 1787760000000
+    },
+    {
+      "exchange": "SOLUSDT",
+      "kind": "candle",
+      "ok": true,
+      "timestamp_ms": 1787011200000,
+      "values": {
+        "close": 75.45,
+        "high": 76.05,
+        "low": 75.16,
+        "open": 75.98,
+        "volume": 2081683.61
+      }
+    },
+    {
+      "exchange": "SOLUSDT",
+      "kind": "candle",
+      "ok": true,
+      "timestamp_ms": 1787400000000,
+      "values": {
+        "close": 93.09,
+        "high": 94.38,
+        "low": 92.81,
+        "open": 93.34,
+        "volume": 2884955.12
+      }
+    },
+    {
+      "exchange": "SOLUSDT",
+      "kind": "candle",
+      "ok": true,
+      "timestamp_ms": 1787774400000,
+      "values": {
+        "close": 102.05,
+        "high": 102.43,
+        "low": 96.24,
+        "open": 96.75,
+        "volume": 6685431.78
+      }
+    },
+    {
+      "bar_timestamp_ms": 1787011200000,
+      "exchange": "SOLUSDT",
+      "kind": "funding",
+      "ok": true,
+      "source_object": "binance_futures/2026-08-18/00/SOLUSDT_mark_price.parquet",
+      "timestamp_ms": 1787011200000
+    },
+    {
+      "bar_timestamp_ms": 1787400000000,
+      "exchange": "SOLUSDT",
+      "kind": "funding",
+      "ok": true,
+      "source_object": "binance_futures/2026-08-22/08/SOLUSDT_mark_price.parquet",
+      "timestamp_ms": 1787385600000
+    },
+    {
+      "bar_timestamp_ms": 1787774400000,
+      "exchange": "SOLUSDT",
+      "kind": "funding",
+      "ok": true,
+      "source_object": "binance_futures/2026-08-26/16/SOLUSDT_mark_price.parquet",
+      "timestamp_ms": 1787760000000
+    },
+    {
+      "exchange": "XRPUSDT",
+      "kind": "candle",
+      "ok": true,
+      "timestamp_ms": 1787011200000,
+      "values": {
+        "close": 0.9904,
+        "high": 1.0045,
+        "low": 0.988,
+        "open": 1.0026,
+        "volume": 98713761.3
+      }
+    },
+    {
+      "exchange": "XRPUSDT",
+      "kind": "candle",
+      "ok": true,
+      "timestamp_ms": 1787400000000,
+      "values": {
+        "close": 1.4399,
+        "high": 1.5293,
+        "low": 1.4286,
+        "open": 1.4886,
+        "volume": 345649583.9
+      }
+    },
+    {
+      "exchange": "XRPUSDT",
+      "kind": "candle",
+      "ok": true,
+      "timestamp_ms": 1787774400000,
+      "values": {
+        "close": 1.4217,
+        "high": 1.4263,
+        "low": 1.3638,
+        "open": 1.3774,
+        "volume": 177886232.3
+      }
+    },
+    {
+      "bar_timestamp_ms": 1787011200000,
+      "exchange": "XRPUSDT",
+      "kind": "funding",
+      "ok": true,
+      "source_object": "binance_futures/2026-08-18/00/XRPUSDT_mark_price.parquet",
+      "timestamp_ms": 1787011200000
+    },
+    {
+      "bar_timestamp_ms": 1787400000000,
+      "exchange": "XRPUSDT",
+      "kind": "funding",
+      "ok": true,
+      "source_object": "binance_futures/2026-08-22/08/XRPUSDT_mark_price.parquet",
+      "timestamp_ms": 1787385600000
+    },
+    {
+      "bar_timestamp_ms": 1787774400000,
+      "exchange": "XRPUSDT",
+      "kind": "funding",
+      "ok": true,
+      "source_object": "binance_futures/2026-08-26/16/XRPUSDT_mark_price.parquet",
+      "timestamp_ms": 1787760000000
+    }
+  ],
+  "harness": "D:\\SigForge\\scripts\\chd_spot_check_cryptohftdata.py",
+  "problems": [],
+  "ran_at_utc": "2026-08-27T14:27:56.733074+00:00",
+  "sample_symbols": [
+    "BTCUSDT",
+    "SOLUSDT",
+    "XRPUSDT"
+  ],
+  "source": "cryptohftdata_live_api",
+  "transport": "api",
+  "verdict": "PASS"
+}
