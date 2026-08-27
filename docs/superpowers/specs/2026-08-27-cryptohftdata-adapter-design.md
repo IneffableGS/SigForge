@@ -3,7 +3,7 @@
 - Date: 2026-08-27
 - Status: APPROVED (user approved Approach A and full mainline execution)
 - Scope: research data infrastructure only. NOT production. No trading.
-- Source audit: `docs/audits/2026-08-27-cryptohftdata-source-audit.md`
+- Source audit: `docs/audits/2026-08-27-cryptohftdata-source-audit/evidence.json`
 
 ## 1. Goal
 
@@ -199,3 +199,28 @@ Real-data E2E (bounded, no mocks):
   changes, no L1 venue-spread claims.
 - No full mark_price raw mirror.
 - No push, no real trading.
+
+## 10. Execution amendment A — bounded live E2E (2026-08-27)
+
+The originally planned full modern funding window remains an optional future
+build. The execution required by the current mainline is a strictly bounded,
+independent dataset:
+
+- requested candles/funding window:
+  `2026-08-18T00:00:00Z .. 2026-08-26T20:00:00Z` inclusive at bar boundary;
+- venue: `binance_futures`;
+- universe: all 19 symbols (`ADA`, `APT`, `ARB`, `ATOM`, `AVAX`, `BCH`,
+  `BNB`, `BTC`, `DOGE`, `DOT`, `ETH`, `LINK`, `LTC`, `NEAR`, `OP`, `SOL`,
+  `SUI`, `UNI`, `XRP`);
+- interval: 4h;
+- destination: `data/cryptohftdata_window/`.
+
+The larger window audited previously is provenance context only and must not be
+reused as this E2E result. Raw cache filenames must bind the exact UTC
+start/end dates so the bounded run cannot silently consume another coverage.
+Funding must be fetched only from each exact required 00/08/16 UTC boundary
+object; every source object key, HTTP status, byte length (when available),
+and row count must be retained in build evidence. Canonical manifest evidence
+must include requested/actual bounds, counts, gaps, missing-object count,
+source object identifiers, git HEAD, deterministic file hashes, and a stable
+dataset fingerprint derived without wall-clock/runtime fields.
