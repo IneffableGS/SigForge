@@ -1,0 +1,93 @@
+{
+  "lock_type": "h_xsec_preregistration_v1",
+  "hypothesis_id": "H-XSEC-4H-CHD-2026-08-R1",
+  "family_primary": "H-XSEC-4H-CHD-2026-08-R1",
+  "status": "FROZEN_PRE_OOS_NO_EXECUTION",
+  "frozen_at_utc_plus8": "2026-08-27T22:38:43+08:00",
+  "baseline_git_head": "49d3e3841150ac22e92968487cc308adb98092cd",
+  "dataset": {
+    "root": "data/cryptohftdata_window",
+    "name": "panel-19x4h-cryptohftdata-bounded-e2e",
+    "fingerprint": "a43f1ad40e46596b2f716847fd371bc8e99eb687aa6a77490dd3204cca837f0d",
+    "window_start_utc": "2026-08-18T00:00:00Z",
+    "window_end_utc": "2026-08-26T20:00:00Z",
+    "timeframe": "4h",
+    "symbols": [
+      "ADA",
+      "APT",
+      "ARB",
+      "ATOM",
+      "AVAX",
+      "BCH",
+      "BNB",
+      "BTC",
+      "DOGE",
+      "DOT",
+      "ETH",
+      "LINK",
+      "LTC",
+      "NEAR",
+      "OP",
+      "SOL",
+      "SUI",
+      "UNI",
+      "XRP"
+    ],
+    "common_bars": 54,
+    "funding_rows_per_symbol": 27
+  },
+  "parameter_grid": {
+    "k": [
+      6,
+      12,
+      24
+    ],
+    "holding_horizon": [
+      6,
+      12,
+      24
+    ],
+    "top_n": 3,
+    "tests_conducted": 9
+  },
+  "unchanged_contract": {
+    "entry": "t_plus_1_open",
+    "exit": "t_plus_1_plus_h_close",
+    "split": "wave2a._window_bounds(n=54,h,oos_frac=0.6)",
+    "ci": "time_block_bootstrap_mean_ci(block_size=24,seed=0,n_boot=2000,95pct)",
+    "base_cost_bps": 18.1,
+    "funding": "real_canonical_causal_long_pay_short_receive",
+    "min_oos_samples": 50,
+    "min_net_ci_low_bps": 22.0,
+    "multiplicity_correction_required": true,
+    "venue_cost_verified": false
+  },
+  "pre_oos_feasibility": {
+    "h6_oos_start": 44,
+    "h6_oos_end": 53,
+    "h6_decision_events": 2,
+    "h6_max_pooled_legs": 12,
+    "h12_oos_start": 56,
+    "h12_valid_oos_indices": 0,
+    "h24_oos_start": 80,
+    "h24_valid_oos_indices": 0,
+    "certification_sample_gate_reachable": false
+  },
+  "independent_prior_round": {
+    "spec": "docs/research/2026-08-27-h-xsec-4h-preregistration.md",
+    "spec_sha256": "d740f4321f8084d70db31d0c0c7d677548c49b8cd4deb8a2bf8fc2b042f88022",
+    "outcome": "HONESTLY_REJECTED_NOT_REOPENED"
+  },
+  "execution": {
+    "oos_executed": false,
+    "edge_computed": false,
+    "ci_computed": false,
+    "snr_computed": false,
+    "win_rate_computed": false,
+    "certification_status_computed": false,
+    "trading_executed": false,
+    "push_or_pr": false
+  },
+  "spec": "docs/research/2026-08-27-h-xsec-4h-cryptohftdata-preregistration.md",
+  "spec_sha256": "1acdff05625e31a8cf121bf38b7d7657ea6a6b8fa99cda6433d131c6341fc648"
+}
