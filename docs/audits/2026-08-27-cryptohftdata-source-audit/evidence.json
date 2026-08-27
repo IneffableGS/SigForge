@@ -1,0 +1,128 @@
+{
+  "audit_id": "2026-08-27-cryptohftdata-source-audit",
+  "audited_at_utc": "2026-08-27T05:41:00Z",
+  "purpose": "pre-design data source / API reality audit for the CryptoHFTData research adapter",
+  "sdk": {
+    "package": "cryptohftdata",
+    "version": "0.7.0",
+    "distribution": "pypi",
+    "api_base_default": "https://api.cryptohftdata.com/v1",
+    "base_url_workaround_verified": "https://api.cryptohftdata.com",
+    "sdk_bug": {
+      "description": "HTTPClient.get urljoins base_url + '/' with endpoint producing double /v1/ when base_url already ends in /v1",
+      "symptom": "DataNotFoundError on every get_* call with default client",
+      "verified_workaround": "construct client with base_url=https://api.cryptohftdata.com and use_jwt=False"
+    }
+  },
+  "free_tier": {
+    "rate_limit_per_minute_per_ip": 60,
+    "sdk_pacing_seconds": 1.0,
+    "measured_seconds_per_hourly_object": "2.5-3.5"
+  },
+  "exchanges": [
+    "binance_spot", "binance_futures", "bybit_spot", "bybit", "kraken_spot",
+    "kraken_derivatives", "okx_spot", "okx_futures", "bitget_spot",
+    "bitget_futures", "hyperliquid_spot", "hyperliquid_futures", "lighter",
+    "aster_futures", "bitmex"
+  ],
+  "candle_symbol_counts": {
+    "binance_futures": 880,
+    "binance_spot": 1447,
+    "bybit": 1085,
+    "okx_futures": 453,
+    "hyperliquid_futures": 369,
+    "bitget_futures": 838,
+    "kraken_derivatives": 592,
+    "bitmex": 158,
+    "aster_futures": 592
+  },
+  "binance_futures": {
+    "supported_data_types": [
+      "candles", "trades", "orderbook", "ticker", "mark_price",
+      "open_interest", "liquidations"
+    ],
+    "candle_schema": [
+      "symbol", "interval", "open_time", "close_time", "open", "high", "low",
+      "close", "base_volume", "quote_volume", "trade_count",
+      "taker_buy_base_volume", "taker_buy_quote_volume", "origin",
+      "source_interval"
+    ],
+    "mark_price_schema": [
+      "received_time", "event_time", "symbol", "mark_price", "index_price",
+      "estimated_settle_price", "funding_rate", "next_funding_time"
+    ]
+  },
+  "candle_4h_coverage": {
+    "venue": "binance_futures",
+    "interval": "4h",
+    "probed_at_utc": "2026-08-27T05:20:00Z",
+    "common_window": {
+      "start_utc": "2026-04-25T00:00:00+00:00",
+      "end_utc": "2026-08-26T20:00:00+00:00",
+      "approx_bars_per_symbol": 744,
+      "note": "common start set by DOGE/ETH/NEAR/XRP; common end set by LINK/LTC/NEAR/OP/SOL/SUI/UNI/XRP"
+    },
+    "symbols": {
+      "ADAUSDT": {"partitions": 7, "first_4h_utc": "2026-02-22T00:00:00+00:00", "last_4h_utc": "2026-08-27T00:00:00+00:00", "gap_count": 0},
+      "APTUSDT": {"partitions": 7, "first_4h_utc": "2026-02-22T00:00:00+00:00", "last_4h_utc": "2026-08-27T00:00:00+00:00", "gap_count": 0},
+      "ARBUSDT": {"partitions": 7, "first_4h_utc": "2026-02-22T00:00:00+00:00", "last_4h_utc": "2026-08-27T00:00:00+00:00", "gap_count": 0},
+      "ATOMUSDT": {"partitions": 7, "first_4h_utc": "2026-02-22T00:00:00+00:00", "last_4h_utc": "2026-08-27T00:00:00+00:00", "gap_count": 0},
+      "AVAXUSDT": {"partitions": 7, "first_4h_utc": "2026-02-22T00:00:00+00:00", "last_4h_utc": "2026-08-27T00:00:00+00:00", "gap_count": 0},
+      "BCHUSDT": {"partitions": 8, "first_4h_utc": "2026-01-22T00:00:00+00:00", "last_4h_utc": "2026-08-27T00:00:00+00:00", "gap_count": 0},
+      "BNBUSDT": {"partitions": 7, "first_4h_utc": "2026-02-22T00:00:00+00:00", "last_4h_utc": "2026-08-27T00:00:00+00:00", "gap_count": 0},
+      "BTCUSDT": {"partitions": 7, "first_4h_utc": "2026-02-22T00:00:00+00:00", "last_4h_utc": "2026-08-27T00:00:00+00:00", "gap_count": 0},
+      "DOGEUSDT": {"partitions": 5, "first_4h_utc": "2026-04-25T00:00:00+00:00", "last_4h_utc": "2026-08-27T00:00:00+00:00", "gap_count": 0},
+      "DOTUSDT": {"partitions": 6, "first_4h_utc": "2026-03-25T00:00:00+00:00", "last_4h_utc": "2026-08-27T00:00:00+00:00", "gap_count": 0},
+      "ETHUSDT": {"partitions": 5, "first_4h_utc": "2026-04-25T00:00:00+00:00", "last_4h_utc": "2026-08-27T00:00:00+00:00", "gap_count": 0},
+      "LINKUSDT": {"partitions": 6, "first_4h_utc": "2026-03-25T00:00:00+00:00", "last_4h_utc": "2026-08-26T20:00:00+00:00", "gap_count": 0},
+      "LTCUSDT": {"partitions": 6, "first_4h_utc": "2026-03-25T00:00:00+00:00", "last_4h_utc": "2026-08-26T20:00:00+00:00", "gap_count": 0},
+      "NEARUSDT": {"partitions": 5, "first_4h_utc": "2026-04-25T00:00:00+00:00", "last_4h_utc": "2026-08-26T20:00:00+00:00", "gap_count": 0},
+      "OPUSDT": {"partitions": 6, "first_4h_utc": "2026-03-25T00:00:00+00:00", "last_4h_utc": "2026-08-26T20:00:00+00:00", "gap_count": 0},
+      "SOLUSDT": {"partitions": 6, "first_4h_utc": "2026-03-25T00:00:00+00:00", "last_4h_utc": "2026-08-26T20:00:00+00:00", "gap_count": 0},
+      "SUIUSDT": {"partitions": 6, "first_4h_utc": "2026-03-25T00:00:00+00:00", "last_4h_utc": "2026-08-26T20:00:00+00:00", "gap_count": 0},
+      "UNIUSDT": {"partitions": 6, "first_4h_utc": "2026-03-25T00:00:00+00:00", "last_4h_utc": "2026-08-26T20:00:00+00:00", "gap_count": 0},
+      "XRPUSDT": {"partitions": 5, "first_4h_utc": "2026-04-25T00:00:00+00:00", "last_4h_utc": "2026-08-26T20:00:00+00:00", "gap_count": 0}
+    }
+  },
+  "funding": {
+    "path": "mark_price event stream",
+    "dedicated_funding_archive": "funding_rates objects return HTTP 404; not archived",
+    "settlement_grid_utc_hours": [0, 8, 16],
+    "extraction_rule": "for boundary hour H, take rows with next_funding_time == H + 8h, keep last row; emit (H_ms, funding_rate)",
+    "object_existence": {
+      "binance_futures/2026-04-25/00/BTCUSDT_mark_price.parquet": {"http": 200, "bytes": 89016},
+      "binance_futures/2026-08-26/20/BTCUSDT_mark_price.parquet": {"http": 200, "bytes": 97645},
+      "binance_futures/2026-04-25/00/BTCUSDT_funding_rates.parquet": {"http": 404}
+    },
+    "sample_rows": {
+      "BTCUSDT 2026-05-01": 86386,
+      "BTCUSDT 2026-06-01": 86289,
+      "BTCUSDT 2026-07-01": 85973,
+      "BTCUSDT 2026-08-20..08-23": 333763
+    },
+    "full_window_object_count": {
+      "symbols": 19,
+      "days": 124,
+      "hours_per_day": 3,
+      "objects": 7068,
+      "note": "2026-04-25..2026-08-26 inclusive, boundary hours 00/08/16 UTC"
+    },
+    "bulk_dry_run": {
+      "mark_price_19_symbols_full_window": {"planned_files": 57000},
+      "funding_rates_19_symbols_full_window": {"planned_files": 57000}
+    }
+  },
+  "fail_closed_notes": [
+    "SDK get_mark_price downloads all 24 hourly objects per day and silently skips missing files; adapter must request exact boundary-hour object keys and treat missing objects as hard errors",
+    "SDK get_candles is fail-closed on coverage gaps/watermark expiry by default (allow_partial=False)",
+    "no synthetic or mocked data used in this audit"
+  ],
+  "decision": {
+    "venue": "binance_futures",
+    "window_start_utc": "2026-04-25T00:00:00Z",
+    "window_end_utc": "2026-08-26T20:00:00Z",
+    "transport_default": "no-key API path",
+    "transport_optional": "key/S3 bulk optimization",
+    "r3_window_untouched": true
+  }
+}
