@@ -18,6 +18,7 @@ import math
 import tempfile
 from dataclasses import dataclass
 from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
 from typing import Any, Optional, Sequence
 
 import pandas as pd
