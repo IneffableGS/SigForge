@@ -55,6 +55,7 @@ news = ["feedparser>=6.0"]
 news-search = ["google-genai>=1.0"]
 freqtrade = ["freqtrade>=2024.1"]
 factor-mining = ["gplearn>=0.4", "scikit-learn>=1.4"]
+research-data = ["cryptohftdata==0.7.0"]
 
 [project.scripts]
 sig-forge = "sigforge.cli:main"
