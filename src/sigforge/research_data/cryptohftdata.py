@@ -63,6 +63,7 @@ class FundingObjectProof:
     symbol: str
     listed_size_bytes: int
     downloaded_size_bytes: int
+    parsed_size_bytes: int
     sha256: str
     source_rows: int
     funding_time_ms: int
@@ -75,6 +76,7 @@ class FundingObjectProof:
             "symbol": self.symbol,
             "listed_size_bytes": self.listed_size_bytes,
             "downloaded_size_bytes": self.downloaded_size_bytes,
+            "parsed_size_bytes": self.parsed_size_bytes,
             "sha256": self.sha256,
             "source_rows": self.source_rows,
             "funding_time_ms": self.funding_time_ms,
@@ -340,7 +342,8 @@ class CryptoHFTDataSource:
                 boundary_ms=boundary_ms,
                 symbol=symbol,
                 listed_size_bytes=0,
-                downloaded_size_bytes=len(payload),
+                downloaded_size_bytes=transferred,
+                parsed_size_bytes=len(payload),
                 sha256=hashlib.sha256(payload).hexdigest(),
                 source_rows=source_rows,
                 funding_time_ms=ts_ms,
@@ -433,7 +436,7 @@ class CryptoHFTDataSource:
                 raise MissingDataError(f"S3 download returned no object: {boundary_key}")
             payload = obj.dest_path.read_bytes()
             expected = listed[boundary_key]
-            if len(payload) != transferred or (expected and len(payload) != expected):
+            if expected and transferred != expected:
                 raise CryptoHFTDataError(
                     f"content size mismatch for {boundary_key}: listed={expected} "
                     f"transferred={transferred} parsed={len(payload)}"
@@ -452,7 +455,8 @@ class CryptoHFTDataSource:
                 boundary_ms=boundary_ms,
                 symbol=symbol,
                 listed_size_bytes=expected,
-                downloaded_size_bytes=len(payload),
+                downloaded_size_bytes=transferred,
+                parsed_size_bytes=len(payload),
                 sha256=hashlib.sha256(payload).hexdigest(),
                 source_rows=source_rows,
                 funding_time_ms=ts_ms,

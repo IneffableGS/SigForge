@@ -147,6 +147,7 @@ def test_funding_object_proof_evidence_has_no_secret_surface() -> None:
         symbol="BTCUSDT",
         listed_size_bytes=123,
         downloaded_size_bytes=123,
+        parsed_size_bytes=123,
         sha256="a" * 64,
         source_rows=10,
         funding_time_ms=1_775_923_200_000,

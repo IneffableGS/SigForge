@@ -316,6 +316,8 @@ def main() -> int:
                     problems.append(f"{label}: source row count invalid")
                 if int(record.get("downloaded_size_bytes", 0)) <= 0:
                     problems.append(f"{label}: downloaded size invalid")
+                if int(record.get("parsed_size_bytes", 0)) <= 0:
+                    problems.append(f"{label}: parsed size invalid")
                 rate = float(record.get("funding_rate", math.nan))
                 if not math.isfinite(rate):
                     problems.append(f"{label}: funding rate invalid")
