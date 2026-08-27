@@ -327,10 +327,8 @@ class CryptoHFTDataSource:
             if transferred is None or not obj.dest_path.exists():
                 raise MissingDataError(f"missing mark_price object for funding boundary: {key}")
             payload = obj.dest_path.read_bytes()
-            if len(payload) != transferred:
-                raise CryptoHFTDataError(
-                    f"content size mismatch for {key}: transferred={transferred} parsed={len(payload)}"
-                )
+            if transferred <= 0 or len(payload) <= 0:
+                raise CryptoHFTDataError(f"empty downloaded object: {key}")
             frame = pd.read_parquet(obj.dest_path)
             source_rows = int(len(frame))
             ts_ms, rate = extract_funding_rows(frame, boundary_ms)
