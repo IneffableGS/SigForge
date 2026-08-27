@@ -15,6 +15,7 @@ from __future__ import annotations
 import datetime as _dt
 import hashlib
 import math
+import time
 import tempfile
 from dataclasses import dataclass
 from concurrent.futures import ThreadPoolExecutor
@@ -299,6 +300,7 @@ class CryptoHFTDataSource:
         boundary_ms: int,
         exchange: str = "binance_futures",
         data_type: str = FUNDING_DATA_TYPE,
+        retry_count: int = 0,
     ) -> FundingObjectProof:
         """Fully download one exact boundary through the SDK's API transport.
 
@@ -323,30 +325,45 @@ class CryptoHFTDataSource:
                 hour=f"{dt.hour:02d}",
                 dest_path=Path(temp) / f"{symbol}-{dt.date():%Y%m%d}-{dt.hour:02d}.parquet",
             )
+        try:
             transferred = self._client._download_object_via_api(obj, decompress=True)  # noqa: SLF001
             if transferred is None or not obj.dest_path.exists():
-                raise MissingDataError(f"missing mark_price object for funding boundary: {key}")
+                raise MissingDataError(
+                    f"missing mark_price object for funding boundary: {key}"
+                )
             payload = obj.dest_path.read_bytes()
             if transferred <= 0 or len(payload) <= 0:
                 raise CryptoHFTDataError(f"empty downloaded object: {key}")
             frame = pd.read_parquet(obj.dest_path)
-            source_rows = int(len(frame))
-            ts_ms, rate = extract_funding_rows(frame, boundary_ms)
-            _validate_funding_rows([(ts_ms, rate)], symbol)
-            if ts_ms != boundary_ms:
-                raise CryptoHFTDataError(f"funding timestamp mismatch for {key}: {ts_ms} != {boundary_ms}")
-            return FundingObjectProof(
-                object_key=obj.key,
-                boundary_ms=boundary_ms,
-                symbol=symbol,
-                listed_size_bytes=0,
-                downloaded_size_bytes=transferred,
-                parsed_size_bytes=len(payload),
-                sha256=hashlib.sha256(payload).hexdigest(),
-                source_rows=source_rows,
-                funding_time_ms=ts_ms,
-                funding_rate=rate,
-            )
+        except Exception:
+            obj.dest_path.unlink(missing_ok=True)
+            if retry_count < 3:
+                time.sleep(min(2**retry_count, 8))
+                return self.fetch_funding_boundary_proof_api(
+                    symbol=symbol,
+                    boundary_ms=boundary_ms,
+                    exchange=exchange,
+                    data_type=data_type,
+                    retry_count=retry_count + 1,
+                )
+            raise
+        source_rows = int(len(frame))
+        ts_ms, rate = extract_funding_rows(frame, boundary_ms)
+        _validate_funding_rows([(ts_ms, rate)], symbol)
+        if ts_ms != boundary_ms:
+            raise CryptoHFTDataError(f"funding timestamp mismatch for {key}: {ts_ms} != {boundary_ms}")
+        return FundingObjectProof(
+            object_key=obj.key,
+            boundary_ms=boundary_ms,
+            symbol=symbol,
+            listed_size_bytes=0,
+            downloaded_size_bytes=transferred,
+            parsed_size_bytes=len(payload),
+            sha256=hashlib.sha256(payload).hexdigest(),
+            source_rows=source_rows,
+            funding_time_ms=ts_ms,
+            funding_rate=rate,
+        )
 
     def prove_funding_objects_s3(
         self,
