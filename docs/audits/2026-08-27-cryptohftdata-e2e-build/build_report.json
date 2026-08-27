@@ -1,0 +1,105 @@
+{
+  "built_at_utc": "2026-08-27T14:22:58.423845+00:00",
+  "common_grid_bars": 54,
+  "elapsed_seconds": 20.4,
+  "fingerprint": "a43f1ad40e46596b2f716847fd371bc8e99eb687aa6a77490dd3204cca837f0d",
+  "per_symbol": {
+    "ADAUSDT": {
+      "bars": 54,
+      "funding_objects": 27,
+      "funding_rows": 27
+    },
+    "APTUSDT": {
+      "bars": 54,
+      "funding_objects": 27,
+      "funding_rows": 27
+    },
+    "ARBUSDT": {
+      "bars": 54,
+      "funding_objects": 27,
+      "funding_rows": 27
+    },
+    "ATOMUSDT": {
+      "bars": 54,
+      "funding_objects": 27,
+      "funding_rows": 27
+    },
+    "AVAXUSDT": {
+      "bars": 54,
+      "funding_objects": 27,
+      "funding_rows": 27
+    },
+    "BCHUSDT": {
+      "bars": 54,
+      "funding_objects": 27,
+      "funding_rows": 27
+    },
+    "BNBUSDT": {
+      "bars": 54,
+      "funding_objects": 27,
+      "funding_rows": 27
+    },
+    "BTCUSDT": {
+      "bars": 54,
+      "funding_objects": 27,
+      "funding_rows": 27
+    },
+    "DOGEUSDT": {
+      "bars": 54,
+      "funding_objects": 27,
+      "funding_rows": 27
+    },
+    "DOTUSDT": {
+      "bars": 54,
+      "funding_objects": 27,
+      "funding_rows": 27
+    },
+    "ETHUSDT": {
+      "bars": 54,
+      "funding_objects": 27,
+      "funding_rows": 27
+    },
+    "LINKUSDT": {
+      "bars": 54,
+      "funding_objects": 27,
+      "funding_rows": 27
+    },
+    "LTCUSDT": {
+      "bars": 54,
+      "funding_objects": 27,
+      "funding_rows": 27
+    },
+    "NEARUSDT": {
+      "bars": 54,
+      "funding_objects": 27,
+      "funding_rows": 27
+    },
+    "OPUSDT": {
+      "bars": 54,
+      "funding_objects": 27,
+      "funding_rows": 27
+    },
+    "SOLUSDT": {
+      "bars": 54,
+      "funding_objects": 27,
+      "funding_rows": 27
+    },
+    "SUIUSDT": {
+      "bars": 54,
+      "funding_objects": 27,
+      "funding_rows": 27
+    },
+    "UNIUSDT": {
+      "bars": 54,
+      "funding_objects": 27,
+      "funding_rows": 27
+    },
+    "XRPUSDT": {
+      "bars": 54,
+      "funding_objects": 27,
+      "funding_rows": 27
+    }
+  },
+  "root": "D:\\SigForge\\data\\cryptohftdata_window",
+  "verdict": "PASS"
+}
