@@ -100,6 +100,36 @@ def test_fetch_funding_rows_extracts_valid(monkeypatch: pytest.MonkeyPatch) -> N
     assert rows == [(boundary, 0.000123)]
 
 
+def test_fetch_funding_boundary_returns_exact_object_key(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    source = CryptoHFTDataSource()
+    boundary = int(
+        datetime.datetime(2026, 8, 20, tzinfo=datetime.timezone.utc).timestamp() * 1000
+    )
+    frame = pd.DataFrame(
+        {
+            "event_time": [boundary],
+            "next_funding_time": [boundary + 28_800_000],
+            "funding_rate": [0.000123],
+        }
+    )
+    seen: list[str] = []
+
+    def fake_download(key, *args, **kwargs):
+        seen.append(key)
+        return frame
+
+    monkeypatch.setattr(source._client, "_download_single_file", fake_download)  # noqa: SLF001
+    result = source.fetch_funding_boundary("BTCUSDT", boundary_ms=boundary)
+    assert result == (
+        "binance_futures/2026-08-20/00/BTCUSDT_mark_price.parquet",
+        boundary,
+        0.000123,
+    )
+    assert seen == [result[0]]
+
+
 def test_fetch_funding_rows_wrong_interval_fails(monkeypatch: pytest.MonkeyPatch) -> None:
     source = CryptoHFTDataSource()
     boundary = int(

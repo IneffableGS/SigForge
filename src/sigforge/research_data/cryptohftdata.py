@@ -235,6 +235,29 @@ class CryptoHFTDataSource:
         _validate_funding_rows(rows, symbol)
         return rows
 
+    def fetch_funding_boundary(
+        self,
+        symbol: str,
+        *,
+        boundary_ms: int,
+        exchange: str = "binance_futures",
+    ) -> tuple[str, int, float]:
+        """Fetch and extract one exact boundary; return (object_key, ts, rate).
+
+        This method exists so callers can retain the exact source object
+        identifier without retaining the large mark_price payload.
+        """
+        dt = _dt.datetime.fromtimestamp(boundary_ms / 1000, tz=_UTC)
+        if dt.hour not in FUNDING_HOURS_DEFAULT or (dt.minute, dt.second) != (0, 0):
+            raise CryptoHFTDataError(f"non-boundary funding timestamp: {dt.isoformat()}")
+        key = self.funding_object_key(symbol, dt.date(), dt.hour, exchange=exchange)
+        frame = self._client._download_single_file(key)  # noqa: SLF001
+        if frame is None or frame.empty:
+            raise MissingDataError(f"missing mark_price object for funding boundary: {key}")
+        ts_ms, rate = extract_funding_rows(frame, boundary_ms)
+        _validate_funding_rows([(ts_ms, rate)], symbol)
+        return key, ts_ms, rate
+
     # -- metadata -----------------------------------------------------------
 
     @property

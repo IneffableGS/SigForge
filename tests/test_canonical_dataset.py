@@ -11,10 +11,12 @@ import pytest
 from sigforge.layer1_data.models import OHLCVBar
 from sigforge.research_data.canonical import (
     CANONICAL_INTERVAL_MS,
+    FUNDING_INTERVAL_MS,
     FROZEN_R3_FINGERPRINT,
     R3_ROOT,
     SYMBOLS_19,
     align_funding,
+    build_dataset_integrity,
     build_common_grid,
     canonical_manifest,
     extract_funding_rows,
@@ -156,6 +158,46 @@ def test_validate_rejects_funding_gap_early_bar() -> None:
     assert any("funding alignment missing" in e for e in errors)
 
 
+def test_validate_rejects_missing_internal_funding_boundary() -> None:
+    start = 1_775_923_200_000
+    grid = _grid(start, 4)  # bars at 00,04,08,12 UTC
+    bars = {s: [_bar(t) for t in grid] for s in ("BTC", "ETH")}
+    # The old causal-only check accepted the later rows and silently used the
+    # 00:00 rate at both the 08:00 and 12:00 bars.
+    funding = {
+        s: [(start, 0.0001), (start + 28_800_000 + FUNDING_INTERVAL_MS, 0.0002)]
+        for s in ("BTC", "ETH")
+    }
+    errors = validate_canonical(
+        grid=grid,
+        bars_by_symbol=bars,
+        funding_by_symbol=funding,
+        symbols=("BTC", "ETH"),
+        expected_start_ms=start,
+        expected_end_ms=grid[-1],
+    )
+    assert any("missing 1 required 8h funding boundaries" in e for e in errors)
+
+
+def test_validate_rejects_out_of_bounds_common_grid() -> None:
+    start = 1_775_923_200_000
+    grid = _grid(start, 3)
+    bars = {s: [_bar(t) for t in grid] for s in ("BTC", "ETH")}
+    funding = {
+        s: [(start, 0.0001), (start + FUNDING_INTERVAL_MS, 0.0002)]
+        for s in ("BTC", "ETH")
+    }
+    errors = validate_canonical(
+        grid=grid,
+        bars_by_symbol=bars,
+        funding_by_symbol=funding,
+        symbols=("BTC", "ETH"),
+        expected_start_ms=start,
+        expected_end_ms=grid[-1] + CANONICAL_INTERVAL_MS,
+    )
+    assert any("actual grid end" in e for e in errors)
+
+
 def test_write_canonical_roundtrip(tmp_path: Path) -> None:
     start = 1_775_923_200_000
     grid = _grid(start, 4)
@@ -174,6 +216,52 @@ def test_write_canonical_roundtrip(tmp_path: Path) -> None:
     assert (tmp_path / "canon" / "BTCUSDT-klines-4h.csv").exists()
     assert (tmp_path / "canon" / "funding" / "BTCUSDT.csv").exists()
     assert (tmp_path / "canon" / "manifest.json").exists()
+
+
+def test_runtime_metadata_excluded_from_fingerprint(tmp_path: Path) -> None:
+    start = 1_775_923_200_000
+    grid = _grid(start, 4)
+    bars = {s: [_bar(t) for t in grid] for s in ("BTC", "ETH")}
+    funding = {
+        s: [(start, 0.0001), (start + FUNDING_INTERVAL_MS, 0.0002)]
+        for s in ("BTC", "ETH")
+    }
+    objects = {f"{s}USDT": [f"x/{i}.parquet" for i in range(2)] for s in ("BTC", "ETH")}
+    integrity = build_dataset_integrity(
+        requested_start_ms=start,
+        requested_end_ms=grid[-1],
+        grid=grid,
+        bars_by_symbol=bars,
+        funding_by_symbol=funding,
+        funding_object_keys=objects,
+        symbols=("BTC", "ETH"),
+    )
+    kwargs = dict(
+        grid=grid,
+        bars_by_symbol=bars,
+        funding_by_symbol=funding,
+        source={"provider": "test"},
+        symbols=("BTC", "ETH"),
+        expected_start_ms=start,
+        expected_end_ms=grid[-1],
+        integrity=integrity,
+    )
+    fp_a = write_canonical_dataset(
+        tmp_path / "a",
+        runtime_metadata={"built_at_utc": "2026-01-01T00:00:00Z"},
+        **kwargs,
+    )
+    fp_b = write_canonical_dataset(
+        tmp_path / "b",
+        runtime_metadata={"built_at_utc": "2026-12-31T23:59:59Z"},
+        **kwargs,
+    )
+    assert fp_a == fp_b
+    ma = json.loads((tmp_path / "a" / "manifest.json").read_text())
+    mb = json.loads((tmp_path / "b" / "manifest.json").read_text())
+    assert ma["runtime"]["built_at_utc"] != mb["runtime"]["built_at_utc"]
+    assert ma["integrity"]["requested_window_start_ms"] == start
+    assert all(v["missing_boundary_count"] == 0 for v in ma["integrity"]["funding"].values())
 
 
 def test_dest_guard_rejects_r3_window(tmp_path: Path) -> None:
