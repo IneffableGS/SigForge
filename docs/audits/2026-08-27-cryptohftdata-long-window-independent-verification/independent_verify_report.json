@@ -1,0 +1,11 @@
+{
+  "bars_per_symbol": 746,
+  "causal_alignment_checked": 14174,
+  "fingerprint": "cc0d54e4aa70fbc20dfbd7d294552fefa4df6bfed5879b8bd2e612dfdf75a066",
+  "fingerprint_rebuilt": "cc0d54e4aa70fbc20dfbd7d294552fefa4df6bfed5879b8bd2e612dfdf75a066",
+  "funding_per_symbol": 373,
+  "problems": [],
+  "root": "D:\\SigForge\\data\\cryptohftdata_long_window",
+  "symbols": 19,
+  "verdict": "PASS"
+}

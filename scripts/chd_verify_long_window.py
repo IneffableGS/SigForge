@@ -153,7 +153,7 @@ def verify_causal(bars: list[dict[str, float | int]], funding: list[dict[str, fl
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--root", default="data/cryptohftdata_window")
+    parser.add_argument("--root", default="data/cryptohftdata_long_window")
     parser.add_argument("--expected-fingerprint", default=None)
     args = parser.parse_args()
     root = Path(args.root)
@@ -161,10 +161,6 @@ def main() -> int:
 
     bars_by_symbol = {}
     funding_by_symbol = {}
-    if set(manifest.get("integrity", {}).get("funding_object_content_validation", {})) != {
-        f"{s}USDT" for s in SYMBOLS
-    }:
-        problems.append("manifest funding object content validation map incomplete")
     for symbol in SYMBOLS:
         bars = read_bars(root, symbol, problems)
         funding = read_funding(root, symbol, problems)

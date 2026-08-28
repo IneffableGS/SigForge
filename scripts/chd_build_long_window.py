@@ -311,7 +311,11 @@ def main() -> int:
             "required_count": len(boundaries),
             "validated_count": len(funding_keys[exchange]),
             "missing_count": 0,
-            "proof_file": f"raw/funding/s3_content_proofs/{exchange}.json",
+            "proof_file": (
+                f"raw/funding/s3_content_proofs/{exchange}.json"
+                if funding_proofs is not None
+                else f"raw/funding/api_content_proofs/{exchange}.json"
+            ),
         }
         for exchange in [f"{s}USDT" for s in SYMBOLS_19]
     }

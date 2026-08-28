@@ -1,0 +1,11 @@
+{
+  "allow_partial": false,
+  "first": "2026-04-25T00:00:00+00:00",
+  "last": "2026-08-27T04:00:00+00:00",
+  "manifest_gap_count": 0,
+  "manifest_partitions": 5,
+  "parquet_sha256": "b355ba17beffc33e25f0f7dac3edab7034b23a8dabb6240754abd73d915050fa",
+  "row_count": 746,
+  "source_method": "CryptoHFTDataClient.get_candles",
+  "symbol": "NEARUSDT"
+}

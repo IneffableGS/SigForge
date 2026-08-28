@@ -1,0 +1,11 @@
+{
+  "allow_partial": false,
+  "first": "2026-04-25T00:00:00+00:00",
+  "last": "2026-08-27T04:00:00+00:00",
+  "manifest_gap_count": 0,
+  "manifest_partitions": 7,
+  "parquet_sha256": "d3a5336267b5983f59014607bbc9aaf15e40627085c335427393a24091794c64",
+  "row_count": 746,
+  "source_method": "CryptoHFTDataClient.get_candles",
+  "symbol": "APTUSDT"
+}

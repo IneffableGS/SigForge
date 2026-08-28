@@ -1,0 +1,11 @@
+{
+  "allow_partial": false,
+  "first": "2026-04-25T00:00:00+00:00",
+  "last": "2026-08-27T04:00:00+00:00",
+  "manifest_gap_count": 0,
+  "manifest_partitions": 7,
+  "parquet_sha256": "881deb3da0e68c2a5fd2fb368dfd67a28a7a6c9e7493633510aa2a0f7b7402ed",
+  "row_count": 746,
+  "source_method": "CryptoHFTDataClient.get_candles",
+  "symbol": "AVAXUSDT"
+}

@@ -1,0 +1,11 @@
+{
+  "allow_partial": false,
+  "first": "2026-04-25T00:00:00+00:00",
+  "last": "2026-08-27T04:00:00+00:00",
+  "manifest_gap_count": 0,
+  "manifest_partitions": 6,
+  "parquet_sha256": "259b2886ee300da04d1ab6e9bced82113b1166512520cf1f0e8cbf2414a2859a",
+  "row_count": 746,
+  "source_method": "CryptoHFTDataClient.get_candles",
+  "symbol": "OPUSDT"
+}

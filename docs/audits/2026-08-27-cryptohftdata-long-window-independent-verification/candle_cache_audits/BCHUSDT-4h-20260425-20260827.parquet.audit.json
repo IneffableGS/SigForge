@@ -1,0 +1,11 @@
+{
+  "allow_partial": false,
+  "first": "2026-04-25T00:00:00+00:00",
+  "last": "2026-08-27T04:00:00+00:00",
+  "manifest_gap_count": 0,
+  "manifest_partitions": 8,
+  "parquet_sha256": "3d16d9a0196e679d3657df2f982512b10dd5953c40b4855677c439d17928a1b9",
+  "row_count": 746,
+  "source_method": "CryptoHFTDataClient.get_candles",
+  "symbol": "BCHUSDT"
+}

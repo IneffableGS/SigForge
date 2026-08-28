@@ -1,0 +1,11 @@
+{
+  "allow_partial": false,
+  "first": "2026-04-25T00:00:00+00:00",
+  "last": "2026-08-27T04:00:00+00:00",
+  "manifest_gap_count": 0,
+  "manifest_partitions": 6,
+  "parquet_sha256": "60093b3bc9d2c089f591690b68b0b8a1aa04c91fd6c8fc41775e02ac1aac9217",
+  "row_count": 746,
+  "source_method": "CryptoHFTDataClient.get_candles",
+  "symbol": "LINKUSDT"
+}
