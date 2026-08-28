@@ -1,0 +1,65 @@
+{
+  "lock_type": "h_fundrev_preregistration_v1",
+  "hypothesis_id": "H-FUNDREV-CHD-2026-08-R1",
+  "family_primary": "H-FUNDREV-CHD-2026-08-R1",
+  "status": "FROZEN_PRE_OOS_NO_EXECUTION",
+  "frozen_at_utc": "2026-08-28T14:50:00Z",
+  "baseline_git_head": "7e01578f9f2cd4be3bf938ac08a0c56277a8bda7",
+  "dataset": {
+    "root": "data/cryptohftdata_long_window_s3",
+    "name": "panel-19x4h-cryptohftdata-modern-long-window",
+    "fingerprint": "ee6a38645c08fa29aa8cab6f27f940efe72ea35a1eb9af9df52ba68668a5682a",
+    "window_start_utc": "2026-04-25T00:00:00Z",
+    "window_end_utc": "2026-08-27T04:00:00Z",
+    "timeframe": "4h",
+    "funding": "8h UTC grid (00/08/16)",
+    "symbols": [
+      "ADA", "APT", "ARB", "ATOM", "AVAX", "BCH", "BNB", "BTC", "DOGE", "DOT",
+      "ETH", "LINK", "LTC", "NEAR", "OP", "SOL", "SUI", "UNI", "XRP"
+    ],
+    "common_bars": 746,
+    "funding_rows_per_symbol": 373
+  },
+  "parameter_grid": {
+    "holding_horizon_4h_bars": [6, 12, 24],
+    "primary_horizon": 12,
+    "top_n": 3,
+    "lookback": "latest_funding_only",
+    "tests_conducted": 3,
+    "multiplicity_method": "design_based_primary_commitment",
+    "family_decision_rule": "PRIMARY_ONLY_PROMOTION"
+  },
+  "unchanged_contract": {
+    "entry": "t_plus_1_open",
+    "exit": "t_plus_1_plus_h_close",
+    "split": "wave2a._window_bounds(n=746,h,oos_frac=0.6)",
+    "ci": "time_block_bootstrap_mean_ci(block_size=24,seed=0,n_boot=2000,95pct)",
+    "base_cost_bps": 18.1,
+    "funding": "real_canonical_causal_long_pay_short_receive",
+    "min_oos_samples": 50,
+    "min_net_ci_low_bps": 22.0,
+    "venue_cost_verified": false
+  },
+  "pre_oos_feasibility": {
+    "h6_oos_start": 460,
+    "h6_pooled_legs": 282,
+    "h12_oos_start": 471,
+    "h12_pooled_legs": 132,
+    "h24_oos_start": 495,
+    "h24_pooled_legs": 60,
+    "certification_sample_gate_reachable": true
+  },
+  "execution": {
+    "discovery_executed": false,
+    "oos_executed": false,
+    "edge_computed": false,
+    "ci_computed": false,
+    "replication_executed": false,
+    "robustness_executed": false,
+    "certification_status_computed": false,
+    "trading_executed": false,
+    "push_or_pr": false
+  },
+  "spec": "docs/research/2026-08-28-h-fundrev-cryptohftdata-preregistration.md",
+  "spec_sha256": "59145d96824353eaba12204ddf9dab83a840ce272ac45c6fc43c69895ad70158"
+}
