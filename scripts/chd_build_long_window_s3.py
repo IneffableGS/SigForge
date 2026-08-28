@@ -426,7 +426,48 @@ def main() -> int:
                 probe_alternate=True,
             )
             t0 = time.monotonic()
-            transferred = download_object(provider, obj, decompress=True)
+            transferred = None
+            last_error: Exception | None = None
+            provider_for_attempt = provider
+            for attempt in range(5):
+                try:
+                    transferred = download_object(provider_for_attempt, obj, decompress=True)
+                    break
+                except Exception as exc:  # noqa: BLE001 - transient-only outer retry
+                    message = str(exc)
+                    transient = any(
+                        token in message
+                        for token in (
+                            "ConnectionError",
+                            "RemoteDisconnected",
+                            "Connection aborted",
+                            "ProtocolError",
+                            "Connection broken",
+                            "IncompleteRead",
+                            "ChunkedEncodingError",
+                            "ReadTimeout",
+                            "ConnectTimeout",
+                        )
+                    )
+                    if not transient or attempt == 4:
+                        raise RuntimeError(
+                            f"{exchange}: funding S3 download failed for {obj.key}: {exc}"
+                        ) from exc
+                    last_error = exc
+                    time.sleep(min(2.0 * (attempt + 1), 10.0))
+                    try:
+                        # A fresh provider uses a new session + fresh credentials,
+                        # avoiding any poisoned keep-alive connection.
+                        provider_for_attempt = source._client._bulk_credential_provider(
+                            max_workers=args.max_workers
+                        )
+                        provider_for_attempt.client()
+                    except Exception as refresh_exc:  # noqa: BLE001 - fail-closed
+                        raise RuntimeError(
+                            f"{exchange}: funding S3 credential refresh failed: {refresh_exc}"
+                        ) from refresh_exc
+            if last_error is not None:
+                raise RuntimeError(f"{exchange}: funding S3 download transient retries exhausted: {last_error}")
             elapsed = time.monotonic() - t0
             if transferred is None or not obj.dest_path.exists():
                 raise RuntimeError(f"{exchange}: funding object download failed: {key}")
@@ -458,12 +499,16 @@ def main() -> int:
             for (day, hour, ms) in boundaries
         ]
         all_proofs: dict[str, list[dict]] = {f"{s}USDT": [] for s in SYMBOLS_19}
+        completed_count = 0
         with ThreadPoolExecutor(max_workers=args.max_workers) as pool:
             futures = {pool.submit(prove_funding_one, task): task for task in tasks}
             try:
                 for future in as_completed(futures):
                     exchange, proof = future.result()
                     all_proofs[exchange].append(proof)
+                    completed_count += 1
+                    if completed_count % 1000 == 0:
+                        print(f"funding progress: {completed_count}/{len(tasks)}", flush=True)
             except BaseException:
                 for queued in futures:
                     queued.cancel()
