@@ -45,7 +45,11 @@ def strategy_decision_to_intent(
         # is resolved at execution time (confirm_price), never a model
         # probability. risk_budget_pct is carried for provenance; the operative
         # position fraction is size_pct_equity (= risk_budget_pct / stop_pct).
+        # When the engine computed a risk-budget notional
+        # (equity * risk_pct / stop_pct), carry it through so the OMS sizer
+        # uses fixed-notional sizing instead of dropping the risk budget.
         size_pct_equity=max(Decimal("0.01"), min(decision.position_size, Decimal("0.10"))),
+        notional_usdt=decision.notional_usdt,
         risk_budget_pct=decision.risk_budget_pct,
     )
     exit_ = ExitSpec(
