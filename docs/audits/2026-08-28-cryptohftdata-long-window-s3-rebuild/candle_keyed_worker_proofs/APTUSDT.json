@@ -1,0 +1,42 @@
+{
+  "authentication": "authenticated",
+  "candles_transport": "keyed_worker",
+  "rows": [
+    {
+      "bytes": 3294265,
+      "key": "candles/v1/binance_futures/APTUSDT/2026-04.parquet",
+      "month": "2026-04",
+      "rows": 70170,
+      "sha256": "84162ec1ad3574ad199ba2afb6ef30bc34caa7bade26defe510cd7b75ff6dff8"
+    },
+    {
+      "bytes": 3560627,
+      "key": "candles/v1/binance_futures/APTUSDT/2026-05.parquet",
+      "month": "2026-05",
+      "rows": 72509,
+      "sha256": "42227d23fc173f2ea15f69b3438776d496e3272dd0d64b956bf8e8098be289bf"
+    },
+    {
+      "bytes": 3381326,
+      "key": "candles/v1/binance_futures/APTUSDT/2026-06.parquet",
+      "month": "2026-06",
+      "rows": 70170,
+      "sha256": "36dd2de9379924c95365a6eba3bb668ced65192a95c8575ba488373afd1b721e"
+    },
+    {
+      "bytes": 3280522,
+      "key": "candles/v1/binance_futures/APTUSDT/2026-07.parquet",
+      "month": "2026-07",
+      "rows": 72509,
+      "sha256": "93728adc25ba90629e93cf086d064d6834b8187406d19d18a4f5b954b4778b44"
+    },
+    {
+      "bytes": 3007896,
+      "key": "candles/v1/binance_futures/APTUSDT/2026-08.a4757ff17fab63671f7edc2590e1f1f392c3beddd37c868c51045ddc332e13ff.parquet",
+      "month": "2026-08",
+      "rows": 63484,
+      "sha256": "a4757ff17fab63671f7edc2590e1f1f392c3beddd37c868c51045ddc332e13ff"
+    }
+  ],
+  "symbol": "APTUSDT"
+}

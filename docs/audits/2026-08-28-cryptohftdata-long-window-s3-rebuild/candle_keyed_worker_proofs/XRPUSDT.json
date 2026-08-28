@@ -1,0 +1,42 @@
+{
+  "authentication": "authenticated",
+  "candles_transport": "keyed_worker",
+  "rows": [
+    {
+      "bytes": 2396554,
+      "key": "candles/v1/binance_futures/XRPUSDT/2026-04.parquet",
+      "month": "2026-04",
+      "rows": 48650,
+      "sha256": "607fb462d612c589d06650aa71cfbfce071483a497b18cdc230c982c09b0fbdc"
+    },
+    {
+      "bytes": 3724894,
+      "key": "candles/v1/binance_futures/XRPUSDT/2026-05.parquet",
+      "month": "2026-05",
+      "rows": 72509,
+      "sha256": "f0c3e4334a85a8618c1791b91ae787418fade7904f2cc9801fd89ae40fc2193b"
+    },
+    {
+      "bytes": 3595008,
+      "key": "candles/v1/binance_futures/XRPUSDT/2026-06.parquet",
+      "month": "2026-06",
+      "rows": 70170,
+      "sha256": "b9de260cbab673cbb9602052022f0f7c7543eef0ee321c17132b7c26e735eb21"
+    },
+    {
+      "bytes": 3565223,
+      "key": "candles/v1/binance_futures/XRPUSDT/2026-07.parquet",
+      "month": "2026-07",
+      "rows": 72509,
+      "sha256": "5d04cc707bba6a86d87192b2358b09b3171f0fd5ff518a178e43da868866c40f"
+    },
+    {
+      "bytes": 3334679,
+      "key": "candles/v1/binance_futures/XRPUSDT/2026-08.0901a034c69664943531af7e5d2a80b32740c2677aa3fdd396db5406d64ed85a.parquet",
+      "month": "2026-08",
+      "rows": 63484,
+      "sha256": "0901a034c69664943531af7e5d2a80b32740c2677aa3fdd396db5406d64ed85a"
+    }
+  ],
+  "symbol": "XRPUSDT"
+}

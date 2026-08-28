@@ -1,0 +1,42 @@
+{
+  "authentication": "authenticated",
+  "candles_transport": "keyed_worker",
+  "rows": [
+    {
+      "bytes": 3057630,
+      "key": "candles/v1/binance_futures/DOTUSDT/2026-04.parquet",
+      "month": "2026-04",
+      "rows": 70170,
+      "sha256": "76c090b89ca7d546b359d14040618bd7bb1209055346d83947e97907eaa0ae10"
+    },
+    {
+      "bytes": 3282693,
+      "key": "candles/v1/binance_futures/DOTUSDT/2026-05.parquet",
+      "month": "2026-05",
+      "rows": 72509,
+      "sha256": "6ed994c1d88c78c257795b535b76cb969ad1bafd1dbfb54d05fa56aafb9374e1"
+    },
+    {
+      "bytes": 3170828,
+      "key": "candles/v1/binance_futures/DOTUSDT/2026-06.parquet",
+      "month": "2026-06",
+      "rows": 70170,
+      "sha256": "ae6206c6f2cd0633e1e52f2925d9720e2b8d84e8c6b291a6131efa0d4d405c4d"
+    },
+    {
+      "bytes": 3226377,
+      "key": "candles/v1/binance_futures/DOTUSDT/2026-07.parquet",
+      "month": "2026-07",
+      "rows": 72509,
+      "sha256": "5ec73a6244ea1b109497ba2a3b3d3a1a29fab4abb40280ac004c2949a51c6738"
+    },
+    {
+      "bytes": 3095329,
+      "key": "candles/v1/binance_futures/DOTUSDT/2026-08.3e4fc62fcdab92b0f17e059abbff950a160bbc3774300fdb81d91bb20eebde00.parquet",
+      "month": "2026-08",
+      "rows": 63484,
+      "sha256": "3e4fc62fcdab92b0f17e059abbff950a160bbc3774300fdb81d91bb20eebde00"
+    }
+  ],
+  "symbol": "DOTUSDT"
+}

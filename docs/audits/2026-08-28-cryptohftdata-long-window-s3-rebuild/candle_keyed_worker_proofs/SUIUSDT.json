@@ -1,0 +1,42 @@
+{
+  "authentication": "authenticated",
+  "candles_transport": "keyed_worker",
+  "rows": [
+    {
+      "bytes": 3356008,
+      "key": "candles/v1/binance_futures/SUIUSDT/2026-04.parquet",
+      "month": "2026-04",
+      "rows": 69595,
+      "sha256": "02eb2ee2c49bb3e98da5c2ca196e974940b56b7f9dedea2321feed58534a9981"
+    },
+    {
+      "bytes": 3792914,
+      "key": "candles/v1/binance_futures/SUIUSDT/2026-05.parquet",
+      "month": "2026-05",
+      "rows": 72509,
+      "sha256": "564410c208f0df53d6a00d58d30851c782953d618dfda0b5b7dec8db61d2e16f"
+    },
+    {
+      "bytes": 3485743,
+      "key": "candles/v1/binance_futures/SUIUSDT/2026-06.parquet",
+      "month": "2026-06",
+      "rows": 70170,
+      "sha256": "5ad44a0cb8a27fbdc0d0f17d648402be471d05b31bceec2d30d740e3855167df"
+    },
+    {
+      "bytes": 3426322,
+      "key": "candles/v1/binance_futures/SUIUSDT/2026-07.parquet",
+      "month": "2026-07",
+      "rows": 72509,
+      "sha256": "1edee60a7f46485087efc8defb23fecc35d530974959a1a197710e6094c13f2f"
+    },
+    {
+      "bytes": 3148344,
+      "key": "candles/v1/binance_futures/SUIUSDT/2026-08.dca46e45a6e879654750b16018531993218539f8ef019568270ef0e56790f7ce.parquet",
+      "month": "2026-08",
+      "rows": 63484,
+      "sha256": "dca46e45a6e879654750b16018531993218539f8ef019568270ef0e56790f7ce"
+    }
+  ],
+  "symbol": "SUIUSDT"
+}

@@ -1,0 +1,42 @@
+{
+  "authentication": "authenticated",
+  "candles_transport": "keyed_worker",
+  "rows": [
+    {
+      "bytes": 885316,
+      "key": "candles/v1/binance_futures/ETHUSDT/2026-04.parquet",
+      "month": "2026-04",
+      "rows": 14183,
+      "sha256": "a09bda51d162ec7095ce47e599f0b15e9e3e816296b7c7e20d9a80f258987772"
+    },
+    {
+      "bytes": 4403389,
+      "key": "candles/v1/binance_futures/ETHUSDT/2026-05.parquet",
+      "month": "2026-05",
+      "rows": 72509,
+      "sha256": "bb9a1a071c5a20cfc75e018212f83c85a52415db92c33bd956a0ffa8d118a66d"
+    },
+    {
+      "bytes": 4259603,
+      "key": "candles/v1/binance_futures/ETHUSDT/2026-06.parquet",
+      "month": "2026-06",
+      "rows": 70170,
+      "sha256": "9645682c2ca2a81df195728a446869f97cbaf4f1e9d9bbaf1483e824808dfd46"
+    },
+    {
+      "bytes": 4269064,
+      "key": "candles/v1/binance_futures/ETHUSDT/2026-07.parquet",
+      "month": "2026-07",
+      "rows": 72509,
+      "sha256": "54aba895890705d08506b1a0faf1708a0443dfe01b6dd50da9b026f02d3e1a7d"
+    },
+    {
+      "bytes": 3801795,
+      "key": "candles/v1/binance_futures/ETHUSDT/2026-08.e7cceb07218d786928e869bc1db984346095fb5b3b286f76ffafcf9aae698539.parquet",
+      "month": "2026-08",
+      "rows": 63484,
+      "sha256": "e7cceb07218d786928e869bc1db984346095fb5b3b286f76ffafcf9aae698539"
+    }
+  ],
+  "symbol": "ETHUSDT"
+}

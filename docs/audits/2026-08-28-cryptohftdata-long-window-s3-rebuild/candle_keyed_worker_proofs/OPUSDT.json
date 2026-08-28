@@ -1,0 +1,42 @@
+{
+  "authentication": "authenticated",
+  "candles_transport": "keyed_worker",
+  "rows": [
+    {
+      "bytes": 3209126,
+      "key": "candles/v1/binance_futures/OPUSDT/2026-04.parquet",
+      "month": "2026-04",
+      "rows": 70170,
+      "sha256": "c558b64460bbca8d9052f6d7fa99c8a3ec53ae4a48d99e6303a92934b70ec02e"
+    },
+    {
+      "bytes": 3478961,
+      "key": "candles/v1/binance_futures/OPUSDT/2026-05.parquet",
+      "month": "2026-05",
+      "rows": 72509,
+      "sha256": "af02de1ebc2935ab764b04bd6f41a7a0bd0f89996dbe046c312979f923730008"
+    },
+    {
+      "bytes": 3305663,
+      "key": "candles/v1/binance_futures/OPUSDT/2026-06.parquet",
+      "month": "2026-06",
+      "rows": 70170,
+      "sha256": "2b09219dcfc46f3a680f95c1af8c7b9fc2b624c02ab0c9ffc2fd38624a2ca39d"
+    },
+    {
+      "bytes": 3243653,
+      "key": "candles/v1/binance_futures/OPUSDT/2026-07.parquet",
+      "month": "2026-07",
+      "rows": 72509,
+      "sha256": "4c0eebc7330764a1dc8d9bac17924ebd9422eed3099323ceba7b423fa04371e7"
+    },
+    {
+      "bytes": 3070930,
+      "key": "candles/v1/binance_futures/OPUSDT/2026-08.6390c03af29f673b0ecbd45001dbc8209a4b8cebb4d90b2a6737a0823eaca90b.parquet",
+      "month": "2026-08",
+      "rows": 63484,
+      "sha256": "6390c03af29f673b0ecbd45001dbc8209a4b8cebb4d90b2a6737a0823eaca90b"
+    }
+  ],
+  "symbol": "OPUSDT"
+}

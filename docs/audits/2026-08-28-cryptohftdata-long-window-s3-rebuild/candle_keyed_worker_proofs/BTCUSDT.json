@@ -1,0 +1,42 @@
+{
+  "authentication": "authenticated",
+  "candles_transport": "keyed_worker",
+  "rows": [
+    {
+      "bytes": 4130956,
+      "key": "candles/v1/binance_futures/BTCUSDT/2026-04.parquet",
+      "month": "2026-04",
+      "rows": 70170,
+      "sha256": "2d9f93c476fcb0c14018c312070e37d9dcc5b9cf3d231493f281cb43e75b94c6"
+    },
+    {
+      "bytes": 4310955,
+      "key": "candles/v1/binance_futures/BTCUSDT/2026-05.parquet",
+      "month": "2026-05",
+      "rows": 72509,
+      "sha256": "caba61b6ad3fd5e08ec82a737aa4b57cbc6e569ed6f9e978ef3c3f3efb4c6c72"
+    },
+    {
+      "bytes": 4220496,
+      "key": "candles/v1/binance_futures/BTCUSDT/2026-06.parquet",
+      "month": "2026-06",
+      "rows": 70170,
+      "sha256": "04542908a3463e184e9ec52e76c633b6d5456cdd80ba60ec50d05d04de2603e7"
+    },
+    {
+      "bytes": 4135909,
+      "key": "candles/v1/binance_futures/BTCUSDT/2026-07.parquet",
+      "month": "2026-07",
+      "rows": 72509,
+      "sha256": "67052d4c4e4a6fdc5ed3d2736ae64aca6821a5ac311c9bf53df1940f0932fa12"
+    },
+    {
+      "bytes": 3739521,
+      "key": "candles/v1/binance_futures/BTCUSDT/2026-08.e03596146882c3d80fe9936c5642f58b1f09770d80f5fefc6622aa4f61b4eae6.parquet",
+      "month": "2026-08",
+      "rows": 63484,
+      "sha256": "e03596146882c3d80fe9936c5642f58b1f09770d80f5fefc6622aa4f61b4eae6"
+    }
+  ],
+  "symbol": "BTCUSDT"
+}

@@ -1,0 +1,42 @@
+{
+  "authentication": "authenticated",
+  "candles_transport": "keyed_worker",
+  "rows": [
+    {
+      "bytes": 3236966,
+      "key": "candles/v1/binance_futures/ARBUSDT/2026-04.parquet",
+      "month": "2026-04",
+      "rows": 70170,
+      "sha256": "4a640eb449b5375cd33bb86cfc3cef550c71d217952cc51525169568893466ec"
+    },
+    {
+      "bytes": 3438263,
+      "key": "candles/v1/binance_futures/ARBUSDT/2026-05.parquet",
+      "month": "2026-05",
+      "rows": 72509,
+      "sha256": "00b382b68acd8f470e87a947271248dd9fd8377af489248064c20ec5f31d5d32"
+    },
+    {
+      "bytes": 3446515,
+      "key": "candles/v1/binance_futures/ARBUSDT/2026-06.parquet",
+      "month": "2026-06",
+      "rows": 70170,
+      "sha256": "596181598968543cfa3b1a1432dcae360d6e0e86904a77964cbd7d7e4b6252ca"
+    },
+    {
+      "bytes": 3566536,
+      "key": "candles/v1/binance_futures/ARBUSDT/2026-07.parquet",
+      "month": "2026-07",
+      "rows": 72509,
+      "sha256": "cc11ba6a2306061d7883d63450803b8fcb3354ca60fa5b41b3e9e8a51fe71051"
+    },
+    {
+      "bytes": 3211217,
+      "key": "candles/v1/binance_futures/ARBUSDT/2026-08.db11a661303438330bb05a7bcaf7c19ed37f5a04d1f3718d1a4eb35a2c5fdf2a.parquet",
+      "month": "2026-08",
+      "rows": 63688,
+      "sha256": "db11a661303438330bb05a7bcaf7c19ed37f5a04d1f3718d1a4eb35a2c5fdf2a"
+    }
+  ],
+  "symbol": "ARBUSDT"
+}
