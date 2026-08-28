@@ -1,0 +1,34 @@
+{
+  "kind": "p5_continuity_state",
+  "status": "P5_IN_PROGRESS",
+  "day0_utc": "2026-08-28",
+  "day0_anchor_ts_utc": "2026-08-28T14:43:25.630246+00:00",
+  "completion_target_utc": "2026-09-04T14:43:25.630246+00:00",
+  "duration_hours": 168,
+  "chain_days_utc": ["2026-08-28", "2026-08-29", "2026-08-30", "2026-08-31", "2026-09-01", "2026-09-02", "2026-09-03"],
+  "expected_daily_evidence": {
+    "2026-08-28": "pilot_data/pilot/soak_daily_20260828T144325Z.json"
+  },
+  "qualifying_days": ["2026-08-28"],
+  "pending_days": ["2026-08-29", "2026-08-30", "2026-08-31", "2026-09-01", "2026-09-02", "2026-09-03"],
+  "failed_days": [],
+  "missing_days": [],
+  "rules": {
+    "one_formal_check_per_utc_day": true,
+    "no_backfill": true,
+    "no_reconstruction_of_08_25_08_27": true,
+    "no_auto_restart_on_failure": true,
+    "fail_closed_on_any_day_failure": true,
+    "round_trip_not_authorized": true,
+    "real_trading_not_authorized": true,
+    "heartbeat_alone_is_not_p5_evidence": true,
+    "verifier_required_before_p5_pass": true
+  },
+  "approval": {
+    "source": "user explicit approval in mainline conversation (2026-08-28)",
+    "day0": "2026-08-28 UTC",
+    "scope": "P5 continuity soak only; no trading authorization",
+    "record": "docs/audits/2026-08-28-p5-continuity/approval_record.md"
+  },
+  "note": "Chain anchored at post-approval daily check 2026-08-28T14:43:25Z. Pre-approval exploratory check 2026-08-28T14:27:33Z is excluded. P5 is IN PROGRESS; PASS can only be claimed after independent verifier confirms 7 qualifying days on/after 2026-09-04."
+}
