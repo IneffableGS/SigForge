@@ -1,0 +1,119 @@
+{
+  "coverage": {
+    "corrupt": [],
+    "downloaded_valid": 57,
+    "expected_files": 57,
+    "missing": [],
+    "total_rows": 8982604
+  },
+  "feature_capability": {
+    "ADAUSDT": {
+      "bars": 18,
+      "bars_with_trades": 17,
+      "last_cvd": -32561949.0
+    },
+    "APTUSDT": {
+      "bars": 18,
+      "bars_with_trades": 17,
+      "last_cvd": -646808.4000000001
+    },
+    "ARBUSDT": {
+      "bars": 18,
+      "bars_with_trades": 17,
+      "last_cvd": -4999657.699999997
+    },
+    "ATOMUSDT": {
+      "bars": 18,
+      "bars_with_trades": 17,
+      "last_cvd": -172778.49999999988
+    },
+    "AVAXUSDT": {
+      "bars": 18,
+      "bars_with_trades": 17,
+      "last_cvd": -125092.0
+    },
+    "BCHUSDT": {
+      "bars": 18,
+      "bars_with_trades": 17,
+      "last_cvd": -8177.205000000002
+    },
+    "BNBUSDT": {
+      "bars": 18,
+      "bars_with_trades": 17,
+      "last_cvd": -33296.96000000001
+    },
+    "BTCUSDT": {
+      "bars": 18,
+      "bars_with_trades": 17,
+      "last_cvd": -13256.736999999997
+    },
+    "DOGEUSDT": {
+      "bars": 18,
+      "bars_with_trades": 17,
+      "last_cvd": -32966965.0
+    },
+    "DOTUSDT": {
+      "bars": 18,
+      "bars_with_trades": 17,
+      "last_cvd": -2065450.8000000005
+    },
+    "ETHUSDT": {
+      "bars": 18,
+      "bars_with_trades": 17,
+      "last_cvd": -30590.22200000001
+    },
+    "LINKUSDT": {
+      "bars": 18,
+      "bars_with_trades": 17,
+      "last_cvd": -1218616.61
+    },
+    "LTCUSDT": {
+      "bars": 18,
+      "bars_with_trades": 17,
+      "last_cvd": 99760.65799999998
+    },
+    "NEARUSDT": {
+      "bars": 18,
+      "bars_with_trades": 17,
+      "last_cvd": 1768348.0
+    },
+    "OPUSDT": {
+      "bars": 18,
+      "bars_with_trades": 17,
+      "last_cvd": -8420312.399999999
+    },
+    "SOLUSDT": {
+      "bars": 18,
+      "bars_with_trades": 17,
+      "last_cvd": 154283.0
+    },
+    "SUIUSDT": {
+      "bars": 18,
+      "bars_with_trades": 17,
+      "last_cvd": -24737335.900000002
+    },
+    "UNIUSDT": {
+      "bars": 18,
+      "bars_with_trades": 17,
+      "last_cvd": 65220.0
+    },
+    "XRPUSDT": {
+      "bars": 18,
+      "bars_with_trades": 17,
+      "last_cvd": -49367435.099999994
+    }
+  },
+  "fingerprint_deterministic": true,
+  "manifest_fingerprint": "2dfc87926255dbca10697993c263d6234c7af8d54116e341c599f06ba80af273",
+  "module": "orderflow_data_capability",
+  "note": "validation window proves source->archive->raw->manifest->fingerprint->rebuild; research OOS window requires expanded acquisition",
+  "rebuild_fingerprint": "2dfc87926255dbca10697993c263d6234c7af8d54116e341c599f06ba80af273",
+  "source": "https://data.binance.vision/data/futures/um/daily/aggTrades",
+  "symbols": 19,
+  "verdict": "PASS",
+  "window": {
+    "days": 3,
+    "end": "2023-06-03",
+    "start": "2023-06-01"
+  }
+}
