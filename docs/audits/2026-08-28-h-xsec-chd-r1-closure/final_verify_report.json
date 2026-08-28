@@ -1,0 +1,82 @@
+{
+  "checks": {
+    "dataset_fingerprint": {
+      "expected": "ee6a38645c08fa29aa8cab6f27f940efe72ea35a1eb9af9df52ba68668a5682a",
+      "match": true,
+      "rebuilt": "ee6a38645c08fa29aa8cab6f27f940efe72ea35a1eb9af9df52ba68668a5682a",
+      "stored": "ee6a38645c08fa29aa8cab6f27f940efe72ea35a1eb9af9df52ba68668a5682a"
+    },
+    "family_closure": {
+      "adjusted_defined_in_prereg": false,
+      "adjusted_executed": false,
+      "raw_eligible_ids": []
+    },
+    "family_membership": {
+      "actual_ids": [
+        "H-XSEC-4H-CHD-2026-08-R1-k6-h6",
+        "H-XSEC-4H-CHD-2026-08-R1-k6-h12",
+        "H-XSEC-4H-CHD-2026-08-R1-k6-h24",
+        "H-XSEC-4H-CHD-2026-08-R1-k12-h6",
+        "H-XSEC-4H-CHD-2026-08-R1-k12-h12",
+        "H-XSEC-4H-CHD-2026-08-R1-k12-h24",
+        "H-XSEC-4H-CHD-2026-08-R1-k24-h6",
+        "H-XSEC-4H-CHD-2026-08-R1-k24-h12",
+        "H-XSEC-4H-CHD-2026-08-R1-k24-h24"
+      ],
+      "expected_ids": [
+        "H-XSEC-4H-CHD-2026-08-R1-k6-h6",
+        "H-XSEC-4H-CHD-2026-08-R1-k6-h12",
+        "H-XSEC-4H-CHD-2026-08-R1-k6-h24",
+        "H-XSEC-4H-CHD-2026-08-R1-k12-h6",
+        "H-XSEC-4H-CHD-2026-08-R1-k12-h12",
+        "H-XSEC-4H-CHD-2026-08-R1-k12-h24",
+        "H-XSEC-4H-CHD-2026-08-R1-k24-h6",
+        "H-XSEC-4H-CHD-2026-08-R1-k24-h12",
+        "H-XSEC-4H-CHD-2026-08-R1-k24-h24"
+      ],
+      "match": true
+    },
+    "final_closure": {
+      "final_verdict": "R1_NOT_CERTIFIED_CLOSED",
+      "oos_commit": "af91931",
+      "oos_results_sha256": "5ccb46ba4648c5bca631ccf60f41d10181c5ea233b1efc12fe5f1babf46a7d0b",
+      "pre_oos_commit": "eba791e",
+      "raw_eligible_count": 0,
+      "raw_eligible_ids": [],
+      "verdict": "PASS"
+    },
+    "oos_results": {
+      "blob_sha": "bc4badf6d3bbeb9919e6454a1b3cb89ce26e60d5",
+      "cells": 9,
+      "commit": "af91931",
+      "commit_content_match": true,
+      "dataset_fingerprint": "ee6a38645c08fa29aa8cab6f27f940efe72ea35a1eb9af9df52ba68668a5682a",
+      "sha256": "5ccb46ba4648c5bca631ccf60f41d10181c5ea233b1efc12fe5f1babf46a7d0b",
+      "spec_sha256": "1acdff05625e31a8cf121bf38b7d7657ea6a6b8fa99cda6433d131c6341fc648"
+    },
+    "raw_eligibility_recomputed": {
+      "H-XSEC-4H-CHD-2026-08-R1-k12-h12": false,
+      "H-XSEC-4H-CHD-2026-08-R1-k12-h24": false,
+      "H-XSEC-4H-CHD-2026-08-R1-k12-h6": false,
+      "H-XSEC-4H-CHD-2026-08-R1-k24-h12": false,
+      "H-XSEC-4H-CHD-2026-08-R1-k24-h24": false,
+      "H-XSEC-4H-CHD-2026-08-R1-k24-h6": false,
+      "H-XSEC-4H-CHD-2026-08-R1-k6-h12": false,
+      "H-XSEC-4H-CHD-2026-08-R1-k6-h24": false,
+      "H-XSEC-4H-CHD-2026-08-R1-k6-h6": false
+    },
+    "spec_sha256": {
+      "computed": "1acdff05625e31a8cf121bf38b7d7657ea6a6b8fa99cda6433d131c6341fc648",
+      "expected": "1acdff05625e31a8cf121bf38b7d7657ea6a6b8fa99cda6433d131c6341fc648",
+      "match": true
+    }
+  },
+  "dataset_fingerprint": "ee6a38645c08fa29aa8cab6f27f940efe72ea35a1eb9af9df52ba68668a5682a",
+  "family_membership_checked": 9,
+  "final_verdict_recomputed": "R1_NOT_CERTIFIED_CLOSED",
+  "harness": "docs\\audits\\2026-08-28-h-xsec-chd-r1-closure\\final_verifier.py",
+  "problems": [],
+  "raw_eligible_recomputed_ids": [],
+  "spec_sha256": "1acdff05625e31a8cf121bf38b7d7657ea6a6b8fa99cda6433d131c6341fc648",
+  "verdict": "PASS"
+}
