@@ -1,0 +1,52 @@
+{
+  "spike": "2026-08-28 CryptoHFTData long-window S3 rebuild attempt",
+  "verdict": "BLOCKED_FAIL_CLOSED",
+  "scope": "data engineering / reality audit only; no OOS, Discovery, Alpha, parameter research",
+  "authentication": {
+    "api_key_present": true,
+    "transport_resolved": "s3",
+    "s3_credentials_success": true,
+    "bucket": "cryptohftdata-processed",
+    "x_api_key_header_observed": true,
+    "s3_credentials_elapsed_s": 7.343,
+    "jwt": "disabled (use_jwt=false)"
+  },
+  "funding_objects_s3": {
+    "path": "SDK download_object + probe_alternate (no listing)",
+    "pre_cutover_probe": {
+      "requested_key": "binance_futures/2026-08-18/00/BTCUSDT_mark_price.parquet",
+      "resolved_key": "binance_futures/2026-08-18/00/BTCUSDT_mark_price.parquet.zst",
+      "spelling": "parquet.zst",
+      "wire_bytes": 89229,
+      "parsed_bytes": 205832
+    },
+    "post_cutover_probe": {
+      "requested_key": "binance_futures/2026-08-22/00/BTCUSDT_mark_price.parquet",
+      "resolved_key": "binance_futures/2026-08-22/00/BTCUSDT_mark_price.parquet",
+      "spelling": "parquet",
+      "wire_bytes": 104958,
+      "parsed_bytes": 104958
+    }
+  },
+  "candle_objects_s3": {
+    "manifest_partition_example": "candles/v1/binance_futures/BTCUSDT/2026-04.parquet",
+    "get_parquet": "S3LiteError AccessDenied",
+    "get_parquet_zst": "S3LiteError AccessDenied",
+    "list_prefix_candles_v1_binance_futures_BTCUSDT": "S3LiteError AccessDenied",
+    "conclusion": "issued S3 credentials do not authorize the candles/v1/ prefix"
+  },
+  "fail_closed_properties": {
+    "worker_download_endpoint_used": false,
+    "fallback_to_nokey_api": false,
+    "partial_publication": false,
+    "manifest_written": false,
+    "fingerprint_written": false,
+    "canonical_csv_written": false,
+    "dataset_root_created": false
+  },
+  "minimal_required_change": [
+    "provider-side: grant the /s3-credentials R2 scope read access to candles/v1/* (or expose the candle partition bucket), then rerun scripts/chd_build_long_window_s3.py unchanged",
+    "OR explicit user approval: fetch candles via the API-key authenticated Worker endpoint (get_candles with api_key, no no-key fallback) while funding stays on S3; transport recorded per data type"
+  ],
+  "secret_handling": "API key held in memory only; redacted from logs and never written to evidence"
+}
