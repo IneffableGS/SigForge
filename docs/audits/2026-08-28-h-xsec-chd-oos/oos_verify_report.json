@@ -1,0 +1,51 @@
+{
+  "cells_checked": 9,
+  "checks": {
+    "dataset_fingerprint": {
+      "expected": "ee6a38645c08fa29aa8cab6f27f940efe72ea35a1eb9af9df52ba68668a5682a",
+      "match": true,
+      "rebuilt": "ee6a38645c08fa29aa8cab6f27f940efe72ea35a1eb9af9df52ba68668a5682a",
+      "stored": "ee6a38645c08fa29aa8cab6f27f940efe72ea35a1eb9af9df52ba68668a5682a"
+    },
+    "deterministic_reproducibility": "PASS",
+    "loader": {
+      "common_grid_bars": 746,
+      "funding_known_on_grid": {
+        "ADA/USDT": 746,
+        "APT/USDT": 746,
+        "ARB/USDT": 746,
+        "ATOM/USDT": 746,
+        "AVAX/USDT": 746,
+        "BCH/USDT": 746,
+        "BNB/USDT": 746,
+        "BTC/USDT": 746,
+        "DOGE/USDT": 746,
+        "DOT/USDT": 746,
+        "ETH/USDT": 746,
+        "LINK/USDT": 746,
+        "LTC/USDT": 746,
+        "NEAR/USDT": 746,
+        "OP/USDT": 746,
+        "SOL/USDT": 746,
+        "SUI/USDT": 746,
+        "UNI/USDT": 746,
+        "XRP/USDT": 746
+      }
+    },
+    "problems": [],
+    "results": {
+      "cells": 9,
+      "dataset_fingerprint": "ee6a38645c08fa29aa8cab6f27f940efe72ea35a1eb9af9df52ba68668a5682a",
+      "git_head": "eba791e8080e55bb30aa8d4c08c25f6626979821",
+      "hypothesis_id": "H-XSEC-4H-CHD-2026-08-R1",
+      "spec_sha256": "1acdff05625e31a8cf121bf38b7d7657ea6a6b8fa99cda6433d131c6341fc648"
+    },
+    "verdict": "PASS"
+  },
+  "dataset_root": "data\\cryptohftdata_long_window_s3",
+  "fingerprint": "ee6a38645c08fa29aa8cab6f27f940efe72ea35a1eb9af9df52ba68668a5682a",
+  "harness": "docs\\audits\\2026-08-28-h-xsec-chd-oos\\oos_verifier.py",
+  "problems": [],
+  "runner_results": "docs\\audits\\2026-08-28-h-xsec-chd-oos\\oos_results.json",
+  "verdict": "PASS"
+}
