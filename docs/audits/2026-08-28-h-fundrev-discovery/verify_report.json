@@ -1,0 +1,10 @@
+{
+  "cells_checked": 3,
+  "dataset_fingerprint": "ee6a38645c08fa29aa8cab6f27f940efe72ea35a1eb9af9df52ba68668a5682a",
+  "harness": "docs\\audits\\2026-08-28-h-fundrev-discovery\\verifier.py",
+  "problems": [],
+  "recomputed_eligible": [],
+  "recomputed_outcome": "HONESTLY_REJECTED_CLOSED",
+  "spec_sha256": "59145d96824353eaba12204ddf9dab83a840ce272ac45c6fc43c69895ad70158",
+  "verdict": "PASS"
+}
