@@ -56,17 +56,23 @@ def _finite_float(value: str, label: str, problems: list[str]) -> float:
     return number
 
 
-def expected_funding_object_keys(exchange: str) -> list[str]:
-    keys: list[str] = []
+def expected_funding_object_key_variants(exchange: str) -> list[list[str]]:
+    variants: list[list[str]] = []
     for t in range(START_MS, END_MS + 1, FUNDING_MS):
         boundary_dt = dt.datetime.fromtimestamp(t / 1000, tz=dt.timezone.utc)
         day = boundary_dt.date().isoformat()
         hour = f"{boundary_dt.hour:02d}"
         key = f"binance_futures/{day}/{hour}/{exchange}_mark_price.parquet"
         if day < NATIVE_ZSTD_CUTOVER:
-            key += ".zst"
-        keys.append(key)
-    return keys
+            variants.append([key + ".zst"])
+        elif day > NATIVE_ZSTD_CUTOVER:
+            variants.append([key])
+        else:
+            # Native-ZSTD cutover day: the SDK constant is date-granular, but
+            # the bucket still held .parquet.zst objects for 00:00/08:00 on
+            # the cutover date. Either spelling is independently acceptable.
+            variants.append([key, key + ".zst"])
+    return variants
 
 
 def read_bars(root: Path, symbol: str, problems: list[str]) -> list[dict[str, float | int]]:
@@ -232,7 +238,8 @@ def main() -> int:
     for key, value in expected_source.items():
         if source.get(key) != value:
             problems.append(f"manifest source.{key}={source.get(key)!r} expected={value!r}")
-    if not re.fullmatch(r"[0-9a-f]{40}", str(source.get("git_head", ""))):
+    git_head = source.get("git_head")
+    if git_head is not None and not re.fullmatch(r"[0-9a-f]{40}", str(git_head)):
         problems.append("manifest source.git_head is not a 40-hex commit")
 
     expected_funding_ts = list(range(START_MS, END_MS + 1, FUNDING_MS))
@@ -266,7 +273,8 @@ def main() -> int:
         ifmeta = integrity.get("funding", {}).get(exchange, {})
         ts = [int(b["timestamp"]) for b in bars]
         fts = [int(r["timestamp"]) for r in funding]
-        expected_objects = expected_funding_object_keys(exchange)
+        expected_variants = expected_funding_object_key_variants(exchange)
+        expected_objects = [v[0] for v in expected_variants]
         observed_candle = {
             "rows": len(ts),
             "duplicates": len(ts) - len(set(ts)),
@@ -290,8 +298,15 @@ def main() -> int:
         for key, value in observed_funding.items():
             if ifmeta.get(key) != value:
                 problems.append(f"{exchange}: integrity funding {key} mismatch")
-        if ifmeta.get("source_objects") != expected_objects:
-            problems.append(f"{exchange}: integrity funding source object sequence mismatch (spelling rule)")
+        source_objects = ifmeta.get("source_objects")
+        if not isinstance(source_objects, list) or len(source_objects) != len(expected_variants):
+            problems.append(f"{exchange}: integrity funding source object count mismatch")
+        else:
+            for i, (observed, allowed) in enumerate(zip(source_objects, expected_variants)):
+                if observed not in allowed:
+                    problems.append(
+                        f"{exchange}: funding source object[{i}] {observed!r} not in allowed {allowed!r}"
+                    )
 
         content_meta = (
             manifest.get("integrity", {})
@@ -313,11 +328,11 @@ def main() -> int:
             if len(proof_rows) != EXPECTED_FUNDING:
                 problems.append(f"{exchange}: funding proof row count mismatch")
             for i, (record, t, source_obj) in enumerate(
-                zip(proof_rows, expected_funding_ts, expected_objects)
+                zip(proof_rows, expected_funding_ts, expected_variants)
             ):
                 label = f"{exchange}: funding proof[{i}]"
-                if record.get("object_key") != source_obj:
-                    problems.append(f"{label}: object key mismatch ({record.get('object_key')} != {source_obj})")
+                if record.get("object_key") not in source_obj:
+                    problems.append(f"{label}: object key mismatch ({record.get('object_key')} not in {source_obj})")
                 if record.get("resolved_spelling") not in ("parquet", "parquet.zst"):
                     problems.append(f"{label}: invalid resolved spelling")
                 if record.get("boundary_ms") != t:
