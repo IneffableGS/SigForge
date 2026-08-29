@@ -1,0 +1,9 @@
+{
+  "failed_days": [],
+  "kind": "post_p5_production_readiness_audit",
+  "missing_days": [],
+  "note": "P5 continuity must be independently verifier-PASS; this audit is data-only.",
+  "qualifying_count": 2,
+  "required_qualifying_days": 7,
+  "verdict": "INCOMPLETE"
+}
