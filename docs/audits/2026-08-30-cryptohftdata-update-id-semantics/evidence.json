@@ -1,0 +1,74 @@
+{
+  "kind": "cryptohftdata_update_id_semantics_clarification_audit",
+  "date_utc": "2026-08-30",
+  "git_head": "86075f2162b9a3c856e9fd7cdc7b3bf4f07dc270",
+  "mode": "read_only_no_download_no_implementation",
+  "verdict": "SEMANTICS_UNRESOLVED",
+  "verdict_statement": "Official/SDK documentation does not define the update-id fields; empirical behavior contradicts Binance diff-depth documented semantics and provides no provable completeness invariant. Cannot safely change the validation contract; M2-B remains BLOCKED.",
+  "sources_consulted": [
+    "cryptohftdata==0.7.0 SDK source (client.py, bulk.py, models.py, data_types.py, candles.py, __init__.py)",
+    "CryptoHFTData OpenAPI: https://www.cryptohftdata.com/.well-known/openapi.json (paths /v1/status, /v1/symbols, /v1/download, /v1/jwt-token; no orderbook field schemas)",
+    "CryptoHFTData developers page: https://www.cryptohftdata.com/developers (no update-id/orderbook/snapshot field documentation found)",
+    "Live metadata probes: /v1/status, /v1/symbols, /v1/download object headers, in-memory parquet schema reads"
+  ],
+  "field_classification": {
+    "first_update_id": "UNKNOWN official semantics; EMPIRICALLY per-event lower bound of a monotonic id range; rows<<span",
+    "final_update_id": "UNKNOWN official semantics; EMPIRICALLY per-event upper bound; monotonic",
+    "prev_final_update_id": "UNKNOWN official semantics; EMPIRICALLY equals previous event final in most observed cases but NOT anchored to snapshot last_update_id",
+    "last_update_id": "SUPPORTED_BY_SOURCE as populated ONLY on snapshot rows (AVAX h11: 1930/1930); CONTRADICTED as usable Binance anchor (X != first-update.pu; 0 events satisfy U<=X+1<=u)",
+    "event_type": "SUPPORTED_BY_SOURCE (values 'update'/'snapshot' observed); not field-documented",
+    "snapshot_row_semantics": "EMPIRICALLY_OBSERVED full-book rows at hour boundary carrying last_update_id; SDK describes dataset as 'level-by-level snapshots' (mismatch with update rows)",
+    "multi_row_event": "EMPIRICALLY_OBSERVED rows share (first_update_id,final_update_id); rows are the changed levels of one event",
+    "span_vs_rows": "EMPIRICALLY_OBSERVED u-U+1 (870-4952) >> rows (3-12); not correlated with rows or price range; cause UNKNOWN",
+    "prev_final_definition": "UNKNOWN (no official definition found; Binance definition not satisfiable against the data)",
+    "event_to_event_continuity": "CONTRADICTED: u==pu+1 holds for 0% of consecutive events (AVAX h11 0/55,011; all 5 symbols 0%); id ranges are disjoint and strictly increasing (empirical)",
+    "official_gap_detection": "NONE found; /v1/status provides exchange-hour object counts with min_objects=5 (weak, not per-symbol-hour completeness)",
+    "batching_aggregation_filtering_transformation": "UNKNOWN (no official statement); empirical id behavior deviates from Binance native, consistent with provider-side transformation",
+    "full_capture_guarantee": "UNKNOWN (no official statement found)",
+    "hour_boundary_final_equals_next_prev_final": "EMPIRICALLY_OBSERVED (h11.final == h12.prev_final); semantic meaning UNKNOWN given internal non-contiguity",
+    "snapshot_update_replay_determinism": "EMPIRICALLY SUPPORTED only for best-level reconstruction given complete updates between snapshots; NOT PROVEN (missing events cannot be detected)",
+    "stronger_source_native_completeness_invariant": "NONE found beyond weak /v1/status; UNKNOWN"
+  },
+  "empirical_facts": {
+    "u_monotonic_increasing": true,
+    "consecutive_id_ranges_disjoint_and_increasing": true,
+    "u_equals_pu_plus_1": "0/55011 (AVAX h11); 0% across AVAX/NEAR/UNI/ADA/LINK h11",
+    "rows_per_event_vs_span_examples": [
+      "UNI event u=11413078715044 f=11413078715913: 3 rows, span 870",
+      "AVAX event1: 4 rows, span 1276, price_range 0.356",
+      "AVAX event2: 12 rows, span 4952, price_range 0.092"
+    ],
+    "snapshot_anchor_check": "snapshot last_update_id X=11412769769975; first update event after hour_start U=11412769778909 pu=11412769778700; first.pu != X; 0 events satisfy U<=X+1<=u",
+    "same_price_revisited_across_events": true,
+    "separate_depth_snapshot_objects": "DO NOT EXIST (404 for hourly and daily variants)",
+    "status_endpoint": "binance_futures orderbook 751 objects/hour, min_objects=5 (exchange-hour level)"
+  },
+  "conclusions": {
+    "can_prove": ["event_time/u monotonicity", "book invariants (bid<ask, qty>=0, delete-of-known-level)", "hour-boundary chain (final==next prev_final)", "snapshot rows exist with last_update_id"],
+    "cannot_prove": ["update-id contiguity semantics", "absence of missing market events", "per-symbol-hour completeness", "deterministic completeness validation"],
+    "not_interpretable_as_no_data_loss": "event_time monotonic + bid<ask + qty>=0 do NOT prove no missing events"
+  },
+  "clarification_questions_for_vendor": [
+    "Q1: Official definition of first_update_id/final_update_id/prev_final_update_id and last_update_id in orderbook objects?",
+    "Q2: Why does final_update_id-first_update_id+1 greatly exceed the number of level rows in an event (870-4952 vs 3-12)?",
+    "Q3: What is the required event-to-event id relationship, if any? Is u==pu+1 expected to hold?",
+    "Q4: Does the orderbook object capture the COMPLETE Binance diff-depth stream (no filtering/dedup/batching of events or levels)?",
+    "Q5: What is the official snapshot->update anchoring rule? Does snapshot.last_update_id anchor the following updates?",
+    "Q6: Is there an official per-symbol-hour completeness/gap detection mechanism (beyond /v1/status min_objects)?",
+    "Q7: Are update ids exchange-native Binance ids or provider-remapped?",
+    "Q8: Does the dataset include every price-level update, or only a subset (e.g., best levels)?"
+  ],
+  "constraints_ok": {
+    "data_written_to_disk": false,
+    "production_code_modified": false,
+    "master_guide_changed": false,
+    "bbo_contract_changed": false,
+    "gate_evaluator_evidence_changed": false,
+    "validator_changed": false,
+    "prereg_discovery_oos": false,
+    "p5_touched": false,
+    "frozen_zone_diff": false,
+    "user_wip_changed": false,
+    "push_or_pr": false
+  }
+}
