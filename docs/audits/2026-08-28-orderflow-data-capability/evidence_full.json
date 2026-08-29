@@ -1,0 +1,250 @@
+{
+  "aggtrades": {
+    "expected_files": 1159,
+    "manifest_sha256": "f69dde853ffd51bfcf025afa6d560fad7f2cb48c16d7219c7545fcc6208ed782",
+    "rebuild_deterministic": true,
+    "total_rows": 299574025
+  },
+  "audit": {
+    "bar_grid": 366,
+    "common_4h_bars": 366,
+    "common_funding_aligned": true,
+    "oos_feasibility": {
+      "h12": {
+        "decision_events_oos": 10,
+        "embargo": 12,
+        "oos_start": 243,
+        "pooled_legs": 60,
+        "purge": 12,
+        "sample_gate_50_reachable": true
+      },
+      "h24": {
+        "decision_events_oos": 4,
+        "embargo": 24,
+        "oos_start": 267,
+        "pooled_legs": 24,
+        "purge": 24,
+        "sample_gate_50_reachable": false
+      },
+      "h6": {
+        "decision_events_oos": 22,
+        "embargo": 6,
+        "oos_start": 231,
+        "pooled_legs": 132,
+        "purge": 6,
+        "sample_gate_50_reachable": true
+      }
+    },
+    "per_symbol": {
+      "ADAUSDT": {
+        "bars": 366,
+        "bars_missing_trades": 0,
+        "bars_with_trades": 366,
+        "feature_available_timestamps": 354,
+        "first_event_ms": 1685577605944,
+        "funding_aligned_bars": 366,
+        "funding_rows": 183,
+        "last_event_ms": 1690847999133
+      },
+      "APTUSDT": {
+        "bars": 366,
+        "bars_missing_trades": 0,
+        "bars_with_trades": 366,
+        "feature_available_timestamps": 354,
+        "first_event_ms": 1685577600405,
+        "funding_aligned_bars": 366,
+        "funding_rows": 183,
+        "last_event_ms": 1690847993677
+      },
+      "ARBUSDT": {
+        "bars": 366,
+        "bars_missing_trades": 0,
+        "bars_with_trades": 366,
+        "feature_available_timestamps": 354,
+        "first_event_ms": 1685577606014,
+        "funding_aligned_bars": 366,
+        "funding_rows": 183,
+        "last_event_ms": 1690847999923
+      },
+      "ATOMUSDT": {
+        "bars": 366,
+        "bars_missing_trades": 0,
+        "bars_with_trades": 366,
+        "feature_available_timestamps": 354,
+        "first_event_ms": 1685577605960,
+        "funding_aligned_bars": 366,
+        "funding_rows": 183,
+        "last_event_ms": 1690847998075
+      },
+      "AVAXUSDT": {
+        "bars": 366,
+        "bars_missing_trades": 0,
+        "bars_with_trades": 366,
+        "feature_available_timestamps": 354,
+        "first_event_ms": 1685577600211,
+        "funding_aligned_bars": 366,
+        "funding_rows": 183,
+        "last_event_ms": 1690847996691
+      },
+      "BCHUSDT": {
+        "bars": 366,
+        "bars_missing_trades": 0,
+        "bars_with_trades": 366,
+        "feature_available_timestamps": 354,
+        "first_event_ms": 1685577605998,
+        "funding_aligned_bars": 366,
+        "funding_rows": 183,
+        "last_event_ms": 1690847999155
+      },
+      "BNBUSDT": {
+        "bars": 366,
+        "bars_missing_trades": 0,
+        "bars_with_trades": 366,
+        "feature_available_timestamps": 354,
+        "first_event_ms": 1685577605929,
+        "funding_aligned_bars": 366,
+        "funding_rows": 183,
+        "last_event_ms": 1690847998606
+      },
+      "BTCUSDT": {
+        "bars": 366,
+        "bars_missing_trades": 0,
+        "bars_with_trades": 366,
+        "feature_available_timestamps": 354,
+        "first_event_ms": 1685577600033,
+        "funding_aligned_bars": 366,
+        "funding_rows": 183,
+        "last_event_ms": 1690847999917
+      },
+      "DOGEUSDT": {
+        "bars": 366,
+        "bars_missing_trades": 0,
+        "bars_with_trades": 366,
+        "feature_available_timestamps": 354,
+        "first_event_ms": 1685577600212,
+        "funding_aligned_bars": 366,
+        "funding_rows": 183,
+        "last_event_ms": 1690847999379
+      },
+      "DOTUSDT": {
+        "bars": 366,
+        "bars_missing_trades": 0,
+        "bars_with_trades": 366,
+        "feature_available_timestamps": 354,
+        "first_event_ms": 1685577605968,
+        "funding_aligned_bars": 366,
+        "funding_rows": 183,
+        "last_event_ms": 1690847998768
+      },
+      "ETHUSDT": {
+        "bars": 366,
+        "bars_missing_trades": 0,
+        "bars_with_trades": 366,
+        "feature_available_timestamps": 354,
+        "first_event_ms": 1685577600042,
+        "funding_aligned_bars": 366,
+        "funding_rows": 183,
+        "last_event_ms": 1690847999850
+      },
+      "LINKUSDT": {
+        "bars": 366,
+        "bars_missing_trades": 0,
+        "bars_with_trades": 366,
+        "feature_available_timestamps": 354,
+        "first_event_ms": 1685577600142,
+        "funding_aligned_bars": 366,
+        "funding_rows": 183,
+        "last_event_ms": 1690847991789
+      },
+      "LTCUSDT": {
+        "bars": 366,
+        "bars_missing_trades": 0,
+        "bars_with_trades": 366,
+        "feature_available_timestamps": 354,
+        "first_event_ms": 1685577600211,
+        "funding_aligned_bars": 366,
+        "funding_rows": 183,
+        "last_event_ms": 1690847999280
+      },
+      "NEARUSDT": {
+        "bars": 366,
+        "bars_missing_trades": 0,
+        "bars_with_trades": 366,
+        "feature_available_timestamps": 354,
+        "first_event_ms": 1685577605946,
+        "funding_aligned_bars": 366,
+        "funding_rows": 183,
+        "last_event_ms": 1690847987308
+      },
+      "OPUSDT": {
+        "bars": 366,
+        "bars_missing_trades": 0,
+        "bars_with_trades": 366,
+        "feature_available_timestamps": 354,
+        "first_event_ms": 1685577605960,
+        "funding_aligned_bars": 366,
+        "funding_rows": 183,
+        "last_event_ms": 1690847999655
+      },
+      "SOLUSDT": {
+        "bars": 366,
+        "bars_missing_trades": 0,
+        "bars_with_trades": 366,
+        "feature_available_timestamps": 354,
+        "first_event_ms": 1685577600245,
+        "funding_aligned_bars": 366,
+        "funding_rows": 183,
+        "last_event_ms": 1690847995337
+      },
+      "SUIUSDT": {
+        "bars": 366,
+        "bars_missing_trades": 0,
+        "bars_with_trades": 366,
+        "feature_available_timestamps": 354,
+        "first_event_ms": 1685577605959,
+        "funding_aligned_bars": 366,
+        "funding_rows": 183,
+        "last_event_ms": 1690847999084
+      },
+      "UNIUSDT": {
+        "bars": 366,
+        "bars_missing_trades": 0,
+        "bars_with_trades": 366,
+        "feature_available_timestamps": 354,
+        "first_event_ms": 1685577605955,
+        "funding_aligned_bars": 366,
+        "funding_rows": 183,
+        "last_event_ms": 1690847999935
+      },
+      "XRPUSDT": {
+        "bars": 366,
+        "bars_missing_trades": 0,
+        "bars_with_trades": 366,
+        "feature_available_timestamps": 354,
+        "first_event_ms": 1685577600212,
+        "funding_aligned_bars": 366,
+        "funding_rows": 183,
+        "last_event_ms": 1690847999956
+      }
+    },
+    "verdict": "PASS",
+    "window_end_exclusive_utc": "2023-07-31T00:00:00Z + 1d",
+    "window_start_utc": "2023-06-01T00:00:00Z"
+  },
+  "funding": {
+    "expected_files": 38,
+    "manifest_sha256": "bda4aa979712c983c34e25de9cb4a392e89d6ad5c0aca074b13d5d465cae6013",
+    "rebuild_deterministic": true,
+    "total_rows": 3477
+  },
+  "module": "orderflow_data_capability",
+  "note": "funding acquired from Binance official monthly fundingRate archives to preserve the frozen cost/funding contract (18.1bps + real funding); no research evaluation performed",
+  "oflow_dataset_fingerprint": "46d08129624bd847d026acff841220a6c22da5d4bf11a311ec8493bd1f30ae97",
+  "source": "https://data.binance.vision",
+  "stage": "PHASE2_FULL_WINDOW_HARD_VERIFICATION_PLUS_FUNDING",
+  "verdict": "PASS",
+  "window": {
+    "end": "2023-07-31",
+    "start": "2023-06-01"
+  }
+}

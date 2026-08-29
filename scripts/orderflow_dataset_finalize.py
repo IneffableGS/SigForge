@@ -210,8 +210,13 @@ def audit_dataset(root: Path, start: str, end: str) -> dict[str, Any]:
     bar_times = [t0 + i * BAR_MS for i in range(len(days) * 6)]
     n_bars = len(bar_times)
     funding_rows = {
-        s: read_funding(root / "zips" / s / f"{s}-fundingRate-2023-06.zip")
-        ._append(read_funding(root / "zips" / s / f"{s}-fundingRate-2023-07.zip"), ignore_index=True)
+        s: pd.concat(
+            [
+                read_funding(root / "zips" / s / f"{s}-fundingRate-2023-06.zip"),
+                read_funding(root / "zips" / s / f"{s}-fundingRate-2023-07.zip"),
+            ],
+            ignore_index=True,
+        )
         for s in PANEL
     }
     per_symbol: dict[str, dict[str, Any]] = {}
