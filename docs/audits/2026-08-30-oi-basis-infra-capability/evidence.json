@@ -1,0 +1,20 @@
+{
+  "days": [
+    "2026-01-01",
+    "2026-01-02"
+  ],
+  "files": 8,
+  "fingerprint": "fac28b7dc67f1b41cc29f22d21c39d3de0e4e1207143c7b4909fb2239e26769f",
+  "kinds": [
+    "metrics",
+    "premiumIndexKlines"
+  ],
+  "mode": "fixture_only",
+  "module": "oi_basis_official_archive_infra",
+  "note": "infra-only; no research hypothesis/feature construction",
+  "symbols": [
+    "BTCUSDT",
+    "ETHUSDT"
+  ],
+  "verdict": "PASS"
+}
