@@ -1,0 +1,19 @@
+{
+  "kind": "m2f_evidence_integrity_level_model",
+  "date_utc": "2026-08-30",
+  "git_head": "23daa1e",
+  "levels": {
+    "L0_metadata_existence": {"status": "ACHIEVED", "evidence": "S3 metadata + /v1/status (exchange-hour counts)"},
+    "L1_schema_parse_valid": {"status": "ACHIEVED", "evidence": "decode_orderbook_bytes + measured schema"},
+    "L2_book_state_invariants": {"status": "ACHIEVED", "evidence": "replay_to_bbo + canonical_bbo_validation (17/17 tests)"},
+    "L3_event_completeness": {"status": "NOT_PROVEN", "evidence": "update-id semantics UNRESOLVED; u==pu+1 0%; span(870-4952) >> rows(3-12)"},
+    "L4_source_completeness": {"status": "UNRESOLVED", "evidence": "no official per-symbol-hour guarantee; /v1/status min_objects=5"},
+    "L5_independent_cross_validation": {"status": "NOT_DONE", "evidence": "forward validation design only (M2-G)"}
+  },
+  "principle": "L2 != L3 != L4; book invariants do NOT prove no event loss; forward validation does NOT prove historical completeness",
+  "current_max_level": "L2",
+  "constraints_ok": {
+    "acquisition": false, "canonical_dataset": false, "prereg_discovery_oos": false,
+    "p5_touched": false, "frozen_zone_diff": 0, "user_wip_changed": false, "push_or_pr": false
+  }
+}
