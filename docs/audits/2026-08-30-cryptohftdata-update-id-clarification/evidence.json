@@ -1,0 +1,39 @@
+{
+  "kind": "m2c_cryptohftdata_update_id_official_clarification",
+  "date_utc": "2026-08-30",
+  "git_head": "64f18b8de1e779574fa1892b87311dc01f3a7c03",
+  "status": "SUBMISSION_BLOCKED_AWAITING_CONTACT_EMAIL",
+  "verdict": "SEMANTICS_UNRESOLVED",
+  "verdict_note": "Official reply not yet obtained; submission prepared but not sent because the official support form requires a valid contact email and none was provided (no fabricated email used).",
+  "channel": {
+    "name": "CryptoHFTData official support form",
+    "url": "https://www.cryptohftdata.com/support",
+    "fields": {
+      "email": "required (client-side email regex)",
+      "subject": "required, >=5 chars, <=200 maxLength",
+      "message": "required, >=20 chars, <=2000 maxLength"
+    },
+    "success_message": "Your support request has been sent successfully! We will get back to you within 24 hours.",
+    "alt_contact": "support@cryptohftdata.com (OpenAPI contact; email sending not available in this environment)",
+    "endpoint_notes": "SPA form; submission handled by client-side JS; email auto-filled from account when authenticated"
+  },
+  "submission": {
+    "sent": false,
+    "blocker": "official form requires a valid contact email; none provided; fabricating an email is not acceptable",
+    "subject": "Update-ID semantics in binance_futures orderbook hourly parquet (need official field definitions / completeness guarantee)",
+    "message_char_count": 1298,
+    "message_payload": "PREPARED (see report.md for the full Q1-Q8 payload; not sent)"
+  },
+  "next_step": "user provides a contact email (or explicitly authorizes a specific address) -> submit payload -> record official reply, timestamps, conclusion; if official cannot confirm -> SEMANTICS_UNRESOLVED stands",
+  "constraints_ok": {
+    "production_diff": 0,
+    "frozen_zone_diff": 0,
+    "p5_touch": 0,
+    "user_wip_changed": false,
+    "acquisition": false,
+    "canonical_dataset": false,
+    "prereg_discovery_oos": false,
+    "push_or_pr": false,
+    "contract_or_evidence_changed": false
+  }
+}
