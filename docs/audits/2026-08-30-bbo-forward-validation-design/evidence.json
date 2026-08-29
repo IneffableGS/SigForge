@@ -1,0 +1,19 @@
+{
+  "kind": "m2g_forward_validation_design",
+  "date_utc": "2026-08-30",
+  "git_head": "9f5b5f6",
+  "executed": false,
+  "design": {
+    "architecture": ["Binance WS bookTicker", "forward capture", "CryptoHFTData hourly object -> replay -> BBO -> 5s canonical", "alignment", "comparison", "gate"],
+    "compare_fields": ["best_bid", "best_ask", "bid_qty", "ask_qty", "mid", "spread", "timestamp", "update_frequency"],
+    "match_modes": ["exact", "latency_adjusted", "tolerance", "distribution"]
+  },
+  "gates": "PASS: alignment rate >= threshold + tolerance match 100% + no structural bias; FAIL-CLOSED otherwise; thresholds frozen pre-execution",
+  "boundary": "forward validation proves forward-window consistency only; CANNOT prove historical completeness; not a substitute for L4/L5 historical proof",
+  "preconditions": ["live WS authorization", "capture approval", "UTC time sync", "hourly object availability delay"],
+  "constraints_ok": {
+    "executed": false, "acquisition": false, "canonical_dataset": false,
+    "prereg_discovery_oos": false, "p5_touched": false, "frozen_zone_diff": 0,
+    "user_wip_changed": false, "push_or_pr": false
+  }
+}
