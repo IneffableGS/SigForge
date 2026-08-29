@@ -18,10 +18,11 @@
   imbalance reversal: long lowest net-buy-pressure / short highest, trailing
   k=12 4h bars, primary h12). Economic mechanism (aggressor flow pressure /
   positioning reversal) is independent of H-XSEC/FUNDREV/VOLX/LIQX.
-* PHASE 5 (prereg): **NOT performed** — research OOS window requires expanded
-  acquisition (est. 61-day x 19-symbol window for primary h12 >= 50 legs;
-  size ~tens of GB); the prereg must freeze a real dataset fingerprint, which
-  does not exist until that window is acquired. `DATA_INSUFFICIENT` for OOS;
-  no prereg fabricated.
-* Next: human decision on research-window scale (window + storage budget)
-  before expanded acquisition -> then prereg -> READY_FOR_DISCOVERY_APPROVAL.
+* PHASE 5 (prereg): **NOT performed** — research-window expansion is in
+  progress (2023-06-01..07-31 x 19): 483/1159 files, 7/19 symbols complete,
+  1.66 GB; `DATA_INSUFFICIENT_FOR_OOS` until full 19x61 coverage exists
+  (resumable; APTUSDT-2023-06-27 transient gap resumed OK). The prereg must
+  freeze a real dataset fingerprint, which does not exist until the full
+  window is acquired. No prereg fabricated.
+* Next: resume expansion (deterministic, skips existing) -> full coverage ->
+  prereg -> READY_FOR_DISCOVERY_APPROVAL.

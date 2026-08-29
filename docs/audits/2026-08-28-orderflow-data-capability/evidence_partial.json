@@ -1,0 +1,24 @@
+{
+  "module": "orderflow_data_capability",
+  "validation_window": {
+    "window": "2023-06-01..2023-06-03",
+    "verdict": "PASS",
+    "files": "57/57",
+    "rows": 8982604,
+    "manifest_fingerprint": "2dfc87926255dbca10697993c263d6234c7af8d54116e341c599f06ba80af273",
+    "rebuild_deterministic": true
+  },
+  "research_window_expansion": {
+    "window": "2023-06-01..2023-07-31",
+    "expected_files": 1159,
+    "downloaded_valid": 483,
+    "complete_symbols_61_of_61": 7,
+    "symbols_19": ["ADAUSDT","APTUSDT","ARBUSDT","ATOMUSDT","AVAXUSDT","BCHUSDT","BNBUSDT","BTCUSDT","DOGEUSDT","DOTUSDT","ETHUSDT","LINKUSDT","LTCUSDT","NEARUSDT","OPUSDT","SOLUSDT","SUIUSDT","UNIUSDT","XRPUSDT"],
+    "missing_entries": 676,
+    "size_gb": 1.66,
+    "verdict": "DATA_INSUFFICIENT_FOR_OOS",
+    "reason": "acquisition in progress and rate-limited; 7/19 symbols complete; research OOS requires full 19x61 window before a prereg fingerprint can be frozen",
+    "resume": "python scripts/orderflow_capability_run.py --start 2023-06-01 --end 2023-07-31 (skips existing files; APTUSDT-2023-06-27 transient gap already resumed OK)",
+    "no_fabrication": true
+  }
+}
