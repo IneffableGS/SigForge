@@ -1,0 +1,111 @@
+{
+  "kind": "cryptohftdata_api_first_zero_raw_retention_feasibility",
+  "date_utc": "2026-08-29",
+  "git_head": "f9d96555a2e7f8d57ae7ec040dcfc1484340542d",
+  "mode": "read_only_feasibility_no_download_to_disk_no_implementation",
+  "verdict": "API_FIRST_FEASIBLE_WITH_ADAPTER",
+  "verdict_note": "API supports bounded per-hour fetch + in-memory process + discard (verified). A SigForge adapter is required because SDK get_orderbook() materializes the whole range. Production adoption also requires PROPOSED CONTRACT CHANGE for evidence/rebuild semantics (zero-raw-retention changes offline F1==F2).",
+  "api_behavior_verified": {
+    "hourly_object_fetch": true,
+    "fetch_path": "GET {base}/download?file={exchange}/{date}/{HH}/{symbol}_orderbook.parquet (no-key worker OK; api_key param or S3 for keyed)",
+    "http_range_supported": true,
+    "range_evidence": "206 Partial Content, Accept-Ranges: bytes, Content-Range bytes 0-1023/3180753",
+    "sdk_cache_is_disk": false,
+    "sdk_cache": "in-memory LRU dict bounded by _cache_max_bytes (no implicit disk cache)",
+    "sdk_full_materialization": true,
+    "sdk_materialization_detail": "each hourly object fully read (response.content -> zstd decompress -> pd.read_parquet(BytesIO)); get_orderbook()/_download_date_range() concatenate the ENTIRE requested range into one DataFrame (must be bypassed for 6M/12M)",
+    "row_group_streaming_possible": true,
+    "row_group_streaming_note": "Range/206 enables parquet footer+row-group byte-range access (pyarrow/duckdb); SDK does not expose it",
+    "no_server_side_query_pagination": true,
+    "per_hour_discard_workflow": true,
+    "implicit_disk_cache": false,
+    "api_key_required_for_fetch": false,
+    "api_key_recommended": true
+  },
+  "schema_and_replay": {
+    "event_types": ["update", "snapshot"],
+    "snapshot_anchor": "event_type='snapshot' rows carry FULL book levels with NaN update ids (verified: AVAX 2026-08-28 h12 has 1,975 snapshot rows at event_time boundary)",
+    "update_chaining": "update rows carry first/final/prev_final_update_id; verified cross-hour contiguity (UNI h11.final == h12.prev_final)",
+    "replay_semantics": "snapshot anchor -> ordered updates (by event_time, then first_update_id) -> book -> per-event best bid/ask",
+    "fail_closed_checks_required": ["update-id continuity", "duplicate update", "out-of-order", "missing hour", "missing snapshot", "crossed book bid>=ask", "zero-quantity deletion", "price/quantity precision (string, Decimal)", "hour boundary continuity", "reset semantics on gap"],
+    "deterministic_replay": true
+  },
+  "bbo_sizing_experiment": {
+    "method": "in-memory replay of 2026-08-28 hour-12 objects; per-event best bid/ask rows serialized to parquet in memory; no disk writes",
+    "per_hour_results": {
+      "UNIUSDT": {"raw_bytes": 3180753, "rows": 275931, "events": 66403, "bbo_parquet_bytes": 543256, "ratio": 0.171},
+      "AVAXUSDT": {"raw_bytes": 2599746, "rows": 206261, "events": 55910, "bbo_parquet_bytes": 446757, "ratio": 0.172},
+      "NEARUSDT": {"raw_bytes": 2717653, "rows": 177934, "events": 57502, "bbo_parquet_bytes": 537709, "ratio": 0.198},
+      "ADAUSDT": {"raw_bytes": 3749535, "rows": 231569, "events": 70893, "bbo_parquet_bytes": 752992, "ratio": 0.201},
+      "LINKUSDT": {"raw_bytes": 4020560, "rows": 307027, "events": 67914, "bbo_parquet_bytes": 642659, "ratio": 0.16},
+      "SOLUSDT": {"raw_bytes": 12739924, "rows": 1363061, "events": 124102, "bbo_parquet_bytes": 1597954, "ratio": 0.125}
+    },
+    "bbo_ratio_range": "0.125-0.201x raw (per-event BBO parquet vs raw update-stream parquet)"
+  },
+  "sizing_model": {
+    "units": {"temp_buffer": "<= one hourly object (2.6-13 MB) or 0 with pure row-group streaming", "book_ram": "negligible (full book ~1-2k levels/side)", "canonical": "see below", "manifest": "MBs"},
+    "per_day_bbo_mb_est": {"AVAXUSDT": 10.7, "NEARUSDT": 12.9, "UNIUSDT": 13.0, "ADAUSDT": 18.1, "LINKUSDT": 15.4, "SOLUSDT": 38.4},
+    "bbo_only_windows_gb": {
+      "3sym_x_6M_AVAX_NEAR_UNI": {"conservative": 8.7, "expected": 6.7, "worst": 10.0},
+      "4sym_x_6M_plus_ADA": {"conservative": 13.0, "expected": 10.0, "worst": 15.0},
+      "5sym_x_6M_plus_LINK": {"conservative": 16.6, "expected": 12.8, "worst": 19.2},
+      "3sym_x_12M": {"conservative": 17.4, "expected": 13.4, "worst": 20.0},
+      "4sym_x_12M": {"conservative": 26.0, "expected": 20.0, "worst": 30.0},
+      "7sym_x_6M": {"conservative": 53.0, "expected": 41.0, "worst": 62.0}
+    },
+    "answer_zero_raw_6M_3sym": "6.7 GB expected / 8.7 GB conservative / 10.0 GB worst-case (BBO canonical only; metadata+temp negligible)"
+  },
+  "architecture_comparison": {
+    "A_raw_retention": {"disk": "raw L2 window total (3sym x 6M ~39 GB; over budget)", "rebuild": "offline F1==F2 (current semantics)", "feasible": "only small raw subsets", "governance": "current semantics preserved"},
+    "B_streaming_bbo": {"disk": "BBO canonical + temp buffer (6.7-10 GB for 3sym x 6M)", "rebuild": "re-fetch + re-replay (network) or store-only hash; NOT offline-from-raw", "feasible": true, "governance": "requires PROPOSED CONTRACT CHANGE"},
+    "C_remote_api_backed": {"local": "manifest + object paths + hashes + BBO canonical", "offline_rebuild": "NO (API dependency)", "governance": "does not satisfy current offline rebuild requirement -> PROPOSED CONTRACT CHANGE needed; Model 2 minimum"}
+  },
+  "reproducibility_models": {
+    "M1_raw_retained_fingerprint": {"offline_rebuild": true, "tamper": "source hashes", "disk": "raw (infeasible for target windows)", "contract": "current semantics"},
+    "M2_source_object_fingerprint_plus_bbo_fingerprint": {"offline_rebuild": false, "tamper": "source sha256 captured at fetch + BBO fingerprint", "disk": "BBO only", "contract_change": "PROPOSED (new F1==F2 semantics: re-fetch+re-derive)"},
+    "M3_api_provenance_metadata_plus_bbo_fingerprint": {"offline_rebuild": false, "tamper": "weak (no source content hash unless API provides)", "disk": "BBO only", "contract_change": "PROPOSED; weakest evidence"},
+    "conclusion": "Model 2 is the minimum viable API-first evidence model; adoption requires human approval of new evidence semantics (PROPOSED CONTRACT CHANGE). Model 1 preserves current semantics but storage-infeasible for the recommended windows."
+  },
+  "research_value_reevaluation": {
+    "minimum_sufficient_previous": "3sym x 6M {AVAX,NEAR,UNI}",
+    "api_first_enables": ["5sym x 6M (12.8-19.2 GB)", "3sym x 12M (13.4-20 GB)", "4sym x 6M (10-15 GB)"],
+    "h12_oos_legs_est_top1_bottom1": {"3sym_x_6M": 68, "5sym_x_6M": 68, "3sym_x_12M": 150, "4sym_x_12M": 150},
+    "recommended_primary": "5sym x 6M {AVAX,NEAR,UNI,ADA,LINK} (expected 12.8 GB; better cross-section, adequate sample)"
+  },
+  "recommended_architecture": {
+    "pipeline": "CryptoHFTData API -> bounded hourly fetch (one object in memory / Range row-group stream) -> streaming parquet decode -> L2 replay (snapshot anchor + ordered updates) -> BBO extraction (best bid/ask/qty, mid, spread, microprice, imbalance) -> compact BBO canonical (per-symbol hourly parquet) -> manifest/provenance/fingerprint (Model 2)",
+    "max_temp_disk_gb": "0-0.02",
+    "max_ram": "~30-150 MB (SDK per-hour DataFrame) or <20 MB (streaming adapter)",
+    "final_canonical_3sym_6M_gb": {"conservative": 8.7, "expected": 6.7, "worst": 10.0},
+    "api_key_needed": false,
+    "api_key_recommended": true,
+    "rate_limit_impact": "free tier paces per-request; 3sym x 6M = 13,104 hourly objects; keyed S3 concurrency recommended",
+    "resumable": true,
+    "hour_failure": "fail-closed; record missing; no partial publication",
+    "hour_hash_change": "capture sha256 at fetch; re-fetch mismatch -> FAIL-CLOSED",
+    "api_unavailable": "fail-closed; manifest enables resume",
+    "offline_reproducible": false
+  },
+  "q_and_a": {
+    "Q1_hourly_fetch_without_archive": "YES - per-hour object fetch by key; no dependency on rest of archive",
+    "Q2_request_process_discard_next": "YES - verified per-hour GET; process in memory; discard",
+    "Q3_implicit_disk_cache": "NO - SDK cache is in-memory LRU only",
+    "Q4_implicit_full_materialization": "YES in SDK - get_orderbook()/date-range concat materializes the whole range; per-hour path avoids it",
+    "Q5_http_stream_bounded_parser": "YES technically - Range/206 verified; row-group streaming possible; SDK does not expose it",
+    "Q6_adapter_only": "YES - bounded per-hour fetch + stream decode + book replay + BBO writer; no research-semantics change; evidence/rebuild semantics change is the PROPOSED CONTRACT CHANGE"
+  },
+  "core_answer": "NO - SigForge does NOT need to store tens of GB of CryptoHFTData raw L2. BBO-derived canonical for the recommended panel is ~6.7-20 GB depending on panel; zero-raw-retention is technically feasible with an adapter, but requires PROPOSED CONTRACT CHANGE for evidence/rebuild semantics.",
+  "constraints_ok": {
+    "data_written_to_disk": false,
+    "production_code_modified": false,
+    "prereg_created": false,
+    "discovery_oos_executed": false,
+    "gate_evaluator_changed": false,
+    "master_guide_changed": false,
+    "bbo_contract_changed": false,
+    "user_data_deleted_or_migrated": false,
+    "frozen_zone_diff": false,
+    "p5_touched": false,
+    "push_or_pr": false
+  }
+}
