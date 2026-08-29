@@ -1,0 +1,56 @@
+{
+  "kind": "m2b_cryptohftdata_bbo_dataset_phase2_fail_closed",
+  "date_utc": "2026-08-30 (Asia/Shanghai rollover; session started 2026-08-29 UTC)",
+  "git_head": "f69852bd07023b5092469588169e714410e2187f",
+  "approved_contract": {
+    "source": "CryptoHFTData orderbook API (binance_futures)",
+    "architecture": "API-first / zero-raw-retention / streaming L2->BBO",
+    "window": "Latest-6M [2026-02-28T00:00Z, 2026-08-29T00:00Z)",
+    "symbols": ["AVAXUSDT","NEARUSDT","UNIUSDT","ADAUSDT","LINKUSDT"],
+    "sampling": "5s BBO canonical",
+    "evidence": "Model 2 (source-object SHA256/provenance + BBO canonical manifest/fingerprint)",
+    "fail_closed_requirements": ["missing hour", "missing snapshot", "update-id gap", "duplicate", "disorder", "crossed book", "invalid price/quantity"]
+  },
+  "phase1_implementation": {
+    "status": "COMPLETE (code+tests)",
+    "module": "src/sigforge/research_data/orderbook_bbo.py",
+    "cli": "scripts/bbo_canonical_build.py",
+    "tests": "tests/test_orderbook_bbo.py 13/13 PASS (snapshot anchor, update chain, deletion, crossed book, tail skip, 5s aggregation as-of/carry, zstd/plain decode, deterministic fingerprint)",
+    "reuse": "CryptoHFTData SDK metadata + own bounded fetch; orderflow manifest/fingerprint pattern; no full-range get_orderbook; no raw retention; per-hour release"
+  },
+  "phase2_e2e": {
+    "scope": "2026-08-28 h11+h12 x {AVAX,NEAR,UNI,ADA,LINK} (10 real hourly objects, in-memory, no disk writes)",
+    "result": "FAIL_CLOSED",
+    "finding": "CryptoHFTData orderbook first/final/prev_final_update_id do NOT satisfy Binance diff-depth contiguity: rows per event (3-12) << id span (870-4952); consecutive-event chain u==pu+1 holds for 0/55,011 (AVAX h11) and 0% across all 5 symbols.",
+    "finding_detail": {
+      "AVAXUSDT_h11": {"events": 55012, "u_monotonic": true, "u_equals_pu_plus_1": 0, "pct_contig": 0.0},
+      "NEARUSDT_h11": {"events": 56747, "u_monotonic": true, "pct_contig": 0.0},
+      "UNIUSDT_h11": {"events": 64049, "u_monotonic": true, "pct_contig": 0.0},
+      "ADAUSDT_h11": {"events": 70825, "u_monotonic": true, "pct_contig": 0.0},
+      "LINKUSDT_h11": {"events": 65801, "u_monotonic": true, "pct_contig": 0.0},
+      "example": "UNI event u=11413078715044 f=11413078715913: 3 rows, span 870; AVAX first event: 4 rows, span 1276; second event: 12 rows, span 4952"
+    },
+    "m2a3_assumption_revised": "M2-A.3 verified only the hour-boundary chain (h11.final == h12.prev_final) and concluded deterministic replay; intra-hour update-id contiguity was NOT verified and is NOT satisfiable -> Phase 2 FAIL-CLOSED per M2-B instruction.",
+    "what_is_verifiable": ["snapshot anchor at hour start (event_type='snapshot', full book)", "event_time monotonicity (u increasing)", "book invariants (bid<ask, qty>=0, delete-of-known-level)", "hour-boundary chain", "5s as-of BBO extraction"],
+    "what_is_not_verifiable": "strict update-id gap detection: with rows<<span and 0% u==pu+1, missing events cannot be detected via update ids"
+  },
+  "decision": "FAIL_CLOSED at Phase 2 per approved contract (update-id gap MUST fail-closed). Relaxing the check would change the approved contract/evidence semantics -> requires human approval (PROPOSED CONTRACT CHANGE). No canonical dataset produced; no partial publication; no data stored to disk; pipeline code+tests retained as Phase-1 evidence.",
+  "proposed_options_for_human": [
+    "A: approve PROPOSED CONTRACT CHANGE: replace strict update-id contiguity with snapshot-anchor + event_time monotonic + book-invariant validation (ids recorded as provenance only) - weakest but only satisfiable semantics for this source",
+    "B: keep strict contract; M2-B stays BLOCKED for this source (no dataset)",
+    "C: vendor clarification: obtain CryptoHFTData documentation on first/final/prev_final_update_id semantics and re-validate",
+    "D: alternative source/design (out of current approval)"
+  ],
+  "constraints_ok": {
+    "data_written_to_disk": false,
+    "production_gate_evaluator_changed": false,
+    "prereg_created": false,
+    "discovery_oos_executed": false,
+    "master_guide_changed": false,
+    "bbo_contract_changed": false,
+    "user_data_deleted_or_migrated": false,
+    "frozen_zone_diff": false,
+    "p5_touched": false,
+    "push_or_pr": false
+  }
+}
