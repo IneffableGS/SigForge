@@ -171,6 +171,36 @@ def test_replay_invalid_quantity_fails():
         replay_to_bbo(df, symbol="T/USDT")
 
 
+def test_replay_invalid_price_fails():
+    df = pd.concat(
+        [
+            _snapshot_df([("bid", "100.0", "5"), ("ask", "101.0", "5")], event_time=0),
+            _update_df([(1, 101, 101, 100, "bid", "not-a-price", "3")]),
+        ],
+        ignore_index=True,
+    )
+    with pytest.raises(OrderbookBBOError):
+        replay_to_bbo(df, symbol="T/USDT")
+
+
+def test_replay_timestamp_disorder_fails():
+    df = pd.concat(
+        [
+            _snapshot_df([("bid", "100.0", "5"), ("ask", "101.0", "5")], event_time=0),
+            _update_df([(2, 102, 102, 101, "bid", "100.4", "3")]),
+            _update_df([(1, 101, 101, 100, "ask", "100.8", "4")]),  # event_time goes back
+        ],
+        ignore_index=True,
+    )
+    with pytest.raises(OrderbookBBOError):
+        replay_to_bbo(df, symbol="T/USDT")
+
+
+def test_decode_partial_object_fails():
+    with pytest.raises(OrderbookBBOError):
+        decode_orderbook_bytes(b"not-a-parquet-and-not-zstd")
+
+
 def test_aggregate_5s_asof():
     bbo = pd.DataFrame(
         {

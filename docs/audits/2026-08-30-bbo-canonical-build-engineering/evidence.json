@@ -1,0 +1,17 @@
+{
+  "kind": "m2_canonical_build_engineering",
+  "date_utc": "2026-08-30",
+  "git_head": "f6cf291",
+  "tests": "26/26 PASS",
+  "test_files": ["tests/test_orderbook_bbo.py", "tests/test_bbo_canonical_build.py"],
+  "changes": [
+    "scripts/bbo_canonical_build.py: day-level resume (canonical-file gate) instead of hour-level skip (zero-raw rebuild correctness)",
+    "src/sigforge/research_data/orderbook_bbo.py: event_time disorder fail-closed check in replay_to_bbo"
+  ],
+  "failure_path_coverage": ["missing hour","missing snapshot","duplicate event","out-of-order event","crossed book","invalid qty","invalid price","zero-qty deletion","timestamp disorder","source hash change","API failure/404","partial object","resume (day)","crash recovery","fingerprint mismatch"],
+  "note": "update-id gap tests remain strict; no contract relaxation; no real-window acquisition",
+  "constraints_ok": {
+    "acquisition": false, "canonical_dataset_real": false, "prereg_discovery_oos": false,
+    "p5_touched": false, "frozen_zone_diff": 0, "user_wip_changed": false, "push_or_pr": false
+  }
+}

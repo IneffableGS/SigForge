@@ -92,10 +92,6 @@ def build_day(
         key = object_key(symbol, day, hour)
         hour_start_ms = day_start_ms + hour * 3600 * 1000
         existing = objects.get(key, {})
-        if existing.get("status") == "ok":
-            # resume: hour already fetched+validated; re-fetch not needed.
-            hour_records[key] = existing
-            continue
         raw = fetch_hour_raw(key, api_key=api_key, timeout=timeout, pacing_s=pacing_s)
         h = sha256_bytes(raw)
         if existing.get("sha256") and existing["sha256"] != h:
@@ -114,7 +110,7 @@ def build_day(
         objects[key] = rec
         save_json(source_path, source_manifest)  # incremental resume checkpoint
 
-    missing = [h for h in range(24) if f"{symbol}-{day}-{h:02d}" and hour_records.get(object_key(symbol, day, h), {}).get("status") != "ok"]
+    missing = [h for h in range(24) if hour_records.get(object_key(symbol, day, h), {}).get("status") != "ok"]
     if missing or len(hour_records) != 24:
         raise OrderbookBBOError(f"{symbol} {day}: missing hours {missing} (no canonical written)")
     event_all = pd.concat(hour_events, ignore_index=True) if hour_events else pd.DataFrame()

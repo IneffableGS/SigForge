@@ -245,6 +245,9 @@ def replay_to_bbo(
         # hour_start re-anchors the book. Skip them (they belong to the prior
         # hour's canonical buckets).
         sub = sub[sub["_sort_ts"] >= hour_start_ms]
+    ts_arr = sub["_sort_ts"].to_numpy()
+    if np.any(ts_arr[1:] < ts_arr[:-1]):
+        raise OrderbookBBOError(f"{symbol}: event_time disorder in source order")
     sub = sub.sort_values(
         ["_sort_ts", "_is_snap", "_upd_id"],
         ascending=[True, False, True],
