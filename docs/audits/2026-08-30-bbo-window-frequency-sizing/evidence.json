@@ -1,0 +1,683 @@
+{
+ "constraints_ok": {
+  "acquisition": false,
+  "canonical_dataset": false,
+  "frozen_zone_diff": 0,
+  "p5_touched": false,
+  "prereg_discovery_oos": false,
+  "push_or_pr": false,
+  "user_wip_changed": false
+ },
+ "date_utc": "2026-08-30",
+ "git_head": "d27bd86",
+ "kind": "m2h_dataset_window_frequency_sizing",
+ "matrix": {
+  "12M": {
+   "1s": {
+    "3sym": {
+     "canonical_gb_conservative": 3.345,
+     "canonical_gb_expected": 2.573,
+     "canonical_gb_worst": 3.859,
+     "final_storage_gb": 2.573,
+     "h12_gate50": true,
+     "memory": "bounded per-hour (~30-150MB)",
+     "objects": 26280,
+     "oos_h12_legs": 140,
+     "requests_est": 26280,
+     "runtime_free_tier_h_est": 87.6,
+     "temp_storage_gb_max": 0.02
+    },
+    "4sym": {
+     "canonical_gb_conservative": 4.46,
+     "canonical_gb_expected": 3.43,
+     "canonical_gb_worst": 5.146,
+     "final_storage_gb": 3.43,
+     "h12_gate50": true,
+     "memory": "bounded per-hour (~30-150MB)",
+     "objects": 35040,
+     "oos_h12_legs": 140,
+     "requests_est": 35040,
+     "runtime_free_tier_h_est": 116.8,
+     "temp_storage_gb_max": 0.02
+    },
+    "5sym": {
+     "canonical_gb_conservative": 5.574,
+     "canonical_gb_expected": 4.288,
+     "canonical_gb_worst": 6.432,
+     "final_storage_gb": 4.288,
+     "h12_gate50": true,
+     "memory": "bounded per-hour (~30-150MB)",
+     "objects": 43800,
+     "oos_h12_legs": 140,
+     "requests_est": 43800,
+     "runtime_free_tier_h_est": 146.0,
+     "temp_storage_gb_max": 0.02
+    },
+    "7sym": {
+     "canonical_gb_conservative": 7.804,
+     "canonical_gb_expected": 6.003,
+     "canonical_gb_worst": 9.005,
+     "final_storage_gb": 6.003,
+     "h12_gate50": true,
+     "memory": "bounded per-hour (~30-150MB)",
+     "objects": 61320,
+     "oos_h12_legs": 140,
+     "requests_est": 61320,
+     "runtime_free_tier_h_est": 204.4,
+     "temp_storage_gb_max": 0.02
+    }
+   },
+   "3s": {
+    "3sym": {
+     "canonical_gb_conservative": 1.191,
+     "canonical_gb_expected": 0.916,
+     "canonical_gb_worst": 1.375,
+     "final_storage_gb": 0.916,
+     "h12_gate50": true,
+     "memory": "bounded per-hour (~30-150MB)",
+     "objects": 26280,
+     "oos_h12_legs": 140,
+     "requests_est": 26280,
+     "runtime_free_tier_h_est": 87.6,
+     "temp_storage_gb_max": 0.02
+    },
+    "4sym": {
+     "canonical_gb_conservative": 1.588,
+     "canonical_gb_expected": 1.222,
+     "canonical_gb_worst": 1.833,
+     "final_storage_gb": 1.222,
+     "h12_gate50": true,
+     "memory": "bounded per-hour (~30-150MB)",
+     "objects": 35040,
+     "oos_h12_legs": 140,
+     "requests_est": 35040,
+     "runtime_free_tier_h_est": 116.8,
+     "temp_storage_gb_max": 0.02
+    },
+    "5sym": {
+     "canonical_gb_conservative": 1.985,
+     "canonical_gb_expected": 1.527,
+     "canonical_gb_worst": 2.291,
+     "final_storage_gb": 1.527,
+     "h12_gate50": true,
+     "memory": "bounded per-hour (~30-150MB)",
+     "objects": 43800,
+     "oos_h12_legs": 140,
+     "requests_est": 43800,
+     "runtime_free_tier_h_est": 146.0,
+     "temp_storage_gb_max": 0.02
+    },
+    "7sym": {
+     "canonical_gb_conservative": 2.78,
+     "canonical_gb_expected": 2.138,
+     "canonical_gb_worst": 3.207,
+     "final_storage_gb": 2.138,
+     "h12_gate50": true,
+     "memory": "bounded per-hour (~30-150MB)",
+     "objects": 61320,
+     "oos_h12_legs": 140,
+     "requests_est": 61320,
+     "runtime_free_tier_h_est": 204.4,
+     "temp_storage_gb_max": 0.02
+    }
+   },
+   "5s": {
+    "3sym": {
+     "canonical_gb_conservative": 0.774,
+     "canonical_gb_expected": 0.596,
+     "canonical_gb_worst": 0.893,
+     "final_storage_gb": 0.596,
+     "h12_gate50": true,
+     "memory": "bounded per-hour (~30-150MB)",
+     "objects": 26280,
+     "oos_h12_legs": 140,
+     "requests_est": 26280,
+     "runtime_free_tier_h_est": 87.6,
+     "temp_storage_gb_max": 0.02
+    },
+    "4sym": {
+     "canonical_gb_conservative": 1.032,
+     "canonical_gb_expected": 0.794,
+     "canonical_gb_worst": 1.191,
+     "final_storage_gb": 0.794,
+     "h12_gate50": true,
+     "memory": "bounded per-hour (~30-150MB)",
+     "objects": 35040,
+     "oos_h12_legs": 140,
+     "requests_est": 35040,
+     "runtime_free_tier_h_est": 116.8,
+     "temp_storage_gb_max": 0.02
+    },
+    "5sym": {
+     "canonical_gb_conservative": 1.291,
+     "canonical_gb_expected": 0.993,
+     "canonical_gb_worst": 1.489,
+     "final_storage_gb": 0.993,
+     "h12_gate50": true,
+     "memory": "bounded per-hour (~30-150MB)",
+     "objects": 43800,
+     "oos_h12_legs": 140,
+     "requests_est": 43800,
+     "runtime_free_tier_h_est": 146.0,
+     "temp_storage_gb_max": 0.02
+    },
+    "7sym": {
+     "canonical_gb_conservative": 1.807,
+     "canonical_gb_expected": 1.39,
+     "canonical_gb_worst": 2.085,
+     "final_storage_gb": 1.39,
+     "h12_gate50": true,
+     "memory": "bounded per-hour (~30-150MB)",
+     "objects": 61320,
+     "oos_h12_legs": 140,
+     "requests_est": 61320,
+     "runtime_free_tier_h_est": 204.4,
+     "temp_storage_gb_max": 0.02
+    }
+   }
+  },
+  "3M": {
+   "1s": {
+    "3sym": {
+     "canonical_gb_conservative": 0.825,
+     "canonical_gb_expected": 0.634,
+     "canonical_gb_worst": 0.952,
+     "final_storage_gb": 0.634,
+     "h12_gate50": false,
+     "memory": "bounded per-hour (~30-150MB)",
+     "objects": 6480,
+     "oos_h12_legs": 30,
+     "requests_est": 6480,
+     "runtime_free_tier_h_est": 21.6,
+     "temp_storage_gb_max": 0.02
+    },
+    "4sym": {
+     "canonical_gb_conservative": 1.1,
+     "canonical_gb_expected": 0.846,
+     "canonical_gb_worst": 1.269,
+     "final_storage_gb": 0.846,
+     "h12_gate50": false,
+     "memory": "bounded per-hour (~30-150MB)",
+     "objects": 8640,
+     "oos_h12_legs": 30,
+     "requests_est": 8640,
+     "runtime_free_tier_h_est": 28.8,
+     "temp_storage_gb_max": 0.02
+    },
+    "5sym": {
+     "canonical_gb_conservative": 1.375,
+     "canonical_gb_expected": 1.057,
+     "canonical_gb_worst": 1.586,
+     "final_storage_gb": 1.057,
+     "h12_gate50": false,
+     "memory": "bounded per-hour (~30-150MB)",
+     "objects": 10800,
+     "oos_h12_legs": 30,
+     "requests_est": 10800,
+     "runtime_free_tier_h_est": 36.0,
+     "temp_storage_gb_max": 0.02
+    },
+    "7sym": {
+     "canonical_gb_conservative": 1.924,
+     "canonical_gb_expected": 1.48,
+     "canonical_gb_worst": 2.22,
+     "final_storage_gb": 1.48,
+     "h12_gate50": false,
+     "memory": "bounded per-hour (~30-150MB)",
+     "objects": 15120,
+     "oos_h12_legs": 30,
+     "requests_est": 15120,
+     "runtime_free_tier_h_est": 50.4,
+     "temp_storage_gb_max": 0.02
+    }
+   },
+   "3s": {
+    "3sym": {
+     "canonical_gb_conservative": 0.294,
+     "canonical_gb_expected": 0.226,
+     "canonical_gb_worst": 0.339,
+     "final_storage_gb": 0.226,
+     "h12_gate50": false,
+     "memory": "bounded per-hour (~30-150MB)",
+     "objects": 6480,
+     "oos_h12_legs": 30,
+     "requests_est": 6480,
+     "runtime_free_tier_h_est": 21.6,
+     "temp_storage_gb_max": 0.02
+    },
+    "4sym": {
+     "canonical_gb_conservative": 0.392,
+     "canonical_gb_expected": 0.301,
+     "canonical_gb_worst": 0.452,
+     "final_storage_gb": 0.301,
+     "h12_gate50": false,
+     "memory": "bounded per-hour (~30-150MB)",
+     "objects": 8640,
+     "oos_h12_legs": 30,
+     "requests_est": 8640,
+     "runtime_free_tier_h_est": 28.8,
+     "temp_storage_gb_max": 0.02
+    },
+    "5sym": {
+     "canonical_gb_conservative": 0.49,
+     "canonical_gb_expected": 0.377,
+     "canonical_gb_worst": 0.565,
+     "final_storage_gb": 0.377,
+     "h12_gate50": false,
+     "memory": "bounded per-hour (~30-150MB)",
+     "objects": 10800,
+     "oos_h12_legs": 30,
+     "requests_est": 10800,
+     "runtime_free_tier_h_est": 36.0,
+     "temp_storage_gb_max": 0.02
+    },
+    "7sym": {
+     "canonical_gb_conservative": 0.685,
+     "canonical_gb_expected": 0.527,
+     "canonical_gb_worst": 0.791,
+     "final_storage_gb": 0.527,
+     "h12_gate50": false,
+     "memory": "bounded per-hour (~30-150MB)",
+     "objects": 15120,
+     "oos_h12_legs": 30,
+     "requests_est": 15120,
+     "runtime_free_tier_h_est": 50.4,
+     "temp_storage_gb_max": 0.02
+    }
+   },
+   "5s": {
+    "3sym": {
+     "canonical_gb_conservative": 0.191,
+     "canonical_gb_expected": 0.147,
+     "canonical_gb_worst": 0.22,
+     "final_storage_gb": 0.147,
+     "h12_gate50": false,
+     "memory": "bounded per-hour (~30-150MB)",
+     "objects": 6480,
+     "oos_h12_legs": 30,
+     "requests_est": 6480,
+     "runtime_free_tier_h_est": 21.6,
+     "temp_storage_gb_max": 0.02
+    },
+    "4sym": {
+     "canonical_gb_conservative": 0.255,
+     "canonical_gb_expected": 0.196,
+     "canonical_gb_worst": 0.294,
+     "final_storage_gb": 0.196,
+     "h12_gate50": false,
+     "memory": "bounded per-hour (~30-150MB)",
+     "objects": 8640,
+     "oos_h12_legs": 30,
+     "requests_est": 8640,
+     "runtime_free_tier_h_est": 28.8,
+     "temp_storage_gb_max": 0.02
+    },
+    "5sym": {
+     "canonical_gb_conservative": 0.318,
+     "canonical_gb_expected": 0.245,
+     "canonical_gb_worst": 0.367,
+     "final_storage_gb": 0.245,
+     "h12_gate50": false,
+     "memory": "bounded per-hour (~30-150MB)",
+     "objects": 10800,
+     "oos_h12_legs": 30,
+     "requests_est": 10800,
+     "runtime_free_tier_h_est": 36.0,
+     "temp_storage_gb_max": 0.02
+    },
+    "7sym": {
+     "canonical_gb_conservative": 0.445,
+     "canonical_gb_expected": 0.343,
+     "canonical_gb_worst": 0.514,
+     "final_storage_gb": 0.343,
+     "h12_gate50": false,
+     "memory": "bounded per-hour (~30-150MB)",
+     "objects": 15120,
+     "oos_h12_legs": 30,
+     "requests_est": 15120,
+     "runtime_free_tier_h_est": 50.4,
+     "temp_storage_gb_max": 0.02
+    }
+   }
+  },
+  "6M": {
+   "1s": {
+    "3sym": {
+     "canonical_gb_conservative": 1.668,
+     "canonical_gb_expected": 1.283,
+     "canonical_gb_worst": 1.924,
+     "final_storage_gb": 1.283,
+     "h12_gate50": true,
+     "memory": "bounded per-hour (~30-150MB)",
+     "objects": 13104,
+     "oos_h12_legs": 68,
+     "requests_est": 13104,
+     "runtime_free_tier_h_est": 43.7,
+     "temp_storage_gb_max": 0.02
+    },
+    "4sym": {
+     "canonical_gb_conservative": 2.224,
+     "canonical_gb_expected": 1.711,
+     "canonical_gb_worst": 2.566,
+     "final_storage_gb": 1.711,
+     "h12_gate50": true,
+     "memory": "bounded per-hour (~30-150MB)",
+     "objects": 17472,
+     "oos_h12_legs": 68,
+     "requests_est": 17472,
+     "runtime_free_tier_h_est": 58.2,
+     "temp_storage_gb_max": 0.02
+    },
+    "5sym": {
+     "canonical_gb_conservative": 2.78,
+     "canonical_gb_expected": 2.138,
+     "canonical_gb_worst": 3.207,
+     "final_storage_gb": 2.138,
+     "h12_gate50": true,
+     "memory": "bounded per-hour (~30-150MB)",
+     "objects": 21840,
+     "oos_h12_legs": 68,
+     "requests_est": 21840,
+     "runtime_free_tier_h_est": 72.8,
+     "temp_storage_gb_max": 0.02
+    },
+    "7sym": {
+     "canonical_gb_conservative": 3.891,
+     "canonical_gb_expected": 2.993,
+     "canonical_gb_worst": 4.49,
+     "final_storage_gb": 2.993,
+     "h12_gate50": true,
+     "memory": "bounded per-hour (~30-150MB)",
+     "objects": 30576,
+     "oos_h12_legs": 68,
+     "requests_est": 30576,
+     "runtime_free_tier_h_est": 101.9,
+     "temp_storage_gb_max": 0.02
+    }
+   },
+   "3s": {
+    "3sym": {
+     "canonical_gb_conservative": 0.594,
+     "canonical_gb_expected": 0.457,
+     "canonical_gb_worst": 0.685,
+     "final_storage_gb": 0.457,
+     "h12_gate50": true,
+     "memory": "bounded per-hour (~30-150MB)",
+     "objects": 13104,
+     "oos_h12_legs": 68,
+     "requests_est": 13104,
+     "runtime_free_tier_h_est": 43.7,
+     "temp_storage_gb_max": 0.02
+    },
+    "4sym": {
+     "canonical_gb_conservative": 0.792,
+     "canonical_gb_expected": 0.609,
+     "canonical_gb_worst": 0.914,
+     "final_storage_gb": 0.609,
+     "h12_gate50": true,
+     "memory": "bounded per-hour (~30-150MB)",
+     "objects": 17472,
+     "oos_h12_legs": 68,
+     "requests_est": 17472,
+     "runtime_free_tier_h_est": 58.2,
+     "temp_storage_gb_max": 0.02
+    },
+    "5sym": {
+     "canonical_gb_conservative": 0.99,
+     "canonical_gb_expected": 0.762,
+     "canonical_gb_worst": 1.142,
+     "final_storage_gb": 0.762,
+     "h12_gate50": true,
+     "memory": "bounded per-hour (~30-150MB)",
+     "objects": 21840,
+     "oos_h12_legs": 68,
+     "requests_est": 21840,
+     "runtime_free_tier_h_est": 72.8,
+     "temp_storage_gb_max": 0.02
+    },
+    "7sym": {
+     "canonical_gb_conservative": 1.386,
+     "canonical_gb_expected": 1.066,
+     "canonical_gb_worst": 1.599,
+     "final_storage_gb": 1.066,
+     "h12_gate50": true,
+     "memory": "bounded per-hour (~30-150MB)",
+     "objects": 30576,
+     "oos_h12_legs": 68,
+     "requests_est": 30576,
+     "runtime_free_tier_h_est": 101.9,
+     "temp_storage_gb_max": 0.02
+    }
+   },
+   "5s": {
+    "3sym": {
+     "canonical_gb_conservative": 0.386,
+     "canonical_gb_expected": 0.297,
+     "canonical_gb_worst": 0.445,
+     "final_storage_gb": 0.297,
+     "h12_gate50": true,
+     "memory": "bounded per-hour (~30-150MB)",
+     "objects": 13104,
+     "oos_h12_legs": 68,
+     "requests_est": 13104,
+     "runtime_free_tier_h_est": 43.7,
+     "temp_storage_gb_max": 0.02
+    },
+    "4sym": {
+     "canonical_gb_conservative": 0.515,
+     "canonical_gb_expected": 0.396,
+     "canonical_gb_worst": 0.594,
+     "final_storage_gb": 0.396,
+     "h12_gate50": true,
+     "memory": "bounded per-hour (~30-150MB)",
+     "objects": 17472,
+     "oos_h12_legs": 68,
+     "requests_est": 17472,
+     "runtime_free_tier_h_est": 58.2,
+     "temp_storage_gb_max": 0.02
+    },
+    "5sym": {
+     "canonical_gb_conservative": 0.643,
+     "canonical_gb_expected": 0.495,
+     "canonical_gb_worst": 0.742,
+     "final_storage_gb": 0.495,
+     "h12_gate50": true,
+     "memory": "bounded per-hour (~30-150MB)",
+     "objects": 21840,
+     "oos_h12_legs": 68,
+     "requests_est": 21840,
+     "runtime_free_tier_h_est": 72.8,
+     "temp_storage_gb_max": 0.02
+    },
+    "7sym": {
+     "canonical_gb_conservative": 0.901,
+     "canonical_gb_expected": 0.693,
+     "canonical_gb_worst": 1.039,
+     "final_storage_gb": 0.693,
+     "h12_gate50": true,
+     "memory": "bounded per-hour (~30-150MB)",
+     "objects": 30576,
+     "oos_h12_legs": 68,
+     "requests_est": 30576,
+     "runtime_free_tier_h_est": 101.9,
+     "temp_storage_gb_max": 0.02
+    }
+   }
+  },
+  "9M": {
+   "1s": {
+    "3sym": {
+     "canonical_gb_conservative": 2.502,
+     "canonical_gb_expected": 1.924,
+     "canonical_gb_worst": 2.887,
+     "final_storage_gb": 1.924,
+     "h12_gate50": true,
+     "memory": "bounded per-hour (~30-150MB)",
+     "objects": 19656,
+     "oos_h12_legs": 104,
+     "requests_est": 19656,
+     "runtime_free_tier_h_est": 65.5,
+     "temp_storage_gb_max": 0.02
+    },
+    "4sym": {
+     "canonical_gb_conservative": 3.336,
+     "canonical_gb_expected": 2.566,
+     "canonical_gb_worst": 3.849,
+     "final_storage_gb": 2.566,
+     "h12_gate50": true,
+     "memory": "bounded per-hour (~30-150MB)",
+     "objects": 26208,
+     "oos_h12_legs": 104,
+     "requests_est": 26208,
+     "runtime_free_tier_h_est": 87.4,
+     "temp_storage_gb_max": 0.02
+    },
+    "5sym": {
+     "canonical_gb_conservative": 4.169,
+     "canonical_gb_expected": 3.207,
+     "canonical_gb_worst": 4.811,
+     "final_storage_gb": 3.207,
+     "h12_gate50": true,
+     "memory": "bounded per-hour (~30-150MB)",
+     "objects": 32760,
+     "oos_h12_legs": 104,
+     "requests_est": 32760,
+     "runtime_free_tier_h_est": 109.2,
+     "temp_storage_gb_max": 0.02
+    },
+    "7sym": {
+     "canonical_gb_conservative": 5.837,
+     "canonical_gb_expected": 4.49,
+     "canonical_gb_worst": 6.735,
+     "final_storage_gb": 4.49,
+     "h12_gate50": true,
+     "memory": "bounded per-hour (~30-150MB)",
+     "objects": 45864,
+     "oos_h12_legs": 104,
+     "requests_est": 45864,
+     "runtime_free_tier_h_est": 152.9,
+     "temp_storage_gb_max": 0.02
+    }
+   },
+   "3s": {
+    "3sym": {
+     "canonical_gb_conservative": 0.891,
+     "canonical_gb_expected": 0.685,
+     "canonical_gb_worst": 1.028,
+     "final_storage_gb": 0.685,
+     "h12_gate50": true,
+     "memory": "bounded per-hour (~30-150MB)",
+     "objects": 19656,
+     "oos_h12_legs": 104,
+     "requests_est": 19656,
+     "runtime_free_tier_h_est": 65.5,
+     "temp_storage_gb_max": 0.02
+    },
+    "4sym": {
+     "canonical_gb_conservative": 1.188,
+     "canonical_gb_expected": 0.914,
+     "canonical_gb_worst": 1.371,
+     "final_storage_gb": 0.914,
+     "h12_gate50": true,
+     "memory": "bounded per-hour (~30-150MB)",
+     "objects": 26208,
+     "oos_h12_legs": 104,
+     "requests_est": 26208,
+     "runtime_free_tier_h_est": 87.4,
+     "temp_storage_gb_max": 0.02
+    },
+    "5sym": {
+     "canonical_gb_conservative": 1.485,
+     "canonical_gb_expected": 1.142,
+     "canonical_gb_worst": 1.713,
+     "final_storage_gb": 1.142,
+     "h12_gate50": true,
+     "memory": "bounded per-hour (~30-150MB)",
+     "objects": 32760,
+     "oos_h12_legs": 104,
+     "requests_est": 32760,
+     "runtime_free_tier_h_est": 109.2,
+     "temp_storage_gb_max": 0.02
+    },
+    "7sym": {
+     "canonical_gb_conservative": 2.079,
+     "canonical_gb_expected": 1.599,
+     "canonical_gb_worst": 2.399,
+     "final_storage_gb": 1.599,
+     "h12_gate50": true,
+     "memory": "bounded per-hour (~30-150MB)",
+     "objects": 45864,
+     "oos_h12_legs": 104,
+     "requests_est": 45864,
+     "runtime_free_tier_h_est": 152.9,
+     "temp_storage_gb_max": 0.02
+    }
+   },
+   "5s": {
+    "3sym": {
+     "canonical_gb_conservative": 0.579,
+     "canonical_gb_expected": 0.445,
+     "canonical_gb_worst": 0.668,
+     "final_storage_gb": 0.445,
+     "h12_gate50": true,
+     "memory": "bounded per-hour (~30-150MB)",
+     "objects": 19656,
+     "oos_h12_legs": 104,
+     "requests_est": 19656,
+     "runtime_free_tier_h_est": 65.5,
+     "temp_storage_gb_max": 0.02
+    },
+    "4sym": {
+     "canonical_gb_conservative": 0.772,
+     "canonical_gb_expected": 0.594,
+     "canonical_gb_worst": 0.891,
+     "final_storage_gb": 0.594,
+     "h12_gate50": true,
+     "memory": "bounded per-hour (~30-150MB)",
+     "objects": 26208,
+     "oos_h12_legs": 104,
+     "requests_est": 26208,
+     "runtime_free_tier_h_est": 87.4,
+     "temp_storage_gb_max": 0.02
+    },
+    "5sym": {
+     "canonical_gb_conservative": 0.965,
+     "canonical_gb_expected": 0.742,
+     "canonical_gb_worst": 1.114,
+     "final_storage_gb": 0.742,
+     "h12_gate50": true,
+     "memory": "bounded per-hour (~30-150MB)",
+     "objects": 32760,
+     "oos_h12_legs": 104,
+     "requests_est": 32760,
+     "runtime_free_tier_h_est": 109.2,
+     "temp_storage_gb_max": 0.02
+    },
+    "7sym": {
+     "canonical_gb_conservative": 1.351,
+     "canonical_gb_expected": 1.039,
+     "canonical_gb_worst": 1.559,
+     "final_storage_gb": 1.039,
+     "h12_gate50": true,
+     "memory": "bounded per-hour (~30-150MB)",
+     "objects": 45864,
+     "oos_h12_legs": 104,
+     "requests_est": 45864,
+     "runtime_free_tier_h_est": 152.9,
+     "temp_storage_gb_max": 0.02
+    }
+   }
+  }
+ },
+ "method": "canonical parquet bytes/row measured offline (1s=29.2, 3s=31.2, 5s=33.8 B/row, zstd); objects=symbols*days*24; runtime=objects*12s (free-tier measured 11-42s/object)",
+ "pareto_notes": [
+  "storage is NOT binding (canonical 0.15-3 GB); API free-tier runtime is the binding constraint (22-170h)",
+  "h12 OOS>=50 requires >=6M window (3M=30 legs)",
+  "1s vs 5s: 5s canonical ~5.8x smaller and still supports 4h research bar",
+  "evidence strength capped at L2 (update-id semantics UNRESOLVED) - no cell is acquisition-ready"
+ ],
+ "storage_budget": {
+  "D_free_gb": 24.91,
+  "conservative_gb": 19.9
+ }
+}
