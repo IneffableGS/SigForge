@@ -1,78 +1,61 @@
-# M2-C — CryptoHFTData 官方 Update-ID Semantics Clarification（提交准备 + 阻塞）
+# M2-C — CryptoHFTData 官方 Update-ID Semantics Clarification（已提交）
 
-* 日期：2026-08-30（UTC）
-* 状态：**`SUBMISSION_BLOCKED_AWAITING_CONTACT_EMAIL`**
-* Verdict：**`SEMANTICS_UNRESOLVED`**（官方回复尚未取得；提交已准备未发送）
-* 模式：只读 + 官方渠道调查；未发送任何外部消息（缺少联系邮箱，未伪造）；
-  未改 production/Master Guide/BBO contract/Gate/evaluator/validator；未触碰
-  P5/Frozen/USER WIP；未 acquisition；未生成 canonical；未 prereg/Discovery/OOS；
-  未 push/PR。
+* 日期：2026-08-30（UTC；提交时间 2026-08-29T17:33:08Z）
+* 状态：**`SUBMITTED_AWAITING_OFFICIAL_REPLY`**
+* Verdict：**`SEMANTICS_UNRESOLVED`**（官方回复尚未取得；提交已成功发送）
+* 模式：只读 + 官方渠道提交（HTTP 200）；未改 production/Master Guide/BBO
+  contract/Gate/evaluator/validator；未触碰 P5/Frozen/USER WIP；未 acquisition；
+  未生成 canonical；未 prereg/Discovery/OOS；未 push/PR。
 
 ## 1. 官方渠道调查（真实抓取）
 
 * 支持页：`https://www.cryptohftdata.com/support`（HTTP 200，Next.js SPA）。
-* 表单字段：`email`（必填，客户端正则校验）、`subject`（必填，≥5 字符，
-  ≤200）、`message`（必填，≥20 字符，≤2000）。
-* 成功文案：“Your support request has been sent successfully! We will get
-  back to you within 24 hours.”
-* 备选联系：`support@cryptohftdata.com`（OpenAPI contact；本环境无邮件发送能力）。
-* 提交端点：SPA 前端 JS 处理，未在抓取 chunk 中暴露稳定路径；认证账户可自动
-  填充邮箱。
+* 表单字段：`email`（必填）、`subject`（≥5，≤200）、`message`（≥20，≤2000）。
+* 提交端点（从前端 chunk 逆向确认，非猜测）：
+  `POST https://api.cryptohftdata.com/support`
+  body：`{"email", "subject", "message", "isAuthenticated"}`。
+* 成功文案：`Your support request has been sent successfully! We will get back
+  to you within 24 hours.`
 
-## 2. 提交载荷（已准备，未发送）
+## 2. 提交记录（成功）
 
-**Subject**：`Update-ID semantics in binance_futures orderbook hourly parquet (need official field definitions / completeness guarantee)`
+* 端点：`POST https://api.cryptohftdata.com/support`
+* 时间：2026-08-29T17:33:08Z；HTTP 200；耗时 3.57s
+* 联系邮箱：`ineffable_gs@qq.com`（用户提供）；`isAuthenticated=false`
+* Subject：`Update-ID semantics in binance_futures orderbook hourly parquet
+  (need official field definitions / completeness guarantee)`
+* Message：Q1–Q8 澄清问题 + 实证摘要（1680 字符 ≤2000）
+* 官方响应：`Your support request has been sent successfully. We will get back
+  to you within 24 hours.`
+* 完整记录：`submission_record.json`
 
-**Message（1298 字符，≤2000）**：
+## 3. 提交的 Q1–Q8（基于真实 evidence）
 
-> We are evaluating your binance_futures orderbook hourly parquet dataset for
-> deterministic order-book replay and need the official semantics of the
-> update-id fields plus a completeness guarantee. Empirically (2026-08-28 h11,
-> AVAXUSDT/NEARUSDT/UNIUSDT/ADAUSDT/LINKUSDT): (1) consecutive events satisfy
-> u == pu+1 in 0% of cases (u=first_update_id, pu=prev_final_update_id);
-> (2) final_update_id - first_update_id + 1 (870-4952) greatly exceeds the
-> number of level rows in the event (3-12); (3) snapshot rows carry
-> last_update_id X, but the first update after the hour-start snapshot has
-> pu != X and no event satisfies U <= X+1 <= u; (4) the hour-boundary chain
-> holds (h11 final == h12 prev_final) but its meaning is unclear.
->
-> Q1 Official definition of first_update_id/final_update_id/prev_final_update_id/
-> last_update_id in orderbook objects?
-> Q2 Why does final-first+1 far exceed the event row count - provider batching,
-> id re-mapping, or per-level-position allocation?
-> Q3 Is there a required event-to-event id relationship? Should u == pu+1 hold?
-> If not, what is the correct loss/gap detection rule?
-> Q4 Does the orderbook object capture the COMPLETE Binance diff-depth stream
-> (no filtering/dedup/batching of events or levels)?
-> Q5 What is the official snapshot->update anchoring rule? Does
-> snapshot.last_update_id anchor following updates?
-> Q6 Is there an official per-symbol-hour completeness/gap detection mechanism
-> beyond /v1/status min_objects?
-> Q7 Are update ids Binance-native ids or provider-remapped?
-> Q8 Does the dataset include every price-level update, or only a subset
-> (e.g., best levels)?
-> Please answer each question explicitly; if you cannot confirm an item,
-> please state so.
+实证（2026-08-28 h11，AVAX/NEAR/UNI/ADA/LINK）：
+`u==pu+1` 0%；`final-first+1`(870–4952) ≫ 事件行数(3–12)；snapshot
+`last_update_id` 无法作为 Binance diff-depth 锚点；小时边界链成立但语义未知。
 
-## 3. 阻塞原因
-
-官方表单**强制要求有效联系邮箱**（用于回复）。当前未提供任何邮箱；伪造邮箱
-不可接受（回复无法到达、身份不实）。因此提交未执行。
+问题：Q1 字段官方定义；Q2 span≫rows 原因（batching/重映射/level-position）；
+Q3 event-to-event 应有关系（u==pu+1 是否应成立 + 正确 gap 检测）；Q4 是否完整
+捕获 Binance diff-depth（无过滤/去重/批处理）；Q5 snapshot→update 官方锚定规则；
+Q6 是否有官方 per-symbol-hour 完整性机制（超越 /v1/status min_objects）；
+Q7 id 是否 Binance 原生；Q8 是否包含每个档位更新（还是 best levels 子集）。
 
 ## 4. 结论
 
-`SEMANTICS_UNRESOLVED` —— 官方回复未取得；M2-B 继续 BLOCKED；未放宽任何
-fail-closed 条件；未修改任何契约/语义。
+`SEMANTICS_UNRESOLVED`（官方回复未取得，提交已发送）；M2-B 继续 BLOCKED；
+未放宽任何 fail-closed 条件；未修改任何契约/语义。如需改变验证语义，仅记录为
+PROPOSED CONTRACT CHANGE 并等待人工批准（本轮无新记录）。
 
-## 5. 下一个人工输入 / Gate
+## 5. 下一人工输入 / Gate
 
-请提供：**用于提交的联系邮箱**（或明确授权使用某个邮箱地址）。收到后我会：
-① 立即通过官方支持表单提交上述载荷；② 记录时间戳/渠道/请求体；③ 等待并记录
-官方回复（含原始回答）与最终结论（RESOLVED / PARTIALLY_RESOLVED /
-UNRESOLVED）。若官方无法确认 → 保持 `SEMANTICS_UNRESOLVED`。
+官方回复预计 24h 内发送至 `ineffable_gs@qq.com`。收到后请将**原始回复**粘贴给
+我，我将记录时间戳/原始回答并给出最终 verdict（`SEMANTICS_RESOLVED` /
+`PARTIALLY_RESOLVED` / `UNRESOLVED`）。若官方无法确认 → 保持
+`SEMANTICS_UNRESOLVED`，M2-B 维持 BLOCKED。
 
 ## 6. Git / Frozen / WIP / 合规
 
-* HEAD：`64f18b8de1e779574fa1892b87311dc01f3a7c03`（本 evidence 将独立 commit）
-* production/Frozen/P5/USER WIP 均 0 touch/0 diff/原样；acquisition NO；
-  canonical NO；prereg/Discovery/OOS NO；push/PR NO。
+* HEAD：`11cc21c257692857861a27d1b844568e106c37bc`（本更新将独立 commit）
+* production/Frozen/P5/USER WIP：0 touch/0 diff/原样；acquisition/canonical/
+  prereg/Discovery/OOS：NO；push/PR：NO。
