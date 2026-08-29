@@ -1,0 +1,10 @@
+{
+  "mode": "dry_run_test_verified",
+  "module": "restart_recovery_evidence",
+  "note": "TEST_VERIFIED dry-run only; LIVE restart drill remains REQUIRES_SANCTIONED_LIVE_EXECUTION",
+  "opens_blocked": false,
+  "reconciliation_zero": true,
+  "recovery_state": "synced",
+  "truth_verified": true,
+  "verdict": "PASS"
+}
