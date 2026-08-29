@@ -24,6 +24,8 @@ import numpy as np
 import pandas as pd
 
 AGGTRADES_BASE = "https://data.binance.vision/data/futures/um/daily/aggTrades"
+FUNDING_MONTHLY_BASE = "https://data.binance.vision/data/futures/um/monthly/fundingRate"
+FUNDING_GRID_MS = 8 * 3600 * 1000  # 28_800_000 ms (00/08/16 UTC)
 
 AGGTradeRow = dict[str, Any]
 
@@ -223,3 +225,262 @@ def orderflow_feature_series(
             )
             idx = j
     return out
+
+
+def download_funding_month(
+    symbol: str,
+    month: str,
+    root: Path,
+    *,
+    retries: int = 4,
+) -> Path:
+    """Download one Binance official monthly fundingRate zip + CHECKSUM; verify sha256."""
+    root = Path(root)
+    zip_dir = root / "zips" / symbol
+    zip_dir.mkdir(parents=True, exist_ok=True)
+    name = f"{symbol}-fundingRate-{month}.zip"
+    zip_path = zip_dir / name
+    cs_path = zip_dir / (name + ".CHECKSUM")
+    base = f"{FUNDING_MONTHLY_BASE}/{symbol}/{name}"
+
+    def _get(url: str, target: Path) -> None:
+        part = target.with_suffix(target.suffix + ".part")
+        last_err: Exception | None = None
+        for attempt in range(1, retries + 1):
+            try:
+                req = urllib.request.Request(url, headers={"User-Agent": "sigforge-orderflow"})
+                with urllib.request.urlopen(req, timeout=180) as resp, open(part, "wb") as out:
+                    while True:
+                        chunk = resp.read(1 << 20)
+                        if not chunk:
+                            break
+                        out.write(chunk)
+                os.replace(part, target)
+                return
+            except Exception as exc:  # noqa: BLE001 - transient network, retry
+                last_err = exc
+                time.sleep(2.0 * attempt)
+        raise RuntimeError(f"funding download failed: {url}: {last_err}")
+
+    if not cs_path.exists():
+        _get(base + ".CHECKSUM", cs_path)
+    expected = cs_path.read_text().strip().split()[0]
+    if not zip_path.exists() or sha256_file(zip_path) != expected:
+        if zip_path.exists():
+            zip_path.unlink()
+        _get(base, zip_path)
+    if sha256_file(zip_path) != expected:
+        raise RuntimeError(f"funding sha256 mismatch: {zip_path}")
+    return zip_path
+
+
+def read_funding(zip_path: Path) -> pd.DataFrame:
+    """Parse one monthly fundingRate zip into typed rows aligned to the 8h grid.
+
+    Archive header (2023 era): calc_time,funding_interval_hours,last_funding_rate.
+    calc_time carries a sub-second ms offset from the funding boundary; the
+    boundary is normalized to the 8h UTC grid (00/08/16) by flooring.
+    """
+    with zipfile.ZipFile(zip_path) as zf:
+        inner = zf.namelist()[0]
+        with zf.open(inner) as f:
+            df = pd.read_csv(f, dtype=str)
+    df.columns = [c.strip() for c in df.columns]
+    for col in ("calc_time", "funding_interval_hours", "last_funding_rate"):
+        if col not in df.columns:
+            raise ValueError(f"{zip_path}: missing column {col}")
+    df["calc_time"] = pd.to_numeric(df["calc_time"], errors="coerce")
+    df["funding_interval_hours"] = pd.to_numeric(df["funding_interval_hours"], errors="coerce")
+    df["last_funding_rate"] = pd.to_numeric(df["last_funding_rate"], errors="coerce")
+    df["funding_time_ms"] = (df["calc_time"] // FUNDING_GRID_MS) * FUNDING_GRID_MS
+    df = df[["funding_time_ms", "funding_interval_hours", "last_funding_rate"]].copy()
+    df = df.sort_values("funding_time_ms").reset_index(drop=True)
+    return df
+
+
+def validate_funding(df: pd.DataFrame, label: str) -> dict[str, Any]:
+    """Fail-closed schema/quality validation for funding rows. Returns stats."""
+    if df.empty:
+        raise ValueError(f"{label}: empty funding")
+    if df[["funding_time_ms", "last_funding_rate"]].isna().any().any():
+        raise ValueError(f"{label}: non-numeric funding time/rate")
+    if (df["funding_interval_hours"] != 8).any():
+        raise ValueError(f"{label}: funding interval != 8h")
+    times = df["funding_time_ms"].to_numpy()
+    if np.any(times[1:] <= times[:-1]):
+        raise ValueError(f"{label}: funding_time non-monotonic or duplicate")
+    if np.any(times % FUNDING_GRID_MS != 0):
+        raise ValueError(f"{label}: funding_time not on 8h grid")
+    return {
+        "rows": int(len(df)),
+        "duplicates": 0,
+        "monotonic": True,
+        "first_funding_ms": int(times[0]),
+        "last_funding_ms": int(times[-1]),
+    }
+
+
+def build_funding_manifest(
+    symbols: Iterable[str],
+    months: Iterable[str],
+    root: Path,
+) -> dict[str, Any]:
+    """Manifest over acquired monthly funding archives with per-file sha256."""
+    manifest: dict[str, Any] = {
+        "source": "binance_official_archive",
+        "dataset_type": "futures_um_fundingrate_monthly",
+        "schema": "funding_time_ms,funding_interval_hours,funding_rate",
+        "symbols": {},
+        "months": sorted(months),
+    }
+    total_rows = 0
+    for symbol in sorted(symbols):
+        sym_entries: dict[str, dict[str, Any]] = {}
+        for month in sorted(months):
+            zip_path = root / "zips" / symbol / f"{symbol}-fundingRate-{month}.zip"
+            if not zip_path.exists():
+                continue
+            df = read_funding(zip_path)
+            stats = validate_funding(df, f"{symbol}-{month}")
+            total_rows += stats["rows"]
+            sym_entries[month] = {
+                "sha256": sha256_file(zip_path),
+                "rows": stats["rows"],
+                "first_funding_ms": stats["first_funding_ms"],
+                "last_funding_ms": stats["last_funding_ms"],
+            }
+        manifest["symbols"][symbol] = sym_entries
+    manifest["total_rows"] = total_rows
+    return manifest
+
+
+def build_oflow_bars(
+    df: pd.DataFrame,
+    bar_times: list[int],
+    *,
+    bar_ms: int = 14_400_000,
+) -> list[dict[str, Any] | None]:
+    """Deterministic 4h OHLCV bars from aggTrades (executable trade prices).
+
+    Bucket [t, t+bar_ms): open = first trade price (min event_time, then
+    agg_trade_id), close = last trade price, high/low = extremum, volume =
+    sum of quantity. A bucket with no trades returns None (fail-closed at
+    call site). Input must be sorted by event_time (validated upstream).
+    """
+    ts = df["event_time"].to_numpy()
+    prices = df["price"].to_numpy()
+    qty = df["quantity"].to_numpy()
+    ids = df["agg_trade_id"].to_numpy()
+    out: list[dict[str, Any] | None] = []
+    idx = 0
+    n = len(df)
+    for t in bar_times:
+        j = idx
+        while j < n and ts[j] < t + bar_ms:
+            j += 1
+        if idx >= j:
+            out.append(None)
+            continue
+        seg_p = prices[idx:j]
+        seg_q = qty[idx:j]
+        first_local = int(np.argmin(ids[idx:j]))
+        out.append(
+            {
+                "timestamp": t,
+                "open": float(seg_p[first_local]),
+                "high": float(seg_p.max()),
+                "low": float(seg_p.min()),
+                "close": float(seg_p[-1]),
+                "volume": float(seg_q.sum()),
+            }
+        )
+        idx = j
+    return out
+
+
+def align_funding_to_bars(
+    funding_rows: list[dict[str, Any]],
+    bar_times: list[int],
+) -> list[float | None]:
+    """Latest funding boundary <= bar open (as-of, causal). None if none yet."""
+    out: list[float | None] = []
+    fi = 0
+    for t in bar_times:
+        while fi + 1 < len(funding_rows) and funding_rows[fi + 1]["funding_time_ms"] <= t:
+            fi += 1
+        if funding_rows and funding_rows[fi]["funding_time_ms"] <= t:
+            out.append(float(funding_rows[fi]["funding_rate"]))
+        else:
+            out.append(None)
+    return out
+
+
+def trailing_imbalance_mean(
+    imbalances: Sequence[float | None],
+    k: int = 12,
+) -> list[float | None]:
+    """Causal trailing k-bar mean of per-bar imbalance; None if t < k
+    (insufficient history, same convention as the frozen LIQX feature)."""
+    n = len(imbalances)
+    out: list[float | None] = [None] * n
+    for t in range(k, n):
+        window = imbalances[t - k + 1 : t + 1]
+        if any(v is None for v in window):
+            continue
+        out[t] = float(np.mean(window))  # type: ignore[arg-type]
+    return out
+
+
+def build_oflow_signals(
+    imbalance_by_symbol: dict[str, Sequence[float | None]],
+    *,
+    k: int = 12,
+    top_n: int = 3,
+) -> tuple[dict[str, list[int]], int]:
+    """Cross-sectional signal: bottom-3 trailing imbalance -> long +1,
+    top-3 -> short -1, lexical tie-break, equal weight. Fail-closed: if any
+    symbol lacks the feature at time t, no decision is emitted at t.
+    Returns (signals, skipped_decision_timestamps)."""
+    symbols = sorted(imbalance_by_symbol)
+    n = len(imbalance_by_symbol[symbols[0]])
+    feats: dict[str, list[float | None]] = {
+        s: trailing_imbalance_mean(list(imbalance_by_symbol[s]), k=k) for s in symbols
+    }
+    signals: dict[str, list[int]] = {s: [0] * n for s in symbols}
+    skipped = 0
+    for t in range(n):
+        valid = [(s, feats[s][t]) for s in symbols if feats[s][t] is not None]
+        if len(valid) < len(symbols):
+            skipped += 1
+            continue
+        ranked = sorted(valid, key=lambda x: (x[1], x[0]))
+        for symbol, _v in ranked[:top_n]:
+            signals[symbol][t] = +1  # lowest net-buy pressure -> long
+        for symbol, _v in ranked[-top_n:]:
+            signals[symbol][t] = -1  # highest net-buy pressure -> short
+    return signals, skipped
+
+
+def build_oflow_dataset_manifest(
+    symbols: Iterable[str],
+    days: Iterable[str],
+    months: Iterable[str],
+    root: Path,
+) -> dict[str, Any]:
+    """Combined OFLOW research dataset manifest: aggTrades + monthly funding.
+
+    Deterministic fingerprint input: includes per-file sha256 and row counts
+    for both components, plus window/symbol/schema metadata.
+    """
+    agg = build_manifest(symbols, days, root)
+    fund = build_funding_manifest(symbols, months, root)
+    manifest = {
+        "source": "binance_official_archive",
+        "dataset_type": "futures_um_aggtrades_daily_plus_fundingrate_monthly",
+        "window": {"start": min(days), "end": max(days), "days": sorted(days)},
+        "months": sorted(months),
+        "symbols": sorted(set(symbols)),
+        "aggtrades": agg,
+        "funding": fund,
+    }
+    return manifest
