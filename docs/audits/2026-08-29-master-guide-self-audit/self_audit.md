@@ -53,6 +53,9 @@
 
 ## C. 约束确认
 
-* 本自审未执行任何工程动作；Guide 为 PROPOSED，未经人工批准不生效。
-* 下一动作必须人工批准：Guide 生效 → 之后按 Guide 进入 M1（P5 日检继续）/
-  M2（BBO Capability + 数据下载 + prereg + Discovery）的各自 Approval Gate。
+* 本自审未执行任何工程动作。
+* 批准记录：Guide 已由人工批准（2026-08-29T12:19:34Z，git HEAD
+  `45ea84b4cb13bb66d1362c8a29c42b2b9e43e516`），状态 APPROVED，可作执行依据。
+* 下一动作必须人工批准：按 Guide §11 逐 Gate —— M1（P5 日检继续，按其既有
+  机制独立运行）；M2（BBO Capability + 数据下载 → prereg → Discovery）的
+  每一步单独批准；禁止在未批准前下载任何数据。

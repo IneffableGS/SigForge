@@ -1,8 +1,9 @@
 # SigForge Master Execution Guide
 
 * 日期：2026-08-29（UTC）
-* 状态：**PROPOSED — 待人工批准后生效**。本文件是后续所有 Codex 工程工作的
-  上位指导文件；未获批准前不构成任何执行授权。
+* 状态：**APPROVED — 2026-08-29T12:19:34Z（人工批准）**。本文件是后续所有
+  Codex 工程工作的上位指导文件；批准后生效，但 §11 所列动作仍需逐 Gate
+  单独人工批准。
 * 性质：**Architectural Planning / 治理文档**。不是技术架构重构，不是功能
   增量，不创建新 Research Family，不修改任何 Frozen Zone / Gate / evaluator /
   evidence semantics。
@@ -314,4 +315,7 @@ Read Master Guide
 * 生成方式：Superpowers brainstorming（architectural path）+ 只读仓库审计。
 * 自审与仓库一致性验证：见
   `docs/audits/2026-08-29-master-guide-self-audit/self_audit.md`。
-* 生效：本文件为 **PROPOSED**；人工批准后才可作为后续执行依据。
+* 批准记录：人工批准（2026-08-29T12:19:34Z，git HEAD `45ea84b4cb13bb66d1362c8a29c42b2b9e43e516`）。
+* 生效：**APPROVED**；可作为后续执行依据。§11 所列动作（数据下载、prereg、
+  Discovery、Robustness/Replication/Certification、production handoff、
+  live authorization、push/PR）仍需逐项人工批准。
