@@ -1,0 +1,88 @@
+{
+  "kind": "bbo_m2a2_storage_efficient_acquisition_feasibility_audit",
+  "date_utc": "2026-08-29",
+  "git_head": "d662dcc62af3a949654e14c0fd05556bc8e24ba5",
+  "mode": "read_only_no_download_no_implementation",
+  "status": "INFEASIBLE_UNDER_CURRENT_EVIDENCE_SEMANTICS",
+  "fail_closed": true,
+  "fail_closed_reason": "Any storage-feasible path requires changing the canonical dataset contract and/or F1==F2/evidence semantics (offline rebuild from retained raw archives), which is prohibited by M2-A.2 instruction.",
+  "question": "Can per-day checksum verification + streaming decompress-parse + canonical incremental write + temp-file lifecycle reduce R2 x19 peak disk demand to current environment capacity?",
+  "archive_metadata": {
+    "window": "2023-06-01..2024-03-29",
+    "files_19_symbols": 5757,
+    "compressed_gb_19_symbols": 246.5,
+    "compressed_gb_btcusdt": 47.08,
+    "btcusdt_files": 303,
+    "btcusdt_daily_zip_mb_range": "45.6..452.1 (avg 159.1)"
+  },
+  "r2_probe_row_evidence": {
+    "source": "docs/audits/2026-08-22-r2-official-evidence/acquisition_manifest.json",
+    "btcusdt_2023_06_27_raw_rows": 12962625,
+    "btcusdt_2023_11_02_raw_rows": 12248266,
+    "btcusdt_2024_02_20_raw_rows": 35229445,
+    "panel_probe_total_rows": 137328866,
+    "panel_probe_days": 57,
+    "panel_avg_rows_per_symbol_day": 2409305
+  },
+  "existing_code_reality": {
+    "provider": "BinanceOfficialBookTickerProvider._read_zip_text loads the whole CSV into memory (f.read().decode()); iter_quote_rows_text/scan_quote_text parse via csv.DictReader(io.StringIO(text)) - NOT memory-bounded streaming",
+    "scan_duplicate_detection": "scan_quote_text keeps a Python set of ALL timestamps (seen) - memory grows with distinct ts (multi-GB for BTC-scale days)",
+    "microstructure_store": "SQLite per-row l1_snapshots (symbol, ts_ms, best_bid, best_ask, spread_bps, source) with PK(symbol,ts_ms); measured ~173 B/row incl. index (23.79 GB / 137,328,866 rows from r2_l1.db)",
+    "canonical_f1f2_pattern": "orderflow_dataset_finalize.py: fingerprint_of(build_manifest(root)) run twice over RETAINED raw zips (F1==F2); manifest contains per-file sha256 of raw zips; offline rebuild requires raw archives retained"
+  },
+  "mechanism_analysis": {
+    "per_day_checksum_verification": "bounds integrity checking only; requires CHECKSUM + zip present until verified; does NOT reduce canonical retention",
+    "streaming_decompress_parse": "bounds transient MEMORY/working set (max single zip ~452 MB + row buffer) but not disk retention; existing provider/scan are NOT memory-bounded and would need a rewrite",
+    "canonical_incremental_write": "MicrostructureStore SQLite is the LEAST space-efficient form (~173 B/row -> est. ~1.0 TB BTCUSDT / ~2.4 TB 19 symbols); a compact columnar store (~5-8 B/row) would be needed",
+    "temp_file_lifecycle": "delete-after-ingest only helps if raw zips are NOT the canonical form; that changes F1==F2 rebuild semantics (offline rebuild from raw impossible)"
+  },
+  "storage_estimates": {
+    "current_environment_free": {
+      "C_gb": 4.0, "D_gb": 24.91, "S_gb": 24.11, "max_single_volume_gb": 24.91
+    },
+    "scenario_a_retain_raw_zips_current_semantics": {
+      "btcusdt_gb": 47.08,
+      "r2x19_gb": 246.5,
+      "feasible": false,
+      "note": "F1==F2 offline rebuild requires raw retention; peak == total retained"
+    },
+    "scenario_b_microstructurestore_sqlite": {
+      "bytes_per_row": 173,
+      "btcusdt_est_rows_billion": 5.9,
+      "btcusdt_est_gb": 1020,
+      "r2x19_est_rows_billion": 13.9,
+      "r2x19_est_gb": 2400,
+      "feasible": false
+    },
+    "scenario_c_compact_columnar_delete_raw": {
+      "bytes_per_row_estimate": "5-8",
+      "btcusdt_est_gb": "30-47",
+      "r2x19_est_gb": "70-111",
+      "btcusdt_feasible": false,
+      "r2x19_feasible": false,
+      "note": "even this form exceeds available single-volume/max capacity; AND it requires changing dataset contract + evidence semantics (FAIL-CLOSED)"
+    }
+  },
+  "minimal_peak_space_under_current_semantics": {
+    "btcusdt_gb": 47.08,
+    "r2x19_gb": 246.5,
+    "environment_capacity_gb": 53.0,
+    "conclusion": "not achievable in current environment"
+  },
+  "minimal_orchestration_needed": {
+    "under_current_semantics": "download+checksum+manifest+F1==F2 finalizer only (mirror orderflow); NOT sufficient because retention still 47.08/246.5 GB",
+    "under_changed_semantics": "full pipeline: download+checksum+memory-bounded stream parse+incremental compact write+delete-zip+new manifest/fingerprint/rebuild protocol; NOT implemented (audit is read-only; semantics change prohibited)",
+    "implemented": false
+  },
+  "evidence_semantics_impact": {
+    "current_semantics_preserved": true,
+    "any_change_proposed": false,
+    "fail_closed_trigger": "storage-feasible design requires changing dataset contract and/or evidence semantics -> FAIL-CLOSED as instructed"
+  },
+  "verdict": "INFEASIBLE under current evidence semantics in this environment. Minimum peak = 47.08 GB (BTCUSDT) / 246.5 GB (R2x19) vs max single volume 24.91 GB / total 53.0 GB. Alternative storage-efficient forms either exceed capacity or require dataset-contract/evidence-semantics changes, which are prohibited -> FAIL-CLOSED.",
+  "options_requiring_human_decision": [
+    "A: provide >= ~50 GB (single symbol) or >= ~260 GB (19 symbols) free on one writable volume",
+    "B: explicitly approve a NEW canonical contract (e.g., compact normalized store + delete-raw + re-download-rebuild or store-only fingerprint) - changes evidence semantics, requires human approval",
+    "C: approve a different delivery unit"
+  ]
+}
