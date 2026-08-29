@@ -10,6 +10,23 @@ from sigforge.core.config.settings import AlertSettings
 
 _OPEN_ACTIONS = frozenset({"open_long", "open_short"})
 
+# Operational monitoring/alerting contract: categories that must be wired for
+# production runtime truth (heartbeat, reconciliation, flat, venue, safety,
+# kill-state). Validation is additive; it does not change alert semantics.
+REQUIRED_OPERATIONAL_ALERT_CATEGORIES = (
+    "heartbeat",
+    "reconciliation",
+    "flat",
+    "venue",
+    "safety",
+    "kill",
+)
+
+
+def validate_alert_contract(config: dict[str, Any]) -> list[str]:
+    """Return the required alert categories missing from ``config``."""
+    return [c for c in REQUIRED_OPERATIONAL_ALERT_CATEGORIES if not config.get(c)]
+
 
 @dataclass(frozen=True)
 class AlertCandidate:
