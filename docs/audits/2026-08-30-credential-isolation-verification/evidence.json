@@ -1,0 +1,21 @@
+{
+  "allowed_sources": [
+    "BINANCE_MAINNET_API_KEY",
+    "BINANCE_API_KEY"
+  ],
+  "cross_env_fallback": false,
+  "endpoint": "https://fapi.binance.com",
+  "environment": "mainnet",
+  "error": null,
+  "evidence_contains_secret": false,
+  "key_fingerprint": "feb7613d5785bd62",
+  "key_length": 64,
+  "mode": "read_only",
+  "module": "credential_isolation_verify",
+  "note": "Read-only audit: no secrets stored, no network/orders. Live credential isolation drills remain REQUIRES_SANCTIONED_LIVE_EXECUTION.",
+  "resolved": true,
+  "resolved_source": "BINANCE_API_KEY",
+  "secret_length": 64,
+  "source_allowed": true,
+  "verdict": "PASS"
+}
