@@ -1,0 +1,78 @@
+{
+  "lock_type": "h_oflow_preregistration_v1",
+  "hypothesis_id": "H-OFLOW-CHD-2026-08-R1",
+  "family_primary": "H-OFLOW-CHD-2026-08-R1",
+  "status": "FROZEN_PRE_OOS_NO_EXECUTION",
+  "frozen_at_utc": "2026-08-29T06:28:43Z",
+  "baseline_git_head": "13302d8bf1628168cf4d1019219333a503917ed0",
+  "dataset": {
+    "root": "data/orderflow/aggtrades_v1",
+    "name": "oflow-19x4h-binance-official-aggtrades-funding",
+    "fingerprint": "46d08129624bd847d026acff841220a6c22da5d4bf11a311ec8493bd1f30ae97",
+    "aggtrades_component_fingerprint": "f69dde853ffd51bfcf025afa6d560fad7f2cb48c16d7219c7545fcc6208ed782",
+    "funding_component_fingerprint": "bda4aa979712c983c34e25de9cb4a392e89d6ad5c0aca074b13d5d465cae6013",
+    "aggtrades_files": 1159,
+    "aggtrades_rows": 299574025,
+    "funding_files": 38,
+    "funding_rows_total": 3477,
+    "window_start_utc": "2023-06-01T00:00:00Z",
+    "window_end_exclusive_utc": "2023-08-01T00:00:00Z",
+    "timeframe": "4h",
+    "funding": "8h UTC grid (00/08/16)",
+    "symbols": [
+      "ADA", "APT", "ARB", "ATOM", "AVAX", "BCH", "BNB", "BTC", "DOGE", "DOT",
+      "ETH", "LINK", "LTC", "NEAR", "OP", "SOL", "SUI", "UNI", "XRP"
+    ],
+    "common_bars": 366,
+    "funding_rows_per_symbol": 183,
+    "bars_with_trades_per_symbol": 366,
+    "feature_available_timestamps_per_symbol": 354
+  },
+  "parameter_grid": {
+    "feature": "trailing_k12_orderflow_imbalance_mean",
+    "feature_definition": "per-bar completed-window (buy-sell)/(buy+sell) over aggTrades; mean of trailing 12 windows; t<12 or missing window -> no decision",
+    "lookback_4h_bars": 12,
+    "holding_horizon_4h_bars": [6, 12, 24],
+    "primary_horizon": 12,
+    "top_n": 3,
+    "tests_conducted": 3,
+    "multiplicity_method": "design_based_primary_commitment",
+    "family_decision_rule": "PRIMARY_ONLY_PROMOTION"
+  },
+  "unchanged_contract": {
+    "entry": "t_plus_1_open",
+    "exit": "t_plus_1_plus_h_close",
+    "split": "wave2a._window_bounds(n=366,h,oos_frac=0.6)",
+    "ci": "time_block_bootstrap_mean_ci(block_size=24,seed=0,n_boot=2000,95pct)",
+    "base_cost_bps": 18.1,
+    "funding": "real_binance_fundingrate_causal_long_pay_short_receive",
+    "min_oos_samples": 50,
+    "min_net_ci_low_bps": 22.0,
+    "venue_cost_verified": false
+  },
+  "pre_oos_feasibility": {
+    "h6_oos_start": 231,
+    "h6_pooled_legs": 132,
+    "h6_sample_gate_50_reachable": true,
+    "h12_oos_start": 243,
+    "h12_pooled_legs": 60,
+    "h12_sample_gate_50_reachable": true,
+    "h24_oos_start": 267,
+    "h24_pooled_legs": 24,
+    "h24_sample_gate_50_reachable": false,
+    "h24_note": "reporting-only cell; structurally below sample gate; not promotable; documented honestly"
+  },
+  "execution": {
+    "discovery_executed": false,
+    "oos_executed": false,
+    "edge_computed": false,
+    "ci_computed": false,
+    "replication_executed": false,
+    "robustness_executed": false,
+    "certification_status_computed": false,
+    "trading_executed": false,
+    "push_or_pr": false
+  },
+  "spec": "docs/research/2026-08-29-h-oflow-cryptohftdata-preregistration.md",
+  "spec_sha256": "fce91c8ab4237ec10ca78e2624952b5e0d08a216b375339d5be4e377660e8bd3"
+}
