@@ -30,6 +30,7 @@ class FakeExchange:
         self._orders: dict[str, dict] = {}
         self._by_client_id: dict[str, str] = {}
         self._position_sizes: dict[str, Decimal] = {}
+        self.fill_fee: Decimal | None = None
         self._ids = itertools.count(1)
         self.leverage_calls: list[tuple[str, int]] = []
         self.adapter_idempotency_v0 = bool(adapter_idempotency_v0)
@@ -83,6 +84,7 @@ class FakeExchange:
             "status": status,
             "filled": float(amount) if status in {"closed", "filled"} else 0.0,
             "timestamp": int(time.time() * 1000),
+            "fee": self.fill_fee,
         }
         self._orders[order_id] = order
         return order

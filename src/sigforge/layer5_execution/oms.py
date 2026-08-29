@@ -158,6 +158,7 @@ class OrderManagementSystem:
         trace_id: str | None = None,
         internal_order_id: str | None = None,
         fill_id: str | None = None,
+        fee_usdt: Decimal | None = None,
     ) -> dict:
         """Record a venue execution that changed position outside the intent path.
 
@@ -192,6 +193,7 @@ class OrderManagementSystem:
             side=side,
             amount=amount,
             price=price,
+            fee_usdt=fee_usdt,
             intent_type=intent_type,
             trace_id=trace_id or internal,
             filled_at=filled_at,
@@ -329,12 +331,16 @@ class OrderManagementSystem:
             else " [ALGO_CLEANUP_FAILED residual conditional orders may remain]"
         )
         fill_price: Decimal | None = None
+        close_fee: Decimal | None = None
         try:
             venue = self.exchange.fetch_order(exchange_order_id, symbol)
             if venue:
                 avg = venue.get("average") or venue.get("price")
                 if avg is not None:
                     fill_price = Decimal(str(avg))
+                fee_raw = venue.get("fee")
+                if fee_raw is not None:
+                    close_fee = Decimal(str(fee_raw))
         except Exception:  # noqa: BLE001
             pass
         if fill_price is not None and fill_price > 0 and reduced > 0:
@@ -347,6 +353,7 @@ class OrderManagementSystem:
                 exchange_order_id=exchange_order_id,
                 intent_type=intent_type,
                 internal_order_id=internal_order_id,
+                fee_usdt=close_fee,
             )
             return OrderResult(
                 success=True,
@@ -355,6 +362,7 @@ class OrderManagementSystem:
                 internal_order_id=internal_order_id,
                 exchange_order_id=exchange_order_id,
                 fill_price=fill_price,
+                fee_usdt=close_fee,
                 amount=reduced,
                 message=f"{reason}{cleanup_note}",
                 close_execution_verified=True,
