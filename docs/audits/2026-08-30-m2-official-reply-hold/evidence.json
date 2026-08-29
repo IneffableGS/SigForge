@@ -1,0 +1,44 @@
+{
+  "kind": "m2_official_reply_hold_evidence_freeze",
+  "date_utc": "2026-08-30",
+  "git_head": "44e18ee1daad9b49ada99ab7a2c3fe216e16decf",
+  "status": "M2_FINAL_HUMAN_APPROVAL_GATE__WAITING_FOR_OFFICIAL_REPLY",
+  "official_reply": {
+    "received": false,
+    "expected_channel": "email to ineffable_gs@qq.com",
+    "expected_within_hours": 24,
+    "submission_record": "docs/audits/2026-08-30-cryptohftdata-update-id-clarification/submission_record.json (HTTP 200, 2026-08-29T17:33:08Z)"
+  },
+  "prestaged_reply_review_protocol": {
+    "capture": ["raw reply full text", "reply timestamp", "channel", "mapping to Q1-Q8", "explicit vs vague", "internal contradictions"],
+    "classify_fields": ["first_update_id","final_update_id","prev_final_update_id","last_update_id","event_type","snapshot semantics","event batching","provider transformation","completeness guarantee","loss/filtering/deduplication"],
+    "classify_values": ["RESOLVED","PARTIALLY_RESOLVED","UNRESOLVED","CONTRADICTED"],
+    "decision_questions_A_H": ["A update-id Binance-native?","B final-first+1 >> rows?","C u==pu+1 failure?","D batching/aggregation/transformation allowed?","E official historical gap detection?","F snapshot.last_update_id anchors updates?","G full Binance orderbook stream capture?","H provider-side filtering/dedup/sampling?"],
+    "evidence_level_recompute": ["L0","L1","L2","L3","L4","L5"],
+    "cases": {
+      "A": "official semantics + verifiable completeness -> rerun M2-B validation; if consistent -> SEMANTICS_RESOLVED -> reassess M2-J",
+      "B": "provider-side transformed/batched ids -> do NOT use Binance gap rule; need source-native completeness contract (no loss / no unexplained filtering / no missing hour); else L2 only, L3/L4 NOT_PROVEN, M2-J stays BLOCKED",
+      "C": "cannot prove historical completeness -> SEMANTICS_UNRESOLVED / COMPLETENESS_NOT_PROVEN; basic invariants (event_time monotonic + bid<ask + qty>=0) are NOT completeness evidence; M2-B stays BLOCKED",
+      "D": "contradictory/vague -> FAIL-CLOSED; new clarification evidence; no self-interpretation"
+    }
+  },
+  "m2j_frozen": {
+    "status": "PROPOSED_NOT_APPROVED",
+    "candidate": "CryptoHFTData binance_futures {SOL,ADA,LINK,NEAR,UNI} Latest-6M 5s BBO canonical Model 2 evidence"
+  },
+  "constraints_ok": {
+    "acquisition": false,
+    "canonical_dataset": false,
+    "prereg_discovery_oos_candidate_freeze": false,
+    "forward_validation_execution": false,
+    "contract_relaxation": false,
+    "update_id_gap_relaxation": false,
+    "master_guide_changed": false,
+    "gate_evaluator_changed": false,
+    "p5_touched": false,
+    "frozen_zone_diff": 0,
+    "user_wip_changed": false,
+    "push_or_pr": false,
+    "offline_tests": "26/26 PASS (semantics unchanged)"
+  }
+}
