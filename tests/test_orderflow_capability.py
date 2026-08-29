@@ -19,6 +19,7 @@ from sigforge.layer7_evolution.research.orderflow import (
     validate_funding,
     validate_aggtrades,
 )
+from sigforge.research_data import evidence as shared_evidence
 
 
 def _df() -> pd.DataFrame:
@@ -93,6 +94,8 @@ def test_manifest_fingerprint_deterministic() -> None:
     m1 = {"symbols": {"BTCUSDT": {"2023-06-01": {"sha256": "a" * 64, "rows": 1}}}, "days": ["2023-06-01"]}
     assert fingerprint_of(m1) == fingerprint_of(dict(m1))
     assert len(fingerprint_of(m1)) == 64
+    # Shared evidence helper must be byte-identical to the legacy implementation.
+    assert shared_evidence.fingerprint_of(m1) == fingerprint_of(m1)
 
 
 def _funding_df() -> pd.DataFrame:

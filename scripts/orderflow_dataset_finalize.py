@@ -33,12 +33,12 @@ from sigforge.layer7_evolution.research.orderflow import (  # noqa: E402
     build_manifest,
     build_oflow_dataset_manifest,
     download_funding_month,
-    fingerprint_of,
     read_aggtrades,
     read_funding,
     validate_aggtrades,
     validate_funding,
 )
+from sigforge.research_data.evidence import fingerprint_of  # noqa: E402
 from sigforge.layer7_evolution.research.wave2a import _window_bounds  # noqa: E402
 
 PANEL = [
