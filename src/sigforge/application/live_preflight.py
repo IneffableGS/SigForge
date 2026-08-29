@@ -47,6 +47,19 @@ REQUIRED_SAFETY_FLAGS: tuple[tuple[str, str], ...] = (
 # Single-asset live MVP: exactly one symbol from this allowlist.
 ALLOWED_LIVE_SYMBOLS: frozenset[str] = frozenset({"BTC/USDT", "SOL/USDT"})
 
+# Target-profile invariant coverage: the live preflight must cover these
+# categories for the target trading profile. Additive (no new semantics).
+TARGET_PROFILE_INVARIANTS: tuple[tuple[str, str], ...] = (
+    ("profile_role", "profile_role"),
+    ("execution_backend", "execution_backend"),
+    ("safety_flags", "flag:"),
+    ("risk_rule_limits", "risk_rule_limits"),
+    ("auto_confirm", "auto_confirm_modes"),
+    ("capital_band", "capital_band"),
+    ("data_isolation", "data_dir_isolated"),
+    ("credential_isolation", "credentials"),
+)
+
 
 @dataclass(frozen=True)
 class PreflightCheck:
@@ -72,6 +85,29 @@ class LivePreflightResult:
 
 def _check(name: str, ok: bool, detail: str) -> PreflightCheck:
     return PreflightCheck(name=name, ok=bool(ok), detail=detail)
+
+
+def preflight_coverage_matrix(result: LivePreflightResult) -> dict[str, bool]:
+    """Map target-profile invariants to their presence in the result checks."""
+    names = {c.name for c in result.checks}
+    coverage: dict[str, bool] = {}
+    for invariant, needle in TARGET_PROFILE_INVARIANTS:
+        if needle == "flag:":
+            coverage[invariant] = any(n.startswith("flag:") for n in names)
+        else:
+            coverage[invariant] = needle in names
+    return coverage
+
+
+def _check_target_profile(result: LivePreflightResult) -> PreflightCheck:
+    """Target-profile coverage gate: every required invariant must be present."""
+    coverage = preflight_coverage_matrix(result)
+    missing = [k for k, v in coverage.items() if not v]
+    return _check(
+        "target_profile_coverage",
+        not missing,
+        "; ".join(missing) or "all target-profile invariants covered",
+    )
 
 
 def _check_isolation_config(
@@ -297,6 +333,14 @@ def run_live_preflight(
             probe_ok = False
             probe_detail = f"balance probe failed: {exc}"
         checks.append(_check("venue_probe", probe_ok, probe_detail))
+
+    # Additive target-profile coverage gate: derived only from checks already
+    # present above, so it never changes the outcome of a complete preflight.
+    checks.append(
+        _check_target_profile(
+            LivePreflightResult(passed=True, checks=tuple(checks))
+        )
+    )
 
     return LivePreflightResult(
         passed=all(c.ok for c in checks),
