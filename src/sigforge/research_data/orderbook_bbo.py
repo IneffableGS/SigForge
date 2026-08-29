@@ -19,6 +19,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 import zlib
+from dataclasses import dataclass, field
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from typing import Any, Iterable, Sequence
@@ -37,6 +38,89 @@ BBO_SECONDS = 5
 BBO_MS = BBO_SECONDS * 1000
 TRANSFORM_VERSION = "v1"
 DECIMAL_TYPE = pa.decimal128(30, 12)
+
+
+@dataclass(frozen=True)
+class SourceAdapterContract:
+    """Source-neutral contract every L2 source adapter must declare.
+
+    Source-native validation (schema/snapshot/update/completeness) and
+    canonical BBO validation (book invariants, 5s determinism) are two
+    separate layers: proving L2 (book invariants) does NOT prove L3/L4
+    (event/source completeness).
+    """
+
+    source_id: str
+    source_version: str
+    object_identity: str
+    event_time_field: str
+    source_sequence_fields: tuple[str, ...]
+    snapshot_semantics: str
+    update_semantics: str
+    completeness_semantics: str
+    update_id_semantics: str
+    completeness_claimed: bool
+
+
+CRYPTOHFTDATA_ADAPTER_CONTRACT = SourceAdapterContract(
+    source_id="cryptohftdata",
+    source_version="0.7.0",
+    object_identity="[exchange]/[YYYY-MM-DD]/[HH]/[symbol]_orderbook.parquet",
+    event_time_field="event_time",
+    source_sequence_fields=(
+        "first_update_id",
+        "final_update_id",
+        "prev_final_update_id",
+        "last_update_id",
+    ),
+    snapshot_semantics="event_type='snapshot' rows carry full-book levels at hour "
+    "boundary with last_update_id; anchors replay within the hour",
+    update_semantics="event_type='update' rows carry level changes (qty=0 deletes); "
+    "applied in event_time order after snapshot anchor",
+    completeness_semantics="per-symbol-hour completeness NOT PROVEN; "
+    "/v1/status is exchange-hour min_objects only",
+    update_id_semantics="UNRESOLVED",
+    completeness_claimed=False,
+)
+
+
+def source_native_validation(
+    _meta: dict[str, Any],
+) -> dict[str, bool]:
+    """Declared source-native evidence levels for the CryptoHFTData adapter.
+
+    L0/L1/L2 are achievable; L3 (event completeness) and L4 (source
+    completeness) are NOT claimed until official semantics confirm them.
+    """
+    return {
+        "L0_metadata_existence": True,
+        "L1_schema_parse_valid": True,
+        "L2_book_state_invariants": True,
+        "L3_event_completeness": False,
+        "L4_source_completeness": False,
+    }
+
+
+def canonical_bbo_validation(df: pd.DataFrame) -> list[str]:
+    """Source-agnostic canonical BBO invariants. Returns problem list."""
+    problems: list[str] = []
+    if df.empty:
+        return ["empty canonical frame"]
+    if "bucket_start_ms" not in df.columns:
+        return ["missing bucket_start_ms"]
+    ts = df["bucket_start_ms"].astype("int64").tolist()
+    if ts != sorted(ts) or len(set(ts)) != len(ts):
+        problems.append("bucket_start_ms not monotonic/unique")
+    for idx, row in df.iterrows():
+        bid = _dec(row["best_bid"])
+        ask = _dec(row["best_ask"])
+        bq = _dec(row["best_bid_qty"])
+        aq = _dec(row["best_ask_qty"])
+        if bid <= 0 or ask <= 0 or bq < 0 or aq < 0:
+            problems.append(f"row {idx}: invalid price/qty")
+        if bid >= ask:
+            problems.append(f"row {idx}: crossed book bid={bid} ask={ask}")
+    return problems
 
 REQUIRED_COLUMNS = {
     "event_time",

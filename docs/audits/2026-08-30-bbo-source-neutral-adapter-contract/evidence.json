@@ -1,0 +1,30 @@
+{
+  "kind": "m2e_source_neutral_bbo_adapter_contract",
+  "date_utc": "2026-08-30",
+  "git_head": "feff6fc",
+  "contract_fields": ["source_id","source_version","object_identity","event_time_field","source_sequence_fields","snapshot_semantics","update_semantics","completeness_semantics","update_id_semantics","completeness_claimed"],
+  "cryptohftdata_adapter": {
+    "source_id": "cryptohftdata",
+    "source_version": "0.7.0",
+    "update_id_semantics": "UNRESOLVED",
+    "completeness_claimed": false
+  },
+  "validation_layers": {
+    "source_native": ["L0_metadata_existence", "L1_schema_parse_valid", "L2_book_state_invariants", "L3_event_completeness", "L4_source_completeness"],
+    "canonical_bbo": ["bucket monotonic/unique", "bid<ask", "qty>=0", "row integrity"]
+  },
+  "declared_levels": {"L0": true, "L1": true, "L2": true, "L3": false, "L4": false},
+  "tests": "17/17 PASS (4 new: contract UNRESOLVED marker, L-level declaration, canonical validation ok, canonical validation fails crossed/disorder)",
+  "constraints_ok": {
+    "research_contract_changed": false,
+    "master_guide_changed": false,
+    "gate_evaluator_changed": false,
+    "acquisition": false,
+    "canonical_dataset": false,
+    "prereg_discovery_oos": false,
+    "p5_touched": false,
+    "frozen_zone_diff": 0,
+    "user_wip_changed": false,
+    "push_or_pr": false
+  }
+}

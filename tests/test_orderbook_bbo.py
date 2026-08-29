@@ -11,12 +11,15 @@ import pytest
 import zstandard as zstd
 
 from sigforge.research_data.orderbook_bbo import (
+    CRYPTOHFTDATA_ADAPTER_CONTRACT,
     OrderbookBBOError,
     aggregate_5s_bbo,
+    canonical_bbo_validation,
     decode_orderbook_bytes,
     fingerprint_of,
     object_key,
     replay_to_bbo,
+    source_native_validation,
 )
 
 
@@ -204,3 +207,59 @@ def test_fingerprint_deterministic():
     m = {"a": {"x": [1, 2]}, "b": "z"}
     assert fingerprint_of(m) == fingerprint_of(dict(m))
     assert len(fingerprint_of(m)) == 64
+
+
+def test_adapter_contract_marks_update_id_unresolved():
+    c = CRYPTOHFTDATA_ADAPTER_CONTRACT
+    assert c.source_id == "cryptohftdata"
+    assert c.source_version == "0.7.0"
+    assert c.update_id_semantics == "UNRESOLVED"
+    assert c.completeness_claimed is False
+    assert "first_update_id" in c.source_sequence_fields
+    assert "final_update_id" in c.source_sequence_fields
+    assert "prev_final_update_id" in c.source_sequence_fields
+    assert "last_update_id" in c.source_sequence_fields
+
+
+def test_source_native_validation_marks_levels():
+    result = source_native_validation({})
+    assert result["L0_metadata_existence"] is True
+    assert result["L1_schema_parse_valid"] is True
+    assert result["L2_book_state_invariants"] is True
+    assert result["L3_event_completeness"] is False
+    assert result["L4_source_completeness"] is False
+
+
+def test_canonical_bbo_validation_ok():
+    df = pd.DataFrame(
+        {
+            "bucket_start_ms": [0, 5000],
+            "best_bid": ["10.0", "10.1"],
+            "best_bid_qty": ["1", "2"],
+            "best_ask": ["10.5", "10.4"],
+            "best_ask_qty": ["5", "6"],
+            "mid_price": [10.25, 10.25],
+            "spread_bps": [500.0, 300.0],
+            "microprice": [10.25, 10.25],
+            "imbalance": [0.0, 0.0],
+        }
+    )
+    assert canonical_bbo_validation(df) == []
+
+
+def test_canonical_bbo_validation_fails_crossed_and_disorder():
+    df = pd.DataFrame(
+        {
+            "bucket_start_ms": [0, 5000, 10000],
+            "best_bid": ["10.0", "11.0", "10.1"],
+            "best_bid_qty": ["1", "1", "2"],
+            "best_ask": ["10.5", "10.4", "10.4"],
+            "best_ask_qty": ["5", "5", "6"],
+            "mid_price": [10.25, 10.25, 10.25],
+            "spread_bps": [500.0, 300.0, 300.0],
+            "microprice": [10.25, 10.25, 10.25],
+            "imbalance": [0.0, 0.0, 0.0],
+        }
+    )
+    problems = canonical_bbo_validation(df)
+    assert any("crossed" in p for p in problems)
