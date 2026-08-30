@@ -1,0 +1,54 @@
+{
+  "kind": "m2b_validator_update_revalidation",
+  "date_utc": "2026-08-30",
+  "status": "VALIDATOR_UPDATED_REVALIDATION_PASS",
+  "m2b_status": "BLOCKED",
+  "m2j_status": "PROPOSED_NOT_APPROVED",
+  "files_changed": [
+    "src/sigforge/research_data/orderbook_bbo.py",
+    "tests/test_orderbook_bbo.py"
+  ],
+  "semantics": {
+    "continuity": "grouped current.pu == previous.final u with current.final advancing",
+    "anchor": "pu == snapshot.last_update_id OR bridging U <= X <= f (no X+1)",
+    "hour_boundary": "previous_hour_final_update_id anchors no-snapshot hour",
+    "noop": "side=noop preserves sequence advance without book mutation",
+    "retry_dedup": "exact duplicate events/rows tolerated; differing duplicates fail",
+    "covered_stale": "provider-skipped covered/stale events are not gaps",
+    "no_anchor": "no snapshot and no prior hour/checkpoint fails closed",
+    "update_id_semantics": "resolved from UNRESOLVED to official pu-chain semantics"
+  },
+  "tests": {
+    "orderbook_bbo": {"passed": 35, "failed": 0},
+    "orderbook_bbo_plus_build": {"passed": 41, "failed": 0},
+    "research_data_group": {"passed": 71, "failed": 0},
+    "full_suite": {"passed": 4891, "failed": 0, "skipped": 13, "deselected": 3}
+  },
+  "mid_run_regression": {
+    "found": true,
+    "root_cause": "last_update_id added to REQUIRED_COLUMNS (out-of-scope decode schema change)",
+    "affected_tests": ["test_bbo_canonical_build.py::test_build_day_crash_recovery_resumes_partial", "test_bbo_canonical_build.py::test_build_day_missing_hour_fails"],
+    "fix": "reverted REQUIRED_COLUMNS; conditional last_update_id read in replay",
+    "post_fix_full_suite_failures": 0
+  },
+  "evidence_levels": {
+    "L0_metadata": "SUPPORTED",
+    "L1_schema_parse": "SUPPORTED",
+    "L2_book_invariants_and_accepted_sequence": "SUPPORTED_CONDITIONAL",
+    "L3_event_completeness": "NOT_PROVEN",
+    "L4_source_completeness": "NOT_PROVEN",
+    "L5_independent_validation": "NOT_PROVEN",
+    "invariants_to_completeness_upgrade": "FORBIDDEN"
+  },
+  "governance": {
+    "frozen_zone_diff": 0,
+    "master_guide_diff": 0,
+    "gate_evaluator_diff": 0,
+    "m2j_changed": false,
+    "p5_touch": 0,
+    "user_wip_changed": false,
+    "acquisition_canonical_prereg_oos_live": false,
+    "push_or_pr": false
+  },
+  "next_gate": "WAITING_FOR_HUMAN_DECISION_ON_M2_J"
+}
