@@ -479,6 +479,7 @@ def create_app(
     @app.post("/scan")
     async def scan_market(body: ScanRequest) -> dict[str, Any]:
         from sigforge.layer2_factor.engine import FactorEngine
+        from sigforge.application.whitelist_sync import get_whitelist_syncer
 
         engine = FactorEngine(app.state.sf)
         result = await engine.scan(
@@ -489,6 +490,7 @@ def create_app(
             with_daily=body.with_daily,
             sync_whitelist=body.sync_whitelist,
             apply_ft_config=body.apply_ft_config,
+            whitelist_sync=get_whitelist_syncer() if body.sync_whitelist else None,
         )
         return result.model_dump()
 

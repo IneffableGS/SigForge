@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+from collections.abc import Callable
 from typing import TYPE_CHECKING
+from typing import Any
 
 from sigforge.layer2_factor.engine import FactorEngine
 from sigforge.layer2_factor.profiles import resolve_profile
@@ -48,3 +50,11 @@ async def sync_whitelist_from_profile(
     if apply_config:
         sync_freqtrade_config_pairs(app, snapshot)
     return snapshot
+
+
+def get_whitelist_syncer() -> dict[str, Callable[..., Any]]:
+    """C1.0b: application-seam provider for engine.scan whitelist injection."""
+    return {
+        "sync_whitelist_from_rows": sync_whitelist_from_rows,
+        "sync_freqtrade_config_pairs": sync_freqtrade_config_pairs,
+    }

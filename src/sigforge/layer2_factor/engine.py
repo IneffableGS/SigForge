@@ -396,7 +396,13 @@ class FactorEngine:
         with_daily: bool = True,
         sync_whitelist: bool = False,
         apply_ft_config: bool = False,
+        whitelist_sync: Callable | None = None,  # C1.0b: 依赖注入替代 L5 直连
     ) -> ScanResult:
+        if sync_whitelist and whitelist_sync is None:
+            raise RuntimeError(
+                "scan(sync_whitelist=True) requires whitelist_sync provider "
+                "(inject via application.whitelist_sync.get_whitelist_syncer)"
+            )
         prof = resolve_profile(self._settings, profile)
         prof_name = profile or self._settings.analysis.default_profile
         tf = timeframe or self._settings.factor_lab.default_timeframe
@@ -425,12 +431,7 @@ class FactorEngine:
                 except Exception as exc:  # noqa: BLE001
                     logger.warning("scan deep analyze skip %s: %s", row.symbol, exc)
         if sync_whitelist:
-            from sigforge.layer5_execution.bridge.whitelist import (
-                sync_freqtrade_config_pairs,
-                sync_whitelist_from_rows,
-            )
-
-            snapshot = sync_whitelist_from_rows(
+            snapshot = whitelist_sync["sync_whitelist_from_rows"](
                 self._app,
                 ranked.rows,
                 profile=prof_name,
@@ -438,7 +439,7 @@ class FactorEngine:
                 max_positions=top or prof.top_k,
             )
             if apply_ft_config:
-                sync_freqtrade_config_pairs(self._app, snapshot)
+                whitelist_sync["sync_freqtrade_config_pairs"](self._app, snapshot)
         return ScanResult(
             profile=prof_name,
             ts=ts,

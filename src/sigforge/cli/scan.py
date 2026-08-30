@@ -11,6 +11,8 @@ from sigforge.layer2_factor.engine import FactorEngine
 async def cmd_scan(args: argparse.Namespace) -> int:
     app = analysis_app()
     engine = FactorEngine(app)
+    from sigforge.application.whitelist_sync import get_whitelist_syncer
+
     result = await engine.scan(
         profile=args.profile,
         timeframe=args.timeframe,
@@ -19,6 +21,7 @@ async def cmd_scan(args: argparse.Namespace) -> int:
         with_daily=not args.no_daily,
         sync_whitelist=args.sync_whitelist,
         apply_ft_config=args.apply_ft_config,
+        whitelist_sync=get_whitelist_syncer() if args.sync_whitelist else None,
     )
     if args.json:
         print(json.dumps(result.model_dump(), ensure_ascii=False, indent=2))
