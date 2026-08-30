@@ -100,6 +100,25 @@ class OrderManagementSystem:
         self.oms_lifecycle_v0 = bool(oms_lifecycle_v0)
         self.fill_immutable_v0 = bool(fill_immutable_v0)
 
+    @staticmethod
+    def _resolve_fee_usdt(order: dict) -> Decimal | None:
+        """Resolve a venue fee value (scalar or ccxt fee dict with ``cost``).
+
+        Mirrors the dict-fee/cost semantics used by the real adapter
+        (``BinanceExchange.resolve_fill``): a fee dict is read via ``cost``.
+        Returns ``None`` when the venue provides no usable fee (UNKNOWN is
+        preserved; never coerced to 0).
+        """
+        fee = order.get("fee")
+        if fee is None:
+            return None
+        if isinstance(fee, dict):
+            cost = fee.get("cost")
+            if cost is None:
+                return None
+            return Decimal(str(cost))
+        return Decimal(str(fee))
+
     def record_fill(
         self,
         *,
@@ -332,17 +351,22 @@ class OrderManagementSystem:
         )
         fill_price: Decimal | None = None
         close_fee: Decimal | None = None
+        venue: dict | None = None
         try:
             venue = self.exchange.fetch_order(exchange_order_id, symbol)
             if venue:
                 avg = venue.get("average") or venue.get("price")
                 if avg is not None:
                     fill_price = Decimal(str(avg))
-                fee_raw = venue.get("fee")
-                if fee_raw is not None:
-                    close_fee = Decimal(str(fee_raw))
         except Exception:  # noqa: BLE001
             pass
+        # Fee resolution is decoupled from fill-truth resolution: a fee parse
+        # failure must never degrade fill recovery (UNKNOWN fee stays None).
+        if venue:
+            try:
+                close_fee = self._resolve_fee_usdt(venue)
+            except Exception:  # noqa: BLE001 - UNKNOWN fee stays None
+                close_fee = None
         if fill_price is not None and fill_price > 0 and reduced > 0:
             self.record_execution(
                 symbol=symbol,
