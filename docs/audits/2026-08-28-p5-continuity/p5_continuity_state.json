@@ -8,10 +8,11 @@
   "chain_days_utc": ["2026-08-28", "2026-08-29", "2026-08-30", "2026-08-31", "2026-09-01", "2026-09-02", "2026-09-03"],
   "expected_daily_evidence": {
     "2026-08-28": "pilot_data/pilot/soak_daily_20260828T144325Z.json",
-    "2026-08-29": "pilot_data/pilot/soak_daily_20260829T010502Z.json"
+    "2026-08-29": "pilot_data/pilot/soak_daily_20260829T010502Z.json",
+    "2026-08-30": "pilot_data/pilot/soak_daily_20260830T061028Z.json"
   },
-  "qualifying_days": ["2026-08-28", "2026-08-29"],
-  "pending_days": ["2026-08-30", "2026-08-31", "2026-09-01", "2026-09-02", "2026-09-03"],
+  "qualifying_days": ["2026-08-28", "2026-08-29", "2026-08-30"],
+  "pending_days": ["2026-08-31", "2026-09-01", "2026-09-02", "2026-09-03"],
   "failed_days": [],
   "missing_days": [],
   "rules": {

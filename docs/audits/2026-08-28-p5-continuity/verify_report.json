@@ -12,12 +12,13 @@
     ],
     "completion_target": "2026-09-04T14:43:25.630246+00:00",
     "day0": "2026-08-28",
-    "now_utc": "2026-08-29T01:05:23.644744+00:00",
+    "now_utc": "2026-08-30T06:11:07.025306+00:00",
     "p5_verdict": "P5_IN_PROGRESS",
     "past_due_missing": [],
     "qualifying_days": [
       "2026-08-28",
-      "2026-08-29"
+      "2026-08-29",
+      "2026-08-30"
     ],
     "recomputed_days": [
       "2026-08-28",
@@ -28,7 +29,7 @@
       "2026-09-02",
       "2026-09-03"
     ],
-    "remaining_hours": 157.63
+    "remaining_hours": 128.54
   },
   "harness": "docs\\audits\\2026-08-28-p5-continuity\\verifier.py",
   "problems": [],
