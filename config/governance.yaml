@@ -1,0 +1,36 @@
+version: 1
+checks_enabled:
+  frozen_zone_integrity: true
+  security_boundary: true
+  governance_state: true
+  config_invariant: true
+  architecture_boundary: true
+  coverage_enforcement: true
+  dead_code_report: true
+  trend_report: true
+frozen_paths:
+  - "src/sigforge/layer5_execution"
+  - "src/sigforge/core/config/binance_env.py"
+  - "src/sigforge/core/secrets"
+  - "src/sigforge/application/live_preflight.py"
+  - "config/small_live"
+  - "config/soak_demo"
+exceptions: []
+live_profiles:
+  - "small_live"
+thresholds:
+  production_min_edge_bps: 22.0
+  certification_min_samples: 50
+coverage:
+  fail_under: 75
+inputs:
+  p5_state_path: "docs/audits/2026-08-28-p5-continuity/p5_continuity_state.json"
+  readiness_audit_path: "docs/audits/2026-08-30-post-p5-production-readiness-audit/audit.json"
+  certification_glob: "docs/audits/**/certification_decision.json"
+  ci_workflow_path: ".github/workflows/ci.yml"
+  pyproject_path: "pyproject.toml"
+  source_root: "src/sigforge"
+architecture_baseline:
+  generated_at: null
+  approved_at: null
+  edges: []
