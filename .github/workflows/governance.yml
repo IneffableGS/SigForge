@@ -1,0 +1,28 @@
+name: governance
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+
+jobs:
+  governance:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install dependencies
+        run: pip install -e ".[dev]"
+      - name: Governance check tests
+        run: pytest -q tests/governance
+      - name: Run governance checks
+        run: python -m sigforge.governance check --format json
+      - name: Upload governance evidence
+        uses: actions/upload-artifact@v4
+        with:
+          name: governance-evidence
+          path: .scratch/governance

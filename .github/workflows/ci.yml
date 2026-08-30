@@ -23,7 +23,7 @@ jobs:
           python -m pip install --upgrade pip
           pip install -e ".[dev,api,news,prediction]"
       - name: Run tests with coverage
-        run: pytest -q --ignore=tests/test_tsfm_kronos_inference.py -m "not windows_only and not embedding_integration" --cov=sigforge --cov-report=term-missing
+        run: pytest -q --ignore=tests/test_tsfm_kronos_inference.py -m "not windows_only and not embedding_integration" --cov=sigforge --cov-report=term-missing --cov-fail-under=75
 
   # Windows deployment tests (PowerShell / NSSM / Scheduled Task scripts) need
   # a Windows runner: they invoke powershell.exe against scripts/ops/*.ps1.
