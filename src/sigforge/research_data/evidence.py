@@ -32,13 +32,75 @@ def fingerprint_of(manifest: dict[str, Any]) -> str:
     ).hexdigest()
 
 
-def verify_rebuild(builder: Callable[[], dict[str, Any]]) -> tuple[str, str]:
-    """Run the manifest builder twice; FAIL-CLOSED on fingerprint mismatch."""
-    fp1 = fingerprint_of(builder())
-    fp2 = fingerprint_of(builder())
+def verify_rebuild(
+    builder: Callable[..., dict[str, Any]],
+    *,
+    args: Any = None,
+) -> tuple[str, str]:
+    """Run the manifest builder twice; FAIL-CLOSED on fingerprint mismatch.
+
+    ``args`` (optional) is forwarded to the builder: pass a tuple of positional
+    args (or a single value), matching the planned
+    ``verify_rebuild(manifest_builder, *, args)`` interface.
+    """
+
+    def _build() -> dict[str, Any]:
+        if args is None:
+            return builder()
+        if isinstance(args, tuple):
+            return builder(*args)
+        return builder(args)
+
+    fp1 = fingerprint_of(_build())
+    fp2 = fingerprint_of(_build())
     if fp1 != fp2:
         raise RuntimeError(f"rebuild fingerprint mismatch {fp1} != {fp2}")
     return fp1, fp2
+
+
+def build_manifest(
+    symbols: Iterable[str],
+    days: Iterable[str],
+    root: Path,
+    reader: Callable[[str, str, Path], tuple[Path, Any] | None],
+    validator: Callable[[Any, str], dict[str, Any]],
+) -> dict[str, Any]:
+    """Generalized canonical manifest over symbol x day objects.
+
+    ``reader(symbol, day, root)`` returns ``(object_path, payload)`` or ``None``
+    when the object is absent; ``validator(payload, label)`` returns stats that
+    must include ``rows`` and raises on invalid payload (fail-closed). The
+    output shape matches the orderflow manifest: nested sha256/rows per
+    symbol/day, sorted days, and total_rows.
+    """
+    root = Path(root)
+    manifest: dict[str, Any] = {
+        "source": "canonical",
+        "dataset_type": "canonical_daily",
+        "symbols": {},
+        "days": sorted(set(days)),
+    }
+    total_rows = 0
+    for symbol in sorted(set(symbols)):
+        sym_entries: dict[str, Any] = {}
+        for day in sorted(set(days)):
+            found = reader(symbol, day, root)
+            if found is None:
+                continue
+            path, payload = found
+            stats = validator(payload, f"{symbol}-{day}")
+            entry: dict[str, Any] = {
+                "sha256": sha256_file(path),
+                "rows": stats["rows"],
+            }
+            for key, value in stats.items():
+                if key not in entry:
+                    entry[key] = value
+            sym_entries[day] = entry
+            total_rows += stats["rows"]
+        manifest["symbols"][symbol] = sym_entries
+    manifest["total_rows"] = total_rows
+    return manifest
 
 
 def declare_levels(
