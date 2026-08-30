@@ -1,0 +1,189 @@
+from __future__ import annotations
+
+import json
+from datetime import datetime, timedelta
+from pathlib import Path
+
+from sigforge.governance.config import GovernanceConfig
+from sigforge.governance.context import RepoContext
+from sigforge.governance.model import (
+    CheckResult,
+    Finding,
+    MissingInputError,
+    Severity,
+    Verdict,
+)
+
+
+class GovernanceStateCheck:
+    check_id = "governance_state"
+    severity = Severity.BLOCK
+    pending_allowed = True
+
+    def run(self, ctx: RepoContext, cfg: GovernanceConfig) -> CheckResult:
+        findings: list[Finding] = []
+        pending: list[str] = []
+        p5_path = ctx.root / cfg.inputs["p5_state_path"]
+        readiness_path = ctx.root / cfg.inputs["readiness_audit_path"]
+        if not p5_path.is_file():
+            raise MissingInputError(f"p5 state missing: {p5_path}")
+        if not readiness_path.is_file():
+            raise MissingInputError(f"readiness audit missing: {readiness_path}")
+
+        p5 = json.loads(p5_path.read_text(encoding="utf-8"))
+        findings.extend(_validate_p5(p5, ctx))
+        if p5.get("status") == "P5_IN_PROGRESS":
+            pending.append("p5 continuity in progress (time-gated)")
+
+        audit = json.loads(readiness_path.read_text(encoding="utf-8"))
+        readiness_findings, readiness_pending = _validate_readiness(audit)
+        findings.extend(readiness_findings)
+        pending.extend(readiness_pending)
+
+        cert_files = sorted(ctx.root.glob(cfg.inputs["certification_glob"]))
+        cert_findings, certified_count = _validate_cert_artifacts(cert_files)
+        findings.extend(cert_findings)
+        return CheckResult(
+            check_id=self.check_id,
+            severity=self.severity,
+            verdict=(
+                Verdict.FAIL
+                if findings
+                else Verdict.PENDING if pending else Verdict.PASS
+            ),
+            findings=findings,
+            meta={
+                "p5_status": p5.get("status"),
+                "readiness_verdict": audit.get("verdict"),
+                "certified_candidates": certified_count,
+            },
+            pending_reasons=pending,
+        )
+
+
+def _validate_p5(state: dict, ctx: RepoContext) -> list[Finding]:
+    findings: list[Finding] = []
+    try:
+        anchor = datetime.fromisoformat(
+            str(state["day0_anchor_ts_utc"]).replace("Z", "+00:00")
+        )
+    except (KeyError, ValueError):
+        return [Finding("p5 state missing/invalid day0_anchor_ts_utc")]
+    expected_target = anchor + timedelta(hours=168)
+    expected_days = [
+        (anchor + timedelta(days=i)).strftime("%Y-%m-%d") for i in range(7)
+    ]
+    try:
+        actual_target = datetime.fromisoformat(
+            str(state.get("completion_target_utc")).replace("Z", "+00:00")
+        )
+    except ValueError:
+        actual_target = None
+    if actual_target != expected_target:
+        findings.append(
+            Finding(
+                "p5 completion_target mismatch",
+                {"expected": expected_target.isoformat(), "actual": state.get("completion_target_utc")},
+            )
+        )
+    if state.get("chain_days_utc") != expected_days:
+        findings.append(Finding("p5 chain_days mismatch", {"expected": expected_days}))
+    qualifying = set(state.get("qualifying_days") or [])
+    pending_days = set(state.get("pending_days") or [])
+    if not qualifying.issubset(set(expected_days)):
+        findings.append(Finding("p5 qualifying_days outside chain"))
+    if state.get("status") == "P5_PASS":
+        if len(qualifying) != 7 or pending_days:
+            findings.append(
+                Finding("p5 status PASS but qualifying != 7 or pending non-empty")
+            )
+    else:
+        if state.get("status") != "P5_IN_PROGRESS":
+            findings.append(Finding(f"unknown p5 status: {state.get('status')}"))
+        if len(qualifying) >= 7 and not pending_days:
+            findings.append(Finding("p5 in progress but all days qualifying"))
+    _check_anchor_baseline(state, ctx, findings)
+    return findings
+
+
+def _check_anchor_baseline(
+    state: dict, ctx: RepoContext, findings: list[Finding]
+) -> None:
+    baseline_dir = ctx.evidence_dir
+    baseline_dir.mkdir(parents=True, exist_ok=True)
+    baseline_path = baseline_dir / "p5_anchor_baseline.json"
+    snapshot = {
+        "day0_utc": state.get("day0_utc"),
+        "day0_anchor_ts_utc": state.get("day0_anchor_ts_utc"),
+        "completion_target_utc": state.get("completion_target_utc"),
+    }
+    if baseline_path.is_file():
+        prior = json.loads(baseline_path.read_text(encoding="utf-8"))
+        for key in snapshot:
+            if prior.get(key) != snapshot[key]:
+                findings.append(
+                    Finding(
+                        f"p5 anchor baseline mutated: {key}",
+                        {"prior": prior.get(key), "now": snapshot[key]},
+                    )
+                )
+    else:
+        baseline_path.write_text(
+            json.dumps(snapshot, sort_keys=True, indent=2), encoding="utf-8"
+        )
+
+
+def _validate_readiness(audit: dict) -> tuple[list[Finding], list[str]]:
+    findings: list[Finding] = []
+    pending: list[str] = []
+    try:
+        count = int(audit["qualifying_count"])
+        required = int(audit["required_qualifying_days"])
+    except (KeyError, TypeError, ValueError):
+        return [Finding("readiness audit missing qualifying fields")], []
+    derived = "PASS" if count >= required else "INCOMPLETE"
+    if audit.get("verdict") != derived:
+        findings.append(Finding("readiness verdict mismatch", {"derived": derived}))
+    if derived == "INCOMPLETE":
+        pending.append(f"post-p5 readiness audit incomplete ({count}/{required})")
+    return findings, pending
+
+
+def _validate_cert_artifacts(files: list[Path]) -> tuple[list[Finding], int]:
+    findings: list[Finding] = []
+    certified = 0
+    for path in files:
+        doc = json.loads(path.read_text(encoding="utf-8"))
+        certified_candidate = bool(doc.get("certified_candidate"))
+        final_state = doc.get("final_state")
+        if certified_candidate:
+            certified += 1
+        tree_results = [
+            str(r.get("result", "")) for r in (doc.get("decision_tree") or [])
+        ]
+        any_fail = any("FAIL" in r for r in tree_results)
+        if any_fail and final_state in {"CERTIFIED", "CERTIFIED_CANDIDATE"}:
+            findings.append(
+                Finding(
+                    f"{path.name}: final_state certified despite decision FAIL"
+                )
+            )
+        recheck = doc.get("evidence_chain_recheck") or {}
+        all_true = all(value is True for value in recheck.values())
+        if certified_candidate and (not all_true or final_state != "CERTIFIED"):
+            findings.append(
+                Finding(
+                    f"{path.name}: certified_candidate contradicts evidence/final_state"
+                )
+            )
+        if doc.get("execution_blocked") is False and final_state != "CERTIFIED":
+            findings.append(
+                Finding(f"{path.name}: not certified but execution not blocked")
+            )
+        if doc.get("real_trading_eligible") is True and not certified_candidate:
+            findings.append(
+                Finding(
+                    f"{path.name}: real_trading_eligible without certified candidate"
+                )
+            )
+    return findings, certified
