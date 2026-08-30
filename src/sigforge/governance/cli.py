@@ -4,6 +4,7 @@ import argparse
 import json
 from pathlib import Path
 
+from sigforge.governance import checks  # noqa: F401  (populates REGISTRY)
 from sigforge.governance.config import GovernanceConfig
 from sigforge.governance.context import RepoContext
 from sigforge.governance.evidence import write_evidence
