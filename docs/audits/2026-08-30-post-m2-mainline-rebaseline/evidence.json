@@ -1,0 +1,90 @@
+{
+  "kind": "post_m2_mainline_rebaseline_audit",
+  "date_utc": "2026-08-30",
+  "git_head": "2593b32",
+  "mode": "read_only_architecture_audit",
+  "reality": {
+    "branch": "master",
+    "ahead_origin_master": 64,
+    "user_wip_unchanged": true,
+    "staged": 0,
+    "frozen_zone_diff": 0,
+    "master_guide_diff": 0,
+    "current_technical_direction_diff": 0,
+    "gate_evaluator_diff": 0,
+    "r3_window_diff": 0,
+    "p5_continuity_diff": 0
+  },
+  "track_status": {
+    "track1_p5": "P5_IN_PROGRESS day0=2026-08-28T14:43:25Z qualifying=[08-28,08-29] pending=[08-30..09-03] target=2026-09-04",
+    "track1_hardening": "COMPLETE",
+    "post_p5_readiness": "INCOMPLETE (2/7)",
+    "track2_m2": "BLOCKED / FAIL-CLOSED (approved closure 2593b32); M2' NOT CREATED",
+    "track3_evidence_platform": "COMPLETE (31 tests; shared evidence/verifier/L0-L5/OI-basis infra-only)"
+  },
+  "alpha_candidate_production": {
+    "closed_research_units": 11,
+    "certified_candidate": "NONE",
+    "real_trading_eligible": false,
+    "p1_p4": "LIVE VERIFIED",
+    "r2": "COMPLETE",
+    "r3": "COMPLETED-NO-CANDIDATE",
+    "r4_r7": "NOT REACHED"
+  },
+  "architecture": {
+    "production_mainline": "P5 continuity -> independent verifier -> Post-P5 Production Readiness Audit (hardening done)",
+    "research_production_boundary": "CERTIFIED_CANDIDATE + governance gates",
+    "production_hard_dependencies": ["P5 continuity", "execution spine", "credential isolation", "preflight", "alerting", "evidence integrity", "frozen gate semantics"],
+    "m2_is_hard_dependency": false,
+    "candidate_chain": "prereg -> Discovery -> Gate -> Robustness -> Replication -> Certification -> CERTIFIED_CANDIDATE -> Handoff/R4-R7 -> human Live Authorization (dormant)"
+  },
+  "ctd_assessment": {
+    "still_valid_principles": ["three-track independence", "CERTIFIED_CANDIDATE-only handoff", "L0-L5 / L2!=L3!=L4", "fail-closed", "supersession rules", "Track3 independent of Track2"],
+    "outdated_status": ["Track2 M2 BLOCKED/SEMANTICS_UNRESOLVED/WAITING_FOR_EXTERNAL_CONDITION", "M2-B->M2-J->acquisition pending chain", "P2 M2 acquisition priority"],
+    "missing": ["Research Capability Admission Gate", "Track2 dormancy definition", "candidate-less mainline definition", "M2 closure precedent", "evidence platform as horizontal layer"],
+    "create_new_ctd": true,
+    "old_ctd_preservation": "keep as v1/historical decision record; new CTD as v2 file, no deletion/edit"
+  },
+  "mainline_reclassification": {
+    "track1_p5": "A_NOW",
+    "track3_evidence_platform": "A_NOW_OR_COMPLETE",
+    "production_readiness": "A_NOW",
+    "alpha_lifecycle": "D_CLOSED_OR_E_BLOCKED",
+    "candidate_certification": "E_BLOCKED_DORMANT",
+    "production_handoff": "F_DEFERRED",
+    "live_safety": "B_NEXT",
+    "oi_basis_research": "B_NEXT_INFRA_GATED",
+    "m2": "D_CLOSED",
+    "future_m2p": "F_DEFERRED",
+    "other_research_routes": "C_LATER"
+  },
+  "key_architecture_answers": {
+    "q1_m2_changed_architecture": false,
+    "q2_research_failure_not_block_production_principle": "recommend YES (explicit in new CTD)",
+    "q3_research_plane_pluggable": "recommend YES (admission gate + lifecycle)",
+    "q4_certified_candidate_sole_upstream": true,
+    "q5_evidence_gate_contract_cross_cutting": true,
+    "q6_other_m2_like_blockers": "none active; governance-drift risk; admission gate mitigates",
+    "q7_unified_research_admission_gate": "recommend YES",
+    "q8_production_mainline_simplifiable": true
+  },
+  "final_conclusions": {
+    "old_ctd_current_guidance": "PARTIAL (principles valid; Track2/M2 status historical)",
+    "create_new_ctd": true,
+    "new_ctd_name": "docs/superpowers/specs/2026-08-30-sigforge-current-technical-direction-v2.md",
+    "next_priority": "Track 1 (P5, time-critical) + Track 3 (complete) first; new CTD as parallel design approval",
+    "most_important_human_gate": "P5 closure gate: 7 qualifying UTC days + independent verifier problems=[] + Post-P5 Production Readiness Audit"
+  },
+  "non_actions": {
+    "code_changed": false,
+    "master_guide_changed": false,
+    "current_technical_direction_changed": false,
+    "gate_evaluator_changed": false,
+    "p5_changed": false,
+    "frozen_zone_changed": false,
+    "user_wip_changed": false,
+    "m2p_created": false,
+    "acquisition_canonical_prereg_oos_live": false,
+    "push_or_pr": false
+  }
+}
