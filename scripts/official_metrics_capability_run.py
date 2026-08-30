@@ -28,8 +28,15 @@ def _write_fixture_zip(root: Path, rel: str, content: str) -> None:
     target = root / "zips" / rel
     target.parent.mkdir(parents=True, exist_ok=True)
     buf = io.BytesIO()
+    # Fully deterministic ZIP serialization: fixed entry metadata (no current
+    # timestamp), stored (uncompressed) payload. Same logical fixture must
+    # produce byte-identical ZIPs and therefore identical sha256/fingerprint.
+    info = zipfile.ZipInfo("data.csv", date_time=(1980, 1, 1, 0, 0, 0))
+    info.compress_type = zipfile.ZIP_STORED
+    info.create_system = 0
+    info.external_attr = 0o644 << 16
     with zipfile.ZipFile(buf, "w") as z:
-        z.writestr("data.csv", content)
+        z.writestr(info, content)
     target.write_bytes(buf.getvalue())
 
 
