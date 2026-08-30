@@ -21,6 +21,12 @@ from sigforge.layer7_evolution.research.orderflow import (
 )
 from sigforge.research_data import evidence as shared_evidence
 
+# Golden fingerprint of the fixed literal manifest below (hard-coded; must
+# never be regenerated to make the test pass).
+GOLDEN_MANIFEST_FINGERPRINT = (
+    "39aeb5eab3d4ed2769bd0e191d72741021912316bc5d73b72475a58e97e335b1"
+)
+
 
 def _df() -> pd.DataFrame:
     return pd.DataFrame(
@@ -94,8 +100,10 @@ def test_manifest_fingerprint_deterministic() -> None:
     m1 = {"symbols": {"BTCUSDT": {"2023-06-01": {"sha256": "a" * 64, "rows": 1}}}, "days": ["2023-06-01"]}
     assert fingerprint_of(m1) == fingerprint_of(dict(m1))
     assert len(fingerprint_of(m1)) == 64
+    assert fingerprint_of(m1) == GOLDEN_MANIFEST_FINGERPRINT
     # Shared evidence helper must be byte-identical to the legacy implementation.
     assert shared_evidence.fingerprint_of(m1) == fingerprint_of(m1)
+    assert shared_evidence.fingerprint_of(m1) == GOLDEN_MANIFEST_FINGERPRINT
 
 
 def _funding_df() -> pd.DataFrame:

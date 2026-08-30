@@ -18,6 +18,13 @@ spec = importlib.util.spec_from_file_location(
 mod = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(mod)
 
+# Golden fingerprint of the deterministic fixture (verified across 3 runs
+# spanning second boundaries after the fixed ZIP serialization; hard-coded,
+# never regenerated to make the test pass).
+GOLDEN_FIXTURE_FINGERPRINT = (
+    "9d3e339a5246d437802a394fac4e76320e415bf53cab434df8de41590aa82535"
+)
+
 
 def test_cli_fixture_only_writes_deterministic_evidence(tmp_path):
     out = tmp_path / "evidence.json"
@@ -35,6 +42,7 @@ def test_cli_fixture_only_writes_deterministic_evidence(tmp_path):
     ev1 = json.loads(out.read_text(encoding="utf-8"))
     assert ev1["verdict"] == "PASS"
     assert len(ev1["fingerprint"]) == 64
+    assert ev1["fingerprint"] == GOLDEN_FIXTURE_FINGERPRINT
 
     # deterministic: same fixture input -> same fingerprint, even across a
     # second boundary (fixture ZIP serialization must be fully deterministic).
@@ -48,6 +56,7 @@ def test_cli_fixture_only_writes_deterministic_evidence(tmp_path):
     assert r2.returncode == 0, r2.stderr
     ev2 = json.loads(out2.read_text(encoding="utf-8"))
     assert ev1["fingerprint"] == ev2["fingerprint"]
+    assert ev2["fingerprint"] == GOLDEN_FIXTURE_FINGERPRINT
 
 
 def test_fixture_zip_bytes_deterministic_across_seconds(tmp_path):
