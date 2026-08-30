@@ -1,0 +1,51 @@
+{
+  "kind": "m2_mainline_closure_and_impact_audit",
+  "date_utc": "2026-08-30",
+  "git_head": "97b33fd",
+  "status": "M2_CLOSED_FAIL_CLOSED_RESEARCH_TRACK",
+  "m2_final_state": {
+    "m2": "BLOCKED / FAIL-CLOSED",
+    "m2j": "APPROVED_NOT_BUILDABLE",
+    "m2b_validator": "UPDATED_UNIT_REVALIDATION_PASS",
+    "window_level": "FAIL_CLOSED_NO_ANCHORS",
+    "evidence_levels": {"L0": "SUPPORTED", "L1": "SUPPORTED", "L2": "NOT_ACHIEVED", "L3": "NOT_PROVEN", "L4": "NOT_PROVEN", "L5": "NOT_PROVEN"}
+  },
+  "dependency_matrix": {
+    "r3_r3_window": "NO-DEPENDENCY",
+    "p5": "NO-DEPENDENCY",
+    "alpha_lifecycle": "NO-DEPENDENCY",
+    "production_alpha": "NO-DEPENDENCY",
+    "candidate_promotion": "NO-DEPENDENCY",
+    "execution_oms": "NO-DEPENDENCY",
+    "existing_canonical_datasets": "NO-DEPENDENCY",
+    "existing_production_gates": "NO-DEPENDENCY",
+    "live_safety_chain": "NO-DEPENDENCY",
+    "m2_bbo_research_itself": "RESEARCH-ONLY"
+  },
+  "engineering_findings": {
+    "f1_checkpoint_before_tail_rows_raw_order_disorder": "FUTURE-M2'-ONLY",
+    "f2_sort_then_validate_and_cross_hour_book_carry": "FUTURE-M2'-ONLY"
+  },
+  "options": {
+    "A_terminate_m2": {"mainline_impact": "none", "cost": "low", "evidence_level": "unchanged NOT_PROVEN", "recommended": true, "new_contract_required": false},
+    "B_new_m2p_anchor_subset": {"mainline_impact": "none", "cost": "medium", "evidence_level": "L2 conditional only", "recommended": "conditional-future", "new_contract_required": true},
+    "C_request_provider_backfill": {"mainline_impact": "none", "cost": "low-medium external", "evidence_level": "depends on anchors", "recommended": "uncertain", "new_contract_required": true},
+    "D_new_data_source": {"mainline_impact": "none", "cost": "high", "evidence_level": "source-dependent", "recommended": "separate evaluation", "new_contract_required": true}
+  },
+  "recommended_decision": "A_now; B only if BBO research explicitly needed (new M2' contract + human gate)",
+  "verification": {
+    "tests": {"orderbook_bbo_plus_build": {"passed": 41, "failed": 0}},
+    "frozen_zone_diff": 0,
+    "master_guide_diff": 0,
+    "current_technical_direction_diff": 0,
+    "gate_evaluator_diff": 0,
+    "r3_window_diff": 0,
+    "p5_continuity_diff": 0,
+    "user_wip_changed": false,
+    "staged": 0,
+    "push_or_pr": false,
+    "code_changes": 0,
+    "m2_acquisition_build": false
+  },
+  "next_gate": "HUMAN_APPROVAL: accept M2 closure; Track 1/3 continue; future M2' needs new contract"
+}
