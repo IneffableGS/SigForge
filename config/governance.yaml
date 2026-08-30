@@ -34,11 +34,6 @@ architecture_baseline:
   generated_at: "2026-08-30T13:20:00Z"
   approved_at: "2026-08-30T13:26:24Z"
   edges:
-    - src: cli
-      dst: layer5_execution
-      reason: "C1 remediation item — Control->Execution direct import is NOT a legitimate architecture path; must be removed or isolated during Execution Spine Consolidation (C1). Tracked debt, not an exemption."
-      owner: "SigForge-Governance"
-      approved_id: "APP-ARCH-2026-08-30-01"
     - src: contracts
       dst: layer1_data
       reason: "Existing contracts reverse-dependency debt (known since 2026-08-12 architecture audit); contracts spine must become external-dependency-free. Tracked debt, not an exemption."
