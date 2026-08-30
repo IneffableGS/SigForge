@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from sigforge.layer5_execution.safety.kill import (
+from sigforge.application.execution_admin import (
     CONFIRM_KILL,
     CONFIRM_RESUME,
     KillConfirmError,

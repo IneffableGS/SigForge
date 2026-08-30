@@ -8,8 +8,7 @@ from typing import Any
 
 from sigforge.application.factory import _resolve_signal_bridge_path
 from sigforge.core.config.settings import load_sigforge_settings
-from sigforge.layer5_execution.bridge.schema import EngineTarget, FillEngine
-from sigforge.layer5_execution.bridge.store import SignalBridge
+from sigforge.application.execution_admin import EngineTarget, FillEngine, SignalBridge
 from sigforge.layer7_evolution.ledger import EvaluationLedger
 from sigforge.persistence.sqlite import connect
 

@@ -8,9 +8,11 @@ def cmd_ops_health_tick(args) -> int:
     from sigforge.persistence.repository import Repository
     from sigforge.audit.logger import AuditLogger
     from sigforge.core.config.settings import OpsSettings
-    from sigforge.layer5_execution.ops.service import OpsReliabilityService
-    from sigforge.layer5_execution.ops.runner import OpsReliabilityRunner
-    from sigforge.layer5_execution.ops.incident import IncidentLog
+    from sigforge.application.execution_admin import (
+        IncidentLog,
+        OpsReliabilityRunner,
+        OpsReliabilityService,
+    )
 
     data_dir = getattr(args, "data_dir", "data")
     Path(data_dir).mkdir(parents=True, exist_ok=True)

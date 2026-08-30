@@ -17,8 +17,7 @@ async def cmd_fill_ingest(args) -> int:
 
     from sigforge.application.factory import _resolve_signal_bridge_path
     from sigforge.core.config.settings import load_sigforge_settings
-    from sigforge.layer5_execution.bridge.fill_ingest import FillIngestService
-    from sigforge.layer5_execution.bridge.store import SignalBridge
+    from sigforge.application.execution_admin import FillIngestService, SignalBridge
     from sigforge.layer7_evolution.ledger import EvaluationLedger
 
     config_dir = getattr(args, "config_dir", "config/soak_demo")

@@ -57,7 +57,7 @@ async def cmd_trade(args) -> int:
     from sigforge.application.trade_service import TradeService
     from sigforge.application.production_evidence import build_production_evidence_provider
 
-    from sigforge.layer5_execution.approval_policy import should_auto_confirm
+    from sigforge.application.execution_admin import should_auto_confirm
 
     mode = mode_from_args(args)
     app = build_app(
