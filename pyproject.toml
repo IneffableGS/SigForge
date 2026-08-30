@@ -28,6 +28,11 @@ dev = [
     "chromadb>=0.5",
     "openai>=1.0",
     "psutil>=5.9",
+    # Required at test collection by the BBO canonical pipeline tests
+    # (tests/test_orderbook_bbo.py, tests/test_bbo_canonical_build.py import
+    # sigforge.research_data.orderbook_bbo, which needs pyarrow/zstandard).
+    "pyarrow>=14.0",
+    "zstandard>=0.19",
 ]
 security = ["pip-audit>=2.8", "setuptools>=83.0.0"]
 llm = ["openai>=1.0"]

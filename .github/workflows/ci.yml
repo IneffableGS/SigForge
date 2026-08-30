@@ -118,8 +118,9 @@ jobs:
         # exists; server-only attack surface, SigForge uses the embedded client).
         # Reason/owner/expiry: docs/ops/dependency-audit-followup.md.
         # Any other advisory still fails this job.
-        run: pip-audit \
-          --ignore-vuln PYSEC-2026-311 \
-          --ignore-vuln CVE-2026-45830 \
-          --ignore-vuln CVE-2026-45831 \
+        run: >-
+          pip-audit
+          --ignore-vuln PYSEC-2026-311
+          --ignore-vuln CVE-2026-45830
+          --ignore-vuln CVE-2026-45831
           --ignore-vuln CVE-2026-45833
