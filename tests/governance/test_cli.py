@@ -47,9 +47,9 @@ def _run_cli(root: Path, *args: str) -> subprocess.CompletedProcess[str]:
     )
 
 
-def test_cli_empty_registry_exit_0(git_repo: Path) -> None:
+def test_cli_runs_check_exit_0(git_repo: Path) -> None:
     _write_config(git_repo)
-    proc = _run_cli(git_repo, "check")
+    proc = _run_cli(git_repo, "check", "--check", "frozen_zone_integrity")
     assert proc.returncode == 0
 
 
@@ -59,12 +59,20 @@ def test_cli_unknown_check_exit_2(git_repo: Path) -> None:
     assert proc.returncode == 2
 
 
+def test_cli_missing_input_exit_3(git_repo: Path) -> None:
+    _write_config(git_repo)
+    proc = _run_cli(git_repo, "check", "--check", "governance_state")
+    assert proc.returncode == 3
+
+
 def test_cli_json_output_and_evidence(git_repo: Path, tmp_path: Path) -> None:
     _write_config(git_repo)
     out = tmp_path / "ev"
     proc = _run_cli(
         git_repo,
         "check",
+        "--check",
+        "frozen_zone_integrity",
         "--format",
         "json",
         "--output",
