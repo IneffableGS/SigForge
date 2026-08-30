@@ -7,10 +7,15 @@ import json
 import sys
 from pathlib import Path
 
+import pytest
 import numpy as np
 
 from sigforge.layer1_data.models import OHLCVBar
 from sigforge.layer7_evolution.research.wave2a import PanelTrade
+
+# Real r3_window dataset is local-only (data/ gitignored); skip real-data
+# robustness tests on CI checkouts without the dataset.
+R3_WINDOW_AVAILABLE = (Path("data/r3_window") / "ADAUSDT-klines-4h.csv").is_file()
 
 
 def _load(name: str):
@@ -58,6 +63,7 @@ def test_cost_sensitivity_verdict_rules():
     assert out["stressed_1_5x"]["cost_bps"] == 18.1 * 1.5
 
 
+@pytest.mark.skipif(not R3_WINDOW_AVAILABLE, reason="real r3_window dataset absent")
 def test_real_robustness_is_fail_closed_facts():
     """Real frozen data must reproduce the documented robustness facts."""
     panel = rob.load_panel()
@@ -75,6 +81,7 @@ def test_real_robustness_is_fail_closed_facts():
     assert econ["verdict"] == "FAIL"
 
 
+@pytest.mark.skipif(not R3_WINDOW_AVAILABLE, reason="real r3_window dataset absent")
 def test_real_overall_verdict_is_fail():
     panel = rob.load_panel()
     checks = {
@@ -112,6 +119,7 @@ def test_robustness_evidence_json_consistent():
     assert ev["primary_oos"]["sample_count"] == 132
 
 
+@pytest.mark.skipif(not R3_WINDOW_AVAILABLE, reason="real r3_window dataset absent")
 def test_btc_exposure_is_diagnostic_not_gate():
     # Correlation below 0.7 is PASS; above is WEAK (diagnostic only).
     panel = rob.load_panel()

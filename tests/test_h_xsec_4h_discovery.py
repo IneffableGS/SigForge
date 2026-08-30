@@ -16,6 +16,10 @@ import pytest
 from sigforge.layer1_data.models import OHLCVBar
 from sigforge.layer7_evolution.research.wave2a import _window_bounds
 
+# Real r3_window dataset is local-only (data/ gitignored); CI checkouts have no
+# data, so the frozen-fingerprint real-data test skips there instead of failing.
+R3_WINDOW_AVAILABLE = (Path("data/r3_window") / "ADAUSDT-klines-4h.csv").is_file()
+
 
 def _load_script():
     path = Path("scripts/h_xsec_4h_discovery.py")
@@ -172,6 +176,7 @@ def test_base_cost_is_frozen_18_1():
     assert base_round_trip_cost_bps() == 18.1
 
 
+@pytest.mark.skipif(not R3_WINDOW_AVAILABLE, reason="real r3_window dataset absent")
 def test_real_dataset_fingerprint_matches_frozen_preregistration():
     """The real r3_window files must still hash to the frozen fingerprint."""
     from sigforge.layer7_evolution.research.governance import dataset_fingerprint

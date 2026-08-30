@@ -12,6 +12,10 @@ import pytest
 
 from sigforge.layer1_data.models import OHLCVBar
 
+# Real r3_window dataset is local-only (data/ gitignored); skip real-data
+# replication tests on CI checkouts without the dataset.
+R3_WINDOW_AVAILABLE = (Path("data/r3_window") / "ADAUSDT-klines-4h.csv").is_file()
+
 
 def _load(name: str):
     path = Path(f"scripts/{name}.py")
@@ -82,10 +86,12 @@ def test_independent_signal_builder_is_causal():
         assert before[symbol][:30] == after[symbol][:30]
 
 
+@pytest.mark.skipif(not R3_WINDOW_AVAILABLE, reason="real r3_window dataset absent")
 def test_real_data_fingerprint_matches_frozen():
     assert rep._dataset_fingerprint_manifest() == rep.FROZEN_DATASET_FINGERPRINT
 
 
+@pytest.mark.skipif(not R3_WINDOW_AVAILABLE, reason="real r3_window dataset absent")
 def test_real_replication_matches_first_result():
     """End-to-end independent replication on the real frozen dataset."""
     first_all = json.loads(rep.FIRST_RESULTS.read_text(encoding="utf-8"))
