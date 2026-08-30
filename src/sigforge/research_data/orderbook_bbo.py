@@ -5,8 +5,12 @@ Contract (approved M2-B, Model 2 evidence):
   - architecture: bounded hourly fetch -> in-memory snapshot/update replay ->
     per-event best bid/ask -> 5s BBO canonical parquet (per symbol per day)
   - no raw L2 retention; source-object sha256 captured at fetch
-  - fail-closed: missing hour, missing snapshot, update-id gap/duplicate/
-    disorder, crossed book, invalid price/qty, source hash change all raise.
+  - fail-closed: missing hour, missing anchor, update-id chain gap (grouped
+    current.pu != previous.final u), non-advancing final id, duplicate-with-
+    differing-rows, disorder, crossed book, invalid price/qty, source hash
+    change all raise. No U == pu + 1 / X + 1 requirement (official reply
+    2026-08-30); retry exact dedup and side='noop' sequence rows are
+    tolerated; covered/stale events skipped by the provider are not gaps.
 """
 
 from __future__ import annotations
@@ -79,7 +83,12 @@ CRYPTOHFTDATA_ADAPTER_CONTRACT = SourceAdapterContract(
     "applied in event_time order after snapshot anchor",
     completeness_semantics="per-symbol-hour completeness NOT PROVEN; "
     "/v1/status is exchange-hour min_objects only",
-    update_id_semantics="UNRESOLVED",
+    update_id_semantics=(
+        "binance-native pu-chain (grouped events): current.pu == previous.final "
+        "u with current.final advancing; snapshot final_update_id is "
+        "last_update_id alias; hour-start local checkpoints carry preceding "
+        "hour final u; no U == pu + 1 requirement"
+    ),
     completeness_claimed=False,
 )
 
@@ -90,7 +99,9 @@ def source_native_validation(
     """Declared source-native evidence levels for the CryptoHFTData adapter.
 
     L0/L1/L2 are achievable; L3 (event completeness) and L4 (source
-    completeness) are NOT claimed until official semantics confirm them.
+    completeness) are NOT claimed: the official reply confirms field semantics
+    and the pu chain but explicitly provides no raw-frame completeness
+    guarantee or per-symbol/hour completeness certificate.
     """
     return {
         "L0_metadata_existence": True,
@@ -223,15 +234,32 @@ def replay_to_bbo(
     symbol: str,
     *,
     hour_start_ms: int | None = None,
+    previous_hour_final_update_id: int | None = None,
 ) -> pd.DataFrame:
     """Deterministic snapshot/update replay -> per-event best bid/ask.
 
     Returns DataFrame(event_time, best_bid, best_bid_qty, best_ask,
     best_ask_qty) with prices/quantities as canonical decimal strings.
-    Raises (fail-closed) on: missing snapshot anchor, update-id gap/duplicate/
-    disorder, delete-of-unknown level, negative qty, crossed book.
+    Raises (fail-closed) on: missing anchor, update-id chain gap
+    (grouped current.pu != previous.final u), non-advancing final id,
+    duplicate events with differing rows, disorder, delete-of-unknown level,
+    negative qty, crossed book.
+
+    Continuity is the official Binance Futures pu chain after event grouping:
+    ``current.pu == previous.final_update_id`` and ``current.final_update_id``
+    advances. No ``U == pu + 1`` / ``X + 1`` requirement. Snapshot anchoring
+    accepts ``pu == snapshot.last_update_id`` or bridging
+    ``U <= last_update_id <= f``. ``previous_hour_final_update_id`` anchors a
+    no-snapshot hour to the prior hour's final u (hour-boundary coverage);
+    without a snapshot and without a prior hour, replay fails closed.
+    ``side='noop'`` rows advance the sequence without touching the book;
+    exact retry duplicates are skipped, not treated as gaps.
     """
-    cols = [c for c in df.columns if c in REQUIRED_COLUMNS or c == "event_type"]
+    cols = [
+        c
+        for c in df.columns
+        if c in REQUIRED_COLUMNS or c in ("event_type", "last_update_id")
+    ]
     sub = df[cols].copy()
     if sub.empty:
         raise OrderbookBBOError(f"{symbol}: empty hour frame")
@@ -255,7 +283,6 @@ def replay_to_bbo(
     ).reset_index(drop=True)
 
     events: list[tuple[str, Any, list[dict[str, Any]]]] = []
-    seen_event_ids: set[tuple[int, int]] = set()
     open_key: tuple[str, Any] | None = None
     for _, row in sub.iterrows():
         is_snap = bool(row["_is_snap"])
@@ -264,35 +291,74 @@ def replay_to_bbo(
         else:
             u = int(row["_upd_id"])
             f = int(row["final_update_id"])
-            if (u, f) in seen_event_ids:
-                raise OrderbookBBOError(f"{symbol}: duplicate update event ({u},{f})")
-            key = ("upd", (u, f, int(row["_sort_ts"])))
+            pu_raw = row["prev_final_update_id"]
+            pu = int(pu_raw) if not pd.isna(pu_raw) else None
+            key = ("upd", (u, f, pu, int(row["_sort_ts"])))
+        side = str(row["side"]).strip()
+        if side not in ("bid", "ask", "noop"):
+            raise OrderbookBBOError(f"{symbol}: invalid side {side!r}")
+        if side == "noop":
+            price: Decimal | None = None
+            qty: Decimal | None = None
+        else:
+            price = _dec(row["price"])
+            qty = _dec(row["quantity"])
+            if qty < 0:
+                raise OrderbookBBOError(f"{symbol}: negative quantity")
+        cursor: int | None = None
+        if "last_update_id" in sub.columns:
+            raw_cursor = row.get("last_update_id")
+            if raw_cursor is not None and not pd.isna(raw_cursor):
+                cursor = int(raw_cursor)
         rec = {
             "ts": int(row["_sort_ts"]),
-            "side": str(row["side"]).strip(),
-            "price": _dec(row["price"]),
-            "qty": _dec(row["quantity"]),
+            "side": side,
+            "price": price,
+            "qty": qty,
             "u": int(row["_upd_id"]) if not pd.isna(row["_upd_id"]) else None,
             "f": int(row["final_update_id"]) if not pd.isna(row["final_update_id"]) else None,
             "pu": int(row["prev_final_update_id"]) if not pd.isna(row["prev_final_update_id"]) else None,
+            "cursor": cursor,
         }
-        if rec["side"] not in ("bid", "ask"):
-            raise OrderbookBBOError(f"{symbol}: invalid side {rec['side']!r}")
-        if rec["qty"] < 0:
-            raise OrderbookBBOError(f"{symbol}: negative quantity")
         if open_key == key:
-            events[-1][2].append(rec)
+            if not any(
+                r["side"] == rec["side"]
+                and r["price"] == rec["price"]
+                and r["qty"] == rec["qty"]
+                for r in events[-1][2]
+            ):
+                events[-1][2].append(rec)
         else:
-            if events and events[-1][0] == "upd":
-                seen_event_ids.add(events[-1][1][:2])
             events.append((key[0], key[1], [rec]))
             open_key = key
 
+    # Retry dedup tolerance: an exact duplicate of an already-seen event
+    # (same U/f and identical rows) is skipped; reusing U/f with differing
+    # rows fails closed (duplicate with different content).
+    deduped_events: list[tuple[str, Any, list[dict[str, Any]]]] = []
+    seen_event_rows: dict[tuple[int, int], tuple[tuple[str, str, str], ...]] = {}
+    for kind, key, rows in events:
+        if kind == "upd":
+            identity = (int(rows[0]["u"]), int(rows[0]["f"]))
+            signature = tuple(
+                sorted((r["side"], str(r["price"]), str(r["qty"])) for r in rows)
+            )
+            previous = seen_event_rows.get(identity)
+            if previous is not None:
+                if previous == signature:
+                    continue
+                raise OrderbookBBOError(
+                    f"{symbol}: duplicate update event {identity} with differing rows"
+                )
+            seen_event_rows[identity] = signature
+        deduped_events.append((kind, key, rows))
+    events = deduped_events
+
     bid: dict[Decimal, Decimal] = {}
     ask: dict[Decimal, Decimal] = {}
-    last_final: int | None = None
-    seen_u: set[int] = set()
-    snapshot_seen = False
+    anchor_id: int | None = None
+    anchored = False
+    last_f: int | None = None
     out_ts: list[int] = []
     out_bid: list[str] = []
     out_bid_q: list[str] = []
@@ -303,32 +369,52 @@ def replay_to_bbo(
         if kind == "snap":
             bid.clear()
             ask.clear()
+            anchor_id = None
             for r in rows:
                 target = bid if r["side"] == "bid" else ask
                 if r["qty"] > 0:
                     target[r["price"]] = r["qty"]
                 else:
                     target.pop(r["price"], None)
-            last_final = None
-            snapshot_seen = True
+                if anchor_id is None and r["cursor"] is not None:
+                    anchor_id = r["cursor"]
+            anchored = True
+            last_f = None
         else:
-            if not snapshot_seen:
-                raise OrderbookBBOError(f"{symbol}: update before any snapshot (no anchor)")
             u = rows[0]["u"]
             f = rows[0]["f"]
-            if any(r["u"] != u or r["f"] != f for r in rows):
+            pu = rows[0]["pu"]
+            if any(r["u"] != u or r["f"] != f or r["pu"] != pu for r in rows):
                 raise OrderbookBBOError(f"{symbol}: inconsistent event ids within event {u}")
-            if u in seen_u:
-                raise OrderbookBBOError(f"{symbol}: duplicate update event {u}")
-            if last_final is not None and u != last_final + 1:
-                raise OrderbookBBOError(
-                    f"{symbol}: update-id gap u={u} != prev_final+1={last_final + 1}"
-                )
-            if last_final is not None and u <= last_final:
-                raise OrderbookBBOError(f"{symbol}: out-of-order update id {u} <= {last_final}")
-            seen_u.add(u)
-            last_final = f
+            if not anchored:
+                if previous_hour_final_update_id is None:
+                    raise OrderbookBBOError(
+                        f"{symbol}: update before any anchor (no snapshot and no prior hour)"
+                    )
+                anchor_id = previous_hour_final_update_id
+            if last_f is None:
+                # First event after a (re)anchor: pu == X or bridging U <= X <= f.
+                if anchor_id is not None and not (
+                    pu == anchor_id or (u <= anchor_id <= f)
+                ):
+                    raise OrderbookBBOError(
+                        f"{symbol}: first update not anchored "
+                        f"pu={pu} U={u} f={f} X={anchor_id}"
+                    )
+            else:
+                if pu != last_f:
+                    raise OrderbookBBOError(
+                        f"{symbol}: update-id chain gap pu={pu} != previous final={last_f}"
+                    )
+                if f <= last_f:
+                    raise OrderbookBBOError(
+                        f"{symbol}: update final id not advancing f={f} <= previous={last_f}"
+                    )
+            last_f = f
+            anchored = True
             for r in rows:
+                if r["side"] == "noop":
+                    continue
                 target = bid if r["side"] == "bid" else ask
                 if r["qty"] > 0:
                     target[r["price"]] = r["qty"]
@@ -348,7 +434,7 @@ def replay_to_bbo(
             out_bid_q.append(str(bid[bb]))
             out_ask.append(str(ba))
             out_ask_q.append(str(ask[ba]))
-    if not snapshot_seen:
+    if not anchored:
         raise OrderbookBBOError(f"{symbol}: no snapshot anchor in hour")
     return pd.DataFrame(
         {

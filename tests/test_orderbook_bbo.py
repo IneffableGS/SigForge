@@ -35,7 +35,11 @@ def _update_df(rows: list[tuple]) -> pd.DataFrame:
     )
 
 
-def _snapshot_df(sides_px_qty: list[tuple[str, str, str]], event_time: int = 1000) -> pd.DataFrame:
+def _snapshot_df(
+    sides_px_qty: list[tuple[str, str, str]],
+    event_time: int = 1000,
+    last_update_id: int | None = None,
+) -> pd.DataFrame:
     return pd.DataFrame(
         [
             {
@@ -43,6 +47,7 @@ def _snapshot_df(sides_px_qty: list[tuple[str, str, str]], event_time: int = 100
                 "first_update_id": None,
                 "final_update_id": None,
                 "prev_final_update_id": None,
+                "last_update_id": last_update_id,
                 "side": s,
                 "price": p,
                 "quantity": q,
@@ -239,11 +244,12 @@ def test_fingerprint_deterministic():
     assert len(fingerprint_of(m)) == 64
 
 
-def test_adapter_contract_marks_update_id_unresolved():
+def test_adapter_contract_update_id_semantics_resolved():
     c = CRYPTOHFTDATA_ADAPTER_CONTRACT
     assert c.source_id == "cryptohftdata"
     assert c.source_version == "0.7.0"
-    assert c.update_id_semantics == "UNRESOLVED"
+    assert c.update_id_semantics.startswith("binance-native pu-chain")
+    assert "UNRESOLVED" not in c.update_id_semantics
     assert c.completeness_claimed is False
     assert "first_update_id" in c.source_sequence_fields
     assert "final_update_id" in c.source_sequence_fields
@@ -258,6 +264,228 @@ def test_source_native_validation_marks_levels():
     assert result["L2_book_state_invariants"] is True
     assert result["L3_event_completeness"] is False
     assert result["L4_source_completeness"] is False
+
+
+# ---------------------------------------------------------------------------
+# M2-C contract-change semantics (official reply 2026-08-30):
+# grouped-event pu chain, snapshot anchoring, no X+1 / U==pu+1 rule.
+# ---------------------------------------------------------------------------
+
+
+def test_replay_avax_official_anchor_pu_equals_x() -> None:
+    """Official Q5 AVAX numbers: U > X with pu == X must anchor and pass."""
+    x = 11412769769975
+    u = 11412769774325
+    f = 11412769774742
+    df = pd.concat(
+        [
+            _snapshot_df([("bid", "100.0", "5"), ("ask", "101.0", "5")], event_time=0, last_update_id=x),
+            _update_df([(1, u, f, x, "bid", "100.5", "3")]),
+        ],
+        ignore_index=True,
+    )
+    bbo = replay_to_bbo(df, symbol="AVAXUSDT")
+    assert bbo["best_bid"].iloc[-1] == "100.5"
+
+
+def test_replay_near_official_anchor_pu_equals_x() -> None:
+    """Official Q5 NEAR numbers: pu == X anchors even when U > X."""
+    x = 11412769770869
+    u = 11412769777543
+    f = 11412769777624
+    df = pd.concat(
+        [
+            _snapshot_df([("bid", "100.0", "5"), ("ask", "101.0", "5")], event_time=0, last_update_id=x),
+            _update_df([(1, u, f, x, "bid", "100.5", "3")]),
+        ],
+        ignore_index=True,
+    )
+    bbo = replay_to_bbo(df, symbol="NEARUSDT")
+    assert bbo["best_bid"].iloc[-1] == "100.5"
+
+
+def test_replay_first_update_u_gt_x_with_pu_anchor_passes() -> None:
+    """Explicit: U > X is NOT a failure when pu == X (no X+1 rule)."""
+    x = 500
+    df = pd.concat(
+        [
+            _snapshot_df([("bid", "100.0", "5"), ("ask", "101.0", "5")], event_time=0, last_update_id=x),
+            _update_df([(1, 5000, 5100, x, "bid", "100.5", "3")]),
+        ],
+        ignore_index=True,
+    )
+    bbo = replay_to_bbo(df, symbol="T/USDT")
+    assert bbo["best_bid"].iloc[-1] == "100.5"
+
+
+def test_replay_snapshot_anchor_bridging_range_accepted() -> None:
+    """Bridging anchor U <= X <= f is valid even when pu != X."""
+    x = 500
+    df = pd.concat(
+        [
+            _snapshot_df([("bid", "100.0", "5"), ("ask", "101.0", "5")], event_time=0, last_update_id=x),
+            _update_df([(1, 400, 600, 999, "bid", "100.5", "3")]),  # pu != X, U<=X<=f
+        ],
+        ignore_index=True,
+    )
+    bbo = replay_to_bbo(df, symbol="T/USDT")
+    assert bbo["best_bid"].iloc[-1] == "100.5"
+
+
+def test_replay_anchor_rejects_unrelated_first_update() -> None:
+    """First update that neither bridges nor has pu == X fails closed."""
+    x = 500
+    df = pd.concat(
+        [
+            _snapshot_df([("bid", "100.0", "5"), ("ask", "101.0", "5")], event_time=0, last_update_id=x),
+            _update_df([(1, 700, 800, 999, "bid", "100.5", "3")]),
+        ],
+        ignore_index=True,
+    )
+    with pytest.raises(OrderbookBBOError, match="not anchored"):
+        replay_to_bbo(df, symbol="T/USDT")
+
+
+def test_replay_no_pu_plus_one_requirement() -> None:
+    """U == pu + 1 is NOT the continuity rule; pu == previous.f is."""
+    df = pd.concat(
+        [
+            _snapshot_df([("bid", "100.0", "5"), ("ask", "101.0", "5")], event_time=0, last_update_id=100),
+            _update_df([(1, 101, 101, 100, "bid", "100.5", "3")]),
+            _update_df([(2, 5000, 5100, 101, "ask", "100.8", "4")]),  # U/f jump, pu chain holds
+        ],
+        ignore_index=True,
+    )
+    bbo = replay_to_bbo(df, symbol="T/USDT")
+    assert bbo["best_bid"].iloc[-1] == "100.5"
+
+
+def test_replay_covered_stale_skip_not_misjudged_as_gap() -> None:
+    """Provider may skip covered/stale events: U/f jumps with pu chain are OK."""
+    df = pd.concat(
+        [
+            _snapshot_df([("bid", "100.0", "5"), ("ask", "101.0", "5")], event_time=0, last_update_id=100),
+            _update_df([(1, 101, 101, 100, "bid", "100.5", "3")]),
+            _update_df([(2, 999999, 1000001, 101, "bid", "100.7", "2")]),
+        ],
+        ignore_index=True,
+    )
+    bbo = replay_to_bbo(df, symbol="T/USDT")
+    assert bbo["best_bid"].iloc[-1] == "100.7"
+
+
+def test_replay_pu_mismatch_fails() -> None:
+    """A mismatch between current pu and previous final u is the stream gap."""
+    df = pd.concat(
+        [
+            _snapshot_df([("bid", "100.0", "5"), ("ask", "101.0", "5")], event_time=0, last_update_id=100),
+            _update_df([(1, 101, 101, 100, "bid", "100.5", "3")]),
+            _update_df([(2, 200, 200, 499, "ask", "100.8", "4")]),  # pu=499 != previous f=101
+        ],
+        ignore_index=True,
+    )
+    with pytest.raises(OrderbookBBOError, match="chain gap"):
+        replay_to_bbo(df, symbol="T/USDT")
+
+
+def test_replay_non_advancing_final_id_fails() -> None:
+    """current.u must advance beyond the previous accepted final ID."""
+    df = pd.concat(
+        [
+            _snapshot_df([("bid", "100.0", "5"), ("ask", "101.0", "5")], event_time=0, last_update_id=100),
+            _update_df([(1, 101, 101, 100, "bid", "100.5", "3")]),
+            _update_df([(2, 102, 101, 101, "ask", "100.8", "4")]),  # f=101 not > 101
+        ],
+        ignore_index=True,
+    )
+    with pytest.raises(OrderbookBBOError, match="not advancing"):
+        replay_to_bbo(df, symbol="T/USDT")
+
+
+def test_replay_noop_preserves_sequence() -> None:
+    """A synthetic side=noop row advances the sequence without touching the book."""
+    df = pd.concat(
+        [
+            _snapshot_df([("bid", "100.0", "5"), ("ask", "101.0", "5")], event_time=0, last_update_id=100),
+            _update_df([(1, 101, 101, 100, "bid", "100.5", "3")]),
+            _update_df([(2, 102, 102, 101, "noop", None, None)]),
+            _update_df([(3, 103, 103, 102, "bid", "100.7", "2")]),
+        ],
+        ignore_index=True,
+    )
+    bbo = replay_to_bbo(df, symbol="T/USDT")
+    assert bbo["best_bid"].iloc[-1] == "100.7"
+
+
+def test_replay_retry_exact_duplicate_event_tolerated() -> None:
+    """Exact duplicate of an already-processed event (retry) is skipped, not a gap."""
+    df = pd.concat(
+        [
+            _snapshot_df([("bid", "100.0", "5"), ("ask", "101.0", "5")], event_time=0, last_update_id=100),
+            _update_df([(1, 101, 101, 100, "bid", "100.5", "3")]),
+            _update_df([(2, 102, 102, 101, "ask", "100.8", "4")]),
+            _update_df([(3, 101, 101, 100, "bid", "100.5", "3")]),  # retried event 1
+        ],
+        ignore_index=True,
+    )
+    bbo = replay_to_bbo(df, symbol="T/USDT")
+    assert bbo["best_bid"].iloc[-1] == "100.5"
+
+
+def test_replay_event_internal_row_dedup_tolerated() -> None:
+    """Exact duplicate rows inside one event are applied once (retry dedup)."""
+    df = pd.concat(
+        [
+            _snapshot_df([("bid", "100.0", "5"), ("ask", "101.0", "5")], event_time=0, last_update_id=100),
+            _update_df(
+                [
+                    (1, 101, 101, 100, "bid", "100.5", "3"),
+                    (1, 101, 101, 100, "bid", "100.5", "3"),
+                    (1, 101, 101, 100, "ask", "100.8", "4"),
+                ]
+            ),
+        ],
+        ignore_index=True,
+    )
+    bbo = replay_to_bbo(df, symbol="T/USDT")
+    assert bbo["best_bid"].iloc[-1] == "100.5"
+    assert bbo["best_ask"].iloc[-1] == "100.8"
+
+
+def test_replay_hour_boundary_chain() -> None:
+    """h12 without a snapshot anchors on the h11 final u via pu == previous."""
+    df = _update_df(
+        [
+            (1, 5000, 5100, 100, "bid", "100.5", "3"),
+            (1, 5000, 5100, 100, "ask", "100.8", "4"),
+        ]
+    )
+    bbo = replay_to_bbo(df, symbol="T/USDT", previous_hour_final_update_id=100)
+    assert bbo["best_bid"].iloc[-1] == "100.5"
+
+
+def test_replay_hour_boundary_pu_mismatch_fails() -> None:
+    """Cross-hour chain must hold: first h12 pu must equal h11 final u."""
+    df = _update_df(
+        [
+            (1, 5000, 5100, 999, "bid", "100.5", "3"),
+            (1, 5000, 5100, 999, "ask", "100.8", "4"),
+        ]
+    )
+    with pytest.raises(OrderbookBBOError, match="not anchored"):
+        replay_to_bbo(df, symbol="T/USDT", previous_hour_final_update_id=100)
+
+
+def test_replay_no_anchor_without_prior_hour_fails() -> None:
+    """UNI/ADA/LINK-style hour with no snapshot and no prior hour fails closed."""
+    df = _update_df(
+        [
+            (1, 5000, 5100, 100, "bid", "100.5", "3"),
+            (1, 5000, 5100, 100, "ask", "100.8", "4"),
+        ]
+    )
+    with pytest.raises(OrderbookBBOError, match="no snapshot and no prior hour"):
+        replay_to_bbo(df, symbol="UNIUSDT")
 
 
 def test_canonical_bbo_validation_ok():
