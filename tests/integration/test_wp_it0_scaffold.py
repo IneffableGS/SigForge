@@ -38,7 +38,6 @@ def test_profile_a_paper_spine_on_settings():
     assert settings.execution.policy_spine_v1 is True
     assert settings.execution.use_order_command is True
     assert settings.execution.oms_truth_strict is True
-    assert settings.execution.portfolio_engine_v0 is True
     assert settings.event.ledger_projector_v1 is True
     assert settings.event.event_envelope_v2 is True
     assert settings.event.production_event_wiring_v1 is True

@@ -48,7 +48,6 @@ class ExecutionFlagProfile:
 
     use_order_command: bool = False
     policy_spine_v1: bool = False
-    portfolio_engine_v0: bool = False
     risk_split_v0: bool = False
     trading_state_v0: bool = False
     oms_truth_strict: bool = False
@@ -84,7 +83,6 @@ class IntegrationFlagProfile:
                 backend="paper",
                 use_order_command=self.execution.use_order_command,
                 policy_spine_v1=self.execution.policy_spine_v1,
-                portfolio_engine_v0=self.execution.portfolio_engine_v0,
                 risk_split_v0=self.execution.risk_split_v0,
                 trading_state_v0=self.execution.trading_state_v0,
                 oms_truth_strict=self.execution.oms_truth_strict,
@@ -108,7 +106,6 @@ PAPER_SPINE_ON = IntegrationFlagProfile(
     execution=ExecutionFlagProfile(
         use_order_command=True,
         policy_spine_v1=True,
-        portfolio_engine_v0=True,
         risk_split_v0=False,
         trading_state_v0=False,
         oms_truth_strict=True,
@@ -154,7 +151,6 @@ FLAGS_OFF = IntegrationFlagProfile(
 LIVE_FORCE_OFF_REQUEST = ExecutionFlagProfile(
     use_order_command=True,
     policy_spine_v1=True,
-    portfolio_engine_v0=True,
     oms_truth_strict=True,
     live_trading=True,
 )

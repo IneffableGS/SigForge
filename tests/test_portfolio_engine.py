@@ -87,5 +87,5 @@ def test_portfolio_engine_is_hard_sizing_not_agent():
     assert hasattr(portfolio_pkg, "PortfolioEngine")
 
 
-def test_portfolio_engine_v0_flag_defaults_false():
-    assert ExecutionSettings().portfolio_engine_v0 is False
+def test_portfolio_engine_v0_flag_retired():
+    assert not hasattr(ExecutionSettings(), "portfolio_engine_v0")

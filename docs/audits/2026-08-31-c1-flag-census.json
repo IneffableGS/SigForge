@@ -1,0 +1,3487 @@
+{
+  "counts": {
+    "do_not_touch": 24,
+    "keep": 10,
+    "retire": 1,
+    "total": 35
+  },
+  "flags": [
+    {
+      "activation_plan": "hardened/enabled state (24 flags)",
+      "decision": "DO_NOT_TOUCH",
+      "decision_source": "C2 Final Audit",
+      "field": "adapter_idempotency_v0",
+      "profiles": {
+        "root": null,
+        "small_live": true,
+        "soak_demo": true
+      },
+      "src_consumers": [
+        {
+          "file": "src/sigforge/application/factory.py",
+          "lines": [
+            362,
+            533,
+            693
+          ]
+        },
+        {
+          "file": "src/sigforge/application/live_preflight.py",
+          "lines": [
+            35
+          ]
+        },
+        {
+          "file": "src/sigforge/layer5_execution/exchange/binance.py",
+          "lines": [
+            147,
+            152,
+            343,
+            370
+          ]
+        },
+        {
+          "file": "src/sigforge/layer5_execution/exchange/fake.py",
+          "lines": [
+            17,
+            26,
+            36,
+            128,
+            154
+          ]
+        },
+        {
+          "file": "src/sigforge/pilot/enablement.py",
+          "lines": [
+            188,
+            197
+          ]
+        }
+      ],
+      "test_consumers": [
+        {
+          "file": "tests/test_algo_protection.py",
+          "lines": [
+            229
+          ]
+        },
+        {
+          "file": "tests/test_binance_client_order_id_idempotency.py",
+          "lines": [
+            122,
+            148,
+            173,
+            188,
+            201,
+            224,
+            262,
+            279
+          ]
+        },
+        {
+          "file": "tests/test_binance_position_side.py",
+          "lines": [
+            55
+          ]
+        },
+        {
+          "file": "tests/test_execution_quote_stale_gate.py",
+          "lines": [
+            110
+          ]
+        },
+        {
+          "file": "tests/test_g6_cleanup_integrity.py",
+          "lines": [
+            68,
+            136,
+            158
+          ]
+        },
+        {
+          "file": "tests/test_pilot_adversarial.py",
+          "lines": [
+            84
+          ]
+        },
+        {
+          "file": "tests/test_pilot_cli.py",
+          "lines": [
+            617
+          ]
+        },
+        {
+          "file": "tests/test_pilot_enablement.py",
+          "lines": [
+            62
+          ]
+        },
+        {
+          "file": "tests/test_pilot_harness.py",
+          "lines": [
+            51
+          ]
+        },
+        {
+          "file": "tests/test_pilot_recovery_exit.py",
+          "lines": [
+            120,
+            199
+          ]
+        },
+        {
+          "file": "tests/test_protection_repair.py",
+          "lines": [
+            176,
+            196
+          ]
+        },
+        {
+          "file": "tests/test_small_live_config.py",
+          "lines": [
+            24
+          ]
+        },
+        {
+          "file": "tests/test_wp08f_f1_order_construction.py",
+          "lines": [
+            74,
+            216
+          ]
+        },
+        {
+          "file": "tests/test_wp08f_f2a_query_cancel.py",
+          "lines": [
+            66
+          ]
+        },
+        {
+          "file": "tests/integration/flags.py",
+          "lines": [
+            175
+          ]
+        }
+      ]
+    },
+    {
+      "activation_plan": "hardened/enabled state (24 flags)",
+      "decision": "DO_NOT_TOUCH",
+      "decision_source": "C2 Final Audit",
+      "field": "approval_expired_v0",
+      "profiles": {
+        "root": null,
+        "small_live": true,
+        "soak_demo": true
+      },
+      "src_consumers": [
+        {
+          "file": "src/sigforge/application/factory_pipeline.py",
+          "lines": [
+            77
+          ]
+        },
+        {
+          "file": "src/sigforge/application/live_preflight.py",
+          "lines": [
+            33
+          ]
+        },
+        {
+          "file": "src/sigforge/application/trade_service.py",
+          "lines": [
+            486,
+            490,
+            506
+          ]
+        },
+        {
+          "file": "src/sigforge/cli/trade.py",
+          "lines": [
+            130
+          ]
+        },
+        {
+          "file": "src/sigforge/layer5_execution/approval.py",
+          "lines": [
+            19,
+            25,
+            33,
+            41,
+            100,
+            108
+          ]
+        },
+        {
+          "file": "src/sigforge/layer5_execution/approval_policy.py",
+          "lines": [
+            3,
+            56,
+            71,
+            84,
+            103
+          ]
+        },
+        {
+          "file": "src/sigforge/layer5_execution/pipeline.py",
+          "lines": [
+            95,
+            132,
+            255,
+            301
+          ]
+        },
+        {
+          "file": "src/sigforge/layer5_execution/risk/routing.py",
+          "lines": [
+            26,
+            32,
+            35,
+            40
+          ]
+        },
+        {
+          "file": "src/sigforge/pilot/enablement.py",
+          "lines": [
+            260,
+            265
+          ]
+        }
+      ],
+      "test_consumers": [
+        {
+          "file": "tests/test_algo_protection.py",
+          "lines": [
+            259
+          ]
+        },
+        {
+          "file": "tests/test_approval_expired.py",
+          "lines": [
+            22,
+            51,
+            172,
+            203,
+            212,
+            221,
+            235,
+            244,
+            285
+          ]
+        },
+        {
+          "file": "tests/test_approval_policy_matrix.py",
+          "lines": [
+            1,
+            33,
+            51,
+            60,
+            73,
+            93,
+            99,
+            119,
+            131,
+            140
+          ]
+        },
+        {
+          "file": "tests/test_live_startup_truth_risk.py",
+          "lines": [
+            208
+          ]
+        },
+        {
+          "file": "tests/test_pilot_adversarial.py",
+          "lines": [
+            103
+          ]
+        },
+        {
+          "file": "tests/test_pilot_cli.py",
+          "lines": [
+            645
+          ]
+        },
+        {
+          "file": "tests/test_pilot_enablement.py",
+          "lines": [
+            81
+          ]
+        },
+        {
+          "file": "tests/test_pilot_harness.py",
+          "lines": [
+            70
+          ]
+        },
+        {
+          "file": "tests/test_pilot_recovery_exit.py",
+          "lines": [
+            56
+          ]
+        },
+        {
+          "file": "tests/test_protection_repair.py",
+          "lines": [
+            134
+          ]
+        },
+        {
+          "file": "tests/test_small_live_config.py",
+          "lines": [
+            22
+          ]
+        },
+        {
+          "file": "tests/integration/flags.py",
+          "lines": [
+            173
+          ]
+        },
+        {
+          "file": "tests/integration/test_trading_context_matrix.py",
+          "lines": [
+            23,
+            71,
+            77
+          ]
+        }
+      ]
+    },
+    {
+      "activation_plan": "hardened/enabled state (24 flags)",
+      "decision": "DO_NOT_TOUCH",
+      "decision_source": "C2 Final Audit",
+      "field": "capital_thin_limits_v0",
+      "profiles": {
+        "root": null,
+        "small_live": true,
+        "soak_demo": true
+      },
+      "src_consumers": [
+        {
+          "file": "src/sigforge/application/factory.py",
+          "lines": [
+            1078
+          ]
+        },
+        {
+          "file": "src/sigforge/application/factory_pipeline.py",
+          "lines": [
+            88
+          ]
+        },
+        {
+          "file": "src/sigforge/application/live_preflight.py",
+          "lines": [
+            41
+          ]
+        },
+        {
+          "file": "src/sigforge/cli/admin_alpha_commands.py",
+          "lines": [
+            101
+          ]
+        },
+        {
+          "file": "src/sigforge/layer5_execution/pipeline.py",
+          "lines": [
+            107,
+            158,
+            237
+          ]
+        },
+        {
+          "file": "src/sigforge/layer5_execution/risk/guard.py",
+          "lines": [
+            46,
+            58,
+            290
+          ]
+        },
+        {
+          "file": "src/sigforge/layer7_evolution/alpha/ops_gate.py",
+          "lines": [
+            91,
+            94,
+            493
+          ]
+        }
+      ],
+      "test_consumers": [
+        {
+          "file": "tests/test_capital_thin_limits_settings.py",
+          "lines": [
+            65,
+            69
+          ]
+        },
+        {
+          "file": "tests/test_emergency_gate.py",
+          "lines": [
+            144
+          ]
+        },
+        {
+          "file": "tests/test_ops_gate_cli.py",
+          "lines": [
+            20
+          ]
+        },
+        {
+          "file": "tests/test_pilot_adversarial.py",
+          "lines": [
+            107
+          ]
+        },
+        {
+          "file": "tests/test_pilot_enablement.py",
+          "lines": [
+            85
+          ]
+        },
+        {
+          "file": "tests/test_pilot_harness.py",
+          "lines": [
+            74
+          ]
+        },
+        {
+          "file": "tests/test_small_live_config.py",
+          "lines": [
+            30
+          ]
+        }
+      ]
+    },
+    {
+      "activation_plan": "M2/M5 target state",
+      "decision": "KEEP",
+      "decision_source": "C2 audit (M2/M5)",
+      "field": "command_bus_v1",
+      "profiles": {
+        "root": null,
+        "small_live": null,
+        "soak_demo": null
+      },
+      "src_consumers": [
+        {
+          "file": "src/sigforge/application/factory_events.py",
+          "lines": [
+            69
+          ]
+        }
+      ],
+      "test_consumers": [
+        {
+          "file": "tests/test_flag_census.py",
+          "lines": [
+            34
+          ]
+        },
+        {
+          "file": "tests/test_spine_events_emitted.py",
+          "lines": [
+            125
+          ]
+        },
+        {
+          "file": "tests/integration/flags.py",
+          "lines": [
+            119
+          ]
+        }
+      ]
+    },
+    {
+      "activation_plan": "P0-D activation plan",
+      "decision": "KEEP",
+      "decision_source": "C2 audit (P0-C/D)",
+      "field": "decision_fusion_v0",
+      "profiles": {
+        "root": null,
+        "small_live": null,
+        "soak_demo": null
+      },
+      "src_consumers": [
+        {
+          "file": "src/sigforge/application/factory.py",
+          "lines": [
+            1489,
+            1507
+          ]
+        },
+        {
+          "file": "src/sigforge/application/p0_demo_e2e.py",
+          "lines": [
+            26,
+            38
+          ]
+        }
+      ],
+      "test_consumers": [
+        {
+          "file": "tests/test_fusion_intent_integration.py",
+          "lines": [
+            111
+          ]
+        },
+        {
+          "file": "tests/test_p0d_settings.py",
+          "lines": [
+            1,
+            9,
+            13,
+            14
+          ]
+        },
+        {
+          "file": "tests/test_p0_demo_e2e.py",
+          "lines": [
+            60
+          ]
+        }
+      ]
+    },
+    {
+      "activation_plan": "hardened/enabled state (24 flags)",
+      "decision": "DO_NOT_TOUCH",
+      "decision_source": "C2 Final Audit",
+      "field": "emergency_gate_v0",
+      "profiles": {
+        "root": true,
+        "small_live": true,
+        "soak_demo": true
+      },
+      "src_consumers": [
+        {
+          "file": "src/sigforge/application/emergency_gate.py",
+          "lines": [
+            7
+          ]
+        },
+        {
+          "file": "src/sigforge/application/live_preflight.py",
+          "lines": [
+            39
+          ]
+        },
+        {
+          "file": "src/sigforge/application/phase6_gate.py",
+          "lines": [
+            168,
+            170,
+            172,
+            173
+          ]
+        },
+        {
+          "file": "src/sigforge/pilot/enablement.py",
+          "lines": [
+            178,
+            185
+          ]
+        }
+      ],
+      "test_consumers": [
+        {
+          "file": "tests/test_emergency_gate.py",
+          "lines": [
+            132
+          ]
+        },
+        {
+          "file": "tests/test_small_live_config.py",
+          "lines": [
+            28
+          ]
+        }
+      ]
+    },
+    {
+      "activation_plan": "hardened/enabled state (24 flags)",
+      "decision": "DO_NOT_TOUCH",
+      "decision_source": "C2 Final Audit",
+      "field": "execution_quote_v0",
+      "profiles": {
+        "root": null,
+        "small_live": true,
+        "soak_demo": true
+      },
+      "src_consumers": [
+        {
+          "file": "src/sigforge/application/factory_pipeline.py",
+          "lines": [
+            82
+          ]
+        },
+        {
+          "file": "src/sigforge/application/live_preflight.py",
+          "lines": [
+            29
+          ]
+        },
+        {
+          "file": "src/sigforge/contracts/policy.py",
+          "lines": [
+            23
+          ]
+        },
+        {
+          "file": "src/sigforge/layer5_execution/pipeline.py",
+          "lines": [
+            98,
+            143,
+            234,
+            250,
+            1010
+          ]
+        },
+        {
+          "file": "src/sigforge/layer5_execution/portfolio/engine.py",
+          "lines": [
+            40,
+            51,
+            65,
+            73,
+            86,
+            100,
+            123,
+            147,
+            175,
+            188
+          ]
+        },
+        {
+          "file": "src/sigforge/layer5_execution/risk/guard.py",
+          "lines": [
+            43,
+            55,
+            346,
+            374,
+            396
+          ]
+        }
+      ],
+      "test_consumers": [
+        {
+          "file": "tests/test_algo_protection.py",
+          "lines": [
+            258
+          ]
+        },
+        {
+          "file": "tests/test_execution_quote_live_bind.py",
+          "lines": [
+            1,
+            81,
+            103,
+            116,
+            139,
+            158,
+            187
+          ]
+        },
+        {
+          "file": "tests/test_execution_quote_stale_gate.py",
+          "lines": [
+            90,
+            94,
+            111,
+            142,
+            156,
+            174,
+            187,
+            199,
+            212
+          ]
+        },
+        {
+          "file": "tests/test_pilot_adversarial.py",
+          "lines": [
+            102
+          ]
+        },
+        {
+          "file": "tests/test_pilot_cli.py",
+          "lines": [
+            644
+          ]
+        },
+        {
+          "file": "tests/test_pilot_enablement.py",
+          "lines": [
+            80
+          ]
+        },
+        {
+          "file": "tests/test_pilot_harness.py",
+          "lines": [
+            69
+          ]
+        },
+        {
+          "file": "tests/test_pilot_recovery_exit.py",
+          "lines": [
+            55
+          ]
+        },
+        {
+          "file": "tests/test_position_sizer_uses_execution_quote.py",
+          "lines": [
+            96,
+            104,
+            122,
+            148,
+            155,
+            170,
+            179,
+            193
+          ]
+        },
+        {
+          "file": "tests/test_protection_repair.py",
+          "lines": [
+            133
+          ]
+        },
+        {
+          "file": "tests/test_risk_guard_kill_switch.py",
+          "lines": [
+            92,
+            97,
+            105,
+            197,
+            214,
+            271
+          ]
+        },
+        {
+          "file": "tests/test_small_live_config.py",
+          "lines": [
+            15
+          ]
+        },
+        {
+          "file": "tests/integration/flags.py",
+          "lines": [
+            169
+          ]
+        }
+      ]
+    },
+    {
+      "activation_plan": "hardened/enabled state (24 flags)",
+      "decision": "DO_NOT_TOUCH",
+      "decision_source": "C2 Final Audit",
+      "field": "fill_immutable_v0",
+      "profiles": {
+        "root": true,
+        "small_live": true,
+        "soak_demo": true
+      },
+      "src_consumers": [
+        {
+          "file": "src/sigforge/application/factory_pipeline.py",
+          "lines": [
+            76
+          ]
+        },
+        {
+          "file": "src/sigforge/application/live_preflight.py",
+          "lines": [
+            31
+          ]
+        },
+        {
+          "file": "src/sigforge/application/phase6_gate.py",
+          "lines": [
+            153,
+            155,
+            157,
+            158
+          ]
+        },
+        {
+          "file": "src/sigforge/application/trading_runtime.py",
+          "lines": [
+            459,
+            571
+          ]
+        },
+        {
+          "file": "src/sigforge/cli/admin_native_recovery.py",
+          "lines": [
+            87,
+            88,
+            120
+          ]
+        },
+        {
+          "file": "src/sigforge/layer5_execution/oms.py",
+          "lines": [
+            95,
+            101,
+            138,
+            154,
+            156
+          ]
+        },
+        {
+          "file": "src/sigforge/layer5_execution/pipeline.py",
+          "lines": [
+            94,
+            130,
+            200,
+            747,
+            853
+          ]
+        },
+        {
+          "file": "src/sigforge/persistence/repository.py",
+          "lines": [
+            390
+          ]
+        },
+        {
+          "file": "src/sigforge/pilot/enablement.py",
+          "lines": [
+            201
+          ]
+        }
+      ],
+      "test_consumers": [
+        {
+          "file": "tests/test_admin_fill_correction.py",
+          "lines": [
+            66,
+            83
+          ]
+        },
+        {
+          "file": "tests/test_algo_protection.py",
+          "lines": [
+            255
+          ]
+        },
+        {
+          "file": "tests/test_alpha_awaiting_fill_recovery.py",
+          "lines": [
+            43
+          ]
+        },
+        {
+          "file": "tests/test_alpha_validation_pairing.py",
+          "lines": [
+            110
+          ]
+        },
+        {
+          "file": "tests/test_binance_fetch_position_size.py",
+          "lines": [
+            181
+          ]
+        },
+        {
+          "file": "tests/test_exchange_failure_states.py",
+          "lines": [
+            42
+          ]
+        },
+        {
+          "file": "tests/test_execution_ledger_visibility.py",
+          "lines": [
+            50,
+            61
+          ]
+        },
+        {
+          "file": "tests/test_execution_truth_risk_guard.py",
+          "lines": [
+            93,
+            134
+          ]
+        },
+        {
+          "file": "tests/test_execution_truth_startup.py",
+          "lines": [
+            42
+          ]
+        },
+        {
+          "file": "tests/test_fill_correction.py",
+          "lines": [
+            31
+          ]
+        },
+        {
+          "file": "tests/test_fill_recovery.py",
+          "lines": [
+            31,
+            39
+          ]
+        },
+        {
+          "file": "tests/test_flag_census.py",
+          "lines": [
+            19
+          ]
+        },
+        {
+          "file": "tests/test_g6_cleanup_integrity.py",
+          "lines": [
+            81
+          ]
+        },
+        {
+          "file": "tests/test_native_recovery_demo.py",
+          "lines": [
+            64
+          ]
+        },
+        {
+          "file": "tests/test_native_recovery_wiring.py",
+          "lines": [
+            291,
+            393,
+            439
+          ]
+        },
+        {
+          "file": "tests/test_oms_ack_not_filled.py",
+          "lines": [
+            52,
+            67,
+            101,
+            127,
+            154,
+            156
+          ]
+        },
+        {
+          "file": "tests/test_oms_fill_immutable.py",
+          "lines": [
+            32,
+            40,
+            84,
+            89,
+            113,
+            140
+          ]
+        },
+        {
+          "file": "tests/test_oms_lifecycle_wiring.py",
+          "lines": [
+            60
+          ]
+        },
+        {
+          "file": "tests/test_phase1c_truth_failure_injection.py",
+          "lines": [
+            44,
+            214
+          ]
+        },
+        {
+          "file": "tests/test_pilot_adversarial.py",
+          "lines": [
+            99
+          ]
+        },
+        {
+          "file": "tests/test_pilot_cli.py",
+          "lines": [
+            641
+          ]
+        },
+        {
+          "file": "tests/test_pilot_enablement.py",
+          "lines": [
+            77
+          ]
+        },
+        {
+          "file": "tests/test_pilot_harness.py",
+          "lines": [
+            66
+          ]
+        },
+        {
+          "file": "tests/test_pilot_recovery_exit.py",
+          "lines": [
+            52
+          ]
+        },
+        {
+          "file": "tests/test_position_sync_blocks_open.py",
+          "lines": [
+            84
+          ]
+        },
+        {
+          "file": "tests/test_protection_repair.py",
+          "lines": [
+            130
+          ]
+        },
+        {
+          "file": "tests/test_small_live_config.py",
+          "lines": [
+            20
+          ]
+        },
+        {
+          "file": "tests/test_tca_reduce_only_close.py",
+          "lines": [
+            21,
+            50
+          ]
+        },
+        {
+          "file": "tests/test_truth_recovery_resilience.py",
+          "lines": [
+            114,
+            121
+          ]
+        },
+        {
+          "file": "tests/test_wp08b_runtime_recovery.py",
+          "lines": [
+            185
+          ]
+        },
+        {
+          "file": "tests/integration/flags.py",
+          "lines": [
+            171
+          ]
+        }
+      ]
+    },
+    {
+      "activation_plan": "hardened/enabled state (24 flags)",
+      "decision": "DO_NOT_TOUCH",
+      "decision_source": "C2 Final Audit",
+      "field": "kill_switch_v0",
+      "profiles": {
+        "root": null,
+        "small_live": true,
+        "soak_demo": true
+      },
+      "src_consumers": [
+        {
+          "file": "src/sigforge/application/factory_pipeline.py",
+          "lines": [
+            81
+          ]
+        },
+        {
+          "file": "src/sigforge/application/live_preflight.py",
+          "lines": [
+            34
+          ]
+        },
+        {
+          "file": "src/sigforge/layer5_execution/pipeline.py",
+          "lines": [
+            97,
+            135,
+            186,
+            187,
+            231
+          ]
+        },
+        {
+          "file": "src/sigforge/layer5_execution/risk/guard.py",
+          "lines": [
+            42,
+            54,
+            101,
+            168,
+            246,
+            319
+          ]
+        },
+        {
+          "file": "src/sigforge/pilot/enablement.py",
+          "lines": [
+            169,
+            174
+          ]
+        }
+      ],
+      "test_consumers": [
+        {
+          "file": "tests/test_algo_protection.py",
+          "lines": [
+            257
+          ]
+        },
+        {
+          "file": "tests/test_execution_quote_live_bind.py",
+          "lines": [
+            102,
+            115
+          ]
+        },
+        {
+          "file": "tests/test_execution_quote_stale_gate.py",
+          "lines": [
+            93
+          ]
+        },
+        {
+          "file": "tests/test_flag_census.py",
+          "lines": [
+            20
+          ]
+        },
+        {
+          "file": "tests/test_live_preflight.py",
+          "lines": [
+            57
+          ]
+        },
+        {
+          "file": "tests/test_live_preflight_profile.py",
+          "lines": [
+            75
+          ]
+        },
+        {
+          "file": "tests/test_pilot_adversarial.py",
+          "lines": [
+            101
+          ]
+        },
+        {
+          "file": "tests/test_pilot_cli.py",
+          "lines": [
+            643
+          ]
+        },
+        {
+          "file": "tests/test_pilot_enablement.py",
+          "lines": [
+            79
+          ]
+        },
+        {
+          "file": "tests/test_pilot_harness.py",
+          "lines": [
+            68
+          ]
+        },
+        {
+          "file": "tests/test_pilot_recovery_exit.py",
+          "lines": [
+            54
+          ]
+        },
+        {
+          "file": "tests/test_position_sizer_uses_execution_quote.py",
+          "lines": [
+            154,
+            178
+          ]
+        },
+        {
+          "file": "tests/test_protection_repair.py",
+          "lines": [
+            132
+          ]
+        },
+        {
+          "file": "tests/test_risk_guard_kill_switch.py",
+          "lines": [
+            92,
+            96,
+            104,
+            115,
+            133,
+            147,
+            165,
+            176,
+            186,
+            187
+          ]
+        },
+        {
+          "file": "tests/test_small_live_config.py",
+          "lines": [
+            23
+          ]
+        },
+        {
+          "file": "tests/governance/test_security_boundary.py",
+          "lines": [
+            104
+          ]
+        },
+        {
+          "file": "tests/integration/flags.py",
+          "lines": [
+            174
+          ]
+        }
+      ]
+    },
+    {
+      "activation_plan": "M2/M5 target state",
+      "decision": "KEEP",
+      "decision_source": "C2 audit (M2/M5)",
+      "field": "ledger_projector_v1",
+      "profiles": {
+        "root": null,
+        "small_live": null,
+        "soak_demo": null
+      },
+      "src_consumers": [
+        {
+          "file": "src/sigforge/application/factory_events.py",
+          "lines": [
+            53
+          ]
+        }
+      ],
+      "test_consumers": [
+        {
+          "file": "tests/test_alpha_authority_binding.py",
+          "lines": [
+            212
+          ]
+        },
+        {
+          "file": "tests/test_fusion_intent_integration.py",
+          "lines": [
+            105
+          ]
+        },
+        {
+          "file": "tests/test_provenance_e2e.py",
+          "lines": [
+            222
+          ]
+        },
+        {
+          "file": "tests/test_spine_events_emitted.py",
+          "lines": [
+            31,
+            126
+          ]
+        },
+        {
+          "file": "tests/integration/flags.py",
+          "lines": [
+            120
+          ]
+        },
+        {
+          "file": "tests/integration/g01b_harness.py",
+          "lines": [
+            51
+          ]
+        },
+        {
+          "file": "tests/integration/test_backtest_full_spine_smoke.py",
+          "lines": [
+            134
+          ]
+        },
+        {
+          "file": "tests/integration/test_wp_it0_scaffold.py",
+          "lines": [
+            42,
+            63
+          ]
+        }
+      ]
+    },
+    {
+      "activation_plan": "hardened/enabled state (24 flags)",
+      "decision": "DO_NOT_TOUCH",
+      "decision_source": "C2 Final Audit",
+      "field": "live_comparison_v0",
+      "profiles": {
+        "root": true,
+        "small_live": null,
+        "soak_demo": null
+      },
+      "src_consumers": [
+        {
+          "file": "src/sigforge/application/live_comparison.py",
+          "lines": [
+            21,
+            22
+          ]
+        }
+      ],
+      "test_consumers": [
+        {
+          "file": "tests/test_live_comparison.py",
+          "lines": [
+            7,
+            13,
+            23,
+            34
+          ]
+        }
+      ]
+    },
+    {
+      "activation_plan": "hardened/enabled state (24 flags)",
+      "decision": "DO_NOT_TOUCH",
+      "decision_source": "C2 Final Audit",
+      "field": "mode_runtime_v0",
+      "profiles": {
+        "root": null,
+        "small_live": true,
+        "soak_demo": true
+      },
+      "src_consumers": [
+        {
+          "file": "src/sigforge/application/factory.py",
+          "lines": [
+            320,
+            323,
+            891,
+            894
+          ]
+        },
+        {
+          "file": "src/sigforge/application/live_preflight.py",
+          "lines": [
+            27
+          ]
+        },
+        {
+          "file": "src/sigforge/application/mode_runtime.py",
+          "lines": [
+            3,
+            383,
+            384
+          ]
+        },
+        {
+          "file": "src/sigforge/cli/trade.py",
+          "lines": [
+            275,
+            292,
+            338,
+            408
+          ]
+        },
+        {
+          "file": "src/sigforge/layer5_execution/pipeline.py",
+          "lines": [
+            148
+          ]
+        }
+      ],
+      "test_consumers": [
+        {
+          "file": "tests/test_analyze_service.py",
+          "lines": [
+            71
+          ]
+        },
+        {
+          "file": "tests/test_emergency_promote_block.py",
+          "lines": [
+            13
+          ]
+        },
+        {
+          "file": "tests/test_flag_census.py",
+          "lines": [
+            16
+          ]
+        },
+        {
+          "file": "tests/test_mode_runtime.py",
+          "lines": [
+            30,
+            31,
+            46,
+            224
+          ]
+        },
+        {
+          "file": "tests/test_mode_runtime_env.py",
+          "lines": [
+            16
+          ]
+        },
+        {
+          "file": "tests/test_small_live_config.py",
+          "lines": [
+            13
+          ]
+        },
+        {
+          "file": "tests/integration/flags.py",
+          "lines": [
+            167
+          ]
+        },
+        {
+          "file": "tests/integration/g01b_harness.py",
+          "lines": [
+            57
+          ]
+        },
+        {
+          "file": "tests/integration/test_trading_context_matrix.py",
+          "lines": [
+            22,
+            83
+          ]
+        }
+      ]
+    },
+    {
+      "activation_plan": "hardened/enabled state (24 flags)",
+      "decision": "DO_NOT_TOUCH",
+      "decision_source": "C2 Final Audit",
+      "field": "native_alpha_projection_v0",
+      "profiles": {
+        "root": null,
+        "small_live": true,
+        "soak_demo": true
+      },
+      "src_consumers": [
+        {
+          "file": "src/sigforge/application/factory_pipeline.py",
+          "lines": [
+            87
+          ]
+        },
+        {
+          "file": "src/sigforge/application/live_preflight.py",
+          "lines": [
+            38
+          ]
+        },
+        {
+          "file": "src/sigforge/cli/admin_native_recovery.py",
+          "lines": [
+            90
+          ]
+        },
+        {
+          "file": "src/sigforge/layer5_execution/pipeline.py",
+          "lines": [
+            106,
+            157,
+            828
+          ]
+        }
+      ],
+      "test_consumers": [
+        {
+          "file": "tests/test_binance_fetch_position_size.py",
+          "lines": [
+            182
+          ]
+        },
+        {
+          "file": "tests/test_native_alpha_projection.py",
+          "lines": [
+            70,
+            84,
+            101,
+            112,
+            134,
+            147
+          ]
+        },
+        {
+          "file": "tests/test_native_recovery_demo.py",
+          "lines": [
+            65
+          ]
+        },
+        {
+          "file": "tests/test_native_recovery_wiring.py",
+          "lines": [
+            292,
+            394,
+            440
+          ]
+        },
+        {
+          "file": "tests/test_small_live_config.py",
+          "lines": [
+            27
+          ]
+        },
+        {
+          "file": "tests/integration/flags.py",
+          "lines": [
+            178
+          ]
+        }
+      ]
+    },
+    {
+      "activation_plan": "hardened/enabled state (24 flags)",
+      "decision": "DO_NOT_TOUCH",
+      "decision_source": "C2 Final Audit",
+      "field": "oms_lifecycle_v0",
+      "profiles": {
+        "root": null,
+        "small_live": true,
+        "soak_demo": true
+      },
+      "src_consumers": [
+        {
+          "file": "src/sigforge/application/factory_pipeline.py",
+          "lines": [
+            75
+          ]
+        },
+        {
+          "file": "src/sigforge/application/live_preflight.py",
+          "lines": [
+            28
+          ]
+        },
+        {
+          "file": "src/sigforge/cli/admin_native_recovery.py",
+          "lines": [
+            86
+          ]
+        },
+        {
+          "file": "src/sigforge/layer5_execution/oms.py",
+          "lines": [
+            94,
+            100,
+            156,
+            290,
+            303,
+            329,
+            491,
+            492,
+            599,
+            618
+          ]
+        },
+        {
+          "file": "src/sigforge/layer5_execution/pipeline.py",
+          "lines": [
+            93,
+            129,
+            199,
+            747,
+            821,
+            853
+          ]
+        },
+        {
+          "file": "src/sigforge/pilot/enablement.py",
+          "lines": [
+            202
+          ]
+        }
+      ],
+      "test_consumers": [
+        {
+          "file": "tests/crash_drill_helpers.py",
+          "lines": [
+            152
+          ]
+        },
+        {
+          "file": "tests/test_admin_fill_correction.py",
+          "lines": [
+            65
+          ]
+        },
+        {
+          "file": "tests/test_algo_protection.py",
+          "lines": [
+            254
+          ]
+        },
+        {
+          "file": "tests/test_alpha_awaiting_fill_recovery.py",
+          "lines": [
+            42
+          ]
+        },
+        {
+          "file": "tests/test_alpha_validation_pairing.py",
+          "lines": [
+            109
+          ]
+        },
+        {
+          "file": "tests/test_binance_fetch_position_size.py",
+          "lines": [
+            180
+          ]
+        },
+        {
+          "file": "tests/test_config_soak_demo.py",
+          "lines": [
+            51
+          ]
+        },
+        {
+          "file": "tests/test_exchange_failure_states.py",
+          "lines": [
+            41,
+            133,
+            136
+          ]
+        },
+        {
+          "file": "tests/test_execution_ledger_visibility.py",
+          "lines": [
+            50,
+            60
+          ]
+        },
+        {
+          "file": "tests/test_execution_truth_risk_guard.py",
+          "lines": [
+            92,
+            133
+          ]
+        },
+        {
+          "file": "tests/test_execution_truth_startup.py",
+          "lines": [
+            41
+          ]
+        },
+        {
+          "file": "tests/test_fill_correction.py",
+          "lines": [
+            30
+          ]
+        },
+        {
+          "file": "tests/test_fill_recovery.py",
+          "lines": [
+            31,
+            38
+          ]
+        },
+        {
+          "file": "tests/test_flag_census.py",
+          "lines": [
+            17
+          ]
+        },
+        {
+          "file": "tests/test_g6_cleanup_integrity.py",
+          "lines": [
+            80
+          ]
+        },
+        {
+          "file": "tests/test_native_recovery_demo.py",
+          "lines": [
+            63
+          ]
+        },
+        {
+          "file": "tests/test_native_recovery_wiring.py",
+          "lines": [
+            290,
+            392,
+            438
+          ]
+        },
+        {
+          "file": "tests/test_oms_ack_not_filled.py",
+          "lines": [
+            51,
+            66,
+            73,
+            87,
+            101,
+            127,
+            156,
+            195
+          ]
+        },
+        {
+          "file": "tests/test_oms_fill_immutable.py",
+          "lines": [
+            32,
+            39,
+            85,
+            140,
+            180
+          ]
+        },
+        {
+          "file": "tests/test_oms_lifecycle_wiring.py",
+          "lines": [
+            59,
+            109
+          ]
+        },
+        {
+          "file": "tests/test_phase1c_truth_failure_injection.py",
+          "lines": [
+            43,
+            213
+          ]
+        },
+        {
+          "file": "tests/test_pilot_adversarial.py",
+          "lines": [
+            98
+          ]
+        },
+        {
+          "file": "tests/test_pilot_cli.py",
+          "lines": [
+            640
+          ]
+        },
+        {
+          "file": "tests/test_pilot_enablement.py",
+          "lines": [
+            76
+          ]
+        },
+        {
+          "file": "tests/test_pilot_harness.py",
+          "lines": [
+            65
+          ]
+        },
+        {
+          "file": "tests/test_pilot_recovery_exit.py",
+          "lines": [
+            51
+          ]
+        },
+        {
+          "file": "tests/test_position_sync_blocks_open.py",
+          "lines": [
+            83
+          ]
+        },
+        {
+          "file": "tests/test_protection_repair.py",
+          "lines": [
+            129
+          ]
+        },
+        {
+          "file": "tests/test_small_live_config.py",
+          "lines": [
+            14
+          ]
+        },
+        {
+          "file": "tests/test_tca_reduce_only_close.py",
+          "lines": [
+            20,
+            49
+          ]
+        },
+        {
+          "file": "tests/test_truth_recovery_resilience.py",
+          "lines": [
+            113
+          ]
+        },
+        {
+          "file": "tests/integration/flags.py",
+          "lines": [
+            168
+          ]
+        }
+      ]
+    },
+    {
+      "activation_plan": "hardened/enabled state (24 flags)",
+      "decision": "DO_NOT_TOUCH",
+      "decision_source": "C2 Final Audit",
+      "field": "ops_alerts_v0",
+      "profiles": {
+        "root": true,
+        "small_live": null,
+        "soak_demo": null
+      },
+      "src_consumers": [
+        {
+          "file": "src/sigforge/application/phase6_gate.py",
+          "lines": [
+            213,
+            216,
+            218
+          ]
+        },
+        {
+          "file": "src/sigforge/layer5_execution/ops/service.py",
+          "lines": [
+            57
+          ]
+        }
+      ],
+      "test_consumers": [
+        {
+          "file": "tests/test_ops_service.py",
+          "lines": [
+            35,
+            91,
+            94
+          ]
+        }
+      ]
+    },
+    {
+      "activation_plan": "hardened/enabled state (24 flags)",
+      "decision": "DO_NOT_TOUCH",
+      "decision_source": "C2 Final Audit",
+      "field": "ops_block_open_v0",
+      "profiles": {
+        "root": true,
+        "small_live": null,
+        "soak_demo": null
+      },
+      "src_consumers": [
+        {
+          "file": "src/sigforge/layer5_execution/pipeline.py",
+          "lines": [
+            113,
+            142,
+            228
+          ]
+        }
+      ],
+      "test_consumers": [
+        {
+          "file": "tests/test_ops_service.py",
+          "lines": [
+            37
+          ]
+        }
+      ]
+    },
+    {
+      "activation_plan": "hardened/enabled state (24 flags)",
+      "decision": "DO_NOT_TOUCH",
+      "decision_source": "C2 Final Audit",
+      "field": "ops_gate_phases_v0",
+      "profiles": {
+        "root": null,
+        "small_live": true,
+        "soak_demo": true
+      },
+      "src_consumers": [
+        {
+          "file": "src/sigforge/application/factory.py",
+          "lines": [
+            1092,
+            1129
+          ]
+        },
+        {
+          "file": "src/sigforge/application/live_preflight.py",
+          "lines": [
+            40
+          ]
+        },
+        {
+          "file": "src/sigforge/cli/admin_alpha_commands.py",
+          "lines": [
+            105
+          ]
+        },
+        {
+          "file": "src/sigforge/layer7_evolution/alpha/ops_gate.py",
+          "lines": [
+            437,
+            560
+          ]
+        }
+      ],
+      "test_consumers": [
+        {
+          "file": "tests/test_emergency_gate.py",
+          "lines": [
+            138
+          ]
+        },
+        {
+          "file": "tests/test_ops_gate_cli.py",
+          "lines": [
+            21
+          ]
+        },
+        {
+          "file": "tests/test_small_live_config.py",
+          "lines": [
+            29
+          ]
+        }
+      ]
+    },
+    {
+      "activation_plan": "hardened/enabled state (24 flags)",
+      "decision": "DO_NOT_TOUCH",
+      "decision_source": "C2 Final Audit",
+      "field": "ops_stops_v0",
+      "profiles": {
+        "root": true,
+        "small_live": null,
+        "soak_demo": null
+      },
+      "src_consumers": [
+        {
+          "file": "src/sigforge/application/phase6_gate.py",
+          "lines": [
+            214,
+            222,
+            224
+          ]
+        },
+        {
+          "file": "src/sigforge/layer5_execution/ops/service.py",
+          "lines": [
+            113
+          ]
+        }
+      ],
+      "test_consumers": [
+        {
+          "file": "tests/test_ops_service.py",
+          "lines": [
+            36,
+            66,
+            74
+          ]
+        }
+      ]
+    },
+    {
+      "activation_plan": "hardened/enabled state (24 flags)",
+      "decision": "DO_NOT_TOUCH",
+      "decision_source": "C2 Final Audit",
+      "field": "outcome_lifecycle_v0",
+      "profiles": {
+        "root": null,
+        "small_live": true,
+        "soak_demo": true
+      },
+      "src_consumers": [
+        {
+          "file": "src/sigforge/application/backtest_spine.py",
+          "lines": [
+            172,
+            185
+          ]
+        },
+        {
+          "file": "src/sigforge/application/confirm_outcome.py",
+          "lines": [
+            63,
+            75
+          ]
+        },
+        {
+          "file": "src/sigforge/application/live_preflight.py",
+          "lines": [
+            32
+          ]
+        },
+        {
+          "file": "src/sigforge/application/outcome.py",
+          "lines": [
+            226,
+            233,
+            243
+          ]
+        }
+      ],
+      "test_consumers": [
+        {
+          "file": "tests/test_outcome_lifecycle.py",
+          "lines": [
+            67,
+            91,
+            120,
+            162,
+            214,
+            235,
+            266,
+            296
+          ]
+        },
+        {
+          "file": "tests/test_small_live_config.py",
+          "lines": [
+            21
+          ]
+        },
+        {
+          "file": "tests/integration/flags.py",
+          "lines": [
+            172
+          ]
+        }
+      ]
+    },
+    {
+      "activation_plan": "C1.2 spine activation (approved direction)",
+      "decision": "KEEP-UNTIL-C1.2",
+      "decision_source": "C1 design 2026-08-31",
+      "field": "policy_spine_v1",
+      "profiles": {
+        "root": null,
+        "small_live": null,
+        "soak_demo": null
+      },
+      "src_consumers": [
+        {
+          "file": "src/sigforge/application/factory_pipeline.py",
+          "lines": [
+            71
+          ]
+        },
+        {
+          "file": "src/sigforge/layer5_execution/pipeline.py",
+          "lines": [
+            89,
+            123,
+            1136,
+            1152,
+            1267,
+            1295,
+            1350
+          ]
+        }
+      ],
+      "test_consumers": [
+        {
+          "file": "tests/test_approval_expired.py",
+          "lines": [
+            25,
+            48
+          ]
+        },
+        {
+          "file": "tests/test_flag_census.py",
+          "lines": [
+            34
+          ]
+        },
+        {
+          "file": "tests/test_policy_sequence.py",
+          "lines": [
+            52,
+            62,
+            81,
+            101,
+            141,
+            156,
+            200,
+            201
+          ]
+        },
+        {
+          "file": "tests/integration/flags.py",
+          "lines": [
+            50,
+            60,
+            86,
+            110,
+            156
+          ]
+        },
+        {
+          "file": "tests/integration/test_wp_it0_scaffold.py",
+          "lines": [
+            38,
+            60,
+            82,
+            96,
+            106,
+            114,
+            115,
+            142,
+            143
+          ]
+        }
+      ]
+    },
+    {
+      "activation_plan": "no src consumers (C2 audit)",
+      "decision": "RETIRE",
+      "decision_source": "C2 Final Audit 2026-08-30",
+      "field": "portfolio_engine_v0",
+      "profiles": {
+        "root": null,
+        "small_live": null,
+        "soak_demo": null
+      },
+      "src_consumers": [],
+      "test_consumers": [
+        {
+          "file": "tests/test_flag_census.py",
+          "lines": [
+            10,
+            30,
+            31,
+            32,
+            33
+          ]
+        },
+        {
+          "file": "tests/test_portfolio_engine.py",
+          "lines": [
+            91
+          ]
+        },
+        {
+          "file": "tests/integration/flags.py",
+          "lines": [
+            51,
+            87,
+            111,
+            157
+          ]
+        },
+        {
+          "file": "tests/integration/test_wp_it0_scaffold.py",
+          "lines": [
+            41
+          ]
+        }
+      ]
+    },
+    {
+      "activation_plan": "M2/M5 target state",
+      "decision": "KEEP",
+      "decision_source": "C2 audit (M2/M5)",
+      "field": "production_event_wiring_v1",
+      "profiles": {
+        "root": null,
+        "small_live": null,
+        "soak_demo": null
+      },
+      "src_consumers": [
+        {
+          "file": "src/sigforge/application/backtest_spine.py",
+          "lines": [
+            166
+          ]
+        },
+        {
+          "file": "src/sigforge/application/confirm_outcome.py",
+          "lines": [
+            26
+          ]
+        },
+        {
+          "file": "src/sigforge/application/execution_handler.py",
+          "lines": [
+            19,
+            26
+          ]
+        },
+        {
+          "file": "src/sigforge/application/factory.py",
+          "lines": [
+            396,
+            567,
+            727,
+            883,
+            1228
+          ]
+        },
+        {
+          "file": "src/sigforge/application/trade_service.py",
+          "lines": [
+            565
+          ]
+        },
+        {
+          "file": "src/sigforge/cli/trade.py",
+          "lines": [
+            159
+          ]
+        }
+      ],
+      "test_consumers": [
+        {
+          "file": "tests/test_alpha_authority_binding.py",
+          "lines": [
+            213
+          ]
+        },
+        {
+          "file": "tests/test_approval_expired.py",
+          "lines": [
+            246
+          ]
+        },
+        {
+          "file": "tests/test_fusion_intent_integration.py",
+          "lines": [
+            106
+          ]
+        },
+        {
+          "file": "tests/test_outcome_lifecycle.py",
+          "lines": [
+            293
+          ]
+        },
+        {
+          "file": "tests/test_pew0_intent_wiring.py",
+          "lines": [
+            104,
+            105
+          ]
+        },
+        {
+          "file": "tests/test_pew1_outcome_wiring.py",
+          "lines": [
+            124,
+            172,
+            234,
+            235,
+            258,
+            262
+          ]
+        },
+        {
+          "file": "tests/test_provenance_e2e.py",
+          "lines": [
+            223
+          ]
+        },
+        {
+          "file": "tests/integration/flags.py",
+          "lines": [
+            8,
+            14,
+            123
+          ]
+        },
+        {
+          "file": "tests/integration/g01b_harness.py",
+          "lines": [
+            50
+          ]
+        },
+        {
+          "file": "tests/integration/test_backtest_full_spine_smoke.py",
+          "lines": [
+            132
+          ]
+        },
+        {
+          "file": "tests/integration/test_pew_exit_smoke.py",
+          "lines": [
+            55,
+            157,
+            158,
+            159,
+            170
+          ]
+        },
+        {
+          "file": "tests/integration/test_wp_it0_scaffold.py",
+          "lines": [
+            44,
+            64
+          ]
+        }
+      ]
+    },
+    {
+      "activation_plan": "hardened/enabled state (24 flags)",
+      "decision": "DO_NOT_TOUCH",
+      "decision_source": "C2 Final Audit",
+      "field": "protector_stops_v0",
+      "profiles": {
+        "root": null,
+        "small_live": true,
+        "soak_demo": true
+      },
+      "src_consumers": [
+        {
+          "file": "src/sigforge/application/live_preflight.py",
+          "lines": [
+            44
+          ]
+        },
+        {
+          "file": "src/sigforge/layer5_execution/pipeline.py",
+          "lines": [
+            110,
+            137,
+            262,
+            275
+          ]
+        },
+        {
+          "file": "src/sigforge/layer5_execution/protector.py",
+          "lines": [
+            44,
+            57,
+            112,
+            280,
+            299
+          ]
+        },
+        {
+          "file": "src/sigforge/pilot/enablement.py",
+          "lines": [
+            179,
+            185,
+            211,
+            216
+          ]
+        }
+      ],
+      "test_consumers": [
+        {
+          "file": "tests/test_config_soak_demo.py",
+          "lines": [
+            54
+          ]
+        },
+        {
+          "file": "tests/test_live_preflight.py",
+          "lines": [
+            63,
+            143,
+            146,
+            185
+          ]
+        },
+        {
+          "file": "tests/test_protector_stops.py",
+          "lines": [
+            61,
+            168
+          ]
+        },
+        {
+          "file": "tests/test_protector_stops_integration.py",
+          "lines": [
+            38
+          ]
+        },
+        {
+          "file": "tests/test_protector_stops_pipeline.py",
+          "lines": [
+            13,
+            22,
+            29,
+            31,
+            32,
+            39,
+            41,
+            42,
+            50,
+            58
+          ]
+        },
+        {
+          "file": "tests/test_settings.py",
+          "lines": [
+            12
+          ]
+        },
+        {
+          "file": "tests/test_small_live_config.py",
+          "lines": [
+            19
+          ]
+        }
+      ]
+    },
+    {
+      "activation_plan": "hardened/enabled state (24 flags)",
+      "decision": "DO_NOT_TOUCH",
+      "decision_source": "C2 Final Audit",
+      "field": "recovery_v0",
+      "profiles": {
+        "root": null,
+        "small_live": true,
+        "soak_demo": true
+      },
+      "src_consumers": [
+        {
+          "file": "src/sigforge/application/factory_pipeline.py",
+          "lines": [
+            33,
+            90
+          ]
+        },
+        {
+          "file": "src/sigforge/application/live_preflight.py",
+          "lines": [
+            36
+          ]
+        },
+        {
+          "file": "src/sigforge/application/trading_runtime.py",
+          "lines": [
+            401,
+            411,
+            468,
+            537,
+            540,
+            681
+          ]
+        },
+        {
+          "file": "src/sigforge/cli/admin_native_recovery.py",
+          "lines": [
+            85,
+            108
+          ]
+        },
+        {
+          "file": "src/sigforge/core/config/errors.py",
+          "lines": [
+            12,
+            17,
+            24
+          ]
+        },
+        {
+          "file": "src/sigforge/layer5_execution/pipeline.py",
+          "lines": [
+            109,
+            160,
+            202,
+            205,
+            211,
+            235
+          ]
+        },
+        {
+          "file": "src/sigforge/layer5_execution/recovery/fill_recovery.py",
+          "lines": [
+            25,
+            29,
+            32,
+            49
+          ]
+        },
+        {
+          "file": "src/sigforge/layer5_execution/recovery/position_sync.py",
+          "lines": [
+            44,
+            48,
+            52,
+            79,
+            84,
+            96
+          ]
+        },
+        {
+          "file": "src/sigforge/layer5_execution/risk/guard.py",
+          "lines": [
+            44,
+            56,
+            184,
+            220
+          ]
+        },
+        {
+          "file": "src/sigforge/pilot/enablement.py",
+          "lines": [
+            241
+          ]
+        }
+      ],
+      "test_consumers": [
+        {
+          "file": "tests/test_admin_fill_correction.py",
+          "lines": [
+            68,
+            69,
+            76
+          ]
+        },
+        {
+          "file": "tests/test_algo_protection.py",
+          "lines": [
+            262
+          ]
+        },
+        {
+          "file": "tests/test_alpha_awaiting_fill_recovery.py",
+          "lines": [
+            45
+          ]
+        },
+        {
+          "file": "tests/test_alpha_validation_pairing.py",
+          "lines": [
+            119,
+            151
+          ]
+        },
+        {
+          "file": "tests/test_binance_fetch_position_size.py",
+          "lines": [
+            162,
+            179
+          ]
+        },
+        {
+          "file": "tests/test_config_soak_demo.py",
+          "lines": [
+            50
+          ]
+        },
+        {
+          "file": "tests/test_execution_ledger_visibility.py",
+          "lines": [
+            85,
+            86
+          ]
+        },
+        {
+          "file": "tests/test_execution_truth_risk_guard.py",
+          "lines": [
+            95,
+            100,
+            136,
+            141
+          ]
+        },
+        {
+          "file": "tests/test_execution_truth_startup.py",
+          "lines": [
+            48,
+            49,
+            77,
+            78,
+            96,
+            97
+          ]
+        },
+        {
+          "file": "tests/test_fill_correction.py",
+          "lines": [
+            74,
+            75
+          ]
+        },
+        {
+          "file": "tests/test_fill_recovery.py",
+          "lines": [
+            1,
+            45,
+            65,
+            82,
+            104,
+            134
+          ]
+        },
+        {
+          "file": "tests/test_live_preflight.py",
+          "lines": [
+            58
+          ]
+        },
+        {
+          "file": "tests/test_native_recovery_demo.py",
+          "lines": [
+            62
+          ]
+        },
+        {
+          "file": "tests/test_native_recovery_wiring.py",
+          "lines": [
+            87,
+            93,
+            98,
+            115,
+            123,
+            124,
+            133,
+            134,
+            146,
+            176
+          ]
+        },
+        {
+          "file": "tests/test_phase1c_truth_failure_injection.py",
+          "lines": [
+            49,
+            50,
+            171,
+            172,
+            216,
+            235,
+            236,
+            250,
+            251
+          ]
+        },
+        {
+          "file": "tests/test_phase2b5_safety_integration.py",
+          "lines": [
+            134
+          ]
+        },
+        {
+          "file": "tests/test_pilot_adversarial.py",
+          "lines": [
+            106
+          ]
+        },
+        {
+          "file": "tests/test_pilot_cli.py",
+          "lines": [
+            648
+          ]
+        },
+        {
+          "file": "tests/test_pilot_enablement.py",
+          "lines": [
+            84
+          ]
+        },
+        {
+          "file": "tests/test_pilot_harness.py",
+          "lines": [
+            73
+          ]
+        },
+        {
+          "file": "tests/test_pilot_recovery_exit.py",
+          "lines": [
+            59
+          ]
+        },
+        {
+          "file": "tests/test_position_sync_blocks_open.py",
+          "lines": [
+            99,
+            114,
+            140,
+            154,
+            167,
+            175,
+            191,
+            194
+          ]
+        },
+        {
+          "file": "tests/test_protection_repair.py",
+          "lines": [
+            137
+          ]
+        },
+        {
+          "file": "tests/test_small_live_config.py",
+          "lines": [
+            25
+          ]
+        },
+        {
+          "file": "tests/test_trading_safety_gate.py",
+          "lines": [
+            234,
+            244
+          ]
+        },
+        {
+          "file": "tests/test_truth_recovery_resilience.py",
+          "lines": [
+            116,
+            117,
+            125
+          ]
+        },
+        {
+          "file": "tests/test_wp08b_runtime_recovery.py",
+          "lines": [
+            174,
+            208
+          ]
+        },
+        {
+          "file": "tests/integration/flags.py",
+          "lines": [
+            176
+          ]
+        }
+      ]
+    },
+    {
+      "activation_plan": "hardened/enabled state (24 flags)",
+      "decision": "DO_NOT_TOUCH",
+      "decision_source": "C2 Final Audit",
+      "field": "research_trust_v0",
+      "profiles": {
+        "root": true,
+        "small_live": null,
+        "soak_demo": null
+      },
+      "src_consumers": [
+        {
+          "file": "src/sigforge/application/phase6_gate.py",
+          "lines": [
+            234,
+            235,
+            236,
+            237
+          ]
+        },
+        {
+          "file": "src/sigforge/workflow/nodes/alpha_gate.py",
+          "lines": [
+            10
+          ]
+        }
+      ],
+      "test_consumers": [
+        {
+          "file": "tests/test_research_trust_gate.py",
+          "lines": [
+            19,
+            23,
+            28,
+            34,
+            40
+          ]
+        }
+      ]
+    },
+    {
+      "activation_plan": "hardened/enabled state (24 flags)",
+      "decision": "DO_NOT_TOUCH",
+      "decision_source": "C2 Final Audit",
+      "field": "risk_guard_v0",
+      "profiles": {
+        "root": null,
+        "small_live": true,
+        "soak_demo": true
+      },
+      "src_consumers": [
+        {
+          "file": "src/sigforge/application/factory_pipeline.py",
+          "lines": [
+            34,
+            78
+          ]
+        },
+        {
+          "file": "src/sigforge/application/live_preflight.py",
+          "lines": [
+            30
+          ]
+        },
+        {
+          "file": "src/sigforge/core/config/errors.py",
+          "lines": [
+            13,
+            21,
+            24,
+            26
+          ]
+        },
+        {
+          "file": "src/sigforge/layer5_execution/pipeline.py",
+          "lines": [
+            96,
+            134,
+            1092,
+            1255
+          ]
+        }
+      ],
+      "test_consumers": [
+        {
+          "file": "tests/test_algo_protection.py",
+          "lines": [
+            256
+          ]
+        },
+        {
+          "file": "tests/test_execution_quote_live_bind.py",
+          "lines": [
+            101
+          ]
+        },
+        {
+          "file": "tests/test_flag_census.py",
+          "lines": [
+            18,
+            34
+          ]
+        },
+        {
+          "file": "tests/test_native_recovery_wiring.py",
+          "lines": [
+            218
+          ]
+        },
+        {
+          "file": "tests/test_pilot_adversarial.py",
+          "lines": [
+            100
+          ]
+        },
+        {
+          "file": "tests/test_pilot_cli.py",
+          "lines": [
+            642
+          ]
+        },
+        {
+          "file": "tests/test_pilot_enablement.py",
+          "lines": [
+            78
+          ]
+        },
+        {
+          "file": "tests/test_pilot_harness.py",
+          "lines": [
+            67
+          ]
+        },
+        {
+          "file": "tests/test_pilot_recovery_exit.py",
+          "lines": [
+            53
+          ]
+        },
+        {
+          "file": "tests/test_protection_repair.py",
+          "lines": [
+            131
+          ]
+        },
+        {
+          "file": "tests/test_risk_guard_kill_switch.py",
+          "lines": [
+            103,
+            260,
+            269
+          ]
+        },
+        {
+          "file": "tests/test_small_live_config.py",
+          "lines": [
+            16
+          ]
+        },
+        {
+          "file": "tests/integration/flags.py",
+          "lines": [
+            170
+          ]
+        },
+        {
+          "file": "tests/integration/test_backtest_full_spine_smoke.py",
+          "lines": [
+            120,
+            129
+          ]
+        }
+      ]
+    },
+    {
+      "activation_plan": "hardened/enabled state (24 flags)",
+      "decision": "DO_NOT_TOUCH",
+      "decision_source": "C2 Final Audit",
+      "field": "risk_halting_v0",
+      "profiles": {
+        "root": null,
+        "small_live": true,
+        "soak_demo": true
+      },
+      "src_consumers": [
+        {
+          "file": "src/sigforge/application/live_preflight.py",
+          "lines": [
+            43
+          ]
+        },
+        {
+          "file": "src/sigforge/application/trading_runtime.py",
+          "lines": [
+            36
+          ]
+        }
+      ],
+      "test_consumers": [
+        {
+          "file": "tests/test_config_soak_demo.py",
+          "lines": [
+            53
+          ]
+        },
+        {
+          "file": "tests/test_live_preflight.py",
+          "lines": [
+            62,
+            136,
+            139,
+            184
+          ]
+        },
+        {
+          "file": "tests/test_live_startup_truth_risk.py",
+          "lines": [
+            66
+          ]
+        },
+        {
+          "file": "tests/test_risk_halting_runtime.py",
+          "lines": [
+            39,
+            140
+          ]
+        },
+        {
+          "file": "tests/test_settings.py",
+          "lines": [
+            10
+          ]
+        },
+        {
+          "file": "tests/test_small_live_config.py",
+          "lines": [
+            18
+          ]
+        }
+      ]
+    },
+    {
+      "activation_plan": "hardened/enabled state (24 flags)",
+      "decision": "DO_NOT_TOUCH",
+      "decision_source": "C2 Final Audit",
+      "field": "risk_rules_v0",
+      "profiles": {
+        "root": null,
+        "small_live": true,
+        "soak_demo": true
+      },
+      "src_consumers": [
+        {
+          "file": "src/sigforge/application/factory_pipeline.py",
+          "lines": [
+            79
+          ]
+        },
+        {
+          "file": "src/sigforge/application/live_preflight.py",
+          "lines": [
+            42
+          ]
+        },
+        {
+          "file": "src/sigforge/layer5_execution/pipeline.py",
+          "lines": [
+            111,
+            139,
+            140,
+            232
+          ]
+        },
+        {
+          "file": "src/sigforge/layer5_execution/risk/guard.py",
+          "lines": [
+            49,
+            61,
+            259,
+            263
+          ]
+        }
+      ],
+      "test_consumers": [
+        {
+          "file": "tests/test_config_soak_demo.py",
+          "lines": [
+            52
+          ]
+        },
+        {
+          "file": "tests/test_live_preflight.py",
+          "lines": [
+            61,
+            129,
+            132,
+            183
+          ]
+        },
+        {
+          "file": "tests/test_risk_guard_integration.py",
+          "lines": [
+            50,
+            51,
+            57,
+            68,
+            88,
+            107,
+            126,
+            145,
+            165,
+            180
+          ]
+        },
+        {
+          "file": "tests/test_risk_halting_runtime.py",
+          "lines": [
+            40,
+            332
+          ]
+        },
+        {
+          "file": "tests/test_risk_service_enact_integration.py",
+          "lines": [
+            141
+          ]
+        },
+        {
+          "file": "tests/test_settings.py",
+          "lines": [
+            11
+          ]
+        },
+        {
+          "file": "tests/test_small_live_config.py",
+          "lines": [
+            17
+          ]
+        }
+      ]
+    },
+    {
+      "activation_plan": "C1.2 G5 re-evaluation",
+      "decision": "KEEP-UNTIL-C1.2",
+      "decision_source": "C1 design 2026-08-31",
+      "field": "risk_split_v0",
+      "profiles": {
+        "root": null,
+        "small_live": null,
+        "soak_demo": null
+      },
+      "src_consumers": [
+        {
+          "file": "src/sigforge/application/factory_pipeline.py",
+          "lines": [
+            72
+          ]
+        },
+        {
+          "file": "src/sigforge/layer5_execution/pipeline.py",
+          "lines": [
+            90,
+            124,
+            192
+          ]
+        }
+      ],
+      "test_consumers": [
+        {
+          "file": "tests/test_risk_explainability.py",
+          "lines": [
+            1,
+            58
+          ]
+        },
+        {
+          "file": "tests/integration/flags.py",
+          "lines": [
+            52,
+            61,
+            88,
+            112
+          ]
+        }
+      ]
+    },
+    {
+      "activation_plan": "backtest spine experimental; re-evaluate at C1.3",
+      "decision": "KEEP",
+      "decision_source": "C1 design 2026-08-31",
+      "field": "strategy_port_v0",
+      "profiles": {
+        "root": null,
+        "small_live": false,
+        "soak_demo": false
+      },
+      "src_consumers": [
+        {
+          "file": "src/sigforge/application/backtest_spine.py",
+          "lines": [
+            8,
+            64,
+            114
+          ]
+        },
+        {
+          "file": "src/sigforge/contracts/strategy_port.py",
+          "lines": [
+            7
+          ]
+        }
+      ],
+      "test_consumers": [
+        {
+          "file": "tests/integration/flags.py",
+          "lines": [
+            177
+          ]
+        },
+        {
+          "file": "tests/integration/test_backtest_full_spine_smoke.py",
+          "lines": [
+            99,
+            128,
+            152,
+            170,
+            177
+          ]
+        }
+      ]
+    },
+    {
+      "activation_plan": "hardened/enabled state (24 flags)",
+      "decision": "DO_NOT_TOUCH",
+      "decision_source": "C2 Final Audit",
+      "field": "submission_ledger_v0",
+      "profiles": {
+        "root": null,
+        "small_live": true,
+        "soak_demo": true
+      },
+      "src_consumers": [
+        {
+          "file": "src/sigforge/application/factory_pipeline.py",
+          "lines": [
+            91
+          ]
+        },
+        {
+          "file": "src/sigforge/application/live_preflight.py",
+          "lines": [
+            37
+          ]
+        },
+        {
+          "file": "src/sigforge/application/trading_runtime.py",
+          "lines": [
+            392
+          ]
+        },
+        {
+          "file": "src/sigforge/layer5_execution/pipeline.py",
+          "lines": [
+            114,
+            161,
+            164
+          ]
+        },
+        {
+          "file": "src/sigforge/pilot/enablement.py",
+          "lines": [
+            219
+          ]
+        }
+      ],
+      "test_consumers": [
+        {
+          "file": "tests/crash_drill_helpers.py",
+          "lines": [
+            53
+          ]
+        },
+        {
+          "file": "tests/test_algo_protection.py",
+          "lines": [
+            261
+          ]
+        },
+        {
+          "file": "tests/test_ledger_reconcile_loop.py",
+          "lines": [
+            23
+          ]
+        },
+        {
+          "file": "tests/test_pilot_adversarial.py",
+          "lines": [
+            105
+          ]
+        },
+        {
+          "file": "tests/test_pilot_cli.py",
+          "lines": [
+            647
+          ]
+        },
+        {
+          "file": "tests/test_pilot_enablement.py",
+          "lines": [
+            83
+          ]
+        },
+        {
+          "file": "tests/test_pilot_harness.py",
+          "lines": [
+            72
+          ]
+        },
+        {
+          "file": "tests/test_pilot_recovery_exit.py",
+          "lines": [
+            58
+          ]
+        },
+        {
+          "file": "tests/test_protection_repair.py",
+          "lines": [
+            136
+          ]
+        },
+        {
+          "file": "tests/test_small_live_config.py",
+          "lines": [
+            26
+          ]
+        },
+        {
+          "file": "tests/test_wp01_intent_single_flight_integration.py",
+          "lines": [
+            55,
+            173
+          ]
+        },
+        {
+          "file": "tests/test_wp02_restart_safety.py",
+          "lines": [
+            46
+          ]
+        },
+        {
+          "file": "tests/test_wp03_pipeline_confirm.py",
+          "lines": [
+            44
+          ]
+        }
+      ]
+    },
+    {
+      "activation_plan": "C1.2 G5 re-evaluation",
+      "decision": "KEEP-UNTIL-C1.2",
+      "decision_source": "C1 design 2026-08-31",
+      "field": "trading_state_v0",
+      "profiles": {
+        "root": null,
+        "small_live": null,
+        "soak_demo": null
+      },
+      "src_consumers": [
+        {
+          "file": "src/sigforge/application/factory_pipeline.py",
+          "lines": [
+            73
+          ]
+        },
+        {
+          "file": "src/sigforge/layer5_execution/pipeline.py",
+          "lines": [
+            91,
+            125,
+            187,
+            311
+          ]
+        }
+      ],
+      "test_consumers": [
+        {
+          "file": "tests/test_trading_state.py",
+          "lines": [
+            1,
+            64
+          ]
+        },
+        {
+          "file": "tests/integration/flags.py",
+          "lines": [
+            53,
+            62,
+            89,
+            113
+          ]
+        }
+      ]
+    },
+    {
+      "activation_plan": "P0-C activation plan",
+      "decision": "KEEP",
+      "decision_source": "C2 audit (P0-C/D)",
+      "field": "universe_to_candidate_v0",
+      "profiles": {
+        "root": null,
+        "small_live": null,
+        "soak_demo": null
+      },
+      "src_consumers": [
+        {
+          "file": "src/sigforge/application/opportunity_service.py",
+          "lines": [
+            28
+          ]
+        },
+        {
+          "file": "src/sigforge/application/p0_demo_e2e.py",
+          "lines": [
+            27,
+            39
+          ]
+        }
+      ],
+      "test_consumers": [
+        {
+          "file": "tests/test_authority_adversarial_audit.py",
+          "lines": [
+            24
+          ]
+        },
+        {
+          "file": "tests/test_p0_demo_e2e.py",
+          "lines": [
+            61
+          ]
+        },
+        {
+          "file": "tests/test_universe_candidate_wiring.py",
+          "lines": [
+            34,
+            42
+          ]
+        }
+      ]
+    },
+    {
+      "activation_plan": "hardened/enabled state (24 flags)",
+      "decision": "DO_NOT_TOUCH",
+      "decision_source": "C2 Final Audit",
+      "field": "walk_forward_spine_v0",
+      "profiles": {
+        "root": true,
+        "small_live": null,
+        "soak_demo": null
+      },
+      "src_consumers": [
+        {
+          "file": "src/sigforge/application/phase6_gate.py",
+          "lines": [
+            240,
+            241,
+            242,
+            243
+          ]
+        },
+        {
+          "file": "src/sigforge/application/walk_forward_spine.py",
+          "lines": [
+            9,
+            11
+          ]
+        }
+      ],
+      "test_consumers": [
+        {
+          "file": "tests/test_walk_forward_spine.py",
+          "lines": [
+            6,
+            17
+          ]
+        }
+      ]
+    },
+    {
+      "activation_plan": "C1.2 G4 legacy removal",
+      "decision": "KEEP-UNTIL-C1.2",
+      "decision_source": "C1 design 2026-08-31",
+      "field": "use_order_command",
+      "profiles": {
+        "root": null,
+        "small_live": null,
+        "soak_demo": null
+      },
+      "src_consumers": [
+        {
+          "file": "src/sigforge/application/factory_pipeline.py",
+          "lines": [
+            70
+          ]
+        },
+        {
+          "file": "src/sigforge/layer5_execution/pipeline.py",
+          "lines": [
+            88,
+            121,
+            122,
+            483
+          ]
+        }
+      ],
+      "test_consumers": [
+        {
+          "file": "tests/test_approval_expired.py",
+          "lines": [
+            26,
+            49
+          ]
+        },
+        {
+          "file": "tests/test_flag_census.py",
+          "lines": [
+            34
+          ]
+        },
+        {
+          "file": "tests/test_order_command_path.py",
+          "lines": [
+            36,
+            46,
+            54,
+            73,
+            115,
+            127,
+            129
+          ]
+        },
+        {
+          "file": "tests/integration/flags.py",
+          "lines": [
+            49,
+            59,
+            85,
+            109,
+            155
+          ]
+        },
+        {
+          "file": "tests/integration/test_wp_it0_scaffold.py",
+          "lines": [
+            39,
+            61,
+            83,
+            97,
+            107,
+            116
+          ]
+        }
+      ]
+    }
+  ],
+  "generated_at": "2026-08-31"
+}
