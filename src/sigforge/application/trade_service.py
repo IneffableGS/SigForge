@@ -22,8 +22,8 @@ from sigforge.application.strategy_engine.contract import ExitPlan
 from sigforge.application.opportunity_service import run_candidate_selection
 from sigforge.application.outcome import build_outcome, ensure_outcome_published
 from sigforge.application.schema import AnalyzeResult, TradeResult
-from sigforge.contracts.adapters.forecast_to_prediction import to_prediction
-from sigforge.contracts.adapters.trade_outcome_to_outcome import to_outcome
+from sigforge.application.adapters.forecast_to_prediction import to_prediction
+from sigforge.application.adapters.trade_outcome_to_outcome import to_outcome
 from sigforge.contracts.execution import OrderResult
 from sigforge.contracts.intent import TradeIntent
 from sigforge.layer2_forecast.schema import Forecast

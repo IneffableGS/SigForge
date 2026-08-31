@@ -11,7 +11,7 @@ from __future__ import annotations
 import pytest
 
 from sigforge.application.outcome import build_outcome
-from sigforge.contracts.adapters.trade_outcome_to_outcome import to_outcome
+from sigforge.application.adapters.trade_outcome_to_outcome import to_outcome
 from sigforge.contracts.order_command import OrderCommand
 from sigforge.core.events.catalog import EventType
 from sigforge.core.events.envelope import EventEnvelope

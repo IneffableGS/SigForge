@@ -12,11 +12,10 @@ L4 DecisionOrchestrator -> TradeIntent -> pipeline.propose.
 
 from __future__ import annotations
 
-from typing import Protocol, runtime_checkable
+from typing import Any, Protocol, runtime_checkable
 
 from sigforge.contracts.intent import TradeIntent
 from sigforge.contracts.trading_context import TradingContext
-from sigforge.layer1_data.models import MarketSnapshot
 
 
 @runtime_checkable
@@ -25,7 +24,7 @@ class StrategyPort(Protocol):
 
     def propose(
         self,
-        snapshot: MarketSnapshot,
+        snapshot: Any,  # market snapshot (layer1) passed through; contracts stays layer-free
         context: TradingContext,
     ) -> TradeIntent | None:
         """Return a TradeIntent candidate, or None to skip."""

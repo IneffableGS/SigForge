@@ -145,7 +145,7 @@ def _make_forecast():
 
 
 def test_to_prediction_accepts_distribution():
-    from sigforge.contracts.adapters.forecast_to_prediction import to_prediction
+    from sigforge.application.adapters.forecast_to_prediction import to_prediction
 
     forecast = _make_forecast()
     dist = {"trending": 0.6, "ranging": 0.3, "high_volatility": 0.1}
@@ -154,7 +154,7 @@ def test_to_prediction_accepts_distribution():
 
 
 def test_to_prediction_legacy_one_hot_unchanged():
-    from sigforge.contracts.adapters.forecast_to_prediction import to_prediction
+    from sigforge.application.adapters.forecast_to_prediction import to_prediction
 
     forecast = _make_forecast()
     pred = to_prediction(forecast, regime="trending")

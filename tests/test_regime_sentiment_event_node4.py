@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from decimal import Decimal
 
-from sigforge.contracts.adapters.forecast_to_prediction import to_prediction
+from sigforge.application.adapters.forecast_to_prediction import to_prediction
 from sigforge.layer2_forecast.schema import Forecast
 from sigforge.layer7_evolution.alpha.draft import (
     DraftHypothesis,

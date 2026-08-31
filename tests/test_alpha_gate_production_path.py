@@ -102,7 +102,7 @@ def test_run_alpha_gate_no_gate_still_allows() -> None:
 
 
 def test_expected_drawdown_from_forecast_helper() -> None:
-    from sigforge.contracts.adapters.forecast_to_prediction import (
+    from sigforge.application.adapters.forecast_to_prediction import (
         expected_drawdown_from_forecast,
     )
 

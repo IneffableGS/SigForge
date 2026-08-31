@@ -43,7 +43,7 @@ def test_orderbook_factor_ids_registered_for_profile() -> None:
 def test_prediction_uncertainty_flows_into_extensions() -> None:
     from decimal import Decimal
 
-    from sigforge.contracts.adapters.forecast_to_prediction import to_prediction
+    from sigforge.application.adapters.forecast_to_prediction import to_prediction
     from sigforge.layer2_forecast.schema import Forecast
 
     fc = Forecast(

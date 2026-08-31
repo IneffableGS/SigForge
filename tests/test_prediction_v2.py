@@ -3,7 +3,7 @@ from __future__ import annotations
 from datetime import datetime, timezone
 from decimal import Decimal
 
-from sigforge.contracts.adapters.forecast_to_prediction import to_prediction
+from sigforge.application.adapters.forecast_to_prediction import to_prediction
 from sigforge.contracts.prediction import Prediction, PredictionDirection
 from sigforge.layer2_forecast.schema import Forecast
 

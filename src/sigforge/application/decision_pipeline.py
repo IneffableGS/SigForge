@@ -628,7 +628,7 @@ def run_alpha_gate(
         # S1-B: forward prediction v2 fields into AlphaGate.allow so the R/R
         # gate can evaluate them. rr_gate_enabled stays False in all shipped
         # configs; this is pure wiring, no live gating behavior change.
-        from sigforge.contracts.adapters.forecast_to_prediction import (
+        from sigforge.application.adapters.forecast_to_prediction import (
             expected_drawdown_from_forecast,
         )
 

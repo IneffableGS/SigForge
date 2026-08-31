@@ -3,7 +3,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from sigforge.contracts.adapters.trade_outcome_to_outcome import to_outcome
+from sigforge.application.adapters.trade_outcome_to_outcome import to_outcome
 from sigforge.core.events.base import Event
 from sigforge.core.events.catalog import EventType
 from sigforge.layer7_evolution.evaluation_record import EvaluationRecord

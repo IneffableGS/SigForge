@@ -69,7 +69,7 @@ def test_write_manifests_for_results(tmp_path) -> None:
 
 
 def test_prediction_model_outputs_carry_model_id() -> None:
-    from sigforge.contracts.adapters.forecast_to_prediction import to_prediction
+    from sigforge.application.adapters.forecast_to_prediction import to_prediction
 
     fc = Forecast(
         symbol="BTC/USDT",

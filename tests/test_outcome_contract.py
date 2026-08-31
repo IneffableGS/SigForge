@@ -4,7 +4,7 @@ from decimal import Decimal
 
 from sigforge.application.outcome import build_outcome
 from sigforge.application.trade_service import _record_order_decisions
-from sigforge.contracts.adapters.trade_outcome_to_outcome import to_outcome
+from sigforge.application.adapters.trade_outcome_to_outcome import to_outcome
 from sigforge.contracts.execution import OrderResult
 from sigforge.contracts.intent import EntrySpec, ExitSpec, IntentType, TradeIntent
 from sigforge.contracts.outcome import Outcome
