@@ -58,24 +58,4 @@ inputs:
 architecture_baseline:
   generated_at: "2026-08-30T13:20:00Z"
   approved_at: "2026-08-30T13:26:24Z"
-  edges:
-    - src: contracts
-      dst: layer1_data
-      reason: "Existing contracts reverse-dependency debt (known since 2026-08-12 architecture audit); contracts spine must become external-dependency-free. Tracked debt, not an exemption."
-      owner: "SigForge-Governance"
-      approved_id: "APP-ARCH-2026-08-30-02"
-    - src: contracts
-      dst: layer2_forecast
-      reason: "Existing contracts reverse-dependency debt (known since 2026-08-12 architecture audit); contracts spine must become external-dependency-free. Tracked debt, not an exemption."
-      owner: "SigForge-Governance"
-      approved_id: "APP-ARCH-2026-08-30-03"
-    - src: contracts
-      dst: layer3_research
-      reason: "Existing contracts reverse-dependency debt (known since 2026-08-12 architecture audit); contracts spine must become external-dependency-free. Tracked debt, not an exemption."
-      owner: "SigForge-Governance"
-      approved_id: "APP-ARCH-2026-08-30-04"
-    - src: contracts
-      dst: layer7_evolution
-      reason: "Existing contracts reverse-dependency debt (known since 2026-08-12 architecture audit); contracts spine must become external-dependency-free. Tracked debt, not an exemption."
-      owner: "SigForge-Governance"
-      approved_id: "APP-ARCH-2026-08-30-05"
+  edges: []
