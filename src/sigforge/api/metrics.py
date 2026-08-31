@@ -80,6 +80,8 @@ def render_metrics_prometheus(sf: Any) -> bytes:
     uptime = _safe(lambda: heartbeat.uptime_sec, default=None)
     g_uptime.set(float(uptime) if uptime is not None else -1.0)
 
+    _attach_ledger_metrics(sf, registry)
+
     info = Info(
         "sigforge_runtime",
         "SigForge runtime identity (labels only, no secrets)",
@@ -107,6 +109,48 @@ def render_metrics_prometheus(sf: Any) -> bytes:
     )
 
     return generate_latest(registry)
+
+
+def _attach_ledger_metrics(sf: Any, registry: CollectorRegistry) -> None:
+    """C3: read-only EvaluationLedger projections (counts / latest IC-IR-decay / gap quality)."""
+    from sigforge.observability.ledger_metrics import (
+        execution_quality_stats,
+        latest_validation_stats,
+        ledger_kind_counts,
+    )
+
+    ledger = _safe(lambda: getattr(sf, "evaluation_ledger", None))
+    if ledger is None:
+        return
+    counts = _safe(lambda: ledger_kind_counts(ledger, ("paper_alpha", "live_alpha", "alpha_validation")))
+    if counts is None:
+        return
+    for name, value in counts.items():
+        g = Gauge(f"sigforge_{name}_count", f"C3 ledger count for {name}", registry=registry)
+        g.set(float(value))
+    validation = _safe(lambda: latest_validation_stats(ledger))
+    if validation is not None:
+        for name, key in (
+            ("sigforge_alpha_validation_ic_latest", "ic"),
+            ("sigforge_alpha_validation_ir_latest", "ic_ir"),
+            ("sigforge_alpha_validation_decay_days_latest", "decay_halflife_days"),
+        ):
+            value = validation.get(key)
+            if value is not None:
+                g = Gauge(name, f"C3 latest {key}", registry=registry)
+                g.set(float(value))
+    quality = _safe(lambda: execution_quality_stats(ledger))
+    if quality is not None:
+        g = Gauge("sigforge_execution_gap_count", "C3 execution-gap record count", registry=registry)
+        g.set(float(quality.get("count") or 0))
+        for name, key in (
+            ("sigforge_execution_gap_mean_bps", "mean_gap_bps"),
+            ("sigforge_execution_gap_p95_bps", "p95_gap_bps"),
+        ):
+            value = quality.get(key)
+            if value is not None:
+                g = Gauge(name, f"C3 execution gap {key}", registry=registry)
+                g.set(float(value))
 
 
 def _build_heartbeat_payload(sf: Any) -> Any:
