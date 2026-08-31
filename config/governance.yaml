@@ -54,8 +54,3 @@ architecture_baseline:
       reason: "Existing contracts reverse-dependency debt (known since 2026-08-12 architecture audit); contracts spine must become external-dependency-free. Tracked debt, not an exemption."
       owner: "SigForge-Governance"
       approved_id: "APP-ARCH-2026-08-30-05"
-    - src: layer2_factor
-      dst: layer5_execution
-      reason: "C1 remediation item — Cognition->Execution direct import is NOT a legitimate architecture path; must be removed or isolated during Execution Spine Consolidation (C1). Tracked debt, not an exemption."
-      owner: "SigForge-Governance"
-      approved_id: "APP-ARCH-2026-08-30-06"
