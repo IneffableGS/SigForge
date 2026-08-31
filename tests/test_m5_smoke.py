@@ -41,7 +41,7 @@ def _uptrend_bars(n: int = 60) -> list[dict]:
 
 def _settings_with_ai(**ai_kwargs) -> SigForgeSettings:
     base = SigForgeSettings(
-        execution=ExecutionSettings(risk_guard_v0=True, policy_spine_v1=True)
+        execution=ExecutionSettings(risk_guard_v0=True)
     )
     ai = AiRuntimeSettings(**ai_kwargs)
     return base.model_copy(update={"ai": ai})

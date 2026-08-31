@@ -27,9 +27,13 @@ def test_flag_census_json_is_complete() -> None:
         Path("docs/audits/2026-08-31-c1-flag-census.json").read_text(encoding="utf-8")
     )
     rows = {r["field"]: r for r in census["flags"]}
-    assert rows["portfolio_engine_v0"]["decision"] == "RETIRE"
-    assert rows["portfolio_engine_v0"]["activation_plan"]
-    assert rows["portfolio_engine_v0"]["src_consumers"] == []
-    assert rows["portfolio_engine_v0"]["test_consumers"]
-    for field in ("policy_spine_v1", "risk_guard_v0", "command_bus_v1", "use_order_command"):
+    for field in ("risk_guard_v0", "command_bus_v1", "strategy_port_v0"):
         assert field in rows
+    for retired in (
+        "portfolio_engine_v0",
+        "policy_spine_v1",
+        "use_order_command",
+        "risk_split_v0",
+        "trading_state_v0",
+    ):
+        assert retired not in rows, retired

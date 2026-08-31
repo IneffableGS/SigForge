@@ -216,7 +216,7 @@ def _provider(alpha_ref: str):
 
 def _enhance_settings() -> SigForgeSettings:
     return SigForgeSettings(
-        execution=ExecutionSettings(risk_guard_v0=True, policy_spine_v1=True),
+        execution=ExecutionSettings(risk_guard_v0=True),
         alpha=AlphaSettings(
             decision=AlphaDecisionSettings(integration_mode="enhance")
         ),

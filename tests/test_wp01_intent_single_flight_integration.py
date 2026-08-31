@@ -52,7 +52,6 @@ def _pipeline(tmp_path, *, ledger_on: bool = True) -> tuple[ExecutionPipeline, F
         data_dir=tmp_path,
         mode="paper",
         risk_guard_v0=True,
-        policy_spine_v1=True,
         trading_context=make_paper_trading_context(),
         submission_ledger_v0=ledger_on,
     )

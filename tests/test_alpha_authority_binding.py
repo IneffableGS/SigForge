@@ -206,7 +206,7 @@ def _enhance_settings() -> SigForgeSettings:
     """integration_mode=enhance + event flags so TRADE_INTENT reaches the
     decision ledger (both flags default OFF in the repo baseline)."""
     return SigForgeSettings(
-        execution=ExecutionSettings(risk_guard_v0=True, policy_spine_v1=True),
+        execution=ExecutionSettings(risk_guard_v0=True),
         alpha=AlphaSettings(
             decision=AlphaDecisionSettings(integration_mode="enhance")
         ),
@@ -219,7 +219,7 @@ def _enhance_settings() -> SigForgeSettings:
 
 def _audit_settings() -> SigForgeSettings:
     return SigForgeSettings(
-        execution=ExecutionSettings(risk_guard_v0=True, policy_spine_v1=True),
+        execution=ExecutionSettings(risk_guard_v0=True),
         alpha=AlphaSettings(
             decision=AlphaDecisionSettings(integration_mode="audit_only")
         ),

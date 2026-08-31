@@ -35,8 +35,6 @@ def test_acceptance_disclaimer_is_explicit():
 def test_profile_a_paper_spine_on_settings():
     settings = PAPER_SPINE_ON.to_settings()
     assert settings.execution.backend == "paper"
-    assert settings.execution.policy_spine_v1 is True
-    assert settings.execution.use_order_command is True
     assert settings.execution.oms_truth_strict is True
     assert settings.event.ledger_projector_v1 is True
     assert settings.event.event_envelope_v2 is True
@@ -56,8 +54,6 @@ def test_profile_a_paper_spine_on_settings():
 
 def test_profile_b_flags_off_settings():
     settings = FLAGS_OFF.to_settings()
-    assert settings.execution.policy_spine_v1 is False
-    assert settings.execution.use_order_command is False
     assert settings.execution.oms_truth_strict is False
     assert settings.event.ledger_projector_v1 is False
     assert settings.event.production_event_wiring_v1 is False
@@ -75,11 +71,10 @@ def test_profile_by_name_aliases():
     assert profile_by_name("paper_spine_on") is PAPER_SPINE_ON
 
 
-def test_profiles_differ_on_spine_flags():
+def test_profiles_differ_on_execution_flags():
     on = PAPER_SPINE_ON.execution
     off = FLAGS_OFF.execution
-    assert on.policy_spine_v1 != off.policy_spine_v1
-    assert on.use_order_command != off.use_order_command
+    assert on.oms_truth_strict != off.oms_truth_strict
 
 
 def test_make_intent_sets_correlation_id():
@@ -92,8 +87,6 @@ def test_make_intent_sets_correlation_id():
 
 def test_paper_spine_pipeline_fixture_constructs(tmp_path):
     pipe, ex, repo = make_pipeline(tmp_path, profile=PAPER_SPINE_ON)
-    assert pipe.policy_spine_v1 is True
-    assert pipe.use_order_command is True
     assert pipe.oms_truth_strict is True
     assert pipe._live_trading is False
     assert ex is not None
@@ -102,17 +95,15 @@ def test_paper_spine_pipeline_fixture_constructs(tmp_path):
 
 def test_flags_off_pipeline_fixture_constructs(tmp_path):
     pipe, _ex, _repo = make_pipeline(tmp_path, profile=FLAGS_OFF)
-    assert pipe.policy_spine_v1 is False
-    assert pipe.use_order_command is False
+    assert pipe.oms_truth_strict is False
 
 
-def test_live_no_longer_force_offs_policy_spine(tmp_path):
-    """Profile C: spine stays ON under live_trading; use_order_command still force-off (C1 U1)."""
+def test_live_profile_constructs_with_retired_flags_absent(tmp_path):
+    """Profile C: live profile constructs; retired execution flags no longer exist."""
     pipe, _ex, _repo = make_pipeline(tmp_path, profile=LIVE_FORCE_OFF_REQUEST)
     assert LIVE_FORCE_OFF_REQUEST.live_trading is True
-    assert LIVE_FORCE_OFF_REQUEST.policy_spine_v1 is True
-    assert pipe.policy_spine_v1 is True
-    assert pipe.use_order_command is False
+    assert not hasattr(pipe, "policy_spine_v1")
+    assert not hasattr(pipe, "use_order_command")
 
 
 def test_ledger_and_event_store_handles(tmp_path):
@@ -138,8 +129,8 @@ def test_conftest_fixtures_wire(
     assert spine_intent.correlation_id == correlation_id
     pipe_on, _, _ = paper_spine_pipeline
     pipe_off, _, _ = flags_off_pipeline
-    assert pipe_on.policy_spine_v1 is True
-    assert pipe_off.policy_spine_v1 is False
+    assert pipe_on.oms_truth_strict is True
+    assert pipe_off.oms_truth_strict is False
     assert decision_ledger is not None
     assert event_store is not None
     assert "NOT production live trading readiness" in acceptance_disclaimer

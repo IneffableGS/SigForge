@@ -118,7 +118,6 @@ def _build_stack(tmp_path: Path, *, strategy_port_v0: bool):
         _limits(),
         audit_dir=tmp_path / "audit",
         risk_guard_v0=True,
-        policy_spine_v1=True,
         mode="paper",
         trading_context=_context(),
         ledger_projector=projector,
@@ -128,8 +127,7 @@ def _build_stack(tmp_path: Path, *, strategy_port_v0: bool):
         execution=ExecutionSettings(
             strategy_port_v0=strategy_port_v0,
             risk_guard_v0=True,
-            policy_spine_v1=True,
-        ),
+            ),
         event=EventSettings(
             production_event_wiring_v1=True,
             event_envelope_v2=True,

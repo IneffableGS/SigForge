@@ -242,17 +242,9 @@ class ExecutionSettings(BaseModel):
     auto_close_reduce: bool = True
     freqtrade: ExecutionFreqtradeSettings = Field(default_factory=ExecutionFreqtradeSettings)
     native_fallback: NativeFallbackSettings = Field(default_factory=NativeFallbackSettings)
-    # M1 WP5: OrderCommand dual path — default OFF, never enable on live (force-disabled in
-    # ExecutionPipeline regardless of this flag when live_trading=True).
-    use_order_command: bool = False
     # M3 S1: PortfolioEngine v0 — default OFF; callers keep using compute_order_amount directly.
-    # M3 S2: full Pre→Size→Post→Approval→PolicyVerdict→OrderCommand spine — default OFF;
-    # force-disabled when live_trading=True (same pattern as use_order_command).
-    policy_spine_v1: bool = False
-    # M3 S3: Risk Exposure/Rules/Decision split — default OFF; legacy engine path preserved.
-    risk_split_v0: bool = False
-    # M3 S4: TradingState NORMAL|REDUCING|HALTED — default OFF; legacy trading_halted only.
-    trading_state_v0: bool = False
+    # M3 S2 (retired in C1-FZ-003): policy spine is now the sole execution path,
+    # unconditional. M3 S3/S4 flags retired; RiskEngine seams remain dormant.
     # M3 S5: assert adapter accept ≠ Filled — default OFF; rollback = false.
     oms_truth_strict: bool = False
     # Personal Live Trading MVP — all default OFF; enable per WP (rollback = false).

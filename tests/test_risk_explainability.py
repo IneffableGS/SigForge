@@ -1,4 +1,4 @@
-"""M3 S3 — Risk split + explainability behind risk_split_v0 / use_split."""
+"""M3 S3 — Risk split + explainability (flag retired; RiskEngine seam dormant)."""
 
 from __future__ import annotations
 
@@ -55,7 +55,7 @@ def _ctx(**overrides) -> RiskContext:
 
 
 def test_risk_split_v0_defaults_false():
-    assert ExecutionSettings().risk_split_v0 is False
+    assert not hasattr(ExecutionSettings(), "risk_split_v0")
 
 
 def test_split_reject_exposes_stable_rule_id_in_reason_codes():

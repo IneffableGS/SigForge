@@ -7,8 +7,8 @@ Profiles
 A. PAPER_SPINE_ON — Paper + spine flags ON (acceptance harness), including
    ``production_event_wiring_v1`` (pew_v1) for PEW v0 wiring validation.
 B. FLAGS_OFF — all related spine/event/replay/pew flags OFF (Legacy regression).
-C. LIVE_FORCE_OFF — document live_trading=True discipline: policy spine is NO
-   longer force-off (C1 U1, C1-FZ-001); use_order_command remains force-off (U2).
+C. LIVE_FORCE_OFF — document live_trading=True discipline; retired execution
+   flags (policy_spine_v1 / use_order_command) no longer exist (C1-FZ-003).
 
 Replay / PEW
 ------------
@@ -45,21 +45,13 @@ ACCEPTANCE_NOT_LIVE_READY = (
 
 @dataclass(frozen=True)
 class ExecutionFlagProfile:
-    """Constructor-level flags for ExecutionPipeline (M1/M3)."""
+    """Constructor-level flags for ExecutionPipeline (M1/M3; retired flags removed in C1-FZ-003)."""
 
-    use_order_command: bool = False
-    policy_spine_v1: bool = False
-    risk_split_v0: bool = False
-    trading_state_v0: bool = False
     oms_truth_strict: bool = False
     live_trading: bool = False
 
     def as_pipeline_kwargs(self) -> dict[str, Any]:
         return {
-            "use_order_command": self.use_order_command,
-            "policy_spine_v1": self.policy_spine_v1,
-            "risk_split_v0": self.risk_split_v0,
-            "trading_state_v0": self.trading_state_v0,
             "oms_truth_strict": self.oms_truth_strict,
             "live_trading": self.live_trading,
         }
@@ -82,10 +74,6 @@ class IntegrationFlagProfile:
         return SigForgeSettings(
             execution=ExecutionSettings(
                 backend="paper",
-                use_order_command=self.execution.use_order_command,
-                policy_spine_v1=self.execution.policy_spine_v1,
-                risk_split_v0=self.execution.risk_split_v0,
-                trading_state_v0=self.execution.trading_state_v0,
                 oms_truth_strict=self.execution.oms_truth_strict,
             ),
             event=self.event,
@@ -105,10 +93,6 @@ PAPER_SPINE_ON = IntegrationFlagProfile(
         f"ON; Replay ON in harness only. {ACCEPTANCE_NOT_LIVE_READY}"
     ),
     execution=ExecutionFlagProfile(
-        use_order_command=True,
-        policy_spine_v1=True,
-        risk_split_v0=False,
-        trading_state_v0=False,
         oms_truth_strict=True,
         live_trading=False,
     ),
@@ -148,11 +132,8 @@ FLAGS_OFF = IntegrationFlagProfile(
 )
 
 # --- Profile C: live force-off discipline (not Golden) ---
-# Requested spine ON + live_trading True → spine stays ON (C1 U1); use_order_command
-# is still force-off until U2.
+# Retired execution flags no longer exist; profile carries oms_truth_strict only.
 LIVE_FORCE_OFF_REQUEST = ExecutionFlagProfile(
-    use_order_command=True,
-    policy_spine_v1=True,
     oms_truth_strict=True,
     live_trading=True,
 )

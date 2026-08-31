@@ -18,7 +18,7 @@ def _execution_settings() -> SigForgeSettings:
     return base.model_copy(
         update={
             "execution": base.execution.model_copy(
-                update={"risk_guard_v0": True, "policy_spine_v1": True}
+                update={"risk_guard_v0": True}
             )
         }
     )

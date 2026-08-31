@@ -131,7 +131,7 @@ async def test_execution_backtest_runs_with_pipeline(tmp_path: Path):
         with_execution=True,
         settings=SigForgeSettings(
             memory=MemorySettings(backend="memory"),
-            execution=ExecutionSettings(risk_guard_v0=True, policy_spine_v1=True),
+            execution=ExecutionSettings(risk_guard_v0=True),
         ),
     )
     assert app.pipeline is not None

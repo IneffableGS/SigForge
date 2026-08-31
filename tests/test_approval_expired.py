@@ -22,8 +22,6 @@ def _pipeline(
     approval_expired_v0: bool = True,
     mode: str = "paper",
     approval_timeout_sec: int = 90,
-    policy_spine_v1: bool = True,
-    use_order_command: bool = True,
 ) -> tuple[ExecutionPipeline, FakeExchange, Repository]:
     from tests.conftest import (
         make_paper_trading_context,
@@ -45,8 +43,6 @@ def _pipeline(
         repo,
         make_limits(approval_timeout_sec=approval_timeout_sec),
         audit_dir=tmp_path / "audit",
-        policy_spine_v1=policy_spine_v1,
-        use_order_command=use_order_command,
         oms_truth_strict=True,
         approval_expired_v0=approval_expired_v0,
         mode=mode,

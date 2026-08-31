@@ -77,7 +77,6 @@ def _pipeline(tmp_path) -> ExecutionPipeline:
         execution_backend="native",
         mode="dry_run",
         risk_guard_v0=True,
-        policy_spine_v1=True,
         trading_context=_dry_run_context(),
     )
 

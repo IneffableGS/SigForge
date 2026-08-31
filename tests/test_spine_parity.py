@@ -38,7 +38,7 @@ def _intent() -> TradeIntent:
     )
 
 
-def _pipeline(tmp_path, *, spine: bool, live_trading: bool = False):  # noqa: ANN001, ANN202
+def _pipeline(tmp_path, *, live_trading: bool = False):  # noqa: ANN001, ANN202
     from tests.conftest import make_paper_trading_context
 
     ex = FakeExchange(balance=Decimal("300"), prices={"BTC/USDT": Decimal("100")})
@@ -50,34 +50,25 @@ def _pipeline(tmp_path, *, spine: bool, live_trading: bool = False):  # noqa: AN
         audit_dir=tmp_path / "audit",
         mode="paper",
         risk_guard_v0=True,
-        policy_spine_v1=spine,
         live_trading=live_trading,
         trading_context=make_paper_trading_context(),
     )
     return pipe, ex, repo
 
 
-def test_propose_parity_approval_and_risk_pre(tmp_path) -> None:  # noqa: ANN001
-    guard, _, _ = _pipeline(tmp_path, spine=False)
-    spine, _, _ = _pipeline(tmp_path / "spine", spine=True)
-    g = guard.propose(_intent())
-    s = spine.propose(_intent())
-    assert g.risk_passed is True and s.risk_passed is True
-    assert g.approval is not None and s.approval is not None
-    assert guard._last_risk_pre.passed is spine._last_risk_pre.passed  # noqa: SLF001
-    assert (  # noqa: SLF001
-        guard._last_risk_pre.reason_codes == spine._last_risk_pre.reason_codes
-    )
+def test_propose_creates_approval_and_risk_pre(tmp_path) -> None:  # noqa: ANN001
+    pipe, _, _ = _pipeline(tmp_path)
+    prop = pipe.propose(_intent())
+    assert prop.risk_passed is True
+    assert prop.approval is not None
+    assert pipe._last_risk_pre.passed is True  # noqa: SLF001
 
 
 def test_spine_policy_verdict_observable_fields(tmp_path) -> None:  # noqa: ANN001
-    pipe, _, _ = _pipeline(tmp_path, spine=True)
-    guard, _, _ = _pipeline(tmp_path / "guard", spine=False)
+    pipe, _, _ = _pipeline(tmp_path)
     intent = _intent()
-    spine_prop = pipe.propose(intent)
-    guard_prop = guard.propose(intent)
-    pipe.confirm_and_execute(spine_prop.approval.approval_id)
-    guard.confirm_and_execute(guard_prop.approval.approval_id)
+    prop = pipe.propose(intent)
+    pipe.confirm_and_execute(prop.approval.approval_id)
     verdict = pipe.last_policy_verdict
     assert verdict is not None
     assert verdict.intent_id == intent.intent_id
@@ -86,16 +77,10 @@ def test_spine_policy_verdict_observable_fields(tmp_path) -> None:  # noqa: ANN0
     assert verdict.risk_pre.passed is True
     assert verdict.risk_post is not None and verdict.risk_post.passed is True
     assert verdict.sizing is not None
-    # Parity: spine PolicyVerdict.sizing 必须与 guard 路径同一 guard 序列的可观察
-    # sizing 结果一致（当前 fake 上下文两者均为 method='rejected'/target=None；
-    # 绝对 sizing 语义属风险面，不在 G1 parity 范围内断言）。
-    assert guard._last_sizing is not None  # noqa: SLF001
-    assert verdict.sizing.method == guard._last_sizing.method  # noqa: SLF001
-    assert verdict.sizing.target_size_pct == guard._last_sizing.target_size_pct  # noqa: SLF001
 
 
 def test_spine_order_command_observable_fields(tmp_path, monkeypatch) -> None:  # noqa: ANN001
-    pipe, _, _ = _pipeline(tmp_path, spine=True)
+    pipe, _, _ = _pipeline(tmp_path)
     captured: list[object] = []
     original = pipe.oms.execute_command
     monkeypatch.setattr(
@@ -122,9 +107,9 @@ def test_spine_order_command_observable_fields(tmp_path, monkeypatch) -> None:  
 def test_production_combo_live_executes_via_order_command(
     tmp_path, monkeypatch
 ) -> None:  # noqa: ANN001
-    """C1 U1: production combo (risk_guard_v0 + policy_spine_v1) under live_trading
-    must reach PolicyVerdict → OrderCommand → OMS.execute_command (C1-FZ-001)."""
-    pipe, _, _ = _pipeline(tmp_path, spine=True, live_trading=True)
+    """C1: production combo (risk_guard_v0 + unconditional spine) under live_trading
+    reaches PolicyVerdict → OrderCommand → OMS.execute_command."""
+    pipe, _, _ = _pipeline(tmp_path, live_trading=True)
     captured: list[object] = []
     original = pipe.oms.execute_command
     monkeypatch.setattr(

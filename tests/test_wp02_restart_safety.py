@@ -46,7 +46,6 @@ def _trading_app(tmp_path):
                     "submission_ledger_v0": True,
                     "backend": "paper",
                     "auto_confirm_modes": ["paper"],
-                    "policy_spine_v1": True,
                 }
             )
         }

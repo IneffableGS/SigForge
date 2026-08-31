@@ -49,7 +49,6 @@ def test_soak_demo_profile_fields() -> None:
     assert settings.execution.ledger_reconcile_interval_sec >= 10
     assert settings.execution.recovery_v0 is True
     assert settings.execution.oms_lifecycle_v0 is True
-    assert settings.execution.policy_spine_v1 is True
     assert settings.execution.risk_rules_v0 is True
     assert settings.execution.risk_halting_v0 is True
     assert settings.execution.protector_stops_v0 is True

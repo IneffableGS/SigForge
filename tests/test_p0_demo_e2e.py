@@ -61,7 +61,7 @@ def _intent(*, thesis: str = "demo decision") -> TradeIntent:
 def test_demo_settings_enables_both_flags_not_alpha() -> None:
     settings = build_demo_settings(
         SigForgeSettings(
-            execution=ExecutionSettings(risk_guard_v0=True, policy_spine_v1=True)
+            execution=ExecutionSettings(risk_guard_v0=True)
         )
     )
     profile = settings.analysis.profiles["p0_demo"]
@@ -144,7 +144,7 @@ async def test_run_demo_e2e_dry_run_no_orders(tmp_path) -> None:
     data_dir = _seed_demo_env(tmp_path)
     settings = build_demo_settings(
         SigForgeSettings(
-            execution=ExecutionSettings(risk_guard_v0=True, policy_spine_v1=True)
+            execution=ExecutionSettings(risk_guard_v0=True)
         )
     )
     evidence = await run_demo_e2e(
@@ -173,7 +173,7 @@ async def test_run_demo_e2e_has_no_force_open_parameter(tmp_path) -> None:
     data_dir = _seed_demo_env(tmp_path)
     settings = build_demo_settings(
         SigForgeSettings(
-            execution=ExecutionSettings(risk_guard_v0=True, policy_spine_v1=True)
+            execution=ExecutionSettings(risk_guard_v0=True)
         )
     )
     assert "force_open" not in inspect.signature(run_demo_e2e).parameters

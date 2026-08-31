@@ -86,7 +86,7 @@ def _settings_fields() -> list[str]:
             name = node.target.id
             if name.endswith("_v0") or name.endswith("_v1"):
                 fields.append(name)
-    return sorted(set(fields)) + ["use_order_command"]  # 非 v0/v1 特例行
+    return sorted(set(fields))
 
 
 def _consumers(root: Path, field: str, exclude: Path) -> list[dict]:

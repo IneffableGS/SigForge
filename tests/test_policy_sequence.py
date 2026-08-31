@@ -49,7 +49,7 @@ def _intent(*, size_pct: str = "0.05", intent_type=IntentType.OPEN_LONG):
     )
 
 
-def _pipeline(tmp_path, *, policy_spine_v1: bool = False, live_trading: bool = False):
+def _pipeline(tmp_path, *, live_trading: bool = False):
     from tests.conftest import make_paper_trading_context
 
     ex = FakeExchange(balance=Decimal("300"), prices={"BTC/USDT": Decimal("100")})
@@ -59,7 +59,6 @@ def _pipeline(tmp_path, *, policy_spine_v1: bool = False, live_trading: bool = F
         repo,
         _limits(),
         audit_dir=tmp_path / "audit",
-        policy_spine_v1=policy_spine_v1,
         live_trading=live_trading,
         trading_context=make_paper_trading_context(),
     )
@@ -77,17 +76,8 @@ def _assert_subsequence(events: list[str], expected: list[str]) -> None:
         idx = pos + 1
 
 
-def test_no_guard_no_spine_fails_closed(tmp_path):
-    """U2-R: the legacy no-guard/no-spine path no longer exists."""
-    import pytest
-
-    pipe, ex, repo = _pipeline(tmp_path, policy_spine_v1=False)
-    with pytest.raises(RuntimeError, match="no execution path configured"):
-        pipe.propose(_intent())
-
-
 def test_paper_spine_happy_path_emits_sequence_and_executes(tmp_path, monkeypatch):
-    pipe, ex, repo = _pipeline(tmp_path, policy_spine_v1=True)
+    pipe, ex, repo = _pipeline(tmp_path)
 
     cmd_calls: list[str] = []
     original = pipe.oms.execute_command
@@ -127,7 +117,7 @@ def test_paper_spine_happy_path_emits_sequence_and_executes(tmp_path, monkeypatc
 
 
 def test_spine_pre_reject_issues_no_order_command(tmp_path):
-    pipe, ex, repo = _pipeline(tmp_path, policy_spine_v1=True)
+    pipe, ex, repo = _pipeline(tmp_path)
     # Daily loss halt → pre reject (size stays within EntrySpec bounds)
     pipe.store.daily_pnl_pct = Decimal("-0.05")
     result = pipe.propose(_intent())
@@ -142,7 +132,7 @@ def test_spine_pre_reject_issues_no_order_command(tmp_path):
 
 def test_execute_command_passes_authorized_sizing_to_post_check(tmp_path, monkeypatch):
     """OMS must re-check Hard Risk with command authorized sizing, not bare intent."""
-    pipe, ex, repo = _pipeline(tmp_path, policy_spine_v1=True)
+    pipe, ex, repo = _pipeline(tmp_path)
     captured: list[PortfolioSizingResult | None] = []
     original = pipe.risk_engine.post_check
 
@@ -185,12 +175,9 @@ def test_hard_cannot_allow_order_command_when_pre_failed():
     assert command is None
 
 
-def test_live_trading_keeps_policy_spine_and_executes_via_order_command(
-    tmp_path, monkeypatch
-):
-    """C1 U1: live_trading no longer force-offs policy spine (C1-FZ-001)."""
-    pipe, ex, repo = _pipeline(tmp_path, policy_spine_v1=True, live_trading=True)
-    assert pipe.policy_spine_v1 is True
+def test_live_trading_executes_via_order_command(tmp_path, monkeypatch):
+    """C1: live trading executes through the PolicyVerdict→OrderCommand seam."""
+    pipe, ex, repo = _pipeline(tmp_path, live_trading=True)
     cmd_calls: list[str] = []
     original = pipe.oms.execute_command
     monkeypatch.setattr(

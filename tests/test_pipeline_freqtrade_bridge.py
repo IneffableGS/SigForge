@@ -54,7 +54,6 @@ def _freqtrade_pipeline(tmp_path):
         audit_dir=tmp_path / "audit",
         execution_backend="freqtrade",
         signal_bridge=bridge,
-        policy_spine_v1=True,
     )
     return pipe, ex, repo, bridge
 
@@ -72,7 +71,6 @@ def _paper_pipeline(tmp_path):
         audit_dir=tmp_path / "audit",
         execution_backend="paper",
         signal_bridge=bridge,
-        policy_spine_v1=True,
         trading_context=make_paper_trading_context(),
     )
     return pipe, ex, repo, bridge

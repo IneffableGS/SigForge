@@ -1,4 +1,4 @@
-"""M3 S4 — TradingState behind trading_state_v0 / use_trading_state."""
+"""M3 S4 — TradingState machinery (trading_state_v0 retired in C1-FZ-003)."""
 
 from __future__ import annotations
 
@@ -60,8 +60,8 @@ def _ctx(**overrides) -> RiskContext:
     return RiskContext(**base)
 
 
-def test_trading_state_v0_defaults_false():
-    assert ExecutionSettings().trading_state_v0 is False
+def test_trading_state_v0_retired():
+    assert not hasattr(ExecutionSettings(), "trading_state_v0")
 
 
 def test_trading_state_enum_exported():

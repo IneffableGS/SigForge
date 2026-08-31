@@ -49,7 +49,7 @@ def _intent(intent_id: str = "u2r-1") -> TradeIntent:
 
 
 def _pipeline(
-    tmp_path, *, guard: bool = True, spine: bool = True, ledger: bool = False, **kw
+    tmp_path, *, guard: bool = True, ledger: bool = False, **kw
 ):  # noqa: ANN001, ANN202
     from tests.conftest import make_paper_trading_context
 
@@ -63,7 +63,6 @@ def _pipeline(
         data_dir=tmp_path,
         mode="paper",
         risk_guard_v0=guard,
-        policy_spine_v1=spine,
         submission_ledger_v0=ledger,
         trading_context=make_paper_trading_context(),
         **kw,
@@ -81,35 +80,39 @@ def test_legacy_route_methods_do_not_exist(tmp_path) -> None:  # noqa: ANN001
     assert not hasattr(pipe, "_execute_via_order_command")
 
 
-def test_no_guard_no_spine_propose_fails_closed(tmp_path) -> None:  # noqa: ANN001
-    pipe, _, _ = _pipeline(tmp_path, guard=False, spine=False)
-    with pytest.raises(RuntimeError, match="no execution path configured"):
-        pipe.propose(_intent())
+def test_retired_execution_flags_absent(tmp_path) -> None:  # noqa: ANN001
+    pipe, _, _ = _pipeline(tmp_path)
+    for attr in (
+        "policy_spine_v1",
+        "use_order_command",
+        "risk_split_v0",
+        "trading_state_v0",
+    ):
+        assert not hasattr(pipe, attr), attr
 
 
-def test_guard_without_spine_confirm_fails_closed(tmp_path) -> None:  # noqa: ANN001
-    pipe, _, _ = _pipeline(tmp_path, guard=True, spine=False)
+def test_guard_off_spine_only_executes(tmp_path, monkeypatch) -> None:  # noqa: ANN001
+    pipe, _, _ = _pipeline(tmp_path, guard=False)
+    captured: list[int] = []
+    original = pipe.oms.execute_command
+    monkeypatch.setattr(
+        pipe.oms,
+        "execute_command",
+        lambda *a, **kw: (captured.append(1), original(*a, **kw))[1],
+    )
     prop = pipe.propose(_intent())
     assert prop.approval is not None
     res = pipe.confirm_and_execute(prop.approval.approval_id)
-    assert res.success is False
-    assert "policy spine required" in res.message
+    assert res.success is True
+    assert len(captured) == 1
 
 
-def test_use_order_command_no_longer_routes(tmp_path, monkeypatch) -> None:  # noqa: ANN001
-    for name, flag in (("on", True), ("off", False)):
-        pipe, _, _ = _pipeline(tmp_path / name, spine=True, use_order_command=flag)
-        captured: list[int] = []
-        original = pipe.oms.execute_command
-        monkeypatch.setattr(
-            pipe.oms,
-            "execute_command",
-            lambda *a, **kw: (captured.append(1), original(*a, **kw))[1],
-        )
-        prop = pipe.propose(_intent(intent_id=f"u2r-{name}"))
-        res = pipe.confirm_and_execute(prop.approval.approval_id)
-        assert res.success is True
-        assert len(captured) == 1
+def test_trading_state_always_carried(tmp_path) -> None:  # noqa: ANN001
+    from sigforge.contracts.trading_state import TradingState
+
+    pipe, _, _ = _pipeline(tmp_path)
+    ctx = pipe._context(_intent())  # noqa: SLF001
+    assert ctx.trading_state is TradingState.NORMAL
 
 
 def test_native_spine_single_flight(tmp_path) -> None:  # noqa: ANN001

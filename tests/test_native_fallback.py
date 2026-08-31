@@ -125,7 +125,6 @@ def test_pipeline_routes_close_via_native_on_fallback(tmp_path, monkeypatch):
         signal_bridge=bridge,
         native_fallback=fallback,
         data_dir=tmp_path,
-        policy_spine_v1=True,
     )
     monkeypatch.setattr(
         "sigforge.layer5_execution.pipeline.requires_approval",
@@ -163,7 +162,6 @@ def test_pipeline_rejects_open_on_fallback(tmp_path, monkeypatch):
         signal_bridge=bridge,
         native_fallback=fallback,
         data_dir=tmp_path,
-        policy_spine_v1=True,
     )
     monkeypatch.setattr(
         "sigforge.layer5_execution.pipeline.requires_approval",
@@ -198,7 +196,6 @@ def test_pipeline_logs_alert_on_fallback_activation(tmp_path, monkeypatch):
         signal_bridge=bridge,
         native_fallback=fallback,
         data_dir=tmp_path,
-        policy_spine_v1=True,
     )
     monkeypatch.setattr(
         "sigforge.layer5_execution.pipeline.requires_approval",

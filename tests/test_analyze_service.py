@@ -71,8 +71,7 @@ async def test_trade_service_l1_l5_blocks_without_certified_candidate(tmp_path):
             execution=ExecutionSettings(
                 mode_runtime_v0=True,
                 risk_guard_v0=True,
-                policy_spine_v1=True,
-            ),
+                    ),
             # Isolate the L1->L5 chain from locally trained ml-direction artifacts
             # (data/models/*.joblib): on strong synthetic uptrend the pretrained
             # model can vote "down", making this assertion non-deterministic.

@@ -32,6 +32,15 @@ exceptions:
     approver: "SigForge-Governance"
     paths:
       - "src/sigforge/layer5_execution/pipeline.py"
+  - check_id: frozen_zone_integrity
+    approved_id: "C1-FZ-003"
+    reason: "C1 U3 flag finalization — retired execution flags removed from pipeline and trading profiles (approved in Continuous Execution Mode)"
+    approved_at: "2026-08-31T14:01:14Z"
+    approver: "SigForge-Governance"
+    paths:
+      - "src/sigforge/layer5_execution/pipeline.py"
+      - "config/small_live/sigforge.yaml"
+      - "config/soak_demo/sigforge.yaml"
 live_profiles:
   - "small_live"
 thresholds:

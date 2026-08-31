@@ -50,7 +50,6 @@ def build_pipeline(db: Path, data_dir: Path):
         data_dir=data_dir,
         mode="paper",
         risk_guard_v0=True,
-        policy_spine_v1=True,
         trading_context=make_paper_trading_context(),
         submission_ledger_v0=True,
     )

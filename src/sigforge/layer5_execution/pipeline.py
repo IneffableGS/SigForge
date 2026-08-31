@@ -83,10 +83,6 @@ class ExecutionPipeline:
         whitelist_enabled: bool = False,
         whitelist_path: str | Path | None = None,
         evaluation_ledger: EvaluationLedger | None = None,
-        use_order_command: bool = False,
-        policy_spine_v1: bool = False,
-        risk_split_v0: bool = False,
-        trading_state_v0: bool = False,
         oms_truth_strict: bool = False,
         oms_lifecycle_v0: bool = False,
         fill_immutable_v0: bool = False,
@@ -114,14 +110,8 @@ class ExecutionPipeline:
         self.exchange = exchange
         self.repo = repository
         self._live_trading = live_trading
-        # U2-R (C1-FZ-002): use_order_command no longer participates in execution
-        # routing. Kept as a deprecated compatibility property (factory_pipeline
-        # still passes it); removed in U3.
-        self.use_order_command = bool(use_order_command) and not live_trading
-        # C1 U1 (C1-FZ-001): policy spine is the production execution path on live.
-        self.policy_spine_v1 = bool(policy_spine_v1)
-        self.risk_split_v0 = bool(risk_split_v0)
-        self.trading_state_v0 = bool(trading_state_v0)
+        # C1-FZ-003: policy spine is the sole execution path, unconditional.
+        # trading_state_v0 retired — TradingState is always carried in context.
         # M3 S5: adapter accept ≠ Filled; strict raises on violating after-exec paths.
         self.oms_truth_strict = bool(oms_truth_strict)
         # WP-03: OMS lifecycle + immutable fills — default OFF (G01-B unchanged).
@@ -182,13 +172,14 @@ class ExecutionPipeline:
         self.whitelist_path = Path(whitelist_path) if whitelist_path else self.data_dir / "freqtrade_whitelist.json"
         self.evaluation_ledger = evaluation_ledger
         self.store = ExecutionStore(repository, approval_timeout_sec=limits.approval_timeout_sec)
-        # Kill / trading-state rules need use_trading_state when kill_switch_v0 ON.
-        use_trading_state = self.trading_state_v0 or self.kill_switch_v0
+        # TradingState machinery stays on via kill_switch_v0 (safety semantics
+        # preserved; trading_state_v0 retired in C1-FZ-003).
+        use_trading_state = self.kill_switch_v0
         self.risk_engine = RiskEngine(
             limits,
             live_capital_min=live_capital_min or Decimal("100"),
             live_capital_max=live_capital_max or Decimal("500"),
-            use_split=self.risk_split_v0,
+            use_split=False,
             use_trading_state=use_trading_state,
         )
         self.oms = OrderManagementSystem(
@@ -306,10 +297,8 @@ class ExecutionPipeline:
         equity = self.exchange.fetch_balance_usdt()
         price = self.exchange.fetch_ticker_price(intent.symbol)
         halted = self.store.circuit_breaker.trading_halted
-        trading_state = None
-        if self.trading_state_v0:
-            # halted ⇒ HALTED; else NORMAL for now (REDUCING via context override / future signal)
-            trading_state = TradingState.HALTED if halted else TradingState.NORMAL
+        # TradingState is always carried (C1-FZ-003); REDUCING via context override.
+        trading_state = TradingState.HALTED if halted else TradingState.NORMAL
         return RiskContext(
             equity_usdt=equity,
             current_price=price,
@@ -1050,11 +1039,6 @@ class ExecutionPipeline:
         protector_report = self.run_protector(trace_id=trace_id)
         context = self._context(intent)
         self._spine_correlation_id = self._resolve_spine_correlation(intent, trace_id)
-        if not (self.risk_guard_v0 or self.policy_spine_v1):
-            raise RuntimeError(
-                "no execution path configured (legacy execution path retired; "
-                "require risk_guard_v0 or policy_spine_v1)"
-            )
 
         # WP-05: RiskGuard.pre → Approval → PositionSizer → RiskGuard.post
         if self.risk_guard_v0:
@@ -1101,79 +1085,6 @@ class ExecutionPipeline:
                     reasons,
                     message="风控未通过",
                 )
-            if self.policy_spine_v1:
-                result = self._execute_via_policy_spine(
-                    intent,
-                    context,
-                    risk_pre=pre_verdict,
-                    sizing=sizing,
-                    risk_post=post_verdict,
-                    approval_status="not_required",
-                    trace_id=trace_id,
-                )
-            else:
-                raise RuntimeError(
-                    "policy spine required for execution (legacy execution path retired)"
-                )
-            return ProposalResult(
-                intent, None, True, [], auto_result=result, message=result.message
-            )
-
-        if self.policy_spine_v1:
-            pre_verdict, sizing, post_verdict, reasons = self._spine_pre_size_post(
-                intent, context
-            )
-            self._last_risk_pre = pre_verdict
-            self._last_sizing = sizing
-            self._last_risk_post = post_verdict
-            self.audit.log_proposal(
-                intent,
-                RiskCheckResult(
-                    passed=pre_verdict.passed,
-                    reasons=pre_verdict.reason_codes.copy(),
-                    phase="pre",
-                ),
-                trace_id=trace_id,
-            )
-
-            if not pre_verdict.passed:
-                verdict = build_policy_verdict(
-                    intent.intent_id,
-                    risk_pre=pre_verdict,
-                    sizing=None,
-                    risk_post=None,
-                    approval_status="not_required",
-                )
-                self._record_spine_verdict(verdict)
-                return ProposalResult(
-                    intent, None, False, reasons, message="风控预检未通过"
-                )
-            if post_verdict is None or not post_verdict.passed:
-                verdict = build_policy_verdict(
-                    intent.intent_id,
-                    risk_pre=pre_verdict,
-                    sizing=sizing,
-                    risk_post=post_verdict,
-                    approval_status="not_required",
-                )
-                self._record_spine_verdict(verdict)
-                return ProposalResult(
-                    intent,
-                    None,
-                    False,
-                    reasons,
-                    message="风控后检未通过",
-                )
-            if self._requires_approval(intent):
-                approval = self.approval_manager.create_pending(intent)
-                self.audit.log_pending(approval, trace_id=trace_id)
-                msg = "已创建待确认信号"
-                if protector_report.get("force_reduced") or protector_report.get(
-                    "closed_positions"
-                ):
-                    msg += "（Protector 已处理持仓保护）"
-                return ProposalResult(intent, approval, True, [], message=msg)
-
             result = self._execute_via_policy_spine(
                 intent,
                 context,
@@ -1187,10 +1098,73 @@ class ExecutionPipeline:
                 intent, None, True, [], auto_result=result, message=result.message
             )
 
-        raise RuntimeError(
-            "no execution path configured (legacy execution path retired; "
-            "require risk_guard_v0 or policy_spine_v1)"
+        pre_verdict, sizing, post_verdict, reasons = self._spine_pre_size_post(
+            intent, context
         )
+        self._last_risk_pre = pre_verdict
+        self._last_sizing = sizing
+        self._last_risk_post = post_verdict
+        self.audit.log_proposal(
+            intent,
+            RiskCheckResult(
+                passed=pre_verdict.passed,
+                reasons=pre_verdict.reason_codes.copy(),
+                phase="pre",
+            ),
+            trace_id=trace_id,
+        )
+
+        if not pre_verdict.passed:
+            verdict = build_policy_verdict(
+                intent.intent_id,
+                risk_pre=pre_verdict,
+                sizing=None,
+                risk_post=None,
+                approval_status="not_required",
+            )
+            self._record_spine_verdict(verdict)
+            return ProposalResult(
+                intent, None, False, reasons, message="风控预检未通过"
+            )
+        if post_verdict is None or not post_verdict.passed:
+            verdict = build_policy_verdict(
+                intent.intent_id,
+                risk_pre=pre_verdict,
+                sizing=sizing,
+                risk_post=post_verdict,
+                approval_status="not_required",
+            )
+            self._record_spine_verdict(verdict)
+            return ProposalResult(
+                intent,
+                None,
+                False,
+                reasons,
+                message="风控后检未通过",
+            )
+        if self._requires_approval(intent):
+            approval = self.approval_manager.create_pending(intent)
+            self.audit.log_pending(approval, trace_id=trace_id)
+            msg = "已创建待确认信号"
+            if protector_report.get("force_reduced") or protector_report.get(
+                "closed_positions"
+            ):
+                msg += "（Protector 已处理持仓保护）"
+            return ProposalResult(intent, approval, True, [], message=msg)
+
+        result = self._execute_via_policy_spine(
+            intent,
+            context,
+            risk_pre=pre_verdict,
+            sizing=sizing,
+            risk_post=post_verdict,
+            approval_status="not_required",
+            trace_id=trace_id,
+        )
+        return ProposalResult(
+            intent, None, True, [], auto_result=result, message=result.message
+        )
+
 
     def confirm_and_execute(
         self, approval_id: str, *, trace_id: str | None = None
@@ -1225,52 +1199,6 @@ class ExecutionPipeline:
                     success=False,
                     message="; ".join(reasons) if reasons else "风控未通过",
                 )
-            if self.policy_spine_v1:
-                self._spine_emit(
-                    EventType.APPROVAL_APPROVED,
-                    payload={
-                        "intent_id": intent.intent_id,
-                        "approval_id": approval_id,
-                        "approval_status": "confirmed",
-                    },
-                )
-                return self._execute_via_policy_spine(
-                    intent,
-                    context,
-                    risk_pre=pre_verdict,
-                    sizing=sizing,
-                    risk_post=post_verdict,
-                    approval_status="confirmed",
-                    trace_id=trace_id,
-                    approval_id=approval_id,
-                    confirm_price=confirm_price,
-                )
-            return OrderResult(
-                success=False,
-                message="policy spine required (legacy execution path retired)",
-            )
-
-        if self.policy_spine_v1:
-            # Prefer Pre→Size→Post, then approval_approved, then PolicyVerdict→OrderCommand
-            pre_verdict, sizing, post_verdict, reasons = self._spine_pre_size_post(
-                intent, context, confirm_price=confirm_price
-            )
-            self._last_risk_pre = pre_verdict
-            self._last_sizing = sizing
-            self._last_risk_post = post_verdict
-            if not pre_verdict.passed or post_verdict is None or not post_verdict.passed:
-                verdict = build_policy_verdict(
-                    intent.intent_id,
-                    risk_pre=pre_verdict,
-                    sizing=sizing,
-                    risk_post=post_verdict,
-                    approval_status="confirmed",
-                )
-                self._record_spine_verdict(verdict)
-                return OrderResult(
-                    success=False,
-                    message="; ".join(reasons) if reasons else "策略序风控未通过",
-                )
             self._spine_emit(
                 EventType.APPROVAL_APPROVED,
                 payload={
@@ -1291,9 +1219,44 @@ class ExecutionPipeline:
                 confirm_price=confirm_price,
             )
 
-        return OrderResult(
-            success=False,
-            message="no execution path configured (legacy execution path retired)",
+        # Prefer Pre→Size→Post, then approval_approved, then PolicyVerdict→OrderCommand
+        pre_verdict, sizing, post_verdict, reasons = self._spine_pre_size_post(
+            intent, context, confirm_price=confirm_price
+        )
+        self._last_risk_pre = pre_verdict
+        self._last_sizing = sizing
+        self._last_risk_post = post_verdict
+        if not pre_verdict.passed or post_verdict is None or not post_verdict.passed:
+            verdict = build_policy_verdict(
+                intent.intent_id,
+                risk_pre=pre_verdict,
+                sizing=sizing,
+                risk_post=post_verdict,
+                approval_status="confirmed",
+            )
+            self._record_spine_verdict(verdict)
+            return OrderResult(
+                success=False,
+                message="; ".join(reasons) if reasons else "策略序风控未通过",
+            )
+        self._spine_emit(
+            EventType.APPROVAL_APPROVED,
+            payload={
+                "intent_id": intent.intent_id,
+                "approval_id": approval_id,
+                "approval_status": "confirmed",
+            },
+        )
+        return self._execute_via_policy_spine(
+            intent,
+            context,
+            risk_pre=pre_verdict,
+            sizing=sizing,
+            risk_post=post_verdict,
+            approval_status="confirmed",
+            trace_id=trace_id,
+            approval_id=approval_id,
+            confirm_price=confirm_price,
         )
 
     def reject(self, approval_id: str, reason: str = "用户拒绝", *, trace_id: str | None = None) -> None:
@@ -1302,23 +1265,22 @@ class ExecutionPipeline:
             return  # already processed / replay: idempotent no-op
         intent = approval.intent
         self._spine_correlation_id = self._resolve_spine_correlation(intent, trace_id)
-        if self.policy_spine_v1:
-            self._spine_emit(
-                EventType.APPROVAL_DENIED,
-                payload={
-                    "intent_id": intent.intent_id,
-                    "approval_id": approval_id,
-                    "approval_status": "rejected",
-                    "reason": reason,
-                },
+        self._spine_emit(
+            EventType.APPROVAL_DENIED,
+            payload={
+                "intent_id": intent.intent_id,
+                "approval_id": approval_id,
+                "approval_status": "rejected",
+                "reason": reason,
+            },
+        )
+        if self._last_risk_pre is not None:
+            verdict = build_policy_verdict(
+                intent.intent_id,
+                risk_pre=self._last_risk_pre,
+                sizing=self._last_sizing,
+                risk_post=self._last_risk_post,
+                approval_status="rejected",
             )
-            if self._last_risk_pre is not None:
-                verdict = build_policy_verdict(
-                    intent.intent_id,
-                    risk_pre=self._last_risk_pre,
-                    sizing=self._last_sizing,
-                    risk_post=self._last_risk_post,
-                    approval_status="rejected",
-                )
-                self._record_spine_verdict(verdict)
+            self._record_spine_verdict(verdict)
         self.audit.log_rejection(approval_id, reason, trace_id=trace_id)
