@@ -12,6 +12,7 @@ from decimal import Decimal
 import pytest
 
 from sigforge.contracts.intent import EntrySpec, ExitSpec, IntentType, TradeIntent
+from sigforge.core.config.settings import ExecutionSettings, SigForgeSettings
 from sigforge.notifications.feishu_callback import (
     CallbackResult,
     FeishuCallbackAdapter,
@@ -226,6 +227,9 @@ def _route_client(tmp_path, *, with_execution: bool):
         data_dir=tmp_path / "data",
         with_execution=with_execution,
         static_data=True,
+        settings=SigForgeSettings(
+            execution=ExecutionSettings(risk_guard_v0=True, policy_spine_v1=True)
+        ),
     )
     return qf_app, TestClient(create_app(qf_app))
 

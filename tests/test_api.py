@@ -5,6 +5,23 @@ from fastapi.testclient import TestClient
 
 from sigforge.api.app import create_app
 from sigforge.application.factory import build_app
+from sigforge.core.config.settings import (
+    ExecutionSettings,
+    SigForgeSettings,
+    load_sigforge_settings,
+)
+
+
+def _execution_settings() -> SigForgeSettings:
+    """Root config + U2 execution combo (keep universe/feed settings intact)."""
+    base = load_sigforge_settings("config")
+    return base.model_copy(
+        update={
+            "execution": base.execution.model_copy(
+                update={"risk_guard_v0": True, "policy_spine_v1": True}
+            )
+        }
+    )
 
 
 def test_api_health_and_analyze(tmp_path):
@@ -27,7 +44,13 @@ def test_api_health_and_analyze(tmp_path):
 
 
 def test_api_trade_endpoint(tmp_path):
-    qf_app = build_app("paper", data_dir=tmp_path / "data", with_execution=True, static_data=True)
+    qf_app = build_app(
+        "paper",
+        data_dir=tmp_path / "data",
+        with_execution=True,
+        static_data=True,
+        settings=_execution_settings(),
+    )
     client = TestClient(create_app(qf_app), headers={"X-API-Key": "test-secret-key"})
 
     resp = client.post("/trade", json={"symbol": "BTC/USDT", "dry_run": True})

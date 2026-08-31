@@ -256,11 +256,12 @@ def _pipeline(tmp_path, **kwargs) -> ExecutionPipeline:
     )
 
 
-def test_pipeline_flag_off_legacy_path_ignores_kill(tmp_path) -> None:
+def test_pipeline_flag_off_legacy_path_fails_closed(tmp_path) -> None:
+    """U2-R: the no-guard/no-spine legacy path no longer exists (cannot bypass kill)."""
     pipe = _pipeline(tmp_path, risk_guard_v0=False, kill_switch_v0=False)
     pipe.trading_context = _trading_context(kill_switch=True)
-    result = pipe.propose(_intent())
-    assert result.risk_passed is True
+    with pytest.raises(RuntimeError, match="no execution path configured"):
+        pipe.propose(_intent())
 
 
 def test_pipeline_risk_guard_kill_rejects_open_no_approval(tmp_path) -> None:

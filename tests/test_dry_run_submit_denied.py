@@ -76,6 +76,8 @@ def _pipeline(tmp_path) -> ExecutionPipeline:
         audit_dir=tmp_path / "audit",
         execution_backend="native",
         mode="dry_run",
+        risk_guard_v0=True,
+        policy_spine_v1=True,
         trading_context=_dry_run_context(),
     )
 
@@ -84,10 +86,9 @@ def test_dry_run_route_execution_denies_without_calling_exchange(tmp_path) -> No
     pipe = _pipeline(tmp_path)
     pipe.exchange.create_entry_order = MagicMock(wraps=pipe.exchange.create_entry_order)
 
-    result = pipe._route_execution(
-        _intent(),
-        RiskContext(equity_usdt=Decimal("300"), current_price=Decimal("100")),
-    )
+    prop = pipe.propose(_intent())
+    assert prop.approval is not None
+    result = pipe.confirm_and_execute(prop.approval.approval_id)
 
     assert result.success is False
     assert "[DRY_RUN]" in (result.message or "")

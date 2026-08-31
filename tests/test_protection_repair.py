@@ -129,6 +129,7 @@ def _paper_pipeline(tmp_path, exchange: FakeExchange) -> tuple[ExecutionPipeline
         oms_lifecycle_v0=True,
         fill_immutable_v0=True,
         risk_guard_v0=True,
+        policy_spine_v1=True,
         kill_switch_v0=True,
         execution_quote_v0=True,
         approval_expired_v0=True,

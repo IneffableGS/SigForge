@@ -99,6 +99,7 @@ def _pipeline(
         _limits(),
         audit_dir=tmp_path / "audit",
         risk_guard_v0=True,
+        policy_spine_v1=True,
         kill_switch_v0=True,
         execution_quote_v0=execution_quote_v0,
         execution_quote_max_age_ms=max_age_ms,

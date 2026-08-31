@@ -12,7 +12,11 @@ import pytest
 
 from sigforge.application.factory import AnalyzeService, build_paper_app
 from sigforge.application.trade_service import TradeService
-from sigforge.core.config.settings import AiRuntimeSettings, SigForgeSettings
+from sigforge.core.config.settings import (
+    AiRuntimeSettings,
+    ExecutionSettings,
+    SigForgeSettings,
+)
 from sigforge.core.events.catalog import EventType
 from sigforge.layer4_decision.runtime.flags import resolve_m5_flags
 
@@ -36,7 +40,9 @@ def _uptrend_bars(n: int = 60) -> list[dict]:
 
 
 def _settings_with_ai(**ai_kwargs) -> SigForgeSettings:
-    base = SigForgeSettings()
+    base = SigForgeSettings(
+        execution=ExecutionSettings(risk_guard_v0=True, policy_spine_v1=True)
+    )
     ai = AiRuntimeSettings(**ai_kwargs)
     return base.model_copy(update={"ai": ai})
 

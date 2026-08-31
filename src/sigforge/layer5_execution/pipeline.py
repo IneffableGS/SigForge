@@ -7,7 +7,6 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any, Callable
 
 from sigforge.audit.logger import AuditLogger
-from sigforge.contracts.adapters.policy_partial import build_policy_partial
 from sigforge.contracts.adapters.policy_verdict import build_policy_verdict
 from sigforge.contracts.adapters.risk_to_verdict import to_risk_verdict
 from sigforge.contracts.execution import (
@@ -34,7 +33,6 @@ from sigforge.layer5_execution.exchange.execution_quotes import (
 from sigforge.layer5_execution.fallback.controller import FallbackDecision, NativeFallbackController
 from sigforge.layer5_execution.oms import OrderManagementSystem
 from sigforge.layer5_execution.order_command_factory import (
-    from_intent_and_partial,
     from_intent_and_policy,
 )
 from sigforge.layer5_execution.portfolio.engine import PortfolioEngine, PositionSizer
@@ -116,8 +114,9 @@ class ExecutionPipeline:
         self.exchange = exchange
         self.repo = repository
         self._live_trading = live_trading
-        # Safety: OrderCommand path is force-disabled on live regardless of the flag
-        # (WP5 constraint — code+config dual check, never enabled on live).
+        # U2-R (C1-FZ-002): use_order_command no longer participates in execution
+        # routing. Kept as a deprecated compatibility property (factory_pipeline
+        # still passes it); removed in U3.
         self.use_order_command = bool(use_order_command) and not live_trading
         # C1 U1 (C1-FZ-001): policy spine is the production execution path on live.
         self.policy_spine_v1 = bool(policy_spine_v1)
@@ -416,86 +415,47 @@ class ExecutionPipeline:
             reason=result.message or "oms rejected intent",
         )
 
-    def _route_execution(
+    def _claim_submission(self, intent: TradeIntent) -> bool:
+        """Single-flight claim + mark_submitting for the unified execution seam (U2-R)."""
+        if self.submission_ledger is None:
+            return True
+        if not self.submission_ledger.claim(intent):
+            return False
+        self.submission_ledger.mark_submitting(intent.intent_id)
+        return True
+
+    def _execute_native_fallback(
         self,
         intent: TradeIntent,
         context: RiskContext,
+        fallback: FallbackDecision,
         *,
-        trace_id: str | None = None,
-        approval_id: str | None = None,
-        confirm_price: Decimal | None = None,
+        approval_id: str | None,
+        confirm_price: Decimal | None,
+        trace_id: str | None,
     ) -> OrderResult:
-        if denied := self._deny_dry_run_real_submit():
-            return denied
-        if self.submission_ledger is not None:
-            if not self.submission_ledger.claim(intent):
-                prior = self.submission_ledger.get(intent.intent_id)
-                state = prior.state.value if prior is not None else "unknown"
-                return OrderResult(
-                    success=False,
-                    message=f"[SINGLE_FLIGHT] intent already submitted (state={state})",
-                    client_order_id=intent.intent_id,
+        """Close-only native fallback execution (NativeFallbackController, U2-R preserved)."""
+        if not self.native_fallback or not self.native_fallback.allow_intent(
+            intent.intent_type.value, fallback
+        ):
+            if self.submission_ledger is not None:
+                self.submission_ledger.mark_failed(
+                    intent.intent_id,
+                    reason="native fallback rejected intent",
                 )
-            self.submission_ledger.mark_submitting(intent.intent_id)
-        fallback = self._evaluate_fallback()
-        if self._uses_freqtrade_bridge() and fallback.should_fallback:
-            if not self.native_fallback or not self.native_fallback.allow_intent(
-                intent.intent_type.value, fallback
-            ):
-                if self.submission_ledger is not None:
-                    self.submission_ledger.mark_failed(
-                        intent.intent_id,
-                        reason="native fallback rejected intent",
-                    )
-                return OrderResult(
-                    success=False,
-                    message=f"native fallback active (close-only): rejected {intent.intent_type.value}",
-                )
-            open_position = self._open_position_for(intent)
-            try:
-                result = self.oms.execute_intent(
-                    intent,
-                    context,
-                    confirm_price=confirm_price,
-                    open_position=open_position,
-                    trading_context=self.trading_context,
-                )
-            except Exception as exc:  # noqa: BLE001
-                if self.submission_ledger is not None:
-                    self.submission_ledger.mark_unknown(
-                        intent.intent_id,
-                        reason=f"exchange outcome unknown: {exc}",
-                    )
-                raise
-            self._mark_execution_outcome(intent, result)
-            self.audit.log_execution(approval_id, result, trace_id=trace_id)
-            if result.success:
-                self._after_execution(intent, result, open_position, trace_id=trace_id)
-            return result
-        if self._uses_freqtrade_bridge():
-            # Adapter/bridge enqueue only — must not call _after_execution / mark filled.
-            result = self._queue_freqtrade_intent(intent, trace_id=trace_id)
-            self._mark_execution_outcome(intent, result)
-            self.audit.log_execution(approval_id, result, trace_id=trace_id)
-            return result
+            return OrderResult(
+                success=False,
+                message=f"native fallback active (close-only): rejected {intent.intent_type.value}",
+            )
         open_position = self._open_position_for(intent)
         try:
-            if self.use_order_command:
-                result = self._execute_via_order_command(
-                    intent,
-                    context,
-                    open_position,
-                    approval_id=approval_id,
-                    confirm_price=confirm_price,
-                )
-            else:
-                result = self.oms.execute_intent(
-                    intent,
-                    context,
-                    confirm_price=confirm_price,
-                    open_position=open_position,
-                    trading_context=self.trading_context,
-                )
+            result = self.oms.execute_intent(
+                intent,
+                context,
+                confirm_price=confirm_price,
+                open_position=open_position,
+                trading_context=self.trading_context,
+            )
         except Exception as exc:  # noqa: BLE001
             if self.submission_ledger is not None:
                 self.submission_ledger.mark_unknown(
@@ -508,41 +468,6 @@ class ExecutionPipeline:
         if result.success:
             self._after_execution(intent, result, open_position, trace_id=trace_id)
         return result
-
-    def _execute_via_order_command(
-        self,
-        intent: TradeIntent,
-        context: RiskContext,
-        open_position,
-        *,
-        approval_id: str | None,
-        confirm_price: Decimal | None,
-    ) -> OrderResult:
-        """Feature-flagged OrderCommand path (WP5). Never bypasses real risk evidence."""
-        if denied := self._deny_dry_run_real_submit():
-            return denied
-        pre = self.risk_engine.pre_check(intent, context)
-        approval_status = "confirmed" if approval_id else "not_required"
-        partial = build_policy_partial(intent.intent_id, pre, approval_status)
-        if not partial.allowed:
-            reasons = pre.reasons or ["order command 策略裁决未通过"]
-            return OrderResult(success=False, message="; ".join(reasons))
-
-        price = confirm_price or context.current_price
-        command = from_intent_and_partial(
-            intent, partial, equity=context.equity_usdt, price=price
-        )
-        if command is None:
-            return OrderResult(success=False, message="order command 生成失败")
-
-        return self.oms.execute_command(
-            command,
-            context,
-            confirm_price=confirm_price,
-            open_position=open_position,
-            intent=intent,
-            trading_context=self.trading_context,
-        )
 
     @staticmethod
     def _bridge_side(intent: TradeIntent) -> str:
@@ -959,9 +884,38 @@ class ExecutionPipeline:
         approval_id: str | None = None,
         confirm_price: Decimal | None = None,
     ) -> OrderResult:
-        """Executable spine path: PolicyVerdict → OrderCommand → OMS.execute_command."""
+        """Unified Pipeline execution seam (U2-R, C1-FZ-002).
+
+        Sole execution entry: native → PolicyVerdict → OrderCommand →
+        OMS.execute_command; freqtrade → bridge enqueue; native fallback →
+        close-only OMS.execute_intent. No legacy routing exists.
+        """
         if denied := self._deny_dry_run_real_submit():
             return denied
+        if not self._claim_submission(intent):
+            prior = self.submission_ledger.get(intent.intent_id)
+            state = prior.state.value if prior is not None else "unknown"
+            return OrderResult(
+                success=False,
+                message=f"[SINGLE_FLIGHT] intent already submitted (state={state})",
+                client_order_id=intent.intent_id,
+            )
+        if self._uses_freqtrade_bridge():
+            fallback = self._evaluate_fallback()
+            if fallback.should_fallback:
+                return self._execute_native_fallback(
+                    intent,
+                    context,
+                    fallback,
+                    approval_id=approval_id,
+                    confirm_price=confirm_price,
+                    trace_id=trace_id,
+                )
+            # Adapter/bridge enqueue only — must not call _after_execution / mark filled.
+            result = self._queue_freqtrade_intent(intent, trace_id=trace_id)
+            self._mark_execution_outcome(intent, result)
+            self.audit.log_execution(approval_id, result, trace_id=trace_id)
+            return result
         verdict = build_policy_verdict(
             intent.intent_id,
             risk_pre=risk_pre,
@@ -988,14 +942,23 @@ class ExecutionPipeline:
             },
         )
         open_position = self._open_position_for(intent)
-        result = self.oms.execute_command(
-            command,
-            context,
-            confirm_price=confirm_price,
-            open_position=open_position,
-            intent=intent,
-            trading_context=self.trading_context,
-        )
+        try:
+            result = self.oms.execute_command(
+                command,
+                context,
+                confirm_price=confirm_price,
+                open_position=open_position,
+                intent=intent,
+                trading_context=self.trading_context,
+            )
+        except Exception as exc:  # noqa: BLE001
+            if self.submission_ledger is not None:
+                self.submission_ledger.mark_unknown(
+                    intent.intent_id,
+                    reason=f"exchange outcome unknown: {exc}",
+                )
+            raise
+        self._mark_execution_outcome(intent, result)
         self.audit.log_execution(approval_id, result, trace_id=trace_id)
         if result.success:
             self._after_execution(intent, result, open_position, trace_id=trace_id)
@@ -1087,6 +1050,11 @@ class ExecutionPipeline:
         protector_report = self.run_protector(trace_id=trace_id)
         context = self._context(intent)
         self._spine_correlation_id = self._resolve_spine_correlation(intent, trace_id)
+        if not (self.risk_guard_v0 or self.policy_spine_v1):
+            raise RuntimeError(
+                "no execution path configured (legacy execution path retired; "
+                "require risk_guard_v0 or policy_spine_v1)"
+            )
 
         # WP-05: RiskGuard.pre → Approval → PositionSizer → RiskGuard.post
         if self.risk_guard_v0:
@@ -1144,7 +1112,9 @@ class ExecutionPipeline:
                     trace_id=trace_id,
                 )
             else:
-                result = self._route_execution(intent, context, trace_id=trace_id)
+                raise RuntimeError(
+                    "policy spine required for execution (legacy execution path retired)"
+                )
             return ProposalResult(
                 intent, None, True, [], auto_result=result, message=result.message
             )
@@ -1217,19 +1187,10 @@ class ExecutionPipeline:
                 intent, None, True, [], auto_result=result, message=result.message
             )
 
-        pre = self.risk_engine.pre_check(intent, context)
-        self.audit.log_proposal(intent, pre, trace_id=trace_id)
-        if not pre.passed:
-            return ProposalResult(intent, None, False, pre.reasons, message="风控预检未通过")
-        if self._requires_approval(intent):
-            approval = self.approval_manager.create_pending(intent)
-            self.audit.log_pending(approval, trace_id=trace_id)
-            msg = "已创建待确认信号"
-            if protector_report.get("force_reduced") or protector_report.get("closed_positions"):
-                msg += "（Protector 已处理持仓保护）"
-            return ProposalResult(intent, approval, True, [], message=msg)
-        result = self._route_execution(intent, context, trace_id=trace_id)
-        return ProposalResult(intent, None, True, [], auto_result=result, message=result.message)
+        raise RuntimeError(
+            "no execution path configured (legacy execution path retired; "
+            "require risk_guard_v0 or policy_spine_v1)"
+        )
 
     def confirm_and_execute(
         self, approval_id: str, *, trace_id: str | None = None
@@ -1284,12 +1245,9 @@ class ExecutionPipeline:
                     approval_id=approval_id,
                     confirm_price=confirm_price,
                 )
-            return self._route_execution(
-                intent,
-                context,
-                trace_id=trace_id,
-                approval_id=approval_id,
-                confirm_price=confirm_price,
+            return OrderResult(
+                success=False,
+                message="policy spine required (legacy execution path retired)",
             )
 
         if self.policy_spine_v1:
@@ -1333,12 +1291,9 @@ class ExecutionPipeline:
                 confirm_price=confirm_price,
             )
 
-        return self._route_execution(
-            intent,
-            context,
-            trace_id=trace_id,
-            approval_id=approval_id,
-            confirm_price=confirm_price,
+        return OrderResult(
+            success=False,
+            message="no execution path configured (legacy execution path retired)",
         )
 
     def reject(self, approval_id: str, reason: str = "用户拒绝", *, trace_id: str | None = None) -> None:

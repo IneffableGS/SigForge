@@ -40,6 +40,8 @@ def _pipeline(tmp_path, db_name: str = "p.db"):
         audit_dir=tmp_path / "audit",
         data_dir=tmp_path,
         mode="paper",
+        risk_guard_v0=True,
+        policy_spine_v1=True,
         trading_context=make_paper_trading_context(),
         submission_ledger_v0=True,
     )

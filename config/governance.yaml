@@ -25,6 +25,13 @@ exceptions:
       - "config/small_live/sigforge.yaml"
       - "config/soak_demo/sigforge.yaml"
       - "src/sigforge/layer5_execution/pipeline.py"
+  - check_id: frozen_zone_integrity
+    approved_id: "C1-FZ-002"
+    reason: "C1 U2-R legacy execution path retirement — pipeline sole execution seam (user-approved Human Gate C1-FZ-002)"
+    approved_at: "2026-08-31T11:23:06Z"
+    approver: "SigForge-Governance"
+    paths:
+      - "src/sigforge/layer5_execution/pipeline.py"
 live_profiles:
   - "small_live"
 thresholds:

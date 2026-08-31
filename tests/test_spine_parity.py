@@ -70,20 +70,6 @@ def test_propose_parity_approval_and_risk_pre(tmp_path) -> None:  # noqa: ANN001
     )
 
 
-def test_confirm_parity_execution_outcome(tmp_path) -> None:  # noqa: ANN001
-    guard, _, g_repo = _pipeline(tmp_path, spine=False)
-    spine, _, s_repo = _pipeline(tmp_path / "spine", spine=True)
-    g_prop = guard.propose(_intent())
-    s_prop = spine.propose(_intent())
-    g_res = guard.confirm_and_execute(g_prop.approval.approval_id)
-    s_res = spine.confirm_and_execute(s_prop.approval.approval_id)
-    assert g_res.success is True and s_res.success is True
-    assert g_res.fill_price == s_res.fill_price
-    assert g_res.amount == s_res.amount
-    assert g_repo.count_open_positions() == 1
-    assert s_repo.count_open_positions() == 1
-
-
 def test_spine_policy_verdict_observable_fields(tmp_path) -> None:  # noqa: ANN001
     pipe, _, _ = _pipeline(tmp_path, spine=True)
     guard, _, _ = _pipeline(tmp_path / "guard", spine=False)
@@ -131,13 +117,6 @@ def test_spine_order_command_observable_fields(tmp_path, monkeypatch) -> None:  
     assert command.authorized_size_pct is not None
     assert command.policy_verdict_ref
     assert command.exit is not None
-
-
-def test_guard_path_has_no_policy_verdict(tmp_path) -> None:  # noqa: ANN001
-    guard, _, _ = _pipeline(tmp_path, spine=False)
-    prop = guard.propose(_intent())
-    guard.confirm_and_execute(prop.approval.approval_id)
-    assert guard.last_policy_verdict is None
 
 
 def test_production_combo_live_executes_via_order_command(

@@ -43,6 +43,8 @@ def _pipeline(tmp_path, *, use_order_command: bool = False, live_trading: bool =
         repo,
         _limits(),
         audit_dir=tmp_path / "audit",
+        risk_guard_v0=True,
+        policy_spine_v1=True,
         use_order_command=use_order_command,
         live_trading=live_trading,
         trading_context=make_paper_trading_context(),
@@ -50,22 +52,23 @@ def _pipeline(tmp_path, *, use_order_command: bool = False, live_trading: bool =
     return pipe, ex, repo
 
 
-def test_execute_intent_still_default_when_flag_false(tmp_path, monkeypatch):
+def test_spine_executes_via_command_regardless_of_flag(tmp_path, monkeypatch):
+    """U2-R: use_order_command no longer routes; spine is the sole path."""
     pipe, ex, repo = _pipeline(tmp_path, use_order_command=False)
 
     calls: list[str] = []
-    original = pipe.oms.execute_intent
+    original = pipe.oms.execute_command
     monkeypatch.setattr(
         pipe.oms,
-        "execute_intent",
-        lambda *a, **kw: (calls.append("execute_intent"), original(*a, **kw))[1],
+        "execute_command",
+        lambda *a, **kw: (calls.append("execute_command"), original(*a, **kw))[1],
     )
 
     result = pipe.propose(_intent())
     order = pipe.confirm_and_execute(result.approval.approval_id)
 
     assert order.success is True
-    assert calls == ["execute_intent"]
+    assert calls == ["execute_command"]
     assert repo.count_open_positions() == 1
 
 
@@ -111,7 +114,7 @@ def test_order_command_factory_returns_none_when_partial_not_allowed():
     assert command is None
 
 
-def test_order_command_path_succeeds_when_flag_true_and_risk_passes(tmp_path):
+def test_spine_path_succeeds_when_flag_true_and_risk_passes(tmp_path):
     pipe, ex, repo = _pipeline(tmp_path, use_order_command=True)
 
     result = pipe.propose(_intent())
@@ -123,7 +126,7 @@ def test_order_command_path_succeeds_when_flag_true_and_risk_passes(tmp_path):
     assert repo.count_open_positions() == 1
 
 
-def test_live_trading_force_disables_order_command_flag(tmp_path):
+def test_live_trading_keeps_deprecated_flag_property_force_off(tmp_path):
     pipe, ex, repo = _pipeline(tmp_path, use_order_command=True, live_trading=True)
 
     assert pipe.use_order_command is False

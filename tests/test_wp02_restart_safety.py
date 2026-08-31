@@ -46,6 +46,7 @@ def _trading_app(tmp_path):
                     "submission_ledger_v0": True,
                     "backend": "paper",
                     "auto_confirm_modes": ["paper"],
+                    "policy_spine_v1": True,
                 }
             )
         }
@@ -61,12 +62,18 @@ def _trading_app(tmp_path):
     return app
 
 
+def _run(app, intent, trace_id=None):
+    """U2-R migration: single-flight restart assertions via the spine seam."""
+    prop = app.pipeline.propose(intent, trace_id=trace_id)
+    assert prop.approval is not None
+    return app.pipeline.confirm_and_execute(prop.approval.approval_id, trace_id=trace_id)
+
+
 def test_submission_ledger_survives_restart(tmp_path):
     """Test 4/8: restart 鈫?ledger persists 鈫?duplicate execution blocked."""
     app1 = _trading_app(tmp_path)
     intent = _intent("sig-wp02-restart")
-    ctx = app1.pipeline._context(intent)
-    first = app1.pipeline._route_execution(intent, ctx)
+    first = _run(app1, intent)
     assert first.success is True
 
     # "Restart": new app instance over the same data dir.
@@ -76,7 +83,7 @@ def test_submission_ledger_survives_restart(tmp_path):
     assert entry is not None
     assert entry.state.value == "submitted"
 
-    second = app2.pipeline._route_execution(intent, app2.pipeline._context(intent))
+    second = _run(app2, intent)
     assert second.success is False
     assert "[SINGLE_FLIGHT]" in second.message
 

@@ -49,6 +49,8 @@ def build_pipeline(db: Path, data_dir: Path):
         audit_dir=data_dir / "audit",
         data_dir=data_dir,
         mode="paper",
+        risk_guard_v0=True,
+        policy_spine_v1=True,
         trading_context=make_paper_trading_context(),
         submission_ledger_v0=True,
     )
@@ -184,7 +186,8 @@ def op_ledger_verify_restart(
     pipe, ex, _repo = build_pipeline(Path(db), Path(data_dir))
     approval_result = pipe.confirm_and_execute(approval_id)
     intent_obj = build_intent(intent_id)
-    route = pipe._route_execution(intent_obj, pipe._context(intent_obj))
+    prop = pipe.propose(intent_obj)
+    route = pipe.confirm_and_execute(prop.approval.approval_id)
     print(
         f"LEDGER_VERIFY approval={approval_result.success} "
         f"single_flight={'SINGLE_FLIGHT' in (route.message or '')} "

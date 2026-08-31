@@ -19,7 +19,11 @@ from sigforge.application.p0_demo_e2e import (
 from sigforge.contracts.intent import EntrySpec, ExitSpec, IntentType, TradeIntent
 from sigforge.contracts.intent_source import IntentSource
 from sigforge.contracts.provenance import DecisionProvenance
-from sigforge.core.config.settings import AnalysisProfileSettings, SigForgeSettings
+from sigforge.core.config.settings import (
+    AnalysisProfileSettings,
+    ExecutionSettings,
+    SigForgeSettings,
+)
 from sigforge.layer2_factor.store import FactorPanelStore
 
 
@@ -55,7 +59,11 @@ def _intent(*, thesis: str = "demo decision") -> TradeIntent:
 
 
 def test_demo_settings_enables_both_flags_not_alpha() -> None:
-    settings = build_demo_settings(SigForgeSettings())
+    settings = build_demo_settings(
+        SigForgeSettings(
+            execution=ExecutionSettings(risk_guard_v0=True, policy_spine_v1=True)
+        )
+    )
     profile = settings.analysis.profiles["p0_demo"]
     assert profile.decision_fusion_v0 is True
     assert profile.universe_to_candidate_v0 is True
@@ -134,7 +142,11 @@ def _seed_demo_env(tmp_path: Path) -> Path:
 @pytest.mark.asyncio
 async def test_run_demo_e2e_dry_run_no_orders(tmp_path) -> None:
     data_dir = _seed_demo_env(tmp_path)
-    settings = build_demo_settings(SigForgeSettings())
+    settings = build_demo_settings(
+        SigForgeSettings(
+            execution=ExecutionSettings(risk_guard_v0=True, policy_spine_v1=True)
+        )
+    )
     evidence = await run_demo_e2e(
         settings, data_dir, profile="p0_demo", static_data=True
     )
@@ -159,5 +171,9 @@ async def test_run_demo_e2e_has_no_force_open_parameter(tmp_path) -> None:
     from sigforge.application.p0_demo_e2e import run_demo_e2e
 
     data_dir = _seed_demo_env(tmp_path)
-    settings = build_demo_settings(SigForgeSettings())
+    settings = build_demo_settings(
+        SigForgeSettings(
+            execution=ExecutionSettings(risk_guard_v0=True, policy_spine_v1=True)
+        )
+    )
     assert "force_open" not in inspect.signature(run_demo_e2e).parameters

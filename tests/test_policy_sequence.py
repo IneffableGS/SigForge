@@ -77,24 +77,13 @@ def _assert_subsequence(events: list[str], expected: list[str]) -> None:
         idx = pos + 1
 
 
-def test_flag_false_keeps_old_path_and_no_spine_events(tmp_path, monkeypatch):
+def test_no_guard_no_spine_fails_closed(tmp_path):
+    """U2-R: the legacy no-guard/no-spine path no longer exists."""
+    import pytest
+
     pipe, ex, repo = _pipeline(tmp_path, policy_spine_v1=False)
-
-    calls: list[str] = []
-    original = pipe.oms.execute_intent
-    monkeypatch.setattr(
-        pipe.oms,
-        "execute_intent",
-        lambda *a, **kw: (calls.append("execute_intent"), original(*a, **kw))[1],
-    )
-
-    result = pipe.propose(_intent())
-    order = pipe.confirm_and_execute(result.approval.approval_id)
-
-    assert order.success is True
-    assert calls == ["execute_intent"]
-    assert pipe.spine_events == []
-    assert repo.count_open_positions() == 1
+    with pytest.raises(RuntimeError, match="no execution path configured"):
+        pipe.propose(_intent())
 
 
 def test_paper_spine_happy_path_emits_sequence_and_executes(tmp_path, monkeypatch):

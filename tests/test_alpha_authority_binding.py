@@ -17,6 +17,7 @@ from sigforge.core.config.settings import (
     AlphaDecisionSettings,
     AlphaSettings,
     EventSettings,
+    ExecutionSettings,
     SigForgeSettings,
 )
 from sigforge.layer7_evolution.alpha.authority import (
@@ -205,12 +206,22 @@ def _enhance_settings() -> SigForgeSettings:
     """integration_mode=enhance + event flags so TRADE_INTENT reaches the
     decision ledger (both flags default OFF in the repo baseline)."""
     return SigForgeSettings(
+        execution=ExecutionSettings(risk_guard_v0=True, policy_spine_v1=True),
         alpha=AlphaSettings(
             decision=AlphaDecisionSettings(integration_mode="enhance")
         ),
         event=EventSettings(
             ledger_projector_v1=True,
             production_event_wiring_v1=True,
+        ),
+    )
+
+
+def _audit_settings() -> SigForgeSettings:
+    return SigForgeSettings(
+        execution=ExecutionSettings(risk_guard_v0=True, policy_spine_v1=True),
+        alpha=AlphaSettings(
+            decision=AlphaDecisionSettings(integration_mode="audit_only")
         ),
     )
 
@@ -299,6 +310,7 @@ async def test_production_path_audit_only_no_binding(tmp_path) -> None:
         data_dir=data_dir,
         with_execution=True,
         static_data=True,
+        settings=_audit_settings(),
     )
     result = await AnalyzeService(app).analyze(
         "BTC/USDT",

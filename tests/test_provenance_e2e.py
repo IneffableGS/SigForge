@@ -15,6 +15,7 @@ from sigforge.core.config.settings import (
     AlphaDecisionSettings,
     AlphaSettings,
     EventSettings,
+    ExecutionSettings,
     SigForgeSettings,
 )
 from sigforge.layer2_factor.opportunity import CandidateOpportunity, UniverseProvenance
@@ -215,6 +216,7 @@ def _provider(alpha_ref: str):
 
 def _enhance_settings() -> SigForgeSettings:
     return SigForgeSettings(
+        execution=ExecutionSettings(risk_guard_v0=True, policy_spine_v1=True),
         alpha=AlphaSettings(
             decision=AlphaDecisionSettings(integration_mode="enhance")
         ),

@@ -119,13 +119,20 @@ def test_rule_based_position_sizer(tmp_path: Path):
 async def test_execution_backtest_runs_with_pipeline(tmp_path: Path):
     from sigforge.application.execution_backtest import ExecutionBacktestService
     from sigforge.application.factory import build_paper_app
-    from sigforge.core.config.settings import MemorySettings, SigForgeSettings
+    from sigforge.core.config.settings import (
+        ExecutionSettings,
+        MemorySettings,
+        SigForgeSettings,
+    )
 
     app = build_paper_app(
         data_dir=tmp_path,
         static_data=True,
         with_execution=True,
-        settings=SigForgeSettings(memory=MemorySettings(backend="memory")),
+        settings=SigForgeSettings(
+            memory=MemorySettings(backend="memory"),
+            execution=ExecutionSettings(risk_guard_v0=True, policy_spine_v1=True),
+        ),
     )
     assert app.pipeline is not None
     svc = ExecutionBacktestService(app.forecast_engine, app.decision, app.pipeline)

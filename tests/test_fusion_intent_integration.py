@@ -13,6 +13,7 @@ from sigforge.core.config.settings import (
     AnalysisProfileSettings,
     AnalysisSettings,
     EventSettings,
+    ExecutionSettings,
     SigForgeSettings,
 )
 from sigforge.layer2_factor.opportunity import (
@@ -98,6 +99,7 @@ def _provider(alpha_ref: str, *, edge_bps: float):
 
 def _base_settings(*, fusion: bool) -> SigForgeSettings:
     return SigForgeSettings(
+        execution=ExecutionSettings(risk_guard_v0=True, policy_spine_v1=True),
         alpha=AlphaSettings(
             decision=AlphaDecisionSettings(integration_mode="enhance")
         ),

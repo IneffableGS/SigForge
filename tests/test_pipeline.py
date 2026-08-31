@@ -40,6 +40,8 @@ def pipeline(tmp_path):
             repo,
             _limits(),
             audit_dir=tmp_path / "audit",
+            risk_guard_v0=True,
+            policy_spine_v1=True,
             trading_context=make_paper_trading_context(),
         ),
         ex,

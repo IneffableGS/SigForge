@@ -51,10 +51,19 @@ def _pipeline(tmp_path, *, ledger_on: bool = True) -> tuple[ExecutionPipeline, F
         audit_dir=tmp_path / "audit",
         data_dir=tmp_path,
         mode="paper",
+        risk_guard_v0=True,
+        policy_spine_v1=True,
         trading_context=make_paper_trading_context(),
         submission_ledger_v0=ledger_on,
     )
     return pipe, ex
+
+
+def _execute(pipe, intent, trace_id=None):
+    """U2-R migration: single-flight assertions run through the spine execution seam."""
+    prop = pipe.propose(intent, trace_id=trace_id)
+    assert prop.approval is not None
+    return pipe.confirm_and_execute(prop.approval.approval_id, trace_id=trace_id)
 
 
 def _entry_calls(ex: FakeExchange) -> list[dict]:
@@ -66,13 +75,11 @@ def test_same_intent_submitted_twice_only_one_exchange_call(tmp_path):
     """Test A (integration): second submission is rejected before OMS."""
     pipe, ex = _pipeline(tmp_path)
     intent = _intent("sig-wp01-a")
-    ctx = pipe._context(intent)
-
-    first = pipe._route_execution(intent, ctx, trace_id="t-a")
+    first = _execute(pipe, intent, trace_id="t-a")
     assert first.success is True
     assert len(_entry_calls(ex)) == 1
 
-    second = pipe._route_execution(intent, ctx, trace_id="t-a")
+    second = _execute(pipe, intent, trace_id="t-a")
     assert second.success is False
     assert "[SINGLE_FLIGHT]" in second.message
     assert len(_entry_calls(ex)) == 1
@@ -100,8 +107,7 @@ def test_exchange_timeout_marks_unknown_and_blocks_retry(tmp_path, monkeypatch):
         raise TimeoutError("exchange timeout")
 
     monkeypatch.setattr(ex, "create_entry_order", _boom)
-    ctx = pipe._context(intent)
-    result = pipe._route_execution(intent, ctx, trace_id="t-d")
+    result = _execute(pipe, intent, trace_id="t-d")
     assert result.success is False
 
     entry = pipe.submission_ledger.get(intent.intent_id)
@@ -110,7 +116,7 @@ def test_exchange_timeout_marks_unknown_and_blocks_retry(tmp_path, monkeypatch):
 
     # A later attempt (e.g. user retry before reconciliation) must be refused.
     monkeypatch.undo()
-    retry = pipe._route_execution(intent, ctx, trace_id="t-d2")
+    retry = _execute(pipe, intent, trace_id="t-d2")
     assert retry.success is False
     assert "[SINGLE_FLIGHT]" in retry.message
 
@@ -124,15 +130,14 @@ def test_unknown_reconciled_not_executed_allows_retry(tmp_path, monkeypatch):
         raise TimeoutError("exchange timeout")
 
     monkeypatch.setattr(ex, "create_entry_order", _boom)
-    ctx = pipe._context(intent)
-    result = pipe._route_execution(intent, ctx, trace_id="t-e")
+    result = _execute(pipe, intent, trace_id="t-e")
     assert result.success is False
 
     # Reconciliation (venue query) says the order never reached the exchange.
     pipe.submission_ledger.resolve_unknown(intent.intent_id, executed=False)
     monkeypatch.undo()
 
-    retry = pipe._route_execution(intent, ctx, trace_id="t-e2")
+    retry = _execute(pipe, intent, trace_id="t-e2")
     assert retry.success is True
     assert len(_entry_calls(ex)) == 1
 
@@ -146,8 +151,7 @@ def test_unknown_reconciled_executed_forbids_retry(tmp_path, monkeypatch):
         raise TimeoutError("exchange timeout")
 
     monkeypatch.setattr(ex, "create_entry_order", _boom)
-    ctx = pipe._context(intent)
-    result = pipe._route_execution(intent, ctx, trace_id="t-f")
+    result = _execute(pipe, intent, trace_id="t-f")
     assert result.success is False
 
     pipe.submission_ledger.resolve_unknown(
@@ -155,7 +159,7 @@ def test_unknown_reconciled_executed_forbids_retry(tmp_path, monkeypatch):
     )
     monkeypatch.undo()
 
-    retry = pipe._route_execution(intent, ctx, trace_id="t-f2")
+    retry = _execute(pipe, intent, trace_id="t-f2")
     assert retry.success is False
     assert "[SINGLE_FLIGHT]" in retry.message
 
@@ -163,19 +167,17 @@ def test_unknown_reconciled_executed_forbids_retry(tmp_path, monkeypatch):
 def test_different_intents_both_execute(tmp_path):
     """Test G (integration): independent intents are not blocked."""
     pipe, ex = _pipeline(tmp_path)
-    ctx = pipe._context(_intent("sig-wp01-g1"))
-    assert pipe._route_execution(_intent("sig-wp01-g1"), ctx).success is True
-    assert pipe._route_execution(_intent("sig-wp01-g2"), ctx).success is True
+    assert _execute(pipe, _intent("sig-wp01-g1"), trace_id="t-g1").success is True
+    assert _execute(pipe, _intent("sig-wp01-g2"), trace_id="t-g2").success is True
     assert len(_entry_calls(ex)) == 2
 
 
-def test_ledger_off_preserves_legacy_behavior(tmp_path):
-    """When submission_ledger_v0 is off, duplicate route calls are not blocked."""
+def test_ledger_off_allows_duplicate_execution(tmp_path):
+    """When submission_ledger_v0 is off, duplicate seam executions are not blocked."""
     pipe, ex = _pipeline(tmp_path, ledger_on=False)
     intent = _intent("sig-wp01-off")
-    ctx = pipe._context(intent)
-    assert pipe._route_execution(intent, ctx).success is True
-    assert pipe._route_execution(intent, ctx).success is True
+    assert _execute(pipe, intent).success is True
+    assert _execute(pipe, intent).success is True
     assert len(_entry_calls(ex)) == 2
     assert pipe.submission_ledger is None
 
