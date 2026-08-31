@@ -39,7 +39,7 @@ class _FakeLedger:
                 "kind": kind,
                 "payload": payload,
                 "created_at": payload.get(
-                    "created_at", "2026-08-01T00:00:00+00:00"
+                    "created_at", datetime.now(timezone.utc).isoformat()
                 ),
             }
         )
@@ -52,7 +52,10 @@ class _FakeLedger:
 
 
 def _paper_records(n: int = 12) -> list[dict]:
-    base = datetime(2026, 7, 10, tzinfo=timezone.utc)
+    # Time-windowed aggregation uses window_days=30 against the current UTC
+    # clock; generate records relative to now so they stay inside the window
+    # regardless of wall-clock date (pre-CI test hygiene).
+    base = datetime.now(timezone.utc) - timedelta(days=n - 1)
     return [
         {
             "trace_id": f"paper-{i}",
@@ -65,6 +68,7 @@ def _paper_records(n: int = 12) -> list[dict]:
                 "family": "momentum",
                 "pnl": 1.0,
                 "return_pct": 0.01 if i % 2 == 0 else -0.002,
+                "created_at": (base + timedelta(days=i)).isoformat(),
             },
         }
         for i in range(n)

@@ -41,7 +41,10 @@ class _FakeLedger:
                 "stage": kw.get("stage"),
                 "payload": kw.get("payload", {}),
                 "created_at": kw.get(
-                    "created_at", "2026-08-01T00:00:00+00:00"
+                    "created_at"
+                )
+                or (kw.get("payload") or {}).get(
+                    "created_at", datetime.now(timezone.utc).isoformat()
                 ),
             }
         )
