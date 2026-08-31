@@ -115,6 +115,7 @@ def _attach_ledger_metrics(sf: Any, registry: CollectorRegistry) -> None:
     """C3: read-only EvaluationLedger projections (counts / latest IC-IR-decay / gap quality)."""
     from sigforge.observability.ledger_metrics import (
         execution_quality_stats,
+        governance_ledger_counts,
         latest_validation_stats,
         ledger_kind_counts,
     )
@@ -151,6 +152,14 @@ def _attach_ledger_metrics(sf: Any, registry: CollectorRegistry) -> None:
             if value is not None:
                 g = Gauge(name, f"C3 execution gap {key}", registry=registry)
                 g.set(float(value))
+    governance = _safe(lambda: governance_ledger_counts(ledger))
+    if governance is not None:
+        for name, key in (
+            ("sigforge_human_override_count", "human_override"),
+            ("sigforge_alpha_learning_trigger_count", "alpha_learning_trigger"),
+        ):
+            g = Gauge(name, f"C3 ledger count {key}", registry=registry)
+            g.set(float(governance.get(key) or 0))
 
 
 def _build_heartbeat_payload(sf: Any) -> Any:

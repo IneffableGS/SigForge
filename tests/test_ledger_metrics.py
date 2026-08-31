@@ -6,6 +6,8 @@ from pathlib import Path
 from sigforge.layer7_evolution.ledger import EvaluationLedger
 from sigforge.observability.ledger_metrics import (
     execution_quality_stats,
+    factor_panel_health,
+    governance_ledger_counts,
     latest_validation_stats,
     ledger_kind_counts,
 )
@@ -53,3 +55,22 @@ def test_execution_quality_stats_empty(tmp_path: Path) -> None:
     stats = execution_quality_stats(ledger)
     assert stats["count"] == 0
     assert stats["mean_gap_bps"] is None
+
+
+def test_governance_ledger_counts(tmp_path: Path) -> None:
+    ledger = EvaluationLedger(tmp_path / "l.db")
+    ledger.append(trace_id="a", symbol="SOL/USDT", kind="human_override", payload={})
+    ledger.append(trace_id="b", symbol="SOL/USDT", kind="alpha_learning_trigger", payload={})
+    counts = governance_ledger_counts(ledger)
+    assert counts["human_override"] == 1
+    assert counts["alpha_learning_trigger"] == 1
+    assert counts["extends_prior"] == 0
+
+
+def test_factor_panel_health_empty() -> None:
+    class _EmptyPanel:
+        def list_timestamps(self, *, exchange: str, limit: int = 100):
+            return []
+
+    health = factor_panel_health(_EmptyPanel())
+    assert health == {"latest_timestamp": None, "has_panel": False}
