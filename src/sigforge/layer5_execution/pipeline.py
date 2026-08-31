@@ -119,8 +119,8 @@ class ExecutionPipeline:
         # Safety: OrderCommand path is force-disabled on live regardless of the flag
         # (WP5 constraint — code+config dual check, never enabled on live).
         self.use_order_command = bool(use_order_command) and not live_trading
-        # M3 S2: full policy spine force-disabled on live (same pattern as use_order_command).
-        self.policy_spine_v1 = bool(policy_spine_v1) and not live_trading
+        # C1 U1 (C1-FZ-001): policy spine is the production execution path on live.
+        self.policy_spine_v1 = bool(policy_spine_v1)
         self.risk_split_v0 = bool(risk_split_v0)
         self.trading_state_v0 = bool(trading_state_v0)
         # M3 S5: adapter accept ≠ Filled; strict raises on violating after-exec paths.

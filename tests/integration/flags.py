@@ -7,7 +7,8 @@ Profiles
 A. PAPER_SPINE_ON — Paper + spine flags ON (acceptance harness), including
    ``production_event_wiring_v1`` (pew_v1) for PEW v0 wiring validation.
 B. FLAGS_OFF — all related spine/event/replay/pew flags OFF (Legacy regression).
-C. LIVE_FORCE_OFF — document live_trading=True discipline (constructor force-off).
+C. LIVE_FORCE_OFF — document live_trading=True discipline: policy spine is NO
+   longer force-off (C1 U1, C1-FZ-001); use_order_command remains force-off (U2).
 
 Replay / PEW
 ------------
@@ -147,7 +148,8 @@ FLAGS_OFF = IntegrationFlagProfile(
 )
 
 # --- Profile C: live force-off discipline (not Golden) ---
-# Requested spine ON + live_trading True → ExecutionPipeline must force spine OFF.
+# Requested spine ON + live_trading True → spine stays ON (C1 U1); use_order_command
+# is still force-off until U2.
 LIVE_FORCE_OFF_REQUEST = ExecutionFlagProfile(
     use_order_command=True,
     policy_spine_v1=True,

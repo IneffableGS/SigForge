@@ -15,7 +15,16 @@ frozen_paths:
   - "src/sigforge/application/live_preflight.py"
   - "config/small_live"
   - "config/soak_demo"
-exceptions: []
+exceptions:
+  - check_id: frozen_zone_integrity
+    approved_id: "C1-FZ-001"
+    reason: "C1 U1 production spine activation — profile enable (small_live/soak_demo) + live force-off removal (user-approved Human Gate C1-FZ-001)"
+    approved_at: "2026-08-31T04:32:00Z"
+    approver: "SigForge-Governance"
+    paths:
+      - "config/small_live/sigforge.yaml"
+      - "config/soak_demo/sigforge.yaml"
+      - "src/sigforge/layer5_execution/pipeline.py"
 live_profiles:
   - "small_live"
 thresholds:

@@ -106,12 +106,12 @@ def test_flags_off_pipeline_fixture_constructs(tmp_path):
     assert pipe.use_order_command is False
 
 
-def test_live_force_off_disables_spine_at_pipeline(tmp_path):
-    """Profile C: requesting spine ON under live_trading must force OFF (IT-N04 prep)."""
+def test_live_no_longer_force_offs_policy_spine(tmp_path):
+    """Profile C: spine stays ON under live_trading; use_order_command still force-off (C1 U1)."""
     pipe, _ex, _repo = make_pipeline(tmp_path, profile=LIVE_FORCE_OFF_REQUEST)
     assert LIVE_FORCE_OFF_REQUEST.live_trading is True
     assert LIVE_FORCE_OFF_REQUEST.policy_spine_v1 is True
-    assert pipe.policy_spine_v1 is False
+    assert pipe.policy_spine_v1 is True
     assert pipe.use_order_command is False
 
 

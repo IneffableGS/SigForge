@@ -196,9 +196,26 @@ def test_hard_cannot_allow_order_command_when_pre_failed():
     assert command is None
 
 
-def test_live_trading_force_disables_policy_spine(tmp_path):
+def test_live_trading_keeps_policy_spine_and_executes_via_order_command(
+    tmp_path, monkeypatch
+):
+    """C1 U1: live_trading no longer force-offs policy spine (C1-FZ-001)."""
     pipe, ex, repo = _pipeline(tmp_path, policy_spine_v1=True, live_trading=True)
-    assert pipe.policy_spine_v1 is False
+    assert pipe.policy_spine_v1 is True
+    cmd_calls: list[str] = []
+    original = pipe.oms.execute_command
+    monkeypatch.setattr(
+        pipe.oms,
+        "execute_command",
+        lambda *a, **kw: (cmd_calls.append("execute_command"), original(*a, **kw))[1],
+    )
+    result = pipe.propose(_intent())
+    assert result.approval is not None
+    order = pipe.confirm_and_execute(result.approval.approval_id)
+    assert order.success is True
+    assert cmd_calls == ["execute_command"]
+    assert pipe.last_policy_verdict is not None
+    assert pipe.last_policy_verdict.approval_status == "confirmed"
 
 
 def test_build_policy_verdict_requires_real_evidence():

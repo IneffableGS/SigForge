@@ -14,6 +14,7 @@ REQUIRED_FLAGS = (
     "oms_lifecycle_v0",
     "execution_quote_v0",
     "risk_guard_v0",
+    "policy_spine_v1",
     "risk_rules_v0",
     "risk_halting_v0",
     "protector_stops_v0",

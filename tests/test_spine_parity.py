@@ -38,7 +38,7 @@ def _intent() -> TradeIntent:
     )
 
 
-def _pipeline(tmp_path, *, spine: bool):  # noqa: ANN001, ANN202
+def _pipeline(tmp_path, *, spine: bool, live_trading: bool = False):  # noqa: ANN001, ANN202
     from tests.conftest import make_paper_trading_context
 
     ex = FakeExchange(balance=Decimal("300"), prices={"BTC/USDT": Decimal("100")})
@@ -51,6 +51,7 @@ def _pipeline(tmp_path, *, spine: bool):  # noqa: ANN001, ANN202
         mode="paper",
         risk_guard_v0=True,
         policy_spine_v1=spine,
+        live_trading=live_trading,
         trading_context=make_paper_trading_context(),
     )
     return pipe, ex, repo
@@ -137,3 +138,29 @@ def test_guard_path_has_no_policy_verdict(tmp_path) -> None:  # noqa: ANN001
     prop = guard.propose(_intent())
     guard.confirm_and_execute(prop.approval.approval_id)
     assert guard.last_policy_verdict is None
+
+
+def test_production_combo_live_executes_via_order_command(
+    tmp_path, monkeypatch
+) -> None:  # noqa: ANN001
+    """C1 U1: production combo (risk_guard_v0 + policy_spine_v1) under live_trading
+    must reach PolicyVerdict → OrderCommand → OMS.execute_command (C1-FZ-001)."""
+    pipe, _, _ = _pipeline(tmp_path, spine=True, live_trading=True)
+    captured: list[object] = []
+    original = pipe.oms.execute_command
+    monkeypatch.setattr(
+        pipe.oms,
+        "execute_command",
+        lambda *a, **kw: (captured.append(a[0]), original(*a, **kw))[1],
+    )
+    intent = _intent()
+    prop = pipe.propose(intent)
+    assert prop.approval is not None
+    res = pipe.confirm_and_execute(prop.approval.approval_id)
+    assert res.success is True
+    assert len(captured) == 1
+    command = captured[0]
+    assert command.intent_id == intent.intent_id
+    assert pipe.last_policy_verdict is not None
+    assert pipe.last_policy_verdict.allowed is True
+    assert pipe.last_policy_verdict.approval_status == "confirmed"
