@@ -1,0 +1,156 @@
+{
+  "counts": {
+    "historical": 3,
+    "other": 6,
+    "production": 11,
+    "test": 4
+  },
+  "entries": [
+    {
+      "environment": "test",
+      "name": "_test_governance_exec_gap.db",
+      "owner": "tests",
+      "path": "D:/SigForge/data/_test_governance_exec_gap.db"
+    },
+    {
+      "environment": "test",
+      "name": "_test_governance_exec_gap2.db",
+      "owner": "tests",
+      "path": "D:/SigForge/data/_test_governance_exec_gap2.db"
+    },
+    {
+      "environment": "test",
+      "name": "_test_governance_plg.db",
+      "owner": "tests",
+      "path": "D:/SigForge/data/_test_governance_plg.db"
+    },
+    {
+      "environment": "test",
+      "name": "_test_governance_plg2.db",
+      "owner": "tests",
+      "path": "D:/SigForge/data/_test_governance_plg2.db"
+    },
+    {
+      "environment": "production",
+      "name": "alpha_lifecycle.db",
+      "owner": "production",
+      "path": "D:/SigForge/data/alpha_lifecycle.db"
+    },
+    {
+      "environment": "other",
+      "name": "analysis_traces.db",
+      "owner": "unknown",
+      "path": "D:/SigForge/data/analysis_traces.db"
+    },
+    {
+      "environment": "production",
+      "name": "factor_panel.db",
+      "owner": "production",
+      "path": "D:/SigForge/data/factor_panel.db"
+    },
+    {
+      "environment": "historical",
+      "name": "factor_panel_phase10.db",
+      "owner": "research",
+      "path": "D:/SigForge/data/factor_panel_phase10.db"
+    },
+    {
+      "environment": "historical",
+      "name": "factor_panel_phase13.db",
+      "owner": "research",
+      "path": "D:/SigForge/data/factor_panel_phase13.db"
+    },
+    {
+      "environment": "other",
+      "name": "liquidation_rollup.db",
+      "owner": "unknown",
+      "path": "D:/SigForge/data/liquidation_rollup.db"
+    },
+    {
+      "environment": "other",
+      "name": "news_archive.db",
+      "owner": "unknown",
+      "path": "D:/SigForge/data/news_archive.db"
+    },
+    {
+      "environment": "production",
+      "name": "ohlcv_history.db",
+      "owner": "production",
+      "path": "D:/SigForge/data/ohlcv_history.db"
+    },
+    {
+      "environment": "historical",
+      "name": "ohlcv_history_phase13.db",
+      "owner": "research",
+      "path": "D:/SigForge/data/ohlcv_history_phase13.db"
+    },
+    {
+      "environment": "other",
+      "name": "orderbook_timeseries.db",
+      "owner": "unknown",
+      "path": "D:/SigForge/data/orderbook_timeseries.db"
+    },
+    {
+      "environment": "other",
+      "name": "outcome_compensation.db",
+      "owner": "unknown",
+      "path": "D:/SigForge/data/outcome_compensation.db"
+    },
+    {
+      "environment": "production",
+      "name": "sigforge.db",
+      "owner": "production",
+      "path": "D:/SigForge/data/sigforge.db"
+    },
+    {
+      "environment": "production",
+      "name": "sigforge_decision_ledger.db",
+      "owner": "production",
+      "path": "D:/SigForge/data/sigforge_decision_ledger.db"
+    },
+    {
+      "environment": "production",
+      "name": "sigforge_evaluation.db",
+      "owner": "production",
+      "path": "D:/SigForge/data/sigforge_evaluation.db"
+    },
+    {
+      "environment": "production",
+      "name": "sigforge_events.db",
+      "owner": "production",
+      "path": "D:/SigForge/data/sigforge_events.db"
+    },
+    {
+      "environment": "production",
+      "name": "sigforge_forecasts.db",
+      "owner": "production",
+      "path": "D:/SigForge/data/sigforge_forecasts.db"
+    },
+    {
+      "environment": "production",
+      "name": "sigforge_market_cache.db",
+      "owner": "production",
+      "path": "D:/SigForge/data/sigforge_market_cache.db"
+    },
+    {
+      "environment": "production",
+      "name": "sigforge_signals.db",
+      "owner": "production",
+      "path": "D:/SigForge/data/sigforge_signals.db"
+    },
+    {
+      "environment": "production",
+      "name": "submission_ledger.db",
+      "owner": "production",
+      "path": "D:/SigForge/data/submission_ledger.db"
+    },
+    {
+      "environment": "other",
+      "name": "trades_timeseries.db",
+      "owner": "unknown",
+      "path": "D:/SigForge/data/trades_timeseries.db"
+    }
+  ],
+  "generated_at": "2026-09-01",
+  "head": "97a09f6abea88cc75ba8c5047cd2cc14da7a8495"
+}
