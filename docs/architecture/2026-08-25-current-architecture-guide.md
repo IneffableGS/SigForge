@@ -137,11 +137,19 @@ TradeService.trade
     或 PilotHarness → build_pilot_intent（HUMAN）
   → venue_gate / data_gate / ops_gate
   → ExecutionPipeline.propose → RiskGuard.pre → ApprovalManager（HITL）
-  → confirm_and_execute → RiskGuard pre/size/post → _route_execution
-  → OMS.execute_intent → Binance（client_order_id 幂等）
+  → confirm_and_execute → RiskGuard pre/size/post → Policy Spine（C1 后无条件）
+  → PolicyVerdict → OrderCommand → OMS.execute_command（native）
+  │   ├─ freqtrade backend → bridge enqueue（_queue_freqtrade_intent）
+  │   └─ native fallback → NativeFallbackController → OMS.execute_intent（close-only）
+  → Binance（client_order_id 幂等）
   → fill → position → protection（STOP+TP reduceOnly）→ reduce-only exit
   → reconcile_execution → ledger → outcome → attribution
 ```
+
+> C1（2026-08-31，C1-FZ-001/002/003）：Policy Spine 是唯一 Pipeline 执行路径；
+> legacy `_route_execution` / `use_order_command` / `policy_spine_v1` / `risk_split_v0` /
+> `trading_state_v0` 旗标已退役；TradingState 恒携带；guard+spine 组合语义不变。
+> `strategy_port_v0`（backtest-only）保留为独立实验生命周期，不随 C1 强制退役。
 
 ## 9. 数据与研究管道
 
