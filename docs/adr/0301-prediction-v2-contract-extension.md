@@ -4,6 +4,10 @@
 - Date: 2026-07-29
 - Phase: 3 (Adaptive Alpha Engine)
 
+> **Status Note (2026-09-01):** C5 已将
+> `contracts/adapters/forecast_to_prediction.py` 迁移至
+> `sigforge.application.adapters.forecast_to_prediction`；本 ADR 决策语义不变。
+
 ## Context
 
 AAE Phase 需要 PredictionOutput v2，新增 `expected_drawdown` 与 `regime_probability`。

@@ -4,6 +4,9 @@
 - Date: 2026-07-31
 - Phase: AAE (Adaptive Alpha Engine)
 
+> **Status Note (2026-09-01):** C5 后 `to_prediction` 实现位于
+> `sigforge.application.adapters.forecast_to_prediction`；本 ADR 决策语义不变。
+
 ## Context
 
 Three independent regime detection implementations exist with identical 4-class labels and hardcoded thresholds:

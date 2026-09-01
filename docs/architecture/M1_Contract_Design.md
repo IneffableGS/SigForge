@@ -8,6 +8,13 @@
 
 ---
 
+> **Status Note (2026-09-01):** C5（Contract Spine Decoupling）已将
+> `forecast_to_prediction` / `research_to_evidence` / `trade_outcome_to_outcome`
+> 从 `sigforge.contracts.adapters` 迁移至 `sigforge.application.adapters`；
+> `risk_to_verdict` / `policy_partial` 仍保留在 `sigforge.contracts.adapters`。
+> 同时 C1-REM-003 已清除 `contracts→layer1/2/3/7` architecture baseline。
+> 本文为历史设计记录，路径与 baseline 描述以当前代码为准。
+
 ## 0. M1 设计目标
 
 M1 引入**合同脊柱类型**与**适配器**，使运行时能在不大爆炸重写的前提下**表达**目标态链路：
