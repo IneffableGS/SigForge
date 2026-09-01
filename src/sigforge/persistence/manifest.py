@@ -14,6 +14,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Mapping
 
+from sigforge.persistence.dependency_fingerprint import declared_dependency_fingerprint
+
 
 def sha256_file(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
@@ -51,6 +53,7 @@ def build_run_manifest(
     model_artifact_dir: str,
     schema_files: tuple[str, ...],
     mode: str,
+    pyproject_file: str = "pyproject.toml",
 ) -> dict[str, Any]:
     root = Path(root).resolve()
     try:
@@ -81,6 +84,7 @@ def build_run_manifest(
         "config": _hash_map(config_files, root),
         "model": _hash_dir(model_artifact_dir, root),
         "schema": _hash_map(schema_files, root),
+        "dependency": declared_dependency_fingerprint(root / pyproject_file),
         "mode": mode,
     }
     return {

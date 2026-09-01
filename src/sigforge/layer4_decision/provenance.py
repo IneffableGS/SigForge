@@ -49,6 +49,18 @@ _STRING_FIELDS = (
     "model_version",
 )
 
+V2_FIELDS = (
+    "dataset_identity",
+    "feature_version",
+    "model_artifact_hash",
+    "regime_version",
+    "config_hash",
+    "code_version",
+    "dependency_fingerprint",
+    "random_seed",
+    "input_snapshot_hash",
+)
+
 
 def _universe_ref_from(universe_provenance: Any) -> UniverseRef | None:
     if universe_provenance is None:
@@ -140,6 +152,52 @@ def build_provenance(
         sizing_rationale=sizing_rationale,
         data_provenance=data_provenance,
         model_version=model_version or None,
+    )
+    return intent.model_copy(update={"decision_provenance": block})
+
+
+def build_provenance_v2(
+    intent: TradeIntent,
+    *,
+    dataset_identity: dict[str, Any] | None = None,
+    feature_version: str | None = None,
+    model_artifact_hash: str | None = None,
+    regime_version: str | None = None,
+    config_hash: str | None = None,
+    code_version: str | None = None,
+    dependency_fingerprint: str | None = None,
+    random_seed: int | None = None,
+    input_snapshot_hash: str | None = None,
+) -> TradeIntent:
+    """Upgrade the provenance block on a copy of intent to v2 (additive).
+
+    Fills only values explicitly provided by deterministic sources; every
+    unavailable v2 field stays None and is recorded in ``missing_fields`` so
+    PARTIAL provenance is explicit and never fabricated (ADR-0515 T6).
+    ``timezone`` is pinned to UTC (canonical clock for all decision records).
+    """
+    existing = intent.decision_provenance
+    base = existing.model_dump() if existing is not None else {}
+    for key in ("version", "missing_fields", "timezone", *V2_FIELDS):
+        base.pop(key, None)
+    v2_values = {
+        "dataset_identity": dataset_identity,
+        "feature_version": feature_version,
+        "model_artifact_hash": model_artifact_hash,
+        "regime_version": regime_version,
+        "config_hash": config_hash,
+        "code_version": code_version,
+        "dependency_fingerprint": dependency_fingerprint,
+        "random_seed": random_seed,
+        "input_snapshot_hash": input_snapshot_hash,
+    }
+    missing = [k for k in V2_FIELDS if v2_values[k] is None]
+    block = DecisionProvenance(
+        **base,
+        version="2",
+        timezone="UTC",
+        **v2_values,
+        missing_fields=missing,
     )
     return intent.model_copy(update={"decision_provenance": block})
 

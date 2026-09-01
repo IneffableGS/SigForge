@@ -25,7 +25,7 @@ class UniverseRef(BaseModel):
 class DecisionProvenance(BaseModel):
     """Canonical decision-chain provenance block (versioned, additive-only)."""
 
-    version: Literal["1"] = "1"
+    version: Literal["1", "2"] = "1"
     decision_id: str | None = None
     strategy_id: str | None = None
     hypothesis_id: str | None = None
@@ -41,6 +41,21 @@ class DecisionProvenance(BaseModel):
     sizing_rationale: dict[str, Any] | None = None
     data_provenance: dict[str, Any] = Field(default_factory=dict)
     model_version: str | None = None
+    # v2 (T6 / ADR-0515): additive decision-level provenance fields. Filled by
+    # build_provenance_v2 from deterministic sources only; any field that
+    # cannot be reliably provided stays None and is listed in missing_fields
+    # (PARTIAL is explicit, never fabricated).
+    dataset_identity: dict[str, Any] | None = None
+    feature_version: str | None = None
+    model_artifact_hash: str | None = None
+    regime_version: str | None = None
+    config_hash: str | None = None
+    code_version: str | None = None
+    dependency_fingerprint: str | None = None
+    random_seed: int | None = None
+    timezone: str | None = None
+    input_snapshot_hash: str | None = None
+    missing_fields: list[str] = Field(default_factory=list)
 
 
 class ProvenanceVerdict(BaseModel):

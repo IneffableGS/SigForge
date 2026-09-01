@@ -1669,6 +1669,23 @@ class AnalyzeService:
                             else None
                         ),
                     )
+                    # T6 (ADR-0515): enrich the canonical block to v2 with
+                    # deterministic decision-environment identity. Enrichment is
+                    # observational and must never break the decision path.
+                    from sigforge.application.provenance_env import (
+                        decision_environment_stamp,
+                    )
+                    from sigforge.layer4_decision.provenance import (
+                        build_provenance_v2,
+                    )
+
+                    _stamp = decision_environment_stamp()
+                    intent = build_provenance_v2(
+                        intent,
+                        code_version=_stamp.get("code_version"),
+                        config_hash=_stamp.get("config_hash"),
+                        dependency_fingerprint=_stamp.get("dependency_fingerprint"),
+                    )
                     block_key, block_reason = await self._publish_trade_intent(
                         trace,
                         intent,
