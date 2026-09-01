@@ -500,3 +500,11 @@ core（config/events/observability）← 广泛依赖
 - **做了什么：** 基于 `src/sigforge` 包结构、关键类/入口、官方 boundary/gap/constitution/audit 交叉核对，描述**当前**架构。
 - **没做什么：** 未修改任何业务代码；未把 Blueprint 目标态写成「已实现」；未对未引用符号做「将来会怎样」的推测。
 - **更新建议：** 包结构或主调用链变更时，同步修订 §3–§6，并对照 `phase0-gap-backlog.md` 关闭/新增 GAP。
+# SigForge Current Architecture
+
+> **STATUS: SUPERSEDED / HISTORICAL（2026-09-01 注记）**
+> 本文档描述 C1/C3/C4/C5 之前的架构快照，其中 `_route_execution`、`use_order_command`、`policy_spine_v1` 等符号与当前 master（`ef978c0`）**不一致**（见 §"执行"章节旧图）。
+> 当前架构真相请以：
+> - `docs/architecture/2026-08-25-current-architecture-guide.md`（C1 已更新，Policy Spine 唯一执行路径）
+> - `docs/audits/2026-09-01-full-system-architecture-reassessment.md`（Full-System Re-Assessment）
+> 为准。本文内容保留为历史记录，不重写；其内部表述不代表当前代码状态。
