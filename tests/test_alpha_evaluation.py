@@ -17,7 +17,7 @@ def _now() -> datetime:
     return datetime(2026, 8, 8, tzinfo=timezone.utc)
 
 
-def _seed(ledger, n: int, *, ret: float, regime: str = "trending", prediction: float = 0.01, ago_days: int = 0) -> None:
+def _seed(ledger, n: int, *, ret: float, regime: str = "trending", prediction: float = 0.01) -> None:
     for i in range(n):
         ledger.append(
             trace_id=f"a-{i}",

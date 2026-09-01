@@ -59,7 +59,7 @@ def _universe(*, symbols=("BTC/USDT", "ETH/USDT")):
     }
 
 
-def _patch_sources(monkeypatch, universe, *, fail_market=None, fail_testnet=None):
+def _patch_sources(monkeypatch, universe):
     monkeypatch.setattr(
         "sigforge.layer2_factor.backfill.create_binance_exchange_strict",
         lambda *, market_type, testnet: FakeExchange(market_type=market_type, testnet=testnet),

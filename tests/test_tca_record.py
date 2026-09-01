@@ -6,7 +6,6 @@ from decimal import Decimal
 
 from sigforge.layer7_evolution.alpha.tca_record import (
     TcaRecord,
-    UnknownSpreadProvider,
     build_tca_record,
 )
 from sigforge.layer7_evolution.alpha.trade_attribution import (

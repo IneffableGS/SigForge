@@ -39,7 +39,6 @@ from sigforge.layer7_evolution.research.governance import (
     venue_cost_verified_from_provider,
 )
 from sigforge.layer7_evolution.research.l1_providers import (
-    BOOK_TICKER_FIELDS,
     L1AcquisitionError,
     TARDIS_BOOK_TICKER,
     TARDIS_DATASETS_BASE,
@@ -49,7 +48,6 @@ from sigforge.layer7_evolution.research.l1_providers import (
     exchange_symbol_to_store,
     get_provider,
     list_providers,
-    open_text as _open_text,
     register_provider,
 )
 
