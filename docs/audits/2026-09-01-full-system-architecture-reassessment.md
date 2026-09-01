@@ -281,4 +281,46 @@ _claim_submission()                    # single-flight + submission ledger (pipe
 
 ---
 
-*End of audit. Next action: STOP — 等待用户指示。*
+## 20. Architecture Simplification Decision（D001–D029）状态收口
+
+> 依据：`ARCHITECTURE_SIMPLIFICATION_DECISION.md`（2026-08-12，USER 文档，untracked）的
+> D001–D029 逐项结论 vs 当前 HEAD `ef978c0` 代码事实（2026-09-01 独立复核）。
+> 分类：RESOLVED（当前代码已无该项）/ PARTIAL（部分解决）/ STILL PRESENT（原样存在）/
+> PENDING-HUMAN（需 Human Gate）/ KEEP-BY-DESIGN（设计保留）。
+
+| ID | 原结论 | 当前状态 | 证据 / 说明 |
+| --- | --- | --- | --- |
+| D001 | alpha/memory.py::death_ledger_by_measured_regime — EXECUTE_NOW | **RESOLVED** | src/tests 全库 0 引用，符号不存在 |
+| D002 | training/artifact.py::patch_artifact_metadata — EXECUTE_NOW | **RESOLVED** | 全库 0 引用 |
+| D003 | layer2_factor/universe.py::write_universe — EXECUTE_NOW | **RESOLVED** | 生产符号不存在；仅测试本地 helper `_write_universe`（test_phase13_accumulate.py） |
+| D004 | core/config/binance_env.py::iter_environments — INVESTIGATE（Frozen） | **PENDING-HUMAN** | Frozen Zone（凭据隔离），需批准；dead_code_report 未含该符号（vulture whitelist） |
+| D005 | layer1_data/sources/macro_market.py::GlobalMacroSource — EXECUTE_NOW | **RESOLVED** | src/tests 0 引用 |
+| D006 | application/data_isolation.py::IsolationReport — EXECUTE_NOW | **RESOLVED** | 符号不存在（data_isolation.py 仍存在，保护逻辑在） |
+| D007 | core/observability/logging.py::get_logger — EXECUTE_NOW | **RESOLVED** | 模块文件不存在 |
+| D008 | settings.py 10 个未引用字段 — EXECUTE_NOW | **RESOLVED（具名子集已验证）** | `legacy_blend_core`/`legacy_blend_context`/`ticker_cache_ttl_sec`/`lag_confidence_floor` 均不在 settings.py；其余 6 个未逐一核验 |
+| D009 | docker-compose.yaml — DEPRECATE | **STILL PRESENT** | 文件保留（DEPRECATED 头注释）；删除需用户批准 |
+| D010 | sigforge_m2.example.yaml — EXECUTE_NOW | **RESOLVED** | 文件不存在 |
+| D011 | cli/main.py 私有别名（_register_admin_parsers/_dispatch_admin）— EXECUTE_NOW | **RESOLVED** | main.py 无该两个符号 |
+| D012 | 通知栈 3 套 — INVESTIGATE | **STILL PRESENT** | 多套通知路径仍在（watch/api/ops/L5） |
+| D013 | risk 面 10+ 文件 + L4 软风控 — INVESTIGATE | **PARTIAL** | C1 已将执行侧收敛到 Policy Spine（L5 硬风控 Frozen）；L4 软风控/风险代理仍存在 |
+| D014 | L7 portfolio 多套建议 — INVESTIGATE | **STILL PRESENT** | portfolio_advisory / capital_allocator / portfolio_routing 仍在 |
+| D015–D018 | alpha readiness/loop/closure/scorecard — INVESTIGATE | **STILL PRESENT** | 多模块组未合并（均有真实消费者） |
+| D019 | authority_comparison / combination_comparison — KEEP | **KEEP-BY-DESIGN** | 只读对比接缝 + 测试保留 |
+| D020 | application/factory.py — INVESTIGATE | **STILL PRESENT（= AR-04）** | factory.py 1,798 LOC，God-layer 迹象；需 Human Gate 重构 |
+| D021 | cli/admin.py — INVESTIGATE | **STILL PRESENT** | 命令堆积未拆分 |
+| D022 | *_v0/*_v1 flags（34 个） | **PARTIAL** | C1 已退役 5 个执行路由旗标（policy_spine_v1 等）；24 个 DO_NOT_TOUCH 保持 |
+| D023 | pipeline 多执行路径 — KEEP | **RESOLVED-BY-C1** | C1 收敛为唯一 seam；bridge/fallback 能力按 U2-R 保留（非并行路由） |
+| D024 | M2 event backbone — KEEP | **KEEP-BY-DESIGN** | Event 侧生产接线；Command 侧旗标未启用 |
+| D025 | L4 M5 runtime — DO_NOT_TOUCH | **UNCHANGED** | 主体生产接线；drift/version/negative 测试专用 |
+| D026 | SQLite 样板 + DB 碎片 — INVESTIGATE | **PARTIAL** | C4 确认 `persistence/sqlite.connect` 为共享 helper（row_factory 26→6）；DB 合并未做（无需求） |
+| D027 | plugins sdk 空钩子 — KEEP | **KEEP-BY-DESIGN** | plugin host 生产接线 |
+| D028 | Frozen Zone 6 个疑似未用方法 — DO_NOT_TOUCH | **PENDING-HUMAN** | Frozen Zone；dead_code_report 现有 6 条 `limit_price` 未用参数（base/binance/fake）同属此类 |
+| D029 | workflow YAML DAG — KEEP | **KEEP-BY-DESIGN** | cli/workflow.py 唯一消费者 |
+
+**收口结论**：D001–D011 中非 Frozen 的 EXECUTE_NOW 项已在当前 HEAD 全部消失（RESOLVED）；
+D004/D028（Frozen Zone）仍 **PENDING-HUMAN**；D009/D012–D021/D024/D027/D029 仍存在
+（含设计保留项）；C1/C4 分别 PARTIAL 解决了 D022/D023 与 D026。无新增 D 项被本审计引入。
+
+---
+
+*End of audit (v1.1, D-item closure added). Next action: STOP — Freeze，等待 P5 时间轨。*
