@@ -11,7 +11,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from typing import Any
 
-from sigforge.layer1_data.models import MarketSnapshot
+from sigforge.layer1_data.models import MarketSnapshot, OHLCVBar
 from sigforge.layer4_decision.indicators import compute_indicators, ohlcv_bars_to_dicts
 
 _VOL_THRESHOLD = 0.035
@@ -108,3 +108,17 @@ class RegimeEngineV3:
             classes=prob,
             dominant=dominant,
         )
+
+
+def detect_training_regime_v3(bars: list[OHLCVBar]) -> str:
+    """AR-01 Stage 3: explicit V3 training-regime adapter (news-free state label).
+
+    New training dataset construction must use this adapter so regime tags are
+    produced by the canonical RegimeEngineV3 authority. Historical V2-era rows
+    remain immutable evidence.
+    """
+    if not bars:
+        snapshot = MarketSnapshot(symbol="SYNTHETIC", ohlcv=[])
+    else:
+        snapshot = MarketSnapshot(symbol="SYNTHETIC", ohlcv=bars)
+    return RegimeEngineV3().assess(snapshot).dominant

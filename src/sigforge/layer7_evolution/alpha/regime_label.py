@@ -30,7 +30,7 @@ CREATE TABLE IF NOT EXISTS regime_label (
 CREATE INDEX IF NOT EXISTS idx_regime_label_label ON regime_label(label, ts);
 """
 
-DEFAULT_LABEL_VERSION = "pit_v2"
+DEFAULT_LABEL_VERSION = "pit_v3"
 DEFAULT_LABEL_SOURCE = "regime_engine_v3"
 
 

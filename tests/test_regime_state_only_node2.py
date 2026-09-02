@@ -64,7 +64,8 @@ def test_pit_label_matches_runtime_state() -> None:
     label = label_regime_from_bars(bars, fear_greed_index=5)
     assert label == RegimeEngineV3().assess(snap).dominant
     assert label != "event_risk"
-    assert DEFAULT_LABEL_VERSION == "pit_v2"
+    # AR-01 Stage 3: new PIT labels default to the V3 contract version.
+    assert DEFAULT_LABEL_VERSION == "pit_v3"
 
 
 def test_regime_router_excludes_event_risk_and_defaults() -> None:
