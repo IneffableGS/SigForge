@@ -98,3 +98,53 @@ def test_expected_funding_not_confused_with_realized() -> None:
     # even a positive expected funding estimate present elsewhere does not
     # change the realized derivation (input stays None -> partial).
     assert rec.status == "partial"
+
+
+# ---------------- Stage 2: consumers never coerce missing/partial to 0 ----------------
+
+
+def _build_ledger_db(tmp_path, rows) -> Path:
+    import sqlite3
+    from pathlib import Path
+
+    db = tmp_path / "eval.db"
+    with sqlite3.connect(db) as conn:
+        conn.execute(
+            "CREATE TABLE evaluation_entries (id INTEGER PRIMARY KEY,"
+            " trace_id TEXT, symbol TEXT, kind TEXT, regime TEXT,"
+            " payload TEXT, created_at TEXT)"
+        )
+        for i, pnl in enumerate(rows):
+            conn.execute(
+                "INSERT INTO evaluation_entries (trace_id, symbol, kind, regime,"
+                " payload, created_at) VALUES (?,?,?,?,?,?)",
+                (
+                    f"t{i}",
+                    "BTC/USDT",
+                    "live_alpha",
+                    "trending",
+                    __import__("json").dumps({"pnl_pct": pnl, "success": True}),
+                    "2026-09-01T00:00:00+00:00",
+                ),
+            )
+    return db
+
+
+def test_optimizer_skips_rows_without_realized_pnl(tmp_path) -> None:
+    from sigforge.layer7_evolution.alpha.optimizer_run import _live_outcomes_from_ledger
+
+    db = _build_ledger_db(tmp_path, [0.05, None, 0.03])
+    outcomes = _live_outcomes_from_ledger(db, limit=10)
+    assert len(outcomes) == 2  # None row skipped, not coerced to 0.0
+
+
+def test_consumer_sources_have_no_missing_to_zero_coercion() -> None:
+    import sigforge.layer7_evolution.alpha.attribution as attribution
+    import sigforge.layer7_evolution.alpha.first_order_evidence as foe
+
+    # attribution skips non-numeric pnl (never 0)
+    src_attr = inspect.getsource(attribution)
+    assert "isinstance(pnl, (int, float))" in src_attr
+    # first_order only appends numeric pnl
+    src_foe = inspect.getsource(foe)
+    assert "isinstance(value, (int, float))" in src_foe

@@ -70,7 +70,11 @@ def _live_outcomes_from_ledger(db_path, *, limit: int) -> list[tuple[str, TradeO
     results: list[tuple[str, TradeOutcome]] = []
     for trace_id, symbol, regime, payload_json in rows:
         payload = json.loads(payload_json)
-        pnl_pct = float(payload.get("pnl_pct", 0.0))
+        raw_pnl = payload.get("pnl_pct")
+        # T1-PnL: no realized evidence (None/PARTIAL) is never coerced to 0.0.
+        if not isinstance(raw_pnl, (int, float)):
+            continue
+        pnl_pct = float(raw_pnl)
         success = bool(payload.get("success", pnl_pct >= 0))
         meta = payload.get("metadata") or {}
         regime_probability = payload.get("regime_probability")
