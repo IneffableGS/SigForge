@@ -61,6 +61,42 @@ V2_FIELDS = (
     "input_snapshot_hash",
 )
 
+# T6-R: identities required before a decision record may be considered fully
+# reproducible. dataset_identity / feature_version are deferred capabilities
+# (EVIDENCE MISSING) today, so current records stay PARTIAL — never REPRODUCIBLE.
+REPRODUCIBILITY_REQUIRED = (
+    "code_version",
+    "config_hash",
+    "dependency_fingerprint",
+    "regime_version",
+    "dataset_identity",
+    "feature_version",
+    "model_artifact_hash",
+    "input_snapshot_hash",
+)
+
+
+def provenance_status(block: DecisionProvenance | None) -> str:
+    """UNKNOWN / PARTIAL / REPRODUCIBLE interpretation of a provenance block.
+
+    REPRODUCIBLE only when every required identity is present; a missing
+    required identity is PARTIAL even when other real identities exist.
+    Missing provenance evidence (or none) is UNKNOWN.
+    """
+    if block is None:
+        return "UNKNOWN"
+    present_any = any(
+        getattr(block, f, None) is not None for f in REPRODUCIBILITY_REQUIRED
+    )
+    if not present_any:
+        return "UNKNOWN"
+    missing_required = [
+        f for f in REPRODUCIBILITY_REQUIRED if getattr(block, f, None) is None
+    ]
+    if missing_required:
+        return "PARTIAL"
+    return "REPRODUCIBLE"
+
 
 def _universe_ref_from(universe_provenance: Any) -> UniverseRef | None:
     if universe_provenance is None:

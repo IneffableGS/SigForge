@@ -84,13 +84,12 @@ def test_missing_identity_recorded_not_fabricated() -> None:
 def test_provenance_status_vocabulary() -> None:
     from sigforge.layer4_decision.provenance import provenance_status
 
-    intent = build_provenance_v2(_intent())
-    assert provenance_status(intent.decision_provenance) in {
-        "REPRODUCIBLE",
-        "PARTIAL",
-        "UNKNOWN",
-    }
+    intent = build_provenance_v2(_intent(), code_version="cv-1")
+    # dataset_identity / feature_version are EVIDENCE MISSING (deferred), so a
+    # current decision record must never be labelled fully REPRODUCIBLE.
+    assert provenance_status(intent.decision_provenance) == "PARTIAL"
     assert provenance_status(None) == "UNKNOWN"
+    assert provenance_status(build_provenance_v2(_intent()).decision_provenance) == "UNKNOWN"
 
 
 def test_no_retrospective_env_fill_source_guard() -> None:
