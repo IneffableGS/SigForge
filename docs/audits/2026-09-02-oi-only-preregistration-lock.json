@@ -1,0 +1,59 @@
+{
+  "unit": "H-OI-8H",
+  "scope": "oi-only",
+  "hypothesis": "H1: 8h dOI/OI of BTC-USDT perpetual has a cost-after positive reproducible net edge on future h24 returns in preregistered funding/vol conditions",
+  "frozen_at_utc": "2026-09-02T14:00:00Z",
+  "direction_rule": "follow oi direction: long if dOI/OI>0, short if <0, no trade otherwise",
+  "dataset_fingerprint": "fff034c7804094daba63697e37a035b28505ce5a617706eb8e53b5a71f3e0cb2",
+  "panel_sha256": "3cbec51df3df1a4c189990025cd8c3e6b54933272c6481d49ee0da0a4bf95367",
+  "panel_rows": 536,
+  "selected_rows": 179,
+  "selected_first_utc": "2026-03-07T00:00:00Z",
+  "selected_last_utc": "2026-09-01T00:00:00Z",
+  "sampling": "step 3 over 8h grid (24h spacing)",
+  "horizon_hours": 24,
+  "feature": "OI(E)/OI(E-8h)-1",
+  "cost_model": {
+    "round_trip_bps": 18.1,
+    "round_trip_formula": "fee5+spread2+slippage2 per leg x2 +0.1 precision",
+    "funding": "sum of realized gate rates at E+8h/E+16h/E+24h; long pays, short receives",
+    "venue_spread_added": false,
+    "venue_cost_verified": false
+  },
+  "windows": {
+    "n": 179,
+    "min_bars": 40,
+    "oos_frac": 0.6,
+    "oos_start_raw": 107,
+    "purge_obs": 1,
+    "embargo_obs": 1,
+    "is_rows": [40, 106],
+    "is_count": 67,
+    "oos_rows": [109, 178],
+    "oos_count": 70,
+    "degraded_oos_rows": [143, 178],
+    "degraded_oos_count": 36
+  },
+  "research_gate": {
+    "min_oos_samples": 50,
+    "net_edge_positive": true,
+    "ci_low_min_bps": 22.0,
+    "primary_only": true,
+    "purged": true,
+    "anti_leakage": true
+  },
+  "ci_method": "time_block_bootstrap_mean_ci(block_size=3, seed=0, n_boot=2000)",
+  "variants": 1,
+  "regime_cells": [
+    "funding_tercile",
+    "volatility_tercile",
+    "funding_x_volatility_double_condition"
+  ],
+  "robustness": [
+    "R1_degraded_oos_second_half",
+    "R2_cost_stress_1_5x"
+  ],
+  "replication": "independent implementation, same frozen dataset, deltas<=1e-6 bps",
+  "candidate_boundary": "research gate pass does not create candidate or certification",
+  "immutable": true
+}
