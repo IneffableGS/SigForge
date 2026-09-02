@@ -1707,6 +1707,9 @@ class AnalyzeService:
                     from sigforge.application.provenance_env import (
                         decision_environment_stamp,
                     )
+                    from sigforge.application.regime_version import (
+                        regime_version_from_settings,
+                    )
                     from sigforge.layer4_decision.provenance import (
                         build_provenance_v2,
                     )
@@ -1717,6 +1720,9 @@ class AnalyzeService:
                         code_version=_stamp.get("code_version"),
                         config_hash=_stamp.get("config_hash"),
                         dependency_fingerprint=_stamp.get("dependency_fingerprint"),
+                        # AR-01 Stage 2: canonical V3 regime version from the
+                        # same effective k2/k3 that produced the V3 stash.
+                        regime_version=regime_version_from_settings(self._app.settings),
                     )
                     block_key, block_reason = await self._publish_trade_intent(
                         trace,

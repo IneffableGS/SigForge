@@ -9,13 +9,30 @@ exist yet. Stage 1+ makes these GREEN without touching Frozen profiles.
 
 from __future__ import annotations
 
+from datetime import datetime, timezone
+from decimal import Decimal
 from types import SimpleNamespace
 
 import pytest
 
 from sigforge.application.decision_pipeline import run_forecast
+from sigforge.contracts.intent import ExitSpec, IntentType, TradeIntent
 from sigforge.layer1_data.models import MarketSnapshot, OHLCVBar
 from sigforge.layer7_evolution.alpha.authority import evaluate_alpha_authority
+
+
+def _intent() -> TradeIntent:
+    return TradeIntent(
+        intent_id="regime-intent-1",
+        symbol="BTC/USDT",
+        intent_type=IntentType.OPEN_LONG,
+        confidence=0.5,
+        exit=ExitSpec(stop_loss_pct=Decimal("0.02"), take_profit_pct=Decimal("0.05")),
+        valid_until=datetime.now(timezone.utc),
+        agent_votes={},
+        dissent=[],
+        thesis_summary="regime-contract",
+    )
 
 
 def _snapshot() -> MarketSnapshot:
@@ -147,6 +164,34 @@ def test_regime_version_never_fabricated() -> None:
 
     with pytest.raises((TypeError, ValueError)):
         build_regime_version()  # type: ignore[call-arg]
+
+
+def test_regime_version_from_settings_matches_builder() -> None:
+    from sigforge.application.regime_version import (
+        build_regime_version,
+        regime_version_from_settings,
+    )
+
+    settings = SimpleNamespace(forecast=SimpleNamespace(regime_k2=200.0, regime_k3=350.0))
+    assert regime_version_from_settings(settings) == build_regime_version(k2=200.0, k3=350.0)
+    assert regime_version_from_settings(None) is None  # no fabrication
+    assert regime_version_from_settings(SimpleNamespace(forecast=None)) is None
+
+
+def test_decision_provenance_v2_carries_regime_version() -> None:
+    from sigforge.contracts.provenance import DecisionProvenance
+    from sigforge.layer4_decision.provenance import build_provenance_v2
+
+    intent = _intent()
+    with_v = build_provenance_v2(intent, regime_version="v3:state_v2:abc123")
+    assert with_v.decision_provenance is not None
+    assert with_v.decision_provenance.regime_version == "v3:state_v2:abc123"
+    assert "regime_version" not in with_v.decision_provenance.missing_fields
+
+    without = build_provenance_v2(intent)
+    assert without.decision_provenance is not None
+    assert without.decision_provenance.regime_version is None
+    assert "regime_version" in without.decision_provenance.missing_fields
 
 
 # ---------------- 6. Authority parity / fail-closed ----------------
