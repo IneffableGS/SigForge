@@ -1,0 +1,217 @@
+"""AR-01 Stage 0 — canonical V3 regime authority contract tests.
+
+Expected RED against current code: soak_demo / small_live production forecast
+routing still selects V2 via RegimeRouter.route() when regime_v2_enabled is
+absent (default False); V3 stash is flag-gated and does not emit regime_state_v3
+from run_forecast; regime_version builder and pit_v3 label contract do not
+exist yet. Stage 1+ makes these GREEN without touching Frozen profiles.
+"""
+
+from __future__ import annotations
+
+from types import SimpleNamespace
+
+import pytest
+
+from sigforge.application.decision_pipeline import run_forecast
+from sigforge.layer1_data.models import MarketSnapshot, OHLCVBar
+from sigforge.layer7_evolution.alpha.authority import evaluate_alpha_authority
+
+
+def _snapshot() -> MarketSnapshot:
+    bars = [
+        OHLCVBar(
+            timestamp=1_000_000 + i * 3600,
+            open=100.0 + i,
+            high=102.0 + i,
+            low=99.0 + i,
+            close=101.0 + i,
+            volume=10.0,
+        )
+        for i in range(5)
+    ]
+    return MarketSnapshot(symbol="BTC/USDT", timeframe="1h", ohlcv=bars)
+
+
+def _app(regime_v2_enabled: bool) -> SimpleNamespace:
+    fc = SimpleNamespace(
+        regime_router_enabled=True,
+        regime_v2_enabled=regime_v2_enabled,
+        regime_k1=0.12,
+        regime_k2=200.0,
+        regime_k3=350.0,
+        multi_horizon=SimpleNamespace(enabled=False, horizons=[]),
+    )
+    engine = SimpleNamespace(_models={"heuristic": object()})
+
+    async def fake_forecast(symbol, snapshot, *, horizon, models, trace_id):
+        return SimpleNamespace(model_health={}, trend="up", confidence=0.6)
+
+    engine.forecast = fake_forecast
+    return SimpleNamespace(
+        settings=SimpleNamespace(forecast=fc),
+        forecast_engine=engine,
+        bus=None,
+    )
+
+
+class _SpyRouter:
+    calls: list[str] = []
+
+    def __init__(self, *args, **kwargs) -> None:
+        pass
+
+    @classmethod
+    def reset(cls) -> None:
+        cls.calls = []
+
+    def route_with_probabilities(self, snapshot, *, available=None):
+        type(self).calls.append("route_with_probabilities")
+        return "ranging", list(available or [])
+
+    def route(self, snapshot, *, available=None):
+        type(self).calls.append("route")
+        return "ranging", list(available or [])
+
+
+async def _run(app, snapshot):
+    return await run_forecast(app, "BTC/USDT", snapshot, horizon=12, trace_id="t")
+
+
+# ---------------- 1/2. Production V3 authority + flag independence ----------------
+
+
+async def test_small_live_soak_semantics_routing_is_v3_not_v2(monkeypatch) -> None:
+    """regime_v2_enabled=False (soak_demo/small_live effective) must still use V3."""
+    _SpyRouter.reset()
+    monkeypatch.setattr(
+        "sigforge.layer2_forecast.regime_router.RegimeRouter", _SpyRouter
+    )
+    await _run(_app(regime_v2_enabled=False), _snapshot())
+    assert "route_with_probabilities" in _SpyRouter.calls  # RED: route() used today
+    assert "route" not in _SpyRouter.calls  # RED: legacy V2 route() called today
+
+
+async def test_flag_true_routing_is_v3(monkeypatch) -> None:
+    """regime_v2_enabled=True must route via V3 probability path (never V2)."""
+    _SpyRouter.reset()
+    monkeypatch.setattr(
+        "sigforge.layer2_forecast.regime_router.RegimeRouter", _SpyRouter
+    )
+    await _run(_app(regime_v2_enabled=True), _snapshot())
+    assert "route_with_probabilities" in _SpyRouter.calls
+    assert "route" not in _SpyRouter.calls
+
+
+# ---------------- 3/4. V3 stash authority ----------------
+
+
+async def test_forecast_always_stashes_canonical_regime_state_v3() -> None:
+    for flag in (False, True):
+        snap = _snapshot()
+        await _run(_app(regime_v2_enabled=flag), snap)
+        # RED: run_forecast never writes regime_state_v3 today (stash is
+        # flag-gated and only writes the regime_v2 alias key).
+        assert snap.metadata.get("regime_state_v3") is not None
+
+
+async def test_regime_v2_metadata_is_v3_derived_alias() -> None:
+    """Compatibility metadata regime_v2 must carry V3 classes (alias, not authority)."""
+    from sigforge.layer2_forecast.regime_engine_v3 import RegimeEngineV3
+
+    snap = _snapshot()
+    await _run(_app(regime_v2_enabled=True), snap)
+    expected = RegimeEngineV3().assess(_snapshot()).classes
+    alias = snap.metadata.get("regime_v2")
+    assert alias is not None
+    assert alias == expected
+
+
+# ---------------- 5. Provenance contract ----------------
+
+
+def test_build_regime_version_format_and_fingerprint() -> None:
+    from sigforge.application.regime_version import build_regime_version
+
+    v = build_regime_version(k2=200.0, k3=350.0)
+    assert v.startswith("v3:state_v2:")
+    fp = v.split(":", 2)[2]
+    assert len(fp) == 64
+    assert build_regime_version(k2=200.0, k3=350.0) == v  # deterministic
+    assert build_regime_version(k2=201.0, k3=350.0) != v  # params fingerprint
+
+
+def test_regime_version_never_fabricated() -> None:
+    # Missing canonical params must fail closed (no fake fingerprint).
+    from sigforge.application.regime_version import build_regime_version
+
+    with pytest.raises((TypeError, ValueError)):
+        build_regime_version()  # type: ignore[call-arg]
+
+
+# ---------------- 6. Authority parity / fail-closed ----------------
+
+
+def _green(**overrides) -> dict:
+    base = {
+        "integration_mode": "enhance",
+        "eligible_signals": [object()],
+        "alpha_ref": "ar-1",
+        "expected_edge_bps": 12.5,
+        "registry_state": "live",
+        "health_ok": True,
+        "decay_ok": True,
+        "evidence_ok": True,
+        "symbol_ok": True,
+        "regime_ok": True,
+        "sample_count": 60,
+        "min_samples": 10,
+        "min_edge_bps": 8.0,
+        "human_approved": True,
+    }
+    base.update(overrides)
+    return base
+
+
+def test_authority_regime_ok_true_passes_v3_parity() -> None:
+    result = evaluate_alpha_authority(**_green())
+    assert result.allowed is True
+
+
+def test_authority_regime_mismatch_stays_fail_closed() -> None:
+    result = evaluate_alpha_authority(**_green(regime_ok=False))
+    assert result.allowed is False
+    assert any("regime" in r for r in result.reasons)
+
+
+# ---------------- 7/8. Label contract & historical immutability ----------------
+
+
+def test_new_label_contract_version_is_pit_v3() -> None:
+    from sigforge.layer7_evolution.alpha import regime_label
+
+    assert regime_label.DEFAULT_LABEL_VERSION == "pit_v3"  # RED: still pit_v2
+
+
+def test_historical_v2_labels_preserved_immutable(tmp_path) -> None:
+    from sigforge.layer7_evolution.alpha.regime_label import RegimeLabelStore
+
+    store = RegimeLabelStore(tmp_path / "labels.db")
+    store.upsert(
+        ts="2026-08-01",
+        symbol="BTC/USDT",
+        label="trending",
+        label_version="pit_v2",
+        source="regime_engine_v2",
+    )
+    store.upsert(
+        ts="2026-08-01",
+        symbol="BTC/USDT",
+        label="ranging",
+        label_version="pit_v3",
+        source="regime_engine_v3",
+    )
+    v2 = store.label_for("2026-08-01", "BTC/USDT", label_version="pit_v2")
+    v3 = store.label_for("2026-08-01", "BTC/USDT", label_version="pit_v3")
+    assert v2 == "trending"  # historical evidence untouched
+    assert v3 == "ranging"  # same ts different version coexist (no overwrite)
