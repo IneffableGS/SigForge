@@ -188,11 +188,15 @@ async def fetch_open_interest_history_paginated(
 ) -> tuple[list[tuple[int, float]], str]:
     """OI-only research unit: deterministic Gate historical pagination.
 
-    Walks Gate ``contract_stats`` backward from ``end_utc_ms`` in descending
-    ``to`` windows, deduplicates by timestamp and returns a stable ascending
-    series. Gate fallback only (Binance 451 in this environment); provenance
-    string is always "gate". Bounded by ``max_pages`` so a server that stops
-    honouring the window fails closed instead of looping.
+    Walks Gate ``contract_stats`` backward from ``end_utc_ms`` using ``to``-only
+    windows (no ``from``): Gate's public endpoint silently ignores/clamps
+    ``to`` when a deep ``from`` is supplied, but honors ``to`` reliably when
+    ``from`` is omitted. The client keeps a lower bound at ``start_utc_ms`` so
+    only the requested window is collected. Rows are deduplicated by timestamp
+    and returned as a stable ascending series. Gate fallback only (Binance 451
+    in this environment); provenance string is always "gate". Bounded by
+    ``max_pages`` so a server that stops honouring the window fails closed
+    instead of looping.
     """
     import asyncio
 
@@ -223,7 +227,6 @@ async def fetch_open_interest_history_paginated(
                 "contract": contract,
                 "interval": interval,
                 "limit": page_limit,
-                "from": start_s,
                 "to": cursor_s,
             }
         )

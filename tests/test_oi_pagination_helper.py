@@ -102,3 +102,58 @@ def test_paginated_oi_max_pages_guard():
     n, source = asyncio.run(run())
     assert source == "gate"
     assert n == 2  # deduped; loop terminated by max_pages (no infinite loop)
+
+
+def test_paginated_oi_never_sends_deep_from():
+    """Gate contract_stats silently mis-honors `to` when a deep `from` is sent;
+    the helper must page with `to`-only windows and enforce the start bound
+    client-side."""
+    from sigforge.layer1_data.sources.funding_history import (
+        fetch_open_interest_history_paginated,
+    )
+
+    day = 86400
+    now = 1_700_086_400
+    # Server honours `to` precisely; emulate one page fully inside the window
+    # and a second page that dips below the requested start.
+    sent: list[dict] = []
+
+    async def run():
+        def factory():
+            class _C(_FakeClient):
+                async def get(self, url, *, params):
+                    sent.append(dict(params))
+                    to = params.get("to", 0)
+                    if to >= now - 100 * day:
+                        return _Resp(
+                            _page(
+                                [
+                                    (to - 2 * day, 50.0),
+                                    (to - 1 * day, 60.0),
+                                    (to, 70.0),
+                                ]
+                            )
+                        )
+                    return _Resp(_page([(now - 190 * day, 1.0)]))
+
+            return _C([])
+
+        return await fetch_open_interest_history_paginated(
+            "BTC/USDT",
+            period="1d",
+            start_utc_ms=(now - 180 * day) * 1000,
+            end_utc_ms=now * 1000,
+            page_limit=100,
+            max_pages=10,
+            pause_s=0,
+            client_factory=factory,
+        )
+
+    rows, source = asyncio.run(run())
+    assert source == "gate"
+    assert sent, "expected at least one request"
+    assert all("from" not in p for p in sent), "helper must not send `from`"
+    assert all("to" in p for p in sent)
+    # rows outside the requested start bound are not collected
+    assert all(t >= (now - 180 * day) * 1000 for t, _ in rows)
+    assert rows == sorted(rows)
