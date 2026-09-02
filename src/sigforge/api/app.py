@@ -151,11 +151,37 @@ def create_app(
         heal_task: asyncio.Task | None = None
         fill_recovery_task: asyncio.Task | None = None
         risk_task: asyncio.Task | None = None
+        # T3-B R1: minimal task lifecycle observability (no scheduler).
+        from sigforge.application.task_registry import TaskRegistry
+
+        registry = TaskRegistry()
+
+        def _observe(name: str, task: asyncio.Task) -> None:
+            if task.cancelled():
+                registry.stop(name)
+            elif task.exception() is not None:
+                registry.fail(name, task.exception())
+
+        def _launch(name: str, owner: str, cadence_sec: int, coro) -> asyncio.Task:
+            try:
+                task = asyncio.create_task(coro)
+            except Exception as exc:  # noqa: BLE001 - creation failure observed
+                registry.register(name, owner=owner, cadence_sec=cadence_sec)
+                registry.fail_start(name, exc)
+                raise
+            registry.register(name, owner=owner, cadence_sec=cadence_sec)
+            task.add_done_callback(lambda t, n=name: _observe(n, t))
+            return task
+
         alerts = sf.settings.alerts if sf.settings else None
         if watch_loop and alerts and alerts.enabled and alerts.run_on_serve:
             from sigforge.application.alerts.watch_service import run_alert_watch_loop
 
-            watch_task = asyncio.create_task(run_alert_watch_loop(sf))
+            watch_task = _launch(
+                "alert_watch", "watch_service",
+                int(alerts.poll_interval_sec or 300),
+                run_alert_watch_loop(sf),
+            )
             logger.info(
                 "serve: background alert watch enabled (every %s min)",
                 alerts.poll_interval_sec // 60,
@@ -177,7 +203,11 @@ def create_app(
                         logger.exception("serve: fill-ingest tick failed")
                     await asyncio.sleep(interval)
 
-            fill_task = asyncio.create_task(run_fill_ingest_loop())
+            fill_task = _launch(
+                "fill_ingest", "fill_ingest_service",
+                int(sf.settings.execution.freqtrade.heartbeat_sec or 30),
+                run_fill_ingest_loop(),
+            )
             logger.info(
                 "serve: background fill ingest enabled (every %ss)",
                 sf.settings.execution.freqtrade.heartbeat_sec,
@@ -194,9 +224,14 @@ def create_app(
                         write_heartbeat(build_heartbeat_payload(sf), heartbeat_path)
                     except Exception:  # noqa: BLE001
                         logger.exception("serve: heartbeat write failed")
+                        registry.exception("heartbeat")
+                    else:
+                        registry.tick("heartbeat")
                     await asyncio.sleep(10)
 
-            heartbeat_task = asyncio.create_task(_heartbeat_loop())
+            heartbeat_task = _launch(
+                "heartbeat", "runtime_health", 10, _heartbeat_loop()
+            )
             logger.info("serve: heartbeat enabled -> %s", heartbeat_path)
         from sigforge.application.trading_runtime import (
             run_periodic_ledger_reconciliation,
@@ -210,16 +245,27 @@ def create_app(
                 10,
                 int(sf.settings.execution.ledger_reconcile_interval_sec),
             )
-            ledger_task = asyncio.create_task(
-                run_periodic_ledger_reconciliation(sf, interval_sec=interval)
+            ledger_task = _launch(
+                "periodic_ledger_reconciliation", "trading_runtime", interval,
+                run_periodic_ledger_reconciliation(
+                    sf, interval_sec=interval, registry=registry,
+                    task_name="periodic_ledger_reconciliation",
+                ),
             )
             logger.info(
                 "serve-trading: periodic ledger reconciliation enabled (every %ss)",
                 interval,
             )
         if should_run_fill_recovery(sf):
-            fill_recovery_task = asyncio.create_task(
-                run_periodic_fill_recovery(sf, interval_sec=interval)
+            # T3-B R2: fill recovery cadence is independent of the ledger
+            # reconciliation interval (no shared local scope).
+            fill_interval = max(60, 300)
+            fill_recovery_task = _launch(
+                "periodic_fill_recovery", "trading_runtime", fill_interval,
+                run_periodic_fill_recovery(
+                    sf, interval_sec=fill_interval, registry=registry,
+                    task_name="periodic_fill_recovery",
+                ),
             )
             logger.info(
                 "serve-trading: periodic fill recovery enabled (every %ss)",
@@ -231,7 +277,12 @@ def create_app(
         )
 
         if should_run_truth_healing(sf):
-            heal_task = asyncio.create_task(run_periodic_truth_healing(sf))
+            heal_task = _launch(
+                "periodic_truth_healing", "trading_runtime", 300,
+                run_periodic_truth_healing(
+                    sf, registry=registry, task_name="periodic_truth_healing"
+                ),
+            )
             logger.info(
                 "serve-trading: truth healing enabled "
                 "(every %ss, max %s/hour)",
@@ -248,14 +299,33 @@ def create_app(
                 10,
                 int(sf.settings.execution.risk_check_interval_sec),
             )
-            risk_task = asyncio.create_task(
-                run_periodic_risk_halting(sf, interval_sec=risk_interval)
+            risk_task = _launch(
+                "periodic_risk_halting", "trading_runtime", risk_interval,
+                run_periodic_risk_halting(
+                    sf, interval_sec=risk_interval, registry=registry,
+                    task_name="periodic_risk_halting",
+                ),
             )
             logger.info(
                 "serve-trading: periodic risk halting enabled (every %ss)",
                 risk_interval,
             )
         yield
+        # T3-B shutdown evidence: mark stopping BEFORE cancelling tasks.
+        try:
+            if data_dir is not None:
+                write_heartbeat(
+                    build_heartbeat_payload(sf, process_status="stopping"),
+                    data_dir / "health" / "sigforge_heartbeat.json",
+                )
+        except Exception:  # noqa: BLE001 - shutdown evidence must never break exit
+            logger.exception("serve: stopping heartbeat write failed")
+        for name in (
+            "alert_watch", "fill_ingest", "heartbeat",
+            "periodic_ledger_reconciliation", "periodic_truth_healing",
+            "periodic_fill_recovery", "periodic_risk_halting",
+        ):
+            registry.stop(name)
         for task in (
             watch_task,
             fill_task,

@@ -225,6 +225,8 @@ async def run_periodic_risk_halting(
     *,
     interval_sec: int | None = None,
     sleep: Any | None = None,
+    registry: Any = None,
+    task_name: str = "periodic_risk_halting",
 ) -> None:
     """Periodic Risk Rule Engine loop (Task 2). Never blocks startup; a single
     failed check never terminates the loop; cancellable via task.cancel()."""
@@ -240,6 +242,8 @@ async def run_periodic_risk_halting(
             await run_risk_halting_check(sf)
         except Exception:  # noqa: BLE001 - never kill the background task
             logger.exception("serve-trading: risk halting tick failed")
+            if registry is not None:
+                registry.exception(task_name)
         try:
             from sigforge.application.cross_state_invariant import (
                 evaluate_runtime_invariants_for,
@@ -252,6 +256,10 @@ async def run_periodic_risk_halting(
                 )
         except Exception:  # noqa: BLE001 - never kill the background task
             logger.exception("serve-trading: cross-state invariant tick failed")
+            if registry is not None:
+                registry.exception(task_name)
+        if registry is not None:
+            registry.tick(task_name)
         await do_sleep(interval)
 
 
@@ -442,6 +450,8 @@ async def run_periodic_ledger_reconciliation(
     *,
     interval_sec: int,
     sleep: Any = asyncio.sleep,
+    registry: Any = None,
+    task_name: str = "periodic_ledger_reconciliation",
 ) -> None:
     """Background loop reconciling UNKNOWN/SUBMITTING ledger entries.
 
@@ -461,12 +471,16 @@ async def run_periodic_ledger_reconciliation(
             )
         except Exception:  # noqa: BLE001 - a tick must never kill the runtime
             logger.exception("periodic ledger reconciliation tick failed")
+            if registry is not None:
+                registry.exception(task_name)
             continue
         if results:
             logger.info(
                 "periodic ledger reconciliation: processed %s entries",
                 len(results),
             )
+        if registry is not None:
+            registry.tick(task_name)
 
 
 async def run_periodic_fill_recovery(
@@ -474,6 +488,8 @@ async def run_periodic_fill_recovery(
     *,
     interval_sec: int = 300,
     sleep: Any = asyncio.sleep,
+    registry: Any = None,
+    task_name: str = "periodic_fill_recovery",
 ) -> None:
     """Background loop consuming SUBMITTED orders via the existing FillRecovery.
 
@@ -504,6 +520,11 @@ async def run_periodic_fill_recovery(
                 )
         except Exception:  # noqa: BLE001 - a tick must never kill the runtime
             logger.exception("periodic fill recovery tick failed")
+            if registry is not None:
+                registry.exception(task_name)
+            continue
+        if registry is not None:
+            registry.tick(task_name)
 
 
 def write_startup_heartbeat(
@@ -716,6 +737,8 @@ async def run_periodic_truth_healing(
     max_per_hour: int = 3,
     sleep: Any | None = None,
     now_fn: Callable[[], float] | None = None,
+    registry: Any = None,
+    task_name: str = "periodic_truth_healing",
 ) -> None:
     """Controlled self-healing for a failed truth reconciliation (G3-R).
 
@@ -733,11 +756,15 @@ async def run_periodic_truth_healing(
     attempts: list[float] = []
     while True:
         await do_sleep(interval)
+        if registry is not None:
+            registry.tick(task_name)
         if not should_run_truth_healing(sf):
             continue
         try:
             truth = (sf.repository.load_execution_truth_state() or {})
         except Exception:  # noqa: BLE001
+            if registry is not None:
+                registry.exception(task_name)
             continue
         if truth.get("truth_verified") is True:
             continue
@@ -752,6 +779,8 @@ async def run_periodic_truth_healing(
             recovery = await asyncio.to_thread(run_trading_startup_recovery, sf)
         except Exception as exc:  # noqa: BLE001
             logger.exception("serve-trading: truth healing tick failed")
+            if registry is not None:
+                registry.exception(task_name, exc)
             recovery = {"phase": "error", "error": str(exc)}
         audit = getattr(getattr(sf, "pipeline", None), "audit", None)
         if audit is not None:
