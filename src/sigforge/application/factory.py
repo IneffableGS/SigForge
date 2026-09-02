@@ -1145,6 +1145,38 @@ class AnalyzeService:
         *,
         data_gate=None,
     ) -> tuple[str | None, str | None]:
+        mode = str(getattr(self._app, "mode", "") or "")
+        if mode.strip().lower() == "live":
+            # T2 Wave D (ADR-0515): I6 — invariant violation rejects the intent
+            # fail-closed before it can reach the Frozen execution path.
+            from sigforge.application.cross_state_invariant import (
+                evaluate_cross_state_invariants,
+                invariant_rejection_for,
+                snapshot_from_app,
+            )
+
+            verdict = evaluate_cross_state_invariants(snapshot_from_app(self._app))
+            if not verdict.ok:
+                rejection = invariant_rejection_for(verdict, intent_id=intent.intent_id)
+                logger.warning(
+                    "cross-state invariant blocked intent trace=%s reasons=%s",
+                    trace_id,
+                    verdict.reasons,
+                )
+                from sigforge.application.trade_gate_ledger import record_gate_ledger
+
+                record_gate_ledger(
+                    getattr(self._app, "decision_ledger", None),
+                    correlation_id=trace_id,
+                    gate="CROSS_STATE_INVARIANT",
+                    verdict={
+                        "allowed": False,
+                        "reason": rejection.reason,
+                        "violated": rejection.violated,
+                        "opens_blocked": rejection.opens_blocked,
+                    },
+                )
+                return "cross_state_invariant", "; ".join(verdict.reasons)
         from sigforge.application.data_gate import should_block_open_for_data_gate
         from sigforge.application.trade_intent_publish import ensure_trade_intent_published
 

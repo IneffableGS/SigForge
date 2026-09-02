@@ -305,6 +305,17 @@ def cmd_mode_promote(args) -> int:
         except EOFError:
             print("FAIL: confirm required")
             return 1
+    if target == TradingMode.LIVE:
+        # T2 Wave D (ADR-0515): I5 — promote->LIVE requires I1^I2^I3^I4.
+        from sigforge.application.cross_state_invariant import (
+            evaluate_live_promotion,
+            snapshot_from_app,
+        )
+
+        verdict = evaluate_live_promotion(snapshot_from_app(app))
+        if not verdict.ok:
+            print(f"FAIL: live promote blocked by cross-state invariants: {verdict.reasons}")
+            return 1
     try:
         ctx = app.mode_runtime.promote(target, confirm=confirm)
     except (PromoteRejected, ModeTransitionError) as exc:
