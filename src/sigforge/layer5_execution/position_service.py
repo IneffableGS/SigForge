@@ -17,6 +17,13 @@ def build_position_from_execution(
     result: OrderResult,
     repository: Repository | None = None,
 ) -> Position:
+    """Build an intent-preview Position from a single execution result.
+
+    T1/Wave C (ADR-0515): preview-only — never persists and never becomes a
+    Position authority. Canonical Position truth is the fill-history projection
+    ``repository.recompute_position``. ``repository`` is retained for API
+    compatibility and intentionally ignored for writes.
+    """
     side = "long" if intent.intent_type in _LONG_TYPES else "short"
     take_profit_ids = [result.take_profit_order_id] if result.take_profit_order_id else []
     position = Position(
@@ -37,6 +44,4 @@ def build_position_from_execution(
         leverage=result.leverage,
         liquidation_price=result.liquidation_price,
     )
-    if repository:
-        repository.save_position(position)
     return position

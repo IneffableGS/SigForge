@@ -37,7 +37,6 @@ from sigforge.layer5_execution.order_command_factory import (
 )
 from sigforge.layer5_execution.portfolio.engine import PortfolioEngine, PositionSizer
 from sigforge.layer5_execution.position_ops import REDUCE_FRACTION
-from sigforge.layer5_execution.position_service import build_position_from_execution
 from sigforge.layer5_execution.protector import Protector
 from sigforge.layer5_execution.recovery.fill_recovery import FillRecovery
 from sigforge.layer5_execution.recovery.position_sync import PositionSync
@@ -676,9 +675,9 @@ class ExecutionPipeline:
             return
         if intent.intent_type == IntentType.REVERSE and open_position is not None:
             self.repo.close_position(open_position.position_id)
-            build_position_from_execution(intent, result, self.repo)
+            self.repo.recompute_position(intent.symbol)
             return
-        build_position_from_execution(intent, result, self.repo)
+        self.repo.recompute_position(intent.symbol)
 
     def _record_fill(
         self,

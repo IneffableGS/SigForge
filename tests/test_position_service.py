@@ -52,9 +52,52 @@ def test_build_short_position_side():
     assert pos.side == "short"
 
 
-def test_build_persists_when_repo_given(tmp_path):
+def test_build_preview_does_not_persist_when_repo_given(tmp_path):
     from sigforge.persistence.repository import Repository
 
     repo = Repository(tmp_path / "qf.db")
     pos = build_position_from_execution(_intent(), _result(), repository=repo)
+    # T1/Wave C: preview-only — direct negative assertion, no repository write.
+    assert repo.get_position(pos.position_id) is None
+    assert repo.count_open_positions() == 0
+
+
+def test_canonical_position_persists_via_fill_projection(tmp_path):
+    from decimal import Decimal
+
+    from sigforge.persistence.repository import Repository
+
+    repo = Repository(tmp_path / "qf.db")
+    repo.record_fill(
+        fill_id="f1", symbol="BTC/USDT", side="buy", amount=Decimal("0.3"),
+        price=Decimal("100"), intent_type="open_long", immutable=True,
+    )
+    pos = repo.recompute_position("BTC/USDT")
+    assert pos is not None
     assert repo.get_position(pos.position_id) is not None
+    assert repo.count_open_positions() == 1
+
+
+def test_repeated_preview_does_not_change_canonical(tmp_path):
+    from decimal import Decimal
+
+    from sigforge.persistence.repository import Repository
+
+    repo = Repository(tmp_path / "qf.db")
+    repo.record_fill(
+        fill_id="f1", symbol="BTC/USDT", side="buy", amount=Decimal("0.1"),
+        price=Decimal("60000"), intent_type="open_long", immutable=True,
+    )
+    repo.record_fill(
+        fill_id="f2", symbol="BTC/USDT", side="buy", amount=Decimal("0.1"),
+        price=Decimal("61000"), intent_type="add", immutable=True,
+    )
+    canonical = repo.recompute_position("BTC/USDT")
+    assert canonical is not None
+    assert canonical.size == Decimal("0.2")
+    build_position_from_execution(_intent(), _result(), repository=repo)
+    build_position_from_execution(_intent(), _result(), repository=repo)
+    after = repo.recompute_position("BTC/USDT")
+    assert after is not None
+    assert after.size == Decimal("0.2")
+    assert after.entry_price == Decimal("60500")

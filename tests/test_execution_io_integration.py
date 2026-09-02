@@ -40,9 +40,25 @@ def test_exchange_to_position_to_store(tmp_path):
         leverage=2,
         liquidation_price=Decimal("55"),
     )
-    pos = build_position_from_execution(intent, result, repository=repo)
-
+    # T1/Wave C: preview-only — no persistence side effect.
+    preview = build_position_from_execution(intent, result, repository=repo)
+    assert repo.get_position(preview.position_id) is None
+    # Canonical persistence: fill projection (pipeline order: record_fill → recompute).
+    repo.record_fill(
+        fill_id=order["id"], symbol="BTC/USDT", side="buy", amount=result.amount,
+        price=result.fill_price, fee_usdt=Decimal("0"), intent_type="open_long",
+        immutable=True,
+    )
+    repo.recompute_position("BTC/USDT")
     assert store.open_position_count == 1
-    reloaded = repo.get_position("pos-1")
-    assert reloaded.leverage == 2
-    assert reloaded.liquidation_price == Decimal("55")
+    reloaded = repo.get_open_position_for_symbol("BTC/USDT")
+    assert reloaded is not None
+    # Canonical projection is fill-derived: leverage/liquidation are not fill
+    # fields and default to the projection contract (1 / None). Risk paths read
+    # intent.leverage, not position.leverage (verified in portfolio/order OMS).
+    assert reloaded.position_id == "pos-btc_usdt"
+    assert reloaded.size == Decimal("0.3")
+    assert reloaded.entry_price == Decimal("100")
+    assert reloaded.side == "long"
+    assert reloaded.leverage == 1
+    assert reloaded.liquidation_price is None

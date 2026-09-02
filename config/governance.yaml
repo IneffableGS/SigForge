@@ -41,6 +41,13 @@ exceptions:
       - "src/sigforge/layer5_execution/pipeline.py"
       - "config/small_live/sigforge.yaml"
       - "config/soak_demo/sigforge.yaml"
+  - check_id: frozen_zone_integrity
+    approved_id: "T1-WC-001"
+    reason: "T1 Wave C position write-path convergence — position_service build_position_from_execution preview-only (user-approved Human Gate 2026-09-02)"
+    approved_at: "2026-09-02T00:00:00Z"
+    approver: "SigForge-Governance"
+    paths:
+      - "src/sigforge/layer5_execution/position_service.py"
 live_profiles:
   - "small_live"
 thresholds:
