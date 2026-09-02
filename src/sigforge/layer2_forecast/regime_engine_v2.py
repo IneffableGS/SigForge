@@ -1,3 +1,12 @@
+"""LEGACY regime engine (AR-01 Stage 4): ENGINE_FROZEN.
+
+Compatibility / historical-evidence surface only. NOT a production authority:
+production regime truth is RegimeEngineV3 (single canonical source). This
+module is intentionally retained for historical parity tests and legacy
+dataset/label provenance; it is not developed further and must not be
+re-connected as a production regime selector.
+"""
+
 from __future__ import annotations
 
 import math

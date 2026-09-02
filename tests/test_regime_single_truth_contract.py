@@ -314,3 +314,19 @@ def test_v2_training_compat_function_still_callable() -> None:
     # V2 module function is V3-backed (Node 2) and remains callable for
     # historical/parity callers; canonical new builds use the v3 adapter.
     assert detect_training_regime(bars) == detect_training_regime_v3(bars)
+
+
+def test_production_route_v2_caller_census_zero_and_flag_deprecated() -> None:
+    """Guard: production run_forecast must never re-introduce the V2 route()
+    call or the regime_v2_enabled engine selector."""
+    import inspect
+
+    from sigforge.application.decision_pipeline import run_forecast
+
+    src = inspect.getsource(run_forecast)
+    assert "route_with_probabilities" in src  # V3 routing is the production path
+    assert "router.route(snapshot" not in src  # V2 legacy route() not reachable
+    # regime_v2_enabled must never reappear as an engine-selection condition.
+    assert not any(
+        "if" in line and "regime_v2_enabled" in line for line in src.splitlines()
+    )

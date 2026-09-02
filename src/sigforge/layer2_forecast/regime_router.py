@@ -78,7 +78,10 @@ class RegimeRouter:
         return sorted(model_scores, key=lambda x: model_scores[x], reverse=True)
 
     def route(self, snapshot: MarketSnapshot, *, available: list[str] | None = None) -> tuple[str, list[str]]:
-        '''Legacy route method - returns single regime and model list.'''
+        '''LEGACY/COMPAT route method (AR-01 Stage 4) - returns single regime
+        and model list. NOT a production path: production forecast routing
+        uses route_with_probabilities() (RegimeEngineV3). Retained only for
+        legacy/parity tests and historical callers.'''
         regime = detect_regime(snapshot)
         return regime, self.models_for(regime, available=available)
     
