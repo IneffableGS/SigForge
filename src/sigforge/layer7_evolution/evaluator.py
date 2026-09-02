@@ -17,6 +17,8 @@ class TradeEvaluator:
         self._execution_quality_observer = execution_quality_observer
 
     async def evaluate(self, trace_id: str, outcome: TradeOutcome) -> Evaluation:
+        # Legacy TradeOutcome schema keeps float pnl_pct semantics (boundary);
+        # modern EvaluationRecord path is None-safe for UNKNOWN realized pnl.
         hit = outcome.success and outcome.pnl_pct >= 0
         attributions = self._build_attributions(outcome)
         summary = (
@@ -63,10 +65,18 @@ class TradeEvaluator:
             summary = legacy.summary
         elif spine_outcome is not None:
             success = bool(spine_outcome.success)
-            pnl = float(spine_outcome.pnl_pct) if spine_outcome.pnl_pct is not None else 0.0
-            hit = success and pnl >= 0
+            pnl = (
+                float(spine_outcome.pnl_pct)
+                if spine_outcome.pnl_pct is not None
+                else None
+            )
+            hit = success and pnl >= 0 if pnl is not None else None
             pnl_pct = pnl
-            summary = f"{symbol} spine outcome success={success} pnl_pct={pnl:.4f}"
+            summary = (
+                f"{symbol} spine outcome success={success} pnl_pct={pnl:.4f}"
+                if pnl is not None
+                else f"{symbol} spine outcome success={success} pnl=UNKNOWN"
+            )
 
         cost = cost or {}
         gov = governance or {}

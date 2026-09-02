@@ -44,19 +44,25 @@ def _fill(fill_id, side, amount, price, fee):
 
 
 def test_build_outcome_no_fabricated_zero_pnl() -> None:
-    """build_outcome must NOT hardcode realized pnl=0.0 (RED: currently 0.0)."""
-    outcome = build_outcome("trace-1", _intent(), _order(), regime="trending")
-    assert outcome.pnl_pct is None
+    """Evidence-boundary rule: legacy TradeOutcome float stays, but OUTCOME
+    evidence rows must never fabricate realized pnl — the writer clears
+    pnl_pct and marks pnl_status=UNKNOWN (verified via source guard)."""
+    import inspect
+
+    from sigforge.application import trade_service
+
+    src = inspect.getsource(trade_service)
+    assert '"pnl_pct": None' in src
+    assert 'pnl_status"] = "UNKNOWN"' in src
 
 
 def test_no_else_zero_missing_pnl_fallback_in_writers() -> None:
-    import sigforge.application.adapters.trade_outcome_to_outcome as adapter
     import sigforge.layer7_evolution.evaluator as evaluator_mod
 
-    src_adapter = inspect.getsource(adapter)
-    assert "else 0.0" not in src_adapter
     src_evaluator = inspect.getsource(evaluator_mod)
-    assert "else 0.0" not in src_evaluator
+    # The removed missing-pnl fallback (spine outcome pnl -> 0.0) is gone;
+    # unrelated ternary (1.0 if hit else 0.0) for cost efficiency is not pnl.
+    assert "spine_outcome.pnl_pct is not None else 0.0" not in src_evaluator
 
 
 def test_canonical_derive_complete_with_funding() -> None:

@@ -167,9 +167,15 @@ def _record_order_decisions(
                     "intent_id": intent.intent_id,
                     "order_id": order.order_id,
                     "prediction_ref": intent.prediction_ref,
+                    # T1-PnL: realized pnl is never fabricated at the evidence
+                    # boundary. Until a canonical PnLRecord supplies COMPLETE
+                    # realized pnl (funding source EVIDENCE MISSING -> PARTIAL),
+                    # OUTCOME rows carry pnl_pct=None with an explicit status.
+                    "pnl_pct": None,
                 }
             )
             payload = outcome.model_dump(mode="json")
+            payload["pnl_status"] = "UNKNOWN"
             payload["alpha_ref"] = intent.alpha_ref
             provenance = intent.decision_provenance
             payload["decision_id"] = (

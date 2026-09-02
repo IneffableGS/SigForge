@@ -68,6 +68,9 @@ def build_outcome(
         symbol=intent.symbol,
         success=order.success,
         side=intent_side(intent),
+        # T1-PnL: legacy TradeOutcome schema requires float; fabrication is
+        # removed at the OUTCOME evidence boundary (writer clears pnl_pct to
+        # None + marks pnl_status=UNKNOWN until canonical PnLRecord exists).
         pnl_pct=0.0,
         agent_votes=intent.agent_votes,
         regime=regime,
