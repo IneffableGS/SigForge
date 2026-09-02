@@ -173,3 +173,76 @@ _OI_PERIOD_MAP = {
 def normalize_oi_period(timeframe: str) -> str:
     """Map OHLCV timeframe to Binance open-interest history period."""
     return _OI_PERIOD_MAP.get(timeframe.lower(), "1h")
+
+
+async def fetch_open_interest_history_paginated(
+    symbol: str,
+    *,
+    period: str = "4h",
+    start_utc_ms: int,
+    end_utc_ms: int,
+    page_limit: int = 100,
+    max_pages: int = 80,
+    pause_s: float = 0.25,
+    client_factory=None,
+) -> tuple[list[tuple[int, float]], str]:
+    """OI-only research unit: deterministic Gate historical pagination.
+
+    Walks Gate ``contract_stats`` backward from ``end_utc_ms`` in descending
+    ``to`` windows, deduplicates by timestamp and returns a stable ascending
+    series. Gate fallback only (Binance 451 in this environment); provenance
+    string is always "gate". Bounded by ``max_pages`` so a server that stops
+    honouring the window fails closed instead of looping.
+    """
+    import asyncio
+
+    interval = _GATE_OI_INTERVALS.get(normalize_oi_period(period), "1h")
+    contract = _gate_futures_symbol(symbol)
+    collected: dict[int, float] = {}
+    cursor_s = end_utc_ms // 1000
+    start_s = start_utc_ms // 1000
+    pages = 0
+
+    async def _get(params: dict):
+        if client_factory is not None:
+            async with client_factory() as client:
+                return await client.get(
+                    f"{GATE_API_BASE}/api/v4/futures/usdt/contract_stats",
+                    params=params,
+                )
+        async with httpx.AsyncClient(timeout=20.0) as client:
+            return await client.get(
+                f"{GATE_API_BASE}/api/v4/futures/usdt/contract_stats",
+                params=params,
+            )
+
+    while cursor_s > start_s and pages < max_pages:
+        pages += 1
+        resp = await _get(
+            {
+                "contract": contract,
+                "interval": interval,
+                "limit": page_limit,
+                "from": start_s,
+                "to": cursor_s,
+            }
+        )
+        resp.raise_for_status()
+        rows = resp.json()
+        if not isinstance(rows, list) or not rows:
+            break
+        window: list[tuple[int, float]] = []
+        for row in rows:
+            ts = int(row["time"]) * 1000
+            if start_s * 1000 <= ts <= cursor_s * 1000:
+                collected[ts] = float(row["open_interest"])
+                window.append((ts, float(row["open_interest"])))
+        if not window:
+            break
+        earliest = min(t for t, _ in window)
+        cursor_s = (earliest // 1000) - 1
+        if pause_s:
+            await asyncio.sleep(pause_s)
+
+    ordered = sorted(collected.items())
+    return [(t, v) for t, v in ordered], "gate"
