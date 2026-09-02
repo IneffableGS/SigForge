@@ -616,8 +616,20 @@ class Repository:
         allowed = {s.value if isinstance(s, OrderStatus) else str(s) for s in statuses}
         return [r for r in out if r["status"] in allowed]
 
-    def recompute_position(self, symbol: str) -> Position | None:
-        """Project open position for ``symbol`` from immutable fill history."""
+    def recompute_position(
+        self,
+        symbol: str,
+        *,
+        protection: dict | None = None,
+    ) -> Position | None:
+        """Project open position for ``symbol`` from immutable fill history.
+
+        ``protection`` (execution protection metadata from an OrderResult) is
+        attached only on first projection (no existing position) so canonical
+        fill projection never loses protective-order identity; existing
+        positions keep their stored metadata unchanged. Position truth remains
+        fill-history projection — protection is metadata, not a second authority.
+        """
         fills = self.effective_fills_for_symbol(symbol)
         qty = Decimal("0")
         avg_entry = Decimal("0")
@@ -660,24 +672,45 @@ class Repository:
         side: str = "long" if qty > 0 else "short"
         size = abs(qty)
         now = datetime.now(timezone.utc)
+        prot = protection or {}
         position = Position(
             position_id=existing.position_id if existing else f"pos-{symbol.replace('/', '_').lower()}",
             symbol=symbol,
             side=side,  # type: ignore[arg-type]
             size=size,
             entry_price=avg_entry,
-            stop_loss_order_id=existing.stop_loss_order_id if existing else None,
-            take_profit_order_ids=list(existing.take_profit_order_ids) if existing else [],
-            stop_loss_price=existing.stop_loss_price if existing else None,
-            take_profit_price=existing.take_profit_price if existing else None,
+            stop_loss_order_id=(
+                existing.stop_loss_order_id
+                if existing
+                else prot.get("stop_loss_order_id")
+            ),
+            take_profit_order_ids=(
+                list(existing.take_profit_order_ids)
+                if existing
+                else list(prot.get("take_profit_order_ids") or [])
+            ),
+            stop_loss_price=(
+                existing.stop_loss_price
+                if existing
+                else prot.get("stop_loss_price")
+            ),
+            take_profit_price=(
+                existing.take_profit_price
+                if existing
+                else prot.get("take_profit_price")
+            ),
             trailing_pct=existing.trailing_pct if existing else None,
             trailing_anchor=existing.trailing_anchor if existing else None,
             signal_id=existing.signal_id if existing else signal_id,
             status="open",
             opened_at=existing.opened_at if existing else (opened_at or now),
             closed_at=None,
-            leverage=existing.leverage if existing else 1,
-            liquidation_price=existing.liquidation_price if existing else None,
+            leverage=existing.leverage if existing else int(prot.get("leverage") or 1),
+            liquidation_price=(
+                existing.liquidation_price
+                if existing
+                else prot.get("liquidation_price")
+            ),
         )
         self.save_position(position)
         return position

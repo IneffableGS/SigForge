@@ -216,6 +216,32 @@ def test_recompute_position_duplicate_fill_id_is_idempotent(tmp_path: Path) -> N
     assert pos.entry_price == Decimal("60000")
 
 
+def test_recompute_position_attaches_protection_metadata_on_first_projection(
+    tmp_path: Path,
+) -> None:
+    repo = _repo(tmp_path)
+    repo.record_fill(
+        fill_id="f1", symbol="BTC/USDT", side="buy", amount=Decimal("0.3"),
+        price=Decimal("100"), intent_type="open_long", immutable=True,
+    )
+    pos = repo.recompute_position(
+        "BTC/USDT",
+        protection={
+            "stop_loss_order_id": "sl-1",
+            "take_profit_order_ids": ["tp-1"],
+            "stop_loss_price": Decimal("98"),
+            "take_profit_price": Decimal("106"),
+            "leverage": 2,
+            "liquidation_price": Decimal("55"),
+        },
+    )
+    assert pos is not None
+    assert pos.stop_loss_order_id == "sl-1"
+    assert pos.take_profit_order_ids == ["tp-1"]
+    assert pos.leverage == 2
+    assert pos.liquidation_price == Decimal("55")
+
+
 # ---------------- Preview vs canonical boundary (Wave C evidence) ----------------
 
 

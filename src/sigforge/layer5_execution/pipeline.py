@@ -63,6 +63,20 @@ class ProposalResult:
     message: str = ""
 
 
+def _protection_metadata(result: OrderResult) -> dict:
+    """Protection metadata from an OrderResult for canonical position projection."""
+    return {
+        "stop_loss_order_id": result.stop_loss_order_id,
+        "take_profit_order_ids": (
+            [result.take_profit_order_id] if result.take_profit_order_id else []
+        ),
+        "stop_loss_price": result.stop_loss_price,
+        "take_profit_price": result.take_profit_price,
+        "leverage": result.leverage,
+        "liquidation_price": result.liquidation_price,
+    }
+
+
 class ExecutionPipeline:
     def __init__(
         self,
@@ -675,9 +689,12 @@ class ExecutionPipeline:
             return
         if intent.intent_type == IntentType.REVERSE and open_position is not None:
             self.repo.close_position(open_position.position_id)
-            self.repo.recompute_position(intent.symbol)
+            self.repo.recompute_position(
+                intent.symbol,
+                protection=_protection_metadata(result),
+            )
             return
-        self.repo.recompute_position(intent.symbol)
+        self.repo.recompute_position(intent.symbol, protection=_protection_metadata(result))
 
     def _record_fill(
         self,
