@@ -161,6 +161,10 @@ def create_app(
                 registry.stop(name)
             elif task.exception() is not None:
                 registry.fail(name, task.exception())
+            else:
+                # T3-C: a normal completion while the task was expected to keep
+                # running is silent death (loop exited unexpectedly).
+                registry.dead(name)
 
         def _launch(name: str, owner: str, cadence_sec: int, coro) -> asyncio.Task:
             try:

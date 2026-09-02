@@ -77,5 +77,12 @@ class TaskRegistry:
             rec.status = "failed"
             rec.last_error = f"{type(exc).__name__}: {exc}"
 
+    def dead(self, name: str) -> None:
+        """Silent death: the task completed normally while it was expected to
+        keep running (loop exited without cancellation or exception)."""
+        rec = self._records.get(name)
+        if rec is not None and rec.status == "running":
+            rec.status = "dead"
+
     def snapshot(self) -> list[dict[str, Any]]:
         return [r.to_dict() for r in self._records.values()]
