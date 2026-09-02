@@ -1,6 +1,7 @@
 # Wave E — T2 Frozen Invariant Enforcement（Completion Evidence）
 
-> Date: 2026-09-02 · HEAD: `a49c5f8` → Wave E commit（本文件随 Wave E commit）
+> Date: 2026-09-02 · Wave C 收敛补丁独立 commit: `1e8bac2` · Wave E commit: `3e7fc96`
+> （本文件随 Wave E commit `3e7fc96`）
 > Baseline: ADR-0515（APPROVED）· Wave E Human Gate 已授权（scope：pipeline 两入口 +
 > cross_state_invariant 真实数据源 + trading_runtime startup/periodic；禁改 live_preflight；
 > 不新增 governance exception）
@@ -34,7 +35,7 @@
   pipeline gate 权威执行）
 - **未修改 `application/live_preflight.py`；未新增 T2-WE-001 exception**
 
-## 4. Wave C 收敛补丁（独立 commit `a49c5f8`）
+## 4. Wave C 收敛补丁（独立 commit `1e8bac2`）
 
 - `repository.recompute_position(symbol, *, protection=None)`：首次投影附加 OrderResult
   protection 元数据（stop/take ids+prices/leverage/liquidation）；existing 保留原值；
