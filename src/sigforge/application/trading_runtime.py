@@ -166,6 +166,18 @@ async def ensure_live_startup_truth_and_risk(sf: Any) -> None:
             f"kind={risk.get('kind')} "
             f"reason={risk.get('reason') or risk.get('error') or ''}"
         )
+    # T2 Wave E (ADR-0515): cross-state invariants (I1-I4) fail-closed at startup
+    # for a real execution pipeline. Non-execution harnesses are not enforceable
+    # here (evaluate_runtime_invariants_for gates on ExecutionPipeline).
+    from sigforge.application.cross_state_invariant import (
+        evaluate_runtime_invariants_for,
+    )
+
+    verdict = evaluate_runtime_invariants_for(sf)
+    if not verdict.ok:
+        raise LiveStartupTruthError(
+            "cross-state invariants not satisfied: " + "; ".join(verdict.reasons)
+        )
 
 
 async def ensure_live_venue_readiness(sf: Any) -> dict:
@@ -228,6 +240,18 @@ async def run_periodic_risk_halting(
             await run_risk_halting_check(sf)
         except Exception:  # noqa: BLE001 - never kill the background task
             logger.exception("serve-trading: risk halting tick failed")
+        try:
+            from sigforge.application.cross_state_invariant import (
+                evaluate_runtime_invariants_for,
+            )
+
+            verdict = evaluate_runtime_invariants_for(sf)
+            if not verdict.ok:
+                logger.warning(
+                    "periodic cross-state invariant violation: %s", verdict.reasons
+                )
+        except Exception:  # noqa: BLE001 - never kill the background task
+            logger.exception("serve-trading: cross-state invariant tick failed")
         await do_sleep(interval)
 
 

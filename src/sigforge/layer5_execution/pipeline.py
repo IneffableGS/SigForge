@@ -294,6 +294,37 @@ class ExecutionPipeline:
         self.audit.log_protector(report, trace_id=trace_id)
         return report
 
+    def _record_invariant_block(
+        self,
+        intent,
+        verdict,
+        *,
+        trace_id: str | None = None,
+        approval_id: str | None = None,
+    ) -> None:
+        """Record a cross-state invariant block to the evaluation ledger (if any)."""
+        if self.evaluation_ledger is None:
+            return
+        try:
+            ref = (
+                intent.intent_id
+                if intent is not None
+                else approval_id or trace_id or "?"
+            )
+            self.evaluation_ledger.append(
+                trace_id=trace_id or ref,
+                symbol=getattr(intent, "symbol", "") if intent is not None else "",
+                kind="cross_state_invariant_block",
+                payload={
+                    "mode": self.mode,
+                    "violated": verdict.violated,
+                    "reasons": verdict.reasons,
+                    "opens_blocked": True,
+                },
+            )
+        except Exception:  # noqa: BLE001 - ledger is observational, never blocks
+            pass
+
     def list_pending(self) -> list[PendingApproval]:
         return self.approval_manager.list_pending()
 
@@ -1053,6 +1084,24 @@ class ExecutionPipeline:
 
     def propose(self, intent: TradeIntent, *, trace_id: str | None = None) -> ProposalResult:
         protector_report = self.run_protector(trace_id=trace_id)
+        # T2 Wave E (ADR-0515): I6 — LIVE cross-state invariant gate. Placed
+        # after run_protector so close-only safety actions always execute; new
+        # intents are rejected fail-closed before risk/approval/execution.
+        if str(self.mode or "").strip().lower() == "live":
+            from sigforge.application.cross_state_invariant import (
+                evaluate_live_execution_invariants,
+            )
+
+            verdict = evaluate_live_execution_invariants(self)
+            if not verdict.ok:
+                self._record_invariant_block(intent, verdict, trace_id=trace_id)
+                return ProposalResult(
+                    intent,
+                    None,
+                    False,
+                    list(verdict.violated),
+                    message="cross_state_invariant violation: " + "; ".join(verdict.reasons),
+                )
         context = self._context(intent)
         self._spine_correlation_id = self._resolve_spine_correlation(intent, trace_id)
 
@@ -1186,6 +1235,22 @@ class ExecutionPipeline:
         self, approval_id: str, *, trace_id: str | None = None
     ) -> OrderResult:
         self.run_protector(trace_id=trace_id)
+        # T2 Wave E (ADR-0515): I6 — LIVE cross-state invariant gate before any
+        # OrderCommand / fill path (after protector so close-only safety runs).
+        if str(self.mode or "").strip().lower() == "live":
+            from sigforge.application.cross_state_invariant import (
+                evaluate_live_execution_invariants,
+            )
+
+            verdict = evaluate_live_execution_invariants(self)
+            if not verdict.ok:
+                self._record_invariant_block(
+                    None, verdict, trace_id=trace_id, approval_id=approval_id
+                )
+                return OrderResult(
+                    success=False,
+                    message="cross_state_invariant violation: " + "; ".join(verdict.reasons),
+                )
         # WP-04: expired is terminal — fail before any OrderCommand / Fill path.
         approval = self.approval_manager.confirm(approval_id)
         if approval is None:

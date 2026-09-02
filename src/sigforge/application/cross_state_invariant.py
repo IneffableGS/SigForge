@@ -138,3 +138,76 @@ def evaluate_startup_invariants(app: Any) -> InvariantVerdict:
 def evaluate_periodic_invariants(app: Any) -> InvariantVerdict:
     """Periodic check (same fail-closed contract as startup)."""
     return evaluate_cross_state_invariants(snapshot_from_app(app))
+
+
+def snapshot_from_pipeline(pipeline: Any) -> CrossStateSnapshot:
+    """Read-only snapshot from a real ExecutionPipeline (Wave E).
+
+    Consumes the existing authorities only (no second truth):
+    - submission states: ``pipeline.submission_ledger.states()``
+    - position sync: ``pipeline.position_sync.recovery_state`` / ``opens_blocked``
+    - safety state: ``pipeline.trading_context.trading_state``
+    - readiness: existing R7 consumer
+    Missing authority objects degrade to None => fail-closed for LIVE.
+    """
+    mode = str(getattr(pipeline, "mode", "") or "")
+    ctx = getattr(pipeline, "trading_context", None)
+    trading_state = (
+        str(getattr(ctx, "trading_state", None) or "")
+        if ctx is not None
+        else ""
+    )
+
+    submission_states = None
+    ledger = getattr(pipeline, "submission_ledger", None)
+    if ledger is not None:
+        try:
+            submission_states = [
+                str(getattr(entry, "state", "")) for entry in ledger.states()
+            ]
+        except Exception:  # noqa: BLE001 - read failure is fail-closed, not a guess
+            submission_states = None
+
+    position_sync: str | None = None
+    opens_blocked: bool | None = None
+    pos_sync = getattr(pipeline, "position_sync", None)
+    if pos_sync is not None:
+        try:
+            position_sync = str(getattr(pos_sync, "recovery_state", "") or "")
+            opens_blocked = bool(getattr(pos_sync, "opens_blocked", None))
+        except Exception:  # noqa: BLE001 - read failure is fail-closed
+            position_sync = None
+
+    from sigforge.application.readiness.small_live_readiness import (
+        current_readiness_verdict,
+    )
+
+    ready = current_readiness_verdict().eligible
+    return CrossStateSnapshot(
+        mode=mode,
+        safety_state=trading_state or None,
+        submission_states=submission_states,
+        position_sync=position_sync,
+        opens_blocked=opens_blocked,
+        readiness_ready=bool(ready),
+    )
+
+
+def evaluate_live_execution_invariants(pipeline: Any) -> InvariantVerdict:
+    """I6 runtime gate: evaluate a real pipeline's LIVE cross-state invariants."""
+    return evaluate_cross_state_invariants(snapshot_from_pipeline(pipeline))
+
+
+def evaluate_runtime_invariants_for(sf: Any) -> InvariantVerdict:
+    """Centralized runtime wiring helper (startup/periodic consumers).
+
+    Real ``ExecutionPipeline`` instances are enforced fail-closed; non-execution
+    harnesses (mocks/backtest drivers) are not enforceable here and return ok
+    (their pipelines are never LIVE production execution paths).
+    """
+    from sigforge.layer5_execution.pipeline import ExecutionPipeline
+
+    pipeline = getattr(sf, "pipeline", None)
+    if isinstance(pipeline, ExecutionPipeline):
+        return evaluate_live_execution_invariants(pipeline)
+    return InvariantVerdict(ok=True)
