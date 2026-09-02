@@ -327,22 +327,24 @@ async def run_forecast(
 
         router = RegimeRouter()
         available = list(app.forecast_engine._models.keys())
-        if app.settings and app.settings.forecast.regime_v2_enabled:
-            regime_hint, forecast_models = router.route_with_probabilities(
-                snapshot, available=available
-            )
-        else:
-            regime_hint, forecast_models = router.route(snapshot, available=available)
-
-    if app.settings and app.settings.forecast.regime_v2_enabled:
-        _fc = app.settings.forecast
-        maybe_stash_regime_v2(
-            snapshot,
-            enabled=True,
-            k1=_fc.regime_k1,
-            k2=_fc.regime_k2,
-            k3=_fc.regime_k3,
+        # AR-01 Stage 1: canonical regime authority is V3 for every production
+        # forecast, independent of the legacy regime_v2_enabled flag (the flag
+        # no longer selects between V2 route() and V3 route_with_probabilities).
+        regime_hint, forecast_models = router.route_with_probabilities(
+            snapshot, available=available
         )
+        # AR-01 Stage 1: canonical V3 stash is unconditional (flag-independent).
+        # regime_state_v3 is the authority; regime_v2 remains only a
+        # V3-derived compatibility alias (never a second truth).
+        from sigforge.layer2_forecast.regime_engine_v3 import RegimeEngineV3
+
+        _fc = app.settings.forecast
+        _v3 = RegimeEngineV3(
+            k2=getattr(_fc, "regime_k2", 200.0),
+            k3=getattr(_fc, "regime_k3", 350.0),
+        ).assess(snapshot)
+        snapshot.metadata["regime_state_v3"] = _v3.to_dict()
+        snapshot.metadata["regime_v2"] = _v3.classes
 
     _step(f"L2 预测 horizon={horizon} …")
     use_multi = (
