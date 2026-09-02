@@ -1,0 +1,136 @@
+{
+  "candidate_consideration": false,
+  "certified": false,
+  "cost_model": {
+    "funding": "sum of realized gate rates at E+8h/E+16h/E+24h; long pays, short receives",
+    "round_trip_bps": 18.1,
+    "round_trip_formula": "fee5+spread2+slippage2 per leg x2 +0.1 precision",
+    "venue_cost_verified": false,
+    "venue_spread_added": false
+  },
+  "dataset_fingerprint": "fff034c7804094daba63697e37a035b28505ce5a617706eb8e53b5a71f3e0cb2",
+  "evidence_id": "47ff8789051878914455c6cb",
+  "failure_reason": "NEGATIVE_NET_EDGE; CI_BELOW_THRESHOLD:-113.78",
+  "git_head": "0f9e8cc66e1a4faaac8ed64f3c420492a09c8f3b",
+  "governance": {
+    "cost_complete": false,
+    "dataset": "gate-btcusdt-perp-oi-8h",
+    "dataset_fingerprint": "86b4a003ef14c5cd903c0148fd2b3d695c7f3973584f1d5c406d980ecf8d5459",
+    "evidence_id": "47ff8789051878914455c6cb",
+    "evidence_version": "v1",
+    "l1_snapshot_id": null,
+    "leakage_status": "none",
+    "multiplicity": {
+      "correction_required": false,
+      "primary_hypothesis_id": "H-OI-8H",
+      "tests_conducted": 1
+    },
+    "probe_manifest_id": null,
+    "snapshot_manifest_id": null,
+    "venue_verified": false
+  },
+  "in_sample": {
+    "gross_edge_bps": 34.59302065053104,
+    "long_count": 37,
+    "long_net_bps": -6.150682956955944,
+    "max_drawdown_bps": 1016.4574524237083,
+    "mean_mae_bps": null,
+    "net_edge_bps": 16.805557963963878,
+    "profit_factor": 1.2677141026748175,
+    "regime_split": {
+      "all": 16.805557963963878
+    },
+    "sample_count": 67,
+    "short_count": 30,
+    "short_net_bps": 45.11825509976498,
+    "tail_loss_bps": -260.7375331599301,
+    "win_rate": 0.4925373134328358
+  },
+  "leakage_checks": {
+    "exit_candle_after_entry_24h": true,
+    "funding_legs_in_holding_window": true,
+    "interior_missingness_zero": true,
+    "selected_rows_spaced_24h": true,
+    "signal_inputs_available_at_entry": true,
+    "timestamps_sorted_no_duplicates": true
+  },
+  "note": "RESEARCH GATE PASS != CANDIDATE; venue_cost_verified=false",
+  "oos": {
+    "ci_high_bps": -8.741564431012051,
+    "ci_low_bps": -113.78346266986769,
+    "gross_edge_bps": -40.76394844810128,
+    "long_count": 26,
+    "long_net_bps": -32.44078902048954,
+    "max_drawdown_bps": 4121.002999293347,
+    "mean_mae_bps": null,
+    "net_edge_bps": -58.56880559095843,
+    "profit_factor": 0.4088750366475267,
+    "regime_split": {
+      "all": -58.56880559095843
+    },
+    "sample_count": 70,
+    "short_count": 44,
+    "short_net_bps": -74.00808810987186,
+    "tail_loss_bps": -376.73296514706817,
+    "win_rate": 0.4142857142857143
+  },
+  "panel_sha256": "3cbec51df3df1a4c189990025cd8c3e6b54933272c6481d49ee0da0a4bf95367",
+  "phase": "discovery_oos",
+  "preregistration": "docs\\audits\\2026-09-02-oi-only-preregistration-lock.json",
+  "regime_diagnostics": [
+    {
+      "cell": "funding_tercile",
+      "label": "high_funding",
+      "mean_net_bps": -26.54798327027547,
+      "n": 24,
+      "status": "NOT_VERIFIED"
+    },
+    {
+      "cell": "volatility_tercile",
+      "label": "high_volatility",
+      "mean_net_bps": -65.13078579289369,
+      "n": 23,
+      "status": "NOT_VERIFIED"
+    },
+    {
+      "cell": "funding_x_volatility",
+      "label": "high_funding_and_high_volatility",
+      "mean_net_bps": -47.46800971155679,
+      "n": 8,
+      "status": "NOT_VERIFIED"
+    }
+  ],
+  "research_gate": {
+    "anti_leakage": true,
+    "ci_low_min_bps": 22.0,
+    "min_oos_samples": 50,
+    "net_edge_positive": true,
+    "primary_only": true,
+    "purged": true
+  },
+  "unit": "H-OI-8H",
+  "verdict": "FAIL",
+  "windows": {
+    "degraded_oos_count": 36,
+    "degraded_oos_rows": [
+      143,
+      178
+    ],
+    "embargo_obs": 1,
+    "is_count": 67,
+    "is_rows": [
+      40,
+      106
+    ],
+    "min_bars": 40,
+    "n": 179,
+    "oos_count": 70,
+    "oos_frac": 0.6,
+    "oos_rows": [
+      109,
+      178
+    ],
+    "oos_start_raw": 107,
+    "purge_obs": 1
+  }
+}
