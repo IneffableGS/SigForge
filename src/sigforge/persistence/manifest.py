@@ -46,6 +46,28 @@ def reproducible_hash(payload: Mapping[str, Any]) -> str:
     return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
 
 
+def model_artifact_identity(artifact_dir: str | Path) -> str | None:
+    """Deterministic identity of an artifact directory (manifest same-source).
+
+    Hashes the sorted per-file sha256 map of the artifact directory. This is an
+    artifact-directory identity — NOT a proof of which model(s) a specific
+    decision selected. Returns None when the directory is unavailable (the
+    caller keeps the provenance field missing rather than fabricating a hash).
+    """
+    path = Path(artifact_dir)
+    if not path.is_dir():
+        return None
+    file_map: dict[str, str] = {}
+    try:
+        for file in sorted(path.rglob("*")):
+            if file.is_file():
+                rel = file.relative_to(path).as_posix()
+                file_map[rel] = sha256_file(file)
+    except OSError:
+        return None
+    return reproducible_hash(file_map)
+
+
 def build_run_manifest(
     *,
     root: str | Path,

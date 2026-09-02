@@ -1710,11 +1710,33 @@ class AnalyzeService:
                     from sigforge.application.regime_version import (
                         regime_version_from_settings,
                     )
+                    from sigforge.application.snapshot_identity import (
+                        snapshot_input_hash,
+                    )
+                    from sigforge.persistence.manifest import (
+                        model_artifact_identity,
+                    )
                     from sigforge.layer4_decision.provenance import (
                         build_provenance_v2,
                     )
 
                     _stamp = decision_environment_stamp()
+                    _snap_hash = snapshot_input_hash(snapshot)
+                    _art_dir = getattr(
+                        getattr(self._app.settings, "forecast", None),
+                        "prediction",
+                        None,
+                    )
+                    _art_dir = (
+                        getattr(_art_dir, "artifact_dir", None)
+                        if _art_dir is not None
+                        else None
+                    )
+                    _model_hash = (
+                        model_artifact_identity(_art_dir)
+                        if _art_dir is not None
+                        else None
+                    )
                     intent = build_provenance_v2(
                         intent,
                         code_version=_stamp.get("code_version"),
@@ -1723,6 +1745,10 @@ class AnalyzeService:
                         # AR-01 Stage 2: canonical V3 regime version from the
                         # same effective k2/k3 that produced the V3 stash.
                         regime_version=regime_version_from_settings(self._app.settings),
+                        # T6-R: real decision-input identity (snapshot) and
+                        # artifact-directory identity (manifest same-source).
+                        input_snapshot_hash=_snap_hash,
+                        model_artifact_hash=_model_hash,
                     )
                     block_key, block_reason = await self._publish_trade_intent(
                         trace,
