@@ -1,6 +1,6 @@
 # T3-C — Accelerated Long-Running Reliability Drill（Evidence）
 
-> Date: 2026-09-02 · HEAD: `5fff618` → T3-C commit
+> Date: 2026-09-02 · baseline HEAD: `5fff618`（T3-B）→ T3-C commit `7e9b82a`
 
 ## 覆盖（accelerated-time / synthetic，无真实等待）
 

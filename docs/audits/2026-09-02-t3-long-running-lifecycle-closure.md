@@ -1,6 +1,8 @@
 # T3 — Long-Running Lifecycle Reliability（CLOSURE Evidence）
 
-> Date: 2026-09-02 · HEAD: `5fff618`（T3-A/B）→ `7e9b82a`（T3-C）→ `4fb5dd0`（T3-D）→ 本文件
+> Date: 2026-09-02 · T3 commit chain:
+> `8217fb5`（T3-A）→ `5fff618`（T3-B）→ `7e9b82a`（T3-C）→ `4fb5dd0`（T3-D）
+> → `f6c9d0c`（本文件，T3-E）
 
 ## 阶段与 commit
 
@@ -10,6 +12,7 @@
 | T3-B | `5fff618` | task registry / R2 interval 修复 / stopping-heartbeat shutdown evidence |
 | T3-C | `7e9b82a` | accelerated long-run drill + silent-death（正常返回 → dead）检测 |
 | T3-D | `4fb5dd0` | restart/recovery lifecycle 验证（docs，既有覆盖 55 passed） |
+| T3-E | `f6c9d0c` | closure evidence（本文件） |
 
 ## 逐项 evidence（对照 23 条成功标准）
 
@@ -21,8 +24,10 @@
 6. R2 interval bug 修复 + 四 gate 组合测试 ✓
 7. shutdown evidence：stopping-heartbeat 先于 cancel（源码顺序守卫）；PARTIAL（无显式 DB flush）✓记录
 8. restart/recovery 可重复 drill：既有套件 + crash drills + f2b（T3-D 验证 55 passed）✓
+   ——范围限定：机制层/故障演练覆盖；完整生产进程 E2E 仍 NOT VERIFIED
 9. long-running accelerated evidence：400 合成日 bounded storage + 1000 cache + 120 tick ✓
-10. restart 后 truth/safety 保持：live_startup_truth_risk / truth reconciliation / safety suites ✓
+10. restart 后 truth/safety 保持（既有测试覆盖范围）：live_startup_truth_risk /
+    truth reconciliation / safety suites ✓（同第 8 项范围限定）
 11. 无 duplicate side effects：single-flight + fill_immutable + position recompute ✓
 12. R3 verdict：**NOT VERIFIED / DEFERRED**（periodic exit-checks 无 serve caller；event/bridge
     链是否完整未证实）✓记录

@@ -1,8 +1,14 @@
 # T3-D — Restart / Recovery Drill（Verification Evidence）
 
-> Date: 2026-09-02 · HEAD: `7e9b82a` → T3-D commit（docs-only，验证既有覆盖）
+> Date: 2026-09-02 · baseline HEAD: `7e9b82a`（T3-C）→ T3-D commit `4fb5dd0`
+> （docs-only，验证既有覆盖）
 
-## 结论：restart / recovery lifecycle = VERIFIED / covered（无需重复造测试）
+## 结论：restart / recovery lifecycle = VERIFIED within covered scope
+
+限定范围（诚实声明）：VERIFIED 仅指**本仓库既有测试与故障演练所实际覆盖的
+机制层/故障路径**（下表各项），**不构成未经证明的完整生产进程 E2E**——完整
+进程级 E2E（真实 venue、长时间、多进程编排）仍 NOT VERIFIED，留待真实部署验证。
+无需重复造测试。
 
 按指令，T3-C 已覆盖 storage/task/single-flight；restart 全链由既有套件覆盖，
 本阶段只做证据批验证：
