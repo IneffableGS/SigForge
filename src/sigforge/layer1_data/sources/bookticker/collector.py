@@ -83,6 +83,7 @@ async def run_collector(
     capacity_gb: float | None = None,
     watermark_check_interval_s: float = 60.0,
     utc_clock_check: bool = False,
+    storage_guard: bool = False,
 ) -> dict[str, Any]:
     """Collect bookTicker events until ``max_seconds`` elapses or interrupted.
 
@@ -113,7 +114,7 @@ async def run_collector(
             "today's WORM files already exist for: "
             f"{existing_today} (refusing start before any connection)"
         )
-    if capacity_gb is not None:
+    if storage_guard:
         assert_writable(root, capacity_gb)
     if utc_clock_check:
         clock = run_clock_check()
@@ -281,7 +282,7 @@ async def run_collector(
                             _write_hb(running=True)
                             last_heartbeat_at = now
                         if (
-                            capacity_gb is not None
+                            storage_guard
                             and now - last_watermark_at >= watermark_check_interval_s
                         ):
                             assert_writable(root, capacity_gb)

@@ -33,6 +33,9 @@ def test_config_resolves_btcusdt_only_isolated_root() -> None:
     assert cfg["root"] != "S:/sigforge/l1_spike"
     assert "h-bbo-cd-btcusdt-h6" in cfg["root"]
     assert cfg["allocatable_capacity_gb"] == 22
+    assert cfg["capacity_semantics"] == "research_storage_budget_gb (NOT system disk capacity)"
+    assert cfg["system_disk_watermark"]["separate_from_research_budget"] is True
+    assert cfg["system_disk_watermark"]["auto_delete"] is False
     assert cfg["watermark"]["auto_delete"] is False
     assert cfg["retention_mode"] == "Mode B"
     assert cfg["contract_sha256"] == CONTRACT_SHA256

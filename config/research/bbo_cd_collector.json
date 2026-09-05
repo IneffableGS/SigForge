@@ -7,11 +7,17 @@
   "source": "Binance Official USD-M Futures bookTicker (WebSocket, keyless)",
   "root": "D:/sigforge_research/h-bbo-cd-btcusdt-h6",
   "allocatable_capacity_gb": 22,
+  "capacity_semantics": "research_storage_budget_gb (NOT system disk capacity)",
   "watermark": {
     "warning_fraction": 0.7,
     "throttle_fraction": 0.85,
     "paused_fraction": 0.95,
     "auto_delete": false
+  },
+  "system_disk_watermark": {
+    "fraction_scope": "used/(used+free) of the containing drive",
+    "auto_delete": false,
+    "separate_from_research_budget": true
   },
   "utc_drift_threshold_s": 1.0,
   "retention_mode": "Mode B",

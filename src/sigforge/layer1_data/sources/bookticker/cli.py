@@ -54,6 +54,12 @@ def main() -> None:
     run_p.add_argument(
         "--watermark-check-interval-s", type=float, default=60.0
     )
+    run_p.add_argument(
+        "--storage-guard",
+        action="store_true",
+        help="enable fail-closed storage gate (system disk watermark + "
+        "research budget when --capacity-gb is set)",
+    )
     run_p.add_argument("--utc-clock-check", action="store_true")
 
     seal_p = sub.add_parser("seal")
@@ -72,6 +78,17 @@ def main() -> None:
     pre_p.add_argument("--root", required=True)
     pre_p.add_argument("--ws-seconds", type=float, default=15.0)
     pre_p.add_argument("--skip-ws", action="store_true")
+
+    unit_p = sub.add_parser(
+        "preflight-unit",
+        help="research-unit (BTCUSDT-only) preflight: WORM + system disk "
+        "watermark + research budget + single-symbol WS coverage",
+    )
+    unit_p.add_argument("--root", required=True)
+    unit_p.add_argument("--symbols", nargs="+", required=True)
+    unit_p.add_argument("--budget-gb", type=float, default=22.0)
+    unit_p.add_argument("--ws-seconds", type=float, default=15.0)
+    unit_p.add_argument("--skip-ws", action="store_true")
 
     status_p = sub.add_parser("status", help="root status: days + heartbeat")
     status_p.add_argument("--root", required=True)
@@ -92,6 +109,7 @@ def main() -> None:
                 capacity_gb=args.capacity_gb,
                 watermark_check_interval_s=args.watermark_check_interval_s,
                 utc_clock_check=args.utc_clock_check,
+                storage_guard=args.storage_guard,
             )
         )
         print(json.dumps(result, indent=2, sort_keys=True))
@@ -157,6 +175,22 @@ def main() -> None:
         )
         print(json.dumps(report, indent=2, sort_keys=True))
         sys.exit(0 if report["verdict"] == "PASS" else 1)
+    if args.command == "preflight-unit":
+        from sigforge.layer1_data.sources.bookticker.preflight import (
+            run_unit_preflight,
+        )
+
+        report = asyncio.run(
+            run_unit_preflight(
+                root=args.root,
+                symbols=args.symbols,
+                budget_gb=args.budget_gb,
+                ws_seconds=args.ws_seconds,
+                ws_checker=None if not args.skip_ws else _noop_ws_checker,
+            )
+        )
+        print(json.dumps(report, indent=2, sort_keys=True))
+        sys.exit(0 if report["verdict"] == "PASS" else 1)
 
 
 async def _noop_ws_checker(symbols, seconds):
@@ -176,6 +210,7 @@ async def _run_collector_with_signals(
     capacity_gb: float | None = None,
     watermark_check_interval_s: float = 60.0,
     utc_clock_check: bool = False,
+    storage_guard: bool = False,
 ) -> dict:
     """Run the collector with Ctrl+C / Ctrl+Break mapped to graceful stop.
 
@@ -205,6 +240,7 @@ async def _run_collector_with_signals(
         capacity_gb=capacity_gb,
         watermark_check_interval_s=watermark_check_interval_s,
         utc_clock_check=utc_clock_check,
+        storage_guard=storage_guard,
     )
 
 

@@ -1,7 +1,14 @@
 """Runtime disk watermark for the research bookTicker collector (fail-closed).
 
-Contract (docs/research/2026-09-05-btc-only-current-data-contract-draft.md
-section 18) defines allocatable local capacity ~22 GB and the states:
+Two distinct concepts (never conflated):
+
+1. **System disk watermark** - fraction of the drive that is used,
+   ``used / (used + free)``.  This is a machine-level storage safety gate.
+2. **Research storage budget** - bytes used under the research root vs the
+   unit's allocatable budget (~22 GB per the Binding Contract).  The budget
+   is NOT the disk capacity.
+
+States (both scopes):
 
     SAFE            (< 70% used)
     WARNING         (>= 70% used; warn, keep writing)
@@ -45,11 +52,12 @@ def write_allowed(state: str) -> bool:
     return state in ("SAFE", "WARNING")
 
 
-def check_capacity(used_gb: float, capacity_gb: float) -> dict:
-    """Return a structured watermark state for ``used_gb`` of ``capacity_gb``."""
+def _state(scope: str, used_gb: float, capacity_gb: float) -> dict:
+    """Shared structured state builder for a watermark scope."""
     fraction = used_gb / capacity_gb if capacity_gb > 0 else float("inf")
     state = classify(fraction)
     return {
+        "scope": scope,
         "state": state,
         "used_gb": round(float(used_gb), 4),
         "capacity_gb": round(float(capacity_gb), 4),
@@ -62,25 +70,80 @@ def check_capacity(used_gb: float, capacity_gb: float) -> dict:
     }
 
 
-def used_gb(path: str | Path) -> float:
-    """Used bytes on the filesystem containing ``path`` (GB)."""
-    usage = shutil.disk_usage(str(path))
-    return (usage.total - usage.free) / GB
+def drive_state_from(used_gb: float, free_gb: float) -> dict:
+    """System disk watermark from drive usage (used/(used+free))."""
+    return _state("system_disk", used_gb, used_gb + free_gb)
 
 
-def assert_writable(path: str | Path, capacity_gb: float) -> dict:
-    """Fail-closed storage gate: raise when the watermark forbids writes.
+def budget_state_from(used_budget_gb: float, budget_gb: float) -> dict:
+    """Research storage budget watermark (root bytes vs allocatable budget)."""
+    return _state("research_budget", used_budget_gb, budget_gb)
+
+
+def _nearest_existing(path: str | Path) -> Path:
+    """Nearest existing ancestor (disk_usage needs an existing path)."""
+    p = Path(path)
+    while not p.exists():
+        parent = p.parent
+        if parent == p:
+            return p
+        p = parent
+    return p
+
+
+def drive_usage(path: str | Path) -> tuple[float, float, float]:
+    """(used_gb, free_gb, total_gb) for the filesystem containing ``path``."""
+    usage = shutil.disk_usage(str(_nearest_existing(path)))
+    total = usage.total / GB
+    return (total - usage.free / GB), (usage.free / GB), total
+
+
+def drive_state(path: str | Path) -> dict:
+    """System disk watermark for the filesystem containing ``path``."""
+    used, free, _ = drive_usage(path)
+    return drive_state_from(used, free)
+
+
+def research_budget_bytes_gb(path: str | Path) -> float:
+    """Bytes used under the research root (GB); missing root counts as 0."""
+    p = Path(path)
+    if not p.exists():
+        return 0.0
+    total = sum(f.stat().st_size for f in p.rglob("*") if f.is_file())
+    return total / GB
+
+
+def assert_writable(path: str | Path, capacity_gb: float | None = None) -> dict:
+    """Fail-closed storage gate.
+
+    - ``capacity_gb=None``: system disk watermark only.
+    - ``capacity_gb`` set: additionally enforce the research storage budget
+      (bytes under ``path`` vs the budget).  ``capacity_gb`` is the research
+      budget, never the disk capacity.
 
     Never deletes anything.  Raising stops the collector without touching
     existing evidence (WORM semantics preserved).
     """
-    state = check_capacity(used_gb(path), capacity_gb)
-    if not state["write_allowed"]:
+    system = drive_state(path)
+    if not system["write_allowed"]:
         raise StorageWatermarkError(
             "collector storage watermark reached "
-            f"{state['state']} (used {state['fraction']:.1%} of "
-            f"{state['capacity_gb']} GB). Evidence writes are stopped. "
+            f"{system['state']} on the system disk "
+            f"(drive used {system['fraction']:.1%}). "
+            "Evidence writes are stopped. "
             "NO AUTO-DELETE: the collector never deletes evidence; "
             "an operator/Human Gate must resolve capacity."
         )
-    return state
+    budget = None
+    if capacity_gb is not None:
+        budget = budget_state_from(research_budget_bytes_gb(path), capacity_gb)
+        if not budget["write_allowed"]:
+            raise StorageWatermarkError(
+                "research storage budget watermark reached "
+                f"{budget['state']} (root uses {budget['fraction']:.1%} of "
+                f"budget {budget['capacity_gb']} GB). "
+                "Evidence writes are stopped. "
+                "NO AUTO-DELETE: the collector never deletes evidence; "
+                "an operator/Human Gate must resolve capacity."
+            )
+    return {"system_disk": system, "research_budget": budget}

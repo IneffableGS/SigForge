@@ -22,6 +22,7 @@ from sigforge.layer1_data.sources.bookticker.collector import (
     build_stream_url,
     run_collector,
 )
+from sigforge.layer1_data.sources.bookticker import disk_watermark
 from sigforge.layer1_data.sources.bookticker.worm import utc_day_of
 from sigforge.layer7_evolution.research.wave2a import PANEL_SYMBOLS
 
@@ -179,6 +180,125 @@ async def run_preflight(
         "certification_state": {
             "certification_window": "2023-06-01..2024-03-29 (R2 window redefinition, 2026-08-22)",
             "spike_snapshot_will_be": "engineering-only (include_research_datasets=False)",
+            "promotion_live_side_effects": "none",
+        },
+    }
+
+
+async def run_unit_preflight(
+    root: str | Path,
+    *,
+    symbols: list[str],
+    budget_gb: float = 22.0,
+    ws_seconds: float = 15.0,
+    ws_checker: Callable[[list[str], float], Awaitable[dict[str, Any]]] | None = None,
+    drive_checker: Callable[[str | Path], dict[str, Any]] | None = None,
+    budget_checker: Callable[[str | Path], dict[str, Any]] | None = None,
+) -> dict[str, Any]:
+    """BTCUSDT-only research preflight (unit scope).
+
+    - probes ONLY the provided symbols over WS (default: BTCUSDT);
+    - system disk watermark and research budget are separate checks;
+    - ``budget_gb`` is the research storage budget (not disk capacity);
+    - legacy 19-symbol ``run_preflight`` is untouched.
+    """
+    root = Path(root)
+    ws_checker = ws_checker or ws_symbol_coverage
+    drive = drive_checker(root) if drive_checker else disk_watermark.drive_state(root)
+    budget = (
+        budget_checker(root)
+        if budget_checker
+        else disk_watermark.budget_state_from(
+            disk_watermark.research_budget_bytes_gb(root), budget_gb
+        )
+    )
+    conflicts = root_conflicts(root)
+    ws_ok, ws_version = websockets_version_ok()
+    ws_report = await ws_checker(symbols, ws_seconds)
+    seen = set(ws_report.get("symbols_with_events", []))
+    expected = set(symbols)
+    extra = sorted(seen - expected)
+    checks: list[dict[str, Any]] = [
+        {
+            "name": "ROOT_WORM_SAFETY",
+            "status": "PASS" if not conflicts else "FAIL",
+            "detail": "no conflicts" if not conflicts else "; ".join(conflicts),
+        },
+        {
+            "name": "SYMBOLS",
+            "status": (
+                "PASS"
+                if len(set(symbols)) == 1 and set(symbols) == {"BTCUSDT"}
+                else "FAIL"
+            ),
+            "detail": f"symbols={sorted(set(symbols))}",
+        },
+        {
+            "name": "SYSTEM_DISK_WATERMARK",
+            "status": (
+                "PASS"
+                if drive.get("write_allowed") is True
+                else "FAIL"
+            ),
+            "detail": (
+                f"state={drive.get('state')} "
+                f"fraction={drive.get('fraction')} "
+                f"(scope={drive.get('scope')})"
+            ),
+        },
+        {
+            "name": "RESEARCH_BUDGET",
+            "status": (
+                "PASS"
+                if budget.get("write_allowed") is True
+                else "FAIL"
+            ),
+            "detail": (
+                f"state={budget.get('state')} "
+                f"fraction={budget.get('fraction')} "
+                f"budget_gb={budget_gb} (scope={budget.get('scope')})"
+            ),
+        },
+        {
+            "name": "WEBSOCKETS_VERSION",
+            "status": "PASS" if ws_ok else "FAIL",
+            "detail": f"websockets {ws_version}",
+        },
+        {
+            "name": "KEYLESS_COLLECTOR",
+            "status": "PASS" if collector_is_keyless() else "FAIL",
+            "detail": "collector has no credential parameter",
+        },
+        {
+            "name": "WS_COVERAGE",
+            "status": (
+                "PASS"
+                if ws_report.get("connected")
+                and not ws_report.get("missing_symbols")
+                and not extra
+                else "FAIL"
+            ),
+            "detail": (
+                f"connected={ws_report.get('connected')}, "
+                f"messages={ws_report.get('messages')}, "
+                f"missing={ws_report.get('missing_symbols')}, "
+                f"extra_symbols={extra}"
+            ),
+        },
+    ]
+    verdict = "PASS" if all(c["status"] == "PASS" for c in checks) else "FAIL"
+    return {
+        "protocol_version": "research-unit-preflight-v1",
+        "verdict": verdict,
+        "root": str(root),
+        "symbols": sorted(set(symbols)),
+        "budget_gb": budget_gb,
+        "system_disk": drive,
+        "research_budget": budget,
+        "checks": checks,
+        "ws": ws_report,
+        "certification_state": {
+            "certification_window": "current-validation-only (unit scope)",
             "promotion_live_side_effects": "none",
         },
     }

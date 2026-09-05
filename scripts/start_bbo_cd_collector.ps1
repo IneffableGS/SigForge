@@ -55,6 +55,7 @@ $argList = @(
     "--root", $cfg.root,
     "--symbols", "BTCUSDT",
     "--days", "0",
+    "--storage-guard",
     "--capacity-gb", ([string]$cfg.allocatable_capacity_gb),
     "--utc-clock-check"
 )
