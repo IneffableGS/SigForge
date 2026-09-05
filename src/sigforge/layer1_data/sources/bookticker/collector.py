@@ -27,10 +27,15 @@ from typing import Any, Awaitable, Callable
 import websockets
 
 from sigforge.layer1_data.sources.bookticker.gap import UpdateIdTracker
+from sigforge.layer1_data.sources.bookticker.disk_watermark import (
+    StorageWatermarkError,
+    assert_writable,
+)
 from sigforge.layer1_data.sources.bookticker.heartbeat import (
     heartbeat_file_sizes,
     write_heartbeat,
 )
+from sigforge.layer1_data.sources.bookticker.utc_drift import run_clock_check
 from sigforge.layer1_data.sources.bookticker.manifest import (
     build_day_manifest,
     day_manifest_path,
@@ -75,6 +80,9 @@ async def run_collector(
     recv_timeout_s: float = 10.0,
     stop_event: asyncio.Event | None = None,
     heartbeat_interval_s: float = FLUSH_INTERVAL_S,
+    capacity_gb: float | None = None,
+    watermark_check_interval_s: float = 60.0,
+    utc_clock_check: bool = False,
 ) -> dict[str, Any]:
     """Collect bookTicker events until ``max_seconds`` elapses or interrupted.
 
@@ -105,6 +113,16 @@ async def run_collector(
             "today's WORM files already exist for: "
             f"{existing_today} (refusing start before any connection)"
         )
+    if capacity_gb is not None:
+        assert_writable(root, capacity_gb)
+    if utc_clock_check:
+        clock = run_clock_check()
+        if clock.get("status") != "PASS":
+            raise RuntimeError(
+                "collector UTC clock check failed: "
+                f"status={clock.get('status')} "
+                f"drift_s={clock.get('observed_drift_s')}"
+            )
     url = build_stream_url(symbols)
     tracker = UpdateIdTracker()
     writers: dict[str, DayWriter] = {}
@@ -129,6 +147,7 @@ async def run_collector(
     recv_timeout = min(recv_timeout_s, WATCHDOG_EMPTY_S)
     last_flush_at = start
     last_heartbeat_at = start
+    last_watermark_at = start
     hb_stop = asyncio.Event()
 
     def seal_active_day() -> None:
@@ -261,8 +280,16 @@ async def run_collector(
                         if now - last_heartbeat_at >= heartbeat_interval_s:
                             _write_hb(running=True)
                             last_heartbeat_at = now
+                        if (
+                            capacity_gb is not None
+                            and now - last_watermark_at >= watermark_check_interval_s
+                        ):
+                            assert_writable(root, capacity_gb)
+                            last_watermark_at = now
             except _GracefulStop:
                 break
+            except StorageWatermarkError:
+                raise
             except _WatchdogTimeout:
                 reconnect_attempt += 1
                 if reconnect_attempt > MAX_RECONNECT_ATTEMPTS:

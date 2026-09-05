@@ -50,6 +50,11 @@ def main() -> None:
     run_p.add_argument("--symbols", nargs="+", required=True)
     run_p.add_argument("--max-seconds", type=float)
     run_p.add_argument("--days", type=int, default=7)
+    run_p.add_argument("--capacity-gb", type=float, default=None)
+    run_p.add_argument(
+        "--watermark-check-interval-s", type=float, default=60.0
+    )
+    run_p.add_argument("--utc-clock-check", action="store_true")
 
     seal_p = sub.add_parser("seal")
     seal_p.add_argument("--root", required=True)
@@ -84,6 +89,9 @@ def main() -> None:
                 symbols=args.symbols,
                 root=args.root,
                 max_seconds=_resolve_max_seconds(args.max_seconds, args.days),
+                capacity_gb=args.capacity_gb,
+                watermark_check_interval_s=args.watermark_check_interval_s,
+                utc_clock_check=args.utc_clock_check,
             )
         )
         print(json.dumps(result, indent=2, sort_keys=True))
@@ -165,6 +173,9 @@ async def _run_collector_with_signals(
     symbols: list[str],
     root: str,
     max_seconds: float | None,
+    capacity_gb: float | None = None,
+    watermark_check_interval_s: float = 60.0,
+    utc_clock_check: bool = False,
 ) -> dict:
     """Run the collector with Ctrl+C / Ctrl+Break mapped to graceful stop.
 
@@ -191,6 +202,9 @@ async def _run_collector_with_signals(
         root=root,
         max_seconds=max_seconds,
         stop_event=stop_event,
+        capacity_gb=capacity_gb,
+        watermark_check_interval_s=watermark_check_interval_s,
+        utc_clock_check=utc_clock_check,
     )
 
 

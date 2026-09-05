@@ -1,0 +1,24 @@
+{
+  "unit_id": "H-BBO-CD-BTCUSDT-H6",
+  "contract_identity": "docs/research/2026-09-05-btc-only-current-data-contract-draft.md",
+  "contract_sha256": "8C219E035022F8CF02C86564E4C22810A95B503E5EAC900143D1FF7A512B00C8",
+  "status": "CONFIGURED / NOT STARTED",
+  "symbols": ["BTCUSDT"],
+  "source": "Binance Official USD-M Futures bookTicker (WebSocket, keyless)",
+  "root": "D:/sigforge_research/h-bbo-cd-btcusdt-h6",
+  "allocatable_capacity_gb": 22,
+  "watermark": {
+    "warning_fraction": 0.7,
+    "throttle_fraction": 0.85,
+    "paused_fraction": 0.95,
+    "auto_delete": false
+  },
+  "utc_drift_threshold_s": 1.0,
+  "retention_mode": "Mode B",
+  "claim_boundary": "current-validation-only",
+  "notes": [
+    "isolated research root for unit H-BBO-CD-BTCUSDT-H6",
+    "collector NEVER auto-deletes evidence",
+    "launch requires explicit -Start switch; not started by this file"
+  ]
+}
