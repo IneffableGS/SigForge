@@ -1,0 +1,11 @@
+{
+  "mode": "paper",
+  "enabled_modes": ["paper"],
+  "demo": false,
+  "testnet": false,
+  "symbol_allowlist": ["BTCUSDT"],
+  "notional_cap_usdt": 60,
+  "leverage": 1,
+  "freshness_window_s": 1800,
+  "eligible_artifacts": []
+}
