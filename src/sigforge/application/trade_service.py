@@ -21,6 +21,7 @@ from sigforge.application.candidate_lifecycle import (
 from sigforge.application.strategy_engine.contract import ExitPlan
 from sigforge.application.opportunity_service import run_candidate_selection
 from sigforge.application.outcome import build_outcome, ensure_outcome_published
+from sigforge.application.post_trade_closure import record_post_trade_closure
 from sigforge.application.schema import AnalyzeResult, TradeResult
 from sigforge.application.adapters.forecast_to_prediction import to_prediction
 from sigforge.application.adapters.trade_outcome_to_outcome import to_outcome
@@ -637,6 +638,12 @@ class TradeService:
                         "compensation_queue",
                         None,
                     ),
+                )
+                record_post_trade_closure(
+                    self._app,
+                    correlation_id=result.trace_id,
+                    intent=intent,
+                    order=order,
                 )
         elif proposal.approval:
             aid = proposal.approval.approval_id
