@@ -1,13 +1,15 @@
-"""M3: post-fill reconciliation placement after a successful strategy fill.
+"""Post-trade closure: reconciliation record + strategy outcome to EvaluationLedger.
 
 Fill truth stays in Repository/OMS (never duplicated here). This module only
-records the terminal reconciliation meaning after a successful fill. It is
-never a certification authority and never generates AlphaEvidence.
+records the terminal execution meaning after a successful fill. It is never a
+certification authority and never generates AlphaEvidence.
 """
 
 from __future__ import annotations
 
 import logging
+from datetime import datetime, timezone
+from pathlib import Path
 from typing import Any
 
 from sigforge.contracts.execution import OrderResult
@@ -28,7 +30,8 @@ def record_post_trade_closure(
     order: OrderResult,
     reconciliation_status: str = "PASS",
 ) -> dict:
-    """Append RECONCILIATION (DecisionLedger) after a successful fill."""
+    """Append RECONCILIATION (DecisionLedger) and strategy_outcome
+    (EvaluationLedger) after a successful fill."""
     if order is None or not order.success:
         return {"status": "SKIPPED", "reason": "order not successful"}
     if intent is None:
@@ -48,16 +51,49 @@ def record_post_trade_closure(
     }
 
     ledger = _decision_ledger(app)
-    if ledger is None:
-        return {"status": "SKIPPED", "reason": "decision ledger unavailable"}
+    decision_recorded = False
+    if ledger is not None:
+        try:
+            ledger.append(
+                correlation_id=correlation_id,
+                stage="RECONCILIATION",
+                ref_id=order_ref,
+                payload=payload,
+            )
+            decision_recorded = True
+        except Exception:  # noqa: BLE001 - never block trading on ledger write
+            logger.exception("reconciliation ledger append failed trace=%s", correlation_id)
+
+    from sigforge.layer7_evolution.ledger import EvaluationLedger
+
+    evaluation_recorded = False
     try:
-        ledger.append(
-            correlation_id=correlation_id,
-            stage="RECONCILIATION",
-            ref_id=order_ref,
-            payload=payload,
+        evaluation = EvaluationLedger(
+            Path(getattr(app, "data_dir", "data")) / "sigforge_evaluation.db"
         )
-    except Exception:  # noqa: BLE001
-        logger.exception("reconciliation ledger append failed trace=%s", correlation_id)
-        return {"status": "FAILED", "reconciliation": reconciliation_status}
-    return {"status": "RECORDED", "reconciliation": reconciliation_status}
+        evaluation.append(
+            trace_id=correlation_id,
+            symbol=intent.symbol,
+            kind="strategy_outcome",
+            payload={
+                **payload,
+                "realized_pnl": None,
+                "evaluation_timestamp": datetime.now(timezone.utc).isoformat(),
+            },
+        )
+        evaluation_recorded = True
+    except Exception:  # noqa: BLE001 - never block trading on ledger write
+        logger.exception("evaluation ledger append failed trace=%s", correlation_id)
+
+    if decision_recorded and evaluation_recorded:
+        status = "RECORDED"
+    elif decision_recorded or evaluation_recorded:
+        status = "RECORDED_PARTIAL"
+    else:
+        status = "FAILED"
+    return {
+        "status": status,
+        "reconciliation": reconciliation_status,
+        "decision_ledger": decision_recorded,
+        "evaluation_ledger": evaluation_recorded,
+    }
