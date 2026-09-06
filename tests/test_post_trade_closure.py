@@ -4,8 +4,10 @@ from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal
+from pathlib import Path
 from types import SimpleNamespace
 
+import sigforge.application.trade_service as trade_service
 from sigforge.application.post_trade_closure import record_post_trade_closure
 from sigforge.contracts.execution import OrderResult
 from sigforge.contracts.intent import EntrySpec, ExitSpec, IntentType, TradeIntent
@@ -186,3 +188,16 @@ def test_evaluation_ledger_failure_is_non_blocking(tmp_path) -> None:
     assert result["decision_ledger"] is True
     assert result["evaluation_ledger"] is False
     assert app.decision_ledger.has_stage("trace-6", "RECONCILIATION") is True
+
+
+def test_trade_service_success_path_wires_post_trade_closure() -> None:
+    """Guard: the strategy fill success path must invoke post-trade closure."""
+    source = Path(trade_service.__file__).read_text(encoding="utf-8")
+    assert (
+        "from sigforge.application.post_trade_closure import "
+        "record_post_trade_closure" in source
+    )
+    assert "record_post_trade_closure(" in source
+    assert source.index("record_post_trade_closure(") > source.index(
+        "ensure_outcome_published("
+    )
