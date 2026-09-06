@@ -37,6 +37,15 @@ class EvidenceMeta:
 class StrategyIntentResolver:
     """Sole bridge: certified candidate -> StrategyDecision -> TradeIntent."""
 
+    @staticmethod
+    def certification_reference_valid(candidate: FirstOrderCandidate) -> bool:
+        """Runtime convergence: certified requires a valid CertificationDecision ref."""
+        ref = candidate.certification_decision_ref or ""
+        fp = candidate.certification_decision_fingerprint or ""
+        if not ref.startswith("cert-") and len(ref) != 64:
+            return False
+        return len(fp) == 64 and all(c in "0123456789abcdef" for c in fp)
+
     def resolve(
         self,
         *,
@@ -48,6 +57,8 @@ class StrategyIntentResolver:
         engine: Any | None = None,
     ) -> TradeIntent | None:
         if not bool(getattr(candidate, "certified", False)):
+            return None
+        if not self.certification_reference_valid(candidate):
             return None
         if equity_usdt is None or equity_usdt <= 0:
             return None

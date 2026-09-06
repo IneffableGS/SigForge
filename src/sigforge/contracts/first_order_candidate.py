@@ -20,6 +20,8 @@ class FirstOrderCandidate(BaseModel):
     ci_high_bps: float | None = None
     certified: bool
     evidence_fingerprint: str = ""
+    certification_decision_ref: str = ""
+    certification_decision_fingerprint: str = ""
     liquidity_available: bool = False
     venue_feasible: bool = False
     risk_approved: bool = False

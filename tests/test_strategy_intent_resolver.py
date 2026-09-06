@@ -14,6 +14,8 @@ from sigforge.contracts.first_order_candidate import FirstOrderCandidate
 
 
 def _candidate(*, certified: bool = True) -> FirstOrderCandidate:
+    decision_ref = "cert-" + "0" * 59
+    decision_fp = "0" * 64
     return FirstOrderCandidate(
         symbol="BTC/USDT",
         horizon=6,
@@ -27,6 +29,8 @@ def _candidate(*, certified: bool = True) -> FirstOrderCandidate:
         ci_high_bps=40.0,
         certified=certified,
         evidence_fingerprint="ev-1",
+        certification_decision_ref=decision_ref if certified else "",
+        certification_decision_fingerprint=decision_fp if certified else "",
     )
 
 

@@ -60,6 +60,8 @@ async def test_certified_candidate_uses_strategy_engine_intent(tmp_path, monkeyp
         ci_high_bps=40.0,
         certified=True,
         evidence_fingerprint="ev-1",
+        certification_decision_ref="cert-" + "0" * 59,
+        certification_decision_fingerprint="0" * 64,
     )
     monkeypatch.setattr(
         "sigforge.application.trade_service.run_candidate_selection",

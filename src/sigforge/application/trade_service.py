@@ -37,6 +37,15 @@ from sigforge.persistence.decision_ledger import DecisionLedger
 logger = logging.getLogger(__name__)
 
 
+def _decision_reference_valid(candidate) -> bool:
+    """Certified candidate binding must carry a valid CertificationDecision ref."""
+    ref = getattr(candidate, "certification_decision_ref", "") or ""
+    fp = getattr(candidate, "certification_decision_fingerprint", "") or ""
+    if not (ref.startswith("cert-") or len(ref) == 64):
+        return False
+    return len(fp) == 64 and all(c in "0123456789abcdef" for c in fp)
+
+
 def _ledger_append(
     ledger: DecisionLedger,
     *,
@@ -357,11 +366,17 @@ class TradeService:
                 result,
                 message="NO_CERTIFIED_CANDIDATE: candidate first-order authorization blocked",
             )
-        if bound_candidate is None or not bool(bound_candidate.certified):
+        if (
+            bound_candidate is None
+            or not bool(bound_candidate.certified)
+            or not _decision_reference_valid(bound_candidate)
+        ):
             # Defense in depth: even a READY authorization must be backed by a
-            # certified candidate binding before any L4/legacy intent may proceed.
+            # certified candidate binding with a valid CertificationDecision ref
+            # before any L4/legacy intent may proceed.
             result.state["candidate_mainline_block"] = (
-                "NO_CERTIFIED_CANDIDATE: no certified candidate binding"
+                "NO_CERTIFIED_CANDIDATE: no certified candidate binding "
+                "with valid certification decision ref"
             )
             return _as_trade_result(
                 result,
