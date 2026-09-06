@@ -6,3 +6,4 @@ class IntentSource(str, Enum):
     AI = "AI"
     HUMAN = "HUMAN"
     EXTERNAL = "EXTERNAL"
+    RESEARCH_ADVISORY = "RESEARCH_ADVISORY"
