@@ -111,9 +111,11 @@ def _paper_app():
             venue="fake",
             execution_backend=ExecutionBackend.NATIVE,
             risk_profile="advisory",
-            capital=CapitalLimit(
+            approval_policy="hitl",
+            capital_limit=CapitalLimit(
                 min_usdt=Decimal("100"), max_usdt=Decimal("200")
             ),
+            allow_real_order=False,
         ),
     )
     return pipeline, exchange
