@@ -72,6 +72,7 @@ def _record_analysis_decisions(
     correlation_id: str,
     forecast: Forecast | None,
     intent: TradeIntent | None,
+    certification_ref: str = "",
     regime: str = "",
     regime_probability: dict[str, float] | None = None,
     sentiment: dict | None = None,
@@ -121,7 +122,29 @@ def _record_analysis_decisions(
                 payload=intent.model_dump(mode="json"),
             )
         except Exception:
-            logger.exception("decision ledger intent projection failed trace=%s", correlation_id)
+            logger.exception(
+                "decision ledger intent projection failed trace=%s", correlation_id
+            )
+        try:
+            strategy_source = intent.strategy_source or {}
+            _ledger_append(
+                ledger,
+                correlation_id=correlation_id,
+                stage="STRATEGY_DECISION",
+                ref_id=intent.intent_id,
+                payload={
+                    "intent_id": intent.intent_id,
+                    "candidate_id": strategy_source.get("candidate_id"),
+                    "evidence_id": strategy_source.get("evidence_id"),
+                    "certification_decision_ref": certification_ref,
+                    "trace_id": correlation_id,
+                },
+            )
+        except Exception:
+            logger.exception(
+                "decision ledger strategy-decision projection failed trace=%s",
+                correlation_id,
+            )
     return intent
 
 
@@ -449,6 +472,11 @@ class TradeService:
             correlation_id=result.trace_id,
             forecast=result.forecast,
             intent=result.intent,
+            certification_ref=(
+                bound_candidate.certification_decision_ref
+                if bound_candidate is not None
+                else ""
+            ),
             regime=result.regime,
             regime_probability=(
                 result.snapshot.metadata.get("regime_v2")
