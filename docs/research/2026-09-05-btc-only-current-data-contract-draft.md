@@ -101,6 +101,73 @@ Discovery 只使用 ≤LOCK 的 Current Data；Validation 数据不可见。
 
 ---
 
+## 7A. Discovery Observation Semantics（Pre-LOCK）
+
+本 Section 为语义澄清（Phase 8.1A-G 治理审计 + Human Approval），不改变任何
+核心门槛：60 clean days、C9-R、n≥50、CI-low≥22 bps、Research Budget、
+Multiplicity、Human Gate 全部不变。
+
+### 7A.1 Discovery Observation
+
+Pre-LOCK 的以下内容是 market-data / data-quality observation：
+
+```text
+raw message count · completeness · coverage · heartbeat · clock ·
+reconnect · spread · mid-price · descriptive volatility ·
+quote imbalance · microprice · raw realized return（作为事实数据观察）
+```
+
+它们：
+
+```text
+· 可以每日记录
+· 可以形成 immutable daily evidence（DISCOVERY_OBSERVATION_SNAPSHOT）
+· 可以参与 data-quality audit
+· 不构成 formal hypothesis
+· 不构成 formal Alpha
+· 不构成 Certification Evidence
+```
+
+### 7A.2 Exploratory Conditional Analysis
+
+如果一个分析使用 feature + direction + horizon + conditional forward return +
+estimator，则它已经属于：
+
+```text
+EXPLORATION / HYPOTHESIS SEARCH
+```
+
+它不得命名为：Alpha · Net Edge · CI · Validation · Certification Evidence。
+它必须：
+
+```text
+· 记录 exploration identity
+· 记录 tests_conducted（失败尝试同样计入）
+· 纳入现有 Multiplicity ledger（Option A / PRIMARY_ONLY）
+· 遵守 Research Budget（H20/C9/P50/U3）
+· 在 LOCK 时冻结探索边界
+```
+
+### 7A.3 Formal Alpha Boundary
+
+正式 Alpha 只允许出现在 LOCK → Validation → Certification 之后。
+Pre-LOCK 不产生 formal Alpha；Discovery Observation 与 Exploration 永远
+不是 Alpha、Validation、Certification Evidence 或 Strategy Authority 输入。
+
+### 7A.4 LOCK 后 D1–D60 的边界
+
+LOCK 后即使重新使用 D1–D60 数据按 frozen primary 计算指标，该结果只能属于：
+
+```text
+discovery / primary-definition evidence
+```
+
+不能冒充 formal Validation。Formal Validation 必须使用 LOCK 之后的新 clean
+UTC days（§10）。禁止：观察 D1–D60 → 选择最好结果 → LOCK → 用同一 D1–D60
+声称 OOS Validation（hindsight / data snooping 禁止）。
+
+---
+
 ## 8. Hypothesis Formation
 
 * 仅在 Discovery Window 数据上进行；
