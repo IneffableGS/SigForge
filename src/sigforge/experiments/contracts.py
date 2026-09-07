@@ -10,6 +10,7 @@ from __future__ import annotations
 import hashlib
 import json
 from dataclasses import dataclass, field
+from decimal import Decimal
 from typing import Any, Literal
 
 QualityStatus = Literal[
@@ -27,6 +28,123 @@ def sha256_hex(text: str) -> str:
 
 def canonical_json(payload: dict[str, Any]) -> str:
     return json.dumps(payload, sort_keys=True, separators=(",", ":"))
+
+
+def _jsonable(value: Any) -> Any:
+    if isinstance(value, Decimal):
+        return str(value)
+    if isinstance(value, dict):
+        return {k: _jsonable(v) for k, v in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_jsonable(v) for v in value]
+    return value
+
+
+def canonical_fingerprint(payload: dict[str, Any]) -> str:
+    return sha256_hex(canonical_json(_jsonable(payload)))
+
+
+@dataclass(frozen=True)
+class ExperimentalStrategyDefinition:
+    """Human-approved frozen definition for one one-shot experiment."""
+
+    experiment_id: str
+    strategy_id: str
+    strategy_version: str
+    symbol: str = "BTCUSDT"
+    timeframe: str = "5m"
+    ma_fast: int = 5
+    ma_slow: int = 20
+    leverage: int = 5
+    margin_cap_usdt: Decimal = Decimal("10")
+    notional_cap_usdt: Decimal = Decimal("50")
+    tp_pct: Decimal = Decimal("0.01")
+    sl_pct: Decimal = Decimal("0.005")
+    max_holding_seconds: int = 1800
+
+    def fingerprint(self) -> str:
+        return canonical_fingerprint(
+            {
+                "experiment_id": self.experiment_id,
+                "strategy_id": self.strategy_id,
+                "strategy_version": self.strategy_version,
+                "symbol": self.symbol,
+                "timeframe": self.timeframe,
+                "ma_fast": self.ma_fast,
+                "ma_slow": self.ma_slow,
+                "leverage": self.leverage,
+                "margin_cap_usdt": self.margin_cap_usdt,
+                "notional_cap_usdt": self.notional_cap_usdt,
+                "tp_pct": self.tp_pct,
+                "sl_pct": self.sl_pct,
+                "max_holding_seconds": self.max_holding_seconds,
+            }
+        )
+
+
+@dataclass(frozen=True)
+class ExperimentalStrategyDecision:
+    """One event-based strategy decision with full provenance (LONG/SHORT)."""
+
+    experiment_id: str
+    strategy_id: str
+    strategy_version: str
+    strategy_fingerprint: str
+    market_data_fingerprint: str
+    symbol: str
+    timeframe: str
+    signal_candle_open_time: int
+    signal_candle_close_time: int
+    action: Literal["LONG", "SHORT"]
+    ma_fast_period: int
+    ma_slow_period: int
+    previous_ma_fast: float
+    previous_ma_slow: float
+    current_ma_fast: float
+    current_ma_slow: float
+    reason: str
+    signal_identity: str = ""
+    decision_fingerprint: str = ""
+
+    def _canonical_content(self) -> dict[str, Any]:
+        return {
+            "strategy_fingerprint": self.strategy_fingerprint,
+            "market_data_fingerprint": self.market_data_fingerprint,
+            "signal_candle_open_time": self.signal_candle_open_time,
+            "signal_candle_close_time": self.signal_candle_close_time,
+            "ma_fast_period": self.ma_fast_period,
+            "ma_slow_period": self.ma_slow_period,
+            "previous_ma_fast": self.previous_ma_fast,
+            "previous_ma_slow": self.previous_ma_slow,
+            "current_ma_fast": self.current_ma_fast,
+            "current_ma_slow": self.current_ma_slow,
+            "action": self.action,
+            "reason": self.reason,
+        }
+
+    def _compute_decision_fingerprint(self) -> str:
+        return canonical_fingerprint(self._canonical_content())
+
+    def _compute_signal_identity(self) -> str:
+        raw = "|".join(
+            [
+                self.experiment_id,
+                self.strategy_fingerprint,
+                self.market_data_fingerprint,
+                str(self.signal_candle_close_time),
+                self.action,
+            ]
+        )
+        return sha256_hex(raw)
+
+
+@dataclass(frozen=True)
+class ExperimentalEvaluation:
+    """Strategy evaluation result: LONG/SHORT/HOLD/NO_DECISION."""
+
+    action: Literal["LONG", "SHORT", "HOLD", "NO_DECISION"]
+    reason: str
+    decision: ExperimentalStrategyDecision | None = None
 
 
 @dataclass(frozen=True)
