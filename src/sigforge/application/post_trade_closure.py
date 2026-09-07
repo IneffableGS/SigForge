@@ -29,6 +29,7 @@ def record_post_trade_closure(
     intent: TradeIntent,
     order: OrderResult,
     reconciliation_status: str = "PASS",
+    evaluation_kind: str = "strategy_outcome",
 ) -> dict:
     """Append RECONCILIATION (DecisionLedger) and strategy_outcome
     (EvaluationLedger) after a successful fill."""
@@ -48,6 +49,7 @@ def record_post_trade_closure(
         "exchange_order_id": order.exchange_order_id,
         "fill_id": order.internal_order_id,
         "reconciliation_status": reconciliation_status,
+        "experiment_id": strategy_source.get("experiment_id"),
     }
 
     ledger = _decision_ledger(app)
@@ -74,7 +76,7 @@ def record_post_trade_closure(
         evaluation.append(
             trace_id=correlation_id,
             symbol=intent.symbol,
-            kind="strategy_outcome",
+            kind=evaluation_kind,
             payload={
                 **payload,
                 "realized_pnl": None,

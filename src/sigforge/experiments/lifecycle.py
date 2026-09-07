@@ -115,7 +115,26 @@ class ExperimentLifecycle:
         return True
 
     def complete(self) -> bool:
-        if self.status != EXITED:
+        if self.status not in (EXITED, EVALUATION_LEDGER):
             return False
         self._store.set_status(self._definition.experiment_id, EXPERIMENT_COMPLETED)
+        return True
+
+    def record_reconciliation(self, status: str) -> bool:
+        if self.status != EXITED:
+            return False
+        target = RECONCILIATION if status == "PASS" else RECONCILIATION_FAILURE
+        self._store.set_status(self._definition.experiment_id, target)
+        return True
+
+    def record_outcome(self) -> bool:
+        if self.status != RECONCILIATION:
+            return False
+        self._store.set_status(self._definition.experiment_id, OUTCOME)
+        return True
+
+    def record_evaluation(self) -> bool:
+        if self.status != OUTCOME:
+            return False
+        self._store.set_status(self._definition.experiment_id, EVALUATION_LEDGER)
         return True
