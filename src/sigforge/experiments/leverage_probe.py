@@ -135,6 +135,14 @@ def probe_leverage_feasibility(
             target_leverage,
             notional_cap_usdt,
         )
+    if isinstance(result, dict) and not isinstance(result, list):
+        # ccxt 4.5.59 returns {unified_symbol: [tier, ...]}.
+        result = result.get(market_symbol)
+        if not isinstance(result, list):
+            for value in result.values():
+                if isinstance(value, list):
+                    result = value
+                    break
     parsed = _parse_tiers(result)
     if parsed is None:
         return _evidence(

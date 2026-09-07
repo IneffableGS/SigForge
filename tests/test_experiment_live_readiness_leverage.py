@@ -131,6 +131,14 @@ class _RawTiers:
         return self._tiers
 
 
+class _RawTiersBySymbol:
+    def __init__(self, mapping):
+        self._mapping = mapping
+
+    def fetch_leverage_tiers(self, symbols) -> dict:
+        return self._mapping
+
+
 class _Exchange:
     def __init__(self, raw=None, filters=None):
         self.raw = raw
@@ -155,6 +163,17 @@ def test_leverage_pass_when_tier_supports_5x_at_50() -> None:
     assert evidence.verdict == "PASS"
     assert evidence.market_symbol == "SOL/USDT:USDT"
     assert isinstance(evidence, LeverageEvidence)
+
+
+def test_leverage_pass_with_dict_response_shape() -> None:
+    mapping = {
+        "SOL/USDT:USDT": [
+            {"maxLeverage": "5", "notionalCap": 10000},
+        ]
+    }
+    exchange = _Exchange(raw=_RawTiersBySymbol(mapping))
+    evidence = probe_leverage_feasibility(exchange)
+    assert evidence.verdict == "PASS"
 
 
 def test_leverage_fail_when_max_under_5() -> None:
