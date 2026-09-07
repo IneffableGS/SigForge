@@ -56,6 +56,11 @@ class ExitController:
         source = getattr(intent, "strategy_source", None) or {}
         if isinstance(source, dict):
             horizon = source.get("horizon")
+        max_holding_seconds = None
+        if isinstance(source, dict):
+            raw_seconds = source.get("max_holding_seconds")
+            if raw_seconds is not None:
+                max_holding_seconds = int(raw_seconds)
         ok, msg = self._manager.begin_entry(
             position_id,
             symbol,
@@ -66,6 +71,7 @@ class ExitController:
             risk_budget_pct=entry.risk_budget_pct if entry is not None else None,
             leverage=int(getattr(intent, "leverage", 1) or 1),
             expected_horizon=int(horizon) if horizon else None,
+            max_holding_seconds=max_holding_seconds,
         )
         if not ok:
             return False, msg

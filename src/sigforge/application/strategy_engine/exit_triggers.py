@@ -75,12 +75,22 @@ class ExitTriggerEvaluator:
                 continue
             if pos.state != PositionState.OPEN or pos.opened_at is None:
                 continue
-            if pos.expected_horizon is not None:
-                deadline = pos.opened_at + timedelta(seconds=int(pos.expected_horizon) * 3600)
+            deadline = None
+            trigger = ExitReason.TIME_STOP
+            if pos.max_holding_seconds is not None:
+                deadline = pos.opened_at + timedelta(
+                    seconds=int(pos.max_holding_seconds)
+                )
+                trigger = ExitReason.MAX_HOLDING
+            elif pos.expected_horizon is not None:
+                deadline = pos.opened_at + timedelta(
+                    seconds=int(pos.expected_horizon) * 3600
+                )
+            if deadline is not None:
                 if self._now() >= deadline:
                     out = self._controller.handle_exit_trigger(
                         position_id=pid,
-                        trigger=ExitReason.TIME_STOP,
+                        trigger=trigger,
                     )
                     results["time_stops"].append((pid, out.action))
         return results

@@ -69,6 +69,7 @@ class Position:
     risk_budget_pct: Decimal | None = None
     leverage: int = 1
     expected_horizon: int | None = None
+    max_holding_seconds: int | None = None
     quantity: Decimal | None = None
     entry_price: Decimal | None = None
 
@@ -113,6 +114,7 @@ class PositionManager:
         risk_budget_pct: Decimal | None = None,
         leverage: int = 1,
         expected_horizon: int | None = None,
+        max_holding_seconds: int | None = None,
     ) -> tuple[bool, str]:
         pos = self._positions.get(position_id)
         if pos is None:
@@ -127,6 +129,7 @@ class PositionManager:
                 risk_budget_pct=risk_budget_pct,
                 leverage=leverage,
                 expected_horizon=expected_horizon,
+                max_holding_seconds=max_holding_seconds,
             )
             return True, ""
         if pos.state != PositionState.FLAT:
