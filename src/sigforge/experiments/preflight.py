@@ -42,6 +42,7 @@ def run_experiment_preflight(
     *,
     runtime_truth: dict[str, Any] | None = None,
     venue_readiness: dict[str, Any] | None = None,
+    venue_leverage_ok: bool | None = None,
     mode: str | None = None,
 ) -> LivePreflightResult:
     """Run fail-closed preflight for a live Experiment 0 entry."""
@@ -98,8 +99,77 @@ def run_experiment_preflight(
         blockers.append("live auto-confirm enabled (HITL required)")
     checks["hitl"] = "PASS" if hitl_ok else "FAIL"
 
+    leverage_ok = venue_leverage_ok is True
+    if mode == "live" and venue_leverage_ok is None:
+        blockers.append("venue leverage feasibility not verified")
+    elif venue_leverage_ok is False:
+        blockers.append("venue leverage feasibility failed (5x required)")
+    checks["leverage_feasibility"] = "PASS" if leverage_ok else "FAIL"
+
     return LivePreflightResult(
         passed=not blockers,
         blockers=tuple(blockers),
         checks=checks,
     )
+
+
+def build_25key_evidence(
+    *,
+    runtime_truth_ok: bool,
+    venue_readiness_ok: bool,
+    balance_ok: bool,
+    hitl_ok: bool,
+    leverage_ok: bool,
+    certified_candidate: bool = False,
+) -> dict[str, object]:
+    """Fail-closed 25-key operational evidence view.
+
+    Report-only for Experiment 0 (never gates the experiment and never
+    hardcodes True). Certified-production keys remain FAIL when no certified
+    candidate exists.
+    """
+    checks: dict[str, str] = {
+        key: "MISSING"
+        for key in (
+            "production_config_valid",
+            "credentials_valid",
+            "clock_heartbeat_valid",
+            "data_isolation_valid",
+            "universe_valid",
+            "l1_data_valid",
+            "l2_sol_evidence_valid",
+            "l2_calibration_valid",
+            "measured_edge_valid",
+            "measured_edge_ge_min",
+            "alpha_authority_enhance_active",
+            "l4_decision_non_hold",
+            "direction_consistent",
+            "ops_gate_go",
+            "venue_gate_pass",
+            "truth_verified",
+            "reconciliation_pass",
+            "risk_trusted_allow",
+            "kill_switch_normal",
+            "flatten_inactive",
+            "hitl_preflight_pass",
+            "no_pending_approval_conflict",
+            "ledger_provenance_complete",
+            "force_open_false",
+            "auto_confirm_false",
+        )
+    }
+    checks["credentials_valid"] = (
+        "PASS" if (runtime_truth_ok and venue_readiness_ok) else "FAIL"
+    )
+    checks["venue_gate_pass"] = "PASS" if venue_readiness_ok else "FAIL"
+    checks["truth_verified"] = "PASS" if runtime_truth_ok else "FAIL"
+    checks["reconciliation_pass"] = "PASS" if runtime_truth_ok else "FAIL"
+    checks["risk_trusted_allow"] = "PASS" if runtime_truth_ok else "FAIL"
+    checks["hitl_preflight_pass"] = "PASS" if hitl_ok else "FAIL"
+    checks["auto_confirm_false"] = "PASS" if hitl_ok else "FAIL"
+    edge = "PASS" if certified_candidate else "FAIL"
+    checks["measured_edge_valid"] = edge
+    checks["measured_edge_ge_min"] = edge
+    checks["direction_consistent"] = edge
+    verdict = "READY" if all(v == "PASS" for v in checks.values()) else "NOT_READY"
+    return {"verdict": verdict, "checks": checks}

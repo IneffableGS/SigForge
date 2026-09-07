@@ -20,6 +20,7 @@ from sigforge.experiments.live_driver import (
 from sigforge.experiments.lifecycle import ENTERED
 from sigforge.experiments.preflight import (
     LivePreflightResult,
+    build_25key_evidence,
     run_experiment_preflight,
 )
 from sigforge.experiments.store import ExperimentalStore
@@ -179,9 +180,49 @@ def test_preflight_passes_with_all_inputs(tmp_path) -> None:
         _definition(),
         runtime_truth=_truth(),
         venue_readiness=_venue_ok(),
+        venue_leverage_ok=True,
     )
     assert result.passed is True
     assert isinstance(result, LivePreflightResult)
+
+
+def test_preflight_requires_live_leverage_feasibility(tmp_path) -> None:
+    result = run_experiment_preflight(
+        _runtime(tmp_path),
+        _definition(),
+        runtime_truth=_truth(),
+        venue_readiness=_venue_ok(),
+    )
+    assert result.passed is False
+    assert any("leverage" in b for b in result.blockers)
+
+
+def test_preflight_blocks_leverage_feasibility_failure(tmp_path) -> None:
+    result = run_experiment_preflight(
+        _runtime(tmp_path),
+        _definition(),
+        runtime_truth=_truth(),
+        venue_readiness=_venue_ok(),
+        venue_leverage_ok=False,
+    )
+    assert result.passed is False
+    assert any("leverage feasibility failed" in b for b in result.blockers)
+
+
+def test_25key_evidence_is_fail_closed_without_certified_candidate() -> None:
+    evidence = build_25key_evidence(
+        runtime_truth_ok=True,
+        venue_readiness_ok=True,
+        balance_ok=True,
+        hitl_ok=True,
+        leverage_ok=True,
+    )
+    assert evidence["verdict"] == "NOT_READY"
+    checks = evidence["checks"]
+    assert checks["measured_edge_valid"] == "FAIL"
+    assert checks["measured_edge_ge_min"] == "FAIL"
+    assert checks["truth_verified"] == "PASS"
+    assert "MISSING" in checks.values()
 
 
 def _driver(tmp_path, *, mode: str = "paper") -> ExperimentLiveDriver:
