@@ -47,13 +47,13 @@ def _golden_snapshot() -> MarketSnapshot:
                 volume=1.0,
             )
         )
-    return MarketSnapshot(symbol="BTCUSDT", timeframe="5m", ohlcv=bars)
+    return MarketSnapshot(symbol="SOLUSDT", timeframe="5m", ohlcv=bars)
 
 
 def _paper_pipeline(tmp_path) -> ExecutionPipeline:
     exchange = FakeExchange(
         balance=Decimal("10000"),
-        prices={"BTCUSDT": Decimal("100")},
+        prices={"SOLUSDT": Decimal("100")},
     )
     repo = Repository(tmp_path / "sigforge.db")
     pipe = ExecutionPipeline(
@@ -106,7 +106,7 @@ def test_experiment0_paper_round_trip_chain(tmp_path) -> None:
     )
     snap = build_snapshot_from_hub(
         _golden_snapshot(),
-        expected_symbol="BTCUSDT",
+        expected_symbol="SOLUSDT",
         expected_timeframe="5m",
         observed_at_ms=observed_at,
     )
@@ -133,7 +133,7 @@ def test_experiment0_paper_round_trip_chain(tmp_path) -> None:
     controller = ExitController(manager=manager, oms=pipe.oms)
     ok, msg = controller.register_open_from_fill(
         position_id="exp0-pos",
-        symbol="BTCUSDT",
+        symbol="SOLUSDT",
         side="long",
         intent=intent,
         order_result=entry,

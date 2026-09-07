@@ -25,7 +25,7 @@ def _intent(max_holding_seconds: int | None = 1800) -> TradeIntent:
     }
     return TradeIntent(
         intent_id="exp-intent",
-        symbol="BTCUSDT",
+        symbol="SOLUSDT",
         intent_type=IntentType.OPEN_LONG,
         intent_source=IntentSource.EXPERIMENTAL,
         confidence=0.6,
@@ -63,7 +63,7 @@ def _controller() -> tuple[ExitController, PositionManager]:
     controller = ExitController(manager=manager, oms=None)
     ok, msg = controller.register_open_from_fill(
         position_id="pos-1",
-        symbol="BTCUSDT",
+        symbol="SOLUSDT",
         side="long",
         intent=_intent(),
         order_result=_entry_order(),
@@ -114,7 +114,7 @@ def test_hours_horizon_backward_compatible() -> None:
     intent = intent.model_copy(update={"strategy_source": source})
     ok, msg = controller.register_open_from_fill(
         position_id="pos-2",
-        symbol="BTCUSDT",
+        symbol="SOLUSDT",
         side="long",
         intent=intent,
         order_result=_entry_order(),

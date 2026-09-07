@@ -46,7 +46,7 @@ def _decision(definition: ExperimentalStrategyDefinition) -> ExperimentalStrateg
         strategy_version=definition.strategy_version,
         strategy_fingerprint=definition.fingerprint(),
         market_data_fingerprint="0" * 64,
-        symbol="BTCUSDT",
+        symbol="SOLUSDT",
         timeframe="5m",
         signal_candle_open_time=1_700_000_000_000,
         signal_candle_close_time=1_700_000_300_000,
@@ -68,7 +68,7 @@ def _runtime(
 ) -> SimpleNamespace:
     exchange = FakeExchange(
         balance=balance,
-        prices={"BTCUSDT": Decimal("100")},
+        prices={"SOLUSDT": Decimal("100")},
     )
     pipe = ExecutionPipeline(
         exchange,

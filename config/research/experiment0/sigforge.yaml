@@ -1,4 +1,4 @@
-# SigForge Experiment 0 live profile (BTCUSDT, MA5/MA20 one-shot).
+# SigForge Experiment 0 live profile (SOLUSDT, MA5/MA20 one-shot).
 # Safety flags audited from config/pilot and reused unchanged except symbol
 # and capital/leverage constraints for Experiment 0 (<=10 USDT margin,
 # <=50 USDT notional, 5x, HITL only). No certification/promotion wiring.
@@ -27,7 +27,7 @@ fallback_source_timeout_sec: 22
 live_capital_min_usdt: 50.0
 live_capital_max_usdt: 500.0
 symbols:
-- BTCUSDT
+- SOLUSDT
 news_feeds:
 - https://www.coindesk.com/arc/outboundfeeds/rss/
 - https://www.theblock.co/rss.xml

@@ -17,6 +17,7 @@ from sigforge.contracts.intent_source import IntentSource
 EXPERIMENT_LEVERAGE = 5
 EXPERIMENT_MARGIN_CAP_USDT = Decimal("10")
 EXPERIMENT_NOTIONAL_CAP_USDT = Decimal("50")
+EXPERIMENT_ALLOWED_SYMBOL = "SOLUSDT"
 
 
 def guard_experimental_intent(
@@ -33,6 +34,11 @@ def guard_experimental_intent(
         reasons.append("intent_source must be EXPERIMENTAL")
     if intent.alpha_ref is not None or intent.signal_ref is not None:
         reasons.append("experimental intent must not carry alpha/signal refs")
+    if intent.symbol != EXPERIMENT_ALLOWED_SYMBOL:
+        reasons.append(
+            f"symbol must be {EXPERIMENT_ALLOWED_SYMBOL} "
+            f"(got {intent.symbol!r})"
+        )
     if intent.entry is None or intent.exit is None:
         reasons.append("experimental intent requires entry and exit")
     if not (0.0 <= intent.confidence <= 1.0):

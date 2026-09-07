@@ -1,5 +1,5 @@
 # Experiment 0 risk limits: audited from pilot profile, adjusted for
-# BTCUSDT 5x / <=50 USDT notional / <=10 USDT margin one-shot constraints.
+# SOLUSDT 5x / <=50 USDT notional / <=10 USDT margin one-shot constraints.
 max_position_pct: 0.50
 max_risk_per_trade_pct: 0.02
 max_daily_loss_pct: 0.03

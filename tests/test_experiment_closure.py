@@ -27,7 +27,7 @@ from sigforge.persistence.decision_ledger import DecisionLedger
 def _intent() -> TradeIntent:
     return TradeIntent(
         intent_id="exp-intent",
-        symbol="BTCUSDT",
+        symbol="SOLUSDT",
         intent_type=IntentType.OPEN_LONG,
         intent_source=IntentSource.EXPERIMENTAL,
         confidence=0.6,

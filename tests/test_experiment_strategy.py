@@ -37,7 +37,7 @@ def _snapshot(closes: list[float]) -> object:
             }
         )
     return build_snapshot_from_raw(
-        symbol="BTCUSDT",
+        symbol="SOLUSDT",
         timeframe="5m",
         bars=bars,
         observed_at_ms=first + len(bars) * 300_000 + 1000,
@@ -89,7 +89,7 @@ def test_previous_equality_counts_as_cross_trigger() -> None:
 
 def test_data_failure_is_no_decision_not_hold() -> None:
     snapshot = build_snapshot_from_raw(
-        symbol="BTCUSDT",
+        symbol="SOLUSDT",
         timeframe="5m",
         bars=[],
         observed_at_ms=1,
@@ -136,7 +136,7 @@ def test_decision_type_is_experimental_shape() -> None:
     assert isinstance(decision, ExperimentalStrategyDecision)
     assert decision.experiment_id == "exp-0"
     assert decision.timeframe == "5m"
-    assert decision.symbol == "BTCUSDT"
+    assert decision.symbol == "SOLUSDT"
 
 
 def test_definition_caps_are_defaults() -> None:

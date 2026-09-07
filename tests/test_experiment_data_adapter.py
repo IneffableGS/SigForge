@@ -40,13 +40,13 @@ def _observed_ms(bars: list[dict]) -> int:
 def test_ready_snapshot_from_21_closed_bars() -> None:
     bars = _closed_bars(21)
     snap = build_snapshot_from_raw(
-        symbol="BTCUSDT",
+        symbol="SOLUSDT",
         timeframe="5m",
         bars=bars,
         observed_at_ms=_observed_ms(bars),
     )
     assert snap.quality_status == "READY"
-    assert snap.symbol == "BTCUSDT"
+    assert snap.symbol == "SOLUSDT"
     assert snap.timeframe == "5m"
     assert len(snap.closed_bars) == 21
     assert snap.latest_closed_close_time == bars[-1]["timestamp"] + 300_000
@@ -56,7 +56,7 @@ def test_in_progress_bar_is_excluded_at_boundary() -> None:
     bars = _closed_bars(21)
     # Observed exactly at the last bar's close_time (approved boundary: <=).
     snap = build_snapshot_from_raw(
-        symbol="BTCUSDT",
+        symbol="SOLUSDT",
         timeframe="5m",
         bars=bars,
         observed_at_ms=bars[-1]["timestamp"] + 300_000,
@@ -76,7 +76,7 @@ def test_in_progress_future_bar_is_rejected() -> None:
         "volume": 1.0,
     }
     snap = build_snapshot_from_raw(
-        symbol="BTCUSDT",
+        symbol="SOLUSDT",
         timeframe="5m",
         bars=[*bars, future],
         observed_at_ms=_observed_ms(bars),
@@ -89,7 +89,7 @@ def test_in_progress_future_bar_is_rejected() -> None:
 def test_insufficient_history_is_no_decision() -> None:
     bars = _closed_bars(20)
     snap = build_snapshot_from_raw(
-        symbol="BTCUSDT",
+        symbol="SOLUSDT",
         timeframe="5m",
         bars=bars,
         observed_at_ms=_observed_ms(bars),
@@ -99,7 +99,7 @@ def test_insufficient_history_is_no_decision() -> None:
 
 def test_data_unavailable_when_empty() -> None:
     snap = build_snapshot_from_raw(
-        symbol="BTCUSDT", timeframe="5m", bars=[], observed_at_ms=1
+        symbol="SOLUSDT", timeframe="5m", bars=[], observed_at_ms=1
     )
     assert snap.quality_status == "DATA_UNAVAILABLE"
 
@@ -108,7 +108,7 @@ def test_gap_is_invalid() -> None:
     bars = _closed_bars(21)
     bars[10]["timestamp"] += 300_000  # 10-minute gap
     snap = build_snapshot_from_raw(
-        symbol="BTCUSDT",
+        symbol="SOLUSDT",
         timeframe="5m",
         bars=bars,
         observed_at_ms=_observed_ms(bars),
@@ -120,7 +120,7 @@ def test_duplicate_timestamp_is_invalid() -> None:
     bars = _closed_bars(21)
     bars[5] = dict(bars[4])
     snap = build_snapshot_from_raw(
-        symbol="BTCUSDT",
+        symbol="SOLUSDT",
         timeframe="5m",
         bars=bars,
         observed_at_ms=_observed_ms(bars),
@@ -132,7 +132,7 @@ def test_out_of_order_is_invalid() -> None:
     bars = _closed_bars(21)
     bars[3], bars[4] = bars[4], bars[3]
     snap = build_snapshot_from_raw(
-        symbol="BTCUSDT",
+        symbol="SOLUSDT",
         timeframe="5m",
         bars=bars,
         observed_at_ms=_observed_ms(bars),
@@ -144,7 +144,7 @@ def test_invalid_ohlc_is_invalid() -> None:
     bars = _closed_bars(21)
     bars[5]["high"] = 50.0  # below low/open/close
     snap = build_snapshot_from_raw(
-        symbol="BTCUSDT",
+        symbol="SOLUSDT",
         timeframe="5m",
         bars=bars,
         observed_at_ms=_observed_ms(bars),
@@ -155,7 +155,7 @@ def test_invalid_ohlc_is_invalid() -> None:
 def test_wrong_timeframe_is_invalid() -> None:
     bars = _closed_bars(21, first_open_ms=1_700_000_000_000)
     snap = build_snapshot_from_raw(
-        symbol="BTCUSDT",
+        symbol="SOLUSDT",
         timeframe="1h",
         bars=bars,
         observed_at_ms=_observed_ms(bars),
@@ -167,7 +167,7 @@ def test_stale_data_is_stale() -> None:
     bars = _closed_bars(21)
     observed = bars[-1]["timestamp"] + 300_000 + 3 * 300_000
     snap = build_snapshot_from_raw(
-        symbol="BTCUSDT",
+        symbol="SOLUSDT",
         timeframe="5m",
         bars=bars,
         observed_at_ms=observed,
@@ -178,13 +178,13 @@ def test_stale_data_is_stale() -> None:
 def test_deterministic_fingerprint_excludes_observed_at() -> None:
     bars = _closed_bars(21)
     one = build_snapshot_from_raw(
-        symbol="BTCUSDT",
+        symbol="SOLUSDT",
         timeframe="5m",
         bars=bars,
         observed_at_ms=_observed_ms(bars),
     )
     two = build_snapshot_from_raw(
-        symbol="BTCUSDT",
+        symbol="SOLUSDT",
         timeframe="5m",
         bars=bars,
         observed_at_ms=_observed_ms(bars) + 60_000,
@@ -196,7 +196,7 @@ def test_deterministic_fingerprint_excludes_observed_at() -> None:
 def test_fingerprint_changes_with_bars() -> None:
     bars = _closed_bars(21)
     one = build_snapshot_from_raw(
-        symbol="BTCUSDT",
+        symbol="SOLUSDT",
         timeframe="5m",
         bars=bars,
         observed_at_ms=_observed_ms(bars),
@@ -204,7 +204,7 @@ def test_fingerprint_changes_with_bars() -> None:
     bars2 = [dict(b) for b in bars]
     bars2[-1]["close"] += 0.5
     two = build_snapshot_from_raw(
-        symbol="BTCUSDT",
+        symbol="SOLUSDT",
         timeframe="5m",
         bars=bars2,
         observed_at_ms=_observed_ms(bars2),
@@ -217,7 +217,7 @@ def test_single_observed_now_boundary_is_frozen() -> None:
     bars = _closed_bars(21)
     t0 = _observed_ms(bars)
     one = build_snapshot_from_raw(
-        symbol="BTCUSDT", timeframe="5m", bars=bars, observed_at_ms=t0
+        symbol="SOLUSDT", timeframe="5m", bars=bars, observed_at_ms=t0
     )
     assert one.observed_at == t0
     assert one.latest_closed_close_time <= t0
@@ -232,7 +232,7 @@ def test_hub_snapshot_wrong_symbol_is_invalid() -> None:
     )
     snap = build_snapshot_from_hub(
         hub_snap,
-        expected_symbol="BTCUSDT",
+        expected_symbol="SOLUSDT",
         expected_timeframe="5m",
         observed_at_ms=_observed_ms(bars),
     )
@@ -242,13 +242,13 @@ def test_hub_snapshot_wrong_symbol_is_invalid() -> None:
 def test_hub_snapshot_ready() -> None:
     bars = _closed_bars(21)
     hub_snap = MarketSnapshot(
-        symbol="BTCUSDT",
+        symbol="SOLUSDT",
         timeframe="5m",
         ohlcv=[OHLCVBar(**b) for b in bars],
     )
     snap = build_snapshot_from_hub(
         hub_snap,
-        expected_symbol="BTCUSDT",
+        expected_symbol="SOLUSDT",
         expected_timeframe="5m",
         observed_at_ms=_observed_ms(bars),
     )
@@ -258,7 +258,7 @@ def test_hub_snapshot_ready() -> None:
 def test_snapshot_is_immutable_model() -> None:
     bars = _closed_bars(21)
     snap = build_snapshot_from_raw(
-        symbol="BTCUSDT",
+        symbol="SOLUSDT",
         timeframe="5m",
         bars=bars,
         observed_at_ms=_observed_ms(bars),

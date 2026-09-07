@@ -51,7 +51,7 @@ class ExperimentalStrategyDefinition:
     experiment_id: str
     strategy_id: str
     strategy_version: str
-    symbol: str = "BTCUSDT"
+    symbol: str = "SOLUSDT"
     timeframe: str = "5m"
     ma_fast: int = 5
     ma_slow: int = 20

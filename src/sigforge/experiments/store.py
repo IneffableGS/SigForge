@@ -14,6 +14,8 @@ from typing import Any
 
 from sigforge.experiments.contracts import ExperimentalStrategyDefinition
 
+ALLOWED_EXPERIMENT_SYMBOLS = frozenset({"SOLUSDT"})
+
 
 class ExperimentalStore:
     def __init__(self, path: str | Path) -> None:
@@ -38,6 +40,12 @@ class ExperimentalStore:
         return out
 
     def add_definition(self, definition: ExperimentalStrategyDefinition) -> None:
+        if definition.symbol not in ALLOWED_EXPERIMENT_SYMBOLS:
+            raise ValueError(
+                f"experiment symbol must be one of "
+                f"{sorted(ALLOWED_EXPERIMENT_SYMBOLS)}, "
+                f"got {definition.symbol!r}"
+            )
         existing = [
             e
             for e in self._entries()
