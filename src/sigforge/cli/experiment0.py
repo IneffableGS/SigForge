@@ -21,7 +21,11 @@ from pathlib import Path
 from typing import Any
 
 from sigforge.experiments.contracts import ExperimentalStrategyDefinition
-from sigforge.experiments.preflight import build_25key_evidence, run_experiment_preflight
+from sigforge.experiments.preflight import (
+    build_25key_evidence,
+    run_experiment_preflight,
+    venue_report_ok,
+)
 
 # Only code change can enable real execution (Human-approved next phase).
 EXPERIMENT0_REAL_EXECUTION_ENABLED = False
@@ -111,7 +115,7 @@ def cmd_preflight(args: argparse.Namespace) -> int:
     truth = evidence["runtime_truth"]
     venue = evidence["venue_readiness"]
     truth_ok = truth.get("verdict") == "ok"
-    venue_ok = bool(venue.get("ok"))
+    venue_ok = venue_report_ok(venue)
     preflight = run_experiment_preflight(
         runtime,
         _definition(),

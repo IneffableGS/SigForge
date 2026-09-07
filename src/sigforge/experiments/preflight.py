@@ -28,13 +28,17 @@ def _truth_ok(runtime_truth: dict[str, Any] | None) -> bool:
     return verdict in ("", "ok", "pass", "passed")
 
 
-def _venue_ok(venue_readiness: dict[str, Any] | None) -> bool:
+def venue_report_ok(venue_readiness: dict[str, Any] | None) -> bool:
     if venue_readiness is None:
         return False
     ok = bool(venue_readiness.get("ok") or venue_readiness.get("ready"))
     return ok and int(
         venue_readiness.get("rounds") or 0
     ) >= 3
+
+
+def _venue_ok(venue_readiness: dict[str, Any] | None) -> bool:
+    return venue_report_ok(venue_readiness)
 
 
 def run_experiment_preflight(
