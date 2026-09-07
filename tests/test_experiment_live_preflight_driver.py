@@ -118,6 +118,21 @@ def _venue_ok() -> dict:
     return {"ok": True, "rounds": 3}
 
 
+def _venue_ready_report() -> dict:
+    return {"ready": True, "rounds": 3}
+
+
+def test_preflight_accepts_venue_readiness_report_shape(tmp_path) -> None:
+    result = run_experiment_preflight(
+        _runtime(tmp_path),
+        _definition(),
+        runtime_truth=_truth(),
+        venue_readiness=_venue_ready_report(),
+        venue_leverage_ok=True,
+    )
+    assert result.passed is True
+
+
 def test_preflight_requires_live_mode(tmp_path) -> None:
     runtime = _runtime(tmp_path)
     runtime.mode = "paper"

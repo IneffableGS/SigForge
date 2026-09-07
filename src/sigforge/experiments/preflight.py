@@ -31,7 +31,8 @@ def _truth_ok(runtime_truth: dict[str, Any] | None) -> bool:
 def _venue_ok(venue_readiness: dict[str, Any] | None) -> bool:
     if venue_readiness is None:
         return False
-    return bool(venue_readiness.get("ok")) and int(
+    ok = bool(venue_readiness.get("ok") or venue_readiness.get("ready"))
+    return ok and int(
         venue_readiness.get("rounds") or 0
     ) >= 3
 
