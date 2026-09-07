@@ -105,15 +105,30 @@ def probe_leverage_feasibility(
             target_leverage,
             notional_cap_usdt,
         )
-    try:
-        result = fetch(market_symbol)
-    except Exception as exc:  # noqa: BLE001
+    # Resolve candidate ccxt identifiers from existing market metadata only.
+    candidates = [market_symbol, symbol]
+    if isinstance(getattr(raw, "markets", None), dict):
+        for unified, market in raw.markets.items():
+            if not isinstance(market, dict):
+                continue
+            if market.get("symbol") == market_symbol or market.get("id") == symbol:
+                candidates.append(unified)
+    result = None
+    attempts: list[str] = []
+    for candidate in dict.fromkeys(candidates):
+        try:
+            result = fetch(candidate)
+            attempts.append(f"{candidate}=ok")
+            break
+        except Exception as exc:  # noqa: BLE001
+            attempts.append(f"{candidate}={type(exc).__name__}")
+    if result is None:
         return _evidence(
             now,
             symbol,
             market_symbol,
             "UNKNOWN",
-            f"probe exception: {type(exc).__name__}: {exc}",
+            "all identifier candidates failed: " + "; ".join(attempts),
             tiers,
             target_leverage,
             notional_cap_usdt,

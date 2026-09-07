@@ -77,17 +77,20 @@ def _build_runtime(args: argparse.Namespace) -> tuple[Any, Any]:
 
 
 async def _live_evidence(app: Any) -> dict[str, Any]:
-    from sigforge.application.trading_runtime import (
-        ensure_live_startup_truth_and_risk,
-        ensure_live_venue_readiness,
-    )
+    from sigforge.application.trading_runtime import ensure_live_venue_readiness
+    from sigforge.experiments.runtime_truth import gather_experiment_runtime_truth
 
-    truth: dict[str, Any] = {"verdict": "fail", "reason": "not run"}
-    try:
-        await ensure_live_startup_truth_and_risk(app)
-        truth = {"verdict": "ok", "source": "ensure_live_startup_truth_and_risk"}
-    except Exception as exc:  # noqa: BLE001
-        truth = {"verdict": "fail", "reason": str(exc)[:400]}
+    runtime = await gather_experiment_runtime_truth(app)
+    truth: dict[str, Any] = {
+        "verdict": "ok" if runtime.ok else "fail",
+        "account_truth": runtime.account_truth,
+        "risk_truth": runtime.risk_truth,
+        "i1": runtime.i1,
+        "i2": runtime.i2,
+        "i3": runtime.i3,
+        "reasons": list(runtime.reasons),
+        "fingerprint": runtime.fingerprint,
+    }
 
     venue: dict[str, Any] = {"ok": False, "reason": "not run"}
     try:
@@ -156,9 +159,9 @@ def cmd_preflight(args: argparse.Namespace) -> int:
         admission=admission,
         runtime_truth_ok=truth_ok,
         venue_readiness_ok=venue_ok,
-        i1=None,
-        i2=None,
-        i3=None,
+        i1=truth.get("i1"),
+        i2=truth.get("i2"),
+        i3=truth.get("i3"),
         hitl_ok=hitl_ok,
         protector_enabled=protector_enabled,
         open_position=open_position,
