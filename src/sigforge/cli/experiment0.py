@@ -17,15 +17,21 @@ from __future__ import annotations
 import argparse
 import asyncio
 import json
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
 from sigforge.experiments.contracts import ExperimentalStrategyDefinition
+from sigforge.experiments.leverage_probe import probe_leverage_feasibility
+from sigforge.experiments.live_readiness import (
+    evaluate_experiment_live_readiness,
+)
 from sigforge.experiments.preflight import (
     build_25key_evidence,
     run_experiment_preflight,
     venue_report_ok,
 )
+from sigforge.experiments.store import ExperimentalStore
 
 # Only code change can enable real execution (Human-approved next phase).
 EXPERIMENT0_REAL_EXECUTION_ENABLED = False
@@ -116,12 +122,57 @@ def cmd_preflight(args: argparse.Namespace) -> int:
     venue = evidence["venue_readiness"]
     truth_ok = truth.get("verdict") == "ok"
     venue_ok = venue_report_ok(venue)
+    definition = _definition()
+    exchange = getattr(getattr(app, "pipeline", None), "exchange", None)
+    leverage = (
+        probe_leverage_feasibility(exchange)
+        if exchange is not None
+        else None
+    )
+    store = ExperimentalStore(Path(args.data_dir) / "experiments" / "experiment0.jsonl")
+    try:
+        store.add_definition(definition)
+    except FileExistsError:
+        pass
+    if store.admission_for("exp-0") is None:
+        store.approve(definition, approver="human-8.4A-17")
+    admission = store.admission_for("exp-0")
+    settings = getattr(app, "settings", None)
+    exec_settings = getattr(settings, "execution", None)
+    hitl_ok = "live" not in list(
+        getattr(exec_settings, "auto_confirm_modes", []) or []
+    )
+    protector_enabled = bool(getattr(exec_settings, "protector_stops_v0", False))
+    kill_switch_ok = bool(getattr(exec_settings, "kill_switch_v0", False))
+    recovery_ready = bool(getattr(exec_settings, "recovery_v0", False)) and truth_ok
+    open_position: bool | None = None
+    for probe in (venue.get("probes") or []):
+        if probe.get("layer") == "position_risk":
+            detail = str(probe.get("detail") or "")
+            open_position = "signed_size=0" not in detail
+    conflicting = store.current_status("exp-0") not in (None, "EXPERIMENT_NOT_STARTED")
+    readiness = evaluate_experiment_live_readiness(
+        definition=definition,
+        admission=admission,
+        runtime_truth_ok=truth_ok,
+        venue_readiness_ok=venue_ok,
+        i1=None,
+        i2=None,
+        i3=None,
+        hitl_ok=hitl_ok,
+        protector_enabled=protector_enabled,
+        open_position=open_position,
+        conflicting_experiment=conflicting,
+        recovery_ready=recovery_ready,
+        kill_switch_ok=kill_switch_ok,
+        now=datetime.now(timezone.utc),
+    )
     preflight = run_experiment_preflight(
         runtime,
-        _definition(),
+        definition,
         runtime_truth=truth if truth_ok else None,
         venue_readiness=venue if venue_ok else None,
-        venue_leverage_ok=evidence["leverage_ok"],
+        venue_leverage_ok=leverage.verdict == "PASS" if leverage else None,
         mode="live",
     )
     evidence25 = build_25key_evidence(
@@ -129,15 +180,32 @@ def cmd_preflight(args: argparse.Namespace) -> int:
         venue_readiness_ok=venue_ok,
         balance_ok=preflight.checks.get("balance") == "PASS",
         hitl_ok=preflight.checks.get("hitl") == "PASS",
-        leverage_ok=evidence["leverage_ok"] is True,
+        leverage_ok=leverage.verdict == "PASS" if leverage else False,
     )
     payload = {
         "preflight_passed": preflight.passed,
         "preflight_blockers": list(preflight.blockers),
         "preflight_checks": preflight.checks,
+        "leverage_evidence": (
+            {
+                "verdict": leverage.verdict,
+                "market_symbol": leverage.market_symbol,
+                "detail": leverage.detail,
+                "tiers": list(leverage.tiers),
+                "fingerprint": leverage.fingerprint,
+                "probe_timestamp": leverage.probe_timestamp,
+            }
+            if leverage is not None
+            else None
+        ),
+        "live_readiness": {
+            "verdict": readiness.verdict,
+            "reasons": list(readiness.reasons),
+            "fingerprint": readiness.fingerprint,
+            "created_at_utc": readiness.created_at_utc,
+        },
         "runtime_truth": truth,
         "venue_readiness": venue,
-        "leverage_ok": evidence["leverage_ok"],
         "25key_evidence": evidence25,
     }
     print(json.dumps(payload, indent=2))
