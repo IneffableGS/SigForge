@@ -224,6 +224,33 @@ def test_preflight_blocks_leverage_feasibility_failure(tmp_path) -> None:
     assert any("leverage feasibility failed" in b for b in result.blockers)
 
 
+def test_preflight_passes_when_open_orders_are_clean(tmp_path) -> None:
+    result = run_experiment_preflight(
+        _runtime(tmp_path),
+        _definition(),
+        runtime_truth=_truth(),
+        venue_readiness=_venue_ok(),
+        venue_leverage_ok=True,
+        open_orders_ok=True,
+    )
+    assert result.passed is True
+    assert result.checks.get("open_orders") == "PASS"
+
+
+def test_preflight_blocks_conflicting_open_orders(tmp_path) -> None:
+    result = run_experiment_preflight(
+        _runtime(tmp_path),
+        _definition(),
+        runtime_truth=_truth(),
+        venue_readiness=_venue_ok(),
+        venue_leverage_ok=True,
+        open_orders_ok=False,
+    )
+    assert result.passed is False
+    assert any("open orders" in b for b in result.blockers)
+    assert result.checks.get("open_orders") == "FAIL"
+
+
 def test_25key_evidence_is_fail_closed_without_certified_candidate() -> None:
     evidence = build_25key_evidence(
         runtime_truth_ok=True,

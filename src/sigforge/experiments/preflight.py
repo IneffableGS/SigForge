@@ -48,6 +48,7 @@ def run_experiment_preflight(
     runtime_truth: dict[str, Any] | None = None,
     venue_readiness: dict[str, Any] | None = None,
     venue_leverage_ok: bool | None = None,
+    open_orders_ok: bool | None = None,
     mode: str | None = None,
 ) -> LivePreflightResult:
     """Run fail-closed preflight for a live Experiment 0 entry."""
@@ -110,6 +111,13 @@ def run_experiment_preflight(
     elif venue_leverage_ok is False:
         blockers.append("venue leverage feasibility failed (5x required)")
     checks["leverage_feasibility"] = "PASS" if leverage_ok else "FAIL"
+
+    if open_orders_ok is not None:
+        if not open_orders_ok:
+            blockers.append(
+                "conflicting SOLUSDT open orders present or unverifiable"
+            )
+        checks["open_orders"] = "PASS" if open_orders_ok else "FAIL"
 
     return LivePreflightResult(
         passed=not blockers,
