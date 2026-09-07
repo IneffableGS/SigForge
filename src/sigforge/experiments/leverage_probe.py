@@ -117,7 +117,9 @@ def probe_leverage_feasibility(
     attempts: list[str] = []
     for candidate in dict.fromkeys(candidates):
         try:
-            result = fetch(candidate)
+            # ccxt fetch_leverage_tiers(symbols=None, params) expects a LIST of
+            # unified symbols (verified against ccxt 4.5.59 binance source).
+            result = fetch([candidate])
             attempts.append(f"{candidate}=ok")
             break
         except Exception as exc:  # noqa: BLE001
