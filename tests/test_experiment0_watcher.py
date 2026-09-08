@@ -522,3 +522,52 @@ async def test_short_never_invokes_execution_actions(tmp_path) -> None:
     assert tick.stop_watcher is True
     assert app.calls == []
     assert len(ledger.path.read_text(encoding="utf-8").splitlines()) == 1
+
+
+def test_format_candle_message_contains_stop_text() -> None:
+    record = {
+        "candle_id": "SOLUSDT|5m|1788799500000",
+        "close_time_ms": 1788799500000,
+        "result": "LONG",
+        "reason": "golden cross",
+        "processing_status": "COMPLETED",
+        "market_data_fingerprint": "0" * 64,
+    }
+    text = format_candle_message(record)
+    assert "Watcher:" in text
+    assert "STOPPED — HUMAN ACTION REQUIRED" in text
+    assert "golden cross" in text
+
+
+def test_notify_candle_returns_false_when_notifier_raises(caplog) -> None:
+    def _raise(_text: str) -> bool:
+        raise RuntimeError("feishu down")
+
+    record = {
+        "candle_id": "SOLUSDT|5m|1788799500000",
+        "close_time_ms": 1788799500000,
+        "result": "HOLD",
+        "reason": "no new cross",
+        "processing_status": "COMPLETED",
+        "market_data_fingerprint": "0" * 64,
+    }
+    assert notify_candle(record, notifier=_raise) is False
+
+
+def test_notify_candle_returns_true_on_success() -> None:
+    calls: list[str] = []
+
+    def _ok(text: str) -> bool:
+        calls.append(text)
+        return True
+
+    record = {
+        "candle_id": "SOLUSDT|5m|1788799500000",
+        "close_time_ms": 1788799500000,
+        "result": "HOLD",
+        "reason": "no new cross",
+        "processing_status": "COMPLETED",
+        "market_data_fingerprint": "0" * 64,
+    }
+    assert notify_candle(record, notifier=_ok) is True
+    assert len(calls) == 1
