@@ -587,6 +587,63 @@ def cmd_exit(args: argparse.Namespace) -> int:
     return 0
 
 
+def _build_observation_app(args: argparse.Namespace):
+    """Observation-only app: mainnet MarketDataHub, no execution pipeline."""
+    from sigforge.application.factory import build_paper_app
+
+    return build_paper_app(
+        config_dir=args.config_dir,
+        data_dir=args.data_dir,
+        with_execution=False,
+    )
+
+
+def _watch_ledger(data_dir: str | Path) -> Any:
+    from sigforge.experiments.candle_evidence import CandleEvidenceLedger
+
+    return CandleEvidenceLedger(
+        Path(data_dir) / "experiments" / "candle_evidence.jsonl"
+    )
+
+
+def cmd_watch(args: argparse.Namespace) -> int:
+    """Run the continuous closed-candle observer (30s polling)."""
+    import asyncio
+
+    from sigforge.experiments import watcher as watcher_module
+    from sigforge.runtime import single_instance as single_instance_module
+
+    lock = single_instance_module.SingleInstanceLock(
+        args.data_dir, runtime="experiment0-watch"
+    )
+    if not lock.acquire():
+        print(
+            f"FAIL: another experiment0-watch instance is already running "
+            f"on data dir {args.data_dir!r} "
+            f"(holder: {single_instance_module.lock_summary(lock.holder())}); "
+            "refusing to start"
+        )
+        return 1
+    try:
+        app = _build_observation_app(args)
+        ledger = _watch_ledger(args.data_dir)
+        asyncio.run(
+            watcher_module.run_watch_loop(
+                app,
+                ledger,
+                _definition(),
+                interval_sec=args.interval,
+                once=args.once,
+            )
+        )
+        return 0
+    except KeyboardInterrupt:
+        print("experiment0 watch: interrupted (clean exit)")
+        return 0
+    finally:
+        lock.release()
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="experiment0")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -605,6 +662,18 @@ def build_parser() -> argparse.ArgumentParser:
     ):
         cmd = sub.add_parser(name, help=help_text)
         _common(cmd)
+    watch = sub.add_parser(
+        "watch",
+        help="continuous closed-candle observation (30s daemon, zero trading); --once is diagnostic only",
+    )
+    watch.add_argument("--config-dir", default="config/research/experiment0")
+    watch.add_argument("--data-dir", default="data/experiment0")
+    watch.add_argument("--interval", type=int, default=30)
+    watch.add_argument(
+        "--once",
+        action="store_true",
+        help="diagnostic/verification only; NOT a production deployment mode",
+    )
     return parser
 
 
@@ -615,6 +684,7 @@ def main(argv: list[str] | None = None) -> int:
         "propose": cmd_propose,
         "confirm": cmd_confirm,
         "exit": cmd_exit,
+        "watch": cmd_watch,
     }
     return handlers[args.command](args)
 
