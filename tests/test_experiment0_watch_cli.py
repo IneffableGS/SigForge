@@ -5,6 +5,11 @@ import argparse
 from types import SimpleNamespace
 
 from sigforge.cli import experiment0 as cli
+from sigforge.layer1_data.hub import MarketDataHub
+from sigforge.layer1_data.models import DataKind
+from sigforge.layer1_data.sources.public_binance import (
+    PublicBinanceFuturesOHLCVSource,
+)
 
 
 def _args(tmp_path, **overrides) -> argparse.Namespace:
@@ -76,3 +81,23 @@ def test_cmd_watch_blocks_second_instance(tmp_path, monkeypatch, capsys) -> None
     assert code == 1
     out = capsys.readouterr().out
     assert "already running" in out
+
+
+def test_build_observation_app_pins_futures_ohlcv_and_stays_execution_isolated(
+    tmp_path,
+) -> None:
+    args = _args(tmp_path)
+    app = cli._build_observation_app(args)
+
+    assert app.pipeline is None
+    assert app.repository is None
+    assert app.intent_handler is None
+    assert app.mode_runtime is None
+    assert app.risk_state_service is None
+
+    assert isinstance(app.hub, MarketDataHub)
+    assert type(app.hub).fetch_kind is MarketDataHub.fetch_kind
+
+    ohlcv_source = app.hub._sources[DataKind.OHLCV]  # noqa: SLF001
+    assert isinstance(ohlcv_source, PublicBinanceFuturesOHLCVSource)
+    assert ohlcv_source.source_id == "binance_futures_ohlcv"

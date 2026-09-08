@@ -588,14 +588,26 @@ def cmd_exit(args: argparse.Namespace) -> int:
 
 
 def _build_observation_app(args: argparse.Namespace):
-    """Observation-only app: mainnet MarketDataHub, no execution pipeline."""
-    from sigforge.application.factory import build_paper_app
+    """Observation-only app: mainnet MarketDataHub, no execution pipeline.
 
-    return build_paper_app(
+    Experiment 0 requires Binance USDT-M Futures OHLCV fidelity. The shared
+    mainnet fallback chain intentionally serves spot-vision first, so this
+    app instance registers the existing futures OHLCV source as its OHLCV
+    DataSource. This is app-local: global registry/fallback ordering and all
+    other consumers are unchanged.
+    """
+    from sigforge.application.factory import build_paper_app
+    from sigforge.layer1_data.sources.public_binance import (
+        PublicBinanceFuturesOHLCVSource,
+    )
+
+    app = build_paper_app(
         config_dir=args.config_dir,
         data_dir=args.data_dir,
         with_execution=False,
     )
+    app.hub.register(PublicBinanceFuturesOHLCVSource())
+    return app
 
 
 def _watch_ledger(data_dir: str | Path) -> Any:
