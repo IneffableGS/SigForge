@@ -343,6 +343,13 @@ async def run_watch_loop(
         if heartbeat:
             _write_heartbeat(app)
         if tick.stop_watcher:
+            if tick.state == "FAILED":
+                print(
+                    "WATCHER FAIL-CLOSED — HUMAN INTERVENTION REQUIRED "
+                    f"(state={tick.state} reason={tick.reason})",
+                    flush=True,
+                )
+                return
             print(
                 f"WATCHER STOPPED — HUMAN ACTION REQUIRED "
                 f"(candle={tick.candle_id} result={tick.result})",
