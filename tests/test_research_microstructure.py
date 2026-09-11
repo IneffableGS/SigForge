@@ -177,3 +177,56 @@ def test_heartbeat_written_without_new_events(tmp_path, monkeypatch) -> None:
     assert "websocket_connected" in data
     assert "exchange_event_advancing" in data
     assert "healthy" in data
+
+
+def _supervisor_mod():
+    spec = importlib.util.spec_from_file_location(
+        "micro_supervisor", MOD.parent / "supervisor.py"
+    )
+    m = importlib.util.module_from_spec(spec)
+    assert spec.loader is not None
+    sys.modules[spec.name] = m
+    spec.loader.exec_module(m)
+    return m
+
+
+def test_supervisor_window_is_72h() -> None:
+    from datetime import datetime, timezone
+
+    s = _supervisor_mod()
+    start = datetime(2026, 9, 11, tzinfo=timezone.utc)
+    assert s.window_end(start) == datetime(2026, 9, 14, tzinfo=timezone.utc)
+
+
+def test_supervisor_marks_stale_child_unhealthy() -> None:
+    from datetime import datetime, timedelta, timezone
+
+    s = _supervisor_mod()
+    now = datetime(2026, 9, 11, 12, 0, tzinfo=timezone.utc)
+    stale = {
+        "websocket_connected": True,
+        "exchange_event_advancing": False,
+        "fatal": False,
+        "last_heartbeat_time": (now - timedelta(seconds=300)).isoformat(),
+    }
+    ok, reason = s.evaluate_child(stale, now=now)
+    assert ok is False
+    assert "stale" in reason or "advancing" in reason
+
+
+def test_supervisor_allows_startup_warmup_grace() -> None:
+    from datetime import datetime, timedelta, timezone
+
+    s = _supervisor_mod()
+    now = datetime(2026, 9, 11, 12, 0, tzinfo=timezone.utc)
+    warm = {
+        "websocket_connected": True,
+        "exchange_event_advancing": False,
+        "fatal": False,
+        "last_heartbeat_time": now.isoformat(),
+    }
+    ok, reason = s.evaluate_child(
+        warm, now=now, grace_until=now + timedelta(seconds=120)
+    )
+    assert ok is True
+    assert "warming" in reason

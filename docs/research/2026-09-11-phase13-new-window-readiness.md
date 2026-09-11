@@ -7,11 +7,12 @@
 
 ```text
 WINDOW_DURATION = 72 continuous UTC hours
-START = to be set at actual authorized start time
-END   = START + 72h
+WINDOW ID = phase13-20260911T120521Z
+START = 2026-09-11T12:05:21.903884Z
+END   = 2026-09-14T12:05:21.903884Z
 ```
 
-No START/END is prefilled here.
+Manifest: `data/microstructure_research/windows/phase13-20260911T120521Z/manifest.json`
 
 ## Collector Readiness Gate
 
@@ -36,12 +37,24 @@ window must be established.
 ## Status
 
 ```text
-NEW 3-DAY COLLECTION: NOT STARTED
-WAITING FOR HUMAN AUTHORIZATION
+NEW 3-DAY COLLECTION: RUNNING (supervised)
+Supervisor PID: 25404 (awake request held = true)
+Child PID: 24468
+Startup verification (at ~45s):
+  websocket_connected=true
+  exchange_event_advancing=true
+  persisted_event_advancing=true
+  heartbeat advancing=30s cadence
+  stale=false / fatal=false / healthy=true
 ```
+
+First supervisor attempt (`phase13-20260911T120411Z`) was marked FAILED by a
+warm-up false positive (no first event yet) and is preserved as an invalid
+window; the supervisor now allows a 120s startup grace before requiring
+exchange events.
 
 ## Next Human Gate
 
 ```text
-AUTHORIZE NEW PHASE 13 72H COLLECTION
+FINAL DATA COLLECTION AUDIT + DATASET FREEZE（after 2026-09-14T12:05:21Z）
 ```
