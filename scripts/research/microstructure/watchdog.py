@@ -10,6 +10,7 @@ raw evidence, and never imports production/execution code.
 from __future__ import annotations
 
 import argparse
+import re
 import subprocess
 import sys
 import time
@@ -124,6 +125,7 @@ def supervisor_task_xml(
     python: str | None = None,
     resume: bool = True,
     hours: int = 48,
+    logon_type: str = "InteractiveToken",
 ) -> str:
     """Task definition for the supervisor.
 
@@ -132,6 +134,11 @@ def supervisor_task_xml(
     stopped when the host switches to battery, no automatic restart (a
     restarted instance must not be able to re-create an existing window), and
     IgnoreNew so a second supervisor can never start beside the first.
+
+    ``logon_type`` defaults to the historical InteractiveToken, but an
+    existing task's LogonType (e.g. an operator-set S4U) must be preserved by
+    ``ensure_supervisor_task`` — re-registering must never silently downgrade
+    a task that was upgraded to "run whether the user is logged on or not".
     """
     argv = supervisor_argv(
         window_id, python=python, resume=resume, hours=hours
@@ -151,7 +158,7 @@ def supervisor_task_xml(
   <Principals>
     <Principal id="Author">
       <UserId>{sid}</UserId>
-      <LogonType>InteractiveToken</LogonType>
+      <LogonType>{logon_type}</LogonType>
       <RunLevel>LeastPrivilege</RunLevel>
     </Principal>
   </Principals>
@@ -180,6 +187,25 @@ def supervisor_task_xml(
 """
 
 
+def detect_logon_type(task_xml: str | None) -> str | None:
+    """LogonType of an exported task XML, or None when absent/unreadable."""
+    if not task_xml:
+        return None
+    match = re.search(r"<LogonType>([^<]+)</LogonType>", task_xml)
+    return match.group(1).strip() if match else None
+
+
+def _existing_task_logon_type(name: str) -> str | None:
+    try:
+        out = subprocess.run(
+            ["schtasks", "/query", "/tn", name, "/xml"],
+            capture_output=True, text=True, timeout=60, check=False,
+        )
+    except OSError:
+        return None
+    return detect_logon_type(out.stdout) if out.returncode == 0 else None
+
+
 def ensure_supervisor_task(
     window_id: str,
     *,
@@ -202,11 +228,18 @@ def ensure_supervisor_task(
         sid = current_user_sid()
         if sid is None:
             return False, "could not resolve the current user SID"
+        # Never downgrade an operator-upgraded task (S4U) back to an
+        # interactive logon on re-registration.
+        preserved = _existing_task_logon_type(name) or "InteractiveToken"
         LOG_DIR.mkdir(parents=True, exist_ok=True)
         xml_path = LOG_DIR / f"{name}.xml"
         xml_path.write_text(
             supervisor_task_xml(
-                window_id, sid=sid, resume=resume, hours=hours
+                window_id,
+                sid=sid,
+                resume=resume,
+                hours=hours,
+                logon_type=preserved,
             ),
             encoding="utf-16",
         )

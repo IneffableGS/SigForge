@@ -524,6 +524,31 @@ def test_supervisor_task_xml_is_long_running_and_battery_safe() -> None:
     assert "--resume" in xml
 
 
+def test_supervisor_task_xml_keeps_requested_logon_type() -> None:
+    w = _watchdog_mod()
+    s4u = w.supervisor_task_xml(
+        "phase13-abc", sid="S-1-5-21-1-2-3-1001", python="py.exe",
+        logon_type="S4U",
+    )
+    assert "<LogonType>S4U</LogonType>" in s4u
+    assert "<LogonType>InteractiveToken</LogonType>" not in s4u
+    default = w.supervisor_task_xml(
+        "phase13-abc", sid="S-1-5-21-1-2-3-1001", python="py.exe"
+    )
+    assert "<LogonType>InteractiveToken</LogonType>" in default
+
+
+def test_detect_logon_type_reads_existing_task_xml() -> None:
+    w = _watchdog_mod()
+    xml = (
+        "<Task><Principals><Principal id='Author'>"
+        "<LogonType>S4U</LogonType></Principal></Principals></Task>"
+    )
+    assert w.detect_logon_type(xml) == "S4U"
+    assert w.detect_logon_type("<Task></Task>") is None
+    assert w.detect_logon_type("") is None
+
+
 def test_supervisor_refuses_to_clobber_existing_window(tmp_path, monkeypatch) -> None:
     s = _supervisor_mod()
     manifest_dir = tmp_path / "phase13-dup"
