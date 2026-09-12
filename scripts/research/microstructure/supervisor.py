@@ -281,6 +281,14 @@ def main(argv: list[str] | None = None) -> int:
     else:
         start = now
         window_id = args.window_id or f"phase13-{start.strftime('%Y%m%dT%H%M%SZ')}"
+        if manifest_path(window_id).exists():
+            # Never clobber an existing window record (e.g. a task restart of
+            # a completed/failed window must not resurrect it).
+            print(
+                f"refused: window {window_id} already exists "
+                "(use --resume)"
+            )
+            return 4
         end = window_end(start, args.hours)
         manifest = _new_manifest(
             window_id=window_id, start=start, end=end, hours=args.hours

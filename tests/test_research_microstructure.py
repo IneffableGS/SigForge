@@ -486,3 +486,49 @@ def test_watchdog_does_not_resume_terminal_or_ended_windows() -> None:
     )
     assert action == w.NOOP
     assert "terminal" in reason
+
+
+def test_watchdog_supervisor_task_is_window_scoped() -> None:
+    w = _watchdog_mod()
+    assert w.supervisor_task_name("phase13-abc") == (
+        "SigForge-Micro13-Supervisor-phase13-abc"
+    )
+
+
+def test_watchdog_supervisor_task_command_resume_vs_new_window() -> None:
+    w = _watchdog_mod()
+    resume = w.supervisor_task_command("phase13-abc", python="py.exe", resume=True)
+    assert "--resume" in resume
+    assert "--window-id phase13-abc" in resume
+    assert "--hours" not in resume
+
+    fresh = w.supervisor_task_command(
+        "phase13-abc", python="py.exe", resume=False, hours=48
+    )
+    assert "--resume" not in fresh
+    assert "--window-id phase13-abc" in fresh
+    assert "--hours 48" in fresh
+
+
+def test_supervisor_task_xml_is_long_running_and_battery_safe() -> None:
+    w = _watchdog_mod()
+    xml = w.supervisor_task_xml(
+        "phase13-abc", sid="S-1-5-21-1-2-3-1001", python="py.exe", resume=True
+    )
+    assert "<ExecutionTimeLimit>PT0S</ExecutionTimeLimit>" in xml
+    assert "<MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy>" in xml
+    assert "<StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>" in xml
+    assert "<DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>" in xml
+    assert "RestartOnFailure" not in xml  # must never resurrect a window
+    assert "S-1-5-21-1-2-3-1001" in xml
+    assert "--resume" in xml
+
+
+def test_supervisor_refuses_to_clobber_existing_window(tmp_path, monkeypatch) -> None:
+    s = _supervisor_mod()
+    manifest_dir = tmp_path / "phase13-dup"
+    manifest_dir.mkdir(parents=True)
+    (manifest_dir / "manifest.json").write_text("{}", encoding="utf-8")
+    monkeypatch.setattr(s, "WINDOW_ROOT", tmp_path)
+    assert s.manifest_path("phase13-dup").exists()
+    assert s.main(["--window-id", "phase13-dup", "--hours", "48"]) == 4

@@ -98,33 +98,78 @@ step 5       : drill window closed as status=STOPPED_FOR_TEST
 The drill proves the two mechanisms that were missing: automatic recovery
 after the supervisor disappears, and honest gap recording.
 
-## 4. Live window (48 continuous UTC hours)
+## 4. Window #1 abandoned — process-lifecycle failure (evidence)
+
+The first 48h window (`phase13-20260912T024009Z`, started 02:40:09Z) was
+launched from an interactive agent shell. At 02:49:54Z that supervisor's
+parent process disappeared and the supervisor itself was gone:
 
 ```text
-window_id  = phase13-20260912T024009Z
-start_utc  = 2026-09-12T02:40:09.125471Z
-end_utc    = 2026-09-14T02:40:09.125471Z   (48h)
-manifest   = data/microstructure_research/windows/phase13-20260912T024009Z/manifest.json
+02:49:54Z  supervisor pid 32556 last heartbeat (parent 32716 no longer exists)
+02:50:39Z  watchdog NOOP "supervisor alive" (heartbeat only 45s old -> within 60s)
+02:55:39Z  watchdog START  -> interruption recorded, gap 344.9s
+           resumed SAME window (resumes=1, new supervisor pid 30148)
+02:56:39Z  resumed supervisor's first child exited code 0xC000013A
+           (STATUS_CONTROL_C_EXIT: an ancestor job/console teardown killed it)
+           -> restart event recorded, gap 29.7s, child respawned
+```
+
+Recorded result of that window: `continuous=false`,
+`gap_seconds_total=374.6`, `interruptions=1`, `child_restarts=1`,
+`resumes=1`. **The window is marked `FAILED`** and its data is preserved
+unspliced (never presented as a clean 48h dataset).
+
+Root cause (CONFIRMED): a supervisor launched as a descendant of an
+ephemeral interactive session / of another task's job object is killed when
+that ancestor is torn down. The watchdog correctly recovered, but recovery
+costs a data gap — so the launch mechanism itself had to change.
+
+### 4.1 Launcher hardening
+
+- The supervisor now runs as a **Task Scheduler-owned task**
+  `SigForge-Micro13-Supervisor-<window_id>` (command:
+  `python supervisor.py --resume|--window-id ... [--hours 48]`), so it has no
+  ephemeral ancestor: verified parent process = `svchost.exe` (Task
+  Scheduler service), not a shell.
+- Task definition (in code, `watchdog.supervisor_task_xml`):
+  `ExecutionTimeLimit=PT0S` (unlimited — the 48h window must not be cut by the
+  72h scheduler default), `MultipleInstancesPolicy=IgnoreNew`,
+  `DisallowStartIfOnBatteries=false`, `StopIfGoingOnBatteries=false`,
+  `AllowStartOnDemand=true`, and **no** `RestartOnFailure` so a restarted
+  instance can never re-create/ resurrect an existing window.
+- `supervisor.py` now refuses (exit 4) to create a window whose manifest
+  already exists — no clobbering of FAILED/COMPLETE records.
+- `watchdog.py` resumes a dead supervisor by starting that task (with
+  `schtasks /end` first to clear a hung instance) instead of `Popen`.
+- Proof that updating a task definition does not disturb a running instance
+  was established with a throwaway probe task before touching the live one;
+  the live supervisor (pid 4900) survived the definition update.
+
+## 5. Live window (48 continuous UTC hours)
+
+```text
+window_id  = phase13-20260912T030116Z
+start_utc  = 2026-09-12T03:01:16Z
+end_utc    = 2026-09-14T03:01:16Z   (48h)
+manifest   = data/microstructure_research/windows/phase13-20260912T030116Z/manifest.json
 ```
 
 Verified at start-up (real evidence from `health/supervisor.json` and
 `health/heartbeat.json`):
 
 ```text
-supervisor_pid          = 32556 (awake_request_held = true)
-child_pid               = 28444  (== heartbeat pid; direct interpreter, no shim)
-websocket_connected     = true
-exchange_event_advancing= true
-healthy                 = true
-supervisor checked_at   = 10:41:24 local -> 10:41:54 local (15s cadence advancing)
-persisted_count         = 8652 (received 8657, duplicates 0, rejected 5)
+supervisor_pid          = 4900  (parent = svchost.exe / Task Scheduler)
+child_pid               = 37288 (== heartbeat pid; direct interpreter, no shim)
+awake_request_held      = true
+supervisor checked_at   = 11:02:32 local, 15s cadence advancing
+persisted_count         = 1987 after 87s, duplicates 0
 raw partitions growing  = BTCUSDT/ETHUSDT/SOLUSDT bbo+trade (2026-09-12)
 continuous              = true, gap_seconds_total = 0.0, interruptions = [], restarts = 0
 watchdog decision       = NOOP "supervisor alive"
 duplicate supervisor    = refused (exit 3, single-instance lock held)
 ```
 
-## 5. Residual risk (stated honestly)
+## 6. Residual risk (stated honestly)
 
 1. **Host shutdown/reboot cannot be prevented by software.** If the machine is
    powered off, restarted (e.g. Windows Update) or left logged off, the window
@@ -142,7 +187,7 @@ duplicate supervisor    = refused (exit 3, single-instance lock held)
 5. Optional mitigations that need separate Human authorization: Windows Update
    active-hours policy, elevated S4U task, or a second collection host.
 
-## 6. Governance boundary
+## 7. Governance boundary
 
 Research-only data collection. No production/Layer5/OMS/execution/governance/
 Experiment 0 changes, no configuration or registry changes, no trading, no
@@ -150,7 +195,7 @@ orders, no account/leverage/position interaction, no push, no PR. The two
 failed 72h windows and the drill window are preserved untouched in
 `data/microstructure_research/windows/`.
 
-## 7. Next Human Gate
+## 8. Next Human Gate
 
 ```text
 after 2026-09-14T02:40:09Z:
@@ -167,7 +212,9 @@ Monitoring commands (read-only):
 ```powershell
 Get-Content D:\SigForge\data\microstructure_research\health\supervisor.json
 Get-Content D:\SigForge\data\microstructure_research\health\heartbeat.json
-Get-Content D:\SigForge\data\microstructure_research\windows\phase13-20260912T024009Z\manifest.json
+Get-Content D:\SigForge\data\microstructure_research\logs\current_window_id.txt
+Get-Content D:\SigForge\data\microstructure_research\windows\phase13-20260912T030116Z\manifest.json
+schtasks /query /tn "SigForge-Micro13-Supervisor-phase13-20260912T030116Z" /fo LIST /v
 schtasks /query /tn "SigForge-Micro13-Watchdog" /fo LIST /v
 Get-Content D:\SigForge\data\microstructure_research\logs\watchdog.jsonl -Tail 5
 ```

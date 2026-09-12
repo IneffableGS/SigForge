@@ -29,9 +29,11 @@ LOG_DIR = ROOT / "data/microstructure_research/logs"
 SUPERVISOR_HEARTBEAT = HEALTH_DIR / "supervisor.json"
 WATCHDOG_STATE = HEALTH_DIR / "watchdog.json"
 WATCHDOG_LOG = LOG_DIR / "watchdog.jsonl"
+SUPERVISOR_SCRIPT = ROOT / "scripts/research/microstructure/supervisor.py"
 
 SUPERVISOR_STALE_AFTER_SEC = 60.0
 START_VERIFY_SEC = 45.0
+TASK_PREFIX = "SigForge-Micro13-Supervisor-"
 DETACHED = 0x00000008 | 0x00000200  # DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP
 
 NOOP = "NOOP"
@@ -66,25 +68,200 @@ def decide(
     return NOOP, "supervisor alive"
 
 
-def _spawn_supervisor(window_id: str) -> subprocess.Popen:
+def supervisor_task_name(window_id: str) -> str:
+    return f"{TASK_PREFIX}{window_id}"
+
+
+def supervisor_argv(
+    window_id: str,
+    *,
+    python: str | None = None,
+    script: Path | None = None,
+    resume: bool = True,
+    hours: int = 48,
+) -> list[str]:
+    argv = [python or sys.executable, str(script or SUPERVISOR_SCRIPT)]
+    if resume:
+        argv.append("--resume")
+    argv += ["--window-id", window_id]
+    if not resume:
+        argv += ["--hours", str(hours)]
+    return argv
+
+
+def supervisor_task_command(
+    window_id: str, *, python: str | None = None, resume: bool = True, hours: int = 48
+) -> str:
+    """Command line of the OS-owned supervisor task for this window."""
+    return " ".join(
+        f'"{part}"' if " " in part or part.endswith(".py") or part.endswith(".exe")
+        else part
+        for part in supervisor_argv(
+            window_id, python=python, resume=resume, hours=hours
+        )
+    )
+
+
+def current_user_sid() -> str | None:
+    """Local SID of the current user (needed by the task XML principal)."""
+    try:
+        result = subprocess.run(
+            ["whoami", "/user"], capture_output=True, text=True,
+            timeout=30, check=False,
+        )
+    except OSError:
+        return None
+    for token in result.stdout.split():
+        if token.startswith("S-1-5-"):
+            return token
+    return None
+
+
+def supervisor_task_xml(
+    window_id: str,
+    *,
+    sid: str,
+    python: str | None = None,
+    resume: bool = True,
+    hours: int = 48,
+) -> str:
+    """Task definition for the supervisor.
+
+    Deliberately: unlimited run time (a 48h window must not be cut at the
+    Task Scheduler default of 72h... or at any configured limit), never
+    stopped when the host switches to battery, no automatic restart (a
+    restarted instance must not be able to re-create an existing window), and
+    IgnoreNew so a second supervisor can never start beside the first.
+    """
+    argv = supervisor_argv(
+        window_id, python=python, resume=resume, hours=hours
+    )
+    return f"""<?xml version="1.0" encoding="UTF-16"?>
+<Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
+  <RegistrationInfo>
+    <Description>SigForge Phase 13 microstructure research L1 collection supervisor (data-only; no trading, no orders).</Description>
+    <URI>\\{supervisor_task_name(window_id)}</URI>
+  </RegistrationInfo>
+  <Triggers>
+    <TimeTrigger>
+      <StartBoundary>2030-01-01T00:00:00</StartBoundary>
+      <Enabled>false</Enabled>
+    </TimeTrigger>
+  </Triggers>
+  <Principals>
+    <Principal id="Author">
+      <UserId>{sid}</UserId>
+      <LogonType>InteractiveToken</LogonType>
+      <RunLevel>LeastPrivilege</RunLevel>
+    </Principal>
+  </Principals>
+  <Settings>
+    <MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy>
+    <DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>
+    <StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>
+    <AllowHardTerminate>true</AllowHardTerminate>
+    <StartWhenAvailable>false</StartWhenAvailable>
+    <RunOnlyIfNetworkAvailable>false</RunOnlyIfNetworkAvailable>
+    <AllowStartOnDemand>true</AllowStartOnDemand>
+    <Enabled>true</Enabled>
+    <Hidden>false</Hidden>
+    <RunOnlyIfIdle>false</RunOnlyIfIdle>
+    <WakeToRun>false</WakeToRun>
+    <ExecutionTimeLimit>PT0S</ExecutionTimeLimit>
+    <Priority>7</Priority>
+  </Settings>
+  <Actions Context="Author">
+    <Exec>
+      <Command>{argv[0]}</Command>
+      <Arguments>{" ".join(argv[1:])}</Arguments>
+    </Exec>
+  </Actions>
+</Task>
+"""
+
+
+def ensure_supervisor_task(
+    window_id: str,
+    *,
+    resume: bool = True,
+    hours: int = 48,
+    allow_registration: bool = True,
+    run: bool = True,
+) -> tuple[bool, str]:
+    """Register (once) and start the supervisor as a Task Scheduler task.
+
+    Running the supervisor under the scheduler removes the failure mode we
+    observed on 2026-09-12: a supervisor launched from an agent shell or from
+    another task's job object is killed when that ancestor is torn down, which
+    costs a data gap. A scheduler-owned process has no such ancestor.
+    """
+    if sys.platform != "win32":
+        return False, "scheduler-owned launch is Windows-only"
+    name = supervisor_task_name(window_id)
+    if allow_registration:
+        sid = current_user_sid()
+        if sid is None:
+            return False, "could not resolve the current user SID"
+        LOG_DIR.mkdir(parents=True, exist_ok=True)
+        xml_path = LOG_DIR / f"{name}.xml"
+        xml_path.write_text(
+            supervisor_task_xml(
+                window_id, sid=sid, resume=resume, hours=hours
+            ),
+            encoding="utf-16",
+        )
+        create = subprocess.run(
+            ["schtasks", "/create", "/tn", name, "/xml", str(xml_path), "/f"],
+            capture_output=True, text=True, timeout=60, check=False,
+        )
+        if create.returncode != 0:
+            return False, f"schtasks create failed: {create.stderr.strip()}"
+    if not run:
+        return True, f"scheduler task {name} registered (not started)"
+    # A previous instance (hung supervisor) must not block the new one.
+    subprocess.run(
+        ["schtasks", "/end", "/tn", name],
+        capture_output=True, text=True, timeout=60, check=False,
+    )
+    start = subprocess.run(
+        ["schtasks", "/run", "/tn", name],
+        capture_output=True, text=True, timeout=60, check=False,
+    )
+    if start.returncode != 0:
+        return False, f"schtasks run failed: {start.stderr.strip()}"
+    return True, f"scheduler task {name} started"
+
+
+def _spawn_supervisor(window_id: str, *, resume: bool = True, hours: int = 48):
+    """Start the supervisor; prefer the scheduler-owned path on Windows."""
+    if sys.platform == "win32":
+        ok, detail = ensure_supervisor_task(
+            window_id, resume=resume, hours=hours
+        )
+        if ok:
+            return None, detail
     LOG_DIR.mkdir(parents=True, exist_ok=True)
     out = (LOG_DIR / "supervisor.out.log").open("a", encoding="utf-8")
     err = (LOG_DIR / "supervisor.err.log").open("a", encoding="utf-8")
     flags = DETACHED if sys.platform == "win32" else 0
-    return subprocess.Popen(
-        [
+    argv = [
             sys.executable,
             "-m",
             "scripts.research.microstructure.supervisor",
-            "--resume",
-            "--window-id",
-            window_id,
-        ],
+        ]
+    if resume:
+        argv.append("--resume")
+    argv += ["--window-id", window_id]
+    if not resume:
+        argv += ["--hours", str(hours)]
+    child = subprocess.Popen(
+        argv,
         cwd=str(ROOT),
         stdout=out,
         stderr=err,
         creationflags=flags,
     )
+    return child, "detached process (fallback)"
 
 
 def run(argv: list[str] | None = None) -> int:
@@ -102,7 +279,45 @@ def run(argv: list[str] | None = None) -> int:
         action="store_true",
         help="diagnostic: report the decision without starting anything",
     )
+    parser.add_argument(
+        "--launch-window",
+        default="",
+        help=(
+            "explicitly launch a NEW window under the scheduler-owned "
+            "supervisor task (human-authorized action; never automatic)"
+        ),
+    )
+    parser.add_argument("--hours", type=int, default=48)
     args = parser.parse_args(argv)
+
+    if args.launch_window:
+        existing = procutil.read_json(
+            supervisor.manifest_path(args.launch_window)
+        )
+        if existing is not None:
+            print(
+                f"refused: window {args.launch_window} already exists "
+                f"(status={existing.get('status')})"
+            )
+            return 4
+        ok, detail = ensure_supervisor_task(
+            args.launch_window, resume=False, hours=args.hours
+        )
+        print(f"{'ok' if ok else 'FAILED'}: {detail}")
+        if not ok:
+            return 1
+        deadline = time.monotonic() + max(0.0, args.verify_seconds)
+        while time.monotonic() < deadline:
+            time.sleep(2.0)
+            fresh = procutil.read_json(SUPERVISOR_HEARTBEAT)
+            if not fresh or fresh.get("window_id") != args.launch_window:
+                continue
+            age = procutil.age_seconds(fresh.get("checked_at"), procutil.utcnow())
+            if age is not None and age <= SUPERVISOR_STALE_AFTER_SEC:
+                print(f"verified: {fresh.get('child_reason')}")
+                return 0
+        print("FAILED: supervisor task started but wrote no fresh heartbeat")
+        return 1
 
     now = procutil.utcnow()
     window = supervisor.newest_resumable_window(now)
@@ -167,14 +382,18 @@ def run(argv: list[str] | None = None) -> int:
                 record["gap_seconds"] = None if gap is None else round(gap, 1)
                 # 3) Resume the same window under the existing supervisor.
                 spawned_at = procutil.utcnow()
-                child = _spawn_supervisor(window_id)
-                record["started_supervisor_pid"] = child.pid
+                handle, detail = _spawn_supervisor(window_id)
+                record["started_supervisor_pid"] = getattr(handle, "pid", None)
+                record["spawn_detail"] = detail
                 record["spawned_at"] = spawned_at.isoformat()
                 deadline = time.monotonic() + max(0.0, args.verify_seconds)
                 verified = False
                 while time.monotonic() < deadline:
                     time.sleep(2.0)
-                    if procutil.pid_alive(child.pid) is not True:
+                    if (
+                        handle is not None
+                        and procutil.pid_alive(handle.pid) is not True
+                    ):
                         continue
                     fresh = procutil.read_json(SUPERVISOR_HEARTBEAT)
                     if not fresh or fresh.get("window_id") != window_id:
