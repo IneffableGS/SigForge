@@ -38,8 +38,13 @@ def build_advisory_paper_pipeline(
     config_dir: str | Path = DEFAULT_CONFIG_DIR,
     data_dir: str | Path | None = None,
     settings: SigForgeSettings | None = None,
+    risk_limits: RiskLimits | None = None,
 ) -> tuple[ExecutionPipeline, FakeExchange]:
-    """Build the paper ExecutionPipeline used by the advisory harness."""
+    """Build the paper ExecutionPipeline used by the advisory harness.
+
+    ``risk_limits`` is an optional simulation-scoped override (fixtures only);
+    omitting it keeps the original advisory limits exactly as before.
+    """
     resolved_data_dir = Path(
         data_dir
         if data_dir is not None
@@ -52,7 +57,7 @@ def build_advisory_paper_pipeline(
         adapter_idempotency_v0=True,
     )
     repo = Repository(resolved_data_dir / "sigforge.db")
-    limits = RiskLimits(
+    limits = risk_limits or RiskLimits(
         max_position_pct=Decimal("0.10"),
         max_risk_per_trade_pct=Decimal("0.02"),
         max_daily_loss_pct=Decimal("0.03"),

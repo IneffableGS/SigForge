@@ -112,27 +112,26 @@ def _read_jsonl(path: Path) -> list[dict]:
 
 
 def evidence_fingerprint(run_dir: Path) -> str:
-    """Deterministic fingerprint over the published artifacts of one run."""
+    """Deterministic fingerprint over the published artifacts of one run.
+
+    Volatile per-run identity (run id, created_at, timestamps) is deliberately
+    excluded: identical input + parameters + code must fingerprint identically
+    so two replays can be compared without requiring the same UUID.
+    """
     run = json.loads((run_dir / "run.json").read_text(encoding="utf-8"))
-    core = {
-        k: run.get(k)
-        for k in (
-            "simulation_run_id",
-            "scope",
-            "input_fingerprint",
-            "chain_fingerprint",
-            "git_head_sha",
-        )
-    }
-    stages_text = (run_dir / "stages.jsonl").read_text(encoding="utf-8")
     verdict_path = run_dir / "verdict.json"
+    verdict = (
+        json.loads(verdict_path.read_text(encoding="utf-8")).get("verdict")
+        if verdict_path.is_file()
+        else None
+    )
     return fingerprint(
         {
-            "core": core,
-            "stages": stages_text,
-            "verdict": verdict_path.read_text(encoding="utf-8")
-            if verdict_path.is_file()
-            else None,
+            "scope": run.get("scope"),
+            "input_fingerprint": run.get("input_fingerprint"),
+            "chain_fingerprint": run.get("chain_fingerprint"),
+            "git_head_sha": run.get("git_head_sha"),
+            "verdict": verdict,
         }
     )
 
@@ -174,6 +173,7 @@ class SimulationRun:
         input_fingerprint: str,
         output_fingerprint: str,
         payload: dict,
+        volatile: dict | None = None,
     ) -> dict:
         if stage not in REQUIRED_STAGES:
             raise ValueError(f"unknown stage: {stage}")
@@ -192,7 +192,9 @@ class SimulationRun:
         }
         with (self.path / "stages.jsonl").open("a", encoding="utf-8") as fh:
             fh.write(json.dumps(record, sort_keys=True) + "\n")
-        snapshot = {**record, "payload": payload}
+        # ``payload`` must be deterministic (it is what gets fingerprinted);
+        # per-run ids/timestamps belong in ``volatile``.
+        snapshot = {**record, "payload": payload, "volatile": volatile or {}}
         (self.path / stage_file(stage)).write_text(
             json.dumps(snapshot, indent=2, default=str), encoding="utf-8"
         )
