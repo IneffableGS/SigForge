@@ -50,27 +50,31 @@ def _p5_state(
     *,
     status: str = "P5_IN_PROGRESS",
     qualifying: int = 2,
+    missing: list[str] | None = None,
 ) -> dict:
+    from datetime import datetime, timedelta
+
+    anchor_dt = datetime.fromisoformat(anchor.replace("Z", "+00:00"))
     chain = [
-        "2026-08-28",
-        "2026-08-29",
-        "2026-08-30",
-        "2026-08-31",
-        "2026-09-01",
-        "2026-09-02",
-        "2026-09-03",
+        (anchor_dt + timedelta(days=i)).strftime("%Y-%m-%d") for i in range(7)
     ]
     return {
         "status": status,
         "day0_utc": day0,
         "day0_anchor_ts_utc": anchor,
-        "completion_target_utc": "2026-09-04T14:43:25Z",
+        "completion_target_utc": (anchor_dt + timedelta(hours=168)).isoformat(),
         "chain_days_utc": chain,
         "qualifying_days": chain[:qualifying],
         "pending_days": chain[qualifying:],
         "failed_days": [],
-        "missing_days": [],
+        "missing_days": list(missing or []),
     }
+
+
+def _today_anchor() -> str:
+    from datetime import datetime, timezone
+
+    return datetime.now(timezone.utc).strftime("%Y-%m-%dT00:30:00+00:00")
 
 
 def _seed(git_repo: Path) -> None:
@@ -101,10 +105,79 @@ def _run(root: Path, cfg: GovernanceConfig) -> object:
 def test_p5_in_progress_and_readiness_incomplete_is_pending(
     git_repo: Path, tmp_path: Path
 ) -> None:
-    _seed(git_repo)
+    # A fresh chain (day-0 today, nothing past due) is legitimately pending.
+    anchor = _today_anchor()
+    state = _p5_state(anchor=anchor, day0=anchor[:10], qualifying=1)
+    write_file(
+        git_repo,
+        "docs/audits/p5/p5_continuity_state.json",
+        json.dumps(state, sort_keys=True),
+    )
+    write_file(
+        git_repo,
+        "docs/audits/readiness/audit.json",
+        json.dumps(
+            {
+                "kind": "post_p5_production_readiness_audit",
+                "qualifying_count": 1,
+                "required_qualifying_days": 7,
+                "verdict": "INCOMPLETE",
+            },
+            sort_keys=True,
+        ),
+    )
     res = _run(git_repo, _cfg(tmp_path))
     assert res.verdict is Verdict.PENDING
     assert res.pending_reasons
+
+
+def test_p5_in_progress_with_past_due_missing_day_fails(
+    git_repo: Path, tmp_path: Path
+) -> None:
+    """Regression for the 2026-08-30..09-03 silent stall."""
+    _seed(git_repo)
+    res = _run(git_repo, _cfg(tmp_path))
+    assert res.verdict is Verdict.FAIL, [f.message for f in res.findings]
+    assert any("stalled" in f.message for f in res.findings)
+
+
+def test_p5_fail_closed_status_is_pending_not_unknown(
+    git_repo: Path, tmp_path: Path
+) -> None:
+    state = _p5_state(
+        status="P5_FAIL_CLOSED",
+        qualifying=2,
+        missing=["2026-08-31", "2026-09-01", "2026-09-02", "2026-09-03"],
+    )
+    state["pending_days"] = []
+    write_file(
+        git_repo,
+        "docs/audits/p5/p5_continuity_state.json",
+        json.dumps(state, sort_keys=True),
+    )
+    write_file(
+        git_repo,
+        "docs/audits/readiness/audit.json",
+        json.dumps(
+            {
+                "kind": "post_p5_production_readiness_audit",
+                "qualifying_count": 2,
+                "required_qualifying_days": 7,
+                "verdict": "FAIL_CLOSED",
+                "failed_days": [],
+                "missing_days": [
+                    "2026-08-31",
+                    "2026-09-01",
+                    "2026-09-02",
+                    "2026-09-03",
+                ],
+            },
+            sort_keys=True,
+        ),
+    )
+    res = _run(git_repo, _cfg(tmp_path))
+    assert res.verdict is Verdict.PENDING, [f.message for f in res.findings]
+    assert any("FAIL_CLOSED" in r for r in res.pending_reasons)
 
 
 def test_missing_p5_state_is_missing_input(git_repo: Path, tmp_path: Path) -> None:

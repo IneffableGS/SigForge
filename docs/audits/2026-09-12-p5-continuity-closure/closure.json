@@ -1,0 +1,34 @@
+{
+  "kind": "p5_continuity_closure",
+  "closed_at_utc": "2026-09-12T03:30:00+00:00",
+  "chain": {
+    "day0_utc": "2026-08-28",
+    "day0_anchor_ts_utc": "2026-08-28T14:43:25.630246+00:00",
+    "completion_target_utc": "2026-09-04T14:43:25.630246+00:00"
+  },
+  "status": "P5_FAIL_CLOSED",
+  "qualifying_days": ["2026-08-28", "2026-08-29", "2026-08-30"],
+  "missing_days": ["2026-08-31", "2026-09-01", "2026-09-02", "2026-09-03"],
+  "failed_days": [],
+  "reason": "4 of 7 UTC days produced no formal daily evidence and the completion target passed; continuity is unprovable and must not be reconstructed",
+  "no_backfill": true,
+  "no_reconstruction": true,
+  "new_chain_started": false,
+  "new_chain_requires": "human-approved day-0 (see report.md section 5)",
+  "independent_verifier": {
+    "harness": "scripts/p5_continuity_verify.py",
+    "verdict": "FAIL",
+    "recomputed_status": "P5_FAIL_CLOSED",
+    "problems": []
+  },
+  "mechanism": {
+    "supervisor": "scripts/p5_continuity_supervisor.py",
+    "verifier": "scripts/p5_continuity_verify.py",
+    "daily_task": "SigForge-P5-DailyVerify",
+    "watchdog_task": "SigForge-P5-Watchdog",
+    "inert_without_active_chain": true,
+    "stale_rule": "today's evidence missing after 04:00Z => stale (exit 1)",
+    "missing_rule": "past-due UTC day without qualifying evidence => P5_FAIL_CLOSED",
+    "governance_rule": "P5_IN_PROGRESS with past-due missing day => BLOCK FAIL (stalled chain)"
+  }
+}

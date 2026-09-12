@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import json
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from sigforge.governance.config import GovernanceConfig
@@ -34,6 +34,12 @@ class GovernanceStateCheck:
         findings.extend(_validate_p5(p5, ctx))
         if p5.get("status") == "P5_IN_PROGRESS":
             pending.append("p5 continuity in progress (time-gated)")
+        elif p5.get("status") == "P5_FAIL_CLOSED":
+            missing = ", ".join(p5.get("missing_days") or []) or "none recorded"
+            pending.append(
+                "p5 chain FAIL_CLOSED (missing days: "
+                f"{missing}); a new human-approved day-0 chain is required"
+            )
 
         audit = json.loads(readiness_path.read_text(encoding="utf-8"))
         readiness_findings, readiness_pending = _validate_readiness(audit)
@@ -98,8 +104,31 @@ def _validate_p5(state: dict, ctx: RepoContext) -> list[Finding]:
                 Finding("p5 status PASS but qualifying != 7 or pending non-empty")
             )
     else:
-        if state.get("status") != "P5_IN_PROGRESS":
+        if state.get("status") not in ("P5_IN_PROGRESS", "P5_FAIL_CLOSED"):
             findings.append(Finding(f"unknown p5 status: {state.get('status')}"))
+        # A chain that is still declared in progress must not silently stall:
+        # any past-due UTC day without qualifying evidence is a failure. This
+        # is the machine check for the 2026-08-30..09-03 silent stall.
+        today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+        past_due_missing = [
+            day for day in expected_days if day < today and day not in qualifying
+        ]
+        if past_due_missing and state.get("status") == "P5_IN_PROGRESS":
+            findings.append(
+                Finding(
+                    "p5 chain stalled: past-due days without evidence",
+                    {"missing_days": past_due_missing},
+                )
+            )
+        declared_missing = set(state.get("missing_days") or [])
+        if declared_missing and not declared_missing.issubset(set(expected_days)):
+            findings.append(Finding("p5 missing_days outside chain"))
+        if state.get("status") == "P5_FAIL_CLOSED" and not (
+            declared_missing or state.get("failed_days")
+        ):
+            findings.append(
+                Finding("p5 FAIL_CLOSED without recorded missing/failed days")
+            )
         if len(qualifying) >= 7 and not pending_days:
             findings.append(Finding("p5 in progress but all days qualifying"))
     _check_anchor_baseline(state, ctx, findings)
@@ -141,11 +170,20 @@ def _validate_readiness(audit: dict) -> tuple[list[Finding], list[str]]:
         required = int(audit["required_qualifying_days"])
     except (KeyError, TypeError, ValueError):
         return [Finding("readiness audit missing qualifying fields")], []
-    derived = "PASS" if count >= required else "INCOMPLETE"
+    failed = audit.get("failed_days") or []
+    missing = audit.get("missing_days") or []
+    if failed or missing:
+        derived = "FAIL_CLOSED"
+    else:
+        derived = "PASS" if count >= required else "INCOMPLETE"
     if audit.get("verdict") != derived:
         findings.append(Finding("readiness verdict mismatch", {"derived": derived}))
     if derived == "INCOMPLETE":
         pending.append(f"post-p5 readiness audit incomplete ({count}/{required})")
+    elif derived == "FAIL_CLOSED":
+        pending.append(
+            "post-p5 readiness audit FAIL_CLOSED (p5 chain has no continuity)"
+        )
     return findings, pending
 
 

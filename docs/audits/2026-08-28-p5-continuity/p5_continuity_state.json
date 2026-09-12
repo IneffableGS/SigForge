@@ -1,6 +1,6 @@
 {
   "kind": "p5_continuity_state",
-  "status": "P5_IN_PROGRESS",
+  "status": "P5_FAIL_CLOSED",
   "day0_utc": "2026-08-28",
   "day0_anchor_ts_utc": "2026-08-28T14:43:25.630246+00:00",
   "completion_target_utc": "2026-09-04T14:43:25.630246+00:00",
@@ -12,9 +12,12 @@
     "2026-08-30": "pilot_data/pilot/soak_daily_20260830T061028Z.json"
   },
   "qualifying_days": ["2026-08-28", "2026-08-29", "2026-08-30"],
-  "pending_days": ["2026-08-31", "2026-09-01", "2026-09-02", "2026-09-03"],
+  "pending_days": [],
   "failed_days": [],
-  "missing_days": [],
+  "missing_days": ["2026-08-31", "2026-09-01", "2026-09-02", "2026-09-03"],
+  "closed_reason": "No formal daily evidence was produced for 2026-08-31..2026-09-03 and the completion target 2026-09-04T14:43:25Z passed. Continuity cannot be proven; no backfill, no reconstruction, no new chain started automatically (Master Guide M1 stop condition).",
+  "closed_at_utc": "2026-09-12T03:30:00+00:00",
+  "closure_record": "docs/audits/2026-09-12-p5-continuity-closure/report.md",
   "rules": {
     "one_formal_check_per_utc_day": true,
     "no_backfill": true,
@@ -32,5 +35,5 @@
     "scope": "P5 continuity soak only; no trading authorization",
     "record": "docs/audits/2026-08-28-p5-continuity/approval_record.md"
   },
-  "note": "Chain anchored at post-approval daily check 2026-08-28T14:43:25Z. Pre-approval exploratory check 2026-08-28T14:27:33Z is excluded. P5 is IN PROGRESS; PASS can only be claimed after independent verifier confirms 7 qualifying days on/after 2026-09-04."
+  "note": "Chain anchored at post-approval daily check 2026-08-28T14:43:25Z. Pre-approval exploratory check 2026-08-28T14:27:33Z is excluded. CLOSED FAIL_CLOSED on 2026-09-12: only 3 of 7 UTC days produced qualifying evidence and 4 days are missing, so this chain can never be reported as continuous. A new chain requires a fresh human-approved day-0."
 }
