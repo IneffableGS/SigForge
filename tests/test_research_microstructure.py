@@ -186,16 +186,51 @@ def _supervisor_mod():
     m = importlib.util.module_from_spec(spec)
     assert spec.loader is not None
     sys.modules[spec.name] = m
+    sys.path.insert(0, str(MOD.parent))
     spec.loader.exec_module(m)
     return m
 
 
-def test_supervisor_window_is_72h() -> None:
+def test_supervisor_window_is_48h() -> None:
     from datetime import datetime, timezone
 
     s = _supervisor_mod()
     start = datetime(2026, 9, 11, tzinfo=timezone.utc)
-    assert s.window_end(start) == datetime(2026, 9, 14, tzinfo=timezone.utc)
+    assert s.window_end(start) == datetime(2026, 9, 13, tzinfo=timezone.utc)
+    assert s.WINDOW_HOURS == 48
+
+
+def _watchdog_mod():
+    spec = importlib.util.spec_from_file_location(
+        "micro_watchdog", MOD.parent / "watchdog.py"
+    )
+    m = importlib.util.module_from_spec(spec)
+    assert spec.loader is not None
+    sys.modules[spec.name] = m
+    sys.path.insert(0, str(MOD.parent))
+    spec.loader.exec_module(m)
+    return m
+
+
+def test_procutil_lock_excludes_second_holder(tmp_path) -> None:
+    s = _supervisor_mod()
+    procutil = s.procutil
+    lock = tmp_path / "supervisor.lock"
+    with procutil.single_instance_lock(lock) as first:
+        assert first is True
+        with procutil.single_instance_lock(lock) as second:
+            assert second is False
+    with procutil.single_instance_lock(lock) as again:
+        assert again is True
+
+
+def test_procutil_pid_alive_detects_self_and_missing(tmp_path) -> None:
+    import os
+
+    s = _supervisor_mod()
+    assert s.procutil.pid_alive(os.getpid()) is True
+    assert s.procutil.pid_alive(999_999_999) is False
+    assert s.procutil.pid_alive(None) is False
 
 
 def test_supervisor_marks_stale_child_unhealthy() -> None:
@@ -204,14 +239,15 @@ def test_supervisor_marks_stale_child_unhealthy() -> None:
     s = _supervisor_mod()
     now = datetime(2026, 9, 11, 12, 0, tzinfo=timezone.utc)
     stale = {
+        "pid": 4242,
         "websocket_connected": True,
         "exchange_event_advancing": False,
         "fatal": False,
         "last_heartbeat_time": (now - timedelta(seconds=300)).isoformat(),
     }
-    ok, reason = s.evaluate_child(stale, now=now)
+    ok, reason = s.evaluate_child(stale, now=now, expected_pid=4242)
     assert ok is False
-    assert "stale" in reason or "advancing" in reason
+    assert "stale" in reason
 
 
 def test_supervisor_allows_startup_warmup_grace() -> None:
@@ -220,13 +256,233 @@ def test_supervisor_allows_startup_warmup_grace() -> None:
     s = _supervisor_mod()
     now = datetime(2026, 9, 11, 12, 0, tzinfo=timezone.utc)
     warm = {
+        "pid": 4242,
         "websocket_connected": True,
         "exchange_event_advancing": False,
         "fatal": False,
         "last_heartbeat_time": now.isoformat(),
     }
     ok, reason = s.evaluate_child(
-        warm, now=now, grace_until=now + timedelta(seconds=120)
+        warm, now=now, expected_pid=4242, grace_until=now + timedelta(seconds=120)
     )
     assert ok is True
     assert "warming" in reason
+
+
+def test_supervisor_ignores_heartbeat_of_previous_child() -> None:
+    from datetime import datetime, timedelta, timezone
+
+    s = _supervisor_mod()
+    now = datetime(2026, 9, 11, 12, 0, tzinfo=timezone.utc)
+    previous = {
+        "pid": 1111,
+        "websocket_connected": True,
+        "exchange_event_advancing": True,
+        "fatal": False,
+        "last_heartbeat_time": now.isoformat(),
+    }
+    ok, reason = s.evaluate_child(
+        previous,
+        now=now,
+        expected_pid=2222,
+        grace_until=now + timedelta(seconds=120),
+    )
+    assert ok is True
+    assert "warming" in reason
+    bad, reason2 = s.evaluate_child(previous, now=now, expected_pid=2222)
+    assert bad is False
+    assert "current child process" in reason2
+
+
+def test_supervisor_accepts_heartbeat_through_launcher_shim() -> None:
+    """A virtualenv trampoline reports a different OS pid than the collector."""
+    from datetime import datetime, timedelta, timezone
+
+    s = _supervisor_mod()
+    now = datetime(2026, 9, 12, 2, 0, tzinfo=timezone.utc)
+    heartbeat = {
+        "pid": 37568,  # interpreter pid
+        "websocket_connected": True,
+        "exchange_event_advancing": True,
+        "fatal": False,
+        "last_heartbeat_time": now.isoformat(),
+    }
+    ok, reason = s.evaluate_child(
+        heartbeat,
+        now=now,
+        expected_pid=27448,  # shim pid returned by Popen
+        child_started_at=now - timedelta(seconds=5),
+    )
+    assert ok is True
+    assert reason == "ok"
+
+
+def test_supervisor_tolerates_transient_disconnect_within_limit() -> None:
+    from datetime import datetime, timedelta, timezone
+
+    s = _supervisor_mod()
+    now = datetime(2026, 9, 11, 12, 0, tzinfo=timezone.utc)
+    hb = {
+        "pid": 4242,
+        "websocket_connected": False,
+        "exchange_event_advancing": True,
+        "fatal": False,
+        "last_heartbeat_time": now.isoformat(),
+    }
+    ok, reason = s.evaluate_child(
+        hb, now=now, expected_pid=4242, disconnected_since=now - timedelta(seconds=60)
+    )
+    assert ok is True
+    assert "reconnecting" in reason
+    bad, reason2 = s.evaluate_child(
+        hb,
+        now=now,
+        expected_pid=4242,
+        disconnected_since=now - timedelta(seconds=301),
+    )
+    assert bad is False
+    assert "disconnected for" in reason2
+
+
+def test_supervisor_continuity_flags_recorded_gaps() -> None:
+    s = _supervisor_mod()
+    intact, known, unknown = s.continuity([], [])
+    assert (intact, known, unknown) == (True, 0.0, 0)
+    intact, known, unknown = s.continuity(
+        [{"gap_seconds": 90.0}], [{"gap_seconds": None}]
+    )
+    assert intact is False
+    assert known == 90.0
+    assert unknown == 1
+
+
+def test_supervisor_records_interruption_and_never_claims_continuity() -> None:
+    from datetime import datetime, timezone
+
+    s = _supervisor_mod()
+    manifest = {
+        "window_id": "phase13-test",
+        "status": "RUNNING",
+        "continuous": True,
+        "interruptions": [],
+        "restart_events": [],
+    }
+    updated = s.record_interruption(
+        manifest,
+        detected_at=datetime(2026, 9, 12, tzinfo=timezone.utc),
+        last_known_alive="2026-09-11T23:00:00+00:00",
+        reason="supervisor heartbeat stale for 3600s",
+        gap_seconds=3600.0,
+    )
+    assert updated["continuous"] is False
+    assert updated["gap_seconds_total"] == 3600.0
+    assert updated["interruptions"][0]["reason"].startswith("supervisor heartbeat")
+    assert manifest["continuous"] is True  # input must not be mutated in place
+
+
+def test_supervisor_resume_selection_uses_manifest_truth(tmp_path) -> None:
+    from datetime import datetime, timedelta, timezone
+
+    s = _supervisor_mod()
+    now = datetime(2026, 9, 12, tzinfo=timezone.utc)
+    root = tmp_path / "windows"
+    for window_id, status, hours in (
+        ("phase13-failed", "FAILED", 48),
+        ("phase13-running", "RUNNING", 48),
+        ("phase13-old", "COMPLETE_CLEAN", 48),
+    ):
+        target = root / window_id
+        target.mkdir(parents=True)
+        procutil = s.procutil
+        procutil.write_json(
+            target / "manifest.json",
+            {
+                "window_id": window_id,
+                "status": status,
+                "start_utc": (now - timedelta(hours=2)).isoformat(),
+                "planned_end_utc": (now + timedelta(hours=hours)).isoformat(),
+            },
+        )
+    picked = s.newest_resumable_window(now, root)
+    assert picked is not None
+    assert picked["window_id"] == "phase13-running"
+    assert [w["window_id"] for w in s.resumable_windows(now, root)] == [
+        "phase13-running"
+    ]
+
+
+def test_watchdog_never_starts_without_a_running_window() -> None:
+    from datetime import datetime, timezone
+
+    w = _watchdog_mod()
+    action, reason = w.decide(
+        now=datetime(2026, 9, 12, tzinfo=timezone.utc),
+        supervisor_heartbeat=None,
+        window=None,
+    )
+    assert action == w.NOOP
+    assert "human authorization" in reason
+
+
+def test_watchdog_starts_when_supervisor_heartbeat_is_stale() -> None:
+    from datetime import datetime, timedelta, timezone
+
+    w = _watchdog_mod()
+    now = datetime(2026, 9, 12, 12, 0, tzinfo=timezone.utc)
+    window = {
+        "window_id": "phase13-running",
+        "status": "RUNNING",
+        "planned_end_utc": (now + timedelta(hours=10)).isoformat(),
+    }
+    alive, why = w.decide(
+        now=now,
+        supervisor_heartbeat={
+            "window_id": "phase13-running",
+            "terminal": False,
+            "checked_at": (now - timedelta(seconds=10)).isoformat(),
+        },
+        window=window,
+    )
+    assert (alive, why) == (w.NOOP, "supervisor alive")
+    action, reason = w.decide(
+        now=now,
+        supervisor_heartbeat={
+            "window_id": "phase13-running",
+            "terminal": False,
+            "checked_at": (now - timedelta(seconds=600)).isoformat(),
+        },
+        window=window,
+    )
+    assert action == w.START
+    assert "stale" in reason
+
+
+def test_watchdog_does_not_resume_terminal_or_ended_windows() -> None:
+    from datetime import datetime, timedelta, timezone
+
+    w = _watchdog_mod()
+    now = datetime(2026, 9, 12, 12, 0, tzinfo=timezone.utc)
+    ended = {
+        "window_id": "phase13-ended",
+        "status": "RUNNING",
+        "planned_end_utc": (now - timedelta(minutes=1)).isoformat(),
+    }
+    action, reason = w.decide(
+        now=now, supervisor_heartbeat=None, window=ended
+    )
+    assert action == w.NOOP
+    assert "planned end" in reason
+
+    running = dict(ended, planned_end_utc=(now + timedelta(hours=1)).isoformat())
+    action, reason = w.decide(
+        now=now,
+        supervisor_heartbeat={
+            "window_id": "phase13-ended",
+            "terminal": True,
+            "status": "FAILED",
+            "checked_at": (now - timedelta(seconds=600)).isoformat(),
+        },
+        window=running,
+    )
+    assert action == w.NOOP
+    assert "terminal" in reason

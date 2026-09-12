@@ -14,6 +14,7 @@ from __future__ import annotations
 import argparse
 import asyncio
 import json
+import os
 import time
 from dataclasses import dataclass
 from datetime import datetime, timezone
@@ -178,6 +179,12 @@ class DailyJsonlStore:
             self._handle.close()
             self._handle = None
 
+    def flush(self) -> None:
+        """Durability: bound data loss when the host is killed abruptly."""
+        if self._handle is not None:
+            self._handle.flush()
+            os.fsync(self._handle.fileno())
+
 
 def build_url() -> str:
     streams = "/".join(
@@ -239,6 +246,7 @@ async def run_collector(
                         raw = await asyncio.wait_for(ws.recv(), timeout=30)
                     except asyncio.TimeoutError:
                         now = time.monotonic()
+                        store.flush()
                         health.observe_writer(
                             now=now,
                             received=stats["received"],
@@ -271,6 +279,7 @@ async def run_collector(
                     )
                     stats["last_event_time_ms"] = rec["exchange_event_time_ms"]
                     if heartbeat_path is not None and now - last_hb >= 30:
+                        store.flush()
                         write_heartbeat(connected=True)
                         last_hb = now
                     if seconds is not None and now - start >= seconds:

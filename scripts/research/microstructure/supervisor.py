@@ -1,59 +1,190 @@
 """Research-only supervisor for the Phase 13 L1 collector.
 
-Holds a Windows system-awake request, launches the collector, monitors the
-child heartbeat, and fails the window closed on stale/fatal/exited child
-instead of silently pretending the window is healthy.
+Responsibilities (data-only, never trading):
+  * hold a Windows system-awake request for the whole window,
+  * launch and monitor the collector child process,
+  * restart the child (bounded budget + backoff) when it exits or wedges,
+  * write window-scoped status so a watchdog can resume after a host
+    shutdown / reboot / standby,
+  * never claim continuity it cannot prove: every interruption is recorded.
 
-No production/execution imports; data-only.
+No production/execution imports; no orders; no account access.
 """
 
 from __future__ import annotations
 
 import argparse
 import ctypes
-import json
+import os
 import subprocess
 import sys
 import time
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta
 from pathlib import Path
+
+try:  # package import under `python -m`
+    from . import procutil
+except ImportError:  # direct-file load in tests
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    import procutil  # type: ignore
 
 ROOT = Path(__file__).resolve().parents[3]
 WINDOW_ROOT = ROOT / "data/microstructure_research/windows"
-CHILD_HEARTBEAT = ROOT / "data/microstructure_research/health/heartbeat.json"
-SUPERVISOR_HEARTBEAT = ROOT / "data/microstructure_research/health/supervisor.json"
-CHILD_STALE_AFTER_SEC = 90
+HEALTH_DIR = ROOT / "data/microstructure_research/health"
+LOG_DIR = ROOT / "data/microstructure_research/logs"
+CHILD_HEARTBEAT = HEALTH_DIR / "heartbeat.json"
+SUPERVISOR_HEARTBEAT = HEALTH_DIR / "supervisor.json"
+
+WINDOW_HOURS = 48
 LOOP_SEC = 15
-WINDOW_HOURS = 72
+START_GRACE_SEC = 120
+CHILD_STALE_AFTER_SEC = 180
+RECONNECT_TOLERANCE_SEC = 300
+MAX_CHILD_RESTARTS = 10
+RESTART_BACKOFF_SEC = (2, 5, 10, 20, 30, 60)
+HARD_GAP_LIMIT_SEC = 3 * 3600
+
+RUNNING = "RUNNING"
+FAILED = "FAILED"
+COMPLETE_CLEAN = "COMPLETE_CLEAN"
+COMPLETE_WITH_GAPS = "COMPLETE_WITH_GAPS"
+STOPPED_FOR_TEST = "STOPPED_FOR_TEST"
+TERMINAL_STATUSES = (FAILED, COMPLETE_CLEAN, COMPLETE_WITH_GAPS, STOPPED_FOR_TEST)
 
 ES_CONTINUOUS = 0x80000000
 ES_SYSTEM_REQUIRED = 0x00000001
 
 
-def window_end(start: datetime) -> datetime:
-    return start + timedelta(hours=WINDOW_HOURS)
+def window_end(start: datetime, hours: int = WINDOW_HOURS) -> datetime:
+    return start + timedelta(hours=hours)
+
+
+def manifest_path(window_id: str) -> Path:
+    return WINDOW_ROOT / window_id / "manifest.json"
+
+
+def list_windows(root: Path = WINDOW_ROOT) -> list[dict]:
+    windows: list[dict] = []
+    if not root.exists():
+        return windows
+    for path in sorted(root.glob("*/manifest.json")):
+        payload = procutil.read_json(path)
+        if payload is not None:
+            windows.append(payload)
+    return windows
+
+
+def resumable_windows(now: datetime, root: Path = WINDOW_ROOT) -> list[dict]:
+    """Windows that are still RUNNING and not past their planned end."""
+    out: list[dict] = []
+    for manifest in list_windows(root):
+        if manifest.get("status") != RUNNING:
+            continue
+        end = procutil.parse_ts(manifest.get("planned_end_utc"))
+        if end is not None and end > now:
+            out.append(manifest)
+    return out
+
+
+def newest_resumable_window(now: datetime, root: Path = WINDOW_ROOT) -> dict | None:
+    candidates = resumable_windows(now, root)
+    if not candidates:
+        return None
+    return max(candidates, key=lambda m: str(m.get("start_utc") or ""))
+
+
+def continuity(
+    interruptions: list[dict] | None, restart_events: list[dict] | None
+) -> tuple[bool, float, int]:
+    """Return (continuous, known_gap_seconds, unknown_gap_events)."""
+    known = 0.0
+    unknown = 0
+    for entry in interruptions or []:
+        value = entry.get("gap_seconds")
+        if value is None:
+            unknown += 1
+        else:
+            known += float(value)
+    for entry in restart_events or []:
+        value = entry.get("gap_seconds")
+        if value is None:
+            unknown += 1
+        else:
+            known += float(value)
+    intact = not (interruptions or []) and not (restart_events or [])
+    return intact, round(known, 1), unknown
+
+
+def record_interruption(
+    manifest: dict,
+    *,
+    detected_at: datetime,
+    last_known_alive: str | None,
+    reason: str,
+    gap_seconds: float | None,
+) -> dict:
+    updated = dict(manifest)
+    entries = [dict(entry) for entry in (updated.get("interruptions") or [])]
+    entries.append(
+        {
+            "detected_at": detected_at.isoformat(),
+            "last_known_alive": last_known_alive,
+            "gap_seconds": None if gap_seconds is None else round(gap_seconds, 1),
+            "reason": reason,
+        }
+    )
+    intact, known, unknown = continuity(entries, updated.get("restart_events"))
+    updated["interruptions"] = entries
+    updated["continuous"] = intact
+    updated["gap_seconds_total"] = known
+    updated["unknown_gap_events"] = unknown
+    updated["updated_utc"] = detected_at.isoformat()
+    return updated
 
 
 def evaluate_child(
     heartbeat: dict | None,
     *,
     now: datetime,
+    expected_pid: int | None = None,
+    child_started_at: datetime | None = None,
     grace_until: datetime | None = None,
+    disconnected_since: datetime | None = None,
 ) -> tuple[bool, str]:
-    """Return (ok, reason). Stale/fatal/missing child => fail-closed."""
-    if heartbeat is None:
-        return False, "child heartbeat missing"
-    if heartbeat.get("fatal"):
-        return False, f"child fatal: {heartbeat.get('fatal_reason')}"
-    if not heartbeat.get("websocket_connected"):
-        return False, "child websocket disconnected"
-    last = heartbeat.get("last_heartbeat_time")
-    if not last:
-        return False, "child heartbeat timestamp missing"
-    age = (now - datetime.fromisoformat(last)).total_seconds()
+    """Classify the child heartbeat. Drives recovery; never used to claim health."""
+    current = heartbeat
+    if current is not None and expected_pid is not None:
+        # A launcher shim (virtualenv trampoline) makes the reported OS pid
+        # differ from the interpreter pid, so accept either an exact pid match
+        # or a heartbeat written after the current child was spawned.
+        written = procutil.parse_ts(current.get("last_heartbeat_time"))
+        fresh_by_pid = current.get("pid") == expected_pid
+        fresh_by_time = (
+            written is not None
+            and child_started_at is not None
+            and written >= child_started_at
+        )
+        if not (fresh_by_pid or fresh_by_time):
+            current = None  # heartbeat belongs to a previous child process
+    if current is None:
+        if grace_until is not None and now < grace_until:
+            return True, "warming up (no child heartbeat yet)"
+        return False, "no child heartbeat from the current child process"
+    if current.get("fatal"):
+        return False, f"child fatal: {current.get('fatal_reason')}"
+    if not current.get("websocket_connected"):
+        if disconnected_since is not None:
+            elapsed = (now - disconnected_since).total_seconds()
+            if elapsed <= RECONNECT_TOLERANCE_SEC:
+                return True, "reconnecting within tolerance"
+            return False, f"child websocket disconnected for {elapsed:.0f}s"
+        return True, "reconnecting"
+    age = procutil.age_seconds(current.get("last_heartbeat_time"), now)
+    if age is None:
+        return False, "child heartbeat timestamp missing or unreadable"
     if age > CHILD_STALE_AFTER_SEC:
         return False, f"child heartbeat stale for {age:.0f}s"
-    if not heartbeat.get("exchange_event_advancing"):
+    if not current.get("exchange_event_advancing"):
         if grace_until is not None and now < grace_until:
             return True, "warming up (startup grace)"
         return False, "child exchange events not advancing"
@@ -80,120 +211,331 @@ def _release_awake() -> None:
         pass
 
 
-def _read_json(path: Path) -> dict | None:
-    try:
-        return json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError):
-        return None
-
-
-def _write_json(path: Path, payload: dict) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(payload, indent=2), encoding="utf-8")
-
-
-def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="DATA COLLECTION SUPERVISOR ONLY")
-    parser.add_argument("--window-id", default="")
-    parser.add_argument("--seconds", type=int, default=None)
-    args = parser.parse_args(argv)
-
-    start = datetime.now(timezone.utc)
-    window_id = args.window_id or f"phase13-{start.strftime('%Y%m%dT%H%M%SZ')}"
-    end = window_end(start)
-    awake = _hold_awake()
-    manifest = {
+def _new_manifest(
+    *, window_id: str, start: datetime, end: datetime, hours: int
+) -> dict:
+    return {
         "window_id": window_id,
+        "status": RUNNING,
+        "continuous": True,
+        "duration_hours": hours,
         "start_utc": start.isoformat(),
         "planned_end_utc": end.isoformat(),
-        "duration_hours": WINDOW_HOURS,
-        "status": "RUNNING",
-        "supervisor_pid": __import__("os").getpid(),
-        "awake_request_held": awake,
+        "created_utc": start.isoformat(),
+        "updated_utc": start.isoformat(),
+        "ended_utc": None,
+        "supervisor_pid": os.getpid(),
+        "awake_request_held": False,
         "child_command": [
             sys.executable,
             "-m",
             "scripts.research.microstructure.collector",
         ],
         "child_restarts": 0,
+        "restart_events": [],
+        "interruptions": [],
+        "gap_seconds_total": 0.0,
+        "unknown_gap_events": 0,
+        "orphan_children_killed": 0,
+        "resumes": 0,
         "fatal_reason": None,
     }
-    manifest_path = WINDOW_ROOT / window_id / "manifest.json"
-    _write_json(manifest_path, manifest)
 
-    child_out = ROOT / "data/microstructure_research/logs/collector.out.log"
-    child_err = ROOT / "data/microstructure_research/logs/collector.err.log"
-    child_out.parent.mkdir(parents=True, exist_ok=True)
 
-    def spawn():
-        return subprocess.Popen(
-            [
-                sys.executable,
-                "-m",
-                "scripts.research.microstructure.collector",
-                "--heartbeat",
-                str(CHILD_HEARTBEAT),
-            ],
-            cwd=str(ROOT),
-            stdout=child_out.open("a", encoding="utf-8"),
-            stderr=child_err.open("a", encoding="utf-8"),
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description="DATA COLLECTION SUPERVISOR ONLY")
+    parser.add_argument("--window-id", default="")
+    parser.add_argument("--hours", type=int, default=WINDOW_HOURS)
+    parser.add_argument("--seconds", type=int, default=None)
+    parser.add_argument(
+        "--resume",
+        action="store_true",
+        help="resume the newest RUNNING window instead of creating a new one",
+    )
+    args = parser.parse_args(argv)
+
+    now = procutil.utcnow()
+    if args.resume:
+        if args.window_id:
+            manifest = procutil.read_json(manifest_path(args.window_id))
+            if manifest is None:
+                print(f"resume refused: no manifest for {args.window_id}")
+                return 4
+        else:
+            manifest = newest_resumable_window(now)
+            if manifest is None:
+                print("resume refused: no RUNNING window to resume")
+                return 4
+        window_id = str(manifest["window_id"])
+        start = procutil.parse_ts(manifest.get("start_utc")) or now
+        end = procutil.parse_ts(manifest.get("planned_end_utc"))
+        if manifest.get("status") != RUNNING or end is None or end <= now:
+            print(
+                f"resume refused: window {window_id} "
+                f"status={manifest.get('status')} "
+                f"planned_end={manifest.get('planned_end_utc')}"
+            )
+            return 4
+        manifest = dict(manifest)
+        manifest["resumes"] = int(manifest.get("resumes") or 0) + 1
+    else:
+        start = now
+        window_id = args.window_id or f"phase13-{start.strftime('%Y%m%dT%H%M%SZ')}"
+        end = window_end(start, args.hours)
+        manifest = _new_manifest(
+            window_id=window_id, start=start, end=end, hours=args.hours
         )
 
-    child = spawn()
-    grace_until = datetime.now(timezone.utc) + timedelta(seconds=120)
-    start_mono = time.monotonic()
-    status = "RUNNING"
-    fatal_reason = None
-    try:
-        while True:
-            time.sleep(LOOP_SEC)
-            now = datetime.now(timezone.utc)
-            hb = _read_json(CHILD_HEARTBEAT)
-            ok, reason = evaluate_child(hb, now=now, grace_until=grace_until)
-            if child.poll() is not None:
-                ok, reason = False, f"child exited code={child.returncode}"
-            sup_hb = {
-                "window_id": window_id,
-                "status": "RUNNING" if ok else "FAILED",
-                "supervisor_pid": __import__("os").getpid(),
-                "awake_request_held": awake,
-                "start_utc": start.isoformat(),
-                "planned_end_utc": end.isoformat(),
-                "child_pid": child.pid,
-                "child_restarts": manifest["child_restarts"],
-                "last_child_heartbeat": hb,
-                "stale": not ok,
-                "fatal_reason": None if ok else reason,
-                "checked_at": now.isoformat(),
-            }
-            _write_json(SUPERVISOR_HEARTBEAT, sup_hb)
-            if not ok:
-                status = "FAILED"
-                fatal_reason = reason
-                break
-            if args.seconds is not None and time.monotonic() - start_mono >= args.seconds:
-                status = "STOPPED_FOR_TEST"
-                break
-            if now >= end:
-                status = "COMPLETE_PENDING_AUDIT"
-                break
-    finally:
-        if child.poll() is None:
-            child.terminate()
-            try:
-                child.wait(timeout=15)
-            except subprocess.TimeoutExpired:
-                child.kill()
-        _release_awake()
+    path = manifest_path(window_id)
+    lock_path = WINDOW_ROOT / window_id / "supervisor.lock"
+    child_out = LOG_DIR / "collector.out.log"
+    child_err = LOG_DIR / "collector.err.log"
+    child_out.parent.mkdir(parents=True, exist_ok=True)
+    status = RUNNING
+    fatal_reason: str | None = None
+
+    with procutil.single_instance_lock(lock_path) as held:
+        if not held:
+            print(f"refused: another supervisor already holds {lock_path}")
+            return 3
+
+        awake = _hold_awake()
+        # An orphan child from a previous supervisor would double-write raw
+        # evidence; kill it before spawning a fresh child.
+        previous = procutil.read_json(SUPERVISOR_HEARTBEAT)
+        orphan_pids: list[int] = []
+        if previous and previous.get("window_id") == window_id:
+            last_child = previous.get("last_child_heartbeat") or {}
+            for candidate in (previous.get("child_pid"), last_child.get("pid")):
+                if (
+                    candidate
+                    and int(candidate) != os.getpid()
+                    and int(candidate) not in orphan_pids
+                    and procutil.pid_alive(candidate) is True
+                ):
+                    orphan_pids.append(int(candidate))
+        killed = [pid for pid in orphan_pids if procutil.terminate_pid(pid)]
+
         manifest.update(
             {
-                "status": status,
-                "fatal_reason": fatal_reason,
-                "ended_utc": datetime.now(timezone.utc).isoformat(),
+                "status": RUNNING,
+                "supervisor_pid": os.getpid(),
+                "awake_request_held": awake,
+                "updated_utc": procutil.utcnow().isoformat(),
+                "ended_utc": None,
+                "fatal_reason": None,
+                "orphan_children_killed": (
+                    int(manifest.get("orphan_children_killed") or 0)
+                    + len(killed)
+                ),
             }
         )
-        _write_json(manifest_path, manifest)
-    return 2 if status == "FAILED" else 0
+        procutil.write_json(path, manifest)
+
+        def spawn() -> subprocess.Popen:
+            return subprocess.Popen(
+                [
+                    sys.executable,
+                    "-m",
+                    "scripts.research.microstructure.collector",
+                    "--heartbeat",
+                    str(CHILD_HEARTBEAT),
+                ],
+                cwd=str(ROOT),
+                stdout=child_out.open("a", encoding="utf-8"),
+                stderr=child_err.open("a", encoding="utf-8"),
+            )
+
+        child = spawn()
+        child_started_at = procutil.utcnow()
+        grace_until = procutil.utcnow() + timedelta(seconds=START_GRACE_SEC)
+        disconnected_since: datetime | None = None
+        backoff_index = 0
+        started_monotonic = time.monotonic()
+        restart_events = [dict(e) for e in (manifest.get("restart_events") or [])]
+        interruptions = [dict(e) for e in (manifest.get("interruptions") or [])]
+
+        def restart_child(reason: str, gap_seconds: float | None) -> bool:
+            nonlocal child, child_started_at, grace_until, disconnected_since
+            nonlocal backoff_index
+            restart_events.append(
+                {
+                    "at": procutil.utcnow().isoformat(),
+                    "reason": reason,
+                    "gap_seconds": (
+                        None if gap_seconds is None else round(gap_seconds, 1)
+                    ),
+                }
+            )
+            if len(restart_events) > MAX_CHILD_RESTARTS:
+                return False
+            delay = RESTART_BACKOFF_SEC[
+                min(backoff_index, len(RESTART_BACKOFF_SEC) - 1)
+            ]
+            backoff_index += 1
+            time.sleep(delay)
+            child = spawn()
+            child_started_at = procutil.utcnow()
+            grace_until = procutil.utcnow() + timedelta(seconds=START_GRACE_SEC)
+            disconnected_since = None
+            return True
+
+        try:
+            while True:
+                time.sleep(LOOP_SEC)
+                tick = procutil.utcnow()
+                heartbeat = procutil.read_json(CHILD_HEARTBEAT)
+                child_status = child.poll()
+                if child_status is not None:
+                    gap = procutil.age_seconds(
+                        (heartbeat or {}).get("last_heartbeat_time"), tick
+                    )
+                    if not restart_child(f"child exited code={child_status}", gap):
+                        status = FAILED
+                        fatal_reason = (
+                            "child restart budget exhausted "
+                            f"({len(restart_events)} exits)"
+                        )
+                        break
+                    ok, reason = True, "child restarted after exit"
+                else:
+                    if heartbeat is not None and heartbeat.get("websocket_connected"):
+                        disconnected_since = None
+                    elif disconnected_since is None:
+                        disconnected_since = tick
+                    ok, reason = evaluate_child(
+                        heartbeat,
+                        now=tick,
+                        expected_pid=child.pid,
+                        child_started_at=child_started_at,
+                        grace_until=grace_until,
+                        disconnected_since=disconnected_since,
+                    )
+                    if not ok:
+                        gap = procutil.age_seconds(
+                            (heartbeat or {}).get("last_heartbeat_time"), tick
+                        )
+                        procutil.terminate_pid(child.pid)
+                        if not restart_child(f"recovery: {reason}", gap):
+                            status = FAILED
+                            fatal_reason = (
+                                f"child restart budget exhausted after: {reason}"
+                            )
+                            break
+                        ok, reason = True, f"child restarted after: {reason}"
+
+                intact, known_gap, unknown_gap = continuity(
+                    interruptions, restart_events
+                )
+                if known_gap > HARD_GAP_LIMIT_SEC:
+                    status = FAILED
+                    fatal_reason = (
+                        f"recorded gap {known_gap:.0f}s exceeds hard limit "
+                        f"{HARD_GAP_LIMIT_SEC}s"
+                    )
+                    break
+
+                manifest.update(
+                    {
+                        "status": status,
+                        "continuous": intact,
+                        "gap_seconds_total": known_gap,
+                        "unknown_gap_events": unknown_gap,
+                        "child_restarts": len(restart_events),
+                        "restart_events": restart_events,
+                        "interruptions": interruptions,
+                        "supervisor_pid": os.getpid(),
+                        "awake_request_held": awake,
+                        "updated_utc": tick.isoformat(),
+                    }
+                )
+                procutil.write_json(path, manifest)
+                procutil.write_json(
+                    SUPERVISOR_HEARTBEAT,
+                    {
+                        "window_id": window_id,
+                        "status": RUNNING,
+                        "terminal": False,
+                        "child_ok": ok,
+                        "child_reason": reason,
+                        "supervisor_pid": os.getpid(),
+                        "child_pid": child.pid,
+                        "awake_request_held": awake,
+                        "start_utc": start.isoformat(),
+                        "planned_end_utc": end.isoformat(),
+                        "resumes": manifest.get("resumes", 0),
+                        "child_restarts": len(restart_events),
+                        "continuous": intact,
+                        "gap_seconds_total": known_gap,
+                        "restart_events": restart_events,
+                        "interruptions": interruptions,
+                        "last_child_heartbeat": heartbeat,
+                        "checked_at": tick.isoformat(),
+                    },
+                )
+
+                if args.seconds is not None and (
+                    time.monotonic() - started_monotonic >= args.seconds
+                ):
+                    status = STOPPED_FOR_TEST
+                    break
+                if tick >= end:
+                    intact, _, _ = continuity(interruptions, restart_events)
+                    status = COMPLETE_CLEAN if intact else COMPLETE_WITH_GAPS
+                    break
+        except Exception as exc:  # noqa: BLE001 - fail closed, never silent
+            status = FAILED
+            fatal_reason = f"supervisor exception: {type(exc).__name__}: {exc}"
+        finally:
+            if child.poll() is None:
+                procutil.terminate_pid(child.pid)
+                try:
+                    child.wait(timeout=15)
+                except subprocess.TimeoutExpired:
+                    child.kill()
+            _release_awake()
+            intact, known_gap, unknown_gap = continuity(
+                interruptions, restart_events
+            )
+            manifest.update(
+                {
+                    "status": status,
+                    "continuous": intact,
+                    "gap_seconds_total": known_gap,
+                    "unknown_gap_events": unknown_gap,
+                    "child_restarts": len(restart_events),
+                    "restart_events": restart_events,
+                    "interruptions": interruptions,
+                    "fatal_reason": fatal_reason,
+                    "awake_request_held": False,
+                    "ended_utc": procutil.utcnow().isoformat(),
+                    "updated_utc": procutil.utcnow().isoformat(),
+                }
+            )
+            procutil.write_json(path, manifest)
+            procutil.write_json(
+                SUPERVISOR_HEARTBEAT,
+                {
+                    "window_id": window_id,
+                    "status": status,
+                    "terminal": True,
+                    "child_ok": False,
+                    "child_reason": fatal_reason or status,
+                    "supervisor_pid": os.getpid(),
+                    "child_pid": child.pid,
+                    "awake_request_held": False,
+                    "start_utc": start.isoformat(),
+                    "planned_end_utc": end.isoformat(),
+                    "resumes": manifest.get("resumes", 0),
+                    "child_restarts": len(restart_events),
+                    "continuous": intact,
+                    "gap_seconds_total": known_gap,
+                    "restart_events": restart_events,
+                    "interruptions": interruptions,
+                    "checked_at": procutil.utcnow().isoformat(),
+                },
+            )
+    return 2 if status == FAILED else 0
 
 
 if __name__ == "__main__":
