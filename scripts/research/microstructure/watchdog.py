@@ -206,6 +206,17 @@ def _existing_task_logon_type(name: str) -> str | None:
     return detect_logon_type(out.stdout) if out.returncode == 0 else None
 
 
+def _task_exists(name: str) -> bool:
+    try:
+        out = subprocess.run(
+            ["schtasks", "/query", "/tn", name],
+            capture_output=True, text=True, timeout=60, check=False,
+        )
+    except OSError:
+        return False
+    return out.returncode == 0
+
+
 def ensure_supervisor_task(
     window_id: str,
     *,
@@ -224,7 +235,9 @@ def ensure_supervisor_task(
     if sys.platform != "win32":
         return False, "scheduler-owned launch is Windows-only"
     name = supervisor_task_name(window_id)
-    if allow_registration:
+    exists = _task_exists(name)
+    created = False
+    if allow_registration and not exists:
         sid = current_user_sid()
         if sid is None:
             return False, "could not resolve the current user SID"
@@ -249,8 +262,11 @@ def ensure_supervisor_task(
         )
         if create.returncode != 0:
             return False, f"schtasks create failed: {create.stderr.strip()}"
+        created = True
     if not run:
-        return True, f"scheduler task {name} registered (not started)"
+        if created:
+            return True, f"scheduler task {name} registered (not started)"
+        return True, f"scheduler task {name} reused (not started)"
     # A previous instance (hung supervisor) must not block the new one.
     subprocess.run(
         ["schtasks", "/end", "/tn", name],
@@ -262,7 +278,11 @@ def ensure_supervisor_task(
     )
     if start.returncode != 0:
         return False, f"schtasks run failed: {start.stderr.strip()}"
-    return True, f"scheduler task {name} started"
+    return True, (
+        f"scheduler task {name} started"
+        if created
+        else f"scheduler task {name} started (reused existing definition)"
+    )
 
 
 def _spawn_supervisor(window_id: str, *, resume: bool = True, hours: int = 48):

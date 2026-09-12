@@ -549,6 +549,39 @@ def test_detect_logon_type_reads_existing_task_xml() -> None:
     assert w.detect_logon_type("") is None
 
 
+def test_ensure_supervisor_task_reuses_an_existing_task(monkeypatch) -> None:
+    """An existing (e.g. operator-registered S4U) task must only be started.
+
+    Re-registering it would require elevation for S4U and would also risk
+    downgrading it; the mechanism must simply run what is already there.
+    """
+    w = _watchdog_mod()
+    calls: list[list[str]] = []
+
+    class _Done:
+        def __init__(self, rc: int, out: str = "") -> None:
+            self.returncode = rc
+            self.stdout = out
+            self.stderr = ""
+
+    def _fake_run(argv, **kwargs):
+        calls.append(list(argv))
+        if argv[:3] == ["schtasks", "/query", "/tn"]:
+            return _Done(
+                0,
+                "<Task><Principals><Principal id='Author'>"
+                "<LogonType>S4U</LogonType></Principal></Principals></Task>",
+            )
+        return _Done(0)
+
+    monkeypatch.setattr(w.subprocess, "run", _fake_run)
+    ok, detail = w.ensure_supervisor_task("phase13-x", resume=True)
+    assert ok is True
+    assert "reused" in detail or "started" in detail
+    assert not any("/create" in call for call in calls), calls
+    assert any(call[:2] == ["schtasks", "/run"] for call in calls), calls
+
+
 def test_supervisor_refuses_to_clobber_existing_window(tmp_path, monkeypatch) -> None:
     s = _supervisor_mod()
     manifest_dir = tmp_path / "phase13-dup"
