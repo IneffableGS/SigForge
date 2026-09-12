@@ -250,6 +250,52 @@ def write_state(state_path: Path, state: dict, derived: dict, *, now: datetime) 
     tmp.replace(state_path)
 
 
+def build_initial_state(*, anchor_ts: str, approval_record: str) -> dict:
+    """Chain record derived from the Day-0 evidence timestamp only."""
+    anchor = parse_ts(anchor_ts)
+    chain = expected_chain_days(anchor_ts)
+    return {
+        "kind": "p5_continuity_state",
+        "status": ACTIVE_STATUS,
+        "day0_utc": anchor.strftime("%Y-%m-%d"),
+        "day0_anchor_ts_utc": anchor_ts,
+        "completion_target_utc": (
+            anchor + timedelta(hours=DURATION_HOURS)
+        ).isoformat(),
+        "duration_hours": DURATION_HOURS,
+        "chain_days_utc": chain,
+        "qualifying_days": [],
+        "pending_days": list(chain),
+        "failed_days": [],
+        "missing_days": [],
+        "rules": {
+            "one_formal_check_per_utc_day": True,
+            "no_backfill": True,
+            "no_reconstruction_of_missing_days": True,
+            "no_reuse_of_closed_chain": True,
+            "no_auto_restart_on_failure": True,
+            "fail_closed_on_any_day_failure": True,
+            "round_trip_not_authorized": True,
+            "real_trading_not_authorized": True,
+            "heartbeat_alone_is_not_p5_evidence": True,
+            "verifier_required_before_p5_pass": True,
+        },
+        "approval": {
+            "source": "human instruction 2026-09-12 (P5 New Day-0: APPROVED)",
+            "day0": anchor.strftime("%Y-%m-%d"),
+            "scope": (
+                "P5 continuity soak only; read-only daily checks; no trading "
+                "authorization; each mainnet round-trip needs its own approval"
+            ),
+            "record": approval_record,
+        },
+        "note": (
+            "Chain anchored on the Day-0 daily check evidence timestamp. "
+            "Day-0 means 'chain established', never P5 PASS or production ready."
+        ),
+    }
+
+
 def run_daily_check(state: dict, *, data_dir: Path, config_dir: str) -> tuple[int, Path | None]:
     """Run the sanctioned read-only daily check; return (exit_code, new file)."""
     pilot_dir = data_dir / "pilot"
@@ -317,7 +363,14 @@ def _head_sha() -> str:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="P5 CONTINUITY SUPERVISOR ONLY")
-    parser.add_argument("command", choices=["status", "run-daily", "watchdog"])
+    parser.add_argument(
+        "command", choices=["status", "init", "run-daily", "watchdog"]
+    )
+    parser.add_argument(
+        "--approval-record",
+        default=None,
+        help="init only: path of the recorded human approval for this chain",
+    )
     parser.add_argument("--state", default=None)
     parser.add_argument("--data-dir", default="pilot_data")
     parser.add_argument("--config-dir", default="config/pilot")
@@ -333,6 +386,79 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     state_path = Path(args.state) if args.state else governance_state_path()
+
+    if args.command == "init":
+        # Bootstrap a NEW chain from a recorded approval plus real Day-0
+        # evidence. It never fabricates: no evidence file => no chain.
+        if state_path.exists():
+            print(json.dumps({"action": "REFUSED", "reason": f"{state_path} exists"}))
+            return 4
+        if not args.approval_record or not Path(args.approval_record).is_file():
+            print(
+                json.dumps(
+                    {
+                        "action": "REFUSED",
+                        "reason": "an existing --approval-record is required",
+                    }
+                )
+            )
+            return 5
+        exit_code, source = run_daily_check(
+            {}, data_dir=Path(args.data_dir), config_dir=args.config_dir
+        )
+        if source is None:
+            print(
+                json.dumps(
+                    {
+                        "action": "INIT_FAILED",
+                        "reason": "no evidence file produced (fail-closed)",
+                        "check_exit_code": exit_code,
+                    }
+                )
+            )
+            return 1
+        payload = json.loads(source.read_text(encoding="utf-8"))
+        anchor_ts = payload.get("ts")
+        if not anchor_ts:
+            print(json.dumps({"action": "INIT_FAILED", "reason": "evidence has no ts"}))
+            return 1
+        day = str(anchor_ts)[:10]
+        state = build_initial_state(
+            anchor_ts=anchor_ts, approval_record=str(args.approval_record)
+        )
+        evidence_dir = daily_evidence_dir(state_path)
+        write_envelope(
+            evidence_dir,
+            day=day,
+            now=utcnow(),
+            head_sha=_head_sha(),
+            payload=payload,
+            source_file=source,
+            check_exit_code=exit_code,
+        )
+        derived = classify_chain(
+            state, now=utcnow(), evidence={day: payload}
+        )
+        write_state(state_path, state, derived, now=utcnow())
+        print(
+            json.dumps(
+                {
+                    "action": "DAY0_ESTABLISHED",
+                    "state_path": str(state_path),
+                    "day0_utc": state["day0_utc"],
+                    "anchor_ts": anchor_ts,
+                    "completion_target_utc": state["completion_target_utc"],
+                    "qualified": qualifying_payload(payload),
+                    "status": derived["status"],
+                    "qualifying_days": derived["qualifying_days"],
+                    "missing_days": derived["missing_days"],
+                    "note": "Day-0 established; NOT P5 PASS; NOT production ready",
+                },
+                sort_keys=True,
+            )
+        )
+        return 0
+
     if not state_path.is_file():
         print(json.dumps({"error": f"p5 state missing: {state_path}"}, sort_keys=True))
         return 3

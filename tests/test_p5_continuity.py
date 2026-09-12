@@ -395,3 +395,103 @@ def test_verifier_refuses_to_overwrite_a_published_report(tmp_path, capsys) -> N
     rc = ver.main(["--state", str(state_path)])
     assert rc == 3
     assert "REFUSED" in capsys.readouterr().out
+
+
+# --- chain bootstrap (init) -------------------------------------------------
+
+
+def _approval_record(tmp_path: Path) -> Path:
+    path = tmp_path / "approval_record.md"
+    path.write_text("# approval\n", encoding="utf-8")
+    return path
+
+
+def test_init_refuses_without_an_approval_record(tmp_path, monkeypatch, capsys) -> None:
+    mod = _sup()
+    state_path = tmp_path / "chain" / "p5_continuity_state.json"
+
+    def _must_not_run(*args, **kwargs):  # pragma: no cover - guard
+        raise AssertionError("init must not run the daily check without approval")
+
+    monkeypatch.setattr(mod, "run_daily_check", _must_not_run)
+    rc = mod.main(["init", "--state", str(state_path)])
+    assert rc == 5
+    assert not state_path.exists()
+    assert "approval" in capsys.readouterr().out
+
+
+def test_init_refuses_when_a_state_already_exists(tmp_path, monkeypatch, capsys) -> None:
+    mod = _sup()
+    state_path = _write_state(tmp_path, _state())
+
+    def _must_not_run(*args, **kwargs):  # pragma: no cover - guard
+        raise AssertionError("init must not clobber an existing chain")
+
+    monkeypatch.setattr(mod, "run_daily_check", _must_not_run)
+    rc = mod.main(
+        [
+            "init",
+            "--state",
+            str(state_path),
+            "--approval-record",
+            str(_approval_record(tmp_path)),
+        ]
+    )
+    assert rc == 4
+    assert "exists" in capsys.readouterr().out
+
+
+def test_init_fails_closed_without_evidence(tmp_path, monkeypatch, capsys) -> None:
+    mod = _sup()
+    state_path = tmp_path / "chain" / "p5_continuity_state.json"
+    monkeypatch.setattr(mod, "run_daily_check", lambda *a, **k: (1, None))
+    rc = mod.main(
+        [
+            "init",
+            "--state",
+            str(state_path),
+            "--approval-record",
+            str(_approval_record(tmp_path)),
+        ]
+    )
+    assert rc == 1
+    assert not state_path.exists()
+    assert "no evidence" in capsys.readouterr().out
+
+
+def test_init_anchors_chain_on_real_evidence(tmp_path, monkeypatch) -> None:
+    mod = _sup()
+    monkeypatch.setattr(mod, "_head_sha", lambda: "c" * 40)
+    state_path = tmp_path / "chain" / "p5_continuity_state.json"
+    approval = _approval_record(tmp_path)
+    payload = _qualifying_payload(ts="2026-09-12T04:05:06+00:00")
+    source = _stub_daily_check(monkeypatch, mod, tmp_path, payload=payload)
+    rc = mod.main(
+        [
+            "init",
+            "--state",
+            str(state_path),
+            "--approval-record",
+            str(approval),
+            "--data-dir",
+            str(tmp_path / "pilot_data"),
+        ]
+    )
+    assert rc == 0
+    state = json.loads(state_path.read_text(encoding="utf-8"))
+    assert state["day0_anchor_ts_utc"] == "2026-09-12T04:05:06+00:00"
+    assert state["day0_utc"] == "2026-09-12"
+    assert state["completion_target_utc"] == "2026-09-19T04:05:06+00:00"
+    assert state["chain_days_utc"][0] == "2026-09-12"
+    assert len(state["chain_days_utc"]) == 7
+    assert state["status"] == "P5_IN_PROGRESS"
+    assert state["qualifying_days"] == ["2026-09-12"]
+    assert state["approval"]["record"] == str(approval)
+    envelope = json.loads(
+        (state_path.parent / "daily" / "2026-09-12.json").read_text(encoding="utf-8")
+    )
+    assert envelope["head_sha"] == "c" * 40
+    assert envelope["date_utc"] == "2026-09-12"
+    assert envelope["evidence_fingerprint"] == mod.evidence_fingerprint(
+        json.loads(source.read_text(encoding="utf-8"))
+    )
