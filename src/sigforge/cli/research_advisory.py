@@ -53,72 +53,17 @@ def _default_exit_plan() -> ExitPlan:
 
 
 def _paper_app():
-    """Paper ExecutionPipeline (mirrors tests/test_research_advisory_paper_e2e.py)."""
-    from sigforge.contracts.trading_context import (
-        CapitalLimit,
-        ExecutionBackend,
-        TradingContext,
-        TradingMode,
-    )
-    from sigforge.core.config.settings import load_sigforge_settings
-    from sigforge.layer5_execution.exchange.fake import FakeExchange
-    from sigforge.layer5_execution.pipeline import ExecutionPipeline
-    from sigforge.layer5_execution.risk.limits import RiskLimits
-    from sigforge.persistence.repository import Repository
+    """Paper ExecutionPipeline built by the application layer.
 
-    data_dir = Path(os.environ.get("SIGFORGE_DATA_DIR", "data"))
-    settings = load_sigforge_settings("config/pilot")
-    exchange = FakeExchange(
-        balance=Decimal("200"),
-        prices={"BTCUSDT": Decimal("100000")},
-        adapter_idempotency_v0=True,
+    The control plane must not import the execution plane (architecture
+    boundary ``cli -> layer5_execution``); the harness construction lives in
+    ``sigforge.application.advisory_paper``.
+    """
+    from sigforge.application.advisory_paper import (
+        build_advisory_paper_pipeline,
     )
-    repo = Repository(data_dir / "sigforge.db")
-    limits = RiskLimits(
-        max_position_pct=Decimal("0.10"),
-        max_risk_per_trade_pct=Decimal("0.02"),
-        max_daily_loss_pct=Decimal("0.03"),
-        max_open_positions=1,
-        approval_timeout_sec=600,
-        price_drift_pct=Decimal("0.005"),
-        max_leverage=1,
-        liquidation_buffer_pct=Decimal("0.2"),
-    )
-    pipeline = ExecutionPipeline(
-        exchange,
-        repo,
-        limits,
-        audit_dir=data_dir / "audit",
-        live_capital_min=Decimal("100"),
-        live_capital_max=Decimal("200"),
-        live_trading=False,
-        execution_backend="native",
-        mode="paper",
-        data_dir=data_dir,
-        oms_lifecycle_v0=True,
-        fill_immutable_v0=True,
-        risk_guard_v0=True,
-        kill_switch_v0=True,
-        execution_quote_v0=True,
-        approval_expired_v0=True,
-        auto_confirm_modes=[],
-        submission_ledger_v0=True,
-        recovery_v0=True,
-        capital_thin_limits_v0=bool(settings.execution.capital_thin_limits_v0),
-        capital_thin_limits=getattr(settings, "capital_thin_limits", None),
-        trading_context=TradingContext(
-            mode=TradingMode.PAPER,
-            venue="fake",
-            execution_backend=ExecutionBackend.NATIVE,
-            risk_profile="advisory",
-            approval_policy="hitl",
-            capital_limit=CapitalLimit(
-                min_usdt=Decimal("100"), max_usdt=Decimal("200")
-            ),
-            allow_real_order=False,
-        ),
-    )
-    return pipeline, exchange
+
+    return build_advisory_paper_pipeline()
 
 
 def _approve(store: AdvisoryProposalStore, proposal_id: str, approver: str) -> int:
