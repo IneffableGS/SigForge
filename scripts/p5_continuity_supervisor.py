@@ -418,6 +418,19 @@ def main(argv: list[str] | None = None) -> int:
             )
             return 1
         payload = json.loads(source.read_text(encoding="utf-8"))
+        if not qualifying_payload(payload):
+            # A Day-0 check that did not pass must never anchor a chain:
+            # refusing is stronger than anchoring a doomed FAIL_CLOSED chain.
+            print(
+                json.dumps(
+                    {
+                        "action": "INIT_FAILED",
+                        "reason": "Day-0 evidence did not qualify (fail-closed)",
+                        "check_exit_code": exit_code,
+                    }
+                )
+            )
+            return 1
         anchor_ts = payload.get("ts")
         if not anchor_ts:
             print(json.dumps({"action": "INIT_FAILED", "reason": "evidence has no ts"}))

@@ -495,3 +495,31 @@ def test_init_anchors_chain_on_real_evidence(tmp_path, monkeypatch) -> None:
     assert envelope["evidence_fingerprint"] == mod.evidence_fingerprint(
         json.loads(source.read_text(encoding="utf-8"))
     )
+
+
+def test_init_refuses_to_anchor_on_non_qualifying_evidence(
+    tmp_path, monkeypatch, capsys
+) -> None:
+    """A Day-0 check that did not pass must not become a chain anchor."""
+    mod = _sup()
+    state_path = tmp_path / "chain" / "p5_continuity_state.json"
+    approval = _approval_record(tmp_path)
+    payload = _qualifying_payload(ts="2026-09-12T04:05:06+00:00")
+    payload["passed"] = False
+    payload["flat_verified"] = False
+    _stub_daily_check(monkeypatch, mod, tmp_path, payload=payload, exit_code=1)
+    rc = mod.main(
+        [
+            "init",
+            "--state",
+            str(state_path),
+            "--approval-record",
+            str(approval),
+            "--data-dir",
+            str(tmp_path / "pilot_data"),
+        ]
+    )
+    assert rc == 1
+    assert not state_path.exists()
+    assert not (state_path.parent / "daily" / "2026-09-12.json").exists()
+    assert "did not qualify" in capsys.readouterr().out
