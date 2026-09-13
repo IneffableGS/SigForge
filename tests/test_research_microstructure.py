@@ -582,6 +582,96 @@ def test_ensure_supervisor_task_reuses_an_existing_task(monkeypatch) -> None:
     assert any(call[:2] == ["schtasks", "/run"] for call in calls), calls
 
 
+# --- Phase13 incident 2026-09-12: recovery + gap-accounting regressions -----
+
+
+def test_start_decision_adopts_a_running_window() -> None:
+    """A per-window task registered without --resume must still recover.
+
+    Incident 2026-09-12: the S4U task action was
+    ``--window-id X --hours 48`` (no --resume), so every watchdog recovery hit
+    the "window already exists" guard and exited 4; the collector never came
+    back. Starting by window id must adopt an existing RUNNING window.
+    """
+    from datetime import datetime, timedelta, timezone
+
+    s = _supervisor_mod()
+    now = datetime(2026, 9, 13, 3, 0, tzinfo=timezone.utc)
+    running = {
+        "window_id": "phase13-x",
+        "status": "RUNNING",
+        "start_utc": (now - timedelta(hours=5)).isoformat(),
+        "planned_end_utc": (now + timedelta(hours=43)).isoformat(),
+    }
+    assert s.start_decision(running, now=now)[0] == "adopt"
+    assert s.start_decision(None, now=now)[0] == "new"
+
+    expired = dict(running, planned_end_utc=(now - timedelta(minutes=1)).isoformat())
+    assert s.start_decision(expired, now=now)[0] == "refuse"
+    for status in ("FAILED", "INVALID_DISCARDED", "COMPLETE_CLEAN", "STOPPED_FOR_TEST"):
+        terminal = dict(running, status=status)
+        action, why = s.start_decision(terminal, now=now)
+        assert action == "refuse", (status, action, why)
+
+
+def test_record_interruption_does_not_double_count_repeated_gaps() -> None:
+    """Repeated watchdog attempts must not re-count from the same origin."""
+    from datetime import datetime, timedelta, timezone
+
+    s = _supervisor_mod()
+    t0 = datetime(2026, 9, 12, tzinfo=timezone.utc)
+    manifest = {
+        "window_id": "phase13-x",
+        "status": "RUNNING",
+        "continuous": True,
+        "start_utc": t0.isoformat(),
+        "interruptions": [],
+        "restart_events": [],
+    }
+    first = s.record_interruption(
+        manifest,
+        detected_at=t0 + timedelta(seconds=100),
+        last_known_alive=t0.isoformat(),
+        reason="stale",
+        gap_seconds=100.0,
+    )
+    assert first["gap_seconds_total"] == 100.0
+
+    second = s.record_interruption(
+        first,
+        detected_at=t0 + timedelta(seconds=200),
+        last_known_alive=t0.isoformat(),  # same frozen origin as before
+        reason="stale",
+        gap_seconds=200.0,  # the caller's cumulative value must not be trusted
+    )
+    assert second["interruptions"][-1]["gap_seconds"] == 100.0
+    assert second["gap_seconds_total"] == 200.0
+
+
+def test_record_interruption_total_is_capped_by_window_elapsed() -> None:
+    """A recalled gap can never exceed the time the window has existed."""
+    from datetime import datetime, timedelta, timezone
+
+    s = _supervisor_mod()
+    t0 = datetime(2026, 9, 12, tzinfo=timezone.utc)
+    manifest = {
+        "window_id": "phase13-x",
+        "status": "RUNNING",
+        "continuous": True,
+        "start_utc": t0.isoformat(),
+        "interruptions": [],
+        "restart_events": [],
+    }
+    updated = s.record_interruption(
+        manifest,
+        detected_at=t0 + timedelta(seconds=50),
+        last_known_alive=(t0 - timedelta(days=1)).isoformat(),
+        reason="stale",
+        gap_seconds=86400.0,
+    )
+    assert updated["gap_seconds_total"] == 50.0
+
+
 def test_supervisor_refuses_to_clobber_existing_window(tmp_path, monkeypatch) -> None:
     s = _supervisor_mod()
     manifest_dir = tmp_path / "phase13-dup"

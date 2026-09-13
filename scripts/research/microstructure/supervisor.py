@@ -121,25 +121,76 @@ def record_interruption(
     detected_at: datetime,
     last_known_alive: str | None,
     reason: str,
-    gap_seconds: float | None,
+    gap_seconds: float | None = None,
 ) -> dict:
+    """Record one outage without double counting it.
+
+    Incident 2026-09-12: the watchdog recomputed ``now - last_known_alive`` on
+    every attempt and every value was appended, so 78 attempts summed to
+    2,010,903s for an ~18h outage. The interval recorded here starts after the
+    *previous* interruption was detected (or at ``last_known_alive`` for the
+    first one), and the running total is capped by the time the window has
+    existed.
+    """
     updated = dict(manifest)
     entries = [dict(entry) for entry in (updated.get("interruptions") or [])]
+    start_ts = procutil.parse_ts(last_known_alive)
+    if entries:
+        previous = procutil.parse_ts(entries[-1].get("detected_at"))
+        if previous is not None and (start_ts is None or previous > start_ts):
+            start_ts = previous
+    interval: float | None
+    if start_ts is not None:
+        interval = max(0.0, (detected_at - start_ts).total_seconds())
+    elif gap_seconds is not None:
+        interval = max(0.0, float(gap_seconds))
+    else:
+        interval = None
     entries.append(
         {
             "detected_at": detected_at.isoformat(),
             "last_known_alive": last_known_alive,
-            "gap_seconds": None if gap_seconds is None else round(gap_seconds, 1),
+            "gap_seconds": None if interval is None else round(interval, 1),
             "reason": reason,
         }
     )
     intact, known, unknown = continuity(entries, updated.get("restart_events"))
+    window_start = procutil.parse_ts(updated.get("start_utc"))
+    if window_start is not None:
+        elapsed = max(0.0, (detected_at - window_start).total_seconds())
+        if known > elapsed:
+            known = round(elapsed, 1)
     updated["interruptions"] = entries
     updated["continuous"] = intact
     updated["gap_seconds_total"] = known
     updated["unknown_gap_events"] = unknown
     updated["updated_utc"] = detected_at.isoformat()
     return updated
+
+
+def start_decision(existing: dict | None, *, now: datetime) -> tuple[str, str]:
+    """Decide how to start a window addressed by id: new | adopt | refuse.
+
+    ``adopt`` exists because a per-window Task Scheduler definition can be
+    registered without ``--resume`` (incident 2026-09-12: the S4U task action
+    was ``--window-id X --hours 48``), while re-registering an S4U task needs
+    elevation. Starting by window id must be able to continue an existing
+    RUNNING window instead of refusing (exit 4) forever — while still refusing
+    to resurrect a terminal or expired one.
+    """
+    if existing is None:
+        return "new", "no existing window record"
+    end = procutil.parse_ts(existing.get("planned_end_utc"))
+    if existing.get("status") == RUNNING and end is not None and end > now:
+        return (
+            "adopt",
+            "existing RUNNING window adopted (recovery without re-registration)",
+        )
+    return (
+        "refuse",
+        "existing window is terminal or expired "
+        f"(status={existing.get('status')}, planned_end={existing.get('planned_end_utc')})",
+    )
 
 
 def evaluate_child(
@@ -281,18 +332,32 @@ def main(argv: list[str] | None = None) -> int:
     else:
         start = now
         window_id = args.window_id or f"phase13-{start.strftime('%Y%m%dT%H%M%SZ')}"
-        if manifest_path(window_id).exists():
-            # Never clobber an existing window record (e.g. a task restart of
-            # a completed/failed window must not resurrect it).
-            print(
-                f"refused: window {window_id} already exists "
-                "(use --resume)"
-            )
-            return 4
-        end = window_end(start, args.hours)
-        manifest = _new_manifest(
-            window_id=window_id, start=start, end=end, hours=args.hours
+        existing_path = manifest_path(window_id)
+        existing = (
+            procutil.read_json(existing_path) if existing_path.exists() else None
         )
+        if existing_path.exists() and existing is None:
+            # Fail closed: an unreadable record must never be overwritten.
+            print(f"refused: window {window_id} manifest is unreadable")
+            return 4
+        action, why = start_decision(existing, now=now)
+        if action == "refuse":
+            # A terminal / expired window must never be resurrected.
+            print(f"refused: window {window_id} already exists ({why})")
+            return 4
+        if action == "adopt":
+            assert existing is not None
+            manifest = dict(existing)
+            start = procutil.parse_ts(manifest.get("start_utc")) or now
+            end = procutil.parse_ts(manifest.get("planned_end_utc"))
+            assert end is not None
+            manifest["resumes"] = int(manifest.get("resumes") or 0) + 1
+            print(f"adopted existing RUNNING window {window_id}: {why}")
+        else:
+            end = window_end(start, args.hours)
+            manifest = _new_manifest(
+                window_id=window_id, start=start, end=end, hours=args.hours
+            )
 
     path = manifest_path(window_id)
     lock_path = WINDOW_ROOT / window_id / "supervisor.lock"
