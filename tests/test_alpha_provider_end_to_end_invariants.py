@@ -2,12 +2,21 @@ from __future__ import annotations
 
 from types import SimpleNamespace
 
+import pytest
+
 from sigforge.application.decision_pipeline import run_alpha_gate
 from sigforge.layer7_evolution.alpha.authority import (
     AlphaAuthorityState,
     evaluate_alpha_authority,
 )
 from sigforge.layer7_evolution.alpha.evidence_validation import validate_alpha_evidence
+from tests.alpha_test_clock import freeze_alpha_clock, iso_before
+
+
+@pytest.fixture(autouse=True)
+def _freeze_alpha_freshness_clock(monkeypatch) -> None:
+    """Stamp freshness fixtures relative to the fixed TEST_NOW clock."""
+    freeze_alpha_clock(monkeypatch)
 
 
 def _authority_green(edge_bps: float | None) -> dict:
@@ -34,7 +43,7 @@ def _record(return_pct: float) -> dict:
         "sample_n": 60,
         "window_returns": [return_pct] * 60,
         "window_returns_source": "signal_bucket_mean_v0.1",
-        "timestamp": "2026-08-10T00:00:00+00:00",
+        "timestamp": iso_before(days=5),
         "horizon": "6",
         "_evidence_trace_id": "trace-1",
     }

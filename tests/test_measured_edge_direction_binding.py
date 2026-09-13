@@ -1,6 +1,15 @@
 from __future__ import annotations
 
+import pytest
+
 from sigforge.layer7_evolution.alpha.measured_edge import resolve_measured_edge
+from tests.alpha_test_clock import freeze_alpha_clock, iso_before
+
+
+@pytest.fixture(autouse=True)
+def _freeze_alpha_freshness_clock(monkeypatch) -> None:
+    """Stamp freshness fixtures relative to the fixed TEST_NOW clock."""
+    freeze_alpha_clock(monkeypatch)
 
 
 def _record(**over):
@@ -10,7 +19,7 @@ def _record(**over):
         "sample_n": 20,
         "window_returns": [0.00125] * 20,
         "window_returns_source": "signal_bucket_mean_v0.1",
-        "timestamp": "2026-08-10T00:00:00+00:00",
+        "timestamp": iso_before(days=5),
         "direction": "long",
         "horizon": 6,
     }

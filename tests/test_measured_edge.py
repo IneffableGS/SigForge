@@ -16,9 +16,16 @@ from sigforge.layer7_evolution.alpha.memory import (
     record_validation_evidence,
 )
 from sigforge.layer7_evolution.ledger import EvaluationLedger
+from tests.alpha_test_clock import freeze_alpha_clock, iso_before
 
 
 HYP = "ob_alpha_v1"
+
+
+@pytest.fixture(autouse=True)
+def _freeze_alpha_freshness_clock(monkeypatch) -> None:
+    """Stamp freshness fixtures relative to the fixed TEST_NOW clock."""
+    freeze_alpha_clock(monkeypatch)
 
 
 def _record(
@@ -27,7 +34,7 @@ def _record(
     measurement_source: str = "measured",
     window_returns: tuple[float, ...] | None = (0.0025,) * 20,
     sample_n: int = 20,
-    timestamp: str = "2026-08-10T00:00:00+00:00",
+    timestamp: str = iso_before(days=5),
     window_returns_source: str = "signal_bucket_mean_v0.1",
 ) -> dict:
     return {
@@ -105,7 +112,7 @@ def test_insufficient_samples_fails_closed() -> None:
 
 
 def test_stale_evidence_fails_closed() -> None:
-    stale = "2026-01-01T00:00:00+00:00"
+    stale = iso_before(days=90)
     assert (
         resolve_measured_edge(
             _record(timestamp=stale),
@@ -144,14 +151,14 @@ def test_load_latest_picks_measured_for_hypothesis(tmp_path: Path) -> None:
         trace_id="old",
         symbol="BTC/USDT",
         kind="alpha_validation",
-        payload=_record(timestamp="2026-08-01T00:00:00+00:00"),
+        payload=_record(timestamp=iso_before(days=30)),
     )
     ledger.append(
         trace_id="latest",
         symbol="BTC/USDT",
         kind="alpha_validation",
         payload=_record(
-            timestamp="2026-08-10T00:00:00+00:00",
+            timestamp=iso_before(days=5),
             window_returns=(0.0025,) * 20,
         ),
     )
@@ -161,7 +168,7 @@ def test_load_latest_picks_measured_for_hypothesis(tmp_path: Path) -> None:
         kind="alpha_validation",
         payload=_record(
             measurement_source="injected",
-            timestamp="2026-08-11T00:00:00+00:00",
+            timestamp=iso_before(days=4),
         ),
     )
     ledger.append(
@@ -170,7 +177,7 @@ def test_load_latest_picks_measured_for_hypothesis(tmp_path: Path) -> None:
         kind="alpha_validation",
         payload=_record(
             hypothesis_id="other_hyp",
-            timestamp="2026-08-11T00:00:00+00:00",
+            timestamp=iso_before(days=4),
         ),
     )
     loaded = load_latest_measured_validation(ledger, HYP)

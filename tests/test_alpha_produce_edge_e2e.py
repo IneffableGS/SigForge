@@ -6,6 +6,8 @@ import argparse
 import json
 from pathlib import Path
 
+import pytest
+
 from sigforge.application.alpha_preflight import run_alpha_preflight
 from sigforge.cli.admin import cmd_alpha_produce
 from sigforge.layer2_factor.store import FactorPanelStore
@@ -17,11 +19,18 @@ from sigforge.layer7_evolution.alpha.runtime_factory import (
 )
 from sigforge.layer7_evolution.ledger import EvaluationLedger
 from sigforge.persistence.decision_ledger import DecisionLedger
+from tests.alpha_test_clock import freeze_alpha_clock, iso_before
 
 
 ROOT = Path(__file__).resolve().parents[1]
 CONFIG_DIR = ROOT / "config" / "small_live"
 HYP = "ob_alpha_v1"
+
+
+@pytest.fixture(autouse=True)
+def _freeze_alpha_freshness_clock(monkeypatch) -> None:
+    """Stamp freshness fixtures relative to the fixed TEST_NOW clock."""
+    freeze_alpha_clock(monkeypatch)
 
 
 def _seed_panel(store) -> None:
@@ -101,7 +110,7 @@ def _seed_measured_validation(
     sample_n: int = 60,
     hypothesis_id: str = HYP,
     measurement_source: str = "measured",
-    timestamp: str = "2026-08-10T00:00:00+00:00",
+    timestamp: str = iso_before(days=5),
 ) -> None:
     ledger = EvaluationLedger(data_dir / "sigforge_evaluation.db")
     ledger.append(

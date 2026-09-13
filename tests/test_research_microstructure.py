@@ -554,6 +554,9 @@ def test_ensure_supervisor_task_reuses_an_existing_task(monkeypatch) -> None:
 
     Re-registering it would require elevation for S4U and would also risk
     downgrading it; the mechanism must simply run what is already there.
+    Off-Windows the same call is a documented refusal ("Windows-only"), so the
+    test asserts the real per-platform contract instead of assuming scheduler
+    support everywhere.
     """
     w = _watchdog_mod()
     calls: list[list[str]] = []
@@ -576,6 +579,14 @@ def test_ensure_supervisor_task_reuses_an_existing_task(monkeypatch) -> None:
 
     monkeypatch.setattr(w.subprocess, "run", _fake_run)
     ok, detail = w.ensure_supervisor_task("phase13-x", resume=True)
+    if sys.platform != "win32":
+        # Scheduler-owned launch is a Windows-only capability. Off-Windows the
+        # contract is an explicit refusal (no schtasks invocation at all), not
+        # an exception and not a fabricated success.
+        assert ok is False
+        assert "Windows-only" in detail
+        assert calls == [], calls
+        return
     assert ok is True
     assert "reused" in detail or "started" in detail
     assert not any("/create" in call for call in calls), calls

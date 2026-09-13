@@ -17,6 +17,7 @@ from sigforge.layer7_evolution.alpha.learning_loop import (
     assess_learning_loop,
     build_learning_assessment,
 )
+from tests.alpha_test_clock import TEST_NOW_ISO, iso_before
 
 
 def _attribution() -> dict:
@@ -36,7 +37,7 @@ def _validation() -> dict:
         "stability": 0.8,
         "walk_forward_passed": True,
         "decay": 0.1,
-        "timestamp": "2026-08-10T00:00:00Z",
+        "timestamp": iso_before(days=5),
     }
 
 
@@ -47,7 +48,8 @@ def test_build_assessment_full_inputs() -> None:
         coverage_ratio=1.0,
         validation=_validation(),
         decay=0.1,
-        as_of="2026-08-10T00:00:00Z",
+        as_of=iso_before(days=5),
+        now=TEST_NOW_ISO,
     )
     assert assessment.no_data is False
     assert assessment.trades == 10
@@ -95,9 +97,9 @@ def test_revalidation_due_when_stale() -> None:
     assessment = build_learning_assessment(
         alpha_ref="ob_1",
         validation=_validation(),
-        as_of="2026-06-01T00:00:00Z",
+        as_of=iso_before(days=70),
         revalidation_window_days=30,
-        now="2026-08-10T00:00:00Z",
+        now=TEST_NOW_ISO,
     )
     assert assessment.revalidation_due is True
 
@@ -167,7 +169,7 @@ def _seed_profile(data_dir: Path) -> str:
             "stability": 0.8,
             "walk_forward_passed": True,
             "decay": 0.1,
-            "timestamp": "2026-08-10T00:00:00Z",
+            "timestamp": iso_before(days=5),
         },
     )
     return alpha_ref
@@ -192,6 +194,7 @@ def test_assess_learning_loop_production_path(tmp_path: Path) -> None:
         eval_ledger=eval_ledger,
         dec_ledger=dec_ledger,
         registry=registry,
+        now=TEST_NOW_ISO,
     )
     assert report.no_data is False
     assert report.total_trades == 1
