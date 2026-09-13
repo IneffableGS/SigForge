@@ -18,6 +18,17 @@ from typing import Iterator
 
 PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
 STILL_ACTIVE = 259
+# Windows sharing violations: another process holds the file open (a reader
+# racing an atomic replace). Transient by nature.
+TRANSIENT_WINERRORS = (5, 32)  # ERROR_ACCESS_DENIED, ERROR_SHARING_VIOLATION
+TRANSIENT_RETRY_ATTEMPTS = 6
+TRANSIENT_RETRY_BASE_DELAY_SEC = 0.05
+
+
+def _is_transient_share_error(exc: BaseException) -> bool:
+    if isinstance(exc, PermissionError):
+        return True
+    return getattr(exc, "winerror", None) in TRANSIENT_WINERRORS
 
 
 def utcnow() -> datetime:
@@ -43,20 +54,58 @@ def age_seconds(value: str | None, now: datetime) -> float | None:
 
 
 def read_json(path: Path) -> dict | None:
-    try:
-        payload = json.loads(Path(path).read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError):
-        return None
-    return payload if isinstance(payload, dict) else None
+    """Read a status file; a transient sharing violation is retried.
+
+    Returning None for a *transient* failure would look like "file missing" to
+    the watchdog and could trigger a spurious recovery.
+    """
+    for attempt in range(TRANSIENT_RETRY_ATTEMPTS):
+        try:
+            payload = json.loads(Path(path).read_text(encoding="utf-8"))
+        except FileNotFoundError:
+            return None
+        except json.JSONDecodeError:
+            return None
+        except OSError as exc:
+            if not _is_transient_share_error(exc):
+                return None
+            if attempt < TRANSIENT_RETRY_ATTEMPTS - 1:
+                time.sleep(TRANSIENT_RETRY_BASE_DELAY_SEC * (attempt + 1))
+                continue
+            return None
+        return payload if isinstance(payload, dict) else None
+    return None
 
 
 def write_json(path: Path, payload: dict) -> None:
-    """Atomic-ish write so a reader never sees a half-written status file."""
+    """Atomic-ish write so a reader never sees a half-written status file.
+
+    Windows can reject ``os.replace`` with ERROR_ACCESS_DENIED (WinError 5)
+    while a reader holds the destination open. Incident 2026-09-13: that
+    transient failure killed a live 48h window, so it is retried with backoff
+    and, as a last resort, written directly — a status file must never be able
+    to fail the collection window.
+    """
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
+    text = json.dumps(payload, indent=2)
     tmp = path.with_name(path.name + ".tmp")
-    tmp.write_text(json.dumps(payload, indent=2), encoding="utf-8")
-    os.replace(tmp, path)
+    tmp.write_text(text, encoding="utf-8")
+    for attempt in range(TRANSIENT_RETRY_ATTEMPTS):
+        try:
+            os.replace(tmp, path)
+            return
+        except OSError as exc:
+            if not _is_transient_share_error(exc):
+                raise
+            if attempt == TRANSIENT_RETRY_ATTEMPTS - 1:
+                break
+            time.sleep(TRANSIENT_RETRY_BASE_DELAY_SEC * (attempt + 1))
+    path.write_text(text, encoding="utf-8")
+    try:
+        tmp.unlink(missing_ok=True)
+    except OSError:
+        pass
 
 
 def append_jsonl(path: Path, payload: dict) -> None:

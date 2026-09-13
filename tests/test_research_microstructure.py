@@ -672,6 +672,96 @@ def test_record_interruption_total_is_capped_by_window_elapsed() -> None:
     assert updated["gap_seconds_total"] == 50.0
 
 
+# --- Phase13 incident 2026-09-13: status-file sharing violation -------------
+
+
+def _winerror5() -> PermissionError:
+    exc = PermissionError(13, "Access is denied")
+    exc.winerror = 5
+    return exc
+
+
+def test_write_json_retries_transient_sharing_violation(tmp_path, monkeypatch) -> None:
+    """A concurrent reader must not make a status write raise (WinError 5)."""
+    s = _supervisor_mod()
+    procutil = s.procutil
+    real_replace = procutil.os.replace
+    calls = {"n": 0}
+
+    def flaky_replace(src, dst):
+        calls["n"] += 1
+        if calls["n"] <= 2:
+            raise _winerror5()
+        return real_replace(src, dst)
+
+    monkeypatch.setattr(procutil.os, "replace", flaky_replace)
+    monkeypatch.setattr(procutil.time, "sleep", lambda *_: None)
+    target = tmp_path / "status.json"
+    procutil.write_json(target, {"a": 1})
+    assert calls["n"] == 3
+    assert json.loads(target.read_text(encoding="utf-8")) == {"a": 1}
+    assert not (tmp_path / "status.json.tmp").exists()
+
+
+def test_write_json_falls_back_when_replace_keeps_failing(tmp_path, monkeypatch) -> None:
+    """Persistent replace failure still updates the status file (no raise)."""
+    s = _supervisor_mod()
+    procutil = s.procutil
+
+    def always_fail(src, dst):
+        raise _winerror5()
+
+    monkeypatch.setattr(procutil.os, "replace", always_fail)
+    monkeypatch.setattr(procutil.time, "sleep", lambda *_: None)
+    target = tmp_path / "status.json"
+    target.write_text('{"old": true}', encoding="utf-8")
+    procutil.write_json(target, {"b": 2})
+    assert json.loads(target.read_text(encoding="utf-8")) == {"b": 2}
+
+
+def test_read_json_retries_transient_sharing_violation(tmp_path, monkeypatch) -> None:
+    """A racing reader must not mistake a transient failure for 'file missing'."""
+    s = _supervisor_mod()
+    procutil = s.procutil
+    from pathlib import Path as _Path
+
+    target = tmp_path / "status.json"
+    target.write_text('{"ok": true}', encoding="utf-8")
+    real_read = _Path.read_text
+    calls = {"n": 0}
+
+    def flaky_read(self, *args, **kwargs):
+        if self == target:
+            calls["n"] += 1
+            if calls["n"] <= 2:
+                raise _winerror5()
+        return real_read(self, *args, **kwargs)
+
+    monkeypatch.setattr(_Path, "read_text", flaky_read)
+    monkeypatch.setattr(procutil.time, "sleep", lambda *_: None)
+    assert procutil.read_json(target) == {"ok": True}
+    assert calls["n"] == 3
+
+
+def test_status_write_tolerance_is_bounded_and_fails_closed() -> None:
+    """Transient status-write failures are tolerated; persistent ones are not."""
+    s = _supervisor_mod()
+    failures = 0
+
+    def flaky() -> None:
+        raise _winerror5()
+
+    limit = s.STATUS_WRITE_MAX_CONSECUTIVE_FAILURES
+    for _ in range(limit - 1):
+        failures = s.status_write_with_tolerance(flaky, failures=failures)
+        assert failures >= 1
+    with pytest.raises(OSError):
+        s.status_write_with_tolerance(flaky, failures=limit - 1)
+
+    # A success resets the counter.
+    assert s.status_write_with_tolerance(lambda: None, failures=5) == 0
+
+
 def test_supervisor_refuses_to_clobber_existing_window(tmp_path, monkeypatch) -> None:
     s = _supervisor_mod()
     manifest_dir = tmp_path / "phase13-dup"

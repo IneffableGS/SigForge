@@ -43,6 +43,10 @@ RECONNECT_TOLERANCE_SEC = 300
 MAX_CHILD_RESTARTS = 10
 RESTART_BACKOFF_SEC = (2, 5, 10, 20, 30, 60)
 HARD_GAP_LIMIT_SEC = 3 * 3600
+# Status/heartbeat writes are operational state, not evidence: a transient
+# failure (Windows sharing violation while a reader holds the file open) must
+# not kill the window. Only a persistent inability to report status fails it.
+STATUS_WRITE_MAX_CONSECUTIVE_FAILURES = 20  # ~5 minutes at the 15s cadence
 
 RUNNING = "RUNNING"
 FAILED = "FAILED"
@@ -191,6 +195,27 @@ def start_decision(existing: dict | None, *, now: datetime) -> tuple[str, str]:
         "existing window is terminal or expired "
         f"(status={existing.get('status')}, planned_end={existing.get('planned_end_utc')})",
     )
+
+
+def status_write_with_tolerance(
+    write,
+    *,
+    failures: int,
+    max_failures: int = STATUS_WRITE_MAX_CONSECUTIVE_FAILURES,
+) -> int:
+    """Run one status write, tolerating transient failures.
+
+    Returns the new consecutive-failure count (0 after a success). Raises when
+    the failure is persistent so the caller can still fail closed.
+    """
+    try:
+        write()
+    except OSError:
+        failures += 1
+        if failures >= max_failures:
+            raise
+        return failures
+    return 0
 
 
 def evaluate_child(
@@ -427,6 +452,7 @@ def main(argv: list[str] | None = None) -> int:
         started_monotonic = time.monotonic()
         restart_events = [dict(e) for e in (manifest.get("restart_events") or [])]
         interruptions = [dict(e) for e in (manifest.get("interruptions") or [])]
+        status_write_failures = 0
 
         def restart_child(reason: str, gap_seconds: float | None) -> bool:
             nonlocal child, child_started_at, grace_until, disconnected_since
@@ -522,29 +548,34 @@ def main(argv: list[str] | None = None) -> int:
                         "updated_utc": tick.isoformat(),
                     }
                 )
-                procutil.write_json(path, manifest)
-                procutil.write_json(
-                    SUPERVISOR_HEARTBEAT,
-                    {
-                        "window_id": window_id,
-                        "status": RUNNING,
-                        "terminal": False,
-                        "child_ok": ok,
-                        "child_reason": reason,
-                        "supervisor_pid": os.getpid(),
-                        "child_pid": child.pid,
-                        "awake_request_held": awake,
-                        "start_utc": start.isoformat(),
-                        "planned_end_utc": end.isoformat(),
-                        "resumes": manifest.get("resumes", 0),
-                        "child_restarts": len(restart_events),
-                        "continuous": intact,
-                        "gap_seconds_total": known_gap,
-                        "restart_events": restart_events,
-                        "interruptions": interruptions,
-                        "last_child_heartbeat": heartbeat,
-                        "checked_at": tick.isoformat(),
-                    },
+                heartbeat_payload = {
+                    "window_id": window_id,
+                    "status": RUNNING,
+                    "terminal": False,
+                    "child_ok": ok,
+                    "child_reason": reason,
+                    "supervisor_pid": os.getpid(),
+                    "child_pid": child.pid,
+                    "awake_request_held": awake,
+                    "start_utc": start.isoformat(),
+                    "planned_end_utc": end.isoformat(),
+                    "resumes": manifest.get("resumes", 0),
+                    "child_restarts": len(restart_events),
+                    "continuous": intact,
+                    "gap_seconds_total": known_gap,
+                    "restart_events": restart_events,
+                    "interruptions": interruptions,
+                    "last_child_heartbeat": heartbeat,
+                    "checked_at": tick.isoformat(),
+                }
+
+                def _write_status() -> None:
+                    """Manifest + heartbeat are operational state, not evidence."""
+                    procutil.write_json(path, manifest)
+                    procutil.write_json(SUPERVISOR_HEARTBEAT, heartbeat_payload)
+
+                status_write_failures = status_write_with_tolerance(
+                    _write_status, failures=status_write_failures
                 )
 
                 if args.seconds is not None and (
