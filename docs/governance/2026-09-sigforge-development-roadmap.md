@@ -120,6 +120,19 @@ contract are declared and frozen at LOCK (`identity_state = FROZEN`). Unit
 contracts that form the hypothesis after Discovery therefore remain compatible
 with the Admission Contract without inventing an identity.
 
+Optional pre-start step — Pre-Discovery Amendment (PDA, contract v1 section 6.1):
+
+~~~text
+Admission -> [PDA, optional, max once] -> Discovery Start Human Gate
+          -> Discovery -> Hypothesis Formation -> Classification -> LOCK -> Validation
+
+PDA only before Discovery START
+PDA max once per research_unit_id
+PDA only changes the Discovery duration (discovery_window_days)
+Validation remains separately governed (60 clean UTC days for H-BBO-CD)
+the PDA is a governance/artifact mechanism, never a runtime subsystem
+~~~
+
 ---
 
 ## PHASE C — Research Qualification

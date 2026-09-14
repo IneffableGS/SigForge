@@ -1,0 +1,38 @@
+{
+  "amendment_sha256": "86ce1f639143054d177457cac9bb9aafe59e0c32e0e063db056581c3447edfc7",
+  "amendment_id": "PDA-001",
+  "amends": {
+    "admission_sha256": "922dc14fe5bf921e53331a974cd130e16c4a363907d64e2f6c066f6534396eae",
+    "artifact": "admission.json"
+  },
+  "approver": "human-gate-pda-001-h-bbo-cd",
+  "decided_at_utc": "2026-09-14T14:17:55Z",
+  "field": "discovery_window_days",
+  "human_decision": "APPROVED",
+  "impact_assessment": {
+    "certification": "unchanged: the certification plane requirement (>=50 evidence chain) is not touched by this amendment",
+    "claim_plane": "unchanged: >=200 qualifying daily IC points per qualifying OOS cycle x >=3 qualifying OOS cycles",
+    "identity": "unchanged: discovery_window_days is not a member of identity_sha256, so research_unit_id and identity semantics are unaffected",
+    "statistical": "no statistical requirement is lowered: the unit-local n>=50 upper bound applies to Validation (60 days at h6), and Discovery carries no n threshold",
+    "storage": "reduces the discovery footprint: 30d ~6.3 GB raw / 8.4 GB total vs 60d ~12.5 GB raw / 15.3 GB total (btc-only feasibility report section 4); current D: watermark 0.7835 with ~6.65 GB headroom to the THROTTLE threshold",
+    "validation": "unchanged: validation_window_days stays 60 (contract section 10); the pre-registered h6 n>=50 upper bound requires 60 days"
+  },
+  "new_value": 30,
+  "old_value": 60,
+  "preconditions": {
+    "admission_approved": true,
+    "collector_running": false,
+    "discovery_started": false,
+    "hypothesis_absent": true,
+    "lock_absent": true
+  },
+  "reason": "Human-approved pre-Discovery amendment. The 60-day Discovery window carries engineering storage pressure (60d ~12.5 GB raw / 15.3 GB total against a 22 GB research budget, with a current D: system-disk watermark of 0.7835 and only ~6.65 GB of headroom to the 0.85 THROTTLE gate), while the unit contract treats the Discovery duration as a Human-selectable parameter decided before START (contract section 7; feasibility report section 12 item 4: 'or approve another D'). 30 days does not change Validation (60), the claim plane, certification, or any threshold, and it is not result-dependent: Discovery had not started and no Discovery data existed for this window.",
+  "research_unit_id": "H-BBO-CD-BTCUSDT-H6",
+  "schema_version": "ru-amendment-v1",
+  "spec_transition": {
+    "active_spec_path": "docs/research/H-BBO-CD-BTCUSDT-H6/preregistration.v2.md",
+    "active_spec_sha256": "17ee5f712495bf8e2aa62f0e9515b195fdb92780409a276f8c3790322da90cae",
+    "supersedes_spec_path": "docs/research/H-BBO-CD-BTCUSDT-H6/preregistration.md",
+    "supersedes_spec_sha256": "663fd730c4799c48ead5de5e37f602ea631b71d5694d2faeb6a7865519556854"
+  }
+}

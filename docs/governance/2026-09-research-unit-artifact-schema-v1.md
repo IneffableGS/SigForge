@@ -29,6 +29,10 @@ docs/research/<research_unit_id>/
     preregistration.md   human-readable research commitment
     admission.json       Human Admission decision snapshot
                          (identity_state = BOUNDARY_ONLY, classification_state = PENDING_IDENTITY)
+    preregistration.v2.md  revised spec — present only after an APPROVED amendment
+                           (preregistration.md is never edited)
+    amendments/            append-only Pre-Discovery Amendment records
+        <NNN>-<slug>.json
     lock.json            post-LOCK immutable identity / fingerprint snapshot
                          (identity_state = FROZEN, classification_state = FINAL)
 ~~~
@@ -231,6 +235,59 @@ Both hashes are stable against storage and re-serialization. Downstream
 artifacts (validation, claim, qualification, candidate, certification) cite
 lock_sha256 / identity_sha256; a Tier 1 boundary may never be cited in their
 place.
+~~~
+
+## 5A. amendments/<NNN>-<slug>.json — Pre-Discovery Amendment (PDA)
+
+Contract v1 section 6.1 defines the mechanism; this section defines the artifact.
+A PDA is the **only** permitted change between admission and Discovery START and
+may change **only** `discovery_window_days`.
+
+| Field | Class |
+|---|---|
+| `schema_version` | REQUIRED (`"ru-amendment-v1"`) |
+| `amendment_id` | REQUIRED / human (`PDA-001`, `PDA-002`, …; unit-scoped) |
+| `research_unit_id` | REQUIRED / must equal the admitted unit |
+| `amends` | REQUIRED / `{artifact: "admission.json", admission_sha256: <original>}` |
+| `field` | REQUIRED / `"discovery_window_days"` (the only permitted value) |
+| `old_value`, `new_value` | REQUIRED / integers (days) |
+| `reason` | REQUIRED / human |
+| `impact_assessment` | REQUIRED / `{storage, statistical, validation, claim_plane, certification, identity}` |
+| `spec_transition` | REQUIRED / `{supersedes_spec_path, supersedes_spec_sha256, active_spec_path, active_spec_sha256}` |
+| `preconditions` | REQUIRED / `{admission_approved, discovery_started, lock_absent, hypothesis_absent, collector_running}` |
+| `human_decision` | REQUIRED / human (`APPROVED` or `REJECTED`) |
+| `approver`, `decided_at_utc` | REQUIRED / human + derived |
+| `amendment_sha256` | REQUIRED / derived (canonical self-excluded hash, section 5.5 rules) |
+
+Minimum content:
+
+~~~text
+schema_version, amendment_id, research_unit_id
+amends {artifact, admission_sha256}
+field = "discovery_window_days", old_value, new_value, reason, impact_assessment
+spec_transition {supersedes_spec_path, supersedes_spec_sha256,
+                 active_spec_path, active_spec_sha256}
+preconditions {admission_approved, discovery_started, lock_absent,
+               hypothesis_absent, collector_running}
+human_decision, approver, decided_at_utc, amendment_sha256
+~~~
+
+Rules:
+
+~~~text
+1. append-only: an amendment record is immutable once written; a rejected
+   amendment is recorded too, but it does not change the active spec
+2. at most ONE APPROVED PDA per research_unit_id (contract v1 section 6.1);
+   a second Discovery-duration change requires a new research_unit_id
+3. the amendment JSON must not carry keys for validation_window_days,
+   data_universe, claim_boundary, failure_condition, budget, oos_contract_ref,
+   identity fields or any threshold
+4. hashing follows section 5.1 (S1-S5); amendment_sha256 excludes itself
+5. the revised spec is written as a NEW file (preregistration.v2.md);
+   preregistration.md and admission.json are never edited
+A runner or verifier resolves the active spec statically:
+   no APPROVED amendment -> admission spec (prereg_spec_path / spec_sha256)
+   APPROVED amendment    -> its active_spec_path / active_spec_sha256
 ~~~
 
 ## 6. Instantiation rules

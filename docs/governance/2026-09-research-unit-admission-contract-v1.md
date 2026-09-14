@@ -320,6 +320,93 @@ Permitted after LOCK: appending `hypothesis_registry_ids`, appending execution
 and result artifacts, and state transitions — none of which alter the fields
 above.
 
+### 6.1 Pre-Discovery Amendment (PDA) — minimal carve-out
+
+The **only** permitted change between admission and Discovery START. It exists
+because unit contracts treat the Discovery duration as a Human-selectable
+parameter decided *before* START (for H-BBO-CD:
+`docs/research/2026-09-05-btc-only-current-data-contract-draft.md` section 7 plus
+`docs/audits/2026-09-05-btc-only-current-data-feasibility/report.md` section 12
+item 4: "Discovery 长度 60d（或批准其他 D；D 决定后不可改）"), while the spec that
+carries that value is admission-immutable under section 6.
+
+~~~text
+only amendable field : discovery_window_days
+everything else      : unchanged by PDA (see the not-in-scope list below)
+~~~
+
+**Admission bindings stay immutable.** A PDA never rewrites them:
+
+~~~text
+research_unit_id, parent_unit_id, predecessor_ids[]
+data_universe, claim_boundary, failure_condition, budget, oos_contract_ref
+prereg_spec_path, spec_sha256          <- spec_sha256 stays the ADMISSION-time (v1) hash, forever
+created_at_utc, admitted_at_utc, baseline_git_head
+owner, approver, human_decision, decided_at_utc
+admission_sha256                       <- the admission record itself is never rewritten
+~~~
+
+**Preconditions (fail-closed; all must hold).**
+
+~~~text
+admission_approved            : true
+discovery_started             : false
+lock_absent                   : true
+hypothesis_absent             : true
+classification_state          : PENDING_IDENTITY
+collector_running             : false
+discovery_data_for_window     : none (structurally impossible to be result-dependent)
+pda_previously_used           : false
+human_gate                    : APPROVED
+~~~
+
+**One-time rule.** At most **one APPROVED PDA per `research_unit_id`**. Any
+subsequent change of the Discovery duration requires a **new
+`research_unit_id`** (section 6 change rule), not a second amendment.
+
+**D is not identity.** The Tier 2 identity hash is unchanged:
+
+~~~text
+identity_sha256 = sha256(canonical({hypothesis_family_id, factor_family_ids,
+                   strategy_logic_fingerprint, research_timeframe,
+                   strategy_timeframe}))
+discovery_window_days is NOT a member of that set
+=> a PDA does not change research_unit_id and does not change identity_sha256
+~~~
+
+**Active spec resolution (static, no runtime).**
+
+~~~text
+no APPROVED amendment under <unit>/amendments/
+    -> the admission spec (prereg_spec_path / spec_sha256) is the active spec
+an APPROVED amendment exists
+    -> that amendment's active_spec_path / active_spec_sha256 is authoritative
+Runners and verifiers resolve the active spec by this rule; they must not assume
+the admission-time v1 spec is still the effective one once an APPROVED PDA exists.
+~~~
+
+**Amendment artifacts (append-only).**
+
+~~~text
+docs/research/<research_unit_id>/amendments/<NNN>-<slug>.json   the amendment record
+docs/research/<research_unit_id>/preregistration.v2.md          the revised spec (v1 is never edited)
+canonical hashing: the Artifact Schema rules (UTF-8, LF, sort_keys,
+                   ensure_ascii=False, separators=(",", ":"), sha256,
+                   self-excluding for admission_sha256 / amendment_sha256)
+~~~
+
+**Not in scope for a PDA (each requires its own Human Gate, and most require a
+new `research_unit_id`).**
+
+~~~text
+validation_window_days (stays 60 for H-BBO-CD; contract section 10)
+data_universe, claim_boundary, failure_condition, budget, oos_contract_ref
+any Tier 2 identity field, any threshold, the claim plane, certification
+~~~
+
+The PDA is a governance/artifact mechanism only: it creates no runtime class,
+registry, database, CLI, service or resolver.
+
 ---
 
 ## 7. Human Gate (H4)
