@@ -11,9 +11,9 @@
 
 ~~~text
 Accepted ADR
-  > docs/architecture/constitution.md            (architecture identity)
-  > docs/governance/2026-09-human-pilot / this constitution  (process)
-  > docs/governance/2026-09-sigforge-development-roadmap.md   (sequencing)
+  > docs/architecture/constitution.md                          (architecture identity)
+  > docs/governance/2026-09-sigforge-development-constitution.md   (process, this file)
+  > docs/governance/2026-09-sigforge-development-roadmap.md        (sequencing)
   > task-level instructions and plans
 ~~~
 
