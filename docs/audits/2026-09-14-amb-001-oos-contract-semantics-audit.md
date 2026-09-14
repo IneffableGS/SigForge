@@ -220,8 +220,9 @@ new code / classes      = 0
 
 ~~~text
 Frozen Zone diff = 0
-  layer5_execution / config/small_live / config/soak_demo / core/secrets /
-  application/live_preflight.py / core/config/binance_env.py all untouched
+  src/sigforge/layer5_execution / config/small_live / config/soak_demo /
+  src/sigforge/core/secrets / src/sigforge/application/live_preflight.py /
+  src/sigforge/core/config/binance_env.py  -- all untouched
 ~~~
 
 ## Changes

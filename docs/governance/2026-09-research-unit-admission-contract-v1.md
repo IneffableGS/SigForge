@@ -301,7 +301,9 @@ oos_contract_ref = {
   "name": "claim_plane",
   "version": "claim_policy_v1",
   "hash": sha256(canonical thresholds),
-  "components": ["alpha/claim_policy.py", "alpha/oos_split.py", "alpha/measure.py"]
+  "components": ["alpha/claim_policy.py", "alpha/measure.py",
+                 "alpha/cycle_boundary.py", "alpha/claim_verdict.py"],
+  "legacy_components": ["alpha/oos_split.py (35-day calendar utility)"]
 }
 ~~~
 
@@ -310,16 +312,39 @@ Ownership of OOS thresholds remains with `src/sigforge/layer7_evolution/alpha/`.
 Forbidden in this phase: changing `35d`, `200`, or `3`; creating a second OOS
 policy; guessing the meaning of `sample_n`; using an RU to bypass Claim Policy.
 
-The known semantics ambiguity (`35-day window` × `>=200 daily IC samples` ×
-`bucket_width="1d"`) is registered in `docs/governance/KNOWN-AMBIGUITIES.md`
-(AMB-001) as a **Governance Blocker**. Until it is formally clarified:
+### 11.1 Settled semantics (D4, 2026-09-14)
 
 ~~~text
-no new Claim Qualification may be claimed complete
-no Candidate may be claimed passed
-no Certification may be claimed passed
-REAL_TRADING_ELIGIBLE must remain false
+sample_n          = number of daily IC points of one evidence run
+sample_counts[i]  = IC-series length of evidence run i
+1 IC point        = one daily bucket IC
+min_samples=200   = minimum daily IC-point count per qualifying OOS cycle
+min_oos_cycles=3  = minimum number of qualifying OOS cycles
+OOS cycle identity= CycleLedger ADVANCED (fallback: hypothesis terminal event)
 ~~~
+
+The 35-day calendar utility in `alpha/oos_split.py` is **legacy and
+non-authoritative**: it has no production caller and is not the OOS cycle
+identity. Renaming it or `ClaimVerdict.complete_windows` is deferred to Phase 2
+(D3).
+
+### 11.2 Planning constraint (D2) — not a threshold
+
+~~~text
+>= 200 qualifying daily IC points per OOS cycle AND >= 3 qualifying cycles
+=> ~>= 200 qualifying calendar days per cycle
+=> ~>= 600 qualifying calendar days in total when cycles do not overlap
+
+CAUTION: "~600 days" is a planning estimate. It is NOT a dataset threshold and
+must never be restated as a frozen limit.
+~~~
+
+### 11.3 Status
+
+AMB-001 is **CLOSED** (classification FALSE ALARM; secondary DOCUMENTATION
+CLARIFICATION) per D1, on evidence recorded in
+`docs/audits/2026-09-14-amb-001-oos-contract-semantics-audit.md`. The
+`35 / 200 / 3 / 1d` values remain unchanged.
 
 ---
 

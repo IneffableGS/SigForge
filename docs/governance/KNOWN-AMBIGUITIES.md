@@ -14,15 +14,49 @@ REGISTER -> STOP -> REQUEST HUMAN DECISION
 
 | Field | Content |
 |---|---|
-| Status | **OPEN — Governance Blocker** |
+| Status | **CLOSED (2026-09-14)** — classification: **FALSE ALARM**; secondary: **DOCUMENTATION CLARIFICATION** |
 | Discovered | 2026-09-14 (research unit admission audit session) |
+| Closed by | Human Decision D1 (2026-09-14), on evidence of `docs/audits/2026-09-14-amb-001-oos-contract-semantics-audit.md` |
 | Statement | Three frozen rules cannot all hold under the current implementation: (a) OOS windows are 35 calendar days (`alpha/oos_split.py`, `OOS_WINDOW_DAYS = 35`); (b) each complete window must contain `>= 200` samples (`alpha/claim_policy.py`, `sample_n_min = 200`, and `validation_runner.min_oos_samples = 200`); (c) IC points are produced with `bucket_width="1d"` only (`alpha/measure.py`). At most one IC point per calendar day exists, so a 35-day window cannot contain 200 daily IC points unless `sample_counts` aggregates multi-day runs into one window. |
-| Why unresolved | Deciding which rule is authoritative changes research semantics; guessing would silently redefine a frozen contract. |
+| Why it *appeared* unresolved | The original statement conflated the legacy calendar partition utility with the authoritative claim path, and read `sample_n` as "IC points falling inside a 35-day window". |
 | Forbidden resolutions | changing 35 / 200 / 3; creating a second OOS policy; reinterpreting `sample_n` without a decision; using a Research Unit to bypass the claim plane |
-| Consequence while open | no new Claim Qualification may be declared complete; no Candidate or Certification may be declared passed; `REAL_TRADING_ELIGIBLE` must remain `false` |
+| Consequence while open | (no longer in force) previously: no Claim Qualification / Candidate / Certification could be declared complete |
 | Owner | Human Gate |
-| Required decision | which of window-length or sample-count is authoritative, and how multi-day runs are counted |
+| Required decision | resolved by D1 |
 | Evidence | `src/sigforge/layer7_evolution/alpha/oos_split.py`; `alpha/claim_policy.py`; `alpha/measure.py`; `alpha/validation_runner.py` |
+
+### AMB-001 resolution (D1 / D4, 2026-09-14)
+
+~~~text
+Authority      = the cycle-based claim path
+                 claim_verdict.evaluate_claim
+                   -> resolve_cycle_boundaries
+                   -> partition_by_boundaries
+                   -> ClaimVerdict
+35d            = legacy oos_split calendar partition utility; NO production
+                 caller (tests only); it is NOT the OOS cycle identity
+sample_n       = number of daily IC points of one evidence run      (D4)
+sample_counts  = IC-series length of one evidence run               (D4)
+1 IC point     = one daily bucket IC                                (D4)
+min_samples=200= minimum daily IC-point count per qualifying cycle  (D4)
+min_oos_cycles = minimum number of qualifying cycles = 3            (D4)
+Thresholds     = UNCHANGED (35 / 200 / 3 / 1d)
+~~~
+
+Planning constraint recorded under D2 (not a threshold):
+
+~~~text
+>= 200 qualifying daily IC points per OOS cycle
+AND >= 3 qualifying OOS cycles
+1 IC point = 1 qualifying daily bucket  =>  >= ~200 qualifying calendar days
+per cycle, and >= ~600 days in total when cycles do not overlap.
+CAUTION: "~600 days" is a planning estimate, NOT a hard dataset threshold.
+~~~
+
+Phase 2 deferral (D3): renaming `ClaimVerdict.complete_windows` and
+deprecating/removing the legacy `oos_split` calendar utility are deferred.
+
+Audit provenance: `docs/audits/2026-09-14-amb-001-oos-contract-semantics-audit.md`.
 
 ## AMB-002 — No runtime enforcement of CLOSED research lines
 

@@ -24,6 +24,55 @@ PHASE A  Research Unit Governance
 
 ---
 
+## Cross-phase — OOS Semantics (authoritative, frozen 2026-09-14)
+
+Applies to PHASE C (Research Qualification) and PHASE D (Candidate Formation).
+Decisions recorded: D1 (AMB-001 closed), D2 (planning constraint), D4 (semantics).
+
+### Authoritative (the cycle-based claim path)
+
+~~~text
+daily IC point  : one calendar-day bucket's information coefficient over that
+                  day's signals (buckets with < 2 valid observations yield none)
+sample_n        : number of daily IC points of one evidence run
+sample_counts[i]: IC-series length of evidence run i
+OOS cycle       : real cycle identity from CycleLedger ADVANCED events
+                  (fallback: hypothesis terminal event)
+min_samples=200 : minimum daily IC-point count per qualifying cycle
+min_oos_cycles  : minimum number of qualifying cycles = 3
+chain           : evaluate_claim -> resolve_cycle_boundaries ->
+                  partition_by_boundaries -> ClaimVerdict
+~~~
+
+### Legacy / non-authoritative
+
+~~~text
+35-day calendar partition utility (src/sigforge/layer7_evolution/alpha/oos_split.py:
+OOS_WINDOW_DAYS = 35; partition_oos / complete_windows / split_oos_windows)
+  - retained for tests; NO production caller
+  - it is NOT the OOS cycle identity for the authoritative claim path
+  - renaming / deprecation deferred to PHASE 2 (D3)
+~~~
+
+### Planning constraint (D2) — explicitly NOT a threshold
+
+~~~text
+>= 200 qualifying daily IC points per OOS cycle
+AND >= 3 qualifying OOS cycles
+
+Derived: 1 IC point = 1 qualifying daily bucket
+  => ~>= 200 qualifying calendar days per cycle
+  => ~>= 600 qualifying calendar days in total when cycles do not overlap
+
+CAUTION: "~600 days" is a PLANNING ESTIMATE, not a hard dataset threshold.
+It must never be restated as a new frozen limit, and it must never be used to
+replace the 35 / 200 / 3 / 1d contract values.
+~~~
+
+Evidence: `docs/audits/2026-09-14-amb-001-oos-contract-semantics-audit.md`.
+
+---
+
 ## PHASE A — Research Unit Governance
 
 | Field | Content |
