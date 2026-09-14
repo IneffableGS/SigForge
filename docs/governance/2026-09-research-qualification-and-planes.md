@@ -75,6 +75,9 @@ Research Qualification may NOT:
   - treat Research Qualification as Certification
   - bypass Candidate / Certification governance
   - restate 200 / 3 / 35d / 1d as its own thresholds
+  - treat a Tier 1 admission boundary as a hypothesis identity: only the post-LOCK
+    frozen identity (lock_sha256 / identity_sha256) may be referenced by
+    qualification, candidate or certification artifacts
 ~~~
 
 The claim plane remains audit-only with respect to promotion: its own statement

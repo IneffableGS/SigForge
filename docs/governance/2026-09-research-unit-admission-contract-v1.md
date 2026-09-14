@@ -49,30 +49,78 @@ certification artifacts carry only `final_state`
 the repository today proves that an experiment, a dataset and a candidate belong
 to the same research line.
 
-### 2.2 Field classes
+### 2.2 Field classes — two declaration tiers
+
+Identity is declared in **two tiers with distinct declaration stages** (Human
+Decision A, 2026-09-14). A field must hold a real value **at its stage**; before
+that stage it is **absent from the artifact** — absence is not a placeholder, and
+`UNKNOWN` / `TBD` / `TODO` / `<...>` are never permitted in any declared field.
+
+**Tier 1 — Unit governance boundary (declared at ADMISSION, immutable)**
 
 | Field | Class |
 |---|---|
 | `research_unit_id` | REQUIRED / immutable / fingerprinted |
-| `prereg_spec_path`, `spec_sha256` | REQUIRED / immutable |
-| `hypothesis_family_id` | REQUIRED / immutable / fingerprinted |
-| `factor_family_ids[]` | REQUIRED / immutable |
-| `strategy_logic_fingerprint` | REQUIRED / immutable |
-| `research_timeframe`, `strategy_timeframe` | REQUIRED / immutable |
-| `data_universe` (market / venue / symbols) | REQUIRED / immutable |
-| `dataset_fingerprint` | REQUIRED at LOCK / immutable |
-| `evidence_roles` (per dataset) | REQUIRED / immutable |
-| `oos_contract_ref` (name + version + hash) | REQUIRED / immutable (reference only) |
-| `evaluation_contract` | REQUIRED / immutable |
-| `failure_condition` | REQUIRED / immutable |
-| `budget` (incl. `tests_conducted_max`) | REQUIRED / immutable after LOCK |
 | `parent_unit_id`, `predecessor_ids[]` | REQUIRED (may be `null`) |
 | `classification` | REQUIRED / human-supplied / immutable |
+| `data_universe` (market / venue / symbols) | REQUIRED / immutable |
+| `claim_boundary` | REQUIRED / immutable |
+| `failure_condition` | REQUIRED / immutable |
+| `budget` (incl. `tests_conducted_max`) | REQUIRED / immutable after LOCK |
+| `oos_contract_ref` (name + version + hash) | REQUIRED / immutable (reference only) |
+| `prereg_spec_path`, `spec_sha256` | REQUIRED at ADMISSION / immutable |
 | `created_at_utc`, `admitted_at_utc`, `baseline_git_head` | REQUIRED |
 | `owner`, `approver`, `human_decision`, `decided_at_utc` | REQUIRED / human-supplied |
-| `lock_state`, `locked_at_utc` | REQUIRED / derived |
+| `lock_state` | REQUIRED / derived (`NOT_LOCKED` at admission) |
+| `identity_state` | REQUIRED / derived (`BOUNDARY_ONLY` at admission) |
+
+**Tier 2 — Hypothesis identity (declared at LOCK, immutable thereafter)**
+
+| Field | Class |
+|---|---|
+| `hypothesis_family_id` | REQUIRED at LOCK / immutable / fingerprinted |
+| `factor_family_ids[]` | REQUIRED at LOCK / immutable |
+| `strategy_logic_fingerprint` | REQUIRED at LOCK / immutable |
+| `research_timeframe`, `strategy_timeframe` | REQUIRED at LOCK / immutable |
+| `dataset_refs[]` + `evidence_roles` | REQUIRED at LOCK / immutable |
+| `dataset_fingerprint` | REQUIRED at LOCK / immutable |
+| `evaluation_contract` | REQUIRED at LOCK / immutable |
+| `identity_sha256` | REQUIRED at LOCK / derived |
+| `locked_at_utc` | REQUIRED at LOCK / derived |
+
+**Not part of RU identity**
+
+| Field | Class |
+|---|---|
 | `snapshot_timeframe` | runtime provenance — NOT part of RU identity |
 | `execution_observation_timeframe` | FUTURE architecture item (no implementation) |
+
+### 2.3 Identity declaration stages (Decision A)
+
+~~~text
+Admission : establishes the Research Unit governance identity boundary
+            (Tier 1). The hypothesis identity triple is NOT fabricated here.
+Discovery : produces the observations from which a hypothesis may be formed.
+Hypothesis: forms the real hypothesis_family_id / factor_family_ids[] /
+            strategy_logic_fingerprint / timeframe / evaluation contract.
+LOCK      : writes the complete Tier 2 identity and freezes it
+            (identity_state = FROZEN, identity_sha256 recorded).
+~~~
+
+Consequences:
+
+~~~text
+1. qualification, candidate and certification artifacts may reference ONLY the
+   post-LOCK frozen identity (via lock_sha256 / identity_sha256); a Tier 1
+   boundary is never a substitute for a hypothesis identity
+2. a Tier 2 field MUST NOT appear in admission.json in any form (not null, not
+   empty, not a sentinel) — it is omitted until LOCK
+3. Tier 2 fields remain fingerprinted and immutable once LOCKED; any later change
+   is a new research_unit_id (section 6)
+4. this section reconciles the timing requirement of this contract with unit
+   contracts that (per their own frozen text) form the hypothesis after
+   Discovery and freeze features/thresholds/signals at LOCK
+~~~
 
 ---
 
@@ -172,33 +220,44 @@ namespace is required when data storage is needed.
 ### 5.1 `admission.json` minimum content
 
 ~~~text
+identity_state            = BOUNDARY_ONLY
 research_unit_id, parent_unit_id, predecessor_ids[], classification
-hypothesis_family_id, factor_family_ids[], strategy_logic_fingerprint
-research_timeframe, strategy_timeframe, data_universe
-dataset_refs[] {ref, evidence_role}
-expected_evidence, failure_condition, budget
+data_universe {market, venue, symbols}
+claim_boundary, failure_condition, budget
 oos_contract_ref {name, version, hash}
-evaluation_contract {entry, exit, split, cost_model, multiplicity_method}
+prereg_spec_path, spec_sha256
 baseline_git_head, created_at_utc, admitted_at_utc
 human_decision, approver, decided_at_utc
-lock_state, locked_at_utc, spec_sha256, admission_sha256
+lock_state, admission_sha256
 ~~~
+
+Tier 2 identity fields (hypothesis family, factor families, strategy logic,
+timeframes, dataset refs / evidence roles, dataset fingerprint, evaluation
+contract) are **absent** from admission.json and are declared at LOCK
+(`lock.json`, section 8, and the Artifact Schema).
 
 ---
 
 ## 6. Immutable Fields (H3)
 
-Immutable once LOCKED:
+Immutable **from admission** (Tier 1):
 
 ~~~text
-research_unit_id, prereg_spec_path, spec_sha256
-hypothesis_family_id, factor_family_ids[], strategy_logic_fingerprint
-research_timeframe, strategy_timeframe, data_universe, dataset_fingerprint
-evidence_roles, oos_contract_ref, evaluation_contract
-failure_condition, budget
-parent_unit_id, predecessor_ids[], classification
+research_unit_id, parent_unit_id, predecessor_ids[], classification
+data_universe, claim_boundary, failure_condition, budget
+oos_contract_ref, prereg_spec_path, spec_sha256
 created_at_utc, admitted_at_utc, baseline_git_head
-owner, approver, human_decision, lock_state, locked_at_utc
+owner, approver, human_decision, decided_at_utc
+~~~
+
+Immutable **from LOCK** (Tier 2):
+
+~~~text
+hypothesis_family_id, factor_family_ids[], strategy_logic_fingerprint
+research_timeframe, strategy_timeframe
+dataset_refs[], evidence_roles, dataset_fingerprint
+evaluation_contract, identity_sha256
+locked_at_utc, lock_state
 ~~~
 
 **Change rule:** any change to an immutable field requires a **new
@@ -234,21 +293,39 @@ Review is not "a glance": the decision must be an auditable record inside
 `src/sigforge/experiments/guard.py` (store-backed admission, `status=APPROVED`,
 non-empty approver, fingerprint match).
 
+**Scope of the admission decision (Decision A).** Admission approves the
+**Tier 1 governance boundary** only. It does not and cannot approve a hypothesis
+identity, because no hypothesis identity exists at that stage. The hypothesis
+identity is formed after Discovery and frozen at LOCK; where a unit contract
+requires Human authorization for LOCK, that is a separate Human Gate and must be
+recorded in `lock.json` (`human_approval`).
+
 ---
 
 ## 8. LOCK Semantics
 
 ~~~text
-spec_sha256         = sha256(preregistration.md)
-dataset_fingerprint = sha256(canonical(dataset manifest))
-admission_sha256    = sha256(canonical(immutable subset of admission.json))
-baseline_git_head   = repository HEAD at admission
+spec_sha256          = sha256(preregistration.md)
+dataset_fingerprint  = sha256(canonical(dataset manifest))
+admission_sha256     = sha256(canonical(Tier 1 subset of admission.json),
+                               excluding admission_sha256 itself)
+identity_sha256      = sha256(canonical({hypothesis_family_id,
+                               factor_family_ids, strategy_logic_fingerprint,
+                               research_timeframe, strategy_timeframe}))
+lock_sha256          = sha256(canonical(Tier 2 subset of lock.json),
+                               excluding lock_sha256 itself)
+baseline_git_head    = repository HEAD at admission
 ~~~
 
-Any runner must verify these four values before producing evidence; any mismatch
+Any runner must verify these values before producing evidence; any mismatch
 fails closed (no run, no artifact). Precedent: the
 `PREREG / LOCK / EXPECTED_FP / SPEC_SHA` assertion pattern already used by
 existing cryptohftdata research units.
+
+Downstream artifacts (validation, claim, qualification, candidate,
+certification) reference the **LOCK** identity through `lock_sha256` /
+`identity_sha256`; referencing a Tier 1 boundary in place of a hypothesis
+identity is forbidden.
 
 ---
 

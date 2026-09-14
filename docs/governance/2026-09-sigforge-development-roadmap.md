@@ -113,6 +113,13 @@ Artifact shape for this phase (B1): preregistration, admission and lock must
 follow `docs/governance/2026-09-research-unit-artifact-schema-v1.md`. A unit may
 not be admitted with an ad-hoc artifact shape.
 
+Identity timing (Decision A, 2026-09-14): admission records the Tier 1 governance
+boundary only (`identity_state = BOUNDARY_ONLY`); the hypothesis identity triple,
+timeframes, dataset refs / evidence roles, dataset fingerprint and evaluation
+contract are declared and frozen at LOCK (`identity_state = FROZEN`). Unit
+contracts that form the hypothesis after Discovery therefore remain compatible
+with the Admission Contract without inventing an identity.
+
 ---
 
 ## PHASE C — Research Qualification

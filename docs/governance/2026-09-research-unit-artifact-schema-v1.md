@@ -27,9 +27,14 @@ It resolves Phase B preflight blocker **B1** only. It creates no Research Unit.
 ~~~text
 docs/research/<research_unit_id>/
     preregistration.md   human-readable research commitment
-    admission.json       Human Admission decision snapshot
-    lock.json            post-LOCK immutable identity / fingerprint snapshot
+    admission.json       Human Admission decision snapshot (identity_state = BOUNDARY_ONLY)
+    lock.json            post-LOCK immutable identity / fingerprint snapshot (identity_state = FROZEN)
 ~~~
+
+Identity is declared in two stages (Contract v1 sections 2.2 / 2.3, Human
+Decision A): the admission record carries the Tier 1 governance boundary only;
+the hypothesis identity triple (plus timeframe, dataset and evaluation contract)
+is declared and frozen in `lock.json`.
 
 Research evidence and data live in a separate Research Unit evidence namespace
 (never inside `docs/research/`), and never inside Phase13, Experiment 0, OMS,
@@ -49,24 +54,32 @@ key/value blocks, at least:
 
 | Section | Content |
 |---|---|
-| hypothesis | the falsifiable economic hypothesis, direction, and invalidation condition |
-| identity | `hypothesis_family_id`, `factor_family_ids[]`, `strategy_logic_fingerprint` basis |
-| timeframe | `research_timeframe` and `strategy_timeframe` (distinct fields, never merged) |
+| hypothesis | the falsifiable economic hypothesis, direction, and invalidation condition — declared in full only after Discovery; before LOCK the section states the intended search boundary |
+| identity | at admission: the governance boundary (unit id, scope, classification). At LOCK: `hypothesis_family_id`, `factor_family_ids[]`, `strategy_logic_fingerprint` |
+| timeframe | `research_timeframe` and `strategy_timeframe` (distinct fields, never merged) — declared at LOCK |
 | universe | market, venue, symbols, contract type |
-| dataset identity | dataset refs, intended window, expected bars/rows |
-| evidence roles | one role per dataset: `ALPHA_EVIDENCE | CONTEXT | EXECUTION_COST | TCA | EXPLORATORY` |
+| dataset identity | dataset refs, intended window, expected bars/rows — frozen at LOCK |
+| evidence roles | one role per dataset: `ALPHA_EVIDENCE | CONTEXT | EXECUTION_COST | TCA | EXPLORATORY` — assigned at LOCK |
 | OOS contract reference | `claim_plane` / `claim_policy_v1` + hash; never re-stated thresholds |
-| evaluation contract | entry, exit, split, cost model, multiplicity method |
+| evaluation contract | entry, exit, split, cost model, multiplicity method — declared at LOCK |
 | success criterion | what counts as a qualifying result |
 | failure condition | the explicit endpoint at which the unit fails |
 | budget | `tests_conducted_max` and any exploration budget |
 | lineage | `parent_unit_id`, `predecessor_ids[]` (may be null), and R1-R5 classification intent |
 
+A preregistration authored at admission MAY mark sections that will be completed
+at LOCK with the single defined marker `[LOCK:FIELD]` plus the field name. That
+marker is a statement about declaration timing, not a value: it is forbidden in
+any declared field of `admission.json` or `lock.json`.
+
 ## 4. admission.json — responsibilities and fields
 
 The Human Admission decision snapshot. It records what was decided, by whom, and
-the identity inputs that decision binds. Every key below is derived from
-Research Unit Admission Contract v1 sections 2.2, 5.1, 6 and 7.
+the **Tier 1 governance boundary** that decision binds. Every key below is
+derived from Research Unit Admission Contract v1 sections 2.2, 2.3, 5.1, 6 and 7.
+
+Tier 2 hypothesis identity is declared at LOCK (section 5). Tier 2 keys MUST be
+**absent** from this file — not null, not empty, not a sentinel.
 
 | Field | Class | Mutable after LOCK |
 |---|---|---|
@@ -74,27 +87,27 @@ Research Unit Admission Contract v1 sections 2.2, 5.1, 6 and 7.
 | `research_unit_id` | REQUIRED / human | no |
 | `parent_unit_id`, `predecessor_ids[]` | REQUIRED (may be null) / human | no |
 | `classification` | REQUIRED / human (`NEW`, `CONTINUATION`, `PARAMETER_ONLY`, `SUPERSEDED`) | no |
-| `hypothesis_family_id` | REQUIRED / human | no |
-| `factor_family_ids[]` | REQUIRED / human | no |
-| `strategy_logic_fingerprint` | REQUIRED / derived | no |
-| `research_timeframe`, `strategy_timeframe` | REQUIRED / human | no |
+| `identity_state` | REQUIRED / derived (`BOUNDARY_ONLY`) | no |
 | `data_universe` (market, venue, symbols) | REQUIRED / human | no |
-| `dataset_refs[]{ref, evidence_role}` | REQUIRED / human | no |
-| `dataset_fingerprint` | REQUIRED at LOCK / derived | no |
-| `expected_evidence` | REQUIRED / human | no |
+| `claim_boundary` | REQUIRED / human | no |
 | `failure_condition` | REQUIRED / human | no |
 | `budget{tests_conducted_max, ...}` | REQUIRED / human | no |
 | `oos_contract_ref{name, version, hash}` | REQUIRED / human + derived hash | no |
-| `evaluation_contract{entry, exit, split, cost_model, multiplicity_method}` | REQUIRED / human | no |
+| `prereg_spec_path` | REQUIRED / human | no |
 | `baseline_git_head` | REQUIRED / derived | no |
 | `created_at_utc`, `admitted_at_utc` | REQUIRED / derived | no |
 | `human_decision` | REQUIRED / human (`APPROVED`, `REJECTED`, `DEFERRED`, `SUPERSEDED`) | no |
 | `approver`, `decided_at_utc` | REQUIRED / human | no |
-| `lock_state`, `locked_at_utc` | REQUIRED / derived | no |
+| `lock_state` | REQUIRED / derived (`NOT_LOCKED` at admission) | no |
 | `spec_sha256` | REQUIRED / derived | no |
 | `admission_sha256` | REQUIRED / derived (self-excluded hash, section 5.3) | no |
-| `hypothesis_registry_ids[]` | OPTIONAL / append-only backfill before LOCK | append allowed |
+| `expected_evidence` | OPTIONAL / human (prose statement of the intended evidence) | append allowed |
 | `notes` | OPTIONAL / human | append allowed |
+
+Declared at LOCK instead (see section 5): `hypothesis_family_id`,
+`factor_family_ids[]`, `strategy_logic_fingerprint`, `research_timeframe`,
+`strategy_timeframe`, `dataset_refs[]` + `evidence_roles`, `dataset_fingerprint`,
+`evaluation_contract`, `identity_sha256`, `locked_at_utc`.
 
 ### 4.1 admission.json template (placeholders only)
 
@@ -105,37 +118,28 @@ Research Unit Admission Contract v1 sections 2.2, 5.1, 6 and 7.
   "parent_unit_id": null,
   "predecessor_ids": [],
   "classification": "<TBD-BY-HUMAN>",
-  "hypothesis_family_id": "<TBD-BY-HUMAN>",
-  "factor_family_ids": ["<TBD-BY-HUMAN>"],
-  "strategy_logic_fingerprint": "<sha256>",
-  "research_timeframe": "1h",
-  "strategy_timeframe": "1h",
+  "identity_state": "BOUNDARY_ONLY",
   "data_universe": {"market": "usdt-m-futures", "venue": "binance", "symbols": []},
-  "dataset_refs": [{"ref": "<dataset-ref>", "evidence_role": "ALPHA_EVIDENCE"}],
-  "dataset_fingerprint": "<TBD-AT-LOCK>",
-  "expected_evidence": "<TBD-BY-HUMAN>",
+  "claim_boundary": "<TBD-BY-HUMAN>",
   "failure_condition": "<TBD-BY-HUMAN>",
   "budget": {"tests_conducted_max": 0},
-  "oos_contract_ref": {"name": "claim_plane", "version": "claim_policy_v1", "hash": "<TBD-AT-LOCK>"},
-  "evaluation_contract": {
-    "entry": "<TBD-BY-HUMAN>",
-    "exit": "<TBD-BY-HUMAN>",
-    "split": "<TBD-BY-HUMAN>",
-    "cost_model": "<TBD-BY-HUMAN>",
-    "multiplicity_method": "<TBD-BY-HUMAN>"
-  },
+  "oos_contract_ref": {"name": "claim_plane", "version": "claim_policy_v1", "hash": "<sha256>"},
+  "prereg_spec_path": "<path>",
   "baseline_git_head": "<git-head-sha>",
   "created_at_utc": "<iso8601-utc>",
   "admitted_at_utc": "<TBD-BY-HUMAN>",
   "human_decision": "<TBD-BY-HUMAN>",
   "approver": "<TBD-BY-HUMAN>",
   "decided_at_utc": "<TBD-BY-HUMAN>",
-  "lock_state": "<TBD-AT-LOCK>",
-  "locked_at_utc": "<TBD-AT-LOCK>",
-  "spec_sha256": "<TBD-AT-LOCK>",
-  "admission_sha256": "<TBD-AT-LOCK>"
+  "lock_state": "NOT_LOCKED",
+  "spec_sha256": "<sha256>",
+  "admission_sha256": "<sha256>"
 }
 ~~~
+
+The template is a shape reference for authoring, not a shippable artifact: every
+`<...>` token and every `<TBD-...>` value MUST be replaced with a real value
+before an admission record is created. Tier 2 keys do not appear above by design.
 
 ## 5. lock.json — responsibilities and hashing semantics
 
@@ -144,13 +148,26 @@ The post-LOCK immutable snapshot. Minimum content:
 ~~~text
 lock_type           : "ru-lock-v1"
 research_unit_id
+identity_state      : "FROZEN"
 lock_state          : "LOCKED"
 locked_at_utc
-spec_sha256
+--- Tier 2 hypothesis identity (declared here, immutable thereafter) ---
+hypothesis_family_id
+factor_family_ids[]
+strategy_logic_fingerprint
+research_timeframe
+strategy_timeframe
+dataset_refs[] {ref, evidence_role}
 dataset_fingerprint
+evaluation_contract
+identity_sha256
+--- bindings carried forward from admission ---
+spec_sha256
 admission_sha256
 baseline_git_head
-immutable          : the Research Unit Admission Contract v1 section 6 field set
+human_approval      : required where the unit contract requires a LOCK Human Gate
+lock_sha256
+immutable           : the Research Unit Admission Contract v1 section 6 field sets
 ~~~
 
 ### 5.1 Canonical serialization
@@ -190,6 +207,25 @@ This makes the hash stable against its own storage and re-serialization.
 baseline_git_head = git rev-parse HEAD at admission time
 ~~~
 
+### 5.5 identity_sha256 and lock_sha256 (self-exclusion rules)
+
+~~~text
+identity_sha256
+  1. take {hypothesis_family_id, factor_family_ids, strategy_logic_fingerprint,
+           research_timeframe, strategy_timeframe}
+  2. serialize per S3/S4 and hash per S5
+
+lock_sha256
+  1. take the lock.json object
+  2. remove the "lock_sha256" key
+  3. serialize per S3/S4 and hash per S5
+
+Both hashes are stable against storage and re-serialization. Downstream
+artifacts (validation, claim, qualification, candidate, certification) cite
+lock_sha256 / identity_sha256; a Tier 1 boundary may never be cited in their
+place.
+~~~
+
 ## 6. Instantiation rules
 
 ~~~text
@@ -201,6 +237,13 @@ I4  any change to an immutable field (contract section 6) requires a NEW
     new multiplicity accounting
 I5  permitted after LOCK: appending hypothesis_registry_ids, appending execution
     and result artifacts, and state transitions only
+I6  identity timing (Human Decision A): admission declares the Tier 1 boundary
+    (identity_state = BOUNDARY_ONLY); the hypothesis identity triple, timeframe,
+    dataset refs / evidence roles, dataset fingerprint and evaluation contract
+    are declared at LOCK (identity_state = FROZEN); no UNKNOWN / TBD / placeholder
+    / invented family id is ever used to stand in for a missing identity
+I7  downstream artifacts (validation, claim, qualification, candidate,
+    certification) cite lock_sha256 / identity_sha256 only
 ~~~
 
 ## 7. Manual validation checklist (no code, no runtime enforcement)
@@ -208,13 +251,18 @@ I5  permitted after LOCK: appending hypothesis_registry_ids, appending execution
 ~~~text
 [ ] directory name equals research_unit_id exactly
 [ ] admission.json validates against section 4 (all REQUIRED keys present)
-[ ] no placeholder token remains in any shipped field
+[ ] admission.json declares identity_state = BOUNDARY_ONLY
+[ ] admission.json contains NO Tier 2 key (not null, not empty, not sentinel)
+[ ] no placeholder token remains in any declared field of admission.json / lock.json
 [ ] classification recorded together with the R1-R5 rationale
-[ ] evidence_role assigned to every dataset_ref, exactly one role per dataset
 [ ] oos_contract_ref carries name + version + hash and restates no threshold
-[ ] spec_sha256 / dataset_fingerprint / admission_sha256 recomputed per section 5
-[ ] lock.json immutable set equals contract section 6
+[ ] spec_sha256 / admission_sha256 recomputed per section 5 at admission
+[ ] lock.json declares identity_state = FROZEN with the full Tier 2 identity
+[ ] identity_sha256 / dataset_fingerprint / lock_sha256 recomputed per section 5 at LOCK
+[ ] evidence_role assigned to every dataset_ref, exactly one role per dataset, at LOCK
+[ ] lock.json immutable sets equal contract section 6 (Tier 1 + Tier 2)
 [ ] Human decision carries approver + decided_at_utc
+[ ] LOCK carries human_approval where the unit contract requires a LOCK Human Gate
 [ ] no Phase13 / Experiment 0 / production namespace is referenced as storage
 ~~~
 
