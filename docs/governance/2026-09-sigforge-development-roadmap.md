@@ -71,6 +71,10 @@ replace the 35 / 200 / 3 / 1d contract values.
 
 Evidence: `docs/audits/2026-09-14-amb-001-oos-contract-semantics-audit.md`.
 
+Plane separation and the Research Qualification to Claim Plane relationship
+(B2 / B3) are defined in
+`docs/governance/2026-09-research-qualification-and-planes.md`.
+
 ---
 
 ## PHASE A — Research Unit Governance
@@ -104,6 +108,10 @@ Evidence: `docs/audits/2026-09-14-amb-001-oos-contract-semantics-audit.md`.
 | Exit criteria | Unit LOCKED with all four fingerprints recorded. |
 | Failure criteria | Missing/ambiguous identity fields; role assignment that upgrades context to alpha evidence. |
 | Rollback / stop | Unit stays `PROPOSED`; the id may be abandoned but never reused after REJECTED. |
+
+Artifact shape for this phase (B1): preregistration, admission and lock must
+follow `docs/governance/2026-09-research-unit-artifact-schema-v1.md`. A unit may
+not be admitted with an ad-hoc artifact shape.
 
 ---
 

@@ -159,6 +159,12 @@ docs/research/<research_unit_id>/
     lock.json
 ~~~
 
+Canonical field classes, templates, serialization and hashing semantics for these
+three artifacts are defined in
+`docs/governance/2026-09-research-unit-artifact-schema-v1.md` (B1, 2026-09-14).
+This contract remains the authority for *what* must be recorded; the schema is
+the authority for *how* it is shaped.
+
 Research evidence and data must not be mixed into Phase13, Experiment 0, OMS,
 Layer 5, or production execution namespaces. A separate Research Unit evidence
 namespace is required when data storage is needed.
@@ -345,6 +351,14 @@ AMB-001 is **CLOSED** (classification FALSE ALARM; secondary DOCUMENTATION
 CLARIFICATION) per D1, on evidence recorded in
 `docs/audits/2026-09-14-amb-001-oos-contract-semantics-audit.md`. The
 `35 / 200 / 3 / 1d` values remain unchanged.
+
+### 11.4 Research Qualification and plane separation
+
+How Research Qualification relates to the authoritative Claim Plane (B2), and how
+the claim plane requirement (`>= 200` daily IC points per qualifying cycle AND
+`>= 3` qualifying cycles) stays separate from the certification plane
+requirement (`>= 50`, unchanged) is defined in
+`docs/governance/2026-09-research-qualification-and-planes.md`.
 
 ---
 

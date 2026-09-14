@@ -68,7 +68,8 @@ PRODUCTION_MIN_EDGE_BPS        = 22.0
 certification minimum samples  = 50
 claim plane sample_n_min       = 200      (claim_policy_v1)
 claim plane min_oos_cycles     = 3        (claim_policy_v1)
-OOS window                     = 35 days  (oos_split)
+OOS window                     = 35 days  (legacy oos_split calendar utility;
+                                            NOT the OOS cycle identity — see AMB-001)
 IC bucket width                = 1d       (measure.py)
 ~~~
 
