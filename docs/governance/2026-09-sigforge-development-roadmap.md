@@ -98,15 +98,15 @@ Plane separation and the Research Qualification to Claim Plane relationship
 
 | Field | Content |
 |---|---|
-| Purpose | Admit one real Research Unit and lock its identity and contracts. |
+| Purpose | Admit one real Research Unit, form its hypothesis, classify it, and lock it. Sequence: Admission → Discovery → Hypothesis Formation → Classification → LOCK. |
 | Inputs | Phase A contract; a concrete research question; dataset selection. |
-| Outputs | `docs/research/<research_unit_id>/{preregistration.md, admission.json, lock.json}`; classification decision; Human decision record. |
+| Outputs | `admission.json` (Tier 1 boundary; `identity_state = BOUNDARY_ONLY`, `classification_state = PENDING_IDENTITY`); governed Discovery observations; the real Tier 2 hypothesis identity; the R1-R5 classification; `lock.json` (`identity_state = FROZEN`, `classification_state = FINAL`) |
 | Preconditions | Phase A exit; OOS ambiguity (AMB-001) either clarified or explicitly accepted as open. |
-| Human Gates | Admission decision (`APPROVED/REJECTED/DEFERRED/SUPERSEDED`); classification (R1–R5) confirmation. |
-| Forbidden shortcuts | Reusing a CLOSED line's triple under a new id; parameter-only "new" units; copying thresholds instead of referencing the claim plane. |
+| Human Gates | **Gate A — Admission** (`APPROVED/REJECTED/DEFERRED/SUPERSEDED`) approving the Tier 1 boundary only, with no hypothesis identity and no R1-R5 classification asserted; **Gate B — Classification / LOCK**, after Hypothesis Formation, deriving R1-R5 from the complete triple, requiring a Human decision for R1/R3 and confirmation for R2/R4/R5. The two gates must never be collapsed. |
+| Forbidden shortcuts | Reusing a CLOSED line's triple under a new id; parameter-only "new" units; asserting a classification before the triple exists; using data source / universe / objective / timeframe as an identity proxy; copying thresholds instead of referencing the claim plane. |
 | Evidence required | Fingerprints (spec, dataset, admission); baseline HEAD; evidence-role assignment per dataset. |
-| Exit criteria | Unit LOCKED with all four fingerprints recorded. |
-| Failure criteria | Missing/ambiguous identity fields; role assignment that upgrades context to alpha evidence. |
+| Exit criteria | Unit LOCKED with the Tier 2 identity and the R1-R5 classification frozen together, and all fingerprints recorded (`spec_sha256`, `admission_sha256`, `dataset_fingerprint`, `identity_sha256`, `lock_sha256`). |
+| Failure criteria | Missing/ambiguous identity fields; a classification asserted before the triple exists; role assignment that upgrades context to alpha evidence. |
 | Rollback / stop | Unit stays `PROPOSED`; the id may be abandoned but never reused after REJECTED. |
 
 Artifact shape for this phase (B1): preregistration, admission and lock must
@@ -129,7 +129,7 @@ with the Admission Contract without inventing an identity.
 | Purpose | Produce and qualify research evidence under the frozen evaluation contract. |
 | Inputs | Locked unit; `ALPHA_EVIDENCE` datasets; existing `validation_runner` / claim plane. |
 | Outputs | Validation runs, IC series, OOS partitions, claim verdicts (or insufficiency), multiplicity accounting. |
-| Preconditions | Phase B exit; data availability proven; runner verifies all four LOCK fingerprints. |
+| Preconditions | Phase B exit (unit LOCKED); data availability proven; runner verifies the LOCK fingerprints; only the LOCKed identity (`lock_sha256` / `identity_sha256`) and the FINAL classification may be referenced — a Tier 1 admission boundary is never a substitute. |
 | Human Gates | Starting an evaluation run on new data; any interpretation of an ambiguous claim contract. |
 | Forbidden shortcuts | Treating CONTEXT/TCA as alpha evidence; re-running with tuned parameters and reporting the best; bypassing multiplicity. |
 | Evidence required | Machine-readable artifacts with hashes; sample counts; leakage and multiplicity audits. |
@@ -144,7 +144,7 @@ with the Admission Contract without inventing an identity.
 | Field | Content |
 |---|---|
 | Purpose | Turn qualified research into a candidate candidate record without touching certification. |
-| Inputs | Phase C qualified evidence; authority/gate evaluation. |
+| Inputs | Phase C qualified evidence; authority/gate evaluation; the LOCKed identity and FINAL classification of the owning Research Unit. |
 | Outputs | Candidate artifact + authority decision (`ENHANCE_ACTIVE` or blocked). |
 | Preconditions | Phase C exit; 22 bps net-edge contract satisfied for the claimed cell. |
 | Human Gates | Promotion of an alpha to `shadow`/`live` states (`lifecycle_governance`, `human_approved`). |

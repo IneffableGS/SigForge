@@ -62,7 +62,7 @@ that stage it is **absent from the artifact** — absence is not a placeholder, 
 |---|---|
 | `research_unit_id` | REQUIRED / immutable / fingerprinted |
 | `parent_unit_id`, `predecessor_ids[]` | REQUIRED (may be `null`) |
-| `classification` | REQUIRED / human-supplied / immutable |
+| `classification_state` | REQUIRED / derived (`PENDING_IDENTITY` at admission) |
 | `data_universe` (market / venue / symbols) | REQUIRED / immutable |
 | `claim_boundary` | REQUIRED / immutable |
 | `failure_condition` | REQUIRED / immutable |
@@ -85,6 +85,7 @@ that stage it is **absent from the artifact** — absence is not a placeholder, 
 | `dataset_refs[]` + `evidence_roles` | REQUIRED at LOCK / immutable |
 | `dataset_fingerprint` | REQUIRED at LOCK / immutable |
 | `evaluation_contract` | REQUIRED at LOCK / immutable |
+| `classification` | REQUIRED at LOCK / human-confirmed / immutable |
 | `identity_sha256` | REQUIRED at LOCK / derived |
 | `locked_at_utc` | REQUIRED at LOCK / derived |
 
@@ -98,13 +99,17 @@ that stage it is **absent from the artifact** — absence is not a placeholder, 
 ### 2.3 Identity declaration stages (Decision A)
 
 ~~~text
-Admission : establishes the Research Unit governance identity boundary
-            (Tier 1). The hypothesis identity triple is NOT fabricated here.
+Admission : establishes the Research Unit governance identity boundary (Tier 1);
+            the hypothesis identity triple is NOT fabricated here, and no final
+            classification is asserted (classification_state = PENDING_IDENTITY).
 Discovery : produces the observations from which a hypothesis may be formed.
 Hypothesis: forms the real hypothesis_family_id / factor_family_ids[] /
             strategy_logic_fingerprint / timeframe / evaluation contract.
-LOCK      : writes the complete Tier 2 identity and freezes it
-            (identity_state = FROZEN, identity_sha256 recorded).
+Classify  : compares the complete triple against historical lines and derives
+            the R1-R5 result; Human decision where section 3.1 requires it.
+LOCK      : writes the Tier 2 identity plus the classification and freezes them
+            (identity_state = FROZEN, classification_state = FINAL,
+             identity_sha256 and lock_sha256 recorded).
 ~~~
 
 Consequences:
@@ -120,6 +125,9 @@ Consequences:
 4. this section reconciles the timing requirement of this contract with unit
    contracts that (per their own frozen text) form the hypothesis after
    Discovery and freeze features/thresholds/signals at LOCK
+5. classification follows the same timing: it is derived from the triple and can
+   therefore only be final at LOCK; `PENDING_IDENTITY` is a declaration-timing
+   state, never a classification value (section 3)
 ~~~
 
 ---
@@ -133,16 +141,48 @@ the triple:
 (hypothesis_family_id, factor_family_ids, strategy_logic_fingerprint)
 ~~~
 
+### 3.0 Classification timing (Decision A extension, 2026-09-14)
+
+The classification is **derived from the Tier 2 triple**, and that triple does not
+exist until LOCK. A final classification therefore cannot be asserted at
+admission. The declaration stage is tracked by a single state field:
+
+~~~text
+classification_state = PENDING_IDENTITY   declared at ADMISSION
+classification_state = FINAL              declared at LOCK
+~~~
+
+`PENDING_IDENTITY` is a **declaration-timing state, not a classification value**.
+The only classification values remain the R1-R5 results below; there is no second
+parallel classification system, and no `provisional_classification` /
+`final_classification` pair.
+
+Consequences:
+
+~~~text
+1. at ADMISSION the `classification` key is ABSENT from admission.json
+   (not null, not empty, not a sentinel) — the same absence rule as Tier 2 identity
+2. evidence available at admission (data source, universe, research objective,
+   contract identity) may be recorded as PRE-COMPARISON CONTEXT only; it may
+   never be recorded or reported as a classification
+3. the classification is derived after Hypothesis Formation, by comparing the
+   complete triple against historical lines, and confirmed at the LOCK Human Gate
+4. qualification, candidate and certification may reference only a FINAL
+   classification, i.e. one frozen together with the identity at LOCK
+~~~
+
 ### R1 — identical triple
 
 All three identical to a CLOSED/KILLED unit with only `research_unit_id`
 changed: **classification = CONTINUATION**. An identifier change alone never
 creates a new unit, and a CLOSED/KILLED line must not be revived by renaming.
+Recorded at LOCK; a Human decision is required to continue that line.
 
 ### R2 — disjoint triple
 
 All three differ: **classification = NEW** is permitted. Human Admission is
-still mandatory.
+still mandatory (as the Tier 1 gate, which precedes the triple). The
+classification itself is recorded at LOCK and confirmed at the LOCK Human Gate.
 
 ### R3 — partial / near match
 
@@ -162,13 +202,17 @@ identity.
 
 ### 3.1 Decision matrix
 
-| Situation | Classification | Human Gate |
+| Situation | Classification (declared at LOCK) | Human Gate |
 |---|---|---|
-| R1 triple identical | CONTINUATION (rename rejected) | required to record; cannot be bypassed |
-| R2 triple disjoint | NEW | required |
+| R1 triple identical | CONTINUATION (rename rejected) | required; cannot be bypassed |
+| R2 triple disjoint | NEW | LOCK gate confirms the recorded result |
 | R3 partial overlap | CONTINUATION or NEW | required; reason + multiplicity recorded |
-| R4 parameter only | not NEW | rerun/variant only; multiplicity required |
-| R5 dataset/window/symbol change | no change | none (identity unchanged) |
+| R4 parameter only | PARAMETER_ONLY (never NEW) | rerun/variant only; multiplicity required |
+| R5 dataset/window/symbol change | no classification change | none (identity unchanged; recorded as a note) |
+
+Before Hypothesis Formation the only admissible state is
+`classification_state = PENDING_IDENTITY`; it is not a row of this matrix and must
+never be reported as one of R1-R5.
 
 ---
 
@@ -221,7 +265,8 @@ namespace is required when data storage is needed.
 
 ~~~text
 identity_state            = BOUNDARY_ONLY
-research_unit_id, parent_unit_id, predecessor_ids[], classification
+classification_state      = PENDING_IDENTITY
+research_unit_id, parent_unit_id, predecessor_ids[]
 data_universe {market, venue, symbols}
 claim_boundary, failure_condition, budget
 oos_contract_ref {name, version, hash}
@@ -234,7 +279,9 @@ lock_state, admission_sha256
 Tier 2 identity fields (hypothesis family, factor families, strategy logic,
 timeframes, dataset refs / evidence roles, dataset fingerprint, evaluation
 contract) are **absent** from admission.json and are declared at LOCK
-(`lock.json`, section 8, and the Artifact Schema).
+(`lock.json`, section 8, and the Artifact Schema). The `classification` key is
+absent for the same reason (section 3.0): it is derived from the triple and is
+declared at LOCK together with it.
 
 ---
 
@@ -243,7 +290,7 @@ contract) are **absent** from admission.json and are declared at LOCK
 Immutable **from admission** (Tier 1):
 
 ~~~text
-research_unit_id, parent_unit_id, predecessor_ids[], classification
+research_unit_id, parent_unit_id, predecessor_ids[]
 data_universe, claim_boundary, failure_condition, budget
 oos_contract_ref, prereg_spec_path, spec_sha256
 created_at_utc, admitted_at_utc, baseline_git_head
@@ -256,9 +303,12 @@ Immutable **from LOCK** (Tier 2):
 hypothesis_family_id, factor_family_ids[], strategy_logic_fingerprint
 research_timeframe, strategy_timeframe
 dataset_refs[], evidence_roles, dataset_fingerprint
-evaluation_contract, identity_sha256
+evaluation_contract, classification, identity_sha256
 locked_at_utc, lock_state
 ~~~
+
+Stage markers (`identity_state`, `classification_state`) move with their stage:
+`BOUNDARY_ONLY` / `PENDING_IDENTITY` at admission, `FROZEN` / `FINAL` at LOCK.
 
 **Change rule:** any change to an immutable field requires a **new
 `research_unit_id`** — new preregistration, new admission, new Human Gate, new
@@ -300,6 +350,25 @@ identity is formed after Discovery and frozen at LOCK; where a unit contract
 requires Human authorization for LOCK, that is a separate Human Gate and must be
 recorded in `lock.json` (`human_approval`).
 
+Two Human Gates are therefore distinct and must never be collapsed:
+
+~~~text
+Human Gate A - ADMISSION
+    approves: Tier 1 boundary (research_unit_id, parent/predecessor, data_universe,
+              claim_boundary, failure_condition, budget, oos_contract_ref,
+              prereg_spec, owner, admission decision)
+    declares: identity_state = BOUNDARY_ONLY, classification_state = PENDING_IDENTITY
+    does NOT approve: the hypothesis identity triple or any R1-R5 classification
+
+Human Gate B - CLASSIFICATION / LOCK
+    occurs after Discovery and Hypothesis Formation, once the real triple exists
+    derives: R1-R5 classification by comparing the triple against historical lines
+    records : classification + classification_state = FINAL in lock.json together
+              with the frozen Tier 2 identity (identity_sha256, lock_sha256)
+    required: for R1 and R3 as a judgement; as confirmation for R2/R4/R5
+              (section 3.1)
+~~~
+
 ---
 
 ## 8. LOCK Semantics
@@ -312,7 +381,8 @@ admission_sha256     = sha256(canonical(Tier 1 subset of admission.json),
 identity_sha256      = sha256(canonical({hypothesis_family_id,
                                factor_family_ids, strategy_logic_fingerprint,
                                research_timeframe, strategy_timeframe}))
-lock_sha256          = sha256(canonical(Tier 2 subset of lock.json),
+lock_sha256          = sha256(canonical(Tier 2 subset of lock.json including the
+                               classification and classification_state = FINAL),
                                excluding lock_sha256 itself)
 baseline_git_head    = repository HEAD at admission
 ~~~

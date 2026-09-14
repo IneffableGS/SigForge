@@ -27,14 +27,18 @@ It resolves Phase B preflight blocker **B1** only. It creates no Research Unit.
 ~~~text
 docs/research/<research_unit_id>/
     preregistration.md   human-readable research commitment
-    admission.json       Human Admission decision snapshot (identity_state = BOUNDARY_ONLY)
-    lock.json            post-LOCK immutable identity / fingerprint snapshot (identity_state = FROZEN)
+    admission.json       Human Admission decision snapshot
+                         (identity_state = BOUNDARY_ONLY, classification_state = PENDING_IDENTITY)
+    lock.json            post-LOCK immutable identity / fingerprint snapshot
+                         (identity_state = FROZEN, classification_state = FINAL)
 ~~~
 
 Identity is declared in two stages (Contract v1 sections 2.2 / 2.3, Human
 Decision A): the admission record carries the Tier 1 governance boundary only;
 the hypothesis identity triple (plus timeframe, dataset and evaluation contract)
-is declared and frozen in `lock.json`.
+is declared and frozen in `lock.json`. Classification follows the same timing
+(Contract v1 section 3.0): it is derived from the triple, so it is declared at
+LOCK and never asserted at admission.
 
 Research evidence and data live in a separate Research Unit evidence namespace
 (never inside `docs/research/`), and never inside Phase13, Experiment 0, OMS,
@@ -55,7 +59,7 @@ key/value blocks, at least:
 | Section | Content |
 |---|---|
 | hypothesis | the falsifiable economic hypothesis, direction, and invalidation condition — declared in full only after Discovery; before LOCK the section states the intended search boundary |
-| identity | at admission: the governance boundary (unit id, scope, classification). At LOCK: `hypothesis_family_id`, `factor_family_ids[]`, `strategy_logic_fingerprint` |
+| identity | at admission: the governance boundary (unit id, scope). At LOCK: `hypothesis_family_id`, `factor_family_ids[]`, `strategy_logic_fingerprint` |
 | timeframe | `research_timeframe` and `strategy_timeframe` (distinct fields, never merged) — declared at LOCK |
 | universe | market, venue, symbols, contract type |
 | dataset identity | dataset refs, intended window, expected bars/rows — frozen at LOCK |
@@ -65,7 +69,7 @@ key/value blocks, at least:
 | success criterion | what counts as a qualifying result |
 | failure condition | the explicit endpoint at which the unit fails |
 | budget | `tests_conducted_max` and any exploration budget |
-| lineage | `parent_unit_id`, `predecessor_ids[]` (may be null), and R1-R5 classification intent |
+| lineage | `parent_unit_id`, `predecessor_ids[]` (may be null); any pre-comparison context is recorded as context only, never as a classification |
 
 A preregistration authored at admission MAY mark sections that will be completed
 at LOCK with the single defined marker `[LOCK:FIELD]` plus the field name. That
@@ -86,8 +90,8 @@ Tier 2 hypothesis identity is declared at LOCK (section 5). Tier 2 keys MUST be
 | `schema_version` | REQUIRED (`"ru-admission-v1"`) | no |
 | `research_unit_id` | REQUIRED / human | no |
 | `parent_unit_id`, `predecessor_ids[]` | REQUIRED (may be null) / human | no |
-| `classification` | REQUIRED / human (`NEW`, `CONTINUATION`, `PARAMETER_ONLY`, `SUPERSEDED`) | no |
 | `identity_state` | REQUIRED / derived (`BOUNDARY_ONLY`) | no |
+| `classification_state` | REQUIRED / derived (`PENDING_IDENTITY`) | no |
 | `data_universe` (market, venue, symbols) | REQUIRED / human | no |
 | `claim_boundary` | REQUIRED / human | no |
 | `failure_condition` | REQUIRED / human | no |
@@ -107,7 +111,8 @@ Tier 2 hypothesis identity is declared at LOCK (section 5). Tier 2 keys MUST be
 Declared at LOCK instead (see section 5): `hypothesis_family_id`,
 `factor_family_ids[]`, `strategy_logic_fingerprint`, `research_timeframe`,
 `strategy_timeframe`, `dataset_refs[]` + `evidence_roles`, `dataset_fingerprint`,
-`evaluation_contract`, `identity_sha256`, `locked_at_utc`.
+`evaluation_contract`, `classification` (R1-R5 result), `identity_sha256`,
+`locked_at_utc`.
 
 ### 4.1 admission.json template (placeholders only)
 
@@ -117,8 +122,8 @@ Declared at LOCK instead (see section 5): `hypothesis_family_id`,
   "research_unit_id": "<RESEARCH_UNIT_ID>",
   "parent_unit_id": null,
   "predecessor_ids": [],
-  "classification": "<TBD-BY-HUMAN>",
   "identity_state": "BOUNDARY_ONLY",
+  "classification_state": "PENDING_IDENTITY",
   "data_universe": {"market": "usdt-m-futures", "venue": "binance", "symbols": []},
   "claim_boundary": "<TBD-BY-HUMAN>",
   "failure_condition": "<TBD-BY-HUMAN>",
@@ -149,6 +154,7 @@ The post-LOCK immutable snapshot. Minimum content:
 lock_type           : "ru-lock-v1"
 research_unit_id
 identity_state      : "FROZEN"
+classification_state: "FINAL"
 lock_state          : "LOCKED"
 locked_at_utc
 --- Tier 2 hypothesis identity (declared here, immutable thereafter) ---
@@ -160,6 +166,7 @@ strategy_timeframe
 dataset_refs[] {ref, evidence_role}
 dataset_fingerprint
 evaluation_contract
+classification      : R1 / R2 / R3 / R4 / R5 derived result
 identity_sha256
 --- bindings carried forward from admission ---
 spec_sha256
@@ -244,6 +251,13 @@ I6  identity timing (Human Decision A): admission declares the Tier 1 boundary
     / invented family id is ever used to stand in for a missing identity
 I7  downstream artifacts (validation, claim, qualification, candidate,
     certification) cite lock_sha256 / identity_sha256 only
+I8  classification timing (Contract v1 section 3.0): admission declares
+    classification_state = PENDING_IDENTITY and omits the `classification` key;
+    the R1-R5 result is derived after Hypothesis Formation from the complete
+    triple and declared at LOCK with classification_state = FINAL, frozen
+    together with the identity. Pre-comparison evidence (data source, universe,
+    research objective, contract identity) is context only and is never recorded
+    as a classification
 ~~~
 
 ## 7. Manual validation checklist (no code, no runtime enforcement)
@@ -252,12 +266,15 @@ I7  downstream artifacts (validation, claim, qualification, candidate,
 [ ] directory name equals research_unit_id exactly
 [ ] admission.json validates against section 4 (all REQUIRED keys present)
 [ ] admission.json declares identity_state = BOUNDARY_ONLY
+[ ] admission.json declares classification_state = PENDING_IDENTITY
+[ ] admission.json contains no `classification` key (derived at LOCK only)
 [ ] admission.json contains NO Tier 2 key (not null, not empty, not sentinel)
 [ ] no placeholder token remains in any declared field of admission.json / lock.json
-[ ] classification recorded together with the R1-R5 rationale
+[ ] pre-comparison context (if recorded) is labelled as context, not classification
 [ ] oos_contract_ref carries name + version + hash and restates no threshold
 [ ] spec_sha256 / admission_sha256 recomputed per section 5 at admission
 [ ] lock.json declares identity_state = FROZEN with the full Tier 2 identity
+[ ] lock.json declares classification_state = FINAL plus the R1-R5 result and its rationale
 [ ] identity_sha256 / dataset_fingerprint / lock_sha256 recomputed per section 5 at LOCK
 [ ] evidence_role assigned to every dataset_ref, exactly one role per dataset, at LOCK
 [ ] lock.json immutable sets equal contract section 6 (Tier 1 + Tier 2)
