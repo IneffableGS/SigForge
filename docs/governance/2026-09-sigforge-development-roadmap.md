@@ -133,6 +133,18 @@ Validation remains separately governed (60 clean UTC days for H-BBO-CD)
 the PDA is a governance/artifact mechanism, never a runtime subsystem
 ~~~
 
+Pre-start accounting — Discovery clean-day counter (contract v1 section 4.1):
+Discovery is measured in **clean UTC calendar days** (sealed manifest, heartbeat
+continuity, coverage audit PASS, clock PASS, watermark not THROTTLE/PAUSED, WORM
+integrity). The count is produced by
+`src/sigforge/layer7_evolution/research/clean_day.py` — pure research-plane
+functions, pinned predicate version `clean-day-v1`, no runtime, CLI, registry or
+database — and is compared with the active spec's `discovery_window_days`
+(resolved statically through the amendment chain: 60 → 30 for H-BBO-CD). A
+non-clean day is recorded with its reason and never counted; there is no
+automatic extension and no result dependence. Discovery START remains a separate
+Human Gate, so with no authorized boundary the count is zero by construction.
+
 ---
 
 ## PHASE C — Research Qualification

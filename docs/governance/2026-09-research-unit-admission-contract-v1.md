@@ -238,6 +238,77 @@ Existing lifecycles remain authoritative and unchanged:
 RU states describe only: whether this research commitment is approved, frozen,
 running, and how it ended.
 
+### 4.1 Discovery window accounting (clean UTC days)
+
+The Discovery duration (`discovery_window_days`, section 6.1) is counted in
+**clean UTC calendar days**, never in elapsed 24h blocks, wall-clock hours,
+process uptime or heartbeat counts.
+
+**Predicate authority (unchanged, not redefined here).** The clean-day predicate
+is the unit contract's Discovery clean-day definition
+(`docs/research/2026-09-05-btc-only-current-data-contract-draft.md` sections 7
+and 7A), recorded as governed ledger rules for the unit. For H-BBO-CD:
+
+~~~text
+clean day = complete UTC day with
+              sealed manifest
+              heartbeat continuity
+              coverage audit PASS
+              clock PASS
+              storage watermark not THROTTLE / PAUSED
+              WORM integrity
+~~~
+
+~~~text
+predicate version : clean-day-v1   (pinned; any semantic change needs a new version)
+implementation    : src/sigforge/layer7_evolution/research/clean_day.py
+                    research plane, pure functions, no IO / registry / CLI / service
+~~~
+
+**Counting rules.**
+
+~~~text
+1  one UTC calendar day contributes at most one count
+2  fail-closed: any missing, unknown or non-PASS signal -> NOT a clean day
+3  a non-clean day is never repaired, re-sealed or reinterpreted; it is recorded
+   with its reason and excluded from the clean counter (contract section 7)
+4  counting starts at the authorized Discovery Start boundary; when no boundary
+   is authorized nothing is counted (NO_DISCOVERY_START_BOUNDARY)
+5  days excluded by governance (historical context / exploratory days) never
+   enter the window
+6  no automatic extension and no early stop: the window completes when the clean
+   count reaches `discovery_window_days`; a shortfall stays NOT_COMPLETE
+7  no result dependence: performance, PnL, IC and signal values are not inputs
+   to the predicate or the count
+8  Validation accounting is separate and unchanged (contract section 10)
+9  the target is resolved statically, exactly like the active spec (section 6.1):
+   no APPROVED amendment -> the admission spec's duration; APPROVED amendment ->
+   the amended `discovery_window_days` (H-BBO-CD: 60 -> 30 via PDA-001)
+~~~
+
+Non-clean days are listed with reasons so the Discovery-budget decision
+(contract section 19: "Discovery budget exhausted -> STOP") stays a Human Gate.
+This contract defines no numeric non-clean budget.
+
+**Signal vocabulary (existing producers, cited).**
+
+~~~text
+sealed manifest   bookticker day manifest seal             -> sealed / unsealed
+heartbeat         DiscoveryObservation.heartbeat_status    -> "HEALTHY"
+clock             DiscoveryObservation.clock_status        -> "SYNCED"
+data integrity    DiscoveryObservation.data_integrity_status -> "PASS"
+coverage audit    l1_acquisition per-symbol verdict        -> "PASS" / "FAIL"
+storage watermark bookticker disk_watermark.classify()     -> SAFE / WARNING /
+                                                              THROTTLE / PAUSED
+~~~
+
+Translation from that vocabulary into the predicate is explicit and fail-closed
+(only the exact literals above are accepted; anything else fails the day).
+
+Non-goals: no ResearchUnit class, no registry, no database, no CLI, no runtime
+resolver, no automatic Discovery start and no automatic LOCK. The Discovery
+Start boundary remains a separate Human Gate (section 7).
+
 ---
 
 ## 5. Required Artifact (H7)
