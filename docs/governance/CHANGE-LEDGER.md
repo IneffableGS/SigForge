@@ -1,0 +1,43 @@
+# SigForge Governance Change Ledger
+
+> **Type:** Append-only ledger of architecture / governance changes
+> **Date (UTC):** 2026-09-14
+> **Status:** ACTIVE
+
+Purpose: let any future reader answer **"why is the system like this?"**.
+
+Scope note: this ledger covers architecture and governance changes across the
+repository. The older, narrower
+`docs/hardening/Change_Log.md` remains the change log for the Production
+Hardening track only; it is not superseded by this file.
+
+## Entry format
+
+| Field | Meaning |
+|---|---|
+| Date | UTC date of the change |
+| Change ID | `CHG-YYYY-MM-NNN` |
+| Decision | what was decided |
+| Reason | why |
+| Evidence | artifacts / file references that justify it |
+| Affected boundary | architecture / governance / Frozen Zone / research / docs |
+| Human approver | who authorized it (or `not required` for TYPE A/B) |
+| Commit | commit SHA (or `not committed`) |
+| Tests | verification performed |
+| Rollback | how to undo |
+
+## Ledger
+
+| Date | Change ID | Decision | Reason | Evidence | Affected boundary | Human approver | Commit | Tests | Rollback |
+|---|---|---|---|---|---|---|---|---|---|
+| 2026-09-14 | CHG-2026-09-001 | Adopt the Development Constitution, Development Roadmap, AI Anti-Drift Protocol, Research Audit Protocol, Change Ledger, Known Ambiguities Register, Forbidden Shortcuts Register, and Research Unit Admission Contract v1 | A research-unit contract and a durable development governance skeleton were required before any new research could legally enter the existing chain; prior audits established that no `ResearchUnit` code contract exists | `docs/governance/2026-09-sigforge-development-constitution.md`; `docs/governance/2026-09-research-unit-admission-contract-v1.md`; audits of 2026-09-13/14 recorded in this session | governance / docs only (no production code, no Frozen Zone) | Human Gate 2026-09-14 (H1–H9) | (this commit) | docs-only; git diff reviewed; no production file touched | Revert this commit (docs-only) |
+| 2026-09-14 | CHG-2026-09-002 | Register AMB-001 (OOS window / sample-count semantics) as an open Governance Blocker | Implementation (`oos_split` 35-day windows, `claim_policy_v1` sample_n_min=200, `measure.py` daily-only buckets) cannot satisfy all three simultaneously without an aggregation rule; resolving it by guessing would change governance semantics | `docs/governance/KNOWN-AMBIGUITIES.md` AMB-001; `src/sigforge/layer7_evolution/alpha/oos_split.py`; `alpha/claim_policy.py`; `alpha/measure.py` | governance (research evidence interpretation) | Human decision pending | (this commit) | docs-only | Revert this commit |
+
+## Usage rules
+
+* One row per material architecture or governance change; documentation-only
+  changes that do not alter semantics may be aggregated.
+* A change that touches the Frozen Zone requires its own row with the explicit
+  approver identity.
+* Rows are append-only. Corrections are made by adding a new row that references
+  the earlier Change ID, never by editing history.

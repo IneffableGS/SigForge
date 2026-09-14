@@ -1,0 +1,193 @@
+# SigForge Development Roadmap
+
+> **Type:** Capability-ordered development roadmap
+> **Date (UTC):** 2026-09-14
+> **Status:** ADOPTED (Human Gate 2026-09-14)
+> **Companion:** `docs/governance/2026-09-sigforge-development-constitution.md`
+
+This is not a TODO list. Phases are ordered by **capability dependency**: a
+later phase may not start until the earlier phase's exit criteria are met and its
+Human Gate has been passed.
+
+~~~text
+PHASE A  Research Unit Governance
+   -> PHASE B  Research Admission / Lock
+   -> PHASE C  Research Qualification
+   -> PHASE D  Candidate Formation
+   -> PHASE E  Certification
+   -> PHASE F  Human Pilot Mainnet
+   -> PHASE G  Production Qualification
+   -> PHASE H  Strategy Handoff
+   -> PHASE I  StrategyDecision -> TradeIntent
+   -> PHASE J  Controlled Production
+~~~
+
+---
+
+## PHASE A — Research Unit Governance
+
+| Field | Content |
+|---|---|
+| Purpose | Establish the governance skeleton and the Research Unit admission contract. |
+| Inputs | Existing governance docs (`docs/architecture/constitution.md`, master execution guide, CTD v2, global execution map); repository evidence audit. |
+| Outputs | `docs/governance/` constitution, roadmap, anti-drift protocol, research audit protocol, change ledger, ambiguities register, forbidden shortcuts register; Research Unit Admission Contract v1. |
+| Preconditions | None (documentation/governance only). |
+| Human Gates | Adoption of H1–H9; adoption of this document set. |
+| Forbidden shortcuts | Creating a `ResearchUnit` class/DB/CLI; changing thresholds; touching Frozen Zone. |
+| Evidence required | Repository citations for every claim; explicit FACT/INFERENCE/UNKNOWN labelling. |
+| Exit criteria | All Phase A documents adopted; contract v1 published; no production code changed. |
+| Failure criteria | Any production/Frozen Zone file modified; any threshold restated inconsistently. |
+| Rollback / stop | Revert the governance documents (docs-only change); STOP and request Human decision. |
+
+---
+
+## PHASE B — Research Admission / Lock
+
+| Field | Content |
+|---|---|
+| Purpose | Admit one real Research Unit and lock its identity and contracts. |
+| Inputs | Phase A contract; a concrete research question; dataset selection. |
+| Outputs | `docs/research/<research_unit_id>/{preregistration.md, admission.json, lock.json}`; classification decision; Human decision record. |
+| Preconditions | Phase A exit; OOS ambiguity (AMB-001) either clarified or explicitly accepted as open. |
+| Human Gates | Admission decision (`APPROVED/REJECTED/DEFERRED/SUPERSEDED`); classification (R1–R5) confirmation. |
+| Forbidden shortcuts | Reusing a CLOSED line's triple under a new id; parameter-only "new" units; copying thresholds instead of referencing the claim plane. |
+| Evidence required | Fingerprints (spec, dataset, admission); baseline HEAD; evidence-role assignment per dataset. |
+| Exit criteria | Unit LOCKED with all four fingerprints recorded. |
+| Failure criteria | Missing/ambiguous identity fields; role assignment that upgrades context to alpha evidence. |
+| Rollback / stop | Unit stays `PROPOSED`; the id may be abandoned but never reused after REJECTED. |
+
+---
+
+## PHASE C — Research Qualification
+
+| Field | Content |
+|---|---|
+| Purpose | Produce and qualify research evidence under the frozen evaluation contract. |
+| Inputs | Locked unit; `ALPHA_EVIDENCE` datasets; existing `validation_runner` / claim plane. |
+| Outputs | Validation runs, IC series, OOS partitions, claim verdicts (or insufficiency), multiplicity accounting. |
+| Preconditions | Phase B exit; data availability proven; runner verifies all four LOCK fingerprints. |
+| Human Gates | Starting an evaluation run on new data; any interpretation of an ambiguous claim contract. |
+| Forbidden shortcuts | Treating CONTEXT/TCA as alpha evidence; re-running with tuned parameters and reporting the best; bypassing multiplicity. |
+| Evidence required | Machine-readable artifacts with hashes; sample counts; leakage and multiplicity audits. |
+| Exit criteria | Claim verdict reached under `claim_policy_v1`, or an explicit insufficiency recorded. |
+| Failure criteria | Cannot satisfy the claim plane, or ambiguity blocks interpretation. |
+| Rollback / stop | Record insufficiency; do not relax thresholds; STOP for Human decision. |
+
+---
+
+## PHASE D — Candidate Formation
+
+| Field | Content |
+|---|---|
+| Purpose | Turn qualified research into a candidate candidate record without touching certification. |
+| Inputs | Phase C qualified evidence; authority/gate evaluation. |
+| Outputs | Candidate artifact + authority decision (`ENHANCE_ACTIVE` or blocked). |
+| Preconditions | Phase C exit; 22 bps net-edge contract satisfied for the claimed cell. |
+| Human Gates | Promotion of an alpha to `shadow`/`live` states (`lifecycle_governance`, `human_approved`). |
+| Forbidden shortcuts | Creating a candidate without qualification; editing candidate state to satisfy certification. |
+| Evidence required | Authority decision + provenance chain back to the Research Unit id. |
+| Exit criteria | Candidate exists with a complete evidence chain. |
+| Failure criteria | Authority blocked; missing provenance; uncertified candidate ranked or recommended. |
+| Rollback / stop | Candidate remains unborn; STOP. |
+
+---
+
+## PHASE E — Certification
+
+| Field | Content |
+|---|---|
+| Purpose | Certify a candidate under the frozen certification contract. |
+| Inputs | Phase D candidate; certification evidence chain. |
+| Outputs | `certification_decision.json` consistent with `governance_state` validation. |
+| Preconditions | Phase D exit; evidence chain recheck complete; venue cost verified where claimed. |
+| Human Gates | Certification decision; any change to certification thresholds. |
+| Forbidden shortcuts | `final_state=CERTIFIED` with any decision-tree FAIL; `real_trading_eligible` without a certified candidate. |
+| Evidence required | Decision tree, evidence-chain recheck, execution-blocked flag, thresholds used. |
+| Exit criteria | Certification artifact passes the governance consistency check, or an explicit NOT CERTIFIED outcome. |
+| Failure criteria | Consistency findings; unverifiable evidence chain. |
+| Rollback / stop | Certification not granted; `REAL_TRADING_ELIGIBLE` remains false. |
+
+---
+
+## PHASE F — Human Pilot Mainnet
+
+| Field | Content |
+|---|---|
+| Purpose | Measure **venue cost, execution quality and TCA** with real capital under Human authorization. |
+| Inputs | Certified candidate; explicit trading authorization; frozen execution configuration. |
+| Outputs | TCA / venue-cost measurements; execution evidence; incident records. |
+| Preconditions | Phase E exit; live preflight and readiness gates pass; Human authorization recorded. |
+| Human Gates | The trading authorization itself, and every order-level confirmation required by HITL. |
+| Forbidden shortcuts | Using pilot fills as alpha evidence; interpreting pilot PnL as alpha proof; bypassing HITL. |
+| Evidence required | Venue-verified cost inputs, fills, reconciliation, and incident log. |
+| Exit criteria | Predefined pilot scope completed with TCA measurement recorded. |
+| Failure criteria | Any safety/reconciliation breach, or an attempt to back-fill alpha evidence from the pilot. |
+| Rollback / stop | Halt trading; preserve evidence; STOP for Human decision. |
+
+---
+
+## PHASE G — Production Qualification
+
+| Field | Content |
+|---|---|
+| Purpose | Decide production enablement from certified candidate plus verified operational evidence. |
+| Inputs | Phase E/F outputs; readiness audit; operational evidence. |
+| Outputs | Production qualification decision; updated readiness state. |
+| Preconditions | Certification + pilot TCA evidence + operational readiness. |
+| Human Gates | Production enablement decision. |
+| Forbidden shortcuts | Enabling production because "the pilot looked good"; treating readiness as certification. |
+| Evidence required | Readiness criteria satisfied item by item, with evidence. |
+| Exit criteria | Qualification granted or explicitly refused. |
+| Failure criteria | Any unmet readiness item. |
+| Rollback / stop | Keep `REAL_TRADING_ELIGIBLE = false`; STOP. |
+
+---
+
+## PHASE H — Strategy Handoff
+
+| Field | Content |
+|---|---|
+| Purpose | Hand a qualified strategy to the decision layer with full provenance. |
+| Inputs | Phase G qualification; strategy definition + versions. |
+| Outputs | Strategy registration with frozen definition and provenance chain. |
+| Preconditions | Phase G exit. |
+| Human Gates | Handoff approval. |
+| Forbidden shortcuts | Handing off an unqualified strategy; editing the definition after handoff without a new registration. |
+| Evidence required | Definition fingerprint, version identifiers, evidence pointers. |
+| Exit criteria | Strategy registered and addressable by the decision layer. |
+| Failure criteria | Missing provenance or version drift. |
+| Rollback / stop | Registration withdrawn; STOP. |
+
+---
+
+## PHASE I — StrategyDecision -> TradeIntent
+
+| Field | Content |
+|---|---|
+| Purpose | Have the strategy-driven path emit `StrategyDecision` and `TradeIntent` under existing contracts. |
+| Inputs | Phase H registration; market data; existing decision pipeline. |
+| Outputs | Strategy decisions and TradeIntents with provenance. |
+| Preconditions | Phase H exit; decision/invariant tests passing. |
+| Human Gates | Any change to the intent contract (see H9 timeframe item). |
+| Forbidden shortcuts | An external script producing LONG/SHORT; the executor deciding direction. |
+| Evidence required | Decision and intent artifacts traceable to the strategy and the Research Unit. |
+| Exit criteria | Intents produced only through the sanctioned path, with provenance. |
+| Failure criteria | Direction produced outside the research/candidate chain. |
+| Rollback / stop | Disable the path; STOP. |
+
+---
+
+## PHASE J — Controlled Production
+
+| Field | Content |
+|---|---|
+| Purpose | Operate the certified, qualified strategy inside the controlled execution chain. |
+| Inputs | Phase I; production authorization. |
+| Outputs | Operating system with monitoring, reconciliation, incident handling and rollback. |
+| Preconditions | Phase I exit; all Frozen Zone controls intact. |
+| Human Gates | Production go-live; any boundary change. |
+| Forbidden shortcuts | Bypassing Policy/OMS; disabling gates for convenience. |
+| Evidence required | Continuous reconciliation, monitoring, and incident records. |
+| Exit criteria | Sustained operation within the governed envelope. |
+| Failure criteria | Gate bypass, reconciliation failure, or unauthorized change. |
+| Rollback / stop | Engage kill switch / halt; preserve evidence; STOP for Human decision. |
