@@ -47,10 +47,18 @@ async def test_certified_candidate_uses_strategy_engine_intent(tmp_path, monkeyp
         settings=SigForgeSettings(),
     )
     service = TradeService(app)
-    cand = FirstOrderCandidate(
+    # DEC-CERTAUTH-2026-09-16: the certified candidate provenance must be
+    # verifier-checkable against a real canonical decision artifact.
+    from sigforge.application.decision_store import DecisionStore
+    from tests.certauth_helpers import hex64, seed_decision, verified_candidate
+
+    decision, decision_store = seed_decision(
+        tmp_path, candidate_id="cand-x", evidence_fingerprint=hex64("ev-1")
+    )
+    app.certification_decision_store = decision_store
+    cand = verified_candidate(
+        decision,
         symbol="BTC/USDT",
-        horizon=6,
-        direction="long",
         strategy_id="cand-x",
         model_id="m1",
         gross_edge_bps=40.0,
@@ -58,10 +66,6 @@ async def test_certified_candidate_uses_strategy_engine_intent(tmp_path, monkeyp
         net_edge_bps=25.0,
         ci_low_bps=25.0,
         ci_high_bps=40.0,
-        certified=True,
-        evidence_fingerprint="ev-1",
-        certification_decision_ref="cert-" + "0" * 59,
-        certification_decision_fingerprint="0" * 64,
     )
     monkeypatch.setattr(
         "sigforge.application.trade_service.run_candidate_selection",

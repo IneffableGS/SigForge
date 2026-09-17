@@ -26,9 +26,11 @@ def candidate_authorization_checks(
             "direction_consistent": False,
         }
     return {
-        "measured_edge_valid": bool(candidate.certified),
+        # DEC-CERTAUTH-2026-09-16 (Phase 7): measured-edge authorization keys
+        # are evidence-plane facts, never candidate.certified.
+        "measured_edge_valid": bool(candidate.evidence_gate_passed and candidate.certified),
         "measured_edge_ge_min": bool(
-            candidate.certified and candidate.ci_low_bps >= float(min_edge_bps)
+            candidate.evidence_gate_passed and candidate.certified and candidate.ci_low_bps >= float(min_edge_bps)
         ),
         "direction_consistent": candidate.direction in {"long", "short"},
     }

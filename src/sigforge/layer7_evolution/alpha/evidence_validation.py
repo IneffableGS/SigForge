@@ -131,6 +131,7 @@ def validate_alpha_evidence(
         ci_high=float(ci["high"]),
         sample_count=int(stats["sample_count"]),
         certified=bool(stats["certified"]),
+        evidence_gate_passed=bool(stats["certified"]),
         derivation=EDGE_DERIVATION,
         provenance={
             "record_kind": "alpha_validation",

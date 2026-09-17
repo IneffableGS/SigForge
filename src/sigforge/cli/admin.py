@@ -21,6 +21,7 @@ from sigforge.cli.admin_alpha_commands import (  # noqa: F401
     cmd_alpha_readiness,
     cmd_alpha_registry,
     cmd_alpha_report,
+    cmd_certification_decide,
     cmd_alpha_runtime_readiness,
     cmd_alpha_runtime_resolve,
     cmd_audit_reconcile,
@@ -94,6 +95,19 @@ def register_admin_parsers(parent, *, legacy: bool = False) -> None:
     outcomes = _add("outcomes", help=f"{prefix}Evaluate pending signal outcomes")
     outcomes.add_argument("--paper", action="store_true")
     outcomes.add_argument("--json", action="store_true")
+
+    certification_decide = _add(
+        "certification-decide",
+        help=f"{prefix}Run the unique Certification Authority on a sealed EvidencePackage (DEC-CERTAUTH-2026-09-16)",
+    )
+    if certification_decide is not None:
+        certification_decide.add_argument("--package", required=True, help="Path to an EvidencePackage artifact")
+        certification_decide.add_argument(
+            "--out",
+            required=True,
+            help="Output decision artifact path (append-only; same decision_id is idempotent)",
+        )
+        certification_decide.add_argument("--json", action="store_true")
 
     forecast_eval = _add("forecast-eval", help=f"{prefix}Evaluate pending L2 forecasts")
     forecast_eval.add_argument("--paper", action="store_true")
@@ -1334,6 +1348,8 @@ def dispatch_admin(args) -> int:
         return asyncio.run(forecast_cli.cmd_forecast_retrain_scheduler(args))
     if cmd == "leaderboard":
         return asyncio.run(cmd_leaderboard(args))
+    if cmd == "certification-decide":
+        return cmd_certification_decide(args)
     if cmd == "alpha-report":
         return cmd_alpha_report(args)
     if cmd == "ops-gate":

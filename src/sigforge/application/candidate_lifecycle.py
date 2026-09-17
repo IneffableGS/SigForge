@@ -59,7 +59,11 @@ def candidate_from_opportunity_and_evidence(
         net_edge_bps=float(evidence.net_edge_bps),
         ci_low_bps=float(evidence.ci_low),
         ci_high_bps=float(evidence.ci_high),
-        certified=bool(evidence.certified),
+        # DEC-CERTAUTH-2026-09-16 (Phase 7): certification authority no longer
+        # propagates from AlphaEvidence. `certified` can only be granted by
+        # CertifiedCandidateFactory from a verified CertificationDecision.
+        certified=False,
+        evidence_gate_passed=bool(evidence.evidence_gate_passed),
         evidence_fingerprint=fingerprint,
         liquidity_available=liquidity_available,
         venue_feasible=venue_feasible,

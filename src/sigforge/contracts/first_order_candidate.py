@@ -19,6 +19,10 @@ class FirstOrderCandidate(BaseModel):
     ci_low_bps: float
     ci_high_bps: float | None = None
     certified: bool
+    # DEC-CERTAUTH-2026-09-16: evidence-level gate result propagated from
+    # AlphaEvidence for evidence-plane checks only. It must NEVER be used as
+    # a certification authority signal (that requires verified decision refs).
+    evidence_gate_passed: bool = False
     evidence_fingerprint: str = ""
     certification_decision_ref: str = ""
     certification_decision_fingerprint: str = ""

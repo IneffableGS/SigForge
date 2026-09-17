@@ -390,7 +390,9 @@ def _certification_verdict(
     min_net_ci_low_bps: float,
     min_samples: int,
 ) -> tuple[bool, list[str]]:
-    """Mirror ``certify_candidate`` semantics: net CI lower >= threshold + samples."""
+    """Evidence-level numeric gate (DEC-CERTAUTH-2026-09-16): this is NOT a
+certification authority; certification is exclusively
+``application.research_certification.evaluate_certification``."""
     reasons: list[str] = []
     if net_ci_low_bps is None:
         reasons.append("CI_UNAVAILABLE")

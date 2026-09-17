@@ -38,13 +38,17 @@ class StrategyIntentResolver:
     """Sole bridge: certified candidate -> StrategyDecision -> TradeIntent."""
 
     @staticmethod
-    def certification_reference_valid(candidate: FirstOrderCandidate) -> bool:
-        """Runtime convergence: certified requires a valid CertificationDecision ref."""
-        ref = candidate.certification_decision_ref or ""
-        fp = candidate.certification_decision_fingerprint or ""
-        if not ref.startswith("cert-") and len(ref) != 64:
-            return False
-        return len(fp) == 64 and all(c in "0123456789abcdef" for c in fp)
+    def certification_reference_valid(
+        candidate: FirstOrderCandidate,
+        decision_store: "DecisionStore | None" = None,
+    ) -> bool:
+        """Single-trust-root provenance check (canonical verifier)."""
+        from sigforge.application.certification_provenance import (
+            verify_certification_provenance,
+        )
+
+        verdict = verify_certification_provenance(candidate, decision_store)
+        return verdict.ok
 
     def resolve(
         self,
@@ -55,10 +59,11 @@ class StrategyIntentResolver:
         exit_plan: ExitPlan | None,
         evidence: EvidenceMeta | None = None,
         engine: Any | None = None,
+        decision_store: "DecisionStore | None" = None,
     ) -> TradeIntent | None:
         if not bool(getattr(candidate, "certified", False)):
             return None
-        if not self.certification_reference_valid(candidate):
+        if not self.certification_reference_valid(candidate, decision_store):
             return None
         if equity_usdt is None or equity_usdt <= 0:
             return None

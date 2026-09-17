@@ -5,6 +5,12 @@ package. Statistical thresholds are NOT lowered: CI-low >= 22 bps,
 n >= 50, expected net edge > 0, plus explicit OOS/Robustness/Replication/
 Multiplicity/Evidence/Provenance criteria. Missing/invalid criteria,
 fingerprints, or provenance never produce CERTIFIED.
+
+Qualification tightening (DEC-CERTAUTH-2026-09-16 / CHG-2026-09-015):
+qualification-backed criteria (oos/robustness/replication/multiplicity) can
+never PASS from producer declaration alone - a missing/unverifiable
+qualification_result_ref forces NOT_RUN; integrity criteria require
+mechanical_checks (recomputed by the canonical EvidencePackage model).
 """
 
 from __future__ import annotations
@@ -14,12 +20,18 @@ import json
 from pathlib import Path
 
 from sigforge.contracts.certification_decision import CertificationDecision
+from sigforge.contracts.evidence_package import EvidencePackage
 from sigforge.layer7_evolution.alpha.production_contract import (
     PRODUCTION_MIN_EDGE_BPS,
 )
 
 DEFAULT_RULES_VERSION = "cert-v1"
 DEFAULT_MIN_SAMPLES = 50
+
+# Criteria that require a verifiable QualificationResult reference to be PASS.
+_QUALIFICATION_BACKED_CRITERIA = ("oos", "robustness", "replication", "multiplicity")
+# Criteria that require mechanically recomputed package checks to be PASS.
+_MECHANICAL_CRITERIA = ("evidence_integrity", "provenance_integrity")
 
 
 def _sha256_text(text: str) -> str:
@@ -52,7 +64,20 @@ def evaluate_certification(
     if not (candidate_id and research_run_id and hypothesis_id):
         return _invalid(package, "candidate/research_run/hypothesis identity incomplete")
 
-    criteria_results: dict[str, str] = {
+    # DEC-CERTAUTH-2026-09-16 / CHG-2026-09-015 (Human Gate, 2026-09-16):
+    # qualification-backed criteria can never PASS on producer declaration.
+    # A missing or unverifiable QualificationResult reference forces NOT_RUN,
+    # which makes the decision NOT_CERTIFIED. Integrity criteria are only
+    # accepted when the package carries mechanical checks (recomputed by the
+    # canonical EvidencePackage model), never producer self-attestation.
+    qualification_ref = str(package.get("qualification_result_ref") or "").strip()
+    mechanical = package.get("mechanical_checks") or {}
+    mechanical_ok = (
+        isinstance(mechanical, dict)
+        and len(mechanical) > 0
+        and all(value is True for value in mechanical.values())
+    )
+    raw_criteria: dict[str, str] = {
         name: _criterion(package, name)
         for name in (
             "oos",
@@ -63,6 +88,13 @@ def evaluate_certification(
             "provenance_integrity",
         )
     }
+    criteria_results: dict[str, str] = {}
+    for name, value in raw_criteria.items():
+        if name in _QUALIFICATION_BACKED_CRITERIA and value == "PASS" and not qualification_ref:
+            value = "NOT_RUN"
+        if name in _MECHANICAL_CRITERIA and value == "PASS" and not mechanical_ok:
+            value = "NOT_RUN"
+        criteria_results[name] = value
     numbers = package.get("numbers") or {}
     net_ci_low = numbers.get("net_ci_low_bps")
     sample_count = numbers.get("sample_count")
@@ -104,6 +136,59 @@ def evaluate_certification(
         decision_timestamp_utc=CertificationDecision.now_utc(),
     )
 
+
+def evaluate_evidence_package(
+    package: "EvidencePackage",
+    *,
+    qualification_store: Any | None = None,
+) -> CertificationDecision:
+    """Authority entry for a canonical sealed EvidencePackage.
+
+    Binds the package's mechanically derived criteria/numbers into the
+    authority payload. The EvidencePackage fingerprint target is locked by
+    DEC-CERTAUTH-2026-09-16 (Human Gate): evidence_fingerprint ==
+    SHA256(canonical sealed EvidencePackage payload).
+
+    HG-QR-10 (2026-09-17): a non-empty ``qualification_result_ref`` is only
+    honored when the referenced QualificationResult artifact verifies
+    (existence + schema + fingerprint + research unit/hypothesis/evaluation
+    contract binding + criterion artifacts). Any verification failure downgrades
+    the reference to empty, which forces the qualification-backed criteria to
+    NOT_RUN and the decision to NOT_CERTIFIED.
+    """
+    from sigforge.application.qualification_result_verifier import (
+        verify_qualification_result_reference,
+    )
+    from sigforge.application.qualification_result_store import (
+        QualificationResultStore,
+    )
+
+    authority = package.to_authority_package()
+    ref = str(authority.get("qualification_result_ref") or "")
+    if ref:
+        store = (
+            qualification_store
+            if qualification_store is not None
+            else QualificationResultStore.default()
+        )
+        ok, _reasons, _result = verify_qualification_result_reference(
+            ref,
+            store=store,
+            expected_research_unit=package.research_unit_id or None,
+            expected_hypothesis=package.hypothesis_id,
+            expected_evaluation_contract=package.evaluation_contract_ref or None,
+        )
+        if not ok:
+            authority["qualification_result_ref"] = ""
+    return evaluate_certification(
+        authority,
+        min_net_ci_low_bps=PRODUCTION_MIN_EDGE_BPS,
+        min_samples=DEFAULT_MIN_SAMPLES,
+    )
+
+
+def min_samples_default() -> int:
+    return DEFAULT_MIN_SAMPLES
 
 def _invalid(package: dict, reason: str) -> CertificationDecision:
     fingerprint = package.get("evidence_fingerprint")

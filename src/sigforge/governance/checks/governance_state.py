@@ -1,9 +1,11 @@
 from __future__ import annotations
 
+import hashlib
 import json
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
+from sigforge.contracts.certification_decision import CertificationDecision
 from sigforge.governance.config import GovernanceConfig
 from sigforge.governance.context import RepoContext
 from sigforge.governance.model import (
@@ -188,14 +190,43 @@ def _validate_readiness(audit: dict) -> tuple[list[Finding], list[str]]:
 
 
 def _validate_cert_artifacts(files: list[Path]) -> tuple[list[Finding], int]:
+    """Validate certification artifacts (DEC-CERTAUTH-2026-09-16 migration).
+
+    * canonical ``CertificationDecision`` artifacts: strict schema validation
+      plus integrity (decision_fingerprint recomputed from fields); only a
+      canonical ``decision == CERTIFIED`` counts as a certified candidate.
+    * legacy private decision-tree reports: reclassified as audit records.
+      They are never counted as canonical certified candidates, but the
+      historical fail-closed contradiction guards are retained.
+    """
     findings: list[Finding] = []
     certified = 0
     for path in files:
-        doc = json.loads(path.read_text(encoding="utf-8"))
+        try:
+            doc = json.loads(path.read_text(encoding="utf-8"))
+        except Exception as exc:  # noqa: BLE001 - unreadable artifact fails closed
+            findings.append(Finding(f"{path.name}: unreadable ({exc})"))
+            continue
+        canonical: CertificationDecision | None = None
+        try:
+            canonical = CertificationDecision.model_validate(doc)
+        except Exception:
+            canonical = None
+        if canonical is not None:
+            recomputed = hashlib.sha256(
+                (
+                    f"{canonical.decision_id}|{canonical.decision}|"
+                    + json.dumps(canonical.criteria_results, sort_keys=True, separators=(",", ":"))
+                ).encode("utf-8")
+            ).hexdigest()
+            if recomputed != canonical.decision_fingerprint:
+                findings.append(Finding(f"{path.name}: canonical decision artifact tampered"))
+            if canonical.decision == "CERTIFIED":
+                certified += 1
+            continue
+        # -- legacy private decision-tree report (audit-only) -----------------
         certified_candidate = bool(doc.get("certified_candidate"))
         final_state = doc.get("final_state")
-        if certified_candidate:
-            certified += 1
         tree_results = [
             str(r.get("result", "")) for r in (doc.get("decision_tree") or [])
         ]

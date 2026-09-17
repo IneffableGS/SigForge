@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import pytest
-from pydantic import ValidationError
 
 from sigforge.application.research_certification import (
     evaluate_certification,
@@ -19,6 +18,7 @@ def _package(**overrides):
         "research_run_id": "run-1",
         "hypothesis_id": "H-TEST",
         "evidence_fingerprint": "0" * 64,
+        "qualification_result_ref": "qual-ref-1",
         "criteria": {
             "oos": "PASS",
             "robustness": "PASS",
@@ -31,6 +31,12 @@ def _package(**overrides):
             "net_ci_low_bps": 25.0,
             "sample_count": 100,
             "net_edge_bps": 40.0,
+        },
+        "mechanical_checks": {
+            "fingerprints_valid": True,
+            "evidence_refs_resolved": True,
+            "provenance_complete": True,
+            "evidence_gate_passed": True,
         },
     }
     pkg.update(overrides)
@@ -91,8 +97,53 @@ def test_write_load_roundtrip_and_no_overwrite(tmp_path):
         write_decision(decision, target)
 
 
+# ---------------------------------------------------------------------------
+# DEC-CERTAUTH-2026-09-16 / CHG-2026-09-015: qualification tightening (B2)
+# ---------------------------------------------------------------------------
+
+
+def test_missing_qualification_result_forces_not_run():
+    pkg = _package()
+    pkg["qualification_result_ref"] = ""
+    decision = evaluate_certification(pkg)
+    assert decision.decision == "NOT_CERTIFIED"
+    for name in ("oos", "robustness", "replication", "multiplicity"):
+        assert decision.criteria_results[name] == "NOT_RUN"
+    assert "NOT_RUN" in decision.decision_reason
+
+
+def test_producer_cannot_self_declare_qualification_pass():
+    """A declared PASS without a verifiable ref must be coerced, never honored."""
+    pkg = _package()
+    pkg["qualification_result_ref"] = "   "
+    decision = evaluate_certification(pkg)
+    assert decision.decision == "NOT_CERTIFIED"
+    assert decision.criteria_results["oos"] == "NOT_RUN"
+
+
+def test_integrity_criteria_require_mechanical_checks():
+    pkg = _package()
+    pkg["mechanical_checks"] = {}
+    decision = evaluate_certification(pkg)
+    assert decision.decision == "NOT_CERTIFIED"
+    assert decision.criteria_results["evidence_integrity"] == "NOT_RUN"
+    assert decision.criteria_results["provenance_integrity"] == "NOT_RUN"
+
+
+def test_failing_mechanical_check_forces_not_run():
+    pkg = _package()
+    pkg["mechanical_checks"]["evidence_gate_passed"] = False
+    decision = evaluate_certification(pkg)
+    assert decision.decision == "NOT_CERTIFIED"
+
+
+def test_invalid_still_invalid_for_malformed_package():
+    decision = evaluate_certification(_package(evidence_fingerprint="bad"))
+    assert decision.decision == "INVALID"
+
+
 def test_schema_rejects_bad_fingerprint():
-    with pytest.raises(ValidationError):
+    with pytest.raises(ValidationError := __import__("pydantic").ValidationError):
         CertificationDecision(
             candidate_id="c",
             research_run_id="r",

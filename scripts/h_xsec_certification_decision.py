@@ -1,11 +1,16 @@
-"""H-XSEC-4H-k24-h24 certification decision (Phase 4, non-production).
+"""H-XSEC-4H-k24-h24 research certification decision record (Phase 4).
 
-Runs the frozen fail-closed decision tree and the 16-item evidence-chain
-recheck, then attempts the formal production evidence path
-(validate_alpha_evidence) with the research evidence and records that it fails
-closed. The output is machine-readable certification_decision.json.
+RECLASSIFIED (DEC-CERTAUTH-2026-09-16 / CHG-2026-09-015, Human Gate):
+this script is a research/evidence/package producer and an audit record
+generator ONLY. Its ``final_state`` is NOT a production certification
+authority; the unique Certification Authority is
+``application.research_certification.evaluate_certification`` and its
+canonical ``CertificationDecision`` contract. This script's output must not
+be consumed as a canonical CertificationDecision.
 
-This script never modifies any Gate; it only evaluates states.
+Historical behavior retained below (frozen fail-closed decision tree and the
+16-item evidence-chain recheck; formal production evidence path
+(validate_alpha_evidence) recorded as fail-closed for research evidence).
 """
 
 from __future__ import annotations
@@ -202,6 +207,9 @@ def decision(ev: dict[str, Any]) -> dict[str, Any]:
             "rejects research evidence fail-closed. => NOT CERTIFIED."
         ),
     }
+
+
+AUTHORITY = "NONE - research/evidence/package producer only (DEC-CERTAUTH-2026-09-16)"
 
 
 def main() -> int:

@@ -137,7 +137,11 @@ def test_provider_feeds_certified_first_order_candidate(tmp_path):
         horizon=6,
         direction="long",
     )
-    assert candidate.certified is True
+    # DEC-CERTAUTH-2026-09-16 (Phase 7): evidence-level validation no longer
+    # grants ``certified``. Certification requires a verified
+    # CertificationDecision via CertifiedCandidateFactory.
+    assert candidate.certified is False
+    assert candidate.evidence_gate_passed is True
     assert candidate.strategy_id == HYP
     assert candidate.ci_low_bps >= 22.0
 

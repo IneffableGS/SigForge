@@ -38,14 +38,22 @@ from sigforge.persistence.decision_ledger import DecisionLedger
 logger = logging.getLogger(__name__)
 
 
-def _decision_reference_valid(candidate) -> bool:
-    """Certified candidate binding must carry a valid CertificationDecision ref."""
-    ref = getattr(candidate, "certification_decision_ref", "") or ""
-    fp = getattr(candidate, "certification_decision_fingerprint", "") or ""
-    if not (ref.startswith("cert-") or len(ref) == 64):
-        return False
-    return len(fp) == 64 and all(c in "0123456789abcdef" for c in fp)
+def _decision_reference_valid(candidate, decision_store=None) -> bool:
+    """Certified candidate binding must carry VERIFIABLE decision provenance.
 
+    DEC-CERTAUTH-2026-09-16 (CHG-2026-09-015): format validity alone is not
+    sufficient. Delegates to the canonical provenance verifier. The store is
+    resolved from the app (``app.certification_decision_store``) with the
+    production default (repo certification glob) as fallback.
+    """
+    from sigforge.application.certification_provenance import (
+        verify_certification_provenance,
+    )
+    from sigforge.application.decision_store import DecisionStore
+
+    store = decision_store if decision_store is not None else DecisionStore.default()
+    verdict = verify_certification_provenance(candidate, store)
+    return verdict.ok
 
 def _ledger_append(
     ledger: DecisionLedger,
@@ -393,7 +401,10 @@ class TradeService:
         if (
             bound_candidate is None
             or not bool(bound_candidate.certified)
-            or not _decision_reference_valid(bound_candidate)
+            or not _decision_reference_valid(
+                bound_candidate,
+                getattr(self._app, "certification_decision_store", None),
+            )
         ):
             # Defense in depth: even a READY authorization must be backed by a
             # certified candidate binding with a valid CertificationDecision ref
@@ -457,6 +468,9 @@ class TradeService:
             equity_usdt=equity,
             exit_plan=exit_plan,
             evidence=ev,
+            decision_store=getattr(
+                self._app, "certification_decision_store", None
+            ),
         )
         if resolved is None:
             result.state["candidate_mainline_block"] = (

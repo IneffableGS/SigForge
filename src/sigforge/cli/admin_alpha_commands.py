@@ -2806,3 +2806,51 @@ def cmd_offline_sizing_train(args) -> int:
         if policy.message:
             print(f"  {policy.message}")
     return 0 if policy.sample_n >= evo.offline_sizing_min_samples else 1
+
+
+def cmd_certification_decide(args) -> int:
+    """Run the unique Certification Authority on a sealed EvidencePackage.
+
+    DEC-CERTAUTH-2026-09-16 / CHG-2026-09-015: certification is a
+    research-unit/strategy-version lifecycle event triggered by an explicit
+    governance command - never an hourly or runtime decision path.
+    """
+    import json
+    from pathlib import Path
+
+    from sigforge.application.decision_store import DecisionStore
+    from sigforge.application.research_certification import evaluate_evidence_package
+    from sigforge.contracts.evidence_package import EvidencePackage
+
+    try:
+        package = EvidencePackage.load(Path(args.package))
+    except Exception as exc:  # noqa: BLE001 - fail-closed CLI error reporting
+        print(f"ERROR: invalid evidence package: {exc}")
+        return 2
+
+    decision = evaluate_evidence_package(package)
+
+    target = Path(args.out)
+    store = DecisionStore([target])
+    written = store.write(decision, target)
+
+    payload = {
+        "decision": decision.decision,
+        "decision_id": decision.decision_id,
+        "decision_fingerprint": decision.decision_fingerprint,
+        "evidence_fingerprint": decision.evidence_fingerprint,
+        "package_id": package.package_id,
+        "criteria_results": decision.criteria_results,
+        "decision_reason": decision.decision_reason,
+        "artifact": str(written),
+    }
+    if getattr(args, "json", False):
+        print(json.dumps(payload, sort_keys=True, indent=2))
+    else:
+        print("decision:", decision.decision)
+        print("decision_id:", decision.decision_id)
+        print("evidence_fingerprint:", decision.evidence_fingerprint)
+        print("artifact:", written)
+    if decision.decision == "INVALID":
+        return 2
+    return 0

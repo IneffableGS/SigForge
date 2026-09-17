@@ -22,6 +22,10 @@ class AlphaEvidence:
     provenance: dict[str, Any]
     evidence_fingerprints: dict[str, str]
     validated_at: str
+    # DEC-CERTAUTH-2026-09-16: evidence-level gate result. NOT a certification
+    # authority signal; ``certified`` is retained temporarily as a deprecated
+    # alias of this value until the de-authorization migration completes.
+    evidence_gate_passed: bool = False
 
     def to_dict(self) -> dict[str, Any]:
         return {

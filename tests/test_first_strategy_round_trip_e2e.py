@@ -77,11 +77,18 @@ def _package() -> dict:
         "research_run_id": "run-e2e",
         "hypothesis_id": "hyp-e2e",
         "evidence_fingerprint": canonical,
+        "qualification_result_ref": "qual-e2e",
         "criteria": criteria,
         "numbers": {
             "net_ci_low_bps": 25.0,
             "net_edge_bps": 30.0,
             "sample_count": 60,
+        },
+        "mechanical_checks": {
+            "fingerprints_valid": True,
+            "evidence_refs_resolved": True,
+            "provenance_complete": True,
+            "evidence_gate_passed": True,
         },
     }
 
@@ -99,7 +106,7 @@ def _candidate(decision) -> FirstOrderCandidate:
         ci_low_bps=25.0,
         ci_high_bps=40.0,
         certified=True,
-        evidence_fingerprint="2" * 64,
+        evidence_fingerprint=decision.evidence_fingerprint,
         certification_decision_ref=decision.decision_id,
         certification_decision_fingerprint=decision.decision_fingerprint,
     )
@@ -147,6 +154,11 @@ async def test_full_synthetic_strategy_round_trip_evidence_passes(tmp_path) -> N
 
     decision = evaluate_certification(_package())
     assert decision.decision == "CERTIFIED", decision.decision_reason
+    # DEC-CERTAUTH-2026-09-16: candidate provenance must be verifier-checkable
+    from sigforge.application.decision_store import DecisionStore
+
+    decision_store = DecisionStore([tmp_path])
+    decision_store.write(decision, tmp_path / "certification_decision.json")
     cand = _candidate(decision)
 
     now = datetime.now(timezone.utc)
@@ -169,6 +181,7 @@ async def test_full_synthetic_strategy_round_trip_evidence_passes(tmp_path) -> N
         equity_usdt=Decimal("300"),
         exit_plan=plan,
         evidence=evidence,
+        decision_store=decision_store,
     )
     assert intent is not None, "strategy authority produced no intent"
     assert intent.strategy_source is not None

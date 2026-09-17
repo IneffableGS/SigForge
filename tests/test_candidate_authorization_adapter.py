@@ -25,6 +25,7 @@ def _candidate(**overrides) -> FirstOrderCandidate:
         ci_low_bps=22.0,
         ci_high_bps=22.0,
         certified=True,
+        evidence_gate_passed=True,
         evidence_fingerprint="fp1",
         liquidity_available=True,
         venue_feasible=True,
