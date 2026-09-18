@@ -83,9 +83,10 @@ async def test_trade_service_l1_l5_blocks_without_certified_candidate(tmp_path):
         auto_confirm=True,
     )
 
-    # L1->L5 wiring produces an advisory intent, but the candidate gate must
-    # block authorization without a certified candidate (NO-CANDIDATE
-    # contract; same expectation as tests/test_m5_smoke.py).
+    # P3 (ARCH-RESET Option A): the trade mainline publishes NO intent event
+    # without a certified candidate (candidate_lifecycle contract:
+    # NO-CANDIDATE -> NO-INTENT -> NO-ORDER -> NO-POSITION). The advisory L4
+    # intent stays in-memory and is never published to the execution bus.
     assert result.intent is not None
     assert result.proposal is None
     assert result.order is None
@@ -94,6 +95,6 @@ async def test_trade_service_l1_l5_blocks_without_certified_candidate(tmp_path):
     assert len(positions) == 0
 
     replayed = await app.bus.replay(result.trace_id)
-    assert EventType.TRADE_INTENT in {e.event_type for e in replayed}
-    audit_files = list((tmp_path / "data" / "audit").glob("audit-*.jsonl"))
-    assert audit_files
+    assert EventType.TRADE_INTENT not in {e.event_type for e in replayed}
+    # No execution-spine activity may occur either (no proposal, no order,
+    # no position above) — the spine stays untouched without a candidate.

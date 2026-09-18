@@ -10,28 +10,7 @@ from sigforge.application.strategy_engine.strategy_intent_resolver import (
     EvidenceMeta,
     StrategyIntentResolver,
 )
-from sigforge.contracts.first_order_candidate import FirstOrderCandidate
-
-
-def _candidate(*, certified: bool = True) -> FirstOrderCandidate:
-    decision_ref = "cert-" + "0" * 59
-    decision_fp = "0" * 64
-    return FirstOrderCandidate(
-        symbol="BTC/USDT",
-        horizon=6,
-        direction="long",
-        strategy_id="s1",
-        model_id="m1",
-        gross_edge_bps=40.0,
-        tca_bps=15.0,
-        net_edge_bps=25.0,
-        ci_low_bps=25.0,
-        ci_high_bps=40.0,
-        certified=certified,
-        evidence_fingerprint="ev-1",
-        certification_decision_ref=decision_ref if certified else "",
-        certification_decision_fingerprint=decision_fp if certified else "",
-    )
+from tests.certauth_helpers import seed_decision, verified_candidate
 
 
 def _market() -> MarketContext:
@@ -46,9 +25,11 @@ def _plan() -> ExitPlan:
     )
 
 
-def test_certified_candidate_produces_strategy_intent() -> None:
+def test_certified_candidate_produces_strategy_intent(tmp_path) -> None:
+    decision, store = seed_decision(tmp_path)
+    candidate = verified_candidate(decision)
     intent = StrategyIntentResolver().resolve(
-        candidate=_candidate(),
+        candidate=candidate,
         market=_market(),
         equity_usdt=Decimal("200"),
         exit_plan=_plan(),
@@ -59,38 +40,71 @@ def test_certified_candidate_produces_strategy_intent() -> None:
             sample_count=60,
             confidence=Decimal("0.7"),
         ),
+        decision_store=store,
     )
     assert intent is not None
     assert intent.strategy_source is not None
     assert intent.strategy_source["candidate_id"] == "s1"
+    assert intent.strategy_source["certification_id"] == decision.decision_id
+    assert (
+        intent.strategy_source["certification_decision_fingerprint"]
+        == decision.decision_fingerprint
+    )
     assert intent.strategy_source["evidence_id"] == "ev-1"
 
 
-def test_missing_exit_plan_fails_closed() -> None:
+def test_unverifiable_decision_reference_fails_closed(tmp_path) -> None:
+    """Format-valid but unverifiable refs must never produce an intent."""
+    from tests.certauth_helpers import verified_candidate as vc
+
+    decision, _unused_store = seed_decision(tmp_path / "a")
+    # candidate provenance points at a decision that is NOT in the used store
+    candidate = vc(decision)
+    empty_store_root = tmp_path / "b"
+    empty_store_root.mkdir()
+    from sigforge.application.decision_store import DecisionStore
+
     intent = StrategyIntentResolver().resolve(
-        candidate=_candidate(),
+        candidate=candidate,
+        market=_market(),
+        equity_usdt=Decimal("200"),
+        exit_plan=_plan(),
+        decision_store=DecisionStore([empty_store_root]),
+    )
+    assert intent is None
+
+
+def test_missing_exit_plan_fails_closed(tmp_path) -> None:
+    decision, store = seed_decision(tmp_path)
+    intent = StrategyIntentResolver().resolve(
+        candidate=verified_candidate(decision),
         market=_market(),
         equity_usdt=Decimal("200"),
         exit_plan=None,
+        decision_store=store,
     )
     assert intent is None
 
 
-def test_uncertified_candidate_fails_closed() -> None:
+def test_uncertified_candidate_fails_closed(tmp_path) -> None:
+    decision, store = seed_decision(tmp_path)
     intent = StrategyIntentResolver().resolve(
-        candidate=_candidate(certified=False),
+        candidate=verified_candidate(decision, certified=False),
         market=_market(),
         equity_usdt=Decimal("200"),
         exit_plan=_plan(),
+        decision_store=store,
     )
     assert intent is None
 
 
-def test_missing_equity_fails_closed() -> None:
+def test_missing_equity_fails_closed(tmp_path) -> None:
+    decision, store = seed_decision(tmp_path)
     intent = StrategyIntentResolver().resolve(
-        candidate=_candidate(),
+        candidate=verified_candidate(decision),
         market=_market(),
         equity_usdt=Decimal("0"),
         exit_plan=_plan(),
+        decision_store=store,
     )
     assert intent is None

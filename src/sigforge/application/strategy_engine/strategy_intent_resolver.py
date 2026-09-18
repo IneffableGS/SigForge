@@ -63,7 +63,12 @@ class StrategyIntentResolver:
     ) -> TradeIntent | None:
         if not bool(getattr(candidate, "certified", False)):
             return None
-        if not self.certification_reference_valid(candidate, decision_store):
+        from sigforge.application.certification_provenance import (
+            verify_certification_provenance,
+        )
+
+        provenance = verify_certification_provenance(candidate, decision_store)
+        if not provenance.ok:
             return None
         if equity_usdt is None or equity_usdt <= 0:
             return None
@@ -115,4 +120,19 @@ class StrategyIntentResolver:
 
         if decision.action not in (StrategyAction.OPEN_LONG, StrategyAction.OPEN_SHORT):
             return None
-        return strategy_decision_to_intent(decision, symbol=market.symbol)
+        # Reverse traceability: the TradeIntent must carry the verified
+        # CertificationDecision identity so fill -> intent -> decision ->
+        # certification is provable without re-deriving the join.
+        import dataclasses
+
+        decision = dataclasses.replace(
+            decision,
+            certification_id=provenance.decision_id or None,
+        )
+        return strategy_decision_to_intent(
+            decision,
+            symbol=market.symbol,
+            certification_decision_fingerprint=getattr(
+                candidate, "certification_decision_fingerprint", None
+            ),
+        )

@@ -324,6 +324,11 @@ class TradeService:
             profile=profile,
             progress=progress,
             data_gate_path="trade_open",
+            # P3 (ARCH-RESET Option A): the trade mainline must never publish
+            # the advisory L4 intent. The ONLY executable intent in this flow
+            # is the Strategy TradeIntent published below via the same
+            # sanctioned gate+publish path.
+            publish_trade_intent=False,
             candidate_selection=candidate_selection,
         )
         if candidate_selection is None:
@@ -480,37 +485,10 @@ class TradeService:
                 result,
                 message="NO_CERTIFIED_CANDIDATE: strategy engine rejected intent",
             )
-        result.intent = resolved
-        decision_ledger = getattr(self._app, "decision_ledger", None)
-        intent = _record_analysis_decisions(
-            decision_ledger,
-            correlation_id=result.trace_id,
-            forecast=result.forecast,
-            intent=result.intent,
-            certification_ref=(
-                bound_candidate.certification_decision_ref
-                if bound_candidate is not None
-                else ""
-            ),
-            regime=result.regime,
-            regime_probability=(
-                result.snapshot.metadata.get("regime_v2")
-                if result.snapshot is not None and isinstance(result.snapshot.metadata, dict)
-                else None
-            ),
-            sentiment=(
-                result.snapshot.metadata.get("sentiment_assessment")
-                if result.snapshot is not None and isinstance(result.snapshot.metadata, dict)
-                else None
-            ),
-            event_shock=(
-                result.snapshot.metadata.get("event_shock")
-                if result.snapshot is not None and isinstance(result.snapshot.metadata, dict)
-                else None
-            ),
-        )
+        intent = resolved
+        if intent.correlation_id is None:
+            intent = intent.model_copy(update={"correlation_id": result.trace_id})
         result.intent = intent
-        _record_event_shock_ledger(self._app, result)
         proposal = None
         order = None
         message = ""
@@ -544,6 +522,36 @@ class TradeService:
                 return _as_trade_result(result, message=gate.message)
 
         if dry_run:
+            decision_ledger = getattr(self._app, "decision_ledger", None)
+            intent = _record_analysis_decisions(
+                decision_ledger,
+                correlation_id=result.trace_id,
+                forecast=result.forecast,
+                intent=result.intent,
+                certification_ref=(
+                    bound_candidate.certification_decision_ref
+                    if bound_candidate is not None
+                    else ""
+                ),
+                regime=result.regime,
+                regime_probability=(
+                    result.snapshot.metadata.get("regime_v2")
+                    if result.snapshot is not None and isinstance(result.snapshot.metadata, dict)
+                    else None
+                ),
+                sentiment=(
+                    result.snapshot.metadata.get("sentiment_assessment")
+                    if result.snapshot is not None and isinstance(result.snapshot.metadata, dict)
+                    else None
+                ),
+                event_shock=(
+                    result.snapshot.metadata.get("event_shock")
+                    if result.snapshot is not None and isinstance(result.snapshot.metadata, dict)
+                    else None
+                ),
+            )
+            result.intent = intent
+            _record_event_shock_ledger(self._app, result)
             context = self._app.pipeline._context(intent)
             pre = self._app.pipeline.risk_engine.pre_check(intent, context)
             if pre.passed:
@@ -572,7 +580,69 @@ class TradeService:
         else:
             auto_confirm = explicit_auto_confirm
 
+        # P3 (ARCH-RESET Option A): submit the Strategy TradeIntent through the
+        # sanctioned gate+publish path (cross-state invariants, ops gate, data
+        # gate, structural provenance) and the sole execution seam
+        # (ExecutionIntentHandler -> ExecutionPipeline.propose). last_proposal
+        # is no longer trusted: it must be the proposal of THIS intent.
+        publish_key, publish_reason = await self._analyze._publish_trade_intent(
+            result.trace_id,
+            intent,
+            data_gate=(
+                result.snapshot.metadata.get("data_gate")
+                if result.snapshot is not None and isinstance(result.snapshot.metadata, dict)
+                else None
+            ),
+        )
+        if publish_key and publish_reason:
+            result.state[publish_key] = publish_reason
+            return _as_trade_result(result, message=publish_reason)
+
+        decision_ledger = getattr(self._app, "decision_ledger", None)
+        intent = _record_analysis_decisions(
+            decision_ledger,
+            correlation_id=result.trace_id,
+            forecast=result.forecast,
+            intent=result.intent,
+            certification_ref=(
+                bound_candidate.certification_decision_ref
+                if bound_candidate is not None
+                else ""
+            ),
+            regime=result.regime,
+            regime_probability=(
+                result.snapshot.metadata.get("regime_v2")
+                if result.snapshot is not None and isinstance(result.snapshot.metadata, dict)
+                else None
+            ),
+            sentiment=(
+                result.snapshot.metadata.get("sentiment_assessment")
+                if result.snapshot is not None and isinstance(result.snapshot.metadata, dict)
+                else None
+            ),
+            event_shock=(
+                result.snapshot.metadata.get("event_shock")
+                if result.snapshot is not None and isinstance(result.snapshot.metadata, dict)
+                else None
+            ),
+        )
+        result.intent = intent
+        _record_event_shock_ledger(self._app, result)
+
         proposal = self._app.intent_handler.last_proposal
+        published_intent = getattr(self._app.intent_handler, "last_intent", None)
+        if proposal is not None and (
+            published_intent is None or published_intent.intent_id != intent.intent_id
+        ):
+            result.state["candidate_mainline_block"] = (
+                "PROPOSAL_INTENT_MISMATCH: executed proposal does not match "
+                "the Strategy TradeIntent (fail-closed)"
+            )
+            return _as_trade_result(
+                result,
+                message="PROPOSAL_INTENT_MISMATCH: executed proposal does not "
+                "match the Strategy TradeIntent (fail-closed)",
+            )
         if proposal is not None:
             _ledger_append(
                 decision_ledger,

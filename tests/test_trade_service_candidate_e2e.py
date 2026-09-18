@@ -136,6 +136,7 @@ async def test_certified_candidate_uses_strategy_engine_intent(tmp_path, monkeyp
     assert result.intent.intent_id.startswith("strategy-")
     assert result.intent.strategy_source is not None
     assert result.intent.strategy_source["candidate_id"] == "cand-x"
+    assert result.intent.strategy_source["certification_id"] == decision.decision_id
     assert result.intent.strategy_source["evidence_id"] == "ev-1"
     assert result.intent.intent_id != "l4-intent"
     assert result.order is None  # dry-run: no real order

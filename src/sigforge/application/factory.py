@@ -1283,6 +1283,7 @@ class AnalyzeService:
         profile: str | None = None,
         progress: Callable[[str], None] | None = None,
         data_gate_path: str | None = None,
+        publish_trade_intent: bool = True,
         alpha_provider: Callable[[str, int, str], list] | None = None,
         alpha_authority_approved: bool = False,
         candidate_selection: Any | None = None,
@@ -1750,13 +1751,14 @@ class AnalyzeService:
                         input_snapshot_hash=_snap_hash,
                         model_artifact_hash=_model_hash,
                     )
-                    block_key, block_reason = await self._publish_trade_intent(
-                        trace,
-                        intent,
-                        data_gate=data_gate_meta,
-                    )
-                    if block_reason and block_key:
-                        state[block_key] = block_reason
+                    if publish_trade_intent:
+                        block_key, block_reason = await self._publish_trade_intent(
+                            trace,
+                            intent,
+                            data_gate=data_gate_meta,
+                        )
+                        if block_reason and block_key:
+                            state[block_key] = block_reason
                 elif self._app.evaluation_ledger is not None:
                     regime = state.get("regime", regime_hint)
                     self._app.evaluation_ledger.append(

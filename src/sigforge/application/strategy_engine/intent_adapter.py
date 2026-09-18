@@ -17,6 +17,7 @@ def strategy_decision_to_intent(
     symbol: str,
     intent_source: IntentSource | None = None,
     correlation_id: str | None = None,
+    certification_decision_fingerprint: str | None = None,
 ) -> TradeIntent | None:
     """Map an OPEN StrategyDecision into a TradeIntent with full metadata.
 
@@ -74,6 +75,12 @@ def strategy_decision_to_intent(
         leverage=decision.leverage,
         strategy_source={
             "candidate_id": decision.candidate_id,
+            "certification_id": decision.certification_id,
+            "certification_decision_fingerprint": (
+                certification_decision_fingerprint
+                if certification_decision_fingerprint is not None
+                else None
+            ),
             "evidence_id": decision.evidence_id,
             "model_version": decision.model_version,
             "feature_version": decision.feature_version,
