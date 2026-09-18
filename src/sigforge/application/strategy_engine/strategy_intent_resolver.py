@@ -80,7 +80,7 @@ class StrategyIntentResolver:
         )
 
         strategy_candidate = StrategyCandidate(
-            candidate_id=candidate.strategy_id or "cand-unknown",
+            candidate_id=candidate.candidate_id or candidate.strategy_id or "cand-unknown",
             strategy_id=candidate.strategy_id or "",
             model_version=(evidence.model_version if evidence else None) or (candidate.model_id or ""),
             feature_version=(evidence.feature_version if evidence else None) or "",
@@ -128,6 +128,7 @@ class StrategyIntentResolver:
         decision = dataclasses.replace(
             decision,
             certification_id=provenance.decision_id or None,
+            strategy_id=candidate.strategy_id or None,
         )
         return strategy_decision_to_intent(
             decision,

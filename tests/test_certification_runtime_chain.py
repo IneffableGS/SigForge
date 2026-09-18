@@ -211,7 +211,10 @@ def test_runtime_measured_evidence_reaches_strategy_intent(tmp_path) -> None:
     assert intent is not None, "runtime chain produced no intent"
     assert intent.intent_type == IntentType.OPEN_LONG
     assert intent.strategy_source is not None
-    assert intent.strategy_source["candidate_id"] == HYPOTHESIS_ID
+    # GAP-B: candidate_id is the certification candidate identity;
+    # strategy_id is the strategy/hypothesis identity.
+    assert intent.strategy_source["candidate_id"] == "cand-k9"
+    assert intent.strategy_source["strategy_id"] == HYPOTHESIS_ID
     assert intent.strategy_source["evidence_id"] == decision.evidence_fingerprint
 
 

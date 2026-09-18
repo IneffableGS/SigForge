@@ -97,7 +97,9 @@ def verified_candidate(
         symbol=symbol,
         horizon=6,
         direction="long",
-        strategy_id="s1",
+        # GAP-B: default bindings match the decision's identity exactly.
+        candidate_id=decision.candidate_id,
+        strategy_id=decision.hypothesis_id,
         model_id="m1",
         gross_edge_bps=40.0,
         tca_bps=15.0,

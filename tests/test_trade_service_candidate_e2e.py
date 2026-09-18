@@ -59,7 +59,6 @@ async def test_certified_candidate_uses_strategy_engine_intent(tmp_path, monkeyp
     cand = verified_candidate(
         decision,
         symbol="BTC/USDT",
-        strategy_id="cand-x",
         model_id="m1",
         gross_edge_bps=40.0,
         tca_bps=15.0,

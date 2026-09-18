@@ -121,6 +121,47 @@ def test_uncertified_flag_fails_closed(tmp_path) -> None:
     assert "CANDIDATE_NOT_MARKED_CERTIFIED" in verdict.reasons
 
 
+def test_missing_candidate_identity_fails_closed(tmp_path) -> None:
+    """GAP-B: a certified candidate without candidate_id never verifies."""
+    decision, store = _seeded(tmp_path)
+    candidate = _candidate(decision).model_copy(update={"candidate_id": ""})
+    verdict = verify_certification_provenance(candidate, store)
+    assert verdict.ok is False
+    assert "CANDIDATE_ID_MISSING" in verdict.reasons
+
+
+def test_wrong_candidate_identity_fails_closed(tmp_path) -> None:
+    """GAP-B: correct fingerprints but wrong candidate id must fail closed."""
+    decision, store = _seeded(tmp_path)
+    candidate = _candidate(decision).model_copy(
+        update={"candidate_id": "cand-impersonator"}
+    )
+    verdict = verify_certification_provenance(candidate, store)
+    assert verdict.ok is False
+    assert "CANDIDATE_IDENTITY_MISMATCH" in verdict.reasons
+
+
+def test_wrong_strategy_identity_fails_closed(tmp_path) -> None:
+    """GAP-B: the strategy identity must be the decision's hypothesis id."""
+    decision, store = _seeded(tmp_path)
+    candidate = _candidate(decision).model_copy(
+        update={"strategy_id": "totally-different-strategy"}
+    )
+    verdict = verify_certification_provenance(candidate, store)
+    assert verdict.ok is False
+    assert "STRATEGY_IDENTITY_MISMATCH" in verdict.reasons
+
+
+def test_correct_identity_pair_verifies(tmp_path) -> None:
+    """GAP-B: (candidate_id, strategy_id) must both match to verify."""
+    decision, store = _seeded(tmp_path)
+    candidate = _candidate(decision)
+    assert candidate.candidate_id == decision.candidate_id
+    assert candidate.strategy_id == decision.hypothesis_id
+    verdict = verify_certification_provenance(candidate, store)
+    assert verdict.ok is True
+
+
 def test_c_script_artifact_is_not_a_canonical_decision(tmp_path) -> None:
     """K12/K14: legacy decision-tree reports can never back certification."""
     legacy = {
@@ -159,4 +200,3 @@ def test_c_script_artifact_is_not_a_canonical_decision(tmp_path) -> None:
     verdict = verify_certification_provenance(stranger, store)
     assert verdict.ok is False
     assert any("NOT_FOUND" in r for r in verdict.reasons)
-

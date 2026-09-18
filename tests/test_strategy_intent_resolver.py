@@ -44,7 +44,8 @@ def test_certified_candidate_produces_strategy_intent(tmp_path) -> None:
     )
     assert intent is not None
     assert intent.strategy_source is not None
-    assert intent.strategy_source["candidate_id"] == "s1"
+    assert intent.strategy_source["candidate_id"] == decision.candidate_id
+    assert intent.strategy_source["strategy_id"] == decision.hypothesis_id
     assert intent.strategy_source["certification_id"] == decision.decision_id
     assert (
         intent.strategy_source["certification_decision_fingerprint"]

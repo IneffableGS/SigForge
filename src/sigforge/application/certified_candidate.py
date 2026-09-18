@@ -63,6 +63,7 @@ def certified_candidate_from_decision(
         symbol=symbol,
         horizon=int(horizon if horizon is not None else package.horizon),
         direction=direction,
+        candidate_id=decision.candidate_id,
         strategy_id=package.hypothesis_id,
         model_id="",
         gross_edge_bps=float(evidence.gross_edge_bps),

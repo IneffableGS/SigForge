@@ -228,7 +228,8 @@ def test_full_qualified_chain_reaches_trade_intent(tmp_path) -> None:
     assert intent is not None
     assert intent.intent_type == IntentType.OPEN_LONG
     assert intent.strategy_source is not None
-    assert intent.strategy_source["candidate_id"] == HYPOTHESIS_ID
+    assert intent.strategy_source["candidate_id"] == "cand-qr"
+    assert intent.strategy_source["strategy_id"] == HYPOTHESIS_ID
     assert (
         intent.strategy_source["evidence_id"] == decision.evidence_fingerprint
     )

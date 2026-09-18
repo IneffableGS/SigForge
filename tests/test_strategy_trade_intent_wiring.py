@@ -58,7 +58,6 @@ async def test_strategy_trade_intent_reaches_execution_spine(tmp_path, monkeypat
     cand = verified_candidate(
         decision,
         symbol="BTC/USDT",
-        strategy_id="cand-wire",
         model_id="m1",
         gross_edge_bps=40.0,
         tca_bps=15.0,
@@ -178,7 +177,6 @@ async def test_strategy_trade_intent_mismatch_fails_closed(tmp_path, monkeypatch
     cand = verified_candidate(
         decision,
         symbol="BTC/USDT",
-        strategy_id="cand-mm",
         gross_edge_bps=40.0,
         tca_bps=15.0,
         net_edge_bps=25.0,

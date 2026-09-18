@@ -11,6 +11,10 @@ class FirstOrderCandidate(BaseModel):
     symbol: str
     horizon: int
     direction: Literal["long", "short"] | None = None
+    # Production Governance Hardening (GAP-B): the certification candidate
+    # identity carried by the candidate binding itself. It MUST equal
+    # CertificationDecision.candidate_id; the verifier fails closed otherwise.
+    candidate_id: str = ""
     strategy_id: str = ""
     model_id: str = ""
     gross_edge_bps: float

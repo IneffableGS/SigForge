@@ -75,6 +75,7 @@ def strategy_decision_to_intent(
         leverage=decision.leverage,
         strategy_source={
             "candidate_id": decision.candidate_id,
+            "strategy_id": decision.strategy_id,
             "certification_id": decision.certification_id,
             "certification_decision_fingerprint": (
                 certification_decision_fingerprint

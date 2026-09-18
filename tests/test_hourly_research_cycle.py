@@ -72,6 +72,7 @@ def _candidate(*, certified: bool = True, ci_low: float = 25.0) -> FirstOrderCan
         symbol="BTCUSDT",
         horizon=6,
         direction="long",
+        candidate_id="h1-rolling-30d-v1",
         strategy_id="h1-rolling-30d-v1",
         model_id="heuristic-v1",
         gross_edge_bps=40.0,
@@ -88,11 +89,11 @@ def _candidate(*, certified: bool = True, ci_low: float = 25.0) -> FirstOrderCan
     )
 
 
-def _decision(*, decision: str = "CERTIFIED") -> CertificationDecision:
+def _decision(*, decision: str = "CERTIFIED", version: str = "v1") -> CertificationDecision:
     base = CertificationDecision(
-        candidate_id="h1-rolling-30d-v1",
+        candidate_id=f"h1-rolling-30d-{version}",
         research_run_id="run-1",
-        hypothesis_id="h1-rolling-30d-v1",
+        hypothesis_id=f"h1-rolling-30d-{version}",
         decision=decision,
         decision_reason="test fixture",
         criteria_results={
@@ -108,7 +109,7 @@ def _decision(*, decision: str = "CERTIFIED") -> CertificationDecision:
         },
         evidence_fingerprint=FP_EVIDENCE,
         certification_rules_version="cert-v1",
-        decision_id="d" * 64,
+        decision_id=("d" if version == "v1" else "e") * 64,
         decision_fingerprint=FP_DECISION,
         decision_timestamp_utc=datetime(2026, 9, 16, tzinfo=timezone.utc),
     )
@@ -418,11 +419,21 @@ def test_recertification_is_definitional_not_hourly(tmp_path) -> None:
     # identical definition/evidence/certification -> no re-certification
     assert requires_recertification(base, same) is False
 
-    # a different strategy id or evidence fingerprint does require it
-    other_candidate = _candidate().model_copy(update={"strategy_id": "h1-rolling-30d-v2"})
+    # a different strategy identity does require re-certification; under GAP-B
+    # the new identity needs its OWN certification decision bound to it.
+    decision2 = _decision(version="v2")
+    store.write(decision2, tmp_path / "v2" / "certification_decision.json")
+    other_candidate = _candidate().model_copy(
+        update={
+            "strategy_id": "h1-rolling-30d-v2",
+            "candidate_id": "h1-rolling-30d-v2",
+            "certification_decision_ref": decision2.decision_id,
+            "certification_decision_fingerprint": decision2.decision_fingerprint,
+        }
+    )
     other = bind_certified_strategy_version(
         candidate=other_candidate,
-        certification_decision=_decision(),
+        certification_decision=decision2,
         decision_store=store,
     )
     assert other is not None

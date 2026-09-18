@@ -163,6 +163,7 @@ class StrategyDecision:
     leverage: int = 1
     margin_required_usdt: Decimal | None = None
     liquidation_info: dict[str, Any] | None = None
+    strategy_id: str | None = None
     candidate_id: str | None = None
     certification_id: str | None = None
     evidence_id: str | None = None

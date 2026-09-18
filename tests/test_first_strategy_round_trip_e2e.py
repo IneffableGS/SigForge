@@ -98,7 +98,8 @@ def _candidate(decision) -> FirstOrderCandidate:
         symbol="BTC/USDT",
         horizon=6,
         direction="long",
-        strategy_id="cand-e2e",
+        candidate_id=decision.candidate_id,
+        strategy_id="hyp-e2e",
         model_id="m-e2e",
         gross_edge_bps=45.0,
         tca_bps=15.0,
@@ -186,6 +187,7 @@ async def test_full_synthetic_strategy_round_trip_evidence_passes(tmp_path) -> N
     assert intent is not None, "strategy authority produced no intent"
     assert intent.strategy_source is not None
     assert intent.strategy_source["candidate_id"] == "cand-e2e"
+    assert intent.strategy_source["strategy_id"] == "hyp-e2e"
     assert intent.strategy_source["evidence_id"] == "ev-e2e"
 
     trace_id = new_correlation_id(prefix="m5e2e")

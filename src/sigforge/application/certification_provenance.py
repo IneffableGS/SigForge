@@ -77,6 +77,16 @@ def verify_certification_provenance(
                 reasons.append("DECISION_FINGERPRINT_MISMATCH")
             if (candidate.evidence_fingerprint or "") != decision.evidence_fingerprint:
                 reasons.append("EVIDENCE_PROVENANCE_MISMATCH")
+            # GAP-B (Production Governance Hardening): the candidate binding
+            # must carry BOTH certification identities — the certification
+            # candidate id AND the strategy/hypothesis identity. Either
+            # missing or mismatching fails closed.
+            if not candidate.candidate_id:
+                reasons.append("CANDIDATE_ID_MISSING")
+            elif candidate.candidate_id != decision.candidate_id:
+                reasons.append("CANDIDATE_IDENTITY_MISMATCH")
+            if (candidate.strategy_id or "") != decision.hypothesis_id:
+                reasons.append("STRATEGY_IDENTITY_MISMATCH")
             if decision.decision != "CERTIFIED":
                 reasons.append(f"DECISION_NOT_CERTIFIED:{decision.decision}")
             if not candidate.certified:
