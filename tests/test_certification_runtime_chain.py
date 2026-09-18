@@ -49,6 +49,9 @@ from sigforge.layer7_evolution.alpha.memory import (
     ValidationEvidence,
     record_validation_evidence,
 )
+from sigforge.layer7_evolution.alpha.production_contract import (
+    DIRECTIONAL_TRADE_EDGE,
+)
 from sigforge.layer7_evolution.ledger import EvaluationLedger
 from sigforge.layer7_evolution.research.governance import dataset_fingerprint
 
@@ -70,6 +73,7 @@ def _seed_runtime_evidence(tmp_path) -> str:
         window_returns_source="research:k9-runtime",
         window_returns=[0.005] * 60,  # constant 50 bps forward returns
         horizon="6",
+        evidence_type=DIRECTIONAL_TRADE_EDGE,
         timestamp=datetime.now(timezone.utc).isoformat(),
     )
     record_validation_evidence(ledger, evidence)
@@ -159,7 +163,9 @@ def test_runtime_measured_evidence_reaches_strategy_intent(tmp_path) -> None:
 
     # -- unique Certification Authority --------------------------------------
     decision = evaluate_evidence_package(
-        package, qualification_store=qualification_store
+        package,
+        qualification_store=qualification_store,
+        evidence_ledger=EvaluationLedger(tmp_path / "sigforge_evaluation.db"),
     )
     assert decision.decision == "CERTIFIED", decision.decision_reason
     assert decision.evidence_fingerprint == package.evidence_fingerprint

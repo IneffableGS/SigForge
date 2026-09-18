@@ -13,6 +13,7 @@ from sigforge.application.research_certification import (
 )
 from sigforge.application.strategy_engine.engine import StrategyEngine
 from sigforge.layer7_evolution.alpha.production_contract import (
+    DIRECTIONAL_TRADE_EDGE,
     PRODUCTION_MIN_EDGE_BPS,
 )
 
@@ -67,7 +68,13 @@ def test_strategy_engine_enforces_22bps_ci_low_floor() -> None:
 
 
 def test_certification_requires_22bps_and_50_samples() -> None:
-    assert evaluate_certification(_package(ci_low=25.0, sample_count=120, net_edge=30.0)).decision == "CERTIFIED"
+    assert (
+        evaluate_certification(
+            _package(ci_low=25.0, sample_count=120, net_edge=30.0),
+            evidence_type_verified=DIRECTIONAL_TRADE_EDGE,
+        ).decision
+        == "CERTIFIED"
+    )
     low_edge = evaluate_certification(_package(ci_low=8.5, sample_count=120, net_edge=12.0))
     assert low_edge.decision == "NOT_CERTIFIED"
     assert low_edge.criteria_results["ci_low_ge_22bps"] == "FAIL"

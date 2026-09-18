@@ -10,6 +10,9 @@ from sigforge.application.research_certification import (
     write_decision,
 )
 from sigforge.contracts.certification_decision import CertificationDecision
+from sigforge.layer7_evolution.alpha.production_contract import (
+    DIRECTIONAL_TRADE_EDGE,
+)
 
 
 def _package(**overrides):
@@ -44,11 +47,14 @@ def _package(**overrides):
 
 
 def test_certified_only_when_all_criteria_pass():
-    decision = evaluate_certification(_package())
+    decision = evaluate_certification(
+        _package(), evidence_type_verified=DIRECTIONAL_TRADE_EDGE
+    )
     assert decision.decision == "CERTIFIED"
     assert decision.criteria_results["ci_low_ge_22bps"] == "PASS"
     assert decision.criteria_results["n_ge_50"] == "PASS"
     assert decision.criteria_results["net_gt_0"] == "PASS"
+    assert decision.criteria_results["evidence_type_directional"] == "PASS"
 
 
 @pytest.mark.parametrize(

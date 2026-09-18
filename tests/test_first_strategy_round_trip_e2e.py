@@ -43,6 +43,9 @@ from sigforge.core.event_bus.compat import to_envelope
 from sigforge.core.event_bus.inprocess import InProcessEventBus
 from sigforge.core.events.catalog import EventType
 from sigforge.layer7_evolution.ledger import EvaluationLedger
+from sigforge.layer7_evolution.alpha.production_contract import (
+    DIRECTIONAL_TRADE_EDGE,
+)
 from sigforge.layer5_execution.exchange.fake import FakeExchange
 from sigforge.layer5_execution.pipeline import ExecutionPipeline
 from sigforge.persistence.repository import Repository
@@ -153,7 +156,9 @@ async def test_full_synthetic_strategy_round_trip_evidence_passes(tmp_path) -> N
 
     bus.subscribe(EventType.OUTCOME, _project)
 
-    decision = evaluate_certification(_package())
+    decision = evaluate_certification(
+        _package(), evidence_type_verified=DIRECTIONAL_TRADE_EDGE
+    )
     assert decision.decision == "CERTIFIED", decision.decision_reason
     # DEC-CERTAUTH-2026-09-16: candidate provenance must be verifier-checkable
     from sigforge.application.decision_store import DecisionStore

@@ -6,6 +6,9 @@ from sigforge.application.certified_candidate import (
     certified_candidate_from_decision,
 )
 from sigforge.application.research_certification import evaluate_certification
+from sigforge.layer7_evolution.alpha.production_contract import (
+    DIRECTIONAL_TRADE_EDGE,
+)
 from tests.certauth_helpers import hex64, seed_decision, valid_authority_package
 
 
@@ -56,7 +59,10 @@ def _package(dataset_fp: str | None = None, claims: dict | None = None):
 
 
 def _decision_for(package):
-    return evaluate_certification(package.to_authority_package())
+    return evaluate_certification(
+        package.to_authority_package(),
+        evidence_type_verified=DIRECTIONAL_TRADE_EDGE,
+    )
 
 
 def test_factory_produces_certified_candidate_with_decision_refs(tmp_path) -> None:

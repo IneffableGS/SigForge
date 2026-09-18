@@ -15,6 +15,9 @@ from sigforge.application.decision_store import DecisionStore
 from sigforge.application.research_certification import evaluate_certification
 from sigforge.contracts.certification_decision import CertificationDecision
 from sigforge.contracts.first_order_candidate import FirstOrderCandidate
+from sigforge.layer7_evolution.alpha.production_contract import (
+    DIRECTIONAL_TRADE_EDGE,
+)
 
 
 def hex64(seed: str) -> str:
@@ -69,15 +72,22 @@ def seed_decision(
     *,
     evidence_fingerprint: str | None = None,
     candidate_id: str = "cand-1",
+    evidence_type_verified: str | None = DIRECTIONAL_TRADE_EDGE,
     **package_overrides: Any,
 ) -> tuple[CertificationDecision, DecisionStore]:
-    """Evaluate + persist a canonical decision into a tmp DecisionStore."""
+    """Evaluate + persist a canonical decision into a tmp DecisionStore.
+
+    HG-04: the authority now requires an already-verified economic evidence
+    type. This fixture models the *verified* DIRECTIONAL_TRADE_EDGE flow; pass
+    ``evidence_type_verified=None`` to exercise the fail-closed default.
+    """
     decision = evaluate_certification(
         valid_authority_package(
             evidence_fingerprint=evidence_fingerprint,
             candidate_id=candidate_id,
             **package_overrides,
-        )
+        ),
+        evidence_type_verified=evidence_type_verified,
     )
     root = Path(store_root)
     store = DecisionStore([root])

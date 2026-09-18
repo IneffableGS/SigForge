@@ -55,6 +55,9 @@ from sigforge.layer7_evolution.alpha.memory import (
     ValidationEvidence,
     record_validation_evidence,
 )
+from sigforge.layer7_evolution.alpha.production_contract import (
+    DIRECTIONAL_TRADE_EDGE,
+)
 from sigforge.layer7_evolution.ledger import EvaluationLedger
 from sigforge.layer7_evolution.research.governance import dataset_fingerprint
 
@@ -77,6 +80,7 @@ def _seed_runtime_evidence(tmp_path) -> None:
         window_returns_source="research:qr-runtime",
         window_returns=[0.005] * 60,
         horizon="6",
+        evidence_type=DIRECTIONAL_TRADE_EDGE,
         timestamp=datetime.now(timezone.utc).isoformat(),
     )
     record_validation_evidence(ledger, evidence)
@@ -199,7 +203,11 @@ def test_full_qualified_chain_reaches_trade_intent(tmp_path) -> None:
     package = _package(alpha_evidence, ref=result.result_id)
     assert package is not None
 
-    decision = evaluate_evidence_package(package, qualification_store=qr_store)
+    decision = evaluate_evidence_package(
+        package,
+        qualification_store=qr_store,
+        evidence_ledger=EvaluationLedger(tmp_path / "sigforge_evaluation.db"),
+    )
     assert decision.decision == "CERTIFIED", decision.decision_reason
 
     decision_store = DecisionStore([tmp_path])

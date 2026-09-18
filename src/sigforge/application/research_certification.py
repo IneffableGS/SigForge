@@ -22,6 +22,7 @@ from pathlib import Path
 from sigforge.contracts.certification_decision import CertificationDecision
 from sigforge.contracts.evidence_package import EvidencePackage
 from sigforge.layer7_evolution.alpha.production_contract import (
+    DIRECTIONAL_TRADE_EDGE,
     PRODUCTION_MIN_EDGE_BPS,
 )
 
@@ -32,6 +33,12 @@ DEFAULT_MIN_SAMPLES = 50
 _QUALIFICATION_BACKED_CRITERIA = ("oos", "robustness", "replication", "multiplicity")
 # Criteria that require mechanically recomputed package checks to be PASS.
 _MECHANICAL_CRITERIA = ("evidence_integrity", "provenance_integrity")
+
+# HG-04 (Human Gate, APPROVED, H-1 = B): the economic evidence must be a
+# declared DIRECTIONAL_TRADE_EDGE. The type is a *type identity*: it never
+# replaces, relaxes or re-derives the economic thresholds (22 bps / n>=50 /
+# net>0 stay byte-for-byte unchanged). Missing / unknown / other types FAIL.
+_EVIDENCE_TYPE_CRITERION = "evidence_type_directional"
 
 
 def _sha256_text(text: str) -> str:
@@ -53,8 +60,16 @@ def evaluate_certification(
     min_net_ci_low_bps: float = PRODUCTION_MIN_EDGE_BPS,
     min_samples: int = DEFAULT_MIN_SAMPLES,
     rules_version: str = DEFAULT_RULES_VERSION,
+    evidence_type_verified: str | None = None,
 ) -> CertificationDecision:
-    """Evaluate a sealed evidence package into an immutable decision."""
+    """Evaluate a sealed evidence package into an immutable decision.
+
+    ``evidence_type_verified`` is an ALREADY-VERIFIED value supplied by the
+    authority entry point (``evaluate_evidence_package``), which resolves it
+    from the bound ledger evidence. It defaults to ``None``, i.e. fail-closed:
+    a caller that does not supply a verified type can never PASS the economic
+    evidence-type criterion (HG-04, Human Gate APPROVED).
+    """
     fingerprint = package.get("evidence_fingerprint")
     if not fingerprint or len(fingerprint) != 64:
         return _invalid(package, "evidence_fingerprint missing or malformed")
@@ -106,6 +121,14 @@ def evaluate_certification(
     criteria_results["n_ge_50"] = "PASS" if n_ok else "FAIL"
     criteria_results["net_gt_0"] = "PASS" if net_ok else "FAIL"
 
+    # HG-04 (Human Gate APPROVED): economic evidence must be a declared and
+    # verified DIRECTIONAL_TRADE_EDGE. This is an ADDITIONAL, independent
+    # criterion -- it neither replaces nor weakens ci_low_ge_22bps / n_ge_50 /
+    # net_gt_0, whose values and comparison semantics are unchanged.
+    criteria_results[_EVIDENCE_TYPE_CRITERION] = (
+        "PASS" if evidence_type_verified == DIRECTIONAL_TRADE_EDGE else "FAIL"
+    )
+
     reasons: list[str] = []
     for name, value in criteria_results.items():
         if value != "PASS":
@@ -137,10 +160,61 @@ def evaluate_certification(
     )
 
 
+def _default_evidence_ledger():
+    """The default evaluation ledger holding ``alpha_validation`` rows.
+
+    Returns ``None`` when the ledger does not exist. ``EvaluationLedger``'s
+    constructor creates the file, and this authority must stay side-effect
+    free, so an absent ledger is reported as unresolvable (fail-closed) rather
+    than created.
+    """
+    from pathlib import Path
+
+    from sigforge.layer7_evolution.ledger import EvaluationLedger
+
+    path = Path("data") / "sigforge_evaluation.db"
+    if not path.is_file():
+        return None
+    return EvaluationLedger(path)
+
+
+def _verified_evidence_type(package: Any, ledger: Any | None = None) -> str | None:
+    """Resolve the declared ``evidence_type`` from the BOUND ledger evidence.
+
+    HG-04 (Human Gate APPROVED): the authority must never trust a
+    caller-supplied string. The type is read from the ``alpha_validation``
+    ledger rows bound to this package through ``alpha_validation_trace_ids``.
+
+    Fail-closed: no trace ids / no ledger / no matching row / empty declaration
+    all return ``None``, which makes the economic evidence-type criterion FAIL
+    and the decision NOT_CERTIFIED.
+    """
+    trace_ids = tuple(getattr(package, "alpha_validation_trace_ids", ()) or ())
+    if not trace_ids:
+        return None
+    try:
+        active = ledger if ledger is not None else _default_evidence_ledger()
+        if active is None:
+            return None
+        rows = active.by_kind("alpha_validation") or []
+    except Exception:  # noqa: BLE001 - fail-closed on any ledger error
+        return None
+    wanted = {str(value) for value in trace_ids}
+    for row in rows:
+        if str(row.get("trace_id") or "") not in wanted:
+            continue
+        payload = row.get("payload") or {}
+        declared = str(payload.get("evidence_type") or "")
+        if declared:
+            return declared
+    return None
+
+
 def evaluate_evidence_package(
     package: "EvidencePackage",
     *,
     qualification_store: Any | None = None,
+    evidence_ledger: Any | None = None,
 ) -> CertificationDecision:
     """Authority entry for a canonical sealed EvidencePackage.
 
@@ -155,6 +229,11 @@ def evaluate_evidence_package(
     contract binding + criterion artifacts). Any verification failure downgrades
     the reference to empty, which forces the qualification-backed criteria to
     NOT_RUN and the decision to NOT_CERTIFIED.
+
+    HG-04 (Human Gate, APPROVED): the declared economic-evidence type is
+    resolved from the bound ledger evidence (never from a caller-supplied
+    string). Any resolution failure leaves it unverified, which FAILS the
+    economic evidence-type criterion and the decision is NOT_CERTIFIED.
     """
     from sigforge.application.qualification_result_verifier import (
         verify_qualification_result_reference,
@@ -180,10 +259,12 @@ def evaluate_evidence_package(
         )
         if not ok:
             authority["qualification_result_ref"] = ""
+    evidence_type = _verified_evidence_type(package, evidence_ledger)
     return evaluate_certification(
         authority,
         min_net_ci_low_bps=PRODUCTION_MIN_EDGE_BPS,
         min_samples=DEFAULT_MIN_SAMPLES,
+        evidence_type_verified=evidence_type,
     )
 
 
