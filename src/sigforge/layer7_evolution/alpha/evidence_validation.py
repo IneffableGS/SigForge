@@ -76,6 +76,11 @@ def validate_alpha_evidence(
     if not isinstance(source, str) or not source.strip():
         return None
 
+    # HG-04 (Human Gate, APPROVED): the declared economic-evidence type is
+    # carried through, never inferred. A missing/unknown value propagates as
+    # empty so the Certification Authority fails closed.
+    evidence_type = str(record.get("evidence_type") or "")
+
     sample_n = _coerce_sample_n(record.get("sample_n"))
     if sample_n is None or sample_n < min_samples or len(returns) < min_samples:
         return None
@@ -132,6 +137,7 @@ def validate_alpha_evidence(
         sample_count=int(stats["sample_count"]),
         certified=bool(stats["certified"]),
         evidence_gate_passed=bool(stats["certified"]),
+        evidence_type=evidence_type,
         derivation=EDGE_DERIVATION,
         provenance={
             "record_kind": "alpha_validation",

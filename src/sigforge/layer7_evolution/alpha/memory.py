@@ -73,6 +73,11 @@ class ValidationEvidence:
     # ledger evidence alone; never populated from IC or forecast accuracy.
     window_returns: list[float] | None = None
     horizon: str = ""
+    # HG-04 (Human Gate, APPROVED): declared economic-evidence type of this
+    # record (e.g. "DIRECTIONAL_TRADE_EDGE"). It is a *type identity*, never a
+    # measurement: it does not feed the edge arithmetic. Absent/unknown values
+    # stay empty so the Certification Authority fails closed.
+    evidence_type: str = ""
 
     @classmethod
     def from_validation(
@@ -88,6 +93,7 @@ class ValidationEvidence:
         measurement_source: str = "",
         window_returns: list[float] | None = None,
         horizon: str = "",
+        evidence_type: str = "",
     ) -> "ValidationEvidence":
         """Build the evidence record at the validation boundary (M3 wiring will call this).
 
@@ -122,6 +128,7 @@ class ValidationEvidence:
             measurement_source=measurement_source,
             window_returns=list(window_returns) if window_returns else None,
             horizon=horizon,
+            evidence_type=evidence_type,
         )
 
     def to_dict(self) -> dict:
@@ -149,6 +156,7 @@ class ValidationEvidence:
             "measurement_source": self.measurement_source,
             "window_returns": list(self.window_returns) if self.window_returns else None,
             "horizon": self.horizon,
+            "evidence_type": self.evidence_type,
         }
 
 
@@ -222,6 +230,7 @@ def _evidence_from_payload(payload: dict, created_at: str) -> ValidationEvidence
             else None
         ),
         horizon=str(payload.get("horizon", "")),
+        evidence_type=str(payload.get("evidence_type", "")),
     )
 
 

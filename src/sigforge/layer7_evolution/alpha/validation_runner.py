@@ -265,6 +265,7 @@ def run_validation(
     label_provider=None,
     ics: list[float] | None = None,
     min_oos_samples: int = 200,
+    evidence_type: str = "",
 ) -> ValidationRun:
     """One production-wiring validation run (measure -> gate -> evidence -> state).
 
@@ -386,6 +387,7 @@ def run_validation(
         measurement_source="injected" if injected else "measured",
         window_returns=wr,
         horizon=source_spec.horizon,
+        evidence_type=evidence_type,
     )
     record_validation_evidence(
         evaluation, evidence,

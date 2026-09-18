@@ -26,6 +26,10 @@ class AlphaEvidence:
     # authority signal; ``certified`` is retained temporarily as a deprecated
     # alias of this value until the de-authorization migration completes.
     evidence_gate_passed: bool = False
+    # HG-04 (Human Gate, APPROVED): declared economic-evidence type carried by
+    # the evidence envelope. Type identity only -- it never feeds the edge
+    # arithmetic, and an empty value must fail closed at Certification.
+    evidence_type: str = ""
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -43,4 +47,5 @@ class AlphaEvidence:
             "provenance": dict(self.provenance),
             "evidence_fingerprints": dict(self.evidence_fingerprints),
             "validated_at": self.validated_at,
+            "evidence_type": self.evidence_type,
         }
