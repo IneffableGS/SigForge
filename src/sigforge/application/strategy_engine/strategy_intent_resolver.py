@@ -60,6 +60,7 @@ class StrategyIntentResolver:
         evidence: EvidenceMeta | None = None,
         engine: Any | None = None,
         decision_store: "DecisionStore | None" = None,
+        strategy_registry: "ProductionStrategyRegistry | None" = None,
     ) -> TradeIntent | None:
         if not bool(getattr(candidate, "certified", False)):
             return None
@@ -107,6 +108,36 @@ class StrategyIntentResolver:
             allowed_leverage=1,
             max_leverage=3,
         )
+        # GAP-C (Production Governance Hardening): the certified candidate may
+        # produce an intent ONLY while an ACTIVE, fresh, exact-identity record
+        # exists in the durable Production Strategy Registry. Missing /
+        # expired / superseded / revoked / mismatching registry state fails
+        # closed. There is NO fallback to any in-memory authority.
+        from sigforge.application.production_strategy_registry import (
+            ProductionStrategyRegistry,
+        )
+
+        registry = (
+            strategy_registry
+            if strategy_registry is not None
+            else ProductionStrategyRegistry.default()
+        )
+        effective_version = (
+            evidence.model_version
+            if evidence is not None and evidence.model_version
+            else (candidate.model_id or "")
+        )
+        registry_record = registry.find_active(
+            strategy_id=candidate.strategy_id or "",
+            strategy_version=effective_version,
+            candidate_id=candidate.candidate_id or "",
+            certification_decision_ref=candidate.certification_decision_ref or "",
+            certification_decision_fingerprint=candidate.certification_decision_fingerprint
+            or "",
+            evidence_fingerprint=candidate.evidence_fingerprint or "",
+        )
+        if registry_record is None:
+            return None
         decision = evaluate_strategy_authority(
             candidate=strategy_candidate,
             market=market,

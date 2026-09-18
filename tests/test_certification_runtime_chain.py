@@ -185,6 +185,14 @@ def test_runtime_measured_evidence_reaches_strategy_intent(tmp_path) -> None:
     verdict = verify_certification_provenance(candidate, store)
     assert verdict.ok is True, verdict.reasons
 
+    # GAP-C: the strategy identity must be production-authorized in the
+    # durable registry (ephemeral test fixture).
+    from tests.certauth_helpers import seed_registry
+
+    registry = seed_registry(
+        decision, path=tmp_path / "strategy_registry.json", strategy_version="k9-model"
+    )
+
     # -- strategy authority: resolver -> engine -> intent ---------------------
     intent = StrategyIntentResolver().resolve(
         candidate=candidate,
@@ -207,6 +215,7 @@ def test_runtime_measured_evidence_reaches_strategy_intent(tmp_path) -> None:
             confidence=Decimal("0.9"),
         ),
         decision_store=store,
+        strategy_registry=registry,
     )
     assert intent is not None, "runtime chain produced no intent"
     assert intent.intent_type == IntentType.OPEN_LONG

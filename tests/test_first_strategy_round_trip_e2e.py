@@ -161,6 +161,11 @@ async def test_full_synthetic_strategy_round_trip_evidence_passes(tmp_path) -> N
     decision_store = DecisionStore([tmp_path])
     decision_store.write(decision, tmp_path / "certification_decision.json")
     cand = _candidate(decision)
+    from tests.certauth_helpers import seed_registry
+
+    registry = seed_registry(
+        decision, path=tmp_path / "strategy_registry.json", strategy_version="m-e2e"
+    )
 
     now = datetime.now(timezone.utc)
     market = MarketContext(symbol="BTC/USDT", timestamp=now, regime="trending")
@@ -183,6 +188,7 @@ async def test_full_synthetic_strategy_round_trip_evidence_passes(tmp_path) -> N
         exit_plan=plan,
         evidence=evidence,
         decision_store=decision_store,
+        strategy_registry=registry,
     )
     assert intent is not None, "strategy authority produced no intent"
     assert intent.strategy_source is not None

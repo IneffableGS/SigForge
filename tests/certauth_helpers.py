@@ -118,3 +118,38 @@ def verified_candidate(
     )
     base.update(overrides)
     return FirstOrderCandidate(**base)
+
+
+def seed_registry(
+    decision: CertificationDecision,
+    *,
+    path,
+    strategy_version: str = "m1",
+):
+    """Seed a durable, ACTIVE production-registry record for a fixture decision.
+
+    Ephemeral test fixture only: it must never be written into production
+    persistence (tmp_path scopes the JSON store).
+    """
+    from datetime import datetime, timedelta, timezone
+
+    from sigforge.application.production_strategy_registry import (
+        ProductionStrategyRecord,
+        ProductionStrategyRegistry,
+    )
+
+    now = datetime.now(timezone.utc)
+    registry = ProductionStrategyRegistry(path)
+    registry.upsert(
+        ProductionStrategyRecord(
+            strategy_id=decision.hypothesis_id,
+            strategy_version=strategy_version,
+            candidate_id=decision.candidate_id,
+            certification_decision_ref=decision.decision_id,
+            certification_decision_fingerprint=decision.decision_fingerprint,
+            evidence_fingerprint=decision.evidence_fingerprint,
+            effective_from=(now - timedelta(hours=1)).isoformat(),
+            expires_at=(now + timedelta(days=365)).isoformat(),
+        )
+    )
+    return registry

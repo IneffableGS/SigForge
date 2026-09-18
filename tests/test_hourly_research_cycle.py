@@ -242,6 +242,11 @@ def test_cycle_agrees_with_sanctioned_resolver(tmp_path) -> None:
         decision_store=store,
     )
     assert version is not None
+    from tests.certauth_helpers import seed_registry
+
+    registry = seed_registry(
+        _decision(), path=tmp_path / "strategy_registry.json", strategy_version="heuristic-v1"
+    )
     resolver_intent = StrategyIntentResolver().resolve(
         candidate=cand,
         market=_market(),
@@ -249,6 +254,7 @@ def test_cycle_agrees_with_sanctioned_resolver(tmp_path) -> None:
         exit_plan=_exit_plan(),
         evidence=_evidence(),
         decision_store=store,
+        strategy_registry=registry,
     )
     cycle = run_hourly_cycle(
         bars=bars,

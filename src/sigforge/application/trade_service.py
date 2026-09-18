@@ -476,6 +476,9 @@ class TradeService:
             decision_store=getattr(
                 self._app, "certification_decision_store", None
             ),
+            strategy_registry=getattr(
+                self._app, "production_strategy_registry", None
+            ),
         )
         if resolved is None:
             result.state["candidate_mainline_block"] = (

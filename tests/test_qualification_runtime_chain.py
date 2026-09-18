@@ -217,6 +217,12 @@ def test_full_qualified_chain_reaches_trade_intent(tmp_path) -> None:
     verdict = verify_certification_provenance(candidate, decision_store)
     assert verdict.ok is True, verdict.reasons
 
+    from tests.certauth_helpers import seed_registry
+
+    registry = seed_registry(
+        decision, path=tmp_path / "strategy_registry.json", strategy_version="qr-model"
+    )
+
     intent = StrategyIntentResolver().resolve(
         candidate=candidate,
         market=_market(),
@@ -224,6 +230,7 @@ def test_full_qualified_chain_reaches_trade_intent(tmp_path) -> None:
         exit_plan=_plan(),
         evidence=_evidence_meta(decision),
         decision_store=decision_store,
+        strategy_registry=registry,
     )
     assert intent is not None
     assert intent.intent_type == IntentType.OPEN_LONG

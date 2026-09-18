@@ -55,6 +55,11 @@ async def test_strategy_trade_intent_reaches_execution_spine(tmp_path, monkeypat
         tmp_path, candidate_id="cand-wire", evidence_fingerprint=hex64("ev-wire")
     )
     app.certification_decision_store = decision_store
+    from tests.certauth_helpers import seed_registry
+
+    app.production_strategy_registry = seed_registry(
+        decision, path=tmp_path / "strategy_registry.json"
+    )
     cand = verified_candidate(
         decision,
         symbol="BTC/USDT",
@@ -174,6 +179,11 @@ async def test_strategy_trade_intent_mismatch_fails_closed(tmp_path, monkeypatch
         tmp_path, candidate_id="cand-mm", evidence_fingerprint=hex64("ev-mm")
     )
     app.certification_decision_store = decision_store
+    from tests.certauth_helpers import seed_registry
+
+    app.production_strategy_registry = seed_registry(
+        decision, path=tmp_path / "strategy_registry.json"
+    )
     cand = verified_candidate(
         decision,
         symbol="BTC/USDT",

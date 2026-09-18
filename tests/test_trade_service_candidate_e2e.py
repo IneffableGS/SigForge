@@ -56,6 +56,11 @@ async def test_certified_candidate_uses_strategy_engine_intent(tmp_path, monkeyp
         tmp_path, candidate_id="cand-x", evidence_fingerprint=hex64("ev-1")
     )
     app.certification_decision_store = decision_store
+    from tests.certauth_helpers import seed_registry
+
+    app.production_strategy_registry = seed_registry(
+        decision, path=tmp_path / "strategy_registry.json"
+    )
     cand = verified_candidate(
         decision,
         symbol="BTC/USDT",
