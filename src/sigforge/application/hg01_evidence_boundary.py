@@ -28,11 +28,31 @@ economic evidence when its economics are complete (fee + slippage + funding as
 produced by HG-13). Because the runtime fill store has no per-lifecycle
 funding/slippage source today, this yields ``None`` in practice — a fail-closed
 result, not a defect. No zero-defaulting is performed anywhere.
+
+MEASUREMENT UNITS (HG-01 measurement-semantics correction)
+----------------------------------------------------------
+Two different, both-canonical units meet at this boundary and must never be
+conflated:
+
+* ``EconomicSample.net_bps`` (HG-13) is BASIS POINTS:
+  ``net_pnl / entry_notional * 10000`` (``application/economic_lifecycle.py``).
+* the ``alpha_validation`` / ``ValidationEvidence.window_returns`` contract
+  (ADR-0506 AD-2) is a FRACTIONAL RETURN where ``1.0 == 100% == 10000 bps``.
+  Both consumers of that field confirm it: ``evidence_validation`` multiplies
+  by 10000 to reach bps before the gate arithmetic, and
+  ``measured_edge.resolve_measured_edge`` computes ``mean * 10000`` bps. Both
+  producers agree: the factor path emits ``(last - base) / base`` and the
+  signal path emits mean ``return_pct`` (its correctness threshold is 0.002).
+
+:func:`bps_to_window_return` is the SINGLE conversion between the two units;
+it is applied exactly once, here, at the producer boundary. No threshold,
+statistic, or downstream consumer is changed by it.
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass
+from decimal import Decimal
 from typing import Any
 
 from sigforge.application.research_run_store import verify_run_binding
@@ -46,6 +66,11 @@ from sigforge.layer7_evolution.alpha.production_contract import (
 EVIDENCE_TYPE_DIRECTIONAL_TRADE_EDGE = DIRECTIONAL_TRADE_EDGE
 WINDOW_RETURNS_SOURCE_DIRECTIONAL_ROUND_TRIP = "directional_trade_round_trip_v1"
 
+#: The declared unit of ``alpha_validation.window_returns`` (ADR-0506 AD-2).
+WINDOW_RETURNS_UNIT = "fractional_return"
+#: 1.0 fractional return == 10000 basis points.
+BPS_PER_UNIT_RETURN = Decimal("10000")
+
 REASON_RUN_SEQUENCE_BINDING = "RUN_SEQUENCE_BINDING_INVALID"
 REASON_SEQUENCE_BLOCKED = "SEQUENCE_BLOCKED"
 REASON_NO_COMPLETE_SAMPLES = "NO_COMPLETE_ECONOMIC_SAMPLE"
@@ -57,6 +82,20 @@ REASON_HYPOTHESIS_MAPPING_INVALID = "HYPOTHESIS_MAPPING_INVALID"
 
 class EvidenceBoundaryError(RuntimeError):
     """Declared inputs cannot legally form measured economic evidence (FAIL)."""
+
+
+def bps_to_window_return(value: Decimal | int | str) -> float:
+    """Basis points -> the ``window_returns`` fractional-return unit.
+
+    The conversion is computed in ``Decimal`` (exact for a power-of-ten
+    divisor) and converted to ``float`` exactly once, because the evidence
+    contract requires JSON numbers. Applying it twice, or applying the
+    downstream ``* 10000`` here, is a dimensional error.
+    """
+    from sigforge.contracts.canonical_serialization import canonical_decimal
+
+    canonical = canonical_decimal(value, field="net_bps")
+    return float(Decimal(canonical) / BPS_PER_UNIT_RETURN)
 
 
 @dataclass(frozen=True)
@@ -99,9 +138,13 @@ class DirectionalTradeEdgeEvidence:
 
         Producing this dict performs no write and confers no authority. The
         caller must already own a sanctioned ledger write path and must supply
-        the resulting ledger trace id; ``window_returns`` is float by the
-        existing contract (``_finite_returns`` rejects non-numeric entries),
-        while the identity-bearing decimal form is preserved on this object.
+        the resulting ledger trace id.
+
+        ``window_returns`` is emitted in the contract unit - a FRACTIONAL
+        RETURN - by converting the canonical ``net_bps`` series exactly once
+        (:func:`bps_to_window_return`). ``_finite_returns`` requires JSON
+        numbers, so the values are floats; the full-precision decimal bps form
+        remains on this object (``net_bps_series``) and in the §10 binding.
         """
         if not horizon or not str(horizon).strip():
             raise EvidenceBoundaryError("HORIZON_MISSING")
@@ -112,7 +155,10 @@ class DirectionalTradeEdgeEvidence:
         return {
             "hypothesis_id": self.production_hypothesis_id,
             "measurement_source": "measured",
-            "window_returns": [float(value) for value in self.net_bps_series],
+            "window_returns": [
+                bps_to_window_return(value) for value in self.net_bps_series
+            ],
+            "window_returns_unit": WINDOW_RETURNS_UNIT,
             "window_returns_source": WINDOW_RETURNS_SOURCE_DIRECTIONAL_ROUND_TRIP,
             "sample_n": self.sample_n,
             "horizon": str(horizon),
