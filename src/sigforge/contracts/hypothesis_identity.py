@@ -166,17 +166,13 @@ def validate_hypothesis_mapping(
     ]
     if not matches:
         return False, ("HYPOTHESIS_MAPPING_MISSING",)
+    # Append-only status log: the LATEST row for the mapping key is effective.
+    effective = matches[-1]
     reasons: list[str] = []
-    active = [record for record in matches if record.status == "ACTIVE"]
-    if not active:
+    if effective.status != "ACTIVE":
         reasons.append("HYPOTHESIS_MAPPING_NOT_ACTIVE")
-    if not any(
-        record.production_hypothesis_id == identity.production_hypothesis_id
-        for record in matches
-    ):
+    if effective.production_hypothesis_id != identity.production_hypothesis_id:
         reasons.append("HYPOTHESIS_MAPPING_MISMATCH")
-    if not any(
-        record.mapping_fingerprint == identity.mapping_fingerprint for record in matches
-    ):
+    if effective.mapping_fingerprint != identity.mapping_fingerprint:
         reasons.append("HYPOTHESIS_MAPPING_FINGERPRINT_MISMATCH")
     return (not reasons), tuple(reasons)

@@ -154,27 +154,24 @@ def validate_execution_model_ref(
     ]
     if not matches:
         return False, ("EXECUTION_MODEL_UNKNOWN",)
+    # Append-only status log: the LATEST row for (model_id, version) is the
+    # effective one (an ACTIVE row followed by a REVOKED row is revoked).
+    effective = matches[-1]
     reasons: list[str] = []
-    if not any(
-        record.parameter_fingerprint == ref.parameter_fingerprint
-        and record.implementation_fingerprint == ref.implementation_fingerprint
-        for record in matches
+    if (
+        effective.parameter_fingerprint != ref.parameter_fingerprint
+        or effective.implementation_fingerprint != ref.implementation_fingerprint
     ):
         reasons.append("EXECUTION_MODEL_FINGERPRINT_MISMATCH")
-    if not any(record.status == "ACTIVE" for record in matches):
+    if effective.status != "ACTIVE":
         reasons.append("EXECUTION_MODEL_NOT_ACTIVE")
-    if at_utc is not None:
+    if at_utc is not None and effective.status == "ACTIVE":
         moment = canonical_timestamp(at_utc, field="at_utc")
-        covered = False
-        for record in matches:
-            if record.status != "ACTIVE":
-                continue
-            if record.effective_from and moment < record.effective_from:
-                continue
-            if record.effective_to and moment > record.effective_to:
-                continue
-            covered = True
-            break
+        covered = True
+        if effective.effective_from and moment < effective.effective_from:
+            covered = False
+        if effective.effective_to and moment > effective.effective_to:
+            covered = False
         if not covered:
             reasons.append("EXECUTION_MODEL_NOT_EFFECTIVE")
     return (not reasons), tuple(reasons)
