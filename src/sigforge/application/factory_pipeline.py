@@ -5,7 +5,10 @@ from __future__ import annotations
 from decimal import Decimal
 from pathlib import Path
 
-from sigforge.application.factory_paths import _resolve_signal_bridge_path
+from sigforge.application.factory_paths import (
+    _resolve_bridge_path,
+    _resolve_signal_bridge_path,
+)
 from sigforge.core.config.errors import validate_recovery_risk_guard_interlock
 from sigforge.core.config.settings import SigForgeSettings
 from sigforge.layer5_execution.bridge.store import SignalBridge
@@ -13,6 +16,48 @@ from sigforge.layer5_execution.fallback.controller import NativeFallbackControll
 from sigforge.layer5_execution.pipeline import ExecutionPipeline
 from sigforge.layer7_evolution.ledger import EvaluationLedger
 from sigforge.persistence.repository import Repository
+
+
+def _resolve_arrival_bbo_store(
+    settings: SigForgeSettings, data_dir: Path | None = None
+):
+    """Construct the arrival-BBO store when (and only when) it is enabled.
+
+    HG12-C-CLOSE: the arrival observations produced by HG12-B are only ever
+    READ from the execution seam, so resolution is deliberately side-effect
+    free and fail-closed - a missing measurement store is never an execution
+    failure, because the measurement plane cannot control the execution plane.
+
+    * the store is resolved only when ``execution_provenance_v0`` is ON, so the
+      OFF configuration keeps the exact pre-seam behaviour whatever the
+      configured path says;
+    * an empty path means "not enabled";
+    * a path that holds no database yet means "nothing was captured": it
+      yields no store instead of creating a directory or an empty database;
+    * a construction failure degrades to "no store".
+
+    The path follows the established repo-relative convention (see
+    ``_resolve_bridge_path``): the default repo data dir keeps ``data/...``
+    as-is while an isolated profile data dir rebases it, so a profile run never
+    reads canonical state.
+    """
+    execution = settings.execution
+    if not bool(getattr(execution, "execution_provenance_v0", False)):
+        return None
+    path = str(getattr(execution, "arrival_bbo_store_path", "") or "").strip()
+    if not path:
+        return None
+    db_path = Path(path)
+    if data_dir is not None:
+        db_path = _resolve_bridge_path(db_path, data_dir)
+    if not db_path.is_file():
+        return None
+    try:
+        from sigforge.application.bbo_truth import ArrivalBboStore
+
+        return ArrivalBboStore(db_path)
+    except Exception:  # noqa: BLE001 - measurement availability never blocks execution
+        return None
 
 
 def _build_execution_pipeline(
@@ -52,6 +97,7 @@ def _build_execution_pipeline(
             native_fallback = NativeFallbackController(settings.execution.native_fallback)
     ft = settings.execution.freqtrade
     wl_path = bridge_dir / ft.whitelist_path
+    arrival_bbo_store = _resolve_arrival_bbo_store(settings, bridge_dir)
     pipeline = ExecutionPipeline(
         exchange,
         repository,
@@ -85,6 +131,8 @@ def _build_execution_pipeline(
         capital_thin_limits=settings.capital_thin_limits,
         recovery_v0=settings.execution.recovery_v0,
         submission_ledger_v0=settings.execution.submission_ledger_v0,
+        execution_provenance_v0=settings.execution.execution_provenance_v0,
+        arrival_bbo_store=arrival_bbo_store,
     )
     pipeline.risk_state_service = risk_state_service
     if data_dir is not None:

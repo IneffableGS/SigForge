@@ -261,6 +261,14 @@ class ExecutionSettings(BaseModel):
     adapter_idempotency_v0: bool = False
     recovery_v0: bool = False
     submission_ledger_v0: bool = False
+    # HG12-C-LIVE-EXECUTION-TRUTH (Human Gate, 2026-09-19): execution truth
+    # provenance (venue trade id / venue execution timestamp / fee source) and
+    # the arrival-BBO B3 binding. MEASUREMENT PLANE ONLY: enabling these never
+    # changes order authorization, sizing, side, price, leverage, policy, risk,
+    # HITL or OMS routing - a provenance failure only leaves provenance NULL.
+    # Default OFF; rollback = false / empty path.
+    execution_provenance_v0: bool = False
+    arrival_bbo_store_path: str = ""
     # Production Hardening P1-1: periodic UNKNOWN/SUBMITTING ledger
     # reconciliation interval for the trading runtime (seconds).
     ledger_reconcile_interval_sec: int = Field(default=300, ge=10)

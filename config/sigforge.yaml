@@ -297,6 +297,12 @@ execution:
   # risk_guard_v0: false
   fill_immutable_v0: true
   emergency_gate_v0: true
+  # HG12-C-CLOSE (Human Gate 2026-09-19): execution truth provenance + arrival
+  # BBO B3. MEASUREMENT PLANE ONLY - never changes order authorization, sizing,
+  # side, price, leverage, policy, risk, HITL or OMS routing; a provenance
+  # failure only leaves the provenance columns NULL. Rollback: false / "".
+  execution_provenance_v0: true
+  arrival_bbo_store_path: data/orderbook_timeseries.db
   # outcome_lifecycle_v0: false
   # approval_expired_v0: false
   # kill_switch_v0: false
