@@ -166,12 +166,20 @@ def canonical_identifier_tuple(
 # ---------------------------------------------------------------------------
 
 
-_JSON_SCALARS = (str, bool, int, type(None))
+def canonicalize_payload(node: Any, path: str = "$") -> Any:
+    """Return a canonically-normalized deep copy of an identity payload.
 
-
-def _assert_identity_safe(node: Any, path: str) -> None:
-    if isinstance(node, bool) or node is None or isinstance(node, (str, int)):
-        return
+    Enforces the frozen payload rules and applies Unicode NFC to every string
+    (values *and* dict keys), so two semantically identical spellings can never
+    hash differently. Rejects ``float`` / ``Decimal`` (callers must use
+    :func:`canonical_decimal`) and any non-JSON node type.
+    """
+    if node is None or isinstance(node, bool):
+        return node
+    if isinstance(node, str):
+        return unicodedata.normalize("NFC", node)
+    if isinstance(node, int):
+        return node
     if isinstance(node, float):
         raise CanonicalizationError(
             "FLOAT_NOT_ALLOWED_IN_IDENTITY", f"{path}:use canonical_decimal()"
@@ -181,15 +189,22 @@ def _assert_identity_safe(node: Any, path: str) -> None:
             "DECIMAL_MUST_BE_STRINGIFIED", f"{path}:use canonical_decimal()"
         )
     if isinstance(node, dict):
+        out: dict[str, Any] = {}
         for key, value in node.items():
             if not isinstance(key, str):
                 raise CanonicalizationError("NON_STRING_DICT_KEY", f"{path}")
-            _assert_identity_safe(value, f"{path}.{key}")
-        return
+            normalized = unicodedata.normalize("NFC", key)
+            if normalized in out:
+                raise CanonicalizationError(
+                    "DICT_KEY_COLLISION_AFTER_NFC", f"{path}.{normalized}"
+                )
+            out[normalized] = canonicalize_payload(value, f"{path}.{normalized}")
+        return out
     if isinstance(node, (list, tuple)):
-        for index, value in enumerate(node):
-            _assert_identity_safe(value, f"{path}[{index}]")
-        return
+        return [
+            canonicalize_payload(value, f"{path}[{index}]")
+            for index, value in enumerate(node)
+        ]
     raise CanonicalizationError("UNSUPPORTED_PAYLOAD_TYPE", f"{path}:{type(node).__name__}")
 
 
@@ -197,8 +212,10 @@ def canonical_json(payload: dict[str, Any]) -> str:
     """Deterministic canonical JSON (sorted keys, tight separators, UTF-8)."""
     if not isinstance(payload, dict):
         raise CanonicalizationError("PAYLOAD_NOT_A_DICT", type(payload).__name__)
-    _assert_identity_safe(payload, "$")
-    return json.dumps(payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+    normalized = canonicalize_payload(payload, "$")
+    return json.dumps(
+        normalized, sort_keys=True, separators=(",", ":"), ensure_ascii=False
+    )
 
 
 def sha256_hex(text: str) -> str:
