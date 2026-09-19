@@ -143,10 +143,20 @@ class EconomicSample(BaseModel):
         else:
             if not self.reason_code:
                 raise ValueError(f"{self.state} requires a reason_code")
-            if self.state == "EXCLUDE" and self.exit_event is not None:
-                raise ValueError("EXCLUDE means the lifecycle is incomplete (no exit event)")
-            if self.state == "FAIL" and self.exit_event is None:
-                raise ValueError("FAIL means settlement was expected; an exit event is required")
+            closed = (
+                self.exit_event is not None
+                and self.exit_event.qty == self.entry_event.qty
+            )
+            if self.state == "EXCLUDE" and closed:
+                raise ValueError(
+                    "EXCLUDE means an incomplete lifecycle "
+                    "(missing exit, or an exit that does not fully close the position)"
+                )
+            if self.state == "FAIL" and not closed:
+                raise ValueError(
+                    "FAIL means settlement was expected on a complete close; "
+                    "an incomplete lifecycle is EXCLUDE"
+                )
         for name in _NUMERIC_FIELDS:
             value = getattr(self, name)
             if isinstance(value, Decimal) and not value.is_finite():

@@ -84,15 +84,18 @@ class EconomicExecutionEvent(BaseModel):
     @field_validator("price_vwap")
     @classmethod
     def _price(cls, value: Decimal) -> Decimal:
-        if not value.is_finite() or value <= 0:
-            raise ValueError("price_vwap must be a positive finite decimal")
+        # Non-negative (not strictly positive): a degenerate leg must stay
+        # representable so the *sample* can classify it INVALID. Negative
+        # values indicate corrupted source data and are rejected here.
+        if not value.is_finite() or value < 0:
+            raise ValueError("price_vwap must be a non-negative finite decimal")
         return value
 
     @field_validator("qty")
     @classmethod
     def _qty(cls, value: Decimal) -> Decimal:
-        if not value.is_finite() or value <= 0:
-            raise ValueError("qty must be a positive finite decimal")
+        if not value.is_finite() or value < 0:
+            raise ValueError("qty must be a non-negative finite decimal")
         return value
 
     @field_validator("components", mode="before")
