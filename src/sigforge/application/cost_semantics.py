@@ -405,14 +405,17 @@ HUMAN_GATE_ITEMS: tuple[dict[str, str], ...] = (
         "current_evidence": "TruthSnapshot.reconciliation_pass gates trading OPENS"
         " (truth/trading_opens_allowed); no contract makes reconciliation an input"
         " to EconomicSample formation",
-        "status": "HUMAN GATE REQUIRED",
+        "status": "DECIDED: HG11-1 Option B - reconciliation stays in the"
+        " TRADING_SAFETY plane and is not an input to sample state, identity,"
+        " the section 10 binding or certification",
     },
     {
         "id": "REALIZED_FUNDING_SOURCE",
         "question": "Which venue income source supplies realized funding per lifecycle?",
         "current_evidence": "no fetch_income / fundingFee adapter exists; T1-PnL"
         " closure records it as EVIDENCE MISSING",
-        "status": "HUMAN GATE REQUIRED",
+        "status": "DECIDED: HG11-2 Option A - venue income history is the only"
+        " accounting truth; the live adapter stays DEFERRED (permissions)",
     },
     {
         "id": "PER_LIFECYCLE_SLIPPAGE_BENCHMARK",
@@ -420,7 +423,8 @@ HUMAN_GATE_ITEMS: tuple[dict[str, str], ...] = (
         " defines execution slippage?",
         "current_evidence": "canonical_cost.LegExecution takes a benchmark_price"
         " argument but no per-fill benchmark is stored",
-        "status": "HUMAN GATE REQUIRED",
+        "status": "DECIDED: HG11-3 Option C - arrival-time BBO, directionally"
+        " signed; a collector stays DEFERRED",
     },
     {
         "id": "CONSERVATIVE_COST_IN_CERTIFICATION",
@@ -428,7 +432,8 @@ HUMAN_GATE_ITEMS: tuple[dict[str, str], ...] = (
         " certification-grade measured cost requirement?",
         "current_evidence": "T1-PnL closure: PARTIAL must not enter certification-grade"
         " realized evidence; DEC-CERTAUTH keeps 14/17/18.1 roles distinct",
-        "status": "HUMAN GATE REQUIRED",
+        "status": "DECIDED: HG11-4 Option A - no; conservative cost stays a"
+        " research/TCA model and 22 bps stays a threshold",
     },
 )
 

@@ -446,9 +446,21 @@ def test_missing_required_measured_components_are_reported() -> None:
 def test_reconciliation_precondition_is_a_human_gate_item_not_a_decision() -> None:
     ids = {item["id"] for item in HUMAN_GATE_ITEMS}
     assert "RECONCILIATION_PRECONDITION" in ids
+    by_id = {item["id"]: item for item in HUMAN_GATE_ITEMS}
     for item in HUMAN_GATE_ITEMS:
-        assert item["status"] == "HUMAN GATE REQUIRED"
         assert item["question"] and item["current_evidence"]
+        assert item["status"].startswith("DECIDED")
+    # all four HG-11 semantic questions are now decided by the Human Gate
+    assert set(by_id) == {
+        "RECONCILIATION_PRECONDITION",
+        "REALIZED_FUNDING_SOURCE",
+        "PER_LIFECYCLE_SLIPPAGE_BENCHMARK",
+        "CONSERVATIVE_COST_IN_CERTIFICATION",
+    }
+    assert "HG11-1 Option B" in by_id["RECONCILIATION_PRECONDITION"]["status"]
+    assert "HG11-2 Option A" in by_id["REALIZED_FUNDING_SOURCE"]["status"]
+    assert "HG11-3 Option C" in by_id["PER_LIFECYCLE_SLIPPAGE_BENCHMARK"]["status"]
+    assert "HG11-4 Option A" in by_id["CONSERVATIVE_COST_IN_CERTIFICATION"]["status"]
     # the decision is NOT silently encoded as a cost requirement
     assert "reconciliation" not in " ".join(REQUIRED_ECONOMIC_SAMPLE_COMPONENTS)
     assert all(
