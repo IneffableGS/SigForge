@@ -55,6 +55,70 @@ class SequenceRef(BaseModel):
         return self
 
 
+def run_identity_payload(
+    *,
+    run_kind: str,
+    research_unit_ref: str,
+    lock_sha256: str,
+    dataset_identity_fingerprint: str,
+    hypothesis_identity_fingerprint: str,
+    economic_unit_version: str,
+    execution_model_ref: ExecutionModelRef | None = None,
+) -> dict[str, Any]:
+    """The frozen identity inputs of a ResearchRun (no self-reference, no metadata)."""
+    kind = str(getattr(run_kind, "value", run_kind))
+    if kind not in RUN_KINDS:
+        raise ValueError(f"run_kind must be one of {RUN_KINDS}")
+    if not is_hex64(lock_sha256):
+        raise ValueError("lock_sha256 must be 64-char lowercase hex")
+    if not is_hex64(dataset_identity_fingerprint):
+        raise ValueError("dataset_identity_fingerprint must be 64-char lowercase hex")
+    if not is_hex64(hypothesis_identity_fingerprint):
+        raise ValueError("hypothesis_identity_fingerprint must be 64-char lowercase hex")
+    return {
+        "fingerprint_target": FINGERPRINT_TARGET,
+        "run_kind": kind,
+        "research_unit_ref": canonical_identifier(
+            research_unit_ref, field="research_unit_ref"
+        ),
+        "lock_sha256": lock_sha256,
+        "dataset_identity_fingerprint": dataset_identity_fingerprint,
+        "hypothesis_identity_fingerprint": hypothesis_identity_fingerprint,
+        "economic_unit_version": canonical_identifier(
+            economic_unit_version, field="economic_unit_version"
+        ),
+        "execution_model_ref": (
+            execution_model_ref.canonical_payload()
+            if execution_model_ref is not None
+            else None
+        ),
+    }
+
+
+def compute_research_run_id(
+    *,
+    run_kind: str,
+    research_unit_ref: str,
+    lock_sha256: str,
+    dataset_identity_fingerprint: str,
+    hypothesis_identity_fingerprint: str,
+    economic_unit_version: str,
+    execution_model_ref: ExecutionModelRef | None = None,
+) -> str:
+    """Content-addressed run id (computable before the sequence exists)."""
+    return fingerprint(
+        run_identity_payload(
+            run_kind=run_kind,
+            research_unit_ref=research_unit_ref,
+            lock_sha256=lock_sha256,
+            dataset_identity_fingerprint=dataset_identity_fingerprint,
+            hypothesis_identity_fingerprint=hypothesis_identity_fingerprint,
+            economic_unit_version=economic_unit_version,
+            execution_model_ref=execution_model_ref,
+        )
+    )
+
+
 class ResearchRun(BaseModel):
     """One canonical, reproducible research execution."""
 
@@ -105,36 +169,28 @@ class ResearchRun(BaseModel):
     # -- identity -------------------------------------------------------------
 
     def identity_inputs(self) -> dict[str, Any]:
-        return {
-            "run_kind": self.run_kind,
-            "research_unit_ref": self.research_unit_ref,
-            "lock_sha256": self.lock_sha256,
-            "dataset_identity_fingerprint": self.dataset_identity.dataset_identity_fingerprint,
-            "hypothesis_identity_fingerprint": self.hypothesis_identity.mapping_fingerprint,
-            "economic_unit_version": self.economic_unit_version,
-            "execution_model_ref": (
-                self.execution_model_ref.canonical_payload()
-                if self.execution_model_ref is not None
-                else None
-            ),
-        }
+        return run_identity_payload(
+            run_kind=self.run_kind,
+            research_unit_ref=self.research_unit_ref,
+            lock_sha256=self.lock_sha256,
+            dataset_identity_fingerprint=self.dataset_identity.dataset_identity_fingerprint,
+            hypothesis_identity_fingerprint=self.hypothesis_identity.mapping_fingerprint,
+            economic_unit_version=self.economic_unit_version,
+            execution_model_ref=self.execution_model_ref,
+        )
 
     @property
     def research_run_id(self) -> str:
-        payload = {"fingerprint_target": FINGERPRINT_TARGET}
-        payload.update(self.identity_inputs())
-        return fingerprint(payload)
+        return fingerprint(self.identity_inputs())
 
     @property
     def run_fingerprint(self) -> str:
-        payload = {"fingerprint_target": FINGERPRINT_TARGET}
-        payload.update(self.identity_inputs())
+        payload = self.identity_inputs()
         payload["sequence_fingerprint"] = self.sequence_ref.sequence_fingerprint
         return fingerprint(payload)
 
     def canonical_payload(self) -> dict[str, Any]:
         """Canonical run payload (identity inputs + sequence binding)."""
-        payload = {"fingerprint_target": FINGERPRINT_TARGET}
-        payload.update(self.identity_inputs())
+        payload = self.identity_inputs()
         payload["sequence_fingerprint"] = self.sequence_ref.sequence_fingerprint
         return payload
