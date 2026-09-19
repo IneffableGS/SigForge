@@ -62,7 +62,16 @@ CREATE TABLE IF NOT EXISTS execution_fills (
     intent_type TEXT NOT NULL,
     trace_id TEXT,
     realized_pnl TEXT,
-    filled_at TEXT NOT NULL
+    filled_at TEXT NOT NULL,
+    -- HG12-C-LIVE-EXECUTION-TRUTH provenance (all nullable by design).
+    -- ``filled_at`` keeps its existing meaning = LOCAL PERSISTENCE time;
+    -- ``venue_filled_at`` is the venue execution timestamp (never the same).
+    venue_trade_id TEXT,
+    venue_filled_at TEXT,
+    fee_source TEXT,
+    arrival_bbo_observation_id TEXT,
+    arrival_bbo_received_at TEXT,
+    arrival_slippage_bps TEXT
 );
 CREATE TABLE IF NOT EXISTS oms_orders (
     order_id TEXT PRIMARY KEY,
@@ -104,10 +113,26 @@ class Repository:
 
     @staticmethod
     def _migrate_execution_fills(conn: sqlite3.Connection) -> None:
-        """Idempotent migration: add fee_usdt to execution_fills."""
+        """Idempotent, additive migration of ``execution_fills``.
+
+        fee_usdt (legacy) plus the HG12-C-LIVE-EXECUTION-TRUTH provenance
+        columns. Every column is nullable and **no historical row is
+        backfilled**: previously unknown provenance stays NULL (UNKNOWN is never
+        rewritten as zero or as an inferred value).
+        """
         cols = {row[1] for row in conn.execute("PRAGMA table_info(execution_fills)")}
-        if "fee_usdt" not in cols:
-            conn.execute("ALTER TABLE execution_fills ADD COLUMN fee_usdt TEXT")
+        additions = (
+            ("fee_usdt", "TEXT"),
+            ("venue_trade_id", "TEXT"),
+            ("venue_filled_at", "TEXT"),
+            ("fee_source", "TEXT"),
+            ("arrival_bbo_observation_id", "TEXT"),
+            ("arrival_bbo_received_at", "TEXT"),
+            ("arrival_slippage_bps", "TEXT"),
+        )
+        for name, sql_type in additions:
+            if name not in cols:
+                conn.execute(f"ALTER TABLE execution_fills ADD COLUMN {name} {sql_type}")
         conn.commit()
 
     @staticmethod
@@ -384,11 +409,23 @@ class Repository:
         realized_pnl: Decimal | None = None,
         filled_at: datetime | None = None,
         immutable: bool = False,
+        venue_trade_id: str | None = None,
+        venue_filled_at: str | None = None,
+        fee_source: str = "",
+        arrival_bbo_observation_id: str = "",
+        arrival_bbo_received_at: str = "",
+        arrival_slippage_bps: Decimal | None = None,
     ) -> bool:
         """Persist a fill. Returns True if a new row was written.
 
         When ``immutable=True`` (fill_immutable_v0), duplicate ``fill_id`` is an
         idempotent no-op — historical fields are never updated in place.
+
+        HG12-C-LIVE-EXECUTION-TRUTH: ``filled_at`` stays the LOCAL PERSISTENCE
+        clock; ``venue_filled_at`` carries the venue execution timestamp and the
+        remaining keyword arguments carry the venue trade id, fee provenance and
+        the arrival-BBO binding. All of them are optional and default to
+        NULL / empty — a missing provenance value is never coerced to zero.
         """
         if immutable and self.get_fill(fill_id) is not None:
             return False
@@ -396,14 +433,18 @@ class Repository:
         sql = (
             """
             INSERT INTO execution_fills
-            (fill_id, symbol, side, amount, price, fee_usdt, intent_type, trace_id, realized_pnl, filled_at)
-            VALUES (?,?,?,?,?,?,?,?,?,?)
+            (fill_id, symbol, side, amount, price, fee_usdt, intent_type, trace_id, realized_pnl, filled_at,
+             venue_trade_id, venue_filled_at, fee_source,
+             arrival_bbo_observation_id, arrival_bbo_received_at, arrival_slippage_bps)
+            VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
             """
             if immutable
             else """
             INSERT OR REPLACE INTO execution_fills
-            (fill_id, symbol, side, amount, price, fee_usdt, intent_type, trace_id, realized_pnl, filled_at)
-            VALUES (?,?,?,?,?,?,?,?,?,?)
+            (fill_id, symbol, side, amount, price, fee_usdt, intent_type, trace_id, realized_pnl, filled_at,
+             venue_trade_id, venue_filled_at, fee_source,
+             arrival_bbo_observation_id, arrival_bbo_received_at, arrival_slippage_bps)
+            VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
             """
         )
         with self._connect() as conn:
@@ -420,6 +461,16 @@ class Repository:
                     trace_id,
                     str(realized_pnl) if realized_pnl is not None else None,
                     ts,
+                    venue_trade_id or None,
+                    venue_filled_at or None,
+                    fee_source or None,
+                    arrival_bbo_observation_id or None,
+                    arrival_bbo_received_at or None,
+                    (
+                        str(arrival_slippage_bps)
+                        if arrival_slippage_bps is not None
+                        else None
+                    ),
                 ),
             )
         return True

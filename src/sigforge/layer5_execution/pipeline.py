@@ -119,6 +119,8 @@ class ExecutionPipeline:
         risk_decision_provider: Callable[[], Any] | None = None,
         ops_block_open_v0: bool = False,
         submission_ledger_v0: bool = False,
+        execution_provenance_v0: bool = False,
+        arrival_bbo_store: Any | None = None,
     ) -> None:
         self.exchange = exchange
         self.repo = repository
@@ -127,6 +129,11 @@ class ExecutionPipeline:
         # trading_state_v0 retired — TradingState is always carried in context.
         # M3 S5: adapter accept ≠ Filled; strict raises on violating after-exec paths.
         self.oms_truth_strict = bool(oms_truth_strict)
+        # HG12-C-LIVE-EXECUTION-TRUTH: venue execution provenance + arrival-BBO
+        # binding (B3) at the execution seam. Default OFF so existing runtimes
+        # behave exactly as before; when OFF every provenance value stays NULL.
+        self.execution_provenance_v0 = bool(execution_provenance_v0)
+        self._arrival_bbo_store = arrival_bbo_store
         # WP-03: OMS lifecycle + immutable fills — default OFF (G01-B unchanged).
         self.oms_lifecycle_v0 = bool(oms_lifecycle_v0)
         self.fill_immutable_v0 = bool(fill_immutable_v0)
@@ -768,6 +775,9 @@ class ExecutionPipeline:
             trace_id=trace_id,
             bridge_side=self._bridge_fill_side(intent, open_position),
         )
+        provenance, arrival_binding = self._resolve_execution_truth_provenance(
+            intent, result, open_position, side=side
+        )
         self.oms.record_fill(
             fill_id=str(fill_id),
             symbol=intent.symbol,
@@ -778,6 +788,12 @@ class ExecutionPipeline:
             intent_type=intent.intent_type.value,
             trace_id=trace_id or intent.intent_id,
             realized_pnl=realized,
+            venue_trade_id=provenance.get("venue_trade_id"),
+            venue_filled_at=provenance.get("venue_filled_at"),
+            fee_source=provenance.get("fee_source", ""),
+            arrival_bbo_observation_id=arrival_binding.get("observation_id", ""),
+            arrival_bbo_received_at=arrival_binding.get("received_at", ""),
+            arrival_slippage_bps=arrival_binding.get("slippage_bps"),
         )
         if self.oms_lifecycle_v0:
             lifecycle_id = result.internal_order_id
@@ -805,6 +821,93 @@ class ExecutionPipeline:
                 trading_context=self.trading_context,
                 mode=self.mode,
             )
+
+    def _resolve_execution_truth_provenance(
+        self,
+        intent: TradeIntent,
+        result: OrderResult,
+        open_position: Any | None,
+        *,
+        side: str,
+    ) -> tuple[dict[str, Any], dict[str, Any]]:
+        """Resolve venue provenance + the arrival-BBO (B3) binding for one fill.
+
+        Both halves are opt-in and strictly fail-closed: with the flags OFF every
+        value stays empty (persisted as NULL), and a missing / stale / future /
+        foreign / fixture-backed observation yields NO binding instead of a zero
+        slippage.
+
+        Timestamp semantics (HG12-B + HG12-C), kept deliberately separate:
+
+        * ``arrival_reference_at`` - the LOCAL time at which this execution
+          result reached the execution seam. It is the arrival clock used for the
+          BBO lookup (``observation.local_receive_time <= arrival_reference_at``),
+          never the venue execution time;
+        * ``venue_filled_at`` - the venue execution timestamp, carried separately;
+        * ``execution_fills.filled_at`` - unchanged: the local persistence clock.
+        """
+        provenance: dict[str, Any] = {}
+        binding: dict[str, Any] = {}
+
+        resolver = getattr(self.exchange, "resolve_execution_provenance", None)
+        if self.execution_provenance_v0 and callable(resolver):
+            try:
+                resolved = resolver(
+                    intent.symbol, result.order_id or result.exchange_order_id
+                )
+            except Exception:  # noqa: BLE001 - unresolved venue truth stays UNKNOWN
+                resolved = None
+            if isinstance(resolved, dict):
+                provenance = resolved
+
+        store = self._arrival_bbo_store
+        if store is None:
+            return provenance, binding
+
+        arrival_reference_at = (
+            datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%f") + "Z"
+        )
+        position_side = "long" if str(side).lower() == "buy" else "short"
+        leg_role = "ENTRY"
+        if open_position is not None:
+            position_side = str(getattr(open_position, "side", position_side))
+            if intent.intent_type in {
+                IntentType.CLOSE,
+                IntentType.FORCE_REDUCE,
+                IntentType.REVERSE,
+            }:
+                leg_role = "EXIT"
+        try:
+            from sigforge.application.bbo_live_collector import (
+                MAX_STALENESS_MS as BBO_MAX_STALENESS_MS,
+            )
+            from sigforge.application.bbo_live_collector import (
+                VENUE as BBO_VENUE,
+            )
+            from sigforge.application.bbo_live_collector import (
+                bind_fill_arrival_by_receive_time,
+            )
+
+            slippage = bind_fill_arrival_by_receive_time(
+                store,
+                fill_id=f"{result.order_id or result.exchange_order_id}:{side}",
+                symbol=intent.symbol,
+                venue=BBO_VENUE,
+                side=position_side,
+                leg_role=leg_role,
+                fill_time_utc=arrival_reference_at,
+                fill_price=result.fill_price,
+                max_staleness_ms=BBO_MAX_STALENESS_MS,
+            )
+        except Exception:  # noqa: BLE001 - a binding failure is never a zero cost
+            slippage = None
+        if slippage is not None and slippage.attributed:
+            binding = {
+                "observation_id": slippage.observation_id,
+                "received_at": slippage.benchmark_received_at,
+                "slippage_bps": slippage.slippage_bps,
+            }
+        return provenance, binding
 
     def _allocate_fill_id(self, intent: TradeIntent, result: OrderResult) -> str:
         """Stable fill_id: legacy order_id when flags OFF; per-fill unique when ON."""

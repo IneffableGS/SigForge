@@ -4,6 +4,7 @@ import hashlib
 import re
 import time
 from collections.abc import Iterator
+from datetime import datetime, timezone
 from decimal import Decimal
 from typing import Any
 
@@ -540,6 +541,93 @@ class BinanceExchange:
             except Exception:  # noqa: BLE001
                 pass
         return average, fee
+
+    def resolve_execution_provenance(
+        self, symbol: str, order_id: str
+    ) -> dict[str, Any]:
+        """Resolve venue execution provenance for one order (HG12-C S1).
+
+        Returns additive execution truth only; nothing is fabricated:
+
+        * ``venue_trade_id`` - the venue trade id when exactly ONE trade matches
+          the order (several matching trades are ambiguous, so the value stays
+          ``None`` instead of inventing a composite id);
+        * ``venue_filled_at`` - the venue's last-fill timestamp as canonical UTC
+          ISO-8601 (``None`` when the venue exposes none);
+        * ``fee_usdt`` / ``fee_source`` - the venue fee and its provenance
+          (``EXECUTION_TRUTH`` when resolved, ``UNKNOWN`` otherwise). The fee is
+          never defaulted to zero.
+
+        The ccxt calls are the same ones ``resolve_fill`` already performs, so
+        the seam adds no unbounded polling.
+        """
+        provenance: dict[str, Any] = {
+            "venue_trade_id": None,
+            "venue_filled_at": None,
+            "fee_usdt": None,
+            "fee_source": "UNKNOWN",
+        }
+        order: dict[str, Any] | None = None
+        try:
+            order = self._exchange.fetch_order(order_id, symbol)
+        except Exception:  # noqa: BLE001 - unresolved venue truth stays UNKNOWN
+            order = None
+
+        trades: list[dict[str, Any]] = []
+        try:
+            for trade in self._exchange.fetch_my_trades(symbol, limit=100) or []:
+                if str(trade.get("order")) == str(order_id):
+                    trades.append(trade)
+        except Exception:  # noqa: BLE001 - trades unavailable -> no trade id
+            trades = []
+
+        if len(trades) == 1:
+            trade_id = trades[0].get("id")
+            if trade_id not in (None, ""):
+                provenance["venue_trade_id"] = str(trade_id)
+
+        venue_ms: int | None = None
+        if trades:
+            stamps = [
+                int(trade["timestamp"])
+                for trade in trades
+                if isinstance(trade.get("timestamp"), (int, float))
+            ]
+            if stamps:
+                venue_ms = max(stamps)
+        if venue_ms is None and order is not None:
+            for key in ("lastTradeTimestamp", "timestamp"):
+                value = order.get(key)
+                if isinstance(value, (int, float)) and value > 0:
+                    venue_ms = int(value)
+                    break
+        if venue_ms is not None and venue_ms > 0:
+            provenance["venue_filled_at"] = (
+                datetime.fromtimestamp(venue_ms / 1000.0, tz=timezone.utc)
+                .strftime("%Y-%m-%dT%H:%M:%S.%f")
+                + "Z"
+            )
+
+        fee: Decimal | None = None
+        if order is not None:
+            order_fee = order.get("fee")
+            if isinstance(order_fee, dict) and order_fee.get("cost"):
+                avg = order.get("average") or order.get("price")
+                fee = self._fee_cost_in_usdt(order_fee, avg)
+        if fee is None and trades:
+            total = Decimal("0")
+            found = False
+            for trade in trades:
+                trade_fee = trade.get("fee") or {}
+                if isinstance(trade_fee, dict) and trade_fee.get("cost"):
+                    found = True
+                    total += self._fee_cost_in_usdt(trade_fee, trade.get("price"))
+            if found:
+                fee = total
+        if fee is not None:
+            provenance["fee_usdt"] = fee
+            provenance["fee_source"] = "EXECUTION_TRUTH"
+        return provenance
 
     @staticmethod
     def _fee_cost_in_usdt(fee: dict, price) -> Decimal:

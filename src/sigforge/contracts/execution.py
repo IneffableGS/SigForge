@@ -50,6 +50,19 @@ class OrderResult(BaseModel):
     amount: Decimal | None = None
     fee_usdt: Decimal | None = None
     """Real exchange fee charged for this execution (USDT), when known."""
+    # HG12-C-LIVE-EXECUTION-TRUTH (Human Gate): additive execution-truth
+    # provenance. Every field is optional and defaults to "unknown" so existing
+    # constructors and callers are unaffected; a missing value stays None/""
+    # and is never coerced to zero.
+    venue_trade_id: str | None = None
+    """Venue trade/fill id (distinct from ``order_id``); None when the venue
+    response does not expose a single unambiguous trade."""
+    venue_filled_at: str | None = None
+    """Venue execution timestamp (canonical UTC ISO-8601); None when the venue
+    provides no execution time. Never the local persistence clock."""
+    fee_source: str = ""
+    """Provenance of ``fee_usdt``: "EXECUTION_TRUTH" when resolved from the venue
+    response, "UNKNOWN" when it could not be resolved. Never a model value."""
     stop_loss_order_id: str | None = None
     take_profit_order_id: str | None = None
     stop_loss_price: Decimal | None = None

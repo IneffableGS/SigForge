@@ -132,11 +132,22 @@ class OrderManagementSystem:
         trace_id: str | None = None,
         realized_pnl: Decimal | None = None,
         filled_at: datetime | None = None,
+        venue_trade_id: str | None = None,
+        venue_filled_at: str | None = None,
+        fee_source: str = "",
+        arrival_bbo_observation_id: str = "",
+        arrival_bbo_received_at: str = "",
+        arrival_slippage_bps: Decimal | None = None,
     ) -> bool:
         """Named OMS-plane writer for fill truth (wraps Repository.record_fill).
 
         When ``fill_immutable_v0`` is ON, duplicate ``fill_id`` is an idempotent
         no-op. Returns whether a new fill row was written.
+
+        HG12-C-LIVE-EXECUTION-TRUTH: the optional provenance arguments are
+        passed through unchanged. They never influence order authorization,
+        routing, risk or HITL semantics, and a missing value is persisted as
+        NULL rather than zero.
         """
         if self.repository is None:
             raise RuntimeError("OMS.record_fill requires repository")
@@ -152,6 +163,12 @@ class OrderManagementSystem:
             realized_pnl=realized_pnl,
             filled_at=filled_at,
             immutable=self.fill_immutable_v0,
+            venue_trade_id=venue_trade_id,
+            venue_filled_at=venue_filled_at,
+            fee_source=fee_source,
+            arrival_bbo_observation_id=arrival_bbo_observation_id,
+            arrival_bbo_received_at=arrival_bbo_received_at,
+            arrival_slippage_bps=arrival_slippage_bps,
         )
         if wrote and (self.oms_lifecycle_v0 or self.fill_immutable_v0):
             self.recompute_position(symbol)
@@ -178,6 +195,12 @@ class OrderManagementSystem:
         internal_order_id: str | None = None,
         fill_id: str | None = None,
         fee_usdt: Decimal | None = None,
+        venue_trade_id: str | None = None,
+        venue_filled_at: str | None = None,
+        fee_source: str = "",
+        arrival_bbo_observation_id: str = "",
+        arrival_bbo_received_at: str = "",
+        arrival_slippage_bps: Decimal | None = None,
     ) -> dict:
         """Record a venue execution that changed position outside the intent path.
 
@@ -216,6 +239,12 @@ class OrderManagementSystem:
             intent_type=intent_type,
             trace_id=trace_id or internal,
             filled_at=filled_at,
+            venue_trade_id=venue_trade_id,
+            venue_filled_at=venue_filled_at,
+            fee_source=fee_source,
+            arrival_bbo_observation_id=arrival_bbo_observation_id,
+            arrival_bbo_received_at=arrival_bbo_received_at,
+            arrival_slippage_bps=arrival_slippage_bps,
         )
         self.recompute_position(symbol)
         return {

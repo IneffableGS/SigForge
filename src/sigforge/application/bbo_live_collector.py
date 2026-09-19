@@ -410,6 +410,7 @@ def bind_fill_arrival_by_receive_time(
         benchmark_price=benchmark,
         benchmark_side=benchmark_side,
         observation_id=observation.observation_id,
+        benchmark_received_at=observation.received_at_utc,
     )
 
 

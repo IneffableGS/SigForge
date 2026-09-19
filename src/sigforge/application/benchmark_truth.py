@@ -198,6 +198,10 @@ class SlippageResult:
     benchmark_price: Decimal | None = None
     benchmark_side: str = ""
     observation_id: str = ""
+    # HG12-C B3: the benchmark's LOCAL RECEIVE time is the arrival clock; it is
+    # carried on the result so an execution seam can persist the exact
+    # observation it bound to (additive, defaults to "unknown").
+    benchmark_received_at: str = ""
     reasons: tuple[str, ...] = field(default=())
     version: str = BENCHMARK_VERSION
 
@@ -215,6 +219,7 @@ class SlippageResult:
             ),
             "benchmark_side": self.benchmark_side,
             "observation_id": self.observation_id,
+            "benchmark_received_at": self.benchmark_received_at,
             "reasons": list(self.reasons),
         }
 
