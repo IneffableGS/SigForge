@@ -8,13 +8,19 @@ the ledger, evidence, qualification or certification planes.
 from __future__ import annotations
 
 import json
+import math
 import sqlite3
 import sys
+from datetime import datetime, timezone
 from decimal import Decimal
 from pathlib import Path
 
 import pytest
 
+from sigforge.application.evidence_binding import (
+    build_canonical_economic_binding,
+    produce_bound_evidence_package,
+)
 from sigforge.application.economic_lifecycle import (
     FillLegSpec,
     SampleBinding,
@@ -24,10 +30,13 @@ from sigforge.application.economic_lifecycle import (
     parse_execution_fill,
 )
 from sigforge.application.hg01_evidence_boundary import (
+    BPS_PER_UNIT_RETURN,
     REASON_NO_COMPLETE_SAMPLES,
     WINDOW_RETURNS_SOURCE_DIRECTIONAL_ROUND_TRIP,
+    WINDOW_RETURNS_UNIT,
     DirectionalTradeEdgeEvidence,
     EvidenceBoundaryError,
+    bps_to_window_return,
     build_directional_trade_edge_evidence,
     summarize_evidence_gap,
 )
@@ -48,6 +57,9 @@ from sigforge.contracts.research_run import (
     SequenceRef,
     compute_research_run_id,
 )
+from sigforge.layer7_evolution.alpha.evidence_pipeline import _edge_stats
+from sigforge.layer7_evolution.alpha.evidence_validation import validate_alpha_evidence
+from sigforge.layer7_evolution.ledger import EvaluationLedger
 
 H1 = "a" * 64
 H2 = "b" * 64
@@ -92,15 +104,17 @@ def _mapping() -> HypothesisIdentity:
     )
 
 
-def _samples(*, cost: bool = True, closed: bool = True):
+def _samples(*, cost: bool = True, closed: bool = True, count: int = 2):
     legs = []
     fills = []
-    for index in (1, 2):
+    for index in range(1, count + 1):
         entry_id = f"e{index}"
         exit_id = f"x{index}"
-        fills.append(_fill(entry_id, ts=f"2026-01-0{index}T00:00:00Z"))
+        fills.append(_fill(entry_id, ts=f"2026-01-{index:02d}T00:00:00Z"))
         if closed:
-            fills.append(_fill(exit_id, side="sell", ts=f"2026-01-0{index}T06:00:00Z", price="105"))
+            fills.append(
+                _fill(exit_id, side="sell", ts=f"2026-01-{index:02d}T06:00:00Z", price="105")
+            )
         legs.append(
             FillLegSpec(
                 entry_fill_ids=(entry_id,),
@@ -426,3 +440,164 @@ def test_archived_run_can_be_reloaded_and_reprojected(tmp_path) -> None:
     assert projection is not None
     assert projection.research_run_id == run.research_run_id
     assert projection.sequence_fingerprint == sequence.sequence_fingerprint
+
+
+# ---------------------------------------------------------------------------
+# MEASUREMENT UNITS: net_bps (basis points) <-> window_returns (fractional)
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "bps, expected",
+    [
+        ("100", 0.01),
+        ("22", 0.0022),
+        ("482.5", 0.04825),
+        ("0", 0.0),
+        ("-482.5", -0.04825),
+        ("482.55", 0.048255),
+        ("0.000001", 1e-10),
+    ],
+)
+def test_bps_to_window_return_unit_matrix(bps: str, expected: float) -> None:
+    assert bps_to_window_return(bps) == pytest.approx(expected, rel=1e-12, abs=0.0)
+
+
+def test_conversion_constants_match_the_evidence_contract() -> None:
+    assert BPS_PER_UNIT_RETURN == Decimal("10000")
+    assert WINDOW_RETURNS_UNIT == "fractional_return"
+
+
+def test_emitted_window_returns_are_fractional_not_bps() -> None:
+    samples, proof = _samples()
+    run, sequence = _run_and_sequence(samples=samples, proof=proof)
+    projection = build_directional_trade_edge_evidence(run=run, sequence=sequence)
+    assert projection is not None
+    record = projection.as_alpha_validation_record(
+        horizon="6",
+        timestamp_utc="2026-09-19T00:00:00+00:00",
+        evidence_trace_id="trace-unit",
+    )
+    assert record["window_returns"] == [
+        bps_to_window_return(value) for value in projection.net_bps_series
+    ]
+    assert record["window_returns_unit"] == WINDOW_RETURNS_UNIT
+    for bps_text, emitted in zip(projection.net_bps_series, record["window_returns"]):
+        assert emitted == pytest.approx(float(bps_text) / 10000.0, rel=1e-12)
+        assert emitted != float(bps_text)
+
+
+def test_downstream_x10000_recovers_the_original_bps() -> None:
+    samples, proof = _samples()
+    run, sequence = _run_and_sequence(samples=samples, proof=proof)
+    projection = build_directional_trade_edge_evidence(run=run, sequence=sequence)
+    assert projection is not None
+    record = projection.as_alpha_validation_record(
+        horizon="6",
+        timestamp_utc="2026-09-19T00:00:00+00:00",
+        evidence_trace_id="trace-unit",
+    )
+    expected_mean_bps = sum(float(v) for v in projection.net_bps_series) / (
+        projection.sample_n
+    )
+    returns_bps = [value * 10000.0 for value in record["window_returns"]]
+    stats = _edge_stats(
+        returns_bps,
+        cost_bps=0.0,
+        min_samples=len(returns_bps),
+        min_edge_bps=0.0,
+    )
+    assert stats["mean_return_bps"] == pytest.approx(expected_mean_bps, abs=1e-3)
+    assert stats["edge_bps"] == pytest.approx(expected_mean_bps, abs=1e-3)
+
+
+@pytest.mark.parametrize("bps", ["1", "12.34", "482.5", "-97.5"])
+def test_bps_fraction_bps_round_trip_never_double_scales(bps: str) -> None:
+    fraction = bps_to_window_return(bps)
+    assert fraction == pytest.approx(float(bps) / 10000.0, rel=1e-12)
+    assert fraction * 10000.0 == pytest.approx(float(bps), rel=1e-12, abs=1e-9)
+    # applying the conversion a second time would divide by 10^8 instead of 10^4
+    twice = bps_to_window_return(str(fraction))
+    assert twice != fraction
+    assert twice == pytest.approx(float(bps) / 1e8, rel=1e-9)
+
+
+def test_decimal_precision_is_kept_and_no_scientific_notation() -> None:
+    from sigforge.contracts.canonical_serialization import canonical_decimal
+
+    canonical = canonical_decimal("0.000001")
+    assert canonical == "0.000001"
+    assert "e" not in canonical.lower()
+    value = bps_to_window_return("0.000001")
+    assert math.isfinite(value)
+    assert value == pytest.approx(1e-10, rel=1e-12)
+
+
+def test_validate_alpha_evidence_uses_economic_bps_not_inflated_bps() -> None:
+    """End-to-end regression: the real gate must recover the economic bps."""
+    samples, proof = _samples(count=12)
+    run, sequence = _run_and_sequence(samples=samples, proof=proof)
+    projection = build_directional_trade_edge_evidence(run=run, sequence=sequence)
+    assert projection is not None and projection.sample_n == 12
+    record = projection.as_alpha_validation_record(
+        horizon="6",
+        timestamp_utc=datetime.now(timezone.utc).isoformat(),
+        evidence_trace_id="trace-unit-e2e",
+    )
+    evidence = validate_alpha_evidence(
+        record,
+        hypothesis_id=projection.production_hypothesis_id,
+        expected_horizon="6",
+    )
+    assert evidence is not None
+    mean_bps = sum(float(v) for v in projection.net_bps_series) / projection.sample_n
+    expected_edge = mean_bps - 17.0  # PRODUCTION_CONSERVATIVE_TCA_BPS
+    assert evidence.edge_bps == pytest.approx(expected_edge, abs=0.01)
+    # the pre-correction representation produced mean_bps * 10000 - 17
+    assert abs(evidence.edge_bps) < abs(mean_bps) * 100.0
+
+
+def test_section_10_binding_keeps_the_canonical_bps_series(tmp_path) -> None:
+    """The unit correction is producer-side only: §10 identity is untouched."""
+    samples, proof = _samples(count=12)
+    run, sequence = _run_and_sequence(samples=samples, proof=proof)
+    projection = build_directional_trade_edge_evidence(run=run, sequence=sequence)
+    assert projection is not None
+    record = projection.as_alpha_validation_record(
+        horizon="6",
+        timestamp_utc=datetime.now(timezone.utc).isoformat(),
+        evidence_trace_id="trace-unit-binding",
+    )
+    ledger = EvaluationLedger(tmp_path / "unit-ledger.db")
+    ledger.append(
+        trace_id=record["_evidence_trace_id"],
+        symbol="SOLUSDT",
+        kind="alpha_validation",
+        payload=record,
+    )
+    binding = build_canonical_economic_binding(
+        package=None, run=run, sequence=sequence, ledger=ledger
+    )
+    assert binding is None  # a package is required - never a partial binding
+    evidence = validate_alpha_evidence(
+        record,
+        hypothesis_id=projection.production_hypothesis_id,
+        expected_horizon="6",
+    )
+    bound = produce_bound_evidence_package(
+        evidence=evidence,
+        run=run,
+        sequence=sequence,
+        candidate_id="cand-unit",
+        ledger=ledger,
+        horizon=6,
+        window_returns_source=WINDOW_RETURNS_SOURCE_DIRECTIONAL_ROUND_TRIP,
+    )
+    assert bound is not None
+    assert bound.binding.net_bps_series == projection.net_bps_series
+    assert all(float(value) > 1.0 for value in bound.binding.net_bps_series)
+    row = ledger.by_kind("alpha_validation")[0]["payload"]
+    assert row["window_returns_unit"] == WINDOW_RETURNS_UNIT
+    assert row["window_returns"] != [
+        float(value) for value in bound.binding.net_bps_series
+    ]
