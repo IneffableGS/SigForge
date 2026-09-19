@@ -262,7 +262,9 @@ def normalize_income_rows(
     """Normalize raw venue income rows (fail-closed on malformed fields)."""
     records: list[VenueIncomeRecord] = []
     for raw in rows:
-        event_id = str(_pick(raw, "event_id", "tranId", "id") or "")
+        # ``incomeId`` is the real USDⓈ-M futures income id; ``tranId`` is the
+        # spot/legacy name. Both map to the same normalized field.
+        event_id = str(_pick(raw, "event_id", "incomeId", "tranId", "id") or "")
         symbol = str(_pick(raw, "symbol", "s") or "")
         raw_amount = _pick(raw, "amount", "income")
         occurred = _pick(raw, "occurred_at_utc", "time", "timestamp")
