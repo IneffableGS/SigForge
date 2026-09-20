@@ -1,5 +1,6 @@
 from sigforge.governance.checks.frozen_zone_integrity import FrozenZoneIntegrityCheck
 from sigforge.governance.checks.config_invariant import ConfigInvariantCheck
+from sigforge.governance.checks.bootstrap_measurement import BootstrapMeasurementCheck
 from sigforge.governance.checks.architecture_boundary import ArchitectureBoundaryCheck
 from sigforge.governance.checks.coverage_enforcement import CoverageEnforcementCheck
 from sigforge.governance.checks.dead_code_report import DeadCodeReportCheck
@@ -12,6 +13,7 @@ register(FrozenZoneIntegrityCheck())
 register(SecurityBoundaryCheck())
 register(GovernanceStateCheck())
 register(ConfigInvariantCheck())
+register(BootstrapMeasurementCheck())
 register(ArchitectureBoundaryCheck())
 register(CoverageEnforcementCheck())
 register(DeadCodeReportCheck())
