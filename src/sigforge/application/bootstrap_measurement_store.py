@@ -35,6 +35,7 @@ KIND_MEASUREMENT = "measurement"
 KIND_ATTEMPT = "attempt"
 KIND_EXIT_PROVENANCE = "exit_provenance"
 KIND_SAMPLE_EVALUATION = "sample_evaluation"
+KIND_FILL_BINDING = "fill_binding"
 
 NAMESPACE_DIR = "bootstrap_measurement"
 
@@ -135,6 +136,44 @@ class BootstrapMeasurementStore:
             )
         return self._append(KIND_SAMPLE_EVALUATION, dict(record))
 
+    def append_fill_binding(self, record: dict[str, Any]) -> dict:
+        """Declaration of which real fills belong to one measurement.
+
+        Append-only and idempotent-refusing: the first declaration for a
+        measurement is the binding; a second, different declaration fails
+        closed so a lifecycle can never be re-pointed at other fills.
+        """
+        measurement_id = str(record.get("measurement_id") or "")
+        if not measurement_id:
+            raise BootstrapMeasurementStoreError("FILL_BINDING_MEASUREMENT_MISSING")
+        if self.find_measurement(measurement_id) is None:
+            raise BootstrapMeasurementStoreError(
+                f"FILL_BINDING_MEASUREMENT_UNKNOWN:{measurement_id}"
+            )
+        entry_ids = tuple(str(v) for v in record.get("entry_fill_ids") or ())
+        exit_ids = tuple(str(v) for v in record.get("exit_fill_ids") or ())
+        if not entry_ids:
+            raise BootstrapMeasurementStoreError("FILL_BINDING_ENTRY_REQUIRED")
+        existing = self.fill_binding(measurement_id)
+        if existing is not None:
+            if (
+                tuple(existing.get("entry_fill_ids") or ()) != entry_ids
+                or tuple(existing.get("exit_fill_ids") or ()) != exit_ids
+            ):
+                raise BootstrapMeasurementStoreError(
+                    f"FILL_BINDING_ALREADY_DECLARED:{measurement_id}"
+                )
+            return existing
+        return self._append(
+            KIND_FILL_BINDING,
+            {
+                "measurement_id": measurement_id,
+                "authorization_id": str(record.get("authorization_id") or ""),
+                "entry_fill_ids": list(entry_ids),
+                "exit_fill_ids": list(exit_ids),
+            },
+        )
+
     # -- read / derive --------------------------------------------------------
 
     def authorizations(self) -> tuple[dict, ...]:
@@ -171,6 +210,23 @@ class BootstrapMeasurementStore:
         if authorization_id is not None:
             rows = [r for r in rows if r.get("authorization_id") == authorization_id]
         return tuple(rows)
+
+    def fill_bindings(self) -> tuple[dict, ...]:
+        return tuple(self._read(KIND_FILL_BINDING))
+
+    def fill_binding(self, measurement_id: str) -> dict | None:
+        for row in self._read(KIND_FILL_BINDING):
+            if str(row.get("measurement_id") or "") == measurement_id:
+                return row
+        return None
+
+    def find_measurement(self, measurement_id: str) -> dict | None:
+        """Latest recorded state row of one measurement (read-only)."""
+        found: dict | None = None
+        for row in self._read(KIND_MEASUREMENT):
+            if str(row.get("measurement_id") or "") == measurement_id:
+                found = row
+        return found
 
     def attempt_count(self, authorization_id: str) -> int:
         """Attempts are DERIVED from append-only rows, never a mutable counter."""

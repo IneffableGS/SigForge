@@ -10,6 +10,7 @@ from sigforge.cli import (
     admin,
     agent_cmd,
     analysis,
+    bootstrap_measurement,
     candidate,
     decision_replay_cmd,
     factor,
@@ -55,6 +56,7 @@ def main(argv: list[str] | None = None) -> int:
     agent_cmd.register_parsers(sub)
     trace_cmd.register_parsers(sub)
     decision_replay_cmd.register_parsers(sub)
+    bootstrap_measurement.register_parsers(sub)
 
     admin_group = sub.add_parser("admin", help="运维：backtest / outcomes / forecast-eval / leaderboard / doctor")
     admin_sub = admin_group.add_subparsers(dest="admin_command", required=True)
@@ -84,6 +86,7 @@ def main(argv: list[str] | None = None) -> int:
         alpha,
         trace_cmd,
         decision_replay_cmd,
+        bootstrap_measurement,
         admin,
     ):
         dispatch = getattr(module, "dispatch_legacy", module.dispatch)
