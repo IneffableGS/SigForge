@@ -1,0 +1,25 @@
+{
+  "approval_ref": "HG-BM-04 Runtime Scope Authorization (2026-09-20)",
+  "dataset_identity_fingerprint": "14031bc889f071bf26f4c2dbdd12cd85b9970945adfcdc7669fde8c7e3febec7",
+  "economic_measurement_contract_identity": "9c596df4d705b89911571496cb097692c159de7df877b2889515febab4d62cb4",
+  "economic_unit_version": "hg09-economic-unit-v1",
+  "execution_model_ref": null,
+  "hypothesis_mapping_fingerprint": "ae162f2661df685aa278cba84a1dc74052f5ad251c9753aa80f2e2c14417034b",
+  "kind": "bootstrap_measurement_research_run_binding",
+  "measurement_procedure_identity": "47e217b38fdaad3450b1496459ced6239007adb64fbbda5780c1bd2ed46c541b",
+  "recorded_at_utc": "2026-09-20T00:00:00Z",
+  "research_run_id": "3f9266c3727c2b70eb1e8073be70f4251f1acfd330979dc68d150bc057618372",
+  "research_unit_identity_sha256": "8381501d92175fe625161b8a0b9caab271a697659a856a6ab07adfa177e64e3f",
+  "research_unit_lock_sha256": "3718e08f9bcfb5e737ed9708740c4d8f9cf0e20c264e5ce4f41e57c946356ee2",
+  "research_unit_ref": "BM-EDGE-ROUNDTRIP-1",
+  "run_fingerprint": "1c60a656298f6b1efe2caa570c23948ee3e6e2d957863630b19d24fc8cd75c94",
+  "run_kind": "RESEARCH_DECLARATION",
+  "sequence_note": "the append-only ResearchRunStore compares run_fingerprint; persisting a zero-sample sequence now would lock the run id against the later sample-bearing sequence, so the run is established (identity fixed + binding verified in memory) and the run/sequence pair is persisted at T6 when real COMPLETE samples exist",
+  "sequence_status": "NOT_PERSISTED_PENDING_REAL_SAMPLES",
+  "universe_binding_semantics": {
+    "fill_inclusion_source": "append-only measurement fill_binding",
+    "symbol_scope_rule": "authorized symbol_allowlist must be a subset of the unit market class",
+    "symbol_scope_source": "T3_MEASUREMENT_AUTHORIZATION",
+    "universe_unit_of_measure": "authorization scope values (canonicalized)"
+  }
+}

@@ -1,0 +1,18 @@
+{
+  "authorization_id": "BM-AUTH-1",
+  "dataset_identity_fingerprint": "14031bc889f071bf26f4c2dbdd12cd85b9970945adfcdc7669fde8c7e3febec7",
+  "dataset_ref": "BM-EDGE-ROUNDTRIP-1-MEASUREMENT-DATASET",
+  "dataset_sha256": "2cf86abf7559eae8b84b9c911f757703781c2c209fc96a1d9de37d8029dd5446",
+  "dataset_window": {
+    "first": "2026-09-22T00:00:00.000000Z",
+    "last": "2026-11-06T00:00:00.000000Z"
+  },
+  "declaration_fingerprint": "c50fd44733d1c8edbf428cc0b604082d8f863c7a675b892695f6be61e41f9ab2",
+  "identity_bearing_files": [
+    "docs/research/BM-EDGE-ROUNDTRIP-1/measurement_dataset_declaration.json"
+  ],
+  "kind": "bootstrap_measurement_dataset_identity_record",
+  "lock_sha256": "3718e08f9bcfb5e737ed9708740c4d8f9cf0e20c264e5ce4f41e57c946356ee2",
+  "recorded_at_utc": "2026-09-20T00:00:00Z",
+  "research_unit_ref": "BM-EDGE-ROUNDTRIP-1"
+}
