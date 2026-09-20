@@ -194,6 +194,10 @@ class MeasurementAuthorization(BaseModel):
     revoked_at: str = ""
     scope: MeasurementScope
     measurement_procedure_identity: str
+    #: Research Unit binding required by HG-BM-04 (the authorization must name
+    #: the unit it authorizes). Additive: an empty value keeps older
+    #: constructions valid; a non-empty value must be a canonical identifier.
+    research_unit_ref: str = ""
     # governance constants: a caller that tries to raise them fails closed
     valid_sample_target: int = VALID_SAMPLE_TARGET
     attempt_cap: int = ATTEMPT_CAP
@@ -260,6 +264,13 @@ class MeasurementAuthorization(BaseModel):
             return ""
         return coerce(canonical_timestamp, value, field="authorization timestamp")
 
+    @field_validator("research_unit_ref", mode="before")
+    @classmethod
+    def _unit_ref(cls, value: Any) -> str:
+        if value in (None, ""):
+            return ""
+        return coerce(canonical_identifier, value, field="research_unit_ref")
+
     @model_validator(mode="after")
     def _ordering(self) -> "MeasurementAuthorization":
         if not self.issued_at or not self.expires_at:
@@ -282,6 +293,7 @@ class MeasurementAuthorization(BaseModel):
             "revoked_at": self.revoked_at,
             "scope": self.scope.canonical_payload(),
             "measurement_procedure_identity": self.measurement_procedure_identity,
+            "research_unit_ref": self.research_unit_ref,
             "valid_sample_target": self.valid_sample_target,
             "attempt_cap": self.attempt_cap,
             "maximum_concurrent_measurement": self.maximum_concurrent_measurement,
