@@ -33,6 +33,16 @@ DELIBERATELY NOT IMPLEMENTED HERE
   that declares ``MARKET_DATA`` is rejected outright
 * this module never writes a store, ledger, artifact or evidence object
 
+HG12-D FINAL CLOSE NOTE (matrix consistency, no capability change)
+-----------------------------------------------------------------
+The read-only Binance income adapter now EXISTS in
+``application/binance_funding_income.py`` (HG12-A-LIVE, commit 1c0035d) and is
+exercised against the real venue, but nothing calls it from a runtime path, no
+authoritative income row has been obtained (the live probe returned
+``AUTH_ERROR``), and ``SIGN_CONVENTION_VERIFIED`` stays ``False``. This module's
+own :data:`FUNDING_ADAPTERS_IMPLEMENTED` therefore stays empty: it means "no
+adapter is wired into the runtime", never "no adapter exists".
+
 WINDOW POLICY (declared, not inferred)
 --------------------------------------
 :data:`FUNDING_WINDOW_POLICY` fixes the attribution boundary at the half-open

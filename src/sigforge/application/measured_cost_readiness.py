@@ -174,7 +174,9 @@ def measured_component_status() -> dict[str, Any]:
         "execution_fee": {
             "status": AVAILABLE,
             "source_class": "EXECUTION_TRUTH",
-            "note": "execution_fills.fee_usdt exists but current rows are NULL",
+            "note": "execution_fills.fee_usdt exists (HG12-C writes it from the"
+            " venue when the seam can resolve it) but the historical rows are"
+            " NULL - a column is not a value",
         },
         "realized_funding": {
             "status": NOT_AVAILABLE,
@@ -182,12 +184,19 @@ def measured_component_status() -> dict[str, Any]:
             "contract": CONTRACT_ONLY,
             "sign_convention_verified": funding_status["sign_convention_verified"],
             "deferred": funding_status["deferred"],
+            "note": "read-only venue income adapter implemented (HG12-A-LIVE,"
+            " commit 1c0035d) but NOT wired into any runtime path and no"
+            " authoritative income row exists: the last live probe returned"
+            " AUTH_ERROR, so this stays NOT_AVAILABLE",
         },
         "arrival_bbo_observation": {
             "status": NOT_AVAILABLE,
             "source_class": "MARKET_DATA",
             "contract": CONTRACT_ONLY,
-            "note": "append-only store exists; no observations and no history",
+            "note": "append-only store exists (HG12-B/HG12-C) and the live"
+            " collector was exercised against the real venue (commit 706f8c9),"
+            " but the canonical store holds no observation and no continuous"
+            " capture is deployed",
         },
         "entry_slippage": {"status": NOT_AVAILABLE, "depends_on": "arrival_bbo_observation"},
         "exit_slippage": {"status": NOT_AVAILABLE, "depends_on": "arrival_bbo_observation"},
@@ -195,7 +204,12 @@ def measured_component_status() -> dict[str, Any]:
             "status": NOT_AVAILABLE,
             "depends_on": ["realized_funding", "entry_slippage", "exit_slippage"],
         },
-        "economic_sample_producer": {"status": NOT_AVAILABLE, "note": "needs every measured component"},
+        "economic_sample_producer": {
+            "status": NOT_AVAILABLE,
+            "note": "the HG12-D consumption bridge exists and fail-closes"
+            " (application.lifecycle_consumption), but a sample still needs"
+            " every measured component plus a real lifecycle",
+        },
     }
 
 
@@ -210,16 +224,19 @@ def real_economic_data_truth() -> dict[str, Any]:
         },
         "realized_funding_truth": {
             "status": NOT_AVAILABLE,
-            "detail": "no venue income adapter; HG12-A-LIVE deferred",
+            "detail": components["realized_funding"]["note"],
         },
         "arrival_bbo_truth": {
             "status": NOT_AVAILABLE,
-            "detail": "no observations; historical coverage absent; HG12-B-LIVE deferred",
+            "detail": components["arrival_bbo_observation"]["note"],
         },
         "entry_slippage_truth": {"status": NOT_AVAILABLE},
         "exit_slippage_truth": {"status": NOT_AVAILABLE},
         "lifecycle_net_cost_truth": {"status": NOT_AVAILABLE},
-        "economic_sample_producer_readiness": {"status": NOT_AVAILABLE},
+        "economic_sample_producer_readiness": {
+            "status": NOT_AVAILABLE,
+            "detail": components["economic_sample_producer"]["note"],
+        },
         "execution_path_arrival_capture": {
             "status": DEFERRED_HUMAN_GATE,
             "detail": EXECUTION_PATH_CAPTURE_STATUS,

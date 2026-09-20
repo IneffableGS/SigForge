@@ -66,7 +66,16 @@ class SampleBinding:
 
 @dataclass(frozen=True)
 class RealFill:
-    """One runtime execution fill (read-only projection of ``execution_fills``)."""
+    """One runtime execution fill (read-only projection of ``execution_fills``).
+
+    HG12-D FINAL CLOSE: the projection now carries the execution-truth and
+    arrival-BBO provenance columns written by the HG12-C seam, so a consumer can
+    actually READ what the execution path persisted. Only additive optional
+    fields were introduced: the HG-13 identity components (``fill_id``) and the
+    net-bps arithmetic inputs (``amount`` / ``price`` / ``filled_at`` /
+    ``fee_usdt``) keep their exact meaning, and a NULL provenance column stays
+    ``None`` / ``""`` instead of being defaulted to a fabricated value.
+    """
 
     fill_id: str
     symbol: str
@@ -75,6 +84,14 @@ class RealFill:
     price: Decimal
     filled_at: str
     fee_usdt: Decimal | None = None
+    # -- HG12-C execution-truth provenance (NULL stays NULL) ------------------
+    venue_trade_id: str | None = None
+    venue_filled_at: str | None = None
+    fee_source: str = ""
+    # -- HG12-B/C arrival-BBO binding (measured at the execution seam) --------
+    arrival_bbo_observation_id: str = ""
+    arrival_bbo_received_at: str = ""
+    arrival_slippage_bps: Decimal | None = None
 
 
 @dataclass(frozen=True)
@@ -108,7 +125,30 @@ def parse_execution_fill(row: Mapping[str, object]) -> RealFill:
         price=price,
         filled_at=_canonical_ts(filled_at),
         fee_usdt=_decimal_or_none(row.get("fee_usdt")),
+        venue_trade_id=_text_or_none(row.get("venue_trade_id")),
+        venue_filled_at=_text_or_none(row.get("venue_filled_at"), timestamp=True),
+        fee_source=_text(row.get("fee_source")),
+        arrival_bbo_observation_id=_text(row.get("arrival_bbo_observation_id")),
+        arrival_bbo_received_at=_text(
+            row.get("arrival_bbo_received_at"), timestamp=True
+        ),
+        arrival_slippage_bps=_decimal_or_none(row.get("arrival_slippage_bps")),
     )
+
+
+def _text(value: object, *, timestamp: bool = False) -> str:
+    """Read one optional text column; an absent/NULL value stays empty."""
+    if value is None:
+        return ""
+    text = str(value).strip()
+    if not text:
+        return ""
+    return _canonical_ts(text) if timestamp else text
+
+
+def _text_or_none(value: object, *, timestamp: bool = False) -> str | None:
+    text = _text(value, timestamp=timestamp)
+    return text or None
 
 
 def _decimal_or_none(value: object) -> Decimal | None:

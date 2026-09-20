@@ -89,11 +89,21 @@ COST_SOURCE_UNKNOWN = "UNKNOWN"
 COST_SOURCES_ALL = COST_SOURCES_MEASURED + COST_SOURCES_MODEL + (COST_SOURCE_UNKNOWN,)
 
 #: Runtime fill-store columns that could carry a MEASURED cost component.
+#:
+#: HG12-D FINAL CLOSE reconciled this map with the columns that actually exist:
+#: execution quality is persisted as ``arrival_slippage_bps`` (the HG12-C
+#: arrival-BBO binding), NOT as a generic ``slippage_bps``; and realized funding
+#: has NO column at all because it is an accounting-truth value supplied by the
+#: venue income authority (``funding_usdt`` was never a real column). The empty
+#: string therefore means "this component cannot come from the fill store".
 FILL_STORE_COST_COLUMN = {
     "fee": "fee_usdt",
-    "funding": "funding_usdt",
-    "slippage": "slippage_bps",
+    "funding": "",
+    "slippage": "arrival_slippage_bps",
 }
+
+#: Value columns read for the per-component value counts (component -> column).
+_VALUE_COLUMN = dict(FILL_STORE_COST_COLUMN)
 
 #: Provenance classes that may back certification-grade measured evidence.
 AUTHORITATIVE_SAMPLE_PROVENANCE = "REAL_EXCHANGE_FILL"
@@ -198,6 +208,8 @@ class RuntimeInputAudit:
     cost_columns_absent: tuple[str, ...]
     observed_cost_sources: CostSourceDeclarations
     blockers: tuple[str, ...]
+    cost_components_without_column: tuple[str, ...] = ()
+    cost_value_counts: dict[str, int] = field(default_factory=dict)
 
     def to_payload(self) -> dict[str, Any]:
         return {
@@ -208,6 +220,8 @@ class RuntimeInputAudit:
             "closed_leg_possible": self.closed_leg_possible,
             "cost_columns_present": list(self.cost_columns_present),
             "cost_columns_absent": list(self.cost_columns_absent),
+            "cost_components_without_column": list(self.cost_components_without_column),
+            "cost_value_counts": dict(self.cost_value_counts),
             "observed_cost_sources": self.observed_cost_sources.as_payload(),
             "blockers": list(self.blockers),
         }
@@ -372,17 +386,32 @@ def audit_runtime_fill_store(
     columns = {str(name) for name in fill_store_columns}
     present: list[str] = []
     absent: list[str] = []
+    without_column: list[str] = []
     sources: dict[str, str] = {}
+    value_counts: dict[str, int] = {}
     for component in REQUIRED_COST_COMPONENTS:
         column = FILL_STORE_COST_COLUMN[component]
+        if not column:
+            # no runtime column exists: a column check can never claim the value
+            without_column.append(component)
+            value_counts[component] = 0
+            sources[component] = COST_SOURCE_UNKNOWN
+            continue
         if column in columns:
             present.append(column)
         else:
             absent.append(column)
+        counts = sum(
+            1 for row in rows if _component_value_of(row, column) not in (None, "")
+        )
+        value_counts[component] = counts
         # A column existing is the *only* way a MEASURED source can exist today;
-        # funding/income and per-fill execution quality have no store at all.
+        # the source is only claimed when at least one row really carries a value
+        # (a column that exists but is NULL everywhere is still UNKNOWN).
         sources[component] = (
-            _measured_source_for(component) if column in columns else COST_SOURCE_UNKNOWN
+            _measured_source_for(component)
+            if column in columns and counts
+            else COST_SOURCE_UNKNOWN
         )
 
     blockers: list[str] = []
@@ -407,6 +436,8 @@ def audit_runtime_fill_store(
         cost_columns_absent=tuple(absent),
         observed_cost_sources=CostSourceDeclarations(**sources),
         blockers=tuple(dict.fromkeys(blockers)),
+        cost_components_without_column=tuple(without_column),
+        cost_value_counts=value_counts,
     )
 
 
@@ -452,3 +483,10 @@ def _fee_of(row: Any) -> Any:
     if isinstance(row, Mapping):
         return row.get("fee_usdt")
     return getattr(row, "fee_usdt", None)
+
+
+def _component_value_of(row: Any, column: str) -> Any:
+    """Read one cost column from a runtime row (mapping or object)."""
+    if isinstance(row, Mapping):
+        return row.get(column)
+    return getattr(row, column, None)

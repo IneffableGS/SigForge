@@ -63,18 +63,25 @@ MEASURED_ALL = CostSourceDeclarations(
     slippage="MEASURED_VENUE_EXECUTION",
 )
 
-#: The real ``execution_fills`` schema of ``data/sigforge.db`` (observed).
+#: The real ``execution_fills`` schema of ``data/sigforge.db`` (observed after
+#: the HG12-C provenance migration, 16 columns).
 RUNTIME_FILL_COLUMNS = (
     "fill_id",
     "symbol",
     "side",
     "amount",
     "price",
-    "fee_usdt",
     "intent_type",
     "trace_id",
     "realized_pnl",
     "filled_at",
+    "fee_usdt",
+    "venue_trade_id",
+    "venue_filled_at",
+    "fee_source",
+    "arrival_bbo_observation_id",
+    "arrival_bbo_received_at",
+    "arrival_slippage_bps",
 )
 
 
@@ -568,9 +575,12 @@ def test_runtime_audit_reports_the_observed_blockers() -> None:
     assert audit.exit_fill_count == 0
     assert audit.fills_missing_fee == 2
     assert audit.closed_leg_possible is False
-    assert audit.cost_columns_present == ("fee_usdt",)
-    assert set(audit.cost_columns_absent) == {"funding_usdt", "slippage_bps"}
-    assert audit.observed_cost_sources.fee == "MEASURED_FILL_STORE"
+    # the columns exist, but no row carries a value: a column is never a value
+    assert audit.cost_columns_present == ("fee_usdt", "arrival_slippage_bps")
+    assert audit.cost_columns_absent == ()
+    assert audit.cost_components_without_column == ("funding",)
+    assert audit.cost_value_counts == {"fee": 0, "funding": 0, "slippage": 0}
+    assert audit.observed_cost_sources.fee == COST_SOURCE_UNKNOWN
     assert audit.observed_cost_sources.funding == COST_SOURCE_UNKNOWN
     assert audit.observed_cost_sources.slippage == COST_SOURCE_UNKNOWN
     assert REASON_LIFECYCLE_UNCLOSED in audit.blockers
@@ -592,9 +602,34 @@ def test_runtime_audit_never_claims_an_absent_capability() -> None:
         fill_store_columns=("fill_id", "symbol", "side", "amount", "price", "filled_at"),
     )
     assert audit.cost_columns_present == ()
+    assert audit.cost_columns_absent == ("fee_usdt", "arrival_slippage_bps")
+    assert audit.cost_components_without_column == ("funding",)
     assert audit.observed_cost_sources.fee == COST_SOURCE_UNKNOWN
     assert audit.observed_cost_sources.funding == COST_SOURCE_UNKNOWN
     assert audit.observed_cost_sources.slippage == COST_SOURCE_UNKNOWN
+
+
+def test_runtime_audit_claims_a_measured_source_only_with_real_values() -> None:
+    """A fee / arrival-slippage value present in a row is what claims a source."""
+    row = {
+        "fill_id": "e1",
+        "symbol": "BTC/USDT",
+        "side": "buy",
+        "amount": "1",
+        "price": "100",
+        "filled_at": "2026-09-20T00:00:00Z",
+        "fee_usdt": "0.05",
+        "arrival_slippage_bps": "1.25",
+    }
+    audit = audit_runtime_fill_store(
+        (parse_execution_fill(row),), fill_store_columns=RUNTIME_FILL_COLUMNS
+    )
+    assert audit.cost_value_counts == {"fee": 1, "funding": 0, "slippage": 1}
+    assert audit.observed_cost_sources.fee == "MEASURED_FILL_STORE"
+    assert audit.observed_cost_sources.slippage == "MEASURED_VENUE_EXECUTION"
+    # realized funding can never come from the fill store, whatever exists there
+    assert audit.observed_cost_sources.funding == COST_SOURCE_UNKNOWN
+    assert audit.cost_components_without_column == ("funding",)
 
 
 # ---------------------------------------------------------------------------

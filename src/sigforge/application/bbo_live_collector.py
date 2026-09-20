@@ -90,8 +90,20 @@ REASON_DUPLICATE_OBSERVATION = "DUPLICATE_OBSERVATION"
 REASON_NO_OBSERVATION = "NO_ARRIVAL_OBSERVATION"
 REASON_SOURCE_NOT_REAL_STREAM = "SOURCE_NOT_REAL_VENUE_MARKET_STREAM"
 
-#: Execution-path capture would require the Frozen Zone.
+#: Capturing the arrival quote *inside* the execution path would require the
+#: Frozen Zone and is still not implemented. HG12-D FINAL CLOSE note: the
+#: execution seam BINDING an already-captured observation is enabled under
+#: CHG-2026-09-030 (``execution_provenance_v0``), while a continuous capture
+#: source writing the canonical arrival-BBO store is still not deployed - so no
+#: observation exists today and every binding stays UNKNOWN.
 EXECUTION_PATH_CAPTURE_STATUS = "BLOCKED_BY_FROZEN_ZONE"
+
+#: Why the status above is not "implemented" yet (kept separate so the status
+#: string, which older records reference, never has to be re-interpreted).
+EXECUTION_PATH_CAPTURE_NOTE = (
+    "capture inside the execution path is not implemented; the binding seam is"
+    " enabled (CHG-2026-09-030) and a continuous capture source is not deployed"
+)
 
 
 def stream_url(symbols: Sequence[str], *, base: str = STREAM_BASE) -> str:
@@ -543,6 +555,7 @@ def bbo_live_status() -> dict[str, Any]:
         "arrival_semantics": "local_receive_time",
         "max_staleness_ms": MAX_STALENESS_MS,
         "execution_path_capture": EXECUTION_PATH_CAPTURE_STATUS,
+        "execution_path_capture_note": EXECUTION_PATH_CAPTURE_NOTE,
         "requires_api_secret": False,
     }
 
