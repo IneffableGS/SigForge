@@ -15,12 +15,58 @@ from sigforge.core.config.settings import AlertSettings
 from sigforge.layer1_data.models import SnapshotQuery
 from sigforge.layer1_data.snapshot_guard import resolve_min_ohlcv_bars
 from sigforge.application.watch_progress import format_symbol_result, make_progress
-from sigforge.notifications.feishu import FeishuNotifier
+from sigforge.notifications.adapters.feishu import FeishuChannelAdapter
+from sigforge.notifications.dispatcher import NotificationDispatcher
+from sigforge.notifications.event import NotificationEvent
 
 logger = logging.getLogger(__name__)
 
 _OPEN_ACTIONS = frozenset({"open_long", "open_short"})
 _CLOSE_ACTIONS = frozenset({"close", "reduce"})
+
+# Canonical signal state per decision action. The state (not the action) is what
+# NotificationPolicy classifies; unknown actions fall through unchanged and are
+# treated as non-signal by the policy (fail-closed P3).
+_STATE_BY_ACTION = {
+    "open_long": "open_long",
+    "open_short": "open_short",
+    "close": "close",
+    "reduce": "reduce",
+    "hold": "hold",
+}
+
+
+def build_alert_event(
+    candidate: AlertCandidate,
+    *,
+    body: str,
+    title: str,
+    observed_at: datetime,
+) -> NotificationEvent:
+    """Producer-side fact export. No human priority is decided here (D3).
+
+    The canonical evidence for a signal alert is the analysis trace that
+    produced it; when the trace id is absent the event carries no evidence and
+    NotificationPolicy fails closed.
+    """
+    return NotificationEvent(
+        event_type="alert.signal",
+        entity="symbol",
+        entity_id=candidate.symbol,
+        state=_STATE_BY_ACTION.get(candidate.action, candidate.action),
+        source="runtime",
+        observed_at_utc=observed_at,
+        evidence_ref=f"trace:{candidate.trace_id}" if candidate.trace_id else None,
+        payload={
+            "title": title,
+            "body": body,
+            "timeframe": candidate.timeframe,
+            "action": candidate.action,
+            "bias": candidate.bias,
+            "confidence": candidate.confidence,
+            "trace_id": candidate.trace_id,
+        },
+    )
 
 
 def resolve_watch_push(app: SigForgeApp, *, push: bool | None) -> bool:
@@ -142,7 +188,11 @@ class WatchService:
         state_path = app.data_dir / "alert_state.json"
         self._engine = AlertEngine(settings, AlertStateStore(state_path))
         self._settings = settings
-        self._notifier = FeishuNotifier()
+        # Single egress: direct Feishu delivery from business code is gone.
+        self._dispatcher = NotificationDispatcher.for_data_dir(
+            app.data_dir,
+            channels={FeishuChannelAdapter.name: FeishuChannelAdapter()},
+        )
 
     def _candidate_from_result(self, result, *, timeframe: str) -> AlertCandidate | None:
         decision = result.decision
@@ -317,13 +367,22 @@ class WatchService:
                 }
                 did_push = False
                 if push and self._settings.push_channel == "feishu_app":
-                    resp = self._notifier.send_alert(
-                        alert_md,
-                        symbol=symbol,
-                        action=candidate.action,
+                    side = "🟢 做多" if candidate.action == "open_long" else "🔴 做空"
+                    outcome = self._dispatcher.dispatch(
+                        build_alert_event(
+                            candidate,
+                            body=alert_md,
+                            title=f"{side} · {symbol}",
+                            observed_at=(
+                                result.report.generated_at
+                                if result.report is not None
+                                and result.report.generated_at is not None
+                                else datetime.now(timezone.utc)
+                            ),
+                        )
                     )
-                    entry["push"] = resp
-                    if resp.get("ok"):
+                    entry["push"] = outcome.to_dict()
+                    if outcome.delivered:
                         self._engine.record_push(candidate)
                         pushed += 1
                         did_push = True

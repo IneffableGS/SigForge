@@ -531,10 +531,13 @@ def load_truth_state(data_dir: str | Path) -> dict | None:
 def emit_watchdog_alert(
     alert: WatchdogAlert,
     *,
-    notifier: Callable[[str], dict] | None = None,
+    notifier: Callable[[WatchdogAlert], dict] | None = None,
     dry_run: bool = False,
 ) -> dict:
     """Log the alert (structured, secret-free) and optionally push to Feishu.
+
+    ``notifier`` receives the structured alert (not a pre-rendered string) so an
+    egress implementation can read the alert's facts without re-parsing text.
 
     A notification failure NEVER affects trading state: the alert is already
     recorded in the log; only the notification itself failed.
@@ -550,7 +553,7 @@ def emit_watchdog_alert(
     if notifier is None:
         return {"ok": True, "alert_type": alert.alert_type, "delivered": "log_only"}
     try:
-        result = notifier(format_watchdog_alert(alert))
+        result = notifier(alert)
         if not result.get("ok"):
             logger.error(
                 "watchdog notification failed alert_type=%s error=%s",
@@ -584,7 +587,7 @@ def run_watchdog_once(
     stale_threshold_sec: float = 120.0,
     cooldown_sec: float = 3600.0,
     probe: ProcessProbe = probe_process_alive,
-    notifier: Callable[[str], dict] | None = None,
+    notifier: Callable[[WatchdogAlert], dict] | None = None,
     dry_run: bool = False,
     data_dir: str | Path | None = None,
     exit_trigger_evaluator=None,

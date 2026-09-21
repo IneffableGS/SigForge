@@ -23,9 +23,13 @@ from __future__ import annotations
 import argparse
 import json
 import time
+from datetime import datetime, timezone
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
+
+# Watchdog states that mean "the previously alerted condition is over".
+_RECOVERED_STATE = "healthy"
 
 
 def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
@@ -56,20 +60,80 @@ def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     return parser.parse_args(argv)
 
 
-def _build_notifier(args: argparse.Namespace):
+def build_watchdog_event(alert, *, evidence_ref: str | None = None):
+    """Producer-side fact export for one watchdog alert (no priority decided).
+
+    ``severity`` stays a business/operational severity fact in the payload; it
+    is deliberately NOT translated into ``severity_hint`` because the
+    operational-severity -> human-disturbance mapping is not closed yet.
+    """
+    from sigforge.notifications.event import NotificationEvent
+    from sigforge.application.watchdog import format_watchdog_alert
+
+    try:
+        observed_at = datetime.fromisoformat(alert.detected_at)
+    except (TypeError, ValueError):
+        observed_at = datetime.now(timezone.utc)
+    title = f"[SigForge Watchdog] {alert.severity} {alert.alert_type}"
+    return NotificationEvent(
+        event_type="runtime.health",
+        entity="service",
+        entity_id=alert.service_instance_id or "unknown",
+        state=_RECOVERED_STATE if alert.status == "recovered" else alert.alert_type,
+        source="scheduled",
+        observed_at_utc=observed_at,
+        evidence_ref=evidence_ref,
+        payload={
+            "title": title,
+            "body": format_watchdog_alert(alert),
+            **alert.to_dict(),
+        },
+    )
+
+
+def _notification_data_dir(args: argparse.Namespace) -> Path:
+    """Directory that ``<dir>/notifications/`` notification state belongs to.
+
+    ``--data-dir`` (the environment's runtime data dir) wins so notification
+    state lands in the same place the app uses; otherwise the watchdog falls
+    back to the directory holding its own state file.
+    """
+    if args.data_dir:
+        data_dir = Path(args.data_dir)
+        return data_dir if data_dir.is_absolute() else ROOT / data_dir
+    state = Path(args.state)
+    state = state if state.is_absolute() else ROOT / state
+    return state.parent
+
+
+def _build_dispatcher(args: argparse.Namespace):
+    """Notification egress for this producer; None when disabled or unconfigured."""
     if args.dry_run or args.no_feishu:
         return None
-    from sigforge.notifications.feishu import FeishuNotifier
+    from sigforge.notifications.adapters.feishu import FeishuChannelAdapter
+    from sigforge.notifications.dispatcher import NotificationDispatcher
 
-    notifier = FeishuNotifier()
-    if not notifier.configured:
+    adapter = FeishuChannelAdapter()
+    if not adapter.configured:
         print(
             "watchdog: Feishu not configured; alerts will be log-only "
             "(set FEISHU_APP_ID/SECRET/CHAT_ID or LARK_WEBHOOK_URL)",
             flush=True,
         )
         return None
-    return notifier.send_text
+    return NotificationDispatcher.for_data_dir(
+        _notification_data_dir(args),
+        channels={adapter.name: adapter},
+    )
+
+
+def _deliver_alert(dispatcher, alert, *, evidence_ref: str | None, dry_run: bool) -> dict:
+    if dry_run:
+        return {"ok": True, "dry_run": True, "alert_type": alert.alert_type}
+    if dispatcher is None:
+        return {"ok": True, "alert_type": alert.alert_type, "delivered": "log_only"}
+    outcome = dispatcher.dispatch(build_watchdog_event(alert, evidence_ref=evidence_ref))
+    return {"ok": outcome.delivered, "alert_type": alert.alert_type, **outcome.to_dict()}
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -86,7 +150,8 @@ def main(argv: list[str] | None = None) -> int:
     if not state.is_absolute():
         state = ROOT / state
 
-    notifier = _build_notifier(args)
+    dispatcher = _build_dispatcher(args)
+    evidence_ref = f"heartbeat_file:{heartbeat}"
 
     def _once() -> int:
         result = run_watchdog_once(
@@ -95,11 +160,17 @@ def main(argv: list[str] | None = None) -> int:
             degraded_threshold_sec=args.degraded,
             stale_threshold_sec=args.stale,
             cooldown_sec=args.cooldown,
-            notifier=notifier,
+            notifier=None,
             dry_run=args.dry_run,
             data_dir=args.data_dir,
             exit_trigger_evaluator=resolve_watchdog_exit_evaluator(args.app_factory),
         )
+        notifier_results = [
+            _deliver_alert(
+                dispatcher, alert, evidence_ref=evidence_ref, dry_run=args.dry_run
+            )
+            for alert in result.alerts
+        ]
         summary = {
             "ts": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
             "status": result.observation.status,
@@ -108,7 +179,7 @@ def main(argv: list[str] | None = None) -> int:
             "pid": result.observation.pid,
             "heartbeat_age_sec": result.observation.heartbeat_age_sec,
             "alerts": [a.to_dict() for a in result.alerts],
-            "notifier_results": result.notifier_results,
+            "notifier_results": notifier_results,
         }
         print(json.dumps(summary, ensure_ascii=False), flush=True)
         return 2 if result.alerts else 0

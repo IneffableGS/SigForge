@@ -23,9 +23,18 @@ _CARD_TEMPLATE = {P0: "red", P1: "orange"}
 _DEFAULT_TEMPLATE = "blue"
 _BODY_LIMIT = 4000
 
+# Presentation-only payload keys. A producer may describe how its own message
+# should read; these keys are never read by NotificationPolicy and cannot carry
+# a priority. Everything else in ``payload`` is rendered as data.
+TITLE_KEY = "title"
+BODY_KEY = "body"
+
 
 def build_event_card(event: NotificationEvent, decision: NotificationDecision) -> dict[str, Any]:
-    title = f"[{decision.human_priority}] {event.event_type} · {event.entity_id}"
+    title = str(
+        event.payload.get(TITLE_KEY)
+        or f"[{decision.human_priority}] {event.event_type} · {event.entity_id}"
+    )
     return {
         "config": {"wide_screen_mode": True},
         "header": {
@@ -42,6 +51,9 @@ def build_event_card(event: NotificationEvent, decision: NotificationDecision) -
 
 
 def render_event(event: NotificationEvent, decision: NotificationDecision) -> str:
+    body = event.payload.get(BODY_KEY)
+    if body:
+        return str(body)[:_BODY_LIMIT]
     evidence = event.evidence_ref if event.has_evidence else "MISSING (fail-closed)"
     lines = [
         f"**priority**: {decision.human_priority}",
@@ -54,7 +66,11 @@ def render_event(event: NotificationEvent, decision: NotificationDecision) -> st
     ]
     if event.payload:
         lines.append("")
-        lines.extend(f"- {key}: {value}" for key, value in event.payload.items())
+        lines.extend(
+            f"- {key}: {value}"
+            for key, value in event.payload.items()
+            if key not in {TITLE_KEY, BODY_KEY}
+        )
     return "\n".join(lines)[:_BODY_LIMIT]
 
 
