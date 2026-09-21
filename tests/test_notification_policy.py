@@ -3,20 +3,29 @@ from __future__ import annotations
 
 from datetime import datetime, timezone
 
-from sigforge.notifications.event import P1, P2, P3, NotificationEvent
+from sigforge.notifications.event import NotificationEvent
 from sigforge.notifications.policy import (
-    REASON_DECLARED,
+    P1,
+    P2,
+    P3,
     REASON_DIRECTION_REVERSAL,
     REASON_HOLD,
     REASON_MISSING_EVIDENCE,
     REASON_OPEN,
+    REASON_UNMAPPED_STATE,
     NotificationPolicy,
 )
 
 POLICY = NotificationPolicy()
 
 
-def _event(state: str, *, evidence: str | None = "trace:abc", payload=None) -> NotificationEvent:
+def _event(
+    state: str,
+    *,
+    evidence: str | None = "trace:abc",
+    payload=None,
+    severity_hint: str | None = None,
+) -> NotificationEvent:
     return NotificationEvent(
         event_type="alert.signal",
         entity="symbol",
@@ -24,7 +33,7 @@ def _event(state: str, *, evidence: str | None = "trace:abc", payload=None) -> N
         state=state,
         source="runtime",
         observed_at_utc=datetime(2026, 9, 21, 3, 0, tzinfo=timezone.utc),
-        human_priority=P3,
+        severity_hint=severity_hint,
         evidence_ref=evidence,
         payload=payload or {},
     )
@@ -93,41 +102,62 @@ def test_decision_carries_event_identity():
 
 
 def test_hold_ignores_a_declared_escalation():
-    decision = POLICY.evaluate(_event("hold", payload={"confidence": 0.99}))
+    decision = POLICY.evaluate(
+        _event("hold", payload={"confidence": 0.99}, severity_hint="CRITICAL")
+    )
     assert decision.human_priority == P3
     assert decision.reason == REASON_HOLD
 
 
-def test_operational_state_carries_the_declared_priority():
-    event = _event("degraded", payload={"heartbeat_age_sec": 300})
-    declared = NotificationEvent(
-        event_type=event.event_type,
-        entity=event.entity,
-        entity_id=event.entity_id,
-        state=event.state,
-        source=event.source,
-        observed_at_utc=event.observed_at_utc,
-        human_priority=P1,
-        evidence_ref="health:sigforge_heartbeat.json",
-        payload=dict(event.payload),
-    )
-    decision = POLICY.evaluate(declared)
-    assert decision.human_priority == P1
-    assert decision.deliver is True
-    assert decision.reason == REASON_DECLARED
-
-
-def test_declared_immediate_priority_without_evidence_fails_closed():
-    event = NotificationEvent(
+def _operational_event(*, hint: str | None, evidence: str | None) -> NotificationEvent:
+    return NotificationEvent(
         event_type="runtime.health",
         entity="service",
         entity_id="sigforge-runtime",
         state="degraded",
         source="scheduled",
         observed_at_utc=datetime(2026, 9, 21, 3, 0, tzinfo=timezone.utc),
-        human_priority=P1,
-        evidence_ref=None,
+        severity_hint=hint,
+        evidence_ref=evidence,
     )
-    decision = POLICY.evaluate(event)
+
+
+def test_non_signal_state_fails_closed_because_the_mapping_is_not_closed():
+    decision = POLICY.evaluate(_operational_event(hint=None, evidence="health:hb.json"))
     assert (decision.human_priority, decision.deliver) == (P3, False)
-    assert decision.reason == REASON_MISSING_EVIDENCE
+    assert decision.reason == REASON_UNMAPPED_STATE
+
+
+def test_severity_hint_cannot_escalate_a_non_signal_state():
+    for hint in ("INFO", "NOTICE", "WARNING", "CRITICAL"):
+        decision = POLICY.evaluate(_operational_event(hint=hint, evidence="health:hb.json"))
+        assert (decision.human_priority, decision.deliver) == (P3, False)
+        assert decision.reason == REASON_UNMAPPED_STATE
+
+
+def test_payload_human_priority_cannot_override_hold():
+    decision = POLICY.evaluate(_event("hold", payload={"human_priority": "P0"}))
+    assert (decision.human_priority, decision.reason) == (P3, REASON_HOLD)
+
+
+def test_payload_human_priority_cannot_override_normal_open():
+    decision = POLICY.evaluate(_event("open_long", payload={"human_priority": "P0"}))
+    assert (decision.human_priority, decision.reason) == (P2, REASON_OPEN)
+
+
+def test_severity_hint_cannot_override_hold_or_open():
+    assert POLICY.evaluate(_event("hold", severity_hint="CRITICAL")).human_priority == P3
+    assert POLICY.evaluate(_event("open_long", severity_hint="CRITICAL")).human_priority == P2
+    assert (
+        POLICY.evaluate(
+            _event("open_short", severity_hint="CRITICAL"), previous_state="open_long"
+        ).human_priority
+        == P1
+    )
+
+
+def test_policy_output_owns_human_priority():
+    decision = POLICY.evaluate(_event("open_long", severity_hint="INFO"))
+    assert decision.human_priority == P2
+    # The decision is the only carrier of the P-level; the event has none.
+    assert not hasattr(_event("open_long"), "human_priority")

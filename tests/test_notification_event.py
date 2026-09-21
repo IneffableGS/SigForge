@@ -5,11 +5,7 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
-from sigforge.notifications.event import (
-    P2,
-    P3,
-    NotificationEvent,
-)
+from sigforge.notifications.event import SEVERITY_HINTS, NotificationEvent
 
 
 def _event(**overrides) -> NotificationEvent:
@@ -20,7 +16,7 @@ def _event(**overrides) -> NotificationEvent:
         "state": "open_long",
         "source": "runtime",
         "observed_at_utc": datetime(2026, 9, 21, 3, 0, tzinfo=timezone.utc),
-        "human_priority": P2,
+        "severity_hint": "WARNING",
         "evidence_ref": "trace:abc123",
         "payload": {"confidence": 0.81},
     }
@@ -44,8 +40,8 @@ def test_event_id_covers_identity_fields_only():
         _event(observed_at_utc=base.observed_at_utc + timedelta(minutes=1)).event_id
         != base.event_id
     )
-    # Priority and source describe human disturbance, not business identity.
-    assert _event(human_priority=P3).event_id == base.event_id
+    # Severity hint and source describe observations, not business identity.
+    assert _event(severity_hint="CRITICAL").event_id == base.event_id
     assert _event(source="manual").event_id == base.event_id
 
 
@@ -55,6 +51,9 @@ def test_event_carries_no_delivery_or_authority_fields():
         "channel",
         "attempt",
         "retry_count",
+        # D3: the producer-facing event carries no human-disturbance priority.
+        "human_priority",
+        "priority",
         "authorized",
         "certified",
         "tradable",
@@ -91,9 +90,24 @@ def test_unknown_source_is_rejected():
         _event(source="teleport")
 
 
-def test_unknown_priority_is_rejected():
+def test_producer_cannot_set_a_human_priority_on_the_event():
+    with pytest.raises(TypeError):
+        _event(human_priority="P0")
+
+
+@pytest.mark.parametrize("hint", ["SEV1", "P0", "p1", "critical"])
+def test_unknown_or_p_level_like_severity_hints_are_rejected(hint):
     with pytest.raises(ValueError):
-        _event(human_priority="SEV1")
+        _event(severity_hint=hint)
+
+
+@pytest.mark.parametrize("hint", SEVERITY_HINTS)
+def test_declared_severity_hint_vocabulary_is_accepted(hint):
+    assert _event(severity_hint=hint).severity_hint == hint
+
+
+def test_severity_hint_is_optional():
+    assert _event(severity_hint=None).severity_hint is None
 
 
 def test_invalid_schema_version_is_rejected():
@@ -115,8 +129,8 @@ def test_dedup_key_groups_repeated_occurrences_of_one_entity():
     assert first.dedup_key == later.dedup_key
 
 
-def test_serialization_round_trip_preserves_payload_and_priority():
+def test_serialization_round_trip_preserves_payload_and_severity_hint():
     restored = NotificationEvent.from_dict(_event().to_dict())
-    assert restored.human_priority == P2
+    assert restored.severity_hint == "WARNING"
     assert restored.payload == {"confidence": 0.81}
     assert restored.source == "runtime"

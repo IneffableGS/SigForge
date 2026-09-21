@@ -5,17 +5,29 @@ Priority). It decides *whether* a human should be disturbed and *how loudly*.
 It does not decide transport, retry, fallback or idempotency — that is the
 delivery reliability plane (M-03/M-06).
 
+Priority ownership (D3 = Policy-Owned Priority, HG-NOTIFY-DECISION-02)::
+
+    Producer -> event facts + state + evidence + severity_hint
+                                  |
+                                  v
+                     NotificationPolicy  ->  human_priority
+
+No other field decides the P-level. ``event.severity_hint`` is a producer hint
+about the observed business/operational state, ``payload["human_priority"]`` is
+inert payload, and neither is an escalation input. ``severity_hint`` is carried
+for audit and for a future canonical mapping; v1 gives it no power to raise a
+priority, because operational severity -> human disturbance is not a closed
+canonical mapping yet.
+
 Canonical first-version rules (HG-NOTIFY-IMPLEMENT-02, D1 = A):
 
 * ``HOLD``  -> ``P3`` (recorded, never an immediate human alert)
 * ``OPEN``  -> ``P2`` (normal open signal)
 * direction reversal -> ``P1`` (the only authorized first-stage escalation)
-* any other state (non-signal / operational) -> the priority the producer
-  declares on the event, unchanged. The canonical mapping from operational
-  severity to human disturbance is **not closed yet**, so the policy refuses to
-  invent one; it carries the declared baseline and can still downgrade it
-  (fail-closed on missing evidence). Signal states ignore the declaration
-  entirely, so a producer can never declare a reversal away.
+* any other state (non-signal / operational) -> ``P3``. The canonical mapping
+  from operational severity to human disturbance is **not closed yet**, so the
+  policy fails closed instead of inventing operational rules or accepting the
+  producer's own level. ``severity_hint`` is recorded but cannot escalate.
 
 Explicit non-rules:
 
@@ -35,12 +47,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from sigforge.notifications.event import (
-    IMMEDIATE_PRIORITIES,
     OPEN_LONG,
     OPEN_SHORT,
-    P1,
-    P2,
-    P3,
     STATE_HOLD,
     STATE_OPEN,
     NotificationEvent,
@@ -48,11 +56,33 @@ from sigforge.notifications.event import (
     open_direction,
 )
 
+# Human-Disturbance Priority. Owned here and nowhere else. Lower rank = a human
+# is disturbed more. NOT SEV1/SEV2/SEV3, and not interchangeable with them.
+P0 = "P0"
+P1 = "P1"
+P2 = "P2"
+P3 = "P3"
+HUMAN_PRIORITIES: tuple[str, ...] = (P0, P1, P2, P3)
+PRIORITY_RANK: dict[str, int] = {priority: rank for rank, priority in enumerate(HUMAN_PRIORITIES)}
+
+#: Priorities that interrupt a human immediately. ``P3`` is recorded but is not
+#: an immediate human alert.
+IMMEDIATE_PRIORITIES: frozenset[str] = frozenset({P0, P1, P2})
+
+
+def rank(priority: str) -> int:
+    """Return the human-disturbance rank (0 = P0, most disturbing)."""
+    try:
+        return PRIORITY_RANK[priority]
+    except KeyError as exc:  # pragma: no cover - guarded by callers
+        raise ValueError(f"unknown human priority: {priority!r}") from exc
+
+
 REASON_HOLD = "hold_p3"
 REASON_OPEN = "open_p2"
 REASON_DIRECTION_REVERSAL = "direction_reversal_p1"
-REASON_DECLARED = "declared_priority"
 REASON_MISSING_EVIDENCE = "missing_evidence_fail_closed"
+REASON_UNMAPPED_STATE = "unmapped_non_signal_state_p3"
 
 #: States owned by the signal vocabulary. Everything else is an operational
 #: observation whose canonical human-disturbance mapping is still an open gap.
@@ -113,7 +143,7 @@ class NotificationPolicy:
     ) -> tuple[str, str]:
         if event.state in SIGNAL_STATES:
             if not is_open_state(event.state):
-                # HOLD is recorded at P3 only, whatever the producer declares.
+                # D1: HOLD -> P3, regardless of severity_hint or payload.
                 return P3, REASON_HOLD
             if not event.has_evidence:
                 return P3, REASON_MISSING_EVIDENCE
@@ -121,7 +151,6 @@ class NotificationPolicy:
                 return P1, REASON_DIRECTION_REVERSAL
             return P2, REASON_OPEN
 
-        declared = event.human_priority
-        if declared in IMMEDIATE_PRIORITIES and not event.has_evidence:
-            return P3, REASON_MISSING_EVIDENCE
-        return declared, REASON_DECLARED
+        # Non-signal / operational state: canonical mapping NOT CLOSED. Fail
+        # closed rather than let the producer own the human-disturbance level.
+        return P3, REASON_UNMAPPED_STATE

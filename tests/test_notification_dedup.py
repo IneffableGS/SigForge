@@ -11,7 +11,8 @@ from sigforge.notifications.dedup import (
     REASON_TRANSITION,
     NotificationDedupStore,
 )
-from sigforge.notifications.event import P1, P2, P3, NotificationEvent
+from sigforge.notifications.event import NotificationEvent
+from sigforge.notifications.policy import P1, P2, P3
 
 T0 = datetime(2026, 9, 21, 3, 0, tzinfo=timezone.utc)
 
@@ -24,7 +25,6 @@ def _event(state: str, *, minutes: int = 0, event_type: str = "alert.signal") ->
         state=state,
         source="runtime",
         observed_at_utc=T0 + timedelta(minutes=minutes),
-        human_priority=P3,
     )
 
 

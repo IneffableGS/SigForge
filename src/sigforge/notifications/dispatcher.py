@@ -176,7 +176,7 @@ class NotificationDispatcher:
                 f"registered={self.channels}"
             )
         result = deliver_message(
-            lambda: adapter.send(event),
+            lambda: adapter.send(event, decision),
             event_id=event.event_id,
             channel=adapter.name,
             ledger=self._ledger,

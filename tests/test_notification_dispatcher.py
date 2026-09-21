@@ -9,13 +9,14 @@ from sigforge.notifications.adapters.feishu import FeishuChannelAdapter, build_e
 from sigforge.notifications.dedup import NotificationDedupStore
 from sigforge.notifications.delivery import DeliveryConfig, DeliveryLedger
 from sigforge.notifications.dispatcher import NotificationDispatcher
-from sigforge.notifications.event import P2, P3, NotificationEvent
+from sigforge.notifications.event import NotificationEvent
 from sigforge.notifications.feishu_app import FeishuAppClient
+from sigforge.notifications.policy import P2, P3, NotificationPolicy
 
 T0 = datetime(2026, 9, 21, 3, 0, tzinfo=timezone.utc)
 
 
-def _event(state: str = "open_long", *, source="runtime", priority=P3) -> NotificationEvent:
+def _event(state: str = "open_long", *, source="runtime") -> NotificationEvent:
     return NotificationEvent(
         event_type="alert.signal",
         entity="symbol",
@@ -23,7 +24,6 @@ def _event(state: str = "open_long", *, source="runtime", priority=P3) -> Notifi
         state=state,
         source=source,
         observed_at_utc=T0,
-        human_priority=priority,
         evidence_ref="trace:abc",
     )
 
@@ -35,7 +35,7 @@ class FakeChannel:
         self.sent: list[NotificationEvent] = []
         self._results = list(results) or [{"ok": True}]
 
-    def send(self, event: NotificationEvent) -> dict:
+    def send(self, event: NotificationEvent, decision) -> dict:
         self.sent.append(event)
         index = min(len(self.sent) - 1, len(self._results) - 1)
         return self._results[index]
@@ -50,6 +50,10 @@ class FakeFeishuClient:
     def send_interactive_card(self, card: dict) -> dict:
         self.cards.append(card)
         return dict(self._result)
+
+
+def _decision(event: NotificationEvent):
+    return NotificationPolicy().evaluate(event)
 
 
 def _dispatcher(tmp_path, channel) -> tuple[NotificationDispatcher, DeliveryLedger, NotificationDedupStore]:
@@ -170,7 +174,8 @@ def test_client_reuse_default_path_uses_feishu_app_client(tmp_path, monkeypatch)
         classmethod(lambda cls: client),
     )
     adapter = FeishuChannelAdapter()
-    result = adapter.send(_event())
+    event = _event()
+    result = adapter.send(event, _decision(event))
 
     assert result["ok"] is True
     assert len(client.cards) == 1
@@ -180,15 +185,17 @@ def test_client_reuse_default_path_uses_feishu_app_client(tmp_path, monkeypatch)
 def test_feishu_adapter_is_a_real_client_when_constructed_explicitly():
     adapter = FeishuChannelAdapter(FeishuAppClient(app_id="", app_secret="", receive_id=""))
     assert adapter.configured is False
-    assert adapter.send(_event())["error"] == "feishu_app_not_configured"
+    event = _event()
+    assert adapter.send(event, _decision(event))["error"] == "feishu_app_not_configured"
 
 
 def test_feishu_adapter_success_and_failure():
     ok_client = FakeFeishuClient()
-    assert FeishuChannelAdapter(ok_client).send(_event())["ok"] is True
+    event = _event()
+    assert FeishuChannelAdapter(ok_client).send(event, _decision(event))["ok"] is True
 
     bad_client = FakeFeishuClient(result={"ok": False, "error": "rejected"})
-    assert FeishuChannelAdapter(bad_client).send(_event()) == {
+    assert FeishuChannelAdapter(bad_client).send(event, _decision(event)) == {
         "ok": False,
         "error": "rejected",
         "channel": "feishu",
@@ -202,14 +209,33 @@ def test_feishu_adapter_failure_never_raises():
         def send_interactive_card(self, card):  # noqa: ARG002
             raise RuntimeError("feishu down")
 
-    result = FeishuChannelAdapter(Exploding()).send(_event())
+    event = _event()
+    result = FeishuChannelAdapter(Exploding()).send(event, _decision(event))
     assert result == {"ok": False, "channel": "feishu", "error": "feishu down"}
 
 
 def test_feishu_card_carries_priority_and_evidence():
-    event = _event("open_short", priority=P3)
-    card = build_event_card(event)
+    event = _event("open_short")
+    decision = NotificationPolicy().evaluate(event)
+    card = build_event_card(event, decision)
     content = card["elements"][0]["text"]["content"]
-    assert "[P3]" in card["header"]["title"]["content"]
+    assert "[P2]" in card["header"]["title"]["content"]
     assert "open_short" in content
     assert "trace:abc" in content
+
+
+def test_feishu_card_priority_comes_from_the_policy_not_the_producer():
+    event = NotificationEvent(
+        event_type="runtime.health",
+        entity="service",
+        entity_id="sigforge-runtime",
+        state="degraded",
+        source="scheduled",
+        observed_at_utc=T0,
+        severity_hint="CRITICAL",
+        evidence_ref="health:hb.json",
+    )
+    decision = NotificationPolicy().evaluate(event)
+    card = build_event_card(event, decision)
+    assert "[P3]" in card["header"]["title"]["content"]
+    assert "CRITICAL" in card["elements"][0]["text"]["content"]

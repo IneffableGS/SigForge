@@ -26,7 +26,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-from sigforge.notifications.event import NotificationEvent, rank
+from sigforge.notifications.event import NotificationEvent
+from sigforge.notifications.policy import rank
 
 REASON_FIRST = "first_occurrence"
 REASON_PERSISTENT = "persistent_state"

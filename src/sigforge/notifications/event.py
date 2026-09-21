@@ -6,10 +6,13 @@ evidence. It is NOT an authority plane: it must never grant, compute or imply
 certification, authorization, tradability, production eligibility, risk
 approval, policy approval or HITL approval.
 
-``P0/P1/P2/P3`` are **Human-Disturbance Priority** — how much a human should be
-interrupted. They are NOT ``SEV1/SEV2/SEV3``, which remain the Business /
-Operational Severity scale owned by ``sigforge.layer5_execution.ops``. The two
-scales coexist; there is no implicit ``P1 == SEV1`` mapping anywhere.
+``P0/P1/P2/P3`` (Human-Disturbance Priority) are **not** part of this contract.
+They are owned by :mod:`sigforge.notifications.policy`
+(D3 = Policy-Owned Priority): a producer may describe the facts it observed and
+may attach a ``severity_hint``, but it can never decide how loudly a human gets
+disturbed. ``P0/P1/P2/P3`` are also NOT ``SEV1/SEV2/SEV3``, which remain the
+Business / Operational Severity scale owned by ``sigforge.layer5_execution.ops``.
+The scales coexist; there is no implicit ``P1 == SEV1`` mapping anywhere.
 """
 
 from __future__ import annotations
@@ -22,19 +25,9 @@ from typing import Any, Mapping
 
 SCHEMA_VERSION = 1
 
-# Human-Disturbance Priority. Ordered by amount of human interruption.
-P0 = "P0"
-P1 = "P1"
-P2 = "P2"
-P3 = "P3"
-HUMAN_PRIORITIES: tuple[str, ...] = (P0, P1, P2, P3)
-
-# Lower rank = more disturbing. Used for escalation/recovery comparisons.
-PRIORITY_RANK: dict[str, int] = {priority: rank for rank, priority in enumerate(HUMAN_PRIORITIES)}
-
-#: Priorities that interrupt a human immediately. ``P3`` is recorded but is not
-#: an immediate human alert.
-IMMEDIATE_PRIORITIES: frozenset[str] = frozenset({P0, P1, P2})
+#: Producer-supplied severity vocabulary. A *hint* about the observed business /
+#: operational state — not a human-disturbance level and not a delivery priority.
+SEVERITY_HINTS: tuple[str, ...] = ("INFO", "NOTICE", "WARNING", "CRITICAL")
 
 SOURCES: tuple[str, ...] = ("runtime", "scheduled", "manual", "api")
 
@@ -44,14 +37,6 @@ OPEN_LONG = "open_long"
 OPEN_SHORT = "open_short"
 
 OPEN_DIRECTIONS: dict[str, str] = {OPEN_LONG: "long", OPEN_SHORT: "short"}
-
-
-def rank(priority: str) -> int:
-    """Return the human-disturbance rank (0 = P0, most disturbing)."""
-    try:
-        return PRIORITY_RANK[priority]
-    except KeyError as exc:  # pragma: no cover - guarded by callers
-        raise ValueError(f"unknown human priority: {priority!r}") from exc
 
 
 def is_open_state(state: str) -> bool:
@@ -76,6 +61,10 @@ class NotificationEvent:
     The event never carries authority-like booleans (``authorized``,
     ``tradable``, ``certified``, ...). When such a fact exists it must be
     referenced through ``evidence_ref`` instead of recomputed here.
+
+    The event also carries no ``human_priority``: producers describe facts and
+    may hint at severity, and :class:`~sigforge.notifications.policy.
+    NotificationPolicy` alone turns that into ``P0/P1/P2/P3``.
     """
 
     event_type: str
@@ -84,7 +73,7 @@ class NotificationEvent:
     state: str
     source: str
     observed_at_utc: datetime
-    human_priority: str = P3
+    severity_hint: str | None = None
     evidence_ref: str | None = None
     payload: Mapping[str, Any] = field(default_factory=dict)
     schema_version: int = SCHEMA_VERSION
@@ -96,10 +85,10 @@ class NotificationEvent:
                 raise ValueError(f"NotificationEvent.{name} must be a non-empty string")
         if self.source not in SOURCES:
             raise ValueError(f"unknown source: {self.source!r}; expected one of {SOURCES}")
-        if self.human_priority not in HUMAN_PRIORITIES:
+        if self.severity_hint is not None and self.severity_hint not in SEVERITY_HINTS:
             raise ValueError(
-                f"unknown human_priority: {self.human_priority!r}; "
-                f"expected one of {HUMAN_PRIORITIES}"
+                f"unknown severity_hint: {self.severity_hint!r}; "
+                f"expected None or one of {SEVERITY_HINTS}"
             )
         if not isinstance(self.schema_version, int) or self.schema_version < 1:
             raise ValueError("NotificationEvent.schema_version must be a positive int")
@@ -141,7 +130,7 @@ class NotificationEvent:
             "entity": self.entity,
             "entity_id": self.entity_id,
             "state": self.state,
-            "human_priority": self.human_priority,
+            "severity_hint": self.severity_hint,
             "source": self.source,
             "evidence_ref": self.evidence_ref,
             "payload": dict(self.payload),
@@ -158,7 +147,7 @@ class NotificationEvent:
             state=str(data["state"]),
             source=str(data["source"]),
             observed_at_utc=datetime.fromisoformat(str(data["observed_at_utc"])),
-            human_priority=str(data.get("human_priority", P3)),
+            severity_hint=data.get("severity_hint"),
             evidence_ref=data.get("evidence_ref"),
             payload=dict(data.get("payload") or {}),
             schema_version=int(data.get("schema_version", SCHEMA_VERSION)),
