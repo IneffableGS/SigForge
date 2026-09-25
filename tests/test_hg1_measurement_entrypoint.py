@@ -98,6 +98,20 @@ def test_preview_only_is_the_default_and_never_enters_the_live_branch(
     assert "STATE B — REAL ORDER HUMAN CONFIRMATION REQUIRED" in out
 
 
+def test_execute_reports_a_denied_replay_as_a_failure_not_a_success(
+    script, monkeypatch, capsys
+):
+    monkeypatch.setattr(script, "resolve_binance_credentials", lambda: object())
+    monkeypatch.setattr(script, "BinanceFuturesMeasurementOrderClient", lambda **kw: object())
+
+    def _denied(*a, **k):
+        raise DeclarationMeasurementError("ATTEMPT_ALREADY_CONSUMED:HG-1-SOLUSDT-1#1")
+
+    monkeypatch.setattr(script, "_run_live", _denied)
+    assert script.main(["--declaration", "x.json", "--execute", "--order-confirmation", CONFIRM]) == 2
+    assert "MEASUREMENT FAILED: ATTEMPT_ALREADY_CONSUMED" in capsys.readouterr().out
+
+
 def test_run_live_hands_control_to_the_canonical_runner_only(script, monkeypatch):
     calls: dict = {}
 
@@ -109,6 +123,7 @@ def test_run_live_hands_control_to_the_canonical_runner_only(script, monkeypatch
             (),
             {
                 "research_run_id": "run-1",
+                "attempt_id": "HG-1-SOLUSDT-1#1",
                 "sample": type("S", (), {"state": "COMPLETE"})(),
                 "evidence_path": "data/futures_measurement/unit/evidence.jsonl",
                 "entry_fill": type("F", (), {"fill_id": "2"})(),
@@ -132,7 +147,10 @@ def test_run_live_hands_control_to_the_canonical_runner_only(script, monkeypatch
     assert calls["funding_adapter"].real_venue is True
     assert calls["funding_adapter"]._client is order_client  # one transport, no second client
     assert calls["position_reader"] is not None
+    # the declaration-plane replay guard is always wired on the live path
+    assert calls["attempt_store"].unit_ref == "BM-EDGE-FUTURES-ROUNDTRIP-1"
     assert summary["sample_state"] == "COMPLETE"
+    assert summary["attempt_id"] == "HG-1-SOLUSDT-1#1"
 
     # the evidence sink goes through the canonical evidence module, not a bespoke writer
     calls["evidence_recorder"]({"attempt_id": "a1"})

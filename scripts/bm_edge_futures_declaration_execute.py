@@ -36,6 +36,9 @@ from sigforge.application.futures_declaration_measurement import (  # noqa: E402
     run_measurement,
 )
 from sigforge.application.futures_measurement_evidence import persist_evidence  # noqa: E402
+from sigforge.application.futures_measurement_attempt_store import (  # noqa: E402
+    FuturesMeasurementAttemptStore,
+)
 from sigforge.application.futures_measurement_order_client import (  # noqa: E402
     BinanceFuturesMeasurementOrderClient,
 )
@@ -97,6 +100,7 @@ def _run_live(scope, client, *, confirmation: str, credentials=None) -> dict:
 
     credentials = credentials or getattr(client, "_credentials", None)
     scope_ref = _canonical_account_scope()
+    attempt_store = FuturesMeasurementAttemptStore(scope.research_unit_ref)
     result = asyncio.run(
         run_measurement(
             scope,
@@ -118,10 +122,13 @@ def _run_live(scope, client, *, confirmation: str, credentials=None) -> dict:
             evidence_recorder=lambda record: persist_evidence(
                 scope.research_unit_ref, record
             ),
+            attempt_store=attempt_store,
         )
     )
     return {
         "research_run_id": result.research_run_id,
+        "attempt_id": result.attempt_id,
+        "attempt_ledger": str(attempt_store.path),
         "sample_state": getattr(result.sample, "state", ""),
         "evidence_path": result.evidence_path,
         "entry_fill_id": getattr(result.entry_fill, "fill_id", ""),
@@ -146,9 +153,15 @@ def main(argv: list[str] | None = None) -> int:
         assert_order_confirmation(args.order_confirmation)
         credentials = resolve_binance_credentials()
         client = BinanceFuturesMeasurementOrderClient(credentials=credentials)
-        summary = _run_live(
-            scope, client, confirmation=args.order_confirmation, credentials=credentials
-        )
+        try:
+            summary = _run_live(
+                scope, client, confirmation=args.order_confirmation, credentials=credentials
+            )
+        except DeclarationMeasurementError as exc:
+            # a denied replay, a persistence failure or an unresolved exposure is a
+            # reported failure - never a silent success
+            print(f"MEASUREMENT FAILED: {exc}")
+            return 2
         print("REAL SOLUSDT FUTURES MEASUREMENT EXECUTION")
         for key, value in summary.items():
             print(f"  {key} = {value}")

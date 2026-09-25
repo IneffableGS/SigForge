@@ -321,6 +321,7 @@ class LiveMeasurementResult:
     projection_probe: dict[str, Any]
     evidence: dict[str, Any]
     evidence_path: str
+    attempt_id: str
 
 
 async def run_measurement(
@@ -340,6 +341,7 @@ async def run_measurement(
     position_reader: Any | None = None,
     funding_adapter: Any | None = None,
     evidence_recorder: Callable[[Mapping[str, Any]], Any] | None = None,
+    attempt_store: Any | None = None,
 ) -> LiveMeasurementResult:
     """HG-1 live sequence: bounded BBO capture → entry → bind → exit → bind → fee/funding → FLAT → sample.
 
@@ -353,6 +355,13 @@ async def run_measurement(
     (see ``application/futures_measurement_evidence.py``).  A recorder failure is a hard
     failure (``EVIDENCE_PERSISTENCE_FAILURE``) routed through the post-entry handler, so a
     real execution can never be reported as a success without its record.
+
+    ``attempt_store`` (optional, ``application/futures_measurement_attempt_store.py``) is the
+    append-only attempt ledger of this plane.  It is consulted BEFORE any order: an
+    authorization whose declared ``attempt_cap`` is already consumed is denied with
+    ``ATTEMPT_ALREADY_CONSUMED`` (declaration-plane replay prevention).  The consumption row
+    is written immediately before the entry submission, so a crash after that boundary still
+    blocks a replay, while a crash before it consumes nothing.
     """
     import asyncio
     import time as _time
@@ -360,6 +369,13 @@ async def run_measurement(
     from sigforge.application.bbo_live_collector import MAX_STALENESS_MS, VENUE
     from sigforge.application.bbo_truth import DEFAULT_BBO_DB, ArrivalBboStore
     from sigforge.application.futures_bbo_deployment import run_bounded_capture
+    from sigforge.application.futures_measurement_attempt_store import (
+        STATE_ABORTED,
+        STATE_COMPLETE,
+        STATE_SUBMITTED,
+        STATE_SUBMITTING,
+        AttemptAlreadyConsumedError,
+    )
     from sigforge.application.futures_measurement_evidence import (
         bbo_leg_evidence,
         measurement_evidence_record,
@@ -410,10 +426,19 @@ async def run_measurement(
         real_measurement_authorized=True,
     )
 
-    async def _submit_and_receive(payload, *, side_tag):
-        """Submit one MARKET order; return payload/ack/venue-row + local receive time."""
+    async def _submit_and_receive(payload, *, side_tag, pre_submit=None, post_submit=None):
+        """Submit one MARKET order; return payload/ack/venue-row + local receive time.
+
+        ``pre_submit`` runs immediately BEFORE the venue call (the attempt-ledger
+        consumption boundary) and ``post_submit`` immediately after the acknowledgement,
+        so a crash between them is still recorded as consumed.
+        """
         submitted_at = now()
+        if pre_submit is not None:
+            pre_submit()
         ack_raw = await asyncio.to_thread(runtime.submit_entry, payload)
+        if post_submit is not None:
+            post_submit(ack_raw)
         acknowledged_at = now()
         rows = await _await_fill(
             client, scope.symbol, int(ack_raw["orderId"]), deadline_s=poll_deadline_s
@@ -475,6 +500,32 @@ async def run_measurement(
                     f"VENUE_ROW_SCHEMA_MISMATCH:{exc}"
                 ) from exc
             projection_probe = {"rows_checked": len(recent), "projection": "VERIFIED"}
+
+    # -- declaration-plane attempt guard (replay prevention, BEFORE any order)
+    attempt_row: dict[str, Any] | None = None
+    if attempt_store is not None:
+        try:
+            attempt_row = attempt_store.guard(
+                declaration_fingerprint=scope.declaration_fingerprint,
+                authorization_id=scope.authorization_id,
+                attempt_cap=scope.attempt_cap,
+                unit_ref=scope.research_unit_ref,
+                symbol=scope.symbol,
+                declaration_path=scope.declaration_path,
+                recorded_at_utc=now(),
+            )
+        except AttemptAlreadyConsumedError as exc:
+            raise DeclarationMeasurementError(f"ATTEMPT_ALREADY_CONSUMED:{exc}") from exc
+        except Exception as exc:  # noqa: BLE001 - an unreadable/unwritable ledger blocks
+            raise DeclarationMeasurementError(f"ATTEMPT_LEDGER_FAILURE:{exc}") from exc
+
+    def _mark_attempt(state: str, *, require_consumed: bool = False, **fields: Any) -> None:
+        if attempt_store is None or attempt_row is None:
+            return
+        if require_consumed and not attempt_store.attempt_crossed_submission(attempt_row):
+            # only a RESERVED attempt (no order was ever sent) is not consumed
+            return
+        attempt_store.mark(attempt_row, state, recorded_at_utc=now(), **fields)
 
     entry_leg: dict[str, Any] | None = None
     flatten_state = "NONE"  # NONE -> SUBMITTED -> CONFIRMED | UNRESOLVED
@@ -586,6 +637,7 @@ async def run_measurement(
 
     async def _flatten_or_raise(exc: Exception, phase: str, payload, leg) -> None:
         """Post-order failure handler: flatten, then report FLATTENED or UNRESOLVED."""
+        _mark_attempt(STATE_ABORTED, require_consumed=True, failure=f"{phase}:{exc}")
         report = await _protective_flatten(f"{phase}:{exc}", payload, leg)
         if flatten_state != "CONFIRMED":
             raise DeclarationMeasurementError(f"UNRESOLVED_EXPOSURE:{report}") from exc
@@ -601,7 +653,14 @@ async def run_measurement(
         "client_order_id": plan["client_order_id"],
     }
     try:
-        entry_leg = await _submit_and_receive(entry_payload, side_tag="ENTRY")
+        entry_leg = await _submit_and_receive(
+            entry_payload,
+            side_tag="ENTRY",
+            pre_submit=lambda: _mark_attempt(STATE_SUBMITTING),
+            post_submit=lambda ack: _mark_attempt(
+                STATE_SUBMITTED, exchange_order_id=str((ack or {}).get("orderId") or "")
+            ),
+        )
         entry_fill = _project_and_reconcile(entry_leg)
         capture_report = await capture_task
         store = bbo_store or ArrivalBboStore(store_path)
@@ -729,7 +788,11 @@ async def run_measurement(
         evidence = measurement_evidence_record(
             scope=scope,
             account_scope=account_scope,
-            attempt_id=str(plan["client_order_id"]),
+            attempt_id=(
+                str(attempt_row.get("attempt_id"))
+                if attempt_row is not None
+                else str(plan["client_order_id"])
+            ),
             entry_leg=entry_leg,
             exit_leg=exit_leg,
             entry_fill=entry_bound,
@@ -747,6 +810,20 @@ async def run_measurement(
                 bbo_leg_evidence(store, leg_role="ENTRY", fill=entry_bound),
                 bbo_leg_evidence(store, leg_role="EXIT", fill=exit_bound),
             ),
+            attempt_ledger=(
+                {
+                    "attempt_id": str(attempt_row.get("attempt_id")),
+                    "attempt_ordinal": attempt_row.get("attempt_ordinal"),
+                    "authorization_id": str(attempt_row.get("authorization_id")),
+                    "declaration_fingerprint": str(
+                        attempt_row.get("declaration_fingerprint")
+                    ),
+                    "ledger_path": str(getattr(attempt_store, "path", "")),
+                    "state": STATE_COMPLETE,
+                }
+                if attempt_row is not None
+                else None
+            ),
         )
         if evidence_recorder is not None:
             try:
@@ -755,6 +832,15 @@ async def run_measurement(
                 raise DeclarationMeasurementError(
                     f"EVIDENCE_PERSISTENCE_FAILURE:{type(exc).__name__}:{exc}"
                 ) from exc
+        # The attempt is complete only once its sample, sequence and record are all durable.
+        _mark_attempt(
+            STATE_COMPLETE,
+            detail={
+                "research_run_id": run_id,
+                "evidence_path": evidence_path,
+                "sample_state": str(getattr(outcome.sample, "state", "") or ""),
+            },
+        )
     except Exception as exc:
         await _flatten_or_raise(exc, "POST_EXIT_FAILURE", entry_payload, entry_leg)
     return LiveMeasurementResult(
@@ -768,6 +854,7 @@ async def run_measurement(
         projection_probe=projection_probe,
         evidence=evidence,
         evidence_path=evidence_path,
+        attempt_id=str(attempt_row.get("attempt_id")) if attempt_row else "",
     )
 
 

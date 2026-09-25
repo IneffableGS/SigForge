@@ -519,6 +519,101 @@ def test_evidence_persistence_failure_is_a_hard_failure_not_a_success():
     assert len(client.payloads) == 2
 
 
+def _ledger(tmp_path):
+    from sigforge.application.futures_measurement_attempt_store import (
+        FuturesMeasurementAttemptStore,
+    )
+
+    return FuturesMeasurementAttemptStore("BM-EDGE-FUTURES-ROUNDTRIP-1", root=tmp_path)
+
+
+def test_attempt_ledger_marks_the_submission_boundary_and_blocks_replay(tmp_path):
+    """C: attempt_cap is a machine-enforced invariant, not only a declaration field."""
+    from sigforge.application.futures_measurement_attempt_store import (
+        STATE_COMPLETE,
+        STATE_RESERVED,
+        STATE_SUBMITTED,
+        STATE_SUBMITTING,
+    )
+
+    store = _ledger(tmp_path)
+    client = _Client()
+    result = _run(_scope(), client, attempt_store=store)
+    assert [row["state"] for row in store.rows()] == [
+        STATE_RESERVED,
+        STATE_SUBMITTING,
+        STATE_SUBMITTED,
+        STATE_COMPLETE,
+    ]
+    assert result.attempt_id == "HG-1-SOLUSDT-1#1"
+    assert result.evidence["attempt_ledger"]["state"] == STATE_COMPLETE
+    assert store.consumed_count(
+        store.rows()[0]["declaration_fingerprint"], "HG-1-SOLUSDT-1"
+    ) == 1
+
+    # replay: same declaration + same authorization -> denied BEFORE any order
+    second_client = _Client()
+    with pytest.raises(fd.DeclarationMeasurementError, match="ATTEMPT_ALREADY_CONSUMED"):
+        _run(_scope(), second_client, attempt_store=store)
+    assert second_client.payloads == []
+
+
+def test_attempt_ledger_marks_aborted_when_a_post_entry_failure_flattens(tmp_path):
+    from sigforge.application.futures_measurement_attempt_store import (
+        STATE_ABORTED,
+        STATE_SUBMITTING,
+    )
+
+    store = _ledger(tmp_path)
+    _MISSING_BBO_LEG.update({"ENTRY": True})
+    with pytest.raises(fd.DeclarationMeasurementError, match="POST_ENTRY_FAILURE_FLATTENED"):
+        _run(_scope(), _Client(), position_reader=_PositionReader("0.41", "0"), attempt_store=store)
+    states = [row["state"] for row in store.rows()]
+    assert states[-1] == STATE_ABORTED
+    assert STATE_SUBMITTING in states
+    aborted = store.rows()[-1]
+    assert "ARRIVAL_BBO_MISSING" in aborted["failure"]
+    assert store.consumed_count(
+        aborted["declaration_fingerprint"], aborted["authorization_id"]
+    ) == 1
+    with pytest.raises(fd.DeclarationMeasurementError, match="ATTEMPT_ALREADY_CONSUMED"):
+        _run(_scope(), _Client(), attempt_store=store)
+
+
+def test_ledger_failure_blocks_the_attempt_before_any_order(tmp_path):
+    class _BrokenLedger:
+        path = "n/a"
+
+        def guard(self, **kwargs):
+            raise RuntimeError("disk full")
+
+        def attempt_crossed_submission(self, attempt):  # pragma: no cover
+            return False
+
+        def mark(self, *a, **k):  # pragma: no cover
+            raise AssertionError("no state may be written when the guard failed")
+
+    client = _Client()
+    with pytest.raises(fd.DeclarationMeasurementError, match="ATTEMPT_LEDGER_FAILURE"):
+        _run(_scope(), client, attempt_store=_BrokenLedger())
+    assert client.payloads == []
+
+
+def test_reserved_only_attempt_does_not_consume(tmp_path):
+    """Crash before the submission boundary leaves the cap available."""
+    store = _ledger(tmp_path)
+    row = store.guard(
+        declaration_fingerprint=_scope().declaration_fingerprint,
+        authorization_id="HG-1-SOLUSDT-1",
+        attempt_cap=1,
+    )
+    assert row["state"] == "RESERVED"
+    # a fresh measurement is still allowed (no order was ever sent)
+    result = _run(_scope(), _Client(), attempt_store=store)
+    assert result.research_run_id
+    assert [r["state"] for r in store.rows()][-1] == "COMPLETE"
+
+
 def test_missing_confirmation_fails_closed(tmp_path):
     scope = _scope()
     with pytest.raises(fd.DeclarationMeasurementError, match="ORDER_CONFIRMATION_MISSING"):
