@@ -16,8 +16,6 @@ import asyncio
 import json
 from pathlib import Path
 
-import pytest
-
 from sigforge.application.bbo_live_collector import (
     MAX_STALENESS_MS,
     CaptureReport,
