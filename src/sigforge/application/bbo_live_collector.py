@@ -151,6 +151,9 @@ class CaptureReport:
     last_local_receive_time: str = ""
     max_receive_latency_ms: float | None = None
     source_class: str = SOURCE_CLASS_FIXTURE
+    #: True when the bounded session ended because the caller signalled "round-trip
+    #: finished" (Option A continuous capture) rather than by deadline/message cap.
+    stopped_by_signal: bool = False
     version: str = BBO_LIVE_VERSION
 
     def to_payload(self) -> dict[str, Any]:
@@ -175,6 +178,7 @@ class CaptureReport:
             "last_local_receive_time": self.last_local_receive_time,
             "max_receive_latency_ms": self.max_receive_latency_ms,
             "source_class": self.source_class,
+            "stopped_by_signal": self.stopped_by_signal,
         }
 
 
@@ -434,11 +438,17 @@ async def capture_book_ticker_bounded(
     url: str | None = None,
     receive_clock: Callable[[], str] | None = None,
     connector: Callable[..., Any] | None = None,
+    stop_event: Any | None = None,
 ) -> CaptureReport:
     """Bounded live capture: connect, subscribe, receive, validate, persist.
 
     ``connector`` is injectable so offline tests can exercise the loop without a
     socket; the live entry point uses the real Binance route.
+
+    ``stop_event`` (any object with ``is_set()``, e.g. ``asyncio.Event``) lets the
+    caller end the session as soon as the round-trip is done: the same one bounded
+    capture then covers ENTRY and EXIT (Option A) instead of expiring before the
+    exit leg.  ``max_seconds`` stays the hard upper bound.
     """
     import websockets  # imported lazily: offline tests must not need a socket
 
@@ -458,12 +468,22 @@ async def capture_book_ticker_bounded(
     first_venue = last_venue = first_local = last_local = ""
     max_latency: float | None = None
     deadline = asyncio.get_running_loop().time() + float(max_seconds)
+    stopped_by_signal = False
+
+    def _stop_requested() -> bool:
+        return stop_event is not None and bool(stop_event.is_set())
 
     while True:
+        if _stop_requested():
+            stopped_by_signal = True
+            break
         try:
             async with open_connection(target, open_timeout=10.0) as socket:
                 while asyncio.get_running_loop().time() < deadline:
                     if counters["messages"] >= int(max_messages):
+                        break
+                    if _stop_requested():
+                        stopped_by_signal = True
                         break
                     try:
                         raw = await asyncio.wait_for(socket.recv(), timeout=5.0)
@@ -501,6 +521,9 @@ async def capture_book_ticker_bounded(
                         )
         except Exception:  # noqa: BLE001 - a disconnect is recorded, never hidden
             counters["disconnects"] += 1
+        if stopped_by_signal or _stop_requested():
+            stopped_by_signal = True
+            break
         if asyncio.get_running_loop().time() >= deadline:
             break
         if counters["messages"] >= int(max_messages):
@@ -528,6 +551,7 @@ async def capture_book_ticker_bounded(
         last_local_receive_time=last_local,
         max_receive_latency_ms=max_latency,
         source_class=collector.source_class,
+        stopped_by_signal=stopped_by_signal,
     )
 
 

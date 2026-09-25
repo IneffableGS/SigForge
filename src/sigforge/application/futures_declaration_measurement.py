@@ -50,6 +50,10 @@ _WRAPPER_KEYS = frozenset(
 )
 _WINDOW = timedelta(hours=24)
 
+#: How long the runner waits for a signalled capture session to close before it
+#: cancels the task (the session is bounded anyway, this is only the cleanup grace).
+CAPTURE_STOP_GRACE_S = 10.0
+
 
 class DeclarationMeasurementError(RuntimeError):
     """Fail-closed declaration/measurement error (message starts with a code)."""
@@ -412,19 +416,52 @@ async def run_measurement(
     store_path = str(bbo_db_path or DEFAULT_BBO_DB)
 
     capture = capture_runner or run_bounded_capture
+    # Option A — ONE continuous bounded capture covering the whole round-trip: start it
+    # before the entry work, keep it running through the exit leg, stop it right after the
+    # exit fill is bound.  ``capture_seconds`` is the hard upper bound and the stop signal
+    # is the normal end, so an exit leg can always bind a fresh (<=1000 ms) observation.
+    stop_capture = asyncio.Event()
     capture_task = asyncio.create_task(
-        capture(symbols=(scope.symbol,), store_path=store_path, max_seconds=capture_seconds)
+        capture(
+            symbols=(scope.symbol,),
+            store_path=store_path,
+            max_seconds=capture_seconds,
+            stop_event=stop_capture,
+        )
     )
-    await asyncio.sleep(min(6.0, capture_seconds / 4))
+    async def _stop_capture_and_wait() -> None:
+        """Signal + close the capture session; best effort, never masks a result.
 
-    venue_filter = client.fetch_venue_filter(scope.symbol)
-    client_order_id = f"HG1-E-{int(_time.time() * 1000)}"
-    plan = entry_plan(scope, market=client, client_order_id=client_order_id)
-    runtime = FuturesMeasurementRuntime(
-        filters={scope.symbol: venue_filter},
-        exchange_client=client,
-        real_measurement_authorized=True,
-    )
+        The capture is bounded anyway (``max_seconds``); this only shortens the wait and
+        keeps the lifecycle closed on every exceptional path.  On the success path the
+        report is awaited inside the exit phase instead, so a capture failure there is
+        never swallowed.
+        """
+        stop_capture.set()
+        if capture_task.done():
+            return
+        try:
+            await asyncio.wait_for(
+                asyncio.shield(capture_task), timeout=CAPTURE_STOP_GRACE_S
+            )
+        except Exception:  # noqa: BLE001 - cleanup must not replace the primary outcome
+            if not capture_task.done():
+                capture_task.cancel()
+
+    try:
+        await asyncio.sleep(min(6.0, capture_seconds / 4))
+
+        venue_filter = client.fetch_venue_filter(scope.symbol)
+        client_order_id = f"HG1-E-{int(_time.time() * 1000)}"
+        plan = entry_plan(scope, market=client, client_order_id=client_order_id)
+        runtime = FuturesMeasurementRuntime(
+            filters={scope.symbol: venue_filter},
+            exchange_client=client,
+            real_measurement_authorized=True,
+        )
+    except Exception:
+        await _stop_capture_and_wait()
+        raise
 
     async def _submit_and_receive(payload, *, side_tag, pre_submit=None, post_submit=None):
         """Submit one MARKET order; return payload/ack/venue-row + local receive time.
@@ -482,42 +519,56 @@ async def run_measurement(
         "rows_checked": 0,
         "projection": "SCHEMA_UNVERIFIED_NO_HISTORY",
     }
-    if hasattr(client, "fetch_recent_user_trades"):
-        try:
-            recent = await asyncio.to_thread(client.fetch_recent_user_trades, scope.symbol)
-        except Exception as exc:  # noqa: BLE001 - unreadable history is not a mismatch
-            projection_probe = {
-                "rows_checked": 0,
-                "projection": "PROBE_UNAVAILABLE",
-                "reason": type(exc).__name__,
-            }
-            recent = []
-        if recent:
-            try:
-                validate_venue_row_schema(recent[0])
-            except Exception as exc:  # noqa: BLE001 - fail closed, no order placed
-                raise DeclarationMeasurementError(
-                    f"VENUE_ROW_SCHEMA_MISMATCH:{exc}"
-                ) from exc
-            projection_probe = {"rows_checked": len(recent), "projection": "VERIFIED"}
-
-    # -- declaration-plane attempt guard (replay prevention, BEFORE any order)
     attempt_row: dict[str, Any] | None = None
-    if attempt_store is not None:
-        try:
-            attempt_row = attempt_store.guard(
-                declaration_fingerprint=scope.declaration_fingerprint,
-                authorization_id=scope.authorization_id,
-                attempt_cap=scope.attempt_cap,
-                unit_ref=scope.research_unit_ref,
-                symbol=scope.symbol,
-                declaration_path=scope.declaration_path,
-                recorded_at_utc=now(),
-            )
-        except AttemptAlreadyConsumedError as exc:
-            raise DeclarationMeasurementError(f"ATTEMPT_ALREADY_CONSUMED:{exc}") from exc
-        except Exception as exc:  # noqa: BLE001 - an unreadable/unwritable ledger blocks
-            raise DeclarationMeasurementError(f"ATTEMPT_LEDGER_FAILURE:{exc}") from exc
+    try:
+        if hasattr(client, "fetch_recent_user_trades"):
+            try:
+                recent = await asyncio.to_thread(
+                    client.fetch_recent_user_trades, scope.symbol
+                )
+            except Exception as exc:  # noqa: BLE001 - unreadable history is not a mismatch
+                projection_probe = {
+                    "rows_checked": 0,
+                    "projection": "PROBE_UNAVAILABLE",
+                    "reason": type(exc).__name__,
+                }
+                recent = []
+            if recent:
+                try:
+                    validate_venue_row_schema(recent[0])
+                except Exception as exc:  # noqa: BLE001 - fail closed, no order placed
+                    raise DeclarationMeasurementError(
+                        f"VENUE_ROW_SCHEMA_MISMATCH:{exc}"
+                    ) from exc
+                projection_probe = {
+                    "rows_checked": len(recent),
+                    "projection": "VERIFIED",
+                }
+
+        # -- declaration-plane attempt guard (replay prevention, BEFORE any order)
+        if attempt_store is not None:
+            try:
+                attempt_row = attempt_store.guard(
+                    declaration_fingerprint=scope.declaration_fingerprint,
+                    authorization_id=scope.authorization_id,
+                    attempt_cap=scope.attempt_cap,
+                    unit_ref=scope.research_unit_ref,
+                    symbol=scope.symbol,
+                    declaration_path=scope.declaration_path,
+                    recorded_at_utc=now(),
+                )
+            except AttemptAlreadyConsumedError as exc:
+                raise DeclarationMeasurementError(
+                    f"ATTEMPT_ALREADY_CONSUMED:{exc}"
+                ) from exc
+            except Exception as exc:  # noqa: BLE001 - unreadable/unwritable ledger blocks
+                raise DeclarationMeasurementError(
+                    f"ATTEMPT_LEDGER_FAILURE:{exc}"
+                ) from exc
+    except Exception:
+        # nothing has been ordered yet: close the capture session and fail closed
+        await _stop_capture_and_wait()
+        raise
 
     def _mark_attempt(state: str, *, require_consumed: bool = False, **fields: Any) -> None:
         if attempt_store is None or attempt_row is None:
@@ -638,7 +689,9 @@ async def run_measurement(
     async def _flatten_or_raise(exc: Exception, phase: str, payload, leg) -> None:
         """Post-order failure handler: flatten, then report FLATTENED or UNRESOLVED."""
         _mark_attempt(STATE_ABORTED, require_consumed=True, failure=f"{phase}:{exc}")
+        stop_capture.set()  # stop the session first; it must never outlive the attempt
         report = await _protective_flatten(f"{phase}:{exc}", payload, leg)
+        await _stop_capture_and_wait()
         if flatten_state != "CONFIRMED":
             raise DeclarationMeasurementError(f"UNRESOLVED_EXPOSURE:{report}") from exc
         raise DeclarationMeasurementError(
@@ -662,7 +715,6 @@ async def run_measurement(
             ),
         )
         entry_fill = _project_and_reconcile(entry_leg)
-        capture_report = await capture_task
         store = bbo_store or ArrivalBboStore(store_path)
         entry_bound = bind_trade_fill_arrival(
             entry_fill,
@@ -701,6 +753,10 @@ async def run_measurement(
         )
         if not exit_bound.arrival_bbo_observation_id:
             raise DeclarationMeasurementError("ARRIVAL_BBO_MISSING:EXIT")
+        # The round-trip is bound end-to-end: close the one capture session that covered
+        # both legs and take its report (a capture failure is a hard failure here).
+        stop_capture.set()
+        capture_report = await capture_task
         funding_outcome = futures_funding_provenance(
             symbol=scope.symbol,
             entry_ts_utc=now(),

@@ -252,7 +252,7 @@ class _ScriptedPosition:
         return {"symbol": symbol, "positionSide": position_side, "positionAmt": amount}
 
 
-async def _capture(*, symbols, store_path, max_seconds):
+async def _capture(*, symbols, store_path, max_seconds, stop_event=None):
     return {"observations": 0}
 
 

@@ -205,12 +205,18 @@ async def run_bounded_capture(
     capture_id_prefix: str = "arrival-bbo",
     connector: Any | None = None,
     receive_clock: Any | None = None,
+    stop_event: Any | None = None,
 ) -> dict[str, Any]:
     """One bounded capture session per symbol - refused while the Gate is closed.
 
     Reuses the existing B3 capture loop unchanged (local-receive arrival clock,
     append-only store, gap/reconnect counters). ``connector`` stays injectable so
     the runner can be exercised offline without a socket.
+
+    ``stop_event`` ends the session as soon as the caller's round-trip is complete
+    (the same window then covers entry AND exit); ``max_seconds`` remains the hard
+    upper bound.  Freshness semantics are untouched: the B3 authority clock stays
+    ``local_receive_time`` and the 1000 ms staleness rule is unchanged.
     """
     require_capture_authorized()
     store = ArrivalBboStore(Path(store_path))
@@ -229,6 +235,7 @@ async def run_bounded_capture(
             max_messages=max_messages,
             connector=connector,
             receive_clock=receive_clock,
+            stop_event=stop_event,
         )
         reports.append(report.to_payload())
     return {

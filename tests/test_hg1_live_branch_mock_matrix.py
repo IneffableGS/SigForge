@@ -211,10 +211,21 @@ _FUNDING = {"provenance": object()}
 _SEQUENCE_FAILS = {"fail": False}
 
 
-async def _fake_capture(*, symbols, store_path, max_seconds):
+async def _fake_capture(*, symbols, store_path, max_seconds, stop_event=None):
+    """Fake continuous bounded capture: runs until the caller signals the round-trip end."""
+    import asyncio
+
     _ORDER.append("capture")
     assert symbols == ("SOLUSDT",)
-    return {"observations": 1}
+    assert stop_event is not None, "continuous capture requires the stop signal"
+    stopped = False
+    try:
+        await asyncio.wait_for(stop_event.wait(), timeout=10.0)
+        stopped = True
+        _ORDER.append("capture_stopped_by_signal")
+    except asyncio.TimeoutError:
+        _ORDER.append("capture_timeout")
+    return {"observations": 1, "stopped_by_signal": stopped}
 
 
 def _fake_bind(fill, *, store, leg_role, arrival_ts_utc, entry_notional, venue, max_staleness_ms):
@@ -365,7 +376,52 @@ def test_happy_path_live_sequence_and_identity_binding(tmp_path):
     assert order.index("funding") < order.index("flat")
     assert order.index("flat") < order.index("lifecycle")
     assert order.index("lifecycle") < order.index("sequence")
+    # Option A: ONE continuous capture that outlives the exit bind and is stopped after it
+    assert order.index("capture") < order.index("entry:BUY/LONG")
+    assert order.index("bind:EXIT") < order.index("capture_stopped_by_signal")
+    assert "capture_timeout" not in order
+    assert result.capture["stopped_by_signal"] is True
     assert result.projection_probe == {"rows_checked": 1, "projection": "VERIFIED"}
+
+
+def test_capture_session_is_closed_on_a_post_entry_failure():
+    """D3: exposure safety first, but the capture lifecycle still closes."""
+    _MISSING_BBO_LEG.update({"ENTRY": True})
+    with pytest.raises(fd.DeclarationMeasurementError, match="POST_ENTRY_FAILURE_FLATTENED"):
+        _run(_scope(), _Client(), position_reader=_PositionReader("0.41", "0"))
+    assert "capture_stopped_by_signal" in _ORDER
+    assert "capture_timeout" not in _ORDER
+
+
+def test_capture_session_is_closed_when_the_attempt_is_denied_before_any_order(tmp_path):
+    """A pre-entry failure (denied replay) must not leak a capture session."""
+    store = _ledger(tmp_path)
+    store.backfill_attempt_1()
+    client = _Client()
+    with pytest.raises(fd.DeclarationMeasurementError, match="ATTEMPT_ALREADY_CONSUMED"):
+        _run(_scope(), client, attempt_store=store)
+    assert client.payloads == []
+    assert "capture_stopped_by_signal" in _ORDER
+
+
+def test_capture_failure_on_the_success_path_is_not_swallowed(monkeypatch):
+    """A capture task that fails after the exit bind is a hard failure, never a success."""
+    import asyncio
+
+    async def _failing_capture(*, symbols, store_path, max_seconds, stop_event=None):
+        _ORDER.append("capture")
+        await asyncio.wait_for(stop_event.wait(), timeout=10.0)
+        _ORDER.append("capture_stopped_by_signal")
+        raise RuntimeError("venue stream closed")
+
+    monkeypatch.setattr(bbo_deploy, "run_bounded_capture", _failing_capture)
+    client = _Client()
+    with pytest.raises(fd.DeclarationMeasurementError) as exc:
+        _run(_scope(), client, position_reader=_PositionReader("0"), capture_runner=_failing_capture)
+    text = str(exc.value)
+    assert "POST_ENTRY_FAILURE_FLATTENED" in text
+    assert "venue stream closed" in text
+    assert len(client.payloads) == 2  # entry + exit; venue already flat, no close order
 
 
 def test_short_direction_would_bind_opposite_sides(monkeypatch):
