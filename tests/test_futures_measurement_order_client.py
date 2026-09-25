@@ -113,6 +113,37 @@ def test_fetch_user_trades_returns_rows(monkeypatch) -> None:
     assert client.fetch_user_trades(symbol="ETHUSDT", order_id=99)[0]["id"] == 7
 
 
+def test_fetch_recent_user_trades_probe_is_a_read_only_symbol_query(monkeypatch) -> None:
+    """The pre-order projection probe reads real venue rows (no order, no POST)."""
+    row = {
+        "id": 3552680183,
+        "orderId": 244405184774,
+        "symbol": "SOLUSDT",
+        "side": "BUY",
+        "positionSide": "LONG",
+        "qty": "0.41",
+        "price": "120.5000",
+        "time": 1790349105890,
+        "commission": "0.02470250",
+        "commissionAsset": "USDT",
+        "realizedPnl": "0",
+    }
+    seen: dict = {}
+
+    def fake_signed_get(path, params):
+        seen["path"], seen["params"] = path, params
+        return [row]
+
+    client = _client()
+    monkeypatch.setattr(client, "_signed_get", fake_signed_get)
+    assert client.fetch_recent_user_trades("SOLUSDT") == [row]
+    assert seen["path"] == "/fapi/v1/userTrades"
+    assert seen["params"] == {"symbol": "SOLUSDT", "limit": 1}  # no orderId, no order
+    from sigforge.application.futures_provenance import validate_venue_row_schema
+
+    assert validate_venue_row_schema(row)["quantity"] == Decimal("0.41")
+
+
 def test_fetch_venue_filter_parses_the_live_contract(monkeypatch) -> None:
     payload = {
         "symbols": [

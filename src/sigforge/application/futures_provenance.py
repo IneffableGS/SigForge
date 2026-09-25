@@ -19,6 +19,7 @@ FAIL-CLOSED RULES
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from datetime import datetime, timezone
 from decimal import Decimal, InvalidOperation
 from typing import Any, Mapping, Protocol
 
@@ -42,6 +43,7 @@ from sigforge.application.funding_truth import (
     STATUS_ZERO_ASSERTED as FUNDING_ZERO_ASSERTED,
 )
 from sigforge.application.sample_cost_eligibility import slippage_bps_to_usdt
+from sigforge.contracts.canonical_serialization import canonical_timestamp
 from sigforge.contracts.futures_measurement import (
     FeeProvenance,
     FlatVerification,
@@ -489,6 +491,112 @@ def trade_fill_from_execution_row(
         commission_amount=commission_amount,
         commission_asset=commission_asset.strip() if corroborated else "",
         arrival_bbo_observation_id=str(row.get("arrival_bbo_observation_id") or ""),
+    )
+
+
+#: Fields a Binance ``/fapi/v1/userTrades`` row must expose (observed venue schema,
+#: incident-recorded 2026-09-25).  Kept as one explicit contract so a projection
+#: mismatch can be detected *before* any real order is submitted.
+VENUE_USER_TRADE_FIELDS: tuple[str, ...] = (
+    "id",
+    "orderId",
+    "symbol",
+    "side",
+    "positionSide",
+    "qty",
+    "price",
+    "time",
+    "commission",
+    "commissionAsset",
+)
+
+
+def _venue_row_fields(row: Mapping[str, Any]) -> dict[str, Any]:
+    """Validate + extract one Binance userTrades row (fail-closed, no defaults)."""
+    if not isinstance(row, Mapping):
+        raise FuturesProvenanceError(REASON_FILL_ROW_MALFORMED)
+    commission = row.get("commission")
+    asset = str(row.get("commissionAsset") or "").strip().upper()
+    if commission in (None, "") or not asset:
+        # a missing fee is never zero-filled
+        raise FuturesProvenanceError("FEE_PROVENANCE_MISSING")
+    if asset != "USDT":
+        # no conversion, no default-to-zero: the existing fee contract is USDT-only
+        raise FuturesProvenanceError("FEE_ASSET_CONVERSION_MISSING")
+    try:
+        time_ms = int(row.get("time"))
+    except (TypeError, ValueError) as exc:
+        raise FuturesProvenanceError(REASON_FILL_VENUE_TIMESTAMP_MISSING) from exc
+    if time_ms <= 0:
+        raise FuturesProvenanceError(REASON_FILL_VENUE_TIMESTAMP_MISSING)
+    missing = [name for name in VENUE_USER_TRADE_FIELDS if row.get(name) in (None, "")]
+    if missing:
+        raise FuturesProvenanceError(
+            f"{REASON_FILL_ROW_MALFORMED}:{','.join(sorted(missing))}"
+        )
+    trade_id = str(row.get("id") or "").strip()
+    order_id = str(row.get("orderId") or "").strip()
+    symbol = str(row.get("symbol") or "").replace("/", "").upper()
+    side = str(row.get("side") or "").strip().upper()
+    position_side = str(row.get("positionSide") or "").strip().upper()
+    if not trade_id or not order_id or not symbol:
+        raise FuturesProvenanceError(REASON_FILL_ROW_MALFORMED)
+    if side not in ("BUY", "SELL") or position_side not in ("LONG", "SHORT"):
+        raise FuturesProvenanceError(REASON_FILL_ROW_MALFORMED)
+    raw_qty, raw_price = row.get("qty"), row.get("price")
+    return {
+        "fill_id": trade_id,
+        "order_id": order_id,
+        "symbol": symbol,
+        "side": side,
+        "position_side": position_side,
+        "quantity": _decimal(raw_qty),
+        "price": _decimal(raw_price),
+        "time_ms": time_ms,
+        "commission_amount": _decimal(commission),
+        "commission_asset": asset,
+    }
+
+
+def validate_venue_row_schema(row: Mapping[str, Any]) -> dict[str, Any]:
+    """Schema-only projection check (no local timestamp needed, no TradeFill built).
+
+    Used as a pre-order guard: it proves the runner's projection accepts the venue
+    row schema actually returned by ``/fapi/v1/userTrades``.
+    """
+    return _venue_row_fields(row)
+
+
+def trade_fill_from_venue_row(
+    row: Mapping[str, Any],
+    *,
+    local_received_at: str,
+) -> TradeFill:
+    """Project a real Binance userTrades row into the canonical :class:`TradeFill`.
+
+    ``local_received_at`` is the time this process actually received the venue row;
+    it is never substituted by a later call time, and the venue timestamp is the
+    exchange ``time`` field (ms) canonicalised to UTC ISO-8601.
+    """
+    fields = _venue_row_fields(row)
+    received = str(local_received_at or "").strip()
+    if not received:
+        raise FuturesProvenanceError("LOCAL_RECEIVE_TIMESTAMP_REQUIRED")
+    venue_ts = datetime.fromtimestamp(
+        fields["time_ms"] / 1000.0, tz=timezone.utc
+    ).isoformat()
+    return TradeFill(
+        fill_id=fields["fill_id"],
+        order_id=fields["order_id"],
+        symbol=fields["symbol"],
+        side=fields["side"],
+        position_side=fields["position_side"],
+        quantity=fields["quantity"],
+        price=fields["price"],
+        venue_timestamp=canonical_timestamp(venue_ts),
+        local_timestamp=canonical_timestamp(received),
+        commission_amount=fields["commission_amount"],
+        commission_asset=fields["commission_asset"],
     )
 
 

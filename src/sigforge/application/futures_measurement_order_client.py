@@ -138,13 +138,28 @@ class BinanceFuturesMeasurementOrderClient(BinanceReadOnlyIncomeClient):
         return payload
 
     def fetch_user_trades(self, *, symbol: str, order_id: int) -> list[dict[str, Any]]:
-        rows = self._signed_get(
-            USER_TRADES_PATH,
-            {"symbol": str(symbol).upper().replace("/", ""), "orderId": int(order_id)},
-        )
-        if not isinstance(rows, list) or any(not isinstance(row, dict) for row in rows):
+        return self.fetch_recent_user_trades(symbol, order_id=order_id)
+
+    def fetch_recent_user_trades(
+        self, symbol: str, *, order_id: int | None = None, limit: int = 1
+    ) -> list[dict[str, Any]]:
+        """Read venue execution rows (optionally for one order).
+
+        ``order_id=None`` returns the most recent rows for the symbol: used by the
+        pre-order projection-schema probe (no order is placed by this call).
+        """
+        wanted = str(symbol).upper().replace("/", "")
+        params: dict[str, Any] = {"symbol": wanted}
+        if order_id is not None:
+            params["orderId"] = int(order_id)
+        else:
+            params["limit"] = int(limit)
+        payload = self._signed_get(USER_TRADES_PATH, params)
+        if not isinstance(payload, list) or any(
+            not isinstance(row, dict) for row in payload
+        ):
             raise FuturesOrderClientError("MALFORMED", "userTrades payload invalid")
-        return list(rows)
+        return list(payload)
 
     def fetch_venue_filter(self, symbol: str) -> VenueFilter:
         """Read the live venue filter for one symbol (public, unsigned)."""

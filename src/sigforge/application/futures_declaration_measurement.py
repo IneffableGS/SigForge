@@ -318,6 +318,7 @@ class LiveMeasurementResult:
     exit_fill: Any
     flat: Any
     capture: Any
+    projection_probe: dict[str, Any]
 
 
 async def run_measurement(
@@ -357,12 +358,16 @@ async def run_measurement(
         authorization_fingerprint,
         futures_measurement_lifecycle,
     )
-    from sigforge.application.futures_measurement_runtime import FuturesMeasurementRuntime
+    from sigforge.application.futures_measurement_runtime import (
+        FuturesMeasurementRuntime,
+        hedge_close_side,
+    )
     from sigforge.application.futures_provenance import (
         bind_trade_fill_arrival,
         futures_funding_provenance,
         futures_hedge_flat_verification,
-        trade_fill_from_execution_row,
+        trade_fill_from_venue_row,
+        validate_venue_row_schema,
     )
     from sigforge.contracts.futures_measurement import (
         OrderAcknowledgement,
@@ -393,156 +398,319 @@ async def run_measurement(
         real_measurement_authorized=True,
     )
 
-    async def _leg(payload, *, side_tag):
+    async def _submit_and_receive(payload, *, side_tag):
+        """Submit one MARKET order; return payload/ack/venue-row + local receive time."""
+        submitted_at = now()
         ack_raw = await asyncio.to_thread(runtime.submit_entry, payload)
+        acknowledged_at = now()
+        rows = await _await_fill(
+            client, scope.symbol, int(ack_raw["orderId"]), deadline_s=poll_deadline_s
+        )
+        if len(rows) != 1:
+            raise DeclarationMeasurementError(f"{side_tag}_FILL_AMBIGUOUS:{len(rows)}")
+        return {
+            "payload": payload,
+            "submitted_at": submitted_at,
+            "ack_raw": ack_raw,
+            "acknowledged_at": acknowledged_at,
+            "venue_row": rows[0],
+            "received_at": now(),  # the local receive time of this venue row
+        }
+
+    def _project_and_reconcile(leg) -> Any:
+        payload = leg["payload"]
         submission = OrderSubmission(
             client_order_id=str(payload["client_order_id"]),
             symbol=str(payload["symbol"]),
             side=str(payload["side"]),
             position_side=str(payload["position_side"]),
             quantity=Decimal(str(payload["quantity"])),
-            submitted_at=now(),
+            submitted_at=leg["submitted_at"],
         )
         ack = OrderAcknowledgement(
             client_order_id=submission.client_order_id,
-            exchange_order_id=str(ack_raw["orderId"]),
-            acknowledged_at=now(),
+            exchange_order_id=str(leg["ack_raw"]["orderId"]),
+            acknowledged_at=leg["acknowledged_at"],
         )
-        rows = await _await_fill(
-            client, scope.symbol, int(ack_raw["orderId"]), deadline_s=poll_deadline_s
-        )
-        if len(rows) != 1:
-            raise DeclarationMeasurementError(f"{side_tag}_FILL_AMBIGUOUS:{len(rows)}")
-        fill = trade_fill_from_execution_row(
-            rows[0],
-            order_id=ack.exchange_order_id,
-            position_side=str(payload["position_side"]),
-            commission_asset=str(rows[0].get("commissionAsset") or ""),
+        fill = trade_fill_from_venue_row(
+            leg["venue_row"], local_received_at=leg["received_at"]
         )
         runtime.reconcile_fill(submission, ack, fill)
         runtime.reconcile_fee(fill)
         return fill
 
-    entry_fill = await _leg(
-        {
-            "symbol": plan["symbol"],
-            "side": plan["side"],
-            "position_side": plan["position_side"],
-            "quantity": plan["quantity"],
-            "client_order_id": plan["client_order_id"],
-        },
-        side_tag="ENTRY",
-    )
-    capture_report = await capture_task
-    store = bbo_store or ArrivalBboStore(store_path)
-    entry_bound = bind_trade_fill_arrival(
-        entry_fill,
-        store=store,
-        leg_role="ENTRY",
-        arrival_ts_utc=now(),
-        entry_notional=entry_fill.quantity * entry_fill.price,
-        venue=venue,
-        max_staleness_ms=staleness,
-    )
-    if not entry_bound.arrival_bbo_observation_id:
-        raise DeclarationMeasurementError("ARRIVAL_BBO_MISSING:ENTRY")
+    # -- pre-order projection-schema probe: a venue-row mismatch must surface
+    #    BEFORE an order exists.  With no venue history the probe is advisory only.
+    projection_probe: dict[str, Any] = {
+        "rows_checked": 0,
+        "projection": "SCHEMA_UNVERIFIED_NO_HISTORY",
+    }
+    if hasattr(client, "fetch_recent_user_trades"):
+        try:
+            recent = await asyncio.to_thread(client.fetch_recent_user_trades, scope.symbol)
+        except Exception as exc:  # noqa: BLE001 - unreadable history is not a mismatch
+            projection_probe = {
+                "rows_checked": 0,
+                "projection": "PROBE_UNAVAILABLE",
+                "reason": type(exc).__name__,
+            }
+            recent = []
+        if recent:
+            try:
+                validate_venue_row_schema(recent[0])
+            except Exception as exc:  # noqa: BLE001 - fail closed, no order placed
+                raise DeclarationMeasurementError(
+                    f"VENUE_ROW_SCHEMA_MISMATCH:{exc}"
+                ) from exc
+            projection_probe = {"rows_checked": len(recent), "projection": "VERIFIED"}
+
+    entry_leg: dict[str, Any] | None = None
+    flatten_state = "NONE"  # NONE -> SUBMITTED -> CONFIRMED | UNRESOLVED
+    flatten_report: dict[str, Any] | None = None
+
+    async def _protective_flatten(
+        reason: str,
+        entry_payload: Mapping[str, Any],
+        leg: Mapping[str, Any] | None,
+    ) -> dict[str, Any]:
+        """Return a protective-flatten report; never raises, never closes twice.
+
+        The close order goes through the SAME canonical order client seam as the
+        entry/exit legs (``runtime.submit_entry`` -> ``client.submit_entry``), and
+        the venue position decides whether and how much to close: an unreadable or
+        non-flat position is UNRESOLVED EXPOSURE, never a guessed close.
+        """
+        nonlocal flatten_state, flatten_report
+        if flatten_state in ("SUBMITTED", "CONFIRMED", "UNRESOLVED"):
+            return flatten_report or {}  # never flatten twice
+        row = dict((leg or {}).get("venue_row") or {})
+        ack = dict((leg or {}).get("ack_raw") or {})
+        declared_side = str(entry_payload.get("position_side") or "").strip().upper()
+        observed_side = str(row.get("positionSide") or "").strip().upper()
+        report: dict[str, Any] = {
+            "reason": str(reason),
+            "entry_order_id": str(ack.get("orderId") or ""),
+            "entry_trade_id": str(row.get("id") or ""),
+            "position_side": declared_side or observed_side,
+            "close_side": "",
+            "close_client_order_id": "",
+            "close_order_id": "",
+            "close_fill_rows": 0,
+            "quantity": "0",
+            "last_known_position_amt": "",
+            "flat_confirmed": False,
+            "flatten_failure": "",
+        }
+        try:
+            if declared_side not in ("LONG", "SHORT"):
+                report["flatten_failure"] = "PROTECTIVE_FLATTEN_POSITION_UNKNOWN"
+            elif observed_side and observed_side != declared_side:
+                report["flatten_failure"] = "PROTECTIVE_FLATTEN_POSITION_CONFLICT"
+            elif position_reader is None:
+                report["flatten_failure"] = "POSITION_READER_UNAVAILABLE"
+            else:
+                report["close_side"] = hedge_close_side(declared_side)
+                live = await asyncio.to_thread(
+                    position_reader.fetch_position, scope.symbol, declared_side
+                )
+                raw_amount = (
+                    live.get("positionAmt", live.get("position_amt"))
+                    if isinstance(live, Mapping)
+                    else None
+                )
+                if raw_amount in (None, ""):
+                    raise DeclarationMeasurementError(
+                        "POSITION_QUANTITY_UNKNOWN:protective_flatten"
+                    )
+                amount = Decimal(str(raw_amount))
+                report["last_known_position_amt"] = str(amount)
+                if amount == 0:
+                    # venue truth: the exposure is already gone (e.g. the exit leg
+                    # filled before the failure) - a close order would open a new one
+                    report["flat_confirmed"] = True
+                    report["note"] = "position already flat; no close order sent"
+                else:
+                    report["quantity"] = str(abs(amount))
+                    report["close_client_order_id"] = f"HG1-PF-{int(_time.time() * 1000)}"
+                    flatten_state = "SUBMITTED"
+                    close_ack = await asyncio.to_thread(
+                        runtime.submit_entry,
+                        {
+                            "symbol": scope.symbol,
+                            "side": report["close_side"],
+                            "position_side": declared_side,
+                            "quantity": report["quantity"],
+                            "client_order_id": report["close_client_order_id"],
+                        },
+                    )
+                    report["close_order_id"] = str(
+                        (close_ack or {}).get("orderId") or ""
+                    )
+                    rows = await _await_fill(
+                        client,
+                        scope.symbol,
+                        int(report["close_order_id"]),
+                        deadline_s=poll_deadline_s,
+                    )
+                    report["close_fill_rows"] = len(rows)
+                    after = await asyncio.to_thread(
+                        position_reader.fetch_position, scope.symbol, declared_side
+                    )
+                    flat_amount = Decimal(
+                        str(
+                            (after or {}).get("positionAmt")
+                            if isinstance(after, Mapping)
+                            else ""
+                        )
+                    )
+                    report["flat_confirmed"] = flat_amount == 0
+                    if not report["flat_confirmed"]:
+                        report["flatten_failure"] = "FLATTEN_NOT_CONFIRMED"
+        except Exception as exc:  # noqa: BLE001 - an unclean flatten is UNRESOLVED, never "flat"
+            report["flatten_failure"] = f"{type(exc).__name__}:{exc}"
+        flatten_state = "CONFIRMED" if report["flat_confirmed"] else "UNRESOLVED"
+        flatten_report = report
+        return report
+
+    async def _flatten_or_raise(exc: Exception, phase: str, payload, leg) -> None:
+        """Post-order failure handler: flatten, then report FLATTENED or UNRESOLVED."""
+        report = await _protective_flatten(f"{phase}:{exc}", payload, leg)
+        if flatten_state != "CONFIRMED":
+            raise DeclarationMeasurementError(f"UNRESOLVED_EXPOSURE:{report}") from exc
+        raise DeclarationMeasurementError(
+            f"POST_ENTRY_FAILURE_FLATTENED:{exc}:{report}"
+        ) from exc
+
+    entry_payload = {
+        "symbol": plan["symbol"],
+        "side": plan["side"],
+        "position_side": plan["position_side"],
+        "quantity": plan["quantity"],
+        "client_order_id": plan["client_order_id"],
+    }
+    try:
+        entry_leg = await _submit_and_receive(entry_payload, side_tag="ENTRY")
+        entry_fill = _project_and_reconcile(entry_leg)
+        capture_report = await capture_task
+        store = bbo_store or ArrivalBboStore(store_path)
+        entry_bound = bind_trade_fill_arrival(
+            entry_fill,
+            store=store,
+            leg_role="ENTRY",
+            arrival_ts_utc=now(),
+            entry_notional=entry_fill.quantity * entry_fill.price,
+            venue=venue,
+            max_staleness_ms=staleness,
+        )
+        if not entry_bound.arrival_bbo_observation_id:
+            raise DeclarationMeasurementError("ARRIVAL_BBO_MISSING:ENTRY")
+    except Exception as exc:  # an order may be live -> protective flatten is mandatory
+        await _flatten_or_raise(exc, "ENTRY_PHASE_FAILURE", entry_payload, entry_leg)
 
     exit_request = runtime.build_normal_exit(entry_bound)
-    exit_fill = await _leg(
-        {
-            "symbol": exit_request.symbol,
-            "side": exit_request.side,
-            "position_side": exit_request.position_side,
-            "quantity": str(exit_request.quantity),
-            "client_order_id": f"HG1-X-{int(_time.time() * 1000)}",
-        },
-        side_tag="EXIT",
-    )
-    exit_bound = bind_trade_fill_arrival(
-        exit_fill,
-        store=store,
-        leg_role="EXIT",
-        arrival_ts_utc=now(),
-        entry_notional=exit_fill.quantity * exit_fill.price,
-        venue=venue,
-        max_staleness_ms=staleness,
-    )
-    if not exit_bound.arrival_bbo_observation_id:
-        raise DeclarationMeasurementError("ARRIVAL_BBO_MISSING:EXIT")
-
-    funding_outcome = futures_funding_provenance(
-        symbol=scope.symbol,
-        entry_ts_utc=now(),
-        exit_ts_utc=now(),
-        account_scope=account_scope,
-        adapter=funding_adapter,
-    )
-    if getattr(funding_outcome, "provenance", None) is None:
-        raise DeclarationMeasurementError(
-            f"FUNDING_PROVENANCE_UNKNOWN:{','.join(getattr(funding_outcome, 'reasons', ()) or ())}"
-        )
-    if position_reader is None:
-        raise DeclarationMeasurementError("POSITION_READER_UNAVAILABLE")
-    flat_outcome = futures_hedge_flat_verification(
-        position_reader,
-        symbol=scope.symbol,
-        position_side=entry_bound.position_side,
-        observed_at_utc=now(),
-    )
-    if getattr(flat_outcome, "flat", False) is not True:
-        raise DeclarationMeasurementError(
-            f"POSITION_NOT_FLAT:{','.join(getattr(flat_outcome, 'reasons', ()) or ())}"
-        )
-
-    identity = MeasurementIdentity(
-        research_unit_ref=scope.research_unit_ref,
-        lock_sha256=scope.lock_sha256,
-        dataset_identity_fingerprint=scope.dataset_identity_fingerprint,
-        hypothesis_identity_fingerprint=scope.mapping_fingerprint,
-    )
-    authorization_record = {
-        "authorization_id": scope.authorization_id,
-        "research_unit_ref": scope.research_unit_ref,
-        "procedure_identity": scope.procedure_identity,
-        "maximum_notional": str(scope.maximum_notional),
-        "maximum_capital": str(scope.maximum_capital),
-        "window_start_utc": scope.window_start.isoformat(),
-        "window_end_utc": scope.window_end.isoformat(),
-        "symbol_allowlist": [scope.symbol],
-        "approved_by": "human-operator",
-        "approved_at_utc": scope.declaration_approved_at_utc or scope.window_start.isoformat(),
+    exit_payload = {
+        "symbol": exit_request.symbol,
+        "side": exit_request.side,
+        "position_side": exit_request.position_side,
+        "quantity": str(exit_request.quantity),
+        "client_order_id": f"HG1-X-{int(_time.time() * 1000)}",
     }
-    authorization_record["authorization_fingerprint"] = authorization_fingerprint(
-        authorization_record
-    )
-    lifecycle = futures_measurement_lifecycle(
-        runtime=runtime,
-        authorization=FuturesMeasurementAuthorization.from_approved_record(
-            authorization_record
-        ),
-        identity=identity,
-        canonical_scope=None,
-    )
-    outcome = lifecycle.evaluate(
-        entry=entry_bound,
-        exit=exit_bound,
-        funding=funding_outcome.provenance,
-        flat=flat_outcome.verification,
-        identity=identity,
-    )
-    if not getattr(outcome, "complete", False):
-        raise DeclarationMeasurementError(
-            f"SAMPLE_BLOCKED:{','.join(getattr(outcome, 'reasons', ()) or ())}"
+    exit_leg: dict[str, Any] | None = None
+    try:
+        exit_leg = await _submit_and_receive(exit_payload, side_tag="EXIT")
+        exit_fill = _project_and_reconcile(exit_leg)
+        exit_bound = bind_trade_fill_arrival(
+            exit_fill,
+            store=store,
+            leg_role="EXIT",
+            arrival_ts_utc=now(),
+            entry_notional=exit_fill.quantity * exit_fill.price,
+            venue=venue,
+            max_staleness_ms=staleness,
         )
-    run_id = compute_research_run_id(
-        run_kind="RESEARCH_DECLARATION",
-        research_unit_ref=scope.research_unit_ref,
-        lock_sha256=scope.lock_sha256,
-        dataset_identity_fingerprint=scope.dataset_identity_fingerprint,
-        hypothesis_identity_fingerprint=scope.mapping_fingerprint,
-        economic_unit_version="hg09-economic-unit-v1",
-    )
-    sequence = runtime.build_sequence(samples=[outcome.sample], research_run_id=run_id)
+        if not exit_bound.arrival_bbo_observation_id:
+            raise DeclarationMeasurementError("ARRIVAL_BBO_MISSING:EXIT")
+        funding_outcome = futures_funding_provenance(
+            symbol=scope.symbol,
+            entry_ts_utc=now(),
+            exit_ts_utc=now(),
+            account_scope=account_scope,
+            adapter=funding_adapter,
+        )
+        if getattr(funding_outcome, "provenance", None) is None:
+            raise DeclarationMeasurementError(
+                f"FUNDING_PROVENANCE_UNKNOWN:{','.join(getattr(funding_outcome, 'reasons', ()) or ())}"
+            )
+        if position_reader is None:
+            raise DeclarationMeasurementError("POSITION_READER_UNAVAILABLE")
+        flat_outcome = futures_hedge_flat_verification(
+            position_reader,
+            symbol=scope.symbol,
+            position_side=exit_request.position_side,
+            observed_at_utc=now(),
+        )
+        if getattr(flat_outcome, "flat", False) is not True:
+            raise DeclarationMeasurementError(
+                f"POSITION_NOT_FLAT:{','.join(getattr(flat_outcome, 'reasons', ()) or ())}"
+            )
+    except Exception as exc:
+        await _flatten_or_raise(exc, "EXIT_PHASE_FAILURE", entry_payload, entry_leg)
+
+    # Lifecycle/sequence construction happen only after the venue is flat, so the
+    # same post-entry handler applies: it re-reads venue truth and sends nothing
+    # when the position is already gone.
+    try:
+        identity = MeasurementIdentity(
+            research_unit_ref=scope.research_unit_ref,
+            lock_sha256=scope.lock_sha256,
+            dataset_identity_fingerprint=scope.dataset_identity_fingerprint,
+            hypothesis_identity_fingerprint=scope.mapping_fingerprint,
+        )
+        authorization_record = {
+            "authorization_id": scope.authorization_id,
+            "research_unit_ref": scope.research_unit_ref,
+            "procedure_identity": scope.procedure_identity,
+            "maximum_notional": str(scope.maximum_notional),
+            "maximum_capital": str(scope.maximum_capital),
+            "window_start_utc": scope.window_start.isoformat(),
+            "window_end_utc": scope.window_end.isoformat(),
+            "symbol_allowlist": [scope.symbol],
+            "approved_by": "human-operator",
+            "approved_at_utc": scope.declaration_approved_at_utc or scope.window_start.isoformat(),
+        }
+        authorization_record["authorization_fingerprint"] = authorization_fingerprint(
+            authorization_record
+        )
+        lifecycle = futures_measurement_lifecycle(
+            runtime=runtime,
+            authorization=FuturesMeasurementAuthorization.from_approved_record(
+                authorization_record
+            ),
+            identity=identity,
+            canonical_scope=None,
+        )
+        outcome = lifecycle.evaluate(
+            entry=entry_bound,
+            exit=exit_bound,
+            funding=funding_outcome.provenance,
+            flat=flat_outcome.verification,
+            identity=identity,
+        )
+        if not getattr(outcome, "complete", False):
+            raise DeclarationMeasurementError(
+                f"SAMPLE_BLOCKED:{','.join(getattr(outcome, 'reasons', ()) or ())}"
+            )
+        run_id = compute_research_run_id(
+            run_kind="RESEARCH_DECLARATION",
+            research_unit_ref=scope.research_unit_ref,
+            lock_sha256=scope.lock_sha256,
+            dataset_identity_fingerprint=scope.dataset_identity_fingerprint,
+            hypothesis_identity_fingerprint=scope.mapping_fingerprint,
+            economic_unit_version="hg09-economic-unit-v1",
+        )
+        sequence = runtime.build_sequence(samples=[outcome.sample], research_run_id=run_id)
+    except Exception as exc:
+        await _flatten_or_raise(exc, "POST_EXIT_FAILURE", entry_payload, entry_leg)
     return LiveMeasurementResult(
         research_run_id=run_id,
         sample=outcome.sample,
@@ -551,6 +719,7 @@ async def run_measurement(
         exit_fill=exit_bound,
         flat=flat_outcome,
         capture=capture_report,
+        projection_probe=projection_probe,
     )
 
 

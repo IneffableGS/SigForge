@@ -55,6 +55,20 @@ class FuturesMeasurementRuntimeError(RuntimeError):
     """Fail-closed measurement runtime error."""
 
 
+def hedge_close_side(position_side: str) -> str:
+    """The one close side for a HEDGE ``positionSide`` (single source of truth).
+
+    Shared by the normal exit and the post-entry protective flatten so both
+    close the same way; a position side outside LONG/SHORT has no close side.
+    """
+    side = str(position_side).strip().upper()
+    if side == "LONG":
+        return "SELL"
+    if side == "SHORT":
+        return "BUY"
+    raise FuturesMeasurementRuntimeError(f"HEDGE_POSITION_SIDE_INVALID:{side}")
+
+
 class FuturesMeasurementRuntime:
     """Pure validation/reconciliation facade for one bounded measurement."""
 
@@ -134,13 +148,9 @@ class FuturesMeasurementRuntime:
         )
 
     def build_normal_exit(self, entry: TradeFill) -> HedgeExitRequest:
-        if entry.position_side == "LONG":
-            side = "SELL"
-        else:
-            side = "BUY"
         return HedgeExitRequest(
             symbol=entry.symbol,
-            side=side,
+            side=hedge_close_side(entry.position_side),
             position_side=entry.position_side,
             quantity=entry.quantity,
             reduce_only_semantics=True,

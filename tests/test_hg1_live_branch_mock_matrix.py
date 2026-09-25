@@ -48,12 +48,52 @@ class _Venue:
     min_notional = "5"
 
 
+def _venue_row(
+    *,
+    trade_id: str,
+    order_id: int | str,
+    side: str = "BUY",
+    position_side: str = "LONG",
+    qty: str = "0.41",
+    price: str = "100",
+    time_ms: int = 1790349105890,
+) -> dict:
+    """One row in the REAL ``/fapi/v1/userTrades`` schema (incident-recorded fields).
+
+    The earlier fake used the internal execution-fills schema, which is exactly why
+    the live projection defect stayed invisible offline (Incident #1).
+    """
+    return {
+        "id": trade_id,
+        "orderId": order_id,
+        "symbol": "SOLUSDT",
+        "side": side,
+        "positionSide": position_side,
+        "qty": qty,
+        "price": price,
+        "time": time_ms,
+        "commission": "0.02",
+        "commissionAsset": "USDT",
+        "realizedPnl": "0",
+    }
+
+
 class _Client:
     """Fake order client: records payloads, never touches the network."""
 
-    def __init__(self, rows_per_order: tuple[int, ...] = (1, 1)) -> None:
+    def __init__(
+        self,
+        rows_per_order: tuple[int, ...] = (1, 1),
+        *,
+        history_rows: int = 1,
+        history_row: dict | None = None,
+        history_error: Exception | None = None,
+    ) -> None:
         self.payloads: list[dict] = []
         self.rows_per_order = rows_per_order
+        self.history_rows = history_rows
+        self.history_row = history_row
+        self.history_error = history_error
 
     def fetch_venue_filter(self, symbol: str) -> _Venue:
         assert symbol == "SOLUSDT"
@@ -66,24 +106,61 @@ class _Client:
         self.payloads.append(dict(payload))
         return {"orderId": len(self.payloads)}
 
-    def fetch_user_trades(self, *, symbol: str, order_id: int):
+    def fetch_recent_user_trades(self, symbol: str, *, order_id=None, limit: int = 1):
+        """``order_id=None`` = the pre-order projection probe (no order placed)."""
+        assert symbol == "SOLUSDT"
+        if order_id is None:
+            if self.history_error is not None:
+                raise self.history_error
+            if not self.history_rows:
+                return []
+            return [
+                dict(self.history_row or _venue_row(trade_id="hist-1", order_id="h1"))
+            ]
         payload = self.payloads[order_id - 1]
-        count = self.rows_per_order[order_id - 1] if order_id <= len(self.rows_per_order) else 1
+        count = (
+            self.rows_per_order[order_id - 1]
+            if order_id <= len(self.rows_per_order)
+            else 1
+        )
         return [
-            {
-                "venue_trade_id": f"v{order_id}-{i}",
-                "symbol": symbol,
-                "side": payload["side"],
-                "venue_filled_at": "2026-09-25T15:30:00Z",
-                "filled_at": "2026-09-25T15:30:01Z",
-                "amount": payload["quantity"],
-                "price": "100",
-                "fee_usdt": "0.02",
-                "fee_source": prov.FEE_SOURCE_EXECUTION_TRUTH,
-                "commissionAsset": "USDT",
-            }
+            _venue_row(
+                trade_id=f"v{order_id}-{i}",
+                order_id=order_id,
+                side=payload["side"],
+                position_side=payload["position_side"],
+                qty=payload["quantity"],
+            )
             for i in range(count)
         ]
+
+    def fetch_user_trades(self, *, symbol: str, order_id: int):
+        return self.fetch_recent_user_trades(symbol, order_id=order_id)
+
+
+class _PositionReader:
+    """Scripted venue position reader: one amount per read, last one sticks."""
+
+    def __init__(self, *amounts: str) -> None:
+        self._amounts = list(amounts) or ["0"]
+        self.reads: list[tuple[str, str]] = []
+
+    def fetch_position(self, symbol: str, position_side: str) -> dict:
+        self.reads.append((symbol, position_side))
+        if len(self._amounts) > 1:
+            amount = self._amounts.pop(0)
+        else:
+            amount = self._amounts[0]
+        return {
+            "symbol": symbol,
+            "positionSide": position_side,
+            "positionAmt": amount,
+        }
+
+
+class _UnreadablePosition:
+    def fetch_position(self, symbol: str, position_side: str) -> dict:
+        raise TimeoutError("venue timeout")
 
 
 class _FakeRuntime:
@@ -122,6 +199,8 @@ class _FakeRuntime:
 
     def build_sequence(self, *, samples, research_run_id):
         _ORDER.append("sequence")
+        if _SEQUENCE_FAILS["fail"]:
+            raise RuntimeError("canonical sequence blocked")
         return {"samples": tuple(samples), "research_run_id": research_run_id}
 
 
@@ -129,6 +208,7 @@ _ORDER: list[str] = []
 _MISSING_BBO_LEG = {"ENTRY": False, "EXIT": False}
 _FLAT = {"flat": True}
 _FUNDING = {"provenance": object()}
+_SEQUENCE_FAILS = {"fail": False}
 
 
 async def _fake_capture(*, symbols, store_path, max_seconds):
@@ -191,6 +271,7 @@ def _patch(monkeypatch):
     _MISSING_BBO_LEG.update({"ENTRY": False, "EXIT": False})
     _FLAT.update({"flat": True})
     _FUNDING.update({"provenance": object()})
+    _SEQUENCE_FAILS.update({"fail": False})
     monkeypatch.setattr(bbo_deploy, "run_bounded_capture", _fake_capture)
     monkeypatch.setattr(prov, "bind_trade_fill_arrival", _fake_bind)
     monkeypatch.setattr(prov, "futures_hedge_flat_verification", _fake_flat)
@@ -249,7 +330,7 @@ def _run(scope, client=None, *, direction_ok=True, **overrides):
         "capture_runner": _fake_capture,
         "capture_seconds": 1.0,
         "bbo_store": object(),
-        "position_reader": object(),
+        "position_reader": _PositionReader(),
         "funding_adapter": object(),
         "now_fn": lambda: "2026-09-25T15:30:00Z",
         "poll_deadline_s": 0.2,
@@ -284,6 +365,7 @@ def test_happy_path_live_sequence_and_identity_binding(tmp_path):
     assert order.index("funding") < order.index("flat")
     assert order.index("flat") < order.index("lifecycle")
     assert order.index("lifecycle") < order.index("sequence")
+    assert result.projection_probe == {"rows_checked": 1, "projection": "VERIFIED"}
 
 
 def test_short_direction_would_bind_opposite_sides(monkeypatch):
@@ -297,34 +379,122 @@ def test_short_direction_would_bind_opposite_sides(monkeypatch):
 
 
 @pytest.mark.parametrize(
-    "mutate,code",
+    "mutate,code,amounts,close_sent",
     [
-        (lambda: _MISSING_BBO_LEG.update({"ENTRY": True}), "ARRIVAL_BBO_MISSING:ENTRY"),
-        (lambda: _MISSING_BBO_LEG.update({"EXIT": True}), "ARRIVAL_BBO_MISSING:EXIT"),
-        (lambda: _FLAT.update({"flat": False}), "POSITION_NOT_FLAT"),
-        (lambda: _FUNDING.update({"provenance": None}), "FUNDING_PROVENANCE_UNKNOWN"),
+        # entry leg live at failure time -> a protective close MUST be sent
+        (lambda: _MISSING_BBO_LEG.update({"ENTRY": True}), "ARRIVAL_BBO_MISSING:ENTRY", ("0.41", "0"), True),
+        (lambda: _FLAT.update({"flat": False}), "POSITION_NOT_FLAT", ("0.41", "0"), True),
+        # exit leg already filled (venue flat) -> re-read proves flat, no close order
+        (lambda: _MISSING_BBO_LEG.update({"EXIT": True}), "ARRIVAL_BBO_MISSING:EXIT", ("0",), False),
+        (lambda: _FUNDING.update({"provenance": None}), "FUNDING_PROVENANCE_UNKNOWN", ("0",), False),
     ],
 )
-def test_dependency_failures_fail_closed(tmp_path, mutate, code):
+def test_post_entry_failure_flattens_and_blocks_the_sample(mutate, code, amounts, close_sent):
+    """F3: any post-entry failure flattens, and never yields an EconomicSample."""
     mutate()
-    with pytest.raises(fd.DeclarationMeasurementError, match=code):
-        _run(_scope())
+    client = _Client()
+    reader = _PositionReader(*amounts)
+    with pytest.raises(fd.DeclarationMeasurementError) as exc:
+        _run(_scope(), client, position_reader=reader)
+    text = str(exc.value)
+    assert "POST_ENTRY_FAILURE_FLATTENED" in text and code in text
+    sent_close = [p for p in client.payloads if p["client_order_id"].startswith("HG1-PF-")]
+    assert bool(sent_close) is close_sent
+    if close_sent:
+        close = sent_close[0]
+        assert (close["side"], close["position_side"]) == ("SELL", "LONG")
+        assert close["quantity"] == "0.41"
+    assert reader.reads[0] == ("SOLUSDT", "LONG")
 
 
-def test_missing_confirmation_and_position_reader_fail_closed(tmp_path):
+def test_protective_flatten_failure_is_unresolved_and_sent_once():
+    """The close re-reads venue truth: a never-flat venue is UNRESOLVED, not 'flat'."""
+    client = _Client()
+    reader = _PositionReader("0.41")  # never returns to zero
+    _MISSING_BBO_LEG.update({"ENTRY": True})
+    with pytest.raises(fd.DeclarationMeasurementError) as exc:
+        _run(_scope(), client, position_reader=reader)
+    text = str(exc.value)
+    assert "UNRESOLVED_EXPOSURE" in text
+    assert "FLATTEN_NOT_CONFIRMED" in text
+    assert "'close_order_id': '2'" in text  # the single close attempt is recorded
+    assert len([p for p in client.payloads if p["client_order_id"].startswith("HG1-PF-")]) == 1
+
+
+def test_unreadable_position_is_unresolved_exposure_never_a_close_guess():
+    client = _Client()
+    _MISSING_BBO_LEG.update({"ENTRY": True})
+    with pytest.raises(fd.DeclarationMeasurementError, match="UNRESOLVED_EXPOSURE") as exc:
+        _run(_scope(), client, position_reader=_UnreadablePosition())
+    assert "'flatten_failure': 'TimeoutError:venue timeout'" in str(exc.value)
+    assert len(client.payloads) == 1  # entry only: no close order was guessed
+
+
+def test_missing_position_reader_after_entry_fill_is_unresolved_exposure():
+    with pytest.raises(fd.DeclarationMeasurementError, match="UNRESOLVED_EXPOSURE") as exc:
+        _run(_scope(), position_reader=None)
+    assert "POSITION_READER_UNAVAILABLE" in str(exc.value)
+
+
+def test_entry_leg_failure_still_flattens_a_possibly_live_order():
+    """No venue row observed is not 'no exposure': venue truth decides."""
+    client = _Client(rows_per_order=(0, 1))
+    reader = _PositionReader("0.41", "0")
+    with pytest.raises(fd.DeclarationMeasurementError) as exc:
+        _run(_scope(), client, position_reader=reader)
+    text = str(exc.value)
+    assert "POST_ENTRY_FAILURE_FLATTENED" in text and "ENTRY_FILL_AMBIGUOUS" in text
+    assert client.payloads[1]["client_order_id"].startswith("HG1-PF-")
+
+
+def test_exit_leg_ambiguous_fill_still_reconciles_against_venue_truth():
+    client = _Client(rows_per_order=(1, 2))
+    reader = _PositionReader("0")  # the exit already filled
+    with pytest.raises(fd.DeclarationMeasurementError) as exc:
+        _run(_scope(), client, position_reader=reader)
+    text = str(exc.value)
+    assert "POST_ENTRY_FAILURE_FLATTENED" in text and "EXIT_FILL_AMBIGUOUS" in text
+    assert not [p for p in client.payloads if p["client_order_id"].startswith("HG1-PF-")]
+
+
+def test_sequence_construction_failure_still_runs_the_post_entry_handler():
+    _SEQUENCE_FAILS["fail"] = True
+    client = _Client()
+    with pytest.raises(fd.DeclarationMeasurementError) as exc:
+        _run(_scope(), client, position_reader=_PositionReader("0"))
+    text = str(exc.value)
+    assert "POST_ENTRY_FAILURE_FLATTENED" in text and "POST_EXIT_FAILURE" in text
+    assert "canonical sequence blocked" in text
+    # venue was already flat: the handler re-read truth instead of sending a close
+    assert "position already flat; no close order sent" in text
+    assert len(client.payloads) == 2  # entry + exit, no protective close
+
+
+def test_missing_confirmation_fails_closed(tmp_path):
     scope = _scope()
     with pytest.raises(fd.DeclarationMeasurementError, match="ORDER_CONFIRMATION_MISSING"):
         _run(scope, confirmation="")
-    with pytest.raises(fd.DeclarationMeasurementError, match="POSITION_READER_UNAVAILABLE"):
-        _run(scope, position_reader=None)
 
 
-def test_ambiguous_fills_fail_closed(tmp_path):
-    scope = _scope()
-    with pytest.raises(fd.DeclarationMeasurementError, match="ENTRY_FILL_AMBIGUOUS"):
-        _run(scope, client=_Client(rows_per_order=(0, 1)))
-    with pytest.raises(fd.DeclarationMeasurementError, match="EXIT_FILL_AMBIGUOUS"):
-        _run(scope, client=_Client(rows_per_order=(1, 2)))
+def test_pre_order_probe_stops_a_venue_schema_mismatch_before_any_order():
+    """F2: a projection mismatch surfaces BEFORE an order exists (Incident #1 lesson)."""
+    bad = {k: v for k, v in _venue_row(trade_id="1", order_id="1").items() if k != "time"}
+    client = _Client(history_row=bad)
+    with pytest.raises(fd.DeclarationMeasurementError, match="VENUE_ROW_SCHEMA_MISMATCH") as exc:
+        _run(_scope(), client)
+    assert "EXECUTION_FILL_VENUE_TIMESTAMP_MISSING" in str(exc.value)
+    assert client.payloads == []  # no order was ever submitted
+
+
+def test_pre_order_probe_without_history_or_venue_read_stays_advisory():
+    assert _run(_scope(), _Client(history_rows=0)).projection_probe == {
+        "rows_checked": 0,
+        "projection": "SCHEMA_UNVERIFIED_NO_HISTORY",
+    }
+    probe = _run(
+        _scope(), _Client(history_error=RuntimeError("venue read failed"))
+    ).projection_probe
+    assert probe["projection"] == "PROBE_UNAVAILABLE" and probe["reason"] == "RuntimeError"
 
 
 def test_direction_missing_fails_closed_at_entry_plan(tmp_path):
