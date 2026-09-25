@@ -51,6 +51,10 @@ from sigforge.application.futures_provenance import (
     provenance_bundle,
 )
 from sigforge.contracts.canonical_serialization import fingerprint, is_hex64
+from sigforge.contracts.futures_measurement import (
+    DEFAULT_RESEARCH_UNIVERSE,
+    SUPPORTED_FUTURES_SYMBOLS,
+)
 
 PREFLIGHT_VERSION = "futures-preflight-v1"
 
@@ -233,10 +237,12 @@ def collect_account_facts(
         _row("margin_mode", STATUS_UNKNOWN, None, f"POSITION_RISK_QUERY_FAILED:{type(exc).__name__}")
         _row("leverage", STATUS_UNKNOWN, None, f"POSITION_RISK_QUERY_FAILED:{type(exc).__name__}")
     else:
+        # Protocol facts (margin / leverage) come from any GOVERNED symbol's row;
+        # the report scope default stays the default research universe.
         governed = [
             row
             for row in risk_rows
-            if str(row.get("symbol", "")).upper() in {"BTCUSDT", "ETHUSDT"}
+            if str(row.get("symbol", "")).upper() in SUPPORTED_FUTURES_SYMBOLS
         ]
         margin_types = {str(row.get("marginType", "")).upper() for row in governed if row.get("marginType")}
         leverages = {row.get("leverage") for row in governed if row.get("leverage") is not None}
@@ -378,7 +384,7 @@ def run_preflight(
     canonical: CanonicalAccountScopeBinding | None = None,
     unit_dir: str | Path = UNIT_DIR,
     store_path: str | Path = DEFAULT_BBO_DB,
-    symbols: Sequence[str] = ("BTCUSDT", "ETHUSDT"),
+    symbols: Sequence[str] = DEFAULT_RESEARCH_UNIVERSE,
     entry_fill: Any | None = None,
     exit_fill: Any | None = None,
     funding_adapter: Any | None = None,

@@ -39,6 +39,7 @@ from sigforge.application.bbo_live_collector import (
     stream_url,
 )
 from sigforge.application.bbo_truth import ArrivalBboStore, DEFAULT_BBO_DB
+from sigforge.contracts.futures_measurement import DEFAULT_RESEARCH_UNIVERSE
 
 BBO_DEPLOYMENT_VERSION = "futures-bbo-deployment-v1"
 
@@ -49,7 +50,8 @@ BBO_CAPTURE_AUTHORIZED = True
 
 REASON_CAPTURE_NOT_AUTHORIZED = "BBO_CAPTURE_NOT_AUTHORIZED"
 
-DEFAULT_SYMBOLS: tuple[str, ...] = ("BTCUSDT", "ETHUSDT")
+#: Default capture universe = the default research universe (one source, no drift).
+DEFAULT_SYMBOLS: tuple[str, ...] = DEFAULT_RESEARCH_UNIVERSE
 
 #: Gate 1 arrival-BBO policy (approved 2026-09-23). Attribution reuses the
 #: existing B3 semantics unchanged; capture stays closed until its own gate.

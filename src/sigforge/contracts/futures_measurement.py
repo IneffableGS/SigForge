@@ -29,7 +29,22 @@ class ProvenanceClass(str, Enum):
 GOVERNED_MIN_NOTIONAL: dict[str, Decimal] = {
     "BTCUSDT": Decimal("50"),
     "ETHUSDT": Decimal("20"),
+    # HG-1 Human Decision 2026-09-25: SOLUSDT floor = fresh Binance mainnet
+    # exchangeInfo MIN_NOTIONAL observation (5 USDT), approved for inclusion
+    # under the same Gate-1 governed-venue-floor semantics as BTC/ETH.
+    "SOLUSDT": Decimal("5"),
 }
+
+#: Single source of truth for the supported USDⓈ-M measurement symbols: a symbol
+#: is supported exactly when it carries a governed venue floor.
+SUPPORTED_FUTURES_SYMBOLS: frozenset[str] = frozenset(GOVERNED_MIN_NOTIONAL)
+
+#: The default research universe of a measurement identity (Gate 1: BTC/ETH).
+#: Deliberately NOT the same thing as :data:`SUPPORTED_FUTURES_SYMBOLS`: a symbol
+#: may be *governed/supportable* (it has a venue floor and may be authorized by a
+#: declaration) without joining every unit's default universe.  The historical
+#: Gate-1 universe is never widened by adding a governed floor.
+DEFAULT_RESEARCH_UNIVERSE: tuple[str, ...] = ("BTCUSDT", "ETHUSDT")
 
 
 class ProvenanceFact(BaseModel):
@@ -79,7 +94,7 @@ class VenueFilter(BaseModel):
     @classmethod
     def _symbol(cls, value: Any) -> str:
         symbol = str(value).upper().replace("/", "")
-        if symbol not in {"BTCUSDT", "ETHUSDT"}:
+        if symbol not in SUPPORTED_FUTURES_SYMBOLS:
             raise ValueError("UNSUPPORTED_FUTURES_SYMBOL")
         return symbol
 
@@ -105,7 +120,7 @@ class FuturesScope(BaseModel):
     venue: str = "binance"
     market_type: str = "USDT-M_FUTURES"
     settlement_asset: str = "USDT"
-    symbols: tuple[str, ...] = ("BTCUSDT", "ETHUSDT")
+    symbols: tuple[str, ...] = DEFAULT_RESEARCH_UNIVERSE
     leverage: int = 20
     margin_mode: Literal["CROSS", "ISOLATED"] = "CROSS"
     position_mode: Literal["HEDGE", "ONE_WAY"] = "HEDGE"
@@ -114,7 +129,7 @@ class FuturesScope(BaseModel):
     @classmethod
     def _symbols(cls, value: Any) -> tuple[str, ...]:
         symbols = tuple(sorted({str(item).upper().replace("/", "") for item in value}))
-        if not symbols or not set(symbols) <= {"BTCUSDT", "ETHUSDT"}:
+        if not symbols or not set(symbols) <= SUPPORTED_FUTURES_SYMBOLS:
             raise ValueError("UNSUPPORTED_FUTURES_SYMBOL")
         return symbols
 

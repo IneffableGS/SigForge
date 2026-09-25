@@ -27,6 +27,7 @@ from sigforge.contracts.bootstrap_measurement_dataset import (
 )
 from sigforge.contracts.canonical_serialization import fingerprint
 from sigforge.contracts.futures_measurement import (
+    DEFAULT_RESEARCH_UNIVERSE,
     GOVERNED_MIN_NOTIONAL,
     FuturesScope,
 )
@@ -160,7 +161,7 @@ def draft_futures_identity(
     strategy_timeframe: str,
     measurement_procedure_identity: str,
     notional_policy: Mapping[str, Any],
-    symbols: Sequence[str] = ("BTCUSDT", "ETHUSDT"),
+    symbols: Sequence[str] = DEFAULT_RESEARCH_UNIVERSE,
     leverage: int = 20,
     margin_mode: str = "CROSS",
     position_mode: str = "HEDGE",
