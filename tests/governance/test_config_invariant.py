@@ -19,6 +19,7 @@ live_profiles: ["small_live"]
 thresholds:
   production_min_edge_bps: 22.0
   certification_min_samples: 50
+  utc_drift_threshold_s: 1.0
 coverage:
   fail_under: 75
 inputs:
@@ -45,6 +46,11 @@ def _seed(git_repo: Path) -> None:
         git_repo,
         "src/sigforge/layer7_evolution/alpha/research_evaluation.py",
         "def has_sufficient_evidence(self, min_samples: int = 50) -> bool:\n    return True\n",
+    )
+    write_file(
+        git_repo,
+        "src/sigforge/layer1_data/sources/bookticker/utc_drift.py",
+        "DRIFT_THRESHOLD_S = 1.0\n",
     )
 
 
@@ -81,3 +87,41 @@ def test_min_samples_change_fails(git_repo: Path, tmp_path: Path) -> None:
     )
     res = ConfigInvariantCheck().run(RepoContext.create(git_repo), _cfg(tmp_path))
     assert res.verdict is Verdict.FAIL, [f.message for f in res.findings]
+
+
+def test_clock_threshold_change_fails(git_repo: Path, tmp_path: Path) -> None:
+    _seed(git_repo)
+    write_file(
+        git_repo,
+        "src/sigforge/layer1_data/sources/bookticker/utc_drift.py",
+        "DRIFT_THRESHOLD_S = 5.0\n",
+    )
+    res = ConfigInvariantCheck().run(RepoContext.create(git_repo), _cfg(tmp_path))
+    assert res.verdict is Verdict.FAIL, [f.message for f in res.findings]
+    assert any("DRIFT_THRESHOLD_S" in f.message for f in res.findings)
+
+
+def test_clock_threshold_missing_from_governance_fails(
+    git_repo: Path, tmp_path: Path
+) -> None:
+    _seed(git_repo)
+    cfg_text = CFG.replace("  utc_drift_threshold_s: 1.0\n", "")
+    p = tmp_path / "cfg_no_clock.yaml"
+    p.write_text(cfg_text, encoding="utf-8")
+    res = ConfigInvariantCheck().run(
+        RepoContext.create(git_repo), GovernanceConfig.load(p)
+    )
+    assert res.verdict is Verdict.FAIL, [f.message for f in res.findings]
+    assert any("utc_drift_threshold_s missing" in f.message for f in res.findings)
+
+
+def test_unit_clock_threshold_mismatch_fails(git_repo: Path, tmp_path: Path) -> None:
+    _seed(git_repo)
+    write_file(
+        git_repo,
+        "config/research/bbo_cd_collector.json",
+        '{"utc_drift_threshold_s": 3.0}\n',
+    )
+    res = ConfigInvariantCheck().run(RepoContext.create(git_repo), _cfg(tmp_path))
+    assert res.verdict is Verdict.FAIL, [f.message for f in res.findings]
+    assert any("research config" in f.message for f in res.findings)

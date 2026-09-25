@@ -1,0 +1,32 @@
+{
+ "multivariate": {
+  "status": "EXECUTED_BUT_SEMANTICS_UNCERTAIN",
+  "input_shape": [
+   1024,
+   5
+  ],
+  "output_shape": [
+   1024,
+   24
+  ],
+  "finding": "(time x variates) input was interpreted as batch-of-1024 univariate series (each forecast 24 steps), NOT as 5 variate channels; true variate-channel API semantics = UNKNOWN (official demo uses univariate + covariates arrays)",
+  "next": "official multivariate semantics doc/code required"
+ },
+ "covariate_past_only": {
+  "status": "PASS",
+  "input": "funding magnitude mapped to window rows",
+  "output_shape": [
+   24
+  ],
+  "note": "deterministic run completed; availability: funding rows <= as_of"
+ },
+ "quantiles": {
+  "shape": [
+   24,
+   9
+  ],
+  "grid": "q10..q90",
+  "ordered_row_sample ascending": true,
+  "semantics": "forecast quantiles per step; NOT probability of profit/direction/VaR"
+ }
+}

@@ -1,0 +1,88 @@
+{
+  "spike": "HISTORICAL_EVIDENCE_SUFFICIENCY_SIZING_PROBE",
+  "date_utc": "2026-09-05",
+  "mode": "read-only spike evidence; not binding; no download of full archive",
+  "scope": {
+    "symbols": [
+      "ADAUSDT", "ATOMUSDT", "AVAXUSDT", "BTCUSDT", "ETHUSDT",
+      "LINKUSDT", "NEARUSDT", "SOLUSDT", "UNIUSDT", "XRPUSDT"
+    ],
+    "windows_days": { "30d": 30, "60d": 60, "90d": 90, "303d": 303 },
+    "source": "Binance Official data.binance.vision USD-M Futures bookTicker daily archive",
+    "note": "10-symbol probe is NOT a new universe; M2-prime 19-symbol frozen universe unchanged"
+  },
+  "measured": {
+    "rows_source": "docs/audits/2026-08-22-r2-official-evidence/acquisition_manifest.json (30 files = 10 symbols x 3 dates spread 2023-06..2024-03)",
+    "zip_bytes_source": "HTTP HEAD Content-Length on same 30 official files, 2026-09-05, 30/30 OK",
+    "samples": [
+      { "symbol": "ADAUSDT", "date": "2023-06-27", "rows": 1785610, "zip_bytes": 25104000 },
+      { "symbol": "ADAUSDT", "date": "2023-09-16", "rows": 1407932, "zip_bytes": 19800000 },
+      { "symbol": "ADAUSDT", "date": "2024-03-04", "rows": 6041909, "zip_bytes": 74810000 },
+      { "symbol": "ATOMUSDT", "date": "2023-08-21", "rows": 883122, "zip_bytes": 12510000 },
+      { "symbol": "ATOMUSDT", "date": "2023-10-08", "rows": 656161, "zip_bytes": 9310000 },
+      { "symbol": "ATOMUSDT", "date": "2024-02-14", "rows": 1408260, "zip_bytes": 19870000 },
+      { "symbol": "AVAXUSDT", "date": "2023-08-04", "rows": 828291, "zip_bytes": 10750000 },
+      { "symbol": "AVAXUSDT", "date": "2023-10-11", "rows": 1395164, "zip_bytes": 17460000 },
+      { "symbol": "AVAXUSDT", "date": "2024-02-24", "rows": 1571369, "zip_bytes": 20060000 },
+      { "symbol": "BTCUSDT", "date": "2023-06-27", "rows": 12962625, "zip_bytes": 153490000 },
+      { "symbol": "BTCUSDT", "date": "2023-11-02", "rows": 12248266, "zip_bytes": 144820000 },
+      { "symbol": "BTCUSDT", "date": "2024-02-20", "rows": 35229445, "zip_bytes": 327870000 },
+      { "symbol": "ETHUSDT", "date": "2023-07-29", "rows": 5424138, "zip_bytes": 70150000 },
+      { "symbol": "ETHUSDT", "date": "2023-11-20", "rows": 10376945, "zip_bytes": 125600000 },
+      { "symbol": "ETHUSDT", "date": "2024-03-24", "rows": 9378020, "zip_bytes": 115800000 },
+      { "symbol": "LINKUSDT", "date": "2023-06-08", "rows": 1048433, "zip_bytes": 15200000 },
+      { "symbol": "LINKUSDT", "date": "2023-12-02", "rows": 2521919, "zip_bytes": 34270000 },
+      { "symbol": "LINKUSDT", "date": "2024-01-13", "rows": 1887896, "zip_bytes": 25910000 },
+      { "symbol": "NEARUSDT", "date": "2023-07-01", "rows": 1518130, "zip_bytes": 20900000 },
+      { "symbol": "NEARUSDT", "date": "2023-12-09", "rows": 1854695, "zip_bytes": 23370000 },
+      { "symbol": "NEARUSDT", "date": "2024-03-19", "rows": 8166554, "zip_bytes": 98310000 },
+      { "symbol": "SOLUSDT", "date": "2023-06-21", "rows": 3227436, "zip_bytes": 41560000 },
+      { "symbol": "SOLUSDT", "date": "2023-11-03", "rows": 6246845, "zip_bytes": 75090000 },
+      { "symbol": "SOLUSDT", "date": "2024-03-06", "rows": 13139012, "zip_bytes": 149890000 },
+      { "symbol": "UNIUSDT", "date": "2023-08-21", "rows": 700823, "zip_bytes": 9360000 },
+      { "symbol": "UNIUSDT", "date": "2023-12-16", "rows": 836340, "zip_bytes": 10810000 },
+      { "symbol": "UNIUSDT", "date": "2024-03-21", "rows": 1807414, "zip_bytes": 24350000 },
+      { "symbol": "XRPUSDT", "date": "2023-06-23", "rows": 3341269, "zip_bytes": 47570000 },
+      { "symbol": "XRPUSDT", "date": "2023-11-07", "rows": 4639897, "zip_bytes": 62910000 },
+      { "symbol": "XRPUSDT", "date": "2024-03-16", "rows": 6711111, "zip_bytes": 90160000 }
+    ]
+  },
+  "per_symbol_daily_model_estimated": {
+    "ADAUSDT": { "rows_day_mean": 3078484, "rows_day_min": 1407932, "rows_day_max": 6041909, "zip_bytes_day_mean": 39923333 },
+    "ATOMUSDT": { "rows_day_mean": 982514, "rows_day_min": 656161, "rows_day_max": 1408260, "zip_bytes_day_mean": 13896667 },
+    "AVAXUSDT": { "rows_day_mean": 1264941, "rows_day_min": 828291, "rows_day_max": 1571369, "zip_bytes_day_mean": 16070000 },
+    "BTCUSDT": { "rows_day_mean": 20146779, "rows_day_min": 12248266, "rows_day_max": 35229445, "zip_bytes_day_mean": 208726667 },
+    "ETHUSDT": { "rows_day_mean": 8393034, "rows_day_min": 5424138, "rows_day_max": 10376945, "zip_bytes_day_mean": 103850000 },
+    "LINKUSDT": { "rows_day_mean": 1819416, "rows_day_min": 1048433, "rows_day_max": 2521919, "zip_bytes_day_mean": 25126667 },
+    "NEARUSDT": { "rows_day_mean": 3846460, "rows_day_min": 1518130, "rows_day_max": 8166554, "zip_bytes_day_mean": 47526667 },
+    "SOLUSDT": { "rows_day_mean": 7537764, "rows_day_min": 3227436, "rows_day_max": 13139012, "zip_bytes_day_mean": 88846667 },
+    "UNIUSDT": { "rows_day_mean": 1114859, "rows_day_min": 700823, "rows_day_max": 1807414, "zip_bytes_day_mean": 14840000 },
+    "XRPUSDT": { "rows_day_mean": 4897426, "rows_day_min": 3341269, "rows_day_max": 6711111, "zip_bytes_day_mean": 66880000 }
+  },
+  "window_totals_extrapolated": {
+    "30d": { "days": 30, "rows_total": 1592450310, "zip_bytes": 18800000000, "zip_bytes_min": 11700000000, "zip_bytes_max": 29000000000 },
+    "60d": { "days": 60, "rows_total": 3184900620, "zip_bytes": 37500000000, "zip_bytes_min": 23400000000, "zip_bytes_max": 57900000000 },
+    "90d": { "days": 90, "rows_total": 4777350930, "zip_bytes": 56300000000, "zip_bytes_min": 35000000000, "zip_bytes_max": 86900000000 },
+    "303d": { "days": 303, "rows_total": 16083748131, "zip_bytes": 189600000000, "zip_bytes_min": 118000000000, "zip_bytes_max": 292500000000 }
+  },
+  "oos_legs_theoretical_mapping": {
+    "method": "wave2a._window_bounds (60/40 IS/OOS + purge + embargo), 4h bars, h12 horizon, top-1/bottom-1 -> 2 legs/event; anchor: M2-D table (3M=30 legs, 6M=68 legs)",
+    "30d": { "bars": 180, "oos_legs_est": "10-12", "n50": false },
+    "60d": { "bars": 360, "oos_legs_est": "22-24", "n50": false },
+    "90d": { "bars": 540, "oos_legs_est": "34-36", "n50": false },
+    "303d": { "bars": 1818, "oos_legs_est": "114-120", "n50": true }
+  },
+  "verdict": {
+    "recommendation": "303d primary (only candidate satisfying frozen OOS n>=50 with margin); 90d conditional alternative only if Gate/universe revised by Human Gate",
+    "governance_unchanged": {
+      "M2": "CLOSED/BLOCKED/FAIL-CLOSED unchanged",
+      "M2_prime": "NEW BBO Historical Contract unchanged",
+      "frozen_19_symbols": "unchanged",
+      "track_F": "not started",
+      "discovery": "not started",
+      "candidate": "NONE",
+      "certification": "NOT REACHED",
+      "real_trading": false
+    }
+  }
+}

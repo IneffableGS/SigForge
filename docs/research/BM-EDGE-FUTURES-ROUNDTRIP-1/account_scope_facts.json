@@ -1,0 +1,67 @@
+{
+  "version": "futures-account-scope-facts-v1",
+  "kind": "futures_account_scope_observed_facts",
+  "observed_at_utc": "2026-09-23T08:06:16.105874+00:00",
+  "facts_fingerprint": "abae3fa4111021871c2bb2e0accec85c57e4c4d6a3e174977a9567c2aa516a91",
+  "facts": {
+    "environment": "MAINNET",
+    "credential_fingerprint": "feb7613d",
+    "futures_permission": true,
+    "can_trade": true,
+    "wallet_usdt": "120.04482161",
+    "available_margin_usdt": "120.04482161",
+    "position_mode": "HEDGE",
+    "margin_mode": "CROSS",
+    "leverage": 20
+  },
+  "requirement_rows": [
+    {
+      "requirement": "environment",
+      "status": "OBSERVED",
+      "value": "MAINNET",
+      "source": "preflight_environment_argument"
+    },
+    {
+      "requirement": "credential_fingerprint",
+      "status": "OBSERVED",
+      "value": "feb7613d",
+      "source": "binance_credentials_fingerprint"
+    },
+    {
+      "requirement": "futures_permission",
+      "status": "OBSERVED",
+      "value": true,
+      "source": "/fapi/v2/account:canTrade"
+    },
+    {
+      "requirement": "wallet_scope",
+      "status": "OBSERVED",
+      "value": "120.04482161",
+      "source": "/fapi/v2/account:assets[USDT]"
+    },
+    {
+      "requirement": "position_mode",
+      "status": "OBSERVED",
+      "value": "HEDGE",
+      "source": "/fapi/v1/positionSide/dual:dualSidePosition"
+    },
+    {
+      "requirement": "margin_mode",
+      "status": "OBSERVED",
+      "value": "CROSS",
+      "source": "/fapi/v2/positionRisk:marginType"
+    },
+    {
+      "requirement": "leverage",
+      "status": "OBSERVED",
+      "value": 20,
+      "source": "/fapi/v2/positionRisk:leverage"
+    },
+    {
+      "requirement": "canonical_binding",
+      "status": "UNKNOWN",
+      "value": null,
+      "source": "HUMAN_GATE_ARTIFACT_REQUIRED"
+    }
+  ]
+}

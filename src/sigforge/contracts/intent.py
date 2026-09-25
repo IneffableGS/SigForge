@@ -7,6 +7,11 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
+from sigforge.contracts.canonical_serialization import (
+    canonical_decimal,
+    canonical_timestamp,
+    fingerprint,
+)
 from sigforge.contracts.intent_source import IntentSource
 from sigforge.contracts.provenance import DecisionProvenance
 
@@ -66,3 +71,53 @@ class TradeIntent(BaseModel):
     margin_mode: Literal["isolated", "cross"] = "isolated"
     strategy_source: dict | None = None
     decision_provenance: DecisionProvenance | None = None
+
+    def canonical_payload(self) -> dict:
+        """Return the replay-stable C06 TradeIntent identity payload.
+
+        ``intent_id`` and correlation are derived/runtime metadata.  The
+        validity timestamp is likewise excluded so re-recording the same
+        canonical intent does not manufacture a new identity.  The legacy
+        ``strategy_source`` dict is deliberately excluded; C06 uses the typed
+        ``decision_provenance`` carrier instead.
+        """
+
+        payload = self.model_dump(mode="json")
+        for field_name in ("intent_id", "correlation_id", "strategy_source"):
+            payload.pop(field_name, None)
+        payload["confidence"] = canonical_decimal(
+            Decimal(str(self.confidence)), field="trade_intent.confidence"
+        )
+        if payload.get("valid_until") is not None:
+            payload["valid_until"] = canonical_timestamp(
+                payload["valid_until"], field="trade_intent.valid_until"
+            )
+        if isinstance(payload.get("entry"), dict):
+            for field_name in (
+                "price",
+                "size_pct_equity",
+                "notional_usdt",
+                "risk_budget_pct",
+            ):
+                value = payload["entry"].get(field_name)
+                if value is not None:
+                    payload["entry"][field_name] = canonical_decimal(
+                        value, field=f"trade_intent.entry.{field_name}"
+                    )
+        if isinstance(payload.get("exit"), dict):
+            for field_name in (
+                "stop_loss_pct",
+                "take_profit_pct",
+                "trailing_pct",
+            ):
+                value = payload["exit"].get(field_name)
+                if value is not None:
+                    payload["exit"][field_name] = canonical_decimal(
+                        value, field=f"trade_intent.exit.{field_name}"
+                    )
+        payload["fingerprint_target"] = "trade_intent_v1"
+        return payload
+
+    @property
+    def computed_intent_id(self) -> str:
+        return fingerprint(self.canonical_payload())

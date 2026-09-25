@@ -24,6 +24,148 @@
 
 
 
+
+
+
+
+
+
+
+
+
+
+### INC-20260904-01
+
+- **Time:** 2026-09-04T09:30:27
+- **Severity:** Critical
+- **Symptom:** Recovery ERROR: futures position fetch failed for BTC/USDT: binance GET https://demo-fapi.binance.com/fapi/v1/exchangeInfo 451  {
+  "code": 0,
+  "msg": "Service unavailable from a restricted location according to 'b. Eligibility' in https://www.binance.com/en/terms. Please contact customer service if you believe you received this message in error."
+}
+- **Impact:** Recovery / Runtime
+- **Evidence:** D:\SigForge\data\soak_demo\ops\recovery-report-20260904T013027Z.json
+- **Root cause:** recovery CLI error
+- **Action:** Keep opens_blocked; fix network/API; re-run recovery
+- **Resolution:** OPEN
+- **Follow-up:** ops only; no architecture change
+
+### INC-20260903-01
+
+- **Time:** 2026-09-03T09:30:16
+- **Severity:** Critical
+- **Symptom:** Recovery ERROR: futures position fetch failed for BTC/USDT: binance GET https://demo-fapi.binance.com/fapi/v1/exchangeInfo 451  {
+  "code": 0,
+  "msg": "Service unavailable from a restricted location according to 'b. Eligibility' in https://www.binance.com/en/terms. Please contact customer service if you believe you received this message in error."
+}
+- **Impact:** Recovery / Runtime
+- **Evidence:** D:\SigForge\data\soak_demo\ops\recovery-report-20260903T013015Z.json
+- **Root cause:** recovery CLI error
+- **Action:** Keep opens_blocked; fix network/API; re-run recovery
+- **Resolution:** OPEN
+- **Follow-up:** ops only; no architecture change
+
+### INC-20260902-01
+
+- **Time:** 2026-09-02T09:30:22
+- **Severity:** Critical
+- **Symptom:** Recovery ERROR: futures position fetch failed for BTC/USDT: binance GET https://demo-fapi.binance.com/fapi/v1/exchangeInfo 451  {
+  "code": 0,
+  "msg": "Service unavailable from a restricted location according to 'b. Eligibility' in https://www.binance.com/en/terms. Please contact customer service if you believe you received this message in error."
+}
+- **Impact:** Recovery / Runtime
+- **Evidence:** D:\SigForge\data\soak_demo\ops\recovery-report-20260902T013021Z.json
+- **Root cause:** recovery CLI error
+- **Action:** Keep opens_blocked; fix network/API; re-run recovery
+- **Resolution:** OPEN
+- **Follow-up:** ops only; no architecture change
+
+### INC-20260901-01
+
+- **Time:** 2026-09-01T10:15:21
+- **Severity:** Critical
+- **Symptom:** Recovery ERROR: futures position fetch failed for BTC/USDT: binance GET https://demo-fapi.binance.com/fapi/v1/exchangeInfo 451  {
+  "code": 0,
+  "msg": "Service unavailable from a restricted location according to 'b. Eligibility' in https://www.binance.com/en/terms. Please contact customer service if you believe you received this message in error."
+}
+- **Impact:** Recovery / Runtime
+- **Evidence:** D:\SigForge\data\soak_demo\ops\recovery-report-20260901T021520Z.json
+- **Root cause:** recovery CLI error
+- **Action:** Keep opens_blocked; fix network/API; re-run recovery
+- **Resolution:** OPEN
+- **Follow-up:** ops only; no architecture change
+
+### INC-20260826-01
+
+- **Time:** 2026-08-26T09:31:28
+- **Severity:** Critical
+- **Symptom:** Recovery ERROR: futures position fetch failed for BTC/USDT: binance GET https://demo-fapi.binance.com/fapi/v1/exchangeInfo
+- **Impact:** Recovery / Runtime
+- **Evidence:** D:\SigForge\data\soak_demo\ops\recovery-report-20260826T013126Z.json
+- **Root cause:** recovery CLI error
+- **Action:** Keep opens_blocked; fix network/API; re-run recovery
+- **Resolution:** OPEN
+- **Follow-up:** ops only; no architecture change
+
+### INC-20260819-01
+
+- **Time:** 2026-08-19T09:30:05
+- **Severity:** Critical
+- **Symptom:** Recovery ERROR: empty_stdout
+- **Impact:** Recovery / Runtime
+- **Evidence:** n/a
+- **Root cause:** recovery CLI error
+- **Action:** Keep opens_blocked; fix network/API; re-run recovery
+- **Resolution:** OPEN
+- **Follow-up:** ops only; no architecture change
+
+### INC-20260818-01
+
+- **Time:** 2026-08-18T09:30:07
+- **Severity:** Critical
+- **Symptom:** Recovery ERROR: empty_stdout
+- **Impact:** Recovery / Runtime
+- **Evidence:** n/a
+- **Root cause:** recovery CLI error
+- **Action:** Keep opens_blocked; fix network/API; re-run recovery
+- **Resolution:** OPEN
+- **Follow-up:** ops only; no architecture change
+
+### INC-20260817-01
+
+- **Time:** 2026-08-17T09:30:07
+- **Severity:** Critical
+- **Symptom:** Recovery ERROR: empty_stdout
+- **Impact:** Recovery / Runtime
+- **Evidence:** n/a
+- **Root cause:** recovery CLI error
+- **Action:** Keep opens_blocked; fix network/API; re-run recovery
+- **Resolution:** OPEN
+- **Follow-up:** ops only; no architecture change
+
+### INC-20260816-01
+
+- **Time:** 2026-08-16T12:34:30
+- **Severity:** Critical
+- **Symptom:** Recovery ERROR: empty_stdout
+- **Impact:** Recovery / Runtime
+- **Evidence:** n/a
+- **Root cause:** recovery CLI error
+- **Action:** Keep opens_blocked; fix network/API; re-run recovery
+- **Resolution:** OPEN
+- **Follow-up:** ops only; no architecture change
+
+### INC-20260814-01
+
+- **Time:** 2026-08-14T09:30:04
+- **Severity:** Critical
+- **Symptom:** Recovery ERROR: empty_stdout
+- **Impact:** Recovery / Runtime
+- **Evidence:** n/a
+- **Root cause:** recovery CLI error
+- **Action:** Keep opens_blocked; fix network/API; re-run recovery
+- **Resolution:** OPEN
+- **Follow-up:** ops only; no architecture change
+
 ### INC-20260808-01
 
 - **Time:** 2026-08-08T10:15:20

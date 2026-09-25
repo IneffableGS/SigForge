@@ -1,0 +1,78 @@
+{
+ "acquisition_cutoff_utc": "2026-09-24T12:38:10Z",
+ "admission_verdict": "PASS_WITH_RECORDED_GAP",
+ "closed_revival_check": {
+  "closed_scopes_compared": 10,
+  "ok": true,
+  "reasons": []
+ },
+ "dataset_fingerprint": "097d9be455d54d599a0e1d42c2a899da885001fd8d134a32a9f3f1a537fcf212",
+ "evaluation_contract": {
+  "bootstrap": {
+   "B": 2000,
+   "block_events": 21,
+   "one_sided": true,
+   "seed": 7
+  },
+  "cost_composition": "fee 5 + slippage 2 bps/side + realized funding",
+  "cost_rt_bps": 14,
+  "event_definition": "dOI_8h>0 AND sign(funding)!=sign(price_ret_8h)",
+  "evidence_grade": "PRELIMINARY_SURVIVOR",
+  "horizon_hours": 24,
+  "leakage": "PASS (0 violations)",
+  "minimum": {
+   "per_symbol_oos_events": 50,
+   "pooled_oos_events": 100,
+   "replication": "3/3 symbols"
+  },
+  "outcome": "24h return direction = -sign(funding); mean net > 0 AND circular block bootstrap p<0.05",
+  "pt_policy": "received_time <= entry_time"
+ },
+ "factor_family_ids": [
+  "OI_CASCADE"
+ ],
+ "gap_records": [
+  "OOS semantics ACKNOWLEDGED (internal-holdout vs rule-freeze-point; Human clarification pending)"
+ ],
+ "gate_id": "DEC-RESEARCH-DATA-ACQ-2026-09-24",
+ "hypothesis_family_id": "H-OI-CASCADE-8H",
+ "identity_sha256": "49f0a11e9384c268240cbea5c49c77b03528934d52b6b2c8632afcd15f7a8aa4",
+ "kind": "research_unit_lock",
+ "lock_sha256": "3378ff56381c02ff70b639da8cff8ed88b4e791a05b1fe8633ed3e530d33bec2",
+ "lock_state": "LOCKED",
+ "locked_at_utc": "2026-09-24T15:46:01.647027+00:00",
+ "mechanism_ids": [
+  "M-CROWD",
+  "M-DELEVER"
+ ],
+ "prereg_version": "h-oi-cascade-prereg-v2",
+ "preregistration_fingerprint": "9cd726d930bbbd2e15aabd51bb5e81fe0f7a94862e4d9d22d9e853edb8ab995c",
+ "primary_window": {
+  "end": "2026-09-24T12:38:10Z",
+  "label": "W02",
+  "start": "2025-07-01T00:00:00Z"
+ },
+ "pt_semantics": "CONDITIONAL_PASS (collector clock, batch-level, conservative)",
+ "qualification": {
+  "btc_oos": 101,
+  "eth_oos": 106,
+  "pooled_oos": 270,
+  "sol_oos": 63,
+  "verdict": "PASS"
+ },
+ "research_timeframe": "8H",
+ "research_unit": {
+  "data_source": "CryptoHFTData Binance-native OI hourly archive (5-min rows) + Binance 1h klines + Binance 8h funding",
+  "research_unit_scope": "single unit; symbol = replication dimension",
+  "symbols": [
+   "BTCUSDT",
+   "ETHUSDT",
+   "SOLUSDT"
+  ],
+  "venue": "Binance Futures"
+ },
+ "research_unit_id": "H-OI-CASCADE-8H-SOL-BTC-ETH",
+ "schema_version": "ru-lock-v1",
+ "status": "LOCKED",
+ "strategy_timeframe": "8H"
+}

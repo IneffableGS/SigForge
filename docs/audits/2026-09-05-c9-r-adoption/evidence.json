@@ -1,0 +1,161 @@
+{
+  "artifact": "C9_R_ADOPTION_CI_INFERENCE_CLOSURE",
+  "date_utc": "2026-09-05",
+  "mode": "read-only adoption formalization + contract draft consistency audit; no activation",
+  "human_gate_record": {
+    "decision": "Approve C9-R (Kiefer-Vogelsang 2005 fixed-b Bartlett mean CI, b=0.2, two-sided 95% critical value 2.553) as the CI inference candidate for the current BBO Current-Data-Only Research Unit",
+    "status": "APPROVED by Human Gate 2026-09-05",
+    "scope": "candidate adoption only; does not activate Binding Contract or create Research Unit"
+  },
+  "verdict": {
+    "C9_R_ADOPTION": "PASS",
+    "CI_INFERENCE_CLOSURE": "PASS",
+    "CI_INFERENCE_CLOSURE_NOTE": "statistical method-selection closure; real-signal empirical calibration gate remains mandatory at LOCK (synthetic != market)",
+    "BINDING_CONTRACT": "NOT READY",
+    "BINDING_CONTRACT_NOTE": "draft sections 12/17/28 still bootstrap-era; P1-P3 proposal diff pending final Human Gate approval; other open gates remain (Mode B, h6, D/V=60, budget, deletion authority)",
+    "RESEARCH_UNIT": "NONE",
+    "LOCK": "NONE",
+    "DATA": "NONE",
+    "DISCOVERY": "NONE",
+    "VALIDATION": "NONE"
+  },
+  "c9_r_binding_spec": {
+    "method_id": "C9-R",
+    "family": "fixed-b HAC t-interval (Bartlett kernel), Kiefer & Vogelsang (2005)",
+    "model": "location model x_t = mu + u_t, t=1..T",
+    "input": "decision-time series x_1..x_T; T = number of eligible decision timestamps in Validation window; BTC-only per-symbol temporal: 1 leg per timestamp -> T = n_gate; future multi-leg timestamps must first be reduced to cluster means; pooled legs as series elements forbidden",
+    "statistic": "t*_b = sqrt(T) * (xbar - mu) / sqrt(LRV_hat_b)",
+    "residuals": "u_hat_t = x_t - xbar (mandatory centered-residual convention)",
+    "autocovariances": "gamma_hat_j = (1/T) * sum_{t=j+1..T} u_hat_t * u_hat_{t-j} (denominator T)",
+    "kernel": "Bartlett k(x) = 1 - |x| for |x| <= 1",
+    "bandwidth": "M = floor(b*T), b = 0.2 (frozen)",
+    "lrv": "LRV_hat = gamma_0 + 2 * sum_{j=1..M} (1 - j/M) * gamma_j",
+    "ci": "xbar +- 2.553 * sqrt(LRV_hat/T), two-sided symmetric",
+    "confidence": "nominal 95%, two-sided; uses 97.5th percentile of symmetric fixed-b limit",
+    "critical_value": 2.553,
+    "critical_value_source": "Kiefer & Vogelsang (2005) Table I (Bartlett kernel) 97.5th percentile at b=0.2; Econometric Theory 21(6) 1130-1164; CAE WP 05-08; provenance chain and finite-sample anchoring in docs/audits/2026-09-05-c9-fixed-b-reconstruction",
+    "determinism": "deterministic; no resampling; seed/n_boot N/A",
+    "edge_cases": "T<2 -> no CI (fail-closed); LRV<=0 -> floor 1e-12 (documented implementation convention)",
+    "synthetic_calibration": {
+      "acceptance": "all cells in [0.90,0.98] AND no cell <0.88 AND median |cov-0.95| <= 0.04 (frozen, unchanged)",
+      "result": "12/12 cells in band; min 0.905; median |cov-0.95| = 0.010; n_sim=2000/cell; dgp iid/AR(1)0.4/AR(1)0.6/GARCH; n 50/60/120; seeds 9000+i",
+      "boundary_cell": {
+        "cell": "n=50 AR(1) 0.6",
+        "coverage": 0.905,
+        "mc_95_ci_approx": "[0.892, 0.918]",
+        "statement": "point-estimate PASS; close to 0.90 floor; must not be described as strict 95% calibration"
+      },
+      "synthetic_vs_market": "synthetic calibration PASS is NOT a real-market calibration PASS; real-signal empirical calibration gate mandatory at LOCK; if real dependence resembles strong AR, reassess before LOCK (no ex-post critical value changes)"
+    }
+  },
+  "consistency_audit": [
+    {
+      "dimension": "n definition",
+      "draft": "section 11: n_raw/n_eligible/n_gate counting criterion; n_effective unused; n_upper=59",
+      "finding": "CONSISTENT - T = n_gate for BTC-only 1 leg/timestamp; synthetic grid covers T=50/60/120 with T=59 inside sampled range",
+      "action": "no change"
+    },
+    {
+      "dimension": "decision-timestamp dependence",
+      "draft": "closure terminology: legs grouped by timestamp; CI resampling unit = decision timestamp block",
+      "finding": "REWORD REQUIRED - C9-R has no resampling/block; CI input is the decision-time series; serial dependence handled by fixed-b LRV; future same-timestamp multi-leg -> cluster mean first",
+      "action": "proposed section 12 rewrite (P1)"
+    },
+    {
+      "dimension": "CI inference method",
+      "draft": "section 12: CI_METHOD = time_block_bootstrap_mean_ci; block 8/12 Human Gate",
+      "finding": "STALE - Human Gate approved C9-R; block bootstrap no longer the CI candidate",
+      "action": "proposed section 12 rewrite (P1)"
+    },
+    {
+      "dimension": "95% nominal / synthetic acceptance wording",
+      "draft": "CONFIDENCE_LEVEL = 95%; no synthetic-vs-market clause",
+      "finding": "SUPPLEMENT REQUIRED - state nominal 95% two-sided; record synthetic coverage table, min cell 0.905 boundary fragility, synthetic != market, LOCK-time empirical calibration gate",
+      "action": "proposed section 12 rewrite (P1)"
+    },
+    {
+      "dimension": "22bps acceptance",
+      "draft": "section 19: CI-low < 22 bps -> FAIL",
+      "finding": "CONSISTENT - CI-low computed from C9-R lower endpoint; decision semantics unchanged",
+      "action": "no semantic change (pointer added in P1)"
+    },
+    {
+      "dimension": "single-look / multiplicity",
+      "draft": "section 13: Option A, PRIMARY_ONLY, alpha 0.05, tests_conducted ledger",
+      "finding": "CONSISTENT - C9-R deterministic; method-family change is a Human Gate governance decision made on synthetic data before Discovery; consumes no formal test; ledger records governance decision",
+      "action": "no change"
+    },
+    {
+      "dimension": "temporal isolation",
+      "draft": "section 7 Discovery <= LOCK; section 10 Validation = new clean days after LOCK",
+      "finding": "CONSISTENT - C9-R has no extra lookback; method frozen before Discovery by Human Gate; no leakage",
+      "action": "no change"
+    },
+    {
+      "dimension": "Mode B retention",
+      "draft": "section 16 state machine; section 18 22GB budget; purge only via Human Gate",
+      "finding": "CONSISTENT - C9-R adds no raw/canonical storage requirement",
+      "action": "no change"
+    },
+    {
+      "dimension": "Human Gates",
+      "draft": "section 17 GATE 6 'CI block size 8/12'; section 28 item 6 same",
+      "finding": "STALE - GATE 6 semantics become C9-R adoption (APPROVED 2026-09-05) plus retained LOCK-time empirical calibration gate",
+      "action": "proposed GATE 6 and open-decisions rewrite (P2, P3)"
+    }
+  ],
+  "contract_draft_change_proposals": {
+    "file": "docs/research/2026-09-05-btc-only-current-data-contract-draft.md",
+    "status": "PROPOSED ONLY - not applied, contract not activated",
+    "P1_section12": "replace bootstrap CI contract with C9-R spec: method, confidence, input series semantics, formula, critical value 2.553 + provenance, calibration wording with boundary fragility and LOCK-time empirical gate, CI-low gate pointer",
+    "P2_gate6": "replace 'CI block size (8 or 12)' with 'CI method = C9-R (Human Gate 2026-09-05 APPROVED candidate; LOCK-time empirical calibration gate retained)'",
+    "P3_open_decisions_item6": "replace 'CI block size = 8 or 12' with C9-R adoption status wording"
+  },
+  "not_changed": [
+    "acceptance criteria (synthetic band, n>=50, 22bps, CI-low>=22bps)",
+    "n definition (section 11)",
+    "multiplicity Option A / PRIMARY_ONLY (section 13)",
+    "temporal isolation (sections 7/10)",
+    "Mode B retention (sections 16/18)",
+    "claim boundary (section 4)",
+    "research budget (section 14)",
+    "robustness/replication/certification (sections 20-22)",
+    "Track F boundary (section 23)",
+    "M2/M2' boundary (section 24)",
+    "production handoff / live auth boundaries (sections 25/26)"
+  ],
+  "git_safety": {
+    "head": "6c674fb980f8f4bcab575e57a24538803553c305",
+    "branch": "master",
+    "staged": "none",
+    "modified_this_turn": "none",
+    "untracked_new": ["docs/audits/2026-09-05-c9-r-adoption/ (report.md, evidence.json)"],
+    "contract_draft": "unchanged (proposal diff only)",
+    "governance": "unchanged",
+    "m2": "unchanged",
+    "m2_prime": "unchanged",
+    "track_f": "unchanged",
+    "p5": "unchanged",
+    "frozen_zone": "unchanged",
+    "execution": "unchanged",
+    "production": "unchanged",
+    "user_wip": "untouched",
+    "commit": "NONE",
+    "push": "NONE",
+    "pr": "NONE"
+  },
+  "final_state": {
+    "NO_CONTRACT_ACTIVATION": true,
+    "NO_RESEARCH_UNIT": true,
+    "NO_LOCK": true,
+    "NO_PREREG": true,
+    "NO_DATA_ACQUISITION": true,
+    "NO_DISCOVERY": true,
+    "NO_VALIDATION": true,
+    "NO_SIGNAL_IMPLEMENTATION": true,
+    "NO_PRODUCTION_MODIFICATION": true,
+    "NO_COMMIT": true,
+    "NO_PUSH": true,
+    "NO_PR": true
+  }
+}

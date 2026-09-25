@@ -3,13 +3,14 @@ from __future__ import annotations
 import logging
 import time
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from decimal import Decimal
 from pathlib import Path
 from typing import Literal
 
 from sigforge.application.execution_handler import ExecutionIntentHandler
 from sigforge.application.mode_runtime import ModeRuntime, bind_mode_runtime
+from sigforge.application.production_strategy_registry import ProductionStrategyRegistry
 from sigforge.application.schema import AnalyzeResult
 from sigforge.core.config.center import ConfigCenter
 from sigforge.core.config.settings import EnvSettings, SigForgeSettings, load_env_settings, load_sigforge_settings
@@ -94,6 +95,15 @@ from sigforge.application.factory_pipeline import (  # noqa: F401
 ExecutionMode = Literal["paper", "dry_run", "testnet", "live"]
 
 
+def _legacy_publish_allowed(mode: str, handler_present: bool) -> bool:
+    """Allow legacy direct publication only outside execution modes."""
+
+    return not handler_present and str(mode or "").strip().lower() not in {
+        "live",
+        "testnet",
+    }
+
+
 @dataclass
 class SigForgeApp:
     bus: InProcessEventBus
@@ -126,6 +136,11 @@ class SigForgeApp:
     command_bus: InProcessCommandBus | None = None
     mode_runtime: ModeRuntime | None = None
     binance_environment: Any | None = None
+    production_canonical_gate: object | None = None
+    strategy_decision_adapter: object | None = None
+    production_strategy_registry: ProductionStrategyRegistry = field(
+        default_factory=ProductionStrategyRegistry.default
+    )
 
 
 def build_fill_ingest_service(app: SigForgeApp) -> FillIngestService | None:
@@ -459,6 +474,7 @@ def build_testnet_app(
     environment: Any = None,
     confirm_live: bool = False,
     credential_provider: Any = None,
+    production_canonical_gate: object | None = None,
 ) -> SigForgeApp:
     from sigforge.core.config.binance_env import (
         BinanceEnvironment,
@@ -481,6 +497,18 @@ def build_testnet_app(
     config_dir = Path(config_dir)
     data_dir = Path(data_dir)
     data_dir.mkdir(parents=True, exist_ok=True)
+    strategy_decision_adapter = None
+    if production_canonical_gate is None:
+        from sigforge.application.production_provenance_assembly import (
+            build_production_provenance_assembly,
+        )
+
+        assembly = build_production_provenance_assembly(
+            config_dir=config_dir,
+            data_dir=data_dir,
+        )
+        production_canonical_gate = assembly.gate
+        strategy_decision_adapter = assembly.strategy_decision_adapter
 
     env, resolved_env = resolve_environment_credentials(
         environment,
@@ -567,6 +595,7 @@ def build_testnet_app(
             production_event_wiring_v1=settings.event.production_event_wiring_v1,
             decision_ledger=decision_ledger,
             event_store=event_store,
+            production_canonical_gate=production_canonical_gate,
         )
         intent_handler.register(bus)
     _apply_forecast_weights(
@@ -613,6 +642,8 @@ def build_testnet_app(
         data_dir=data_dir,
         command_bus=_maybe_command_bus(settings, bus),
         mode_runtime=mode_runtime,
+        production_canonical_gate=production_canonical_gate,
+        strategy_decision_adapter=strategy_decision_adapter,
     )
     if mode_runtime is not None:
         mode_runtime.attach_app(app)
@@ -630,11 +661,24 @@ def build_live_app(
     environment: Any = None,
     confirm_live: bool = False,
     credential_provider: Any = None,
+    production_canonical_gate: object | None = None,
 ) -> SigForgeApp:
     """Mainnet execution — requires API keys and explicit live_trading capital guards."""
     config_dir = Path(config_dir)
     data_dir = Path(data_dir)
     data_dir.mkdir(parents=True, exist_ok=True)
+    strategy_decision_adapter = None
+    if production_canonical_gate is None:
+        from sigforge.application.production_provenance_assembly import (
+            build_production_provenance_assembly,
+        )
+
+        assembly = build_production_provenance_assembly(
+            config_dir=config_dir,
+            data_dir=data_dir,
+        )
+        production_canonical_gate = assembly.gate
+        strategy_decision_adapter = assembly.strategy_decision_adapter
 
     env, resolved_env = resolve_environment_credentials(
         environment,
@@ -727,6 +771,7 @@ def build_live_app(
             production_event_wiring_v1=settings.event.production_event_wiring_v1,
             decision_ledger=decision_ledger,
             event_store=event_store,
+            production_canonical_gate=production_canonical_gate,
         )
         intent_handler.register(bus)
     _apply_forecast_weights(
@@ -773,6 +818,8 @@ def build_live_app(
         data_dir=data_dir,
         command_bus=_maybe_command_bus(settings, bus),
         mode_runtime=mode_runtime,
+        production_canonical_gate=production_canonical_gate,
+        strategy_decision_adapter=strategy_decision_adapter,
     )
     if mode_runtime is not None:
         mode_runtime.attach_app(app)
@@ -1256,6 +1303,38 @@ class AnalyzeService:
                 )
             return "provenance_block", "; ".join(verdict.reasons)
 
+        if mode.strip().lower() in {"live", "testnet"}:
+            from sigforge.application.production_canonical_gate import (
+                ProductionCanonicalGateError,
+                ProductionCanonicalTradeIntentGate,
+            )
+
+            canonical_gate = getattr(self._app, "production_canonical_gate", None)
+            if canonical_gate is None:
+                canonical_gate = ProductionCanonicalTradeIntentGate(None)
+            try:
+                canonical_gate.validate(intent)
+            except ProductionCanonicalGateError as exc:
+                logger.warning(
+                    "canonical provenance blocked trade intent trace=%s reason=%s",
+                    trace_id,
+                    exc,
+                )
+                if self._app.evaluation_ledger is not None:
+                    self._app.evaluation_ledger.append(
+                        trace_id=trace_id,
+                        symbol=intent.symbol,
+                        kind="canonical_provenance_block",
+                        payload={
+                            "intent_type": getattr(
+                                intent.intent_type, "value", str(intent.intent_type)
+                            ),
+                            "mode": self._app.mode,
+                            "reason": str(exc),
+                        },
+                    )
+                return "canonical_provenance_block", str(exc)
+
         pew_v1 = bool(
             self._app.settings and self._app.settings.event.production_event_wiring_v1
         )
@@ -1444,7 +1523,10 @@ class AnalyzeService:
                 has_position=has_position,
                 position_side=position_side,
                 publish=True,
-                publish_intent=self._app.intent_handler is None,
+                publish_intent=_legacy_publish_allowed(
+                    self._app.mode,
+                    self._app.intent_handler is not None,
+                ),
                 runtime=runtime,
                 progress=progress,
                 alpha_resolver=alpha_resolver,

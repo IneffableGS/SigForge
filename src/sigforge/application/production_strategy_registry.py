@@ -60,6 +60,8 @@ def _parse_utc(value: str, reason: str) -> datetime:
 class ProductionStrategyRecord:
     """One durable production authorization of a certified strategy version."""
 
+    # Legacy registry carrier; C02-C05 canonical identity is
+    # ``strategy_identity`` and must not be inferred from this field.
     strategy_id: str
     strategy_version: str
     candidate_id: str
@@ -73,15 +75,41 @@ class ProductionStrategyRecord:
     created_at_utc: str = ""
     updated_at_utc: str = ""
     record_fingerprint: str = field(default="")
+    authority_id: str = ""
+    strategy_identity: str = ""
+    granted_by: str = ""
 
     def canonical_payload(self) -> dict[str, Any]:
         payload = asdict(self)
         payload.pop("record_fingerprint", None)
+        payload.pop("created_at_utc", None)
+        payload.pop("updated_at_utc", None)
         return payload
 
     def compute_fingerprint(self) -> str:
         canonical = json.dumps(
             self.canonical_payload(), sort_keys=True, separators=(",", ":")
+        )
+        return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+
+    def authority_identity_payload(self) -> dict[str, Any]:
+        return {
+            "fingerprint_target": "production_strategy_authority_v1",
+            "candidate_id": self.candidate_id,
+            "certification_decision_ref": self.certification_decision_ref,
+            "certification_decision_fingerprint": self.certification_decision_fingerprint,
+            "strategy_identity": self.strategy_identity,
+            "strategy_version": self.strategy_version,
+            "effective_from": self.effective_from,
+            "expires_at": self.expires_at,
+            "granted_by": self.granted_by,
+        }
+
+    def compute_authority_id(self) -> str:
+        canonical = json.dumps(
+            self.authority_identity_payload(),
+            sort_keys=True,
+            separators=(",", ":"),
         )
         return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
 
@@ -160,7 +188,7 @@ class ProductionStrategyRegistry:
         return tuple(out)
 
     def upsert(self, record: ProductionStrategyRecord) -> ProductionStrategyRecord:
-        """Persist a record (append/update by identity, fingerprint-stamped)."""
+        """Persist a record append-only; lifecycle transitions append a new row."""
         if record.status not in _STORED_STATUSES:
             raise ProductionStrategyRegistryError("REGISTRY_STATUS_UNKNOWN")
         now_iso = _utc_now().isoformat()
@@ -168,30 +196,43 @@ class ProductionStrategyRegistry:
         if not record.created_at_utc:
             stamped = replace(stamped, created_at_utc=now_iso)
         stamped = replace(stamped, updated_at_utc=now_iso)
+        if not stamped.authority_id:
+            stamped = replace(stamped, authority_id=stamped.compute_authority_id())
         stamped = replace(stamped, record_fingerprint=stamped.compute_fingerprint())
         # Re-verify integrity of the stored form before persisting.
         evaluate_record_status(stamped, _utc_now())
         existing = list(self.records())
-        identity = (
+        identity = stamped.authority_id or (
             stamped.strategy_id,
             stamped.strategy_version,
+            stamped.candidate_id,
             stamped.certification_decision_ref,
         )
-        replaced = False
-        out: list[dict[str, Any]] = []
-        for row in existing:
-            row_identity = (
+        matching = [
+            row for row in existing if (row.authority_id or (
                 row.strategy_id,
                 row.strategy_version,
+                row.candidate_id,
                 row.certification_decision_ref,
-            )
-            if row_identity == identity:
-                out.append(asdict(stamped))
-                replaced = True
+            )) == identity
+        ]
+        if matching:
+            latest = matching[-1]
+            if latest.canonical_payload() == stamped.canonical_payload():
+                return latest
+            if (
+                latest.candidate_id == stamped.candidate_id
+                and latest.strategy_id == stamped.strategy_id
+                and latest.strategy_version == stamped.strategy_version
+                and latest.certification_decision_ref == stamped.certification_decision_ref
+                and latest.status == STATUS_ACTIVE
+                and stamped.status in (STATUS_SUPERSEDED, STATUS_REVOKED)
+            ):
+                pass
             else:
-                out.append(asdict(row))
-        if not replaced:
-            out.append(asdict(stamped))
+                raise ProductionStrategyRegistryError("REGISTRY_ID_COLLISION")
+        out = [asdict(row) for row in existing]
+        out.append(asdict(stamped))
         self._write(out)
         return stamped
 
@@ -204,10 +245,11 @@ class ProductionStrategyRegistry:
         certification_decision_ref: str,
         certification_decision_fingerprint: str,
         evidence_fingerprint: str,
+        strategy_identity: str | None = None,
         now: datetime | None = None,
     ) -> ProductionStrategyRecord | None:
         """Exact ACTIVE binding lookup; any miss/mismatch/staleness -> None."""
-        for record in self.records():
+        for record in reversed(self.records()):
             if (
                 record.strategy_id != strategy_id
                 or record.candidate_id != candidate_id
@@ -216,12 +258,35 @@ class ProductionStrategyRegistry:
                 or record.certification_decision_fingerprint
                 != certification_decision_fingerprint
                 or record.evidence_fingerprint != evidence_fingerprint
+                or (
+                    strategy_identity is not None
+                    and record.strategy_identity != strategy_identity
+                )
             ):
                 continue
             if evaluate_record_status(record, now) != STATUS_ACTIVE:
                 return None
             return record
         return None
+
+    def find_by_authority_id(
+        self,
+        authority_id: str,
+        *,
+        now: datetime | None = None,
+        require_active: bool = True,
+    ) -> ProductionStrategyRecord:
+        if not authority_id:
+            raise ProductionStrategyRegistryError("AUTHORITY_REF_MISSING")
+        matches = [row for row in self.records() if row.authority_id == authority_id]
+        if not matches:
+            raise ProductionStrategyRegistryError("AUTHORITY_NOT_FOUND")
+        # Lifecycle transitions append a new row for the same authority id;
+        # the latest row is the authoritative projection.
+        record = matches[-1]
+        if require_active and evaluate_record_status(record, now) != STATUS_ACTIVE:
+            raise ProductionStrategyRegistryError("AUTHORITY_NOT_ACTIVE")
+        return record
 
     def _write(self, rows: list[dict[str, Any]]) -> None:
         self._path.parent.mkdir(parents=True, exist_ok=True)

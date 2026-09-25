@@ -5,6 +5,10 @@ from sigforge.core.events.base import Event
 from sigforge.core.events.catalog import EventType
 from sigforge.layer5_execution.pipeline import ExecutionPipeline, ProposalResult
 from sigforge.application.outcome import ensure_outcome_published
+from sigforge.application.production_execution_authority import (
+    ProductionExecutionAuthority,
+    build_production_execution_authority,
+)
 
 
 class ExecutionIntentHandler:
@@ -19,8 +23,15 @@ class ExecutionIntentHandler:
         production_event_wiring_v1: bool = False,
         decision_ledger=None,
         event_store=None,
+        production_canonical_gate=None,
+        execution_authority: ProductionExecutionAuthority | None = None,
     ) -> None:
         self._pipeline = pipeline
+        self._execution_authority = execution_authority or build_production_execution_authority(
+            pipeline,
+            mode=getattr(pipeline, "mode", None),
+            canonical_gate=production_canonical_gate,
+        )
         self._bus = bus
         self._event_envelope_v2 = event_envelope_v2
         self._production_event_wiring_v1 = production_event_wiring_v1
@@ -36,7 +47,9 @@ class ExecutionIntentHandler:
         intent = TradeIntent.model_validate(event.payload)
         self.last_trace_id = event.trace_id
         self.last_intent = intent
-        self.last_proposal = self._pipeline.propose(intent, trace_id=event.trace_id)
+        self.last_proposal = self._execution_authority.propose(
+            intent, trace_id=event.trace_id
+        )
         if (
             self._bus
             and self.last_proposal.auto_result

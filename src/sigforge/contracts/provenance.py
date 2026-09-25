@@ -13,6 +13,8 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
+from sigforge.contracts.canonical_serialization import is_hex64
+
 
 class UniverseRef(BaseModel):
     universe_version: str
@@ -56,6 +58,37 @@ class DecisionProvenance(BaseModel):
     timezone: str | None = None
     input_snapshot_hash: str | None = None
     missing_fields: list[str] = Field(default_factory=list)
+    # C06: the typed canonical StrategyDecision -> TradeIntent carrier. These
+    # fields are additive so legacy provenance remains readable, but the
+    # canonical adapter requires every field below to be present.
+    strategy_decision_id: str | None = None
+    strategy_decision_fingerprint: str | None = None
+    authority_id: str | None = None
+    candidate_id: str | None = None
+    certification_decision_ref: str | None = None
+    certification_decision_fingerprint: str | None = None
+    strategy_identity: str | None = None
+    strategy_version: str | None = None
+
+    @property
+    def is_canonical_strategy_decision(self) -> bool:
+        return self.version == "2" and is_hex64(
+            self.strategy_decision_id or ""
+        ) and is_hex64(self.strategy_decision_fingerprint or "") and is_hex64(
+            self.certification_decision_fingerprint or ""
+        ) and all(
+            value
+            for value in (
+                self.strategy_decision_id,
+                self.strategy_decision_fingerprint,
+                self.authority_id,
+                self.candidate_id,
+                self.certification_decision_ref,
+                self.certification_decision_fingerprint,
+                self.strategy_identity,
+                self.strategy_version,
+            )
+        )
 
 
 class ProvenanceVerdict(BaseModel):

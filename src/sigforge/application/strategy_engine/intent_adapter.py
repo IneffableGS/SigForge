@@ -23,6 +23,10 @@ def strategy_decision_to_intent(
 
     HOLD/REJECT produce None (never a candidate-less or unexplained intent).
     """
+    # The legacy helper is intentionally not a C06 producer.  Prevent callers
+    # from laundering an unverified decision through the canonical source enum.
+    if intent_source == IntentSource.STRATEGY_DECISION:
+        return None
     if decision.action not in (StrategyAction.OPEN_LONG, StrategyAction.OPEN_SHORT):
         return None
     if (

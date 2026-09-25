@@ -1,0 +1,29 @@
+{
+  "account_scope_ref": "FUT-ACCT-SCOPE-1",
+  "credential_fingerprint": "feb7613d",
+  "approved_at_utc": "2026-09-23T08:06:16Z",
+  "approved_by": "human-operator",
+  "binding_fingerprint": "5dba7cae49b723758a3f6f90db1b8286584bfd1985b7fe6e455773f63c28a15a",
+  "binding_inputs": {
+    "account_scope_ref": "FUT-ACCT-SCOPE-1",
+  "credential_fingerprint": "feb7613d",
+    "approved_at_utc": "2026-09-23T08:06:16Z",
+    "approved_by": "human-operator",
+    "credential_fingerprint": "feb7613d",
+    "facts_fingerprint": "abae3fa4111021871c2bb2e0accec85c57e4c4d6a3e174977a9567c2aa516a91"
+  },
+  "facts_artifact": "docs/research/BM-EDGE-FUTURES-ROUNDTRIP-1/account_scope_facts.json",
+  "facts_fingerprint": "abae3fa4111021871c2bb2e0accec85c57e4c4d6a3e174977a9567c2aa516a91",
+  "kind": "futures_canonical_account_scope_binding",
+  "rule_artifact": "docs/research/BM-EDGE-FUTURES-ROUNDTRIP-1/account_scope_rule.json",
+  "scope_definition": {
+    "credential_fingerprint": "feb7613d",
+    "environment": "Binance Mainnet",
+    "leverage": 20,
+    "margin_mode": "CROSS",
+    "market": "USDT-M_FUTURES",
+    "position_mode": "HEDGE",
+    "settlement_asset": "USDT"
+  },
+  "version": "futures-account-scope-binding-v1"
+}

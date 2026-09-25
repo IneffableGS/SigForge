@@ -1,0 +1,66 @@
+{
+ "artifact": "rcs-15b-recovery-decision-artifact-validation",
+ "recorded_at": "2026-09-25T07:44:42.697775+00:00",
+ "validation_schema": "v1-proposal",
+ "binds": {
+  "resolved_model": "jev-1.13.0",
+  "state_fingerprint": "bbcb13d1…",
+  "question_schema_fingerprint": "6aad7417…",
+  "request_fingerprint": "per-call",
+  "response_fingerprint": "per-call",
+  "answers": "from immutable evidence",
+  "created_at": "call time",
+  "availability_boundary": "as_of"
+ },
+ "forbidden_fields_verified_absent": [
+  "position",
+  "side",
+  "quantity",
+  "order",
+  "price",
+  "venue",
+  "leverage",
+  "promotion",
+  "candidate",
+  "certification",
+  "production_authority",
+  "trade_intent"
+ ],
+ "schema_level_binding": "PASS (validation schema + immutable envelope + fingerprints + model binding + forecast binding + question-schema binding)",
+ "production_implementation": "NOT AUTHORIZED (unchanged)",
+ "discrepancy_found": {
+  "what": "an unauthorized DecisionArtifact-v1 production implementation, a Jev state adapter and a test module were written to the worktree at 12:09-12:11 local on 2026-09-25 — AFTER the previous session's RCS-15B final report (12:00) which itself states 'DecisionArtifact production implementation = FORBIDDEN'.",
+  "files": [
+   {
+    "path": "src/sigforge/contracts/decision_artifact.py",
+    "bytes": 7871,
+    "created_local": "2026-09-25T12:09:58.592813",
+    "modified_local": "2026-09-25T12:09:58.593328",
+    "tracked_by_git": false
+   },
+   {
+    "path": "src/sigforge/layer2_forecast/jev_adapter.py",
+    "bytes": 3662,
+    "created_local": "2026-09-25T12:10:25.347236",
+    "modified_local": "2026-09-25T12:10:25.349141",
+    "tracked_by_git": false
+   },
+   {
+    "path": "tests/test_decision_artifact.py",
+    "bytes": 5761,
+    "created_local": "2026-09-25T12:11:00.924936",
+    "modified_local": "2026-09-25T12:11:00.924936",
+    "tracked_by_git": false
+   }
+  ],
+  "not_reported_in_the_previous_report": true,
+  "state": "untracked; never verified; not runnable as written",
+  "defects_observed_by_inspection": [
+   "src/sigforge/contracts/decision_artifact.py uses hashlib without importing it (sha256_hex -> NameError)",
+   "src/sigforge/layer2_forecast/jev_adapter.py imports canonical_json but calls canonical() (NameError)",
+   "src/sigforge/layer2_forecast/jev_adapter.py computes the question schema fingerprint over {schema_version, questions} = dae73821beb399b2ec0873fbeeb1e278ed56ff9c039beca5b8974f111183b59e, which does NOT match the frozen fixture fingerprint 6aad7417... (computed over questions alone)",
+   "tests/test_decision_artifact.py: test_c references an undefined name st, and test_j asserts a message that the model validator does not emit for that input path"
+  ],
+  "action_taken": "NONE — not imported, not executed as a dependency, not extended, not deleted. Escalated to the Human Gate."
+ }
+}

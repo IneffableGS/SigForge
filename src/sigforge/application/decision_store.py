@@ -19,6 +19,7 @@ from pathlib import Path
 from typing import Any
 
 from sigforge.contracts.certification_decision import CertificationDecision
+from sigforge.contracts.canonical_serialization import is_hex64
 
 DEFAULT_CERTIFICATION_GLOB = "docs/audits/**/certification_decision.json"
 
@@ -71,9 +72,22 @@ class DecisionStore:
         """Canonical schema only; anything else is invisible (fail-closed)."""
         try:
             doc = json.loads(path.read_text(encoding="utf-8"))
-            return CertificationDecision.model_validate(doc)
+            decision = CertificationDecision.model_validate(doc)
+            self._assert_integrity(decision)
+            return decision
         except Exception:
             return None
+
+    @staticmethod
+    def _assert_integrity(decision: CertificationDecision) -> None:
+        if not is_hex64(decision.decision_id):
+            raise DecisionStoreError("DECISION_ID_MALFORMED")
+        if not is_hex64(decision.decision_fingerprint):
+            raise DecisionStoreError("DECISION_FINGERPRINT_MALFORMED")
+        if decision.computed_decision_id != decision.decision_id:
+            raise DecisionStoreError("DECISION_ID_TAMPERED")
+        if decision.computed_decision_fingerprint != decision.decision_fingerprint:
+            raise DecisionStoreError("DECISION_FINGERPRINT_TAMPERED")
 
     def find_by_ref(self, ref: str) -> CertificationDecision:
         if not ref or not ref.strip():
@@ -92,17 +106,41 @@ class DecisionStore:
     def write(self, decision: CertificationDecision, target: Path | str) -> Path:
         """Append-only persistence: same id is idempotent, different id refused."""
         target = Path(target)
+        try:
+            self._assert_integrity(decision)
+        except DecisionStoreError:
+            # Preserve append-only collision semantics for an already persisted
+            # identity while still rejecting malformed/mismatched new writes.
+            if target.exists():
+                try:
+                    existing = CertificationDecision.model_validate_json(
+                        target.read_text(encoding="utf-8")
+                    )
+                    if existing.decision_id == decision.decision_id:
+                        raise FileExistsError(
+                            f"append-only collision: {target} holds a different decision payload"
+                        )
+                except FileExistsError:
+                    raise
+                except Exception:
+                    pass
+            raise
         if target.exists():
             try:
                 existing = CertificationDecision.model_validate_json(
                     target.read_text(encoding="utf-8")
                 )
+                self._assert_integrity(existing)
             except Exception as exc:  # noqa: BLE001 - foreign artifact never overwritten
                 raise FileExistsError(
                     f"refusing to overwrite non-canonical artifact: {target}"
                 ) from exc
             if existing.decision_id == decision.decision_id:
-                return target
+                if existing.canonical_payload() == decision.canonical_payload():
+                    return target
+                raise FileExistsError(
+                    f"append-only collision: {target} holds a different decision payload"
+                )
             raise FileExistsError(
                 f"append-only violation: {target} holds a different decision"
             )

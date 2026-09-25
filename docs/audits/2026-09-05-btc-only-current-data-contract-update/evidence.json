@@ -1,0 +1,120 @@
+{
+  "artifact": "BINDING_CONTRACT_DRAFT_UPDATE_AND_CONSISTENCY_AUDIT",
+  "date_utc": "2026-09-05",
+  "mode": "contract draft update (P1-P3 applied) + consistency audit; no activation",
+  "verdict": {
+    "CONTRACT_DRAFT_UPDATE": "PASS",
+    "CONTRACT_CONSISTENCY": "PASS",
+    "BINDING_CONTRACT": "NOT READY",
+    "BINDING_CONTRACT_NOTE": "draft internally consistent; STATUS remains DRAFT/PROPOSED/NOT APPROVED; open gates remain: Mode B, h6, D60/V60, budget, deletion authority, Unit approval; final approval belongs to next Human Gate",
+    "RESEARCH_UNIT": "NONE",
+    "LOCK": "NONE",
+    "DATA": "NONE",
+    "DISCOVERY": "NONE",
+    "VALIDATION": "NONE"
+  },
+  "applied_changes": {
+    "file": "docs/research/2026-09-05-btc-only-current-data-contract-draft.md",
+    "P1_section12": "CI Contract replaced with C9-R spec (method, confidence, input/n semantics, formula, critical value provenance, determinism, edge cases, synthetic calibration wording with boundary fragility, CI-low pointer)",
+    "P2_section17_gate6": "GATE 6 replaced with C9-R adoption (Human Gate 2026-09-05 APPROVED candidate; LOCK-time empirical calibration gate retained)",
+    "P3_section28_item6": "open decision item 6 replaced with C9-R adoption status (GATE 6 satisfied; no reopening method search)"
+  },
+  "section12_final_text": {
+    "CI_METHOD": "C9-R Kiefer-Vogelsang (2005) fixed-b Bartlett mean CI; location model; deterministic; no resampling",
+    "CONFIDENCE": "nominal 95%, two-sided symmetric",
+    "INPUT": "decision-time series x_t t=1..T; T = eligible decision timestamps in Validation window; BTC-only 1 leg/timestamp -> T = n_gate = n_eligible; future multi-leg timestamps -> cluster mean first; pooled legs forbidden as series elements",
+    "FORMULA": "CI = xbar +- 2.553*sqrt(LRV_hat/T); u_hat = x - xbar; gamma_j = (1/T)*sum u_hat_t*u_hat_{t-j}; LRV_hat = gamma_0 + 2*sum_{j=1..M}(1-j/M)*gamma_j; M = floor(0.2*T), b = 0.2 frozen",
+    "CRIT": "2.553 = KV(2005) Table I Bartlett 97.5th percentile at b=0.2; two-sided 95% uses 97.5th percentile; provenance docs/audits/2026-09-05-c9-fixed-b-reconstruction",
+    "DETERMINISM": "deterministic; SEED/N_BOOT N/A; original SEED/BLOCK_SIZE fields removed",
+    "EDGE": "T<2 -> no CI (fail-closed); LRV<=0 -> floor 1e-12 documented",
+    "CALIBRATION": "synthetic acceptance PASS 12/12 cells in [0.90,0.98], min 0.905 @ n=50/AR(1)0.6, n_sim=2000; synthetic != market; LOCK-time real-signal empirical calibration gate mandatory; boundary fragility 0.905 not strict 95%",
+    "CI_LOW": "C9-R lower endpoint >= 22 bps (section 19 semantics unchanged)"
+  },
+  "consistency_audit": [
+    {
+      "item": "C9-R math definition vs section 12",
+      "result": "PASS",
+      "detail": "formula, residuals, autocov denominator T, Bartlett weights, M=floor(0.2T), b frozen, critical value 2.553 (KV Table I 97.5th pct), two-sided 95% - field-by-field match with C9-R binding spec"
+    },
+    {
+      "item": "decision-time series / n semantics",
+      "result": "PASS",
+      "detail": "T = eligible decision timestamps; BTC-only 1 leg/timestamp -> T = n_gate = n_eligible; consistent with section 11; future multi-leg -> cluster mean; pooled legs forbidden"
+    },
+    {
+      "item": "nominal 95% vs synthetic calibration wording",
+      "result": "PASS",
+      "detail": "separate lines: nominal 95% two-sided vs synthetic acceptance PASS with 'synthetic != market' and boundary cell 0.905 fragility"
+    },
+    {
+      "item": "empirical calibration gate retained",
+      "result": "PASS",
+      "detail": "section 12 CALIBRATION and section 17 GATE 6 both retain LOCK-time real-signal empirical calibration gate"
+    },
+    {
+      "item": "22bps gate unchanged",
+      "result": "PASS",
+      "detail": "section 19 'CI-low < 22 bps -> FAIL' unchanged; section 12 adds pointer only"
+    },
+    {
+      "item": "Human Gate list bootstrap-era residue",
+      "result": "PASS",
+      "detail": "grep confirms no block_size/8-or-12/RESAMPLING_UNIT/SEED-frozen/bootstrap residue; only deletion record note in DETERMINISM line; GATE 1-8 + GATE-DISCOVERY-RAW-DELETE intact"
+    },
+    {
+      "item": "Mode B deletion requires independent Human Gate",
+      "result": "PASS",
+      "detail": "section 16 HUMAN_DELETE_APPROVAL (GATE-DISCOVERY-RAW-DELETE) and 'Codex may not self-approve deletion' unchanged"
+    }
+  ],
+  "unchanged_semantics": [
+    "n>=50 (section 11; independent condition in section 10)",
+    "22bps / CI-low>=22bps (section 19)",
+    "multiplicity Option A / PRIMARY_ONLY (section 13)",
+    "temporal isolation (sections 7/10)",
+    "Mode B retention (sections 16/18)",
+    "D60 / V60 (sections 7/10)",
+    "budget (section 14)",
+    "Robustness / Replication / Certification (sections 20-22)",
+    "M2 / M2' (section 24)",
+    "Track F (section 23)",
+    "production / live boundaries (sections 25/26)",
+    "STATUS = DRAFT / PROPOSED / NOT APPROVED"
+  ],
+  "git_safety": {
+    "head": "6c674fb980f8f4bcab575e57a24538803553c305",
+    "branch": "master",
+    "staged": "none",
+    "modified_this_turn": "docs/research/2026-09-05-btc-only-current-data-contract-draft.md (P1-P3 only; file untracked since creation, no committed baseline)",
+    "untracked_new": [
+      "docs/research/2026-09-05-btc-only-current-data-contract-draft.md (pre-existing untracked; updated)",
+      "docs/audits/2026-09-05-btc-only-current-data-contract-update/ (report.md, evidence.json)"
+    ],
+    "governance": "unchanged",
+    "m2": "unchanged",
+    "m2_prime": "unchanged",
+    "track_f": "unchanged",
+    "p5": "unchanged",
+    "frozen_zone": "unchanged",
+    "execution": "unchanged",
+    "production": "unchanged",
+    "user_wip": "untouched",
+    "commit": "NONE",
+    "push": "NONE",
+    "pr": "NONE"
+  },
+  "final_state": {
+    "NO_CONTRACT_ACTIVATION": true,
+    "NO_RESEARCH_UNIT": true,
+    "NO_LOCK": true,
+    "NO_PREREG": true,
+    "NO_DATA_ACQUISITION": true,
+    "NO_DISCOVERY": true,
+    "NO_VALIDATION": true,
+    "NO_SIGNAL_IMPLEMENTATION": true,
+    "NO_PRODUCTION_MODIFICATION": true,
+    "NO_COMMIT": true,
+    "NO_PUSH": true,
+    "NO_PR": true
+  }
+}

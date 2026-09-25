@@ -15,6 +15,7 @@ from sigforge.cli import (
     decision_replay_cmd,
     factor,
     forecast,
+    futures_measurement,
     paper,
     pilot,
     scan,
@@ -57,6 +58,7 @@ def main(argv: list[str] | None = None) -> int:
     trace_cmd.register_parsers(sub)
     decision_replay_cmd.register_parsers(sub)
     bootstrap_measurement.register_parsers(sub)
+    futures_measurement.register_parsers(sub)
 
     admin_group = sub.add_parser("admin", help="运维：backtest / outcomes / forecast-eval / leaderboard / doctor")
     admin_sub = admin_group.add_subparsers(dest="admin_command", required=True)
@@ -87,6 +89,7 @@ def main(argv: list[str] | None = None) -> int:
         trace_cmd,
         decision_replay_cmd,
         bootstrap_measurement,
+        futures_measurement,
         admin,
     ):
         dispatch = getattr(module, "dispatch_legacy", module.dispatch)

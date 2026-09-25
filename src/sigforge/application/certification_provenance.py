@@ -39,12 +39,8 @@ class ProvenanceVerdict:
 
 
 def _recompute_decision_fingerprint(decision: Any) -> str:
-    """Byte-exact replication of the authority fingerprint formula."""
-    import hashlib
-
-    canonical = json.dumps(decision.criteria_results, sort_keys=True, separators=(",", ":"))
-    payload = f"{decision.decision_id}|{decision.decision}|{canonical}"
-    return hashlib.sha256(payload.encode("utf-8")).hexdigest()
+    """Recompute the canonical CertificationDecision integrity fingerprint."""
+    return decision.computed_decision_fingerprint
 
 
 def verify_certification_provenance(
@@ -77,10 +73,10 @@ def verify_certification_provenance(
                 reasons.append("DECISION_FINGERPRINT_MISMATCH")
             if (candidate.evidence_fingerprint or "") != decision.evidence_fingerprint:
                 reasons.append("EVIDENCE_PROVENANCE_MISMATCH")
-            # GAP-B (Production Governance Hardening): the candidate binding
-            # must carry BOTH certification identities — the certification
-            # candidate id AND the strategy/hypothesis identity. Either
-            # missing or mismatching fails closed.
+            # GAP-B (legacy FirstOrderCandidate binding): this field is the
+            # historical certification-plane strategy/hypothesis carrier. It
+            # is not the R2 canonical StrategyDefinition.strategy_identity;
+            # the new C02-C05 path binds that identity separately.
             if not candidate.candidate_id:
                 reasons.append("CANDIDATE_ID_MISSING")
             elif candidate.candidate_id != decision.candidate_id:

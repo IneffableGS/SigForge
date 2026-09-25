@@ -1,0 +1,83 @@
+{
+ "pooled": {
+  "IS": {
+   "label": "IS",
+   "n": 445,
+   "mean_gross_bps": 17.56,
+   "mean_net_bps": 4.73,
+   "median_net_bps": -7.48,
+   "std_net_bps": 311.55,
+   "win_rate": 0.4921,
+   "dir_hit_rate": 0.5169
+  },
+  "OOS": {
+   "label": "OOS",
+   "n": 181,
+   "mean_gross_bps": 0.92,
+   "mean_net_bps": -11.82,
+   "median_net_bps": -11.93,
+   "std_net_bps": 188.89,
+   "win_rate": 0.3812,
+   "dir_hit_rate": 0.4254
+  }
+ },
+ "per_symbol_oos": {
+  "BTCUSDT": {
+   "label": "BTCUSDT",
+   "n": 65,
+   "mean_gross_bps": -4.21,
+   "mean_net_bps": -16.58,
+   "median_net_bps": -12.0,
+   "std_net_bps": 131.95,
+   "win_rate": 0.2923,
+   "dir_hit_rate": 0.3692
+  },
+  "ETHUSDT": {
+   "label": "ETHUSDT",
+   "n": 72,
+   "mean_gross_bps": 12.45,
+   "mean_net_bps": -0.34,
+   "median_net_bps": -12.25,
+   "std_net_bps": 166.41,
+   "win_rate": 0.375,
+   "dir_hit_rate": 0.4028
+  },
+  "SOLUSDT": {
+   "label": "SOLUSDT",
+   "n": 44,
+   "mean_gross_bps": -10.38,
+   "mean_net_bps": -23.55,
+   "median_net_bps": 32.3,
+   "std_net_bps": 278.07,
+   "win_rate": 0.5227,
+   "dir_hit_rate": 0.5455
+  }
+ },
+ "bootstrap": {
+  "method": "circular block",
+  "block_events": 21,
+  "B": 2000,
+  "seed": 7,
+  "n": 181,
+  "observed_mean_net_bps": -11.82,
+  "boot_mean_p50_bps": -17.14,
+  "p_one_sided": 0.7255,
+  "ci95_bps": [
+   -59.76,
+   48.42
+  ],
+  "reproducibility_rerun_identical": true
+ },
+ "replication": {
+  "symbols_positive": [],
+  "count": 0,
+  "required": ">=2/3",
+  "verdict": "FAIL"
+ },
+ "is_oos_direction_consistency": {
+  "IS_mean_net_bps": 4.73,
+  "OOS_mean_net_bps": -11.82,
+  "same_sign": false
+ },
+ "outcome_unavailable_events": 0
+}

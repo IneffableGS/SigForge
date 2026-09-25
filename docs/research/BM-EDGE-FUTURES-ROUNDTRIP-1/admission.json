@@ -1,0 +1,63 @@
+{
+  "admission_sha256": "fbb617927b888fa3fae9bb2633f8ffffb9f8fc8d9c5c30eb9683a970911aa753",
+  "admitted_at_utc": "2026-09-23T00:00:00Z",
+  "approver": "human-operator",
+  "baseline_git_head": "e458222b53bb6f26913bd720153457ba437afb7e",
+  "budget": {
+    "automatic_loop": false,
+    "maximum_capital_usdt": "50",
+    "maximum_open_measurement": 1,
+    "measurement_attempt_cap": 60,
+    "tests_conducted_max": 0,
+    "tests_conducted_max_rationale": "this measurement line performs no hypothesis tests; the caps below are the measurement bounds",
+    "valid_sample_target": 50
+  },
+  "claim_boundary": "measurement-only: this unit produces measured Economic Edge evidence and never restates or inherits IC Claim Plane semantics",
+  "classification_state": "PENDING_IDENTITY",
+  "created_at_utc": "2026-09-23T00:00:00Z",
+  "data_universe": {
+    "instrument": "linear_perpetual",
+    "market": "USDT-M_FUTURES",
+    "settlement_asset": "USDT",
+    "symbol_rule": "the authorized symbol_allowlist must be a subset of this unit's market class",
+    "symbol_source": "T3_MEASUREMENT_AUTHORIZATION_BM-AUTH-2",
+    "symbols": [
+      "BTCUSDT",
+      "ETHUSDT"
+    ],
+    "venue": "binance"
+  },
+  "decided_at_utc": "2026-09-23T00:00:00Z",
+  "expected_evidence": "REAL_EXCHANGE_FILL -> ROUND_TRIP -> NET ECONOMIC RETURN / BPS -> DIRECTIONAL_TRADE_EDGE (evidence_type DIRECTIONAL_TRADE_EDGE, measurement_source measured)",
+  "failure_condition": {
+    "account_scope_unproven": "certification track blocked",
+    "attempt_cap_exhausted": "STOP (no automatic extension)",
+    "cost_truth_missing": "UNKNOWN (fail-closed, never zero-filled)",
+    "lock_conflict": "INVALID",
+    "safety_exit": "excluded from valid n (HG-BM-06A)",
+    "validation_evidence_invalid": "INVALID"
+  },
+  "human_decision": "APPROVED",
+  "human_decision_source": "Gate 1 operator-approved values recorded in docs/governance/2026-09-23-futures-measurement-gate1-decision-package.md",
+  "identity_state": "BOUNDARY_ONLY",
+  "lock_state": "NOT_LOCKED",
+  "measurement_window": {
+    "end_utc": "PENDING_GATE_2",
+    "rule": "bounded Human-Gate-authorized window; the real window is fixed by read-only preflight + Gate 2 before REAL_MEASUREMENT_AUTHORIZED can be considered",
+    "start_utc": "PENDING_GATE_2"
+  },
+  "oos_contract_ref": {
+    "applicability": "REFERENCE_ONLY_NOT_RESTATED (measurement line has no OOS claim statistics)",
+    "hash": "16a58ec8f1049a8189feaede5eeb1e3f5628ee68d7002e75b3ce8de7888cde5e",
+    "hash_source": "sha256 of src/sigforge/layer7_evolution/alpha/claim_policy.py bytes",
+    "name": "claim_plane",
+    "version": "claim_policy_v1"
+  },
+  "parent_unit_id": null,
+  "predecessor_ids": [],
+  "prereg_spec_path": "docs/governance/2026-09-23-futures-measurement-gate1-decision-package.md",
+  "research_line": "ECONOMIC_EDGE",
+  "research_line_extension": "HG-BM-07A H2 = B (minimal Economic Edge semantics; RUAC v1 base structure preserved)",
+  "research_unit_id": "BM-EDGE-FUTURES-ROUNDTRIP-1",
+  "schema_version": "ru-admission-v1"
+}

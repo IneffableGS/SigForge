@@ -1,0 +1,93 @@
+{
+  "artifact": "BTC_ONLY_CURRENT_DATA_ONLY_BBO_CONTRACT_DESIGN",
+  "verdict": {
+    "architecture": "PASS",
+    "statistical_definitions": "CLOSED",
+    "retention_design": "PROPOSED (Mode B)",
+    "binding_contract": "NOT YET APPROVED",
+    "implementation": "NOT STARTED",
+    "research_unit": "NOT CREATED"
+  },
+  "date_utc": "2026-09-05",
+  "contract_draft_path": "docs/research/2026-09-05-btc-only-current-data-contract-draft.md",
+  "proposal": {
+    "symbol": "BTCUSDT",
+    "source": "Binance Official USD-M Futures WS bookTicker",
+    "evaluation": "per-symbol temporal",
+    "horizon": "h6 (PROPOSED - HUMAN GATE REQUIRED; only in-constraint candidate: h12 needs 120d raw 25.1GB > 22GB; h24 no feasible window)",
+    "discovery_clean_days": 60,
+    "validation_clean_days": 60,
+    "retention": "Mode B - Sealed Discovery Retention",
+    "n_upper_bound_60d_h6": 59,
+    "note": "59 is theoretical upper bound; actual n UNKNOWN until BBO signal pipeline implemented"
+  },
+  "deletion_ordering": {
+    "decision": "purge AFTER LOCK approval, BEFORE Validation start",
+    "rationale": "purge after validation start -> D+V raw coexist 29.1GB > 22GB (NOT feasible); purge before LOCK -> LOCK evidence lacks raw (weaker audit); purge between LOCK and Validation -> peak 15.3GB (FEASIBLE) with complete LOCK evidence",
+    "sequence": [
+      "Discovery complete",
+      "Discovery sealed (canonical+manifest+fingerprint+audit)",
+      "LOCK (raw present as evidence; human_approval)",
+      "GATE-DISCOVERY-RAW-DELETE (Human PASS)",
+      "Discovery raw purge",
+      "Validation start (Validation raw retained throughout)"
+    ]
+  },
+  "storage_measured": {
+    "allocatable_local_capacity_gb": 22.0,
+    "btc_raw_gb_per_day_mean": 0.209,
+    "btc_raw_gb_per_day_range": [0.145, 0.328],
+    "v60_raw_gb": 12.5,
+    "mode_b_peak_gb": 15.3,
+    "mode_a_peak_gb_D60_V60": 29.1,
+    "canonical_est_gb": "1.3-2.5"
+  },
+  "statistical_definitions_closed": {
+    "n": "n_raw -> n_eligible (= evaluator sample_count) -> n_gate; n_gate = n_eligible; n>=50 is counting criterion not independence claim; n_effective NOT used",
+    "ci": "time_block_bootstrap_mean_ci; 95%; resampling unit = decision timestamp block; SEED frozen at LOCK; BLOCK_SIZE 8 or 12 HUMAN GATE REQUIRED",
+    "multiplicity": "Option A; PRIMARY_ONLY; no automatic Bonferroni; alpha 0.05",
+    "gate": "n>=50 AND net>0 AND CI-low>=22.0bps AND PRIMARY_ONLY AND Evidence Dataset valid"
+  },
+  "human_gates": [
+    "GATE 1: approve BTC-only Current-Only Research Unit (this draft)",
+    "GATE 2: approve Mode B Sealed Discovery Retention",
+    "GATE 3: approve h6 as candidate horizon",
+    "GATE 4: approve Discovery = 60 clean UTC days",
+    "GATE 5: approve Validation = 60 clean UTC days",
+    "GATE 6: CI block size 8 or 12",
+    "GATE 7: Research Budget values (H_max/C_max/P_max/U_max)",
+    "GATE 8: storage retention / deletion authority",
+    "GATE-DISCOVERY-RAW-DELETE: per-Discovery-close deletion approval"
+  ],
+  "consistency_audit": {
+    "result": "PASS",
+    "checked": [
+      "n definition", "CI", "multiplicity", "temporal isolation", "retention",
+      "storage", "human gates", "failure semantics", "claim boundary",
+      "M2/M2-prime boundary", "Track F boundary", "P5/Frozen/Execution/Governance"
+    ],
+    "no_violations_found": [
+      "M2 reopen", "historical smuggling", "BTC+ETH panel ranking",
+      "h12/h24 storage contradiction", "automatic extension", "automatic deletion",
+      "validation leakage", "post-hoc horizon/block", "50=independent observations",
+      "Bonferroni x 95% CI conflict", "certification=live auth"
+    ]
+  },
+  "research_budget_proposal": {
+    "H_max": 20, "C_max": 9, "P_max": 50, "U_max": 3,
+    "validation_attempts": 1,
+    "discovery_reruns_per_unit": 0,
+    "note": "Proposal values - HUMAN GATE REQUIRED; existing governance prevails on conflict"
+  },
+  "git": {
+    "head": "6c674fb", "branch": "master", "sync": "in sync",
+    "staged": "none", "modified_this_turn": "none",
+    "untracked_new": [
+      "docs/research/2026-09-05-btc-only-current-data-contract-draft.md",
+      "docs/audits/2026-09-05-btc-only-current-data-contract-design/"
+    ],
+    "frozen_zone": "unchanged", "p5": "unchanged", "execution": "unchanged",
+    "governance": "unchanged", "m2": "unchanged", "m2_prime": "unchanged",
+    "production": "unchanged", "commit": "NONE", "push": "NONE", "pr": "NONE"
+  }
+}

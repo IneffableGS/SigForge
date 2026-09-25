@@ -1,0 +1,123 @@
+{
+  "artifact": "H_BBO_CD_BTCUSDT_H6_DATA_ACQUISITION_ACTIVE",
+  "date_utc": "2026-09-05",
+  "pre_start_gate": {
+    "verdict": "PASS",
+    "contract": {
+      "status": "BINDING / APPROVED",
+      "sha256": "8C219E035022F8CF02C86564E4C22810A95B503E5EAC900143D1FF7A512B00C8"
+    },
+    "unit": {
+      "id": "H-BBO-CD-BTCUSDT-H6",
+      "state": "INITIALIZED / NOT STARTED"
+    },
+    "prereg": "PREPARED / NOT LOCKED",
+    "isolated_root": "D:/sigforge_research/h-bbo-cd-btcusdt-h6",
+    "utc_clock": {
+      "status": "PASS",
+      "clock_check": "UTC_DRIFT_CHECK",
+      "checked_at_utc": "2026-09-05T16:42:51.732000+00:00",
+      "observed_drift_s": -0.152,
+      "threshold_s": 1.0,
+      "source": "binance_fapi_server_time"
+    },
+    "system_disk_watermark": {
+      "state": "WARNING",
+      "fraction": 0.7674,
+      "write_allowed": true
+    },
+    "research_budget": {
+      "state": "SAFE",
+      "used_gb": 0.0,
+      "budget_gb": 22.0,
+      "write_allowed": true
+    },
+    "preflight_unit": {
+      "verdict": "PASS",
+      "symbols": ["BTCUSDT"],
+      "ws_connected": true,
+      "ws_messages_20s": 1358,
+      "missing": [],
+      "extra_symbols": []
+    }
+  },
+  "collector": {
+    "started": true,
+    "pid": 5212,
+    "launcher": "scripts/start_bbo_cd_collector.ps1 -Start",
+    "symbols": ["BTCUSDT"],
+    "root": "D:/sigforge_research/h-bbo-cd-btcusdt-h6",
+    "flags": ["--storage-guard", "--capacity-gb 22", "--utc-clock-check"],
+    "logs": "D:/sigforge_research/h-bbo-cd-btcusdt-h6/logs/bbo-cd-20260906T004335Z.{out,err}.log",
+    "err_log_empty": true
+  },
+  "runtime_verification": {
+    "process_alive": true,
+    "heartbeat": {
+      "running": true,
+      "messages_seen": 7871,
+      "active_day_utc": "2026-09-05",
+      "reconnect_attempts": 0,
+      "fresh_age_s_lt_1": true
+    },
+    "raw_file": {
+      "path": "D:/sigforge_research/h-bbo-cd-btcusdt-h6/raw/2026-09-05/BTCUSDT.jsonl.gz",
+      "exists": true,
+      "size_bytes_initial": 75741,
+      "growing": true
+    },
+    "canonical_csv": {
+      "path": "D:/sigforge_research/h-bbo-cd-btcusdt-h6/binance-futures/book_ticker/BTCUSDT/BTCUSDT-2026-09-05.csv.gz",
+      "exists": true,
+      "size_bytes_initial": 30553,
+      "growing": true
+    },
+    "first_data": {
+      "event_time_utc_ms": 1788626616262,
+      "event_time_utc_iso": "2026-09-05T16:43:36.262000+00:00",
+      "symbol": "BTCUSDT",
+      "bid": "79884.70",
+      "ask": "79884.80"
+    },
+    "manifest": "no sealed day yet (first UTC day partial; sealed-day manifests produced at UTC rollover; machinery covered by tests)",
+    "status": "RUNNING",
+    "monitor": {
+      "verdict": "HEALTHY",
+      "exit_code": 0,
+      "process_alive": true,
+      "heartbeat_state": "RUNNING",
+      "disk": "OK"
+    }
+  },
+  "safety": {
+    "hypothesis_formation": false,
+    "lock": "NONE",
+    "validation": "NONE",
+    "discovery_started": false,
+    "delete_or_purge": "NONE",
+    "mode_b": "UNCHANGED",
+    "raw_delete_gate": "REQUIRED (not triggered)"
+  },
+  "git_safety": {
+    "head": "34369f251737dc06dadf9c27be22302220ca95da",
+    "commit_this_turn": "NONE",
+    "frozen_zone": "CLEAN",
+    "user_wip": "untouched",
+    "p5": "UNCHANGED",
+    "m2": "UNCHANGED",
+    "m2_prime": "UNCHANGED",
+    "production": "UNCHANGED",
+    "push": "NO",
+    "pr": "NO",
+    "merge": "NO"
+  },
+  "final_state": {
+    "DATA_ACQUISITION": "ACTIVE",
+    "DISCOVERY": "NOT STARTED",
+    "LOCK": "NONE",
+    "VALIDATION": "NONE",
+    "CERTIFICATION": "NOT REACHED",
+    "REAL_TRADING_ELIGIBLE": false,
+    "NEXT_HUMAN_GATE": "FORMAL DISCOVERY START"
+  }
+}

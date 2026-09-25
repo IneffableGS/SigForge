@@ -39,6 +39,7 @@ def test_no_bootstrap_intent_source_member_exists() -> None:
         "EXTERNAL",
         "RESEARCH_ADVISORY",
         "EXPERIMENTAL",
+        "STRATEGY_DECISION",
     }
 
 

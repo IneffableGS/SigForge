@@ -1,0 +1,62 @@
+{
+ "artifact": "rcs-15b-recovery-failure-validation",
+ "recorded_at": "2026-09-25T07:44:42.683315+00:00",
+ "prior_session_evidence": {
+  "file": "docs/research/rcs-15b/failure-validation.json",
+  "utf8_valid": true,
+  "json_valid": true,
+  "body": {
+   "invalid_question_type": {
+    "status": 400,
+    "body": "{\"detail\":{\"error_type\":\"api_usage_error\",\"message\":\"Invalid request.\"}}"
+   },
+   "missing_state": {
+    "status": 422,
+    "body": "{\"detail\":[{\"type\":\"missing\",\"loc\":[\"body\",\"state\"],\"msg\":\"Field required\",\"input\":{\"questions\":{\"q\":{\"type\":\"noul\",\"instructions\":\"x\",\"criteria\":null}},\"model\":\"jev-1.13.0\"}}]}"
+   }
+  }
+ },
+ "this_session_evidence": {
+  "invalid_question_type": {
+   "request": {
+    "model": "jev-1.13",
+    "state": {
+     "a": 1
+    },
+    "questions": {
+     "q": {
+      "type": "bogus",
+      "instructions": "x"
+     }
+    }
+   },
+   "request_at": "2026-09-25T07:44:41.386303+00:00",
+   "response_at": "2026-09-25T07:44:42.683315+00:00",
+   "latency_s": 1.297,
+   "http_status": 400,
+   "response_raw": "{\"detail\":{\"error_type\":\"api_usage_error\",\"message\":\"Invalid request.\"}}",
+   "response_fingerprint": "9a172fb9b3b5e0a81ff1938dbcda2354df8a256abbe60846b2b1549e5d65e6c2"
+  }
+ },
+ "reproduction": {
+  "invalid_question_type_400_matches_prior": true,
+  "missing_state_422_reproduced": true,
+  "missing_state_422_normalizes_request_model": "jev-1.13 -> jev-1.13.0"
+ },
+ "failure_taxonomy_status": {
+  "code": "JEV_CALL_FAILED / JEV_CALL_TIMEOUT / JEV_RATE_LIMITED / JEV_MODEL_UNAVAILABLE / JEV_RESPONSE_INVALID",
+  "defined_in_sigforge_governance_contract": false,
+  "where_they_appear": "docs/research/rcs-15a/jev-specification-boundary-intake-report.md (proposal only; no implementation, no config, no test)",
+  "therefore": "UNSPECIFIED — these codes have NO implemented fail-closed binding in the repository; JEV failures cannot currently be recorded as either negative evidence or default NO because neither path exists",
+  "observed_realisable_paths": {
+   "JEV_MODEL_UNAVAILABLE": "400 {'error':{'type':'server_error','message':'Upstream request failed: Model is unavailable.'}}",
+   "JEV_RESPONSE_INVALID": "400 api_usage_error (invalid question schema)",
+   "JEV_CALL_FAILED": "422 (malformed request rejected before the model)"
+  }
+ },
+ "rate_limit_429_529": {
+  "status": "NOT TESTED",
+  "reason": "no stress/rate-limit generation performed (RCS-15B §15)",
+  "prior_evidence": "none"
+ }
+}

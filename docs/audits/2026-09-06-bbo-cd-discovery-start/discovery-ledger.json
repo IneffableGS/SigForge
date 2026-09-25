@@ -1,0 +1,33 @@
+{
+  "unit_id": "H-BBO-CD-BTCUSDT-H6",
+  "contract_sha256": "8C219E035022F8CF02C86564E4C22810A95B503E5EAC900143D1FF7A512B00C8",
+  "discovery_start_utc": "2026-09-05T16:48:37Z",
+  "target_clean_days": 60,
+  "state": "ACTIVE",
+  "counters": {
+    "clean_days": 0,
+    "non_clean_days": 0,
+    "calendar_days": 0
+  },
+  "days": {
+    "2026-09-05": {
+      "status": "IN_PROGRESS_PARTIAL_START",
+      "expected_on_completion": "NON_CLEAN",
+      "reason": "collector started 2026-09-05T16:43:36Z; incomplete UTC day (partial start)",
+      "evidence": {
+        "collector_pid": 5212,
+        "first_data_utc_iso": "2026-09-05T16:43:36.262000+00:00",
+        "raw_bytes_at_start_snapshot": 438292,
+        "csv_bytes_at_start_snapshot": 168591,
+        "messages_seen_at_start_snapshot": 45659
+      }
+    }
+  },
+  "ledger_rules": {
+    "clean_day": "complete UTC day with sealed manifest, heartbeat continuity, coverage audit PASS, clock PASS, watermark not THROTTLE/PAUSED, WORM integrity",
+    "non_clean_day": "counted as audit evidence with reason; excluded from clean counter",
+    "update_cadence": "after each UTC rollover (daily audit of the previous UTC day)",
+    "stop_condition": "clean_days == 60 -> state DISCOVERY_COMPLETE -> STOP - WAIT FOR HUMAN GATE (no automatic hypothesis formation or LOCK)"
+  },
+  "last_updated_utc": "2026-09-05T16:48:37Z"
+}

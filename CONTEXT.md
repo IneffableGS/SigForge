@@ -43,3 +43,15 @@ _Avoid_: strategy id, agent id
 **AAE Phase**:
 Adaptive Alpha Engine Phase（原 "Phase 3"）。目标是建裁判与记分牌、验证 Alpha 是否真实存在，不追求盈利本身。
 _Avoid_: Phase 3, alpha sprint
+
+**Research Evidence**:
+ResearchResult 的 research-only provenance/input 投影。它必须保留
+research_result_id、ResearchRun、dataset、validation contract 与 trace binding，
+但不代表 Qualification、Candidate、Certification 或 Production Authority。
+_Avoid_: EvidencePackage, candidate-bound evidence
+
+**Candidate-bound EvidencePackage**:
+现有 Certification authority 的 sealed evidence contract。它要求
+candidate_id，并保持既有 canonical fingerprint 与 certification 语义；它不是
+Research Evidence 的别名，也不得被 research-only artifact 隐式替代。
+_Avoid_: research-only evidence, qualification evidence

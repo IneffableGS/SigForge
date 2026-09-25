@@ -1,0 +1,10 @@
+{
+ "invalid_question_type": {
+  "status": 400,
+  "body": "{\"detail\":{\"error_type\":\"api_usage_error\",\"message\":\"Invalid request.\"}}"
+ },
+ "missing_state": {
+  "status": 422,
+  "body": "{\"detail\":[{\"type\":\"missing\",\"loc\":[\"body\",\"state\"],\"msg\":\"Field required\",\"input\":{\"questions\":{\"q\":{\"type\":\"noul\",\"instructions\":\"x\",\"criteria\":null}},\"model\":\"jev-1.13.0\"}}]}"
+ }
+}

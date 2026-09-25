@@ -302,8 +302,16 @@ def dataset_declaration_payload(
     scope: Mapping[str, Any],
     universe_binding_semantics: Mapping[str, Any],
     dataset_provenance: Mapping[str, Any],
+    measurement_direction: Mapping[str, Any] | None = None,
 ) -> dict[str, Any]:
-    """The canonical T4 declaration payload (no future/result-bearing fields)."""
+    """The canonical T4 declaration payload (no future/result-bearing fields).
+
+    ``measurement_direction`` is an OPTIONAL additive extension (Human Decision
+    2026-09-25, DIRECTION OWNERSHIP = (b)): it fixes the measurement experiment's entry
+    direction as a declaration-level parameter — it is NOT a strategy signal, NOT a
+    StrategyDecision, and NOT a production direction.  Omitted/None keeps the historical
+    payload shape byte-identical so old declarations stay readable and unchanged.
+    """
     for name, value in (
         ("research_unit_lock_sha256", research_unit_lock_sha256),
         ("research_unit_identity_sha256", research_unit_identity_sha256),
@@ -340,6 +348,28 @@ def dataset_declaration_payload(
         "universe_binding_semantics": dict(universe_binding_semantics),
         "dataset_provenance": dict(dataset_provenance),
     }
+    if measurement_direction is not None:
+        direction = str((measurement_direction or {}).get("direction") or "").strip().upper()
+        if direction not in ("LONG", "SHORT"):
+            raise BootstrapMeasurementDatasetError(f"{REASON_BINDING_MISSING}:measurement_direction")
+        created_by = str(
+            (measurement_direction or {}).get("created_by") or ""
+        ).strip()
+        created_at = str(
+            (measurement_direction or {}).get("created_at_utc") or ""
+        ).strip()
+        if not created_by or not created_at:
+            raise BootstrapMeasurementDatasetError(
+                f"{REASON_BINDING_MISSING}:measurement_direction_provenance"
+            )
+        payload["measurement_direction"] = {
+            "direction": direction,
+            "created_by": created_by,
+            "created_at_utc": canonical_timestamp(
+                created_at, field="measurement_direction.created_at_utc"
+            ),
+            "ownership": "declaration-level measurement parameter",
+        }
     _assert_no_forbidden_keys(payload)
     return payload
 

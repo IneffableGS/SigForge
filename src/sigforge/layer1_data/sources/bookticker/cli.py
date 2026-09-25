@@ -98,6 +98,10 @@ def main() -> None:
         help="forward-collector ops monitor: liveness + restart-safety + disk",
     )
     monitor_p.add_argument("--root", required=True)
+    # Alert thresholds; defaults mirror forward_check.disk_headroom (30/10/5).
+    monitor_p.add_argument("--budget-gb", type=float, default=30.0)
+    monitor_p.add_argument("--warn-gb", type=float, default=10.0)
+    monitor_p.add_argument("--crit-gb", type=float, default=5.0)
 
     args = parser.parse_args()
     if args.command == "run":
@@ -120,7 +124,14 @@ def main() -> None:
         print(json.dumps(root_status(root=args.root), indent=2, sort_keys=True))
         return
     if args.command == "monitor":
-        sys.exit(_run_monitor(args.root))
+        sys.exit(
+            _run_monitor(
+                args.root,
+                budget_gb=args.budget_gb,
+                warn_gb=args.warn_gb,
+                crit_gb=args.crit_gb,
+            )
+        )
     if args.command == "seal":
         day = datetime.strptime(args.day, "%Y-%m-%d").replace(tzinfo=timezone.utc)
         if not _is_sealable_day(day):
@@ -244,7 +255,13 @@ async def _run_collector_with_signals(
     )
 
 
-def _run_monitor(root: str) -> int:
+def _run_monitor(
+    root: str,
+    *,
+    budget_gb: float = 30.0,
+    warn_gb: float = 10.0,
+    crit_gb: float = 5.0,
+) -> int:
     """One-shot forward-collector operational monitor.
 
     Reads the heartbeat (liveness), the newest collector pid file (process
@@ -298,7 +315,13 @@ def _run_monitor(root: str) -> int:
         for p in root_path.rglob("*")
         if p.is_file()
     ) / (1024 ** 3)
-    disk = disk_headroom(free_gb=free_gb, forward_root_gb=root_gb)
+    disk = disk_headroom(
+        free_gb=free_gb,
+        forward_root_gb=root_gb,
+        warn_gb=warn_gb,
+        crit_gb=crit_gb,
+        forward_budget_gb=budget_gb,
+    )
     restart = restart_safety(
         heartbeat_state=live,
         process_alive=process_alive,

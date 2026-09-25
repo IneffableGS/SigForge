@@ -277,6 +277,10 @@ data_gate:
 execution:
   backend: native
   auto_confirm_modes: []
+  # Experiment 0 minimum live fix: the one-shot exit must be an explicit HITL
+  # PendingApproval, never auto-executed inside propose (CLOSE/FORCE_REDUCE only
+  # auto-execute when auto_close_reduce is true).
+  auto_close_reduce: false
   freqtrade:
     enabled: false
     config_path: freqtrade/user_data/config/sigforge_testnet.json

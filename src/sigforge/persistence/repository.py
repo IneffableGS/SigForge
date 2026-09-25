@@ -263,6 +263,19 @@ class Repository:
         *,
         expires_at: str | None = None,
     ) -> None:
+        # A pending approval is identity-bound for its entire lifecycle.
+        # Reusing an approval_id for another intent would make validate(A) →
+        # confirm(B) possible.  Status/expiry updates for the same intent stay
+        # supported; identity-changing replacements fail closed.
+        with self._connect() as conn:
+            row = conn.execute(
+                "SELECT intent_json FROM pending_approvals WHERE approval_id = ?",
+                (approval.approval_id,),
+            ).fetchone()
+        if row is not None:
+            existing = json.loads(str(row["intent_json"]))
+            if existing.get("intent_id") != approval.intent.intent_id:
+                raise ValueError("pending approval intent identity is immutable")
         if expires_at is None:
             with self._connect() as conn:
                 row = conn.execute(

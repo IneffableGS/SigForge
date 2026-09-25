@@ -1,0 +1,53 @@
+{
+  "schema_version": "forecast-artifact-v1",
+  "kind": "canonical_forecast_artifact",
+  "required_fields": [
+    "forecast_id", "model_id", "model_version", "checkpoint_identity",
+    "as_of", "data_availability_timestamp", "symbol", "venue",
+    "input_window", "forecast_horizon", "forecast_frequency",
+    "forecast_value", "forecast_direction", "uncertainty",
+    "input_fingerprint", "created_at", "forecast_fingerprint"
+  ],
+  "optional_fields": ["forecast_path", "quantiles"],
+  "forbidden_fields": [
+    "position", "position_size", "order", "order_type", "side_for_execution",
+    "entry_price_for_order", "stop_loss", "take_profit", "leverage",
+    "capital_allocation", "venue_routing", "trade_intent",
+    "promotion_to_candidate", "promotion_to_production"
+  ],
+  "semantics": {
+    "as_of": "input window end label: the label time of the LAST input bar (equals input_window.end). It is NOT an availability boundary; see temporal_ruling (D-JEV-07 = T2, 2026-09-25)",
+    "data_availability_timestamp": "when the last input row became available (official archive publication / provider received_time)",
+    "forecast_direction": "sign of forecast_return (up/down) - forecast output only, NOT a trade instruction",
+    "uncertainty": "model quantiles (2.5: continuous quantile head; 3.0: q10..q90 per config)",
+    "forecast_fingerprint": "self-excluding sha256 over canonical artifact (sorted keys, tight separators)"
+  },
+  "pt_contract": {
+    "chain": "T_exchange <= T_available <= T_forecast_created <= T_entry",
+    "rule": "every input row availability <= data_availability_timestamp; exchange_ts<=as_of but received_time>data_availability_timestamp => LOOK-AHEAD FAIL; data_availability_timestamp <= T_entry is mandatory (a state whose last row became available after T_entry must not enter a decision)",
+    "implementation": "sigforge.layer2_forecast.forecast_artifact"
+  },
+  "temporal_ruling": {
+    "decision_id": "D-JEV-07",
+    "option": "T2",
+    "decided_at_utc": "2026-09-25",
+    "semantics_revision": "v1.1-t2",
+    "what_changed": "as_of is redefined as the last input bar's label (window end) instead of the input availability boundary; the look-ahead rule now binds every input row's availability to data_availability_timestamp, and adds the explicit requirement data_availability_timestamp <= T_entry",
+    "why": "the frozen RCS-14c artifact and the RCS-15 validation fixture both store data_availability_timestamp > as_of (2026-08-21T00:00:00Z > 2026-08-20T22:00:00Z) with as_of exactly equal to input_window.end; the previous wording made that pair self-contradictory (RCS-15B closure reconciliation §3)",
+    "not_changed": [
+      "the artifact field list / format (still forecast-artifact-v1; no field added, removed or retyped)",
+      "the frozen RCS-14c artifact values and the RCS-15 validation fixture values and their fingerprints",
+      "T_exchange <= T_available <= T_forecast_created <= T_entry"
+    ],
+    "consequences_to_apply_separately": [
+      "src/sigforge/layer2_forecast/forecast_artifact.py module docstring still states the old rule ('availability > as_of => LOOK-AHEAD') and still contains NO enforcement; editing that production module is not covered by D-JEV-07 and remains unexecuted (CONTRACT DRIFT, recorded)",
+      "no new artifact or fingerprint was produced by this ruling; historical artifacts are not repaired in place"
+    ]
+  },
+  "implementation": {
+    "module": "src/sigforge/layer2_forecast/forecast_artifact.py",
+    "tests": "tests/test_forecast_artifact.py (4 passed)",
+    "self_excluding_fingerprint": true,
+    "canonical_serialization": "json sort_keys=True separators=(,,) ensure_ascii=False"
+  }
+}

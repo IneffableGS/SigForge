@@ -20,6 +20,7 @@ import json
 from pathlib import Path
 
 from sigforge.contracts.certification_decision import CertificationDecision
+from sigforge.contracts.canonical_serialization import fingerprint as canonical_fingerprint
 from sigforge.contracts.evidence_package import EvidencePackage
 from sigforge.layer7_evolution.alpha.production_contract import (
     DIRECTIONAL_TRADE_EDGE,
@@ -134,16 +135,26 @@ def evaluate_certification(
         if value != "PASS":
             reasons.append(f"{name}={value}")
     decision = "CERTIFIED" if not reasons else "NOT_CERTIFIED"
-    payload = {
+    identity_payload = {
+        "fingerprint_target": "certification_decision_v1",
         "candidate_id": candidate_id,
         "research_run_id": research_run_id,
         "hypothesis_id": hypothesis_id,
-        "rules_version": rules_version,
-        "package_canonical": _canonical(package),
+        "decision": decision,
+        "decision_reason": "; ".join(reasons) if reasons else "all criteria PASS",
+        "criteria_results": dict(sorted(criteria_results.items())),
+        "evidence_fingerprint": fingerprint,
+        "certification_rules_version": rules_version,
+        "certification_input_fingerprint": _sha256_text(_canonical(package)),
     }
-    decision_id = _sha256_text(_canonical(payload))
-    decision_fingerprint = _sha256_text(
-        f"{decision_id}|{decision}|{_canonical(criteria_results)}"
+    decision_id = canonical_fingerprint(identity_payload)
+    decision_fingerprint = canonical_fingerprint(
+        {
+            "fingerprint_target": "certification_decision_integrity_v1",
+            "decision_id": decision_id,
+            "decision": decision,
+            "criteria_results": dict(sorted(criteria_results.items())),
+        }
     )
     return CertificationDecision(
         candidate_id=candidate_id,
@@ -157,6 +168,7 @@ def evaluate_certification(
         decision_id=decision_id,
         decision_fingerprint=decision_fingerprint,
         decision_timestamp_utc=CertificationDecision.now_utc(),
+        certification_input_fingerprint=_sha256_text(_canonical(package)),
     )
 
 
@@ -275,6 +287,29 @@ def _invalid(package: dict, reason: str) -> CertificationDecision:
     fingerprint = package.get("evidence_fingerprint")
     if not isinstance(fingerprint, str) or len(fingerprint) != 64:
         fingerprint = "0" * 64
+    rules_version = str(package.get("rules_version") or DEFAULT_RULES_VERSION)
+    input_fingerprint = _sha256_text(_canonical(package))
+    identity_payload = {
+        "fingerprint_target": "certification_decision_v1",
+        "candidate_id": str(package.get("candidate_id") or "unknown"),
+        "research_run_id": str(package.get("research_run_id") or "unknown"),
+        "hypothesis_id": str(package.get("hypothesis_id") or "unknown"),
+        "decision": "INVALID",
+        "decision_reason": reason,
+        "criteria_results": {},
+        "evidence_fingerprint": fingerprint,
+        "certification_rules_version": rules_version,
+        "certification_input_fingerprint": input_fingerprint,
+    }
+    decision_id = canonical_fingerprint(identity_payload)
+    decision_fingerprint = canonical_fingerprint(
+        {
+            "fingerprint_target": "certification_decision_integrity_v1",
+            "decision_id": decision_id,
+            "decision": "INVALID",
+            "criteria_results": {},
+        }
+    )
     decision = CertificationDecision(
         candidate_id=str(package.get("candidate_id") or "unknown"),
         research_run_id=str(package.get("research_run_id") or "unknown"),
@@ -283,10 +318,11 @@ def _invalid(package: dict, reason: str) -> CertificationDecision:
         decision_reason=reason,
         criteria_results={},
         evidence_fingerprint=fingerprint,
-        certification_rules_version=str(package.get("rules_version") or DEFAULT_RULES_VERSION),
-        decision_id=_sha256_text("invalid:" + _canonical(package)),
-        decision_fingerprint=_sha256_text("invalid-fingerprint"),
+        certification_rules_version=rules_version,
+        decision_id=decision_id,
+        decision_fingerprint=decision_fingerprint,
         decision_timestamp_utc=CertificationDecision.now_utc(),
+        certification_input_fingerprint=input_fingerprint,
     )
     return decision
 

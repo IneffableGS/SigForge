@@ -1,0 +1,79 @@
+{
+  "artifact": "H_BBO_CD_BTCUSDT_H6_DATA_ACQUISITION_START_PRE_GATE",
+  "date_utc": "2026-09-05",
+  "result": "BLOCKED",
+  "collector_started": false,
+  "contract": {
+    "identity": "docs/research/2026-09-05-btc-only-current-data-contract-draft.md",
+    "status": "BINDING / APPROVED",
+    "sha256": "8C219E035022F8CF02C86564E4C22810A95B503E5EAC900143D1FF7A512B00C8"
+  },
+  "unit": {
+    "id": "H-BBO-CD-BTCUSDT-H6",
+    "state": "INITIALIZED / NOT STARTED",
+    "prereg": "PREPARED / NOT LOCKED",
+    "lock": "NONE",
+    "validation": "NONE",
+    "signal": "NONE"
+  },
+  "preflight": {
+    "contract_scope": "PASS",
+    "root_config": "D:/sigforge_research/h-bbo-cd-btcusdt-h6 (isolated; dir not yet created)",
+    "utc_clock": {
+      "status": "PASS",
+      "clock_check": "UTC_DRIFT_CHECK",
+      "checked_at_utc": "2026-09-05T16:35:38.161000+00:00",
+      "observed_drift_s": -0.103,
+      "threshold_s": 1.0,
+      "source": "binance_fapi_server_time"
+    },
+    "disk_watermark": {
+      "status": "BLOCKER",
+      "id": "B1",
+      "detail": "committed semantics check_capacity(used_gb(drive)=76.73, capacity_gb=22) -> fraction 3.49 -> PAUSED -> collector refuses start; capacity semantics mismatch (drive-used vs 22GB allocatable budget)",
+      "proposal": "fraction = used/(used+free) (drive usage) OR root-bytes vs 22GB; keep 22GB as budget metadata; needs code+config+tests and re-approval"
+    },
+    "legacy_preflight": {
+      "status": "BLOCKER",
+      "id": "B2",
+      "detail": "stock preflight probes 19-symbol runbook via WS (violates BTCUSDT-only) and requires >=30GB free (D: free=23.27GB); needs optional BTCUSDT-only research preflight entry",
+      "proposal": "add --symbols / research-unit preflight variant; legacy default unchanged; needs code+tests and re-approval"
+    },
+    "infrastructure": {
+      "heartbeat": "AVAILABLE",
+      "watchdog": "AVAILABLE",
+      "reconnect_logging": "AVAILABLE",
+      "daily_sealing": "AVAILABLE",
+      "coverage_audit": "AVAILABLE",
+      "monitor_alert": "AVAILABLE",
+      "worm": "AVAILABLE",
+      "canonicalization": "AVAILABLE",
+      "restart_recovery": "AVAILABLE",
+      "network_outage": "AVAILABLE"
+    },
+    "verdict": "FAIL (2 blockers)"
+  },
+  "no_start_confirmed": {
+    "collector_process": "NOT STARTED",
+    "binance_ws_connection": "NOT ATTEMPTED (only keyless REST server-time call for clock check)",
+    "data_created": false,
+    "raw_jsonl_created": false,
+    "discovery_day_accumulated": false,
+    "delete_or_purge": "NONE",
+    "discovery": "NOT FORMALLY STARTED (no existing auto-rule; formal Discovery Start requires next Human Gate)"
+  },
+  "git_safety": {
+    "head": "8a02d3450b9c64b3ee2b4f8fe1b6df5a26b7cfd7",
+    "branch": "master",
+    "ahead_of_origin": 2,
+    "modified_this_turn": "none",
+    "untracked_new": ["docs/audits/2026-09-06-bbo-cd-data-acquisition-start/ (report.md, evidence.json)"],
+    "commit": "NONE",
+    "push": "NO",
+    "pr": "NO",
+    "merge": "NO",
+    "user_wip": "untouched",
+    "frozen_zone": "CLEAN"
+  },
+  "next_human_gate": "approve minimal Track F fixes B1 (disk watermark capacity semantics) + B2 (BTCUSDT-only research preflight), then re-run pre-start gate and Data Acquisition Start"
+}

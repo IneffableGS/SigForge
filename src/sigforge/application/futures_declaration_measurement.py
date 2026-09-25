@@ -1,0 +1,608 @@
+"""Declaration-driven futures measurement seam (HG-1, 2026-09-25).
+
+Everything about one measurement (identity, authorization, symbol, caps, window) is read
+from ONE canonical measurement declaration produced by the existing producer
+(``bootstrap_measurement_dataset.dataset_declaration_payload``).  No legacy fallback:
+the historical chain (186f2cde…), BM-AUTH-2, ETHUSDT and identity_binding.json are never
+used as an identity/authorization/symbol source — only as negative-test material.
+
+Fail-closed codes: DECLARATION_FINGERPRINT_MISMATCH · DECLARATION_INVALID · SYMBOL_MISMATCH ·
+NOTIONAL_CAP_INVALID · CAPITAL_CAP_INVALID · ATTEMPT_CAP_INVALID · SAMPLE_TARGET_INVALID ·
+CONCURRENCY_INVALID · WINDOW_INVALID · MAPPING_MISSING · MAPPING_CONFLICT · MAPPING_MISMATCH ·
+UNIT_RESOLUTION_FAILED · UNIT_MISMATCH · LOCK_MISMATCH · IDENTITY_MISMATCH ·
+PROCEDURE_MISMATCH · AUTHORIZATION_ID_MISSING · VENUE_NOT_TRADING · QUANTITY_UNAVAILABLE ·
+ORDER_CONFIRMATION_MISSING.
+"""
+
+from __future__ import annotations
+
+import json
+from dataclasses import dataclass
+from datetime import datetime, timedelta, timezone
+from decimal import ROUND_DOWN, Decimal
+from pathlib import Path
+from typing import Any, Mapping, Protocol
+
+from sigforge.application.research_registry_store import HypothesisMappingStore
+from sigforge.application.research_unit_resolver import resolve_research_unit
+from sigforge.contracts.bootstrap_measurement_dataset import (
+    dataset_declaration_fingerprint,
+    economic_measurement_contract_identity,
+    exclusion_contract_identity,
+    inclusion_contract_identity,
+    procedure_identity as canonical_procedure_identity,
+    verify_dataset_declaration,
+)
+
+ORDER_CONFIRMATION = "APPROVE REAL SOLUSDT FUTURES MEASUREMENT ORDER"
+_WRAPPER_KEYS = frozenset(
+    {
+        "kind",
+        "version",
+        "human_decision",
+        "approved_by",
+        "approved_at_utc",
+        "t4_fingerprint",
+        "mapping_fingerprint",
+        # document-level supersession metadata (not part of the canonical payload)
+        "supersedes",
+    }
+)
+_WINDOW = timedelta(hours=24)
+
+
+class DeclarationMeasurementError(RuntimeError):
+    """Fail-closed declaration/measurement error (message starts with a code)."""
+
+
+class MarketData(Protocol):
+    def fetch_reference_price(self, symbol: str) -> Decimal: ...
+
+    def fetch_venue_filter(self, symbol: str) -> Any: ...
+
+
+@dataclass(frozen=True)
+class DeclarationScope:
+    declaration_path: str
+    declaration_fingerprint: str
+    research_unit_ref: str
+    research_unit_identity_sha256: str
+    lock_sha256: str
+    mapping_fingerprint: str
+    research_hypothesis_ref: str
+    production_hypothesis_id: str
+    authorization_id: str
+    procedure_identity: str
+    symbol: str
+    maximum_notional: Decimal
+    maximum_capital: Decimal
+    attempt_cap: int
+    valid_sample_target: int
+    maximum_concurrent_open_measurement: int
+    window_start: datetime
+    window_end: datetime
+    dataset_identity_fingerprint: str = ""
+    declaration_approved_at_utc: str = ""
+    measurement_direction: str | None = None
+    direction_created_by: str = ""
+    direction_created_at_utc: str = ""
+
+
+def declaration_payload(document: Mapping[str, Any]) -> dict[str, Any]:
+    """The canonical declaration payload (wrapper/metadata keys removed)."""
+    return {k: v for k, v in document.items() if k not in _WRAPPER_KEYS}
+
+
+def _ts(value: Any, field: str) -> datetime:
+    try:
+        parsed = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+    except ValueError as exc:
+        raise DeclarationMeasurementError(f"WINDOW_INVALID:{field}") from exc
+    if parsed.tzinfo is None:
+        raise DeclarationMeasurementError(f"WINDOW_INVALID:{field}")
+    return parsed.astimezone(timezone.utc)
+
+
+def _int(value: Any, code: str, expected: int) -> int:
+    try:
+        parsed = int(value)
+    except (TypeError, ValueError) as exc:
+        raise DeclarationMeasurementError(code) from exc
+    if parsed != expected:
+        raise DeclarationMeasurementError(code)
+    return parsed
+
+
+def validate_declaration(
+    document: Mapping[str, Any],
+    *,
+    declaration_path: str | Path,
+    registry_root: str | Path,
+    unit_dir: str | Path,
+    now: datetime | None = None,
+) -> DeclarationScope:
+    """Verify one declaration end-to-end (no network, no writes)."""
+    payload = declaration_payload(document)
+    fingerprint = dataset_declaration_fingerprint(payload)
+    if str(document.get("t4_fingerprint") or "") != fingerprint:
+        raise DeclarationMeasurementError("DECLARATION_FINGERPRINT_MISMATCH")
+    ok, reasons = verify_dataset_declaration(payload)
+    if not ok:
+        raise DeclarationMeasurementError("DECLARATION_INVALID:" + ",".join(reasons))
+
+    scope = payload["canonical_scope"]
+    symbols = tuple(scope.get("symbol_allowlist") or ())
+    if symbols != ("SOLUSDT",):
+        raise DeclarationMeasurementError(f"SYMBOL_MISMATCH:{symbols}")
+    maximum_notional = Decimal(str(scope["maximum_notional"]))
+    maximum_capital = Decimal(str(scope["maximum_capital"]))
+    if maximum_notional > Decimal("50") or maximum_notional <= 0:
+        raise DeclarationMeasurementError("NOTIONAL_CAP_INVALID")
+    if maximum_capital > Decimal("50") or maximum_capital <= 0:
+        raise DeclarationMeasurementError("CAPITAL_CAP_INVALID")
+
+    provenance = payload["dataset_provenance"]
+    authorization_id = str(provenance.get("authorization_id") or "").strip()
+    if not authorization_id:
+        raise DeclarationMeasurementError("AUTHORIZATION_ID_MISSING")
+    attempt_cap = _int(provenance.get("attempt_cap"), "ATTEMPT_CAP_INVALID", 1)
+    sample_target = _int(provenance.get("valid_sample_target"), "SAMPLE_TARGET_INVALID", 1)
+    concurrency = _int(
+        provenance.get("maximum_concurrent_open_measurement"), "CONCURRENCY_INVALID", 1
+    )
+
+    start = _ts(scope.get("window_start"), "window_start")
+    end = _ts(scope.get("window_end"), "window_end")
+    moment = now or datetime.now(timezone.utc)
+    if start >= end or (end - start) != _WINDOW:
+        raise DeclarationMeasurementError("WINDOW_INVALID:span")
+    if not (start <= moment <= end):
+        raise DeclarationMeasurementError("WINDOW_INVALID:not_open")
+
+    unit_ref = str(payload["research_unit_ref"])
+    lock_sha256 = str(payload["research_unit_lock_sha256"])
+    identity_sha256 = str(payload["research_unit_identity_sha256"])
+    dataset_identity_fingerprint = str(
+        (payload.get("dataset_provenance") or {}).get(
+            "gate1_dataset_declaration_fingerprint"
+        )
+        or ""
+    )
+    document_mapping = str(document.get("mapping_fingerprint") or "")
+    declared_mapping = str(payload["hypothesis_mapping_fingerprint"])
+    if document_mapping != declared_mapping:
+        raise DeclarationMeasurementError("MAPPING_MISMATCH")
+
+    rows = [
+        record
+        for record in HypothesisMappingStore.from_root(registry_root).records()
+        if record.research_unit_ref == unit_ref and record.lock_sha256 == lock_sha256
+    ]
+    if not rows:
+        raise DeclarationMeasurementError("MAPPING_MISSING")
+    if len(rows) > 1:
+        raise DeclarationMeasurementError("MAPPING_CONFLICT")
+    record = rows[0]
+    if record.mapping_fingerprint != declared_mapping or record.status != "ACTIVE":
+        raise DeclarationMeasurementError("MAPPING_MISMATCH")
+
+    direction_block = payload.get("measurement_direction")
+    direction_value: str | None = None
+    direction_created_by = ""
+    direction_created_at = ""
+    if direction_block is not None:
+        if not isinstance(direction_block, Mapping):
+            raise DeclarationMeasurementError("DIRECTION_INVALID:shape")
+        direction_value = str(direction_block.get("direction") or "").strip().upper()
+        if direction_value not in ("LONG", "SHORT"):
+            raise DeclarationMeasurementError("DIRECTION_INVALID:value")
+        direction_created_by = str(direction_block.get("created_by") or "").strip()
+        direction_created_at = str(direction_block.get("created_at_utc") or "").strip()
+        if not direction_created_by or not direction_created_at:
+            raise DeclarationMeasurementError("DIRECTION_INVALID:provenance")
+
+    unit_path = Path(unit_dir)
+    try:
+        unit = resolve_research_unit(
+            unit_path / "lock.json", admission_path=unit_path / "admission.json"
+        )
+    except Exception as exc:  # noqa: BLE001 - unresolvable unit is BLOCK
+        raise DeclarationMeasurementError(f"UNIT_RESOLUTION_FAILED:{exc}") from exc
+    if unit.research_unit_ref != unit_ref:
+        raise DeclarationMeasurementError("UNIT_MISMATCH")
+    if unit.research_unit_lock_sha256 != lock_sha256:
+        raise DeclarationMeasurementError("LOCK_MISMATCH")
+    if unit.research_unit_identity_sha256 != identity_sha256:
+        raise DeclarationMeasurementError("IDENTITY_MISMATCH")
+
+    for name, declared, canonical in (
+        ("procedure_identity", str(payload["procedure_identity"]), canonical_procedure_identity()),
+        ("inclusion_contract_identity", str(payload["inclusion_contract_identity"]), inclusion_contract_identity()),
+        ("exclusion_contract_identity", str(payload["exclusion_contract_identity"]), exclusion_contract_identity()),
+        (
+            "economic_measurement_contract_identity",
+            str(payload["economic_measurement_contract_identity"]),
+            economic_measurement_contract_identity(),
+        ),
+    ):
+        if declared != canonical:
+            raise DeclarationMeasurementError(f"PROCEDURE_MISMATCH:{name}")
+
+    return DeclarationScope(
+        declaration_path=str(declaration_path),
+        declaration_fingerprint=fingerprint,
+        research_unit_ref=unit_ref,
+        research_unit_identity_sha256=identity_sha256,
+        lock_sha256=lock_sha256,
+        mapping_fingerprint=declared_mapping,
+        research_hypothesis_ref=record.research_hypothesis_ref,
+        production_hypothesis_id=record.production_hypothesis_id,
+        authorization_id=authorization_id,
+        procedure_identity=str(payload["procedure_identity"]),
+        symbol="SOLUSDT",
+        maximum_notional=maximum_notional,
+        maximum_capital=maximum_capital,
+        attempt_cap=attempt_cap,
+        valid_sample_target=sample_target,
+        maximum_concurrent_open_measurement=concurrency,
+        window_start=start,
+        window_end=end,
+        dataset_identity_fingerprint=dataset_identity_fingerprint,
+        declaration_approved_at_utc=str(document.get("approved_at_utc") or ""),
+        measurement_direction=direction_value,
+        direction_created_by=direction_created_by,
+        direction_created_at_utc=direction_created_at,
+    )
+
+
+def load_and_validate_declaration(
+    path: str | Path,
+    *,
+    registry_root: str | Path,
+    unit_dir: str | Path,
+    now: datetime | None = None,
+) -> DeclarationScope:
+    document = json.loads(Path(path).read_text(encoding="utf-8"))
+    return validate_declaration(
+        document,
+        declaration_path=path,
+        registry_root=registry_root,
+        unit_dir=unit_dir,
+        now=now,
+    )
+
+
+def build_preview(scope: DeclarationScope, *, market: MarketData) -> dict[str, Any]:
+    """Live reference sizing (read-only market data; never places an order)."""
+    price = Decimal(market.fetch_reference_price(scope.symbol))
+    venue = market.fetch_venue_filter(scope.symbol)
+    if str(getattr(venue, "status", "")) != "TRADING":
+        raise DeclarationMeasurementError(f"VENUE_NOT_TRADING:{getattr(venue, 'status', '')}")
+    step = Decimal(getattr(venue, "qty_step", "0"))
+    min_qty = Decimal(getattr(venue, "min_qty", "0"))
+    min_notional = Decimal(getattr(venue, "min_notional", "0"))
+    if step <= 0 or price <= 0:
+        raise DeclarationMeasurementError("QUANTITY_UNAVAILABLE:step")
+    raw = scope.maximum_notional / price
+    quantity = (raw / step).to_integral_value(rounding=ROUND_DOWN) * step
+    notional = quantity * price
+    if quantity < min_qty or notional < min_notional or notional > scope.maximum_notional:
+        raise DeclarationMeasurementError("QUANTITY_UNAVAILABLE:bounds")
+    return {
+        "reference_price": str(price),
+        "reference_price_source": "/fapi/v1/ticker/price",
+        "qty_step": str(step),
+        "min_qty": str(min_qty),
+        "min_notional": str(min_notional),
+        "raw_quantity": str(raw),
+        "quantity": str(quantity),
+        "estimated_notional": str(notional),
+        "direction": "DETERMINED AT EXECUTION",
+        "entry_order_type": "MARKET (HEDGE)",
+        "exit_order_type": "MARKET reduce-only (HEDGE)",
+    }
+
+
+def assert_order_confirmation(text: str) -> None:
+    """The only way past the real-order gate."""
+    if str(text or "").strip() != ORDER_CONFIRMATION:
+        raise DeclarationMeasurementError("ORDER_CONFIRMATION_MISSING")
+
+
+@dataclass(frozen=True)
+class LiveMeasurementResult:
+    research_run_id: str
+    sample: Any
+    sequence: Any
+    entry_fill: Any
+    exit_fill: Any
+    flat: Any
+    capture: Any
+
+
+async def run_measurement(
+    scope: DeclarationScope,
+    *,
+    client: Any,
+    credentials: Any = None,
+    confirmation: str,
+    account_scope: str = "",
+    capture_seconds: float = 40.0,
+    poll_deadline_s: float = 30.0,
+    bbo_db_path: str | None = None,
+    max_staleness_ms: int = 1000,
+    now_fn: Any | None = None,
+    capture_runner: Any | None = None,
+    bbo_store: Any | None = None,
+    position_reader: Any | None = None,
+    funding_adapter: Any | None = None,
+) -> LiveMeasurementResult:
+    """HG-1 live sequence: bounded BBO capture → entry → bind → exit → bind → fee/funding → FLAT → sample.
+
+    Identity comes ONLY from the declaration (unit / lock / dataset / hypothesis mapping /
+    direction).  Every leg must obtain a real arrival-BBO binding, a reconciled fee, funding
+    provenance != UNKNOWN and a venue-truth FLAT reading, otherwise it fails closed and never
+    produces a sample.  External collaborators are injectable so the control flow can be
+    exercised with mocks (MOCK != REAL EVIDENCE).
+    """
+    import asyncio
+    import time as _time
+
+    from sigforge.application.bbo_live_collector import MAX_STALENESS_MS, VENUE
+    from sigforge.application.bbo_truth import DEFAULT_BBO_DB, ArrivalBboStore
+    from sigforge.application.futures_bbo_deployment import run_bounded_capture
+    from sigforge.application.futures_measurement_lifecycle import (
+        FuturesMeasurementAuthorization,
+        MeasurementIdentity,
+        authorization_fingerprint,
+        futures_measurement_lifecycle,
+    )
+    from sigforge.application.futures_measurement_runtime import FuturesMeasurementRuntime
+    from sigforge.application.futures_provenance import (
+        bind_trade_fill_arrival,
+        futures_funding_provenance,
+        futures_hedge_flat_verification,
+        trade_fill_from_execution_row,
+    )
+    from sigforge.contracts.futures_measurement import (
+        OrderAcknowledgement,
+        OrderSubmission,
+    )
+    from sigforge.contracts.research_run import compute_research_run_id
+
+    assert_order_confirmation(confirmation)
+    if not scope.dataset_identity_fingerprint:
+        raise DeclarationMeasurementError("DATASET_IDENTITY_MISSING")
+    now = now_fn or (lambda: __import__("datetime").datetime.now(__import__("datetime").timezone.utc).isoformat())
+    venue = VENUE
+    staleness = max_staleness_ms or MAX_STALENESS_MS
+    store_path = str(bbo_db_path or DEFAULT_BBO_DB)
+
+    capture = capture_runner or run_bounded_capture
+    capture_task = asyncio.create_task(
+        capture(symbols=(scope.symbol,), store_path=store_path, max_seconds=capture_seconds)
+    )
+    await asyncio.sleep(min(6.0, capture_seconds / 4))
+
+    venue_filter = client.fetch_venue_filter(scope.symbol)
+    client_order_id = f"HG1-E-{int(_time.time() * 1000)}"
+    plan = entry_plan(scope, market=client, client_order_id=client_order_id)
+    runtime = FuturesMeasurementRuntime(
+        filters={scope.symbol: venue_filter},
+        exchange_client=client,
+        real_measurement_authorized=True,
+    )
+
+    async def _leg(payload, *, side_tag):
+        ack_raw = await asyncio.to_thread(runtime.submit_entry, payload)
+        submission = OrderSubmission(
+            client_order_id=str(payload["client_order_id"]),
+            symbol=str(payload["symbol"]),
+            side=str(payload["side"]),
+            position_side=str(payload["position_side"]),
+            quantity=Decimal(str(payload["quantity"])),
+            submitted_at=now(),
+        )
+        ack = OrderAcknowledgement(
+            client_order_id=submission.client_order_id,
+            exchange_order_id=str(ack_raw["orderId"]),
+            acknowledged_at=now(),
+        )
+        rows = await _await_fill(
+            client, scope.symbol, int(ack_raw["orderId"]), deadline_s=poll_deadline_s
+        )
+        if len(rows) != 1:
+            raise DeclarationMeasurementError(f"{side_tag}_FILL_AMBIGUOUS:{len(rows)}")
+        fill = trade_fill_from_execution_row(
+            rows[0],
+            order_id=ack.exchange_order_id,
+            position_side=str(payload["position_side"]),
+            commission_asset=str(rows[0].get("commissionAsset") or ""),
+        )
+        runtime.reconcile_fill(submission, ack, fill)
+        runtime.reconcile_fee(fill)
+        return fill
+
+    entry_fill = await _leg(
+        {
+            "symbol": plan["symbol"],
+            "side": plan["side"],
+            "position_side": plan["position_side"],
+            "quantity": plan["quantity"],
+            "client_order_id": plan["client_order_id"],
+        },
+        side_tag="ENTRY",
+    )
+    capture_report = await capture_task
+    store = bbo_store or ArrivalBboStore(store_path)
+    entry_bound = bind_trade_fill_arrival(
+        entry_fill,
+        store=store,
+        leg_role="ENTRY",
+        arrival_ts_utc=now(),
+        entry_notional=entry_fill.quantity * entry_fill.price,
+        venue=venue,
+        max_staleness_ms=staleness,
+    )
+    if not entry_bound.arrival_bbo_observation_id:
+        raise DeclarationMeasurementError("ARRIVAL_BBO_MISSING:ENTRY")
+
+    exit_request = runtime.build_normal_exit(entry_bound)
+    exit_fill = await _leg(
+        {
+            "symbol": exit_request.symbol,
+            "side": exit_request.side,
+            "position_side": exit_request.position_side,
+            "quantity": str(exit_request.quantity),
+            "client_order_id": f"HG1-X-{int(_time.time() * 1000)}",
+        },
+        side_tag="EXIT",
+    )
+    exit_bound = bind_trade_fill_arrival(
+        exit_fill,
+        store=store,
+        leg_role="EXIT",
+        arrival_ts_utc=now(),
+        entry_notional=exit_fill.quantity * exit_fill.price,
+        venue=venue,
+        max_staleness_ms=staleness,
+    )
+    if not exit_bound.arrival_bbo_observation_id:
+        raise DeclarationMeasurementError("ARRIVAL_BBO_MISSING:EXIT")
+
+    funding_outcome = futures_funding_provenance(
+        symbol=scope.symbol,
+        entry_ts_utc=now(),
+        exit_ts_utc=now(),
+        account_scope=account_scope,
+        adapter=funding_adapter,
+    )
+    if getattr(funding_outcome, "provenance", None) is None:
+        raise DeclarationMeasurementError(
+            f"FUNDING_PROVENANCE_UNKNOWN:{','.join(getattr(funding_outcome, 'reasons', ()) or ())}"
+        )
+    if position_reader is None:
+        raise DeclarationMeasurementError("POSITION_READER_UNAVAILABLE")
+    flat_outcome = futures_hedge_flat_verification(
+        position_reader,
+        symbol=scope.symbol,
+        position_side=entry_bound.position_side,
+        observed_at_utc=now(),
+    )
+    if getattr(flat_outcome, "flat", False) is not True:
+        raise DeclarationMeasurementError(
+            f"POSITION_NOT_FLAT:{','.join(getattr(flat_outcome, 'reasons', ()) or ())}"
+        )
+
+    identity = MeasurementIdentity(
+        research_unit_ref=scope.research_unit_ref,
+        lock_sha256=scope.lock_sha256,
+        dataset_identity_fingerprint=scope.dataset_identity_fingerprint,
+        hypothesis_identity_fingerprint=scope.mapping_fingerprint,
+    )
+    authorization_record = {
+        "authorization_id": scope.authorization_id,
+        "research_unit_ref": scope.research_unit_ref,
+        "procedure_identity": scope.procedure_identity,
+        "maximum_notional": str(scope.maximum_notional),
+        "maximum_capital": str(scope.maximum_capital),
+        "window_start_utc": scope.window_start.isoformat(),
+        "window_end_utc": scope.window_end.isoformat(),
+        "symbol_allowlist": [scope.symbol],
+        "approved_by": "human-operator",
+        "approved_at_utc": scope.declaration_approved_at_utc or scope.window_start.isoformat(),
+    }
+    authorization_record["authorization_fingerprint"] = authorization_fingerprint(
+        authorization_record
+    )
+    lifecycle = futures_measurement_lifecycle(
+        runtime=runtime,
+        authorization=FuturesMeasurementAuthorization.from_approved_record(
+            authorization_record
+        ),
+        identity=identity,
+        canonical_scope=None,
+    )
+    outcome = lifecycle.evaluate(
+        entry=entry_bound,
+        exit=exit_bound,
+        funding=funding_outcome.provenance,
+        flat=flat_outcome.verification,
+        identity=identity,
+    )
+    if not getattr(outcome, "complete", False):
+        raise DeclarationMeasurementError(
+            f"SAMPLE_BLOCKED:{','.join(getattr(outcome, 'reasons', ()) or ())}"
+        )
+    run_id = compute_research_run_id(
+        run_kind="RESEARCH_DECLARATION",
+        research_unit_ref=scope.research_unit_ref,
+        lock_sha256=scope.lock_sha256,
+        dataset_identity_fingerprint=scope.dataset_identity_fingerprint,
+        hypothesis_identity_fingerprint=scope.mapping_fingerprint,
+        economic_unit_version="hg09-economic-unit-v1",
+    )
+    sequence = runtime.build_sequence(samples=[outcome.sample], research_run_id=run_id)
+    return LiveMeasurementResult(
+        research_run_id=run_id,
+        sample=outcome.sample,
+        sequence=sequence,
+        entry_fill=entry_bound,
+        exit_fill=exit_bound,
+        flat=flat_outcome,
+        capture=capture_report,
+    )
+
+
+async def _await_fill(client: Any, symbol: str, order_id: int, *, deadline_s: float) -> list:
+    import asyncio
+    import time as _time
+
+    deadline = _time.monotonic() + deadline_s
+    while True:
+        rows = await asyncio.to_thread(
+            client.fetch_user_trades, symbol=symbol, order_id=order_id
+        )
+        if rows:
+            return list(rows)
+        if _time.monotonic() >= deadline:
+            return []
+        await asyncio.sleep(0.05)
+
+
+_DIRECTIONS = {"LONG": ("BUY", "LONG"), "SHORT": ("SELL", "SHORT")}
+
+
+def entry_plan(
+    scope: DeclarationScope,
+    *,
+    market: MarketData,
+    client_order_id: str,
+) -> dict[str, Any]:
+    """PRECHECK: the exact entry payload for the live branch (no order is sent here).
+
+    The measurement direction comes ONLY from the declaration
+    (``measurement_direction`` + provenance, Human Decision 2026-09-25 (b)).  It is never
+    a caller parameter, never inferred from the market, never taken from the historical
+    runner; a declaration without it fails closed with DIRECTION_REQUIRED.
+    """
+    wanted = str(scope.measurement_direction or "").strip().upper()
+    if wanted not in _DIRECTIONS:
+        raise DeclarationMeasurementError("DIRECTION_REQUIRED:MEASUREMENT_DIRECTION")
+    side, position_side = _DIRECTIONS[wanted]
+    preview = build_preview(scope, market=market)
+    quantity = Decimal(preview["quantity"])
+    if quantity <= 0 or quantity * Decimal(preview["reference_price"]) > scope.maximum_notional:
+        raise DeclarationMeasurementError("QUANTITY_UNAVAILABLE:cap")
+    if not str(client_order_id or "").strip():
+        raise DeclarationMeasurementError("CLIENT_ORDER_ID_REQUIRED")
+    return {
+        "symbol": scope.symbol,
+        "side": side,
+        "position_side": position_side,
+        "quantity": str(quantity),
+        "client_order_id": str(client_order_id),
+        "direction": wanted,
+        "reference_price": preview["reference_price"],
+        "estimated_notional": preview["estimated_notional"],
+    }

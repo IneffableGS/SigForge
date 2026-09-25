@@ -10,6 +10,18 @@ from typing import Any
 from sigforge.application.outcome import ensure_outcome_published
 from sigforge.contracts.execution import OrderResult
 from sigforge.contracts.intent import TradeIntent
+from sigforge.contracts.intent_source import IntentSource
+
+# Experiment 0 minimum live fix: the generic confirm entry (``sf trade-confirm``)
+# must never become a side door for an EXPERIMENTAL round trip. An EXPERIMENTAL
+# PendingApproval may only be confirmed by the Experiment 0 operator CLI, which
+# re-runs consent + live preflight + the experiment's own admission/guard.
+EXPERIMENTAL_CONFIRM_REFUSED = (
+    "EXPERIMENTAL intent must be confirmed through the Experiment 0 operator "
+    "CLI (python -m sigforge.cli.experiment0 confirm --approval-id <id> "
+    "--consent-real); the generic confirm path is not a legal Experiment 0 "
+    "execution entry"
+)
 
 
 def _resolve_pending_intent(pipeline: Any, approval_id: str) -> TradeIntent | None:
@@ -41,13 +53,20 @@ async def confirm_and_ensure_outcome(
 
     # WP-04: expired/rejected terminal — fail before OrderCommand / Outcome.
     intent = _resolve_pending_intent(pipeline, approval_id)
+    if intent is not None and intent.intent_source is IntentSource.EXPERIMENTAL:
+        # Fail closed BEFORE any OrderCommand / venue contact.
+        return OrderResult(success=False, message=EXPERIMENTAL_CONFIRM_REFUSED)
     if intent is not None:
         from sigforge.application.venue_gate import evaluate_intent_venue_gate
 
         gate = await evaluate_intent_venue_gate(app, intent, dry_run=False)
         if gate is not None:
             return OrderResult(success=False, message=gate.message)
-    order = pipeline.confirm_and_execute(approval_id, trace_id=trace_id)
+    from sigforge.application.production_execution_authority import authority_for_app
+
+    order = authority_for_app(app).confirm_and_execute(
+        approval_id, trace_id=trace_id
+    )
 
     if not _pew_v1_on(getattr(app, "settings", None)):
         return order

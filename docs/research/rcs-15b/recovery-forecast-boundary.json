@@ -1,0 +1,23 @@
+{
+ "artifact": "rcs-15b-recovery-forecast-boundary",
+ "recorded_at": "2026-09-25T07:44:42.689036+00:00",
+ "source_forecast_artifact": "docs/research/rcs-14c/timesfm-3-replay-results.json#artifact",
+ "forecast_fingerprint_binding_verified": true,
+ "canonical_forecast_artifact_trading_semantics_violations": [],
+ "jev_state_trading_semantics_violations": [],
+ "jev_state_keys": [
+  "as_of",
+  "data_availability_timestamp",
+  "forecast_artifact_ref",
+  "forecast_fingerprint",
+  "forecast_horizon",
+  "forecast_summary",
+  "frequency",
+  "research_context",
+  "symbol",
+  "venue"
+ ],
+ "projection_used_only_canonical_fields": true,
+ "raw_forecast_never_projected": "the fixture state was built from the canonical ForecastArtifact fields only (forecast_id/fingerprint/symbol/venue/frequency/as_of/availability/horizon/value/direction + research_context)",
+ "forbidden_tokens_found_in_state": []
+}

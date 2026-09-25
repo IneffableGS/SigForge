@@ -46,6 +46,11 @@ def parse_args() -> argparse.Namespace:
     p.add_argument("--transport", default="auto", choices=("auto", "api", "s3"))
     p.add_argument("--limit-symbols", type=int, default=None)
     p.add_argument("--force-rebuild", action="store_true")
+    p.add_argument(
+        "--candles-only",
+        action="store_true",
+        help="fetch/cache candles only and report coverage; no canonical output",
+    )
     p.add_argument("--api-key", default=None)
     return p.parse_args()
 
@@ -87,7 +92,9 @@ def main() -> int:
     for symbol in symbols:
         exchange = f"{symbol}USDT"
         # -- candles (manifest-based, cached) -------------------------------
-        candle_cache = raw_candles / f"{exchange}-4h.parquet"
+        candle_cache = raw_candles / (
+            f"{exchange}-4h-{start_dt:%Y%m%d}-{end_dt:%Y%m%d}.parquet"
+        )
         if candle_cache.exists() and not args.force_rebuild:
             frame = pd.read_parquet(candle_cache)
             print(f"{exchange}: candles from cache ({len(frame)} rows)")
@@ -150,6 +157,24 @@ def main() -> int:
             f"{exchange}: bars={len(bars_by_symbol[symbol])} "
             f"funding={len(funding_rows)} elapsed={time.time() - t0:.0f}s"
         )
+
+    if args.candles_only:
+        grid_c, _ = build_common_grid(bars_by_symbol, symbols=symbols)
+        summary = {
+            "mode": "candles-only",
+            "window_start_utc": start_dt.isoformat(),
+            "window_end_utc": end_dt.isoformat(),
+            "symbols": symbols,
+            "common_grid_bars": len(grid_c),
+            "per_symbol_bars": {s: len(bars_by_symbol[s]) for s in symbols},
+            "built_at_utc": datetime.now(timezone.utc).isoformat(),
+        }
+        (dest / "candles_only_report.json").write_text(
+            json.dumps(summary, indent=2, sort_keys=True), encoding="utf-8"
+        )
+        print("candles-only common grid bars:", len(grid_c))
+        print("wrote", dest / "candles_only_report.json")
+        return 0
 
     grid, aligned = build_common_grid(bars_by_symbol, symbols=symbols)
     print(f"common grid bars: {len(grid)}")

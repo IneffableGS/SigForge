@@ -1,0 +1,46 @@
+{
+ "claims": [
+  {
+   "claim": "3.0 loads in current env after timesfm 3.0.2 upgrade",
+   "evidence": "timesfm-3-runtime-environment.json",
+   "status": "FACT"
+  },
+  {
+   "claim": "3.0 single-var replay bitwise deterministic",
+   "evidence": "max_abs_diff=0.0, RunA==RunB",
+   "status": "FACT"
+  },
+  {
+   "claim": "ForecastArtifact-v1 materialization from 3.0",
+   "evidence": "fingerprint e928e215бн",
+   "status": "FACT"
+  },
+  {
+   "claim": "3.0 quantiles q10..q90 ordered (24,9)",
+   "evidence": "replay results",
+   "status": "FACT"
+  },
+  {
+   "claim": "3.0 past-only covariate executes",
+   "evidence": "covariate results",
+   "status": "FACT"
+  },
+  {
+   "claim": "3.0 variate-channel multivariate semantics",
+   "evidence": "output shape analysis",
+   "status": "UNKNOWN"
+  },
+  {
+   "claim": "2.5 class preserved after upgrade",
+   "evidence": "hasattr check post-upgrade",
+   "status": "FACT"
+  },
+  {
+   "claim": "3.0 production eligibility",
+   "evidence": "non-commercial license; personal-use semantics",
+   "status": "HUMAN/LEGAL REVIEW"
+  }
+ ],
+ "research_run": "NOT RUN",
+ "alpha_evaluation": "NOT RUN"
+}

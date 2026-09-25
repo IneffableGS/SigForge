@@ -1,0 +1,24 @@
+{
+  "approved_at_utc": "2026-09-23T00:00:00Z",
+  "approved_by": "human-operator",
+  "attribution": "existing B3 semantics (unchanged)",
+  "authority_clock": "local_receive_time",
+  "capture_authorized": true,
+  "continuous_capture": "BOUNDED_MEASUREMENT_WINDOW",
+  "execution_path_binding": "already authorized (CHG-2026-09-030 / f4710bf); layer5 semantics untouched",
+  "forbidden_backfill": [
+    "zero",
+    "current_quote",
+    "estimated_quote",
+    "synthetic_quote",
+    "fallback_quote"
+  ],
+  "freshness": "fresh arrival-BBO evidence required for both legs",
+  "kind": "futures_arrival_bbo_policy",
+  "missing_or_stale_rule": "UNKNOWN -> EconomicSample != COMPLETE -> not counted toward valid_sample_target",
+  "required_legs": [
+    "entry",
+    "exit"
+  ],
+  "version": "futures-bbo-policy-v1"
+}

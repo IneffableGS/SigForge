@@ -5,7 +5,7 @@
   "status": "CONFIGURED / NOT STARTED",
   "symbols": ["BTCUSDT"],
   "source": "Binance Official USD-M Futures bookTicker (WebSocket, keyless)",
-  "root": "D:/sigforge_research/h-bbo-cd-btcusdt-h6",
+  "root": "D:/sigforge_research/h-bbo-cd-btcusdt-h6-discovery-20260915",
   "allocatable_capacity_gb": 22,
   "capacity_semantics": "research_storage_budget_gb (NOT system disk capacity)",
   "watermark": {
@@ -23,7 +23,8 @@
   "retention_mode": "Mode B",
   "claim_boundary": "current-validation-only",
   "notes": [
-    "isolated research root for unit H-BBO-CD-BTCUSDT-H6",
+    "formal Discovery evidence root for unit H-BBO-CD-BTCUSDT-H6 (Gate 1 Human Authorization, 2026-09-15 UTC); collector start and Discovery Start remain UNAUTHORIZED",
+    "historical root D:/sigforge_research/h-bbo-cd-btcusdt-h6 is PRESERVED unchanged as CONTEXT / EXPLORATORY provenance (never delete, resume, re-seal or overwrite)",
     "collector NEVER auto-deletes evidence",
     "launch requires explicit -Start switch; not started by this file"
   ]

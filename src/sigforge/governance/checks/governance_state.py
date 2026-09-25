@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import hashlib
 import json
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -213,12 +212,7 @@ def _validate_cert_artifacts(files: list[Path]) -> tuple[list[Finding], int]:
         except Exception:
             canonical = None
         if canonical is not None:
-            recomputed = hashlib.sha256(
-                (
-                    f"{canonical.decision_id}|{canonical.decision}|"
-                    + json.dumps(canonical.criteria_results, sort_keys=True, separators=(",", ":"))
-                ).encode("utf-8")
-            ).hexdigest()
+            recomputed = canonical.computed_decision_fingerprint
             if recomputed != canonical.decision_fingerprint:
                 findings.append(Finding(f"{path.name}: canonical decision artifact tampered"))
             if canonical.decision == "CERTIFIED":

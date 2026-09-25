@@ -214,6 +214,7 @@ async def run_collector(
                 break
             try:
                 async with factory() as ws:
+                    got_message = False
                     while True:
                         if stop_event is not None and stop_event.is_set():
                             raise _GracefulStop
@@ -237,6 +238,10 @@ async def run_collector(
                             ) from None
                         reconnect_attempt = 0
                         summary["messages_seen"] += 1
+                        # RG-05 fix: reset reconnect budget after first successful message
+                        if not got_message:
+                            reconnect_attempt = 0
+                            got_message = True
                         msg = json.loads(raw)
                         symbol = exchange_symbol(msg)
                         e_ms = payload_event_time_ms(msg)

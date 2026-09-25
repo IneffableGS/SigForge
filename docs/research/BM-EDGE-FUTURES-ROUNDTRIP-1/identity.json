@@ -1,0 +1,36 @@
+{
+  "approved_at_utc": "2026-09-23T00:00:00Z",
+  "approved_by": "human-operator",
+  "approving_gate": "GATE-1-FUTURES-MEASUREMENT-IDENTITY-SCOPE",
+  "dataset_declaration": {
+    "declaration_ref": "docs/research/BM-EDGE-FUTURES-ROUNDTRIP-1/dataset_declaration.json"
+  },
+  "identity_payload": {
+    "evaluation_target": "NET_ECONOMIC_RETURN",
+    "evidence_domain": "REAL_EXCHANGE_FILL",
+    "evidence_type": "DIRECTIONAL_TRADE_EDGE",
+    "factor_family_ids": [],
+    "hypothesis_family_id": "EXECUTION_ECONOMIC_EDGE",
+    "identity_payload_version": "ru-identity-v1+economic-edge",
+    "measurement_semantics": "ROUND_TRIP",
+    "research_line": "ECONOMIC_EDGE",
+    "research_timeframe": "EVENT_DRIVEN",
+    "strategy_logic_fingerprint": "NOT_APPLICABLE",
+    "strategy_timeframe": "EVENT_DRIVEN"
+  },
+  "identity_sha256": "7385dcc3c3d6e3df02d7d845232396151f038ed2d49f9b4b08cbe5a48a9308df",
+  "materialized": true,
+  "measurement_procedure_identity": "bm-economic-edge-roundtrip-v1",
+  "notional_policy": {
+    "BTCUSDT": "50",
+    "ETHUSDT": "50"
+  },
+  "protocol_metadata": {
+    "leverage": 20,
+    "margin_mode": "CROSS",
+    "position_mode": "HEDGE"
+  },
+  "research_unit_ref": "BM-EDGE-FUTURES-ROUNDTRIP-1",
+  "scope_fingerprint": "bcad624853d08ff124eb8deca657f74ebd0e8f0c87d9c7638657a9d35167bcda",
+  "version": "futures-research-identity-v1"
+}

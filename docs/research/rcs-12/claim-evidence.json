@@ -1,0 +1,86 @@
+{
+ "research_unit_id": "H-OI-CASCADE-8H-SOL-BTC-ETH",
+ "prereg_fingerprint": "9cd726d930bbbd2e15aabd51bb5e81fe0f7a94862e4d9d22d9e853edb8ab995c",
+ "lock_sha256": "3378ff56381c02ff70b639da8cff8ed88b4e791a05b1fe8633ed3e530d33bec2",
+ "dataset_fingerprint": "097d9be455d54d599a0e1d42c2a899da885001fd8d134a32a9f3f1a537fcf212",
+ "claims": [
+  {
+   "claim": "LOCK verified",
+   "evidence": "lock_sha256 recomputed = 3378ff56бн",
+   "status": "FACT"
+  },
+  {
+   "claim": "dataset fingerprint",
+   "evidence": "manifest recompute = 097d9be4бнf212",
+   "status": "FACT"
+  },
+  {
+   "claim": "prereg v2 fingerprint",
+   "evidence": "preregistration_v2.json recompute",
+   "status": "FACT"
+  },
+  {
+   "claim": "primary window W02",
+   "evidence": "lock artifact",
+   "status": "FACT"
+  },
+  {
+   "claim": "events after 24h non-overlap",
+   "evidence": "626 (from 907 pre-overlap)",
+   "status": "FACT"
+  },
+  {
+   "claim": "PT rule",
+   "evidence": "all X rows received_time<=entry (construction + audit)",
+   "status": "FACT"
+  },
+  {
+   "claim": "leakage",
+   "evidence": "leakage-audit.json 0 violations",
+   "status": "FACT"
+  },
+  {
+   "claim": "OOS N",
+   "evidence": "research-run.json pooled.OOS.n=181",
+   "status": "FACT"
+  },
+  {
+   "claim": "OOS mean net",
+   "evidence": "-11.82 bps",
+   "status": "FACT"
+  },
+  {
+   "claim": "OOS bootstrap p(one-sided)",
+   "evidence": "0.7255 (block=21,B=2000,seed=7)",
+   "status": "FACT"
+  },
+  {
+   "claim": "replication",
+   "evidence": "BTC -16.58 / ETH -0.34 / SOL -23.55 bps net; 0/3 positive",
+   "status": "FACT"
+  },
+  {
+   "claim": "IS/OOS direction consistency",
+   "evidence": "IS +4.73 vs OOS -11.82",
+   "status": "FACT"
+  },
+  {
+   "claim": "per-symbol minimum SOL 44<50",
+   "evidence": "symbol-results.json",
+   "status": "FACT (limitation recorded)"
+  },
+  {
+   "claim": "final research verdict",
+   "evidence": "gate: mean_net<0 AND p=0.7255 AND replication 0/3",
+   "status": "FAIL"
+  }
+ ],
+ "outcome_computed_at": "2026-09-24 (post-amendment, post-LOCK)",
+ "software": {
+  "git_head": "e458222b53bb6f26913bd720153457ba437afb7e",
+  "python": "3.11",
+  "pandas": "3.0.3",
+  "numpy": "2.4.6"
+ },
+ "bootstrap_reproducibility": "rerun with seed 7 identical"
+}

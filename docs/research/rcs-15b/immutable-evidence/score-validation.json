@@ -1,0 +1,70 @@
+{
+ "provider": "OpenCode Zen",
+ "endpoint": "https://opencode.ai/zen/v1/systemone",
+ "requested_model": "jev-1.13",
+ "http_status": 200,
+ "latency_s": 5.94,
+ "request_fingerprint": "4630ffe049c8fc416a0d80dc6885bf0d299769edbaae17efef16eb55b3c95932",
+ "state_fingerprint": "bbcb13d1ea874ecf2ddac7a31c35aebe7b66f26e463f5fff68beeae03d7293c2",
+ "question_schema_fingerprint": "6aad741776731fadcee58f0a7f928666a2212aaf608e802799b8322ecb5d05e1",
+ "request": {
+  "model": "jev-1.13",
+  "state": {
+   "forecast_artifact_ref": "rcs14c-replay-3p0-btcusdt",
+   "forecast_fingerprint": "e928e215aa50eec0f55c8926e00528defd96abf6253a2bee8ed309318cfa7068",
+   "symbol": "BTCUSDT",
+   "venue": "BINANCE",
+   "frequency": "1h",
+   "as_of": "2026-08-20T22:00:00Z",
+   "data_availability_timestamp": "2026-08-21T00:00:00Z",
+   "forecast_horizon": 24,
+   "forecast_summary": {
+    "forecast_value": 72615.3828125,
+    "forecast_direction": "down",
+    "forecast_return_endpoint": -0.000456
+   },
+   "research_context": {
+    "unit_ref": "(none ¡ª validation fixture, no research unit)",
+    "note": "synthetic controlled validation state; no production data; no future outcome; no trade semantics"
+   }
+  },
+  "questions": {
+   "research_consistency_score": {
+    "type": "score",
+    "instructions": "How consistent are the research context fields in this state with each other?",
+    "criteria": [
+     "Inconsistent or incomplete",
+     "Partially consistent",
+     "Fully consistent and coherent"
+    ]
+   }
+  }
+ },
+ "response": {
+  "model": "jev-1.13",
+  "answers": {
+   "research_consistency_score": {
+    "type": "score",
+    "score": 1.89,
+    "confidence": 0.83,
+    "legend": {
+     "0": "Inconsistent or incomplete",
+     "1": "Partially consistent",
+     "2": "Fully consistent and coherent"
+    },
+    "probabilities": {
+     "0": 0.03,
+     "1": 0.05,
+     "2": 0.92
+    }
+   }
+  },
+  "usage": {
+   "input_tokens": 602,
+   "output_tokens": 21
+  }
+ },
+ "response_fingerprint": "bb0eeb6c0178592c8038dec27201ec7069487d4eead5ec362e48141885170e07",
+ "recorded_at": "2026-09-25T03:56:50.225872+00:00",
+ "tag": "score-validation"
+}

@@ -1,0 +1,61 @@
+{
+  "artifact": "H_BBO_CD_BTCUSDT_H6_DISCOVERY_START",
+  "date_utc": "2026-09-05",
+  "discovery_start_utc": "2026-09-05T16:48:37Z",
+  "unit": {
+    "id": "H-BBO-CD-BTCUSDT-H6",
+    "contract_sha256": "8C219E035022F8CF02C86564E4C22810A95B503E5EAC900143D1FF7A512B00C8"
+  },
+  "state": {
+    "DISCOVERY": "ACTIVE",
+    "CLEAN_DAYS": 0,
+    "NON_CLEAN_DAYS": 0,
+    "CALENDAR_DAYS": 0,
+    "DATA_ACQUISITION": "ACTIVE",
+    "LOCK": "NONE",
+    "VALIDATION": "NONE",
+    "CERTIFICATION": "NOT REACHED",
+    "REAL_TRADING_ELIGIBLE": false
+  },
+  "start_snapshot": {
+    "collector_pid": 5212,
+    "process_alive": true,
+    "heartbeat_running": true,
+    "messages_seen": 45659,
+    "active_day_utc": "2026-09-05",
+    "reconnect_attempts": 0,
+    "raw_bytes_2026_09_05": 438292,
+    "csv_bytes_2026_09_05": 168591,
+    "first_data_utc_iso": "2026-09-05T16:43:36.262000+00:00"
+  },
+  "accounting_rules": {
+    "target_clean_days": 60,
+    "clean_day_inputs": [
+      "complete UTC day",
+      "sealed day manifest present",
+      "heartbeat continuity (no SYSTEM_FAILURE)",
+      "coverage audit PASS",
+      "UTC clock checks PASS",
+      "disk watermark not THROTTLE/PAUSED",
+      "WORM integrity"
+    ],
+    "non_clean_day": "recorded with reason; excluded from clean counter; retained as audit evidence",
+    "calendar_day": "completed UTC day inside window (clean + non-clean)",
+    "no_result_driven_early_stop": true,
+    "no_rolling_discovery_or_relook": true,
+    "no_reuniverse_feature_horizon_threshold_cost_selection": true,
+    "stop_condition": "60 clean days -> DISCOVERY_COMPLETE -> WAIT FOR HUMAN GATE; no automatic hypothesis formation or LOCK"
+  },
+  "evidence_separation": {
+    "data_acquisition_evidence_root": "D:/sigforge_research/h-bbo-cd-btcusdt-h6",
+    "discovery_evidence": "docs/audits/2026-09-06-bbo-cd-discovery-start/ (report.md, evidence.json, discovery-ledger.json)"
+  },
+  "note": "UTC day 2026-09-05 is a partial start day (collector started 16:43:36Z); upon completion it is expected to be classified NON_CLEAN (reason: partial start); first full candidate clean day = 2026-09-06 UTC",
+  "git_safety": {
+    "head": "34369f251737dc06dadf9c27be22302220ca95da",
+    "frozen_zone": "CLEAN",
+    "user_wip": "untouched",
+    "contract_c9r_n_22bps_p5_m2_m2_prime_frozen_production": "UNCHANGED",
+    "commit_this_turn": "NONE"
+  }
+}

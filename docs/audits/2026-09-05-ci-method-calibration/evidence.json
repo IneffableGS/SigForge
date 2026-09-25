@@ -1,0 +1,77 @@
+{
+  "artifact": "CI_METHOD_CALIBRATION_SPIKE",
+  "date_utc": "2026-09-05",
+  "mode": "read-only synthetic simulation of existing CI machinery; no implementation",
+  "verdict": {
+    "primary": "time_block_bootstrap_mean_ci block_size=8",
+    "fallback": "circular (wrapped) block bootstrap block_size=8 - implementation-level fix removing truncation attenuation; machinery NOT implemented (spike only)",
+    "rejected": [
+      "naive iid bootstrap (fails under dependence: 62% coverage at phi=0.6)",
+      "stationary bootstrap (no added value over block)",
+      "block_size=12 (no calibration advantage in any implementation)"
+    ],
+    "classification": {
+      "iid_n59_120": "statistically calibrated (92-93%, within MC error of 95%)",
+      "weak_dependence_phi02": "approximately calibrated",
+      "moderate_phi04": "under-covering (87-89%)",
+      "strong_phi06": "under-covering (81-86%) - structural: n=59 block bootstrap cannot capture long-run variance; CI width ~7-9% narrower than long-run theory",
+      "real_signal_dependence": "methodologically unresolved until BBO signal implemented"
+    }
+  },
+  "coverage_n59": {
+    "n_sim": 200,
+    "mc_se": "~1.5-2.5% per cell",
+    "iid": { "current_b8": 0.925, "current_b12": 0.93, "circular_b8": 0.92, "circular_b12": 0.89, "naive": 0.96 },
+    "phi_0_4": { "current_b8": 0.89, "current_b12": 0.87, "circular_b8": 0.89, "circular_b12": 0.865, "naive": 0.795 },
+    "phi_0_6": { "current_b8": 0.835, "current_b12": 0.81, "circular_b8": 0.855, "circular_b12": 0.825, "naive": 0.62 }
+  },
+  "coverage_n120": {
+    "iid": { "current_b8": 0.925, "current_b12": 0.92, "circular_b8": 0.935, "circular_b12": 0.93 },
+    "phi_0_6": { "current_b8": 0.875, "current_b12": 0.895, "circular_b8": 0.87, "circular_b12": 0.885 }
+  },
+  "widths_n59": {
+    "iid": { "current_b8": 0.457, "current_b12": 0.452, "circular_b8": 0.450, "naive": 0.493 },
+    "phi_0_4": { "current_b8": 0.695, "current_b12": 0.703, "circular_b8": 0.682, "naive": 0.533 },
+    "phi_0_6": { "current_b8": 0.948, "current_b12": 0.982, "circular_b8": 0.928, "naive": 0.597 }
+  },
+  "root_cause": {
+    "current_implementation": "truncated moving-block bootstrap: draw ceil(n/b) blocks then truncate to n -> systematic variance attenuation (bootstrap SD 0.75-0.87 x theoretical at n=59); grows with block size",
+    "structural_limit": "at n=59 with strong AR(1) phi=0.6, observed CI width 0.93-0.95 vs long-run theoretical ~1.02 (~7-9% too narrow); block bootstrap with short windows cannot capture long-run variance - affects circular variant too",
+    "verification": "CI function percentile output matches manual replication of inner loop on identical data (machinery internally consistent)"
+  },
+  "simulation_parameters": {
+    "n_values": [50, 59, 60, 120],
+    "dgps": ["iid N(0,1)", "AR(1) phi in {0.2, 0.4, 0.6}"],
+    "null_mean": 0,
+    "n_sim": 200,
+    "n_boot": 999,
+    "data_seeds": "0..n_sim-1",
+    "bootstrap_seed": 7,
+    "percentiles": [2.5, 97.5],
+    "ci_target": 0.95,
+    "scratch": ".scratch/ci-method-calibration/ (gitignored)"
+  },
+  "contract_impact": {
+    "ci_95": "retain but treat as approximately 95%",
+    "current_machinery": "retain as PRIMARY with block 8 + add empirical calibration gate",
+    "replacement": "circular block bootstrap as FALLBACK (implementation-level; not implemented in this spike)",
+    "block_size": "HUMAN GATE REQUIRED; evidence suggests 8",
+    "lock_frozen_ci_params": ["method", "block_size", "seed", "confidence_level", "n_boot"],
+    "new_tests_required": ["empirical coverage calibration test (iid + AR(1) 0.4/0.6, n in {59,120}) in CI machinery/governance tests"],
+    "note": "if real signal shows strong dependence, 95% coverage unreachable at n=59 -> re-evaluate before LOCK (larger block / longer n / method change)"
+  },
+  "limitations": [
+    "synthetic calibration != market validity",
+    "real BBO signal not implemented -> real-data calibration not observable"
+  ],
+  "git": {
+    "head": "6c674fb", "branch": "master", "staged": "none",
+    "modified_this_turn": "none",
+    "untracked_new": "docs/audits/2026-09-05-ci-method-calibration/ (report.md, evidence.json)",
+    "contract": "unchanged", "governance": "unchanged",
+    "m2": "unchanged", "m2_prime": "unchanged", "track_f": "unchanged",
+    "p5": "unchanged", "frozen_zone": "unchanged", "execution": "unchanged",
+    "production": "unchanged",
+    "commit": "NONE", "push": "NONE", "pr": "NONE"
+  }
+}

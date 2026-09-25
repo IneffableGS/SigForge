@@ -8,12 +8,28 @@ Safety:
     PendingApproval) is gated by EXPERIMENT0_PROPOSAL_ENABLED (Phase 8.4A-21B:
     proposal authorized, ZERO ORDER).
   * Real execution is gated by EXPERIMENT0_REAL_EXECUTION_ENABLED (code
-    constant, default False; CLI flags cannot enable it). confirm/exit remain
-    impossible until the FINAL LIVE HUMAN GATE authorizes one round-trip.
+    constant; CLI flags cannot enable it). AUTHORIZATION A (Human Gate,
+    2026-09-20) enabled it for Experiment 0; the per-order Authorization B
+    (PendingApproval -> human confirm) is still required for every order.
   * Every real-capable command requires explicit --consent-real.
   * OPEN always requires PendingApproval + Human confirm; no auto-execution.
   * This CLI never touches cli/main.py and never creates a second execution
     path (it drives the existing ExecutionPipeline).
+
+Operator confirmation wiring (Experiment 0 minimum live fix sprint):
+
+    confirm --approval-id <id>  -> ExperimentLiveDriver.confirm()
+                                -> pipeline.confirm_and_execute()   (HITL)
+    exit                        -> ExperimentLiveDriver.exit()
+                                -> pipeline.propose(CLOSE intent)
+                                -> PendingApproval -> human confirm
+    admit --approver <id>       -> append-only EXPERIMENTAL admission record
+                                   (no Binance, no order, no preflight)
+
+All three real-capable commands stay behind EXPERIMENT0_REAL_EXECUTION_ENABLED
+(TRUE since Authorization A) plus per-invocation --consent-real, and every one
+of them routes through the single existing execution seam (never a direct
+venue call).
 """
 
 from __future__ import annotations
@@ -23,6 +39,7 @@ import asyncio
 import json
 import time
 from datetime import datetime, timezone
+from decimal import Decimal
 from pathlib import Path
 from typing import Any
 
@@ -32,6 +49,7 @@ from sigforge.experiments.data_adapter import (
     build_snapshot_from_hub,
 )
 from sigforge.experiments.live_driver import ExperimentLiveDriver
+from sigforge.experiments.lifecycle import ENTERED, ENTRY_PENDING, EXIT_PENDING
 from sigforge.experiments.leverage_probe import probe_leverage_feasibility
 from sigforge.experiments.live_readiness import (
     EXPERIMENT_LIVE_READY,
@@ -50,9 +68,11 @@ from sigforge.layer1_data.models import SnapshotQuery
 # real-execution authorization: it only permits pipeline.propose (risk/policy/
 # HITL approval creation). It can never create, confirm or execute an order.
 EXPERIMENT0_PROPOSAL_ENABLED = True
-# Real execution remains disabled. Only a code change in a later Human-approved
-# phase may set this True; CLI flags cannot enable it.
-EXPERIMENT0_REAL_EXECUTION_ENABLED = False
+# AUTHORIZATION A (Human Gate, 2026-09-20): Experiment 0 may hold REAL Binance
+# Mainnet execution capability. Environment variables, CLI flags, profiles and
+# fixtures cannot enable this - only this constant. Authorization B (the
+# per-order PendingApproval -> human confirm) is NOT granted by this switch.
+EXPERIMENT0_REAL_EXECUTION_ENABLED = True
 
 
 def _definition() -> ExperimentalStrategyDefinition:
@@ -223,6 +243,93 @@ async def _live_evidence(app: Any) -> dict[str, Any]:
         except Exception:  # noqa: BLE001
             leverage_ok = None
     return {"runtime_truth": truth, "venue_readiness": venue, "leverage_ok": leverage_ok}
+
+
+def _profile_price_drift_pct(config_dir: str | None) -> Decimal | None:
+    """Execution-price drift the profile's risk plane enforces (best effort).
+
+    Used as the step-size headroom for Experiment 0 entry sizing, so the
+    alignment reserves exactly the drift the PRICE_DRIFT rule will allow.
+    """
+    if not config_dir:
+        return None
+    try:
+        from sigforge.core.config.center import ConfigCenter
+
+        raw = (ConfigCenter(str(config_dir)).load("sigforge_risk") or {}).get(
+            "price_drift_pct"
+        )
+        return Decimal(str(raw)) if raw is not None else None
+    except Exception:  # noqa: BLE001 - the driver falls back to its constant
+        return None
+
+
+def _live_write_gate(
+    app: Any,
+    runtime: Any,
+    definition: ExperimentalStrategyDefinition,
+) -> tuple[dict[str, Any], bool | None, bool | None, Any]:
+    """Fail-closed gate for any REAL Experiment 0 write (entry or exit).
+
+    Returns ``(evidence, leverage_ok, open_orders_ok, preflight)``. Nothing is
+    executed here; the caller must still hold an explicit Human confirmation
+    for the resulting PendingApproval.
+    """
+    evidence = asyncio.run(_live_evidence(app))
+    truth = evidence["runtime_truth"]
+    venue = evidence["venue_readiness"]
+    truth_ok = truth.get("verdict") == "ok"
+    venue_ok = venue_report_ok(venue)
+    leverage_ok = evidence.get("leverage_ok")
+    exchange = getattr(getattr(app, "pipeline", None), "exchange", None)
+    open_orders_ok = (
+        _open_orders_ok(exchange, definition.symbol)
+        if exchange is not None
+        else None
+    )
+    preflight = run_experiment_preflight(
+        runtime,
+        definition,
+        runtime_truth=truth if truth_ok else None,
+        venue_readiness=venue if venue_ok else None,
+        venue_leverage_ok=leverage_ok,
+        open_orders_ok=open_orders_ok,
+        mode="live",
+    )
+    return evidence, leverage_ok, open_orders_ok, preflight
+
+
+def _consented_live_driver(
+    *,
+    runtime: Any,
+    definition: ExperimentalStrategyDefinition,
+    store: ExperimentalStore,
+    evidence: dict[str, Any],
+    leverage_ok: bool | None,
+    open_orders_ok: bool | None,
+    config_dir: str | None = None,
+) -> tuple[Any, Any]:
+    """Build the live driver and run its own preflight (fail-closed)."""
+    truth = evidence["runtime_truth"]
+    venue = evidence["venue_readiness"]
+    truth_ok = truth.get("verdict") == "ok"
+    venue_ok = venue_report_ok(venue)
+    driver = ExperimentLiveDriver(
+        runtime=runtime,
+        definition=definition,
+        store=store,
+        mode="live",
+        consent=True,
+        price_drift_pct=_profile_price_drift_pct(config_dir),
+    )
+    driver_preflight = driver.run_preflight(
+        runtime_truth=truth if truth_ok else None,
+        venue_readiness=venue if venue_ok else None,
+        venue_leverage_ok=leverage_ok,
+        open_orders_ok=open_orders_ok,
+        mode="live",
+    )
+    return driver, driver_preflight
 
 
 def cmd_preflight(args: argparse.Namespace) -> int:
@@ -489,6 +596,9 @@ def cmd_propose(args: argparse.Namespace) -> int:
             store=store,
             mode="live",
             consent=True,
+            price_drift_pct=_profile_price_drift_pct(
+                getattr(args, "config_dir", None)
+            ),
         )
         driver_preflight = driver.run_preflight(
             runtime_truth=truth if truth_ok else None,
@@ -497,7 +607,6 @@ def cmd_propose(args: argparse.Namespace) -> int:
                 leverage.verdict == "PASS" if leverage else None
             ),
             open_orders_ok=open_orders_ok,
-            mode="live",
         )
         if driver_preflight is None or not driver_preflight.passed:
             raise RuntimeError("driver preflight not PASS")
@@ -576,14 +685,253 @@ def cmd_propose(args: argparse.Namespace) -> int:
 def cmd_confirm(args: argparse.Namespace) -> int:
     if blocked := _guard_real_execution(args):
         return blocked
-    print("confirm: reached (real execution gated by code constant)")
-    return 0
+    approval_id = str(getattr(args, "approval_id", "") or "").strip()
+    if not approval_id:
+        print("FAIL: confirm requires --approval-id")
+        return 2
+    try:
+        app, runtime = _build_runtime(args)
+    except Exception as exc:  # noqa: BLE001 - fail closed before any confirm
+        print(f"FAIL: live runtime aborted before confirm: {exc}")
+        return 4
+    definition = _definition()
+    store = ExperimentalStore(
+        Path(args.data_dir) / "experiments" / "experiment0.jsonl"
+    )
+    status = store.current_status(definition.experiment_id)
+    if status not in (ENTRY_PENDING, EXIT_PENDING):
+        print(
+            f"FAIL: no pending Experiment 0 entry/exit to confirm "
+            f"(state={status!r})"
+        )
+        return 4
+    try:
+        evidence, leverage_ok, open_orders_ok, preflight = _live_write_gate(
+            app, runtime, definition
+        )
+    except Exception as exc:  # noqa: BLE001 - fail closed
+        print(f"FAIL: live gate aborted before confirm: {exc}")
+        return 4
+    if not preflight.passed:
+        print(
+            json.dumps(
+                {
+                    "confirm": "BLOCKED",
+                    "preflight": {
+                        "passed": False,
+                        "blockers": list(preflight.blockers),
+                        "checks": preflight.checks,
+                    },
+                    "note": "preflight not PASS; no confirm, no order",
+                },
+                indent=2,
+            )
+        )
+        return 1
+    driver, driver_preflight = _consented_live_driver(
+        runtime=runtime,
+        definition=definition,
+        store=store,
+        evidence=evidence,
+        leverage_ok=leverage_ok,
+        open_orders_ok=open_orders_ok,
+        config_dir=getattr(args, "config_dir", None),
+    )
+    if driver_preflight is None or not driver_preflight.passed:
+        print(
+            json.dumps(
+                {
+                    "confirm": "BLOCKED",
+                    "preflight": {
+                        "passed": False,
+                        "blockers": list(
+                            getattr(driver_preflight, "blockers", ()) or ()
+                        ),
+                    },
+                    "note": "driver preflight not PASS; no order",
+                },
+                indent=2,
+            )
+        )
+        return 1
+    try:
+        order = driver.confirm(approval_id)
+    except Exception as exc:  # noqa: BLE001 - ExperimentLiveGuard is expected
+        print(
+            json.dumps(
+                {
+                    "confirm": "FAILED",
+                    "reason": f"{type(exc).__name__}: {exc}",
+                    "note": "fail closed; no order",
+                },
+                indent=2,
+            )
+        )
+        return 4
+    print(json.dumps(order.model_dump(mode="json"), indent=2, default=str))
+    return 0 if order.success else 1
 
 
 def cmd_exit(args: argparse.Namespace) -> int:
     if blocked := _guard_real_execution(args):
         return blocked
-    print("exit: reached (real execution gated by code constant)")
+    try:
+        app, runtime = _build_runtime(args)
+    except Exception as exc:  # noqa: BLE001 - fail closed before any exit
+        print(f"FAIL: live runtime aborted before exit: {exc}")
+        return 4
+    definition = _definition()
+    store = ExperimentalStore(
+        Path(args.data_dir) / "experiments" / "experiment0.jsonl"
+    )
+    status = store.current_status(definition.experiment_id)
+    if status != ENTERED:
+        print(f"FAIL: exit requires ENTERED (state={status!r})")
+        return 4
+    try:
+        evidence, leverage_ok, open_orders_ok, preflight = _live_write_gate(
+            app, runtime, definition
+        )
+    except Exception as exc:  # noqa: BLE001 - fail closed
+        print(f"FAIL: live gate aborted before exit: {exc}")
+        return 4
+    if not preflight.passed:
+        print(
+            json.dumps(
+                {
+                    "exit": "BLOCKED",
+                    "preflight": {
+                        "passed": False,
+                        "blockers": list(preflight.blockers),
+                        "checks": preflight.checks,
+                    },
+                    "note": "preflight not PASS; no exit proposal",
+                },
+                indent=2,
+            )
+        )
+        return 1
+    driver, driver_preflight = _consented_live_driver(
+        runtime=runtime,
+        definition=definition,
+        store=store,
+        evidence=evidence,
+        leverage_ok=leverage_ok,
+        open_orders_ok=open_orders_ok,
+        config_dir=getattr(args, "config_dir", None),
+    )
+    if driver_preflight is None or not driver_preflight.passed:
+        print(
+            json.dumps(
+                {
+                    "exit": "BLOCKED",
+                    "preflight": {
+                        "passed": False,
+                        "blockers": list(
+                            getattr(driver_preflight, "blockers", ()) or ()
+                        ),
+                    },
+                    "note": "driver preflight not PASS; no exit proposal",
+                },
+                indent=2,
+            )
+        )
+        return 1
+    try:
+        proposal = driver.exit(
+            **({"reason": args.reason} if getattr(args, "reason", None) else {})
+        )
+    except Exception as exc:  # noqa: BLE001 - ExperimentLiveGuard is expected
+        print(
+            json.dumps(
+                {
+                    "exit": "FAILED",
+                    "reason": f"{type(exc).__name__}: {exc}",
+                    "note": "fail closed; no order",
+                },
+                indent=2,
+            )
+        )
+        return 4
+    if proposal.approval is None:
+        # Fail closed: the exit must never auto-execute inside propose.
+        print(
+            json.dumps(
+                {
+                    "exit": "FAILED",
+                    "message": getattr(proposal, "message", ""),
+                    "note": "no PendingApproval created; HITL not satisfied",
+                },
+                indent=2,
+            )
+        )
+        return 1
+    print(
+        json.dumps(
+            {
+                "exit": "PENDING_APPROVAL",
+                "experiment_id": definition.experiment_id,
+                "pending_approval": {
+                    "approval_id": proposal.approval.approval_id,
+                    "status": proposal.approval.status,
+                },
+                "note": "PendingApproval only; STOP. Confirm with "
+                "`experiment0 confirm --approval-id <id> --consent-real`.",
+            },
+            indent=2,
+        )
+    )
+    return 0
+
+
+def cmd_admit(args: argparse.Namespace) -> int:
+    """Append-only EXPERIMENTAL admission record (Human Gate entry point).
+
+    Writes one admission line with a fresh UTC timestamp; it performs no
+    preflight, opens no exchange connection, creates no intent and places no
+    order. An admission older than the sanctioned 7-day window is never
+    usable, so a human must re-admit before any real round-trip.
+    """
+    if not getattr(args, "consent_real", False):
+        print("FAIL: admit requires explicit --consent-real per invocation")
+        return 4
+    approver = str(getattr(args, "approver", "") or "").strip()
+    if not approver:
+        print("FAIL: admit requires --approver <identity>")
+        return 4
+    definition = _definition()
+    store = ExperimentalStore(
+        Path(args.data_dir) / "experiments" / "experiment0.jsonl"
+    )
+    previous = store.admission_for(definition.experiment_id)
+    try:
+        store.add_definition(definition)
+    except FileExistsError:
+        pass
+    record = store.approve(definition, approver=approver)
+    print(
+        json.dumps(
+            {
+                "admit": "APPROVED",
+                "experiment_id": definition.experiment_id,
+                "definition_fingerprint": definition.fingerprint(),
+                "strategy_fingerprint": record.get("strategy_fingerprint"),
+                "approver": record.get("approver"),
+                "approved_at_utc": record.get("approved_at_utc"),
+                "previous_admission": (
+                    {
+                        "approver": previous.get("approver"),
+                        "approved_at_utc": previous.get("approved_at_utc"),
+                    }
+                    if previous
+                    else None
+                ),
+                "validity_window_days": 7,
+                "note": "append-only record; no preflight, no order, no Binance",
+            },
+            indent=2,
+        )
+    )
     return 0
 
 
@@ -667,13 +1015,38 @@ def build_parser() -> argparse.ArgumentParser:
 
     preflight = sub.add_parser("preflight", help="read-only live preflight")
     _common(preflight)
-    for name, help_text in (
-        ("propose", "create HITL PendingApproval (dry-run only in this phase)"),
-        ("confirm", "HUMAN confirm an approval (gated)"),
-        ("exit", "request reduce-only exit (gated)"),
-    ):
-        cmd = sub.add_parser(name, help=help_text)
-        _common(cmd)
+    propose = sub.add_parser(
+        "propose", help="create HITL PendingApproval (never an order)"
+    )
+    _common(propose)
+    confirm = sub.add_parser(
+        "confirm",
+        help="HUMAN confirm one PendingApproval via the single execution seam (gated)",
+    )
+    _common(confirm)
+    confirm.add_argument(
+        "--approval-id",
+        default="",
+        help="approval_id printed by `experiment0 propose` / `experiment0 exit`",
+    )
+    exit_cmd = sub.add_parser(
+        "exit",
+        help="request the one-shot reduce-only exit (creates a PendingApproval)",
+    )
+    _common(exit_cmd)
+    exit_cmd.add_argument(
+        "--reason",
+        default="",
+        help="optional exit reason recorded in the intent provenance",
+    )
+    admit = sub.add_parser(
+        "admit",
+        help="append-only EXPERIMENTAL admission record (Human Gate; no order)",
+    )
+    admit.add_argument("--config-dir", default="config/research/experiment0")
+    admit.add_argument("--data-dir", default="data/experiment0")
+    admit.add_argument("--consent-real", action="store_true")
+    admit.add_argument("--approver", default="", help="Human approver identity")
     watch = sub.add_parser(
         "watch",
         help="continuous closed-candle observation (30s daemon, zero trading); --once is diagnostic only",
@@ -696,6 +1069,7 @@ def main(argv: list[str] | None = None) -> int:
         "propose": cmd_propose,
         "confirm": cmd_confirm,
         "exit": cmd_exit,
+        "admit": cmd_admit,
         "watch": cmd_watch,
     }
     return handlers[args.command](args)

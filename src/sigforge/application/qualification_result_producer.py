@@ -47,6 +47,7 @@ def build_qualification_result(
     claim_status: str,
     criterion_artifacts: dict[str, tuple[str, str]] | None = None,
     evidence_refs: dict[str, str] | None = None,
+    multiplicity_governance: Any | None = None,
     producer_identity: str,
     produced_at_utc: str = "",
 ) -> QualificationResult | None:
@@ -70,6 +71,19 @@ def build_qualification_result(
             continue
         criterion_results[name] = "PASS"
         resolved[name] = CriterionArtifactRef(ref=ref, sha256=declared_sha)
+
+    # RG-05 integration: a provided multiplicity governance object governs the
+    # "multiplicity" criterion (VERIFIED/NOT_REQUIRED -> PASS; BLOCKED -> FAIL;
+    # DECLARED/COMPUTED -> NOT_RUN until independently verified). Without it the
+    # artifact-based behaviour is unchanged (fail-closed at the authority).
+    if multiplicity_governance is not None:
+        m_status = getattr(multiplicity_governance, "status", None)
+        if m_status in ("VERIFIED", "NOT_REQUIRED"):
+            criterion_results["multiplicity"] = "PASS"
+        elif m_status == "BLOCKED":
+            criterion_results["multiplicity"] = "FAIL"
+        else:
+            criterion_results["multiplicity"] = "NOT_RUN"
 
     claim = str(claim_status)
     if claim not in ("CLAIMED", "NOT_CLAIMED", "INSUFFICIENT", "FALSIFIED"):

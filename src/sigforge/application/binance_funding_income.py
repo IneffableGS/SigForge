@@ -212,6 +212,10 @@ def _default_transport(
 class BinanceReadOnlyIncomeClient:
     """Minimal signed read-only client for ``/fapi/v1/income``."""
 
+    #: Endpoint allowlist; a subclass may extend it with further READ-ONLY
+    #: endpoints only. Order/position-changing endpoints are unreachable here.
+    _read_only_endpoints: tuple[str, ...] = READ_ONLY_ENDPOINTS
+
     def __init__(
         self,
         *,
@@ -240,7 +244,7 @@ class BinanceReadOnlyIncomeClient:
         return self._credentials is not None
 
     def _signed_get(self, path: str, params: Mapping[str, Any]) -> Any:
-        if path not in READ_ONLY_ENDPOINTS:
+        if path not in self._read_only_endpoints:
             raise BinanceIncomeError(
                 ERROR_FORBIDDEN_ENDPOINT,
                 f"{path} is not in the read-only allowlist",

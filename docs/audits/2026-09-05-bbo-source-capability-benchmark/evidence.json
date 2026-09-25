@@ -1,0 +1,135 @@
+{
+  "benchmark": "BBO_SOURCE_CAPABILITY_DETERMINISM_BENCHMARK",
+  "date_utc": "2026-09-05",
+  "mode": "capability/evidence benchmark - no research unit, no prereg, no discovery, no oos, no certification, no candidate, no trading",
+  "head": "6c674fb",
+  "branch": "master",
+  "upstream": "origin/master (in sync, ahead 0)",
+  "git_staged": [],
+  "user_wip_preserved": true,
+  "frozen_zone_diff": 0,
+  "p5_touched": false,
+  "push_pr": false,
+  "probes": [
+    {
+      "target": "binance_vision_futures_bookTicker_daily",
+      "url": "https://data.binance.vision/data/futures/um/daily/bookTicker/BTCUSDT/BTCUSDT-bookTicker-{date}.zip",
+      "results": {
+        "2023-05-15": 404,
+        "2023-05-16": 200,
+        "2024-03-29": 200,
+        "2024-03-30": 200,
+        "2024-04-01": 200,
+        "2024-04-02": 404,
+        "2025-06-28": 404,
+        "2026-09-03": 404
+      }
+    },
+    {
+      "target": "binance_vision_futures_bookTicker_monthly_2024-04",
+      "url": "https://data.binance.vision/data/futures/um/monthly/bookTicker/BTCUSDT/BTCUSDT-bookTicker-2024-04.zip",
+      "result": "200, 37761761 bytes compressed / 303835669 csv bytes",
+      "first_event_time_ms": 1711929600012,
+      "last_event_time_ms": 1711954010142,
+      "last_event_utc": "2024-04-01T14:46:50Z",
+      "note": "partial month, ends 2024-04-01 14:46 UTC"
+    },
+    {
+      "target": "cryptohftdata_status",
+      "url": "https://api.cryptohftdata.com/status",
+      "result": 200,
+      "generated_at": "2026-09-05T08:54:03Z",
+      "binance_futures_orderbook_status": "up"
+    },
+    {
+      "target": "cryptohftdata_anonymous_download",
+      "url": "https://api.cryptohftdata.com/download?file=binance_futures/{date}/{HH}/BTCUSDT_orderbook.parquet",
+      "result": "anonymous no-key fetch works",
+      "samples": {
+        "2026-08-28 h11": "19031570 bytes",
+        "2026-08-25 h12": "30415700 bytes (cached, sha256 580ce82f6525088642a37499f8d14653ef31d1cd71b16e5fdc8e96397f370b78)",
+        "2026-09-04 h23": "12420820 bytes",
+        "2026-09-05 h02": "12372545 bytes"
+      }
+    },
+    {
+      "target": "cryptohftdata_binance_futures_coverage_start",
+      "result": "2025-06-28 h00/h01 missing, h06+ present; 2025-06-29 complete; latest verified 2026-09-05 h02"
+    },
+    {
+      "target": "cryptohftdata_binance_futures_snapshot_coverage_btcusdt",
+      "sampled_hour_files": 47,
+      "with_snapshot_rows": 7,
+      "snapshot_hours": [
+        "2026-07-15 h00", "2026-07-20 h12", "2026-07-31 h12", "2026-08-01 h12",
+        "2026-08-10 h12", "2026-08-20 h08", "2026-08-25 h12"
+      ],
+      "note": "typical 2026 hours have no snapshot rows and last_update_id all-NaN"
+    },
+    {
+      "target": "cryptohftdata_other_venues_orderbook_objects",
+      "result": "objects exist via same anonymous API: bybit/2026-08-28 h11 BTCUSDT 721794 rows; okx_futures BTC-USDT-SWAP 1555549 rows; bitget_futures BTCUSDT 2298056 rows"
+    },
+    {
+      "target": "cryptohftdata_ticker_object_schema",
+      "result": "binance_futures ticker = 24h rolling stats (last_price, no bid/ask); cannot substitute BBO"
+    },
+    {
+      "target": "bybit_bitget_okx_direct_reachability",
+      "results": {
+        "public.bybit.com": "timeout",
+        "www.bybit.com": "timeout",
+        "public.bitget.com": "dns failure",
+        "api.bitget.com": "ssl failure",
+        "static.okx.com": "ssl failure",
+        "www.okx.com": "timeout"
+      },
+      "note": "direct endpoints not usable from this environment"
+    }
+  ],
+  "replay_experiment": {
+    "engine": "src/sigforge/research_data/orderbook_bbo.py replay_to_bbo (existing, fail-closed)",
+    "engine_tests": "41 passed (test_orderbook_bbo.py + test_bbo_canonical_build.py)",
+    "real_data_attempts": [
+      {
+        "object": "binance_futures/2026-08-25/12/BTCUSDT_orderbook.parquet",
+        "attempt": "full hour, no anchor",
+        "result": "FAIL: update before any anchor (no snapshot and no prior hour)",
+        "reason": "snapshot at 2026-08-25T12:49:08.146Z mid-hour; 110974 update events precede it"
+      },
+      {
+        "object": "binance_futures/2026-08-25/12/BTCUSDT_orderbook.parquet",
+        "attempt": "replay from snapshot anchor (hour_start_ms=1787662148146)",
+        "result": "FAIL: delete-of-unknown level 78832.10 (gap indicator)",
+        "reason": "snapshot bid floor 78957.90; delete of bid 78832.10 at +40ms after anchor, level not in snapshot"
+      },
+      {
+        "object": "binance_futures/2026-08-01/12/BTCUSDT_orderbook.parquet",
+        "attempt": "replay from snapshot anchor (hour_start_ms=1785587241161)",
+        "result": "FAIL: delete-of-unknown level 63636.20 (gap indicator)",
+        "reason": "snapshot ask top 63129.0; delete of ask 63636.20 at +77ms after anchor, level not in snapshot"
+      },
+      {
+        "object": "binance_futures/2026-08-10/12/UNIUSDT_orderbook.parquet",
+        "attempt": "replay from snapshot anchor",
+        "result": "FAIL: first update not anchored pu=11254836002866 U=11254836014505 f=11254836019328 X=11254835996640",
+        "reason": "neither pu==X nor bridging U<=X<=f"
+      }
+    ],
+    "verdict": "DETERMINISM = NOT VERIFIED on real full-hour windows; fail-closed behavior verified (no silent continuation, no interpolation, no forward-fill)"
+  },
+  "cross_source_validation": {
+    "status": "NOT AVAILABLE",
+    "reason": "Binance bookTicker archive ends 2024-04-01T14:46:50Z; CryptoHFTData orderbook starts 2025-06-28; no overlap"
+  },
+  "final_state": {
+    "BBO_SOURCE_BENCHMARK": "COMPLETE",
+    "RESEARCH_UNIT": "NONE",
+    "PREREG": "NOT STARTED",
+    "DISCOVERY": "NOT STARTED",
+    "CANDIDATE": "NONE",
+    "CERTIFICATION": "NOT REACHED",
+    "REAL_TRADING_ELIGIBLE": false,
+    "next_human_gate": "BBO DATA SOURCE / RESEARCH CONTRACT APPROVAL"
+  }
+}

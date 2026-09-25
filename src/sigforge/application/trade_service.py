@@ -33,9 +33,48 @@ from sigforge.layer7_evolution.alpha.production_contract import PRODUCTION_MIN_E
 from sigforge.layer5_execution.approval_policy import should_auto_confirm
 from sigforge.layer5_execution.risk.routing import requires_approval
 from sigforge.persistence.decision_ledger import DecisionLedger
+from sigforge.application.production_execution_authority import (
+    authority_for_app,
+    production_auto_confirm_forbidden,
+)
+from sigforge.application.strategy_engine.strategy_decision_to_intent import (
+    CanonicalTradeIntentError,
+)
 
 
 logger = logging.getLogger(__name__)
+
+
+def resolve_canonical_production_intent(
+    app: SigForgeApp,
+    *,
+    strategy_decision_id: str | None,
+    symbol: str,
+    correlation_id: str | None,
+) -> TradeIntent:
+    """Resolve the only permitted StrategyDecision -> TradeIntent production seam."""
+
+    decision_id = str(strategy_decision_id or "").strip()
+    if not decision_id:
+        raise CanonicalTradeIntentError("STRATEGY_DECISION_ID_REQUIRED")
+    adapter = getattr(app, "strategy_decision_adapter", None)
+    if adapter is None or not hasattr(adapter, "adapt"):
+        raise CanonicalTradeIntentError("STRATEGY_DECISION_ADAPTER_MISSING")
+    try:
+        intent = adapter.adapt(
+            decision_id,
+            symbol=symbol,
+            correlation_id=correlation_id,
+        )
+    except CanonicalTradeIntentError:
+        raise
+    except Exception as exc:  # noqa: BLE001 - production boundary fails closed
+        raise CanonicalTradeIntentError(
+            "STRATEGY_DECISION_TO_INTENT_FAILED"
+        ) from exc
+    if not isinstance(intent, TradeIntent):
+        raise CanonicalTradeIntentError("TRADE_INTENT_NON_CANONICAL")
+    return intent
 
 
 def _decision_reference_valid(candidate, decision_store=None) -> bool:
@@ -277,6 +316,130 @@ class TradeService:
             if ef is not None:
                 ef.lifecycle_observer = self._lifecycle_bridge.notify
 
+    async def _trade_from_canonical_production_decision(
+        self,
+        symbol: str,
+        *,
+        strategy_decision_id: str | None,
+        trace_id: str | None,
+        has_position: bool,
+        position_side: str | None,
+        auto_confirm: bool,
+        dry_run: bool,
+        horizon: int,
+        profile: str,
+        progress: Callable[[str], None] | None,
+    ) -> TradeResult:
+        result = await self._analyze.analyze(
+            symbol,
+            trace_id=trace_id,
+            has_position=has_position,
+            position_side=position_side,
+            horizon=horizon,
+            profile=profile,
+            progress=progress,
+            data_gate_path="trade_open",
+            publish_trade_intent=False,
+            candidate_selection=None,
+        )
+        try:
+            intent = resolve_canonical_production_intent(
+                self._app,
+                strategy_decision_id=strategy_decision_id,
+                symbol=symbol,
+                correlation_id=result.trace_id,
+            )
+        except CanonicalTradeIntentError as exc:
+            reason = str(exc)
+            result.state["canonical_production_block"] = reason
+            return _as_trade_result(
+                result,
+                message=f"CANONICAL_PRODUCTION_BLOCKED: {reason}",
+            )
+        result.intent = intent
+        if dry_run:
+            return _as_trade_result(
+                result,
+                message="dry-run: canonical StrategyDecision resolved; execution not submitted",
+            )
+        from sigforge.application.venue_gate import evaluate_intent_venue_gate
+
+        venue_gate = await evaluate_intent_venue_gate(
+            self._app,
+            intent,
+            dry_run=False,
+        )
+        if venue_gate is not None:
+            return _as_trade_result(result, message=venue_gate.message)
+        publish_key, publish_reason = await self._analyze._publish_trade_intent(
+            result.trace_id,
+            intent,
+            data_gate=(
+                result.snapshot.metadata.get("data_gate")
+                if result.snapshot is not None
+                and isinstance(result.snapshot.metadata, dict)
+                else None
+            ),
+        )
+        if publish_key and publish_reason:
+            result.state[publish_key] = publish_reason
+            return _as_trade_result(result, message=publish_reason)
+        proposal = self._app.intent_handler.last_proposal
+        published_intent = getattr(self._app.intent_handler, "last_intent", None)
+        if proposal is not None and (
+            published_intent is None
+            or published_intent.intent_id != intent.intent_id
+        ):
+            reason = "PROPOSAL_INTENT_MISMATCH"
+            result.state["canonical_production_block"] = reason
+            return _as_trade_result(result, proposal=proposal, message=reason)
+        if proposal is None:
+            return _as_trade_result(
+                result,
+                message="未收到 canonical TRADE_INTENT 执行提案",
+            )
+        if not proposal.risk_passed:
+            return _as_trade_result(
+                result,
+                proposal=proposal,
+                message=proposal.message or "风控拒绝",
+            )
+        if proposal.approval and auto_confirm:
+            if production_auto_confirm_forbidden(
+                mode=self._app.mode,
+                intent_type=intent.intent_type,
+            ):
+                return _as_trade_result(
+                    result,
+                    proposal=proposal,
+                    message="C08_HITL_REQUIRED: production strategy intent requires human confirmation",
+                )
+            order = authority_for_app(self._app).confirm_and_execute(
+                proposal.approval.approval_id,
+                trace_id=result.trace_id,
+            )
+            return _as_trade_result(
+                result,
+                proposal=proposal,
+                order=order,
+                message=order.message,
+            )
+        if proposal.approval:
+            return _as_trade_result(
+                result,
+                proposal=proposal,
+                message=(
+                    f"{proposal.message or '等待人工确认'} "
+                    f"(approval_id={proposal.approval.approval_id})"
+                ),
+            )
+        return _as_trade_result(
+            result,
+            proposal=proposal,
+            order=proposal.auto_result,
+            message=proposal.message,
+        )
+
     async def trade(
         self,
         symbol: str,
@@ -291,11 +454,25 @@ class TradeService:
         evidence_provider: Callable[[str], AlphaEvidence | None] | None = None,
         operational_checks: dict | None = None,
         exit_plan: ExitPlan | None = None,
+        strategy_decision_id: str | None = None,
     ) -> TradeResult:
         self._app.metrics.inc("trade_requests", {"symbol": symbol.replace("/", "_")})
         open_pos = self._app.pipeline.repo.get_open_position_for_symbol(symbol)
         resolved_has_position = (open_pos is not None) or has_position
         position_side = open_pos.side if open_pos else ("long" if has_position else None)
+        if self._app.mode in {"live", "testnet"}:
+            return await self._trade_from_canonical_production_decision(
+                symbol,
+                strategy_decision_id=strategy_decision_id,
+                trace_id=trace_id,
+                has_position=resolved_has_position,
+                position_side=position_side,
+                auto_confirm=auto_confirm,
+                dry_run=dry_run,
+                horizon=horizon,
+                profile=profile,
+                progress=progress,
+            )
         settings = self._app.settings
         # Candidate authority is UNCONDITIONAL: candidate resolution always runs
         # and its result is always required. Selection failure fails closed with
@@ -674,7 +851,17 @@ class TradeService:
         elif not proposal.risk_passed:
             message = proposal.message or "风控拒绝"
         elif proposal.approval and auto_confirm:
-            order = self._app.pipeline.confirm_and_execute(
+            if production_auto_confirm_forbidden(
+                mode=self._app.mode,
+                intent_type=intent.intent_type,
+            ):
+                message = "C08_HITL_REQUIRED: production strategy intent requires human confirmation"
+                return _as_trade_result(
+                    result,
+                    proposal=proposal,
+                    message=message,
+                )
+            order = authority_for_app(self._app).confirm_and_execute(
                 proposal.approval.approval_id,
                 trace_id=result.trace_id,
             )

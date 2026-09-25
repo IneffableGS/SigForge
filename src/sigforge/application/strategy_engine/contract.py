@@ -1,10 +1,16 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass, fields
 from datetime import datetime
 from decimal import Decimal
 from enum import StrEnum
 from typing import Any, Literal
+
+from sigforge.contracts.canonical_serialization import (
+    canonical_decimal,
+    canonical_timestamp,
+    fingerprint,
+)
 
 
 @dataclass(frozen=True)
@@ -175,6 +181,119 @@ class StrategyDecision:
     decision_reason: str | None = None
     entry_reason: str | None = None
     rejection_reason: StrategyRejectionReason | None = None
+    authority_id: str | None = None
+    certification_decision_ref: str | None = None
+    certification_decision_fingerprint: str | None = None
+    strategy_identity: str | None = None
+    strategy_version: str | None = None
+    evidence_identity_ref: str | None = None
+    strategy_decision_id: str = ""
+    strategy_decision_fingerprint: str = ""
+
+    def __post_init__(self) -> None:
+        if not self.strategy_decision_id:
+            object.__setattr__(
+                self, "strategy_decision_id", fingerprint(self.canonical_payload())
+            )
+        if not self.strategy_decision_fingerprint:
+            object.__setattr__(
+                self, "strategy_decision_fingerprint", self.strategy_decision_id
+            )
+
+    @staticmethod
+    def _canonical_value(value: Any, field_name: str = "") -> Any:
+        if isinstance(value, Decimal):
+            return canonical_decimal(value, field=field_name)
+        if isinstance(value, datetime):
+            return canonical_timestamp(value.isoformat(), field=field_name)
+        if isinstance(value, StrEnum):
+            return value.value
+        if isinstance(value, dict):
+            return {
+                str(key): StrategyDecision._canonical_value(item, f"{field_name}.{key}")
+                for key, item in sorted(value.items())
+            }
+        if isinstance(value, (list, tuple)):
+            return [StrategyDecision._canonical_value(item, field_name) for item in value]
+        return value
+
+    def canonical_payload(self) -> dict[str, Any]:
+        """Canonical identity payload; historical timestamps are excluded."""
+        excluded = {
+            "decision_timestamp",
+            "created_at",
+            "recorded_at",
+            "observed_at",
+            # Legacy/non-canonical identity carriers remain metadata only.
+            "strategy_id",
+            "model_version",
+            "feature_version",
+            "evidence_id",
+            "evidence_identity_ref",
+            "certification_id",
+            "strategy_decision_id",
+            "strategy_decision_fingerprint",
+        }
+        payload: dict[str, Any] = {}
+        for item in fields(self):
+            if item.name in excluded:
+                continue
+            payload[item.name] = self._canonical_value(
+                getattr(self, item.name), item.name
+            )
+        payload["fingerprint_target"] = "strategy_decision_v1"
+        return payload
+
+    def to_dict(self) -> dict[str, Any]:
+        def encode(value: Any) -> Any:
+            if isinstance(value, Decimal):
+                return str(value)
+            if isinstance(value, datetime):
+                return value.isoformat()
+            if isinstance(value, StrEnum):
+                return value.value
+            if isinstance(value, dict):
+                return {key: encode(item) for key, item in value.items()}
+            if isinstance(value, (list, tuple)):
+                return [encode(item) for item in value]
+            return value
+
+        return encode(asdict(self))
+
+    @classmethod
+    def from_dict(cls, payload: dict[str, Any]) -> "StrategyDecision":
+        values = dict(payload)
+        decimal_fields = {
+            "entry_price_basis",
+            "expected_gross_edge_bps",
+            "expected_cost_bps",
+            "expected_net_edge_bps",
+            "net_edge_ci_low_bps",
+            "net_edge_ci_high_bps",
+            "confidence",
+            "stop_distance_bps",
+            "stop_distance_pct",
+            "take_profit_bps",
+            "take_profit_pct",
+            "risk_budget_pct",
+            "risk_budget_usdt",
+            "position_size",
+            "notional_usdt",
+            "margin_required_usdt",
+        }
+        for name in decimal_fields:
+            if values.get(name) is not None:
+                values[name] = Decimal(str(values[name]))
+        for name in ("decision_timestamp", "expiry"):
+            if values.get(name):
+                values[name] = datetime.fromisoformat(str(values[name]))
+        if values.get("action") is not None:
+            values["action"] = StrategyAction(values["action"])
+        if values.get("rejection_reason") is not None:
+            values["rejection_reason"] = StrategyRejectionReason(
+                values["rejection_reason"]
+            )
+        return cls(**values)
 
     def is_explainable(self) -> bool:
         if self.action in (StrategyAction.REJECT, StrategyAction.HOLD):
@@ -206,7 +325,7 @@ class StrategyDecision:
 
     def to_intent_metadata(self) -> "StrategyIntentMetadata":
         return StrategyIntentMetadata(
-            strategy_decision_id=self.candidate_id,
+            strategy_decision_id=self.strategy_decision_id,
             candidate_id=self.candidate_id,
             certification_id=self.certification_id,
             evidence_id=self.evidence_id,

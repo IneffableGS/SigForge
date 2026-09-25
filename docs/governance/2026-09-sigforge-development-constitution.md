@@ -37,8 +37,12 @@ itself.
 ~~~text
 AI / Research
     -> Research Evidence
-    -> Candidate
-    -> Certification
+    -> Qualification
+    -> Candidate formation
+    -> Certification Evaluation
+    -> CertificationDecision
+    -> Certified Candidate binding
+    -> Production Strategy Authority
     -> StrategyDecision
     -> TradeIntent
     -> Policy

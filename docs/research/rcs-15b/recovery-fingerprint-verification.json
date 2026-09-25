@@ -1,0 +1,9 @@
+{
+ "state_fingerprint_recomputed": "bbcb13d1ea874ecf2ddac7a31c35aebe7b66f26e463f5fff68beeae03d7293c2",
+ "state_fingerprint_fixture": "bbcb13d1ea874ecf2ddac7a31c35aebe7b66f26e463f5fff68beeae03d7293c2",
+ "state_fingerprint_match": true,
+ "question_schema_fingerprint_recomputed": "6aad741776731fadcee58f0a7f928666a2212aaf608e802799b8322ecb5d05e1",
+ "question_schema_fingerprint_fixture": "6aad741776731fadcee58f0a7f928666a2212aaf608e802799b8322ecb5d05e1",
+ "question_schema_fingerprint_match": true,
+ "canonicalizer": "sigforge.layer2_forecast.forecast_artifact.canonical"
+}

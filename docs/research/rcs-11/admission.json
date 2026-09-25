@@ -1,0 +1,38 @@
+{
+ "acquisition_cutoff_utc": "2026-09-24T12:38:10Z",
+ "admitted_at_utc": "2026-09-24T15:45:20.724993+00:00",
+ "amendment": "RCS09-AMEND-001",
+ "dataset_fingerprint": "097d9be455d54d599a0e1d42c2a899da885001fd8d134a32a9f3f1a537fcf212",
+ "gap_record": "ACKNOWLEDGED (OOS semantics ¡ª Human clarification pending, does not block frozen contract)",
+ "gate_id": "DEC-RESEARCH-DATA-ACQ-2026-09-24",
+ "hypothesis_family_id": "H-OI-CASCADE-8H",
+ "kind": "research_unit_admission",
+ "leakage": "PASS (0 violations)",
+ "minimum_sample": {
+  "per_symbol_oos_events": 50,
+  "pooled_oos_events": 100,
+  "replication": "3/3 symbols"
+ },
+ "outcome_computed": "NO",
+ "prereg_md_sha256": "70f7bd0c49e6e86dc914d7c8821b17d67770c755fc8fac039c0470ccfd71d8f3",
+ "prereg_version": "h-oi-cascade-prereg-v2",
+ "preregistration_fingerprint": "9cd726d930bbbd2e15aabd51bb5e81fe0f7a94862e4d9d22d9e853edb8ab995c",
+ "primary_window": {
+  "end": "2026-09-24T12:38:10Z",
+  "label": "W02",
+  "start": "2025-07-01T00:00:00Z"
+ },
+ "pt_rule": "received_time <= entry_time",
+ "pt_semantics": "CONDITIONAL_PASS",
+ "qualification": {
+  "btc_oos": 101,
+  "eth_oos": 106,
+  "pooled_oos": 270,
+  "sol_oos": 63,
+  "verdict": "PASS"
+ },
+ "repository_head": "e458222b53bb6f26913bd720153457ba437afb7e",
+ "research_unit_id": "H-OI-CASCADE-8H-SOL-BTC-ETH",
+ "schema_version": "ru-admission-v1",
+ "verdict": "PASS_WITH_RECORDED_GAP"
+}

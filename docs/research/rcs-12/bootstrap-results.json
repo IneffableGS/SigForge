@@ -1,0 +1,17 @@
+{
+ "bootstrap": {
+  "method": "circular block",
+  "block_events": 21,
+  "B": 2000,
+  "seed": 7,
+  "n": 181,
+  "observed_mean_net_bps": -11.82,
+  "boot_mean_p50_bps": -17.14,
+  "p_one_sided": 0.7255,
+  "ci95_bps": [
+   -59.76,
+   48.42
+  ],
+  "reproducibility_rerun_identical": true
+ }
+}

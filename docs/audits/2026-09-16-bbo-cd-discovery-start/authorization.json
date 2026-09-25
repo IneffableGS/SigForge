@@ -1,0 +1,63 @@
+{
+  "artifact": "H_BBO_CD_BTCUSDT_H6_DISCOVERY_START_AUTHORIZATION",
+  "schema_version": "ru-discovery-start-authorization-v1",
+  "research_unit_id": "H-BBO-CD-BTCUSDT-H6",
+  "human_gate": "H-BBO-CD DISCOVERY START",
+  "authorization": "AUTHORIZE H-BBO-CD DISCOVERY START = YES",
+  "authorized_scope": "Discovery only + all safe automatic substeps within Discovery governance",
+  "not_authorized": [
+    "execution / trading (no TradeIntent, no order, no auto-confirm)",
+    "strategy certification / candidate certification / production qualification",
+    "W32Time Option B / Option C, or any further W32Time / DNS / Mihomo / WLAN / route / firewall change",
+    "system time modification",
+    "qualification / certification threshold relaxation",
+    "positive alpha evidence creation; BBO evidence may not be treated as alpha evidence",
+    "Safety Gate / HITL / Policy / OMS / Truth / Ledger / Reconciliation modification",
+    "Frozen Zone modification without explicit Human authorization",
+    "push / PR"
+  ],
+  "authorized_at_utc": "2026-09-16T05:22:47Z",
+  "repository_head": "d1ebdc9482c696021076e60de2b8e6e0dedbbd60",
+  "clock_prerequisite": "STABLE_PASS",
+  "clock_evidence": {
+    "source": "Phase 8 UTC clock stability window (Human-provided post-remediation evidence)",
+    "w32time_remediation": "Option A: NtpServer flags 0x9 -> 0x8 (peer set unchanged)",
+    "window_duration_s": 1446.43,
+    "window_min_required_s": 1024,
+    "samples_pass": "7/7",
+    "leap_indicator": 0,
+    "stratum": 3,
+    "max_abs_observed_drift_s": 0.2988592,
+    "threshold_s": 1.0,
+    "event_134_in_window": 0,
+    "wlan_association_interruption_in_window": 0,
+    "windows_reboot_in_window": 0,
+    "w32time_restart_in_window": 0
+  },
+  "evidence_root": "D:/sigforge_research/h-bbo-cd-btcusdt-h6-discovery-20260915",
+  "historical_root": {
+    "path": "D:/sigforge_research/h-bbo-cd-btcusdt-h6",
+    "status": "PRESERVED unchanged as CONTEXT / EXPLORATORY provenance (never delete, resume, re-seal or overwrite)"
+  },
+  "symbol": "BTCUSDT",
+  "source": "Binance Official USD-M Futures bookTicker (WebSocket, keyless)",
+  "source_endpoint": "wss://fstream.binance.com/public/stream?streams=btcusdt@bookTicker",
+  "target_clean_days": 30,
+  "active_spec_path": "docs/research/H-BBO-CD-BTCUSDT-H6/preregistration.v2.md",
+  "active_spec_sha256": "17ee5f712495bf8e2aa62f0e9515b195fdb92780409a276f8c3790322da90cae",
+  "admission_sha256": "922dc14fe5bf921e53331a974cd130e16c4a363907d64e2f6c066f6534396eae",
+  "amendment": {
+    "id": "PDA-001",
+    "field": "discovery_window_days",
+    "old_value": 60,
+    "new_value": 30,
+    "human_decision": "APPROVED",
+    "amendment_sha256": "86ce1f639143054d177457cac9bb9aafe59e0c32e0e063db056581c3447edfc7"
+  },
+  "notes": [
+    "This artifact records the Human Gate decision as given in-session; no personal approver identity was provided in the authorization record and none is invented.",
+    "The Discovery start boundary is the collector launch instant recorded in discovery-ledger.json (discovery_start_utc); the start UTC day is partial by construction and is expected to be NON_CLEAN.",
+    "Discovery evidence roles: pre-LOCK observations are market-data / data-quality observation only; never ALPHA_EVIDENCE, Validation or Certification evidence.",
+    "Template/expectation only: no Discovery result, clean day or evidence is asserted by this file."
+  ]
+}

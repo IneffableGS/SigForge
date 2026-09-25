@@ -305,6 +305,35 @@ storage watermark bookticker disk_watermark.classify()     -> SAFE / WARNING /
 Translation from that vocabulary into the predicate is explicit and fail-closed
 (only the exact literals above are accepted; anything else fails the day).
 
+**Clock PASS semantics (Gate 2 clock contract — Human adjudication 2026-09-15).**
+
+~~~text
+requirement    : local UTC clock offset <= 1.0 s relative to a trusted NTP/UTC
+                 reference
+not a criterion: the forward network latency of an exchange HTTP request — a slow
+                 exchange request is never clock drift and must never fail a
+                 correct local clock
+evidence       : a measured local clock offset, taken against the current active
+                 time source by the operating system's NTP client; the
+                 `clock_status = SYNCED` literal requires that measured offset
+                 evidence to exist
+not sufficient : the time service merely running, a zero leap indicator, or
+                 stratum > 0 are prerequisite / evidence context only and are
+                 never on their own a clock PASS
+recorded only  : RTT-like quantities (root delay, root dispersion, sample timing)
+                 may be recorded for audit and are NOT thresholds
+threshold      : 1.0 s, unchanged; this clarification introduces no
+                 consecutive-pass count, no sample count and no stability window
+implementation : src/sigforge/layer1_data/sources/bookticker/utc_drift.py
+                 (predicate `UTC_OFFSET_CHECK`; fail-closed — unreadable status,
+                 unmet prerequisite or unmeasurable offset yield UNKNOWN, never
+                 PASS)
+~~~
+
+This states the semantics of the existing `clock PASS` predicate item only. It
+changes no other clean-day item, no threshold, and no state machine, and it
+introduces no runtime enforcement beyond the existing fail-closed collector gate.
+
 Non-goals: no ResearchUnit class, no registry, no database, no CLI, no runtime
 resolver, no automatic Discovery start and no automatic LOCK. The Discovery
 Start boundary remains a separate Human Gate (section 7).

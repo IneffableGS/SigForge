@@ -10,11 +10,12 @@ from __future__ import annotations
 from sigforge.contracts.execution import OrderResult
 from sigforge.contracts.intent import TradeIntent
 from sigforge.experiments.contracts import (
-    ExperimentalStrategyDecision,
+    ExperimentalDecisionLike,
     ExperimentalStrategyDefinition,
 )
 from sigforge.experiments.guard import guard_experimental_intent
 from sigforge.experiments.intent import build_experimental_trade_intent
+from sigforge.experiments.sizing import VenueAlignedSizing
 from sigforge.experiments.store import ExperimentalStore
 
 EXPERIMENT_NOT_STARTED = "EXPERIMENT_NOT_STARTED"
@@ -52,7 +53,7 @@ class ExperimentLifecycle:
             RECONCILIATION_FAILURE,
         )
 
-    def mark_signal(self, decision: ExperimentalStrategyDecision) -> list[str]:
+    def mark_signal(self, decision: ExperimentalDecisionLike) -> list[str]:
         """Record one signal; duplicates and terminal states fail closed."""
         reasons: list[str] = []
         if decision.experiment_id != self._definition.experiment_id:
@@ -74,7 +75,10 @@ class ExperimentLifecycle:
         return []
 
     def prepare_intent(
-        self, decision: ExperimentalStrategyDecision
+        self,
+        decision: ExperimentalDecisionLike,
+        *,
+        sizing: VenueAlignedSizing | None = None,
     ) -> tuple[TradeIntent | None, list[str]]:
         """Build one guarded EXPERIMENTAL intent; ENTRY_PENDING on success."""
         reasons: list[str] = []
@@ -83,7 +87,7 @@ class ExperimentLifecycle:
         admission = self._store.admission_for(self._definition.experiment_id)
         intent = (
             build_experimental_trade_intent(
-                decision=decision, definition=self._definition
+                decision=decision, definition=self._definition, sizing=sizing
             )
             if not reasons
             else None

@@ -1,0 +1,140 @@
+{
+ "artifact": "rcs-15b-recovery-determinism-runs",
+ "recorded_at": "2026-09-25T07:44:35.212771+00:00",
+ "provider": "opencode_zen",
+ "provider_endpoint": "https://opencode.ai/zen/v1/systemone",
+ "requested_model": "jev-1.13",
+ "state_fingerprint": "bbcb13d1ea874ecf2ddac7a31c35aebe7b66f26e463f5fff68beeae03d7293c2",
+ "question_schema_fingerprint": "6aad741776731fadcee58f0a7f928666a2212aaf608e802799b8322ecb5d05e1",
+ "request_fingerprint": "73b36f4e950c9f93b80ba7ffbd124827917e1eb24aa6c206e0bbf0b54ef93a3b",
+ "condition": "same state + same question schema + same requested model + same provider",
+ "run_count": 3,
+ "response_fingerprints_identical": false,
+ "classification": "B REPLAY POSSIBLE BUT NON-DETERMINISTIC",
+ "immutable_evidence_strategy": "C HISTORICAL RESPONSE CAN BE IMMUTABLY PRESERVED",
+ "runs": [
+  {
+   "run": "A",
+   "http_status": 200,
+   "latency_s": 1.349,
+   "request_at": "2026-09-25T07:44:31.163192+00:00",
+   "response_at": "2026-09-25T07:44:32.511919+00:00",
+   "response_model": "jev-1.13",
+   "response_fingerprint": "f267fdef960fe34323d3e6112b125b3348d0af69b378aca060df79086cdb38e0",
+   "observations": {
+    "evidence_consistency": {
+     "type": "score",
+     "score": 1.89,
+     "probabilities": {
+      "0": 0.03,
+      "1": 0.05,
+      "2": 0.92
+     },
+     "probability_sum": 1.0,
+     "probability_normalized": true,
+     "confidence": 0.83
+    },
+    "evidence_sufficiency": {
+     "type": "noul",
+     "noul": 0.5,
+     "confidence": null
+    },
+    "context_fit": {
+     "type": "choice",
+     "choice": "supportive",
+     "probabilities": {
+      "neutral": 0.24,
+      "adverse": 0.22,
+      "supportive": 0.54
+     },
+     "probability_sum": 1.0,
+     "probability_normalized": true,
+     "confidence": 0.31
+    }
+   },
+   "evidence_file": "docs/research/rcs-15b/recovery-immutable-evidence/A.json"
+  },
+  {
+   "run": "B",
+   "http_status": 200,
+   "latency_s": 1.344,
+   "request_at": "2026-09-25T07:44:32.512921+00:00",
+   "response_at": "2026-09-25T07:44:33.857158+00:00",
+   "response_model": "jev-1.13",
+   "response_fingerprint": "40000df09cddfdb7660a50bb03832e1f3450007d34fde936321507a6f27c8348",
+   "observations": {
+    "evidence_consistency": {
+     "type": "score",
+     "score": 1.9,
+     "probabilities": {
+      "0": 0.03,
+      "1": 0.05,
+      "2": 0.92
+     },
+     "probability_sum": 1.0,
+     "probability_normalized": true,
+     "confidence": 0.86
+    },
+    "evidence_sufficiency": {
+     "type": "noul",
+     "noul": 0.47,
+     "confidence": null
+    },
+    "context_fit": {
+     "type": "choice",
+     "choice": "supportive",
+     "probabilities": {
+      "supportive": 0.58,
+      "neutral": 0.22,
+      "adverse": 0.2
+     },
+     "probability_sum": 1.0,
+     "probability_normalized": true,
+     "confidence": 0.36
+    }
+   },
+   "evidence_file": "docs/research/rcs-15b/recovery-immutable-evidence/B.json"
+  },
+  {
+   "run": "C",
+   "http_status": 200,
+   "latency_s": 1.353,
+   "request_at": "2026-09-25T07:44:33.858161+00:00",
+   "response_at": "2026-09-25T07:44:35.211334+00:00",
+   "response_model": "jev-1.13",
+   "response_fingerprint": "b8ce78b5304ac37b27fee1d763c15f39926cac222c1049eb19bacf472c1b8d48",
+   "observations": {
+    "evidence_consistency": {
+     "type": "score",
+     "score": 1.88,
+     "probabilities": {
+      "0": 0.03,
+      "1": 0.06,
+      "2": 0.91
+     },
+     "probability_sum": 1.0,
+     "probability_normalized": true,
+     "confidence": 0.82
+    },
+    "evidence_sufficiency": {
+     "type": "noul",
+     "noul": 0.49,
+     "confidence": null
+    },
+    "context_fit": {
+     "type": "choice",
+     "choice": "supportive",
+     "probabilities": {
+      "neutral": 0.23,
+      "supportive": 0.55,
+      "adverse": 0.22
+     },
+     "probability_sum": 1.0,
+     "probability_normalized": true,
+     "confidence": 0.33
+    }
+   },
+   "evidence_file": "docs/research/rcs-15b/recovery-immutable-evidence/C.json"
+  }
+ ]
+}

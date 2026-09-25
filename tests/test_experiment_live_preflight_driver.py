@@ -17,7 +17,7 @@ from sigforge.experiments.live_driver import (
     ExperimentLiveDriver,
     ExperimentLiveGuard,
 )
-from sigforge.experiments.lifecycle import ENTERED
+from sigforge.experiments.lifecycle import ENTERED, EXITED, EXIT_PENDING
 from sigforge.experiments.preflight import (
     LivePreflightResult,
     build_25key_evidence,
@@ -64,7 +64,10 @@ def _decision(definition: ExperimentalStrategyDefinition) -> ExperimentalStrateg
 
 
 def _runtime(
-    tmp_path: Path, *, balance: Decimal = Decimal("10000")
+    tmp_path: Path,
+    *,
+    balance: Decimal = Decimal("10000"),
+    auto_close_reduce: bool = False,
 ) -> SimpleNamespace:
     exchange = FakeExchange(
         balance=balance,
@@ -96,6 +99,9 @@ def _runtime(
         kill_switch_v0=True,
         execution_quote_v0=True,
         approval_expired_v0=True,
+        # Experiment 0 minimum live fix: the one-shot exit is an explicit HITL
+        # PendingApproval, so CLOSE must never auto-execute inside propose.
+        auto_close_reduce=auto_close_reduce,
         auto_confirm_modes=[],
         submission_ledger_v0=True,
         recovery_v0=True,
@@ -287,6 +293,57 @@ def test_paper_driver_proposes_and_confirms_entry(tmp_path) -> None:
     order = driver.confirm(proposal.approval.approval_id)
     assert order.success is True
     assert driver.lifecycle.status == ENTERED
+
+
+def test_paper_driver_exit_is_hitl_then_confirms(tmp_path) -> None:
+    """Experiment 0 one-shot round trip: entry -> ENTERED -> exit -> EXITED.
+
+    The exit only ever creates a PendingApproval (never an order); the human
+    confirmation is what executes it through the single execution seam.
+    """
+    driver = _driver(tmp_path)
+    entry = driver.propose(_decision(_definition()))
+    assert entry.approval is not None
+    assert driver.confirm(entry.approval.approval_id).success is True
+    assert driver.lifecycle.status == ENTERED
+
+    exit_proposal = driver.exit()
+    assert exit_proposal.approval is not None
+    assert exit_proposal.risk_passed is True
+    assert driver.lifecycle.status == EXIT_PENDING
+
+    order = driver.confirm(exit_proposal.approval.approval_id)
+    assert order.success is True
+    assert driver.lifecycle.status == EXITED
+
+
+def test_exit_is_refused_before_the_entry_is_entered(tmp_path) -> None:
+    driver = _driver(tmp_path)
+    with pytest.raises(ExperimentLiveGuard):
+        driver.exit()
+
+
+def test_exit_intent_is_experimental_and_reduce_only(tmp_path) -> None:
+    from sigforge.contracts.intent import IntentType
+    from sigforge.contracts.intent_source import IntentSource
+    from sigforge.experiments.intent import build_experimental_exit_intent
+
+    definition = _definition()
+    intent = build_experimental_exit_intent(definition=definition)
+    assert intent.intent_source is IntentSource.EXPERIMENTAL
+    assert intent.intent_type is IntentType.CLOSE
+    assert intent.alpha_ref is None
+    assert intent.signal_ref is None
+    assert intent.prediction_ref is None
+    assert intent.symbol == "SOLUSDT"
+
+
+def test_confirm_refuses_an_approval_from_another_experiment(tmp_path) -> None:
+    driver = _driver(tmp_path)
+    driver.propose(_decision(_definition()))
+    # a foreign approval id cannot be resolved -> fail closed, no execution
+    with pytest.raises(ExperimentLiveGuard):
+        driver.confirm("appr-does-not-exist")
 
 
 def test_live_driver_blocks_without_consent_and_preflight(tmp_path) -> None:

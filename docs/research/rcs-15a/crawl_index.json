@@ -1,0 +1,446 @@
+{
+ "/agent-skill": {
+  "status": 200,
+  "len": 5790
+ },
+ "/api": {
+  "status": 200,
+  "len": 11750
+ },
+ "/concepts/how-to-build-with-system-one": {
+  "status": 200,
+  "len": 40918
+ },
+ "/concepts/state": {
+  "status": 200,
+  "len": 3872
+ },
+ "/concepts/system-one": {
+  "status": 200,
+  "len": 4061
+ },
+ "/concepts/use-case-map": {
+  "status": 200,
+  "len": 11707
+ },
+ "/confidence": {
+  "status": 200,
+  "len": 11391
+ },
+ "/cookbooks": {
+  "status": 200,
+  "len": 8925
+ },
+ "/cookbooks/autoformat": {
+  "status": 200,
+  "len": 40875
+ },
+ "/cookbooks/autoresearch_feature_discovery": {
+  "status": 200,
+  "len": 71492
+ },
+ "/cookbooks/citation_check": {
+  "status": 200,
+  "len": 15241
+ },
+ "/cookbooks/classification_using_confidence": {
+  "status": 200,
+  "len": 30690
+ },
+ "/cookbooks/classifying_rag_passages": {
+  "status": 200,
+  "len": 32375
+ },
+ "/cookbooks/consistency_choice_cookbook": {
+  "status": 200,
+  "len": 49852
+ },
+ "/cookbooks/consistency_noul_cookbook": {
+  "status": 200,
+  "len": 32357
+ },
+ "/cookbooks/date_extraction_cookbook": {
+  "status": 200,
+  "len": 19839
+ },
+ "/cookbooks/entity_alignment": {
+  "status": 200,
+  "len": 16546
+ },
+ "/cookbooks/function_calling": {
+  "status": 200,
+  "len": 18855
+ },
+ "/cookbooks/hierarchical_classification": {
+  "status": 200,
+  "len": 36428
+ },
+ "/cookbooks/llm_guardrails": {
+  "status": 200,
+  "len": 22491
+ },
+ "/cookbooks/parallel_questions": {
+  "status": 200,
+  "len": 48473
+ },
+ "/cookbooks/pre_parsed_value_extraction_cookbook": {
+  "status": 200,
+  "len": 12531
+ },
+ "/cookbooks/rerank_typesafe": {
+  "status": 200,
+  "len": 26042
+ },
+ "/cookbooks/sde_cascade": {
+  "status": 200,
+  "len": 32646
+ },
+ "/cookbooks/semantic_find": {
+  "status": 200,
+  "len": 37829
+ },
+ "/cookbooks/skill_suggestion": {
+  "status": 200,
+  "len": 39745
+ },
+ "/demos": {
+  "status": 200,
+  "len": 588
+ },
+ "/demos/smart-home": {
+  "status": 200,
+  "len": 3825
+ },
+ "/introduction": {
+  "status": 200,
+  "len": 4305
+ },
+ "/introduction/coding-agents": {
+  "status": 200,
+  "len": 5138
+ },
+ "/introduction/machine-learning-primer": {
+  "status": 200,
+  "len": 6578
+ },
+ "/introduction/quickstart": {
+  "status": 200,
+  "len": 7053
+ },
+ "/legal": {
+  "status": 200,
+  "len": 1049
+ },
+ "/model-jaggedness/jev-1.13": {
+  "status": 200,
+  "len": 11588
+ },
+ "/models": {
+  "status": 200,
+  "len": 7245
+ },
+ "/patterns": {
+  "status": 200,
+  "len": 2020
+ },
+ "/patterns/composite-scoring": {
+  "status": 200,
+  "len": 13539
+ },
+ "/patterns/confidence-routing": {
+  "status": 200,
+  "len": 12166
+ },
+ "/patterns/fan-out": {
+  "status": 200,
+  "len": 13965
+ },
+ "/patterns/intent-routing": {
+  "status": 200,
+  "len": 13440
+ },
+ "/primitives": {
+  "status": 200,
+  "len": 24808
+ },
+ "/primitives/advanced": {
+  "status": 200,
+  "len": 19058
+ },
+ "/primitives/choice": {
+  "status": 200,
+  "len": 26786
+ },
+ "/primitives/noul": {
+  "status": 200,
+  "len": 27361
+ },
+ "/primitives/score": {
+  "status": 200,
+  "len": 43976
+ },
+ "/sdk": {
+  "status": 200,
+  "len": 823
+ },
+ "/sdk/javascript": {
+  "status": 200,
+  "len": 1302
+ },
+ "/sdk/javascript/api": {
+  "status": 200,
+  "len": 3327
+ },
+ "/sdk/javascript/api/classes/APIConnectionError": {
+  "status": 200,
+  "len": 888
+ },
+ "/sdk/javascript/api/classes/APIError": {
+  "status": 200,
+  "len": 2190
+ },
+ "/sdk/javascript/api/classes/APIPromise": {
+  "status": 200,
+  "len": 3573
+ },
+ "/sdk/javascript/api/classes/APITimeoutError": {
+  "status": 200,
+  "len": 943
+ },
+ "/sdk/javascript/api/classes/APIUserAbortError": {
+  "status": 200,
+  "len": 780
+ },
+ "/sdk/javascript/api/classes/AuthenticationError": {
+  "status": 200,
+  "len": 2398
+ },
+ "/sdk/javascript/api/classes/BadRequestError": {
+  "status": 200,
+  "len": 2383
+ },
+ "/sdk/javascript/api/classes/InternalServerError": {
+  "status": 200,
+  "len": 2416
+ },
+ "/sdk/javascript/api/classes/NotFoundError": {
+  "status": 200,
+  "len": 2379
+ },
+ "/sdk/javascript/api/classes/PermissionDeniedError": {
+  "status": 200,
+  "len": 2401
+ },
+ "/sdk/javascript/api/classes/RateLimitError": {
+  "status": 200,
+  "len": 2579
+ },
+ "/sdk/javascript/api/classes/TypeSafeClient": {
+  "status": 200,
+  "len": 3375
+ },
+ "/sdk/javascript/api/classes/TypeSafeError": {
+  "status": 200,
+  "len": 769
+ },
+ "/sdk/javascript/api/classes/UnprocessableEntityError": {
+  "status": 200,
+  "len": 2422
+ },
+ "/sdk/javascript/api/functions/choice": {
+  "status": 200,
+  "len": 777
+ },
+ "/sdk/javascript/api/functions/noul": {
+  "status": 200,
+  "len": 1252
+ },
+ "/sdk/javascript/api/functions/score": {
+  "status": 200,
+  "len": 772
+ },
+ "/sdk/javascript/api/interfaces/ChoiceQuestion": {
+  "status": 200,
+  "len": 834
+ },
+ "/sdk/javascript/api/interfaces/ChoiceResponse": {
+  "status": 200,
+  "len": 982
+ },
+ "/sdk/javascript/api/interfaces/Logger": {
+  "status": 200,
+  "len": 1035
+ },
+ "/sdk/javascript/api/interfaces/ModelCard": {
+  "status": 200,
+  "len": 541
+ },
+ "/sdk/javascript/api/interfaces/Models": {
+  "status": 200,
+  "len": 626
+ },
+ "/sdk/javascript/api/interfaces/NoulQuestion": {
+  "status": 200,
+  "len": 1055
+ },
+ "/sdk/javascript/api/interfaces/NoulResponse": {
+  "status": 200,
+  "len": 447
+ },
+ "/sdk/javascript/api/interfaces/Questions": {
+  "status": 200,
+  "len": 327
+ },
+ "/sdk/javascript/api/interfaces/RequestOptions": {
+  "status": 200,
+  "len": 919
+ },
+ "/sdk/javascript/api/interfaces/RetryPolicy": {
+  "status": 200,
+  "len": 2031
+ },
+ "/sdk/javascript/api/interfaces/ScoreQuestion": {
+  "status": 200,
+  "len": 833
+ },
+ "/sdk/javascript/api/interfaces/ScoreResponse": {
+  "status": 200,
+  "len": 1139
+ },
+ "/sdk/javascript/api/interfaces/SystemOneRequest": {
+  "status": 200,
+  "len": 1043
+ },
+ "/sdk/javascript/api/interfaces/SystemOneRequestPayload": {
+  "status": 200,
+  "len": 1292
+ },
+ "/sdk/javascript/api/interfaces/SystemOneResult": {
+  "status": 200,
+  "len": 828
+ },
+ "/sdk/javascript/api/interfaces/TypeSafeClientConfig": {
+  "status": 200,
+  "len": 2201
+ },
+ "/sdk/javascript/api/interfaces/Usage": {
+  "status": 200,
+  "len": 516
+ },
+ "/sdk/javascript/api/interfaces/WithResponse": {
+  "status": 200,
+  "len": 712
+ },
+ "/sdk/javascript/api/type-aliases/ChoiceCriteria": {
+  "status": 200,
+  "len": 399
+ },
+ "/sdk/javascript/api/type-aliases/Description": {
+  "status": 200,
+  "len": 322
+ },
+ "/sdk/javascript/api/type-aliases/EntryType": {
+  "status": 200,
+  "len": 396
+ },
+ "/sdk/javascript/api/type-aliases/EnvVar": {
+  "status": 200,
+  "len": 268
+ },
+ "/sdk/javascript/api/type-aliases/Fetch": {
+  "status": 200,
+  "len": 434
+ },
+ "/sdk/javascript/api/type-aliases/JsonValue": {
+  "status": 200,
+  "len": 365
+ },
+ "/sdk/javascript/api/type-aliases/LogLevel": {
+  "status": 200,
+  "len": 327
+ },
+ "/sdk/javascript/api/type-aliases/Question": {
+  "status": 200,
+  "len": 342
+ },
+ "/sdk/javascript/api/type-aliases/ResultFor": {
+  "status": 200,
+  "len": 568
+ },
+ "/sdk/javascript/api/type-aliases/ScoreCriteria": {
+  "status": 200,
+  "len": 391
+ },
+ "/sdk/javascript/api/type-aliases/ScoreLegend": {
+  "status": 200,
+  "len": 445
+ },
+ "/sdk/javascript/api/type-aliases/ScoreOf": {
+  "status": 200,
+  "len": 522
+ },
+ "/sdk/javascript/api/variables/ENV": {
+  "status": 200,
+  "len": 1039
+ },
+ "/sdk/javascript/api/variables/LOG_LEVELS": {
+  "status": 200,
+  "len": 316
+ },
+ "/sdk/javascript/api/variables/VERSION": {
+  "status": 200,
+  "len": 257
+ },
+ "/sdk/javascript/changelog": {
+  "status": 200,
+  "len": 508
+ },
+ "/sdk/python": {
+  "status": 200,
+  "len": 3324
+ },
+ "/sdk/python/api": {
+  "status": 200,
+  "len": 621
+ },
+ "/sdk/python/api/clients/async": {
+  "status": 200,
+  "len": 32513
+ },
+ "/sdk/python/api/clients/sync": {
+  "status": 200,
+  "len": 31905
+ },
+ "/sdk/python/api/constants": {
+  "status": 200,
+  "len": 1782
+ },
+ "/sdk/python/api/exceptions": {
+  "status": 200,
+  "len": 7059
+ },
+ "/sdk/python/api/retries": {
+  "status": 200,
+  "len": 15730
+ },
+ "/sdk/python/api/types/common": {
+  "status": 200,
+  "len": 2942
+ },
+ "/sdk/python/api/types/questions": {
+  "status": 200,
+  "len": 30016
+ },
+ "/sdk/python/api/types/responses": {
+  "status": 200,
+  "len": 38625
+ },
+ "/sdk/python/changelog": {
+  "status": 200,
+  "len": 1828
+ },
+ "/sdk/python/usage": {
+  "status": 200,
+  "len": 10183
+ }
+}
