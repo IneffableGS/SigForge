@@ -5,8 +5,17 @@
         [--preview-only | --execute --order-confirmation "APPROVE REAL SOLUSDT FUTURES MEASUREMENT ORDER"]
 
 Default is PREVIEW ONLY (read-only market data, no order endpoint).  The live branch needs the
-exact human confirmation string and reuses the existing runtime / order client / lifecycle /
-flat verification components — no second execution chain, no legacy identity fallback.
+exact human confirmation string (checked BEFORE any credential/network work) and then hands
+control to the ONE canonical application runner
+(``application.futures_declaration_measurement.run_measurement``), which owns the entire live
+sequence: arrival-BBO capture, entry/exit submission through the measurement order client,
+F1 fill projection, F2 pre-order schema probe, F3 protective flatten, funding/flat
+verification, the lifecycle sample and the append-only evidence record.
+
+This script is thin orchestration only: it assembles collaborators and the evidence sink.  It
+contains no order logic, no direction logic, no risk logic, no flatten logic, no fill
+projection and no BBO logic, and it never becomes a second execution chain.  The legacy
+sample1 chain (``scripts/bm_edge_futures_sample1_execute.py``, BM-AUTH-2) is never used here.
 """
 
 from __future__ import annotations
@@ -24,14 +33,22 @@ from sigforge.application.futures_declaration_measurement import (  # noqa: E402
     assert_order_confirmation,
     build_preview,
     load_and_validate_declaration,
+    run_measurement,
 )
+from sigforge.application.futures_measurement_evidence import persist_evidence  # noqa: E402
 from sigforge.application.futures_measurement_order_client import (  # noqa: E402
     BinanceFuturesMeasurementOrderClient,
 )
 
 UNIT_DIR = REPO / "docs/research/BM-EDGE-FUTURES-ROUNDTRIP-1"
 REGISTRY_ROOT = REPO / "docs/registries"
+ACCOUNT_SCOPE_BINDING = UNIT_DIR / "account_scope_binding.json"
 REFERENCE_PRICE_SOURCE = "/fapi/v1/ticker/price"
+
+#: Bounded capture upper limit; the round-trip stop signal ends the capture as soon as the
+#: exit leg is bound, so one window always covers entry -> exit (Option A).
+CAPTURE_SECONDS_MAX = 120.0
+POLL_DEADLINE_S = 30.0
 
 
 def _print_preview(scope, preview: dict, client) -> None:
@@ -55,15 +72,61 @@ def _credentialed_client() -> BinanceFuturesMeasurementOrderClient:
     return BinanceFuturesMeasurementOrderClient(credentials=resolve_binance_credentials())
 
 
-def _run_live(scope, client) -> dict:
-    """Real round-trip via existing components (only after the exact confirmation)."""
-    # arrival-BBO capture + entry/exit sequencing follow the existing procedure
-    # (bm-economic-edge-roundtrip-v1); each step fails closed on venue truth mismatch.
-    raise DeclarationMeasurementError(
-        "LIVE_BRANCH_NOT_EXERCISED_IN_THIS_ROUND: preview-only mode was requested; "
-        "the live sequence reuses the existing runtime/client components and runs only "
-        "after a fresh explicit human order confirmation."
+def _canonical_account_scope() -> str:
+    """The approved canonical account-scope ref (funding attribution + evidence)."""
+    import json
+
+    from sigforge.application.futures_account_scope import canonical_binding_from_record
+
+    record = json.loads(ACCOUNT_SCOPE_BINDING.read_text(encoding="utf-8"))
+    binding = canonical_binding_from_record(record)
+    if binding is None:
+        raise DeclarationMeasurementError("ACCOUNT_SCOPE_BINDING_INVALID")
+    return str(binding.account_scope_ref)
+
+
+def _run_live(scope, client, *, confirmation: str, credentials=None) -> dict:
+    """Run the ONE authorized real round-trip, through the canonical runner only."""
+    import asyncio
+
+    from sigforge.application.binance_funding_income import BinanceFundingIncomeAdapter
+    from sigforge.application.futures_preflight import (
+        FuturesReadOnlyAccountClient,
+        PositionRiskReader,
     )
+
+    credentials = credentials or getattr(client, "_credentials", None)
+    scope_ref = _canonical_account_scope()
+    result = asyncio.run(
+        run_measurement(
+            scope,
+            client=client,
+            credentials=credentials,
+            confirmation=confirmation,
+            account_scope=scope_ref,
+            capture_seconds=CAPTURE_SECONDS_MAX,
+            poll_deadline_s=POLL_DEADLINE_S,
+            position_reader=PositionRiskReader(
+                FuturesReadOnlyAccountClient(credentials=credentials)
+            ),
+            funding_adapter=BinanceFundingIncomeAdapter(
+                client=client,
+                symbol=scope.symbol,
+                account_scope=scope_ref,
+                real_venue=True,
+            ),
+            evidence_recorder=lambda record: persist_evidence(
+                scope.research_unit_ref, record
+            ),
+        )
+    )
+    return {
+        "research_run_id": result.research_run_id,
+        "sample_state": getattr(result.sample, "state", ""),
+        "evidence_path": result.evidence_path,
+        "entry_fill_id": getattr(result.entry_fill, "fill_id", ""),
+        "exit_fill_id": getattr(result.exit_fill, "fill_id", ""),
+    }
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -77,16 +140,25 @@ def main(argv: list[str] | None = None) -> int:
     scope = load_and_validate_declaration(
         args.declaration, registry_root=REGISTRY_ROOT, unit_dir=UNIT_DIR
     )
+
+    if args.execute:
+        # The human gate comes FIRST: no credentials, no network, no preview before it.
+        assert_order_confirmation(args.order_confirmation)
+        credentials = resolve_binance_credentials()
+        client = BinanceFuturesMeasurementOrderClient(credentials=credentials)
+        summary = _run_live(
+            scope, client, confirmation=args.order_confirmation, credentials=credentials
+        )
+        print("REAL SOLUSDT FUTURES MEASUREMENT EXECUTION")
+        for key, value in summary.items():
+            print(f"  {key} = {value}")
+        return 0
+
     client = _credentialed_client()
     preview = build_preview(scope, market=client)
     _print_preview(scope, preview, client)
-
-    if not args.execute:
-        print("STATE B — REAL ORDER HUMAN CONFIRMATION REQUIRED")
-        print("NO ORDER SUBMITTED / NO ORDER ENDPOINT CALLED")
-        return 0
-    assert_order_confirmation(args.order_confirmation)
-    _run_live(scope, client)
+    print("STATE B — REAL ORDER HUMAN CONFIRMATION REQUIRED")
+    print("NO ORDER SUBMITTED / NO ORDER ENDPOINT CALLED")
     return 0
 
 

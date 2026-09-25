@@ -21,7 +21,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from decimal import ROUND_DOWN, Decimal
 from pathlib import Path
-from typing import Any, Mapping, Protocol
+from typing import Any, Callable, Mapping, Protocol
 
 from sigforge.application.research_registry_store import HypothesisMappingStore
 from sigforge.application.research_unit_resolver import resolve_research_unit
@@ -319,6 +319,8 @@ class LiveMeasurementResult:
     flat: Any
     capture: Any
     projection_probe: dict[str, Any]
+    evidence: dict[str, Any]
+    evidence_path: str
 
 
 async def run_measurement(
@@ -337,6 +339,7 @@ async def run_measurement(
     bbo_store: Any | None = None,
     position_reader: Any | None = None,
     funding_adapter: Any | None = None,
+    evidence_recorder: Callable[[Mapping[str, Any]], Any] | None = None,
 ) -> LiveMeasurementResult:
     """HG-1 live sequence: bounded BBO capture → entry → bind → exit → bind → fee/funding → FLAT → sample.
 
@@ -345,6 +348,11 @@ async def run_measurement(
     provenance != UNKNOWN and a venue-truth FLAT reading, otherwise it fails closed and never
     produces a sample.  External collaborators are injectable so the control flow can be
     exercised with mocks (MOCK != REAL EVIDENCE).
+
+    ``evidence_recorder`` (optional) persists the canonical evidence record of this attempt
+    (see ``application/futures_measurement_evidence.py``).  A recorder failure is a hard
+    failure (``EVIDENCE_PERSISTENCE_FAILURE``) routed through the post-entry handler, so a
+    real execution can never be reported as a success without its record.
     """
     import asyncio
     import time as _time
@@ -352,6 +360,10 @@ async def run_measurement(
     from sigforge.application.bbo_live_collector import MAX_STALENESS_MS, VENUE
     from sigforge.application.bbo_truth import DEFAULT_BBO_DB, ArrivalBboStore
     from sigforge.application.futures_bbo_deployment import run_bounded_capture
+    from sigforge.application.futures_measurement_evidence import (
+        bbo_leg_evidence,
+        measurement_evidence_record,
+    )
     from sigforge.application.futures_measurement_lifecycle import (
         FuturesMeasurementAuthorization,
         MeasurementIdentity,
@@ -659,6 +671,8 @@ async def run_measurement(
     # Lifecycle/sequence construction happen only after the venue is flat, so the
     # same post-entry handler applies: it re-reads venue truth and sends nothing
     # when the position is already gone.
+    evidence: dict[str, Any] = {}
+    evidence_path = ""
     try:
         identity = MeasurementIdentity(
             research_unit_ref=scope.research_unit_ref,
@@ -709,6 +723,38 @@ async def run_measurement(
             economic_unit_version="hg09-economic-unit-v1",
         )
         sequence = runtime.build_sequence(samples=[outcome.sample], research_run_id=run_id)
+        # Canonical evidence of this attempt: venue truth of both legs, the arrival-BBO
+        # binding per leg, funding/flat/sample/sequence status.  A recorder failure is a
+        # hard failure routed through the same post-entry handler as every other failure.
+        evidence = measurement_evidence_record(
+            scope=scope,
+            account_scope=account_scope,
+            attempt_id=str(plan["client_order_id"]),
+            entry_leg=entry_leg,
+            exit_leg=exit_leg,
+            entry_fill=entry_bound,
+            exit_fill=exit_bound,
+            funding=funding_outcome,
+            flat=flat_outcome,
+            capture=capture_report,
+            sample=outcome.sample,
+            sequence=sequence,
+            research_run_id=run_id,
+            projection_probe=projection_probe,
+            status="COMPLETE_SAMPLE",
+            recorded_at_utc=now(),
+            bbo_legs=(
+                bbo_leg_evidence(store, leg_role="ENTRY", fill=entry_bound),
+                bbo_leg_evidence(store, leg_role="EXIT", fill=exit_bound),
+            ),
+        )
+        if evidence_recorder is not None:
+            try:
+                evidence_path = str(evidence_recorder(evidence))
+            except Exception as exc:  # noqa: BLE001 - an unrecorded real execution is a failure
+                raise DeclarationMeasurementError(
+                    f"EVIDENCE_PERSISTENCE_FAILURE:{type(exc).__name__}:{exc}"
+                ) from exc
     except Exception as exc:
         await _flatten_or_raise(exc, "POST_EXIT_FAILURE", entry_payload, entry_leg)
     return LiveMeasurementResult(
@@ -720,6 +766,8 @@ async def run_measurement(
         flat=flat_outcome,
         capture=capture_report,
         projection_probe=projection_probe,
+        evidence=evidence,
+        evidence_path=evidence_path,
     )
 
 

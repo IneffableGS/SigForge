@@ -470,6 +470,55 @@ def test_sequence_construction_failure_still_runs_the_post_entry_handler():
     assert len(client.payloads) == 2  # entry + exit, no protective close
 
 
+def test_happy_path_builds_and_persists_the_canonical_evidence_record():
+    records: list = []
+    result = _run(
+        _scope(),
+        _Client(),
+        evidence_recorder=lambda record: records.append(record) or "/tmp/evidence.jsonl",
+    )
+    assert result.evidence_path == "/tmp/evidence.jsonl"
+    assert len(records) == 1
+    record = records[0]
+    assert record["kind"] == "futures_measurement_attempt_evidence"
+    assert record["status"] == "COMPLETE_SAMPLE"
+    assert record["declaration"]["fingerprint"] == (
+        "40a56014288be650246f190e151d8ca8c04692a3b4f97bbccef6a5942dd04705"
+    )
+    assert record["identity"]["dataset_identity_fingerprint"] == (
+        "6387afe9f8535c543edfe33531a39732e0b5d453e9e1e297db8f8db0a3346a3d"
+    )
+    assert record["authorization"]["authorization_id"] == "HG-1-SOLUSDT-1"
+    assert record["scope"]["symbol"] == "SOLUSDT"
+    assert record["scope"]["direction"] == "LONG"
+    assert record["scope"]["account_scope"] == "FUT-SCOPE-HG1"
+    assert record["entry"]["venue_row"]["orderId"] == 1
+    assert record["exit"]["venue_row"]["orderId"] == 2
+    assert [leg["leg_role"] for leg in record["bbo"]["legs"]] == ["ENTRY", "EXIT"]
+    assert record["bbo"]["legs"][0]["authority_clock"] == "local_receive_time"
+    assert record["projection_probe"] == {"rows_checked": 1, "projection": "VERIFIED"}
+    assert record["safety"]["real_trading_eligible"] is False
+    assert result.evidence == record
+
+
+def test_evidence_persistence_failure_is_a_hard_failure_not_a_success():
+    """B4: a real execution may never be reported as success without its record."""
+    client = _Client()
+
+    def _boom(record):
+        raise OSError("disk full")
+
+    with pytest.raises(fd.DeclarationMeasurementError) as exc:
+        _run(_scope(), client, position_reader=_PositionReader("0"), evidence_recorder=_boom)
+    text = str(exc.value)
+    assert "EVIDENCE_PERSISTENCE_FAILURE" in text
+    assert "POST_ENTRY_FAILURE_FLATTENED" in text
+    assert "POST_EXIT_FAILURE" in text
+    # venue was already flat: the handler re-read truth instead of sending a close
+    assert "position already flat; no close order sent" in text
+    assert len(client.payloads) == 2
+
+
 def test_missing_confirmation_fails_closed(tmp_path):
     scope = _scope()
     with pytest.raises(fd.DeclarationMeasurementError, match="ORDER_CONFIRMATION_MISSING"):
