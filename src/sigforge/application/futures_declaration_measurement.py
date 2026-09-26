@@ -58,6 +58,9 @@ CAPTURE_STOP_GRACE_S = 10.0
 #: Smallest window used when both legs' clocks are degenerate (see :func:`funding_window`).
 FUNDING_WINDOW_MIN_MS = 1
 
+#: Fail-closed code prefix when the pre-order local-resource guard rejects the environment.
+REASON_LOCAL_RESOURCE_UNAVAILABLE = "LOCAL_RESOURCE_UNAVAILABLE"
+
 
 class DeclarationMeasurementError(RuntimeError):
     """Fail-closed declaration/measurement error (message starts with a code)."""
@@ -421,6 +424,10 @@ async def run_measurement(
         bbo_leg_evidence,
         measurement_evidence_record,
     )
+    from sigforge.application.futures_measurement_resource_guard import (
+        LocalResourceGuardError,
+        guard_local_resources,
+    )
     from sigforge.application.futures_measurement_lifecycle import (
         FuturesMeasurementAuthorization,
         MeasurementIdentity,
@@ -451,6 +458,16 @@ async def run_measurement(
     venue = VENUE
     staleness = max_staleness_ms or MAX_STALENESS_MS
     store_path = str(bbo_db_path or DEFAULT_BBO_DB)
+
+    # Local resources FIRST: a full temp volume / unwritable or unhealthy store would fail
+    # only after the entry order filled (HG-1 Attempt #3 did exactly that).  This runs before
+    # the capture session and before any order, and it consumes nothing.
+    try:
+        resource_report = guard_local_resources(store_path=store_path)
+    except LocalResourceGuardError as exc:
+        raise DeclarationMeasurementError(
+            f"{REASON_LOCAL_RESOURCE_UNAVAILABLE}:{exc}"
+        ) from exc
 
     capture = capture_runner or run_bounded_capture
     # Option A — ONE continuous bounded capture covering the whole round-trip: start it
@@ -782,6 +799,7 @@ async def run_measurement(
             ),
             flatten_report=flatten,
             attempt_ledger=_evidence_attempt_block(STATE_ABORTED),
+            local_resources=resource_report.to_payload(),
         )
 
     def _persist_failure_evidence(
@@ -991,6 +1009,7 @@ async def run_measurement(
                 if attempt_row is not None
                 else None
             ),
+            local_resources=resource_report.to_payload(),
         )
         if evidence_recorder is not None:
             try:

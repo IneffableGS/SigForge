@@ -877,6 +877,24 @@ def test_missing_confirmation_fails_closed(tmp_path):
         _run(scope, confirmation="")
 
 
+def test_local_resource_failure_blocks_the_attempt_before_any_order(tmp_path):
+    """The pre-order resource guard must stop the run before an entry order exists."""
+    blocker = tmp_path / "store-dir-is-a-file"
+    blocker.write_text("x", encoding="utf-8")
+    client = _Client()
+    store = _ledger(tmp_path)
+    with pytest.raises(
+        fd.DeclarationMeasurementError, match="LOCAL_RESOURCE_UNAVAILABLE"
+    ):
+        _run(
+            _scope(),
+            client,
+            bbo_db_path=str(blocker / "bbo.db"),
+            attempt_store=store,
+        )
+    assert client.payloads == []  # order client never called
+    assert store.rows() == ()  # nothing reserved, nothing consumed
+
 def test_pre_order_probe_stops_a_venue_schema_mismatch_before_any_order():
     """F2: a projection mismatch surfaces BEFORE an order exists (Incident #1 lesson)."""
     bad = {k: v for k, v in _venue_row(trade_id="1", order_id="1").items() if k != "time"}
