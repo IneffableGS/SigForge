@@ -58,6 +58,9 @@ from sigforge.application.benchmark_truth import (
     execution_slippage_bps,
 )
 from sigforge.contracts.canonical_serialization import canonical_timestamp
+from sigforge.contracts.l1_clock_semantics import (
+    ARRIVAL_BBO_CLOCK_SEMANTICS_DECLARATION,
+)
 
 BBO_TRUTH_VERSION = "hg12-arrival-bbo-truth-v1"
 
@@ -66,7 +69,13 @@ ARRIVAL_BBO_TABLE = "arrival_bbo_observations"
 DEFAULT_BBO_DB = Path("data") / "orderbook_timeseries.db"
 
 #: Which clock is authoritative for attribution (declared, not inferred).
-CLOCK_SEMANTICS = "venue_event_time_for_attribution__local_receive_time_for_diagnostics"
+#: HG-L1-4 / Q-08 adopted the real production semantics: the arrival-BBO
+#: economic attribution clock is ``receive_time`` and venue event time is kept
+#: for venue chronology / diagnostics. Observations written before 2026-09-27
+#: carry the legacy declaration and stay immutable (Historical Semantic
+#: Exception ``L1-HSE-ARRIVAL-BBO-CLOCK-1``); the store has no UPDATE/DELETE
+#: path, so they cannot be rewritten by this change.
+CLOCK_SEMANTICS = ARRIVAL_BBO_CLOCK_SEMANTICS_DECLARATION
 #: Declared tolerance for the recorded local/venue delta (diagnostic only).
 MAX_CLOCK_SKEW_MS = 1000
 
