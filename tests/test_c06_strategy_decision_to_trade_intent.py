@@ -42,6 +42,17 @@ from sigforge.layer7_evolution.alpha.production_contract import DIRECTIONAL_TRAD
 FIXED_NOW = datetime(2026, 9, 22, 12, 0, tzinfo=timezone.utc)
 
 
+def _live_authority_window() -> tuple[datetime, datetime]:
+    """A granted authority is validated against the runtime clock, not FIXED_NOW.
+
+    ``FIXED_NOW`` is the adapter's injected decision clock; the authority registry
+    itself resolves ACTIVE/EXPIRED against the real clock, so the fixture window has
+    to be live (the previous FIXED_NOW-relative window expired and masked the chain).
+    """
+    now = datetime.now(timezone.utc)
+    return now - timedelta(days=1), now + timedelta(days=1)
+
+
 def _definition() -> CanonicalStrategyDefinition:
     return CanonicalStrategyDefinition(
         strategy_lineage_id="lineage-c06",
@@ -692,12 +703,13 @@ def test_c06_offline_foundation_chain_stops_at_trade_intent(tmp_path):
     authority = ProductionStrategyAuthority(tmp_path / "authority.json")
     definition_registry = StrategyDefinitionRegistry(tmp_path / "definitions.jsonl")
     definition_registry.register(definition)
+    authority_effective_from, authority_expires_at = _live_authority_window()
     authority_record = authority.grant(
         candidate=candidate,
         decision=certification,
         strategy_definition=definition,
-        effective_from=FIXED_NOW - timedelta(days=1),
-        expires_at=FIXED_NOW + timedelta(days=1),
+        effective_from=authority_effective_from,
+        expires_at=authority_expires_at,
         granted_by="offline-c06-human",
     )
     research_store = SimpleNamespace(
@@ -766,8 +778,8 @@ def test_c06_offline_foundation_chain_stops_at_trade_intent(tmp_path):
         binding_store=binding_store,
         authority=authority,
         strategy_decision_store=strategy_store,
-        effective_from=FIXED_NOW - timedelta(days=1),
-        expires_at=FIXED_NOW + timedelta(days=1),
+        effective_from=authority_effective_from,
+        expires_at=authority_expires_at,
         granted_by="offline-c06-human",
         strategy_decision=open_decision,
     )
