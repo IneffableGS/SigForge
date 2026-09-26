@@ -257,3 +257,16 @@ def test_direction_changes_the_declaration_fingerprint():
     long_doc = _rebuild(_payload(direction="LONG"))
     short_doc = _rebuild(_payload(direction="SHORT"))
     assert long_doc["t4_fingerprint"] != short_doc["t4_fingerprint"]
+
+
+def test_preview_reports_the_declared_direction_when_the_declaration_has_one():
+    """The preview must show the declaration-level direction (r4 = LONG), not a guess."""
+    long_scope = _validate(_rebuild(_payload(direction="LONG")))
+    short_scope = _validate(_rebuild(_payload(direction="SHORT")))
+    assert build_preview(long_scope, market=_Market())["direction"] == "LONG"
+    assert build_preview(short_scope, market=_Market())["direction"] == "SHORT"
+    # a declaration without a direction keeps the historical fail-closed label
+    no_direction = _validate(_rebuild(_payload()))
+    assert build_preview(no_direction, market=_Market())["direction"] == (
+        "DETERMINED AT EXECUTION"
+    )

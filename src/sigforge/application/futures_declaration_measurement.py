@@ -301,7 +301,9 @@ def build_preview(scope: DeclarationScope, *, market: MarketData) -> dict[str, A
         "raw_quantity": str(raw),
         "quantity": str(quantity),
         "estimated_notional": str(notional),
-        "direction": "DETERMINED AT EXECUTION",
+        # The direction is a declaration-level parameter (Human Decision 2026-09-25 (b)):
+        # report the declared value, and only fall back when the declaration has none.
+        "direction": str(scope.measurement_direction or "DETERMINED AT EXECUTION"),
         "entry_order_type": "MARKET (HEDGE)",
         "exit_order_type": "MARKET reduce-only (HEDGE)",
     }
