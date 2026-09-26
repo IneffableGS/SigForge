@@ -213,3 +213,157 @@ FACT window：声明窗口 2026-09-25T14:50:29Z 尚未开启（当前 2026-09-25
 FACT 未调用 order endpoint · 未下单 · 未创建任何下游工件 · 未改 Frozen Zone / REAL_TRADING_ELIGIBLE / 历史工件
 STATE C — BLOCKED（live 接线未完成 + direction 未声明 + window 未开启）
 `
+
+---
+
+# ADDENDUM — 2026-09-26 · HG-1 ATTEMPT #5 (r7) → RESEARCH PROVENANCE CONVERGENCE
+
+> **Type:** Convergence record of one completed real measurement into the canonical research mainline
+> **Date (UTC):** 2026-09-26（执行 05:50:38Z → 05:50:55Z）· **HEAD:** `293a127c73a948af06f6a9d4444f7b1e6b25820c`（未变）
+> **Language:** 简体中文 · FACT / INFERENCE / PROPOSAL / UNKNOWN / BLOCKER
+> **Terminal state:** `STATE C — BLOCKED AT RESEARCH PROVENANCE`（上游 canonical provenance 不足，未猜测、未合成）
+> 上文 2026-09-25 记录保持原样、未被改写（append-only）。
+
+## 1. Baseline
+
+```text
+FACT HEAD 293a127 · branch master · ahead 26 / behind 0 · git diff --check clean
+FACT Frozen Zone = ZERO-DIFF · REAL_TRADING_ELIGIBLE = FALSE（33 blockers，未修改）
+FACT Production Strategy Authority registry = {"records": []} · strategy definitions catalog = 不存在
+FACT **canonical root 完全不存在**：data/canonical · data/research_runs · research_results ·
+     research_evidences · qualification · candidates.jsonl · certification_decisions ·
+     evidence_identities.jsonl · strategy_decisions.jsonl 全部 absent
+FACT measurement plane：attempts.jsonl 17 行 · evidence.jsonl 3 行
+FACT M2 = CLOSED · C06 = CLOSED/IMPLEMENTED · C07-R = CLOSED/VERIFIED · C08 = AUTHORIZED/IMPLEMENTED
+```
+
+## 2. HG-1 completed measurement provenance（measurement facts only）
+
+```text
+FACT HG-1 ATTEMPT #5 = COMPLETE（authorization HG-1-SOLUSDT-5 · r7 · 84e4e57e…f045）
+FACT EconomicSample = COMPLETE
+     economic_sample_id = 3613f721f54c614dfc4719e0e77cd2665f0f72c682b0d871e398438b5f526ed7
+     entry 0.41 SOL @120.6600 · exit 0.41 SOL @120.6500 · fee 0.04946855 · funding 0 ·
+     realized_pnl -0.00410000 · net_pnl -0.05356855 · **net_bps = -10.828361** · final position FLAT
+FACT CanonicalSequence = is_canonical True
+     sequence_id = sequence_fingerprint = 15a5e87ba6488473f09dd78676c8b90a19d500e9e5e883e8f05db5d2b38fdf17
+     event_partition total 2 / consumed 2 / orphan 0
+FACT research_run_id = b1936d1628b1b1511dab48e87728f258ba826592c65e6d11d1d9e29470f36677
+FACT net_bps = -10.828361 ⇒ measurement fact only · not an alpha conclusion ·
+     not a qualification rejection · not a certification decision
+```
+
+## 3. ResearchResult materialization = BLOCKED（fail-closed）
+
+```text
+FACT 唯一 canonical producer：application/research_result_adapter.research_result_from_economic_measurement
+     （另一个 producer research_result_from_validation_run 属 IC 面，同样要求 ResearchRun）
+     两者都需要一个已存在的 canonical ResearchRun；本仓没有任何 persisted ResearchRun。
+
+FACT 决定性实测（纯内存探针，未落盘、未声称 canonical）：
+     unit            = resolve_research_unit(BM-EDGE-FUTURES-ROUNDTRIP-1) → LOCKED
+     unit.lock_sha256                       = 186baa8b…ec035（== sample.lock_sha256 ✔）
+     registered mapping_fingerprint（新链）  = 1399e22d…3234（== sample.hypothesis_identity_fingerprint ✔）
+     unit.dataset_declaration_fingerprint   = 22fb7115dc97107f250765030d7042275f817affdf91b2a8a9a7efc8033d3a42
+     sample.dataset_identity_fingerprint    = 6387afe9f8535c543edfe33531a39732e0b5d453e9e1e297db8f8db0a3346a3d
+     probe DatasetIdentity.dataset_identity_fingerprint（用唯一被记录的 dataset_ref 构造）
+                                            = b2fbbe5aa04793c7e1320bce181b513760480c678dd7d2ea952432e805e0199a
+     ⇒ probe fp ≠ sample fp（False）· probe fp ≠ unit fp（False）
+     调用 research_result_from_economic_measurement(...) 的结果：
+         FAIL-CLOSED -> DATASET_BINDING_MISMATCH: run dataset identity does not match the
+                        resolved unit dataset declaration
+
+FACT 三个 dataset 值是三个不同命名空间/来源，互不相等：
+     6387afe9 = Gate-1 `futures_measurement_dataset_declaration_v1` 声明指纹（measurement plane 用它当
+                scope.dataset_identity_fingerprint 并盖到 sample 上）
+     22fb7115 = lock.json.dataset_fingerprint，其 basis 原文为
+                "fingerprint of the Gate 1 futures dataset declaration contract (metadata only)"
+     b2fbbe5a = 真实 `DatasetIdentity`（`dataset_identity_v1`）字节级指纹
+FACT 契约自身即规定了分层：contracts/bootstrap_measurement_dataset.dataset_declaration_contract_payload()
+     文档明示 —— RUAC 的 LOCK.dataset_fingerprint 只是 window/declaration identity（metadata only），
+     字节级 dataset_sha256 由 T4 步骤 dataset_manifest.build_dataset_identity 产生。
+FACT **T4 字节级 DatasetIdentity 从未为这个 unit 产生过**，且其输入（dataset 文件清单 / dataset_window /
+     rows）在仓内**没有任何记录**：
+       · dataset_declaration.json：canonical_scope.window_start/window_end = "PENDING_GATE_2"，无文件清单
+       · lock.json：dataset_fingerprint_basis 明示 T4 最终声明"deliberately NOT pre-committed here"
+       · 全仓无任何 T4 DatasetIdentity 工件（no data/research_runs · no data/canonical）
+FACT 不存在任何 legacy→canonical 桥接：build_dataset_identity 的唯一 caller 是 hg13 run builder，
+     adapter 的检查就是 `dataset_fingerprint != unit.dataset_declaration_fingerprint`（adapter:99）。
+     ⇒ 任何 DatasetIdentity 都无法同时满足 sample 与 unit 的 dataset 绑定；这是结构性不可满足，
+       而不是"数据看起来像"的判断。
+```
+
+## 4. 下游各环节状态
+
+```text
+FACT ResearchEvidence     = NOT REACHED（上游 ResearchResult 不存在；producer 要求一个持久化 ResearchResult）
+FACT QualificationResult  = NOT REACHED（无 ResearchEvidence；且既有 producer 需要 claim plane 的
+                            claim_verdict_fingerprint + OOS/robustness/replication/multiplicity 工件，
+                            其 canonical 来源在本仓仍未定义）
+FACT Candidate            = NOT CREATED（form_candidate 要求已持久化且 QUALIFIED 的 QualificationResult）
+FACT EvidencePackage      = NOT CREATED（producer 需要 candidate_id；research-only 直通在设计上被拒绝）
+FACT CertificationDecision= NOT CREATED（需 sealed EvidencePackage；仓内唯一 certification_decision.json
+                            是 legacy 私有报告，非 canonical schema）
+FACT CanonicalStrategyDefinition = NOT CREATED（无 register caller 之外的输入值；values 属 Human Gate）
+FACT Production Strategy Authority = EMPTY（registry {"records": []} 保持为空）
+FACT StrategyDecision     = NOT CREATED · TradeIntent = NOT CREATED · C07 = NOT REACHED · C08 = NOT REACHED
+FACT 未创建任何 synthetic artifact / 未做任何 identity 猜测 / 未使用 filename、timestamp、run id、
+     sample id 或 heuristic 推导任何 canonical identity
+```
+
+## 5. 五个对抗式 Gate 的结果
+
+```text
+Gate A（EconomicSample/CanonicalSequence → ResearchResult）：BLOCKED
+      证据 = 上面的 DATASET_BINDING_MISMATCH 实测 + T4 DatasetIdentity 缺失
+      （no legacy identity guessing ✔ · no heuristic promotion ✔ · no synthetic provenance ✔）
+Gate B（ResearchEvidence → Qualification → Candidate）：NOT REACHED（上游阻断）
+Gate C（Candidate → EvidencePackage → Certification）：NOT REACHED
+Gate D（Certification → Authority → StrategyDecision → TradeIntent）：NOT REACHED
+Gate E（TradeIntent → C07 → C08 → Mainnet）：NOT REACHED · 未发送任何订单 · Frozen Zone ZERO-DIFF
+```
+
+## 6. Mainnet readiness
+
+```text
+FACT NOT REACHED（无 canonical TradeIntent，且 Authority 为空）
+FACT 本轮未产生任何 real order / capital movement；Attempt #5 已消耗（1/1），未重测、未追加 sample
+```
+
+## 7. Human Gate / 需要的决定
+
+```text
+BLOCKED AT RESEARCH PROVENANCE。
+要形成 canonical ResearchResult，必须先由 Human 裁定 dataset identity 层的对齐方式，二选一或另行裁定：
+
+ (A) 授权为该 unit 产生字节级 T4 DatasetIdentity（dataset_manifest.build_dataset_identity），
+     并由 Human 明确给出 dataset 文件清单 / dataset_window / rows（这些值当前没有任何记录），
+     然后才能建立 canonical ResearchRun 并让 ResearchResult 绑定它；或
+ (B) 授权一次明确的、append-only 的语义桥接：规定 measurement plane 的
+     `gate1_dataset_declaration_fingerprint`（6387afe9…）与 research plane 的
+     `unit.dataset_declaration_fingerprint`（22fb7115…）之间的 canonical 关系
+     （这是新的治理语义，须 Human Gate，agent 不得自行建立）。
+
+注意：无论哪种，都不得由 agent 猜测文件清单、window、rows，也不得把声明指纹冒充字节级身份。
+```
+
+## 8. Verification
+
+```text
+FACT 定向测试 389 passed / 1 failed
+     （失败 = tests/test_c06_strategy_decision_to_trade_intent.py::test_c06_offline_foundation_chain_stops_at_trade_intent，
+       既有、时钟漂移导致：FIXED_NOW = 2026-09-22 的 authority 窗口已过期 → AUTHORITY_NOT_ACTIVE；与本轮无关）
+FACT 覆盖：research_result(ex. economic adapter) · m2 result/store/evidence/provenance/qualification ·
+     hg13 run builder/store/contracts · qualification(result/runtime chain) · candidate lifecycle ·
+     evidence package/binding · certification decision/provenance · strategy decision producer ·
+     C06/C07-R · tests/governance 全量
+FACT 本轮无代码改动 ⇒ Frozen Zone ZERO-DIFF · git diff --check clean · 未修改任何阈值/契约/测试语义
+FULL pytest = NOT RUN
+```
+
+## 9. Commit
+
+```text
+本轮只产生本审计报告（append-only addendum），无代码、无 canonical artifact、无 governance closure row。
+提交信息见本轮 commit `docs(research): record hg1 attempt 5 research-provenance convergence (blocked)`。
+```
