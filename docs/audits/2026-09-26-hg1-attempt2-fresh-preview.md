@@ -215,3 +215,49 @@ REQUIRED CORRECTION (human decision, no code change by this stage)
 STATE after the re-run = STATE C — BLOCKED BEFORE EXECUTION (blocker moved from venue API authorization
 to the SOLUSDT leverage mismatch)
 ```
+
+## 9. Human-approved leverage correction + preview verification (2026-09-26T02:32–02:33Z)
+
+Human decision: option (a) — set SOLUSDT leverage 37x -> 20x so the venue matches the approved declaration.
+No other account state change was authorized or performed.
+
+```text
+FACT baseline read (BEFORE): SOLUSDT LONG/SHORT leverage 37 · marginType cross · positionAmt 0.00
+FACT the ONE account-state call made (a leverage/account-config endpoint, NOT an order endpoint):
+     POST /fapi/v1/leverage   symbol=SOLUSDT  leverage=20  (signed, recvWindow 5000)
+     response 200 {"symbol":"SOLUSDT","leverage":20,"maxNotionalValue":"8000000"}
+FACT read-back (AFTER, canonical read-only client): SOLUSDT LONG/SHORT leverage 20 · marginType cross ·
+     positionAmt 0.00 ; BTCUSDT / ETHUSDT leverage unchanged (20)
+FACT no order endpoint was called, no order created, no --execute, no live_confirmation, no position opened
+     or closed, no Frozen Zone change, no REAL_TRADING_ELIGIBLE change, no DECLARED_PROTOCOL_METADATA change
+
+REQUIRED VERIFICATION CHECKLIST (all after the change, 2026-09-26T02:32:59Z)
+  1 SOLUSDT observed leverage = 20x ................ PASS (LONG 20 · SHORT 20)
+  2 declared leverage = 20x ...................... PASS (DECLARED_PROTOCOL_METADATA unchanged)
+  3 margin mode = CROSS .......................... PASS (declared CROSS · observed cross)
+  4 position mode = HEDGE ........................ PASS (declared HEDGE · observed HEDGE)
+  5 SOLUSDT position = FLAT ...................... PASS (LONG 0.00 · SHORT 0.00; hedge flat verification FLAT)
+  6 account / balance / available margin ......... PASS (MAINNET · futures_permission True · canTrade True ·
+                                                    wallet 120.04048942 · available margin 120.04048942)
+  7 funding adapter / signed income .............. PASS (available True · REAL_VENUE_ACCOUNT_STATEMENT ·
+                                                    read-only income page OK, 0 records, error None)
+  8 BBO freshness ................................ PASS (fresh bounded capture: 1279 valid observations ·
+                                                    REAL_VENUE_MARKET_STREAM · 0 invalid/duplicates/gaps/
+                                                    disconnects · venue event time advancing ·
+                                                    max receive latency 623.9 ms <= 1000 ms budget)
+  9 attempt availability = 1/1 ................... PASS (consumed_count(r4 key) = 0 of cap 1 ·
+                                                    ledger still exactly 1 reconstructed Attempt #1 row)
+ 10 window = OPEN ................................ PASS (r4 valid at 02:32:59Z; ends 2026-09-27T02:00:00Z)
+FACT protocol declared/observed agreement now TRUE (was FALSE with 37x)
+FACT canonical preview re-run (02:33Z): MAINNET · SOLUSDT TRADING · direction LONG · 0.41 SOL ·
+     estimated notional 49.8683 USDT <= cap 50 · attempt/window 1/1 · ended "STATE B — REAL ORDER HUMAN
+     CONFIRMATION REQUIRED · NO ORDER SUBMITTED / NO ORDER ENDPOINT CALLED"
+
+STATE after this step = all preview checks PASS, measurement NOT executed.
+NEXT = HUMAN GATE — APPROVE / REJECT REAL MEASUREMENT EXECUTION
+       (r4 · authorization HG-1-SOLUSDT-2 · window 2026-09-26T02:00:00Z -> 2026-09-27T02:00:00Z ·
+        attempt 1/1 · direction LONG · cap 50 USDT)
+RESIDUAL NOTE (unchanged, non-blocking): run_measurement itself does not enforce declared protocol metadata
+     - only the preflight report does.  The venue now matches the declaration, so this is a hardening item,
+     not a blocker (PROPOSAL for a future capability, not implemented here).
+```
