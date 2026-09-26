@@ -108,6 +108,7 @@ async def cmd_trade(args) -> int:
             profile=getattr(args, "profile", None) or "live_credible",
             progress=progress,
             evidence_provider=evidence_provider,
+            strategy_decision_id=args.strategy_decision_id,
             # When we plan interactive HITL, prevent service from leaving only a message —
             # we still get pending; auto_confirm stays False unless --confirm / auto modes.
         )
@@ -374,6 +375,14 @@ def register_parsers(sub: argparse._SubParsersAction) -> None:
     trade.add_argument("--live", action="store_true", help="Execute on Binance mainnet (requires API keys)")
     trade.add_argument("--confirm", action="store_true", help="Auto-confirm pending approval")
     trade.add_argument("--dry-run", action="store_true", help="Single-shot risk pre-check only; no orders or approvals")
+    trade.add_argument(
+        "--strategy-decision-id",
+        default=None,
+        help=(
+            "Canonical persisted StrategyDecision id. Required by the live/testnet "
+            "production path; no default and never inferred."
+        ),
+    )
     trade.add_argument("--json", action="store_true", help="JSON output")
     trade.add_argument(
         "--profile",
