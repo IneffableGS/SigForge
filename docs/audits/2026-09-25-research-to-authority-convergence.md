@@ -367,3 +367,204 @@ FULL pytest = NOT RUN
 本轮只产生本审计报告（append-only addendum），无代码、无 canonical artifact、无 governance closure row。
 提交信息见本轮 commit `docs(research): record hg1 attempt 5 research-provenance convergence (blocked)`。
 ```
+
+---
+
+# ADDENDUM 2 — 2026-09-26 · DATASET IDENTITY → RESEARCHRUN → RESEARCHRESULT（方案 (i) 判定）
+
+> **Type:** Implementation-readiness record for the Human-approved dataset-identity binding
+> **Date (UTC):** 2026-09-26 · **HEAD:** `24d957a2e42e7e22a4bdd8b28ef13b9b2d7d1ade`（本轮未变）
+> **Language:** 简体中文 · FACT / INFERENCE / PROPOSAL / UNKNOWN / BLOCKER
+> **Terminal state:** `STATE C — CANONICAL PROVENANCE BLOCKED` + **STOP AT HUMAN GATE**
+> （现有 contract 无法表达已批准的 binding ⇒ 按本轮 §1 只提出最小 additive extension，不写实现）
+> 上文两份记录均保持原样、未被改写（append-only）。
+> 注意：本轮 §1 明确方案 (i) 已由 Human 批准，故**不再提出 Option A / Option B 的二选一**。
+
+## 1. Real Git Baseline（重新实测，不引用历史报告）
+
+```text
+FACT HEAD = 24d957a2e42e7e22a4bdd8b28ef13b9b2d7d1ade
+FACT 24d957a = "docs(research): record hg1 attempt 5 research-provenance convergence (blocked)"（存在）
+FACT e458222  = "feat(notifications): migrate watch service and watchdog"（存在，为更早的 lineage）
+FACT 两者关系：e458222 是 2026-09-22 CORE-CONVERGENCE 系列的历史 baseline；
+     24d957a 在本轮 HEAD 的直系历史中（本记录之前的 lineage 顶部）
+FACT branch master · origin divergence = ahead 27 / behind 0 · staged 0 · unstaged 0
+FACT untracked = .codex/ · docs/audits/2026-09-25-hg1-fresh-preview-blocker.md ·
+                 docs/audits/2026-09-25-hg1-real-measurement.md ·
+                 docs/research/BM-EDGE-FUTURES-ROUNDTRIP-1/declarations/hg1-solusdt-roundtrip-7.json ·
+                 docs/research/rcs-15a/docs_corpus.json
+FACT git diff --check = clean · Frozen Zone = ZERO-DIFF · REAL_TRADING_ELIGIBLE = FALSE ·
+     Production Strategy Authority = EMPTY（registry {"records": []}）· canonical root 仍不存在
+FACT HG-1 Attempt #5 = COMPLETE（authorization HG-1-SOLUSDT-5）
+     EconomicSample   = 3613f721f54c614dfc4719e0e77cd2665f0f72c682b0d871e398438b5f526ed7
+     CanonicalSequence= 15a5e87ba6488473f09dd78676c8b90a19d500e9e5e883e8f05db5d2b38fdf17
+     research_run_id  = b1936d1628b1b1511dab48e87728f258ba826592c65e6d11d1d9e29470f36677
+     net_bps = -10.828361 ⇒ measurement fact only · not an alpha conclusion ·
+               not a qualification rejection · not a certification decision
+```
+
+## 2. 三个 fingerprint 的真实身份（本轮逐一实测）
+
+```text
+FACT d150967b9c1ceda5c6303920f94a64ed8a6ef846bfa05e6f077b54d5dfb9688a
+     = dataset_declaration_contract_fingerprint()（frozen 合约常量）
+     = SPOT unit BM-EDGE-ROUNDTRIP-1 的 lock.dataset_fingerprint ← 同一个常量
+FACT 22fb7115dc97107f250765030d7042275f817affdf91b2a8a9a7efc8033d3a42
+     = FUTURES unit 的 lock.json.dataset_fingerprint
+     = research_unit_resolver 读 `document.get("dataset_fingerprint")` → ResearchUnit.dataset_declaration_fingerprint
+     = 契约定义的 **window/declaration identity（metadata only）**，与字节级 dataset_sha256 明确不同：
+       dataset_manifest.lock_dataset_fingerprint_is_not_byte_identity() 在两者相等时
+       **主动报错**（LOCK_FINGERPRINT_CONFLATED_WITH_DATASET_BYTES）
+FACT 6387afe9f8535c543edfe33531a39732e0b5d453e9e1e297db8f8db0a3346a3d
+     = measurement plane 的 Gate-1 dataset declaration identity：
+       出现在 dataset_declaration.json.dataset_identity_fingerprint、identity_binding.json、
+       r3–r7 全部 declaration 的 dataset_provenance.gate1_dataset_declaration_fingerprint
+FACT b2fbbe5aa04793c7e1320bce181b513760480c678dd7d2ea952432e805e0199a
+     = 真实字节级 DatasetIdentity.dataset_identity_fingerprint（dataset_identity_v1 命名空间，
+       payload = {dataset_ref, dataset_sha256, fingerprint_target, lock_sha256, version}）
+FACT 可复现性实测（只读）：
+     · t4_final_declaration.json：dataset_declaration_payload(...) 重算 = d4efeea9347f12ac8d15119cd60a194b
+       == 该文件存储的 t4_fingerprint ✔（该 artifact 自洽可复现）
+     · dataset_declaration.json：canonical payload 重算 = 0c93e7710f99565a9f6e32c6c8f80ede017404e14cf99c33
+       ≠ 其存储的 dataset_identity_fingerprint（6387afe9）；去掉 5 个 economic-edge 扩展字段后仍 = f191a0e6…
+       ⇒ 该 artifact 存储的 6387afe9 **在当前仓状态下无法由其自身内容复现**（该文件缺少
+         dataset_declaration_payload 现版本一定包含的 research_line/evidence_domain/evidence_type/
+         evaluation_target/measurement_semantics 五个字段）
+     · 22fb7115 同样无法由 dataset_declaration.json 的内容复现（不同 payload 形态）
+```
+
+## 3. 已批准 binding 的落点判定：**现有 contract 无法表达**
+
+```text
+FACT 现有全部相关 contract 都没有"measurement 声明指纹 ↔ research DatasetIdentity"的字段：
+     · DatasetIdentity       {dataset_ref, files(path/sha256/bytes), lock_sha256, dataset_window, rows}
+                             派生 dataset_sha256 / dataset_identity_fingerprint（dataset_identity_v1）
+     · ResearchRun           {run_kind, research_unit_ref, lock_sha256, dataset_identity, hypothesis_identity,
+                              economic_unit_version, execution_model_ref, sequence_ref, produced_at_utc,
+                              producer_identity} —— 无声明指纹槽位
+     · ResearchUnit.dataset_declaration_fingerprint = lock.dataset_fingerprint（metadata-only）
+     · ResearchUnit.dataset_refs = (path…)（字符串路径元组，非指纹对）
+     · identity_binding.json（kind futures_measurement_identity_binding）只有 measurement 侧
+       dataset_identity_fingerprint(6387afe9) + lock + hypothesis + measurement_identity_sha256，
+       **没有** research 侧字节级 DatasetIdentity 指纹字段
+
+FACT adapter 的输入要求与契约另一侧明确冲突：
+     research_result_adapter.py:99
+         if run.dataset_identity.dataset_identity_fingerprint != unit.dataset_declaration_fingerprint:
+             raise DATASET_BINDING_MISMATCH
+     ⇒ 它要求【字节级 DatasetIdentity 指纹】等于【metadata-only 的 lock.dataset_fingerprint(22fb7115)】，
+       而 dataset_manifest.lock_dataset_fingerprint_is_not_byte_identity() 明确把二者的相等视为错误。
+     ⇒ 该检查对**任何**合法输入都不可满足：这是 contract 层的冲突，不是缺失的输入值。
+
+FACT §9/§10 的前置也不成立：本 unit **不存在任何 canonical dataset source**
+     · 无 dataset 文件清单 / manifest / dataset_window / rows（lock.json 的 dataset_refs 只指向
+       dataset_declaration.json 这个声明文件本身；dataset_declaration.json 的 window = PENDING_GATE_2）
+     · 全仓检索 dataset manifest / dataset file list：无命中
+     ⇒ 字节级 DatasetIdentity 不能由"声明的 dataset 定义"方向产生；
+       而由 EconomicSample 反推 file list/window/rows 属本轮 §9 明令禁止的 reverse inference。
+```
+
+## 4. 本轮未做的事（严格按授权边界）
+
+```text
+FACT 未实现任何代码 / schema 变更（§1：contract 无法表达 ⇒ 只提提案，不自行写入新治理语义）
+FACT 未产生 DatasetIdentity / ResearchRun / ResearchResult 等任何 artifact
+FACT 未从 EconomicSample / CanonicalSequence / run_id / 成交时间 反推 dataset（file list / rows / window）
+FACT 未把 6387afe9 / 22fb7115 / b2fbbe5a 三者中的任何一个当作另一个
+FACT 未重新测量 HG-1 · 未下单 · 无资金动作
+FACT attempts.jsonl 17 行 · evidence.jsonl 3 行（未追加）
+```
+
+## 5. 最小 additive extension（PROPOSAL ONLY — 须 Human Gate，本轮未实现）
+
+```text
+P1  新增一个 append-only binding artifact（不改既有 schema 语义）：
+      kind            = research_dataset_identity_binding
+      version         = 1（binding_semantics 版本）
+      research_unit_ref
+      lock_sha256                                   （186baa8b…ec035）
+      hypothesis_mapping_fingerprint                （1399e22d…3234）
+      measurement_dataset_declaration_fingerprint   （Gate-1 声明身份，6387afe9…）
+      research_dataset_identity_fingerprint         （字节级 DatasetIdentity 指纹）
+      dataset_ref / dataset_manifest(files+sha256+bytes) / dataset_window / rows
+      supersedes / applies_to                       （仅作用于新的 canonical chain）
+      created_at_utc / created_by / provenance
+    要求：explicit · typed · persisted · verifiable · reproducible · append-only；
+         不覆盖旧 chain，不修改 sample，不修改 lock/identity 历史工件。
+
+P2  由 Human 决定该 binding 如何被消费（二者必须择一，agent 不得自行选择）：
+      (α) 让 ResearchUnit 的 dataset 绑定改为消费该 binding（新链）——即在 resolver 层为
+          "新 canonical chain" 解析到 research_dataset_identity_fingerprint；或
+      (β) 明确 adapter 的 dataset 检查应针对 binding 记录的字节级指纹，而非 lock 的 metadata 指纹。
+    （保留 dataset_manifest.lock_dataset_fingerprint_is_not_byte_identity() 的反混淆守卫不变。）
+
+P3  同时必须由 Human 给出（当前无任何记录，且不得由 agent 反推）：
+      · 本 unit 的 dataset 定义：文件清单 / dataset_window / rows（即 T4 到底对什么取字节身份）
+      · 该值是否允许作为"measurement unit 的 dataset"语义（本 unit 为 EVENT_DRIVEN 测量单元，
+        dataset_refs 目前只指向声明文件本身）
+```
+
+## 6. 各环节状态（本轮与上次一致：上游阻断）
+
+```text
+DatasetIdentity          = MISSING（无可由声明方向产生的 dataset source；三个指纹身份已查清）
+ResearchRun              = MISSING（无 persisted 工件；T4 从未产生字节级身份）
+ResearchResult           = BLOCKED（adapter:99 的 dataset 检查对任何合法输入都不可满足）
+ResearchEvidence         = NOT REACHED
+QualificationResult      = NOT REACHED（且 claim-plane 工件来源仍未定义）
+Candidate                = NOT CREATED
+EvidencePackage          = NOT CREATED
+CertificationDecision    = NOT CREATED（未自动批准）
+CanonicalStrategyDefinition = NOT CREATED
+Production Strategy Authority = EMPTY（{"records": []}）
+StrategyDecision         = NOT CREATED · TradeIntent = NOT CREATED · C07/C08 = NOT REACHED
+Mainnet readiness        = NOT REACHED（未发送任何订单）
+```
+
+## 7. 对抗式 Gate（仅 5 个）
+
+```text
+Gate A（DatasetIdentity → ResearchRun → ResearchResult）: BLOCKED
+       explicit binding ✘（无槽位）· identity guessing ✘ 未发生 · dataset reverse inference ✘ 未发生
+       · synthetic provenance ✘ 未发生
+Gate B（ResearchResult → ResearchEvidence → Qualification → Candidate）: NOT REACHED
+Gate C（Candidate → EvidencePackage → Certification）: NOT REACHED（未自动认证）
+Gate D（Certification → Authority → StrategyDecision → TradeIntent）: NOT REACHED（未合成/未隐式授权）
+Gate E（TradeIntent → C07 → C08 → Mainnet）: NOT REACHED · Frozen Zone ZERO-DIFF · 未下单
+```
+
+## 8. Verification
+
+```text
+FACT 定向测试两批（均为只读验证）：
+     · addendum 1 批次（research result / m2 / hg13 / qualification / candidate / evidence package+binding /
+       certification / strategy decision / C06 / C07-R / tests governance）= 389 passed / 1 failed
+     · 本轮 dataset-identity 批次（hg13 contracts / bootstrap measurement dataset / gate1 artifacts /
+       hg13 run builder+store / research result economic adapter / m2 result+store+evidence+provenance+
+       qualification / qualification result / candidate lifecycle / evidence binding / certification decision /
+       production strategy decision / C06 / C07-R / governance frozen_zone + architecture_boundary）
+       = 264 passed / 1 failed
+     两个批次的唯一失败为同一个既有固定时间漂移测试
+     test_c06_offline_foundation_chain_stops_at_trade_intent → AUTHORITY_NOT_ACTIVE，KNOWN / UNRELATED
+FACT 本轮唯一改动 = 本审计文件的 append-only 追加；无代码 / 无 schema / 无 artifact
+FACT git diff --check clean · Frozen Zone ZERO-DIFF · REAL_TRADING_ELIGIBLE = FALSE
+FULL pytest = NOT RUN
+```
+
+## 9. Human Gate / 需要的决定
+
+```text
+STOP AT HUMAN GATE —— 需要 Human 对第 5 节的 P1/P2/P3 作出裁定：
+  · 是否批准新增 research_dataset_identity_binding（最小 additive，不改既有语义）；若批准，
+    由谁、以何种 producer/路径写入（agent 不自行写入新治理语义）；
+  · 该 binding 的消费方式选 (α) 还是 (β)（新链的 unit dataset 绑定 or adapter 检查目标）；
+  · 本 unit 的 dataset 定义（文件清单 / window / rows）。
+在此之前，ResearchResult 及以下全部环节保持 BLOCKED / NOT REACHED。
+```
+
+## 10. Commit
+
+```text
+本轮 commit：`docs(research): record dataset-identity binding blocked on contract extension`
+只包含本文件的 append-only 追加；不含代码、不含 canonical artifact、不含 governance closure row。
+```
