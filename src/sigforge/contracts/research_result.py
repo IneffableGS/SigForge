@@ -48,6 +48,11 @@ class ResearchResult(BaseModel):
     injected_measurement: bool = False
     measurement_source_fingerprint: str = ""
     skip_or_failure_reason: str = ""
+    #: Measurement-plane multi-sample membership (HG-MQ-MEASUREMENT-2026-09-26-R8
+    #: CONTRACT-EXTENSION).  Sorted, deduplicated EconomicSample identities of the
+    #: valid samples this measurement result carries; empty for the legacy
+    #: single-sample projection (whose identity must stay byte-stable).
+    sample_membership: tuple[str, ...] = ()
     producer_identity: str
     produced_at_utc: str = ""
 
@@ -75,6 +80,13 @@ class ResearchResult(BaseModel):
     def _traces(cls, value: tuple[str, ...]) -> tuple[str, ...]:
         if not value or any(not str(item).strip() for item in value):
             raise ValueError("validation_trace_ids must be non-empty")
+        return tuple(sorted(dict.fromkeys(str(item) for item in value)))
+
+    @field_validator("sample_membership")
+    @classmethod
+    def _membership(cls, value: tuple[str, ...]) -> tuple[str, ...]:
+        if any(not str(item).strip() for item in value):
+            raise ValueError("sample_membership entries must be non-empty")
         return tuple(sorted(dict.fromkeys(str(item) for item in value)))
 
     @field_validator("measurement_status", mode="before")
@@ -108,7 +120,7 @@ class ResearchResult(BaseModel):
 
     def canonical_payload(self) -> dict[str, Any]:
         """Identity-bearing content; producer/time metadata are excluded."""
-        return {
+        payload = {
             "fingerprint_target": FINGERPRINT_TARGET,
             "research_run_id": self.research_run_id,
             "research_unit_ref": self.research_unit_ref,
@@ -133,6 +145,14 @@ class ResearchResult(BaseModel):
             "measurement_source_fingerprint": self.measurement_source_fingerprint,
             "skip_or_failure_reason": self.skip_or_failure_reason,
         }
+        # Conditional additive identity key (same discipline as the T4 declaration's
+        # optional measurement_direction): absent for legacy single-sample results so
+        # they keep their exact byte-identity, present when the measurement plane
+        # carries an explicit multi-sample membership, so two different sample sets
+        # can never share one canonical identity.
+        if self.sample_membership:
+            payload["sample_membership"] = list(self.sample_membership)
+        return payload
 
     @property
     def research_result_id(self) -> str:

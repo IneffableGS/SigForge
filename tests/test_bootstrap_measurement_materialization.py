@@ -209,10 +209,16 @@ def test_t5_run_identity_is_reproducible_and_matches_dataset_identity() -> None:
     assert binding["research_run_id"] == _RUN_ID
 
 
-def test_t5_sequence_persistence_is_deferred_and_run_store_absent() -> None:
+def test_t5_sequence_persistence_is_deferred_for_this_unit() -> None:
     binding = json.loads(_RUN_BINDING.read_text(encoding="utf-8"))
     assert binding["sequence_status"] == "NOT_PERSISTED_PENDING_REAL_SAMPLES"
-    assert Path("data/research_runs").exists() is False
+    # this unit's declared run id is NOT persisted; other units may legitimately own
+    # their own canonical runs in the shared store (e.g. the 2026-09-26 futures T4
+    # remediation materialization)
+    from sigforge.application.research_run_store import ResearchRunStore
+
+    runs = ResearchRunStore.from_root("data/research_runs")
+    assert [path for path in runs.files() if path.stem == _RUN_ID] == []
 
 
 def test_no_identity_cycle_between_dataset_and_run() -> None:

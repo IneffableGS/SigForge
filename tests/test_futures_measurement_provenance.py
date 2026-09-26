@@ -30,6 +30,9 @@ from sigforge.application.futures_measurement_runtime import (
     FuturesMeasurementRuntimeError,
 )
 from sigforge.application.futures_provenance import (
+    SLIPPAGE_BPS_QUANTUM,
+    canonical_slippage_bps,
+    canonical_slippage_usdt,
     FEE_STATUS_OBSERVED,
     FEE_STATUS_UNKNOWN,
     FLAT_STATUS_FLAT,
@@ -632,3 +635,40 @@ def test_bundle_completes_with_fee_funding_and_flat_evidence() -> None:
     assert bundle.complete is True
     assert bundle.reasons == ()
     assert bundle.to_payload()["complete"] is True
+
+
+def test_canonical_slippage_quantizes_bps_at_one_micro_bps():
+    """Human Decision 2026-09-26: bm-economic-edge-roundtrip-v1 canonical slippage."""
+    assert SLIPPAGE_BPS_QUANTUM == Decimal("0.000001")
+    assert canonical_slippage_bps(Decimal("-0.829737802854298041818785263848157")) == Decimal(
+        "-0.829738"
+    )
+    # ROUND_HALF_EVEN: exact .5 goes to the even neighbour, and the raw value is untouched
+    raw = Decimal("0.0000015")
+    assert canonical_slippage_bps(raw) == Decimal("0.000002")
+    assert raw == Decimal("0.0000015")
+    assert canonical_slippage_bps(Decimal("0.0000025")) == Decimal("0.000002")
+
+
+def test_canonical_slippage_usdt_is_terminating_and_preserves_net_bps():
+    """The real R8#3 raw value canonicalizes, and net_bps is unchanged by the rule."""
+    entry_notional = Decimal("49.409100")
+    raw_usdt = Decimal("-0.004099659807500829737802854298")
+    bps_raw = raw_usdt / entry_notional * Decimal("10000")
+    canonical_usdt = canonical_slippage_usdt(
+        slippage_bps=bps_raw, entry_notional=entry_notional
+    )
+    assert canonical_usdt == Decimal("-0.0040996607815800")
+    significant = len(
+        format(canonical_usdt.normalize(), "f").lstrip("-").replace(".", "").lstrip("0")
+    )
+    assert significant <= 18  # canonical_decimal's bound
+
+    gross_pnl = Decimal("-0.004100")
+    fee = Decimal("0.04940705")
+    for slippage in (raw_usdt, canonical_usdt):
+        net_pnl = gross_pnl - fee - slippage
+        net_bps = (net_pnl / entry_notional * Decimal("10000")).quantize(
+            Decimal("0.000001")
+        )
+        assert net_bps == Decimal("-9.999654")

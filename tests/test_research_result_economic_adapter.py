@@ -239,12 +239,38 @@ def test_fail_closed_sequence_run_binding_break():
         _produce(run=run, sequence=forged)
 
 
-def test_fail_closed_multiple_complete_samples_aggregation_undefined():
+def test_multiple_complete_samples_carry_the_authorized_aggregate():
+    """HG-MQ-MEASUREMENT-2026-09-26-R8-CONTRACT-EXTENSION (measurement plane only).
+
+    The aggregate is NOT defined by this adapter: it is the authorized
+    ``HG-MQ-AGGREGATE-2026-09-26`` definition consumed from
+    ``measurement_qualification_aggregate`` — SUM(net_pnl) / SUM(entry_notional)
+    * 10000 — over every valid (COMPLETE) sample.
+    """
+    from decimal import Decimal
+
+    from sigforge.contracts.measurement_qualification_aggregate import (
+        aggregate_net_bps,
+        aggregate_totals,
+    )
+
     _, run, sequence = _world_and_run(count=2)
-    with pytest.raises(
-        ResearchResultAdapterError, match="EDGE_METRICS_AGGREGATION_UNDEFINED"
-    ):
-        _produce(run=run, sequence=sequence)
+    result = _produce(run=run, sequence=sequence)
+    payloads = [sample.economics_payload() for sample in sequence.samples]
+    total_pnl, total_notional = aggregate_totals(payloads)
+    assert result.sample_count == 2
+    assert result.edge_metrics["aggregate_net_pnl"] == str(total_pnl)
+    assert result.edge_metrics["aggregate_entry_notional"] == str(total_notional)
+    assert result.edge_metrics["aggregate_net_bps"] == str(aggregate_net_bps(payloads))
+    assert result.edge_metrics["valid_sample_count"] == "2"
+    assert result.edge_metrics["non_valid_sample_count"] == "0"
+    assert result.sample_membership == tuple(
+        sorted(sample.economic_sample_id for sample in sequence.samples)
+    )
+    # the sample membership is identity-bearing: a different sample set differs
+    other = _produce(run=run, sequence=sequence, validation_trace_ids=("trace-other",))
+    assert other.research_result_id != result.research_result_id
+    assert Decimal(result.edge_metrics["aggregate_net_bps"]) != Decimal("0")
 
 
 # ------------------------------------------------------------------- persistence

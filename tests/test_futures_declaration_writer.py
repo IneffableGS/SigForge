@@ -153,7 +153,11 @@ def test_writer_refuses_to_overwrite_an_existing_declaration(writer, tmp_path):
         ({"authorization_id": ""}, "AUTHORIZATION_ID_MISSING"),
         ({"approved_by": ""}, "HUMAN_DECISION_OR_APPROVER_MISSING"),
         ({"supersedes_reason": ""}, "SUPERSEDES_REASON_MISSING"),
-        ({"attempt_cap": 2}, "ATTEMPT_CAP_OR_SAMPLE_TARGET_MUST_BE_ONE"),
+        # HG-MQ-MEASUREMENT-2026-09-26-R8-CONTRACT-EXTENSION: cap/target >= 1 are
+        # legal but can never exceed the remaining unit campaign budget (55 / 49).
+        ({"attempt_cap": 0}, "ATTEMPT_CAP_OR_SAMPLE_TARGET_BELOW_ONE"),
+        ({"attempt_cap": 56}, "ATTEMPT_CAP_EXCEEDS_REMAINING_UNIT_BUDGET"),
+        ({"valid_sample_target": 50}, "SAMPLE_TARGET_EXCEEDS_REMAINING_VALID_BUDGET"),
     ],
 )
 def test_writer_fails_closed_on_invalid_human_values(writer, override, code):

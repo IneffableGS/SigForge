@@ -1,0 +1,27 @@
+{
+  "kind": "qualification_result",
+  "result": {
+    "claim_status": "NOT_CLAIMED",
+    "claim_verdict_fingerprint": "",
+    "criterion_artifacts": {},
+    "criterion_results": {
+      "multiplicity": "NOT_RUN",
+      "oos": "NOT_RUN",
+      "replication": "NOT_RUN",
+      "robustness": "NOT_RUN"
+    },
+    "evaluation_contract_ref": "bm-economic-edge-roundtrip-v1",
+    "evidence_refs": {
+      "research_evidence_id": "219c2a8e2b958c487ce27550b5b5cfd814e639d4582cb25db859ef6ecff6fc6e",
+      "research_result_id": "a76eda07143521e0769061a1fb4fac8bde6a9a36466c77725bdca391c040d706"
+    },
+    "hypothesis_ref": "EXECUTION_ECONOMIC_EDGE_FUTURES_ROUNDTRIP",
+    "produced_at_utc": "2026-09-26T07:20:00Z",
+    "producer_identity": "sigforge-t4-remediation-v1",
+    "qualification_status": "NOT_QUALIFIED",
+    "research_unit_identity_sha256": "7385dcc3c3d6e3df02d7d845232396151f038ed2d49f9b4b08cbe5a48a9308df",
+    "research_unit_lock_sha256": "186baa8be3c9de4b32c1d13fd6bdface1f88b63576963b70a09c2015e69ec035",
+    "research_unit_ref": "BM-EDGE-FUTURES-ROUNDTRIP-1",
+    "rules_version_ref": "qual-v1"
+  }
+}

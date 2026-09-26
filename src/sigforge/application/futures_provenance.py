@@ -20,7 +20,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
-from decimal import Decimal, InvalidOperation
+from decimal import ROUND_HALF_EVEN, Decimal, InvalidOperation
 from typing import Any, Mapping, Protocol
 
 from sigforge.application.bbo_live_collector import (
@@ -44,6 +44,13 @@ from sigforge.application.funding_truth import (
 )
 from sigforge.application.sample_cost_eligibility import slippage_bps_to_usdt
 from sigforge.contracts.canonical_serialization import canonical_timestamp
+
+#: bm-economic-edge-roundtrip-v1 canonical slippage quantum (Human Decision 2026-09-26,
+#: Measurement Plane): raw arrival-BBO/fill-derived bps -> quantize(1e-6, ROUND_HALF_EVEN)
+#: -> canonical bps -> canonical USDT -> canonical net_pnl -> existing net_bps quantum.
+#: The RAW measurement (bps / USDT / net_pnl) stays at full precision in the append-only
+#: evidence record; only the canonical representation is quantized.
+SLIPPAGE_BPS_QUANTUM = Decimal("0.000001")
 from sigforge.contracts.futures_measurement import (
     FeeProvenance,
     FlatVerification,
@@ -600,6 +607,31 @@ def trade_fill_from_venue_row(
     )
 
 
+def canonical_slippage_bps(slippage_bps: Decimal) -> Decimal:
+    """bm-economic-edge-roundtrip-v1 canonical slippage (bps).
+
+    Human Decision 2026-09-26 (Measurement Plane): the raw arrival-BBO/fill-derived
+    bps is quantized at ``1e-6`` with ``ROUND_HALF_EVEN`` — the same quantum the
+    existing ``net_bps`` formula already uses — before it is converted to USDT.
+    The raw value is never modified; it stays at full precision in the append-only
+    measurement evidence.
+    """
+    return Decimal(slippage_bps).quantize(SLIPPAGE_BPS_QUANTUM, rounding=ROUND_HALF_EVEN)
+
+
+def canonical_slippage_usdt(
+    *, slippage_bps: Decimal, entry_notional: Decimal
+) -> Decimal:
+    """Canonical USDT slippage from a (possibly raw) bps figure.
+
+    Deterministic and reproducible from raw evidence: the bps is recovered from the
+    USDT figure at call sites that only have raw USDT, quantized by
+    :func:`canonical_slippage_bps`, then converted at the entry notional.
+    """
+    canonical = canonical_slippage_bps(slippage_bps)
+    return canonical / Decimal("10000") * Decimal(entry_notional)
+
+
 def bind_trade_fill_arrival(
     fill: TradeFill,
     *,
@@ -638,7 +670,8 @@ def bind_trade_fill_arrival(
     if result.status != STATUS_ATTRIBUTED or result.slippage_bps is None:
         return fill
     slippage_usdt = slippage_bps_to_usdt(
-        slippage_bps=result.slippage_bps, entry_notional=entry_notional
+        slippage_bps=canonical_slippage_bps(result.slippage_bps),
+        entry_notional=entry_notional,
     )
     if slippage_usdt is None:
         return fill

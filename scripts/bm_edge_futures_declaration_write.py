@@ -56,8 +56,61 @@ from sigforge.contracts.canonical_serialization import canonical_timestamp  # no
 
 REGISTRY_ROOT = REPO / "docs/registries"
 UNIT_DIR = REPO / "docs/research/BM-EDGE-FUTURES-ROUNDTRIP-1"
+MEASUREMENT_DIR = REPO / "data/futures_measurement/BM-EDGE-FUTURES-ROUNDTRIP-1"
 WRAPPER_VERSION = "futures-t4-final-declaration-v1"
 WRAPPER_KIND = "futures_measurement_t4_final_declaration"
+
+_CONSUMING_STATES = ("SUBMITTING", "SUBMITTED", "ABORTED", "COMPLETE")
+
+
+def _remaining_unit_budget() -> tuple[int, int]:
+    """``(remaining attempts, remaining valid samples)`` for the unit campaign.
+
+    HG-MQ-MEASUREMENT-2026-09-26-R8-CONTRACT-EXTENSION: a Human-authorized
+    declaration may carry ``attempt_cap > 1`` / ``valid_sample_target > 1``, but it
+    can never widen the unit's admitted campaign budget. Attempts already consumed
+    are read from the canonical attempt ledger (the single attempt truth) and valid
+    samples from the append-only evidence record.
+    """
+    try:
+        admission = json.loads((UNIT_DIR / "admission.json").read_text(encoding="utf-8"))
+        budget = admission["budget"]
+        unit_attempt_cap = int(budget["measurement_attempt_cap"])
+        unit_sample_target = int(budget["valid_sample_target"])
+    except Exception as exc:  # noqa: BLE001 - unreadable budget is BLOCK
+        raise DeclarationWriterError("UNIT_BUDGET_MISSING") from exc
+    consumed_attempts = 0
+    rows: list[dict] = []
+    ledger = MEASUREMENT_DIR / "attempts.jsonl"
+    if ledger.is_file():
+        try:
+            rows = [
+                json.loads(line)
+                for line in ledger.read_text(encoding="utf-8").splitlines()
+                if line.strip()
+            ]
+        except Exception as exc:  # noqa: BLE001 - unreadable ledger is BLOCK
+            raise DeclarationWriterError("ATTEMPT_LEDGER_UNREADABLE") from exc
+    consumed_attempts = len(
+        {
+            str(row.get("attempt_id") or "")
+            for row in rows
+            if str(row.get("state") or "") in _CONSUMING_STATES
+        }
+    )
+    valid_samples = 0
+    evidence = MEASUREMENT_DIR / "evidence.jsonl"
+    if evidence.is_file():
+        for line in evidence.read_text(encoding="utf-8").splitlines():
+            if not line.strip():
+                continue
+            try:
+                record = json.loads(line)
+            except Exception as exc:  # noqa: BLE001 - unreadable evidence is BLOCK
+                raise DeclarationWriterError("MEASUREMENT_EVIDENCE_UNREADABLE") from exc
+            if record.get("status") == "COMPLETE_SAMPLE" and record.get("economic_sample"):
+                valid_samples += 1
+    return unit_attempt_cap - consumed_attempts, unit_sample_target - valid_samples
 WINDOW = timedelta(hours=24)
 
 
@@ -117,10 +170,20 @@ def build_r4_document(
     wanted_direction = str(direction or "").strip().upper()
     if wanted_direction not in ("LONG", "SHORT"):
         raise DeclarationWriterError(f"DIRECTION_INVALID:{direction}")
-    if int(attempt_cap) != 1 or int(valid_sample_target) != 1:
-        raise DeclarationWriterError("ATTEMPT_CAP_OR_SAMPLE_TARGET_MUST_BE_ONE")
+    if int(attempt_cap) < 1 or int(valid_sample_target) < 1:
+        raise DeclarationWriterError("ATTEMPT_CAP_OR_SAMPLE_TARGET_BELOW_ONE")
     if int(maximum_concurrent_open_measurement) != 1:
         raise DeclarationWriterError("CONCURRENCY_MUST_BE_ONE")
+    remaining_attempts, remaining_valid = _remaining_unit_budget()
+    if int(attempt_cap) > remaining_attempts:
+        raise DeclarationWriterError(
+            f"ATTEMPT_CAP_EXCEEDS_REMAINING_UNIT_BUDGET:{attempt_cap}>{remaining_attempts}"
+        )
+    if int(valid_sample_target) > remaining_valid:
+        raise DeclarationWriterError(
+            f"SAMPLE_TARGET_EXCEEDS_REMAINING_VALID_BUDGET:"
+            f"{valid_sample_target}>{remaining_valid}"
+        )
     if not str(authorization_id or "").strip():
         raise DeclarationWriterError("AUTHORIZATION_ID_MISSING")
     for name, value in (("maximum_notional", maximum_notional), ("maximum_capital", maximum_capital)):
@@ -289,6 +352,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--direction", required=True)
     parser.add_argument("--maximum-notional", required=True)
     parser.add_argument("--maximum-capital", required=True)
+    parser.add_argument("--attempt-cap", type=int, default=1)
+    parser.add_argument("--valid-sample-target", type=int, default=1)
     parser.add_argument("--human-decision", required=True)
     parser.add_argument("--dataset-human-decision", default="")
     parser.add_argument("--approved-by", required=True)
@@ -307,6 +372,8 @@ def main(argv: list[str] | None = None) -> int:
         direction=args.direction,
         maximum_notional=args.maximum_notional,
         maximum_capital=args.maximum_capital,
+        attempt_cap=args.attempt_cap,
+        valid_sample_target=args.valid_sample_target,
         human_decision=args.human_decision,
         dataset_human_decision=args.dataset_human_decision,
         approved_by=args.approved_by,

@@ -69,8 +69,13 @@ def test_the_full_gate_1_artifact_set_exists() -> None:
     "account_scope_rule.json",
     "account_scope_facts.json",
     "account_scope_binding.json",
-    "bbo_policy.json",
-    "t4_final_declaration.json",
+        "bbo_policy.json",
+        "t4_final_declaration.json",
+        # Human Decision 2026-09-26 (Decision B = APPROVE, P2 = alpha): the T4
+        # remediation artifacts of the same unit directory.
+        "measurement_dataset_declaration.json",
+        "dataset_identity.json",
+        "research_dataset_identity_binding.json",
     }
     assert {p.name for p in UNIT_DIR.iterdir() if p.is_file()} == expected
 

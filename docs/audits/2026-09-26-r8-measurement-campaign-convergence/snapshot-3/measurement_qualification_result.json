@@ -1,0 +1,60 @@
+{
+  "kind": "measurement_qualification_result",
+  "measurement_qualification_result_id": "10c532db392e2fbab6370c443e5eebf2a180ceb6763e3f0a0e5feb74345bb6e0",
+  "result": {
+    "aggregate_definition": "cumulative_net_pnl_over_cumulative_entry_notional_x10000",
+    "aggregate_fingerprint": "84cdeb965b5f6410b7309e9ede752f1247f7b1ee27e6bb60edbb54cd7c845d23",
+    "applicability": "MEASUREMENT_ONLY",
+    "applicability_authority": "docs/governance/2026-09-26-measurement-only-qualification-decision.md",
+    "authorized_sample_target": 50,
+    "block_reasons": [],
+    "criterion_applicability": {
+      "economic_edge_threshold": "APPLICABLE",
+      "measurement_completeness": "APPLICABLE",
+      "multiplicity": "NOT_APPLICABLE",
+      "oos": "NOT_APPLICABLE",
+      "provenance_binding": "APPLICABLE",
+      "replication": "NOT_APPLICABLE",
+      "robustness": "NOT_APPLICABLE",
+      "sample_sufficiency": "APPLICABLE"
+    },
+    "criterion_results": {
+      "economic_edge_threshold": "FAIL",
+      "measurement_completeness": "PASS",
+      "multiplicity": "NOT_APPLICABLE",
+      "oos": "NOT_APPLICABLE",
+      "provenance_binding": "PASS",
+      "replication": "NOT_APPLICABLE",
+      "robustness": "NOT_APPLICABLE",
+      "sample_sufficiency": "FAIL"
+    },
+    "dataset_identity_fingerprint": "74fa5d3b8b50db325b96f91882ef868b5bf8445c005579e54ef252a66619ba4a",
+    "economic_measurement_summary": {
+      "aggregate_entry_notional": "148.3667",
+      "aggregate_net_bps": "-10.828612",
+      "aggregate_net_pnl": "-0.16066055"
+    },
+    "evidence_role": "DIRECTIONAL_TRADE_EDGE",
+    "hypothesis_mapping_fingerprint": "1399e22ddeecb953cea0a1c386110c5e7e5b89c0ceca2c782030178e16103234",
+    "hypothesis_ref": "EXECUTION_ECONOMIC_EDGE_FUTURES_ROUNDTRIP",
+    "measurement_contract_ref": "bm-economic-edge-roundtrip-v1",
+    "measurement_observation_identity": "755fc6c9df183a838d247179a7685e87a0ef99ad159cbbc6c5e7925ec4a35c1b",
+    "measurement_qualification_result_id": "10c532db392e2fbab6370c443e5eebf2a180ceb6763e3f0a0e5feb74345bb6e0",
+    "measurement_source": "measured",
+    "produced_at_utc": "2026-09-26T09:03:04.524936Z",
+    "producer_identity": "sigforge-r8-campaign-v1",
+    "qualification_status": "NOT_QUALIFIED",
+    "research_dataset_identity_binding_fingerprint": "c39887fc69be41ce60ee9b2daf4a27d73adb1f85e3c5f0d0a081acd6a36ff5ec",
+    "research_evidence_id": "f4934fd8c40c4246bd0deb2f73e4ae7c77ca7d2f9c73177ccdaf3927d1526653",
+    "research_result_id": "c1f1cbc26c2e2fb348699c8bb587b5d57362b4ddc58f805dfbd2e52ddc4d1703",
+    "research_run_id": "eeae916793fb1166b894621cefc8e0fd611fb821a016fdb5d60f267ced3a2e3f",
+    "research_unit_identity_sha256": "7385dcc3c3d6e3df02d7d845232396151f038ed2d49f9b4b08cbe5a48a9308df",
+    "research_unit_lock_sha256": "186baa8be3c9de4b32c1d13fd6bdface1f88b63576963b70a09c2015e69ec035",
+    "research_unit_ref": "BM-EDGE-FUTURES-ROUNDTRIP-1",
+    "rules_version_ref": "measurement-qualification-v1",
+    "sample_count": 3,
+    "threshold_authority": "Human Governance Decision \u2014 SigForge Measurement Qualification",
+    "threshold_fingerprint": "db4d30899ef5c55b020688245be8cd55dd9dc8de6b198c243baae88d7eb149f1"
+  },
+  "schema_version": "measurement_qualification_result_v1"
+}

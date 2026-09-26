@@ -174,16 +174,32 @@ def test_symbol_and_cap_violations_fail_closed():
     document = _rebuild(_payload(canonical_scope=_scope(["SOLUSDT"], "500", "500")))
     with pytest.raises(DeclarationMeasurementError, match="NOTIONAL_CAP_INVALID"):
         _validate(document)
-    payload = _payload(
+    # HG-MQ-MEASUREMENT-2026-09-26-R8-CONTRACT-EXTENSION: attempt_cap >= 1 and
+    # valid_sample_target >= 1 are legal per declaration, bounded by the unit budget.
+    for bad_cap, bad_target in ((0, 1), (61, 50), (1, 0), (1, 51)):
+        payload = _payload(
+            dataset_provenance={
+                "authorization_id": "HG-1-SOLUSDT-1",
+                "attempt_cap": bad_cap,
+                "valid_sample_target": bad_target,
+                "maximum_concurrent_open_measurement": 1,
+            }
+        )
+        with pytest.raises(
+            DeclarationMeasurementError,
+            match="ATTEMPT_CAP_INVALID|SAMPLE_TARGET_INVALID",
+        ):
+            _validate(_rebuild(payload))
+    capped = _payload(
         dataset_provenance={
             "authorization_id": "HG-1-SOLUSDT-1",
-            "attempt_cap": 2,
-            "valid_sample_target": 1,
+            "attempt_cap": 55,
+            "valid_sample_target": 49,
             "maximum_concurrent_open_measurement": 1,
         }
     )
-    with pytest.raises(DeclarationMeasurementError, match="ATTEMPT_CAP_INVALID"):
-        _validate(_rebuild(payload))
+    validated = _validate(_rebuild(capped))
+    assert (validated.attempt_cap, validated.valid_sample_target) == (55, 49)
     payload = _payload(
         dataset_provenance={
             "authorization_id": "",

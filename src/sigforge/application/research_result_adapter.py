@@ -17,6 +17,10 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Any
 
 from sigforge.application.research_run_store import verify_run_binding
+from sigforge.contracts.measurement_qualification_aggregate import (
+    aggregate_net_bps,
+    aggregate_totals,
+)
 from sigforge.contracts.canonical_sequence import CanonicalSequence
 from sigforge.contracts.research_result import ResearchResult
 from sigforge.contracts.research_run import ResearchRun
@@ -60,7 +64,11 @@ def research_result_from_economic_measurement(
 
     * identity fields come from the verified ``ResearchRun`` only;
     * ``edge_metrics`` is the canonical ``EconomicSample.economics_payload()`` of the
-      single COMPLETE sample — no recomputation, no renaming, no aggregation;
+      single COMPLETE sample — no recomputation, no renaming, no aggregation; for a
+      multi-sample measurement campaign it is the aggregate computed by the
+      authorized definition ``HG-MQ-AGGREGATE-2026-09-26``
+      (``SUM(net_pnl) / SUM(entry_notional) * 10000``) over every valid
+      (COMPLETE) sample, together with the explicit ``sample_membership``;
     * IC-plane metrics (ic_mean / ir / sharpe / max_drawdown / calmar) are ``None``
       because the economic plane has no such facts — they are never zero-filled;
     * ``returns_ref`` / ``returns_fingerprint`` / ``window_returns_source`` /
@@ -74,8 +82,9 @@ def research_result_from_economic_measurement(
 
     Fail-closed (no fallback, no default, no guess): unresolved/unlocked unit, unit /
     lock / dataset binding mismatch, broken run-sequence binding, no COMPLETE sample,
-    per-sample identity substitution, non-real provenance, missing declared provenance,
-    or more than one COMPLETE sample (aggregation semantics are undefined).
+    per-sample identity substitution, non-real provenance, missing declared provenance.
+    Non-COMPLETE samples (EXCLUDE / FAIL / INVALID per the frozen inclusion-exclusion
+    contract) are never counted as valid and never enter the aggregate.
     """
     if unit is None:
         raise ResearchResultAdapterError(
@@ -146,11 +155,32 @@ def research_result_from_economic_measurement(
     producer = str(producer_identity or "").strip()
     if not producer:
         raise ResearchResultAdapterError("PRODUCER_IDENTITY_REQUIRED")
-    if len(complete) != 1:
-        raise ResearchResultAdapterError(
-            "EDGE_METRICS_AGGREGATION_UNDEFINED: economic edge metrics have no "
-            "canonical aggregation rule; only a single COMPLETE measurement can be "
-            "materialized losslessly"
+    # Measurement-plane multi-sample carrier (HG-MQ-MEASUREMENT-2026-09-26-R8
+    # CONTRACT-EXTENSION).  The economic aggregate is NOT defined here: it is the
+    # authorized definition HG-MQ-AGGREGATE-2026-09-26, consumed through
+    # ``measurement_qualification_aggregate``.  A single COMPLETE sample keeps the
+    # legacy projection byte-for-byte; more than one carries the authorized
+    # cumulative aggregate plus the explicit sample membership, so two different
+    # sample sets can never share one canonical identity.
+    if len(complete) == 1:
+        edge_metrics = {
+            name: value
+            for name, value in complete[0].economics_payload().items()
+            if name in ECONOMIC_EDGE_METRIC_FIELDS
+        }
+        sample_membership: tuple[str, ...] = ()
+    else:
+        sample_payloads = [sample.economics_payload() for sample in complete]
+        total_pnl, total_notional = aggregate_totals(sample_payloads)
+        edge_metrics = {
+            "aggregate_entry_notional": str(total_notional),
+            "aggregate_net_pnl": str(total_pnl),
+            "aggregate_net_bps": str(aggregate_net_bps(sample_payloads)),
+            "valid_sample_count": str(len(complete)),
+            "non_valid_sample_count": str(len(sequence.samples) - len(complete)),
+        }
+        sample_membership = tuple(
+            sorted(sample.economic_sample_id for sample in complete)
         )
 
     return ResearchResult(
@@ -161,12 +191,9 @@ def research_result_from_economic_measurement(
         validation_trace_ids=traces,
         validation_contract_ref=contract_ref,
         measurement_status="MEASURED",
-        sample_count=1,
-        edge_metrics={
-            name: value
-            for name, value in complete[0].economics_payload().items()
-            if name in ECONOMIC_EDGE_METRIC_FIELDS
-        },
+        sample_count=len(complete),
+        edge_metrics=edge_metrics,
+        sample_membership=sample_membership,
         producer_identity=producer,
         produced_at_utc=produced_at_utc,
     )

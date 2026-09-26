@@ -179,6 +179,33 @@ def _int(value: Any, code: str, expected: int) -> int:
     return parsed
 
 
+def _at_least_one(value: Any, code: str) -> int:
+    """HG-MQ-MEASUREMENT-2026-09-26-R8-CONTRACT-EXTENSION: ``>= 1`` per declaration.
+
+    A declaration may carry ``attempt_cap >= 1`` and ``valid_sample_target >= 1``
+    (one continuous measurement campaign per authorization). The unit-level ceilings
+    are enforced separately against the unit admission budget, so a declaration can
+    never widen the campaign beyond what the unit was admitted for.
+    """
+    try:
+        parsed = int(value)
+    except (TypeError, ValueError) as exc:
+        raise DeclarationMeasurementError(code) from exc
+    if parsed < 1:
+        raise DeclarationMeasurementError(code)
+    return parsed
+
+
+def _unit_budget(unit_path: Path) -> tuple[int, int]:
+    """``(measurement_attempt_cap, valid_sample_target)`` from the unit admission."""
+    try:
+        admission = json.loads((unit_path / "admission.json").read_text(encoding="utf-8"))
+        budget = admission["budget"]
+        return int(budget["measurement_attempt_cap"]), int(budget["valid_sample_target"])
+    except Exception as exc:  # noqa: BLE001 - unreadable budget is BLOCK
+        raise DeclarationMeasurementError("UNIT_BUDGET_MISSING") from exc
+
+
 def validate_declaration(
     document: Mapping[str, Any],
     *,
@@ -211,8 +238,10 @@ def validate_declaration(
     authorization_id = str(provenance.get("authorization_id") or "").strip()
     if not authorization_id:
         raise DeclarationMeasurementError("AUTHORIZATION_ID_MISSING")
-    attempt_cap = _int(provenance.get("attempt_cap"), "ATTEMPT_CAP_INVALID", 1)
-    sample_target = _int(provenance.get("valid_sample_target"), "SAMPLE_TARGET_INVALID", 1)
+    attempt_cap = _at_least_one(provenance.get("attempt_cap"), "ATTEMPT_CAP_INVALID")
+    sample_target = _at_least_one(
+        provenance.get("valid_sample_target"), "SAMPLE_TARGET_INVALID"
+    )
     concurrency = _int(
         provenance.get("maximum_concurrent_open_measurement"), "CONCURRENCY_INVALID", 1
     )
@@ -268,6 +297,11 @@ def validate_declaration(
             raise DeclarationMeasurementError("DIRECTION_INVALID:provenance")
 
     unit_path = Path(unit_dir)
+    unit_attempt_cap, unit_sample_target_budget = _unit_budget(unit_path)
+    if attempt_cap > unit_attempt_cap:
+        raise DeclarationMeasurementError("ATTEMPT_CAP_INVALID:unit_budget")
+    if sample_target > unit_sample_target_budget:
+        raise DeclarationMeasurementError("SAMPLE_TARGET_INVALID:unit_budget")
     try:
         unit = resolve_research_unit(
             unit_path / "lock.json", admission_path=unit_path / "admission.json"

@@ -20,7 +20,17 @@ def resolve_research_unit(
     *,
     admission_path: str | Path | None = None,
     dataset_root: str | Path | None = None,
+    dataset_identity_binding: str | Path | dict[str, Any] | None = None,
 ) -> ResearchUnit:
+    """Resolve one locked unit.
+
+    ``dataset_identity_binding`` (Human Decision 2026-09-26, ``P2 = alpha``) selects
+    the NEW canonical chain: the unit's dataset binding is resolved to the byte-level
+    ``DatasetIdentity.dataset_identity_fingerprint`` recorded in an explicit, verified
+    binding artifact instead of the legacy metadata-only ``lock.dataset_fingerprint``.
+    Omitting it preserves the legacy resolution byte-for-byte; a supplied-but-invalid
+    binding is fail-closed (never a fallback).
+    """
     path = Path(lock_path)
     try:
         document = json.loads(path.read_text(encoding="utf-8"))
@@ -89,6 +99,15 @@ def resolve_research_unit(
     dataset_declared = str(document.get("dataset_fingerprint") or "")
     if not is_hex64(dataset_declared):
         raise ResearchUnitResolutionError("DATASET_DECLARATION_FINGERPRINT_MISSING")
+
+    if dataset_identity_binding is not None:
+        dataset_declared = _resolve_dataset_identity_binding(
+            dataset_identity_binding,
+            unit_ref=str(document.get("research_unit_id") or ""),
+            lock_sha=lock_sha,
+            identity_sha=identity_sha,
+            root=dataset_root,
+        )
 
     economic_unit_version = str(
         document.get("economic_unit_version")
@@ -179,6 +198,62 @@ def _identity_payload(document: dict[str, Any]) -> dict[str, Any]:
             raise ResearchUnitResolutionError("IDENTITY_PAYLOAD_INCOMPLETE")
         payload[key] = document[key]
     return payload
+
+def _resolve_dataset_identity_binding(
+    binding: str | Path | dict[str, Any],
+    *,
+    unit_ref: str,
+    lock_sha: str,
+    identity_sha: str,
+    root: str | Path | None,
+) -> str:
+    """P2 = alpha: consume the explicit binding, return the byte-level identity.
+
+    Every link is verified before the value is used; an unusable binding never
+    degrades into the legacy metadata fingerprint.
+
+    The binding's ``hypothesis_mapping_fingerprint`` is deliberately NOT compared
+    with the lock's legacy ``hypothesis_identity_fingerprint``: those are two
+    different, already-recorded identities (the pre-2026-09-25 unit field vs the
+    ACTIVE production mapping carried by the real measurement).  The mapping is
+    verified where it is authoritative: the ResearchRun builder re-reads it from
+    the registered mapping store.
+    """
+    from sigforge.application.research_dataset_identity_binding import (
+        ResearchDatasetIdentityBindingError,
+        binding_from_document,
+        verify_binding,
+    )
+
+    try:
+        document = binding_from_document(binding)
+    except ResearchDatasetIdentityBindingError as exc:
+        raise ResearchUnitResolutionError(
+            f"DATASET_IDENTITY_BINDING_INVALID:{exc}"
+        ) from exc
+    ok, reasons = verify_binding(document, root=root)
+    if not ok:
+        raise ResearchUnitResolutionError(
+            "DATASET_IDENTITY_BINDING_INVALID:" + ",".join(reasons)
+        )
+    for name, actual, expected in (
+        ("research_unit_ref", unit_ref, document.get("research_unit_ref")),
+        (
+            "research_unit_lock_sha256",
+            lock_sha,
+            document.get("research_unit_lock_sha256"),
+        ),
+        (
+            "research_unit_identity_sha256",
+            identity_sha,
+            document.get("research_unit_identity_sha256"),
+        ),
+    ):
+        if actual != expected:
+            raise ResearchUnitResolutionError(
+                f"DATASET_IDENTITY_BINDING_{name.upper()}_MISMATCH"
+            )
+    return str(document.get("research_dataset_identity_fingerprint") or "")
 
 
 def _economic_measurement_cost_ref(evaluation_contract: dict[str, Any]) -> str:

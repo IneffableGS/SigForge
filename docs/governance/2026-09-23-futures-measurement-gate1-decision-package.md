@@ -181,3 +181,47 @@ BBO policy             = local_receive_time；两腿 fresh 证据；missing/stal
 `CANONICAL_ACCOUNT_SCOPE_APPROVED / BBO_CAPTURE_AUTHORIZED / REAL_MEASUREMENT_AUTHORIZED`
 保持 `FALSE`。所有 artifact 指纹由 `tests/test_futures_gate1_artifacts.py` 确定性重算验证；
 Spot `BM-EDGE-ROUNDTRIP-1` 逐字节未变。
+
+---
+
+## 7. Procedure semantics addendum — canonical slippage quantization（2026-09-26）
+
+> **Human Decision:** `HG-R8-CANONICAL-MEASUREMENT-001`（approved_by `Lyn` ·
+> approved_at_utc `2026-09-26T09:20:00Z` · effective_at_utc `2026-09-26T09:25:00Z`）
+> 全量决策记录：`docs/governance/2026-09-26-r8-canonical-measurement-decision.md`
+
+本节只追加 `bm-economic-edge-roundtrip-v1` 的 **Measurement Plane canonicalization 语义**，
+不修改第 1–6 节已批准的 procedure identity、inclusion/exclusion、economic contract、
+account scope、protocol metadata 或 BBO policy。
+
+```text
+rule / order（固定）：
+    raw arrival-BBO / fill-derived slippage_bps
+      → quantize(slippage_bps, 0.000001, ROUND_HALF_EVEN)     ← canonical slippage_bps
+      → canonical slippage_usdt = canonical bps / 10000 × entry_notional
+      → canonical net_pnl       = gross_pnl − fee − canonical slippage − funding
+      → 既有 net_bps 量化        = (net_pnl / entry_notional × 10000).quantize(1e-6, ROUND_HALF_EVEN)
+
+input             : raw arrival-BBO 与成交价推导出的 slippage_bps（全精度）
+quantum           : 0.000001 bps（1e-6）
+rounding mode     : ROUND_HALF_EVEN
+适用范围          : Futures measurement calculation path
+                    （src/sigforge/application/futures_provenance.py：
+                     SLIPPAGE_BPS_QUANTUM / canonical_slippage_bps() / canonical_slippage_usdt()，
+                     bind_trade_fill_arrival() 在换算 USDT 之前先 canonicalize bps）
+identity semantics: 不改变 EconomicSample identity（身份不含经济数值）、不改变 net_bps 定义、
+                    不改变全局 canonical_decimal / MAX_SIGNIFICANT_DIGITS（仍为 18）
+raw/canonical     : RAW MEASUREMENT ≠ CANONICAL MEASUREMENT；raw 值以全精度保留在 append-only
+                    measurement evidence，canonical 值可按上述固定规则从 raw 确定性重算
+本附录不修改    : qualification threshold · sample target · candidate / certification /
+                    authority / execution 语义 · 历史 measurement
+```
+
+```text
+落地状态（2026-09-26）：
+  · 规则已在 futures measurement 计算处实现；全局 canonical serialization 未改动
+  · snapshot-4 为依本决策完成的 canonical re-materialization（非重新测量）：
+    docs/audits/2026-09-26-r8-measurement-campaign-convergence/snapshot-4/
+  · R8 campaign accounting 未变：consumed(R8) = 3/55 · unit-wide 8/60 · valid 4/50
+  · 本决策不批准 R8 Attempt #4、任何新订单、真实资金动作或任何下游 Human Gate
+```
