@@ -108,8 +108,17 @@ def produce_canonical_strategy_decision(
             f"STRATEGY_DECISION_PERSISTENCE_FAILED:{exc}"
         ) from exc
     try:
-        # Read-after-write: the id must be consumable by the existing C06 seam.
-        canonical_adapter.adapt(persisted.strategy_decision_id, symbol=symbol)
+        # Read-after-write: the persisted decision must be admissible by the
+        # existing C06 seam. D7 (Model A) creates the
+        # ProductionExecutionAuthorization *after* the StrategyDecision, so this
+        # probe runs the adapter's own validation steps rather than ``adapt()``
+        # (which additionally requires the authorization binding to exist).
+        now_read = (clock or (lambda: datetime.now(timezone.utc)))()
+        canonical_adapter._validate_decision(persisted, now=now_read)
+        foundation = canonical_adapter._resolve_foundation(persisted)
+        definition = canonical_adapter._resolve_definition(persisted)
+        canonical_adapter._validate_foundation(persisted, foundation, definition)
+        canonical_adapter._resolve_symbol(foundation, definition)
     except Exception as exc:  # noqa: BLE001
         raise ProductionStrategyDecisionError(
             f"STRATEGY_DECISION_NOT_CANONICALLY_ADMISSIBLE:{exc}"

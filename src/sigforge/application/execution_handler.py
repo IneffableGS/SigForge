@@ -33,6 +33,8 @@ class ExecutionIntentHandler:
         execution_authority: ProductionExecutionAuthority | None = None,
         evaluation_ledger=None,
         data_dir=None,
+        authorization_store=None,
+        attempt_ledger=None,
     ) -> None:
         self._pipeline = pipeline
         self._execution_authority = execution_authority or build_production_execution_authority(
@@ -47,9 +49,13 @@ class ExecutionIntentHandler:
         self._event_store = event_store
         self._evaluation_ledger = evaluation_ledger
         self._data_dir = data_dir
+        self._authorization_store = authorization_store
+        self._attempt_ledger = attempt_ledger
         self.last_proposal: ProposalResult | None = None
         self.last_trace_id: str | None = None
         self.last_intent: TradeIntent | None = None
+        self.last_authorization_verdict: object | None = None
+        self.last_attempt_id: str | None = None
 
     async def handle(self, event: Event) -> None:
         if event.event_type != EventType.TRADE_INTENT:
@@ -57,10 +63,22 @@ class ExecutionIntentHandler:
         intent = TradeIntent.model_validate(event.payload)
         self.last_trace_id = event.trace_id
         self.last_intent = intent
+        authorization_verdict = self._reserve_and_verify_authorization(intent)
+        self.last_authorization_verdict = authorization_verdict
+        if authorization_verdict is not None and not authorization_verdict.ok:
+            # D7 T2: execution-time authorization failure = FAIL CLOSED / NO ORDER.
+            logger.warning(
+                "production execution authorization blocked trace=%s reasons=%s",
+                event.trace_id,
+                list(authorization_verdict.reasons),
+            )
+            return
         self.last_proposal = self._execution_authority.propose(
             intent, trace_id=event.trace_id
         )
         auto_result = getattr(self.last_proposal, "auto_result", None)
+        if auto_result is not None:
+            self._record_attempt_outcome(auto_result)
         if self._bus and auto_result and auto_result.success:
             pew = self._production_event_wiring_v1
             await ensure_outcome_published(
@@ -74,6 +92,68 @@ class ExecutionIntentHandler:
             )
         if auto_result and auto_result.success:
             self._record_post_trade_closure(event.trace_id, intent, auto_result)
+
+    def _reserve_and_verify_authorization(self, intent: TradeIntent):
+        """T2: reserve the attempt and re-verify the authorization fresh.
+
+        Returns ``None`` when the authorization plane is not wired (paper /
+        legacy compositions — the canonical production gate still enforces the
+        binding in live/testnet). Any verification failure returns a failing
+        verdict and the caller must not submit an order.
+        """
+
+        if self._authorization_store is None:
+            return None
+        from sigforge.application.production_execution_authorization_verifier import (
+            verify_authorization_for_intent,
+        )
+
+        authorization_id = str(getattr(intent, "authorization_id", "") or "")
+        if authorization_id and self._attempt_ledger is not None:
+            try:
+                record = self._authorization_store.latest(authorization_id)
+                attempt = self._attempt_ledger.reserve(
+                    authorization_id=authorization_id,
+                    strategy_decision_id=str(
+                        getattr(getattr(intent, "decision_provenance", None), "strategy_decision_id", "")
+                        or ""
+                    ),
+                    attempt_cap=int(record.attempt_cap),
+                    trade_intent_id=intent.intent_id,
+                )
+                self.last_attempt_id = attempt.attempt_id
+            except Exception as exc:  # noqa: BLE001 - reservation failure fails closed
+                from sigforge.application.production_execution_authorization_verifier import (
+                    AuthorizationVerdict,
+                )
+
+                return AuthorizationVerdict(
+                    ok=False, reasons=("AUTHORIZATION_ATTEMPT_NOT_AVAILABLE", str(exc))
+                )
+        return verify_authorization_for_intent(
+            intent,
+            authorization_store=self._authorization_store,
+            attempt_ledger=self._attempt_ledger,
+        )
+
+    def _record_attempt_outcome(self, order) -> None:
+        if self._attempt_ledger is None or not self.last_attempt_id:
+            return
+        try:
+            if getattr(order, "success", False):
+                self._attempt_ledger.mark(
+                    self.last_attempt_id,
+                    "SUBMITTED",
+                    exchange_order_id=str(getattr(order, "exchange_order_id", "") or ""),
+                )
+            else:
+                self._attempt_ledger.mark(
+                    self.last_attempt_id,
+                    "ABORTED",
+                    reason=str(getattr(order, "message", "") or "")[:200],
+                )
+        except Exception:  # noqa: BLE001 - ledger bookkeeping never blocks trading here
+            logger.exception("attempt ledger update failed trace=%s", self.last_trace_id)
 
     def _record_post_trade_closure(self, trace_id: str, intent: TradeIntent, order) -> None:
         """Close the executed round trip on the canonical C08 ingress.

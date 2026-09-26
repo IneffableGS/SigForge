@@ -14,6 +14,19 @@ from sigforge.application.decision_store import DecisionStore
 from sigforge.application.foundation_assembly import assemble_foundation
 from sigforge.application.foundation_provenance import FoundationProvenanceResolver
 from sigforge.application.production_strategy_authority import ProductionStrategyAuthority
+from sigforge.application.production_execution_attempt_ledger import (
+    ProductionExecutionAttemptLedger,
+)
+from sigforge.application.production_execution_authorization_store import (
+    ProductionExecutionAuthorizationStore,
+)
+from sigforge.application.production_execution_authorization_producer import (
+    produce_production_execution_authorization,
+)
+from sigforge.contracts.production_execution_authorization import (
+    ProductionExecutionAuthorization,
+    RiskScope,
+)
 from sigforge.application.qualification_result_store import QualificationResultStore
 from sigforge.application.research_certification import evaluate_certification
 from sigforge.application.strategy_decision_store import StrategyDecisionStore
@@ -191,16 +204,51 @@ def _adapter(tmp_path, decision, definition, resolver=None):
     registry.register(definition)
     foundation = _foundation(decision, definition)
     foundation_resolver = resolver or _FoundationResolver(foundation)
+    authorization_store, attempt_ledger = _authorization(tmp_path, decision, definition)
     return (
         StrategyDecisionToTradeIntentAdapter(
             strategy_decision_store=store,
             foundation_provenance_resolver=foundation_resolver,
             strategy_definition_registry=registry,
+            authorization_store=authorization_store,
+            attempt_ledger=attempt_ledger,
             clock=lambda: FIXED_NOW,
         ),
         foundation_resolver,
         decision,
     )
+
+
+def _authorization(tmp_path, decision, definition):
+    """D7 fixture: one valid ProductionExecutionAuthorization in an isolated store."""
+
+    store = ProductionExecutionAuthorizationStore(tmp_path / "authorizations.jsonl")
+    ledger = ProductionExecutionAttemptLedger(tmp_path / "attempts.jsonl")
+    record = ProductionExecutionAuthorization(
+        approved_by="HUMAN_GOVERNANCE_DECISION",
+        approved_at_utc=FIXED_NOW,
+        provenance="isolated c06 test fixture",
+        strategy_identity=definition.strategy_identity,
+        strategy_version=definition.strategy_version,
+        strategy_definition_fingerprint=definition.record_fingerprint,
+        strategy_decision_id=decision.strategy_decision_id,
+        authority_id=decision.authority_id,
+        certification_decision_ref=decision.certification_decision_ref,
+        candidate_id=decision.candidate_id,
+        symbol="BTC/USDT",
+        account_scope="FUT-ACCT-SCOPE-1",
+        maximum_notional=Decimal("50"),
+        maximum_capital=Decimal("50"),
+        risk_scope=RiskScope(
+            maximum_position=Decimal("1"),
+            maximum_leverage=5,
+            maximum_loss_usdt=Decimal("5"),
+        ),
+        valid_from=FIXED_NOW - timedelta(minutes=5),
+        valid_until=FIXED_NOW + timedelta(minutes=5),
+    )
+    store.append(record)
+    return store, ledger
 
 
 def test_c06_adapter_builds_canonical_trade_intent_with_typed_provenance(tmp_path):
@@ -360,6 +408,8 @@ def test_c06_reverse_resolver_requires_canonical_source_and_fingerprint(tmp_path
         strategy_decision_store=adapter.strategy_decision_store,
         foundation_provenance_resolver=foundation_resolver,
         strategy_definition_registry=adapter.strategy_definition_registry,
+        authorization_store=adapter.authorization_store,
+        attempt_ledger=adapter.attempt_ledger,
         clock=lambda: FIXED_NOW,
     )
 
@@ -783,10 +833,42 @@ def test_c06_offline_foundation_chain_stops_at_trade_intent(tmp_path):
         granted_by="offline-c06-human",
         strategy_decision=open_decision,
     )
+    authorization_store = ProductionExecutionAuthorizationStore(
+        tmp_path / "authorizations.jsonl"
+    )
+    attempt_ledger = ProductionExecutionAttemptLedger(tmp_path / "attempts.jsonl")
+    validation_adapter = StrategyDecisionToTradeIntentAdapter(
+        strategy_decision_store=strategy_store,
+        foundation_provenance_resolver=foundation_resolver,
+        strategy_definition_registry=definition_registry,
+        clock=lambda: FIXED_NOW,
+    )
+    produce_production_execution_authorization(
+        strategy_decision_id=assembled.strategy_decision.strategy_decision_id,
+        approved_by="offline-c06-human",
+        approval_provenance="offline c06 foundation chain test",
+        symbol="BTC/USDT",
+        account_scope="FUT-ACCT-SCOPE-1",
+        maximum_notional=Decimal("50"),
+        maximum_capital=Decimal("50"),
+        risk_scope=RiskScope(
+            maximum_position=Decimal("1"),
+            maximum_leverage=5,
+            maximum_loss_usdt=Decimal("5"),
+        ),
+        valid_from=FIXED_NOW - timedelta(minutes=5),
+        valid_until=FIXED_NOW + timedelta(minutes=5),
+        store=authorization_store,
+        strategy_decision_store=strategy_store,
+        canonical_adapter=validation_adapter,
+        now=FIXED_NOW,
+    )
     adapter = StrategyDecisionToTradeIntentAdapter(
         strategy_decision_store=strategy_store,
         foundation_provenance_resolver=foundation_resolver,
         strategy_definition_registry=definition_registry,
+        authorization_store=authorization_store,
+        attempt_ledger=attempt_ledger,
         clock=lambda: FIXED_NOW,
     )
     intent = adapter.adapt(assembled.strategy_decision.strategy_decision_id, symbol="BTC/USDT")
@@ -794,6 +876,8 @@ def test_c06_offline_foundation_chain_stops_at_trade_intent(tmp_path):
         strategy_decision_store=strategy_store,
         foundation_provenance_resolver=foundation_resolver,
         strategy_definition_registry=definition_registry,
+        authorization_store=authorization_store,
+        attempt_ledger=attempt_ledger,
         clock=lambda: FIXED_NOW,
     ).resolve(intent)
 

@@ -20,6 +20,12 @@ from sigforge.application.production_canonical_gate import (
 from sigforge.application.production_strategy_registry import (
     ProductionStrategyRegistry,
 )
+from sigforge.application.production_execution_attempt_ledger import (
+    ProductionExecutionAttemptLedger,
+)
+from sigforge.application.production_execution_authorization_store import (
+    ProductionExecutionAuthorizationStore,
+)
 from sigforge.application.qualification_result_store import QualificationResultStore
 from sigforge.application.research_run_store import ResearchRunStore
 from sigforge.application.strategy_decision_store import StrategyDecisionStore
@@ -44,6 +50,8 @@ class ProductionProvenanceAssembly:
     authority_registry: ProductionStrategyRegistry
     strategy_definition_registry: StrategyDefinitionRegistry
     strategy_decision_store: StrategyDecisionStore
+    authorization_store: ProductionExecutionAuthorizationStore
+    attempt_ledger: ProductionExecutionAttemptLedger
 
 
 def build_production_provenance_assembly(
@@ -82,16 +90,27 @@ def build_production_provenance_assembly(
     strategy_decision_store = StrategyDecisionStore(
         root / "strategy_decisions.jsonl"
     )
+    authorization_root = root / "production_execution_authorization"
+    authorization_store = ProductionExecutionAuthorizationStore(
+        authorization_root / "authorizations.jsonl"
+    )
+    attempt_ledger = ProductionExecutionAttemptLedger(
+        authorization_root / "attempts.jsonl"
+    )
     trade_intent_resolver = TradeIntentProvenanceResolver(
         strategy_decision_store=strategy_decision_store,
         foundation_provenance_resolver=foundation_resolver,
         strategy_definition_registry=strategy_definition_registry,
+        authorization_store=authorization_store,
+        attempt_ledger=attempt_ledger,
         clock=clock,
     )
     strategy_decision_adapter = StrategyDecisionToTradeIntentAdapter(
         strategy_decision_store=strategy_decision_store,
         foundation_provenance_resolver=foundation_resolver,
         strategy_definition_registry=strategy_definition_registry,
+        authorization_store=authorization_store,
+        attempt_ledger=attempt_ledger,
         clock=clock,
     )
     return ProductionProvenanceAssembly(
@@ -103,6 +122,8 @@ def build_production_provenance_assembly(
         authority_registry=authority_registry,
         strategy_definition_registry=strategy_definition_registry,
         strategy_decision_store=strategy_decision_store,
+        authorization_store=authorization_store,
+        attempt_ledger=attempt_ledger,
     )
 
 

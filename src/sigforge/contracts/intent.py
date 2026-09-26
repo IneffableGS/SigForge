@@ -71,6 +71,12 @@ class TradeIntent(BaseModel):
     margin_mode: Literal["isolated", "cross"] = "isolated"
     strategy_source: dict | None = None
     decision_provenance: DecisionProvenance | None = None
+    # D7 (HG-D7-PRODUCTION-EXECUTION-AUTHORIZATION-001): the canonical
+    # ProductionExecutionAuthorization this execution intent is bound to.
+    # CONDITIONAL identity key: an intent without an authorization binding keeps
+    # its exact historical canonical payload / intent_id (empty -> key dropped),
+    # while a production intent binds the authorization into its identity.
+    authorization_id: str | None = None
 
     def canonical_payload(self) -> dict:
         """Return the replay-stable C06 TradeIntent identity payload.
@@ -85,6 +91,8 @@ class TradeIntent(BaseModel):
         payload = self.model_dump(mode="json")
         for field_name in ("intent_id", "correlation_id", "strategy_source"):
             payload.pop(field_name, None)
+        if not str(payload.get("authorization_id") or ""):
+            payload.pop("authorization_id", None)
         payload["confidence"] = canonical_decimal(
             Decimal(str(self.confidence)), field="trade_intent.confidence"
         )

@@ -26,6 +26,11 @@ class ProductionCanonicalTradeIntentGate:
         provenance = intent.decision_provenance
         if provenance is None or not provenance.is_canonical_strategy_decision:
             raise ProductionCanonicalGateError("TRADE_INTENT_PROVENANCE_INCOMPLETE")
+        # D7: a production TradeIntent must be bound to a canonical
+        # ProductionExecutionAuthorization; the reverse resolver below performs the
+        # full fail-closed verification of that binding (scope + freshness).
+        if not str(getattr(intent, "authorization_id", "") or ""):
+            raise ProductionCanonicalGateError("AUTHORIZATION_ID_MISSING")
         if intent.intent_id != intent.computed_intent_id:
             raise ProductionCanonicalGateError("TRADE_INTENT_ID_TAMPERED")
         if self._resolver is None:

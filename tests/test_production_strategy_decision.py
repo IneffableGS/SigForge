@@ -13,6 +13,16 @@ from types import SimpleNamespace
 import pytest
 
 from sigforge.application.candidate_formation import form_candidate
+from sigforge.application.production_execution_attempt_ledger import (
+    ProductionExecutionAttemptLedger,
+)
+from sigforge.application.production_execution_authorization_producer import (
+    produce_production_execution_authorization,
+)
+from sigforge.application.production_execution_authorization_store import (
+    ProductionExecutionAuthorizationStore,
+)
+from sigforge.contracts.production_execution_authorization import RiskScope
 from sigforge.application.candidate_provenance import (
     CandidateProvenanceBinding,
     CandidateProvenanceBindingStore,
@@ -309,14 +319,46 @@ def test_produced_decision_is_consumable_by_the_c06_seam(tmp_path) -> None:
         tmp_path / "strategy_decisions.jsonl",
         provenance_resolver=chain.resolver,
     )
+    authorization_store = ProductionExecutionAuthorizationStore(
+        tmp_path / "authorizations.jsonl"
+    )
+    attempt_ledger = ProductionExecutionAttemptLedger(tmp_path / "attempts.jsonl")
+    authorization = produce_production_execution_authorization(
+        strategy_decision_id=decision.strategy_decision_id,
+        approved_by="HUMAN_GOVERNANCE_DECISION",
+        approval_provenance="production strategy decision test fixture",
+        symbol=SYMBOL,
+        account_scope="FUT-ACCT-SCOPE-1",
+        maximum_notional=Decimal("50"),
+        maximum_capital=Decimal("50"),
+        risk_scope=RiskScope(
+            maximum_position=Decimal("1"),
+            maximum_leverage=5,
+            maximum_loss_usdt=Decimal("5"),
+        ),
+        valid_from=now - timedelta(minutes=5),
+        valid_until=now + timedelta(minutes=5),
+        store=authorization_store,
+        strategy_decision_store=fresh_store,
+        canonical_adapter=StrategyDecisionToTradeIntentAdapter(
+            strategy_decision_store=fresh_store,
+            foundation_provenance_resolver=chain.resolver,
+            strategy_definition_registry=chain.definition_registry,
+            clock=lambda: now,
+        ),
+        now=now,
+    )
     fresh_adapter = StrategyDecisionToTradeIntentAdapter(
         strategy_decision_store=fresh_store,
         foundation_provenance_resolver=chain.resolver,
         strategy_definition_registry=chain.definition_registry,
+        authorization_store=authorization_store,
+        attempt_ledger=attempt_ledger,
         clock=lambda: now,
     )
     intent = fresh_adapter.adapt(decision.strategy_decision_id, symbol=SYMBOL)
     assert intent.intent_source is IntentSource.STRATEGY_DECISION
+    assert intent.authorization_id == authorization.authorization_id
 
 
 def test_content_that_already_carries_provenance_is_refused(tmp_path) -> None:

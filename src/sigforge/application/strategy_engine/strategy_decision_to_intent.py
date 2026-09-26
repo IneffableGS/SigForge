@@ -37,11 +37,15 @@ class StrategyDecisionToTradeIntentAdapter:
         strategy_decision_store: StrategyDecisionStore,
         foundation_provenance_resolver: FoundationProvenanceResolver,
         strategy_definition_registry: StrategyDefinitionRegistry,
+        authorization_store: Any | None = None,
+        attempt_ledger: Any | None = None,
         clock: Callable[[], datetime] | None = None,
     ) -> None:
         self.strategy_decision_store = strategy_decision_store
         self.foundation_provenance_resolver = foundation_provenance_resolver
         self.strategy_definition_registry = strategy_definition_registry
+        self.authorization_store = authorization_store
+        self.attempt_ledger = attempt_ledger
         self.clock = clock or (lambda: datetime.now(timezone.utc))
 
     def adapt(
@@ -68,12 +72,57 @@ class StrategyDecisionToTradeIntentAdapter:
         canonical_symbol = self._resolve_symbol(foundation, definition)
         if symbol != canonical_symbol:
             raise CanonicalTradeIntentError("TRADE_INTENT_SYMBOL_MISMATCH")
+        authorization = self._resolve_authorization(decision, symbol=canonical_symbol)
         return self._build_intent(
             decision,
             foundation=foundation,
             symbol=symbol,
             correlation_id=correlation_id,
+            authorization_id=authorization.authorization_id,
         )
+
+    def _resolve_authorization(self, decision: StrategyDecision, *, symbol: str) -> Any:
+        """T1: a canonical intent may only exist under a valid D7 authorization."""
+
+        if self.authorization_store is None:
+            raise CanonicalTradeIntentError("AUTHORIZATION_STORE_MISSING")
+        try:
+            record = self.authorization_store.find_by_strategy_decision_id(
+                decision.strategy_decision_id
+            )
+        except Exception as exc:  # noqa: BLE001 - missing/ambiguous authorization
+            raise CanonicalTradeIntentError("AUTHORIZATION_NOT_FOUND") from exc
+        from sigforge.application.production_execution_authorization_verifier import (
+            AuthorizationExpectation,
+            verify_production_execution_authorization,
+        )
+
+        consumed = 0
+        if self.attempt_ledger is not None:
+            try:
+                consumed = int(self.attempt_ledger.consumed_count(record.authorization_id))
+            except Exception as exc:  # noqa: BLE001 - unknown consumption fails closed
+                raise CanonicalTradeIntentError("AUTHORIZATION_ATTEMPT_STATE_UNKNOWN") from exc
+        expectation = AuthorizationExpectation(
+            strategy_decision_id=decision.strategy_decision_id,
+            authority_id=decision.authority_id,
+            certification_decision_ref=decision.certification_decision_ref,
+            candidate_id=decision.candidate_id,
+            strategy_identity=decision.strategy_identity,
+            strategy_version=decision.strategy_version,
+            symbol=symbol,
+        )
+        verdict = verify_production_execution_authorization(
+            record,
+            expected=expectation,
+            attempts_consumed=consumed,
+            now=self.clock(),
+        )
+        if not verdict.ok:
+            raise CanonicalTradeIntentError(
+                "AUTHORIZATION_INVALID:" + ",".join(verdict.reasons)
+            )
+        return record
 
     def _load_decision(self, strategy_decision_id: str) -> StrategyDecision:
         if not isinstance(strategy_decision_id, str) or not strategy_decision_id:
@@ -407,6 +456,7 @@ class StrategyDecisionToTradeIntentAdapter:
         foundation: Any,
         symbol: str,
         correlation_id: str | None,
+        authorization_id: str | None = None,
     ) -> TradeIntent:
         intent_type = (
             IntentType.OPEN_LONG
@@ -452,6 +502,7 @@ class StrategyDecisionToTradeIntentAdapter:
                 leverage=decision.leverage,
                 strategy_source=None,
                 decision_provenance=provenance,
+                authorization_id=authorization_id,
             )
         except Exception as exc:  # noqa: BLE001 - contract validation rejects
             raise CanonicalTradeIntentError("TRADE_INTENT_CONTRACT_INVALID") from exc
@@ -467,11 +518,15 @@ class TradeIntentProvenanceResolver:
         strategy_decision_store: StrategyDecisionStore,
         foundation_provenance_resolver: FoundationProvenanceResolver,
         strategy_definition_registry: StrategyDefinitionRegistry,
+        authorization_store: Any | None = None,
+        attempt_ledger: Any | None = None,
         clock: Callable[[], datetime] | None = None,
     ) -> None:
         self.strategy_decision_store = strategy_decision_store
         self.foundation_provenance_resolver = foundation_provenance_resolver
         self.strategy_definition_registry = strategy_definition_registry
+        self.authorization_store = authorization_store
+        self.attempt_ledger = attempt_ledger
         self.clock = clock or (lambda: datetime.now(timezone.utc))
 
     def resolve(self, intent: TradeIntent) -> Any:
@@ -586,10 +641,36 @@ class TradeIntentProvenanceResolver:
             foundation=foundation,
             symbol=canonical_symbol,
             correlation_id=intent.correlation_id,
+            authorization_id=intent.authorization_id,
         )
         if (
             expected_intent.intent_id != intent.intent_id
             or expected_intent.canonical_payload() != intent.canonical_payload()
         ):
             raise CanonicalTradeIntentError("TRADE_INTENT_CANONICAL_MISMATCH")
+        self._validate_authorization_binding(intent, definition=definition)
         return foundation
+
+    def _validate_authorization_binding(self, intent: TradeIntent, *, definition: Any) -> None:
+        """T2-side binding check: the intent's authorization must be valid now."""
+
+        authorization_id = str(getattr(intent, "authorization_id", "") or "")
+        if not authorization_id:
+            raise CanonicalTradeIntentError("AUTHORIZATION_ID_MISSING")
+        if self.authorization_store is None:
+            raise CanonicalTradeIntentError("AUTHORIZATION_STORE_MISSING")
+        from sigforge.application.production_execution_authorization_verifier import (
+            verify_authorization_for_intent,
+        )
+
+        verdict = verify_authorization_for_intent(
+            intent,
+            authorization_store=self.authorization_store,
+            attempt_ledger=self.attempt_ledger,
+            strategy_definition_fingerprint=getattr(definition, "record_fingerprint", None),
+            now=self.clock(),
+        )
+        if not verdict.ok:
+            raise CanonicalTradeIntentError(
+                "AUTHORIZATION_INVALID:" + ",".join(verdict.reasons)
+            )

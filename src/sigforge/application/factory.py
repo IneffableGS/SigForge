@@ -500,6 +500,8 @@ def build_testnet_app(
     data_dir = Path(data_dir)
     data_dir.mkdir(parents=True, exist_ok=True)
     strategy_decision_adapter = None
+    authorization_store = None
+    attempt_ledger = None
     if production_canonical_gate is None:
         from sigforge.application.production_provenance_assembly import (
             build_production_provenance_assembly,
@@ -511,6 +513,8 @@ def build_testnet_app(
         )
         production_canonical_gate = assembly.gate
         strategy_decision_adapter = assembly.strategy_decision_adapter
+        authorization_store = assembly.authorization_store
+        attempt_ledger = assembly.attempt_ledger
 
     env, resolved_env = resolve_environment_credentials(
         environment,
@@ -600,6 +604,8 @@ def build_testnet_app(
             production_canonical_gate=production_canonical_gate,
             evaluation_ledger=evaluation_ledger,
             data_dir=data_dir,
+            authorization_store=authorization_store,
+            attempt_ledger=attempt_ledger,
         )
         intent_handler.register(bus)
     _apply_forecast_weights(
@@ -672,6 +678,8 @@ def build_live_app(
     data_dir = Path(data_dir)
     data_dir.mkdir(parents=True, exist_ok=True)
     strategy_decision_adapter = None
+    authorization_store = None
+    attempt_ledger = None
     if production_canonical_gate is None:
         from sigforge.application.production_provenance_assembly import (
             build_production_provenance_assembly,
@@ -683,6 +691,8 @@ def build_live_app(
         )
         production_canonical_gate = assembly.gate
         strategy_decision_adapter = assembly.strategy_decision_adapter
+        authorization_store = assembly.authorization_store
+        attempt_ledger = assembly.attempt_ledger
 
     env, resolved_env = resolve_environment_credentials(
         environment,
@@ -778,6 +788,8 @@ def build_live_app(
             production_canonical_gate=production_canonical_gate,
             evaluation_ledger=evaluation_ledger,
             data_dir=data_dir,
+            authorization_store=authorization_store,
+            attempt_ledger=attempt_ledger,
         )
         intent_handler.register(bus)
     _apply_forecast_weights(

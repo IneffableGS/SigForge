@@ -50,6 +50,8 @@ def _canonical_intent() -> TradeIntent:
             strategy_identity="strategy.identity",
             strategy_version="v1",
         ),
+        # D7: a production TradeIntent must carry its ProductionExecutionAuthorization.
+        authorization_id="d" * 64,
     )
     return intent.model_copy(update={"intent_id": intent.computed_intent_id})
 

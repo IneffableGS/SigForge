@@ -101,6 +101,13 @@ def register_admin_parsers(parent, *, legacy: bool = False) -> None:
         "certification-decide",
         help=f"{prefix}Run the unique Certification Authority on a sealed EvidencePackage (DEC-CERTAUTH-2026-09-16)",
     )
+
+    # D7 (HG-D7-PRODUCTION-EXECUTION-AUTHORIZATION-001): the only sanctioned
+    # operator entry that can write a ProductionExecutionAuthorization.
+    if not legacy:
+        from sigforge.cli.production_authorization import register_parsers as _d7_parsers
+
+        _d7_parsers(parent)
     if certification_decide is not None:
         certification_decide.add_argument("--package", required=True, help="Path to an EvidencePackage artifact")
         certification_decide.add_argument(
@@ -1370,6 +1377,11 @@ def dispatch_admin(args) -> int:
         return cmd_certification_decide(args)
     if cmd == "strategy-definition-register":
         return cmd_strategy_definition_register(args)
+    from sigforge.cli.production_authorization import dispatch as _d7_dispatch
+
+    d7_result = _d7_dispatch(cmd, args)
+    if d7_result is not None:
+        return d7_result
     if cmd == "alpha-report":
         return cmd_alpha_report(args)
     if cmd == "ops-gate":
