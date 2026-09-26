@@ -33,6 +33,7 @@ from sigforge.contracts.bootstrap_measurement_dataset import (
     procedure_identity as canonical_procedure_identity,
     verify_dataset_declaration,
 )
+from sigforge.contracts.canonical_serialization import canonical_timestamp
 
 ORDER_CONFIRMATION = "APPROVE REAL SOLUSDT FUTURES MEASUREMENT ORDER"
 _WRAPPER_KEYS = frozenset(
@@ -54,9 +55,43 @@ _WINDOW = timedelta(hours=24)
 #: cancels the task (the session is bounded anyway, this is only the cleanup grace).
 CAPTURE_STOP_GRACE_S = 10.0
 
+#: Smallest window used when both legs' clocks are degenerate (see :func:`funding_window`).
+FUNDING_WINDOW_MIN_MS = 1
+
 
 class DeclarationMeasurementError(RuntimeError):
     """Fail-closed declaration/measurement error (message starts with a code)."""
+
+
+def funding_window(entry_fill: Any, exit_fill: Any) -> tuple[str, str]:
+    """The ``[entry, exit]`` window for funding attribution, from the legs' REAL timestamps.
+
+    Both bounds come from the two reconciled legs - never from a measurement check time.
+    Primary source is each leg's local receive timestamp (the measurement clock).  When both
+    legs land on the same clock tick (host clocks can be coarse), the legs' venue timestamps
+    disambiguate the window; if the pair is still degenerate it is widened by
+    :data:`FUNDING_WINDOW_MIN_MS` so the window is always strictly increasing and therefore
+    decodable by the venue income adapter's cursor contract.  The window always covers the
+    real round-trip.
+    """
+
+    def _ms(value: str) -> int:
+        text = canonical_timestamp(value).replace("Z", "+00:00")
+        return int(datetime.fromisoformat(text).timestamp() * 1000)
+
+    def _iso(ms: int) -> str:
+        return canonical_timestamp(
+            datetime.fromtimestamp(ms / 1000.0, tz=timezone.utc).isoformat()
+        )
+
+    start = canonical_timestamp(str(entry_fill.local_timestamp))
+    end = canonical_timestamp(str(exit_fill.local_timestamp))
+    if _ms(end) <= _ms(start):
+        start = min(start, canonical_timestamp(str(entry_fill.venue_timestamp)))
+        end = max(end, canonical_timestamp(str(exit_fill.venue_timestamp)))
+    if _ms(end) <= _ms(start):
+        end = _iso(_ms(start) + FUNDING_WINDOW_MIN_MS)
+    return start, end
 
 
 class MarketData(Protocol):
@@ -689,16 +724,79 @@ async def run_measurement(
         return report
 
     async def _flatten_or_raise(exc: Exception, phase: str, payload, leg) -> None:
-        """Post-order failure handler: flatten, then report FLATTENED or UNRESOLVED."""
+        """Post-order failure handler: flatten, persist the FAILED evidence, then report."""
         _mark_attempt(STATE_ABORTED, require_consumed=True, failure=f"{phase}:{exc}")
         stop_capture.set()  # stop the session first; it must never outlive the attempt
         report = await _protective_flatten(f"{phase}:{exc}", payload, leg)
         await _stop_capture_and_wait()
+        persistence_note = _persist_failure_evidence(phase, exc, report)
         if flatten_state != "CONFIRMED":
-            raise DeclarationMeasurementError(f"UNRESOLVED_EXPOSURE:{report}") from exc
+            raise DeclarationMeasurementError(
+                f"UNRESOLVED_EXPOSURE:{report}{persistence_note}"
+            ) from exc
         raise DeclarationMeasurementError(
-            f"POST_ENTRY_FAILURE_FLATTENED:{exc}:{report}"
+            f"POST_ENTRY_FAILURE_FLATTENED:{exc}:{report}{persistence_note}"
         ) from exc
+
+    def _evidence_attempt_block(state: str) -> dict[str, Any] | None:
+        if attempt_row is None:
+            return None
+        return {
+            "attempt_id": str(attempt_row.get("attempt_id")),
+            "attempt_ordinal": attempt_row.get("attempt_ordinal"),
+            "authorization_id": str(attempt_row.get("authorization_id")),
+            "declaration_fingerprint": str(attempt_row.get("declaration_fingerprint")),
+            "ledger_path": str(getattr(attempt_store, "path", "")),
+            "state": state,
+        }
+
+    def _failure_evidence(
+        phase: str, exc: Exception, flatten: Mapping[str, Any]
+    ) -> dict[str, Any]:
+        """The FAILED-attempt evidence record (same schema, no EconomicSample)."""
+        return measurement_evidence_record(
+            scope=scope,
+            account_scope=account_scope,
+            attempt_id=(
+                str(attempt_row.get("attempt_id"))
+                if attempt_row is not None
+                else str(plan["client_order_id"])
+            ),
+            entry_leg=entry_leg,
+            exit_leg=exit_leg,
+            entry_fill=entry_bound,
+            exit_fill=exit_bound,
+            funding=funding_outcome,
+            flat=flat_outcome,
+            capture=capture_report,
+            sample=None,  # a failed measurement never carries an EconomicSample
+            sequence=None,
+            research_run_id="",
+            projection_probe=projection_probe,
+            status="FAILED",
+            failure=f"{phase}:{exc}",
+            recorded_at_utc=now(),
+            bbo_legs=(
+                bbo_leg_evidence(store, leg_role="ENTRY", fill=entry_bound),
+                bbo_leg_evidence(store, leg_role="EXIT", fill=exit_bound),
+            ),
+            flatten_report=flatten,
+            attempt_ledger=_evidence_attempt_block(STATE_ABORTED),
+        )
+
+    def _persist_failure_evidence(
+        phase: str, exc: Exception, flatten: Mapping[str, Any]
+    ) -> str:
+        """Persist the FAILED evidence; never mask the primary failure."""
+        if evidence_recorder is None:
+            return ""
+        try:
+            evidence_recorder(_failure_evidence(phase, exc, flatten))
+        except Exception as persist_exc:  # noqa: BLE001 - the primary failure wins
+            return (
+                f":EVIDENCE_PERSISTENCE_FAILURE:{type(persist_exc).__name__}:{persist_exc}"
+            )
+        return ""
 
     entry_payload = {
         "symbol": plan["symbol"],
@@ -707,6 +805,14 @@ async def run_measurement(
         "quantity": plan["quantity"],
         "client_order_id": plan["client_order_id"],
     }
+    # Facts a FAILED attempt must still be able to report (None until they exist).
+    store: Any = None
+    exit_leg: dict[str, Any] | None = None
+    entry_bound: Any = None
+    exit_bound: Any = None
+    funding_outcome: Any = None
+    flat_outcome: Any = None
+    capture_report: Any = None
     try:
         entry_leg = await _submit_and_receive(
             entry_payload,
@@ -740,7 +846,6 @@ async def run_measurement(
         "quantity": str(exit_request.quantity),
         "client_order_id": f"HG1-X-{int(_time.time() * 1000)}",
     }
-    exit_leg: dict[str, Any] | None = None
     try:
         exit_leg = await _submit_and_receive(exit_payload, side_tag="EXIT")
         exit_fill = _project_and_reconcile(exit_leg)
@@ -759,10 +864,14 @@ async def run_measurement(
         # both legs and take its report (a capture failure is a hard failure here).
         stop_capture.set()
         capture_report = await capture_task
+        # Funding attribution covers the REAL round-trip: the window comes from the two
+        # reconciled legs' timestamps, never from the measurement check time (a check-time
+        # window is zero-length and can even collapse into an undecodable cursor).
+        funding_start, funding_end = funding_window(entry_bound, exit_bound)
         funding_outcome = futures_funding_provenance(
             symbol=scope.symbol,
-            entry_ts_utc=now(),
-            exit_ts_utc=now(),
+            entry_ts_utc=funding_start,
+            exit_ts_utc=funding_end,
             account_scope=account_scope,
             adapter=funding_adapter,
         )

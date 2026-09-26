@@ -42,6 +42,7 @@ class _Scope:
     declaration_fingerprint = "f" * 64
     mapping_fingerprint = "m" * 64
     attempt_cap = 1
+    measurement_direction = "LONG"
     maximum_notional = Decimal("50")
     window_start = __import__("datetime").datetime(
         2026, 9, 25, 14, 50, 29, tzinfo=__import__("datetime").timezone.utc

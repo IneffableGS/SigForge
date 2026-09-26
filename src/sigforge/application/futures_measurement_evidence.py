@@ -210,6 +210,7 @@ def measurement_evidence_record(
     recorded_at_utc: str = "",
     bbo_legs: Sequence[Mapping[str, Any]] = (),
     attempt_ledger: Mapping[str, Any] | None = None,
+    flatten_report: Mapping[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Canonical record of one measurement attempt (facts only, no invention)."""
     return {
@@ -261,6 +262,7 @@ def measurement_evidence_record(
         "exit_fill": _jsonable(exit_fill),
         "bbo": {"required_legs": ["ENTRY", "EXIT"], "legs": list(bbo_legs)},
         "attempt_ledger": _jsonable(attempt_ledger) if attempt_ledger else None,
+        "flatten_report": _jsonable(flatten_report) if flatten_report else None,
         "funding": _jsonable(funding),
         "flat": _jsonable(flat),
         "capture": _jsonable(capture),

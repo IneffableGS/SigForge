@@ -209,6 +209,7 @@ _MISSING_BBO_LEG = {"ENTRY": False, "EXIT": False}
 _FLAT = {"flat": True}
 _FUNDING = {"provenance": object()}
 _SEQUENCE_FAILS = {"fail": False}
+_FUNDING_CALLS: list[dict] = []
 
 
 async def _fake_capture(*, symbols, store_path, max_seconds, stop_event=None):
@@ -257,6 +258,9 @@ def _fake_flat(reader, *, symbol, position_side, observed_at_utc):
 
 def _fake_funding(*, symbol, entry_ts_utc, exit_ts_utc, account_scope, adapter=None, **kw):
     _ORDER.append("funding")
+    _FUNDING_CALLS.append(
+        {"symbol": symbol, "entry_ts_utc": entry_ts_utc, "exit_ts_utc": exit_ts_utc}
+    )
     return type(
         "Funding",
         (),
@@ -283,6 +287,7 @@ def _patch(monkeypatch):
     _FLAT.update({"flat": True})
     _FUNDING.update({"provenance": object()})
     _SEQUENCE_FAILS.update({"fail": False})
+    _FUNDING_CALLS.clear()
     monkeypatch.setattr(bbo_deploy, "run_bounded_capture", _fake_capture)
     monkeypatch.setattr(prov, "bind_trade_fill_arrival", _fake_bind)
     monkeypatch.setattr(prov, "futures_hedge_flat_verification", _fake_flat)
@@ -668,6 +673,202 @@ def test_reserved_only_attempt_does_not_consume(tmp_path):
     result = _run(_scope(), _Client(), attempt_store=store)
     assert result.research_run_id
     assert [r["state"] for r in store.rows()][-1] == "COMPLETE"
+
+
+# ------------------------------------------- Fix A: real funding window (HG-1 r4 incident)
+
+
+def _clock(step_ms: int = 1000):
+    """A now_fn that advances on every call (host clocks can be too coarse)."""
+    state = {"n": 0}
+    import datetime
+
+    base = datetime.datetime(2026, 9, 26, 2, 0, 0, tzinfo=datetime.timezone.utc)
+
+    def _now() -> str:
+        state["n"] += 1
+        return (base + datetime.timedelta(milliseconds=step_ms * state["n"])).isoformat()
+
+    return _now
+
+
+def test_funding_provenance_receives_the_two_legs_real_timestamps():
+    """Fix A: the funding window comes from the reconciled legs, never from a check time."""
+    result = _run(_scope(), _Client(), now_fn=_clock())
+    assert len(_FUNDING_CALLS) == 1
+    call = _FUNDING_CALLS[0]
+    assert call["entry_ts_utc"] == result.entry_fill.local_timestamp
+    assert call["exit_ts_utc"] == result.exit_fill.local_timestamp
+    assert call["entry_ts_utc"] < call["exit_ts_utc"]
+    assert call["symbol"] == "SOLUSDT"
+
+
+def test_same_tick_legs_never_produce_an_undecodable_funding_window():
+    """Fix A: a coarse clock must not collapse the window into an undecodable cursor."""
+    from sigforge.application.binance_funding_income import (
+        _decode_cursor,
+        income_window_cursor,
+    )
+
+    _run(_scope(), _Client(), now_fn=lambda: "2026-09-26T02:00:00Z")
+    call = _FUNDING_CALLS[0]
+    # both legs share one local tick; the venue timestamps of the rows disambiguate the window
+    assert call["entry_ts_utc"] == "2026-09-25T15:11:45.890000Z"
+    assert call["exit_ts_utc"] == "2026-09-26T02:00:00.000000Z"
+    assert call["entry_ts_utc"] < call["exit_ts_utc"]
+    cursor = income_window_cursor(
+        start_utc=call["entry_ts_utc"], end_utc=call["exit_ts_utc"]
+    )
+    assert _decode_cursor(cursor) is not None  # decodable by the venue adapter contract
+
+
+def test_fully_degenerate_leg_times_still_yield_a_decodable_window():
+    """Both clocks identical on both legs: the window widens by the minimum quantum."""
+    from sigforge.application.binance_funding_income import (
+        _decode_cursor,
+        income_window_cursor,
+    )
+    from sigforge.application.futures_declaration_measurement import funding_window
+
+    class _Fill:
+        venue_timestamp = "2026-09-26T02:00:00.000000Z"
+        local_timestamp = "2026-09-26T02:00:00.000000Z"
+
+    start, end = funding_window(_Fill(), _Fill())
+    assert start == "2026-09-26T02:00:00.000000Z"
+    assert end == "2026-09-26T02:00:00.001000Z"
+    assert _decode_cursor(income_window_cursor(start_utc=start, end_utc=end)) is not None
+
+
+def test_funding_window_covers_the_real_round_trip_with_distinct_venue_times():
+    """A same local tick with distinct venue times uses the venue span for the window."""
+    from sigforge.application.futures_declaration_measurement import funding_window
+
+    class _Fill:
+        def __init__(self, venue, local):
+            self.venue_timestamp = venue
+            self.local_timestamp = local
+
+    start, end = funding_window(
+        _Fill("2026-09-26T02:00:00.100000Z", "2026-09-26T02:00:00.500000Z"),
+        _Fill("2026-09-26T02:00:01.400000Z", "2026-09-26T02:00:00.500000Z"),
+    )
+    assert start == "2026-09-26T02:00:00.100000Z"
+    assert end == "2026-09-26T02:00:01.400000Z"
+    # the normal case keeps the local receive timestamps unchanged
+    assert funding_window(
+        _Fill("2026-09-26T02:00:00.100000Z", "2026-09-26T02:00:00.500000Z"),
+        _Fill("2026-09-26T02:00:01.400000Z", "2026-09-26T02:00:01.900000Z"),
+    ) == ("2026-09-26T02:00:00.500000Z", "2026-09-26T02:00:01.900000Z")
+
+
+def test_runner_funding_window_is_accepted_by_the_attribution_layer():
+    """The window the runner now sends is a complete (empty) window -> ZERO_ASSERTED / 0."""
+    from decimal import Decimal
+
+    from sigforge.application.funding_income_adapter import (
+        FixtureIncomeAdapter,
+        IncomePage,
+        attribute_funding_from_adapter,
+    )
+    from sigforge.application.funding_truth import STATUS_ZERO_ASSERTED
+    from sigforge.application.futures_declaration_measurement import funding_window
+
+    class _Fill:
+        def __init__(self, venue, local):
+            self.venue_timestamp = venue
+            self.local_timestamp = local
+
+    start, end = funding_window(
+        _Fill("2026-09-26T02:37:29.399000Z", "2026-09-26T02:37:29.500000Z"),
+        _Fill("2026-09-26T02:37:30.970000Z", "2026-09-26T02:37:31.100000Z"),
+    )
+    adapter = FixtureIncomeAdapter(
+        pages=(
+            IncomePage(
+                records=(),
+                coverage_start_utc=start,
+                coverage_end_utc=end,
+                source_ref="fixture-income",
+            ),
+        ),
+        account_scope="FUT-ACCT-SCOPE-1",
+        available=True,
+    )
+    attribution, _evidence = attribute_funding_from_adapter(
+        adapter, symbol="SOLUSDT", entry_ts_utc=start, exit_ts_utc=end
+    )
+    assert attribution.status == STATUS_ZERO_ASSERTED
+    assert attribution.amount_usdt == Decimal("0")
+
+
+# ------------------------------------------- Fix B: FAILED attempt evidence
+
+
+def test_failed_measurement_persists_failed_evidence_and_no_economic_sample():
+    """Fix B: a post-entry failure writes status=FAILED evidence, with no sample."""
+    records: list = []
+    _FUNDING.update({"provenance": None})  # funding UNKNOWN -> exit-phase failure
+    with pytest.raises(fd.DeclarationMeasurementError) as exc:
+        _run(
+            _scope(),
+            _Client(),
+            position_reader=_PositionReader("0"),
+            evidence_recorder=lambda record: records.append(record),
+        )
+    assert "POST_ENTRY_FAILURE_FLATTENED" in str(exc.value)
+    assert len(records) == 1
+    record = records[0]
+    assert record["status"] == "FAILED"
+    assert "FUNDING_PROVENANCE_UNKNOWN" in record["failure"]
+    assert record["economic_sample"] is None  # never disguised as an EconomicSample
+    assert record["canonical_sequence"] is None
+    assert record["research_run_id"] == ""
+    assert record["entry"]["venue_row"]["orderId"] == 1
+    assert record["exit"]["venue_row"]["orderId"] == 2
+    assert [leg["leg_role"] for leg in record["bbo"]["legs"]] == ["ENTRY", "EXIT"]
+    assert record["flatten_report"]["flat_confirmed"] is True
+    assert record["safety"]["real_trading_eligible"] is False
+
+
+def test_failed_evidence_persistence_failure_never_masks_the_original_failure():
+    def _boom(record):
+        raise OSError("disk full")
+
+    _FUNDING.update({"provenance": None})
+    with pytest.raises(fd.DeclarationMeasurementError) as exc:
+        _run(
+            _scope(),
+            _Client(),
+            position_reader=_PositionReader("0"),
+            evidence_recorder=_boom,
+        )
+    text = str(exc.value)
+    assert "FUNDING_PROVENANCE_UNKNOWN" in text
+    assert "EVIDENCE_PERSISTENCE_FAILURE" in text
+
+
+def test_failed_evidence_carries_the_ledger_aborted_state(tmp_path):
+    store = _ledger(tmp_path)
+    records: list = []
+    _MISSING_BBO_LEG.update({"ENTRY": True})
+    with pytest.raises(fd.DeclarationMeasurementError, match="POST_ENTRY_FAILURE_FLATTENED") as exc:
+        _run(
+            _scope(),
+            _Client(),
+            position_reader=_PositionReader("0.41", "0"),
+            attempt_store=store,
+            evidence_recorder=lambda record: records.append(record),
+        )
+    assert "EVIDENCE_PERSISTENCE_FAILURE" not in str(exc.value)
+    assert records[0]["status"] == "FAILED"
+    assert records[0]["attempt_ledger"]["attempt_id"].endswith("#1")
+    assert records[0]["attempt_ledger"]["state"] == "ABORTED"
+    assert records[0]["attempt_ledger"]["attempt_id"] == store.rows()[-1]["attempt_id"]
+    assert store.rows()[-1]["state"] == "ABORTED"
+    assert store.consumed_count(
+        store.rows()[-1]["declaration_fingerprint"], store.rows()[-1]["authorization_id"]
+    ) == 1
 
 
 def test_missing_confirmation_fails_closed(tmp_path):
