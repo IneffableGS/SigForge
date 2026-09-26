@@ -22,6 +22,7 @@ from sigforge.cli.admin_alpha_commands import (  # noqa: F401
     cmd_alpha_registry,
     cmd_alpha_report,
     cmd_certification_decide,
+    cmd_strategy_definition_register,
     cmd_alpha_runtime_readiness,
     cmd_alpha_runtime_resolve,
     cmd_audit_reconcile,
@@ -108,6 +109,23 @@ def register_admin_parsers(parent, *, legacy: bool = False) -> None:
             help="Output decision artifact path (append-only; same decision_id is idempotent)",
         )
         certification_decide.add_argument("--json", action="store_true")
+
+    strategy_definition_register = _add(
+        "strategy-definition-register",
+        help=f"{prefix}Register a human-authored CanonicalStrategyDefinition (CORE-CONVERGENCE SG-02)",
+    )
+    if strategy_definition_register is not None:
+        strategy_definition_register.add_argument(
+            "--file",
+            required=True,
+            help="Path to a CanonicalStrategyDefinition JSON document (human-authored values)",
+        )
+        strategy_definition_register.add_argument(
+            "--registry",
+            default="config/production/strategy_definitions.jsonl",
+            help="Append-only definition catalog (default: config/production/strategy_definitions.jsonl)",
+        )
+        strategy_definition_register.add_argument("--json", action="store_true")
 
     forecast_eval = _add("forecast-eval", help=f"{prefix}Evaluate pending L2 forecasts")
     forecast_eval.add_argument("--paper", action="store_true")
@@ -1350,6 +1368,8 @@ def dispatch_admin(args) -> int:
         return asyncio.run(cmd_leaderboard(args))
     if cmd == "certification-decide":
         return cmd_certification_decide(args)
+    if cmd == "strategy-definition-register":
+        return cmd_strategy_definition_register(args)
     if cmd == "alpha-report":
         return cmd_alpha_report(args)
     if cmd == "ops-gate":

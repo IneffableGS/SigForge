@@ -2854,3 +2854,69 @@ def cmd_certification_decide(args) -> int:
     if decision.decision == "INVALID":
         return 2
     return 0
+
+
+def cmd_strategy_definition_register(args) -> int:
+    """Register one human-authored CanonicalStrategyDefinition (SG-02).
+
+    The canonical producer already exists (`StrategyDefinitionRegistry.register`);
+    this command is only its caller. Per SG-02 the definition is the *source* of
+    `strategy_identity` / `strategy_version`, so every value must come from the
+    supplied file: nothing is inferred from a hypothesis, model version, feature
+    version or strategy id.
+
+    It writes only the definition catalog. It never writes Production Strategy
+    Authority, never certifies, and never makes anything ACTIVE.
+    """
+    import json
+    from pathlib import Path
+
+    from sigforge.application.strategy_definition_registry import (
+        StrategyDefinitionRegistry,
+        StrategyDefinitionRegistryError,
+    )
+    from sigforge.contracts.strategy_definition import CanonicalStrategyDefinition
+
+    source = Path(args.file)
+    try:
+        document = json.loads(source.read_text(encoding="utf-8"))
+    except Exception as exc:  # noqa: BLE001 - fail-closed CLI error reporting
+        print(f"ERROR: unreadable strategy definition: {exc}")
+        return 2
+    if isinstance(document, dict) and "definition" in document:
+        document = document["definition"]
+    try:
+        definition = CanonicalStrategyDefinition.model_validate(document)
+    except Exception as exc:  # noqa: BLE001 - fail-closed CLI error reporting
+        print(f"ERROR: invalid canonical strategy definition: {exc}")
+        return 2
+
+    registry_path = Path(args.registry)
+    registry = StrategyDefinitionRegistry(registry_path)
+    try:
+        stored = registry.register(definition)
+        resolved = registry.resolve(stored.strategy_version_ref)
+    except StrategyDefinitionRegistryError as exc:
+        print(f"ERROR: {exc}")
+        return 2
+    if resolved.canonical_payload() != stored.canonical_payload():
+        print("ERROR: STRATEGY_DEFINITION_ROUND_TRIP_MISMATCH")
+        return 2
+
+    payload = {
+        "strategy_identity": stored.strategy_identity,
+        "strategy_version": stored.strategy_version,
+        "strategy_version_ref": stored.strategy_version_ref,
+        "strategy_lineage_id": stored.strategy_lineage_id,
+        "source_hypothesis_ref": stored.source_hypothesis_ref,
+        "registry": str(registry_path),
+    }
+    if getattr(args, "json", False):
+        print(json.dumps(payload, sort_keys=True, indent=2))
+    else:
+        print("strategy_identity:", stored.strategy_identity)
+        print("strategy_version:", stored.strategy_version)
+        print("strategy_version_ref:", stored.strategy_version_ref)
+        print("registry:", registry_path)
+        print("note: registration is a catalog write only; no authority is granted")
+    return 0
