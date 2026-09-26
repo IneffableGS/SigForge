@@ -26,6 +26,10 @@ from sigforge.application import (
 )
 from sigforge.application import futures_measurement_lifecycle as fml
 
+#: The real lifecycle factory, captured before the ``_patch`` fixture replaces the module
+#: attribute with a fake: the protocol-metadata rule must be exercised for real.
+_REAL_LIFECYCLE_FACTORY = fml.futures_measurement_lifecycle
+
 REPO = Path(__file__).resolve().parents[1]
 DECLARATION = (
     REPO
@@ -160,6 +164,57 @@ class _PositionReader:
 
 class _UnreadablePosition:
     def fetch_position(self, symbol: str, position_side: str) -> dict:
+        raise TimeoutError("venue timeout")
+
+
+class _AccountProbe:
+    """Scripted read-only account observation (the real seam needs no network here)."""
+
+    _credentials = None
+
+    def __init__(
+        self, *, leverage: int = 20, margin_type: str = "cross", hedge: bool = True
+    ) -> None:
+        self.leverage = leverage
+        self.margin_type = margin_type
+        self.hedge = hedge
+
+    def fetch_account(self) -> dict:
+        return {
+            "canTrade": True,
+            "assets": [
+                {"asset": "USDT", "walletBalance": "100", "availableMargin": "100"}
+            ],
+        }
+
+    def fetch_position_mode(self) -> bool:
+        return self.hedge
+
+    def fetch_position_risk(self) -> list[dict]:
+        return [
+            {
+                "symbol": "SOLUSDT",
+                "positionSide": side,
+                "positionAmt": "0",
+                "leverage": self.leverage,
+                "marginType": self.margin_type,
+            }
+            for side in ("LONG", "SHORT")
+        ]
+
+
+class _UnobservableAccountProbe:
+    """Every read-only account query fails: nothing may be defaulted."""
+
+    _credentials = None
+
+    def fetch_account(self) -> dict:
+        raise TimeoutError("venue timeout")
+
+    def fetch_position_mode(self) -> bool:
+        raise TimeoutError("venue timeout")
+
+    def fetch_position_risk(self) -> list[dict]:
         raise TimeoutError("venue timeout")
 
 
@@ -347,6 +402,7 @@ def _run(scope, client=None, *, direction_ok=True, **overrides):
         "capture_seconds": 1.0,
         "bbo_store": object(),
         "position_reader": _PositionReader(),
+        "account_client": _AccountProbe(),
         "funding_adapter": object(),
         "now_fn": lambda: "2026-09-25T15:30:00Z",
         "poll_deadline_s": 0.2,
@@ -969,3 +1025,81 @@ def test_declaration_without_dataset_binding_still_fails_closed(tmp_path):
                 funding_adapter=object(),
             )
         )
+
+
+# ------------------------------------------------- protocol metadata wiring (B1)
+
+
+def test_runner_observes_protocol_metadata_and_hands_it_to_the_lifecycle(monkeypatch):
+    """HG-1 Attempt #4 died with PROTOCOL_METADATA_UNOBSERVED because facts were None.
+
+    The runner must observe the canonical protocol metadata through the existing read-only
+    preflight and pass the OBSERVED facts into the lifecycle - never facts=None.
+    """
+    seen: list[dict] = []
+
+    def _recording_lifecycle(**kwargs):
+        seen.append(kwargs)
+        return _FakeLifecycle()
+
+    monkeypatch.setattr(fml, "futures_measurement_lifecycle", _recording_lifecycle)
+    _run(_scope(), _Client())
+
+    assert len(seen) == 1
+    facts = seen[0]["facts"]
+    assert facts is not None, "facts=None is exactly the r6 defect"
+    assert facts["leverage"] == 20
+    assert facts["margin_mode"] == "CROSS"
+    assert facts["position_mode"] == "HEDGE"
+
+
+def test_observed_protocol_metadata_satisfies_the_real_lifecycle_rule():
+    """Case A: real observation -> the protocol rule produces no UNOBSERVED reason."""
+    from sigforge.application.futures_preflight import collect_account_facts
+
+    facts, rows = collect_account_facts(_AccountProbe())
+    assert all(
+        row["status"] == "OBSERVED"
+        for row in rows
+        if row["requirement"] in ("position_mode", "margin_mode", "leverage")
+    )
+    lifecycle = _REAL_LIFECYCLE_FACTORY(runtime=object(), facts=facts)
+    assert lifecycle._protocol_reasons() == ()
+
+
+def test_unobservable_protocol_metadata_still_fails_closed():
+    """Case B: no observed value may ever be defaulted into a declared one."""
+    from sigforge.application.futures_preflight import collect_account_facts
+
+    facts, rows = collect_account_facts(_UnobservableAccountProbe())
+    assert facts["leverage"] is None
+    assert facts["margin_mode"] is None
+    assert facts["position_mode"] is None
+    assert all(
+        row["status"] == "UNKNOWN"
+        for row in rows
+        if row["requirement"] in ("position_mode", "margin_mode", "leverage")
+    )
+
+    observed = _REAL_LIFECYCLE_FACTORY(runtime=object(), facts=facts)
+    reasons = observed._protocol_reasons()
+    assert "PROTOCOL_METADATA_UNOBSERVED:leverage" in reasons
+    assert "PROTOCOL_METADATA_UNOBSERVED:margin_mode" in reasons
+    assert "PROTOCOL_METADATA_UNOBSERVED:position_mode" in reasons
+
+    # an entirely absent observation is the same contract: UNOBSERVED, never assumed
+    missing = _REAL_LIFECYCLE_FACTORY(runtime=object())._protocol_reasons()
+    assert missing == reasons
+
+
+def test_observed_but_mismatched_protocol_metadata_is_not_rewritten():
+    """A real observation that disagrees with the declaration stays a MISMATCH."""
+    from sigforge.application.futures_preflight import collect_account_facts
+
+    facts, _rows = collect_account_facts(_AccountProbe(leverage=5, margin_type="isolated"))
+    lifecycle = _REAL_LIFECYCLE_FACTORY(runtime=object(), facts=facts)
+    reasons = lifecycle._protocol_reasons()
+    assert any(reason.startswith("PROTOCOL_METADATA_MISMATCH:leverage") for reason in reasons)
+    assert any(
+        reason.startswith("PROTOCOL_METADATA_MISMATCH:margin_mode") for reason in reasons
+    )

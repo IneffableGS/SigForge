@@ -383,6 +383,7 @@ async def run_measurement(
     capture_runner: Any | None = None,
     bbo_store: Any | None = None,
     position_reader: Any | None = None,
+    account_client: Any | None = None,
     funding_adapter: Any | None = None,
     evidence_recorder: Callable[[Mapping[str, Any]], Any] | None = None,
     attempt_store: Any | None = None,
@@ -437,6 +438,10 @@ async def run_measurement(
     from sigforge.application.futures_measurement_runtime import (
         FuturesMeasurementRuntime,
         hedge_close_side,
+    )
+    from sigforge.application.futures_preflight import (
+        FuturesReadOnlyAccountClient,
+        collect_account_facts,
     )
     from sigforge.application.futures_provenance import (
         bind_trade_fill_arrival,
@@ -506,6 +511,15 @@ async def run_measurement(
         await asyncio.sleep(min(6.0, capture_seconds / 4))
 
         venue_filter = client.fetch_venue_filter(scope.symbol)
+        # HG-1 Attempt #4 failed with PROTOCOL_METADATA_UNOBSERVED because the lifecycle was
+        # built without observed facts.  Observe the canonical protocol metadata ONCE, through
+        # the existing read-only preflight, and carry those facts into the lifecycle; the
+        # declared/observed comparison itself stays owned by FuturesMeasurementLifecycle.
+        account_facts, _account_fact_rows = collect_account_facts(
+            account_client
+            if account_client is not None
+            else FuturesReadOnlyAccountClient(credentials=credentials)
+        )
         client_order_id = f"HG1-E-{int(_time.time() * 1000)}"
         plan = entry_plan(scope, market=client, client_order_id=client_order_id)
         runtime = FuturesMeasurementRuntime(
@@ -945,6 +959,7 @@ async def run_measurement(
                 authorization_record
             ),
             identity=identity,
+            facts=account_facts,
             canonical_scope=None,
         )
         outcome = lifecycle.evaluate(
