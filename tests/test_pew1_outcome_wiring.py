@@ -150,6 +150,64 @@ async def test_confirm_success_produces_outcome_when_pew_on(tmp_path):
 
 
 @pytest.mark.asyncio
+async def test_confirm_records_post_trade_closure_exactly_once(tmp_path):
+    """The canonical confirm entry closes the round trip; a repeat cannot double-write."""
+    from sigforge.application.confirm_outcome import confirm_and_ensure_outcome
+    from sigforge.application.post_trade_closure import record_post_trade_closure
+    from sigforge.layer7_evolution.ledger import EvaluationLedger
+
+    store = SQLiteEventStore(tmp_path / "events.db")
+    bus = InProcessEventBus(store=store)
+    ledger = make_ledger(tmp_path)
+    evaluation = EvaluationLedger(tmp_path / "sigforge_evaluation.db")
+
+    corr = "pew1-closure"
+    intent = make_intent(correlation_id=corr)
+    pipe, _ex, _repo = make_pipeline(
+        tmp_path,
+        profile=PAPER_SPINE_ON,
+        ledger=ledger,
+        with_ledger_projector=True,
+    )
+    app = SimpleNamespace(
+        bus=bus,
+        pipeline=pipe,
+        settings=PAPER_SPINE_ON.to_settings(),
+        decision_ledger=ledger,
+        evaluation_ledger=evaluation,
+        data_dir=tmp_path,
+    )
+
+    proposal = pipe.propose(intent, trace_id=corr)
+    assert proposal.approval is not None
+    order = await confirm_and_ensure_outcome(
+        app, proposal.approval.approval_id, trace_id=corr
+    )
+    assert order.success is True
+
+    reconciliation = [
+        row for row in ledger.get_chain(corr) if row["stage"] == "RECONCILIATION"
+    ]
+    assert len(reconciliation) == 1
+    assert reconciliation[0]["payload"]["order_id"] == order.order_id
+
+    evaluations = [
+        row for row in evaluation.by_kind("strategy_outcome") if row["trace_id"] == corr
+    ]
+    assert len(evaluations) == 1
+
+    repeat = record_post_trade_closure(
+        app,
+        correlation_id=corr,
+        intent=intent,
+        order=order,
+        evaluation_ledger=evaluation,
+    )
+    assert repeat["status"] == "ALREADY_RECORDED"
+    assert len(evaluation.by_kind("strategy_outcome")) == 1
+
+
+@pytest.mark.asyncio
 async def test_reject_does_not_produce_outcome(tmp_path):
     from sigforge.application.confirm_outcome import confirm_and_ensure_outcome
 

@@ -8,6 +8,7 @@ from __future__ import annotations
 from typing import Any
 
 from sigforge.application.outcome import ensure_outcome_published
+from sigforge.application.post_trade_closure import record_post_trade_closure
 from sigforge.contracts.execution import OrderResult
 from sigforge.contracts.intent import TradeIntent
 from sigforge.contracts.intent_source import IntentSource
@@ -68,13 +69,28 @@ async def confirm_and_ensure_outcome(
         approval_id, trace_id=trace_id
     )
 
-    if not _pew_v1_on(getattr(app, "settings", None)):
-        return order
-
     if not order.success or intent is None:
         return order
 
     corr = trace_id or getattr(intent, "correlation_id", None) or approval_id
+    # Post-trade closure (RECONCILIATION + strategy_outcome) is recorded for
+    # every successful confirmed fill, independent of the PEW flag: the
+    # evaluation ledger is the canonical EvidencePackage/Certification input.
+    # No evaluation destination at all => nothing to close (avoids inventing a
+    # relative data/ directory for callers that own neither handle).
+    evaluation_ledger = getattr(app, "evaluation_ledger", None)
+    if evaluation_ledger is not None or getattr(app, "data_dir", None) is not None:
+        record_post_trade_closure(
+            app,
+            correlation_id=corr,
+            intent=intent,
+            order=order,
+            evaluation_ledger=evaluation_ledger,
+        )
+
+    if not _pew_v1_on(getattr(app, "settings", None)):
+        return order
+
     settings = app.settings
     lifecycle_on = bool(
         settings
