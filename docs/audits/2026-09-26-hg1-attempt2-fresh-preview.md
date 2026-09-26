@@ -155,3 +155,63 @@ FULL SUITE = INCONCLUSIVE (full pytest not run)
 3. Only then: HUMAN GATE — APPROVE / REJECT REAL MEASUREMENT EXECUTION (r4, authorization HG-1-SOLUSDT-2,
    window 2026-09-26T02:00:00Z -> 2026-09-27T02:00:00Z, attempt 1/1)
 ```
+
+## 8. Re-run (2026-09-26T02:30Z) — 401 CLEARED, new blocker: SOLUSDT leverage mismatch
+
+Same r4, same read-only commands, no code change, no r4 recreation, no order.
+
+```text
+FACT r4 unchanged: sha256 c06ff5250dd3e85d05df3dd8bbe9f5f11beab5d8af2de3c0355b02f9d4b5fddd ·
+     t4_fingerprint 2b5f1170…ba26 · load_and_validate_declaration PASS at 02:30:51Z (window OPEN, ends
+     2026-09-27T02:00:00Z)
+FACT attempt ledger unchanged: 1 row (ABORTED, reconstructed) · consumed_count(r4 key) = 0 (still available)
+     · consumed_count(r3 key) = 1 (replay still DENIED) · nothing was consumed by this re-run
+
+PREVIOUSLY BLOCKED SIGNED CHECKS — NOW AVAILABLE (§3.2 CLEARED)
+FACT credentials resolve (fingerprint feb7613d) and every signed call succeeds:
+     · GET /fapi/v2/account        -> canTrade True · futures_permission True ·
+                                      wallet 120.04048942 USDT · available margin 120.04048942 USDT
+     · GET /fapi/v1/positionSide/dual -> HEDGE
+     · GET /fapi/v2/positionRisk   -> 1814 rows read successfully
+     · GET /fapi/v1/income         -> read-only page OK, coverage 2026-09-24T02:30:18Z ->
+                                      2026-09-26T02:30:18Z, records 0, has_more False, error None
+FACT account scope: binding FUT-ACCT-SCOPE-1 · CANONICAL_ACCOUNT_SCOPE_APPROVED True · key fingerprint
+     matches the approved binding
+FACT capital check: wallet 120.04048942 USDT vs required ~2.50 USDT margin (49.83/20) + fees -> sufficient
+FACT funding adapter: available True · is_account_statement_adapter True (REAL_VENUE_ACCOUNT_STATEMENT)
+     · the income endpoint is readable over a declared window; realized attribution for a ~30 s round-trip
+       remains to be observed at execution (0 income rows in the last 48 h -> NONE_OBSERVED is the expected
+       outcome, still an INFERENCE, never assumed as evidence)
+FACT positions: SOLUSDT LONG positionAmt 0.00 · SHORT positionAmt 0.00 -> futures_hedge_flat_verification
+     = FLAT (flat True, no reasons)
+FACT canonical preview re-run: MAINNET · SOLUSDT TRADING · direction LONG · estimated notional 49.8314 USDT
+     <= cap 50 · window/attempt 1/1 · ended "STATE B — REAL ORDER HUMAN CONFIRMATION REQUIRED ·
+     NO ORDER SUBMITTED / NO ORDER ENDPOINT CALLED"
+
+NEW BLOCKER — PROTOCOL METADATA DECLARED/OBSERVED MISMATCH (SOLUSDT)
+FACT per-symbol venue leverage (GET /fapi/v2/positionRisk):
+     BTCUSDT 20x · ETHUSDT 20x · SOLUSDT 37x   (all marginType cross, isolated False)
+FACT the Gate-1 declared protocol metadata is leverage 20x / CROSS / HEDGE, and the Gate-1 decision
+     package requires declared/observed agreement with mismatch FAIL-CLOSED
+     (docs/governance/2026-09-23-futures-measurement-gate1-decision-package.md §2 A4 / §6)
+FACT the measured symbol (SOLUSDT) is therefore at 37x while the declaration says 20x; margin mode and
+     position mode DO match (CROSS / HEDGE)
+FACT the aggregated account-facts leverage now reports UNKNOWN (None) precisely because the governed
+     symbols disagree ({20, 37}); before capability A the aggregation looked only at BTC/ETH, so this
+     mismatch was invisible to the preflight even though SOLUSDT was already the measured symbol
+INFERENCE Attempt #1's preflight "leverage = 20 ✔" recorded the BTC/ETH-derived aggregate, not SOLUSDT's
+     own per-symbol leverage
+GAP (recorded, not fixed): run_measurement itself does not enforce the declared protocol metadata - only
+     the preflight report does - so this mismatch would NOT stop a live run mechanically
+
+REQUIRED CORRECTION (human decision, no code change by this stage)
+  option (a) set SOLUSDT leverage to 20x on the venue so observed == declared (a venue account setting,
+             not an order; it is an account-state change and is NOT covered by the current authorization)
+  option (b) approve a declared-protocol-metadata change (per-symbol leverage declaration) - this is a
+             governance change to DECLARED_PROTOCOL_METADATA and needs its own Human Gate + Change Ledger row
+  recommendation record whichever is chosen, then re-run this same preview; do not proceed to the
+             execution gate while the measured symbol's leverage disagrees with the declaration
+
+STATE after the re-run = STATE C — BLOCKED BEFORE EXECUTION (blocker moved from venue API authorization
+to the SOLUSDT leverage mismatch)
+```
