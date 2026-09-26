@@ -76,11 +76,33 @@ def funding_window(entry_fill: Any, exit_fill: Any) -> tuple[str, str]:
     :data:`FUNDING_WINDOW_MIN_MS` so the window is always strictly increasing and therefore
     decodable by the venue income adapter's cursor contract.  The window always covers the
     real round-trip.
+
+    The window is finally expressed on the venue income endpoint's own 1 ms grid, in the
+    OUTWARD direction (floor the start, ceil the end).  The endpoint cannot be asked for a
+    sub-millisecond instant: it answers with the requested window truncated to milliseconds,
+    the attribution layer derives its proven coverage from those bounds, and coverage must
+    contain the declared window.  A truncated end therefore asks the venue to cover strictly
+    *less* than the declared window, so the coverage proof reports
+    ``FUNDING_COVERAGE_INCOMPLETE`` for every round trip whose bounds are not already
+    millisecond-aligned (HG-1 Attempt #4 proved this against the real venue).  Outward
+    quantization keeps the coverage proof satisfiable and changes no coverage, attribution or
+    completeness semantics: which events count is still decided by the declared half-open
+    ``[entry, exit)`` policy in ``funding_truth``.
     """
 
-    def _ms(value: str) -> int:
+    def _ms_bounds(value: str) -> tuple[int, int]:
+        """Exact ``(millisecond, sub-millisecond remainder)`` of one canonical timestamp."""
         text = canonical_timestamp(value).replace("Z", "+00:00")
-        return int(datetime.fromisoformat(text).timestamp() * 1000)
+        parsed = datetime.fromisoformat(text)
+        milliseconds = int(parsed.timestamp()) * 1000 + parsed.microsecond // 1000
+        return milliseconds, parsed.microsecond % 1000
+
+    def _ms(value: str) -> int:
+        return _ms_bounds(value)[0]
+
+    def _ms_ceil(value: str) -> int:
+        milliseconds, remainder = _ms_bounds(value)
+        return milliseconds + (1 if remainder else 0)
 
     def _iso(ms: int) -> str:
         return canonical_timestamp(
@@ -92,6 +114,8 @@ def funding_window(entry_fill: Any, exit_fill: Any) -> tuple[str, str]:
     if _ms(end) <= _ms(start):
         start = min(start, canonical_timestamp(str(entry_fill.venue_timestamp)))
         end = max(end, canonical_timestamp(str(exit_fill.venue_timestamp)))
+    start = _iso(_ms(start))
+    end = _iso(_ms_ceil(end))
     if _ms(end) <= _ms(start):
         end = _iso(_ms(start) + FUNDING_WINDOW_MIN_MS)
     return start, end
