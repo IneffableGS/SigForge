@@ -411,6 +411,8 @@ def build_dry_run_app(
             production_event_wiring_v1=settings.event.production_event_wiring_v1,
             decision_ledger=decision_ledger,
             event_store=event_store,
+            evaluation_ledger=evaluation_ledger,
+            data_dir=data_dir,
         )
         intent_handler.register(bus)
     _apply_forecast_weights(
@@ -596,6 +598,8 @@ def build_testnet_app(
             decision_ledger=decision_ledger,
             event_store=event_store,
             production_canonical_gate=production_canonical_gate,
+            evaluation_ledger=evaluation_ledger,
+            data_dir=data_dir,
         )
         intent_handler.register(bus)
     _apply_forecast_weights(
@@ -772,6 +776,8 @@ def build_live_app(
             decision_ledger=decision_ledger,
             event_store=event_store,
             production_canonical_gate=production_canonical_gate,
+            evaluation_ledger=evaluation_ledger,
+            data_dir=data_dir,
         )
         intent_handler.register(bus)
     _apply_forecast_weights(
@@ -930,6 +936,8 @@ def build_paper_app(
             production_event_wiring_v1=settings.event.production_event_wiring_v1,
             decision_ledger=decision_ledger,
             event_store=event_store,
+            evaluation_ledger=evaluation_ledger,
+            data_dir=data_dir,
         )
         intent_handler.register(bus)
 

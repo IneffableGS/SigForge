@@ -30,9 +30,15 @@ def record_post_trade_closure(
     order: OrderResult,
     reconciliation_status: str = "PASS",
     evaluation_kind: str = "strategy_outcome",
+    evaluation_ledger: Any | None = None,
 ) -> dict:
     """Append RECONCILIATION (DecisionLedger) and strategy_outcome
-    (EvaluationLedger) after a successful fill."""
+    (EvaluationLedger) after a successful fill.
+
+    ``evaluation_ledger`` lets a caller that already owns the wired
+    ``EvaluationLedger`` reuse it instead of re-deriving the path from
+    ``app.data_dir``; the derivation stays the default for existing callers.
+    """
     if order is None or not order.success:
         return {"status": "SKIPPED", "reason": "order not successful"}
     if intent is None:
@@ -70,9 +76,11 @@ def record_post_trade_closure(
 
     evaluation_recorded = False
     try:
-        evaluation = EvaluationLedger(
-            Path(getattr(app, "data_dir", "data")) / "sigforge_evaluation.db"
-        )
+        evaluation = evaluation_ledger
+        if evaluation is None:
+            evaluation = EvaluationLedger(
+                Path(getattr(app, "data_dir", "data")) / "sigforge_evaluation.db"
+            )
         evaluation.append(
             trace_id=correlation_id,
             symbol=intent.symbol,

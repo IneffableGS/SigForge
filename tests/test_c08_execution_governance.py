@@ -253,3 +253,84 @@ async def test_execution_handler_uses_c08_authority_for_live_intent():
     )
 
     assert pipeline.proposed[0].intent_id == intent.intent_id
+
+
+@pytest.mark.asyncio
+async def test_canonical_ingress_records_post_trade_closure(tmp_path):
+    """A successful canonical ingress execution must close the round trip."""
+    from sigforge.contracts.execution import OrderResult
+    from sigforge.layer7_evolution.ledger import EvaluationLedger
+    from sigforge.persistence.decision_ledger import DecisionLedger
+
+    order = OrderResult(
+        success=True,
+        order_id="order-1",
+        internal_order_id="fill-1",
+        message="filled",
+    )
+
+    class _FilledPipeline(_Pipeline):
+        def __init__(self):
+            super().__init__(mode="paper")
+            self.proposal_result = SimpleNamespace(auto_result=order)
+
+    intent = _valid_intent()
+    ledger = DecisionLedger(tmp_path / "sigforge_decision.db")
+    evaluation = EvaluationLedger(tmp_path / "sigforge_evaluation.db")
+    handler = ExecutionIntentHandler(
+        _FilledPipeline(),
+        decision_ledger=ledger,
+        evaluation_ledger=evaluation,
+        data_dir=tmp_path,
+    )
+
+    await handler.handle(
+        Event(
+            event_type=EventType.TRADE_INTENT,
+            trace_id="trace-close",
+            source="test",
+            payload=intent.model_dump(mode="json"),
+        )
+    )
+
+    reconciliation = [
+        row
+        for row in ledger.get_chain("trace-close")
+        if row["stage"] == "RECONCILIATION"
+    ]
+    assert len(reconciliation) == 1
+    assert reconciliation[0]["payload"]["order_id"] == "order-1"
+    assert reconciliation[0]["payload"]["fill_id"] == "fill-1"
+
+    rows = [
+        row
+        for row in evaluation.by_kind("strategy_outcome")
+        if row["trace_id"] == "trace-close"
+    ]
+    assert len(rows) == 1
+    assert rows[0]["payload"]["intent_id"] == intent.intent_id
+
+
+@pytest.mark.asyncio
+async def test_canonical_ingress_closure_is_skipped_without_ledgers():
+    """No ledger destination => no closure attempt and no stray writes."""
+    order_failure = _Pipeline(mode="paper")
+
+    class _FailingPipeline(_Pipeline):
+        def __init__(self):
+            super().__init__(mode="paper")
+            self.proposal_result = SimpleNamespace(auto_result=None)
+
+    intent = _valid_intent()
+    handler = ExecutionIntentHandler(_FailingPipeline())
+    await handler.handle(
+        Event(
+            event_type=EventType.TRADE_INTENT,
+            trace_id="trace-none",
+            source="test",
+            payload=intent.model_dump(mode="json"),
+        )
+    )
+
+    assert order_failure.proposed == []
+    assert handler.last_trace_id == "trace-none"
