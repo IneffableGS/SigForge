@@ -94,6 +94,9 @@ def build_day_state_record(
         reasons.append(REASON_UNSEALED_NO_MANIFEST)
     if gapped:
         reasons.append(REASON_GAP_ABOVE_REQUIREMENT)
+    # The audit's own problem strings are carried verbatim so a requirement can
+    # decide about ordering / duplicates without re-running the audit.
+    reasons.extend(problems)
 
     if byte_verification is False:
         integrity = IntegrityStatus.INVALID
