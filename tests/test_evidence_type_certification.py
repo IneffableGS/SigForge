@@ -8,6 +8,9 @@ Scope of this test module (Commit 2):
   with a verified type, the same boundary cases still decide the same way.
 * ``evaluate_evidence_package`` resolves the type from the BOUND ledger
   evidence only. It accepts no caller-supplied type string.
+* P0-6 Commit 1: the same entry first enforces the canonical economic binding
+  as a PRECONDITION, so deficient ledger provenance now blocks the decision as
+  INVALID before any criterion is evaluated.
 
 H-3 boundary: no DIRECTIONAL_TRADE_EDGE producer is created here or anywhere.
 The type is always a declared input supplied by a fixture.
@@ -23,15 +26,16 @@ from sigforge.application.research_certification import (
     evaluate_certification,
     evaluate_evidence_package,
 )
-from sigforge.contracts.evidence_package import EvidencePackage
 from sigforge.layer7_evolution.alpha.production_contract import (
     DIRECTIONAL_TRADE_EDGE,
 )
-from sigforge.layer7_evolution.ledger import EvaluationLedger
+from tests.certauth_helpers import canonical_substrate
 
 HYP = "H-TEST"
 TRACE = "trace-hg04-1"
-HEX64 = "a" * 64
+NO_TYPE_LEDGER = "no-type.db"
+UNBOUND_LEDGER = "unbound.db"
+CROSS_SECTIONAL_LEDGER = "cross-sectional.db"
 
 
 def _package(**overrides) -> dict:
@@ -68,21 +72,13 @@ def _package(**overrides) -> dict:
     return pkg
 
 
-def _sealed_package(*, trace_ids=(TRACE,)) -> EvidencePackage:
-    return EvidencePackage(
-        research_run_id="run-1",
-        hypothesis_id=HYP,
-        candidate_id="cand-1",
-        measurement_source="measured",
-        window_returns_source="test_fixture_v1",
-        alpha_validation_trace_ids=tuple(trace_ids),
-        dataset_fingerprint=HEX64,
-        evidence_gate_passed=True,
+def _substrate(root):
+    """The canonical HG-13 substrate the certification entry now requires."""
+    return canonical_substrate(
+        root,
+        production_hypothesis_id=HYP,
         sample_count=100,
-        net_edge_bps=40.0,
-        net_ci_low_bps=25.0,
-        horizon=6,
-        producer_identity="hg04-test",
+        trace_id=TRACE,
     )
 
 
@@ -163,18 +159,11 @@ def test_economic_threshold_semantics_unchanged(
 # ---------------------------------------------------------------------------
 
 
-def _ledger(tmp_path, *rows) -> EvaluationLedger:
-    ledger = EvaluationLedger(tmp_path / "sigforge_evaluation.db")
-    for trace_id, payload in rows:
-        ledger.append(
-            trace_id=trace_id, symbol="", kind="alpha_validation", payload=payload
-        )
-    return ledger
-
-
 def test_authority_resolves_type_from_bound_ledger(tmp_path) -> None:
-    ledger = _ledger(tmp_path, (TRACE, {"evidence_type": DIRECTIONAL_TRADE_EDGE}))
-    decision = evaluate_evidence_package(_sealed_package(), evidence_ledger=ledger)
+    substrate = _substrate(tmp_path)
+    decision = evaluate_evidence_package(
+        substrate.package(), **substrate.canonical_inputs()
+    )
     assert decision.criteria_results["evidence_type_directional"] == "PASS"
     # No qualification_result_ref on this fixture: the qualification-backed
     # criteria are NOT_RUN, so the overall decision stays NOT_CERTIFIED for a
@@ -183,23 +172,42 @@ def test_authority_resolves_type_from_bound_ledger(tmp_path) -> None:
 
 
 def test_authority_rejects_ledger_row_without_type(tmp_path) -> None:
-    ledger = _ledger(tmp_path, (TRACE, {}))
-    decision = evaluate_evidence_package(_sealed_package(), evidence_ledger=ledger)
-    assert decision.decision == "NOT_CERTIFIED"
-    assert decision.criteria_results["evidence_type_directional"] == "FAIL"
+    """P0-6: a bound row without a declared type cannot back the binding."""
+    substrate = _substrate(tmp_path)
+    ledger = substrate.ledger_with(
+        substrate.row(evidence_type=None), name=NO_TYPE_LEDGER
+    )
+    decision = evaluate_evidence_package(
+        substrate.package(), **substrate.canonical_inputs(evidence_ledger=ledger)
+    )
+    assert decision.decision == "INVALID"
+    assert decision.criteria_results == {}
+    assert "BINDING_VERIFICATION_FAILED" in decision.decision_reason
+    assert "TRACE_EVIDENCE_TYPE_MISSING" in decision.decision_reason
 
 
 def test_authority_rejects_unbound_trace_id(tmp_path) -> None:
-    ledger = _ledger(tmp_path, ("other-trace", {"evidence_type": DIRECTIONAL_TRADE_EDGE}))
-    decision = evaluate_evidence_package(_sealed_package(), evidence_ledger=ledger)
-    assert decision.criteria_results["evidence_type_directional"] == "FAIL"
+    """P0-6: a trace id the ledger does not hold cannot back the binding."""
+    substrate = _substrate(tmp_path)
+    ledger = substrate.ledger_with(
+        substrate.row(trace_id="other-trace"), name=UNBOUND_LEDGER
+    )
+    decision = evaluate_evidence_package(
+        substrate.package(), **substrate.canonical_inputs(evidence_ledger=ledger)
+    )
+    assert decision.decision == "INVALID"
+    assert "VALIDATION_TRACE_UNRESOLVED" in decision.decision_reason
 
 
 def test_authority_rejects_non_directional_ledger_type(tmp_path) -> None:
-    ledger = _ledger(
-        tmp_path, (TRACE, {"evidence_type": "CROSS_SECTIONAL_PORTFOLIO_EDGE"})
+    substrate = _substrate(tmp_path)
+    ledger = substrate.ledger_with(
+        substrate.row(evidence_type="CROSS_SECTIONAL_PORTFOLIO_EDGE"),
+        name=CROSS_SECTIONAL_LEDGER,
     )
-    decision = evaluate_evidence_package(_sealed_package(), evidence_ledger=ledger)
+    decision = evaluate_evidence_package(
+        substrate.package(), **substrate.canonical_inputs(evidence_ledger=ledger)
+    )
     assert decision.criteria_results["evidence_type_directional"] == "FAIL"
 
 
@@ -210,13 +218,17 @@ def test_authority_does_not_accept_a_caller_supplied_type() -> None:
     assert "evidence_type" not in params
     with pytest.raises(TypeError):
         evaluate_evidence_package(  # type: ignore[call-arg]
-            _sealed_package(), evidence_type_verified=DIRECTIONAL_TRADE_EDGE
+            object(), evidence_type_verified=DIRECTIONAL_TRADE_EDGE
         )
 
 
 def test_authority_does_not_create_a_missing_default_ledger(tmp_path, monkeypatch) -> None:
     """A missing ledger is unresolvable, never created as a side effect."""
+    substrate = _substrate(tmp_path / "substrate")
     monkeypatch.chdir(tmp_path)
-    decision = evaluate_evidence_package(_sealed_package())
-    assert decision.criteria_results["evidence_type_directional"] == "FAIL"
+    decision = evaluate_evidence_package(
+        substrate.package(), **substrate.canonical_inputs(evidence_ledger=None)
+    )
+    assert decision.decision == "INVALID"
+    assert "EVIDENCE_LEDGER_MISSING" in decision.decision_reason
     assert not (tmp_path / "data" / "sigforge_evaluation.db").exists()

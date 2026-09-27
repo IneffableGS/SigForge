@@ -51,15 +51,7 @@ from sigforge.application.strategy_engine.strategy_intent_resolver import (
 )
 from sigforge.contracts.intent import IntentType
 from sigforge.layer7_evolution.alpha.claim_verdict import ClaimVerdict
-from sigforge.layer7_evolution.alpha.memory import (
-    ValidationEvidence,
-    record_validation_evidence,
-)
-from sigforge.layer7_evolution.alpha.production_contract import (
-    DIRECTIONAL_TRADE_EDGE,
-)
-from sigforge.layer7_evolution.ledger import EvaluationLedger
-from sigforge.layer7_evolution.research.governance import dataset_fingerprint
+from tests.certauth_helpers import canonical_substrate
 
 HYPOTHESIS_ID = "H-QR-RUNTIME"
 SYMBOL = "SOL/USDT"
@@ -67,23 +59,21 @@ UNIT = "unit-qr-runtime"
 CONTRACT = "contract-qr-runtime"
 
 
-def _seed_runtime_evidence(tmp_path) -> None:
-    ledger = EvaluationLedger(tmp_path / "sigforge_evaluation.db")
-    evidence = ValidationEvidence(
-        hypothesis_id=HYPOTHESIS_ID,
-        ic_mean=0.08,
-        ic_ir=0.4,
-        sample_n=60,
-        verdict_status="passed",
-        judgment="gate passed (synthetic numbers)",
-        measurement_source="measured",
-        window_returns_source="research:qr-runtime",
+def _seed_runtime_evidence(tmp_path):
+    """One canonical measured substrate: run + sequence + ledger + mapping.
+
+    P0-6 Commit 1: the certification entry enforces the canonical economic
+    binding, so the measured alpha_validation row must carry the full HG-13
+    identity. A bare runtime validation row cannot back a binding.
+    """
+    return canonical_substrate(
+        tmp_path,
+        production_hypothesis_id=HYPOTHESIS_ID,
+        sample_count=60,
+        horizon=6,
+        trace_id="trace-qr-runtime",
         window_returns=[0.005] * 60,
-        horizon="6",
-        evidence_type=DIRECTIONAL_TRADE_EDGE,
-        timestamp=datetime.now(timezone.utc).isoformat(),
     )
-    record_validation_evidence(ledger, evidence)
 
 
 def _seed_claim_verdict(*, status: str = "CLAIMED") -> ClaimVerdict:
@@ -148,13 +138,15 @@ def _alpha_evidence(tmp_path):
     return provider(SYMBOL)
 
 
-def _package(alpha_evidence, *, ref: str = "", research_unit_id: str = UNIT):
+def _package(substrate, alpha_evidence, *, ref: str = "", research_unit_id: str = UNIT):
     return build_evidence_package_from_alpha_evidence(
         evidence=alpha_evidence,
-        research_run_id="run-qr",
+        research_run_id=substrate.run.research_run_id,
         candidate_id="cand-qr",
         hypothesis_id=HYPOTHESIS_ID,
-        dataset_fingerprint=dataset_fingerprint({"unit": UNIT, "rows": 60}),
+        dataset_fingerprint=(
+            substrate.run.dataset_identity.dataset_identity_fingerprint
+        ),
         horizon=6,
         window_returns_source="research:qr-runtime",
         research_unit_id=research_unit_id,
@@ -194,19 +186,19 @@ def _evidence_meta(decision):
 
 
 def test_full_qualified_chain_reaches_trade_intent(tmp_path) -> None:
-    _seed_runtime_evidence(tmp_path)
+    substrate = _seed_runtime_evidence(tmp_path)
     result, qr_store = _seed_qualification_result(tmp_path)
     assert result.qualification_status == "QUALIFIED"
 
     alpha_evidence = _alpha_evidence(tmp_path)
     assert alpha_evidence is not None
-    package = _package(alpha_evidence, ref=result.result_id)
+    package = _package(substrate, alpha_evidence, ref=result.result_id)
     assert package is not None
 
     decision = evaluate_evidence_package(
         package,
         qualification_store=qr_store,
-        evidence_ledger=EvaluationLedger(tmp_path / "sigforge_evaluation.db"),
+        **substrate.canonical_inputs(),
     )
     assert decision.decision == "CERTIFIED", decision.decision_reason
 
@@ -252,10 +244,14 @@ def test_full_qualified_chain_reaches_trade_intent(tmp_path) -> None:
 
 def test_scenario_a_missing_qualification_fail_closed(tmp_path) -> None:
     """Scenario A: no QualificationResult -> NOT_RUN -> NOT_CERTIFIED -> no intent."""
-    _seed_runtime_evidence(tmp_path)
+    substrate = _seed_runtime_evidence(tmp_path)
     alpha_evidence = _alpha_evidence(tmp_path)
-    package = _package(alpha_evidence, ref="")
-    decision = evaluate_evidence_package(package, qualification_store=QualificationResultStore([tmp_path]))
+    package = _package(substrate, alpha_evidence, ref="")
+    decision = evaluate_evidence_package(
+        package,
+        qualification_store=QualificationResultStore([tmp_path]),
+        **substrate.canonical_inputs(),
+    )
     assert decision.decision == "NOT_CERTIFIED"
     for name in ("oos", "robustness", "replication", "multiplicity"):
         assert decision.criteria_results[name] == "NOT_RUN"
@@ -287,47 +283,57 @@ def test_scenario_a_missing_qualification_fail_closed(tmp_path) -> None:
 
 
 def test_scenario_b_tampered_qualification_fail_closed(tmp_path) -> None:
-    _seed_runtime_evidence(tmp_path)
+    substrate = _seed_runtime_evidence(tmp_path)
     result, qr_store = _seed_qualification_result(tmp_path)
     alpha_evidence = _alpha_evidence(tmp_path)
-    package = _package(alpha_evidence, ref=result.result_id)
+    package = _package(substrate, alpha_evidence, ref=result.result_id)
     # tamper the persisted artifact AFTER binding
     artifact_path = Path(result.criterion_artifacts["oos"].ref)
     artifact_path.write_text("tampered", encoding="utf-8")
-    decision = evaluate_evidence_package(package, qualification_store=qr_store)
+    decision = evaluate_evidence_package(
+        package, qualification_store=qr_store, **substrate.canonical_inputs()
+    )
     assert decision.decision == "NOT_CERTIFIED"
     assert decision.criteria_results["oos"] == "NOT_RUN"
 
 
 def test_scenario_c_wrong_research_unit_fail_closed(tmp_path) -> None:
-    _seed_runtime_evidence(tmp_path)
+    substrate = _seed_runtime_evidence(tmp_path)
     result, qr_store = _seed_qualification_result(tmp_path)
     alpha_evidence = _alpha_evidence(tmp_path)
-    package = _package(alpha_evidence, ref=result.result_id, research_unit_id="unit-OTHER")
-    decision = evaluate_evidence_package(package, qualification_store=qr_store)
+    package = _package(
+        substrate, alpha_evidence, ref=result.result_id, research_unit_id="unit-OTHER"
+    )
+    decision = evaluate_evidence_package(
+        package, qualification_store=qr_store, **substrate.canonical_inputs()
+    )
     assert decision.decision == "NOT_CERTIFIED"
 
 
 def test_scenario_d_missing_criterion_artifact_fail_closed(tmp_path) -> None:
-    _seed_runtime_evidence(tmp_path)
+    substrate = _seed_runtime_evidence(tmp_path)
     result, qr_store = _seed_qualification_result(tmp_path, missing=("replication",))
     assert result.qualification_status != "QUALIFIED"
     alpha_evidence = _alpha_evidence(tmp_path)
-    package = _package(alpha_evidence, ref=result.result_id)
-    decision = evaluate_evidence_package(package, qualification_store=qr_store)
+    package = _package(substrate, alpha_evidence, ref=result.result_id)
+    decision = evaluate_evidence_package(
+        package, qualification_store=qr_store, **substrate.canonical_inputs()
+    )
     assert decision.decision == "NOT_CERTIFIED"
 
 
 def test_scenario_e_fingerprint_mismatch_fail_closed(tmp_path) -> None:
     """Result JSON tampered post-persistence -> original ref unresolvable."""
-    _seed_runtime_evidence(tmp_path)
+    substrate = _seed_runtime_evidence(tmp_path)
     result, qr_store = _seed_qualification_result(tmp_path)
     alpha_evidence = _alpha_evidence(tmp_path)
-    package = _package(alpha_evidence, ref=result.result_id)
+    package = _package(substrate, alpha_evidence, ref=result.result_id)
     target = tmp_path / "qualification_result.json"
     doc = json.loads(target.read_text(encoding="utf-8"))
     doc["result"]["hypothesis_ref"] = "H-TAMPERED"
     target.write_text(json.dumps(doc, indent=2), encoding="utf-8")
-    decision = evaluate_evidence_package(package, qualification_store=qr_store)
+    decision = evaluate_evidence_package(
+        package, qualification_store=qr_store, **substrate.canonical_inputs()
+    )
     assert decision.decision == "NOT_CERTIFIED"
     assert decision.criteria_results["oos"] == "NOT_RUN"

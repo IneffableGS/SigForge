@@ -45,43 +45,33 @@ from sigforge.application.strategy_engine.strategy_intent_resolver import (
     StrategyIntentResolver,
 )
 from sigforge.contracts.intent import IntentType
-from sigforge.layer7_evolution.alpha.memory import (
-    ValidationEvidence,
-    record_validation_evidence,
-)
-from sigforge.layer7_evolution.alpha.production_contract import (
-    DIRECTIONAL_TRADE_EDGE,
-)
-from sigforge.layer7_evolution.ledger import EvaluationLedger
-from sigforge.layer7_evolution.research.governance import dataset_fingerprint
+from tests.certauth_helpers import canonical_substrate
 
 HYPOTHESIS_ID = "H-K9-RUNTIME"
 SYMBOL = "SOL/USDT"
 
 
-def _seed_runtime_evidence(tmp_path) -> str:
-    """Write one real measured alpha_validation record (runtime write path)."""
-    ledger = EvaluationLedger(tmp_path / "sigforge_evaluation.db")
-    evidence = ValidationEvidence(
-        hypothesis_id=HYPOTHESIS_ID,
-        ic_mean=0.08,
-        ic_ir=0.4,
-        sample_n=60,
-        verdict_status="passed",
-        judgment="gate passed (synthetic numbers)",
-        measurement_source="measured",
-        window_returns_source="research:k9-runtime",
+def _seed_runtime_evidence(tmp_path):
+    """One canonical measured substrate (run + sequence + ledger + mapping).
+
+    P0-6 Commit 1: the certification entry now enforces the canonical economic
+    binding, so the measured ``alpha_validation`` row must carry the full HG-13
+    identity. A bare ``record_validation_evidence`` row (no canonical identity
+    keys) can never back a binding, which is why this fixture supplies the
+    substrate instead.
+    """
+    return canonical_substrate(
+        tmp_path,
+        production_hypothesis_id=HYPOTHESIS_ID,
+        sample_count=60,
+        horizon=6,
+        trace_id="trace-k9-runtime",
         window_returns=[0.005] * 60,  # constant 50 bps forward returns
-        horizon="6",
-        evidence_type=DIRECTIONAL_TRADE_EDGE,
-        timestamp=datetime.now(timezone.utc).isoformat(),
     )
-    record_validation_evidence(ledger, evidence)
-    return HYPOTHESIS_ID
 
 
 def test_runtime_measured_evidence_reaches_strategy_intent(tmp_path) -> None:
-    _seed_runtime_evidence(tmp_path)
+    substrate = _seed_runtime_evidence(tmp_path)
 
     # -- runtime evidence provider (production path) ------------------------
     app = SimpleNamespace(data_dir=str(tmp_path))
@@ -141,11 +131,11 @@ def test_runtime_measured_evidence_reaches_strategy_intent(tmp_path) -> None:
     # -- canonical sealed package -------------------------------------------
     package = build_evidence_package_from_alpha_evidence(
         evidence=alpha_evidence,
-        research_run_id="run-k9",
+        research_run_id=substrate.run.research_run_id,
         candidate_id="cand-k9",
         hypothesis_id=HYPOTHESIS_ID,
-        dataset_fingerprint=dataset_fingerprint(
-            {"unit": "H-K9-RUNTIME", "rows": 60}
+        dataset_fingerprint=(
+            substrate.run.dataset_identity.dataset_identity_fingerprint
         ),
         horizon=6,
         window_returns_source="research:k9-runtime",
@@ -165,7 +155,7 @@ def test_runtime_measured_evidence_reaches_strategy_intent(tmp_path) -> None:
     decision = evaluate_evidence_package(
         package,
         qualification_store=qualification_store,
-        evidence_ledger=EvaluationLedger(tmp_path / "sigforge_evaluation.db"),
+        **substrate.canonical_inputs(),
     )
     assert decision.decision == "CERTIFIED", decision.decision_reason
     assert decision.evidence_fingerprint == package.evidence_fingerprint
@@ -235,7 +225,7 @@ def test_runtime_measured_evidence_reaches_strategy_intent(tmp_path) -> None:
 
 def test_runtime_chain_fails_closed_without_qualification(tmp_path) -> None:
     """B2: same evidence but no QualificationResult -> NOT_CERTIFIED."""
-    _seed_runtime_evidence(tmp_path)
+    substrate = _seed_runtime_evidence(tmp_path)
     app = SimpleNamespace(data_dir=str(tmp_path))
     provider = build_production_evidence_provider(
         app, horizon=6, symbol_to_hypothesis={SYMBOL: HYPOTHESIS_ID}
@@ -244,10 +234,12 @@ def test_runtime_chain_fails_closed_without_qualification(tmp_path) -> None:
     assert alpha_evidence is not None
     package = build_evidence_package_from_alpha_evidence(
         evidence=alpha_evidence,
-        research_run_id="run-k9-nq",
+        research_run_id=substrate.run.research_run_id,
         candidate_id="cand-k9-nq",
         hypothesis_id=HYPOTHESIS_ID,
-        dataset_fingerprint=dataset_fingerprint({"unit": "H-K9-RUNTIME", "rows": 60}),
+        dataset_fingerprint=(
+            substrate.run.dataset_identity.dataset_identity_fingerprint
+        ),
         horizon=6,
         window_returns_source="research:k9-runtime",
         qualification_result_ref="",  # MISSING on purpose
@@ -259,7 +251,7 @@ def test_runtime_chain_fails_closed_without_qualification(tmp_path) -> None:
         },
     )
     assert package is not None
-    decision = evaluate_evidence_package(package)
+    decision = evaluate_evidence_package(package, **substrate.canonical_inputs())
     assert decision.decision == "NOT_CERTIFIED"
     for name in ("oos", "robustness", "replication", "multiplicity"):
         assert decision.criteria_results[name] == "NOT_RUN"

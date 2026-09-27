@@ -222,11 +222,77 @@ def _verified_evidence_type(package: Any, ledger: Any | None = None) -> str | No
     return None
 
 
+def _default_hypothesis_mapping_store():
+    """The default research -> production hypothesis mapping registry.
+
+    ``HypothesisMappingStore``'s own declared convention is
+    ``docs/registries/hypothesis_mappings.jsonl`` (``DEFAULT_REGISTRY_ROOT``).
+    This authority adds no second root convention and creates nothing: an
+    absent registry is simply an empty registry (fail-closed validation).
+    """
+    from sigforge.application.research_registry_store import (
+        DEFAULT_REGISTRY_ROOT,
+        HypothesisMappingStore,
+    )
+
+    return HypothesisMappingStore.from_root(DEFAULT_REGISTRY_ROOT)
+
+
+def _resolve_canonical_substrate(
+    package: Any,
+    *,
+    research_run_store: Any | None = None,
+    run: Any | None = None,
+    sequence: Any | None = None,
+) -> tuple[Any | None, Any | None]:
+    """Read-only resolution of the run/sequence the package must bind to.
+
+    DEC-CERTAUTH section 10 (P0-6 Commit 1): the certification entry needs the
+    HG-13 canonical economic substrate the sealed package claims to describe.
+    Each canonical store keeps its OWN declared default root - this resolver
+    invents no third convention and never falls back across roots:
+
+    * run + sequence: ``ResearchRunStore`` default root ``data/research_runs``
+      (``DEFAULT_RESEARCH_RUN_ROOT``)
+    * hypothesis mapping: ``HypothesisMappingStore`` default root
+      ``docs/registries`` (``DEFAULT_REGISTRY_ROOT``)
+    * evidence ledger: ``data/sigforge_evaluation.db``
+      (``_default_evidence_ledger``)
+
+    A production composition root may inject the matching store instead. An
+    unresolvable run or sequence returns ``None``, which the binding verifier
+    reports as ``RESEARCH_RUN_MISSING`` / ``CANONICAL_SEQUENCE_MISSING`` - a
+    fail-closed ``INVALID`` certification decision, never an accept.
+    """
+    if run is not None and sequence is not None:
+        return run, sequence
+    store = research_run_store
+    if store is None:
+        from sigforge.application.research_run_store import ResearchRunStore
+
+        store = ResearchRunStore.default()
+    if run is None:
+        try:
+            run = store.find_run(package.research_run_id)
+        except Exception:  # noqa: BLE001 - an unresolvable run is fail-closed
+            return None, None
+    if sequence is None:
+        try:
+            sequence = store.load_sequence(run.sequence_ref.sequence_id)
+        except Exception:  # noqa: BLE001 - an unresolvable sequence is fail-closed
+            return run, None
+    return run, sequence
+
+
 def evaluate_evidence_package(
     package: "EvidencePackage",
     *,
     qualification_store: Any | None = None,
     evidence_ledger: Any | None = None,
+    research_run_store: Any | None = None,
+    mapping_store: Any | None = None,
+    run: Any | None = None,
+    sequence: Any | None = None,
 ) -> CertificationDecision:
     """Authority entry for a canonical sealed EvidencePackage.
 
@@ -246,6 +312,19 @@ def evaluate_evidence_package(
     resolved from the bound ledger evidence (never from a caller-supplied
     string). Any resolution failure leaves it unverified, which FAILS the
     economic evidence-type criterion and the decision is NOT_CERTIFIED.
+
+    P0-6 Commit 1 (Human Gate (a) APPROVED): the canonical economic binding
+    (``evidence_binding``, DEC-CERTAUTH section 10) is a PRECONDITION of the
+    entry - not a criterion. The package must bind to the HG-13 canonical
+    substrate (run / sequence / economic samples / dataset / hypothesis mapping
+    / bound ``alpha_validation`` rows). Any verification failure returns
+    ``INVALID`` and the certification criteria are never evaluated, so a
+    binding failure can never become CERTIFIED through criteria PASS.
+
+    ``run`` / ``sequence`` / ``mapping_store`` / ``research_run_store`` are
+    read-only substrate injection points for a composition root (and for
+    tests); none of them can override a verification failure, because the
+    binding is always recomputed from the supplied substrate.
     """
     from sigforge.application.qualification_result_verifier import (
         verify_qualification_result_reference,
@@ -272,6 +351,42 @@ def evaluate_evidence_package(
         if not ok:
             authority["qualification_result_ref"] = ""
     evidence_type = _verified_evidence_type(package, evidence_ledger)
+
+    # -- canonical economic binding PRECONDITION -----------------------------
+    from sigforge.application.evidence_binding import (
+        build_canonical_economic_binding,
+        verify_canonical_economic_binding,
+    )
+
+    active_ledger = (
+        evidence_ledger if evidence_ledger is not None else _default_evidence_ledger()
+    )
+    active_mapping_store = (
+        mapping_store if mapping_store is not None else _default_hypothesis_mapping_store()
+    )
+    bound_run, bound_sequence = _resolve_canonical_substrate(
+        package, research_run_store=research_run_store, run=run, sequence=sequence
+    )
+    binding = build_canonical_economic_binding(
+        package=package,
+        run=bound_run,
+        sequence=bound_sequence,
+        ledger=active_ledger,
+        mapping_store=active_mapping_store,
+    )
+    verdict = verify_canonical_economic_binding(
+        binding=binding,
+        package=package,
+        run=bound_run,
+        sequence=bound_sequence,
+        ledger=active_ledger,
+        mapping_store=active_mapping_store,
+    )
+    if not verdict.ok:
+        return _invalid(
+            authority, "BINDING_VERIFICATION_FAILED:" + ",".join(verdict.reasons)
+        )
+
     return evaluate_certification(
         authority,
         min_net_ci_low_bps=PRODUCTION_MIN_EDGE_BPS,

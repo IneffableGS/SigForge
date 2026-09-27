@@ -28,7 +28,7 @@ from sigforge.application.research_certification import (
 )
 from sigforge.contracts.evidence_package import EvidencePackage
 from sigforge.contracts.qualification_result import QualificationResult
-from tests.certauth_helpers import hex64
+from tests.certauth_helpers import canonical_substrate, hex64
 
 
 def _artifact(tmp_path: Path, name: str, content: str = "artifact") -> tuple[str, str]:
@@ -66,21 +66,38 @@ def _produce(tmp_path, **overrides):
     return build_qualification_result(**kwargs)
 
 
-def _package(result: QualificationResult, **overrides) -> EvidencePackage:
-    base = dict(
-        research_run_id="run-qr",
-        hypothesis_id="H-QR",
-        candidate_id="cand-qr",
-        measurement_source="measured",
-        window_returns_source="research:qr",
-        alpha_validation_trace_ids=("trace-qr",),
-        dataset_fingerprint=hex64("dataset"),
-        evidence_gate_passed=True,
+def _substrate(tmp_path, **overrides):
+    """The canonical HG-13 substrate the certification entry now requires."""
+    kwargs = dict(
+        unit="unit-qr",
+        production_hypothesis_id="H-QR",
         sample_count=60,
+        trace_id="trace-qr",
+    )
+    kwargs.update(overrides)
+    return canonical_substrate(tmp_path, **kwargs)
+
+
+def _package(
+    substrate, result: QualificationResult, **overrides
+) -> EvidencePackage:
+    base = dict(
+        research_run_id=substrate.run.research_run_id,
+        hypothesis_id=substrate.run.hypothesis_identity.production_hypothesis_id,
+        candidate_id="cand-qr",
+        preregistration_lock_sha256=substrate.run.lock_sha256,
+        measurement_source="measured",
+        window_returns_source="certauth-entry-fixture-v1",
+        alpha_validation_trace_ids=(substrate.trace_id,),
+        dataset_fingerprint=(
+            substrate.run.dataset_identity.dataset_identity_fingerprint
+        ),
+        evidence_gate_passed=True,
+        sample_count=substrate.sample_count,
         net_edge_bps=33.0,
         net_ci_low_bps=25.0,
-        horizon=6,
-        research_unit_id="unit-qr",
+        horizon=substrate.horizon,
+        research_unit_id=substrate.run.research_unit_ref,
         evaluation_contract_ref="contract-qr",
         qualification_result_ref=result.result_id,
         producer_identity="test",
@@ -224,8 +241,11 @@ def test_qr_12_wrong_research_unit_fail_closed(tmp_path) -> None:
     result = _produce(tmp_path)
     store = QualificationResultStore([tmp_path])
     store.write(result, tmp_path / "qualification_result.json")
-    package = _package(result, research_unit_id="unit-OTHER")
-    decision = evaluate_evidence_package(package, qualification_store=store)
+    substrate = _substrate(tmp_path)
+    package = _package(substrate, result, research_unit_id="unit-OTHER")
+    decision = evaluate_evidence_package(
+        package, qualification_store=store, **substrate.canonical_inputs()
+    )
     assert decision.decision == "NOT_CERTIFIED"
     assert decision.criteria_results["oos"] == "NOT_RUN"
 
@@ -234,19 +254,26 @@ def test_qr_13_wrong_hypothesis_fail_closed(tmp_path) -> None:
     result = _produce(tmp_path)
     store = QualificationResultStore([tmp_path])
     store.write(result, tmp_path / "qualification_result.json")
-    package = _package(result, hypothesis_id="H-OTHER")
-    decision = evaluate_evidence_package(package, qualification_store=store)
+    # the package's canonical hypothesis (H-OTHER) is not the qualification
+    # result's hypothesis (H-QR)
+    substrate = _substrate(tmp_path, production_hypothesis_id="H-OTHER")
+    package = _package(substrate, result, hypothesis_id="H-OTHER")
+    decision = evaluate_evidence_package(
+        package, qualification_store=store, **substrate.canonical_inputs()
+    )
     assert decision.decision == "NOT_CERTIFIED"
 
 
 def test_qr_14_fake_ref_fail_closed(tmp_path) -> None:
     store = QualificationResultStore([tmp_path])
-    package = _package(_fake := type("R", (), {"result_id": "f" * 64})())
     # ref format-valid but no artifact exists
+    substrate = _substrate(tmp_path)
     package = _package(
-        type("R", (), {"result_id": "f" * 64})()
+        substrate, type("R", (), {"result_id": "f" * 64})()
     )
-    decision = evaluate_evidence_package(package, qualification_store=store)
+    decision = evaluate_evidence_package(
+        package, qualification_store=store, **substrate.canonical_inputs()
+    )
     assert decision.decision == "NOT_CERTIFIED"
     assert decision.criteria_results["oos"] == "NOT_RUN"
 
