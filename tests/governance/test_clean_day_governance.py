@@ -249,12 +249,12 @@ def test_validation_and_thresholds_are_untouched() -> None:
     planes = (GOVERNANCE / "2026-09-research-qualification-and-planes.md").read_text(
         encoding="utf-8"
     )
-    assert ">= 200 qualifying daily IC points per qualifying OOS cycle" in planes
+    assert ">= 200 valid IC observations per qualifying OOS cycle" in planes
     assert ">= 50   (existing certification evidence-chain requirement, unchanged)" in planes
     contract = (GOVERNANCE / "2026-09-research-unit-admission-contract-v1.md").read_text(
         encoding="utf-8"
     )
-    assert "min_samples=200   = minimum daily IC-point count per qualifying OOS cycle" in contract
+    assert "min_samples=200   = minimum valid IC-observation count per qualifying OOS cycle" in contract
 
 
 # --- evidence-vocabulary bridge (existing producers -> predicate inputs) ------ #

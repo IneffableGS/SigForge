@@ -32,13 +32,17 @@ Decisions recorded: D1 (AMB-001 closed), D2 (planning constraint), D4 (semantics
 ### Authoritative (the cycle-based claim path)
 
 ~~~text
-daily IC point  : one calendar-day bucket's information coefficient over that
-                  day's signals (buckets with < 2 valid observations yield none)
-sample_n        : number of daily IC points of one evidence run
+IC point        : one valid IC observation of the applicable measurement path
+                  (canonical wording: docs/governance/KNOWN-AMBIGUITIES.md,
+                   "Canonical IC Point Semantics (D-1, 2026-09-27)")
+                  factor IC : 1 IC point = 1 valid panel timestamp
+                  signal IC : 1 IC point = 1 valid daily bucket
+sample_n        : number of valid IC observations of one evidence run
+                  (= len(ic_series); NOT a calendar-day count)
 sample_counts[i]: IC-series length of evidence run i
 OOS cycle       : real cycle identity from CycleLedger ADVANCED events
                   (fallback: hypothesis terminal event)
-min_samples=200 : minimum daily IC-point count per qualifying cycle
+min_samples=200 : minimum valid IC-observation count per qualifying cycle
 min_oos_cycles  : minimum number of qualifying cycles = 3
 chain           : evaluate_claim -> resolve_cycle_boundaries ->
                   partition_by_boundaries -> ClaimVerdict
@@ -68,6 +72,13 @@ CAUTION: "~600 days" is a PLANNING ESTIMATE, not a hard dataset threshold.
 It must never be restated as a new frozen limit, and it must never be used to
 replace the 35 / 200 / 3 / 1d contract values.
 ~~~
+
+D-1 note: "~600 days" is the arithmetic consequence of the **signal-path**
+daily-bucket reading only; it is not a factor-path requirement. Under D-1 the
+factor path counts one IC point per valid 4h panel timestamp, so
+200 x 3 = 600 IC observations correspond to ~630 distinct 4h panel timestamps,
+i.e. ~105 calendar days at 6 timestamps/day. "~105 days" is a coverage
+estimate under the current data shape, **not** a new threshold.
 
 Evidence: `docs/audits/2026-09-14-amb-001-oos-contract-semantics-audit.md`.
 

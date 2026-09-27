@@ -114,7 +114,7 @@ def test_downstream_artifacts_reference_lock_identity_only() -> None:
 @pytest.mark.parametrize(
     "needle",
     [
-        "min_samples=200   = minimum daily IC-point count per qualifying OOS cycle",
+        "min_samples=200   = minimum valid IC-observation count per qualifying OOS cycle",
         "min_oos_cycles=3  = minimum number of qualifying OOS cycles",
     ],
 )

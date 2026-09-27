@@ -89,12 +89,18 @@ is that a verdict "does not automatically convert ... into Alpha Validity"
 ### 4.1 Claim / Research Qualification Plane
 
 ~~~text
->= 200 qualifying daily IC points per qualifying OOS cycle
+>= 200 valid IC observations per qualifying OOS cycle
 AND
 >= 3 qualifying OOS cycles
 ~~~
 
 This is the authoritative Claim Plane requirement (unchanged).
+
+Canonical IC-point wording (**D-1, 2026-09-27**):
+`docs/governance/KNOWN-AMBIGUITIES.md` — "Canonical IC Point Semantics".
+factor IC = 1 valid panel timestamp; signal IC = 1 valid daily bucket;
+`sample_n` = number of valid IC observations (= `len(ic_series)`), and
+`sample_n_min = 200` is an IC-observation count, **not** a calendar-day count.
 
 ### 4.2 Certification Plane
 
@@ -136,6 +142,13 @@ CAUTION: "~600 days" is a PLANNING ESTIMATE only. It is not a threshold of any
 plane and must never be written into the claim policy or the certification
 contract.
 ~~~
+
+D-1 note: "~600 days" is the arithmetic of the **signal-path** daily-bucket
+reading only. Under D-1 the factor path counts 1 IC point per valid 4h panel
+timestamp, so 200 x 3 = 600 IC observations correspond to ~630 distinct 4h
+panel timestamps, i.e. ~105 calendar days at 6 timestamps/day. "~105 days" is a
+coverage estimate under the current data shape, **not** a threshold of either
+plane.
 
 ## 6. What Research Qualification must not do
 

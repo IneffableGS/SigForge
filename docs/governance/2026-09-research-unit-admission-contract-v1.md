@@ -654,11 +654,19 @@ policy; guessing the meaning of `sample_n`; using an RU to bypass Claim Policy.
 
 ### 11.1 Settled semantics (D4, 2026-09-14)
 
+> The IC-point **unit** in the D4 block below was partially superseded by
+> **D-1 (2026-09-27)**: D4 described only the signal path. The canonical
+> dual-path statement lives in `docs/governance/KNOWN-AMBIGUITIES.md`
+> ("Canonical IC Point Semantics (D-1, 2026-09-27)").
+
 ~~~text
-sample_n          = number of daily IC points of one evidence run
+sample_n          = number of valid IC observations of one evidence run
+                    (= len(ic_series); NOT a calendar-day count)
 sample_counts[i]  = IC-series length of evidence run i
-1 IC point        = one daily bucket IC
-min_samples=200   = minimum daily IC-point count per qualifying OOS cycle
+1 IC point        = one valid IC observation of the applicable measurement path
+                    factor IC : 1 valid panel timestamp    (D-1, 2026-09-27)
+                    signal IC : 1 valid daily bucket       (D-1, 2026-09-27)
+min_samples=200   = minimum valid IC-observation count per qualifying OOS cycle
 min_oos_cycles=3  = minimum number of qualifying OOS cycles
 OOS cycle identity= CycleLedger ADVANCED (fallback: hypothesis terminal event)
 ~~~
@@ -679,6 +687,11 @@ CAUTION: "~600 days" is a planning estimate. It is NOT a dataset threshold and
 must never be restated as a frozen limit.
 ~~~
 
+D-1 note: "~600 days" follows only from the signal-path daily-bucket reading.
+For the factor claim path (1 IC point = 1 valid 4h panel timestamp) the same
+600 IC observations correspond to ~630 distinct 4h panel timestamps, i.e.
+~105 calendar days at 6 timestamps/day — a coverage estimate, not a threshold.
+
 ### 11.3 Status
 
 AMB-001 is **CLOSED** (classification FALSE ALARM; secondary DOCUMENTATION
@@ -689,7 +702,7 @@ CLARIFICATION) per D1, on evidence recorded in
 ### 11.4 Research Qualification and plane separation
 
 How Research Qualification relates to the authoritative Claim Plane (B2), and how
-the claim plane requirement (`>= 200` daily IC points per qualifying cycle AND
+the claim plane requirement (`>= 200` valid IC observations per qualifying cycle AND
 `>= 3` qualifying cycles) stays separate from the certification plane
 requirement (`>= 50`, unchanged) is defined in
 `docs/governance/2026-09-research-qualification-and-planes.md`.
