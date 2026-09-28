@@ -136,3 +136,8 @@ rtk init --global       # Add RTK to ~/.Codex/AGENTS.md
 
 Overall average: **60-90% token reduction** on common development operations.
 <!-- /rtk-instructions -->
+# SigForge System Knowledge (project context)
+Future Codex sessions on SigForge MUST first read docs/system-knowledge/README.md
+plus the knowledge doc for the affected layer, verify only task-relevant facts
+against HEAD, and update knowledge docs when architecture changes.
+Research gates are NOT production execution preconditions (see doc 41).
