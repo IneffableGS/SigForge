@@ -131,3 +131,14 @@ push = NOT DONE.
 - Synthetic refused: static bars + production record -> INELIGIBLE (no store write).
 - Acceptance: 24-item checklist met (conditional preserved, no fallback, no new fields/identity/gate; measurement half stays Slice C).
 - Commit: see milestone commit for this slice.
+
+## Slice C — Measurement -> ResearchEvidence (IMPLEMENTED)
+
+- Objective: canonical Measurement -> Evidence orchestration; no new identity.
+- Decision: TWO evidence models are complementary, not competing. AlphaEvidence (OOS edge -> certification economics) is this slice; contracts/ResearchEvidence serves economic/validation-run planes whose preconditions (LOCKED unit, REAL_EXCHANGE_FILL) honestly fail closed with zero fills. No STOP-2.
+- Files: NEW application/canonical_research_measurement.py (measure_admitted_run: byte re-verify -> read own files -> MA OOS -> existing edge stats -> existing validator -> AlphaEvidence + EvidenceIdentityV1); research_foundation_run.py delegates measurement half (found adopted from worktree, reviewed, verified); tests/test_slice_c_measurement_evidence.py (10 tests).
+- Ownership: single orchestrator (AST-verified one definition); statistics and validator reused untouched (plus orchestration-boundary finite-input guard).
+- Binding: measurement reads run-owned files post re-verification (no injection path); N/A recorded for measurement_id (absent by contract, not invented).
+- Real-data verification: persisted VS-02B run re-measured (944 points, net -3.933, identity bound).
+- No certification gating in producer; no claim/qualification smuggling.
+- Commit: see milestone commit for this slice.

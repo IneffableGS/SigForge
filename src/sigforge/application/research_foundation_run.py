@@ -45,6 +45,9 @@ from sigforge.application.qualification_result_producer import (
 )
 from sigforge.application.research_registry_store import HypothesisMappingStore
 from sigforge.application.research_run_store import ResearchRunStore
+from sigforge.application.canonical_research_measurement import (
+    measure_admitted_run,
+)
 from sigforge.application.canonical_research_entry import (
     ResearchIntent,
     _ms_to_iso,
@@ -99,116 +102,6 @@ class FoundationRunConfig:
     cost_bps: float = 17.0
     run_root: Path | str = "data/foundation_runs/vs02b-h03"
     producer_identity: str = "vs02b-foundation-run-v1"
-
-
-def _moving_average(values: list[float], window: int) -> list[float | None]:
-    out: list[float | None] = []
-    total = 0.0
-    for i, value in enumerate(values):
-        total += value
-        if i >= window:
-            total -= values[i - window]
-        out.append(total / window if i + 1 >= window else None)
-    return out
-
-
-def measure_oos(
-    bars: list[dict[str, Any]], *, config: FoundationRunConfig
-) -> list[OosPoint]:
-    """H03 MA-crossover rule on real closes -> OOS points (deterministic)."""
-    closes = [float(bar["close"]) for bar in bars]
-    fast = _moving_average(closes, config.ma_fast)
-    slow = _moving_average(closes, config.ma_slow)
-    log_returns = [
-        math.log(closes[i] / closes[i - 1]) if closes[i - 1] > 0 else 0.0
-        for i in range(1, len(closes))
-    ]
-    vols = []
-    for i in range(len(closes)):
-        window = log_returns[max(0, i - 24):i] or [0.0]
-        mean = sum(window) / len(window)
-        vols.append(math.sqrt(sum((x - mean) ** 2 for x in window) / len(window)))
-    median_vol = sorted(vols)[len(vols) // 2]
-    points: list[OosPoint] = []
-    horizon = config.horizon_bars
-    for i in range(config.ma_slow, len(closes) - horizon):
-        fast_value, slow_value = fast[i], slow[i]
-        if fast_value is None or slow_value is None:
-            continue
-        long_signal = fast_value > slow_value
-        forward = closes[i + horizon] / closes[i] - 1.0
-        timestamp = datetime.fromtimestamp(
-            int(bars[i]["timestamp"]) / 1000, tz=timezone.utc
-        ).isoformat()
-        points.append(
-            OosPoint(
-                ts=timestamp,
-                raw_prob=1.0 if long_signal else 0.0,
-                label=1 if forward > 0.001 else 0,
-                forward_return=forward,
-                regime="high_volatility" if vols[i] > median_vol else "ranging",
-            )
-        )
-    if not points:
-        raise FoundationRunError("FOUNDATION_OOS_EMPTY")
-    return points
-
-
-def build_evidence(
-    points: list[OosPoint],
-    *,
-    run: dict[str, Any],
-    dataset_ref: str,
-    config: FoundationRunConfig,
-) -> dict[str, Any]:
-    """OOS points -> measured edge -> AlphaEvidence -> EvidenceIdentityV1."""
-    stats = compute_measured_edge(
-        points, cost_bps=config.cost_bps, min_samples=10
-    )
-    long_returns = [p.forward_return for p in points if p.raw_prob > 0.5]
-    trace_id = fingerprint(
-        {
-            "fingerprint_target": "vs02b-evidence-trace-v1",
-            "research_run_id": run["run"].research_run_id,
-            "dataset_ref": dataset_ref,
-            "hypothesis_id": HYPOTHESIS_ID,
-            "protocol": RUN_PROTOCOL_VERSION,
-        }
-    )
-    record = {
-        "measurement_source": "measured",
-        "hypothesis_id": HYPOTHESIS_ID,
-        "window_returns": long_returns,
-        "window_returns_source": dataset_ref,
-        "evidence_type": EVIDENCE_TYPE_DECLARED,
-        "sample_n": len(long_returns),
-        "horizon": str(config.horizon_bars),
-        "timestamp": _utc_now(),
-        "_evidence_trace_id": trace_id,
-    }
-    evidence = validate_alpha_evidence(
-        record, hypothesis_id=HYPOTHESIS_ID, tca_bps=config.cost_bps
-    )
-    if evidence is None:
-        raise FoundationRunError("FOUNDATION_EVIDENCE_INVALID")
-    identity = EvidenceIdentityV1(
-        research_run_id=run["run"].research_run_id,
-        run_fingerprint=run["run"].run_fingerprint,
-        sequence_id=run["sequence"].sequence_id,
-        sequence_fingerprint=run["sequence"].sequence_fingerprint,
-        research_unit_ref=RESEARCH_UNIT_REF,
-        lock_sha256=run["lock_sha"],
-        dataset_identity_fingerprint=run["dataset_identity"].dataset_identity_fingerprint,
-        hypothesis_identity_fingerprint=run["hypothesis_identity"].mapping_fingerprint,
-        production_hypothesis_id="no-production-counterpart",
-        economic_unit_version=run["run"].economic_unit_version,
-        evidence_type=EVIDENCE_TYPE_DECLARED,
-        horizon=config.horizon_bars,
-        sample_n=len(long_returns),
-        validation_trace_ids=(trace_id,),
-    )
-    return {"evidence": evidence, "identity": identity, "stats": stats, "record": record}
-
 
 
 def _artifact_doc(*, criterion, method, run, dataset_ref, stats, extra=None):
@@ -356,16 +249,24 @@ async def run_foundation(config, *, source=None, bars=None, requirements_path=No
         built = build_entry_run(dataset=dataset, run_root=run_root, intent=intent,
                                 bars=bars, provider_id=provider_id,
                                 requirements_path=requirements_path)
-    points = measure_oos(bars, config=config)
-    produced = build_evidence(points, run=built, dataset_ref=dataset["dataset_ref"], config=config)
-    _write_json(run_root / "evidence" / "alpha_evidence.json", {
-        "evidence": produced["evidence"].to_dict(),
-        "record": produced["record"],
-        "long_stats": produced["stats"]["long"],
-        "short_stats": produced["stats"]["short"],
-    })
-    _write_json(run_root / "evidence_identity.json",
-                json.loads(produced["identity"].model_dump_json()))
+    measured = measure_admitted_run(
+        run=built["run"],
+        dataset_dir=run_root / "dataset",
+        run_root=run_root,
+        hypothesis_id=HYPOTHESIS_ID,
+        dataset_ref=dataset["dataset_ref"],
+        ma_fast=config.ma_fast,
+        ma_slow=config.ma_slow,
+        horizon_bars=config.horizon_bars,
+        cost_bps=config.cost_bps,
+    )
+    points = list(measured.points)
+    produced = {
+        "evidence": measured.evidence,
+        "identity": measured.identity,
+        "stats": measured.stats,
+        "record": measured.record,
+    }
     artifacts = build_criterion_artifacts(points, run=built, dataset_ref=dataset["dataset_ref"],
                                           run_root=run_root, cost_bps=config.cost_bps)
     qualification = build_qualification(artifacts=artifacts, run=built, evidence=produced,

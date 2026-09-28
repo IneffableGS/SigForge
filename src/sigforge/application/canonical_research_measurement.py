@@ -1,0 +1,223 @@
+"""Slice C — Canonical Measurement -> ResearchEvidence orchestration.
+
+Single canonical route for signal-research measurement:
+
+    admitted ResearchRun (+ dataset files)
+      -> byte-identity re-verification
+      -> OOS measurement (H03 MA-crossover rule, vs02b-ma-crossover-v1)
+      -> existing edge statistics (untouched)
+      -> existing evidence validator (untouched)
+      -> AlphaEvidence + EvidenceIdentityV1 (+ persistence)
+
+Not this module'"'"'s job (other planes, honestly blocked elsewhere):
+
+* contracts/ResearchEvidence (M2 economic / validation-run planes: need LOCKED
+  unit + REAL_EXCHANGE_FILL samples or a real validation-lifecycle run;
+  zero fills exist, so those preconditions fail closed — recorded, not built).
+* Claim / Qualification / Certification (Slice D+).
+
+No new identity namespace. No certification gating here.
+No execution contact. No synthetic data.
+"""
+
+from __future__ import annotations
+
+import json
+import math
+from dataclasses import dataclass
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any
+
+from sigforge.application.dataset_manifest import verify_dataset_identity
+from sigforge.contracts.canonical_serialization import fingerprint
+from sigforge.contracts.evidence_identity import EvidenceIdentityV1
+from sigforge.layer7_evolution.alpha.evidence_pipeline import (
+    OosPoint,
+    compute_measured_edge,
+)
+from sigforge.layer7_evolution.alpha.evidence_validation import (
+    validate_alpha_evidence,
+)
+
+MEASUREMENT_PROTOCOL_VERSION = "vs02b-ma-crossover-v1"
+EVIDENCE_TYPE_DECLARED = "RESEARCH_OOS_EDGE"
+
+
+class CanonicalMeasurementError(RuntimeError):
+    """Canonical measurement failed fail-closed (no partial evidence)."""
+
+
+@dataclass(frozen=True)
+class MeasurementResult:
+    run: Any
+    points: tuple
+    evidence: Any
+    identity: EvidenceIdentityV1
+    stats: dict
+    record: dict
+
+
+def _utc_now() -> str:
+    return datetime.now(timezone.utc).isoformat()
+
+
+def _write_json(path: Path, payload: dict[str, Any]) -> Path:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(payload, sort_keys=True, indent=2), encoding="utf-8")
+    return path
+
+
+def _moving_average(values: list[float], window: int) -> list[float | None]:
+    out: list[float | None] = []
+    total = 0.0
+    for i, value in enumerate(values):
+        total += value
+        if i >= window:
+            total -= values[i - window]
+        out.append(total / window if i + 1 >= window else None)
+    return out
+
+
+def measure_oos(bars: list[dict[str, Any]], *, ma_fast: int = 20,
+                ma_slow: int = 50, horizon_bars: int = 6) -> list[OosPoint]:
+    """H03 MA-crossover rule on closes -> OOS points (deterministic)."""
+    closes = [float(bar["close"]) for bar in bars]
+    fast = _moving_average(closes, ma_fast)
+    slow = _moving_average(closes, ma_slow)
+    log_returns = [
+        math.log(closes[i] / closes[i - 1]) if closes[i - 1] > 0 else 0.0
+        for i in range(1, len(closes))
+    ]
+    vols = []
+    for i in range(len(closes)):
+        window = log_returns[max(0, i - 24):i] or [0.0]
+        mean = sum(window) / len(window)
+        vols.append(math.sqrt(sum((x - mean) ** 2 for x in window) / len(window)))
+    median_vol = sorted(vols)[len(vols) // 2]
+    points: list[OosPoint] = []
+    for i in range(ma_slow, len(closes) - horizon_bars):
+        fast_value, slow_value = fast[i], slow[i]
+        if fast_value is None or slow_value is None:
+            continue
+        long_signal = fast_value > slow_value
+        forward = closes[i + horizon_bars] / closes[i] - 1.0
+        timestamp = datetime.fromtimestamp(
+            int(bars[i]["timestamp"]) / 1000, tz=timezone.utc
+        ).isoformat()
+        points.append(OosPoint(
+            ts=timestamp,
+            raw_prob=1.0 if long_signal else 0.0,
+            label=1 if forward > 0.001 else 0,
+            forward_return=forward,
+            regime="high_volatility" if vols[i] > median_vol else "ranging",
+        ))
+    if not points:
+        raise CanonicalMeasurementError("MEASUREMENT_OOS_EMPTY")
+    return points
+
+
+def _require_finite(points: list[OosPoint]) -> None:
+    """Orchestration-boundary guard: statistics receive finite inputs only."""
+    import math as _math
+    for point in points:
+        for value in (point.raw_prob, point.forward_return):
+            if isinstance(value, bool) or not isinstance(value, (int, float)):
+                raise CanonicalMeasurementError("MEASUREMENT_NON_FINITE")
+            if not _math.isfinite(float(value)):
+                raise CanonicalMeasurementError("MEASUREMENT_NON_FINITE")
+        if point.label not in (0, 1):
+            raise CanonicalMeasurementError("MEASUREMENT_NON_FINITE")
+
+
+def build_evidence(points: list[OosPoint], *, run: Any, dataset_ref: str,
+                   hypothesis_id: str, horizon_bars: int,
+                   cost_bps: float) -> dict[str, Any]:
+    """OOS points -> measured edge -> AlphaEvidence -> EvidenceIdentityV1."""
+    _require_finite(points)
+    stats = compute_measured_edge(points, cost_bps=cost_bps, min_samples=10)
+    long_returns = [p.forward_return for p in points if p.raw_prob > 0.5]
+    trace_id = fingerprint({
+        "fingerprint_target": "vs02b-evidence-trace-v1",
+        "research_run_id": run.research_run_id,
+        "dataset_ref": dataset_ref,
+        "hypothesis_id": hypothesis_id,
+        "protocol": MEASUREMENT_PROTOCOL_VERSION,
+    })
+    record = {
+        "measurement_source": "measured",
+        "hypothesis_id": hypothesis_id,
+        "window_returns": long_returns,
+        "window_returns_source": dataset_ref,
+        "evidence_type": EVIDENCE_TYPE_DECLARED,
+        "sample_n": len(long_returns),
+        "horizon": str(horizon_bars),
+        "timestamp": _utc_now(),
+        "_evidence_trace_id": trace_id,
+    }
+    evidence = validate_alpha_evidence(record, hypothesis_id=hypothesis_id, tca_bps=cost_bps)
+    if evidence is None:
+        raise CanonicalMeasurementError("MEASUREMENT_EVIDENCE_INVALID")
+    identity = EvidenceIdentityV1(
+        research_run_id=run.research_run_id,
+        run_fingerprint=run.run_fingerprint,
+        sequence_id=run.sequence_ref.sequence_id,
+        sequence_fingerprint=run.sequence_ref.sequence_fingerprint,
+        research_unit_ref=run.research_unit_ref,
+        lock_sha256=run.lock_sha256,
+        dataset_identity_fingerprint=run.dataset_identity.dataset_identity_fingerprint,
+        hypothesis_identity_fingerprint=run.hypothesis_identity.mapping_fingerprint,
+        production_hypothesis_id="no-production-counterpart",
+        economic_unit_version=run.economic_unit_version,
+        evidence_type=EVIDENCE_TYPE_DECLARED,
+        horizon=horizon_bars,
+        sample_n=len(long_returns),
+        validation_trace_ids=(trace_id,),
+    )
+    return {"evidence": evidence, "identity": identity, "stats": stats, "record": record}
+
+
+def _read_bars(dataset_dir: Path) -> list[dict[str, Any]]:
+    bars_path = dataset_dir / "bars.jsonl"
+    if not bars_path.is_file():
+        raise CanonicalMeasurementError("MEASUREMENT_DATASET_MISSING")
+    try:
+        return [json.loads(line) for line in bars_path.read_text(encoding="utf-8").splitlines() if line.strip()]
+    except Exception as exc:
+        raise CanonicalMeasurementError("MEASUREMENT_DATASET_UNREADABLE") from exc
+
+
+def measure_admitted_run(*, run: Any, dataset_dir: Path | str, run_root: Path | str,
+                         hypothesis_id: str, dataset_ref: str,
+                         ma_fast: int = 20, ma_slow: int = 50,
+                         horizon_bars: int = 6,
+                         cost_bps: float = 17.0) -> MeasurementResult:
+    """Measure a canonical run: verify bytes -> read own files -> measure -> evidence.
+
+    The bars measured are ALWAYS re-read from the run'"'"'s dataset files after
+    byte-identity re-verification — there is no bars-injection path, so
+    measurement cannot detach from the run (fail-closed Cases A/C).
+    """
+    dataset_dir = Path(dataset_dir)
+    run_root = Path(run_root)
+    byte_ok, reasons = verify_dataset_identity(run.dataset_identity, root=dataset_dir)
+    if not byte_ok:
+        raise CanonicalMeasurementError(
+            "MEASUREMENT_DATASET_UNVERIFIED:" + ",".join(reasons))
+    bars = _read_bars(dataset_dir)
+    points = measure_oos(bars, ma_fast=ma_fast, ma_slow=ma_slow, horizon_bars=horizon_bars)
+    produced = build_evidence(points, run=run, dataset_ref=dataset_ref,
+                              hypothesis_id=hypothesis_id, horizon_bars=horizon_bars,
+                              cost_bps=cost_bps)
+    _write_json(run_root / "evidence" / "alpha_evidence.json", {
+        "evidence": produced["evidence"].to_dict(),
+        "record": produced["record"],
+        "long_stats": produced["stats"]["long"],
+        "short_stats": produced["stats"]["short"],
+    })
+    _write_json(run_root / "evidence_identity.json",
+                json.loads(produced["identity"].model_dump_json()))
+    return MeasurementResult(run=run, points=tuple(points),
+                             evidence=produced["evidence"], identity=produced["identity"],
+                             stats=produced["stats"], record=produced["record"])
+
