@@ -119,3 +119,15 @@ push = NOT DONE.
   foundation_run until Slice C.
 - Admission boundary: no admission object fabricated; no verdict shape defined.
 - Commit: see milestone commit for this slice.
+
+## Slice B — Admission / Run Binding (IMPLEMENTED)
+
+- Objective: Requirement -> Eligibility -> Admission -> Canonical ResearchRun.
+- Human Gate (pre-approved Q1-Q5): registry-level requirement allowed (B); registry owner declares via existing contract; no expiry/scope; reuse evaluate_eligibility + produce_admission; no per-run human approval.
+- Files: config/research/requirements.jsonl (H03 record req-h03-direct-v1, human-reviewed); canonical_research_entry.py (+resolve/assemble/admission wiring); tests/test_slice_b_admission.py (10 tests).
+- Ownership: Research plane; single resolver; existing requirement_id namespace.
+- Call graph (graph-verified): entry -> resolve_research_requirement -> evaluate_eligibility -> produce_admission -> build_canonical_research_run. Single producer confirmed (AST: one def each).
+- Real-data verification: live 120 bars -> ELIGIBLE -> admitted canonical run (binding True, req-h03-direct-v1).
+- Synthetic refused: static bars + production record -> INELIGIBLE (no store write).
+- Acceptance: 24-item checklist met (conditional preserved, no fallback, no new fields/identity/gate; measurement half stays Slice C).
+- Commit: see milestone commit for this slice.

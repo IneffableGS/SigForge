@@ -13,6 +13,8 @@ from pathlib import Path
 
 import pytest
 
+import json
+
 from sigforge.application.canonical_research_entry import (
     ADMISSION_STATUS,
     CanonicalResearchEntryError,
@@ -41,17 +43,49 @@ def _intent(tmp_path: Path, **overrides) -> ResearchIntent:
     return ResearchIntent(**values)
 
 
+
+
+def _req_file(tmp_path: Path) -> Path:
+    """Test-only static requirement record (never production)."""
+    path = tmp_path / "req.jsonl"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    record = {
+        "kind": "registry_research_requirement",
+        "hypothesis_id": "H03",
+        "declared_by": "slice-a-test",
+        "declared_at": "2026-09-28",
+        "declared_reason": "test-only static fixture scope",
+        "requirement": {
+            "requirement_id": "req-h03-test-v1",
+            "research_unit_ref": "H03-direct-no-unit",
+            "required_provider": "static_ohlcv",
+            "required_ordering": "MONOTONIC_REQUIRED",
+            "required_seal": "SEALED_REQUIRED",
+            "required_provenance": True,
+            "required_byte_identity": "BYTE_IDENTITY_REQUIRED",
+            "required_replay_semantics": True,
+            "gaps_tolerated": False,
+            "tolerance_constraints": [],
+        },
+    }
+    path.write_text(json.dumps(record, sort_keys=True) + chr(10), encoding="utf-8")
+    return path
+
+
+
 # Test A — canonical construction with correct provenance
 
 def test_a_canonical_construction(tmp_path) -> None:
     entry = asyncio.run(canonical_research_entry(
-        _intent(tmp_path), source=StaticOHLCVSource(bars=_synthetic_bars())))
+        _intent(tmp_path), source=StaticOHLCVSource(bars=_synthetic_bars()),
+        requirements_path=_req_file(tmp_path)))
     assert entry.run.research_run_id
     assert entry.sequence.is_canonical is True
     assert entry.dataset_ref.startswith("binance-spot-btcusdt-1h-")
     assert entry.manifest.dataset_ref == entry.dataset_ref
-    assert entry.admission == ADMISSION_STATUS
-    assert "NOT_BOUND" in entry.admission
+    assert entry.admission.admitted is True
+    assert entry.admission.requirement_id == "req-h03-test-v1"
+    assert entry.run.has_admission_binding is True
     assert (entry.run_root / "dataset" / "bars.jsonl").is_file()
     assert (entry.run_root / "replay_manifest.json").is_file()
     assert (entry.run_root / "no_unit_lock.json").is_file()
@@ -79,10 +113,14 @@ def test_b_invalid_intent_rejected(tmp_path, overrides) -> None:
 
 def test_c_identity_determinism(tmp_path) -> None:
     bars = _synthetic_bars()
+    req_a = _req_file(tmp_path / "a")
+    req_b = _req_file(tmp_path / "b")
     first = asyncio.run(canonical_research_entry(
-        _intent(tmp_path / "a"), source=StaticOHLCVSource(bars=bars)))
+        _intent(tmp_path / "a"), source=StaticOHLCVSource(bars=bars),
+        requirements_path=req_a))
     second = asyncio.run(canonical_research_entry(
-        _intent(tmp_path / "b"), source=StaticOHLCVSource(bars=bars)))
+        _intent(tmp_path / "b"), source=StaticOHLCVSource(bars=bars),
+        requirements_path=req_b))
     assert (first.dataset_identity.dataset_identity_fingerprint
             == second.dataset_identity.dataset_identity_fingerprint)
     assert first.run.research_run_id == second.run.research_run_id

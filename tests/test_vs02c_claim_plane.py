@@ -42,8 +42,40 @@ def _config(tmp_path: Path) -> FoundationRunConfig:
                                run_root=tmp_path / "run", producer_identity="vs02c-test-v1")
 
 
+def _req(parent: Path) -> Path:
+    """Test-only static requirement record (never production)."""
+    import json as _json
+    Path(parent).mkdir(parents=True, exist_ok=True)
+    path = Path(parent) / 'req.jsonl'
+    record = {
+        "kind": "registry_research_requirement",
+        "hypothesis_id": "H03",
+        "declared_by": "vs02c-test",
+        "declared_at": "2026-09-28",
+        "declared_reason": "test-only static fixture scope",
+        "requirement": {
+            "requirement_id": "req-h03-test-v1",
+            "research_unit_ref": "H03-direct-no-unit",
+            "required_provider": "static_ohlcv",
+            "required_ordering": "MONOTONIC_REQUIRED",
+            "required_seal": "SEALED_REQUIRED",
+            "required_provenance": True,
+            "required_byte_identity": "BYTE_IDENTITY_REQUIRED",
+            "required_replay_semantics": True,
+            "gaps_tolerated": False,
+            "tolerance_constraints": [],
+        },
+    }
+    path.write_text(_json.dumps(record, sort_keys=True) + chr(10), encoding='utf-8')
+    return path
+
+
 def _run(tmp_path: Path) -> dict:
-    return asyncio.run(run_foundation(_config(tmp_path), bars=_synthetic_bars()))
+    from sigforge.layer1_data.sources.ohlcv import StaticOHLCVSource
+    bars = _synthetic_bars()
+    return asyncio.run(run_foundation(_config(tmp_path), bars=bars,
+                                     source=StaticOHLCVSource(bars=bars),
+                                     requirements_path=_req(tmp_path)))
 
 
 def _claim_inputs(out: dict, tmp_path: Path):
@@ -210,8 +242,13 @@ def test_t12_no_legacy_rows_in_run_ledger(tmp_path) -> None:
 
 def test_t13_deterministic_replay(tmp_path) -> None:
     bars = _synthetic_bars()
-    first = asyncio.run(run_foundation(_config(tmp_path / "a"), bars=bars))
-    second = asyncio.run(run_foundation(_config(tmp_path / "b"), bars=bars))
+    from sigforge.layer1_data.sources.ohlcv import StaticOHLCVSource
+    first = asyncio.run(run_foundation(_config(tmp_path / "a"), bars=bars,
+                                      source=StaticOHLCVSource(bars=bars),
+                                      requirements_path=_req(tmp_path / "a")))
+    second = asyncio.run(run_foundation(_config(tmp_path / "b"), bars=bars,
+                                       source=StaticOHLCVSource(bars=bars),
+                                       requirements_path=_req(tmp_path / "b")))
 
     def _verdict(out, tag):
         root = tmp_path / tag / "run"

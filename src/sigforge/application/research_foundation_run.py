@@ -323,7 +323,7 @@ def build_qualification(*, artifacts, run, evidence, run_root, producer_identity
     return result
 
 
-async def run_foundation(config, *, source=None, bars=None):
+async def run_foundation(config, *, source=None, bars=None, requirements_path=None):
     from sigforge.layer7_evolution.alpha.hypothesis_registry import HypothesisRegistry
 
     hypothesis = HypothesisRegistry().get(HYPOTHESIS_ID)
@@ -339,7 +339,8 @@ async def run_foundation(config, *, source=None, bars=None):
         producer_identity=config.producer_identity,
     )
     if bars is None:
-        entry = await canonical_research_entry(intent, source=source)
+        entry = await canonical_research_entry(intent, source=source,
+                                                 requirements_path=requirements_path)
         bars = entry.bars
         dataset = {"dataset_ref": entry.dataset_ref}
         built = {
@@ -350,8 +351,11 @@ async def run_foundation(config, *, source=None, bars=None):
             "lock_sha": entry.lock_sha,
         }
     else:
+        provider_id = str(getattr(source, "source_id", "") or "") or None
         dataset = persist_dataset(bars, run_root=run_root, intent=intent)
-        built = build_entry_run(dataset=dataset, run_root=run_root, intent=intent)
+        built = build_entry_run(dataset=dataset, run_root=run_root, intent=intent,
+                                bars=bars, provider_id=provider_id,
+                                requirements_path=requirements_path)
     points = measure_oos(bars, config=config)
     produced = build_evidence(points, run=built, dataset_ref=dataset["dataset_ref"], config=config)
     _write_json(run_root / "evidence" / "alpha_evidence.json", {
@@ -388,6 +392,8 @@ async def run_foundation(config, *, source=None, bars=None):
     return {"config": config, "bars": bars, "points": points, "run": built,
             "evidence": produced, "artifacts": artifacts,
             "qualification": qualification, "manifest": manifest}
+
+
 
 
 

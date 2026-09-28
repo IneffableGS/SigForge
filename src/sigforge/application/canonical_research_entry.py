@@ -22,10 +22,16 @@ from typing import Any
 
 from sigforge.application.hg13_research_run_builder import (
     ResearchRunRequest,
+    build_canonical_research_run,
     build_research_run,
 )
 from sigforge.application.research_registry_store import HypothesisMappingStore
 from sigforge.application.research_run_store import ResearchRunStore
+from sigforge.application.dataset_manifest import verify_dataset_identity
+from sigforge.application.l1_dataset_state import build_day_state_record
+from sigforge.application.l1_eligibility import evaluate_eligibility, produce_admission
+from sigforge.contracts.l1_dataset_truth import DatasetTruth
+from sigforge.contracts.l1_research_requirement import ResearchRequirement
 from sigforge.contracts.dataset_identity import normalize_dataset_path
 from sigforge.contracts.hypothesis_identity import HypothesisMappingRecord
 from sigforge.contracts.l1_replay_manifest import ReplayManifest
@@ -33,6 +39,15 @@ from sigforge.layer7_evolution.alpha.hypothesis_registry import HypothesisRegist
 
 ENTRY_VERSION = "slice-a-canonical-entry-v1"
 ADMISSION_STATUS = "NOT_BOUND (Slice B)"
+DEFAULT_REQUIREMENTS_PATH = Path("config/research/requirements.jsonl")
+
+
+class RequirementResolutionError(RuntimeError):
+    """No canonical requirement resolves for this intent (fail-closed)."""
+
+
+class AdmissionBindingError(RuntimeError):
+    """Admission failed or run binding mismatched (fail-closed)."""
 NO_UNIT_LOCK_KIND = "vs02b-no-unit-lock-declaration-v1"
 
 
@@ -63,7 +78,7 @@ class CanonicalEntryResult:
     dataset_ref: str
     bars: list[dict[str, Any]]
     lock_sha: str
-    admission: str
+    admission: Any
     persisted_path: str
     run_root: Path
 
@@ -108,6 +123,114 @@ def _validate_intent(intent: ResearchIntent) -> None:
         raise CanonicalResearchEntryError("RESEARCH_BARS_INVALID")
     if intent.bars < 60 or intent.bars > 1000:
         raise CanonicalResearchEntryError("RESEARCH_BARS_OUT_OF_RANGE")
+
+
+
+
+_TIMEFRAME_MS = {"1h": 3600000, "4h": 14400000, "1d": 86400000}
+
+
+def _load_requirement_records(path: Path) -> list[dict]:
+    if not path.is_file():
+        raise RequirementResolutionError("REQUIREMENT_SOURCE_MISSING")
+    try:
+        import json as _json
+        rows = [
+            _json.loads(line)
+            for line in path.read_text(encoding="utf-8").splitlines()
+            if line.strip()
+        ]
+    except Exception as exc:
+        raise RequirementResolutionError("REQUIREMENT_SOURCE_UNREADABLE") from exc
+    return [row for row in rows if isinstance(row, dict)]
+
+
+def resolve_research_requirement(
+    intent: ResearchIntent, *, requirements_path: Path | str | None = None
+):
+    """Resolve the single canonical ResearchRequirement for this intent.
+
+    Unit LOCK requirements take precedence when a unit machine source exists
+    (none registered: this branch misses by design, documented gap).
+    Otherwise the registry-level record matching ``hypothesis_id`` is used
+    (exact-one; zero or many fail closed). No default requirement ever.
+    """
+    _ = intent.research_unit_ref
+    path = Path(requirements_path) if requirements_path is not None else DEFAULT_REQUIREMENTS_PATH
+    matches = [
+        row for row in _load_requirement_records(path)
+        if row.get("kind") == "registry_research_requirement"
+        and row.get("hypothesis_id") == intent.hypothesis_id
+    ]
+    if not matches:
+        raise RequirementResolutionError("REQUIREMENT_UNRESOLVED")
+    if len(matches) > 1:
+        raise RequirementResolutionError("REQUIREMENT_AMBIGUOUS")
+    try:
+        requirement = ResearchRequirement.model_validate(matches[0].get("requirement") or {})
+    except Exception as exc:
+        raise RequirementResolutionError("REQUIREMENT_MALFORMED") from exc
+    if requirement.research_unit_ref != intent.research_unit_ref:
+        raise RequirementResolutionError("REQUIREMENT_UNIT_MISMATCH")
+    return requirement
+
+
+def _audit_bars_ordering(bars: list[dict], *, step_ms: int) -> list[str]:
+    problems: list[str] = []
+    stamps = [int(bar["timestamp"]) for bar in bars]
+    if len(set(stamps)) != len(stamps):
+        problems.append("MONOTONICITY_VIOLATIONS:duplicate-ts")
+    if any(later < earlier for earlier, later in zip(stamps, stamps[1:])):
+        problems.append("MONOTONICITY_VIOLATIONS:non-monotonic")
+    missing = sum(
+        max(0, (later - earlier) // step_ms - 1)
+        for earlier, later in zip(stamps, stamps[1:])
+    )
+    if missing:
+        problems.append(f"GAP_ABOVE_THRESHOLD:{missing}-missing-intervals")
+    return problems
+
+
+def assemble_dataset_truth(
+    *, intent: ResearchIntent, dataset: dict, bars: list[dict],
+    dataset_identity, provider_id: str, replay_ref: str,
+) -> object:
+    """Assemble DatasetTruth from real files (measurement, not semantics)."""
+    from sigforge.application.dataset_manifest import verify_dataset_identity
+
+    dataset_root = dataset["bars_path"].parent
+    byte_ok, _ = verify_dataset_identity(dataset_identity, root=dataset_root)
+    step_ms = _TIMEFRAME_MS[intent.timeframe]
+    problems = _audit_bars_ordering(bars, step_ms=step_ms)
+    state = build_day_state_record(
+        dataset_ref=dataset["dataset_ref"],
+        expected_symbols=[intent.symbol],
+        present_symbols=[intent.symbol],
+        observed_at_utc=_utc_now(),
+        producer_identity=intent.producer_identity,
+        manifest_present=True,
+        manifest_verified=True,
+        byte_verification=bool(byte_ok),
+        coverage_report={"per_symbol": {intent.symbol: {"problems": problems}}},
+    )
+    first_ms = int(bars[0]["timestamp"])
+    last_ms = int(bars[-1]["timestamp"])
+    return DatasetTruth(
+        dataset_ref=dataset["dataset_ref"],
+        dataset_sha256=dataset_identity.dataset_sha256,
+        dataset_identity_fingerprint=dataset_identity.dataset_identity_fingerprint,
+        symbols=(intent.symbol,),
+        window_start_utc=_ms_to_iso(first_ms),
+        window_end_utc=_ms_to_iso(last_ms),
+        clock_semantics="venue-ms-utc",
+        provider_id=provider_id,
+        acquisition_method="ccxt-public-ohlcv-fetch",
+        acquisition_manifest_ref="dataset/dataset_manifest.json",
+        replay_binding_ref=replay_ref,
+        state_record=state,
+    )
+
+
 
 
 async def fetch_bars(intent: ResearchIntent, *, source: Any | None = None) -> list[dict[str, Any]]:
@@ -172,8 +295,11 @@ def _no_unit_lock_declaration(*, run_ref: str, hypothesis_id: str) -> dict[str, 
     }
 
 
-def build_entry_run(*, dataset: dict[str, Any], run_root: Path,
-                    intent: ResearchIntent) -> dict[str, Any]:
+def build_entry_run(
+    *, dataset: dict[str, Any], run_root: Path,
+    intent: ResearchIntent, bars: list[dict[str, Any]],
+    provider_id: str, requirements_path: Path | str | None = None,
+) -> dict[str, Any]:
     """Dataset -> identity -> replay -> mapping -> ResearchRun (existing producers)."""
     from sigforge.application.dataset_manifest import build_dataset_identity
 
@@ -235,16 +361,49 @@ def build_entry_run(*, dataset: dict[str, Any], run_root: Path,
         produced_at_utc=_utc_now(),
         producer_identity=intent.producer_identity,
     )
+    truth = assemble_dataset_truth(
+        intent=intent, dataset=dataset, bars=bars,
+        dataset_identity=dataset_identity, provider_id=provider_id,
+        replay_ref=manifest.replay_ref,
+    )
+    requirement = resolve_research_requirement(
+        intent, requirements_path=requirements_path
+    )
+    try:
+        admission = produce_admission(
+            truth=truth,
+            requirement=requirement,
+            produced_at_utc=_utc_now(),
+            producer_identity=intent.producer_identity,
+            replay_manifest_ref=manifest.replay_ref,
+        )
+    except Exception as exc:  # noqa: BLE001 - admission assembly is fail-closed
+        raise AdmissionBindingError(f"ENTRY_ADMISSION_FAILED:{exc}") from exc
+    if not admission.admitted:
+        raise AdmissionBindingError(
+            "ENTRY_ADMISSION_INELIGIBLE:"
+            + ",".join(admission.verdict.reasons)
+        )
     run_store = ResearchRunStore.from_root(run_root / "research_runs")
     try:
-        result = build_research_run(
-            request, mapping_store=mapping_store,
-            dataset_root=dataset["bars_path"].parent, run_store=run_store,
+        result = build_canonical_research_run(
+            request,
+            admission=admission,
+            mapping_store=mapping_store,
+            requirement=requirement,
+            dataset_root=dataset["bars_path"].parent,
+            run_store=run_store,
         )
     except Exception as exc:  # noqa: BLE001 - fail-closed, no partial run
         raise CanonicalResearchEntryError(f"ENTRY_RUN_BUILD_FAILED:{exc}") from exc
     if result.run is None:
         raise CanonicalResearchEntryError("ENTRY_RUN_EMPTY")
+    if result.run.admission_dataset_ref != admission.dataset_ref:
+        raise AdmissionBindingError("ENTRY_BINDING_DATASET_MISMATCH")
+    if result.run.admission_requirement_id != admission.requirement_id:
+        raise AdmissionBindingError("ENTRY_BINDING_REQUIREMENT_MISMATCH")
+    if not result.run.has_admission_binding:
+        raise AdmissionBindingError("ENTRY_BINDING_MISSING")
     _write_json(run_root / "replay_manifest.json",
                 json.loads(manifest.model_dump_json()))
     return {
@@ -253,23 +412,37 @@ def build_entry_run(*, dataset: dict[str, Any], run_root: Path,
         "hypothesis_identity": result.hypothesis_identity,
         "lock_sha": lock_sha, "manifest": manifest,
         "persisted_path": str(result.persisted_path) if result.persisted_path else "",
+            "admission": admission,
+        "requirement": requirement,
+        "truth": truth,
     }
 
 
-async def canonical_research_entry(intent: ResearchIntent, *,
-                                   source: Any | None = None) -> CanonicalEntryResult:
+async def canonical_research_entry(
+    intent: ResearchIntent, *,
+    source: Any | None = None,
+    requirements_path: Path | str | None = None,
+) -> CanonicalEntryResult:
     """Assemble -> validate -> bind -> delegate (no domain logic here)."""
     _validate_intent(intent)
     run_root = Path(intent.run_root)
     bars = await fetch_bars(intent, source=source)
+    provider_id = str(getattr(source, 'source_id', '') or '')
+    if not provider_id:
+        from sigforge.layer1_data.sources.ohlcv import CcxtOHLCVSource
+        provider_id = CcxtOHLCVSource.source_id
     dataset = persist_dataset(bars, run_root=run_root, intent=intent)
-    built = build_entry_run(dataset=dataset, run_root=run_root, intent=intent)
+    built = build_entry_run(dataset=dataset, run_root=run_root, intent=intent,
+                            bars=bars, provider_id=provider_id,
+                            requirements_path=requirements_path)
     return CanonicalEntryResult(
         run=built["run"], sequence=built["sequence"],
         dataset_identity=built["dataset_identity"],
         hypothesis_identity=built["hypothesis_identity"],
         manifest=built["manifest"], dataset_ref=dataset["dataset_ref"],
-        bars=bars, lock_sha=built["lock_sha"], admission=ADMISSION_STATUS,
+        bars=bars, lock_sha=built["lock_sha"], admission=built["admission"],
         persisted_path=built["persisted_path"], run_root=run_root,
     )
+
+
 

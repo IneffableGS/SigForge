@@ -64,6 +64,41 @@ def _static_source(bars: list[dict]) -> StaticOHLCVSource:
     return StaticOHLCVSource(bars=bars)
 
 
+def _req(parent: Path) -> Path:
+    """Test-only static requirement record (never production)."""
+    import json as _json
+    Path(parent).mkdir(parents=True, exist_ok=True)
+    path = Path(parent) / 'req.jsonl'
+    record = {
+        "kind": "registry_research_requirement",
+        "hypothesis_id": "H03",
+        "declared_by": "vs02b-test",
+        "declared_at": "2026-09-28",
+        "declared_reason": "test-only static fixture scope",
+        "requirement": {
+            "requirement_id": "req-h03-test-v1",
+            "research_unit_ref": "H03-direct-no-unit",
+            "required_provider": "static_ohlcv",
+            "required_ordering": "MONOTONIC_REQUIRED",
+            "required_seal": "SEALED_REQUIRED",
+            "required_provenance": True,
+            "required_byte_identity": "BYTE_IDENTITY_REQUIRED",
+            "required_replay_semantics": True,
+            "gaps_tolerated": False,
+            "tolerance_constraints": [],
+        },
+    }
+    path.write_text(_json.dumps(record, sort_keys=True) + chr(10), encoding="utf-8")
+    return path
+
+
+def _run(config, **kw):
+    from pathlib import Path as _P
+    from sigforge.layer1_data.sources.ohlcv import StaticOHLCVSource
+    kw.setdefault("source", StaticOHLCVSource(bars=kw.get("bars") or []))
+    return asyncio.run(run_foundation(config, requirements_path=_req(_P(config.run_root).parent), **kw))
+
+
 # T1 — real Binance data -> DatasetIdentity (live, small window)
 
 def test_t1_real_data_dataset_identity(tmp_path) -> None:
@@ -73,7 +108,11 @@ def test_t1_real_data_dataset_identity(tmp_path) -> None:
     bars = asyncio.run(fetch_bars(config))
     assert len(bars) == 60
     assert all(set(b) >= {"timestamp", "open", "high", "low", "close", "volume"} for b in bars)
-    dataset = persist_dataset(bars, run_root=tmp_path / "run", config=config)
+    from sigforge.application.canonical_research_entry import ResearchIntent
+    intent = ResearchIntent(hypothesis_id="H03", symbol=config.symbol,
+                           timeframe=config.timeframe, bars=60,
+                           run_root=tmp_path / "run")
+    dataset = persist_dataset(bars, run_root=tmp_path / "run", intent=intent)
     identity = build_dataset_identity(dataset_ref=dataset["dataset_ref"], files=[dataset["bars_path"].name], lock_sha256="a" * 64, root=dataset["bars_path"].parent, dataset_window={"first": "2026-01-01T00:00:00+00:00", "last": "2026-02-01T00:00:00+00:00"}, rows=60)
     assert len(identity.dataset_identity_fingerprint) == 64
 
@@ -94,7 +133,7 @@ def test_t2_replay_and_run_from_real_data(tmp_path) -> None:
 
 def test_t4_run_to_evidence_static(tmp_path) -> None:
     config = _small_config(tmp_path)
-    out = asyncio.run(run_foundation(config, bars=_synthetic_bars()))
+    out = _run(config, bars=_synthetic_bars())
     evidence = out["evidence"]["evidence"]
     assert evidence.sample_count > 0
     assert evidence.hypothesis_id == HYPOTHESIS_ID
@@ -105,7 +144,7 @@ def test_t4_run_to_evidence_static(tmp_path) -> None:
 
 def test_t5_evidence_identity_linkage(tmp_path) -> None:
     config = _small_config(tmp_path)
-    out = asyncio.run(run_foundation(config, bars=_synthetic_bars()))
+    out = _run(config, bars=_synthetic_bars())
     identity = out["evidence"]["identity"]
     assert identity.research_run_id == out["run"]["run"].research_run_id
     assert identity.dataset_identity_fingerprint == (
@@ -119,7 +158,7 @@ def test_t5_evidence_identity_linkage(tmp_path) -> None:
 
 def test_t6_criterion_artifacts(tmp_path) -> None:
     config = _small_config(tmp_path)
-    out = asyncio.run(run_foundation(config, bars=_synthetic_bars()))
+    out = _run(config, bars=_synthetic_bars())
     for name in ("oos", "robustness", "replication", "multiplicity"):
         path = tmp_path / "run" / "criterion" / f"{name}.json"
         assert path.is_file()
@@ -135,7 +174,7 @@ def test_t6_criterion_artifacts(tmp_path) -> None:
 
 def test_t8_qualification_insufficient_honest(tmp_path) -> None:
     config = _small_config(tmp_path)
-    out = asyncio.run(run_foundation(config, bars=_synthetic_bars()))
+    out = _run(config, bars=_synthetic_bars())
     qualification = out["qualification"]
     assert qualification.qualification_status == "INSUFFICIENT"
     assert all(v == "PASS" for v in qualification.criterion_results.values())
@@ -146,7 +185,7 @@ def test_t8_qualification_insufficient_honest(tmp_path) -> None:
 
 def test_t9_no_candidate_without_qualified(tmp_path) -> None:
     config = _small_config(tmp_path)
-    asyncio.run(run_foundation(config, bars=_synthetic_bars()))
+    _run(config, bars=_synthetic_bars())
     assert not (tmp_path / "run" / "candidate.json").exists()
     assert not (tmp_path / "run" / "evidence_package.json").exists()
     assert out_manifest(tmp_path)["certification"].startswith("NOT_RUN")
@@ -170,7 +209,7 @@ def test_t11_no_fill_binding_rejected() -> None:
 
 def test_t12_certification_not_reached(tmp_path) -> None:
     config = _small_config(tmp_path)
-    asyncio.run(run_foundation(config, bars=_synthetic_bars()))
+    _run(config, bars=_synthetic_bars())
     assert out_manifest(tmp_path)["certification"].startswith("NOT_RUN")
 
 
@@ -195,8 +234,8 @@ def test_t13_no_legacy_imports() -> None:
 
 def test_t14_deterministic_replay(tmp_path) -> None:
     bars = _synthetic_bars()
-    first = asyncio.run(run_foundation(_small_config(tmp_path / "a"), bars=bars))
-    second = asyncio.run(run_foundation(_small_config(tmp_path / "b"), bars=bars))
+    first = _run(_small_config(tmp_path / "a"), bars=bars)
+    second = _run(_small_config(tmp_path / "b"), bars=bars)
     assert (first["run"]["dataset_identity"].dataset_identity_fingerprint
             == second["run"]["dataset_identity"].dataset_identity_fingerprint)
     assert first["run"]["run"].research_run_id == second["run"]["run"].research_run_id
@@ -208,7 +247,7 @@ def test_t14_deterministic_replay(tmp_path) -> None:
 
 def test_t15_provenance_chain(tmp_path) -> None:
     config = _small_config(tmp_path)
-    asyncio.run(run_foundation(config, bars=_synthetic_bars()))
+    _run(config, bars=_synthetic_bars())
     manifest = out_manifest(tmp_path)
     root = tmp_path / "run"
     for rel in ("dataset/bars.jsonl", "no_unit_lock.json", "replay_manifest.json",
@@ -227,14 +266,14 @@ def test_t15_provenance_chain(tmp_path) -> None:
 def test_t16_empty_bars_fail_closed(tmp_path) -> None:
     config = _small_config(tmp_path)
     with pytest.raises((FoundationRunError, CanonicalResearchEntryError)):
-        asyncio.run(run_foundation(config, bars=[]))
+        _run(config, bars=[])
 
 
 # N4/N5 — tampered criterion artifact => FAIL (not PASS)
 
 def test_n5_tampered_artifact_fails(tmp_path) -> None:
     config = _small_config(tmp_path)
-    out = asyncio.run(run_foundation(config, bars=_synthetic_bars()))
+    out = _run(config, bars=_synthetic_bars())
     qualification = out["qualification"]
     tampered = dict(qualification.criterion_artifacts)
     first = next(iter(tampered))
@@ -253,6 +292,8 @@ def test_n5_tampered_artifact_fails(tmp_path) -> None:
     )
     assert bad is not None
     assert bad.criterion_results[first] == "FAIL"
+
+
 
 
 
