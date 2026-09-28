@@ -99,3 +99,23 @@ Per-slice Scope/Files/Ownership/Preconditions/Implementation/Tests/Verification/
 Acceptance/Boundary/Checkpoint defined at implementation time (§10 task spec);
 proof rule: real-data run + no synthetic + frozen clean + milestone commit.
 push = NOT DONE.
+
+## Slice A — Canonical Research Entry (IMPLEMENTED)
+
+- Objective: single canonical route intent -> dataset -> replay -> run.
+- Design: `canonical_research_entry(intent)` assembles/validates/binds/delegates;
+  domain logic stays in existing producers (identity/manifest/run stores).
+- Files: NEW application/canonical_research_entry.py; research_foundation_run.py
+  refactored to delegate (no duplication); tests/test_slice_a_canonical_entry.py (11 tests).
+- Ownership: Research plane, application layer.
+- Call graph (graph-verified): run_foundation -> canonical_research_entry ->
+  fetch/persist/build_entry_run -> existing producers. No competing caller.
+- Tests: A construction / B invalid fail-closed / C determinism / D no-synthetic
+  imports / E no-execution contact / F live 60-bar smoke (11 passed).
+- Real-data verification: live smoke (binance-spot-btcusdt-1h, canonical sequence).
+- Acceptance AC-1..AC-16: met except AC-5 note (VS-02B script now delegates;
+  retained as measurement-half temporary path, labeled).
+- Known limitations: admission NOT_BOUND (Slice B); measurement half stays in
+  foundation_run until Slice C.
+- Admission boundary: no admission object fabricated; no verdict shape defined.
+- Commit: see milestone commit for this slice.
