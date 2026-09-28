@@ -88,6 +88,56 @@ def assemble_run_ledger(*, run_root: Path, manifest: dict[str, Any],
     return db_path
 
 
+PANEL_FACTOR_ID = "ma-crossover-h03"
+PANEL_METHOD = "ma-spread-panel-v1"
+
+
+async def fetch_panel_bars(*, symbols, timeframe="4h", limit=250, source=None):
+    from sigforge.layer1_data.models import DataKind, DataQuery
+    from sigforge.layer1_data.sources.ohlcv import CcxtOHLCVSource
+    src = source or CcxtOHLCVSource(testnet=False, default_type="spot")
+    out = {}
+    for symbol in symbols:
+        bars = await src.fetch(DataQuery(symbol=symbol, kind=DataKind.OHLCV,
+                                       timeframe=timeframe, limit=limit))
+        if not bars:
+            raise ClaimAdapterError("CLAIM_PANEL_FETCH_EMPTY:" + str(symbol))
+        out[symbol] = bars
+    return out
+
+
+def assemble_claim_panel(*, symbols_bars, panel_db, factor_id=PANEL_FACTOR_ID,
+                         ma_fast=20, ma_slow=50):
+    import sqlite3
+    from datetime import datetime, timezone
+    panel_db = Path(panel_db)
+    if panel_db.is_file():
+        panel_db.unlink()
+    panel_db.parent.mkdir(parents=True, exist_ok=True)
+    rows = 0
+    with sqlite3.connect(str(panel_db)) as conn:
+        conn.execute(
+            "CREATE TABLE factor_values (symbol TEXT, ts TEXT, factor_id TEXT, value REAL)"
+        )
+        for symbol, bars in symbols_bars.items():
+            closes = [float(b["close"]) for b in bars]
+            for i in range(ma_slow, len(closes)):
+                fast = sum(closes[i - ma_fast + 1:i + 1]) / ma_fast
+                slow = sum(closes[i - ma_slow + 1:i + 1]) / ma_slow
+                if slow == 0:
+                    continue
+                ts = datetime.fromtimestamp(int(bars[i]["timestamp"]) / 1000,
+                                          tz=timezone.utc).isoformat()
+                conn.execute(
+                    "INSERT INTO factor_values VALUES (?, ?, ?, ?)",
+                    (symbol, ts, factor_id, (fast - slow) / slow))
+                rows += 1
+        conn.commit()
+    if not rows:
+        raise ClaimAdapterError("CLAIM_PANEL_EMPTY")
+    return panel_db
+
+
 def read_universe_fingerprint(*, universe_version: str = UNIVERSE_VERSION) -> str:
     """Read-only reference to the existing universe contract (never minted)."""
     path = Path("data") / "universe" / f"{universe_version}.json"
@@ -129,7 +179,8 @@ def assemble_run_panel(*, run_root: Path, bars: list[dict[str, Any]]) -> Path:
 
 def build_submission(*, run_root: Path, manifest: dict[str, Any],
                      dataset_manifest: dict[str, Any], panel_db: Path,
-                     universe_fingerprint: str) -> ClaimSubmission:
+                     universe_fingerprint: str,
+                     cycle_db=None) -> ClaimSubmission:
     first_ms = int(dataset_manifest["first_ts_ms"])
     last_ms = int(dataset_manifest["last_ts_ms"])
     cutoff = datetime.fromtimestamp(first_ms / 1000, tz=timezone.utc).date().isoformat()
@@ -144,6 +195,7 @@ def build_submission(*, run_root: Path, manifest: dict[str, Any],
         panel_db=str(panel_db),
         window_days=210,
         seed=0,
+        cycle_db=(str(cycle_db) if cycle_db else ""),
     )
     _write_json(run_root / "claim" / "submission.json", {
         "hypothesis_id": submission.hypothesis_id,
@@ -164,23 +216,31 @@ def build_submission(*, run_root: Path, manifest: dict[str, Any],
 def run_claim(*, run_root: Path, manifest: dict[str, Any],
               evidence_record: dict[str, Any], bars: list[dict[str, Any]],
               falsifiable_ic_range: tuple[float, float],
-              expected_direction: str = "long") -> dict[str, Any]:
+              expected_direction: str = "long",
+              panel_db=None, cycle_db=None,
+              lifecycle_db=None, record: bool = True) -> dict[str, Any]:
     """Execute the existing claim plane on run-owned inputs; persist verdict."""
     dataset_manifest = _read_json(run_root / "dataset" / "dataset_manifest.json")
     assemble_run_ledger(run_root=run_root, manifest=manifest, evidence_record=evidence_record)
-    panel_db = assemble_run_panel(run_root=run_root, bars=bars)
+    if panel_db is None:
+        panel_db = assemble_run_panel(run_root=run_root, bars=bars)
     universe_fingerprint = read_universe_fingerprint()
     submission = build_submission(
         run_root=run_root, manifest=manifest, dataset_manifest=dataset_manifest,
         panel_db=panel_db, universe_fingerprint=universe_fingerprint,
+        cycle_db=cycle_db,
     )
     ledger = EvaluationLedger(run_root / "claim" / "evaluation.db")
+    submissions_dir = run_root / "claim" / "submissions"
     try:
         verdict = evaluate_claim(
             submission, ledger,
             expected_direction=expected_direction,
             falsifiable_ic_range=falsifiable_ic_range,
             effective_regime="all",
+            lifecycle_db=lifecycle_db,
+            submissions_dir=submissions_dir,
+            record=record,
         )
     except Exception as exc:  # noqa: BLE001 - plane failure is fail-closed
         raise ClaimAdapterError(f"CLAIM_EVALUATION_FAILED:{exc}") from exc
