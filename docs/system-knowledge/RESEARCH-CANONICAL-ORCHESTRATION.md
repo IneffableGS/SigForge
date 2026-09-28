@@ -142,3 +142,31 @@ push = NOT DONE.
 - Real-data verification: persisted VS-02B run re-measured (944 points, net -3.933, identity bound).
 - No certification gating in producer; no claim/qualification smuggling.
 - Commit: see milestone commit for this slice.
+
+## M-D — Evidence -> Claim -> Qualification (IMPLEMENTED)
+
+- claim_plane_adapter extended: fetch_panel_bars (10-symbol real fetch),
+  assemble_claim_panel (MA-spread factor values, existing schema), run_claim
+  accepts prebuilt panel_db + cycle passthrough; single-symbol assembler
+  converged into it (M-G, one route).
+- Real verdicts come from the untouched plane (INSUFFICIENT/NOT_CLAIMED).
+- claim_to_qualification unchanged (existing producer).
+
+## M-E — Qualification -> Candidate -> Package -> Certification (IMPLEMENTED)
+
+- NEW canonical_certification_path.py: qualify_to_candidate (QUALIFIED-only,
+  else NO_CANDIDATE record), candidate_to_package (None-safe),
+  package_to_certification (existing entry; zero fills -> honest NOT_CERTIFIED path).
+- No threshold/semantic/identity changes.
+
+## M-F — End-to-End Real Run (e2e-real-1, VERIFIED)
+
+- 500-bar BTC run (net -8.871, n 214) + 10x600 4h panel, all real.
+- claim NOT_CLAIMED/missing_cycle_provenance (no B3C fabrication) ->
+  qualification NOT_QUALIFIED (artifacts PASS) -> NO_CANDIDATE ->
+  NOT_BUILT -> NOT_RUN. Chain fully executed, verdicts honest.
+
+## M-G — Final Verification
+
+- Single canonical route per stage (convergence done); 210 absent from spine
+  (re-grepped); frozen clean; eligibility FALSE; orders ZERO.

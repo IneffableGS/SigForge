@@ -154,27 +154,11 @@ def read_universe_fingerprint(*, universe_version: str = UNIVERSE_VERSION) -> st
 
 
 def assemble_run_panel(*, run_root: Path, bars: list[dict[str, Any]]) -> Path:
-    """Run-owned 4h-schema panel DB with REAL single-symbol content.
-
-    One symbol cannot satisfy the plane's 10-symbol panel rule; the resulting
-    INSUFFICIENT is a real evaluation of real content, not a missing file.
-    """
-    db_path = run_root / "claim" / "panel.db"
-    if db_path.is_file():
-        db_path.unlink()
-    db_path.parent.mkdir(parents=True, exist_ok=True)
-    with sqlite3.connect(str(db_path)) as conn:
-        conn.execute(
-            "CREATE TABLE factor_values (symbol TEXT, ts TEXT, factor_id TEXT, value REAL)"
-        )
-        for bar in bars:
-            ts = datetime.fromtimestamp(int(bar["timestamp"]) / 1000, tz=timezone.utc).isoformat()
-            conn.execute(
-                "INSERT INTO factor_values VALUES (?, ?, ?, ?)",
-                ("BTC/USDT", ts, FACTOR_ID, float(bar["close"])),
-            )
-        conn.commit()
-    return db_path
+    """Single-symbol panel via the canonical multi-symbol assembler."""
+    return assemble_claim_panel(
+        symbols_bars={"BTC/USDT": bars},
+        panel_db=run_root / "claim" / "panel.db",
+    )
 
 
 def build_submission(*, run_root: Path, manifest: dict[str, Any],
