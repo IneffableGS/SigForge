@@ -38,26 +38,53 @@
 真实 universe contract 存在：`data/universe/binance_spot_v1.json`（只读引用，不 mint）。
 本 run（单 symbol 1h）止于 panel/universe 门是真实求值，不是缺文件走捷径。
 
-## 4. Implementation（PHASE B 待填）
+## 4. Implementation
 
-## 5. Real Run Evidence（PHASE B 待填）
+唯一新模块 `src/sigforge/application/claim_plane_adapter.py`（`vs02c-claim-adapter-v1`）：run-scoped ledger 组装（不碰共享 eval DB）→ 真实 universe 只读引用（fingerprint 照抄文件）→ run-owned 单 symbol panel DB（真实内容）→ ClaimSubmission 绑定 run/evidence/dataset → `evaluate_claim` 原样调用 → verdict 落盘 → `claim_to_qualification` 经既有 producer。复用零修改。
 
-## 6. Claim Verdict（PHASE C 待填）
+## 5. Real Run Evidence
 
-## 7. Qualification Result（PHASE C 待填）
+沿用 VS-02B 真实 run（run_id 50ce0726…，944 points，net -3.933，n=497）。claim 输入全部来自该 run 落盘物。
 
-## 8. Candidate / Package / Certification Status（待填）
+## 6. Claim Verdict
 
-## 9. Economic Binding Status（待填：NOT_AVAILABLE）
+INSUFFICIENT，reason=panel_unavailable（symbols=1<10，timestamps=1000，factor 真实；universe 指纹已通过）。Path B。
 
-## 10. Provenance（待填）
+## 7. Qualification Result
 
-## 11. Tests（待填）
+INSUFFICIENT（4 artifacts 全 PASS；claim INSUFFICIENT 决定）。落 `claim/qualification.json`；VS-02B 版 qualification.json 保留不动。
 
-## 12. Boundary（Frozen ZERO-DIFF 目标；余待填）
+## 8. Candidate / Package / Certification Status
 
-## 13. Git Commits（待填，push = NOT DONE）
+NOT_CREATED / NOT_BUILT / NOT_RUN（§18：INSUFFICIENT 即停）。
 
-## 14. Remaining Blocker（待填）
+## 9. Economic Binding Status
 
-## 15. Final Verdict（待填）
+NOT_AVAILABLE（零 fills；零修改）。
+
+## 10. Provenance
+
+dataset → ReplayManifest → ResearchRun → EvidenceIdentity → artifacts → ClaimMeasurement → ClaimSubmission → ClaimVerdict → QualificationResult；run-root/claim/ 下 measurement/submission/verdict/panel.db/evaluation.db/qualification.json 全在。
+
+## 11. Tests
+
+Focused 15 passed（T1-T16）；回归见 §12。Full pytest NOT RUN。
+
+## 12. Boundary
+
+Frozen ZERO-DIFF（实测）；C06/C07/C08/D7/OMS/Certification/REAL_TRADING_ELIGIBLE unchanged；Legacy untouched；Mainnet/Testnet 零接触；零订单。
+
+回归：VS-02C focused 15 + VS-02B 静态 12 + VS-01A/B 32 passed。
+
+## 13. Git Commits
+
+e32c0ec audit baseline；本轮 Checkpoint 1（见下）；push = NOT DONE。
+
+## 14. Remaining Blocker
+
+唯一 blocker：multi-symbol 4h universe panel（10 symbols/210ts）+ 210 天窗口的真实数据工程。语义侧无缺口。
+
+## 15. Final Verdict
+
+VS-02C = PASS（Path B：Claim Plane 被真实打通，真实 INSUFFICIENT 驱动真实 Qualification；QUALIFIED 非目标）。
+
