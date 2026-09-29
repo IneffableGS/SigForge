@@ -229,6 +229,116 @@ def measure_event_direction_oos(
     return points
 
 
+def filter_events_by_regime(
+    bars: list[dict[str, Any]],
+    events: list[Any],
+    *,
+    label_fn: Any,
+    regimes: tuple[str, ...] = ("trending",),
+    lookback: int = 60,
+    symbol: str = "",
+) -> list[Any]:
+    """Keep events whose PIT regime label (window ending at the signal bar) matches.
+
+    ``label_fn(window, symbol=...)`` receives only bars[:signal+1] (never
+    future bars). Events without a full lookback window are skipped. Pure.
+    """
+    if not isinstance(lookback, int) or isinstance(lookback, bool) or lookback <= 0:
+        raise ValueError(f"lookback must be a positive int, got {lookback!r}")
+    wanted = set(regimes)
+    kept: list[Any] = []
+    for event in events:
+        index = int(getattr(event, "index", -1))
+        if index + 1 < lookback or index >= len(bars):
+            continue
+        window = bars[index - lookback + 1:index + 1]
+        if label_fn(window, symbol=symbol) in wanted:
+            kept.append(event)
+    return kept
+
+
+def build_directional_evidence(
+    *,
+    points: list[Any],
+    direction: int,
+    run: Any,
+    dataset_ref: str,
+    hypothesis_id: str,
+    horizon_bars: int,
+    cost_bps: float,
+    protocol: str = "h03-v1-event-v1",
+) -> dict[str, Any]:
+    """One direction subset -> measured edge -> AlphaEvidence -> EvidenceIdentityV1.
+
+    Direction separation is extensional: each call consumes exactly one
+    direction subset, and the trace fingerprint binds the direction, so LONG
+    and SHORT always yield distinct identities. Reuses the existing edge
+    statistics and evidence validator untouched.
+    """
+    from sigforge.layer7_evolution.alpha.evidence_pipeline import (
+        compute_measured_edge,
+    )
+    from sigforge.layer7_evolution.alpha.evidence_validation import (
+        validate_alpha_evidence,
+    )
+
+    if direction not in (1, -1):
+        raise ValueError(f"direction must be +1 (LONG) or -1 (SHORT), got {direction!r}")
+    if not points:
+        raise CanonicalMeasurementError("DIRECTIONAL_EVIDENCE_EMPTY")
+    for point in points:
+        prob = float(getattr(point, "raw_prob", -1.0))
+        if (prob > 0.5) != (direction == 1):
+            raise CanonicalMeasurementError("DIRECTIONAL_EVIDENCE_MIXED_DIRECTIONS")
+    _require_finite(points)
+    stats = compute_measured_edge(points, cost_bps=cost_bps, min_samples=10)
+    signed = [
+        float(p.forward_return) if direction == 1 else -float(p.forward_return)
+        for p in points
+    ]
+    trace_id = fingerprint({
+        "fingerprint_target": "h03-v1-directional-evidence-trace-v1",
+        "research_run_id": run.research_run_id,
+        "dataset_ref": dataset_ref,
+        "hypothesis_id": hypothesis_id,
+        "protocol": protocol,
+        "direction": direction,
+        "horizon_bars": int(horizon_bars),
+    })
+    record = {
+        "measurement_source": "measured",
+        "hypothesis_id": hypothesis_id,
+        "window_returns": signed,
+        "window_returns_source": dataset_ref,
+        "evidence_type": EVIDENCE_TYPE_DECLARED,
+        "sample_n": len(signed),
+        "horizon": str(horizon_bars),
+        "direction": direction,
+        "timestamp": _utc_now(),
+        "_evidence_trace_id": trace_id,
+    }
+    evidence = validate_alpha_evidence(record, hypothesis_id=hypothesis_id, tca_bps=cost_bps)
+    if evidence is None:
+        raise CanonicalMeasurementError("DIRECTIONAL_EVIDENCE_INVALID")
+    identity = EvidenceIdentityV1(
+        research_run_id=run.research_run_id,
+        run_fingerprint=run.run_fingerprint,
+        sequence_id=run.sequence_ref.sequence_id,
+        sequence_fingerprint=run.sequence_ref.sequence_fingerprint,
+        research_unit_ref=run.research_unit_ref,
+        lock_sha256=run.lock_sha256,
+        dataset_identity_fingerprint=run.dataset_identity.dataset_identity_fingerprint,
+        hypothesis_identity_fingerprint=run.hypothesis_identity.mapping_fingerprint,
+        production_hypothesis_id="no-production-counterpart",
+        economic_unit_version=run.economic_unit_version,
+        evidence_type=EVIDENCE_TYPE_DECLARED,
+        horizon=int(horizon_bars),
+        sample_n=len(signed),
+        validation_trace_ids=(trace_id,),
+    )
+    return {"evidence": evidence, "identity": identity, "stats": stats, "record": record}
+
+
 def _read_bars(dataset_dir: Path) -> list[dict[str, Any]]:
     bars_path = dataset_dir / "bars.jsonl"
     if not bars_path.is_file():
