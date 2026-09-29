@@ -43,6 +43,36 @@ def normalize_ics(ics: list[float], expected_direction: str) -> list[float]:
     return canonicalize_ic_series(ics, expected_direction)
 
 
+def circular_block_bootstrap_means(
+    values: list[float],
+    *,
+    r: int,
+    seed: int,
+) -> np.ndarray:
+    """Shared circular block bootstrap resampling core.
+
+    Generic over any 1-D series (block length = max(1, int(sqrt(n)))); quantile
+    and decision semantics belong to callers. Extracted from ``_bootstrap_ci``
+    without behavior change: same seed stream, same blocks, same means.
+    """
+    arr = np.asarray(list(values), dtype=float)
+    n = int(arr.shape[0])
+    if n < 2:
+        raise ValueError("bootstrap requires >= 2 samples")
+    if r < 1:
+        raise ValueError("bootstrap requires >= 1 repetition")
+    rng = np.random.default_rng(seed)
+    block = max(1, int(math.sqrt(n)))
+    blocks_per_sample = math.ceil(n / block)
+    means = np.empty(r, dtype=float)
+    for i in range(r):
+        starts = rng.integers(0, n, size=blocks_per_sample)
+        pieces = [arr[(start + np.arange(block)) % n] for start in starts]
+        sample = np.concatenate(pieces)[:n]
+        means[i] = sample.mean()
+    return means
+
+
 def _bootstrap_ci(
     ics: list[float],
     *,
@@ -51,19 +81,7 @@ def _bootstrap_ci(
     window_seed: int,
 ) -> tuple[float, float]:
     """Circular block bootstrap over THIS window's IC series only (HG-3)."""
-    n = len(ics)
-    if n < 2:
-        raise ValueError("bootstrap requires >= 2 samples")
-    rng = np.random.default_rng(window_seed)
-    block = max(1, int(math.sqrt(n)))
-    blocks_per_sample = math.ceil(n / block)
-    arr = np.asarray(ics, dtype=float)
-    means = np.empty(r, dtype=float)
-    for i in range(r):
-        starts = rng.integers(0, n, size=blocks_per_sample)
-        pieces = [arr[(start + np.arange(block)) % n] for start in starts]
-        sample = np.concatenate(pieces)[:n]
-        means[i] = sample.mean()
+    means = circular_block_bootstrap_means(ics, r=r, seed=window_seed)
     alpha = 1.0 - ci_level
     lower = float(np.quantile(means, alpha))
     upper = float(np.quantile(means, 1.0 - alpha))
