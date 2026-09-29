@@ -177,6 +177,58 @@ def build_evidence(points: list[OosPoint], *, run: Any, dataset_ref: str,
     return {"evidence": evidence, "identity": identity, "stats": stats, "record": record}
 
 
+def measure_event_direction_oos(
+    bars: list[dict[str, Any]],
+    events: list[Any],
+    *,
+    direction: int,
+    horizon_bars: int,
+) -> list[OosPoint]:
+    """Directional event-subset OOS measurement (H03 v1 contract).
+
+    One direction only (+1 LONG / -1 SHORT): selects matching crossover
+    events, enters at the first bar AFTER the signal bar, and measures the
+    forward return over ``horizon_bars`` from entry. Signal-bar return never
+    enters the window. Events without enough future bars are skipped
+    (fail-closed, no partial points). Regime conditioning (trending filter)
+    belongs to a later slice; points carry an empty regime here.
+    """
+    if direction not in (1, -1):
+        raise ValueError(f"direction must be +1 (LONG) or -1 (SHORT), got {direction!r}")
+    if not isinstance(horizon_bars, int) or isinstance(horizon_bars, bool) or horizon_bars <= 0:
+        raise ValueError(f"horizon_bars must be a positive int, got {horizon_bars!r}")
+    points: list[OosPoint] = []
+    for event in events:
+        if getattr(event, "direction", None) != direction:
+            continue
+        index = int(getattr(event, "index", -1))
+        entry = index + 1
+        exit = entry + horizon_bars
+        if index < 0 or exit >= len(bars):
+            continue
+        try:
+            entry_close = float(bars[entry]["close"])
+            exit_close = float(bars[exit]["close"])
+        except (KeyError, TypeError, ValueError):
+            continue
+        if entry_close <= 0:
+            continue
+        forward = exit_close / entry_close - 1.0
+        if not math.isfinite(forward):
+            continue
+        timestamp = datetime.fromtimestamp(
+            int(bars[index]["timestamp"]) / 1000, tz=timezone.utc
+        ).isoformat()
+        points.append(OosPoint(
+            ts=timestamp,
+            raw_prob=1.0 if direction == 1 else 0.0,
+            label=1 if forward > 0.001 else 0,
+            forward_return=forward,
+            regime="",
+        ))
+    return points
+
+
 def _read_bars(dataset_dir: Path) -> list[dict[str, Any]]:
     bars_path = dataset_dir / "bars.jsonl"
     if not bars_path.is_file():
