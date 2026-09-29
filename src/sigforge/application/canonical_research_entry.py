@@ -299,6 +299,7 @@ def build_entry_run(
     *, dataset: dict[str, Any], run_root: Path,
     intent: ResearchIntent, bars: list[dict[str, Any]],
     provider_id: str, requirements_path: Path | str | None = None,
+    replay_provider_id: str | None = None,
 ) -> dict[str, Any]:
     """Dataset -> identity -> replay -> mapping -> ResearchRun (existing producers)."""
     from sigforge.application.dataset_manifest import build_dataset_identity
@@ -324,7 +325,7 @@ def build_entry_run(
         dataset_ref=dataset["dataset_ref"],
         dataset_byte_identity=dataset_identity.dataset_sha256,
         dataset_logical_identity=dataset_identity.dataset_identity_fingerprint,
-        provider_id="ccxt-binance-spot-public",
+        provider_id=replay_provider_id or "ccxt-binance-spot-public",
         normalization_version="none-raw-klines-v1",
         clock_semantics="venue-ms-utc",
         replay_source=(normalize_dataset_path(
