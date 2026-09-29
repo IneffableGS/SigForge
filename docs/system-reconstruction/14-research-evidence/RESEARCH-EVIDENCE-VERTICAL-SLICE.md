@@ -1,6 +1,6 @@
 # Research Evidence Vertical Slice
 
-Status: IMPLEMENTED; REAL-DATA VERIFICATION PENDING
+Status: RESEARCH EVIDENCE VERTICAL SLICE = PASS
 
 ## Goal
 
@@ -37,11 +37,59 @@ Status: IMPLEMENTED; REAL-DATA VERIFICATION PENDING
 
 ## Real Binance Evidence
 
-Pending.
+- Requested run `fa96131ca059077247ce6f1776b10c223d2fa66370e7132cbd84858f6f6086ce`: not found in either `data/research_runs` or `data/foundation_runs`; approved fresh-run fallback used.
+- Source: `CcxtOHLCVSource(testnet=False, default_type="spot")`; provider `ccxt_ohlcv`; H03 requirement `req-h03-direct-v1`; Admission `ELIGIBLE`.
+- Existing H03 configuration: BTC/USDT, 1h, 1000 bars; actual window comes from venue timestamps, not an invented date range.
+
+```text
+ResearchRun:       9d00265bb5de9d6878c8f64cae0f518931b8a5a0556b571be824e2c1bda8c166
+Dataset:           binance-spot-btcusdt-1h-1787104800000-1790701200000
+DatasetIdentity:   aa16d5b5e9af193dc0892d6b108da88d9d11dde8a9b1ba9748cc5c151fa8388e
+ReplayManifest:    binance-spot-btcusdt-1h-1787104800000-1790701200000-replay
+Requirement:       req-h03-direct-v1
+Admission:         ELIGIBLE (provider=ccxt_ohlcv)
+EvidenceIdentity:  123b1a57877f0b13e9bef113d739b25ccc2f36c8587e35f42f2a0f2f02e27403
+Bars / OOS:        1000 / 944
+Evidence sample_n: 468
+Measurement:       net_edge=-15.945 bps; CI=[-26.075, -5.814] bps
+Reload:            identity and remeasured local-data content verified
+Store:             data/research_runs/research-evidence-v1/evidence/store/<EvidenceIdentityV1>.json
+```
 
 ## Verification and Git
 
 - HEAD before: `1c2b07bc8df15120452469f19beca3a50f01e157`
-- Frozen Zone: zero-diff before implementation; current diff check returned no Frozen Zone paths.
-- Original checkout `D:\SigForge` was not edited; its pre-existing WIP remains outside the managed worktree.
-- Commit and real-data verification: pending.
+- Implementation commit: `d2c849ee5d89e157f3d87f68e90580ab7af42343` — `feat(research): add canonical evidence production`.
+- Focused slice tests: 13 passed; focused + relevant regression set after real-data verification: 90 passed.
+- Python compile check and `git diff --check`: passed. Full pytest: NOT RUN.
+- Frozen Zone: ZERO-DIFF.
+- Pre-existing WIP preserved: YES; all original checkout changes remain in `D:\SigForge`, with no overlap staged or committed.
+- Push: NOT DONE.
+
+## Boundary and Provenance
+
+```text
+Binance historical data
+→ DatasetIdentity
+→ ReplayManifest
+→ ResearchDataAdmission
+→ ResearchRequirement
+→ ResearchRun
+→ AlphaEvidence
+→ EvidenceIdentityV1
+→ append-only store + verified reload
+```
+
+```text
+Claim = NOT ENTERED
+Qualification = NOT ENTERED
+Candidate = NOT ENTERED
+Certification = NOT ENTERED
+Authority = NOT ENTERED
+StrategyDecision = NOT ENTERED
+D7 = NOT ENTERED
+TradeIntent = NOT ENTERED
+Execution = NOT ENTERED
+```
+
+Remaining blocker: none within this Slice.
