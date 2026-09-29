@@ -20,9 +20,10 @@ can mistake the substrate for consumable evidence.
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from collections.abc import Mapping
+from dataclasses import dataclass, replace
 from pathlib import Path
+from typing import Any
 
 from sigforge.application.dataset_manifest import (
     build_dataset_identity,
@@ -49,6 +50,9 @@ from sigforge.contracts.dataset_identity import DatasetIdentity
 from sigforge.contracts.economic_sample import ECONOMIC_UNIT_VERSION_DEFAULT
 from sigforge.contracts.execution_model_registry import ExecutionModelRef
 from sigforge.contracts.hypothesis_identity import HypothesisIdentity
+from sigforge.contracts.l1_eligibility import ResearchDataAdmission
+from sigforge.contracts.l1_replay_manifest import ReplayManifest
+from sigforge.contracts.l1_research_requirement import ResearchRequirement
 from sigforge.contracts.research_run import (
     ResearchRun,
     SequenceRef,
@@ -112,7 +116,12 @@ def build_research_run(
     dataset_root: Path | str | None = None,
     run_store: ResearchRunStore | None = None,
 ) -> ResearchRunResult:
-    """Build (and optionally persist) one canonical ResearchRun."""
+    """Build (and optionally persist) one ResearchRun.
+
+    The reference bundle is empty here; a canonical run is produced by
+    :func:`build_canonical_research_run`, which validates an L1 admission first
+    and populates the references (B1: canonical != legacy/unbound).
+    """
     # -- hypothesis identity must come from the registry ----------------------
     identity = HypothesisIdentity(
         research_unit_ref=request.research_unit_ref,
@@ -237,3 +246,153 @@ def _empty_proof(total: int):
         excluded_events=0,
         orphan_events=tuple(sorted(fill.fill_id for fill in ())),
     )
+
+
+# ---------------------------------------------------------------------------
+# L2 canonical entry (Slice 1) — admission is REQUIRED, never optional
+# ---------------------------------------------------------------------------
+
+REASON_ADMISSION_MISSING = "ADMISSION_MISSING"
+REASON_ADMISSION_NOT_AN_OBJECT = "ADMISSION_NOT_AN_OBJECT"
+REASON_ADMISSION_NOT_ADMITTED = "ADMISSION_NOT_ADMITTED"
+REASON_ADMISSION_REQUIREMENT_MISSING = "ADMISSION_REQUIREMENT_MISSING"
+REASON_REQUIREMENT_MISMATCH = "REQUIREMENT_MISMATCH"
+REASON_DATASET_IDENTITY_MISMATCH = "DATASET_IDENTITY_MISMATCH"
+REASON_BYTE_IDENTITY_INVALID = "BYTE_IDENTITY_INVALID"
+
+
+def validate_canonical_entry(
+    *,
+    request: ResearchRunRequest,
+    admission: ResearchDataAdmission,
+    requirement: ResearchRequirement,
+    replay_manifest: ReplayManifest,
+) -> tuple[bool, tuple[str, ...]]:
+    """L2-I01 / I03 / I05b + single-requirement check (Slice 1).
+
+    ``admission=None`` is never accepted on the canonical path (B1): a run that
+    carries no admission reference is legacy/unbound, not canonical.
+    """
+    if admission is None:
+        return (False, (REASON_ADMISSION_MISSING,))
+    if not isinstance(admission, ResearchDataAdmission):
+        return (False, (REASON_ADMISSION_NOT_AN_OBJECT,))
+    if not isinstance(requirement, ResearchRequirement):
+        return (False, ("RESEARCH_REQUIREMENT_INVALID",))
+    if not isinstance(replay_manifest, ReplayManifest):
+        return (False, ("REPLAY_MANIFEST_INVALID",))
+
+    reasons: list[str] = []
+    if not admission.verdict.admitted:
+        reasons.append(REASON_ADMISSION_NOT_ADMITTED)
+    if not admission.requirement_id:
+        reasons.append(REASON_ADMISSION_REQUIREMENT_MISSING)
+    if requirement.requirement_id != admission.requirement_id:
+        reasons.append(REASON_REQUIREMENT_MISMATCH)
+    if requirement.research_unit_ref != request.research_unit_ref:
+        reasons.append("RESEARCH_REQUIREMENT_UNIT_MISMATCH")
+    if not requirement.required_replay_semantics:
+        reasons.append("REPLAY_SEMANTICS_REQUIRED")
+    if not admission.replay_manifest_ref or (
+        admission.replay_manifest_ref != replay_manifest.replay_ref
+    ):
+        reasons.append("REPLAY_REFERENCE_MISMATCH")
+    if replay_manifest.dataset_ref != request.dataset_ref:
+        reasons.append("REPLAY_DATASET_MISMATCH")
+    if (
+        replay_manifest.requirement_ref is not None
+        and replay_manifest.requirement_ref != requirement.requirement_id
+    ):
+        reasons.append("REPLAY_REQUIREMENT_MISMATCH")
+    if not getattr(request, "research_unit_ref", ""):
+        reasons.append("RESEARCH_UNIT_REF_MISSING")
+    return (not reasons, tuple(dict.fromkeys(reasons)))
+
+
+def validate_dataset_binding(
+    *, admission: Any, run: ResearchRun
+) -> tuple[bool, tuple[str, ...]]:
+    """L2-I02: the run's dataset identity must equal the admitted one."""
+    if (
+        admission.dataset_truth.dataset_identity_fingerprint
+        != run.dataset_identity.dataset_identity_fingerprint
+    ):
+        return (False, (REASON_DATASET_IDENTITY_MISMATCH,))
+    return (True, ())
+
+
+def build_canonical_research_run(
+    request: ResearchRunRequest,
+    *,
+    admission: ResearchDataAdmission,
+    mapping_store: HypothesisMappingStore,
+    requirement: ResearchRequirement,
+    replay_manifest: ReplayManifest,
+    execution_model_store: ExecutionModelStore | None = None,
+    dataset_root: Path | str | None = None,
+    run_store: ResearchRunStore | None = None,
+) -> ResearchRunResult:
+    """Canonical research entry: admission required, validated before any write.
+
+    Validate the admission, requirement and replay manifest before construction;
+    verify actual dataset bytes and all bindings before saving a ResearchRun.
+    A rejected entry never persists a canonical run.
+    """
+    ok, reasons = validate_canonical_entry(
+        request=request,
+        admission=admission,
+        requirement=requirement,
+        replay_manifest=replay_manifest,
+    )
+    if not ok:
+        raise ResearchRunRequestError("CANONICAL_ENTRY_INVALID:" + ",".join(reasons))
+
+    result = build_research_run(
+        request,
+        mapping_store=mapping_store,
+        execution_model_store=execution_model_store,
+        dataset_root=dataset_root,
+        run_store=None,
+    )
+    if result.run is None:  # defensive: a successful build always yields a run
+        raise ResearchRunRequestError("CANONICAL_ENTRY_BUILD_FAILED")
+    run = result.run.model_copy(
+        update={
+            "admission": admission,
+            "admission_dataset_ref": admission.dataset_ref,
+            "admission_requirement_id": admission.requirement_id,
+            "replay_manifest_ref": replay_manifest.replay_ref,
+        }
+    )
+    result = replace(result, run=run)
+
+    bound_ok, bound_reasons = verify_run_binding(
+        run,
+        result.sequence,
+        admission=admission,
+        requirement=requirement,
+        replay_manifest=replay_manifest,
+    )
+    if not bound_ok:
+        raise ResearchRunRequestError(
+            "CANONICAL_ENTRY_BINDING_INVALID:" + ",".join(bound_reasons)
+        )
+
+    if run_store is not None:
+        persisted_path = run_store.save_run(
+            run,
+            result.sequence,
+            admission=admission,
+            requirement=requirement,
+            replay_manifest=replay_manifest,
+        )
+        loaded = run_store.find_run(
+            run.research_run_id,
+            admission=admission,
+            requirement=requirement,
+            replay_manifest=replay_manifest,
+        )
+        if loaded.run_fingerprint != run.run_fingerprint:
+            raise ResearchRunRequestError("CANONICAL_ENTRY_RELOAD_MISMATCH")
+        result = replace(result, persisted_path=persisted_path)
+    return result

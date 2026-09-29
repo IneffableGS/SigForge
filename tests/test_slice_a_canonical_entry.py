@@ -16,11 +16,17 @@ import pytest
 import json
 
 from sigforge.application.canonical_research_entry import (
-    ADMISSION_STATUS,
     CanonicalResearchEntryError,
     ResearchIntent,
     canonical_research_entry,
 )
+from sigforge.application.hg13_research_run_builder import (
+    ResearchRunRequest,
+    build_canonical_research_run,
+)
+from sigforge.application.research_registry_store import HypothesisMappingStore
+from sigforge.application.research_run_store import ResearchRunStore
+from sigforge.contracts.l1_replay_manifest import ReplayManifest
 from sigforge.layer1_data.sources.ohlcv import StaticOHLCVSource
 
 
@@ -148,7 +154,7 @@ def test_e_no_execution_contact() -> None:
     root = Path(__file__).resolve().parents[1] / "src" / "sigforge"
     text = (root / "application" / "canonical_research_entry.py").read_text(encoding="utf-8")
     for token in ("C06", "C07", "C08", "execute_intent", "submit_order",
-                  "REAL_TRADING_ELIGIBLE", "ResearchDataAdmission"):
+                  "REAL_TRADING_ELIGIBLE"):
         assert token not in text, token
 
 
@@ -159,3 +165,41 @@ def test_f_real_data_smoke(tmp_path) -> None:
     assert entry.dataset_ref.startswith("binance-spot-btcusdt-1h-")
     assert entry.sequence.is_canonical is True
     assert (entry.run_root / "dataset" / "bars.jsonl").is_file()
+    manifest = ReplayManifest.model_validate(
+        json.loads((entry.run_root / "replay_manifest.json").read_text(encoding="utf-8"))
+    )
+    store = ResearchRunStore.from_root(entry.run_root / "research_runs")
+    loaded = store.find_run(
+        entry.run.research_run_id,
+        requirement=entry.requirement,
+        replay_manifest=manifest,
+    )
+    assert loaded.run_fingerprint == entry.run.run_fingerprint
+    assert loaded.admission == entry.admission
+
+    replayed = build_canonical_research_run(
+        ResearchRunRequest(
+            run_kind=entry.run.run_kind,
+            research_unit_ref=entry.run.research_unit_ref,
+            lock_sha256=entry.run.lock_sha256,
+            dataset_ref=entry.dataset_identity.dataset_ref,
+            dataset_files=entry.dataset_identity.file_paths(),
+            research_hypothesis_ref=entry.hypothesis_identity.research_hypothesis_ref,
+            production_hypothesis_id=entry.hypothesis_identity.production_hypothesis_id,
+            fills=(),
+            legs=(),
+            dataset_window=entry.dataset_identity.dataset_window,
+            rows=entry.dataset_identity.rows,
+            economic_unit_version=entry.run.economic_unit_version,
+            produced_at_utc=entry.run.produced_at_utc,
+            producer_identity=entry.run.producer_identity,
+        ),
+        admission=entry.admission,
+        mapping_store=HypothesisMappingStore.from_root(entry.run_root / "registry"),
+        requirement=entry.requirement,
+        replay_manifest=manifest,
+        dataset_root=entry.run_root / "dataset",
+        run_store=store,
+    )
+    assert replayed.run.research_run_id == entry.run.research_run_id
+    assert replayed.run.run_fingerprint == entry.run.run_fingerprint

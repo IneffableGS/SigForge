@@ -5,10 +5,8 @@ ResearchRun. Delegates to existing producers only (CcxtOHLCVSource,
 build_dataset_identity, ReplayManifest, HypothesisMappingStore,
 build_research_run, ResearchRunStore); implements no domain logic.
 
-Admission boundary (Slice B): this entry uses the non-canonical builder
-(no L2 admission object exists yet). The result is explicitly flagged
-``admission = NOT_BOUND``; no admission object is fabricated, and the
-canonical admission entry remains for Slice B.
+Admission is resolved and validated through the existing L1
+``ResearchDataAdmission`` contract before the canonical ResearchRun is stored.
 """
 
 from __future__ import annotations
@@ -23,13 +21,11 @@ from typing import Any
 from sigforge.application.hg13_research_run_builder import (
     ResearchRunRequest,
     build_canonical_research_run,
-    build_research_run,
 )
 from sigforge.application.research_registry_store import HypothesisMappingStore
 from sigforge.application.research_run_store import ResearchRunStore
-from sigforge.application.dataset_manifest import verify_dataset_identity
 from sigforge.application.l1_dataset_state import build_day_state_record
-from sigforge.application.l1_eligibility import evaluate_eligibility, produce_admission
+from sigforge.application.l1_eligibility import produce_admission
 from sigforge.contracts.l1_dataset_truth import DatasetTruth
 from sigforge.contracts.l1_research_requirement import ResearchRequirement
 from sigforge.contracts.dataset_identity import normalize_dataset_path
@@ -79,6 +75,7 @@ class CanonicalEntryResult:
     bars: list[dict[str, Any]]
     lock_sha: str
     admission: Any
+    requirement: ResearchRequirement
     persisted_path: str
     run_root: Path
 
@@ -333,6 +330,12 @@ def build_entry_run(
         produced_at_utc=_utc_now(),
         producer_identity=intent.producer_identity,
     )
+    manifest_path = _write_json(
+        run_root / "replay_manifest.json", manifest.to_payload()
+    )
+    manifest = ReplayManifest.model_validate(
+        json.loads(manifest_path.read_text(encoding="utf-8"))
+    )
     mapping_store = HypothesisMappingStore.from_root(run_root / "registry")
     mapping_store.register(HypothesisMappingRecord(
         research_unit_ref=intent.research_unit_ref,
@@ -392,6 +395,7 @@ def build_entry_run(
             admission=admission,
             mapping_store=mapping_store,
             requirement=requirement,
+            replay_manifest=manifest,
             dataset_root=dataset["bars_path"].parent,
             run_store=run_store,
         )
@@ -405,8 +409,6 @@ def build_entry_run(
         raise AdmissionBindingError("ENTRY_BINDING_REQUIREMENT_MISMATCH")
     if not result.run.has_admission_binding:
         raise AdmissionBindingError("ENTRY_BINDING_MISSING")
-    _write_json(run_root / "replay_manifest.json",
-                json.loads(manifest.model_dump_json()))
     return {
         "run": result.run, "sequence": result.sequence,
         "dataset_identity": result.dataset_identity,
@@ -442,6 +444,7 @@ async def canonical_research_entry(
         hypothesis_identity=built["hypothesis_identity"],
         manifest=built["manifest"], dataset_ref=dataset["dataset_ref"],
         bars=bars, lock_sha=built["lock_sha"], admission=built["admission"],
+        requirement=built["requirement"],
         persisted_path=built["persisted_path"], run_root=run_root,
     )
 

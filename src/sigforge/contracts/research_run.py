@@ -28,6 +28,7 @@ from sigforge.contracts.canonical_serialization import (
 from sigforge.contracts.dataset_identity import DatasetIdentity
 from sigforge.contracts.execution_model_registry import ExecutionModelRef
 from sigforge.contracts.hypothesis_identity import HypothesisIdentity
+from sigforge.contracts.l1_eligibility import ResearchDataAdmission
 
 FINGERPRINT_TARGET: Literal["research_run_v1"] = "research_run_v1"
 RUN_KINDS = ("RESEARCH_DECLARATION", "HISTORICAL_REMEASUREMENT", "PAPER_SIMULATION_RUN")
@@ -139,6 +140,15 @@ class ResearchRun(BaseModel):
     produced_at_utc: str = ""
     producer_identity: str = ""
 
+    # -- L2 canonical-entry references (never identity-bearing) ---------------
+    # Populated ONLY by the canonical entry (``build_canonical_research_run``).
+    # Empty on a legacy/unbound run, which stays readable/auditable but is not
+    # admissible as a new canonical consumption input (B1).
+    admission: ResearchDataAdmission | None = None
+    admission_dataset_ref: str = ""
+    admission_requirement_id: str = ""
+    replay_manifest_ref: str = ""
+
     @field_validator("run_kind", mode="before")
     @classmethod
     def _kind(cls, value: Any) -> str:
@@ -166,6 +176,44 @@ class ResearchRun(BaseModel):
             return ""
         return coerce(canonical_timestamp, value, field="produced_at_utc")
 
+    @field_validator(
+        "admission_dataset_ref",
+        "admission_requirement_id",
+        "replay_manifest_ref",
+        mode="before",
+    )
+    @classmethod
+    def _optional_refs(cls, value: Any) -> str:
+        """References may be empty (legacy run) but are never paths."""
+        if value in (None, ""):
+            return ""
+        return coerce(canonical_identifier, value, field="run_reference")
+
+    @model_validator(mode="after")
+    def _admission_binding_consistency(self) -> "ResearchRun":
+        refs = (
+            self.admission_dataset_ref,
+            self.admission_requirement_id,
+            self.replay_manifest_ref,
+        )
+        if self.admission is None:
+            # Historical reference-only runs remain readable as unbound.
+            return self
+        if not all(refs):
+            raise ValueError("ResearchRun admission object requires complete references")
+        if not self.admission.admitted:
+            raise ValueError("a rejected admission cannot bind a ResearchRun")
+        if (
+            self.admission.dataset_ref != self.admission_dataset_ref
+            or self.admission.dataset_ref != self.dataset_identity.dataset_ref
+            or self.admission.requirement_id != self.admission_requirement_id
+            or self.admission.replay_manifest_ref != self.replay_manifest_ref
+            or self.admission.dataset_truth.dataset_identity_fingerprint
+            != self.dataset_identity.dataset_identity_fingerprint
+        ):
+            raise ValueError("ResearchRun admission binding does not match its inputs")
+        return self
+
     # -- identity -------------------------------------------------------------
 
     def identity_inputs(self) -> dict[str, Any]:
@@ -188,6 +236,21 @@ class ResearchRun(BaseModel):
         payload = self.identity_inputs()
         payload["sequence_fingerprint"] = self.sequence_ref.sequence_fingerprint
         return fingerprint(payload)
+
+    @property
+    def has_admission_binding(self) -> bool:
+        """True when the run carries its admitted L1 object and references.
+
+        Legacy/unbound runs return False; they remain readable but are not a
+        canonical consumption input.
+        """
+        return bool(
+            self.admission is not None
+            and self.admission.admitted
+            and self.admission_dataset_ref
+            and self.admission_requirement_id
+            and self.replay_manifest_ref
+        )
 
     def canonical_payload(self) -> dict[str, Any]:
         """Canonical run payload (identity inputs + sequence binding)."""
