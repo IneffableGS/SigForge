@@ -65,7 +65,7 @@ class QualificationResult(BaseModel):
     hypothesis_ref: str
     evaluation_contract_ref: str
     claim_verdict_fingerprint: str
-    claim_status: Literal["CLAIMED", "NOT_CLAIMED", "INSUFFICIENT", "FALSIFIED"]
+    claim_status: Literal["CLAIMED", "NOT_CLAIMED", "INSUFFICIENT", "FALSIFIED", "NOT_APPLICABLE"]
 
     # -- qualification content -------------------------------------------------
     criterion_artifacts: dict[str, CriterionArtifactRef] = {}

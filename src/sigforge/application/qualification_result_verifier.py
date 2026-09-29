@@ -59,7 +59,7 @@ def verify_qualification_result(
     if result.qualification_status == "QUALIFIED":
         if not result.research_unit_lock_sha256:
             reasons.append("UNIT_NOT_LOCKED")
-        if result.claim_status != "CLAIMED":
+        if result.claim_status not in ("CLAIMED", "NOT_APPLICABLE"):
             reasons.append("CLAIM_NOT_CLAIMED")
         for name in QUALIFICATION_CRITERIA:
             if result.criterion_results.get(name) != "PASS":
