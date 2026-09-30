@@ -12,12 +12,19 @@ real-market provenance (REAL-PROV):
 5. label_provenance_incomplete (HG-1) - regime claims require label_version,
    label_coverage in (0, 1] and label_source; no fallback/defaulting ever.
 
+The IC path above is unchanged. ``DIRECTIONAL_RETURN`` (A2 contract, approved
+2026-09-30) is an **additive** claim type: it binds explicitly to a
+``directional_claim_measurement`` ledger row by
+run_id + evidence_id + sequence + direction, and never routes directional
+returns through ``ic_series``.
+
 This module is read-only: it never writes any Ledger / Registry / lifecycle.
 """
 
 from __future__ import annotations
 
 import json
+import math
 import sqlite3
 from collections import Counter
 from dataclasses import dataclass
@@ -33,8 +40,14 @@ from sigforge.layer7_evolution.alpha.memory import (
 if TYPE_CHECKING:
     from sigforge.layer7_evolution.ledger import EvaluationLedger
 
-VALID_CLAIM_TYPES = frozenset({"per_regime", "all", "cross_regime", "falsified"})
+VALID_CLAIM_TYPES = frozenset(
+    {"per_regime", "all", "cross_regime", "falsified", "DIRECTIONAL_RETURN"}
+)
 REGIME_CLAIM_TYPES = frozenset({"per_regime", "cross_regime"})
+DIRECTIONAL_CLAIM_TYPE = "DIRECTIONAL_RETURN"
+# Ledger kind for one direction's claim measurement (A2 contract, Q1-Q8 + P4/P5/M1).
+DIRECTIONAL_MEASUREMENT_KIND = "directional_claim_measurement"
+_DIRECTIONAL_DIRECTIONS = (1, -1)
 _MIN_SYMBOLS = 10
 _MIN_TIMESTAMPS = 210
 
@@ -58,6 +71,13 @@ class ClaimSubmission:
     cycle_db: str = ""
     window_days: int = 210
     seed: int = 0
+    # -- DIRECTIONAL_RETURN binding (additive; unused by every IC claim type) --
+    # direction is a Claim-level semantic dimension (+1 LONG / -1 SHORT), never
+    # an identity dimension: no DirectionalClaimId / attempt identity is minted.
+    direction: int | None = None
+    run_id: str = ""
+    evidence_id: str = ""
+    sequence: str = ""
 
     def __post_init__(self) -> None:
         if self.claim_type not in VALID_CLAIM_TYPES:
@@ -66,6 +86,29 @@ class ClaimSubmission:
             raise ValueError("hypothesis_id/data_cutoff/window_end are required")
         if self.label_coverage is not None and not (0.0 < self.label_coverage <= 1.0):
             raise ValueError("label_coverage must be in (0, 1]")
+        if self.claim_type == DIRECTIONAL_CLAIM_TYPE:
+            if self.direction not in _DIRECTIONAL_DIRECTIONS:
+                raise ValueError(
+                    f"direction must be +1 (LONG) or -1 (SHORT), got {self.direction!r}"
+                )
+            missing = [
+                name
+                for name in ("run_id", "evidence_id", "sequence")
+                if not str(getattr(self, name) or "").strip()
+            ]
+            if missing:
+                raise ValueError(
+                    f"DIRECTIONAL_RETURN requires explicit bindings; missing={missing}"
+                )
+        elif (
+            self.direction is not None
+            or self.run_id
+            or self.evidence_id
+            or self.sequence
+        ):
+            raise ValueError(
+                "direction/run_id/evidence_id/sequence are DIRECTIONAL_RETURN-only fields"
+            )
 
 
 @dataclass(frozen=True)
@@ -84,6 +127,95 @@ class ClaimInsufficiency:
 
     reason: str
     detail: str = ""
+
+
+@dataclass(frozen=True)
+class DirectionalClaimEvidence:
+    """One direction's measured claim evidence, exactly bound to its submission."""
+
+    submission: ClaimSubmission
+    record: dict
+    trace_id: str
+
+    @property
+    def signed_returns_bps(self) -> tuple[float, ...]:
+        return tuple(float(value) for value in self.record["signed_returns_bps"])
+
+
+def load_directional_claim_evidence(
+    submission: ClaimSubmission,
+    evaluation_ledger: "EvaluationLedger",
+) -> DirectionalClaimEvidence | ClaimInsufficiency:
+    """Resolve the ONE directional measurement row bound to this submission.
+
+    Fail-closed: a missing, ambiguous, injected, non-finite or
+    differently-bound row is never silently accepted (no latest-record lookup,
+    no time-window guessing, no fuzzy matching).
+    """
+    if submission.claim_type != DIRECTIONAL_CLAIM_TYPE:
+        return ClaimInsufficiency(
+            "invalid_claim_type",
+            detail=f"expected {DIRECTIONAL_CLAIM_TYPE}, got {submission.claim_type!r}",
+        )
+    matches = [
+        row
+        for row in evaluation_ledger.by_kind(DIRECTIONAL_MEASUREMENT_KIND)
+        if _directional_binding_matches(row["payload"], submission)
+    ]
+    if not matches:
+        return ClaimInsufficiency(
+            "directional_evidence_missing",
+            detail=(
+                f"no {DIRECTIONAL_MEASUREMENT_KIND} row for "
+                f"run={submission.run_id} evidence={submission.evidence_id} "
+                f"sequence={submission.sequence} direction={submission.direction}"
+            ),
+        )
+    if len(matches) > 1:
+        return ClaimInsufficiency(
+            "directional_evidence_ambiguous",
+            detail=f"{len(matches)} rows match the same binding",
+        )
+    row = matches[0]
+    payload = row["payload"]
+    if payload.get("measurement_source") != "measured":
+        return ClaimInsufficiency(
+            "injected_evidence_only",
+            detail=f"measurement_source={payload.get('measurement_source')!r}",
+        )
+    returns = payload.get("signed_returns_bps")
+    if not isinstance(returns, list) or not returns:
+        return ClaimInsufficiency(
+            "directional_evidence_invalid", detail="signed_returns_bps missing/empty"
+        )
+    for value in returns:
+        if isinstance(value, bool) or not isinstance(value, (int, float)):
+            return ClaimInsufficiency(
+                "directional_evidence_invalid", detail="non-numeric signed_returns_bps"
+            )
+        if not math.isfinite(float(value)):
+            return ClaimInsufficiency(
+                "directional_evidence_invalid", detail="non-finite signed_returns_bps"
+            )
+    if not row["trace_id"]:
+        return ClaimInsufficiency(
+            "evidence_trace_unresolvable", detail="empty trace_id"
+        )
+    return DirectionalClaimEvidence(
+        submission=submission, record=payload, trace_id=str(row["trace_id"])
+    )
+
+
+def _directional_binding_matches(payload: dict, submission: ClaimSubmission) -> bool:
+    """Exact, deterministic binding: every field must match (no defaults)."""
+    return (
+        payload.get("claim_type") == DIRECTIONAL_CLAIM_TYPE
+        and payload.get("hypothesis_id") == submission.hypothesis_id
+        and payload.get("direction") == submission.direction
+        and payload.get("run_id") == submission.run_id
+        and payload.get("evidence_id") == submission.evidence_id
+        and payload.get("sequence") == submission.sequence
+    )
 
 
 def load_claim_evidence(

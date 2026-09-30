@@ -17,9 +17,11 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Literal
 
 from sigforge.layer7_evolution.alpha.claim_evidence import (
+    DIRECTIONAL_CLAIM_TYPE,
     ClaimInsufficiency,
     ClaimSubmission,
     load_claim_evidence,
+    load_directional_claim_evidence,
     read_panel_timestamps_readonly,
 )
 from sigforge.layer7_evolution.alpha.claim_guards import (
@@ -29,6 +31,7 @@ from sigforge.layer7_evolution.alpha.claim_guards import (
 )
 from sigforge.layer7_evolution.alpha.claim_policy import ClaimPolicy
 from sigforge.layer7_evolution.alpha.claim_stats import (
+    _bootstrap_ci,
     decide_falsified,
     derive_window_seed,
     evaluate_window,
@@ -123,6 +126,12 @@ def evaluate_claim(
             status="INSUFFICIENT",
             reason="cross_regime_evidence_missing",
             detail="cross-regime read-only aggregation is a later ADR (XREG)",
+        )
+    # DIRECTIONAL_RETURN (A2 contract, approved 2026-09-30): additive branch.
+    # The IC path below is untouched; directional returns never enter ic_series.
+    if submission.claim_type == DIRECTIONAL_CLAIM_TYPE:
+        return _evaluate_directional_claim(
+            submission, evaluation_ledger, policy=policy, base=base
         )
     loaded = load_claim_evidence(submission, evaluation_ledger)
     if isinstance(loaded, ClaimInsufficiency):
@@ -325,6 +334,149 @@ def evaluate_claim(
         windows=tuple(window_summaries),
         cycles=cycles_meta,
         provenance_fingerprint=resolution.fingerprint,
+    )
+
+
+_DIRECTIONAL_TOLERANCE_BPS = 1e-6
+
+
+def _directional_provenance_fingerprint(
+    submission: ClaimSubmission, trace_id: str
+) -> str:
+    """Deterministic provenance tying one verdict to its exact binding."""
+    from sigforge.contracts.canonical_serialization import fingerprint
+
+    return fingerprint(
+        {
+            "fingerprint_target": "directional-claim-verdict-provenance-v1",
+            "claim_type": submission.claim_type,
+            "hypothesis_id": submission.hypothesis_id,
+            "direction": submission.direction,
+            "run_id": submission.run_id,
+            "evidence_id": submission.evidence_id,
+            "sequence": submission.sequence,
+            "evidence_trace_id": trace_id,
+        }
+    )
+
+
+def _evaluate_directional_claim(
+    submission: ClaimSubmission,
+    evaluation_ledger: "EvaluationLedger",
+    *,
+    policy: ClaimPolicy,
+    base: dict,
+) -> ClaimVerdict:
+    """One DIRECTIONAL_RETURN verdict (A2 contract; IC semantics untouched).
+
+    statistic  ``edge_bps = mean(direction-signed forward returns bps) - cost_bps``
+    CI         circular block bootstrap, block = ``max(1, int(sqrt(n)))``,
+               ``R = policy.bootstrap_r``, window seed
+               ``derive_window_seed(submission.seed, 0)``, single-sided
+               ``q(1 - ci_level)`` / ``q(ci_level)``  [q(0.05)/q(0.95) at 0.95]
+    falsified  ``ci_upper < 0``;  criterion ``edge_bps > 0 AND ci_low_bps > 0``
+
+    No bps noise band is defined (P4-A). Multiplicity stays a Qualification-level
+    criterion (M1-A: LONG+SHORT share one family; no attempt identity is minted).
+    The verdict is recomputed from the raw signed returns, so a tampered stored
+    statistic can never pass.
+    """
+    loaded = load_directional_claim_evidence(submission, evaluation_ledger)
+    if isinstance(loaded, ClaimInsufficiency):
+        return ClaimVerdict(
+            **base, status="INSUFFICIENT", reason=loaded.reason, detail=loaded.detail
+        )
+    record = loaded.record
+    try:
+        returns = list(loaded.signed_returns_bps)
+        cost_bps = float(record["cost_bps"])
+        stored_edge = float(record["edge_bps"])
+        stored_low = float(record["ci_low_bps"])
+        stored_high = float(record["ci_high_bps"])
+        stored_n = int(record["sample_n"])
+    except (KeyError, TypeError, ValueError) as exc:
+        return ClaimVerdict(
+            **base,
+            status="INSUFFICIENT",
+            reason="directional_evidence_invalid",
+            detail=str(exc),
+        )
+    n = len(returns)
+    if n < 2:
+        return ClaimVerdict(
+            **base,
+            status="INSUFFICIENT",
+            reason="directional_evidence_insufficient",
+            detail=f"bootstrap requires >= 2 valid observations, got {n}",
+        )
+
+    gross_edge_bps = sum(returns) / n
+    edge_bps = gross_edge_bps - cost_bps
+    window_seed = derive_window_seed(int(submission.seed), 0)
+    lower_gross, upper_gross = _bootstrap_ci(
+        returns, ci_level=policy.ci_level, r=policy.bootstrap_r, window_seed=window_seed
+    )
+    # Subtracting the constant research cost from every observation commutes with
+    # the bootstrap quantiles, so the net CI is the gross CI shifted by -cost.
+    ci_low_bps = lower_gross - cost_bps
+    ci_high_bps = upper_gross - cost_bps
+
+    def _close(left: float, right: float) -> bool:
+        return abs(left - right) <= _DIRECTIONAL_TOLERANCE_BPS
+
+    if (
+        stored_n != n
+        or not _close(stored_edge, edge_bps)
+        or not _close(stored_low, ci_low_bps)
+        or not _close(stored_high, ci_high_bps)
+    ):
+        return ClaimVerdict(
+            **base,
+            status="INSUFFICIENT",
+            reason="measurement_tampered",
+            detail=(
+                f"stored=({stored_edge},{stored_low},{stored_high},{stored_n}) "
+                f"recomputed=({edge_bps},{ci_low_bps},{ci_high_bps},{n})"
+            ),
+            evidence_count=n,
+        )
+
+    summary = {
+        "direction": submission.direction,
+        "sample_n": n,
+        "gross_edge_bps": gross_edge_bps,
+        "cost_bps": cost_bps,
+        "edge_bps": edge_bps,
+        "ci_low_bps": ci_low_bps,
+        "ci_high_bps": ci_high_bps,
+        "ci_level": policy.ci_level,
+        "bootstrap_r": policy.bootstrap_r,
+        "window_seed": window_seed,
+    }
+    provenance = _directional_provenance_fingerprint(submission, loaded.trace_id)
+
+    if ci_high_bps < 0.0:
+        return ClaimVerdict(
+            **base,
+            status="FALSIFIED",
+            reason="falsified",
+            detail=f"ci_upper={ci_high_bps:.3f} < 0",
+            evidence_count=n,
+            windows=(summary,),
+            provenance_fingerprint=provenance,
+        )
+    if edge_bps > 0.0 and ci_low_bps > 0.0:
+        status, reason = "CLAIMED", "directional_criterion_passed"
+    else:
+        status, reason = "NOT_CLAIMED", "directional_criterion_failed"
+    return ClaimVerdict(
+        **base,
+        status=status,
+        reason=reason,
+        detail=f"edge={edge_bps:.3f} ci_low={ci_low_bps:.3f} n={n}",
+        evidence_count=n,
+        windows=(summary,),
+        provenance_fingerprint=provenance,
     )
 
 
