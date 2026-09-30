@@ -123,3 +123,31 @@ Audit provenance: `docs/audits/2026-09-14-amb-001-oos-contract-semantics-audit.m
 | Forbidden resolution in this phase | modifying `TradeIntent` / Policy / OMS / Layer 5 / execution spine |
 | Owner | Human Gate (future architecture item) |
 | Evidence | `src/sigforge/contracts/intent.py`; `src/sigforge/layer4_decision/reports/schema.py`; `docs/governance/2026-09-research-unit-admission-contract-v1.md` §14 |
+
+## AMB-004 — Historical directional evaluation-contract identity drift (H03)
+
+| Field | Content |
+|---|---|
+| Status | **REGISTERED — historical artifacts preserved; superseded for statistical-design purposes only** |
+| Discovered | 2026-09-30 (H03 HD-2…HD-7 candidate legality review) |
+| Statement | `data/foundation_runs/vs02b-h03/directional_claim/evaluation_contract.json` is produced once per direction by `build_directional_evaluation_contract` (`src/sigforge/application/directional_claim.py:356-392`) at ONE shared path, and each write embeds a fresh `_utc_now()`. The current file content hashes to `1fe65b3dba8f9fbce931ce13fc8c940cdebebfdae42b6f48710b7fe30fd1cc87`; the SHORT closure result references that value and resolves, while the LONG closure result references `749d85ddcd0e248e2e1c30bd2cf22c6e6327658be63fbeccf77e9c7458835f1d`, which **no artifact in the run hashes to**. Both references are recorded with `"verified": true` in `closure/qualification_store_refs.json`, so a verification pass did not detect the mismatch. |
+| Why it matters | a content-addressed reference that cannot be resolved breaks "same identity ⇒ same artifact" for the LONG directional qualification result. The cause is a shared mutable path plus a wall-clock field, not a measurement error and not a data-integrity failure of the measurement itself. |
+| Forbidden resolutions | editing, rewriting or re-verifying the historical LONG result; fabricating a file that hashes to `749d85dd…`; overwriting either contract file; replacing the LONG reference with `1fe65b3d…`; deleting either artifact |
+| Mitigation recorded | the H03 statistical contract records this as `REGISTERED` / `SUPERSEDED_FOR_STATISTICAL_DESIGN_ONLY` (`data/foundation_runs/vs02b-h03/statistical_contract/statistical_contract.json`, `historical_directional_contract_drift`); historical artifacts are unchanged |
+| Owner | Human Gate |
+| Required decision | whether the per-run contract path rule (one write per direction at a shared path, with a wall-clock field in the fingerprinted content) must be changed. Not resolved here: only the fact is registered. |
+| Evidence | `data/foundation_runs/vs02b-h03/directional_claim/evaluation_contract.json`; `data/foundation_runs/vs02b-h03/closure/qualification/{long,short}/qualification_result.json`; `data/foundation_runs/vs02b-h03/closure/qualification_store_refs.json`; `src/sigforge/application/directional_claim.py:356-392` |
+
+## AMB-005 — Run evaluation contract is referenced by a label hash, not by content
+
+| Field | Content |
+|---|---|
+| Status | **REGISTERED — existing carrier has no mutation protection** |
+| Discovered | 2026-09-30 (H03 HD-2…HD-7 candidate legality review) |
+| Statement | `data/foundation_runs/vs02b-h03/claim/qualification.json` records `evaluation_contract_ref = 1f53846cb38db3d94d06ddd6db16f8a9dd5982a4003ca9015b774cd25c040a52`, which is exactly `sha256("vs02b-run-evaluation-contract")` — a constant label produced by `_sha256_text` at `src/sigforge/application/claim_plane_adapter.py:254`. The referenced file's own content hash is `ce18f8113b21b190ad4274181d7d2849e57faf3581eedd602c1ec351367e8764`. Editing that file therefore does **not** change the recorded reference, so no mechanism detects a post-lock edit of the run's evaluation contract. The same value is recorded in `data/foundation_runs/e2e-real-1/{claim,qstore}/qualification.json`. |
+| Why it matters | the run's evaluation contract carries the threshold rules (`cert_bar_bps` / `cost_bps` / `horizon_bars` / `min_samples`) and is consumed as provenance by `ResearchUnit` / `ResearchAttempt` / `QualificationResult` / `EvidencePackage`. Without content binding, "locked" parameters are not verifiable and cannot be distinguished from post-hoc edits. |
+| Forbidden resolutions | rewriting the historical contract file; changing the recorded reference to a content hash inside existing artifacts; treating the label hash as a content hash |
+| Mitigation recorded | new statistical-contract artifacts use a **content-derived** fingerprint (`sigforge.contracts.canonical_serialization.fingerprint` over canonical JSON) plus overwrite protection; they are non-identity artifacts and do not replace or modify the existing run contract |
+| Owner | Human Gate |
+| Required decision | whether the existing per-run evaluation contract should gain content binding, and how (new artifact vs. versioned sibling). Not resolved here. |
+| Evidence | `data/foundation_runs/vs02b-h03/claim/qualification.json`; `data/foundation_runs/vs02b-h03/evaluation_contract.json`; `src/sigforge/application/claim_plane_adapter.py:254`; `src/sigforge/contracts/canonical_serialization.py` |
