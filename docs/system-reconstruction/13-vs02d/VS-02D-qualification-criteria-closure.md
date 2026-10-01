@@ -472,3 +472,63 @@ No implementation performed.
 No commit beyond audit checkpoint.
 No push.
 ```
+
+---
+
+## 12. Phase B — STOP at the Human Decision precondition
+
+> **Status:** `VS-02D = BLOCKED` · **Reason:** Human Decision not formally recorded.
+> No code, contract, threshold or artifact was written in Phase B.
+
+Phase B's own rule (§1 of the Phase B command) is that implementation may start
+only after `DEC-R1 / DEC-R2 / DEC-R3A / DEC-R3B` are **formally approved and
+on disk**, and that the recommended set in this document is explicitly **not**
+an approval. A read-only precondition check was performed; the decisions are not
+recorded anywhere in the repository.
+
+```text
+what was checked (read-only)                                  result
+  git log -6 / git rev-parse HEAD                             ac7194f (this file only)
+  newest docs/governance/* decision artifacts                 2026-09-30 (A1), none later
+  rg "DEC-R1|DEC-R2|DEC-R3A|DEC-R3B|D-R3A|D-R3B" (repo-wide)   only this document
+  rg "VS-02D" in CHANGE-LEDGER.md / KNOWN-AMBIGUITIES.md       0 hits
+  files written since 2026-10-01 00:00 under docs/src/tests/
+  config                                                      this document, one VS-02C
+                                                              doc, one ops log — no decision
+  Frozen Zone (layer5_execution, core/config, core/secrets,
+  live_preflight, config/small_live, config/soak_demo)         ZERO-DIFF
+```
+
+```text
+REQUIRED (all four, recorded before any implementation)
+  DEC-R1  = D-R1  Option A / B / C / D          -> not recorded
+  DEC-R2  = D-R2  Option A / B / C / D / E      -> not recorded
+  DEC-R3A = D-R3A Option A / B / C              -> not recorded
+  DEC-R3B = D-R3B Option A / B                  -> not recorded
+  (DEC-R4 = Option D stays deferred and is not a Phase B precondition)
+```
+
+```text
+what would unblock Phase B (one Human act, no engineering)
+  1. a governance decision artifact recording the four choices, following the
+     existing pattern of docs/governance/2026-09-30-directional-return-claim-a1-decision.md
+     (Decision ID / Status / Approved by = HUMAN_GOVERNANCE_DECISION / Scope /
+      Rollback) plus its append-only CHANGE-LEDGER row;
+  2. because DEC-R1 and DEC-R2 define semantics against a LOCK-time contract
+     (D-R4 is deferred) and DEC-R2 needs a second acquisition, the same act must
+     also state either (a) the replication dataset scope — symbol, interval,
+     window, provider — or (b) that DEC-R2 = Option E (DEFER), because Phase B
+     §8.1 forbids Codex from selecting that scope and §8 forbids downloading
+     data without it;
+  3. for DEC-R1 the pass condition bundle must be stated explicitly
+     (every sufficiently populated partition `ci_low > 0`; under-populated
+     partition => `NOT_RUN`) so no per-partition measurement floor has to be
+     invented at implementation time.
+```
+
+```text
+Phase B action taken : none (STOP)     Code/contract/threshold changes : NONE
+Tests run in Phase B : none (nothing implemented)
+Candidate / EvidencePackage / Certification / Authority / Execution : NOT ENTERED
+Real orders : ZERO     Frozen Zone : ZERO-DIFF     Push : NOT DONE
+```
