@@ -2,6 +2,11 @@
 
 Authorised by DEC-VS02L-IMPLEMENTATION-AUTHORIZATION-2026-10-01 (M1-M3) and
 designed by 12-vs02i/VS-02M-implementation-design-plan.md.
+
+VS-02U (DEC-VS02T2 U4) migrated the replication capability-absence assertions to
+capability-present assertions: `replication` now has a registered verifier owner, so the
+registry holds three entries. The `oos` ownership clause and the MappingProxyType
+immutability invariant are unchanged.
 """
 
 from __future__ import annotations
@@ -85,7 +90,7 @@ def _robustness_record(*, returns: list[float] | None = None):
     return artifact, verification
 
 
-def test_registry_owns_robustness_and_multiplicity() -> None:
+def test_registry_owns_robustness_multiplicity_and_replication() -> None:
     robustness = qrv.criterion_verifier_for("robustness")
     multiplicity = qrv.criterion_verifier_for("multiplicity")
     assert robustness is not None and multiplicity is not None
@@ -93,16 +98,25 @@ def test_registry_owns_robustness_and_multiplicity() -> None:
     assert multiplicity.record_kind == qrv.MULTIPLICITY_VERIFICATION_KIND
     assert robustness.verify is qrv.verify_directional_robustness_artifact
     assert multiplicity.verify is qrv.verify_multiplicity_artifact
+    # VS-02U A3: the replication criterion now has a verifier owner
+    replication = qrv.criterion_verifier_for("replication")
+    assert replication is not None
+    assert replication.record_kind == qrv.REPLICATION_VERIFICATION_KIND
+    assert replication.verify is qrv.verify_replication_artifact
 
 
-def test_registry_has_no_owner_for_oos_or_replication() -> None:
+def test_registry_has_no_owner_for_oos() -> None:
+    # DEC-VS02I ownership clause, unchanged: the claim verdict owns `oos`, so no verifier does.
     assert qrv.criterion_verifier_for("oos") is None
-    assert qrv.criterion_verifier_for("replication") is None
     assert qrv.criterion_verifier_for("unknown") is None
 
 
-def test_registry_is_immutable_and_has_exactly_two_entries() -> None:
-    assert sorted(qrv.CRITERION_VERIFIER_OWNERS) == ["multiplicity", "robustness"]
+def test_registry_is_immutable_and_has_exactly_three_entries() -> None:
+    assert sorted(qrv.CRITERION_VERIFIER_OWNERS) == [
+        "multiplicity",
+        "replication",
+        "robustness",
+    ]
     with pytest.raises(TypeError):
         qrv.CRITERION_VERIFIER_OWNERS["oos"] = None  # type: ignore[index]
 

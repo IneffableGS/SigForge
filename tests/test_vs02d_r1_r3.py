@@ -466,13 +466,30 @@ def test_t28_verified_r1_artifact_can_be_referenced() -> None:
     assert len(verification.record["content_fingerprint"]) == 64
 
 
-def test_t29_r2_remains_blocked() -> None:
-    source = Path(dc.__file__).read_text(encoding="utf-8")
-    assert "replication_to_qualification" not in source
-    assert not hasattr(dc, "build_directional_replication_artifact")
+def test_t29_r2_capability_present_and_fail_closed() -> None:
+    """VS-02U: R2 is no longer BLOCKED.
+
+    The capability-absence invariants are replaced by capability-present invariants. What must
+    still hold: the criterion SLOT is unchanged, the verifier owns the criterion, the legacy
+    run-defined artifact is not promoted, and the capability cannot verify anything that is not a
+    canonical replication artifact (a capability is never evidence of the criterion).
+    """
     from sigforge.application import qualification_result_producer as qrp
 
     assert "replication" in qrp.QUALIFICATION_CRITERIA
+    assert hasattr(dc, "build_directional_replication_artifact")
+    assert qrv.criterion_verifier_for("replication") is not None
+    assert dc.REPLICATION_ARTIFACT_KIND != "vs02b-criterion-artifact-v1"
+
+    # fail-closed: a legacy run-defined replication artifact can never verify
+    verdict = qrv.verify_replication_artifact(
+        {"kind": "vs02b-criterion-artifact-v1", "direction": int(dc.DIRECTION_LONG)},
+        primary_signed_returns_bps=[100.0] * 20,
+        replication_signed_returns_bps=[100.0] * 20,
+        direction=int(dc.DIRECTION_LONG),
+        cost_bps=dc.DIRECTIONAL_RESEARCH_COST_BPS,
+    )
+    assert not verdict.ok
 
 
 def test_t30_no_new_identity_namespace() -> None:
