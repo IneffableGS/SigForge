@@ -131,10 +131,15 @@ def verify_qualification_result_reference(
 
 ROBUSTNESS_VERIFICATION_KIND = "directional-robustness-verification-v1"
 MULTIPLICITY_VERIFICATION_KIND = "multiplicity-family-verification-v1"
+REPLICATION_VERIFICATION_KIND = "directional-replication-verification-v1"
 CRITERION_VERIFIER_IDENTITY = (
     "sigforge.application.qualification_result_verifier.criterion"
 )
 VERIFICATION_LOOKBACK_BARS = 60
+# DEC-VS02D R2-4 (Temporal minimum sample = 10), declared here rather than imported:
+# the verifier must not depend on the producer module (independence is binding). It mirrors
+# `directional_claim.REPLICATION_MIN_SAMPLES` and is the CALLER's authoritative threshold.
+REPLICATION_VERIFICATION_MIN_SAMPLES = 10
 
 
 @dataclass(frozen=True)
@@ -431,6 +436,179 @@ def verify_multiplicity_artifact(
 
 
 # ---------------------------------------------------------------------------
+# R2 — replication criterion verification (VS-02T2 U4 A3)
+#
+# Independent recomputation of the R2 temporal replication artifact. Acceptance is
+# DEC-VS02D §R2 verbatim:
+#   R2-2  metric = the canonical directional edge statistic + sign agreement
+#   R2-3  acceptance = same sign (primary edge > 0 AND replication edge > 0)
+#   R2-4  minimum sample (Temporal) = 10 ; R2-5 under-populated -> NOT_RUN
+# explicitly NOT applied: delta threshold, relative deviation, CI overlap.
+# ---------------------------------------------------------------------------
+
+
+def _recompute_replication(
+    *,
+    primary_signed_returns_bps: Any,
+    replication_signed_returns_bps: Any,
+    cost_bps: float,
+    min_samples: int,
+) -> dict[str, Any]:
+    """Independent recomputation of the R2 same-sign comparison (own code path)."""
+    from sigforge.layer7_evolution.alpha.evidence_pipeline import _edge_stats
+
+    primary = [float(value) for value in primary_signed_returns_bps]
+    replication = [float(value) for value in replication_signed_returns_bps]
+    primary_edge = _edge_stats(
+        list(primary), float(cost_bps), int(min_samples), 0.0
+    ).get("edge_bps")
+    replication_edge = _edge_stats(
+        list(replication), float(cost_bps), int(min_samples), 0.0
+    ).get("edge_bps")
+    if len(primary) < min_samples or len(replication) < min_samples:
+        criterion_status = "NOT_RUN"
+    elif (
+        primary_edge is not None
+        and replication_edge is not None
+        and float(primary_edge) > 0.0
+        and float(replication_edge) > 0.0
+    ):
+        criterion_status = "PASS"
+    else:
+        criterion_status = "FAIL"
+    return {
+        "primary_sample_count": len(primary),
+        "replication_sample_count": len(replication),
+        "primary_edge_bps": _stat_text(primary_edge),
+        "replication_edge_bps": _stat_text(replication_edge),
+        "sign_agreement": criterion_status == "PASS",
+        "criterion_status": criterion_status,
+    }
+
+
+def verify_replication_artifact(
+    artifact: Any,
+    *,
+    primary_signed_returns_bps: Any,
+    replication_signed_returns_bps: Any,
+    direction: int,
+    cost_bps: float,
+    min_samples: int = REPLICATION_VERIFICATION_MIN_SAMPLES,
+    verifier_identity: str = CRITERION_VERIFIER_IDENTITY,
+    created_at_utc: str = "",
+) -> CriterionVerification:
+    """Independently recompute one R2 temporal replication artifact and compare it.
+
+    Mirrors ``verify_directional_robustness_artifact``: it recomputes from the canonical inputs,
+    never calls the producer (`directional_claim.build_directional_replication_artifact`) and never
+    treats the artifact's own verdict as evidence.
+
+    ``min_samples`` is the caller's authoritative R2-4 threshold; the artifact's declared
+    ``min_samples`` must agree with it, so a tampered artifact cannot lower the bar.
+    """
+    from datetime import datetime, timezone
+
+    from sigforge.application.statistical_contract import contract_fingerprint
+
+    def as_text(value: Any) -> str | None:
+        """Snapshot a declared scalar as canonicalizable text (never a raw float)."""
+        return None if value is None else str(value)
+
+    reasons: list[str] = []
+    declared: dict[str, Any] = dict(artifact) if isinstance(artifact, dict) else {}
+    if declared.get("kind") != "directional-temporal-replication-v1":
+        reasons.append("ARTIFACT_KIND_INVALID")
+    if declared.get("direction") != int(direction):
+        reasons.append("DIRECTION_MISMATCH")
+
+    declared_without_fp = {
+        key: value for key, value in declared.items() if key != "content_fingerprint"
+    }
+    try:
+        recomputed_fingerprint = contract_fingerprint(declared_without_fp)
+    except Exception:  # noqa: BLE001 - non-canonicalizable artifact fails closed
+        recomputed_fingerprint = ""
+        reasons.append("ARTIFACT_NOT_CANONICALIZABLE")
+    if declared.get("content_fingerprint") != recomputed_fingerprint:
+        reasons.append("CONTENT_FINGERPRINT_MISMATCH")
+
+    if (
+        not isinstance(min_samples, int)
+        or isinstance(min_samples, bool)
+        or min_samples <= 0
+    ):
+        reasons.append(f"MIN_SAMPLES_INVALID:{min_samples!r}")
+        min_samples = REPLICATION_VERIFICATION_MIN_SAMPLES
+    if declared.get("min_samples") != int(min_samples):
+        reasons.append("MIN_SAMPLES_MISMATCH")
+
+    try:
+        recomputed = _recompute_replication(
+            primary_signed_returns_bps=primary_signed_returns_bps,
+            replication_signed_returns_bps=replication_signed_returns_bps,
+            cost_bps=float(cost_bps),
+            min_samples=int(min_samples),
+        )
+    except Exception as exc:  # noqa: BLE001 - recomputation failure fails closed
+        reasons.append(f"RECOMPUTATION_FAILED:{exc}")
+        recomputed = {
+            "primary_sample_count": 0,
+            "replication_sample_count": 0,
+            "primary_edge_bps": None,
+            "replication_edge_bps": None,
+            "sign_agreement": False,
+            "criterion_status": "NOT_RUN",
+        }
+
+    declared_snapshot: dict[str, Any] = {
+        "primary_sample_count": as_text(declared.get("primary_sample_count")),
+        "replication_sample_count": as_text(declared.get("replication_sample_count")),
+        "primary_edge_bps": as_text(declared.get("primary_edge_bps")),
+        "replication_edge_bps": as_text(declared.get("replication_edge_bps")),
+        "sign_agreement": as_text(declared.get("sign_agreement")),
+        "criterion_status": as_text(declared.get("criterion_status")),
+        "min_samples": as_text(declared.get("min_samples")),
+    }
+    for field in (
+        "primary_sample_count",
+        "replication_sample_count",
+        "primary_edge_bps",
+        "replication_edge_bps",
+        "criterion_status",
+    ):
+        if declared_snapshot[field] != as_text(recomputed[field]):
+            reasons.append(f"{field.upper()}_MISMATCH")
+    if declared_snapshot["sign_agreement"] != as_text(recomputed["sign_agreement"]):
+        reasons.append("SIGN_AGREEMENT_MISMATCH")
+
+    outcome = "VERIFIED" if not reasons else "REJECTED"
+    record: dict[str, Any] = {
+        "kind": REPLICATION_VERIFICATION_KIND,
+        "source_artifact_kind": as_text(declared.get("kind")),
+        "source_content_fingerprint": as_text(declared.get("content_fingerprint")),
+        "recomputed_content_fingerprint": recomputed_fingerprint,
+        "source_measurement_ref": as_text(declared.get("measurement_ref")),
+        "research_run_id": as_text(declared.get("research_run_id")),
+        "dataset_ref": as_text(declared.get("dataset_ref")),
+        "evidence_id": as_text(declared.get("evidence_id")),
+        "primary_research_run_id": as_text(declared.get("primary_research_run_id")),
+        "primary_dataset_ref": as_text(declared.get("primary_dataset_ref")),
+        "primary_measurement_ref": as_text(declared.get("primary_measurement_ref")),
+        "direction": as_text(declared.get("direction")),
+        "declared": declared_snapshot,
+        "recomputed": recomputed,
+        "comparison": {"outcome": outcome, "reasons": list(reasons)},
+        "verifier": str(verifier_identity),
+        "created_at_utc": str(created_at_utc or datetime.now(timezone.utc).isoformat()),
+    }
+    verified_record = dict(record)
+    verified_record["content_fingerprint"] = contract_fingerprint(record)
+    return CriterionVerification(
+        ok=not reasons, reasons=tuple(reasons), record=verified_record
+    )
+
+
+# ---------------------------------------------------------------------------
 # M1 — criterion verifier ownership registry (DEC-VS02M / DEC-VS02L, M1)
 #
 # An in-code descriptor map answering "which verifier owns this criterion".
@@ -439,7 +617,10 @@ def verify_multiplicity_artifact(
 #
 # Deliberately absent:
 #   "oos"          covered by the explicit ownership clause (the claim verdict owns it)
-#   "replication"  not wireable while R2 is BLOCKED (no canonical artifact, no verifier)
+#
+# VS-02U A3 (authorized by DEC-VS02T2 U4) added the "replication" owner below. Registering a
+# verifier grants NO criterion PASS by itself: the criterion still reads NOT_RUN until a canonical
+# replication artifact exists AND its verification record is positive (the consumer enforces both).
 # ---------------------------------------------------------------------------
 
 
@@ -463,6 +644,11 @@ CRITERION_VERIFIER_OWNERS: Mapping[str, CriterionVerifierDescriptor] = MappingPr
             criterion="multiplicity",
             verify=verify_multiplicity_artifact,
             record_kind=MULTIPLICITY_VERIFICATION_KIND,
+        ),
+        "replication": CriterionVerifierDescriptor(
+            criterion="replication",
+            verify=verify_replication_artifact,
+            record_kind=REPLICATION_VERIFICATION_KIND,
         ),
     }
 )
