@@ -154,7 +154,9 @@ def test_missing_qualification_rejected(tmp_path) -> None:
 
 # M-E-4 — QUALIFIED fixture mechanics (synthetic tmp chain proves wiring)
 
-def test_qualified_fixture_forms_candidate(tmp_path) -> None:
+def test_qualified_fixture_cannot_form_candidate_under_wiring_policy(tmp_path) -> None:
+    """VS-02M: the criterion wiring policy makes QUALIFIED unreachable while `replication`
+    is not wireable (R2 BLOCKED), so this fixture can no longer form a Candidate."""
     import json as _json
     from sigforge.application.qualification_result_producer import (
         build_qualification_result,
@@ -188,7 +190,7 @@ def test_qualified_fixture_forms_candidate(tmp_path) -> None:
         evidence_refs={"measured": fixture_fp},
         producer_identity="me-fixture-test",
     )
-    assert qualified is not None and qualified.qualification_status == "QUALIFIED"
+    assert qualified is not None and qualified.qualification_status == "NOT_QUALIFIED"
     registry = CandidateRegistry(tmp_path / "candidates.jsonl")
     lifecycle = CandidateLifecycleStore(tmp_path / "lifecycle.jsonl")
     qstore = QualificationResultStore.from_root(tmp_path / "qstore")
@@ -199,6 +201,6 @@ def test_qualified_fixture_forms_candidate(tmp_path) -> None:
         candidate_registry=registry, lifecycle_store=lifecycle,
         qualification_store=qstore,
         run_root=tmp_path)
-    assert record.status == "CREATED"
-    assert candidate is not None and candidate.candidate_id
-    assert (tmp_path / "candidate.json").is_file()
+    assert record.status == "NO_CANDIDATE"
+    assert candidate is None
+    assert not (tmp_path / "candidate.json").exists()

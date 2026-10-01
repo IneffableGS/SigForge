@@ -116,9 +116,14 @@ def _package(
 def test_qr_01_schema_constructible(tmp_path) -> None:
     result = _produce(tmp_path)
     assert result is not None
-    assert result.qualification_status == "QUALIFIED"
+    # VS-02M wiring policy: `oos` is owned by the claim verdict (CLAIMED here, artifact intact),
+    # while robustness / replication / multiplicity carry no declared verdict, no verification
+    # record and no governance object — so QUALIFIED is not reachable from these fixtures.
+    assert result.qualification_status == "NOT_QUALIFIED"
     assert result.research_unit_ref == "unit-qr"
-    assert set(result.criterion_results.values()) == {"PASS"}
+    assert result.criterion_results["oos"] == "PASS"
+    for name in ("robustness", "replication", "multiplicity"):
+        assert result.criterion_results[name] == "NOT_RUN"
 
 
 # K-QR-02: fingerprint deterministic; content change changes it
@@ -288,4 +293,7 @@ def test_verifier_reference_checks(tmp_path) -> None:
         expected_research_unit="unit-qr",
         expected_hypothesis="H-QR",
     )
-    assert ok is True and reasons == ()
+    # VS-02M: the reference verifier requires QUALIFIED, which the wiring policy makes
+    # unreachable while `replication` is not wireable (R2 BLOCKED).
+    assert ok is False
+    assert reasons == ("QUALIFICATION_STATUS:NOT_QUALIFIED",)

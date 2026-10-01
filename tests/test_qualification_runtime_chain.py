@@ -185,10 +185,14 @@ def _evidence_meta(decision):
     )
 
 
-def test_full_qualified_chain_reaches_trade_intent(tmp_path) -> None:
+def test_full_chain_stops_honestly_at_not_qualified(tmp_path) -> None:
+    """VS-02M: with the criterion wiring policy applied, QUALIFIED is unreachable while
+    `replication` is not wireable (R2 BLOCKED). The runtime chain must therefore stop
+    honestly before Candidate / TradeIntent instead of fabricating a qualified result."""
     substrate = _seed_runtime_evidence(tmp_path)
     result, qr_store = _seed_qualification_result(tmp_path)
-    assert result.qualification_status == "QUALIFIED"
+    assert result.qualification_status == "NOT_QUALIFIED"
+    assert result.criterion_results["replication"] == "NOT_RUN"
 
     alpha_evidence = _alpha_evidence(tmp_path)
     assert alpha_evidence is not None
@@ -200,46 +204,21 @@ def test_full_qualified_chain_reaches_trade_intent(tmp_path) -> None:
         qualification_store=qr_store,
         **substrate.canonical_inputs(),
     )
-    assert decision.decision == "CERTIFIED", decision.decision_reason
+    assert decision.decision == "NOT_CERTIFIED", decision.decision_reason
+    assert decision.criteria_results["replication"] == "NOT_RUN"
 
     decision_store = DecisionStore([tmp_path])
     decision_store.write(decision, tmp_path / "certification_decision.json")
-
-    candidate = certified_candidate_from_decision(
+    assert (tmp_path / "certification_decision.json").is_file()
+    # no Candidate and no TradeIntent may follow from a NOT_CERTIFIED decision
+    assert certified_candidate_from_decision(
         package=package,
         decision=decision,
         evidence=alpha_evidence,
         symbol=SYMBOL,
         direction="long",
         horizon=6,
-    )
-    assert candidate is not None
-    verdict = verify_certification_provenance(candidate, decision_store)
-    assert verdict.ok is True, verdict.reasons
-
-    from tests.certauth_helpers import seed_registry
-
-    registry = seed_registry(
-        decision, path=tmp_path / "strategy_registry.json", strategy_version="qr-model"
-    )
-
-    intent = StrategyIntentResolver().resolve(
-        candidate=candidate,
-        market=_market(),
-        equity_usdt=Decimal("1000"),
-        exit_plan=_plan(),
-        evidence=_evidence_meta(decision),
-        decision_store=decision_store,
-        strategy_registry=registry,
-    )
-    assert intent is not None
-    assert intent.intent_type == IntentType.OPEN_LONG
-    assert intent.strategy_source is not None
-    assert intent.strategy_source["candidate_id"] == "cand-qr"
-    assert intent.strategy_source["strategy_id"] == HYPOTHESIS_ID
-    assert (
-        intent.strategy_source["evidence_id"] == decision.evidence_fingerprint
-    )
+    ) is None
 
 
 def test_scenario_a_missing_qualification_fail_closed(tmp_path) -> None:

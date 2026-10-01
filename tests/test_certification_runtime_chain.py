@@ -70,7 +70,10 @@ def _seed_runtime_evidence(tmp_path):
     )
 
 
-def test_runtime_measured_evidence_reaches_strategy_intent(tmp_path) -> None:
+def test_runtime_measured_evidence_stops_at_not_certified(tmp_path) -> None:
+    """VS-02M: the wiring policy makes QUALIFIED unreachable while `replication` is not
+    wireable (R2 BLOCKED), so the measured-evidence chain stops at NOT_CERTIFIED instead of
+    producing a Candidate and a TradeIntent."""
     substrate = _seed_runtime_evidence(tmp_path)
 
     # -- runtime evidence provider (production path) ------------------------
@@ -124,7 +127,7 @@ def test_runtime_measured_evidence_reaches_strategy_intent(tmp_path) -> None:
         producer_identity="k9-producer",
     )
     assert qual_result is not None
-    assert qual_result.qualification_status == "QUALIFIED"
+    assert qual_result.qualification_status == "NOT_QUALIFIED"
     qualification_store = QualificationResultStore([tmp_path])
     qualification_store.write(qual_result, tmp_path / "qualification_result.json")
 
@@ -157,7 +160,8 @@ def test_runtime_measured_evidence_reaches_strategy_intent(tmp_path) -> None:
         qualification_store=qualification_store,
         **substrate.canonical_inputs(),
     )
-    assert decision.decision == "CERTIFIED", decision.decision_reason
+    assert decision.decision == "NOT_CERTIFIED", decision.decision_reason
+    assert decision.criteria_results["replication"] == "NOT_RUN"
     assert decision.evidence_fingerprint == package.evidence_fingerprint
 
     # -- append-only persistence ---------------------------------------------
@@ -165,7 +169,7 @@ def test_runtime_measured_evidence_reaches_strategy_intent(tmp_path) -> None:
     artifact = store.write(decision, tmp_path / "certification_decision.json")
     assert artifact.exists()
 
-    # -- certified candidate factory ------------------------------------------
+    # -- certified candidate factory refuses a non-CERTIFIED decision ----------
     candidate = certified_candidate_from_decision(
         package=package,
         decision=decision,
@@ -174,53 +178,7 @@ def test_runtime_measured_evidence_reaches_strategy_intent(tmp_path) -> None:
         direction="long",
         horizon=6,
     )
-    assert candidate is not None
-    assert candidate.certified is True
-
-    # -- single-trust-root provenance verification ----------------------------
-    verdict = verify_certification_provenance(candidate, store)
-    assert verdict.ok is True, verdict.reasons
-
-    # GAP-C: the strategy identity must be production-authorized in the
-    # durable registry (ephemeral test fixture).
-    from tests.certauth_helpers import seed_registry
-
-    registry = seed_registry(
-        decision, path=tmp_path / "strategy_registry.json", strategy_version="k9-model"
-    )
-
-    # -- strategy authority: resolver -> engine -> intent ---------------------
-    intent = StrategyIntentResolver().resolve(
-        candidate=candidate,
-        market=MarketContext(
-            symbol=SYMBOL,
-            timestamp=datetime.now(timezone.utc),
-            regime="trending",
-        ),
-        equity_usdt=Decimal("1000"),
-        exit_plan=ExitPlan(
-            risk_budget_pct=Decimal("0.01"),
-            stop_distance_pct=Decimal("0.02"),
-            take_profit_pct=Decimal("0.06"),
-        ),
-        evidence=EvidenceMeta(
-            evidence_id=decision.evidence_fingerprint,
-            model_version="k9-model",
-            feature_version="k9-features",
-            sample_count=60,
-            confidence=Decimal("0.9"),
-        ),
-        decision_store=store,
-        strategy_registry=registry,
-    )
-    assert intent is not None, "runtime chain produced no intent"
-    assert intent.intent_type == IntentType.OPEN_LONG
-    assert intent.strategy_source is not None
-    # GAP-B: candidate_id is the certification candidate identity;
-    # strategy_id is the strategy/hypothesis identity.
-    assert intent.strategy_source["candidate_id"] == "cand-k9"
-    assert intent.strategy_source["strategy_id"] == HYPOTHESIS_ID
-    assert intent.strategy_source["evidence_id"] == decision.evidence_fingerprint
+    assert candidate is None
 
 
 def test_runtime_chain_fails_closed_without_qualification(tmp_path) -> None:
