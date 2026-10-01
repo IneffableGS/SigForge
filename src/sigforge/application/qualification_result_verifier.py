@@ -20,6 +20,7 @@ Extrinsic checks (against expected bindings):
 from __future__ import annotations
 
 import hashlib
+import json
 from dataclasses import dataclass
 from pathlib import Path
 from types import MappingProxyType
@@ -470,3 +471,75 @@ CRITERION_VERIFIER_OWNERS: Mapping[str, CriterionVerifierDescriptor] = MappingPr
 def criterion_verifier_for(criterion: str) -> CriterionVerifierDescriptor | None:
     """Return the verifier descriptor owning ``criterion``, or ``None``."""
     return CRITERION_VERIFIER_OWNERS.get(str(criterion))
+
+
+# ---------------------------------------------------------------------------
+# M2 — criterion verification record persistence (DEC-VS02M / DEC-VS02L, M2)
+#
+# The record produced by a criterion verifier is persisted as a plain JSON
+# document (the record itself, unchanged) and read back only when its
+# `content_fingerprint` recomputes exactly. Writes are append-only: an existing
+# target is never overwritten and the record object is never mutated.
+#
+# No new identity, no new fingerprint type, no new namespace.
+# ---------------------------------------------------------------------------
+
+
+class CriterionVerificationError(RuntimeError):
+    """A criterion verification record operation failed closed."""
+
+
+def _verification_payload(record: Mapping[str, Any]) -> dict[str, Any]:
+    return {key: value for key, value in record.items() if key != "content_fingerprint"}
+
+
+def write_criterion_verification(record: Mapping[str, Any], path: Any) -> Any:
+    """Persist one verification record (append-only, fingerprint re-checked)."""
+    from sigforge.application.statistical_contract import contract_fingerprint
+
+    if not isinstance(record, Mapping):
+        raise CriterionVerificationError("VERIFICATION_RECORD_MALFORMED")
+    payload = _verification_payload(record)
+    try:
+        recomputed = contract_fingerprint(payload)
+    except Exception as exc:  # noqa: BLE001 - non-canonicalizable record fails closed
+        raise CriterionVerificationError(
+            f"VERIFICATION_RECORD_NOT_CANONICALIZABLE:{exc}"
+        ) from exc
+    declared = str(record.get("content_fingerprint") or "")
+    if not declared or declared != recomputed:
+        raise CriterionVerificationError("VERIFICATION_FINGERPRINT_MISMATCH")
+
+    target = Path(path)
+    if target.exists():
+        raise CriterionVerificationError("VERIFICATION_RECORD_EXISTS")
+    target.parent.mkdir(parents=True, exist_ok=True)
+    document = dict(payload)
+    document["content_fingerprint"] = declared
+    target.write_text(json.dumps(document, sort_keys=True, indent=2), encoding="utf-8")
+    return target
+
+
+def load_criterion_verification(path: Any) -> dict[str, Any]:
+    """Read one verification record; any failure is a closed failure."""
+    from sigforge.application.statistical_contract import contract_fingerprint
+
+    target = Path(path)
+    try:
+        document = json.loads(target.read_text(encoding="utf-8"))
+    except FileNotFoundError as exc:
+        raise CriterionVerificationError("VERIFICATION_RECORD_MISSING") from exc
+    except Exception as exc:  # noqa: BLE001 - malformed JSON fails closed
+        raise CriterionVerificationError("VERIFICATION_RECORD_MALFORMED") from exc
+    if not isinstance(document, dict):
+        raise CriterionVerificationError("VERIFICATION_RECORD_MALFORMED")
+    declared = str(document.get("content_fingerprint") or "")
+    try:
+        recomputed = contract_fingerprint(_verification_payload(document))
+    except Exception as exc:  # noqa: BLE001 - non-canonicalizable record fails closed
+        raise CriterionVerificationError(
+            f"VERIFICATION_RECORD_NOT_CANONICALIZABLE:{exc}"
+        ) from exc
+    if not declared or declared != recomputed:
+        raise CriterionVerificationError("VERIFICATION_FINGERPRINT_MISMATCH")
+    return document
