@@ -735,3 +735,186 @@ def build_directional_robustness_artifact(
     artifact = dict(content)
     artifact["content_fingerprint"] = contract_fingerprint(content)
     return artifact
+
+
+# ---------------------------------------------------------------------------
+# R2 — Temporal Replication artifact (VS-02T2 U4 A1/A2)
+#
+# A per-direction artifact. It compares the CANONICAL directional edge statistic of the PRIMARY
+# window with the same statistic measured on a separately declared, NON-OVERLAPPING temporal
+# window, and records the adopted acceptance verdict.
+#
+# Adopted semantics (not re-decided here):
+#   DEC-VS02D-QUAL-CRITERIA-2026-10-01 §R2
+#     R2-1  Temporal replication only: same strategy / symbol / interval + a separately declared
+#           NON-OVERLAPPING window. No window may be invented. NO DATA ACQUISITION.
+#     R2-2  metric = the canonical directional edge statistic + sign agreement (no new method)
+#     R2-3  acceptance = same sign (primary edge > 0 AND replication edge > 0); explicitly NOT an
+#           absolute delta, NOT a relative deviation and NOT a CI-overlap rule
+#     R2-4  minimum sample: Temporal = 10
+#     R2-5  under-populated -> NOT_RUN (never FAIL, never a silent exclusion, never vacuous PASS)
+#     R2-6  spot <-> spot AND same quote asset only
+#     R2-7  provider identity binding YES · same provider NO · same venue NO
+#     R2-8  composition = Temporal only (Cross-Market does not enter this criterion)
+#   DEC-VS02S / DEC-VS02T1 (window) / DEC-VS02T2 (U4 A1, A2)
+#
+# Scope guards:
+#   * per direction, no cross-direction aggregation (the qualification store is per direction);
+#   * no regime partition and no `label_fn` (this criterion is not regime-sliced);
+#   * no new identity, namespace, binding or status token — `criterion_status` reuses the
+#     existing CRITERION_STATUSES vocabulary (PASS / FAIL / NOT_RUN);
+#   * fingerprint = `contract_fingerprint(content)` (the existing helper, unmodified), with
+#     `content_fingerprint` excluded from `content`;
+#   * every statistic is canonical fixed-point TEXT — raw float serialization is rejected by the
+#     canonical serializer.
+#
+# Capability only. This producer mints NO criterion PASS by itself: the criterion becomes PASS at
+# the qualification boundary only after the R2 verifier has independently recomputed this artifact
+# and a positive verification record exists (A3/A4/A5, a separate slice). Legacy run-defined
+# artifacts (`cycle-agreement-v1`, which carry no `criterion_status`) are NOT promoted and cannot
+# satisfy this artifact's contract.
+# ---------------------------------------------------------------------------
+
+REPLICATION_ARTIFACT_KIND = "directional-temporal-replication-v1"
+REPLICATION_CRITERION_REF = "r2-temporal-replication-v1"
+REPLICATION_MIN_SAMPLES = 10
+REPLICATION_PRODUCER_IDENTITY = "sigforge.application.directional_claim.replication"
+REPLICATION_COST_SOURCE_CLASS = ROBUSTNESS_COST_SOURCE_CLASS
+
+
+class DirectionalReplicationError(RuntimeError):
+    """The R2 temporal replication producer failed closed."""
+
+
+def _replication_verdict(
+    primary_sample_count: int,
+    replication_sample_count: int,
+    primary_edge_bps: Any,
+    replication_edge_bps: Any,
+    min_samples: int,
+) -> tuple[str, str]:
+    """R2-4 / R2-5 / R2-3 verdict for one direction (fail-closed, never a vacuous PASS).
+
+    under-populated (either side)          -> NOT_RUN / INSUFFICIENT_SAMPLES
+    both edges strictly positive           -> PASS    / SAME_SIGN_SATISFIED
+    otherwise                              -> FAIL    / SAME_SIGN_FAILED
+    """
+    if primary_sample_count < min_samples or replication_sample_count < min_samples:
+        return "NOT_RUN", "INSUFFICIENT_SAMPLES"
+    if (
+        primary_edge_bps is not None
+        and replication_edge_bps is not None
+        and float(primary_edge_bps) > 0.0
+        and float(replication_edge_bps) > 0.0
+    ):
+        return "PASS", "SAME_SIGN_SATISFIED"
+    return "FAIL", "SAME_SIGN_FAILED"
+
+
+def build_directional_replication_artifact(
+    *,
+    primary_signed_returns_bps: Sequence[float],
+    replication_signed_returns_bps: Sequence[float],
+    direction: int,
+    research_run_id: str,
+    dataset_ref: str,
+    evidence_id: str,
+    measurement_ref: str,
+    primary_research_run_id: str,
+    primary_dataset_ref: str,
+    primary_measurement_ref: str,
+    symbol: str = "",
+    cost_bps: float = DIRECTIONAL_RESEARCH_COST_BPS,
+    min_samples: int = REPLICATION_MIN_SAMPLES,
+    producer_identity: str = REPLICATION_PRODUCER_IDENTITY,
+    created_at_utc: str | None = None,
+) -> dict[str, Any]:
+    """Build the canonical R2 temporal replication artifact for one direction.
+
+    ``primary_*`` describes the ALREADY MEASURED primary window (its run, dataset and measurement
+    artifact are recorded as provenance, never re-derived here); the unprefixed arguments describe
+    the replication window. The artifact carries both edges, the sign agreement and the declared
+    criterion status. It mints no identity and is not consumed by Qualification until the R2
+    verifier has confirmed it.
+    """
+    from sigforge.application.statistical_contract import contract_fingerprint
+    from sigforge.contracts.canonical_serialization import canonical_decimal
+    from sigforge.layer7_evolution.alpha.evidence_pipeline import _edge_stats
+
+    def stat_text(value: Any) -> str | None:
+        """Canonical fixed-point text (the canonical serializer forbids floats)."""
+        if value is None:
+            return None
+        return canonical_decimal(f"{float(value):.6f}", field="statistic")
+
+    if direction not in (DIRECTION_LONG, DIRECTION_SHORT):
+        raise DirectionalReplicationError(f"REPLICATION_DIRECTION_INVALID:{direction!r}")
+    primary_returns = [float(value) for value in primary_signed_returns_bps]
+    replication_returns = [float(value) for value in replication_signed_returns_bps]
+    if not primary_returns:
+        raise DirectionalReplicationError("REPLICATION_NO_PRIMARY_OBSERVATIONS")
+    if not replication_returns:
+        raise DirectionalReplicationError("REPLICATION_NO_OBSERVATIONS")
+    if (
+        not isinstance(min_samples, int)
+        or isinstance(min_samples, bool)
+        or min_samples <= 0
+    ):
+        raise DirectionalReplicationError(
+            f"REPLICATION_MIN_SAMPLES_INVALID:{min_samples!r}"
+        )
+    # R2-1: the comparison needs a declared other side; an artifact with no primary provenance
+    # could not evidence "same strategy / symbol / interval on a declared window".
+    for field_name, value in (
+        ("primary_research_run_id", primary_research_run_id),
+        ("primary_dataset_ref", primary_dataset_ref),
+        ("primary_measurement_ref", primary_measurement_ref),
+    ):
+        if not str(value).strip():
+            raise DirectionalReplicationError(
+                f"REPLICATION_PRIMARY_PROVENANCE_MISSING:{field_name}"
+            )
+
+    primary_stats = _edge_stats(list(primary_returns), float(cost_bps), int(min_samples), 0.0)
+    replication_stats = _edge_stats(
+        list(replication_returns), float(cost_bps), int(min_samples), 0.0
+    )
+    primary_edge = primary_stats.get("edge_bps")
+    replication_edge = replication_stats.get("edge_bps")
+    criterion_status, criterion_reason = _replication_verdict(
+        len(primary_returns),
+        len(replication_returns),
+        primary_edge,
+        replication_edge,
+        int(min_samples),
+    )
+
+    content: dict[str, Any] = {
+        "kind": REPLICATION_ARTIFACT_KIND,
+        "criterion_ref": REPLICATION_CRITERION_REF,
+        "research_run_id": str(research_run_id),
+        "dataset_ref": str(dataset_ref),
+        "evidence_id": str(evidence_id),
+        "measurement_ref": str(measurement_ref),
+        "primary_research_run_id": str(primary_research_run_id),
+        "primary_dataset_ref": str(primary_dataset_ref),
+        "primary_measurement_ref": str(primary_measurement_ref),
+        "direction": int(direction),
+        "direction_tag": "long" if direction == DIRECTION_LONG else "short",
+        "symbol": str(symbol),
+        "cost_bps": stat_text(cost_bps),
+        "cost_source_class": REPLICATION_COST_SOURCE_CLASS,
+        "min_samples": int(min_samples),
+        "primary_sample_count": len(primary_returns),
+        "replication_sample_count": len(replication_returns),
+        "primary_edge_bps": stat_text(primary_edge),
+        "replication_edge_bps": stat_text(replication_edge),
+        "sign_agreement": criterion_status == "PASS",
+        "criterion_status": criterion_status,
+        "criterion_reason": criterion_reason,
+        "producer": str(producer_identity),
+        "created_at_utc": str(created_at_utc or _utc_now()),
+    }
+    artifact = dict(content)
+    artifact["content_fingerprint"] = contract_fingerprint(content)
+    return artifact
