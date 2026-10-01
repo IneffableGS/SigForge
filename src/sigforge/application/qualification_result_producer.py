@@ -19,7 +19,8 @@ ownership clause):
                   positive, source-bound verification record
     multiplicity  the MultiplicityGovernance status plus a positive
                   verification record
-    replication   never wireable while R2 is BLOCKED -> NOT_RUN
+    replication   artifact integrity + a declared `criterion_status` + a
+                  positive, source-bound verification record
 
 No contract, schema, fingerprint, identity or threshold is changed here; the
 policy is applied at the consumer layer only.
@@ -75,6 +76,7 @@ def build_qualification_result(
 
     from sigforge.application.qualification_result_verifier import (
         MULTIPLICITY_VERIFICATION_KIND,
+        REPLICATION_VERIFICATION_KIND,
         ROBUSTNESS_VERIFICATION_KIND,
         CriterionVerificationError,
         load_criterion_verification,
@@ -132,8 +134,30 @@ def build_qualification_result(
         status, ref, declared_sha = _integrity(name)
 
         if name == "replication":
-            # Not wireable while R2 is BLOCKED: no canonical artifact, no verifier and no allowance.
-            criterion_results[name] = "NOT_RUN"
+            # R2 temporal replication (VS-02T2 U4 A5). Same fail-closed shape as `robustness`:
+            # the artifact must declare its verdict AND a positive verification record must be
+            # bound to that artifact's content fingerprint. Wiring the capability is NOT evidence
+            # of the criterion: a missing artifact, a legacy artifact (no `criterion_status`), a
+            # missing/mismatched record or an integrity failure all fall back to NOT_RUN / FAIL.
+            if status != "PASS":
+                criterion_results[name] = status
+                continue
+            declared, fingerprint = _declared_verdict(ref)
+            if declared is None:
+                criterion_results[name] = "NOT_RUN"
+            elif declared == "FAIL":
+                criterion_results[name] = "FAIL"
+            elif declared != "PASS":
+                criterion_results[name] = "NOT_RUN"
+            elif _verification_positive(
+                verifications.get(name),
+                REPLICATION_VERIFICATION_KIND,
+                source_fingerprint=fingerprint,
+            ):
+                criterion_results[name] = "PASS"
+                resolved[name] = CriterionArtifactRef(ref=ref, sha256=declared_sha)
+            else:
+                criterion_results[name] = "NOT_RUN"
             continue
 
         if name == "oos":
