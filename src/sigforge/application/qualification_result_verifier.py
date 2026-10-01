@@ -22,7 +22,8 @@ from __future__ import annotations
 import hashlib
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from types import MappingProxyType
+from typing import Any, Mapping
 
 from sigforge.contracts.qualification_result import (
     QUALIFICATION_CRITERIA,
@@ -426,3 +427,46 @@ def verify_multiplicity_artifact(
     verified_record = dict(record)
     verified_record["content_fingerprint"] = contract_fingerprint(record)
     return CriterionVerification(ok=not reasons, reasons=tuple(reasons), record=verified_record)
+
+
+# ---------------------------------------------------------------------------
+# M1 — criterion verifier ownership registry (DEC-VS02M / DEC-VS02L, M1)
+#
+# An in-code descriptor map answering "which verifier owns this criterion".
+# It is NOT serialized, carries no fingerprint, mints no identity and adds no
+# namespace, contract field or status token.
+#
+# Deliberately absent:
+#   "oos"          covered by the explicit ownership clause (the claim verdict owns it)
+#   "replication"  not wireable while R2 is BLOCKED (no canonical artifact, no verifier)
+# ---------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class CriterionVerifierDescriptor:
+    """In-code ownership descriptor for one criterion verifier."""
+
+    criterion: str
+    verify: Any
+    record_kind: str
+
+
+CRITERION_VERIFIER_OWNERS: Mapping[str, CriterionVerifierDescriptor] = MappingProxyType(
+    {
+        "robustness": CriterionVerifierDescriptor(
+            criterion="robustness",
+            verify=verify_directional_robustness_artifact,
+            record_kind=ROBUSTNESS_VERIFICATION_KIND,
+        ),
+        "multiplicity": CriterionVerifierDescriptor(
+            criterion="multiplicity",
+            verify=verify_multiplicity_artifact,
+            record_kind=MULTIPLICITY_VERIFICATION_KIND,
+        ),
+    }
+)
+
+
+def criterion_verifier_for(criterion: str) -> CriterionVerifierDescriptor | None:
+    """Return the verifier descriptor owning ``criterion``, or ``None``."""
+    return CRITERION_VERIFIER_OWNERS.get(str(criterion))
