@@ -183,3 +183,59 @@ def one_sided_p_value(
     z = mean_bps / se
     p = 1.0 - 0.5 * (1.0 + math.erf(z / math.sqrt(2.0)))
     return max(0.0, min(1.0, p))
+
+
+# ---------------------------------------------------------------------------
+# Independent-verification promotion to VERIFIED
+#
+# Adopted 2026-10-01 by DEC-VS02D-QUAL-CRITERIA-2026-10-01 (CHG-2026-09-071):
+# only the independent verification act may set VERIFIED. The status vocabulary,
+# `evaluate_multiplicity` and every existing caller stay unchanged: a failed
+# verification simply never calls this function, so the criterion stays NOT_RUN.
+# ---------------------------------------------------------------------------
+
+VERIFIABLE_FOR_PROMOTION = ("DECLARED", "COMPUTED")
+
+
+class IndependentVerificationError(RuntimeError):
+    """An independent-verification promotion was refused (fail-closed)."""
+
+
+def record_independent_verification(
+    *,
+    governance: MultiplicityGovernance,
+    verification_fingerprint: str,
+    verifier_identity: str,
+) -> MultiplicityGovernance:
+    """Promote an independently verified family record to ``VERIFIED``.
+
+    Rules:
+      * only ``DECLARED`` or ``COMPUTED`` may be promoted;
+      * ``BLOCKED`` / ``NOT_REQUIRED`` / ``VERIFIED`` are refused;
+      * the act must be attributable: a 64-hex verification fingerprint and a
+        non-empty verifier identity are mandatory;
+      * the producer may not verify itself — the caller (the verifier) is
+        responsible for keeping the two owners distinct.
+    """
+    from sigforge.contracts.canonical_serialization import is_hex64
+
+    if governance.correction_required and governance.status in VERIFIABLE_FOR_PROMOTION:
+        pass
+    else:
+        raise IndependentVerificationError(
+            f"MULTIPLICITY_NOT_PROMOTABLE:{governance.status}"
+        )
+    if not is_hex64(str(verification_fingerprint)):
+        raise IndependentVerificationError("VERIFICATION_FINGERPRINT_INVALID")
+    if not str(verifier_identity).strip():
+        raise IndependentVerificationError("VERIFIER_IDENTITY_MISSING")
+    return MultiplicityGovernance(
+        tests_conducted=governance.tests_conducted,
+        enumerated_attempt_count=governance.enumerated_attempt_count,
+        correction_required=governance.correction_required,
+        status="VERIFIED",
+        correction_method=governance.correction_method,
+        correction_scope=governance.correction_scope,
+        adjusted_statistics_ref=governance.adjusted_statistics_ref,
+        provenance_fingerprint=str(verification_fingerprint),
+    )

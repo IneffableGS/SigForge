@@ -28,6 +28,7 @@ from __future__ import annotations
 import hashlib
 import json
 import statistics
+from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Sequence
@@ -486,3 +487,251 @@ def run_directional_claim(
         "ledger_path": ledger.db_path,
         "out_dir": out_dir,
     }
+
+
+# ---------------------------------------------------------------------------
+# R1 canonical robustness criterion
+#
+# Adopted 2026-10-01 by DEC-VS02D-QUAL-CRITERIA-2026-10-01 (CHG-2026-09-071):
+#   pass condition  : net edge > 0 AND CI lower bound > 0, per partition
+#   minimum sample  : n >= 10 per PIT regime partition
+#   under-populated : n < 10 -> partition NOT_RUN (never FAIL, never dropped)
+#
+# The statistic / CI pairing and the PIT regime primitive are REUSED:
+#   alpha.evidence_pipeline._edge_stats  (existing canonical edge statistic)
+#   alpha.regime_label.label_regime_from_bars  (pure, PIT; 60-bar lookback)
+#   canonical_research_measurement.filter_events_by_regime (cross-check)
+#
+# No new identity, no new threshold, no new statistical method. The artifact is
+# deliberately NOT wired into `criterion_artifacts` here: that step is gated on
+# the R3 independent verification (see qualification_result_verifier).
+# ---------------------------------------------------------------------------
+
+ROBUSTNESS_ARTIFACT_KIND = "directional-pit-regime-robustness-v1"
+ROBUSTNESS_CRITERION_REF = "r1-pit-regime-robustness-v1"
+ROBUSTNESS_MIN_PARTITION_SAMPLES = 10
+ROBUSTNESS_LOOKBACK_BARS = 60
+ROBUSTNESS_PRODUCER_IDENTITY = "sigforge.application.directional_claim.robustness"
+ROBUSTNESS_COST_SOURCE_CLASS = "CONSERVATIVE_MODEL"
+
+
+class DirectionalRobustnessError(RuntimeError):
+    """The R1 robustness producer failed closed."""
+
+
+@dataclass(frozen=True)
+class _EventReference:
+    """Minimal event handle for the canonical regime filter cross-check."""
+
+    index: int
+    ts: str
+
+
+def _signal_bar_index(bars: Sequence[dict[str, Any]], timestamp: str) -> int:
+    """Index of the signal bar for one observation timestamp (exact, else last <= ts)."""
+    text = str(timestamp).replace("Z", "+00:00")
+    try:
+        wanted = int(datetime.fromisoformat(text).timestamp() * 1000)
+    except ValueError as exc:
+        raise DirectionalRobustnessError("ROBUSTNESS_TIMESTAMP_INVALID") from exc
+    fallback: int | None = None
+    for position, bar in enumerate(bars):
+        bar_ms = int(bar["timestamp"])
+        if bar_ms == wanted:
+            return position
+        if bar_ms < wanted:
+            fallback = position
+    if fallback is None:
+        raise DirectionalRobustnessError("ROBUSTNESS_SIGNAL_BAR_MISSING")
+    return fallback
+
+
+def pit_regime_labels(
+    *,
+    bars: Sequence[dict[str, Any]],
+    point_timestamps: Sequence[str],
+    symbol: str = "",
+    lookback: int = ROBUSTNESS_LOOKBACK_BARS,
+    label_fn: Any | None = None,
+) -> list[str]:
+    """PIT regime label per observation (window ends at the signal bar; no future data)."""
+    from sigforge.layer7_evolution.alpha.regime_label import label_regime_from_bars
+
+    if not isinstance(lookback, int) or isinstance(lookback, bool) or lookback <= 0:
+        raise DirectionalRobustnessError(f"ROBUSTNESS_LOOKBACK_INVALID:{lookback!r}")
+    fn = label_fn or label_regime_from_bars
+    labels: list[str] = []
+    for timestamp in point_timestamps:
+        index = _signal_bar_index(bars, timestamp)
+        if index + 1 < lookback:
+            raise DirectionalRobustnessError("ROBUSTNESS_LOOKBACK_WINDOW_UNAVAILABLE")
+        window = list(bars[index - lookback + 1 : index + 1])
+        try:
+            labels.append(str(fn(window, symbol=symbol)))
+        except DirectionalRobustnessError:
+            raise
+        except Exception as exc:  # noqa: BLE001 - label failure fails closed
+            raise DirectionalRobustnessError("ROBUSTNESS_REGIME_LABEL_FAILED") from exc
+    return labels
+
+
+def _partition_verdict(stats: dict[str, Any], sample_count: int, minimum: int) -> tuple[str, str]:
+    if sample_count < minimum:
+        return "NOT_RUN", "UNDER_POPULATED_PARTITION"
+    edge = stats.get("edge_bps")
+    interval = stats.get("confidence_interval")
+    low = interval.get("low") if isinstance(interval, dict) else None
+    if edge is None or low is None:
+        return "NOT_RUN", "STATISTIC_UNAVAILABLE"
+    if float(edge) > 0.0 and float(low) > 0.0:
+        return "PASS", "EDGE_AND_CI_LOW_POSITIVE"
+    return "FAIL", "ROBUSTNESS_CRITERION_NOT_MET"
+
+
+def build_directional_robustness_artifact(
+    *,
+    bars: Sequence[dict[str, Any]],
+    point_timestamps: Sequence[str],
+    signed_returns_bps: Sequence[float],
+    direction: int,
+    research_run_id: str,
+    dataset_ref: str,
+    evidence_id: str,
+    measurement_ref: str,
+    symbol: str = "",
+    cost_bps: float = DIRECTIONAL_RESEARCH_COST_BPS,
+    lookback: int = ROBUSTNESS_LOOKBACK_BARS,
+    min_partition_samples: int = ROBUSTNESS_MIN_PARTITION_SAMPLES,
+    label_fn: Any | None = None,
+    producer_identity: str = ROBUSTNESS_PRODUCER_IDENTITY,
+    created_at_utc: str | None = None,
+) -> dict[str, Any]:
+    """Build the canonical R1 robustness artifact for one direction.
+
+    The artifact carries the partition table, the criterion status and full
+    provenance; it mints no identity. It is not consumed by Qualification until
+    the R3 verifier has confirmed it.
+    """
+    from sigforge.application.canonical_research_measurement import (
+        filter_events_by_regime,
+    )
+    from sigforge.application.statistical_contract import contract_fingerprint
+    from sigforge.contracts.canonical_serialization import canonical_decimal
+    from sigforge.layer7_evolution.alpha.evidence_pipeline import _edge_stats
+    from sigforge.layer7_evolution.alpha.regime_label import (
+        DEFAULT_LABEL_VERSION,
+        label_regime_from_bars,
+    )
+
+    def stat_text(value: Any) -> str | None:
+        """Canonical fixed-point text (the canonical serializer forbids floats)."""
+        if value is None:
+            return None
+        return canonical_decimal(f"{float(value):.6f}", field="statistic")
+
+    if direction not in (DIRECTION_LONG, DIRECTION_SHORT):
+        raise DirectionalRobustnessError(f"ROBUSTNESS_DIRECTION_INVALID:{direction!r}")
+    timestamps = [str(ts) for ts in point_timestamps]
+    returns = [float(value) for value in signed_returns_bps]
+    if len(timestamps) != len(returns):
+        raise DirectionalRobustnessError(
+            f"ROBUSTNESS_INPUT_LENGTH_MISMATCH:{len(timestamps)}!={len(returns)}"
+        )
+    if not timestamps:
+        raise DirectionalRobustnessError("ROBUSTNESS_NO_OBSERVATIONS")
+    if (
+        not isinstance(min_partition_samples, int)
+        or isinstance(min_partition_samples, bool)
+        or min_partition_samples <= 0
+    ):
+        raise DirectionalRobustnessError(
+            f"ROBUSTNESS_MIN_SAMPLES_INVALID:{min_partition_samples!r}"
+        )
+
+    fn = label_fn or label_regime_from_bars
+    labels = pit_regime_labels(
+        bars=bars, point_timestamps=timestamps, symbol=symbol, lookback=lookback, label_fn=fn
+    )
+
+    grouped: dict[str, list[tuple[str, float]]] = {}
+    for label, timestamp, value in zip(labels, timestamps, returns):
+        grouped.setdefault(label, []).append((timestamp, value))
+
+    references = [
+        _EventReference(index=_signal_bar_index(bars, ts), ts=ts) for ts in timestamps
+    ]
+    for label, members in grouped.items():
+        kept = filter_events_by_regime(
+            list(bars),
+            list(references),
+            label_fn=fn,
+            regimes=(label,),
+            lookback=lookback,
+            symbol=symbol,
+        )
+        if {int(getattr(event, "index")) for event in kept} != {
+            event.index for event in references if event.ts in {ts for ts, _ in members}
+        }:
+            raise DirectionalRobustnessError(f"ROBUSTNESS_PARTITION_MISMATCH:{label}")
+
+    partitions: list[dict[str, Any]] = []
+    for label in sorted(grouped):
+        members = grouped[label]
+        values = [value for _, value in members]
+        stats = _edge_stats(list(values), float(cost_bps), int(min_partition_samples), 0.0)
+        status, reason = _partition_verdict(stats, len(values), int(min_partition_samples))
+        interval = stats.get("confidence_interval")
+        partitions.append(
+            {
+                "regime": label,
+                "sample_count": len(values),
+                "status": status,
+                "reason": reason,
+                "edge_bps": stat_text(stats.get("edge_bps")),
+                "mean_return_bps": stat_text(stats.get("mean_return_bps")),
+                "confidence_interval": (
+                    None
+                    if not isinstance(interval, dict)
+                    else {
+                        "low": stat_text(interval.get("low")),
+                        "high": stat_text(interval.get("high")),
+                    }
+                ),
+                "observation_timestamps": [timestamp for timestamp, _ in members],
+            }
+        )
+
+    statuses = {partition["status"] for partition in partitions}
+    if "NOT_RUN" in statuses:
+        criterion_status, criterion_reason = "NOT_RUN", "UNDER_POPULATED_PARTITION_PRESENT"
+    elif statuses == {"PASS"}:
+        criterion_status, criterion_reason = "PASS", "ALL_PARTITIONS_PASS"
+    else:
+        criterion_status, criterion_reason = "FAIL", "ROBUSTNESS_PARTITION_FAILED"
+
+    content: dict[str, Any] = {
+        "kind": ROBUSTNESS_ARTIFACT_KIND,
+        "criterion_ref": ROBUSTNESS_CRITERION_REF,
+        "research_run_id": str(research_run_id),
+        "dataset_ref": str(dataset_ref),
+        "evidence_id": str(evidence_id),
+        "measurement_ref": str(measurement_ref),
+        "direction": int(direction),
+        "direction_tag": "long" if direction == DIRECTION_LONG else "short",
+        "symbol": str(symbol),
+        "cost_bps": stat_text(cost_bps),
+        "cost_source_class": ROBUSTNESS_COST_SOURCE_CLASS,
+        "lookback_bars": int(lookback),
+        "label_version": str(DEFAULT_LABEL_VERSION),
+        "min_partition_samples": int(min_partition_samples),
+        "observation_count": len(timestamps),
+        "partition_count": len(partitions),
+        "partitions": partitions,
+        "criterion_status": criterion_status,
+        "criterion_reason": criterion_reason,
+        "producer": str(producer_identity),
+        "created_at_utc": str(created_at_utc or _utc_now()),
+    }
+    artifact = dict(content)
+    artifact["content_fingerprint"] = contract_fingerprint(content)
+    return artifact
