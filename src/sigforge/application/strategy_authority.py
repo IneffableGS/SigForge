@@ -112,6 +112,7 @@ def bind_certified_strategy_version(
     evaluation_contract_fingerprint: str = "",
     created_at: datetime | None = None,
     decision_store: "DecisionStore | None" = None,
+    economic_qualified: Any | None = None,
 ) -> CertifiedStrategyVersion | None:
     """Bind a certified candidate + decision; ``None`` on any violation."""
     if candidate is None or certification_decision is None:
@@ -131,10 +132,15 @@ def bind_certified_strategy_version(
         return None
     if certification_decision.evidence_fingerprint != candidate.evidence_fingerprint:
         return None
-    if float(candidate.ci_low_bps) < float(PRODUCTION_MIN_EDGE_BPS):
-        return None
-    if float(candidate.net_edge_bps) <= 0.0:
-        return None
+    eq = economic_qualified
+    if eq is not None:
+        if str(getattr(eq, "verdict", "UNKNOWN")) != "PASS":
+            return None
+    else:
+        if float(candidate.ci_low_bps) < float(PRODUCTION_MIN_EDGE_BPS):
+            return None
+        if float(candidate.net_edge_bps) <= 0.0:
+            return None
 
     now = (created_at or datetime.now(timezone.utc)).isoformat()
     version_id = f"{candidate.strategy_id}@{candidate.certification_decision_fingerprint[:12]}"

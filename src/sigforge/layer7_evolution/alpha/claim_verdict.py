@@ -376,6 +376,9 @@ def _evaluate_directional_claim(
                ``q(1 - ci_level)`` / ``q(ci_level)``  [q(0.05)/q(0.95) at 0.95]
     falsified  ``ci_upper < 0``;  criterion ``edge_bps > 0 AND ci_low_bps > 0``
 
+    M02 (Human Gate APPROVED): CLAIMED is RESEARCH_EXISTENCE_ONLY. Economic truth
+    is owned by EconomicQualified; see claim_scope / economic_truth_owner markers.
+
     No bps noise band is defined (P4-A). Multiplicity stays a Qualification-level
     criterion (M1-A: LONG+SHORT share one family; no attempt identity is minted).
     The verdict is recomputed from the raw signed returns, so a tampered stored
@@ -445,6 +448,9 @@ def _evaluate_directional_claim(
         "direction": submission.direction,
         "sample_n": n,
         "gross_edge_bps": gross_edge_bps,
+        "research_gross_edge_bps": gross_edge_bps,
+        "claim_scope": "RESEARCH_EXISTENCE_ONLY",
+        "economic_truth_owner": "ECONOMIC_QUALIFIED",
         "cost_bps": cost_bps,
         "edge_bps": edge_bps,
         "ci_low_bps": ci_low_bps,

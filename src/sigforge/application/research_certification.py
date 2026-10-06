@@ -11,6 +11,10 @@ qualification-backed criteria (oos/robustness/replication/multiplicity) can
 never PASS from producer declaration alone - a missing/unverifiable
 qualification_result_ref forces NOT_RUN; integrity criteria require
 mechanical_checks (recomputed by the canonical EvidencePackage model).
+
+M02 LEGACY (Human Gate APPROVED): the numbers-based 22/net path below is legacy
+compatibility only. Canonical Economic Truth is EconomicModel -> EconomicQualified;
+when economic_qualified is supplied it owns ci_low_ge_22bps / net_gt_0.
 """
 
 from __future__ import annotations
@@ -18,6 +22,7 @@ from __future__ import annotations
 import hashlib
 import json
 from pathlib import Path
+from typing import Any
 
 from sigforge.contracts.certification_decision import CertificationDecision
 from sigforge.contracts.canonical_serialization import fingerprint as canonical_fingerprint
@@ -62,6 +67,7 @@ def evaluate_certification(
     min_samples: int = DEFAULT_MIN_SAMPLES,
     rules_version: str = DEFAULT_RULES_VERSION,
     evidence_type_verified: str | None = None,
+    economic_qualified: Any | None = None,
 ) -> CertificationDecision:
     """Evaluate a sealed evidence package into an immutable decision.
 
@@ -111,13 +117,20 @@ def evaluate_certification(
         if name in _MECHANICAL_CRITERIA and value == "PASS" and not mechanical_ok:
             value = "NOT_RUN"
         criteria_results[name] = value
+    eq = economic_qualified
+    eq_active = eq is not None
     numbers = package.get("numbers") or {}
     net_ci_low = numbers.get("net_ci_low_bps")
     sample_count = numbers.get("sample_count")
     net_edge = numbers.get("net_edge_bps")
-    ci_ok = isinstance(net_ci_low, (int, float)) and net_ci_low >= min_net_ci_low_bps
+    if eq_active:
+        eq_verdict = str(getattr(eq, "verdict", "UNKNOWN"))
+        ci_ok = eq_verdict == "PASS"
+        net_ok = eq_verdict == "PASS"
+    else:
+        ci_ok = isinstance(net_ci_low, (int, float)) and net_ci_low >= min_net_ci_low_bps
+        net_ok = isinstance(net_edge, (int, float)) and net_edge > 0
     n_ok = isinstance(sample_count, int) and sample_count >= min_samples
-    net_ok = isinstance(net_edge, (int, float)) and net_edge > 0
     criteria_results["ci_low_ge_22bps"] = "PASS" if ci_ok else "FAIL"
     criteria_results["n_ge_50"] = "PASS" if n_ok else "FAIL"
     criteria_results["net_gt_0"] = "PASS" if net_ok else "FAIL"
@@ -293,6 +306,7 @@ def evaluate_evidence_package(
     mapping_store: Any | None = None,
     run: Any | None = None,
     sequence: Any | None = None,
+    economic_qualified: Any | None = None,
 ) -> CertificationDecision:
     """Authority entry for a canonical sealed EvidencePackage.
 
@@ -392,6 +406,7 @@ def evaluate_evidence_package(
         min_net_ci_low_bps=PRODUCTION_MIN_EDGE_BPS,
         min_samples=DEFAULT_MIN_SAMPLES,
         evidence_type_verified=evidence_type,
+        economic_qualified=economic_qualified,
     )
 
 
