@@ -30,6 +30,10 @@ class FirstOrderCandidate(BaseModel):
     evidence_fingerprint: str = ""
     certification_decision_ref: str = ""
     certification_decision_fingerprint: str = ""
+    # M04 lineage (Human Gate APPROVED): read-only refs to canonical upstreams.
+    # Not truth producers; absent (= "") preserves legacy behavior.
+    economic_qualified_fingerprint: str = ""
+    execution_feasibility_fingerprint: str = ""
     liquidity_available: bool = False
     venue_feasible: bool = False
     risk_approved: bool = False

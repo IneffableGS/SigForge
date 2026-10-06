@@ -39,6 +39,8 @@ def certified_candidate_from_decision(
     risk_approved: bool = False,
     safety_approved: bool = False,
     hitl_ready: bool = False,
+    economic_qualified_fingerprint: str = "",
+    execution_feasibility_fingerprint: str = "",
 ) -> FirstOrderCandidate | None:
     """Build a CERTIFIED candidate; ``None`` on any fail-closed violation."""
     if decision.decision != "CERTIFIED":
@@ -75,6 +77,8 @@ def certified_candidate_from_decision(
         evidence_fingerprint=decision.evidence_fingerprint,
         certification_decision_ref=decision.decision_id,
         certification_decision_fingerprint=decision.decision_fingerprint,
+        economic_qualified_fingerprint=economic_qualified_fingerprint,
+        execution_feasibility_fingerprint=execution_feasibility_fingerprint,
         liquidity_available=liquidity_available,
         venue_feasible=venue_feasible,
         risk_approved=risk_approved,

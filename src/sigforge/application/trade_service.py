@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Callable
+from typing import Any
 from datetime import datetime, timezone
 from decimal import Decimal
 
@@ -455,6 +456,7 @@ class TradeService:
         operational_checks: dict | None = None,
         exit_plan: ExitPlan | None = None,
         strategy_decision_id: str | None = None,
+        execution_feasible: Any | None = None,
     ) -> TradeResult:
         self._app.metrics.inc("trade_requests", {"symbol": symbol.replace("/", "_")})
         open_pos = self._app.pipeline.repo.get_open_position_for_symbol(symbol)
@@ -543,6 +545,7 @@ class TradeService:
             evidence_lookup=evidence_lookup,
             horizon=horizon,
             direction=direction,
+            execution_feasible=execution_feasible,
         )
         recommendation = recommend_first_order_candidate(
             candidates,

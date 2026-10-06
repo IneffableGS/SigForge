@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from typing import Callable, Literal, Sequence
+from typing import Any, Callable, Literal, Sequence
 
 from sigforge.contracts.first_order_candidate import (
     FirstOrderCandidate,
@@ -21,11 +21,24 @@ def candidate_from_opportunity_and_evidence(
     risk_approved: bool = False,
     safety_approved: bool = False,
     hitl_ready: bool = False,
+    execution_feasible: Any | None = None,
+    economic_qualified_fingerprint: str = "",
 ) -> FirstOrderCandidate:
     """Compose discovery opportunity + evidence into a FirstOrderCandidate.
 
     This function only binds fields; it never certifies or authorizes.
+
+    M04 (Human Gate APPROVED): an optional ExecutionFeasible supplies the
+    canonical liquidity/venue projection and its fingerprint. Absent EF
+    preserves legacy boolean behavior.
     """
+    if execution_feasible is not None:
+        from sigforge.application.execution_feasibility_adapter import (
+            feasibility_to_candidate_flags,
+        )
+        projected = feasibility_to_candidate_flags(execution_feasible)
+        liquidity_available = projected["liquidity_available"]
+        venue_feasible = projected["venue_feasible"]
     if evidence is None:
         return FirstOrderCandidate(
             symbol=opportunity.symbol,
@@ -40,6 +53,8 @@ def candidate_from_opportunity_and_evidence(
             ci_high_bps=None,
             certified=False,
             evidence_fingerprint="",
+            economic_qualified_fingerprint=economic_qualified_fingerprint,
+            execution_feasibility_fingerprint=str(getattr(execution_feasible, "execution_feasibility_fingerprint", "") or ""),
             liquidity_available=liquidity_available,
             venue_feasible=venue_feasible,
             risk_approved=risk_approved,
@@ -65,6 +80,8 @@ def candidate_from_opportunity_and_evidence(
         certified=False,
         evidence_gate_passed=bool(evidence.evidence_gate_passed),
         evidence_fingerprint=fingerprint,
+        economic_qualified_fingerprint=economic_qualified_fingerprint,
+        execution_feasibility_fingerprint=str(getattr(execution_feasible, "execution_feasibility_fingerprint", "") or ""),
         liquidity_available=liquidity_available,
         venue_feasible=venue_feasible,
         risk_approved=risk_approved,
@@ -84,6 +101,8 @@ def assemble_first_order_candidates(
     risk_approved: bool = False,
     safety_approved: bool = False,
     hitl_ready: bool = False,
+    execution_feasible: Any | None = None,
+    economic_qualified_fingerprint: str = "",
 ) -> list[FirstOrderCandidate]:
     """Map discovery opportunities into first-order candidates."""
     return [
@@ -97,6 +116,8 @@ def assemble_first_order_candidates(
             risk_approved=risk_approved,
             safety_approved=safety_approved,
             hitl_ready=hitl_ready,
+            execution_feasible=execution_feasible,
+            economic_qualified_fingerprint=economic_qualified_fingerprint,
         )
         for opportunity in opportunities
     ]
@@ -126,6 +147,8 @@ def bind_trade_candidates(
     risk_approved: bool = False,
     safety_approved: bool = False,
     hitl_ready: bool = False,
+    execution_feasible: Any | None = None,
+    economic_qualified_fingerprint: str = "",
 ) -> list[FirstOrderCandidate]:
     """Bind discovery CandidateSelection into FirstOrderCandidate objects."""
     return assemble_first_order_candidates(
@@ -138,6 +161,8 @@ def bind_trade_candidates(
         risk_approved=risk_approved,
         safety_approved=safety_approved,
         hitl_ready=hitl_ready,
+        execution_feasible=execution_feasible,
+        economic_qualified_fingerprint=economic_qualified_fingerprint,
     )
 
 
