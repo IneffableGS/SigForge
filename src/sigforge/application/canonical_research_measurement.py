@@ -121,7 +121,10 @@ def _require_finite(points: list[OosPoint]) -> None:
     """Orchestration-boundary guard: statistics receive finite inputs only."""
     import math as _math
     for point in points:
-        for value in (point.raw_prob, point.forward_return):
+        raw_prob = getattr(point, "raw_prob", None)
+        if raw_prob is None:
+            raise CanonicalMeasurementError("MEASUREMENT_RAW_PROB_MISSING")
+        for value in (raw_prob, point.forward_return):
             if isinstance(value, bool) or not isinstance(value, (int, float)):
                 raise CanonicalMeasurementError("MEASUREMENT_NON_FINITE")
             if not _math.isfinite(float(value)):
@@ -287,7 +290,10 @@ def build_directional_evidence(
     if not points:
         raise CanonicalMeasurementError("DIRECTIONAL_EVIDENCE_EMPTY")
     for point in points:
-        prob = float(getattr(point, "raw_prob", -1.0))
+        raw_prob = getattr(point, "raw_prob", None)
+        if raw_prob is None:
+            raise CanonicalMeasurementError("DIRECTIONAL_EVIDENCE_RAW_PROB_MISSING")
+        prob = float(raw_prob)
         if (prob > 0.5) != (direction == 1):
             raise CanonicalMeasurementError("DIRECTIONAL_EVIDENCE_MIXED_DIRECTIONS")
     _require_finite(points)

@@ -85,11 +85,13 @@ def directional_points(points: Sequence[Any], *, direction: int) -> list[Any]:
             f"direction must be +1 (LONG) or -1 (SHORT), got {direction!r}"
         )
     wanted_long = direction == DIRECTION_LONG
-    subset = [
-        point
-        for point in points
-        if (float(getattr(point, "raw_prob", -1.0)) > 0.5) == wanted_long
-    ]
+    subset = []
+    for point in points:
+        raw_prob = getattr(point, "raw_prob", None)
+        if raw_prob is None:
+            raise DirectionalClaimError("DIRECTIONAL_CLAIM_RAW_PROB_MISSING")
+        if (float(raw_prob) > 0.5) == wanted_long:
+            subset.append(point)
     if not subset:
         raise DirectionalClaimError("DIRECTIONAL_CLAIM_NO_POINTS")
     return subset
@@ -116,6 +118,8 @@ def build_directional_claim_measurement(
               R = ClaimPolicy.bootstrap_r, window seed = derive_window_seed(seed, 0)),
               single-sided q(1 - ci_level) / q(ci_level).
     """
+    if not str(symbol).strip():
+        raise DirectionalClaimError("DIRECTIONAL_CLAIM_SYMBOL_MISSING")
     subset = directional_points(points, direction=direction)
     produced = build_directional_evidence(
         points=subset,
@@ -163,6 +167,9 @@ def build_directional_claim_measurement(
         "cost_source_class": "CONSERVATIVE_MODEL",
         "gross_edge_bps": gross_edge_bps,
         "edge_bps": edge_bps,
+        "research_gross_edge_bps": gross_edge_bps,
+        "research_ci_low_bps": lower_gross,
+        "research_ci_high_bps": upper_gross,
         "ci_low_bps": lower_gross - float(cost_bps),
         "ci_high_bps": upper_gross - float(cost_bps),
         "ci_level": policy.ci_level,
@@ -411,6 +418,9 @@ def run_directional_claim(
     """
     root = Path(run_root)
     manifest = json.loads((root / "run_manifest.json").read_text(encoding="utf-8"))
+    manifest_symbol = manifest.get("symbol")
+    if manifest_symbol is None or not str(manifest_symbol).strip():
+        raise DirectionalClaimError("DIRECTIONAL_CLAIM_SYMBOL_MISSING")
     run = ResearchRunStore.from_root(root / "research_runs").find_run(
         str(manifest["research_run_id"])
     )
@@ -445,7 +455,7 @@ def run_directional_claim(
         horizon_bars=int(horizon_bars),
         evaluation_contract_ref=contract_ref,
         ledger=ledger,
-        symbol=str(manifest.get("symbol") or "BTC/USDT"),
+        symbol=str(manifest_symbol),
         cost_bps=cost_bps,
         seed=seed,
     )
