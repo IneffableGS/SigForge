@@ -25,7 +25,7 @@ from pathlib import Path
 from typing import Any
 
 from sigforge.contracts.certification_decision import CertificationDecision
-from sigforge.contracts.canonical_serialization import fingerprint as canonical_fingerprint
+from sigforge.contracts.canonical_serialization import fingerprint as canonical_fingerprint, is_hex64
 from sigforge.contracts.evidence_package import EvidencePackage
 from sigforge.layer7_evolution.alpha.production_contract import (
     DIRECTIONAL_TRADE_EDGE,
@@ -119,6 +119,21 @@ def evaluate_certification(
         criteria_results[name] = value
     eq = economic_qualified
     eq_active = eq is not None
+    if eq_active:
+        # M05 canonical EQ reference binding (Human Gate APPROVED): PASS verdict
+        # alone is never sufficient - verify EQ identity/lineage before criteria.
+        eq_model_id = str(getattr(eq, 'economic_model_id', '') or '').strip()
+        eq_model_version = str(getattr(eq, 'economic_model_version', '') or '').strip()
+        eq_fingerprint = getattr(eq, 'economic_model_fingerprint', '')
+        eq_evidence_ref = str(getattr(eq, 'evidence_ref', '') or '').strip()
+        if not eq_model_id:
+            return _invalid(package, 'EQ_MODEL_IDENTITY_MISSING:economic_model_id')
+        if not eq_model_version:
+            return _invalid(package, 'EQ_MODEL_IDENTITY_MISSING:economic_model_version')
+        if not is_hex64(eq_fingerprint):
+            return _invalid(package, 'EQ_MODEL_FINGERPRINT_MISSING_OR_MALFORMED')
+        if not eq_evidence_ref:
+            return _invalid(package, 'EQ_EVIDENCE_REF_MISSING')
     numbers = package.get("numbers") or {}
     net_ci_low = numbers.get("net_ci_low_bps")
     sample_count = numbers.get("sample_count")
