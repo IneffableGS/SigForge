@@ -30,6 +30,8 @@ class AlphaEvidence:
     # the evidence envelope. Type identity only -- it never feeds the edge
     # arithmetic, and an empty value must fail closed at Certification.
     evidence_type: str = ""
+    gross_ci_low_bps: float | None = None
+    gross_ci_high_bps: float | None = None
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -41,6 +43,8 @@ class AlphaEvidence:
             "net_edge_bps": self.net_edge_bps,
             "ci_low": self.ci_low,
             "ci_high": self.ci_high,
+            "gross_ci_low_bps": self.gross_ci_low_bps,
+            "gross_ci_high_bps": self.gross_ci_high_bps,
             "sample_count": self.sample_count,
             "certified": self.certified,
             "derivation": self.derivation,

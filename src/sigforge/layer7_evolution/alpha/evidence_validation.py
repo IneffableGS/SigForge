@@ -125,6 +125,9 @@ def validate_alpha_evidence(
 
     net_edge = float(stats["edge_bps"])
     gross_edge = float(stats["mean_return_bps"])
+    gross_ci = stats.get("gross_confidence_interval")
+    if not isinstance(gross_ci, dict) or "low" not in gross_ci or "high" not in gross_ci:
+        return None
     return AlphaEvidence(
         alpha_ref=str(record.get("alpha_ref") or ""),
         hypothesis_id=hypothesis_id,
@@ -134,6 +137,8 @@ def validate_alpha_evidence(
         net_edge_bps=round(net_edge, 4),
         ci_low=float(ci["low"]),
         ci_high=float(ci["high"]),
+        gross_ci_low_bps=float(gross_ci["low"]),
+        gross_ci_high_bps=float(gross_ci["high"]),
         sample_count=int(stats["sample_count"]),
         certified=bool(stats["certified"]),
         evidence_gate_passed=bool(stats["certified"]),

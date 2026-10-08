@@ -303,6 +303,7 @@ def _edge_stats(
             "sample_count": len(returns_bps),
             "mean_return_bps": None,
             "confidence_interval": None,
+            "gross_confidence_interval": None,
             "certified": False,
         }
     mean = statistics.mean(returns_bps)
@@ -310,12 +311,14 @@ def _edge_stats(
     std = statistics.stdev(returns_bps) if len(returns_bps) > 1 else 0.0
     se = std / math.sqrt(len(returns_bps))
     ci = {"low": round(edge - 1.96 * se, 3), "high": round(edge + 1.96 * se, 3)}
+    gross_ci = {"low": round(mean - 1.96 * se, 3), "high": round(mean + 1.96 * se, 3)}
     certified = ci["low"] >= min_edge_bps
     return {
         "edge_bps": round(edge, 3),
         "sample_count": len(returns_bps),
         "mean_return_bps": round(mean, 3),
         "confidence_interval": ci,
+        "gross_confidence_interval": gross_ci,
         "certified": certified,
     }
 

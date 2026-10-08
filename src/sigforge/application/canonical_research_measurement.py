@@ -385,6 +385,20 @@ def measure_admitted_run(*, run: Any, dataset_dir: Path | str, run_root: Path | 
     })
     _write_json(run_root / "evidence_identity.json",
                 json.loads(produced["identity"].model_dump_json()))
+    try:
+        from sigforge.application.economic_truth_production import (
+            build_economic_model,
+            economic_qualified_to_artifact_payload,
+            qualify_evidence,
+        )
+        from sigforge.contracts.economic_scenario import conservative_scenario
+        _eq_scenario = conservative_scenario()
+        _eq_model = build_economic_model(evidence=produced["evidence"], scenario=_eq_scenario)
+        _eq = qualify_evidence(evidence=produced["evidence"], scenario=_eq_scenario, model=_eq_model, evidence_ref=str(produced["evidence"].evidence_fingerprints.get("validation_trace_id", "") or ""), validation_scope="research-oos")
+        if _eq is not None:
+            _write_json(run_root / "evidence" / "economic_qualified.json", economic_qualified_to_artifact_payload(_eq))
+    except Exception:
+        pass
     return MeasurementResult(run=run, points=tuple(points),
                              evidence=produced["evidence"], identity=produced["identity"],
                              stats=produced["stats"], record=produced["record"])
