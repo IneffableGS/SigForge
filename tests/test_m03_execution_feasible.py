@@ -110,3 +110,58 @@ def test_m03u3_projection_preserves_four_states_and_direction() -> None:
     adapter = _pl.Path("src/sigforge/application/execution_feasibility_adapter.py").read_text(encoding="utf-8")
     assert "FirstOrderCandidate" not in adapter
     assert "risk_approved" not in adapter and "safety_approved" not in adapter and "hitl_ready" not in adapter
+
+def _m16_ef(**over):
+    from sigforge.application.execution_feasibility_adapter import produce_execution_feasible
+    kw = dict(venue="BINANCE", symbol="BTC/USDT", side="long", order_type="market", size_ref="size-1", price_context="mid", liquidity_state="PASS", venue_state="PASS", latency_state="PASS", market_condition_state="PASS", scenario_id="base", validation_scope="window", provenance="CONSERVATIVE", evidence_refs=("rq-fp", "eq-fp"))
+    kw.update(over)
+    return produce_execution_feasible(**kw)
+
+
+def test_m16a_valid_ef_pass():
+    ef = _m16_ef()
+    assert ef.verdict == "PASS"
+    assert ef.provenance == "CONSERVATIVE"
+
+
+def test_m16b_missing_input_unknown():
+    ef = _m16_ef(liquidity_state=None)
+    assert ef.verdict == "UNKNOWN"
+    assert ef.verdict != "PASS"
+
+
+def test_m16c_invalid_input_fail_closed():
+    import pytest
+    ef = _m16_ef(liquidity_state="BOGUS")
+    assert ef.verdict == "UNKNOWN"
+    with pytest.raises(Exception):
+        _m16_ef(provenance="REALIZED")
+
+
+def test_m16d_realized_source_rejected():
+    import pytest
+    with pytest.raises(ValueError, match="EF_FORBIDDEN_SOURCE"):
+        _m16_ef(source_kind="EXECUTION_TRUTH")
+    with pytest.raises(ValueError, match="EF_FORBIDDEN_SOURCE"):
+        _m16_ef(source_kind="ECONOMIC_SAMPLE")
+
+
+def test_m16e_provenance_preserved():
+    for prov in ("MEASURED", "MODELED", "CONSERVATIVE", "UNKNOWN"):
+        assert _m16_ef(provenance=prov).provenance == prov
+
+
+def test_m16f_eligibility_integration():
+    from sigforge.application.candidate_eligibility import evaluate_candidate_eligibility
+    from sigforge.application.research_qualification_adapter import adapt_qualification_result
+    from sigforge.contracts.qualification_result import QualificationResult
+    from sigforge.contracts.economic_qualified import derive_economic_qualified
+    from sigforge.contracts.economic_model import EconomicModel
+    from decimal import Decimal
+    q = QualificationResult(research_unit_ref="u", research_unit_identity_sha256="1"*64, research_unit_lock_sha256="2"*64, hypothesis_ref="h", evaluation_contract_ref="c", claim_verdict_fingerprint="3"*64, claim_status="CLAIMED", criterion_results={"oos": "PASS", "robustness": "PASS", "replication": "PASS", "multiplicity": "PASS"}, qualification_status="QUALIFIED", evidence_refs={}, producer_identity="t")
+    m = EconomicModel(economic_model_id="tca-conservative-v1", economic_model_version="v1", venue="BINANCE", symbol="BTC/USDT", fee_bps=Decimal("5"), spread_bps=Decimal("2"), slippage_bps=Decimal("2"), impact_bps=Decimal("1"), funding_bps=Decimal("6.85"), precision_bps=Decimal("0.15"))
+    eq = derive_economic_qualified(model=m, gross_edge_bps=Decimal("50"), gross_ci_low_bps=Decimal("45"), gross_ci_high_bps=Decimal("55"), evidence_ref="ev", hurdle_bps=Decimal("22"))
+    good = evaluate_candidate_eligibility(research_qualified=adapt_qualification_result(q), economic_qualified=eq, execution_feasible=_m16_ef())
+    assert good.eligible is True
+    bad = evaluate_candidate_eligibility(research_qualified=adapt_qualification_result(q), economic_qualified=eq, execution_feasible=_m16_ef(liquidity_state=None))
+    assert bad.eligible is False
