@@ -274,3 +274,77 @@ def test_m15f_legacy_none_preserved_for_premigration():
     from sigforge.layer7_evolution.alpha.production_contract import DIRECTIONAL_TRADE_EDGE
     d = evaluate_certification(_package(), evidence_type_verified=DIRECTIONAL_TRADE_EDGE, economic_qualified=None, candidate_eligibility=None)
     assert d.decision == "CERTIFIED"
+
+def _m17_lineage():
+    from sigforge.application.research_qualification_adapter import adapt_qualification_result
+    from sigforge.application.execution_feasibility_adapter import produce_execution_feasible
+    rq = adapt_qualification_result(_qualification("QUALIFIED"))
+    eq = _eq("PASS")
+    ef = produce_execution_feasible(venue="BINANCE", symbol="BTC/USDT", side="long", order_type="market", size_ref="size-1", price_context="mid", liquidity_state="PASS", venue_state="PASS", latency_state="PASS", market_condition_state="PASS", scenario_id="base", validation_scope="window", provenance="CONSERVATIVE", evidence_refs=("rq-fp", "eq-fp"))
+    assert ef.verdict == "PASS"
+    return rq, eq, ef
+
+
+def test_m17a_same_lineage_composes_true(tmp_path):
+    from sigforge.application.candidate_eligibility import evaluate_candidate_eligibility
+    from sigforge.application.canonical_certification_path import compose_candidate_eligibility, package_to_certification_gated
+    rq, eq, ef = _m17_lineage()
+    elig = evaluate_candidate_eligibility(research_qualified=rq, economic_qualified=eq, execution_feasible=ef)
+    assert elig.eligible is True
+    assert (elig.research_verdict, elig.economic_verdict, elig.execution_verdict) == ("PASS", "PASS", "PASS")
+    assert elig.economic_qualified_fingerprint == eq.economic_model_fingerprint
+    assert elig.execution_feasibility_fingerprint == ef.execution_feasibility_fingerprint
+    assert elig.qualification_result_fingerprint == rq.qualification_result_fingerprint
+    assert eq.evidence_ref == "ev"
+    composed = compose_candidate_eligibility(research_qualified=rq, economic_qualified=eq, execution_feasible=ef)
+    assert composed.eligible is True
+    import inspect
+    assert "candidate_eligibility=eligibility" in inspect.getsource(package_to_certification_gated)
+
+
+def test_m17b_ef_unknown_composition_fail_closed():
+    from sigforge.application.candidate_eligibility import evaluate_candidate_eligibility
+    from sigforge.application.execution_feasibility_adapter import produce_execution_feasible
+    rq, eq, _ = _m17_lineage()
+    ef = produce_execution_feasible(venue="BINANCE", symbol="BTC/USDT", side="long", liquidity_state=None, venue_state="PASS", latency_state="PASS", market_condition_state="PASS", scenario_id="base", validation_scope="window", provenance="UNKNOWN", evidence_refs=("rq-fp", "eq-fp"))
+    assert ef.verdict == "UNKNOWN"
+    elig = evaluate_candidate_eligibility(research_qualified=rq, economic_qualified=eq, execution_feasible=ef)
+    assert elig.eligible is False
+    d = _certify(_package(), elig, eq)
+    assert d.decision == "NOT_CERTIFIED"
+
+
+def test_m17c_eq_fail_composition_fail_closed():
+    from sigforge.application.candidate_eligibility import evaluate_candidate_eligibility
+    rq, _, ef = _m17_lineage()
+    eq = _eq("FAIL")
+    elig = evaluate_candidate_eligibility(research_qualified=rq, economic_qualified=eq, execution_feasible=ef)
+    assert elig.eligible is False
+    d = _certify(_package(), elig, eq)
+    assert d.decision == "NOT_CERTIFIED"
+
+
+def test_m17d_rq_fail_composition_fail_closed():
+    from sigforge.application.candidate_eligibility import evaluate_candidate_eligibility
+    from sigforge.application.research_qualification_adapter import adapt_qualification_result
+    _, eq, ef = _m17_lineage()
+    rq = adapt_qualification_result(_qualification("NOT_QUALIFIED"))
+    elig = evaluate_candidate_eligibility(research_qualified=rq, economic_qualified=eq, execution_feasible=ef)
+    assert elig.eligible is False
+    d = _certify(_package(), elig, eq)
+    assert d.decision == "NOT_CERTIFIED"
+
+
+def test_m17e_canonical_root_still_gated():
+    from sigforge.application.canonical_certification_path import package_to_certification_gated
+    import inspect
+    src = inspect.getsource(package_to_certification_gated)
+    assert "candidate_eligibility=None" not in src
+    assert "candidate_eligibility=eligibility" in src
+
+
+def test_m17f_legacy_none_does_not_bypass_canonical_root():
+    from sigforge.application import canonical_certification_path as ccp
+    import inspect
+    assert hasattr(ccp, "package_to_certification_gated")
+    assert "candidate_eligibility=None" not in inspect.getsource(ccp.package_to_certification_gated)
