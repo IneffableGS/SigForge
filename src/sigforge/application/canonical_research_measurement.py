@@ -56,6 +56,8 @@ class MeasurementResult:
     identity: EvidenceIdentityV1
     stats: dict
     record: dict
+    economic_qualified: Any = None
+    economic_qualification_error: str | None = None
 
 
 def _utc_now() -> str:
@@ -385,6 +387,9 @@ def measure_admitted_run(*, run: Any, dataset_dir: Path | str, run_root: Path | 
     })
     _write_json(run_root / "evidence_identity.json",
                 json.loads(produced["identity"].model_dump_json()))
+    _eq_trace = str(produced["evidence"].evidence_fingerprints.get("validation_trace_id", "") or "")
+    _eq_error = None
+    _eq = None
     try:
         from sigforge.application.economic_truth_production import (
             build_economic_model,
@@ -395,11 +400,22 @@ def measure_admitted_run(*, run: Any, dataset_dir: Path | str, run_root: Path | 
         _eq_scenario = conservative_scenario()
         _eq_model = build_economic_model(evidence=produced["evidence"], scenario=_eq_scenario)
         _eq = qualify_evidence(evidence=produced["evidence"], scenario=_eq_scenario, model=_eq_model, evidence_ref=str(produced["evidence"].evidence_fingerprints.get("validation_trace_id", "") or ""), validation_scope="research-oos")
-        if _eq is not None:
-            _write_json(run_root / "evidence" / "economic_qualified.json", economic_qualified_to_artifact_payload(_eq))
-    except Exception:
-        pass
+        if _eq_model is None:
+            _eq_error = "ECONOMIC_MODEL_UNBUILDABLE"
+        else:
+            _eq = qualify_evidence(evidence=produced["evidence"], scenario=_eq_scenario, model=_eq_model, evidence_ref=_eq_trace, validation_scope="research-oos")
+            if _eq is None:
+                _eq_error = "ECONOMIC_QUALIFICATION_UNPRODUCIBLE"
+    except Exception as exc:
+        _eq = None
+        _eq_error = "ECONOMIC_QUALIFICATION_EXCEPTION:" + type(exc).__name__
+    if _eq is not None:
+        _eq_error = None
+        _write_json(run_root / "evidence" / "economic_qualified.json", economic_qualified_to_artifact_payload(_eq))
+    else:
+        _write_json(run_root / "evidence" / "economic_qualified_failure.json", {"kind": "economic_qualified_failure", "reason": _eq_error or "ECONOMIC_QUALIFICATION_UNPRODUCIBLE", "evidence_ref": _eq_trace, "validation_scope": "research-oos", "produced_at_utc": _utc_now()})
     return MeasurementResult(run=run, points=tuple(points),
                              evidence=produced["evidence"], identity=produced["identity"],
-                             stats=produced["stats"], record=produced["record"])
+                             stats=produced["stats"], record=produced["record"],
+                             economic_qualified=_eq, economic_qualification_error=_eq_error)
 

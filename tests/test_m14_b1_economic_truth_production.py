@@ -52,3 +52,82 @@ def test_t9_no_net_to_gross_derivation():
     ev = _evidence(gross_edge_bps=None, gross_ci_low_bps=None, gross_ci_high_bps=None)
     q = qualify_evidence(evidence=ev, scenario=s, evidence_ref="trace-1")
     assert q is not None and q.verdict != "PASS"
+
+def _fc_entry(tmp_path):
+    import asyncio as _asyncio
+    import json as _json
+    from sigforge.application.canonical_research_entry import ResearchIntent, canonical_research_entry
+    from sigforge.layer1_data.sources.ohlcv import StaticOHLCVSource
+    bars = []
+    price = 30000.0
+    for i in range(120):
+        price = max(1000.0, price + (8.0 if (i // 30) % 2 == 0 else -6.0))
+        bars.append({"timestamp": 1700000000000 + i * 3600000, "open": price - 1.0, "high": price + 2.0, "low": price - 2.0, "close": price, "volume": 10.0})
+    req = tmp_path / "req.jsonl"
+    req.write_text(_json.dumps({"kind": "registry_research_requirement", "hypothesis_id": "H03", "declared_by": "t", "declared_at": "2026-09-28", "declared_reason": "t", "requirement": {"requirement_id": "req-h03-test-v1", "research_unit_ref": "H03-direct-no-unit", "required_provider": "static_ohlcv", "required_ordering": "MONOTONIC_REQUIRED", "required_seal": "SEALED_REQUIRED", "required_provenance": True, "required_byte_identity": "BYTE_IDENTITY_REQUIRED", "required_replay_semantics": True, "gaps_tolerated": False, "tolerance_constraints": []}}) + chr(10), encoding="utf-8")
+    intent = ResearchIntent(hypothesis_id="H03", symbol="BTC/USDT", timeframe="1h", bars=120, run_root=tmp_path / "entry", producer_identity="slice-c-test-v1")
+    return _asyncio.run(canonical_research_entry(intent, source=StaticOHLCVSource(bars=bars), requirements_path=req))
+
+
+def test_fc1_model_unbuildable_observable(tmp_path):
+    from sigforge.application import canonical_research_measurement as crm
+    import sigforge.application.economic_truth_production as prod
+    entry = _fc_entry(tmp_path)
+    real = prod.build_economic_model
+    prod.build_economic_model = lambda **kw: None
+    try:
+        measured = crm.measure_admitted_run(run=entry.run, dataset_dir=tmp_path / "entry" / "dataset", run_root=tmp_path / "entry", hypothesis_id="H03", dataset_ref=entry.dataset_ref)
+    finally:
+        prod.build_economic_model = real
+    assert measured.evidence.sample_count > 0
+    assert measured.economic_qualified is None
+    assert measured.economic_qualification_error == "ECONOMIC_MODEL_UNBUILDABLE"
+    assert (tmp_path / "entry" / "evidence" / "economic_qualified_failure.json").is_file()
+    assert not (tmp_path / "entry" / "evidence" / "economic_qualified.json").is_file()
+
+
+def test_fc2_producer_exception_not_swallowed(tmp_path):
+    from sigforge.application import canonical_research_measurement as crm
+    import sigforge.application.economic_truth_production as prod
+    entry = _fc_entry(tmp_path)
+    real = prod.qualify_evidence
+    def boom(**kw):
+        raise RuntimeError("producer-boom")
+    prod.qualify_evidence = boom
+    try:
+        measured = crm.measure_admitted_run(run=entry.run, dataset_dir=tmp_path / "entry" / "dataset", run_root=tmp_path / "entry", hypothesis_id="H03", dataset_ref=entry.dataset_ref)
+    finally:
+        prod.qualify_evidence = real
+    assert measured.evidence.sample_count > 0
+    assert measured.economic_qualified is None
+    assert measured.economic_qualification_error.startswith("ECONOMIC_QUALIFICATION_EXCEPTION:")
+    assert (tmp_path / "entry" / "evidence" / "economic_qualified_failure.json").is_file()
+
+
+def test_fc3_legacy_none_semantics_preserved():
+    assert qualify_evidence(evidence=_evidence(), scenario=None) is None
+
+
+def test_fc4_normal_eq_paths_unchanged():
+    s = conservative_scenario()
+    q = qualify_evidence(evidence=_evidence(), scenario=s, evidence_ref="trace-1")
+    assert q is not None and q.verdict == "PASS"
+    bad = _evidence(gross_edge_bps=20.0, gross_ci_low_bps=18.0, gross_ci_high_bps=22.0)
+    q2 = qualify_evidence(evidence=bad, scenario=s, evidence_ref="trace-1")
+    assert q2 is not None and q2.verdict == "FAIL"
+
+
+def test_fc5_research_truth_independent_on_eq_failure(tmp_path):
+    from sigforge.application import canonical_research_measurement as crm
+    import sigforge.application.economic_truth_production as prod
+    entry = _fc_entry(tmp_path)
+    real = prod.build_economic_model
+    prod.build_economic_model = lambda **kw: None
+    try:
+        measured = crm.measure_admitted_run(run=entry.run, dataset_dir=tmp_path / "entry" / "dataset", run_root=tmp_path / "entry", hypothesis_id="H03", dataset_ref=entry.dataset_ref)
+    finally:
+        prod.build_economic_model = real
+    assert measured.evidence is not None and measured.evidence.sample_count > 0
+    assert (tmp_path / "entry" / "evidence" / "alpha_evidence.json").is_file()
+    assert measured.economic_qualified is None
+    assert measured.economic_qualification_error is not None
