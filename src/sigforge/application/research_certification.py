@@ -60,6 +60,74 @@ def _criterion(package: dict, name: str) -> str:
     return value if value in {"PASS", "FAIL", "NOT_RUN", "INVALID"} else "INVALID"
 
 
+def _eligibility_allows(candidate_eligibility) -> bool:
+    """M12-D1: None preserves legacy evaluation (pre-migration compat)."""
+    if candidate_eligibility is None:
+        return True
+    if isinstance(candidate_eligibility, bool):
+        return bool(candidate_eligibility)
+    if isinstance(candidate_eligibility, dict):
+        return bool(candidate_eligibility.get("eligible")) is True
+    return bool(getattr(candidate_eligibility, "eligible", False)) is True
+
+
+def _eligibility_detail(candidate_eligibility) -> str:
+    rq = getattr(candidate_eligibility, "research_verdict", "?")
+    eq = getattr(candidate_eligibility, "economic_verdict", "?")
+    ef = getattr(candidate_eligibility, "execution_verdict", "?")
+    if isinstance(candidate_eligibility, dict):
+        rq = candidate_eligibility.get("research_verdict", rq)
+        eq = candidate_eligibility.get("economic_verdict", eq)
+        ef = candidate_eligibility.get("execution_verdict", ef)
+    return f"research={rq},economic={eq},execution={ef}"
+
+
+def _not_certified_on_ineligible(package: dict, rules_version: str, detail: str):
+    """M12-D1: eligibility failure is NOT_CERTIFIED (never INVALID, never CERTIFIED)."""
+    from sigforge.contracts.certification_decision import CertificationDecision as _CD
+    fingerprint = package.get("evidence_fingerprint")
+    if not isinstance(fingerprint, str) or len(fingerprint) != 64:
+        fingerprint = "0" * 64
+    reason = f"CANDIDATE_ELIGIBILITY_NOT_SATISFIED:{detail}"
+    criteria_results = {"candidate_eligibility": "FAIL"}
+    input_fingerprint = _sha256_text(_canonical(package))
+    identity_payload = {
+        "fingerprint_target": "certification_decision_v1",
+        "candidate_id": str(package.get("candidate_id") or "unknown"),
+        "research_run_id": str(package.get("research_run_id") or "unknown"),
+        "hypothesis_id": str(package.get("hypothesis_id") or "unknown"),
+        "decision": "NOT_CERTIFIED",
+        "decision_reason": reason,
+        "criteria_results": dict(sorted(criteria_results.items())),
+        "evidence_fingerprint": fingerprint,
+        "certification_rules_version": str(rules_version or DEFAULT_RULES_VERSION),
+        "certification_input_fingerprint": input_fingerprint,
+    }
+    decision_id = canonical_fingerprint(identity_payload)
+    decision_fingerprint = canonical_fingerprint(
+        {
+            "fingerprint_target": "certification_decision_integrity_v1",
+            "decision_id": decision_id,
+            "decision": "NOT_CERTIFIED",
+            "criteria_results": dict(sorted(criteria_results.items())),
+        }
+    )
+    return _CD(
+        candidate_id=str(package.get("candidate_id") or "unknown"),
+        research_run_id=str(package.get("research_run_id") or "unknown"),
+        hypothesis_id=str(package.get("hypothesis_id") or "unknown"),
+        decision="NOT_CERTIFIED",
+        decision_reason=reason,
+        criteria_results=criteria_results,
+        evidence_fingerprint=fingerprint,
+        certification_rules_version=str(rules_version or DEFAULT_RULES_VERSION),
+        decision_id=decision_id,
+        decision_fingerprint=decision_fingerprint,
+        decision_timestamp_utc=_CD.now_utc(),
+        certification_input_fingerprint=input_fingerprint,
+    )
+
+
 def evaluate_certification(
     package: dict,
     *,
@@ -68,6 +136,7 @@ def evaluate_certification(
     rules_version: str = DEFAULT_RULES_VERSION,
     evidence_type_verified: str | None = None,
     economic_qualified: Any | None = None,
+    candidate_eligibility: Any | None = None,
 ) -> CertificationDecision:
     """Evaluate a sealed evidence package into an immutable decision.
 
@@ -85,6 +154,15 @@ def evaluate_certification(
     hypothesis_id = str(package.get("hypothesis_id") or "")
     if not (candidate_id and research_run_id and hypothesis_id):
         return _invalid(package, "candidate/research_run/hypothesis identity incomplete")
+
+    # M12-D1 (Human Gate APPROVED): CandidateEligible is a mandatory
+    # precondition of canonical Certification. Supplied-and-ineligible
+    # blocks CERTIFIED as NOT_CERTIFIED (never INVALID). None preserves
+    # legacy evaluation for pre-migration callers (compat only).
+    if not _eligibility_allows(candidate_eligibility):
+        return _not_certified_on_ineligible(
+            package, rules_version, _eligibility_detail(candidate_eligibility)
+        )
 
     # DEC-CERTAUTH-2026-09-16 / CHG-2026-09-015 (Human Gate, 2026-09-16):
     # qualification-backed criteria can never PASS on producer declaration.
@@ -322,6 +400,7 @@ def evaluate_evidence_package(
     run: Any | None = None,
     sequence: Any | None = None,
     economic_qualified: Any | None = None,
+    candidate_eligibility: Any | None = None,
 ) -> CertificationDecision:
     """Authority entry for a canonical sealed EvidencePackage.
 
@@ -422,6 +501,7 @@ def evaluate_evidence_package(
         min_samples=DEFAULT_MIN_SAMPLES,
         evidence_type_verified=evidence_type,
         economic_qualified=economic_qualified,
+        candidate_eligibility=candidate_eligibility,
     )
 
 

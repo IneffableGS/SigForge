@@ -1,0 +1,228 @@
+"""M12 Certification Consumption Closure - CandidateEligible precondition (RED first)."""
+from __future__ import annotations
+
+from decimal import Decimal
+
+
+def _package(**overrides):
+    pkg = {
+        "candidate_id": "cand-1",
+        "research_run_id": "run-1",
+        "hypothesis_id": "H-TEST",
+        "evidence_fingerprint": "0" * 64,
+        "qualification_result_ref": "qual-ref-1",
+        "criteria": {
+            "oos": "PASS",
+            "robustness": "PASS",
+            "replication": "PASS",
+            "multiplicity": "PASS",
+            "evidence_integrity": "PASS",
+            "provenance_integrity": "PASS",
+        },
+        "numbers": {
+            "net_ci_low_bps": 25.0,
+            "sample_count": 100,
+            "net_edge_bps": 40.0,
+        },
+        "mechanical_checks": {
+            "fingerprints_valid": True,
+            "evidence_refs_resolved": True,
+            "provenance_complete": True,
+            "evidence_gate_passed": True,
+        },
+    }
+    pkg.update(overrides)
+    return pkg
+
+
+def _qualification(status: str):
+    from sigforge.contracts.qualification_result import QualificationResult
+    claim = "INSUFFICIENT" if status == "INSUFFICIENT" else "CLAIMED"
+    crit = "PASS" if status == "QUALIFIED" else ("NOT_RUN" if status == "NOT_RUN" else "PASS")
+    if status == "NOT_QUALIFIED":
+        crit = "PASS"
+    results = {n: ("PASS" if status == "QUALIFIED" else ("NOT_RUN" if status == "NOT_RUN" else "PASS")) for n in ("oos", "robustness", "replication", "multiplicity")}
+    _ = crit
+    return QualificationResult(
+        research_unit_ref="unit-1",
+        research_unit_identity_sha256="1" * 64,
+        research_unit_lock_sha256="2" * 64,
+        hypothesis_ref="hyp-1",
+        evaluation_contract_ref="contract-1",
+        claim_verdict_fingerprint="3" * 64,
+        claim_status=claim,
+        criterion_results=results,
+        qualification_status=status,
+        evidence_refs={},
+        producer_identity="test",
+    )
+
+
+def _model(**over):
+    from sigforge.contracts.economic_model import EconomicModel
+    kw = dict(
+        economic_model_id="tca-conservative-v1",
+        economic_model_version="v1",
+        venue="BINANCE",
+        symbol="BTC/USDT",
+        fee_bps=Decimal("5"),
+        spread_bps=Decimal("2"),
+        slippage_bps=Decimal("2"),
+        impact_bps=Decimal("1"),
+        funding_bps=Decimal("6.85"),
+        precision_bps=Decimal("0.15"),
+    )
+    kw.update(over)
+    return EconomicModel(**kw)
+
+
+def _eq(verdict: str):
+    from sigforge.contracts.economic_qualified import derive_economic_qualified
+    full = _model()
+    if verdict == "PASS":
+        return derive_economic_qualified(
+            model=full, gross_edge_bps=Decimal("50"), gross_ci_low_bps=Decimal("45"),
+            gross_ci_high_bps=Decimal("55"), evidence_ref="ev", hurdle_bps=Decimal("22"),
+        )
+    if verdict == "FAIL":
+        return derive_economic_qualified(
+            model=full, gross_edge_bps=Decimal("20"), gross_ci_low_bps=Decimal("18"),
+            gross_ci_high_bps=Decimal("22"), evidence_ref="ev", hurdle_bps=Decimal("22"),
+        )
+    if verdict == "UNKNOWN":
+        return derive_economic_qualified(
+            model=_model(fee_bps=None), gross_edge_bps=Decimal("50"),
+            gross_ci_low_bps=Decimal("45"), gross_ci_high_bps=Decimal("55"),
+            evidence_ref="ev", hurdle_bps=Decimal("22"),
+        )
+    return derive_economic_qualified(
+        model=full, gross_edge_bps=Decimal("50"), gross_ci_low_bps=Decimal("45"),
+        gross_ci_high_bps=Decimal("55"), evidence_ref="", hurdle_bps=Decimal("22"),
+    )
+
+
+def _ef(verdict: str):
+    from sigforge.contracts.execution_feasible import ExecutionFeasible
+    base = dict(
+        execution_feasibility_id="binance-btcusdt-long-base",
+        execution_feasibility_version="feasibility-v1",
+        venue="BINANCE",
+        symbol="BTC/USDT",
+        scenario_id="base",
+        validation_scope="window",
+        provenance="MEASURED",
+    )
+    if verdict == "PASS":
+        return ExecutionFeasible.derive(
+            **base, liquidity_state="PASS", venue_state="PASS",
+            latency_state="PASS", market_condition_state="PASS",
+            evidence_refs=("rq-fp", "eq-fp"),
+        )
+    if verdict == "FAIL":
+        return ExecutionFeasible.derive(
+            **base, liquidity_state="FAIL", venue_state="PASS",
+            latency_state="PASS", market_condition_state="PASS",
+            evidence_refs=("rq-fp", "eq-fp"),
+        )
+    if verdict == "UNKNOWN":
+        return ExecutionFeasible.derive(
+            **base, liquidity_state="UNKNOWN", venue_state="PASS",
+            latency_state="PASS", market_condition_state="PASS",
+            evidence_refs=("rq-fp", "eq-fp"),
+        )
+    return ExecutionFeasible.derive(**base, evidence_refs=())
+
+
+def _elig(rq_status: str, eq_v: str, ef_v: str):
+    from sigforge.application.research_qualification_adapter import adapt_qualification_result
+    from sigforge.application.candidate_eligibility import evaluate_candidate_eligibility
+    return evaluate_candidate_eligibility(
+        research_qualified=adapt_qualification_result(_qualification(rq_status)),
+        economic_qualified=_eq(eq_v),
+        execution_feasible=_ef(ef_v),
+    )
+
+
+def _certify(package, elig, eq):
+    from sigforge.application.research_certification import evaluate_certification
+    from sigforge.layer7_evolution.alpha.production_contract import DIRECTIONAL_TRADE_EDGE
+    return evaluate_certification(
+        package,
+        evidence_type_verified=DIRECTIONAL_TRADE_EDGE,
+        economic_qualified=eq,
+        candidate_eligibility=elig,
+    )
+
+
+def test_m12a_false_eligibility_blocks_certified() -> None:
+    for rq, eq, ef in [
+        ("NOT_QUALIFIED", "PASS", "PASS"),
+        ("NOT_RUN", "PASS", "PASS"),
+        ("INSUFFICIENT", "PASS", "PASS"),
+        ("QUALIFIED", "FAIL", "PASS"),
+        ("QUALIFIED", "UNKNOWN", "PASS"),
+        ("QUALIFIED", "INSUFFICIENT", "PASS"),
+        ("QUALIFIED", "PASS", "FAIL"),
+        ("QUALIFIED", "PASS", "UNKNOWN"),
+        ("QUALIFIED", "PASS", "INSUFFICIENT"),
+    ]:
+        elig = _elig(rq, eq, ef)
+        assert elig.eligible is False, (rq, eq, ef)
+        d = _certify(_package(), elig, _eq("PASS") if eq == "PASS" else _eq(eq))
+        assert d.decision == "NOT_CERTIFIED", (rq, eq, ef, d.decision_reason)
+        assert d.decision != "CERTIFIED"
+        assert "CANDIDATE_ELIGIBILITY_NOT_SATISFIED" in d.decision_reason
+
+
+def test_m12b_true_permits_evaluation_but_not_automatic() -> None:
+    elig = _elig("QUALIFIED", "PASS", "PASS")
+    assert elig.eligible is True
+    good = _certify(_package(), elig, _eq("PASS"))
+    assert good.decision == "CERTIFIED"
+    bad_pkg = _package(numbers={"net_ci_low_bps": 25.0, "sample_count": 10, "net_edge_bps": 40.0})
+    bad = _certify(bad_pkg, elig, _eq("PASS"))
+    assert bad.decision == "NOT_CERTIFIED"
+
+
+def test_m12c_criteria_still_authoritative_under_true() -> None:
+    elig = _elig("QUALIFIED", "PASS", "PASS")
+    pkg = _package()
+    pkg["criteria"] = dict(pkg["criteria"], robustness="FAIL")
+    d = _certify(pkg, elig, _eq("PASS"))
+    assert d.decision == "NOT_CERTIFIED"
+
+
+def test_m12d_legacy_numbers_bypass_blocked() -> None:
+    elig = _elig("NOT_RUN", "UNKNOWN", "UNKNOWN")
+    assert elig.eligible is False
+    d = _certify(_package(), elig, None)
+    assert d.decision == "NOT_CERTIFIED"
+    assert d.decision != "CERTIFIED"
+
+
+def test_m12d_legacy_none_preserved_for_premigration() -> None:
+    from sigforge.application.research_certification import evaluate_certification
+    from sigforge.layer7_evolution.alpha.production_contract import DIRECTIONAL_TRADE_EDGE
+    d = evaluate_certification(
+        _package(), evidence_type_verified=DIRECTIONAL_TRADE_EDGE,
+        economic_qualified=None, candidate_eligibility=None,
+    )
+    assert d.decision == "CERTIFIED"
+
+
+def test_m12e_canonical_eq_path_unchanged_under_true() -> None:
+    elig = _elig("QUALIFIED", "PASS", "PASS")
+    d = _certify(_package(), elig, _eq("PASS"))
+    assert d.decision == "CERTIFIED"
+    assert d.criteria_results["ci_low_ge_22bps"] == "PASS"
+    assert d.criteria_results["net_gt_0"] == "PASS"
+
+
+def test_m12f_invalid_binding_unchanged() -> None:
+    elig = _elig("QUALIFIED", "PASS", "PASS")
+    d = _certify(_package(evidence_fingerprint="bad"), elig, _eq("PASS"))
+    assert d.decision == "INVALID"
+    import dataclasses
+    bad_eq = dataclasses.replace(_eq("PASS"), economic_model_id="")
+    d2 = _certify(_package(), elig, bad_eq)
+    assert d2.decision == "INVALID"
