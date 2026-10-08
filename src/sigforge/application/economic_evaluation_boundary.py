@@ -151,3 +151,41 @@ def can_evaluation_reference_economic_sample(sample: Any) -> bool:
         evaluate_economic_evaluation_boundary(sample).status
         is EvaluationReferenceStatus.ALLOWED
     )
+
+FINDING_STATUSES = ("SUCCESS", "FAIL", "INSUFFICIENT", "UNKNOWN")
+
+
+def _finding_status(elig) -> str:
+    from sigforge.application.economic_evaluation_boundary import BoundaryReason as _BR, EvaluationReferenceStatus as _ST
+    if elig.status is _ST.ALLOWED:
+        return "SUCCESS"
+    if elig.reason in (_BR.PAPER_IS_SIMULATION, _BR.HISTORICAL_IS_RECONSTRUCTION):
+        return "INSUFFICIENT"
+    if elig.reason in (_BR.NOT_AN_ECONOMIC_SAMPLE, _BR.BAD_SAMPLE_IDENTITY):
+        return "UNKNOWN"
+    return "FAIL"
+
+
+def evaluation_finding_for_sample(sample: object) -> dict:
+    """M24 minimal adapter: EconomicSample eligibility -> EvaluationFinding dict.
+
+    Pure projection: no Research/Economic mutation, no production side effect.
+    UNKNOWN/INSUFFICIENT preserved, never coerced to FAIL production truth.
+    """
+    elig = evaluate_economic_evaluation_boundary(sample)
+    status = _finding_status(elig)
+    sample_id = getattr(elig, "economic_sample_id", "") or ""
+    return {"status": status, "source_evaluation_identity": "economic-evaluation-boundary-v1", "economic_sample_identity": sample_id, "reason_codes": (str(elig.reason.value if hasattr(elig.reason, "value") else elig.reason),), "policy_reference": "M24-evaluation-evolution-research-intent", "lineage": {"boundary_version": BOUNDARY_VERSION, "sample_id": sample_id}}
+
+
+def research_intent_for_finding(finding: dict, *, hypothesis_id: str = "H03", symbol: str = "BTC/USDT", timeframe: str = "1h", bars: int = 120, run_root=".", producer_identity: str = "m24-evolution-v1") -> object:
+    """M24 minimal adapter: EvaluationFinding -> ResearchIntent (new lineage only).
+
+    Never returns ResearchResult/Evidence/Qualified/Candidate; only the next
+    research question entry object. Caller must route it through canonical entry.
+    """
+    from sigforge.application.canonical_research_entry import ResearchIntent
+    status = str((finding or {}).get("status") or "UNKNOWN").strip().upper()
+    if status not in FINDING_STATUSES:
+        status = "UNKNOWN"
+    return ResearchIntent(hypothesis_id=hypothesis_id, symbol=symbol, timeframe=timeframe, bars=bars, run_root=run_root, producer_identity=f"{producer_identity}:{status}")
