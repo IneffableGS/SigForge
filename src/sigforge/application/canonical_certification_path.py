@@ -144,3 +144,40 @@ def package_to_certification(*, package: Any | None,
     return decision, StageRecord(stage="certification",
                                  status=str(getattr(decision, "decision", "")),
                                  artifact_path=str(path))
+
+def compose_candidate_eligibility(*, research_qualified: object = None, economic_qualified: object = None, execution_feasible: object = None):
+    """M15 canonical composition: RQ + EQ + EF -> CandidateEligible projection.
+
+    Thin delegation to evaluate_candidate_eligibility. Missing inputs stay
+    UNKNOWN inside the projection (fail-closed downstream), never PASS.
+    """
+    from sigforge.application.candidate_eligibility import evaluate_candidate_eligibility
+
+    return evaluate_candidate_eligibility(
+        research_qualified=research_qualified,
+        economic_qualified=economic_qualified,
+        execution_feasible=execution_feasible,
+    )
+
+
+def package_to_certification_gated(*, package: object | None, run_root, research_qualified: object = None, economic_qualified: object = None, execution_feasible: object = None):
+    """M15 canonical certification entry: CandidateEligible is REQUIRED.
+
+    Builds the CandidateEligible projection from supplied truths and passes it
+    explicitly to evaluate_evidence_package. Never passes None on this path,
+    so legacy evaluation cannot be reached through the canonical root.
+    """
+    from sigforge.application.research_certification import evaluate_evidence_package
+
+    run_root = Path(run_root)
+    if package is None:
+        record = StageRecord(stage="certification", status="NOT_RUN", detail="no package")
+        _write_json(run_root / "certification_status.json", {"stage": record.stage, "status": record.status, "detail": record.detail, "produced_at_utc": _utc_now()})
+        return None, record
+    eligibility = compose_candidate_eligibility(research_qualified=research_qualified, economic_qualified=economic_qualified, execution_feasible=execution_feasible)
+    try:
+        decision = evaluate_evidence_package(package, economic_qualified=economic_qualified, candidate_eligibility=eligibility)
+    except Exception as exc:
+        raise CertificationPathError(f"CERTIFICATION_ENTRY_FAILED:{exc}") from exc
+    path = _write_json(run_root / "certification_decision.json", json.loads(decision.model_dump_json()))
+    return decision, StageRecord(stage="certification", status=str(getattr(decision, "decision", "")), artifact_path=str(path))

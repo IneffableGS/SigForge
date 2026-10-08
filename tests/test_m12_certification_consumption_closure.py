@@ -226,3 +226,51 @@ def test_m12f_invalid_binding_unchanged() -> None:
     bad_eq = dataclasses.replace(_eq("PASS"), economic_model_id="")
     d2 = _certify(_package(), elig, bad_eq)
     assert d2.decision == "INVALID"
+
+def _m15_elig(rq_status: str, eq_v: str, ef_v: str):
+    return _elig(rq_status, eq_v, ef_v)
+
+
+def test_m15a_triple_pass_permits_evaluation():
+    elig = _m15_elig("QUALIFIED", "PASS", "PASS")
+    assert elig.eligible is True
+    d = _certify(_package(), elig, _eq("PASS"))
+    assert d.decision == "CERTIFIED"
+
+
+def test_m15b_eq_fail_blocks():
+    elig = _m15_elig("QUALIFIED", "FAIL", "PASS")
+    assert elig.eligible is False
+    d = _certify(_package(), elig, _eq("FAIL"))
+    assert d.decision == "NOT_CERTIFIED"
+    assert "CANDIDATE_ELIGIBILITY_NOT_SATISFIED" in d.decision_reason
+
+
+def test_m15c_ef_unknown_blocks():
+    elig = _m15_elig("QUALIFIED", "PASS", "UNKNOWN")
+    assert elig.eligible is False
+    d = _certify(_package(), elig, _eq("PASS"))
+    assert d.decision == "NOT_CERTIFIED"
+
+
+def test_m15d_rq_fail_blocks():
+    elig = _m15_elig("NOT_QUALIFIED", "PASS", "PASS")
+    assert elig.eligible is False
+    d = _certify(_package(), elig, _eq("PASS"))
+    assert d.decision == "NOT_CERTIFIED"
+
+
+def test_m15e_canonical_root_requires_eligibility(tmp_path):
+    from sigforge.application.canonical_certification_path import package_to_certification_gated
+    import inspect
+    assert "candidate_eligibility" not in inspect.signature(package_to_certification_gated).parameters
+    src = inspect.getsource(package_to_certification_gated)
+    assert "evaluate_evidence_package(package, economic_qualified=economic_qualified, candidate_eligibility=eligibility)" in src
+    assert "candidate_eligibility=None" not in src
+
+
+def test_m15f_legacy_none_preserved_for_premigration():
+    from sigforge.application.research_certification import evaluate_certification
+    from sigforge.layer7_evolution.alpha.production_contract import DIRECTIONAL_TRADE_EDGE
+    d = evaluate_certification(_package(), evidence_type_verified=DIRECTIONAL_TRADE_EDGE, economic_qualified=None, candidate_eligibility=None)
+    assert d.decision == "CERTIFIED"
