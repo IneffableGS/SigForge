@@ -1,6 +1,9 @@
-"""M11 canonical adapter: QualificationResult -> ResearchQualified projection.
+"""AC-02 canonical Research Truth: ResearchEvidence -> ResearchQualified.
 
-Read-only, non-persistent, no new Truth, no Truth Store.
+qualify_research_evidence is the sole canonical producer (gross-only,
+fail-closed). adapt_qualification_result is READ-ONLY COMPATIBILITY for
+legacy QualificationResult artifacts: it may read historical results but
+must never author new canonical ResearchQualified truth.
 M11-D1: QualificationResult.NOT_RUN -> ResearchQualified.UNKNOWN (NOT_RUN != FAIL).
 """
 
@@ -72,3 +75,59 @@ def adapt_qualification_result(result: Any) -> ResearchQualified:
 
 def adapter_compat_mark() -> str:
     return COMPAT_MARK
+
+RESEARCH_MIN_SAMPLES = 10
+
+
+def _evidence_number(evidence: object, *names: str):
+    for name in names:
+        value = None
+        if isinstance(evidence, dict):
+            value = evidence.get(name)
+        else:
+            value = getattr(evidence, name, None)
+        if value is None or isinstance(value, bool):
+            continue
+        try:
+            number = float(value)
+        except (TypeError, ValueError):
+            continue
+        import math as _math
+        if not _math.isfinite(number):
+            continue
+        return number
+    return None
+
+
+def qualify_research_evidence(evidence: object, *, identity: object = None) -> ResearchQualified:
+    """M26 canonical wiring: ResearchEvidence -> ResearchQualified (gross-only, fail-closed).
+
+    Read-only projection over AlphaEvidence gross statistics. Never consumes fee /
+    spread / slippage / funding / impact / net edge / 17bps / 22bps. Missing gross
+    evidence maps to UNKNOWN/INSUFFICIENT, never PASS/FAIL.
+    """
+    if evidence is None:
+        return ResearchQualified(verdict="UNKNOWN", reason_codes=("RQ_MISSING_EVIDENCE",))
+    gross_edge = _evidence_number(evidence, "gross_edge_bps")
+    gross_low = _evidence_number(evidence, "gross_ci_low_bps")
+    gross_high = _evidence_number(evidence, "gross_ci_high_bps")
+    sample_n = _evidence_number(evidence, "sample_count", "sample_n")
+    if gross_edge is None or gross_low is None or gross_high is None:
+        return ResearchQualified(verdict="UNKNOWN", reason_codes=("RQ_MISSING_GROSS_EVIDENCE",))
+    if sample_n is None or int(sample_n) < RESEARCH_MIN_SAMPLES:
+        return ResearchQualified(verdict="INSUFFICIENT", reason_codes=("RQ_INSUFFICIENT_SAMPLE",))
+    if gross_low > gross_high:
+        return ResearchQualified(verdict="UNKNOWN", reason_codes=("RQ_INVALID_GROSS_CI",))
+    trace = ""
+    if isinstance(evidence, dict):
+        trace = str((evidence.get("evidence_fingerprints") or {}).get("validation_trace_id") or "")
+    else:
+        trace = str(((getattr(evidence, "evidence_fingerprints", None) or {}).get("validation_trace_id")) or "")
+    identity_fp = ""
+    try:
+        identity_fp = str(getattr(identity, "evidence_identity_fingerprint", "") or "")
+    except Exception:
+        identity_fp = ""
+    if gross_low > 0:
+        return ResearchQualified(verdict="PASS", result_id=trace, qualification_result_fingerprint=identity_fp or trace, reason_codes=())
+    return ResearchQualified(verdict="FAIL", result_id=trace, qualification_result_fingerprint=identity_fp or trace, reason_codes=("RQ_GROSS_CI_INCLUDES_ZERO",))

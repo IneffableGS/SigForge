@@ -125,7 +125,7 @@ def candidate_to_package(*, candidate: Any | None, evidence: Any,
 def package_to_certification(*, package: Any | None,
                              run_root: Path | str) -> tuple[Any | None, StageRecord]:
     """Run the canonical certification entry on a real package; else record."""
-    from sigforge.application.research_certification import evaluate_evidence_package
+    from sigforge.application.research_certification import evaluate_canonical_evidence_package
 
     run_root = Path(run_root)
     if package is None:
@@ -136,7 +136,7 @@ def package_to_certification(*, package: Any | None,
                      "detail": record.detail, "produced_at_utc": _utc_now()})
         return None, record
     try:
-        decision = evaluate_evidence_package(package)
+        decision = evaluate_canonical_evidence_package(package, candidate_eligibility=False)
     except Exception as exc:  # noqa: BLE001 - entry refusal is fail-closed
         raise CertificationPathError(f"CERTIFICATION_ENTRY_FAILED:{exc}") from exc
     path = _write_json(run_root / "certification_decision.json",

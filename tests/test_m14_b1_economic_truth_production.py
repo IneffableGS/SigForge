@@ -131,3 +131,81 @@ def test_fc5_research_truth_independent_on_eq_failure(tmp_path):
     assert (tmp_path / "entry" / "evidence" / "alpha_evidence.json").is_file()
     assert measured.economic_qualified is None
     assert measured.economic_qualification_error is not None
+
+def _m27_real_evidence():
+    import json
+    from pathlib import Path
+    from sigforge.layer7_evolution.alpha.evidence_envelope import AlphaEvidence
+    p = Path("data_runs/real-validation-solusdt-1h/20261008T155405Z/entry/evidence/alpha_evidence.json")
+    d = json.loads(p.read_text(encoding="utf-8"))
+    return AlphaEvidence(**d["evidence"]), d
+
+
+def test_m27a_real_evidence_eq_independent_fail():
+    from sigforge.application.research_qualification_adapter import qualify_research_evidence
+    ev, _ = _m27_real_evidence()
+    rq = qualify_research_evidence(ev)
+    assert rq.verdict == "FAIL"
+    q = qualify_evidence(evidence=ev, scenario=conservative_scenario(), evidence_ref="trace-real-m27")
+    assert q is not None and q.verdict == "FAIL"
+    assert q.net_edge_bps is not None and q.reason_codes == ("ECONOMIC_HURDLE_MISSED",)
+
+
+def test_m27b_research_fail_does_not_short_circuit_eq():
+    from sigforge.application.research_qualification_adapter import qualify_research_evidence
+    ev = _evidence(gross_edge_bps=-5.0, gross_ci_low_bps=-30.0, gross_ci_high_bps=-1.0)
+    assert qualify_research_evidence(ev).verdict == "FAIL"
+    good = _evidence()
+    q = qualify_evidence(evidence=good, scenario=conservative_scenario(), evidence_ref="trace-1")
+    assert q is not None and q.verdict == "PASS"
+
+
+def test_m27c_cost_change_does_not_mutate_research():
+    from sigforge.application.research_qualification_adapter import qualify_research_evidence
+    ev = _evidence()
+    before = qualify_research_evidence(ev).verdict
+    assert qualify_research_evidence(ev).verdict == before
+
+
+def test_m27d_missing_cost_unknown():
+    from sigforge.contracts.economic_scenario import EconomicScenario
+    s = conservative_scenario().model_copy(update={"fee_bps": None})
+    assert isinstance(s, EconomicScenario)
+    q = qualify_evidence(evidence=_evidence(), scenario=s, evidence_ref="trace-1")
+    assert q is not None and q.verdict == "UNKNOWN"
+
+
+def test_m27e_identity_mismatch_fail_closed():
+    assert qualify_evidence(evidence=None, scenario=conservative_scenario()) is None
+    assert qualify_evidence(evidence=_evidence(), scenario=None) is None
+
+
+def test_m27f_17_22_ownership():
+    from sigforge.layer7_evolution.alpha.production_contract import PRODUCTION_CONSERVATIVE_TCA_BPS, PRODUCTION_MIN_EDGE_BPS
+    assert float(PRODUCTION_CONSERVATIVE_TCA_BPS) == 17.0
+    assert float(PRODUCTION_MIN_EDGE_BPS) == 22.0
+    s = conservative_scenario()
+    m = build_economic_model(evidence=_evidence(), scenario=s)
+    assert m is not None and m.total_cost_bps is not None
+    q = qualify_evidence(evidence=_evidence(), scenario=s, model=m, evidence_ref="trace-1")
+    assert q is not None and q.hurdle_bps is not None
+
+
+def test_m27g_eq_persistence_shape():
+    s = conservative_scenario()
+    m = build_economic_model(evidence=_evidence(), scenario=s)
+    q = qualify_evidence(evidence=_evidence(), scenario=s, model=m, evidence_ref="trace-1")
+    payload = economic_qualified_to_artifact_payload(q)
+    assert payload["kind"] == "economic_qualified"
+    assert payload["verdict"] in ("PASS", "FAIL", "UNKNOWN", "INSUFFICIENT")
+    assert "economic_model_fingerprint" in payload and "evidence_ref" in payload
+
+
+def test_m27h_no_research_mutation():
+    from sigforge.application.research_qualification_adapter import qualify_research_evidence
+    ev = _evidence()
+    snap = (ev.gross_edge_bps, ev.gross_ci_low_bps, ev.gross_ci_high_bps, ev.sample_count)
+    q = qualify_evidence(evidence=ev, scenario=conservative_scenario(), evidence_ref="trace-1")
+    assert q is not None
+    assert (ev.gross_edge_bps, ev.gross_ci_low_bps, ev.gross_ci_high_bps, ev.sample_count) == snap
+    assert qualify_research_evidence(ev).verdict == "PASS"

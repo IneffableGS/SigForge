@@ -348,3 +348,25 @@ def test_m17f_legacy_none_does_not_bypass_canonical_root():
     import inspect
     assert hasattr(ccp, "package_to_certification_gated")
     assert "candidate_eligibility=None" not in inspect.getsource(ccp.package_to_certification_gated)
+
+def test_ac02a_canonical_none_never_certified():
+    from sigforge.application.research_certification import evaluate_canonical_certification
+    d = evaluate_canonical_certification(_package(), candidate_eligibility=None)
+    assert d.decision == "INVALID"
+    assert "AC02_CANONICAL_ELIGIBILITY_REQUIRED" in d.decision_reason
+
+
+def test_ac02b_canonical_package_none_never_certified():
+    from sigforge.application.research_certification import evaluate_canonical_evidence_package
+    from sigforge.contracts.evidence_package import EvidencePackage
+    pkg = EvidencePackage(research_run_id="r-1", hypothesis_id="H-TEST", candidate_id="cand-1", measurement_source="measured", window_returns_source="src", alpha_validation_trace_ids=("t-1",), dataset_fingerprint="a"*64, evidence_gate_passed=True, sample_count=60, net_edge_bps=30.0, net_ci_low_bps=28.0, producer_identity="t")
+    d = evaluate_canonical_evidence_package(pkg, candidate_eligibility=None)
+    assert d.decision == "INVALID"
+
+
+def test_ac02c_legacy_root_fail_closed(tmp_path):
+    from sigforge.application.canonical_certification_path import package_to_certification
+    from sigforge.contracts.evidence_package import EvidencePackage
+    pkg = EvidencePackage(research_run_id="r-1", hypothesis_id="H-TEST", candidate_id="cand-1", measurement_source="measured", window_returns_source="src", alpha_validation_trace_ids=("t-1",), dataset_fingerprint="a"*64, evidence_gate_passed=True, sample_count=60, net_edge_bps=30.0, net_ci_low_bps=28.0, producer_identity="t")
+    decision, record = package_to_certification(package=pkg, run_root=tmp_path)
+    assert decision is not None and decision.decision == "INVALID"

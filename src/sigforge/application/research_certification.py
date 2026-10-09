@@ -563,3 +563,25 @@ def write_decision(decision: CertificationDecision, target: str | Path) -> Path:
 
 def load_decision(path: str | Path) -> CertificationDecision:
     return CertificationDecision.model_validate_json(Path(path).read_text(encoding="utf-8"))
+
+CANONICAL_CERTIFICATION_REQUIRES_ELIGIBILITY = True
+
+
+def evaluate_canonical_certification(package: dict, *, candidate_eligibility, **kwargs):
+    """AC-02 canonical entry: CandidateEligible REQUIRED, never None.
+
+    Legacy callers must use evaluate_certification / evaluate_evidence_package
+    explicitly; those remain compatibility entries and must not be presented
+    as canonical authority.
+    """
+    if candidate_eligibility is None:
+        return _invalid(package, "AC02_CANONICAL_ELIGIBILITY_REQUIRED")
+    return evaluate_certification(package, candidate_eligibility=candidate_eligibility, **kwargs)
+
+
+def evaluate_canonical_evidence_package(package: "EvidencePackage", *, candidate_eligibility, **kwargs):
+    """AC-02 canonical package entry: CandidateEligible REQUIRED, never None."""
+    if candidate_eligibility is None:
+        authority = package.to_authority_package() if hasattr(package, "to_authority_package") else {}
+        return _invalid(authority if isinstance(authority, dict) else {}, "AC02_CANONICAL_ELIGIBILITY_REQUIRED")
+    return evaluate_evidence_package(package, candidate_eligibility=candidate_eligibility, **kwargs)
