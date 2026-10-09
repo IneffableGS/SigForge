@@ -69,10 +69,15 @@ class AlphaSignalRuntimeBridge:
         horizon: int,
         model_id: str = "",
     ) -> AlphaSignalInput:
-        symbol = getattr(signal, "symbol", "") or "BTC/USDT"
-        hypothesis_id = getattr(signal, "hypothesis_id", "")
+        # AC-03: fail-closed - missing symbol/hypothesis never silently defaults.
+        symbol = getattr(signal, "symbol", "") or ""
+        if not symbol:
+            raise ValueError("AlphaSignalRuntimeBridge: signal symbol missing (fail-closed)")
+        hypothesis_id = getattr(signal, "hypothesis_id", "") or ""
+        if not hypothesis_id:
+            raise ValueError("AlphaSignalRuntimeBridge: hypothesis_id missing (fail-closed)")
         return AlphaSignalInput(
-            alpha_ref=f"ob_{hypothesis_id}_{symbol.replace('/', '_')}",
+            alpha_ref=f"ob_{hypothesis_id}_{symbol.replace('/', '_')}_{int(horizon)}",
             symbol=symbol,
             horizon=int(horizon),
             expected_edge_bps=None,  # never invented

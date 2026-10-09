@@ -186,11 +186,18 @@ class ForecastEngine:
             trend_votes[raw.trend] += w
         trend = max(trend_votes, key=trend_votes.get)
 
-        dir_weighted = sum(
-            (r.direction_prob if r.direction_prob is not None else 0.5) * w
+        # AC-03: fail-closed - missing direction_prob never silently fills 0.5.
+        # Only models carrying a real probability contribute (by their weight).
+        present = [
+            (r.direction_prob, w)
             for r, w in zip(raws, weights)
-        )
-        direction_prob = dir_weighted / total_w if any(r.direction_prob is not None for r in raws) else None
+            if r.direction_prob is not None
+        ]
+        if not present:
+            direction_prob = None
+        else:
+            present_w = sum(w for _, w in present)
+            direction_prob = sum(p * w for p, w in present) / present_w
 
         path_len = max((len(r.forecast_path) for r in raws), default=0)
         forecast_path: list[float] = []
