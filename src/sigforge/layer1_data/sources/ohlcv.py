@@ -35,6 +35,8 @@ class CcxtOHLCVSource:
         testnet: bool = True,
         default_type: str = "spot",
     ) -> None:
+        # Constructor-recorded market identity for explicit-vs-source conflict detection.
+        self.market_type = default_type
         self._exchange = exchange or create_binance_exchange(
             api_key=api_key,
             api_secret=api_secret,
