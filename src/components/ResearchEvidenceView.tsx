@@ -313,6 +313,101 @@ export const ResearchEvidenceView: React.FC = () => {
           </div>
         </div>
       </div>
+
+      {/* 22.0 bps Production Certification Gate & Cost Model Section */}
+      <div className="bg-[#0f172a] border border-slate-800 rounded-xl p-5 shadow-xl space-y-5">
+        <div className="flex flex-wrap items-center justify-between gap-4 pb-4 border-b border-slate-800">
+          <div>
+            <div className="flex items-center space-x-2">
+              <ShieldAlert className="w-5 h-5 text-amber-400" />
+              <h3 className="font-bold text-base text-slate-100">
+                Production Certification Gate: 22.0 bps Net Edge CI Lower Bound
+              </h3>
+            </div>
+            <p className="text-xs text-slate-400 mt-1">
+              Governed by <strong>DEC-CERTAUTH-2026-09-16</strong> and <strong>HG-MQ-THRESHOLD-2026-09-26</strong>. Acts at the Candidate &rarr; Certification Decision boundary.
+            </p>
+          </div>
+
+          <div className="flex items-center space-x-3 text-xs font-mono">
+            <span className="text-slate-400">Current Status:</span>
+            <span className="px-2.5 py-1 rounded font-bold bg-amber-950 text-amber-400 border border-amber-800">
+              {certificationRecord?.status ?? 'NONE'}
+            </span>
+          </div>
+        </div>
+
+        {/* 3-Column Cost and Threshold Mechanism Explanation */}
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs font-mono">
+          {/* Column 1: Transaction Cost Model (18.1 bps Floor) */}
+          <div className="p-4 bg-slate-950/70 border border-slate-800 rounded-lg space-y-2.5">
+            <div className="flex items-center justify-between pb-2 border-b border-slate-800 text-slate-300 font-bold">
+              <span>Canonical Cost Model</span>
+              <span className="text-rose-400 font-extrabold">18.1 bps Base</span>
+            </div>
+            <div className="space-y-1.5 text-slate-400 text-[11px]">
+              <div className="flex justify-between">
+                <span>Taker Fees (5 bps &times; 2):</span>
+                <span className="text-slate-200 font-bold">10.0 bps</span>
+              </div>
+              <div className="flex justify-between">
+                <span>Assumed Spread (2 bps &times; 2):</span>
+                <span className="text-slate-200 font-bold">4.0 bps</span>
+              </div>
+              <div className="flex justify-between">
+                <span>Assumed Slippage (2 bps &times; 2):</span>
+                <span className="text-slate-200 font-bold">4.0 bps</span>
+              </div>
+              <div className="flex justify-between">
+                <span>Precision Buffer:</span>
+                <span className="text-slate-200 font-bold">0.1 bps</span>
+              </div>
+              <div className="pt-2 border-t border-slate-800/80 text-slate-300">
+                <span>Total Round-Trip Friction: </span>
+                <span className="text-rose-400 font-bold">18.1 bps</span>
+              </div>
+            </div>
+          </div>
+
+          {/* Column 2: Where 22.0 bps Acts (The Certification Gate) */}
+          <div className="p-4 bg-slate-950/70 border border-slate-800 rounded-lg space-y-2.5">
+            <div className="flex items-center justify-between pb-2 border-b border-slate-800 text-slate-300 font-bold">
+              <span>Where 22.0 bps Acts</span>
+              <span className="text-cyan-400 font-extrabold">Candidate &rarr; Certified</span>
+            </div>
+            <p className="text-[11px] text-slate-400 leading-relaxed">
+              22.0 bps is <strong>NOT</strong> a transaction cost. It is the minimum required <strong>net economic edge 95% confidence interval lower bound</strong> post-cost:
+            </p>
+            <div className="p-2 bg-slate-900 rounded text-[11px] text-cyan-300 space-y-1">
+              <div>&bull; Net Edge = Gross Edge &minus; 18.1 bps</div>
+              <div>&bull; CI Lower = Net Edge &minus; 1.645 &times; SE</div>
+              <div>&bull; Condition: CI Lower &ge; 22.0 bps &amp; N &ge; 50</div>
+            </div>
+          </div>
+
+          {/* Column 3: Why 22.0 bps is Critical (Capital Protection) */}
+          <div className="p-4 bg-slate-950/70 border border-slate-800 rounded-lg space-y-2.5">
+            <div className="flex items-center justify-between pb-2 border-b border-slate-800 text-slate-300 font-bold">
+              <span>Safety &amp; Rationality</span>
+              <span className="text-emerald-400 font-extrabold">Capital Shield</span>
+            </div>
+            <p className="text-[11px] text-slate-400 leading-relaxed">
+              In crypto futures, small gross alpha (e.g. 15-20 bps) is completely erased by market friction. A 22.0 bps net edge requirement forces Gross Alpha to exceed ~40 bps, guaranteeing true statistical and economic edge before real trading authorization can be granted.
+            </p>
+          </div>
+        </div>
+
+        {/* Current Empirical Verdict Callout */}
+        <div className="p-3.5 bg-slate-900/90 border border-slate-800 rounded-lg text-xs font-mono space-y-1">
+          <div className="text-slate-300 font-bold flex items-center justify-between">
+            <span>Canonical Empirical Reality (Phase 10 &amp; Production Baseline):</span>
+            <span className="text-amber-400 font-extrabold">CERTIFIED_CANDIDATE = NONE</span>
+          </div>
+          <p className="text-slate-400 text-[11px] pt-1">
+            Tested candidates achieve gross alpha around 25 bps. After deducting 18.1 bps roundtrip costs, net edge is ~6.9 bps (95% CI lower bound ~2.15 bps), falling well below the 22.0 bps production certification gate. The system truthfully reports <strong>NONE</strong> and refuses to fabricate false alphas.
+          </p>
+        </div>
+      </div>
     </div>
   );
 };

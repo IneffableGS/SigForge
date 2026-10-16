@@ -100,4 +100,47 @@ describe('Goal 1: ADR-0514 Alpha Validity Claim Gate Tests', () => {
     assert.equal(leakCheck.is_disjoint, false);
     assert.ok(leakCheck.errors.some(e => e.includes('Look-ahead leakage')));
   });
+
+  it('validates canonical cost model (18.1 bps floor) and where 22.0 bps gate acts', () => {
+    const costModel = researchService.getCostModel();
+    // 1. Cost model parameters
+    assert.equal(costModel.taker_fee_bps * 2, 10.0); // 10 bps roundtrip fee
+    assert.equal(costModel.assumed_spread_bps * 2, 4.0); // 4 bps roundtrip spread
+    assert.equal(costModel.assumed_slippage_bps * 2, 4.0); // 4 bps roundtrip slippage
+    assert.equal(costModel.precision_buffer_bps, 0.1);
+    assert.equal(costModel.base_round_trip_cost_bps, 18.1); // Exactly 18.1 bps base friction
+
+    // 2. Strategy with 25.0 bps gross alpha:
+    // Net edge = 25.0 - 18.1 = 6.9 bps
+    // With N=52 and std=20, 95% CI lower = 6.9 - 1.645*(20/sqrt(52)) = 2.34 bps
+    // This MUST FAIL the 22.0 bps production certification gate!
+    const subEdge = researchService.assessEconomicEdge({
+      gross_edge_bps: 25.0,
+      sample_count: 52,
+      std_dev_bps: 20.0,
+    });
+    assert.equal(subEdge.net_edge_bps, 6.9);
+    assert.equal(subEdge.meets_certification_threshold, false);
+    assert.ok(subEdge.failure_reasons.some(r => r.includes('22.0 bps threshold')));
+
+    // 3. Strategy with insufficient samples (< 50) fails certification regardless of edge
+    const smallSample = researchService.assessEconomicEdge({
+      gross_edge_bps: 60.0,
+      sample_count: 30, // < 50
+    });
+    assert.equal(smallSample.meets_certification_threshold, false);
+    assert.ok(smallSample.failure_reasons.some(r => r.includes('minimum 50 samples')));
+
+    // 4. Candidate certification evaluation: truthfully keeps status NONE
+    const certResult = researchService.evaluateCandidateCertification({
+      candidate_id: 'CANDIDATE-CANONICAL-001',
+      gross_edge_bps: 25.0,
+      sample_count: 52,
+    });
+    assert.equal(certResult.status, 'NONE');
+    assert.equal(certResult.candidate_id, null);
+    assert.equal(certResult.min_production_edge_bps, 22.0);
+    assert.equal(certResult.min_sample_count, 50);
+    assert.match(certResult.evaluation_details!.verdict_reason, /22.0 bps/);
+  });
 });

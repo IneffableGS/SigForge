@@ -58,6 +58,39 @@ export function createApiRouter(
     res.json({ verdict });
   });
 
+  router.get('/research/cost-model', (_req, res) => {
+    res.json({ cost_model: researchService.getCostModel() });
+  });
+
+  router.post('/research/assess-economic-edge', (req, res) => {
+    const { gross_edge_bps, sample_count, std_dev_bps } = req.body;
+    if (typeof gross_edge_bps !== 'number' || typeof sample_count !== 'number') {
+      res.status(400).json({ error: 'gross_edge_bps and sample_count (numbers) are required' });
+      return;
+    }
+    const assessment = researchService.assessEconomicEdge({
+      gross_edge_bps,
+      sample_count,
+      std_dev_bps,
+    });
+    res.json({ assessment });
+  });
+
+  router.post('/research/certify-candidate', (req, res) => {
+    const { candidate_id, gross_edge_bps, sample_count, std_dev_bps } = req.body;
+    if (!candidate_id || typeof gross_edge_bps !== 'number' || typeof sample_count !== 'number') {
+      res.status(400).json({ error: 'candidate_id, gross_edge_bps, sample_count are required' });
+      return;
+    }
+    const certRecord = researchService.evaluateCandidateCertification({
+      candidate_id,
+      gross_edge_bps,
+      sample_count,
+      std_dev_bps,
+    });
+    res.json({ certification_record: certRecord });
+  });
+
   // 3. Governance & Execution Authorization Endpoints (GOAL 2 / D7 / D8)
   router.get('/governance/status', (_req, res) => {
     const auths = governanceService.getAuthorizations();

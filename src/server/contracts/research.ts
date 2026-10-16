@@ -96,6 +96,34 @@ export interface ClaimVerdict {
   evaluated_at_utc: string;
 }
 
+export interface CostModelParameters {
+  taker_fee_bps: number; // 5.0 bps per leg (10.0 bps roundtrip)
+  maker_fee_bps: number; // 2.0 bps per leg
+  assumed_spread_bps: number; // 2.0 bps per leg (4.0 bps roundtrip)
+  assumed_slippage_bps: number; // 2.0 bps per leg (4.0 bps roundtrip)
+  precision_buffer_bps: number; // 0.1 bps
+  base_round_trip_cost_bps: number; // 18.1 bps canonical cost floor (10 + 4 + 4 + 0.1)
+}
+
+export const CANONICAL_COST_MODEL: CostModelParameters = {
+  taker_fee_bps: 5.0,
+  maker_fee_bps: 2.0,
+  assumed_spread_bps: 2.0,
+  assumed_slippage_bps: 2.0,
+  precision_buffer_bps: 0.1,
+  base_round_trip_cost_bps: 18.1,
+};
+
+export interface EconomicEdgeAssessment {
+  gross_edge_bps: number;
+  total_roundtrip_cost_bps: number;
+  net_edge_bps: number;
+  ci_lower_bound_bps: number;
+  sample_count: number;
+  meets_certification_threshold: boolean; // net_ci_lower >= 22.0 && sample_count >= 50 && net_edge > 0
+  failure_reasons: string[];
+}
+
 export interface CandidateQualification {
   candidate_id: string;
   hypothesis_id: string;
@@ -109,8 +137,20 @@ export interface CertificationRecord {
   certification_id: string;
   candidate_id: string | null;
   status: 'NONE' | 'CERTIFIED' | 'REVOKED';
-  min_production_edge_bps: number; // 22.0 bps hard threshold
+  min_production_edge_bps: 22.0; // PRODUCTION_MIN_EDGE_BPS (22.0 bps net CI lower bound)
+  min_sample_count: 50; // Minimum OOS sample count
   certified_by: string;
   certified_at_utc: string | null;
+  cost_model_applied: CostModelParameters;
+  evaluation_details?: {
+    candidate_tested: string;
+    gross_edge_bps: number;
+    cost_deduction_bps: number;
+    net_edge_bps: number;
+    net_edge_ci_lower_bps: number;
+    sample_count: number;
+    verdict_reason: string;
+  };
   notes: string;
 }
+
