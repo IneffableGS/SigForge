@@ -38,6 +38,8 @@ export const Header: React.FC<HeaderProps> = ({ activeTab, setActiveTab }) => {
     runAnalysis,
     isAnalyzing,
     positions,
+    backendConnected,
+    certificationRecord,
   } = useSigForge();
 
   const [showLiveConfirmModal, setShowLiveConfirmModal] = useState(false);
@@ -119,6 +121,20 @@ export const Header: React.FC<HeaderProps> = ({ activeTab, setActiveTab }) => {
             >
               Mainnet Live
             </button>
+          </div>
+
+          {/* Real Domain Authority State (Goal 1 & Goal 2 Truth) */}
+          <div className="hidden lg:flex items-center space-x-2 font-mono text-[11px]">
+            <div className="flex items-center space-x-1.5 px-2 py-0.5 rounded bg-slate-900 border border-slate-800">
+              <span className={`w-2 h-2 rounded-full ${backendConnected ? 'bg-emerald-400' : 'bg-amber-400 animate-pulse'}`} />
+              <span className="text-slate-300 font-bold">{backendConnected ? 'API: LIVE' : 'INITIALIZING'}</span>
+            </div>
+            <div className="flex items-center space-x-1.5 px-2 py-0.5 rounded bg-amber-950/40 border border-amber-800/60 text-amber-400 font-bold" title="Strict production gate: 22.0 bps net edge required">
+              <span>CANDIDATE: {certificationRecord?.status ?? 'NONE'}</span>
+            </div>
+            <div className="flex items-center space-x-1.5 px-2 py-0.5 rounded bg-rose-950/40 border border-rose-800/60 text-rose-300 font-bold" title="D8 8-Predicate Conjunct: FAIL CLOSED">
+              <span>REAL_TRADING: INELIGIBLE</span>
+            </div>
           </div>
 
           {/* Safety State Controls (Frozen Zone) */}
@@ -248,12 +264,14 @@ export const Header: React.FC<HeaderProps> = ({ activeTab, setActiveTab }) => {
         </div>
 
         {/* Primary Navigation Tabs */}
-        <div className="px-4 flex items-center space-x-1 border-t border-slate-800/40 bg-slate-950/20">
+        <div className="px-4 flex items-center space-x-1 border-t border-slate-800/40 bg-slate-950/20 overflow-x-auto">
           {[
-            { id: 'overview', label: 'Overview & Chart', icon: BarChart3 },
+            { id: 'overview', label: 'Overview & Market', icon: BarChart3 },
+            { id: 'research', label: 'Offline Research & Evidence (Goal 1)', icon: BookOpen },
+            { id: 'simulation', label: 'Controlled Simulation (Goal 2)', icon: Sliders },
             { id: 'council', label: 'Decision Council (L4)', icon: Cpu },
-            { id: 'execution', label: 'Execution & OMS (L5)', icon: Sliders },
-            { id: 'scorecard', label: 'Alpha Lab & Scorecard (L7)', icon: BookOpen },
+            { id: 'execution', label: 'L5 OMS & Execution', icon: Sliders },
+            { id: 'scorecard', label: 'Alpha Lifecycle (L7)', icon: Layers },
             { id: 'radar', label: 'Market Radar & News', icon: Activity },
             { id: 'audit', label: 'System Audit Trail', icon: Terminal },
           ].map(tab => {

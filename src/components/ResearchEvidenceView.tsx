@@ -1,0 +1,318 @@
+import React, { useState } from 'react';
+import { useSigForge } from '../context/SigForgeContext';
+import { ClaimVerdict } from '../types';
+import {
+  BookOpen,
+  Database,
+  CheckCircle2,
+  XCircle,
+  AlertTriangle,
+  Play,
+  RotateCcw,
+  Layers,
+  Fingerprint,
+  Calendar,
+  BarChart,
+  ShieldAlert,
+} from 'lucide-react';
+
+export const ResearchEvidenceView: React.FC = () => {
+  const {
+    datasets,
+    researchRuns,
+    validationEvidence,
+    certificationRecord,
+    evaluateClaimGate,
+    backendConnected,
+    refreshBackendData,
+  } = useSigForge();
+
+  const [selectedHypothesis, setSelectedHypothesis] = useState<string>('HYP-FACTOR-RET4H');
+  const [claimVerdict, setClaimVerdict] = useState<ClaimVerdict | null>(null);
+  const [isEvaluating, setIsEvaluating] = useState<boolean>(false);
+
+  const handleEvaluate = async (hypoId: string) => {
+    setIsEvaluating(true);
+    setSelectedHypothesis(hypoId);
+    const verdict = await evaluateClaimGate(hypoId);
+    setClaimVerdict(verdict);
+    setIsEvaluating(false);
+  };
+
+  return (
+    <div className="space-y-6">
+      {/* Top Banner: Goal 1 Reproducible Research Mandate & Certification Truth */}
+      <div className="bg-[#0f172a] border border-slate-800 rounded-xl p-5 shadow-xl">
+        <div className="flex flex-wrap items-center justify-between gap-4 pb-4 border-b border-slate-800">
+          <div>
+            <div className="flex items-center space-x-2">
+              <BookOpen className="w-5 h-5 text-cyan-400" />
+              <h2 className="text-lg font-black text-slate-100">
+                Goal 1 — Trustworthy Offline Research & Evidence Plane
+              </h2>
+            </div>
+            <p className="text-xs text-slate-400 mt-1">
+              Governed by ADR-0514 (Alpha Validity Claim Gate), ADR-0513 (Measurement Acceptance), and ADR-0510 (PIT Regime Labels).
+            </p>
+          </div>
+
+          <div className="flex items-center space-x-3">
+            <div className="flex items-center space-x-2 bg-slate-900 px-3 py-1.5 rounded-lg border border-slate-800 font-mono text-xs">
+              <span className="text-slate-400">Certification:</span>
+              <span className="px-2 py-0.5 rounded font-bold bg-amber-950/80 text-amber-400 border border-amber-800">
+                {certificationRecord?.status ?? 'NONE'}
+              </span>
+            </div>
+            <div className="flex items-center space-x-2 bg-slate-900 px-3 py-1.5 rounded-lg border border-slate-800 font-mono text-xs">
+              <span className="text-slate-400">Production Min Edge:</span>
+              <span className="text-cyan-400 font-bold">22.0 bps</span>
+            </div>
+            <button
+              onClick={() => refreshBackendData()}
+              className="p-1.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-300"
+              title="Refresh from Backend"
+            >
+              <RotateCcw className="w-4 h-4" />
+            </button>
+          </div>
+        </div>
+
+        {/* Status Callout */}
+        <div className="mt-4 p-3 bg-amber-950/20 border border-amber-900/40 rounded-lg text-xs text-amber-300/90 flex items-start space-x-3">
+          <ShieldAlert className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
+          <div className="space-y-1">
+            <span className="font-bold">Domain Invariant (No False Certifications):</span>
+            <p className="text-slate-300">
+              In accordance with Phase 10 true audit findings, no research candidate currently meets the required 22.0 bps net edge threshold across ≥3 independent OOS cycles. Status is strictly <strong>NONE</strong>. Synthetic certifications and threshold tampering are prohibited.
+            </p>
+          </div>
+        </div>
+      </div>
+
+      {/* Grid: Datasets & Research Runs */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        {/* Datasets with PIT Fingerprints */}
+        <div className="bg-[#0f172a] border border-slate-800 rounded-xl p-5 shadow-xl">
+          <div className="flex items-center justify-between pb-3 border-b border-slate-800">
+            <div className="flex items-center space-x-2">
+              <Database className="w-4 h-4 text-cyan-400" />
+              <h3 className="font-bold text-sm text-slate-100">Standardized Datasets & Provenance</h3>
+            </div>
+            <span className="text-[11px] font-mono text-slate-400">
+              {datasets.length} Verified Datasets
+            </span>
+          </div>
+
+          <div className="mt-4 space-y-3">
+            {datasets.map(ds => (
+              <div key={ds.dataset_id} className="p-3 bg-slate-950/70 border border-slate-800/80 rounded-lg text-xs font-mono space-y-1.5">
+                <div className="flex items-center justify-between">
+                  <span className="font-bold text-cyan-400">{ds.symbol} ({ds.timeframe})</span>
+                  <span className="px-1.5 py-0.5 rounded text-[10px] bg-emerald-950 text-emerald-400 border border-emerald-800 font-bold">
+                    PIT COMPLIANT
+                  </span>
+                </div>
+                <div className="text-slate-400 flex items-center gap-2 text-[11px]">
+                  <Calendar className="w-3 h-3 text-slate-400" />
+                  <span>{new Date(ds.start_time_utc).toISOString().slice(0, 10)} → {new Date(ds.end_time_utc).toISOString().slice(0, 10)}</span>
+                  <span>({ds.row_count.toLocaleString()} rows)</span>
+                </div>
+                <div className="text-slate-400 flex items-center gap-1.5 text-[10px] break-all">
+                  <Fingerprint className="w-3 h-3 text-slate-400 shrink-0" />
+                  <span className="text-slate-400">SHA256: {ds.fingerprint}</span>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        {/* Reproducible Research Runs */}
+        <div className="bg-[#0f172a] border border-slate-800 rounded-xl p-5 shadow-xl">
+          <div className="flex items-center justify-between pb-3 border-b border-slate-800">
+            <div className="flex items-center space-x-2">
+              <Layers className="w-4 h-4 text-cyan-400" />
+              <h3 className="font-bold text-sm text-slate-100">Research Runs & Disjoint Windows</h3>
+            </div>
+            <span className="text-[11px] font-mono text-slate-400">
+              {researchRuns.length} Runs Logged
+            </span>
+          </div>
+
+          <div className="mt-4 space-y-3">
+            {researchRuns.map(run => (
+              <div key={run.run_id} className="p-3 bg-slate-950/70 border border-slate-800/80 rounded-lg text-xs font-mono space-y-1.5">
+                <div className="flex items-center justify-between">
+                  <span className="font-bold text-slate-200">{run.run_id}</span>
+                  <span className="text-[11px] text-cyan-400 font-mono">{run.code_version}</span>
+                </div>
+                <div className="grid grid-cols-3 gap-2 text-[10px] pt-1">
+                  <div className="bg-slate-900 p-1.5 rounded border border-slate-800">
+                    <span className="text-slate-400 block">Train Window</span>
+                    <span className="text-slate-300">{run.train_window.start.slice(5, 10)} - {run.train_window.end.slice(5, 10)}</span>
+                  </div>
+                  <div className="bg-slate-900 p-1.5 rounded border border-slate-800">
+                    <span className="text-slate-400 block">Val Window</span>
+                    <span className="text-slate-300">{run.val_window.start.slice(5, 10)} - {run.val_window.end.slice(5, 10)}</span>
+                  </div>
+                  <div className="bg-slate-900 p-1.5 rounded border border-slate-800">
+                    <span className="text-slate-400 block">OOS Disjoint</span>
+                    <span className="text-emerald-400 font-bold">{run.is_oos_disjoint ? 'VERIFIED' : 'FAILED'}</span>
+                  </div>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
+
+      {/* Validation Evidence & ADR-0514 Claim Gate Evaluator */}
+      <div className="bg-[#0f172a] border border-slate-800 rounded-xl p-5 shadow-xl">
+        <div className="flex flex-wrap items-center justify-between gap-4 pb-4 border-b border-slate-800">
+          <div>
+            <div className="flex items-center space-x-2">
+              <BarChart className="w-5 h-5 text-cyan-400" />
+              <h3 className="font-bold text-base text-slate-100">
+                ADR-0514 Alpha Validity Claim Gate (Zero-Write Audit Evaluator)
+              </h3>
+            </div>
+            <p className="text-xs text-slate-400 mt-1">
+              Evaluates statistical significance (95% CI &gt; 0 with HAC), IC_IR ≥ 0.30, Hit Rate &gt; 0.52, Stability ≥ 0.60, and sample_n ≥ 200 across ≥3 OOS cycles.
+            </p>
+          </div>
+
+          <div className="flex items-center space-x-2">
+            <span className="text-xs font-mono text-slate-400">Select Hypothesis:</span>
+            <select
+              value={selectedHypothesis}
+              onChange={e => handleEvaluate(e.target.value)}
+              className="bg-slate-900 border border-slate-700 text-slate-100 text-xs rounded-lg px-2.5 py-1.5 font-mono"
+            >
+              <option value="HYP-FACTOR-RET4H">HYP-FACTOR-RET4H (ret_4h - Phase 10)</option>
+              <option value="HYP-FACTOR-RET24H">HYP-FACTOR-RET24H (ret_24h - Phase 10)</option>
+              <option value="HYP-FACTOR-VOL24H">HYP-FACTOR-VOL24H (vol_24h - Phase 10)</option>
+            </select>
+            <button
+              onClick={() => handleEvaluate(selectedHypothesis)}
+              disabled={isEvaluating}
+              className="px-3 py-1.5 rounded-lg bg-cyan-600 hover:bg-cyan-500 text-slate-950 font-bold text-xs flex items-center space-x-1.5"
+            >
+              <Play className="w-3.5 h-3.5 fill-current" />
+              <span>{isEvaluating ? 'Evaluating...' : 'Run Claim Gate'}</span>
+            </button>
+          </div>
+        </div>
+
+        {/* Claim Verdict Output */}
+        {claimVerdict && (
+          <div className="mt-5 p-4 bg-slate-950/80 border border-slate-800 rounded-xl space-y-4">
+            <div className="flex items-center justify-between pb-3 border-b border-slate-800">
+              <div className="flex items-center space-x-2">
+                <span className="text-xs font-mono text-slate-400">Verdict for {claimVerdict.hypothesis_id}:</span>
+                <span
+                  className={`px-2.5 py-1 rounded text-xs font-mono font-black border ${
+                    claimVerdict.verdict === 'CLAIMED'
+                      ? 'bg-emerald-950 text-emerald-400 border-emerald-800'
+                      : claimVerdict.verdict === 'FALSIFIED'
+                      ? 'bg-rose-950 text-rose-300 border-rose-800'
+                      : 'bg-amber-950 text-amber-400 border-amber-800'
+                  }`}
+                >
+                  {claimVerdict.verdict}
+                </span>
+              </div>
+              <span className="text-[11px] font-mono text-slate-400">
+                Zero-Write Evaluator: {claimVerdict.is_zero_write ? 'PASS (0 LEDGER WRITES)' : 'FAIL'}
+              </span>
+            </div>
+
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs font-mono">
+              <div className="p-2.5 bg-slate-900 rounded-lg border border-slate-800">
+                <span className="text-slate-400 block text-[11px]">Normalized IC Mean</span>
+                <span className="font-bold text-slate-100">{claimVerdict.aggregate_ic_mean.toFixed(4)}</span>
+              </div>
+              <div className="p-2.5 bg-slate-900 rounded-lg border border-slate-800">
+                <span className="text-slate-400 block text-[11px]">HAC 95% CI Lower</span>
+                <span className={`font-bold ${claimVerdict.ci_95_lower > 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
+                  {claimVerdict.ci_95_lower.toFixed(4)}
+                </span>
+              </div>
+              <div className="p-2.5 bg-slate-900 rounded-lg border border-slate-800">
+                <span className="text-slate-400 block text-[11px]">OOS Cycles Covered</span>
+                <span className="font-bold text-slate-100">{claimVerdict.cycles_covered} / 3 req</span>
+              </div>
+              <div className="p-2.5 bg-slate-900 rounded-lg border border-slate-800">
+                <span className="text-slate-400 block text-[11px]">Evidence Evaluated</span>
+                <span className="font-bold text-cyan-400">{claimVerdict.evaluated_evidence_count} run(s)</span>
+              </div>
+            </div>
+
+            <div className="space-y-1.5 pt-2">
+              <span className="text-xs font-mono font-bold text-slate-300">Audited Evaluation Reasons:</span>
+              <ul className="space-y-1 text-xs font-mono">
+                {claimVerdict.reasons.map((reason, idx) => (
+                  <li key={idx} className="flex items-start space-x-2 text-slate-400">
+                    <span className="text-cyan-400">•</span>
+                    <span>{reason}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          </div>
+        )}
+
+        {/* Authentic Phase 10 Evidence Table */}
+        <div className="mt-6">
+          <h4 className="text-xs font-mono font-bold text-slate-300 mb-3 flex items-center space-x-2">
+            <span>Historical Evidence Store (Phase 10 Real-Market Panel)</span>
+          </h4>
+
+          <div className="overflow-x-auto border border-slate-800 rounded-lg">
+            <table className="w-full text-xs font-mono text-left">
+              <thead className="bg-slate-900 text-slate-400 border-b border-slate-800">
+                <tr>
+                  <th className="py-2.5 px-3">Evidence ID</th>
+                  <th className="py-2.5 px-3">Factor Name</th>
+                  <th className="py-2.5 px-3">Source</th>
+                  <th className="py-2.5 px-3">Sample N</th>
+                  <th className="py-2.5 px-3">IC Mean</th>
+                  <th className="py-2.5 px-3">IC IR</th>
+                  <th className="py-2.5 px-3">Hit Rate</th>
+                  <th className="py-2.5 px-3">Stability</th>
+                  <th className="py-2.5 px-3">Action</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-800 bg-slate-950/40">
+                {validationEvidence.map(ev => (
+                  <tr key={ev.evidence_id} className="hover:bg-slate-900/50">
+                    <td className="py-2.5 px-3 font-bold text-slate-200">{ev.evidence_id}</td>
+                    <td className="py-2.5 px-3 text-cyan-400">{ev.factor_name}</td>
+                    <td className="py-2.5 px-3">
+                      <span className="px-1.5 py-0.5 rounded text-[10px] bg-cyan-950 text-cyan-300 border border-cyan-800">
+                        {ev.measurement_source}
+                      </span>
+                    </td>
+                    <td className="py-2.5 px-3 text-slate-300">{ev.sample_n}</td>
+                    <td className={`py-2.5 px-3 font-bold ${ev.ic_mean >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
+                      {ev.ic_mean.toFixed(3)}
+                    </td>
+                    <td className="py-2.5 px-3 text-slate-300">{ev.ic_ir.toFixed(2)}</td>
+                    <td className="py-2.5 px-3 text-slate-300">{(ev.hit_rate * 100).toFixed(1)}%</td>
+                    <td className="py-2.5 px-3 text-slate-300">{ev.rolling_ic_stability.toFixed(2)}</td>
+                    <td className="py-2.5 px-3">
+                      <button
+                        onClick={() => handleEvaluate(ev.hypothesis_id)}
+                        className="text-cyan-400 hover:text-cyan-300 underline text-[11px]"
+                      >
+                        Audit Claim
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};

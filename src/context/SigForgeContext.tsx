@@ -14,6 +14,16 @@ import {
   AuditLogEntry,
   NewsItem,
   RegimeType,
+  DatasetManifest,
+  ResearchRun,
+  ValidationEvidence,
+  CertificationRecord,
+  ClaimVerdict,
+  ProductionExecutionAuthorization,
+  AttemptLedgerEntry,
+  ExecutionTruth,
+  EconomicSample,
+  ResearchIntent,
 } from '../types';
 import {
   initialSnapshots,
@@ -44,6 +54,18 @@ interface SigForgeContextType {
   analysisProgressStep: number; // 0 to 4
   analysisStatusText: string;
 
+  // Backend Synchronized States (Goal 1, Goal 2, Goal 3)
+  backendConnected: boolean;
+  certificationRecord: CertificationRecord | null;
+  authorizations: ProductionExecutionAuthorization[];
+  attemptLedger: AttemptLedgerEntry[];
+  datasets: DatasetManifest[];
+  researchRuns: ResearchRun[];
+  validationEvidence: ValidationEvidence[];
+  executionTruths: ExecutionTruth[];
+  economicSamples: EconomicSample[];
+  researchIntents: ResearchIntent[];
+
   // Actions
   setSelectedSymbol: (symbol: MarketSymbol) => void;
   setSelectedTimeframe: (tf: TimeFrame) => void;
@@ -57,6 +79,13 @@ interface SigForgeContextType {
   triggerEmergencyFlatten: () => void;
   promoteHypothesis: (hypothesisId: string) => void;
   addAuditLog: (entry: Omit<AuditLogEntry, 'id' | 'timestamp'>) => void;
+
+  // Backend Authoritative Operations
+  evaluateClaimGate: (hypothesisId: string) => Promise<ClaimVerdict | null>;
+  issueD7Authorization: (params: any) => Promise<ProductionExecutionAuthorization | null>;
+  revokeD7Authorization: (authorizationId: string) => Promise<boolean>;
+  runControlledSimulation: (params: { requestedPrice: number; requestedQty: number; authorizationId?: string; hitlConfirmed: boolean }) => Promise<any>;
+  refreshBackendData: () => Promise<void>;
 }
 
 const SigForgeContext = createContext<SigForgeContextType | null>(null);
@@ -143,6 +172,18 @@ export const SigForgeProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const [analysisProgressStep, setAnalysisProgressStep] = useState<number>(0);
   const [analysisStatusText, setAnalysisStatusText] = useState<string>('Ready');
 
+  // Backend Synchronized States
+  const [backendConnected, setBackendConnected] = useState<boolean>(false);
+  const [certificationRecord, setCertificationRecord] = useState<CertificationRecord | null>(null);
+  const [authorizations, setAuthorizations] = useState<ProductionExecutionAuthorization[]>([]);
+  const [attemptLedger, setAttemptLedger] = useState<AttemptLedgerEntry[]>([]);
+  const [datasets, setDatasets] = useState<DatasetManifest[]>([]);
+  const [researchRuns, setResearchRuns] = useState<ResearchRun[]>([]);
+  const [validationEvidence, setValidationEvidence] = useState<ValidationEvidence[]>([]);
+  const [executionTruths, setExecutionTruths] = useState<ExecutionTruth[]>([]);
+  const [economicSamples, setEconomicSamples] = useState<EconomicSample[]>([]);
+  const [researchIntents, setResearchIntents] = useState<ResearchIntent[]>([]);
+
   const currentSnapshot = marketSnapshots[selectedSymbol];
   const [councilConsensus, setCouncilConsensus] = useState<CouncilConsensus>(() =>
     computeConsensus(initialAgentSeats, initialSnapshots[selectedSymbol])
@@ -156,6 +197,67 @@ export const SigForgeProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     };
     setAuditLogs(prev => [newEntry, ...prev.slice(0, 99)]);
   }, []);
+
+  const refreshBackendData = useCallback(async () => {
+    try {
+      const [hRes, certRes, govRes, dsRes, runsRes, evidRes, exRes, econRes, resIntRes] = await Promise.all([
+        fetch('/api/health').catch(() => null),
+        fetch('/api/research/certification').catch(() => null),
+        fetch('/api/governance/status').catch(() => null),
+        fetch('/api/research/datasets').catch(() => null),
+        fetch('/api/research/runs').catch(() => null),
+        fetch('/api/research/evidence').catch(() => null),
+        fetch('/api/simulation/execution-truths').catch(() => null),
+        fetch('/api/simulation/economic-samples').catch(() => null),
+        fetch('/api/simulation/research-intents').catch(() => null),
+      ]);
+
+      if (hRes && hRes.ok) {
+        setBackendConnected(true);
+      }
+      if (certRes && certRes.ok) {
+        const data = await certRes.json();
+        setCertificationRecord(data.certification);
+      }
+      if (govRes && govRes.ok) {
+        const data = await govRes.json();
+        setAuthorizations(data.authorizations || []);
+        setAttemptLedger(data.attempt_ledger || []);
+      }
+      if (dsRes && dsRes.ok) {
+        const data = await dsRes.json();
+        setDatasets(data.datasets || []);
+      }
+      if (runsRes && runsRes.ok) {
+        const data = await runsRes.json();
+        setResearchRuns(data.runs || []);
+      }
+      if (evidRes && evidRes.ok) {
+        const data = await evidRes.json();
+        setValidationEvidence(data.evidence || []);
+      }
+      if (exRes && exRes.ok) {
+        const data = await exRes.json();
+        setExecutionTruths(data.execution_truths || []);
+      }
+      if (econRes && econRes.ok) {
+        const data = await econRes.json();
+        setEconomicSamples(data.economic_samples || []);
+      }
+      if (resIntRes && resIntRes.ok) {
+        const data = await resIntRes.json();
+        setResearchIntents(data.research_intents || []);
+      }
+    } catch {
+      setBackendConnected(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    refreshBackendData();
+    const interval = setInterval(refreshBackendData, 5000);
+    return () => clearInterval(interval);
+  }, [refreshBackendData]);
 
   // Live price tick simulator: gentle realistic drift every 3 seconds
   useEffect(() => {
@@ -531,6 +633,89 @@ export const SigForgeProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     );
   }, [addAuditLog]);
 
+  // Evaluate Claim Gate via Backend (ADR-0514)
+  const evaluateClaimGate = useCallback(async (hypothesisId: string): Promise<ClaimVerdict | null> => {
+    try {
+      const res = await fetch('/api/research/claim-evaluate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ hypothesis_id: hypothesisId }),
+      });
+      if (!res.ok) return null;
+      const data = await res.json();
+      return data.verdict;
+    } catch {
+      return null;
+    }
+  }, []);
+
+  // Issue D7 Authorization via Backend Operator Entry
+  const issueD7Authorization = useCallback(async (params: any): Promise<ProductionExecutionAuthorization | null> => {
+    try {
+      const res = await fetch('/api/governance/issue-d7', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(params),
+      });
+      if (!res.ok) return null;
+      const data = await res.json();
+      await refreshBackendData();
+      return data.authorization;
+    } catch {
+      return null;
+    }
+  }, [refreshBackendData]);
+
+  // Revoke D7 Authorization via Backend
+  const revokeD7Authorization = useCallback(async (authorizationId: string): Promise<boolean> => {
+    try {
+      const res = await fetch('/api/governance/revoke-d7', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ authorization_id: authorizationId }),
+      });
+      if (!res.ok) return false;
+      await refreshBackendData();
+      return true;
+    } catch {
+      return false;
+    }
+  }, [refreshBackendData]);
+
+  // Run Controlled Backend Simulation Loop (Goal 2)
+  const runControlledSimulation = useCallback(async (params: { requestedPrice: number; requestedQty: number; authorizationId?: string; hitlConfirmed: boolean }): Promise<any> => {
+    try {
+      const res = await fetch('/api/simulation/run', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          decision: {
+            decision_id: `DEC-${Date.now()}`,
+            strategy_identity: 'FundingCarry_v1',
+            strategy_version: '1.2.0',
+            symbol: selectedSymbol.replace('/', ''),
+            direction: councilConsensus.overallStance === 'SHORT' ? 'SHORT' : 'LONG',
+            conviction: councilConsensus.convictionPct / 100,
+            expected_edge_bps: councilConsensus.overallStance === 'SHORT' ? -15.0 : 18.5,
+            timeframe: selectedTimeframe,
+            generated_at_utc: new Date().toISOString(),
+          },
+          requestedPrice: params.requestedPrice,
+          requestedQty: params.requestedQty,
+          authorizationId: params.authorizationId,
+          hitlConfirmed: params.hitlConfirmed,
+          runtimeReady: true,
+          provenanceValid: true,
+        }),
+      });
+      const data = await res.json();
+      await refreshBackendData();
+      return data;
+    } catch {
+      return { success: false, rejection_reasons: ['Backend simulation connection failed'] };
+    }
+  }, [selectedSymbol, councilConsensus, selectedTimeframe, refreshBackendData]);
+
   return (
     <SigForgeContext.Provider
       value={{
@@ -552,6 +737,16 @@ export const SigForgeProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         isAnalyzing,
         analysisProgressStep,
         analysisStatusText,
+        backendConnected,
+        certificationRecord,
+        authorizations,
+        attemptLedger,
+        datasets,
+        researchRuns,
+        validationEvidence,
+        executionTruths,
+        economicSamples,
+        researchIntents,
         setSelectedSymbol,
         setSelectedTimeframe,
         setEnvironment,
@@ -564,6 +759,11 @@ export const SigForgeProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         triggerEmergencyFlatten,
         promoteHypothesis,
         addAuditLog,
+        evaluateClaimGate,
+        issueD7Authorization,
+        revokeD7Authorization,
+        runControlledSimulation,
+        refreshBackendData,
       }}
     >
       {children}

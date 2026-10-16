@@ -8,6 +8,8 @@ import { AlphaScorecardView } from './components/AlphaScorecardView';
 import { MarketRadar } from './components/MarketRadar';
 import { AuditTrail } from './components/AuditTrail';
 import { CommandConsole } from './components/CommandConsole';
+import { ResearchEvidenceView } from './components/ResearchEvidenceView';
+import { ControlledSimulationView } from './components/ControlledSimulationView';
 import { formatUsdt, formatBps } from './utils/math';
 import {
   Brain,
@@ -197,6 +199,10 @@ const MainAppContent: React.FC = () => {
             </div>
           </div>
         )}
+
+        {activeTab === 'research' && <ResearchEvidenceView />}
+
+        {activeTab === 'simulation' && <ControlledSimulationView />}
 
         {activeTab === 'council' && (
           <DecisionCouncil onNavigateToExecution={() => setActiveTab('execution')} />

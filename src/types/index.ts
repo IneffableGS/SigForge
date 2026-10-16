@@ -191,3 +191,9 @@ export interface AuditLogEntry {
   message: string;
   metadata?: Record<string, any>;
 }
+
+// Re-export Canonical Contracts for Unified Full-Stack Platform
+export * from '../server/contracts/research.js';
+export * from '../server/contracts/governance.js';
+export * from '../server/contracts/simulation.js';
+
