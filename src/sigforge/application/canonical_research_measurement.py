@@ -163,7 +163,20 @@ def build_evidence(points: list[OosPoint], *, run: Any, dataset_ref: str,
     evidence = validate_alpha_evidence(record, hypothesis_id=hypothesis_id, tca_bps=cost_bps)
     if evidence is None:
         raise CanonicalMeasurementError("MEASUREMENT_EVIDENCE_INVALID")
-    identity = EvidenceIdentityV1(
+    identity = _evidence_identity_for_measurement(
+        run,
+        horizon_bars=horizon_bars,
+        sample_n=len(long_returns),
+        trace_id=trace_id,
+    )
+    return {"evidence": evidence, "identity": identity, "stats": stats, "record": record}
+
+
+def _evidence_identity_for_measurement(
+    run: Any, *, horizon_bars: int, sample_n: int, trace_id: str,
+) -> EvidenceIdentityV1:
+    """Build the existing EvidenceIdentityV1 fields for this measurement."""
+    return EvidenceIdentityV1(
         research_run_id=run.research_run_id,
         run_fingerprint=run.run_fingerprint,
         sequence_id=run.sequence_ref.sequence_id,
@@ -176,10 +189,9 @@ def build_evidence(points: list[OosPoint], *, run: Any, dataset_ref: str,
         economic_unit_version=run.economic_unit_version,
         evidence_type=EVIDENCE_TYPE_DECLARED,
         horizon=horizon_bars,
-        sample_n=len(long_returns),
+        sample_n=sample_n,
         validation_trace_ids=(trace_id,),
     )
-    return {"evidence": evidence, "identity": identity, "stats": stats, "record": record}
 
 
 def measure_event_direction_oos(
@@ -361,7 +373,8 @@ def measure_admitted_run(*, run: Any, dataset_dir: Path | str, run_root: Path | 
                          hypothesis_id: str, dataset_ref: str,
                          ma_fast: int = 20, ma_slow: int = 50,
                          horizon_bars: int = 6,
-                         cost_bps: float = 17.0) -> MeasurementResult:
+                         cost_bps: float = 17.0,
+                         persist_artifacts: bool = True) -> MeasurementResult:
     """Measure a canonical run: verify bytes -> read own files -> measure -> evidence.
 
     The bars measured are ALWAYS re-read from the run'"'"'s dataset files after
@@ -379,14 +392,15 @@ def measure_admitted_run(*, run: Any, dataset_dir: Path | str, run_root: Path | 
     produced = build_evidence(points, run=run, dataset_ref=dataset_ref,
                               hypothesis_id=hypothesis_id, horizon_bars=horizon_bars,
                               cost_bps=cost_bps)
-    _write_json(run_root / "evidence" / "alpha_evidence.json", {
-        "evidence": produced["evidence"].to_dict(),
-        "record": produced["record"],
-        "long_stats": produced["stats"]["long"],
-        "short_stats": produced["stats"]["short"],
-    })
-    _write_json(run_root / "evidence_identity.json",
-                json.loads(produced["identity"].model_dump_json()))
+    if persist_artifacts:
+        _write_json(run_root / "evidence" / "alpha_evidence.json", {
+            "evidence": produced["evidence"].to_dict(),
+            "record": produced["record"],
+            "long_stats": produced["stats"]["long"],
+            "short_stats": produced["stats"]["short"],
+        })
+        _write_json(run_root / "evidence_identity.json",
+                    json.loads(produced["identity"].model_dump_json()))
     _eq_trace = str(produced["evidence"].evidence_fingerprints.get("validation_trace_id", "") or "")
     _eq_error = None
     _eq = None
@@ -409,11 +423,12 @@ def measure_admitted_run(*, run: Any, dataset_dir: Path | str, run_root: Path | 
     except Exception as exc:
         _eq = None
         _eq_error = "ECONOMIC_QUALIFICATION_EXCEPTION:" + type(exc).__name__
-    if _eq is not None:
-        _eq_error = None
-        _write_json(run_root / "evidence" / "economic_qualified.json", economic_qualified_to_artifact_payload(_eq))
-    else:
-        _write_json(run_root / "evidence" / "economic_qualified_failure.json", {"kind": "economic_qualified_failure", "reason": _eq_error or "ECONOMIC_QUALIFICATION_UNPRODUCIBLE", "evidence_ref": _eq_trace, "validation_scope": "research-oos", "produced_at_utc": _utc_now()})
+    if persist_artifacts:
+        if _eq is not None:
+            _eq_error = None
+            _write_json(run_root / "evidence" / "economic_qualified.json", economic_qualified_to_artifact_payload(_eq))
+        else:
+            _write_json(run_root / "evidence" / "economic_qualified_failure.json", {"kind": "economic_qualified_failure", "reason": _eq_error or "ECONOMIC_QUALIFICATION_UNPRODUCIBLE", "evidence_ref": _eq_trace, "validation_scope": "research-oos", "produced_at_utc": _utc_now()})
     return MeasurementResult(run=run, points=tuple(points),
                              evidence=produced["evidence"], identity=produced["identity"],
                              stats=produced["stats"], record=produced["record"],

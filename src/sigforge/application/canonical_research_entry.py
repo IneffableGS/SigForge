@@ -152,12 +152,25 @@ def resolve_research_requirement(
     Otherwise the registry-level record matching ``hypothesis_id`` is used
     (exact-one; zero or many fail closed). No default requirement ever.
     """
-    _ = intent.research_unit_ref
+    return _resolve_research_requirement_values(
+        hypothesis_id=intent.hypothesis_id,
+        research_unit_ref=intent.research_unit_ref,
+        requirements_path=requirements_path,
+    )
+
+
+def _resolve_research_requirement_values(
+    *,
+    hypothesis_id: str,
+    research_unit_ref: str,
+    requirements_path: Path | str | None,
+    requirement_id: str | None = None,
+) -> ResearchRequirement:
     path = Path(requirements_path) if requirements_path is not None else DEFAULT_REQUIREMENTS_PATH
     matches = [
         row for row in _load_requirement_records(path)
         if row.get("kind") == "registry_research_requirement"
-        and row.get("hypothesis_id") == intent.hypothesis_id
+        and row.get("hypothesis_id") == hypothesis_id
     ]
     if not matches:
         raise RequirementResolutionError("REQUIREMENT_UNRESOLVED")
@@ -167,9 +180,27 @@ def resolve_research_requirement(
         requirement = ResearchRequirement.model_validate(matches[0].get("requirement") or {})
     except Exception as exc:
         raise RequirementResolutionError("REQUIREMENT_MALFORMED") from exc
-    if requirement.research_unit_ref != intent.research_unit_ref:
+    if requirement_id is not None and requirement.requirement_id != requirement_id:
+        raise RequirementResolutionError("REQUIREMENT_REFERENCE_MISMATCH")
+    if requirement.research_unit_ref != research_unit_ref:
         raise RequirementResolutionError("REQUIREMENT_UNIT_MISMATCH")
     return requirement
+
+
+def resolve_research_requirement_reference(
+    *,
+    requirement_id: str,
+    hypothesis_id: str,
+    research_unit_ref: str,
+    requirements_path: Path | str | None = None,
+) -> ResearchRequirement:
+    """Re-resolve the exact requirement reference carried by a ResearchRun."""
+    return _resolve_research_requirement_values(
+        hypothesis_id=hypothesis_id,
+        research_unit_ref=research_unit_ref,
+        requirements_path=requirements_path,
+        requirement_id=requirement_id,
+    )
 
 
 def _audit_bars_ordering(bars: list[dict], *, step_ms: int) -> list[str]:
