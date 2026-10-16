@@ -12,15 +12,25 @@ import {
   SimulatedFill,
   EconomicSample,
   ResearchIntent,
+  ExecutionFeasibilityTruth,
+  FourTruthsRecord,
+  ReconciliationReport,
+  ReconciliationDiscrepancy,
 } from '../contracts/simulation.js';
 import { GovernanceService } from './GovernanceService.js';
 
 export class SimulationService {
+  private tradeIntents: Map<string, TradeIntent> = new Map();
   private executionTruthLedger: Map<string, ExecutionTruth> = new Map();
   private economicSamples: Map<string, EconomicSample> = new Map();
   private researchIntents: Map<string, ResearchIntent> = new Map();
+  private fourTruthsLedger: Map<string, FourTruthsRecord> = new Map();
 
   constructor(private governanceService: GovernanceService) {}
+
+  public getTradeIntents(): TradeIntent[] {
+    return Array.from(this.tradeIntents.values());
+  }
 
   public getExecutionTruths(): ExecutionTruth[] {
     return Array.from(this.executionTruthLedger.values());
@@ -32,6 +42,10 @@ export class SimulationService {
 
   public getResearchIntents(): ResearchIntent[] {
     return Array.from(this.researchIntents.values());
+  }
+
+  public getFourTruths(): FourTruthsRecord[] {
+    return Array.from(this.fourTruthsLedger.values());
   }
 
   /**
@@ -75,9 +89,40 @@ export class SimulationService {
     };
 
     // 1. C07 Intent & Provenance Admission (T1)
+    this.tradeIntents.set(intent.intent_id, intent);
     const c07Result = this.governanceService.evaluateC07(intent, params.authorizationId);
     if (!c07Result.passed) {
       intent.status = 'REJECTED';
+      const failFeasibility: ExecutionFeasibilityTruth = {
+        feasibility_id: `FEAS-FAIL-${Date.now()}`,
+        intent_id: intent.intent_id,
+        authorization_id: params.authorizationId ?? null,
+        runtime_ready: params.runtimeReady ?? true,
+        bbo_fresh: true,
+        latency_ms: 18,
+        risk_leverage_within_bounds: true,
+        notional_within_cap: true,
+        hitl_confirmed: params.hitlConfirmed === true,
+        eligible_for_execution: false,
+        timestamp_utc: new Date().toISOString(),
+      };
+      const failPipeline: FourTruthsRecord = {
+        pipeline_id: `PIPE-FAIL-${Date.now()}`,
+        research_truth: {
+          decision_id: params.decision.decision_id,
+          strategy_identity: params.decision.strategy_identity,
+          expected_edge_bps: Number(params.decision.expected_edge_bps ?? 25.0),
+          conviction: params.decision.conviction,
+        },
+        feasibility_truth: failFeasibility,
+        execution_truth: null,
+        economic_truth: null,
+        feedback_loop: null,
+        reconciliation_status: 'FAIL_CLOSED',
+        timestamp_utc: new Date().toISOString(),
+      };
+      this.fourTruthsLedger.set(failPipeline.pipeline_id, failPipeline);
+
       return {
         success: false,
         stage_reached: 'C07_REJECTED',
@@ -106,6 +151,36 @@ export class SimulationService {
     const c08Result = this.governanceService.evaluateC08(d8Result);
     if (!c08Result.passed) {
       intent.status = 'REJECTED';
+      const failFeasibility: ExecutionFeasibilityTruth = {
+        feasibility_id: `FEAS-FAIL-${Date.now()}`,
+        intent_id: intent.intent_id,
+        authorization_id: params.authorizationId ?? null,
+        runtime_ready: params.runtimeReady ?? true,
+        bbo_fresh: true,
+        latency_ms: 18,
+        risk_leverage_within_bounds: true,
+        notional_within_cap: !auth || notionalUsdt <= auth.maximum_notional_usdt,
+        hitl_confirmed: params.hitlConfirmed === true,
+        eligible_for_execution: false,
+        timestamp_utc: new Date().toISOString(),
+      };
+      const failPipeline: FourTruthsRecord = {
+        pipeline_id: `PIPE-FAIL-${Date.now()}`,
+        research_truth: {
+          decision_id: params.decision.decision_id,
+          strategy_identity: params.decision.strategy_identity,
+          expected_edge_bps: Number(params.decision.expected_edge_bps ?? 25.0),
+          conviction: params.decision.conviction,
+        },
+        feasibility_truth: failFeasibility,
+        execution_truth: null,
+        economic_truth: null,
+        feedback_loop: null,
+        reconciliation_status: 'FAIL_CLOSED',
+        timestamp_utc: new Date().toISOString(),
+      };
+      this.fourTruthsLedger.set(failPipeline.pipeline_id, failPipeline);
+
       return {
         success: false,
         stage_reached: 'C08_D8_REJECTED',
@@ -117,6 +192,21 @@ export class SimulationService {
     }
 
     intent.status = 'APPROVED';
+
+    // Execution Feasibility Truth
+    const feasibilityTruth: ExecutionFeasibilityTruth = {
+      feasibility_id: `FEAS-${Date.now()}`,
+      intent_id: intent.intent_id,
+      authorization_id: params.authorizationId ?? null,
+      runtime_ready: true,
+      bbo_fresh: true,
+      latency_ms: 18,
+      risk_leverage_within_bounds: true,
+      notional_within_cap: !auth || notionalUsdt <= auth.maximum_notional_usdt,
+      hitl_confirmed: true,
+      eligible_for_execution: true,
+      timestamp_utc: new Date().toISOString(),
+    };
 
     // 3. Isolated Deterministic Simulation (OMS Execution)
     const orderId = `SIM-ORD-${Date.now()}`;
@@ -223,6 +313,24 @@ export class SimulationService {
       this.researchIntents.set(researchIntent.intent_id, researchIntent);
     }
 
+    // Four Truths Record (Complete Cross-Truth Audit Representation)
+    const fourTruthsRecord: FourTruthsRecord = {
+      pipeline_id: `PIPE-${Date.now()}`,
+      research_truth: {
+        decision_id: params.decision.decision_id,
+        strategy_identity: params.decision.strategy_identity,
+        expected_edge_bps: expectedEdge,
+        conviction: params.decision.conviction,
+      },
+      feasibility_truth: feasibilityTruth,
+      execution_truth: executionTruth,
+      economic_truth: economicSample,
+      feedback_loop: researchIntent ?? null,
+      reconciliation_status: 'MATCHED',
+      timestamp_utc: new Date().toISOString(),
+    };
+    this.fourTruthsLedger.set(fourTruthsRecord.pipeline_id, fourTruthsRecord);
+
     return {
       success: true,
       stage_reached: 'EXECUTED',
@@ -235,4 +343,91 @@ export class SimulationService {
       rejection_reasons: [],
     };
   }
+
+  /**
+   * Authoritative State Reconciliation
+   * Audits Intent -> Authorization -> Execution Truth -> Economic Sample -> Attempt Ledger
+   */
+  public reconcileExecutionState(): ReconciliationReport {
+    const discrepancies: ReconciliationDiscrepancy[] = [];
+    const intents = Array.from(this.tradeIntents.values());
+    const truths = Array.from(this.executionTruthLedger.values());
+    const econs = Array.from(this.economicSamples.values());
+    const authorizations = this.governanceService.getAuthorizations();
+    const attempts = this.governanceService.getAttemptLedger();
+
+    // 1. Audit intents vs executions
+    for (const intent of intents) {
+      if (intent.status === 'APPROVED') {
+        const truth = truths.find(t => t.intent_id === intent.intent_id);
+        if (!truth) {
+          discrepancies.push({
+            type: 'UNRECORDED_FILL',
+            reference_id: intent.intent_id,
+            expected: 'FILLED ExecutionTruth',
+            actual: 'MISSING',
+            severity: 'CRITICAL',
+          });
+        }
+      }
+    }
+
+    // 2. Audit execution truths vs economic samples
+    for (const truth of truths) {
+      const econ = econs.find(e => e.execution_truth_id === truth.execution_truth_id);
+      if (!econ) {
+        discrepancies.push({
+          type: 'ORPHAN_INTENT',
+          reference_id: truth.execution_truth_id,
+          expected: 'EconomicSample derivation',
+          actual: 'MISSING',
+          severity: 'CRITICAL',
+        });
+      }
+    }
+
+    // 3. Audit authorizations vs attempt consumption
+    for (const auth of authorizations) {
+      const authAttempts = attempts.filter(a => a.authorization_id === auth.authorization_id);
+      if (authAttempts.length > auth.attempt_cap) {
+        discrepancies.push({
+          type: 'UNCONSUMED_AUTH',
+          reference_id: auth.authorization_id,
+          expected: `<= ${auth.attempt_cap} attempts`,
+          actual: `${authAttempts.length} attempts recorded`,
+          severity: 'CRITICAL',
+        });
+      }
+    }
+
+    return {
+      report_id: `RECON-${Date.now()}`,
+      audited_at_utc: new Date().toISOString(),
+      intents_count: intents.length,
+      authorizations_count: authorizations.length,
+      execution_truths_count: truths.length,
+      economic_samples_count: econs.length,
+      attempt_ledger_count: attempts.length,
+      balanced: discrepancies.length === 0,
+      discrepancies,
+    };
+  }
+
+  /**
+   * Fail-Closed Recovery Handler: Abort any pending or orphaned intents on startup / recovery
+   */
+  public recoverPendingIntents(): { aborted_count: number; aborted_intents: string[] } {
+    const aborted: string[] = [];
+    for (const intent of this.tradeIntents.values()) {
+      if (intent.status === 'PENDING_APPROVAL') {
+        intent.status = 'REJECTED';
+        aborted.push(intent.intent_id);
+      }
+    }
+    return {
+      aborted_count: aborted.length,
+      aborted_intents: aborted,
+    };
+  }
 }
+

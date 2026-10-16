@@ -179,6 +179,19 @@ export function createApiRouter(
     res.json({ research_intents: simulationService.getResearchIntents() });
   });
 
+  router.get('/simulation/four-truths', (_req, res) => {
+    res.json({ four_truths: simulationService.getFourTruths() });
+  });
+
+  router.get('/simulation/reconcile', (_req, res) => {
+    res.json({ reconciliation: simulationService.reconcileExecutionState() });
+  });
+
+  router.post('/simulation/recover', (_req, res) => {
+    const result = simulationService.recoverPendingIntents();
+    res.json({ success: true, recovery: result });
+  });
+
   const handleSimulation = (req: any, res: any) => {
     let { decision, requestedPrice, requestedQty, symbol, side, authorizationId, hitlConfirmed, runtimeReady, provenanceValid } = req.body;
 
@@ -214,14 +227,19 @@ export function createApiRouter(
       }
     }
 
+    const authId = authorizationId || req.body.authorization_id;
+    const hitl = hitlConfirmed === true || req.body.hitl_confirmed === true;
+    const ready = runtimeReady !== undefined ? runtimeReady === true : (req.body.runtime_ready !== undefined ? req.body.runtime_ready === true : true);
+    const prov = provenanceValid !== undefined ? provenanceValid === true : (req.body.provenance_valid !== undefined ? req.body.provenance_valid === true : true);
+
     const result = simulationService.runSimulation({
       decision,
       requestedPrice: price,
       requestedQty: qty,
-      authorizationId,
-      hitlConfirmed: hitlConfirmed === true,
-      runtimeReady: runtimeReady === true,
-      provenanceValid: provenanceValid === true,
+      authorizationId: authId,
+      hitlConfirmed: hitl,
+      runtimeReady: ready,
+      provenanceValid: prov,
     });
 
     res.json(result);

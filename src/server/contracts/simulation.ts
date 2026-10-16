@@ -96,3 +96,54 @@ export interface ResearchIntent {
   recommended_research_focus: string;
   created_at_utc: string;
 }
+
+export interface ExecutionFeasibilityTruth {
+  feasibility_id: string;
+  intent_id: string;
+  authorization_id: string | null;
+  runtime_ready: boolean;
+  bbo_fresh: boolean;
+  latency_ms: number;
+  risk_leverage_within_bounds: boolean;
+  notional_within_cap: boolean;
+  hitl_confirmed: boolean;
+  eligible_for_execution: boolean;
+  timestamp_utc: string;
+}
+
+export interface FourTruthsRecord {
+  pipeline_id: string;
+  research_truth: {
+    decision_id: string;
+    strategy_identity: string;
+    expected_edge_bps: number;
+    conviction: number;
+  };
+  feasibility_truth: ExecutionFeasibilityTruth;
+  execution_truth: ExecutionTruth | null;
+  economic_truth: EconomicSample | null;
+  feedback_loop: ResearchIntent | null;
+  reconciliation_status: 'MATCHED' | 'DISCREPANCY' | 'FAIL_CLOSED';
+  timestamp_utc: string;
+}
+
+export interface ReconciliationDiscrepancy {
+  type: 'ORPHAN_INTENT' | 'UNCONSUMED_AUTH' | 'NOTIONAL_MISMATCH' | 'PRICE_DEVIATION' | 'UNRECORDED_FILL';
+  reference_id: string;
+  expected: string | number;
+  actual: string | number;
+  severity: 'WARNING' | 'CRITICAL';
+}
+
+export interface ReconciliationReport {
+  report_id: string;
+  audited_at_utc: string;
+  intents_count: number;
+  authorizations_count: number;
+  execution_truths_count: number;
+  economic_samples_count: number;
+  attempt_ledger_count: number;
+  balanced: boolean;
+  discrepancies: ReconciliationDiscrepancy[];
+}
+

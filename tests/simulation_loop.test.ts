@@ -166,5 +166,38 @@ describe('Goal 2: Controlled Simulation & Execution-Truth Loop Tests', () => {
     assert.equal(feedback.trigger_reason, 'SUB_THRESHOLD_EDGE');
     assert.equal(feedback.target_net_edge_bps, 22.0);
     assert.match(feedback.recommended_research_focus, /22.0 bps/);
+
+    // Verify FourTruths Distinction
+    const fourTruths = sim.getFourTruths();
+    assert.equal(fourTruths.length > 0, true);
+    const latestTruth = fourTruths[fourTruths.length - 1];
+    assert.equal(latestTruth.reconciliation_status, 'MATCHED');
+    assert.ok(latestTruth.research_truth.expected_edge_bps > 0, 'Research truth has expected edge');
+    assert.ok(latestTruth.feasibility_truth.eligible_for_execution, 'Feasibility truth confirmed');
+    assert.ok(latestTruth.execution_truth !== null, 'Execution truth is populated');
+    assert.ok(latestTruth.economic_truth !== null, 'Economic truth is populated');
+    assert.equal(latestTruth.execution_truth!.execution_environment, 'ISOLATED_DETERMINISTIC_SIMULATION');
+
+    // Verify Reconciliation Balancing
+    const recon = sim.reconcileExecutionState();
+    assert.equal(recon.balanced, true);
+    assert.equal(recon.discrepancies.length, 0);
+    assert.ok(recon.execution_truths_count >= 1);
+    assert.ok(recon.economic_samples_count >= 1);
+    assert.ok(recon.attempt_ledger_count >= 1);
+  });
+
+  it('enforces fail-closed recovery for pending intents on system restart', () => {
+    const gov = new GovernanceService();
+    const sim = new SimulationService(gov);
+
+    // Run recovery on empty/clean state
+    const recovery = sim.recoverPendingIntents();
+    assert.equal(recovery.aborted_count, 0);
+
+    // State reconciliation is clean
+    const recon = sim.reconcileExecutionState();
+    assert.equal(recon.balanced, true);
+    assert.equal(recon.discrepancies.length, 0);
   });
 });
