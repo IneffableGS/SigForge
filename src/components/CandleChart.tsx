@@ -1,0 +1,389 @@
+import React, { useState, useMemo } from 'react';
+import { useSigForge } from '../context/SigForgeContext';
+import { TimeFrame, KlineBar } from '../types';
+import { formatUsdt, formatPercent, formatCompactUsd, formatBps } from '../utils/math';
+import { Clock, TrendingUp, DollarSign, Layers, Activity, Eye } from 'lucide-react';
+
+export const CandleChart: React.FC = () => {
+  const { currentSnapshot, selectedTimeframe, setSelectedTimeframe } = useSigForge();
+  const [hoveredBar, setHoveredBar] = useState<KlineBar | null>(null);
+
+  const klines = currentSnapshot.klines;
+  const isDoge = currentSnapshot.symbol === 'DOGE/USDT';
+  const isXrp = currentSnapshot.symbol === 'XRP/USDT';
+  const decimals = isDoge ? 4 : isXrp ? 3 : 1;
+
+  // Compute boundaries for chart rendering
+  const { minPrice, maxPrice, priceRange, maxVol } = useMemo(() => {
+    if (!klines || klines.length === 0) {
+      return { minPrice: 0, maxPrice: 100, priceRange: 100, maxVol: 100 };
+    }
+    let min = Infinity;
+    let max = -Infinity;
+    let maxV = 0;
+
+    klines.forEach(bar => {
+      if (bar.low < min) min = bar.low;
+      if (bar.high > max) max = bar.high;
+      if (bar.ma20 && bar.ma20 < min) min = bar.ma20;
+      if (bar.ma20 && bar.ma20 > max) max = bar.ma20;
+      if (bar.ma50 && bar.ma50 < min) min = bar.ma50;
+      if (bar.ma50 && bar.ma50 > max) max = bar.ma50;
+      if (bar.volume > maxV) maxV = bar.volume;
+    });
+
+    const padding = (max - min) * 0.05 || 1;
+    return {
+      minPrice: min - padding,
+      maxPrice: max + padding,
+      priceRange: max - min + padding * 2 || 1,
+      maxVol: maxV || 1,
+    };
+  }, [klines]);
+
+  const chartWidth = 900;
+  const chartHeight = 340;
+  const volHeight = 70;
+  const rsiHeight = 80;
+
+  // Generate SVG path for MA lines
+  const getLinePath = (values: (number | undefined)[]) => {
+    let path = '';
+    const step = chartWidth / (values.length - 1 || 1);
+
+    values.forEach((val, idx) => {
+      if (val === undefined) return;
+      const x = idx * step;
+      const y = chartHeight - ((val - minPrice) / priceRange) * chartHeight;
+      if (!path) path = `M ${x.toFixed(1)} ${y.toFixed(1)}`;
+      else path += ` L ${x.toFixed(1)} ${y.toFixed(1)}`;
+    });
+    return path;
+  };
+
+  const ma20Path = useMemo(() => getLinePath(klines.map(k => k.ma20)), [klines, minPrice, priceRange]);
+  const ma50Path = useMemo(() => getLinePath(klines.map(k => k.ma50)), [klines, minPrice, priceRange]);
+
+  // RSI path
+  const rsiPath = useMemo(() => {
+    const rsis = klines.map(k => k.rsi);
+    let path = '';
+    const step = chartWidth / (rsis.length - 1 || 1);
+    rsis.forEach((r, idx) => {
+      if (r === undefined) return;
+      const x = idx * step;
+      const y = rsiHeight - (r / 100) * rsiHeight;
+      if (!path) path = `M ${x.toFixed(1)} ${y.toFixed(1)}`;
+      else path += ` L ${x.toFixed(1)} ${y.toFixed(1)}`;
+    });
+    return path;
+  }, [klines]);
+
+  const activeBar = hoveredBar || klines[klines.length - 1];
+
+  return (
+    <div className="bg-[#0f172a]/90 border border-slate-800/80 rounded-xl overflow-hidden shadow-xl">
+      {/* Chart Top Metrics Header */}
+      <div className="p-4 border-b border-slate-800/60 bg-slate-900/60 flex flex-wrap items-center justify-between gap-4">
+        <div className="flex items-center space-x-4">
+          <div>
+            <div className="flex items-baseline space-x-2">
+              <span className="text-2xl font-black font-mono tracking-tight text-slate-100">
+                {formatUsdt(currentSnapshot.lastPrice, decimals)}
+              </span>
+              <span
+                className={`text-sm font-bold font-mono ${
+                  currentSnapshot.change24hPct >= 0 ? 'text-emerald-400' : 'text-rose-400'
+                }`}
+              >
+                {formatPercent(currentSnapshot.change24hPct)}
+              </span>
+            </div>
+            <div className="flex items-center space-x-3 text-[11px] text-slate-400 font-mono mt-0.5">
+              <span>Mark: {formatUsdt(currentSnapshot.markPrice, decimals)}</span>
+              <span className="text-slate-600">|</span>
+              <span>Index: {formatUsdt(currentSnapshot.indexPrice, decimals)}</span>
+              <span className="text-slate-600">|</span>
+              <span>
+                24h H: <span className="text-slate-300">{formatUsdt(currentSnapshot.high24h, decimals)}</span>
+              </span>
+              <span>
+                24h L: <span className="text-slate-300">{formatUsdt(currentSnapshot.low24h, decimals)}</span>
+              </span>
+            </div>
+          </div>
+        </div>
+
+        {/* Derivatives Hub Indicators */}
+        <div className="flex flex-wrap items-center gap-3 text-xs">
+          {/* Funding Rate */}
+          <div className="bg-slate-950/80 px-3 py-1.5 rounded-lg border border-slate-800/80 font-mono">
+            <div className="text-[10px] text-slate-400 flex items-center justify-between gap-2">
+              <span>8h Funding Rate</span>
+              <span className="text-cyan-400 flex items-center gap-1">
+                <Clock className="w-2.5 h-2.5" />
+                {currentSnapshot.nextFundingCountdown}
+              </span>
+            </div>
+            <div className="font-bold text-slate-100 mt-0.5">
+              {(currentSnapshot.fundingRate8h * 100).toFixed(4)}%
+              <span className="text-[10px] text-slate-400 font-normal ml-1.5">
+                ({currentSnapshot.fundingRate8h >= 0 ? 'Long pays' : 'Short pays'})
+              </span>
+            </div>
+          </div>
+
+          {/* Open Interest */}
+          <div className="bg-slate-950/80 px-3 py-1.5 rounded-lg border border-slate-800/80 font-mono">
+            <div className="text-[10px] text-slate-400">Open Interest (OI)</div>
+            <div className="font-bold text-slate-100 mt-0.5 flex items-center gap-1.5">
+              <span>{formatCompactUsd(currentSnapshot.openInterestUsd)}</span>
+              <span
+                className={`text-[10px] ${
+                  currentSnapshot.openInterestDelta24h >= 0 ? 'text-emerald-400' : 'text-rose-400'
+                }`}
+              >
+                {formatPercent(currentSnapshot.openInterestDelta24h)}
+              </span>
+            </div>
+          </div>
+
+          {/* Basis Spread */}
+          <div className="bg-slate-950/80 px-3 py-1.5 rounded-lg border border-slate-800/80 font-mono">
+            <div className="text-[10px] text-slate-400">Perp-Spot Basis</div>
+            <div className="font-bold text-cyan-300 mt-0.5">{formatBps(currentSnapshot.basisBps)}</div>
+          </div>
+
+          {/* Timeframe selector */}
+          <div className="flex bg-slate-950 p-1 rounded-lg border border-slate-800">
+            {(['15m', '1h', '4h', '1d'] as TimeFrame[]).map(tf => (
+              <button
+                key={tf}
+                onClick={() => setSelectedTimeframe(tf)}
+                className={`px-2.5 py-1 text-xs font-mono font-bold rounded ${
+                  selectedTimeframe === tf
+                    ? 'bg-cyan-600 text-slate-950'
+                    : 'text-slate-400 hover:text-slate-200'
+                }`}
+              >
+                {tf}
+              </button>
+            ))}
+          </div>
+        </div>
+      </div>
+
+      {/* Floating Crosshair Indicator Bar */}
+      <div className="px-4 py-2 bg-slate-950/60 border-b border-slate-800/40 flex items-center justify-between text-xs font-mono text-slate-300">
+        <div className="flex items-center space-x-3 overflow-x-auto">
+          {activeBar && (
+            <>
+              <span className="text-slate-400">
+                {new Date(activeBar.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+              </span>
+              <span>O: <span className="text-slate-100">{formatUsdt(activeBar.open, decimals)}</span></span>
+              <span>H: <span className="text-slate-100">{formatUsdt(activeBar.high, decimals)}</span></span>
+              <span>L: <span className="text-slate-100">{formatUsdt(activeBar.low, decimals)}</span></span>
+              <span>C: <span className={activeBar.close >= activeBar.open ? 'text-emerald-400' : 'text-rose-400'}>
+                {formatUsdt(activeBar.close, decimals)}
+              </span></span>
+              <span>Vol: <span className="text-slate-200">{formatCompactUsd(activeBar.volume)}</span></span>
+              {activeBar.ma20 && (
+                <span className="text-amber-400 font-semibold">
+                  MA20: {formatUsdt(activeBar.ma20, decimals)}
+                </span>
+              )}
+              {activeBar.ma50 && (
+                <span className="text-cyan-400 font-semibold">
+                  MA50: {formatUsdt(activeBar.ma50, decimals)}
+                </span>
+              )}
+              {activeBar.rsi !== undefined && (
+                <span className="text-violet-400 font-semibold">
+                  RSI(14): {activeBar.rsi.toFixed(1)}
+                </span>
+              )}
+            </>
+          )}
+        </div>
+        <div className="text-[10px] text-slate-400 hidden sm:block">
+          Interactive Lightweight Canvas (L1 Hub)
+        </div>
+      </div>
+
+      {/* Main SVG Candlestick Canvas */}
+      <div className="relative p-2 bg-[#0a0f1d] select-none">
+        <svg
+          viewBox={`0 0 ${chartWidth} ${chartHeight}`}
+          className="w-full h-72 block overflow-visible cursor-crosshair"
+          onMouseLeave={() => setHoveredBar(null)}
+        >
+          {/* Grid lines (horizontal) */}
+          {[0.2, 0.4, 0.6, 0.8].map(ratio => {
+            const y = chartHeight * ratio;
+            const price = maxPrice - ratio * priceRange;
+            return (
+              <g key={ratio}>
+                <line
+                  x1="0"
+                  y1={y}
+                  x2={chartWidth}
+                  y2={y}
+                  stroke="#1e293b"
+                  strokeDasharray="4 4"
+                  strokeWidth="1"
+                />
+                <text
+                  x={chartWidth - 8}
+                  y={y - 4}
+                  fill="#64748b"
+                  fontSize="10"
+                  fontFamily="monospace"
+                  textAnchor="end"
+                >
+                  {formatUsdt(price, decimals)}
+                </text>
+              </g>
+            );
+          })}
+
+          {/* Volume sub-layer in background of bottom section */}
+          {klines.map((bar, idx) => {
+            const step = chartWidth / (klines.length || 1);
+            const x = idx * step + step * 0.15;
+            const barWidth = Math.max(step * 0.7, 2);
+            const vHeight = (bar.volume / maxVol) * volHeight;
+            const y = chartHeight - vHeight;
+            const isGreen = bar.close >= bar.open;
+
+            return (
+              <rect
+                key={`vol-${idx}`}
+                x={x}
+                y={y}
+                width={barWidth}
+                height={vHeight}
+                fill={isGreen ? '#10b981' : '#f43f5e'}
+                opacity={0.2}
+              />
+            );
+          })}
+
+          {/* Candlesticks & Wicks */}
+          {klines.map((bar, idx) => {
+            const step = chartWidth / (klines.length || 1);
+            const x = idx * step + step * 0.15;
+            const centerX = idx * step + step * 0.5;
+            const barWidth = Math.max(step * 0.7, 2);
+
+            const openY = chartHeight - ((bar.open - minPrice) / priceRange) * chartHeight;
+            const closeY = chartHeight - ((bar.close - minPrice) / priceRange) * chartHeight;
+            const highY = chartHeight - ((bar.high - minPrice) / priceRange) * chartHeight;
+            const lowY = chartHeight - ((bar.low - minPrice) / priceRange) * chartHeight;
+
+            const isGreen = bar.close >= bar.open;
+            const candleTop = Math.min(openY, closeY);
+            const candleHeight = Math.max(Math.abs(closeY - openY), 1.5);
+            const color = isGreen ? '#10b981' : '#f43f5e';
+
+            return (
+              <g
+                key={`bar-${idx}`}
+                onMouseEnter={() => setHoveredBar(bar)}
+                className="hover:opacity-80 transition-opacity"
+              >
+                {/* Wick */}
+                <line
+                  x1={centerX}
+                  y1={highY}
+                  x2={centerX}
+                  y2={lowY}
+                  stroke={color}
+                  strokeWidth="1.2"
+                />
+                {/* Body */}
+                <rect
+                  x={x}
+                  y={candleTop}
+                  width={barWidth}
+                  height={candleHeight}
+                  fill={color}
+                  rx="0.5"
+                />
+              </g>
+            );
+          })}
+
+          {/* Overlay Lines: MA20 & MA50 */}
+          {ma20Path && <path d={ma20Path} fill="none" stroke="#f59e0b" strokeWidth="1.8" opacity={0.9} />}
+          {ma50Path && <path d={ma50Path} fill="none" stroke="#06b6d4" strokeWidth="1.8" opacity={0.8} />}
+        </svg>
+
+        {/* Indicator legend bottom */}
+        <div className="mt-1 flex items-center justify-between text-[11px] px-2 font-mono text-slate-400 border-t border-slate-900 pt-1">
+          <div className="flex items-center space-x-4">
+            <span className="flex items-center gap-1.5">
+              <span className="w-2.5 h-0.5 bg-amber-500 rounded"></span> MA20 Trend
+            </span>
+            <span className="flex items-center gap-1.5">
+              <span className="w-2.5 h-0.5 bg-cyan-500 rounded"></span> MA50 Baseline
+            </span>
+            <span className="flex items-center gap-1.5">
+              <span className="w-2 h-2 bg-emerald-500/40 rounded-sm"></span> Volume Profile
+            </span>
+          </div>
+          <span className="text-slate-400">Total Bars: {klines.length}</span>
+        </div>
+      </div>
+
+      {/* RSI Sub-Panel */}
+      <div className="p-3 bg-[#0c1222] border-t border-slate-800/80">
+        <div className="flex items-center justify-between text-xs font-mono mb-1 text-slate-400">
+          <span className="flex items-center gap-1.5 text-violet-300 font-semibold">
+            <Activity className="w-3 h-3 text-violet-400" /> RSI (14 Period Oscillator)
+          </span>
+          <span className="text-slate-400 text-[11px]">
+            Current:{' '}
+            <span className="font-bold text-violet-400">
+              {activeBar?.rsi !== undefined ? activeBar.rsi.toFixed(1) : '--'}
+            </span>{' '}
+            (Overbought: 70 / Oversold: 30)
+          </span>
+        </div>
+        <svg viewBox={`0 0 ${chartWidth} ${rsiHeight}`} className="w-full h-16 block overflow-visible">
+          {/* Overbought line 70 */}
+          <line
+            x1="0"
+            y1={rsiHeight * 0.3}
+            x2={chartWidth}
+            y2={rsiHeight * 0.3}
+            stroke="#475569"
+            strokeDasharray="3 3"
+            strokeWidth="1"
+          />
+          {/* Oversold line 30 */}
+          <line
+            x1="0"
+            y1={rsiHeight * 0.7}
+            x2={chartWidth}
+            y2={rsiHeight * 0.7}
+            stroke="#475569"
+            strokeDasharray="3 3"
+            strokeWidth="1"
+          />
+          {/* Neutral 50 */}
+          <line
+            x1="0"
+            y1={rsiHeight * 0.5}
+            x2={chartWidth}
+            y2={rsiHeight * 0.5}
+            stroke="#334155"
+            strokeWidth="0.8"
+          />
+          {/* RSI Path */}
+          {rsiPath && <path d={rsiPath} fill="none" stroke="#a855f7" strokeWidth="1.8" />}
+        </svg>
+      </div>
+    </div>
+  );
+};

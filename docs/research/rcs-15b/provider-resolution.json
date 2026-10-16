@@ -1,6 +1,0 @@
-{
- "resolved_model_observed": "jev-1.13.0",
- "evidence": "422 validation body echoed model=jev-1.13.0 for requested jev-1.13",
- "requested_model": "jev-1.13",
- "status": "OBSERVED"
-}

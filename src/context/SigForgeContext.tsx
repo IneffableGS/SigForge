@@ -1,0 +1,580 @@
+import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
+import {
+  MarketSymbol,
+  TimeFrame,
+  MarketSnapshot,
+  AgentSeat,
+  CouncilConsensus,
+  AlphaHypothesis,
+  Position,
+  OrderFill,
+  TradeIntent,
+  ExecutionEnvironment,
+  SafetyState,
+  AuditLogEntry,
+  NewsItem,
+  RegimeType,
+} from '../types';
+import {
+  initialSnapshots,
+  initialAgentSeats,
+  initialAlphaHypotheses,
+  initialPositions,
+  initialNews,
+  initialAuditLogs,
+} from '../data/initialData';
+
+interface SigForgeContextType {
+  selectedSymbol: MarketSymbol;
+  selectedTimeframe: TimeFrame;
+  marketSnapshots: Record<MarketSymbol, MarketSnapshot>;
+  currentSnapshot: MarketSnapshot;
+  agentSeats: AgentSeat[];
+  councilConsensus: CouncilConsensus;
+  hypotheses: AlphaHypothesis[];
+  positions: Position[];
+  recentFills: OrderFill[];
+  pendingIntent: TradeIntent | null;
+  executionHistory: TradeIntent[];
+  environment: ExecutionEnvironment;
+  safetyState: SafetyState;
+  auditLogs: AuditLogEntry[];
+  news: NewsItem[];
+  isAnalyzing: boolean;
+  analysisProgressStep: number; // 0 to 4
+  analysisStatusText: string;
+
+  // Actions
+  setSelectedSymbol: (symbol: MarketSymbol) => void;
+  setSelectedTimeframe: (tf: TimeFrame) => void;
+  setEnvironment: (env: ExecutionEnvironment) => void;
+  runAnalysis: (symbol?: MarketSymbol) => Promise<void>;
+  generateTradeIntent: (direction: 'BUY' | 'SELL', customPct?: number) => TradeIntent | null;
+  approveIntent: (intentId: string) => Promise<boolean>;
+  rejectIntent: (intentId: string, reason?: string) => void;
+  closePosition: (positionId: string) => void;
+  toggleKillSwitch: () => void;
+  triggerEmergencyFlatten: () => void;
+  promoteHypothesis: (hypothesisId: string) => void;
+  addAuditLog: (entry: Omit<AuditLogEntry, 'id' | 'timestamp'>) => void;
+}
+
+const SigForgeContext = createContext<SigForgeContextType | null>(null);
+
+function computeConsensus(seats: AgentSeat[], snapshot: MarketSnapshot): CouncilConsensus {
+  let weightedScoreSum = 0;
+  let totalWeight = 0;
+  let longs = 0;
+  let neutrals = 0;
+  let shorts = 0;
+
+  seats.forEach(seat => {
+    weightedScoreSum += seat.score * seat.weight;
+    totalWeight += seat.weight;
+    if (seat.score > 0.2) longs++;
+    else if (seat.score < -0.2) shorts++;
+    else neutrals++;
+  });
+
+  const compositeScore = totalWeight > 0 ? weightedScoreSum / totalWeight : 0;
+  const convictionPct = Math.min(100, Math.round(Math.abs(compositeScore) * 115));
+
+  // Determine regime
+  let regime: RegimeType = 'trending';
+  const volatility = (snapshot.high24h - snapshot.low24h) / snapshot.lastPrice;
+  if (volatility > 0.05) {
+    regime = 'high_volatility';
+  } else if (Math.abs(compositeScore) < 0.25) {
+    regime = 'ranging';
+  } else if (Math.abs(snapshot.fundingRate8h) > 0.0003) {
+    regime = 'event_risk';
+  } else {
+    regime = 'trending';
+  }
+
+  let overallStance: 'LONG' | 'SHORT' | 'NEUTRAL' | 'OBSERVE_ONLY' = 'NEUTRAL';
+  if (compositeScore >= 0.3) overallStance = 'LONG';
+  else if (compositeScore <= -0.3) overallStance = 'SHORT';
+  else if (regime === 'high_volatility' || regime === 'event_risk') overallStance = 'OBSERVE_ONLY';
+  else overallStance = 'NEUTRAL';
+
+  const bpsSign = compositeScore >= 0 ? 1 : -1;
+  const horizonBps = {
+    h1: Math.round(bpsSign * (8 + Math.abs(compositeScore) * 14)),
+    h4: Math.round(bpsSign * (22 + Math.abs(compositeScore) * 28)),
+    h12: Math.round(bpsSign * (45 + Math.abs(compositeScore) * 42)),
+    h24: Math.round(bpsSign * (68 + Math.abs(compositeScore) * 60)),
+  };
+
+  return {
+    regime,
+    regimeConfidence: 0.88,
+    overallStance,
+    compositeScore: Number(compositeScore.toFixed(2)),
+    convictionPct,
+    passedRiskGate: Math.abs(compositeScore) >= 0.25 && regime !== 'event_risk',
+    summaryRationale:
+      compositeScore >= 0.3
+        ? `Bullish alignment across ${longs} of 4 council seats. High conviction momentum backed by spot demand.`
+        : compositeScore <= -0.3
+        ? `Bearish bias detected with sell-side pressure and negative sentiment dominance.`
+        : `Mixed signals between momentum and carry engines. Market is in ${regime} phase; observing tight boundaries.`,
+    horizonBpsExpected: horizonBps,
+    councilVoteBreakdown: { longs, neutrals, shorts },
+  };
+}
+
+export const SigForgeProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const [selectedSymbol, setSelectedSymbol] = useState<MarketSymbol>('BTC/USDT');
+  const [selectedTimeframe, setSelectedTimeframe] = useState<TimeFrame>('1h');
+  const [marketSnapshots, setMarketSnapshots] = useState<Record<MarketSymbol, MarketSnapshot>>(initialSnapshots);
+  const [agentSeats, setAgentSeats] = useState<AgentSeat[]>(initialAgentSeats);
+  const [hypotheses, setHypotheses] = useState<AlphaHypothesis[]>(initialAlphaHypotheses);
+  const [positions, setPositions] = useState<Position[]>(initialPositions);
+  const [recentFills, setRecentFills] = useState<OrderFill[]>([]);
+  const [pendingIntent, setPendingIntent] = useState<TradeIntent | null>(null);
+  const [executionHistory, setExecutionHistory] = useState<TradeIntent[]>([]);
+  const [environment, setEnvironment] = useState<ExecutionEnvironment>('demo');
+  const [safetyState, setSafetyState] = useState<SafetyState>('NORMAL');
+  const [auditLogs, setAuditLogs] = useState<AuditLogEntry[]>(initialAuditLogs);
+  const [news] = useState<NewsItem[]>(initialNews);
+
+  const [isAnalyzing, setIsAnalyzing] = useState<boolean>(false);
+  const [analysisProgressStep, setAnalysisProgressStep] = useState<number>(0);
+  const [analysisStatusText, setAnalysisStatusText] = useState<string>('Ready');
+
+  const currentSnapshot = marketSnapshots[selectedSymbol];
+  const [councilConsensus, setCouncilConsensus] = useState<CouncilConsensus>(() =>
+    computeConsensus(initialAgentSeats, initialSnapshots[selectedSymbol])
+  );
+
+  const addAuditLog = useCallback((entry: Omit<AuditLogEntry, 'id' | 'timestamp'>) => {
+    const newEntry: AuditLogEntry = {
+      id: `log-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
+      timestamp: Date.now(),
+      ...entry,
+    };
+    setAuditLogs(prev => [newEntry, ...prev.slice(0, 99)]);
+  }, []);
+
+  // Live price tick simulator: gentle realistic drift every 3 seconds
+  useEffect(() => {
+    const interval = setInterval(() => {
+      setMarketSnapshots(prev => {
+        const next = { ...prev };
+        Object.keys(next).forEach(key => {
+          const sym = key as MarketSymbol;
+          const current = next[sym];
+          const tickDrift = (Math.random() - 0.495) * 0.0008 * current.lastPrice;
+          const newLast = Number((current.lastPrice + tickDrift).toFixed(sym === 'DOGE/USDT' ? 4 : sym === 'XRP/USDT' ? 3 : 1));
+          const newMark = Number((newLast + (Math.random() - 0.5) * 0.0002 * newLast).toFixed(sym === 'DOGE/USDT' ? 4 : sym === 'XRP/USDT' ? 3 : 1));
+
+          // Update latest kline close & high/low
+          const klines = [...current.klines];
+          if (klines.length > 0) {
+            const lastIdx = klines.length - 1;
+            const updatedBar = { ...klines[lastIdx] };
+            updatedBar.close = newLast;
+            if (newLast > updatedBar.high) updatedBar.high = newLast;
+            if (newLast < updatedBar.low) updatedBar.low = newLast;
+            klines[lastIdx] = updatedBar;
+          }
+
+          next[sym] = {
+            ...current,
+            lastPrice: newLast,
+            markPrice: newMark,
+            high24h: Math.max(current.high24h, newLast),
+            low24h: Math.min(current.low24h, newLast),
+            klines,
+          };
+        });
+        return next;
+      });
+
+      // Update active position unrealized PnL
+      setPositions(prev =>
+        prev.map(pos => {
+          const snap = marketSnapshots[pos.symbol];
+          if (!snap) return pos;
+          const price = snap.markPrice;
+          const priceDiff = pos.side === 'LONG' ? price - pos.entryPrice : pos.entryPrice - price;
+          const returnPct = priceDiff / pos.entryPrice;
+          const unrealizedPnlUsdt = Number((pos.sizeUsdt * returnPct * pos.leverage).toFixed(2));
+          const unrealizedPnlPct = Number((returnPct * pos.leverage).toFixed(4));
+          return {
+            ...pos,
+            currentPrice: price,
+            unrealizedPnlUsdt,
+            unrealizedPnlPct,
+          };
+        })
+      );
+    }, 3000);
+
+    return () => clearInterval(interval);
+  }, [marketSnapshots]);
+
+  // Recalculate consensus when symbol or seats change
+  useEffect(() => {
+    if (currentSnapshot) {
+      setCouncilConsensus(computeConsensus(agentSeats, currentSnapshot));
+    }
+  }, [selectedSymbol, agentSeats, currentSnapshot]);
+
+  // Run Analyze pipeline (L1 -> L2 -> L3 -> L4)
+  const runAnalysis = useCallback(async (symbolOverride?: MarketSymbol) => {
+    const sym = symbolOverride || selectedSymbol;
+    setIsAnalyzing(true);
+    setAnalysisProgressStep(1);
+    setAnalysisStatusText(`L1 DataHub: Ingesting OHLCV, BookTicker & Funding for ${sym}...`);
+
+    addAuditLog({
+      level: 'INFO',
+      plane: 'Cognition',
+      message: `Analyzing ${sym} across L1->L4 pipeline. Profile: default-futures-v2.`,
+    });
+
+    await new Promise(r => setTimeout(r, 700));
+    setAnalysisProgressStep(2);
+    setAnalysisStatusText(`L2 Forecast Engine: Generating Chronos2 multi-horizon walkforward...`);
+
+    await new Promise(r => setTimeout(r, 800));
+    setAnalysisProgressStep(3);
+    setAnalysisStatusText(`L3 Research: Running scenario stress tests & RSS narrative scanner...`);
+
+    await new Promise(r => setTimeout(r, 700));
+    setAnalysisProgressStep(4);
+    setAnalysisStatusText(`L4 Council: Deliberating across 4 agent seats for quorum...`);
+
+    // Dynamically adjust agent scores with realistic variations
+    const randomizedSeats = initialAgentSeats.map(seat => {
+      const variation = (Math.random() - 0.45) * 0.15;
+      const newScore = Math.max(-0.95, Math.min(0.95, Number((seat.score + variation).toFixed(2))));
+      let stance = seat.stance;
+      if (newScore > 0.5) stance = 'STRONG_LONG';
+      else if (newScore > 0.15) stance = 'LEAN_LONG';
+      else if (newScore < -0.5) stance = 'STRONG_SHORT';
+      else if (newScore < -0.15) stance = 'LEAN_SHORT';
+      else stance = 'NEUTRAL';
+
+      return {
+        ...seat,
+        score: newScore,
+        stance,
+      };
+    });
+
+    setAgentSeats(randomizedSeats);
+    const newConsensus = computeConsensus(randomizedSeats, marketSnapshots[sym]);
+    setCouncilConsensus(newConsensus);
+
+    await new Promise(r => setTimeout(r, 600));
+    setIsAnalyzing(false);
+    setAnalysisProgressStep(0);
+    setAnalysisStatusText('Analysis Completed');
+
+    addAuditLog({
+      level: 'INFO',
+      plane: 'Cognition',
+      message: `Analysis completed for ${sym}. Consensus: ${newConsensus.overallStance} (conviction: ${newConsensus.convictionPct}%, regime: ${newConsensus.regime}).`,
+    });
+  }, [selectedSymbol, marketSnapshots, addAuditLog]);
+
+  // Generate Trade Intent with L5 PortfolioEngine Hard Sizing Truth
+  const generateTradeIntent = useCallback((direction: 'BUY' | 'SELL', customPct: number = 0.04): TradeIntent | null => {
+    if (safetyState === 'HALTED') {
+      addAuditLog({
+        level: 'ERROR',
+        plane: 'Policy',
+        message: 'Intent generation rejected: System safety state is HALTED (Kill Switch active).',
+      });
+      return null;
+    }
+
+    const snap = marketSnapshots[selectedSymbol];
+    const markPrice = snap.markPrice;
+
+    // Hard Sizing Truth: capped at 8% account size (assume $100,000 base capital)
+    const totalAccountCapitalUsdt = 50000;
+    const cappedPct = Math.min(0.08, Math.max(0.01, customPct));
+    let notional = totalAccountCapitalUsdt * cappedPct;
+    // Hard cap notional at 5,000 USDT (Phase 3D rule)
+    if (notional > 5000) notional = 5000;
+
+    const leverage = 2; // Capped <= 3x
+    const atrApprox = markPrice * 0.025;
+    const stopLossPrice = direction === 'BUY' ? Number((markPrice - atrApprox).toFixed(2)) : Number((markPrice + atrApprox).toFixed(2));
+    const takeProfitPrice = direction === 'BUY' ? Number((markPrice + atrApprox * 2.2).toFixed(2)) : Number((markPrice - atrApprox * 2.2).toFixed(2));
+    const estimatedRiskUsdt = Number((notional * 0.025 * leverage).toFixed(2));
+
+    const intentId = `intent-${Date.now().toString(36)}-${Math.random().toString(36).substring(2, 6)}`;
+    const approvalId = `appr-${Math.random().toString(36).substring(2, 8).toUpperCase()}`;
+
+    const newIntent: TradeIntent = {
+      intentId,
+      symbol: selectedSymbol,
+      direction,
+      orderType: 'MARKET',
+      markPrice,
+      positionSizeUsdt: Number(notional.toFixed(2)),
+      positionSizePct: cappedPct,
+      leverage,
+      stopLossPrice,
+      takeProfitPrice,
+      estimatedRiskUsdt,
+      status: 'PENDING_APPROVAL',
+      approvalId,
+      approvalExpiresAt: Date.now() + 600 * 1000, // 10 minutes timeout
+      environment,
+      createdAt: Date.now(),
+      strategySource: hypotheses.find(h => h.status === 'production' || h.status === 'passed')?.id || 'H-VOLX-01',
+      rationale: `${councilConsensus.overallStance} consensus from L4 council deliberation. Passed PortfolioEngine hard bounds.`,
+      policyVerdict: {
+        portfolioEnginePassed: true,
+        hardSizingCap: 0.08,
+        notionalHardCapUsdt: 5000,
+        maxOpenPositionsCheck: positions.length < 3,
+        priceDriftTolerated: true,
+      },
+    };
+
+    setPendingIntent(newIntent);
+
+    addAuditLog({
+      level: 'GATE',
+      plane: 'Policy',
+      message: `TradeIntent generated: [${intentId}] ${direction} ${selectedSymbol} $${notional} (${(cappedPct * 100).toFixed(1)}%). Awaiting HITL approval (${approvalId}).`,
+      metadata: { intentId, approvalId, notional },
+    });
+
+    return newIntent;
+  }, [safetyState, marketSnapshots, selectedSymbol, environment, hypotheses, councilConsensus, positions.length, addAuditLog]);
+
+  // HITL Approval execution
+  const approveIntent = useCallback(async (intentId: string): Promise<boolean> => {
+    if (!pendingIntent || pendingIntent.intentId !== intentId) return false;
+
+    if (safetyState === 'HALTED') {
+      addAuditLog({
+        level: 'ERROR',
+        plane: 'Execution',
+        message: 'Approval execution blocked: System is HALTED.',
+      });
+      return false;
+    }
+
+    setPendingIntent(prev => (prev ? { ...prev, status: 'EXECUTING' } : null));
+
+    addAuditLog({
+      level: 'INFO',
+      plane: 'Execution',
+      message: `HITL token verified (${pendingIntent.approvalId}). Dispatching OrderCommand to OMS on [${pendingIntent.environment}]...`,
+    });
+
+    await new Promise(r => setTimeout(r, 600));
+
+    const snap = marketSnapshots[pendingIntent.symbol];
+    const fillPrice = snap.markPrice;
+    const slippageBps = (Math.random() * 0.8).toFixed(1);
+
+    const fill: OrderFill = {
+      fillId: `fill-${Date.now()}-${Math.random().toString(36).substring(2, 5)}`,
+      intentId: pendingIntent.intentId,
+      symbol: pendingIntent.symbol,
+      side: pendingIntent.direction,
+      fillPrice,
+      quantity: Number((pendingIntent.positionSizeUsdt / fillPrice).toFixed(4)),
+      filledNotional: pendingIntent.positionSizeUsdt,
+      feeUsdt: Number((pendingIntent.positionSizeUsdt * 0.0004).toFixed(3)),
+      environment: pendingIntent.environment,
+      timestamp: Date.now(),
+    };
+
+    const newPosition: Position = {
+      id: `pos-${Date.now().toString(36)}`,
+      symbol: pendingIntent.symbol,
+      side: pendingIntent.direction === 'BUY' ? 'LONG' : 'SHORT',
+      entryPrice: fillPrice,
+      currentPrice: fillPrice,
+      sizeUsdt: pendingIntent.positionSizeUsdt,
+      leverage: pendingIntent.leverage,
+      unrealizedPnlUsdt: 0,
+      unrealizedPnlPct: 0,
+      stopLoss: pendingIntent.stopLossPrice,
+      takeProfit: pendingIntent.takeProfitPrice,
+      liquidationPrice:
+        pendingIntent.direction === 'BUY'
+          ? Number((fillPrice * (1 - 1 / pendingIntent.leverage * 0.85)).toFixed(2))
+          : Number((fillPrice * (1 + 1 / pendingIntent.leverage * 0.85)).toFixed(2)),
+      environment: pendingIntent.environment,
+      openTime: Date.now(),
+      strategySource: pendingIntent.strategySource,
+    };
+
+    const completedIntent: TradeIntent = {
+      ...pendingIntent,
+      status: 'FILLED',
+    };
+
+    setRecentFills(prev => [fill, ...prev]);
+    setPositions(prev => [newPosition, ...prev]);
+    setExecutionHistory(prev => [completedIntent, ...prev]);
+    setPendingIntent(null);
+
+    addAuditLog({
+      level: 'EXECUTION',
+      plane: 'Execution',
+      message: `Order filled on ${pendingIntent.environment}: ${pendingIntent.direction} ${pendingIntent.symbol} @ $${fillPrice.toLocaleString()} (slippage: ${slippageBps} bps). Position registered in OMS.`,
+    });
+
+    return true;
+  }, [pendingIntent, safetyState, marketSnapshots, addAuditLog]);
+
+  // Reject Intent
+  const rejectIntent = useCallback((intentId: string, reason: string = 'Operator rejected intent') => {
+    if (!pendingIntent || pendingIntent.intentId !== intentId) return;
+
+    const rejectedIntent: TradeIntent = {
+      ...pendingIntent,
+      status: 'REJECTED',
+    };
+
+    setExecutionHistory(prev => [rejectedIntent, ...prev]);
+    setPendingIntent(null);
+
+    addAuditLog({
+      level: 'WARN',
+      plane: 'Policy',
+      message: `TradeIntent [${intentId}] rejected: ${reason}.`,
+    });
+  }, [pendingIntent, addAuditLog]);
+
+  // Close Position
+  const closePosition = useCallback((positionId: string) => {
+    const target = positions.find(p => p.id === positionId);
+    if (!target) return;
+
+    setPositions(prev => prev.filter(p => p.id !== positionId));
+
+    addAuditLog({
+      level: 'EXECUTION',
+      plane: 'Execution',
+      message: `Position closed: ${target.side} ${target.symbol} ($${target.sizeUsdt}) @ $${target.currentPrice}. Realized PnL: $${target.unrealizedPnlUsdt} (${(target.unrealizedPnlPct * 100).toFixed(2)}%). Outcome routed to L7 Evolution ledger.`,
+    });
+  }, [positions, addAuditLog]);
+
+  // Toggle Kill Switch
+  const toggleKillSwitch = useCallback(() => {
+    if (safetyState === 'HALTED') {
+      setSafetyState('NORMAL');
+      addAuditLog({
+        level: 'INFO',
+        plane: 'Policy',
+        message: 'Kill Switch DISENGAGED. System safety state restored to NORMAL. Trading gates reopened.',
+      });
+    } else {
+      setSafetyState('HALTED');
+      if (pendingIntent) {
+        setPendingIntent(null);
+      }
+      addAuditLog({
+        level: 'ERROR',
+        plane: 'Policy',
+        message: 'KILL SWITCH ENGAGED! System safety state set to HALTED. All new order entries blocked immediately.',
+      });
+    }
+  }, [safetyState, pendingIntent, addAuditLog]);
+
+  // Emergency Flatten
+  const triggerEmergencyFlatten = useCallback(() => {
+    const closedCount = positions.length;
+    setPositions([]);
+    setPendingIntent(null);
+    setSafetyState('DEGRADED');
+
+    addAuditLog({
+      level: 'ERROR',
+      plane: 'Execution',
+      message: `EMERGENCY FLATTEN EXECUTED! Force closed ${closedCount} active position(s) at current mark price. Safety state changed to DEGRADED. Reconciled with OMS truth.`,
+    });
+  }, [positions.length, addAuditLog]);
+
+  // Promote Hypothesis in Governance
+  const promoteHypothesis = useCallback((hypoId: string) => {
+    setHypotheses(prev =>
+      prev.map(h => {
+        if (h.id !== hypoId) return h;
+        const stages: AlphaHypothesis['status'][] = ['backlog', 'validating', 'passed', 'shadow', 'small_capital', 'production'];
+        const currentIdx = stages.indexOf(h.status);
+        if (currentIdx === -1 || currentIdx >= stages.length - 1) return h;
+
+        // Check if passed gates
+        if (h.scorecard.netEdgeBps < 22 || h.scorecard.oosSamples < 50) {
+          addAuditLog({
+            level: 'WARN',
+            plane: 'Evolution',
+            message: `Governance promotion blocked for [${h.id}]: Does not satisfy ADR-0514 gate (requires >= 22 bps net edge and >= 50 OOS samples). Current: ${h.scorecard.netEdgeBps} bps, ${h.scorecard.oosSamples} samples.`,
+          });
+          return h;
+        }
+
+        const nextStage = stages[currentIdx + 1];
+        addAuditLog({
+          level: 'GATE',
+          plane: 'Evolution',
+          message: `Alpha Hypothesis [${h.id}] promoted: ${h.status.toUpperCase()} -> ${nextStage.toUpperCase()}. Verified against sealed audit evidence.`,
+        });
+
+        return { ...h, status: nextStage };
+      })
+    );
+  }, [addAuditLog]);
+
+  return (
+    <SigForgeContext.Provider
+      value={{
+        selectedSymbol,
+        selectedTimeframe,
+        marketSnapshots,
+        currentSnapshot,
+        agentSeats,
+        councilConsensus,
+        hypotheses,
+        positions,
+        recentFills,
+        pendingIntent,
+        executionHistory,
+        environment,
+        safetyState,
+        auditLogs,
+        news,
+        isAnalyzing,
+        analysisProgressStep,
+        analysisStatusText,
+        setSelectedSymbol,
+        setSelectedTimeframe,
+        setEnvironment,
+        runAnalysis,
+        generateTradeIntent,
+        approveIntent,
+        rejectIntent,
+        closePosition,
+        toggleKillSwitch,
+        triggerEmergencyFlatten,
+        promoteHypothesis,
+        addAuditLog,
+      }}
+    >
+      {children}
+    </SigForgeContext.Provider>
+  );
+};
+
+export const useSigForge = () => {
+  const context = useContext(SigForgeContext);
+  if (!context) {
+    throw new Error('useSigForge must be used within a SigForgeProvider');
+  }
+  return context;
+};
