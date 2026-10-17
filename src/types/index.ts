@@ -1,6 +1,45 @@
 export type MarketSymbol = 'BTC/USDT' | 'ETH/USDT' | 'SOL/USDT' | 'BNB/USDT' | 'DOGE/USDT' | 'XRP/USDT';
 
-export type TimeFrame = '15m' | '1h' | '4h' | '1d';
+export type TimeFrame =
+  | '1s'
+  | '1m'
+  | '5m'
+  | '15m'
+  | '1h'
+  | '4h'
+  | '1d'
+  | '1w'
+  | '1M'
+  | '6M'
+  | '12M';
+
+export interface BinanceAccountInfo {
+  connected: boolean;
+  authenticated: boolean;
+  totalWalletBalance: number;
+  availableBalance: number;
+  totalMarginBalance: number;
+  totalUnrealizedProfit: number;
+  canTrade: boolean;
+  positions: Array<{
+    symbol: string;
+    positionAmt: number;
+    entryPrice: number;
+    markPrice: number;
+    unrealizedProfit: number;
+    liquidationPrice: number;
+    leverage: number;
+    marginType: string;
+    isolatedMargin: number;
+  }>;
+  serverTime: number;
+  outboundIp?: string;
+  authError?: {
+    code: number;
+    message: string;
+    diagnosticHelp: string;
+  };
+}
 
 export type RegimeType = 'trending' | 'ranging' | 'high_volatility' | 'event_risk';
 

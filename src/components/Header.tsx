@@ -41,6 +41,7 @@ export const Header: React.FC<HeaderProps> = ({ activeTab, setActiveTab }) => {
     positions,
     backendConnected,
     certificationRecord,
+    binanceAccount,
   } = useSigForge();
 
   const [showLiveConfirmModal, setShowLiveConfirmModal] = useState(false);
@@ -123,6 +124,40 @@ export const Header: React.FC<HeaderProps> = ({ activeTab, setActiveTab }) => {
               Mainnet Live
             </button>
           </div>
+
+          {/* Binance Account Live Status Pill */}
+          <button
+            onClick={() => setActiveTab('execution')}
+            className={`flex items-center space-x-1.5 px-2.5 py-1 rounded-lg border font-mono text-xs transition-all ${
+              binanceAccount?.authenticated
+                ? 'bg-emerald-950/60 text-emerald-300 border-emerald-700 hover:bg-emerald-900/60'
+                : binanceAccount?.connected
+                ? 'bg-amber-950/60 text-amber-300 border-amber-700 hover:bg-amber-900/60'
+                : 'bg-slate-900 text-slate-400 border-slate-800'
+            }`}
+            title={
+              binanceAccount?.authenticated
+                ? `Binance Authenticated. Wallet: $${binanceAccount.totalWalletBalance.toLocaleString()}`
+                : binanceAccount?.authError?.message || 'Binance account status'
+            }
+          >
+            <span
+              className={`w-2 h-2 rounded-full ${
+                binanceAccount?.authenticated
+                  ? 'bg-emerald-400'
+                  : binanceAccount?.connected
+                  ? 'bg-amber-400 animate-pulse'
+                  : 'bg-slate-500'
+              }`}
+            />
+            <span className="font-bold">
+              {binanceAccount?.authenticated
+                ? `Binance: ${formatUsdt(binanceAccount.totalWalletBalance)} (${binanceAccount.positions.length} pos)`
+                : binanceAccount?.connected
+                ? `Binance: 需IP白名单 (${binanceAccount.authError?.code || -2015})`
+                : 'Binance: 未连接'}
+            </span>
+          </button>
 
           {/* Real Domain Authority State (Goal 1 & Goal 2 Truth) */}
           <div className="hidden lg:flex items-center space-x-2 font-mono text-[11px]">

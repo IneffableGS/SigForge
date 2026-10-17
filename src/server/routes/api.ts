@@ -13,6 +13,7 @@ import { BaselineService } from '../services/BaselineService.js';
 import { ResearchP1Service } from '../services/ResearchP1Service.js';
 import { StrategyLifecycleService } from '../services/StrategyLifecycleService.js';
 import { ComputeInfraService } from '../services/ComputeInfraService.js';
+import { BinanceService } from '../services/BinanceService.js';
 
 export function createApiRouter(
   researchService: ResearchService,
@@ -23,7 +24,8 @@ export function createApiRouter(
   baselineService?: BaselineService,
   researchP1Service?: ResearchP1Service,
   strategyLifecycleService?: StrategyLifecycleService,
-  computeInfraService?: ComputeInfraService
+  computeInfraService?: ComputeInfraService,
+  binanceService?: BinanceService
 ): Router {
   const router = Router();
   const modelService = modelRegistryService ?? new ModelRegistryService(researchService);
@@ -32,6 +34,7 @@ export function createApiRouter(
   const p1Service = researchP1Service ?? new ResearchP1Service(researchService);
   const p3Service = strategyLifecycleService ?? new StrategyLifecycleService(governanceService);
   const p4Service = computeInfraService ?? new ComputeInfraService();
+  const bncService = binanceService ?? new BinanceService();
 
   // Global telemetry middleware
   router.use((_req, _res, next) => {
@@ -553,6 +556,62 @@ export function createApiRouter(
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : 'Training failed';
       res.status(500).json({ error: message });
+    }
+  });
+
+  // 10. Binance Real-Time Market & Live Account Endpoints
+  router.get('/binance/klines', async (req, res) => {
+    try {
+      const symbol = (req.query.symbol as string) || 'BTCUSDT';
+      const interval = (req.query.interval as string) || '1h';
+      const limit = Number(req.query.limit) || 100;
+      const klines = await bncService.getKlines(symbol, interval, limit);
+      res.json({ symbol, interval, klines });
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : 'Failed to fetch klines';
+      res.status(500).json({ error: message, klines: [] });
+    }
+  });
+
+  router.get('/binance/tickers', async (_req, res) => {
+    try {
+      const tickers = await bncService.getLiveTickers();
+      res.json({ tickers });
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : 'Failed to fetch tickers';
+      res.status(500).json({ error: message });
+    }
+  });
+
+  router.get('/binance/account', async (_req, res) => {
+    try {
+      const account = await bncService.getAccountInfo();
+      res.json({ account });
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : 'Failed to fetch account info';
+      res.status(500).json({ error: message });
+    }
+  });
+
+  router.post('/binance/order', async (req, res) => {
+    try {
+      const { symbol, side, quantity, type, price, reduceOnly } = req.body;
+      if (!symbol || !side || !quantity) {
+        res.status(400).json({ success: false, error: 'symbol, side, and quantity are required' });
+        return;
+      }
+      const result = await bncService.submitOrder({
+        symbol,
+        side,
+        quantity: Number(quantity),
+        type,
+        price: price ? Number(price) : undefined,
+        reduceOnly: reduceOnly === true,
+      });
+      res.json(result);
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : 'Order submission error';
+      res.status(500).json({ success: false, error: message });
     }
   });
 

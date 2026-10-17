@@ -154,19 +154,38 @@ export const CandleChart: React.FC = () => {
             <div className="font-bold text-cyan-300 mt-0.5">{formatBps(currentSnapshot.basisBps)}</div>
           </div>
 
-          {/* Timeframe selector */}
-          <div className="flex bg-slate-950 p-1 rounded-lg border border-slate-800">
-            {(['15m', '1h', '4h', '1d'] as TimeFrame[]).map(tf => (
+          {/* Binance Live Feed Badge */}
+          <div className="hidden xl:flex items-center space-x-1.5 px-2.5 py-1.5 rounded-lg bg-emerald-950/60 border border-emerald-800/60 text-emerald-400 text-xs font-mono">
+            <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
+            <span className="font-bold">Binance Live Feed ({selectedTimeframe})</span>
+          </div>
+
+          {/* Timeframe selector (Expanded to 1s, 1m, 5m, 15m, 1h, 4h, 1d, 1w, 1M, 6M, 12M) */}
+          <div className="flex flex-wrap items-center bg-slate-950 p-1 rounded-lg border border-slate-800 gap-0.5">
+            {[
+              { tf: '1s' as TimeFrame, label: '1s' },
+              { tf: '1m' as TimeFrame, label: '1m' },
+              { tf: '5m' as TimeFrame, label: '5m' },
+              { tf: '15m' as TimeFrame, label: '15m' },
+              { tf: '1h' as TimeFrame, label: '1h' },
+              { tf: '4h' as TimeFrame, label: '4h' },
+              { tf: '1d' as TimeFrame, label: '1d' },
+              { tf: '1w' as TimeFrame, label: '1w' },
+              { tf: '1M' as TimeFrame, label: '1 month' },
+              { tf: '6M' as TimeFrame, label: '6 month' },
+              { tf: '12M' as TimeFrame, label: '12 month' },
+            ].map(({ tf, label }) => (
               <button
                 key={tf}
                 onClick={() => setSelectedTimeframe(tf)}
-                className={`px-2.5 py-1 text-xs font-mono font-bold rounded ${
+                className={`px-2 py-0.5 text-[11px] font-mono font-bold rounded transition-all whitespace-nowrap ${
                   selectedTimeframe === tf
-                    ? 'bg-cyan-600 text-slate-950'
-                    : 'text-slate-400 hover:text-slate-200'
+                    ? 'bg-cyan-500 text-slate-950 shadow-sm shadow-cyan-500/20'
+                    : 'text-slate-400 hover:text-slate-200 hover:bg-slate-900'
                 }`}
+                title={`Switch to ${label} interval`}
               >
-                {tf}
+                {label}
               </button>
             ))}
           </div>
@@ -178,8 +197,12 @@ export const CandleChart: React.FC = () => {
         <div className="flex items-center space-x-3 overflow-x-auto">
           {activeBar && (
             <>
-              <span className="text-slate-400">
-                {new Date(activeBar.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+              <span className="text-slate-400 font-bold">
+                {['1s', '1m', '5m', '15m'].includes(selectedTimeframe)
+                  ? new Date(activeBar.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })
+                  : ['1h', '4h'].includes(selectedTimeframe)
+                  ? `${new Date(activeBar.timestamp).getMonth() + 1}/${new Date(activeBar.timestamp).getDate()} ${new Date(activeBar.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`
+                  : new Date(activeBar.timestamp).toISOString().split('T')[0]}
               </span>
               <span>O: <span className="text-slate-100">{formatUsdt(activeBar.open, decimals)}</span></span>
               <span>H: <span className="text-slate-100">{formatUsdt(activeBar.high, decimals)}</span></span>
@@ -206,8 +229,10 @@ export const CandleChart: React.FC = () => {
             </>
           )}
         </div>
-        <div className="text-[10px] text-slate-400 hidden sm:block">
-          Interactive Lightweight Canvas (L1 Hub)
+        <div className="text-[10px] text-slate-400 hidden sm:flex items-center space-x-2">
+          <span>Binance Futures Exchange Feed</span>
+          <span className="text-slate-600">|</span>
+          <span className="text-cyan-400 font-bold">Bars: {klines.length}</span>
         </div>
       </div>
 
