@@ -5,6 +5,10 @@ import { GovernanceService } from './src/server/services/GovernanceService.js';
 import { SimulationService } from './src/server/services/SimulationService.js';
 import { ModelRegistryService } from './src/server/services/ModelRegistryService.js';
 import { AuditObservabilityService } from './src/server/services/AuditObservabilityService.js';
+import { BaselineService } from './src/server/services/BaselineService.js';
+import { ResearchP1Service } from './src/server/services/ResearchP1Service.js';
+import { StrategyLifecycleService } from './src/server/services/StrategyLifecycleService.js';
+import { ComputeInfraService } from './src/server/services/ComputeInfraService.js';
 import { createApiRouter } from './src/server/routes/api.js';
 
 async function startServer() {
@@ -24,6 +28,10 @@ async function startServer() {
     simulationService,
     modelRegistryService
   );
+  const baselineService = new BaselineService(researchService, governanceService);
+  const researchP1Service = new ResearchP1Service(researchService);
+  const strategyLifecycleService = new StrategyLifecycleService(governanceService);
+  const computeInfraService = new ComputeInfraService();
 
   // Mount Application REST API
   app.use(
@@ -33,7 +41,11 @@ async function startServer() {
       governanceService,
       simulationService,
       modelRegistryService,
-      auditObservabilityService
+      auditObservabilityService,
+      baselineService,
+      researchP1Service,
+      strategyLifecycleService,
+      computeInfraService
     )
   );
 

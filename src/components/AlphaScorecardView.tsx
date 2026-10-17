@@ -16,6 +16,8 @@ import {
   Check,
 } from 'lucide-react';
 
+import { StrategyLifecycleView } from './StrategyLifecycleView';
+
 const stages: { key: AlphaHypothesis['status']; label: string; color: string }[] = [
   { key: 'backlog', label: 'Backlog', color: 'border-slate-700 bg-slate-900/60 text-slate-400' },
   { key: 'validating', label: 'Validating', color: 'border-blue-700 bg-blue-950/40 text-blue-400' },
@@ -27,6 +29,7 @@ const stages: { key: AlphaHypothesis['status']; label: string; color: string }[]
 
 export const AlphaScorecardView: React.FC = () => {
   const { hypotheses, promoteHypothesis, addAuditLog } = useSigForge();
+  const [subTab, setSubTab] = useState<'lifecycle' | 'matrix'>('lifecycle');
   const [selectedHypo, setSelectedHypo] = useState<AlphaHypothesis | null>(hypotheses[0]);
   const [filterStage, setFilterStage] = useState<string>('all');
   const [showNewHypoModal, setShowNewHypoModal] = useState<boolean>(false);
@@ -148,13 +151,43 @@ export const AlphaScorecardView: React.FC = () => {
         </div>
       </div>
 
-      {/* Main Split: Candidate Hypotheses Table & Detailed Scorecard Inspector */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* Left: Hypotheses List */}
-        <div className="lg:col-span-2 bg-[#0f172a] border border-slate-800 rounded-xl p-5 shadow-xl space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-800">
-            <div className="flex items-center space-x-2">
-              <BookOpen className="w-4 h-4 text-cyan-400" />
+      {/* Subtab Navigation: P3 Continuous Lifecycle vs Hypothesis Scorecard */}
+      <div className="flex items-center space-x-2 border-b border-slate-800 pb-2">
+        <button
+          onClick={() => setSubTab('lifecycle')}
+          className={`flex items-center space-x-2 px-4 py-2 rounded-lg text-xs font-bold transition-all ${
+            subTab === 'lifecycle'
+              ? 'bg-indigo-600 text-white shadow-md shadow-indigo-600/20'
+              : 'bg-slate-900 text-slate-400 hover:text-slate-200 border border-slate-800'
+          }`}
+        >
+          <Layers className="w-4 h-4" />
+          <span>Stage 3 (P3): Continuous Lifecycle, Decay &amp; Falsification Memory</span>
+        </button>
+
+        <button
+          onClick={() => setSubTab('matrix')}
+          className={`flex items-center space-x-2 px-4 py-2 rounded-lg text-xs font-bold transition-all ${
+            subTab === 'matrix'
+              ? 'bg-cyan-600 text-slate-950 shadow-md shadow-cyan-600/20'
+              : 'bg-slate-900 text-slate-400 hover:text-slate-200 border border-slate-800'
+          }`}
+        >
+          <BookOpen className="w-4 h-4" />
+          <span>Candidate Hypotheses Scorecard Matrix</span>
+        </button>
+      </div>
+
+      {subTab === 'lifecycle' ? (
+        <StrategyLifecycleView />
+      ) : (
+        /* Main Split: Candidate Hypotheses Table & Detailed Scorecard Inspector */
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+          {/* Left: Hypotheses List */}
+          <div className="lg:col-span-2 bg-[#0f172a] border border-slate-800 rounded-xl p-5 shadow-xl space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-800">
+              <div className="flex items-center space-x-2">
+                <BookOpen className="w-4 h-4 text-cyan-400" />
               <h3 className="font-extrabold text-sm text-slate-100">
                 Alpha Hypothesis Registry ({filteredHypotheses.length})
               </h3>
@@ -332,6 +365,7 @@ export const AlphaScorecardView: React.FC = () => {
           </div>
         )}
       </div>
+      )}
 
       {/* New Hypothesis Modal */}
       {showNewHypoModal && (

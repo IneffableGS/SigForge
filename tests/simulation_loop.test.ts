@@ -95,8 +95,9 @@ describe('Goal 2: Controlled Simulation & Execution-Truth Loop Tests', () => {
     const sim = new SimulationService(gov);
 
     const now = Date.now();
+    const authId = `AUTH-SIM-003-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`;
     const auth = gov.issueAuthorization({
-      authorization_id: 'AUTH-SIM-003',
+      authorization_id: authId,
       strategy_decision_id: 'DEC-SIM-003',
       authority_id: 'AUTH-STRAT-003',
       certification_decision_ref: 'CERT-003',

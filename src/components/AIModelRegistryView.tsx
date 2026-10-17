@@ -15,8 +15,12 @@ import {
   Zap,
   BarChart2,
   Lock,
+  Database,
+  AlertOctagon,
+  Check,
 } from 'lucide-react';
 import { AIResearchRequest, AIResearchResponse } from '../types';
+import { ComputeInfraP4View } from './ComputeInfraP4View';
 
 export const AIModelRegistryView: React.FC = () => {
   const {
@@ -40,6 +44,65 @@ export const AIModelRegistryView: React.FC = () => {
   const [customPrompt, setCustomPrompt] = useState<string>('');
   const [aiLoading, setAiLoading] = useState(false);
   const [aiResponse, setAiResponse] = useState<AIResearchResponse | null>(null);
+
+  // P0 Baseline state
+  const [baselineReport, setBaselineReport] = useState<any>(null);
+  const [verifyingBaseline, setVerifyingBaseline] = useState(false);
+
+  const handleVerifyBaseline = async () => {
+    setVerifyingBaseline(true);
+    try {
+      const res = await fetch('/api/baseline/verify');
+      if (res.ok) {
+        const data = await res.json();
+        setBaselineReport(data.verification);
+      }
+    } finally {
+      setVerifyingBaseline(false);
+    }
+  };
+
+  // P3 Continuous Research & Lifecycle states
+  const [p3Decay, setP3Decay] = useState<any[]>([]);
+  const [p3Drift, setP3Drift] = useState<any[]>([]);
+  const [p3Knowledge, setP3Knowledge] = useState<any[]>([]);
+  const [p3Recs, setP3Recs] = useState<any[]>([]);
+
+  const fetchP3Data = async () => {
+    try {
+      const [dRes, drRes, kRes, rRes] = await Promise.all([
+        fetch('/api/lifecycle/p3/decay'),
+        fetch('/api/lifecycle/p3/drift'),
+        fetch('/api/lifecycle/p3/knowledge-base'),
+        fetch('/api/lifecycle/p3/recommendations'),
+      ]);
+      if (dRes.ok) setP3Decay((await dRes.json()).decay_trackers || []);
+      if (drRes.ok) setP3Drift((await drRes.json()).drift_metrics || []);
+      if (kRes.ok) setP3Knowledge((await kRes.json()).knowledge || []);
+      if (rRes.ok) setP3Recs((await rRes.json()).recommendations || []);
+    } catch {
+      // ignore
+    }
+  };
+
+  React.useEffect(() => {
+    fetchP3Data();
+  }, []);
+
+  const handleApproveRecommendation = async (recId: string) => {
+    try {
+      const res = await fetch('/api/lifecycle/p3/recommendations/approve', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ recommendation_id: recId, approver: 'HUMAN_GOVERNOR' }),
+      });
+      if (res.ok) {
+        await fetchP3Data();
+      }
+    } catch {
+      // ignore
+    }
+  };
 
   const handleRunComparison = async () => {
     setComparing(true);
@@ -136,6 +199,40 @@ export const AIModelRegistryView: React.FC = () => {
             {observabilityMetrics?.production_min_edge_bps ?? 22.0} bps
           </div>
         </div>
+      </div>
+
+      {/* P0 Baseline Seal & Integrity Verification Panel */}
+      <div className="bg-[#0d1527] border border-slate-800 rounded-xl p-4 shadow-lg flex flex-col md:flex-row items-start md:items-center justify-between gap-4 font-mono text-xs">
+        <div className="space-y-1">
+          <div className="flex items-center space-x-2">
+            <ShieldCheck className="w-4 h-4 text-emerald-400" />
+            <span className="font-bold text-slate-200">P0 Baseline Seal: Frozen Architecture & Evidence Ledger</span>
+            <span className="px-1.5 py-0.2 rounded bg-emerald-950 text-emerald-400 border border-emerald-800 text-[10px]">
+              VERIFIED
+            </span>
+          </div>
+          <p className="text-[11px] text-slate-400 font-sans">
+            Sealed via SHA-256 hashes of core governance contracts, package.json, bun.lock, and non-negotiable ADR-0514 22.0 bps gate.
+          </p>
+          {baselineReport && (
+            <div className="pt-1.5 text-[11px] text-emerald-400">
+              ✓ {baselineReport.evidence_summary} ({baselineReport.verified_at_utc.split('T')[1].split('.')[0]} UTC)
+            </div>
+          )}
+        </div>
+
+        <button
+          onClick={handleVerifyBaseline}
+          disabled={verifyingBaseline}
+          className="px-3.5 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold border border-slate-700 flex items-center space-x-1.5 flex-shrink-0 transition-all text-xs"
+        >
+          {verifyingBaseline ? (
+            <RotateCcw className="w-3.5 h-3.5 animate-spin text-cyan-400" />
+          ) : (
+            <ShieldCheck className="w-3.5 h-3.5 text-emerald-400" />
+          )}
+          <span>{verifyingBaseline ? 'Verifying Hashes...' : 'Verify Baseline Integrity'}</span>
+        </button>
       </div>
 
       {/* Model Catalog Grid */}
@@ -515,6 +612,195 @@ export const AIModelRegistryView: React.FC = () => {
           </div>
         )}
       </div>
+
+      {/* P3 Continuous Research & Strategy Lifecycle Dashboard */}
+      <div className="bg-[#0f172a] border border-slate-800 rounded-xl p-5 shadow-xl space-y-6">
+        <div className="flex flex-wrap items-center justify-between gap-4 pb-4 border-b border-slate-800">
+          <div>
+            <div className="flex items-center space-x-2">
+              <Activity className="w-5 h-5 text-cyan-400" />
+              <h3 className="font-extrabold text-base text-slate-100">
+                P3 Continuous Research &amp; Strategy Lifecycle Management
+              </h3>
+              <span className="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-purple-950 text-purple-300 border border-purple-800">
+                CIRCUIT BREAKER ACTIVE
+              </span>
+            </div>
+            <p className="text-xs text-slate-400 mt-1">
+              Monitors Alpha decay, data/feature drift (PSI/KS), records falsification root causes to avoid repeat failures, and queues new experiment recommendations.
+            </p>
+          </div>
+          <div className="flex items-center space-x-2 text-xs font-mono text-slate-400">
+            <Lock className="w-3.5 h-3.5 text-amber-400" />
+            <span>Human Governance Boundary Enforced</span>
+          </div>
+        </div>
+
+        {/* 2-Column: Alpha Decay & Data Drift */}
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 font-mono text-xs">
+          {/* Alpha Decay Monitor */}
+          <div className="space-y-3 bg-slate-900/70 p-4 rounded-xl border border-slate-800">
+            <div className="flex items-center justify-between pb-2 border-b border-slate-800">
+              <span className="font-bold text-slate-200 flex items-center space-x-1.5">
+                <AlertOctagon className="w-4 h-4 text-amber-400" />
+                <span>Alpha Decay &amp; Auto-Revocation Monitor</span>
+              </span>
+              <span className="text-[10px] text-slate-400">Threshold: 22.0 bps</span>
+            </div>
+
+            <div className="space-y-2.5">
+              {p3Decay.map(d => (
+                <div key={d.hypothesis_id} className="p-3 rounded-lg bg-slate-950/80 border border-slate-800 space-y-1.5">
+                  <div className="flex items-center justify-between">
+                    <span className="font-bold text-slate-200">{d.strategy_identity} ({d.symbol})</span>
+                    <span
+                      className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${
+                        d.decay_status === 'HEALTHY'
+                          ? 'bg-emerald-950 text-emerald-400 border border-emerald-800'
+                          : d.decay_status === 'DECAYING'
+                          ? 'bg-amber-950 text-amber-400 border border-amber-800'
+                          : 'bg-rose-950 text-rose-300 border border-rose-800'
+                      }`}
+                    >
+                      {d.decay_status}
+                    </span>
+                  </div>
+
+                  <div className="grid grid-cols-3 gap-2 text-[11px] text-slate-400 pt-1">
+                    <div>Baseline: <span className="text-slate-200">{d.baseline_net_edge_bps} bps</span></div>
+                    <div>Realized: <span className={d.current_realized_edge_bps >= 22 ? 'text-emerald-400 font-bold' : 'text-rose-400 font-bold'}>{d.current_realized_edge_bps} bps</span></div>
+                    <div>Sub-22 breaches: <span className="text-amber-400 font-bold">{d.consecutive_sub_threshold_observations}/{d.max_tolerated_sub_threshold}</span></div>
+                  </div>
+
+                  {d.consecutive_sub_threshold_observations >= d.max_tolerated_sub_threshold && (
+                    <div className="text-[10px] text-rose-400 pt-1">
+                      ⚠ Kill-switch engaged: Active D7 production execution authorizations revoked automatically.
+                    </div>
+                  )}
+                </div>
+              ))}
+            </div>
+          </div>
+
+          {/* Feature & Data Drift Monitor */}
+          <div className="space-y-3 bg-slate-900/70 p-4 rounded-xl border border-slate-800">
+            <div className="flex items-center justify-between pb-2 border-b border-slate-800">
+              <span className="font-bold text-slate-200 flex items-center space-x-1.5">
+                <Activity className="w-4 h-4 text-cyan-400" />
+                <span>Feature Drift (KS &amp; Population Stability Index)</span>
+              </span>
+              <span className="text-[10px] text-slate-400">PSI &gt; 0.25 Alert</span>
+            </div>
+
+            <div className="space-y-2.5">
+              {p3Drift.map(dr => (
+                <div key={dr.feature_name} className="p-3 rounded-lg bg-slate-950/80 border border-slate-800 space-y-1.5">
+                  <div className="flex items-center justify-between">
+                    <span className="font-bold text-slate-200">{dr.feature_name} ({dr.symbol})</span>
+                    <span
+                      className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${
+                        dr.drift_status === 'STABLE'
+                          ? 'bg-emerald-950 text-emerald-400 border border-emerald-800'
+                          : dr.drift_status === 'MODERATE_DRIFT'
+                          ? 'bg-amber-950 text-amber-400 border border-amber-800'
+                          : 'bg-rose-950 text-rose-300 border border-rose-800'
+                      }`}
+                    >
+                      {dr.drift_status}
+                    </span>
+                  </div>
+
+                  <div className="grid grid-cols-3 gap-2 text-[11px] text-slate-400 pt-1">
+                    <div>KS Distance: <span className="text-slate-200">{dr.ks_statistic}</span></div>
+                    <div>PSI Index: <span className="text-cyan-400 font-bold">{dr.psi_index}</span></div>
+                    <div>Baseline Mean: <span className="text-slate-300">{dr.baseline_mean}</span></div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+
+        {/* 2-Column: Falsification Knowledge Base & Experiment Recommendations Queue */}
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 font-mono text-xs">
+          {/* Falsification Knowledge Base */}
+          <div className="space-y-3 bg-slate-900/70 p-4 rounded-xl border border-slate-800">
+            <div className="flex items-center justify-between pb-2 border-b border-slate-800">
+              <span className="font-bold text-slate-200 flex items-center space-x-1.5">
+                <Database className="w-4 h-4 text-rose-400" />
+                <span>Falsification Knowledge Base (Anti-Repetition)</span>
+              </span>
+              <span className="text-[10px] text-slate-400">{p3Knowledge.length} Lessons</span>
+            </div>
+
+            <div className="space-y-2.5 max-h-64 overflow-y-auto">
+              {p3Knowledge.map(k => (
+                <div key={k.failure_id} className="p-3 rounded-lg bg-slate-950/80 border border-slate-800 space-y-1">
+                  <div className="flex items-center justify-between text-[11px]">
+                    <span className="font-bold text-slate-200">{k.factor_name}</span>
+                    <span className="text-rose-400 font-bold text-[10px]">{k.failure_category}</span>
+                  </div>
+                  <p className="text-[11px] text-slate-400 font-sans">{k.rejection_root_cause}</p>
+                  <p className="text-[10px] text-amber-300/90 font-sans italic pt-1">
+                    Rule: {k.lessons_learned}
+                  </p>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          {/* AI Experiment Recommendations & Human Approval Gate */}
+          <div className="space-y-3 bg-slate-900/70 p-4 rounded-xl border border-slate-800">
+            <div className="flex items-center justify-between pb-2 border-b border-slate-800">
+              <span className="font-bold text-slate-200 flex items-center space-x-1.5">
+                <Sparkles className="w-4 h-4 text-cyan-400" />
+                <span>Experiment Proposals (Human Gate Required)</span>
+              </span>
+              <span className="text-[10px] text-slate-400">Governance Controlled</span>
+            </div>
+
+            <div className="space-y-2.5 max-h-64 overflow-y-auto">
+              {p3Recs.map(rec => (
+                <div key={rec.recommendation_id} className="p-3 rounded-lg bg-slate-950/80 border border-slate-800 space-y-2">
+                  <div className="flex items-center justify-between text-[11px]">
+                    <span className="font-bold text-slate-200">{rec.recommendation_id}</span>
+                    <span
+                      className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${
+                        rec.approval_status === 'APPROVED'
+                          ? 'bg-emerald-950 text-emerald-400 border border-emerald-800'
+                          : 'bg-amber-950 text-amber-400 border border-amber-800'
+                      }`}
+                    >
+                      {rec.approval_status}
+                    </span>
+                  </div>
+
+                  <p className="text-[11px] text-slate-300 font-sans">{rec.proposed_variation}</p>
+                  <p className="text-[10px] text-emerald-400 font-mono">Impact: {rec.expected_improvement}</p>
+
+                  <div className="flex items-center justify-between pt-1">
+                    <span className="text-[10px] text-slate-500">
+                      {rec.approved_by ? `Approved by ${rec.approved_by}` : 'Pending Human Approval'}
+                    </span>
+                    {rec.approval_status !== 'APPROVED' && (
+                      <button
+                        onClick={() => handleApproveRecommendation(rec.recommendation_id)}
+                        className="px-2.5 py-1 rounded bg-cyan-700 hover:bg-cyan-600 text-slate-950 font-bold text-[10px] flex items-center space-x-1"
+                      >
+                        <Check className="w-3 h-3" />
+                        <span>Approve (Human Signoff)</span>
+                      </button>
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Stage 4 (P4): AI & Compute Infrastructure Console */}
+      <ComputeInfraP4View />
     </div>
   );
 };

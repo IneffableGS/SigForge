@@ -9,17 +9,29 @@ import { GovernanceService } from '../services/GovernanceService.js';
 import { SimulationService } from '../services/SimulationService.js';
 import { ModelRegistryService } from '../services/ModelRegistryService.js';
 import { AuditObservabilityService } from '../services/AuditObservabilityService.js';
+import { BaselineService } from '../services/BaselineService.js';
+import { ResearchP1Service } from '../services/ResearchP1Service.js';
+import { StrategyLifecycleService } from '../services/StrategyLifecycleService.js';
+import { ComputeInfraService } from '../services/ComputeInfraService.js';
 
 export function createApiRouter(
   researchService: ResearchService,
   governanceService: GovernanceService,
   simulationService: SimulationService,
   modelRegistryService?: ModelRegistryService,
-  auditObservabilityService?: AuditObservabilityService
+  auditObservabilityService?: AuditObservabilityService,
+  baselineService?: BaselineService,
+  researchP1Service?: ResearchP1Service,
+  strategyLifecycleService?: StrategyLifecycleService,
+  computeInfraService?: ComputeInfraService
 ): Router {
   const router = Router();
   const modelService = modelRegistryService ?? new ModelRegistryService(researchService);
   const auditService = auditObservabilityService ?? new AuditObservabilityService(governanceService, researchService, simulationService, modelService);
+  const bLineService = baselineService ?? new BaselineService(researchService, governanceService);
+  const p1Service = researchP1Service ?? new ResearchP1Service(researchService);
+  const p3Service = strategyLifecycleService ?? new StrategyLifecycleService(governanceService);
+  const p4Service = computeInfraService ?? new ComputeInfraService();
 
   // Global telemetry middleware
   router.use((_req, _res, next) => {
@@ -327,6 +339,221 @@ export function createApiRouter(
       details: details || {},
     });
     res.status(201).json({ success: true, log: entry });
+  });
+
+  // 8. P0 Baseline Manifest & Integrity Verification Endpoints
+  router.get('/baseline/manifest', (_req, res) => {
+    res.json({ manifest: bLineService.generateBaselineManifest() });
+  });
+
+  router.get('/baseline/verify', (_req, res) => {
+    res.json({ verification: bLineService.verifyIntegrity() });
+  });
+
+  // 9. P1 Research Credibility Endpoints (Pre-registration, Purged Walk-Forward, DSR, Evidence Chain)
+  router.get('/research/p1/pre-registered', (_req, res) => {
+    res.json({ hypotheses: p1Service.getPreRegisteredHypotheses() });
+  });
+
+  router.post('/research/p1/walk-forward', (req, res) => {
+    const { symbol, hypothesis_id } = req.body;
+    const targetSymbol = typeof symbol === 'string' ? symbol : 'SOLUSDT';
+    const hypId = typeof hypothesis_id === 'string' ? hypothesis_id : 'HR-C1';
+    const folds = p1Service.generatePurgedWalkForwardFolds(targetSymbol, hypId);
+    const zeroLeakage = p1Service.validateZeroLeakage(folds);
+    res.json({ folds, zero_leakage_verified: zeroLeakage });
+  });
+
+  router.post('/research/p1/deflated-sharpe', (req, res) => {
+    const { observed_sharpe, number_of_trials, sample_length_periods, skewness, kurtosis } = req.body;
+    const obsSharpe = typeof observed_sharpe === 'number' ? observed_sharpe : 1.15;
+    const trials = typeof number_of_trials === 'number' ? number_of_trials : 10;
+    const sampleLen = typeof sample_length_periods === 'number' ? sample_length_periods : 3168;
+    const skew = typeof skewness === 'number' ? skewness : -0.2;
+    const kurt = typeof kurtosis === 'number' ? kurtosis : 3.5;
+
+    const analysis = p1Service.computeDeflatedSharpe(obsSharpe, trials, sampleLen, skew, kurt);
+    res.json({ analysis });
+  });
+
+  router.get('/research/p1/regimes', (req, res) => {
+    const hypId = typeof req.query.hypothesis_id === 'string' ? req.query.hypothesis_id : 'HR-C1';
+    res.json({ stratification: p1Service.evaluateRegimeStratification(hypId) });
+  });
+
+  router.get('/research/p1/evidence-chain/:hypothesisId', (req, res) => {
+    const { hypothesisId } = req.params;
+    try {
+      const chain = p1Service.generateEndToEndEvidenceChain(hypothesisId);
+      res.json({ evidence_chain: chain });
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : 'Evidence chain generation failed';
+      res.status(500).json({ error: message });
+    }
+  });
+
+  // 10. P2 Persistent Economic Ledger & Reconciled Feedback Endpoints
+  router.get('/simulation/p2/ledger-state', (_req, res) => {
+    res.json({ state: simulationService.getPersistentLedgerState() });
+  });
+
+  router.get('/simulation/p2/wal-records', (_req, res) => {
+    res.json({ records: simulationService.getPersistentLedgerRecords() });
+  });
+
+  router.get('/simulation/p2/research-feedback', (_req, res) => {
+    res.json({ feedback_samples: simulationService.getResearchFeedbackSamples() });
+  });
+
+  // 11. P3 Continuous Research & Strategy Lifecycle Management Endpoints
+  router.get('/lifecycle/p3/decay', (_req, res) => {
+    res.json({ decay_trackers: p3Service.getAlphaDecayTrackers() });
+  });
+
+  router.post('/lifecycle/p3/decay-record', (req, res) => {
+    const { hypothesis_id, realized_net_edge_bps } = req.body;
+    if (!hypothesis_id || typeof realized_net_edge_bps !== 'number') {
+      res.status(400).json({ error: 'hypothesis_id and realized_net_edge_bps are required' });
+      return;
+    }
+    const result = p3Service.recordAlphaObservation(hypothesis_id, realized_net_edge_bps);
+    res.json(result);
+  });
+
+  router.get('/lifecycle/p3/drift', (_req, res) => {
+    res.json({ drift_metrics: p3Service.getDriftMetrics() });
+  });
+
+  router.get('/lifecycle/p3/knowledge-base', (_req, res) => {
+    res.json({ knowledge: p3Service.getFalsificationKnowledge() });
+  });
+
+  router.get('/lifecycle/p3/recommendations', (_req, res) => {
+    res.json({ recommendations: p3Service.getRecommendations() });
+  });
+
+  router.post('/lifecycle/p3/recommendations/approve', (req, res) => {
+    const { recommendation_id, approver } = req.body;
+    if (!recommendation_id) {
+      res.status(400).json({ error: 'recommendation_id is required' });
+      return;
+    }
+    try {
+      const approved = p3Service.approveRecommendation(recommendation_id, approver || 'HUMAN_GOVERNOR');
+      res.json({ success: true, recommendation: approved });
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : 'Approval failed';
+      res.status(404).json({ error: message });
+    }
+  });
+
+  // 12. P4 AI & Compute Infrastructure Endpoints
+  router.get('/infra/p4/artifacts', (_req, res) => {
+    res.json({ artifacts: p4Service.getArtifacts() });
+  });
+
+  router.post('/infra/p4/artifacts', (req, res) => {
+    const { model_name, version, framework, weights_payload, hyperparameters, dataset_fingerprint, feature_schema } = req.body;
+    if (!model_name || !version || !framework || !weights_payload) {
+      res.status(400).json({ error: 'model_name, version, framework, and weights_payload are required' });
+      return;
+    }
+    const manifest = p4Service.registerArtifact(
+      model_name,
+      version,
+      framework,
+      weights_payload,
+      hyperparameters || {},
+      dataset_fingerprint || 'ds-default',
+      feature_schema || []
+    );
+    res.status(201).json({ manifest });
+  });
+
+  router.get('/infra/p4/artifacts/:artifactId/verify', (req, res) => {
+    const { artifactId } = req.params;
+    try {
+      const verification = p4Service.verifyArtifactIntegrity(artifactId);
+      res.json({ verification });
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : 'Verification failed';
+      res.status(404).json({ error: message });
+    }
+  });
+
+  router.get('/infra/p4/workers/status', (_req, res) => {
+    res.json({ status: p4Service.getWorkerPoolStatus() });
+  });
+
+  router.get('/infra/p4/jobs', (_req, res) => {
+    res.json({ tasks: p4Service.getTasks() });
+  });
+
+  router.get('/infra/p4/jobs/:jobId', (req, res) => {
+    const { jobId } = req.params;
+    const task = p4Service.getTask(jobId);
+    if (!task) {
+      res.status(404).json({ error: `Task ${jobId} not found` });
+      return;
+    }
+    res.json({ task });
+  });
+
+  router.post('/infra/p4/jobs/submit', (req, res) => {
+    const { task_type, priority, payload } = req.body;
+    if (!task_type || !priority) {
+      res.status(400).json({ error: 'task_type and priority are required' });
+      return;
+    }
+    const task = p4Service.submitTask(task_type, priority, payload || {});
+    res.status(202).json({ task });
+  });
+
+  router.post('/infra/p4/unified/infer', (req, res) => {
+    const { artifact_id, features } = req.body;
+    if (!artifact_id || !Array.isArray(features)) {
+      res.status(400).json({ error: 'artifact_id and features (2D array) are required' });
+      return;
+    }
+    try {
+      const result = p4Service.infer(artifact_id, features);
+      res.json({ result });
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : 'Inference failed';
+      res.status(500).json({ error: message });
+    }
+  });
+
+  router.post('/infra/p4/unified/evaluate', (req, res) => {
+    const { artifact_id, oos_dataset_fingerprint } = req.body;
+    if (!artifact_id) {
+      res.status(400).json({ error: 'artifact_id is required' });
+      return;
+    }
+    try {
+      const result = p4Service.evaluate(artifact_id, oos_dataset_fingerprint || 'oos-dataset-fingerprint');
+      res.json({ result });
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : 'Evaluation failed';
+      res.status(500).json({ error: message });
+    }
+  });
+
+  router.post('/infra/p4/unified/train', async (req, res) => {
+    const { model_name, framework, dataset_fingerprint, hyperparameters, feature_names } = req.body;
+    try {
+      const result = await p4Service.train({
+        model_name: model_name || 'ExperimentalQuantModel',
+        framework: framework || 'ONNX',
+        dataset_fingerprint: dataset_fingerprint || 'ds-fingerprint',
+        hyperparameters: hyperparameters || {},
+        feature_names: feature_names || ['f1', 'f2'],
+      });
+      res.json({ result });
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : 'Training failed';
+      res.status(500).json({ error: message });
+    }
   });
 
   return router;

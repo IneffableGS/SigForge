@@ -18,6 +18,7 @@ import {
   ReconciliationDiscrepancy,
 } from '../contracts/simulation.js';
 import { GovernanceService } from './GovernanceService.js';
+import { PersistentLedgerService } from './PersistentLedgerService.js';
 
 export class SimulationService {
   private tradeIntents: Map<string, TradeIntent> = new Map();
@@ -25,8 +26,14 @@ export class SimulationService {
   private economicSamples: Map<string, EconomicSample> = new Map();
   private researchIntents: Map<string, ResearchIntent> = new Map();
   private fourTruthsLedger: Map<string, FourTruthsRecord> = new Map();
+  private persistentLedger: PersistentLedgerService;
 
-  constructor(private governanceService: GovernanceService) {}
+  constructor(
+    private governanceService: GovernanceService,
+    persistentLedger?: PersistentLedgerService
+  ) {
+    this.persistentLedger = persistentLedger ?? new PersistentLedgerService();
+  }
 
   public getTradeIntents(): TradeIntent[] {
     return Array.from(this.tradeIntents.values());
@@ -137,6 +144,22 @@ export class SimulationService {
     const auth = params.authorizationId ? this.governanceService.getAuthorization(params.authorizationId) : null;
     const currentAccountScope = params.accountScope || auth?.account_scope_id || 'FUT-ACCT-SCOPE-1';
 
+    // Atomic execution lock to prevent duplicate attempts or race conditions
+    if (params.authorizationId) {
+      const lockAcquired = this.persistentLedger.acquireExecutionLock(params.authorizationId, intent.intent_id);
+      if (!lockAcquired) {
+        intent.status = 'REJECTED';
+        return {
+          success: false,
+          stage_reached: 'C08_D8_REJECTED',
+          intent,
+          c07_passed: true,
+          c08_passed: false,
+          rejection_reasons: ['P7_FAIL: Attempt cap exhausted or concurrent race lock active.'],
+        };
+      }
+    }
+
     const d8Result = this.governanceService.evaluateD8({
       intent,
       authorizationId: params.authorizationId,
@@ -150,6 +173,9 @@ export class SimulationService {
 
     const c08Result = this.governanceService.evaluateC08(d8Result);
     if (!c08Result.passed) {
+      if (params.authorizationId) {
+        this.persistentLedger.releaseExecutionLock(params.authorizationId);
+      }
       intent.status = 'REJECTED';
       const failFeasibility: ExecutionFeasibilityTruth = {
         feasibility_id: `FEAS-FAIL-${Date.now()}`,
@@ -208,19 +234,22 @@ export class SimulationService {
       timestamp_utc: new Date().toISOString(),
     };
 
-    // 3. Isolated Deterministic Simulation (OMS Execution)
+    // 3. Isolated Calibrated Simulation (OMS Execution with Microstructure Model)
     const orderId = `SIM-ORD-${Date.now()}`;
     const executionTruthId = `EX-TRUTH-${Date.now()}`;
 
-    // Realistic slippage model: base 1.5 bps + size impact proportional to notional
-    const slippageBps = 1.5 + (notionalUsdt / 10000) * 0.8;
-    const slippageMultiplier = intent.side === 'BUY' ? 1 + slippageBps / 10000 : 1 - slippageBps / 10000;
-    const avgFillPrice = params.requestedPrice * slippageMultiplier;
+    const calib = this.persistentLedger.simulateCalibratedExecution({
+      symbol: intent.symbol,
+      side: intent.side,
+      orderType: 'MARKET_TAKER',
+      requestedQty: params.requestedQty,
+      requestedPrice: params.requestedPrice,
+    });
 
-    // Taker fee rate: 0.05% (5.0 bps)
-    const feeRate = 0.0005;
-    const totalFeeUsdt = notionalUsdt * feeRate;
-    const totalSlippageUsdt = Math.abs(avgFillPrice - params.requestedPrice) * params.requestedQty;
+    const avgFillPrice = calib.executedPrice;
+    const slippageBps = calib.slippageBps;
+    const totalFeeUsdt = calib.feeUsdt;
+    const totalSlippageUsdt = calib.slippageUsdt;
 
     const fill: SimulatedFill = {
       fill_id: `FILL-${Date.now()}-001`,
@@ -253,8 +282,30 @@ export class SimulationService {
 
     this.executionTruthLedger.set(executionTruthId, executionTruth);
 
-    // Consume attempt if authorization was present
+    // Commit to persistent WAL and consume attempt if authorization was present
     if (params.authorizationId) {
+      this.persistentLedger.commitExecutionAttempt({
+        authorization_id: params.authorizationId,
+        intent_id: intent.intent_id,
+        symbol: intent.symbol,
+        side: intent.side,
+        order_type: 'MARKET_TAKER',
+        requested_qty: params.requestedQty,
+        requested_price: params.requestedPrice,
+        executed_qty: params.requestedQty,
+        executed_price: avgFillPrice,
+        fee_bps: calib.feeBps,
+        fee_usdt: totalFeeUsdt,
+        slippage_bps: slippageBps,
+        slippage_usdt: totalSlippageUsdt,
+        funding_drift_bps: 3.0,
+        gross_pnl_bps: calib.grossPnlBps,
+        gross_pnl_usdt: calib.grossPnlUsdt,
+        net_pnl_bps: calib.netPnlBps,
+        net_pnl_usdt: calib.netPnlUsdt,
+        recorded_at_utc: new Date().toISOString(),
+      });
+
       this.governanceService.recordAttemptConsumption(
         params.authorizationId,
         params.decision.decision_id,
@@ -428,6 +479,18 @@ export class SimulationService {
       aborted_count: aborted.length,
       aborted_intents: aborted,
     };
+  }
+
+  public getPersistentLedgerState() {
+    return this.persistentLedger.getState();
+  }
+
+  public getPersistentLedgerRecords() {
+    return this.persistentLedger.getRecords();
+  }
+
+  public getResearchFeedbackSamples() {
+    return this.persistentLedger.getResearchFeedbackSamples();
   }
 }
 

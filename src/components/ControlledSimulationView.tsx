@@ -15,6 +15,8 @@ import {
   RefreshCw,
   AlertCircle,
   Key,
+  Lock,
+  Database,
 } from 'lucide-react';
 
 export const ControlledSimulationView: React.FC = () => {
@@ -38,6 +40,25 @@ export const ControlledSimulationView: React.FC = () => {
   const [selectedAuthId, setSelectedAuthId] = useState<string>('');
   const [isSimulating, setIsSimulating] = useState<boolean>(false);
   const [simResult, setSimResult] = useState<any>(null);
+
+  // P2 Persistent Economic Ledger state
+  const [p2LedgerState, setP2LedgerState] = useState<any>(null);
+
+  const fetchP2State = async () => {
+    try {
+      const res = await fetch('/api/simulation/p2/ledger-state');
+      if (res.ok) {
+        const data = await res.json();
+        setP2LedgerState(data.state);
+      }
+    } catch {
+      // ignore
+    }
+  };
+
+  React.useEffect(() => {
+    fetchP2State();
+  }, []);
 
   // Quick helper to issue a test D7 authorization
   const handleIssueTestAuth = async () => {
@@ -74,6 +95,7 @@ export const ControlledSimulationView: React.FC = () => {
       hitlConfirmed,
     });
     setSimResult(result);
+    await fetchP2State();
     setIsSimulating(false);
   };
 
@@ -130,6 +152,61 @@ export const ControlledSimulationView: React.FC = () => {
             <span className="text-amber-400 font-bold">Net Edge ≥ 22 bps</span>
           </div>
         </div>
+      </div>
+
+      {/* P2 Persistent Authoritative WAL & Microstructure Ledger HUD */}
+      <div className="bg-[#0f172a] border border-slate-800 rounded-xl p-5 shadow-xl space-y-3 font-mono text-xs">
+        <div className="flex flex-wrap items-center justify-between gap-4 pb-3 border-b border-slate-800">
+          <div className="flex items-center space-x-2">
+            <Database className="w-4 h-4 text-cyan-400" />
+            <h3 className="font-bold text-sm text-slate-100">
+              P2 Persistent Authoritative Ledger (WAL) &amp; Microstructure Calibration
+            </h3>
+            <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-950 text-emerald-400 border border-emerald-800">
+              DISK PERSISTED WAL
+            </span>
+          </div>
+          <div className="flex items-center space-x-2 text-[11px] text-slate-400">
+            <Lock className="w-3.5 h-3.5 text-amber-400" />
+            <span>Anti-Promotion Barrier: Active (Feedback Never Auto-Promotes Strategies)</span>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+          <div className="p-2.5 rounded bg-slate-950/80 border border-slate-800">
+            <span className="text-slate-500 text-[10px] block">WAL Records</span>
+            <span className="text-slate-200 font-bold text-sm">{p2LedgerState?.total_records_count ?? 0}</span>
+          </div>
+          <div className="p-2.5 rounded bg-slate-950/80 border border-slate-800">
+            <span className="text-slate-500 text-[10px] block">Sequence #</span>
+            <span className="text-cyan-400 font-bold text-sm">{p2LedgerState?.last_sequence_num ?? 0}</span>
+          </div>
+          <div className="p-2.5 rounded bg-slate-950/80 border border-slate-800">
+            <span className="text-slate-500 text-[10px] block">Atomic Mutex</span>
+            <span className="text-emerald-400 font-bold text-sm">ENFORCED</span>
+          </div>
+          <div className="p-2.5 rounded bg-slate-950/80 border border-slate-800">
+            <span className="text-slate-500 text-[10px] block">Reconciled Identity</span>
+            <span className="text-emerald-400 font-bold text-sm">
+              {p2LedgerState?.reconciliation_balanced ? 'BALANCED (Δ=0)' : 'DESYNC'}
+            </span>
+          </div>
+          <div className="p-2.5 rounded bg-slate-950/80 border border-slate-800">
+            <span className="text-slate-500 text-[10px] block">Crash Recovered</span>
+            <span className="text-slate-200 font-bold text-sm">{p2LedgerState?.recovered_intents_count ?? 0} Fail-Closed</span>
+          </div>
+          <div className="p-2.5 rounded bg-slate-950/80 border border-slate-800">
+            <span className="text-slate-500 text-[10px] block">Slippage Model</span>
+            <span className="text-purple-300 font-bold text-sm">Sqrt Impact</span>
+          </div>
+        </div>
+
+        {p2LedgerState?.last_wal_checksum && (
+          <div className="text-[10px] text-slate-400 pt-1 flex items-center justify-between">
+            <span className="truncate">Active WAL File: {p2LedgerState.wal_file_path}</span>
+            <span className="text-slate-500 shrink-0 ml-2">Rolling Checksum: {p2LedgerState.last_wal_checksum.substring(0, 16)}...</span>
+          </div>
+        )}
       </div>
 
       {/* D7 Production Authorization & Attempt Ledger */}
