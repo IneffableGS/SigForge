@@ -17,6 +17,7 @@ import {
   ChevronUp,
   AlertTriangle,
   Flame,
+  Sparkles,
 } from 'lucide-react';
 
 export const DecisionCouncil: React.FC<{ onNavigateToExecution?: () => void }> = ({
@@ -31,6 +32,8 @@ export const DecisionCouncil: React.FC<{ onNavigateToExecution?: () => void }> =
     analysisStatusText,
     runAnalysis,
     generateTradeIntent,
+    selectedLeverage,
+    applyRecommendedLeverage,
   } = useSigForge();
 
   const [expandedTraceSeatId, setExpandedTraceSeatId] = useState<string | null>(null);
@@ -65,7 +68,8 @@ export const DecisionCouncil: React.FC<{ onNavigateToExecution?: () => void }> =
 
   const handleGenerateIntent = () => {
     const direction = councilConsensus.compositeScore >= 0 ? 'BUY' : 'SELL';
-    generateTradeIntent(direction);
+    // Generates intent with 5% USDT equity allocation and user/strategy selected leverage (e.g. 37x)
+    generateTradeIntent(direction, 0.05, selectedLeverage);
     if (onNavigateToExecution) {
       onNavigateToExecution();
     }
@@ -128,7 +132,13 @@ export const DecisionCouncil: React.FC<{ onNavigateToExecution?: () => void }> =
             </div>
           </div>
 
-          <div className="flex items-center space-x-2">
+          <div className="flex flex-wrap items-center gap-2">
+            {/* Recommended Leverage Badge */}
+            <div className="px-3 py-1.5 rounded-lg border font-mono text-xs font-bold bg-indigo-950/80 border-indigo-600/80 text-indigo-300 flex items-center gap-1.5 shadow-sm">
+              <Sparkles className="w-3.5 h-3.5 text-indigo-400" />
+              <span>策略推荐杠杆: {councilConsensus.recommendedLeverage || 37}x</span>
+            </div>
+
             {/* Regime Badge */}
             <div className={`px-3 py-1.5 rounded-lg border font-mono text-xs font-bold uppercase ${getRegimeColor(councilConsensus.regime)}`}>
               Regime: {councilConsensus.regime.replace('_', ' ')}
@@ -233,7 +243,15 @@ export const DecisionCouncil: React.FC<{ onNavigateToExecution?: () => void }> =
             </div>
           </div>
 
-          <div className="flex items-center space-x-3">
+          <div className="flex flex-wrap items-center gap-2.5">
+            <button
+              onClick={() => applyRecommendedLeverage(councilConsensus.recommendedLeverage || 37)}
+              className="px-3 py-2 rounded-lg border border-indigo-500/60 bg-indigo-950/80 hover:bg-indigo-900 text-xs font-bold text-indigo-300 transition-all flex items-center gap-1.5 shadow-sm"
+              title="一键将执行杠杆更新为策略推荐杠杆"
+            >
+              <Sparkles className="w-3.5 h-3.5 text-indigo-400" />
+              <span>设置推荐杠杆 ({councilConsensus.recommendedLeverage || 37}x)</span>
+            </button>
             <button
               onClick={() => runAnalysis()}
               disabled={isAnalyzing}

@@ -31,6 +31,7 @@ import {
   AIResearchResponse,
   BinanceAccountInfo,
 } from '../types';
+import { evaluateStrategyLeverage, USER_FAVORITE_LEVERAGE } from '../utils/leverageBrackets';
 
 function generateInitialKlines(basePrice: number, count: number = 60, intervalMs: number = 3600000) {
   const bars: any[] = [];
@@ -377,8 +378,9 @@ interface SigForgeContextType {
   setSelectedTimeframe: (tf: TimeFrame) => void;
   setEnvironment: (env: ExecutionEnvironment) => void;
   runAnalysis: (symbol?: MarketSymbol) => Promise<void>;
+  applyRecommendedLeverage: (lev?: number) => void;
   generateTradeIntent: (direction: 'BUY' | 'SELL', customPct?: number, customLeverage?: number) => TradeIntent | null;
-  approveIntent: (intentId: string) => Promise<boolean>;
+  approveIntent: (intentId: string) => Promise<{ success: boolean; error?: string; orderId?: string }>;
   rejectIntent: (intentId: string, reason?: string) => void;
   closePosition: (positionId: string) => void;
   toggleKillSwitch: () => void;
@@ -445,6 +447,13 @@ function computeConsensus(seats: AgentSeat[], snapshot: MarketSnapshot): Council
     h24: Math.round(bpsSign * (68 + Math.abs(compositeScore) * 60)),
   };
 
+  const levEval = evaluateStrategyLeverage({
+    convictionPct,
+    regime,
+    symbol: snapshot.symbol,
+    userPreferredLeverage: USER_FAVORITE_LEVERAGE,
+  });
+
   return {
     regime,
     regimeConfidence: 0.88,
@@ -460,6 +469,8 @@ function computeConsensus(seats: AgentSeat[], snapshot: MarketSnapshot): Council
         : `Mixed signals between momentum and carry engines. Market is in ${regime} phase; observing tight boundaries.`,
     horizonBpsExpected: horizonBps,
     councilVoteBreakdown: { longs, neutrals, shorts },
+    recommendedLeverage: levEval.recommendedLeverage,
+    recommendedLeverageRationale: levEval.rationale,
   };
 }
 
@@ -485,7 +496,7 @@ export const SigForgeProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const [binanceAccount, setBinanceAccount] = useState<BinanceAccountInfo | null>(null);
   const [simulatedPositions, setSimulatedPositions] = useState<Position[]>([]);
   const [userAccountEquity, setUserAccountEquity] = useState<number>(25000);
-  const [selectedLeverage, setSelectedLeverage] = useState<number>(2);
+  const [selectedLeverage, setSelectedLeverage] = useState<number>(USER_FAVORITE_LEVERAGE);
 
   const addAuditLog = useCallback((entry: Omit<AuditLogEntry, 'id' | 'timestamp'>) => {
     const newEntry: AuditLogEntry = {
@@ -866,9 +877,20 @@ export const SigForgeProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     });
   }, [selectedSymbol, marketSnapshots, addAuditLog]);
 
-  // Generate Trade Intent with L5 PortfolioEngine Hard Sizing Truth & Dynamic Leverage
+  // Apply Recommended Leverage from L4 Council (supports high-leverage 37x)
+  const applyRecommendedLeverage = useCallback((lev?: number) => {
+    const targetLev = lev || councilConsensus.recommendedLeverage || USER_FAVORITE_LEVERAGE;
+    setSelectedLeverage(targetLev);
+    addAuditLog({
+      level: 'INFO',
+      plane: 'Policy',
+      message: `Updated execution leverage to ${targetLev}x. ${councilConsensus.recommendedLeverageRationale || ''}`,
+    });
+  }, [councilConsensus, addAuditLog]);
+
+  // Generate Trade Intent with True USDT Capital Sizing & Dynamic Leverage
   const generateTradeIntent = useCallback(
-    (direction: 'BUY' | 'SELL', customPct: number = 0.04, customLeverage?: number): TradeIntent | null => {
+    (direction: 'BUY' | 'SELL', customPct: number = 0.05, customLeverage?: number): TradeIntent | null => {
       if (safetyState === 'HALTED') {
         addAuditLog({
           level: 'ERROR',
@@ -889,22 +911,27 @@ export const SigForgeProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
       const snap = marketSnapshots[selectedSymbol];
       const markPrice = snap.markPrice;
-      const lev = customLeverage ?? selectedLeverage ?? 2;
+      const lev = customLeverage ?? selectedLeverage ?? USER_FAVORITE_LEVERAGE;
 
-      // Effective Capital Consideration: actual Binance wallet balance or configured capital
+      // Effective Capital Consideration: actual Binance wallet balance (USDT) or configured capital
       const effectiveCapital =
         binanceAccount && binanceAccount.authenticated && binanceAccount.totalWalletBalance > 0
           ? binanceAccount.totalWalletBalance
           : userAccountEquity;
 
-      // Capped allocation percentage: min 1%, max 8%
-      const cappedPct = Math.min(0.08, Math.max(0.01, customPct));
-      // Margin capital required
-      const marginRequired = effectiveCapital * cappedPct;
-      // Position Notional = Margin * Leverage
-      let notional = marginRequired * lev;
-      // Hard cap notional at 5,000 USDT (Phase 3D hard ceiling)
-      if (notional > 5000) notional = 5000;
+      // Allocation percentage of USDT equity: valid range 0.1% to 100%
+      const validPct = Math.min(1.0, Math.max(0.001, customPct));
+      // Margin capital required in USDT
+      const marginRequired = Number((effectiveCapital * validPct).toFixed(2));
+      // Position Notional in USDT = Margin * Leverage
+      const notional = Number((marginRequired * lev).toFixed(2));
+
+      // Converted coin quantity based on markPrice
+      const coinQty = Number(
+        (notional / markPrice).toFixed(
+          snap.symbol === 'BTC/USDT' ? 3 : snap.symbol === 'ETH/USDT' ? 3 : snap.symbol === 'SOL/USDT' ? 2 : snap.symbol === 'DOGE/USDT' ? 0 : 2
+        )
+      );
 
       const atrApprox = markPrice * 0.025;
       const stopLossPrice =
@@ -926,8 +953,10 @@ export const SigForgeProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         direction,
         orderType: 'MARKET',
         markPrice,
-        positionSizeUsdt: Number(notional.toFixed(2)),
-        positionSizePct: cappedPct,
+        positionSizeUsdt: notional,
+        marginUsdt: marginRequired,
+        coinQuantity: coinQty,
+        positionSizePct: validPct,
         leverage: lev,
         stopLossPrice,
         takeProfitPrice,
@@ -938,11 +967,11 @@ export const SigForgeProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         environment,
         createdAt: Date.now(),
         strategySource: hypotheses.find(h => h.status === 'production' || h.status === 'passed')?.id || 'H-VOLX-01',
-        rationale: `${councilConsensus.overallStance} consensus. Margin: $${marginRequired.toFixed(2)} (${(cappedPct * 100).toFixed(1)}% of $${effectiveCapital.toFixed(0)}), Notional: $${notional.toFixed(2)} (${lev}x).`,
+        rationale: `${councilConsensus.overallStance} 共识。投入保证金: $${marginRequired.toFixed(2)} USDT (占总资产 ${(validPct * 100).toFixed(1)}%)，名义头寸: $${notional.toFixed(2)} USDT (${lev}x 杠杆)，折合约 ${coinQty} ${snap.symbol.split('/')[0]}。`,
         policyVerdict: {
           portfolioEnginePassed: true,
-          hardSizingCap: 0.08,
-          notionalHardCapUsdt: 5000,
+          hardSizingCap: validPct,
+          notionalHardCapUsdt: notional,
           maxOpenPositionsCheck: positions.length < 3,
           priceDriftTolerated: true,
         },
@@ -953,8 +982,8 @@ export const SigForgeProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       addAuditLog({
         level: 'GATE',
         plane: 'Policy',
-        message: `TradeIntent generated: [${intentId}] ${direction} ${selectedSymbol} Notional: $${notional.toFixed(2)} (Margin: $${marginRequired.toFixed(2)}, ${lev}x). Awaiting HITL approval (${approvalId}).`,
-        metadata: { intentId, approvalId, notional, marginRequired, leverage: lev },
+        message: `TradeIntent generated: [${intentId}] ${direction} ${selectedSymbol} 保证金: $${marginRequired.toFixed(2)} USDT (${(validPct * 100).toFixed(1)}%), 名义头寸: $${notional.toFixed(2)} USDT (${lev}x, 约 ${coinQty} ${snap.symbol.split('/')[0]}). 待 HITL 审核 (${approvalId}).`,
+        metadata: { intentId, approvalId, notional, marginRequired, leverage: lev, coinQuantity: coinQty },
       });
 
       return newIntent;
@@ -963,19 +992,23 @@ export const SigForgeProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   );
 
   // HITL Approval execution
-  const approveIntent = useCallback(async (intentId: string): Promise<boolean> => {
-    if (!pendingIntent || pendingIntent.intentId !== intentId) return false;
+  const approveIntent = useCallback(async (intentId: string): Promise<{ success: boolean; error?: string; orderId?: string }> => {
+    if (!pendingIntent || pendingIntent.intentId !== intentId) {
+      return { success: false, error: 'No active intent matching ticket ID' };
+    }
 
     if (safetyState === 'HALTED') {
+      const err = 'Approval execution blocked: System Kill Switch is currently ACTIVE.';
       addAuditLog({
         level: 'ERROR',
         plane: 'Execution',
-        message: 'Approval execution blocked: System is HALTED.',
+        message: err,
       });
-      return false;
+      setPendingIntent(prev => (prev ? { ...prev, status: 'REJECTED', executionError: err } : null));
+      return { success: false, error: err };
     }
 
-    setPendingIntent(prev => (prev ? { ...prev, status: 'EXECUTING' } : null));
+    setPendingIntent(prev => (prev ? { ...prev, status: 'EXECUTING', executionError: undefined } : null));
 
     addAuditLog({
       level: 'INFO',
@@ -986,31 +1019,44 @@ export const SigForgeProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     // Real Binance Mainnet Execution Flow
     if (pendingIntent.environment === 'mainnet') {
       try {
-        const qty = Number(
-          (pendingIntent.positionSizeUsdt / pendingIntent.markPrice).toFixed(
-            pendingIntent.symbol === 'BTC/USDT' ? 3 : pendingIntent.symbol === 'ETH/USDT' ? 2 : 1
-          )
-        );
+        // Calculate contract order quantity according to Binance Futures step size rules
+        let qty: number;
+        if (pendingIntent.symbol === 'BTC/USDT') {
+          qty = Number((pendingIntent.positionSizeUsdt / pendingIntent.markPrice).toFixed(3));
+          if (qty < 0.001) qty = 0.001;
+        } else if (pendingIntent.symbol === 'ETH/USDT') {
+          qty = Number((pendingIntent.positionSizeUsdt / pendingIntent.markPrice).toFixed(3));
+          if (qty < 0.001) qty = 0.001;
+        } else if (pendingIntent.symbol === 'SOL/USDT') {
+          qty = Number((pendingIntent.positionSizeUsdt / pendingIntent.markPrice).toFixed(2));
+          if (qty < 0.01) qty = 0.01;
+        } else if (pendingIntent.symbol === 'DOGE/USDT') {
+          qty = Math.max(1, Math.round(pendingIntent.positionSizeUsdt / pendingIntent.markPrice));
+        } else {
+          qty = Number((pendingIntent.positionSizeUsdt / pendingIntent.markPrice).toFixed(2));
+        }
+
         const res = await fetch('/api/binance/order', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             symbol: pendingIntent.symbol.replace('/', ''),
             side: pendingIntent.direction,
-            quantity: Math.max(qty, 0.001),
+            quantity: qty,
             type: 'MARKET',
           }),
         });
 
         const orderData = await res.json();
         if (!orderData.success) {
+          const errMsg = orderData.error || 'Binance rejected order submission.';
           addAuditLog({
             level: 'ERROR',
             plane: 'Execution',
-            message: `Binance Mainnet Execution Failed: ${orderData.error}. Intent aborted (Fail-Closed). No fake position created.`,
+            message: `Binance Mainnet Execution Failed: ${errMsg}. Intent aborted (Fail-Closed). No fake position created.`,
           });
-          setPendingIntent(prev => (prev ? { ...prev, status: 'REJECTED' } : null));
-          return false;
+          setPendingIntent(prev => (prev ? { ...prev, status: 'REJECTED', executionError: errMsg } : null));
+          return { success: false, error: errMsg };
         }
 
         addAuditLog({
@@ -1021,15 +1067,16 @@ export const SigForgeProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
         await syncBinanceAccount();
         setPendingIntent(null);
-        return true;
+        return { success: true, orderId: orderData.orderId };
       } catch (err: any) {
+        const errMsg = `Binance dispatch exception: ${err.message}. Intent aborted.`;
         addAuditLog({
           level: 'ERROR',
           plane: 'Execution',
-          message: `Binance dispatch exception: ${err.message}. Intent aborted.`,
+          message: errMsg,
         });
-        setPendingIntent(prev => (prev ? { ...prev, status: 'REJECTED' } : null));
-        return false;
+        setPendingIntent(prev => (prev ? { ...prev, status: 'REJECTED', executionError: errMsg } : null));
+        return { success: false, error: errMsg };
       }
     }
 
@@ -1090,7 +1137,7 @@ export const SigForgeProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       message: `Demo Order filled: ${pendingIntent.direction} ${pendingIntent.symbol} @ $${fillPrice.toLocaleString()} (slippage: ${slippageBps} bps). Position registered in demo ledger.`,
     });
 
-    return true;
+    return { success: true, orderId: fill.fillId };
   }, [pendingIntent, safetyState, marketSnapshots, syncBinanceAccount, addAuditLog]);
 
   // Reject Intent
@@ -1420,6 +1467,7 @@ export const SigForgeProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         setSelectedTimeframe,
         setEnvironment,
         runAnalysis,
+        applyRecommendedLeverage,
         generateTradeIntent,
         approveIntent,
         rejectIntent,

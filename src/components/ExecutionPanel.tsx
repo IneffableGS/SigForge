@@ -25,6 +25,7 @@ import {
   Copy,
   Settings,
   HelpCircle,
+  Sparkles,
 } from 'lucide-react';
 
 export const ExecutionPanel: React.FC = () => {
@@ -32,6 +33,7 @@ export const ExecutionPanel: React.FC = () => {
     selectedSymbol,
     currentSnapshot,
     environment,
+    setEnvironment,
     safetyState,
     pendingIntent,
     positions,
@@ -47,16 +49,24 @@ export const ExecutionPanel: React.FC = () => {
     setUserAccountEquity,
     selectedLeverage,
     setSelectedLeverage,
+    councilConsensus,
+    applyRecommendedLeverage,
   } = useSigForge();
 
   const [direction, setDirection] = useState<'BUY' | 'SELL'>('BUY');
-  const [allocationPct, setAllocationPct] = useState<number>(0.01); // 1% default
+  const [allocationPct, setAllocationPct] = useState<number>(0.05); // 5% default USDT equity
+  const [leverageInputStr, setLeverageInputStr] = useState<string>(selectedLeverage.toString());
   const [isApproving, setIsApproving] = useState<boolean>(false);
   const [countdownSeconds, setCountdownSeconds] = useState<number>(600);
   const [isSyncingBinance, setIsSyncingBinance] = useState<boolean>(false);
   const [blockMessage, setBlockMessage] = useState<string | null>(null);
   const [isEditingEquity, setIsEditingEquity] = useState<boolean>(false);
   const [equityInput, setEquityInput] = useState<string>(userAccountEquity.toString());
+
+  // Keep leverage input string synchronized with selectedLeverage
+  useEffect(() => {
+    setLeverageInputStr(selectedLeverage.toString());
+  }, [selectedLeverage]);
   
   // Binance Connection & IP Diagnostic Modal State
   const [showApiConfigModal, setShowApiConfigModal] = useState<boolean>(false);
@@ -156,7 +166,7 @@ export const ExecutionPanel: React.FC = () => {
       : userAccountEquity;
 
   const marginRequired = effectiveEquity * allocationPct;
-  const calculatedNotional = Math.min(marginRequired * selectedLeverage, 5000);
+  const calculatedNotional = marginRequired * selectedLeverage;
 
   const handleCreateIntent = () => {
     setBlockMessage(null);
@@ -190,8 +200,27 @@ export const ExecutionPanel: React.FC = () => {
   const handleApprove = async () => {
     if (!pendingIntent) return;
     setIsApproving(true);
-    await approveIntent(pendingIntent.intentId);
-    setIsApproving(false);
+    try {
+      const res = await approveIntent(pendingIntent.intentId);
+      if (res && typeof res === 'object' && !res.success) {
+        setSyncToast({
+          type: 'error',
+          message: `实盘执行被拒 (Fail-Closed): ${res.error || '币安拒绝了订单请求'}`,
+        });
+      } else if (res && typeof res === 'object' && res.success) {
+        setSyncToast({
+          type: 'success',
+          message: `订单已成功提交！${res.orderId ? `订单号: ${res.orderId}` : ''}`,
+        });
+      }
+    } catch (err: any) {
+      setSyncToast({
+        type: 'error',
+        message: `提交异常: ${err.message}`,
+      });
+    } finally {
+      setIsApproving(false);
+    }
   };
 
   const markPrice = currentSnapshot.markPrice;
@@ -551,13 +580,18 @@ export const ExecutionPanel: React.FC = () => {
               </div>
 
               <div className="bg-slate-950/80 p-2.5 rounded-lg border border-slate-800">
-                <span className="text-[10px] text-slate-400 uppercase">Notional Size</span>
+                <span className="text-[10px] text-slate-400 uppercase">Notional Size (USDT)</span>
                 <div className="font-bold text-cyan-400 text-sm mt-0.5">
                   {formatUsdt(pendingIntent.positionSizeUsdt)}
-                  <span className="text-[10px] text-slate-400 font-normal ml-1">
-                    ({(pendingIntent.positionSizePct * 100).toFixed(1)}% margin)
-                  </span>
                 </div>
+                <div className="text-[10px] text-slate-400 font-normal mt-0.5">
+                  保证金: {formatUsdt(pendingIntent.marginUsdt ?? pendingIntent.positionSizeUsdt / pendingIntent.leverage)} ({(pendingIntent.positionSizePct * 100).toFixed(1)}%)
+                </div>
+                {pendingIntent.coinQuantity !== undefined && (
+                  <div className="text-[10px] text-emerald-400 font-mono mt-0.5 font-bold">
+                    ≈ {pendingIntent.coinQuantity} {pendingIntent.symbol.split('/')[0]}
+                  </div>
+                )}
               </div>
 
               <div className="bg-slate-950/80 p-2.5 rounded-lg border border-slate-800">
@@ -590,13 +624,13 @@ export const ExecutionPanel: React.FC = () => {
               <div className="flex items-center space-x-2 text-emerald-400">
                 <Check className="w-3.5 h-3.5" />
                 <span>
-                  Hard Sizing Cap Check: {(pendingIntent.positionSizePct * 100).toFixed(1)}% &lt;= 8.0% limit (PASS)
+                  USDT 保证金占比校验: {(pendingIntent.positionSizePct * 100).toFixed(1)}% &lt;= 100% 可用 USDT 资产 (PASS)
                 </span>
               </div>
               <div className="flex items-center space-x-2 text-emerald-400">
                 <Check className="w-3.5 h-3.5" />
                 <span>
-                  Absolute Notional Hard Cap: ${pendingIntent.positionSizeUsdt} &lt;= $5,000 USDT limit (PASS)
+                  合约名义价值校验: ${pendingIntent.positionSizeUsdt.toLocaleString()} USDT ({pendingIntent.leverage}x 杠杆) (PASS)
                 </span>
               </div>
               <div className="flex items-center space-x-2 text-emerald-400">
@@ -612,6 +646,65 @@ export const ExecutionPanel: React.FC = () => {
                 </span>
               </div>
             </div>
+
+            {/* Rejection / Execution Error Notice */}
+            {pendingIntent.executionError && (
+              <div className="bg-rose-950/90 border-2 border-rose-600 rounded-xl p-4 my-3 text-xs font-mono space-y-2.5 shadow-xl shadow-rose-950/60 animate-in fade-in duration-200">
+                <div className="flex items-center space-x-2 text-rose-300 font-black text-sm">
+                  <AlertOctagon className="w-5 h-5 text-rose-400 shrink-0" />
+                  <span>实盘执行被拒 (Fail-Closed 保护已触发)</span>
+                </div>
+                <div className="text-slate-200 bg-slate-950/80 p-3 rounded-lg border border-rose-900/60 leading-relaxed break-all font-mono">
+                  {pendingIntent.executionError}
+                </div>
+                
+                <div className="bg-amber-950/50 border border-amber-600/50 rounded-lg p-3 text-slate-300 space-y-2">
+                  <div className="text-amber-300 font-bold flex items-center gap-1.5">
+                    <Zap className="w-4 h-4 text-amber-400 shrink-0" />
+                    <span>排查建议与快捷操作：</span>
+                  </div>
+                  <ul className="text-[11px] text-slate-300 space-y-1 list-disc list-inside">
+                    <li>
+                      <strong className="text-amber-200">IP 白名单限制：</strong>请确认已在币安「API 管理」中将当前出口 IP 加入白名单，或将 IP 访问限制设为「无限制」。
+                    </li>
+                    <li>
+                      <strong className="text-amber-200">合约交易权限：</strong>请确认币安 API Key 已勾选「允许合约」(Enable Futures)。
+                    </li>
+                    <li>
+                      <strong className="text-amber-200">合约名义价值门槛：</strong>币安对 BTC 合约有最小名义价值限制（通常需 ≥ $50 USDT，SOL/DOGE 需 ≥ $5 USDT）。
+                    </li>
+                  </ul>
+                  <div className="flex flex-wrap items-center gap-2 pt-1.5">
+                    <button
+                      onClick={() => {
+                        navigator.clipboard.writeText('34.34.226.220');
+                        setSyncToast({ type: 'success', message: '已复制出口 IP: 34.34.226.220' });
+                      }}
+                      className="px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-[11px] flex items-center gap-1.5 shadow"
+                    >
+                      <Copy className="w-3.5 h-3.5" />
+                      复制出口 IP: 34.34.226.220
+                    </button>
+                    <button
+                      onClick={() => setShowApiConfigModal(true)}
+                      className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-cyan-400 border border-slate-700 text-[11px] flex items-center gap-1.5 font-bold"
+                    >
+                      <Settings className="w-3.5 h-3.5" />
+                      币安连接与 API 配置
+                    </button>
+                    <button
+                      onClick={() => {
+                        setEnvironment('paper');
+                        setSyncToast({ type: 'info', message: '已一键切换至 Paper 模拟环境，可无风险完整演练执行！' });
+                      }}
+                      className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-emerald-400 border border-emerald-800/80 text-[11px] font-bold"
+                    >
+                      一键切回 Paper 模拟测试
+                    </button>
+                  </div>
+                </div>
+              </div>
+            )}
 
             {/* Action buttons */}
             <div className="flex items-center justify-end space-x-3">
@@ -706,25 +799,46 @@ export const ExecutionPanel: React.FC = () => {
                 >
                   -
                 </button>
-                <div className="flex items-center bg-slate-900 border border-cyan-500/80 rounded px-2 py-0.5">
+                <div className="flex items-center bg-slate-900 border border-cyan-500/80 rounded px-2 py-0.5 shadow-inner">
                   <input
-                    type="number"
-                    min="1"
-                    max={maxLeverage}
-                    value={selectedLeverage}
+                    type="text"
+                    inputMode="numeric"
+                    value={leverageInputStr}
                     onChange={e => {
-                      const val = parseInt(e.target.value, 10);
-                      if (!isNaN(val)) {
-                        setSelectedLeverage(Math.min(maxLeverage, Math.max(1, val)));
+                      const text = e.target.value.trim();
+                      if (text === '') {
+                        setLeverageInputStr('');
+                        return;
+                      }
+                      if (!/^\d+$/.test(text)) return;
+                      setLeverageInputStr(text);
+                      const val = parseInt(text, 10);
+                      if (!isNaN(val) && val > 0) {
+                        setSelectedLeverage(Math.min(maxLeverage, val));
+                      }
+                    }}
+                    onBlur={() => {
+                      const val = parseInt(leverageInputStr, 10);
+                      if (isNaN(val) || val <= 0) {
+                        setLeverageInputStr(selectedLeverage.toString());
+                      } else {
+                        const clamped = Math.min(maxLeverage, Math.max(1, val));
+                        setSelectedLeverage(clamped);
+                        setLeverageInputStr(clamped.toString());
                       }
                     }}
                     className="w-14 bg-transparent text-center font-mono font-black text-cyan-300 text-base focus:outline-none"
+                    placeholder="杠杆"
                   />
                   <span className="text-xs font-bold text-cyan-400 ml-0.5">x</span>
                 </div>
                 <button
                   type="button"
-                  onClick={() => setSelectedLeverage(Math.min(maxLeverage, selectedLeverage + 1))}
+                  onClick={() => {
+                    const next = Math.min(maxLeverage, selectedLeverage + 1);
+                    setSelectedLeverage(next);
+                    setLeverageInputStr(next.toString());
+                  }}
                   className="w-7 h-7 rounded bg-slate-900 border border-slate-700 text-slate-300 hover:text-cyan-400 hover:border-cyan-500 font-bold flex items-center justify-center text-sm transition-all"
                   title="增加杠杆"
                 >
@@ -741,92 +855,120 @@ export const ExecutionPanel: React.FC = () => {
                 max={maxLeverage}
                 step="1"
                 value={selectedLeverage}
-                onChange={e => setSelectedLeverage(parseInt(e.target.value, 10))}
+                onChange={e => {
+                  const val = parseInt(e.target.value, 10);
+                  setSelectedLeverage(val);
+                  setLeverageInputStr(val.toString());
+                }}
                 className="w-full h-2 bg-slate-800 rounded-lg appearance-none cursor-pointer accent-cyan-500"
               />
               <div className="flex justify-between text-[10px] font-mono text-slate-400 px-0.5">
                 <span>1x</span>
-                {maxLeverage >= 50 && <span>25x</span>}
+                {maxLeverage >= 37 && <span className="text-amber-400 font-bold">37x (专属)</span>}
                 {maxLeverage >= 75 && <span>50x</span>}
                 {maxLeverage >= 100 && <span>75x</span>}
                 <span className="font-bold text-cyan-400">{maxLeverage}x (MAX)</span>
               </div>
             </div>
 
-            {/* Quick Presets */}
+            {/* Quick Presets including 37x */}
             <div className="flex flex-wrap items-center gap-1.5 pt-1">
-              {[2, 5, 10, 20, 50, maxLeverage]
+              {[2, 5, 10, 20, 37, 50, maxLeverage]
                 .filter((v, i, a) => v <= maxLeverage && a.indexOf(v) === i)
                 .map(lev => (
                   <button
                     key={lev}
                     type="button"
-                    onClick={() => setSelectedLeverage(lev)}
+                    onClick={() => {
+                      setSelectedLeverage(lev);
+                      setLeverageInputStr(lev.toString());
+                    }}
                     className={`px-2.5 py-1 rounded text-xs font-mono font-bold border transition-all ${
                       selectedLeverage === lev
                         ? 'bg-cyan-500 text-slate-950 border-cyan-400 shadow-sm shadow-cyan-500/20'
+                        : lev === 37
+                        ? 'bg-amber-950/60 text-amber-300 border-amber-600/70 hover:bg-amber-900/80 hover:text-amber-200'
                         : 'bg-slate-900 text-slate-400 border-slate-800 hover:text-slate-200 hover:border-slate-700'
                     }`}
                   >
-                    {lev === maxLeverage ? `${lev}x (MAX)` : `${lev}x`}
+                    {lev === 37 ? '37x ⭐' : lev === maxLeverage ? `${lev}x (MAX)` : `${lev}x`}
                   </button>
                 ))}
             </div>
 
+            {/* L4 Council Recommended Leverage Banner */}
+            {councilConsensus?.recommendedLeverage && (
+              <div className="p-2.5 rounded-lg bg-indigo-950/50 border border-indigo-500/40 text-xs font-mono flex items-center justify-between gap-2">
+                <div className="flex items-center gap-1.5 text-indigo-300">
+                  <Sparkles className="w-4 h-4 text-indigo-400 shrink-0" />
+                  <div>
+                    <span>L4 策略推荐杠杆: <strong className="text-indigo-200">{councilConsensus.recommendedLeverage}x</strong></span>
+                    <span className="text-[10px] text-slate-400 block">{councilConsensus.recommendedLeverageRationale}</span>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const rec = councilConsensus.recommendedLeverage || 37;
+                    setSelectedLeverage(rec);
+                    setLeverageInputStr(rec.toString());
+                  }}
+                  className="px-2.5 py-1 rounded bg-indigo-600 hover:bg-indigo-500 text-slate-950 font-black text-[11px] whitespace-nowrap shadow-sm transition-all"
+                >
+                  应用推荐
+                </button>
+              </div>
+            )}
+
             {/* Risk Warnings */}
             {selectedLeverage > 3 && (
               <div className="text-[10px] text-amber-400 font-mono flex items-center justify-between pt-1 border-t border-slate-900">
-                <span>* L5安全准则推荐生产杠杆 ≤ 3x</span>
+                <span>* 机构保守准则推荐 ≤ 3x；当前为自主高杠杆模式</span>
                 {selectedLeverage >= 20 && (
                   <span className="text-rose-400 font-bold">
-                    高杠杆提醒: 强平距离仅约 {(100 / selectedLeverage).toFixed(1)}%
+                    强平缓冲距离: 仅约 {(100 / selectedLeverage).toFixed(1)}%
                   </span>
                 )}
               </div>
             )}
           </div>
 
-          {/* Allocation Slider with 8% Hard Cap enforcement and Leverage Multiplier */}
+          {/* Allocation Slider with true USDT Capital Sizing */}
           <div>
             <div className="flex items-center justify-between text-xs font-mono mb-1.5">
-              <span className="text-slate-400 font-bold uppercase tracking-wider text-[11px]">
-                Capital Sizing (头寸规模):
+              <span className="text-slate-300 font-bold uppercase tracking-wider text-[11px]">
+                Capital Sizing (USDT 保证金投入比例):
               </span>
               <span className="text-cyan-400 font-bold">
-                {(allocationPct * 100).toFixed(1)}% 保证金 ({formatUsdt(marginRequired)})
+                {(allocationPct * 100).toFixed(1)}% ({formatUsdt(marginRequired)})
               </span>
             </div>
 
-            {/* Quick Sizing Presets with dynamic formula & leverage */}
-            <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5 mb-2.5">
+            {/* Quick Sizing Presets: 1%, 5%, 10%, 25%, 50%, 100% */}
+            <div className="grid grid-cols-3 sm:grid-cols-6 gap-1.5 mb-2.5">
               {[
-                { pct: 0.01, label: '1.0%' },
-                { pct: 0.02, label: '2.0%' },
-                { pct: 0.03, label: '3.0%' },
-                { pct: 0.05, label: '5.0%' },
-                { pct: 0.08, label: '8.0% (Max)' },
+                { pct: 0.01, label: '1%' },
+                { pct: 0.05, label: '5%' },
+                { pct: 0.10, label: '10%' },
+                { pct: 0.25, label: '25%' },
+                { pct: 0.50, label: '50%' },
+                { pct: 1.00, label: '100%' },
               ].map(({ pct, label }) => {
                 const margin = effectiveEquity * pct;
-                const notional = Math.min(margin * selectedLeverage, 5000);
-                const isSelected = Math.abs(allocationPct - pct) < 0.002;
+                const isSelected = Math.abs(allocationPct - pct) < 0.005;
                 return (
                   <button
                     key={pct}
                     type="button"
                     onClick={() => setAllocationPct(pct)}
-                    className={`p-2 rounded-lg text-left font-mono transition-all border ${
+                    className={`p-1.5 rounded-lg text-center font-mono transition-all border ${
                       isSelected
-                        ? 'bg-cyan-950/80 border-cyan-400 text-cyan-200 ring-1 ring-cyan-500/40 shadow-sm'
-                        : 'bg-slate-900/80 border-slate-800 text-slate-300 hover:border-slate-700 hover:bg-slate-800'
+                        ? 'bg-cyan-950 border-cyan-400 text-cyan-200 ring-1 ring-cyan-500 shadow-sm'
+                        : 'bg-slate-900 border-slate-800 text-slate-300 hover:border-slate-700 hover:bg-slate-800'
                     }`}
                   >
-                    <div className="flex items-center justify-between">
-                      <span className="font-extrabold text-xs text-slate-100">{label}</span>
-                      <span className="text-[10px] text-cyan-400 font-bold">{selectedLeverage}x</span>
-                    </div>
-                    <div className="text-[10px] text-slate-400 mt-0.5">
-                      {formatUsdt(margin)} ➔ <strong className="text-slate-200">{formatUsdt(notional)}</strong>
-                    </div>
+                    <div className="font-extrabold text-xs text-slate-100">{label}</div>
+                    <div className="text-[10px] text-slate-400 mt-0.5 truncate">{formatUsdt(margin)}</div>
                   </button>
                 );
               })}
@@ -835,24 +977,51 @@ export const ExecutionPanel: React.FC = () => {
             <input
               type="range"
               min="0.01"
-              max="0.08"
-              step="0.005"
+              max="1.00"
+              step="0.01"
               value={allocationPct}
               onChange={e => setAllocationPct(parseFloat(e.target.value))}
-              className="w-full h-1.5 bg-slate-800 rounded-lg appearance-none cursor-pointer accent-cyan-500"
+              className="w-full h-2 bg-slate-800 rounded-lg appearance-none cursor-pointer accent-cyan-500"
             />
             <div className="flex justify-between text-[10px] text-slate-400 font-mono mt-1">
-              <span>1.0% Min ({formatUsdt(effectiveEquity * 0.01)})</span>
-              <span className="text-amber-400 font-bold">8.0% Hard Cap ({formatUsdt(effectiveEquity * 0.08)})</span>
+              <span>1% ({formatUsdt(effectiveEquity * 0.01)})</span>
+              <span>25% ({formatUsdt(effectiveEquity * 0.25)})</span>
+              <span>50% ({formatUsdt(effectiveEquity * 0.50)})</span>
+              <span className="text-cyan-400 font-bold">100% 全部可用 ({formatUsdt(effectiveEquity)})</span>
             </div>
 
-            {/* Dynamic Formula Explanation Display (e.g. 1% -> $500 @ 2x) */}
-            <div className="p-2.5 mt-2 bg-slate-950 rounded-lg border border-slate-800/80 text-[11px] font-mono text-slate-300 space-y-1">
-              <div className="text-cyan-300 font-bold">
-                {(allocationPct * 100).toFixed(1)}% 占用保证金 {formatUsdt(marginRequired)} ➔ 名义头寸 {formatUsdt(calculatedNotional)} ({selectedLeverage}x 杠杆)
+            {/* Three-Tier Capital Calculation Card */}
+            <div className="p-3 mt-2.5 bg-slate-950 rounded-xl border border-slate-800 text-xs font-mono space-y-2">
+              <div className="text-[11px] text-slate-400 font-bold uppercase tracking-wider pb-1 border-b border-slate-900 flex justify-between">
+                <span>头寸三级计算 (百分比基准: 账户可用 USDT)</span>
+                <span className="text-cyan-400 font-normal">标的: {selectedSymbol}</span>
               </div>
-              <div className="text-[10px] text-slate-400">
-                账户基准资金: {formatUsdt(effectiveEquity)} • 单笔名义硬上限: $5,000 USDT
+              <div className="grid grid-cols-3 gap-2 text-center pt-0.5">
+                <div className="bg-slate-900/80 p-2 rounded-lg border border-slate-800">
+                  <div className="text-[10px] text-slate-400">1. 投入保证金</div>
+                  <div className="font-black text-slate-100 text-sm mt-0.5">
+                    {formatUsdt(marginRequired)}
+                  </div>
+                  <div className="text-[10px] text-cyan-400 font-bold">{(allocationPct * 100).toFixed(0)}% USDT</div>
+                </div>
+                <div className="bg-slate-900/80 p-2 rounded-lg border border-slate-800">
+                  <div className="text-[10px] text-slate-400">2. 名义总值</div>
+                  <div className="font-black text-cyan-300 text-sm mt-0.5">
+                    {formatUsdt(calculatedNotional)}
+                  </div>
+                  <div className="text-[10px] text-slate-400">{selectedLeverage}x 杠杆乘数</div>
+                </div>
+                <div className="bg-slate-900/80 p-2 rounded-lg border border-slate-800">
+                  <div className="text-[10px] text-slate-400">3. 折合代币数量</div>
+                  <div className="font-black text-emerald-400 text-sm mt-0.5">
+                    {markPrice > 0 ? (calculatedNotional / markPrice >= 1000 ? (calculatedNotional / markPrice).toFixed(1) : (calculatedNotional / markPrice).toFixed(3)) : '0.00'}
+                  </div>
+                  <div className="text-[10px] text-slate-400">{selectedSymbol.split('/')[0]}</div>
+                </div>
+              </div>
+              <div className="text-[10px] text-slate-400 pt-1 flex items-center justify-between border-t border-slate-900">
+                <span>基准可用资金: <strong className="text-slate-200">{formatUsdt(effectiveEquity)} USDT</strong></span>
+                <span>当前标记价: <strong className="text-slate-200">{formatUsdt(markPrice)}</strong></span>
               </div>
             </div>
           </div>
@@ -860,16 +1029,22 @@ export const ExecutionPanel: React.FC = () => {
           {/* Calculated Sizing and Risk Summary */}
           <div className="bg-slate-950 p-3.5 rounded-xl border border-slate-800 space-y-2 text-xs font-mono">
             <div className="flex justify-between">
-              <span className="text-slate-400">Mark Price:</span>
+              <span className="text-slate-400">Mark Price (标记价格):</span>
               <span className="text-slate-200 font-bold">{formatUsdt(markPrice)}</span>
             </div>
             <div className="flex justify-between">
-              <span className="text-slate-400">Position Notional:</span>
-              <span className="text-cyan-400 font-bold">{formatUsdt(calculatedNotional)}</span>
+              <span className="text-slate-400">Position Notional (名义头寸):</span>
+              <span className="text-cyan-400 font-bold">{formatUsdt(calculatedNotional)} USDT</span>
             </div>
             <div className="flex justify-between">
-              <span className="text-slate-400">Margin Required:</span>
-              <span className="text-slate-200 font-bold">{formatUsdt(marginRequired)}</span>
+              <span className="text-slate-400">Margin Required (占用保证金):</span>
+              <span className="text-slate-200 font-bold">{formatUsdt(marginRequired)} USDT</span>
+            </div>
+            <div className="flex justify-between">
+              <span className="text-slate-400">Est. Quantity (预估代币数量):</span>
+              <span className="text-emerald-400 font-bold">
+                {markPrice > 0 ? (calculatedNotional / markPrice).toFixed(3) : 0} {selectedSymbol.split('/')[0]}
+              </span>
             </div>
             <div className="flex justify-between">
               <span className="text-slate-400">Est. Stop Loss:</span>

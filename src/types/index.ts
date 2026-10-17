@@ -126,6 +126,8 @@ export interface CouncilConsensus {
     neutrals: number;
     shorts: number;
   };
+  recommendedLeverage?: number;
+  recommendedLeverageRationale?: string;
 }
 
 export interface TradeIntent {
@@ -136,8 +138,10 @@ export interface TradeIntent {
   limitPrice?: number;
   markPrice: number;
   positionSizeUsdt: number;
-  positionSizePct: number; // Hard Sizing Truth <= 8%
-  leverage: number; // max 3x
+  marginUsdt?: number;
+  coinQuantity?: number;
+  positionSizePct: number; // Allocation percentage of USDT equity (e.g. 0.05 for 5%)
+  leverage: number; // Selected isolated leverage (e.g. 2x, 37x, 100x)
   stopLossPrice: number;
   takeProfitPrice: number;
   estimatedRiskUsdt: number;
@@ -155,6 +159,7 @@ export interface TradeIntent {
     maxOpenPositionsCheck: boolean;
     priceDriftTolerated: boolean;
   };
+  executionError?: string;
 }
 
 export interface Position {
