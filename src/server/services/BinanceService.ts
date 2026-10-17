@@ -42,6 +42,8 @@ export interface BinanceAccountInfo {
   allDetectedIps?: string[];
   apiKeyMasked?: string;
   hasApiKey?: boolean;
+  positionMode?: 'HEDGE' | 'ONE_WAY';
+  dualSidePosition?: boolean;
   authError?: {
     code: number;
     message: string;
@@ -411,6 +413,15 @@ export class BinanceService {
           isolatedMargin: parseFloat(p.isolatedMargin || '0'),
         }));
 
+      let isDual = this.isDualSidePosition;
+      if (isDual === null) {
+        try {
+          isDual = await this.getDualSidePosition();
+        } catch {
+          isDual = true;
+        }
+      }
+
       return {
         connected: true,
         authenticated: true,
@@ -420,6 +431,8 @@ export class BinanceService {
         totalUnrealizedProfit: parseFloat(data.totalUnrealizedProfit || '0'),
         canTrade: data.canTrade ?? true,
         positions: realPositions,
+        positionMode: isDual ? 'HEDGE' : 'ONE_WAY',
+        dualSidePosition: isDual,
         serverTime: Date.now(),
         outboundIp: this.outboundIp,
         exactRejectedIp: this.exactRejectedIp,
@@ -537,8 +550,67 @@ export class BinanceService {
     };
   }
 
+  private isDualSidePosition: boolean | null = null;
+  private lastDualSideCheckTime: number = 0;
+
+  /**
+   * Get Dual-Side Position Mode (Hedge Mode) from Binance Futures
+   */
+  public async getDualSidePosition(): Promise<boolean> {
+    if (this.isDualSidePosition !== null && Date.now() - this.lastDualSideCheckTime < 60000) {
+      return this.isDualSidePosition;
+    }
+    if (!this.apiKey || !this.apiSecret) {
+      return false;
+    }
+    try {
+      const ts = Date.now();
+      const qs = `timestamp=${ts}&recvWindow=60000`;
+      const sig = crypto.createHmac('sha256', this.apiSecret).update(qs).digest('hex');
+      const res = await fetch(`https://fapi.binance.com/fapi/v1/positionSide/dual?${qs}&signature=${sig}`, {
+        headers: { 'X-MBX-APIKEY': this.apiKey },
+      });
+      if (res.ok) {
+        const data = await res.json();
+        this.isDualSidePosition = data.dualSidePosition === true;
+        this.lastDualSideCheckTime = Date.now();
+        return this.isDualSidePosition;
+      }
+    } catch {
+      // ignore
+    }
+    return false;
+  }
+
+  /**
+   * Set isolated leverage on Binance Futures for a symbol
+   */
+  public async setLeverage(symbol: string, leverage: number): Promise<{ success: boolean; leverage?: number; error?: string }> {
+    if (!this.apiKey || !this.apiSecret) {
+      return { success: false, error: 'No credentials' };
+    }
+    try {
+      const cleanSym = this.getCleanSymbol(symbol);
+      const ts = Date.now();
+      const qs = `symbol=${cleanSym}&leverage=${leverage}&timestamp=${ts}&recvWindow=60000`;
+      const sig = crypto.createHmac('sha256', this.apiSecret).update(qs).digest('hex');
+      const res = await fetch(`https://fapi.binance.com/fapi/v1/leverage?${qs}&signature=${sig}`, {
+        method: 'POST',
+        headers: { 'X-MBX-APIKEY': this.apiKey },
+      });
+      const data = await res.json();
+      if (res.ok && data.leverage) {
+        return { success: true, leverage: data.leverage };
+      }
+      return { success: false, error: data.msg || 'Failed to set leverage' };
+    } catch (e: any) {
+      return { success: false, error: e.message };
+    }
+  }
+
   /**
    * Submit Real Order to Binance Futures
+   * Automatically handles both Hedge Mode (Dual-side) and One-Way Mode positionSide rules (fixes Code -4061).
    */
   public async submitOrder(params: {
     symbol: string;
@@ -547,6 +619,8 @@ export class BinanceService {
     type?: 'MARKET' | 'LIMIT';
     price?: number;
     reduceOnly?: boolean;
+    positionSide?: 'BOTH' | 'LONG' | 'SHORT';
+    leverage?: number;
   }): Promise<{ success: boolean; orderId?: string; error?: string; raw?: any }> {
     if (!this.apiKey || !this.apiSecret) {
       return {
@@ -557,51 +631,116 @@ export class BinanceService {
 
     try {
       const cleanSym = this.getCleanSymbol(params.symbol);
-      const ts = Date.now();
-      const orderType = params.type || 'MARKET';
 
-      const queryParams: Record<string, string> = {
-        symbol: cleanSym,
-        side: params.side,
-        type: orderType,
-        quantity: params.quantity.toString(),
-        timestamp: ts.toString(),
-        recvWindow: '60000',
+      // If leverage is specified, set leverage on Binance Futures first
+      if (params.leverage && params.leverage > 0) {
+        try {
+          await this.setLeverage(cleanSym, params.leverage);
+        } catch {
+          // Non-blocking
+        }
+      }
+
+      // Detect if user account is in Hedge Mode (Dual-Side Position)
+      const isDualSide = await this.getDualSidePosition();
+
+      // Determine initial positionSide
+      let targetPositionSide: 'BOTH' | 'LONG' | 'SHORT';
+      if (isDualSide) {
+        if (params.positionSide && (params.positionSide === 'LONG' || params.positionSide === 'SHORT')) {
+          targetPositionSide = params.positionSide;
+        } else {
+          // If closing a position
+          if (params.reduceOnly) {
+            targetPositionSide = params.side === 'BUY' ? 'SHORT' : 'LONG';
+          } else {
+            // Opening position: BUY -> LONG, SELL -> SHORT
+            targetPositionSide = params.side === 'BUY' ? 'LONG' : 'SHORT';
+          }
+        }
+      } else {
+        targetPositionSide = 'BOTH';
+      }
+
+      // Helper function to dispatch order to Binance fapi
+      const dispatchOrder = async (posSide: 'BOTH' | 'LONG' | 'SHORT', sendReduceOnly: boolean) => {
+        const ts = Date.now();
+        const orderType = params.type || 'MARKET';
+
+        const queryParams: Record<string, string> = {
+          symbol: cleanSym,
+          side: params.side,
+          positionSide: posSide,
+          type: orderType,
+          quantity: params.quantity.toString(),
+          timestamp: ts.toString(),
+          recvWindow: '60000',
+        };
+
+        if (orderType === 'LIMIT' && params.price) {
+          queryParams.price = params.price.toString();
+          queryParams.timeInForce = 'GTC';
+        }
+
+        // Only send reduceOnly in One-way mode ('BOTH'); sending reduceOnly in Hedge mode triggers Binance errors
+        if (posSide === 'BOTH' && sendReduceOnly) {
+          queryParams.reduceOnly = 'true';
+        }
+
+        const queryString = new URLSearchParams(queryParams).toString();
+        const signature = crypto.createHmac('sha256', this.apiSecret).update(queryString).digest('hex');
+        const url = `https://fapi.binance.com/fapi/v1/order?${queryString}&signature=${signature}`;
+
+        const res = await fetch(url, {
+          method: 'POST',
+          headers: {
+            'X-MBX-APIKEY': this.apiKey,
+          },
+        });
+
+        const data = await res.json();
+        return { ok: res.ok, status: res.status, data };
       };
 
-      if (orderType === 'LIMIT' && params.price) {
-        queryParams.price = params.price.toString();
-        queryParams.timeInForce = 'GTC';
+      // First dispatch attempt
+      let result = await dispatchOrder(targetPositionSide, params.reduceOnly === true);
+
+      // Auto-fallback retry on Code -4061 (Position side does not match user's setting)
+      if (!result.ok && result.data?.code === -4061) {
+        // Invert cached mode and retry with opposite positionSide
+        this.isDualSidePosition = !isDualSide;
+        this.lastDualSideCheckTime = Date.now();
+
+        let retryPosSide: 'BOTH' | 'LONG' | 'SHORT';
+        if (targetPositionSide === 'BOTH') {
+          // Account is actually in Hedge Mode (Dual-Side)
+          if (params.positionSide === 'LONG' || params.positionSide === 'SHORT') {
+            retryPosSide = params.positionSide;
+          } else if (params.reduceOnly) {
+            retryPosSide = params.side === 'BUY' ? 'SHORT' : 'LONG';
+          } else {
+            retryPosSide = params.side === 'BUY' ? 'LONG' : 'SHORT';
+          }
+        } else {
+          // Account is actually in One-Way Mode
+          retryPosSide = 'BOTH';
+        }
+
+        result = await dispatchOrder(retryPosSide, retryPosSide === 'BOTH' && params.reduceOnly === true);
       }
 
-      if (params.reduceOnly) {
-        queryParams.reduceOnly = 'true';
-      }
-
-      const queryString = new URLSearchParams(queryParams).toString();
-      const signature = crypto.createHmac('sha256', this.apiSecret).update(queryString).digest('hex');
-      const url = `https://fapi.binance.com/fapi/v1/order?${queryString}&signature=${signature}`;
-
-      const res = await fetch(url, {
-        method: 'POST',
-        headers: {
-          'X-MBX-APIKEY': this.apiKey,
-        },
-      });
-
-      const data = await res.json();
-      if (!res.ok) {
+      if (!result.ok) {
         return {
           success: false,
-          error: `Binance Execution Rejected (Code ${data.code}): ${data.msg}`,
-          raw: data,
+          error: `Binance Execution Rejected (Code ${result.data?.code}): ${result.data?.msg}`,
+          raw: result.data,
         };
       }
 
       return {
         success: true,
-        orderId: data.orderId?.toString(),
-        raw: data,
+        orderId: result.data?.orderId?.toString(),
+        raw: result.data,
       };
     } catch (err: any) {
       return {

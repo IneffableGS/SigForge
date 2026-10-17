@@ -643,7 +643,7 @@ export function createApiRouter(
 
   router.post('/binance/order', async (req, res) => {
     try {
-      const { symbol, side, quantity, type, price, reduceOnly } = req.body;
+      const { symbol, side, quantity, type, price, reduceOnly, positionSide, leverage } = req.body;
       if (!symbol || !side || !quantity) {
         res.status(400).json({ success: false, error: 'symbol, side, and quantity are required' });
         return;
@@ -655,6 +655,8 @@ export function createApiRouter(
         type,
         price: price ? Number(price) : undefined,
         reduceOnly: reduceOnly === true,
+        positionSide: positionSide === 'LONG' || positionSide === 'SHORT' || positionSide === 'BOTH' ? positionSide : undefined,
+        leverage: leverage ? Number(leverage) : undefined,
       });
       res.json(result);
     } catch (err: unknown) {

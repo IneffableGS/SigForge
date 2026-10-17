@@ -265,6 +265,11 @@ export const ExecutionPanel: React.FC = () => {
                 <span className="text-[10px] text-slate-400 font-mono">
                   Env: <strong className="text-cyan-400 uppercase">{environment}</strong>
                 </span>
+                {binanceAccount?.authenticated && (
+                  <span className="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-cyan-950/80 text-cyan-300 border border-cyan-800/80">
+                    {binanceAccount.positionMode === 'HEDGE' ? '对冲双向持仓 (HEDGE)' : '单向持仓 (ONE-WAY)'}
+                  </span>
+                )}
               </div>
               <p className="text-xs text-slate-400 mt-0.5">
                 Real Binance Futures account balances, margin status, and actual exchange positions.
@@ -669,6 +674,10 @@ export const ExecutionPanel: React.FC = () => {
                     </li>
                     <li>
                       <strong className="text-amber-200">合约交易权限：</strong>请确认币安 API Key 已勾选「允许合约」(Enable Futures)。
+                    </li>
+                    <li>
+                      <strong className="text-amber-200">持仓模式说明 (-4061)：</strong>
+                      币安账户分为「单向持仓模式 (One-way)」与「双向持仓模式 (Hedge Mode)」。系统现已全自动双向自适应匹配您的真实币安持仓模式（当前检测到：{binanceAccount?.positionMode === 'HEDGE' ? '对冲双向持仓模式' : '单向持仓模式'}）。若之前因模式冲突被拒，直接再次点击右下方「Sign & Submit」即可成功提交！
                     </li>
                     <li>
                       <strong className="text-amber-200">合约名义价值门槛：</strong>币安对 BTC 合约有最小名义价值限制（通常需 ≥ $50 USDT，SOL/DOGE 需 ≥ $5 USDT）。

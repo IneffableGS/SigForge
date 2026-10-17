@@ -1044,6 +1044,8 @@ export const SigForgeProvider: React.FC<{ children: React.ReactNode }> = ({ chil
             side: pendingIntent.direction,
             quantity: qty,
             type: 'MARKET',
+            positionSide: pendingIntent.direction === 'BUY' ? 'LONG' : 'SHORT',
+            leverage: pendingIntent.leverage,
           }),
         });
 
@@ -1180,6 +1182,7 @@ export const SigForgeProvider: React.FC<{ children: React.ReactNode }> = ({ chil
             quantity: Math.max(qty, 0.001),
             type: 'MARKET',
             reduceOnly: true,
+            positionSide: target.side, // 'LONG' or 'SHORT'
           }),
         });
         const orderData = await res.json();
@@ -1253,6 +1256,7 @@ export const SigForgeProvider: React.FC<{ children: React.ReactNode }> = ({ chil
               quantity: Math.max(qty, 0.001),
               type: 'MARKET',
               reduceOnly: true,
+              positionSide: pos.side,
             }),
           });
         } catch {

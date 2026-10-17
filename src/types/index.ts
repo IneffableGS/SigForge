@@ -38,6 +38,8 @@ export interface BinanceAccountInfo {
   allDetectedIps?: string[];
   apiKeyMasked?: string;
   hasApiKey?: boolean;
+  positionMode?: 'HEDGE' | 'ONE_WAY';
+  dualSidePosition?: boolean;
   authError?: {
     code: number;
     message: string;
