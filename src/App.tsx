@@ -10,6 +10,7 @@ import { AuditTrail } from './components/AuditTrail';
 import { CommandConsole } from './components/CommandConsole';
 import { ResearchEvidenceView } from './components/ResearchEvidenceView';
 import { ControlledSimulationView } from './components/ControlledSimulationView';
+import { AIModelRegistryView } from './components/AIModelRegistryView';
 import { formatUsdt, formatBps } from './utils/math';
 import {
   Brain,
@@ -203,6 +204,8 @@ const MainAppContent: React.FC = () => {
         {activeTab === 'research' && <ResearchEvidenceView />}
 
         {activeTab === 'simulation' && <ControlledSimulationView />}
+
+        {activeTab === 'models' && <AIModelRegistryView />}
 
         {activeTab === 'council' && (
           <DecisionCouncil onNavigateToExecution={() => setActiveTab('execution')} />

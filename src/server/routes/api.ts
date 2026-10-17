@@ -7,13 +7,25 @@ import { Router } from 'express';
 import { ResearchService } from '../services/ResearchService.js';
 import { GovernanceService } from '../services/GovernanceService.js';
 import { SimulationService } from '../services/SimulationService.js';
+import { ModelRegistryService } from '../services/ModelRegistryService.js';
+import { AuditObservabilityService } from '../services/AuditObservabilityService.js';
 
 export function createApiRouter(
   researchService: ResearchService,
   governanceService: GovernanceService,
-  simulationService: SimulationService
+  simulationService: SimulationService,
+  modelRegistryService?: ModelRegistryService,
+  auditObservabilityService?: AuditObservabilityService
 ): Router {
   const router = Router();
+  const modelService = modelRegistryService ?? new ModelRegistryService(researchService);
+  const auditService = auditObservabilityService ?? new AuditObservabilityService(governanceService, researchService, simulationService, modelService);
+
+  // Global telemetry middleware
+  router.use((_req, _res, next) => {
+    auditService.incrementApiRequests();
+    next();
+  });
 
   // 1. Health & Environment Status
   router.get('/health', (_req, res) => {
@@ -247,6 +259,75 @@ export function createApiRouter(
 
   router.post('/simulation/run', handleSimulation);
   router.post('/simulation/execute', handleSimulation);
+
+  // 5. Model Registry & Experiment Tracking (GOAL 3)
+  router.get('/models', (_req, res) => {
+    res.json({ models: modelService.getModels() });
+  });
+
+  router.get('/models/experiments', (req, res) => {
+    const modelId = typeof req.query.model_id === 'string' ? req.query.model_id : undefined;
+    res.json({ experiments: modelService.getExperiments(modelId) });
+  });
+
+  router.post('/models/compare', (req, res) => {
+    const { benchmark_id, challenger_id } = req.body;
+    if (!benchmark_id || !challenger_id) {
+      res.status(400).json({ error: 'benchmark_id and challenger_id are required' });
+      return;
+    }
+    try {
+      const comparison = modelService.compareModels(benchmark_id, challenger_id);
+      res.json({ success: true, comparison });
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : 'Comparison error';
+      res.status(404).json({ success: false, error: message });
+    }
+  });
+
+  // 6. AI Research Assistant (GOAL 3 - Strictly ASSISTIVE_RESEARCH_ONLY)
+  router.post('/models/ai-assist', async (req, res) => {
+    try {
+      const { query_type, hypothesis_id, target_symbol, market_context, additional_prompt } = req.body;
+      const result = await modelService.generateAIResearchInsight({
+        query_type: query_type || 'FACTOR_SYNTHESIS',
+        hypothesis_id,
+        target_symbol,
+        market_context,
+        additional_prompt,
+      });
+      res.json({ success: true, response: result });
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : 'AI Assistant failed';
+      res.status(500).json({ success: false, error: message });
+    }
+  });
+
+  // 7. Authoritative Observability & Audit Logs (GOAL 3)
+  router.get('/observability/metrics', (_req, res) => {
+    res.json({ metrics: auditService.getMetrics() });
+  });
+
+  router.get('/observability/logs', (req, res) => {
+    const limit = typeof req.query.limit === 'string' ? parseInt(req.query.limit, 10) : 100;
+    const plane = typeof req.query.plane === 'string' ? req.query.plane : undefined;
+    res.json({ logs: auditService.getLogs(limit, plane) });
+  });
+
+  router.post('/observability/logs', (req, res) => {
+    const { plane, severity, action, details } = req.body;
+    if (!plane || !action) {
+      res.status(400).json({ error: 'plane and action are required' });
+      return;
+    }
+    const entry = auditService.recordLog({
+      plane: plane || 'COGNITION',
+      severity: severity || 'INFO',
+      action,
+      details: details || {},
+    });
+    res.status(201).json({ success: true, log: entry });
+  });
 
   return router;
 }

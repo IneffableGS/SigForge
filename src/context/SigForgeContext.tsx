@@ -24,15 +24,262 @@ import {
   ExecutionTruth,
   EconomicSample,
   ResearchIntent,
+  PredictiveModel,
+  ExperimentRun,
+  ObservabilityMetrics,
+  AIResearchRequest,
+  AIResearchResponse,
 } from '../types';
-import {
-  initialSnapshots,
-  initialAgentSeats,
-  initialAlphaHypotheses,
-  initialPositions,
-  initialNews,
-  initialAuditLogs,
-} from '../data/initialData';
+
+const DEFAULT_SNAPSHOTS: Record<MarketSymbol, MarketSnapshot> = {
+  'BTC/USDT': {
+    symbol: 'BTC/USDT',
+    lastPrice: 68420.5,
+    markPrice: 68418.0,
+    indexPrice: 68415.2,
+    high24h: 69850.0,
+    low24h: 67200.0,
+    volume24h: 42180.5,
+    change24hPct: 1.45,
+    fundingRate8h: 0.0001,
+    nextFundingCountdown: '03:42:15',
+    openInterestUsd: 1420000000,
+    openInterestDelta24h: 3.2,
+    longShortRatio: 1.15,
+    liquidation24h: { longsUsd: 18400000, shortsUsd: 9200000, totalUsd: 27600000 },
+    basisBps: 2.5,
+    klines: [],
+  },
+  'ETH/USDT': {
+    symbol: 'ETH/USDT',
+    lastPrice: 3520.8,
+    markPrice: 3521.1,
+    indexPrice: 3520.0,
+    high24h: 3610.0,
+    low24h: 3450.0,
+    volume24h: 184200.0,
+    change24hPct: 0.85,
+    fundingRate8h: 0.00012,
+    nextFundingCountdown: '03:42:15',
+    openInterestUsd: 820000000,
+    openInterestDelta24h: 1.8,
+    longShortRatio: 1.08,
+    liquidation24h: { longsUsd: 8200000, shortsUsd: 4100000, totalUsd: 12300000 },
+    basisBps: 1.8,
+    klines: [],
+  },
+  'SOL/USDT': {
+    symbol: 'SOL/USDT',
+    lastPrice: 154.2,
+    markPrice: 154.15,
+    indexPrice: 154.1,
+    high24h: 162.0,
+    low24h: 148.5,
+    volume24h: 1284000.0,
+    change24hPct: 3.8,
+    fundingRate8h: 0.00015,
+    nextFundingCountdown: '03:42:15',
+    openInterestUsd: 450000000,
+    openInterestDelta24h: 5.4,
+    longShortRatio: 1.25,
+    liquidation24h: { longsUsd: 5400000, shortsUsd: 2200000, totalUsd: 7600000 },
+    basisBps: 3.2,
+    klines: [],
+  },
+  'BNB/USDT': {
+    symbol: 'BNB/USDT',
+    lastPrice: 592.4,
+    markPrice: 592.2,
+    indexPrice: 592.0,
+    high24h: 605.0,
+    low24h: 585.0,
+    volume24h: 45000.0,
+    change24hPct: 0.42,
+    fundingRate8h: 0.00008,
+    nextFundingCountdown: '03:42:15',
+    openInterestUsd: 210000000,
+    openInterestDelta24h: 0.6,
+    longShortRatio: 1.02,
+    liquidation24h: { longsUsd: 1200000, shortsUsd: 800000, totalUsd: 2000000 },
+    basisBps: 1.1,
+    klines: [],
+  },
+  'DOGE/USDT': {
+    symbol: 'DOGE/USDT',
+    lastPrice: 0.1425,
+    markPrice: 0.1424,
+    indexPrice: 0.1423,
+    high24h: 0.151,
+    low24h: 0.138,
+    volume24h: 980000000.0,
+    change24hPct: 2.1,
+    fundingRate8h: 0.00018,
+    nextFundingCountdown: '03:42:15',
+    openInterestUsd: 180000000,
+    openInterestDelta24h: 4.1,
+    longShortRatio: 1.3,
+    liquidation24h: { longsUsd: 3100000, shortsUsd: 1400000, totalUsd: 4500000 },
+    basisBps: 4.0,
+    klines: [],
+  },
+  'XRP/USDT': {
+    symbol: 'XRP/USDT',
+    lastPrice: 0.548,
+    markPrice: 0.5478,
+    indexPrice: 0.5476,
+    high24h: 0.565,
+    low24h: 0.535,
+    volume24h: 320000000.0,
+    change24hPct: -0.65,
+    fundingRate8h: 0.00005,
+    nextFundingCountdown: '03:42:15',
+    openInterestUsd: 195000000,
+    openInterestDelta24h: -1.2,
+    longShortRatio: 0.98,
+    liquidation24h: { longsUsd: 1500000, shortsUsd: 1800000, totalUsd: 3300000 },
+    basisBps: 1.5,
+    klines: [],
+  },
+};
+
+const DEFAULT_AGENT_SEATS: AgentSeat[] = [
+  {
+    id: 'trend_follower',
+    name: 'Alpha Momentum Seat',
+    role: 'Multi-horizon breakout & trend directionality',
+    engine: 'hybrid',
+    weight: 0.35,
+    stance: 'LEAN_LONG',
+    score: 0.42,
+    confidence: 0.82,
+    signals: ['EMA-20 > EMA-50', 'Volume Weighted Breakout', 'RSI 56.4 Neutral-Bullish'],
+    toolTrace: [{ tool: 'TrendFilter', result: 'UPWARD_REGIME', latencyMs: 12 }],
+    reasoning: 'Price holding above 1h VWAP and 20 EMA with ascending volume consolidation.',
+  },
+  {
+    id: 'funding_carry',
+    name: 'Funding & Carry Seat',
+    role: 'Basis exploitation & perp funding rate arb',
+    engine: 'rule',
+    weight: 0.25,
+    stance: 'NEUTRAL',
+    score: 0.08,
+    confidence: 0.78,
+    signals: ['Funding 8h: +0.010%', 'Basis Spread: 2.5 bps', 'Annualized Carry: 10.95%'],
+    toolTrace: [{ tool: 'PerpBasisCalc', result: 'NEUTRAL_CARRY', latencyMs: 8 }],
+    reasoning: 'Funding rate in moderate positive tier; not elevated enough for aggressive mean-reversion.',
+  },
+  {
+    id: 'onchain_flow',
+    name: 'Microstructure L1 Seat',
+    role: 'Orderbook skew, taker aggression & liquidations',
+    engine: 'ml',
+    weight: 0.25,
+    stance: 'LEAN_LONG',
+    score: 0.31,
+    confidence: 0.74,
+    signals: ['CVD 1h Delta: +$14.2M', 'BBO Depth Skew: 1.22', 'Taker Buy Ratio: 54.1%'],
+    toolTrace: [{ tool: 'OrderBookImbalance', result: 'BBO_SKEW_BUY', latencyMs: 15 }],
+    reasoning: 'Spot and perp taker aggression absorbing limit asks on lower timeframe pullbacks.',
+  },
+  {
+    id: 'macro_sentiment',
+    name: 'Risk Officer Seat',
+    role: 'ADR-0514 Gate guardian, volatility & macro limits',
+    engine: 'rule',
+    weight: 0.15,
+    stance: 'NEUTRAL',
+    score: 0.0,
+    confidence: 0.95,
+    signals: ['Net Edge Gate: 22 bps strictly enforced', 'Leverage Ceiling: 3.0x', 'Candidate Status: NONE'],
+    toolTrace: [{ tool: 'GovernanceCheck', result: 'FAIL_CLOSED_NO_PRODUCTION_CANDIDATE', latencyMs: 4 }],
+    reasoning: 'Zero strategies have passed the 22.0 bps net edge threshold. Real trading remains disabled.',
+  },
+];
+
+const DEFAULT_ALPHA_HYPOTHESES: AlphaHypothesis[] = [
+  {
+    id: 'HR-C1',
+    name: 'Funding Carry Rate-Inversion Factor',
+    author: 'Alpha Research Desk',
+    targetSymbol: 'SOL/USDT',
+    timeframe: '1h',
+    description: 'Systematic carry capture when 8h predicted funding exceeds 90th percentile historical band.',
+    status: 'killed',
+    regimeTarget: ['trending', 'ranging'],
+    scorecard: {
+      ic: 0.042,
+      ic_ir: 0.65,
+      netEdgeBps: 8.5,
+      oosSamples: 140,
+      sharpeRatio: 1.12,
+      maxDrawdownPct: 18.2,
+      calmarRatio: 0.72,
+      stability: 0.68,
+      decayHalfLifeHours: 12,
+    },
+    gates: {
+      edgeGatePassed: false,
+      sampleGatePassed: true,
+      confidenceGatePassed: false,
+      regimeSlicedPassed: false,
+    },
+  },
+  {
+    id: 'HR-C2',
+    name: 'Dual-Momentum Microstructure Burst',
+    author: 'Alpha Research Desk',
+    targetSymbol: 'BTC/USDT',
+    timeframe: '15m',
+    description: 'Taker flow imbalance acceleration combined with multi-timeframe volume breakout.',
+    status: 'killed',
+    regimeTarget: ['trending', 'high_volatility'],
+    scorecard: {
+      ic: 0.038,
+      ic_ir: 0.58,
+      netEdgeBps: 11.2,
+      oosSamples: 220,
+      sharpeRatio: 1.34,
+      maxDrawdownPct: 14.5,
+      calmarRatio: 0.92,
+      stability: 0.71,
+      decayHalfLifeHours: 4,
+    },
+    gates: {
+      edgeGatePassed: false,
+      sampleGatePassed: true,
+      confidenceGatePassed: false,
+      regimeSlicedPassed: true,
+    },
+  },
+  {
+    id: 'HR-C3',
+    name: 'Cross-Venue Basis Mean Reversion',
+    author: 'Alpha Research Desk',
+    targetSymbol: 'ETH/USDT',
+    timeframe: '1h',
+    description: 'Discrepancy exploit between spot index mark price and perpetual contract funding curve.',
+    status: 'validating',
+    regimeTarget: ['ranging'],
+    scorecard: {
+      ic: 0.048,
+      ic_ir: 0.72,
+      netEdgeBps: 14.8,
+      oosSamples: 85,
+      sharpeRatio: 1.41,
+      maxDrawdownPct: 12.0,
+      calmarRatio: 1.15,
+      stability: 0.79,
+      decayHalfLifeHours: 18,
+    },
+    gates: {
+      edgeGatePassed: false,
+      sampleGatePassed: true,
+      confidenceGatePassed: false,
+      regimeSlicedPassed: false,
+    },
+  },
+];
 
 interface SigForgeContextType {
   selectedSymbol: MarketSymbol;
@@ -66,6 +313,11 @@ interface SigForgeContextType {
   economicSamples: EconomicSample[];
   researchIntents: ResearchIntent[];
 
+  // Goal 3 Platform & Model Registry States
+  models: PredictiveModel[];
+  experiments: ExperimentRun[];
+  observabilityMetrics: ObservabilityMetrics | null;
+
   // Actions
   setSelectedSymbol: (symbol: MarketSymbol) => void;
   setSelectedTimeframe: (tf: TimeFrame) => void;
@@ -86,6 +338,10 @@ interface SigForgeContextType {
   revokeD7Authorization: (authorizationId: string) => Promise<boolean>;
   runControlledSimulation: (params: { requestedPrice: number; requestedQty: number; authorizationId?: string; hitlConfirmed: boolean }) => Promise<any>;
   refreshBackendData: () => Promise<void>;
+
+  // Goal 3 AI Research Operations
+  compareModels: (benchmarkId: string, challengerId: string) => Promise<any>;
+  askAIAssistant: (request: AIResearchRequest) => Promise<AIResearchResponse | null>;
 }
 
 const SigForgeContext = createContext<SigForgeContextType | null>(null);
@@ -156,17 +412,17 @@ function computeConsensus(seats: AgentSeat[], snapshot: MarketSnapshot): Council
 export const SigForgeProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [selectedSymbol, setSelectedSymbol] = useState<MarketSymbol>('BTC/USDT');
   const [selectedTimeframe, setSelectedTimeframe] = useState<TimeFrame>('1h');
-  const [marketSnapshots, setMarketSnapshots] = useState<Record<MarketSymbol, MarketSnapshot>>(initialSnapshots);
-  const [agentSeats, setAgentSeats] = useState<AgentSeat[]>(initialAgentSeats);
-  const [hypotheses, setHypotheses] = useState<AlphaHypothesis[]>(initialAlphaHypotheses);
-  const [positions, setPositions] = useState<Position[]>(initialPositions);
+  const [marketSnapshots, setMarketSnapshots] = useState<Record<MarketSymbol, MarketSnapshot>>(DEFAULT_SNAPSHOTS);
+  const [agentSeats, setAgentSeats] = useState<AgentSeat[]>(DEFAULT_AGENT_SEATS);
+  const [hypotheses, setHypotheses] = useState<AlphaHypothesis[]>(DEFAULT_ALPHA_HYPOTHESES);
+  const [positions, setPositions] = useState<Position[]>([]);
   const [recentFills, setRecentFills] = useState<OrderFill[]>([]);
   const [pendingIntent, setPendingIntent] = useState<TradeIntent | null>(null);
   const [executionHistory, setExecutionHistory] = useState<TradeIntent[]>([]);
   const [environment, setEnvironment] = useState<ExecutionEnvironment>('demo');
   const [safetyState, setSafetyState] = useState<SafetyState>('NORMAL');
-  const [auditLogs, setAuditLogs] = useState<AuditLogEntry[]>(initialAuditLogs);
-  const [news] = useState<NewsItem[]>(initialNews);
+  const [auditLogs, setAuditLogs] = useState<AuditLogEntry[]>([]);
+  const [news] = useState<NewsItem[]>([]);
 
   const [isAnalyzing, setIsAnalyzing] = useState<boolean>(false);
   const [analysisProgressStep, setAnalysisProgressStep] = useState<number>(0);
@@ -183,10 +439,13 @@ export const SigForgeProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const [executionTruths, setExecutionTruths] = useState<ExecutionTruth[]>([]);
   const [economicSamples, setEconomicSamples] = useState<EconomicSample[]>([]);
   const [researchIntents, setResearchIntents] = useState<ResearchIntent[]>([]);
+  const [models, setModels] = useState<PredictiveModel[]>([]);
+  const [experiments, setExperiments] = useState<ExperimentRun[]>([]);
+  const [observabilityMetrics, setObservabilityMetrics] = useState<ObservabilityMetrics | null>(null);
 
   const currentSnapshot = marketSnapshots[selectedSymbol];
   const [councilConsensus, setCouncilConsensus] = useState<CouncilConsensus>(() =>
-    computeConsensus(initialAgentSeats, initialSnapshots[selectedSymbol])
+    computeConsensus(DEFAULT_AGENT_SEATS, DEFAULT_SNAPSHOTS[selectedSymbol])
   );
 
   const addAuditLog = useCallback((entry: Omit<AuditLogEntry, 'id' | 'timestamp'>) => {
@@ -200,7 +459,7 @@ export const SigForgeProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
   const refreshBackendData = useCallback(async () => {
     try {
-      const [hRes, certRes, govRes, dsRes, runsRes, evidRes, exRes, econRes, resIntRes] = await Promise.all([
+      const [hRes, certRes, govRes, dsRes, runsRes, evidRes, exRes, econRes, resIntRes, modelsRes, expsRes, metricsRes] = await Promise.all([
         fetch('/api/health').catch(() => null),
         fetch('/api/research/certification').catch(() => null),
         fetch('/api/governance/status').catch(() => null),
@@ -210,6 +469,9 @@ export const SigForgeProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         fetch('/api/simulation/execution-truths').catch(() => null),
         fetch('/api/simulation/economic-samples').catch(() => null),
         fetch('/api/simulation/research-intents').catch(() => null),
+        fetch('/api/models').catch(() => null),
+        fetch('/api/models/experiments').catch(() => null),
+        fetch('/api/observability/metrics').catch(() => null),
       ]);
 
       if (hRes && hRes.ok) {
@@ -247,6 +509,18 @@ export const SigForgeProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       if (resIntRes && resIntRes.ok) {
         const data = await resIntRes.json();
         setResearchIntents(data.research_intents || []);
+      }
+      if (modelsRes && modelsRes.ok) {
+        const data = await modelsRes.json();
+        setModels(data.models || []);
+      }
+      if (expsRes && expsRes.ok) {
+        const data = await expsRes.json();
+        setExperiments(data.experiments || []);
+      }
+      if (metricsRes && metricsRes.ok) {
+        const data = await metricsRes.json();
+        setObservabilityMetrics(data.metrics || null);
       }
     } catch {
       setBackendConnected(false);
@@ -350,7 +624,7 @@ export const SigForgeProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     setAnalysisStatusText(`L4 Council: Deliberating across 4 agent seats for quorum...`);
 
     // Dynamically adjust agent scores with realistic variations
-    const randomizedSeats = initialAgentSeats.map(seat => {
+    const randomizedSeats = agentSeats.map((seat: AgentSeat) => {
       const variation = (Math.random() - 0.45) * 0.15;
       const newScore = Math.max(-0.95, Math.min(0.95, Number((seat.score + variation).toFixed(2))));
       let stance = seat.stance;
@@ -716,6 +990,40 @@ export const SigForgeProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     }
   }, [selectedSymbol, councilConsensus, selectedTimeframe, refreshBackendData]);
 
+  const compareModels = useCallback(async (benchmarkId: string, challengerId: string) => {
+    try {
+      const res = await fetch('/api/models/compare', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ benchmark_id: benchmarkId, challenger_id: challengerId }),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        return data.comparison;
+      }
+      return null;
+    } catch {
+      return null;
+    }
+  }, []);
+
+  const askAIAssistant = useCallback(async (request: AIResearchRequest) => {
+    try {
+      const res = await fetch('/api/models/ai-assist', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(request),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        return data.response;
+      }
+      return null;
+    } catch {
+      return null;
+    }
+  }, []);
+
   return (
     <SigForgeContext.Provider
       value={{
@@ -747,6 +1055,9 @@ export const SigForgeProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         executionTruths,
         economicSamples,
         researchIntents,
+        models,
+        experiments,
+        observabilityMetrics,
         setSelectedSymbol,
         setSelectedTimeframe,
         setEnvironment,
@@ -764,6 +1075,8 @@ export const SigForgeProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         revokeD7Authorization,
         runControlledSimulation,
         refreshBackendData,
+        compareModels,
+        askAIAssistant,
       }}
     >
       {children}

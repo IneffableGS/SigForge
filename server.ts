@@ -3,6 +3,8 @@ import { createServer as createViteServer } from 'vite';
 import { ResearchService } from './src/server/services/ResearchService.js';
 import { GovernanceService } from './src/server/services/GovernanceService.js';
 import { SimulationService } from './src/server/services/SimulationService.js';
+import { ModelRegistryService } from './src/server/services/ModelRegistryService.js';
+import { AuditObservabilityService } from './src/server/services/AuditObservabilityService.js';
 import { createApiRouter } from './src/server/routes/api.js';
 
 async function startServer() {
@@ -15,9 +17,25 @@ async function startServer() {
   const researchService = new ResearchService();
   const governanceService = new GovernanceService();
   const simulationService = new SimulationService(governanceService);
+  const modelRegistryService = new ModelRegistryService(researchService);
+  const auditObservabilityService = new AuditObservabilityService(
+    governanceService,
+    researchService,
+    simulationService,
+    modelRegistryService
+  );
 
   // Mount Application REST API
-  app.use('/api', createApiRouter(researchService, governanceService, simulationService));
+  app.use(
+    '/api',
+    createApiRouter(
+      researchService,
+      governanceService,
+      simulationService,
+      modelRegistryService,
+      auditObservabilityService
+    )
+  );
 
   // Mount Vite or static build
   if (process.env.NODE_ENV !== 'production') {

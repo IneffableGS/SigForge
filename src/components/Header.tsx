@@ -16,6 +16,7 @@ import {
   Cpu,
   Layers,
   Flame,
+  Sparkles,
 } from 'lucide-react';
 
 interface HeaderProps {
@@ -269,6 +270,7 @@ export const Header: React.FC<HeaderProps> = ({ activeTab, setActiveTab }) => {
             { id: 'overview', label: 'Overview & Market', icon: BarChart3 },
             { id: 'research', label: 'Offline Research & Evidence (Goal 1)', icon: BookOpen },
             { id: 'simulation', label: 'Controlled Simulation (Goal 2)', icon: Sliders },
+            { id: 'models', label: 'AI Models & Registry (Goal 3)', icon: Sparkles },
             { id: 'council', label: 'Decision Council (L4)', icon: Cpu },
             { id: 'execution', label: 'L5 OMS & Execution', icon: Sliders },
             { id: 'scorecard', label: 'Alpha Lifecycle (L7)', icon: Layers },
