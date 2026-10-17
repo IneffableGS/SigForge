@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { SigForgeProvider, useSigForge } from './context/SigForgeContext';
 import { Header } from './components/Header';
+import { BinanceFundingRateWidget } from './components/BinanceFundingRateWidget';
 import { CandleChart } from './components/CandleChart';
 import { DecisionCouncil } from './components/DecisionCouncil';
 import { ExecutionPanel } from './components/ExecutionPanel';
@@ -42,6 +43,9 @@ const MainAppContent: React.FC = () => {
           <div className="space-y-6">
             {/* Top: Candlestick & Volume chart with indicators */}
             <CandleChart />
+
+            {/* Real-time Binance Funding Rates & Contract Settlement Monitoring */}
+            <BinanceFundingRateWidget />
 
             {/* Middle Cockpit: 3 columns */}
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">

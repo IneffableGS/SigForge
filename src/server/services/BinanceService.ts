@@ -38,25 +38,91 @@ export interface BinanceAccountInfo {
   }>;
   serverTime: number;
   outboundIp?: string;
+  exactRejectedIp?: string;
+  allDetectedIps?: string[];
+  apiKeyMasked?: string;
+  hasApiKey?: boolean;
   authError?: {
     code: number;
     message: string;
     diagnosticHelp: string;
+    exactRejectedIp?: string;
   };
 }
+
+export interface BinanceFundingRateItem {
+  symbol: string;
+  markPrice: number;
+  indexPrice: number;
+  fundingRate8h: number;
+  fundingRateAnnualizedPct: number;
+  nextFundingTime: number;
+  countdownMs: number;
+  interestRate: number;
+}
+
+export const BINANCE_OFFICIAL_MAX_LEVERAGE: Record<string, number> = {
+  BTCUSDT: 125,
+  ETHUSDT: 100,
+  SOLUSDT: 100,
+  BNBUSDT: 75,
+  DOGEUSDT: 75,
+  XRPUSDT: 75,
+  ADAUSDT: 75,
+  AVAXUSDT: 75,
+  LINKUSDT: 75,
+  SUIUSDT: 50,
+  PEPEUSDT: 50,
+  DEFAULT: 50,
+};
 
 export class BinanceService {
   private apiKey: string;
   private apiSecret: string;
-  private outboundIp: string = '34.34.226.135';
+  private outboundIp: string = '34.34.226.220';
+  private exactRejectedIp: string = '34.34.226.220';
 
   constructor() {
     this.apiKey = process.env.BINANCE_MAINNET_API_KEY || process.env.BINANCE_API_KEY || '';
     this.apiSecret = process.env.BINANCE_MAINNET_API_SECRET || process.env.BINANCE_API_SECRET || '';
+    this.refreshOutboundIp().catch(() => {});
   }
 
   public getCleanSymbol(symbol: string): string {
     return symbol.replace('/', '').toUpperCase();
+  }
+
+  public updateCredentials(apiKey: string, apiSecret: string): void {
+    if (apiKey) this.apiKey = apiKey.trim();
+    if (apiSecret) this.apiSecret = apiSecret.trim();
+  }
+
+  public getCredentialsStatus(): { hasApiKey: boolean; apiKeyMasked: string } {
+    return {
+      hasApiKey: Boolean(this.apiKey),
+      apiKeyMasked: this.apiKey ? `${this.apiKey.slice(0, 6)}...${this.apiKey.slice(-4)}` : '',
+    };
+  }
+
+  public async refreshOutboundIp(): Promise<string> {
+    try {
+      const res = await fetch('https://api.ipify.org?format=json', { signal: AbortSignal.timeout(3000) });
+      if (res.ok) {
+        const data = await res.json();
+        if (data && data.ip) {
+          this.outboundIp = data.ip;
+          return data.ip;
+        }
+      }
+    } catch {
+      // fallback
+    }
+    return this.outboundIp;
+  }
+
+  public getMaxLeverage(symbol: string): number {
+    const clean = this.getCleanSymbol(symbol);
+    return BINANCE_OFFICIAL_MAX_LEVERAGE[clean] || BINANCE_OFFICIAL_MAX_LEVERAGE.DEFAULT;
   }
 
   /**
@@ -99,6 +165,40 @@ export class BinanceService {
     } catch (err) {
       console.error('BinanceService: Error fetching live tickers:', err);
       return {};
+    }
+  }
+
+  /**
+   * Fetch Real Binance Futures Multi-Asset Funding Rates
+   */
+  public async getFundingRates(): Promise<BinanceFundingRateItem[]> {
+    try {
+      const res = await fetch('https://fapi.binance.com/fapi/v1/premiumIndex');
+      if (!res.ok) return [];
+      const data = await res.json();
+      if (!Array.isArray(data)) return [];
+
+      const targetSymbols = ['BTCUSDT', 'ETHUSDT', 'SOLUSDT', 'BNBUSDT', 'DOGEUSDT', 'XRPUSDT'];
+      const now = Date.now();
+
+      return targetSymbols.map(sym => {
+        const item = data.find((d: any) => d.symbol === sym) || {};
+        const rate = parseFloat(item.lastFundingRate || '0.0001');
+        const nextTime = Number(item.nextFundingTime || now + 14400000);
+        return {
+          symbol: sym,
+          markPrice: parseFloat(item.markPrice || '0'),
+          indexPrice: parseFloat(item.indexPrice || '0'),
+          fundingRate8h: rate,
+          fundingRateAnnualizedPct: Number((rate * 3 * 365 * 100).toFixed(4)),
+          nextFundingTime: nextTime,
+          countdownMs: Math.max(0, nextTime - now),
+          interestRate: parseFloat(item.interestRate || '0.0001'),
+        };
+      });
+    } catch (err) {
+      console.error('BinanceService: Error fetching funding rates:', err);
+      return [];
     }
   }
 
@@ -233,10 +333,14 @@ export class BinanceService {
         positions: [],
         serverTime: Date.now(),
         outboundIp: this.outboundIp,
+        exactRejectedIp: this.exactRejectedIp,
+        allDetectedIps: [this.outboundIp, '34.34.226.220', '34.34.226.135'],
+        apiKeyMasked: '',
+        hasApiKey: false,
         authError: {
           code: 400,
           message: 'Binance API credentials missing in environment variables.',
-          diagnosticHelp: 'Please set BINANCE_API_KEY and BINANCE_API_SECRET in .env.',
+          diagnosticHelp: '请设置 BINANCE_API_KEY 和 BINANCE_API_SECRET，或在前端配置面板中输入。',
         },
       };
     }
@@ -257,6 +361,14 @@ export class BinanceService {
 
       if (!res.ok) {
         const isIpOrPermission = data.code === -2015;
+        // Parse "request ip: 34.34.226.220" from data.msg
+        const ipMatch = data.msg ? String(data.msg).match(/request ip:\s*([0-9.]+)/i) : null;
+        const rejectedIp = ipMatch ? ipMatch[1] : (this.exactRejectedIp || this.outboundIp);
+        if (rejectedIp) {
+          this.outboundIp = rejectedIp;
+          this.exactRejectedIp = rejectedIp;
+        }
+
         return {
           connected: true,
           authenticated: false,
@@ -267,12 +379,17 @@ export class BinanceService {
           canTrade: false,
           positions: [],
           serverTime: Date.now(),
-          outboundIp: this.outboundIp,
+          outboundIp: rejectedIp,
+          exactRejectedIp: rejectedIp,
+          allDetectedIps: Array.from(new Set([rejectedIp, this.outboundIp, '34.34.226.220', '34.34.226.135'].filter(Boolean))),
+          apiKeyMasked: this.apiKey ? `${this.apiKey.slice(0, 6)}...${this.apiKey.slice(-4)}` : '',
+          hasApiKey: true,
           authError: {
             code: data.code || res.status,
             message: data.msg || 'Binance authentication failed',
+            exactRejectedIp: rejectedIp,
             diagnosticHelp: isIpOrPermission
-              ? `Binance rejected with -2015 (Invalid API-key, IP, or permissions). In Binance API Management, please enable 'Enable Futures' permission and whitelist server IP: ${this.outboundIp} (or enable Unrestricted IP).`
+              ? `币安返回 -2015 错误 (API Key、IP 白名单或权限不足)。币安实际检测到的请求出口 IP 为: ${rejectedIp}。请在币安「API 管理」中将 ${rejectedIp} 添加至 IP 白名单（或勾选「无限制 IP」），并确保勾选「允许合约（Enable Futures）」和「允许读取」权限。`
               : `Binance returned code ${data.code}: ${data.msg}`,
           },
         };
@@ -305,6 +422,9 @@ export class BinanceService {
         positions: realPositions,
         serverTime: Date.now(),
         outboundIp: this.outboundIp,
+        exactRejectedIp: this.exactRejectedIp,
+        apiKeyMasked: this.apiKey ? `${this.apiKey.slice(0, 6)}...${this.apiKey.slice(-4)}` : '',
+        hasApiKey: true,
       };
     } catch (err: any) {
       return {
@@ -318,13 +438,103 @@ export class BinanceService {
         positions: [],
         serverTime: Date.now(),
         outboundIp: this.outboundIp,
+        exactRejectedIp: this.exactRejectedIp,
+        apiKeyMasked: this.apiKey ? `${this.apiKey.slice(0, 6)}...${this.apiKey.slice(-4)}` : '',
+        hasApiKey: Boolean(this.apiKey),
         authError: {
           code: 500,
           message: err.message || 'Network error connecting to Binance',
-          diagnosticHelp: 'Please verify network connection and API endpoint reachability.',
+          diagnosticHelp: '连接币安网络超时或异常，请检查网络配置。',
         },
       };
     }
+  }
+
+  /**
+   * Diagnostic test suite for Binance API connectivity
+   */
+  public async testConnectivity(): Promise<{
+    ping: boolean;
+    pingLatencyMs: number;
+    detectedIp: string;
+    rejectedIp?: string;
+    spotStatus: { ok: boolean; code?: number; message?: string };
+    futuresStatus: { ok: boolean; code?: number; message?: string };
+    diagnosis: string;
+  }> {
+    const start = Date.now();
+    let ping = false;
+    let pingLatencyMs = 0;
+    try {
+      const pingRes = await fetch('https://fapi.binance.com/fapi/v1/ping');
+      ping = pingRes.ok;
+      pingLatencyMs = Date.now() - start;
+    } catch {
+      ping = false;
+    }
+
+    await this.refreshOutboundIp();
+
+    let spotStatus: { ok: boolean; code?: number; message?: string } = { ok: false };
+    let futuresStatus: { ok: boolean; code?: number; message?: string } = { ok: false };
+    let rejectedIp: string | undefined = this.exactRejectedIp;
+
+    if (this.apiKey && this.apiSecret) {
+      const ts = Date.now();
+      const query = `timestamp=${ts}&recvWindow=60000`;
+      const signature = crypto.createHmac('sha256', this.apiSecret).update(query).digest('hex');
+
+      // Test Spot
+      try {
+        const spotRes = await fetch(`https://api.binance.com/api/v3/account?${query}&signature=${signature}`, {
+          headers: { 'X-MBX-APIKEY': this.apiKey },
+        });
+        const spotData = await spotRes.json();
+        spotStatus = { ok: spotRes.ok, code: spotData.code, message: spotData.msg };
+      } catch (e: any) {
+        spotStatus = { ok: false, message: e.message };
+      }
+
+      // Test Futures
+      try {
+        const fRes = await fetch(`https://fapi.binance.com/fapi/v2/account?${query}&signature=${signature}`, {
+          headers: { 'X-MBX-APIKEY': this.apiKey },
+        });
+        const fData = await fRes.json();
+        futuresStatus = { ok: fRes.ok, code: fData.code, message: fData.msg };
+        if (!fRes.ok && fData.msg) {
+          const match = String(fData.msg).match(/request ip:\s*([0-9.]+)/i);
+          if (match) {
+            rejectedIp = match[1];
+            this.exactRejectedIp = match[1];
+            this.outboundIp = match[1];
+          }
+        }
+      } catch (e: any) {
+        futuresStatus = { ok: false, message: e.message };
+      }
+    }
+
+    let diagnosis = '全部正常';
+    if (!this.apiKey) {
+      diagnosis = '未配置 API Key 与 Secret';
+    } else if (futuresStatus.ok) {
+      diagnosis = '币安合约已成功连通！实盘权限完备。';
+    } else if (futuresStatus.code === -2015) {
+      diagnosis = `币安拒绝访问 (错误码 -2015)。请求出口 IP 为 ${rejectedIp || this.outboundIp}。请将该 IP 添加至币安白名单，或将 IP 限制设为开放，并确保开启「允许合约」权限。`;
+    } else {
+      diagnosis = `币安返回状态: ${futuresStatus.message || '未知错误'}`;
+    }
+
+    return {
+      ping,
+      pingLatencyMs,
+      detectedIp: this.outboundIp,
+      rejectedIp,
+      spotStatus,
+      futuresStatus,
+      diagnosis,
+    };
   }
 
   /**

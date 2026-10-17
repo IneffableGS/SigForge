@@ -583,6 +583,54 @@ export function createApiRouter(
     }
   });
 
+  router.get('/binance/funding-rates', async (_req, res) => {
+    try {
+      const fundingRates = await bncService.getFundingRates();
+      res.json({ fundingRates });
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : 'Failed to fetch funding rates';
+      res.status(500).json({ error: message, fundingRates: [] });
+    }
+  });
+
+  router.get('/binance/leverage-brackets', async (req, res) => {
+    try {
+      const symbol = (req.query.symbol as string) || 'SOLUSDT';
+      const maxLeverage = bncService.getMaxLeverage(symbol);
+      res.json({ symbol, maxLeverage });
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : 'Failed to get leverage';
+      res.status(500).json({ error: message });
+    }
+  });
+
+  router.get('/binance/test-connection', async (_req, res) => {
+    try {
+      const result = await bncService.testConnectivity();
+      res.json(result);
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : 'Connectivity test error';
+      res.status(500).json({ error: message });
+    }
+  });
+
+  router.post('/binance/credentials', async (req, res) => {
+    try {
+      const { apiKey, apiSecret } = req.body;
+      if (!apiKey || !apiSecret) {
+        res.status(400).json({ success: false, error: 'apiKey and apiSecret are required' });
+        return;
+      }
+      bncService.updateCredentials(apiKey, apiSecret);
+      const testResult = await bncService.testConnectivity();
+      const account = await bncService.getAccountInfo();
+      res.json({ success: true, testResult, account });
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : 'Failed to update credentials';
+      res.status(500).json({ success: false, error: message });
+    }
+  });
+
   router.get('/binance/account', async (_req, res) => {
     try {
       const account = await bncService.getAccountInfo();

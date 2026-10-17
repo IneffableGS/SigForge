@@ -34,10 +34,15 @@ export interface BinanceAccountInfo {
   }>;
   serverTime: number;
   outboundIp?: string;
+  exactRejectedIp?: string;
+  allDetectedIps?: string[];
+  apiKeyMasked?: string;
+  hasApiKey?: boolean;
   authError?: {
     code: number;
     message: string;
     diagnosticHelp: string;
+    exactRejectedIp?: string;
   };
 }
 

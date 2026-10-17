@@ -1,28 +1,54 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useRef, useEffect } from 'react';
 import { useSigForge } from '../context/SigForgeContext';
 import { TimeFrame, KlineBar } from '../types';
 import { formatUsdt, formatPercent, formatCompactUsd, formatBps } from '../utils/math';
-import { Clock, TrendingUp, DollarSign, Layers, Activity, Eye } from 'lucide-react';
+import { Clock, ZoomIn, ZoomOut, RotateCcw, ArrowRightToLine, Activity } from 'lucide-react';
 
 export const CandleChart: React.FC = () => {
   const { currentSnapshot, selectedTimeframe, setSelectedTimeframe } = useSigForge();
   const [hoveredBar, setHoveredBar] = useState<KlineBar | null>(null);
 
-  const klines = currentSnapshot.klines;
+  const klines = currentSnapshot.klines || [];
   const isDoge = currentSnapshot.symbol === 'DOGE/USDT';
   const isXrp = currentSnapshot.symbol === 'XRP/USDT';
   const decimals = isDoge ? 4 : isXrp ? 3 : 1;
 
-  // Compute boundaries for chart rendering
+  // Zoom and Pan States
+  // zoomBars: how many bars visible in the viewport (between 12 and klines.length)
+  const [zoomBars, setZoomBars] = useState<number>(45);
+  // panOffset: how many bars back from the newest bar (0 = latest bars)
+  const [panOffset, setPanOffset] = useState<number>(0);
+  const [isDragging, setIsDragging] = useState<boolean>(false);
+  const [dragStartX, setDragStartX] = useState<number>(0);
+
+  const containerRef = useRef<HTMLDivElement>(null);
+
+  // When timeframe or symbol changes, reset pan to latest
+  useEffect(() => {
+    setPanOffset(0);
+  }, [selectedTimeframe, currentSnapshot.symbol]);
+
+  // Compute the visible window of bars
+  const visibleKlines = useMemo(() => {
+    if (!klines || klines.length === 0) return [];
+    const total = klines.length;
+    const count = Math.max(10, Math.min(zoomBars, total));
+    // panOffset 0 means showing the latest `count` bars
+    const endIndex = Math.max(count, total - panOffset);
+    const startIndex = Math.max(0, endIndex - count);
+    return klines.slice(startIndex, endIndex);
+  }, [klines, zoomBars, panOffset]);
+
+  // Compute price & volume boundaries for currently visible bars
   const { minPrice, maxPrice, priceRange, maxVol } = useMemo(() => {
-    if (!klines || klines.length === 0) {
+    if (!visibleKlines || visibleKlines.length === 0) {
       return { minPrice: 0, maxPrice: 100, priceRange: 100, maxVol: 100 };
     }
     let min = Infinity;
     let max = -Infinity;
     let maxV = 0;
 
-    klines.forEach(bar => {
+    visibleKlines.forEach(bar => {
       if (bar.low < min) min = bar.low;
       if (bar.high > max) max = bar.high;
       if (bar.ma20 && bar.ma20 < min) min = bar.ma20;
@@ -32,21 +58,21 @@ export const CandleChart: React.FC = () => {
       if (bar.volume > maxV) maxV = bar.volume;
     });
 
-    const padding = (max - min) * 0.05 || 1;
+    const padding = (max - min) * 0.06 || 1;
     return {
       minPrice: min - padding,
       maxPrice: max + padding,
       priceRange: max - min + padding * 2 || 1,
       maxVol: maxV || 1,
     };
-  }, [klines]);
+  }, [visibleKlines]);
 
   const chartWidth = 900;
   const chartHeight = 340;
   const volHeight = 70;
   const rsiHeight = 80;
 
-  // Generate SVG path for MA lines
+  // Generate SVG path for MA lines on visible bars
   const getLinePath = (values: (number | undefined)[]) => {
     let path = '';
     const step = chartWidth / (values.length - 1 || 1);
@@ -61,12 +87,18 @@ export const CandleChart: React.FC = () => {
     return path;
   };
 
-  const ma20Path = useMemo(() => getLinePath(klines.map(k => k.ma20)), [klines, minPrice, priceRange]);
-  const ma50Path = useMemo(() => getLinePath(klines.map(k => k.ma50)), [klines, minPrice, priceRange]);
+  const ma20Path = useMemo(
+    () => getLinePath(visibleKlines.map(k => k.ma20)),
+    [visibleKlines, minPrice, priceRange]
+  );
+  const ma50Path = useMemo(
+    () => getLinePath(visibleKlines.map(k => k.ma50)),
+    [visibleKlines, minPrice, priceRange]
+  );
 
-  // RSI path
+  // RSI path on visible bars
   const rsiPath = useMemo(() => {
-    const rsis = klines.map(k => k.rsi);
+    const rsis = visibleKlines.map(k => k.rsi);
     let path = '';
     const step = chartWidth / (rsis.length - 1 || 1);
     rsis.forEach((r, idx) => {
@@ -77,9 +109,63 @@ export const CandleChart: React.FC = () => {
       else path += ` L ${x.toFixed(1)} ${y.toFixed(1)}`;
     });
     return path;
-  }, [klines]);
+  }, [visibleKlines]);
 
-  const activeBar = hoveredBar || klines[klines.length - 1];
+  // Mouse wheel zoom handler
+  const handleWheel = (e: React.WheelEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    const zoomStep = 4;
+    if (e.deltaY < 0) {
+      // Zoom IN (fewer visible bars)
+      setZoomBars(prev => Math.max(12, prev - zoomStep));
+    } else {
+      // Zoom OUT (more visible bars)
+      setZoomBars(prev => Math.min(klines.length || 100, prev + zoomStep));
+    }
+  };
+
+  // Drag to pan handlers
+  const handleMouseDown = (e: React.MouseEvent<HTMLDivElement>) => {
+    if (e.button !== 0) return; // left click only
+    setIsDragging(true);
+    setDragStartX(e.clientX);
+  };
+
+  const handleMouseMove = (e: React.MouseEvent<HTMLDivElement>) => {
+    if (!isDragging) return;
+    const dx = e.clientX - dragStartX;
+    const totalBars = klines.length || 100;
+    const containerWidth = containerRef.current?.clientWidth || chartWidth;
+    const barWidthPx = containerWidth / Math.max(zoomBars, 1);
+    const barsShift = Math.round(dx / barWidthPx);
+
+    if (barsShift !== 0) {
+      setPanOffset(prev => {
+        const next = prev + barsShift;
+        return Math.max(0, Math.min(totalBars - zoomBars, next));
+      });
+      setDragStartX(e.clientX);
+    }
+  };
+
+  const handleMouseUp = () => {
+    setIsDragging(false);
+  };
+
+  const handleZoomIn = () => {
+    setZoomBars(prev => Math.max(12, prev - 8));
+  };
+
+  const handleZoomOut = () => {
+    setZoomBars(prev => Math.min(klines.length || 100, prev + 8));
+  };
+
+  const handleResetZoom = () => {
+    setZoomBars(45);
+    setPanOffset(0);
+  };
+
+  const activeBar = hoveredBar || visibleKlines[visibleKlines.length - 1] || klines[klines.length - 1];
 
   return (
     <div className="bg-[#0f172a]/90 border border-slate-800/80 rounded-xl overflow-hidden shadow-xl">
@@ -160,7 +246,7 @@ export const CandleChart: React.FC = () => {
             <span className="font-bold">Binance Live Feed ({selectedTimeframe})</span>
           </div>
 
-          {/* Timeframe selector (Expanded to 1s, 1m, 5m, 15m, 1h, 4h, 1d, 1w, 1M, 6M, 12M) */}
+          {/* Timeframe selector (1s, 1m, 5m, 15m, 1h, 4h, 1d, 1w, 1M, 6M, 12M) */}
           <div className="flex flex-wrap items-center bg-slate-950 p-1 rounded-lg border border-slate-800 gap-0.5">
             {[
               { tf: '1s' as TimeFrame, label: '1s' },
@@ -192,8 +278,8 @@ export const CandleChart: React.FC = () => {
         </div>
       </div>
 
-      {/* Floating Crosshair Indicator Bar */}
-      <div className="px-4 py-2 bg-slate-950/60 border-b border-slate-800/40 flex items-center justify-between text-xs font-mono text-slate-300">
+      {/* Floating Crosshair Indicator Bar & Zoom Controls Toolbar */}
+      <div className="px-4 py-2 bg-slate-950/70 border-b border-slate-800/50 flex flex-wrap items-center justify-between gap-2 text-xs font-mono text-slate-300">
         <div className="flex items-center space-x-3 overflow-x-auto">
           {activeBar && (
             <>
@@ -229,19 +315,69 @@ export const CandleChart: React.FC = () => {
             </>
           )}
         </div>
-        <div className="text-[10px] text-slate-400 hidden sm:flex items-center space-x-2">
-          <span>Binance Futures Exchange Feed</span>
-          <span className="text-slate-600">|</span>
-          <span className="text-cyan-400 font-bold">Bars: {klines.length}</span>
+
+        {/* Interactive Mouse Zoom & Pan Controls */}
+        <div className="flex items-center space-x-2 text-[11px]">
+          <span className="text-slate-400 hidden md:inline">
+            缩放: <strong className="text-cyan-400">{visibleKlines.length}</strong> / {klines.length} 根
+            <span className="text-slate-400 ml-1.5">(滚轮缩放 / 拖拽平移)</span>
+          </span>
+
+          <div className="flex items-center bg-slate-900 border border-slate-800 rounded-lg p-0.5 space-x-0.5">
+            <button
+              onClick={handleZoomIn}
+              className="p-1 hover:bg-slate-800 text-slate-300 hover:text-cyan-400 rounded transition-colors"
+              title="放大 K 线 (Zoom In / 鼠标滚轮向上)"
+            >
+              <ZoomIn className="w-3.5 h-3.5" />
+            </button>
+            <button
+              onClick={handleZoomOut}
+              className="p-1 hover:bg-slate-800 text-slate-300 hover:text-cyan-400 rounded transition-colors"
+              title="缩小 K 线 (Zoom Out / 鼠标滚轮向下)"
+            >
+              <ZoomOut className="w-3.5 h-3.5" />
+            </button>
+            <button
+              onClick={handleResetZoom}
+              className="px-1.5 py-0.5 hover:bg-slate-800 text-slate-300 hover:text-cyan-400 rounded text-[10px] font-bold transition-colors flex items-center gap-1"
+              title="重置缩放比例"
+            >
+              <RotateCcw className="w-2.5 h-2.5" />
+              <span>重置</span>
+            </button>
+            {panOffset > 0 && (
+              <button
+                onClick={() => setPanOffset(0)}
+                className="px-1.5 py-0.5 bg-cyan-950/80 border border-cyan-800 hover:bg-cyan-900 text-cyan-300 rounded text-[10px] font-bold transition-colors flex items-center gap-0.5"
+                title="回到最新 K 线"
+              >
+                <ArrowRightToLine className="w-2.5 h-2.5" />
+                <span>最新</span>
+              </button>
+            )}
+          </div>
         </div>
       </div>
 
-      {/* Main SVG Candlestick Canvas */}
-      <div className="relative p-2 bg-[#0a0f1d] select-none">
+      {/* Main SVG Candlestick Canvas with Wheel Zoom & Drag Pan */}
+      <div
+        ref={containerRef}
+        onWheel={handleWheel}
+        onMouseDown={handleMouseDown}
+        onMouseMove={handleMouseMove}
+        onMouseUp={handleMouseUp}
+        onMouseLeave={() => {
+          setHoveredBar(null);
+          setIsDragging(false);
+        }}
+        className={`relative p-2 bg-[#0a0f1d] select-none ${
+          isDragging ? 'cursor-grabbing' : 'cursor-crosshair'
+        }`}
+      >
         <svg
           viewBox={`0 0 ${chartWidth} ${chartHeight}`}
-          className="w-full h-72 block overflow-visible cursor-crosshair"
-          onMouseLeave={() => setHoveredBar(null)}
+          className="w-full h-72 block overflow-visible"
         >
           {/* Grid lines (horizontal) */}
           {[0.2, 0.4, 0.6, 0.8].map(ratio => {
@@ -273,10 +409,10 @@ export const CandleChart: React.FC = () => {
           })}
 
           {/* Volume sub-layer in background of bottom section */}
-          {klines.map((bar, idx) => {
-            const step = chartWidth / (klines.length || 1);
-            const x = idx * step + step * 0.15;
-            const barWidth = Math.max(step * 0.7, 2);
+          {visibleKlines.map((bar, idx) => {
+            const step = chartWidth / (visibleKlines.length || 1);
+            const x = idx * step + step * 0.12;
+            const barWidth = Math.max(step * 0.76, 2);
             const vHeight = (bar.volume / maxVol) * volHeight;
             const y = chartHeight - vHeight;
             const isGreen = bar.close >= bar.open;
@@ -289,17 +425,17 @@ export const CandleChart: React.FC = () => {
                 width={barWidth}
                 height={vHeight}
                 fill={isGreen ? '#10b981' : '#f43f5e'}
-                opacity={0.2}
+                opacity={0.25}
               />
             );
           })}
 
           {/* Candlesticks & Wicks */}
-          {klines.map((bar, idx) => {
-            const step = chartWidth / (klines.length || 1);
-            const x = idx * step + step * 0.15;
+          {visibleKlines.map((bar, idx) => {
+            const step = chartWidth / (visibleKlines.length || 1);
+            const x = idx * step + step * 0.12;
             const centerX = idx * step + step * 0.5;
-            const barWidth = Math.max(step * 0.7, 2);
+            const barWidth = Math.max(step * 0.76, 2);
 
             const openY = chartHeight - ((bar.open - minPrice) / priceRange) * chartHeight;
             const closeY = chartHeight - ((bar.close - minPrice) / priceRange) * chartHeight;
@@ -324,7 +460,7 @@ export const CandleChart: React.FC = () => {
                   x2={centerX}
                   y2={lowY}
                   stroke={color}
-                  strokeWidth="1.2"
+                  strokeWidth={Math.max(1.2, barWidth * 0.18)}
                 />
                 {/* Body */}
                 <rect
@@ -357,7 +493,11 @@ export const CandleChart: React.FC = () => {
               <span className="w-2 h-2 bg-emerald-500/40 rounded-sm"></span> Volume Profile
             </span>
           </div>
-          <span className="text-slate-400">Total Bars: {klines.length}</span>
+          <div className="flex items-center space-x-2 text-[10px]">
+            <span>当前视野: {visibleKlines.length} 根</span>
+            <span>•</span>
+            <span className="text-cyan-400">总计加载: {klines.length} 根</span>
+          </div>
         </div>
       </div>
 
