@@ -9,6 +9,8 @@ import { BaselineService } from './src/server/services/BaselineService.js';
 import { ResearchP1Service } from './src/server/services/ResearchP1Service.js';
 import { StrategyLifecycleService } from './src/server/services/StrategyLifecycleService.js';
 import { ComputeInfraService } from './src/server/services/ComputeInfraService.js';
+import { BinanceService } from './src/server/services/BinanceService.js';
+import { DecisionPipelineService } from './src/server/services/DecisionPipelineService.js';
 import { createApiRouter } from './src/server/routes/api.js';
 
 async function startServer() {
@@ -33,6 +35,8 @@ async function startServer() {
   const strategyLifecycleService = new StrategyLifecycleService(governanceService);
   const computeInfraService = new ComputeInfraService();
   const binanceService = new BinanceService();
+  const metadataRegistry = binanceService.getMetadataRegistry();
+  const decisionPipelineService = new DecisionPipelineService(binanceService, metadataRegistry);
 
   // Mount Application REST API
   app.use(
@@ -47,7 +51,9 @@ async function startServer() {
       researchP1Service,
       strategyLifecycleService,
       computeInfraService,
-      binanceService
+      binanceService,
+      metadataRegistry,
+      decisionPipelineService
     )
   );
 

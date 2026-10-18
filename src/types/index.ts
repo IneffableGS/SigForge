@@ -1,4 +1,17 @@
-export type MarketSymbol = 'BTC/USDT' | 'ETH/USDT' | 'SOL/USDT' | 'BNB/USDT' | 'DOGE/USDT' | 'XRP/USDT';
+export type MarketSymbol = 
+  | 'BTC/USDT' 
+  | 'ETH/USDT' 
+  | 'SOL/USDT' 
+  | 'BNB/USDT' 
+  | 'DOGE/USDT' 
+  | 'XRP/USDT' 
+  | 'ADA/USDT'
+  | 'AVAX/USDT'
+  | 'LINK/USDT'
+  | 'SUI/USDT'
+  | 'NEAR/USDT'
+  | 'APT/USDT'
+  | (string & {});
 
 export type TimeFrame =
   | '1s'

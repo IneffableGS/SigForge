@@ -14,6 +14,7 @@ import {
   AuditLogEntry,
   NewsItem,
   RegimeType,
+  StanceType,
   DatasetManifest,
   ResearchRun,
   ValidationEvidence,
@@ -76,7 +77,7 @@ function generateInitialKlines(basePrice: number, count: number = 60, intervalMs
   return bars;
 }
 
-const DEFAULT_SNAPSHOTS: Record<MarketSymbol, MarketSnapshot> = {
+const DEFAULT_SNAPSHOTS: Record<string, MarketSnapshot> = {
   'BTC/USDT': {
     symbol: 'BTC/USDT',
     lastPrice: 81630.0,
@@ -329,7 +330,7 @@ const DEFAULT_ALPHA_HYPOTHESES: AlphaHypothesis[] = [
 interface SigForgeContextType {
   selectedSymbol: MarketSymbol;
   selectedTimeframe: TimeFrame;
-  marketSnapshots: Record<MarketSymbol, MarketSnapshot>;
+  marketSnapshots: Record<string, MarketSnapshot>;
   currentSnapshot: MarketSnapshot;
   agentSeats: AgentSeat[];
   councilConsensus: CouncilConsensus;
@@ -372,6 +373,9 @@ interface SigForgeContextType {
   setUserAccountEquity: (equity: number) => void;
   selectedLeverage: number;
   setSelectedLeverage: (lev: number) => void;
+  availableSymbols: any[];
+  poolStats: any;
+  latestAnalysis: any;
 
   // Actions
   setSelectedSymbol: (symbol: MarketSymbol) => void;
@@ -477,7 +481,7 @@ function computeConsensus(seats: AgentSeat[], snapshot: MarketSnapshot): Council
 export const SigForgeProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [selectedSymbol, setSelectedSymbol] = useState<MarketSymbol>('BTC/USDT');
   const [selectedTimeframe, setSelectedTimeframe] = useState<TimeFrame>('1h');
-  const [marketSnapshots, setMarketSnapshots] = useState<Record<MarketSymbol, MarketSnapshot>>(DEFAULT_SNAPSHOTS);
+  const [marketSnapshots, setMarketSnapshots] = useState<Record<string, MarketSnapshot>>(DEFAULT_SNAPSHOTS);
   const [agentSeats, setAgentSeats] = useState<AgentSeat[]>(DEFAULT_AGENT_SEATS);
   const [hypotheses, setHypotheses] = useState<AlphaHypothesis[]>(DEFAULT_ALPHA_HYPOTHESES);
   const [recentFills, setRecentFills] = useState<OrderFill[]>([]);
@@ -497,6 +501,9 @@ export const SigForgeProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const [simulatedPositions, setSimulatedPositions] = useState<Position[]>([]);
   const [userAccountEquity, setUserAccountEquity] = useState<number>(25000);
   const [selectedLeverage, setSelectedLeverage] = useState<number>(USER_FAVORITE_LEVERAGE);
+  const [availableSymbols, setAvailableSymbols] = useState<any[]>([]);
+  const [poolStats, setPoolStats] = useState<any>(null);
+  const [latestAnalysis, setLatestAnalysis] = useState<any>(null);
 
   const addAuditLog = useCallback((entry: Omit<AuditLogEntry, 'id' | 'timestamp'>) => {
     const newEntry: AuditLogEntry = {
@@ -559,9 +566,9 @@ export const SigForgeProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const [experiments, setExperiments] = useState<ExperimentRun[]>([]);
   const [observabilityMetrics, setObservabilityMetrics] = useState<ObservabilityMetrics | null>(null);
 
-  const currentSnapshot = marketSnapshots[selectedSymbol];
+  const currentSnapshot = marketSnapshots[selectedSymbol] || DEFAULT_SNAPSHOTS['BTC/USDT'];
   const [councilConsensus, setCouncilConsensus] = useState<CouncilConsensus>(() =>
-    computeConsensus(DEFAULT_AGENT_SEATS, DEFAULT_SNAPSHOTS[selectedSymbol])
+    computeConsensus(DEFAULT_AGENT_SEATS, DEFAULT_SNAPSHOTS['BTC/USDT'])
   );
 
   // Fetch real Binance Account state
@@ -657,7 +664,7 @@ export const SigForgeProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
   const refreshBackendData = useCallback(async () => {
     try {
-      const [hRes, certRes, govRes, dsRes, runsRes, evidRes, exRes, econRes, resIntRes, modelsRes, expsRes, metricsRes] = await Promise.all([
+      const [hRes, certRes, govRes, dsRes, runsRes, evidRes, exRes, econRes, resIntRes, modelsRes, expsRes, metricsRes, symRes, statsRes] = await Promise.all([
         fetch('/api/health').catch(() => null),
         fetch('/api/research/certification').catch(() => null),
         fetch('/api/governance/status').catch(() => null),
@@ -670,7 +677,22 @@ export const SigForgeProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         fetch('/api/models').catch(() => null),
         fetch('/api/models/experiments').catch(() => null),
         fetch('/api/observability/metrics').catch(() => null),
+        fetch('/api/binance/symbols?limit=100').catch(() => null),
+        fetch('/api/binance/symbols/stats').catch(() => null),
       ]);
+
+      if (symRes && symRes.ok) {
+        const data = await symRes.json();
+        if (Array.isArray(data.symbols)) {
+          setAvailableSymbols(data.symbols);
+        }
+      }
+      if (statsRes && statsRes.ok) {
+        const data = await statsRes.json();
+        if (data.stats) {
+          setPoolStats(data.stats);
+        }
+      }
 
       if (hRes && hRes.ok) {
         setBackendConnected(true);
@@ -818,64 +840,139 @@ export const SigForgeProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     }
   }, [selectedSymbol, agentSeats, currentSnapshot]);
 
-  // Run Analyze pipeline (L1 -> L2 -> L3 -> L4)
+  // Run Authoritative Analyze pipeline (Phase 2: L1 -> L2 -> L3 -> L4 Real Backend Engine)
   const runAnalysis = useCallback(async (symbolOverride?: MarketSymbol) => {
     const sym = symbolOverride || selectedSymbol;
+    const cleanSym = sym.replace('/', '').toUpperCase();
     setIsAnalyzing(true);
     setAnalysisProgressStep(1);
-    setAnalysisStatusText(`L1 DataHub: Ingesting OHLCV, BookTicker & Funding for ${sym}...`);
+    setAnalysisStatusText(`L1 DataHub: Ingesting live OHLCV & Microstructure for ${cleanSym}...`);
 
     addAuditLog({
       level: 'INFO',
       plane: 'Cognition',
-      message: `Analyzing ${sym} across L1->L4 pipeline. Profile: default-futures-v2.`,
+      message: `Analyzing ${sym} across L1->L4 pipeline via server-side quantitative engine.`,
     });
 
-    await new Promise(r => setTimeout(r, 700));
-    setAnalysisProgressStep(2);
-    setAnalysisStatusText(`L2 Forecast Engine: Generating Chronos2 multi-horizon walkforward...`);
+    try {
+      setAnalysisProgressStep(2);
+      setAnalysisStatusText(`L2 Predictor: Computing ATR, RSI, EMAs & Volatility Percentiles...`);
 
-    await new Promise(r => setTimeout(r, 800));
-    setAnalysisProgressStep(3);
-    setAnalysisStatusText(`L3 Research: Running scenario stress tests & RSS narrative scanner...`);
+      // Trigger backend L1-L4 pipeline
+      const res = await fetch(`/api/decision/pipeline/analyze?symbol=${cleanSym}&timeframe=1h&targetAccountBalance=${userAccountEquity}`);
+      
+      setAnalysisProgressStep(3);
+      setAnalysisStatusText(`L3 Hypothesis: Evaluating Trend Follower, Funding Carry & Microstructure...`);
 
-    await new Promise(r => setTimeout(r, 700));
-    setAnalysisProgressStep(4);
-    setAnalysisStatusText(`L4 Council: Deliberating across 4 agent seats for quorum...`);
+      if (!res.ok) {
+        throw new Error(`Pipeline API returned status ${res.status}`);
+      }
 
-    // Dynamically adjust agent scores with realistic variations
-    const randomizedSeats = agentSeats.map((seat: AgentSeat) => {
-      const variation = (Math.random() - 0.45) * 0.15;
-      const newScore = Math.max(-0.95, Math.min(0.95, Number((seat.score + variation).toFixed(2))));
-      let stance = seat.stance;
-      if (newScore > 0.5) stance = 'STRONG_LONG';
-      else if (newScore > 0.15) stance = 'LEAN_LONG';
-      else if (newScore < -0.5) stance = 'STRONG_SHORT';
-      else if (newScore < -0.15) stance = 'LEAN_SHORT';
-      else stance = 'NEUTRAL';
+      const data = await res.json();
+      if (!data.success || !data.analysis) {
+        throw new Error(data.error || 'Pipeline execution failed');
+      }
 
-      return {
-        ...seat,
-        score: newScore,
-        stance,
+      setAnalysisProgressStep(4);
+      setAnalysisStatusText(`L4 Council: Deliberating Dynamic Regime Consensus for ${cleanSym}...`);
+
+      const analysis = data.analysis;
+      setLatestAnalysis(analysis);
+
+      // Map backend real seats to AgentSeats
+      const updatedSeats: AgentSeat[] = analysis.seats.map((seat: any) => {
+        let stance: StanceType = 'NEUTRAL';
+        if (seat.score >= 0.45) stance = 'STRONG_LONG';
+        else if (seat.score >= 0.15) stance = 'LEAN_LONG';
+        else if (seat.score <= -0.45) stance = 'STRONG_SHORT';
+        else if (seat.score <= -0.15) stance = 'LEAN_SHORT';
+
+        const roleMap: Record<string, string> = {
+          trend_follower: 'Multi-horizon breakout & trend directionality',
+          funding_carry: 'Basis exploitation & perp funding rate arb',
+          onchain_flow: 'Orderbook skew, taker aggression & flow',
+          risk_sentinel: 'Mean reversion & risk boundary protection',
+        };
+
+        const engineMap: Record<string, 'rule' | 'ml' | 'hybrid'> = {
+          trend_follower: 'hybrid',
+          funding_carry: 'rule',
+          onchain_flow: 'ml',
+          risk_sentinel: 'rule',
+        };
+
+        return {
+          id: seat.id as any,
+          name: seat.name,
+          role: roleMap[seat.id] || seat.category,
+          engine: engineMap[seat.id] || 'hybrid',
+          weight: seat.weight,
+          stance,
+          score: seat.score,
+          confidence: seat.confidence,
+          signals: Object.entries(seat.signals || {}).map(([k, v]) => `${k}: ${v}`),
+          toolTrace: [{ tool: `${seat.id}Engine`, result: seat.direction, latencyMs: 18 }],
+          reasoning: seat.rationale,
+        };
+      });
+
+      setAgentSeats(updatedSeats);
+
+      // Regime translation
+      let mappedRegime: RegimeType = 'trending';
+      if (analysis.regime === 'HIGH_VOLATILITY_EXPANSION') mappedRegime = 'high_volatility';
+      else if (analysis.regime === 'LOW_VOLATILITY_RANGE') mappedRegime = 'ranging';
+      else if (analysis.regime === 'FUNDING_ARBITRAGE') mappedRegime = 'event_risk';
+      else mappedRegime = 'trending';
+
+      let overallStance: 'LONG' | 'SHORT' | 'NEUTRAL' | 'OBSERVE_ONLY' = 'NEUTRAL';
+      if (analysis.consensusDirection === 'STRONG_BUY' || analysis.consensusDirection === 'BUY') overallStance = 'LONG';
+      else if (analysis.consensusDirection === 'STRONG_SELL' || analysis.consensusDirection === 'SELL') overallStance = 'SHORT';
+      else overallStance = 'NEUTRAL';
+
+      const bpsSign = analysis.consensusScore >= 0 ? 1 : -1;
+      const newConsensus: CouncilConsensus = {
+        regime: mappedRegime,
+        regimeConfidence: analysis.confidence,
+        overallStance,
+        compositeScore: analysis.consensusScore,
+        convictionPct: Math.round(analysis.confidence * 100),
+        passedRiskGate: Math.abs(analysis.consensusScore) >= 0.15 && mappedRegime !== 'event_risk',
+        summaryRationale: `${analysis.regime}: ${analysis.regimeExplanation}`,
+        horizonBpsExpected: {
+          h1: Math.round(bpsSign * (8 + Math.abs(analysis.consensusScore) * 16)),
+          h4: Math.round(bpsSign * (22 + Math.abs(analysis.consensusScore) * 32)),
+          h12: Math.round(bpsSign * (45 + Math.abs(analysis.consensusScore) * 50)),
+          h24: Math.round(bpsSign * (70 + Math.abs(analysis.consensusScore) * 75)),
+        },
+        councilVoteBreakdown: {
+          longs: analysis.seats.filter((s: any) => s.direction === 'LONG').length,
+          neutrals: analysis.seats.filter((s: any) => s.direction === 'NEUTRAL').length,
+          shorts: analysis.seats.filter((s: any) => s.direction === 'SHORT').length,
+        },
+        recommendedLeverage: analysis.executionIntent?.recommendedLeverage || (mappedRegime === 'high_volatility' ? 3 : 5),
+        recommendedLeverageRationale: `Dynamic sizing by Decision Council: Volatility percentile is ${analysis.indicators?.volatilityPercentile ?? 50}%, ATR is ${analysis.indicators?.atr14 ?? 0}.`,
       };
-    });
 
-    setAgentSeats(randomizedSeats);
-    const newConsensus = computeConsensus(randomizedSeats, marketSnapshots[sym]);
-    setCouncilConsensus(newConsensus);
+      setCouncilConsensus(newConsensus);
 
-    await new Promise(r => setTimeout(r, 600));
-    setIsAnalyzing(false);
-    setAnalysisProgressStep(0);
-    setAnalysisStatusText('Analysis Completed');
-
-    addAuditLog({
-      level: 'INFO',
-      plane: 'Cognition',
-      message: `Analysis completed for ${sym}. Consensus: ${newConsensus.overallStance} (conviction: ${newConsensus.convictionPct}%, regime: ${newConsensus.regime}).`,
-    });
-  }, [selectedSymbol, marketSnapshots, addAuditLog]);
+      addAuditLog({
+        level: 'INFO',
+        plane: 'Cognition',
+        message: `Real L1->L4 Analysis completed for ${sym}. Regime: ${analysis.regime}, Consensus: ${analysis.consensusDirection} (Score: ${analysis.consensusScore}, Conviction: ${(analysis.confidence * 100).toFixed(0)}%).`,
+      });
+    } catch (err: any) {
+      addAuditLog({
+        level: 'WARN',
+        plane: 'Cognition',
+        message: `Analysis error for ${sym}: ${err.message}. Retained baseline heuristics.`,
+      });
+    } finally {
+      setIsAnalyzing(false);
+      setAnalysisProgressStep(0);
+      setAnalysisStatusText('Analysis Completed');
+    }
+  }, [selectedSymbol, userAccountEquity, addAuditLog]);
 
   // Apply Recommended Leverage from L4 Council (supports high-leverage 37x)
   const applyRecommendedLeverage = useCallback((lev?: number) => {
@@ -924,24 +1021,41 @@ export const SigForgeProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       // Margin capital required in USDT
       const marginRequired = Number((effectiveCapital * validPct).toFixed(2));
       // Position Notional in USDT = Margin * Leverage
-      const notional = Number((marginRequired * lev).toFixed(2));
+      let notional = Number((marginRequired * lev).toFixed(2));
 
-      // Converted coin quantity based on markPrice
-      const coinQty = Number(
-        (notional / markPrice).toFixed(
-          snap.symbol === 'BTC/USDT' ? 3 : snap.symbol === 'ETH/USDT' ? 3 : snap.symbol === 'SOL/USDT' ? 2 : snap.symbol === 'DOGE/USDT' ? 0 : 2
-        )
-      );
+      // Dynamic Position Sizing using candidate pool specs or latestAnalysis execution intent
+      let coinQty: number;
+      let stopLossPrice: number;
+      let takeProfitPrice: number;
 
-      const atrApprox = markPrice * 0.025;
-      const stopLossPrice =
-        direction === 'BUY'
-          ? Number((markPrice - atrApprox).toFixed(snap.symbol === 'DOGE/USDT' ? 4 : 2))
-          : Number((markPrice + atrApprox).toFixed(snap.symbol === 'DOGE/USDT' ? 4 : 2));
-      const takeProfitPrice =
-        direction === 'BUY'
-          ? Number((markPrice + atrApprox * 2.2).toFixed(snap.symbol === 'DOGE/USDT' ? 4 : 2))
-          : Number((markPrice - atrApprox * 2.2).toFixed(snap.symbol === 'DOGE/USDT' ? 4 : 2));
+      if (
+        latestAnalysis?.executionIntent &&
+        latestAnalysis.symbol === snap.symbol.replace('/', '') &&
+        latestAnalysis.executionIntent.side === direction
+      ) {
+        coinQty = latestAnalysis.executionIntent.quantity;
+        stopLossPrice = latestAnalysis.executionIntent.stopLossPrice;
+        takeProfitPrice = latestAnalysis.executionIntent.takeProfitPrice;
+        notional = latestAnalysis.executionIntent.notionalUsdt;
+      } else {
+        const symbolSpec = availableSymbols.find((s: any) => s.symbol === snap.symbol.replace('/', ''));
+        const stepSize = symbolSpec?.stepSize || (snap.symbol.includes('DOGE') ? '1' : snap.symbol.includes('SOL') ? '0.01' : '0.001');
+        const tickSize = symbolSpec?.tickSize || (snap.symbol.includes('DOGE') ? '0.00001' : '0.01');
+
+        const rawQty = notional / markPrice;
+        const stepDecimals = Math.max(0, (stepSize.split('.')[1] || '').length);
+        const stepNum = Number(stepSize);
+        coinQty = stepNum > 0 ? Number((Math.floor(rawQty / stepNum) * stepNum).toFixed(stepDecimals)) : Number(rawQty.toFixed(stepDecimals));
+
+        const priceDecimals = Math.max(0, (tickSize.split('.')[1] || '').length);
+        const tickNum = Number(tickSize);
+        const atrApprox = markPrice * 0.025;
+        const rawSl = direction === 'BUY' ? markPrice - atrApprox : markPrice + atrApprox;
+        const rawTp = direction === 'BUY' ? markPrice + atrApprox * 2.2 : markPrice - atrApprox * 2.2;
+        stopLossPrice = tickNum > 0 ? Number((Math.round(rawSl / tickNum) * tickNum).toFixed(priceDecimals)) : Number(rawSl.toFixed(priceDecimals));
+        takeProfitPrice = tickNum > 0 ? Number((Math.round(rawTp / tickNum) * tickNum).toFixed(priceDecimals)) : Number(rawTp.toFixed(priceDecimals));
+      }
+
       const estimatedRiskUsdt = Number((marginRequired * 0.025 * lev).toFixed(2));
 
       const intentId = `intent-${Date.now().toString(36)}-${Math.random().toString(36).substring(2, 6)}`;
@@ -1458,6 +1572,9 @@ export const SigForgeProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         setUserAccountEquity,
         selectedLeverage,
         setSelectedLeverage,
+        availableSymbols,
+        poolStats,
+        latestAnalysis,
         setSelectedSymbol,
         setSelectedTimeframe,
         setEnvironment,

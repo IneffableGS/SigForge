@@ -17,6 +17,9 @@ import {
   Layers,
   Flame,
   Sparkles,
+  Search,
+  Check,
+  X,
 } from 'lucide-react';
 
 interface HeaderProps {
@@ -24,7 +27,10 @@ interface HeaderProps {
   setActiveTab: (tab: string) => void;
 }
 
-const symbols: MarketSymbol[] = ['BTC/USDT', 'ETH/USDT', 'SOL/USDT', 'BNB/USDT', 'DOGE/USDT', 'XRP/USDT'];
+const DEFAULT_SYMBOLS: MarketSymbol[] = [
+  'BTC/USDT', 'ETH/USDT', 'SOL/USDT', 'BNB/USDT', 'DOGE/USDT', 'XRP/USDT',
+  'ADA/USDT', 'AVAX/USDT', 'LINK/USDT', 'SUI/USDT'
+];
 
 export const Header: React.FC<HeaderProps> = ({ activeTab, setActiveTab }) => {
   const {
@@ -42,10 +48,14 @@ export const Header: React.FC<HeaderProps> = ({ activeTab, setActiveTab }) => {
     backendConnected,
     certificationRecord,
     binanceAccount,
+    availableSymbols,
+    poolStats,
   } = useSigForge();
 
   const [showLiveConfirmModal, setShowLiveConfirmModal] = useState(false);
   const [showFlattenConfirmModal, setShowFlattenConfirmModal] = useState(false);
+  const [showSymbolSearchModal, setShowSymbolSearchModal] = useState(false);
+  const [symbolSearchQuery, setSymbolSearchQuery] = useState('');
 
   const handleEnvChange = (env: ExecutionEnvironment) => {
     if (env === 'mainnet') {
@@ -242,39 +252,65 @@ export const Header: React.FC<HeaderProps> = ({ activeTab, setActiveTab }) => {
         {/* Market Symbols Ticker Bar */}
         <div className="px-4 py-2 bg-slate-950/50 flex items-center justify-between overflow-x-auto gap-2 border-b border-slate-800/40">
           <div className="flex items-center space-x-2">
-            <span className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider pl-1">
-              Universe:
-            </span>
-            <div className="flex items-center space-x-1.5">
-              {symbols.map(sym => {
-                const snap = marketSnapshots[sym];
+            <div className="flex items-center gap-1.5 pl-1">
+              <span className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider">
+                Universe:
+              </span>
+              <span className="px-1.5 py-0.5 rounded text-[10px] font-mono bg-indigo-950 text-indigo-300 border border-indigo-800">
+                Tier 6 ({poolStats?.tierCounts?.QUALIFIED_TRADING ?? 10} Pairs)
+              </span>
+            </div>
+
+            <div className="flex items-center space-x-1.5 overflow-x-auto">
+              {Array.from(new Set([...DEFAULT_SYMBOLS, selectedSymbol])).map(sym => {
+                const snap = marketSnapshots[sym] || {
+                  lastPrice: 0,
+                  change24hPct: 0,
+                };
                 const isSelected = selectedSymbol === sym;
                 const isPositive = snap.change24hPct >= 0;
 
                 return (
                   <button
                     key={sym}
-                    onClick={() => setSelectedSymbol(sym)}
-                    className={`px-3 py-1.5 rounded-lg flex items-center space-x-2 text-xs font-mono transition-all border ${
+                    onClick={() => {
+                      setSelectedSymbol(sym);
+                      runAnalysis(sym);
+                    }}
+                    className={`px-2.5 py-1.5 rounded-lg flex items-center space-x-1.5 text-xs font-mono transition-all border flex-shrink-0 ${
                       isSelected
                         ? 'bg-slate-800/90 border-cyan-500 text-slate-100 shadow-sm shadow-cyan-500/10'
                         : 'bg-slate-900/60 border-slate-800/80 text-slate-400 hover:border-slate-700 hover:text-slate-200'
                     }`}
                   >
                     <span className="font-bold text-slate-200">{sym.split('/')[0]}</span>
-                    <span className="text-slate-300 font-medium">
-                      {formatUsdt(snap.lastPrice, sym === 'DOGE/USDT' ? 4 : sym === 'XRP/USDT' ? 3 : 1)}
-                    </span>
-                    <span
-                      className={`text-[11px] font-bold ${
-                        isPositive ? 'text-emerald-400' : 'text-rose-400'
-                      }`}
-                    >
-                      {formatPercent(snap.change24hPct)}
-                    </span>
+                    {snap.lastPrice > 0 && (
+                      <span className="text-slate-300 font-medium">
+                        {formatUsdt(snap.lastPrice, sym.includes('DOGE') ? 4 : sym.includes('XRP') ? 3 : 1)}
+                      </span>
+                    )}
+                    {snap.change24hPct !== 0 && (
+                      <span
+                        className={`text-[10px] font-bold ${
+                          isPositive ? 'text-emerald-400' : 'text-rose-400'
+                        }`}
+                      >
+                        {formatPercent(snap.change24hPct)}
+                      </span>
+                    )}
                   </button>
                 );
               })}
+
+              {/* Browse Catalog Button */}
+              <button
+                onClick={() => setShowSymbolSearchModal(true)}
+                className="px-2.5 py-1.5 rounded-lg flex items-center gap-1.5 text-xs font-mono bg-cyan-950/60 border border-cyan-800 text-cyan-300 hover:bg-cyan-900/60 transition-all flex-shrink-0"
+                title="Browse full Binance USDⓈ-M Futures catalog"
+              >
+                <Search className="w-3.5 h-3.5 text-cyan-400" />
+                <span>+ Catalog ({availableSymbols.length || '300+'})</span>
+              </button>
             </div>
           </div>
 
@@ -405,6 +441,133 @@ export const Header: React.FC<HeaderProps> = ({ activeTab, setActiveTab }) => {
                 className="px-4 py-2 rounded-lg text-xs font-bold bg-amber-600 text-slate-950 hover:bg-amber-500 font-extrabold shadow-md shadow-amber-600/30"
               >
                 Execute Flatten Now
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Binance Futures 6-Tier Candidate Catalog Modal (Phase 1) */}
+      {showSymbolSearchModal && (
+        <div className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="bg-[#0f172a] border border-cyan-500/50 rounded-2xl max-w-2xl w-full p-6 shadow-2xl shadow-cyan-950/30 flex flex-col max-h-[85vh]">
+            <div className="flex items-center justify-between pb-3 border-b border-slate-800">
+              <div className="flex items-center space-x-2.5">
+                <div className="p-2 bg-cyan-950/80 border border-cyan-800 rounded-lg text-cyan-400">
+                  <Search className="w-5 h-5" />
+                </div>
+                <div>
+                  <h3 className="font-extrabold text-base text-slate-100">Binance Futures Contract Catalog</h3>
+                  <p className="text-xs text-slate-400">
+                    6-Tier Qualification Architecture • {availableSymbols.length || 10} Pairs Indexed
+                  </p>
+                </div>
+              </div>
+              <button
+                onClick={() => setShowSymbolSearchModal(false)}
+                className="p-1 rounded-lg hover:bg-slate-800 text-slate-400 hover:text-slate-200 transition-all"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            {/* Search Input */}
+            <div className="pt-4 pb-2">
+              <div className="relative">
+                <Search className="w-4 h-4 text-slate-400 absolute left-3 top-3" />
+                <input
+                  type="text"
+                  placeholder="Search by symbol or asset (e.g. BTC, SUI, DOGE, SOL, PEPE, AVAX)..."
+                  value={symbolSearchQuery}
+                  onChange={e => setSymbolSearchQuery(e.target.value)}
+                  className="w-full bg-slate-950 border border-slate-700 rounded-xl pl-9 pr-4 py-2.5 text-xs font-mono text-slate-100 placeholder-slate-500 focus:outline-none focus:border-cyan-400"
+                  autoFocus
+                />
+              </div>
+            </div>
+
+            {/* Symbols Table */}
+            <div className="flex-1 overflow-y-auto mt-2 border border-slate-800/80 rounded-xl">
+              <table className="w-full text-left font-mono text-xs">
+                <thead className="bg-slate-950/80 sticky top-0 border-b border-slate-800 text-slate-400 text-[11px]">
+                  <tr>
+                    <th className="py-2.5 px-3">Symbol</th>
+                    <th className="py-2.5 px-3">Tier</th>
+                    <th className="py-2.5 px-3">tickSize</th>
+                    <th className="py-2.5 px-3">stepSize</th>
+                    <th className="py-2.5 px-3">Action</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-800/60">
+                  {(availableSymbols.length > 0 ? availableSymbols : DEFAULT_SYMBOLS.map(s => ({
+                    symbol: s.replace('/', ''),
+                    baseAsset: s.split('/')[0],
+                    tier: 'QUALIFIED_TRADING',
+                    tickSize: s.includes('DOGE') ? '0.00001' : '0.01',
+                    stepSize: s.includes('DOGE') ? '1' : s.includes('SOL') ? '0.01' : '0.001',
+                  })))
+                    .filter((item: any) => {
+                      if (!symbolSearchQuery) return true;
+                      const q = symbolSearchQuery.toUpperCase().trim();
+                      return item.symbol.includes(q) || (item.baseAsset && item.baseAsset.includes(q));
+                    })
+                    .slice(0, 30)
+                    .map((item: any) => {
+                      const slashSym = (item.baseAsset ? `${item.baseAsset}/USDT` : `${item.symbol.replace('USDT', '')}/USDT`) as MarketSymbol;
+                      const isCurrent = selectedSymbol === slashSym;
+
+                      return (
+                        <tr
+                          key={item.symbol}
+                          className={`hover:bg-slate-900/60 transition-colors cursor-pointer ${
+                            isCurrent ? 'bg-cyan-950/30' : ''
+                          }`}
+                          onClick={() => {
+                            setSelectedSymbol(slashSym);
+                            runAnalysis(slashSym);
+                            setShowSymbolSearchModal(false);
+                          }}
+                        >
+                          <td className="py-2.5 px-3 font-bold text-slate-200">
+                            <div className="flex items-center gap-1.5">
+                              <span>{slashSym}</span>
+                              {isCurrent && <Check className="w-3.5 h-3.5 text-cyan-400" />}
+                            </div>
+                          </td>
+                          <td className="py-2.5 px-3">
+                            <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-indigo-950 text-indigo-300 border border-indigo-800">
+                              {item.tier || 'QUALIFIED_TRADING'}
+                            </span>
+                          </td>
+                          <td className="py-2.5 px-3 text-slate-300">{item.tickSize || '0.01'}</td>
+                          <td className="py-2.5 px-3 text-slate-300">{item.stepSize || '0.001'}</td>
+                          <td className="py-2.5 px-3">
+                            <button
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setSelectedSymbol(slashSym);
+                                runAnalysis(slashSym);
+                                setShowSymbolSearchModal(false);
+                              }}
+                              className="px-2 py-1 rounded bg-slate-800 hover:bg-cyan-600 hover:text-slate-950 text-slate-300 text-[11px] font-bold transition-all"
+                            >
+                              Select & Analyze
+                            </button>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                </tbody>
+              </table>
+            </div>
+
+            <div className="mt-4 pt-3 border-t border-slate-800 flex items-center justify-between text-xs text-slate-400 font-mono">
+              <span>Binance USDⓈ-M Futures Official Filter Rules Active</span>
+              <button
+                onClick={() => setShowSymbolSearchModal(false)}
+                className="px-4 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold"
+              >
+                Close
               </button>
             </div>
           </div>

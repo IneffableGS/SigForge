@@ -14,6 +14,8 @@ import { ResearchP1Service } from '../services/ResearchP1Service.js';
 import { StrategyLifecycleService } from '../services/StrategyLifecycleService.js';
 import { ComputeInfraService } from '../services/ComputeInfraService.js';
 import { BinanceService } from '../services/BinanceService.js';
+import { BinanceMetadataRegistry, SymbolTier } from '../services/BinanceMetadataRegistry.js';
+import { DecisionPipelineService } from '../services/DecisionPipelineService.js';
 
 export function createApiRouter(
   researchService: ResearchService,
@@ -25,7 +27,9 @@ export function createApiRouter(
   researchP1Service?: ResearchP1Service,
   strategyLifecycleService?: StrategyLifecycleService,
   computeInfraService?: ComputeInfraService,
-  binanceService?: BinanceService
+  binanceService?: BinanceService,
+  metadataRegistry?: BinanceMetadataRegistry,
+  decisionPipelineService?: DecisionPipelineService
 ): Router {
   const router = Router();
   const modelService = modelRegistryService ?? new ModelRegistryService(researchService);
@@ -35,6 +39,8 @@ export function createApiRouter(
   const p3Service = strategyLifecycleService ?? new StrategyLifecycleService(governanceService);
   const p4Service = computeInfraService ?? new ComputeInfraService();
   const bncService = binanceService ?? new BinanceService();
+  const metaRegistry = metadataRegistry ?? bncService.getMetadataRegistry();
+  const pipelineService = decisionPipelineService ?? new DecisionPipelineService(bncService, metaRegistry);
 
   // Global telemetry middleware
   router.use((_req, _res, next) => {
@@ -559,7 +565,32 @@ export function createApiRouter(
     }
   });
 
-  // 10. Binance Real-Time Market & Live Account Endpoints
+  // 10. Binance Real-Time Market & Multi-Tier Candidate Pool Endpoints (Phase 1)
+  router.get('/binance/symbols', async (req, res) => {
+    try {
+      const minTier = req.query.minTier as SymbolTier | undefined;
+      const search = req.query.search as string | undefined;
+      const limit = req.query.limit ? Number(req.query.limit) : undefined;
+      const sortBy = req.query.sortBy as 'volume' | 'change' | 'symbol' | undefined;
+
+      const result = metaRegistry.querySymbols({ minTier, search, limit, sortBy });
+      res.json({ success: true, total: result.total, count: result.symbols.length, symbols: result.symbols });
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : 'Failed to query symbols';
+      res.status(500).json({ success: false, error: message });
+    }
+  });
+
+  router.get('/binance/symbols/stats', (_req, res) => {
+    try {
+      const stats = metaRegistry.getPoolStatistics();
+      res.json({ success: true, stats });
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : 'Failed to fetch pool statistics';
+      res.status(500).json({ success: false, error: message });
+    }
+  });
+
   router.get('/binance/klines', async (req, res) => {
     try {
       const symbol = (req.query.symbol as string) || 'BTCUSDT';
@@ -573,9 +604,11 @@ export function createApiRouter(
     }
   });
 
-  router.get('/binance/tickers', async (_req, res) => {
+  router.get('/binance/tickers', async (req, res) => {
     try {
-      const tickers = await bncService.getLiveTickers();
+      const symbolsParam = req.query.symbols as string | undefined;
+      const symbols = symbolsParam ? symbolsParam.split(',').map(s => s.trim()) : undefined;
+      const tickers = await bncService.getLiveTickers(symbols);
       res.json({ tickers });
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : 'Failed to fetch tickers';
@@ -583,13 +616,44 @@ export function createApiRouter(
     }
   });
 
-  router.get('/binance/funding-rates', async (_req, res) => {
+  router.get('/binance/funding-rates', async (req, res) => {
     try {
-      const fundingRates = await bncService.getFundingRates();
+      const symbolsParam = req.query.symbols as string | undefined;
+      const symbols = symbolsParam ? symbolsParam.split(',').map(s => s.trim()) : undefined;
+      const fundingRates = await bncService.getFundingRates(symbols);
       res.json({ fundingRates });
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : 'Failed to fetch funding rates';
       res.status(500).json({ error: message, fundingRates: [] });
+    }
+  });
+
+  // 11. Authoritative L1-L4 Decision Pipeline (Phase 2)
+  router.all('/decision/pipeline/analyze', async (req, res) => {
+    try {
+      const symbol = (req.body?.symbol || req.query?.symbol || 'BTCUSDT') as string;
+      const timeframe = (req.body?.timeframe || req.query?.timeframe || '1h') as string;
+      const targetAccountBalance = Number(req.body?.targetAccountBalance || req.query?.targetAccountBalance || 10000);
+
+      const analysis = await pipelineService.analyzeSymbol(symbol, timeframe, targetAccountBalance);
+      
+      auditService.recordLog({
+        plane: 'COGNITION',
+        severity: 'INFO',
+        action: 'DECISION_PIPELINE_RUN',
+        details: {
+          symbol,
+          timeframe,
+          regime: analysis.regime,
+          consensusScore: analysis.consensusScore,
+          consensusDirection: analysis.consensusDirection,
+        },
+      });
+
+      res.json({ success: true, analysis });
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : 'Decision pipeline failed';
+      res.status(500).json({ success: false, error: message });
     }
   });
 

@@ -5,6 +5,7 @@
 
 import crypto from 'crypto';
 import { DecimalPrecisionEngine, ContractFilterSpec } from './DecimalPrecisionEngine.js';
+import { BinanceMetadataRegistry, EnrichedSymbolMeta } from './BinanceMetadataRegistry.js';
 
 export interface BinanceKlineBar {
   timestamp: number;
@@ -219,6 +220,7 @@ export class BinanceService {
   private exactRejectedIp: string = '34.34.226.220';
   private contractSpecs: Map<string, ContractFilterSpec> = new Map();
   private lastExchangeInfoFetch: number = 0;
+  private metadataRegistry = new BinanceMetadataRegistry();
 
   constructor() {
     this.apiKey = process.env.BINANCE_MAINNET_API_KEY || process.env.BINANCE_API_KEY || '';
@@ -229,6 +231,10 @@ export class BinanceService {
     }
     this.refreshOutboundIp().catch(() => {});
     this.fetchExchangeInfo().catch(() => {});
+  }
+
+  public getMetadataRegistry(): BinanceMetadataRegistry {
+    return this.metadataRegistry;
   }
 
   public getCleanSymbol(symbol: string): string {
@@ -316,10 +322,13 @@ export class BinanceService {
   }
 
   /**
-   * Retrieve contract specification with authoritative filters, falling back to canonical defaults
+   * Retrieve contract specification with authoritative filters, falling back to metadata registry
    */
   public async getContractSpec(symbol: string): Promise<ContractFilterSpec> {
     const clean = this.getCleanSymbol(symbol);
+    const regItem = this.metadataRegistry.getContract(clean);
+    if (regItem) return regItem;
+
     if (!this.contractSpecs.has(clean)) {
       await this.fetchExchangeInfo();
     }
@@ -346,14 +355,21 @@ export class BinanceService {
   }
 
   /**
-   * Fetch Live Tickers & Market Derivatives Data from Binance Futures
+   * Fetch Live Tickers & Market Derivatives Data from Binance Futures (Dynamic symbols support)
    */
-  public async getLiveTickers(): Promise<Record<string, any>> {
-    const symbols = ['BTCUSDT', 'ETHUSDT', 'SOLUSDT', 'BNBUSDT', 'DOGEUSDT', 'XRPUSDT'];
+  public async getLiveTickers(requestedSymbols?: string[]): Promise<Record<string, any>> {
+    const defaultSymbols = [
+      'BTCUSDT', 'ETHUSDT', 'SOLUSDT', 'BNBUSDT', 'DOGEUSDT', 'XRPUSDT',
+      'ADAUSDT', 'AVAXUSDT', 'LINKUSDT', 'SUIUSDT', 'NEARUSDT', 'APTUSDT', 'ARBUSDT', 'OPUSDT'
+    ];
+    const symbols = requestedSymbols && requestedSymbols.length > 0 
+      ? requestedSymbols.map(s => this.getCleanSymbol(s)) 
+      : defaultSymbols;
+
     try {
       const [tickerRes, premiumRes] = await Promise.all([
-        fetch('https://fapi.binance.com/fapi/v1/ticker/24hr'),
-        fetch('https://fapi.binance.com/fapi/v1/premiumIndex'),
+        fetch('https://fapi.binance.com/fapi/v1/ticker/24hr', { signal: AbortSignal.timeout(5000) }),
+        fetch('https://fapi.binance.com/fapi/v1/premiumIndex', { signal: AbortSignal.timeout(5000) }),
       ]);
 
       const tickers = tickerRes.ok ? await tickerRes.json() : [];
@@ -372,6 +388,7 @@ export class BinanceService {
             high24h: parseFloat(ticker.highPrice),
             low24h: parseFloat(ticker.lowPrice),
             volume24h: parseFloat(ticker.volume),
+            volume24hUsdt: parseFloat(ticker.quoteVolume || '0'),
             change24hPct: parseFloat(ticker.priceChangePercent),
             markPrice: premium ? parseFloat(premium.markPrice) : parseFloat(ticker.lastPrice),
             indexPrice: premium ? parseFloat(premium.indexPrice) : parseFloat(ticker.lastPrice),
@@ -391,14 +408,20 @@ export class BinanceService {
   /**
    * Fetch Real Binance Futures Multi-Asset Funding Rates
    */
-  public async getFundingRates(): Promise<BinanceFundingRateItem[]> {
+  public async getFundingRates(requestedSymbols?: string[]): Promise<BinanceFundingRateItem[]> {
     try {
-      const res = await fetch('https://fapi.binance.com/fapi/v1/premiumIndex');
+      const res = await fetch('https://fapi.binance.com/fapi/v1/premiumIndex', { signal: AbortSignal.timeout(5000) });
       if (!res.ok) return [];
       const data = await res.json();
       if (!Array.isArray(data)) return [];
 
-      const targetSymbols = ['BTCUSDT', 'ETHUSDT', 'SOLUSDT', 'BNBUSDT', 'DOGEUSDT', 'XRPUSDT'];
+      const defaultSymbols = [
+        'BTCUSDT', 'ETHUSDT', 'SOLUSDT', 'BNBUSDT', 'DOGEUSDT', 'XRPUSDT',
+        'ADAUSDT', 'AVAXUSDT', 'LINKUSDT', 'SUIUSDT', 'NEARUSDT', 'APTUSDT'
+      ];
+      const targetSymbols = requestedSymbols && requestedSymbols.length > 0
+        ? requestedSymbols.map(s => this.getCleanSymbol(s))
+        : defaultSymbols;
       const now = Date.now();
 
       return targetSymbols.map(sym => {

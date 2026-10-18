@@ -34,6 +34,7 @@ export const DecisionCouncil: React.FC<{ onNavigateToExecution?: () => void }> =
     generateTradeIntent,
     selectedLeverage,
     applyRecommendedLeverage,
+    latestAnalysis,
   } = useSigForge();
 
   const [expandedTraceSeatId, setExpandedTraceSeatId] = useState<string | null>(null);
@@ -269,6 +270,116 @@ export const DecisionCouncil: React.FC<{ onNavigateToExecution?: () => void }> =
           </div>
         </div>
       </div>
+
+      {/* L2 Real Technical Indicators & Microstructure Readout */}
+      {latestAnalysis?.indicators && (
+        <div className="bg-[#0f172a] border border-slate-800 rounded-xl p-4 font-mono text-xs shadow-md">
+          <div className="flex items-center justify-between pb-2 mb-3 border-b border-slate-800/80">
+            <span className="text-slate-400 font-bold uppercase tracking-wider text-[11px] flex items-center gap-1.5">
+              <span className="w-2 h-2 rounded-full bg-cyan-400"></span>
+              L2 Quantitative Signal Decomposition ({latestAnalysis.symbol} • {latestAnalysis.timeframe})
+            </span>
+            <span className="text-[11px] text-indigo-400">
+              Regime: {latestAnalysis.regime}
+            </span>
+          </div>
+          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-2.5">
+            <div className="bg-slate-950/70 p-2.5 rounded-lg border border-slate-800/80">
+              <div className="text-[10px] text-slate-400 uppercase">Current Price</div>
+              <div className="font-bold text-slate-100 text-sm mt-0.5">${latestAnalysis.indicators.currentPrice}</div>
+            </div>
+            <div className="bg-slate-950/70 p-2.5 rounded-lg border border-slate-800/80">
+              <div className="text-[10px] text-slate-400 uppercase">RSI(14)</div>
+              <div className={`font-bold text-sm mt-0.5 ${
+                latestAnalysis.indicators.rsi14 >= 70 ? 'text-rose-400' : latestAnalysis.indicators.rsi14 <= 30 ? 'text-emerald-400' : 'text-slate-200'
+              }`}>
+                {latestAnalysis.indicators.rsi14}
+              </div>
+            </div>
+            <div className="bg-slate-950/70 p-2.5 rounded-lg border border-slate-800/80">
+              <div className="text-[10px] text-slate-400 uppercase">ATR(14)</div>
+              <div className="font-bold text-slate-200 text-sm mt-0.5">
+                ${latestAnalysis.indicators.atr14} ({latestAnalysis.indicators.atrPercent}%)
+              </div>
+            </div>
+            <div className="bg-slate-950/70 p-2.5 rounded-lg border border-slate-800/80">
+              <div className="text-[10px] text-slate-400 uppercase">Vol Percentile</div>
+              <div className={`font-bold text-sm mt-0.5 ${
+                latestAnalysis.indicators.volatilityPercentile > 75 ? 'text-amber-400' : 'text-slate-200'
+              }`}>
+                {latestAnalysis.indicators.volatilityPercentile}%
+              </div>
+            </div>
+            <div className="bg-slate-950/70 p-2.5 rounded-lg border border-slate-800/80">
+              <div className="text-[10px] text-slate-400 uppercase">EMA 9 / 21</div>
+              <div className="font-bold text-slate-300 text-xs mt-0.5 truncate">
+                ${latestAnalysis.indicators.ema9} / ${latestAnalysis.indicators.ema21}
+              </div>
+            </div>
+            <div className="bg-slate-950/70 p-2.5 rounded-lg border border-slate-800/80">
+              <div className="text-[10px] text-slate-400 uppercase">Volume vs MA20</div>
+              <div className={`font-bold text-sm mt-0.5 ${
+                latestAnalysis.indicators.volumeRatio20 > 1.2 ? 'text-cyan-400' : 'text-slate-300'
+              }`}>
+                {latestAnalysis.indicators.volumeRatio20}x
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* L4.2 Pre-Flight Snapped Execution Intent Card */}
+      {latestAnalysis?.executionIntent && (
+        <div className="bg-slate-900/90 border border-emerald-500/50 rounded-xl p-4 font-mono text-xs shadow-lg shadow-emerald-950/20">
+          <div className="flex flex-wrap items-center justify-between gap-2 pb-2 mb-2 border-b border-slate-800">
+            <span className="text-emerald-400 font-bold uppercase tracking-wider text-[11px] flex items-center gap-1.5">
+              <CheckCircle2 className="w-4 h-4 text-emerald-400" />
+              L4.2 Execution Intent Ready (Pre-Flight Filter Snapped)
+            </span>
+            <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-950 text-emerald-300 border border-emerald-800">
+              MIN_NOTIONAL: PASSED
+            </span>
+          </div>
+          <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-6 gap-2 text-xs">
+            <div>
+              <span className="text-[10px] text-slate-400 uppercase">Order Side</span>
+              <div className={`font-black text-sm ${latestAnalysis.executionIntent.side === 'BUY' ? 'text-emerald-400' : 'text-rose-400'}`}>
+                {latestAnalysis.executionIntent.side}
+              </div>
+            </div>
+            <div>
+              <span className="text-[10px] text-slate-400 uppercase">Snapped Qty</span>
+              <div className="font-bold text-slate-100 text-sm">
+                {latestAnalysis.executionIntent.quantityStr} <span className="text-[10px] text-slate-400 font-normal">({latestAnalysis.executionIntent.stepSize} step)</span>
+              </div>
+            </div>
+            <div>
+              <span className="text-[10px] text-slate-400 uppercase">Notional</span>
+              <div className="font-bold text-slate-100 text-sm">
+                ${latestAnalysis.executionIntent.notionalUsdt} USDT
+              </div>
+            </div>
+            <div>
+              <span className="text-[10px] text-slate-400 uppercase">Dynamic Lev</span>
+              <div className="font-bold text-indigo-300 text-sm">
+                {latestAnalysis.executionIntent.recommendedLeverage}x
+              </div>
+            </div>
+            <div>
+              <span className="text-[10px] text-slate-400 uppercase">Stop Loss</span>
+              <div className="font-bold text-rose-400 text-sm">
+                ${latestAnalysis.executionIntent.stopLossPriceStr}
+              </div>
+            </div>
+            <div>
+              <span className="text-[10px] text-slate-400 uppercase">Take Profit</span>
+              <div className="font-bold text-emerald-400 text-sm">
+                ${latestAnalysis.executionIntent.takeProfitPriceStr}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Individual Agent Seat Cards (4 seats) */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
