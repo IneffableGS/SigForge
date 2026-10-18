@@ -95,6 +95,75 @@ export class DecisionPipelineService {
   ) {}
 
   /**
+   * Helper to generate a compliant execution intent for a specific side and equity
+   */
+  public async createExecutionIntent(
+    symbol: string,
+    side: 'BUY' | 'SELL',
+    targetAccountBalance: number = 10000
+  ): Promise<NonNullable<DecisionPipelineOutput['executionIntent']>> {
+    const cleanSym = this.binanceService.getCleanSymbol(symbol);
+    await this.metadataRegistry.syncFromBinance(false);
+    let contractMeta = this.metadataRegistry.getContract(cleanSym);
+    if (!contractMeta) {
+      contractMeta = (await this.binanceService.getContractSpec(cleanSym)) as EnrichedSymbolMeta;
+    }
+
+    const klines = await this.binanceService.getKlines(cleanSym, '1h', 50);
+    const indicators = this.calculateTechnicalIndicators(klines);
+
+    const riskCapital = targetAccountBalance * 0.015;
+    const stopDistance = indicators.atr14 * 1.5;
+    const rawDesiredQty = stopDistance > 0 ? riskCapital / stopDistance : 0.01;
+    const targetNotional = Math.min(Math.max(rawDesiredQty * indicators.currentPrice, 200), 2500);
+    const rawQtyForNotional = targetNotional / indicators.currentPrice;
+
+    const qtySnap = DecimalPrecisionEngine.snapQuantity(
+      rawQtyForNotional,
+      contractMeta.stepSize,
+      contractMeta.minQty,
+      contractMeta.maxQty
+    );
+
+    const stops = DecimalPrecisionEngine.calculateStops(
+      indicators.currentPrice,
+      indicators.atr14,
+      contractMeta.tickSize,
+      side,
+      1.5,
+      3.0
+    );
+
+    const notionalCheck = DecimalPrecisionEngine.checkMinNotional(
+      indicators.currentPrice,
+      qtySnap.quantityStr,
+      contractMeta.minNotional
+    );
+
+    return {
+      intentId: `INTENT-${cleanSym}-${Date.now()}`,
+      symbol: cleanSym,
+      side,
+      recommendedLeverage: 3,
+      quantity: qtySnap.quantityNum,
+      quantityStr: qtySnap.quantityStr,
+      limitPrice: indicators.currentPrice,
+      limitPriceStr: indicators.currentPrice.toFixed(
+        DecimalPrecisionEngine.getStepDecimals(contractMeta.tickSize)
+      ),
+      stopLossPrice: stops.stopLossNum,
+      stopLossPriceStr: stops.stopLossStr,
+      takeProfitPrice: stops.takeProfitNum,
+      takeProfitPriceStr: stops.takeProfitStr,
+      notionalUsdt: Number((qtySnap.quantityNum * indicators.currentPrice).toFixed(2)),
+      stepSize: contractMeta.stepSize,
+      tickSize: contractMeta.tickSize,
+      minNotionalPassed: notionalCheck.passed,
+      reason: `Deterministic execution intent generated for ${side} on ${cleanSym}`,
+    };
+  }
+
+  /**
    * Run full L1-L4 pipeline on specified symbol
    */
   public async analyzeSymbol(

@@ -346,6 +346,8 @@ interface SigForgeContextType {
   isAnalyzing: boolean;
   analysisProgressStep: number; // 0 to 4
   analysisStatusText: string;
+  showPipelineModal: boolean;
+  setShowPipelineModal: (show: boolean) => void;
 
   // Backend Synchronized States (Goal 1, Goal 2, Goal 3)
   backendConnected: boolean;
@@ -381,7 +383,7 @@ interface SigForgeContextType {
   setSelectedSymbol: (symbol: MarketSymbol) => void;
   setSelectedTimeframe: (tf: TimeFrame) => void;
   setEnvironment: (env: ExecutionEnvironment) => void;
-  runAnalysis: (symbol?: MarketSymbol) => Promise<void>;
+  runAnalysis: (symbol?: MarketSymbol, openModal?: boolean) => Promise<void>;
   applyRecommendedLeverage: (lev?: number) => void;
   generateTradeIntent: (direction: 'BUY' | 'SELL', customPct?: number, customLeverage?: number) => TradeIntent | null;
   approveIntent: (intentId: string) => Promise<{ success: boolean; error?: string; orderId?: string }>;
@@ -493,8 +495,9 @@ export const SigForgeProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const [news] = useState<NewsItem[]>([]);
 
   const [isAnalyzing, setIsAnalyzing] = useState<boolean>(false);
-  const [analysisProgressStep, setAnalysisProgressStep] = useState<number>(0);
+  const [analysisProgressStep, setAnalysisProgressStep] = useState<number>(4);
   const [analysisStatusText, setAnalysisStatusText] = useState<string>('Ready');
+  const [showPipelineModal, setShowPipelineModal] = useState<boolean>(false);
 
   // Binance Live Integration States
   const [binanceAccount, setBinanceAccount] = useState<BinanceAccountInfo | null>(null);
@@ -833,17 +836,25 @@ export const SigForgeProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     return () => clearInterval(interval);
   }, [marketSnapshots]);
 
-  // Recalculate consensus when symbol or seats change
+  // Recalculate consensus when symbol or seats change ONLY if no authoritative backend analysis exists
   useEffect(() => {
-    if (currentSnapshot) {
+    if (currentSnapshot && !latestAnalysis) {
       setCouncilConsensus(computeConsensus(agentSeats, currentSnapshot));
     }
-  }, [selectedSymbol, agentSeats, currentSnapshot]);
+  }, [selectedSymbol, agentSeats, currentSnapshot, latestAnalysis]);
+
+  // When symbol changes, clear stale analysis
+  useEffect(() => {
+    setLatestAnalysis(null);
+  }, [selectedSymbol]);
 
   // Run Authoritative Analyze pipeline (Phase 2: L1 -> L2 -> L3 -> L4 Real Backend Engine)
-  const runAnalysis = useCallback(async (symbolOverride?: MarketSymbol) => {
+  const runAnalysis = useCallback(async (symbolOverride?: MarketSymbol, openModal: boolean = true) => {
     const sym = symbolOverride || selectedSymbol;
     const cleanSym = sym.replace('/', '').toUpperCase();
+    if (openModal) {
+      setShowPipelineModal(true);
+    }
     setIsAnalyzing(true);
     setAnalysisProgressStep(1);
     setAnalysisStatusText(`L1 DataHub: Ingesting live OHLCV & Microstructure for ${cleanSym}...`);
@@ -855,12 +866,15 @@ export const SigForgeProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     });
 
     try {
+      // Step 1: L1 DataHub Ingestion
+      await new Promise(r => setTimeout(r, 320));
       setAnalysisProgressStep(2);
       setAnalysisStatusText(`L2 Predictor: Computing ATR, RSI, EMAs & Volatility Percentiles...`);
 
-      // Trigger backend L1-L4 pipeline
+      // Trigger backend real L1-L4 pipeline
       const res = await fetch(`/api/decision/pipeline/analyze?symbol=${cleanSym}&timeframe=1h&targetAccountBalance=${userAccountEquity}`);
-      
+
+      await new Promise(r => setTimeout(r, 320));
       setAnalysisProgressStep(3);
       setAnalysisStatusText(`L3 Hypothesis: Evaluating Trend Follower, Funding Carry & Microstructure...`);
 
@@ -873,6 +887,7 @@ export const SigForgeProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         throw new Error(data.error || 'Pipeline execution failed');
       }
 
+      await new Promise(r => setTimeout(r, 320));
       setAnalysisProgressStep(4);
       setAnalysisStatusText(`L4 Council: Deliberating Dynamic Regime Consensus for ${cleanSym}...`);
 
@@ -955,22 +970,26 @@ export const SigForgeProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       };
 
       setCouncilConsensus(newConsensus);
+      setAnalysisStatusText(`✓ L1->L4 Deliberation Complete: ${analysis.regime} (${analysis.consensusDirection || overallStance})`);
 
       addAuditLog({
         level: 'INFO',
         plane: 'Cognition',
         message: `Real L1->L4 Analysis completed for ${sym}. Regime: ${analysis.regime}, Consensus: ${analysis.consensusDirection} (Score: ${analysis.consensusScore}, Conviction: ${(analysis.confidence * 100).toFixed(0)}%).`,
       });
+
+      // Keep step 4 visible and mark analyzed
+      await new Promise(r => setTimeout(r, 400));
+      setIsAnalyzing(false);
     } catch (err: any) {
       addAuditLog({
         level: 'WARN',
         plane: 'Cognition',
         message: `Analysis error for ${sym}: ${err.message}. Retained baseline heuristics.`,
       });
-    } finally {
-      setIsAnalyzing(false);
       setAnalysisProgressStep(0);
-      setAnalysisStatusText('Analysis Completed');
+      setAnalysisStatusText('Analysis failed - check server connection');
+      setIsAnalyzing(false);
     }
   }, [selectedSymbol, userAccountEquity, addAuditLog]);
 
@@ -1551,6 +1570,8 @@ export const SigForgeProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         isAnalyzing,
         analysisProgressStep,
         analysisStatusText,
+        showPipelineModal,
+        setShowPipelineModal,
         backendConnected,
         certificationRecord,
         authorizations,

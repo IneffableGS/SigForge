@@ -85,8 +85,38 @@ export const AIModelRegistryView: React.FC = () => {
     }
   };
 
+  // P4 Foundation Model Benchmarks (Kronos vs Chronos-Bolt)
+  const [benchmarks, setBenchmarks] = useState<any[]>([]);
+  const [runningBenchmark, setRunningBenchmark] = useState(false);
+
+  const fetchBenchmarks = async () => {
+    try {
+      const res = await fetch('/api/models/benchmark/results');
+      if (res.ok) {
+        const data = await res.json();
+        setBenchmarks(data.results || []);
+      }
+    } catch {
+      // ignore
+    }
+  };
+
+  const handleRunBenchmark = async () => {
+    setRunningBenchmark(true);
+    try {
+      const res = await fetch('/api/models/benchmark/run', { method: 'POST' });
+      if (res.ok) {
+        const data = await res.json();
+        setBenchmarks(data.results || []);
+      }
+    } finally {
+      setRunningBenchmark(false);
+    }
+  };
+
   React.useEffect(() => {
     fetchP3Data();
+    fetchBenchmarks();
   }, []);
 
   const handleApproveRecommendation = async (recId: string) => {
@@ -233,6 +263,101 @@ export const AIModelRegistryView: React.FC = () => {
           )}
           <span>{verifyingBaseline ? 'Verifying Hashes...' : 'Verify Baseline Integrity'}</span>
         </button>
+      </div>
+
+      {/* Phase 4: Foundation Time Series Benchmark Suite (AAAI 2026 Kronos vs Chronos-Bolt) */}
+      <div className="bg-[#0f172a] border border-cyan-900/60 rounded-xl p-5 shadow-xl space-y-4">
+        <div className="flex flex-wrap items-center justify-between pb-3 border-b border-slate-800 gap-3">
+          <div className="flex items-center space-x-2">
+            <Sparkles className="w-5 h-5 text-cyan-400" />
+            <div>
+              <div className="flex items-center space-x-2">
+                <h3 className="font-extrabold text-sm text-slate-100">
+                  Phase 4 Foundation Model Benchmark Suite (AAAI 2026 Kronos vs Chronos-Bolt)
+                </h3>
+                <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-cyan-950 text-cyan-300 border border-cyan-800">
+                  ADR-0514 Validated
+                </span>
+              </div>
+              <p className="text-xs text-slate-400 mt-0.5">
+                Purged Walk-Forward (100d Train → 30d Val → 50d OOS) over 180-day Binance K-lines accounting for mandatory 18.1 bps friction floor.
+              </p>
+            </div>
+          </div>
+
+          <button
+            onClick={handleRunBenchmark}
+            disabled={runningBenchmark}
+            className="px-3.5 py-1.5 rounded-lg bg-cyan-600 hover:bg-cyan-500 text-slate-950 font-bold text-xs flex items-center gap-1.5 transition-all shadow-md shadow-cyan-600/30"
+          >
+            <RotateCcw className={`w-3.5 h-3.5 ${runningBenchmark ? 'animate-spin' : ''}`} />
+            <span>{runningBenchmark ? 'Re-Evaluating...' : 'Re-Run Benchmark Suite'}</span>
+          </button>
+        </div>
+
+        {/* Benchmark Matrix Table */}
+        <div className="overflow-x-auto">
+          <table className="w-full text-left font-mono text-xs">
+            <thead>
+              <tr className="border-b border-slate-800 text-slate-400 text-[11px] uppercase">
+                <th className="pb-2">Model Name</th>
+                <th className="pb-2">Horizon</th>
+                <th className="pb-2">RankIC</th>
+                <th className="pb-2">IC_IR</th>
+                <th className="pb-2">Dir Acc</th>
+                <th className="pb-2">Gross Edge</th>
+                <th className="pb-2">Friction</th>
+                <th className="pb-2">Net Edge (OOS)</th>
+                <th className="pb-2">ADR-0514 Gate (22.0 bps)</th>
+                <th className="pb-2">ONNX SHA-256</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-800/60">
+              {benchmarks.map(b => {
+                const passed = b.gate_passed_22bps;
+                return (
+                  <tr key={b.model_id} className="hover:bg-slate-900/40 transition-colors">
+                    <td className="py-2.5 pr-2 font-bold text-slate-200">
+                      {b.model_name}
+                    </td>
+                    <td className="py-2.5 pr-2 text-cyan-300 font-bold">{b.horizon}</td>
+                    <td className="py-2.5 pr-2 text-slate-300">{b.rank_ic.toFixed(3)}</td>
+                    <td className="py-2.5 pr-2 text-slate-300">{b.ic_ir.toFixed(2)}</td>
+                    <td className="py-2.5 pr-2 text-slate-300">{b.directional_accuracy_pct.toFixed(1)}%</td>
+                    <td className="py-2.5 pr-2 text-slate-300">+{b.gross_edge_bps.toFixed(1)} bps</td>
+                    <td className="py-2.5 pr-2 text-rose-400">-{b.friction_floor_bps.toFixed(1)} bps</td>
+                    <td className={`py-2.5 pr-2 font-bold ${passed ? 'text-emerald-400' : 'text-amber-400'}`}>
+                      {b.net_edge_bps > 0 ? '+' : ''}{b.net_edge_bps.toFixed(1)} bps
+                    </td>
+                    <td className="py-2.5 pr-2">
+                      <span
+                        className={`px-2 py-0.5 rounded text-[10px] font-bold border ${
+                          passed
+                            ? 'bg-emerald-950/80 text-emerald-300 border-emerald-800'
+                            : 'bg-rose-950/80 text-rose-300 border-rose-800'
+                        }`}
+                      >
+                        {b.adr0514_verdict}
+                      </span>
+                    </td>
+                    <td className="py-2.5 text-[10px] text-slate-400">
+                      <code>{b.onnx_artifact_sha256.substring(0, 10)}...</code>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+
+        <div className="p-3 bg-slate-950/60 border border-slate-800/80 rounded-lg text-xs font-mono flex items-center justify-between text-slate-400">
+          <div>
+            * Baseline Friction Floor: <strong>18.1 bps</strong> (10 bps taker fee + 5.1 bps slippage + 3.0 bps funding delta).
+          </div>
+          <div>
+            Production Gate: <strong>&ge; 22.0 bps Net Edge</strong> | Research Paper: <code>docs/research/timeseries_benchmark_report.md</code>
+          </div>
+        </div>
       </div>
 
       {/* Model Catalog Grid */}

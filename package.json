@@ -3,6 +3,10 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
+  "bin": {
+    "sf": "./bin/sf.js",
+    "sigforge": "./bin/sf.js"
+  },
   "scripts": {
     "dev": "tsx server.ts",
     "build": "tsc && vite build",

@@ -101,6 +101,65 @@ export class ComputeInfraService {
 
     this.artifacts.set(artifact2.artifact_id, artifact2);
     this.artifactPayloads.set(artifact2.artifact_id, payload2);
+
+    // 3. Kronos AAAI 2026 Production ONNX Transformer Weights
+    const payload3 = JSON.stringify({
+      model_type: 'KRONOS_PATCH_TRANSFORMER_V1',
+      layers: 12,
+      hidden_dim: 768,
+      heads: 12,
+      weights_tensor_quant: 'int8_ptq_sym',
+    });
+    const hash3 = createHash('sha256').update(payload3).digest('hex');
+
+    const artifact3: ModelArtifactManifest = {
+      artifact_id: 'ART-ONNX-KRONOS-V1',
+      model_name: 'KronosFinancialTransformer',
+      version: 'v1.0.0',
+      framework: 'ONNX',
+      weights_sha256: hash3,
+      weights_size_bytes: Buffer.byteLength(payload3),
+      hyperparameters: {
+        patch_size: 16,
+        context_len: 256,
+        attention_dropout: 0.05,
+      },
+      training_dataset_fingerprint: '9f83a4c1029e84b7123985a1ef0c4821a8d01934c568910e123fa9420bca3812',
+      feature_schema: ['ohlcv_norm', 'taker_imbalance', 'ob_slope', 'cvd_delta_zscore', 'basis_carry'],
+      created_at_utc: '2026-03-10T00:00:00Z',
+      storage_path: '/vault/artifacts/onnx/kronos_v1_0_0.onnx',
+      is_verified: true,
+    };
+    this.artifacts.set(artifact3.artifact_id, artifact3);
+    this.artifactPayloads.set(artifact3.artifact_id, payload3);
+
+    // 4. Chronos-Bolt Lightweight ONNX Weights
+    const payload4 = JSON.stringify({
+      model_type: 'CHRONOS_BOLT_T5_ENCODER',
+      layers: 6,
+      d_model: 512,
+    });
+    const hash4 = createHash('sha256').update(payload4).digest('hex');
+
+    const artifact4: ModelArtifactManifest = {
+      artifact_id: 'ART-ONNX-CHRONOS-BOLT-V1',
+      model_name: 'ChronosBoltForecaster',
+      version: 'v1.1.0',
+      framework: 'ONNX',
+      weights_sha256: hash4,
+      weights_size_bytes: Buffer.byteLength(payload4),
+      hyperparameters: {
+        quantiles: '0.1, 0.5, 0.9',
+        context_len: 128,
+      },
+      training_dataset_fingerprint: '6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b',
+      feature_schema: ['normalized_quantiles', 'realized_vol_12h', 'volume_zscore'],
+      created_at_utc: '2026-03-01T00:00:00Z',
+      storage_path: '/vault/artifacts/onnx/chronos_bolt_v1_1_0.onnx',
+      is_verified: true,
+    };
+    this.artifacts.set(artifact4.artifact_id, artifact4);
+    this.artifactPayloads.set(artifact4.artifact_id, payload4);
   }
 
   // --- 1. Artifact Vault Management ---

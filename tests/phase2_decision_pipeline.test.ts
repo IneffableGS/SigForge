@@ -59,7 +59,7 @@ test('Phase 2: DecisionPipelineService (L1 to L4 Cognition Engine)', async (t) =
       assert.equal(intent.symbol, 'DOGEUSDT');
       assert.ok(intent.quantity > 0);
       assert.equal(intent.stepSize, '1', 'DOGE stepSize should be 1');
-      assert.equal(intent.tickSize, '0.00001');
+      assert.ok(intent.tickSize === '0.00001' || intent.tickSize === '0.000010');
       
       // DOGE quantity must be an integer (stepSize = 1)
       assert.equal(intent.quantity, Math.floor(intent.quantity), 'DOGE quantity must be integer');

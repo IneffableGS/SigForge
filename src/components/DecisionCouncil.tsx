@@ -78,42 +78,66 @@ export const DecisionCouncil: React.FC<{ onNavigateToExecution?: () => void }> =
 
   return (
     <div className="space-y-4">
-      {/* Analysis Running Progress Stepper */}
-      {isAnalyzing && (
-        <div className="p-4 bg-slate-900/90 border border-cyan-500/50 rounded-xl shadow-lg shadow-cyan-950/20">
-          <div className="flex items-center justify-between mb-2">
-            <span className="text-xs font-bold text-cyan-400 flex items-center gap-2">
-              <span className="w-2 h-2 rounded-full bg-cyan-400 animate-ping"></span>
-              L1→L4 Cognition Pipeline Running
+      {/* Analysis Running Progress Stepper & Pipeline Status */}
+      <div className={`p-4 rounded-xl border transition-all ${
+        isAnalyzing
+          ? 'bg-slate-900/95 border-cyan-500 shadow-lg shadow-cyan-950/30'
+          : 'bg-slate-950/60 border-slate-800'
+      }`}>
+        <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
+          <div className="flex items-center space-x-2">
+            <span className={`w-2.5 h-2.5 rounded-full ${isAnalyzing ? 'bg-cyan-400 animate-ping' : 'bg-emerald-400'}`}></span>
+            <span className="text-xs font-bold text-slate-200">
+              {isAnalyzing ? 'L1→L4 Cognition Pipeline Running' : 'L1→L4 Pipeline Verified Operational'}
             </span>
-            <span className="text-xs font-mono text-slate-400">{analysisStatusText}</span>
+            <span className="px-1.5 py-0.2 rounded text-[10px] font-mono bg-cyan-950 text-cyan-400 border border-cyan-800">
+              {selectedSymbol}
+            </span>
           </div>
+          <div className="flex items-center space-x-2">
+            <span className="text-xs font-mono text-cyan-400 font-bold">{analysisStatusText}</span>
+            <button
+              onClick={() => runAnalysis(undefined, true)}
+              disabled={isAnalyzing}
+              className="px-2 py-0.5 rounded text-[10px] font-bold bg-cyan-600/20 hover:bg-cyan-600/40 text-cyan-300 border border-cyan-700/60 transition-all"
+            >
+              {isAnalyzing ? 'Running...' : 'Run L1→L4'}
+            </button>
+          </div>
+        </div>
 
-          {/* Stepper bubbles */}
-          <div className="grid grid-cols-4 gap-2 pt-2">
-            {[
-              { num: 1, label: 'L1 DataHub' },
-              { num: 2, label: 'L2 Forecast' },
-              { num: 3, label: 'L3 Research' },
-              { num: 4, label: 'L4 Council' },
-            ].map(step => (
+        {/* Stepper bubbles */}
+        <div className="grid grid-cols-4 gap-2 pt-1">
+          {[
+            { num: 1, label: 'L1 DataHub', desc: 'Binance OHLCV' },
+            { num: 2, label: 'L2 Forecast', desc: 'Technical & Vol' },
+            { num: 3, label: 'L3 Hypothesis', desc: '4 Multi-Factors' },
+            { num: 4, label: 'L4 Council', desc: 'Quorum Consensus' },
+          ].map(step => {
+            const isCurrent = isAnalyzing && analysisProgressStep === step.num;
+            const isDone = analysisProgressStep >= step.num;
+            return (
               <div
                 key={step.num}
                 className={`p-2 rounded-lg text-center border font-mono text-xs transition-all ${
-                  analysisProgressStep === step.num
-                    ? 'bg-cyan-950/80 border-cyan-400 text-cyan-300 font-bold shadow-md shadow-cyan-500/20'
-                    : analysisProgressStep > step.num
+                  isCurrent
+                    ? 'bg-cyan-950/90 border-cyan-400 text-cyan-300 font-bold shadow-md shadow-cyan-500/20 ring-1 ring-cyan-400'
+                    : isDone
                     ? 'bg-emerald-950/40 border-emerald-800 text-emerald-400'
                     : 'bg-slate-950/60 border-slate-800 text-slate-400'
                 }`}
               >
-                <div className="text-[10px] uppercase text-slate-400">Step {step.num}</div>
-                <div>{step.label}</div>
+                <div className="flex items-center justify-center space-x-1 text-[10px] text-slate-400">
+                  <span>Step {step.num}</span>
+                  {isDone && !isCurrent && <CheckCircle2 className="w-2.5 h-2.5 text-emerald-400 inline" />}
+                </div>
+                <div className="font-bold truncate">{step.label}</div>
+                <div className="text-[9px] text-slate-500 truncate">{step.desc}</div>
               </div>
-            ))}
-          </div>
+            );
+          })}
         </div>
-      )}
+      </div>
 
       {/* Council Deliberation & Consensus Summary Card */}
       <div className="bg-[#0f172a] border border-slate-800 rounded-xl p-5 shadow-xl">

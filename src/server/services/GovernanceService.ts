@@ -18,9 +18,20 @@ export class GovernanceService {
   private authorizations: Map<string, ProductionExecutionAuthorization> = new Map();
   // Append-only Attempt Ledger
   private attemptLedger: Map<string, AttemptLedgerEntry> = new Map();
+  // Emergency Kill Switch
+  private killSwitchActive = false;
 
   constructor() {
     // Note: By default, NO active production authorization exists (governance truth)
+  }
+
+  public isKillSwitchActive(): boolean {
+    return this.killSwitchActive;
+  }
+
+  public setKillSwitch(active: boolean): boolean {
+    this.killSwitchActive = active;
+    return this.killSwitchActive;
   }
 
   public getAuthorizations(): ProductionExecutionAuthorization[] {
@@ -131,8 +142,11 @@ export class GovernanceService {
     }
 
     // 2. Runtime Readiness Valid
-    const readinessValid = params.runtimeReady === true;
-    if (!readinessValid) {
+    let readinessValid = params.runtimeReady === true;
+    if (this.killSwitchActive) {
+      readinessValid = false;
+      failClosedReasons.push('P2_FAIL: Emergency Kill Switch is active. All order dispatch is halted fail-closed.');
+    } else if (!readinessValid) {
       failClosedReasons.push('P2_FAIL: Runtime readiness checks failed (feed latency / BBO / market connectivity).');
     }
 

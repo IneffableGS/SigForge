@@ -93,3 +93,25 @@ export interface ObservabilityMetrics {
   fail_closed_active: boolean;
   production_min_edge_bps: number;
 }
+
+export interface FoundationModelBenchmarkResult {
+  model_id: string;
+  model_name: string;
+  architecture: string;
+  horizon: '1h' | '4h';
+  dataset_ref: string;
+  train_days: number;
+  val_days: number;
+  oos_days: number;
+  rank_ic: number;
+  ic_ir: number;
+  mae_bps: number;
+  directional_accuracy_pct: number;
+  gross_edge_bps: number;
+  friction_floor_bps: number; // 18.1 bps
+  net_edge_bps: number; // gross_edge - friction_floor
+  gate_passed_22bps: boolean; // ADR-0514 Gate (net_edge >= 22.0)
+  adr0514_verdict: 'CERTIFIED_CANDIDATE' | 'FALSIFIED' | 'INSUFFICIENT';
+  onnx_artifact_sha256: string;
+  inference_latency_ms: number;
+}

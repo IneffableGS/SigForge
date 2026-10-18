@@ -16,6 +16,7 @@ import { ComputeInfraService } from '../services/ComputeInfraService.js';
 import { BinanceService } from '../services/BinanceService.js';
 import { BinanceMetadataRegistry, SymbolTier } from '../services/BinanceMetadataRegistry.js';
 import { DecisionPipelineService } from '../services/DecisionPipelineService.js';
+import { NotificationService } from '../services/NotificationService.js';
 
 export function createApiRouter(
   researchService: ResearchService,
@@ -29,7 +30,8 @@ export function createApiRouter(
   computeInfraService?: ComputeInfraService,
   binanceService?: BinanceService,
   metadataRegistry?: BinanceMetadataRegistry,
-  decisionPipelineService?: DecisionPipelineService
+  decisionPipelineService?: DecisionPipelineService,
+  notificationService?: NotificationService
 ): Router {
   const router = Router();
   const modelService = modelRegistryService ?? new ModelRegistryService(researchService);
@@ -41,6 +43,7 @@ export function createApiRouter(
   const bncService = binanceService ?? new BinanceService();
   const metaRegistry = metadataRegistry ?? bncService.getMetadataRegistry();
   const pipelineService = decisionPipelineService ?? new DecisionPipelineService(bncService, metaRegistry);
+  const notifService = notificationService ?? new NotificationService();
 
   // Global telemetry middleware
   router.use((_req, _res, next) => {
@@ -199,6 +202,30 @@ export function createApiRouter(
     res.json({ result });
   });
 
+  router.post('/governance/kill-switch', async (req, res) => {
+    const reason = req.body.reason || 'Manual Operator Intervention';
+    governanceService.setKillSwitch(true);
+    await notifService.dispatchAlert({
+      severity: 'EMERGENCY',
+      category: 'SECURITY',
+      title: 'Emergency Kill Switch Activated',
+      message: `System safety state transitioned to DEGRADED. Reason: ${reason}`,
+      metadata: { reason, timestamp_utc: new Date().toISOString() },
+    });
+    res.json({ success: true, kill_switch_active: true, reason });
+  });
+
+  router.post('/governance/kill-switch/reset', async (_req, res) => {
+    governanceService.setKillSwitch(false);
+    await notifService.dispatchAlert({
+      severity: 'INFO',
+      category: 'SECURITY',
+      title: 'Emergency Kill Switch Reset',
+      message: 'System resumed normal operations by operator.',
+    });
+    res.json({ success: true, kill_switch_active: false });
+  });
+
   // 4. Controlled Simulation & Execution-Truth Loop (GOAL 2 / GOAL 3)
   router.get('/simulation/execution-truths', (_req, res) => {
     res.json({ execution_truths: simulationService.getExecutionTruths() });
@@ -320,6 +347,53 @@ export function createApiRouter(
       res.json({ success: true, response: result });
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : 'AI Assistant failed';
+      res.status(500).json({ success: false, error: message });
+    }
+  });
+
+  // Foundation Time Series Benchmark Suite (Phase 4 - AAAI 2026 Kronos vs Chronos-Bolt)
+  router.get('/models/benchmark/results', (_req, res) => {
+    res.json({ results: modelService.getBenchmarkSuiteResults() });
+  });
+
+  router.post('/models/benchmark/run', (req, res) => {
+    const { model_id } = req.body || {};
+    const result = modelService.runBenchmarkSuite(model_id);
+    res.json(result);
+  });
+
+  // 6.1 Enterprise Multi-Channel Notifications & Sentinel Alerts (Phase 3)
+  router.get('/notifications/config', (_req, res) => {
+    res.json(notifService.getMaskedConfig());
+  });
+
+  router.post('/notifications/config', (req, res) => {
+    try {
+      const updated = notifService.updateConfig(req.body);
+      res.json(updated);
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : 'Failed to update config';
+      res.status(400).json({ success: false, error: message });
+    }
+  });
+
+  router.post('/notifications/test', async (req, res) => {
+    try {
+      const channel = req.body.channel === 'FEISHU' ? 'FEISHU' : 'EMAIL';
+      const result = await notifService.testChannel(channel);
+      res.json(result);
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : 'Test dispatch failed';
+      res.status(500).json({ success: false, error: message });
+    }
+  });
+
+  router.post('/notifications/dispatch', async (req, res) => {
+    try {
+      const result = await notifService.dispatchAlert(req.body);
+      res.json(result);
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : 'Dispatch failed';
       res.status(500).json({ success: false, error: message });
     }
   });
