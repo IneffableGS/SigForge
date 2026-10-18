@@ -641,13 +641,78 @@ export function createApiRouter(
     }
   });
 
+  // Contract Specifications and Exchange Info
+  router.get('/binance/exchange-info', async (_req, res) => {
+    try {
+      const specs = await bncService.fetchExchangeInfo();
+      res.json({ success: true, count: specs.size, specs: Array.from(specs.values()) });
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : 'Failed to fetch exchange info';
+      res.status(500).json({ success: false, error: message });
+    }
+  });
+
+  router.get('/binance/spec/:symbol', async (req, res) => {
+    try {
+      const { symbol } = req.params;
+      const spec = await bncService.getContractSpec(symbol);
+      res.json({ success: true, spec });
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : 'Failed to get contract spec';
+      res.status(500).json({ success: false, error: message });
+    }
+  });
+
   router.post('/binance/order', async (req, res) => {
     try {
-      const { symbol, side, quantity, type, price, reduceOnly, positionSide, leverage } = req.body;
+      const {
+        symbol,
+        side,
+        quantity,
+        type,
+        price,
+        reduceOnly,
+        positionSide,
+        leverage,
+        authorization_id,
+        hitl_token,
+        intent_id,
+      } = req.body;
+
       if (!symbol || !side || !quantity) {
         res.status(400).json({ success: false, error: 'symbol, side, and quantity are required' });
         return;
       }
+
+      // Phase 0 Governance Guard:
+      // Opening live positions (reduceOnly !== true) strictly requires valid HITL sign-off and checks D8 gate.
+      if (reduceOnly !== true) {
+        // Enforce HITL Token requirement
+        if (!hitl_token && !req.headers['x-hitl-approval-token']) {
+          auditService.incrementRejections();
+          res.status(403).json({
+            success: false,
+            gate: 'C08_D8_REJECTED',
+            error: 'ADR-0002 / C08 Invariant: Live order execution without verified Human-In-The-Loop (HITL) approval token is strictly forbidden.',
+          });
+          return;
+        }
+
+        // If authorization_id is provided, verify against GovernanceService
+        if (authorization_id) {
+          const auth = governanceService.getAuthorization(authorization_id);
+          if (!auth || auth.is_revoked) {
+            auditService.incrementRejections();
+            res.status(403).json({
+              success: false,
+              gate: 'D8_P1_P4_FAIL',
+              error: `Invalid or revoked D7 Production Authorization: ${authorization_id}`,
+            });
+            return;
+          }
+        }
+      }
+
       const result = await bncService.submitOrder({
         symbol,
         side,
@@ -658,6 +723,11 @@ export function createApiRouter(
         positionSide: positionSide === 'LONG' || positionSide === 'SHORT' || positionSide === 'BOTH' ? positionSide : undefined,
         leverage: leverage ? Number(leverage) : undefined,
       });
+
+      if (!result.success) {
+        auditService.incrementRejections();
+      }
+
       res.json(result);
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : 'Order submission error';

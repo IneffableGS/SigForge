@@ -1420,76 +1420,33 @@ export const ExecutionPanel: React.FC = () => {
               )}
             </div>
 
-            {/* API Key Direct Update Form */}
+            {/* API Key Credentials Status Card (Server-side .env Injection) */}
             <div className="p-4 rounded-xl bg-slate-950 border border-slate-800 space-y-3">
               <div className="flex items-center justify-between">
                 <span className="text-xs font-bold text-slate-300 uppercase">
-                  更新或更换 API Key（无需重启）
+                  服务端凭据隔离状态 (ADR-0002 / 安全隔离保护)
                 </span>
-                <span className="text-[10px] text-slate-400">
-                  当前: {binanceAccount?.apiKeyMasked || '已加载配置'}
+                <span className={`text-[10px] font-bold px-2 py-0.5 rounded border ${
+                  binanceAccount?.hasApiKey
+                    ? 'bg-emerald-950/80 text-emerald-400 border-emerald-800'
+                    : 'bg-amber-950/80 text-amber-400 border-amber-800'
+                }`}>
+                  {binanceAccount?.hasApiKey ? '凭证已安全注入' : '未在服务端配置 .env'}
                 </span>
               </div>
 
-              <div className="space-y-2">
-                <div>
-                  <label className="text-[10px] text-slate-400 uppercase block mb-1">
-                    Binance API Key
-                  </label>
-                  <input
-                    type="password"
-                    placeholder="输入新的 Binance API Key..."
-                    value={inputApiKey}
-                    onChange={e => setInputApiKey(e.target.value)}
-                    className="w-full px-3 py-1.5 bg-slate-900 border border-slate-700 rounded-lg text-xs text-white placeholder-slate-500 focus:border-cyan-500 focus:outline-none"
-                  />
+              <div className="p-3 bg-slate-900/60 border border-slate-800/80 rounded-lg text-xs space-y-1.5 text-slate-300">
+                <div className="flex justify-between items-center text-[11px]">
+                  <span className="text-slate-400">凭证托管模式:</span>
+                  <span className="font-mono text-cyan-300">服务端 .env 环境变量注入（前端零秘钥）</span>
                 </div>
-                <div>
-                  <label className="text-[10px] text-slate-400 uppercase block mb-1">
-                    Binance API Secret
-                  </label>
-                  <input
-                    type="password"
-                    placeholder="输入新的 Binance API Secret..."
-                    value={inputApiSecret}
-                    onChange={e => setInputApiSecret(e.target.value)}
-                    className="w-full px-3 py-1.5 bg-slate-900 border border-slate-700 rounded-lg text-xs text-white placeholder-slate-500 focus:border-cyan-500 focus:outline-none"
-                  />
+                <div className="flex justify-between items-center text-[11px]">
+                  <span className="text-slate-400">脱敏标识:</span>
+                  <span className="font-mono text-slate-200">{binanceAccount?.apiKeyMasked || 'BINANCE_MAINNET_API_KEY'}</span>
                 </div>
-                <div className="pt-1 flex justify-end">
-                  <button
-                    type="button"
-                    disabled={isSavingKey || !inputApiKey || !inputApiSecret}
-                    onClick={async () => {
-                      if (!inputApiKey || !inputApiSecret) return;
-                      setIsSavingKey(true);
-                      try {
-                        const res = await fetch('/api/binance/credentials', {
-                          method: 'POST',
-                          headers: { 'Content-Type': 'application/json' },
-                          body: JSON.stringify({ apiKey: inputApiKey, apiSecret: inputApiSecret }),
-                        });
-                        const data = await res.json();
-                        if (data.success) {
-                          setTestResult(data.testResult);
-                          await syncBinanceAccount();
-                          setSyncToast({ type: 'success', message: 'API Key 已更新并完成连通测试！' });
-                        }
-                      } catch (err: any) {
-                        setSyncToast({ type: 'error', message: `更新失败: ${err.message}` });
-                      } finally {
-                        setIsSavingKey(false);
-                      }
-                    }}
-                    className={`px-4 py-1.5 rounded-lg text-xs font-bold transition-all ${
-                      !inputApiKey || !inputApiSecret
-                        ? 'bg-slate-800 text-slate-500 cursor-not-allowed'
-                        : 'bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black shadow-md shadow-emerald-500/20'
-                    }`}
-                  >
-                    {isSavingKey ? '正在更新与测试...' : '保存并测试连接'}
-                  </button>
-                </div>
+                <p className="text-[11px] text-slate-400 pt-1 border-t border-slate-800">
+                  根据量化系统凭证安全规范，生产 API Key 与 Secret 仅在服务端进程中解密使用，前端禁止直接明文输入或内存留存。
+                </p>
               </div>
             </div>
 

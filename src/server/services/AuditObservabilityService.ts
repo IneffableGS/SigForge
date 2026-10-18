@@ -24,6 +24,7 @@ export interface PlatformAuditLog {
 export class AuditObservabilityService {
   private startTime = Date.now();
   private totalApiRequests = 0;
+  private totalRejections = 0;
   private auditLogs: PlatformAuditLog[] = [];
 
   constructor(
@@ -46,6 +47,10 @@ export class AuditObservabilityService {
 
   public incrementApiRequests() {
     this.totalApiRequests++;
+  }
+
+  public incrementRejections() {
+    this.totalRejections++;
   }
 
   public recordLog(log: Omit<PlatformAuditLog, 'log_id' | 'timestamp_utc'>): PlatformAuditLog {

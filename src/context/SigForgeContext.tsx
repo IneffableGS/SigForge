@@ -1019,33 +1019,24 @@ export const SigForgeProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     // Real Binance Mainnet Execution Flow
     if (pendingIntent.environment === 'mainnet') {
       try {
-        // Calculate contract order quantity according to Binance Futures step size rules
-        let qty: number;
-        if (pendingIntent.symbol === 'BTC/USDT') {
-          qty = Number((pendingIntent.positionSizeUsdt / pendingIntent.markPrice).toFixed(3));
-          if (qty < 0.001) qty = 0.001;
-        } else if (pendingIntent.symbol === 'ETH/USDT') {
-          qty = Number((pendingIntent.positionSizeUsdt / pendingIntent.markPrice).toFixed(3));
-          if (qty < 0.001) qty = 0.001;
-        } else if (pendingIntent.symbol === 'SOL/USDT') {
-          qty = Number((pendingIntent.positionSizeUsdt / pendingIntent.markPrice).toFixed(2));
-          if (qty < 0.01) qty = 0.01;
-        } else if (pendingIntent.symbol === 'DOGE/USDT') {
-          qty = Math.max(1, Math.round(pendingIntent.positionSizeUsdt / pendingIntent.markPrice));
-        } else {
-          qty = Number((pendingIntent.positionSizeUsdt / pendingIntent.markPrice).toFixed(2));
-        }
+        // Pass raw calculated quantity or coinQuantity, DecimalPrecisionEngine on backend performs authoritative stepSize snapping
+        const rawQty = pendingIntent.coinQuantity ?? (pendingIntent.positionSizeUsdt / pendingIntent.markPrice);
 
         const res = await fetch('/api/binance/order', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: {
+            'Content-Type': 'application/json',
+            'X-HITL-Approval-Token': pendingIntent.approvalId || '',
+          },
           body: JSON.stringify({
             symbol: pendingIntent.symbol.replace('/', ''),
             side: pendingIntent.direction,
-            quantity: qty,
+            quantity: rawQty,
             type: 'MARKET',
             positionSide: pendingIntent.direction === 'BUY' ? 'LONG' : 'SHORT',
             leverage: pendingIntent.leverage,
+            hitl_token: pendingIntent.approvalId,
+            intent_id: pendingIntent.intentId,
           }),
         });
 

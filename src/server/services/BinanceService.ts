@@ -4,6 +4,7 @@
  */
 
 import crypto from 'crypto';
+import { DecimalPrecisionEngine, ContractFilterSpec } from './DecimalPrecisionEngine.js';
 
 export interface BinanceKlineBar {
   timestamp: number;
@@ -78,16 +79,156 @@ export const BINANCE_OFFICIAL_MAX_LEVERAGE: Record<string, number> = {
   DEFAULT: 50,
 };
 
+export const DEFAULT_CANONICAL_SPECS: Record<string, ContractFilterSpec> = {
+  BTCUSDT: {
+    symbol: 'BTCUSDT',
+    status: 'TRADING',
+    pricePrecision: 2,
+    quantityPrecision: 3,
+    tickSize: '0.10',
+    minPrice: '556.80',
+    maxPrice: '1000000',
+    stepSize: '0.001',
+    minQty: '0.001',
+    maxQty: '1000',
+    minNotional: '5.00',
+  },
+  ETHUSDT: {
+    symbol: 'ETHUSDT',
+    status: 'TRADING',
+    pricePrecision: 2,
+    quantityPrecision: 3,
+    tickSize: '0.01',
+    minPrice: '1.00',
+    maxPrice: '100000',
+    stepSize: '0.001',
+    minQty: '0.001',
+    maxQty: '10000',
+    minNotional: '5.00',
+  },
+  SOLUSDT: {
+    symbol: 'SOLUSDT',
+    status: 'TRADING',
+    pricePrecision: 2,
+    quantityPrecision: 2,
+    tickSize: '0.01',
+    minPrice: '0.01',
+    maxPrice: '10000',
+    stepSize: '0.01',
+    minQty: '0.01',
+    maxQty: '100000',
+    minNotional: '5.00',
+  },
+  BNBUSDT: {
+    symbol: 'BNBUSDT',
+    status: 'TRADING',
+    pricePrecision: 2,
+    quantityPrecision: 2,
+    tickSize: '0.01',
+    minPrice: '0.01',
+    maxPrice: '10000',
+    stepSize: '0.01',
+    minQty: '0.01',
+    maxQty: '10000',
+    minNotional: '5.00',
+  },
+  DOGEUSDT: {
+    symbol: 'DOGEUSDT',
+    status: 'TRADING',
+    pricePrecision: 5,
+    quantityPrecision: 0,
+    tickSize: '0.00001',
+    minPrice: '0.00001',
+    maxPrice: '1000',
+    stepSize: '1',
+    minQty: '1',
+    maxQty: '100000000',
+    minNotional: '5.00',
+  },
+  XRPUSDT: {
+    symbol: 'XRPUSDT',
+    status: 'TRADING',
+    pricePrecision: 4,
+    quantityPrecision: 1,
+    tickSize: '0.0001',
+    minPrice: '0.0001',
+    maxPrice: '1000',
+    stepSize: '0.1',
+    minQty: '0.1',
+    maxQty: '10000000',
+    minNotional: '5.00',
+  },
+  ADAUSDT: {
+    symbol: 'ADAUSDT',
+    status: 'TRADING',
+    pricePrecision: 4,
+    quantityPrecision: 0,
+    tickSize: '0.0001',
+    minPrice: '0.0001',
+    maxPrice: '1000',
+    stepSize: '1',
+    minQty: '1',
+    maxQty: '10000000',
+    minNotional: '5.00',
+  },
+  AVAXUSDT: {
+    symbol: 'AVAXUSDT',
+    status: 'TRADING',
+    pricePrecision: 3,
+    quantityPrecision: 2,
+    tickSize: '0.001',
+    minPrice: '0.001',
+    maxPrice: '10000',
+    stepSize: '0.01',
+    minQty: '0.01',
+    maxQty: '100000',
+    minNotional: '5.00',
+  },
+  SUIUSDT: {
+    symbol: 'SUIUSDT',
+    status: 'TRADING',
+    pricePrecision: 4,
+    quantityPrecision: 1,
+    tickSize: '0.0001',
+    minPrice: '0.0001',
+    maxPrice: '1000',
+    stepSize: '0.1',
+    minQty: '0.1',
+    maxQty: '10000000',
+    minNotional: '5.00',
+  },
+  PEPEUSDT: {
+    symbol: 'PEPEUSDT',
+    status: 'TRADING',
+    pricePrecision: 7,
+    quantityPrecision: 0,
+    tickSize: '0.0000001',
+    minPrice: '0.0000001',
+    maxPrice: '10',
+    stepSize: '100',
+    minQty: '100',
+    maxQty: '100000000000',
+    minNotional: '5.00',
+  },
+};
+
 export class BinanceService {
   private apiKey: string;
   private apiSecret: string;
   private outboundIp: string = '34.34.226.220';
   private exactRejectedIp: string = '34.34.226.220';
+  private contractSpecs: Map<string, ContractFilterSpec> = new Map();
+  private lastExchangeInfoFetch: number = 0;
 
   constructor() {
     this.apiKey = process.env.BINANCE_MAINNET_API_KEY || process.env.BINANCE_API_KEY || '';
     this.apiSecret = process.env.BINANCE_MAINNET_API_SECRET || process.env.BINANCE_API_SECRET || '';
+    // Seed canonical specs into memory
+    for (const [sym, spec] of Object.entries(DEFAULT_CANONICAL_SPECS)) {
+      this.contractSpecs.set(sym, spec);
+    }
     this.refreshOutboundIp().catch(() => {});
+    this.fetchExchangeInfo().catch(() => {});
   }
 
   public getCleanSymbol(symbol: string): string {
@@ -125,6 +266,83 @@ export class BinanceService {
   public getMaxLeverage(symbol: string): number {
     const clean = this.getCleanSymbol(symbol);
     return BINANCE_OFFICIAL_MAX_LEVERAGE[clean] || BINANCE_OFFICIAL_MAX_LEVERAGE.DEFAULT;
+  }
+
+  /**
+   * Fetch and parse real Binance Futures exchangeInfo to extract official tickSize, stepSize, minQty, and minNotional
+   */
+  public async fetchExchangeInfo(forceRefresh: boolean = false): Promise<Map<string, ContractFilterSpec>> {
+    const now = Date.now();
+    if (!forceRefresh && this.lastExchangeInfoFetch > 0 && now - this.lastExchangeInfoFetch < 3600000) {
+      return this.contractSpecs;
+    }
+
+    try {
+      const res = await fetch('https://fapi.binance.com/fapi/v1/exchangeInfo', {
+        signal: AbortSignal.timeout(5000),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        if (data && Array.isArray(data.symbols)) {
+          for (const item of data.symbols) {
+            if (item.contractType === 'PERPETUAL' && item.quoteAsset === 'USDT') {
+              const priceFilter = item.filters?.find((f: any) => f.filterType === 'PRICE_FILTER') || {};
+              const lotSizeFilter = item.filters?.find((f: any) => f.filterType === 'LOT_SIZE') || {};
+              const minNotionalFilter = item.filters?.find((f: any) => f.filterType === 'MIN_NOTIONAL') || {};
+
+              const spec: ContractFilterSpec = {
+                symbol: item.symbol,
+                status: item.status || 'TRADING',
+                pricePrecision: item.pricePrecision ?? 2,
+                quantityPrecision: item.quantityPrecision ?? 3,
+                tickSize: priceFilter.tickSize || '0.01',
+                minPrice: priceFilter.minPrice || '0.01',
+                maxPrice: priceFilter.maxPrice || '1000000',
+                stepSize: lotSizeFilter.stepSize || '0.001',
+                minQty: lotSizeFilter.minQty || '0.001',
+                maxQty: lotSizeFilter.maxQty || '100000',
+                minNotional: minNotionalFilter.notional || '5.00',
+              };
+              this.contractSpecs.set(item.symbol, spec);
+            }
+          }
+          this.lastExchangeInfoFetch = now;
+        }
+      }
+    } catch {
+      // Fallback to seeded canonical specs on network failure
+    }
+    return this.contractSpecs;
+  }
+
+  /**
+   * Retrieve contract specification with authoritative filters, falling back to canonical defaults
+   */
+  public async getContractSpec(symbol: string): Promise<ContractFilterSpec> {
+    const clean = this.getCleanSymbol(symbol);
+    if (!this.contractSpecs.has(clean)) {
+      await this.fetchExchangeInfo();
+    }
+    const found = this.contractSpecs.get(clean);
+    if (found) return found;
+
+    return {
+      symbol: clean,
+      status: 'TRADING',
+      pricePrecision: 2,
+      quantityPrecision: 2,
+      tickSize: '0.01',
+      minPrice: '0.01',
+      maxPrice: '1000000',
+      stepSize: '0.01',
+      minQty: '0.01',
+      maxQty: '10000',
+      minNotional: '5.00',
+    };
+  }
+
+  public getAllContractSpecs(): ContractFilterSpec[] {
+    return Array.from(this.contractSpecs.values());
   }
 
   /**
@@ -631,6 +849,55 @@ export class BinanceService {
 
     try {
       const cleanSym = this.getCleanSymbol(params.symbol);
+      const spec = await this.getContractSpec(cleanSym);
+
+      // 1. Authoritative downward lot-size snapping (Round Down to stepSize)
+      const snapQty = DecimalPrecisionEngine.snapQuantity(
+        params.quantity,
+        spec.stepSize,
+        spec.minQty,
+        spec.maxQty
+      );
+      if (!snapQty.valid) {
+        return {
+          success: false,
+          error: `Quantity Precision Error: ${snapQty.reason}`,
+        };
+      }
+
+      // 2. Authoritative price snapping to tickSize
+      let finalPriceStr: string | undefined = undefined;
+      if (params.price && params.price > 0) {
+        const snapPrice = DecimalPrecisionEngine.snapPrice(
+          params.price,
+          spec.tickSize,
+          params.side,
+          spec.minPrice,
+          spec.maxPrice
+        );
+        if (!snapPrice.valid) {
+          return {
+            success: false,
+            error: `Price Precision Error: ${snapPrice.reason}`,
+          };
+        }
+        finalPriceStr = snapPrice.priceStr;
+      }
+
+      // 3. Minimum notional check (MIN_NOTIONAL filter)
+      if (params.price && params.price > 0) {
+        const notionalCheck = DecimalPrecisionEngine.checkMinNotional(
+          params.price,
+          snapQty.quantityStr,
+          spec.minNotional
+        );
+        if (!notionalCheck.passed) {
+          return {
+            success: false,
+            error: `Pre-flight Filter Rejected: ${notionalCheck.error}`,
+          };
+        }
+      }
 
       // If leverage is specified, set leverage on Binance Futures first
       if (params.leverage && params.leverage > 0) {
@@ -672,13 +939,13 @@ export class BinanceService {
           side: params.side,
           positionSide: posSide,
           type: orderType,
-          quantity: params.quantity.toString(),
+          quantity: snapQty.quantityStr,
           timestamp: ts.toString(),
           recvWindow: '60000',
         };
 
-        if (orderType === 'LIMIT' && params.price) {
-          queryParams.price = params.price.toString();
+        if (orderType === 'LIMIT' && finalPriceStr) {
+          queryParams.price = finalPriceStr;
           queryParams.timeInForce = 'GTC';
         }
 

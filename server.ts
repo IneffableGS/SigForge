@@ -32,6 +32,7 @@ async function startServer() {
   const researchP1Service = new ResearchP1Service(researchService);
   const strategyLifecycleService = new StrategyLifecycleService(governanceService);
   const computeInfraService = new ComputeInfraService();
+  const binanceService = new BinanceService();
 
   // Mount Application REST API
   app.use(
@@ -45,7 +46,8 @@ async function startServer() {
       baselineService,
       researchP1Service,
       strategyLifecycleService,
-      computeInfraService
+      computeInfraService,
+      binanceService
     )
   );
 
