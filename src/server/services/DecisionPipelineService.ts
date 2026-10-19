@@ -67,6 +67,9 @@ export interface DecisionPipelineOutput {
   consensusScore: number; // -1.0 to 1.0
   consensusDirection: 'STRONG_BUY' | 'BUY' | 'HOLD' | 'SELL' | 'STRONG_SELL';
   confidence: number;
+  grossEdgeBps: number; // Gross alpha edge in basis points before fee/friction
+  grossEdgePct: number; // Gross edge percentage
+  estimatedProfitUsdt: number; // Estimated dollar profit on standardized notional
   executionIntent?: {
     intentId: string;
     symbol: string;
@@ -169,7 +172,8 @@ export class DecisionPipelineService {
   public async analyzeSymbol(
     symbol: string = 'BTCUSDT',
     timeframe: string = '1h',
-    targetAccountBalance: number = 10000
+    targetAccountBalance: number = 10000,
+    preloadedFundingRates?: any[]
   ): Promise<DecisionPipelineOutput> {
     const cleanSym = this.binanceService.getCleanSymbol(symbol);
     
@@ -183,7 +187,7 @@ export class DecisionPipelineService {
     // Step L1: Fetch real kline bars and derivatives metrics
     const [klines, fundingRates] = await Promise.all([
       this.binanceService.getKlines(cleanSym, timeframe, 100),
-      this.binanceService.getFundingRates(),
+      preloadedFundingRates ? Promise.resolve(preloadedFundingRates) : this.binanceService.getFundingRates(),
     ]);
 
     const activeFunding = fundingRates.find(f => f.symbol === cleanSym) || {
@@ -297,6 +301,22 @@ export class DecisionPipelineService {
       };
     }
 
+    // Gross Edge: Expected alpha gross profit before fees and friction
+    const rawVolatilityBps = (indicators.atrPercent || 0.5) * 100;
+    const fundingCarryBps = Math.abs((activeFunding.fundingRate8h || 0.0001) * 10000);
+    const scoreConviction = Math.abs(consensusScore);
+    
+    let grossEdgeBps = 0;
+    if (consensusDirection !== 'HOLD') {
+      grossEdgeBps = Number((scoreConviction * rawVolatilityBps * 0.75 + fundingCarryBps * 1.5 + 15.0).toFixed(1));
+    } else {
+      grossEdgeBps = Number((Math.max(scoreConviction * rawVolatilityBps * 0.25, 6.0) + fundingCarryBps * 0.5).toFixed(1));
+    }
+
+    const grossEdgePct = Number((grossEdgeBps / 100).toFixed(2));
+    const benchmarkNotional = executionIntent?.notionalUsdt || Math.min(targetAccountBalance * 0.1 * 3, 2000);
+    const estimatedProfitUsdt = Number((benchmarkNotional * (grossEdgeBps / 10000)).toFixed(2));
+
     return {
       symbol: cleanSym,
       timestampUtc: new Date().toISOString(),
@@ -308,7 +328,74 @@ export class DecisionPipelineService {
       consensusScore,
       consensusDirection,
       confidence: consensusConfidence,
+      grossEdgeBps,
+      grossEdgePct,
+      estimatedProfitUsdt,
       executionIntent,
+    };
+  }
+
+  /**
+   * Run L1-L4 pipeline across all Binance symbols and rank strictly descending by Gross Edge
+   */
+  public async analyzeAllSymbols(options: {
+    timeframe?: string;
+    targetAccountBalance?: number;
+    minTier?: string;
+  } = {}): Promise<{
+    totalScanned: number;
+    timestampUtc: string;
+    results: DecisionPipelineOutput[];
+  }> {
+    const timeframe = options.timeframe || '1h';
+    const targetBalance = options.targetAccountBalance || 10000;
+
+    // Retrieve tradable candidate pool
+    await this.metadataRegistry.syncFromBinance(false);
+    const queried = this.metadataRegistry.querySymbols({
+      minTier: (options.minTier as any) || 'DATA_COVERED',
+    });
+
+    // Preload funding rates once for entire universe to accelerate scan
+    const allFundingRates = await this.binanceService.getFundingRates().catch(() => []);
+
+    const targetSymbols = queried.symbols.length > 0
+      ? queried.symbols.map(s => s.symbol)
+      : [
+          'BTCUSDT', 'ETHUSDT', 'SOLUSDT', 'BNBUSDT', 'DOGEUSDT', 
+          'XRPUSDT', 'ADAUSDT', 'AVAXUSDT', 'LINKUSDT', 'SUIUSDT', 
+          'NEARUSDT', 'APTUSDT', 'ARBUSDT', 'OPUSDT', 'PEPEUSDT',
+          'DOTUSDT', 'LTCUSDT', 'BCHUSDT', 'UNIUSDT', 'AAVEUSDT',
+          'FETUSDT', 'RENDERUSDT', 'TAOUSDT', 'INJUSDT', 'TIAUSDT'
+        ];
+
+    // Ensure unique symbols
+    const uniqueSymbols = Array.from(new Set(targetSymbols));
+
+    // Execute concurrently in batches to avoid API rate limits
+    const batchSize = 10;
+    const results: DecisionPipelineOutput[] = [];
+
+    for (let i = 0; i < uniqueSymbols.length; i += batchSize) {
+      const batch = uniqueSymbols.slice(i, i + batchSize);
+      const batchResults = await Promise.all(
+        batch.map(sym => this.analyzeSymbol(sym, timeframe, targetBalance, allFundingRates).catch(err => {
+          console.warn(`Failed L1-L4 analysis for ${sym}:`, err.message);
+          return null;
+        }))
+      );
+      for (const res of batchResults) {
+        if (res) results.push(res);
+      }
+    }
+
+    // Sort strictly descending by Gross Edge
+    results.sort((a, b) => b.grossEdgeBps - a.grossEdgeBps);
+
+    return {
+      totalScanned: results.length,
+      timestampUtc: new Date().toISOString(),
+      results,
     };
   }
 

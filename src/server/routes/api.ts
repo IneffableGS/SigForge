@@ -731,6 +731,37 @@ export function createApiRouter(
     }
   });
 
+  // 11.2 Authoritative All-Symbols L1-L4 Universe Scan sorted by Gross Edge
+  router.all('/decision/pipeline/analyze-all', async (req, res) => {
+    try {
+      const timeframe = (req.body?.timeframe || req.query?.timeframe || '1h') as string;
+      const targetAccountBalance = Number(req.body?.targetAccountBalance || req.query?.targetAccountBalance || 10000);
+      const minTier = (req.body?.minTier || req.query?.minTier) as string;
+
+      const scanResult = await pipelineService.analyzeAllSymbols({
+        timeframe,
+        targetAccountBalance,
+        minTier,
+      });
+
+      auditService.recordLog({
+        plane: 'COGNITION',
+        severity: 'INFO',
+        action: 'DECISION_PIPELINE_UNIVERSE_SCAN',
+        details: {
+          totalScanned: scanResult.totalScanned,
+          topSymbol: scanResult.results[0]?.symbol,
+          topGrossEdgeBps: scanResult.results[0]?.grossEdgeBps,
+        },
+      });
+
+      res.json({ success: true, ...scanResult });
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : 'Universe pipeline scan failed';
+      res.status(500).json({ success: false, error: message });
+    }
+  });
+
   router.get('/binance/leverage-brackets', async (req, res) => {
     try {
       const symbol = (req.query.symbol as string) || 'SOLUSDT';

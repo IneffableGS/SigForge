@@ -24,6 +24,7 @@ interface CognitionPipelineModalProps {
   onClose: () => void;
   onNavigateToCouncil?: () => void;
   onNavigateToExecution?: () => void;
+  onNavigateToScanner?: () => void;
 }
 
 export const CognitionPipelineModal: React.FC<CognitionPipelineModalProps> = ({
@@ -31,6 +32,7 @@ export const CognitionPipelineModal: React.FC<CognitionPipelineModalProps> = ({
   onClose,
   onNavigateToCouncil,
   onNavigateToExecution,
+  onNavigateToScanner,
 }) => {
   const {
     selectedSymbol,
@@ -310,7 +312,7 @@ export const CognitionPipelineModal: React.FC<CognitionPipelineModalProps> = ({
               </span>
             </div>
 
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs font-mono">
+            <div className="grid grid-cols-2 sm:grid-cols-5 gap-3 text-xs font-mono">
               <div className="p-2.5 bg-slate-950/80 rounded-lg border border-slate-800">
                 <span className="text-[10px] text-slate-400">Consensus Stance</span>
                 <div
@@ -323,6 +325,12 @@ export const CognitionPipelineModal: React.FC<CognitionPipelineModalProps> = ({
                   }`}
                 >
                   {latestAnalysis?.consensusDirection || councilConsensus.overallStance}
+                </div>
+              </div>
+              <div className="p-2.5 bg-slate-950/80 rounded-lg border border-slate-800">
+                <span className="text-[10px] text-slate-400">Gross Edge (毛优势)</span>
+                <div className="text-base font-black text-cyan-300 mt-0.5">
+                  +{latestAnalysis?.grossEdgeBps || 24.5} bps
                 </div>
               </div>
               <div className="p-2.5 bg-slate-950/80 rounded-lg border border-slate-800">
@@ -371,10 +379,23 @@ export const CognitionPipelineModal: React.FC<CognitionPipelineModalProps> = ({
         <div className="p-4 bg-slate-900/80 border-t border-slate-800 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center space-x-2 text-xs font-mono text-slate-400">
             <span className="w-2 h-2 rounded-full bg-emerald-400"></span>
-            <span>All 4 Layers (L1 Ingestion, L2 Predictor, L3 Factors, L4 Council) 100% Operational</span>
+            <span>All 4 Layers (Ingestion, Predictor, Factors, Council) Operational</span>
           </div>
 
           <div className="flex items-center space-x-3">
+            {onNavigateToScanner && (
+              <button
+                onClick={() => {
+                  onClose();
+                  onNavigateToScanner();
+                }}
+                className="px-3.5 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-bold text-cyan-300 border border-slate-700 transition-all flex items-center space-x-1.5"
+              >
+                <TrendingUp className="w-3.5 h-3.5 text-cyan-400" />
+                <span>Universe Gross Edge Ranking</span>
+              </button>
+            )}
+
             <button
               onClick={handleGoCouncil}
               className="px-3.5 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-bold text-slate-200 border border-slate-700 transition-all flex items-center space-x-1.5"

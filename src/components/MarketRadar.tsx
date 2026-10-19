@@ -56,7 +56,7 @@ export const MarketRadar: React.FC = () => {
           <div className="flex items-center space-x-2">
             <Layers className="w-4 h-4 text-cyan-400" />
             <h3 className="font-extrabold text-sm text-slate-100">
-              Cross-Market Derivatives Radar (L1 DataHub)
+              Cross-Market Derivatives Radar
             </h3>
           </div>
           <span className="text-xs font-mono text-slate-400">Mainnet Data Feed</span>

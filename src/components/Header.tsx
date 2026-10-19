@@ -17,6 +17,7 @@ import {
   Layers,
   Flame,
   Sparkles,
+  TrendingUp,
   Search,
   Check,
   X,
@@ -26,6 +27,7 @@ import {
 interface HeaderProps {
   activeTab: string;
   setActiveTab: (tab: string) => void;
+  onNavigateToScanner?: () => void;
 }
 
 const DEFAULT_SYMBOLS: MarketSymbol[] = [
@@ -33,7 +35,7 @@ const DEFAULT_SYMBOLS: MarketSymbol[] = [
   'ADA/USDT', 'AVAX/USDT', 'LINK/USDT', 'SUI/USDT'
 ];
 
-export const Header: React.FC<HeaderProps> = ({ activeTab, setActiveTab }) => {
+export const Header: React.FC<HeaderProps> = ({ activeTab, setActiveTab, onNavigateToScanner }) => {
   const {
     selectedSymbol,
     setSelectedSymbol,
@@ -45,6 +47,8 @@ export const Header: React.FC<HeaderProps> = ({ activeTab, setActiveTab }) => {
     triggerEmergencyFlatten,
     runAnalysis,
     isAnalyzing,
+    runUniverseScan,
+    isScanningUniverse,
     showPipelineModal,
     setShowPipelineModal,
     latestAnalysis,
@@ -94,7 +98,7 @@ export const Header: React.FC<HeaderProps> = ({ activeTab, setActiveTab }) => {
                 </div>
                 <div className="text-[10px] text-slate-400 flex items-center gap-1.5">
                   <span className="inline-block w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span>
-                  <span>L0-L7 Pipeline Active</span>
+                  <span>Autonomous Pipeline Active</span>
                   <span className="text-slate-600">|</span>
                   <span className="text-slate-400 font-mono">Heartbeat: 42ms</span>
                 </div>
@@ -208,7 +212,7 @@ export const Header: React.FC<HeaderProps> = ({ activeTab, setActiveTab }) => {
             </div>
 
             {/* Run Analyze Button & HUD Inspect */}
-            <div className="flex items-center space-x-1">
+            <div className="flex items-center space-x-1.5">
               <button
                 onClick={() => runAnalysis(undefined, true)}
                 disabled={isAnalyzing}
@@ -217,7 +221,7 @@ export const Header: React.FC<HeaderProps> = ({ activeTab, setActiveTab }) => {
                     ? 'bg-slate-800 text-slate-400 cursor-not-allowed'
                     : 'bg-cyan-600 hover:bg-cyan-500 text-slate-950 font-bold shadow-cyan-600/30'
                 }`}
-                title="Run Authoritative L1-L4 Cognition Pipeline"
+                title={`Run L1-L4 Pipeline for ${selectedSymbol}`}
               >
                 {isAnalyzing ? (
                   <RotateCcw className="w-3.5 h-3.5 animate-spin text-cyan-400" />
@@ -225,6 +229,28 @@ export const Header: React.FC<HeaderProps> = ({ activeTab, setActiveTab }) => {
                   <Play className="w-3.5 h-3.5 fill-current" />
                 )}
                 <span>{isAnalyzing ? 'Analyzing L1→L4...' : 'Run L1→L4'}</span>
+              </button>
+
+              {/* All Binance Symbols Run Button */}
+              <button
+                onClick={() => {
+                  if (onNavigateToScanner) {
+                    onNavigateToScanner();
+                  } else {
+                    setActiveTab('trading');
+                  }
+                  runUniverseScan();
+                }}
+                disabled={isScanningUniverse}
+                className={`flex items-center space-x-1.5 px-2.5 py-1 rounded-md text-xs font-semibold transition-all border shadow-sm ${
+                  isScanningUniverse
+                    ? 'bg-slate-800 text-slate-400 border-slate-700 cursor-not-allowed'
+                    : 'bg-indigo-950/90 hover:bg-indigo-900 text-indigo-300 hover:text-white border-indigo-700/80 shadow-indigo-950/40'
+                }`}
+                title="RUN L1->L4 全币种扫描 & Gross Edge 降序排序"
+              >
+                <TrendingUp className={`w-3.5 h-3.5 text-indigo-400 ${isScanningUniverse ? 'animate-spin' : ''}`} />
+                <span>{isScanningUniverse ? 'Scanning All...' : 'RUN ALL L1→L4'}</span>
               </button>
 
               <button
@@ -291,7 +317,6 @@ export const Header: React.FC<HeaderProps> = ({ activeTab, setActiveTab }) => {
                     key={sym}
                     onClick={() => {
                       setSelectedSymbol(sym);
-                      runAnalysis(sym);
                     }}
                     className={`px-2.5 py-1.5 rounded-lg flex items-center space-x-1.5 text-xs font-mono transition-all border flex-shrink-0 ${
                       isSelected
@@ -541,7 +566,6 @@ export const Header: React.FC<HeaderProps> = ({ activeTab, setActiveTab }) => {
                           }`}
                           onClick={() => {
                             setSelectedSymbol(slashSym);
-                            runAnalysis(slashSym);
                             setShowSymbolSearchModal(false);
                           }}
                         >
@@ -563,12 +587,11 @@ export const Header: React.FC<HeaderProps> = ({ activeTab, setActiveTab }) => {
                               onClick={(e) => {
                                 e.stopPropagation();
                                 setSelectedSymbol(slashSym);
-                                runAnalysis(slashSym);
                                 setShowSymbolSearchModal(false);
                               }}
                               className="px-2 py-1 rounded bg-slate-800 hover:bg-cyan-600 hover:text-slate-950 text-slate-300 text-[11px] font-bold transition-all"
                             >
-                              Select & Analyze
+                              Select Symbol
                             </button>
                           </td>
                         </tr>

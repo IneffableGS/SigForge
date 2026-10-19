@@ -288,7 +288,7 @@ export const DecisionCouncil: React.FC<{ onNavigateToExecution?: () => void }> =
               onClick={handleGenerateIntent}
               className="px-4 py-2 rounded-lg bg-cyan-600 hover:bg-cyan-500 text-slate-950 font-extrabold text-xs flex items-center space-x-1.5 shadow-md shadow-cyan-600/30 transition-all"
             >
-              <span>Formulate TradeIntent (L5)</span>
+              <span>Formulate TradeIntent</span>
               <ArrowRight className="w-3.5 h-3.5" />
             </button>
           </div>

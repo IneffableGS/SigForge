@@ -497,7 +497,7 @@ export const ExecutionPanel: React.FC = () => {
               </span>
             </div>
             <p className="text-xs text-slate-400 mt-0.5">
-              ADR-0002 / ADR-0304: AI produces advice only. Hard sizing authority resides solely in PortfolioEngine.
+              AI produces advice only. Hard sizing authority resides solely in PortfolioEngine.
             </p>
           </div>
         </div>
@@ -1424,7 +1424,7 @@ export const ExecutionPanel: React.FC = () => {
             <div className="p-4 rounded-xl bg-slate-950 border border-slate-800 space-y-3">
               <div className="flex items-center justify-between">
                 <span className="text-xs font-bold text-slate-300 uppercase">
-                  服务端凭据隔离状态 (ADR-0002 / 安全隔离保护)
+                  服务端凭据安全隔离状态
                 </span>
                 <span className={`text-[10px] font-bold px-2 py-0.5 rounded border ${
                   binanceAccount?.hasApiKey

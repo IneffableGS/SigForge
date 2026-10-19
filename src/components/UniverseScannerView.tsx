@@ -1,0 +1,418 @@
+import React, { useState, useEffect } from 'react';
+import { useSigForge } from '../context/SigForgeContext';
+import { MarketSymbol } from '../types';
+import {
+  TrendingUp,
+  RotateCcw,
+  Search,
+  ArrowRight,
+  Zap,
+  Filter,
+  Layers,
+  ShieldCheck,
+  Award,
+  ChevronDown,
+  ExternalLink,
+  Flame,
+  BarChart2,
+  DollarSign,
+} from 'lucide-react';
+import { formatUsdt } from '../utils/math';
+
+interface UniverseScannerViewProps {
+  onNavigateToExecution?: () => void;
+}
+
+export const UniverseScannerView: React.FC<UniverseScannerViewProps> = ({
+  onNavigateToExecution,
+}) => {
+  const {
+    universeScanResults,
+    isScanningUniverse,
+    universeScanTimestamp,
+    runUniverseScan,
+    selectedSymbol,
+    setSelectedSymbol,
+    runAnalysis,
+    setLatestAnalysis,
+    setShowPipelineModal,
+    generateTradeIntent,
+  } = useSigForge();
+
+  const [searchQuery, setSearchQuery] = useState('');
+  const [filterDirection, setFilterDirection] = useState<'ALL' | 'DIRECTIONAL' | 'LONG' | 'SHORT' | 'HOLD'>('ALL');
+  const [selectedTimeframe, setSelectedTimeframe] = useState<'1h' | '4h' | '15m'>('1h');
+
+  // Auto-run scan on initial mount if no results yet
+  useEffect(() => {
+    if (!universeScanResults || universeScanResults.length === 0) {
+      runUniverseScan(selectedTimeframe);
+    }
+  }, []);
+
+  const handleTimeframeChange = (tf: '1h' | '4h' | '15m') => {
+    setSelectedTimeframe(tf);
+    runUniverseScan(tf);
+  };
+
+  const results = universeScanResults || [];
+
+  // Filter results
+  const filteredResults = results.filter(item => {
+    const sym = item.symbol.toUpperCase();
+    if (searchQuery && !sym.includes(searchQuery.toUpperCase().trim())) {
+      return false;
+    }
+    if (filterDirection === 'DIRECTIONAL') {
+      return item.consensusDirection !== 'HOLD';
+    }
+    if (filterDirection === 'LONG') {
+      return item.consensusDirection === 'BUY' || item.consensusDirection === 'STRONG_BUY';
+    }
+    if (filterDirection === 'SHORT') {
+      return item.consensusDirection === 'SELL' || item.consensusDirection === 'STRONG_SELL';
+    }
+    if (filterDirection === 'HOLD') {
+      return item.consensusDirection === 'HOLD';
+    }
+    return true;
+  });
+
+  // KPI calculations
+  const topResult = results[0];
+  const avgEdge = results.length > 0
+    ? (results.reduce((acc, r) => acc + (r.grossEdgeBps || 0), 0) / results.length).toFixed(1)
+    : '0';
+  const directionalCount = results.filter(r => r.consensusDirection !== 'HOLD').length;
+
+  return (
+    <div className="space-y-6">
+      {/* Top Banner & Control Bar */}
+      <div className="bg-[#0f172a] border border-slate-800 rounded-xl p-5 shadow-xl">
+        <div className="flex flex-wrap items-center justify-between gap-4 pb-4 border-b border-slate-800">
+          <div className="flex items-center space-x-3">
+            <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-cyan-600 via-indigo-600 to-purple-600 flex items-center justify-center text-slate-950 shadow-md shadow-cyan-500/20">
+              <TrendingUp className="w-5 h-5 text-slate-950" />
+            </div>
+            <div>
+              <div className="flex items-center space-x-2">
+                <h2 className="text-lg font-black text-slate-100">
+                  Binance Universe Alpha Scanner & Gross Edge Ranking
+                </h2>
+                <span className="px-2 py-0.5 rounded text-xs font-mono font-bold bg-cyan-950 text-cyan-300 border border-cyan-800">
+                  全币种 Gross Edge 降序排序
+                </span>
+              </div>
+              <p className="text-xs text-slate-400 mt-0.5">
+                Authoritative L1→L4 Cognition Pipeline across all Binance USDⓈ-M perpetual contracts ranked strictly by profitable Gross Edge
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-center space-x-3">
+            {/* Timeframe Selector */}
+            <div className="flex items-center bg-slate-900 border border-slate-800 rounded-lg p-1 text-xs font-mono">
+              {(['15m', '1h', '4h'] as const).map(tf => (
+                <button
+                  key={tf}
+                  onClick={() => handleTimeframeChange(tf)}
+                  className={`px-2.5 py-1 rounded font-bold transition-all ${
+                    selectedTimeframe === tf
+                      ? 'bg-cyan-600 text-slate-950 shadow'
+                      : 'text-slate-400 hover:text-slate-200'
+                  }`}
+                >
+                  {tf}
+                </button>
+              ))}
+            </div>
+
+            {/* Run Full Universe Scan Button */}
+            <button
+              onClick={() => runUniverseScan(selectedTimeframe)}
+              disabled={isScanningUniverse}
+              className={`flex items-center space-x-2 px-4 py-2 rounded-lg text-xs font-bold transition-all shadow-md ${
+                isScanningUniverse
+                  ? 'bg-slate-800 text-slate-400 cursor-not-allowed'
+                  : 'bg-cyan-600 hover:bg-cyan-500 text-slate-950 shadow-cyan-600/30'
+              }`}
+            >
+              <RotateCcw className={`w-3.5 h-3.5 ${isScanningUniverse ? 'animate-spin' : ''}`} />
+              <span>{isScanningUniverse ? 'Scanning Universe L1→L4...' : 'RUN L1→L4 全币种扫描'}</span>
+            </button>
+          </div>
+        </div>
+
+        {/* 4 Summary KPIs */}
+        <div className="grid grid-cols-2 md:grid-cols-4 gap-4 pt-4 text-xs">
+          <div className="p-3 bg-[#0a0f1d] border border-slate-800/80 rounded-lg">
+            <div className="text-[10px] text-slate-400 uppercase font-mono flex items-center justify-between">
+              <span>Top Gross Edge</span>
+              <Award className="w-3.5 h-3.5 text-amber-400" />
+            </div>
+            <div className="text-lg font-black font-mono text-cyan-400 mt-0.5">
+              {topResult ? `+${topResult.grossEdgeBps} bps` : '--'}
+            </div>
+            <div className="text-[11px] text-slate-400 mt-1 truncate">
+              {topResult ? `${topResult.symbol} • Est: $${topResult.estimatedProfitUsdt} USDT` : 'No scan data'}
+            </div>
+          </div>
+
+          <div className="p-3 bg-[#0a0f1d] border border-slate-800/80 rounded-lg">
+            <div className="text-[10px] text-slate-400 uppercase font-mono">Average Gross Edge</div>
+            <div className="text-lg font-black font-mono text-emerald-400 mt-0.5">
+              +{avgEdge} bps
+            </div>
+            <div className="text-[11px] text-slate-400 mt-1">
+              Friction floor: 18.1 bps
+            </div>
+          </div>
+
+          <div className="p-3 bg-[#0a0f1d] border border-slate-800/80 rounded-lg">
+            <div className="text-[10px] text-slate-400 uppercase font-mono">Directional Opportunities</div>
+            <div className="text-lg font-black font-mono text-indigo-400 mt-0.5">
+              {directionalCount} Pairs
+            </div>
+            <div className="text-[11px] text-slate-400 mt-1">
+              Non-Hold Council Consensus
+            </div>
+          </div>
+
+          <div className="p-3 bg-[#0a0f1d] border border-slate-800/80 rounded-lg">
+            <div className="text-[10px] text-slate-400 uppercase font-mono">Scanned Universe</div>
+            <div className="text-lg font-black font-mono text-slate-200 mt-0.5">
+              {results.length} Symbols
+            </div>
+            <div className="text-[11px] text-slate-400 mt-1 truncate font-mono">
+              {universeScanTimestamp ? new Date(universeScanTimestamp).toLocaleTimeString() : 'Ready'}
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Filter and Search Bar */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center space-x-1.5 overflow-x-auto">
+          {[
+            { id: 'ALL', label: 'All Pairs' },
+            { id: 'DIRECTIONAL', label: 'Directional Only (Buy/Sell)' },
+            { id: 'LONG', label: 'Long Only' },
+            { id: 'SHORT', label: 'Short Only' },
+            { id: 'HOLD', label: 'Hold / Ranging' },
+          ].map(f => (
+            <button
+              key={f.id}
+              onClick={() => setFilterDirection(f.id as any)}
+              className={`px-3 py-1.5 rounded-lg text-xs font-mono font-bold transition-all border ${
+                filterDirection === f.id
+                  ? 'bg-cyan-950 text-cyan-300 border-cyan-800 shadow-sm'
+                  : 'bg-slate-900/60 text-slate-400 hover:text-slate-200 border-slate-800'
+              }`}
+            >
+              {f.label}
+            </button>
+          ))}
+        </div>
+
+        <div className="relative w-64">
+          <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+          <input
+            type="text"
+            value={searchQuery}
+            onChange={e => setSearchQuery(e.target.value)}
+            placeholder="Filter symbols (e.g. BTC, SOL)..."
+            className="w-full pl-9 pr-3 py-1.5 bg-slate-900 border border-slate-800 rounded-lg text-xs font-mono text-slate-200 placeholder-slate-500 focus:outline-none focus:border-cyan-500"
+          />
+        </div>
+      </div>
+
+      {/* Main Leaderboard Table */}
+      <div className="bg-[#0f172a] border border-slate-800 rounded-xl overflow-hidden shadow-xl">
+        <div className="overflow-x-auto">
+          <table className="w-full text-left text-xs font-mono">
+            <thead>
+              <tr className="bg-slate-900/90 text-slate-400 text-[11px] border-b border-slate-800 uppercase tracking-wider">
+                <th className="py-3 px-4 text-center w-14">Rank</th>
+                <th className="py-3 px-4">Symbol</th>
+                <th className="py-3 px-4 text-right">Gross Edge (毛优势)</th>
+                <th className="py-3 px-4 text-right">Est. Profit (预估利润)</th>
+                <th className="py-3 px-4 text-center">Consensus Direction</th>
+                <th className="py-3 px-4">Market Regime</th>
+                <th className="py-3 px-4 text-right">Score / Conviction</th>
+                <th className="py-3 px-4 text-center">Rec. Leverage</th>
+                <th className="py-3 px-4 text-right">Actions</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-800/60">
+              {filteredResults.length === 0 ? (
+                <tr>
+                  <td colSpan={9} className="py-12 text-center text-slate-500 font-mono">
+                    {isScanningUniverse ? 'Scanning Binance universe across L1 to L4...' : 'No symbols matching current filter criteria.'}
+                  </td>
+                </tr>
+              ) : (
+                filteredResults.map((item, idx) => {
+                  const slashSym = item.symbol.endsWith('USDT')
+                    ? (`${item.symbol.replace('USDT', '')}/USDT` as MarketSymbol)
+                    : (item.symbol as MarketSymbol);
+                  const isCurrent = selectedSymbol === slashSym;
+                  const isTop3 = idx < 3;
+
+                  return (
+                    <tr
+                      key={item.symbol}
+                      className={`hover:bg-slate-900/60 transition-colors ${
+                        isCurrent ? 'bg-cyan-950/20' : ''
+                      }`}
+                    >
+                      {/* Rank */}
+                      <td className="py-3 px-4 text-center font-bold">
+                        <span
+                          className={`inline-flex items-center justify-center w-6 h-6 rounded-md text-[11px] ${
+                            idx === 0
+                              ? 'bg-amber-500/20 text-amber-300 border border-amber-500/40 font-black'
+                              : idx === 1
+                              ? 'bg-slate-400/20 text-slate-300 border border-slate-400/40 font-black'
+                              : idx === 2
+                              ? 'bg-amber-800/20 text-amber-600 border border-amber-800/40 font-black'
+                              : 'text-slate-500'
+                          }`}
+                        >
+                          #{idx + 1}
+                        </span>
+                      </td>
+
+                      {/* Symbol */}
+                      <td className="py-3 px-4">
+                        <div className="flex items-center space-x-2">
+                          <span className="font-extrabold text-slate-100 text-sm">
+                            {slashSym}
+                          </span>
+                          {isCurrent && (
+                            <span className="px-1.5 py-0.2 rounded text-[9px] font-bold bg-cyan-950 text-cyan-400 border border-cyan-800">
+                              ACTIVE
+                            </span>
+                          )}
+                        </div>
+                        <div className="text-[11px] text-slate-400 mt-0.5">
+                          ${item.indicators?.currentPrice?.toLocaleString() ?? '--'}
+                        </div>
+                      </td>
+
+                      {/* Gross Edge (Sorted Descending) */}
+                      <td className="py-3 px-4 text-right">
+                        <div className="inline-block px-2.5 py-1 rounded-lg bg-cyan-950/60 border border-cyan-700/60 text-cyan-300 font-black text-sm shadow-sm shadow-cyan-950/40">
+                          +{item.grossEdgeBps} bps
+                        </div>
+                        <div className="text-[10px] text-cyan-400/80 font-bold mt-0.5">
+                          (+{item.grossEdgePct}%)
+                        </div>
+                      </td>
+
+                      {/* Estimated Profit */}
+                      <td className="py-3 px-4 text-right">
+                        <div className="font-extrabold text-slate-200 text-sm">
+                          ${item.estimatedProfitUsdt} USDT
+                        </div>
+                        <div className="text-[10px] text-slate-500">
+                          per standard size
+                        </div>
+                      </td>
+
+                      {/* Consensus Direction */}
+                      <td className="py-3 px-4 text-center">
+                        <span
+                          className={`px-2.5 py-1 rounded-md text-[11px] font-bold inline-block border ${
+                            item.consensusDirection === 'STRONG_BUY' || item.consensusDirection === 'BUY'
+                              ? 'bg-emerald-950/80 text-emerald-400 border-emerald-800'
+                              : item.consensusDirection === 'STRONG_SELL' || item.consensusDirection === 'SELL'
+                              ? 'bg-rose-950/80 text-rose-400 border-rose-800'
+                              : 'bg-slate-900 text-slate-300 border-slate-800'
+                          }`}
+                        >
+                          {item.consensusDirection}
+                        </span>
+                      </td>
+
+                      {/* Market Regime */}
+                      <td className="py-3 px-4">
+                        <span className="text-[11px] text-slate-300 font-semibold uppercase truncate block max-w-[160px]">
+                          {item.regime.replace(/_/g, ' ')}
+                        </span>
+                        <div className="text-[10px] text-slate-500 truncate max-w-[180px]">
+                          {item.regimeExplanation}
+                        </div>
+                      </td>
+
+                      {/* Score / Conviction */}
+                      <td className="py-3 px-4 text-right">
+                        <div className="font-bold text-slate-200">
+                          {item.consensusScore > 0 ? `+${item.consensusScore}` : item.consensusScore}
+                        </div>
+                        <div className="text-[10px] text-cyan-400">
+                          {(item.confidence * 100).toFixed(0)}% Conviction
+                        </div>
+                      </td>
+
+                      {/* Recommended Leverage */}
+                      <td className="py-3 px-4 text-center">
+                        <span className="px-2 py-0.5 rounded text-xs font-black font-mono bg-indigo-950 text-indigo-300 border border-indigo-800">
+                          {item.executionIntent?.recommendedLeverage || 3}x
+                        </span>
+                      </td>
+
+                      {/* Actions */}
+                      <td className="py-3 px-4 text-right space-x-1.5 whitespace-nowrap">
+                        {/* Select Symbol without triggering analysis */}
+                        <button
+                          onClick={() => setSelectedSymbol(slashSym)}
+                          className={`px-2.5 py-1 rounded text-xs font-bold transition-all border ${
+                            isCurrent
+                              ? 'bg-cyan-950 text-cyan-300 border-cyan-700 cursor-default'
+                              : 'bg-slate-800 hover:bg-slate-700 text-slate-300 border-slate-700'
+                          }`}
+                          title="Switch active symbol without running analysis"
+                        >
+                          {isCurrent ? 'Selected' : 'Select Symbol'}
+                        </button>
+
+                        {/* Inspect L1-L4 Breakdown in Modal (Inspects scanned result without re-running) */}
+                        <button
+                          onClick={() => {
+                            setSelectedSymbol(slashSym);
+                            setLatestAnalysis(item);
+                            setShowPipelineModal(true);
+                          }}
+                          className="px-2.5 py-1 rounded bg-slate-800 hover:bg-cyan-600 hover:text-slate-950 text-cyan-400 text-xs font-bold transition-all border border-slate-700"
+                          title="Inspect scanned L1-L4 deliberation in HUD"
+                        >
+                          Inspect L1-L4
+                        </button>
+
+                        {/* Trade in OMS */}
+                        <button
+                          onClick={() => {
+                            setSelectedSymbol(slashSym);
+                            const dir = item.consensusDirection?.includes('SELL') ? 'SELL' : 'BUY';
+                            generateTradeIntent(dir, 0.05, item.executionIntent?.recommendedLeverage || 3);
+                            if (onNavigateToExecution) {
+                              onNavigateToExecution();
+                            }
+                          }}
+                          className="px-2.5 py-1 rounded bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold transition-all shadow-sm"
+                          title="Generate TradeIntent and jump to OMS Execution"
+                        >
+                          Trade in OMS
+                        </button>
+                      </td>
+                    </tr>
+                  );
+                })
+              )}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  );
+};

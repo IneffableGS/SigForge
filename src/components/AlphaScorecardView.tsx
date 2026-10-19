@@ -105,10 +105,10 @@ export const AlphaScorecardView: React.FC = () => {
             <div>
               <div className="flex items-center space-x-2">
                 <h2 className="font-extrabold text-base text-slate-100">
-                  L7 Evolution: Alpha Lifecycle & Governance Gates
+                  Alpha Lifecycle & Governance Gates
                 </h2>
                 <span className="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-cyan-950 text-cyan-400 border border-cyan-800">
-                  ADR-0514 / EP-1
+                  Alpha Validation Standard
                 </span>
               </div>
               <p className="text-xs text-slate-400 mt-0.5">

@@ -197,10 +197,10 @@ export const StrategyLifecycleView: React.FC = () => {
             <div>
               <div className="flex items-center space-x-2">
                 <h2 className="text-base font-extrabold text-slate-100 uppercase tracking-wide">
-                  Stage 3 (P3): Continuous Research & Strategy Lifecycle Management
+                  Strategy Lifecycle Registry
                 </h2>
                 <span className="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-indigo-950 text-indigo-400 border border-indigo-800">
-                  L7 EVOLUTION & GOVERNANCE
+                  STRATEGY GOVERNANCE
                 </span>
               </div>
               <p className="text-xs text-slate-400 mt-0.5">
@@ -629,7 +629,7 @@ export const StrategyLifecycleView: React.FC = () => {
               </h3>
             </div>
             <span className="text-[10px] font-mono uppercase px-2 py-0.5 rounded bg-indigo-950 text-indigo-400 border border-indigo-800">
-              ADR-0002 Gate
+              Safety Gate
             </span>
           </div>
 

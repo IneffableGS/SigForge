@@ -15,6 +15,7 @@ import { AIModelRegistryView } from './components/AIModelRegistryView';
 import { StrategyLifecycleView } from './components/StrategyLifecycleView';
 import { SettingsChannelCenter } from './components/SettingsChannelCenter';
 import { CognitionPipelineModal } from './components/CognitionPipelineModal';
+import { UniverseScannerView } from './components/UniverseScannerView';
 import { formatUsdt, formatBps } from './utils/math';
 import {
   Brain,
@@ -37,7 +38,7 @@ import {
 
 const MainAppContent: React.FC = () => {
   const [activeTab, setActiveTab] = useState<string>('trading');
-  const [tradingSubTab, setTradingSubTab] = useState<'cockpit' | 'council' | 'execution'>('cockpit');
+  const [tradingSubTab, setTradingSubTab] = useState<'cockpit' | 'scanner' | 'council' | 'execution'>('cockpit');
   const [researchSubTab, setResearchSubTab] = useState<'evidence' | 'lifecycle' | 'radar'>('evidence');
   const [governanceSubTab, setGovernanceSubTab] = useState<'simulation' | 'audit' | 'scorecard'>('simulation');
 
@@ -82,6 +83,10 @@ const MainAppContent: React.FC = () => {
           if (tab === 'research') setResearchSubTab('evidence');
           if (tab === 'governance') setGovernanceSubTab('simulation');
         }}
+        onNavigateToScanner={() => {
+          setActiveTab('trading');
+          setTradingSubTab('scanner');
+        }}
       />
 
       <main className="flex-1 max-w-7xl w-full mx-auto p-4 sm:p-6 space-y-6">
@@ -94,8 +99,9 @@ const MainAppContent: React.FC = () => {
             <div className="flex items-center space-x-2 border-b border-slate-800 pb-2">
               {[
                 { id: 'cockpit', label: 'Trading Cockpit & Microstructure', icon: BarChart3 },
-                { id: 'council', label: 'L4 Decision Quorum (4 Seats)', icon: Brain },
-                { id: 'execution', label: 'L5 OMS & Execution Truth', icon: Sliders },
+                { id: 'scanner', label: 'Universe Gross Edge Scanner', icon: TrendingUp },
+                { id: 'council', label: 'Decision Quorum (4 Seats)', icon: Brain },
+                { id: 'execution', label: 'OMS & Execution Truth', icon: Sliders },
               ].map(sub => {
                 const Icon = sub.icon;
                 const isSubActive = tradingSubTab === sub.id;
@@ -299,6 +305,10 @@ const MainAppContent: React.FC = () => {
               </div>
             )}
 
+            {tradingSubTab === 'scanner' && (
+              <UniverseScannerView onNavigateToExecution={() => setTradingSubTab('execution')} />
+            )}
+
             {tradingSubTab === 'council' && (
               <DecisionCouncil onNavigateToExecution={() => setTradingSubTab('execution')} />
             )}
@@ -315,8 +325,8 @@ const MainAppContent: React.FC = () => {
             {/* Sub-workbench Switcher */}
             <div className="flex items-center space-x-2 border-b border-slate-800 pb-2">
               {[
-                { id: 'evidence', label: 'ADR-0514 Alpha Validation & Evidence', icon: BookOpen },
-                { id: 'lifecycle', label: 'Strategy Lifecycle Registry (L7)', icon: Layers },
+                { id: 'evidence', label: 'Alpha Validation & Evidence', icon: BookOpen },
+                { id: 'lifecycle', label: 'Strategy Lifecycle Registry', icon: Layers },
                 { id: 'radar', label: 'Market Radar & Macro Flow', icon: Activity },
               ].map(sub => {
                 const Icon = sub.icon;
@@ -400,7 +410,7 @@ const MainAppContent: React.FC = () => {
             <span>•</span>
             <span>Five Workbenches: Trading Cockpit | Research Lab | Models & Compute | Governance | Settings</span>
             <span>•</span>
-            <span className="text-cyan-400">ADR-0002 AI No Direct Execution Invariant</span>
+            <span className="text-cyan-400">Deterministic Policy & Execution Truth</span>
           </div>
           <div>
             <span>Target: React SPA on Vite • TypeScript • Tailwind CSS</span>
@@ -419,6 +429,10 @@ const MainAppContent: React.FC = () => {
         onNavigateToExecution={() => {
           setActiveTab('trading');
           setTradingSubTab('execution');
+        }}
+        onNavigateToScanner={() => {
+          setActiveTab('trading');
+          setTradingSubTab('scanner');
         }}
       />
     </div>

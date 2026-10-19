@@ -528,7 +528,7 @@ export const SettingsChannelCenter: React.FC = () => {
                 },
                 {
                   id: 'notify_on_model_falsification',
-                  title: 'ADR-0514 Alpha Hypothesis Falsification',
+                  title: 'Alpha Hypothesis Falsification',
                   desc: 'Notify research team when a factor or model fails the 22.0 bps net edge threshold.',
                   checked: config.rules.notify_on_model_falsification,
                   color: 'text-indigo-400',
