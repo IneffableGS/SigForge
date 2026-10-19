@@ -48,7 +48,12 @@ export const DataLayersView: React.FC = () => {
     setLoading(true);
     try {
       const res = await fetch(`/api/data-layers?symbol=${encodeURIComponent(selectedSymbol)}`);
-      setData(res.ok ? await res.json() : { available: false, detail: `HTTP ${res.status}` });
+      const contentType = res.headers.get('content-type') ?? '';
+      if (!contentType.includes('application/json')) {
+        setData({ available: false, detail: 'backend API not reachable (is `sf serve` running on port 8000?)' });
+      } else {
+        setData(res.ok ? await res.json() : { available: false, detail: `HTTP ${res.status}` });
+      }
     } catch (exc) {
       setData({ available: false, detail: String(exc) });
     } finally {
