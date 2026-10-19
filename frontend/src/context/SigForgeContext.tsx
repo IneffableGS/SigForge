@@ -28,6 +28,7 @@ import {
   PredictiveModel,
   ExperimentRun,
   ObservabilityMetrics,
+  UniverseScanItem,
   AIResearchRequest,
   AIResearchResponse,
   BinanceAccountInfo,
@@ -384,6 +385,10 @@ interface SigForgeContextType {
   setSelectedTimeframe: (tf: TimeFrame) => void;
   setEnvironment: (env: ExecutionEnvironment) => void;
   runAnalysis: (symbol?: MarketSymbol, openModal?: boolean) => Promise<void>;
+  universeScanResults: UniverseScanItem[] | null;
+  isScanningUniverse: boolean;
+  universeScanTimestamp: string | null;
+  runUniverseScan: (timeframe?: string) => Promise<UniverseScanItem[]>;
   applyRecommendedLeverage: (lev?: number) => void;
   generateTradeIntent: (direction: 'BUY' | 'SELL', customPct?: number, customLeverage?: number) => TradeIntent | null;
   approveIntent: (intentId: string) => Promise<{ success: boolean; error?: string; orderId?: string }>;
@@ -495,6 +500,9 @@ export const SigForgeProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const [news] = useState<NewsItem[]>([]);
 
   const [isAnalyzing, setIsAnalyzing] = useState<boolean>(false);
+  const [universeScanResults, setUniverseScanResults] = useState<UniverseScanItem[] | null>(null);
+  const [isScanningUniverse, setIsScanningUniverse] = useState<boolean>(false);
+  const [universeScanTimestamp, setUniverseScanTimestamp] = useState<string | null>(null);
   const [analysisProgressStep, setAnalysisProgressStep] = useState<number>(4);
   const [analysisStatusText, setAnalysisStatusText] = useState<string>('Ready');
   const [showPipelineModal, setShowPipelineModal] = useState<boolean>(false);
@@ -992,6 +1000,47 @@ export const SigForgeProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       setIsAnalyzing(false);
     }
   }, [selectedSymbol, userAccountEquity, addAuditLog]);
+
+  // Universe scan: real backend POST /scan (FactorRankResult rows, score-sorted).
+  const runUniverseScan = useCallback(async (timeframe: string = '1h') => {
+    setIsScanningUniverse(true);
+    addAuditLog({
+      level: 'INFO',
+      plane: 'Cognition',
+      message: `Triggered universe factor scan (timeframe=${timeframe}).`,
+    });
+    try {
+      const res = await fetch('/scan', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ timeframe, dry_run: true, top: 200, with_daily: false }),
+      });
+      if (!res.ok) throw new Error(`Universe scan failed: HTTP ${res.status}`);
+      const data = await res.json();
+      const rows = (data.rows || []).map((r: any) => ({
+        symbol: r.symbol,
+        compositeScore: r.composite_score ?? 0,
+        factors: r.factors ?? {},
+      }));
+      setUniverseScanResults(rows);
+      setUniverseScanTimestamp(new Date().toISOString());
+      addAuditLog({
+        level: 'INFO',
+        plane: 'Cognition',
+        message: `Universe scan complete: ${rows.length} symbols ranked by composite score.`,
+      });
+      return rows;
+    } catch (err: any) {
+      addAuditLog({
+        level: 'WARN',
+        plane: 'Cognition',
+        message: `Universe scan error: ${err.message}`,
+      });
+      return [];
+    } finally {
+      setIsScanningUniverse(false);
+    }
+  }, [addAuditLog]);
 
   // Apply Recommended Leverage from L4 Council (supports high-leverage 37x)
   const applyRecommendedLeverage = useCallback((lev?: number) => {
@@ -1568,6 +1617,10 @@ export const SigForgeProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         auditLogs,
         news,
         isAnalyzing,
+    universeScanResults,
+    isScanningUniverse,
+    universeScanTimestamp,
+    runUniverseScan,
         analysisProgressStep,
         analysisStatusText,
         showPipelineModal,

@@ -69,6 +69,13 @@ export type ExecutionEnvironment = 'paper' | 'demo' | 'mainnet';
 
 export type SafetyState = 'NORMAL' | 'DEGRADED' | 'HALTED';
 
+/** Universe scan row from POST /scan (FactorRankResult rows). */
+export interface UniverseScanItem {
+  symbol: string;
+  compositeScore: number;
+  factors: Record<string, number>;
+}
+
 export interface KlineBar {
   timestamp: number;
   open: number;

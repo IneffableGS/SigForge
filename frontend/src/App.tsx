@@ -13,6 +13,7 @@ import { ResearchEvidenceView } from './components/ResearchEvidenceView';
 import { ControlledSimulationView } from './components/ControlledSimulationView';
 import { AIModelRegistryView } from './components/AIModelRegistryView';
 import { DataLayersView } from './components/DataLayersView';
+import { UniverseScannerView } from './components/UniverseScannerView';
 import { StrategyLifecycleView } from './components/StrategyLifecycleView';
 import { SettingsChannelCenter } from './components/SettingsChannelCenter';
 import { CognitionPipelineModal } from './components/CognitionPipelineModal';
@@ -38,7 +39,7 @@ import {
 
 const MainAppContent: React.FC = () => {
   const [activeTab, setActiveTab] = useState<string>('trading');
-  const [tradingSubTab, setTradingSubTab] = useState<'cockpit' | 'council' | 'execution'>('cockpit');
+  const [tradingSubTab, setTradingSubTab] = useState<'universe' | 'cockpit' | 'council' | 'execution'>('cockpit');
   const [researchSubTab, setResearchSubTab] = useState<'evidence' | 'lifecycle' | 'radar'>('evidence');
   const [governanceSubTab, setGovernanceSubTab] = useState<'simulation' | 'audit' | 'scorecard'>('simulation');
 
@@ -95,6 +96,7 @@ const MainAppContent: React.FC = () => {
             <div className="flex items-center space-x-2 border-b border-slate-800 pb-2">
               {[
                 { id: 'cockpit', label: 'Trading Cockpit & Microstructure', icon: BarChart3 },
+                { id: 'universe', label: 'Universe Scanner', icon: Layers },
                 { id: 'council', label: 'L4 Decision Quorum (4 Seats)', icon: Brain },
                 { id: 'execution', label: 'L5 OMS & Execution Truth', icon: Sliders },
               ].map(sub => {
@@ -299,6 +301,8 @@ const MainAppContent: React.FC = () => {
                 </div>
               </div>
             )}
+
+            {tradingSubTab === 'universe' && <UniverseScannerView />}
 
             {tradingSubTab === 'council' && (
               <DecisionCouncil onNavigateToExecution={() => setTradingSubTab('execution')} />
