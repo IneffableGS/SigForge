@@ -37,7 +37,7 @@ def main(argv: list[str] | None = None) -> int:
 
     ensure_utf8_stdio()
     parser = argparse.ArgumentParser(
-        prog="sig-forge",
+        prog="sf",
         description="SigForge Analysis OS — analyze · forecast-train · forecast-walkforward · trade (+ admin tools)",
     )
     sub = parser.add_subparsers(dest="command", required=True)

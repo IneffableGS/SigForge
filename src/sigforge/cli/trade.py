@@ -42,7 +42,7 @@ def _prompt_approval(approval_id: str, message: str) -> bool | None:
     if raw in ("n", "no", ""):
         return False
     print("未识别输入，跳过交互确认。请手动: "
-          f"sig-forge trade-confirm {approval_id}")
+          f"sf trade-confirm {approval_id}")
     return None
 
 
@@ -181,7 +181,7 @@ async def cmd_trade(args) -> int:
                 # reject API may vary — fall back to message
                 result.message = f"拒绝失败 ({exc}); approval_id={aid} 仍 pending"
         else:
-            print(f"提示: sig-forge trade-confirm {aid}")
+            print(f"提示: sf trade-confirm {aid}")
     elif (
         proposal
         and proposal.approval
@@ -190,7 +190,7 @@ async def cmd_trade(args) -> int:
         and not args.json
     ):
         aid = proposal.approval.approval_id
-        print(f"提示: 使用 sig-forge trade-confirm {aid} 确认（或下次在 TTY 下交互 y/N）")
+        print(f"提示: 使用 sf trade-confirm {aid} 确认（或下次在 TTY 下交互 y/N）")
 
     print_trade_result(result, args.json, mode)
     return 0

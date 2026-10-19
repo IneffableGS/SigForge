@@ -113,7 +113,7 @@ def print_analyze_result(result, mode: str) -> None:
             f"ohlcv_core={dg.get('core_score')} context={dg.get('context_score')}"
         )
     if result.intent:
-        print("intent={} (analysis only — use `sig-forge trade` to execute)".format(
+        print("intent={} (analysis only — use `sf trade` to execute)".format(
             result.intent.intent_type.value
         ))
 

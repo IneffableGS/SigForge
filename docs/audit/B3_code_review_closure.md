@@ -25,7 +25,7 @@
 | R3 | Spec：cycle_start 包含式边界（`cycle_digest`：terminal at/after 计数）导致"最后终端事件"恰好落在边界上的前周期假设进入本周期 digest（单条重叠） | 记录 | 这是 ADR-B3 v0.3 BE-4 冻结措辞（"最后终端事件时间戳派生"）的固有行为；已被 `test_boundary_derived_from_last_terminal_event` 显式钉扎（passed == [H07]）；要彻底消除需改为"本周期首个事件时间戳"（b2 fixture 的做法），属 B4 周期身份统一时的事后收敛 |
 | R4 | Standards：`_generate_batch` 返回 6 元组，`run_round` 只消费 5 个（`memories` 未用） | 记录 | simulate 路径需要完整 6 元组；run_round 的 `_memories` 现用于 cycle_start 派生（M1 修复后已消费），无死代码 |
 | R5 | Standards：`check_e3` 内部 `assert`（审批数 / store 数）失败会中止脚本而非产出 FAIL 报告 | 记录 | 与 b2_exit_gate fixture 装配同型（`assert decision.action == "approved"`）；fixture 前提由单测覆盖，中止即失败信号 |
-| R6 | Standards：`python -m sigforge.cli.main` 出现 runpy RuntimeWarning（`sigforge.cli.main` found in sys.modules） | 记录 | 既有包导入形态所致；入口 `sf` / `sig-forge`（console script）无此现象；退出门 CLI 子进程 rc=0 正常 |
+| R6 | Standards：`python -m sigforge.cli.main` 出现 runpy RuntimeWarning（`sigforge.cli.main` found in sys.modules） | 记录 | 既有包导入形态所致；入口 `sf` / `sf`（console script）无此现象；退出门 CLI 子进程 rc=0 正常 |
 
 ## 双路径审查清单（I9/I10 显式产物）
 

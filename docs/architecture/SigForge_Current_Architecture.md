@@ -19,7 +19,7 @@
 | `pyproject.toml` `description` | “gated multi-agent pipeline from market sense to trade intent” |
 | 版本 | `0.6.0`（`__version__` / `pyproject.toml`） |
 | 语言 / 构建 | Python `>=3.11`；Hatchling；包根 `src/sigforge` |
-| CLI 入口 | `sig-forge` → `sigforge.cli:main`；`sf` → `sigforge.cli.sf:main` |
+| CLI 入口 | `sf` → `sigforge.cli:main`；`sf` → `sigforge.cli.sf:main` |
 
 ### 1.2 架构宪法中的产品身份（文档，已 Accepted ADR 对齐）
 
@@ -34,8 +34,8 @@
 
 当前可运行形态是 **L0–L7 分层 + 门控 TradeIntent 流水线**，以 CLI/`application` 为控制面：
 
-- **分析主路径：** `sig-forge analyze` → `AnalyzeService`（L1→L4，默认不挂执行）
-- **交易路径：** `sig-forge trade` → `TradeService` → 分析 + L5 门控执行
+- **分析主路径：** `sf analyze` → `AnalyzeService`（L1→L4，默认不挂执行）
+- **交易路径：** `sf trade` → `TradeService` → 分析 + L5 门控执行
 - **执行后端：** paper（`FakeExchange` / OMS）、native（Binance）、freqtrade（`SignalBridge` + 外部 FT 策略）
 - **实验旁路：** `workflow/` YAML DAG（ADR-0009：不替代 analyze/trade）
 
@@ -66,7 +66,7 @@
 ```
 src/sigforge/
 ├── application/          # L1–L4 编排 + Trade/Ask 等用例
-├── cli/                  # sig-forge / sf 入口与子命令
+├── cli/                  # sf / sf 入口与子命令
 ├── contracts/            # TradeIntent / Risk / OrderResult / Position
 ├── core/                 # config、event_bus、events、exchange 抽象、observability
 ├── layer0_universe/      # 交易宇宙 / symbol 解析
@@ -232,7 +232,7 @@ src/sigforge/
 | CLI `main` | `cli/main.py` | 注册 analyze/trade/serve/workflow/forecast/factor/admin 等 |
 | `AnalyzeService` / `TradeService` | `application/factory.py`、`trade_service.py` | 生产主路径用例 |
 | `WorkflowEngine` | `workflow/` | YAML DAG；节点包装 `decision_pipeline` |
-| FastAPI `app` | `api/app.py` | HTTP + UI 静态资源（`sig-forge serve`） |
+| FastAPI `app` | `api/app.py` | HTTP + UI 静态资源（`sf serve`） |
 
 ---
 
@@ -286,7 +286,7 @@ CLI cmd_trade
 ### 5.3 Workflow 旁路（已编码）
 
 ```
-sig-forge workflow run …
+sf workflow run …
   → WorkflowEngine + YAML（默认 config/workflows/analyze.yaml）
   → 节点：fetch_snapshot / forecast / research / scenario / council / alpha_gate / bridge_paper
   → 复用 application.decision_pipeline 同类函数
@@ -302,7 +302,7 @@ sig-forge workflow run …
 
 | 命令 | 行为 |
 |---|---|
-| `sig-forge ask` | `AskService`：只读 L1 摘要，不跑满血 L2–L4 |
+| `sf ask` | `AskService`：只读 L1 摘要，不跑满血 L2–L4 |
 | `forecast-*` / `factor-*` / `scan` | 研究/训练/扫描旁路，不替代 analyze 主决策链 |
 
 ### 5.5 运行时数据流图（Trade）
@@ -396,7 +396,7 @@ core（config/events/observability）← 广泛依赖
    paper / native / freqtrade 三路由在 `ExecutionPipeline._route_execution`；Freqtrade 为适配器而非大脑（ADR-0005）。
 
 5. **CLI First 控制面完整**  
-   `sig-forge` / `sf` 覆盖 analyze、trade、serve、watch、workflow、forecast、factor、admin、paper 等（Audit：CLI Design 8.0）。
+   `sf` / `sf` 覆盖 analyze、trade、serve、watch、workflow、forecast、factor、admin、paper 等（Audit：CLI Design 8.0）。
 
 6. **多层门禁**  
    DataGate、Layer health、live preflight、AlphaGate、OpsGate、Hard Risk、Approval、Freqtrade whitelist / native fallback —— 形成可叙述的防护纵深。
@@ -461,13 +461,13 @@ core（config/events/observability）← 广泛依赖
 
 | 入口 | 目标 |
 |---|---|
-| `sig-forge analyze` | L1→L4 决策仪表盘（不执行） |
-| `sig-forge trade … [--confirm]` | 分析 + L5 门控执行 |
-| `sig-forge serve` | FastAPI + UI + 可选后台扫描 |
-| `sig-forge workflow …` | YAML DAG 实验轨 |
-| `sig-forge ask` / `news` / `brief` | 轻量只读 / 搜网 / 多币简报 |
+| `sf analyze` | L1→L4 决策仪表盘（不执行） |
+| `sf trade … [--confirm]` | 分析 + L5 门控执行 |
+| `sf serve` | FastAPI + UI + 可选后台扫描 |
+| `sf workflow …` | YAML DAG 实验轨 |
+| `sf ask` / `news` / `brief` | 轻量只读 / 搜网 / 多币简报 |
 | `uvicorn sigforge.api.app:app` | HTTP 替代启动 |
-| Docker `sig-forge serve --host 0.0.0.0 --port 8000` | 容器默认 CMD |
+| Docker `sf serve --host 0.0.0.0 --port 8000` | 容器默认 CMD |
 
 ## 附录 B：现状合同链 vs 目标合同链
 

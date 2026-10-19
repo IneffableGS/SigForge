@@ -118,7 +118,7 @@ Verdict go only if no fail/inconclusive on required checks.
 - [ ] **Step 2: Implement**
 
 ```text
-sig-forge admin ops-gate [--json] [--push]
+sf admin ops-gate [--json] [--push]
 ```
 
 - Load app / ledger like alpha-report
@@ -170,7 +170,7 @@ On block: do not publish TRADE_INTENT; record reason (ledger `ops_gate_block` op
 **Files:** `admin.py` doctor, `scripts/p0_daily_check.ps1`, runbook, design status
 
 - [ ] Doctor prints one-line ops-gate verdict when ledger present
-- [ ] `p0_daily_check.ps1`: invoke `sig-forge admin ops-gate --json`; fail check on no_go (document that early soak may need `force_open` / `enabled: false`)
+- [ ] `p0_daily_check.ps1`: invoke `sf admin ops-gate --json`; fail check on no_go (document that early soak may need `force_open` / `enabled: false`)
 - [ ] Runbook: link to `admin ops-gate` and config keys
 - [ ] Spec status → 已实现
 - [ ] README one line under Alpha ops if section exists

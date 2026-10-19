@@ -12,7 +12,7 @@
 
 | # | 检查项 | 命令 / 方法 | PASS 标准 | 结果 |
 |---|--------|-------------|-----------|------|
-| 1 | **Recovery PASS** | `sig-forge admin native-recovery --config-dir config/soak_testnet --data-dir data/soak_testnet_v2 --all-symbols --json` | exit `0`；`verdict=PASS`；`opens_blocked=false`；`recovery_state=synced` | ☐ |
+| 1 | **Recovery PASS** | `sf admin native-recovery --config-dir config/soak_testnet --data-dir data/soak_testnet_v2 --all-symbols --json` | exit `0`；`verdict=PASS`；`opens_blocked=false`；`recovery_state=synced` | ☐ |
 | 2 | **Position Match** | 读 recovery report `symbols[]` | 每个 symbol `matched=true`；无 `mismatch` | ☐ |
 | 3 | **Trade Count** | `oms_orders` 行数（`data/soak_testnet_v2/sigforge.db`） | 较昨日不异常回退；记录累计 | ☐ |
 | 4 | **Fill Count** | `execution_fills` 行数 | 与成功成交一致；记录累计 | ☐ |
@@ -27,7 +27,7 @@
 ### Recovery 命令（复制用）
 
 ```powershell
-sig-forge admin native-recovery `
+sf admin native-recovery `
   --config-dir config/soak_testnet `
   --data-dir data/soak_testnet_v2 `
   --all-symbols `

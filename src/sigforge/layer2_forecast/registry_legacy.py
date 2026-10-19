@@ -207,7 +207,7 @@ def _register_ml_direction(
         )
     else:
         hints.append(
-            "ml-direction: no .joblib artifacts; run `sig-forge forecast-train SYMBOL --all-horizons`"
+            "ml-direction: no .joblib artifacts; run `sf forecast-train SYMBOL --all-horizons`"
         )
 
     engine.configure_ensemble(

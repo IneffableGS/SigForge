@@ -1,9 +1,9 @@
 # SigForge Runtime Status & Profile Matrix（WP-06）
 
-> 更新：2026-08-07。本文档如实记录 `sig-forge serve` 的真实职责与
+> 更新：2026-08-07。本文档如实记录 `sf serve` 的真实职责与
 > NOT VERIFIED 项，**不虚构任何真实运行验证**。
 
-## `sig-forge serve` 实际职责（以 `api/app.py` 代码为准）
+## `sf serve` 实际职责（以 `api/app.py` 代码为准）
 
 启动内容：
 

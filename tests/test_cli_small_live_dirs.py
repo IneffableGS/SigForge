@@ -11,7 +11,7 @@ from sigforge.cli import trade as trade_mod
 
 
 def _make_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(prog="sig-forge")
+    parser = argparse.ArgumentParser(prog="sf")
     sub = parser.add_subparsers(dest="command", required=True)
     trade_mod.register_parsers(sub)
     return parser

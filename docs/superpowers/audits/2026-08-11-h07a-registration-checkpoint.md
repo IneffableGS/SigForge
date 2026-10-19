@@ -51,12 +51,12 @@ status               : backlog
 ## 4. 执行路径（draft → approve，未越界）
 
 ```text
-sig-forge alpha draft BTC/USDT --source ret_24h --direction long --regime all
+sf alpha draft BTC/USDT --source ret_24h --direction long --regime all
     "--ic-range=-0.02,0.02" --invalidation "..." --name "Cross-Sectional 24h Momentum"
     --description "..." --rationale "..." --author human-operator --data-dir data --json
 → DR-20260811T020659-cd6702 保存（V1 contract ok；memory collision=none）
 
-sig-forge alpha approve DR-20260811T020659-cd6702 --author human-operator --data-dir data --json
+sf alpha approve DR-20260811T020659-cd6702 --author human-operator --data-dir data --json
 → action=approved, hypothesis_id=H07
 ```
 

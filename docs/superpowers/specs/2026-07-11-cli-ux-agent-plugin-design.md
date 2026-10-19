@@ -34,7 +34,7 @@ ValueCell 的核心编排是 **triage → plan(+HITL) → execute(A2A) → strea
 
 **A — CLI UX 编排**
 
-1. `sig-forge ask "<自然语言>"` — 轻量只读问答（不跑满血 L2–L4，不触发交易）  
+1. `sf ask "<自然语言>"` — 轻量只读问答（不跑满血 L2–L4，不触发交易）  
 2. `analyze` / `trade` 默认在人类可读模式下打印 L1→L4 阶段进度（复用 `_step`）  
 3. `trade` 在需要审批且非 `--confirm` / 非 auto_confirm 时，提供可选终端 `y/N`（包装 `trade-confirm`），超时与 L5 一致  
 
@@ -89,7 +89,7 @@ ValueCell 的核心编排是 **triage → plan(+HITL) → execute(A2A) → strea
 
 | 现状 | 风险 |
 |------|------|
-| 已有 `sig-forge brief`（多币简报，内部仍 `AnalyzeService.analyze`） | 三套「短答」成本模型分叉 |
+| 已有 `sf brief`（多币简报，内部仍 `AnalyzeService.analyze`） | 三套「短答」成本模型分叉 |
 | `analyze --brief` **只压缩输出**，分析仍跑满 | 用户误以为省算力 |
 
 **裁决：**
@@ -100,7 +100,7 @@ ValueCell 的核心编排是 **triage → plan(+HITL) → execute(A2A) → strea
 | `analyze --brief` | 满血分析，短输出 | 一行结论 | 禁止 |
 | `brief` | 多币，内部 analyze（可后续挂 `watch_fast` profile） | 多币简报 | 禁止 |
 
-`ask` **不得**静默升级为 `analyze`。若意图明显是深度分析，打印建议：`提示: 使用 sig-forge analyze <SYMBOL>`。
+`ask` **不得**静默升级为 `analyze`。若意图明显是深度分析，打印建议：`提示: 使用 sf analyze <SYMBOL>`。
 
 #### C2 — 流式进度 vs stdout 契约
 
@@ -269,7 +269,7 @@ trade 提案 → pending(approval_id)
 
 - **输入：** `snapshot.news` + 可选 `metadata["news_intelligence"]`  
 - **输出：** `PartialResearch`（summary/events/sentiment）或 CLI-only 文本（首版允许二选一，优先能 `register` 进引擎）  
-- **调度：** 首版 `sig-forge admin news-digest [--symbol]`；**不**强制改 watch 周期（避免与 lite/full 扫描逻辑纠缠）
+- **调度：** 首版 `sf admin news-digest [--symbol]`；**不**强制改 watch 周期（避免与 lite/full 扫描逻辑纠缠）
 
 ---
 
@@ -305,7 +305,7 @@ ask:
 
 ### 6.2 新能力验收
 
-- [ ] `sig-forge ask "BTC funding 怎样"` 不产生 pending approval、不写 FT 信号  
+- [ ] `sf ask "BTC funding 怎样"` 不产生 pending approval、不写 FT 信号  
 - [ ] `analyze` 人类模式可见 L1/L2/L3/L4 阶段行  
 - [ ] 非 paper（或移出 auto_confirm）且 TTY 下 `trade` 可 `y/N` 完成与 `trade-confirm` 等价路径  
 - [ ] `research.plugins` 改为显式列表后工厂注册生效；错误 id 失败可见  

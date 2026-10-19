@@ -1,4 +1,4 @@
-"""P0-C: `sig-forge candidate` - offline research universe->candidate scan."""
+"""P0-C: `sf candidate` - offline research universe->candidate scan."""
 
 from __future__ import annotations
 

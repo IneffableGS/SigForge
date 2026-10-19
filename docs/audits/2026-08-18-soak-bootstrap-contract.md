@@ -59,11 +59,11 @@ After environment setup and before the first controlled order:
 
 ```powershell
 # Native recovery / position sync (mandatory after restart)
-sig-forge admin native-recovery --config-dir config/soak_demo --data-dir data/soak_demo --all-symbols
+sf admin native-recovery --config-dir config/soak_demo --data-dir data/soak_demo --all-symbols
 
 # Operational gate checks
-sig-forge admin ops-gate --phase 1
-sig-forge admin ops-gate --phase 2
+sf admin ops-gate --phase 1
+sf admin ops-gate --phase 2
 ```
 
 Expected recovery gate:

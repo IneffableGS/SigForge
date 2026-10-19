@@ -107,7 +107,7 @@ def snapshots_match(...) -> bool: ...
 - [x] CLI:
 
 ```text
-sig-forge workflow compare analyze --symbol BTC/USDT [-t 1h] [--profile ...] [--json] [--tol-confidence 0.05]
+sf workflow compare analyze --symbol BTC/USDT [-t 1h] [--profile ...] [--json] [--tol-confidence 0.05]
 ```
 
 Prefer: one `prepare_snapshot`, then run decision steps for both (or AnalyzeService + workflow with shared snapshot injection if practical). Exit 0 match / 1 diff.

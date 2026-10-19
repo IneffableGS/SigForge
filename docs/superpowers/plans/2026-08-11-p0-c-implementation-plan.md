@@ -52,7 +52,7 @@ Binance Futures Universe（v1 = 研究 spot universe，venue 参数化）
 - 新增 `src/sigforge/layer2_factor/opportunity.py`（纯函数 + 契约）
 - 修改 `src/sigforge/layer0_universe/filters.py`（`listing_dates` 参数）
 - 修改 `src/sigforge/layer0_universe/service.py`（refresh 提取/持久化 listing_dates）
-- 新增 CLI `sig-forge candidate`（`src/sigforge/cli/candidate.py`；只读研究路径）
+- 新增 CLI `sf candidate`（`src/sigforge/cli/candidate.py`；只读研究路径）
 
 ### 数据契约（pydantic）
 
@@ -136,7 +136,7 @@ select_candidates(
 | --- | --- |
 | `tests/test_universe_filters_min_listing_days.py` | `min_listing_days`：日期不足 → 排除；缺失日期 → 保留；默认 None 行为不变 |
 | `tests/test_opportunity_selection.py` | rank→top-k 顺序；excluded_rank/coverage/liquidity/regime 各 reason code；确定性排序（composite desc, symbol asc）；provenance 字段；freshness 判定 |
-| `tests/test_opportunity_e2e.py` | tmp 环境：universe contract + markets/ticker cache + panel → `sig-forge candidate`（或 selector 装配）→ CandidateSelection；BTC/USDT 在候选且 rank/reason/provenance 完整；无网络依赖 |
+| `tests/test_opportunity_e2e.py` | tmp 环境：universe contract + markets/ticker cache + panel → `sf candidate`（或 selector 装配）→ CandidateSelection；BTC/USDT 在候选且 rank/reason/provenance 完整；无网络依赖 |
 | 回归 | `test_universe_service.py`（filters/service 改动）、`test_cli_scan.py` 等受影响项 |
 
 ## 8. Implementation Steps（Major Module 粒度，非碎片 patch）

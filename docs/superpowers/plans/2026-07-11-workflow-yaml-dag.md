@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Add a dual-track WorkflowEngine that runs YAML DAGs via `sig-forge workflow list|validate|run`, with a default `analyze.yaml` mirroring L1–L4 + alpha_gate + bridge_paper (no live execution), without changing AnalyzeService/trade.
+**Goal:** Add a dual-track WorkflowEngine that runs YAML DAGs via `sf workflow list|validate|run`, with a default `analyze.yaml` mirroring L1–L4 + alpha_gate + bridge_paper (no live execution), without changing AnalyzeService/trade.
 
 **Architecture:** Load workflow YAML → validate DAG → topological layers → NodeRegistry handlers write WorkflowContext. CLI is separate from analyze/trade.
 
@@ -183,9 +183,9 @@ Tests: live mode rejected; gate stop prevents bridge execution (engine-level or 
 - [ ] Wire `main.py` register + command dispatch like factor  
 
 ```text
-sig-forge workflow list
-sig-forge workflow validate analyze
-sig-forge workflow run analyze --symbol BTC/USDT --dry-run
+sf workflow list
+sf workflow validate analyze
+sf workflow run analyze --symbol BTC/USDT --dry-run
 ```
 
 run (non-dry): build app via existing factory helper used by analyze CLI — read `cli/analysis.py` for pattern.

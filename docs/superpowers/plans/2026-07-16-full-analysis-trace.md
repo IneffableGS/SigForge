@@ -621,7 +621,7 @@ git commit -m "feat(trace): add export, state-frozen replay, and hot/cold GC"
 - Test: `tests/test_analysis_trace_cli.py`
 
 **Interfaces:**
-- Commands under `sig-forge trace`:
+- Commands under `sf trace`:
   - `list [--symbol S] [--tier hot|cold] [--json]`
   - `show <trace_id> [--full] [--layer NAME] [--json]`
   - `export <trace_id> [-o PATH]`

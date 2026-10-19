@@ -37,9 +37,9 @@ QC/聚宽   = 不使用
 |------|-------------|
 | 启用 Alpha 模块 | `alpha.enabled: true` |
 | Freqtrade 执行 | `execution.backend: freqtrade` |
-| 定时回灌成交 | cron: `sig-forge admin fill-ingest` |
-| 每日看板 | `sig-forge admin alpha-report` |
-| 执行损耗 | `sig-forge admin execution-gap` |
+| 定时回灌成交 | cron: `sf admin fill-ingest` |
+| 每日看板 | `sf admin alpha-report` |
+| 执行损耗 | `sf admin execution-gap` |
 | 衰减监控 | `alpha.decay_metric: ic`（或 `hit_rate`） |
 | 基准对比 | `alpha.benchmark: btc_buy_hold` |
 
@@ -59,8 +59,8 @@ QC/聚宽   = 不使用
 | 动作 | 说明 |
 |------|------|
 | Bridge 共享盘 | SigForge 与 FT 同机同 `data/sigforge_signals.db` |
-| 健康检查 | `sig-forge admin freqtrade-health` |
-| 回测对照 | `sig-forge admin freqtrade-backtest` |
+| 健康检查 | `sf admin freqtrade-health` |
+| 回测对照 | `sf admin freqtrade-backtest` |
 | Native fallback | `native_fallback.allow_open: false`（仅减仓） |
 | Docker 栈 | `docker compose --profile freqtrade up -d --build` |
 
@@ -86,7 +86,7 @@ QC/聚宽   = 不使用
 
 **过关门槛:**
 
-- `sig-forge forecast-walkforward BTC/USDT` 优于 heuristic baseline
+- `sf forecast-walkforward BTC/USDT` 优于 heuristic baseline
 - `layer_health` 在云上稳定通过（或见 §5 云配置放宽策略）
 
 ---
@@ -98,7 +98,7 @@ QC/聚宽   = 不使用
 | 动作 | 说明 |
 |------|------|
 | 配置 symbol 列表 | `symbols: [BTC/USDT, ETH/USDT, SOL/USDT, ...]` |
-| 批量简报 | `sig-forge brief BTC/USDT ETH/USDT SOL/USDT` |
+| 批量简报 | `sf brief BTC/USDT ETH/USDT SOL/USDT` |
 | Watch 扫描 | `alerts.scan_mode: lite` 控制 API 成本 |
 | FT 多币 | Freqtrade `pair_whitelist` 与 SigForge symbols 对齐 |
 
@@ -266,25 +266,25 @@ layer_health:
 ### 每日（自动化或 2 分钟手动）
 
 ```powershell
-sig-forge admin fill-ingest
-sig-forge admin alpha-report
+sf admin fill-ingest
+sf admin alpha-report
 ```
 
 ### 每周
 
 ```powershell
-sig-forge admin execution-gap
-sig-forge admin freqtrade-health
-sig-forge forecast-walkforward BTC/USDT
-sig-forge admin doctor BTC/USDT --model-health
+sf admin execution-gap
+sf admin freqtrade-health
+sf forecast-walkforward BTC/USDT
+sf admin doctor BTC/USDT --model-health
 ```
 
 ### 里程碑前
 
 ```powershell
-sig-forge admin freqtrade-backtest
-sig-forge admin alpha-report --json
-sig-forge admin alpha-optimize          # 预览，不 apply
+sf admin freqtrade-backtest
+sf admin alpha-report --json
+sf admin alpha-optimize          # 预览，不 apply
 ```
 
 ### 远程 API（本机控制台）

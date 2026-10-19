@@ -2,9 +2,9 @@
 
 ## 入口（证据：src/sigforge/cli/*.py， README）
 
-- `sig-forge serve`：API/observation runtime（/health /metrics /ui，心跳，alert watch 只发消息，fill-ingest 回灌）。不产生 TradeIntent，不下单，不启动 trading loop。
-- `sig-forge serve-trading --env demo/mainnet`：Trading runtime（DEMO=fapi demo，mainnet 需 confirm-live）。testnet 已退役 fail-closed。
-- `sig-forge analyze/brief/ask`：L1->L4 决策仪表盘（不执行）。`trade --confirm/--paper`：分析+L5 门控执行（paper 经 FakeExchange）。
+- `sf serve`：API/observation runtime（/health /metrics /ui，心跳，alert watch 只发消息，fill-ingest 回灌）。不产生 TradeIntent，不下单，不启动 trading loop。
+- `sf serve-trading --env demo/mainnet`：Trading runtime（DEMO=fapi demo，mainnet 需 confirm-live）。testnet 已退役 fail-closed。
+- `sf analyze/brief/ask`：L1->L4 决策仪表盘（不执行）。`trade --confirm/--paper`：分析+L5 门控执行（paper 经 FakeExchange）。
 - `workflow`：实验性 YAML DAG 双轨（不替代 analyze/trade）；bridge_paper 仅 shadow/paper，禁 live。
 - `admin`：alpha-report / fill-ingest / freqtrade-* / forecast-* / doctor / outcomes / leaderboard。
 

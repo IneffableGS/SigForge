@@ -107,7 +107,7 @@ class ScenarioSection(BaseModel):
 class TradeHint(BaseModel):
     suggested_action: str
     would_be_intent: str | None = None
-    note: str = "仅参考；执行请用 sig-forge trade"
+    note: str = "仅参考；执行请用 sf trade"
 
 
 class ProvenanceSection(BaseModel):

@@ -1,4 +1,4 @@
-"""Short CLI entry ``sf``: ops shortcuts + passthrough to full sig-forge commands."""
+"""Short CLI entry ``sf``: ops shortcuts + passthrough to full sf commands."""
 
 from __future__ import annotations
 
@@ -41,13 +41,13 @@ Ops (P0 / local stack):
   sf cron-on      Register Windows fill-ingest + daily-alpha tasks
   sf cron-off     Disable those scheduled tasks
 
-Everything else passes through to sig-forge, e.g.:
+Everything else passes through to sf, e.g.:
   sf analyze BTC/USDT
   sf admin doctor --secrets
   sf trade BTC/USDT --confirm --testnet
   sf factor scan --profile universe_momentum
 
-Full command list: sf --help  (same as sig-forge --help)
+Full command list: sf --help  (same as sf --help)
 """
     )
 

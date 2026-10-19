@@ -213,7 +213,7 @@ Strategy / Automation
 ## 9. Runtime Model
 
 ```text
-Windows SCM → SigForgeService（NSSM 包装 sig-forge serve）
+Windows SCM → SigForgeService（NSSM 包装 sf serve）
   → Startup Recovery（复用；truth 不一致 → fail-closed 仅 CLOSE/REDUCE）
   → /health + 心跳文件（heartbeat age）
   → 崩溃 → SCM 重启（throttle 防风暴）
@@ -319,7 +319,7 @@ OMS / Safety / Truth（不动）        Notification Worker（P2）
 
 1. 所有新能力默认 flag OFF（沿用 Live MVP 惯例），逐 WP 开启；
 2. P0 先修正确性（单飞 + 原子确认），不改变现有单进程行为；
-3. P1 服务化只包装 `sig-forge serve`，不改 serve 内部逻辑；
+3. P1 服务化只包装 `sf serve`，不改 serve 内部逻辑；
 4. P2 飞书/审批闭环新增模块，三入口（API/CLI/Feishu）收敛到同一原子路径；
 5. P4 3Commas 能力独立 work package，默认 OFF；
 6. 小资金实盘继续按已批准计划走 `config/small_live`（全开 flag）。

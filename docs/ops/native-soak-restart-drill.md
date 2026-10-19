@@ -39,7 +39,7 @@
 ### Step 2 — native-recovery
 
 ```powershell
-sig-forge admin native-recovery `
+sf admin native-recovery `
   --config-dir config/soak_testnet `
   --data-dir data/soak_testnet `
   --all-symbols `

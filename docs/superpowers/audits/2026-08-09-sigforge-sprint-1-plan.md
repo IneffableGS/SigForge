@@ -10,7 +10,7 @@
 ## 1. FillIngest isolation
 
 ### Why
-`sig-forge admin fill-ingest` builds the full app with default `config/` + `data/`, which constructs the Chroma store and mounts canonical databases. The command belongs to the soak/FT ops family; it must target an explicit profile data dir and must not create Chroma state it never uses.
+`sf admin fill-ingest` builds the full app with default `config/` + `data/`, which constructs the Chroma store and mounts canonical databases. The command belongs to the soak/FT ops family; it must target an explicit profile data dir and must not create Chroma state it never uses.
 
 ### Modify
 

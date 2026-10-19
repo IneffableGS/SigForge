@@ -1,7 +1,7 @@
 # SigForge CLI 命令使用手册
 
 > 基于源码分析生成（截止仓库当前 HEAD 工作区）  
-> 入口：`pyproject.toml` → `sig-forge = sigforge.cli:main`、`sf = sigforge.cli.sf:main`  
+> 入口：`pyproject.toml` → `sf = sigforge.cli:main`、`sf = sigforge.cli.sf:main`  
 > 主解析器：`src/sigforge/cli/main.py`  
 > 分析依据：`argparse` 注册 + `dispatch*` 路由 + handler 调用链（非 README 臆测）
 
@@ -13,15 +13,15 @@
 
 | 入口 | 模块 | 说明 |
 |------|------|------|
-| `sig-forge` | `sigforge.cli:main` → `cli/main.py` | 完整 argparse CLI |
-| `sf` | `sigforge.cli.sf:main` | 运维短命令 + 透传至 `sig-forge` |
+| `sf` | `sigforge.cli:main` → `cli/main.py` | 完整 argparse CLI |
+| `sf` | `sigforge.cli.sf:main` | 运维短命令 + 透传至 `sf` |
 
-### 0.2 启动流程（所有 `sig-forge` 命令共用）
+### 0.2 启动流程（所有 `sf` 命令共用）
 
 ```
 用户输入
   ↓
-sig-forge / sf
+sf / sf
   ↓
 bootstrap_env()          # core.config.bootstrap
   ↓
@@ -75,7 +75,7 @@ application 服务 / layer* / infrastructure
 
 **完整调用：**
 ```bash
-sig-forge analyze [SYMBOL] [--pick] [--paper] [--json] [--brief] [--show-tools] [--push] [-t TIMEFRAME] [--profile NAME]
+sf analyze [SYMBOL] [--pick] [--paper] [--json] [--brief] [--show-tools] [--push] [-t TIMEFRAME] [--profile NAME]
 sf analyze [SYMBOL] ...
 ```
 
@@ -119,8 +119,8 @@ ReportRenderer / print_analyze_* / FeishuNotifier
 
 **示例：**
 ```bash
-sig-forge analyze BTC/USDT -t 1h --profile live_credible
-sig-forge analyze --pick --brief
+sf analyze BTC/USDT -t 1h --profile live_credible
+sf analyze --pick --brief
 ```
 
 ---
@@ -129,7 +129,7 @@ sig-forge analyze --pick --brief
 
 **完整调用：**
 ```bash
-sig-forge watch [--symbols S1,S2] [--pick] [-t TF] [--push|--no-push] [--once] [--quiet] [--trace] [--volume-ping-filter] [--force] [--profile NAME]
+sf watch [--symbols S1,S2] [--pick] [-t TF] [--push|--no-push] [--once] [--quiet] [--trace] [--volume-ping-filter] [--force] [--profile NAME]
 ```
 
 **功能描述：**
@@ -169,7 +169,7 @@ data/alert_state.json
 
 **示例：**
 ```bash
-sig-forge watch --symbols BTC/USDT,ETH/USDT --once --no-push
+sf watch --symbols BTC/USDT,ETH/USDT --once --no-push
 ```
 
 ---
@@ -177,7 +177,7 @@ sig-forge watch --symbols BTC/USDT,ETH/USDT --once --no-push
 ### A3. `symbols`
 
 ```bash
-sig-forge symbols [--search TEXT] [--limit N]
+sf symbols [--search TEXT] [--limit N]
 ```
 
 | 参数 | 类型 | 必填 | 默认值 | 说明 |
@@ -188,14 +188,14 @@ sig-forge symbols [--search TEXT] [--limit N]
 **功能：** 列出 watchlist 或搜索交易所币种。  
 **链：** `SymbolRegistry.fetch_markets` / `list_symbols`  
 **位置：** `cli/analysis.py`；`application/symbols/registry.py`  
-**示例：** `sig-forge symbols --search SOL --limit 10`
+**示例：** `sf symbols --search SOL --limit 10`
 
 ---
 
 ### A4. `alert-test`
 
 ```bash
-sig-forge alert-test [SYMBOL] [-t TF] [--push] [--action open_long|open_short]
+sf alert-test [SYMBOL] [-t TF] [--push] [--action open_long|open_short]
 ```
 
 | 参数 | 类型 | 必填 | 默认值 | 说明 |
@@ -207,14 +207,14 @@ sig-forge alert-test [SYMBOL] [-t TF] [--push] [--action open_long|open_short]
 
 **功能：** 用真实 analyze 结果测开仓提醒卡片格式。  
 **链：** `AnalyzeService.analyze` → `build_alert_markdown` → 可选 Feishu  
-**示例：** `sig-forge alert-test BTC/USDT --action open_short`
+**示例：** `sf alert-test BTC/USDT --action open_short`
 
 ---
 
 ### A5. `serve`
 
 ```bash
-sig-forge serve [--host HOST] [--port PORT] [--no-watch]
+sf serve [--host HOST] [--port PORT] [--no-watch]
 ```
 
 | 参数 | 类型 | 必填 | 默认值 | 说明 |
@@ -226,14 +226,14 @@ sig-forge serve [--host HOST] [--port PORT] [--no-watch]
 **功能：** 启动 Web API + UI；默认同启 watch 循环。  
 **链：** `build_app` → `create_app` → `uvicorn.run`  
 **依赖：** `sigforge[api]`（fastapi/uvicorn）  
-**示例：** `sig-forge serve --port 8000 --no-watch`
+**示例：** `sf serve --port 8000 --no-watch`
 
 ---
 
 ### A6. `dashboard`
 
 ```bash
-sig-forge dashboard [--paper]
+sf dashboard [--paper]
 ```
 
 | 参数 | 类型 | 必填 | 默认值 | 说明 |
@@ -243,14 +243,14 @@ sig-forge dashboard [--paper]
 **功能：** 终端 TUI 仪表盘。  
 **链：** `analysis_app()` → `run_dashboard(app)`  
 **依赖：** `sigforge[dashboard]`（textual）  
-**示例：** `sig-forge dashboard`
+**示例：** `sf dashboard`
 
 ---
 
 ### A7. `brief`
 
 ```bash
-sig-forge brief [SYMBOL ...] [--paper] [--push]
+sf brief [SYMBOL ...] [--paper] [--push]
 ```
 
 | 参数 | 类型 | 必填 | 默认值 | 说明 |
@@ -261,14 +261,14 @@ sig-forge brief [SYMBOL ...] [--paper] [--push]
 
 **功能：** 多币市场简报（仅分析）。  
 **链：** `BriefService.brief_with_stats`  
-**示例：** `sig-forge brief BTC/USDT ETH/USDT SOL/USDT`
+**示例：** `sf brief BTC/USDT ETH/USDT SOL/USDT`
 
 ---
 
 ### A8. `ask`
 
 ```bash
-sig-forge ask "QUERY" [--symbol PAIR]
+sf ask "QUERY" [--symbol PAIR]
 ```
 
 | 参数 | 类型 | 必填 | 默认值 | 说明 |
@@ -278,14 +278,14 @@ sig-forge ask "QUERY" [--symbol PAIR]
 
 **功能：** 轻量只读问答（不满血 L2–L4，不交易）。  
 **链：** `AskService.ask`  
-**示例：** `sig-forge ask "BTC funding 怎样" --symbol BTC/USDT`
+**示例：** `sf ask "BTC funding 怎样" --symbol BTC/USDT`
 
 ---
 
 ### A9. `news`
 
 ```bash
-sig-forge news [SYMBOL] [--push] [--json]
+sf news [SYMBOL] [--push] [--json]
 ```
 
 | 参数 | 类型 | 必填 | 默认值 | 说明 |
@@ -297,7 +297,7 @@ sig-forge news [SYMBOL] [--push] [--json]
 **功能：** Gemini grounding 实时搜网；与 RSS `news-digest` 分离。  
 **链：** `search_symbol_news`（需 `news_search.enabled` + `provider=gemini_grounding`）  
 **依赖：** `GOOGLE_API_KEY`、`sigforge[news-search]`  
-**示例：** `sig-forge news BTC/USDT --json`
+**示例：** `sf news BTC/USDT --json`
 
 ---
 
@@ -306,7 +306,7 @@ sig-forge news [SYMBOL] [--push] [--json]
 ### B1. `trade`
 
 ```bash
-sig-forge trade [SYMBOL] [--paper|--testnet|--live] [--confirm] [--dry-run] [--json] [--profile NAME]   # --testnet: DEPRECATED/FAIL-CLOSED（classic testnet 已退役）
+sf trade [SYMBOL] [--paper|--testnet|--live] [--confirm] [--dry-run] [--json] [--profile NAME]   # --testnet: DEPRECATED/FAIL-CLOSED（classic testnet 已退役）
 ```
 
 | 参数 | 类型 | 必填 | 默认值 | 说明 |
@@ -325,8 +325,8 @@ sig-forge trade [SYMBOL] [--paper|--testnet|--live] [--confirm] [--dry-run] [--j
 **依赖：** `sigforge.db`；SignalBridge；testnet/live 需 API keys  
 **示例：**
 ```bash
-sig-forge trade BTC/USDT --dry-run --json
-sig-forge trade BTC/USDT --testnet --confirm   # DEPRECATED：classic testnet 已退役（fail-closed）
+sf trade BTC/USDT --dry-run --json
+sf trade BTC/USDT --testnet --confirm   # DEPRECATED：classic testnet 已退役（fail-closed）
 ```
 
 ---
@@ -334,7 +334,7 @@ sig-forge trade BTC/USDT --testnet --confirm   # DEPRECATED：classic testnet �
 ### B2. `trade-confirm`
 
 ```bash
-sig-forge trade-confirm APPROVAL_ID [--testnet|--live] [--json]   # --testnet DEPRECATED/FAIL-CLOSED
+sf trade-confirm APPROVAL_ID [--testnet|--live] [--json]   # --testnet DEPRECATED/FAIL-CLOSED
 ```
 
 | 参数 | 类型 | 必填 | 默认值 | 说明 |
@@ -346,18 +346,18 @@ sig-forge trade-confirm APPROVAL_ID [--testnet|--live] [--json]   # --testnet DE
 **功能：** 确认待审批交易。  
 **链：** `pipeline.confirm_and_execute`  
 **注意：** 成功路径**未**调用 `publish_outcome`（与 `trade` HITL 不同）  
-**示例：** `sig-forge trade-confirm <approval_id> --testnet`（DEPRECATED；demo 走 `serve-trading --env demo` 的 approval 流）
+**示例：** `sf trade-confirm <approval_id> --testnet`（DEPRECATED；demo 走 `serve-trading --env demo` 的 approval 流）
 
 ---
 
 ### B3. `positions`
 
 ```bash
-sig-forge positions [--json]
+sf positions [--json]
 ```
 
 **功能：** 列出当前持仓与待确认信号（硬编码 `build_app("paper", with_execution=True)`）。  
-**示例：** `sig-forge positions --json`
+**示例：** `sf positions --json`
 
 ---
 
@@ -366,7 +366,7 @@ sig-forge positions [--json]
 ### C1. `forecast-walkforward`
 
 ```bash
-sig-forge forecast-walkforward [SYMBOL] [--horizon N] [--min-bars N] [--step N] [--bars N] [--paper] [--json]
+sf forecast-walkforward [SYMBOL] [--horizon N] [--min-bars N] [--step N] [--bars N] [--paper] [--json]
 ```
 
 | 参数 | 类型 | 必填 | 默认值 | 说明 |
@@ -382,25 +382,25 @@ sig-forge forecast-walkforward [SYMBOL] [--horizon N] [--min-bars N] [--step N] 
 **功能：** 历史 OHLCV 滚动评估 L2 预测准确率。  
 **链：** `tradeable_snapshot` → `ForecastWalkForward.run`  
 **缺陷：** 调用 `_backtest_derivative_series`，但定义名为 `backtest_derivative_series` → extended feature 路径会 NameError（源码已确认）。  
-**示例：** `sig-forge forecast-walkforward BTC/USDT --bars 200 --json`
+**示例：** `sf forecast-walkforward BTC/USDT --bars 200 --json`
 
 ---
 
 ### C2. `forecast-compare-heuristic`
 
 ```bash
-sig-forge forecast-compare-heuristic [SYMBOL] [--horizon N] [--min-bars N] [--step N] [--bars N] [--json]
+sf forecast-compare-heuristic [SYMBOL] [--horizon N] [--min-bars N] [--step N] [--bars N] [--json]
 ```
 
 参数同 walkforward（无 `--paper`）。对比 `heuristic` vs `ml-direction`。  
-**示例：** `sig-forge forecast-compare-heuristic BTC/USDT --json`
+**示例：** `sf forecast-compare-heuristic BTC/USDT --json`
 
 ---
 
 ### C3. `forecast-train-bootstrap`
 
 ```bash
-sig-forge forecast-train-bootstrap [SYMBOL] [--horizon N] [--min-bars N] [--min-train-samples N] [--bars N] [--force] [--synthetic-only] [--json]
+sf forecast-train-bootstrap [SYMBOL] [--horizon N] [--min-bars N] [--min-train-samples N] [--bars N] [--force] [--synthetic-only] [--json]
 ```
 
 | 参数 | 类型 | 必填 | 默认值 | 说明 |
@@ -416,14 +416,14 @@ sig-forge forecast-train-bootstrap [SYMBOL] [--horizon N] [--min-bars N] [--min-
 
 **功能：** 无 artifact 时引导训练 ml-direction。  
 **链：** `ml_artifacts_present` / `ensure_ml_artifacts` / 回退 `cmd_forecast_train`  
-**示例：** `sig-forge forecast-train-bootstrap BTC/USDT --force`
+**示例：** `sf forecast-train-bootstrap BTC/USDT --force`
 
 ---
 
 ### C4. `forecast-train`
 
 ```bash
-sig-forge forecast-train [SYMBOL] [--horizon N] [--min-bars N] [--min-train-samples N] [--step N] [--bars N] [--backend sklearn|lightgbm] [--feature-set ohlcv|extended] [--calibrate|--no-calibrate] [--tune] [--with-funding|--no-with-funding] [--artifact-dir DIR] [--joint] [--all-horizons] [--paper] [--json]
+sf forecast-train [SYMBOL] [--horizon N] [--min-bars N] [--min-train-samples N] [--step N] [--bars N] [--backend sklearn|lightgbm] [--feature-set ohlcv|extended] [--calibrate|--no-calibrate] [--tune] [--with-funding|--no-with-funding] [--artifact-dir DIR] [--joint] [--all-horizons] [--paper] [--json]
 ```
 
 | 参数 | 类型 | 必填 | 默认值 | 说明 |
@@ -446,15 +446,15 @@ sig-forge forecast-train [SYMBOL] [--horizon N] [--min-bars N] [--min-train-samp
 | `--json` | flag | 否 | False | |
 
 **依赖：** `sigforge[prediction]`（sklearn/lightgbm）；写 `data/models`（或配置目录）  
-**示例：** `sig-forge forecast-train BTC/USDT --backend lightgbm --bars 300`
+**示例：** `sf forecast-train BTC/USDT --backend lightgbm --bars 300`
 
 ---
 
 ### C5. `forecast-retrain`
 
 ```bash
-sig-forge forecast-retrain [SYMBOL] [--bars N] [--min-evaluated N] [--accuracy-threshold F] [--artifact-dir DIR] [--paper] [--json]
-# 亦可用：sig-forge admin forecast-retrain ...
+sf forecast-retrain [SYMBOL] [--bars N] [--min-evaluated N] [--accuracy-threshold F] [--artifact-dir DIR] [--paper] [--json]
+# 亦可用：sf admin forecast-retrain ...
 ```
 
 | 参数 | 类型 | 必填 | 默认值 | 说明 |
@@ -470,14 +470,14 @@ sig-forge forecast-retrain [SYMBOL] [--bars N] [--min-evaluated N] [--accuracy-t
 **功能：** 检查质量并按需重训。  
 **链：** `run_auto_retrain_all_horizons`  
 **依赖：** `sigforge_forecasts.db`；OHLCV；ML  
-**示例：** `sig-forge forecast-retrain BTC/USDT --json`
+**示例：** `sf forecast-retrain BTC/USDT --json`
 
 ---
 
 ### C6. `replay-backtest`
 
 ```bash
-sig-forge replay-backtest [SYMBOL] [--horizon N] [--min-bars N] [--step N] [--bars N] [--paper] [--full] [--json]
+sf replay-backtest [SYMBOL] [--horizon N] [--min-bars N] [--step N] [--bars N] [--paper] [--full] [--json]
 ```
 
 | 参数 | 类型 | 必填 | 默认值 | 说明 |
@@ -492,14 +492,14 @@ sig-forge replay-backtest [SYMBOL] [--horizon N] [--min-bars N] [--step N] [--ba
 | `--json` | flag | 否 | False | |
 
 **功能：** 历史滚动回放 L2+L4（不执行 L5）。  
-**示例：** `sig-forge replay-backtest BTC/USDT --full --json`
+**示例：** `sf replay-backtest BTC/USDT --full --json`
 
 ---
 
 ### C7. `pnl-backtest`
 
 ```bash
-sig-forge pnl-backtest [SYMBOL] [--horizon N] [--min-bars N] [--step N] [--bars N] [--fee-bps F] [--slippage-bps F] [--capital F] [--full] [--with-execution] [--paper] [--json]
+sf pnl-backtest [SYMBOL] [--horizon N] [--min-bars N] [--step N] [--bars N] [--fee-bps F] [--slippage-bps F] [--capital F] [--full] [--with-execution] [--paper] [--json]
 ```
 
 | 参数 | 类型 | 必填 | 默认值 | 说明 |
@@ -517,18 +517,18 @@ sig-forge pnl-backtest [SYMBOL] [--horizon N] [--min-bars N] [--step N] [--bars 
 | `--paper` | flag | 否 | False | with-execution 时静态数据标志 |
 | `--json` | flag | 否 | False | |
 
-**示例：** `sig-forge pnl-backtest BTC/USDT --fee-bps 4 --with-execution --json`
+**示例：** `sf pnl-backtest BTC/USDT --fee-bps 4 --with-execution --json`
 
 ---
 
 ## D. 因子实验室（`cli/factor.py`）
 
-父命令：`sig-forge factor <sub>`
+父命令：`sf factor <sub>`
 
 ### D1. `factor compute`
 
 ```bash
-sig-forge factor compute [--profile NAME] [-t TF] [--limit N] [--with-daily] [--json]
+sf factor compute [--profile NAME] [-t TF] [--limit N] [--with-daily] [--json]
 ```
 
 | 参数 | 类型 | 必填 | 默认值 | 说明 |
@@ -540,69 +540,69 @@ sig-forge factor compute [--profile NAME] [-t TF] [--limit N] [--with-daily] [--
 | `--json` | flag | 否 | False | |
 
 **链：** `FactorEngine.compute`  
-**示例：** `sig-forge factor compute --profile factor_research --limit 80 --with-daily`
+**示例：** `sf factor compute --profile factor_research --limit 80 --with-daily`
 
 ---
 
 ### D2. `factor daily`
 
 ```bash
-sig-forge factor daily [--profile NAME] [-t TF] [--limit N] [--json]
+sf factor daily [--profile NAME] [-t TF] [--limit N] [--json]
 ```
 
 默认 `--profile=factor_research`。链：`FactorEngine.compute_daily`。  
-**示例：** `sig-forge factor daily --limit 50`
+**示例：** `sf factor daily --limit 50`
 
 ---
 
 ### D3. `factor ic`
 
 ```bash
-sig-forge factor ic [--horizon 4h] [--window 30d] [--factor ID] [--json]
+sf factor ic [--horizon 4h] [--window 30d] [--factor ID] [--json]
 ```
 
 **功能：** IC/IR 汇总。链：`compute_ic_from_store`。  
-**示例：** `sig-forge factor ic --factor return_7d --window 30d`
+**示例：** `sf factor ic --factor return_7d --window 30d`
 
 ---
 
 ### D4. `factor report`
 
 ```bash
-sig-forge factor report [--factor ID] [--horizon 4h] [--window 30d] [--ic-series] [--json]
+sf factor report [--factor ID] [--horizon 4h] [--window 30d] [--ic-series] [--json]
 ```
 
 默认 `--factor=return_7d`。链：`build_factor_report`。  
-**示例：** `sig-forge factor report --factor return_7d --json`
+**示例：** `sf factor report --factor return_7d --json`
 
 ---
 
 ### D5. `factor correlate`
 
 ```bash
-sig-forge factor correlate [--profile factor_research] [--factors id1,id2] [--window 30d] [--threshold 0.7] [--json]
+sf factor correlate [--profile factor_research] [--factors id1,id2] [--window 30d] [--threshold 0.7] [--json]
 ```
 
 **链：** `factor_correlation_matrix`  
-**示例：** `sig-forge factor correlate --threshold 0.7 --json`
+**示例：** `sf factor correlate --threshold 0.7 --json`
 
 ---
 
 ### D6. `factor leaderboard`
 
 ```bash
-sig-forge factor leaderboard [--profile factor_research] [--horizon 4h] [--window 30d] [--top N] [--sort ic_ir|spread] [--threshold 0.7] [--save] [--json]
+sf factor leaderboard [--profile factor_research] [--horizon 4h] [--window 30d] [--top N] [--sort ic_ir|spread] [--threshold 0.7] [--save] [--json]
 ```
 
 `--save` → `data/factor_leaderboard.json`。  
-**示例：** `sig-forge factor leaderboard --save --json`
+**示例：** `sf factor leaderboard --save --json`
 
 ---
 
 ### D7. `factor portfolio-backtest`
 
 ```bash
-sig-forge factor portfolio-backtest [--profile universe_momentum] [--horizon 4h] [--window 30d] [--top N] [--turnover-bps 5.0] [-t TF] [--json]
+sf factor portfolio-backtest [--profile universe_momentum] [--horizon 4h] [--window 30d] [--top N] [--turnover-bps 5.0] [-t TF] [--json]
 ```
 
 **功能：** Top-K 因子组合历史回测。  
@@ -614,29 +614,29 @@ sig-forge factor portfolio-backtest [--profile universe_momentum] [--horizon 4h]
 ### D8. `factor rank`
 
 ```bash
-sig-forge factor rank [--profile NAME] [-t TF] [--top 30] [--limit N] [--with-daily] [--json]
+sf factor rank [--profile NAME] [-t TF] [--top 30] [--limit N] [--with-daily] [--json]
 ```
 
 **链：** `engine.compute` → `engine.rank`  
-**示例：** `sig-forge factor rank --profile universe_momentum --top 20 --json`
+**示例：** `sf factor rank --profile universe_momentum --top 20 --json`
 
 ---
 
 ### D9. `factor mine`
 
 ```bash
-sig-forge factor mine [--profile factor_research] [--horizon 4h] [--window 30d] [--factors IDS] [--method gp] [--min-ic F] [--population 300] [--generations 8] [--max-candidates 5] [--no-ingest] [--json]
+sf factor mine [--profile factor_research] [--horizon 4h] [--window 30d] [--factors IDS] [--method gp] [--min-ic F] [--population 300] [--generations 8] [--max-candidates 5] [--no-ingest] [--json]
 ```
 
 **依赖：** `sigforge[factor-mining]`（gplearn）  
-**示例：** `sig-forge factor mine --population 100 --generations 4 --no-ingest`
+**示例：** `sf factor mine --population 100 --generations 4 --no-ingest`
 
 ---
 
 ### D10. `factor neutralize`
 
 ```bash
-sig-forge factor neutralize --factor ID [--benchmark return_7d] [--json]
+sf factor neutralize --factor ID [--benchmark return_7d] [--json]
 ```
 
 | 参数 | 类型 | 必填 | 默认值 | 说明 |
@@ -645,18 +645,18 @@ sig-forge factor neutralize --factor ID [--benchmark return_7d] [--json]
 | `--benchmark` | str | 否 | `return_7d` | |
 | `--json` | flag | 否 | False | |
 
-**示例：** `sig-forge factor neutralize --factor mom_20 --benchmark return_7d`
+**示例：** `sf factor neutralize --factor mom_20 --benchmark return_7d`
 
 ---
 
 ### D11. `factor hypothesis`
 
 ```bash
-sig-forge factor hypothesis [SYMBOL] [--horizon 4h] [--window 30d] [--no-llm] [--json]
+sf factor hypothesis [SYMBOL] [--horizon 4h] [--window 30d] [--no-llm] [--json]
 ```
 
 **链：** snapshot → `generate_factor_hypothesis` → `evaluate_hypothesis`  
-**示例：** `sig-forge factor hypothesis BTC/USDT --no-llm --json`
+**示例：** `sf factor hypothesis BTC/USDT --no-llm --json`
 
 ---
 
@@ -665,7 +665,7 @@ sig-forge factor hypothesis [SYMBOL] [--horizon 4h] [--window 30d] [--no-llm] [-
 ### E1. `scan`（`cli/scan.py`，顶层）
 
 ```bash
-sig-forge scan [--profile NAME] [-t TF] [--top N] [--dry-run] [--no-daily] [--sync-whitelist] [--apply-ft-config] [--json]
+sf scan [--profile NAME] [-t TF] [--top N] [--dry-run] [--no-daily] [--sync-whitelist] [--apply-ft-config] [--json]
 ```
 
 | 参数 | 类型 | 必填 | 默认值 | 说明 |
@@ -681,7 +681,7 @@ sig-forge scan [--profile NAME] [-t TF] [--top N] [--dry-run] [--no-daily] [--sy
 
 **链：** `FactorEngine.scan` → 可选 `AnalyzeService` / FT sync  
 **注意：** `sf` 帮助文案写成 `sf factor scan`，实际是**顶层** `scan`。  
-**示例：** `sig-forge scan --profile live_alpha --dry-run --top 5 --json`
+**示例：** `sf scan --profile live_alpha --dry-run --top 5 --json`
 
 ---
 
@@ -689,21 +689,21 @@ sig-forge scan [--profile NAME] [-t TF] [--top N] [--dry-run] [--no-daily] [--sy
 
 #### `universe list`
 ```bash
-sig-forge universe list [--search TEXT] [--limit 50] [--offset 0] [--mode single|universe|watchlist] [--json]
+sf universe list [--search TEXT] [--limit 50] [--offset 0] [--mode single|universe|watchlist] [--json]
 ```
 
 #### `universe refresh`
 ```bash
-sig-forge universe refresh [--no-tickers] [--limit 20] [--json]
+sf universe refresh [--no-tickers] [--limit 20] [--json]
 ```
 
 #### `universe stats`
 ```bash
-sig-forge universe stats [--json]
+sf universe stats [--json]
 ```
 
 **链：** `UniverseService.*`  
-**示例：** `sig-forge universe refresh && sig-forge universe stats --json`
+**示例：** `sf universe refresh && sf universe stats --json`
 
 ---
 
@@ -711,22 +711,22 @@ sig-forge universe stats [--json]
 
 #### `workflow list`
 ```bash
-sig-forge workflow list [--json]
+sf workflow list [--json]
 ```
 
 #### `workflow validate`
 ```bash
-sig-forge workflow validate NAME [--json]
+sf workflow validate NAME [--json]
 ```
 
 #### `workflow run`
 ```bash
-sig-forge workflow run NAME [--symbol S] [-t TF] [--dry-run] [--json]
+sf workflow run NAME [--symbol S] [-t TF] [--dry-run] [--json]
 ```
 
 #### `workflow compare analyze`
 ```bash
-sig-forge workflow compare analyze --symbol S [-t TF] [--profile NAME] [--tol-confidence 0.05] [--json]
+sf workflow compare analyze --symbol S [-t TF] [--profile NAME] [--tol-confidence 0.05] [--json]
 ```
 
 | 参数（compare analyze） | 类型 | 必填 | 默认值 | 说明 |
@@ -740,9 +740,9 @@ sig-forge workflow compare analyze --symbol S [-t TF] [--profile NAME] [--tol-co
 **依赖：** `config/workflows/*.yaml`；`WorkflowEngine`  
 **示例：**
 ```bash
-sig-forge workflow list
-sig-forge workflow validate analyze_parity
-sig-forge workflow compare analyze --symbol BTC/USDT --json
+sf workflow list
+sf workflow validate analyze_parity
+sf workflow compare analyze --symbol BTC/USDT --json
 ```
 
 ---
@@ -751,45 +751,45 @@ sig-forge workflow compare analyze --symbol BTC/USDT --json
 
 #### `paper timeline`
 ```bash
-sig-forge paper timeline [--trace-id ID] [--symbol S] [--limit 50] [--json]
+sf paper timeline [--trace-id ID] [--symbol S] [--limit 50] [--json]
 ```
 
 #### `paper pnl`
 ```bash
-sig-forge paper pnl [--symbol S] [--window 30d] [--json]
+sf paper pnl [--symbol S] [--window 30d] [--json]
 ```
 
 #### `paper compare-live`
 ```bash
-sig-forge paper compare-live [--symbol S] [--window 30d] [--json]
+sf paper compare-live [--symbol S] [--window 30d] [--json]
 ```
 
 **依赖：** SignalBridge SQLite + EvaluationLedger  
-**示例：** `sig-forge paper pnl --window 7d --json`
+**示例：** `sf paper pnl --window 7d --json`
 
 ---
 
 ### E5. `tools list`（`cli/tools.py`）
 
 ```bash
-sig-forge tools list [--json]
+sf tools list [--json]
 ```
 
 **功能：** 列出内置只读 tool registry。  
 **链：** `build_builtin_registry().list_tools()`  
-**示例：** `sig-forge tools list --json`
+**示例：** `sf tools list --json`
 
 ---
 
 ### E6. `agent seats`（`cli/agent_cmd.py`）
 
 ```bash
-sig-forge agent seats [--json] [--config-dir config]
+sf agent seats [--json] [--config-dir config]
 ```
 
 **功能：** 列出配置的 JSON council seats。  
 **链：** `load_sigforge_settings` → `load_agent_definition`  
-**示例：** `sig-forge agent seats --json`
+**示例：** `sf agent seats --json`
 
 ---
 
@@ -801,97 +801,97 @@ State-frozen 研究复现入口。数据根目录来自 `load_sigforge_settings(
 
 | 命令 / API | 含义 |
 |------------|------|
-| `sig-forge trace replay` | **Analysis Trace** state-frozen：只读已落盘 Span/Artifact，**零**外部 LLM/交易所调用 |
+| `sf trace replay` | **Analysis Trace** state-frozen：只读已落盘 Span/Artifact，**零**外部 LLM/交易所调用 |
 | `GET /trace/{id}/replay` / EventStore | 瘦里程碑时间线（层事件索引），不是胖制品复现 |
-| `sig-forge replay-backtest` | 历史 OHLCV 滚动重算 L2–L4，与 Analysis Trace 无关 |
+| `sf replay-backtest` | 历史 OHLCV 滚动重算 L2–L4，与 Analysis Trace 无关 |
 
 #### `trace list`
 ```bash
-sig-forge trace list [--symbol S] [--tier hot|cold] [--json]
+sf trace list [--symbol S] [--tier hot|cold] [--json]
 ```
 
 #### `trace show`
 ```bash
-sig-forge trace show <trace_id> [--full] [--layer NAME] [--json]
+sf trace show <trace_id> [--full] [--layer NAME] [--json]
 ```
 
 默认打印缩进 span 树（kind/name/status/duration）；`--full` 附加 artifact 预览（截断 500 字符）。
 
 #### `trace export`
 ```bash
-sig-forge trace export <trace_id> [-o PATH]
+sf trace export <trace_id> [-o PATH]
 ```
 
 导出自包含研究包：`manifest.json` + `spans.jsonl` + `artifacts/`。
 
 #### `trace replay`
 ```bash
-sig-forge trace replay <trace_id> [--format json|md]
+sf trace replay <trace_id> [--format json|md]
 ```
 
 #### `trace gc`
 ```bash
-sig-forge trace gc [--dry-run]
+sf trace gc [--dry-run]
 ```
 
 按 `hot_retention_days` 将过期 hot trace 打成 cold bundle。
 
 **示例：**
 ```bash
-sig-forge trace list --json
-sig-forge trace show <id> --full
-sig-forge trace export <id> -o ./out
-sig-forge trace replay <id> --format md
-sig-forge trace gc --dry-run
+sf trace list --json
+sf trace show <id> --full
+sf trace export <id> -o ./out
+sf trace replay <id> --format md
+sf trace gc --dry-run
 ```
 
 ---
 
 ## F. Admin 运维（`cli/admin.py`）
 
-可靠入口一律推荐：`sig-forge admin <cmd>`。  
+可靠入口一律推荐：`sf admin <cmd>`。  
 顶层 legacy 别名见 §问题。以下参数均以 **admin 路径** 为准。
 
 ### F1. `admin backtest`
 
 ```bash
-sig-forge admin backtest [SYMBOL] [--json]
+sf admin backtest [SYMBOL] [--json]
 ```
 
 简易趋势规则 OHLCV 回测（非 L2 train）。链：`BacktestService.run`。  
-**示例：** `sig-forge admin backtest BTC/USDT --json`
+**示例：** `sf admin backtest BTC/USDT --json`
 
 ---
 
 ### F2. `admin outcomes`
 
 ```bash
-sig-forge admin outcomes [--paper] [--json]
+sf admin outcomes [--paper] [--json]
 ```
 
 评估 pending signal outcomes。链：`SignalOutcomeService`。`--paper` 在 handler 中是否生效：**依赖 forecast.cmd_outcomes 实现（多处 paper 旗标未读，标不确定）**。  
-**示例：** `sig-forge admin outcomes --json`
+**示例：** `sf admin outcomes --json`
 
 ---
 
 ### F3. `admin forecast-eval`
 
 ```bash
-sig-forge admin forecast-eval [--paper] [--auto-retrain] [--json]
+sf admin forecast-eval [--paper] [--auto-retrain] [--json]
 ```
 
 评估 pending L2 forecasts；可选自动重训。  
-**示例：** `sig-forge admin forecast-eval --auto-retrain --json`
+**示例：** `sf admin forecast-eval --auto-retrain --json`
 
 ---
 
 ### F4. `admin forecast-retrain-check`
 
 ```bash
-sig-forge admin forecast-retrain-check [--paper] [--min-evaluated 50] [--accuracy-threshold 0.52] [--json]
+sf admin forecast-retrain-check [--paper] [--min-evaluated 50] [--accuracy-threshold 0.52] [--json]
 ```
 
-**示例：** `sig-forge admin forecast-retrain-check --json`
+**示例：** `sf admin forecast-retrain-check --json`
 
 ---
 
@@ -904,105 +904,105 @@ sig-forge admin forecast-retrain-check [--paper] [--min-evaluated 50] [--accurac
 ### F6. `admin leaderboard`
 
 ```bash
-sig-forge admin leaderboard [--regime NAME] [--paper]
+sf admin leaderboard [--regime NAME] [--paper]
 ```
 
 Agent 胜率榜。链：`AgentLeaderboard.render_markdown`。  
-**示例：** `sig-forge admin leaderboard`
+**示例：** `sf admin leaderboard`
 
 ---
 
 ### F7. `admin alpha-report`
 
 ```bash
-sig-forge admin alpha-report [--json] [--push-feishu]
+sf admin alpha-report [--json] [--push-feishu]
 ```
 
 Alpha OS 指标报告。  
-**示例：** `sig-forge admin alpha-report --json`
+**示例：** `sf admin alpha-report --json`
 
 ---
 
 ### F8. `admin ops-gate`
 
 ```bash
-sig-forge admin ops-gate [--json] [--push]
+sf admin ops-gate [--json] [--push]
 ```
 
 Live Alpha Ops Gate Go/No-Go。  
-**示例：** `sig-forge admin ops-gate --json`
+**示例：** `sf admin ops-gate --json`
 
 ---
 
 ### F9. `admin daily-alpha`
 
 ```bash
-sig-forge admin daily-alpha [--no-push-feishu] [--quiet]
+sf admin daily-alpha [--no-push-feishu] [--quiet]
 ```
 
 日更入口：alpha-report + JSON + 默认飞书。写入 `data/ops/alpha-report-<date>.json`。  
-**示例：** `sig-forge admin daily-alpha --quiet`
+**示例：** `sf admin daily-alpha --quiet`
 
 ---
 
 ### F10. `admin execution-gap`
 
 ```bash
-sig-forge admin execution-gap [--json] [--limit 50]
+sf admin execution-gap [--json] [--limit 50]
 ```
 
 FT vs 预期成交 gap。  
-**示例：** `sig-forge admin execution-gap --limit 20 --json`
+**示例：** `sf admin execution-gap --limit 20 --json`
 
 ---
 
 ### F11. `admin alpha-optimize`
 
 ```bash
-sig-forge admin alpha-optimize [--apply] [--json]
+sf admin alpha-optimize [--apply] [--json]
 ```
 
 从 live_alpha 提议/应用 regime 权重（`--apply` 需 `optimizer_dry_run=false`）。  
-**示例：** `sig-forge admin alpha-optimize --json`
+**示例：** `sf admin alpha-optimize --json`
 
 ---
 
 ### F12. `admin weights-status`
 
 ```bash
-sig-forge admin weights-status [--regime NAME] [--json]
+sf admin weights-status [--regime NAME] [--json]
 ```
 
-**示例：** `sig-forge admin weights-status --json`
+**示例：** `sf admin weights-status --json`
 
 ---
 
 ### F13. `admin fill-ingest`
 
 ```bash
-sig-forge admin fill-ingest [--paper] [--json]
+sf admin fill-ingest [--paper] [--json]
 ```
 
 SignalBridge fills → evaluation ledger。  
-**示例：** `sig-forge admin fill-ingest --json`
+**示例：** `sf admin fill-ingest --json`
 
 ---
 
 ### F14. `admin offline-sizing-train`
 
 ```bash
-sig-forge admin offline-sizing-train [--apply] [--json]
+sf admin offline-sizing-train [--apply] [--json]
 ```
 
 从 fill-ingest ledger 训练离线仓位乘数。  
-**示例：** `sig-forge admin offline-sizing-train --json`
+**示例：** `sf admin offline-sizing-train --json`
 
 ---
 
 ### F15. `admin doctor`
 
 ```bash
-sig-forge admin doctor [SYMBOL] [--env demo|mainnet] [--model-health] [--model-health-runtime] [--model-health-embedding] [--news-feeds] [--market-data] [--secrets] [--layer-health] [--json]
+sf admin doctor [SYMBOL] [--env demo|mainnet] [--model-health] [--model-health-runtime] [--model-health-embedding] [--news-feeds] [--market-data] [--secrets] [--layer-health] [--json]
 ```
 
 | 参数 | 类型 | 必填 | 默认值 | 说明 |
@@ -1018,47 +1018,47 @@ sig-forge admin doctor [SYMBOL] [--env demo|mainnet] [--model-health] [--model-h
 | `--layer-health` | flag | 否 | False | L1–L6 静态层 |
 | `--json` | flag | 否 | False | |
 
-**示例：** `sig-forge admin doctor --secrets --market-data --json`
+**示例：** `sf admin doctor --secrets --market-data --json`
 
 ---
 
 ### F16. `admin forecast-retrain-scheduler`
 
 ```bash
-sig-forge admin forecast-retrain-scheduler [SYMBOL] [--interval-hours F] [--once] [--paper] [--json]
+sf admin forecast-retrain-scheduler [SYMBOL] [--interval-hours F] [--once] [--paper] [--json]
 ```
 
 周期重训循环（`--once` 单 tick）。  
-**示例：** `sig-forge admin forecast-retrain-scheduler --once --json`
+**示例：** `sf admin forecast-retrain-scheduler --once --json`
 
 ---
 
 ### F17. `admin freqtrade-export`
 
 ```bash
-sig-forge admin freqtrade-export [SYMBOL] [--paper] [--out PATH]
+sf admin freqtrade-export [SYMBOL] [--paper] [--out PATH]
 ```
 
 默认 `--out=data/freqtrade_signal.json`。  
-**示例：** `sig-forge admin freqtrade-export BTC/USDT`
+**示例：** `sf admin freqtrade-export BTC/USDT`
 
 ---
 
 ### F18. `admin freqtrade-backtest`
 
 ```bash
-sig-forge admin freqtrade-backtest [--config PATH] [--timerange RANGE]
+sf admin freqtrade-backtest [--config PATH] [--timerange RANGE]
 ```
 
 运行或打印 Freqtrade backtest 命令。依赖外部 `freqtrade` CLI。  
-**示例：** `sig-forge admin freqtrade-backtest --timerange 20240101-`
+**示例：** `sf admin freqtrade-backtest --timerange 20240101-`
 
 ---
 
 ### F19. `admin freqtrade-health`
 
 ```bash
-sig-forge admin freqtrade-health
+sf admin freqtrade-health
 ```
 
 无额外参数。SignalBridge 队列 + process mode。
@@ -1068,77 +1068,77 @@ sig-forge admin freqtrade-health
 ### F20. `admin freqtrade-start`
 
 ```bash
-sig-forge admin freqtrade-start [--testnet|--live]   # freqtrade 非主执行路径；--testnet 已退役
+sf admin freqtrade-start [--testnet|--live]   # freqtrade 非主执行路径；--testnet 已退役
 ```
 
 **打印** freqtrade trade 启动命令（本身不启进程——以 `cmd_freqtrade_start` / `format_freqtrade_start_command` 为准）。  
-**示例：** `sig-forge admin freqtrade-start --testnet`（DEPRECATED；demo 用 native `serve-trading --env demo`）
+**示例：** `sf admin freqtrade-start --testnet`（DEPRECATED；demo 用 native `serve-trading --env demo`）
 
 ---
 
 ### F21. `admin ft-sync-whitelist`
 
 ```bash
-sig-forge admin ft-sync-whitelist [--profile live_alpha] [-t TF] [--top N] [--with-daily] [--apply-config] [--json]
+sf admin ft-sync-whitelist [--profile live_alpha] [-t TF] [--top N] [--with-daily] [--apply-config] [--json]
 ```
 
 因子排名 → FT whitelist。  
-**示例：** `sig-forge admin ft-sync-whitelist --profile live_alpha --top 5 --json`
+**示例：** `sf admin ft-sync-whitelist --profile live_alpha --top 5 --json`
 
 ---
 
 ### F22. `admin finrl-experiment`
 
 ```bash
-sig-forge admin finrl-experiment [--paper] [--json]
+sf admin finrl-experiment [--paper] [--json]
 ```
 
 门控 FinRL 仓位实验。依赖 `sigforge[finrl]`。  
-**示例：** `sig-forge admin finrl-experiment --json`
+**示例：** `sf admin finrl-experiment --json`
 
 ---
 
 ### F23. `admin live-preflight`
 
 ```bash
-sig-forge admin live-preflight [SYMBOL] [--profile live_credible] [--json]
+sf admin live-preflight [SYMBOL] [--profile live_credible] [--json]
 ```
 
 实盘可信前置检查。  
-**示例：** `sig-forge admin live-preflight BTC/USDT --json`
+**示例：** `sf admin live-preflight BTC/USDT --json`
 
 ---
 
 ### F24. `admin news-digest`
 
 ```bash
-sig-forge admin news-digest [SYMBOL] [--json]
+sf admin news-digest [SYMBOL] [--json]
 ```
 
 RSS/headline digest（`NewsDigestPlugin`，只读）。与顶层 `news`（Gemini）不同。  
-**示例：** `sig-forge admin news-digest BTC/USDT --json`
+**示例：** `sf admin news-digest BTC/USDT --json`
 
 ---
 
 ### F25. `admin etf-sync-farside`
 
 ```bash
-sig-forge admin etf-sync-farside [--asset btc|eth|sol|hype|all] [--json]
+sf admin etf-sync-farside [--asset btc|eth|sol|hype|all] [--json]
 ```
 
 默认 `--asset=all`。刮 Farside → `data/etf_flow/*.json`。  
-**示例：** `sig-forge admin etf-sync-farside --asset btc --json`
+**示例：** `sf admin etf-sync-farside --asset btc --json`
 
 ---
 
 ### F26. `admin santiment-sync`
 
 ```bash
-sig-forge admin santiment-sync [--slug bitcoin] [--json]
+sf admin santiment-sync [--slug bitcoin] [--json]
 ```
 
 依赖 `SANTIMENT_API_KEY`。→ `data/santiment` 缓存。  
-**示例：** `sig-forge admin santiment-sync --slug bitcoin --json`
+**示例：** `sf admin santiment-sync --slug bitcoin --json`
 
 ---
 
@@ -1149,7 +1149,7 @@ sig-forge admin santiment-sync [--slug bitcoin] [--json]
 | 命令 | 完整调用 | 功能 | Windows | Unix |
 |------|----------|------|---------|------|
 | status | `sf status` | Gate/bridge/进度检查清单 | `scripts/sf.ps1` → `p0_status.ps1` | fill-ingest + alpha-report 或 ps1 |
-| serve | `sf serve [...]` | 启 Web UI | ps1 / 透传 | 透传 `sig-forge serve` |
+| serve | `sf serve [...]` | 启 Web UI | ps1 / 透传 | 透传 `sf serve` |
 | start | `sf start` | serve + FT testnet | `p0_start.ps1` | 打印提示 exit 1 |
 | stop | `sf stop` | 停 8000 + FT | ps1 | Windows-only 提示 |
 | ingest | `sf ingest` | fill-ingest | → `admin fill-ingest` | 同左 |
@@ -1158,7 +1158,7 @@ sig-forge admin santiment-sync [--slug bitcoin] [--json]
 | cron-off | `sf cron-off` | 禁用计划任务 | Task Scheduler | Windows-only |
 | help | `sf help` | 短帮助 | | |
 
-**透传示例：** `sf analyze BTC/USDT` ≡ `sig-forge analyze BTC/USDT`
+**透传示例：** `sf analyze BTC/USDT` ≡ `sf analyze BTC/USDT`
 
 ### G2. PowerShell 别名（`scripts/sf-aliases.ps1`）
 
@@ -1194,7 +1194,7 @@ sig-forge admin santiment-sync [--slug bitcoin] [--json]
         │
         ▼
 ┌───────────────────┐
-│  Entry Points     │  sig-forge | sf
+│  Entry Points     │  sf | sf
 └─────────┬─────────┘
           ▼
 ┌───────────────────┐
@@ -1238,7 +1238,7 @@ sig-forge admin santiment-sync [--slug bitcoin] [--json]
 ## 二、命令树结构
 
 ```
-sig-forge
+sf
 ├── analyze
 ├── watch
 ├── symbols
@@ -1330,7 +1330,7 @@ sig-forge
 
 sf
 ├── status | serve | start | stop | ingest | daily | cron-on | cron-off | help
-└── * → 透传 sig-forge
+└── * → 透传 sf
 ```
 
 ---
@@ -1378,7 +1378,7 @@ sf
 3. **`news` vs `admin news-digest`**：同是“新闻”，前者 Gemini grounding，后者 RSS plugin —— 易混淆。
 4. **`leaderboard` vs `factor leaderboard`**：前者 Agent 胜率，后者因子 IC 榜 —— **同名主干不同**。
 5. **`scan` vs `admin ft-sync-whitelist` / `scan --sync-whitelist`**：白名单同步能力重叠。
-6. **`sf serve` vs `sig-forge serve`**：功能透传/脚本双路径。
+6. **`sf serve` vs `sf serve`**：功能透传/脚本双路径。
 
 ### 4.2 命名不一致
 
@@ -1386,7 +1386,7 @@ sf
 |------|------|
 | kebab-case 顶层（`forecast-train`）vs 分组子命令（`factor compute`） | 两套风格并存 |
 | `ft-sync-whitelist` 缩写 vs 其它 `freqtrade-*` 前缀 | admin 内不一致 |
-| `sf` 帮助写 `sf factor scan` | 实际无执行命令是 `sf scan` / `sig-forge scan` |
+| `sf` 帮助写 `sf factor scan` | 实际无执行命令是 `sf scan` / `sf scan` |
 | `backtest`（趋势规则）vs `replay-backtest` / `pnl-backtest` / `freqtrade-backtest` | “backtest”含义过多 |
 
 ### 4.3 无文档 / 文档落后
@@ -1418,8 +1418,8 @@ sf
 | 建议 | 理由 |
 |------|------|
 | 废止未接线的顶层 legacy，或补全 `dispatch_legacy` | 消除 help 可见但 exit 1 的陷阱 |
-| 将全部 forecast 评测/重训收拢为 `sig-forge forecast <sub>` | 现分散在顶层 kebab 与 admin |
-| `news` 与 `news-digest` 统一到 `sig-forge news ...` 子命令 | 降低同义词冲突 |
+| 将全部 forecast 评测/重训收拢为 `sf forecast <sub>` | 现分散在顶层 kebab 与 admin |
+| `news` 与 `news-digest` 统一到 `sf news ...` 子命令 | 降低同义词冲突 |
 | `leaderboard` 重命名为 `agent-leaderboard` | 避免与 factor leaderboard 冲突 |
 | 合并 FT 白名单路径：仅保留 `scan --sync-whitelist` 或 `admin ft-sync-*` 之一 | 减少重复 |
 | `cli/helpers` 抽出 `--paper` 实际语义或删除死旗标 | 减少伪选项 |
@@ -1445,23 +1445,23 @@ sf
 
 ```bash
 # 诊断
-sig-forge admin doctor --secrets --market-data --json
+sf admin doctor --secrets --market-data --json
 
 # 分析
-sig-forge analyze BTC/USDT -t 1h --profile live_credible
+sf analyze BTC/USDT -t 1h --profile live_credible
 
 # 交易预检
-sig-forge trade BTC/USDT --dry-run --json
+sf trade BTC/USDT --dry-run --json
 
 # 因子日课（节选）
-sig-forge universe refresh
-sig-forge factor compute --profile factor_research --limit 80 --with-daily
-sig-forge scan --profile live_alpha --dry-run --top 5 --json
+sf universe refresh
+sf factor compute --profile factor_research --limit 80 --with-daily
+sf scan --profile live_alpha --dry-run --top 5 --json
 
 # Alpha 运维（务必走 admin）
-sig-forge admin fill-ingest --json
-sig-forge admin ops-gate --json
-sig-forge admin daily-alpha
+sf admin fill-ingest --json
+sf admin ops-gate --json
+sf admin daily-alpha
 
 # Windows 快捷
 sf status

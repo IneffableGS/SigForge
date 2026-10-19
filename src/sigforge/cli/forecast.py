@@ -831,7 +831,7 @@ def cmd_forecast_retrain_check(args) -> int:
         )
         print(f"reason: {rec.reason}")
         if rec.should_retrain:
-            print("hint: run `sig-forge forecast-train BTC/USDT` to refresh ml-direction artifact")
+            print("hint: run `sf forecast-train BTC/USDT` to refresh ml-direction artifact")
     return 0
 
 

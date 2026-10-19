@@ -96,12 +96,12 @@ MarketSnapshot → ResearchEvidence → Prediction → AlphaAssessment → Signa
 
 | 入口 | 干什么 | 能否交易 |
 | --- | --- | --- |
-| `sig-forge serve` | API/观测 runtime（/health /metrics /ui + 可选 alert watch） | 否（无交易循环，仅显式 POST /trade） |
-| `sig-forge serve-trading --env mainnet --confirm-live` | 执行 runtime：live_preflight → single-instance → startup recovery → uvicorn | 仅显式入口，无自动下单 |
-| `sig-forge trade SOL/USDT --live --confirm` | 单发分析+门控执行 | 是（HITL） |
-| `sig-forge pilot request/confirm/exit --consent-real` | 人工执行测试挂载器（HUMAN intent） | 是（已 Mainnet 验证） |
-| `sig-forge admin kill/flatten/ledger-reconcile` | 应急/对账操作 | 应急 |
-| `sig-forge workflow run` | YAML DAG 实验旁路 | 仅 paper/shadow |
+| `sf serve` | API/观测 runtime（/health /metrics /ui + 可选 alert watch） | 否（无交易循环，仅显式 POST /trade） |
+| `sf serve-trading --env mainnet --confirm-live` | 执行 runtime：live_preflight → single-instance → startup recovery → uvicorn | 仅显式入口，无自动下单 |
+| `sf trade SOL/USDT --live --confirm` | 单发分析+门控执行 | 是（HITL） |
+| `sf pilot request/confirm/exit --consent-real` | 人工执行测试挂载器（HUMAN intent） | 是（已 Mainnet 验证） |
+| `sf admin kill/flatten/ledger-reconcile` | 应急/对账操作 | 应急 |
+| `sf workflow run` | YAML DAG 实验旁路 | 仅 paper/shadow |
 
 环境选择 fail-closed：无默认环境；demo/testnet 不读 mainnet key；classic testnet
 已退役（rc=3）。

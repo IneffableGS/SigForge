@@ -56,7 +56,7 @@
 
 ### 数据流
 
-**离线训练** (`sig-forge forecast-train BTC/USDT`):
+**离线训练** (`sf forecast-train BTC/USDT`):
 
 ```
 OHLCV bars (L1)
@@ -236,13 +236,13 @@ forecast:
 
 ```bash
 # 训练并保存 artifact
-sig-forge forecast-train BTC/USDT --horizon 12 --bars 500
+sf forecast-train BTC/USDT --horizon 12 --bars 500
 
 # 输出 JSON calibration report
-sig-forge forecast-train BTC/USDT --json
+sf forecast-train BTC/USDT --json
 
 # walk-forward 评估（已有，可含 ml-direction）
-sig-forge forecast-walkforward BTC/USDT --models ml-direction
+sf forecast-walkforward BTC/USDT --models ml-direction
 ```
 
 ## 9. 校准指标

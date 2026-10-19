@@ -25,7 +25,7 @@ Live 路径已可跑通：
 
 ### 成功标准
 
-1. `sig-forge admin ops-gate` 输出五项检查 + `verdict: go|no_go`
+1. `sf admin ops-gate` 输出五项检查 + `verdict: go|no_go`
 2. 合成数据下：样本不足 / gap 超阈 → `no_go`；达标合成 → `go`
 3. `verdict=no_go` 且 `force_open=false` 时，testnet/live **开仓**被拒；paper 与平仓不拦
 4. 每日飞书摘要含 verdict 与关键数字（经 daily-alpha / 日检路径）

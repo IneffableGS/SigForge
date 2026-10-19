@@ -26,7 +26,7 @@
 | Health surface | `GET /health` enriched (truth_verified, safety_state, ops_score, block_open); never 500s | `api/app.py` |
 | Runbook | Restart + Kill drill templates + incident close conditions | `docs/hardening/Ops_Reliability_Runbook.md` |
 | Ops runner | `OpsReliabilityRunner.tick()` — 纯库式采集输入→`evaluate()`（无线程/定时器） | `ops/runner.py` |
-| Admin CLI | `sig-forge admin ops-health-tick` — 跑一轮 tick 打印 report | `cli/admin_ops.py`, `cli/admin.py` |
+| Admin CLI | `sf admin ops-health-tick` — 跑一轮 tick 打印 report | `cli/admin_ops.py`, `cli/admin.py` |
 | Per-check auto-close | incident 按 check 维度对账；check 恢复→`close_reason=auto:recovered`；开单去重 | `ops/incident.py`, `ops/service.py` |
 | Ops open-gate provider | `RiskGuard._ops_block_open_hits(...)` + pipeline `ops_block_open_v0` 注入 provider；CLOSE 豁免 | `risk/guard.py`, `pipeline.py` |
 

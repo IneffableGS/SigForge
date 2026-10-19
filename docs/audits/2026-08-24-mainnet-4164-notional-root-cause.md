@@ -74,7 +74,7 @@ so percentage-of-equity sizing produced a sub-minNotional order.
 
 ## 7. Human action (after fix review)
 
-Re-generate a fresh approval (`sig-forge pilot request --phase mainnet200
+Re-generate a fresh approval (`sf pilot request --phase mainnet200
 --consent-real --notional 5.6`) and perform the next HITL confirm. The order
 should now submit amount = 5.6 / price (>= minNotional).
 

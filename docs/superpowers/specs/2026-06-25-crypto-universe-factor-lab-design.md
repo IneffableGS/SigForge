@@ -145,9 +145,9 @@ universe:
 | `GET /universe/stats` | 过滤后币数、24h 总成交额等 |
 
 ```powershell
-sig-forge universe list --exchange binance --search SOL
-sig-forge universe refresh
-sig-forge universe stats
+sf universe list --exchange binance --search SOL
+sf universe refresh
+sf universe stats
 ```
 
 ### 3.4 UI
@@ -244,9 +244,9 @@ if mode in (universe, watchlist):
 ### 4.3 CLI
 
 ```powershell
-sig-forge analyze BTC/USDT --profile single_deep
-sig-forge scan --profile universe_momentum
-sig-forge scan --profile universe_momentum --dry-run   # 仅输出榜单
+sf analyze BTC/USDT --profile single_deep
+sf scan --profile universe_momentum
+sf scan --profile universe_momentum --dry-run   # 仅输出榜单
 ```
 
 ---
@@ -371,11 +371,11 @@ CREATE TABLE factor_ic (
 ### 5.5 CLI
 
 ```powershell
-sig-forge factor compute --profile factor_research
-sig-forge factor ic --horizon 4h --window 30d
-sig-forge factor rank --profile universe_momentum --top 30
-sig-forge factor report --factor funding_zscore --json
-sig-forge factor correlate --window 30d
+sf factor compute --profile factor_research
+sf factor ic --horizon 4h --window 30d
+sf factor rank --profile universe_momentum --top 30
+sf factor report --factor funding_zscore --json
+sf factor correlate --window 30d
 ```
 
 ---

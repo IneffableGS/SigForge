@@ -25,7 +25,7 @@ Live 路径已产品化：`TradeIntent` → AlphaGate → SignalBridge(freqtrade
 
 1. `workflow run analyze`（`bridge_paper.mode=paper`）产生 bridge intent + paper fill + ledger `paper_alpha`
 2. `mode=shadow` 仅 intent（status/target=shadow）+ artifact，无 fill / 无 paper_alpha
-3. `sig-forge paper timeline` / `paper pnl` 能读到上述数据
+3. `sf paper timeline` / `paper pnl` 能读到上述数据
 4. `trade --paper` 与 workflow 写入同一套 bridge/ledger 语义
 5. 现有 freqtrade → `live_alpha` 回归仍绿
 
@@ -90,8 +90,8 @@ flowchart LR
 ### CLI
 
 ```text
-sig-forge paper timeline [--trace-id ...] [--symbol ...] [--limit N] [--json]
-sig-forge paper pnl [--symbol ...] [--window 30d] [--json]
+sf paper timeline [--trace-id ...] [--symbol ...] [--limit N] [--json]
+sf paper pnl [--symbol ...] [--window 30d] [--json]
 ```
 
 - `timeline`：gate → intent → fill → ledger `paper_alpha`（按 trace/symbol）

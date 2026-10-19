@@ -236,7 +236,7 @@ def check_l2_forecast(
     if cfg.require_ml_direction_ok and "ml-direction" in models_cfg and settings.forecast.prediction.enabled:
         if "ml-direction" not in registered:
             messages.append(
-                "ml-direction 未注册（无 .joblib 产物）；请运行 `sig-forge forecast-train`"
+                "ml-direction 未注册（无 .joblib 产物）；请运行 `sf forecast-train`"
             )
         else:
             status = forecast.model_health.get("ml-direction")

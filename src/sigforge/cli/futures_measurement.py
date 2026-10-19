@@ -1,4 +1,4 @@
-"""``sig-forge futures-measurement`` - Futures measurement capability surface.
+"""``sf futures-measurement`` - Futures measurement capability surface.
 
 Read-only surface for the Frozen-Zone-independent Futures measurement plane:
 

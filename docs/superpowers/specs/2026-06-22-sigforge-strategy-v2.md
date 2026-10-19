@@ -31,9 +31,9 @@
 
 | 命令 | 回答的问题 |
 |------|------------|
-| `sig-forge analyze` | 现在该不该关注/偏多偏空？为什么？ |
-| `sig-forge forecast-walkforward` | 预测模型 historically 靠谱吗？ |
-| `sig-forge trade` | （可选）在风控下执行 |
+| `sf analyze` | 现在该不该关注/偏多偏空？为什么？ |
+| `sf forecast-walkforward` | 预测模型 historically 靠谱吗？ |
+| `sf trade` | （可选）在风控下执行 |
 
 **非目标**：成为 Freqtrade 替代品、成为 MiroFish 完整克隆、成为全自动印钞机。
 

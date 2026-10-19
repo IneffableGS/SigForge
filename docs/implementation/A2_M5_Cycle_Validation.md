@@ -23,7 +23,7 @@
   - `check_exit_c`：**证据链完整**（退出标准 C）——两周期参与假设的 状态 + IC + reason 齐全（creation-only 脚手架除外）。
   - `check_exit_d`：**分配端到端**（退出标准 D）——Passed → Candidate → Eligible Pool 可查询，且永不与 bandit arm 碰撞。
   - `run_cycle_validation`：端到端装配，输出 `CycleValidationReport`（两个周期 digest + 4 项断言 + passed）。
-- CLI `sig-forge alpha cycle check --cycle-start <ISO> [--eval-db ...]`。
+- CLI `sf alpha cycle check --cycle-start <ISO> [--eval-db ...]`。
 - Registry 跨进程恢复：`hypothesis_registry.restore_from_ledger` 从 Ledger 重建投影，revive 非 builtin 的草稿批准假设（H06+）；批准事件证据携带完整 V1 contract（M4 追加字段，向后兼容）。
 - 验证：`tests/test_cycle_correlation.py`。
 

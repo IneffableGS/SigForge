@@ -2,7 +2,7 @@
 # Where to put values:
 #   - API keys / webhooks → .env (see .env.example)
 #   - Feature toggles / model lists → config/sigforge.yaml
-# Verify fill status: sig-forge admin doctor --secrets
+# Verify fill status: sf admin doctor --secrets
 
 version: 1
 
@@ -92,7 +92,7 @@ secrets:
 
   - env_var: GOOGLE_API_KEY
     paid: paid
-    purpose: Gemini Google Search grounding for `sig-forge news`
+    purpose: Gemini Google Search grounding for `sf news`
     website: https://aistudio.google.com/apikey
     signup: https://aistudio.google.com/
     resolver: env.GOOGLE_API_KEY

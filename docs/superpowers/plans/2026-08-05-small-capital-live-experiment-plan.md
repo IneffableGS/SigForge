@@ -72,7 +72,7 @@ from sigforge.cli import trade as trade_mod
 
 
 def _subparsers() -> argparse._SubParsersAction:
-    parser = argparse.ArgumentParser(prog="sig-forge")
+    parser = argparse.ArgumentParser(prog="sf")
     return parser.add_subparsers(dest="command", required=True)
 
 
@@ -515,31 +515,31 @@ Expected: `live native BinanceExchange None`.
 - [ ] **Step 2: live-preflight**
 Run:
 ```powershell
-sig-forge admin live-preflight --symbol BTC/USDT
+sf admin live-preflight --symbol BTC/USDT
 ```
 Expected: ok=true (layer health + ML artifact).
 
 - [ ] **Step 3: Dry-run trade (no order)**
 Run:
 ```powershell
-sig-forge trade BTC/USDT --live --config-dir config/small_live --data-dir data/small_live --dry-run --json
+sf trade BTC/USDT --live --config-dir config/small_live --data-dir data/small_live --dry-run --json
 ```
 Expected: risk pre-check passes; no order_id; no approval created.
 
 - [ ] **Step 4: Native recovery**
 Run:
 ```powershell
-sig-forge admin native-recovery --config-dir config/small_live --data-dir data/small_live --all-symbols --json
+sf admin native-recovery --config-dir config/small_live --data-dir data/small_live --all-symbols --json
 ```
 Expected: exit 0, `opens_blocked=false`, `truth_verified=true`, `reconciliation_pass=true`.
 
 - [ ] **Step 5: Kill/resume + flatten drills**
 Run:
 ```powershell
-sig-forge admin kill --data-dir data/small_live --confirm KILL
-sig-forge admin kill-status --data-dir data/small_live
-sig-forge admin resume --data-dir data/small_live --confirm RESUME
-sig-forge admin flatten --config-dir config/small_live --data-dir data/small_live --mode live --confirm FLATTEN
+sf admin kill --data-dir data/small_live --confirm KILL
+sf admin kill-status --data-dir data/small_live
+sf admin resume --data-dir data/small_live --confirm RESUME
+sf admin flatten --config-dir config/small_live --data-dir data/small_live --mode live --confirm FLATTEN
 ```
 Expected: kill → status shows kill_switch=true; resume restores; flatten on empty account → ok, no orders.
 
@@ -547,7 +547,7 @@ Expected: kill → status shows kill_switch=true; resume restores; flatten on em
 Run:
 ```powershell
 .venv\Scripts\python.exe -m pytest tests/test_approval_expired.py tests/test_execution_quote_stale_gate.py tests/test_capital_thin_limits_settings.py tests/test_ops_gate_soft_block.py -q
-sig-forge admin ops-gate --phase all --json
+sf admin ops-gate --phase all --json
 ```
 Expected: tests PASS; ops-gate verdict reflects current samples (likely `no_go`); with `force_open=false`, an OPEN path reports the ops-gate soft-block (application-layer, `ops_gate_block` state) instead of silently passing.
 
@@ -561,16 +561,16 @@ Expected: hashes unchanged from a pre-run baseline; no new `santiment/`, `etf_fl
 - [ ] **Step 8: First real trade (HITL, operator-only)**
 Run:
 ```powershell
-sig-forge trade BTC/USDT --live --config-dir config/small_live --data-dir data/small_live --json
-sig-forge trade-confirm <approval_id> --live --config-dir config/small_live --data-dir data/small_live --json
+sf trade BTC/USDT --live --config-dir config/small_live --data-dir data/small_live --json
+sf trade-confirm <approval_id> --live --config-dir config/small_live --data-dir data/small_live --json
 ```
 Expected: approval_id created; after explicit confirm, order fills; `live_alpha` row with fill_id/oms_fill=true appears in `data/small_live/sigforge_evaluation.db`; `admin native-recovery` still PASSES afterwards.
 
 - [ ] **Step 9: First-week manual daily-loss stop procedure (operator discipline, NOT automatic)**
 - Check equity daily; when day PnL reaches **-10 USDT (manual threshold)**, immediately run:
 ```powershell
-sig-forge admin kill --data-dir data/small_live --confirm KILL
-sig-forge admin flatten --config-dir config/small_live --data-dir data/small_live --mode live --confirm FLATTEN
+sf admin kill --data-dir data/small_live --confirm KILL
+sf admin flatten --config-dir config/small_live --data-dir data/small_live --mode live --confirm FLATTEN
 ```
 - Do not describe -10 USDT as a maximum loss or a system guarantee; the automatic RiskStateService loop is NOT wired into the runtime.
 

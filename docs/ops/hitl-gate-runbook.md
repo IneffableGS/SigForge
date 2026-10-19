@@ -14,7 +14,7 @@
 ## 1. Pre-trade gate (read-only, fail-closed)
 
 ```powershell
-sig-forge admin hitl-gate --config-dir config/small_live --data-dir data/small_live --json
+sf admin hitl-gate --config-dir config/small_live --data-dir data/small_live --json
 ```
 
 - Expect `"verdict": "READY"` and exit code 0.
@@ -31,11 +31,11 @@ sig-forge admin hitl-gate --config-dir config/small_live --data-dir data/small_l
 
 ```powershell
 # Step 8A - generate approval only (no order; order_success=null when pending)
-sig-forge trade BTC/USDT --live --config-dir config/small_live --data-dir data/small_live --json
+sf trade BTC/USDT --live --config-dir config/small_live --data-dir data/small_live --json
 # If the analysis is HOLD, no approval is produced - stop.
 
 # Step 8B - the ONLY real-order entry, after human review
-sig-forge trade-confirm <approval_id> --live --config-dir config/small_live --data-dir data/small_live --json
+sf trade-confirm <approval_id> --live --config-dir config/small_live --data-dir data/small_live --json
 ```
 
 - Approval expiry / safety / risk / kill / flatten semantics are enforced by
@@ -47,10 +47,10 @@ sig-forge trade-confirm <approval_id> --live --config-dir config/small_live --da
 
 ```powershell
 # Optional informational annex while still BLOCKED (verdict unaffected)
-sig-forge admin hitl-gate --config-dir config/small_live --data-dir data/small_live --check-fills --json
+sf admin hitl-gate --config-dir config/small_live --data-dir data/small_live --check-fills --json
 
 # First-order evidence aggregator (real fills only)
-sig-forge admin first-order-evidence --config-dir config/small_live --data-dir data/small_live --json
+sf admin first-order-evidence --config-dir config/small_live --data-dir data/small_live --json
 ```
 
 - Until a real native/freqtrade fill exists, the evidence report is

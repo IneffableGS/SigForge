@@ -14,7 +14,7 @@ services:
       - ./freqtrade/user_data/strategies:/app/freqtrade/user_data/strategies:ro
     command: >
       sh -c "pip install -e '.[dev,api,news,prediction]' &&
-             sig-forge serve --host 0.0.0.0 --port 8000"
+             sf serve --host 0.0.0.0 --port 8000"
 
   freqtrade:
     image: freqtradeorg/freqtrade:stable

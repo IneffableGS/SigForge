@@ -483,7 +483,7 @@ def print_model_health_block(mh: dict) -> None:
             if ml.get("enabled") and not ml.get("registered"):
                 print(
                     f"  hint: ml-direction needs artifacts in {ml.get('artifact_dir')} "
-                    "(run `sig-forge forecast-train BTC/USDT`)"
+                    "(run `sf forecast-train BTC/USDT`)"
                 )
     if runtime := mh.get("forecast_runtime"):
         for model_id, info in sorted(runtime.items()):

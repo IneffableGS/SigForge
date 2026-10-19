@@ -56,7 +56,7 @@ class AgentLeaderboard:
     def render_markdown(self, regime: str | None = None) -> str:
         entries = self.compute(regime)
         if not entries:
-            return "# Agent 排行榜\n\n暂无已评估信号数据。先运行 `sig-forge analyze` 再 `sig-forge outcomes`。"
+            return "# Agent 排行榜\n\n暂无已评估信号数据。先运行 `sf analyze` 再 `sf outcomes`。"
         lines = ["# Agent 排行榜 (Alpha Arena 风格)", ""]
         if regime:
             lines.append(f"Regime: `{regime}`")

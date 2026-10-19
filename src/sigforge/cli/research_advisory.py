@@ -130,7 +130,7 @@ def _confirm_paper(approval_id: str) -> int:
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(prog="sig-forge research-advisory")
+    parser = argparse.ArgumentParser(prog="sf research-advisory")
     sub = parser.add_subparsers(dest="command", required=True)
     sub.add_parser("list")
     show = sub.add_parser("show")

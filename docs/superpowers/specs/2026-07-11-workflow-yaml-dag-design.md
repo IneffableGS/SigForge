@@ -9,7 +9,7 @@
 
 ## 1. 背景与目标
 
-`AnalyzeService` 将 L1→L4 写死在代码中。本期新增 **WorkflowEngine**：用 YAML 描述节点 DAG，经 `sig-forge workflow run` 执行。
+`AnalyzeService` 将 L1→L4 写死在代码中。本期新增 **WorkflowEngine**：用 YAML 描述节点 DAG，经 `sf workflow run` 执行。
 
 **方案 B（双轨）：**
 
@@ -148,9 +148,9 @@ nodes:
 ## 7. CLI
 
 ```text
-sig-forge workflow list
-sig-forge workflow validate <name>
-sig-forge workflow run <name> [--symbol ...] [--timeframe ...] [--dry-run] [--json]
+sf workflow list
+sf workflow validate <name>
+sf workflow run <name> [--symbol ...] [--timeframe ...] [--dry-run] [--json]
 ```
 
 - `dry-run`：只解析与拓扑，不调外部 API

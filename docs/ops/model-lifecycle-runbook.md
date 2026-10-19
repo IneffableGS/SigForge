@@ -30,7 +30,7 @@ For `demo` / `small_live` target stages, the lifecycle registry MUST be
 explicitly initialized before ml-direction can register or load:
 
 ```powershell
-sig-forge admin model-lifecycle init --data-dir data/soak_testnet_v2 --operator ops --json
+sf admin model-lifecycle init --data-dir data/soak_testnet_v2 --operator ops --json
 ```
 
 If the registry is missing for `demo`/`small_live`, admission and registration
@@ -41,10 +41,10 @@ are fail-closed (`lifecycle registry unavailable`). `research` / `backtest` /
 
 ```powershell
 # Advisory first (read-only; never writes, never suspends)
-sig-forge admin model-health-check --decay 0.7 --oos-ic-mean 0.01 --json
+sf admin model-health-check --decay 0.7 --oos-ic-mean 0.01 --json
 
 # Human-executed suspension
-sig-forge admin model-lifecycle suspend --model-id <model_id> --reason "decay breach" --operator ops --data-dir data/soak_testnet_v2 --json
+sf admin model-lifecycle suspend --model-id <model_id> --reason "decay breach" --operator ops --data-dir data/soak_testnet_v2 --json
 ```
 
 Once suspended, admission BLOCKS the model at runtime even if promotion
@@ -53,25 +53,25 @@ records still allow the stage.
 ## 4. Revalidation (human action)
 
 ```powershell
-sig-forge admin model-lifecycle status --model-id <model_id> --data-dir data/soak_testnet_v2 --json
+sf admin model-lifecycle status --model-id <model_id> --data-dir data/soak_testnet_v2 --json
 # after revalidation evidence is accepted:
-sig-forge admin model-lifecycle revalidate --model-id <model_id> --reason "revalidation passed" --operator ops --data-dir data/soak_testnet_v2 --json
+sf admin model-lifecycle revalidate --model-id <model_id> --reason "revalidation passed" --operator ops --data-dir data/soak_testnet_v2 --json
 ```
 
 ## 4b. Demotion / Kill (human action, Sprint 17)
 
 ```powershell
 # Demote: invalidates prior promotion; runtime BLOCKED until re-promotion
-sig-forge admin model-lifecycle demote --model-id <model_id> --to-stage backtest `
+sf admin model-lifecycle demote --model-id <model_id> --to-stage backtest `
   --reason "quality regression" --operator ops --data-dir data/soak_testnet_v2 --json
 
 # Kill: terminal, no revival (even revalidate is rejected at the registry)
-sig-forge admin model-lifecycle kill --model-id <model_id> `
+sf admin model-lifecycle kill --model-id <model_id> `
   --reason "falsified" --operator ops --confirm KILL_MODEL `
   --data-dir data/soak_testnet_v2 --json
 
 # Read-only audit check
-sig-forge admin model-lifecycle check --model-id <model_id> --data-dir data/soak_testnet_v2 --json
+sf admin model-lifecycle check --model-id <model_id> --data-dir data/soak_testnet_v2 --json
 ```
 
 After a demotion, the model must be re-promoted (new promotion record newer

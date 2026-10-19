@@ -35,8 +35,8 @@ Live Testnet rows below are **Ops-executed**; archive outputs under `data/soak_t
 ### D1 — Kill
 
 ```text
-sig-forge admin kill --confirm=KILL_HALT --reason=drill --data-dir=data/soak_testnet_v2
-sig-forge admin kill-status --data-dir=data/soak_testnet_v2 --json
+sf admin kill --confirm=KILL_HALT --reason=drill --data-dir=data/soak_testnet_v2
+sf admin kill-status --data-dir=data/soak_testnet_v2 --json
 ```
 
 | Check | Expected | Result | Evidence path |
@@ -48,7 +48,7 @@ sig-forge admin kill-status --data-dir=data/soak_testnet_v2 --json
 ### D2 — Flatten
 
 ```text
-sig-forge admin flatten --confirm=FLATTEN_POSITION --symbols=BTC/USDT \
+sf admin flatten --confirm=FLATTEN_POSITION --symbols=BTC/USDT \
   --mode=testnet --config-dir=config/soak_testnet --data-dir=data/soak_testnet_v2 --json
 ```
 
@@ -62,7 +62,7 @@ sig-forge admin flatten --confirm=FLATTEN_POSITION --symbols=BTC/USDT \
 
 ```text
 # With HALTED persisted: restart process / rebuild app
-sig-forge admin kill-status --data-dir=data/soak_testnet_v2 --json
+sf admin kill-status --data-dir=data/soak_testnet_v2 --json
 ```
 
 | Check | Expected | Result | Evidence path |
@@ -83,8 +83,8 @@ sig-forge admin kill-status --data-dir=data/soak_testnet_v2 --json
 ### D5 — Reconcile / Resume
 
 ```text
-sig-forge admin native-recovery --mode=testnet --config-dir=config/soak_testnet --data-dir=data/soak_testnet_v2
-sig-forge admin resume --confirm=RESUME_TRADING --data-dir=data/soak_testnet_v2
+sf admin native-recovery --mode=testnet --config-dir=config/soak_testnet --data-dir=data/soak_testnet_v2
+sf admin resume --confirm=RESUME_TRADING --data-dir=data/soak_testnet_v2
 ```
 
 | Check | Expected | Result | Evidence path |

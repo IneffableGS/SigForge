@@ -19,7 +19,7 @@ powershell -ExecutionPolicy Bypass -File scripts/p0_daily_check.ps1
 | A1 | FT **仅 1 个**实例 | `p0_ensure_single_ft.ps1` 或 `p0_daily_check` | 仅 1 个 `p0_ft_trade.py`；无独立 `freqtrade.exe` 重复栈 |
 | A2 | Heartbeat 新鲜 | 读 `data/freqtrade_heartbeat.json` | age **< 120s**；`source=SigForgeSignalStrategy`；`pid` 与 FT 进程一致 |
 | A3 | Serve 健康 | `curl http://127.0.0.1:8000/health` | `status: ok` |
-| A4 | Bridge 路径正确 | `sig-forge admin freqtrade-health` | `bridge_path=data\sigforge_signals.db`；**不存在**活跃误路径 `data/data/...` |
+| A4 | Bridge 路径正确 | `sf admin freqtrade-health` | `bridge_path=data\sigforge_signals.db`；**不存在**活跃误路径 `data/data/...` |
 | A5 | Cron FillIngest | 任务计划 `SigForge-P0-FillIngest` | Ready；上次结果 0；每 10 分钟 |
 | A6 | Testnet API | `python scripts/p0_validate_testnet.py` | exit 0（每周或变更 key 后必跑） |
 
@@ -36,7 +36,7 @@ powershell -ExecutionPolicy Bypass -File scripts/p0_daily_check.ps1
 
 | # | 检查项 | 命令 | 通过标准 |
 |---|--------|------|----------|
-| B1 | Fill 回灌 | `sig-forge admin fill-ingest --json` | 无报错；有新 fill 时 `ingested > 0` |
+| B1 | Fill 回灌 | `sf admin fill-ingest --json` | 无报错；有新 fill 时 `ingested > 0` |
 | B2 | 样本量 | `alpha-report --json` → `sample_progress.live_count` | 较昨日 **不下降**（勿清 ledger） |
 | B3 | Soak 跨度 | `soak_days` / `soak_days_target` | 随末笔样本推进；目标 **14 天** |
 | B4 | Gate | `gate_ready` | `false` 正常直至 **50 笔 + soak_ready** |
@@ -54,7 +54,7 @@ powershell -ExecutionPolicy Bypass -File scripts/p0_daily_check.ps1
 | # | 动作 | 何时 | 命令 |
 |---|------|------|------|
 | C1 | 手动 trade | L4 出 intent 且 layer_health 通过 | demo 环境：`python scripts/native_soak_trade.py ETH/USDT --confirm`（classic testnet 已退役） |
-| C2 | Watch 扫描 | serve 已开、`alerts.run_on_serve` | 自动；或 `sig-forge watch --once` |
+| C2 | Watch 扫描 | serve 已开、`alerts.run_on_serve` | 自动；或 `sf watch --once` |
 | C3 | 清 stale cache | L1 质量分 <80 且 cache stale | 删 `data/sigforge_market_cache.db` 后 **只跑 1 次** trade |
 
 > 弱信号 `hold` 是设计行为，不是故障。样本靠 **持续运行 + 偶发强信号**，勿为凑数降阈值。

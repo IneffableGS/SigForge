@@ -71,7 +71,7 @@ class BriefService:
                 ]
             )
         sections.append("---")
-        sections.append("*执行交易请使用 `sig-forge trade`，本简报仅分析。*")
+        sections.append("*执行交易请使用 `sf trade`，本简报仅分析。*")
         signal_section = self._signal_review_section(symbols)
         if signal_section:
             sections.extend(["", signal_section])

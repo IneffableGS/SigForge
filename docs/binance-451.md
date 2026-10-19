@@ -6,7 +6,7 @@
 
 1. **多源 fallback**：期货公开 API → 现货公开 API → CCXT 期货 → CCXT 现货
 2. **统一守卫**：K 线数 `< min_ohlcv_bars` 时 `analyze` / `trade` 返回错误，**不会**在空行情下给出交易方向
-3. **诊断**：`sig-forge doctor --market-data BTC/USDT`
+3. **诊断**：`sf doctor --market-data BTC/USDT`
 
 ## 处理建议
 

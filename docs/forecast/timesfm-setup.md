@@ -36,8 +36,8 @@ forecast:
 ## 验证
 
 ```bash
-sig-forge admin doctor --model-health-runtime
-sig-forge analyze BTC/USDT
+sf admin doctor --model-health-runtime
+sf analyze BTC/USDT
 ```
 
 在 analyze 输出的 `model_health` 中查看 `macro-timesfm` 是否为 `ok`。

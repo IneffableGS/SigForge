@@ -88,7 +88,7 @@ async def run_alert_watch_loop(
     profile: str | None = None,
     volume_ping_filter: bool | None = None,
 ) -> None:
-    """Long-running alert daemon — used by `sig-forge watch` and `sig-forge serve`."""
+    """Long-running alert daemon — used by `sf watch` and `sf serve`."""
     from sigforge.application.profile_router import resolve_watch_profile
 
     settings = app.settings

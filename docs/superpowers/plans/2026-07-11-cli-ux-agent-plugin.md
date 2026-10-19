@@ -64,7 +64,7 @@
 - Test: `tests/test_ask_service.py`
 
 - [ ] Ask reads cache/snapshot headlines only; never creates approval
-- [ ] CLI `sig-forge ask "..."` with optional `--symbol`
+- [ ] CLI `sf ask "..."` with optional `--symbol`
 
 ### Task 4: Terminal HITL
 

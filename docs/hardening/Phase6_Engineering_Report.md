@@ -76,7 +76,7 @@ Build the engineering tooling that enables the Phase 6 Go/No-Go decision:
      walk_forward_spine_v0: true
      live_comparison_v0: true
    ```
-2. **生成 Gate 证据包**：`sig-forge admin live-gate BTC/USDT --save`
+2. **生成 Gate 证据包**：`sf admin live-gate BTC/USDT --save`
 3. **填写书面批准**：`docs/hardening/Phase6_GoNoGo_Template.md`
 4. **观察窗**：30 天 Testnet 运行，用 `admin observation-log` 记录并解释所有事故
 5. **宣布 Personal Production Grade**：所有 AC 通过后归档 Go/No-Go 文档

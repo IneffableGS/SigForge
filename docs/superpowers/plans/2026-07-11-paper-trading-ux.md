@@ -205,8 +205,8 @@ Respect `settings.execution.auto_confirm_modes` — paper already typically auto
 - [ ] **Step 2: Implement**
 
 ```text
-sig-forge paper timeline [--trace-id] [--symbol] [--limit] [--json]
-sig-forge paper pnl [--symbol] [--window 30d] [--json]
+sf paper timeline [--trace-id] [--symbol] [--limit] [--json]
+sf paper pnl [--symbol] [--window 30d] [--json]
 ```
 
 timeline: join bridge intents/fills + ledger rows for `paper_alpha`.  

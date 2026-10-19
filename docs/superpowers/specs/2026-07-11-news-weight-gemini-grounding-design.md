@@ -9,7 +9,7 @@
 ## 1. 目标
 
 1. **分析路径：** 指定币种 `analyze`/`trade` 时附带新闻摘要，新闻进入 L3→L4 sentiment 权重；**不**每次调用 grounding。  
-2. **独立命令：** `sig-forge news <SYMBOL>` 用 **Gemini + Google Search grounding** 按币实时搜网并摘要。  
+2. **独立命令：** `sf news <SYMBOL>` 用 **Gemini + Google Search grounding** 按币实时搜网并摘要。  
 3. **不做：** deep search、全市场 cron/watch 刷新闻、用搜网替换 L5。
 
 ---
@@ -27,10 +27,10 @@
 
 ---
 
-## 3. B — `sig-forge news`
+## 3. B — `sf news`
 
 ```
-sig-forge news BTC/USDT [--push] [--json]
+sf news BTC/USDT [--push] [--json]
 ```
 
 - 模块：`src/sigforge/intelligence/gemini_grounding.py`  
@@ -64,5 +64,5 @@ news_search:
 
 - [x] `analyze` 报告情报层含新闻摘要；`research.plugins` 含 news_digest  
 - [x] sentiment / 合议受新闻分数影响（单元测试可测 SentimentAgent）  
-- [x] `sig-forge news BTC/USDT` 在有 GOOGLE_API_KEY + google-genai 时可跑；无 key 失败信息清晰  
+- [x] `sf news BTC/USDT` 在有 GOOGLE_API_KEY + google-genai 时可跑；无 key 失败信息清晰  
 - [x] 无 deep search 代码路径  

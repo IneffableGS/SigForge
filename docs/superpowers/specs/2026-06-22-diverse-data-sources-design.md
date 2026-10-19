@@ -355,7 +355,7 @@ defi = await fetch DEFI
 
 ## 验收标准（阶段 1）
 
-1. 配置 `COINGLASS_API_KEY` 后，`sig-forge analyze BTC/USDT` 报告含：链上净流入代理、清算 24h、多空比
+1. 配置 `COINGLASS_API_KEY` 后，`sf analyze BTC/USDT` 报告含：链上净流入代理、清算 24h、多空比
 2. 无 Key 时报告仍含 Binance 多空比 + Derived dominance，且不崩溃
 3. 报告 DeFi 段展示 **Ethereum + Solana**（及配置的第三链）TVL 与稳定币总市值
 4. `pytest` 全绿，新增测试 ≥ 15 例

@@ -26,7 +26,7 @@ Memory 注入 + 数据注入 → 结构化草稿 → V1 契约校验 → 人工�
   - `approve_draft` / `reject_draft`：批准 → 注册为 `AlphaHypothesis` 并写入 Lifecycle Ledger（creation event 证据携带 author-of-record + provenance）；驳回 → 返回决策，不触碰 Ledger。
   - `draft_from_legacy` / `legacy_alignment_report`：Legacy Adapter + 输出对齐（mapped / missing 字段）。
   - `DraftStore`：草稿 JSON 存储（注册前 pending 态；注册后由 Ledger 接管真相）。
-- CLI `sig-forge alpha draft|list|approve|reject`（注册到 `main.py`）。
+- CLI `sf alpha draft|list|approve|reject`（注册到 `main.py`）。
 - 验证：`tests/test_draft_pipeline.py`；更新 `tests/test_p2_evolution.py` 断言 deprecation + 输出对齐。
 
 **范围外（不做）**

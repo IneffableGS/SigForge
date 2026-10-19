@@ -75,7 +75,7 @@ flags      = recovery_v0 + risk_guard_v0 + oms_lifecycle_v0 + native_alpha_proje
 
 ```powershell
 # 每次进程新建后先 Recovery（Mandatory）
-sig-forge admin native-recovery --config-dir config/soak_testnet --data-dir data/soak_testnet --all-symbols --json
+sf admin native-recovery --config-dir config/soak_testnet --data-dir data/soak_testnet --all-symbols --json
 
 # 交易（脚本需能读到 .env 中的 LLM_API_KEY；必要时先 bootstrap_env）
 python scripts/native_soak_trade.py BTC/USDT --confirm

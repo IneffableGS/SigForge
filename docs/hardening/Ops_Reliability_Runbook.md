@@ -61,7 +61,7 @@
 运维可手动跑一轮 ops 健康检查并打印 report（JSON）：
 
 ```bash
-sig-forge admin ops-health-tick --data-dir data
+sf admin ops-health-tick --data-dir data
 ```
 
 它构造 `OpsReliabilityService` + `OpsReliabilityRunner`，采集执行面输入

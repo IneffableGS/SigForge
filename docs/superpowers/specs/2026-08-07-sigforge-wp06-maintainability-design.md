@@ -58,7 +58,7 @@ known baseline issues (NOT caused by WP-05):
 
 ### 2.3 Runtime facts (must be stated truthfully in docs)
 
-- `sig-forge serve` starts: FastAPI + optional alert **watch loop**
+- `sf serve` starts: FastAPI + optional alert **watch loop**
   (analysis/scan only, emits no orders) + fill-ingest (freqtrade backend) +
   heartbeat writer. **There is no trading loop inside serve.**
 - Startup Recovery / `ExecutionTruthStartup` is **not** wired into `serve`.
@@ -164,7 +164,7 @@ Findings:
 
 | # | Doc | Claim | Reality | Fix |
 | --- | --- | --- | --- | --- |
-| D1 | `README.md` line 12 | `sig-forge serve` = “后台 30 分钟开仓扫描” | serve runs an analysis/alert watch; **no orders** | Reword |
+| D1 | `README.md` line 12 | `sf serve` = “后台 30 分钟开仓扫描” | serve runs an analysis/alert watch; **no orders** | Reword |
 | D2 | post-audit design doc §5 | R10 = OPEN; R8/R9 = PARTIAL | R10 “silent” part resolved (WP-04/05 logging); R8/R9 still NOT VERIFIED (WP-08) | Update status matrix |
 | D3 | audit doc line 488 | watchdog uses “OpsNotifier + FeishuNotifier” | WP-05 watchdog uses `FeishuNotifier` only | Correct |
 | D4 | NF-P3-3 | “profile 矩阵写入 docs/ops” promised | No profile matrix exists in `docs/ops` | Add profile matrix |

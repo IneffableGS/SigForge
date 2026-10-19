@@ -31,12 +31,12 @@ REAL_TRADING_ELIGIBLE（small_live_readiness.py，33 字段全 True，当前 NON
 **可以。** Pilot 是 `IntentSource.HUMAN` 的受控执行测试路径，与 Alpha/certification 隔离：
 
 ```text
-sig-forge pilot readiness --phase mainnet200 --runtime-truth <file>   # 13/13 offline gate
-sig-forge pilot request --phase mainnet200 --consent-real --notional 5.6
+sf pilot readiness --phase mainnet200 --runtime-truth <file>   # 13/13 offline gate
+sf pilot request --phase mainnet200 --consent-real --notional 5.6
   -> approval_id
-sig-forge pilot confirm --approval-id <id> --consent-real              # HITL -> OMS -> Binance
-sig-forge pilot exit --phase mainnet200 --consent-real                 # reduce-only exit
-sig-forge pilot status --phase mainnet200                             # state
+sf pilot confirm --approval-id <id> --consent-real              # HITL -> OMS -> Binance
+sf pilot exit --phase mainnet200 --consent-real                 # reduce-only exit
+sf pilot status --phase mainnet200                             # state
 ```
 
 前置：`config/pilot`（或 `--config-dir`）、`pilot_data`（`--data-dir`）、
@@ -77,7 +77,7 @@ certified candidate（未来 R 研究产出，满足 22bps CI low + >=50 OOS + �
 
 ### 5.1 serve-trading（执行 runtime，无自动交易）
 ```text
-sig-forge serve-trading --env mainnet --confirm-live \
+sf serve-trading --env mainnet --confirm-live \
   --config-dir config/small_live --data-dir data/small_live
 ```
 环境：`BINANCE_MAINNET_API_KEY` / `BINANCE_MAINNET_API_SECRET`。
@@ -87,7 +87,7 @@ build_app(mode=live) -> startup recovery（truth/reconciliation）-> uvicorn。
 
 ### 5.2 单发 CLI trade
 ```text
-sig-forge trade SOL/USDT --live --confirm \
+sf trade SOL/USDT --live --confirm \
   --config-dir config/small_live --data-dir data/small_live
 ```
 live 模式强制 MAINNET Truth/Reconciliation + Risk refresh（`ensure_live_startup_truth_and_risk`）。
@@ -114,16 +114,16 @@ live 模式强制 MAINNET Truth/Reconciliation + Risk refresh（`ensure_live_sta
 
 ```text
 # kill switch
-sig-forge admin kill --config-dir config/small_live --data-dir data/small_live --reason <r>
-sig-forge admin kill-status --config-dir config/small_live --data-dir data/small_live
+sf admin kill --config-dir config/small_live --data-dir data/small_live --reason <r>
+sf admin kill-status --config-dir config/small_live --data-dir data/small_live
 
 # emergency flatten（reduce-only，close positions）
-sig-forge admin flatten --config-dir config/small_live --data-dir data/small_live \
+sf admin flatten --config-dir config/small_live --data-dir data/small_live \
   --reason <r> --operator <op> [--symbols SOL/USDT] [--confirm]
 
 # reconciliation / flat
-sig-forge admin ledger-reconcile --config-dir config/small_live --data-dir data/small_live
-sig-forge admin audit-reconcile --data-dir data/small_live
+sf admin ledger-reconcile --config-dir config/small_live --data-dir data/small_live
+sf admin audit-reconcile --data-dir data/small_live
 scripts/ops/daily_check.py  # flat_verified
 ```
 
@@ -134,7 +134,7 @@ opens_allowed=False；手动触发需 `--confirm`。flatten 走 `EmergencyFlatte
 
 - `serve-trading --env testnet` / `--mode testnet`：classic testnet 退役，fail-closed
   （rc=3）；必须 `--env demo` 做测试环境。
-- `sig-forge serve`：API/observation runtime，无 trading loop、无自动下单、不跑
+- `sf serve`：API/observation runtime，无 trading loop、无自动下单、不跑
   startup recovery；不能误当作执行入口。
 - `alpha_runtime_enabled`：shadow/audit_only，永不 live（不产生真实订单）。
 - `--mode live`：legacy 别名，须与 `--env` 一致，不能单独开启 mainnet。

@@ -75,11 +75,11 @@ P5 正在等待真实时间（168h）。
 从实际的 pilot 挂载器 docstring 追踪，并对照源码核验：
 
 ```text
-Human CLI (sig-forge pilot request --phase mainnet200 --consent-real)
+Human CLI (sf pilot request --phase mainnet200 --consent-real)
   -> PilotHarness -> TradeIntent(IntentSource.HUMAN)
   -> ExecutionPipeline.propose
        run_protector -> RiskGuard.pre -> ApprovalManager.create_pending (HITL)
-  -> (人工) sig-forge pilot confirm --consent-real
+  -> (人工) sf pilot confirm --consent-real
   -> ExecutionPipeline.confirm_and_execute
        run_protector -> ApprovalManager.confirm (原子，防重放)
        -> RiskGuard pre + PositionSizer + RiskGuard post

@@ -70,9 +70,9 @@ Obscura (9222) → WebScrapeProvider.fetch(url) → RawDocument
 |------|-------------|
 | Alpha 模块 | `alpha.enabled: true` |
 | Freqtrade 执行 | `execution.backend: freqtrade` |
-| 定时回灌 | cron: `sig-forge admin fill-ingest` |
-| 每日看板 | `sig-forge admin alpha-report` |
-| 执行损耗 | `sig-forge admin execution-gap` |
+| 定时回灌 | cron: `sf admin fill-ingest` |
+| 每日看板 | `sf admin alpha-report` |
+| 执行损耗 | `sf admin execution-gap` |
 | 衰减 | `alpha.decay_metric: ic` |
 | 基准 | `alpha.benchmark: btc_buy_hold` |
 
@@ -101,7 +101,7 @@ Obscura (9222) → WebScrapeProvider.fetch(url) → RawDocument
 | 符号回归 / GP | `gplearn` 或 PySR；IC 门禁后入库 |
 | 中性化 | 对 BTC beta / OI 分层中性 |
 | 单因子衰减 | rolling IC → leaderboard 自动降权 |
-| CLI | `sig-forge factor mine`（默认 `--ingest` 写入 panel + IC） |
+| CLI | `sf factor mine`（默认 `--ingest` 写入 panel + IC） |
 
 #### P1-c AI Alpha（L2 ML）
 

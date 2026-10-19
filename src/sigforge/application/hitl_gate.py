@@ -72,8 +72,8 @@ class HitlGateVerdict:
     safety_ok: bool
     reasons: tuple[str, ...]
     human_approval_boundary: str = (
-        "Step 8A: sig-forge trade BTC/USDT --live ... -> PendingApproval (no order). "
-        "Step 8B: human approval -> sig-forge trade-confirm <approval_id> --live ... "
+        "Step 8A: sf trade BTC/USDT --live ... -> PendingApproval (no order). "
+        "Step 8B: human approval -> sf trade-confirm <approval_id> --live ... "
         "(only real order entry). This gate never executes either."
     )
 

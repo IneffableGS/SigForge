@@ -22,7 +22,7 @@ SigForge `0.6.0` 是 **七层门控 TradeIntent 流水线**：CLI/`application` 
 |------|------|
 | 身份（代码） | seven-layer gated trade intent pipeline |
 | 身份（文档） | AI Native Crypto Quant OS（Constitution / ADR-0001） |
-| 控制面 | `sig-forge` / `sf` CLI；`AnalyzeService` / `TradeService` |
+| 控制面 | `sf` / `sf` CLI；`AnalyzeService` / `TradeService` |
 | 协作 | 主编排同步调用 + 进程内 `InProcessEventBus`（部分事件） |
 | 执行后端 | paper OMS、native Binance、freqtrade `SignalBridge` |
 | 旁路 | `workflow/` YAML DAG |
@@ -128,7 +128,7 @@ src/sigforge/
 | **分析 vs 执行环境分离（文档/主路径）** | ADR-0006 / README Option A；analyze 用 mainnet 真相 |
 | **双轨 Workflow 旁路存在** | `workflow/`；文档禁止替代生产主路径 |
 | **进化/评估入口** | `EvaluationLedger`、alpha-report、fill-ingest 等 |
-| **CLI First 控制面** | 完整 `sig-forge` 命令族 |
+| **CLI First 控制面** | 完整 `sf` 命令族 |
 | **治理文档与 ADR 基线** | Constitution、spine、ADR-0001–0012、Target、ADR-0201–0206 |
 
 ---

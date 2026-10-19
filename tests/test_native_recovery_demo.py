@@ -11,7 +11,7 @@ from sigforge.cli.admin_native_recovery import run_native_recovery
 def _parse_admin(argv: list[str]) -> argparse.Namespace:
     from sigforge.cli import admin
 
-    parser = argparse.ArgumentParser(prog="sig-forge")
+    parser = argparse.ArgumentParser(prog="sf")
     sub = parser.add_subparsers(dest="command", required=True)
     admin_group = sub.add_parser("admin")
     admin_sub = admin_group.add_subparsers(dest="admin_command", required=True)

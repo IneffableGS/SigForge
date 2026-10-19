@@ -33,7 +33,7 @@ watchdog alert/recovery、订单闭环一致性。采用独立 data 目录
 
 ```text
 Windows runtime（本机进程）
-  ├── sig-forge serve-trading --env demo --data-dir data/soak_testnet_v2
+  ├── sf serve-trading --env demo --data-dir data/soak_testnet_v2
   │       ├── startup heartbeat -> recovery -> READY
   │       ├── /health / /trade / /trade/confirm（显式驱动）
   │       └── heartbeat 持续写入 data/soak_testnet_v2/health/

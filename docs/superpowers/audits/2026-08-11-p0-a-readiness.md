@@ -76,7 +76,7 @@
 ### 已实测可执行（dry-run，零生产写入）
 
 ```text
-sig-forge alpha validate --hypothesis H06 --factor-db data/factor_panel_phase13.db --dry-run --json
+sf alpha validate --hypothesis H06 --factor-db data/factor_panel_phase13.db --dry-run --json
 → measured=210, gate_status=killed, judgment=falsified,
   ic_mean=-0.02341, sample_n=210, reason=IC_BELOW_RANGE
 

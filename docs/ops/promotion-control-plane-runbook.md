@@ -46,15 +46,15 @@ Notes:
 
 ```powershell
 # Research entry (requires manifest only)
-sig-forge admin model-promote --model-id <model_id> --to-stage research `
+sf admin model-promote --model-id <model_id> --to-stage research `
   --data-dir data/soak_testnet_v2 --evidence-dir <evidence_dir> --json
 
 # Sequential promotion (e.g. research -> backtest)
-sig-forge admin model-promote --model-id <model_id> --to-stage backtest `
+sf admin model-promote --model-id <model_id> --to-stage backtest `
   --data-dir data/soak_testnet_v2 --evidence-dir <evidence_dir> --json
 
 # Small-live promotion REQUIRES explicit human approval
-sig-forge admin model-promote --model-id <model_id> --to-stage small_live `
+sf admin model-promote --model-id <model_id> --to-stage small_live `
   --data-dir data/small_live --evidence-dir <evidence_dir> `
   --human-approve --promoted-by <operator> --json
 ```
@@ -80,7 +80,7 @@ Exit codes:
 ### Read promotion history (read-only)
 
 ```powershell
-sig-forge admin promotion-history --model-id <model_id> `
+sf admin promotion-history --model-id <model_id> `
   --data-dir data/soak_testnet_v2 --json
 ```
 

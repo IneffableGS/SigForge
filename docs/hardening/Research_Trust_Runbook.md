@@ -18,8 +18,8 @@
 ## 2. walk-forward CLI 用法
 
 ```bash
-sig-forge walk-forward BTC/USDT --train 100 --test 50 --step 25 --bars 400
-sig-forge walk-forward BTC/USDT --json   # JSON 输出
+sf walk-forward BTC/USDT --train 100 --test 50 --step 25 --bars 400
+sf walk-forward BTC/USDT --json   # JSON 输出
 ```
 
 输出字段：`symbol`、`windows`（窗口数）、`mean_win_rate`、`std_win_rate`、`passed`、`trust_label`。

@@ -22,7 +22,7 @@ from sigforge.cli.pilot import (
 
 
 def _args(command: str, **overrides) -> argparse.Namespace:
-    parser = argparse.ArgumentParser(prog="sig-forge")
+    parser = argparse.ArgumentParser(prog="sf")
     sub = parser.add_subparsers(dest="command")
     register_parsers(sub)
     base = ["pilot", command, "--json"]

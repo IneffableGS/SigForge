@@ -157,11 +157,11 @@ observability:
 
 | 命令 | 行为 |
 |------|------|
-| `sig-forge trace list` | 列表；可滤 symbol / tier / 时间 |
-| `sig-forge trace show <id>` | span 树摘要；`--full` / `--layer` |
-| `sig-forge trace export <id>` | 自包含研究包：`manifest.json` + `spans.jsonl` + `artifacts/` |
-| `sig-forge trace replay <id>` | State-frozen 只读回放；`--format json\|md`；零外部调用 |
-| `sig-forge trace gc` | 热→冷；`--dry-run` |
+| `sf trace list` | 列表；可滤 symbol / tier / 时间 |
+| `sf trace show <id>` | span 树摘要；`--full` / `--layer` |
+| `sf trace export <id>` | 自包含研究包：`manifest.json` + `spans.jsonl` + `artifacts/` |
+| `sf trace replay <id>` | State-frozen 只读回放；`--format json\|md`；零外部调用 |
+| `sf trace gc` | 热→冷；`--dry-run` |
 
 `analyze` 结束输出保持/强调 `trace_id`，便于立刻 `trace show`。
 

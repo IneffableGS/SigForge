@@ -7,7 +7,7 @@
 
 ```
 python scripts/a2_exit_gate.py --data-dir data/a2_exit_gate
-sig-forge alpha cycle check --data-dir data/a2_exit_gate --cycle-start <ts> --json
+sf alpha cycle check --data-dir data/a2_exit_gate --cycle-start <ts> --json
 ```
 
 第一个命令走真实代码路径跑完整两周期闭环；第二个命令用独立进程（`restore_from_ledger` 重建投影）复验。

@@ -6,7 +6,7 @@
 ## 1. Unified read-only status
 
 ```powershell
-sig-forge admin observability-status --config-dir config/small_live --data-dir data/small_live --json
+sf admin observability-status --config-dir config/small_live --data-dir data/small_live --json
 ```
 
 Aggregates (never re-implements) the existing truth sources:

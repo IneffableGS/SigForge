@@ -64,7 +64,7 @@ def run_native_recovery() -> tuple[int, dict]:
     try:
         proc = subprocess.run(
             [
-                "sig-forge",
+                "sf",
                 "admin",
                 "native-recovery",
                 "--mode",

@@ -1,4 +1,4 @@
-﻿# P0 实盘闭环 — 最小运营 Runbook
+# P0 实盘闭环 — 最小运营 Runbook
 
 > **⚠️ DEPRECATED for promotion（升档已弃用）.**
 > Freqtrade 路径**不再**作为升档主路径。Native Shadow / Testnet / Small-Capital Live 升档请以
@@ -78,7 +78,7 @@ python scripts/p0_validate_testnet.py --env demo   # 校验 Demo key（默认已
 3. 确认 bridge 与 SigForge 一致：`data/sigforge_signals.db`
 
 ```powershell
-sig-forge admin freqtrade-start --env demo   # freqtrade 非主执行路径；demo 用 native serve-trading
+sf admin freqtrade-start --env demo   # freqtrade 非主执行路径；demo 用 native serve-trading
 # testnet 使用 scripts/p0_ft_trade.py 包装（跳过 flaky leverageBracket API）
 python scripts/p0_copy_leverage_tiers.py   # 首次或升级 freqtrade 后
 python scripts/p0_ft_trade.py trade --userdir freqtrade/user_data --config ...
@@ -99,7 +99,7 @@ powershell -File scripts/p0_status.ps1    # 差距清单 + gate_ready
 ```powershell
 # 若报 10048 端口占用，说明 serve 已在跑，直接打开 http://127.0.0.1:8000/ui/
 powershell -File scripts/p0_serve.ps1
-# 或换端口：sig-forge serve --host 127.0.0.1 --port 8001
+# 或换端口：sf serve --host 127.0.0.1 --port 8001
 ```
 
 **Docker：**
@@ -114,7 +114,7 @@ docker compose --profile freqtrade ps
 ```powershell
 curl http://127.0.0.1:8000/health
 curl http://127.0.0.1:8000/ui/
-sig-forge admin freqtrade-health
+sf admin freqtrade-health
 ```
 
 ---
@@ -169,15 +169,15 @@ powershell -File scripts/p0_status.ps1      # 快速 gate 差距
 无 cron 时手动：
 
 ```powershell
-sig-forge admin fill-ingest
-sig-forge admin alpha-report
+sf admin fill-ingest
+sf admin alpha-report
 ```
 
 查看统一 Go/No-Go 门禁（样本、soak、execution gap、excess alpha、decay/FT health）：
 
 ```powershell
-sig-forge admin ops-gate
-sig-forge admin ops-gate --json
+sf admin ops-gate
+sf admin ops-gate --json
 ```
 
 `no_go` 会让 `scripts/p0_daily_check.ps1` 失败；早期 soak 如需有意开 testnet/live 新仓，可临时设置 `alpha.ops_gate.force_open: true`，但 verdict 仍保持 `no_go` 供飞书和 doctor 观察。
@@ -185,7 +185,7 @@ sig-forge admin ops-gate --json
 查看样本门槛：
 
 ```powershell
-sig-forge admin alpha-report --json
+sf admin alpha-report --json
 # 关注 payload.sample_progress.gate_ready
 ```
 
@@ -267,7 +267,7 @@ curl -H "Authorization: Bearer $env:SIGFORGE_API_KEY" http://<host>:8000/alpha/e
 | 门禁 | 管什么 | 怎么看 |
 |------|--------|--------|
 | **Data Gate** | 本笔行情可信性（K 线/funding/OI、451、spot fallback 等 **bar integrity**） | analyze 报告 **`数据门禁:`** 行；`snapshot.metadata["data_gate"]` |
-| **Ops Gate** | 运营样本门槛（live 样本量、soak 天数、execution gap、alpha 衰减等 **sample soak**） | `sig-forge admin ops-gate` / `alpha-report --json` → `gate_ready` |
+| **Ops Gate** | 运营样本门槛（live 样本量、soak 天数、execution gap、alpha 衰减等 **sample soak**） | `sf admin ops-gate` / `alpha-report --json` → `gate_ready` |
 
 **排查提示：** Ops Gate `go` 只说明历史样本与执行链路达标，不代表当前这笔 analyze 的数据源可信；反之 Data Gate `degrade`/`block` 不会改写 `live_count` 或 soak 统计。若「样本够了但开仓被拦」，先看 Data Gate 的 `reasons`；若「analyze 正常但 ops-gate no_go」，查样本/soak/gap 而非 L1 质量分。
 
@@ -302,15 +302,15 @@ curl -H "Authorization: Bearer $env:SIGFORGE_API_KEY" http://<host>:8000/alpha/e
 ## 9. 相关命令速查
 
 ```powershell
-sig-forge admin fill-ingest
-sig-forge admin alpha-report
-sig-forge admin alpha-report --json
-sig-forge admin alpha-report --push-feishu
-sig-forge admin execution-gap
-sig-forge admin execution-gap --json
-sig-forge admin freqtrade-health
-sig-forge admin freqtrade-backtest
-sig-forge admin freqtrade-start --env demo   # freqtrade 非主执行路径；demo 用 native serve-trading
+sf admin fill-ingest
+sf admin alpha-report
+sf admin alpha-report --json
+sf admin alpha-report --push-feishu
+sf admin execution-gap
+sf admin execution-gap --json
+sf admin freqtrade-health
+sf admin freqtrade-backtest
+sf admin freqtrade-start --env demo   # freqtrade 非主执行路径；demo 用 native serve-trading
 docker compose --profile freqtrade logs -f freqtrade
 ```
 

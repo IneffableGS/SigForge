@@ -36,7 +36,7 @@
 
 ```
 [定时 / 手动]
-  sig-forge admin etf-sync-farside
+  sf admin etf-sync-farside
        │  scrape HTML
        ▼
   data/etf_flow/{btc,eth,sol,hype}.json
@@ -45,7 +45,7 @@
        ▼
   DerivativesStack → snapshot.derivatives.etf_flow_24h_usd
 
-  sig-forge admin santiment-sync
+  sf admin santiment-sync
        │  GraphQL
        ▼
   data/santiment/{slug}/{metric}.json
@@ -68,9 +68,9 @@ Hyperliquid ETF 映射交易对：`HYPE/USDT`（可配置）。
 ### CLI
 
 ```powershell
-sig-forge admin etf-sync-farside
-sig-forge admin etf-sync-farside --asset btc
-sig-forge admin etf-sync-farside --json
+sf admin etf-sync-farside
+sf admin etf-sync-farside --asset btc
+sf admin etf-sync-farside --json
 ```
 
 - 实现：`layer1_data/sources/etf_flow/` 下解析 + 写盘模块；`cli/admin.py` 注册  
@@ -129,9 +129,9 @@ data_providers:
 ### CLI
 
 ```powershell
-sig-forge admin santiment-sync
-sig-forge admin santiment-sync --slug bitcoin
-sig-forge admin santiment-sync --json
+sf admin santiment-sync
+sf admin santiment-sync --slug bitcoin
+sf admin santiment-sync --json
 ```
 
 - `.env`：`SANTIMENT_API_KEY`  

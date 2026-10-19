@@ -39,13 +39,13 @@
 
 ```powershell
 # Validated snapshot (champion must be admitted; fail-closed)
-sig-forge admin ensemble-snapshot --model-weights '{"a":0.6,"b":0.4}' `
+sf admin ensemble-snapshot --model-weights '{"a":0.6,"b":0.4}' `
   --weights-source quality --config-fingerprint <cfp> `
   --manifests '{"a":"<mfp>","b":"<mfp>"}' --target-stage paper `
   --data-dir data/soak_testnet_v2 --json
 
 # Read-only status (never writes)
-sig-forge admin ensemble-status --data-dir data/soak_testnet_v2 --json
+sf admin ensemble-status --data-dir data/soak_testnet_v2 --json
 ```
 
 Without `--target-stage`, `ensemble-snapshot` records an advisory snapshot

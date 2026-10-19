@@ -409,7 +409,7 @@ git commit -m "feat(P4): 4-7 RiskGuard ops_block_open provider + pipeline ops_bl
 **Files:** Modify docs/hardening/{Ops_Reliability_Runbook.md, Phase4_Operational_Reliability_Report.md, P0_Issue_Tracker.md, Change_Log.md, Production_Hardening_Roadmap_v2.md}
 
 - [ ] Step 1: Runbook 补充
-新增小节：§8 CLI（sig-forge admin ops-health-tick --data-dir data；说明它跑一轮 tick 并打印 report）；§3 incident 关闭条件补「自动关闭：check 恢复 healthy → close_reason=auto:recovered；手动关闭仍可用」；§4 门禁补「ops_block_open_v0=ON 时 block_open 成为开仓硬门禁（[OPS_BLOCK_OPEN]），CLOSE 豁免」。
+新增小节：§8 CLI（sf admin ops-health-tick --data-dir data；说明它跑一轮 tick 并打印 report）；§3 incident 关闭条件补「自动关闭：check 恢复 healthy → close_reason=auto:recovered；手动关闭仍可用」；§4 门禁补「ops_block_open_v0=ON 时 block_open 成为开仓硬门禁（[OPS_BLOCK_OPEN]），CLOSE 豁免」。
 
 - [ ] Step 2: Phase4 报告更新
 Known Gaps 移除已交付项：删「周期调度 runner」「incident 自动关闭」「硬 block_open 门禁」三条；保留「外部告警传输」「last_order_age」。Delivered 表追加 runner / CLI / per-check auto-close / ops provider 四行。结尾 verdict 改为 Phase 4 = COMPLETE（含 runner + 自动关闭 + 门禁）。

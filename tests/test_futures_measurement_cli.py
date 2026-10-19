@@ -1,4 +1,4 @@
-"""``sig-forge futures-measurement`` surface stays read-only and closed."""
+"""``sf futures-measurement`` surface stays read-only and closed."""
 
 from __future__ import annotations
 

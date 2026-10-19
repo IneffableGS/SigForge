@@ -1,4 +1,4 @@
-"""`sig-forge pilot` - LIVE_EXECUTION_PILOT CLI (isolated capability).
+"""`sf pilot` - LIVE_EXECUTION_PILOT CLI (isolated capability).
 
 Hard fail-closed rules:
   * per-phase enablement switch (``PILOT_PHASE_EXECUTION_ENABLED``) is an
@@ -452,7 +452,7 @@ def cmd_request(args) -> int:
             "symbol": intent.symbol,
             "risk_passed": proposal.risk_passed,
             "evidence_dir": str(Path(args.data_dir) / "pilot" / "evidence"),
-            "next": f"sig-forge pilot confirm --approval-id {proposal.approval.approval_id}",
+            "next": f"sf pilot confirm --approval-id {proposal.approval.approval_id}",
         },
         args,
     )

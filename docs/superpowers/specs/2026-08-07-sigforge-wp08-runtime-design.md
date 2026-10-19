@@ -130,7 +130,7 @@ RECOVERING          # 顺序：Ledger 对账 → FillRecovery → PositionSync �
 ### 6.3 关键代码事实（决定实现方式）
 
 - `cmd_serve` 恒 `with_execution=False`；trading 服务需要 execution pipeline。
-- 设计：**新增 trading 服务入口**（如 `sig-forge runtime serve-trading --config-dir ... --data-dir ...`），
+- 设计：**新增 trading 服务入口**（如 `sf runtime serve-trading --config-dir ... --data-dir ...`），
   内部 `build_app(mode="testnet", config_dir, data_dir, with_execution=True)` +
   `ExecutionTruthStartup.run()` + 状态机 + 复用 `create_app`。**不改现有
   `cmd_serve` 语义**（analysis/observation 保持 with_execution=False）。

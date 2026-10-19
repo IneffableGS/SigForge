@@ -48,7 +48,7 @@
   6. 调 `service.evaluate(truth_verified=..., safety_state=..., heartbeat_age_sec=..., api_failure_count=...)`，返回其 report。
 - **无副作用于采集**：采集失败一律走 skip/fail-closed，绝不臆造健康。
 
-CLI（写实落点）：argparse 体系，`sig-forge admin ops-health-tick`。在 `cli/admin.py` 的 `register_admin_parsers` 内 `_add("ops-health-tick", ...)`（`--data-dir` 默认 `data`、`--json`），`dispatch_admin` 加分支 → `cli/admin_ops.py::cmd_ops_health_tick(args)`（与 `admin_kill.py`/`admin_native_recovery.py` 同风格薄模块）。命令仅：构建 repo/CircuitBreaker/service/runner → `tick()` → 打印 JSON report。不含调度/循环。
+CLI（写实落点）：argparse 体系，`sf admin ops-health-tick`。在 `cli/admin.py` 的 `register_admin_parsers` 内 `_add("ops-health-tick", ...)`（`--data-dir` 默认 `data`、`--json`），`dispatch_admin` 加分支 → `cli/admin_ops.py::cmd_ops_health_tick(args)`（与 `admin_kill.py`/`admin_native_recovery.py` 同风格薄模块）。命令仅：构建 repo/CircuitBreaker/service/runner → `tick()` → 打印 JSON report。不含调度/循环。
 
 ### D2 — 事件自动关闭（P2，per-check 去重）
 `IncidentLog` 扩展（向后兼容）：

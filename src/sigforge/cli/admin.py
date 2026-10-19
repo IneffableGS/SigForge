@@ -81,7 +81,7 @@ from sigforge.cli.admin_data_commands import (  # noqa: F401
 
 
 def register_admin_parsers(parent, *, legacy: bool = False) -> None:
-    prefix = "(legacy) use `sig-forge admin ...` — " if legacy else ""
+    prefix = "(legacy) use `sf admin ...` — " if legacy else ""
     existing = set(parent.choices or ()) if legacy else set()
 
     def _add(name: str, **kwargs):
@@ -1546,7 +1546,7 @@ def dispatch_admin(args) -> int:
 
 
 def dispatch_legacy(command: str, args) -> int | None:
-    """Top-level aliases for `sig-forge admin ...` commands (backward compatible)."""
+    """Top-level aliases for `sf admin ...` commands (backward compatible)."""
     if command == "leaderboard":
         return asyncio.run(cmd_leaderboard(args))
     if command == "alpha-report":

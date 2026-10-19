@@ -1,6 +1,6 @@
 # SigForge Demo Trading soak profile — isolated from config/sigforge.yaml
 # Load via: build_demo_app(config_dir="config/soak_demo", data_dir="data/soak_demo")
-#   or: sig-forge serve-trading --env demo --config-dir config/soak_demo --data-dir data/soak_demo
+#   or: sf serve-trading --env demo --config-dir config/soak_demo --data-dir data/soak_demo
 # Do NOT use default sf serve / paper / freqtrade for this soak.
 exchange: binance
 profile_role: trading

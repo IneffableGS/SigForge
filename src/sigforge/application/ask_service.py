@@ -52,10 +52,10 @@ class AskService:
             return AskResult(
                 answer=(
                     "未能识别交易对。请加 --symbol BTC/USDT，或使用完整分析：\n"
-                    "  sig-forge analyze BTC/USDT"
+                    "  sf analyze BTC/USDT"
                 ),
                 symbol=None,
-                suggested_command="sig-forge analyze BTC/USDT",
+                suggested_command="sf analyze BTC/USDT",
             )
 
         tf = settings.default_timeframe if settings else "1h"
@@ -66,9 +66,9 @@ class AskService:
             )
         except Exception as exc:
             return AskResult(
-                answer=f"无法拉取 {sym} 行情摘要：{exc}\n提示: sig-forge analyze {sym}",
+                answer=f"无法拉取 {sym} 行情摘要：{exc}\n提示: sf analyze {sym}",
                 symbol=sym,
-                suggested_command=f"sig-forge analyze {sym}",
+                suggested_command=f"sf analyze {sym}",
             )
 
         lines: list[str] = [f"## {sym} 轻量摘要（ask · 非满血 analyze）"]
@@ -98,10 +98,10 @@ class AskService:
         depth_words = ("为什么", "深度", "合议", "预测", "该不该", "开仓", "analyze", "详细")
         suggest = None
         if any(w in q.lower() for w in depth_words) or any(w in q for w in depth_words):
-            suggest = f"sig-forge analyze {sym}"
+            suggest = f"sf analyze {sym}"
             lines.append(f"\n需要 L1→L4 满血分析请运行: `{suggest}`")
         else:
-            suggest = f"sig-forge analyze {sym}"
+            suggest = f"sf analyze {sym}"
             lines.append(f"\n（ask 不跑 L2/L3.5/L4；深度分析: `{suggest}`）")
 
         answer = "\n".join(lines)

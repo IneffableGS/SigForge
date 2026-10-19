@@ -94,7 +94,7 @@ AnalyzeService 逐步改调；workflow nodes 同调。
 ### CLI
 
 ```text
-sig-forge workflow compare analyze --symbol BTC/USDT [-t 1h] [--profile ...] [--json] [--tol-confidence 0.05]
+sf workflow compare analyze --symbol BTC/USDT [-t 1h] [--profile ...] [--json] [--tol-confidence 0.05]
 ```
 
 **CompareSnapshot 字段：**  
@@ -183,4 +183,4 @@ shared prepare_snapshot（优先）
 | compare「analyze」侧 | 调用 `decision_pipeline` 共享步骤（`collect_pipeline_compare_snapshot`），**非**完整 `AnalyzeService.analyze`：不含 publish intent、OpsGate、TRADE_INTENT bus、evaluation/signal stores、layer_health 后置校验 |
 | workflow 路径 | 不含 OpsGate / live publish；`bridge_paper` 仅在 `workflow run` 全图执行，compare 跳过 |
 | 对照方式 | 两侧共用一次 `prepare_snapshot`；决策段经共享函数 vs workflow 节点分别产出 `CompareSnapshot` 再 diff |
-| CLI | `sig-forge workflow compare analyze --symbol ...`；exit 0 = match，1 = diff |
+| CLI | `sf workflow compare analyze --symbol ...`；exit 0 = match，1 = diff |

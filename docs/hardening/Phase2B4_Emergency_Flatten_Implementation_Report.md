@@ -52,7 +52,7 @@ confirm=FLATTEN_POSITION
 ### CLI
 
 ```text
-sig-forge admin flatten --confirm=FLATTEN_POSITION --symbols=BTC/USDT --mode=testnet
+sf admin flatten --confirm=FLATTEN_POSITION --symbols=BTC/USDT --mode=testnet
 ```
 
 ---

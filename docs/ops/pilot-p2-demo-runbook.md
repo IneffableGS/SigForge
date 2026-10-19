@@ -15,7 +15,7 @@ P2 阶段用 Binance Demo（`demo-fapi.binance.com`，`BINANCE_DEMO_API_KEY/SECR
 1. 在仓库**之外**配置环境变量（不写入仓库、不打印）：
    `BINANCE_DEMO_API_KEY`、`BINANCE_DEMO_API_SECRET`。
 2. 人工批准 `PILOT_REAL_EXECUTION_ENABLED=True`（独立 Enablement Wave 代码变更）。
-3. `sig-forge pilot readiness --phase demo --config-dir config/pilot --data-dir pilot_data`
+3. `sf pilot readiness --phase demo --config-dir config/pilot --data-dir pilot_data`
    必须 `passed=true`（含 credential presence、runtime_truth evidence 注入）。
 4. Demo runtime truth 单次执行（人工启动/停止）：
    - `build_demo_app(config_dir="config/pilot", data_dir="pilot_data")`
@@ -26,21 +26,21 @@ P2 阶段用 Binance Demo（`demo-fapi.binance.com`，`BINANCE_DEMO_API_KEY/SECR
 ## 2. 单次执行流程（每步人工触发，禁止自动发单）
 
 ```text
-1. sig-forge pilot plan     --phase demo --side long --notional 10 --equity 5000
+1. sf pilot plan     --phase demo --side long --notional 10 --equity 5000
    # sizing 钳制到 1% 下限；真实名义 = demo equity x 1% <= 60 USDT (P2 cap)
-2. sig-forge pilot request  --phase demo --notional 10 --equity 5000 --consent-real
+2. sf pilot request  --phase demo --notional 10 --equity 5000 --consent-real
    # 创建 PendingApproval（不成交）
 3. 人工核对 approval 与资金/仓位后：
-   sig-forge pilot confirm  --phase demo --approval-id <id>   # 唯一真实下单入口
+   sf pilot confirm  --phase demo --approval-id <id>   # 唯一真实下单入口
 4. 观察 fill truth / protection（stop/take）：
-   sig-forge pilot status   --phase demo
+   sf pilot status   --phase demo
 5. 人工决定平仓：
-   sig-forge pilot exit     --phase demo --symbol SOL/USDT    # ExitController/PositionManager
+   sf pilot exit     --phase demo --symbol SOL/USDT    # ExitController/PositionManager
 6. 对账与证据：
    run_ledger_recovery(sf) -> reconciliation evidence
    pilot evidence 自动包含 TCA（spread=UNKNOWN，net=None，不伪造）
 7. 停止：
-   sig-forge pilot stop     --phase demo --reason "P2 session complete"
+   sf pilot stop     --phase demo --reason "P2 session complete"
 ```
 
 ## 3. 硬性规则

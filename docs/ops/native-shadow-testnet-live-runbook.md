@@ -1,4 +1,4 @@
-﻿# Native Shadow / Demo / Small-Capital Live — Runbook
+# Native Shadow / Demo / Small-Capital Live — Runbook
 
 **唯一升档手册（Single Promotion Runbook）.** 覆盖 Native Dry Run → Testnet soak → ≤200 USDT Live 的完整阶段化升档流程。
 
@@ -94,7 +94,7 @@ unexpected venue order（含 Dry Run 误真单）、position mismatch 超时、d
 ## 3. 分阶段 ops_gate（Phase 1 / Phase 2）
 
 Flag: `execution.ops_gate_phases_v0`（默认 OFF 时保持旧单一 verdict 兼容）。
-CLI: `sig-forge admin ops-gate --phase 1|2|all`。
+CLI: `sf admin ops-gate --phase 1|2|all`。
 
 ### 3.1 Phase 1 — Native Operational Gate
 
@@ -191,10 +191,10 @@ Promotion/Restart 的 Position Sync 是 Mandatory；15/30min 周期仅为默认�
 
 ```powershell
 # Soak 配置与数据目录（示例）
-sig-forge admin native-recovery --config-dir config/soak_testnet --data-dir data/soak_testnet --all-symbols
+sf admin native-recovery --config-dir config/soak_testnet --data-dir data/soak_testnet --all-symbols
 
 # 日常重启（Active Exposure 默认）
-sig-forge admin native-recovery --config-dir config/soak_testnet --data-dir data/soak_testnet
+sf admin native-recovery --config-dir config/soak_testnet --data-dir data/soak_testnet
 ```
 
 **门禁：** exit code `0` 且 `opens_blocked=false` 后才允许交易。  
@@ -216,20 +216,20 @@ sig-forge admin native-recovery --config-dir config/soak_testnet --data-dir data
 
 ```powershell
 # Dry Run（Shadow）
-sig-forge trade --shadow-dry-run ...
+sf trade --shadow-dry-run ...
 
 # Ops gate（分阶段，需 ops_gate_phases_v0 ON）
-sig-forge admin ops-gate --phase 1
-sig-forge admin ops-gate --phase 2
-sig-forge admin ops-gate --phase all --json
+sf admin ops-gate --phase 1
+sf admin ops-gate --phase 2
+sf admin ops-gate --phase all --json
 
 # Native Recovery（Restart Mandatory，需 recovery_v0 ON）
-sig-forge admin native-recovery --config-dir config/soak_testnet --data-dir data/soak_testnet --all-symbols
+sf admin native-recovery --config-dir config/soak_testnet --data-dir data/soak_testnet --all-symbols
 
 # 样本 / 报告
-sig-forge admin fill-ingest
-sig-forge admin alpha-report --json
-sig-forge admin execution-gap --json
+sf admin fill-ingest
+sf admin alpha-report --json
+sf admin execution-gap --json
 ```
 
 ---

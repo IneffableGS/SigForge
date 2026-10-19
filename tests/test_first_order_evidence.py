@@ -92,7 +92,7 @@ def _admin_parser():
 
     from sigforge.cli import admin as admin_mod
 
-    parser = argparse.ArgumentParser(prog="sig-forge")
+    parser = argparse.ArgumentParser(prog="sf")
     sub = parser.add_subparsers(dest="command", required=True)
     admin_group = sub.add_parser("admin")
     admin_sub = admin_group.add_subparsers(dest="admin_cmd")

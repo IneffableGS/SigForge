@@ -20,7 +20,7 @@
 | 版本 | `0.6.0`（`pyproject.toml` / `src/sigforge/__init__.py`） |
 | 语言 | Python >= 3.11；`.venv`（3.11）与 `.venv312`（3.12 实验）并存 |
 | 依赖 | CCXT · Freqtrade 适配 · FastAPI · SQLite（`data/sigforge.db`）· APScheduler（可选，ops-only） |
-| CLI | `sig-forge`（`sigforge.cli:main`）与 `sf`（`sigforge.cli.sf:main`） |
+| CLI | `sf`（`sigforge.cli:main`）与 `sf`（`sigforge.cli.sf:main`） |
 | 分支 | `master`（`4c468d4 docs(spec): small-capital live experiment design (approved)`） |
 | 未提交 | 8 个文件修改 + 2 个新增，全部属于 phase13「隐藏窗口加固」（`subproc.py` + 脚本/启动器 `CREATE_NO_WINDOW`），业务语义未变 |
 
@@ -32,7 +32,7 @@
 | `scripts/ops/` | 运维：`register_windows_tasks.ps1`、`run_scheduler.py`、`daily_check.py`、`restart_drill.py`、`_sigforge_launch.vbs` |
 | `scripts/phase13_*` | OOS 数据累积/健康检查（计划任务驱动） |
 | `deploy/` | 部署工件（systemd 参考等） |
-| `docker-compose.y*ml` + `Dockerfile` | 容器化 `sig-forge serve --port 8000`，数据卷 `./data`、`./config`；**当前引擎未运行** |
+| `docker-compose.y*ml` + `Dockerfile` | 容器化 `sf serve --port 8000`，数据卷 `./data`、`./config`；**当前引擎未运行** |
 | `freqtrade/` | 外部执行器适配（SignalBridge + 用户策略） |
 | `docs/architecture/` · `docs/hardening/` · `docs/audit/` | 架构规格、冻结评审、审计 |
 | `data/` | `sigforge.db`、bridge JSON、phase13 状态、审计日志 |
@@ -76,7 +76,7 @@ L6 Memory（memory_store）· L7 Evolution（alpha gates / leaderboard / signal 
 | 飞书出站通知 | ✅ 已实现 | `notifications/feishu.py`（FeishuNotifier）+ `feishu_app.py`（FeishuAppClient，.env 已配凭据） |
 | Ops 告警 | ✅ 已实现 | `layer5_execution/ops/notifier.py`（Alert/severity + FileNotifier） |
 | API 确认入口 | ✅ 已实现 | `POST /trade/confirm|reject|pending`（API-Key Bearer/X-API-Key 中间件） |
-| CLI 确认入口 | ✅ 已实现 | `sig-forge trade --confirm` / `trade-confirm <approval_id>` |
+| CLI 确认入口 | ✅ 已实现 | `sf trade --confirm` / `trade-confirm <approval_id>` |
 | **飞书入站回调（事件/卡片按钮 → 确认）** | ❌ 未实现 | 飞书侧只有出站 `_send_message`；无 URL verification / 卡片回调 / 事件订阅处理 |
 | **跨进程审批一致** | ⚠️ 部分 | `ExecutionStore.get_pending` 只查内存 dict；SQLite 有持久化（`repo.save_pending`），但读回只在构造时 |
 | **审批生命周期事件** | ⚠️ 部分 | `approval_approved/denied` 仅 `policy_spine_v1` 路径发事件；无 `approval_requested` 事件；pending 创建不触发通知 |
@@ -140,7 +140,7 @@ Evidence:
   - Get-ScheduledTask SigForge*（8 项）、Get-Service（无）、端口/进程（无）
 ```
 
-**结论**：当前自动运行的是「数据累积 / 运维观察」类任务（FillIngest、Soak Daily、Phase13 Accumulate），**不是交易主服务**。交易主服务（`sig-forge serve` / trade loop）当前未运行；没有任何「开机自启 + 无登录运行 + 崩溃自动拉起 + 重启恢复」机制。
+**结论**：当前自动运行的是「数据累积 / 运维观察」类任务（FillIngest、Soak Daily、Phase13 Accumulate），**不是交易主服务**。交易主服务（`sf serve` / trade loop）当前未运行；没有任何「开机自启 + 无登录运行 + 崩溃自动拉起 + 重启恢复」机制。
 
 ---
 
@@ -196,7 +196,7 @@ Evidence:
 
 | 3Commas 能力 | Current project equivalent | Current implementation status | 3Commas advantage | Current project advantage | Gap | Should borrow? | Priority |
 |---|---|---|---|---|---|---|---|
-| **Strategy / Bot 抽象**（DCA / Grid / Signal Bot 显式 Bot 实体 + enable/disable） | TradeIntent + ExecutionPipeline；`sig-forge trade` | 已实现意图流水线；无「Bot 实例」生命周期概念 | Bot 级开关、账户绑定、panic 平仓语义清晰 | 意图级门控（RiskGate→Approval→OMS），比「Bot 开/关」更细粒度 | 「Bot 生命周期」（enable/disable/market-close）可映射为 TradePolicy/run profile | 部分（概念层） | P4 |
+| **Strategy / Bot 抽象**（DCA / Grid / Signal Bot 显式 Bot 实体 + enable/disable） | TradeIntent + ExecutionPipeline；`sf trade` | 已实现意图流水线；无「Bot 实例」生命周期概念 | Bot 级开关、账户绑定、panic 平仓语义清晰 | 意图级门控（RiskGate→Approval→OMS），比「Bot 开/关」更细粒度 | 「Bot 生命周期」（enable/disable/market-close）可映射为 TradePolicy/run profile | 部分（概念层） | P4 |
 | **Signal（webhook 入站 + secret + max_lag 过期）** | `/trade` API + API-Key；intent.valid_until | 鉴权存在；无 per-signal secret、无信号到达时间戳过期校验 | max_lag 丢弃陈旧信号、bot_uuid 绑定 | valid_until + ApprovalManager 过期已在 OMS 前把关 | per-signal 时间戳 + max_lag 校验（对标 replay/stale 防护） | ✅ | P2 |
 | **Position Management（Deal 对象 + 状态机 21 态）** | OMS + `OrderStatus` 状态机 + PositionSync + ledger | 已实现（冻结）；状态机更少但更严格 | Deal 显式状态公开、panic_* 终态清晰 | Fill 幂等 + Reconciliation + fail-closed，远超 3Commas | 无（保持冻结） | ❌ 不替换 | — |
 | **Order Management（DCA 多单编排）** | OMS.execute_intent（单意图→订单）；无 DCA 编排 | 单订单路径稳定 | base + safety orders 阶梯、volume multiplier | 意图→OMS 全链路风险门控 | DCA/网格订单编排需新增（作为新意图类型或策略层，不碰 OMS 语义） | ✅ | P4 |
@@ -317,14 +317,14 @@ REQUESTED (approval_requested 事件 + 飞书卡片已发, 记录 msg_id)
 | 唤醒后恢复 | ✅（StartWhenAvailable 补跑） | ✅（服务持续，睡眠期间暂停/唤醒恢复） | ✅（引擎持续） | ✅ |
 | 日志 | 任务历史+脚本日志 | Event Log + stdout 文件 | docker logs | 文件 + 心跳 |
 | 运维复杂度 | 低 | 中（NSSM 配置一次） | 中（Docker 技能） | 中 |
-| 对当前项目侵入性 | 低（已有） | 低（包装 `sig-forge serve`） | 中（镜像化、数据卷） | 低 |
+| 对当前项目侵入性 | 低（已有） | 低（包装 `sf serve`） | 中（镜像化、数据卷） | 低 |
 | 交易安全影响 | 中（无进程守护=风险窗口） | 低（常驻 + fail-closed 恢复） | 低（但 Windows 网络/API 密钥管理复杂） | 低 |
 
 ### 5.2 推荐方案：B（NSSM/Windows 服务）+ A（保留 Task Scheduler 做运维调度）+ D（应用内 watchdog 可选）
 
 理由：
 1. 项目已在 Windows 原生环境验证（计划任务、Freqtrade bridge、SQLite 文件）；Docker 引擎当前未运行，迁移成本与密钥/时区/网络风险最高；
-2. Windows 服务（NSSM 包装 `sig-forge serve`）满足：开机自启、无登录运行、SCM 崩溃重启、重启后自动恢复；
+2. Windows 服务（NSSM 包装 `sf serve`）满足：开机自启、无登录运行、SCM 崩溃重启、重启后自动恢复；
 3. 保留 Task Scheduler 承担「周期运维任务」（FillIngest、phase13、daily check）——这些是批处理而非常驻服务，两者职责分离；
 4. 睡眠语义如实处理：服务进程在 S3 睡眠期间暂停执行（OS 机制），唤醒后恢复；靠服务自启 + 任务 StartWhenAvailable 兜底补跑；
 5. 交易安全：服务启动后先走 Startup Recovery（Truth 校验，不一致则 fail-closed 只允许 CLOSE/REDUCE），再进入交易；与冻结语义一致。
@@ -334,7 +334,7 @@ REQUESTED (approval_requested 事件 + 飞书卡片已发, 记录 msg_id)
 ```text
 开机（无登录）
   → Windows SCM 启动 SigForgeService（NSSM）
-  → sig-forge serve --port 8000（服务账户，工作目录 D:\SigForge）
+  → sf serve --port 8000（服务账户，工作目录 D:\SigForge）
   → Startup Recovery：Truth/Position 校验；不一致 → HALTED/fail-closed
   → /health 200；心跳文件更新；事件/日志落盘
 
@@ -417,7 +417,7 @@ Feishu → 只产生 ApprovalAction → ApprovalManager（幂等/过期/终态�
             │ 只调用 confirm/reject（现有链路）
             ▼
 ┌─ 新增 P1/P5：Runtime ───────────────────────┐
-│ NSSM/Windows 服务（sig-forge serve 常驻）     │
+│ NSSM/Windows 服务（sf serve 常驻）     │
 │ SCM 崩溃重启 + 开机自启 + 无登录运行           │
 │ Startup Recovery（复用，fail-closed）         │
 │ 心跳 + /health + 飞书异常告警                 │
@@ -447,8 +447,8 @@ Feishu → 只产生 ApprovalAction → ApprovalManager（幂等/过期/终态�
 - 风险：无
 
 ### P1 — Runtime Baseline（Windows 服务常驻）
-- 目标：`sig-forge serve` 以 Windows 服务运行：开机自启、无登录运行、SCM 崩溃重启、重启恢复
-- 修改：`scripts/ops/`（新增 NSSM 安装/卸载/状态脚本；`sig-forge serve` 启动参数化）；`api/app.py` 的 /health 增强（heartbeat age、approval pending 数、Truth 状态，只读）
+- 目标：`sf serve` 以 Windows 服务运行：开机自启、无登录运行、SCM 崩溃重启、重启恢复
+- 修改：`scripts/ops/`（新增 NSSM 安装/卸载/状态脚本；`sf serve` 启动参数化）；`api/app.py` 的 /health 增强（heartbeat age、approval pending 数、Truth 状态，只读）
 - 新增：`scripts/ops/install_service.ps1`、`uninstall_service.ps1`、`service_status.ps1`；心跳文件写入
 - 不应修改：OMS/Risk/Safety/冻结链路
 - 测试：服务启动/停止/杀进程自动重启/重启后恢复 drill（复用 restart_drill 模式）

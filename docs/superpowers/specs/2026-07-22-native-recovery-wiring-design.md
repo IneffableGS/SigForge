@@ -26,7 +26,7 @@ Recovery CLI 为 **Thin Wrapper**；Human HITL 与 Emergency 仍由既有 Runboo
 | Recovery 触发 | **Explicit**（CLI / Soak Script / Runbook） |
 | Mandatory Restart | **Fail-Closed**（PositionSync 初始 blocked） |
 | Flag | 单一 `recovery_v0`（不拆 position_sync_v0 / fill_recovery_v0） |
-| CLI | `sig-forge admin native-recovery`（运维面） |
+| CLI | `sf admin native-recovery`（运维面） |
 | Symbol sync | Active Exposure 默认；`--all-symbols`；Day0/Promotion 强制全量一次 |
 | Venue size | 经 `ExchangeClient`；可扩 Protocol 最小方法；无 PositionProvider |
 | Initial blocked | 仅 `testnet` / `live`；paper/dry_run 不 blocked |
@@ -109,7 +109,7 @@ PositionSync._opens_blocked == False   # 当前默认
 - 网络异常、部分成交、Promotion 窗口下的自动 recover 审计困难
 - Live 模式隐藏副作用风险更高
 
-**触发方：** `sig-forge admin native-recovery`（或 soak 脚本调用同等逻辑）。
+**触发方：** `sf admin native-recovery`（或 soak 脚本调用同等逻辑）。
 
 ### ADR-R3: Mandatory Sync Fail-Closed（PositionSync 状态机）
 
@@ -134,7 +134,7 @@ PositionSync._opens_blocked == False   # 当前默认
 
 ### ADR-R5: Recovery CLI Thin Wrapper
 
-**决策：** 新增 `sig-forge admin native-recovery`（或顶层 `native-recovery` 子命令），编排已有 API + 写 ops JSON。
+**决策：** 新增 `sf admin native-recovery`（或顶层 `native-recovery` 子命令），编排已有 API + 写 ops JSON。
 
 **理由：** VPS 重启标准动作；可审计；不引入新业务逻辑。
 
@@ -162,7 +162,7 @@ TradeIntent
 ```
 Operator / cron / soak script
   ↓
-sig-forge admin native-recovery [--config-dir …] [--data-dir …]
+sf admin native-recovery [--config-dir …] [--data-dir …]
   ↓
 build_testnet_app (或 build_live_app)   # 仅装配，无副作用
   ↓
@@ -338,7 +338,7 @@ recovery_v0=settings.execution.recovery_v0,
 ### 8.1 命令
 
 ```text
-sig-forge admin native-recovery [options]
+sf admin native-recovery [options]
 ```
 
 **Options（建议）：**
@@ -413,7 +413,7 @@ Day0:
 2. build_testnet_app（进程或 CLI 内）
 3. 确认 runtime:
      mode=testnet, backend=native, adapter=BinanceExchange, signal_bridge=null
-4. sig-forge admin native-recovery --config-dir config/soak_testnet --data-dir data/soak_testnet
+4. sf admin native-recovery --config-dir config/soak_testnet --data-dir data/soak_testnet
 5. 确认:
      recover 完成, sync matched, opens_blocked=false, report 已写入 data/ops/
 6. 开始 14d Soak 交易（HITL 仍适用）
@@ -554,10 +554,10 @@ pytest tests/test_position_sync_blocks_open.py \
 
 | 项 | 决策 |
 |----|------|
-| 命令 | `sig-forge admin native-recovery` |
+| 命令 | `sf admin native-recovery` |
 | 分类 | **运维管理动作**（状态恢复 / 生命周期 / 风控辅助），**非**交易动作 |
-| 同级对齐 | 与 `sig-forge admin ops-gate` 同属 admin ops 面 |
-| 禁止 | `sig-forge trade recover`、顶层 `sig-forge native-recovery`（避免交易语义污染） |
+| 同级对齐 | 与 `sf admin ops-gate` 同属 admin ops 面 |
+| 禁止 | `sf trade recover`、顶层 `sf native-recovery`（避免交易语义污染） |
 
 **理由：** Recovery 不产生 TradeIntent、不下单；与 trade/execution 命令面隔离，降低 `trade recover` 类误用风险。
 
@@ -605,7 +605,7 @@ pytest tests/test_position_sync_blocks_open.py \
 
 | 问题 | 最终方案 | 冻结 | 理由 |
 |------|----------|------|------|
-| CLI 命名 | `sig-forge admin native-recovery` | ✅ | 运维面；对齐 ops-gate；避免 trade 语义污染 |
+| CLI 命名 | `sf admin native-recovery` | ✅ | 运维面；对齐 ops-gate；避免 trade 语义污染 |
 | Multi-symbol | Active Exposure 默认 + `--all-symbols`；Day0/Promotion 强制全量一次 | ✅ | 暴露驱动 + 孤儿仓 Runbook 覆盖 |
 | Venue position | 经 ExchangeClient；可扩 Protocol 最小方法；无 PositionProvider | ✅ | 复用既有隔离；YAGNI |
 | Dry-run blocked | 仅 testnet/live initial blocked | ✅ | Fail-Closed 对准真实执行档 |
@@ -616,7 +616,7 @@ pytest tests/test_position_sync_blocks_open.py \
 
 以下条款覆盖初稿中与 §16 冲突的表述，以本节为准：
 
-1. **§8.1 CLI：** 固定为 `sig-forge admin native-recovery`（非顶层命令）。
+1. **§8.1 CLI：** 固定为 `sf admin native-recovery`（非顶层命令）。
 2. **§8.2 步骤 4：** 默认 Active Exposure Set；支持 `--all-symbols`。
 3. **§5.3 / §5.2：** initial blocked 仅 `mode ∈ {testnet, live}`。
 4. **§7.2：** `PositionSync(..., mode=pipeline.mode)`；dry_run/paper 不因 `recovery_v0` 单独 initial block。

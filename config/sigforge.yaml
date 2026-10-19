@@ -1,4 +1,4 @@
-﻿# sigforge testnet profile 鈥?requires BINANCE_API_KEY / BINANCE_API_SECRET in .env
+# sigforge testnet profile 鈥?requires BINANCE_API_KEY / BINANCE_API_SECRET in .env
 exchange: binance
 profile_role: analysis
 testnet: true
@@ -232,11 +232,11 @@ ask:
   enable_llm: false
   max_context_chars: 4000
 
-# Dual-track YAML DAGs (sig-forge workflow) 鈥?relative to config/
+# Dual-track YAML DAGs (sf workflow) 鈥?relative to config/
 workflow:
   dir: workflows
 
-# Independent live web search (Gemini grounding) 鈥?sig-forge news
+# Independent live web search (Gemini grounding) 鈥?sf news
 news_search:
   enabled: true
   provider: gemini_grounding
@@ -336,7 +336,7 @@ alerts:
   poll_interval_sec: 1800   # 30 鍒嗛挓鎵弿涓€杞?
   cooldown_minutes: 30
   push_channel: feishu_app
-  run_on_serve: true        # sig-forge serve 鏃跺悗鍙伴暱鏈熻繍琛?watch
+  run_on_serve: true        # sf serve 鏃跺悗鍙伴暱鏈熻繍琛?watch
   scan_mode: lite           # lite: MA20+RSI 棰勭瓫鍚庡啀 full analyze锛沠ull: 姣忚疆鍏ㄩ噺鍒嗘瀽
   watch_profile: watch_fast  # watch 榛樿蹇€?profile锛堝叧 multi_horizon / LLM enrich锛?
   volume_ping_filter: false  # true: 浠呭垎鏋?volume_ping 鍛戒腑鐨勫竵绉?

@@ -16,7 +16,7 @@
 | DefiLlama 稳定币 | 无需 Key | 优先日窗；否则 `stablecoin_change_24h_pct ≈ 7d/7` 并标 `degraded` |
 | FRED | `FRED_API_KEY` | 宏观走 Frankfurter 等降级 |
 
-`sig-forge admin doctor` 的 `data_providers` 块会报告 `coinglass` / `etf_flow` / `santiment` / `cryptoquant` / `fred` / `onchain_stack`。
+`sf admin doctor` 的 `data_providers` 块会报告 `coinglass` / `etf_flow` / `santiment` / `cryptoquant` / `fred` / `onchain_stack`。
 
 ## ETF provider 说明
 
@@ -27,9 +27,9 @@
 免 Key 主路径：用 CLI 抓取 Farside HTML 表并写入本地缓存，供 `EtfFlowSource` 读取。
 
 ```powershell
-sig-forge admin etf-sync-farside
-sig-forge admin etf-sync-farside --asset btc
-sig-forge admin etf-sync-farside --json
+sf admin etf-sync-farside
+sf admin etf-sync-farside --asset btc
+sf admin etf-sync-farside --json
 # 或: powershell -File scripts/p0_cron_etf_farside.ps1
 ```
 
@@ -44,9 +44,9 @@ sig-forge admin etf-sync-farside --json
 需 Key：CLI 拉 GraphQL 指标写入本地缓存；analyze 热路径只读磁盘（不打 SanAPI）。
 
 ```powershell
-sig-forge admin santiment-sync
-sig-forge admin santiment-sync --slug bitcoin
-sig-forge admin santiment-sync --json
+sf admin santiment-sync
+sf admin santiment-sync --slug bitcoin
+sf admin santiment-sync --json
 ```
 
 - **密钥**：`.env` 中 `SANTIMENT_API_KEY`；缺失时 CLI exit 1。

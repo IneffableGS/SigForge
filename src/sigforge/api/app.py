@@ -11,6 +11,7 @@ from fastapi.responses import JSONResponse, PlainTextResponse, Response
 from pydantic import BaseModel, Field
 
 from sigforge.application.backtest_service import BacktestService
+from sigforge.api.frontend_bridge import mount_frontend
 from sigforge.application.brief_service import BriefService
 from sigforge.application.factory import AnalyzeService, SigForgeApp, build_app
 from sigforge.application.trade_service import TradeService
@@ -1397,6 +1398,7 @@ def create_app(
 
         app.mount("/ui", StaticFiles(directory=str(_static), html=True), name="ui")
 
+    mount_frontend(app)
     install_api_auth(app, api_key=api_key)
     return app
 

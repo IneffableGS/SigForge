@@ -232,7 +232,7 @@ class ReportRenderer:
                 "",
                 "---",
                 f"*数据: `{report.data_market_mode}` mainnet 行情 · 执行配置: `{report.execution_profile}` · "
-                "analyze 不下单；实盘/testnet 请用 `sig-forge trade`*",
+                "analyze 不下单；实盘/testnet 请用 `sf trade`*",
             ]
         )
         return "\n".join(lines)

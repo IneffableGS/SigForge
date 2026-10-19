@@ -223,7 +223,7 @@ def test_alpha_gate_blocks_low_edge():
 
 - [ ] **Step 5: Run tests + manual**
 
-Run: `sig-forge admin alpha-report --json`
+Run: `sf admin alpha-report --json`
 
 ---
 
@@ -318,8 +318,8 @@ Task 6 (FT Strategy) → Task 7 (FillIngest)
 
 ## 验收门禁（D-4 之前必须通过）
 
-- [ ] `sig-forge pnl-backtest BTC/USDT` research_alpha 相对 buy-hold 为正或用户签署风险接受
-- [ ] `sig-forge admin freqtrade-backtest` 可跑通
+- [ ] `sf pnl-backtest BTC/USDT` research_alpha 相对 buy-hold 为正或用户签署风险接受
+- [ ] `sf admin freqtrade-backtest` 可跑通
 - [ ] testnet 7d soak：fill 回写率 > 95%
 
 ## Self-Review（plan ↔ spec）

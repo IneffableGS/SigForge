@@ -136,7 +136,7 @@ def _confirm_universe_full(count: int) -> bool:
 def _pick_universe_full(app: SigForgeApp) -> list[str]:
     symbols = all_universe_symbols(app)
     if not symbols:
-        print("universe 为空，请先运行: sig-forge universe refresh", file=sys.stderr)
+        print("universe 为空，请先运行: sf universe refresh", file=sys.stderr)
         return []
     if not _confirm_universe_full(len(symbols)):
         print("已取消 universe 全量。")
@@ -159,7 +159,7 @@ def _read_other_symbols(app: SigForgeApp, *, multi: bool) -> list[str]:
             sym = normalize_user_symbol(part, quote=quote)
             hit = resolve_in_universe(app, sym)
             if hit is None:
-                print(f"未找到 Binance 合约: {sym}（请检查拼写或运行 sig-forge universe refresh）")
+                print(f"未找到 Binance 合约: {sym}（请检查拼写或运行 sf universe refresh）")
                 ok = False
                 break
             resolved.append(hit)
@@ -171,7 +171,7 @@ def interactive_pick_symbols(app: SigForgeApp, *, mode: PickMode = "single") -> 
     """Terminal menu: Top 10 by volume + other / multi-select."""
     top = top_symbols_by_volume(app, limit=10)
     if not top:
-        print("无法加载 Binance 合约列表，请先运行: sig-forge universe refresh", file=sys.stderr)
+        print("无法加载 Binance 合约列表，请先运行: sf universe refresh", file=sys.stderr)
         if mode == "single":
             sym = _read_other_symbols(app, multi=False)
             return sym[:1]

@@ -1037,7 +1037,7 @@ Expected: FAIL with `ModuleNotFoundError`.
 
 ```python
 def main(argv=None) -> int:
-    parser = argparse.ArgumentParser(prog="sig-forge research-advisory")
+    parser = argparse.ArgumentParser(prog="sf research-advisory")
     sub = parser.add_subparsers(dest="command", required=True)
     sub.add_parser("list")
     show = sub.add_parser("show"); show.add_argument("--proposal-id", required=True)

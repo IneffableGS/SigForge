@@ -346,7 +346,7 @@ def evaluate_ops_gate_phased(..., phase: Literal[1, 2, "all"] = "all") -> OpsGat
 - [ ] TDD：样本不足 ⇒ phase2 no_go，phase1 可 go（emergency clear）  
 - [ ] TDD：emergency active ⇒ 两阶段均 no_go  
 - [ ] TDD：valid_ratio 低 ⇒ warning check，verdict 仍可 go（若 valid≥50）  
-- [ ] CLI：`sig-forge admin ops-gate --phase 2`  
+- [ ] CLI：`sf admin ops-gate --phase 2`  
 - [ ] Commit: `feat: phased ops_gate with emergency override and ratio warning`
 
 ### Task C3: Capital Thin Limits 配置

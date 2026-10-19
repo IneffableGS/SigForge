@@ -88,7 +88,7 @@ async def probe_mainnet_market_data(
     *,
     symbol: str = "BTC/USDT",
 ) -> dict[str, Any]:
-    """Probe mainnet OHLCV for analyze/train paths (same hub as sig-forge analyze)."""
+    """Probe mainnet OHLCV for analyze/train paths (same hub as sf analyze)."""
     from sigforge.application.factory import build_app
     from sigforge.layer1_data.snapshot_guard import (
         InsufficientMarketDataError,

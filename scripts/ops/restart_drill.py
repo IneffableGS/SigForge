@@ -54,7 +54,7 @@ def _count_fills() -> int:
 def run_recovery() -> tuple[int, dict]:
     proc = subprocess.run(
         [
-            "sig-forge",
+            "sf",
             "admin",
             "native-recovery",
             "--config-dir",

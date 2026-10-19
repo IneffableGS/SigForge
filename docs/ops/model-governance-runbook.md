@@ -20,7 +20,7 @@
 # run_manifest-<manifest_fingerprint[:12]>.json
 
 # Inspect manifests (read-only):
-sig-forge admin model-manifest --config-dir config --data-dir data --json
+sf admin model-manifest --config-dir config --data-dir data --json
 ```
 
 - `manifest_fingerprint` is deterministic over (model_id, symbol, horizon,

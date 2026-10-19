@@ -205,7 +205,7 @@
 - **目标**: 删除 `cli/main.py` 中 `_register_admin_parsers` / `_dispatch_admin` 两个私有别名 (零外部消费者, rg 已核验); 保留 `register_admin_parsers` / `dispatch_admin` 公共别名。
 - **边界**: 不碰 admin.py 本体; 不碰 `legacy=True` 注册路径 (单独 INVESTIGATE)。
 - **风险**: low。别名仅 main.py 内部引用; 测试直接 import admin.register_admin_parsers。
-- **验证**: `sig-forge admin <sub> --help` smoke 若干; 全量 pytest (重点 test_sf_cli / test_ops_gate_cli / test_cli_testnet_retirement)。
+- **验证**: `sf admin <sub> --help` smoke 若干; 全量 pytest (重点 test_sf_cli / test_ops_gate_cli / test_cli_testnet_retirement)。
 - **建议 commit 边界**: 单 commit `refactor(cli): drop unused private admin re-export aliases (D011)`。
 
 ### MM-04 — Vulture Whitelist 卫生 (支撑 D001-D008)

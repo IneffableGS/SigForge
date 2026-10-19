@@ -568,7 +568,7 @@ architecture baseline 更新、push / PR。
 4. WARN checks（dead_code/trend）首版是否纳入，还是 v1 只做 BLOCK？
    （推荐 v1 纳入 WARN 报告，成本低、Human Review 价值高）
 5. CLI 首版用独立 `python -m sigforge.governance`，后续再并入
-   `sig-forge governance` 主 CLI——是否接受？（避免扩大 cli 面爆炸半径）
+   `sf governance` 主 CLI——是否接受？（避免扩大 cli 面爆炸半径）
 6. P5 verifier 保持原位（docs/audits 下），C2 只读校验、不执行——
    是否确认？（执行它会在 CI 产生脏树）
 

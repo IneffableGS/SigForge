@@ -20,7 +20,7 @@
 
 ## 3. Exit (LIVE VERIFIED, sanctioned reduce-only)
 
-- `sig-forge pilot exit --phase mainnet200 --consent-real` -> accepted=true,
+- `sf pilot exit --phase mainnet200 --consent-real` -> accepted=true,
   action=closed, close_execution_verified=true
 - exit evidence `pev-3bcff99251854b07`: fill 0.06 @ 95.51; OMS exit order
   `oms-ext-exit-pos-sol_usdt-d878868a` filled (exchange `235227049194`).

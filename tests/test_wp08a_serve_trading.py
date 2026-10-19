@@ -4,7 +4,7 @@ serve-trading must:
   * require a trading profile (analysis profile fail-closed);
   * enable the execution runtime explicitly;
   * NOT add a strategy loop / automatic TradeIntent;
-  * keep `sig-forge serve` (observation runtime) semantics unchanged;
+  * keep `sf serve` (observation runtime) semantics unchanged;
   * be what the NSSM trading service installs.
 """
 

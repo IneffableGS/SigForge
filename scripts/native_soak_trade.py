@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
 """Native Testnet Soak entry — isolated config/data (OV-03C).
 
-Do NOT use default ``sig-forge trade --testnet`` with ``config/sigforge.yaml``
+Do NOT use default ``sf trade --testnet`` with ``config/sigforge.yaml``
 for the 14-day soak: that profile still defaults to freqtrade + flags OFF.
 
 Day0 / Restart (Mandatory) — run recovery before first trade::
 
-    sig-forge admin native-recovery --mode demo --config-dir config/soak_demo --data-dir data/soak_demo --all-symbols
+    sf admin native-recovery --mode demo --config-dir config/soak_demo --data-dir data/soak_demo --all-symbols
 
 Then::
     python scripts/native_soak_trade.py BTC/USDT

@@ -3,15 +3,15 @@
 ## 信号结果评估
 
 ```bash
-sig-forge outcomes --paper
-sig-forge forecast-eval --paper
+sf outcomes --paper
+sf forecast-eval --paper
 ```
 
 ## 自动重训检查
 
 ```bash
-sig-forge forecast-retrain-check --paper --min-evaluated 50 --accuracy-threshold 0.52
-sig-forge forecast-retrain BTC/USDT --bars 300
+sf forecast-retrain-check --paper --min-evaluated 50 --accuracy-threshold 0.52
+sf forecast-retrain BTC/USDT --bars 300
 ```
 
 ## L7 权重更新

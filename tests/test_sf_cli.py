@@ -7,7 +7,7 @@ def test_sf_help(capsys):
     assert sf_module.main([]) == 0
     out = capsys.readouterr().out
     assert "sf status" in out
-    assert "passthrough" in out.lower() or "sig-forge" in out
+    assert "passthrough" in out.lower() or "sf" in out
 
 
 def test_sf_passthrough_dispatches(monkeypatch):

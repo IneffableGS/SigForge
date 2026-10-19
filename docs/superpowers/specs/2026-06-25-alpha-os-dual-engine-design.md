@@ -202,8 +202,8 @@ class AlphaGate:
 
 | 命令 | 说明 |
 |------|------|
-| `sig-forge admin alpha-report` | 四层 alpha + execution_gap 汇总 |
-| `sig-forge admin execution-gap` | FT backtest vs live 明细 |
+| `sf admin alpha-report` | 四层 alpha + execution_gap 汇总 |
+| `sf admin execution-gap` | FT backtest vs live 明细 |
 | `GET /alpha/report` | API 同等能力 |
 | `POST /ledger/sync` | 已有，扩展 sync fills |
 
@@ -277,9 +277,9 @@ freqtrade/
 
 | 命令 | 说明 |
 |------|------|
-| `sig-forge admin freqtrade-backtest` | 包装 `freqtrade backtesting --strategy SigForgeSignalStrategy` |
-| `sig-forge admin freqtrade-start` | 启动 FT worker（testnet/live） |
-| `sig-forge admin freqtrade-health` | 心跳 + 队列深度 |
+| `sf admin freqtrade-backtest` | 包装 `freqtrade backtesting --strategy SigForgeSignalStrategy` |
+| `sf admin freqtrade-start` | 启动 FT worker（testnet/live） |
+| `sf admin freqtrade-health` | 心跳 + 队列深度 |
 
 Docker Compose 可选增加 `freqtrade` service，共享 `./data` volume。
 

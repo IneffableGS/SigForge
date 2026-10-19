@@ -1,7 +1,7 @@
 # Phase 6 Go/No-Go Decision Document
 
 > **用途**：进入 Small Capital Live 实盘前的书面批准文件。
-> 使用 `sig-forge admin live-gate BTC/USDT --save` 生成 Gate 证据包附件后填写本文档。
+> 使用 `sf admin live-gate BTC/USDT --save` 生成 Gate 证据包附件后填写本文档。
 
 ---
 

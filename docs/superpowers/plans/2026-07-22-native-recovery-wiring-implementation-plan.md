@@ -4,7 +4,7 @@
 
 **Goal:** 将既有 `PositionSync` / `FillRecovery` 接入 Native Testnet/Live Composition Root，并以 Fail-Closed + Explicit CLI 补齐 Restart Mandatory，解锁 OV-03C / 14d Soak Day0。
 
-**Architecture:** Pipeline 仅作 DI 装配（Composition Root）；Recovery 逻辑留在独立模块；RiskGuard 仍只读 `opens_blocked`；`sig-forge admin native-recovery` 显式编排 recover→sync→report；禁止 startup auto recovery。
+**Architecture:** Pipeline 仅作 DI 装配（Composition Root）；Recovery 逻辑留在独立模块；RiskGuard 仍只读 `opens_blocked`；`sf admin native-recovery` 显式编排 recover→sync→report；禁止 startup auto recovery。
 
 **Tech Stack:** Python 3.11+ · `ExecutionPipeline` · `PositionSync` / `FillRecovery` · `ExchangeClient` · pytest · CLI `admin.py`
 
@@ -134,7 +134,7 @@ Active set 为空且 recover 成功：执行 empty-exposure pass → `opens_bloc
 
 ## E. Recovery CLI
 
-**命令：** `sig-forge admin native-recovery`
+**命令：** `sf admin native-recovery`
 
 **模块：** `src/sigforge/cli/admin_native_recovery.py`
 
@@ -630,7 +630,7 @@ git commit -m "feat: add admin native-recovery explicit CLI thin wrapper"
 ```markdown
 ### Restart / Day0 Recovery（Mandatory）
 
-1. sig-forge admin native-recovery --config-dir config/soak_testnet --data-dir data/soak_testnet --all-symbols
+1. sf admin native-recovery --config-dir config/soak_testnet --data-dir data/soak_testnet --all-symbols
 2. 确认 exit 0 且 opens_blocked=false
 3. 再开始 trade / soak
 ```

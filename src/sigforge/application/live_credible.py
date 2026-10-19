@@ -62,7 +62,7 @@ def ml_artifact_ready(settings, symbol: str, *, horizons: list[int] | None = Non
         name="ml-direction artifact",
         ok=False,
         message=f"missing horizons {missing} under {art_dir}",
-        hint=f"sig-forge forecast-train {base} --all-horizons",
+        hint=f"sf forecast-train {base} --all-horizons",
     )
 
 

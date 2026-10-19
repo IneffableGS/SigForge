@@ -23,7 +23,7 @@
 
 ### 成功标准
 
-1. `sig-forge tools list` 可见 ≥9 个只读工具（原 4 + 新 5）
+1. `sf tools list` 可见 ≥9 个只读工具（原 4 + 新 5）
 2. 开启 `json_seats` 的 analyze 报告能看到每席工具摘要；`--show-tools` 可打印同等信息
 3. funding / onchain 缺数时席位仍产出合法 `AnalystReport`，trace 标明失败或 empty；失败不当证据
 4. 现有 JSON agent / tool / orchestrator 相关测试保持绿色
@@ -152,8 +152,8 @@ Analyze：`--show-tools` 打印同等摘要；JSON 输出模式携带同一结�
 ## 7. CLI
 
 ```text
-sig-forge tools list
-sig-forge agent seats
+sf tools list
+sf agent seats
 ```
 
 | 命令 | 行为 |

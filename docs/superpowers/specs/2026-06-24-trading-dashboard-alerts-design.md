@@ -2,7 +2,7 @@
 
 **日期:** 2026-06-24  
 **状态:** 已批准  
-**关联:** `sig-forge analyze`, Feishu 应用机器人, FastAPI
+**关联:** `sf analyze`, Feishu 应用机器人, FastAPI
 
 ---
 
@@ -36,7 +36,7 @@ SigForge 当前以 CLI + FastAPI 提供 `analyze` / `brief` 分析，飞书推�
 
 ```
 ┌─────────────┐  ┌─────────────┐  ┌──────────────┐
-│ Web Dashboard│  │ Textual TUI │  │ sig-forge watch│
+│ Web Dashboard│  │ Textual TUI │  │ sf watch│
 └──────┬──────┘  └──────┬──────┘  └───────┬──────┘
        │                │                  │
        └────────────────┼──────────────────┘
@@ -102,7 +102,7 @@ SigForge 当前以 CLI + FastAPI 提供 `analyze` / `brief` 分析，飞书推�
 2. L1 OHLCV / funding OI period 映射（已有 `normalize_oi_period`）  
 3. L2 指标与 forecast：`horizon` 可按周期缩放（`scale_horizon_for_timeframe()`）  
 4. Report metadata 标注 `timeframe`  
-5. CLI：`sig-forge analyze BTC/USDT --timeframe 15m`  
+5. CLI：`sf analyze BTC/USDT --timeframe 15m`  
 6. API：`AnalyzeRequest.timeframe: str = "1h"`  
 7. Web：周期 Tab → debounce 2000ms → `POST /analyze` + `GET /ohlcv`
 
@@ -122,10 +122,10 @@ SigForge 当前以 CLI + FastAPI 提供 `analyze` / `brief` 分析，飞书推�
 ### 4.4 CLI 命令
 
 ```powershell
-sig-forge analyze BTC/USDT --timeframe 15m [--push]   # 完整报告
-sig-forge watch [--symbols BTC/USDT,ETH/USDT] [--timeframe 1h] [--push] [--once]
-sig-forge alert-test BTC/USDT --timeframe 1h --push   # 强制格式化测试卡片（忽略冷却）
-sig-forge symbols [--search sol]                       # 列出 watchlist + 搜索 markets
+sf analyze BTC/USDT --timeframe 15m [--push]   # 完整报告
+sf watch [--symbols BTC/USDT,ETH/USDT] [--timeframe 1h] [--push] [--once]
+sf alert-test BTC/USDT --timeframe 1h --push   # 强制格式化测试卡片（忽略冷却）
+sf symbols [--search sol]                       # 列出 watchlist + 搜索 markets
 ```
 
 ### 4.5 API 端点
@@ -149,7 +149,7 @@ sig-forge symbols [--search sol]                       # 列出 watchlist + 搜�
 
 ### 4.7 Textual TUI（P3）
 
-- 命令：`sig-forge dashboard`  
+- 命令：`sf dashboard`  
 - 快捷键：`1/5/15/h/4/d` 切换周期，`/` 搜索币种，`r` 刷新分析  
 - 调用本地 API 或直接 `AnalyzeService`（同逻辑）
 
@@ -184,9 +184,9 @@ ui:
 
 | 阶段 | 交付物 | 验收标准 |
 |------|--------|----------|
-| **P1** | timeframe 全链路、AlertEngine、watch CLI、API、飞书开仓卡片 | `sig-forge watch --once --push` 在 mock 决策下推送卡片；`analyze -t 15m` 报告含 15m |
+| **P1** | timeframe 全链路、AlertEngine、watch CLI、API、飞书开仓卡片 | `sf watch --once --push` 在 mock 决策下推送卡片；`analyze -t 15m` 报告含 15m |
 | **P2** | Web `/ui/` 仪表盘 | 浏览器切换币种/周期，K 线与分析联动 |
-| **P3** | TUI + markets 搜索 + favorites | `sig-forge dashboard` 可用；`GET /markets` 返回列表 |
+| **P3** | TUI + markets 搜索 + favorites | `sf dashboard` 可用；`GET /markets` 返回列表 |
 
 ---
 

@@ -104,7 +104,7 @@ build_demo_app(
 )
 ```
 
-CLI `sig-forge trade --testnet` 已退役（fail-closed）；Soak 使用 `serve-trading --env demo` / `scripts/native_soak_trade.py`（demo）。
+CLI `sf trade --testnet` 已退役（fail-closed）；Soak 使用 `serve-trading --env demo` / `scripts/native_soak_trade.py`（demo）。
 
 运营入口脚本：`scripts/native_soak_trade.py`（见 §2）。
 
@@ -118,7 +118,7 @@ CLI `sig-forge trade --testnet` 已退役（fail-closed）；Soak 使用 `serve-
 |------|------|
 | `build_demo_app(...)` | mode=testnet（内部标签），`_force_native_backend` → native，`BinanceExchange`（demo endpoint），`signal_bridge=null` |
 | `scripts/native_soak_trade.py` | 固定 `config/soak_testnet` + `data/soak_testnet` |
-| `sig-forge admin native-recovery` | Explicit recover + sync + ops JSON report |
+| `sf admin native-recovery` | Explicit recover + sync + ops JSON report |
 
 ### 误入风险（运营，不改架构）
 
@@ -149,7 +149,7 @@ CLI `sig-forge trade --testnet` 已退役（fail-closed）；Soak 使用 `serve-
 
 ```powershell
 # Day0 / 每次重启后首笔 OPEN 前（Mandatory）
-sig-forge admin native-recovery --config-dir config/soak_testnet --data-dir data/soak_testnet --all-symbols
+sf admin native-recovery --config-dir config/soak_testnet --data-dir data/soak_testnet --all-symbols
 
 # 门禁：exit 0 且 opens_blocked=false
 python scripts/native_soak_trade.py BTC/USDT --confirm

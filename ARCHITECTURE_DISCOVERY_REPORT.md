@@ -121,9 +121,9 @@ Wave G-A (universe/factor) → Wave I/J (生产 alpha 治理) → Wave K (author
 
 入口点:
 
-- sig-forge → sigforge.cli.main (argparse 根命令: analyze/trade/forecast/factor/scan/candidate/universe/workflow/paper/tools/agent/trace/decision-replay/alpha/admin)
+- sf → sigforge.cli.main (argparse 根命令: analyze/trade/forecast/factor/scan/candidate/universe/workflow/paper/tools/agent/trace/decision-replay/alpha/admin)
 - sf → sigforge.cli.sf:main (兼容别名)
-- Dockerfile CMD → sig-forge serve --host 0.0.0.0 --port 8000
+- Dockerfile CMD → sf serve --host 0.0.0.0 --port 8000
 - API → sigforge.api.app (FastAPI, CodeGraph 索引 51 条 route)
 
 ---
@@ -226,7 +226,7 @@ L7  Evidence / Audit / Governance
 ### 6.1 主交易链路 (代码验证)
 
 ```text
-POST /trade (api/app.py) | CLI `sig-forge trade` | scripts/native_soak_trade.py
+POST /trade (api/app.py) | CLI `sf trade` | scripts/native_soak_trade.py
    ↓
 TradeService.trade (application/trade_service.py)
    ↓
@@ -255,9 +255,9 @@ CodeGraph 佐证: TradeService callers = api/app.py + cli/trade.py + native_soak
 
 | 入口 | 行为 | 证据 |
 |---|---|---|
-| sig-forge serve | API/观测 runtime: /health /metrics /ui /docs + 心跳文件 + 可选 alert watch (只发分析/告警) + freqtrade fill-ingest; 无 trading loop、无自动 TradeIntent、无自动下单、不启动 Startup Recovery | runtime-status.md + api/app.py |
-| sig-forge serve-trading --env demo/testnet/mainnet | 执行 runtime: trading profile 校验 → 环境解析 (fail-closed) → single-instance 锁 → ExecutionTruthStartup (fill recovery → position sync → reconciliation) → 周期 reconciliation/fill recovery/truth healing/risk halting; 显式 HITL | cli/analysis.py:252-384 + trading_runtime.py |
-| sig-forge trade --confirm | 分析 + L5 门控执行 (TTY 可交互 y/N; 权威仍是 approval_id) | README |
+| sf serve | API/观测 runtime: /health /metrics /ui /docs + 心跳文件 + 可选 alert watch (只发分析/告警) + freqtrade fill-ingest; 无 trading loop、无自动 TradeIntent、无自动下单、不启动 Startup Recovery | runtime-status.md + api/app.py |
+| sf serve-trading --env demo/testnet/mainnet | 执行 runtime: trading profile 校验 → 环境解析 (fail-closed) → single-instance 锁 → ExecutionTruthStartup (fill recovery → position sync → reconciliation) → 周期 reconciliation/fill recovery/truth healing/risk halting; 显式 HITL | cli/analysis.py:252-384 + trading_runtime.py |
+| sf trade --confirm | 分析 + L5 门控执行 (TTY 可交互 y/N; 权威仍是 approval_id) | README |
 | workflow run / bridge_paper | 实验旁路; mode=paper 允许, live 禁止 | ADR-0009 + workflow/nodes/bridge_paper.py |
 
 ### 6.3 生产主路径 vs 旁路/能力

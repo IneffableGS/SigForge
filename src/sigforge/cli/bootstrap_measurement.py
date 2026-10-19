@@ -1,4 +1,4 @@
-"""``sig-forge bootstrap-measurement`` - Bootstrap Measurement capability surface.
+"""``sf bootstrap-measurement`` - Bootstrap Measurement capability surface.
 
 This CLI is an EXPLICIT, human-invoked capability surface. It contains:
 

@@ -107,7 +107,7 @@ def test_cli_has_no_forbidden_flags(flag):
 
     from sigforge.cli.pilot import register_parsers
 
-    parser = argparse.ArgumentParser(prog="sig-forge")
+    parser = argparse.ArgumentParser(prog="sf")
     sub = parser.add_subparsers(dest="command")
     register_parsers(sub)
     with pytest.raises(SystemExit):
@@ -119,7 +119,7 @@ def test_cli_register_and_dispatch_exist():
 
     from sigforge.cli.pilot import dispatch, register_parsers
 
-    parser = argparse.ArgumentParser(prog="sig-forge")
+    parser = argparse.ArgumentParser(prog="sf")
     sub = parser.add_subparsers(dest="command")
     register_parsers(sub)
     args = parser.parse_args(["pilot", "status", "--json"])

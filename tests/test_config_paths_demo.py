@@ -38,7 +38,7 @@ def test_install_service_defaults_soak_demo() -> None:
 def test_serve_trading_parser_defaults_soak_demo_paths() -> None:
     from sigforge.cli import analysis
 
-    parser = argparse.ArgumentParser(prog="sig-forge")
+    parser = argparse.ArgumentParser(prog="sf")
     sub = parser.add_subparsers(dest="command", required=True)
     analysis.register_parsers(sub)
     ns = parser.parse_args(["serve-trading"])

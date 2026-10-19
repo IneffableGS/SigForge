@@ -52,7 +52,7 @@ endpoint 靠隐式/偶然行为绑定，Mainnet 凭据存在被 Demo/Testnet 流
 | 2 | `src/sigforge/core/config/bootstrap.py` `bootstrap_env()` | `load_dotenv(path, override=False)` | 把 .env 灌入 os.environ，**不覆盖已有环境变量** |
 | 3 | `src/sigforge/application/factory.py` `build_dry_run_app` / `build_testnet_app` / `build_live_app` | `env = env or load_env_settings()` → `BinanceExchange(api_key=env.api_key, api_secret=env.api_secret, ...)` | 三种 execution runtime 均从同一 EnvSettings 取 key |
 | 4 | `src/sigforge/application/mode_runtime.py` | `check_readiness()` 仅检查 `env.is_configured` | promote 到 testnet/live 的 readines 检查（不校验环境绑定） |
-| 5 | `src/sigforge/application/secrets_status.py` | `_resolve_secret_value` → `env.api_key` / `env.api_secret` | `sig-forge admin doctor --secrets` |
+| 5 | `src/sigforge/application/secrets_status.py` | `_resolve_secret_value` → `env.api_key` / `env.api_secret` | `sf admin doctor --secrets` |
 | 6 | `src/sigforge/application/connectivity.py` | `probe_testnet_connectivity()` → `load_env_settings()` | testnet 连通性探测 |
 | 7 | `scripts/p0_validate_testnet.py` | `load_env_settings()` + `create_binance_futures_testnet_exchange` | 验证 testnet key（硬编码经典 testnet URL） |
 | 8 | `scripts/p0_sync_ft_keys.py` | `load_env_settings()` → 写 freqtrade local config | 同步 key 到 gitignored freqtrade 配置 |
@@ -76,7 +76,7 @@ Demo Trading endpoint（`demo-fapi.binance.com`）在仓库代码中**不存在*
 
 ```
 Environment selection
-  CLI: sig-forge serve-trading --mode testnet|live
+  CLI: sf serve-trading --mode testnet|live
   or   build_app(mode) / build_{dry_run,testnet,live}_app
         │
         ▼

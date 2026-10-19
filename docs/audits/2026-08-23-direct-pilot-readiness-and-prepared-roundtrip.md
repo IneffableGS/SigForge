@@ -6,7 +6,7 @@
 
 ## 1. Readiness gate — 13/13 PASS (offline, with runtime-truth evidence)
 
-`sig-forge pilot readiness --phase mainnet200 --runtime-truth
+`sf pilot readiness --phase mainnet200 --runtime-truth
 pilot_data/pilot/mainnet_runtime_truth_20260822T120147Z.json`
 
 config_valid, symbol_allowlist (SOL/USDT), leverage_one, notional_cap=200,
@@ -18,14 +18,14 @@ global flag is never auto-set).
 
 ## 2. Prepared single Mainnet round-trip (STOPPED at human confirm)
 
-- `sig-forge pilot request --phase mainnet200 --consent-real --notional 5.6`
+- `sf pilot request --phase mainnet200 --consent-real --notional 5.6`
 - **approval_id: `appr-b1dc061459`** (run `cli-mainnet-20260823T055653Z`,
   SOL/USDT open_long, leverage=1, size 0.028, valid until 06:06:53Z)
 - Pre-trade safety gate passed in-process (incl. safety_state=normal, 0
   pending before this approval). NO order was placed; NO confirm executed.
 - Read-only re-verification: venue flat (position 0, regular 0, algo 0),
   OMS flat, ledger unresolved 0.
-- **Next human action**: `sig-forge pilot confirm --approval-id
+- **Next human action**: `sf pilot confirm --approval-id
   appr-b1dc061459 --consent-real` (per-approval human consent), then the
   standard protection/exit/reconciliation chain.
 
@@ -42,7 +42,7 @@ global flag is never auto-set).
 - **Status: MAINNET_READY / PREPARED_AWAITING_HUMAN_CONFIRM.** No order was
   placed; no approval was consumed; no REAL_TRADING_ELIGIBLE change.
 - **Human action (within validity window):**
-  `sig-forge pilot confirm --approval-id appr-a22316c731 --consent-real`
+  `sf pilot confirm --approval-id appr-a22316c731 --consent-real`
 
 ## 2c. Fresh prepared approval (2026-08-23T07:21:50Z)
 
@@ -57,7 +57,7 @@ global flag is never auto-set).
 - **Status: MAINNET_READY / PREPARED_AWAITING_HUMAN_CONFIRM.** No order, no
   confirm, no REAL_TRADING_ELIGIBLE change.
 - **Human action (within validity window):**
-  `sig-forge pilot confirm --approval-id appr-172575f5b6 --consent-real`
+  `sf pilot confirm --approval-id appr-172575f5b6 --consent-real`
 
 ## 3. Correctness fix — confirm self-block (2026-08-23T07:29Z)
 
@@ -77,7 +77,7 @@ global flag is never auto-set).
 - Verified: unit + integration tests (41 pilot / 158 pilot+approval batch).
 - **Status after fix: approval `appr-172575f5b6` remains valid (until
   07:31:49Z). Human confirm required; if the window expires, a fresh
-  `sig-forge pilot request --phase mainnet200 --consent-real --notional 5.6`
+  `sf pilot request --phase mainnet200 --consent-real --notional 5.6`
   creates a new approval.**
 
 ## 4. Fresh prepared approval after fix (2026-08-23T07:36:03Z)
@@ -92,7 +92,7 @@ global flag is never auto-set).
 - **Status: MAINNET_READY / PREPARED_AWAITING_HUMAN_CONFIRM.** No order, no
   confirm.
 - **Human action (within validity window):**
-  `sig-forge pilot confirm --phase mainnet200 --config-dir config/pilot
+  `sf pilot confirm --phase mainnet200 --config-dir config/pilot
   --data-dir pilot_data --approval-id appr-9fde7408ac --consent-real`
 
 ## 5. Final prepared approval after full regression (2026-08-23T08:12:27Z)
@@ -107,7 +107,7 @@ global flag is never auto-set).
   orders_placed 0.
 - **Status: MAINNET_READY / PREPARED_AWAITING_HUMAN_CONFIRM.**
 - **Human action (within validity window):**
-  `sig-forge pilot confirm --phase mainnet200 --config-dir config/pilot
+  `sf pilot confirm --phase mainnet200 --config-dir config/pilot
   --data-dir pilot_data --approval-id appr-dd0167f8f2 --consent-real`
 
 ## 3. Isolation

@@ -1,6 +1,6 @@
 # SigForge small_live profile (small-capital live experiment) — derived from config/soak_testnet
 # Load via: build_live_app(config_dir="config/small_live", data_dir="data/small_live")
-# or: sig-forge trade --live --config-dir config/small_live --data-dir data/small_live
+# or: sf trade --live --config-dir config/small_live --data-dir data/small_live
 # Do NOT use default sf serve / paper / freqtrade for this profile.
 exchange: binance
 profile_role: trading

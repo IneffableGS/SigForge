@@ -296,7 +296,7 @@ Dispatch → `cmd_etf_sync_farside`: resolve `data_dir / settings.data_providers
 - [ ] **Step 4: Manual smoke (optional network)**
 
 ```powershell
-.venv\Scripts\sig-forge.exe admin etf-sync-farside --json
+.venv\Scripts\sf.exe admin etf-sync-farside --json
 ```
 
 - [ ] **Step 5: Commit**
@@ -548,9 +548,9 @@ Expected: all pass.
 - [ ] **Step 2: Optional live sync** (needs network + key)
 
 ```powershell
-.venv\Scripts\sig-forge.exe admin etf-sync-farside --json
-.venv\Scripts\sig-forge.exe admin santiment-sync --json
-.venv\Scripts\sig-forge.exe admin doctor --secrets
+.venv\Scripts\sf.exe admin etf-sync-farside --json
+.venv\Scripts\sf.exe admin santiment-sync --json
+.venv\Scripts\sf.exe admin doctor --secrets
 ```
 
 - [ ] **Step 3: Update spec status to 已实现**; commit docs

@@ -69,8 +69,8 @@ forecast:
 ## 验证
 
 ```bash
-sig-forge admin doctor --model-health-runtime
-sig-forge analyze BTC/USDT
+sf admin doctor --model-health-runtime
+sf analyze BTC/USDT
 ```
 
 `forecast_runtime` 中 `kronos-small: ok engine=kronos` 表示真推理已启用。

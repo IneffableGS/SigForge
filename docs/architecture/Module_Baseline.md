@@ -15,7 +15,7 @@
 |---------|-------------|----------------|----------------------------------|
 | `layer1_data` | 6537 | Cognition | Market Data Hub + sources |
 | `application` | 5667 | Control | Analyze/Trade factory & use cases |
-| `cli` | 4975 | Control | `sig-forge` / `sf` commands |
+| `cli` | 4975 | Control | `sf` / `sf` commands |
 | `layer2_forecast` | 4272 | Cognition | ForecastEngine / models / training |
 | `layer4_decision` | 3730 | Cognition | Multi-agent council / supervisor |
 | `layer7_evolution` | 3648 | Evolution | Evolution, alpha gates, evaluation |

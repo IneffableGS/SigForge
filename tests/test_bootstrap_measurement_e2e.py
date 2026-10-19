@@ -464,7 +464,7 @@ def test_g_no_automatic_loop_construct_exists() -> None:
 def _parse_cli(argv: list[str]) -> argparse.Namespace:
     from sigforge.cli import bootstrap_measurement as cli
 
-    parser = argparse.ArgumentParser(prog="sig-forge")
+    parser = argparse.ArgumentParser(prog="sf")
     sub = parser.add_subparsers(dest="command", required=True)
     cli.register_parsers(sub)
     return parser.parse_args([cli._COMMAND, *argv])

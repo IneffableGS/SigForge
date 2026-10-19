@@ -19,7 +19,7 @@
 | 想做什么 | 改哪里 |
 |----------|--------|
 | 填 Binance / OpenAI / CryptoQuant 等 Key | 根目录 `.env`（从 `.env.example` 复制） |
-| 查有哪些 Key、是否付费、官网链接 | [`integrations.yaml`](integrations.yaml) 或 `sig-forge admin doctor --secrets` |
+| 查有哪些 Key、是否付费、官网链接 | [`integrations.yaml`](integrations.yaml) 或 `sf admin doctor --secrets` |
 | 链上插件栈（BTC/ETH） | `sigforge.yaml` → `data_providers.onchain.providers` |
 | ETH 链上 Key | `.env` → `ETHERSCAN_API_KEY` |
 | 飞书应用机器人推送报告 | `.env` → `FEISHU_APP_ID` / `FEISHU_APP_SECRET` / `FEISHU_CHAT_ID` |
@@ -46,9 +46,9 @@
 | `decay_metric` | `ic`（Pearson IC）或 `hit_rate`（命中率 - 0.5） |
 | `benchmark` | 对比基准：`btc_buy_hold` · `eth_buy_hold` · `zero` |
 
-查看汇总：`sig-forge admin alpha-report`  
-执行滑点明细：`sig-forge admin execution-gap`  
-权重调优：`sig-forge admin alpha-optimize [--apply]`  
+查看汇总：`sf admin alpha-report`  
+执行滑点明细：`sf admin execution-gap`  
+权重调优：`sf admin alpha-optimize [--apply]`  
 P0 testnet 运营清单：[`docs/ops/p0-live-alpha-runbook.md`](../docs/ops/p0-live-alpha-runbook.md)
 
 ### `execution` — L5 执行后端
@@ -80,9 +80,9 @@ P0 testnet 运营清单：[`docs/ops/p0-live-alpha-runbook.md`](../docs/ops/p0-l
 | `max_failures_15min` | 15 分钟内失败次数阈值 |
 
 ```powershell
-sig-forge admin freqtrade-health
-sig-forge admin freqtrade-start --testnet
-sig-forge admin fill-ingest
+sf admin freqtrade-health
+sf admin freqtrade-start --testnet
+sf admin fill-ingest
 ```
 
 安装 Freqtrade：`pip install freqtrade`（或 `pip install -e ".[freqtrade]"`）。详见 [`integrations.yaml`](integrations.yaml) 与 [`docs/freqtrade/setup.md`](../docs/freqtrade/setup.md)。
@@ -99,8 +99,8 @@ config/integrations.yaml ← 文档化外服清单（给人和 doctor 用）
 
 ```powershell
 copy .env.example .env
-sig-forge admin doctor --secrets          # 哪些 Key 已填 / 未填
-sig-forge admin doctor --model-health     # 模型与数据源注册状态
+sf admin doctor --secrets          # 哪些 Key 已填 / 未填
+sf admin doctor --model-health     # 模型与数据源注册状态
 ```
 
 代码入口：`src/sigforge/core/config/settings.py`（`load_sigforge_settings`、`load_env_settings`）。

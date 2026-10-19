@@ -81,11 +81,11 @@ the execution path.
 Traced from the actual pilot harness docstring and verified against source:
 
 ```text
-Human CLI (sig-forge pilot request --phase mainnet200 --consent-real)
+Human CLI (sf pilot request --phase mainnet200 --consent-real)
   -> PilotHarness -> TradeIntent(IntentSource.HUMAN)
   -> ExecutionPipeline.propose
        run_protector -> RiskGuard.pre -> ApprovalManager.create_pending (HITL)
-  -> (human) sig-forge pilot confirm --consent-real
+  -> (human) sf pilot confirm --consent-real
   -> ExecutionPipeline.confirm_and_execute
        run_protector -> ApprovalManager.confirm (atomic, replay-safe)
        -> RiskGuard pre + PositionSizer + RiskGuard post

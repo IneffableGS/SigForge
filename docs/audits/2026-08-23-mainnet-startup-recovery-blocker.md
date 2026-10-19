@@ -1,7 +1,7 @@
 # Mainnet Startup Recovery Blocker — Root Cause Record
 
 - Date: 2026-08-23 (UTC); HEAD `50d286e`.
-- Failure: `sig-forge pilot request --phase mainnet200 --consent-real
+- Failure: `sf pilot request --phase mainnet200 --consent-real
   --notional 5.6` -> fail-closed:
   `MAINNET truth/reconciliation not verified: startup recovery failed;
   execution truth unverified (recovery_state=failed)`.
@@ -56,9 +56,9 @@ recovery_state=failed -> truth_verified=False -> fail-closed`.
 1. Add the current egress IP **59.125.60.83** to the Binance MAINNET API
    key's IP allowlist (or restore the previously allowed IP / verify key
    permissions), then re-run:
-   `sig-forge pilot request --phase mainnet200 --consent-real --notional 5.6`
+   `sf pilot request --phase mainnet200 --consent-real --notional 5.6`
 2. After the request creates a valid approval, the standing HITL confirm
-   applies: `sig-forge pilot confirm --approval-id <id> --consent-real`.
+   applies: `sf pilot confirm --approval-id <id> --consent-real`.
 
 No code change is warranted: the fail-closed startup recovery is functioning
 as designed.

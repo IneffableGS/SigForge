@@ -85,7 +85,7 @@ flowchart TB
    - 新增 `evolution.optimizer_auto_apply: true`（与 dry_run 正交：dry_run 优先；auto_apply=false 时即便 dry_run=false 也只 ALERT，需 `admin alpha-optimize --apply`）
    - **安全默认裁决：** 为降低意外写盘，落地时用 `optimizer_dry_run: false` + `optimizer_auto_apply: true` **仅当** `optimizer_min_trades` 默认提高到 **10**；文档强调 testnet 先观察
 2. 权重表扩展：为每个 `council.json_seats` id 在各 regime 下补默认权重（与现有席位等权或略低），optimizer 归因键与 `agent_votes` 对齐
-3. CLI：`sig-forge admin weights-status [--regime]` — 打印当前 yaml 权重 + 最近一次 patch（若有）
+3. CLI：`sf admin weights-status [--regime]` — 打印当前 yaml 权重 + 最近一次 patch（若有）
 4. 测试：合成 OUTCOME 序列 → dry_run=false → yaml 变更 → PM.refresh_weights 反映新值
 
 **非目标:** Debate 表决改加权；用全局 signal hit_rate 替代 agent attribution。
@@ -108,8 +108,8 @@ flowchart TB
 
 **加深行为:**
 
-1. CLI：`sig-forge forecast train-bootstrap --symbol BTC/USDT [--horizon 12]` — 用 Hub/本地 OHLCV 训练并写 artifact 到既有 `artifact_dir`
-2. CLI：`sig-forge forecast compare-heuristic --symbol …` — 同窗 walkforward：heuristic vs ml-direction 的方向准确率 / IC 摘要
+1. CLI：`sf forecast train-bootstrap --symbol BTC/USDT [--horizon 12]` — 用 Hub/本地 OHLCV 训练并写 artifact 到既有 `artifact_dir`
+2. CLI：`sf forecast compare-heuristic --symbol …` — 同窗 walkforward：heuristic vs ml-direction 的方向准确率 / IC 摘要
 3. 配置：`forecast.require_ml_artifact: false` 保持；新增报告字段 `ml_status: ready|missing_artifact`
 4. 文档：主币复现步骤写入 README / ops 短节
 5. 测试：mock 特征+小分类器写临时 artifact → compare 输出含两模型指标
@@ -147,7 +147,7 @@ llm:
 1. `build_paper_live_gap_report(ledger, *, window, symbol?)`：
    - 按 symbol 聚合：paper/live 的 mean `excess_alpha_bps`（或 pnl）、`execution_gap` p50、样本 n
    - delta = paper − live（注明符号约定）
-2. CLI：`sig-forge paper compare-live [--symbol] [--window 30d] [--json]`
+2. CLI：`sf paper compare-live [--symbol] [--window 30d] [--json]`
 3. paper fill-ingest 路径：若有 `expected_price`，写入与 live 同结构的 `execution_gap`（engine=`paper`）
 4. 测试：ledger 注入两侧行 → 报告字段齐全
 

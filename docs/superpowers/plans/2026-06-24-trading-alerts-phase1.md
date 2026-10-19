@@ -436,9 +436,9 @@ alert_test = sub.add_parser("alert-test", ...)
 - [ ] **Step 4: Manual smoke**
 
 ```powershell
-sig-forge analyze BTC/USDT -t 15m --brief
-sig-forge symbols
-sig-forge watch --once
+sf analyze BTC/USDT -t 15m --brief
+sf symbols
+sf watch --once
 ```
 
 ---
@@ -467,4 +467,4 @@ sig-forge watch --once
 ## Phase 2 / 3 概要（后续 plan）
 
 - **P2:** `src/sigforge/ui/static/` — index.html + app.js + Lightweight Charts；FastAPI `StaticFiles` mount `/ui`  
-- **P3:** `src/sigforge/tui/app.py` — Textual；`sig-forge dashboard` 命令
+- **P3:** `src/sigforge/tui/app.py` — Textual；`sf dashboard` 命令

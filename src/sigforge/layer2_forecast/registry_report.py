@@ -53,7 +53,7 @@ def forecast_registry_status(
             entry["artifact_count"] = len(ml_artifacts)
             if settings.prediction.enabled and not ml_artifacts:
                 entry["status"] = "missing_artifact"
-                entry["hint"] = f"run `sig-forge forecast-train SYMBOL` to create joblib under {artifact_dir}"
+                entry["hint"] = f"run `sf forecast-train SYMBOL` to create joblib under {artifact_dir}"
             elif not settings.prediction.enabled:
                 entry["status"] = "disabled"
             elif ml_registered:

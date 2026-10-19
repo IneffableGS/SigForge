@@ -63,9 +63,9 @@ Auto interface (reserved):
 ### CLI
 
 ```text
-sig-forge admin kill --confirm=KILL_HALT --reason=... --operator=...
-sig-forge admin resume --confirm=RESUME_TRADING
-sig-forge admin kill-status --data-dir=data
+sf admin kill --confirm=KILL_HALT --reason=... --operator=...
+sf admin resume --confirm=RESUME_TRADING
+sf admin kill-status --data-dir=data
 ```
 
 ---

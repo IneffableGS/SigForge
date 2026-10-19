@@ -351,7 +351,7 @@ def cmd_seats(args) -> int:
 Register as:
 
 ```text
-sig-forge agent seats
+sf agent seats
 ```
 
 Wire in `main.py` like `paper`.
@@ -375,7 +375,7 @@ Count: `tools list` must show ≥9 tools.
 - [x] **Step 4: Docs**
 
 - Spec status → **已实现**; add known allowed: gate summary empty at seat time; `get_alpha_gate_summary` registered but not declared on seats
-- README: one line under CLI — `sig-forge tools list` / `sig-forge agent seats` / `analyze --show-tools`
+- README: one line under CLI — `sf tools list` / `sf agent seats` / `analyze --show-tools`
 
 - [x] **Step 5: Regression**
 

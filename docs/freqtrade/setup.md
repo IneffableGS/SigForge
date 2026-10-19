@@ -51,10 +51,10 @@ data/
 
 ```powershell
 # testnet
-sig-forge admin freqtrade-start --testnet   # DEPRECATED：classic testnet 已退役（freqtrade 非主执行路径）
+sf admin freqtrade-start --testnet   # DEPRECATED：classic testnet 已退役（freqtrade 非主执行路径）
 
 # live
-sig-forge admin freqtrade-start --live
+sf admin freqtrade-start --live
 ```
 
 复制输出命令，在**项目根目录**执行。
@@ -71,7 +71,7 @@ freqtrade trade `
 ## 健康检查
 
 ```powershell
-sig-forge admin freqtrade-health
+sf admin freqtrade-health
 ```
 
 输出 bridge 路径、pending 队列深度；若 `execution.freqtrade.process=external` 会提示需自行管理 FT 进程。
@@ -79,7 +79,7 @@ sig-forge admin freqtrade-health
 ## 回测
 
 ```powershell
-sig-forge admin freqtrade-backtest
+sf admin freqtrade-backtest
 ```
 
 若 `freqtrade` 不在 PATH，CLI 会打印手动命令。有 Freqtrade 时会执行：

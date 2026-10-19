@@ -36,4 +36,4 @@ pytest -q   # 201 passed
 
 - ~~FinGPT/LLM 深度消息面（当前仍为关键词）~~ → 已实现 `news_llm.py` + `forecast.news.llm_enabled`
 - ~~TimesFM 真实推理部署文档~~ → `docs/forecast/timesfm-setup.md`
-- ~~预测 walk-forward 批量 CLI~~ → `sig-forge forecast-walkforward`
+- ~~预测 walk-forward 批量 CLI~~ → `sf forecast-walkforward`

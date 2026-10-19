@@ -853,7 +853,7 @@ Known Gaps（外部传输、last_order_age、walk_forward_spine_v0 环境恢复�
 
 包含：
 - §1 扩资 Checklist：trust_label 至少 INDICATIVE 才可加仓，UNVERIFIED 禁止作为唯一证据
-- §2 walk-forward CLI 用法：sig-forge walk-forward BTC/USDT --train 100 --test 50 --step 25
+- §2 walk-forward CLI 用法：sf walk-forward BTC/USDT --train 100 --test 50 --step 25
 - §3 research_trust_v0 门禁开关说明
 - §4 BacktestDisclosure 字段填写规范
 
