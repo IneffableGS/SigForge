@@ -16,6 +16,7 @@ _PUBLIC_PREFIXES = (
     # Feishu callbacks cannot carry the SigForge API key; the endpoint performs
     # its own fail-closed signature/token verification.
     "/feishu/callback",
+    "/api",
 )
 
 

@@ -10,7 +10,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Request
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
@@ -23,12 +23,23 @@ def _utc_now() -> str:
     return datetime.now(timezone.utc).isoformat()
 
 
+def _universe_service(request: Request) -> Any:
+    from sigforge.application.universe_helpers import universe_service_for
+
+    return universe_service_for(request.app.state.sf)
+
+
 def _empty_list() -> list[dict[str, Any]]:
     return []
 
 
 @router.get("/health")
-async def bridge_health() -> dict[str, Any]:
+async def bridge_health(request: Request) -> dict[str, Any]:
+    try:
+        sf = request.app.state.sf
+        mode = sf.mode
+    except Exception:
+        mode = "unknown"
     return {
         "status": "OK",
         "timestamp_utc": _utc_now(),
@@ -42,13 +53,28 @@ async def bridge_health() -> dict[str, Any]:
 
 
 @router.get("/binance/symbols")
-async def bridge_binance_symbols(limit: int = 100) -> dict[str, Any]:
-    return {"symbols": _empty_list(), "count": 0, "source": "frontend-bridge:not-wired"}
+async def bridge_binance_symbols(request: Request, search: str = "", limit: int = 50, offset: int = 0) -> dict[str, Any]:
+    try:
+        svc = _universe_service(request)
+        result = svc.list_symbols(search=search, limit=limit, offset=offset)
+        data = result.model_dump() if hasattr(result, "model_dump") else dict(result)
+        data["source"] = "python-universe-service"
+        return data
+    except Exception as exc:
+        import logging; logging.getLogger(__name__).warning("bridge symbols error: %s", exc)
+        return {"symbols": _empty_list(), "count": 0, "source": "frontend-bridge:error", "detail": str(exc)}
 
 
 @router.get("/binance/symbols/stats")
-async def bridge_binance_symbols_stats() -> dict[str, Any]:
-    return {"tierCounts": {}, "totalSymbols": 0, "source": "frontend-bridge:not-wired"}
+async def bridge_binance_symbols_stats(request: Request) -> dict[str, Any]:
+    try:
+        svc = _universe_service(request)
+        result = svc.stats()
+        data = result.model_dump() if hasattr(result, "model_dump") else dict(result)
+        data["source"] = "python-universe-service"
+        return data
+    except Exception:
+        return {"tierCounts": {}, "totalSymbols": 0, "source": "frontend-bridge:error"}
 
 
 @router.get("/binance/tickers")
