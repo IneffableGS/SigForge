@@ -1,0 +1,63 @@
+{
+  "admission_sha256": "a0a176cb7c9d5763e58d8121fecb8242196bfe7fce1c167c8d5c8371de88654f",
+  "admitted_at_utc": "2026-10-04T01:59:05Z",
+  "approver": "Lyn",
+  "baseline_git_head": "050e7bf5ec7f3597f35bdd6217ed73b470dd117e",
+  "budget": {
+    "tests_conducted_max": 1
+  },
+  "claim_boundary": "H03-MA20xMA50-EVENT-BOTH-INDEPENDENT-TRENDING-ONLY",
+  "classification_state": "PENDING_IDENTITY",
+  "created_at_utc": "2026-10-04T01:59:05Z",
+  "data_universe": {
+    "bar_semantics": "closed-candle",
+    "bar_timeframe_intent": "1h",
+    "historical_reuse": "NONE",
+    "market": "usdt-m-futures",
+    "source_policy": "real-binance-market-data-path",
+    "symbol_scope": "single-symbol",
+    "symbols": [
+      "SOLUSDT"
+    ],
+    "timezone": "UTC",
+    "venue": "binance",
+    "window_end": "NOT_YET_SPECIFIED",
+    "window_policy": "NEW-explicit-[start,end)",
+    "window_start": "NOT_YET_SPECIFIED"
+  },
+  "failure_condition": {
+    "F2": "Direction-independent failure",
+    "LONG": "independently evaluated",
+    "SHORT": "independently evaluated",
+    "pooled_claim": "FORBIDDEN",
+    "pooled_qualification": "FORBIDDEN",
+    "threshold_freeze": "no performance thresholds frozen at D-R4"
+  },
+  "human_decision": "APPROVED",
+  "identity_state": "BOUNDARY_ONLY",
+  "lock_state": "NOT_LOCKED",
+  "notes": [
+    "Human Gate A (H03-SOL-1H-V1 Research Unit Admission) APPROVED; D1-D6 CLOSED; Tier 1 governance boundary only.",
+    "owner and approver Lyn are new Human assignments for H03-SOL-1H-V1; NOT inherited from MOM-1, H-BBO, or historical H03.",
+    "tests_conducted_max 1 is an independent Human Decision; NOT inherited from MOM-1.",
+    "window_policy is NEW explicit [start,end); start and end are NOT YET SPECIFIED; no invented dates; no BTC or H03 inheritance; concrete window deferred to Dataset and LOCK.",
+    "H03 is HypothesisFamily context only; H03 is NOT ResearchUnit; bare H03 and H03-direct-no-unit remain forbidden; hypothesis_family_id is Tier-2 ABSENT.",
+    "Tier 2 keys are intentionally ABSENT and declared at LOCK: hypothesis_family_id, factor_family_ids, strategy_logic_fingerprint, research_timeframe, strategy_timeframe, dataset_refs, dataset_roles, dataset_fingerprint, dataset_sha256, evaluation_contract, classification, identity_sha256, lock_sha256, locked_at_utc.",
+    "Requirement strategy v2-derived NEW lawful Requirement APPROVED; no Requirement artifact created or modified in this construction.",
+    "oos_contract_ref.hash is sha256 of canonical claim_policy_v1 thresholds; thresholds referenced never restated; distinct from Tier-2 evaluation_contract.",
+    "No decision timestamp written per Timestamp Removal Amendment; recorded_at_utc and admitted_at_utc are system instantiation times."
+  ],
+  "oos_contract_ref": {
+    "hash": "acb1e2551b5df26a1fc2d8e84bc772c8321aa1d7cc46799d379d0d31ee3ff92f",
+    "name": "claim_plane",
+    "version": "claim_policy_v1"
+  },
+  "owner": "Lyn",
+  "parent_unit_id": null,
+  "predecessor_ids": [],
+  "prereg_spec_path": "docs/research/H03-SOL-1H-V1/preregistration.md",
+  "recorded_at_utc": "2026-10-04T01:59:05Z",
+  "research_unit_id": "H03-SOL-1H-V1",
+  "schema_version": "ru-admission-v1",
+  "spec_sha256": "7981dcc1bd78393ef5e1d9782b9bed3740a2f8124523248bfa5689a4bf3b2012"
+}

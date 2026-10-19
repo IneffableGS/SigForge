@@ -1,0 +1,18 @@
+{
+  "clock_semantics": "venue-ms-utc",
+  "dataset_byte_identity": "9791d24edba4afebaf93ec3f8c24d0f088003029f0dbfc941d0f32a9ba4375be",
+  "dataset_logical_identity": "86576ab33bcda49f13f87ac3657adf49a0c5c2df7d49ed88e27411ae7a523694",
+  "dataset_ref": "binance-futures-solusdt-1h-1600066800000-1786870800000",
+  "kind": "l1_replay_manifest",
+  "normalization_version": "none-raw-klines-v1",
+  "produced_at_utc": "2026-10-05T03:23:59.778434Z",
+  "producer_identity": "slice-a-canonical-entry-v1",
+  "provider_id": "ccxt-binance-futures-public",
+  "replay_ref": "binance-futures-solusdt-1h-1600066800000-1786870800000-replay",
+  "replay_source": [
+    "dataset/bars.jsonl"
+  ],
+  "requirement_ref": null,
+  "state_ref": null,
+  "version": "l1-replay-manifest-v1"
+}

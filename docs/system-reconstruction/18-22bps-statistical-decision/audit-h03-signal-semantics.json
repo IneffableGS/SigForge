@@ -1,0 +1,100 @@
+{
+  "EVENT": {
+    "alignment_h6": {
+      "events": 26,
+      "max_state_obs_per_event": 6,
+      "mean_state_obs_per_event": 6,
+      "median_state_obs_per_event": 6.0,
+      "state_observations": 944
+    },
+    "event_frequency": {
+      "bars": 1000,
+      "events": 27,
+      "events_per_1000_bars": 27.0,
+      "long": 13,
+      "mean_bars_between_events": 33.38461538461539,
+      "median_bars_between_events": 30.0,
+      "min_bars_between_events": 8,
+      "short": 14
+    },
+    "events_total": 27,
+    "h6": {
+      "adjacent_overlap_fraction": 0.0,
+      "first_ts": 1787450400000,
+      "label": "EVENT(h=6)",
+      "last_ts": 1790470800000,
+      "long": 13,
+      "max_concurrent_windows": 1,
+      "mean_gap_bars": 33.56,
+      "mean_gross_bps": 55.67307427936515,
+      "mean_net_bps_17": 38.67307427936515,
+      "median_gap_bars": 31,
+      "median_gross_bps": 30.1243016631747,
+      "n": 26,
+      "short": 13,
+      "total_window_bars": 156
+    },
+    "h9": {
+      "adjacent_overlap_fraction": 0.08,
+      "first_ts": 1787450400000,
+      "label": "EVENT(h=9)",
+      "last_ts": 1790470800000,
+      "long": 13,
+      "max_concurrent_windows": 2,
+      "mean_gap_bars": 33.56,
+      "mean_gross_bps": 67.81946284221877,
+      "mean_net_bps_17": 50.81946284221877,
+      "median_gap_bars": 31,
+      "median_gross_bps": 12.072538309028658,
+      "n": 26,
+      "short": 13,
+      "total_window_bars": 234
+    }
+  },
+  "STATE": {
+    "adjacent_overlap_fraction": 1.0,
+    "episode_persistence": {
+      "long": {
+        "episodes": 14,
+        "max": 75,
+        "median": 30.0,
+        "min": 8,
+        "obs_per_episode_mean": 35.5,
+        "p90": 75
+      },
+      "short": {
+        "episodes": 14,
+        "max": 53,
+        "median": 33.5,
+        "min": 1,
+        "obs_per_episode_mean": 31.928571428571427,
+        "p90": 47
+      }
+    },
+    "episodes_total": 28,
+    "first_ts": 1787180400000,
+    "label": "STATE(h=6, canonical measure_oos)",
+    "last_ts": 1790575200000,
+    "long": 497,
+    "max_concurrent_windows": 6,
+    "mean_gap_bars": 1,
+    "mean_gross_bps": 1.8724979609242949,
+    "mean_net_bps_17": -15.127502039075704,
+    "median_gap_bars": 1,
+    "median_gross_bps": -5.2998587041064305,
+    "n": 944,
+    "observations_per_episode_overall": 33.714285714285715,
+    "short": 447,
+    "total_window_bars": 5664
+  },
+  "bars": 1000,
+  "dataset": "vs02b-h03",
+  "event_vs_state_ratio": {
+    "event_observations": 27,
+    "observations_per_event_ratio": 34.96296296296296,
+    "state_observations": 944
+  },
+  "marker": "AUDIT ONLY - NON-CANONICAL",
+  "state_long_total": 497,
+  "state_short_total": 447
+}

@@ -1,0 +1,215 @@
+{
+  "admission_sha256": "a0a176cb7c9d5763e58d8121fecb8242196bfe7fce1c167c8d5c8371de88654f",
+  "approver": "Lyn",
+  "budget": {
+    "tests_conducted_max": 1
+  },
+  "classification": "PENDING_QUALIFICATION",
+  "classification_state": "FINAL",
+  "classification_state_note": "FINAL structure; value pending Qualification engine result - do not treat as qualified.",
+  "data_universe": {
+    "bar_semantics": "closed-candle",
+    "market": "usdt-m-futures",
+    "market_type": "USDT-M perpetual",
+    "source_policy": "real-binance-market-data-path",
+    "symbol": "SOLUSDT",
+    "timeframe": "1h",
+    "timezone": "UTC",
+    "venue": "binance",
+    "window_end": "2026-08-16T10:00:00Z",
+    "window_policy": "NEW-explicit-[start,end)",
+    "window_semantics": "[start,end)",
+    "window_start": "2020-09-14T07:00:00Z"
+  },
+  "dataset_declaration": {
+    "bar_semantics": "closed-candle",
+    "kind": "h03-dataset-declaration-v1",
+    "market": "usdt-m-futures",
+    "market_type": "USDT-M perpetual",
+    "requirement_id": "req-h03-sol-1h-v3",
+    "research_unit_id": "H03-SOL-1H-V1",
+    "source_policy": "real-binance-market-data-path",
+    "symbol": "SOLUSDT",
+    "timeframe": "1h",
+    "timezone": "UTC",
+    "venue": "binance",
+    "window_end": "2026-08-16T10:00:00Z",
+    "window_policy": "NEW-explicit-[start,end)",
+    "window_semantics": "[start,end)",
+    "window_start": "2020-09-14T07:00:00Z"
+  },
+  "dataset_fingerprint": "3b366dfa438addd3012eb16364c4661f756d30825c64811de933a7d8fabc3046",
+  "dataset_refs": [
+    {
+      "evidence_role": "RESEARCH_OOS_EDGE",
+      "ref": "repo-local: data/basis_research/raw/perp/SOLUSDT-1h.csv",
+      "window_end": "2026-08-16T10:00:00Z",
+      "window_start": "2020-09-14T07:00:00Z"
+    }
+  ],
+  "dataset_roles": [
+    "RESEARCH_OOS_EDGE"
+  ],
+  "economic_unit_version": "hg09-economic-unit-v1",
+  "evaluation_contract": {
+    "claim_plane": "DIRECTIONAL_RETURN",
+    "direction_scope": "both",
+    "economic_measurement_contract_identity": "9c596df4d705b89911571496cb097692c159de7df877b2889515febab4d62cb4",
+    "economic_unit_version": "hg09-economic-unit-v1",
+    "long": {
+      "independent_claim": true
+    },
+    "multiplicity": {
+      "alpha": 0.05,
+      "family": "one directional claim family",
+      "method": "holm-bonferroni",
+      "tests_conducted": 2
+    },
+    "pooled_claim": false,
+    "pooled_qualification": false,
+    "regime": {
+      "authority": {
+        "classes": [
+          "trending",
+          "ranging",
+          "high_volatility"
+        ],
+        "engine": "RegimeEngineV3",
+        "version": "state_v2"
+      },
+      "label_source": "regime_engine_v3",
+      "label_version": "pit_v3",
+      "lookback": 25,
+      "predicate": "pit_momentum_trending",
+      "threshold": 0.02
+    },
+    "rules": {
+      "cert_bar_bps": 22,
+      "cost_bps": 22,
+      "horizon_bars": 9,
+      "min_samples": 200
+    },
+    "short": {
+      "independent_claim": true
+    },
+    "strategy_logic": {
+      "bar_semantics": "closed-candle",
+      "direction_scope": "both",
+      "event_long_condition": "fast[t-1] <= slow[t-1] AND fast[t] > slow[t]",
+      "event_short_condition": "fast[t-1] >= slow[t-1] AND fast[t] < slow[t]",
+      "fast_ma": "SMA20",
+      "flat_rule": "no event",
+      "hypothesis_family_id": "H03",
+      "kind": "h03-strategy-logic-v1",
+      "long_independent": true,
+      "look_ahead": false,
+      "pooled_claim": false,
+      "price_field": "close",
+      "recross_rule": "may generate a new event",
+      "regime_scope": "TRENDING_ONLY",
+      "short_independent": true,
+      "slow_ma": "SMA50",
+      "symbol": "SOLUSDT",
+      "timeframe": "1h"
+    },
+    "version": "directional-claim-evaluation-contract-v1"
+  },
+  "evaluation_target": "NET_ECONOMIC_RETURN",
+  "evidence_domain": "REAL_EXCHANGE_FILL",
+  "evidence_type": "DIRECTIONAL_TRADE_EDGE",
+  "factor_family_ids": [],
+  "factor_family_ids_rationale": "No canonical factor-family registry exists; therefore H03 does not declare factor-family membership.",
+  "human_decision": "APPROVED",
+  "hypothesis_family_id": "H03",
+  "identity_payload": {
+    "evaluation_target": "NET_ECONOMIC_RETURN",
+    "evidence_domain": "REAL_EXCHANGE_FILL",
+    "evidence_type": "DIRECTIONAL_TRADE_EDGE",
+    "factor_family_ids": [],
+    "hypothesis_family_id": "H03",
+    "identity_payload_version": "ru-identity-v1+economic-edge",
+    "measurement_semantics": "ROUND_TRIP",
+    "research_line": "ECONOMIC_EDGE",
+    "research_timeframe": "1h",
+    "strategy_logic_fingerprint": "8e6251aa35d5e12d48b1cfce8da5374c074bbb6bdd5f8d62d9da3de9d4593ecd",
+    "strategy_timeframe": "1h"
+  },
+  "identity_payload_basis": {
+    "base_fields": [
+      "hypothesis_family_id",
+      "factor_family_ids",
+      "strategy_logic_fingerprint",
+      "research_timeframe",
+      "strategy_timeframe"
+    ],
+    "extension_fields": [
+      "research_line",
+      "evidence_domain",
+      "measurement_semantics",
+      "evaluation_target",
+      "evidence_type"
+    ],
+    "identity_payload_version": "ru-identity-v1+economic-edge"
+  },
+  "identity_sha256": "98e9fc216cec71b73f56b1253bda39f601687bcb3d1a8a460b3a8bd545bd389b",
+  "identity_state": "FROZEN",
+  "lock_sha256": "0c37145547041b792c5060b5ec872ef30e5804937b56ade7371eab91d571b8be",
+  "lock_state": "LOCKED",
+  "lock_type": "ru-lock-v1",
+  "locked_at_utc": "2026-10-05T03:16:45.627332+00:00",
+  "measurement_semantics": "ROUND_TRIP",
+  "oos_contract_ref": {
+    "hash": "acb1e2551b5df26a1fc2d8e84bc772c8321aa1d7cc46799d379d0d31ee3ff92f",
+    "name": "claim_plane",
+    "version": "claim_policy_v1"
+  },
+  "owner": "Lyn",
+  "parent_unit_id": null,
+  "predecessor_ids": [],
+  "regime_identity": {
+    "authority": {
+      "classes": [
+        "trending",
+        "ranging",
+        "high_volatility"
+      ],
+      "engine": "RegimeEngineV3",
+      "version": "state_v2"
+    },
+    "label_source": "regime_engine_v3",
+    "label_version": "pit_v3",
+    "lookback": 25,
+    "predicate": "pit_momentum_trending",
+    "threshold": 0.02
+  },
+  "requirement_ref": {
+    "path": "config/research/requirements-h03-sol-1h-v3.jsonl",
+    "requirement_id": "req-h03-sol-1h-v3"
+  },
+  "research_line": "ECONOMIC_EDGE",
+  "research_timeframe": "1h",
+  "research_unit_id": "H03-SOL-1H-V1",
+  "strategy_logic": {
+    "bar_semantics": "closed-candle",
+    "direction_scope": "both",
+    "event_long_condition": "fast[t-1] <= slow[t-1] AND fast[t] > slow[t]",
+    "event_short_condition": "fast[t-1] >= slow[t-1] AND fast[t] < slow[t]",
+    "fast_ma": "SMA20",
+    "flat_rule": "no event",
+    "hypothesis_family_id": "H03",
+    "kind": "h03-strategy-logic-v1",
+    "long_independent": true,
+    "look_ahead": false,
+    "pooled_claim": false,
+    "price_field": "close",
+    "recross_rule": "may generate a new event",
+    "regime_scope": "TRENDING_ONLY",
+    "short_independent": true,
+    "slow_ma": "SMA50",
+    "symbol": "SOLUSDT",
+    "timeframe": "1h"
+  },
+  "strategy_logic_fingerprint": "8e6251aa35d5e12d48b1cfce8da5374c074bbb6bdd5f8d62d9da3de9d4593ecd",
+  "strategy_timeframe": "1h",
+  "timeframe_basis": "Human Decision: bar_timeframe_intent=1h, research_timeframe=1h, strategy_timeframe=1h are distinct semantics, all 1h for H03-SOL-1H-V1."
+}

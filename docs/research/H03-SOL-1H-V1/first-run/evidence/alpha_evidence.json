@@ -1,0 +1,26 @@
+{
+  "alpha_ref": "",
+  "certified": false,
+  "ci_high": 31.626,
+  "ci_low": -21.972,
+  "derivation": "oos_aligned_forward_returns_ci_v1.0",
+  "edge_bps": 4.827,
+  "evidence_fingerprints": {
+    "validation_trace_id": "9c91022ef36aeddf9c226ca92573d6289bdb2f782ea373b123d60194dbe62007"
+  },
+  "evidence_type": "RESEARCH_OOS_EDGE",
+  "gross_edge_bps": 21.827,
+  "hypothesis_id": "H03",
+  "net_edge_bps": 4.827,
+  "provenance": {
+    "derivation": "oos_aligned_forward_returns_ci_v1.0",
+    "measurement_source": "measured",
+    "record_kind": "alpha_validation",
+    "validation_timestamp": "2026-10-05T03:26:46.544853+00:00",
+    "window_returns_count": 584,
+    "window_returns_source": "binance-futures-solusdt-1h-1600066800000-1786870800000"
+  },
+  "sample_count": 584,
+  "tca_bps": 17.0,
+  "validated_at": "2026-10-05T03:26:46.546852+00:00"
+}

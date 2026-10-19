@@ -1,0 +1,18 @@
+{
+  "claim_plane": "DIRECTIONAL_RETURN",
+  "evaluation_cutoff": "2026-08-14T01:00:00+00:00",
+  "evaluation_window": {
+    "end": "2026-08-14T01:00:00+00:00",
+    "start": "2020-09-17T23:00:00+00:00"
+  },
+  "frozen_at_utc": "2026-10-05T03:31:04.233593+00:00",
+  "kind": "directional-claim-evaluation-contract-v1",
+  "purge_bars": 9,
+  "research_run_id": "d908231283495efc9a3669f7795efa670d4ce2c03e15d7f13f48603dbbdcb03b",
+  "rules": {
+    "cert_bar_bps": 22.0,
+    "cost_bps": 22.0,
+    "horizon_bars": 9,
+    "min_samples": 200
+  }
+}

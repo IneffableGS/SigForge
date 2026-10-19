@@ -1,0 +1,91 @@
+{
+  "_gaps": {
+    "max": 75,
+    "mean": 33.38461538461539,
+    "median": 30.0,
+    "min": 8,
+    "p10": 10,
+    "p90": 53
+  },
+  "_marker": "AUDIT ONLY - NON-CANONICAL (observation structure only, no performance metrics)",
+  "h12": {
+    "horizon": 12,
+    "max_concurrency": 2,
+    "overlap_pairs": 3,
+    "overlap_rate": 0.11538461538461539,
+    "tail_exclusions": 1,
+    "usable_n": 26
+  },
+  "h18": {
+    "horizon": 18,
+    "max_concurrency": 2,
+    "overlap_pairs": 4,
+    "overlap_rate": 0.15384615384615385,
+    "tail_exclusions": 1,
+    "usable_n": 26
+  },
+  "h24": {
+    "horizon": 24,
+    "max_concurrency": 2,
+    "overlap_pairs": 6,
+    "overlap_rate": 0.23076923076923078,
+    "tail_exclusions": 1,
+    "usable_n": 26
+  },
+  "h3": {
+    "horizon": 3,
+    "max_concurrency": 1,
+    "overlap_pairs": 0,
+    "overlap_rate": 0.0,
+    "tail_exclusions": 0,
+    "usable_n": 27
+  },
+  "h36": {
+    "horizon": 36,
+    "max_concurrency": 3,
+    "overlap_pairs": 13,
+    "overlap_rate": 0.52,
+    "tail_exclusions": 2,
+    "usable_n": 25
+  },
+  "h4": {
+    "horizon": 4,
+    "max_concurrency": 1,
+    "overlap_pairs": 0,
+    "overlap_rate": 0.0,
+    "tail_exclusions": 0,
+    "usable_n": 27
+  },
+  "h48": {
+    "horizon": 48,
+    "max_concurrency": 3,
+    "overlap_pairs": 20,
+    "overlap_rate": 0.8,
+    "tail_exclusions": 2,
+    "usable_n": 25
+  },
+  "h6": {
+    "horizon": 6,
+    "max_concurrency": 1,
+    "overlap_pairs": 0,
+    "overlap_rate": 0.0,
+    "tail_exclusions": 1,
+    "usable_n": 26
+  },
+  "h72": {
+    "horizon": 72,
+    "max_concurrency": 4,
+    "overlap_pairs": 22,
+    "overlap_rate": 0.9166666666666666,
+    "tail_exclusions": 3,
+    "usable_n": 24
+  },
+  "h9": {
+    "horizon": 9,
+    "max_concurrency": 2,
+    "overlap_pairs": 2,
+    "overlap_rate": 0.07692307692307693,
+    "tail_exclusions": 1,
+    "usable_n": 26
+  }
+}

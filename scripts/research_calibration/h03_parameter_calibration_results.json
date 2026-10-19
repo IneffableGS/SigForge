@@ -1,0 +1,520 @@
+{
+  "cost_bps": 17.0,
+  "directions": {
+    "long": {
+      "claim_status": "CLAIMED",
+      "measured_edge_bps": 88.74118216880765,
+      "r1": {
+        "10": {
+          "A_all_edge_positive": true,
+          "B_all_ci_low_positive": false,
+          "C_sign_consistency": true,
+          "eligible_count": 1,
+          "eligible_edges": 1,
+          "positive_edges": 1,
+          "under_populated_count": 0
+        },
+        "15": {
+          "A_all_edge_positive": false,
+          "B_all_ci_low_positive": false,
+          "C_sign_consistency": false,
+          "eligible_count": 0,
+          "eligible_edges": 0,
+          "positive_edges": 0,
+          "under_populated_count": 1
+        },
+        "20": {
+          "A_all_edge_positive": false,
+          "B_all_ci_low_positive": false,
+          "C_sign_consistency": false,
+          "eligible_count": 0,
+          "eligible_edges": 0,
+          "positive_edges": 0,
+          "under_populated_count": 1
+        },
+        "25": {
+          "A_all_edge_positive": false,
+          "B_all_ci_low_positive": false,
+          "C_sign_consistency": false,
+          "eligible_count": 0,
+          "eligible_edges": 0,
+          "positive_edges": 0,
+          "under_populated_count": 1
+        },
+        "30": {
+          "A_all_edge_positive": false,
+          "B_all_ci_low_positive": false,
+          "C_sign_consistency": false,
+          "eligible_count": 0,
+          "eligible_edges": 0,
+          "positive_edges": 0,
+          "under_populated_count": 1
+        },
+        "40": {
+          "A_all_edge_positive": false,
+          "B_all_ci_low_positive": false,
+          "C_sign_consistency": false,
+          "eligible_count": 0,
+          "eligible_edges": 0,
+          "positive_edges": 0,
+          "under_populated_count": 1
+        },
+        "5": {
+          "A_all_edge_positive": true,
+          "B_all_ci_low_positive": false,
+          "C_sign_consistency": true,
+          "eligible_count": 1,
+          "eligible_edges": 1,
+          "positive_edges": 1,
+          "under_populated_count": 0
+        },
+        "50": {
+          "A_all_edge_positive": false,
+          "B_all_ci_low_positive": false,
+          "C_sign_consistency": false,
+          "eligible_count": 0,
+          "eligible_edges": 0,
+          "positive_edges": 0,
+          "under_populated_count": 1
+        },
+        "n_of_m": {
+          "1-of-2@ms10": {
+            "eligible_partitions": 1,
+            "positive": 1,
+            "rule_applicable": false,
+            "would_pass": false
+          },
+          "1-of-2@ms15": {
+            "eligible_partitions": 0,
+            "positive": 0,
+            "rule_applicable": false,
+            "would_pass": false
+          },
+          "1-of-2@ms5": {
+            "eligible_partitions": 1,
+            "positive": 1,
+            "rule_applicable": false,
+            "would_pass": false
+          },
+          "2-of-3@ms10": {
+            "eligible_partitions": 1,
+            "positive": 1,
+            "rule_applicable": false,
+            "would_pass": false
+          },
+          "2-of-3@ms15": {
+            "eligible_partitions": 0,
+            "positive": 0,
+            "rule_applicable": false,
+            "would_pass": false
+          },
+          "2-of-3@ms5": {
+            "eligible_partitions": 1,
+            "positive": 1,
+            "rule_applicable": false,
+            "would_pass": false
+          },
+          "3-of-4@ms10": {
+            "eligible_partitions": 1,
+            "positive": 1,
+            "rule_applicable": false,
+            "would_pass": false
+          },
+          "3-of-4@ms15": {
+            "eligible_partitions": 0,
+            "positive": 0,
+            "rule_applicable": false,
+            "would_pass": false
+          },
+          "3-of-4@ms5": {
+            "eligible_partitions": 1,
+            "positive": 1,
+            "rule_applicable": false,
+            "would_pass": false
+          },
+          "4-of-5@ms10": {
+            "eligible_partitions": 1,
+            "positive": 1,
+            "rule_applicable": false,
+            "would_pass": false
+          },
+          "4-of-5@ms15": {
+            "eligible_partitions": 0,
+            "positive": 0,
+            "rule_applicable": false,
+            "would_pass": false
+          },
+          "4-of-5@ms5": {
+            "eligible_partitions": 1,
+            "positive": 1,
+            "rule_applicable": false,
+            "would_pass": false
+          }
+        },
+        "partition_sizes": {
+          "ranging": 14
+        }
+      },
+      "r1_null": {
+        "10": {
+          "partition_permutation_FPR_A": 1.0,
+          "partition_permutation_FPR_B": 0.0,
+          "sign_permutation_FPR_A": 0.372,
+          "sign_permutation_FPR_B": 0.011
+        },
+        "15": {
+          "partition_permutation_FPR_A": 0.0,
+          "partition_permutation_FPR_B": 0.0,
+          "sign_permutation_FPR_A": 0.0,
+          "sign_permutation_FPR_B": 0.0
+        },
+        "20": {
+          "partition_permutation_FPR_A": 0.0,
+          "partition_permutation_FPR_B": 0.0,
+          "sign_permutation_FPR_A": 0.0,
+          "sign_permutation_FPR_B": 0.0
+        },
+        "5": {
+          "partition_permutation_FPR_A": 1.0,
+          "partition_permutation_FPR_B": 0.0,
+          "sign_permutation_FPR_A": 0.343,
+          "sign_permutation_FPR_B": 0.007
+        }
+      },
+      "regime_labels": [
+        "ranging",
+        "ranging",
+        "ranging",
+        "ranging",
+        "ranging",
+        "ranging",
+        "ranging",
+        "ranging",
+        "ranging",
+        "ranging",
+        "ranging",
+        "ranging",
+        "ranging",
+        "ranging"
+      ],
+      "sample_n": 14
+    },
+    "short": {
+      "claim_status": "NOT_CLAIMED",
+      "measured_edge_bps": -7.250894891044409,
+      "r1": {
+        "10": {
+          "A_all_edge_positive": false,
+          "B_all_ci_low_positive": false,
+          "C_sign_consistency": false,
+          "eligible_count": 1,
+          "eligible_edges": 1,
+          "positive_edges": 0,
+          "under_populated_count": 0
+        },
+        "15": {
+          "A_all_edge_positive": false,
+          "B_all_ci_low_positive": false,
+          "C_sign_consistency": false,
+          "eligible_count": 0,
+          "eligible_edges": 0,
+          "positive_edges": 0,
+          "under_populated_count": 1
+        },
+        "20": {
+          "A_all_edge_positive": false,
+          "B_all_ci_low_positive": false,
+          "C_sign_consistency": false,
+          "eligible_count": 0,
+          "eligible_edges": 0,
+          "positive_edges": 0,
+          "under_populated_count": 1
+        },
+        "25": {
+          "A_all_edge_positive": false,
+          "B_all_ci_low_positive": false,
+          "C_sign_consistency": false,
+          "eligible_count": 0,
+          "eligible_edges": 0,
+          "positive_edges": 0,
+          "under_populated_count": 1
+        },
+        "30": {
+          "A_all_edge_positive": false,
+          "B_all_ci_low_positive": false,
+          "C_sign_consistency": false,
+          "eligible_count": 0,
+          "eligible_edges": 0,
+          "positive_edges": 0,
+          "under_populated_count": 1
+        },
+        "40": {
+          "A_all_edge_positive": false,
+          "B_all_ci_low_positive": false,
+          "C_sign_consistency": false,
+          "eligible_count": 0,
+          "eligible_edges": 0,
+          "positive_edges": 0,
+          "under_populated_count": 1
+        },
+        "5": {
+          "A_all_edge_positive": false,
+          "B_all_ci_low_positive": false,
+          "C_sign_consistency": false,
+          "eligible_count": 1,
+          "eligible_edges": 1,
+          "positive_edges": 0,
+          "under_populated_count": 0
+        },
+        "50": {
+          "A_all_edge_positive": false,
+          "B_all_ci_low_positive": false,
+          "C_sign_consistency": false,
+          "eligible_count": 0,
+          "eligible_edges": 0,
+          "positive_edges": 0,
+          "under_populated_count": 1
+        },
+        "n_of_m": {
+          "1-of-2@ms10": {
+            "eligible_partitions": 1,
+            "positive": 0,
+            "rule_applicable": false,
+            "would_pass": false
+          },
+          "1-of-2@ms15": {
+            "eligible_partitions": 0,
+            "positive": 0,
+            "rule_applicable": false,
+            "would_pass": false
+          },
+          "1-of-2@ms5": {
+            "eligible_partitions": 1,
+            "positive": 0,
+            "rule_applicable": false,
+            "would_pass": false
+          },
+          "2-of-3@ms10": {
+            "eligible_partitions": 1,
+            "positive": 0,
+            "rule_applicable": false,
+            "would_pass": false
+          },
+          "2-of-3@ms15": {
+            "eligible_partitions": 0,
+            "positive": 0,
+            "rule_applicable": false,
+            "would_pass": false
+          },
+          "2-of-3@ms5": {
+            "eligible_partitions": 1,
+            "positive": 0,
+            "rule_applicable": false,
+            "would_pass": false
+          },
+          "3-of-4@ms10": {
+            "eligible_partitions": 1,
+            "positive": 0,
+            "rule_applicable": false,
+            "would_pass": false
+          },
+          "3-of-4@ms15": {
+            "eligible_partitions": 0,
+            "positive": 0,
+            "rule_applicable": false,
+            "would_pass": false
+          },
+          "3-of-4@ms5": {
+            "eligible_partitions": 1,
+            "positive": 0,
+            "rule_applicable": false,
+            "would_pass": false
+          },
+          "4-of-5@ms10": {
+            "eligible_partitions": 1,
+            "positive": 0,
+            "rule_applicable": false,
+            "would_pass": false
+          },
+          "4-of-5@ms15": {
+            "eligible_partitions": 0,
+            "positive": 0,
+            "rule_applicable": false,
+            "would_pass": false
+          },
+          "4-of-5@ms5": {
+            "eligible_partitions": 1,
+            "positive": 0,
+            "rule_applicable": false,
+            "would_pass": false
+          }
+        },
+        "partition_sizes": {
+          "ranging": 14
+        }
+      },
+      "r1_null": {
+        "10": {
+          "partition_permutation_FPR_A": 0.0,
+          "partition_permutation_FPR_B": 0.0,
+          "sign_permutation_FPR_A": 0.183,
+          "sign_permutation_FPR_B": 0.002
+        },
+        "15": {
+          "partition_permutation_FPR_A": 0.0,
+          "partition_permutation_FPR_B": 0.0,
+          "sign_permutation_FPR_A": 0.0,
+          "sign_permutation_FPR_B": 0.0
+        },
+        "20": {
+          "partition_permutation_FPR_A": 0.0,
+          "partition_permutation_FPR_B": 0.0,
+          "sign_permutation_FPR_A": 0.0,
+          "sign_permutation_FPR_B": 0.0
+        },
+        "5": {
+          "partition_permutation_FPR_A": 0.0,
+          "partition_permutation_FPR_B": 0.0,
+          "sign_permutation_FPR_A": 0.203,
+          "sign_permutation_FPR_B": 0.004
+        }
+      },
+      "regime_labels": [
+        "ranging",
+        "ranging",
+        "ranging",
+        "ranging",
+        "ranging",
+        "ranging",
+        "ranging",
+        "ranging",
+        "ranging",
+        "ranging",
+        "ranging",
+        "ranging",
+        "ranging",
+        "ranging"
+      ],
+      "sample_n": 14
+    }
+  },
+  "h03_run": "data\\foundation_runs\\vs02c-h03-foundation",
+  "horizon_bars": 9,
+  "label": "CALIBRATION ONLY - NOT CANONICAL EVIDENCE - NOT QUALIFICATION INPUT",
+  "lookback": 60,
+  "r2": {
+    "bars": {
+      "btc": 52000,
+      "eth": 52000
+    },
+    "cross_market": {
+      "acceptance_rate": {
+        "abs_delta_le_10": 0.08653846153846154,
+        "abs_delta_le_100": 0.875,
+        "abs_delta_le_20": 0.25,
+        "abs_delta_le_5": 0.019230769230769232,
+        "abs_delta_le_50": 0.5384615384615384,
+        "ci_overlap": 1.0,
+        "rel_le_100pct": 0.5384615384615384,
+        "rel_le_25pct": 0.08653846153846154,
+        "rel_le_50pct": 0.27884615384615385,
+        "same_sign": 0.7980769230769231
+      },
+      "delta_bps_median": 44.396499999999996,
+      "delta_bps_p90": 102.05600000000001,
+      "pairs": 104
+    },
+    "min_sample_sensitivity_btc": {
+      "10": 38,
+      "15": 4,
+      "20": 0,
+      "30": 0,
+      "5": 52,
+      "50": 0
+    },
+    "min_sample_sensitivity_eth": {
+      "10": 41,
+      "15": 3,
+      "20": 0,
+      "30": 0,
+      "5": 52,
+      "50": 0
+    },
+    "per_window_event_counts_btc": [
+      24,
+      24,
+      16,
+      19,
+      16,
+      23,
+      18,
+      23,
+      21,
+      18,
+      31,
+      25,
+      18,
+      25,
+      25,
+      16,
+      19,
+      28,
+      21,
+      30,
+      22,
+      21,
+      25,
+      22,
+      34,
+      30,
+      28,
+      18,
+      19,
+      22,
+      24,
+      22,
+      22,
+      20,
+      23,
+      23,
+      17,
+      23,
+      27,
+      20,
+      24,
+      22,
+      27,
+      22,
+      15,
+      20,
+      22,
+      16,
+      27,
+      16,
+      16,
+      21
+    ],
+    "temporal": {
+      "acceptance_rate": {
+        "abs_delta_le_10": 0.21,
+        "abs_delta_le_100": 0.9,
+        "abs_delta_le_20": 0.4,
+        "abs_delta_le_5": 0.08,
+        "abs_delta_le_50": 0.66,
+        "ci_overlap": 0.98,
+        "rel_le_100pct": 0.6,
+        "rel_le_25pct": 0.23,
+        "rel_le_50pct": 0.39,
+        "same_sign": 0.78
+      },
+      "delta_bps_median": 29.979499999999998,
+      "delta_bps_p90": 97.66,
+      "pairs": 100
+    },
+    "window_size_bars": 1000,
+    "windows": {
+      "btc": 52,
+      "eth": 52
+    }
+  }
+}

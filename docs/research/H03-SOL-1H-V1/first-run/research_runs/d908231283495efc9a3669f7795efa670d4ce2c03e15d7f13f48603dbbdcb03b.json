@@ -1,0 +1,119 @@
+{
+  "kind": "research_run",
+  "run": {
+    "admission": {
+      "dataset_ref": "binance-futures-solusdt-1h-1600066800000-1786870800000",
+      "dataset_truth": {
+        "acquisition_manifest_ref": "dataset/dataset_manifest.json",
+        "acquisition_method": "ccxt-public-ohlcv-fetch",
+        "clock_semantics": "venue-ms-utc",
+        "closed_candle_policy": "closed-candle-syntactic-inclusive-v1",
+        "dataset_declaration_fingerprint": null,
+        "dataset_identity_fingerprint": "86576ab33bcda49f13f87ac3657adf49a0c5c2df7d49ed88e27411ae7a523694",
+        "dataset_ref": "binance-futures-solusdt-1h-1600066800000-1786870800000",
+        "dataset_sha256": "9791d24edba4afebaf93ec3f8c24d0f088003029f0dbfc941d0f32a9ba4375be",
+        "entitlement_ref": null,
+        "fallback_from": [],
+        "gap_status": null,
+        "kind": "l1_dataset_truth",
+        "manifest_id": null,
+        "normalization_version": null,
+        "observed_completeness": null,
+        "ordering_status": null,
+        "provider_id": "ccxt_ohlcv",
+        "provider_version": null,
+        "replay_binding_ref": "binance-futures-solusdt-1h-1600066800000-1786870800000-replay",
+        "schema_ref": null,
+        "source_tag": null,
+        "state_record": {
+          "dataset_ref": "binance-futures-solusdt-1h-1600066800000-1786870800000",
+          "evidence_refs": [],
+          "identity_refs": {},
+          "integrity": "VALID",
+          "kind": "l1_dataset_state",
+          "lifecycle": "SEALED",
+          "observed_at_utc": "2026-10-05T03:23:59.880453Z",
+          "producer_identity": "slice-a-canonical-entry-v1",
+          "qualifiers": {
+            "gapped": false,
+            "partial": false,
+            "unsealed": false
+          },
+          "reasons": [],
+          "version": "l1-dataset-state-v1"
+        },
+        "symbols": [
+          "SOL/USDT"
+        ],
+        "version": "l1-dataset-truth-v1",
+        "window_end_utc": "2026-08-16T09:00:00.000000Z",
+        "window_start_utc": "2020-09-14T07:00:00.000000Z"
+      },
+      "evidence_refs": [],
+      "kind": "l1_research_data_admission",
+      "produced_at_utc": "2026-10-05T03:23:59.883189Z",
+      "producer_identity": "slice-a-canonical-entry-v1",
+      "replay_manifest_ref": "binance-futures-solusdt-1h-1600066800000-1786870800000-replay",
+      "requirement_id": "req-h03-sol-1h-v3",
+      "verdict": {
+        "constraints": [],
+        "dataset_ref": "binance-futures-solusdt-1h-1600066800000-1786870800000",
+        "reasons": [],
+        "requirement_id": "req-h03-sol-1h-v3",
+        "status": "ELIGIBLE"
+      },
+      "version": "l1-research-data-admission-v1"
+    },
+    "admission_dataset_ref": "binance-futures-solusdt-1h-1600066800000-1786870800000",
+    "admission_requirement_id": "req-h03-sol-1h-v3",
+    "dataset_identity": {
+      "dataset_ref": "binance-futures-solusdt-1h-1600066800000-1786870800000",
+      "dataset_window": {
+        "first": "2020-09-14T07:00:00.000000Z",
+        "last": "2026-08-16T09:00:00.000000Z"
+      },
+      "files": [
+        {
+          "bytes": 5908245,
+          "path": "bars.jsonl",
+          "sha256": "2b9bd845f2c3098fd2055093df2b31f8929cfe3058a64c52c99fe971d3fdd7d5"
+        }
+      ],
+      "lock_sha256": "0c37145547041b792c5060b5ec872ef30e5804937b56ade7371eab91d571b8be",
+      "rows": 51891
+    },
+    "economic_unit_version": "hg09-economic-unit-v1",
+    "execution_model_ref": null,
+    "hypothesis_identity": {
+      "lock_sha256": "0c37145547041b792c5060b5ec872ef30e5804937b56ade7371eab91d571b8be",
+      "production_hypothesis_id": "no-production-counterpart",
+      "research_hypothesis_ref": "H03",
+      "research_unit_ref": "H03-SOL-1H-V1"
+    },
+    "lock_sha256": "0c37145547041b792c5060b5ec872ef30e5804937b56ade7371eab91d571b8be",
+    "produced_at_utc": "2026-10-05T03:23:59.783445Z",
+    "producer_identity": "slice-a-canonical-entry-v1",
+    "replay_manifest_ref": "binance-futures-solusdt-1h-1600066800000-1786870800000-replay",
+    "research_config_ref": "",
+    "research_unit_ref": "H03-SOL-1H-V1",
+    "run_kind": "HISTORICAL_REMEASUREMENT",
+    "sequence_ref": {
+      "sequence_fingerprint": "0d2c653a8b5f6dbd920778b839e6eb00a693faf812a51da0c39c984f44069900",
+      "sequence_id": "0d2c653a8b5f6dbd920778b839e6eb00a693faf812a51da0c39c984f44069900"
+    }
+  },
+  "sequence": {
+    "block_reasons": [],
+    "blocked": false,
+    "event_partition_proof": {
+      "consumed_events": 0,
+      "duplicated_events": [],
+      "excluded_events": 0,
+      "orphan_events": [],
+      "total_source_events": 0
+    },
+    "ordering_version": "entry-exit-sample-v1",
+    "research_run_id": "d908231283495efc9a3669f7795efa670d4ce2c03e15d7f13f48603dbbdcb03b",
+    "samples": []
+  }
+}

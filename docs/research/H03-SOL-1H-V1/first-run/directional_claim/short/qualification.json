@@ -1,0 +1,34 @@
+{
+  "qualification": {
+    "claim_status": "NOT_CLAIMED",
+    "claim_verdict_fingerprint": "e1fe4731c51021f01357ae1a489e00216deb667afcd90268ba202777ca7c00d6",
+    "criterion_artifacts": {},
+    "criterion_results": {
+      "multiplicity": "NOT_RUN",
+      "oos": "NOT_RUN",
+      "replication": "NOT_RUN",
+      "robustness": "NOT_RUN"
+    },
+    "evaluation_contract_ref": "d908231283495efc9a3669f7795efa670d4ce2c03e15d7f13f48603dbbdcb03b:directional-claim-evaluation-contract-v1",
+    "evidence_refs": {
+      "directional_claim_measurement": "docs\\research\\H03-SOL-1H-V1\\first-run\\directional_claim\\short\\measurement.json"
+    },
+    "hypothesis_ref": "H03",
+    "produced_at_utc": "2026-10-05T03:33:59.424856+00:00",
+    "producer_identity": "h03-first-lawful-qualification-v1",
+    "qualification_status": "NOT_QUALIFIED",
+    "research_unit_identity_sha256": "98e9fc216cec71b73f56b1253bda39f601687bcb3d1a8a460b3a8bd545bd389b",
+    "research_unit_lock_sha256": "0c37145547041b792c5060b5ec872ef30e5804937b56ade7371eab91d571b8be",
+    "research_unit_ref": "H03-SOL-1H-V1",
+    "rules_version_ref": "qual-v1"
+  },
+  "verdict": {
+    "cert_bar_bps": 22.0,
+    "direction": "short",
+    "hypothesis_id": "H03",
+    "net_edge_bps": -24.747,
+    "reason": "net_edge_below_cert_bar",
+    "sample_n": 584,
+    "status": "NOT_CLAIMED"
+  }
+}

@@ -1,0 +1,22 @@
+{
+  "dataset_identity_fingerprint": "86576ab33bcda49f13f87ac3657adf49a0c5c2df7d49ed88e27411ae7a523694",
+  "economic_sample_ids": [],
+  "economic_unit_version": "hg09-economic-unit-v1",
+  "evidence_type": "RESEARCH_OOS_EDGE",
+  "execution_model_ref_fingerprint": "",
+  "horizon": 9,
+  "hypothesis_identity_fingerprint": "71878308414eef18bfee643cebbe68a6f8b54c635ef259c28928d4af9e63e9e3",
+  "lock_sha256": "0c37145547041b792c5060b5ec872ef30e5804937b56ade7371eab91d571b8be",
+  "net_bps_series": [],
+  "producer_contract_version": "evidence-identity-v1",
+  "production_hypothesis_id": "no-production-counterpart",
+  "research_run_id": "d908231283495efc9a3669f7795efa670d4ce2c03e15d7f13f48603dbbdcb03b",
+  "research_unit_ref": "H03-SOL-1H-V1",
+  "run_fingerprint": "4c4e003a3c2046b0c50d956e95a2c2423cd5287bf95ea6a5dcd8500969c33afb",
+  "sample_n": 584,
+  "sequence_fingerprint": "0d2c653a8b5f6dbd920778b839e6eb00a693faf812a51da0c39c984f44069900",
+  "sequence_id": "0d2c653a8b5f6dbd920778b839e6eb00a693faf812a51da0c39c984f44069900",
+  "validation_trace_ids": [
+    "9c91022ef36aeddf9c226ca92573d6289bdb2f782ea373b123d60194dbe62007"
+  ]
+}
