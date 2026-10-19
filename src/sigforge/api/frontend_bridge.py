@@ -6,15 +6,23 @@ Returns structured empty responses for not-yet-wired endpoints
 """
 from __future__ import annotations
 
+import time
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
 from fastapi import APIRouter, HTTPException, Request
+from pydantic import BaseModel
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
 from sigforge.layer1_data.models import SnapshotQuery
+from sigforge.application.execution_admin import KillConfirmError
+
+
+FAPI_BASE = "https://fapi.binance.com"
+_EXCHANGE_INFO_CACHE: dict[str, Any] = {"payload": None, "at": 0.0}
+_EXCHANGE_INFO_TTL_SEC = 300.0
 
 router = APIRouter(prefix="/api", tags=["frontend-bridge"])
 
@@ -87,6 +95,106 @@ async def bridge_binance_tickers() -> dict[str, Any]:
 @router.get("/binance/account")
 async def bridge_binance_account() -> dict[str, Any]:
     return {"connected": False, "authenticated": False, "source": "frontend-bridge:not-wired"}
+
+
+async def _fapi_get(path: str, params: dict | None = None) -> Any:
+    from sigforge.layer1_data.http_client import market_data_http_client
+
+    async with market_data_http_client(timeout=15.0) as client:
+        resp = await client.get(f"{FAPI_BASE}{path}", params=params)
+        resp.raise_for_status()
+        return resp.json()
+
+
+@router.get("/binance/klines")
+async def bridge_binance_klines(
+    symbol: str = "BTCUSDT",
+    interval: str = "1h",
+    limit: int = 100,
+) -> dict[str, Any]:
+    """Public Binance fapi klines (read-only, no credentials)."""
+    try:
+        raw = await _fapi_get(
+            "/fapi/v1/klines",
+            {"symbol": symbol.upper(), "interval": interval, "limit": min(max(limit, 1), 1000)},
+        )
+    except Exception as exc:
+        return {"symbol": symbol, "interval": interval, "klines": [], "source": "binance-fapi:error", "detail": str(exc)}
+    klines = [
+        {
+            "time": r[0],
+            "open": float(r[1]),
+            "high": float(r[2]),
+            "low": float(r[3]),
+            "close": float(r[4]),
+            "volume": float(r[5]),
+        }
+        for r in raw
+    ]
+    return {"symbol": symbol.upper(), "interval": interval, "klines": klines, "source": "binance-fapi-public"}
+
+
+@router.get("/binance/funding-rates")
+async def bridge_binance_funding_rates(symbol: str | None = None) -> dict[str, Any]:
+    """Public premiumIndex → funding/mark/index (read-only)."""
+    try:
+        raw = await _fapi_get("/fapi/v1/premiumIndex", {"symbol": symbol.upper()} if symbol else None)
+    except Exception as exc:
+        return {"rates": [], "source": "binance-fapi:error", "detail": str(exc)}
+    rows = raw if isinstance(raw, list) else [raw]
+    rates = [
+        {
+            "symbol": r.get("symbol"),
+            "markPrice": float(r.get("markPrice") or 0),
+            "indexPrice": float(r.get("indexPrice") or 0),
+            "fundingRate": float(r.get("lastFundingRate") or 0),
+            "nextFundingTime": r.get("nextFundingTime"),
+        }
+        for r in rows
+    ]
+    return {"rates": rates, "source": "binance-fapi-public"}
+
+
+async def _exchange_info() -> dict[str, Any]:
+    now = time.monotonic()
+    if _EXCHANGE_INFO_CACHE["payload"] is None or now - _EXCHANGE_INFO_CACHE["at"] > _EXCHANGE_INFO_TTL_SEC:
+        _EXCHANGE_INFO_CACHE["payload"] = await _fapi_get("/fapi/v1/exchangeInfo")
+        _EXCHANGE_INFO_CACHE["at"] = now
+    return _EXCHANGE_INFO_CACHE["payload"]
+
+
+@router.get("/binance/exchange-info")
+async def bridge_binance_exchange_info() -> dict[str, Any]:
+    try:
+        info = await _exchange_info()
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail=f"BINANCE_EXCHANGE_INFO_ERROR: {exc}") from exc
+    return {"source": "binance-fapi-public", "exchangeInfo": info}
+
+
+@router.get("/binance/spec/{symbol}")
+async def bridge_binance_symbol_spec(symbol: str) -> dict[str, Any]:
+    """Per-symbol contract spec from public exchangeInfo filters."""
+    try:
+        info = await _exchange_info()
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail=f"BINANCE_EXCHANGE_INFO_ERROR: {exc}") from exc
+    target = symbol.upper().replace("/", "")
+    for entry in info.get("symbols", []):
+        if entry.get("symbol") == target:
+            return {"symbol": target, "filters": entry.get("filters", []), "contractType": entry.get("contractType"), "status": entry.get("status"), "source": "binance-fapi-public"}
+    raise HTTPException(status_code=404, detail=f"SYMBOL_NOT_FOUND: {target}")
+
+
+@router.get("/binance/test-connection")
+async def bridge_binance_test_connection() -> dict[str, Any]:
+    """Public connectivity probe against fapi ping."""
+    started = time.monotonic()
+    try:
+        await _fapi_get("/fapi/v1/ping")
+    except Exception as exc:
+        return {"connected": False, "detail": str(exc), "source": "binance-fapi-public"}
+    return {"connected": True, "latencyMs": int((time.monotonic() - started) * 1000), "source": "binance-fapi-public"}
 
 
 @router.get("/data-layers")
@@ -186,6 +294,146 @@ async def bridge_observability_metrics() -> dict[str, Any]:
     }
 
 
+@router.get("/observability/logs")
+async def bridge_observability_logs(request: Request, limit: int = 50) -> dict[str, Any]:
+    """Delegate to the real AlertStateStore audit history."""
+    try:
+        from sigforge.application.alerts.engine import AlertStateStore
+
+        sf = request.app.state.sf
+        store = AlertStateStore(Path(getattr(sf, "data_dir", "data")) / "alert_state.json")
+        return {"logs": store.list_history(limit=min(max(limit, 1), 500)), "source": "alert-state-store"}
+    except Exception as exc:
+        return {"logs": [], "source": "alert-state-store:error", "detail": str(exc)}
+
+
+@router.get("/research/cost-model")
+async def bridge_research_cost_model() -> dict[str, Any]:
+    """Production economic constants (single source of truth in Python)."""
+    from sigforge.layer7_evolution.alpha.production_contract import PRODUCTION_MIN_EDGE_BPS
+
+    return {
+        "production_min_edge_bps": float(PRODUCTION_MIN_EDGE_BPS),
+        "source": "layer7_evolution.alpha.production_contract",
+    }
+
+
+@router.get("/research/p1/pre-registered")
+async def bridge_p1_pre_registered(request: Request) -> dict[str, Any]:
+    """List pre-registered hypotheses from the real HypothesisRegistry (if wired)."""
+    registry = getattr(request.app.state.sf, "hypothesis_registry", None)
+    if registry is None:
+        raise HTTPException(status_code=501, detail="HYPOTHESIS_REGISTRY_NOT_WIRED: server runtime has no hypothesis_registry")
+    items = [h.to_dict() if hasattr(h, "to_dict") else str(h) for h in registry.all()]
+    return {"hypotheses": items, "count": len(items), "source": "hypothesis-registry"}
+
+
+@router.get("/research/p1/evidence-chain/{hypothesis_id}")
+async def bridge_p1_evidence_chain(request: Request, hypothesis_id: str) -> dict[str, Any]:
+    registry = getattr(request.app.state.sf, "hypothesis_registry", None)
+    if registry is None or getattr(registry, "ledger", None) is None:
+        raise HTTPException(status_code=501, detail="HYPOTHESIS_REGISTRY_NOT_WIRED: server runtime has no hypothesis_registry ledger")
+    events = [e.to_dict() if hasattr(e, "to_dict") else str(e) for e in registry.ledger.events(hypothesis_id)]
+    return {"hypothesis_id": hypothesis_id, "events": events, "count": len(events), "source": "hypothesis-ledger"}
+
+
+@router.get("/lifecycle/p3/decay")
+async def bridge_p3_decay(request: Request) -> dict[str, Any]:
+    monitor = getattr(request.app.state.sf, "alpha_decay_monitor", None)
+    if monitor is None or not hasattr(monitor, "snapshot"):
+        raise HTTPException(status_code=501, detail="DECAY_MONITOR_NOT_WIRED: server runtime has no alpha_decay_monitor")
+    return {"snapshot": monitor.snapshot(), "source": "alpha-decay-monitor"}
+
+
+# --- EXPLICITLY NOT WIRED: 501 with machine-readable reason (never fabricate) ---
+
+
+@router.post("/binance/order")
+async def bridge_binance_order_rejected() -> dict[str, Any]:
+    """Deliberately fail-closed: the authorized execution surface is POST /trade
+    (API-key + governance). A second unauthenticated order endpoint would bypass
+    that boundary, so this route stays a refusal even with approval to wire."""
+    raise HTTPException(
+        status_code=403,
+        detail="TRADING_REQUIRES_AUTH: use POST /trade (API key + governance authorization)",
+    )
+
+
+@router.post("/governance/evaluate-d8")
+async def bridge_evaluate_d8_not_wired() -> dict[str, Any]:
+    raise HTTPException(status_code=501, detail="NOT_WIRED: no callable D8 evaluation service in local runtime")
+
+
+@router.get("/binance/leverage-brackets")
+async def bridge_binance_leverage_brackets_not_wired() -> dict[str, Any]:
+    raise HTTPException(status_code=501, detail="NOT_WIRED: /fapi/v1/leverageBracket requires signed auth; frontend uses static official table")
+
+
+@router.get("/notifications/config")
+@router.post("/notifications/config")
+async def bridge_notifications_config_not_wired() -> dict[str, Any]:
+    raise HTTPException(status_code=501, detail="NOT_WIRED: no persistent notification-config service in local runtime")
+
+
+@router.post("/notifications/test")
+@router.post("/notifications/dispatch")
+async def bridge_notifications_dispatch_not_wired() -> dict[str, Any]:
+    raise HTTPException(status_code=501, detail="NOT_WIRED: notification dispatch not wired (use /brief + feishu callback)")
+
+
+@router.get("/baseline/manifest")
+@router.get("/baseline/verify")
+async def bridge_baseline_not_wired() -> dict[str, Any]:
+    raise HTTPException(status_code=501, detail="NOT_WIRED: P0 baseline verification runs via scripts/b1_p0_baseline.py, no REST task runner")
+
+
+@router.get("/simulation/four-truths")
+@router.get("/simulation/p2/ledger-state")
+@router.get("/simulation/p2/wal-records")
+@router.get("/simulation/p2/research-feedback")
+async def bridge_simulation_state_not_wired() -> dict[str, Any]:
+    raise HTTPException(status_code=501, detail="NOT_WIRED: no local simulation truth-store service exposed for aggregation")
+
+
+@router.post("/simulation/recover")
+@router.post("/simulation/reconcile")
+@router.post("/simulation/execute")
+async def bridge_simulation_mutations_not_wired() -> dict[str, Any]:
+    raise HTTPException(status_code=501, detail="NOT_WIRED: simulation mutation endpoints require a local reconciliation service (deliberately fail-closed)")
+
+
+@router.post("/research/p1/walk-forward")
+@router.post("/research/p1/deflated-sharpe")
+async def bridge_p1_jobs_not_wired() -> dict[str, Any]:
+    raise HTTPException(status_code=501, detail="NOT_WIRED: heavy validation jobs must not run inside HTTP request lifecycle")
+
+
+@router.post("/research/assess-economic-edge")
+@router.post("/research/certify-candidate")
+async def bridge_economic_writes_not_wired() -> dict[str, Any]:
+    raise HTTPException(status_code=501, detail="NOT_WIRED: economic-edge assessment / certification are governed CLI flows (scripts + candidate CLI), no unauthenticated REST")
+
+
+@router.get("/lifecycle/p3/drift")
+@router.get("/lifecycle/p3/knowledge-base")
+@router.get("/lifecycle/p3/recommendations")
+@router.post("/lifecycle/p3/decay-record")
+@router.post("/lifecycle/p3/recommendations/approve")
+async def bridge_p3_rest_not_wired() -> dict[str, Any]:
+    raise HTTPException(status_code=501, detail="NOT_WIRED: P3 lifecycle endpoints not wired to local registry machinery")
+
+
+@router.get("/infra/p4/artifacts")
+@router.get("/infra/p4/workers/status")
+@router.get("/infra/p4/jobs")
+@router.post("/infra/p4/jobs/submit")
+@router.post("/infra/p4/unified/infer")
+@router.post("/infra/p4/unified/evaluate")
+@router.post("/infra/p4/unified/train")
+async def bridge_infra_p4_not_wired() -> dict[str, Any]:
+    raise HTTPException(status_code=501, detail="NOT_WIRED: P4 compute-infra job runner not wired to local runtime")
+
+
 def mount_frontend(app: Any) -> None:
     """Mount the frontend bridge routes and static SPA files."""
     app.include_router(router)
@@ -193,25 +441,150 @@ def mount_frontend(app: Any) -> None:
         app.mount("/ui/react", StaticFiles(directory=str(_DIST), html=True), name="frontend")
 
 
-# --- HIGH RISK: fail-closed, explicit refusal (never fabricate success) ---
+# --- GOVERNANCE: delegate to the authorized Python control-plane seam ---
 
 
-@router.post("/binance/order")
-async def bridge_binance_order_rejected() -> dict[str, Any]:
-    """FAIL-CLOSED: trading requires authenticated session + governance gates."""
-    raise HTTPException(status_code=403, detail="TRADING_REQUIRES_AUTH: use /trade endpoint with API key and governance authorization")
+def _kill_switch(request: Request) -> Any:
+    from sigforge.persistence.repository import Repository
+    from sigforge.layer5_execution.safety.kill import KillSwitch
+
+    sf = request.app.state.sf
+    data_dir = getattr(sf, "data_dir", None)
+    if data_dir is None:
+        raise HTTPException(status_code=501, detail="KILL_SWITCH_DATA_DIR_MISSING: server runtime has no data_dir")
+    return KillSwitch(Repository(Path(data_dir) / "sigforge.db"))
+
+
+class KillSwitchBody(BaseModel):
+    reason: str
+    operator: str = ""
+    confirm: str
+
+
+@router.get("/governance/kill-switch/status")
+async def bridge_kill_switch_status(request: Request) -> dict[str, Any]:
+    try:
+        return _kill_switch(request).status()
+    except HTTPException:
+        raise
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=f"KILL_SWITCH_STATUS_ERROR: {exc}") from exc
+
+
+@router.post("/governance/kill-switch")
+async def bridge_kill_switch_trigger(request: Request, body: KillSwitchBody) -> dict[str, Any]:
+    """HALT trading. Manual sources require confirm=KILL_HALT (real SafetyStateMachine)."""
+    try:
+        ks = _kill_switch(request)
+        result = ks.trigger(reason=body.reason, source="rest", operator=body.operator, confirm=body.confirm)
+    except HTTPException:
+        raise
+    except KillConfirmError as exc:
+        raise HTTPException(status_code=422, detail=f"KILL_SWITCH_REJECTED: {exc}") from exc
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=f"KILL_SWITCH_ERROR: {exc}") from exc
+    return {"ok": result.ok, "status": ks.status(), "event": getattr(result, "event", None), "message": result.message}
+
+
+@router.post("/governance/kill-switch/reset")
+async def bridge_kill_switch_reset(request: Request, body: KillSwitchBody) -> dict[str, Any]:
+    """Resume from HALTED. Requires confirm=RESUME_TRADING (real SafetyStateMachine)."""
+    try:
+        ks = _kill_switch(request)
+        result = ks.resume(confirm=body.confirm, operator=body.operator, reason=body.reason)
+    except HTTPException:
+        raise
+    except KillConfirmError as exc:
+        raise HTTPException(status_code=422, detail=f"KILL_SWITCH_RESUME_REJECTED: {exc}") from exc
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=f"KILL_SWITCH_RESUME_ERROR: {exc}") from exc
+    return {"ok": result.ok, "status": ks.status(), "event": getattr(result, "event", None), "message": result.message}
+
+
+class IssueD7Body(BaseModel):
+    strategy_decision_id: str
+    approved_by: str
+    approval_provenance: str
+    symbol: str
+    account_scope: str
+    maximum_notional: float
+    maximum_capital: float
+    risk_scope: str = "single_symbol"
+    valid_from: str
+    valid_until: str
+    attempt_cap: int = 1
 
 
 @router.post("/governance/issue-d7")
-async def bridge_issue_d7_rejected() -> dict[str, Any]:
-    """FAIL-CLOSED: D7 authorization requires human governance decision."""
-    raise HTTPException(status_code=403, detail="GOVERNANCE_REQUIRES_AUTH: D7 authorization requires human decision + authenticated session")
+async def bridge_issue_d7(request: Request, body: IssueD7Body) -> dict[str, Any]:
+    """Delegate to the authorized D7 producer (whole-graph revalidation, fail-closed)."""
+    from datetime import datetime
+    from decimal import Decimal
+
+    from sigforge.application.production_execution_authorization_producer import (
+        ProductionExecutionAuthorizationProducerError,
+        produce_production_execution_authorization,
+    )
+
+    sf = request.app.state.sf
+    store = getattr(sf, "production_authorization_store", None)
+    decision_store = getattr(sf, "strategy_decision_store", None)
+    canonical_adapter = getattr(sf, "canonical_adapter", None)
+    if store is None or decision_store is None or canonical_adapter is None:
+        raise HTTPException(
+            status_code=501,
+            detail="AUTHORIZATION_STORES_NOT_WIRED: server runtime lacks production_authorization_store / strategy_decision_store / canonical_adapter",
+        )
+    try:
+        record = produce_production_execution_authorization(
+            strategy_decision_id=body.strategy_decision_id,
+            approved_by=body.approved_by,
+            approval_provenance=body.approval_provenance,
+            symbol=body.symbol,
+            account_scope=body.account_scope,
+            maximum_notional=Decimal(str(body.maximum_notional)),
+            maximum_capital=Decimal(str(body.maximum_capital)),
+            risk_scope=body.risk_scope,
+            valid_from=datetime.fromisoformat(body.valid_from),
+            valid_until=datetime.fromisoformat(body.valid_until),
+            store=store,
+            strategy_decision_store=decision_store,
+            canonical_adapter=canonical_adapter,
+            attempt_cap=body.attempt_cap,
+        )
+    except ProductionExecutionAuthorizationProducerError as exc:
+        raise HTTPException(status_code=422, detail=f"D7_REJECTED: {exc}") from exc
+    return {"ok": True, "authorization": record.model_dump(mode="json")}
+
+
+class RevokeD7Body(BaseModel):
+    authorization_id: str
+    revoked_by: str
+    reason: str
 
 
 @router.post("/governance/revoke-d7")
-async def bridge_revoke_d7_rejected() -> dict[str, Any]:
-    """FAIL-CLOSED: D7 revocation requires authenticated governance session."""
-    raise HTTPException(status_code=403, detail="GOVERNANCE_REQUIRES_AUTH: D7 revocation requires authenticated session")
+async def bridge_revoke_d7(request: Request, body: RevokeD7Body) -> dict[str, Any]:
+    """Delegate to the authorized D7 producer (append-only revocation)."""
+    from sigforge.application.production_execution_authorization_producer import (
+        ProductionExecutionAuthorizationProducerError,
+        revoke_production_execution_authorization,
+    )
+
+    sf = request.app.state.sf
+    store = getattr(sf, "production_authorization_store", None)
+    if store is None:
+        raise HTTPException(status_code=501, detail="AUTHORIZATION_STORES_NOT_WIRED: server runtime lacks production_authorization_store")
+    try:
+        record = revoke_production_execution_authorization(
+            authorization_id=body.authorization_id,
+            revoked_by=body.revoked_by,
+            reason=body.reason,
+            store=store,
+        )
+    except ProductionExecutionAuthorizationProducerError as exc:
+        raise HTTPException(status_code=422, detail=f"D7_REVOKE_REJECTED: {exc}") from exc
+    return {"ok": True, "authorization": record.model_dump(mode="json")}
 
 
 # --- NOT YET WIRED: explicit 501, not fabricating data ---

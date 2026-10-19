@@ -1,0 +1,117 @@
+"""Tests for the master-fusion bridge endpoints (real service delegates)."""
+
+import pytest
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+
+from sigforge.api.frontend_bridge import router
+
+
+@pytest.fixture
+def client(tmp_path):
+    app = FastAPI()
+    app.include_router(router)
+
+    class SF:
+        data_dir = tmp_path
+
+    app.state.sf = SF()
+    return TestClient(app)
+
+
+def test_klines_maps_fapi_rows(client, monkeypatch):
+    import sigforge.api.frontend_bridge as bridge
+
+    async def fake_fapi_get(path, params=None):
+        assert path == "/fapi/v1/klines"
+        return [[1, "100", "110", "90", "105", "12.5"]]
+
+    monkeypatch.setattr(bridge, "_fapi_get", fake_fapi_get)
+    res = client.get("/api/binance/klines?symbol=BTCUSDT")
+    assert res.status_code == 200
+    data = res.json()
+    assert data["source"] == "binance-fapi-public"
+    assert data["klines"][0]["close"] == 105.0
+    assert data["klines"][0]["time"] == 1
+
+
+def test_kill_switch_requires_confirm(client):
+    res = client.post("/api/governance/kill-switch", json={"reason": "ops", "operator": "t", "confirm": "wrong"})
+    assert res.status_code == 422
+    assert "KILL_SWITCH_REJECTED" in res.json()["detail"]
+
+
+def test_kill_switch_trigger_and_status_and_reset(client):
+    ok = client.post(
+        "/api/governance/kill-switch",
+        json={"reason": "ops_drill", "operator": "tester", "confirm": "KILL_HALT"},
+    )
+    assert ok.status_code == 200
+    assert ok.json()["ok"] is True
+    assert ok.json()["status"]["state"] == "halted"
+
+    status = client.get("/api/governance/kill-switch/status")
+    assert status.status_code == 200
+    assert status.json()["state"] == "halted"
+
+    reset = client.post(
+        "/api/governance/kill-switch/reset",
+        json={"reason": "drill_done", "operator": "tester", "confirm": "RESUME_TRADING"},
+    )
+    assert reset.status_code == 200
+    # Real governance precondition: resume requires verified Execution Truth.
+    assert reset.json()["ok"] is False
+    assert reset.json()["message"] == "truth_not_verified"
+    assert reset.json()["status"]["state"] == "halted"
+
+
+def test_issue_d7_fails_closed_without_stores(client):
+    res = client.post(
+        "/api/governance/issue-d7",
+        json={
+            "strategy_decision_id": "sd-1",
+            "approved_by": "human",
+            "approval_provenance": "hitl",
+            "symbol": "BTC/USDT",
+            "account_scope": "testnet",
+            "maximum_notional": 100,
+            "maximum_capital": 50,
+            "valid_from": "2026-10-20T00:00:00+00:00",
+            "valid_until": "2026-10-21T00:00:00+00:00",
+        },
+    )
+    assert res.status_code == 501
+    assert "AUTHORIZATION_STORES_NOT_WIRED" in res.json()["detail"]
+
+
+def test_revoke_d7_fails_closed_without_store(client):
+    res = client.post(
+        "/api/governance/revoke-d7",
+        json={"authorization_id": "auth-1", "revoked_by": "human", "reason": "ops"},
+    )
+    assert res.status_code == 501
+    assert "AUTHORIZATION_STORES_NOT_WIRED" in res.json()["detail"]
+
+
+def test_cost_model_returns_production_constant(client):
+    res = client.get("/api/research/cost-model")
+    assert res.status_code == 200
+    assert res.json()["production_min_edge_bps"] == 22.0
+
+
+def test_not_wired_endpoints_are_explicit_501(client):
+    for path in (
+        "/api/governance/evaluate-d8",
+        "/api/notifications/config",
+        "/api/simulation/four-truths",
+        "/api/infra/p4/jobs",
+        "/api/research/p1/walk-forward",
+    ):
+        res = client.get(path) if path in ("/api/simulation/four-truths", "/api/infra/p4/jobs") else client.post(path)
+        assert res.status_code == 501, path
+
+
+def test_binance_order_stays_fail_closed(client):
+    res = client.post("/api/binance/order")
+    assert res.status_code == 403
+    assert "TRADING_REQUIRES_AUTH" in res.json()["detail"]
