@@ -231,6 +231,12 @@ class BinanceExchange:
         free = balance.get("free", {}).get("USDT", 0)
         return Decimal(str(free))
 
+    def fetch_total_balance_usdt(self) -> Decimal:
+        """Wallet/collateral total USDT (ccxt balance["total"]); distinct from free."""
+        balance = self._exchange.fetch_balance()
+        total = balance.get("total", {}).get("USDT", 0)
+        return Decimal(str(total))
+
     def fetch_ticker_price(self, symbol: str) -> Decimal:
         ticker = self._exchange.fetch_ticker(symbol)
         return Decimal(str(ticker["last"]))

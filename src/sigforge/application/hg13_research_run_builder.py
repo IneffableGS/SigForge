@@ -115,6 +115,7 @@ def build_research_run(
     execution_model_store: ExecutionModelStore | None = None,
     dataset_root: Path | str | None = None,
     run_store: ResearchRunStore | None = None,
+    research_config_ref: str = "",
 ) -> ResearchRunResult:
     """Build (and optionally persist) one ResearchRun.
 
@@ -204,6 +205,7 @@ def build_research_run(
         ),
         produced_at_utc=request.produced_at_utc,
         producer_identity=request.producer_identity,
+        research_config_ref=research_config_ref,
     )
     ok, reasons = verify_run_binding(run, sequence)
     if not ok:  # defensive: the builder never emits a mismatched pair
@@ -331,6 +333,7 @@ def build_canonical_research_run(
     execution_model_store: ExecutionModelStore | None = None,
     dataset_root: Path | str | None = None,
     run_store: ResearchRunStore | None = None,
+    research_config_ref: str = "",
 ) -> ResearchRunResult:
     """Canonical research entry: admission required, validated before any write.
 
@@ -353,6 +356,7 @@ def build_canonical_research_run(
         execution_model_store=execution_model_store,
         dataset_root=dataset_root,
         run_store=None,
+        research_config_ref=research_config_ref,
     )
     if result.run is None:  # defensive: a successful build always yields a run
         raise ResearchRunRequestError("CANONICAL_ENTRY_BUILD_FAILED")

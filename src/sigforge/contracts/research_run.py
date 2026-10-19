@@ -148,6 +148,7 @@ class ResearchRun(BaseModel):
     admission_dataset_ref: str = ""
     admission_requirement_id: str = ""
     replay_manifest_ref: str = ""
+    research_config_ref: str = ""
 
     @field_validator("run_kind", mode="before")
     @classmethod
@@ -180,6 +181,7 @@ class ResearchRun(BaseModel):
         "admission_dataset_ref",
         "admission_requirement_id",
         "replay_manifest_ref",
+        "research_config_ref",
         mode="before",
     )
     @classmethod

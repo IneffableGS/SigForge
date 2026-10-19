@@ -51,6 +51,7 @@ REASON_NORMALIZATION_MISMATCH = "NORMALIZATION_VERSION_MISMATCH"
 REASON_COMPLETENESS_UNKNOWN = "COMPLETENESS_UNKNOWN"
 REASON_COMPLETENESS_LOW = "COMPLETENESS_BELOW_REQUIREMENT"
 REASON_REPLAY_BINDING_MISSING = "REPLAY_BINDING_MISSING"
+REASON_CLOSED_CANDLES_UNPROVEN = "CLOSED_CANDLES_UNPROVEN"
 REASON_REQUIREMENT_MISSING = "RESEARCH_REQUIREMENT_MISSING"
 
 #: Q-03: an existing LOCK without a ResearchRequirement can never be admitted.
@@ -165,6 +166,10 @@ def evaluate_eligibility(
 
     if requirement.required_replay_semantics and truth.replay_binding_ref is None:
         reasons.append(REASON_REPLAY_BINDING_MISSING)
+
+    if requirement.required_closed_candles and truth.closed_candle_policy is None:
+        # H6: the requirement declares it, the producer proves it, admission checks it.
+        reasons.append(REASON_CLOSED_CANDLES_UNPROVEN)
 
     unique_reasons = tuple(dict.fromkeys(reasons))
     unique_constraints = tuple(dict.fromkeys(constraints))

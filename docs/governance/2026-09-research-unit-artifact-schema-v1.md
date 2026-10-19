@@ -105,7 +105,8 @@ Tier 2 hypothesis identity is declared at LOCK (section 5). Tier 2 keys MUST be
 | `baseline_git_head` | REQUIRED / derived | no |
 | `created_at_utc`, `admitted_at_utc` | REQUIRED / derived | no |
 | `human_decision` | REQUIRED / human (`APPROVED`, `REJECTED`, `DEFERRED`, `SUPERSEDED`) | no |
-| `approver`, `decided_at_utc` | REQUIRED / human | no |
+| `approver` | REQUIRED / human (no human timestamp input) | no |
+| `recorded_at_utc` | REQUIRED / SYSTEM-GENERATED Formal Recording Time (system-only; UTC canonical format; write-once; no manual input; no backfill; not decision time; not message-arrival time) | no |
 | `lock_state` | REQUIRED / derived (`NOT_LOCKED` at admission) | no |
 | `spec_sha256` | REQUIRED / derived | no |
 | `admission_sha256` | REQUIRED / derived (self-excluded hash, section 5.3) | no |
@@ -139,7 +140,7 @@ Declared at LOCK instead (see section 5): `hypothesis_family_id`,
   "admitted_at_utc": "<TBD-BY-HUMAN>",
   "human_decision": "<TBD-BY-HUMAN>",
   "approver": "<TBD-BY-HUMAN>",
-  "decided_at_utc": "<TBD-BY-HUMAN>",
+  "recorded_at_utc": "<SYSTEM-GENERATED-ONLY>",
   "lock_state": "NOT_LOCKED",
   "spec_sha256": "<sha256>",
   "admission_sha256": "<sha256>"
@@ -256,7 +257,8 @@ may change **only** `discovery_window_days`.
 | `spec_transition` | REQUIRED / `{supersedes_spec_path, supersedes_spec_sha256, active_spec_path, active_spec_sha256}` |
 | `preconditions` | REQUIRED / `{admission_approved, discovery_started, lock_absent, hypothesis_absent, collector_running}` |
 | `human_decision` | REQUIRED / human (`APPROVED` or `REJECTED`) |
-| `approver`, `decided_at_utc` | REQUIRED / human + derived |
+| `approver` | REQUIRED / human (no human timestamp input) |
+| `recorded_at_utc` | REQUIRED / SYSTEM-GENERATED Formal Recording Time (system-only; UTC canonical format; write-once; no manual input; no backfill; not decision time; not message-arrival time) |
 | `amendment_sha256` | REQUIRED / derived (canonical self-excluded hash, section 5.5 rules) |
 
 Minimum content:
@@ -269,7 +271,7 @@ spec_transition {supersedes_spec_path, supersedes_spec_sha256,
                  active_spec_path, active_spec_sha256}
 preconditions {admission_approved, discovery_started, lock_absent,
                hypothesis_absent, collector_running}
-human_decision, approver, decided_at_utc, amendment_sha256
+human_decision, approver, recorded_at_utc (SYSTEM-GENERATED ONLY), amendment_sha256
 ~~~
 
 Rules:
@@ -335,7 +337,7 @@ I8  classification timing (Contract v1 section 3.0): admission declares
 [ ] identity_sha256 / dataset_fingerprint / lock_sha256 recomputed per section 5 at LOCK
 [ ] evidence_role assigned to every dataset_ref, exactly one role per dataset, at LOCK
 [ ] lock.json immutable sets equal contract section 6 (Tier 1 + Tier 2)
-[ ] Human decision carries approver + decided_at_utc
+[ ] Human decision carries approver (no human timestamp input) + SYSTEM-GENERATED recorded_at_utc (Formal Recording Time; UTC; write-once; no backfill)
 [ ] LOCK carries human_approval where the unit contract requires a LOCK Human Gate
 [ ] no Phase13 / Experiment 0 / production namespace is referenced as storage
 ~~~

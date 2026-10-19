@@ -35,7 +35,9 @@ class AlphaHypothesis:
 
     Per CONTEXT.md / ubiquitous language:
     - source: where the alpha comes from (factor, signal, model)
-    - expected_direction: long/short/neutral expected bias
+    - expected_direction: long/short/neutral/both expected bias. ``both`` means
+      the signal carries its own long/short direction per observation, so the
+      raw directional IC is already canonical (identity normalization).
     - effective_regime: which regime(s) this hypothesis is valid in
     - falsifiable_ic_range: (lower, upper) IC range that would falsify
     - invalidation_condition: when this hypothesis is considered dead
@@ -43,7 +45,7 @@ class AlphaHypothesis:
     hypothesis_id: str
     name: str
     source: str
-    expected_direction: Literal["long", "short", "neutral"]
+    expected_direction: Literal["long", "short", "neutral", "both"]
     effective_regime: RegimeLabel
     falsifiable_ic_range: tuple[float, float]
     invalidation_condition: str

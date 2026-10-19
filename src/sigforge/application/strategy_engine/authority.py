@@ -68,3 +68,64 @@ def evaluate_strategy_authority(
         strategy_id=candidate.strategy_id,
     )
     return (engine or StrategyEngine()).decide(context)
+
+# M06 enforcement: canonical Authority is the mandatory prerequisite for StrategyDecision.
+def decide_with_canonical_authority(
+    *,
+    candidate,
+    market,
+    risk,
+    canonical_candidate,
+    certification_decision,
+    strategy_definition,
+    economic_qualified,
+    execution_feasible,
+    authority_registry,
+    authority_now=None,
+    bound_evidence_package=None,
+    engine=None,
+    risk_budget_pct=None,
+    stop_distance_pct=None,
+    take_profit_pct=None,
+):
+    """Fail-closed: NO ACTIVE canonical authority -> REJECT; never bypass via CERTIFIED."""
+    from sigforge.application.production_authority_gate import require_active_canonical_authority_for_decision
+    try:
+        record = require_active_canonical_authority_for_decision(
+            candidate=canonical_candidate,
+            decision=certification_decision,
+            strategy_definition=strategy_definition,
+            economic_qualified=economic_qualified,
+            execution_feasible=execution_feasible,
+            registry=authority_registry,
+            now=authority_now,
+            bound_evidence_package=bound_evidence_package,
+        )
+    except Exception as exc:
+        return StrategyDecision(
+            action=StrategyAction.REJECT,
+            candidate_id=getattr(candidate, "candidate_id", None),
+            evidence_id=getattr(candidate, "evidence_id", None),
+            model_version=getattr(candidate, "model_version", None),
+            feature_version=getattr(candidate, "feature_version", None),
+            regime=getattr(market, "regime", None),
+            decision_timestamp=getattr(market, "timestamp", None),
+            decision_reason=f"canonical-authority-required:{exc}",
+            rejection_reason=StrategyRejectionReason.CERTIFICATION_REQUIRED,
+        )
+    decision = evaluate_strategy_authority(
+        candidate=candidate,
+        market=market,
+        risk=risk,
+        engine=engine,
+        risk_budget_pct=risk_budget_pct,
+        stop_distance_pct=stop_distance_pct,
+        take_profit_pct=take_profit_pct,
+    )
+    if decision.action in (StrategyAction.OPEN_LONG, StrategyAction.OPEN_SHORT):
+        import dataclasses
+        try:
+            return dataclasses.replace(decision, authority_id=(getattr(record, "authority_id", "") or ""))
+        except Exception:
+            return decision
+    return decision

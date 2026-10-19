@@ -160,7 +160,7 @@ class DraftHypothesis:
 
     draft_id: str
     source: str
-    expected_direction: Literal["long", "short", "neutral"] | str
+    expected_direction: Literal["long", "short", "neutral", "both"] | str
     effective_regime: str
     falsifiable_ic_range: tuple[float, float] | None
     invalidation_condition: str

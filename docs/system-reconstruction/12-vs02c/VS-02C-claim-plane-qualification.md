@@ -1,5 +1,249 @@
 # VS-02C — Claim Plane → Qualification（主交付文档）
 
+> **NOTE (2026-10-01):** the sections below are the original VS-02C IC claim-plane
+> record. The **H03 EVENT evidence → claim → qualification** result of the current
+> VS-02C Phase B is appended at the end of this same file under
+> "REAL H03 EVENT EVIDENCE → CLAIM PLANE → QUALIFICATION".
+
+---
+
+# REAL H03 EVENT EVIDENCE → CLAIM PLANE → QUALIFICATION
+
+> Phase B of VS-02C (approved decision package HD-1…HD-9 all = A, except HD-4 = B).
+> Additive only: no contract, threshold, identity, gate or execution-plane change.
+> Baseline `master` @ `35a784f`, 2026-10-01.
+
+## 1. Executive Result
+
+```text
+VS-02C Verdict:   PASS
+Claim Plane:      PASS      (real H03 EVENT evidence entered the canonical claim plane)
+Claim Verdict:    LONG = CLAIMED · SHORT = NOT_CLAIMED
+Qualification:    LONG = NOT_QUALIFIED · SHORT = NOT_QUALIFIED
+Candidate:        NOT_RUN
+Certification:    NOT_RUN
+EconomicBinding:  NOT_AVAILABLE
+Real Orders:      ZERO
+```
+
+```text
+Success definition met (§28): REAL H03 EVENT -> canonical EVENT Claim Measurement ->
+canonical ClaimSubmission -> real ClaimVerdict -> EXISTING Qualification Producer ->
+real QualificationResult. QUALIFIED was never a target and was not reached (the
+robustness / replication / multiplicity criteria stay NOT_RUN by existing design).
+```
+
+## 2. Approved Human Decisions
+
+| ID | Decision | Effect in this slice |
+|---|---|---|
+| HD-1 | A — DIRECTIONAL_RETURN accepts the EVENT observation population | the claim measures EVENT observations, not per-bar STATE |
+| HD-2 | A — sample_n per direction | LONG 14 / SHORT 14 (never pooled 28) |
+| HD-3 | A — two direction submissions, one multiplicity family | two `ClaimSubmission`s, m = 2 |
+| HD-4 | B — minimal EVENT claim measurement producer | new `application/h03_event_claim.py` |
+| HD-5 | A — claim keeps the existing claim-plane CI construction | claim CI computed by `claim_stats._bootstrap_ci`; the MBB interval stays research evidence |
+| HD-6 | A — direction-level `EvidenceIdentityV1` via the existing constructor | two direction identities; `research_evidence_ref` carried in existing lineage fields |
+| HD-7 | A — reuse `directional_family_multiplicity` | family dict + `evaluate_multiplicity` governance object |
+| HD-8 | A — any Qualification outcome acceptable | both directions = NOT_QUALIFIED, recorded as-is |
+| HD-9 | A — gross signed bps input, 17 bps applied once | `cost_applied_count = 1`; no legacy runtime artifacts |
+
+## 3. H03 Evidence
+
+```text
+ResearchRun      b50a4cbc2e64553d91d5ab7235eb1285b9c2726d0f6b5413cfea77df1a89f5f5  (CANONICAL_BOUND)
+Dataset          dataset_ref binance-spot-btcusdt-1h-1787176800000-1790773200000 (1000 closed bars)
+AlphaEvidence    gross 105.741 / net 88.741 / tca 17 / n 14 (evidence/alpha_evidence.json)
+EvidenceIdentity bc69f60d3ab42f54104d525fcae8dc03f381c2bc248f2fe5a11bc84c7cec33b2
+Contract v2      c3dbf40df93eaa06f3c994071710eabac72a7915e90481c51107df72df0c25e2  (EVENT, horizon 9)
+MBB inference    statistical_contract/inference/{long,short}.json
+                 LONG  CI [15.484059, 166.233235] · SHORT CI [-30.977157, 33.922550]
+                 (block L=3, R=5000, percentile central 95% — RESEARCH inference evidence only)
+```
+
+## 4. Claim Producer
+
+```text
+file      src/sigforge/application/h03_event_claim.py            (NEW, additive)
+entry     run_h03_event_claim(run_root, requirements_path, requirement_id,
+                              research_evidence_ref, research_inference_ref, seed)
+reuse     detect_crossover_events + measure_event_direction_oos (EVENT measurement)
+          EvidenceIdentityV1 (direction-level identity)
+          _append_measurement / build_directional_submission / evaluate_directional_claim
+          directional_family_multiplicity / evaluate_multiplicity
+          directional_claim_to_qualification -> build_qualification_result
+          QualificationResultStore (round-trip persistence)
+params    horizon 9 + EVENT + overlap ALLOW  <- the run's own contract v2
+          MA 20/50                          <- canonical H03 foundation run config
+          nothing hard-coded; a non-EVENT contract raises (refuse-to-run guard)
+contract  load_canonical_run (CANONICAL_BOUND + binding verification) + dataset byte verification
+legacy    no run_manifest.json / evaluation_contract.json reference, no
+          research_foundation_run call, no research_evidence_qualification import
+```
+
+## 5. Claim Measurement
+
+| direction | sample_n | gross_edge_bps | net_edge_bps | claim CI (percentile of the claim bootstrap) | R | window_seed | direction evidence_id |
+|---|---|---|---|---|---|---|---|
+| LONG | 14 | 105.741182 | 88.741182 | [27.571516, 148.748147] | 5000 | 11400714819323198485 | 6f9306a5bc1c9fe4d815117b347821a91732520e2fd2d8e0cb762f7ddb5d6eab |
+| SHORT | 14 | 9.749105 | −7.250895 | [−34.842094, 22.279265] | 5000 | 11400714819323198485 | 1202a91358c17213d917c2fe36fb8cad7d5a672e8ebe247dfd01d040b9c4271e |
+
+```text
+cost_applied_count = 1 for both directions (net = gross − 17 exactly).
+the claim CI is NOT the H03 MBB CI: for LONG the MBB interval is
+[15.484059, 166.233235] while the claim interval is [27.571516, 148.748147]; they
+are produced by different constructions and are never substituted for each other.
+EVENT observations: 30 crossovers detected -> 28 usable (14 LONG / 14 SHORT).
+sequence (both) = b13b3a09d84876a2cbac3b98adf89d104c113b823381900f972d1e244c59c818
+                  (= ResearchRun.sequence_ref.sequence_id)
+ledger row kind = directional_claim_measurement (EvaluationLedger
+                  data/foundation_runs/vs02c-h03-foundation/directional_claim/evaluation.db)
+```
+
+## 6. Claim Verdict
+
+```text
+LONG  CLAIMED       reason directional_criterion_passed   (edge_bps > 0 AND ci_low_bps > 0)
+SHORT NOT_CLAIMED   reason directional_criterion_failed   (ci_low_bps < 0)
+verdicts produced by the EXISTING evaluate_claim (claim_verdict.py) through
+evaluate_directional_claim; the stored statistic is recomputed from the raw signed
+returns and must match within tolerance — a tampered row is rejected (INSUFFICIENT).
+rule, threshold and construction unchanged.
+```
+
+## 7. Qualification
+
+```text
+LONG  claim_status CLAIMED      qualification NOT_QUALIFIED  criteria {oos PASS,
+      robustness NOT_RUN, replication NOT_RUN, multiplicity NOT_RUN}
+      result_id db39c38bc3c704360704549cf9b762b5a97d3fe0e6070db9680266f50f751f91
+SHORT claim_status NOT_CLAIMED  qualification NOT_QUALIFIED  criteria {oos PASS,
+      robustness NOT_RUN, replication NOT_RUN, multiplicity NOT_RUN}
+      result_id 0ca6c8713940024f437990213a7ed4af4a160b1f8e655a2d7ae23184ea25bb2e
+
+produced by the EXISTING directional_claim_to_qualification -> build_qualification_result;
+persisted into the canonical QualificationResultStore with a verified round trip
+(data/foundation_runs/vs02c-h03-foundation/qualification_store/{long,short}/…).
+QUALIFIED requires claim_status = CLAIMED AND all four criteria PASS AND a
+research-unit lock; robustness/replication are deliberately NOT_RUN in the A2
+consumer, so QUALIFIED is unreachable — recorded, not "fixed" (HD-8).
+multiplicity criterion: family = m 2 / holm-bonferroni / correction_required true,
+governance status DECLARED -> criterion NOT_RUN (existing semantics, HD-7).
+```
+
+## 8. Provenance
+
+| hop | identity | producer | store / artifact |
+|---|---|---|---|
+| Binance → dataset | DatasetIdentity (byte b4796dca… / logical 06db2dba…) | closed-candle acquisition (previous slice) | dataset/bars.jsonl + manifest |
+| dataset → evidence | AlphaEvidence + EvidenceIdentityV1 bc69f60d… | h03_measurement_pipeline | evidence/alpha_evidence.json, evidence/evidence_identity.json |
+| evidence → inference | H03 contract v2 c3dbf40d… + MBB artifacts | h03_statistical_inference | statistical_contract/{statistical_contract_v2.json, inference/*.json} |
+| evidence → claim measurement | direction EvidenceIdentityV1 (6f9306a5… / 1202a913…) bound by run_id + evidence_id + sequence + direction | h03_event_claim | EvaluationLedger kind directional_claim_measurement |
+| claim measurement → submission | ClaimSubmission (6-field binding) | build_directional_submission | directional_claim/<dir>/submission.json |
+| submission → verdict | ClaimVerdict | evaluate_claim | directional_claim/<dir>/verdict.json |
+| verdict → qualification | QualificationResult | directional_claim_to_qualification | directional_claim/<dir>/qualification.json + qualification_store |
+
+```text
+cross-links preserved: every measurement row and submission carries
+research_evidence_ref = bc69f60d… and research_inference_ref = the MBB artifact
+paths + content fingerprints; the direction identity's existing lineage field
+(validation_trace_ids) carries the claim trace and the research evidence ref.
+No new identity namespace, no new binding namespace.
+```
+
+## 9. Tests
+
+```text
+Focused:      rtk pytest tests/test_vs02c_h03_claim_qualification.py -q = 15 passed
+              T1 real run loads · T2/T3/T4 EVENT-only + horizon 9 + no STATE fallback ·
+              T5/T6 n=14 per direction · T7/T8 gross + single cost ·
+              T9/T10 direction evidence identity + research evidence provenance ·
+              T11–T14 exact run/evidence/hypothesis/sequence bindings ·
+              T15/T16 submission + ledger persistence · T17–T19 real verdicts
+              (recomputed deterministically) · T20 real qualification + store round trip ·
+              T21 wrong binding rejected · T22 tampered measurement rejected ·
+              T23/T24 old STATE artifact + old run 50ce0726 rejected ·
+              T25–T27 no legacy foundation call / no run_manifest / no
+              evaluation_contract · T28 deterministic replay of the EVENT measurement ·
+              T29 provenance chain complete · plus a refuse-to-run guard on a
+              non-EVENT contract.
+Claim/Qualification regression:
+              test_claim_verdict · test_claim_stats · test_claim_evidence ·
+              test_claim_policy · test_a2_directional_claim · test_a2_closure ·
+              test_phase12_claim_guards                     = 100 passed, 5 skipped
+H03 + qualification regression:
+              test_qualification_result · test_qualification_runtime_chain ·
+              test_event_qualification_statistics · test_event_qualification_policy ·
+              test_h03_statistical_inference · test_h03_closed_candle_acquisition ·
+              test_h03_dataset_reproducibility · test_statistical_contract
+                                                           = 186 passed
+Real-data:    the H03 foundation run is REAL (Binance public, closed-candle); the
+              VS-02C producer re-measures its own stored bytes — no fixture, no
+              synthetic observation, no mocked canonical result.
+Full pytest:  NOT RUN
+```
+
+## 10. Boundary
+
+```text
+changed/added by this slice
+  src/sigforge/application/h03_event_claim.py                (NEW)
+  tests/test_vs02c_h03_claim_qualification.py                (NEW)
+  docs/system-reconstruction/12-vs02c/VS-02C-claim-plane-qualification.md (this file, extended)
+  data/foundation_runs/vs02c-h03-foundation/directional_claim/**   (measurement /
+     submission / verdict / qualification / multiplicity + evaluation.db)
+  data/foundation_runs/vs02c-h03-foundation/qualification_store/** (canonical store)
+
+unchanged (verified)
+  22 / 17 / n>=50 / net>0 · H03 EVENT · horizon 9 · MBB L=3 / R=5000 / percentile ·
+  H03 contract v1 (fingerprint 366c93e4…, file sha 602447e9…) · H03 contract v2
+  (c3dbf40d…, not rewritten) · DatasetIdentity · ReplayManifest authority ·
+  ResearchRun identity · AlphaEvidence contract · EvidenceIdentityV1 contract ·
+  ClaimVerdict semantics · Qualification semantics · Certification / Authority /
+  D7 / C06 / C07 / C08 / OMS / ExecutionTruth / EconomicSample /
+  REAL_TRADING_ELIGIBLE · 12 user-WIP files
+  new identity namespace: NONE · new Human Gate: NONE · synthetic evidence: NONE
+  legacy runtime artifacts in the H03 foundation: NONE (run_manifest.json /
+  evaluation_contract.json intentionally absent)
+  Frozen Zone: ZERO-DIFF · Real orders: ZERO · Commit / Push: NOT DONE / NOT DONE
+```
+
+## 11. Remaining Issues
+
+```text
+R1  QUALIFIED is unreachable by existing semantics (robustness / replication are
+    NOT_RUN in the A2 consumer and multiplicity stays NOT_RUN while DECLARED).
+    Accepted by HD-8; producing those criteria is a later slice with its own gate.
+R2  the claim's own CI construction (circular block bootstrap, block ⌊√n⌋, single
+    sided quantiles) differs from the locked H03 MBB construction. Both are now
+    recorded side by side; any future decision to make the claim carry the MBB
+    interval requires a claim-side contract change (explicitly out of scope here).
+R3  entry/exit semantics are still not fields of the H03 statistical contract (they
+    live in the measurement code + artifact provenance).
+R4  Holm p-value basis remains undefined; the multiplicity criterion therefore
+    stays NOT_RUN rather than FAIL.
+R5  inference-artifact consumer wiring and the deferred Change Ledger rows are
+    still open (carried from earlier slices).
+R6  the earlier governance-sync audit's P0 items (commit the H03 slice work,
+    refresh docs/system-knowledge, decide the untracked H03 v1 freeze doc) remain
+    outstanding; nothing was committed here.
+```
+
+## 12. Final Verdict
+
+```text
+VS-02C Verdict:   PASS
+Claim Plane:      PASS
+Claim Verdict:    LONG CLAIMED / SHORT NOT_CLAIMED
+Qualification:    LONG NOT_QUALIFIED / SHORT NOT_QUALIFIED
+Candidate:        NOT_RUN
+Certification:    NOT_RUN
+EconomicBinding:  NOT_AVAILABLE
+Real Orders:      ZERO
+
+STOP at QualificationResult (no Candidate / EvidencePackage / Certification /
+Authority / StrategyDecision / D7 / TradeIntent / Execution).
+```
+
 > 单主文档原则（§6/§25）：本 Slice 只保留此一份报告 + run-root 运行产物。
 
 ## 1. Executive Result

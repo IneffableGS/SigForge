@@ -71,3 +71,49 @@ def test_api_positions_and_pending(tmp_path):
     pending = client.get("/trade/pending")
     assert pending.status_code == 200
     assert "pending" in pending.json()
+
+
+def test_api_trade_forwards_strategy_decision_id_without_execution(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+
+    from sigforge.application.trade_service import TradeService
+    from sigforge.application import trading_runtime
+
+    qf_app = build_app(
+        "paper",
+        data_dir=tmp_path / "data-forward-id",
+        with_execution=True,
+        static_data=True,
+        settings=_execution_settings(),
+    )
+    captured = {}
+
+    async def fake_trade(self, symbol, **kwargs):
+        captured.update(symbol=symbol, **kwargs)
+        return SimpleNamespace(
+            trace_id="api-decision-binding-test",
+            symbol=symbol,
+            regime=None,
+            decision=None,
+            intent=None,
+            message="captured without executing",
+            event_count=0,
+            reasoning_steps=[],
+            order=None,
+            proposal=None,
+            layer_health=None,
+        )
+
+    monkeypatch.setattr(trading_runtime, "runtime_blocked_reason", lambda _app: None)
+    monkeypatch.setattr(TradeService, "trade", fake_trade)
+    client = TestClient(create_app(qf_app), headers={"X-API-Key": "test-secret-key"})
+    decision_id = "a" * 64
+
+    response = client.post(
+        "/trade",
+        json={"symbol": "SOL/USDT", "dry_run": True, "strategy_decision_id": decision_id},
+    )
+
+    assert response.status_code == 200
+    assert captured["symbol"] == "SOL/USDT"
+    assert captured["strategy_decision_id"] == decision_id

@@ -67,6 +67,7 @@ FACT_FIELDS: tuple[str, ...] = (
     "gap_status",
     "ordering_status",
     "replay_binding_ref",
+    "closed_candle_policy",
 )
 
 _HEX64_FIELDS = (
@@ -89,6 +90,7 @@ _TEXT_FIELDS = (
     "source_tag",
     "acquisition_manifest_ref",
     "entitlement_ref",
+    "closed_candle_policy",
 )
 
 
@@ -116,6 +118,7 @@ class DatasetTruth(BaseModel):
     gap_status: str | None = None
     ordering_status: str | None = None
     replay_binding_ref: str | None = None
+    closed_candle_policy: str | None = None
 
     # -- how it was produced -------------------------------------------------
     provider_id: str | None = None

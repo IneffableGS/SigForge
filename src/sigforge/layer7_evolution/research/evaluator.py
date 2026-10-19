@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass, field
+from datetime import datetime, timezone
 from typing import Callable, Sequence
 
 import numpy as np
@@ -30,6 +31,37 @@ class TradeRecord:
     gross_bps: float
     net_bps: float
     mae_bps: float | None = None
+    # Authoritative signal timestamp: the open time of the bar the signal was
+    # produced from (bars[index]), ISO 8601 UTC. Never the execution /
+    # wall-clock time. This is the temporal identity the daily IC bucket keys
+    # on (`alpha.measure._signal_buckets`: str(created_at)[:10]).
+    bar_timestamp: str = ""
+
+    @property
+    def created_at(self) -> str:
+        """Duck-type bridge to the signal-evidence timestamp contract."""
+        return self.bar_timestamp
+
+    @property
+    def bias(self) -> str:
+        """Duck-type bridge to the signal bias vocabulary (`decay._bias_sign`)."""
+        return "long" if self.direction == 1 else "short"
+
+    @property
+    def return_pct(self) -> float:
+        """Duck-type bridge: the RAW (unsigned) forward return of the bar.
+
+        ``gross_bps`` is direction-adjusted P&L; the directional IC definition
+        is Pearson(sign(bias), forward_return), so the unsigned market return
+        (gross_bps * direction) is what must be exposed here, in the same
+        fraction units as ``analysis_signals.return_pct``.
+        """
+        return (self.gross_bps * self.direction) / 10000.0
+
+
+def _bar_timestamp_iso(timestamp_ms: int | float) -> str:
+    """Bar open time (epoch ms, the repo-wide OHLCVBar convention) as ISO UTC."""
+    return datetime.fromtimestamp(int(timestamp_ms) / 1000, tz=timezone.utc).isoformat()
 
 
 @dataclass(frozen=True)
@@ -142,7 +174,11 @@ def evaluate_window(
             if net_bps is None:
                 continue  # fail-closed: UNKNOWN funding is never zero
             regime = regime_fn(bars, t) if regime_fn is not None else causal_regime(bars, t)
-            record = TradeRecord(index=t, direction=target, regime=regime, gross_bps=gross_bps, net_bps=net_bps)
+            record = TradeRecord(
+                index=t, direction=target, regime=regime, gross_bps=gross_bps,
+                net_bps=net_bps,
+                bar_timestamp=_bar_timestamp_iso(bars[t].timestamp),
+            )
             record = _with_mae(record, bars, t, entry, horizon)
             trades.append(record)
             if records is not None:
@@ -200,7 +236,11 @@ def evaluate_signal_array(
             if net_bps is None:
                 continue
             regime = regimes[t] if regimes is not None and t < len(regimes) else causal_regime(bars, t)
-            record = TradeRecord(index=t, direction=target, regime=regime, gross_bps=gross_bps, net_bps=net_bps)
+            record = TradeRecord(
+                index=t, direction=target, regime=regime, gross_bps=gross_bps,
+                net_bps=net_bps,
+                bar_timestamp=_bar_timestamp_iso(bars[t].timestamp),
+            )
             record = _with_mae(record, bars, t, entry, horizon)
             trades.append(record)
             if records is not None:
@@ -263,6 +303,7 @@ def _with_mae(
         gross_bps=record.gross_bps,
         net_bps=record.net_bps,
         mae_bps=max(0.0, mae),
+        bar_timestamp=record.bar_timestamp,
     )
 
 

@@ -34,6 +34,149 @@
 
 
 
+
+
+
+
+
+
+
+
+
+
+
+### INC-20261016-01
+
+- **Time:** 2026-10-16T10:49:06
+- **Severity:** Critical
+- **Symptom:** Recovery ERROR: futures position fetch failed for BTC/USDT: binance GET https://demo-fapi.binance.com/fapi/v1/exchangeInfo
+- **Impact:** Recovery / Runtime
+- **Evidence:** D:\SigForge\data\soak_demo\ops\recovery-report-20261016T024903Z.json
+- **Root cause:** recovery CLI error
+- **Action:** Keep opens_blocked; fix network/API; re-run recovery
+- **Resolution:** OPEN
+- **Follow-up:** ops only; no architecture change
+
+### INC-20261013-01
+
+- **Time:** 2026-10-13T09:31:17
+- **Severity:** Critical
+- **Symptom:** Recovery ERROR: futures position fetch failed for BTC/USDT: binance GET https://demo-fapi.binance.com/fapi/v1/exchangeInfo
+- **Impact:** Recovery / Runtime
+- **Evidence:** D:\SigForge\data\soak_demo\ops\recovery-report-20261013T013116Z.json
+- **Root cause:** recovery CLI error
+- **Action:** Keep opens_blocked; fix network/API; re-run recovery
+- **Resolution:** OPEN
+- **Follow-up:** ops only; no architecture change
+
+### INC-20261012-01
+
+- **Time:** 2026-10-12T09:30:27
+- **Severity:** Critical
+- **Symptom:** Recovery ERROR: futures position fetch failed for BTC/USDT: binance GET https://demo-fapi.binance.com/fapi/v1/exchangeInfo
+- **Impact:** Recovery / Runtime
+- **Evidence:** D:\SigForge\data\soak_demo\ops\recovery-report-20261012T013026Z.json
+- **Root cause:** recovery CLI error
+- **Action:** Keep opens_blocked; fix network/API; re-run recovery
+- **Resolution:** OPEN
+- **Follow-up:** ops only; no architecture change
+
+### INC-20261008-01
+
+- **Time:** 2026-10-08T09:30:20
+- **Severity:** Critical
+- **Symptom:** Recovery ERROR: futures position fetch failed for BTC/USDT: binance GET https://demo-fapi.binance.com/fapi/v1/exchangeInfo
+- **Impact:** Recovery / Runtime
+- **Evidence:** D:\SigForge\data\soak_demo\ops\recovery-report-20261008T013020Z.json
+- **Root cause:** recovery CLI error
+- **Action:** Keep opens_blocked; fix network/API; re-run recovery
+- **Resolution:** OPEN
+- **Follow-up:** ops only; no architecture change
+
+### INC-20261007-04
+
+- **Time:** 2026-10-07T10:27:47
+- **Severity:** Low
+- **Symptom:** Notification failure
+- **Impact:** Notification
+- **Evidence:** {"ok": false, "channels": [{"channel": "feishu_app", "ok": false, "error": "<urlopen error timed out>"}]}
+- **Root cause:** TBD
+- **Action:** Check SOAK_FEISHU_WEBHOOK / SOAK_SMTP_*
+- **Resolution:** OPEN
+- **Follow-up:** ops only; no architecture change
+
+### INC-20261007-03
+
+- **Time:** 2026-10-07T10:27:43
+- **Severity:** Low
+- **Symptom:** Notification failure
+- **Impact:** Notification
+- **Evidence:** {"ok": false, "channels": [{"channel": "feishu_app", "ok": false, "error": "<urlopen error timed out>"}]}
+- **Root cause:** TBD
+- **Action:** Check SOAK_FEISHU_WEBHOOK / SOAK_SMTP_*
+- **Resolution:** OPEN
+- **Follow-up:** ops only; no architecture change
+
+### INC-20261007-02
+
+- **Time:** 2026-10-07T10:27:27
+- **Severity:** Critical
+- **Symptom:** Recovery ERROR: futures position fetch failed for BTC/USDT: binance GET https://demo-fapi.binance.com/fapi/v1/exchangeInfo
+- **Impact:** Recovery / Runtime
+- **Evidence:** D:\SigForge\data\soak_demo\ops\recovery-report-20261007T022727Z.json
+- **Root cause:** recovery CLI error
+- **Action:** Keep opens_blocked; fix network/API; re-run recovery
+- **Resolution:** OPEN
+- **Follow-up:** ops only; no architecture change
+
+### INC-20261007-01
+
+- **Time:** 2026-10-07T10:27:23
+- **Severity:** Critical
+- **Symptom:** Recovery ERROR: futures position fetch failed for BTC/USDT: binance GET https://demo-fapi.binance.com/fapi/v1/exchangeInfo
+- **Impact:** Recovery / Runtime
+- **Evidence:** D:\SigForge\data\soak_demo\ops\recovery-report-20261007T022721Z.json
+- **Root cause:** recovery CLI error
+- **Action:** Keep opens_blocked; fix network/API; re-run recovery
+- **Resolution:** OPEN
+- **Follow-up:** ops only; no architecture change
+
+### INC-20261003-02
+
+- **Time:** 2026-10-03T10:04:03
+- **Severity:** Low
+- **Symptom:** Notification failure
+- **Impact:** Notification
+- **Evidence:** {"ok": false, "channels": [{"channel": "feishu_app", "ok": false, "error": "<urlopen error timed out>"}]}
+- **Root cause:** TBD
+- **Action:** Check SOAK_FEISHU_WEBHOOK / SOAK_SMTP_*
+- **Resolution:** OPEN
+- **Follow-up:** ops only; no architecture change
+
+### INC-20261003-01
+
+- **Time:** 2026-10-03T10:03:43
+- **Severity:** Critical
+- **Symptom:** Recovery ERROR: futures position fetch failed for BTC/USDT: binance GET https://demo-fapi.binance.com/fapi/v1/exchangeInfo
+- **Impact:** Recovery / Runtime
+- **Evidence:** D:\SigForge\data\soak_demo\ops\recovery-report-20261003T020342Z.json
+- **Root cause:** recovery CLI error
+- **Action:** Keep opens_blocked; fix network/API; re-run recovery
+- **Resolution:** OPEN
+- **Follow-up:** ops only; no architecture change
+
+### INC-20261001-01
+
+- **Time:** 2026-10-01T11:58:02
+- **Severity:** Critical
+- **Symptom:** Recovery ERROR: futures position fetch failed for BTC/USDT: binance GET https://demo-fapi.binance.com/fapi/v1/exchangeInfo
+- **Impact:** Recovery / Runtime
+- **Evidence:** D:\SigForge\data\soak_demo\ops\recovery-report-20261001T035801Z.json
+- **Root cause:** recovery CLI error
+- **Action:** Keep opens_blocked; fix network/API; re-run recovery
+- **Resolution:** OPEN
+- **Follow-up:** ops only; no architecture change
+
 ### INC-20260904-01
 
 - **Time:** 2026-09-04T09:30:27

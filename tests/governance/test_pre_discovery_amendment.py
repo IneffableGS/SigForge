@@ -75,6 +75,9 @@ def test_amendment_is_approved_and_changes_only_the_discovery_window() -> None:
     assert amendment["new_value"] == 30
     assert amendment["human_decision"] == "APPROVED"
     assert amendment["approver"]
+    # Timestamp Removal Amendment (H03, human-approved): future canonical
+    # governance no longer requires `decided_at_utc`. The PDA-001 historical
+    # artifact retains its legacy `decided_at_utc` as frozen history only.
     assert amendment["decided_at_utc"]
 
 
@@ -168,3 +171,23 @@ def test_active_spec_resolution_rule_is_documented() -> None:
     assert "PDA only before Discovery START" in roadmap
     assert "PDA max once per research_unit_id" in roadmap
     assert "PDA only changes the Discovery duration (discovery_window_days)" in roadmap
+
+
+def test_timestamp_removal_amendment_future_canonical_has_no_decided_at_utc() -> None:
+    """Timestamp Removal Amendment (H03, human-approved) canonical semantics.
+
+    Future canonical governance must not require Human-supplied
+    ``decided_at_utc``. The sole future formal recording timestamp is the
+    system-generated ``recorded_at_utc``. Historical artifacts keep their
+    legacy ``decided_at_utc`` frozen (no migration, no backfill).
+    """
+    contract = _flat(CONTRACT)
+    schema = _flat(SCHEMA)
+    template = _flat(GOVERNANCE / "h03" / "H03-human-decision-record-template.md")
+    assert "recorded_at_utc" in contract
+    assert "recorded_at_utc" in schema
+    assert "SYSTEM-GENERATED" in contract
+    # No future canonical template slot asks Human for decided_at_utc.
+    assert "decided_at_utc:" not in template
+    # Historical artifact still carries its frozen legacy timestamp field.
+    assert _amendment()["decided_at_utc"]

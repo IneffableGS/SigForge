@@ -766,6 +766,7 @@ def test_c06_offline_foundation_chain_stops_at_trade_intent(tmp_path):
         find_run=lambda _: SimpleNamespace(
             research_run_id=evidence.research_run_id,
             run_fingerprint=evidence.run_fingerprint,
+            admission=None,
             sequence_ref=SimpleNamespace(
                 sequence_id=evidence.sequence_id,
                 sequence_fingerprint=evidence.sequence_fingerprint,

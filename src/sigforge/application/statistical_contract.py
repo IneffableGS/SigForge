@@ -44,6 +44,7 @@ from sigforge.application.research_certification import DEFAULT_MIN_SAMPLES
 from sigforge.contracts.canonical_serialization import (
     CanonicalizationError,
     canonical_decimal,
+    canonical_identifier,
     canonical_timestamp,
     fingerprint,
     is_hex64,
@@ -101,6 +102,9 @@ CI_CONSTRUCTION = "PERCENTILE"
 MULTIPLICITY_GOVERNING_PLANE = "CLAIM_PLANE"
 MULTIPLICITY_M = 2
 MULTIPLICITY_METHOD = "HOLM_BONFERRONI"
+
+#: V2 = the same locked statistical semantics, rebound to a NEW run/dataset/evidence.
+V2_CONTRACT_KIND = "h03-statistical-contract-v2"
 
 DIRECTIONAL_CONTRACT_DRIFT = {
     "artifact": (
@@ -243,6 +247,15 @@ def contract_fingerprint(content: Mapping[str, Any]) -> str:
 
 def validate_statistical_contract(contract: Mapping[str, Any]) -> dict[str, Any]:
     """Validate a contract payload and return a normalized copy (fail-closed)."""
+    return _validate_contract(
+        contract, frozen_for=lambda _payload: _frozen_content()
+    )
+
+
+def _validate_contract(
+    contract: Mapping[str, Any], *, frozen_for: Any
+) -> dict[str, Any]:
+    """Shared fail-closed validator (v1 and v2 differ only in the frozen content)."""
     if not isinstance(contract, Mapping):
         raise StatisticalContractError("STATISTICAL_CONTRACT_MALFORMED")
     payload = dict(contract)
@@ -283,7 +296,7 @@ def validate_statistical_contract(contract: Mapping[str, Any]) -> dict[str, Any]
             f"{payload['multiplicity_governing_plane']!r}"
         )
 
-    frozen = _frozen_content()
+    frozen = frozen_for(payload)
     for key in sorted(frozen):
         if payload[key] != frozen[key]:
             raise StatisticalContractError(f"STATISTICAL_CONTRACT_MISMATCH:{key}")
@@ -298,6 +311,85 @@ def validate_statistical_contract(contract: Mapping[str, Any]) -> dict[str, Any]
     return {**payload, "content_fingerprint": given_fingerprint}
 
 
+def _frozen_content_v2(
+    *, research_run_id: str, dataset_ref: str, evidence_ref: str
+) -> dict[str, Any]:
+    """V2 frozen semantics = the V1 semantics, rebound to a new run/dataset/evidence.
+
+    A V2 contract that merely re-labels V1 (same bindings) is refused: the whole
+    point of V2 is to describe a NEW canonical run.
+    """
+    for name, value, v1_value in (
+        ("research_run_id", research_run_id, H03_RESEARCH_RUN_ID),
+        ("dataset_ref", dataset_ref, H03_DATASET_REF),
+        ("evidence_ref", evidence_ref, H03_EVIDENCE_REF),
+    ):
+        if value == v1_value:
+            raise StatisticalContractError(
+                f"STATISTICAL_CONTRACT_V2_MUST_REBIND:{name}"
+            )
+    for name, value in (("research_run_id", research_run_id), ("evidence_ref", evidence_ref)):
+        if not is_hex64(value):
+            raise StatisticalContractError(
+                f"STATISTICAL_CONTRACT_V2_BINDING_INVALID:{name}"
+            )
+    try:
+        normalized_ref = canonical_identifier(dataset_ref, field="dataset_ref")
+    except CanonicalizationError as exc:
+        raise StatisticalContractError(
+            f"STATISTICAL_CONTRACT_V2_BINDING_INVALID:dataset_ref"
+        ) from exc
+    content = _frozen_content()
+    content["contract_kind"] = V2_CONTRACT_KIND
+    content["research_run_id"] = research_run_id
+    content["dataset_ref"] = normalized_ref
+    content["evidence_ref"] = evidence_ref
+    return content
+
+
+def build_statistical_contract_v2(
+    *,
+    research_run_id: str,
+    dataset_ref: str,
+    evidence_ref: str,
+    created_at_utc: str | None = None,
+) -> dict[str, Any]:
+    """Build the H03 statistical contract v2 (new bindings, same locked semantics)."""
+    content = _frozen_content_v2(
+        research_run_id=research_run_id,
+        dataset_ref=dataset_ref,
+        evidence_ref=evidence_ref,
+    )
+    content["created_at_utc"] = canonical_timestamp(
+        created_at_utc or _utc_now(), field="created_at_utc"
+    )
+    contract = dict(content)
+    contract["content_fingerprint"] = contract_fingerprint(content)
+    return validate_statistical_contract_v2(contract)
+
+
+def validate_statistical_contract_v2(contract: Mapping[str, Any]) -> dict[str, Any]:
+    """Validate a v2 contract (bindings re-checked; semantics must still match v1)."""
+    return _validate_contract(
+        contract,
+        frozen_for=lambda payload: _frozen_content_v2(
+            research_run_id=payload["research_run_id"],
+            dataset_ref=payload["dataset_ref"],
+            evidence_ref=payload["evidence_ref"],
+        ),
+    )
+
+
+def validate_any_statistical_contract(contract: Mapping[str, Any]) -> dict[str, Any]:
+    """Dispatch on ``contract_kind`` (used by the inference producer)."""
+    kind = contract.get("contract_kind") if isinstance(contract, Mapping) else None
+    if kind == CONTRACT_KIND:
+        return validate_statistical_contract(contract)
+    if kind == V2_CONTRACT_KIND:
+        return validate_statistical_contract_v2(contract)
+    raise StatisticalContractError(f"STATISTICAL_CONTRACT_KIND_UNSUPPORTED:{kind!r}")
+
+
 def persist_statistical_contract(
     contract: Mapping[str, Any], *, path: Path | str = DEFAULT_CONTRACT_PATH
 ) -> str:
@@ -306,15 +398,25 @@ def persist_statistical_contract(
     Returns ``CREATED`` or ``IDEMPOTENT``. Different content at an existing path
     is refused (never overwritten, never deleted) — use a versioned path.
     """
-    validated = validate_statistical_contract(contract)
+    return _persist_validated(
+        validate_statistical_contract(contract),
+        path=path,
+        loader=load_statistical_contract,
+        reason="STATISTICAL_CONTRACT_WRITE_CONFLICT",
+    )
+
+
+def _persist_validated(
+    validated: dict[str, Any], *, path: Path | str, loader: Any, reason: str
+) -> str:
+    """Write-once persistence: IDEMPOTENT for identical content, else refuse."""
     target = Path(path)
     if target.exists():
-        existing = load_statistical_contract(target)
+        existing = loader(target)
         if existing == validated:
             return "IDEMPOTENT"
         raise StatisticalContractError(
-            "STATISTICAL_CONTRACT_WRITE_CONFLICT:"
-            f"existing={existing['content_fingerprint']}:"
+            f"{reason}:existing={existing['content_fingerprint']}:"
             f"incoming={validated['content_fingerprint']}"
         )
     target.parent.mkdir(parents=True, exist_ok=True)
@@ -323,6 +425,39 @@ def persist_statistical_contract(
         encoding="utf-8",
     )
     return "CREATED"
+
+
+def persist_statistical_contract_v2(
+    contract: Mapping[str, Any], *, path: Path | str
+) -> str:
+    """Persist an H03 v2 contract with the same write-once protection as v1."""
+    return _persist_validated(
+        validate_statistical_contract_v2(contract),
+        path=path,
+        loader=load_statistical_contract_v2,
+        reason="STATISTICAL_CONTRACT_V2_WRITE_CONFLICT",
+    )
+
+
+def load_statistical_contract_v2(path: Path | str) -> dict[str, Any]:
+    """Read + re-verify a persisted v2 contract."""
+    payload = _read_contract_json(path)
+    return validate_statistical_contract_v2(payload)
+
+
+def load_any_statistical_contract(path: Path | str) -> dict[str, Any]:
+    """Read + re-verify whichever contract version the file holds."""
+    return validate_any_statistical_contract(_read_contract_json(path))
+
+
+def _read_contract_json(path: Path | str) -> dict[str, Any]:
+    target = Path(path)
+    if not target.is_file():
+        raise StatisticalContractError("STATISTICAL_CONTRACT_MISSING")
+    try:
+        return json.loads(target.read_text(encoding="utf-8"))
+    except (ValueError, UnicodeDecodeError, OSError) as exc:
+        raise StatisticalContractError("STATISTICAL_CONTRACT_UNREADABLE") from exc
 
 
 def load_statistical_contract(path: Path | str = DEFAULT_CONTRACT_PATH) -> dict[str, Any]:

@@ -96,7 +96,7 @@ class ValidationSpec:
         return self.hypothesis.hypothesis_id
 
     @property
-    def expected_direction(self) -> Literal["long", "short", "neutral"]:
+    def expected_direction(self) -> Literal["long", "short", "neutral", "both"]:
         return self.hypothesis.expected_direction
 
     @property

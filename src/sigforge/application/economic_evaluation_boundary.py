@@ -28,6 +28,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from enum import StrEnum
+from pathlib import Path
 from typing import Any
 
 from sigforge.contracts.canonical_serialization import is_hex64
@@ -175,17 +176,54 @@ def evaluation_finding_for_sample(sample: object) -> dict:
     elig = evaluate_economic_evaluation_boundary(sample)
     status = _finding_status(elig)
     sample_id = getattr(elig, "economic_sample_id", "") or ""
-    return {"status": status, "source_evaluation_identity": "economic-evaluation-boundary-v1", "economic_sample_identity": sample_id, "reason_codes": (str(elig.reason.value if hasattr(elig.reason, "value") else elig.reason),), "policy_reference": "M24-evaluation-evolution-research-intent", "lineage": {"boundary_version": BOUNDARY_VERSION, "sample_id": sample_id}}
+    return {"status": status, "source_evaluation_identity": BOUNDARY_VERSION, "economic_sample_identity": sample_id, "reason_codes": (str(elig.reason.value if hasattr(elig.reason, "value") else elig.reason),), "policy_reference": "M24-evaluation-evolution-research-intent", "lineage": {"boundary_version": BOUNDARY_VERSION, "sample_id": sample_id}}
 
 
-def research_intent_for_finding(finding: dict, *, hypothesis_id: str = "H03", symbol: str = "BTC/USDT", timeframe: str = "1h", bars: int = 120, run_root=".", producer_identity: str = "m24-evolution-v1") -> object:
-    """M24 minimal adapter: EvaluationFinding -> ResearchIntent (new lineage only).
+def research_intent_for_finding(
+    finding: dict,
+    *,
+    hypothesis_id: str,
+    symbol: str,
+    timeframe: str,
+    bars: int,
+    run_root: str | Path,
+    research_unit_ref: str,
+    producer_identity: str = "m24-evolution-v1",
+) -> object:
+    """Create a ResearchIntent from a lineage-consistent M24 finding.
 
-    Never returns ResearchResult/Evidence/Qualified/Candidate; only the next
-    research question entry object. Caller must route it through canonical entry.
+    This checks the existing sample ID/lineage fields for consistency, but a
+    plain dict is not authenticated or persisted. The canonical research entry
+    validates the explicit target before any research action. This helper does
+    not persist a finding, schedule research, or launch a run.
     """
     from sigforge.application.canonical_research_entry import ResearchIntent
-    status = str((finding or {}).get("status") or "UNKNOWN").strip().upper()
+
+    lineage = finding.get("lineage") if isinstance(finding, dict) else None
+    sample_id = (
+        finding.get("economic_sample_identity")
+        if isinstance(finding, dict)
+        else None
+    )
+    if (
+        not isinstance(finding, dict)
+        or finding.get("source_evaluation_identity") != BOUNDARY_VERSION
+        or not is_hex64(sample_id)
+        or not isinstance(lineage, dict)
+        or lineage.get("boundary_version") != BOUNDARY_VERSION
+        or lineage.get("sample_id") != sample_id
+    ):
+        raise ValueError("EVALUATION_FINDING_LINEAGE_INVALID")
+
+    status = str(finding.get("status") or "UNKNOWN").strip().upper()
     if status not in FINDING_STATUSES:
         status = "UNKNOWN"
-    return ResearchIntent(hypothesis_id=hypothesis_id, symbol=symbol, timeframe=timeframe, bars=bars, run_root=run_root, producer_identity=f"{producer_identity}:{status}")
+    return ResearchIntent(
+        hypothesis_id=hypothesis_id,
+        symbol=symbol,
+        timeframe=timeframe,
+        bars=bars,
+        run_root=run_root,
+        research_unit_ref=research_unit_ref,
+        producer_identity=f"{producer_identity}:{status}",
+    )

@@ -63,6 +63,8 @@ class ResearchRequirement(BaseModel):
         ByteIdentityRequirement.BYTE_IDENTITY_REQUIRED
     )
     required_replay_semantics: bool = True
+    #: H03 closed-candle policy opt-in (default False preserves v1 semantics).
+    required_closed_candles: bool = False
     gaps_tolerated: bool = False
     #: Mandatory whenever this requirement accepts a degradation.
     tolerance_constraints: tuple[str, ...] = ()

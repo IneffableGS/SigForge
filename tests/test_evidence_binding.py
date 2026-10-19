@@ -14,6 +14,7 @@ import importlib
 import re
 from decimal import Decimal
 from pathlib import Path
+from datetime import datetime, timedelta, timezone
 
 import pytest
 
@@ -154,12 +155,17 @@ def _samples(
     for index in range(count):
         entry_id = f"{leg_prefix}e{index}"
         exit_id = f"{leg_prefix}x{index}"
-        fills.append(_fill(entry_id, ts=f"2026-01-{index + 1:02d}T00:00:00Z"))
+        fills.append(_fill(
+            entry_id,
+            ts=(datetime(2026, 1, 1, tzinfo=timezone.utc)
+                + timedelta(days=index)).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        ))
         fills.append(
             _fill(
                 exit_id,
                 side="sell",
-                ts=f"2026-01-{index + 1:02d}T06:00:00Z",
+                ts=(datetime(2026, 1, 1, tzinfo=timezone.utc)
+                    + timedelta(days=index, hours=6)).strftime("%Y-%m-%dT%H:%M:%SZ"),
                 price=prices[index % len(prices)],
             )
         )

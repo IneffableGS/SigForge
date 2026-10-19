@@ -202,6 +202,7 @@ def _chain(tmp_path, *, now: datetime):
         find_run=lambda _: SimpleNamespace(
             research_run_id=evidence.research_run_id,
             run_fingerprint=evidence.run_fingerprint,
+            admission=None,
             sequence_ref=SimpleNamespace(
                 sequence_id=evidence.sequence_id,
                 sequence_fingerprint=evidence.sequence_fingerprint,

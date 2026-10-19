@@ -2494,13 +2494,11 @@ def cmd_alpha_health(args) -> int:
     """Wave H2: read-only alpha health score."""
 
     import json
-    from pathlib import Path
 
     from sigforge.layer7_evolution.alpha.lifecycle_governance.health import (
         build_alpha_health,
     )
 
-    auto = bool(getattr(args, "auto", False))
     validation = (
         json.loads(args.validation_json)
         if getattr(args, "validation_json", None)
@@ -2511,40 +2509,11 @@ def cmd_alpha_health(args) -> int:
         if getattr(args, "runtime_json", None)
         else None
     )
-    decay = getattr(args, "decay", None)
-    if auto and validation is None and runtime is None:
-        data_dir = Path(getattr(args, "data_dir", "data/soak_testnet_v2"))
-        db_path = data_dir / "model_governance" / "alpha_registry.db"
-        if not db_path.exists():
-            payload = {
-                "alpha_ref": args.alpha_ref,
-                "state": "not_scored",
-                "score": None,
-                "reasons": ["no alpha registry for profile (fail-closed)"],
-            }
-            if getattr(args, "json", False):
-                print(json.dumps(payload, ensure_ascii=False, indent=2))
-            else:
-                print(f"alpha-health: no registry for {args.alpha_ref}")
-            return 1
-        from sigforge.layer7_evolution.alpha.evidence_provider import (
-            build_evidence_provider,
-        )
-        from sigforge.layer7_evolution.alpha.lifecycle_governance.registry import (
-            AlphaLifecycleRegistry,
-        )
-
-        registry = AlphaLifecycleRegistry(db_path)
-        provider = build_evidence_provider(data_dir, registry=registry)
-        bundle = provider.resolve(args.alpha_ref)
-        validation = bundle.validation
-        runtime = bundle.runtime
-        decay = bundle.decay
     health = build_alpha_health(
         alpha_ref=args.alpha_ref,
         validation=validation,
         runtime=runtime,
-        decay=decay,
+        decay=getattr(args, "decay", None),
     )
     if getattr(args, "json", False):
         print(json.dumps(health.to_dict(), ensure_ascii=False, indent=2))
@@ -2554,49 +2523,6 @@ def cmd_alpha_health(args) -> int:
             f"score={health.score}"
         )
     return 0
-
-
-def cmd_alpha_evidence(args) -> int:
-    """Wave J: read-only alpha evidence assembly from profile ledgers."""
-
-    import json
-    from pathlib import Path
-
-    from sigforge.layer7_evolution.alpha.evidence_provider import (
-        build_evidence_provider,
-    )
-    from sigforge.layer7_evolution.alpha.lifecycle_governance.registry import (
-        AlphaLifecycleRegistry,
-    )
-
-    data_dir = Path(getattr(args, "data_dir", "data/soak_testnet_v2"))
-    db_path = data_dir / "model_governance" / "alpha_registry.db"
-    if not db_path.exists():
-        payload = {
-            "alpha_ref": args.alpha_ref,
-            "no_data": True,
-            "reasons": ["no alpha registry for profile"],
-        }
-        if getattr(args, "json", False):
-            print(json.dumps(payload, ensure_ascii=False, indent=2))
-        else:
-            print(f"alpha-evidence: no registry for {args.alpha_ref}")
-        return 1
-    registry = AlphaLifecycleRegistry(db_path)
-    provider = build_evidence_provider(data_dir, registry=registry)
-    bundle = provider.resolve(
-        args.alpha_ref,
-        window_days=getattr(args, "window_days", 0),
-        min_coverage=getattr(args, "min_coverage", 0.0),
-    )
-    if getattr(args, "json", False):
-        print(json.dumps(bundle.to_dict(), ensure_ascii=False, indent=2))
-    else:
-        print(
-            f"alpha-evidence: {args.alpha_ref} no_data={bundle.no_data} "
-            f"sources={list(bundle.sources)} stale={bundle.stale}"
-        )
-    return 0 if not bundle.no_data else 1
 
 
 def cmd_alpha_decay(args) -> int:
@@ -2772,28 +2698,6 @@ def cmd_alpha_runtime_resolve(args) -> int:
     decay_map = (
         json.loads(args.decay_json) if getattr(args, "decay_json", None) else {}
     )
-    auto = bool(getattr(args, "auto", False))
-    if auto and db_path.exists() and (not health_map or not decay_map):
-        from sigforge.layer7_evolution.alpha.evidence_provider import (
-            build_evidence_provider,
-        )
-
-        registry_probe = AlphaLifecycleRegistry(db_path)
-        provider = build_evidence_provider(data_dir, registry=registry_probe)
-        for ref in candidate_refs:
-            bundle = provider.resolve(ref)
-            if ref not in health_map:
-                health_map[ref] = {
-                    "validation": bundle.validation,
-                    "runtime": bundle.runtime,
-                    "decay": bundle.decay,
-                }
-            if ref not in decay_map:
-                decay_map[ref] = (
-                    {"decay": bundle.decay, "threshold": 0.5}
-                    if bundle.decay is not None
-                    else {}
-                )
     if not db_path.exists():
         payload = {
             "symbol": args.symbol,

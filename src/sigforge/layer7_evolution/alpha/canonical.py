@@ -13,8 +13,8 @@ import json
 
 from typing import Literal
 
-Direction = Literal["long", "short", "neutral"]
-VALID_DIRECTIONS = frozenset({"long", "short", "neutral"})
+Direction = Literal["long", "short", "neutral", "both"]
+VALID_DIRECTIONS = frozenset({"long", "short", "neutral", "both"})
 
 
 def content_hash(payload: dict) -> str:
@@ -38,6 +38,13 @@ def canonical_ic_value(ic: float, expected_direction: Direction) -> float:
     - long: unchanged
     - short: negated (strong negative IC becomes strong positive evidence)
     - neutral: unchanged
+    - both: unchanged (MOM-1 / HG-MOM-1-IC-FALSIFIABILITY: the signal carries
+      its own long/short direction per observation, so the raw directional IC
+      is already canonical; no hypothesis-level sign normalization is applied)
+
+    Only ``short`` carries a sign transformation. ``long`` / ``neutral`` /
+    ``both`` are identity mappings, so adding ``both`` changes no existing
+    value's normalization.
     """
     if expected_direction not in VALID_DIRECTIONS:
         raise ValueError(f"invalid expected_direction: {expected_direction!r}")

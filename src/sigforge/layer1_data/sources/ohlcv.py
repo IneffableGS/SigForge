@@ -6,6 +6,12 @@ from typing import Any
 from sigforge.core.exchange.ccxt_factory import create_binance_exchange
 from sigforge.layer1_data.models import DataKind, DataQuery
 
+SERVER_TIME_UNAVAILABLE = "VENUE_SERVER_TIME_UNAVAILABLE"
+
+
+class ServerTimeUnavailableError(RuntimeError):
+    """The venue clock could not be obtained (never substituted with local time)."""
+
 
 class StaticOHLCVSource:
     """In-memory OHLCV source for tests and offline demos."""
@@ -35,11 +41,15 @@ class CcxtOHLCVSource:
         testnet: bool = True,
         default_type: str = "spot",
     ) -> None:
+        self.market_type: str = str(default_type or "spot")
+        _factory_type = str(default_type or "spot")
+        if _factory_type.strip().lower() == "futures":
+            _factory_type = "future"
         self._exchange = exchange or create_binance_exchange(
             api_key=api_key,
             api_secret=api_secret,
             testnet=testnet,
-            market_type=default_type,  # type: ignore[arg-type]
+            market_type=_factory_type,  # type: ignore[arg-type]
         )
 
     async def fetch(self, query: DataQuery) -> list[dict[str, Any]]:
@@ -62,6 +72,25 @@ class CcxtOHLCVSource:
             }
             for row in raw
         ]
+
+    async def fetch_server_time_ms(self) -> int:
+        """Venue-authoritative server time (ms).
+
+        Closed-candle admission depends on this instant, so an unavailable venue
+        clock is a hard failure: there is deliberately NO local-clock fallback.
+        """
+        try:
+            raw = await asyncio.to_thread(self._exchange.fetch_time)
+        except Exception as exc:  # noqa: BLE001 - any venue failure fails closed
+            raise ServerTimeUnavailableError(
+                f"{SERVER_TIME_UNAVAILABLE}:{type(exc).__name__}"
+            ) from exc
+        if raw is None or isinstance(raw, bool):
+            raise ServerTimeUnavailableError(SERVER_TIME_UNAVAILABLE)
+        try:
+            return int(raw)
+        except (TypeError, ValueError) as exc:
+            raise ServerTimeUnavailableError(SERVER_TIME_UNAVAILABLE) from exc
 
 
 class CcxtExchangeOHLCVSource:

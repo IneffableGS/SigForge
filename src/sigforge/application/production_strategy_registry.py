@@ -129,6 +129,8 @@ def evaluate_record_status(
         raise ProductionStrategyRegistryError("REGISTRY_STATUS_UNKNOWN")
     if record.record_fingerprint != record.compute_fingerprint():
         raise ProductionStrategyRegistryError("REGISTRY_RECORD_TAMPERED")
+    if record.authority_id and record.authority_id != record.compute_authority_id():
+        raise ProductionStrategyRegistryError("REGISTRY_AUTHORITY_ID_TAMPERED")
     if record.status in (STATUS_SUPERSEDED, STATUS_REVOKED):
         return record.status
     if not record.effective_from or not record.expires_at:
@@ -248,8 +250,24 @@ class ProductionStrategyRegistry:
         strategy_identity: str | None = None,
         now: datetime | None = None,
     ) -> ProductionStrategyRecord | None:
-        """Exact ACTIVE binding lookup; any miss/mismatch/staleness -> None."""
-        for record in reversed(self.records()):
+        """Resolve exactly one ACTIVE exact binding; ambiguity fails closed.
+
+        Multiple lifecycle rows for one authority ID are a single grant whose
+        latest row is authoritative. Distinct active grants matching the same
+        requested binding are ambiguous and are never selected by registry order.
+        """
+        latest_by_authority: dict[Any, ProductionStrategyRecord] = {}
+        for record in self.records():
+            identity: Any = record.authority_id or (
+                record.strategy_id,
+                record.strategy_version,
+                record.candidate_id,
+                record.certification_decision_ref,
+            )
+            latest_by_authority[identity] = record
+
+        matches: list[ProductionStrategyRecord] = []
+        for record in latest_by_authority.values():
             if (
                 record.strategy_id != strategy_id
                 or record.candidate_id != candidate_id
@@ -264,10 +282,16 @@ class ProductionStrategyRegistry:
                 )
             ):
                 continue
-            if evaluate_record_status(record, now) != STATUS_ACTIVE:
-                return None
-            return record
-        return None
+            if not record.authority_id:
+                raise ProductionStrategyRegistryError("REGISTRY_AUTHORITY_ID_MISSING")
+            if evaluate_record_status(record, now) == STATUS_ACTIVE:
+                matches.append(record)
+
+        if len(matches) > 1:
+            raise ProductionStrategyRegistryError(
+                "REGISTRY_ACTIVE_AUTHORITY_AMBIGUOUS"
+            )
+        return matches[0] if matches else None
 
     def find_by_authority_id(
         self,

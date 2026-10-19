@@ -5,6 +5,10 @@
 > **Date (UTC):** 2026-09-19
 > **Status:** SPECIFICATION RECORDED + BINDING LAYER IMPLEMENTED (read-only
 > layer; no threshold, authority, or contract-semantics change)
+> **P0-5.1 closure (2026-09-27):** HG-P0-5 = APPROVED — `CanonicalEconomicBinding`
+> is hereby the **Certification Entry Precondition** (NOT a Certification
+> criterion). Approved for subsequent implementation; **NOT implemented in
+> P0-5.1** (see §9/§10 below).
 > **Precedence:** Accepted ADR > `docs/architecture/constitution.md` >
 > `docs/governance/2026-09-sigforge-development-constitution.md` >
 > `docs/governance/2026-09-sigforge-development-roadmap.md` >
@@ -126,3 +130,189 @@ therefore NOT performed here.
 * `src/sigforge/application/research_certification.py` (`_verified_evidence_type`)
 * `src/sigforge/application/hg01_evidence_boundary.py` (row producer contract)
 * `docs/governance/2026-09-16-certification-authority-consolidation.md` §10, §12
+
+---
+
+## 9. P0-5.1 CLOSURE — HG-P0-5 Dual-Evidence Binding Contract (APPROVED)
+
+> **Human Decision:** `HG-P0-5 = APPROVED` (2026-09-27).
+> **Status:** contract CLOSED for governance; implementation DEFERRED.
+> **Canonical owner:** this document (§10 spec) — no parallel binding contract exists.
+
+### 9.1 Three-layer model (the only approved model)
+
+~~~text
+Identity  →  Lineage  →  Compatibility
+~~~
+
+Only existing canonical identities may be reused:
+`HypothesisIdentity` · `ResearchRun` · `CanonicalSequence` · `EconomicSample` ·
+`EvidenceIdentityV1` · `Candidate` · `EvidencePackage` ·
+`CanonicalEconomicBinding` · `CertificationDecision`.
+
+FORBIDDEN (no new parallel identity namespace): `ResearchLineageId` ·
+`DualEvidenceId` · `EconomicEvidenceIdentity` · `BindingIdentity` ·
+`CertificationEvidenceIdentity` · any equivalent.
+
+### 9.2 Canonical bridge (fixed composition)
+
+~~~text
+EvidenceIdentityV1        research-side ↔ economic-sample identity bridge (already bound by form_candidate)
++ HypothesisIdentity      research_hypothesis_ref ↔ production_hypothesis_id (registered mapping only)
++ CanonicalEconomicBinding  final package/run/sequence/ledger compatibility verifier
+~~~
+
+No new bridge object is created.
+
+### 9.3 Governance positioning (binding is a PRECONDITION, not a criterion)
+
+~~~text
+BindingVerification  → PASS →  Certification Criteria (unchanged, 6 criteria)  →  CertificationDecision
+
+NOT:  6 criteria + binding criterion = 7 criteria
+~~~
+
+`CanonicalEconomicBinding` is a **Certification Entry Precondition**.
+The Certification criteria set, their names, their values and their
+comparison semantics are unchanged.
+
+### 9.4 Canonical flow (fixed order)
+
+~~~text
+ResearchHypothesis → ResearchRun → Claim → Qualification → Candidate
+    → Research Evidence + Economic Evidence
+    → CanonicalEconomicBinding → BindingVerification = PASS
+    → Certification Criteria → CertificationDecision
+    → Production Strategy Authority → StrategyDecision
+~~~
+
+**Holding Research Evidence never implies holding Economic Evidence.** A legal
+Economic Evidence set must exist AND must pass `CanonicalEconomicBinding`.
+Ordering is immutable: Candidate → Binding → Certification → Authority;
+"Authority first, binding later" is forbidden.
+
+### 9.5 Compatibility contract (frozen semantics)
+
+| # | Dimension | Required rule |
+|---|---|---|
+| 1 | Hypothesis | `candidate.hypothesis_ref == economic ledger row.production_hypothesis_id` AND `HypothesisIdentity.mapping_fingerprint` is recomputable from the **registered mapping**. Caller-declared hypothesis provenance is forbidden. |
+| 2 | Research run | `EvidenceIdentityV1.research_run_id == ResearchRun.research_run_id` AND `verify_run_binding(run, sequence) == PASS`. |
+| 3 | Strategy definition | `Candidate.strategy_identity` / `.strategy_version` must match the canonical strategy definition, AND `CanonicalStrategyDefinition.source_hypothesis_ref == Candidate.hypothesis_ref`. Strategy-definition compatibility is a **required verification**. **No new field is added in this phase** — existing canonical identity / provenance is reused. |
+| 4 | Universe / dataset | Universe compatibility must be verifiable. Preferred existing carrier: `dataset_identity_fingerprint` plus the unit's existing universe preregistration / LOCK / dataset reference. **No universe identity namespace is added.** If a later implementation proves the existing identity insufficient, a separate Human Gate is required. |
+| 5 | Horizon | `Candidate / Research Evidence horizon == Economic Evidence horizon` (existing `REASON_TRACE_HORIZON` / `REASON_PACKAGE_HORIZON` semantics unchanged). |
+| 6 | Economic unit version | Both sides must agree on `economic_unit_version`. |
+| 7 | Provenance | Certification evidence keeps `measurement_source == "measured"`; the economic side keeps HG-01 / §10 provenance rules. Caller self-declared `DIRECTIONAL_TRADE_EDGE` remains forbidden. |
+
+### 9.6 OOS / temporal contract
+
+~~~text
+Research claim cycles      : time-disjoint (UNCHANGED; D-1 untouched)
+Research OOS vs Economic   : absolute time-disjointness NOT required,
+                             BUT Economic Evidence must never participate in
+                             hindsight selection of Claim / Qualification / Candidate
+Economic validation timing : must occur AFTER Candidate formation
+Forbidden                  : Economic Evidence → modify Research Hypothesis → Claim → Qualification → Candidate
+RUAC / immutable identity semantics : UNCHANGED
+~~~
+
+### 9.7 Fail-closed contract
+
+Every listed condition ⇒ **FAIL** (never fallback, never inference, never
+caller-supplied provenance, never "looks like the same strategy"):
+
+~~~text
+hypothesis mismatch · candidate mismatch · strategy definition mismatch ·
+universe mismatch · timeframe incompatibility · horizon incompatibility ·
+provenance missing · economic sample incomplete · cost incomplete ·
+OOS violation · caller self-declared evidence_type · identity cannot be established
+~~~
+
+### 9.8 Evidence-type boundary (UNCHANGED)
+
+`DIRECTIONAL_TRADE_EDGE` remains an **Economic Evidence Type**. It must never be
+redefined from factor IC / signal IC / claim evidence / predictive statistics,
+and no implicit `IC → DIRECTIONAL_TRADE_EDGE` conversion may be introduced.
+How predictive evidence reaches Certification is already decided (Option A/C):
+Research Evidence → Candidate → **Independent Economic Validation** →
+`DIRECTIONAL_TRADE_EDGE` → Certification.
+
+### 9.9 ZERO-CHANGE declarations (this closure changes none of these)
+
+~~~text
+22 bps · n >= 50 · net > 0 · all existing Certification criteria  UNCHANGED
+D-1 (factor IC = 1 valid panel timestamp; signal IC = 1 valid daily bucket;
+     sample_n = len(ic_series); sample_n_min = 200; min_oos_cycles = 3;
+     cross-cycle windows time-disjoint)                            UNCHANGED
+HG-01 (Economic Evidence boundary) · HG-04 (evidence_type semantics)  UNCHANGED
+Claim semantics · Qualification semantics                          UNCHANGED
+EvidencePackage.canonical_payload() / to_authority_package() key set /
+     evidence_fingerprint semantics                                UNCHANGED
+Frozen Zone · Execution Spine · Production Strategy Authority semantics ·
+     StrategyDecision semantics                                    UNCHANGED
+~~~
+
+Dual-Evidence Binding is a **lineage/compatibility gate**; it is not a
+threshold modification and must never be used as an "equivalent threshold".
+
+### 9.10 5m impact
+
+~~~text
+5m ≠ new identity       5m ≠ new binding contract       5m ≠ new lineage namespace
+5m = panel cadence variation only.
+~~~
+
+If the HG-① cadence whitelist `{4h, 5m}` is approved, 4h and 5m share **the
+same** Dual-Evidence Binding Contract. No 5m-specific identity / evidence
+identity / candidate identity / binding namespace may be introduced. Any future
+cross-cadence identity semantics requires its own Human Gate.
+
+### 9.11 Implementation boundary
+
+MAY (subsequent phase only — NOT this phase):
+
+~~~text
+1. Call verify_canonical_economic_binding(...) at the Certification entry
+2. Define how the Certification caller supplies: package, run, sequence, ledger, mapping_store
+3. Decide the binding_fingerprint persistence / propagation strategy
+4. Complete the necessary runtime verifier integration
+5. (later) stage 7→8 production entries: authority grant · canonical strategy decision
+~~~
+
+MUST NOT be touched by that implementation:
+
+~~~text
+DIRECTIONAL_TRADE_EDGE semantics · Certification thresholds · D-1 · HG-01 · HG-04 ·
+Claim semantics · Qualification semantics · EvidencePackage.evidence_fingerprint semantics ·
+Frozen Zone · Execution Spine · 5m implementation ·
+Production Strategy Authority semantics · StrategyDecision semantics
+~~~
+
+### 9.12 Canonical answer (the contract's normative answer)
+
+> 一个 Candidate 如何在不改变 Evidence Type、Claim、Qualification、Certification
+> 语义的情况下，被证明其 Economic Evidence 属于同一 Research Lineage？
+
+~~~text
+1. candidate.hypothesis_ref == economic ledger row.production_hypothesis_id,
+   AND the registered HypothesisIdentity.mapping_fingerprint is recomputable.
+2. Both sides share: research_unit_ref · lock_sha256 · dataset_identity_fingerprint ·
+   hypothesis_identity_fingerprint · economic_unit_version.
+3. EvidenceIdentityV1 supplies research_run_id · sequence identity · economic_sample_ids ·
+   production_hypothesis_id · economic_unit_version.
+4. CanonicalEconomicBinding canonically verifies package / run / sequence / ledger / mapping.
+5. Any mismatch, missing provenance or incomplete evidence fails closed.
+6. Certification continues only after BindingVerification = PASS.
+~~~
+
+No new identity namespace is introduced.
+
+## 10. P0-5.1 Status
+
+~~~text
+HG-P0-5                       = APPROVED (2026-09-27)
+Contract closure              = CLOSED (this document, §9)
+CanonicalEconomicBinding      = Certification Entry Precondition (not a criterion)
+Implementation                = NOT STARTED (deferred to the next phase; no src change)
+Certification runtime         = UNCHANGED (evaluate_evidence_package untouched)
+Commit / push                 = NOT AUTHORIZED in P0-5.1
+~~~

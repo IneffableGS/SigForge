@@ -147,6 +147,42 @@ def label_regime_from_bars(
     return RegimeEngineV3().assess(snapshot).dominant
 
 
+def pit_momentum_trending(
+    closes_up_to_t: list[float],
+    *,
+    lookback: int,
+    threshold: float = 0.02,
+) -> bool | None:
+    """Generic PIT momentum-trend predicate (strict, no fallback).
+
+    Trending iff ``abs(close[t] / close[t-lookback] - 1) > threshold`` where
+    ``closes_up_to_t`` ends at t (PIT: only data[:t] is visible, so future
+    data cannot leak by construction). Returns None when fewer than
+    ``lookback + 1`` closes exist, on zero division, or on non-finite
+    inputs — never a clamped/fallback label. No symbol, market, hypothesis,
+    horizon, or engine concepts here; callers bind those.
+    """
+    import math
+
+    if (
+        not isinstance(lookback, int)
+        or isinstance(lookback, bool)
+        or lookback <= 0
+    ):
+        raise ValueError(f"lookback must be a positive int, got {lookback!r}")
+    closes = list(closes_up_to_t)
+    if len(closes) < lookback + 1:
+        return None
+    base = float(closes[-lookback - 1])
+    last = float(closes[-1])
+    if not base:
+        return None
+    momentum = last / base - 1.0
+    if not math.isfinite(momentum):
+        return None
+    return abs(momentum) > float(threshold)
+
+
 def annotate_regime_labels(
     store: RegimeLabelStore,
     symbol: str,

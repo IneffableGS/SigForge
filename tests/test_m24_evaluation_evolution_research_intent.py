@@ -57,29 +57,47 @@ def test_m24d_insufficient_finding():
     assert f["status"] == "INSUFFICIENT"
 
 
-def test_m24e_finding_to_intent():
+def _test_research_intent_scope(tmp_path):
+    return {
+        "hypothesis_id": "M24_TEST_ONLY",
+        "symbol": "TEST/USDT",
+        "timeframe": "1h",
+        "bars": 120,
+        "run_root": tmp_path / "not-run",
+        "research_unit_ref": "M24_TEST_ONLY",
+    }
+
+
+def test_m24e_finding_to_intent(tmp_path):
     from sigforge.application.economic_evaluation_boundary import evaluation_finding_for_sample, research_intent_for_finding
     from sigforge.application.canonical_research_entry import ResearchIntent
     f = evaluation_finding_for_sample(_sample())
-    intent = research_intent_for_finding(f, run_root=".")
+    intent = research_intent_for_finding(f, **_test_research_intent_scope(tmp_path))
     assert isinstance(intent, ResearchIntent)
-    assert intent.hypothesis_id == "H03"
+    assert intent.hypothesis_id == "M24_TEST_ONLY"
+    assert intent.research_unit_ref == "M24_TEST_ONLY"
 
 
-def test_m24f_fail_does_not_touch_qualified():
+def test_m24f_fail_does_not_touch_qualified(tmp_path):
     from sigforge.application.economic_evaluation_boundary import evaluation_finding_for_sample, research_intent_for_finding
-    f = {"status": "FAIL", "source_evaluation_identity": "x", "economic_sample_identity": "y", "reason_codes": ("r",), "policy_reference": "p", "lineage": {}}
-    intent = research_intent_for_finding(f, run_root=".")
+
+    finding = evaluation_finding_for_sample(_sample(funding=None))
+    assert finding["status"] == "FAIL"
+    intent = research_intent_for_finding(
+        finding, **_test_research_intent_scope(tmp_path)
+    )
     assert intent.producer_identity.endswith(":FAIL")
     assert "ResearchQualified" not in type(intent).__name__
 
+def test_m24g_unknown_unbound_finding_rejected(tmp_path):
+    import pytest
 
-def test_m24g_unknown_produces_no_candidate():
     from sigforge.application.economic_evaluation_boundary import research_intent_for_finding
-    intent = research_intent_for_finding({"status": "UNKNOWN"}, run_root=".")
-    assert type(intent).__name__ == "ResearchIntent"
-    assert "Candidate" not in type(intent).__name__
 
+    with pytest.raises(ValueError, match="EVALUATION_FINDING_LINEAGE_INVALID"):
+        research_intent_for_finding(
+            {"status": "UNKNOWN"}, **_test_research_intent_scope(tmp_path)
+        )
 
 def test_m24h_intent_is_canonical_entry_input(tmp_path):
     from sigforge.application.canonical_research_entry import ResearchIntent, _validate_intent
@@ -111,3 +129,28 @@ def test_m24l_no_real_order():
     for name in ("economic_evaluation_boundary.py",):
         text = (pathlib.Path("src/sigforge/application") / name).read_text(encoding="utf-8")
         assert "Binance" not in text and "ccxt" not in text.lower()
+
+
+def test_research_intent_requires_explicit_target_scope():
+    import pytest
+
+    from sigforge.application.economic_evaluation_boundary import research_intent_for_finding
+
+    with pytest.raises(TypeError):
+        research_intent_for_finding({"status": "UNKNOWN"})
+
+
+def test_research_intent_rejects_sample_identity_lineage_mismatch(tmp_path):
+    import pytest
+
+    from sigforge.application.economic_evaluation_boundary import (
+        evaluation_finding_for_sample,
+        research_intent_for_finding,
+    )
+
+    finding = evaluation_finding_for_sample(_sample())
+    finding["lineage"] = {**finding["lineage"], "sample_id": "0" * 64}
+    with pytest.raises(ValueError, match="EVALUATION_FINDING_LINEAGE_INVALID"):
+        research_intent_for_finding(
+            finding, **_test_research_intent_scope(tmp_path)
+        )

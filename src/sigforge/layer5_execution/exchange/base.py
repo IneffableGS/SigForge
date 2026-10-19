@@ -16,6 +16,10 @@ class ExchangeClient(Protocol):
 
     def fetch_balance_usdt(self) -> Decimal: ...
 
+    def fetch_total_balance_usdt(self) -> Decimal:
+        """Wallet/collateral total USDT (distinct from free)."""
+        ...
+
     def fetch_ticker_price(self, symbol: str) -> Decimal: ...
 
     def fetch_position_size(self, symbol: str) -> Decimal:

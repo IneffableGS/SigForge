@@ -146,18 +146,28 @@ def _m19_authority_setup(tmp_path):
     from sigforge.contracts.economic_model import EconomicModel
     from sigforge.contracts.economic_qualified import derive_economic_qualified
     from sigforge.contracts.execution_feasible import ExecutionFeasible
+    from tests.test_evidence_binding import (
+        _fixture as _substrate_fixture,
+        _package as _substrate_package,
+        build_canonical_economic_binding,
+    )
+    from sigforge.application.evidence_binding import BoundEvidencePackage
     from decimal import Decimal
     definition = _definition()
     cand = Candidate(research_unit_ref="RU-19", hypothesis_ref="H-19", strategy_identity=definition.strategy_identity, strategy_version=definition.strategy_version, evidence_identity_ref="ev-19", evidence_identity_fingerprint="c"*64, symbol="BTC/USDT", horizon=6, direction="long")
-    pkg = {"candidate_id": cand.candidate_id, "research_run_id": "run-19", "hypothesis_id": "H-19", "evidence_fingerprint": "c"*64, "qualification_result_ref": "q-19", "criteria": {"oos": "PASS", "robustness": "PASS", "replication": "PASS", "multiplicity": "PASS", "evidence_integrity": "PASS", "provenance_integrity": "PASS"}, "numbers": {"net_ci_low_bps": 25.0, "sample_count": 100, "net_edge_bps": 40.0}, "mechanical_checks": {"fingerprints_valid": True, "evidence_refs_resolved": True, "provenance_complete": True, "evidence_gate_passed": True}}
+    run, sequence, ledger, _ = _substrate_fixture(tmp_path / "substrate", count=2)
+    package = _substrate_package(run, sequence, trace_ids=("trace-s10-1",), candidate_id=cand.candidate_id)
+    binding = build_canonical_economic_binding(package=package, run=run, sequence=sequence, ledger=ledger)
+    bound = BoundEvidencePackage(package=package, binding=binding)
+    pkg = {"candidate_id": cand.candidate_id, "research_run_id": "run-19", "hypothesis_id": "H-19", "evidence_fingerprint": package.evidence_fingerprint, "qualification_result_ref": "q-19", "criteria": {"oos": "PASS", "robustness": "PASS", "replication": "PASS", "multiplicity": "PASS", "evidence_integrity": "PASS", "provenance_integrity": "PASS"}, "numbers": {"net_ci_low_bps": 25.0, "sample_count": 100, "net_edge_bps": 40.0}, "mechanical_checks": {"fingerprints_valid": True, "evidence_refs_resolved": True, "provenance_complete": True, "evidence_gate_passed": True}}
     decision = evaluate_certification(pkg, evidence_type_verified=DIRECTIONAL_TRADE_EDGE)
     assert decision.decision == "CERTIFIED"
     model = EconomicModel(economic_model_id="tca-conservative-v1", economic_model_version="v1", venue="BINANCE", symbol="BTC/USDT", fee_bps=Decimal("5"), spread_bps=Decimal("2"), slippage_bps=Decimal("2"), impact_bps=Decimal("1"), funding_bps=Decimal("6.85"), precision_bps=Decimal("0.15"))
     eq = derive_economic_qualified(model=model, gross_edge_bps=Decimal("50"), gross_ci_low_bps=Decimal("45"), gross_ci_high_bps=Decimal("55"), evidence_ref="ev-19", hurdle_bps=Decimal("22"))
     ef = ExecutionFeasible.derive(execution_feasibility_id="feas-19", venue="BINANCE", symbol="BTC/USDT", scenario_id="base", validation_scope="scope-19", evidence_refs=("ev-19",), liquidity_state="PASS", venue_state="PASS", latency_state="PASS", market_condition_state="PASS", provenance="MODELED")
     registry = ProductionStrategyRegistry(tmp_path / "m19-registry.json")
-    record = grant_canonical_authority(candidate=cand, decision=decision, strategy_definition=definition, economic_qualified=eq, execution_feasible=ef, granted_by="human-19", effective_from=FIXED_NOW - timedelta(days=1), expires_at=FIXED_NOW + timedelta(days=1), registry=registry)
-    return definition, cand, decision, eq, ef, registry, record
+    record = grant_canonical_authority(candidate=cand, decision=decision, strategy_definition=definition, economic_qualified=eq, execution_feasible=ef, granted_by="human-19", effective_from=FIXED_NOW - timedelta(days=1), expires_at=FIXED_NOW + timedelta(days=1), registry=registry, bound_evidence_package=bound)
+    return definition, cand, decision, eq, ef, registry, record, bound
 
 
 def test_m19a_active_authority_allows_decision_and_intent(tmp_path):
@@ -165,11 +175,11 @@ def test_m19a_active_authority_allows_decision_and_intent(tmp_path):
     from sigforge.application.strategy_engine.contract import MarketContext, RiskContext, StrategyAction
     from decimal import Decimal
     from datetime import datetime, timezone
-    definition, cand, decision, eq, ef, registry, record = _m19_authority_setup(tmp_path)
+    definition, cand, decision, eq, ef, registry, record, bound = _m19_authority_setup(tmp_path)
     now = datetime(2026, 9, 22, 12, 0, tzinfo=timezone.utc)
     market = MarketContext(symbol="BTC/USDT", timestamp=now, regime="trending", liquidity_usdt=Decimal("1000000"))
     risk = RiskContext(equity_usdt=Decimal("200"), available_balance_usdt=Decimal("200"), max_position_usdt=Decimal("20"), max_loss_usdt=Decimal("5"), allowed_leverage=1, max_leverage=3)
-    out = decide_with_canonical_authority(candidate=None, market=market, risk=risk, canonical_candidate=cand, certification_decision=decision, strategy_definition=definition, economic_qualified=eq, execution_feasible=ef, authority_registry=registry, authority_now=now)
+    out = decide_with_canonical_authority(candidate=None, market=market, risk=risk, canonical_candidate=cand, certification_decision=decision, strategy_definition=definition, economic_qualified=eq, execution_feasible=ef, authority_registry=registry, authority_now=now, bound_evidence_package=bound)
     assert out.action in (StrategyAction.REJECT, StrategyAction.HOLD, StrategyAction.OPEN_LONG, StrategyAction.OPEN_SHORT)
     assert getattr(out, "authority_id", None) in (None, "", record.authority_id)
     assert "canonical-authority-required" not in str(getattr(out, "decision_reason", "") or "")
@@ -181,12 +191,12 @@ def test_m19b_missing_authority_blocks_decision(tmp_path):
     from decimal import Decimal
     from datetime import datetime, timezone
     from sigforge.application.production_strategy_registry import ProductionStrategyRegistry
-    definition, cand, decision, eq, ef, _, _ = _m19_authority_setup(tmp_path)
+    definition, cand, decision, eq, ef, _, _, bound = _m19_authority_setup(tmp_path)
     empty = ProductionStrategyRegistry(tmp_path / "m19-empty.json")
     now = datetime(2026, 9, 22, 12, 0, tzinfo=timezone.utc)
     market = MarketContext(symbol="BTC/USDT", timestamp=now, regime="trending", liquidity_usdt=Decimal("1000000"))
     risk = RiskContext(equity_usdt=Decimal("200"), available_balance_usdt=Decimal("200"), max_position_usdt=Decimal("20"), max_loss_usdt=Decimal("5"), allowed_leverage=1, max_leverage=3)
-    out = decide_with_canonical_authority(candidate=None, market=market, risk=risk, canonical_candidate=cand, certification_decision=decision, strategy_definition=definition, economic_qualified=eq, execution_feasible=ef, authority_registry=empty, authority_now=now)
+    out = decide_with_canonical_authority(candidate=None, market=market, risk=risk, canonical_candidate=cand, certification_decision=decision, strategy_definition=definition, economic_qualified=eq, execution_feasible=ef, authority_registry=empty, authority_now=now, bound_evidence_package=bound)
     assert out.action == StrategyAction.REJECT
     assert "canonical-authority-required" in str(out.decision_reason)
 
@@ -197,13 +207,13 @@ def test_m19c_certified_alone_cannot_bypass_authority(tmp_path):
     from decimal import Decimal
     from datetime import datetime, timezone
     from sigforge.application.production_strategy_registry import ProductionStrategyRegistry
-    definition, cand, decision, eq, ef, _, _ = _m19_authority_setup(tmp_path)
+    definition, cand, decision, eq, ef, _, _, bound = _m19_authority_setup(tmp_path)
     assert decision.decision == "CERTIFIED"
     empty = ProductionStrategyRegistry(tmp_path / "m19-empty2.json")
     now = datetime(2026, 9, 22, 12, 0, tzinfo=timezone.utc)
     market = MarketContext(symbol="BTC/USDT", timestamp=now, regime="trending", liquidity_usdt=Decimal("1000000"))
     risk = RiskContext(equity_usdt=Decimal("200"), available_balance_usdt=Decimal("200"), max_position_usdt=Decimal("20"), max_loss_usdt=Decimal("5"), allowed_leverage=1, max_leverage=3)
-    out = decide_with_canonical_authority(candidate=None, market=market, risk=risk, canonical_candidate=cand, certification_decision=decision, strategy_definition=definition, economic_qualified=eq, execution_feasible=ef, authority_registry=empty, authority_now=now)
+    out = decide_with_canonical_authority(candidate=None, market=market, risk=risk, canonical_candidate=cand, certification_decision=decision, strategy_definition=definition, economic_qualified=eq, execution_feasible=ef, authority_registry=empty, authority_now=now, bound_evidence_package=bound)
     assert out.action == StrategyAction.REJECT
 
 
@@ -212,12 +222,12 @@ def test_m19d_wrong_strategy_identity_blocks_decision(tmp_path):
     from sigforge.application.strategy_engine.contract import MarketContext, RiskContext, StrategyAction
     from decimal import Decimal
     from datetime import datetime, timezone
-    definition, cand, decision, eq, ef, registry, _ = _m19_authority_setup(tmp_path)
+    definition, cand, decision, eq, ef, registry, _, bound = _m19_authority_setup(tmp_path)
     wrong = _definition().model_copy(update={"strategy_version": "v9"})
     now = datetime(2026, 9, 22, 12, 0, tzinfo=timezone.utc)
     market = MarketContext(symbol="BTC/USDT", timestamp=now, regime="trending", liquidity_usdt=Decimal("1000000"))
     risk = RiskContext(equity_usdt=Decimal("200"), available_balance_usdt=Decimal("200"), max_position_usdt=Decimal("20"), max_loss_usdt=Decimal("5"), allowed_leverage=1, max_leverage=3)
-    out = decide_with_canonical_authority(candidate=None, market=market, risk=risk, canonical_candidate=cand, certification_decision=decision, strategy_definition=wrong, economic_qualified=eq, execution_feasible=ef, authority_registry=registry, authority_now=now)
+    out = decide_with_canonical_authority(candidate=None, market=market, risk=risk, canonical_candidate=cand, certification_decision=decision, strategy_definition=wrong, economic_qualified=eq, execution_feasible=ef, authority_registry=registry, authority_now=now, bound_evidence_package=bound)
     assert out.action == StrategyAction.REJECT
 
 
@@ -226,12 +236,12 @@ def test_m19e_expired_authority_blocks_decision(tmp_path):
     from sigforge.application.strategy_engine.contract import MarketContext, RiskContext, StrategyAction
     from decimal import Decimal
     from datetime import datetime, timedelta, timezone
-    definition, cand, decision, eq, ef, registry, _ = _m19_authority_setup(tmp_path)
+    definition, cand, decision, eq, ef, registry, _, bound = _m19_authority_setup(tmp_path)
     now = datetime(2026, 9, 22, 12, 0, tzinfo=timezone.utc)
     late = FIXED_NOW + timedelta(days=60)
     market = MarketContext(symbol="BTC/USDT", timestamp=late, regime="trending", liquidity_usdt=Decimal("1000000"))
     risk = RiskContext(equity_usdt=Decimal("200"), available_balance_usdt=Decimal("200"), max_position_usdt=Decimal("20"), max_loss_usdt=Decimal("5"), allowed_leverage=1, max_leverage=3)
-    out = decide_with_canonical_authority(candidate=None, market=market, risk=risk, canonical_candidate=cand, certification_decision=decision, strategy_definition=definition, economic_qualified=eq, execution_feasible=ef, authority_registry=registry, authority_now=late)
+    out = decide_with_canonical_authority(candidate=None, market=market, risk=risk, canonical_candidate=cand, certification_decision=decision, strategy_definition=definition, economic_qualified=eq, execution_feasible=ef, authority_registry=registry, authority_now=late, bound_evidence_package=bound)
     assert out.action == StrategyAction.REJECT
 
 

@@ -366,3 +366,30 @@ def _artifact_fingerprint(payload: dict[str, Any]) -> str:
         payload, sort_keys=True, ensure_ascii=False, separators=(",", ":")
     ).encode("utf-8")
     return sha256(encoded).hexdigest()
+
+
+# L2 binding surface (Step 1: zero-semantic-change public wrappers)
+# Thin wrappers exposing the private verification semantics above to the
+# application layer. Each delegates 1:1 to its private counterpart; no hash
+# rule, comparison, or error string is reimplemented here. Governance
+# artifacts only (admission.json and lock.json).
+
+
+def artifact_fingerprint(payload: dict[str, Any]) -> str:
+    """Governance artifact S3/S5 fingerprint (delegates to private helper)."""
+    return _artifact_fingerprint(payload)
+
+
+def verify_admission_binding(lock: dict[str, Any], admission: dict[str, Any]) -> None:
+    """Admission self-hash plus unit match plus lock binding (delegates)."""
+    _verify_admission_binding(lock, admission)
+
+
+def build_identity_payload(document: dict[str, Any]) -> dict[str, Any]:
+    """Tier-2 identity payload construction (delegates to private helper)."""
+    return _identity_payload(document)
+
+
+def load_admission_document(path: str | Path) -> dict[str, Any]:
+    """Admission artifact loading (delegates to private helper)."""
+    return _load_admission(Path(path))

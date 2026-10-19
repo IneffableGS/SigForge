@@ -92,6 +92,7 @@ class TradeRequest(BaseModel):
     auto_confirm: bool = False
     dry_run: bool = False
     horizon: int = Field(default=6, ge=1, le=48)
+    strategy_decision_id: str | None = None
 
 
 class TradeConfirmRequest(BaseModel):
@@ -954,6 +955,7 @@ def create_app(
                 auto_confirm=body.auto_confirm,
                 dry_run=body.dry_run,
                 horizon=body.horizon,
+                strategy_decision_id=body.strategy_decision_id,
                 evidence_provider=build_production_evidence_provider(
                     app.state.sf, horizon=body.horizon
                 ),

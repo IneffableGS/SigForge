@@ -41,6 +41,9 @@ from sigforge.application.production_execution_authority import (
 from sigforge.application.strategy_engine.strategy_decision_to_intent import (
     CanonicalTradeIntentError,
 )
+from sigforge.application.production_execution_eligibility import (
+    current_production_execution_eligibility,
+)
 
 
 logger = logging.getLogger(__name__)
@@ -358,10 +361,92 @@ class TradeService:
                 message=f"CANONICAL_PRODUCTION_BLOCKED: {reason}",
             )
         result.intent = intent
+
+        # DEV-12: D8 composite execution eligibility gate (pre-OMS, fail-closed).
+        # All eight conditions default to False; any False blocks before OMS.
+        # Predicates 1-4 and 7 are sourced from checks already completed above.
+        # Predicates 5 (risk) and 6 (HITL) are checked downstream by the existing
+        # Policy/Risk/HITL chain; at this gate point they have not been evaluated
+        # yet, so they default to False (fail-closed). Predicate 8 (venue_valid)
+        # requires run_venue_readiness() which needs a real exchange connection.
+        from sigforge.application.production_execution_eligibility import (
+            current_production_execution_eligibility as _d8_evaluate,
+        )
+        from sigforge.application.readiness.small_live_readiness import (
+            current_readiness_verdict,
+        )
+        from sigforge.application.cross_state_invariant import (
+            evaluate_cross_state_invariants,
+            snapshot_from_app,
+        )
+
+        # Predicate 1: authorization_valid -- C06 adapter already verified D7
+        _auth_valid = not result.state.get('canonical_production_block')
+
+        # Predicate 3: canonical_production_provenance_valid -- C06 verified
+        _prov_valid = not result.state.get('canonical_production_block')
+
+        # Predicate 4: trade_intent_valid -- C06 produced a canonical TradeIntent
+        _intent_valid = isinstance(intent, TradeIntent)
+
+        # Predicate 2: runtime_readiness_valid -- from the readiness evaluator
+        from sigforge.application.readiness.small_live_readiness import (
+        current_readiness_verdict,
+        )
+        _readiness = current_readiness_verdict()
+        _readiness_valid = _readiness.eligible
+
+        # Predicate 7: cross_state_invariant_valid -- from cross-state evaluator
+        _invariant_ok = False
+        try:
+            from sigforge.application.cross_state_invariant import (
+                evaluate_cross_state_invariants,
+                snapshot_from_app,
+            )
+            _inv = evaluate_cross_state_invariants(snapshot_from_app(self._app))
+            _invariant_ok = _inv.ok
+        except Exception:
+            _invariant_ok = False
+
+        # Predicates 5 (risk_valid) and 6 (hitl_valid) are evaluated downstream
+        # by the Policy/Risk/HITL chain and cannot be pre-checked here.
+        # Predicate 8 (venue_valid) requires run_venue_readiness() which needs
+        # a real exchange connection (HD-04c pending).
+
+        # HD-04c: venue_valid sourced from run_venue_readiness() when exchange
+        # is available.  In test/paper mode without a real exchange, this
+        # defaults to False (fail-closed).
+        _venue_valid = False
+        _exchange = getattr(self._app.pipeline, 'exchange', None)
+        if _exchange is not None:
+            try:
+                from sigforge.application.venue_readiness import run_venue_readiness
+                _vr = run_venue_readiness(_exchange, [intent.symbol if hasattr(intent, 'symbol') else symbol])
+                _venue_valid = _vr.ready
+            except Exception:
+                _venue_valid = False  # fail-closed on any probe error
+
+        # C06 adapter internally verifies D7 authorization and rejects invalid
+        # authority through `canonical_production_block`.  Using that fail-
+        # closed outcome keeps D8's authorization predicate bound to the same
+        # verifier path rather than to an app-level convenience flag.
+        d8_verdict = _d8_evaluate(
+            authorization_valid=_auth_valid,
+            canonical_production_provenance_valid=_prov_valid,
+            trade_intent_valid=isinstance(intent, TradeIntent),
+            venue_valid=_venue_valid,
+            app=self._app,
+        )
+        if not d8_verdict.eligible:
+                    result.state['d8_block'] = d8_verdict.blockers
+                    return _as_trade_result(
+                    result,
+                    message=f'D8_EXECUTION_ADMISSION_BLOCKED: ' + ', '.join(d8_verdict.blockers),
+                    )
         if dry_run:
             return _as_trade_result(
-                result,
-                message="dry-run: canonical StrategyDecision resolved; execution not submitted",
+                    result,
+                    message="dry-run: canonical StrategyDecision resolved; execution not submitted",
             )
         from sigforge.application.venue_gate import evaluate_intent_venue_gate
 
@@ -462,7 +547,11 @@ class TradeService:
         open_pos = self._app.pipeline.repo.get_open_position_for_symbol(symbol)
         resolved_has_position = (open_pos is not None) or has_position
         position_side = open_pos.side if open_pos else ("long" if has_position else None)
-        if self._app.mode in {"live", "testnet"}:
+        # A-contract convergence (DEV-11): any trade carrying a persisted
+        # strategy_decision_id consumes the canonical persisted-ID seam in
+        # every mode; the legacy candidate/resolver path only serves trades
+        # without one.
+        if self._app.mode in {"live", "testnet"} or strategy_decision_id:
             return await self._trade_from_canonical_production_decision(
                 symbol,
                 strategy_decision_id=strategy_decision_id,
@@ -948,3 +1037,5 @@ class TradeService:
             return Decimal(str(exchange.fetch_balance_usdt()))
         except Exception:  # noqa: BLE001 - fail closed
             return None
+
+

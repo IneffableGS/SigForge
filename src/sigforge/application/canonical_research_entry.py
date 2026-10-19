@@ -31,6 +31,12 @@ from sigforge.contracts.l1_research_requirement import ResearchRequirement
 from sigforge.contracts.dataset_identity import normalize_dataset_path
 from sigforge.contracts.hypothesis_identity import HypothesisMappingRecord
 from sigforge.contracts.l1_replay_manifest import ReplayManifest
+from sigforge.application.research_market import (
+    build_dataset_ref as _market_dataset_ref,
+    provider_for as _market_provider,
+    resolve_market as _resolve_market,
+    venue_for as _market_venue,
+)
 from sigforge.layer7_evolution.alpha.hypothesis_registry import HypothesisRegistry
 
 ENTRY_VERSION = "slice-a-canonical-entry-v1"
@@ -62,6 +68,9 @@ class ResearchIntent:
     run_root: Path | str
     producer_identity: str = "slice-a-canonical-entry-v1"
     research_unit_ref: str = "H03-direct-no-unit"
+    admission_path: Path | str | None = None
+    lock_path: Path | str | None = None
+    caller_lock_sha256: str | None = None
 
 
 @dataclass(frozen=True)
@@ -143,7 +152,10 @@ def _load_requirement_records(path: Path) -> list[dict]:
 
 
 def resolve_research_requirement(
-    intent: ResearchIntent, *, requirements_path: Path | str | None = None
+    intent: ResearchIntent,
+    *,
+    requirements_path: Path | str | None = None,
+    requirement_id: str | None = None,
 ):
     """Resolve the single canonical ResearchRequirement for this intent.
 
@@ -154,15 +166,37 @@ def resolve_research_requirement(
     """
     _ = intent.research_unit_ref
     path = Path(requirements_path) if requirements_path is not None else DEFAULT_REQUIREMENTS_PATH
-    matches = [
+    rows = [
         row for row in _load_requirement_records(path)
         if row.get("kind") == "registry_research_requirement"
-        and row.get("hypothesis_id") == intent.hypothesis_id
     ]
-    if not matches:
-        raise RequirementResolutionError("REQUIREMENT_UNRESOLVED")
-    if len(matches) > 1:
-        raise RequirementResolutionError("REQUIREMENT_AMBIGUOUS")
+    if requirement_id is not None:
+        # exact selection: the caller names the declaration it is bound to
+        matches = [
+            row
+            for row in rows
+            if (row.get("requirement") or {}).get("requirement_id") == requirement_id
+        ]
+        if not matches:
+            raise RequirementResolutionError(
+                f"REQUIREMENT_ID_NOT_FOUND:{requirement_id}"
+            )
+        if len(matches) > 1:
+            raise RequirementResolutionError(
+                f"REQUIREMENT_ID_AMBIGUOUS:{requirement_id}"
+            )
+        if matches[0].get("hypothesis_id") != intent.hypothesis_id:
+            raise RequirementResolutionError("REQUIREMENT_HYPOTHESIS_MISMATCH")
+    else:
+        matches = [
+            row
+            for row in rows
+            if row.get("hypothesis_id") == intent.hypothesis_id
+        ]
+        if not matches:
+            raise RequirementResolutionError("REQUIREMENT_UNRESOLVED")
+        if len(matches) > 1:
+            raise RequirementResolutionError("REQUIREMENT_AMBIGUOUS")
     try:
         requirement = ResearchRequirement.model_validate(matches[0].get("requirement") or {})
     except Exception as exc:
@@ -191,6 +225,7 @@ def _audit_bars_ordering(bars: list[dict], *, step_ms: int) -> list[str]:
 def assemble_dataset_truth(
     *, intent: ResearchIntent, dataset: dict, bars: list[dict],
     dataset_identity, provider_id: str, replay_ref: str,
+    closed_candle_policy: str | None = None,
 ) -> object:
     """Assemble DatasetTruth from real files (measurement, not semantics)."""
     from sigforge.application.dataset_manifest import verify_dataset_identity
@@ -224,18 +259,32 @@ def assemble_dataset_truth(
         acquisition_method="ccxt-public-ohlcv-fetch",
         acquisition_manifest_ref="dataset/dataset_manifest.json",
         replay_binding_ref=replay_ref,
+        closed_candle_policy=closed_candle_policy,
         state_record=state,
     )
 
 
 
 
-async def fetch_bars(intent: ResearchIntent, *, source: Any | None = None) -> list[dict[str, Any]]:
+async def fetch_bars(
+    intent: ResearchIntent,
+    *,
+    source: Any | None = None,
+    market: Any | None = None,
+) -> list[dict[str, Any]]:
     """Fetch REAL public klines (read-only, no auth, no orders)."""
     from sigforge.layer1_data.models import DataKind, DataQuery
-    from sigforge.layer1_data.sources.ohlcv import CcxtOHLCVSource
+    from sigforge.application.research_market import make_ohlcv_source
 
-    src = source or CcxtOHLCVSource(testnet=False, default_type="spot")
+    if source is None and market is None:
+        from sigforge.layer1_data.sources.ohlcv import CcxtOHLCVSource
+        src = CcxtOHLCVSource(testnet=False, default_type="spot")
+    elif source is None:
+        src = make_ohlcv_source(market, testnet=False)
+    else:
+        src = source
+        if market is not None:
+            _resolve_market(market, source=src)
     bars = await src.fetch(
         DataQuery(symbol=intent.symbol, kind=DataKind.OHLCV,
                   timeframe=intent.timeframe, limit=intent.bars)
@@ -245,10 +294,17 @@ async def fetch_bars(intent: ResearchIntent, *, source: Any | None = None) -> li
     return bars
 
 
-def persist_dataset(bars: list[dict[str, Any]], *, run_root: Path,
-                    intent: ResearchIntent) -> dict[str, Any]:
+def persist_dataset(
+    bars: list[dict[str, Any]],
+    *,
+    run_root: Path,
+    intent: ResearchIntent,
+    acquisition: dict[str, Any] | None = None,
+    market: Any | None = None,
+) -> dict[str, Any]:
     if not bars:
         raise CanonicalResearchEntryError("RESEARCH_DATASET_EMPTY")
+    _dataset_market = _resolve_market(market, default="spot")
     dataset_dir = run_root / "dataset"
     bars_path = dataset_dir / "bars.jsonl"
     dataset_dir.mkdir(parents=True, exist_ok=True)
@@ -257,9 +313,12 @@ def persist_dataset(bars: list[dict[str, Any]], *, run_root: Path,
             handle.write(json.dumps(bar, sort_keys=True) + "\n")
     first_ts = int(bars[0]["timestamp"])
     last_ts = int(bars[-1]["timestamp"])
-    dataset_ref = (
-        f"binance-spot-{intent.symbol.replace('/', '').lower()}"
-        f"-{intent.timeframe}-{first_ts}-{last_ts}"
+    dataset_ref = _market_dataset_ref(
+        market=_dataset_market,
+        symbol=intent.symbol,
+        timeframe=intent.timeframe,
+        first_ts_ms=first_ts,
+        last_ts_ms=last_ts,
     )
     manifest = {
         "kind": "slice-a-dataset-manifest-v1",
@@ -270,10 +329,14 @@ def persist_dataset(bars: list[dict[str, Any]], *, run_root: Path,
         "first_ts_ms": first_ts,
         "last_ts_ms": last_ts,
         "source": "ccxt_ohlcv",
-        "venue": "binance_spot_public",
+        "venue": _market_venue(_dataset_market),
+        "market": _dataset_market,
         "auth": "none-public-klines",
         "bars_path": bars_path.name,
     }
+    if acquisition is not None:
+        # HOW / WHEN / WHY acquisition evidence (never identity-bearing)
+        manifest["acquisition"] = dict(acquisition)
     _write_json(dataset_dir / "dataset_manifest.json", manifest)
     return {"dataset_ref": dataset_ref, "bars_path": bars_path, "manifest": manifest}
 
@@ -296,16 +359,41 @@ def build_entry_run(
     *, dataset: dict[str, Any], run_root: Path,
     intent: ResearchIntent, bars: list[dict[str, Any]],
     provider_id: str, requirements_path: Path | str | None = None,
+    market: Any | None = None,
     replay_provider_id: str | None = None,
+    requirement_id: str | None = None,
+    closed_candle_policy: str | None = None,
 ) -> dict[str, Any]:
     """Dataset -> identity -> replay -> mapping -> ResearchRun (existing producers)."""
     from sigforge.application.dataset_manifest import build_dataset_identity
 
-    lock_doc = _no_unit_lock_declaration(
-        run_ref=intent.research_unit_ref, hypothesis_id=intent.hypothesis_id
+    from sigforge.application.research_unit_binding import (
+        bind_research_unit,
+        is_legacy_unit_reference,
     )
-    lock_path = _write_json(run_root / "no_unit_lock.json", lock_doc)
-    lock_sha = _sha256_file(lock_path)
+
+    binding = None
+    if not is_legacy_unit_reference(
+        research_unit_ref=intent.research_unit_ref,
+        admission_path=intent.admission_path,
+        lock_path=intent.lock_path,
+    ):
+        # Real-unit path: verified LOCK truth only; caller SHA cross-checked.
+        binding = bind_research_unit(
+            research_unit_ref=intent.research_unit_ref,
+            admission_path=intent.admission_path,
+            lock_path=intent.lock_path,
+            caller_lock_sha256=intent.caller_lock_sha256,
+        )
+        lock_sha = binding.lock_sha256
+    else:
+        # Legacy path (HD-4 compliant): historical placeholder preserved and
+        # explicitly marked legacy; never presented as verified identity.
+        lock_doc = _no_unit_lock_declaration(
+            run_ref=intent.research_unit_ref, hypothesis_id=intent.hypothesis_id
+        )
+        lock_path = _write_json(run_root / "no_unit_lock.json", lock_doc)
+        lock_sha = _sha256_file(lock_path)
     dataset_identity = build_dataset_identity(
         dataset_ref=dataset["dataset_ref"],
         files=[dataset["bars_path"].name],
@@ -322,7 +410,7 @@ def build_entry_run(
         dataset_ref=dataset["dataset_ref"],
         dataset_byte_identity=dataset_identity.dataset_sha256,
         dataset_logical_identity=dataset_identity.dataset_identity_fingerprint,
-        provider_id=replay_provider_id or "ccxt-binance-spot-public",
+        provider_id=replay_provider_id or _market_provider(_resolve_market(market, default="spot")),
         normalization_version="none-raw-klines-v1",
         clock_semantics="venue-ms-utc",
         replay_source=(normalize_dataset_path(
@@ -369,9 +457,10 @@ def build_entry_run(
         intent=intent, dataset=dataset, bars=bars,
         dataset_identity=dataset_identity, provider_id=provider_id,
         replay_ref=manifest.replay_ref,
+        closed_candle_policy=closed_candle_policy,
     )
     requirement = resolve_research_requirement(
-        intent, requirements_path=requirements_path
+        intent, requirements_path=requirements_path, requirement_id=requirement_id
     )
     try:
         admission = produce_admission(
@@ -425,19 +514,21 @@ async def canonical_research_entry(
     intent: ResearchIntent, *,
     source: Any | None = None,
     requirements_path: Path | str | None = None,
+    market: Any | None = None,
 ) -> CanonicalEntryResult:
     """Assemble -> validate -> bind -> delegate (no domain logic here)."""
     _validate_intent(intent)
     run_root = Path(intent.run_root)
-    bars = await fetch_bars(intent, source=source)
+    bars = await fetch_bars(intent, source=source, market=market)
     provider_id = str(getattr(source, 'source_id', '') or '')
     if not provider_id:
         from sigforge.layer1_data.sources.ohlcv import CcxtOHLCVSource
         provider_id = CcxtOHLCVSource.source_id
-    dataset = persist_dataset(bars, run_root=run_root, intent=intent)
+    _entry_market = _resolve_market(market, source=source, default="spot")
+    dataset = persist_dataset(bars, run_root=run_root, intent=intent, market=_entry_market)
     built = build_entry_run(dataset=dataset, run_root=run_root, intent=intent,
                             bars=bars, provider_id=provider_id,
-                            requirements_path=requirements_path)
+                            requirements_path=requirements_path, market=_entry_market)
     return CanonicalEntryResult(
         run=built["run"], sequence=built["sequence"],
         dataset_identity=built["dataset_identity"],

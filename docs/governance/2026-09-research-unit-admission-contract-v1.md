@@ -70,9 +70,20 @@ that stage it is **absent from the artifact** — absence is not a placeholder, 
 | `oos_contract_ref` (name + version + hash) | REQUIRED / immutable (reference only) |
 | `prereg_spec_path`, `spec_sha256` | REQUIRED at ADMISSION / immutable |
 | `created_at_utc`, `admitted_at_utc`, `baseline_git_head` | REQUIRED |
-| `owner`, `approver`, `human_decision`, `decided_at_utc` | REQUIRED / human-supplied |
+| `owner`, `approver`, `human_decision` | REQUIRED / human-supplied (no human timestamp input) |
+| `recorded_at_utc` | REQUIRED / SYSTEM-GENERATED Formal Recording Time (system-only; no human input; no backfill; write-once) |
 | `lock_state` | REQUIRED / derived (`NOT_LOCKED` at admission) |
 | `identity_state` | REQUIRED / derived (`BOUNDARY_ONLY` at admission) |
+
+> Timestamp Removal Amendment (H03, human-approved): `decided_at_utc` is removed
+> from future canonical governance and must not be requested from Human.
+> `recorded_at_utc` is the sole future formal recording timestamp:
+> SYSTEM-GENERATED at formal recording landing (UTC, canonical format,
+> write-once; retries and reprints must not overwrite it). It is not Human
+> decision time, not message-arrival time, and not a Human-origin time; it must
+> not be human-supplied and must not be backfilled. Historical records carrying
+> legacy `decided_at_utc` values stay frozen (no migration, deletion, backfill,
+> or reinterpretation as `recorded_at_utc`).
 
 **Tier 2 — Hypothesis identity (declared at LOCK, immutable thereafter)**
 
@@ -372,7 +383,8 @@ claim_boundary, failure_condition, budget
 oos_contract_ref {name, version, hash}
 prereg_spec_path, spec_sha256
 baseline_git_head, created_at_utc, admitted_at_utc
-human_decision, approver, decided_at_utc
+human_decision, approver
+recorded_at_utc (SYSTEM-GENERATED Formal Recording Time; system-only, no human input, no backfill)
 lock_state, admission_sha256
 ~~~
 
@@ -394,7 +406,8 @@ research_unit_id, parent_unit_id, predecessor_ids[]
 data_universe, claim_boundary, failure_condition, budget
 oos_contract_ref, prereg_spec_path, spec_sha256
 created_at_utc, admitted_at_utc, baseline_git_head
-owner, approver, human_decision, decided_at_utc
+owner, approver, human_decision
+recorded_at_utc (SYSTEM-GENERATED Formal Recording Time; write-once; no human input; no backfill)
 ~~~
 
 Immutable **from LOCK** (Tier 2):
@@ -442,7 +455,8 @@ research_unit_id, parent_unit_id, predecessor_ids[]
 data_universe, claim_boundary, failure_condition, budget, oos_contract_ref
 prereg_spec_path, spec_sha256          <- spec_sha256 stays the ADMISSION-time (v1) hash, forever
 created_at_utc, admitted_at_utc, baseline_git_head
-owner, approver, human_decision, decided_at_utc
+owner, approver, human_decision
+recorded_at_utc (system-generated at formal recording; never human-supplied, never backfilled)
 admission_sha256                       <- the admission record itself is never rewritten
 ~~~
 
@@ -523,7 +537,7 @@ Decision set: `APPROVED | REJECTED | DEFERRED | SUPERSEDED`.
 | DEFERRED | may be resubmitted, but must be re-confirmed and re-locked |
 | SUPERSEDED | must preserve lineage (`predecessor_ids`) |
 | Self-approval | AI must never approve its own Research Unit |
-| Recorded decision | `approver`, `decided_at_utc`, `human_decision` are mandatory |
+| Recorded decision | `approver`, `human_decision` are mandatory (human-supplied; no human timestamp input); `recorded_at_utc` is SYSTEM-GENERATED Formal Recording Time (system-only, no backfill, write-once) |
 
 Review is not "a glance": the decision must be an auditable record inside
 `admission.json`. This mirrors the fail-closed precedent in

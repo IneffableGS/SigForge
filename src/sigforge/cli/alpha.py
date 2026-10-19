@@ -1386,7 +1386,7 @@ def register_parsers(sub: argparse._SubParsersAction) -> None:
     draft = alpha_sub.add_parser("draft", help="Create a structured hypothesis draft")
     draft.add_argument("symbol", nargs="?", default="BTC/USDT")
     draft.add_argument("--source", default="", help="V1 source (factor_id or signal spec)")
-    draft.add_argument("--direction", choices=["long", "short", "neutral"], default="")
+    draft.add_argument("--direction", choices=["long", "short", "neutral", "both"], default="")
     draft.add_argument("--regime", choices=["trending", "ranging", "high_volatility", "all"], default="")
     draft.add_argument("--ic-range", dest="ic_range", type=_parse_ic_range, metavar="LO,HI")
     draft.add_argument("--invalidation", default="")
@@ -1654,7 +1654,7 @@ def register_parsers(sub: argparse._SubParsersAction) -> None:
     )
     claim_assess.add_argument(
         "--direction", dest="direction", required=True,
-        choices=["long", "short", "neutral"],
+        choices=["long", "short", "neutral", "both"],
     )
     claim_assess.add_argument(
         "--ic-range", dest="ic_range", type=_parse_ic_range, metavar="LO,HI",

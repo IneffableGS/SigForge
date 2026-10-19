@@ -26,6 +26,7 @@ class FakeExchange:
         adapter_idempotency_v0: bool = False,
     ) -> None:
         self._balance = balance
+        self._total_balance = balance
         self._prices: dict[str, Decimal] = prices or {}
         self._orders: dict[str, dict] = {}
         self._by_client_id: dict[str, str] = {}
@@ -54,6 +55,9 @@ class FakeExchange:
 
     def fetch_balance_usdt(self) -> Decimal:
         return self._balance
+
+    def fetch_total_balance_usdt(self) -> Decimal:
+        return self._total_balance
 
     def fetch_ticker_price(self, symbol: str) -> Decimal:
         return self._prices.get(symbol, Decimal("0"))

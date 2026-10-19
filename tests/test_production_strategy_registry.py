@@ -196,3 +196,28 @@ def test_corrupt_store_fails_closed(tmp_path) -> None:
     path.write_text("{ not json", encoding="utf-8")
     with pytest.raises(ProductionStrategyRegistryError):
         ProductionStrategyRegistry(path).records()
+
+
+def test_find_active_rejects_ambiguous_active_binding(tmp_path) -> None:
+    registry = ProductionStrategyRegistry(tmp_path / "registry.json")
+    registry.upsert(_record())
+    registry.upsert(_record(expires_at="2026-10-25T00:00:00+00:00"))
+    with pytest.raises(ProductionStrategyRegistryError, match="AMBIGUOUS"):
+        registry.find_active(
+            strategy_id="cand-1",
+            strategy_version="m1",
+            candidate_id="cand-1",
+            certification_decision_ref="cert-dec-1",
+            certification_decision_fingerprint="a" * 64,
+            evidence_fingerprint="b" * 64,
+            now=_now(),
+        )
+
+
+def test_authority_id_must_match_its_binding_payload() -> None:
+    from dataclasses import replace
+
+    record = replace(_record(), authority_id="f" * 64)
+    record = replace(record, record_fingerprint=record.compute_fingerprint())
+    with pytest.raises(ProductionStrategyRegistryError, match="AUTHORITY_ID_TAMPERED"):
+        evaluate_record_status(record, now=_now())

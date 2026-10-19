@@ -11,7 +11,6 @@ from sigforge.cli.admin_alpha_commands import (  # noqa: F401
     cmd_alpha_closure,
     cmd_alpha_combination_readiness,
     cmd_alpha_decay,
-    cmd_alpha_evidence,
     cmd_alpha_generation,
     cmd_alpha_generation_closure,
     cmd_alpha_health,
@@ -990,9 +989,6 @@ def register_admin_parsers(parent, *, legacy: bool = False) -> None:
         alpha_health.add_argument("--validation-json", default=None)
         alpha_health.add_argument("--runtime-json", default=None)
         alpha_health.add_argument("--decay", type=float, default=None)
-        alpha_health.add_argument(
-            "--auto", action="store_true", help="assemble evidence from profile ledgers"
-        )
         alpha_health.add_argument("--data-dir", default="data/soak_testnet_v2")
         alpha_health.add_argument("--json", action="store_true")
 
@@ -1055,29 +1051,11 @@ def register_admin_parsers(parent, *, legacy: bool = False) -> None:
         alpha_runtime_resolve.add_argument("--health-json", default=None)
         alpha_runtime_resolve.add_argument("--decay-json", default=None)
         alpha_runtime_resolve.add_argument(
-            "--auto", action="store_true", help="assemble health/decay from profile ledgers"
-        )
-        alpha_runtime_resolve.add_argument(
             "--data-dir",
             default="data/soak_testnet_v2",
             help="profile data dir (default: soak ops profile)",
         )
         alpha_runtime_resolve.add_argument("--json", action="store_true")
-
-    alpha_evidence = _add(
-        "alpha-evidence",
-        help=f"{prefix}Read-only alpha evidence assembly (Wave J)",
-    )
-    if alpha_evidence is not None:
-        alpha_evidence.add_argument("--alpha-ref", required=True)
-        alpha_evidence.add_argument("--window-days", type=int, default=0)
-        alpha_evidence.add_argument("--min-coverage", type=float, default=0.0)
-        alpha_evidence.add_argument(
-            "--data-dir",
-            default="data/soak_testnet_v2",
-            help="profile data dir (default: soak ops profile)",
-        )
-        alpha_evidence.add_argument("--json", action="store_true")
 
     offline_sizing = _add(
         "offline-sizing-train",
@@ -1500,8 +1478,6 @@ def dispatch_admin(args) -> int:
         return cmd_alpha_lifecycle(args)
     if cmd == "alpha-runtime-resolve":
         return cmd_alpha_runtime_resolve(args)
-    if cmd == "alpha-evidence":
-        return cmd_alpha_evidence(args)
     if cmd == "offline-sizing-train":
         return cmd_offline_sizing_train(args)
     if cmd == "doctor":
