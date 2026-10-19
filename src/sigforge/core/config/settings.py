@@ -901,7 +901,19 @@ class SigForgeSettings(BaseModel):
     live_capital_min_usdt: float = 100.0
     live_capital_max_usdt: float = 50000.0
     symbols: list[str] = Field(default_factory=lambda: ["BTC/USDT"])
-    news_feeds: list[str] = Field(default_factory=list)
+    # Hyper-Alpha-Arena L3 feed list: free crypto RSS sources.
+    news_feeds: list[str] = Field(
+        default_factory=lambda: [
+            "https://www.coindesk.com/arc/outboundfeeds/rss/",
+            "https://cointelegraph.com/rss",
+            "https://crypto.news/feed/",
+            "https://news.bitcoin.com/feed/",
+            "https://decrypt.co/feed",
+            "https://coinjournal.net/feed/",
+        ]
+    )
+    # L5 whale threshold: single aggTrade notional (USDT) counted as whale flow.
+    whale_trade_threshold_usdt: float = Field(default=100_000.0, gt=0)
     data_providers: DataProvidersSettings = Field(default_factory=DataProvidersSettings)
     defi_chains: list[str] = Field(
         default_factory=lambda: ["ethereum", "solana", "arbitrum"],

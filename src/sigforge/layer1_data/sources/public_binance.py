@@ -190,13 +190,21 @@ class PublicBinanceFuturesOrderBookSource:
 
 
 class PublicBinanceFuturesAggTradesSource:
-    """Recent aggTrades summarized into buy/sell volume and CVD."""
+    """Recent aggTrades summarized into buy/sell volume, CVD and whale stats."""
 
     source_id = "binance_futures_aggtrades"
     data_kind = DataKind.TICK
 
-    def __init__(self, base_url: str = FAPI_BASE) -> None:
+    def __init__(
+        self,
+        base_url: str = FAPI_BASE,
+        *,
+        whale_threshold_usdt: float = 100_000.0,
+    ) -> None:
         self._base_url = base_url.rstrip("/")
+        if whale_threshold_usdt <= 0:
+            raise ValueError("whale_threshold_usdt must be positive")
+        self._whale_threshold_usdt = float(whale_threshold_usdt)
 
     async def fetch(self, query: DataQuery) -> dict:
         symbol = _futures_symbol(query.symbol)
@@ -210,18 +218,47 @@ class PublicBinanceFuturesAggTradesSource:
 
         buy_vol = 0.0
         sell_vol = 0.0
+        buy_notional = 0.0
+        sell_notional = 0.0
+        whale_buy_notional = 0.0
+        whale_sell_notional = 0.0
+        whale_count = 0
         for t in trades:
             qty = float(t.get("q", 0))
+            price = float(t.get("p", 0))
+            notional = qty * price
             if t.get("m"):
                 sell_vol += qty
+                sell_notional += notional
             else:
                 buy_vol += qty
+                buy_notional += notional
+            if notional >= self._whale_threshold_usdt:
+                whale_count += 1
+                if t.get("m"):
+                    whale_sell_notional += notional
+                else:
+                    whale_buy_notional += notional
+
+        total_whale = whale_buy_notional + whale_sell_notional
 
         return {
             "buy_volume": buy_vol,
             "sell_volume": sell_vol,
             "cvd": buy_vol - sell_vol,
+            "taker_buy_notional": buy_notional,
+            "taker_sell_notional": sell_notional,
             "trade_count": len(trades),
+            "whale_threshold_usdt": self._whale_threshold_usdt,
+            "whale_trade_count": whale_count,
+            "whale_buy_notional": whale_buy_notional,
+            "whale_sell_notional": whale_sell_notional,
+            "whale_cvd": whale_buy_notional - whale_sell_notional,
+            "whale_imbalance": (
+                (whale_buy_notional - whale_sell_notional) / total_whale
+                if total_whale > 0
+                else 0.0
+            ),
             "window_trades": limit,
             "source": self.source_id,
         }

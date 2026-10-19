@@ -20,3 +20,15 @@
 
 实时不可复现。Replay 保证同一 dataset → 同一 input → 可审计重跑；
 可重生成的是 measurement artifact，不可重 mint 的是 identity（fingerprint 绑定 bytes）。
+
+## 信息链 L1–L5 与数据源成本（2026-10-19，对齐 Hyper-Alpha-Arena）
+
+- L1 行情：Binance（public/vision/ccxt/bybit/CoinGecko fallback）+ Hyperliquid 公开
+  info API（`sources/hyperliquid.py`）。全部免费。
+- L2 因子：`layer2_forecast`（ohlcv/extended features + `flow_features.py`）。派生，免费。
+- L3 新闻：RSS 默认 6 源（CoinDesk/Cointelegraph/crypto.news/news.bitcoin.com/
+  Decrypt/CoinJournal，均免费）+ CryptoPanic/Santiment（freemium）+ Tavily（freemium）。
+- L4 资金流：funding/OI fallback 链（Binance/bybit/Gate/Hyperliquid，免费）+
+  aggTrades taker notional/CVD（免费）；Coinglass/Coinalyze 栈需付费 API key。
+- L5 大资金：aggTrades 大单统计（`whale_trade_threshold_usdt`，默认 100k USDT）+
+  liquidation feed 栈（Coinglass/Coinalyze 部分付费）+ Santiment 链上（freemium）。

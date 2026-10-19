@@ -17,6 +17,10 @@ from sigforge.layer1_data.sources.defillama import DefiLlamaSource
 from sigforge.layer1_data.sources.etf_flow import EtfFlowSource
 from sigforge.layer1_data.sources.fallback import FallbackDataSource
 from sigforge.layer1_data.sources.fred_macro import EnhancedMacroSource
+from sigforge.layer1_data.sources.hyperliquid import (
+    HyperliquidFundingSource,
+    HyperliquidOpenInterestSource,
+)
 from sigforge.layer1_data.sources.funding import (
     CcxtExchangeFundingSource,
     CcxtFundingSource,
@@ -277,6 +281,7 @@ def _perp_funding_fallback_sources() -> list:
         _mainnet_ccxt_funding(),
         CcxtExchangeFundingSource("bybit", market_type="linear"),
         GateFundingSource(),
+        HyperliquidFundingSource(),
     ]
 
 
@@ -286,6 +291,7 @@ def _perp_open_interest_fallback_sources() -> list:
         CcxtExchangeOpenInterestSource("bybit", market_type="linear"),
         CcxtExchangeOpenInterestSource("binance", market_type="future"),
         GateOpenInterestSource(),
+        HyperliquidOpenInterestSource(),
     ]
 
 
@@ -447,7 +453,11 @@ def register_binance_futures_sources(
         )
     )
     hub.register(PublicBinanceFuturesOrderBookSource())
-    hub.register(PublicBinanceFuturesAggTradesSource())
+    hub.register(
+        PublicBinanceFuturesAggTradesSource(
+            whale_threshold_usdt=settings.whale_trade_threshold_usdt
+        )
+    )
     hub.register(
         SocialStackSource(
             cryptopanic_enabled=settings.social.cryptopanic_enabled,
