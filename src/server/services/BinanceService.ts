@@ -464,8 +464,9 @@ export class BinanceService {
         // Fetch 1M monthly bars and aggregate
         url = `https://fapi.binance.com/fapi/v1/klines?symbol=${cleanSym}&interval=1M&limit=48`;
       } else {
-        const validFapiInterval = ['1m', '5m', '15m', '1h', '4h', '1d', '1w', '1M'].includes(interval)
-          ? interval
+        const normalizedInterval = interval === '1month' || interval === '1M' ? '1M' : interval;
+        const validFapiInterval = ['1m', '5m', '15m', '1h', '4h', '1d', '1w', '1M'].includes(normalizedInterval)
+          ? normalizedInterval
           : '1h';
         url = `https://fapi.binance.com/fapi/v1/klines?symbol=${cleanSym}&interval=${validFapiInterval}&limit=${limit}`;
       }

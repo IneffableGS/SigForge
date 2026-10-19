@@ -12,6 +12,10 @@ import {
   ShieldCheck,
   Award,
   ChevronDown,
+  ChevronLeft,
+  ChevronRight,
+  ChevronsLeft,
+  ChevronsRight,
   ExternalLink,
   Flame,
   BarChart2,
@@ -41,7 +45,9 @@ export const UniverseScannerView: React.FC<UniverseScannerViewProps> = ({
 
   const [searchQuery, setSearchQuery] = useState('');
   const [filterDirection, setFilterDirection] = useState<'ALL' | 'DIRECTIONAL' | 'LONG' | 'SHORT' | 'HOLD'>('ALL');
-  const [selectedTimeframe, setSelectedTimeframe] = useState<'1h' | '4h' | '15m'>('1h');
+  const [selectedTimeframe, setSelectedTimeframe] = useState<'15m' | '1h' | '4h' | '1d' | '1w' | '1M'>('1h');
+  const [pageSize, setPageSize] = useState<number>(10);
+  const [currentPage, setCurrentPage] = useState<number>(1);
 
   // Auto-run scan on initial mount if no results yet
   useEffect(() => {
@@ -50,8 +56,9 @@ export const UniverseScannerView: React.FC<UniverseScannerViewProps> = ({
     }
   }, []);
 
-  const handleTimeframeChange = (tf: '1h' | '4h' | '15m') => {
+  const handleTimeframeChange = (tf: '15m' | '1h' | '4h' | '1d' | '1w' | '1M') => {
     setSelectedTimeframe(tf);
+    setCurrentPage(1);
     runUniverseScan(tf);
   };
 
@@ -85,6 +92,12 @@ export const UniverseScannerView: React.FC<UniverseScannerViewProps> = ({
     : '0';
   const directionalCount = results.filter(r => r.consensusDirection !== 'HOLD').length;
 
+  // Pagination calculations
+  const totalPages = Math.max(1, Math.ceil(filteredResults.length / pageSize));
+  const validCurrentPage = Math.min(Math.max(1, currentPage), totalPages);
+  const startIndex = (validCurrentPage - 1) * pageSize;
+  const paginatedResults = filteredResults.slice(startIndex, startIndex + pageSize);
+
   return (
     <div className="space-y-6">
       {/* Top Banner & Control Bar */}
@@ -112,17 +125,25 @@ export const UniverseScannerView: React.FC<UniverseScannerViewProps> = ({
           <div className="flex items-center space-x-3">
             {/* Timeframe Selector */}
             <div className="flex items-center bg-slate-900 border border-slate-800 rounded-lg p-1 text-xs font-mono">
-              {(['15m', '1h', '4h'] as const).map(tf => (
+              {[
+                { id: '15m', label: '15m' },
+                { id: '1h', label: '1h' },
+                { id: '4h', label: '4h' },
+                { id: '1d', label: '1d' },
+                { id: '1w', label: '1w' },
+                { id: '1M', label: '1 month' },
+              ].map(tf => (
                 <button
-                  key={tf}
-                  onClick={() => handleTimeframeChange(tf)}
-                  className={`px-2.5 py-1 rounded font-bold transition-all ${
-                    selectedTimeframe === tf
+                  key={tf.id}
+                  onClick={() => handleTimeframeChange(tf.id as any)}
+                  className={`px-2 py-1 rounded font-bold transition-all ${
+                    selectedTimeframe === tf.id
                       ? 'bg-cyan-600 text-slate-950 shadow'
                       : 'text-slate-400 hover:text-slate-200'
                   }`}
+                  title={`Analyze L1-L4 on ${tf.label} timeframe`}
                 >
-                  {tf}
+                  {tf.label}
                 </button>
               ))}
             </div>
@@ -202,7 +223,10 @@ export const UniverseScannerView: React.FC<UniverseScannerViewProps> = ({
           ].map(f => (
             <button
               key={f.id}
-              onClick={() => setFilterDirection(f.id as any)}
+              onClick={() => {
+                setFilterDirection(f.id as any);
+                setCurrentPage(1);
+              }}
               className={`px-3 py-1.5 rounded-lg text-xs font-mono font-bold transition-all border ${
                 filterDirection === f.id
                   ? 'bg-cyan-950 text-cyan-300 border-cyan-800 shadow-sm'
@@ -219,7 +243,10 @@ export const UniverseScannerView: React.FC<UniverseScannerViewProps> = ({
           <input
             type="text"
             value={searchQuery}
-            onChange={e => setSearchQuery(e.target.value)}
+            onChange={e => {
+              setSearchQuery(e.target.value);
+              setCurrentPage(1);
+            }}
             placeholder="Filter symbols (e.g. BTC, SOL)..."
             className="w-full pl-9 pr-3 py-1.5 bg-slate-900 border border-slate-800 rounded-lg text-xs font-mono text-slate-200 placeholder-slate-500 focus:outline-none focus:border-cyan-500"
           />
@@ -251,12 +278,13 @@ export const UniverseScannerView: React.FC<UniverseScannerViewProps> = ({
                   </td>
                 </tr>
               ) : (
-                filteredResults.map((item, idx) => {
+                paginatedResults.map((item, idx) => {
                   const slashSym = item.symbol.endsWith('USDT')
                     ? (`${item.symbol.replace('USDT', '')}/USDT` as MarketSymbol)
                     : (item.symbol as MarketSymbol);
                   const isCurrent = selectedSymbol === slashSym;
-                  const isTop3 = idx < 3;
+                  const rankNumber = startIndex + idx + 1;
+                  const isTop3 = rankNumber <= 3;
 
                   return (
                     <tr
@@ -269,16 +297,16 @@ export const UniverseScannerView: React.FC<UniverseScannerViewProps> = ({
                       <td className="py-3 px-4 text-center font-bold">
                         <span
                           className={`inline-flex items-center justify-center w-6 h-6 rounded-md text-[11px] ${
-                            idx === 0
+                            rankNumber === 1
                               ? 'bg-amber-500/20 text-amber-300 border border-amber-500/40 font-black'
-                              : idx === 1
+                              : rankNumber === 2
                               ? 'bg-slate-400/20 text-slate-300 border border-slate-400/40 font-black'
-                              : idx === 2
+                              : rankNumber === 3
                               ? 'bg-amber-800/20 text-amber-600 border border-amber-800/40 font-black'
                               : 'text-slate-500'
                           }`}
                         >
-                          #{idx + 1}
+                          #{rankNumber}
                         </span>
                       </td>
 
@@ -411,6 +439,83 @@ export const UniverseScannerView: React.FC<UniverseScannerViewProps> = ({
               )}
             </tbody>
           </table>
+        </div>
+
+        {/* Pagination Controls Bar */}
+        <div className="p-3.5 bg-slate-900/95 border-t border-slate-800 flex flex-wrap items-center justify-between gap-3 text-xs font-mono">
+          {/* Left: Page Size Selector & Count */}
+          <div className="flex items-center space-x-3">
+            <div className="flex items-center space-x-1.5 text-slate-400">
+              <span>每页显示:</span>
+              <div className="flex items-center bg-slate-950 border border-slate-800 rounded-md p-0.5">
+                {([10, 50, 100] as const).map(size => (
+                  <button
+                    key={size}
+                    onClick={() => {
+                      setPageSize(size);
+                      setCurrentPage(1);
+                    }}
+                    className={`px-2 py-0.5 rounded text-[11px] font-bold transition-all ${
+                      pageSize === size
+                        ? 'bg-cyan-600 text-slate-950 shadow-sm'
+                        : 'text-slate-400 hover:text-slate-200'
+                    }`}
+                  >
+                    {size}/页
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <span className="text-slate-600 hidden sm:inline">|</span>
+
+            <span className="text-slate-400">
+              显示第 <strong className="text-slate-200">{filteredResults.length === 0 ? 0 : startIndex + 1}</strong> - <strong className="text-slate-200">{Math.min(startIndex + pageSize, filteredResults.length)}</strong> 条 / 共 <strong className="text-cyan-400">{filteredResults.length}</strong> 个币种
+            </span>
+          </div>
+
+          {/* Right: Page Navigation Buttons */}
+          <div className="flex items-center space-x-1.5">
+            <button
+              onClick={() => setCurrentPage(1)}
+              disabled={validCurrentPage <= 1}
+              className="p-1.5 rounded-md bg-slate-800 hover:bg-slate-700 disabled:opacity-30 disabled:cursor-not-allowed text-slate-300 border border-slate-700/80 transition-all"
+              title="首页"
+            >
+              <ChevronsLeft className="w-3.5 h-3.5" />
+            </button>
+
+            <button
+              onClick={() => setCurrentPage(prev => Math.max(1, prev - 1))}
+              disabled={validCurrentPage <= 1}
+              className="p-1.5 rounded-md bg-slate-800 hover:bg-slate-700 disabled:opacity-30 disabled:cursor-not-allowed text-slate-300 border border-slate-700/80 transition-all"
+              title="上一页"
+            >
+              <ChevronLeft className="w-3.5 h-3.5" />
+            </button>
+
+            <div className="px-2.5 py-1 rounded-md bg-slate-950 border border-slate-800 text-slate-300 font-bold text-xs">
+              第 <span className="text-cyan-400">{validCurrentPage}</span> / {totalPages} 页
+            </div>
+
+            <button
+              onClick={() => setCurrentPage(prev => Math.min(totalPages, prev + 1))}
+              disabled={validCurrentPage >= totalPages}
+              className="p-1.5 rounded-md bg-slate-800 hover:bg-slate-700 disabled:opacity-30 disabled:cursor-not-allowed text-slate-300 border border-slate-700/80 transition-all"
+              title="下一页"
+            >
+              <ChevronRight className="w-3.5 h-3.5" />
+            </button>
+
+            <button
+              onClick={() => setCurrentPage(totalPages)}
+              disabled={validCurrentPage >= totalPages}
+              className="p-1.5 rounded-md bg-slate-800 hover:bg-slate-700 disabled:opacity-30 disabled:cursor-not-allowed text-slate-300 border border-slate-700/80 transition-all"
+              title="末页"
+            >
+              <ChevronsRight className="w-3.5 h-3.5" />
+            </button>
+          </div>
         </div>
       </div>
     </div>

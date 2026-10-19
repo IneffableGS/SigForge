@@ -30,6 +30,7 @@ export interface FeishuWebhookConfig {
 
 export interface NotificationRuleSettings {
   aggregate_5m_window: boolean;
+  aggregation_window_minutes?: number; // Customizable alert aggregation frequency in minutes
   notify_on_kill_switch: boolean;
   notify_on_gate_violation: boolean;
   notify_on_execution: boolean;
@@ -91,6 +92,7 @@ export class NotificationService {
       },
       rules: {
         aggregate_5m_window: true,
+        aggregation_window_minutes: 5,
         notify_on_kill_switch: true,
         notify_on_gate_violation: true,
         notify_on_execution: true,
@@ -179,9 +181,10 @@ export class NotificationService {
     const isUrgent = alert.severity === 'EMERGENCY' || alert.severity === 'CRITICAL';
     const dedupKey = `${alert.category}:${alert.severity}:${alert.title}`;
 
+    const windowMs = (this.config.rules.aggregation_window_minutes || 5) * 60 * 1000;
     if (this.config.rules.aggregate_5m_window && !isUrgent) {
       const existing = this.aggregationQueue.get(dedupKey);
-      if (existing && now - existing.firstSeen < this.AGGREGATION_WINDOW_MS) {
+      if (existing && now - existing.firstSeen < windowMs) {
         existing.count += 1;
         existing.lastSeen = now;
         return { aggregated: true, results: [] };

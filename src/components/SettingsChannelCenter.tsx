@@ -37,6 +37,7 @@ interface NotificationConfigState {
   };
   rules: {
     aggregate_5m_window: boolean;
+    aggregation_window_minutes?: number;
     notify_on_kill_switch: boolean;
     notify_on_gate_violation: boolean;
     notify_on_execution: boolean;
@@ -479,28 +480,85 @@ export const SettingsChannelCenter: React.FC = () => {
             </div>
 
             <div className="space-y-3 text-xs">
-              {/* 5m aggregation window */}
-              <div className="p-3 bg-cyan-950/30 border border-cyan-800/60 rounded-lg flex items-center justify-between">
-                <div>
-                  <div className="font-bold text-cyan-300 flex items-center gap-1.5">
-                    <Clock className="w-3.5 h-3.5" />
-                    <span>5-Minute Intelligent Alert Aggregation (Anti-Storm)</span>
+              {/* Aggregation window & Alert frequency setting */}
+              <div className="p-3.5 bg-cyan-950/30 border border-cyan-800/60 rounded-lg space-y-3">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <div className="font-bold text-cyan-300 flex items-center gap-1.5">
+                      <Clock className="w-3.5 h-3.5" />
+                      <span>Alert 告警检测与推送频率 (单位: 分钟)</span>
+                    </div>
+                    <div className="text-[11px] text-slate-400 mt-0.5">
+                      自定义 Alert 检测触发与去重聚合窗口。同类告警在此时间间隔内只保留一条聚合摘要，避免告警风暴。
+                    </div>
                   </div>
-                  <div className="text-[11px] text-slate-400 mt-0.5">
-                    Repeated non-critical alerts within 5 minutes are grouped into a single digest.
+                  <div className="flex items-center space-x-2">
+                    <input
+                      type="checkbox"
+                      id="anti-storm-toggle"
+                      checked={config.rules.aggregate_5m_window}
+                      onChange={e =>
+                        setConfig({
+                          ...config,
+                          rules: { ...config.rules, aggregate_5m_window: e.target.checked },
+                        })
+                      }
+                      className="rounded bg-slate-950 border-slate-700 text-cyan-500 focus:ring-0 cursor-pointer"
+                    />
+                    <label htmlFor="anti-storm-toggle" className="text-[11px] text-slate-300 cursor-pointer select-none">
+                      启用去重抑制
+                    </label>
                   </div>
                 </div>
-                <input
-                  type="checkbox"
-                  checked={config.rules.aggregate_5m_window}
-                  onChange={e =>
-                    setConfig({
-                      ...config,
-                      rules: { ...config.rules, aggregate_5m_window: e.target.checked },
-                    })
-                  }
-                  className="rounded bg-slate-950 border-slate-700 text-cyan-500 focus:ring-0 cursor-pointer"
-                />
+
+                <div className="pt-2.5 border-t border-cyan-900/40 flex flex-wrap items-center justify-between gap-3">
+                  <div className="flex items-center space-x-2">
+                    <span className="text-xs font-mono font-bold text-slate-200">
+                      告警频率 (Alert Interval):
+                    </span>
+                    <div className="flex items-center bg-slate-950 border border-cyan-700/80 rounded-lg px-2 py-0.5 focus-within:border-cyan-400">
+                      <input
+                        type="number"
+                        min="1"
+                        max="1440"
+                        value={config.rules.aggregation_window_minutes ?? 5}
+                        onChange={e => {
+                          const val = Math.max(1, Math.min(1440, parseInt(e.target.value) || 1));
+                          setConfig({
+                            ...config,
+                            rules: { ...config.rules, aggregation_window_minutes: val },
+                          });
+                        }}
+                        className="w-16 bg-transparent text-cyan-300 text-right font-mono font-black focus:outline-none text-xs"
+                      />
+                      <span className="text-xs font-mono text-slate-400 ml-1">分钟/次</span>
+                    </div>
+                  </div>
+
+                  {/* Quick Preset Buttons */}
+                  <div className="flex items-center space-x-1 font-mono text-[11px]">
+                    <span className="text-slate-400 mr-1 text-[10px]">快捷预设:</span>
+                    {[1, 3, 5, 15, 30, 60].map(mins => (
+                      <button
+                        key={mins}
+                        type="button"
+                        onClick={() =>
+                          setConfig({
+                            ...config,
+                            rules: { ...config.rules, aggregation_window_minutes: mins },
+                          })
+                        }
+                        className={`px-2 py-0.5 rounded transition-all ${
+                          (config.rules.aggregation_window_minutes ?? 5) === mins
+                            ? 'bg-cyan-600 text-slate-950 font-bold shadow-sm'
+                            : 'bg-slate-900 hover:bg-slate-800 text-slate-400 hover:text-slate-200 border border-slate-800'
+                        }`}
+                      >
+                        {mins}m
+                      </button>
+                    ))}
+                  </div>
+                </div>
               </div>
 
               {/* Individual Rules */}
