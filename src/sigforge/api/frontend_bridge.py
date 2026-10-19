@@ -17,7 +17,7 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
 from sigforge.layer1_data.models import SnapshotQuery
-from sigforge.application.execution_admin import KillConfirmError
+from sigforge.application.execution_admin import KillConfirmError, KillSwitch
 
 
 FAPI_BASE = "https://fapi.binance.com"
@@ -446,7 +446,6 @@ def mount_frontend(app: Any) -> None:
 
 def _kill_switch(request: Request) -> Any:
     from sigforge.persistence.repository import Repository
-    from sigforge.layer5_execution.safety.kill import KillSwitch
 
     sf = request.app.state.sf
     data_dir = getattr(sf, "data_dir", None)
