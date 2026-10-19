@@ -12,6 +12,7 @@ import { CommandConsole } from './components/CommandConsole';
 import { ResearchEvidenceView } from './components/ResearchEvidenceView';
 import { ControlledSimulationView } from './components/ControlledSimulationView';
 import { AIModelRegistryView } from './components/AIModelRegistryView';
+import { DataLayersView } from './components/DataLayersView';
 import { StrategyLifecycleView } from './components/StrategyLifecycleView';
 import { SettingsChannelCenter } from './components/SettingsChannelCenter';
 import { CognitionPipelineModal } from './components/CognitionPipelineModal';
@@ -348,6 +349,7 @@ const MainAppContent: React.FC = () => {
         {/* WORKBENCH 3: MODELS & COMPUTE ENGINE                                      */}
         {/* ========================================================================= */}
         {normalizedTab === 'models' && <AIModelRegistryView />}
+        {normalizedTab === 'data-layers' && <DataLayersView />}
 
         {/* ========================================================================= */}
         {/* WORKBENCH 4: GOVERNANCE & AUDIT CENTER                                    */}

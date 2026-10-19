@@ -358,6 +358,7 @@ export const Header: React.FC<HeaderProps> = ({ activeTab, setActiveTab }) => {
             { id: 'research', label: 'Research & Hypothesis Lab', icon: BookOpen },
             { id: 'models', label: 'Models & Compute Engine', icon: Cpu },
             { id: 'governance', label: 'Governance & Audit Center', icon: ShieldCheck },
+            { id: 'data-layers', label: 'Data Layers (L1–L5)', icon: Layers },
             { id: 'settings', label: 'Settings & Channel Center', icon: Bell },
           ].map(tab => {
             const Icon = tab.icon;

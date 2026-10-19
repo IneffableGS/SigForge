@@ -14,6 +14,8 @@ from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
+from sigforge.layer1_data.models import SnapshotQuery
+
 router = APIRouter(prefix="/api", tags=["frontend-bridge"])
 
 _DIST = Path(__file__).resolve().parents[3] / "frontend" / "dist"
@@ -85,6 +87,45 @@ async def bridge_binance_tickers() -> dict[str, Any]:
 @router.get("/binance/account")
 async def bridge_binance_account() -> dict[str, Any]:
     return {"connected": False, "authenticated": False, "source": "frontend-bridge:not-wired"}
+
+
+@router.get("/data-layers")
+async def bridge_data_layers(
+    request: Request,
+    symbol: str = "BTC/USDT",
+    timeframe: str = "1h",
+) -> dict[str, Any]:
+    """Snapshot subset for the L1-L5 data-layers view (read-only)."""
+    try:
+        sf = request.app.state.sf
+        snap = await sf.hub.get_snapshot(
+            SnapshotQuery(symbol=symbol, timeframe=timeframe),
+            publish=False,
+        )
+    except Exception as exc:
+        import logging
+
+        logging.getLogger(__name__).warning("bridge data-layers error: %s", exc)
+        return {"available": False, "source": "frontend-bridge:error", "detail": str(exc)}
+    bars = [b.model_dump(mode="json") for b in snap.ohlcv]
+    news = [n.model_dump(mode="json") for n in snap.news[-10:]]
+    return {
+        "available": True,
+        "symbol": snap.symbol,
+        "timeframe": snap.timeframe,
+        "analysis_venue": snap.analysis_venue,
+        "bar_count": len(bars),
+        "ohlcv_tail": bars[-10:],
+        "funding_rate": snap.funding_rate,
+        "open_interest": snap.open_interest,
+        "mark_price": snap.mark_price,
+        "orderflow": snap.orderflow if isinstance(snap.orderflow, dict) else None,
+        "fear_greed_index": snap.fear_greed_index,
+        "onchain": snap.onchain,
+        "news": news,
+        "news_count": len(snap.news),
+        "source": "market-data-hub",
+    }
 
 
 @router.get("/governance/status")
