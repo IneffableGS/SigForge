@@ -190,7 +190,21 @@ export const UniverseScannerView: React.FC = () => {
             disabled={safePage <= 1}
             className="p-1.5 rounded-md bg-slate-800 hover:bg-slate-700 disabled:opacity-40"
           ><ChevronLeft className="w-3 h-3" /></button>
-          <span className="px-2">{safePage} / {totalPages}</span>
+          <span className="flex items-center gap-1">
+            Page
+            <input
+              type="number"
+              min={1}
+              max={totalPages}
+              value={safePage}
+              onChange={e => {
+                const v = parseInt(e.target.value, 10);
+                if (!isNaN(v) && v >= 1 && v <= totalPages) setCurrentPage(v);
+              }}
+              className="w-12 px-1 py-0.5 bg-slate-950 border border-slate-700 rounded text-center text-slate-200"
+            />
+            / {totalPages}
+          </span>
           <button
             onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))}
             disabled={safePage >= totalPages}

@@ -68,6 +68,64 @@ export function enrichKlinesWithIndicators(rawKlines: KlineBar[]): KlineBar[] {
   }));
 }
 
+export function calculateMACD(
+  data: number[],
+  fast: number = 12,
+  slow: number = 26,
+  signalPeriod: number = 9,
+): { macd: (number | undefined)[]; signal: (number | undefined)[]; hist: (number | undefined)[] } {
+  const ema = (period: number): (number | undefined)[] => {
+    const out: (number | undefined)[] = [];
+    const k = 2 / (period + 1);
+    let prev: number | undefined;
+    data.forEach((v, i) => {
+      if (i < period - 1) {
+        out.push(undefined);
+        return;
+      }
+      if (prev === undefined) {
+        prev = data.slice(0, period).reduce((a, b) => a + b, 0) / period;
+      } else {
+        prev = v * k + prev * (1 - k);
+      }
+      out.push(prev);
+    });
+    return out;
+  };
+
+  const emaFast = ema(fast);
+  const emaSlow = ema(slow);
+  const macd = data.map((_, i) =>
+    emaFast[i] !== undefined && emaSlow[i] !== undefined
+      ? (emaFast[i] as number) - (emaSlow[i] as number)
+      : undefined,
+  );
+
+  const firstIdx = macd.findIndex(v => v !== undefined);
+  const signal: (number | undefined)[] = data.map(() => undefined);
+  if (firstIdx >= 0) {
+    const valid = macd.slice(firstIdx) as number[];
+    const k = 2 / (signalPeriod + 1);
+    let prev: number | undefined;
+    valid.forEach((v, i) => {
+      if (i < signalPeriod - 1) {
+        signal[firstIdx + i] = undefined;
+        return;
+      }
+      if (prev === undefined) {
+        prev = valid.slice(0, signalPeriod).reduce((a, b) => a + b, 0) / signalPeriod;
+      } else {
+        prev = v * k + prev * (1 - k);
+      }
+      signal[firstIdx + i] = prev;
+    });
+  }
+  const hist = macd.map((v, i) =>
+    v !== undefined && signal[i] !== undefined ? v - (signal[i] as number) : undefined,
+  );
+  return { macd, signal, hist };
+}
+
 export function formatUsdt(amount: number, decimals: number = 2): string {
   return new Intl.NumberFormat('en-US', {
     style: 'currency',

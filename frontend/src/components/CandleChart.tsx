@@ -1,7 +1,7 @@
 import React, { useState, useMemo, useRef, useEffect } from 'react';
 import { useSigForge } from '../context/SigForgeContext';
 import { TimeFrame, KlineBar } from '../types';
-import { formatUsdt, formatPercent, formatCompactUsd, formatBps } from '../utils/math';
+import { formatUsdt, formatPercent, formatCompactUsd, formatBps, calculateRSI, calculateMACD } from '../utils/math';
 import { Clock, ZoomIn, ZoomOut, RotateCcw, ArrowRightToLine, Activity } from 'lucide-react';
 
 export const CandleChart: React.FC = () => {
@@ -20,6 +20,12 @@ export const CandleChart: React.FC = () => {
   const [panOffset, setPanOffset] = useState<number>(0);
   const [isDragging, setIsDragging] = useState<boolean>(false);
   const [dragStartX, setDragStartX] = useState<number>(0);
+  // Adjustable indicator params
+  const [rsiPeriod, setRsiPeriod] = useState<number>(14);
+  const [macdVisible, setMacdVisible] = useState<boolean>(true);
+  const [macdFast, setMacdFast] = useState<number>(12);
+  const [macdSlow, setMacdSlow] = useState<number>(26);
+  const [macdSignal, setMacdSignal] = useState<number>(9);
 
   const containerRef = useRef<HTMLDivElement>(null);
 
@@ -98,7 +104,7 @@ export const CandleChart: React.FC = () => {
 
   // RSI path on visible bars
   const rsiPath = useMemo(() => {
-    const rsis = visibleKlines.map(k => k.rsi);
+    const rsis = calculateRSI(visibleKlines.map(k => k.close), rsiPeriod);
     let path = '';
     const step = chartWidth / (rsis.length - 1 || 1);
     rsis.forEach((r, idx) => {
@@ -109,7 +115,31 @@ export const CandleChart: React.FC = () => {
       else path += ` L ${x.toFixed(1)} ${y.toFixed(1)}`;
     });
     return path;
-  }, [visibleKlines]);
+  }, [visibleKlines, rsiPeriod]);
+
+  const macdData = useMemo(() => {
+    if (!macdVisible) return null;
+    return calculateMACD(visibleKlines.map(k => k.close), macdFast, macdSlow, macdSignal);
+  }, [visibleKlines, macdVisible, macdFast, macdSlow, macdSignal]);
+
+  const macdBounds = useMemo(() => {
+    if (!macdData) return { min: -1, max: 1 };
+    let min = 0;
+    let max = 0;
+    (['macd', 'signal', 'hist'] as const).forEach(key => {
+      macdData[key].forEach(v => {
+        if (v !== undefined) {
+          if (v < min) min = v;
+          if (v > max) max = v;
+        }
+      });
+    });
+    const pad = (max - min) * 0.1 || 1;
+    return { min: min - pad, max: max + pad };
+  }, [macdData]);
+
+  const macdZeroY = (v: number) =>
+    ((macdBounds.max - v) / (macdBounds.max - macdBounds.min || 1)) * 60;
 
   // Mouse wheel zoom handler
   const handleWheel = (e: React.WheelEvent<HTMLDivElement>) => {
@@ -309,7 +339,7 @@ export const CandleChart: React.FC = () => {
               )}
               {activeBar.rsi !== undefined && (
                 <span className="text-violet-400 font-semibold">
-                  RSI(14): {activeBar.rsi.toFixed(1)}
+                RSI({rsiPeriod}): {calculateRSI(klines.map(c => c.close), rsiPeriod)[klines.indexOf(activeBar)]?.toFixed(1) ?? '--'}
                 </span>
               )}
             </>
@@ -505,8 +535,22 @@ export const CandleChart: React.FC = () => {
       <div className="p-3 bg-[#0c1222] border-t border-slate-800/80">
         <div className="flex items-center justify-between text-xs font-mono mb-1 text-slate-400">
           <span className="flex items-center gap-1.5 text-violet-300 font-semibold">
-            <Activity className="w-3 h-3 text-violet-400" /> RSI (14 Period Oscillator)
+            <Activity className="w-3 h-3 text-violet-400" /> RSI Oscillator
           </span>
+          <label className="flex items-center gap-1 text-[11px]">
+            Period:
+            <input
+              type="number"
+              min={2}
+              max={50}
+              value={rsiPeriod}
+              onChange={e => {
+                const v = parseInt(e.target.value, 10);
+                if (!isNaN(v) && v >= 2 && v <= 50) setRsiPeriod(v);
+              }}
+              className="w-12 px-1 py-0.5 bg-slate-950 border border-slate-700 rounded text-center text-violet-300"
+            />
+          </label>
           <span className="text-slate-400 text-[11px]">
             Current:{' '}
             <span className="font-bold text-violet-400">
@@ -548,6 +592,87 @@ export const CandleChart: React.FC = () => {
           {/* RSI Path */}
           {rsiPath && <path d={rsiPath} fill="none" stroke="#a855f7" strokeWidth="1.8" />}
         </svg>
+      </div>
+
+      {/* MACD Sub-Panel (adjustable) */}
+      <div className="p-3 bg-[#0c1222] border-t border-slate-800/80">
+        <div className="flex items-center justify-between text-xs font-mono mb-1 text-slate-400">
+          <label className="flex items-center gap-2 text-emerald-300 font-semibold cursor-pointer">
+            <input
+              type="checkbox"
+              checked={macdVisible}
+              onChange={e => setMacdVisible(e.target.checked)}
+              className="rounded bg-slate-950 border-slate-700 text-cyan-500 focus:ring-0 cursor-pointer"
+            />
+            MACD
+          </label>
+          {macdVisible && (
+            <div className="flex items-center gap-1 text-[11px]">
+              {[
+                { label: 'Fast', value: macdFast, set: setMacdFast, min: 2, max: 50 },
+                { label: 'Slow', value: macdSlow, set: setMacdSlow, min: 3, max: 100 },
+                { label: 'Signal', value: macdSignal, set: setMacdSignal, min: 2, max: 50 },
+              ].map(p => (
+                <label key={p.label} className="flex items-center gap-0.5">
+                  {p.label}:
+                  <input
+                    type="number"
+                    min={p.min}
+                    max={p.max}
+                    value={p.value}
+                    onChange={e => {
+                      const v = parseInt(e.target.value, 10);
+                      if (!isNaN(v) && v >= p.min && v <= p.max) p.set(v);
+                    }}
+                    className="w-12 px-1 py-0.5 bg-slate-950 border border-slate-700 rounded text-center text-emerald-300"
+                  />
+                </label>
+              ))}
+            </div>
+          )}
+        </div>
+        {macdVisible && macdData && (
+          <svg viewBox={`0 0 ${chartWidth} 60`} className="w-full h-14 block overflow-visible">
+            <line x1="0" y1={macdZeroY(0)} x2={chartWidth} y2={macdZeroY(0)} stroke="#334155" strokeWidth="0.8" />
+            {macdData.hist.map((v, idx) => {
+              if (v === undefined) return null;
+              const zero = macdZeroY(0);
+              const y = macdZeroY(v);
+              const barWidth = Math.max(1.5, chartWidth / macdData.hist.length * 0.6);
+              return (
+                <rect
+                  key={`hist-${idx}`}
+                  x={idx * (chartWidth / macdData.hist.length) + barWidth * 0.25}
+                  y={Math.min(zero, y)}
+                  width={barWidth}
+                  height={Math.max(Math.abs(zero - y), 0.5)}
+                  fill={v >= 0 ? '#10b981' : '#f43f5e'}
+                  opacity={0.55}
+                />
+              );
+            })}
+            {(() => {
+              const line = (arr: (number | undefined)[], color: string, dash?: string) => {
+                let path = '';
+                const step = chartWidth / (arr.length - 1 || 1);
+                arr.forEach((v, idx) => {
+                  if (v === undefined) return;
+                  const x = idx * step;
+                  const y = macdZeroY(v);
+                  if (!path) path = `M ${x.toFixed(1)} ${y.toFixed(1)}`;
+                  else path += ` L ${x.toFixed(1)} ${y.toFixed(1)}`;
+                });
+                return path ? <path d={path} fill="none" stroke={color} strokeWidth="1.6" strokeDasharray={dash} /> : null;
+              };
+              return (
+                <>
+                  {line(macdData.macd, '#06b6d4')}
+                  {line(macdData.signal, '#f59e0b', '3 2')}
+                </>
+              );
+            })()}
+          </svg>
+        )}
       </div>
     </div>
   );

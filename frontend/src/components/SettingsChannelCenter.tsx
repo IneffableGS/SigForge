@@ -355,9 +355,19 @@ export const SettingsChannelCenter: React.FC = () => {
                     onChange={e =>
                       setConfig({
                         ...config,
-                        smtp: { ...config.smtp, port: Number(e.target.value) },
+                        // Allow clearing while typing; clamp to a positive integer on commit.
+                        smtp: {
+                          ...config.smtp,
+                          port: e.target.value === '' ? ('' as unknown as number) : Math.max(1, parseInt(e.target.value, 10) || 1),
+                        },
                       })
                     }
+                    onBlur={e => {
+                      if (e.target.value === '') {
+                        setConfig({ ...config, smtp: { ...config.smtp, port: 587 } });
+                      }
+                    }}
+                    min={1}
                     className="w-20 px-3 py-2 bg-slate-950 border border-slate-800 rounded-lg text-slate-200 font-mono text-xs focus:border-cyan-500 outline-none"
                   />
                   <label className="flex items-center space-x-1.5 text-slate-400 cursor-pointer">
