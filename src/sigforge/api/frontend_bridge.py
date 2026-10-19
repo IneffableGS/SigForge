@@ -338,11 +338,11 @@ async def bridge_p1_evidence_chain(request: Request, hypothesis_id: str) -> dict
 
 
 @router.get("/lifecycle/p3/decay")
-async def bridge_p3_decay(request: Request) -> dict[str, Any]:
+async def bridge_p3_decay(request: Request, symbol: str = "BTC/USDT", regime: str = "") -> dict[str, Any]:
     monitor = getattr(request.app.state.sf, "alpha_decay_monitor", None)
     if monitor is None or not hasattr(monitor, "snapshot"):
         raise HTTPException(status_code=501, detail="DECAY_MONITOR_NOT_WIRED: server runtime has no alpha_decay_monitor")
-    return {"snapshot": monitor.snapshot(), "source": "alpha-decay-monitor"}
+    return {"symbol": symbol, "snapshot": monitor.snapshot(symbol, regime), "source": "alpha-decay-monitor"}
 
 
 # --- EXPLICITLY NOT WIRED: 501 with machine-readable reason (never fabricate) ---
@@ -538,6 +538,25 @@ class IssueD7Body(BaseModel):
     attempt_cap: int = 1
 
 
+def _d7_stores(request: Request) -> tuple[Any, Any, Any]:
+    """Resolve (authorization_store, decision_store, canonical_adapter) via the
+    cold-start provenance assembly — the same composition root as the CLI."""
+    sf = request.app.state.sf
+    store = getattr(sf, "production_authorization_store", None)
+    decision_store = getattr(sf, "strategy_decision_store", None)
+    adapter = getattr(sf, "canonical_adapter", None)
+    if store is not None and decision_store is not None and adapter is not None:
+        return store, decision_store, adapter
+    from sigforge.application.production_provenance_assembly import (
+        build_production_provenance_assembly,
+    )
+
+    assembly = build_production_provenance_assembly(
+        data_dir=str(getattr(sf, "data_dir", "data"))
+    )
+    return assembly.authorization_store, assembly.strategy_decision_store, assembly.strategy_decision_adapter
+
+
 @router.post("/governance/issue-d7")
 async def bridge_issue_d7(request: Request, body: IssueD7Body) -> dict[str, Any]:
     """Delegate to the authorized D7 producer (whole-graph revalidation, fail-closed)."""
@@ -549,15 +568,12 @@ async def bridge_issue_d7(request: Request, body: IssueD7Body) -> dict[str, Any]
         produce_production_execution_authorization,
     )
 
-    sf = request.app.state.sf
-    store = getattr(sf, "production_authorization_store", None)
-    decision_store = getattr(sf, "strategy_decision_store", None)
-    canonical_adapter = getattr(sf, "canonical_adapter", None)
-    if store is None or decision_store is None or canonical_adapter is None:
-        raise HTTPException(
-            status_code=501,
-            detail="AUTHORIZATION_STORES_NOT_WIRED: server runtime lacks production_authorization_store / strategy_decision_store / canonical_adapter",
-        )
+    try:
+        store, decision_store, canonical_adapter = _d7_stores(request)
+    except HTTPException:
+        raise
+    except Exception as exc:
+        raise HTTPException(status_code=501, detail=f"AUTHORIZATION_ASSEMBLY_FAILED: {exc}") from exc
     try:
         record = produce_production_execution_authorization(
             strategy_decision_id=body.strategy_decision_id,
@@ -594,10 +610,12 @@ async def bridge_revoke_d7(request: Request, body: RevokeD7Body) -> dict[str, An
         revoke_production_execution_authorization,
     )
 
-    sf = request.app.state.sf
-    store = getattr(sf, "production_authorization_store", None)
-    if store is None:
-        raise HTTPException(status_code=501, detail="AUTHORIZATION_STORES_NOT_WIRED: server runtime lacks production_authorization_store")
+    try:
+        store, _, _ = _d7_stores(request)
+    except HTTPException:
+        raise
+    except Exception as exc:
+        raise HTTPException(status_code=501, detail=f"AUTHORIZATION_ASSEMBLY_FAILED: {exc}") from exc
     try:
         record = revoke_production_execution_authorization(
             authorization_id=body.authorization_id,

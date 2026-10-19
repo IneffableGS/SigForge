@@ -293,6 +293,19 @@ def build_demo_app(
     )
 
 
+def _attach_bridge_runtime(app: Any, settings: Any, signal_store: Any) -> None:
+    """Expose read-only governance/monitor objects for the /api bridge."""
+    try:
+        from sigforge.layer7_evolution.alpha.ops_gate import build_alpha_decay_monitor
+
+        app.alpha_decay_monitor = build_alpha_decay_monitor(
+            settings.alpha,
+            signal_store,
+        )
+    except Exception:  # noqa: BLE001 - bridge endpoint reports NOT_WIRED when absent
+        app.alpha_decay_monitor = None
+
+
 def build_dry_run_app(
     *,
     config_dir: str | Path = "config",
@@ -462,6 +475,7 @@ def build_dry_run_app(
     )
     if mode_runtime is not None:
         mode_runtime.attach_app(app)
+    _attach_bridge_runtime(app, settings, signal_store)
     return app
 
 
@@ -657,6 +671,7 @@ def build_testnet_app(
     )
     if mode_runtime is not None:
         mode_runtime.attach_app(app)
+    _attach_bridge_runtime(app, settings, signal_store)
     return app
 
 
@@ -841,6 +856,7 @@ def build_live_app(
     )
     if mode_runtime is not None:
         mode_runtime.attach_app(app)
+    _attach_bridge_runtime(app, settings, signal_store)
     return app
 
 
@@ -1008,6 +1024,7 @@ def build_paper_app(
     )
     if mode_runtime is not None:
         mode_runtime.attach_app(app)
+    _attach_bridge_runtime(app, settings, signal_store)
     return app
 
 

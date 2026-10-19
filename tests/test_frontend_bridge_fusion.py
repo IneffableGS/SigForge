@@ -65,8 +65,17 @@ def test_kill_switch_trigger_and_status_and_reset(client):
     assert reset.json()["status"]["state"] == "halted"
 
 
-def test_issue_d7_fails_closed_without_stores(client):
-    res = client.post(
+def test_issue_d7_fails_closed_on_unknown_decision(tmp_path):
+    """With a real (empty) provenance assembly, an unknown decision id fails closed."""
+    app = FastAPI()
+    app.include_router(router)
+
+    class SF:
+        data_dir = tmp_path
+
+    app.state.sf = SF()
+    c = TestClient(app)
+    res = c.post(
         "/api/governance/issue-d7",
         json={
             "strategy_decision_id": "sd-1",
@@ -80,17 +89,25 @@ def test_issue_d7_fails_closed_without_stores(client):
             "valid_until": "2026-10-21T00:00:00+00:00",
         },
     )
-    assert res.status_code == 501
-    assert "AUTHORIZATION_STORES_NOT_WIRED" in res.json()["detail"]
+    assert res.status_code == 422
+    assert "D7_REJECTED" in res.json()["detail"]
 
 
-def test_revoke_d7_fails_closed_without_store(client):
-    res = client.post(
+def test_revoke_d7_fails_closed_on_unknown_authorization(tmp_path):
+    app = FastAPI()
+    app.include_router(router)
+
+    class SF:
+        data_dir = tmp_path
+
+    app.state.sf = SF()
+    c = TestClient(app)
+    res = c.post(
         "/api/governance/revoke-d7",
         json={"authorization_id": "auth-1", "revoked_by": "human", "reason": "ops"},
     )
-    assert res.status_code == 501
-    assert "AUTHORIZATION_STORES_NOT_WIRED" in res.json()["detail"]
+    assert res.status_code == 422
+    assert "D7_REVOKE_REJECTED" in res.json()["detail"]
 
 
 def test_cost_model_returns_production_constant(client):

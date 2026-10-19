@@ -1,4 +1,4 @@
-# Master Fusion Implementation Record — 2026-10-20
+﻿# Master Fusion Implementation Record — 2026-10-20
 
 > Authority: user approved ALL batches (incl. governance high-risk POSTs), one-shot.
 > Scope: FastAPI surface fusion with origin/master functionality. Tech stack: Python + FastAPI + TS/React enforced.
@@ -13,13 +13,13 @@
 | GET /api/binance/spec/{symbol} | exchangeInfo filters |
 | GET /api/binance/test-connection | fapi /fapi/v1/ping |
 | GET/POST /api/governance/kill-switch(+ /reset, GET status) | `KillSwitch` via `application.execution_admin` seam (real SafetyStateMachine; trigger needs confirm=KILL_HALT, resume additionally requires verified Execution Truth) |
-| POST /api/governance/issue-d7 | `produce_production_execution_authorization` (whole-graph revalidation, fail-closed) |
-| POST /api/governance/revoke-d7 | `revoke_production_execution_authorization` (append-only) |
+| POST /api/governance/issue-d7 | `produce_production_execution_authorization` via `build_production_provenance_assembly(data_dir)` (CLI composition root, whole-graph revalidation, fail-closed) |
+| POST /api/governance/revoke-d7 | `revoke_production_execution_authorization` via the same assembly (append-only) |
 | GET /api/observability/logs | `AlertStateStore` history |
 | GET /api/research/cost-model | `PRODUCTION_MIN_EDGE_BPS` (production_contract) |
 | GET /api/research/p1/pre-registered | `HypothesisRegistry` (when wired on runtime) |
 | GET /api/research/p1/evidence-chain/{id} | registry ledger events |
-| GET /api/lifecycle/p3/decay | alpha_decay_monitor snapshot (when wired) |
+| GET /api/lifecycle/p3/decay | AlphaDecayMonitor.snapshot(symbol) — wired on ALL factory builders via `_attach_bridge_runtime` |
 | POST /api/governance/evaluate-d8 | `current_production_execution_eligibility` (canonical D8 predicate, read-only, fail-closed) |
 
 ## Deliberately NOT wired (501 with machine-readable reason — evidence-backed)
@@ -36,10 +36,7 @@
 
 ## Runtime wiring note
 
-issue-d7/revoke-d7/p1/decay endpoints activate when `app.state.sf` exposes the
-corresponding stores (`production_authorization_store`, `strategy_decision_store`,
-`canonical_adapter`, `hypothesis_registry`, `alpha_decay_monitor`); otherwise they
-return 501 `*_NOT_WIRED` — the producer's own fail-closed semantics, not new rules.
+issue-d7/revoke-d7 resolve stores through `build_production_provenance_assembly` (the CLI composition root). decay is wired on every factory builder. p1/pre-registered activates only if a persistent hypothesis registry is attached (the current HypothesisRegistry is in-memory/CLI-scoped, so it stays 501).
 
 ## Verification (actual runs)
 
