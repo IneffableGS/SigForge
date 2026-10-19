@@ -10,7 +10,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
@@ -151,3 +151,51 @@ def mount_frontend(app: Any) -> None:
     if _DIST.is_dir():
         app.mount("/ui/react", StaticFiles(directory=str(_DIST), html=True), name="frontend")
 
+
+# --- HIGH RISK: fail-closed, explicit refusal (never fabricate success) ---
+
+
+@router.post("/binance/order")
+async def bridge_binance_order_rejected() -> dict[str, Any]:
+    """FAIL-CLOSED: trading requires authenticated session + governance gates."""
+    raise HTTPException(status_code=403, detail="TRADING_REQUIRES_AUTH: use /trade endpoint with API key and governance authorization")
+
+
+@router.post("/governance/issue-d7")
+async def bridge_issue_d7_rejected() -> dict[str, Any]:
+    """FAIL-CLOSED: D7 authorization requires human governance decision."""
+    raise HTTPException(status_code=403, detail="GOVERNANCE_REQUIRES_AUTH: D7 authorization requires human decision + authenticated session")
+
+
+@router.post("/governance/revoke-d7")
+async def bridge_revoke_d7_rejected() -> dict[str, Any]:
+    """FAIL-CLOSED: D7 revocation requires authenticated governance session."""
+    raise HTTPException(status_code=403, detail="GOVERNANCE_REQUIRES_AUTH: D7 revocation requires authenticated session")
+
+
+# --- NOT YET WIRED: explicit 501, not fabricating data ---
+
+
+@router.post("/models/ai-assist")
+async def bridge_ai_assist_not_wired() -> dict[str, Any]:
+    raise HTTPException(status_code=501, detail="NOT_IMPLEMENTED: AI assistant bridge not yet wired to Python llm_client")
+
+
+@router.post("/models/compare")
+async def bridge_model_compare_not_wired() -> dict[str, Any]:
+    raise HTTPException(status_code=501, detail="NOT_IMPLEMENTED: model comparison bridge not yet wired")
+
+
+@router.post("/models/experiments")
+async def bridge_model_experiments_not_wired() -> dict[str, Any]:
+    raise HTTPException(status_code=501, detail="NOT_IMPLEMENTED: experiment creation bridge not yet wired")
+
+
+@router.post("/research/claim-evaluate")
+async def bridge_claim_evaluate_not_wired() -> dict[str, Any]:
+    raise HTTPException(status_code=501, detail="NOT_IMPLEMENTED: claim evaluation bridge not yet wired to AlphaGate")
+
+
+@router.post("/simulation/run")
+async def bridge_simulation_run_not_wired() -> dict[str, Any]:
+    raise HTTPException(status_code=501, detail="NOT_IMPLEMENTED: simulation bridge not yet wired to execution pipeline")
