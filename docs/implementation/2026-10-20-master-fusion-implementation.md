@@ -20,10 +20,10 @@
 | GET /api/research/p1/pre-registered | `HypothesisRegistry` (when wired on runtime) |
 | GET /api/research/p1/evidence-chain/{id} | registry ledger events |
 | GET /api/lifecycle/p3/decay | alpha_decay_monitor snapshot (when wired) |
+| POST /api/governance/evaluate-d8 | `current_production_execution_eligibility` (canonical D8 predicate, read-only, fail-closed) |
 
 ## Deliberately NOT wired (501 with machine-readable reason — evidence-backed)
 
-- `evaluate-d8`: no callable local D8 evaluation service.
 - `leverage-brackets`: signed Binance endpoint; frontend uses static official table.
 - `notifications/config|test|dispatch`: no persistent notification-config service.
 - `baseline/manifest|verify`: P0 baseline runs via scripts/b1_p0_baseline.py (no REST task runner).

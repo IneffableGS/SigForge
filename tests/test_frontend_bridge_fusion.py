@@ -101,7 +101,6 @@ def test_cost_model_returns_production_constant(client):
 
 def test_not_wired_endpoints_are_explicit_501(client):
     for path in (
-        "/api/governance/evaluate-d8",
         "/api/notifications/config",
         "/api/simulation/four-truths",
         "/api/infra/p4/jobs",
@@ -109,6 +108,15 @@ def test_not_wired_endpoints_are_explicit_501(client):
     ):
         res = client.get(path) if path in ("/api/simulation/four-truths", "/api/infra/p4/jobs") else client.post(path)
         assert res.status_code == 501, path
+
+
+def test_evaluate_d8_delegates_fail_closed(client):
+    res = client.post("/api/governance/evaluate-d8", json={})
+    assert res.status_code == 200
+    verdict = res.json()["verdict"]
+    # All-false inputs must produce an ineligible verdict (never PASS by default).
+    assert verdict["real_trading_eligible"] is False
+    assert verdict["blockers"]
 
 
 def test_binance_order_stays_fail_closed(client):

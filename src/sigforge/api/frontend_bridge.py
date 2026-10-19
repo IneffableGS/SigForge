@@ -359,9 +359,33 @@ async def bridge_binance_order_rejected() -> dict[str, Any]:
     )
 
 
+class EvaluateD8Body(BaseModel):
+    authorization_valid: bool = False
+    canonical_production_provenance_valid: bool = False
+    trade_intent_valid: bool = False
+    risk_valid: bool = False
+    hitl_valid: bool = False
+    venue_valid: bool = False
+
+
 @router.post("/governance/evaluate-d8")
-async def bridge_evaluate_d8_not_wired() -> dict[str, Any]:
-    raise HTTPException(status_code=501, detail="NOT_WIRED: no callable D8 evaluation service in local runtime")
+async def bridge_evaluate_d8(request: Request, body: EvaluateD8Body) -> dict[str, Any]:
+    """Delegate to the canonical D8 eligibility predicate (fail-closed, read-only)."""
+    from sigforge.application.production_execution_eligibility import (
+        current_production_execution_eligibility,
+    )
+
+    verdict = current_production_execution_eligibility(
+        authorization_valid=body.authorization_valid,
+        canonical_production_provenance_valid=body.canonical_production_provenance_valid,
+        trade_intent_valid=body.trade_intent_valid,
+        risk_valid=body.risk_valid,
+        hitl_valid=body.hitl_valid,
+        venue_valid=body.venue_valid,
+        app=request.app,
+    )
+    payload = verdict.to_payload() if hasattr(verdict, "to_payload") else {"verdict": str(verdict)}
+    return {"verdict": payload, "source": "c06-d8-predicate"}
 
 
 @router.get("/binance/leverage-brackets")
