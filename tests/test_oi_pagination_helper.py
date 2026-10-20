@@ -43,7 +43,6 @@ def test_paginated_oi_dedup_sorted_and_bounded():
     )
 
     # two windows with an overlapping duplicate timestamp + older rows
-    day = 86400
     win_a = _page([(1_700_000_000, 100.0), (1_700_086_400, 101.0)])  # newest
     win_b = _page([(1_699_913_600, 99.0), (1_700_000_000, 100.0)])  # overlap dup
 
@@ -83,7 +82,6 @@ def test_paginated_oi_max_pages_guard():
     )
 
     # server keeps returning the same window -> cursor stalls -> bounded pages
-    day = 86400
     same = _page([(1_700_000_000, 100.0), (1_700_086_400, 101.0)])
 
     async def run():

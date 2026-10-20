@@ -22,7 +22,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from decimal import Decimal
-from typing import Any, Sequence
+from typing import TYPE_CHECKING, Any, Sequence
 
 from sigforge.application.strategy_authority import CertifiedStrategyVersion
 from sigforge.application.strategy_engine.authority import evaluate_strategy_authority
@@ -53,6 +53,9 @@ from sigforge.layer7_evolution.research.rolling_window import (
     RollingWindowError,
     build_rolling_window,
 )
+
+if TYPE_CHECKING:
+    from sigforge.application.decision_store import DecisionStore
 
 ACTION_NO_CERTIFIED_STRATEGY = "NO_CERTIFIED_STRATEGY"
 ACTION_NO_DECISION = "NO_DECISION"

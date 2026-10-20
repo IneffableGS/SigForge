@@ -1,4 +1,4 @@
-﻿# src/sigforge/layer7_evolution/alpha/execution_quality.py
+# src/sigforge/layer7_evolution/alpha/execution_quality.py
 """Execution quality read-only observation (ADR-0306).
 
 Reads recorded slippage_bps from fill records and computes execution_quality

@@ -369,7 +369,7 @@ def test_registry_append_only_history_and_receipt(tmp_path) -> None:
         promoted_by="test",
         human_approved=False,
     )
-    r2 = registry.record(
+    registry.record(
         model_id="m1",
         from_stage="research",
         to_stage="backtest",

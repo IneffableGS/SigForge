@@ -18,7 +18,7 @@ import urllib.request
 import zipfile
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Iterable
+from typing import Any, Iterable, Sequence
 
 import numpy as np
 import pandas as pd
@@ -206,7 +206,6 @@ def orderflow_feature_series(
         j = idx
         while j < n and ts[j] <= t:
             j += 1
-        seg = df.iloc[idx:j]
         if idx < j:
             s = signed[idx:j]
             buy = s[s > 0].sum()

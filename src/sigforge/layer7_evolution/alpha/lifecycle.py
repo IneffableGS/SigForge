@@ -1,4 +1,4 @@
-﻿# src/sigforge/layer7_evolution/alpha/lifecycle.py
+# src/sigforge/layer7_evolution/alpha/lifecycle.py
 """Hypothesis Lifecycle Ledger (ADR-EP1 #5 / AD-5, Architecture Freeze A2 v0.1).
 
 The Lifecycle Ledger is the source of truth for AlphaHypothesis lifecycle

@@ -427,7 +427,6 @@ def test_qualification_multiplicity_verified_passes() -> None:
     )
     # COMPUTED (declared method + adjusted stats) is still NOT VERIFIED
     assert governance.status == "COMPUTED"
-    tmp = None
     result = _build_qr(
         research_unit_ref="unit-qr",
         research_unit_identity_sha256=hex64("identity"),

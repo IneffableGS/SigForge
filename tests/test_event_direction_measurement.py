@@ -63,7 +63,7 @@ def test_forward_starts_at_entry_not_signal():
     assert longs
     e = longs[0]
     points = measure_event_direction_oos(bars, events, direction=1, horizon_bars=9)
-    pt = next(p for p in points if p.ts == bars[e.index]["timestamp"] or True)
+    next(p for p in points if p.ts == bars[e.index]["timestamp"] or True)
     entry_close = float(bars[e.index + 1]["close"])
     exit_close = float(bars[e.index + 1 + 9]["close"])
     expected = exit_close / entry_close - 1.0

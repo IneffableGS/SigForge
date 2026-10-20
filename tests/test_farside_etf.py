@@ -52,7 +52,7 @@ def test_sync_asset_writes_json(tmp_path, monkeypatch):
         "sigforge.layer1_data.sources.farside_etf.fetch_farside_html",
         lambda asset: html,
     )
-    out = sync_farside_asset("btc", out_dir=tmp_path)
+    sync_farside_asset("btc", out_dir=tmp_path)
     path = tmp_path / "btc.json"
     assert path.is_file()
     data = json.loads(path.read_text(encoding="utf-8"))

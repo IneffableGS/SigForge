@@ -2,8 +2,8 @@ from __future__ import annotations
 
 import argparse
 import asyncio
-import json
 import sys
+from typing import TYPE_CHECKING
 
 from sigforge.contracts.exit_codes import ExitCode
 
@@ -19,6 +19,9 @@ from sigforge.cli.helpers import (
     tradeable_snapshot,
 )
 from sigforge.cli.symbol_picker import interactive_pick_symbols
+
+if TYPE_CHECKING:
+    from sigforge.core.config.binance_env import BinanceEnvironment
 
 
 def _resolve_analyze_symbol(args, app) -> str:

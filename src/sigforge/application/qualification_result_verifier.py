@@ -46,7 +46,7 @@ def verify_qualification_result(
     reasons: list[str] = []
     if result is None:
         return QualificationVerdict(ok=False, reasons=("RESULT_MISSING",))
-    recomputed = result.qualification_result_fingerprint
+    result.qualification_result_fingerprint
     # tamper detection is meaningful only for persisted artifacts
     if store is not None:
         try:

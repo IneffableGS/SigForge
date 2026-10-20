@@ -100,7 +100,6 @@ def cmd_issue_production_execution_authorization(args: argparse.Namespace) -> in
 
 
 def cmd_revoke_production_execution_authorization(args: argparse.Namespace) -> int:
-    config_dir = Path(args.config_dir or "config")
     data_dir = Path(args.data_dir or "data")
     store = ProductionExecutionAuthorizationStore(
         Path(data_dir)

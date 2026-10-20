@@ -5,12 +5,16 @@ from __future__ import annotations
 import inspect
 from datetime import datetime, timezone
 from decimal import Decimal
+from typing import TYPE_CHECKING
 
 import pytest
 
 from sigforge.application.snapshot_identity import snapshot_input_hash
 from sigforge.contracts.provenance import DecisionProvenance
 from sigforge.layer4_decision.provenance import build_provenance_v2
+
+if TYPE_CHECKING:
+    from sigforge.contracts.intent import TradeIntent
 
 
 def _snapshot(close=101.0):

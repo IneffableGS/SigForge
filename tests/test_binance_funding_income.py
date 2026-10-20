@@ -146,7 +146,7 @@ def test_signed_request_carries_no_secret_material() -> None:
     assert "timestamp=" in url and "recvWindow=" in url and "signature=" in url
     signature = url.split("signature=")[1]
     assert len(signature) == 64 and all(c in "0123456789abcdef" for c in signature)
-    assert f"incomeType=FUNDING_FEE" in url
+    assert "incomeType=FUNDING_FEE" in url
     assert BINANCE_INCOME_PATH in url
 
 

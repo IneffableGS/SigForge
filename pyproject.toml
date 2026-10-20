@@ -92,6 +92,23 @@ markers = [
 # Dead-code: `vulture src/ tests/ freqtrade/ vulture_whitelist.py` (allowlist);
 # strict imports only: `vulture src/ tests/ freqtrade/ --min-confidence 80`
 
+[tool.ruff]
+target-version = "py311"
+# Frozen Zone (config/governance.yaml frozen_paths) must stay zero-diff, so it
+# is not linted.
+extend-exclude = [
+    "src/sigforge/layer5_execution",
+    "src/sigforge/core/config/binance_env.py",
+    "src/sigforge/core/secrets",
+    "src/sigforge/application/live_preflight.py",
+]
+
+[tool.ruff.lint]
+# Minimal pyflakes baseline (CI: `ruff check src tests`). F401 is off because
+# many modules re-export names on purpose.
+select = ["F", "E9"]
+ignore = ["F401"]
+
 [tool.coverage.run]
 source = ["sigforge"]
 

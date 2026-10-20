@@ -238,7 +238,7 @@ def _pipeline(tmp_path, exchange: FakeExchange) -> ExecutionPipeline:
         TradingMode,
     )
 
-    settings = load_sigforge_settings("config/pilot")
+    load_sigforge_settings("config/pilot")
     repo = Repository(tmp_path / "sigforge.db")
     return ExecutionPipeline(
         exchange,

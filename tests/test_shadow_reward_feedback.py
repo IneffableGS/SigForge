@@ -107,7 +107,7 @@ def test_idempotent_same_day_skipped() -> None:
     metrics = _metrics(momentum=_stats())
     now = datetime(2026, 8, 8, tzinfo=timezone.utc)
 
-    first = feedback.feedback_from_metrics(
+    feedback.feedback_from_metrics(
         metrics,
         family_arm_map={"momentum": "arm_momentum"},
         scorecard=scorecard,

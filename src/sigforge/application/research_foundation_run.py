@@ -73,7 +73,6 @@ from sigforge.layer7_evolution.alpha.evidence_pipeline import (
 from sigforge.layer7_evolution.alpha.evidence_validation import (
     validate_alpha_evidence,
 )
-from sigforge.layer7_evolution.alpha.hypothesis_registry import HypothesisRegistry
 
 RUN_PROTOCOL_VERSION = "vs02b-ma-crossover-v1"
 HYPOTHESIS_ID = "H03"

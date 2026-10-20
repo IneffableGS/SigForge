@@ -61,7 +61,7 @@ def _make_risk(approved=True):
 class TestDetectRegimeWithProbability:
     def test_returns_assessment_with_probability(self):
         snapshot = _make_snapshot()
-        reports = _make_reports()
+        _make_reports()
         assessment = detect_regime_with_probability(snapshot)
         assert assessment.dominant_regime in ("trending", "ranging", "high_volatility", "event_risk")
         assert isinstance(assessment.regime_probability, dict)
@@ -70,7 +70,7 @@ class TestDetectRegimeWithProbability:
 
     def test_dominant_matches_legacy_detect_regime(self):
         snapshot = _make_snapshot()
-        reports = _make_reports()
+        _make_reports()
         legacy = detect_regime(snapshot)
         assessment = detect_regime_with_probability(snapshot)
         assert legacy == assessment.dominant_regime

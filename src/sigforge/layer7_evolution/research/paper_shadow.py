@@ -78,7 +78,7 @@ class SimulatedFillAdapter:
             raise ValueError("non-positive market price or quantity")
         entry = intent.entry
         risk_pct = entry.risk_budget_pct if entry is not None else None
-        stop = intent.exit.stop_loss_pct
+        intent.exit.stop_loss_pct
         notional = (
             (market_price * quantity)
             if risk_pct is None

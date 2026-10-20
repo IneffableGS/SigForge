@@ -13,7 +13,6 @@ no D7 authorization is created (D7 belongs after the StrategyDecision).
 from __future__ import annotations
 
 from dataclasses import replace as dc_replace
-from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 from types import SimpleNamespace
 

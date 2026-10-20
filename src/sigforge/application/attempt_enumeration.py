@@ -189,7 +189,7 @@ def check_closed_revival(
     enumeration: EnumerationResult,
     *,
     closed_experiments: list[dict[str, Any]],
-) -> "RevivalVerdict":
+) -> "RevivalVerdict":  # noqa: F821 - function-local class
     """Reject enumerations whose declared cells match a CLOSED experiment.
 
     Identity match alone is sufficient to reject: a legitimately NEW research

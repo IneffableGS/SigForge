@@ -151,7 +151,7 @@ def test_t4_verdict_to_qualification(tmp_path) -> None:
 # T6 — insufficient -> no Candidate
 
 def test_t6_no_candidate_without_qualified(tmp_path) -> None:
-    out = _run(tmp_path)
+    _run(tmp_path)
     assert not (tmp_path / "run" / "candidate.json").exists()
     assert not (tmp_path / "run" / "claim" / "candidate.json").exists()
 

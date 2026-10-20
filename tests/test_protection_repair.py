@@ -104,7 +104,7 @@ def test_stop_loss_hedge_mode_uses_position_side_not_reduce_only():
 
 
 def _paper_pipeline(tmp_path, exchange: FakeExchange) -> tuple[ExecutionPipeline, Repository]:
-    settings = load_sigforge_settings("config/pilot")
+    load_sigforge_settings("config/pilot")
     repo = Repository(tmp_path / "sigforge.db")
     pipeline = ExecutionPipeline(
         exchange,

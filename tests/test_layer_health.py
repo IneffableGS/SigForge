@@ -16,10 +16,6 @@ from sigforge.core.config.settings import LayerHealthSettings, SigForgeSettings
 from sigforge.layer1_data.models import MarketSnapshot, OHLCVBar
 from sigforge.layer1_data.quality import FieldStatus
 from sigforge.layer2_forecast.schema import Forecast
-from sigforge.layer2_forecast.training.artifact import (
-    artifact_path_for,
-    metadata_path_for,
-)
 from sigforge.layer3_scenario.schema import ScenarioForecast
 
 

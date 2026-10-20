@@ -15,7 +15,7 @@ _EXT = r"(?:md|json|jsonl|py|txt|yaml|yml|csv)"
 # "docs/a/b.json" style literals (no glob or format placeholders).
 _LITERAL = re.compile(rf"docs/[A-Za-z0-9_.\-/]+\.{_EXT}\b")
 # ROOT / "docs" / "a" / "b.json" style joins.
-_JOIN = re.compile(rf"""["']docs["']((?:\s*/\s*["'][A-Za-z0-9_.\-]+["'])+)""")
+_JOIN = re.compile(r"""["']docs["']((?:\s*/\s*["'][A-Za-z0-9_.\-]+["'])+)""")
 
 # Paths that scripts *write* (outputs) or that are illustrative examples in
 # docstrings; they are not expected to exist in a clean checkout.

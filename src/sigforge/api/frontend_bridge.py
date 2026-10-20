@@ -47,9 +47,9 @@ def _empty_list() -> list[dict[str, Any]]:
 async def bridge_health(request: Request) -> dict[str, Any]:
     try:
         sf = request.app.state.sf
-        mode = sf.mode
+        sf.mode
     except Exception:
-        mode = "unknown"
+        pass
     return {
         "status": "OK",
         "timestamp_utc": _utc_now(),

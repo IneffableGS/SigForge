@@ -149,7 +149,7 @@ def test_invalid_still_invalid_for_malformed_package():
 
 
 def test_schema_rejects_bad_fingerprint():
-    with pytest.raises(ValidationError := __import__("pydantic").ValidationError):
+    with pytest.raises(__import__("pydantic").ValidationError):
         CertificationDecision(
             candidate_id="c",
             research_run_id="r",

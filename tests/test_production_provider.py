@@ -98,7 +98,7 @@ def test_provider_config_fingerprint_stable(tmp_path: Path) -> None:
 
 
 def test_build_provider_with_existing_store(tmp_path: Path) -> None:
-    store = _seed_store(tmp_path)
+    _seed_store(tmp_path)
     app = SimpleNamespace(data_dir=str(tmp_path), settings=None)
     provider = build_production_alpha_provider(app, profile=None)
     assert provider is not None

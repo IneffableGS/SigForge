@@ -3,7 +3,7 @@ from __future__ import annotations
 import asyncio
 import logging
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from sigforge.core.events.base import Event
 from sigforge.core.events.catalog import EventType

@@ -257,7 +257,7 @@ def test_cli_alpha_runtime_resolve(tmp_path, capsys) -> None:
     from sigforge.cli.main import main as cli_main
 
     data_dir = tmp_path / "data"
-    registry = _registry(tmp_path)
+    _registry(tmp_path)
     db = data_dir / "model_governance" / "alpha_registry.db"
     assert db.exists()
     before = db.read_bytes()

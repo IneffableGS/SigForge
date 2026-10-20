@@ -118,7 +118,7 @@ def signal_store(tmp_path_factory):
 
 def _seed_signals(store: SignalStore, symbol: str, n_days: int = 60) -> None:
     """Seed outcome_checked signals spread across days (per-bucket IC computable)."""
-    rng = random.Random(SEED)
+    random.Random(SEED)
     base = datetime(2026, 5, 1, tzinfo=timezone.utc)
     for d in range(n_days):
         ts = (base + timedelta(days=d, hours=8)).isoformat()

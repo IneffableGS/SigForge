@@ -18,10 +18,14 @@ import json
 from datetime import datetime, timezone
 from decimal import Decimal
 from pathlib import Path
+from typing import TYPE_CHECKING, Any
 
 from sigforge.pilot.context import PilotConfig, PilotPhase
 from sigforge.pilot.readiness import PilotReadinessGate
 from sigforge.pilot.state import PilotStateMachine, PilotStateStore
+
+if TYPE_CHECKING:
+    from sigforge.pilot.readiness import PilotReadinessReport
 
 # Per-phase real-execution enablement (independent, explicit, human-approved).
 # P2 Demo: approved 2026-08-22 (P2 Demo Enablement Wave).

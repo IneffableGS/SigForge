@@ -1,4 +1,4 @@
-﻿# src/sigforge/layer7_evolution/alpha/canonical.py
+# src/sigforge/layer7_evolution/alpha/canonical.py
 """Canonical evaluation layer (ADR-EP1 #2 / AD-2).
 
 Direction normalization does NOT modify the original IC. It produces a

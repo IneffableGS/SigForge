@@ -85,7 +85,7 @@ def test_replay_idempotent(tmp_path):
     factor_store = FactorPanelStore(str(tmp_path / "factor.db"))
     _seed(ohlcv)
     r1 = build_factor_panel(ohlcv, factor_store, universe=_universe())
-    rows_f1 = factor_store.count_rows() if hasattr(factor_store, "count_rows") else None
+    factor_store.count_rows() if hasattr(factor_store, "count_rows") else None
     r2 = build_factor_panel(ohlcv, factor_store, universe=_universe())
     # idempotent: identical stats; store rows do not grow
     assert r1["per_symbol"] == r2["per_symbol"]

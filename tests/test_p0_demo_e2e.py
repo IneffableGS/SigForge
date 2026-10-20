@@ -170,8 +170,8 @@ async def test_run_demo_e2e_has_no_force_open_parameter(tmp_path) -> None:
 
     from sigforge.application.p0_demo_e2e import run_demo_e2e
 
-    data_dir = _seed_demo_env(tmp_path)
-    settings = build_demo_settings(
+    _seed_demo_env(tmp_path)
+    build_demo_settings(
         SigForgeSettings(
             execution=ExecutionSettings(risk_guard_v0=True)
         )

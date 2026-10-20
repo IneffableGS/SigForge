@@ -1,4 +1,4 @@
-﻿# src/sigforge/layer7_evolution/alpha/policy.py
+# src/sigforge/layer7_evolution/alpha/policy.py
 """ValidationPolicy (ADR-EP1 #4 / AD-4).
 
 Single point of definition for validation thresholds, replacing module-level

@@ -29,8 +29,6 @@ def normalize_user_symbol(raw: str, *, quote: str = "USDT") -> str:
 
 def top_symbols_by_volume(app: SigForgeApp, *, limit: int = 10) -> list[str]:
     svc = universe_service_for(app)
-    u = app.settings.universe if app.settings else None
-    quote = (u.quote if u else "USDT").upper()
 
     def _rank(symbols: list[str], volumes: dict[str, float]) -> list[str]:
         if volumes:

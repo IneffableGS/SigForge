@@ -1,7 +1,5 @@
 """Phase 1 strategy v2 tests."""
 
-from types import SimpleNamespace
-
 import pytest
 
 from sigforge.intelligence.news_intelligence import NewsIntelligence, score_headlines

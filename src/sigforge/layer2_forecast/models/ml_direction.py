@@ -4,6 +4,7 @@ import logging
 import math
 from decimal import Decimal
 from pathlib import Path
+from typing import Any
 
 from sigforge.layer1_data.models import MarketSnapshot
 from sigforge.layer2_forecast.schema import RawForecast

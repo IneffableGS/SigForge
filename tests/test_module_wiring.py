@@ -10,7 +10,7 @@ from sigforge.layer4_decision.portfolio_advisor import PortfolioAdvisor
 from sigforge.layer7_evolution.alpha.orderbook_alpha import OrderbookAlphaEvaluator
 from sigforge.layer7_evolution.alpha.hypothesis_registry import HypothesisRegistry
 from sigforge.layer7_evolution.alpha.governance import GateVerdict
-from sigforge.layer1_data.models import MarketSnapshot, OHLCVBar
+from sigforge.layer1_data.models import OHLCVBar
 
 
 class TestOrchestratorWiring:

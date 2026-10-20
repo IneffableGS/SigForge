@@ -29,7 +29,6 @@ def test_m24a_success_finding():
 
 def test_m24b_fail_finding():
     from sigforge.application.economic_evaluation_boundary import evaluation_finding_for_sample
-    entry = [_row("m24-f1") for _row in [lambda fid, **kw: {"fill_id": fid, "symbol": "SOLUSDT", "side": "buy", "amount": "2", "price": "100", "filled_at": "2026-01-01T00:00:00Z", "fee_usdt": None}]]
     from sigforge.application.economic_lifecycle import SampleBinding, build_sample_from_fills, parse_execution_fill
     e = [parse_execution_fill({"fill_id": "m24-f1", "symbol": "SOLUSDT", "side": "buy", "amount": "2", "price": "100", "filled_at": "2026-01-01T00:00:00Z", "fee_usdt": None})]
     x = [parse_execution_fill({"fill_id": "m24-f2", "symbol": "SOLUSDT", "side": "sell", "amount": "2", "price": "110", "filled_at": "2026-01-01T00:00:00Z", "fee_usdt": None})]

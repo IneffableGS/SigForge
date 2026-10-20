@@ -45,7 +45,7 @@ class MicrostructureStore:
         try:
             bid = Decimal(str(row["best_bid"]))
             ask = Decimal(str(row["best_ask"]))
-            ts = int(row["ts_ms"])
+            int(row["ts_ms"])
             symbol = str(row["symbol"])
             source = str(row.get("source", "unknown"))
         except (KeyError, ValueError, TypeError):

@@ -337,7 +337,7 @@ def _frozen_content_v2(
         normalized_ref = canonical_identifier(dataset_ref, field="dataset_ref")
     except CanonicalizationError as exc:
         raise StatisticalContractError(
-            f"STATISTICAL_CONTRACT_V2_BINDING_INVALID:dataset_ref"
+            "STATISTICAL_CONTRACT_V2_BINDING_INVALID:dataset_ref"
         ) from exc
     content = _frozen_content()
     content["contract_kind"] = V2_CONTRACT_KIND

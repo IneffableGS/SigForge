@@ -22,7 +22,7 @@ import hashlib
 import json
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from sigforge.application.strategy_engine.strategy_intent_resolver import (
     StrategyIntentResolver,
@@ -30,6 +30,9 @@ from sigforge.application.strategy_engine.strategy_intent_resolver import (
 from sigforge.contracts.certification_decision import CertificationDecision
 from sigforge.contracts.first_order_candidate import FirstOrderCandidate
 from sigforge.layer7_evolution.alpha.production_contract import PRODUCTION_MIN_EDGE_BPS
+
+if TYPE_CHECKING:
+    from sigforge.application.decision_store import DecisionStore
 
 STATUS_ACTIVE = "ACTIVE"
 STATUS_SUPERSEDED = "SUPERSEDED"

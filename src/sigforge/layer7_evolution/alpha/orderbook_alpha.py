@@ -1,4 +1,4 @@
-﻿# src/sigforge/layer7_evolution/alpha/orderbook_alpha.py
+# src/sigforge/layer7_evolution/alpha/orderbook_alpha.py
 '''Orderbook Alpha adapter: connects orderbook factors to the governance pipeline.
 
 Closes the loop: orderbook factors -> signal -> SignalStore -> AlphaScorecard -> evaluate_gate -> pruning.
@@ -17,7 +17,7 @@ from sigforge.layer7_evolution.alpha.pruning import (
     PruningVerdict,
     evaluate_pruning,
 )
-from sigforge.layer7_evolution.alpha.hypothesis_registry import HypothesisRegistry, AlphaHypothesis
+from sigforge.layer7_evolution.alpha.hypothesis_registry import HypothesisRegistry
 
 ORDERBOOK_HYPOTHESIS_ID = 'ob_alpha_v1'
 

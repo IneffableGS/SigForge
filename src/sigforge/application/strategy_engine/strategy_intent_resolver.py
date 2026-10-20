@@ -11,7 +11,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from decimal import Decimal
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from sigforge.application.strategy_engine.authority import evaluate_strategy_authority
 from sigforge.application.strategy_engine.contract import (
@@ -22,6 +22,10 @@ from sigforge.application.strategy_engine.contract import (
 from sigforge.application.strategy_engine.intent_adapter import strategy_decision_to_intent
 from sigforge.contracts.first_order_candidate import FirstOrderCandidate
 from sigforge.contracts.intent import TradeIntent
+
+if TYPE_CHECKING:
+    from sigforge.application.decision_store import DecisionStore
+    from sigforge.application.production_strategy_registry import ProductionStrategyRegistry
 
 
 @dataclass(frozen=True)

@@ -1,4 +1,4 @@
-﻿from __future__ import annotations
+from __future__ import annotations
 
 """Phase 6 Gate Evidence Package 閳?aggregates Phase 1-5 acceptance criteria."""
 

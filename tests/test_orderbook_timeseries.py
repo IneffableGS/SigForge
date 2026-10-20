@@ -95,8 +95,6 @@ def test_wire_store_is_profile_isolated(monkeypatch, tmp_path) -> None:
 
 
 async def test_wire_feed_records_diffs_via_fake_ws(tmp_path) -> None:
-    delivered: list = []
-
     async def connect(url: str):
         return _FakeWS(
             [

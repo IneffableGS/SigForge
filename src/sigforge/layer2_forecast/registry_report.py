@@ -39,7 +39,6 @@ def forecast_registry_status(
 
     artifact_dir = Path(settings.prediction.artifact_dir)
     ml_artifacts = _ml_artifact_paths(artifact_dir)
-    ml_configured = any(m in {"ml-direction", "ml_direction", "prediction"} for m in configured)
     ml_registered = "ml-direction" in registered
 
     models: dict[str, dict[str, Any]] = {}

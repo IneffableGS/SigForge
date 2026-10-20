@@ -372,9 +372,6 @@ class TradeService:
         from sigforge.application.production_execution_eligibility import (
             current_production_execution_eligibility as _d8_evaluate,
         )
-        from sigforge.application.readiness.small_live_readiness import (
-            current_readiness_verdict,
-        )
         from sigforge.application.cross_state_invariant import (
             evaluate_cross_state_invariants,
             snapshot_from_app,
@@ -441,7 +438,7 @@ class TradeService:
                     result.state['d8_block'] = d8_verdict.blockers
                     return _as_trade_result(
                     result,
-                    message=f'D8_EXECUTION_ADMISSION_BLOCKED: ' + ', '.join(d8_verdict.blockers),
+                    message='D8_EXECUTION_ADMISSION_BLOCKED: ' + ', '.join(d8_verdict.blockers),
                     )
         if dry_run:
             return _as_trade_result(

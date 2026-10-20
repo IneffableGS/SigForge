@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-import asyncio
 import json
+from typing import Any
 
 from sigforge.cli.admin_freqtrade_commands import _freqtrade_health_ok
 

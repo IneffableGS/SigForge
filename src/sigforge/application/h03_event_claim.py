@@ -315,7 +315,7 @@ def run_h03_event_claim(
         verdict = evaluate_directional_claim(submission, ledger)
         out_dir = root / "directional_claim" / tag
         out_dirs[tag] = out_dir
-        measurement_artifact = _write_json(out_dir / "measurement.json", measurement)
+        _write_json(out_dir / "measurement.json", measurement)
         _write_json(
             out_dir / "submission.json",
             {

@@ -1,4 +1,4 @@
-﻿from sigforge.layer7_evolution.alpha.gate import AlphaGate, AlphaGateResult
+from sigforge.layer7_evolution.alpha.gate import AlphaGate, AlphaGateResult
 from sigforge.layer7_evolution.alpha.governance import GateVerdict, evaluate_gate, evaluate_hypothesis_gate
 from sigforge.layer7_evolution.alpha.metrics import (
     ALPHA_KINDS,

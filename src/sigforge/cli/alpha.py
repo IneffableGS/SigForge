@@ -8,6 +8,7 @@ import tempfile
 from dataclasses import replace
 from datetime import datetime, timezone
 from pathlib import Path
+from typing import TYPE_CHECKING
 from uuid import uuid4
 
 from sigforge.layer7_evolution.alpha.draft import (
@@ -27,6 +28,9 @@ from sigforge.layer7_evolution.alpha.hypothesis_registry import (
 )
 from sigforge.layer7_evolution.alpha.lifecycle import LifecycleLedger
 from sigforge.layer7_evolution.alpha.memory import build_memory_view
+
+if TYPE_CHECKING:
+    from sigforge.layer7_evolution.alpha.spec import SourceSpec
 
 _DEFAULT_DATA_DIR = Path("data")
 _LEDGER_DB_NAME = "alpha_lifecycle.db"

@@ -42,7 +42,6 @@ from sigforge.application.research_registry_store import HypothesisMappingStore
 from sigforge.application.research_result_adapter import (
     materialize_economic_research_result,
 )
-from sigforge.application.research_result_store import ResearchResultStore
 from sigforge.contracts.research_evidence import ResearchEvidence
 from sigforge.contracts.research_result import ResearchResult
 from sigforge.application.research_result_store import ResearchResultStore

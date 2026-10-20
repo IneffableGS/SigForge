@@ -1,4 +1,4 @@
-﻿"""Native live_alpha sample quality assessor (Task B3).
+"""Native live_alpha sample quality assessor (Task B3).
 
 Assesses the quality of rows in the live_alpha ledger kind.
 Hard-invalid rows are never counted toward the 50-sample Phase-2 gate.

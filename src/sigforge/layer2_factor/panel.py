@@ -67,7 +67,7 @@ def build_factor_panel(
     never silently fixed.
     """
     exchange = universe.get("exchange", "binance")
-    bar_ms = _bar_ms(timeframe)
+    _bar_ms(timeframe)
     per_symbol: dict[str, dict] = {}
     total_ts = 0
     total_forward = 0

@@ -1,4 +1,4 @@
-﻿# src/sigforge/layer4_decision/portfolio_advisor.py
+# src/sigforge/layer4_decision/portfolio_advisor.py
 """Multi-asset portfolio optimization advisory layer (ADR-0304).
 
 Produces soft advisory weight suggestions using correlation matrices.

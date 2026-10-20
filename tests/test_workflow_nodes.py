@@ -20,7 +20,6 @@ from sigforge.workflow.nodes import bridge_paper as bridge_paper_node
 from sigforge.workflow.nodes import build_default_registry
 from sigforge.workflow.nodes import council as council_node
 from sigforge.workflow.nodes import fetch as fetch_node
-from sigforge.workflow.registry import NodeRegistry
 
 
 def _trade_intent(**overrides):

@@ -1265,7 +1265,7 @@ def register_admin_parsers(parent, *, legacy: bool = False) -> None:
         ft_backtest.add_argument("--config", default=None)
         ft_backtest.add_argument("--timerange", default=None)
 
-    ft_health = _add("freqtrade-health", help=f"{prefix}SignalBridge queue depth + process mode")
+    _add("freqtrade-health", help=f"{prefix}SignalBridge queue depth + process mode")
 
     ft_start = _add("freqtrade-start", help=f"{prefix}Print freqtrade trade start command")
     if ft_start is not None:

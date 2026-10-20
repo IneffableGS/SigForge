@@ -98,7 +98,7 @@ def test_clear_does_not_auto_unlock_promotion():
     """promotion_locked stays True after clear — operator must confirm via runbook."""
     ctx = _ctx()
     activate_emergency(ctx, reason="x")
-    state = clear_emergency(ctx)
+    clear_emergency(ctx)
     # promotion_locked remains True on the context (runbook step required)
     assert ctx.promotion_locked is True
 

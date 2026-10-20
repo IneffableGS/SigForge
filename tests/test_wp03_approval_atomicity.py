@@ -194,7 +194,7 @@ def test_k_timeout_consistency(tmp_path):
     from sigforge.core.config.settings import load_sigforge_settings
     from sigforge.layer5_execution.risk.limits import load_risk_limits
 
-    settings = load_sigforge_settings("config")
+    load_sigforge_settings("config")
     limits = load_risk_limits(ConfigCenter("config"))
     assert limits.approval_timeout_sec == 600
     # ExecutionStore default should match the unified timeout.

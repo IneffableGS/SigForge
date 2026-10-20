@@ -25,7 +25,7 @@ def test_market_data_http_client_resolves_proxy_without_trust_env(monkeypatch) -
     monkeypatch.setenv("HTTPS_PROXY", "http://127.0.0.1:7890")
     monkeypatch.setenv("HTTP_PROXY", "http://127.0.0.1:7890")
 
-    client = market_data_http_client(timeout=15.0)
+    market_data_http_client(timeout=15.0)
     assert captured.get("trust_env") is False
     assert captured.get("proxy") == "http://127.0.0.1:7890"
     assert captured.get("timeout") == 15.0

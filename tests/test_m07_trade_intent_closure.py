@@ -237,7 +237,7 @@ def test_m19e_expired_authority_blocks_decision(tmp_path):
     from decimal import Decimal
     from datetime import datetime, timedelta, timezone
     definition, cand, decision, eq, ef, registry, _, bound = _m19_authority_setup(tmp_path)
-    now = datetime(2026, 9, 22, 12, 0, tzinfo=timezone.utc)
+    datetime(2026, 9, 22, 12, 0, tzinfo=timezone.utc)
     late = FIXED_NOW + timedelta(days=60)
     market = MarketContext(symbol="BTC/USDT", timestamp=late, regime="trending", liquidity_usdt=Decimal("1000000"))
     risk = RiskContext(equity_usdt=Decimal("200"), available_balance_usdt=Decimal("200"), max_position_usdt=Decimal("20"), max_loss_usdt=Decimal("5"), allowed_leverage=1, max_leverage=3)

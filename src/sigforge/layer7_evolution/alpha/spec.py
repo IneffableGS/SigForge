@@ -1,4 +1,4 @@
-﻿# src/sigforge/layer7_evolution/alpha/spec.py
+# src/sigforge/layer7_evolution/alpha/spec.py
 """ValidationSpec / SourceSpec contract (ADR-EP1 #1 / AD-1, AD-3).
 
 The ValidationSpec is the minimal input unit of the Validation boundary:

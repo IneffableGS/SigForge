@@ -25,6 +25,7 @@ from sigforge.layer2_factor.schema import FactorRankResult, ScanResult
 from sigforge.layer2_factor.store import FactorPanelStore
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
     from sigforge.application.factory import SigForgeApp
 
 logger = logging.getLogger(__name__)

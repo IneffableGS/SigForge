@@ -202,7 +202,7 @@ def test_tca_summary_from_bridge_fills(tmp_path) -> None:
     from sigforge.layer5_execution.bridge.store import SignalBridge
     from sigforge.layer7_evolution.alpha.tca import tca_summary
 
-    bridge = SignalBridge(tmp_path / "bridge.db")
+    SignalBridge(tmp_path / "bridge.db")
     with sqlite3.connect(tmp_path / "bridge.db") as con:
         con.execute(
             "INSERT INTO fill_events"

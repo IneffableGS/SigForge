@@ -268,7 +268,7 @@ def test_identity_chain_failures_blocked(tmp_path, monkeypatch, mutate, expect_r
 def test_config_fingerprint_drift_blocks(tmp_path, monkeypatch) -> None:
     artifact_dir = _setup_artifact_dir(tmp_path)
     registry = _registry(tmp_path, "research")
-    model = _model(tmp_path, artifact_dir, stage="research", registry=registry)
+    _model(tmp_path, artifact_dir, stage="research", registry=registry)
     calls: list[Path] = []
     monkeypatch.setattr(
         mdl, "load_artifact", lambda path: calls.append(Path(path)) or None

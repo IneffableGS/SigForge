@@ -191,7 +191,7 @@ def _entry_from_registry(
         from sigforge.core.secrets.provider import fingerprint_api_key
 
         row["fingerprint"] = fingerprint_api_key(str(raw))
-    elif env_var := spec.get("env_var"):
+    elif spec.get("env_var"):
         if spec.get("note"):
             row["note"] = spec["note"]
         elif spec.get("note_default") and spec["env_var"] == "LLM_MODEL":
