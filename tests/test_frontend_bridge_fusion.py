@@ -136,6 +136,27 @@ def test_evaluate_d8_delegates_fail_closed(client):
     assert verdict["blockers"]
 
 
+def test_deflated_sharpe_endpoint_computes(client):
+    import random
+
+    rng = random.Random(3)
+    returns = [rng.gauss(0.0003, 0.01) for _ in range(200)]
+    res = client.post(
+        "/api/research/p1/deflated-sharpe",
+        json={"returns": returns, "number_of_trials": 10},
+    )
+    assert res.status_code == 200
+    dsr = res.json()["deflated_sharpe"]
+    assert 0.0 <= dsr["deflated_sharpe_ratio"] <= 1.0
+    assert dsr["p_value"] == pytest.approx(1.0 - dsr["deflated_sharpe_ratio"])
+
+
+def test_deflated_sharpe_endpoint_validates(client):
+    res = client.post("/api/research/p1/deflated-sharpe", json={"returns": [0.1]})
+    assert res.status_code == 422
+    assert "DSR_INPUT_INVALID" in res.json()["detail"]
+
+
 def test_binance_order_stays_fail_closed(client):
     res = client.post("/api/binance/order")
     assert res.status_code == 403

@@ -426,9 +426,40 @@ async def bridge_simulation_mutations_not_wired() -> dict[str, Any]:
     raise HTTPException(status_code=501, detail="NOT_WIRED: simulation mutation endpoints require a local reconciliation service (deliberately fail-closed)")
 
 
-@router.post("/research/p1/walk-forward")
 @router.post("/research/p1/deflated-sharpe")
-async def bridge_p1_jobs_not_wired() -> dict[str, Any]:
+async def bridge_p1_deflated_sharpe(body: dict[str, Any]) -> dict[str, Any]:
+    """Pure DSR computation on supplied returns/moments (read-only, no authority)."""
+    from sigforge.layer7_evolution.research.deflated_sharpe import (
+        DeflatedSharpeError,
+        evaluate_deflated_sharpe,
+        evaluate_deflated_sharpe_from_stats,
+    )
+
+    try:
+        if isinstance(body.get("returns"), list):
+            result = evaluate_deflated_sharpe(
+                body["returns"],
+                number_of_trials=int(body.get("number_of_trials", 1)),
+                benchmark_sharpe=float(body.get("benchmark_sharpe", 0.0)),
+                alpha=float(body.get("alpha", 0.05)),
+            )
+        else:
+            result = evaluate_deflated_sharpe_from_stats(
+                observed_sharpe=float(body["observed_sharpe"]),
+                skewness_value=float(body["skewness"]),
+                kurtosis_value=float(body["kurtosis"]),
+                sample_length=int(body["sample_length"]),
+                number_of_trials=int(body.get("number_of_trials", 1)),
+                benchmark_sharpe=float(body.get("benchmark_sharpe", 0.0)),
+                alpha=float(body.get("alpha", 0.05)),
+            )
+    except (DeflatedSharpeError, KeyError, TypeError, ValueError) as exc:
+        raise HTTPException(status_code=422, detail=f"DSR_INPUT_INVALID: {exc}") from exc
+    return {"deflated_sharpe": result.to_dict(), "source": "layer7_evolution.research.deflated_sharpe"}
+
+
+@router.post("/research/p1/walk-forward")
+async def bridge_p1_walk_forward_not_wired() -> dict[str, Any]:
     raise HTTPException(status_code=501, detail="NOT_WIRED: heavy validation jobs must not run inside HTTP request lifecycle")
 
 

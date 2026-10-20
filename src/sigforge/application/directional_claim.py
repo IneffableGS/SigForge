@@ -143,6 +143,19 @@ def build_directional_claim_measurement(
     window_seed = derive_window_seed(int(seed), 0)
     gross_edge_bps = sum(signed_returns_bps) / sample_n
     edge_bps = gross_edge_bps - float(cost_bps)
+    try:
+        from sigforge.layer7_evolution.research.deflated_sharpe import (
+            evaluate_deflated_sharpe,
+        )
+
+        # Informational DSR (per-period returns in bps, single registered trial):
+        # evidence enrichment only — never a gate input (claim semantics unchanged).
+        dsr_block: dict[str, Any] = evaluate_deflated_sharpe(
+            [r / 10000.0 for r in signed_returns_bps],
+            number_of_trials=1,
+        ).to_dict()
+    except Exception:  # noqa: BLE001 - non-computable DSR is omitted, never fabricated
+        dsr_block = {}
     lower_gross, upper_gross = _bootstrap_ci(
         signed_returns_bps,
         ci_level=policy.ci_level,
@@ -175,6 +188,7 @@ def build_directional_claim_measurement(
         "ci_level": policy.ci_level,
         "bootstrap_r": policy.bootstrap_r,
         "window_seed": window_seed,
+        "deflated_sharpe": dsr_block,
         "claim_policy_version": policy.version,
         "evaluation_contract_ref": evaluation_contract_ref,
         "produced_at_utc": _utc_now(),
