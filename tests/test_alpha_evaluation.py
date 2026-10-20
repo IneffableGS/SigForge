@@ -110,10 +110,11 @@ def test_excess_alpha_bps_fallback(tmp_path) -> None:
 
 def test_window_filtering(tmp_path) -> None:
     ledger = EvaluationLedger(tmp_path / "eval.db")
-    # old records (created_at default = now) cannot be backdated via append,
-    # so filter by a now far in the future excludes them.
+    # old records (created_at = wall-clock time of append) cannot be backdated
+    # via append, so filter by a now far in the future excludes them. The
+    # future must be relative to the real append time, not the fixed _now().
     _seed(ledger, 15, ret=0.01)
-    future = _now() + timedelta(days=60)
+    future = datetime.now(timezone.utc) + timedelta(days=60)
     score = evaluate_alpha_from_ledger(
         ledger, config=AlphaEvaluationConfig(min_samples=10), now=future
     )

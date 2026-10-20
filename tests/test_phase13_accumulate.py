@@ -154,11 +154,19 @@ def test_closed_bar_cutoff_pure(mod):
 
 def test_e2e_excludes_unfinished_bar(mod, tmp_path, monkeypatch):
     u_file, _ = _write_universe(tmp_path)
-    _patch_sources(monkeypatch)
+    # Freeze the clock: the post-approval bar count (and so the readiness
+    # tier) grows with the real date, which would make this assertion decay.
+    fixed_now = datetime(2026, 8, 8, 0, 0, tzinfo=timezone.utc)
+    fixed_cutoff_ms = end_cutoff_ms(now=fixed_now, timeframe=TIMEFRAME)
+    _patch_sources(monkeypatch, cutoff_ms=fixed_cutoff_ms)
+    monkeypatch.setattr(
+        "sigforge.layer2_factor.backfill.end_cutoff_ms",
+        lambda **kwargs: fixed_cutoff_ms,
+    )
     code = _run(mod, tmp_path, universe_file=u_file)
     assert code == 0
     status = json.loads(_status_path(tmp_path).read_text(encoding="utf-8"))
-    cutoff = mod.closed_bar_cutoff()
+    cutoff = mod.closed_bar_cutoff(fixed_now)
     assert status["latest_closed_bar"] == cutoff
     assert status["exit_code"] == 0
     assert status["canonical_touched"] is False

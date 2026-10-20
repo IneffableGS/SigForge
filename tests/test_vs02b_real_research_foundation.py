@@ -125,13 +125,11 @@ def test_t1_real_data_dataset_identity(tmp_path) -> None:
 
 def test_t2_replay_and_run_from_real_data(tmp_path) -> None:
     config = FoundationRunConfig(bars=60, ma_fast=5, ma_slow=10, run_root=tmp_path / "run", producer_identity="vs02b-test-v1")
-    from sigforge.application.canonical_research_entry import (
-        ResearchIntent as _RI2, fetch_bars as _fetch2,
-    )
-    bars = asyncio.run(_fetch2(_RI2(hypothesis_id="H03", symbol="BTC/USDT",
-                                     timeframe="1h", bars=60,
-                                     run_root=tmp_path / "run")))
-    out = asyncio.run(run_foundation(config, bars=bars))
+    # Real data through the canonical entry: it fetches the live public klines
+    # itself and binds the ccxt provider id that the registered H03
+    # requirement pins. Passing pre-fetched bars without their source loses
+    # the provider binding and admission fails closed (PROVIDER_UNKNOWN).
+    out = asyncio.run(run_foundation(config))
     assert (tmp_path / "run" / "replay_manifest.json").is_file()
     assert out["run"]["run"].research_run_id
     assert out["run"]["sequence"].is_canonical is True
@@ -186,7 +184,13 @@ def test_t8_qualification_insufficient_honest(tmp_path) -> None:
     out = _run(config, bars=_synthetic_bars())
     qualification = out["qualification"]
     assert qualification.qualification_status == "INSUFFICIENT"
-    assert all(v == "PASS" for v in qualification.criterion_results.values())
+    # VS-02M wiring policy (DEC-VS02I-CRITERION-WIRING-POLICY-2026-10-01):
+    # `oos` is owned by the claim verdict (INSUFFICIENT here) and the other
+    # criteria need a declared verdict plus a positive verification record,
+    # none of which this run produces -> every criterion is honestly NOT_RUN
+    # and no criterion artifact is resolved.
+    assert all(v == "NOT_RUN" for v in qualification.criterion_results.values())
+    assert qualification.criterion_artifacts == {}
     assert (tmp_path / "run" / "claim_insufficiency.json").is_file()
 
 
@@ -284,9 +288,13 @@ def test_n5_tampered_artifact_fails(tmp_path) -> None:
     config = _small_config(tmp_path)
     out = _run(config, bars=_synthetic_bars())
     qualification = out["qualification"]
-    tampered = dict(qualification.criterion_artifacts)
-    first = next(iter(tampered))
-    ref = tampered[first]
+    # Under the VS-02M wiring policy nothing is resolved into
+    # qualification.criterion_artifacts for an INSUFFICIENT claim, so tamper
+    # with the run's real written criterion artifact instead. The integrity
+    # check precedes every policy branch for `robustness`, so a declared
+    # sha256 that does not match the bytes on disk must yield FAIL.
+    first = "robustness"
+    ref_path = str(out["artifacts"][first])
     bad = build_qualification_result(
         research_unit_ref=qualification.research_unit_ref,
         research_unit_identity_sha256="0" * 64,
@@ -295,7 +303,7 @@ def test_n5_tampered_artifact_fails(tmp_path) -> None:
         evaluation_contract_ref=qualification.evaluation_contract_ref,
         claim_verdict_fingerprint=qualification.claim_verdict_fingerprint,
         claim_status="INSUFFICIENT",
-        criterion_artifacts={first: (ref.ref, "f" * 64)},
+        criterion_artifacts={first: (ref_path, "f" * 64)},
         evidence_refs=dict(qualification.evidence_refs),
         producer_identity="vs02b-negative-test",
     )

@@ -181,10 +181,13 @@ def test_validate_testnet_is_retired_fail_closed():
 # ---------------------------------------------------------------------------
 
 
-def test_demo_provider_uses_demo_source_only(monkeypatch):
+def test_demo_provider_uses_demo_source_only(monkeypatch, tmp_path):
     monkeypatch.setenv("BINANCE_DEMO_API_KEY", "demo-key-123")
     monkeypatch.setenv("BINANCE_DEMO_API_SECRET", "demo-secret-456")
-    creds = BinanceCredentialProvider().get_credentials(BinanceEnvironment.DEMO)
+    # Hermetic: never merge the developer's real .env (cwd default).
+    creds = BinanceCredentialProvider(
+        dotenv_path=tmp_path / "absent.env"
+    ).get_credentials(BinanceEnvironment.DEMO)
     assert creds.api_key == "demo-key-123"
     assert creds.api_secret == "demo-secret-456"
     assert creds.source == "BINANCE_DEMO_API_KEY"
@@ -224,22 +227,28 @@ def test_testnet_provider_is_retired_no_fallback(monkeypatch):
         )
 
 
-def test_mainnet_provider_supports_legacy_source(monkeypatch):
+def test_mainnet_provider_supports_legacy_source(monkeypatch, tmp_path):
     monkeypatch.setenv("BINANCE_API_KEY", "legacy-mainnet-key")
     monkeypatch.setenv("BINANCE_API_SECRET", "legacy-mainnet-secret")
     monkeypatch.delenv("BINANCE_MAINNET_API_KEY", raising=False)
     monkeypatch.delenv("BINANCE_MAINNET_API_SECRET", raising=False)
-    creds = BinanceCredentialProvider().get_credentials(BinanceEnvironment.MAINNET)
+    # Hermetic: never merge the developer's real .env (cwd default).
+    creds = BinanceCredentialProvider(
+        dotenv_path=tmp_path / "absent.env"
+    ).get_credentials(BinanceEnvironment.MAINNET)
     assert creds.api_key == "legacy-mainnet-key"
     assert creds.source == "BINANCE_API_KEY"
 
 
-def test_mainnet_provider_prefers_explicit_mainnet_source(monkeypatch):
+def test_mainnet_provider_prefers_explicit_mainnet_source(monkeypatch, tmp_path):
     monkeypatch.setenv("BINANCE_MAINNET_API_KEY", "explicit-mainnet-key")
     monkeypatch.setenv("BINANCE_MAINNET_API_SECRET", "explicit-mainnet-secret")
     monkeypatch.setenv("BINANCE_API_KEY", "legacy-mainnet-key")
     monkeypatch.setenv("BINANCE_API_SECRET", "legacy-mainnet-secret")
-    creds = BinanceCredentialProvider().get_credentials(BinanceEnvironment.MAINNET)
+    # Hermetic: never merge the developer's real .env (cwd default).
+    creds = BinanceCredentialProvider(
+        dotenv_path=tmp_path / "absent.env"
+    ).get_credentials(BinanceEnvironment.MAINNET)
     assert creds.api_key == "explicit-mainnet-key"
     assert creds.source == "BINANCE_MAINNET_API_KEY"
 

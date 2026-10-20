@@ -462,6 +462,12 @@ def test_init_fails_closed_without_evidence(tmp_path, monkeypatch, capsys) -> No
 def test_init_anchors_chain_on_real_evidence(tmp_path, monkeypatch) -> None:
     mod = _sup()
     monkeypatch.setattr(mod, "_head_sha", lambda: "c" * 40)
+    # Freeze the clock at the Day-0 evidence time: classify_chain() judges the
+    # chain against "now", so the wall clock drifting past the 168h window
+    # would turn a freshly anchored chain into P5_FAIL_CLOSED.
+    monkeypatch.setattr(
+        mod, "utcnow", lambda: datetime.fromisoformat("2026-09-12T04:05:06+00:00")
+    )
     state_path = tmp_path / "chain" / "p5_continuity_state.json"
     approval = _approval_record(tmp_path)
     payload = _qualifying_payload(ts="2026-09-12T04:05:06+00:00")

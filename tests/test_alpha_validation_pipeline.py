@@ -124,7 +124,24 @@ def test_sync_writes_idempotent_outcome_records() -> None:
     assert len(ledger.by_kind("shadow_alpha")) == 4
 
 
-def test_outcome_records_feed_alpha_decision_and_bandit(tmp_path) -> None:
+def test_outcome_records_feed_alpha_decision_and_bandit(
+    tmp_path, monkeypatch
+) -> None:
+    # The fixture fills are dated 2026-08-08 and ShadowEvaluationPipeline only
+    # scores records inside its rolling window ending at "now"; the analyze
+    # path (run_alpha_decision) calls score_set() without `now`, so freeze the
+    # module clock at the fixture date instead of the real wall clock.
+    import sigforge.layer7_evolution.shadow_evaluation as shadow_mod
+
+    frozen = datetime(2026, 8, 8, 12, 0, tzinfo=timezone.utc)
+
+    class _FrozenDatetime(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return frozen if tz is not None else frozen.replace(tzinfo=None)
+
+    monkeypatch.setattr(shadow_mod, "datetime", _FrozenDatetime)
+
     repo = _FakeRepository(_g7_fills(n_roundtrips=12))
     ledger = _FakeLedger()
     pipeline = AlphaValidationPipeline(

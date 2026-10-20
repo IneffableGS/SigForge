@@ -144,7 +144,12 @@ def test_t4_verdict_to_qualification(tmp_path) -> None:
         evidence_identity_fp=out["evidence"]["identity"].evidence_identity_fingerprint,
         lock_sha=out["run"]["lock_sha"], producer_identity="vs02c-test-v1")
     assert qualification.qualification_status == "INSUFFICIENT"
-    assert all(v == "PASS" for v in qualification.criterion_results.values())
+    # VS-02M wiring policy (DEC-VS02I-CRITERION-WIRING-POLICY-2026-10-01):
+    # `oos` is owned by the claim verdict (INSUFFICIENT) and the remaining
+    # criteria require a declared verdict + positive verification record that
+    # this run does not produce -> all honestly NOT_RUN, nothing resolved.
+    assert all(v == "NOT_RUN" for v in qualification.criterion_results.values())
+    assert qualification.criterion_artifacts == {}
     assert (root / "claim" / "qualification.json").is_file()
 
 

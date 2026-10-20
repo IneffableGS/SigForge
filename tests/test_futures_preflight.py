@@ -145,8 +145,9 @@ def test_collect_account_facts_stays_unknown_on_query_failure() -> None:
     assert "ACCOUNT_QUERY_FAILED" in by_requirement["futures_permission"]["source"]
 
 
-def test_offline_preflight_is_fail_closed_everywhere() -> None:
-    payload = run_preflight()
+def test_offline_preflight_is_fail_closed_everywhere(tmp_path: Path) -> None:
+    # Hermetic: an empty BBO store, never the local live-captured data/ store.
+    payload = run_preflight(store_path=tmp_path / "bbo.db")
     assert payload["identity"]["status"] == STATUS_OBSERVED
     assert payload["identity"]["research_unit_ref"] == "BM-EDGE-FUTURES-ROUNDTRIP-1"
     assert payload["authorization"]["status"] == STATUS_OBSERVED
