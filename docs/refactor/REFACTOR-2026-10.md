@@ -231,6 +231,21 @@ graph TD
   - 前端逐文件、逐块的差异；
   - master 后端路由与本地 bridge 的对照。
 
+### 9.1b 实施方案（原 `2026-10-20-master-parity-plan.md`，提交 `2ea1569`，已并入本节）
+
+- **原则**：bridge 采用 master 前端读取的响应契约（字段名一致），master 组件代码就能几乎原样使用；master 用种子数据或启发式编出来的值，bridge 返回 null 加 `source`，前端显示 "--"。新路由放在独立模块里，由 `mount_frontend` 挂载，不再往 `frontend_bridge.py` 里堆。
+- **全局约束**：
+  - Frozen Zone 零 diff；
+  - 不移植真实下单、写入凭证、setLeverage、修改持仓模式；
+  - 不伪造数据；
+  - MACD 用业界标准口径；
+  - 保留本地的 `apiFetch`、DataLayers 视图和 SMTP 端口校验；
+  - 外部接口变化必须同步更新 golden。
+- **执行方式**（superpowers 的 subagent-driven-development）：
+  - 第一波 3 个子代理并行，各在独立 worktree 中：W1-A 决策管线与模拟后端，W1-B 行情与只读账户，W1-C 前端；
+  - 第二波 1 个子代理：B5–B8 + D7 修复；
+  - 主会话负责拣选、解决冲突、更新 golden、全量验证和冒烟测试。
+
 ### 9.2 主要发现
 
 1. **前端**：本地前端是 master `31b8e95` 时的拷贝。之后的 `2b18b3f`、`4932b6b`、`289202d`、`18ef8f8`、`d354d8e`，以及 `b9a1109` 的样式，都没有进入本地；21 个文件内容不同。
@@ -282,6 +297,7 @@ graph TD
 - **受控模拟是 fixture 级的工程证据**：只支持 BTCUSDT，按 FakeExchange 的固定价格 100000 成交，用固定的 1 倍杠杆，C07/C08 不评估，手续费、滑点和平仓腿为 null。界面标注为"仅沙盒，不构成交易授权"。
 - **分析接口的 `stepSize` / `tickSize` 为 null**：这条只读路径不加载交易所过滤规则，所以数量和价格没有按交易所规则取整。
 - **`/api/binance/klines?interval=1s` 返回 422**：fapi 没有秒级 K 线。
+- **决策管线分析依赖已训练的模型**。在全新数据目录里冒烟测试时返回 500：`ml-direction` 模型未注册，需要先执行 `sf forecast-train`。这是如实的 fail-closed。离线或空环境下，L1 的备用数据源（Binance Vision、持仓量、标记价格）各要等 22 秒超时，因此约 5 分钟才报错，建议后续缩短超时或在 analyze-all 里加快速失败。在真实数据目录里的端到端分析尚未验证。
 - **master 的 `AlphaScorecardView`"创建假设"按钮会用随机数生成指标并把所有门禁标为通过**，等于伪造研究证据。按所有者决定，新假设改为以"未验证"（backlog）状态创建，指标为 null，门禁不通过；晋级检查遇到 null 时一律视为不满足。
 - **通知测试按钮在当前策略下会显示 SUPPRESSED**：canonical 策略把非信号类消息归为 P3，只记录、不投递。没有为此加旁路。
 - **P3 生命周期、研究数据里很多字段为 null**：例如 bps 衰减、KS/PSI 漂移、OOS 窗口，因为运行时里本来就没有这些数据源。
@@ -289,7 +305,10 @@ graph TD
 ### 9.6 验证
 
 - 第一波集成后：全量 **8265 passed / 0 failed / 21 skipped**；ruff 0；governance 只剩 `governance_state` PENDING；Frozen Zone 零 diff；前端 build 通过。
-- 特征快照的变化仅限预期的接口改动（见 `994243e`）。
+- 特征快照的变化仅限预期的接口改动（见 `994243e`、`e873d6b`）。
+- 第二波集成后：全量 **8314 passed**，没有回归（唯一一个串行失败是 `test_vs02b` t1 访问 Binance 时网络超时，重跑通过）；Frozen Zone 零 diff；前端 build 通过。
+- 真实服务冒烟测试（临时数据目录 + 临时 key）：26 项检查全部通过，包括公开行情拿到 Binance 实时数据、敏感读取不带 key 返回 401、下单带 key 仍是 403、模拟运行走 FakeExchange 并写入 WAL 记录、`/ui/react/` 返回 200。
+- 已推送到 `origin/integrated`：`01c6b80..0252d86`。
 
 ---
 

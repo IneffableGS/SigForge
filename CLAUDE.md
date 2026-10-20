@@ -32,8 +32,11 @@ SigForge 是 Crypto Alpha OS（Python 包 `sigforge`，`src/` 布局 + React 前
 ```
 
 - 依赖方向：接口 → application → 领域 → 基础。现有代码里有不少低层引用高层的反向边（历史债务，`docs/refactor/REFACTOR-2026-10.md` 有清单）；**不要新增**。`contracts` 不得 import 任何 `layer*`/`application`（governance `architecture_boundary` 为 BLOCK）。
-- `api/app.py` 中的根路径路由需要 API key；`api/frontend_bridge.py` 挂在 `/api`，GET 公开，写操作需要 key（`api/auth.py`）。很多 bridge 端点是显式 501/占位。前端通过 `frontend/src/utils/api.ts` 的 `apiFetch()` 调用后端，key 取自 `VITE_SIGFORGE_API_KEY`。
-- 旧的原生 JS UI 在 `src/sigforge/ui/static`，挂在 `/ui`。
+- `api/app.py` 中的根路径路由需要 API key。`/api` bridge 由 `api/frontend_bridge.py` 的 `mount_frontend` 挂载，按领域拆成多个路由模块：`bridge_pipeline`（决策管线）、`bridge_simulation`（受控模拟，只用 FakeExchange）、`bridge_governance`、`bridge_lifecycle`、`bridge_research`、`bridge_notifications`；行情与只读账户在 `frontend_bridge.py` + `binance_market_contracts.py` / `binance_account_readonly.py`。
+- 鉴权（`api/auth.py`）：`/api` 的 GET 默认公开，写操作都需要 key；`/api/binance/account`、`/api/binance/test-connection`、`/api/decision/pipeline`、`/api/notifications` 即使是 GET 也需要 key。`POST /api/binance/order` 永远 403，真实下单只走 `POST /trade`（Frozen Zone + HITL）。
+- bridge 的响应契约以 origin/master 前端读取的字段为准；master 用种子数据或启发式算出的值，这里一律返回 null 并带 `source`，前端显示 "--"。新增或修改 bridge 字段时同步更新前端读取处和 golden。
+- 前端通过 `frontend/src/utils/api.ts` 的 `apiFetch()` 调用后端，key 取自 `frontend/.env.local` 的 `VITE_SIGFORGE_API_KEY`（Vite 会把它编进包里，只适合本机单用户）。生产构建以 `/ui/react/` 为 base，由后端托管；旧的原生 JS UI 在 `src/sigforge/ui/static`，挂在 `/ui`。
+- 决策管线分析依赖已训练的模型（先跑 `sf forecast-train`）；没有模型时按 fail-closed 返回错误，不会编造结果。
 - **`docs/` 里有承重数据**：`docs/research/`、`docs/governance/`、`docs/registries/`，以及部分 `docs/audits/`、`docs/hardening/`、`docs/system-reconstruction/` 会被运行时代码和测试按路径读取并按字节哈希。`tests/characterization/test_docs_references.py` 负责守护这些引用。
 - 领域知识库：`docs/system-knowledge/README.md`（按任务读对应层文档，只验证与任务相关的事实）。ADR 在 `docs/adr/`，术语在 `docs/glossary.md`。
 
