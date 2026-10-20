@@ -14,7 +14,7 @@ import {
   FalsificationKnowledgeEntry,
   ExperimentRecommendation,
 } from '../server/contracts/lifecycleP3';
-import { formatBps } from '../utils/math';
+import { formatBps, isNum, NO_DATA } from '../utils/math';
 import {
   Activity,
   AlertOctagon,
@@ -313,7 +313,7 @@ export const StrategyLifecycleView: React.FC = () => {
 
                 return (
                   <div
-                    key={t.hypothesis_id}
+                    key={t.hypothesis_id ?? t.tracker_id}
                     className={`p-3.5 rounded-lg border text-xs font-mono transition-all ${
                       isKilled
                         ? 'bg-rose-950/20 border-rose-800/80 text-rose-200'
@@ -325,9 +325,9 @@ export const StrategyLifecycleView: React.FC = () => {
                     <div className="flex items-center justify-between pb-2 border-b border-slate-800/60">
                       <div className="flex items-center space-x-2">
                         <span className="font-bold text-slate-100 text-sm">
-                          {t.strategy_identity}
+                          {t.strategy_identity ?? t.tracker_id}
                         </span>
-                        <span className="text-[11px] text-slate-400">({t.hypothesis_id})</span>
+                        <span className="text-[11px] text-slate-400">({t.hypothesis_id ?? NO_DATA})</span>
                         <span className="text-[10px] px-1.5 py-0.5 rounded bg-slate-900 border border-slate-700 text-cyan-400">
                           {t.symbol}
                         </span>
@@ -338,6 +338,8 @@ export const StrategyLifecycleView: React.FC = () => {
                             ? 'bg-rose-950 text-rose-400 border-rose-700 animate-pulse'
                             : isDecaying
                             ? 'bg-amber-950 text-amber-400 border-amber-700'
+                            : t.decay_status === 'INSUFFICIENT'
+                            ? 'bg-slate-900 text-slate-400 border-slate-700'
                             : 'bg-emerald-950 text-emerald-400 border-emerald-700'
                         }`}
                       >
@@ -354,7 +356,7 @@ export const StrategyLifecycleView: React.FC = () => {
                         <div className="text-slate-400">Realized Edge:</div>
                         <div
                           className={`font-bold ${
-                            t.current_realized_edge_bps >= 22.0 ? 'text-emerald-400' : 'text-rose-400'
+                            !isNum(t.current_realized_edge_bps) ? 'text-slate-400' : t.current_realized_edge_bps >= 22.0 ? 'text-emerald-400' : 'text-rose-400'
                           }`}
                         >
                           {formatBps(t.current_realized_edge_bps)}
@@ -363,7 +365,7 @@ export const StrategyLifecycleView: React.FC = () => {
                       <div>
                         <div className="text-slate-400">Sub-Threshold Breaches:</div>
                         <div className="font-bold text-slate-200">
-                          {t.consecutive_sub_threshold_observations} / {t.max_tolerated_sub_threshold}
+                          {t.consecutive_sub_threshold_observations ?? NO_DATA} / {t.max_tolerated_sub_threshold ?? NO_DATA}
                         </div>
                       </div>
                     </div>
@@ -396,8 +398,8 @@ export const StrategyLifecycleView: React.FC = () => {
                   className="w-full bg-slate-950 border border-slate-800 rounded px-2 py-1 text-slate-200 font-mono text-xs"
                 >
                   {decayTrackers.map(t => (
-                    <option key={t.hypothesis_id} value={t.hypothesis_id}>
-                      {t.strategy_identity} ({t.hypothesis_id})
+                    <option key={t.hypothesis_id ?? t.tracker_id} value={t.hypothesis_id ?? t.tracker_id ?? ''}>
+                      {t.strategy_identity ?? t.tracker_id} ({t.hypothesis_id ?? NO_DATA})
                     </option>
                   ))}
                 </select>

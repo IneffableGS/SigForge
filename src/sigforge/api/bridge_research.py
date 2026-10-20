@@ -1,0 +1,433 @@
+"""Research-plane bridge reads for the React frontend (master contract, read-only).
+
+Routes: ``GET /api/research/{datasets,runs,evidence,certification}`` and
+``GET /api/research/p1/{pre-registered,evidence-chain/{hypothesis_id}}``.
+
+Backing stores (all under the app ``data_dir``, the same canonical layout the
+production provenance assembly reads):
+
+* runs     -- ``ResearchRunStore`` over ``canonical/research_runs`` and
+  ``research_runs`` (canonical, binding-verified runs only);
+* datasets -- the byte-level ``DatasetIdentity`` manifests those runs carry
+  (dedup by identity fingerprint), plus the latest L1 ``DatasetStateStore``
+  record (``canonical/l1_dataset_state.jsonl``) when one exists;
+* evidence -- ``ResearchEvidenceStore`` over ``canonical/research_evidence``;
+* certification -- canonical ``CertificationDecision`` artifacts in
+  ``canonical/certification_decisions`` (``DecisionStore``; integrity checked);
+* P1 -- the Alpha Lifecycle Ledger (``alpha_lifecycle.db``, the ``sf alpha``
+  convention) restored via ``restore_from_ledger`` on an in-memory COPY, so a
+  GET never appends registration events to the source ledger.
+
+Master's seeded fields we cannot derive (train/val/OOS windows, PIT flags,
+hit-rate, rolling stability, tuning-trial budgets, evidence signatures, regime
+stratification) are ``null``; missing stores give empty lists / ``null`` plus
+``source``. Nothing here certifies, qualifies or authorizes anything.
+"""
+
+from __future__ import annotations
+
+import dataclasses
+import logging
+import sqlite3
+from pathlib import Path
+from typing import Any
+
+from fastapi import APIRouter, Request
+from starlette.concurrency import run_in_threadpool
+
+logger = logging.getLogger(__name__)
+
+router = APIRouter(prefix="/api", tags=["frontend-bridge-research"])
+
+LEDGER_DB_NAME = "alpha_lifecycle.db"  # same file `sf alpha` uses (cli/alpha.py _paths)
+
+
+def _data_dir(request: Request) -> Path | None:
+    data_dir = getattr(request.app.state.sf, "data_dir", None)
+    return Path(data_dir) if data_dir is not None else None
+
+
+def _canonical(data_dir: Path) -> Path:
+    return data_dir / "canonical"
+
+
+# --- stores -----------------------------------------------------------------
+
+
+def run_store(data_dir: Path) -> Any:
+    from sigforge.application.research_run_store import ResearchRunStore
+
+    return ResearchRunStore([_canonical(data_dir) / "research_runs", data_dir / "research_runs"])
+
+
+def evidence_store(data_dir: Path) -> Any:
+    from sigforge.application.research_evidence_store import ResearchEvidenceStore
+
+    return ResearchEvidenceStore.from_root(_canonical(data_dir) / "research_evidence")
+
+
+def decision_store(data_dir: Path) -> Any:
+    from sigforge.application.decision_store import DecisionStore
+
+    return DecisionStore.from_root(_canonical(data_dir) / "certification_decisions")
+
+
+def certification_decisions(data_dir: Path) -> list[Any]:
+    """Canonical decisions, integrity-verified via DecisionStore.find_by_ref, oldest first."""
+    from sigforge.application.research_certification import load_decision
+
+    store = decision_store(data_dir)
+    out: dict[str, Any] = {}
+    for path in store.files():
+        try:
+            ref = load_decision(path).decision_id
+            out[ref] = store.find_by_ref(ref)
+        except Exception:  # noqa: BLE001 - non-canonical / tampered / ambiguous stays invisible
+            continue
+    return sorted(out.values(), key=lambda d: d.decision_timestamp_utc)
+
+
+# --- shaping ----------------------------------------------------------------
+
+
+def _window(window: dict[str, str], *keys: str) -> str | None:
+    for key in keys:
+        if window.get(key):
+            return str(window[key])
+    return None
+
+
+def dataset_item(identity: Any, *, state: Any | None) -> dict[str, Any]:
+    window = dict(identity.dataset_window or {})
+    return {
+        "dataset_id": identity.dataset_identity_fingerprint,
+        "dataset_ref": identity.dataset_ref,
+        "symbol": window.get("symbol") or None,
+        "timeframe": window.get("timeframe") or None,
+        "market_type": None,
+        "timezone": "UTC",
+        "fingerprint": identity.dataset_sha256,
+        "fingerprint_kind": "dataset_sha256 (byte-level multi-file manifest)",
+        "lock_sha256": identity.lock_sha256,
+        "start_time_utc": _window(window, "start", "first", "start_utc", "start_time_utc"),
+        "end_time_utc": _window(window, "end", "last", "end_utc", "end_time_utc"),
+        "row_count": int(identity.rows) if identity.rows else None,
+        "file_count": len(identity.files),
+        "data_version": None,
+        "pit_compliant": None,
+        "l1_state": state.model_dump(mode="json") if state is not None else None,
+    }
+
+
+def run_item(run: Any) -> dict[str, Any]:
+    return {
+        "run_id": run.research_run_id,
+        "research_run_id": run.research_run_id,
+        "run_fingerprint": run.run_fingerprint,
+        "run_kind": run.run_kind,
+        "research_unit_ref": run.research_unit_ref,
+        "dataset_id": run.dataset_identity.dataset_identity_fingerprint,
+        "hypothesis_mapping_fingerprint": run.hypothesis_identity.mapping_fingerprint,
+        "economic_unit_version": run.economic_unit_version,
+        "timestamp_utc": run.produced_at_utc or None,
+        "producer_identity": run.producer_identity or None,
+        "config_fingerprint": run.research_config_ref or None,
+        "replay_manifest_ref": run.replay_manifest_ref or None,
+        "admitted": run.admission is not None,
+        "code_version": None,
+        "train_window": None,
+        "val_window": None,
+        "oos_window": None,
+        "is_oos_disjoint": None,
+    }
+
+
+def evidence_item(evidence: Any) -> dict[str, Any]:
+    edge = dict(evidence.edge_metrics or {})
+    if evidence.injected_measurement:
+        source = "injected"
+    elif evidence.measurement_status == "MEASURED":
+        source = "measured"
+    else:
+        source = None
+    return {
+        "evidence_id": evidence.research_evidence_id,
+        "hypothesis_id": evidence.hypothesis_ref,
+        "run_id": evidence.research_run_id,
+        "research_result_id": evidence.research_result_id,
+        "research_unit_ref": evidence.research_unit_ref,
+        "dataset_identity_fingerprint": evidence.dataset_identity_fingerprint,
+        "factor_name": None,
+        "measurement_status": evidence.measurement_status,
+        "measurement_source": source,
+        "sample_n": evidence.sample_count,
+        "ic_mean": evidence.ic_mean,
+        "normalized_ic_mean": evidence.normalized_ic_mean,
+        "ic_ir": evidence.ir,
+        "sharpe": evidence.sharpe,
+        "max_drawdown": evidence.max_drawdown,
+        "hit_rate": edge.get("hit_rate"),
+        "rolling_ic_stability": None,
+        "edge_metrics": edge,
+        "skip_or_failure_reason": evidence.skip_or_failure_reason or None,
+        "created_at_utc": evidence.produced_at_utc or None,
+    }
+
+
+def decision_item(decision: Any) -> dict[str, Any]:
+    return {
+        "decision_id": decision.decision_id,
+        "candidate_id": decision.candidate_id,
+        "hypothesis_id": decision.hypothesis_id,
+        "research_run_id": decision.research_run_id,
+        "decision": decision.decision,
+        "decision_reason": decision.decision_reason,
+        "criteria_results": dict(decision.criteria_results),
+        "certification_rules_version": decision.certification_rules_version,
+        "decision_timestamp_utc": decision.decision_timestamp_utc.isoformat(),
+    }
+
+
+def certification_record(decisions: list[Any]) -> dict[str, Any] | None:
+    """master CertificationRecord from the newest CERTIFIED decision, else the newest one."""
+    from sigforge.layer7_evolution.alpha.production_contract import PRODUCTION_MIN_EDGE_BPS
+
+    if not decisions:
+        return None
+    certified = [d for d in decisions if d.decision == "CERTIFIED"]
+    chosen = (certified or decisions)[-1]
+    is_certified = chosen.decision == "CERTIFIED"
+    return {
+        "certification_id": chosen.decision_id,
+        "candidate_id": chosen.candidate_id,
+        "status": "CERTIFIED" if is_certified else "NONE",
+        "decision": chosen.decision,
+        "decision_reason": chosen.decision_reason,
+        "hypothesis_id": chosen.hypothesis_id,
+        "criteria_results": dict(chosen.criteria_results),
+        "min_production_edge_bps": float(PRODUCTION_MIN_EDGE_BPS),
+        "min_sample_count": None,
+        "certified_by": None,
+        "certified_at_utc": chosen.decision_timestamp_utc.isoformat() if is_certified else None,
+        "cost_model_applied": None,
+        "notes": "projection of a canonical CertificationDecision artifact; not a trading authorization",
+    }
+
+
+# --- hypothesis registry (read-only restore) ---------------------------------
+
+
+@dataclasses.dataclass
+class RegistryView:
+    registry: Any
+    ledger: Any
+    present: set[str]
+    source: str
+
+    def hypotheses(self) -> list[Any]:
+        return [h for h in self.registry.all() if h.hypothesis_id in self.present]
+
+
+def hypothesis_registry_view(sf: Any) -> RegistryView | None:
+    """``sf.hypothesis_registry`` when wired, else a restore over a ledger COPY.
+
+    ``HypothesisRegistry`` appends creation events for builtins missing from
+    the ledger; restoring over an in-memory copy (and only for builtins the
+    ledger already holds) keeps the GET free of writes to the source ledger.
+    """
+    from sigforge.layer7_evolution.alpha.hypothesis_registry import (
+        HypothesisRegistry,
+        restore_from_ledger,
+    )
+    from sigforge.layer7_evolution.alpha.lifecycle import LifecycleLedger
+
+    wired = getattr(sf, "hypothesis_registry", None)
+    if wired is not None:
+        return RegistryView(wired, wired.ledger, set(wired.ledger.replay()), "hypothesis-registry")
+    data_dir = getattr(sf, "data_dir", None)
+    if data_dir is None:
+        return None
+    path = Path(data_dir) / LEDGER_DB_NAME
+    if not path.is_file():
+        return None
+    copy = LifecycleLedger(":memory:")
+    source = sqlite3.connect(f"{path.resolve().as_uri()}?mode=ro", uri=True)
+    try:
+        source.backup(copy._conn)  # noqa: SLF001 - read-only snapshot into the copy
+    finally:
+        source.close()
+    present = set(copy.replay())
+    builtins = HypothesisRegistry(ledger=LifecycleLedger(":memory:")).all()
+    registry = restore_from_ledger(copy, hypotheses=[h for h in builtins if h.hypothesis_id in present])
+    return RegistryView(registry, copy, present, f"alpha-lifecycle-ledger:{path.name}")
+
+
+def event_item(event: Any) -> dict[str, Any]:
+    return {
+        "hypothesis_id": event.hypothesis_id,
+        "from_status": event.from_status,
+        "to_status": event.to_status,
+        "reason_primary": event.reason.primary,
+        "evidence": event.reason.evidence,
+        "timestamp": event.timestamp,
+    }
+
+
+def hypothesis_item(hypothesis: Any, events: list[Any]) -> dict[str, Any]:
+    item = dataclasses.asdict(hypothesis)
+    item["falsifiable_ic_range"] = list(hypothesis.falsifiable_ic_range)
+    item.update(
+        {
+            "pre_registered_at_utc": events[0].timestamp if events else None,
+            "hypothesis_text": hypothesis.description or hypothesis.name,
+            "formula_expression": None,
+            "target_symbol": hypothesis.symbol or None,
+            "target_timeframe": None,
+            "target_regimes": [hypothesis.effective_regime],
+            "max_allowable_tuning_trials": None,
+            "consumed_tuning_trials": None,
+            "author": None,
+            "event_count": len(events),
+        }
+    )
+    return item
+
+
+# --- routes -----------------------------------------------------------------
+
+
+def _datasets(data_dir: Path) -> list[dict[str, Any]]:
+    from sigforge.application.l1_dataset_state import DatasetStateStore
+
+    states = DatasetStateStore.from_root(_canonical(data_dir))
+    seen: dict[str, dict[str, Any]] = {}
+    for run in run_store(data_dir).runs():
+        identity = run.dataset_identity
+        key = identity.dataset_identity_fingerprint
+        if key not in seen:
+            seen[key] = dataset_item(identity, state=states.latest_for(identity.dataset_ref))
+    return list(seen.values())
+
+
+@router.get("/research/datasets")
+async def bridge_research_datasets(request: Request) -> dict[str, Any]:
+    data_dir = _data_dir(request)
+    if data_dir is None:
+        return {"datasets": [], "source": "research-run-store:no-data-dir"}
+    try:
+        datasets = await run_in_threadpool(_datasets, data_dir)
+    except Exception as exc:  # noqa: BLE001
+        return {"datasets": [], "source": "research-run-store:error", "detail": str(exc)}
+    return {"datasets": datasets, "count": len(datasets), "source": "research-run-store:dataset-identity"}
+
+
+@router.get("/research/runs")
+async def bridge_research_runs(request: Request) -> dict[str, Any]:
+    data_dir = _data_dir(request)
+    if data_dir is None:
+        return {"runs": [], "source": "research-run-store:no-data-dir"}
+    try:
+        runs = await run_in_threadpool(lambda: [run_item(r) for r in run_store(data_dir).runs()])
+    except Exception as exc:  # noqa: BLE001
+        return {"runs": [], "source": "research-run-store:error", "detail": str(exc)}
+    return {"runs": runs, "count": len(runs), "source": "research-run-store"}
+
+
+@router.get("/research/evidence")
+async def bridge_research_evidence(request: Request, hypothesis_id: str | None = None) -> dict[str, Any]:
+    data_dir = _data_dir(request)
+    if data_dir is None:
+        return {"evidence": [], "source": "research-evidence-store:no-data-dir"}
+    try:
+        rows = await run_in_threadpool(lambda: [evidence_item(e) for e in evidence_store(data_dir).records()])
+    except Exception as exc:  # noqa: BLE001
+        return {"evidence": [], "source": "research-evidence-store:error", "detail": str(exc)}
+    if hypothesis_id:
+        rows = [r for r in rows if r["hypothesis_id"] == hypothesis_id]
+    return {"evidence": rows, "count": len(rows), "source": "research-evidence-store"}
+
+
+@router.get("/research/certification")
+async def bridge_research_certification(request: Request) -> dict[str, Any]:
+    """master ``{certification}`` (null when no decision exists) + ``certified_candidate``."""
+    data_dir = _data_dir(request)
+    if data_dir is None:
+        return {"certification": None, "certified_candidate": None, "decisions": [],
+                "source": "certification-decision-store:no-data-dir"}
+    try:
+        decisions = await run_in_threadpool(certification_decisions, data_dir)
+    except Exception as exc:  # noqa: BLE001
+        return {"certification": None, "certified_candidate": None, "decisions": [],
+                "source": "certification-decision-store:error", "detail": str(exc)}
+    record = certification_record(decisions)
+    return {
+        "certification": record,
+        "certified_candidate": record["candidate_id"] if record and record["status"] == "CERTIFIED" else None,
+        "decisions": [decision_item(d) for d in decisions],
+        "source": "certification-decision-store",
+    }
+
+
+@router.get("/research/p1/pre-registered")
+async def bridge_p1_pre_registered(request: Request) -> dict[str, Any]:
+    """Registered hypotheses restored from the Alpha Lifecycle Ledger."""
+
+    def _load() -> dict[str, Any]:
+        view = hypothesis_registry_view(request.app.state.sf)
+        if view is None:
+            return {"hypotheses": [], "count": 0, "source": "alpha-lifecycle-ledger:absent"}
+        items = [hypothesis_item(h, view.ledger.events(h.hypothesis_id)) for h in view.hypotheses()]
+        return {"hypotheses": items, "count": len(items), "source": view.source}
+
+    try:
+        return await run_in_threadpool(_load)
+    except Exception as exc:  # noqa: BLE001
+        return {"hypotheses": [], "count": 0, "source": "alpha-lifecycle-ledger:error", "detail": str(exc)}
+
+
+@router.get("/research/p1/evidence-chain/{hypothesis_id}")
+async def bridge_p1_evidence_chain(request: Request, hypothesis_id: str) -> dict[str, Any]:
+    """Real chain for one hypothesis: ledger events + linked evidence + decisions."""
+
+    def _load() -> dict[str, Any]:
+        sf = request.app.state.sf
+        view = hypothesis_registry_view(sf)
+        if view is None:
+            return {"hypothesis_id": hypothesis_id, "evidence_chain": None, "events": [], "count": 0,
+                    "source": "alpha-lifecycle-ledger:absent"}
+        hypothesis = view.registry.get(hypothesis_id) if hypothesis_id in view.present else None
+        if hypothesis is None:
+            return {"hypothesis_id": hypothesis_id, "evidence_chain": None, "events": [], "count": 0,
+                    "source": view.source, "detail": "HYPOTHESIS_NOT_IN_LEDGER"}
+        events = [event_item(e) for e in view.ledger.events(hypothesis_id)]
+        data_dir = Path(sf.data_dir) if getattr(sf, "data_dir", None) is not None else None
+        evidence = (
+            [evidence_item(e) for e in evidence_store(data_dir).records() if e.hypothesis_ref == hypothesis_id]
+            if data_dir is not None else []
+        )
+        decisions = (
+            [decision_item(d) for d in certification_decisions(data_dir) if d.hypothesis_id == hypothesis_id]
+            if data_dir is not None else []
+        )
+        chain = {
+            "hypothesis_id": hypothesis_id,
+            "hypothesis": hypothesis_item(hypothesis, view.ledger.events(hypothesis_id)),
+            "current_status": hypothesis.status,
+            "lifecycle_events": events,
+            "research_evidence": evidence,
+            "certification_decisions": decisions,
+            "pre_registration_ref": {"registered_at_utc": events[0]["timestamp"] if events else None},
+            "dataset_manifest_ref": None,
+            "walk_forward_folds": None,
+            "deflated_sharpe": None,
+            "regime_stratification": None,
+            "chain_integrity_signature": None,
+        }
+        return {"hypothesis_id": hypothesis_id, "evidence_chain": chain, "events": events,
+                "count": len(events), "source": view.source}
+
+    try:
+        return await run_in_threadpool(_load)
+    except Exception as exc:  # noqa: BLE001
+        return {"hypothesis_id": hypothesis_id, "evidence_chain": None, "events": [], "count": 0,
+                "source": "alpha-lifecycle-ledger:error", "detail": str(exc)}

@@ -217,6 +217,9 @@ export const ControlledSimulationView: React.FC = () => {
     account_scope: '',
     maximum_notional: '',
     maximum_capital: '',
+    maximum_position: '',
+    maximum_leverage: '',
+    maximum_loss_usdt: '',
     valid_minutes: '60',
   });
   const [d7Busy, setD7Busy] = useState<boolean>(false);
@@ -248,6 +251,17 @@ export const ControlledSimulationView: React.FC = () => {
       setD7Message({ ok: false, text: 'Maximum notional, maximum capital and validity must be positive numbers.' });
       return;
     }
+    // D7 risk scope: entered by the human approver, never defaulted (the backend rejects a missing bound).
+    const maxPosition = parsePositive(d7Form.maximum_position);
+    const maxLoss = parsePositive(d7Form.maximum_loss_usdt);
+    const riskLeverage = Number(d7Form.maximum_leverage.trim());
+    if (maxPosition === null || maxLoss === null || !Number.isInteger(riskLeverage) || riskLeverage < 1) {
+      setD7Message({
+        ok: false,
+        text: 'Risk scope: maximum position and maximum loss (USDT) must be positive numbers, maximum leverage a whole number ≥ 1.',
+      });
+      return;
+    }
     setD7Busy(true);
     const now = new Date();
     const result = await issueD7Authorization({
@@ -258,7 +272,13 @@ export const ControlledSimulationView: React.FC = () => {
       account_scope: d7Form.account_scope.trim(),
       maximum_notional: maxNotional,
       maximum_capital: maxCapital,
-      risk_scope: 'single_symbol',
+      risk_scope: {
+        // Decimal bounds travel as strings so no float rounding reaches the D7 record.
+        maximum_position: d7Form.maximum_position.trim(),
+        maximum_leverage: riskLeverage,
+        maximum_loss_usdt: d7Form.maximum_loss_usdt.trim(),
+        protection_required: true,
+      },
       valid_from: now.toISOString(),
       valid_until: new Date(now.getTime() + minutes * 60_000).toISOString(),
       attempt_cap: 1,
@@ -294,6 +314,9 @@ export const ControlledSimulationView: React.FC = () => {
       ...f,
       maximum_notional: notional !== null ? String(Number(notional.toFixed(2))) : f.maximum_notional,
       maximum_capital: notional !== null ? String(Number((notional / Math.max(1, leverage)).toFixed(2))) : f.maximum_capital,
+      maximum_position: qty !== null ? String(qty) : f.maximum_position,
+      maximum_leverage: String(leverage),
+      // maximum_loss_usdt is never pre-filled: the approver must choose it.
       valid_minutes: '60',
     }));
   };
@@ -643,6 +666,9 @@ export const ControlledSimulationView: React.FC = () => {
                 ['account_scope', 'Account scope'],
                 ['maximum_notional', 'Max notional (USDT)'],
                 ['maximum_capital', 'Max capital (USDT)'],
+                ['maximum_position', 'Risk: max position (qty)'],
+                ['maximum_leverage', 'Risk: max leverage (x)'],
+                ['maximum_loss_usdt', 'Risk: max loss (USDT)'],
                 ['valid_minutes', 'Valid for (minutes)'],
               ] as const).map(([key, label]) => (
                 <label key={key} className="space-y-0.5">

@@ -13,8 +13,10 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
+from decimal import Decimal
+
 from fastapi import APIRouter, HTTPException, Request
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.concurrency import run_in_threadpool
@@ -511,48 +513,8 @@ async def bridge_data_layers(
     }
 
 
-@router.get("/governance/status")
-async def bridge_governance_status(request: Request) -> dict[str, Any]:
-    """Kill-switch state from the real SafetyStateMachine (same source as
-    /governance/kill-switch/status). If it cannot be read the flag is None
-    (UNKNOWN), never a fail-open False. Authorizations/attempt ledger are not
-    aggregated here yet."""
-    try:
-        kill_switch: dict[str, Any] | None = _kill_switch(request).status()
-        active: bool | None = bool(kill_switch["kill_switch"])
-        source = "safety-state-machine"
-    except Exception as exc:
-        import logging
-
-        logging.getLogger(__name__).warning("bridge governance status error: %s", exc)
-        kill_switch, active, source = None, None, "frontend-bridge:error"
-    return {
-        "kill_switch_active": active,
-        "kill_switch": kill_switch,
-        "authorizations": _empty_list(),
-        "attempt_ledger": _empty_list(),
-        "source": source,
-    }
-
-
-@router.get("/research/datasets")
-async def bridge_research_datasets() -> dict[str, Any]:
-    return {"datasets": _empty_list(), "source": "frontend-bridge:not-wired"}
-
-
-@router.get("/research/runs")
-async def bridge_research_runs() -> dict[str, Any]:
-    return {"runs": _empty_list(), "source": "frontend-bridge:not-wired"}
-
-
-@router.get("/research/evidence")
-async def bridge_research_evidence() -> dict[str, Any]:
-    return {"evidence": _empty_list(), "source": "frontend-bridge:not-wired"}
-
-
-@router.get("/research/certification")
-async def bridge_research_certification() -> dict[str, Any]:
-    return {"certified_candidate": None, "source": "frontend-bridge:not-wired"}
+# /governance/status lives in sigforge.api.bridge_governance; research
+# datasets/runs/evidence/certification and P1 reads in bridge_research.
 
 
 @router.get("/simulation/execution-truths")
@@ -605,33 +567,6 @@ async def bridge_research_cost_model() -> dict[str, Any]:
         "production_min_edge_bps": float(PRODUCTION_MIN_EDGE_BPS),
         "source": "layer7_evolution.alpha.production_contract",
     }
-
-
-@router.get("/research/p1/pre-registered")
-async def bridge_p1_pre_registered(request: Request) -> dict[str, Any]:
-    """List pre-registered hypotheses from the real HypothesisRegistry (if wired)."""
-    registry = getattr(request.app.state.sf, "hypothesis_registry", None)
-    if registry is None:
-        raise HTTPException(status_code=501, detail="HYPOTHESIS_REGISTRY_NOT_WIRED: server runtime has no hypothesis_registry")
-    items = [h.to_dict() if hasattr(h, "to_dict") else str(h) for h in registry.all()]
-    return {"hypotheses": items, "count": len(items), "source": "hypothesis-registry"}
-
-
-@router.get("/research/p1/evidence-chain/{hypothesis_id}")
-async def bridge_p1_evidence_chain(request: Request, hypothesis_id: str) -> dict[str, Any]:
-    registry = getattr(request.app.state.sf, "hypothesis_registry", None)
-    if registry is None or getattr(registry, "ledger", None) is None:
-        raise HTTPException(status_code=501, detail="HYPOTHESIS_REGISTRY_NOT_WIRED: server runtime has no hypothesis_registry ledger")
-    events = [e.to_dict() if hasattr(e, "to_dict") else str(e) for e in registry.ledger.events(hypothesis_id)]
-    return {"hypothesis_id": hypothesis_id, "events": events, "count": len(events), "source": "hypothesis-ledger"}
-
-
-@router.get("/lifecycle/p3/decay")
-async def bridge_p3_decay(request: Request, symbol: str = "BTC/USDT", regime: str = "") -> dict[str, Any]:
-    monitor = getattr(request.app.state.sf, "alpha_decay_monitor", None)
-    if monitor is None or not hasattr(monitor, "snapshot"):
-        raise HTTPException(status_code=501, detail="DECAY_MONITOR_NOT_WIRED: server runtime has no alpha_decay_monitor")
-    return {"symbol": symbol, "snapshot": monitor.snapshot(symbol, regime), "source": "alpha-decay-monitor"}
 
 
 # --- EXPLICITLY NOT WIRED: 501 with machine-readable reason (never fabricate) ---
@@ -692,18 +627,6 @@ async def bridge_binance_leverage_brackets(symbol: str = "SOLUSDT") -> dict[str,
         "table": dict(BINANCE_OFFICIAL_MAX_LEVERAGE),
         "source": "static-official-table",
     }
-
-
-@router.get("/notifications/config")
-@router.post("/notifications/config")
-async def bridge_notifications_config_not_wired() -> dict[str, Any]:
-    raise HTTPException(status_code=501, detail="NOT_WIRED: no persistent notification-config service in local runtime")
-
-
-@router.post("/notifications/test")
-@router.post("/notifications/dispatch")
-async def bridge_notifications_dispatch_not_wired() -> dict[str, Any]:
-    raise HTTPException(status_code=501, detail="NOT_WIRED: notification dispatch not wired (use /brief + feishu callback)")
 
 
 @router.get("/baseline/manifest")
@@ -767,15 +690,6 @@ async def bridge_economic_writes_not_wired() -> dict[str, Any]:
     raise HTTPException(status_code=501, detail="NOT_WIRED: economic-edge assessment / certification are governed CLI flows (scripts + candidate CLI), no unauthenticated REST")
 
 
-@router.get("/lifecycle/p3/drift")
-@router.get("/lifecycle/p3/knowledge-base")
-@router.get("/lifecycle/p3/recommendations")
-@router.post("/lifecycle/p3/decay-record")
-@router.post("/lifecycle/p3/recommendations/approve")
-async def bridge_p3_rest_not_wired() -> dict[str, Any]:
-    raise HTTPException(status_code=501, detail="NOT_WIRED: P3 lifecycle endpoints not wired to local registry machinery")
-
-
 @router.get("/infra/p4/artifacts")
 @router.get("/infra/p4/workers/status")
 @router.get("/infra/p4/jobs")
@@ -795,12 +709,20 @@ async def bridge_models_benchmark_not_wired() -> dict[str, Any]:
 
 def mount_frontend(app: Any) -> None:
     """Mount the frontend bridge routes and static SPA files."""
+    from sigforge.api.bridge_governance import router as governance_router
+    from sigforge.api.bridge_lifecycle import router as lifecycle_router
+    from sigforge.api.bridge_notifications import router as notifications_router
     from sigforge.api.bridge_pipeline import router as pipeline_router
+    from sigforge.api.bridge_research import router as research_router
     from sigforge.api.bridge_simulation import router as simulation_router
 
     app.include_router(router)
     app.include_router(pipeline_router)
     app.include_router(simulation_router)
+    app.include_router(governance_router)
+    app.include_router(lifecycle_router)
+    app.include_router(research_router)
+    app.include_router(notifications_router)
     if _DIST.is_dir():
         app.mount("/ui/react", StaticFiles(directory=str(_DIST), html=True), name="frontend")
 
@@ -864,6 +786,21 @@ async def bridge_kill_switch_reset(request: Request, body: KillSwitchBody) -> di
     return {"ok": result.ok, "status": ks.status(), "event": getattr(result, "event", None), "message": result.message}
 
 
+class RiskScopeBody(BaseModel):
+    """Human-entered D7 risk bounds (contracts.production_execution_authorization.RiskScope).
+
+    The three bounds are REQUIRED: the server never invents a position,
+    leverage or loss limit on the approver's behalf.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    maximum_position: Decimal = Field(gt=Decimal("0"))
+    maximum_leverage: int = Field(ge=1, strict=True)
+    maximum_loss_usdt: Decimal = Field(gt=Decimal("0"))
+    protection_required: bool = True
+
+
 class IssueD7Body(BaseModel):
     strategy_decision_id: str
     approved_by: str
@@ -872,10 +809,21 @@ class IssueD7Body(BaseModel):
     account_scope: str
     maximum_notional: float
     maximum_capital: float
-    risk_scope: str = "single_symbol"
+    risk_scope: RiskScopeBody
     valid_from: str
     valid_until: str
     attempt_cap: int = 1
+
+    @field_validator("risk_scope", mode="before")
+    @classmethod
+    def _structured_risk_scope(cls, value: Any) -> Any:
+        if not isinstance(value, dict):
+            raise ValueError(
+                "risk_scope must be an object {maximum_position, maximum_leverage, "
+                "maximum_loss_usdt[, protection_required]} entered by the human approver; "
+                f"a {type(value).__name__} such as 'single_symbol' is not a D7 risk scope"
+            )
+        return value
 
 
 def _d7_stores(request: Request) -> tuple[Any, Any, Any]:
@@ -901,12 +849,12 @@ def _d7_stores(request: Request) -> tuple[Any, Any, Any]:
 async def bridge_issue_d7(request: Request, body: IssueD7Body) -> dict[str, Any]:
     """Delegate to the authorized D7 producer (whole-graph revalidation, fail-closed)."""
     from datetime import datetime
-    from decimal import Decimal
 
     from sigforge.application.production_execution_authorization_producer import (
         ProductionExecutionAuthorizationProducerError,
         produce_production_execution_authorization,
     )
+    from sigforge.contracts.production_execution_authorization import RiskScope
 
     try:
         store, decision_store, canonical_adapter = _d7_stores(request)
@@ -915,6 +863,7 @@ async def bridge_issue_d7(request: Request, body: IssueD7Body) -> dict[str, Any]
     except Exception as exc:
         raise HTTPException(status_code=501, detail=f"AUTHORIZATION_ASSEMBLY_FAILED: {exc}") from exc
     try:
+        risk_scope = RiskScope(**body.risk_scope.model_dump())
         record = produce_production_execution_authorization(
             strategy_decision_id=body.strategy_decision_id,
             approved_by=body.approved_by,
@@ -923,7 +872,7 @@ async def bridge_issue_d7(request: Request, body: IssueD7Body) -> dict[str, Any]
             account_scope=body.account_scope,
             maximum_notional=Decimal(str(body.maximum_notional)),
             maximum_capital=Decimal(str(body.maximum_capital)),
-            risk_scope=body.risk_scope,
+            risk_scope=risk_scope,
             valid_from=datetime.fromisoformat(body.valid_from),
             valid_until=datetime.fromisoformat(body.valid_until),
             store=store,
@@ -932,6 +881,8 @@ async def bridge_issue_d7(request: Request, body: IssueD7Body) -> dict[str, Any]
             attempt_cap=body.attempt_cap,
         )
     except ProductionExecutionAuthorizationProducerError as exc:
+        raise HTTPException(status_code=422, detail=f"D7_REJECTED: {exc}") from exc
+    except ValueError as exc:  # contract validation (window, naive timestamps, bounds)
         raise HTTPException(status_code=422, detail=f"D7_REJECTED: {exc}") from exc
     return {"ok": True, "authorization": record.model_dump(mode="json")}
 

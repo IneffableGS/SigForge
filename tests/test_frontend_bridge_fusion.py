@@ -85,6 +85,7 @@ def test_issue_d7_fails_closed_on_unknown_decision(tmp_path):
             "account_scope": "testnet",
             "maximum_notional": 100,
             "maximum_capital": 50,
+            "risk_scope": {"maximum_position": "0.01", "maximum_leverage": 1, "maximum_loss_usdt": "5"},
             "valid_from": "2026-10-20T00:00:00+00:00",
             "valid_until": "2026-10-21T00:00:00+00:00",
         },
@@ -118,7 +119,6 @@ def test_cost_model_returns_production_constant(client):
 
 def test_not_wired_endpoints_are_explicit_501(client):
     for path in (
-        "/api/notifications/config",
         "/api/simulation/four-truths",
         "/api/infra/p4/jobs",
         "/api/research/p1/walk-forward",

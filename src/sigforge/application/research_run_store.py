@@ -424,6 +424,12 @@ class ResearchRunStore:
         target.write_text(json.dumps(document, sort_keys=True, indent=2), encoding="utf-8")
         return target
 
+    def runs(self) -> tuple[ResearchRun, ...]:
+        """Every canonical, binding-verified run (read-only; invalid files are invisible)."""
+        return tuple(
+            pair[0] for path in self._iter_files() if (pair := self._load_pair(path)) is not None
+        )
+
     def files(self) -> list[Path]:
         return self._iter_files()
 

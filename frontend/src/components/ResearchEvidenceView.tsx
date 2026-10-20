@@ -20,6 +20,15 @@ import {
   Lock,
 } from 'lucide-react';
 import { apiFetch } from '../utils/api';
+import { formatNum, isNum, NO_DATA } from '../utils/math';
+
+const isoDay = (v: unknown): string => {
+  if (typeof v !== 'string' || !v) return NO_DATA;
+  const t = new Date(v);
+  return Number.isNaN(t.getTime()) ? NO_DATA : t.toISOString().slice(0, 10);
+};
+const windowText = (w: { start?: string; end?: string } | null | undefined): string =>
+  w && w.start && w.end ? `${w.start.slice(5, 10)} - ${w.end.slice(5, 10)}` : NO_DATA;
 
 export const ResearchEvidenceView: React.FC = () => {
   const {
@@ -160,15 +169,21 @@ export const ResearchEvidenceView: React.FC = () => {
             {datasets.map(ds => (
               <div key={ds.dataset_id} className="p-3 bg-slate-950/70 border border-slate-800/80 rounded-lg text-xs font-mono space-y-1.5">
                 <div className="flex items-center justify-between">
-                  <span className="font-bold text-cyan-400">{ds.symbol} ({ds.timeframe})</span>
-                  <span className="px-1.5 py-0.5 rounded text-[10px] bg-emerald-950 text-emerald-400 border border-emerald-800 font-bold">
-                    PIT COMPLIANT
-                  </span>
+                  <span className="font-bold text-cyan-400">{ds.symbol ?? (ds as any).dataset_ref ?? NO_DATA} ({ds.timeframe ?? NO_DATA})</span>
+                  {ds.pit_compliant === true ? (
+                    <span className="px-1.5 py-0.5 rounded text-[10px] bg-emerald-950 text-emerald-400 border border-emerald-800 font-bold">
+                      PIT COMPLIANT
+                    </span>
+                  ) : (
+                    <span className="px-1.5 py-0.5 rounded text-[10px] bg-slate-900 text-slate-400 border border-slate-700 font-bold">
+                      PIT UNVERIFIED
+                    </span>
+                  )}
                 </div>
                 <div className="text-slate-400 flex items-center gap-2 text-[11px]">
                   <Calendar className="w-3 h-3 text-slate-400" />
-                  <span>{new Date(ds.start_time_utc).toISOString().slice(0, 10)} → {new Date(ds.end_time_utc).toISOString().slice(0, 10)}</span>
-                  <span>({ds.row_count.toLocaleString()} rows)</span>
+                  <span>{isoDay(ds.start_time_utc)} → {isoDay(ds.end_time_utc)}</span>
+                  <span>({isNum(ds.row_count) ? ds.row_count.toLocaleString() : NO_DATA} rows)</span>
                 </div>
                 <div className="text-slate-400 flex items-center gap-1.5 text-[10px] break-all">
                   <Fingerprint className="w-3 h-3 text-slate-400 shrink-0" />
@@ -196,20 +211,22 @@ export const ResearchEvidenceView: React.FC = () => {
               <div key={run.run_id} className="p-3 bg-slate-950/70 border border-slate-800/80 rounded-lg text-xs font-mono space-y-1.5">
                 <div className="flex items-center justify-between">
                   <span className="font-bold text-slate-200">{run.run_id}</span>
-                  <span className="text-[11px] text-cyan-400 font-mono">{run.code_version}</span>
+                  <span className="text-[11px] text-cyan-400 font-mono">{run.code_version ?? NO_DATA}</span>
                 </div>
                 <div className="grid grid-cols-3 gap-2 text-[10px] pt-1">
                   <div className="bg-slate-900 p-1.5 rounded border border-slate-800">
                     <span className="text-slate-400 block">Train Window</span>
-                    <span className="text-slate-300">{run.train_window.start.slice(5, 10)} - {run.train_window.end.slice(5, 10)}</span>
+                    <span className="text-slate-300">{windowText(run.train_window)}</span>
                   </div>
                   <div className="bg-slate-900 p-1.5 rounded border border-slate-800">
                     <span className="text-slate-400 block">Val Window</span>
-                    <span className="text-slate-300">{run.val_window.start.slice(5, 10)} - {run.val_window.end.slice(5, 10)}</span>
+                    <span className="text-slate-300">{windowText(run.val_window)}</span>
                   </div>
                   <div className="bg-slate-900 p-1.5 rounded border border-slate-800">
                     <span className="text-slate-400 block">OOS Disjoint</span>
-                    <span className="text-emerald-400 font-bold">{run.is_oos_disjoint ? 'VERIFIED' : 'FAILED'}</span>
+                    <span className={run.is_oos_disjoint === true ? 'text-emerald-400 font-bold' : run.is_oos_disjoint === false ? 'text-rose-400 font-bold' : 'text-slate-400 font-bold'}>
+                      {run.is_oos_disjoint === true ? 'VERIFIED' : run.is_oos_disjoint === false ? 'FAILED' : NO_DATA}
+                    </span>
                   </div>
                 </div>
               </div>
@@ -338,19 +355,19 @@ export const ResearchEvidenceView: React.FC = () => {
                 {validationEvidence.map(ev => (
                   <tr key={ev.evidence_id} className="hover:bg-slate-900/50">
                     <td className="py-2.5 px-3 font-bold text-slate-200">{ev.evidence_id}</td>
-                    <td className="py-2.5 px-3 text-cyan-400">{ev.factor_name}</td>
+                    <td className="py-2.5 px-3 text-cyan-400">{ev.factor_name ?? (ev as any).research_unit_ref ?? NO_DATA}</td>
                     <td className="py-2.5 px-3">
                       <span className="px-1.5 py-0.5 rounded text-[10px] bg-cyan-950 text-cyan-300 border border-cyan-800">
-                        {ev.measurement_source}
+                        {ev.measurement_source ?? (ev as any).measurement_status ?? NO_DATA}
                       </span>
                     </td>
-                    <td className="py-2.5 px-3 text-slate-300">{ev.sample_n}</td>
-                    <td className={`py-2.5 px-3 font-bold ${ev.ic_mean >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
-                      {ev.ic_mean.toFixed(3)}
+                    <td className="py-2.5 px-3 text-slate-300">{isNum(ev.sample_n) ? ev.sample_n : NO_DATA}</td>
+                    <td className={`py-2.5 px-3 font-bold ${!isNum(ev.ic_mean) ? 'text-slate-400' : ev.ic_mean >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
+                      {formatNum(ev.ic_mean, 3)}
                     </td>
-                    <td className="py-2.5 px-3 text-slate-300">{ev.ic_ir.toFixed(2)}</td>
-                    <td className="py-2.5 px-3 text-slate-300">{(ev.hit_rate * 100).toFixed(1)}%</td>
-                    <td className="py-2.5 px-3 text-slate-300">{ev.rolling_ic_stability.toFixed(2)}</td>
+                    <td className="py-2.5 px-3 text-slate-300">{formatNum(ev.ic_ir, 2)}</td>
+                    <td className="py-2.5 px-3 text-slate-300">{isNum(ev.hit_rate) ? `${(ev.hit_rate * 100).toFixed(1)}%` : NO_DATA}</td>
+                    <td className="py-2.5 px-3 text-slate-300">{formatNum(ev.rolling_ic_stability, 2)}</td>
                     <td className="py-2.5 px-3">
                       <button
                         onClick={() => handleEvaluate(ev.hypothesis_id)}

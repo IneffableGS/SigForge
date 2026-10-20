@@ -4,12 +4,14 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
+from sigforge.api.bridge_governance import router as governance_router
 from sigforge.api.frontend_bridge import router
 
 
 def _client(data_dir) -> TestClient:
     app = FastAPI()
     app.include_router(router)
+    app.include_router(governance_router)
 
     class SF:
         pass

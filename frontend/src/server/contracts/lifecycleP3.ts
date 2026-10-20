@@ -9,16 +9,19 @@
  */
 
 export interface AlphaDecayTracker {
-  hypothesis_id: string;
-  strategy_identity: string;
+  /** Bridge: '<symbol>|<regime>' of the real AlphaDecayMonitor tracker. */
+  tracker_id?: string;
+  hypothesis_id: string | null;
+  strategy_identity: string | null;
   symbol: string;
-  baseline_net_edge_bps: number; // e.g. initial 25.0 bps
-  current_realized_edge_bps: number; // rolling average
-  decay_rate_pct: number;
-  half_life_days: number;
-  decay_status: 'HEALTHY' | 'DECAYING' | 'REVOCATION_TRIGGERED' | 'KILLED';
-  consecutive_sub_threshold_observations: number;
-  max_tolerated_sub_threshold: number; // e.g. 3 consecutive breaches triggers auto-kill
+  // null: the Python decay monitor measures signal IC, not net edge in bps.
+  baseline_net_edge_bps: number | null; // e.g. initial 25.0 bps
+  current_realized_edge_bps: number | null; // rolling average
+  decay_rate_pct: number | null;
+  half_life_days: number | null;
+  decay_status: 'HEALTHY' | 'DECAYING' | 'REVOCATION_TRIGGERED' | 'KILLED' | 'INSUFFICIENT';
+  consecutive_sub_threshold_observations: number | null;
+  max_tolerated_sub_threshold: number | null; // e.g. 3 consecutive breaches triggers auto-kill
   last_evaluated_at_utc: string;
   revocation_reference?: string;
 }

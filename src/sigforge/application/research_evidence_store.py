@@ -55,6 +55,12 @@ class ResearchEvidenceStore:
         except Exception:  # noqa: BLE001 - malformed artifacts are invisible
             return None
 
+    def records(self) -> tuple[ResearchEvidence, ...]:
+        """Every canonical evidence artifact (read-only; malformed files are invisible)."""
+        return tuple(
+            evidence for path in self._iter_files() if (evidence := self._load(path)) is not None
+        )
+
     def find_by_id(self, research_evidence_id: str) -> ResearchEvidence:
         if not str(research_evidence_id or "").strip():
             raise ResearchEvidenceStoreError("RESEARCH_EVIDENCE_REF_MISSING")

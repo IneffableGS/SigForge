@@ -22,6 +22,7 @@ import {
 import { AIResearchRequest, AIResearchResponse } from '../types';
 import { ComputeInfraP4View } from './ComputeInfraP4View';
 import { apiFetch } from '../utils/api';
+import { formatBps, isNum, NO_DATA } from '../utils/math';
 
 export const AIModelRegistryView: React.FC = () => {
   const {
@@ -776,15 +777,17 @@ export const AIModelRegistryView: React.FC = () => {
 
             <div className="space-y-2.5">
               {p3Decay.map(d => (
-                <div key={d.hypothesis_id} className="p-3 rounded-lg bg-slate-950/80 border border-slate-800 space-y-1.5">
+                <div key={d.hypothesis_id ?? d.tracker_id} className="p-3 rounded-lg bg-slate-950/80 border border-slate-800 space-y-1.5">
                   <div className="flex items-center justify-between">
-                    <span className="font-bold text-slate-200">{d.strategy_identity} ({d.symbol})</span>
+                    <span className="font-bold text-slate-200">{d.strategy_identity ?? d.tracker_id} ({d.symbol})</span>
                     <span
                       className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${
                         d.decay_status === 'HEALTHY'
                           ? 'bg-emerald-950 text-emerald-400 border border-emerald-800'
                           : d.decay_status === 'DECAYING'
                           ? 'bg-amber-950 text-amber-400 border border-amber-800'
+                          : d.decay_status === 'INSUFFICIENT'
+                          ? 'bg-slate-900 text-slate-400 border border-slate-700'
                           : 'bg-rose-950 text-rose-300 border border-rose-800'
                       }`}
                     >
@@ -793,12 +796,12 @@ export const AIModelRegistryView: React.FC = () => {
                   </div>
 
                   <div className="grid grid-cols-3 gap-2 text-[11px] text-slate-400 pt-1">
-                    <div>Baseline: <span className="text-slate-200">{d.baseline_net_edge_bps} bps</span></div>
-                    <div>Realized: <span className={d.current_realized_edge_bps >= 22 ? 'text-emerald-400 font-bold' : 'text-rose-400 font-bold'}>{d.current_realized_edge_bps} bps</span></div>
-                    <div>Sub-22 breaches: <span className="text-amber-400 font-bold">{d.consecutive_sub_threshold_observations}/{d.max_tolerated_sub_threshold}</span></div>
+                    <div>Baseline: <span className="text-slate-200">{formatBps(d.baseline_net_edge_bps)}</span></div>
+                    <div>Realized: <span className={!isNum(d.current_realized_edge_bps) ? 'text-slate-400 font-bold' : d.current_realized_edge_bps >= 22 ? 'text-emerald-400 font-bold' : 'text-rose-400 font-bold'}>{formatBps(d.current_realized_edge_bps)}</span></div>
+                    <div>Sub-22 breaches: <span className="text-amber-400 font-bold">{d.consecutive_sub_threshold_observations ?? NO_DATA}/{d.max_tolerated_sub_threshold ?? NO_DATA}</span></div>
                   </div>
 
-                  {d.consecutive_sub_threshold_observations >= d.max_tolerated_sub_threshold && (
+                  {isNum(d.consecutive_sub_threshold_observations) && isNum(d.max_tolerated_sub_threshold) && d.consecutive_sub_threshold_observations >= d.max_tolerated_sub_threshold && (
                     <div className="text-[10px] text-rose-400 pt-1">
                       ⚠ Kill-switch engaged: Active D7 production execution authorizations revoked automatically.
                     </div>
