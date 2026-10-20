@@ -1,0 +1,314 @@
+{
+ "/alerts/history": {
+  "shape": {
+   "history": "list"
+  },
+  "status": 200,
+  "status_without_key": 401
+ },
+ "/analysis/profiles": {
+  "shape": {
+   "default_profile": "str",
+   "profiles": "dict"
+  },
+  "status": 200,
+  "status_without_key": 401
+ },
+ "/api/baseline/manifest": {
+  "shape": {
+   "detail": "str"
+  },
+  "status": 501,
+  "status_without_key": 501
+ },
+ "/api/baseline/verify": {
+  "shape": {
+   "detail": "str"
+  },
+  "status": 501,
+  "status_without_key": 501
+ },
+ "/api/binance/account": {
+  "shape": {
+   "authenticated": "bool",
+   "connected": "bool",
+   "source": "str"
+  },
+  "status": 200,
+  "status_without_key": 200
+ },
+ "/api/binance/leverage-brackets": {
+  "shape": {
+   "detail": "str"
+  },
+  "status": 501,
+  "status_without_key": 501
+ },
+ "/api/binance/tickers": {
+  "shape": {
+   "source": "str",
+   "tickers": "list"
+  },
+  "status": 200,
+  "status_without_key": 200
+ },
+ "/api/governance/kill-switch/status": {
+  "shape": {
+   "kill_armed": "bool",
+   "kill_switch": "bool",
+   "last_reason": "str",
+   "last_source": "str",
+   "opens_allowed": "bool",
+   "promotion_locked": "bool",
+   "state": "str"
+  },
+  "status": 200,
+  "status_without_key": 200
+ },
+ "/api/governance/status": {
+  "shape": {
+   "attempt_ledger": "list",
+   "authorizations": "list",
+   "kill_switch_active": "bool",
+   "source": "str"
+  },
+  "status": 200,
+  "status_without_key": 200
+ },
+ "/api/health": {
+  "shape": {
+   "governance": "dict",
+   "status": "str",
+   "timestamp_utc": "str",
+   "version": "str"
+  },
+  "status": 200,
+  "status_without_key": 200
+ },
+ "/api/infra/p4/jobs": {
+  "shape": {
+   "detail": "str"
+  },
+  "status": 501,
+  "status_without_key": 501
+ },
+ "/api/lifecycle/p3/decay": {
+  "shape": {
+   "snapshot": "dict",
+   "source": "str",
+   "symbol": "str"
+  },
+  "status": 200,
+  "status_without_key": 200
+ },
+ "/api/lifecycle/p3/drift": {
+  "shape": {
+   "detail": "str"
+  },
+  "status": 501,
+  "status_without_key": 501
+ },
+ "/api/models": {
+  "shape": {
+   "experiments": "list",
+   "models": "list",
+   "source": "str"
+  },
+  "status": 200,
+  "status_without_key": 200
+ },
+ "/api/models/experiments": {
+  "shape": {
+   "detail": "str"
+  },
+  "status": 405,
+  "status_without_key": 405
+ },
+ "/api/notifications/config": {
+  "shape": {
+   "detail": "str"
+  },
+  "status": 501,
+  "status_without_key": 501
+ },
+ "/api/observability/logs": {
+  "shape": {
+   "logs": "list",
+   "source": "str"
+  },
+  "status": 200,
+  "status_without_key": 200
+ },
+ "/api/observability/metrics": {
+  "shape": {
+   "metrics": "dict",
+   "source": "str"
+  },
+  "status": 200,
+  "status_without_key": 200
+ },
+ "/api/research/certification": {
+  "shape": {
+   "certified_candidate": "NoneType",
+   "source": "str"
+  },
+  "status": 200,
+  "status_without_key": 200
+ },
+ "/api/research/cost-model": {
+  "shape": {
+   "production_min_edge_bps": "float",
+   "source": "str"
+  },
+  "status": 200,
+  "status_without_key": 200
+ },
+ "/api/research/datasets": {
+  "shape": {
+   "datasets": "list",
+   "source": "str"
+  },
+  "status": 200,
+  "status_without_key": 200
+ },
+ "/api/research/evidence": {
+  "shape": {
+   "evidence": "list",
+   "source": "str"
+  },
+  "status": 200,
+  "status_without_key": 200
+ },
+ "/api/research/p1/pre-registered": {
+  "shape": {
+   "detail": "str"
+  },
+  "status": 501,
+  "status_without_key": 501
+ },
+ "/api/research/runs": {
+  "shape": {
+   "runs": "list",
+   "source": "str"
+  },
+  "status": 200,
+  "status_without_key": 200
+ },
+ "/api/simulation/economic-samples": {
+  "shape": {
+   "economic_samples": "list",
+   "source": "str"
+  },
+  "status": 200,
+  "status_without_key": 200
+ },
+ "/api/simulation/execution-truths": {
+  "shape": {
+   "execution_truths": "list",
+   "source": "str"
+  },
+  "status": 200,
+  "status_without_key": 200
+ },
+ "/api/simulation/four-truths": {
+  "shape": {
+   "detail": "str"
+  },
+  "status": 501,
+  "status_without_key": 501
+ },
+ "/api/simulation/p2/ledger-state": {
+  "shape": {
+   "detail": "str"
+  },
+  "status": 501,
+  "status_without_key": 501
+ },
+ "/api/simulation/research-intents": {
+  "shape": {
+   "research_intents": "list",
+   "source": "str"
+  },
+  "status": 200,
+  "status_without_key": 200
+ },
+ "/execution/whitelist": {
+  "shape": {
+   "enabled": "bool",
+   "symbols": "list"
+  },
+  "status": 200,
+  "status_without_key": 401
+ },
+ "/health": {
+  "shape": {
+   "approval": "dict",
+   "binance": "dict",
+   "health_status": "str",
+   "mode": "str",
+   "process": "dict",
+   "profile": "dict",
+   "runtime": "dict",
+   "safety": "dict",
+   "safety_state": "str",
+   "service": "str",
+   "status": "str"
+  },
+  "status": 200,
+  "status_without_key": 200
+ },
+ "/leaderboard": {
+  "shape": {
+   "entries": "list"
+  },
+  "status": 200,
+  "status_without_key": 401
+ },
+ "/pnl/summary": {
+  "shape": {
+   "balance_usdt": "str",
+   "closed_positions": "int",
+   "open_positions": "int",
+   "realized_pnl_usdt": "str",
+   "recent_fills": "list",
+   "total_fills": "int"
+  },
+  "status": 200,
+  "status_without_key": 401
+ },
+ "/positions": {
+  "shape": {
+   "positions": "list"
+  },
+  "status": 200,
+  "status_without_key": 401
+ },
+ "/signals/summary": {
+  "shape": {
+   "accuracy": "float",
+   "correct": "int",
+   "total_evaluated": "int"
+  },
+  "status": 200,
+  "status_without_key": 401
+ },
+ "/trade/pending": {
+  "shape": {
+   "pending": "list"
+  },
+  "status": 200,
+  "status_without_key": 401
+ },
+ "/ui/config": {
+  "shape": {
+   "debounce_ms": "int",
+   "default_symbol": "str",
+   "default_timeframe": "str",
+   "timeframes": "list",
+   "universe": "dict",
+   "web_enabled": "bool"
+  },
+  "status": 200,
+  "status_without_key": 200
+ }
+}

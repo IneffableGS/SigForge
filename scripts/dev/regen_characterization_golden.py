@@ -1,0 +1,39 @@
+"""Regenerate tests/characterization/golden/*.json.
+
+Run only when the CLI/HTTP surface is changed on purpose, then review the diff:
+    python scripts/dev/regen_characterization_golden.py
+"""
+
+from __future__ import annotations
+
+import json
+import sys
+import tempfile
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT))
+sys.path.insert(0, str(ROOT / "src"))
+
+from tests.characterization._surface import api_routes, cli_commands, probe_get_endpoints  # noqa: E402
+
+GOLDEN = ROOT / "tests" / "characterization" / "golden"
+
+
+def _write(name: str, payload: object) -> None:
+    GOLDEN.joinpath(name).write_text(json.dumps(payload, indent=1, sort_keys=True) + "\n", encoding="utf-8")
+    print(f"wrote {GOLDEN / name}")
+
+
+def main() -> int:
+    GOLDEN.mkdir(parents=True, exist_ok=True)
+    _write("cli_commands.json", cli_commands())
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as td:
+        _write("api_routes.json", api_routes(Path(td)))
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as td:
+        _write("api_get_probe.json", probe_get_endpoints(Path(td)))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
