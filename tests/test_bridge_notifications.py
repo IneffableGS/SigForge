@@ -47,7 +47,8 @@ def sf(tmp_path):
 
 @pytest.fixture
 def client(sf, fake):
-    return TestClient(create_app(sf, api_key=API_KEY))
+    # Notification config reads need the key too (it lists SMTP user/recipients).
+    return TestClient(create_app(sf, api_key=API_KEY), headers=AUTH)
 
 
 def _config_file(sf):
@@ -69,8 +70,9 @@ def test_defaults_are_unpersisted_and_disabled(client, sf):
     assert not _config_file(sf).exists()
 
 
-def test_writes_require_the_api_key(client, sf):
+def test_reads_and_writes_require_the_api_key(client, sf):
     with TestClient(client.app) as anon:
+        assert anon.get("/api/notifications/config").status_code == 401
         for path in ("/api/notifications/config", "/api/notifications/test", "/api/notifications/dispatch"):
             assert anon.post(path, json={"channel": "FEISHU"}).status_code == 401, path
     assert not _config_file(sf).exists()

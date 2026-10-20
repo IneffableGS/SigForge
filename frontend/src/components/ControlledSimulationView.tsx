@@ -55,6 +55,14 @@ function cleanSymbol(sym: string): string {
   return sym.replace('/', '').toUpperCase();
 }
 
+// D7 authorizations bind to the decision's canonical symbol ("BTC/USDT");
+// the sandbox run itself uses the venue form ("BTCUSDT").
+function canonicalSymbol(sym: string): string {
+  const s = sym.trim().toUpperCase();
+  if (s.includes('/')) return s;
+  return s.endsWith('USDT') && s.length > 4 ? `${s.slice(0, -4)}/USDT` : s;
+}
+
 function parsePositive(raw: string): number | null {
   const v = Number(raw);
   return Number.isFinite(v) && v > 0 ? v : null;
@@ -268,7 +276,7 @@ export const ControlledSimulationView: React.FC = () => {
       strategy_decision_id: d7Form.strategy_decision_id.trim(),
       approved_by: d7Form.approved_by.trim(),
       approval_provenance: d7Form.approval_provenance.trim(),
-      symbol: cleanSymbol(symbol),
+      symbol: canonicalSymbol(symbol),
       account_scope: d7Form.account_scope.trim(),
       maximum_notional: maxNotional,
       maximum_capital: maxCapital,
@@ -328,7 +336,7 @@ export const ControlledSimulationView: React.FC = () => {
   const [simResult, setSimResult] = useState<any>(null);
 
   const operatorConditions = {
-    authorization_valid: !!selectedAuth && !selectedAuth.revoked && selectedAuth.inWindow && selectedAuth.symbol.replace('/', '') === cleanSymbol(symbol),
+    authorization_valid: !!selectedAuth && !selectedAuth.revoked && selectedAuth.inWindow && canonicalSymbol(selectedAuth.symbol) === canonicalSymbol(symbol),
     canonical_production_provenance_valid: false, // cannot be verified from the browser
     trade_intent_valid: intentVerified,
     risk_valid:

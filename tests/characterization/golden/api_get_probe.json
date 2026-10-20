@@ -54,8 +54,12 @@
  },
  "/api/governance/status": {
   "shape": {
+   "active_authorizations_count": "int",
    "attempt_ledger": "list",
+   "attempt_ledger_source": "str",
    "authorizations": "list",
+   "authorizations_source": "str",
+   "d8_status": "dict",
    "kill_switch": "dict",
    "kill_switch_active": "bool",
    "source": "str"
@@ -82,6 +86,7 @@
  },
  "/api/lifecycle/p3/decay": {
   "shape": {
+   "decay_trackers": "list",
    "snapshot": "dict",
    "source": "str",
    "symbol": "str"
@@ -91,10 +96,14 @@
  },
  "/api/lifecycle/p3/drift": {
   "shape": {
-   "detail": "str"
+   "drift_metrics": "list",
+   "drift_monitor": "dict",
+   "model_lifecycle": "list",
+   "model_lifecycle_source": "str",
+   "source": "str"
   },
-  "status": 501,
-  "status_without_key": 501
+  "status": 200,
+  "status_without_key": 200
  },
  "/api/models": {
   "shape": {
@@ -114,10 +123,18 @@
  },
  "/api/notifications/config": {
   "shape": {
-   "detail": "str"
+   "email_supported": "bool",
+   "feishu": "dict",
+   "feishu_channel": "dict",
+   "last_updated_utc": "NoneType",
+   "persisted": "bool",
+   "rules": "dict",
+   "rules_applied_by_dispatcher": "bool",
+   "smtp": "dict",
+   "source": "str"
   },
-  "status": 501,
-  "status_without_key": 501
+  "status": 200,
+  "status_without_key": 401
  },
  "/api/observability/logs": {
   "shape": {
@@ -137,7 +154,9 @@
  },
  "/api/research/certification": {
   "shape": {
+   "certification": "NoneType",
    "certified_candidate": "NoneType",
+   "decisions": "list",
    "source": "str"
   },
   "status": 200,
@@ -153,6 +172,7 @@
  },
  "/api/research/datasets": {
   "shape": {
+   "count": "int",
    "datasets": "list",
    "source": "str"
   },
@@ -161,6 +181,7 @@
  },
  "/api/research/evidence": {
   "shape": {
+   "count": "int",
    "evidence": "list",
    "source": "str"
   },
@@ -169,13 +190,16 @@
  },
  "/api/research/p1/pre-registered": {
   "shape": {
-   "detail": "str"
+   "count": "int",
+   "hypotheses": "list",
+   "source": "str"
   },
-  "status": 501,
-  "status_without_key": 501
+  "status": 200,
+  "status_without_key": 200
  },
  "/api/research/runs": {
   "shape": {
+   "count": "int",
    "runs": "list",
    "source": "str"
   },

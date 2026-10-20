@@ -27,6 +27,8 @@ _SENSITIVE_READ_PREFIXES = (
     "/api/binance/account",
     "/api/binance/test-connection",
     "/api/decision/pipeline",
+    # Masked, but still exposes SMTP user and recipient addresses.
+    "/api/notifications",
 )
 _SAFE_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
 
