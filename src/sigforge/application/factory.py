@@ -1560,7 +1560,11 @@ class AnalyzeService:
                 has_position=has_position,
                 position_side=position_side,
                 publish=True,
-                publish_intent=_legacy_publish_allowed(
+                # publish_trade_intent=False is a hard "no TradeIntent leaves
+                # this call" contract: it also suppresses the legacy direct
+                # supervisor publication (handler-less paper/dry_run apps).
+                publish_intent=publish_trade_intent
+                and _legacy_publish_allowed(
                     self._app.mode,
                     self._app.intent_handler is not None,
                 ),

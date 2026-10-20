@@ -713,8 +713,6 @@ async def bridge_baseline_not_wired() -> dict[str, Any]:
 
 
 @router.get("/simulation/four-truths")
-@router.get("/simulation/p2/ledger-state")
-@router.get("/simulation/p2/wal-records")
 @router.get("/simulation/p2/research-feedback")
 async def bridge_simulation_state_not_wired() -> dict[str, Any]:
     raise HTTPException(status_code=501, detail="NOT_WIRED: no local simulation truth-store service exposed for aggregation")
@@ -722,7 +720,6 @@ async def bridge_simulation_state_not_wired() -> dict[str, Any]:
 
 @router.post("/simulation/recover")
 @router.post("/simulation/reconcile")
-@router.post("/simulation/execute")
 async def bridge_simulation_mutations_not_wired() -> dict[str, Any]:
     raise HTTPException(status_code=501, detail="NOT_WIRED: simulation mutation endpoints require a local reconciliation service (deliberately fail-closed)")
 
@@ -790,11 +787,6 @@ async def bridge_infra_p4_not_wired() -> dict[str, Any]:
     raise HTTPException(status_code=501, detail="NOT_WIRED: P4 compute-infra job runner not wired to local runtime")
 
 
-@router.get("/decision/pipeline/analyze")
-async def bridge_decision_pipeline_analyze_not_wired() -> dict[str, Any]:
-    raise HTTPException(status_code=501, detail="NOT_WIRED: L1-L4 analysis runs via POST /analyze (API key) or `sf analyze`; no frontend-shaped adapter yet")
-
-
 @router.get("/models/benchmark/results")
 @router.post("/models/benchmark/run")
 async def bridge_models_benchmark_not_wired() -> dict[str, Any]:
@@ -803,7 +795,12 @@ async def bridge_models_benchmark_not_wired() -> dict[str, Any]:
 
 def mount_frontend(app: Any) -> None:
     """Mount the frontend bridge routes and static SPA files."""
+    from sigforge.api.bridge_pipeline import router as pipeline_router
+    from sigforge.api.bridge_simulation import router as simulation_router
+
     app.include_router(router)
+    app.include_router(pipeline_router)
+    app.include_router(simulation_router)
     if _DIST.is_dir():
         app.mount("/ui/react", StaticFiles(directory=str(_DIST), html=True), name="frontend")
 
@@ -992,8 +989,3 @@ async def bridge_model_experiments_not_wired() -> dict[str, Any]:
 @router.post("/research/claim-evaluate")
 async def bridge_claim_evaluate_not_wired() -> dict[str, Any]:
     raise HTTPException(status_code=501, detail="NOT_IMPLEMENTED: claim evaluation bridge not yet wired to AlphaGate")
-
-
-@router.post("/simulation/run")
-async def bridge_simulation_run_not_wired() -> dict[str, Any]:
-    raise HTTPException(status_code=501, detail="NOT_IMPLEMENTED: simulation bridge not yet wired to execution pipeline")

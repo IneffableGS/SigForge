@@ -47,7 +47,6 @@ def test_governance_status_is_unknown_when_state_unreadable():
 @pytest.mark.parametrize(
     "method,path",
     [
-        ("get", "/api/decision/pipeline/analyze"),
         ("get", "/api/models/benchmark/results"),
         ("post", "/api/models/benchmark/run"),
     ],
