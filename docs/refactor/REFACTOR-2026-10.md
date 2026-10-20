@@ -255,7 +255,7 @@ graph TD
 | A4 | DecisionCouncil：HALTED 与持仓 3/3 阻断、toast、默认杠杆 2 | 4932b6b | 移植 | ✅ |
 | A5 | 持仓 / 盈亏徽标，点击跳转到活跃持仓 | 289202d / 18ef8f8 | 移植 | ✅ |
 | A6–A7 | 扫描器联动；点击交易对不再自动分析 | 2b18b3f | 移植 | ✅ |
-| A8 | 告警聚合窗口设置 | 4932b6b / 289202d | 移植前端；后端在 B5 | 前端 ✅ |
+| A8 | 告警聚合窗口设置 | 4932b6b / 289202d | 移植；配置由 B5 持久化（dispatcher 目前仍使用自己的去重规则） | ✅ |
 | A9–A10 | 文案清理；字体与滚动条样式 | 2b18b3f / b9a1109 | 移植 | ✅ |
 | A11 | 扫描器换成 master 版（数据来自 analyze-all） | 2b18b3f 等 | 移植；HOLD 行不允许下单（master 会把 HOLD 默认当成 BUY） | ✅ |
 | D4 | 去掉前端假行情（`DEFAULT_SNAPSHOTS`、随机价格漂移、各处硬编码回退值） | 规划项 | 删除，缺数据时显示 "--" | ✅ |
@@ -264,10 +264,10 @@ graph TD
 | B2 | 行情接口采用 master 的格式（tickers / klines / funding / symbols / stats / exchange-info / spec） | 928fa50 / e524e3c | 追加字段，不伪造数值；按每个交易对的真实资金费率周期年化 | ✅ `bb8ca84` |
 | B3 | `/api/binance/leverage-brackets` | BinanceService | 官方静态杠杆表 | ✅ |
 | B4 | `/api/binance/account`、`test-connection` | 0df83d7 / 928fa50 | 只读签名，限白名单内的 GET；需要 key；没有凭证时返回 `authenticated:false` | ✅ |
-| B5 | 通知配置 / 测试 / 发送 | 31b8e95 | 经 `NotificationDispatcher` 走飞书；邮件明确标为不支持 | ⏳ 第二波 |
-| B6 | `governance/status` 返回真实的 D7 授权与执行尝试列表；修复 D7 签发的 `risk_scope` 类型错误 | — | 结构化风险范围，必须人工填写 | ⏳ 第二波 |
-| B7 | P3 生命周期只读接口 | — | 只读；写操作保持 501 | ⏳ 第二波 |
-| B8 | 研究数据只读接口 | — | 已有 store | ⏳ 第二波 |
+| B5 | 通知配置 / 测试 / 发送 | 31b8e95 | 配置持久化到 data 目录并脱敏，读写都需要 key；经 `NotificationDispatcher` 走飞书，返回真实结果；邮件明确标为不支持 | ✅ `42b8b20` |
+| B6 | `governance/status` 返回真实的 D7 授权与执行尝试列表；修复 D7 签发的 `risk_scope` 类型错误 | — | 结构化风险范围（最大仓位 / 杠杆 / 亏损），必须人工填写；签发时使用规范交易对格式 | ✅ `42b8b20` |
+| B7 | P3 生命周期只读接口 | — | decay / drift / knowledge-base / recommendations 只读；写操作保持 501；没有漂移监控时返回空列表，不把 UNKNOWN 当成健康 | ✅ `42b8b20` |
+| B8 | 研究数据只读接口 | — | runs / datasets / evidence / certification / p1，均来自真实 store；被篡改的认证文件不展示 | ✅ `42b8b20` |
 | C | 真实下单 / 写入凭证 / setLeverage / 种子与模拟数据 | master | **不移植** | — |
 | D2/D3/D5 | 图表叠加层、TimesFM 推理与集成、WebSocket、snake_case 合同、SMTP、ExecutionBridge | master 规划 | 留待以后 | — |
 
@@ -282,7 +282,9 @@ graph TD
 - **受控模拟是 fixture 级的工程证据**：只支持 BTCUSDT，按 FakeExchange 的固定价格 100000 成交，用固定的 1 倍杠杆，C07/C08 不评估，手续费、滑点和平仓腿为 null。界面标注为"仅沙盒，不构成交易授权"。
 - **分析接口的 `stepSize` / `tickSize` 为 null**：这条只读路径不加载交易所过滤规则，所以数量和价格没有按交易所规则取整。
 - **`/api/binance/klines?interval=1s` 返回 422**：fapi 没有秒级 K 线。
-- **master 的 `AlphaScorecardView`"创建假设"按钮会用随机数生成指标并把所有门禁标为通过**，等于伪造研究证据。保持原样，待所有者决定。
+- **master 的 `AlphaScorecardView`"创建假设"按钮会用随机数生成指标并把所有门禁标为通过**，等于伪造研究证据。按所有者决定，新假设改为以"未验证"（backlog）状态创建，指标为 null，门禁不通过；晋级检查遇到 null 时一律视为不满足。
+- **通知测试按钮在当前策略下会显示 SUPPRESSED**：canonical 策略把非信号类消息归为 P3，只记录、不投递。没有为此加旁路。
+- **P3 生命周期、研究数据里很多字段为 null**：例如 bps 衰减、KS/PSI 漂移、OOS 窗口，因为运行时里本来就没有这些数据源。
 
 ### 9.6 验证
 
