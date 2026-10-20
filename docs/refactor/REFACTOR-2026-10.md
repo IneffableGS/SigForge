@@ -220,6 +220,75 @@ graph TD
 - `ruff check src tests`：0；governance check：只剩 `governance_state` PENDING（人工闸门，见 8.5）；Frozen Zone：零 diff；前端 `npm run build`：通过。
 - 附录 A 是第一轮结束时的失败集合，现已全部清零，保留作为历史记录。
 
+## 9. 与 origin/master 的对比分析与补全（2026-10-20，第三轮）
+
+### 9.1 对比范围与方法
+
+- 对象：`origin/master`（GitHub 上的前端 TS 线，最新为 `d354d8e`），与 `integrated` 的共同祖先是很早的 `ecb6884`。最近 3 天有 10 个提交：`ec048e7` → `d354d8e`。
+- `origin/master` 是一个**完整的 TS 全栈应用**：Express `server.ts`，`src/server/` 下 76 个路由加 15 个 service，React 前端，bun 构建。本地前端最初从它移植而来，后端则是 Python。
+- 用三份并行的只读分析分别覆盖：
+  - master 新增的 17 份 Markdown 开发文档（plans / implementation / architecture / research / roadmap / audits）；
+  - 前端逐文件、逐块的差异；
+  - master 后端路由与本地 bridge 的对照。
+
+### 9.2 主要发现
+
+1. **前端**：本地前端是 master `31b8e95` 时的拷贝。之后的 `2b18b3f`、`4932b6b`、`289202d`、`18ef8f8`、`d354d8e`，以及 `b9a1109` 的样式，都没有进入本地；21 个文件内容不同。
+2. **master 后端大多是种子数据或模拟实现**：基准测试结果是固定数值；推理是 `tanh(sum)*28.5`；邮件"发送"永远返回成功；决策管线的 `grossEdgeBps` 是启发式数值（含 +15 常量）。真正有实际逻辑的只有 Binance 公共行情、决策管线里的指标计算，以及飞书 webhook。
+3. **master 的安全问题（不移植）**：
+   - `POST /binance/order` 会直接在主网真实下单并调用 `setLeverage`；
+   - 唯一的门禁是一个非空字符串，而它由前端自己生成；
+   - `reduceOnly` 的平仓单跳过所有检查；
+   - kill switch 从未被检查。
+4. **master 文档与代码不符**：
+   - 实现日志声称 Controlled Simulation 四步重构"COMPLETED & VERIFIED"，但对应组件在这段时间里没改过；
+   - 文档说 Quant 图表绘制了 EMA 9/21/50，实际只有 MA20/MA50；
+   - 图表叠加层、TimesFM 推理、多模型集成、WebSocket 行情、snake_case 合同等都只停留在规划阶段。
+
+### 9.3 差异项与处置
+
+| # | 项 | 来源 | 处置 | 状态 |
+|---|---|---|---|---|
+| A1 | 双引擎图表 + `TradingViewChartWidget` | d354d8e | 移植，修复 master 的交易对映射 bug（`BTC/USDT` 被映射成 `BINANCE:BTCUSDTUSDT.P`） | ✅ `12e076a` |
+| A2 | RSI / MACD 切换、参数抽屉、重置 | 289202d | 移植 UI；计算按业界标准口径（MACD 柱状图不 ×2，SMA 种子，预热期无值） | ✅ |
+| A3 | 交易方向跟随共识，HOLD 时禁止生成意图 | 18ef8f8 / 289202d | 移植 | ✅ |
+| A4 | DecisionCouncil：HALTED 与持仓 3/3 阻断、toast、默认杠杆 2 | 4932b6b | 移植 | ✅ |
+| A5 | 持仓 / 盈亏徽标，点击跳转到活跃持仓 | 289202d / 18ef8f8 | 移植 | ✅ |
+| A6–A7 | 扫描器联动；点击交易对不再自动分析 | 2b18b3f | 移植 | ✅ |
+| A8 | 告警聚合窗口设置 | 4932b6b / 289202d | 移植前端；后端在 B5 | 前端 ✅ |
+| A9–A10 | 文案清理；字体与滚动条样式 | 2b18b3f / b9a1109 | 移植 | ✅ |
+| A11 | 扫描器换成 master 版（数据来自 analyze-all） | 2b18b3f 等 | 移植；HOLD 行不允许下单（master 会把 HOLD 默认当成 BUY） | ✅ |
+| D4 | 去掉前端假行情（`DEFAULT_SNAPSHOTS`、随机价格漂移、各处硬编码回退值） | 规划项 | 删除，缺数据时显示 "--" | ✅ |
+| D1 | 受控模拟四步界面 | master 规划（未实现） | 新做；只走 FakeExchange；必须由具名人工批准 | ✅ 前后端 |
+| B1 | `/api/decision/pipeline/analyze`、`analyze-all` | e524e3c / 2b18b3f | 包装 `AnalyzeService`（`publish_trade_intent=False`）；`grossEdgeBps` 只用实测值，否则为 null；需要 key | ✅ `c46a25d` `994243e` |
+| B2 | 行情接口采用 master 的格式（tickers / klines / funding / symbols / stats / exchange-info / spec） | 928fa50 / e524e3c | 追加字段，不伪造数值；按每个交易对的真实资金费率周期年化 | ✅ `bb8ca84` |
+| B3 | `/api/binance/leverage-brackets` | BinanceService | 官方静态杠杆表 | ✅ |
+| B4 | `/api/binance/account`、`test-connection` | 0df83d7 / 928fa50 | 只读签名，限白名单内的 GET；需要 key；没有凭证时返回 `authenticated:false` | ✅ |
+| B5 | 通知配置 / 测试 / 发送 | 31b8e95 | 经 `NotificationDispatcher` 走飞书；邮件明确标为不支持 | ⏳ 第二波 |
+| B6 | `governance/status` 返回真实的 D7 授权与执行尝试列表；修复 D7 签发的 `risk_scope` 类型错误 | — | 结构化风险范围，必须人工填写 | ⏳ 第二波 |
+| B7 | P3 生命周期只读接口 | — | 只读；写操作保持 501 | ⏳ 第二波 |
+| B8 | 研究数据只读接口 | — | 已有 store | ⏳ 第二波 |
+| C | 真实下单 / 写入凭证 / setLeverage / 种子与模拟数据 | master | **不移植** | — |
+| D2/D3/D5 | 图表叠加层、TimesFM 推理与集成、WebSocket、snake_case 合同、SMTP、ExecutionBridge | master 规划 | 留待以后 | — |
+
+### 9.4 开发中发现并修复的问题
+
+- **`AnalyzeService.analyze(publish_trade_intent=False)` 在没有 intent_handler 的应用里仍会发布 TradeIntent**（`sf serve` 构建的正是这种应用）。已修复：`factory.py`，`c46a25d`；撤掉修复后测试失败，证明修复是必要的。
+- master 的 TradingView 交易对映射错误。
+- **D7 签发的请求体把字符串 `risk_scope` 传给要求 `RiskScope` 模型的签发函数**，网页签发 D7 因此一直失败（来自之前的 API 融合提交）。由第二波 B6 修复。
+
+### 9.5 已知限制（如实标注）
+
+- **受控模拟是 fixture 级的工程证据**：只支持 BTCUSDT，按 FakeExchange 的固定价格 100000 成交，用固定的 1 倍杠杆，C07/C08 不评估，手续费、滑点和平仓腿为 null。界面标注为"仅沙盒，不构成交易授权"。
+- **分析接口的 `stepSize` / `tickSize` 为 null**：这条只读路径不加载交易所过滤规则，所以数量和价格没有按交易所规则取整。
+- **`/api/binance/klines?interval=1s` 返回 422**：fapi 没有秒级 K 线。
+- **master 的 `AlphaScorecardView`"创建假设"按钮会用随机数生成指标并把所有门禁标为通过**，等于伪造研究证据。保持原样，待所有者决定。
+
+### 9.6 验证
+
+- 第一波集成后：全量 **8265 passed / 0 failed / 21 skipped**；ruff 0；governance 只剩 `governance_state` PENDING；Frozen Zone 零 diff；前端 build 通过。
+- 特征快照的变化仅限预期的接口改动（见 `994243e`）。
+
 ---
 
 ## 附录 A：第一轮结束时的失败集合（47，第二轮已全部清零）
