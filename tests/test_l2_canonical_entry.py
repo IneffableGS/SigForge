@@ -3,6 +3,10 @@
 Contract: L2-I01 (valid admission), L2-I02 (dataset equality), L2-I03 (a path is
 not an admission), L2-I05b (constraints carried), plus B1's rule that a
 legacy/unbound run is never a canonical entry.
+
+The canonical entry also requires the resolved ``ResearchRequirement`` and the
+L1 ``ReplayManifest`` (RESEARCH-RUN-BINDING-CONTRACT, commit 1c2b07b), exactly
+as ``canonical_research_entry`` supplies them.
 """
 
 from __future__ import annotations
@@ -28,13 +32,18 @@ from sigforge.application.hg13_research_run_builder import (
     ResearchRunRequestError,
     build_canonical_research_run,
     build_research_run,
+    validate_dataset_binding,
 )
 from sigforge.application.l1_dataset_state import build_day_state_record
 from sigforge.application.l1_eligibility import produce_admission
 from sigforge.application.research_registry_store import HypothesisMappingStore
-from sigforge.application.research_run_store import ResearchRunStore
+from sigforge.application.research_run_store import (
+    REASON_REFERENCE_CONFLICT,
+    ResearchRunStore,
+)
 from sigforge.contracts.hypothesis_identity import HypothesisMappingRecord
 from sigforge.contracts.l1_dataset_truth import DatasetTruth
+from sigforge.contracts.l1_replay_manifest import ReplayManifest
 from sigforge.contracts.l1_research_requirement import ResearchRequirement
 
 H1 = "a" * 64
@@ -43,6 +52,7 @@ HYP = "SEQ-DIR-3"
 PROD = "H01"
 TS = "2026-09-27T00:00:00.000000Z"
 DATASET_REF = "binance-usdm-1h"
+REPLAY_REF = "replay-1"
 NO_COST = dict(slippage=Decimal("0.10"), funding=Decimal("0.05"))
 
 
@@ -121,6 +131,27 @@ def _requirement(**kw) -> ResearchRequirement:
     return ResearchRequirement(**base)
 
 
+def _replay_manifest(tmp_path) -> ReplayManifest:
+    """The L1 replay authority over the materialized dataset bytes."""
+    identity = build_dataset_identity(
+        dataset_ref=DATASET_REF,
+        files=("data/sol/klines_1h.csv",),
+        lock_sha256=H1,
+        root=tmp_path,
+    )
+    return ReplayManifest(
+        replay_ref=REPLAY_REF,
+        dataset_ref=DATASET_REF,
+        dataset_byte_identity=identity.dataset_sha256,
+        dataset_logical_identity=identity.dataset_identity_fingerprint,
+        provider_id="binance-ws",
+        requirement_ref="req-1",
+        replay_source=("data/sol/klines_1h.csv",),
+        produced_at_utc=TS,
+        producer_identity="l2-slice1",
+    )
+
+
 def _admission(tmp_path, *, admitted: bool = True, milestone: str | None = None):
     state = build_day_state_record(
         dataset_ref=DATASET_REF,
@@ -140,7 +171,7 @@ def _admission(tmp_path, *, admitted: bool = True, milestone: str | None = None)
         ),
         provider_id="binance-ws" if admitted else "gate.io",
         acquisition_manifest_ref="acq-1",
-        replay_binding_ref="replay-1",
+        replay_binding_ref=REPLAY_REF,
         state_record=state,
     )
     return produce_admission(
@@ -148,6 +179,7 @@ def _admission(tmp_path, *, admitted: bool = True, milestone: str | None = None)
         requirement=_requirement(),
         produced_at_utc=TS,
         producer_identity="l2-slice1",
+        replay_manifest_ref=REPLAY_REF,
     )
 
 
@@ -160,7 +192,11 @@ def test_canonical_entry_requires_an_admission(tmp_path) -> None:
     _materialize_dataset(tmp_path)
     with pytest.raises(ResearchRunRequestError, match=REASON_ADMISSION_MISSING):
         build_canonical_research_run(
-            _request(), admission=None, mapping_store=_mapping_store(tmp_path)
+            _request(),
+            admission=None,
+            mapping_store=_mapping_store(tmp_path),
+            requirement=_requirement(),
+            replay_manifest=_replay_manifest(tmp_path),
         )
 
 
@@ -171,6 +207,8 @@ def test_a_path_cannot_substitute_for_an_admission(tmp_path) -> None:
             _request(),
             admission="docs/research/BM-EDGE-FUTURES-ROUNDTRIP-1/admission.json",
             mapping_store=_mapping_store(tmp_path),
+            requirement=_requirement(),
+            replay_manifest=_replay_manifest(tmp_path),
         )
 
 
@@ -181,6 +219,8 @@ def test_an_ineligible_admission_is_refused(tmp_path) -> None:
             _request(),
             admission=_admission(tmp_path, admitted=False),
             mapping_store=_mapping_store(tmp_path),
+            requirement=_requirement(),
+            replay_manifest=_replay_manifest(tmp_path),
         )
 
 
@@ -191,24 +231,41 @@ def test_a_different_requirement_is_refused(tmp_path) -> None:
             _request(),
             admission=_admission(tmp_path),
             requirement=_requirement(requirement_id="req-other"),
+            replay_manifest=_replay_manifest(tmp_path),
             mapping_store=_mapping_store(tmp_path),
         )
 
 
 def test_dataset_identity_mismatch_is_refused_and_leaves_no_artifact(tmp_path) -> None:
     _materialize_dataset(tmp_path)
+    mismatched = _admission(tmp_path, milestone="f" * 64)
     store = ResearchRunStore.from_root(tmp_path / "runs")
+    # The canonical builder enforces L2-I02 through the shared run verifier
+    # (commit 1c2b07b), which reports a DatasetIdentity conflict as
+    # REFERENCE_CONFLICT before anything is persisted.
     with pytest.raises(
-        ResearchRunRequestError, match=REASON_DATASET_IDENTITY_MISMATCH
+        ResearchRunRequestError,
+        match=rf"^CANONICAL_ENTRY_BINDING_INVALID:{REASON_REFERENCE_CONFLICT}$",
     ):
         build_canonical_research_run(
             _request(),
-            admission=_admission(tmp_path, milestone="f" * 64),
+            admission=mismatched,
             mapping_store=_mapping_store(tmp_path),
+            requirement=_requirement(),
+            replay_manifest=_replay_manifest(tmp_path),
             dataset_root=tmp_path,
             run_store=store,
         )
     assert list((tmp_path / "runs").glob("*.json")) == []
+
+    # The standalone L2-I02 check names the same defect explicitly.
+    run = build_research_run(
+        _request(), mapping_store=_mapping_store(tmp_path), dataset_root=tmp_path
+    ).run
+    assert validate_dataset_binding(admission=mismatched, run=run) == (
+        False,
+        (REASON_DATASET_IDENTITY_MISMATCH,),
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -222,7 +279,12 @@ def test_canonical_run_carries_the_bundle_and_keeps_its_identity(tmp_path) -> No
     mapping = _mapping_store(tmp_path)
 
     canonical = build_canonical_research_run(
-        _request(), admission=admission, mapping_store=mapping, dataset_root=tmp_path
+        _request(),
+        admission=admission,
+        mapping_store=mapping,
+        requirement=_requirement(),
+        replay_manifest=_replay_manifest(tmp_path),
+        dataset_root=tmp_path,
     )
     legacy = build_research_run(_request(), mapping_store=mapping, dataset_root=tmp_path)
 
@@ -257,6 +319,8 @@ def test_byte_identity_is_verified_before_persistence(tmp_path, monkeypatch) -> 
             _request(),
             admission=_admission(tmp_path),
             mapping_store=_mapping_store(tmp_path),
+            requirement=_requirement(),
+            replay_manifest=_replay_manifest(tmp_path),
             dataset_root=tmp_path,
             run_store=store,
         )
