@@ -190,14 +190,15 @@ def real_client(tmp_path_factory):
         await original(event)
 
     sf.bus.publish = spy
-    client = TestClient(create_app(sf, api_key=API_KEY))
+    client = TestClient(create_app(sf, api_key=API_KEY), headers={"X-API-Key": API_KEY})
     return SimpleNamespace(client=client, sf=sf, published=published, data_dir=data_dir)
 
 
 @pytest.fixture
 def stub_client(tmp_path, monkeypatch):
     sf = build_paper_app(data_dir=tmp_path / "data", static_data=True, with_execution=False)
-    return TestClient(create_app(sf, api_key=API_KEY))
+    # Pipeline routes need the key even for GET (heavy model runs + writes).
+    return TestClient(create_app(sf, api_key=API_KEY), headers={"X-API-Key": API_KEY})
 
 
 # ----------------------------------------------------------------- real analyze
@@ -306,16 +307,17 @@ def test_directional_consensus_maps_advisory_intent_and_real_edge(stub_client, m
     assert analysis["estimatedProfitUsdt"] == pytest.approx(3.0)
 
 
-def test_analyze_post_requires_key(stub_client, monkeypatch):
+def test_analyze_requires_key_for_get_and_post(stub_client, monkeypatch):
     async def fake_analyze(self, symbol, **kwargs):
         return _stub_result(symbol, action="hold")
 
     monkeypatch.setattr(AnalyzeService, "analyze", fake_analyze)
     payload = {"symbol": "BTCUSDT", "timeframe": "1h"}
-    assert stub_client.post("/api/decision/pipeline/analyze", json=payload).status_code == 401
-    resp = stub_client.post(
-        "/api/decision/pipeline/analyze", json=payload, headers={"X-API-Key": API_KEY}
-    )
+    keyless = TestClient(stub_client.app)
+    assert keyless.post("/api/decision/pipeline/analyze", json=payload).status_code == 401
+    assert keyless.get("/api/decision/pipeline/analyze", params=payload).status_code == 401
+    assert keyless.get("/api/decision/pipeline/analyze-all").status_code == 401
+    resp = stub_client.post("/api/decision/pipeline/analyze", json=payload)
     assert resp.status_code == 200
     assert resp.json()["success"] is True
 

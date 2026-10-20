@@ -20,9 +20,14 @@ _PUBLIC_PREFIXES = (
 # The /api frontend bridge is public for reads only; writes (kill switch,
 # D7 issue/revoke, ...) need the key like every other protected path.
 _PUBLIC_READ_PREFIXES = ("/api",)
-# Sensitive bridge reads (signed read-only Binance account data) need the key
-# even for GET.
-_SENSITIVE_READ_PREFIXES = ("/api/binance/account", "/api/binance/test-connection")
+# Bridge reads that need the key even for GET: signed read-only Binance
+# account data, and the decision pipeline (CPU-heavy model runs that also
+# write signal/forecast/evaluation records).
+_SENSITIVE_READ_PREFIXES = (
+    "/api/binance/account",
+    "/api/binance/test-connection",
+    "/api/decision/pipeline",
+)
 _SAFE_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
 
 

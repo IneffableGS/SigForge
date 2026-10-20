@@ -28,26 +28,13 @@
   "status": 501,
   "status_without_key": 501
  },
- "/api/binance/account": {
-  "shape": {
-   "authenticated": "bool",
-   "connected": "bool",
-   "source": "str"
-  },
-  "status": 200,
-  "status_without_key": 200
- },
  "/api/binance/leverage-brackets": {
   "shape": {
-   "detail": "str"
-  },
-  "status": 501,
-  "status_without_key": 501
- },
- "/api/binance/tickers": {
-  "shape": {
+   "listed": "bool",
+   "maxLeverage": "int",
    "source": "str",
-   "tickers": "list"
+   "symbol": "str",
+   "table": "dict"
   },
   "status": 200,
   "status_without_key": 200
@@ -220,10 +207,14 @@
  },
  "/api/simulation/p2/ledger-state": {
   "shape": {
-   "detail": "str"
+   "authority": "str",
+   "disclaimer": "str",
+   "source": "str",
+   "state": "dict",
+   "trading_authority": "bool"
   },
-  "status": 501,
-  "status_without_key": 501
+  "status": 200,
+  "status_without_key": 200
  },
  "/api/simulation/research-intents": {
   "shape": {
