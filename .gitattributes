@@ -1,0 +1,9 @@
+# Evidence files, contracts, configs and golden fixtures are hashed
+# byte-for-byte by code and tests. Never convert their line endings, so a
+# Windows checkout (core.autocrlf=true) stays byte-identical to Linux CI.
+docs/** -text
+config/** -text
+tests/fixtures/** -text
+tests/characterization/golden/** -text
+*.json -text
+*.jsonl -text
