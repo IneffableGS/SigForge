@@ -139,6 +139,13 @@ export const ExecutionPanel: React.FC = () => {
             type: 'success',
             message: '币安实盘已成功联通！真实钱包余额与持仓已同步。',
           });
+        } else if (!data.futuresStatus && typeof data.connected === 'boolean') {
+          // Bridge probe is a public fapi ping only: it says nothing about keys or balances.
+          setSyncToast(
+            data.connected
+              ? { type: 'info', message: `币安公共接口可达（延迟 ${data.latencyMs ?? '?'}ms）。账户/余额同步尚未接入后端。` }
+              : { type: 'error', message: `币安公共接口不可达：${data.detail || '未知错误'}` },
+          );
         } else if (data.futuresStatus?.code === -2015) {
           const targetIp = data.rejectedIp || data.detectedIp || '34.34.226.220';
           setSyncToast({

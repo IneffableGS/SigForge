@@ -237,12 +237,26 @@ async def bridge_data_layers(
 
 
 @router.get("/governance/status")
-async def bridge_governance_status() -> dict[str, Any]:
+async def bridge_governance_status(request: Request) -> dict[str, Any]:
+    """Kill-switch state from the real SafetyStateMachine (same source as
+    /governance/kill-switch/status). If it cannot be read the flag is None
+    (UNKNOWN), never a fail-open False. Authorizations/attempt ledger are not
+    aggregated here yet."""
+    try:
+        kill_switch: dict[str, Any] | None = _kill_switch(request).status()
+        active: bool | None = bool(kill_switch["kill_switch"])
+        source = "safety-state-machine"
+    except Exception as exc:
+        import logging
+
+        logging.getLogger(__name__).warning("bridge governance status error: %s", exc)
+        kill_switch, active, source = None, None, "frontend-bridge:error"
     return {
-        "kill_switch_active": False,
+        "kill_switch_active": active,
+        "kill_switch": kill_switch,
         "authorizations": _empty_list(),
         "attempt_ledger": _empty_list(),
-        "source": "frontend-bridge:not-wired",
+        "source": source,
     }
 
 
@@ -487,6 +501,17 @@ async def bridge_p3_rest_not_wired() -> dict[str, Any]:
 @router.post("/infra/p4/unified/train")
 async def bridge_infra_p4_not_wired() -> dict[str, Any]:
     raise HTTPException(status_code=501, detail="NOT_WIRED: P4 compute-infra job runner not wired to local runtime")
+
+
+@router.get("/decision/pipeline/analyze")
+async def bridge_decision_pipeline_analyze_not_wired() -> dict[str, Any]:
+    raise HTTPException(status_code=501, detail="NOT_WIRED: L1-L4 analysis runs via POST /analyze (API key) or `sf analyze`; no frontend-shaped adapter yet")
+
+
+@router.get("/models/benchmark/results")
+@router.post("/models/benchmark/run")
+async def bridge_models_benchmark_not_wired() -> dict[str, Any]:
+    raise HTTPException(status_code=501, detail="NOT_WIRED: foundation-model benchmark runner not exposed over REST")
 
 
 def mount_frontend(app: Any) -> None:

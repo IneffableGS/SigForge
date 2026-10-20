@@ -28,9 +28,27 @@ export const BinanceFundingRateWidget: React.FC = () => {
       const res = await apiFetch('/api/binance/funding-rates');
       if (res.ok) {
         const data = await res.json();
-        if (Array.isArray(data.fundingRates) && data.fundingRates.length > 0) {
-          setRates(data.fundingRates);
-          setLastUpdated(Date.now());
+        // Bridge returns `rates`: [{symbol, markPrice, indexPrice, fundingRate, nextFundingTime}].
+        const raw: any[] = Array.isArray(data.rates) ? data.rates : Array.isArray(data.fundingRates) ? data.fundingRates : [];
+        if (raw.length > 0) {
+          const now = Date.now();
+          setRates(
+            raw.map((r: any): FundingRateData => {
+              const rate8h = Number(r.fundingRate8h ?? r.fundingRate ?? 0);
+              const next = Number(r.nextFundingTime ?? 0);
+              return {
+                symbol: r.symbol,
+                markPrice: Number(r.markPrice ?? 0),
+                indexPrice: Number(r.indexPrice ?? 0),
+                fundingRate8h: rate8h,
+                fundingRateAnnualizedPct: r.fundingRateAnnualizedPct ?? rate8h * 3 * 365 * 100,
+                nextFundingTime: next,
+                countdownMs: Math.max(0, next - now),
+                interestRate: Number(r.interestRate ?? 0),
+              };
+            }),
+          );
+          setLastUpdated(now);
         }
       }
     } catch {

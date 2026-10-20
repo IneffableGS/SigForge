@@ -589,10 +589,13 @@ export const SigForgeProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       const res = await apiFetch('/api/binance/account');
       if (res.ok) {
         const data = await res.json();
-        if (data.account) {
-          setBinanceAccount(data.account);
-          if (data.account.authenticated && data.account.totalWalletBalance > 0) {
-            setUserAccountEquity(data.account.totalWalletBalance);
+        // Bridge returns the account fields at top level ({connected, authenticated, ...});
+        // accept a nested `account` too.
+        const account = data.account ?? data;
+        if (typeof account.authenticated === 'boolean') {
+          setBinanceAccount(account);
+          if (account.authenticated && account.totalWalletBalance > 0) {
+            setUserAccountEquity(account.totalWalletBalance);
           }
         }
       }
@@ -607,11 +610,15 @@ export const SigForgeProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       const res = await apiFetch('/api/binance/tickers');
       if (res.ok) {
         const data = await res.json();
-        if (data.tickers) {
+        // Bridge returns a list of {symbol, ...}; older shape was a map keyed by symbol.
+        const tickers: Record<string, any> | null = Array.isArray(data.tickers)
+          ? Object.fromEntries(data.tickers.filter((t: any) => t?.symbol).map((t: any) => [t.symbol, t]))
+          : data.tickers ?? null;
+        if (tickers) {
           setMarketSnapshots(prev => {
             const next = { ...prev };
-            Object.keys(data.tickers).forEach(cleanSym => {
-              const info = data.tickers[cleanSym];
+            Object.keys(tickers).forEach(cleanSym => {
+              const info = tickers[cleanSym];
               let symKey = (cleanSym.replace('USDT', '') + '/USDT') as MarketSymbol;
               if (cleanSym === 'BTCUSDT') symKey = 'BTC/USDT';
               else if (cleanSym === 'ETHUSDT') symKey = 'ETH/USDT';
@@ -676,7 +683,7 @@ export const SigForgeProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
   const refreshBackendData = useCallback(async () => {
     try {
-      const [hRes, certRes, govRes, dsRes, runsRes, evidRes, exRes, econRes, resIntRes, modelsRes, expsRes, metricsRes, symRes, statsRes] = await Promise.all([
+      const [hRes, certRes, govRes, dsRes, runsRes, evidRes, exRes, econRes, resIntRes, modelsRes, metricsRes, symRes, statsRes] = await Promise.all([
         apiFetch('/api/health').catch(() => null),
         apiFetch('/api/research/certification').catch(() => null),
         apiFetch('/api/governance/status').catch(() => null),
@@ -687,7 +694,6 @@ export const SigForgeProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         apiFetch('/api/simulation/economic-samples').catch(() => null),
         apiFetch('/api/simulation/research-intents').catch(() => null),
         apiFetch('/api/models').catch(() => null),
-        apiFetch('/api/models/experiments').catch(() => null),
         apiFetch('/api/observability/metrics').catch(() => null),
         apiFetch('/api/binance/symbols?limit=100').catch(() => null),
         apiFetch('/api/binance/symbols/stats').catch(() => null),
@@ -701,8 +707,10 @@ export const SigForgeProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       }
       if (statsRes && statsRes.ok) {
         const data = await statsRes.json();
-        if (data.stats) {
-          setPoolStats(data.stats);
+        // Bridge returns UniverseStats fields at top level; accept a nested `stats` too.
+        const stats = data.stats ?? data;
+        if (stats && typeof stats === 'object') {
+          setPoolStats(stats);
         }
       }
 
@@ -711,7 +719,8 @@ export const SigForgeProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       }
       if (certRes && certRes.ok) {
         const data = await certRes.json();
-        setCertificationRecord(data.certification);
+        // No certification record yet means "none", never `undefined`.
+        setCertificationRecord(data.certification ?? null);
       }
       if (govRes && govRes.ok) {
         const data = await govRes.json();
@@ -745,9 +754,7 @@ export const SigForgeProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       if (modelsRes && modelsRes.ok) {
         const data = await modelsRes.json();
         setModels(data.models || []);
-      }
-      if (expsRes && expsRes.ok) {
-        const data = await expsRes.json();
+        // GET /api/models carries the experiment list; /api/models/experiments is POST-only.
         setExperiments(data.experiments || []);
       }
       if (metricsRes && metricsRes.ok) {

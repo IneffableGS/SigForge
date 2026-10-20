@@ -273,7 +273,7 @@ export const Header: React.FC<HeaderProps> = ({ activeTab, setActiveTab }) => {
                 Universe:
               </span>
               <span className="px-1.5 py-0.5 rounded text-[10px] font-mono bg-indigo-950 text-indigo-300 border border-indigo-800">
-                Tier 6 ({poolStats?.tierCounts?.QUALIFIED_TRADING ?? 10} Pairs)
+                Tier 6 ({poolStats?.after_filters ?? poolStats?.tierCounts?.QUALIFIED_TRADING ?? '--'} Pairs)
               </span>
             </div>
 

@@ -69,6 +69,7 @@
   "shape": {
    "attempt_ledger": "list",
    "authorizations": "list",
+   "kill_switch": "dict",
    "kill_switch_active": "bool",
    "source": "str"
   },

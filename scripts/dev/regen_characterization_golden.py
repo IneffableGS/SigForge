@@ -21,7 +21,10 @@ GOLDEN = ROOT / "tests" / "characterization" / "golden"
 
 
 def _write(name: str, payload: object) -> None:
-    GOLDEN.joinpath(name).write_text(json.dumps(payload, indent=1, sort_keys=True) + "\n", encoding="utf-8")
+    # LF on every platform: golden files are compared byte-for-byte (-text).
+    GOLDEN.joinpath(name).write_text(
+        json.dumps(payload, indent=1, sort_keys=True) + "\n", encoding="utf-8", newline="\n"
+    )
     print(f"wrote {GOLDEN / name}")
 
 
