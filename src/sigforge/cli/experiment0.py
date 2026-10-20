@@ -68,11 +68,17 @@ from sigforge.layer1_data.models import SnapshotQuery
 # real-execution authorization: it only permits pipeline.propose (risk/policy/
 # HITL approval creation). It can never create, confirm or execute an order.
 EXPERIMENT0_PROPOSAL_ENABLED = True
-# AUTHORIZATION A (Human Gate, 2026-09-20): Experiment 0 may hold REAL Binance
-# Mainnet execution capability. Environment variables, CLI flags, profiles and
-# fixtures cannot enable this - only this constant. Authorization B (the
-# per-order PendingApproval -> human confirm) is NOT granted by this switch.
-EXPERIMENT0_REAL_EXECUTION_ENABLED = True
+# REAL Binance Mainnet execution capability for Experiment 0. Environment
+# variables, CLI flags, profiles and fixtures cannot enable this - only this
+# constant. Authorization B (the per-order PendingApproval -> human confirm)
+# is never granted by this switch.
+# History: set True in 2e0bae4 citing "AUTHORIZATION A (Human Gate,
+# 2026-09-20)", but no such record exists under docs/, and the C07 Human Gate
+# (docs/governance/2026-09-22-core-convergence-c07-semantic-human-gate.md)
+# leaves Experiment 0's mainnet capability open. Turned off (fail-closed) by
+# owner decision on 2026-10-20; re-enable only together with a recorded
+# Human Gate decision.
+EXPERIMENT0_REAL_EXECUTION_ENABLED = False
 
 
 def _definition() -> ExperimentalStrategyDefinition:
