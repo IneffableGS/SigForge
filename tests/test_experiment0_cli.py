@@ -41,7 +41,14 @@ def test_proposal_and_real_execution_are_distinct_gates() -> None:
     assert EXPERIMENT0_PROPOSAL_ENABLED is not EXPERIMENT0_REAL_EXECUTION_ENABLED
 
 
-def test_real_gate_blocks_real_commands_without_enablement() -> None:
+def test_real_gate_blocks_real_commands_without_enablement(monkeypatch) -> None:
+    # The gate mechanism must block whenever the code constant is off,
+    # independently of the current Authorization A value of the constant
+    # (whose policy value is pinned by test_real_execution_gate_is_off).
+    import sigforge.cli.experiment0 as exp0
+
+    monkeypatch.setattr(exp0, "EXPERIMENT0_REAL_EXECUTION_ENABLED", False)
+
     class Args:
         consent_real = True
 
@@ -70,9 +77,15 @@ def test_propose_requires_consent_marker() -> None:
     assert main(["propose"]) == 4
 
 
-def test_real_execution_commands_fail_closed() -> None:
+def test_real_execution_commands_fail_closed(monkeypatch) -> None:
+    # With the real-execution constant off, consent alone can never reach
+    # confirm/exit (no app build, no venue contact).
+    import sigforge.cli.experiment0 as exp0
+
+    monkeypatch.setattr(exp0, "EXPERIMENT0_REAL_EXECUTION_ENABLED", False)
     for command in ("confirm", "exit"):
         assert main([command, "--consent-real"]) == 4
+    assert main(["confirm", "--approval-id", "appr-x", "--consent-real"]) == 4
 
 
 # ------------------------- minimum live fix: operator confirmation wiring

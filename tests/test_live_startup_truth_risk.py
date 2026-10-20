@@ -226,6 +226,8 @@ def _trade_args() -> argparse.Namespace:
         testnet=False,
         paper=False,
         shadow_dry_run=False,
+        # Parser default (`trade --strategy-decision-id`, no default value).
+        strategy_decision_id=None,
     )
 
 

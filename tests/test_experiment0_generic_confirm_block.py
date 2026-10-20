@@ -17,6 +17,9 @@ from sigforge.application.confirm_outcome import (
     EXPERIMENTAL_CONFIRM_REFUSED,
     confirm_and_ensure_outcome,
 )
+from sigforge.application.production_execution_authority import (
+    ProductionExecutionAuthorityError,
+)
 from sigforge.contracts.intent import EntrySpec, ExitSpec, IntentType, TradeIntent
 from sigforge.contracts.intent_source import IntentSource
 
@@ -64,9 +67,23 @@ async def test_generic_confirm_refuses_experimental_intent() -> None:
 
 
 @pytest.mark.asyncio
-async def test_generic_confirm_still_proceeds_when_no_intent_is_resolvable() -> None:
-    """A non-EXPERIMENTAL/unknown approval keeps the pre-existing behaviour."""
+async def test_generic_confirm_still_proceeds_for_non_experimental_intent() -> None:
+    """The EXPERIMENTAL refusal is scoped: a non-EXPERIMENTAL approval still
+    reaches the pipeline through the normal confirm authority."""
+    intent = _experimental_intent().model_copy(
+        update={"intent_id": "human-close-0", "intent_source": IntentSource.HUMAN}
+    )
+    pipeline = _ExplodingPipeline(intent)
+    app = SimpleNamespace(pipeline=pipeline, settings=None)
+    with pytest.raises(AssertionError, match="must not be reached"):
+        await confirm_and_ensure_outcome(app, "appr-human")
+
+
+@pytest.mark.asyncio
+async def test_generic_confirm_fails_closed_when_no_intent_is_resolvable() -> None:
+    """An unknown approval (no resolvable pending intent) is not refused as
+    EXPERIMENTAL, but the C08 authority fails closed before the pipeline."""
     pipeline = _ExplodingPipeline(None)
     app = SimpleNamespace(pipeline=pipeline, settings=None)
-    with pytest.raises(AssertionError):
+    with pytest.raises(ProductionExecutionAuthorityError):
         await confirm_and_ensure_outcome(app, "appr-unknown")
