@@ -56,9 +56,9 @@ def test_wave2a_hypothesis_matrix_validates() -> None:
 )
 def test_load_panel_bars_real() -> None:
     bars = load_panel_bars("BTC/USDT")
-    # The panel DB is live-updated by the Phase 13 accumulation job; assert a
-    # stable range rather than an exact snapshot count.
-    assert 790 <= len(bars) <= 850
+    # The panel DB is live-updated by the Phase 13 accumulation job and only
+    # grows, so assert a floor rather than a snapshot count or an upper bound.
+    assert len(bars) >= 790
     ts = [b.timestamp for b in bars]
     assert ts == sorted(ts)
     assert len(set(ts)) == len(ts)

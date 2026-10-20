@@ -78,7 +78,19 @@ def _run(tmp_path: Path) -> dict:
                                      requirements_path=_req(tmp_path)))
 
 
+UNIVERSE_CONTRACT = Path("data") / "universe" / "binance_spot_v1.json"
+
+
+def _require_universe() -> None:
+    # The claim plane binds to the real universe contract, which is a local,
+    # git-ignored runtime artifact the adapter never mints. Skip (do not fake
+    # it) where it is absent, e.g. a fresh CI checkout.
+    if not UNIVERSE_CONTRACT.is_file():
+        pytest.skip(f"requires local universe contract {UNIVERSE_CONTRACT} (git-ignored runtime data)")
+
+
 def _claim_inputs(out: dict, tmp_path: Path):
+    _require_universe()
     root = tmp_path / "run"
     manifest = json.loads((root / "run_manifest.json").read_text())
     record = json.loads((root / "evidence" / "alpha_evidence.json").read_text())["record"]
@@ -246,6 +258,7 @@ def test_t12_no_legacy_rows_in_run_ledger(tmp_path) -> None:
 # T13 — deterministic replay (same bars -> same verdict)
 
 def test_t13_deterministic_replay(tmp_path) -> None:
+    _require_universe()
     bars = _synthetic_bars()
     from sigforge.layer1_data.sources.ohlcv import StaticOHLCVSource
     first = asyncio.run(run_foundation(_config(tmp_path / "a"), bars=bars,
