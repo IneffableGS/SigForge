@@ -2,7 +2,73 @@ import React, { useState, useMemo, useRef, useEffect } from 'react';
 import { useSigForge } from '../context/SigForgeContext';
 import { TimeFrame, KlineBar } from '../types';
 import { formatUsdt, formatPercent, formatCompactUsd, formatBps } from '../utils/math';
-import { Clock, ZoomIn, ZoomOut, RotateCcw, ArrowRightToLine, Activity } from 'lucide-react';
+import { Clock, ZoomIn, ZoomOut, RotateCcw, ArrowRightToLine, Activity, Sliders, Settings, ChevronDown, ChevronUp, BarChart2 } from 'lucide-react';
+
+// Math calculation helpers for dynamic indicators
+function computeRsiSeries(bars: KlineBar[], period: number): number[] {
+  if (!bars || bars.length < period + 1) return bars.map(() => 50);
+  const closes = bars.map(b => b.close);
+  const rsi: number[] = new Array(bars.length).fill(50);
+  let gains = 0;
+  let losses = 0;
+
+  for (let i = 1; i <= period; i++) {
+    const diff = closes[i] - closes[i - 1];
+    if (diff >= 0) gains += diff;
+    else losses -= diff;
+  }
+  let avgGain = gains / period;
+  let avgLoss = losses / period;
+  rsi[period] = avgLoss === 0 ? 100 : Number((100 - (100 / (1 + avgGain / avgLoss))).toFixed(2));
+
+  for (let i = period + 1; i < bars.length; i++) {
+    const diff = closes[i] - closes[i - 1];
+    const gain = diff > 0 ? diff : 0;
+    const loss = diff < 0 ? -diff : 0;
+    avgGain = (avgGain * (period - 1) + gain) / period;
+    avgLoss = (avgLoss * (period - 1) + loss) / period;
+    if (avgLoss === 0) {
+      rsi[i] = 100;
+    } else {
+      const rs = avgGain / avgLoss;
+      rsi[i] = Number((100 - (100 / (1 + rs))).toFixed(2));
+    }
+  }
+  return rsi;
+}
+
+function computeMacdSeries(bars: KlineBar[], fastPeriod: number, slowPeriod: number, signalPeriod: number) {
+  const closes = bars.map(b => b.close);
+  const n = closes.length;
+  if (n === 0) return { macd: [], signal: [], histogram: [] };
+
+  const calcEma = (period: number): number[] => {
+    const k = 2 / (period + 1);
+    const ema: number[] = new Array(n).fill(closes[0]);
+    for (let i = 1; i < n; i++) {
+      ema[i] = closes[i] * k + ema[i - 1] * (1 - k);
+    }
+    return ema;
+  };
+
+  const fastEma = calcEma(fastPeriod);
+  const slowEma = calcEma(slowPeriod);
+  const macdLine = fastEma.map((f, i) => f - slowEma[i]);
+
+  const kSignal = 2 / (signalPeriod + 1);
+  const signalLine: number[] = new Array(n).fill(macdLine[0] || 0);
+  for (let i = 1; i < n; i++) {
+    signalLine[i] = macdLine[i] * kSignal + signalLine[i - 1] * (1 - kSignal);
+  }
+
+  const histogram = macdLine.map((m, i) => (m - signalLine[i]) * 2);
+
+  return {
+    macd: macdLine,
+    signal: signalLine,
+    histogram,
+  };
+}
 
 export const CandleChart: React.FC = () => {
   const { currentSnapshot, selectedTimeframe, setSelectedTimeframe } = useSigForge();
@@ -20,6 +86,20 @@ export const CandleChart: React.FC = () => {
   const [panOffset, setPanOffset] = useState<number>(0);
   const [isDragging, setIsDragging] = useState<boolean>(false);
   const [dragStartX, setDragStartX] = useState<number>(0);
+
+  // Sub-panel Indicators Mode & Adjustable Parameters
+  const [subIndicatorMode, setSubIndicatorMode] = useState<'rsi' | 'macd' | 'both'>('both');
+  const [showIndicatorSettings, setShowIndicatorSettings] = useState<boolean>(false);
+
+  // Adjustable RSI Parameters
+  const [rsiPeriod, setRsiPeriod] = useState<number>(14);
+  const [rsiOverbought, setRsiOverbought] = useState<number>(70);
+  const [rsiOversold, setRsiOversold] = useState<number>(30);
+
+  // Adjustable MACD Parameters
+  const [macdFast, setMacdFast] = useState<number>(12);
+  const [macdSlow, setMacdSlow] = useState<number>(26);
+  const [macdSignal, setMacdSignal] = useState<number>(9);
 
   const containerRef = useRef<HTMLDivElement>(null);
 
@@ -96,20 +176,88 @@ export const CandleChart: React.FC = () => {
     [visibleKlines, minPrice, priceRange]
   );
 
-  // RSI path on visible bars
+  const macdHeight = 85;
+
+  // Compute full series for dynamic indicators
+  const fullRsiSeries = useMemo(() => {
+    return computeRsiSeries(klines, rsiPeriod);
+  }, [klines, rsiPeriod]);
+
+  const fullMacdSeries = useMemo(() => {
+    return computeMacdSeries(klines, macdFast, macdSlow, macdSignal);
+  }, [klines, macdFast, macdSlow, macdSignal]);
+
+  const visibleRsi = useMemo(() => {
+    if (!klines || klines.length === 0) return [];
+    const total = klines.length;
+    const count = Math.max(10, Math.min(zoomBars, total));
+    const endIndex = Math.max(count, total - panOffset);
+    const startIndex = Math.max(0, endIndex - count);
+    return fullRsiSeries.slice(startIndex, endIndex);
+  }, [fullRsiSeries, klines.length, zoomBars, panOffset]);
+
+  const visibleMacd = useMemo(() => {
+    if (!klines || klines.length === 0) return { macd: [], signal: [], histogram: [] };
+    const total = klines.length;
+    const count = Math.max(10, Math.min(zoomBars, total));
+    const endIndex = Math.max(count, total - panOffset);
+    const startIndex = Math.max(0, endIndex - count);
+    return {
+      macd: fullMacdSeries.macd.slice(startIndex, endIndex),
+      signal: fullMacdSeries.signal.slice(startIndex, endIndex),
+      histogram: fullMacdSeries.histogram.slice(startIndex, endIndex),
+    };
+  }, [fullMacdSeries, klines.length, zoomBars, panOffset]);
+
+  // Dynamic RSI path on visible bars
   const rsiPath = useMemo(() => {
-    const rsis = visibleKlines.map(k => k.rsi);
     let path = '';
-    const step = chartWidth / (rsis.length - 1 || 1);
-    rsis.forEach((r, idx) => {
-      if (r === undefined) return;
+    const step = chartWidth / (visibleRsi.length - 1 || 1);
+    visibleRsi.forEach((r, idx) => {
+      if (r === undefined || isNaN(r)) return;
       const x = idx * step;
       const y = rsiHeight - (r / 100) * rsiHeight;
       if (!path) path = `M ${x.toFixed(1)} ${y.toFixed(1)}`;
       else path += ` L ${x.toFixed(1)} ${y.toFixed(1)}`;
     });
     return path;
-  }, [visibleKlines]);
+  }, [visibleRsi]);
+
+  // MACD scaling and paths
+  const { absMaxMacd } = useMemo(() => {
+    const allVals = [
+      ...visibleMacd.macd,
+      ...visibleMacd.signal,
+      ...visibleMacd.histogram,
+    ].filter(v => typeof v === 'number' && !isNaN(v));
+    if (allVals.length === 0) return { absMaxMacd: 1 };
+    const maxVal = Math.max(...allVals.map(Math.abs));
+    return { absMaxMacd: Math.max(maxVal * 1.15, 0.001) };
+  }, [visibleMacd]);
+
+  const getMacdLinePath = (values: number[]) => {
+    let path = '';
+    const step = chartWidth / (values.length - 1 || 1);
+    const zeroY = macdHeight / 2;
+    values.forEach((v, idx) => {
+      if (v === undefined || isNaN(v)) return;
+      const x = idx * step;
+      const y = zeroY - (v / absMaxMacd) * (zeroY * 0.88);
+      if (!path) path = `M ${x.toFixed(1)} ${y.toFixed(1)}`;
+      else path += ` L ${x.toFixed(1)} ${y.toFixed(1)}`;
+    });
+    return path;
+  };
+
+  const macdLinePath = useMemo(
+    () => getMacdLinePath(visibleMacd.macd),
+    [visibleMacd.macd, absMaxMacd]
+  );
+
+  const macdSignalPath = useMemo(
+    () => getMacdLinePath(visibleMacd.signal),
+    [visibleMacd.signal, absMaxMacd]
+  );
 
   // Mouse wheel zoom handler
   const handleWheel = (e: React.WheelEvent<HTMLDivElement>) => {
@@ -501,54 +649,311 @@ export const CandleChart: React.FC = () => {
         </div>
       </div>
 
-      {/* RSI Sub-Panel */}
-      <div className="p-3 bg-[#0c1222] border-t border-slate-800/80">
-        <div className="flex items-center justify-between text-xs font-mono mb-1 text-slate-400">
-          <span className="flex items-center gap-1.5 text-violet-300 font-semibold">
-            <Activity className="w-3 h-3 text-violet-400" /> RSI (14 Period Oscillator)
+      {/* Sub-Panel Indicator Header & Switcher */}
+      <div className="bg-[#0c1222] border-t border-slate-800/80 px-4 py-2.5 flex flex-wrap items-center justify-between gap-3 text-xs font-mono">
+        <div className="flex items-center space-x-2">
+          <span className="text-slate-400 font-bold text-[11px] uppercase tracking-wider">
+            技术副图指标:
           </span>
-          <span className="text-slate-400 text-[11px]">
-            Current:{' '}
-            <span className="font-bold text-violet-400">
-              {activeBar?.rsi !== undefined ? activeBar.rsi.toFixed(1) : '--'}
-            </span>{' '}
-            (Overbought: 70 / Oversold: 30)
-          </span>
+          <div className="flex items-center bg-slate-950 p-0.5 rounded-lg border border-slate-800">
+            <button
+              onClick={() => setSubIndicatorMode('both')}
+              className={`px-2.5 py-1 rounded text-xs font-bold transition-all ${
+                subIndicatorMode === 'both'
+                  ? 'bg-cyan-600 text-slate-950 shadow-sm'
+                  : 'text-slate-400 hover:text-slate-200'
+              }`}
+            >
+              MACD + RSI (双图)
+            </button>
+            <button
+              onClick={() => setSubIndicatorMode('macd')}
+              className={`px-2.5 py-1 rounded text-xs font-bold transition-all ${
+                subIndicatorMode === 'macd'
+                  ? 'bg-cyan-600 text-slate-950 shadow-sm'
+                  : 'text-slate-400 hover:text-slate-200'
+              }`}
+            >
+              MACD (可调)
+            </button>
+            <button
+              onClick={() => setSubIndicatorMode('rsi')}
+              className={`px-2.5 py-1 rounded text-xs font-bold transition-all ${
+                subIndicatorMode === 'rsi'
+                  ? 'bg-cyan-600 text-slate-950 shadow-sm'
+                  : 'text-slate-400 hover:text-slate-200'
+              }`}
+            >
+              RSI (可调)
+            </button>
+          </div>
         </div>
-        <svg viewBox={`0 0 ${chartWidth} ${rsiHeight}`} className="w-full h-16 block overflow-visible">
-          {/* Overbought line 70 */}
-          <line
-            x1="0"
-            y1={rsiHeight * 0.3}
-            x2={chartWidth}
-            y2={rsiHeight * 0.3}
-            stroke="#475569"
-            strokeDasharray="3 3"
-            strokeWidth="1"
-          />
-          {/* Oversold line 30 */}
-          <line
-            x1="0"
-            y1={rsiHeight * 0.7}
-            x2={chartWidth}
-            y2={rsiHeight * 0.7}
-            stroke="#475569"
-            strokeDasharray="3 3"
-            strokeWidth="1"
-          />
-          {/* Neutral 50 */}
-          <line
-            x1="0"
-            y1={rsiHeight * 0.5}
-            x2={chartWidth}
-            y2={rsiHeight * 0.5}
-            stroke="#334155"
-            strokeWidth="0.8"
-          />
-          {/* RSI Path */}
-          {rsiPath && <path d={rsiPath} fill="none" stroke="#a855f7" strokeWidth="1.8" />}
-        </svg>
+
+        <div className="flex items-center space-x-2">
+          <button
+            onClick={() => setShowIndicatorSettings(!showIndicatorSettings)}
+            className={`flex items-center space-x-1.5 px-2.5 py-1 rounded-md border text-xs font-bold transition-all ${
+              showIndicatorSettings
+                ? 'bg-cyan-950/80 border-cyan-700 text-cyan-300'
+                : 'bg-slate-900 border-slate-800 text-slate-400 hover:text-slate-200 hover:border-slate-700'
+            }`}
+            title="调节 MACD 与 RSI 的参数周期"
+          >
+            <Sliders className="w-3.5 h-3.5 text-cyan-400" />
+            <span>参数微调</span>
+            {showIndicatorSettings ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}
+          </button>
+        </div>
       </div>
+
+      {/* Indicator Settings Drawer */}
+      {showIndicatorSettings && (
+        <div className="p-3 bg-slate-950/90 border-t border-slate-800/80 grid grid-cols-1 md:grid-cols-2 gap-4 text-xs font-mono animate-fadeIn">
+          {/* RSI Settings */}
+          <div className="p-2.5 bg-slate-900/60 rounded-lg border border-slate-800 space-y-2">
+            <div className="flex items-center justify-between text-violet-400 font-bold pb-1 border-b border-slate-800/60">
+              <span className="flex items-center gap-1.5">
+                <Activity className="w-3.5 h-3.5" /> RSI 参数调节
+              </span>
+              <button
+                onClick={() => {
+                  setRsiPeriod(14);
+                  setRsiOverbought(70);
+                  setRsiOversold(30);
+                }}
+                className="text-[10px] text-slate-400 hover:text-slate-200 underline"
+              >
+                重置默认
+              </button>
+            </div>
+            <div className="grid grid-cols-3 gap-2">
+              <div>
+                <label className="text-[10px] text-slate-400 block">周期 (Period)</label>
+                <input
+                  type="number"
+                  min="2"
+                  max="50"
+                  value={rsiPeriod}
+                  onChange={e => setRsiPeriod(Math.max(2, Math.min(50, parseInt(e.target.value) || 14)))}
+                  className="w-full bg-slate-950 border border-slate-700 rounded px-2 py-1 text-slate-100 font-bold"
+                />
+              </div>
+              <div>
+                <label className="text-[10px] text-slate-400 block">超买线 (Overbought)</label>
+                <input
+                  type="number"
+                  min="50"
+                  max="95"
+                  value={rsiOverbought}
+                  onChange={e => setRsiOverbought(Math.max(50, Math.min(95, parseInt(e.target.value) || 70)))}
+                  className="w-full bg-slate-950 border border-slate-700 rounded px-2 py-1 text-rose-300 font-bold"
+                />
+              </div>
+              <div>
+                <label className="text-[10px] text-slate-400 block">超卖线 (Oversold)</label>
+                <input
+                  type="number"
+                  min="5"
+                  max="50"
+                  value={rsiOversold}
+                  onChange={e => setRsiOversold(Math.max(5, Math.min(50, parseInt(e.target.value) || 30)))}
+                  className="w-full bg-slate-950 border border-slate-700 rounded px-2 py-1 text-emerald-300 font-bold"
+                />
+              </div>
+            </div>
+          </div>
+
+          {/* MACD Settings */}
+          <div className="p-2.5 bg-slate-900/60 rounded-lg border border-slate-800 space-y-2">
+            <div className="flex items-center justify-between text-cyan-400 font-bold pb-1 border-b border-slate-800/60">
+              <span className="flex items-center gap-1.5">
+                <BarChart2 className="w-3.5 h-3.5" /> MACD 参数调节
+              </span>
+              <button
+                onClick={() => {
+                  setMacdFast(12);
+                  setMacdSlow(26);
+                  setMacdSignal(9);
+                }}
+                className="text-[10px] text-slate-400 hover:text-slate-200 underline"
+              >
+                重置默认
+              </button>
+            </div>
+            <div className="grid grid-cols-3 gap-2">
+              <div>
+                <label className="text-[10px] text-slate-400 block">快线 EMA (Fast)</label>
+                <input
+                  type="number"
+                  min="3"
+                  max="50"
+                  value={macdFast}
+                  onChange={e => setMacdFast(Math.max(3, Math.min(50, parseInt(e.target.value) || 12)))}
+                  className="w-full bg-slate-950 border border-slate-700 rounded px-2 py-1 text-cyan-300 font-bold"
+                />
+              </div>
+              <div>
+                <label className="text-[10px] text-slate-400 block">慢线 EMA (Slow)</label>
+                <input
+                  type="number"
+                  min="5"
+                  max="100"
+                  value={macdSlow}
+                  onChange={e => setMacdSlow(Math.max(5, Math.min(100, parseInt(e.target.value) || 26)))}
+                  className="w-full bg-slate-950 border border-slate-700 rounded px-2 py-1 text-slate-100 font-bold"
+                />
+              </div>
+              <div>
+                <label className="text-[10px] text-slate-400 block">信号线 (Signal)</label>
+                <input
+                  type="number"
+                  min="2"
+                  max="30"
+                  value={macdSignal}
+                  onChange={e => setMacdSignal(Math.max(2, Math.min(30, parseInt(e.target.value) || 9)))}
+                  className="w-full bg-slate-950 border border-slate-700 rounded px-2 py-1 text-amber-300 font-bold"
+                />
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* MACD Sub-Panel */}
+      {(subIndicatorMode === 'macd' || subIndicatorMode === 'both') && (
+        <div className="p-3 bg-[#0c1222] border-t border-slate-800/80">
+          <div className="flex items-center justify-between text-xs font-mono mb-1 text-slate-400">
+            <span className="flex items-center gap-1.5 text-cyan-300 font-semibold">
+              <BarChart2 className="w-3 h-3 text-cyan-400" /> MACD ({macdFast}, {macdSlow}, {macdSignal})
+            </span>
+            <div className="flex items-center space-x-3 text-[11px]">
+              <span>
+                DIF (Fast-Slow):{' '}
+                <span className="font-bold text-cyan-400">
+                  {visibleMacd.macd.length > 0 ? visibleMacd.macd[visibleMacd.macd.length - 1].toFixed(2) : '0.00'}
+                </span>
+              </span>
+              <span>
+                DEA (Signal):{' '}
+                <span className="font-bold text-amber-400">
+                  {visibleMacd.signal.length > 0 ? visibleMacd.signal[visibleMacd.signal.length - 1].toFixed(2) : '0.00'}
+                </span>
+              </span>
+              <span>
+                MACD柱:{' '}
+                <span
+                  className={`font-bold ${
+                    visibleMacd.histogram.length > 0 && visibleMacd.histogram[visibleMacd.histogram.length - 1] >= 0
+                      ? 'text-emerald-400'
+                      : 'text-rose-400'
+                  }`}
+                >
+                  {visibleMacd.histogram.length > 0 ? visibleMacd.histogram[visibleMacd.histogram.length - 1].toFixed(2) : '0.00'}
+                </span>
+              </span>
+            </div>
+          </div>
+
+          <svg viewBox={`0 0 ${chartWidth} ${macdHeight}`} className="w-full h-18 block overflow-visible">
+            {/* Zero Baseline */}
+            <line
+              x1="0"
+              y1={macdHeight / 2}
+              x2={chartWidth}
+              y2={macdHeight / 2}
+              stroke="#334155"
+              strokeDasharray="2 2"
+              strokeWidth="0.8"
+            />
+
+            {/* Histogram Bars */}
+            {visibleMacd.histogram.map((hist, idx) => {
+              const step = chartWidth / (visibleMacd.histogram.length || 1);
+              const x = idx * step + step * 0.15;
+              const barW = Math.max(step * 0.7, 1.5);
+              const zeroY = macdHeight / 2;
+              const barH = (Math.abs(hist) / absMaxMacd) * (zeroY * 0.88);
+              const isPositive = hist >= 0;
+              const barY = isPositive ? zeroY - barH : zeroY;
+              const color = isPositive ? '#10b981' : '#f43f5e';
+
+              return (
+                <rect
+                  key={`hist-${idx}`}
+                  x={x}
+                  y={barY}
+                  width={barW}
+                  height={Math.max(barH, 1)}
+                  fill={color}
+                  opacity={0.85}
+                  rx="0.5"
+                />
+              );
+            })}
+
+            {/* DIF Line (Cyan) */}
+            {macdLinePath && <path d={macdLinePath} fill="none" stroke="#06b6d4" strokeWidth="1.6" />}
+
+            {/* DEA Signal Line (Amber) */}
+            {macdSignalPath && <path d={macdSignalPath} fill="none" stroke="#f59e0b" strokeWidth="1.4" />}
+          </svg>
+        </div>
+      )}
+
+      {/* RSI Sub-Panel */}
+      {(subIndicatorMode === 'rsi' || subIndicatorMode === 'both') && (
+        <div className="p-3 bg-[#0c1222] border-t border-slate-800/80">
+          <div className="flex items-center justify-between text-xs font-mono mb-1 text-slate-400">
+            <span className="flex items-center gap-1.5 text-violet-300 font-semibold">
+              <Activity className="w-3 h-3 text-violet-400" /> RSI ({rsiPeriod} Period Oscillator)
+            </span>
+            <span className="text-slate-400 text-[11px]">
+              Current:{' '}
+              <span className="font-bold text-violet-400">
+                {visibleRsi.length > 0 && visibleRsi[visibleRsi.length - 1] !== undefined
+                  ? visibleRsi[visibleRsi.length - 1].toFixed(1)
+                  : '--'}
+              </span>{' '}
+              (Overbought: <span className="text-rose-400 font-bold">{rsiOverbought}</span> / Oversold: <span className="text-emerald-400 font-bold">{rsiOversold}</span>)
+            </span>
+          </div>
+          <svg viewBox={`0 0 ${chartWidth} ${rsiHeight}`} className="w-full h-16 block overflow-visible">
+            {/* Overbought line */}
+            <line
+              x1="0"
+              y1={rsiHeight * (1 - rsiOverbought / 100)}
+              x2={chartWidth}
+              y2={rsiHeight * (1 - rsiOverbought / 100)}
+              stroke="#ef4444"
+              strokeDasharray="3 3"
+              strokeWidth="0.9"
+              opacity={0.6}
+            />
+            {/* Oversold line */}
+            <line
+              x1="0"
+              y1={rsiHeight * (1 - rsiOversold / 100)}
+              x2={chartWidth}
+              y2={rsiHeight * (1 - rsiOversold / 100)}
+              stroke="#10b981"
+              strokeDasharray="3 3"
+              strokeWidth="0.9"
+              opacity={0.6}
+            />
+            {/* Neutral 50 */}
+            <line
+              x1="0"
+              y1={rsiHeight * 0.5}
+              x2={chartWidth}
+              y2={rsiHeight * 0.5}
+              stroke="#334155"
+              strokeWidth="0.8"
+            />
+            {/* RSI Path */}
+            {rsiPath && <path d={rsiPath} fill="none" stroke="#a855f7" strokeWidth="1.8" />}
+          </svg>
+        </div>
+      )}
     </div>
   );
 };

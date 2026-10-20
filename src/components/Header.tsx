@@ -22,12 +22,14 @@ import {
   Check,
   X,
   Bell,
+  ArrowRight,
 } from 'lucide-react';
 
 interface HeaderProps {
   activeTab: string;
   setActiveTab: (tab: string) => void;
   onNavigateToScanner?: () => void;
+  onNavigateToExecution?: () => void;
 }
 
 const DEFAULT_SYMBOLS: MarketSymbol[] = [
@@ -35,7 +37,7 @@ const DEFAULT_SYMBOLS: MarketSymbol[] = [
   'ADA/USDT', 'AVAX/USDT', 'LINK/USDT', 'SUI/USDT'
 ];
 
-export const Header: React.FC<HeaderProps> = ({ activeTab, setActiveTab, onNavigateToScanner }) => {
+export const Header: React.FC<HeaderProps> = ({ activeTab, setActiveTab, onNavigateToScanner, onNavigateToExecution }) => {
   const {
     selectedSymbol,
     setSelectedSymbol,
@@ -294,14 +296,9 @@ export const Header: React.FC<HeaderProps> = ({ activeTab, setActiveTab, onNavig
         {/* Market Symbols Ticker Bar */}
         <div className="px-4 py-2 bg-slate-950/50 flex items-center justify-between overflow-x-auto gap-2 border-b border-slate-800/40">
           <div className="flex items-center space-x-2">
-            <div className="flex items-center gap-1.5 pl-1">
-              <span className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider">
-                Universe:
-              </span>
-              <span className="px-1.5 py-0.5 rounded text-[10px] font-mono bg-indigo-950 text-indigo-300 border border-indigo-800">
-                Tier 6 ({poolStats?.tierCounts?.QUALIFIED_TRADING ?? 10} Pairs)
-              </span>
-            </div>
+            <span className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider pl-1">
+              Pairs:
+            </span>
 
             <div className="flex items-center space-x-1.5 overflow-x-auto">
               {Array.from(new Set([...DEFAULT_SYMBOLS, selectedSymbol])).map(sym => {
@@ -355,14 +352,24 @@ export const Header: React.FC<HeaderProps> = ({ activeTab, setActiveTab, onNavig
             </div>
           </div>
 
-          {/* Quick Active Position Count indicator */}
-          <div className="flex items-center space-x-3 text-xs text-slate-400 font-mono">
-            <div className="flex items-center space-x-1.5 bg-slate-900 px-2.5 py-1 rounded border border-slate-800">
-              <span className="text-slate-400">Open Positions:</span>
-              <span className="font-bold text-cyan-400">{positions.length} / 3</span>
+          {/* Quick Active Position & Unrealized PnL Clickable Badge */}
+          <button
+            onClick={() => {
+              setActiveTab('trading');
+              if (onNavigateToExecution) {
+                onNavigateToExecution();
+              }
+            }}
+            className="flex items-center space-x-2 text-xs font-mono bg-slate-900/90 hover:bg-slate-850 px-3 py-1 rounded-lg border border-slate-800 hover:border-cyan-600 transition-all text-slate-300 shadow-sm group shrink-0"
+            title="点击跳转至执行面板 (OMS) 查看或管理所有持仓"
+          >
+            <div className="flex items-center space-x-1.5">
+              <span className="text-slate-400 group-hover:text-cyan-300">Positions:</span>
+              <span className="font-bold text-cyan-400">{positions.length}/3</span>
             </div>
-            <div className="flex items-center space-x-1.5 bg-slate-900 px-2.5 py-1 rounded border border-slate-800">
-              <span className="text-slate-400">Unrealized PnL:</span>
+            <span className="text-slate-600">|</span>
+            <div className="flex items-center space-x-1.5">
+              <span className="text-slate-400 group-hover:text-cyan-300">Unrealized PnL:</span>
               <span
                 className={`font-bold ${
                   positions.reduce((acc, p) => acc + p.unrealizedPnlUsdt, 0) >= 0
@@ -373,7 +380,8 @@ export const Header: React.FC<HeaderProps> = ({ activeTab, setActiveTab, onNavig
                 {formatUsdt(positions.reduce((acc, p) => acc + p.unrealizedPnlUsdt, 0))}
               </span>
             </div>
-          </div>
+            <ArrowRight className="w-3 h-3 text-slate-500 group-hover:text-cyan-400 group-hover:translate-x-0.5 transition-all" />
+          </button>
         </div>
 
         {/* Primary Navigation 5 Workbenches (Phase 3) */}

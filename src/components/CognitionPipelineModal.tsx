@@ -52,14 +52,21 @@ export const CognitionPipelineModal: React.FC<CognitionPipelineModalProps> = ({
   const seats = latestAnalysis?.seats || [];
   const intent = latestAnalysis?.executionIntent;
 
-  const handleStageIntent = () => {
-    const dir = (latestAnalysis?.consensusDirection === 'STRONG_BUY' || latestAnalysis?.consensusDirection === 'BUY')
-      ? 'BUY'
-      : (latestAnalysis?.consensusDirection === 'STRONG_SELL' || latestAnalysis?.consensusDirection === 'SELL')
-      ? 'SELL'
-      : councilConsensus.compositeScore >= 0 ? 'BUY' : 'SELL';
+  const isHold = latestAnalysis?.consensusDirection === 'HOLD' || (!latestAnalysis?.consensusDirection && (councilConsensus.overallStance === 'OBSERVE_ONLY' || Math.abs(councilConsensus.compositeScore) < 0.15));
+  const hasDirection = latestAnalysis?.consensusDirection === 'STRONG_BUY' || latestAnalysis?.consensusDirection === 'BUY' || latestAnalysis?.consensusDirection === 'STRONG_SELL' || latestAnalysis?.consensusDirection === 'SELL';
+  const targetDirection = (latestAnalysis?.consensusDirection === 'STRONG_BUY' || latestAnalysis?.consensusDirection === 'BUY')
+    ? 'BUY'
+    : (latestAnalysis?.consensusDirection === 'STRONG_SELL' || latestAnalysis?.consensusDirection === 'SELL')
+    ? 'SELL'
+    : councilConsensus.compositeScore >= 0.15 ? 'BUY' : councilConsensus.compositeScore <= -0.15 ? 'SELL' : null;
 
-    generateTradeIntent(dir, 0.05, councilConsensus.recommendedLeverage || 3);
+  const handleStageIntent = () => {
+    if (!targetDirection) {
+      alert(`当前 4 席位合议共识为 HOLD / 观望状态（综合评分 ${latestAnalysis?.consensusScore ?? councilConsensus.compositeScore}），无确定性方向优势。依据风控准则（Fail-Closed Invariant）不生成方向性开仓意图，建议保持观望。`);
+      return;
+    }
+
+    generateTradeIntent(targetDirection, 0.05, councilConsensus.recommendedLeverage || 3);
     onClose();
     if (onNavigateToExecution) {
       onNavigateToExecution();
@@ -406,10 +413,24 @@ export const CognitionPipelineModal: React.FC<CognitionPipelineModalProps> = ({
 
             <button
               onClick={handleStageIntent}
-              className="px-4 py-2 rounded-lg bg-cyan-600 hover:bg-cyan-500 text-slate-950 text-xs font-black transition-all shadow-md shadow-cyan-600/30 flex items-center space-x-1.5"
+              disabled={isHold || !targetDirection}
+              className={`px-4 py-2 rounded-lg text-xs font-black transition-all flex items-center space-x-1.5 ${
+                isHold || !targetDirection
+                  ? 'bg-slate-800 text-slate-400 border border-slate-700 cursor-not-allowed opacity-80'
+                  : 'bg-cyan-600 hover:bg-cyan-500 text-slate-950 shadow-md shadow-cyan-600/30'
+              }`}
+              title={
+                isHold || !targetDirection
+                  ? '当前共识为 HOLD 观望，无确定性方向优势，风控门禁禁止生成开仓意图'
+                  : `生成合规的 ${targetDirection} 意图并前往 L5 OMS 审核`
+              }
             >
               <Zap className="w-3.5 h-3.5 fill-current" />
-              <span>Stage Compliant Intent in L5 OMS</span>
+              <span>
+                {isHold || !targetDirection
+                  ? 'Consensus is HOLD (Stand Aside)'
+                  : `Stage Compliant ${targetDirection} Intent in L5 OMS`}
+              </span>
             </button>
           </div>
         </div>

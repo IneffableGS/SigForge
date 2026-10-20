@@ -48,6 +48,7 @@ export const UniverseScannerView: React.FC<UniverseScannerViewProps> = ({
   const [selectedTimeframe, setSelectedTimeframe] = useState<'15m' | '1h' | '4h' | '1d' | '1w' | '1M'>('1h');
   const [pageSize, setPageSize] = useState<number>(10);
   const [currentPage, setCurrentPage] = useState<number>(1);
+  const [pageInput, setPageInput] = useState<string>('1');
 
   // Auto-run scan on initial mount if no results yet
   useEffect(() => {
@@ -97,6 +98,10 @@ export const UniverseScannerView: React.FC<UniverseScannerViewProps> = ({
   const validCurrentPage = Math.min(Math.max(1, currentPage), totalPages);
   const startIndex = (validCurrentPage - 1) * pageSize;
   const paginatedResults = filteredResults.slice(startIndex, startIndex + pageSize);
+
+  useEffect(() => {
+    setPageInput(String(validCurrentPage));
+  }, [validCurrentPage]);
 
   return (
     <div className="space-y-6">
@@ -494,8 +499,38 @@ export const UniverseScannerView: React.FC<UniverseScannerViewProps> = ({
               <ChevronLeft className="w-3.5 h-3.5" />
             </button>
 
-            <div className="px-2.5 py-1 rounded-md bg-slate-950 border border-slate-800 text-slate-300 font-bold text-xs">
-              第 <span className="text-cyan-400">{validCurrentPage}</span> / {totalPages} 页
+            <div className="flex items-center space-x-1.5 px-2.5 py-1 rounded-md bg-slate-950 border border-slate-800 text-slate-300 font-bold text-xs">
+              <span>第</span>
+              <input
+                type="number"
+                min={1}
+                max={totalPages}
+                value={pageInput}
+                onChange={e => setPageInput(e.target.value)}
+                onKeyDown={e => {
+                  if (e.key === 'Enter') {
+                    const p = parseInt(pageInput, 10);
+                    if (!isNaN(p)) {
+                      const clamped = Math.max(1, Math.min(totalPages, p));
+                      setCurrentPage(clamped);
+                      setPageInput(String(clamped));
+                    }
+                  }
+                }}
+                onBlur={() => {
+                  const p = parseInt(pageInput, 10);
+                  if (!isNaN(p)) {
+                    const clamped = Math.max(1, Math.min(totalPages, p));
+                    setCurrentPage(clamped);
+                    setPageInput(String(clamped));
+                  } else {
+                    setPageInput(String(validCurrentPage));
+                  }
+                }}
+                className="w-12 bg-slate-900 border border-slate-700 focus:border-cyan-400 rounded px-1.5 py-0.5 text-center text-cyan-300 font-mono font-bold text-xs focus:outline-none"
+                title="输入页码并按回车直接跳转"
+              />
+              <span>/ {totalPages} 页</span>
             </div>
 
             <button

@@ -96,6 +96,17 @@ export const DecisionCouncil: React.FC<{ onNavigateToExecution?: () => void }> =
       return;
     }
 
+    const isHold = councilConsensus.overallStance === 'OBSERVE_ONLY' || 
+      (councilConsensus.overallStance === 'NEUTRAL' && Math.abs(councilConsensus.compositeScore) < 0.15);
+
+    if (isHold) {
+      setIntentFeedback({
+        type: 'WARN',
+        message: `当前 4 席位合议共识为 HOLD / 观望（综合评分: ${councilConsensus.compositeScore > 0 ? '+' : ''}${councilConsensus.compositeScore}），无确定性方向优势。风控门禁拦截盲目开仓意图（Fail-Closed Invariant），建议保持观望。`,
+      });
+      return;
+    }
+
     const direction = councilConsensus.compositeScore >= 0 ? 'BUY' : 'SELL';
     const lev = councilConsensus.recommendedLeverage || selectedLeverage || 2;
     const intent = generateTradeIntent(direction, 0.05, lev);
@@ -109,7 +120,7 @@ export const DecisionCouncil: React.FC<{ onNavigateToExecution?: () => void }> =
         if (onNavigateToExecution) {
           onNavigateToExecution();
         }
-      }, 700);
+      }, 1500);
     } else {
       setIntentFeedback({
         type: 'WARN',

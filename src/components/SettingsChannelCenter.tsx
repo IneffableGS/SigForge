@@ -78,6 +78,7 @@ export const SettingsChannelCenter: React.FC = () => {
   });
 
   const [recipientInput, setRecipientInput] = useState('ineffable.gs@gmail.com');
+  const [windowInput, setWindowInput] = useState<string>('5');
   const [testingChannel, setTestingChannel] = useState<'EMAIL' | 'FEISHU' | null>(null);
   const [testResult, setTestResult] = useState<{ channel: string; success: boolean; message: string } | null>(null);
   const [saveSuccess, setSaveSuccess] = useState(false);
@@ -97,6 +98,9 @@ export const SettingsChannelCenter: React.FC = () => {
           setConfig(data);
           if (data.smtp.recipient_emails) {
             setRecipientInput(data.smtp.recipient_emails.join(', '));
+          }
+          if (data.rules?.aggregation_window_minutes) {
+            setWindowInput(String(data.rules.aggregation_window_minutes));
           }
         }
       })
@@ -518,18 +522,35 @@ export const SettingsChannelCenter: React.FC = () => {
                     </span>
                     <div className="flex items-center bg-slate-950 border border-cyan-700/80 rounded-lg px-2 py-0.5 focus-within:border-cyan-400">
                       <input
-                        type="number"
-                        min="1"
-                        max="1440"
-                        value={config.rules.aggregation_window_minutes ?? 5}
+                        type="text"
+                        inputMode="numeric"
+                        pattern="[0-9]*"
+                        value={windowInput}
                         onChange={e => {
-                          const val = Math.max(1, Math.min(1440, parseInt(e.target.value) || 1));
+                          const raw = e.target.value;
+                          if (/^\d*$/.test(raw)) {
+                            setWindowInput(raw);
+                            const parsed = parseInt(raw, 10);
+                            if (!isNaN(parsed) && parsed > 0) {
+                              const val = Math.min(1440, parsed);
+                              setConfig({
+                                ...config,
+                                rules: { ...config.rules, aggregation_window_minutes: val },
+                              });
+                            }
+                          }
+                        }}
+                        onBlur={() => {
+                          const parsed = parseInt(windowInput, 10);
+                          const valid = !isNaN(parsed) && parsed > 0 ? Math.min(1440, parsed) : 5;
+                          setWindowInput(String(valid));
                           setConfig({
                             ...config,
-                            rules: { ...config.rules, aggregation_window_minutes: val },
+                            rules: { ...config.rules, aggregation_window_minutes: valid },
                           });
                         }}
                         className="w-16 bg-transparent text-cyan-300 text-right font-mono font-black focus:outline-none text-xs"
+                        title="输入大于0的正整数 (分钟)"
                       />
                       <span className="text-xs font-mono text-slate-400 ml-1">分钟/次</span>
                     </div>
@@ -542,12 +563,13 @@ export const SettingsChannelCenter: React.FC = () => {
                       <button
                         key={mins}
                         type="button"
-                        onClick={() =>
+                        onClick={() => {
+                          setWindowInput(String(mins));
                           setConfig({
                             ...config,
                             rules: { ...config.rules, aggregation_window_minutes: mins },
-                          })
-                        }
+                          });
+                        }}
                         className={`px-2 py-0.5 rounded transition-all ${
                           (config.rules.aggregation_window_minutes ?? 5) === mins
                             ? 'bg-cyan-600 text-slate-950 font-bold shadow-sm'
