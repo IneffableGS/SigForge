@@ -1,138 +1,82 @@
-<!-- rtk-instructions v2 -->
-# RTK (Rust Token Killer) - Token-Optimized Commands
+# CLAUDE.md
 
-## Golden Rule
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
-**Always prefix commands with `rtk`**. If RTK has a dedicated filter, it uses it. If not, it passes through unchanged. This means RTK is always safe to use.
+> 单一事实来源：本文件是 SigForge 的 agent 指南；`AGENTS.md`（Codex 等）只引用本文件，不要在两处各写一份。
+> 默认用简体中文与用户沟通；代码、标识符、路径、命令输出保持原文。
 
-**Important**: Even in command chains with `&&`, use `rtk`:
-```bash
-# ❌ Wrong
-git add . && git commit -m "msg" && git push
+## 项目
 
-# ✅ Correct
-rtk git add . && rtk git commit -m "msg" && rtk git push
+SigForge 是 Crypto Alpha OS（Python 包 `sigforge`，`src/` 布局 + React 前端）。两条主线：
+
+- **Research**：data → replay → run → measurement → evidence → claim → qualification → certification
+- **Production**：authority → decision → intent → C06/C07/C08 → OMS → venue → truth
+
+研究结论**永远不直接授权下单**。执行前提是：持久化的 canonical Decision + 有效 D7 + C06/C07/C08 + attempt + venue readiness + 人工批准（见 `docs/system-knowledge/41-research-to-production-boundary.md`）。
+
+## 架构
+
+```
+接口层   cli/ (sf, argparse)   api/ (FastAPI + /api bridge)   tui/   workflow/
+             │                       │  ▲ HTTP /api/* (Vite 代理 :3000 → :8000)
+             ▼                       ▼  │
+组合根   application/  ── factory.py 构建 SigForgeApp；用例服务、研究证据链、生产授权链
+             ▼
+领域层   layer0_universe → layer1_data → layer2_{forecast,factor,graph} → layer3_{research,scenario}
+         → layer4_decision → layer5_execution 🔒 → layer6_memory → layer7_evolution（alpha/认证/promotion）
+         另：experiments/ pilot/ research_data/ research_advisory/ intelligence/ plugins/ notifications/
+             ▼
+基础层   contracts/（pydantic 领域合同）  core/（配置、event bus、ccxt、secrets）  persistence/（SQLite）
+治理     governance/（`python -m sigforge.governance check`，CI 执行）
+前端     frontend/（React 19 + Vite 6 + Tailwind 4；状态集中在 src/context/SigForgeContext.tsx）
 ```
 
-## RTK Commands by Workflow
+- 依赖方向：接口 → application → 领域 → 基础。现有代码里有不少低层引用高层的反向边（历史债务，`docs/refactor/REFACTOR-2026-10.md` 有清单）；**不要新增**。`contracts` 不得 import 任何 `layer*`/`application`（governance `architecture_boundary` 为 BLOCK）。
+- `api/app.py` 中的根路径路由需要 API key；`api/frontend_bridge.py` 挂在 `/api`，GET 公开，写操作需要 key（`api/auth.py`）。很多 bridge 端点是显式 501/占位。前端通过 `frontend/src/utils/api.ts` 的 `apiFetch()` 调用后端，key 取自 `VITE_SIGFORGE_API_KEY`。
+- 旧的原生 JS UI 在 `src/sigforge/ui/static`，挂在 `/ui`。
+- **`docs/` 里有承重数据**：`docs/research/`、`docs/governance/`、`docs/registries/`，以及部分 `docs/audits/`、`docs/hardening/`、`docs/system-reconstruction/` 会被运行时代码和测试按路径读取并按字节哈希。`tests/characterization/test_docs_references.py` 负责守护这些引用。
+- 领域知识库：`docs/system-knowledge/README.md`（按任务读对应层文档，只验证与任务相关的事实）。ADR 在 `docs/adr/`，术语在 `docs/glossary.md`。
 
-### Build & Compile (80-90% savings)
+## 命令
+
 ```bash
-rtk cargo build         # Cargo build output
-rtk cargo check         # Cargo check output
-rtk cargo clippy        # Clippy warnings grouped by file (80%)
-rtk tsc                 # TypeScript errors grouped by file/code (83%)
-rtk lint                # ESLint/Biome violations grouped (84%)
-rtk prettier --check    # Files needing format only (70%)
-rtk next build          # Next.js build with route metrics (87%)
+pip install -e ".[dev,api,news,prediction]"        # 与 CI 相同的依赖组合
+sf --help                                           # 或 python -m sigforge.cli.main --help
+python -m sigforge.cli.main serve --port 8000       # API + /ui；Windows 上 `sf serve` 经 scripts/sf.ps1 转发
+sf serve-trading --env demo                         # 交易运行时；mainnet 需 --env mainnet --confirm-live
+
+# 测试（testpaths=tests，默认排除 embedding_integration）
+pytest -q tests/test_x.py::test_name                # 单个测试
+pytest -q -n 8 --dist load --timeout=900 -m "not windows_only and not embedding_integration" \
+       --ignore=tests/test_tsfm_kronos_inference.py # 全量（约 8300 个，并行约 15 分钟）
+pytest -q tests/governance                          # 治理测试
+pytest -q tests/characterization                    # CLI 命令集、路由表、离线 GET 快照
+python scripts/dev/regen_characterization_golden.py # 仅在有意改变外部接口时重生成并审查 diff
+
+python -m sigforge.governance check --format json   # 治理检查（governance_state 依赖人工闸门，可能为 PENDING）
+ruff check src tests                                # lint（pyflakes 基线，配置在 pyproject.toml）
+cd frontend && npm run dev                          # :3000，/api 代理到 :8000
+cd frontend && npm run build                        # tsc --noEmit + vite build（前端没有单测）
 ```
 
-### Test (60-99% savings)
-```bash
-rtk cargo test          # Cargo test failures only (90%)
-rtk go test             # Go test failures only (90%)
-rtk jest                # Jest failures only (99.5%)
-rtk vitest              # Vitest failures only (99.5%)
-rtk playwright test     # Playwright failures only (94%)
-rtk pytest              # Python test failures only (90%)
-rtk rake test           # Ruby test failures only (90%)
-rtk rspec               # RSpec test failures only (60%)
-rtk test <cmd>          # Generic test wrapper - failures only
-```
+全量测试有若干个既有失败（测试与实现漂移、依赖本机数据或日期、外网超时），清单见 `docs/refactor/REFACTOR-2026-10.md`。判断回归时以"失败集合不扩大"为准；xdist 下偶发的 worker crash 要串行复跑确认。
 
-### Git (59-80% savings)
-```bash
-rtk git status          # Compact status
-rtk git log             # Compact log (works with all git flags)
-rtk git diff            # Compact diff (80%)
-rtk git show            # Compact show (80%)
-rtk git add             # Ultra-compact confirmations (59%)
-rtk git commit          # Ultra-compact confirmations (59%)
-rtk git push            # Ultra-compact confirmations
-rtk git pull            # Ultra-compact confirmations
-rtk git branch          # Compact branch list
-rtk git fetch           # Compact fetch
-rtk git stash           # Compact stash
-rtk git worktree        # Compact worktree
-```
+## 约定
 
-Note: Git passthrough works for ALL subcommands, even those not explicitly listed.
+- Git：只按显式路径 stage（`git add -- <paths>`）；commit 用英文 conventional commits；不 push、不 amend、不 rebase、不 reset/stash/clean，除非用户明确要求。保留未归属的 WIP、`data_runs/`、`artifacts/`。
+- 改动外部接口（CLI 命令、HTTP 路由、GET 响应结构）时必须同步更新 `tests/characterization/golden/`，并在说明里写明。
+- Truth 分离：Research / Economic / Execution truth 互相独立；Signal ≠ Prediction ≠ StrategyDecision；UNKNOWN、INSUFFICIENT、NOT_RUN 永远不会变成 PASS；没有成交就不做经济绑定；fixture 永远不能冒充真实数据。
+- Fail-closed：没有默认交易环境；demo 不读 `BINANCE_API_KEY`；classic testnet 已退役（rc=3）。
+- 复用现有 canonical 原语与合同，不另造第二套 identity/pipeline/框架；外部模型（Kronos、TimesFM 等）只是评估候选，不得绕过 qualification/certification/authority/risk。
+- 汇报时区分 FACT、推断和 UNKNOWN；没跑的测试不能说通过。
+- `rtk` 只是可选的输出过滤器；需要完整 diff、诊断或安全证据时用原生命令。
+- `docs/` 中已删除的历史过程文档可在 tag `pre-refactor-baseline` 找到；历史文档里指向它们的链接不要改。
 
-### GitHub (26-87% savings)
-```bash
-rtk gh pr view <num>    # Compact PR view (87%)
-rtk gh pr checks        # Compact PR checks (79%)
-rtk gh run list         # Compact workflow runs (82%)
-rtk gh issue list       # Compact issue list (80%)
-rtk gh api              # Compact API responses (26%)
-```
+## 禁忌
 
-### JavaScript/TypeScript Tooling (70-90% savings)
-```bash
-rtk pnpm list           # Compact dependency tree (70%)
-rtk pnpm outdated       # Compact outdated packages (80%)
-rtk pnpm install        # Compact install output (90%)
-rtk npm run <script>    # Compact npm script output
-rtk npx <cmd>           # Compact npx command output
-rtk prisma              # Prisma without ASCII art (88%)
-```
-
-### Files & Search (60-75% savings)
-```bash
-rtk ls <path>           # Tree format, compact (65%)
-rtk read <file>         # Code reading with filtering (60%)
-rtk grep <pattern>      # Search grouped by file (75%). Format flags (-c, -l, -L, -o, -Z) run raw.
-rtk find <pattern>      # Find grouped by directory (70%)
-```
-
-### Analysis & Debug (70-90% savings)
-```bash
-rtk err <cmd>           # Filter errors only from any command
-rtk log <file>          # Deduplicated logs with counts
-rtk json <file>         # JSON structure without values
-rtk deps                # Dependency overview
-rtk env                 # Environment variables compact
-rtk summary <cmd>       # Smart summary of command output
-rtk diff                # Ultra-compact diffs
-```
-
-### Infrastructure (85% savings)
-```bash
-rtk docker ps           # Compact container list
-rtk docker images       # Compact image list
-rtk docker logs <c>     # Deduplicated logs
-rtk kubectl get         # Compact resource list
-rtk kubectl logs        # Deduplicated pod logs
-```
-
-### Network (65-70% savings)
-```bash
-rtk curl <url>          # Compact HTTP responses (70%)
-rtk wget <url>          # Compact download output (65%)
-```
-
-### Meta Commands
-```bash
-rtk gain                # View token savings statistics
-rtk gain --history      # View command history with savings
-rtk discover            # Analyze Claude Code sessions for missed RTK usage
-rtk proxy <cmd>         # Run command without filtering (for debugging)
-rtk init                # Add RTK instructions to CLAUDE.md
-rtk init --global       # Add RTK to ~/.claude/CLAUDE.md
-```
-
-## Token Savings Overview
-
-| Category | Commands | Typical Savings |
-|----------|----------|-----------------|
-| Tests | vitest, playwright, cargo test | 90-99% |
-| Build | next, tsc, lint, prettier | 70-87% |
-| Git | status, log, diff, add, commit | 59-80% |
-| GitHub | gh pr, gh run, gh issue | 26-87% |
-| Package Managers | pnpm, npm, npx | 70-90% |
-| Files | ls, read, grep, find | 60-75% |
-| Infrastructure | docker, kubectl | 85% |
-| Network | curl, wget | 65-70% |
-
-Overall average: **60-90% token reduction** on common development operations.
-<!-- /rtk-instructions -->
+- **Frozen Zone 零 diff**（CI 强制，除非任务明确授权具体路径）：`src/sigforge/layer5_execution/`、`src/sigforge/core/config/binance_env.py`、`src/sigforge/core/secrets/`、`src/sigforge/application/live_preflight.py`、`config/small_live/`、`config/soak_demo/`。
+- 不改阈值或门禁来让测试通过（22/50/200/35/3 等受保护阈值的变更需要 Human Gate 加 `docs/governance/CHANGE-LEDGER.md` 记录）；`PRODUCTION_MIN_EDGE_BPS` 必须留在 `layer7_evolution/alpha/production_contract.py`（`config_invariant` 按字面量读取）。
+- 不修改、不移动、不重新生成历史证据（preregistration、lock、`docs/research`、`docs/audits` 证据）；不重跑 H03；不改写 git 历史。
+- 研究代码不下单；AI 不能替代必需的人工批准（D7 `approved_by`、grant `granted_by`）。
+- 不要 `git add .` / `git add -A` / `git commit -a`。
+- 不要删除或搬动被代码引用的 `docs/` 文件，除非同步修改读取它的代码。

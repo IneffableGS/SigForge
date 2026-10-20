@@ -27,7 +27,20 @@ sf dashboard                     # 终端 TUI（需 pip install sigforge[dashboa
 > 不启动 trading loop、不自动执行 Startup Recovery。** 交易触发只能通过显式 API
 > 入口（如 `POST /trade`）或显式 CLI 命令完成。
 
-浏览器打开 `http://127.0.0.1:8000/ui/` 查看 Lightweight Charts 仪表盘。
+浏览器打开 `http://127.0.0.1:8000/ui/` 查看旧版 Lightweight Charts 仪表盘（`src/sigforge/ui/static`）。
+
+### Web 前端（React）
+
+`frontend/` 是主力 Web 前端（React 19 + Vite + Tailwind），通过 `/api/*` bridge 读后端：
+
+```powershell
+sf serve                                  # 后端 :8000
+cd frontend; npm install; npm run dev     # 前端 :3000，/api 代理到 :8000
+```
+
+后端设置了 `SIGFORGE_API_KEY` 时，把同一个 key 写入 `frontend/.env.local` 的
+`VITE_SIGFORGE_API_KEY`（参考 `frontend/.env.example`）。`/api/*` 的读请求公开，写操作（kill switch、
+D7 签发/撤销等）必须带 key。Vite 会把这个值编进前端包，只适合本机单用户部署。
 
 `config/sigforge.yaml` → `alerts.scan_mode: lite|full`：`lite` 先用 MA20+RSI 预筛再跑完整 analyze，节省 API 调用。
 
@@ -169,7 +182,7 @@ copy .env.example .env
 ## Docker
 
 ```powershell
-# 仅 SigForge
+# 仅 SigForge（docker-compose.yml）
 docker compose up sigforge --build
 
 # SigForge + Freqtrade testnet（共享 ./data SignalBridge）
@@ -233,7 +246,8 @@ sf serve                         # 推荐：内置 uvicorn + 可选后台 alert 
 uvicorn sigforge.api.app:app --reload
 ```
 
-可选鉴权：在 `.env` 设置 `SIGFORGE_API_KEY` 后，除 `/health`、`/metrics`、`/ui/*` 外需 `Authorization: Bearer <key>` 或 `X-API-Key` 头。
+鉴权（默认拒绝）：在 `.env` 设置 `SIGFORGE_API_KEY`。除 `/health`、`/metrics`、`/ui/*`、`/docs` 与 `/api/*` 的 GET 请求外，
+所有请求都需要 `Authorization: Bearer <key>` 或 `X-API-Key` 头；`/api/*` 的写操作同样需要。
 
 常用端点：`POST /analyze` · `GET /ohlcv` · `GET /symbols` · `POST /watch/once` · `GET /alerts/history` · `GET /signals/summary`
 
@@ -314,11 +328,18 @@ L1 Data → L2 Forecast (左脑, Regime Router) → L3 Research → L4 Council �
 
 详见 `docs/superpowers/specs/2026-06-22-sigforge-strategy-v2.md`。
 
-## Tests
+## Tests & checks
 
 ```powershell
-pytest -q
+pytest -q tests/test_x.py::test_name     # 单个测试
+pytest -q -n 8 --dist load --timeout=900 -m "not windows_only and not embedding_integration" --ignore=tests/test_tsfm_kronos_inference.py
+pytest -q tests/characterization         # CLI / HTTP 外部接口快照
+python -m sigforge.governance check      # 治理检查（Frozen Zone、架构边界、阈值不变量等）
+ruff check src tests                     # lint
+cd frontend; npm run build               # 前端类型检查 + 构建
 ```
+
+开发约定、架构说明与禁止事项见 [CLAUDE.md](CLAUDE.md)；领域知识库见 `docs/system-knowledge/README.md`。
 
 ## License
 
