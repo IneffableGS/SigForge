@@ -160,23 +160,11 @@ graph TD
 
 按建议优先级排序：
 
-1. **44 个既有真实测试失败**（附录 A，除去其中 3 个与本机环境相关的）。成因主要有三类：
-   - `build_canonical_research_run()` 新增了 2 个必填参数，12 个测试没有跟上；
-   - `DECISION_ID_TAMPERED` / `AUTHORITY_EVIDENCE_BINDING_MISSING`；
-   - `l2_*` 引用不可变性测试。
-
-   需要对照合同判断"该改测试还是该改实现"，不能为了变绿去改门禁。
-2. **`governance_state` PENDING**：P5 连续性链缺 2026-08-31 至 09-03 四天，需要人工批准一条新的 day-0 链。
-3. **前端与 bridge 的契约不一致**：
-   - `fundingRates`/`rates`、`futuresStatus`、`tickers` 的类型对不上；
-   - `GET /api/models/experiments` 返回 405；
-   - `/api/decision/pipeline/analyze`、`/api/models/benchmark/*` 不存在；
-   - Vite 没有代理 `/scan`；
-   - `/api/governance/status` 硬编码 `kill_switch_active: False`。
-
-   建议给 bridge 加 response model，前端从同一份 schema 生成类型。
-4. **`/ui/react` 返回 404**：`/ui` 的挂载先于 `/ui/react`，而且 build 引用的 `/assets/*` 没有人提供。要么修好挂载顺序并设置 Vite `base`，要么明确只支持 Vite dev server。
-5. **约 70 个只被测试引用的模块**（约 1.1 万行，含 `production_simulation/chain.py`）：逐个决定接线还是删除。优先处理 `chain.py` ↔ `/api/simulation/run`。
+1. ~~44 个既有真实测试失败~~ → **已解决**（第 8 节）：全部是测试漂移或测试隔离问题，修复时没有放宽任何门禁或断言。
+2. **`governance_state` PENDING**：P5 旧链已永久 `P5_FAIL_CLOSED`。按所有者 2026-10-20 的决定**暂不开新链**；开新链的流程见第 8 节。
+3. ~~前端与 bridge 的契约不一致~~ → **已解决**（`225b298`）。仍建议给 bridge 加 response model，让前端从同一份 schema 生成类型，防止再次漂移。
+4. ~~`/ui/react` 返回 404~~ → **已解决**（`0c58e2e`）。
+5. ~~约 70 个只被测试引用的模块~~ → **部分处理**：删除了 16 个 7–8 月的旧实验框架模块；其余约 55 个是 9–10 月主线在建的能力或合同，予以保留（第 8 节）。`production_simulation/chain.py` 与 `/api/simulation/run` 的接线仍待做。
 6. **重复实现收敛**（drawdown/Sharpe/RSI/sizing/regime/通知出口）：先为每组写数值等价测试，再合并到单一原语。
 7. **14 对包级双向依赖**：把高层被依赖的类型下沉到 `contracts`，并把 `architecture_boundary` 规则扩展到更多方向（当前只禁止 4 类边）。
 8. **超大文件**：`cli/admin_alpha_commands.py`（2922 行）、`application/factory.py`（2000 行）、`frontend/src/context/SigForgeContext.tsx`（1685 行）、`ExecutionPanel.tsx`（1467 行）。另有约 80 个 admin 命令的顶层别名，可以设定弃用期后移除。
@@ -184,9 +172,57 @@ graph TD
 10. **测试套件性能**：约 12 个 `analyze` 路径的测试在离线环境下各要等 90–140 秒外网超时；xdist 下偶发 worker 崩溃。建议在测试 fixture 中统一禁用外部网络。
 11. **安装**：Windows ARM64 上 ccxt 新版依赖的 `zlib-ng`、`pyarrow`、`cryptography` 没有 wheel，`pip install -e .[...]` 会失败。可以用 `uv` 加锁文件来固定可安装版本。
 
+## 8. 第二轮处理（2026-10-20）
+
+### 8.1 分支基点的澄清
+
+- `origin/integrated`（GitHub 默认分支）= `a65fcc0`，本身已经包含 `9583286..a65fcc0` 这 10 个提交（Hyperliquid 数据源、Data Layers 视图、UniverseScanner 移植、API 融合、D7/D8 接线、Deflated Sharpe）。
+- `origin/master`（`4932b6b`）是前端 TS 那条线，**不在**本地 `master` 的历史里。
+- 只是本地 `integrated` 落后远程 10 个提交，停在 `90df60b`。按所有者决定，已将本地 `integrated` fast-forward 到 `a65fcc0`，无文本冲突。所以 `refactor/cleanup` 实际上就是基于默认分支开的。
+- **语义冲突评估**：在 LF 检出的 `90df60b` 上跑全量测试，与 `a65fcc0` 对比。没有任何测试是"合并前通过、合并后失败"；`a65fcc0` 上的 44 个失败在 `90df60b` 上同样存在，结论是**无冲突**。
+
+### 8.2 44 + 3 个测试失败（4 个并行子代理，各在独立 worktree 中工作；只改测试，src 未改）
+
+| commit | 组 | 根因 |
+|---|---|---|
+| `e1f1643` | L2 canonical run（14） | `1c2b07b` 按合同把 `requirement`/`replay_manifest` 设为必填，测试仍停在旧的 WIP API |
+| `70e1a5e` | 权限链（17） | fixture 写死了 `decision_id`，被防篡改校验拒绝；没有传入 Plan A 要求的证据绑定；证据日期、授权窗口按固定日期写死，已经过期；ledger 新增了 `STRATEGY_DECISION` 阶段，测试未更新 |
+| `edeb9dd` | experiment0（4） | 门禁默认值的测试、C08 fail-closed 测试拆分；`strategy_decision_id` 参数 |
+| `4459455` | 数据/环境（13） | 测试读到了本机 `.env`、实时 BBO 库和当前日期；VS02I 策略提交 `f0c116e` 漏改了 3 个测试 |
+
+额外收获：`test_m06` 里的若干负向测试，之前只是因为缺少证据绑定而"碰巧通过"，现在会因各自应该触发的原因被拒绝。
+
+### 8.3 所有者决策及执行
+
+| 事项 | 决定 | commit |
+|---|---|---|
+| `EXPERIMENT0_REAL_EXECUTION_ENABLED`（`2e0bae4` 设为 True，引用的授权记录不存在） | 关闭，改回 False | `788968b` |
+| 依赖本地真实数据的测试 | wave2a 只保留下限；vs02c 缺少 universe 合同时显式 skip（不伪造数据） | `8357e73` |
+| 7–8 月旧实验框架 | 删除 16 个模块 + 14 个专属测试文件，4 个混合测试文件只删相关用例 | 见 8.4 |
+| P5 新链 | 暂不启动 | — |
+
+### 8.4 旧模块删除
+
+已删除：`application/{backtest_spine,walk_forward_spine,live_comparison}`、`layer2_factor/{readiness,acceptance}`、`layer2_forecast/regime_shadow`、`layer7_evolution/{shadow_trading}`、`layer7_evolution/alpha/{lifecycle_advice,validation_pipeline,strategy_registry,combination_comparison,authority_comparison,sol_evidence,research_pipeline}`、`layer7_evolution/bandit/{selection_eval,selector_shadow}`。
+
+**与获批清单的偏离（保守方向）**：`layer4_decision/runtime/{drift_controls,version_pinning,negative_paths}` 保留。`tests/test_m5_exit.py` 断言的是 M5 设计 §1.5 的出口声明，要求这些核心模块存在；`negative_paths` 是检查 M5 禁止依赖边的架构守卫。它们是有设计记录约束的交付物，不是废弃代码。
+
+### 8.5 P5 新链的启动方式（待所有者批准）
+
+1. 由所有者写出批准记录：范围为"仅 P5 连续性 soak，不授权任何交易"。
+2. 执行 `python scripts/p5_continuity_supervisor.py init --state <新链路径> --approval-record <记录>`。
+3. 把 `config/governance.yaml` 的 `inputs.p5_state_path` 指向新链。
+4. 连续 7 个 UTC 日每天执行 `run-daily`（计划任务），第 7 天由 verifier 判定。
+
+### 8.6 第二轮结束时的状态
+
+- 全量测试（`-n 6`，14m43s）：**8206 passed / 0 failed / 21 skipped**。重构开始时为 8197 passed / 76 failed。
+- `ruff check src tests`：0；governance check：只剩 `governance_state` PENDING（人工闸门，见 8.5）；Frozen Zone：零 diff；前端 `npm run build`：通过。
+- 附录 A 是第一轮结束时的失败集合，现已全部清零，保留作为历史记录。
+
 ---
 
-## 附录 A：重构后的允许失败集合（47）
+## 附录 A：第一轮结束时的失败集合（47，第二轮已全部清零）
 
 均为重构前就存在的失败：44 个既有真实失败，加上 `test_binance_env` / `test_futures_preflight` / `test_wave2a`（读取本机 `.env` 或本地数据）。网络偶发失败：`tests/test_slice_a_canonical_entry.py::test_f_real_data_smoke`（访问 `fapi.binance.com` 超时）。
 

@@ -59,11 +59,11 @@ cd frontend && npm run dev                          # :3000，/api 代理到 :80
 cd frontend && npm run build                        # tsc --noEmit + vite build（前端没有单测）
 ```
 
-全量测试有若干个既有失败（测试与实现漂移、依赖本机数据或日期、外网超时），清单见 `docs/refactor/REFACTOR-2026-10.md`。判断回归时以"失败集合不扩大"为准；xdist 下偶发的 worker crash 要串行复跑确认。
+全量测试应当全绿。依赖本地 git-ignored 运行数据（`data/` 下的面板库、universe 合同）的测试在缺数据时显式 skip；访问外网的测试（如 `test_slice_a_canonical_entry::test_f_real_data_smoke`）在离线环境可能超时。xdist 下偶发的 worker crash 要串行复跑确认后再判定为回归。测试里不要读取真实 `.env`、当前日期或实时增长的本地库：注入 tmp 路径、`dotenv_path`、固定时钟。
 
 ## 约定
 
-- Git：只按显式路径 stage（`git add -- <paths>`）；commit 用英文 conventional commits；不 push、不 amend、不 rebase、不 reset/stash/clean，除非用户明确要求。保留未归属的 WIP、`data_runs/`、`artifacts/`。
+- Git：默认分支是 `integrated`（GitHub 默认分支；`origin/master` 是前端 TS 那条线）。只按显式路径 stage（`git add -- <paths>`）；commit 用英文 conventional commits；不 push、不 amend、不 rebase、不 reset/stash/clean，除非用户明确要求。保留未归属的 WIP、`data_runs/`、`artifacts/`。
 - 改动外部接口（CLI 命令、HTTP 路由、GET 响应结构）时必须同步更新 `tests/characterization/golden/`，并在说明里写明。
 - Truth 分离：Research / Economic / Execution truth 互相独立；Signal ≠ Prediction ≠ StrategyDecision；UNKNOWN、INSUFFICIENT、NOT_RUN 永远不会变成 PASS；没有成交就不做经济绑定；fixture 永远不能冒充真实数据。
 - Fail-closed：没有默认交易环境；demo 不读 `BINANCE_API_KEY`；classic testnet 已退役（rc=3）。
@@ -78,5 +78,7 @@ cd frontend && npm run build                        # tsc --noEmit + vite build�
 - 不改阈值或门禁来让测试通过（22/50/200/35/3 等受保护阈值的变更需要 Human Gate 加 `docs/governance/CHANGE-LEDGER.md` 记录）；`PRODUCTION_MIN_EDGE_BPS` 必须留在 `layer7_evolution/alpha/production_contract.py`（`config_invariant` 按字面量读取）。
 - 不修改、不移动、不重新生成历史证据（preregistration、lock、`docs/research`、`docs/audits` 证据）；不重跑 H03；不改写 git 历史。
 - 研究代码不下单；AI 不能替代必需的人工批准（D7 `approved_by`、grant `granted_by`）。
+- `cli/experiment0.py` 的 `EXPERIMENT0_REAL_EXECUTION_ENABLED` 保持 `False`；只有在 `docs/governance/` 里有记录在案的 Human Gate 决定后才能打开。
+- P5 连续性链已经 `P5_FAIL_CLOSED`，不得补录、重建或自动重开；新链必须先有人工批准记录，再执行 `scripts/p5_continuity_supervisor.py init`。
 - 不要 `git add .` / `git add -A` / `git commit -a`。
 - 不要删除或搬动被代码引用的 `docs/` 文件，除非同步修改读取它的代码。
