@@ -226,7 +226,8 @@ def _trade_args() -> argparse.Namespace:
         testnet=False,
         paper=False,
         shadow_dry_run=False,
-        # Parser default (`trade --strategy-decision-id`, no default value).
+        # argparse default of ``trade --strategy-decision-id`` (0332c95); the
+        # service, not the CLI, owns the fail-closed check on a missing id.
         strategy_decision_id=None,
     )
 

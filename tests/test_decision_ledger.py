@@ -96,16 +96,19 @@ def test_trade_decision_projection_links_prediction_intent_and_order(tmp_path):
     )
 
     chain = ledger.get_chain("trace-1")
+    # STRATEGY_DECISION is projected right after TRADE_INTENT (8076cf6).
     assert [entry["stage"] for entry in chain] == [
         "PREDICTION",
         "TRADE_INTENT",
+        "STRATEGY_DECISION",
         "ORDER_RESULT",
         "OUTCOME",
     ]
     assert intent is not None
     assert intent.correlation_id == "trace-1"
     assert intent.prediction_ref == chain[0]["ref_id"]
-    assert chain[2]["ref_id"] == "order-1"
+    assert chain[2]["ref_id"] == intent.intent_id
+    assert chain[3]["ref_id"] == "order-1"
 
 
 def test_ledger_failure_does_not_break_decision_projection():

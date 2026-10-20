@@ -118,15 +118,37 @@ def _pass_feasibility():
 
 
 def _valid_setup(tmp_path):
+    """Valid Path B world, including the sealed-package evidence binding.
+
+    The gate requires a ``BoundEvidencePackage`` (sealed ``EvidencePackage``
+    for this candidate + verified ``CanonicalEconomicBinding``) whose package
+    fingerprint is the certification decision's ``evidence_fingerprint``. It is
+    built through the real producers on the shared synthetic substrate (same
+    construction as tests/test_m06_authority_enforcement.py).
+    """
+    from sigforge.application.evidence_binding import BoundEvidencePackage
     from sigforge.application.production_strategy_registry import ProductionStrategyRegistry
+    from tests.test_evidence_binding import (
+        _fixture as _substrate_fixture,
+        _package as _substrate_package,
+        build_canonical_economic_binding,
+    )
 
     sd = _strategy_definition()
     cand = _candidate(sd.strategy_identity, sd.strategy_version)
-    decision = _certified_decision(cand.candidate_id, "H-TEST", "b" * 64)
+    run, sequence, ledger, _ = _substrate_fixture(tmp_path / "substrate", count=2)
+    package = _substrate_package(
+        run, sequence, trace_ids=("trace-s10-1",), candidate_id=cand.candidate_id
+    )
+    binding = build_canonical_economic_binding(
+        package=package, run=run, sequence=sequence, ledger=ledger
+    )
+    bound = BoundEvidencePackage(package=package, binding=binding)
+    decision = _certified_decision(cand.candidate_id, "H-TEST", package.evidence_fingerprint)
     eq = _pass_eq()
     feas = _pass_feasibility()
     registry = ProductionStrategyRegistry(tmp_path / "registry.json")
-    return sd, cand, decision, eq, feas, registry
+    return sd, cand, decision, eq, feas, registry, bound
 
 
 def test_m06_valid_authority_grant():
@@ -137,7 +159,7 @@ def test_m06_valid_authority_grant():
     from sigforge.application.production_authority_gate import grant_canonical_authority
 
     tmp = Path(tempfile.mkdtemp())
-    sd, cand, decision, eq, feas, registry = _valid_setup(tmp)
+    sd, cand, decision, eq, feas, registry, bound = _valid_setup(tmp)
     record = grant_canonical_authority(
         candidate=cand,
         decision=decision,
@@ -148,6 +170,7 @@ def test_m06_valid_authority_grant():
         effective_from=_now(),
         expires_at=_now() + timedelta(days=30),
         registry=registry,
+        bound_evidence_package=bound,
     )
     assert record.status == "ACTIVE"
     assert record.granted_by == "human-1"
@@ -160,7 +183,7 @@ def test_m06_missing_human_grant_rejected(tmp_path):
     )
     from sigforge.application.production_strategy_authority import ProductionStrategyAuthorityError
 
-    sd, cand, decision, eq, feas, registry = _valid_setup(tmp_path)
+    sd, cand, decision, eq, feas, registry, bound = _valid_setup(tmp_path)
     with pytest.raises((ProductionAuthorityGateError, ProductionStrategyAuthorityError)):
         grant_canonical_authority(
             candidate=cand,
@@ -172,6 +195,7 @@ def test_m06_missing_human_grant_rejected(tmp_path):
             effective_from=_now(),
             expires_at=_now() + timedelta(days=30),
             registry=registry,
+            bound_evidence_package=bound,
         )
 
 
@@ -181,7 +205,7 @@ def test_m06_expired_authority_cannot_authorize(tmp_path):
         require_active_canonical_authority_for_decision,
     )
 
-    sd, cand, decision, eq, feas, registry = _valid_setup(tmp_path)
+    sd, cand, decision, eq, feas, registry, bound = _valid_setup(tmp_path)
     grant_canonical_authority(
         candidate=cand,
         decision=decision,
@@ -192,6 +216,7 @@ def test_m06_expired_authority_cannot_authorize(tmp_path):
         effective_from=_now() - timedelta(days=60),
         expires_at=_now() - timedelta(days=30),
         registry=registry,
+        bound_evidence_package=bound,
     )
     with pytest.raises(Exception):
         require_active_canonical_authority_for_decision(
@@ -201,6 +226,7 @@ def test_m06_expired_authority_cannot_authorize(tmp_path):
             economic_qualified=eq,
             execution_feasible=feas,
             registry=registry,
+            bound_evidence_package=bound,
             now=_now(),
         )
 
@@ -213,7 +239,7 @@ def test_m06_revoked_authority_cannot_authorize(tmp_path):
         require_active_canonical_authority_for_decision,
     )
 
-    sd, cand, decision, eq, feas, registry = _valid_setup(tmp_path)
+    sd, cand, decision, eq, feas, registry, bound = _valid_setup(tmp_path)
     record = grant_canonical_authority(
         candidate=cand,
         decision=decision,
@@ -224,6 +250,7 @@ def test_m06_revoked_authority_cannot_authorize(tmp_path):
         effective_from=_now(),
         expires_at=_now() + timedelta(days=30),
         registry=registry,
+        bound_evidence_package=bound,
     )
     revoked = record.__class__(**{**record.__dict__, "status": "REVOKED"})
     registry.upsert(revoked)
@@ -235,6 +262,7 @@ def test_m06_revoked_authority_cannot_authorize(tmp_path):
             economic_qualified=eq,
             execution_feasible=feas,
             registry=registry,
+            bound_evidence_package=bound,
             now=_now(),
         )
 
@@ -244,7 +272,7 @@ def test_m06_certification_lineage_mismatch_rejected(tmp_path):
 
     from sigforge.application.production_authority_gate import grant_canonical_authority
 
-    sd, cand, decision, eq, feas, registry = _valid_setup(tmp_path)
+    sd, cand, decision, eq, feas, registry, bound = _valid_setup(tmp_path)
     bad_id = decision.model_copy(update={"decision_id": "0" * 64})
     with pytest.raises(Exception):
         grant_canonical_authority(
@@ -257,6 +285,7 @@ def test_m06_certification_lineage_mismatch_rejected(tmp_path):
             effective_from=_now(),
             expires_at=_now() + timedelta(days=30),
             registry=registry,
+            bound_evidence_package=bound,
         )
     bad_fp = decision.model_copy(update={"decision_fingerprint": "1" * 64})
     with pytest.raises(Exception):
@@ -270,13 +299,14 @@ def test_m06_certification_lineage_mismatch_rejected(tmp_path):
             effective_from=_now(),
             expires_at=_now() + timedelta(days=30),
             registry=registry,
+            bound_evidence_package=bound,
         )
 
 
 def test_m06_strategy_identity_mismatch_rejected(tmp_path):
     from sigforge.application.production_authority_gate import grant_canonical_authority
 
-    sd, cand, decision, eq, feas, registry = _valid_setup(tmp_path)
+    sd, cand, decision, eq, feas, registry, bound = _valid_setup(tmp_path)
     other_sd = _strategy_definition()
     object.__setattr__(other_sd, "__dict__", dict(other_sd.__dict__))
     import pydantic
@@ -297,6 +327,7 @@ def test_m06_strategy_identity_mismatch_rejected(tmp_path):
             effective_from=_now(),
             expires_at=_now() + timedelta(days=30),
             registry=registry,
+            bound_evidence_package=bound,
         )
 
 
@@ -307,7 +338,7 @@ def test_m06_path_a_bypass_rejected(tmp_path):
     )
     from sigforge.contracts.first_order_candidate import FirstOrderCandidate
 
-    sd, cand, decision, eq, feas, registry = _valid_setup(tmp_path)
+    sd, cand, decision, eq, feas, registry, bound = _valid_setup(tmp_path)
     legacy = FirstOrderCandidate(
         symbol="BTC/USDT",
         horizon=6,
@@ -337,6 +368,7 @@ def test_m06_path_a_bypass_rejected(tmp_path):
             economic_qualified=eq,
             execution_feasible=feas,
             registry=registry,
+            bound_evidence_package=bound,
             now=_now(),
         )
 
@@ -347,7 +379,7 @@ def test_m06_unknown_truth_rejected(tmp_path):
 
     from sigforge.application.production_authority_gate import grant_canonical_authority
 
-    sd, cand, decision, eq, feas, registry = _valid_setup(tmp_path)
+    sd, cand, decision, eq, feas, registry, bound = _valid_setup(tmp_path)
     unknown_feas = feas.model_copy(update={"verdict": "UNKNOWN"})
     with pytest.raises(Exception):
         grant_canonical_authority(
@@ -360,6 +392,7 @@ def test_m06_unknown_truth_rejected(tmp_path):
             effective_from=_now(),
             expires_at=_now() + timedelta(days=30),
             registry=registry,
+            bound_evidence_package=bound,
         )
 
 
@@ -371,7 +404,7 @@ def test_m06_fail_truth_rejected(tmp_path):
     from sigforge.contracts.economic_model import EconomicModel
     from sigforge.contracts.economic_qualified import derive_economic_qualified
 
-    sd, cand, decision, eq, feas, registry = _valid_setup(tmp_path)
+    sd, cand, decision, eq, feas, registry, bound = _valid_setup(tmp_path)
     model = EconomicModel(
         economic_model_id="tca-conservative-v1",
         economic_model_version="v1",
@@ -404,6 +437,7 @@ def test_m06_fail_truth_rejected(tmp_path):
             effective_from=_now(),
             expires_at=_now() + timedelta(days=30),
             registry=registry,
+            bound_evidence_package=bound,
         )
 
 
@@ -414,7 +448,7 @@ def test_m06_valid_path_b_end_to_end(tmp_path):
         require_active_canonical_authority_for_decision,
     )
 
-    sd, cand, decision, eq, feas, registry = _valid_setup(tmp_path)
+    sd, cand, decision, eq, feas, registry, bound = _valid_setup(tmp_path)
     record = grant_canonical_authority(
         candidate=cand,
         decision=decision,
@@ -425,6 +459,7 @@ def test_m06_valid_path_b_end_to_end(tmp_path):
         effective_from=_now(),
         expires_at=_now() + timedelta(days=30),
         registry=registry,
+        bound_evidence_package=bound,
     )
     active = require_active_canonical_authority_for_decision(
         candidate=cand,
@@ -433,6 +468,7 @@ def test_m06_valid_path_b_end_to_end(tmp_path):
         economic_qualified=eq,
         execution_feasible=feas,
         registry=registry,
+        bound_evidence_package=bound,
         now=_now(),
     )
     assert active.authority_id == record.authority_id
@@ -458,15 +494,15 @@ def _m18_lineage(rq_status: str = "QUALIFIED", eq_v: str = "PASS", ef_states: di
 
 def test_m18a_full_pass_allows_authority(tmp_path):
     from sigforge.application.production_authority_gate import grant_canonical_authority, require_active_canonical_authority_for_decision
-    sd, cand, decision, _, _, registry = _valid_setup(tmp_path)
+    sd, cand, decision, _, _, registry, bound = _valid_setup(tmp_path)
     rq, eq, ef, elig = _m18_lineage()
     assert (rq.verdict, eq.verdict, ef.verdict) == ("PASS", "PASS", "PASS")
     assert elig.eligible is True
     assert elig.economic_qualified_fingerprint == eq.economic_model_fingerprint
     assert elig.execution_feasibility_fingerprint == ef.execution_feasibility_fingerprint
-    record = grant_canonical_authority(candidate=cand, decision=decision, strategy_definition=sd, economic_qualified=eq, execution_feasible=ef, granted_by="human-1", effective_from=_now(), expires_at=_now() + timedelta(days=30), registry=registry)
+    record = grant_canonical_authority(candidate=cand, decision=decision, strategy_definition=sd, economic_qualified=eq, execution_feasible=ef, granted_by="human-1", effective_from=_now(), expires_at=_now() + timedelta(days=30), registry=registry, bound_evidence_package=bound)
     assert record.status == "ACTIVE"
-    active = require_active_canonical_authority_for_decision(candidate=cand, decision=decision, strategy_definition=sd, economic_qualified=eq, execution_feasible=ef, registry=registry, now=_now())
+    active = require_active_canonical_authority_for_decision(candidate=cand, decision=decision, strategy_definition=sd, economic_qualified=eq, execution_feasible=ef, registry=registry, now=_now(), bound_evidence_package=bound)
     assert active.authority_id == record.authority_id
 
 
@@ -474,7 +510,7 @@ def test_m18b_rq_fail_blocks_authority(tmp_path):
     from sigforge.application.candidate_eligibility import evaluate_candidate_eligibility
     from sigforge.application.research_certification import evaluate_certification
     from sigforge.layer7_evolution.alpha.production_contract import DIRECTIONAL_TRADE_EDGE
-    sd, cand, _, _, _, registry = _valid_setup(tmp_path)
+    sd, cand, _, _, _, registry, _ = _valid_setup(tmp_path)
     rq, eq, ef, elig = _m18_lineage(rq_status="NOT_QUALIFIED")
     assert elig.eligible is False
     assert elig.research_verdict == "FAIL"
@@ -486,42 +522,42 @@ def test_m18b_rq_fail_blocks_authority(tmp_path):
 
 def test_m18c_eq_fail_blocks_authority(tmp_path):
     from sigforge.application.production_authority_gate import grant_canonical_authority
-    sd, cand, decision, _, _, registry = _valid_setup(tmp_path)
+    sd, cand, decision, _, _, registry, bound = _valid_setup(tmp_path)
     rq, eq, ef, elig = _m18_lineage(eq_v="FAIL")
     assert eq.verdict == "FAIL"
     assert elig.eligible is False
     assert elig.economic_verdict == "FAIL"
     with pytest.raises(Exception):
-        grant_canonical_authority(candidate=cand, decision=decision, strategy_definition=sd, economic_qualified=eq, execution_feasible=ef, granted_by="human-1", effective_from=_now(), expires_at=_now() + timedelta(days=30), registry=registry)
+        grant_canonical_authority(candidate=cand, decision=decision, strategy_definition=sd, economic_qualified=eq, execution_feasible=ef, granted_by="human-1", effective_from=_now(), expires_at=_now() + timedelta(days=30), registry=registry, bound_evidence_package=bound)
 
 
 def test_m18d_ef_unknown_blocks_authority(tmp_path):
     from sigforge.application.production_authority_gate import grant_canonical_authority
-    sd, cand, decision, _, _, registry = _valid_setup(tmp_path)
+    sd, cand, decision, _, _, registry, bound = _valid_setup(tmp_path)
     rq, eq, ef, elig = _m18_lineage(ef_states={"liquidity_state": "UNKNOWN", "venue_state": "PASS", "latency_state": "PASS", "market_condition_state": "PASS"})
     assert ef.verdict == "UNKNOWN"
     assert elig.eligible is False
     with pytest.raises(Exception):
-        grant_canonical_authority(candidate=cand, decision=decision, strategy_definition=sd, economic_qualified=eq, execution_feasible=ef, granted_by="human-1", effective_from=_now(), expires_at=_now() + timedelta(days=30), registry=registry)
+        grant_canonical_authority(candidate=cand, decision=decision, strategy_definition=sd, economic_qualified=eq, execution_feasible=ef, granted_by="human-1", effective_from=_now(), expires_at=_now() + timedelta(days=30), registry=registry, bound_evidence_package=bound)
 
 
 def test_m18e_non_certified_blocks_authority(tmp_path):
     from sigforge.application.production_authority_gate import grant_canonical_authority
-    sd, cand, _, _, _, registry = _valid_setup(tmp_path)
+    sd, cand, _, _, _, registry, bound = _valid_setup(tmp_path)
     rq, eq, ef, elig = _m18_lineage()
     assert elig.eligible is True
-    bad = _certified_decision(cand.candidate_id, "H-TEST", "b"*64).model_copy(update={"decision": "NOT_CERTIFIED"})
+    bad = _certified_decision(cand.candidate_id, "H-TEST", bound.package.evidence_fingerprint).model_copy(update={"decision": "NOT_CERTIFIED"})
     with pytest.raises(Exception):
-        grant_canonical_authority(candidate=cand, decision=bad, strategy_definition=sd, economic_qualified=eq, execution_feasible=ef, granted_by="human-1", effective_from=_now(), expires_at=_now() + timedelta(days=30), registry=registry)
+        grant_canonical_authority(candidate=cand, decision=bad, strategy_definition=sd, economic_qualified=eq, execution_feasible=ef, granted_by="human-1", effective_from=_now(), expires_at=_now() + timedelta(days=30), registry=registry, bound_evidence_package=bound)
 
 
 def test_m18f_missing_grant_blocks_authority(tmp_path):
     from sigforge.application.production_authority_gate import grant_canonical_authority
-    sd, cand, decision, _, _, registry = _valid_setup(tmp_path)
+    sd, cand, decision, _, _, registry, bound = _valid_setup(tmp_path)
     rq, eq, ef, elig = _m18_lineage()
     assert elig.eligible is True
     with pytest.raises(Exception):
-        grant_canonical_authority(candidate=cand, decision=decision, strategy_definition=sd, economic_qualified=eq, execution_feasible=ef, granted_by="", effective_from=_now(), expires_at=_now() + timedelta(days=30), registry=registry)
+        grant_canonical_authority(candidate=cand, decision=decision, strategy_definition=sd, economic_qualified=eq, execution_feasible=ef, granted_by="", effective_from=_now(), expires_at=_now() + timedelta(days=30), registry=registry, bound_evidence_package=bound)
 
 
 def test_m18g_certified_alone_cannot_bypass_eligibility():

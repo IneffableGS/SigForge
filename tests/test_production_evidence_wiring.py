@@ -7,6 +7,7 @@ is written only into a per-test ``EvaluationLedger`` (never production data).
 
 from __future__ import annotations
 
+from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
 
 from sigforge.application.production_evidence import build_production_evidence_provider
@@ -17,7 +18,9 @@ from sigforge.layer7_evolution.ledger import EvaluationLedger
 
 HYP = "h1"
 SYMBOL = "SOL/USDT"
-RECENT = "2026-08-20T00:00:00+00:00"
+# validate_alpha_evidence rejects records older than max_age_days (30); a fixed
+# calendar date silently ages out, so "recent" is anchored to the wall clock.
+RECENT = (datetime.now(timezone.utc) - timedelta(days=1)).isoformat()
 
 
 def _record(**overrides) -> dict:

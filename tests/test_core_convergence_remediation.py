@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 import json
 from types import SimpleNamespace
 
@@ -260,6 +260,9 @@ def test_offline_foundation_chain_resolves_back_to_research(tmp_path):
     run = SimpleNamespace(
         research_run_id=evidence.research_run_id,
         run_fingerprint=evidence.run_fingerprint,
+        # ResearchRun.admission defaults to None (no L1 admission binding);
+        # verify_run_binding reads it since 1c2b07b.
+        admission=None,
         sequence_ref=SimpleNamespace(
             sequence_id=evidence.sequence_id,
             sequence_fingerprint=evidence.sequence_fingerprint,
@@ -301,6 +304,9 @@ def test_offline_foundation_chain_resolves_back_to_research(tmp_path):
     strategy_store = StrategyDecisionStore(
         tmp_path / "strategy_decisions.jsonl", provenance_resolver=resolver
     )
+    # The resolver checks the authority window against the wall clock, so the
+    # human grant window must contain "now" (a fixed calendar window expires).
+    now = datetime.now(timezone.utc)
     result = assemble_foundation(
         qualification_result=qualification,
         evidence_identity=evidence,
@@ -312,8 +318,8 @@ def test_offline_foundation_chain_resolves_back_to_research(tmp_path):
         binding_store=binding_store,
         authority=authority,
         strategy_decision_store=strategy_store,
-        effective_from=datetime(2026, 9, 20, tzinfo=timezone.utc),
-        expires_at=datetime(2026, 9, 30, tzinfo=timezone.utc),
+        effective_from=now - timedelta(days=1),
+        expires_at=now + timedelta(days=9),
         granted_by="offline-human",
     )
     resolved = resolver.resolve(result.strategy_decision)

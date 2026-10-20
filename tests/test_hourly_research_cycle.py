@@ -43,7 +43,6 @@ WINDOW = 72
 
 FP_EVIDENCE = "a" * 64
 FP_DECISION = "b" * 64
-CERT_REF = "d" * 64
 
 
 def _bars(n: int = WINDOW + 4) -> list[OHLCVBar]:
@@ -109,17 +108,21 @@ def _decision(*, decision: str = "CERTIFIED", version: str = "v1") -> Certificat
         },
         evidence_fingerprint=FP_EVIDENCE,
         certification_rules_version="cert-v1",
-        decision_id=("d" if version == "v1" else "e") * 64,
+        decision_id="0" * 64,
         decision_fingerprint=FP_DECISION,
         decision_timestamp_utc=datetime(2026, 9, 16, tzinfo=timezone.utc),
     )
-    # integrity: the stored fingerprint must be recomputable from fields
+    # integrity: decision_id is content-addressed (as the canonical producer
+    # ``research_certification.evaluate_certification`` derives it) and the
+    # stored fingerprint must be recomputable from the fields.
+    base = base.model_copy(update={"decision_id": base.computed_decision_id})
     return base.model_copy(
         update={"decision_fingerprint": _recompute_decision_fingerprint(base)}
     )
 
 
 FP_DECISION = _decision().decision_fingerprint
+CERT_REF = _decision().decision_id
 
 
 def _seed(tmp_path: Path) -> DecisionStore:
