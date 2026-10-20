@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { useSigForge } from '../context/SigForgeContext';
 import { AlphaHypothesis, MarketSymbol, RegimeType } from '../types';
-import { formatBps, formatPercent } from '../utils/math';
+import { formatBps, formatNum, formatPercent, isNum } from '../utils/math';
 import {
   BookOpen,
   CheckCircle2,
@@ -48,7 +48,7 @@ export const AlphaScorecardView: React.FC = () => {
     e.preventDefault();
     if (!newName) return;
 
-    const id = `H-CUSTOM-${Math.floor(10 + Math.random() * 90)}`;
+    const id = `H-CUSTOM-${Date.now().toString(36).toUpperCase()}`;
     const newHypo: AlphaHypothesis = {
       id,
       name: newName,
@@ -56,29 +56,28 @@ export const AlphaScorecardView: React.FC = () => {
       targetSymbol: newSymbol,
       timeframe: newTimeframe,
       description: newDesc || 'Novel research hypothesis created in Alpha Lab.',
-      status: 'validating',
+      // A new hypothesis is unvalidated: no metric is measured until a real
+      // research run produces evidence, and no gate passes by default.
+      status: 'backlog',
       regimeTarget: ['trending', 'ranging'],
       scorecard: {
-        ic: Number((0.04 + Math.random() * 0.05).toFixed(3)),
-        ic_ir: Number((0.8 + Math.random() * 0.7).toFixed(2)),
-        netEdgeBps: Number((16 + Math.random() * 15).toFixed(1)),
-        oosSamples: Math.floor(35 + Math.random() * 45),
-        sharpeRatio: Number((1.4 + Math.random() * 1.0).toFixed(2)),
-        maxDrawdownPct: Number((0.05 + Math.random() * 0.05).toFixed(3)),
-        calmarRatio: Number((1.8 + Math.random() * 1.5).toFixed(2)),
-        stability: Number((0.75 + Math.random() * 0.15).toFixed(2)),
-        decayHalfLifeHours: Math.floor(12 + Math.random() * 36),
+        ic: null,
+        ic_ir: null,
+        netEdgeBps: null,
+        oosSamples: null,
+        sharpeRatio: null,
+        maxDrawdownPct: null,
+        calmarRatio: null,
+        stability: null,
+        decayHalfLifeHours: null,
       },
       gates: {
-        edgeGatePassed: true,
-        sampleGatePassed: true,
-        confidenceGatePassed: true,
-        regimeSlicedPassed: true,
+        edgeGatePassed: false,
+        sampleGatePassed: false,
+        confidenceGatePassed: false,
+        regimeSlicedPassed: false,
       },
     };
-
-    newHypo.gates.edgeGatePassed = newHypo.scorecard.netEdgeBps >= 22;
-    newHypo.gates.sampleGatePassed = newHypo.scorecard.oosSamples >= 50;
 
     hypotheses.unshift(newHypo);
     setSelectedHypo(newHypo);
@@ -215,7 +214,8 @@ export const AlphaScorecardView: React.FC = () => {
             {filteredHypotheses.map(hypo => {
               const isSelected = selectedHypo?.id === hypo.id;
               const stageMeta = stages.find(s => s.key === hypo.status) || stages[0];
-              const meetsGates = hypo.scorecard.netEdgeBps >= 22 && hypo.scorecard.oosSamples >= 50;
+              const meetsGates = isNum(hypo.scorecard.netEdgeBps) && hypo.scorecard.netEdgeBps >= 22
+                && isNum(hypo.scorecard.oosSamples) && hypo.scorecard.oosSamples >= 50;
 
               return (
                 <div
@@ -245,13 +245,13 @@ export const AlphaScorecardView: React.FC = () => {
                       <span className="text-slate-600">|</span>
                       <span>
                         Net Edge:{' '}
-                        <strong className={hypo.scorecard.netEdgeBps >= 22 ? 'text-emerald-400' : 'text-amber-400'}>
+                        <strong className={isNum(hypo.scorecard.netEdgeBps) && hypo.scorecard.netEdgeBps >= 22 ? 'text-emerald-400' : 'text-amber-400'}>
                           {formatBps(hypo.scorecard.netEdgeBps)}
                         </strong>
                       </span>
                       <span className="text-slate-600">|</span>
                       <span>
-                        OOS: <strong className={hypo.scorecard.oosSamples >= 50 ? 'text-emerald-400' : 'text-slate-400'}>{hypo.scorecard.oosSamples}</strong>
+                        OOS: <strong className={isNum(hypo.scorecard.oosSamples) && hypo.scorecard.oosSamples >= 50 ? 'text-emerald-400' : 'text-slate-400'}>{formatNum(hypo.scorecard.oosSamples, 0)}</strong>
                       </span>
                     </div>
 
@@ -294,27 +294,27 @@ export const AlphaScorecardView: React.FC = () => {
               <div className="bg-slate-950 p-3 rounded-xl border border-slate-800 space-y-2">
                 <div className="flex justify-between items-center py-0.5">
                   <span className="text-slate-400">Information Coeff (IC):</span>
-                  <span className="font-bold text-slate-100">{selectedHypo.scorecard.ic}</span>
+                  <span className="font-bold text-slate-100">{formatNum(selectedHypo.scorecard.ic, 3)}</span>
                 </div>
                 <div className="flex justify-between items-center py-0.5">
                   <span className="text-slate-400">IC Information Ratio (IC_IR):</span>
-                  <span className="font-bold text-slate-100">{selectedHypo.scorecard.ic_ir}</span>
+                  <span className="font-bold text-slate-100">{formatNum(selectedHypo.scorecard.ic_ir, 2)}</span>
                 </div>
                 <div className="flex justify-between items-center py-0.5">
                   <span className="text-slate-400">Net Expected Edge:</span>
-                  <span className={`font-bold ${selectedHypo.scorecard.netEdgeBps >= 22 ? 'text-emerald-400' : 'text-amber-400'}`}>
+                  <span className={`font-bold ${isNum(selectedHypo.scorecard.netEdgeBps) && selectedHypo.scorecard.netEdgeBps >= 22 ? 'text-emerald-400' : 'text-amber-400'}`}>
                     {formatBps(selectedHypo.scorecard.netEdgeBps)} (min 22)
                   </span>
                 </div>
                 <div className="flex justify-between items-center py-0.5">
                   <span className="text-slate-400">OOS Sample Count:</span>
-                  <span className={`font-bold ${selectedHypo.scorecard.oosSamples >= 50 ? 'text-emerald-400' : 'text-amber-400'}`}>
-                    {selectedHypo.scorecard.oosSamples} (min 50)
+                  <span className={`font-bold ${isNum(selectedHypo.scorecard.oosSamples) && selectedHypo.scorecard.oosSamples >= 50 ? 'text-emerald-400' : 'text-amber-400'}`}>
+                    {formatNum(selectedHypo.scorecard.oosSamples, 0)} (min 50)
                   </span>
                 </div>
                 <div className="flex justify-between items-center py-0.5">
                   <span className="text-slate-400">Sharpe Ratio:</span>
-                  <span className="font-bold text-cyan-400">{selectedHypo.scorecard.sharpeRatio}</span>
+                  <span className="font-bold text-cyan-400">{formatNum(selectedHypo.scorecard.sharpeRatio, 2)}</span>
                 </div>
                 <div className="flex justify-between items-center py-0.5">
                   <span className="text-slate-400">Max Drawdown:</span>
@@ -322,15 +322,15 @@ export const AlphaScorecardView: React.FC = () => {
                 </div>
                 <div className="flex justify-between items-center py-0.5">
                   <span className="text-slate-400">Calmar Ratio:</span>
-                  <span className="font-bold text-slate-100">{selectedHypo.scorecard.calmarRatio}</span>
+                  <span className="font-bold text-slate-100">{formatNum(selectedHypo.scorecard.calmarRatio, 2)}</span>
                 </div>
                 <div className="flex justify-between items-center py-0.5">
                   <span className="text-slate-400">Stability Index:</span>
-                  <span className="font-bold text-slate-100">{(selectedHypo.scorecard.stability * 100).toFixed(0)}%</span>
+                  <span className="font-bold text-slate-100">{isNum(selectedHypo.scorecard.stability) ? `${(selectedHypo.scorecard.stability * 100).toFixed(0)}%` : '--'}</span>
                 </div>
                 <div className="flex justify-between items-center py-0.5">
                   <span className="text-slate-400">Decay Half-Life:</span>
-                  <span className="font-bold text-slate-300">{selectedHypo.scorecard.decayHalfLifeHours} hours</span>
+                  <span className="font-bold text-slate-300">{formatNum(selectedHypo.scorecard.decayHalfLifeHours, 0, ' hours')}</span>
                 </div>
               </div>
             </div>

@@ -225,16 +225,17 @@ export interface AlphaHypothesis {
   description: string;
   status: 'backlog' | 'validating' | 'passed' | 'shadow' | 'small_capital' | 'production' | 'killed';
   regimeTarget: RegimeType[];
+  // null = not measured yet (never a placeholder number).
   scorecard: {
-    ic: number;
-    ic_ir: number;
-    netEdgeBps: number;
-    oosSamples: number;
-    sharpeRatio: number;
-    maxDrawdownPct: number;
-    calmarRatio: number;
-    stability: number;
-    decayHalfLifeHours: number;
+    ic: number | null;
+    ic_ir: number | null;
+    netEdgeBps: number | null;
+    oosSamples: number | null;
+    sharpeRatio: number | null;
+    maxDrawdownPct: number | null;
+    calmarRatio: number | null;
+    stability: number | null;
+    decayHalfLifeHours: number | null;
   };
   gates: {
     edgeGatePassed: boolean; // >= 22 bps net

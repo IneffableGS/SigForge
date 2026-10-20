@@ -1378,11 +1378,14 @@ export const SigForgeProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         if (currentIdx === -1 || currentIdx >= stages.length - 1) return h;
 
         // Check if passed gates
-        if (h.scorecard.netEdgeBps < 22 || h.scorecard.oosSamples < 50) {
+        // Fail-closed: an unmeasured metric (null) never satisfies a gate.
+        const edge = h.scorecard.netEdgeBps;
+        const samples = h.scorecard.oosSamples;
+        if (edge === null || samples === null || edge < 22 || samples < 50) {
           addAuditLog({
             level: 'WARN',
             plane: 'Evolution',
-            message: `Governance promotion blocked for [${h.id}]: Does not satisfy ADR-0514 gate (requires >= 22 bps net edge and >= 50 OOS samples). Current: ${h.scorecard.netEdgeBps} bps, ${h.scorecard.oosSamples} samples.`,
+            message: `Governance promotion blocked for [${h.id}]: Does not satisfy ADR-0514 gate (requires >= 22 bps net edge and >= 50 OOS samples). Current: ${edge ?? '--'} bps, ${samples ?? '--'} samples.`,
           });
           return h;
         }
