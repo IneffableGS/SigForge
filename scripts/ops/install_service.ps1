@@ -60,7 +60,7 @@ $ServiceArgs = @(
 
 Write-Host "Installing service: $ServiceName"
 Write-Host "  python      : $Python"
-Write-Host "  entry       : sig-forge serve-trading (execution-enabled trading runtime)"
+Write-Host "  entry       : python -m sigforge.cli.main serve-trading (execution-enabled trading runtime)"
 Write-Host "  config-dir  : $ConfigDir"
 Write-Host "  data-dir    : $DataDir"
 Write-Host "  working dir : $Root"

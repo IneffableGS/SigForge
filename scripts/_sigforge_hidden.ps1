@@ -1,8 +1,8 @@
-# Run sig-forge via pythonw with CREATE_NO_WINDOW (no console flash).
+# Run the sf CLI (sigforge.cli.main) via pythonw with CREATE_NO_WINDOW (no console flash).
 # Dot-source from cron scripts: . "$PSScriptRoot\_sigforge_hidden.ps1"
 
 function Get-SigForgePythonw {
-    $sigForge = Get-Command sig-forge -ErrorAction SilentlyContinue
+    $sigForge = Get-Command sf -ErrorAction SilentlyContinue
     if ($sigForge) {
         $pythonw = Join-Path (Split-Path $sigForge.Source -Parent) "pythonw.exe"
         if (Test-Path $pythonw) { return $pythonw }

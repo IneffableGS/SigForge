@@ -1,4 +1,4 @@
-' Run sig-forge via pythonw with no console window (Task Scheduler safe).
+' Run the sf CLI (sigforge.cli.main) via pythonw with no console window (Task Scheduler safe).
 ' Usage: wscript.exe //Nologo _sigforge_launch.vbs admin fill-ingest
 ' Prerequisite: scripts\_ensure_pythonw_path.ps1 (writes .pythonw_path)
 
@@ -37,7 +37,7 @@ If Len(pythonExe) > 0 And fso.FileExists(pythonExe) Then
 End If
 
 If WScript.Arguments.Count = 0 Then
-    WScript.Echo "Usage: wscript //Nologo _sigforge_launch.vbs <sig-forge-args...>"
+    WScript.Echo "Usage: wscript //Nologo _sigforge_launch.vbs <sf-args...>"
     WScript.Quit 1
 End If
 

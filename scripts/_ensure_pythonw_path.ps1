@@ -3,7 +3,7 @@ $ErrorActionPreference = "Stop"
 $OutFile = Join-Path $PSScriptRoot ".pythonw_path"
 
 function Find-Pythonw {
-    $sigForge = Get-Command sig-forge -ErrorAction SilentlyContinue
+    $sigForge = Get-Command sf -ErrorAction SilentlyContinue
     if ($sigForge) {
         $pythonw = Join-Path (Split-Path $sigForge.Source -Parent) "pythonw.exe"
         if (Test-Path $pythonw) { return (Resolve-Path $pythonw).Path }

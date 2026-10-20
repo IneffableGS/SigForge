@@ -25,7 +25,7 @@ sf ops (Unix)
   status    fill-ingest + alpha-report summary
   ingest    fill-ingest once
   daily     daily-alpha
-  *         passthrough to sig-forge (sf analyze BTC/USDT, etc.)
+  *         passthrough to the sf CLI (sf analyze BTC/USDT, etc.)
 
 Windows-only: serve, start, stop, cron-on, cron-off — use sf.ps1 or sf on Windows.
 EOF

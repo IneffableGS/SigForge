@@ -10,12 +10,12 @@ Write-Host "[p0_init] init SignalBridge schema"
 python -c "from sigforge.layer5_execution.bridge.store import SignalBridge; SignalBridge('data/sigforge_signals.db'); print('bridge ok')"
 
 Write-Host "[p0_init] freqtrade-health"
-sig-forge admin freqtrade-health
+python -m sigforge.cli.main admin freqtrade-health
 
 Write-Host "[p0_init] fill-ingest"
-sig-forge admin fill-ingest
+python -m sigforge.cli.main admin fill-ingest
 
 Write-Host "`nDone. Run: powershell -File scripts/p0_status.ps1"
 Write-Host "Start stack:"
-Write-Host "  Terminal A: sig-forge serve"
-Write-Host "  Terminal B: sig-forge admin freqtrade-start --testnet"
+Write-Host "  Terminal A: sf serve"
+Write-Host "  Terminal B: sf admin freqtrade-start --testnet"

@@ -89,5 +89,5 @@ if ($ftWrappers.Count -eq 1 -and $standalone.Count -eq 0) {
 }
 
 Write-Host "FAIL: still not single FT — start manually:" -ForegroundColor Red
-Write-Host "  sig-forge admin freqtrade-start --testnet"
+Write-Host "  sf admin freqtrade-start --testnet"
 exit 1

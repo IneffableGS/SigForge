@@ -9,12 +9,12 @@ $outDir = "data/ops"
 New-Item -ItemType Directory -Force -Path $outDir | Out-Null
 
 Write-Host "[weekly] execution-gap"
-sig-forge admin execution-gap | Tee-Object -FilePath "$outDir/execution-gap-$stamp.txt"
+python -m sigforge.cli.main admin execution-gap | Tee-Object -FilePath "$outDir/execution-gap-$stamp.txt"
 
 Write-Host "[weekly] freqtrade-health"
-sig-forge admin freqtrade-health | Tee-Object -FilePath "$outDir/freqtrade-health-$stamp.txt"
+python -m sigforge.cli.main admin freqtrade-health | Tee-Object -FilePath "$outDir/freqtrade-health-$stamp.txt"
 
 Write-Host "[weekly] forecast-walkforward BTC/USDT"
-sig-forge forecast-walkforward BTC/USDT | Tee-Object -FilePath "$outDir/walkforward-btc-$stamp.txt"
+python -m sigforge.cli.main forecast-walkforward BTC/USDT | Tee-Object -FilePath "$outDir/walkforward-btc-$stamp.txt"
 
 Write-Host "done."

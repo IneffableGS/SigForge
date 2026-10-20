@@ -33,4 +33,4 @@ if ($LASTEXITCODE -ne 0) {
 }
 
 Write-Host "`nRetry FT:"
-Write-Host "  sig-forge admin freqtrade-start --testnet"
+Write-Host "  sf admin freqtrade-start --testnet"

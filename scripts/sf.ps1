@@ -14,17 +14,16 @@ Set-Location $PSScriptRoot\..
 
 function Invoke-SfCli {
     param([string[]]$CliArgs)
-    $sigForge = Get-Command sf -ErrorAction SilentlyContinue
-    if ($sigForge) {
-        & sf @CliArgs
-        return $LASTEXITCODE
+    # Never call `sf` here: sf.exe routes ops commands (serve, status, ...)
+    # back to this script, which would recurse. Use the interpreter that
+    # installed `sf` (its venv), else python on PATH.
+    $python = "python"
+    $sf = Get-Command sf -ErrorAction SilentlyContinue
+    if ($sf) {
+        $venvPython = Join-Path (Split-Path $sf.Source -Parent) "python.exe"
+        if (Test-Path $venvPython) { $python = $venvPython }
     }
-    $legacy = Get-Command sig-forge -ErrorAction SilentlyContinue
-    if ($legacy) {
-        & sig-forge @CliArgs
-        return $LASTEXITCODE
-    }
-    python -m sigforge.cli.main @CliArgs
+    & $python -m sigforge.cli.main @CliArgs
     return $LASTEXITCODE
 }
 

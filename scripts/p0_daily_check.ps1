@@ -67,7 +67,7 @@ $wrongDb = $false
 if (Test-Path $wrongDbPath) {
     $wrongDb = (Get-Item $wrongDbPath).Length -gt 8192
 }
-$healthOut = sig-forge admin freqtrade-health 2>&1 | Out-String
+$healthOut = python -m sigforge.cli.main admin freqtrade-health 2>&1 | Out-String
 $bridgeOk = ($healthOut -match "data\\sigforge_signals\.db") -and (-not $wrongDb)
 Add-Check "A4_bridge" $bridgeOk ("wrong_db=$wrongDb; " + ($healthOut -replace "`n", " ").Trim())
 
@@ -82,12 +82,12 @@ if ($t) {
 Add-Check "A5_cron_fill_ingest" $cronOk $cronDetail
 
 # B1 fill-ingest
-$ingestJson = & sig-forge admin fill-ingest --json 2>$null | Out-String
+$ingestJson = & python -m sigforge.cli.main admin fill-ingest --json 2>$null | Out-String
 $ingestOk = $LASTEXITCODE -eq 0
 Add-Check "B1_fill_ingest" $ingestOk ($ingestJson.Trim())
 
 # B2-B4 alpha-report
-$alphaJson = & sig-forge admin alpha-report --json 2>$null | Out-String
+$alphaJson = & python -m sigforge.cli.main admin alpha-report --json 2>$null | Out-String
 $alphaOk = $LASTEXITCODE -eq 0
 try {
     $jsonStart = $alphaJson.IndexOf("{")
@@ -111,7 +111,7 @@ try {
 }
 
 # B4 OpsGate Go/No-Go
-$opsJson = & sig-forge admin ops-gate --json 2>$null | Out-String
+$opsJson = & python -m sigforge.cli.main admin ops-gate --json 2>$null | Out-String
 $opsExit = $LASTEXITCODE
 try {
     $opsStart = $opsJson.IndexOf("{")

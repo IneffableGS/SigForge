@@ -13,14 +13,14 @@ if (Test-Path "data/data/sigforge_signals.db") {
 }
 
 Write-Host "`n[1] Bridge health"
-sig-forge admin freqtrade-health
+python -m sigforge.cli.main admin freqtrade-health
 if ($LASTEXITCODE -ne 0) { $bridgeOk = $false } else { $bridgeOk = $true }
 
 Write-Host "`n[2] Fill ingest (dry run)"
-sig-forge admin fill-ingest
+python -m sigforge.cli.main admin fill-ingest
 
 Write-Host "`n[3] Alpha report + sample progress"
-$json = sig-forge admin alpha-report --json | Out-String
+$json = python -m sigforge.cli.main admin alpha-report --json | Out-String
 Write-Host $json
 
 try {
@@ -38,7 +38,7 @@ try {
 }
 
 Write-Host "`n[4] Next steps if gate_ready=false:"
-Write-Host "  - Terminal A: sig-forge serve"
-Write-Host "  - Terminal B: sig-forge admin freqtrade-start --testnet  (run printed command)"
+Write-Host "  - Terminal A: sf serve"
+Write-Host "  - Terminal B: sf admin freqtrade-start --testnet  (run printed command)"
 Write-Host "  - Task Scheduler: scripts/p0_cron_fill_ingest.ps1 every 10 min"
-Write-Host "  - Generate trades: sig-forge trade BTC/USDT --confirm (when signal passes gate)"
+Write-Host "  - Generate trades: sf trade BTC/USDT --confirm (when signal passes gate)"

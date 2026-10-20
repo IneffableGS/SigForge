@@ -19,6 +19,7 @@ from sigforge.layer2_factor.research import (
 )
 from sigforge.layer2_factor.mining.gp import mine_gp_factors
 from sigforge.layer2_factor.neutralize import neutralize_against_benchmark
+from sigforge.layer2_factor.portfolio_backtest import run_portfolio_backtest
 
 
 def _parse_window_days(raw: str) -> int:

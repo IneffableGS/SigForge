@@ -31,5 +31,5 @@ SigForge 别名已加载（sf 为主入口，以下可省略 admin/长命令）:
   sfi                         fill-ingest
   sfr / sfg / sfd / sfh       alpha-report / ops-gate / doctor / ft-health
 
-完整命令仍用: sf <任意 sig-forge 子命令>
+完整命令仍用: sf <任意子命令>
 "@
