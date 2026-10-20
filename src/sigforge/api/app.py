@@ -1390,6 +1390,11 @@ def create_app(
             },
         }
 
+    # /api bridge and the React build at /ui/react must be registered before
+    # the legacy /ui mount: Starlette matches in order and /ui would swallow
+    # /ui/react/*.
+    mount_frontend(app)
+
     from sigforge.ui import ui_static_dir
 
     _static = ui_static_dir()
@@ -1398,7 +1403,6 @@ def create_app(
 
         app.mount("/ui", StaticFiles(directory=str(_static), html=True), name="ui")
 
-    mount_frontend(app)
     install_api_auth(app, api_key=api_key)
     return app
 
