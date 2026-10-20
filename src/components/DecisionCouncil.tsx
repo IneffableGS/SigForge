@@ -97,7 +97,7 @@ export const DecisionCouncil: React.FC<{ onNavigateToExecution?: () => void }> =
     }
 
     const isHold = councilConsensus.overallStance === 'OBSERVE_ONLY' || 
-      (councilConsensus.overallStance === 'NEUTRAL' && Math.abs(councilConsensus.compositeScore) < 0.15);
+      (councilConsensus.overallStance === 'NEUTRAL' && Math.abs(councilConsensus.compositeScore) < 0.15 && !latestAnalysis?.executionIntent?.side);
 
     if (isHold) {
       setIntentFeedback({
@@ -107,20 +107,37 @@ export const DecisionCouncil: React.FC<{ onNavigateToExecution?: () => void }> =
       return;
     }
 
-    const direction = councilConsensus.compositeScore >= 0 ? 'BUY' : 'SELL';
+    // Determine target direction adhering strictly to Consensus & Seat Conviction
+    let direction: 'BUY' | 'SELL';
+    if (latestAnalysis?.executionIntent?.side) {
+      direction = latestAnalysis.executionIntent.side;
+    } else if (councilConsensus.overallStance === 'SHORT' || councilConsensus.compositeScore < -0.05) {
+      direction = 'SELL';
+    } else if (councilConsensus.overallStance === 'LONG' || councilConsensus.compositeScore > 0.05) {
+      direction = 'BUY';
+    } else {
+      const shortWeight = agentSeats
+        .filter(s => s.stance === 'STRONG_SHORT' || s.stance === 'LEAN_SHORT' || s.score < 0)
+        .reduce((sum, s) => sum + s.weight, 0);
+      const longWeight = agentSeats
+        .filter(s => s.stance === 'STRONG_LONG' || s.stance === 'LEAN_LONG' || s.score > 0)
+        .reduce((sum, s) => sum + s.weight, 0);
+      direction = shortWeight > longWeight ? 'SELL' : 'BUY';
+    }
+
     const lev = councilConsensus.recommendedLeverage || selectedLeverage || 2;
     const intent = generateTradeIntent(direction, 0.05, lev);
 
     if (intent) {
       setIntentFeedback({
         type: 'SUCCESS',
-        message: `交易意图 (TradeIntent) 生成成功！方向: ${direction} | 杠杆: ${lev}x | 拟下单金额: $${intent.positionSizeUsdt} USDT。正在前往执行面板审核批准...`,
+        message: `交易意图 (TradeIntent) 生成成功！方向: ${direction} | 杠杆: ${lev}x | 拟下单金额: $${intent.positionSizeUsdt} USDT。正在前往执行面板审核批准 (2000ms)...`,
       });
       setTimeout(() => {
         if (onNavigateToExecution) {
           onNavigateToExecution();
         }
-      }, 1500);
+      }, 2000);
     } else {
       setIntentFeedback({
         type: 'WARN',

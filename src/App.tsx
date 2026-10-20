@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useMemo } from 'react';
 import { SigForgeProvider, useSigForge } from './context/SigForgeContext';
 import { Header } from './components/Header';
 import { BinanceFundingRateWidget } from './components/BinanceFundingRateWidget';
@@ -53,7 +53,51 @@ const MainAppContent: React.FC = () => {
     setShowPipelineModal,
     runAnalysis,
     isAnalyzing,
+    latestAnalysis,
+    agentSeats,
+    selectedLeverage,
   } = useSigForge();
+
+  // Determine directional stance adhering strictly to consensus & seat conviction (preventing strategy divergence)
+  const targetDirection: 'BUY' | 'SELL' = useMemo(() => {
+    if (latestAnalysis?.executionIntent?.side) {
+      return latestAnalysis.executionIntent.side;
+    }
+    if (councilConsensus.overallStance === 'SHORT' || councilConsensus.compositeScore < -0.05) {
+      return 'SELL';
+    }
+    if (councilConsensus.overallStance === 'LONG' || councilConsensus.compositeScore > 0.05) {
+      return 'BUY';
+    }
+    const shortWeight = (agentSeats || [])
+      .filter(s => s.stance === 'STRONG_SHORT' || s.stance === 'LEAN_SHORT' || s.score < 0)
+      .reduce((sum, s) => sum + s.weight, 0);
+    const longWeight = (agentSeats || [])
+      .filter(s => s.stance === 'STRONG_LONG' || s.stance === 'LEAN_LONG' || s.score > 0)
+      .reduce((sum, s) => sum + s.weight, 0);
+    return shortWeight > longWeight ? 'SELL' : 'BUY';
+  }, [latestAnalysis, councilConsensus, agentSeats]);
+
+  const handleDraftIntent = () => {
+    const lev = councilConsensus.recommendedLeverage || selectedLeverage || 2;
+    generateTradeIntent(targetDirection, 0.05, lev);
+    setTradingSubTab('execution');
+  };
+
+  const navigateToActivePositions = () => {
+    setActiveTab('trading');
+    setTradingSubTab('execution');
+    setTimeout(() => {
+      const el = document.getElementById('oms-truth-active-positions');
+      if (el) {
+        el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        el.classList.add('ring-2', 'ring-cyan-400', 'shadow-2xl', 'shadow-cyan-500/20');
+        setTimeout(() => {
+          el.classList.remove('ring-2', 'ring-cyan-400', 'shadow-2xl', 'shadow-cyan-500/20');
+        }, 2200);
+      }
+    }, 150);
+  };
 
   // Normalize legacy tab IDs to the 5 Workbenches
   const normalizedTab =
@@ -87,10 +131,7 @@ const MainAppContent: React.FC = () => {
           setActiveTab('trading');
           setTradingSubTab('scanner');
         }}
-        onNavigateToExecution={() => {
-          setActiveTab('trading');
-          setTradingSubTab('execution');
-        }}
+        onNavigateToExecution={navigateToActivePositions}
       />
 
       <main className="flex-1 max-w-7xl w-full mx-auto p-4 sm:p-6 space-y-6">
@@ -217,13 +258,15 @@ const MainAppContent: React.FC = () => {
                           <ArrowRight className="w-3.5 h-3.5" />
                         </button>
                         <button
-                          onClick={() => {
-                            generateTradeIntent('BUY');
-                            setTradingSubTab('execution');
-                          }}
-                          className="flex-1 py-2 rounded-lg bg-cyan-600 hover:bg-cyan-500 text-slate-950 font-extrabold text-xs transition-all shadow-md shadow-cyan-600/20"
+                          onClick={handleDraftIntent}
+                          className={`flex-1 py-2 rounded-lg font-extrabold text-xs transition-all shadow-md flex items-center justify-center space-x-1 ${
+                            targetDirection === 'SELL'
+                              ? 'bg-rose-600 hover:bg-rose-500 text-white shadow-rose-600/30'
+                              : 'bg-cyan-600 hover:bg-cyan-500 text-slate-950 shadow-cyan-600/20'
+                          }`}
+                          title={`根据 4 席位合议共识 (${targetDirection}) 生成严格对齐的 TradeIntent`}
                         >
-                          Draft Intent
+                          <span>Draft {targetDirection} Intent</span>
                         </button>
                       </div>
                     </div>

@@ -88,6 +88,17 @@ export const ExecutionPanel: React.FC = () => {
     }
   }, [selectedSymbol, maxLeverage, selectedLeverage, setSelectedLeverage]);
 
+  // Synchronize default manual intent direction with Council Consensus when no pending intent
+  useEffect(() => {
+    if (!pendingIntent) {
+      if (councilConsensus.overallStance === 'SHORT' || councilConsensus.compositeScore < -0.05) {
+        setDirection('SELL');
+      } else if (councilConsensus.overallStance === 'LONG' || councilConsensus.compositeScore > 0.05) {
+        setDirection('BUY');
+      }
+    }
+  }, [councilConsensus.overallStance, councilConsensus.compositeScore, pendingIntent]);
+
   const hitlRef = useRef<HTMLDivElement>(null);
 
   // Auto-scroll to HITL approval banner when pending intent appears
@@ -1089,7 +1100,10 @@ export const ExecutionPanel: React.FC = () => {
         {/* Right Column: OMS Truth Ledger (Positions & Fills) */}
         <div className="lg:col-span-2 space-y-6">
           {/* Active Positions Table */}
-          <div className="bg-[#0f172a] border border-slate-800 rounded-xl p-5 shadow-xl">
+          <div
+            id="oms-truth-active-positions"
+            className="bg-[#0f172a] border border-slate-800 rounded-xl p-5 shadow-xl transition-all duration-500 scroll-mt-24"
+          >
             <div className="flex items-center justify-between pb-3 border-b border-slate-800">
               <div className="flex items-center space-x-2">
                 <ShieldCheck className="w-4 h-4 text-emerald-400" />

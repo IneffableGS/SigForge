@@ -361,7 +361,7 @@ export const Header: React.FC<HeaderProps> = ({ activeTab, setActiveTab, onNavig
               }
             }}
             className="flex items-center space-x-2 text-xs font-mono bg-slate-900/90 hover:bg-slate-850 px-3 py-1 rounded-lg border border-slate-800 hover:border-cyan-600 transition-all text-slate-300 shadow-sm group shrink-0"
-            title="点击跳转至执行面板 (OMS) 查看或管理所有持仓"
+            title="点击跳转至执行面板「OMS Truth Ledger: Active Positions」查看与管理持仓"
           >
             <div className="flex items-center space-x-1.5">
               <span className="text-slate-400 group-hover:text-cyan-300">Positions:</span>

@@ -69,8 +69,10 @@ export const CommandConsole: React.FC = () => {
         `- Execution Bridge: Ready (0 intent queue lag)\n` +
         `- Capital Limit: $5,000 USDT notional cap`;
     } else if (raw.includes('trade')) {
-      generateTradeIntent('BUY');
-      result = `TradeIntent drafted with PortfolioEngine Hard Sizing Truth. Awaiting HITL approval token in Execution tab.`;
+      const dir = (councilConsensus.overallStance === 'SHORT' || councilConsensus.compositeScore < -0.05) ? 'SELL' : 'BUY';
+      const lev = councilConsensus.recommendedLeverage || 2;
+      generateTradeIntent(dir, 0.05, lev);
+      result = `TradeIntent (${dir} ${lev}x) drafted with PortfolioEngine Hard Sizing Truth. Awaiting HITL approval token in Execution tab.`;
     } else {
       result = `Command acknowledged: "${raw}". Output routed to audit plane.`;
     }
