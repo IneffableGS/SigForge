@@ -2,7 +2,8 @@ import React, { useState, useMemo, useRef, useEffect } from 'react';
 import { useSigForge } from '../context/SigForgeContext';
 import { TimeFrame, KlineBar } from '../types';
 import { formatUsdt, formatPercent, formatCompactUsd, formatBps } from '../utils/math';
-import { Clock, ZoomIn, ZoomOut, RotateCcw, ArrowRightToLine, Activity, Sliders, Settings, ChevronDown, ChevronUp, BarChart2 } from 'lucide-react';
+import { Clock, ZoomIn, ZoomOut, RotateCcw, ArrowRightToLine, Activity, Sliders, Settings, ChevronDown, ChevronUp, BarChart2, Zap, PenTool, Sparkles } from 'lucide-react';
+import { TradingViewChartWidget } from './TradingViewChartWidget';
 
 // Math calculation helpers for dynamic indicators
 function computeRsiSeries(bars: KlineBar[], period: number): number[] {
@@ -73,6 +74,22 @@ function computeMacdSeries(bars: KlineBar[], fastPeriod: number, slowPeriod: num
 export const CandleChart: React.FC = () => {
   const { currentSnapshot, selectedTimeframe, setSelectedTimeframe } = useSigForge();
   const [hoveredBar, setHoveredBar] = useState<KlineBar | null>(null);
+
+  // Dual-Engine Architecture: 'quant' (SigForge Native) vs 'tradingview' (TradingView Advanced)
+  const [chartEngine, setChartEngine] = useState<'quant' | 'tradingview'>(() => {
+    try {
+      const saved = localStorage.getItem('sigforge_chart_engine');
+      if (saved === 'tradingview' || saved === 'quant') return saved;
+    } catch {}
+    return 'quant';
+  });
+
+  const handleSwitchEngine = (engine: 'quant' | 'tradingview') => {
+    setChartEngine(engine);
+    try {
+      localStorage.setItem('sigforge_chart_engine', engine);
+    } catch {}
+  };
 
   const klines = currentSnapshot.klines || [];
   const isDoge = currentSnapshot.symbol === 'DOGE/USDT';
@@ -423,11 +440,49 @@ export const CandleChart: React.FC = () => {
               </button>
             ))}
           </div>
+
+          {/* Dual-Engine Architecture Switcher */}
+          <div className="flex items-center bg-slate-950 p-1 rounded-lg border border-slate-800 gap-1">
+            <button
+              onClick={() => handleSwitchEngine('quant')}
+              className={`flex items-center space-x-1.5 px-2.5 py-1 text-[11px] font-mono font-bold rounded transition-all ${
+                chartEngine === 'quant'
+                  ? 'bg-cyan-600 text-slate-950 shadow-sm shadow-cyan-600/30'
+                  : 'text-slate-400 hover:text-slate-200 hover:bg-slate-900'
+              }`}
+              title="SigForge Quant Pro：自研量化引擎，微秒级极速渲染，原生集成 L1-L4 信号分解与可调 RSI/MACD"
+            >
+              <Zap className="w-3 h-3" />
+              <span>Quant Pro (自研量化)</span>
+            </button>
+            <button
+              onClick={() => handleSwitchEngine('tradingview')}
+              className={`flex items-center space-x-1.5 px-2.5 py-1 text-[11px] font-mono font-bold rounded transition-all ${
+                chartEngine === 'tradingview'
+                  ? 'bg-indigo-600 text-white shadow-sm shadow-indigo-600/30'
+                  : 'text-slate-400 hover:text-slate-200 hover:bg-slate-900'
+              }`}
+              title="TradingView Pro：完整版专业画线引擎，80+ 专业画线工具、斐波那契回撤与全量指标库"
+            >
+              <PenTool className="w-3 h-3" />
+              <span>TradingView (专业画线)</span>
+            </button>
+          </div>
         </div>
       </div>
 
-      {/* Floating Crosshair Indicator Bar & Zoom Controls Toolbar */}
-      <div className="px-4 py-2 bg-slate-950/70 border-b border-slate-800/50 flex flex-wrap items-center justify-between gap-2 text-xs font-mono text-slate-300">
+      {chartEngine === 'tradingview' ? (
+        <div className="p-3">
+          <TradingViewChartWidget
+            symbol={currentSnapshot.symbol}
+            timeframe={selectedTimeframe}
+            height={620}
+          />
+        </div>
+      ) : (
+        <>
+          {/* Floating Crosshair Indicator Bar & Zoom Controls Toolbar */}
+          <div className="px-4 py-2 bg-slate-950/70 border-b border-slate-800/50 flex flex-wrap items-center justify-between gap-2 text-xs font-mono text-slate-300">
         <div className="flex items-center space-x-3 overflow-x-auto">
           {activeBar && (
             <>
@@ -953,6 +1008,8 @@ export const CandleChart: React.FC = () => {
             {rsiPath && <path d={rsiPath} fill="none" stroke="#a855f7" strokeWidth="1.8" />}
           </svg>
         </div>
+      )}
+        </>
       )}
     </div>
   );
