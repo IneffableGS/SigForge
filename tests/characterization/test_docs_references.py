@@ -20,6 +20,13 @@ _JOIN = re.compile(rf"""["']docs["']((?:\s*/\s*["'][A-Za-z0-9_.\-]+["'])+)""")
 # Paths that scripts *write* (outputs) or that are illustrative examples in
 # docstrings; they are not expected to exist in a clean checkout.
 KNOWN_UNRESOLVED = {
+    # Exit-gate reports written by scripts/*_exit_gate.py.
+    "docs/audit/B1_exit_gate_report.md",
+    "docs/audit/B2_exit_gate_report.md",
+    "docs/audit/B3_exit_gate_report.md",
+    "docs/audit/B4_exit_gate_report.md",
+    "docs/audit/B5_exit_gate_report.md",
+    "docs/audit/EP1_Phase3_exit_gate_report.md",
     "docs/admission.json",
     "docs/audits/2026-08-27-cryptohftdata-source-audit/evidence_live.json",
     "docs/audits/cert/certification_decision.json",

@@ -1,9 +1,0 @@
-{
-  "harness": "SigForge\\docs\\audits\\2026-08-28-alpha-entry-risk-notional-fix\\verifier.py",
-  "legacy_none_preserved": true,
-  "notional_carried": true,
-  "oms_equity_amount": "0.50000",
-  "oms_notional_amount": "0.12500",
-  "problems": [],
-  "verdict": "PASS"
-}

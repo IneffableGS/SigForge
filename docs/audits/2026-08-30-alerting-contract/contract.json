@@ -1,7 +1,0 @@
-{
-  "kind": "operational_alerting_contract",
-  "required_categories": ["heartbeat", "reconciliation", "flat", "venue", "safety", "kill"],
-  "validation": "sigforge.application.alerts.engine.validate_alert_contract (additive; does not change alert semantics)",
-  "scope": "production runtime truth alerting contract (test/evidence level); live kill/flatten/watchdog drills remain REQUIRES_SANCTIONED_LIVE_EXECUTION",
-  "date_utc": "2026-08-30"
-}

@@ -33,7 +33,7 @@ HypothesisStatus = Literal["backlog", "validating", "passed", "shadow", "small_c
 class AlphaHypothesis:
     """A falsifiable Alpha hypothesis with five required elements.
 
-    Per CONTEXT.md / ubiquitous language:
+    Per docs/glossary.md / ubiquitous language:
     - source: where the alpha comes from (factor, signal, model)
     - expected_direction: long/short/neutral/both expected bias. ``both`` means
       the signal carries its own long/short direction per observation, so the
@@ -227,7 +227,7 @@ class HypothesisRegistry:
 class StrategySourceTag:
     """Strategy attribution tag for TradeIntent and Outcome.
 
-    Per CONTEXT.md: used for Strategy Bandit weight re-injection.
+    Per docs/glossary.md: used for Strategy Bandit weight re-injection.
     Maps a TradeIntent to its originating Alpha hypothesis.
     """
     hypothesis_id: str
