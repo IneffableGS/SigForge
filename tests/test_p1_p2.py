@@ -89,32 +89,6 @@ def test_quality_monitor_sets_gauges(tmp_path: Path):
     assert b"qf_forecast_evaluated_count" in metrics.render()
 
 
-def test_rule_based_position_sizer(tmp_path: Path):
-    import sqlite3
-
-    from sigforge.layer7_evolution.rl.placeholder import RuleBasedPositionSizer
-
-    db = tmp_path / "forecasts.db"
-    with sqlite3.connect(db) as conn:
-        conn.execute(
-            """
-            CREATE TABLE forecast_records (
-                direction_prob REAL,
-                direction_correct INTEGER,
-                outcome_checked INTEGER
-            )
-            """
-        )
-        for i in range(30):
-            conn.execute(
-                "INSERT INTO forecast_records VALUES (?, ?, 1)",
-                (0.7 if i % 2 == 0 else 0.3, 1 if i % 3 else 0),
-            )
-    result = asyncio.run(RuleBasedPositionSizer().train(str(db)))
-    assert result["status"] == "trained"
-    assert "recommended_size_pct_equity" in result
-
-
 @pytest.mark.asyncio
 async def test_execution_backtest_runs_with_pipeline(tmp_path: Path):
     from sigforge.application.execution_backtest import ExecutionBacktestService

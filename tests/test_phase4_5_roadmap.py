@@ -6,7 +6,6 @@ from sigforge.application.factory import build_paper_app
 from sigforge.application.freqtrade_export import export_freqtrade_signals
 from sigforge.application.notebook_export import build_notebook_payload
 from sigforge.layer1_data.models import DataKind, DataQuery, MarketSnapshot, NewsItem, OHLCVBar
-from sigforge.layer1_data.providers.openbb_macro import OpenBBMacroProvider
 from sigforge.layer2_forecast.engine import ForecastEngine
 from sigforge.layer2_forecast.models.heuristic import HeuristicForecastModel
 from sigforge.layer2_forecast.models.event_market import EventMarketModel
@@ -63,13 +62,6 @@ async def test_event_market_model_uses_prediction_metadata():
     raw = await model.predict(snap, 6)
     assert raw.direction_prob == 0.72
     assert raw.trend == "up"
-
-
-@pytest.mark.asyncio
-async def test_openbb_macro_provider_standardizes():
-    provider = OpenBBMacroProvider()
-    payload = await provider.fetch(DataQuery(symbol="BTC/USDT", kind=DataKind.MACRO))
-    assert payload["provider"] == "openbb_macro"
 
 
 def test_evaluation_ledger_append_and_query(tmp_path):

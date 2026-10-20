@@ -21,19 +21,14 @@ import { formatUsdt, formatBps } from './utils/math';
 import {
   Brain,
   ShieldCheck,
-  TrendingUp,
   Activity,
   ArrowRight,
   Sliders,
   Award,
   BookOpen,
-  Cpu,
   Layers,
   Terminal,
-  FileText,
   BarChart3,
-  Bell,
-  Sparkles,
   Zap,
 } from 'lucide-react';
 
@@ -48,7 +43,6 @@ const MainAppContent: React.FC = () => {
     councilConsensus,
     positions,
     generateTradeIntent,
-    hypotheses,
     closePosition,
     showPipelineModal,
     setShowPipelineModal,
