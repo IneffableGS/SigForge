@@ -1,7 +1,9 @@
 from __future__ import annotations
 
+# Re-exported: defined in contracts so contracts never imports layer7.
+from sigforge.contracts.production_costs import PRODUCTION_CONSERVATIVE_TCA_BPS  # noqa: F401
+
 PRODUCTION_MIN_EDGE_BPS = 22.0
-PRODUCTION_CONSERVATIVE_TCA_BPS = 17.0
 
 # HG-04 (Human Gate, APPROVED): the Certification-stage economic evidence type.
 # A declared *string identity* only -- it carries no threshold, no numeric

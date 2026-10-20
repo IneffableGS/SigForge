@@ -42,6 +42,6 @@ class EconomicScenario(BaseModel):
     def scenario_fingerprint(self) -> str:
         return fingerprint(self.canonical_payload())
 def conservative_scenario(*, venue: str = "BINANCE", symbol_scope: str = "BTC/USDT") -> EconomicScenario:
-    from sigforge.layer7_evolution.alpha.production_contract import PRODUCTION_CONSERVATIVE_TCA_BPS
+    from sigforge.contracts.production_costs import PRODUCTION_CONSERVATIVE_TCA_BPS
     total = Decimal(str(PRODUCTION_CONSERVATIVE_TCA_BPS))
     return EconomicScenario(venue=venue, symbol_scope=symbol_scope, fee_bps=Decimal("10"), spread_bps=Decimal("1.5"), slippage_bps=Decimal("3"), impact_bps=Decimal("0.5"), funding_bps=total - Decimal("15.5"), precision_bps=Decimal("0.5"))
