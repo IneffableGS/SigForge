@@ -27,6 +27,7 @@ import {
   HelpCircle,
   Sparkles,
 } from 'lucide-react';
+import { apiFetch } from '../utils/api';
 
 export const ExecutionPanel: React.FC = () => {
   const {
@@ -129,7 +130,7 @@ export const ExecutionPanel: React.FC = () => {
     setSyncToast(null);
     try {
       await syncBinanceAccount();
-      const testRes = await fetch('/api/binance/test-connection');
+      const testRes = await apiFetch('/api/binance/test-connection');
       if (testRes.ok) {
         const data = await testRes.json();
         setTestResult(data);
@@ -1371,7 +1372,7 @@ export const ExecutionPanel: React.FC = () => {
                   onClick={async () => {
                     setIsTestingConn(true);
                     try {
-                      const res = await fetch('/api/binance/test-connection');
+                      const res = await apiFetch('/api/binance/test-connection');
                       const data = await res.json();
                       setTestResult(data);
                       await syncBinanceAccount();

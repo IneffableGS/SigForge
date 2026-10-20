@@ -1,4 +1,6 @@
 .env
+.env.local
+.env.*.local
 .venv/
 .worktrees/
 __pycache__/
@@ -44,3 +46,4 @@ node_modules/
 # Local run outputs (kept on disk, never committed)
 artifacts/
 data_runs/
+.claude/worktrees/

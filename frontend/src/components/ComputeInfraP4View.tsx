@@ -30,6 +30,7 @@ import {
   HardDrive,
   CheckCircle2,
 } from 'lucide-react';
+import { apiFetch } from '../utils/api';
 
 export const ComputeInfraP4View: React.FC = () => {
   const [artifacts, setArtifacts] = useState<ModelArtifactManifest[]>([]);
@@ -50,9 +51,9 @@ export const ComputeInfraP4View: React.FC = () => {
     setLoading(true);
     try {
       const [artRes, poolRes, tasksRes] = await Promise.all([
-        fetch('/api/infra/p4/artifacts'),
-        fetch('/api/infra/p4/workers/status'),
-        fetch('/api/infra/p4/jobs'),
+        apiFetch('/api/infra/p4/artifacts'),
+        apiFetch('/api/infra/p4/workers/status'),
+        apiFetch('/api/infra/p4/jobs'),
       ]);
 
       if (artRes.ok) {
@@ -84,7 +85,7 @@ export const ComputeInfraP4View: React.FC = () => {
   const handleVerifyArtifact = async (artifactId: string) => {
     setVerifyingId(artifactId);
     try {
-      const res = await fetch(`/api/infra/p4/artifacts/${artifactId}/verify`);
+      const res = await apiFetch(`/api/infra/p4/artifacts/${artifactId}/verify`);
       if (res.ok) {
         const data = await res.json();
         setVerifyResults(prev => ({
@@ -110,7 +111,7 @@ export const ComputeInfraP4View: React.FC = () => {
     try {
       if (taskType === 'INFER') {
         // Fast-path synchronous inference test
-        const res = await fetch('/api/infra/p4/unified/infer', {
+        const res = await apiFetch('/api/infra/p4/unified/infer', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
@@ -124,7 +125,7 @@ export const ComputeInfraP4View: React.FC = () => {
         const data = await res.json();
         setLastResult({ type: 'INFER', data: data.result });
       } else if (taskType === 'EVALUATE') {
-        const res = await fetch('/api/infra/p4/unified/evaluate', {
+        const res = await apiFetch('/api/infra/p4/unified/evaluate', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
@@ -136,7 +137,7 @@ export const ComputeInfraP4View: React.FC = () => {
         setLastResult({ type: 'EVALUATE', data: data.result });
       } else {
         // Submit background worker task
-        const res = await fetch('/api/infra/p4/jobs/submit', {
+        const res = await apiFetch('/api/infra/p4/jobs/submit', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({

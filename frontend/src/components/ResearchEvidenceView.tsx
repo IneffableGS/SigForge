@@ -19,6 +19,7 @@ import {
   Scale,
   Lock,
 } from 'lucide-react';
+import { apiFetch } from '../utils/api';
 
 export const ResearchEvidenceView: React.FC = () => {
   const {
@@ -47,13 +48,13 @@ export const ResearchEvidenceView: React.FC = () => {
     setP1Loading(true);
     try {
       const [wfRes, chainRes, dsrRes] = await Promise.all([
-        fetch('/api/research/p1/walk-forward', {
+        apiFetch('/api/research/p1/walk-forward', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ symbol: 'SOLUSDT', hypothesis_id: hypId }),
         }),
-        fetch(`/api/research/p1/evidence-chain/${hypId}`),
-        fetch('/api/research/p1/deflated-sharpe', {
+        apiFetch(`/api/research/p1/evidence-chain/${hypId}`),
+        apiFetch('/api/research/p1/deflated-sharpe', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ observed_sharpe: 1.15, number_of_trials: p1Trials }),

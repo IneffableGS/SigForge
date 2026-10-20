@@ -32,6 +32,7 @@ import {
   UserCheck,
   XCircle,
 } from 'lucide-react';
+import { apiFetch } from '../utils/api';
 
 export const StrategyLifecycleView: React.FC = () => {
   const [decayTrackers, setDecayTrackers] = useState<AlphaDecayTracker[]>([]);
@@ -62,10 +63,10 @@ export const StrategyLifecycleView: React.FC = () => {
     setLoading(true);
     try {
       const [decayRes, driftRes, kbRes, recRes] = await Promise.all([
-        fetch('/api/lifecycle/p3/decay'),
-        fetch('/api/lifecycle/p3/drift'),
-        fetch('/api/lifecycle/p3/knowledge-base'),
-        fetch('/api/lifecycle/p3/recommendations'),
+        apiFetch('/api/lifecycle/p3/decay'),
+        apiFetch('/api/lifecycle/p3/drift'),
+        apiFetch('/api/lifecycle/p3/knowledge-base'),
+        apiFetch('/api/lifecycle/p3/recommendations'),
       ]);
 
       if (decayRes.ok) {
@@ -100,7 +101,7 @@ export const StrategyLifecycleView: React.FC = () => {
     setRecordingDecay(true);
     setFeedbackMsg(null);
     try {
-      const res = await fetch('/api/lifecycle/p3/decay-record', {
+      const res = await apiFetch('/api/lifecycle/p3/decay-record', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -160,7 +161,7 @@ export const StrategyLifecycleView: React.FC = () => {
   const handleApproveRecommendation = async (recId: string) => {
     setApprovingId(recId);
     try {
-      const res = await fetch('/api/lifecycle/p3/recommendations/approve', {
+      const res = await apiFetch('/api/lifecycle/p3/recommendations/approve', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({

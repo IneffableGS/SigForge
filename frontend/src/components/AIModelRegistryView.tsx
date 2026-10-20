@@ -21,6 +21,7 @@ import {
 } from 'lucide-react';
 import { AIResearchRequest, AIResearchResponse } from '../types';
 import { ComputeInfraP4View } from './ComputeInfraP4View';
+import { apiFetch } from '../utils/api';
 
 export const AIModelRegistryView: React.FC = () => {
   const {
@@ -52,7 +53,7 @@ export const AIModelRegistryView: React.FC = () => {
   const handleVerifyBaseline = async () => {
     setVerifyingBaseline(true);
     try {
-      const res = await fetch('/api/baseline/verify');
+      const res = await apiFetch('/api/baseline/verify');
       if (res.ok) {
         const data = await res.json();
         setBaselineReport(data.verification);
@@ -71,10 +72,10 @@ export const AIModelRegistryView: React.FC = () => {
   const fetchP3Data = async () => {
     try {
       const [dRes, drRes, kRes, rRes] = await Promise.all([
-        fetch('/api/lifecycle/p3/decay'),
-        fetch('/api/lifecycle/p3/drift'),
-        fetch('/api/lifecycle/p3/knowledge-base'),
-        fetch('/api/lifecycle/p3/recommendations'),
+        apiFetch('/api/lifecycle/p3/decay'),
+        apiFetch('/api/lifecycle/p3/drift'),
+        apiFetch('/api/lifecycle/p3/knowledge-base'),
+        apiFetch('/api/lifecycle/p3/recommendations'),
       ]);
       if (dRes.ok) setP3Decay((await dRes.json()).decay_trackers || []);
       if (drRes.ok) setP3Drift((await drRes.json()).drift_metrics || []);
@@ -91,7 +92,7 @@ export const AIModelRegistryView: React.FC = () => {
 
   const fetchBenchmarks = async () => {
     try {
-      const res = await fetch('/api/models/benchmark/results');
+      const res = await apiFetch('/api/models/benchmark/results');
       if (res.ok) {
         const data = await res.json();
         setBenchmarks(data.results || []);
@@ -104,7 +105,7 @@ export const AIModelRegistryView: React.FC = () => {
   const handleRunBenchmark = async () => {
     setRunningBenchmark(true);
     try {
-      const res = await fetch('/api/models/benchmark/run', { method: 'POST' });
+      const res = await apiFetch('/api/models/benchmark/run', { method: 'POST' });
       if (res.ok) {
         const data = await res.json();
         setBenchmarks(data.results || []);
@@ -121,7 +122,7 @@ export const AIModelRegistryView: React.FC = () => {
 
   const handleApproveRecommendation = async (recId: string) => {
     try {
-      const res = await fetch('/api/lifecycle/p3/recommendations/approve', {
+      const res = await apiFetch('/api/lifecycle/p3/recommendations/approve', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ recommendation_id: recId, approver: 'HUMAN_GOVERNOR' }),

@@ -16,8 +16,15 @@ _PUBLIC_PREFIXES = (
     # Feishu callbacks cannot carry the SigForge API key; the endpoint performs
     # its own fail-closed signature/token verification.
     "/feishu/callback",
-    "/api",
 )
+# The /api frontend bridge is public for reads only; writes (kill switch,
+# D7 issue/revoke, ...) need the key like every other protected path.
+_PUBLIC_READ_PREFIXES = ("/api",)
+_SAFE_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
+
+
+def _under(path: str, prefixes: tuple[str, ...]) -> bool:
+    return any(path == prefix or path.startswith(f"{prefix}/") for prefix in prefixes)
 
 
 def resolve_api_key() -> str:
@@ -34,7 +41,9 @@ class APIKeyMiddleware(BaseHTTPMiddleware):
 
     async def dispatch(self, request: Request, call_next):
         path = request.url.path
-        if any(path == prefix or path.startswith(f"{prefix}/") for prefix in _PUBLIC_PREFIXES):
+        if _under(path, _PUBLIC_PREFIXES) or (
+            request.method in _SAFE_METHODS and _under(path, _PUBLIC_READ_PREFIXES)
+        ):
             return await call_next(request)
         auth = request.headers.get("Authorization", "")
         if auth.startswith("Bearer "):

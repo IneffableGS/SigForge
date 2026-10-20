@@ -18,6 +18,7 @@ import {
   Lock,
   Database,
 } from 'lucide-react';
+import { apiFetch } from '../utils/api';
 
 export const ControlledSimulationView: React.FC = () => {
   const {
@@ -46,7 +47,7 @@ export const ControlledSimulationView: React.FC = () => {
 
   const fetchP2State = async () => {
     try {
-      const res = await fetch('/api/simulation/p2/ledger-state');
+      const res = await apiFetch('/api/simulation/p2/ledger-state');
       if (res.ok) {
         const data = await res.json();
         setP2LedgerState(data.state);

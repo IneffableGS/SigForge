@@ -18,6 +18,7 @@ import {
   Eye,
   EyeOff,
 } from 'lucide-react';
+import { apiFetch } from '../utils/api';
 
 interface NotificationConfigState {
   smtp: {
@@ -89,7 +90,7 @@ export const SettingsChannelCenter: React.FC = () => {
   const [pingLoading, setPingLoading] = useState(false);
 
   useEffect(() => {
-    fetch('/api/notifications/config')
+    apiFetch('/api/notifications/config')
       .then(res => res.json())
       .then(data => {
         if (data && data.smtp) {
@@ -119,7 +120,7 @@ export const SettingsChannelCenter: React.FC = () => {
         },
       };
 
-      const res = await fetch('/api/notifications/config', {
+      const res = await apiFetch('/api/notifications/config', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload),
@@ -140,7 +141,7 @@ export const SettingsChannelCenter: React.FC = () => {
     setTestingChannel(channel);
     setTestResult(null);
     try {
-      const res = await fetch('/api/notifications/test', {
+      const res = await apiFetch('/api/notifications/test', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ channel }),
@@ -168,7 +169,7 @@ export const SettingsChannelCenter: React.FC = () => {
     setPingLoading(true);
     const start = performance.now();
     try {
-      const res = await fetch('/api/health');
+      const res = await apiFetch('/api/health');
       const end = performance.now();
       if (res.ok) {
         setDiagnosticPing({

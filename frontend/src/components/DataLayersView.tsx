@@ -3,6 +3,7 @@ import { Database, Newspaper, Waves, Activity, Crosshair, RefreshCw } from 'luci
 import { useSigForge } from '../context/SigForgeContext';
 import { enrichKlinesWithIndicators } from '../utils/math';
 import { formatCompactUsd, formatPercent } from '../utils/math';
+import { apiFetch } from '../utils/api';
 
 interface DataLayersPayload {
   available: boolean;
@@ -47,7 +48,7 @@ export const DataLayersView: React.FC = () => {
   const load = async () => {
     setLoading(true);
     try {
-      const res = await fetch(`/api/data-layers?symbol=${encodeURIComponent(selectedSymbol)}`);
+      const res = await apiFetch(`/api/data-layers?symbol=${encodeURIComponent(selectedSymbol)}`);
       const contentType = res.headers.get('content-type') ?? '';
       if (!contentType.includes('application/json')) {
         setData({ available: false, detail: 'backend API not reachable (is `sf serve` running on port 8000?)' });

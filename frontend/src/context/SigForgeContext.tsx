@@ -34,6 +34,7 @@ import {
   BinanceAccountInfo,
 } from '../types';
 import { evaluateStrategyLeverage, USER_FAVORITE_LEVERAGE } from '../utils/leverageBrackets';
+import { apiFetch } from '../utils/api';
 
 function generateInitialKlines(basePrice: number, count: number = 60, intervalMs: number = 3600000) {
   const bars: any[] = [];
@@ -585,7 +586,7 @@ export const SigForgeProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   // Fetch real Binance Account state
   const syncBinanceAccount = useCallback(async () => {
     try {
-      const res = await fetch('/api/binance/account');
+      const res = await apiFetch('/api/binance/account');
       if (res.ok) {
         const data = await res.json();
         if (data.account) {
@@ -603,7 +604,7 @@ export const SigForgeProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   // Fetch real Binance Tickers
   const fetchBinanceTickers = useCallback(async () => {
     try {
-      const res = await fetch('/api/binance/tickers');
+      const res = await apiFetch('/api/binance/tickers');
       if (res.ok) {
         const data = await res.json();
         if (data.tickers) {
@@ -646,7 +647,7 @@ export const SigForgeProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const fetchBinanceKlines = useCallback(async (sym: MarketSymbol, tf: TimeFrame) => {
     try {
       const clean = sym.replace('/', '');
-      const res = await fetch(`/api/binance/klines?symbol=${clean}&interval=${tf}&limit=100`);
+      const res = await apiFetch(`/api/binance/klines?symbol=${clean}&interval=${tf}&limit=100`);
       if (res.ok) {
         const data = await res.json();
         if (Array.isArray(data.klines) && data.klines.length > 0) {
@@ -676,20 +677,20 @@ export const SigForgeProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const refreshBackendData = useCallback(async () => {
     try {
       const [hRes, certRes, govRes, dsRes, runsRes, evidRes, exRes, econRes, resIntRes, modelsRes, expsRes, metricsRes, symRes, statsRes] = await Promise.all([
-        fetch('/api/health').catch(() => null),
-        fetch('/api/research/certification').catch(() => null),
-        fetch('/api/governance/status').catch(() => null),
-        fetch('/api/research/datasets').catch(() => null),
-        fetch('/api/research/runs').catch(() => null),
-        fetch('/api/research/evidence').catch(() => null),
-        fetch('/api/simulation/execution-truths').catch(() => null),
-        fetch('/api/simulation/economic-samples').catch(() => null),
-        fetch('/api/simulation/research-intents').catch(() => null),
-        fetch('/api/models').catch(() => null),
-        fetch('/api/models/experiments').catch(() => null),
-        fetch('/api/observability/metrics').catch(() => null),
-        fetch('/api/binance/symbols?limit=100').catch(() => null),
-        fetch('/api/binance/symbols/stats').catch(() => null),
+        apiFetch('/api/health').catch(() => null),
+        apiFetch('/api/research/certification').catch(() => null),
+        apiFetch('/api/governance/status').catch(() => null),
+        apiFetch('/api/research/datasets').catch(() => null),
+        apiFetch('/api/research/runs').catch(() => null),
+        apiFetch('/api/research/evidence').catch(() => null),
+        apiFetch('/api/simulation/execution-truths').catch(() => null),
+        apiFetch('/api/simulation/economic-samples').catch(() => null),
+        apiFetch('/api/simulation/research-intents').catch(() => null),
+        apiFetch('/api/models').catch(() => null),
+        apiFetch('/api/models/experiments').catch(() => null),
+        apiFetch('/api/observability/metrics').catch(() => null),
+        apiFetch('/api/binance/symbols?limit=100').catch(() => null),
+        apiFetch('/api/binance/symbols/stats').catch(() => null),
       ]);
 
       if (symRes && symRes.ok) {
@@ -880,7 +881,7 @@ export const SigForgeProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       setAnalysisStatusText(`L2 Predictor: Computing ATR, RSI, EMAs & Volatility Percentiles...`);
 
       // Trigger backend real L1-L4 pipeline
-      const res = await fetch(`/api/decision/pipeline/analyze?symbol=${cleanSym}&timeframe=1h&targetAccountBalance=${userAccountEquity}`);
+      const res = await apiFetch(`/api/decision/pipeline/analyze?symbol=${cleanSym}&timeframe=1h&targetAccountBalance=${userAccountEquity}`);
 
       await new Promise(r => setTimeout(r, 320));
       setAnalysisProgressStep(3);
@@ -1010,7 +1011,7 @@ export const SigForgeProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       message: `Triggered universe factor scan (timeframe=${timeframe}).`,
     });
     try {
-      const res = await fetch('/scan', {
+      const res = await apiFetch('/scan', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ timeframe, dry_run: true, top: 200, with_daily: false }),
@@ -1204,7 +1205,7 @@ export const SigForgeProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         // Pass raw calculated quantity or coinQuantity, DecimalPrecisionEngine on backend performs authoritative stepSize snapping
         const rawQty = pendingIntent.coinQuantity ?? (pendingIntent.positionSizeUsdt / pendingIntent.markPrice);
 
-        const res = await fetch('/api/binance/order', {
+        const res = await apiFetch('/api/binance/order', {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
@@ -1346,7 +1347,7 @@ export const SigForgeProvider: React.FC<{ children: React.ReactNode }> = ({ chil
             target.symbol === 'BTC/USDT' ? 3 : target.symbol === 'ETH/USDT' ? 2 : 1
           )
         );
-        const res = await fetch('/api/binance/order', {
+        const res = await apiFetch('/api/binance/order', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
@@ -1420,7 +1421,7 @@ export const SigForgeProvider: React.FC<{ children: React.ReactNode }> = ({ chil
               pos.symbol === 'BTC/USDT' ? 3 : pos.symbol === 'ETH/USDT' ? 2 : 1
             )
           );
-          await fetch('/api/binance/order', {
+          await apiFetch('/api/binance/order', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
@@ -1484,7 +1485,7 @@ export const SigForgeProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   // Evaluate Claim Gate via Backend (ADR-0514)
   const evaluateClaimGate = useCallback(async (hypothesisId: string): Promise<ClaimVerdict | null> => {
     try {
-      const res = await fetch('/api/research/claim-evaluate', {
+      const res = await apiFetch('/api/research/claim-evaluate', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ hypothesis_id: hypothesisId }),
@@ -1500,7 +1501,7 @@ export const SigForgeProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   // Issue D7 Authorization via Backend Operator Entry
   const issueD7Authorization = useCallback(async (params: any): Promise<ProductionExecutionAuthorization | null> => {
     try {
-      const res = await fetch('/api/governance/issue-d7', {
+      const res = await apiFetch('/api/governance/issue-d7', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(params),
@@ -1517,7 +1518,7 @@ export const SigForgeProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   // Revoke D7 Authorization via Backend
   const revokeD7Authorization = useCallback(async (authorizationId: string): Promise<boolean> => {
     try {
-      const res = await fetch('/api/governance/revoke-d7', {
+      const res = await apiFetch('/api/governance/revoke-d7', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ authorization_id: authorizationId }),
@@ -1533,7 +1534,7 @@ export const SigForgeProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   // Run Controlled Backend Simulation Loop (Goal 2)
   const runControlledSimulation = useCallback(async (params: { requestedPrice: number; requestedQty: number; authorizationId?: string; hitlConfirmed: boolean }): Promise<any> => {
     try {
-      const res = await fetch('/api/simulation/run', {
+      const res = await apiFetch('/api/simulation/run', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -1566,7 +1567,7 @@ export const SigForgeProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
   const compareModels = useCallback(async (benchmarkId: string, challengerId: string) => {
     try {
-      const res = await fetch('/api/models/compare', {
+      const res = await apiFetch('/api/models/compare', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ benchmark_id: benchmarkId, challenger_id: challengerId }),
@@ -1583,7 +1584,7 @@ export const SigForgeProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
   const askAIAssistant = useCallback(async (request: AIResearchRequest) => {
     try {
-      const res = await fetch('/api/models/ai-assist', {
+      const res = await apiFetch('/api/models/ai-assist', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(request),

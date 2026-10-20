@@ -3,6 +3,7 @@ import { useSigForge } from '../context/SigForgeContext';
 import { MarketSymbol } from '../types';
 import { Clock, TrendingUp, TrendingDown, RefreshCw, Zap, ShieldAlert, ArrowUpRight } from 'lucide-react';
 import { formatUsdt } from '../utils/math';
+import { apiFetch } from '../utils/api';
 
 interface FundingRateData {
   symbol: string;
@@ -24,7 +25,7 @@ export const BinanceFundingRateWidget: React.FC = () => {
 
   const fetchRates = async () => {
     try {
-      const res = await fetch('/api/binance/funding-rates');
+      const res = await apiFetch('/api/binance/funding-rates');
       if (res.ok) {
         const data = await res.json();
         if (Array.isArray(data.fundingRates) && data.fundingRates.length > 0) {
