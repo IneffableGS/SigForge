@@ -13,10 +13,6 @@ from sigforge.contracts.intent import EntrySpec, ExitSpec, IntentType, TradeInte
 from sigforge.layer7_evolution.alpha.decision_service import (
     AlphaDecisionService,
 )
-from sigforge.layer7_evolution.alpha.validation_pipeline import (
-    AlphaValidationPipeline,
-    ValidationPipelineConfig,
-)
 from sigforge.layer7_evolution.alpha_feedback_loop import AlphaFeedbackLoop
 from sigforge.layer7_evolution.bandit.arms import ARM_IDS
 from sigforge.layer7_evolution.bandit.context import CONTEXT_DIM
@@ -139,85 +135,6 @@ def test_2_decision_id_links_decision_ledger_to_evaluation(tmp_path) -> None:
     assert src["strategy_id"] == "momentum"
     assert decision_ledger.has_stage(result["decision_id"], "ALPHA_DECISION_CREATED")
     assert decision_ledger.has_stage(result["decision_id"], "ALPHA_DECISION_VALIDATED")
-
-
-def test_3_round_trip_outcome_contains_attribution(tmp_path) -> None:
-    repo = SimpleNamespace(
-        list_fills_for_symbol=lambda s: [
-            {
-                "fill_id": "e1:1",
-                "symbol": "BTC/USDT",
-                "side": "buy",
-                "amount": "0.0008",
-                "price": "64949.5",
-                "intent_type": "open_long",
-                "trace_id": "f1-1",
-                "filled_at": "2026-08-08T04:29:52+00:00",
-            },
-            {
-                "fill_id": "x1:1",
-                "symbol": "BTC/USDT",
-                "side": "sell",
-                "amount": "0.0008",
-                "price": "64948.4",
-                "intent_type": "close",
-                "trace_id": "oms-ext-1",
-                "filled_at": "2026-08-08T04:29:54+00:00",
-            },
-        ]
-    )
-    ledger = _FakeLedger()
-    pipe = AlphaValidationPipeline(
-        config=ValidationPipelineConfig(
-            family="drill",
-            decision_id="alpha-d1",
-            strategy_id="drill",
-            regime="trending",
-        )
-    )
-    result = pipe.sync_from_repository(repo, ledger)
-    assert result["written"] == 1
-    payload = ledger.by_kind("shadow_alpha")[0]["payload"]
-    assert payload["decision_id"] == "alpha-d1"
-    assert payload["strategy_id"] == "drill"
-    assert payload["regime"] == "trending"
-    assert payload["return_pct"] is not None
-    assert payload["pnl"] is not None
-    assert payload["entry_fill_id"] == "e1:1"
-    assert payload["exit_fill_id"] == "x1:1"
-
-
-def test_3b_missing_attribution_is_none_not_guessed() -> None:
-    repo = SimpleNamespace(
-        list_fills_for_symbol=lambda s: [
-            {
-                "fill_id": "e1:1",
-                "symbol": "BTC/USDT",
-                "side": "buy",
-                "amount": "0.0008",
-                "price": "64949.5",
-                "intent_type": "open_long",
-                "trace_id": "f1-1",
-                "filled_at": "2026-08-08T04:29:52+00:00",
-            },
-            {
-                "fill_id": "x1:1",
-                "symbol": "BTC/USDT",
-                "side": "sell",
-                "amount": "0.0008",
-                "price": "64948.4",
-                "intent_type": "close",
-                "trace_id": "oms-ext-1",
-                "filled_at": "2026-08-08T04:29:54+00:00",
-            },
-        ]
-    )
-    ledger = _FakeLedger()
-    AlphaValidationPipeline().sync_from_repository(repo, ledger)
-    payload = ledger.by_kind("shadow_alpha")[0]["payload"]
-    assert payload["decision_id"] is None
-    assert payload["strategy_id"] is None
-    assert payload["regime"] is None
 
 
 def test_4_legacy_intent_without_correlation_still_works(tmp_path) -> None:

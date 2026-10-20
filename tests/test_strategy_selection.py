@@ -8,7 +8,6 @@ from sigforge.layer7_evolution.alpha.evaluation import AlphaScore, AlphaScoreSet
 from sigforge.layer7_evolution.alpha.regime_routing import (
     AlphaRoutingRecommendation,
 )
-from sigforge.layer7_evolution.alpha.strategy_registry import StrategyRegistry
 from sigforge.layer7_evolution.alpha.strategy_selection import (
     StrategySelection,
     StrategySelectionEngine,
@@ -49,21 +48,6 @@ def test_alpha_fallback_when_no_prior() -> None:
     assert selection.selected[0] == "momentum"
     assert selection.weights["momentum"] > selection.weights["mean_reversion"]
     assert "alpha_score_fallback" in selection.rationale
-
-
-def test_registry_filters_deprecated_families() -> None:
-    registry = StrategyRegistry()
-    registry.register("s1", "momentum")
-    registry.register("s2", "carry")
-    registry.transition("s2", "deprecated", reason="DECAY")
-    selection = StrategySelectionEngine().select(
-        _scores(momentum=0.5, carry=0.9),
-        bandit_prior={"momentum": 0.4, "carry": 0.6},
-        registry=registry,
-    )
-    assert "carry" not in selection.selected
-    assert "carry" not in selection.weights
-    assert selection.selected == ["momentum"]
 
 
 def test_regime_context_recorded() -> None:

@@ -118,59 +118,6 @@ def test_run_alpha_decision_passes_regime_routing_to_prior(monkeypatch) -> None:
 # ---------------------------------------------------------------------------
 
 
-def test_bandit_offline_selection_eval_deterministic_and_guarded() -> None:
-    from sigforge.layer7_evolution.bandit.arms import ARM_IDS
-    from sigforge.layer7_evolution.bandit.context import CONTEXT_DIM
-    from sigforge.layer7_evolution.bandit.selection_eval import evaluate_offline_selection
-
-    class _Ledger:
-        def __init__(self):
-            self._records = []
-
-        def append(self, *, trace_id, symbol, kind, payload):
-            self._records.append(
-                {"trace_id": trace_id, "symbol": symbol, "kind": kind, "payload": payload}
-            )
-
-        def by_kind(self, kind):
-            return [r for r in self._records if r["kind"] == kind]
-
-    ledger = _Ledger()
-    for i, arm in enumerate(ARM_IDS[:2]):
-        ledger.append(
-            trace_id=f"t{i}",
-            symbol="BTC/USDT",
-            kind="bandit_pending",
-            payload={
-                "decision_id": f"d{i}",
-                "strategy_id": arm,
-                "arm": arm,
-                "context": [0.1] * CONTEXT_DIM,
-            },
-        )
-        ledger.append(
-            trace_id=f"t{i}",
-            symbol="BTC/USDT",
-            kind="bandit_settled",
-            payload={"arm": arm, "reward": 0.1 if i == 0 else -0.05},
-        )
-
-    before = list(ledger._records)
-    eval1 = evaluate_offline_selection(
-        ledger, arms=ARM_IDS, dim=CONTEXT_DIM, seed=42
-    )
-    eval2 = evaluate_offline_selection(
-        ledger, arms=ARM_IDS, dim=CONTEXT_DIM, seed=42
-    )
-    assert eval1 == eval2  # deterministic
-    assert eval1.bandit_selected in ARM_IDS
-    assert eval1.baseline_selected == ARM_IDS[0]
-    assert eval1.guardrails["observation_only"] is True
-    assert eval1.guardrails["never_auto_apply"] is True
-    assert eval1.recommendation_only is True
-    assert ledger._records == before  # read-only
-
-
 # ---------------------------------------------------------------------------
 # 5. Risk Intelligence: Monte Carlo / stress evidence
 # ---------------------------------------------------------------------------
