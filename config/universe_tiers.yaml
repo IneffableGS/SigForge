@@ -1,0 +1,93 @@
+# Universe tier curation lists for the /api frontend bridge.
+#
+# SOURCE: ported verbatim from origin/master (d354d8e)
+#   - src/server/services/BinanceMetadataRegistry.ts: SEED_TIER_6_SYMBOLS,
+#     SEED_TIER_5_SYMBOLS and the 10M / 50M USDT 24h-volume thresholds;
+#   - src/server/services/BinanceService.ts: the default symbol lists of
+#     getLiveTickers() and getFundingRates().
+#
+# MEANING: these are operator watch-lists that drive the six-tier labels the
+# master UI renders (ALL_ACTIVE .. QUALIFIED_TRADING). A tier label is a
+# catalogue/curation label only: it is NOT research qualification, NOT
+# certification and NEVER an execution authorization (see
+# docs/system-knowledge/41-research-to-production-boundary.md).
+#
+# Read by sigforge.api.binance_market_contracts.load_universe_tiers. If this
+# file is missing or invalid the curated sets are empty (fail-closed: no symbol
+# is promoted to tier 5/6 by curation) and the thresholds below fall back to
+# the same master constants.
+
+thresholds:
+  # Tier 4 LIQUIDITY_SCREENED: 24h quote volume >= this (USDT).
+  liquidity_screened_min_quote_volume_usdt: 10000000
+  # Tier 5 STRATEGY_MONITORED by volume alone: 24h quote volume >= this (USDT).
+  strategy_monitored_min_quote_volume_usdt: 50000000
+
+# Tier 6 QUALIFIED_TRADING (master SEED_TIER_6_SYMBOLS). Still requires
+# TRADING + PERPETUAL + 24h volume >= the tier-4 threshold.
+tier6_symbols:
+  - BTCUSDT
+  - ETHUSDT
+  - SOLUSDT
+  - BNBUSDT
+  - DOGEUSDT
+  - XRPUSDT
+  - ADAUSDT
+  - AVAXUSDT
+  - LINKUSDT
+  - SUIUSDT
+  - NEARUSDT
+  - APTUSDT
+  - ARBUSDT
+  - OPUSDT
+
+# Tier 5 STRATEGY_MONITORED in addition to every tier-6 symbol
+# (master SEED_TIER_5_SYMBOLS = SEED_TIER_6_SYMBOLS + these).
+tier5_symbols:
+  - DOTUSDT
+  - LTCUSDT
+  - BCHUSDT
+  - UNIUSDT
+  - AAVEUSDT
+  - FETUSDT
+  - RENDERUSDT
+  - TAOUSDT
+  - INJUSDT
+  - TIAUSDT
+  - SEIUSDT
+  - WLDUSDT
+  - PEPEUSDT
+  - SHIBUSDT
+  - FLOKIUSDT
+
+# GET /api/binance/tickers without ?symbols= (master getLiveTickers default).
+default_ticker_symbols:
+  - BTCUSDT
+  - ETHUSDT
+  - SOLUSDT
+  - BNBUSDT
+  - DOGEUSDT
+  - XRPUSDT
+  - ADAUSDT
+  - AVAXUSDT
+  - LINKUSDT
+  - SUIUSDT
+  - NEARUSDT
+  - APTUSDT
+  - ARBUSDT
+  - OPUSDT
+
+# GET /api/binance/funding-rates without ?symbols= (master getFundingRates default).
+default_funding_symbols:
+  - BTCUSDT
+  - ETHUSDT
+  - SOLUSDT
+  - BNBUSDT
+  - DOGEUSDT
+  - XRPUSDT
+  - ADAUSDT
+  - AVAXUSDT
+  - LINKUSDT
+  - SUIUSDT
+  - NEARUSDT
+  - APTUSDT

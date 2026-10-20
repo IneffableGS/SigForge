@@ -6,6 +6,8 @@ Returns structured empty responses for not-yet-wired endpoints
 """
 from __future__ import annotations
 
+import asyncio
+import logging
 import time
 from datetime import datetime, timezone
 from pathlib import Path
@@ -13,8 +15,9 @@ from typing import Any
 
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
+from starlette.concurrency import run_in_threadpool
 
 from sigforge.layer1_data.models import SnapshotQuery
 from sigforge.application.execution_admin import KillConfirmError, KillSwitch
@@ -62,39 +65,17 @@ async def bridge_health(request: Request) -> dict[str, Any]:
     }
 
 
-@router.get("/binance/symbols")
-async def bridge_binance_symbols(request: Request, search: str = "", limit: int = 50, offset: int = 0) -> dict[str, Any]:
-    try:
-        svc = _universe_service(request)
-        result = svc.list_symbols(search=search, limit=limit, offset=offset)
-        data = result.model_dump() if hasattr(result, "model_dump") else dict(result)
-        data["source"] = "python-universe-service"
-        return data
-    except Exception as exc:
-        import logging; logging.getLogger(__name__).warning("bridge symbols error: %s", exc)
-        return {"symbols": _empty_list(), "count": 0, "source": "frontend-bridge:error", "detail": str(exc)}
+# --- BINANCE PUBLIC MARKET DATA (master BinanceService / BinanceMetadataRegistry contracts) ---
+#
+# Field names follow origin/master so the ported React UI reads them as-is;
+# pre-master bridge fields are kept where they do not collide. Values Binance
+# did not return are null (master's seeded fallbacks are not reproduced). See
+# sigforge.api.binance_market_contracts for the shaping rules.
 
-
-@router.get("/binance/symbols/stats")
-async def bridge_binance_symbols_stats(request: Request) -> dict[str, Any]:
-    try:
-        svc = _universe_service(request)
-        result = svc.stats()
-        data = result.model_dump() if hasattr(result, "model_dump") else dict(result)
-        data["source"] = "python-universe-service"
-        return data
-    except Exception:
-        return {"tierCounts": {}, "totalSymbols": 0, "source": "frontend-bridge:error"}
-
-
-@router.get("/binance/tickers")
-async def bridge_binance_tickers() -> dict[str, Any]:
-    return {"tickers": _empty_list(), "source": "frontend-bridge:not-wired"}
-
-
-@router.get("/binance/account")
-async def bridge_binance_account() -> dict[str, Any]:
-    return {"connected": False, "authenticated": False, "source": "frontend-bridge:not-wired"}
+_SYMBOL_REGISTRY_CACHE: dict[str, Any] = {"rows": None, "at": 0.0, "updated_ms": None}
+_SYMBOL_REGISTRY_TTL_SEC = 300.0
+_FUNDING_INFO_CACHE: dict[str, Any] = {"payload": None, "at": 0.0}
+_FUNDING_INFO_TTL_SEC = 300.0
 
 
 async def _fapi_get(path: str, params: dict | None = None) -> Any:
@@ -106,55 +87,6 @@ async def _fapi_get(path: str, params: dict | None = None) -> Any:
         return resp.json()
 
 
-@router.get("/binance/klines")
-async def bridge_binance_klines(
-    symbol: str = "BTCUSDT",
-    interval: str = "1h",
-    limit: int = 100,
-) -> dict[str, Any]:
-    """Public Binance fapi klines (read-only, no credentials)."""
-    try:
-        raw = await _fapi_get(
-            "/fapi/v1/klines",
-            {"symbol": symbol.upper(), "interval": interval, "limit": min(max(limit, 1), 1000)},
-        )
-    except Exception as exc:
-        return {"symbol": symbol, "interval": interval, "klines": [], "source": "binance-fapi:error", "detail": str(exc)}
-    klines = [
-        {
-            "time": r[0],
-            "open": float(r[1]),
-            "high": float(r[2]),
-            "low": float(r[3]),
-            "close": float(r[4]),
-            "volume": float(r[5]),
-        }
-        for r in raw
-    ]
-    return {"symbol": symbol.upper(), "interval": interval, "klines": klines, "source": "binance-fapi-public"}
-
-
-@router.get("/binance/funding-rates")
-async def bridge_binance_funding_rates(symbol: str | None = None) -> dict[str, Any]:
-    """Public premiumIndex → funding/mark/index (read-only)."""
-    try:
-        raw = await _fapi_get("/fapi/v1/premiumIndex", {"symbol": symbol.upper()} if symbol else None)
-    except Exception as exc:
-        return {"rates": [], "source": "binance-fapi:error", "detail": str(exc)}
-    rows = raw if isinstance(raw, list) else [raw]
-    rates = [
-        {
-            "symbol": r.get("symbol"),
-            "markPrice": float(r.get("markPrice") or 0),
-            "indexPrice": float(r.get("indexPrice") or 0),
-            "fundingRate": float(r.get("lastFundingRate") or 0),
-            "nextFundingTime": r.get("nextFundingTime"),
-        }
-        for r in rows
-    ]
-    return {"rates": rates, "source": "binance-fapi-public"}
-
-
 async def _exchange_info() -> dict[str, Any]:
     now = time.monotonic()
     if _EXCHANGE_INFO_CACHE["payload"] is None or now - _EXCHANGE_INFO_CACHE["at"] > _EXCHANGE_INFO_TTL_SEC:
@@ -163,38 +95,381 @@ async def _exchange_info() -> dict[str, Any]:
     return _EXCHANGE_INFO_CACHE["payload"]
 
 
+async def _symbol_registry() -> tuple[list[dict[str, Any]], int | None, str]:
+    """exchangeInfo + 24hr ticker -> master EnrichedSymbolMeta rows (cached)."""
+    from sigforge.api import binance_market_contracts as mc
+
+    now = time.monotonic()
+    cache = _SYMBOL_REGISTRY_CACHE
+    cfg = mc.load_universe_tiers()
+    if cache["rows"] is None or now - cache["at"] > _SYMBOL_REGISTRY_TTL_SEC:
+        info, tickers = await asyncio.gather(_exchange_info(), _fapi_get("/fapi/v1/ticker/24hr"))
+        cache["rows"] = mc.build_symbol_registry(info, tickers if isinstance(tickers, list) else [], cfg)
+        cache["at"] = now
+        cache["updated_ms"] = int(time.time() * 1000)
+    return cache["rows"], cache["updated_ms"], cfg.source
+
+
+def _market_error(exc: Exception) -> str:
+    return f"{type(exc).__name__}: {exc}"
+
+
+@router.get("/binance/symbols")
+async def bridge_binance_symbols(
+    search: str = "",
+    limit: int | None = None,
+    offset: int = 0,
+    minTier: str | None = None,
+    sortBy: str | None = None,
+) -> dict[str, Any]:
+    """master GET /binance/symbols: ``{success, total, count, symbols: EnrichedSymbolMeta[]}``."""
+    from sigforge.api import binance_market_contracts as mc
+
+    if minTier and minTier not in mc.TIER_LEVEL:
+        raise HTTPException(status_code=422, detail=f"UNKNOWN_TIER: {minTier} (expected one of {list(mc.TIER_ORDER)})")
+    try:
+        registry, updated_ms, tier_source = await _symbol_registry()
+    except Exception as exc:
+        logging.getLogger(__name__).warning("bridge symbols error: %s", exc)
+        return {
+            "success": False,
+            "error": _market_error(exc),
+            "total": 0,
+            "count": 0,
+            "symbols": [],
+            "source": "binance-fapi:error",
+        }
+    rows = mc.query_symbols(registry, min_tier=minTier, search=search, sort_by=sortBy)
+    start = max(offset, 0)
+    page = rows[start : start + limit] if limit and limit > 0 else rows[start:]
+    return {
+        "success": True,
+        "total": len(rows),
+        "count": len(page),
+        "symbols": page,
+        "limit": limit,
+        "offset": start,
+        "lastUpdatedUtc": mc.ms_to_iso(updated_ms),
+        "tierConfigSource": tier_source,
+        "source": "binance-fapi-public",
+    }
+
+
+@router.get("/binance/symbols/stats")
+async def bridge_binance_symbols_stats(request: Request) -> dict[str, Any]:
+    """master GET /binance/symbols/stats: ``{success, stats: {totalSymbols, tierCounts, lastUpdatedUtc}}``.
+
+    The local UniverseService stats (exchange, mode, after_filters, ...) stay
+    under ``universe`` when that service is readable.
+    """
+    from sigforge.api import binance_market_contracts as mc
+
+    universe: dict[str, Any] | None = None
+    try:
+        result = _universe_service(request).stats()
+        universe = result.model_dump() if hasattr(result, "model_dump") else dict(result)
+    except Exception:
+        universe = None
+    try:
+        registry, updated_ms, tier_source = await _symbol_registry()
+    except Exception as exc:
+        return {
+            "success": False,
+            "error": _market_error(exc),
+            "stats": None,
+            "universe": universe,
+            "source": "binance-fapi:error",
+        }
+    return {
+        "success": True,
+        "stats": mc.pool_statistics(registry, updated_ms),
+        "universe": universe,
+        "tierConfigSource": tier_source,
+        "source": "binance-fapi-public",
+    }
+
+
+@router.get("/binance/tickers")
+async def bridge_binance_tickers(symbols: str | None = None) -> dict[str, Any]:
+    """master GET /binance/tickers: ``{tickers: {SYMBOL: {...}}}`` from public 24hr + premiumIndex."""
+    from sigforge.api import binance_market_contracts as mc
+
+    requested = mc.split_symbols(symbols) or list(mc.load_universe_tiers().default_ticker_symbols)
+    ticker_res, premium_res = await asyncio.gather(
+        _fapi_get("/fapi/v1/ticker/24hr"),
+        _fapi_get("/fapi/v1/premiumIndex"),
+        return_exceptions=True,
+    )
+    if isinstance(ticker_res, BaseException) or not isinstance(ticker_res, list):
+        detail = _market_error(ticker_res) if isinstance(ticker_res, Exception) else "ticker payload is not a list"
+        return {"tickers": {}, "error": detail, "source": "binance-fapi:error"}
+    premium_ok = isinstance(premium_res, list)
+    tickers = {str(t.get("symbol")): t for t in ticker_res if isinstance(t, dict)}
+    premiums = {str(p.get("symbol")): p for p in premium_res if isinstance(p, dict)} if premium_ok else {}
+    out = {sym: mc.ticker_item(sym, tickers[sym], premiums.get(sym)) for sym in requested if sym in tickers}
+    payload: dict[str, Any] = {
+        "tickers": out,
+        "missingSymbols": [sym for sym in requested if sym not in tickers],
+        "source": "binance-fapi-public",
+    }
+    if not premium_ok:
+        payload["premiumIndexError"] = (
+            _market_error(premium_res) if isinstance(premium_res, Exception) else "premiumIndex payload is not a list"
+        )
+    return payload
+
+
+@router.get("/binance/account")
+async def bridge_binance_account() -> dict[str, Any]:
+    """master GET /binance/account: ``{account: BinanceAccountInfo}`` (signed READ-ONLY, API key required).
+
+    Only FuturesReadOnlyAccountClient GET endpoints are used; missing
+    credentials or any failure -> ``authenticated: false`` + ``reason``.
+    """
+    from sigforge.api.binance_account_readonly import read_account
+
+    credentials = _resolve_account_credentials()
+    account = await run_in_threadpool(read_account, credentials, client_factory=_account_client)
+    return {"account": account}
+
+
+def _resolve_account_credentials() -> Any:
+    """Mainnet read-only pair (BINANCE_API_KEY / BINANCE_API_SECRET) or None."""
+    from sigforge.application.binance_funding_income import resolve_binance_credentials
+
+    try:
+        return resolve_binance_credentials()
+    except Exception:
+        return None
+
+
+def _account_client(credentials: Any, transport: Any) -> Any:
+    from sigforge.api.binance_account_readonly import build_account_client
+
+    return build_account_client(credentials, transport)
+
+
+@router.get("/binance/klines")
+async def bridge_binance_klines(
+    symbol: str = "BTCUSDT",
+    interval: str = "1h",
+    limit: int = 100,
+) -> Any:
+    """master GET /binance/klines: public fapi klines with ``timestamp`` (+ legacy ``time``).
+
+    Native fapi intervals pass through; master's ``6M``/``12M`` are aggregated
+    from real ``1M`` bars. ``1s`` exists only on Binance *spot*, so it is
+    refused (422) rather than silently served from another venue or interval.
+    ``ma20``/``ma50``/``rsi`` are computed from the returned bars only.
+    """
+    from sigforge.api import binance_market_contracts as mc
+
+    clean = mc.clean_symbol(symbol)
+    tf = mc.normalize_interval(interval)
+    months = mc.AGGREGATED_MONTH_INTERVALS.get(tf)
+    if tf not in mc.FAPI_KLINE_INTERVALS and months is None:
+        return JSONResponse(
+            status_code=422,
+            content={
+                "symbol": clean,
+                "interval": interval,
+                "klines": [],
+                "error": f"INTERVAL_UNSUPPORTED: {interval!r} is not a Binance USD-M futures kline interval",
+                "supportedIntervals": [*mc.FAPI_KLINE_INTERVALS, *mc.AGGREGATED_MONTH_INTERVALS],
+                "source": "frontend-bridge:unsupported-interval",
+            },
+        )
+    bars = min(max(limit, 1), 1500)
+    fetch_interval, fetch_limit = ("1M", min(bars * months, 1500)) if months else (tf, bars)
+    try:
+        raw = await _fapi_get(
+            "/fapi/v1/klines",
+            {"symbol": clean, "interval": fetch_interval, "limit": fetch_limit},
+        )
+        rows = mc.kline_rows(raw)
+    except Exception as exc:
+        return {
+            "symbol": clean,
+            "interval": interval,
+            "klines": [],
+            "error": _market_error(exc),
+            "source": "binance-fapi:error",
+            "detail": str(exc),
+        }
+    if months:
+        rows = mc.aggregate_months(rows, months)[-bars:]
+    payload: dict[str, Any] = {
+        "symbol": clean,
+        "interval": tf,
+        "klines": mc.add_indicators(rows),
+        "indicators": {"ma20": "SMA(close,20)", "ma50": "SMA(close,50)", "rsi": "Wilder RSI(14)"},
+        "source": "binance-fapi-public",
+    }
+    if months:
+        payload["aggregatedFrom"] = "1M"
+    return payload
+
+
+async def _funding_intervals() -> dict[str, int] | None:
+    """Per-symbol funding interval hours from public /fapi/v1/fundingInfo (cached)."""
+    from sigforge.api.binance_market_contracts import to_int
+
+    now = time.monotonic()
+    if _FUNDING_INFO_CACHE["payload"] is None or now - _FUNDING_INFO_CACHE["at"] > _FUNDING_INFO_TTL_SEC:
+        try:
+            raw = await _fapi_get("/fapi/v1/fundingInfo")
+        except Exception:
+            return None
+        intervals: dict[str, int] = {}
+        for row in raw if isinstance(raw, list) else []:
+            hours = to_int(row.get("fundingIntervalHours")) if isinstance(row, dict) else None
+            if hours and hours > 0:
+                intervals[str(row.get("symbol"))] = hours
+        _FUNDING_INFO_CACHE["payload"] = intervals
+        _FUNDING_INFO_CACHE["at"] = now
+    return _FUNDING_INFO_CACHE["payload"]
+
+
+@router.get("/binance/funding-rates")
+async def bridge_binance_funding_rates(symbol: str | None = None, symbols: str | None = None) -> dict[str, Any]:
+    """master GET /binance/funding-rates ``{fundingRates: [...]}`` + legacy ``rates`` (public premiumIndex)."""
+    from sigforge.api import binance_market_contracts as mc
+
+    legacy_single = mc.clean_symbol(symbol) if symbol else None
+    try:
+        raw = await _fapi_get("/fapi/v1/premiumIndex", {"symbol": legacy_single} if legacy_single else None)
+    except Exception as exc:
+        return {"fundingRates": [], "rates": [], "error": _market_error(exc), "source": "binance-fapi:error", "detail": str(exc)}
+    rows = [r for r in (raw if isinstance(raw, list) else [raw]) if isinstance(r, dict)]
+    by_symbol = {str(r.get("symbol")): r for r in rows}
+    requested = mc.split_symbols(symbols) or (
+        [legacy_single] if legacy_single else list(mc.load_universe_tiers().default_funding_symbols)
+    )
+    intervals = await _funding_intervals()
+    now_ms = int(time.time() * 1000)
+    funding = [
+        mc.funding_item(by_symbol[sym], now_ms=now_ms, interval_hours=(intervals or {}).get(sym))
+        for sym in requested
+        if sym in by_symbol
+    ]
+    return {
+        "fundingRates": funding,
+        "missingSymbols": [sym for sym in requested if sym not in by_symbol],
+        "rates": [mc.legacy_funding_rate(r) for r in rows],
+        "fundingIntervalsAvailable": intervals is not None,
+        "source": "binance-fapi-public",
+    }
+
+
 @router.get("/binance/exchange-info")
 async def bridge_binance_exchange_info() -> dict[str, Any]:
+    """master GET /binance/exchange-info: ``{success, count, specs: ContractFilterSpec[]}`` (+ raw ``exchangeInfo``)."""
+    from sigforge.api.binance_market_contracts import contract_filter_spec
+
     try:
         info = await _exchange_info()
     except Exception as exc:
         raise HTTPException(status_code=502, detail=f"BINANCE_EXCHANGE_INFO_ERROR: {exc}") from exc
-    return {"source": "binance-fapi-public", "exchangeInfo": info}
+    specs = [
+        contract_filter_spec(entry)
+        for entry in info.get("symbols", [])
+        if isinstance(entry, dict) and entry.get("contractType") == "PERPETUAL" and entry.get("quoteAsset") == "USDT"
+    ]
+    return {"success": True, "count": len(specs), "specs": specs, "source": "binance-fapi-public", "exchangeInfo": info}
 
 
 @router.get("/binance/spec/{symbol}")
 async def bridge_binance_symbol_spec(symbol: str) -> dict[str, Any]:
-    """Per-symbol contract spec from public exchangeInfo filters."""
+    """master GET /binance/spec/:symbol ``{success, spec}`` + legacy raw filter fields; 404 if unlisted."""
+    from sigforge.api.binance_market_contracts import clean_symbol, contract_filter_spec
+
     try:
         info = await _exchange_info()
     except Exception as exc:
         raise HTTPException(status_code=502, detail=f"BINANCE_EXCHANGE_INFO_ERROR: {exc}") from exc
-    target = symbol.upper().replace("/", "")
+    target = clean_symbol(symbol)
     for entry in info.get("symbols", []):
         if entry.get("symbol") == target:
-            return {"symbol": target, "filters": entry.get("filters", []), "contractType": entry.get("contractType"), "status": entry.get("status"), "source": "binance-fapi-public"}
+            return {
+                "success": True,
+                "spec": contract_filter_spec(entry),
+                "symbol": target,
+                "filters": entry.get("filters", []),
+                "contractType": entry.get("contractType"),
+                "status": entry.get("status"),
+                "source": "binance-fapi-public",
+            }
     raise HTTPException(status_code=404, detail=f"SYMBOL_NOT_FOUND: {target}")
 
 
+async def _detect_outbound_ip() -> str | None:
+    """Optional public-IP lookup (master uses api.ipify.org); None on any failure."""
+    from sigforge.layer1_data.http_client import market_data_http_client
+
+    try:
+        async with market_data_http_client(timeout=3.0) as client:
+            resp = await client.get("https://api.ipify.org", params={"format": "json"})
+            resp.raise_for_status()
+            ip = resp.json().get("ip")
+            return str(ip) if ip else None
+    except Exception:
+        return None
+
+
 @router.get("/binance/test-connection")
-async def bridge_binance_test_connection() -> dict[str, Any]:
-    """Public connectivity probe against fapi ping."""
+async def bridge_binance_test_connection(detectIp: bool = True) -> dict[str, Any]:
+    """master GET /binance/test-connection (API key required).
+
+    Public fapi ping + optional public-IP lookup + the same signed READ-ONLY
+    ``/fapi/v2/account`` probe as /binance/account. Spot is not probed: the
+    read-only client's allowlist is USD-M futures only.
+    """
+    from sigforge.api.binance_account_readonly import probe_futures_account
+
     started = time.monotonic()
+    ping_detail = None
     try:
         await _fapi_get("/fapi/v1/ping")
+        ping, latency = True, int((time.monotonic() - started) * 1000)
     except Exception as exc:
-        return {"connected": False, "detail": str(exc), "source": "binance-fapi-public"}
-    return {"connected": True, "latencyMs": int((time.monotonic() - started) * 1000), "source": "binance-fapi-public"}
+        ping, latency, ping_detail = False, None, str(exc)
+    detected_ip = await _detect_outbound_ip() if detectIp else None
+    credentials = _resolve_account_credentials()
+    futures_status, rejected_ip = await run_in_threadpool(
+        probe_futures_account, credentials, client_factory=_account_client
+    )
+    if credentials is None:
+        diagnosis = "未配置 API Key 与 Secret"
+    elif futures_status.get("ok"):
+        diagnosis = "币安合约只读连接正常（签名账户查询成功）。"
+    elif futures_status.get("code") == -2015:
+        diagnosis = (
+            f"币安拒绝访问 (错误码 -2015)。请求出口 IP 为 {rejected_ip or detected_ip or 'unknown'}。"
+            "请将该 IP 添加至币安白名单，并确保开启「允许读取」与「允许合约」权限。"
+        )
+    else:
+        diagnosis = f"币安返回状态: {futures_status.get('message') or '未知错误'}"
+    payload: dict[str, Any] = {
+        "ping": ping,
+        "pingLatencyMs": latency,
+        "detectedIp": detected_ip,
+        "rejectedIp": rejected_ip,
+        "spotStatus": {
+            "ok": False,
+            "code": None,
+            "message": "NOT_PROBED: spot account is outside the read-only USD-M futures allowlist",
+            "probed": False,
+        },
+        "futuresStatus": futures_status,
+        "diagnosis": diagnosis,
+        "hasApiKey": credentials is not None,
+        "connected": ping,
+        "latencyMs": latency,
+        "source": "binance-fapi-public+signed-read-only",
+    }
+    if ping_detail:
+        payload["detail"] = ping_detail
+    return payload
 
 
 @router.get("/data-layers")
@@ -403,8 +678,20 @@ async def bridge_evaluate_d8(request: Request, body: EvaluateD8Body) -> dict[str
 
 
 @router.get("/binance/leverage-brackets")
-async def bridge_binance_leverage_brackets_not_wired() -> dict[str, Any]:
-    raise HTTPException(status_code=501, detail="NOT_WIRED: /fapi/v1/leverageBracket requires signed auth; frontend uses static official table")
+async def bridge_binance_leverage_brackets(symbol: str = "SOLUSDT") -> dict[str, Any]:
+    """master GET /binance/leverage-brackets ``{symbol, maxLeverage}`` from the static
+    official table (master BINANCE_OFFICIAL_MAX_LEVERAGE); no signed leverageBracket call."""
+    from sigforge.api.binance_market_contracts import BINANCE_OFFICIAL_MAX_LEVERAGE, clean_symbol, max_leverage
+
+    clean = clean_symbol(symbol)
+    value, listed = max_leverage(clean)
+    return {
+        "symbol": clean,
+        "maxLeverage": value,
+        "listed": listed,
+        "table": dict(BINANCE_OFFICIAL_MAX_LEVERAGE),
+        "source": "static-official-table",
+    }
 
 
 @router.get("/notifications/config")

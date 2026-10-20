@@ -20,6 +20,9 @@ _PUBLIC_PREFIXES = (
 # The /api frontend bridge is public for reads only; writes (kill switch,
 # D7 issue/revoke, ...) need the key like every other protected path.
 _PUBLIC_READ_PREFIXES = ("/api",)
+# Sensitive bridge reads (signed read-only Binance account data) need the key
+# even for GET.
+_SENSITIVE_READ_PREFIXES = ("/api/binance/account", "/api/binance/test-connection")
 _SAFE_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
 
 
@@ -42,7 +45,9 @@ class APIKeyMiddleware(BaseHTTPMiddleware):
     async def dispatch(self, request: Request, call_next):
         path = request.url.path
         if _under(path, _PUBLIC_PREFIXES) or (
-            request.method in _SAFE_METHODS and _under(path, _PUBLIC_READ_PREFIXES)
+            request.method in _SAFE_METHODS
+            and _under(path, _PUBLIC_READ_PREFIXES)
+            and not _under(path.rstrip("/") or "/", _SENSITIVE_READ_PREFIXES)
         ):
             return await call_next(request)
         auth = request.headers.get("Authorization", "")

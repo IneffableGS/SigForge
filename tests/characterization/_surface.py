@@ -16,7 +16,8 @@ from typing import Any
 API_KEY = "characterization-key"
 
 # Read-only GET endpoints that answer offline with a static-data paper app.
-# Network-backed endpoints (Binance REST, data-layers hub) are excluded.
+# Network-backed endpoints (Binance REST incl. /api/binance/tickers and the
+# signed read-only /api/binance/account, data-layers hub) are excluded.
 OFFLINE_GET_PATHS = (
     "/health",
     "/ui/config",
@@ -42,8 +43,6 @@ OFFLINE_GET_PATHS = (
     "/api/models",
     "/api/observability/metrics",
     "/api/observability/logs",
-    "/api/binance/tickers",
-    "/api/binance/account",
     "/api/binance/leverage-brackets",
     "/api/notifications/config",
     "/api/baseline/manifest",
