@@ -1,6 +1,7 @@
-import React, { useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useSigForge } from '../context/SigForgeContext';
-import { formatUsdt, formatBps } from '../utils/math';
+import { formatUsdt, formatBps, isNum } from '../utils/math';
+import { getMaxBinanceLeverage } from '../utils/leverageBrackets';
 import {
   Sliders,
   ShieldCheck,
@@ -8,493 +9,821 @@ import {
   Play,
   CheckCircle2,
   XCircle,
-  FileText,
-  DollarSign,
-  TrendingDown,
-  TrendingUp,
   RefreshCw,
   AlertCircle,
   Key,
-  Lock,
   Database,
+  Crosshair,
+  RotateCcw,
+  FlaskConical,
+  Fingerprint,
+  CircleDashed,
 } from 'lucide-react';
 import { apiFetch } from '../utils/api';
+
+/**
+ * Controlled Simulation & Intent Truth — 4-step flow.
+ *
+ * 1. Verify the trade intent (parameters, exchange limits, intent digest).
+ * 2. Human D7 authorization: issue / select / revoke (POST /api/governance/issue-d7, /revoke-d7).
+ * 3. Run the sandbox (POST /api/simulation/run) and show the D8 eligibility lights
+ *    (POST /api/governance/evaluate-d8).
+ * 4. Fill / slippage / fee result and the WAL ledger
+ *    (GET /api/simulation/p2/ledger-state, GET /api/simulation/p2/wal-records).
+ *
+ * Everything on this page is SANDBOX EVIDENCE. The backend runs it against a fake
+ * exchange; nothing here places a venue order or grants trading authority.
+ */
+
+type Side = 'BUY' | 'SELL';
+
+const MIN_NOTIONAL_USDT = 5; // Binance USDⓈ-M minimum order notional
+
+/** Plain-language labels for the eight D8 conditions returned by the backend. */
+const D8_CONDITIONS: { key: string; label: string; source: 'operator' | 'backend' }[] = [
+  { key: 'authorization_valid', label: 'A valid human authorization is selected', source: 'operator' },
+  { key: 'runtime_readiness_valid', label: 'Runtime is ready (feeds, venue link)', source: 'backend' },
+  { key: 'canonical_production_provenance_valid', label: 'Strategy provenance chain verified', source: 'operator' },
+  { key: 'trade_intent_valid', label: 'Trade intent verified (step 1)', source: 'operator' },
+  { key: 'risk_valid', label: 'Size and leverage within the authorization', source: 'operator' },
+  { key: 'hitl_valid', label: 'Human confirmation given', source: 'operator' },
+  { key: 'cross_state_invariant_valid', label: 'System state is consistent', source: 'backend' },
+  { key: 'venue_valid', label: 'Real venue checks passed', source: 'operator' },
+];
+
+function cleanSymbol(sym: string): string {
+  return sym.replace('/', '').toUpperCase();
+}
+
+function parsePositive(raw: string): number | null {
+  const v = Number(raw);
+  return Number.isFinite(v) && v > 0 ? v : null;
+}
+
+function stableJson(obj: Record<string, unknown>): string {
+  return JSON.stringify(Object.keys(obj).sort().reduce<Record<string, unknown>>((acc, k) => {
+    acc[k] = obj[k];
+    return acc;
+  }, {}));
+}
+
+async function sha256Hex(text: string): Promise<string | null> {
+  try {
+    const subtle = globalThis.crypto?.subtle;
+    if (!subtle) return null; // not a secure context (e.g. plain http on a LAN address)
+    const buf = await subtle.digest('SHA-256', new TextEncoder().encode(text));
+    return Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2, '0')).join('');
+  } catch {
+    return null;
+  }
+}
+
+/** Authorization records may come in the bridge's or the master's field names. */
+function authView(a: any) {
+  const id: string = a?.authorization_id ?? '';
+  const revoked: boolean = a?.is_revoked === true || a?.status === 'REVOKED';
+  const validUntil: string | null = a?.valid_until_utc ?? a?.valid_until ?? null;
+  const validFrom: string | null = a?.valid_from_utc ?? a?.valid_from ?? null;
+  const maxNotional = Number(a?.maximum_notional_usdt ?? a?.maximum_notional);
+  const maxLeverage = Number(a?.maximum_leverage ?? a?.risk_scope?.maximum_leverage);
+  const now = Date.now();
+  const inWindow =
+    (!validFrom || new Date(validFrom).getTime() <= now) && (!!validUntil && new Date(validUntil).getTime() >= now);
+  return {
+    id,
+    symbol: String(a?.symbol ?? ''),
+    approvedBy: String(a?.approved_by ?? ''),
+    revoked,
+    validUntil,
+    inWindow,
+    maxNotional: Number.isFinite(maxNotional) ? maxNotional : null,
+    maxLeverage: Number.isFinite(maxLeverage) ? maxLeverage : null,
+    attemptCap: a?.attempt_cap ?? null,
+  };
+}
+
+const Light: React.FC<{ state: boolean | null; label: string; hint?: string }> = ({ state, label, hint }) => (
+  <div className="flex items-start space-x-2 p-2 rounded-lg bg-slate-950/70 border border-slate-800 text-[11px] font-mono">
+    {state === true ? (
+      <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0 mt-0.5" />
+    ) : state === false ? (
+      <XCircle className="w-3.5 h-3.5 text-rose-400 shrink-0 mt-0.5" />
+    ) : (
+      <CircleDashed className="w-3.5 h-3.5 text-slate-500 shrink-0 mt-0.5" />
+    )}
+    <div>
+      <div className={state === true ? 'text-emerald-300' : state === false ? 'text-rose-300' : 'text-slate-400'}>{label}</div>
+      {hint && <div className="text-[10px] text-slate-500">{hint}</div>}
+    </div>
+  </div>
+);
+
+const StepHeader: React.FC<{ n: number; title: string; done: boolean; subtitle: string }> = ({ n, title, done, subtitle }) => (
+  <div className="flex items-start justify-between pb-3 border-b border-slate-800">
+    <div className="flex items-start space-x-3">
+      <span
+        className={`w-7 h-7 rounded-lg flex items-center justify-center text-xs font-black font-mono border ${
+          done ? 'bg-emerald-950 text-emerald-300 border-emerald-700' : 'bg-slate-900 text-cyan-300 border-slate-700'
+        }`}
+      >
+        {done ? <CheckCircle2 className="w-4 h-4" /> : n}
+      </span>
+      <div>
+        <h3 className="font-extrabold text-sm text-slate-100">{title}</h3>
+        <p className="text-[11px] text-slate-400 mt-0.5">{subtitle}</p>
+      </div>
+    </div>
+  </div>
+);
 
 export const ControlledSimulationView: React.FC = () => {
   const {
     selectedSymbol,
+    selectedTimeframe,
     currentSnapshot,
+    latestAnalysis,
+    councilConsensus,
+    selectedLeverage,
     authorizations,
-    attemptLedger,
-    executionTruths,
-    economicSamples,
-    researchIntents,
     issueD7Authorization,
     revokeD7Authorization,
     runControlledSimulation,
     refreshBackendData,
   } = useSigForge();
 
-  const [requestedPrice, setRequestedPrice] = useState<number>(currentSnapshot ? currentSnapshot.markPrice : 150);
-  const [requestedQty, setRequestedQty] = useState<number>(2.0);
-  const [hitlConfirmed, setHitlConfirmed] = useState<boolean>(true);
+  // ---------------- Step 1: intent parameters ----------------
+  const [symbol, setSymbol] = useState<string>(selectedSymbol);
+  const [side, setSide] = useState<Side>('BUY');
+  const [qtyInput, setQtyInput] = useState<string>('');
+  const [priceInput, setPriceInput] = useState<string>('');
+  const [leverage, setLeverage] = useState<number>(1);
+  const [verifiedDigest, setVerifiedDigest] = useState<string | null>(null);
+  const [digest, setDigest] = useState<string | null>(null);
+
+  const qty = parsePositive(qtyInput);
+  const price = parsePositive(priceInput);
+  const notional = qty !== null && price !== null ? qty * price : null;
+  const maxLev = getMaxBinanceLeverage(symbol);
+
+  const intentPayload = useMemo(
+    () => ({ symbol: cleanSymbol(symbol), side, qty: qty ?? null, price: price ?? null, leverage }),
+    [symbol, side, qty, price, leverage],
+  );
+  const intentJson = useMemo(() => stableJson(intentPayload), [intentPayload]);
+
+  useEffect(() => {
+    let alive = true;
+    sha256Hex(intentJson).then(h => {
+      if (alive) setDigest(h);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [intentJson]);
+
+  const checks = [
+    { ok: /^[A-Z0-9]+USDT$/.test(cleanSymbol(symbol)), label: 'Symbol is a USDT-margined perpetual' },
+    { ok: qty !== null, label: 'Quantity is a positive number' },
+    { ok: price !== null, label: 'Reference price is a positive number' },
+    { ok: notional !== null && notional >= MIN_NOTIONAL_USDT, label: `Notional ≥ ${MIN_NOTIONAL_USDT} USDT (exchange minimum)` },
+    { ok: leverage >= 1 && leverage <= maxLev, label: `Leverage between 1x and ${maxLev}x` },
+  ];
+  const allChecksPass = checks.every(c => c.ok);
+  const intentVerified = verifiedDigest !== null && verifiedDigest === intentJson;
+
+  const syncFromActiveSymbol = () => {
+    setSymbol(selectedSymbol);
+    if (currentSnapshot && isNum(currentSnapshot.markPrice) && currentSnapshot.markPrice > 0) {
+      setPriceInput(String(currentSnapshot.markPrice));
+    }
+    const dir: string | undefined = latestAnalysis?.consensusDirection;
+    if (dir?.includes('SELL')) setSide('SELL');
+    else if (dir?.includes('BUY')) setSide('BUY');
+    else if (councilConsensus.overallStance === 'SHORT') setSide('SELL');
+    else if (councilConsensus.overallStance === 'LONG') setSide('BUY');
+    const lev = latestAnalysis?.executionIntent?.recommendedLeverage ?? councilConsensus.recommendedLeverage ?? selectedLeverage;
+    if (isNum(lev)) setLeverage(Math.max(1, Math.min(getMaxBinanceLeverage(selectedSymbol), Math.round(lev))));
+    if (isNum(latestAnalysis?.executionIntent?.quantity)) setQtyInput(String(latestAnalysis.executionIntent.quantity));
+  };
+
+  // ---------------- Step 2: D7 authorization ----------------
+  const [issuedLocally, setIssuedLocally] = useState<any[]>([]);
   const [selectedAuthId, setSelectedAuthId] = useState<string>('');
-  const [isSimulating, setIsSimulating] = useState<boolean>(false);
-  const [simResult, setSimResult] = useState<any>(null);
+  const [hitlConfirmed, setHitlConfirmed] = useState<boolean>(false);
+  const [d7Form, setD7Form] = useState({
+    strategy_decision_id: '',
+    approved_by: '',
+    approval_provenance: '',
+    account_scope: '',
+    maximum_notional: '',
+    maximum_capital: '',
+    valid_minutes: '60',
+  });
+  const [d7Busy, setD7Busy] = useState<boolean>(false);
+  const [d7Message, setD7Message] = useState<{ ok: boolean; text: string } | null>(null);
 
-  // P2 Persistent Economic Ledger state
-  const [p2LedgerState, setP2LedgerState] = useState<any>(null);
+  const allAuths = useMemo(() => {
+    const byId = new Map<string, any>();
+    [...issuedLocally, ...(authorizations || [])].forEach((a: any) => {
+      if (a?.authorization_id) byId.set(a.authorization_id, { ...(byId.get(a.authorization_id) || {}), ...a });
+    });
+    return Array.from(byId.values()).map(authView);
+  }, [issuedLocally, authorizations]);
+  const selectedAuth = allAuths.find(a => a.id === selectedAuthId) ?? null;
 
-  const fetchP2State = async () => {
-    try {
-      const res = await apiFetch('/api/simulation/p2/ledger-state');
-      if (res.ok) {
-        const data = await res.json();
-        setP2LedgerState(data.state);
-      }
-    } catch {
-      // ignore
+  const handleIssueD7 = async () => {
+    setD7Message(null);
+    const maxNotional = parsePositive(d7Form.maximum_notional);
+    const maxCapital = parsePositive(d7Form.maximum_capital);
+    const minutes = parsePositive(d7Form.valid_minutes);
+    if (!d7Form.approved_by.trim()) {
+      setD7Message({ ok: false, text: 'An accountable human approver name is required (AI cannot approve).' });
+      return;
+    }
+    if (!d7Form.strategy_decision_id.trim() || !d7Form.approval_provenance.trim() || !d7Form.account_scope.trim()) {
+      setD7Message({ ok: false, text: 'Decision ID, approval reference and account scope are required.' });
+      return;
+    }
+    if (maxNotional === null || maxCapital === null || minutes === null) {
+      setD7Message({ ok: false, text: 'Maximum notional, maximum capital and validity must be positive numbers.' });
+      return;
+    }
+    setD7Busy(true);
+    const now = new Date();
+    const result = await issueD7Authorization({
+      strategy_decision_id: d7Form.strategy_decision_id.trim(),
+      approved_by: d7Form.approved_by.trim(),
+      approval_provenance: d7Form.approval_provenance.trim(),
+      symbol: cleanSymbol(symbol),
+      account_scope: d7Form.account_scope.trim(),
+      maximum_notional: maxNotional,
+      maximum_capital: maxCapital,
+      risk_scope: 'single_symbol',
+      valid_from: now.toISOString(),
+      valid_until: new Date(now.getTime() + minutes * 60_000).toISOString(),
+      attempt_cap: 1,
+    });
+    setD7Busy(false);
+    if (result.authorization) {
+      setIssuedLocally(prev => [result.authorization, ...prev]);
+      if (result.authorization.authorization_id) setSelectedAuthId(result.authorization.authorization_id);
+      setD7Message({ ok: true, text: `Authorization ${result.authorization.authorization_id || ''} issued and recorded.` });
+    } else {
+      setD7Message({ ok: false, text: `Rejected by the backend: ${result.error || 'unknown reason'}` });
     }
   };
 
-  React.useEffect(() => {
-    fetchP2State();
-  }, []);
-
-  // Quick helper to issue a test D7 authorization
-  const handleIssueTestAuth = async () => {
-    const symbolClean = selectedSymbol.replace('/', '');
-    const now = Date.now();
-    await issueD7Authorization({
-      authorization_id: `AUTH-D7-${Date.now().toString().slice(-6)}-${symbolClean}`,
-      strategy_decision_id: `DEC-${Date.now().toString().slice(-6)}`,
-      authority_id: 'AUTH-STRAT-PROD-001',
-      certification_decision_ref: 'CERT-RECORD-CANONICAL-001',
-      candidate_id: 'CAND-CANONICAL-001',
-      strategy_identity: 'FundingCarry_v1',
-      strategy_version: '1.2.0',
-      strategy_definition_fingerprint: 'FP-STRAT-DEF-001',
-      symbol: symbolClean,
-      venue: 'BINANCE_FUTURES',
-      account_scope_id: 'FUT-ACCT-SCOPE-1',
-      maximum_notional_usdt: 5000,
-      maximum_capital_usdt: 5000,
-      maximum_position_pct: 0.08,
-      maximum_leverage: 3.0,
-      valid_from_utc: new Date(now - 1000).toISOString(),
-      valid_until_utc: new Date(now + 3600000).toISOString(),
-      approved_by: 'HUMAN_GOVERNANCE_DECISION',
-    });
+  const handleRevoke = async (authId: string) => {
+    const revokedBy = d7Form.approved_by.trim();
+    if (!revokedBy) {
+      setD7Message({ ok: false, text: 'Enter your name in "Approved by (human)" before revoking.' });
+      return;
+    }
+    const reason = window.prompt(`Reason for revoking ${authId}?`, 'Revoked from the controlled-simulation page');
+    if (reason === null) return;
+    const ok = await revokeD7Authorization(authId, revokedBy, reason || 'Revoked from the controlled-simulation page');
+    if (ok) {
+      setIssuedLocally(prev => prev.map(a => (a.authorization_id === authId ? { ...a, status: 'REVOKED', is_revoked: true } : a)));
+      if (selectedAuthId === authId) setSelectedAuthId('');
+    }
+    setD7Message({ ok, text: ok ? `Authorization ${authId} revoked.` : `Revocation of ${authId} was rejected by the backend.` });
   };
 
-  const handleRunSimulation = async () => {
-    setIsSimulating(true);
+  const fillD7FromIntent = () => {
+    setD7Form(f => ({
+      ...f,
+      maximum_notional: notional !== null ? String(Number(notional.toFixed(2))) : f.maximum_notional,
+      maximum_capital: notional !== null ? String(Number((notional / Math.max(1, leverage)).toFixed(2))) : f.maximum_capital,
+      valid_minutes: '60',
+    }));
+  };
+
+  // ---------------- Step 3: sandbox run + D8 lights ----------------
+  const [isRunning, setIsRunning] = useState<boolean>(false);
+  const [d8Verdict, setD8Verdict] = useState<any>(null);
+  const [d8Error, setD8Error] = useState<string | null>(null);
+  const [simResult, setSimResult] = useState<any>(null);
+
+  const operatorConditions = {
+    authorization_valid: !!selectedAuth && !selectedAuth.revoked && selectedAuth.inWindow && selectedAuth.symbol.replace('/', '') === cleanSymbol(symbol),
+    canonical_production_provenance_valid: false, // cannot be verified from the browser
+    trade_intent_valid: intentVerified,
+    risk_valid:
+      !!selectedAuth &&
+      notional !== null &&
+      selectedAuth.maxNotional !== null &&
+      notional <= selectedAuth.maxNotional &&
+      (selectedAuth.maxLeverage === null || leverage <= selectedAuth.maxLeverage),
+    hitl_valid: hitlConfirmed,
+    venue_valid: false, // the sandbox never touches a real venue
+  };
+
+  const handleRun = async () => {
+    setIsRunning(true);
+    setD8Error(null);
+    setSimResult(null);
+    // D8 eligibility verdict (information only: the sandbox never trades).
+    try {
+      const res = await apiFetch('/api/governance/evaluate-d8', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(operatorConditions),
+      });
+      const data = await res.json().catch(() => null);
+      if (res.ok) setD8Verdict(data?.verdict ?? null);
+      else setD8Error(String(data?.detail ?? `HTTP ${res.status}`));
+    } catch (err: any) {
+      setD8Error(err?.message || 'D8 evaluation failed');
+    }
+
     const result = await runControlledSimulation({
-      requestedPrice,
-      requestedQty,
-      authorizationId: selectedAuthId ? selectedAuthId : undefined,
+      symbol: cleanSymbol(symbol),
+      side,
+      requestedPrice: price,
+      requestedQty: qty,
+      leverage,
+      authorizationId: selectedAuthId || undefined,
       hitlConfirmed,
+      intentDigest: digest,
+      decision: {
+        decision_id: `UI-SANDBOX-${Date.now()}`,
+        symbol: cleanSymbol(symbol),
+        direction: side === 'SELL' ? 'SHORT' : 'LONG',
+        side,
+        conviction: isNum(latestAnalysis?.confidence) ? latestAnalysis.confidence : null,
+        expected_edge_bps: isNum(latestAnalysis?.grossEdgeBps) ? latestAnalysis.grossEdgeBps : null,
+        timeframe: latestAnalysis?.timeframe ?? selectedTimeframe,
+        generated_at_utc: new Date().toISOString(),
+        source: 'controlled-simulation-ui',
+      },
     });
     setSimResult(result);
-    await fetchP2State();
-    setIsSimulating(false);
+    setIsRunning(false);
+    await fetchWal();
   };
+
+  // ---------------- Step 4: WAL ledger ----------------
+  const [ledgerState, setLedgerState] = useState<any>(null);
+  const [walRecords, setWalRecords] = useState<any[]>([]);
+  const [walError, setWalError] = useState<string | null>(null);
+  const [walLoading, setWalLoading] = useState<boolean>(false);
+
+  const fetchWal = useCallback(async () => {
+    setWalLoading(true);
+    setWalError(null);
+    try {
+      const [sRes, rRes] = await Promise.all([
+        apiFetch('/api/simulation/p2/ledger-state'),
+        apiFetch('/api/simulation/p2/wal-records'),
+      ]);
+      const sData = await sRes.json().catch(() => null);
+      const rData = await rRes.json().catch(() => null);
+      if (sRes.ok) setLedgerState(sData?.state ?? null);
+      if (rRes.ok) setWalRecords(Array.isArray(rData?.records) ? rData.records : []);
+      if (!sRes.ok || !rRes.ok) {
+        const detail = (!sRes.ok ? sData?.detail : rData?.detail) ?? `HTTP ${!sRes.ok ? sRes.status : rRes.status}`;
+        setWalError(String(typeof detail === 'string' ? detail : JSON.stringify(detail)));
+      }
+    } catch (err: any) {
+      setWalError(err?.message || 'Ledger unavailable');
+    } finally {
+      setWalLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    fetchWal();
+  }, [fetchWal]);
+
+  const resetSafeDefaults = () => {
+    setSymbol(selectedSymbol);
+    setSide('BUY');
+    setQtyInput('');
+    setPriceInput('');
+    setLeverage(1);
+    setVerifiedDigest(null);
+    setSelectedAuthId('');
+    setHitlConfirmed(false);
+    setSimResult(null);
+    setD8Verdict(null);
+    setD8Error(null);
+    setD7Message(null);
+  };
+
+  const exec = simResult?.execution_truth ?? null;
+  const econ = simResult?.economic_sample ?? null;
+  const fillPrice: number | null = isNum(exec?.avg_fill_price) ? exec.avg_fill_price : null;
+  const requestedPrice: number | null = isNum(simResult?.intent?.requested_price) ? simResult.intent.requested_price : price;
+  const priceDiffBps =
+    fillPrice !== null && requestedPrice !== null && requestedPrice > 0
+      ? ((fillPrice - requestedPrice) / requestedPrice) * 10_000
+      : null;
+  const d8Conditions: Record<string, boolean> | null = d8Verdict?.conditions ?? null;
 
   return (
     <div className="space-y-6">
-      {/* Top Banner: Goal 2 Mandate */}
+      {/* Header + quick actions */}
       <div className="bg-[#0f172a] border border-slate-800 rounded-xl p-5 shadow-xl">
-        <div className="flex flex-wrap items-center justify-between gap-4 pb-4 border-b border-slate-800">
+        <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
             <div className="flex items-center space-x-2">
               <Sliders className="w-5 h-5 text-cyan-400" />
-              <h2 className="text-lg font-black text-slate-100">
-                Goal 2 — Controlled Simulation & Execution-Truth Loop
-              </h2>
-            </div>
-            <p className="text-xs text-slate-400 mt-1">
-              Verifies D7 Human Authorization, D8 8-Predicate Fail-Closed Conjunct, C07/C08 Double-Gate Admission, OMS Matching, and Economic Sample derivation.
-            </p>
-          </div>
-
-          <div className="flex items-center space-x-3">
-            <div className="flex items-center space-x-2 bg-slate-900 px-3 py-1.5 rounded-lg border border-slate-800 font-mono text-xs">
-              <span className="text-slate-400">D8 Derived Verdict:</span>
-              <span className="px-2 py-0.5 rounded font-bold bg-rose-950 text-rose-300 border border-rose-800">
-                FAIL_CLOSED (FALSE)
+              <h2 className="text-lg font-black text-slate-100">Controlled Simulation & Intent Truth</h2>
+              <span className="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-amber-950 text-amber-300 border border-amber-800">
+                SANDBOX ONLY
               </span>
             </div>
+            <p className="text-xs text-slate-400 mt-1">
+              Check a trade intent, attach a human authorization, run it in the sandbox and inspect the fill and ledger.
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2 text-xs font-bold">
             <button
-              onClick={() => refreshBackendData()}
-              className="p-1.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-300"
-              title="Refresh State"
+              onClick={syncFromActiveSymbol}
+              className="flex items-center space-x-1.5 px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-cyan-300 border border-slate-700"
+              title="Copy the active symbol, its live mark price and the latest analysis direction/leverage"
             >
-              <RefreshCw className="w-4 h-4" />
+              <Crosshair className="w-3.5 h-3.5" />
+              <span>Sync from active symbol</span>
+            </button>
+            <button
+              onClick={resetSafeDefaults}
+              className="flex items-center space-x-1.5 px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700"
+              title="Clear inputs, leverage 1x, no authorization selected, human confirmation off"
+            >
+              <RotateCcw className="w-3.5 h-3.5" />
+              <span>Reset safe defaults</span>
+            </button>
+            <button
+              onClick={() => {
+                fetchWal();
+                refreshBackendData();
+              }}
+              className="flex items-center space-x-1.5 px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700"
+              title="Reload the WAL ledger and authorization list"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${walLoading ? 'animate-spin' : ''}`} />
+              <span>Refresh WAL</span>
             </button>
           </div>
         </div>
-
-        {/* Four Truths Callout */}
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mt-4 text-xs font-mono">
-          <div className="p-3 bg-slate-950/70 border border-slate-800 rounded-lg">
-            <span className="text-slate-400 block text-[11px]">1. Research Truth</span>
-            <span className="text-cyan-400 font-bold">Gross Model / IC</span>
-          </div>
-          <div className="p-3 bg-slate-950/70 border border-slate-800 rounded-lg">
-            <span className="text-slate-400 block text-[11px]">2. Execution Feasibility</span>
-            <span className="text-indigo-400 font-bold">C07 / C08 / Risk Limits</span>
-          </div>
-          <div className="p-3 bg-slate-950/70 border border-slate-800 rounded-lg">
-            <span className="text-slate-400 block text-[11px]">3. Execution Truth</span>
-            <span className="text-emerald-400 font-bold">Fills, Fees & Slippage</span>
-          </div>
-          <div className="p-3 bg-slate-950/70 border border-slate-800 rounded-lg">
-            <span className="text-slate-400 block text-[11px]">4. Economic Truth</span>
-            <span className="text-amber-400 font-bold">Net Edge ≥ 22 bps</span>
-          </div>
+        <div className="mt-4 p-3 rounded-lg bg-amber-950/30 border border-amber-800/60 text-[11px] text-amber-200 flex items-start space-x-2">
+          <ShieldAlert className="w-4 h-4 shrink-0 text-amber-400" />
+          <span>
+            Results on this page are sandbox evidence only. The backend fills against a fake exchange; nothing here sends an
+            order to a venue, and a successful run never grants trading authority.
+          </span>
         </div>
       </div>
 
-      {/* P2 Persistent Authoritative WAL & Microstructure Ledger HUD */}
-      <div className="bg-[#0f172a] border border-slate-800 rounded-xl p-5 shadow-xl space-y-3 font-mono text-xs">
-        <div className="flex flex-wrap items-center justify-between gap-4 pb-3 border-b border-slate-800">
-          <div className="flex items-center space-x-2">
-            <Database className="w-4 h-4 text-cyan-400" />
-            <h3 className="font-bold text-sm text-slate-100">
-              P2 Persistent Authoritative Ledger (WAL) &amp; Microstructure Calibration
-            </h3>
-            <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-950 text-emerald-400 border border-emerald-800">
-              DISK PERSISTED WAL
-            </span>
-          </div>
-          <div className="flex items-center space-x-2 text-[11px] text-slate-400">
-            <Lock className="w-3.5 h-3.5 text-amber-400" />
-            <span>Anti-Promotion Barrier: Active (Feedback Never Auto-Promotes Strategies)</span>
-          </div>
-        </div>
-
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
-          <div className="p-2.5 rounded bg-slate-950/80 border border-slate-800">
-            <span className="text-slate-500 text-[10px] block">WAL Records</span>
-            <span className="text-slate-200 font-bold text-sm">{p2LedgerState?.total_records_count ?? 0}</span>
-          </div>
-          <div className="p-2.5 rounded bg-slate-950/80 border border-slate-800">
-            <span className="text-slate-500 text-[10px] block">Sequence #</span>
-            <span className="text-cyan-400 font-bold text-sm">{p2LedgerState?.last_sequence_num ?? 0}</span>
-          </div>
-          <div className="p-2.5 rounded bg-slate-950/80 border border-slate-800">
-            <span className="text-slate-500 text-[10px] block">Atomic Mutex</span>
-            <span className="text-emerald-400 font-bold text-sm">ENFORCED</span>
-          </div>
-          <div className="p-2.5 rounded bg-slate-950/80 border border-slate-800">
-            <span className="text-slate-500 text-[10px] block">Reconciled Identity</span>
-            <span className="text-emerald-400 font-bold text-sm">
-              {p2LedgerState?.reconciliation_balanced ? 'BALANCED (Δ=0)' : 'DESYNC'}
-            </span>
-          </div>
-          <div className="p-2.5 rounded bg-slate-950/80 border border-slate-800">
-            <span className="text-slate-500 text-[10px] block">Crash Recovered</span>
-            <span className="text-slate-200 font-bold text-sm">{p2LedgerState?.recovered_intents_count ?? 0} Fail-Closed</span>
-          </div>
-          <div className="p-2.5 rounded bg-slate-950/80 border border-slate-800">
-            <span className="text-slate-500 text-[10px] block">Slippage Model</span>
-            <span className="text-purple-300 font-bold text-sm">Sqrt Impact</span>
-          </div>
-        </div>
-
-        {p2LedgerState?.last_wal_checksum && (
-          <div className="text-[10px] text-slate-400 pt-1 flex items-center justify-between">
-            <span className="truncate">Active WAL File: {p2LedgerState.wal_file_path}</span>
-            <span className="text-slate-500 shrink-0 ml-2">Rolling Checksum: {p2LedgerState.last_wal_checksum.substring(0, 16)}...</span>
-          </div>
-        )}
-      </div>
-
-      {/* D7 Production Authorization & Attempt Ledger */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        {/* D7 Store */}
-        <div className="bg-[#0f172a] border border-slate-800 rounded-xl p-5 shadow-xl">
-          <div className="flex items-center justify-between pb-3 border-b border-slate-800">
-            <div className="flex items-center space-x-2">
-              <Key className="w-4 h-4 text-cyan-400" />
-              <h3 className="font-bold text-sm text-slate-100">D7 Production Authorizations (Human Gate)</h3>
+      <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
+        {/* STEP 1 */}
+        <div className="bg-[#0f172a] border border-slate-800 rounded-xl p-5 shadow-xl space-y-4">
+          <StepHeader n={1} title="Verify the trade intent" done={intentVerified} subtitle="Parameters, exchange limits and a digest you can cross-check." />
+          <div className="grid grid-cols-2 gap-3 text-xs font-mono">
+            <label className="space-y-1">
+              <span className="text-slate-400">Symbol</span>
+              <input
+                value={symbol}
+                onChange={e => setSymbol(e.target.value.toUpperCase())}
+                className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-lg text-slate-100 focus:border-cyan-500 outline-none"
+              />
+            </label>
+            <div className="space-y-1">
+              <span className="text-slate-400">Direction</span>
+              <div className="flex bg-slate-950 border border-slate-800 rounded-lg p-0.5">
+                {(['BUY', 'SELL'] as Side[]).map(s => (
+                  <button
+                    key={s}
+                    onClick={() => setSide(s)}
+                    className={`flex-1 py-1.5 rounded font-bold ${
+                      side === s ? (s === 'BUY' ? 'bg-emerald-600 text-slate-950' : 'bg-rose-600 text-white') : 'text-slate-400'
+                    }`}
+                  >
+                    {s === 'BUY' ? 'BUY / Long' : 'SELL / Short'}
+                  </button>
+                ))}
+              </div>
             </div>
-            <button
-              onClick={handleIssueTestAuth}
-              className="px-2.5 py-1 rounded bg-cyan-600 hover:bg-cyan-500 text-slate-950 font-bold text-xs"
-            >
-              + Issue D7 (1 Attempt)
-            </button>
+            <label className="space-y-1">
+              <span className="text-slate-400">Quantity (contracts)</span>
+              <input
+                inputMode="decimal"
+                value={qtyInput}
+                onChange={e => setQtyInput(e.target.value)}
+                placeholder="e.g. 0.01"
+                className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-lg text-slate-100 focus:border-cyan-500 outline-none"
+              />
+            </label>
+            <label className="space-y-1">
+              <span className="text-slate-400">Reference price (USDT)</span>
+              <input
+                inputMode="decimal"
+                value={priceInput}
+                onChange={e => setPriceInput(e.target.value)}
+                placeholder={currentSnapshot ? `live mark ${currentSnapshot.markPrice}` : 'waiting for market data'}
+                className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-lg text-slate-100 focus:border-cyan-500 outline-none"
+              />
+            </label>
+            <label className="space-y-1">
+              <span className="text-slate-400">Leverage (max {maxLev}x)</span>
+              <input
+                type="number"
+                min={1}
+                max={maxLev}
+                value={leverage}
+                onChange={e => {
+                  const v = parseInt(e.target.value, 10);
+                  setLeverage(Number.isFinite(v) ? Math.max(1, Math.min(maxLev, v)) : 1);
+                }}
+                className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-lg text-slate-100 focus:border-cyan-500 outline-none"
+              />
+            </label>
+            <div className="space-y-1">
+              <span className="text-slate-400">Notional</span>
+              <div className="px-3 py-2 bg-slate-950/60 border border-slate-800 rounded-lg text-cyan-300 font-bold">
+                {notional !== null ? formatUsdt(notional) : '--'}
+              </div>
+            </div>
           </div>
 
-          <div className="mt-4 space-y-3">
-            {authorizations.length === 0 ? (
-              <div className="p-6 text-center text-xs font-mono text-slate-400 border border-dashed border-slate-800 rounded-lg">
-                No active D7 authorizations in append-only store. Issue one to test authorized execution.
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            {checks.map(c => (
+              <Light key={c.label} state={c.ok} label={c.label} />
+            ))}
+          </div>
+
+          <div className="p-3 rounded-lg bg-slate-950 border border-slate-800 text-[11px] font-mono space-y-1">
+            <div className="flex items-center space-x-1.5 text-slate-300 font-bold">
+              <Fingerprint className="w-3.5 h-3.5 text-indigo-400" />
+              <span>Intent digest (SHA-256 of the parameters above)</span>
+            </div>
+            <div className="text-indigo-300 break-all">{digest ?? 'unavailable (the browser needs a secure context: https or localhost)'}</div>
+            <div className="text-slate-500">Computed in your browser for cross-checking; the backend assigns its own intent ID.</div>
+          </div>
+
+          <button
+            onClick={() => setVerifiedDigest(intentJson)}
+            disabled={!allChecksPass}
+            className="w-full py-2 rounded-lg text-xs font-black bg-cyan-600 hover:bg-cyan-500 text-slate-950 disabled:bg-slate-800 disabled:text-slate-500 disabled:cursor-not-allowed"
+          >
+            {intentVerified ? 'Intent verified (changing a parameter resets this)' : 'I have checked these parameters'}
+          </button>
+        </div>
+
+        {/* STEP 2 */}
+        <div className="bg-[#0f172a] border border-slate-800 rounded-xl p-5 shadow-xl space-y-4">
+          <StepHeader
+            n={2}
+            title="Human authorization (D7)"
+            done={!!selectedAuth && !selectedAuth.revoked && hitlConfirmed}
+            subtitle="Select or issue a human-approved authorization; a person must be named as approver."
+          />
+
+          <div className="space-y-2 max-h-48 overflow-y-auto">
+            {allAuths.length === 0 ? (
+              <div className="p-3 rounded-lg bg-slate-950/60 border border-slate-800 text-[11px] text-slate-500 font-mono">
+                No authorizations on record.
               </div>
             ) : (
-              authorizations.map(auth => (
+              allAuths.map(a => (
                 <div
-                  key={auth.authorization_id}
-                  className={`p-3 bg-slate-950/70 border rounded-lg text-xs font-mono space-y-1.5 ${
-                    auth.is_revoked ? 'border-rose-900/50 opacity-60' : 'border-slate-800'
+                  key={a.id}
+                  className={`p-2.5 rounded-lg border text-[11px] font-mono flex items-center justify-between gap-2 ${
+                    selectedAuthId === a.id ? 'bg-cyan-950/40 border-cyan-700' : 'bg-slate-950/70 border-slate-800'
                   }`}
                 >
-                  <div className="flex items-center justify-between">
-                    <span className="font-bold text-cyan-400">{auth.authorization_id}</span>
-                    <span
-                      className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${
-                        auth.is_revoked
-                          ? 'bg-rose-950 text-rose-400 border border-rose-800'
-                          : 'bg-emerald-950 text-emerald-400 border border-emerald-800'
-                      }`}
-                    >
-                      {auth.is_revoked ? 'REVOKED' : 'VALID'}
-                    </span>
-                  </div>
-                  <div className="text-slate-400 text-[11px] flex flex-wrap gap-x-3">
-                    <span>Symbol: <strong className="text-slate-200">{auth.symbol}</strong></span>
-                    <span>Max Notional: <strong className="text-slate-200">${auth.maximum_notional_usdt}</strong></span>
-                    <span>Attempt Cap: <strong className="text-slate-200">{auth.attempt_cap}</strong></span>
-                  </div>
-                  {!auth.is_revoked && (
-                    <div className="pt-1 flex items-center justify-between">
-                      <button
-                        onClick={() => setSelectedAuthId(auth.authorization_id)}
-                        className={`text-[11px] underline ${
-                          selectedAuthId === auth.authorization_id ? 'text-cyan-400 font-bold' : 'text-slate-400'
-                        }`}
-                      >
-                        {selectedAuthId === auth.authorization_id ? 'Selected for Simulation' : 'Select for Simulation'}
-                      </button>
-                      <button
-                        onClick={() => revokeD7Authorization(auth.authorization_id)}
-                        className="text-[10px] text-rose-400 hover:text-rose-300 underline"
-                      >
-                        Revoke (Append-Only)
-                      </button>
+                  <label className="flex items-start space-x-2 cursor-pointer min-w-0">
+                    <input
+                      type="radio"
+                      name="d7-auth"
+                      checked={selectedAuthId === a.id}
+                      disabled={a.revoked}
+                      onChange={() => setSelectedAuthId(a.id)}
+                      className="mt-0.5"
+                    />
+                    <div className="min-w-0">
+                      <div className="text-slate-200 font-bold truncate">{a.id}</div>
+                      <div className="text-slate-400">
+                        {a.symbol || '--'} · max {a.maxNotional !== null ? formatUsdt(a.maxNotional) : '--'} · approved by {a.approvedBy || '--'}
+                      </div>
+                      <div className="text-slate-500">
+                        until {a.validUntil ?? '--'} ·{' '}
+                        {a.revoked ? <span className="text-rose-400">revoked</span> : a.inWindow ? <span className="text-emerald-400">active</span> : <span className="text-amber-400">outside validity window</span>}
+                      </div>
                     </div>
+                  </label>
+                  {!a.revoked && (
+                    <button
+                      onClick={() => handleRevoke(a.id)}
+                      className="px-2 py-1 rounded bg-rose-950 hover:bg-rose-900 text-rose-300 border border-rose-800 text-[10px] font-bold shrink-0"
+                    >
+                      Revoke
+                    </button>
                   )}
                 </div>
               ))
             )}
           </div>
-        </div>
 
-        {/* Attempt Ledger */}
-        <div className="bg-[#0f172a] border border-slate-800 rounded-xl p-5 shadow-xl">
-          <div className="flex items-center justify-between pb-3 border-b border-slate-800">
-            <div className="flex items-center space-x-2">
-              <FileText className="w-4 h-4 text-cyan-400" />
-              <h3 className="font-bold text-sm text-slate-100">Attempt Ledger (Consumption Tracker)</h3>
+          <div className="p-3 rounded-lg bg-slate-950/60 border border-slate-800 space-y-2">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-bold text-slate-200 flex items-center gap-1.5">
+                <Key className="w-3.5 h-3.5 text-amber-400" /> Issue a new authorization
+              </span>
+              <button onClick={fillD7FromIntent} className="text-[10px] text-cyan-400 hover:underline font-mono">
+                fill limits from step 1
+              </button>
             </div>
-            <span className="text-[11px] font-mono text-slate-400">
-              {attemptLedger.length} Record(s)
-            </span>
-          </div>
-
-          <div className="mt-4 space-y-2">
-            {attemptLedger.length === 0 ? (
-              <div className="p-6 text-center text-xs font-mono text-slate-400 border border-dashed border-slate-800 rounded-lg">
-                No execution attempts recorded yet.
-              </div>
-            ) : (
-              attemptLedger.map(att => (
-                <div key={att.attempt_id} className="p-2.5 bg-slate-950/70 border border-slate-800 rounded-lg text-xs font-mono flex items-center justify-between">
-                  <div>
-                    <span className="font-bold text-slate-200 block">{att.attempt_id}</span>
-                    <span className="text-[10px] text-slate-400">Auth: {att.authorization_id}</span>
-                  </div>
-                  <div className="text-right">
-                    <span className="px-1.5 py-0.5 rounded text-[10px] bg-amber-950 text-amber-400 border border-amber-800 font-bold block">
-                      CONSUMED ({att.status})
-                    </span>
-                    <span className="text-[10px] text-slate-400">{att.timestamp_utc.slice(11, 19)} UTC</span>
-                  </div>
-                </div>
-              ))
+            <div className="grid grid-cols-2 gap-2 text-[11px] font-mono">
+              {([
+                ['strategy_decision_id', 'Strategy decision ID (must exist)'],
+                ['approved_by', 'Approved by (human)'],
+                ['approval_provenance', 'Approval reference (ticket / minutes)'],
+                ['account_scope', 'Account scope'],
+                ['maximum_notional', 'Max notional (USDT)'],
+                ['maximum_capital', 'Max capital (USDT)'],
+                ['valid_minutes', 'Valid for (minutes)'],
+              ] as const).map(([key, label]) => (
+                <label key={key} className="space-y-0.5">
+                  <span className="text-slate-400">{label}</span>
+                  <input
+                    value={d7Form[key]}
+                    onChange={e => setD7Form(f => ({ ...f, [key]: e.target.value }))}
+                    className="w-full px-2 py-1.5 bg-slate-950 border border-slate-800 rounded text-slate-100 focus:border-cyan-500 outline-none"
+                  />
+                </label>
+              ))}
+            </div>
+            <button
+              onClick={handleIssueD7}
+              disabled={d7Busy}
+              className="w-full py-1.5 rounded-lg text-xs font-bold bg-amber-600 hover:bg-amber-500 text-slate-950 disabled:opacity-60"
+            >
+              {d7Busy ? 'Submitting…' : `Issue authorization for ${cleanSymbol(symbol)}`}
+            </button>
+            {d7Message && (
+              <div className={`text-[11px] font-mono ${d7Message.ok ? 'text-emerald-400' : 'text-rose-400'}`}>{d7Message.text}</div>
             )}
           </div>
-        </div>
-      </div>
 
-      {/* Controlled Simulation Pipeline Trigger */}
-      <div className="bg-[#0f172a] border border-slate-800 rounded-xl p-5 shadow-xl">
-        <h3 className="font-bold text-base text-slate-100 pb-3 border-b border-slate-800">
-          Execute Controlled Simulation Step
-        </h3>
-
-        <div className="grid grid-cols-1 sm:grid-cols-4 gap-4 mt-4 text-xs font-mono">
-          <div>
-            <label className="text-slate-400 block mb-1">Limit Price (USDT)</label>
-            <input
-              type="number"
-              value={requestedPrice}
-              onChange={e => setRequestedPrice(Number(e.target.value))}
-              className="w-full bg-slate-900 border border-slate-700 rounded-lg p-2 text-slate-100"
-            />
-          </div>
-          <div>
-            <label className="text-slate-400 block mb-1">Quantity</label>
-            <input
-              type="number"
-              step="0.1"
-              value={requestedQty}
-              onChange={e => setRequestedQty(Number(e.target.value))}
-              className="w-full bg-slate-900 border border-slate-700 rounded-lg p-2 text-slate-100"
-            />
-          </div>
-          <div>
-            <label className="text-slate-400 block mb-1">Selected D7 Auth</label>
-            <input
-              type="text"
-              placeholder="Leave empty to test FAIL_CLOSED"
-              value={selectedAuthId}
-              onChange={e => setSelectedAuthId(e.target.value)}
-              className="w-full bg-slate-900 border border-slate-700 rounded-lg p-2 text-slate-100 placeholder:text-slate-400"
-            />
-          </div>
-          <div className="flex flex-col justify-end">
-            <label className="flex items-center space-x-2 text-slate-300 mb-2 cursor-pointer">
-              <input
-                type="checkbox"
-                checked={hitlConfirmed}
-                onChange={e => setHitlConfirmed(e.target.checked)}
-                className="rounded bg-slate-900 border-slate-700 text-cyan-500"
-              />
-              <span>HITL Confirmed</span>
-            </label>
-            <button
-              onClick={handleRunSimulation}
-              disabled={isSimulating}
-              className="w-full py-2 rounded-lg bg-cyan-600 hover:bg-cyan-500 text-slate-950 font-bold flex items-center justify-center space-x-1.5"
-            >
-              <Play className="w-4 h-4 fill-current" />
-              <span>{isSimulating ? 'Running Pipeline...' : 'Run Simulation'}</span>
-            </button>
-          </div>
+          <label className="flex items-start space-x-2 p-3 rounded-lg bg-slate-950 border border-slate-800 cursor-pointer text-xs">
+            <input type="checkbox" checked={hitlConfirmed} onChange={e => setHitlConfirmed(e.target.checked)} className="mt-0.5" />
+            <span className="text-slate-300">
+              I am a human operator and I confirm this sandbox run for <strong>{cleanSymbol(symbol)}</strong>.
+            </span>
+          </label>
         </div>
 
-        {/* Pipeline Execution Result */}
-        {simResult && (
-          <div className="mt-5 p-4 bg-slate-950/80 border border-slate-800 rounded-xl space-y-4 font-mono text-xs">
-            <div className="flex items-center justify-between pb-3 border-b border-slate-800">
-              <div className="flex items-center space-x-2">
-                <span className="text-slate-400">Simulation Status:</span>
-                <span
-                  className={`px-2.5 py-0.5 rounded font-bold border ${
-                    simResult.success
-                      ? 'bg-emerald-950 text-emerald-400 border-emerald-800'
-                      : 'bg-rose-950 text-rose-300 border-rose-800'
-                  }`}
-                >
-                  {simResult.stage_reached}
+        {/* STEP 3 */}
+        <div className="bg-[#0f172a] border border-slate-800 rounded-xl p-5 shadow-xl space-y-4">
+          <StepHeader
+            n={3}
+            title="Run the sandbox"
+            done={simResult?.success === true}
+            subtitle="Eligibility lights come from the backend's D8 check; the sandbox itself never trades."
+          />
+          <button
+            onClick={handleRun}
+            disabled={isRunning || !intentVerified}
+            className="w-full py-2.5 rounded-lg text-xs font-black bg-indigo-600 hover:bg-indigo-500 text-white disabled:bg-slate-800 disabled:text-slate-500 disabled:cursor-not-allowed flex items-center justify-center space-x-2"
+            title={!intentVerified ? 'Verify the intent in step 1 first' : 'POST /api/simulation/run'}
+          >
+            {isRunning ? <RefreshCw className="w-4 h-4 animate-spin" /> : <Play className="w-4 h-4" />}
+            <span>{isRunning ? 'Running sandbox…' : 'Run sandbox simulation'}</span>
+          </button>
+
+          <div>
+            <div className="flex items-center justify-between text-[11px] font-mono mb-2">
+              <span className="text-slate-300 font-bold">Production eligibility lights (D8)</span>
+              <span className="text-slate-500">
+                {d8Verdict ? (d8Verdict.real_trading_eligible ? 'eligible' : 'not eligible (expected for a sandbox)') : 'not evaluated yet'}
+              </span>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              {D8_CONDITIONS.map(c => (
+                <Light
+                  key={c.key}
+                  state={d8Conditions ? d8Conditions[c.key] === true : null}
+                  label={c.label}
+                  hint={c.source === 'backend' ? 'checked by the backend' : 'reported by this page'}
+                />
+              ))}
+            </div>
+            {d8Error && <div className="mt-2 text-[11px] font-mono text-rose-400">Eligibility check failed: {d8Error}</div>}
+          </div>
+
+          {simResult && (
+            <div className={`p-3 rounded-lg border text-[11px] font-mono space-y-1 ${simResult.success ? 'bg-emerald-950/30 border-emerald-800' : 'bg-rose-950/30 border-rose-800'}`}>
+              <div className="flex items-center space-x-1.5 font-bold">
+                {simResult.success ? <ShieldCheck className="w-4 h-4 text-emerald-400" /> : <AlertCircle className="w-4 h-4 text-rose-400" />}
+                <span className={simResult.success ? 'text-emerald-300' : 'text-rose-300'}>
+                  {simResult.success ? 'Sandbox run completed' : 'Sandbox run stopped'} · stage: {simResult.stage_reached ?? '--'}
                 </span>
               </div>
-              <div className="flex items-center space-x-3 text-[11px]">
-                <span>C07 Gate: {simResult.c07_passed ? 'PASS' : 'FAIL'}</span>
-                <span>C08/D8 Gate: {simResult.c08_passed ? 'PASS' : 'FAIL'}</span>
+              <div className="text-slate-400">
+                Intent check: {simResult.c07_passed === true ? 'passed' : simResult.c07_passed === false ? 'failed' : '--'} · Execution gate:{' '}
+                {simResult.c08_passed === true ? 'passed' : simResult.c08_passed === false ? 'failed' : '--'}
               </div>
+              {simResult.intent?.intent_id && <div className="text-slate-400">Backend intent ID: {simResult.intent.intent_id}</div>}
+              {Array.isArray(simResult.rejection_reasons) && simResult.rejection_reasons.length > 0 && (
+                <ul className="list-disc list-inside text-rose-300">
+                  {simResult.rejection_reasons.map((r: string, i: number) => (
+                    <li key={i}>{r}</li>
+                  ))}
+                </ul>
+              )}
             </div>
-
-            {simResult.rejection_reasons.length > 0 && (
-              <div className="p-3 bg-rose-950/30 border border-rose-900/50 rounded-lg text-rose-300 space-y-1">
-                <span className="font-bold block">Gate Rejection Reasons:</span>
-                {simResult.rejection_reasons.map((r: string, i: number) => (
-                  <div key={i}>• {r}</div>
-                ))}
-              </div>
-            )}
-
-            {simResult.execution_truth && (
-              <div className="space-y-3 pt-2">
-                <div className="flex items-center space-x-2 text-cyan-400 font-bold">
-                  <CheckCircle2 className="w-4 h-4" />
-                  <span>Execution Truth & Economic Sample Derivation</span>
-                </div>
-
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                  <div className="p-2.5 bg-slate-900 rounded border border-slate-800">
-                    <span className="text-slate-400 block text-[10px]">Avg Fill Price</span>
-                    <span className="font-bold text-slate-100">{formatUsdt(simResult.execution_truth.avg_fill_price)}</span>
-                  </div>
-                  <div className="p-2.5 bg-slate-900 rounded border border-slate-800">
-                    <span className="text-slate-400 block text-[10px]">Taker Fee (5 bps)</span>
-                    <span className="font-bold text-rose-400">{formatUsdt(simResult.execution_truth.total_fee_usdt)}</span>
-                  </div>
-                  <div className="p-2.5 bg-slate-900 rounded border border-slate-800">
-                    <span className="text-slate-400 block text-[10px]">Model Slippage</span>
-                    <span className="font-bold text-amber-400">{simResult.execution_truth.realized_slippage_bps.toFixed(2)} bps</span>
-                  </div>
-                  <div className="p-2.5 bg-slate-900 rounded border border-slate-800">
-                    <span className="text-slate-400 block text-[10px]">Net Edge (bps)</span>
-                    <span className={`font-bold ${simResult.economic_sample?.meets_production_threshold ? 'text-emerald-400' : 'text-amber-400'}`}>
-                      {simResult.economic_sample ? formatBps(simResult.economic_sample.net_edge_bps) : 'N/A'}
-                    </span>
-                  </div>
-                </div>
-
-                {simResult.research_intent && (
-                  <div className="p-3 bg-cyan-950/20 border border-cyan-800/40 rounded-lg text-cyan-300">
-                    <span className="font-bold block text-[11px]">Research Feedback Loop Emitted:</span>
-                    <p className="text-slate-300 mt-1">{simResult.research_intent.recommended_research_focus}</p>
-                  </div>
-                )}
-              </div>
-            )}
-          </div>
-        )}
-      </div>
-
-      {/* Historical Execution Truths & Economic Samples */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        <div className="bg-[#0f172a] border border-slate-800 rounded-xl p-5 shadow-xl">
-          <h3 className="font-bold text-sm text-slate-100 pb-3 border-b border-slate-800">
-            Execution Truth Ledger ({executionTruths.length})
-          </h3>
-          <div className="mt-4 space-y-2 max-h-72 overflow-y-auto">
-            {executionTruths.map(ex => (
-              <div key={ex.execution_truth_id} className="p-2.5 bg-slate-950/70 border border-slate-800 rounded-lg text-xs font-mono">
-                <div className="flex items-center justify-between">
-                  <span className="font-bold text-slate-200">{ex.symbol} {ex.side}</span>
-                  <span className="text-emerald-400 font-bold">{ex.status}</span>
-                </div>
-                <div className="text-slate-400 text-[11px] mt-1 flex justify-between">
-                  <span>Fill Price: {formatUsdt(ex.avg_fill_price)}</span>
-                  <span>Fee: {formatUsdt(ex.total_fee_usdt)}</span>
-                  <span>Slip: {ex.realized_slippage_bps.toFixed(1)} bps</span>
-                </div>
-              </div>
-            ))}
-          </div>
+          )}
         </div>
 
-        <div className="bg-[#0f172a] border border-slate-800 rounded-xl p-5 shadow-xl">
-          <h3 className="font-bold text-sm text-slate-100 pb-3 border-b border-slate-800">
-            Economic Samples & 22 bps Gate ({economicSamples.length})
-          </h3>
-          <div className="mt-4 space-y-2 max-h-72 overflow-y-auto">
-            {economicSamples.map(sm => (
-              <div key={sm.sample_id} className="p-2.5 bg-slate-950/70 border border-slate-800 rounded-lg text-xs font-mono">
-                <div className="flex items-center justify-between">
-                  <span className="font-bold text-slate-200">{sm.strategy_identity}</span>
-                  <span
-                    className={`px-1.5 py-0.2 rounded text-[10px] font-bold ${
-                      sm.meets_production_threshold
-                        ? 'bg-emerald-950 text-emerald-400 border border-emerald-800'
-                        : 'bg-amber-950 text-amber-400 border border-amber-800'
-                    }`}
-                  >
-                    {sm.meets_production_threshold ? '≥ 22 BPS' : '< 22 BPS (SUB-THRESHOLD)'}
-                  </span>
-                </div>
-                <div className="text-slate-400 text-[11px] mt-1 flex justify-between">
-                  <span>Gross: {formatUsdt(sm.gross_pnl_usdt)}</span>
-                  <span>Net: {formatUsdt(sm.net_pnl_usdt)}</span>
-                  <span className="font-bold text-cyan-400">Edge: {formatBps(sm.net_edge_bps)}</span>
-                </div>
+        {/* STEP 4 */}
+        <div className="bg-[#0f172a] border border-slate-800 rounded-xl p-5 shadow-xl space-y-4">
+          <StepHeader n={4} title="Fill, slippage and ledger" done={!!exec} subtitle="What the sandbox filled and what was appended to the write-ahead ledger." />
+
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 text-xs font-mono">
+            {[
+              ['Requested price', formatUsdt(requestedPrice)],
+              ['Sandbox fill price', formatUsdt(fillPrice)],
+              ['Fill vs request', formatBps(priceDiffBps)],
+              ['Filled qty', isNum(exec?.filled_qty) ? String(exec.filled_qty) : '--'],
+              ['Slippage', formatBps(exec?.realized_slippage_bps)],
+              ['Slippage cost', formatUsdt(exec?.total_slippage_usdt, 4)],
+              ['Fees', formatUsdt(exec?.total_fee_usdt, 4)],
+              ['Net PnL (sandbox)', formatUsdt(econ?.net_pnl_usdt, 4)],
+              ['Net edge (sandbox)', formatBps(econ?.net_edge_bps)],
+            ].map(([label, value]) => (
+              <div key={label} className="p-2 rounded-lg bg-slate-950/70 border border-slate-800">
+                <div className="text-[10px] text-slate-400">{label}</div>
+                <div className="text-slate-100 font-bold mt-0.5">{value}</div>
               </div>
             ))}
+          </div>
+          {exec?.execution_environment && (
+            <div className="text-[10px] font-mono text-slate-500 flex items-center gap-1">
+              <FlaskConical className="w-3 h-3" /> environment: {exec.execution_environment}
+            </div>
+          )}
+
+          <div className="p-3 rounded-lg bg-slate-950 border border-slate-800 text-[11px] font-mono space-y-1">
+            <div className="flex items-center space-x-1.5 text-slate-200 font-bold">
+              <Database className="w-3.5 h-3.5 text-cyan-400" />
+              <span>Write-ahead ledger (WAL)</span>
+            </div>
+            {walError && <div className="text-rose-400">Ledger unavailable: {walError}</div>}
+            <div className="grid grid-cols-2 gap-x-4 gap-y-0.5 text-slate-400">
+              <span>Records: <strong className="text-slate-200">{ledgerState?.total_records_count ?? '--'}</strong></span>
+              <span>Last sequence: <strong className="text-slate-200">{ledgerState?.last_sequence_num ?? '--'}</strong></span>
+              <span>
+                Balanced:{' '}
+                <strong className={ledgerState?.reconciliation_balanced === true ? 'text-emerald-400' : ledgerState?.reconciliation_balanced === false ? 'text-rose-400' : 'text-slate-200'}>
+                  {ledgerState?.reconciliation_balanced === true ? 'yes' : ledgerState?.reconciliation_balanced === false ? 'no' : '--'}
+                </strong>
+              </span>
+              <span>Open discrepancies: <strong className="text-slate-200">{ledgerState?.unresolved_discrepancies_count ?? '--'}</strong></span>
+              <span className="col-span-2 truncate">Checksum: <strong className="text-slate-300">{ledgerState?.last_wal_checksum ?? '--'}</strong></span>
+            </div>
+          </div>
+
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-[11px] font-mono">
+              <thead>
+                <tr className="text-slate-400 border-b border-slate-800">
+                  <th className="py-1.5 pr-2">#</th>
+                  <th className="py-1.5 pr-2">Symbol</th>
+                  <th className="py-1.5 pr-2">Side</th>
+                  <th className="py-1.5 pr-2 text-right">Fill</th>
+                  <th className="py-1.5 pr-2 text-right">Slippage</th>
+                  <th className="py-1.5 pr-2 text-right">Fee</th>
+                  <th className="py-1.5 text-right">Net</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-800/60">
+                {walRecords.length === 0 ? (
+                  <tr>
+                    <td colSpan={7} className="py-4 text-center text-slate-500">
+                      {walLoading ? 'Loading…' : 'No ledger records yet.'}
+                    </td>
+                  </tr>
+                ) : (
+                  walRecords
+                    .slice()
+                    .reverse()
+                    .slice(0, 20)
+                    .map((r: any, i: number) => (
+                      <tr key={r.record_id ?? i} className="text-slate-300">
+                        <td className="py-1.5 pr-2 text-slate-500">{r.wal_sequence_num ?? '--'}</td>
+                        <td className="py-1.5 pr-2">{r.symbol ?? '--'}</td>
+                        <td className={`py-1.5 pr-2 ${r.side === 'SELL' ? 'text-rose-400' : 'text-emerald-400'}`}>{r.side ?? '--'}</td>
+                        <td className="py-1.5 pr-2 text-right">{formatUsdt(r.executed_price, 4)}</td>
+                        <td className="py-1.5 pr-2 text-right">{formatBps(r.slippage_bps)}</td>
+                        <td className="py-1.5 pr-2 text-right">{formatUsdt(r.fee_usdt, 4)}</td>
+                        <td className="py-1.5 text-right">{formatUsdt(r.net_pnl_usdt, 4)}</td>
+                      </tr>
+                    ))
+                )}
+              </tbody>
+            </table>
           </div>
         </div>
       </div>

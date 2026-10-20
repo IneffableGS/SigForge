@@ -56,7 +56,7 @@ export const MarketRadar: React.FC = () => {
           <div className="flex items-center space-x-2">
             <Layers className="w-4 h-4 text-cyan-400" />
             <h3 className="font-extrabold text-sm text-slate-100">
-              Cross-Market Derivatives Radar (L1 DataHub)
+              Cross-Market Derivatives Radar
             </h3>
           </div>
           <span className="text-xs font-mono text-slate-400">Mainnet Data Feed</span>
@@ -78,9 +78,14 @@ export const MarketRadar: React.FC = () => {
             </thead>
             <tbody className="divide-y divide-slate-800/60">
               {symbols.map(sym => {
+                // Rows render "--" until real data for the symbol arrived.
                 const snap = marketSnapshots[sym];
                 const isSelected = selectedSymbol === sym;
-                const isPositive = snap.change24hPct >= 0;
+                const change = snap?.change24hPct ?? null;
+                const funding = snap?.fundingRate8h ?? null;
+                const oiDelta = snap?.openInterestDelta24h ?? null;
+                const liq = snap?.liquidation24h ?? null;
+                const isPositive = change !== null && change >= 0;
                 const decimals = sym === 'DOGE/USDT' ? 4 : sym === 'XRP/USDT' ? 3 : 1;
 
                 return (
@@ -97,26 +102,30 @@ export const MarketRadar: React.FC = () => {
                         <span className="w-1.5 h-1.5 rounded-full bg-cyan-400"></span>
                       )}
                     </td>
-                    <td className="py-3 text-slate-200">{formatUsdt(snap.lastPrice, decimals)}</td>
-                    <td className={`py-3 font-bold ${isPositive ? 'text-emerald-400' : 'text-rose-400'}`}>
-                      {formatPercent(snap.change24hPct)}
+                    <td className="py-3 text-slate-200">{formatUsdt(snap?.lastPrice, decimals)}</td>
+                    <td className={`py-3 font-bold ${change === null ? 'text-slate-500' : isPositive ? 'text-emerald-400' : 'text-rose-400'}`}>
+                      {formatPercent(change)}
                     </td>
                     <td className="py-3">
-                      <span className={snap.fundingRate8h > 0.00012 ? 'text-amber-400 font-bold' : 'text-slate-300'}>
-                        {(snap.fundingRate8h * 100).toFixed(4)}%
+                      <span className={funding !== null && funding > 0.00012 ? 'text-amber-400 font-bold' : 'text-slate-300'}>
+                        {funding !== null ? `${(funding * 100).toFixed(4)}%` : '--'}
                       </span>
                     </td>
-                    <td className="py-3 text-slate-300">{formatCompactUsd(snap.openInterestUsd)}</td>
-                    <td className={`py-3 font-bold ${snap.openInterestDelta24h >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
-                      {formatPercent(snap.openInterestDelta24h)}
+                    <td className="py-3 text-slate-300">{formatCompactUsd(snap?.openInterestUsd)}</td>
+                    <td className={`py-3 font-bold ${oiDelta === null ? 'text-slate-500' : oiDelta >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
+                      {formatPercent(oiDelta)}
                     </td>
-                    <td className="py-3 text-cyan-400 font-bold">{formatBps(snap.basisBps)}</td>
+                    <td className="py-3 text-cyan-400 font-bold">{formatBps(snap?.basisBps)}</td>
                     <td className="py-3 text-slate-300">
-                      <div className="flex items-center space-x-1.5">
-                        <span className="text-emerald-400">${(snap.liquidation24h.longsUsd / 1_000_000).toFixed(1)}M L</span>
-                        <span className="text-slate-600">/</span>
-                        <span className="text-rose-400">${(snap.liquidation24h.shortsUsd / 1_000_000).toFixed(1)}M S</span>
-                      </div>
+                      {liq ? (
+                        <div className="flex items-center space-x-1.5">
+                          <span className="text-emerald-400">${(liq.longsUsd / 1_000_000).toFixed(1)}M L</span>
+                          <span className="text-slate-600">/</span>
+                          <span className="text-rose-400">${(liq.shortsUsd / 1_000_000).toFixed(1)}M S</span>
+                        </div>
+                      ) : (
+                        <span className="text-slate-500">--</span>
+                      )}
                     </td>
                   </tr>
                 );

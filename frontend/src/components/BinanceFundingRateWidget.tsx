@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useSigForge } from '../context/SigForgeContext';
 import { MarketSymbol } from '../types';
 import { Clock, TrendingUp, TrendingDown, RefreshCw, Zap, ShieldAlert, ArrowUpRight } from 'lucide-react';
-import { formatUsdt } from '../utils/math';
+import { formatUsdt, formatNum, isNum } from '../utils/math';
 import { apiFetch } from '../utils/api';
 
 interface FundingRateData {
@@ -28,27 +28,9 @@ export const BinanceFundingRateWidget: React.FC = () => {
       const res = await apiFetch('/api/binance/funding-rates');
       if (res.ok) {
         const data = await res.json();
-        // Bridge returns `rates`: [{symbol, markPrice, indexPrice, fundingRate, nextFundingTime}].
-        const raw: any[] = Array.isArray(data.rates) ? data.rates : Array.isArray(data.fundingRates) ? data.fundingRates : [];
-        if (raw.length > 0) {
-          const now = Date.now();
-          setRates(
-            raw.map((r: any): FundingRateData => {
-              const rate8h = Number(r.fundingRate8h ?? r.fundingRate ?? 0);
-              const next = Number(r.nextFundingTime ?? 0);
-              return {
-                symbol: r.symbol,
-                markPrice: Number(r.markPrice ?? 0),
-                indexPrice: Number(r.indexPrice ?? 0),
-                fundingRate8h: rate8h,
-                fundingRateAnnualizedPct: r.fundingRateAnnualizedPct ?? rate8h * 3 * 365 * 100,
-                nextFundingTime: next,
-                countdownMs: Math.max(0, next - now),
-                interestRate: Number(r.interestRate ?? 0),
-              };
-            }),
-          );
-          setLastUpdated(now);
+        if (Array.isArray(data.fundingRates) && data.fundingRates.length > 0) {
+          setRates(data.fundingRates);
+          setLastUpdated(Date.now());
         }
       }
     } catch {
@@ -98,18 +80,26 @@ export const BinanceFundingRateWidget: React.FC = () => {
   }, []);
 
   const cleanSelected = selectedSymbol.replace('/', '');
-  const activeRate = rates.find(r => r.symbol === cleanSelected) || {
-    symbol: cleanSelected,
-    fundingRate8h: currentSnapshot.fundingRate8h,
-    fundingRateAnnualizedPct: currentSnapshot.fundingRate8h * 3 * 365 * 100,
-    markPrice: currentSnapshot.markPrice,
-    indexPrice: currentSnapshot.indexPrice,
-    nextFundingTime: Date.now() + 14400000,
-    countdownMs: 14400000,
-    interestRate: 0.0001,
-  };
+  // Prefer the funding endpoint; otherwise fall back to the live ticker snapshot.
+  // Missing values stay null and render as "--" (never a seeded rate).
+  const fromFeed = rates.find(r => r.symbol === cleanSelected);
+  const snapRate = currentSnapshot?.fundingRate8h ?? null;
+  const activeRate: {
+    fundingRate8h: number | null;
+    fundingRateAnnualizedPct: number | null;
+    markPrice: number | null;
+    indexPrice: number | null;
+  } = fromFeed
+    ? fromFeed
+    : {
+        fundingRate8h: snapRate,
+        fundingRateAnnualizedPct: isNum(snapRate) ? snapRate * 3 * 365 * 100 : null,
+        markPrice: currentSnapshot?.markPrice ?? null,
+        indexPrice: currentSnapshot?.indexPrice ?? null,
+      };
 
-  const isPositive = activeRate.fundingRate8h >= 0;
+  const hasRate = isNum(activeRate.fundingRate8h);
+  const isPositive = hasRate && (activeRate.fundingRate8h as number) >= 0;
 
   return (
     <div className="bg-[#0f172a] border border-slate-800 rounded-xl p-4 sm:p-5 shadow-xl">
@@ -167,7 +157,7 @@ export const BinanceFundingRateWidget: React.FC = () => {
                   isPositive ? 'text-emerald-400' : 'text-rose-400'
                 }`}
               >
-                {(activeRate.fundingRate8h * 100).toFixed(4)}%
+                {hasRate ? `${((activeRate.fundingRate8h as number) * 100).toFixed(4)}%` : '--'}
               </span>
               <span className="text-xs font-mono text-slate-400">/ 8h</span>
             </div>
@@ -175,8 +165,8 @@ export const BinanceFundingRateWidget: React.FC = () => {
             <div className="mt-1 flex items-center space-x-2 text-xs font-mono">
               <span className="text-slate-400">年化 APR:</span>
               <span className={`font-bold ${isPositive ? 'text-emerald-400' : 'text-rose-400'}`}>
-                {activeRate.fundingRateAnnualizedPct >= 0 ? '+' : ''}
-                {activeRate.fundingRateAnnualizedPct.toFixed(2)}%
+                {isNum(activeRate.fundingRateAnnualizedPct) && activeRate.fundingRateAnnualizedPct >= 0 ? '+' : ''}
+                {formatNum(activeRate.fundingRateAnnualizedPct, 2, '%')}
               </span>
             </div>
 
@@ -184,7 +174,7 @@ export const BinanceFundingRateWidget: React.FC = () => {
               <div className="flex items-center justify-between text-slate-400">
                 <span>结算方向:</span>
                 <span className={`font-bold ${isPositive ? 'text-emerald-400' : 'text-rose-400'}`}>
-                  {isPositive ? '多头支付空头 (Longs pay Shorts)' : '空头支付多头 (Shorts pay Longs)'}
+                  {!hasRate ? '--' : isPositive ? '多头支付空头 (Longs pay Shorts)' : '空头支付多头 (Shorts pay Longs)'}
                 </span>
               </div>
               <div className="flex items-center justify-between text-slate-400 mt-1">
@@ -215,10 +205,10 @@ export const BinanceFundingRateWidget: React.FC = () => {
             { sym: 'XRP/USDT', clean: 'XRPUSDT', name: 'Ripple XRP' },
           ].map(item => {
             const data = rates.find(r => r.symbol === item.clean);
-            const rate8h = data ? data.fundingRate8h : 0.0001;
-            const apr = data ? data.fundingRateAnnualizedPct : (rate8h * 3 * 365 * 100);
+            const rate8h = data && isNum(data.fundingRate8h) ? data.fundingRate8h : null;
+            const apr = data && isNum(data.fundingRateAnnualizedPct) ? data.fundingRateAnnualizedPct : null;
             const isSelected = selectedSymbol === item.sym;
-            const pos = rate8h >= 0;
+            const pos = rate8h !== null && rate8h >= 0;
 
             return (
               <button
@@ -244,10 +234,10 @@ export const BinanceFundingRateWidget: React.FC = () => {
                       pos ? 'text-emerald-400' : 'text-rose-400'
                     }`}
                   >
-                    {(rate8h * 100).toFixed(4)}%
+                    {rate8h !== null ? `${(rate8h * 100).toFixed(4)}%` : '--'}
                   </span>
                   <span className={`text-[10px] font-bold ${pos ? 'text-emerald-500' : 'text-rose-500'}`}>
-                    {apr >= 0 ? '+' : ''}{apr.toFixed(1)}% APR
+                    {apr !== null ? `${apr >= 0 ? '+' : ''}${apr.toFixed(1)}% APR` : '-- APR'}
                   </span>
                 </div>
 

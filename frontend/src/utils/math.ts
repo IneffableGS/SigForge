@@ -36,8 +36,9 @@ export function calculateRSI(closes: number[], period: number = 14): (number | u
     result.push(undefined);
   }
 
-  const rsFirst = avgLoss === 0 ? 100 : avgGain / avgLoss;
-  result.push(100 - (100 / (1 + rsFirst)));
+  // Wilder RSI; no losses in the window -> RSI 100 (TradingView/TA-Lib convention).
+  const rsiOf = (g: number, l: number) => (l === 0 ? 100 : 100 - 100 / (1 + g / l));
+  result.push(rsiOf(avgGain, avgLoss));
 
   for (let i = period + 1; i < closes.length; i++) {
     const diff = closes[i] - closes[i - 1];
@@ -47,8 +48,7 @@ export function calculateRSI(closes: number[], period: number = 14): (number | u
     avgGain = (avgGain * (period - 1) + currentGain) / period;
     avgLoss = (avgLoss * (period - 1) + currentLoss) / period;
 
-    const rs = avgLoss === 0 ? 100 : avgGain / avgLoss;
-    result.push(100 - (100 / (1 + rs)));
+    result.push(rsiOf(avgGain, avgLoss));
   }
 
   return result;
@@ -126,16 +126,25 @@ export function calculateMACD(
   return { macd, signal, hist };
 }
 
-export function formatUsdt(amount: number, decimals: number = 2): string {
+/** Placeholder rendered for any value the backend has not (yet) supplied. */
+export const NO_DATA = '--';
+
+export function isNum(v: unknown): v is number {
+  return typeof v === 'number' && Number.isFinite(v);
+}
+
+export function formatUsdt(amount: number | null | undefined, decimals: number = 2): string {
+  if (!isNum(amount)) return NO_DATA;
   return new Intl.NumberFormat('en-US', {
     style: 'currency',
     currency: 'USD',
     minimumFractionDigits: decimals,
     maximumFractionDigits: decimals,
-  }).format(amount).replace('$', '$');
+  }).format(amount);
 }
 
-export function formatCompactUsd(amount: number): string {
+export function formatCompactUsd(amount: number | null | undefined): string {
+  if (!isNum(amount)) return NO_DATA;
   if (Math.abs(amount) >= 1_000_000_000) {
     return `$${(amount / 1_000_000_000).toFixed(2)}B`;
   }
@@ -148,12 +157,30 @@ export function formatCompactUsd(amount: number): string {
   return `$${amount.toFixed(2)}`;
 }
 
-export function formatBps(bps: number): string {
+export function formatBps(bps: number | null | undefined): string {
+  if (!isNum(bps)) return NO_DATA;
   const sign = bps > 0 ? '+' : '';
   return `${sign}${bps.toFixed(1)} bps`;
 }
 
-export function formatPercent(pct: number): string {
+/** `pct` is a fraction (0.012 -> "+1.20%"). */
+export function formatPercent(pct: number | null | undefined): string {
+  if (!isNum(pct)) return NO_DATA;
   const sign = pct > 0 ? '+' : '';
   return `${sign}${(pct * 100).toFixed(2)}%`;
+}
+
+/** Fixed-decimal number or "--" when missing. */
+export function formatNum(v: number | null | undefined, decimals: number = 2, suffix: string = ''): string {
+  return isNum(v) ? `${v.toFixed(decimals)}${suffix}` : NO_DATA;
+}
+
+/** "HH:MM:SS" until `targetMs`, or "--" when unknown. */
+export function formatCountdown(targetMs: number | null | undefined, nowMs: number = Date.now()): string {
+  if (!isNum(targetMs) || targetMs <= 0) return NO_DATA;
+  const total = Math.max(0, Math.floor((targetMs - nowMs) / 1000));
+  const h = Math.floor(total / 3600);
+  const m = Math.floor((total % 3600) / 60);
+  const sec = total % 60;
+  return [h, m, sec].map(x => String(x).padStart(2, '0')).join(':');
 }

@@ -274,10 +274,10 @@ export const AIModelRegistryView: React.FC = () => {
             <div>
               <div className="flex items-center space-x-2">
                 <h3 className="font-extrabold text-sm text-slate-100">
-                  Phase 4 Foundation Model Benchmark Suite (AAAI 2026 Kronos vs Chronos-Bolt)
+                  Foundation Model Benchmark Suite (Kronos vs Chronos-Bolt)
                 </h3>
                 <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-cyan-950 text-cyan-300 border border-cyan-800">
-                  ADR-0514 Validated
+                  Alpha Validated
                 </span>
               </div>
               <p className="text-xs text-slate-400 mt-0.5">
@@ -309,7 +309,7 @@ export const AIModelRegistryView: React.FC = () => {
                 <th className="pb-2">Gross Edge</th>
                 <th className="pb-2">Friction</th>
                 <th className="pb-2">Net Edge (OOS)</th>
-                <th className="pb-2">ADR-0514 Gate (22.0 bps)</th>
+                <th className="pb-2">Validation Gate (22.0 bps)</th>
                 <th className="pb-2">ONNX SHA-256</th>
               </tr>
             </thead>
@@ -368,7 +368,7 @@ export const AIModelRegistryView: React.FC = () => {
             <Layers className="w-4 h-4 text-cyan-400" />
             <span>Registered Predictive Models ({models.length})</span>
           </h3>
-          <span className="text-xs text-slate-400 font-mono">ADR-0514 Lineage Verified</span>
+          <span className="text-xs text-slate-400 font-mono">Lineage Verified</span>
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
@@ -633,9 +633,9 @@ export const AIModelRegistryView: React.FC = () => {
           <div className="flex items-center space-x-2">
             <Sparkles className="w-5 h-5 text-cyan-400 animate-pulse" />
             <div>
-              <h3 className="font-bold text-sm text-slate-100">AI Quantitative Research Assistant (L3 Plane)</h3>
+              <h3 className="font-bold text-sm text-slate-100">AI Quantitative Research Assistant</h3>
               <p className="text-xs text-slate-400">
-                Powered by Gemini API with empirical friction calibration and ADR-0514 claim gate alignment.
+                Powered by Gemini API with empirical friction calibration and validation gate alignment.
               </p>
             </div>
           </div>
@@ -654,7 +654,7 @@ export const AIModelRegistryView: React.FC = () => {
               className="w-full bg-slate-900 border border-slate-700 rounded-lg p-2 text-slate-200"
             >
               <option value="COST_EDGE_OPTIMIZATION">Cost & Friction Gate Optimization (18.1 bps Floor)</option>
-              <option value="FALSIFICATION_POSTMORTEM">Falsification Post-Mortem (ADR-0514 Audit)</option>
+              <option value="FALSIFICATION_POSTMORTEM">Falsification Post-Mortem</option>
               <option value="REGIME_DIAGNOSTIC">Market Regime & Microstructure Suitability</option>
               <option value="FACTOR_SYNTHESIS">Orthogonal Factor Synthesis</option>
             </select>
@@ -746,7 +746,7 @@ export const AIModelRegistryView: React.FC = () => {
             <div className="flex items-center space-x-2">
               <Activity className="w-5 h-5 text-cyan-400" />
               <h3 className="font-extrabold text-base text-slate-100">
-                P3 Continuous Research &amp; Strategy Lifecycle Management
+                Strategy Lifecycle Registry
               </h3>
               <span className="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-purple-950 text-purple-300 border border-purple-800">
                 CIRCUIT BREAKER ACTIVE

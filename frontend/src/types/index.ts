@@ -29,11 +29,14 @@ export type TimeFrame =
 export interface BinanceAccountInfo {
   connected: boolean;
   authenticated: boolean;
-  totalWalletBalance: number;
-  availableBalance: number;
-  totalMarginBalance: number;
-  totalUnrealizedProfit: number;
+  // Balances are null when the account is not authenticated (never a placeholder 0).
+  totalWalletBalance: number | null;
+  availableBalance: number | null;
+  totalMarginBalance: number | null;
+  totalUnrealizedProfit: number | null;
   canTrade: boolean;
+  /** Why the account could not be read (e.g. credentials missing). */
+  reason?: string;
   positions: Array<{
     symbol: string;
     positionAmt: number;
@@ -46,8 +49,8 @@ export interface BinanceAccountInfo {
     isolatedMargin: number;
   }>;
   serverTime: number;
-  outboundIp?: string;
-  exactRejectedIp?: string;
+  outboundIp?: string | null;
+  exactRejectedIp?: string | null;
   allDetectedIps?: string[];
   apiKeyMasked?: string;
   hasApiKey?: boolean;
@@ -57,7 +60,7 @@ export interface BinanceAccountInfo {
     code: number;
     message: string;
     diagnosticHelp: string;
-    exactRejectedIp?: string;
+    exactRejectedIp?: string | null;
   };
 }
 
@@ -68,13 +71,6 @@ export type StanceType = 'STRONG_LONG' | 'LEAN_LONG' | 'NEUTRAL' | 'LEAN_SHORT' 
 export type ExecutionEnvironment = 'paper' | 'demo' | 'mainnet';
 
 export type SafetyState = 'NORMAL' | 'DEGRADED' | 'HALTED';
-
-/** Universe scan row from POST /scan (FactorRankResult rows). */
-export interface UniverseScanItem {
-  symbol: string;
-  compositeScore: number;
-  factors: Record<string, number>;
-}
 
 export interface KlineBar {
   timestamp: number;
@@ -88,26 +84,31 @@ export interface KlineBar {
   rsi?: number;
 }
 
+/**
+ * Live market snapshot. A snapshot only exists once real backend data arrived
+ * (tickers or klines); every field the backend did not supply is `null` and
+ * the UI renders "--" for it. Nothing here is ever seeded or simulated.
+ */
 export interface MarketSnapshot {
   symbol: MarketSymbol;
   lastPrice: number;
   markPrice: number;
-  indexPrice: number;
-  high24h: number;
-  low24h: number;
-  volume24h: number;
-  change24hPct: number;
-  fundingRate8h: number; // e.g., 0.0001 (0.01%)
-  nextFundingCountdown: string;
-  openInterestUsd: number;
-  openInterestDelta24h: number;
-  longShortRatio: number;
+  indexPrice: number | null;
+  high24h: number | null;
+  low24h: number | null;
+  volume24h: number | null;
+  change24hPct: number | null; // fraction, e.g. 0.012 = +1.2%
+  fundingRate8h: number | null; // e.g., 0.0001 (0.01%)
+  nextFundingTime: number | null; // epoch ms
+  openInterestUsd: number | null;
+  openInterestDelta24h: number | null;
+  longShortRatio: number | null;
   liquidation24h: {
     longsUsd: number;
     shortsUsd: number;
     totalUsd: number;
-  };
-  basisBps: number; // Spot vs Perp basis spread
+  } | null;
+  basisBps: number | null; // (mark - index) / index premium, in bps
   klines: KlineBar[];
 }
 

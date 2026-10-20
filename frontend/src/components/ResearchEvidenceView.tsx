@@ -101,11 +101,11 @@ export const ResearchEvidenceView: React.FC = () => {
             <div className="flex items-center space-x-2">
               <BookOpen className="w-5 h-5 text-cyan-400" />
               <h2 className="text-lg font-black text-slate-100">
-                Goal 1 — Trustworthy Offline Research & Evidence Plane
+                Alpha Validation & Evidence
               </h2>
             </div>
             <p className="text-xs text-slate-400 mt-1">
-              Governed by ADR-0514 (Alpha Validity Claim Gate), ADR-0513 (Measurement Acceptance), and ADR-0510 (PIT Regime Labels).
+              Statistical walk-forward out-of-sample evaluation with friction-adjusted net edge gate.
             </p>
           </div>
 
@@ -225,7 +225,7 @@ export const ResearchEvidenceView: React.FC = () => {
             <div className="flex items-center space-x-2">
               <BarChart className="w-5 h-5 text-cyan-400" />
               <h3 className="font-bold text-base text-slate-100">
-                ADR-0514 Alpha Validity Claim Gate (Zero-Write Audit Evaluator)
+                Alpha Validation & Evidence Evaluator
               </h3>
             </div>
             <p className="text-xs text-slate-400 mt-1">

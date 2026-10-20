@@ -3,6 +3,7 @@ import {
   MarketSymbol,
   TimeFrame,
   MarketSnapshot,
+  KlineBar,
   AgentSeat,
   CouncilConsensus,
   AlphaHypothesis,
@@ -28,167 +29,45 @@ import {
   PredictiveModel,
   ExperimentRun,
   ObservabilityMetrics,
-  UniverseScanItem,
   AIResearchRequest,
   AIResearchResponse,
   BinanceAccountInfo,
 } from '../types';
 import { evaluateStrategyLeverage, USER_FAVORITE_LEVERAGE } from '../utils/leverageBrackets';
 import { apiFetch } from '../utils/api';
+import { enrichKlinesWithIndicators, isNum } from '../utils/math';
 
-function generateInitialKlines(basePrice: number, count: number = 60, intervalMs: number = 3600000) {
-  const bars: any[] = [];
-  const now = Date.now();
-  let current = basePrice * 0.98;
-
-  for (let i = count; i >= 0; i--) {
-    const time = now - i * intervalMs;
-    const change = (Math.random() - 0.49) * 0.008 * current;
-    const open = current;
-    const close = Number((open + change).toFixed(basePrice < 1 ? 4 : basePrice < 10 ? 3 : 1));
-    const high = Number((Math.max(open, close) + Math.random() * 0.004 * current).toFixed(basePrice < 1 ? 4 : basePrice < 10 ? 3 : 1));
-    const low = Number((Math.min(open, close) - Math.random() * 0.004 * current).toFixed(basePrice < 1 ? 4 : basePrice < 10 ? 3 : 1));
-    const volume = Math.round(500 + Math.random() * 4500);
-    current = close;
-
-    bars.push({
-      timestamp: time,
-      open,
-      high,
-      low,
-      close,
-      volume,
-    });
-  }
-
-  // Calculate MA20, MA50, RSI
-  for (let i = 0; i < bars.length; i++) {
-    if (i >= 19) {
-      const slice20 = bars.slice(i - 19, i + 1);
-      bars[i].ma20 = Number((slice20.reduce((sum, b) => sum + b.close, 0) / 20).toFixed(2));
-    }
-    if (i >= 49) {
-      const slice50 = bars.slice(i - 49, i + 1);
-      bars[i].ma50 = Number((slice50.reduce((sum, b) => sum + b.close, 0) / 50).toFixed(2));
-    }
-    if (i >= 14) {
-      bars[i].rsi = Number((45 + (Math.sin(i / 5) * 20)).toFixed(1));
-    }
-  }
-
-  return bars;
+/** Binance clean symbol (BTCUSDT) -> UI symbol (BTC/USDT). */
+function toUiSymbol(cleanSym: string): MarketSymbol {
+  return (cleanSym.endsWith('USDT') ? `${cleanSym.slice(0, -4)}/USDT` : cleanSym) as MarketSymbol;
 }
 
-const DEFAULT_SNAPSHOTS: Record<string, MarketSnapshot> = {
-  'BTC/USDT': {
-    symbol: 'BTC/USDT',
-    lastPrice: 81630.0,
-    markPrice: 81628.5,
-    indexPrice: 81625.0,
-    high24h: 82950.0,
-    low24h: 80750.0,
-    volume24h: 118420.5,
-    change24hPct: -0.65,
-    fundingRate8h: 0.0001,
-    nextFundingCountdown: '03:42:15',
-    openInterestUsd: 14200000000,
-    openInterestDelta24h: 3.2,
-    longShortRatio: 1.15,
-    liquidation24h: { longsUsd: 18400000, shortsUsd: 9200000, totalUsd: 27600000 },
-    basisBps: 2.5,
-    klines: generateInitialKlines(81630.0),
-  },
-  'ETH/USDT': {
-    symbol: 'ETH/USDT',
-    lastPrice: 2440.5,
-    markPrice: 2441.1,
-    indexPrice: 2440.0,
-    high24h: 2510.0,
-    low24h: 2390.0,
-    volume24h: 384200.0,
-    change24hPct: 0.85,
-    fundingRate8h: 0.00012,
-    nextFundingCountdown: '03:42:15',
-    openInterestUsd: 4820000000,
-    openInterestDelta24h: 1.8,
-    longShortRatio: 1.08,
-    liquidation24h: { longsUsd: 8200000, shortsUsd: 4100000, totalUsd: 12300000 },
-    basisBps: 1.8,
-    klines: generateInitialKlines(2440.5),
-  },
-  'SOL/USDT': {
-    symbol: 'SOL/USDT',
-    lastPrice: 104.95,
-    markPrice: 104.92,
-    indexPrice: 104.90,
-    high24h: 108.5,
-    low24h: 101.2,
-    volume24h: 3284000.0,
-    change24hPct: 2.4,
-    fundingRate8h: 0.00015,
-    nextFundingCountdown: '03:42:15',
-    openInterestUsd: 1450000000,
-    openInterestDelta24h: 5.4,
-    longShortRatio: 1.25,
-    liquidation24h: { longsUsd: 5400000, shortsUsd: 2200000, totalUsd: 7600000 },
-    basisBps: 3.2,
-    klines: generateInitialKlines(104.95),
-  },
-  'BNB/USDT': {
-    symbol: 'BNB/USDT',
-    lastPrice: 721.5,
-    markPrice: 721.4,
-    indexPrice: 721.2,
-    high24h: 735.0,
-    low24h: 710.0,
-    volume24h: 95000.0,
-    change24hPct: 0.42,
-    fundingRate8h: 0.00008,
-    nextFundingCountdown: '03:42:15',
-    openInterestUsd: 810000000,
-    openInterestDelta24h: 0.6,
-    longShortRatio: 1.02,
-    liquidation24h: { longsUsd: 1200000, shortsUsd: 800000, totalUsd: 2000000 },
-    basisBps: 1.1,
-    klines: generateInitialKlines(721.5),
-  },
-  'DOGE/USDT': {
-    symbol: 'DOGE/USDT',
-    lastPrice: 0.0804,
-    markPrice: 0.0804,
-    indexPrice: 0.0803,
-    high24h: 0.0845,
-    low24h: 0.0782,
-    volume24h: 1980000000.0,
-    change24hPct: -1.2,
-    fundingRate8h: 0.00018,
-    nextFundingCountdown: '03:42:15',
-    openInterestUsd: 480000000,
-    openInterestDelta24h: 4.1,
-    longShortRatio: 1.3,
-    liquidation24h: { longsUsd: 3100000, shortsUsd: 1400000, totalUsd: 4500000 },
-    basisBps: 4.0,
-    klines: generateInitialKlines(0.0804),
-  },
-  'XRP/USDT': {
-    symbol: 'XRP/USDT',
-    lastPrice: 1.308,
-    markPrice: 1.3075,
-    indexPrice: 1.307,
-    high24h: 1.355,
-    low24h: 1.285,
-    volume24h: 820000000.0,
-    change24hPct: 1.15,
-    fundingRate8h: 0.00005,
-    nextFundingCountdown: '03:42:15',
-    openInterestUsd: 995000000,
-    openInterestDelta24h: -1.2,
-    longShortRatio: 0.98,
-    liquidation24h: { longsUsd: 1500000, shortsUsd: 1800000, totalUsd: 3300000 },
-    basisBps: 1.5,
-    klines: generateInitialKlines(1.308),
-  },
-};
+function numOrNull(v: unknown): number | null {
+  const n = typeof v === 'string' ? parseFloat(v) : v;
+  return typeof n === 'number' && Number.isFinite(n) ? n : null;
+}
+
+/** An empty snapshot shell for a symbol; every unknown field is null (rendered "--"). */
+function emptySnapshot(symbol: MarketSymbol, lastPrice: number, markPrice: number): MarketSnapshot {
+  return {
+    symbol,
+    lastPrice,
+    markPrice,
+    indexPrice: null,
+    high24h: null,
+    low24h: null,
+    volume24h: null,
+    change24hPct: null,
+    fundingRate8h: null,
+    nextFundingTime: null,
+    openInterestUsd: null,
+    openInterestDelta24h: null,
+    longShortRatio: null,
+    liquidation24h: null,
+    basisBps: null,
+    klines: [],
+  };
+}
 
 const DEFAULT_AGENT_SEATS: AgentSeat[] = [
   {
@@ -332,8 +211,10 @@ const DEFAULT_ALPHA_HYPOTHESES: AlphaHypothesis[] = [
 interface SigForgeContextType {
   selectedSymbol: MarketSymbol;
   selectedTimeframe: TimeFrame;
+  /** Real market snapshots keyed by 'BASE/USDT'; empty until the backend answers. */
   marketSnapshots: Record<string, MarketSnapshot>;
-  currentSnapshot: MarketSnapshot;
+  /** Snapshot of the selected symbol, or null while no real data has arrived. */
+  currentSnapshot: MarketSnapshot | null;
   agentSeats: AgentSeat[];
   councilConsensus: CouncilConsensus;
   hypotheses: AlphaHypothesis[];
@@ -372,6 +253,8 @@ interface SigForgeContextType {
   binanceAccount: BinanceAccountInfo | null;
   syncBinanceAccount: () => Promise<void>;
   fetchBinanceKlines: (symbol: MarketSymbol, interval: TimeFrame) => Promise<void>;
+  /** Why the last kline request for the selected symbol/timeframe returned no bars (e.g. 1s unsupported). */
+  klineError: string | null;
   clearSimulatedPositions: () => void;
   userAccountEquity: number;
   setUserAccountEquity: (equity: number) => void;
@@ -380,16 +263,17 @@ interface SigForgeContextType {
   availableSymbols: any[];
   poolStats: any;
   latestAnalysis: any;
+  setLatestAnalysis: (analysis: any) => void;
+  universeScanResults: any[] | null;
+  isScanningUniverse: boolean;
+  universeScanTimestamp: string | null;
 
   // Actions
   setSelectedSymbol: (symbol: MarketSymbol) => void;
   setSelectedTimeframe: (tf: TimeFrame) => void;
   setEnvironment: (env: ExecutionEnvironment) => void;
   runAnalysis: (symbol?: MarketSymbol, openModal?: boolean) => Promise<void>;
-  universeScanResults: UniverseScanItem[] | null;
-  isScanningUniverse: boolean;
-  universeScanTimestamp: string | null;
-  runUniverseScan: (timeframe?: string) => Promise<UniverseScanItem[]>;
+  runUniverseScan: (timeframe?: string) => Promise<any[]>;
   applyRecommendedLeverage: (lev?: number) => void;
   generateTradeIntent: (direction: 'BUY' | 'SELL', customPct?: number, customLeverage?: number) => TradeIntent | null;
   approveIntent: (intentId: string) => Promise<{ success: boolean; error?: string; orderId?: string }>;
@@ -402,9 +286,11 @@ interface SigForgeContextType {
 
   // Backend Authoritative Operations
   evaluateClaimGate: (hypothesisId: string) => Promise<ClaimVerdict | null>;
-  issueD7Authorization: (params: any) => Promise<ProductionExecutionAuthorization | null>;
-  revokeD7Authorization: (authorizationId: string) => Promise<boolean>;
-  runControlledSimulation: (params: { requestedPrice: number; requestedQty: number; authorizationId?: string; hitlConfirmed: boolean }) => Promise<any>;
+  /** POST /api/governance/issue-d7 (human-approved D7); returns the record or the backend's rejection. */
+  issueD7Authorization: (params: any) => Promise<{ authorization: any | null; error?: string }>;
+  revokeD7Authorization: (authorizationId: string, revokedBy?: string, reason?: string) => Promise<boolean>;
+  /** POST /api/simulation/run with a caller-built body (sandbox only, never a venue order). */
+  runControlledSimulation: (body: Record<string, any>) => Promise<any>;
   refreshBackendData: () => Promise<void>;
 
   // Goal 3 AI Research Operations
@@ -414,7 +300,7 @@ interface SigForgeContextType {
 
 const SigForgeContext = createContext<SigForgeContextType | null>(null);
 
-function computeConsensus(seats: AgentSeat[], snapshot: MarketSnapshot): CouncilConsensus {
+function computeConsensus(seats: AgentSeat[], snapshot: MarketSnapshot | null, symbol: MarketSymbol): CouncilConsensus {
   let weightedScoreSum = 0;
   let totalWeight = 0;
   let longs = 0;
@@ -434,12 +320,16 @@ function computeConsensus(seats: AgentSeat[], snapshot: MarketSnapshot): Council
 
   // Determine regime
   let regime: RegimeType = 'trending';
-  const volatility = (snapshot.high24h - snapshot.low24h) / snapshot.lastPrice;
-  if (volatility > 0.05) {
+  // 24h range / funding are only used when the backend actually supplied them.
+  const volatility =
+    snapshot && isNum(snapshot.high24h) && isNum(snapshot.low24h) && snapshot.lastPrice > 0
+      ? (snapshot.high24h - snapshot.low24h) / snapshot.lastPrice
+      : null;
+  if (volatility !== null && volatility > 0.05) {
     regime = 'high_volatility';
   } else if (Math.abs(compositeScore) < 0.25) {
     regime = 'ranging';
-  } else if (Math.abs(snapshot.fundingRate8h) > 0.0003) {
+  } else if (snapshot && isNum(snapshot.fundingRate8h) && Math.abs(snapshot.fundingRate8h) > 0.0003) {
     regime = 'event_risk';
   } else {
     regime = 'trending';
@@ -462,7 +352,7 @@ function computeConsensus(seats: AgentSeat[], snapshot: MarketSnapshot): Council
   const levEval = evaluateStrategyLeverage({
     convictionPct,
     regime,
-    symbol: snapshot.symbol,
+    symbol: snapshot?.symbol ?? symbol,
     userPreferredLeverage: USER_FAVORITE_LEVERAGE,
   });
 
@@ -489,7 +379,7 @@ function computeConsensus(seats: AgentSeat[], snapshot: MarketSnapshot): Council
 export const SigForgeProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [selectedSymbol, setSelectedSymbol] = useState<MarketSymbol>('BTC/USDT');
   const [selectedTimeframe, setSelectedTimeframe] = useState<TimeFrame>('1h');
-  const [marketSnapshots, setMarketSnapshots] = useState<Record<string, MarketSnapshot>>(DEFAULT_SNAPSHOTS);
+  const [marketSnapshots, setMarketSnapshots] = useState<Record<string, MarketSnapshot>>({});
   const [agentSeats, setAgentSeats] = useState<AgentSeat[]>(DEFAULT_AGENT_SEATS);
   const [hypotheses, setHypotheses] = useState<AlphaHypothesis[]>(DEFAULT_ALPHA_HYPOTHESES);
   const [recentFills, setRecentFills] = useState<OrderFill[]>([]);
@@ -501,9 +391,6 @@ export const SigForgeProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const [news] = useState<NewsItem[]>([]);
 
   const [isAnalyzing, setIsAnalyzing] = useState<boolean>(false);
-  const [universeScanResults, setUniverseScanResults] = useState<UniverseScanItem[] | null>(null);
-  const [isScanningUniverse, setIsScanningUniverse] = useState<boolean>(false);
-  const [universeScanTimestamp, setUniverseScanTimestamp] = useState<string | null>(null);
   const [analysisProgressStep, setAnalysisProgressStep] = useState<number>(4);
   const [analysisStatusText, setAnalysisStatusText] = useState<string>('Ready');
   const [showPipelineModal, setShowPipelineModal] = useState<boolean>(false);
@@ -516,6 +403,9 @@ export const SigForgeProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const [availableSymbols, setAvailableSymbols] = useState<any[]>([]);
   const [poolStats, setPoolStats] = useState<any>(null);
   const [latestAnalysis, setLatestAnalysis] = useState<any>(null);
+  const [universeScanResults, setUniverseScanResults] = useState<any[] | null>(null);
+  const [isScanningUniverse, setIsScanningUniverse] = useState<boolean>(false);
+  const [universeScanTimestamp, setUniverseScanTimestamp] = useState<string | null>(null);
 
   const addAuditLog = useCallback((entry: Omit<AuditLogEntry, 'id' | 'timestamp'>) => {
     const newEntry: AuditLogEntry = {
@@ -578,9 +468,10 @@ export const SigForgeProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const [experiments, setExperiments] = useState<ExperimentRun[]>([]);
   const [observabilityMetrics, setObservabilityMetrics] = useState<ObservabilityMetrics | null>(null);
 
-  const currentSnapshot = marketSnapshots[selectedSymbol] || DEFAULT_SNAPSHOTS['BTC/USDT'];
+  // No fallback snapshot: until real data for the selected symbol arrives this is null.
+  const currentSnapshot: MarketSnapshot | null = marketSnapshots[selectedSymbol] ?? null;
   const [councilConsensus, setCouncilConsensus] = useState<CouncilConsensus>(() =>
-    computeConsensus(DEFAULT_AGENT_SEATS, DEFAULT_SNAPSHOTS['BTC/USDT'])
+    computeConsensus(DEFAULT_AGENT_SEATS, null, 'BTC/USDT')
   );
 
   // Fetch real Binance Account state
@@ -589,13 +480,11 @@ export const SigForgeProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       const res = await apiFetch('/api/binance/account');
       if (res.ok) {
         const data = await res.json();
-        // Bridge returns the account fields at top level ({connected, authenticated, ...});
-        // accept a nested `account` too.
-        const account = data.account ?? data;
-        if (typeof account.authenticated === 'boolean') {
-          setBinanceAccount(account);
-          if (account.authenticated && account.totalWalletBalance > 0) {
-            setUserAccountEquity(account.totalWalletBalance);
+        if (data.account) {
+          setBinanceAccount(data.account);
+          // Balances are null when not authenticated; never adopt a placeholder.
+          if (data.account.authenticated && isNum(data.account.totalWalletBalance) && data.account.totalWalletBalance > 0) {
+            setUserAccountEquity(data.account.totalWalletBalance);
           }
         }
       }
@@ -604,73 +493,113 @@ export const SigForgeProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     }
   }, []);
 
-  // Fetch real Binance Tickers
+  // Fetch real Binance Tickers ({tickers: {BTCUSDT: {...}}}). A snapshot is created
+  // from the first real ticker for a symbol; nothing is seeded beforehand.
   const fetchBinanceTickers = useCallback(async () => {
     try {
       const res = await apiFetch('/api/binance/tickers');
       if (res.ok) {
         const data = await res.json();
-        // Bridge returns a list of {symbol, ...}; older shape was a map keyed by symbol.
-        const tickers: Record<string, any> | null = Array.isArray(data.tickers)
-          ? Object.fromEntries(data.tickers.filter((t: any) => t?.symbol).map((t: any) => [t.symbol, t]))
-          : data.tickers ?? null;
-        if (tickers) {
+        const tickers = data?.tickers;
+        if (tickers && typeof tickers === 'object' && !Array.isArray(tickers)) {
           setMarketSnapshots(prev => {
             const next = { ...prev };
             Object.keys(tickers).forEach(cleanSym => {
               const info = tickers[cleanSym];
-              let symKey = (cleanSym.replace('USDT', '') + '/USDT') as MarketSymbol;
-              if (cleanSym === 'BTCUSDT') symKey = 'BTC/USDT';
-              else if (cleanSym === 'ETHUSDT') symKey = 'ETH/USDT';
-              else if (cleanSym === 'SOLUSDT') symKey = 'SOL/USDT';
-              else if (cleanSym === 'BNBUSDT') symKey = 'BNB/USDT';
-              else if (cleanSym === 'DOGEUSDT') symKey = 'DOGE/USDT';
-              else if (cleanSym === 'XRPUSDT') symKey = 'XRP/USDT';
-
-              if (next[symKey]) {
-                next[symKey] = {
-                  ...next[symKey],
-                  lastPrice: info.lastPrice,
-                  markPrice: info.markPrice,
-                  indexPrice: info.indexPrice,
-                  high24h: info.high24h,
-                  low24h: info.low24h,
-                  volume24h: info.volume24h,
-                  change24hPct: info.change24hPct,
-                  fundingRate8h: info.fundingRate8h,
-                };
-              }
+              const lastPrice = numOrNull(info?.lastPrice);
+              if (lastPrice === null) return;
+              const symKey = toUiSymbol(cleanSym);
+              const markPrice = numOrNull(info.markPrice) ?? lastPrice;
+              const indexPrice = numOrNull(info.indexPrice);
+              const changePct = numOrNull(info.change24hPct);
+              const base = next[symKey] ?? emptySnapshot(symKey, lastPrice, markPrice);
+              next[symKey] = {
+                ...base,
+                lastPrice,
+                markPrice,
+                indexPrice,
+                high24h: numOrNull(info.high24h),
+                low24h: numOrNull(info.low24h),
+                volume24h: numOrNull(info.volume24h),
+                // Binance priceChangePercent is in percent (2.4 = +2.4%); snapshots hold a fraction.
+                change24hPct: changePct === null ? null : changePct / 100,
+                fundingRate8h: numOrNull(info.fundingRate8h),
+                nextFundingTime: numOrNull(info.nextFundingTime),
+                // Perp premium vs index (real mark/index from premiumIndex); null when unknown.
+                basisBps:
+                  indexPrice !== null && indexPrice > 0 && numOrNull(info.markPrice) !== null
+                    ? Number((((markPrice - indexPrice) / indexPrice) * 10000).toFixed(2))
+                    : null,
+              };
             });
             return next;
           });
         }
       }
     } catch {
-      // ignore
+      // ignore: snapshots stay as they are (or absent) and the UI shows "--"
     }
   }, []);
 
-  // Fetch real Binance K-lines
+  // Fetch real Binance K-lines. Indicators (MA20/MA50/RSI14) are computed from the
+  // real closes when the backend did not attach them.
+  const klineRequestKey = React.useRef<string>('');
+  const [klineError, setKlineError] = useState<string | null>(null);
   const fetchBinanceKlines = useCallback(async (sym: MarketSymbol, tf: TimeFrame) => {
+    const key = `${sym}|${tf}`;
+    klineRequestKey.current = key;
     try {
       const clean = sym.replace('/', '');
       const res = await apiFetch(`/api/binance/klines?symbol=${clean}&interval=${tf}&limit=100`);
-      if (res.ok) {
+      if (klineRequestKey.current !== key) return; // a newer symbol/timeframe was requested
+      if (!res.ok) {
+        // e.g. 422 INTERVAL_UNSUPPORTED for 1s: drop bars of the previous timeframe, never keep stale ones.
+        let detail = `HTTP ${res.status}`;
+        try {
+          const body = await res.json();
+          const d = body?.detail ?? body?.error;
+          if (d) detail = typeof d === 'string' ? d : JSON.stringify(d);
+        } catch {
+          // keep the status text
+        }
+        setKlineError(res.status === 422 ? `Interval ${tf} unsupported: ${detail}` : detail);
+        setMarketSnapshots(prev => (prev[sym] ? { ...prev, [sym]: { ...prev[sym], klines: [] } } : prev));
+        return;
+      }
+      {
         const data = await res.json();
-        if (Array.isArray(data.klines) && data.klines.length > 0) {
+        if (klineRequestKey.current !== key) return;
+        if (!Array.isArray(data?.klines) || data.klines.length === 0) {
+          setKlineError(data?.detail ? String(data.detail) : 'No bars returned');
+          setMarketSnapshots(prev => (prev[sym] ? { ...prev, [sym]: { ...prev[sym], klines: [] } } : prev));
+          return;
+        }
+        setKlineError(null);
+        {
+          const bars: KlineBar[] = data.klines
+            .map((k: any) => ({
+              timestamp: Number(k.timestamp ?? k.time),
+              open: Number(k.open),
+              high: Number(k.high),
+              low: Number(k.low),
+              close: Number(k.close),
+              volume: Number(k.volume),
+              ma20: numOrNull(k.ma20) ?? undefined,
+              ma50: numOrNull(k.ma50) ?? undefined,
+              rsi: numOrNull(k.rsi) ?? undefined,
+            }))
+            .filter((b: KlineBar) => [b.timestamp, b.open, b.high, b.low, b.close].every(Number.isFinite));
+          if (bars.length === 0) return;
+          const enriched = bars.some(b => b.ma20 !== undefined) ? bars : enrichKlinesWithIndicators(bars);
+          const latest = enriched[enriched.length - 1];
           setMarketSnapshots(prev => {
-            const current = prev[sym];
-            if (!current) return prev;
-            const latest = data.klines[data.klines.length - 1];
+            const current = prev[sym] ?? emptySnapshot(sym, latest.close, latest.close);
             return {
               ...prev,
               [sym]: {
                 ...current,
                 lastPrice: latest.close,
-                markPrice: latest.close,
-                high24h: Math.max(current.high24h, latest.high),
-                low24h: Math.min(current.low24h, latest.low),
-                klines: data.klines,
+                klines: enriched,
               },
             };
           });
@@ -707,10 +636,8 @@ export const SigForgeProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       }
       if (statsRes && statsRes.ok) {
         const data = await statsRes.json();
-        // Bridge returns UniverseStats fields at top level; accept a nested `stats` too.
-        const stats = data.stats ?? data;
-        if (stats && typeof stats === 'object') {
-          setPoolStats(stats);
+        if (data.stats) {
+          setPoolStats(data.stats);
         }
       }
 
@@ -754,7 +681,8 @@ export const SigForgeProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       if (modelsRes && modelsRes.ok) {
         const data = await modelsRes.json();
         setModels(data.models || []);
-        // GET /api/models carries the experiment list; /api/models/experiments is POST-only.
+        // The bridge serves the experiment list on GET /api/models
+        // (/api/models/experiments is POST-only there), so do not poll it.
         setExperiments(data.experiments || []);
       }
       if (metricsRes && metricsRes.ok) {
@@ -786,6 +714,11 @@ export const SigForgeProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
   // Kline polling when symbol or timeframe changes
   useEffect(() => {
+    setKlineError(null);
+    // Bars of the previous timeframe must not be shown under the new one.
+    setMarketSnapshots(prev =>
+      prev[selectedSymbol] ? { ...prev, [selectedSymbol]: { ...prev[selectedSymbol], klines: [] } } : prev,
+    );
     fetchBinanceKlines(selectedSymbol, selectedTimeframe);
     const klinePollRate = selectedTimeframe === '1s' ? 1200 : selectedTimeframe === '1m' ? 3000 : 5000;
     const interval = setInterval(() => {
@@ -794,68 +727,33 @@ export const SigForgeProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     return () => clearInterval(interval);
   }, [selectedSymbol, selectedTimeframe, fetchBinanceKlines]);
 
-  // Live price tick simulator: gentle realistic drift every 3 seconds
+  // Demo-position unrealized PnL follows the real mark price (no simulated ticks).
   useEffect(() => {
-    const interval = setInterval(() => {
-      setMarketSnapshots(prev => {
-        const next = { ...prev };
-        Object.keys(next).forEach(key => {
-          const sym = key as MarketSymbol;
-          const current = next[sym];
-          const tickDrift = (Math.random() - 0.495) * 0.0008 * current.lastPrice;
-          const newLast = Number((current.lastPrice + tickDrift).toFixed(sym === 'DOGE/USDT' ? 4 : sym === 'XRP/USDT' ? 3 : 1));
-          const newMark = Number((newLast + (Math.random() - 0.5) * 0.0002 * newLast).toFixed(sym === 'DOGE/USDT' ? 4 : sym === 'XRP/USDT' ? 3 : 1));
-
-          // Update latest kline close & high/low
-          const klines = [...current.klines];
-          if (klines.length > 0) {
-            const lastIdx = klines.length - 1;
-            const updatedBar = { ...klines[lastIdx] };
-            updatedBar.close = newLast;
-            if (newLast > updatedBar.high) updatedBar.high = newLast;
-            if (newLast < updatedBar.low) updatedBar.low = newLast;
-            klines[lastIdx] = updatedBar;
-          }
-
-          next[sym] = {
-            ...current,
-            lastPrice: newLast,
-            markPrice: newMark,
-            high24h: Math.max(current.high24h, newLast),
-            low24h: Math.min(current.low24h, newLast),
-            klines,
-          };
-        });
-        return next;
+    setSimulatedPositions(prev => {
+      if (prev.length === 0) return prev;
+      return prev.map(pos => {
+        const snap = marketSnapshots[pos.symbol];
+        if (!snap || !isNum(snap.markPrice) || !(pos.entryPrice > 0)) return pos;
+        const price = snap.markPrice;
+        const priceDiff = pos.side === 'LONG' ? price - pos.entryPrice : pos.entryPrice - price;
+        const returnPct = priceDiff / pos.entryPrice;
+        // sizeUsdt is the notional, so PnL = notional x return; ROE on margin = return x leverage.
+        const unrealizedPnlUsdt = Number((pos.sizeUsdt * returnPct).toFixed(2));
+        const unrealizedPnlPct = Number((returnPct * pos.leverage).toFixed(4));
+        return {
+          ...pos,
+          currentPrice: price,
+          unrealizedPnlUsdt,
+          unrealizedPnlPct,
+        };
       });
-
-      // Update active demo position unrealized PnL
-      setSimulatedPositions(prev =>
-        prev.map(pos => {
-          const snap = marketSnapshots[pos.symbol];
-          if (!snap) return pos;
-          const price = snap.markPrice;
-          const priceDiff = pos.side === 'LONG' ? price - pos.entryPrice : pos.entryPrice - price;
-          const returnPct = priceDiff / pos.entryPrice;
-          const unrealizedPnlUsdt = Number((pos.sizeUsdt * returnPct * pos.leverage).toFixed(2));
-          const unrealizedPnlPct = Number((returnPct * pos.leverage).toFixed(4));
-          return {
-            ...pos,
-            currentPrice: price,
-            unrealizedPnlUsdt,
-            unrealizedPnlPct,
-          };
-        })
-      );
-    }, 3000);
-
-    return () => clearInterval(interval);
+    });
   }, [marketSnapshots]);
 
   // Recalculate consensus when symbol or seats change ONLY if no authoritative backend analysis exists
   useEffect(() => {
     if (currentSnapshot && !latestAnalysis) {
-      setCouncilConsensus(computeConsensus(agentSeats, currentSnapshot));
+      setCouncilConsensus(computeConsensus(agentSeats, currentSnapshot, selectedSymbol));
     }
   }, [selectedSymbol, agentSeats, currentSnapshot, latestAnalysis]);
 
@@ -911,7 +809,7 @@ export const SigForgeProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       setLatestAnalysis(analysis);
 
       // Map backend real seats to AgentSeats
-      const updatedSeats: AgentSeat[] = analysis.seats.map((seat: any) => {
+      const updatedSeats: AgentSeat[] = (analysis.seats || []).map((seat: any) => {
         let stance: StanceType = 'NEUTRAL';
         if (seat.score >= 0.45) stance = 'STRONG_LONG';
         else if (seat.score >= 0.15) stance = 'LEAN_LONG';
@@ -964,11 +862,11 @@ export const SigForgeProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       const bpsSign = analysis.consensusScore >= 0 ? 1 : -1;
       const newConsensus: CouncilConsensus = {
         regime: mappedRegime,
-        regimeConfidence: analysis.confidence,
+        regimeConfidence: isNum(analysis.confidence) ? analysis.confidence : 0,
         overallStance,
-        compositeScore: analysis.consensusScore,
-        convictionPct: Math.round(analysis.confidence * 100),
-        passedRiskGate: Math.abs(analysis.consensusScore) >= 0.15 && mappedRegime !== 'event_risk',
+        compositeScore: isNum(analysis.consensusScore) ? analysis.consensusScore : 0,
+        convictionPct: isNum(analysis.confidence) ? Math.round(analysis.confidence * 100) : 0,
+        passedRiskGate: isNum(analysis.consensusScore) && Math.abs(analysis.consensusScore) >= 0.15 && mappedRegime !== 'event_risk',
         summaryRationale: `${analysis.regime}: ${analysis.regimeExplanation}`,
         horizonBpsExpected: {
           h1: Math.round(bpsSign * (8 + Math.abs(analysis.consensusScore) * 16)),
@@ -977,12 +875,12 @@ export const SigForgeProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           h24: Math.round(bpsSign * (70 + Math.abs(analysis.consensusScore) * 75)),
         },
         councilVoteBreakdown: {
-          longs: analysis.seats.filter((s: any) => s.direction === 'LONG').length,
-          neutrals: analysis.seats.filter((s: any) => s.direction === 'NEUTRAL').length,
-          shorts: analysis.seats.filter((s: any) => s.direction === 'SHORT').length,
+          longs: (analysis.seats || []).filter((s: any) => s.direction === 'LONG').length,
+          neutrals: (analysis.seats || []).filter((s: any) => s.direction === 'NEUTRAL').length,
+          shorts: (analysis.seats || []).filter((s: any) => s.direction === 'SHORT').length,
         },
         recommendedLeverage: analysis.executionIntent?.recommendedLeverage || (mappedRegime === 'high_volatility' ? 3 : 5),
-        recommendedLeverageRationale: `Dynamic sizing by Decision Council: Volatility percentile is ${analysis.indicators?.volatilityPercentile ?? 50}%, ATR is ${analysis.indicators?.atr14 ?? 0}.`,
+        recommendedLeverageRationale: `Dynamic sizing by Decision Council: Volatility percentile is ${analysis.indicators?.volatilityPercentile ?? '--'}%, ATR is ${analysis.indicators?.atr14 ?? '--'}.`,
       };
 
       setCouncilConsensus(newConsensus);
@@ -991,7 +889,7 @@ export const SigForgeProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       addAuditLog({
         level: 'INFO',
         plane: 'Cognition',
-        message: `Real L1->L4 Analysis completed for ${sym}. Regime: ${analysis.regime}, Consensus: ${analysis.consensusDirection} (Score: ${analysis.consensusScore}, Conviction: ${(analysis.confidence * 100).toFixed(0)}%).`,
+        message: `Real L1->L4 Analysis completed for ${sym}. Regime: ${analysis.regime}, Consensus: ${analysis.consensusDirection} (Score: ${analysis.consensusScore ?? '--'}, Conviction: ${isNum(analysis.confidence) ? (analysis.confidence * 100).toFixed(0) : '--'}%).`,
       });
 
       // Keep step 4 visible and mark analyzed
@@ -1009,35 +907,33 @@ export const SigForgeProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     }
   }, [selectedSymbol, userAccountEquity, addAuditLog]);
 
-  // Universe scan: real backend POST /scan (FactorRankResult rows, score-sorted).
+  // Run Authoritative L1-L4 Pipeline across all Binance universe symbols
   const runUniverseScan = useCallback(async (timeframe: string = '1h') => {
     setIsScanningUniverse(true);
     addAuditLog({
       level: 'INFO',
       plane: 'Cognition',
-      message: `Triggered universe factor scan (timeframe=${timeframe}).`,
+      message: `Triggered full Binance universe L1->L4 scan across all tradable symbols.`,
     });
+
     try {
-      const res = await apiFetch('/scan', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ timeframe, dry_run: true, top: 200, with_daily: false }),
-      });
-      if (!res.ok) throw new Error(`Universe scan failed: HTTP ${res.status}`);
+      const res = await apiFetch(`/api/decision/pipeline/analyze-all?timeframe=${timeframe}&targetAccountBalance=${userAccountEquity}`);
+      if (!res.ok) throw new Error(`Universe scan failed with status ${res.status}`);
       const data = await res.json();
-      const rows = (data.rows || []).map((r: any) => ({
-        symbol: r.symbol,
-        compositeScore: r.composite_score ?? 0,
-        factors: r.factors ?? {},
-      }));
-      setUniverseScanResults(rows);
-      setUniverseScanTimestamp(new Date().toISOString());
+      if (!data.success) throw new Error(data.error || 'Failed to scan universe');
+
+      // Results are strictly sorted descending by grossEdgeBps
+      const sorted = data.results || [];
+      setUniverseScanResults(sorted);
+      setUniverseScanTimestamp(data.timestampUtc || new Date().toISOString());
+
       addAuditLog({
         level: 'INFO',
         plane: 'Cognition',
-        message: `Universe scan complete: ${rows.length} symbols ranked by composite score.`,
+        message: `Completed full universe L1->L4 scan: ${sorted.length} symbols ranked. Top Gross Edge: ${sorted[0]?.symbol ?? '--'} (${isNum(sorted[0]?.grossEdgeBps) ? `+${sorted[0].grossEdgeBps} bps` : '-- bps'}).`,
       });
-      return rows;
+
+      return sorted;
     } catch (err: any) {
       addAuditLog({
         level: 'WARN',
@@ -1048,7 +944,7 @@ export const SigForgeProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     } finally {
       setIsScanningUniverse(false);
     }
-  }, [addAuditLog]);
+  }, [userAccountEquity, addAuditLog]);
 
   // Apply Recommended Leverage from L4 Council (supports high-leverage 37x)
   const applyRecommendedLeverage = useCallback((lev?: number) => {
@@ -1083,12 +979,20 @@ export const SigForgeProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       }
 
       const snap = marketSnapshots[selectedSymbol];
+      if (!snap || !isNum(snap.markPrice) || snap.markPrice <= 0) {
+        addAuditLog({
+          level: 'WARN',
+          plane: 'Policy',
+          message: `Intent generation blocked: no live mark price for ${selectedSymbol} yet (market data not loaded).`,
+        });
+        return null;
+      }
       const markPrice = snap.markPrice;
       const lev = customLeverage ?? selectedLeverage ?? USER_FAVORITE_LEVERAGE;
 
       // Effective Capital Consideration: actual Binance wallet balance (USDT) or configured capital
       const effectiveCapital =
-        binanceAccount && binanceAccount.authenticated && binanceAccount.totalWalletBalance > 0
+        binanceAccount && binanceAccount.authenticated && isNum(binanceAccount.totalWalletBalance) && binanceAccount.totalWalletBalance > 0
           ? binanceAccount.totalWalletBalance
           : userAccountEquity;
 
@@ -1267,8 +1171,14 @@ export const SigForgeProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     await new Promise(r => setTimeout(r, 600));
 
     const snap = marketSnapshots[pendingIntent.symbol];
+    if (!snap || !isNum(snap.markPrice) || snap.markPrice <= 0) {
+      const err = `Demo fill aborted: no live mark price for ${pendingIntent.symbol}.`;
+      addAuditLog({ level: 'ERROR', plane: 'Execution', message: err });
+      setPendingIntent(prev => (prev ? { ...prev, status: 'REJECTED', executionError: err } : null));
+      return { success: false, error: err };
+    }
+    // Demo ledger fills at the live mark price; slippage is not modelled here.
     const fillPrice = snap.markPrice;
-    const slippageBps = (Math.random() * 0.8).toFixed(1);
 
     const fill: OrderFill = {
       fillId: `fill-${Date.now()}-${Math.random().toString(36).substring(2, 5)}`,
@@ -1317,7 +1227,7 @@ export const SigForgeProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     addAuditLog({
       level: 'EXECUTION',
       plane: 'Execution',
-      message: `Demo Order filled: ${pendingIntent.direction} ${pendingIntent.symbol} @ $${fillPrice.toLocaleString()} (slippage: ${slippageBps} bps). Position registered in demo ledger.`,
+      message: `Demo Order filled: ${pendingIntent.direction} ${pendingIntent.symbol} @ $${fillPrice.toLocaleString()} (live mark price; slippage not modelled). Position registered in demo ledger.`,
     });
 
     return { success: true, orderId: fill.fillId };
@@ -1506,29 +1416,41 @@ export const SigForgeProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   }, []);
 
   // Issue D7 Authorization via Backend Operator Entry
-  const issueD7Authorization = useCallback(async (params: any): Promise<ProductionExecutionAuthorization | null> => {
+  const issueD7Authorization = useCallback(async (params: any): Promise<{ authorization: any | null; error?: string }> => {
     try {
       const res = await apiFetch('/api/governance/issue-d7', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(params),
       });
-      if (!res.ok) return null;
-      const data = await res.json();
+      let data: any = null;
+      try {
+        data = await res.json();
+      } catch {
+        data = null;
+      }
+      if (!res.ok) {
+        const detail = data?.detail ?? data?.error ?? `HTTP ${res.status}`;
+        return { authorization: null, error: typeof detail === 'string' ? detail : JSON.stringify(detail) };
+      }
       await refreshBackendData();
-      return data.authorization;
-    } catch {
-      return null;
+      return { authorization: data?.authorization ?? null };
+    } catch (err: any) {
+      return { authorization: null, error: err?.message || 'Backend connection failed' };
     }
   }, [refreshBackendData]);
 
   // Revoke D7 Authorization via Backend
-  const revokeD7Authorization = useCallback(async (authorizationId: string): Promise<boolean> => {
+  const revokeD7Authorization = useCallback(async (authorizationId: string, revokedBy?: string, reason?: string): Promise<boolean> => {
     try {
       const res = await apiFetch('/api/governance/revoke-d7', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ authorization_id: authorizationId }),
+        body: JSON.stringify({
+          authorization_id: authorizationId,
+          revoked_by: revokedBy || 'HUMAN_OPERATOR',
+          reason: reason || 'Revoked by operator from the web UI',
+        }),
       });
       if (!res.ok) return false;
       await refreshBackendData();
@@ -1538,39 +1460,30 @@ export const SigForgeProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     }
   }, [refreshBackendData]);
 
-  // Run Controlled Backend Simulation Loop (Goal 2)
-  const runControlledSimulation = useCallback(async (params: { requestedPrice: number; requestedQty: number; authorizationId?: string; hitlConfirmed: boolean }): Promise<any> => {
+  // Run the controlled sandbox simulation (FakeExchange on the backend; never a venue order).
+  const runControlledSimulation = useCallback(async (body: Record<string, any>): Promise<any> => {
     try {
       const res = await apiFetch('/api/simulation/run', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          decision: {
-            decision_id: `DEC-${Date.now()}`,
-            strategy_identity: 'FundingCarry_v1',
-            strategy_version: '1.2.0',
-            symbol: selectedSymbol.replace('/', ''),
-            direction: councilConsensus.overallStance === 'SHORT' ? 'SHORT' : 'LONG',
-            conviction: councilConsensus.convictionPct / 100,
-            expected_edge_bps: councilConsensus.overallStance === 'SHORT' ? -15.0 : 18.5,
-            timeframe: selectedTimeframe,
-            generated_at_utc: new Date().toISOString(),
-          },
-          requestedPrice: params.requestedPrice,
-          requestedQty: params.requestedQty,
-          authorizationId: params.authorizationId,
-          hitlConfirmed: params.hitlConfirmed,
-          runtimeReady: true,
-          provenanceValid: true,
-        }),
+        body: JSON.stringify(body),
       });
-      const data = await res.json();
+      let data: any = null;
+      try {
+        data = await res.json();
+      } catch {
+        data = null;
+      }
       await refreshBackendData();
-      return data;
+      if (!res.ok) {
+        const detail = data?.detail ?? data?.error ?? `HTTP ${res.status}`;
+        return { success: false, httpStatus: res.status, rejection_reasons: [typeof detail === 'string' ? detail : JSON.stringify(detail)] };
+      }
+      return data ?? { success: false, rejection_reasons: ['Empty response from simulation endpoint'] };
     } catch {
       return { success: false, rejection_reasons: ['Backend simulation connection failed'] };
     }
-  }, [selectedSymbol, councilConsensus, selectedTimeframe, refreshBackendData]);
+  }, [refreshBackendData]);
 
   const compareModels = useCallback(async (benchmarkId: string, challengerId: string) => {
     try {
@@ -1625,10 +1538,6 @@ export const SigForgeProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         auditLogs,
         news,
         isAnalyzing,
-    universeScanResults,
-    isScanningUniverse,
-    universeScanTimestamp,
-    runUniverseScan,
         analysisProgressStep,
         analysisStatusText,
         showPipelineModal,
@@ -1649,6 +1558,7 @@ export const SigForgeProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         binanceAccount,
         syncBinanceAccount,
         fetchBinanceKlines,
+        klineError,
         clearSimulatedPositions,
         userAccountEquity,
         setUserAccountEquity,
@@ -1657,10 +1567,15 @@ export const SigForgeProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         availableSymbols,
         poolStats,
         latestAnalysis,
+        setLatestAnalysis,
+        universeScanResults,
+        isScanningUniverse,
+        universeScanTimestamp,
         setSelectedSymbol,
         setSelectedTimeframe,
         setEnvironment,
         runAnalysis,
+        runUniverseScan,
         applyRecommendedLeverage,
         generateTradeIntent,
         approveIntent,

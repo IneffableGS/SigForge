@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useMemo } from 'react';
 import { SigForgeProvider, useSigForge } from './context/SigForgeContext';
 import { Header } from './components/Header';
 import { BinanceFundingRateWidget } from './components/BinanceFundingRateWidget';
@@ -12,29 +12,34 @@ import { CommandConsole } from './components/CommandConsole';
 import { ResearchEvidenceView } from './components/ResearchEvidenceView';
 import { ControlledSimulationView } from './components/ControlledSimulationView';
 import { AIModelRegistryView } from './components/AIModelRegistryView';
-import { DataLayersView } from './components/DataLayersView';
-import { UniverseScannerView } from './components/UniverseScannerView';
 import { StrategyLifecycleView } from './components/StrategyLifecycleView';
 import { SettingsChannelCenter } from './components/SettingsChannelCenter';
 import { CognitionPipelineModal } from './components/CognitionPipelineModal';
+import { UniverseScannerView } from './components/UniverseScannerView';
+import { DataLayersView } from './components/DataLayersView';
 import { formatUsdt, formatBps } from './utils/math';
 import {
   Brain,
   ShieldCheck,
+  TrendingUp,
   Activity,
   ArrowRight,
   Sliders,
   Award,
   BookOpen,
+  Cpu,
   Layers,
   Terminal,
+  FileText,
   BarChart3,
+  Bell,
+  Sparkles,
   Zap,
 } from 'lucide-react';
 
 const MainAppContent: React.FC = () => {
   const [activeTab, setActiveTab] = useState<string>('trading');
-  const [tradingSubTab, setTradingSubTab] = useState<'universe' | 'cockpit' | 'council' | 'execution'>('cockpit');
+  const [tradingSubTab, setTradingSubTab] = useState<'cockpit' | 'scanner' | 'council' | 'execution'>('cockpit');
   const [researchSubTab, setResearchSubTab] = useState<'evidence' | 'lifecycle' | 'radar'>('evidence');
   const [governanceSubTab, setGovernanceSubTab] = useState<'simulation' | 'audit' | 'scorecard'>('simulation');
 
@@ -43,12 +48,57 @@ const MainAppContent: React.FC = () => {
     councilConsensus,
     positions,
     generateTradeIntent,
+    hypotheses,
     closePosition,
     showPipelineModal,
     setShowPipelineModal,
     runAnalysis,
     isAnalyzing,
+    latestAnalysis,
+    agentSeats,
+    selectedLeverage,
   } = useSigForge();
+
+  // Determine directional stance adhering strictly to consensus & seat conviction (preventing strategy divergence)
+  const targetDirection: 'BUY' | 'SELL' = useMemo(() => {
+    if (latestAnalysis?.executionIntent?.side) {
+      return latestAnalysis.executionIntent.side;
+    }
+    if (councilConsensus.overallStance === 'SHORT' || councilConsensus.compositeScore < -0.05) {
+      return 'SELL';
+    }
+    if (councilConsensus.overallStance === 'LONG' || councilConsensus.compositeScore > 0.05) {
+      return 'BUY';
+    }
+    const shortWeight = (agentSeats || [])
+      .filter(s => s.stance === 'STRONG_SHORT' || s.stance === 'LEAN_SHORT' || s.score < 0)
+      .reduce((sum, s) => sum + s.weight, 0);
+    const longWeight = (agentSeats || [])
+      .filter(s => s.stance === 'STRONG_LONG' || s.stance === 'LEAN_LONG' || s.score > 0)
+      .reduce((sum, s) => sum + s.weight, 0);
+    return shortWeight > longWeight ? 'SELL' : 'BUY';
+  }, [latestAnalysis, councilConsensus, agentSeats]);
+
+  const handleDraftIntent = () => {
+    const lev = councilConsensus.recommendedLeverage || selectedLeverage || 2;
+    generateTradeIntent(targetDirection, 0.05, lev);
+    setTradingSubTab('execution');
+  };
+
+  const navigateToActivePositions = () => {
+    setActiveTab('trading');
+    setTradingSubTab('execution');
+    setTimeout(() => {
+      const el = document.getElementById('oms-truth-active-positions');
+      if (el) {
+        el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        el.classList.add('ring-2', 'ring-cyan-400', 'shadow-2xl', 'shadow-cyan-500/20');
+        setTimeout(() => {
+          el.classList.remove('ring-2', 'ring-cyan-400', 'shadow-2xl', 'shadow-cyan-500/20');
+        }, 2200);
+      }
+    }, 150);
+  };
 
   // Normalize legacy tab IDs to the 5 Workbenches
   const normalizedTab =
@@ -78,6 +128,11 @@ const MainAppContent: React.FC = () => {
           if (tab === 'research') setResearchSubTab('evidence');
           if (tab === 'governance') setGovernanceSubTab('simulation');
         }}
+        onNavigateToScanner={() => {
+          setActiveTab('trading');
+          setTradingSubTab('scanner');
+        }}
+        onNavigateToExecution={navigateToActivePositions}
       />
 
       <main className="flex-1 max-w-7xl w-full mx-auto p-4 sm:p-6 space-y-6">
@@ -90,9 +145,9 @@ const MainAppContent: React.FC = () => {
             <div className="flex items-center space-x-2 border-b border-slate-800 pb-2">
               {[
                 { id: 'cockpit', label: 'Trading Cockpit & Microstructure', icon: BarChart3 },
-                { id: 'universe', label: 'Universe Scanner', icon: Layers },
-                { id: 'council', label: 'L4 Decision Quorum (4 Seats)', icon: Brain },
-                { id: 'execution', label: 'L5 OMS & Execution Truth', icon: Sliders },
+                { id: 'scanner', label: 'Universe Gross Edge Scanner', icon: TrendingUp },
+                { id: 'council', label: 'Decision Quorum (4 Seats)', icon: Brain },
+                { id: 'execution', label: 'OMS & Execution Truth', icon: Sliders },
               ].map(sub => {
                 const Icon = sub.icon;
                 const isSubActive = tradingSubTab === sub.id;
@@ -204,13 +259,15 @@ const MainAppContent: React.FC = () => {
                           <ArrowRight className="w-3.5 h-3.5" />
                         </button>
                         <button
-                          onClick={() => {
-                            generateTradeIntent('BUY');
-                            setTradingSubTab('execution');
-                          }}
-                          className="flex-1 py-2 rounded-lg bg-cyan-600 hover:bg-cyan-500 text-slate-950 font-extrabold text-xs transition-all shadow-md shadow-cyan-600/20"
+                          onClick={handleDraftIntent}
+                          className={`flex-1 py-2 rounded-lg font-extrabold text-xs transition-all shadow-md flex items-center justify-center space-x-1 ${
+                            targetDirection === 'SELL'
+                              ? 'bg-rose-600 hover:bg-rose-500 text-white shadow-rose-600/30'
+                              : 'bg-cyan-600 hover:bg-cyan-500 text-slate-950 shadow-cyan-600/20'
+                          }`}
+                          title={`根据 4 席位合议共识 (${targetDirection}) 生成严格对齐的 TradeIntent`}
                         >
-                          Draft Intent
+                          <span>Draft {targetDirection} Intent</span>
                         </button>
                       </div>
                     </div>
@@ -296,7 +353,9 @@ const MainAppContent: React.FC = () => {
               </div>
             )}
 
-            {tradingSubTab === 'universe' && <UniverseScannerView />}
+            {tradingSubTab === 'scanner' && (
+              <UniverseScannerView onNavigateToExecution={() => setTradingSubTab('execution')} />
+            )}
 
             {tradingSubTab === 'council' && (
               <DecisionCouncil onNavigateToExecution={() => setTradingSubTab('execution')} />
@@ -314,8 +373,8 @@ const MainAppContent: React.FC = () => {
             {/* Sub-workbench Switcher */}
             <div className="flex items-center space-x-2 border-b border-slate-800 pb-2">
               {[
-                { id: 'evidence', label: 'ADR-0514 Alpha Validation & Evidence', icon: BookOpen },
-                { id: 'lifecycle', label: 'Strategy Lifecycle Registry (L7)', icon: Layers },
+                { id: 'evidence', label: 'Alpha Validation & Evidence', icon: BookOpen },
+                { id: 'lifecycle', label: 'Strategy Lifecycle Registry', icon: Layers },
                 { id: 'radar', label: 'Market Radar & Macro Flow', icon: Activity },
               ].map(sub => {
                 const Icon = sub.icon;
@@ -400,7 +459,7 @@ const MainAppContent: React.FC = () => {
             <span>•</span>
             <span>Five Workbenches: Trading Cockpit | Research Lab | Models & Compute | Governance | Settings</span>
             <span>•</span>
-            <span className="text-cyan-400">ADR-0002 AI No Direct Execution Invariant</span>
+            <span className="text-cyan-400">Deterministic Policy & Execution Truth</span>
           </div>
           <div>
             <span>Target: React SPA on Vite • TypeScript • Tailwind CSS</span>
@@ -419,6 +478,10 @@ const MainAppContent: React.FC = () => {
         onNavigateToExecution={() => {
           setActiveTab('trading');
           setTradingSubTab('execution');
+        }}
+        onNavigateToScanner={() => {
+          setActiveTab('trading');
+          setTradingSubTab('scanner');
         }}
       />
     </div>

@@ -201,17 +201,17 @@ export const ComputeInfraP4View: React.FC = () => {
           <div className="p-3 bg-[#0a0f1d] border border-slate-800/80 rounded-lg">
             <div className="text-[10px] text-slate-400 uppercase">Worker Pool</div>
             <div className="text-base font-black text-cyan-400 mt-0.5">
-              {poolStatus?.active_workers ?? 0} / {poolStatus?.total_workers ?? 4} Busy
+              {poolStatus?.active_workers ?? '--'} / {poolStatus?.total_workers ?? '--'} Busy
             </div>
             <div className="text-[11px] text-slate-400 mt-1">
-              {poolStatus?.idle_workers ?? 4} idle slots
+              {poolStatus?.idle_workers ?? '--'} idle slots
             </div>
           </div>
 
           <div className="p-3 bg-[#0a0f1d] border border-slate-800/80 rounded-lg">
             <div className="text-[10px] text-slate-400 uppercase">Resource Isolation</div>
             <div className="text-base font-black text-emerald-400 mt-0.5">
-              {poolStatus?.active_training_jobs ?? 0} / {poolStatus?.max_training_concurrency ?? 1} Max Train
+              {poolStatus?.active_training_jobs ?? '--'} / {poolStatus?.max_training_concurrency ?? '--'} Max Train
             </div>
             <div className="text-[11px] text-slate-400 mt-1">
               Guarantees event loop headroom
@@ -222,7 +222,7 @@ export const ComputeInfraP4View: React.FC = () => {
             <div className="text-[10px] text-slate-400 uppercase">Inference Latency</div>
             <div className="text-base font-black text-indigo-400 mt-0.5 flex items-center space-x-1">
               <Zap className="w-3.5 h-3.5" />
-              <span>{poolStatus?.average_inference_latency_us ?? 24.5} μs</span>
+              <span>{poolStatus?.average_inference_latency_us ?? '--'} μs</span>
             </div>
             <div className="text-[11px] text-slate-400 mt-1">
               Sub-millisecond quant execution
@@ -232,7 +232,7 @@ export const ComputeInfraP4View: React.FC = () => {
           <div className="p-3 bg-[#0a0f1d] border border-slate-800/80 rounded-lg">
             <div className="text-[10px] text-slate-400 uppercase">Memory Allocation</div>
             <div className="text-base font-black text-amber-400 mt-0.5">
-              {poolStatus?.memory_allocated_mb ?? 128} MB
+              {poolStatus?.memory_allocated_mb ?? '--'} MB
             </div>
             <div className="text-[11px] text-slate-400 mt-1">
               Virtual worker heap quota
@@ -242,10 +242,10 @@ export const ComputeInfraP4View: React.FC = () => {
           <div className="p-3 bg-[#0a0f1d] border border-slate-800/80 rounded-lg">
             <div className="text-[10px] text-slate-400 uppercase">Task Queue Depth</div>
             <div className="text-base font-black text-slate-200 mt-0.5">
-              {poolStatus?.queued_tasks_count ?? 0} Queued
+              {poolStatus?.queued_tasks_count ?? '--'} Queued
             </div>
             <div className="text-[11px] text-slate-400 mt-1">
-              {poolStatus?.completed_tasks_count ?? 0} completed
+              {poolStatus?.completed_tasks_count ?? '--'} completed
             </div>
           </div>
         </div>

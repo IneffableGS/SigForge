@@ -1,16 +1,48 @@
 import React, { useState, useMemo, useRef, useEffect } from 'react';
 import { useSigForge } from '../context/SigForgeContext';
 import { TimeFrame, KlineBar } from '../types';
-import { formatUsdt, formatPercent, formatCompactUsd, formatBps, calculateRSI, calculateMACD } from '../utils/math';
-import { Clock, ZoomIn, ZoomOut, RotateCcw, ArrowRightToLine, Activity } from 'lucide-react';
+import { formatUsdt, formatPercent, formatCompactUsd, formatBps, calculateRSI, calculateMACD, formatCountdown, isNum } from '../utils/math';
+import { Clock, ZoomIn, ZoomOut, RotateCcw, ArrowRightToLine, Activity, Sliders, Settings, ChevronDown, ChevronUp, BarChart2, Zap, PenTool, Sparkles } from 'lucide-react';
+import { TradingViewChartWidget } from './TradingViewChartWidget';
+
+// Indicators use the shared industry-standard implementations in utils/math:
+// RSI = Wilder smoothing; MACD: DIF = EMA(fast) - EMA(slow), DEA = EMA(signal) of DIF,
+// histogram = DIF - DEA (not x2); EMAs are SMA-seeded and warm-up bars are undefined.
+type Series = (number | undefined)[];
+
+function lastDefined(values: Series): number | undefined {
+  for (let i = values.length - 1; i >= 0; i--) {
+    const v = values[i];
+    if (v !== undefined && Number.isFinite(v)) return v;
+  }
+  return undefined;
+}
 
 export const CandleChart: React.FC = () => {
-  const { currentSnapshot, selectedTimeframe, setSelectedTimeframe } = useSigForge();
+  const { currentSnapshot, selectedSymbol, selectedTimeframe, setSelectedTimeframe, klineError } = useSigForge();
   const [hoveredBar, setHoveredBar] = useState<KlineBar | null>(null);
 
-  const klines = currentSnapshot.klines || [];
-  const isDoge = currentSnapshot.symbol === 'DOGE/USDT';
-  const isXrp = currentSnapshot.symbol === 'XRP/USDT';
+  // Dual-Engine Architecture: 'quant' (SigForge Native) vs 'tradingview' (TradingView Advanced)
+  const [chartEngine, setChartEngine] = useState<'quant' | 'tradingview'>(() => {
+    try {
+      const saved = localStorage.getItem('sigforge_chart_engine');
+      if (saved === 'tradingview' || saved === 'quant') return saved;
+    } catch {}
+    return 'quant';
+  });
+
+  const handleSwitchEngine = (engine: 'quant' | 'tradingview') => {
+    setChartEngine(engine);
+    try {
+      localStorage.setItem('sigforge_chart_engine', engine);
+    } catch {}
+  };
+
+  // No snapshot yet means no real market data: render a loading state, never seeded bars.
+  const klines = currentSnapshot?.klines || [];
+  const chartSymbol = currentSnapshot?.symbol ?? selectedSymbol;
+  const isDoge = chartSymbol === 'DOGE/USDT';
+  const isXrp = chartSymbol === 'XRP/USDT';
   const decimals = isDoge ? 4 : isXrp ? 3 : 1;
 
   // Zoom and Pan States
@@ -20,9 +52,17 @@ export const CandleChart: React.FC = () => {
   const [panOffset, setPanOffset] = useState<number>(0);
   const [isDragging, setIsDragging] = useState<boolean>(false);
   const [dragStartX, setDragStartX] = useState<number>(0);
-  // Adjustable indicator params
+
+  // Sub-panel Indicators Mode & Adjustable Parameters
+  const [subIndicatorMode, setSubIndicatorMode] = useState<'rsi' | 'macd' | 'both'>('both');
+  const [showIndicatorSettings, setShowIndicatorSettings] = useState<boolean>(false);
+
+  // Adjustable RSI Parameters
   const [rsiPeriod, setRsiPeriod] = useState<number>(14);
-  const [macdVisible, setMacdVisible] = useState<boolean>(true);
+  const [rsiOverbought, setRsiOverbought] = useState<number>(70);
+  const [rsiOversold, setRsiOversold] = useState<number>(30);
+
+  // Adjustable MACD Parameters
   const [macdFast, setMacdFast] = useState<number>(12);
   const [macdSlow, setMacdSlow] = useState<number>(26);
   const [macdSignal, setMacdSignal] = useState<number>(9);
@@ -32,7 +72,7 @@ export const CandleChart: React.FC = () => {
   // When timeframe or symbol changes, reset pan to latest
   useEffect(() => {
     setPanOffset(0);
-  }, [selectedTimeframe, currentSnapshot.symbol]);
+  }, [selectedTimeframe, chartSymbol]);
 
   // Compute the visible window of bars
   const visibleKlines = useMemo(() => {
@@ -102,44 +142,89 @@ export const CandleChart: React.FC = () => {
     [visibleKlines, minPrice, priceRange]
   );
 
-  // RSI path on visible bars
+  const macdHeight = 85;
+
+  // Compute full series for dynamic indicators
+  const fullRsiSeries: Series = useMemo(() => {
+    return calculateRSI(klines.map(b => b.close), rsiPeriod);
+  }, [klines, rsiPeriod]);
+
+  const fullMacdSeries = useMemo(() => {
+    const { macd, signal, hist } = calculateMACD(klines.map(b => b.close), macdFast, macdSlow, macdSignal);
+    return { macd, signal, histogram: hist };
+  }, [klines, macdFast, macdSlow, macdSignal]);
+
+  const visibleRsi = useMemo(() => {
+    if (!klines || klines.length === 0) return [];
+    const total = klines.length;
+    const count = Math.max(10, Math.min(zoomBars, total));
+    const endIndex = Math.max(count, total - panOffset);
+    const startIndex = Math.max(0, endIndex - count);
+    return fullRsiSeries.slice(startIndex, endIndex);
+  }, [fullRsiSeries, klines.length, zoomBars, panOffset]);
+
+  const visibleMacd = useMemo((): { macd: Series; signal: Series; histogram: Series } => {
+    if (!klines || klines.length === 0) return { macd: [], signal: [], histogram: [] };
+    const total = klines.length;
+    const count = Math.max(10, Math.min(zoomBars, total));
+    const endIndex = Math.max(count, total - panOffset);
+    const startIndex = Math.max(0, endIndex - count);
+    return {
+      macd: fullMacdSeries.macd.slice(startIndex, endIndex),
+      signal: fullMacdSeries.signal.slice(startIndex, endIndex),
+      histogram: fullMacdSeries.histogram.slice(startIndex, endIndex),
+    };
+  }, [fullMacdSeries, klines.length, zoomBars, panOffset]);
+
+  // Dynamic RSI path on visible bars
   const rsiPath = useMemo(() => {
-    const rsis = calculateRSI(visibleKlines.map(k => k.close), rsiPeriod);
     let path = '';
-    const step = chartWidth / (rsis.length - 1 || 1);
-    rsis.forEach((r, idx) => {
-      if (r === undefined) return;
+    const step = chartWidth / (visibleRsi.length - 1 || 1);
+    visibleRsi.forEach((r, idx) => {
+      if (r === undefined || isNaN(r)) return;
       const x = idx * step;
       const y = rsiHeight - (r / 100) * rsiHeight;
       if (!path) path = `M ${x.toFixed(1)} ${y.toFixed(1)}`;
       else path += ` L ${x.toFixed(1)} ${y.toFixed(1)}`;
     });
     return path;
-  }, [visibleKlines, rsiPeriod]);
+  }, [visibleRsi]);
 
-  const macdData = useMemo(() => {
-    if (!macdVisible) return null;
-    return calculateMACD(visibleKlines.map(k => k.close), macdFast, macdSlow, macdSignal);
-  }, [visibleKlines, macdVisible, macdFast, macdSlow, macdSignal]);
+  // MACD scaling and paths
+  const { absMaxMacd } = useMemo(() => {
+    const allVals = [
+      ...visibleMacd.macd,
+      ...visibleMacd.signal,
+      ...visibleMacd.histogram,
+    ].filter((v): v is number => typeof v === 'number' && !isNaN(v));
+    if (allVals.length === 0) return { absMaxMacd: 1 };
+    const maxVal = Math.max(...allVals.map(Math.abs));
+    return { absMaxMacd: Math.max(maxVal * 1.15, 0.001) };
+  }, [visibleMacd]);
 
-  const macdBounds = useMemo(() => {
-    if (!macdData) return { min: -1, max: 1 };
-    let min = 0;
-    let max = 0;
-    (['macd', 'signal', 'hist'] as const).forEach(key => {
-      macdData[key].forEach(v => {
-        if (v !== undefined) {
-          if (v < min) min = v;
-          if (v > max) max = v;
-        }
-      });
+  const getMacdLinePath = (values: Series) => {
+    let path = '';
+    const step = chartWidth / (values.length - 1 || 1);
+    const zeroY = macdHeight / 2;
+    values.forEach((v, idx) => {
+      if (v === undefined || isNaN(v)) return;
+      const x = idx * step;
+      const y = zeroY - (v / absMaxMacd) * (zeroY * 0.88);
+      if (!path) path = `M ${x.toFixed(1)} ${y.toFixed(1)}`;
+      else path += ` L ${x.toFixed(1)} ${y.toFixed(1)}`;
     });
-    const pad = (max - min) * 0.1 || 1;
-    return { min: min - pad, max: max + pad };
-  }, [macdData]);
+    return path;
+  };
 
-  const macdZeroY = (v: number) =>
-    ((macdBounds.max - v) / (macdBounds.max - macdBounds.min || 1)) * 60;
+  const macdLinePath = useMemo(
+    () => getMacdLinePath(visibleMacd.macd),
+    [visibleMacd.macd, absMaxMacd]
+  );
+
+  const macdSignalPath = useMemo(
+    () => getMacdLinePath(visibleMacd.signal),
+    [visibleMacd.signal, absMaxMacd]
+  );
 
   // Mouse wheel zoom handler
   const handleWheel = (e: React.WheelEvent<HTMLDivElement>) => {
@@ -205,26 +290,30 @@ export const CandleChart: React.FC = () => {
           <div>
             <div className="flex items-baseline space-x-2">
               <span className="text-2xl font-black font-mono tracking-tight text-slate-100">
-                {formatUsdt(currentSnapshot.lastPrice, decimals)}
+                {formatUsdt(currentSnapshot?.lastPrice, decimals)}
               </span>
               <span
                 className={`text-sm font-bold font-mono ${
-                  currentSnapshot.change24hPct >= 0 ? 'text-emerald-400' : 'text-rose-400'
+                  !currentSnapshot || !isNum(currentSnapshot.change24hPct)
+                    ? 'text-slate-400'
+                    : currentSnapshot.change24hPct >= 0
+                    ? 'text-emerald-400'
+                    : 'text-rose-400'
                 }`}
               >
-                {formatPercent(currentSnapshot.change24hPct)}
+                {formatPercent(currentSnapshot?.change24hPct)}
               </span>
             </div>
             <div className="flex items-center space-x-3 text-[11px] text-slate-400 font-mono mt-0.5">
-              <span>Mark: {formatUsdt(currentSnapshot.markPrice, decimals)}</span>
+              <span>Mark: {formatUsdt(currentSnapshot?.markPrice, decimals)}</span>
               <span className="text-slate-600">|</span>
-              <span>Index: {formatUsdt(currentSnapshot.indexPrice, decimals)}</span>
+              <span>Index: {formatUsdt(currentSnapshot?.indexPrice, decimals)}</span>
               <span className="text-slate-600">|</span>
               <span>
-                24h H: <span className="text-slate-300">{formatUsdt(currentSnapshot.high24h, decimals)}</span>
+                24h H: <span className="text-slate-300">{formatUsdt(currentSnapshot?.high24h, decimals)}</span>
               </span>
               <span>
-                24h L: <span className="text-slate-300">{formatUsdt(currentSnapshot.low24h, decimals)}</span>
+                24h L: <span className="text-slate-300">{formatUsdt(currentSnapshot?.low24h, decimals)}</span>
               </span>
             </div>
           </div>
@@ -238,14 +327,20 @@ export const CandleChart: React.FC = () => {
               <span>8h Funding Rate</span>
               <span className="text-cyan-400 flex items-center gap-1">
                 <Clock className="w-2.5 h-2.5" />
-                {currentSnapshot.nextFundingCountdown}
+                {formatCountdown(currentSnapshot?.nextFundingTime)}
               </span>
             </div>
             <div className="font-bold text-slate-100 mt-0.5">
-              {(currentSnapshot.fundingRate8h * 100).toFixed(4)}%
-              <span className="text-[10px] text-slate-400 font-normal ml-1.5">
-                ({currentSnapshot.fundingRate8h >= 0 ? 'Long pays' : 'Short pays'})
-              </span>
+              {currentSnapshot && isNum(currentSnapshot.fundingRate8h) ? (
+                <>
+                  {(currentSnapshot.fundingRate8h * 100).toFixed(4)}%
+                  <span className="text-[10px] text-slate-400 font-normal ml-1.5">
+                    ({currentSnapshot.fundingRate8h >= 0 ? 'Long pays' : 'Short pays'})
+                  </span>
+                </>
+              ) : (
+                '--'
+              )}
             </div>
           </div>
 
@@ -253,13 +348,17 @@ export const CandleChart: React.FC = () => {
           <div className="bg-slate-950/80 px-3 py-1.5 rounded-lg border border-slate-800/80 font-mono">
             <div className="text-[10px] text-slate-400">Open Interest (OI)</div>
             <div className="font-bold text-slate-100 mt-0.5 flex items-center gap-1.5">
-              <span>{formatCompactUsd(currentSnapshot.openInterestUsd)}</span>
+              <span>{formatCompactUsd(currentSnapshot?.openInterestUsd)}</span>
               <span
                 className={`text-[10px] ${
-                  currentSnapshot.openInterestDelta24h >= 0 ? 'text-emerald-400' : 'text-rose-400'
+                  !currentSnapshot || !isNum(currentSnapshot.openInterestDelta24h)
+                    ? 'text-slate-500'
+                    : currentSnapshot.openInterestDelta24h >= 0
+                    ? 'text-emerald-400'
+                    : 'text-rose-400'
                 }`}
               >
-                {formatPercent(currentSnapshot.openInterestDelta24h)}
+                {formatPercent(currentSnapshot?.openInterestDelta24h)}
               </span>
             </div>
           </div>
@@ -267,14 +366,21 @@ export const CandleChart: React.FC = () => {
           {/* Basis Spread */}
           <div className="bg-slate-950/80 px-3 py-1.5 rounded-lg border border-slate-800/80 font-mono">
             <div className="text-[10px] text-slate-400">Perp-Spot Basis</div>
-            <div className="font-bold text-cyan-300 mt-0.5">{formatBps(currentSnapshot.basisBps)}</div>
+            <div className="font-bold text-cyan-300 mt-0.5">{formatBps(currentSnapshot?.basisBps)}</div>
           </div>
 
-          {/* Binance Live Feed Badge */}
-          <div className="hidden xl:flex items-center space-x-1.5 px-2.5 py-1.5 rounded-lg bg-emerald-950/60 border border-emerald-800/60 text-emerald-400 text-xs font-mono">
-            <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-            <span className="font-bold">Binance Live Feed ({selectedTimeframe})</span>
-          </div>
+          {/* Binance Live Feed Badge (only claims "live" once real bars arrived) */}
+          {klines.length > 0 ? (
+            <div className="hidden xl:flex items-center space-x-1.5 px-2.5 py-1.5 rounded-lg bg-emerald-950/60 border border-emerald-800/60 text-emerald-400 text-xs font-mono">
+              <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
+              <span className="font-bold">Binance Live Feed ({selectedTimeframe})</span>
+            </div>
+          ) : (
+            <div className="hidden xl:flex items-center space-x-1.5 px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-800 text-slate-400 text-xs font-mono">
+              <span className="w-2 h-2 rounded-full bg-slate-500" />
+              <span className="font-bold">Waiting for market data ({selectedTimeframe})</span>
+            </div>
+          )}
 
           {/* Timeframe selector (1s, 1m, 5m, 15m, 1h, 4h, 1d, 1w, 1M, 6M, 12M) */}
           <div className="flex flex-wrap items-center bg-slate-950 p-1 rounded-lg border border-slate-800 gap-0.5">
@@ -305,11 +411,64 @@ export const CandleChart: React.FC = () => {
               </button>
             ))}
           </div>
+
+          {/* Dual-Engine Architecture Switcher */}
+          <div className="flex items-center bg-slate-950 p-1 rounded-lg border border-slate-800 gap-1">
+            <button
+              onClick={() => handleSwitchEngine('quant')}
+              className={`flex items-center space-x-1.5 px-2.5 py-1 text-[11px] font-mono font-bold rounded transition-all ${
+                chartEngine === 'quant'
+                  ? 'bg-cyan-600 text-slate-950 shadow-sm shadow-cyan-600/30'
+                  : 'text-slate-400 hover:text-slate-200 hover:bg-slate-900'
+              }`}
+              title="SigForge Quant Pro：自研量化引擎，微秒级极速渲染，原生集成 L1-L4 信号分解与可调 RSI/MACD"
+            >
+              <Zap className="w-3 h-3" />
+              <span>Quant Pro (自研量化)</span>
+            </button>
+            <button
+              onClick={() => handleSwitchEngine('tradingview')}
+              className={`flex items-center space-x-1.5 px-2.5 py-1 text-[11px] font-mono font-bold rounded transition-all ${
+                chartEngine === 'tradingview'
+                  ? 'bg-indigo-600 text-white shadow-sm shadow-indigo-600/30'
+                  : 'text-slate-400 hover:text-slate-200 hover:bg-slate-900'
+              }`}
+              title="TradingView Pro：完整版专业画线引擎，80+ 专业画线工具、斐波那契回撤与全量指标库"
+            >
+              <PenTool className="w-3 h-3" />
+              <span>TradingView (专业画线)</span>
+            </button>
+          </div>
         </div>
       </div>
 
-      {/* Floating Crosshair Indicator Bar & Zoom Controls Toolbar */}
-      <div className="px-4 py-2 bg-slate-950/70 border-b border-slate-800/50 flex flex-wrap items-center justify-between gap-2 text-xs font-mono text-slate-300">
+      {chartEngine === 'tradingview' ? (
+        <div className="p-3">
+          <TradingViewChartWidget
+            symbol={chartSymbol}
+            timeframe={selectedTimeframe}
+            height={620}
+          />
+        </div>
+      ) : klines.length === 0 ? (
+        <div className="h-72 flex flex-col items-center justify-center text-xs font-mono text-slate-400 bg-[#0a0f1d] space-y-1.5">
+          <Activity className={`w-5 h-5 ${klineError ? 'text-amber-500' : 'text-slate-500 animate-pulse'}`} />
+          {klineError ? (
+            <>
+              <span className="text-amber-300">No {chartSymbol} {selectedTimeframe} candles: {klineError}</span>
+              <span className="text-[10px] text-slate-500">Pick another interval; nothing is drawn without real bars.</span>
+            </>
+          ) : (
+            <>
+              <span>Loading {chartSymbol} {selectedTimeframe} candles from the backend...</span>
+              <span className="text-[10px] text-slate-500">No chart is drawn until real bars arrive (GET /api/binance/klines).</span>
+            </>
+          )}
+        </div>
+      ) : (
+        <>
+          {/* Floating Crosshair Indicator Bar & Zoom Controls Toolbar */}
+          <div className="px-4 py-2 bg-slate-950/70 border-b border-slate-800/50 flex flex-wrap items-center justify-between gap-2 text-xs font-mono text-slate-300">
         <div className="flex items-center space-x-3 overflow-x-auto">
           {activeBar && (
             <>
@@ -339,7 +498,7 @@ export const CandleChart: React.FC = () => {
               )}
               {activeBar.rsi !== undefined && (
                 <span className="text-violet-400 font-semibold">
-                RSI({rsiPeriod}): {calculateRSI(klines.map(c => c.close), rsiPeriod)[klines.indexOf(activeBar)]?.toFixed(1) ?? '--'}
+                  RSI(14): {activeBar.rsi.toFixed(1)}
                 </span>
               )}
             </>
@@ -531,149 +690,314 @@ export const CandleChart: React.FC = () => {
         </div>
       </div>
 
-      {/* RSI Sub-Panel */}
-      <div className="p-3 bg-[#0c1222] border-t border-slate-800/80">
-        <div className="flex items-center justify-between text-xs font-mono mb-1 text-slate-400">
-          <span className="flex items-center gap-1.5 text-violet-300 font-semibold">
-            <Activity className="w-3 h-3 text-violet-400" /> RSI Oscillator
+      {/* Sub-Panel Indicator Header & Switcher */}
+      <div className="bg-[#0c1222] border-t border-slate-800/80 px-4 py-2.5 flex flex-wrap items-center justify-between gap-3 text-xs font-mono">
+        <div className="flex items-center space-x-2">
+          <span className="text-slate-400 font-bold text-[11px] uppercase tracking-wider">
+            技术副图指标:
           </span>
-          <label className="flex items-center gap-1 text-[11px]">
-            Period:
-            <input
-              type="number"
-              min={2}
-              max={50}
-              value={rsiPeriod}
-              onChange={e => {
-                const v = parseInt(e.target.value, 10);
-                if (!isNaN(v) && v >= 2 && v <= 50) setRsiPeriod(v);
-              }}
-              className="w-12 px-1 py-0.5 bg-slate-950 border border-slate-700 rounded text-center text-violet-300"
-            />
-          </label>
-          <span className="text-slate-400 text-[11px]">
-            Current:{' '}
-            <span className="font-bold text-violet-400">
-              {activeBar?.rsi !== undefined ? activeBar.rsi.toFixed(1) : '--'}
-            </span>{' '}
-            (Overbought: 70 / Oversold: 30)
-          </span>
+          <div className="flex items-center bg-slate-950 p-0.5 rounded-lg border border-slate-800">
+            <button
+              onClick={() => setSubIndicatorMode('both')}
+              className={`px-2.5 py-1 rounded text-xs font-bold transition-all ${
+                subIndicatorMode === 'both'
+                  ? 'bg-cyan-600 text-slate-950 shadow-sm'
+                  : 'text-slate-400 hover:text-slate-200'
+              }`}
+            >
+              MACD + RSI (双图)
+            </button>
+            <button
+              onClick={() => setSubIndicatorMode('macd')}
+              className={`px-2.5 py-1 rounded text-xs font-bold transition-all ${
+                subIndicatorMode === 'macd'
+                  ? 'bg-cyan-600 text-slate-950 shadow-sm'
+                  : 'text-slate-400 hover:text-slate-200'
+              }`}
+            >
+              MACD (可调)
+            </button>
+            <button
+              onClick={() => setSubIndicatorMode('rsi')}
+              className={`px-2.5 py-1 rounded text-xs font-bold transition-all ${
+                subIndicatorMode === 'rsi'
+                  ? 'bg-cyan-600 text-slate-950 shadow-sm'
+                  : 'text-slate-400 hover:text-slate-200'
+              }`}
+            >
+              RSI (可调)
+            </button>
+          </div>
         </div>
-        <svg viewBox={`0 0 ${chartWidth} ${rsiHeight}`} className="w-full h-16 block overflow-visible">
-          {/* Overbought line 70 */}
-          <line
-            x1="0"
-            y1={rsiHeight * 0.3}
-            x2={chartWidth}
-            y2={rsiHeight * 0.3}
-            stroke="#475569"
-            strokeDasharray="3 3"
-            strokeWidth="1"
-          />
-          {/* Oversold line 30 */}
-          <line
-            x1="0"
-            y1={rsiHeight * 0.7}
-            x2={chartWidth}
-            y2={rsiHeight * 0.7}
-            stroke="#475569"
-            strokeDasharray="3 3"
-            strokeWidth="1"
-          />
-          {/* Neutral 50 */}
-          <line
-            x1="0"
-            y1={rsiHeight * 0.5}
-            x2={chartWidth}
-            y2={rsiHeight * 0.5}
-            stroke="#334155"
-            strokeWidth="0.8"
-          />
-          {/* RSI Path */}
-          {rsiPath && <path d={rsiPath} fill="none" stroke="#a855f7" strokeWidth="1.8" />}
-        </svg>
+
+        <div className="flex items-center space-x-2">
+          <button
+            onClick={() => setShowIndicatorSettings(!showIndicatorSettings)}
+            className={`flex items-center space-x-1.5 px-2.5 py-1 rounded-md border text-xs font-bold transition-all ${
+              showIndicatorSettings
+                ? 'bg-cyan-950/80 border-cyan-700 text-cyan-300'
+                : 'bg-slate-900 border-slate-800 text-slate-400 hover:text-slate-200 hover:border-slate-700'
+            }`}
+            title="调节 MACD 与 RSI 的参数周期"
+          >
+            <Sliders className="w-3.5 h-3.5 text-cyan-400" />
+            <span>参数微调</span>
+            {showIndicatorSettings ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}
+          </button>
+        </div>
       </div>
 
-      {/* MACD Sub-Panel (adjustable) */}
-      <div className="p-3 bg-[#0c1222] border-t border-slate-800/80">
-        <div className="flex items-center justify-between text-xs font-mono mb-1 text-slate-400">
-          <label className="flex items-center gap-2 text-emerald-300 font-semibold cursor-pointer">
-            <input
-              type="checkbox"
-              checked={macdVisible}
-              onChange={e => setMacdVisible(e.target.checked)}
-              className="rounded bg-slate-950 border-slate-700 text-cyan-500 focus:ring-0 cursor-pointer"
-            />
-            MACD
-          </label>
-          {macdVisible && (
-            <div className="flex items-center gap-1 text-[11px]">
-              {[
-                { label: 'Fast', value: macdFast, set: setMacdFast, min: 2, max: 50 },
-                { label: 'Slow', value: macdSlow, set: setMacdSlow, min: 3, max: 100 },
-                { label: 'Signal', value: macdSignal, set: setMacdSignal, min: 2, max: 50 },
-              ].map(p => (
-                <label key={p.label} className="flex items-center gap-0.5">
-                  {p.label}:
-                  <input
-                    type="number"
-                    min={p.min}
-                    max={p.max}
-                    value={p.value}
-                    onChange={e => {
-                      const v = parseInt(e.target.value, 10);
-                      if (!isNaN(v) && v >= p.min && v <= p.max) p.set(v);
-                    }}
-                    className="w-12 px-1 py-0.5 bg-slate-950 border border-slate-700 rounded text-center text-emerald-300"
-                  />
-                </label>
-              ))}
+      {/* Indicator Settings Drawer */}
+      {showIndicatorSettings && (
+        <div className="p-3 bg-slate-950/90 border-t border-slate-800/80 grid grid-cols-1 md:grid-cols-2 gap-4 text-xs font-mono animate-fadeIn">
+          {/* RSI Settings */}
+          <div className="p-2.5 bg-slate-900/60 rounded-lg border border-slate-800 space-y-2">
+            <div className="flex items-center justify-between text-violet-400 font-bold pb-1 border-b border-slate-800/60">
+              <span className="flex items-center gap-1.5">
+                <Activity className="w-3.5 h-3.5" /> RSI 参数调节
+              </span>
+              <button
+                onClick={() => {
+                  setRsiPeriod(14);
+                  setRsiOverbought(70);
+                  setRsiOversold(30);
+                }}
+                className="text-[10px] text-slate-400 hover:text-slate-200 underline"
+              >
+                重置默认
+              </button>
             </div>
-          )}
+            <div className="grid grid-cols-3 gap-2">
+              <div>
+                <label className="text-[10px] text-slate-400 block">周期 (Period)</label>
+                <input
+                  type="number"
+                  min="2"
+                  max="50"
+                  value={rsiPeriod}
+                  onChange={e => setRsiPeriod(Math.max(2, Math.min(50, parseInt(e.target.value) || 14)))}
+                  className="w-full bg-slate-950 border border-slate-700 rounded px-2 py-1 text-slate-100 font-bold"
+                />
+              </div>
+              <div>
+                <label className="text-[10px] text-slate-400 block">超买线 (Overbought)</label>
+                <input
+                  type="number"
+                  min="50"
+                  max="95"
+                  value={rsiOverbought}
+                  onChange={e => setRsiOverbought(Math.max(50, Math.min(95, parseInt(e.target.value) || 70)))}
+                  className="w-full bg-slate-950 border border-slate-700 rounded px-2 py-1 text-rose-300 font-bold"
+                />
+              </div>
+              <div>
+                <label className="text-[10px] text-slate-400 block">超卖线 (Oversold)</label>
+                <input
+                  type="number"
+                  min="5"
+                  max="50"
+                  value={rsiOversold}
+                  onChange={e => setRsiOversold(Math.max(5, Math.min(50, parseInt(e.target.value) || 30)))}
+                  className="w-full bg-slate-950 border border-slate-700 rounded px-2 py-1 text-emerald-300 font-bold"
+                />
+              </div>
+            </div>
+          </div>
+
+          {/* MACD Settings */}
+          <div className="p-2.5 bg-slate-900/60 rounded-lg border border-slate-800 space-y-2">
+            <div className="flex items-center justify-between text-cyan-400 font-bold pb-1 border-b border-slate-800/60">
+              <span className="flex items-center gap-1.5">
+                <BarChart2 className="w-3.5 h-3.5" /> MACD 参数调节
+              </span>
+              <button
+                onClick={() => {
+                  setMacdFast(12);
+                  setMacdSlow(26);
+                  setMacdSignal(9);
+                }}
+                className="text-[10px] text-slate-400 hover:text-slate-200 underline"
+              >
+                重置默认
+              </button>
+            </div>
+            <div className="grid grid-cols-3 gap-2">
+              <div>
+                <label className="text-[10px] text-slate-400 block">快线 EMA (Fast)</label>
+                <input
+                  type="number"
+                  min="3"
+                  max="50"
+                  value={macdFast}
+                  onChange={e => setMacdFast(Math.max(3, Math.min(50, parseInt(e.target.value) || 12)))}
+                  className="w-full bg-slate-950 border border-slate-700 rounded px-2 py-1 text-cyan-300 font-bold"
+                />
+              </div>
+              <div>
+                <label className="text-[10px] text-slate-400 block">慢线 EMA (Slow)</label>
+                <input
+                  type="number"
+                  min="5"
+                  max="100"
+                  value={macdSlow}
+                  onChange={e => setMacdSlow(Math.max(5, Math.min(100, parseInt(e.target.value) || 26)))}
+                  className="w-full bg-slate-950 border border-slate-700 rounded px-2 py-1 text-slate-100 font-bold"
+                />
+              </div>
+              <div>
+                <label className="text-[10px] text-slate-400 block">信号线 (Signal)</label>
+                <input
+                  type="number"
+                  min="2"
+                  max="30"
+                  value={macdSignal}
+                  onChange={e => setMacdSignal(Math.max(2, Math.min(30, parseInt(e.target.value) || 9)))}
+                  className="w-full bg-slate-950 border border-slate-700 rounded px-2 py-1 text-amber-300 font-bold"
+                />
+              </div>
+            </div>
+          </div>
         </div>
-        {macdVisible && macdData && (
-          <svg viewBox={`0 0 ${chartWidth} 60`} className="w-full h-14 block overflow-visible">
-            <line x1="0" y1={macdZeroY(0)} x2={chartWidth} y2={macdZeroY(0)} stroke="#334155" strokeWidth="0.8" />
-            {macdData.hist.map((v, idx) => {
-              if (v === undefined) return null;
-              const zero = macdZeroY(0);
-              const y = macdZeroY(v);
-              const barWidth = Math.max(1.5, chartWidth / macdData.hist.length * 0.6);
+      )}
+
+      {/* MACD Sub-Panel */}
+      {(subIndicatorMode === 'macd' || subIndicatorMode === 'both') && (
+        <div className="p-3 bg-[#0c1222] border-t border-slate-800/80">
+          <div className="flex items-center justify-between text-xs font-mono mb-1 text-slate-400">
+            <span className="flex items-center gap-1.5 text-cyan-300 font-semibold">
+              <BarChart2 className="w-3 h-3 text-cyan-400" /> MACD ({macdFast}, {macdSlow}, {macdSignal})
+            </span>
+            <div className="flex items-center space-x-3 text-[11px]">
+              <span>
+                DIF (Fast-Slow):{' '}
+                <span className="font-bold text-cyan-400">
+                  {lastDefined(visibleMacd.macd)?.toFixed(2) ?? '--'}
+                </span>
+              </span>
+              <span>
+                DEA (Signal):{' '}
+                <span className="font-bold text-amber-400">
+                  {lastDefined(visibleMacd.signal)?.toFixed(2) ?? '--'}
+                </span>
+              </span>
+              <span>
+                MACD柱:{' '}
+                <span
+                  className={`font-bold ${
+                    lastDefined(visibleMacd.histogram) === undefined
+                      ? 'text-slate-400'
+                      : (lastDefined(visibleMacd.histogram) as number) >= 0
+                      ? 'text-emerald-400'
+                      : 'text-rose-400'
+                  }`}
+                >
+                  {lastDefined(visibleMacd.histogram)?.toFixed(2) ?? '--'}
+                </span>
+              </span>
+            </div>
+          </div>
+
+          <svg viewBox={`0 0 ${chartWidth} ${macdHeight}`} className="w-full h-18 block overflow-visible">
+            {/* Zero Baseline */}
+            <line
+              x1="0"
+              y1={macdHeight / 2}
+              x2={chartWidth}
+              y2={macdHeight / 2}
+              stroke="#334155"
+              strokeDasharray="2 2"
+              strokeWidth="0.8"
+            />
+
+            {/* Histogram Bars */}
+            {visibleMacd.histogram.map((hist, idx) => {
+              if (hist === undefined || !Number.isFinite(hist)) return null;
+              const step = chartWidth / (visibleMacd.histogram.length || 1);
+              const x = idx * step + step * 0.15;
+              const barW = Math.max(step * 0.7, 1.5);
+              const zeroY = macdHeight / 2;
+              const barH = (Math.abs(hist) / absMaxMacd) * (zeroY * 0.88);
+              const isPositive = hist >= 0;
+              const barY = isPositive ? zeroY - barH : zeroY;
+              const color = isPositive ? '#10b981' : '#f43f5e';
+
               return (
                 <rect
                   key={`hist-${idx}`}
-                  x={idx * (chartWidth / macdData.hist.length) + barWidth * 0.25}
-                  y={Math.min(zero, y)}
-                  width={barWidth}
-                  height={Math.max(Math.abs(zero - y), 0.5)}
-                  fill={v >= 0 ? '#10b981' : '#f43f5e'}
-                  opacity={0.55}
+                  x={x}
+                  y={barY}
+                  width={barW}
+                  height={Math.max(barH, 1)}
+                  fill={color}
+                  opacity={0.85}
+                  rx="0.5"
                 />
               );
             })}
-            {(() => {
-              const line = (arr: (number | undefined)[], color: string, dash?: string) => {
-                let path = '';
-                const step = chartWidth / (arr.length - 1 || 1);
-                arr.forEach((v, idx) => {
-                  if (v === undefined) return;
-                  const x = idx * step;
-                  const y = macdZeroY(v);
-                  if (!path) path = `M ${x.toFixed(1)} ${y.toFixed(1)}`;
-                  else path += ` L ${x.toFixed(1)} ${y.toFixed(1)}`;
-                });
-                return path ? <path d={path} fill="none" stroke={color} strokeWidth="1.6" strokeDasharray={dash} /> : null;
-              };
-              return (
-                <>
-                  {line(macdData.macd, '#06b6d4')}
-                  {line(macdData.signal, '#f59e0b', '3 2')}
-                </>
-              );
-            })()}
+
+            {/* DIF Line (Cyan) */}
+            {macdLinePath && <path d={macdLinePath} fill="none" stroke="#06b6d4" strokeWidth="1.6" />}
+
+            {/* DEA Signal Line (Amber) */}
+            {macdSignalPath && <path d={macdSignalPath} fill="none" stroke="#f59e0b" strokeWidth="1.4" />}
           </svg>
-        )}
-      </div>
+        </div>
+      )}
+
+      {/* RSI Sub-Panel */}
+      {(subIndicatorMode === 'rsi' || subIndicatorMode === 'both') && (
+        <div className="p-3 bg-[#0c1222] border-t border-slate-800/80">
+          <div className="flex items-center justify-between text-xs font-mono mb-1 text-slate-400">
+            <span className="flex items-center gap-1.5 text-violet-300 font-semibold">
+              <Activity className="w-3 h-3 text-violet-400" /> RSI ({rsiPeriod} Period Oscillator)
+            </span>
+            <span className="text-slate-400 text-[11px]">
+              Current:{' '}
+              <span className="font-bold text-violet-400">
+                {lastDefined(visibleRsi)?.toFixed(1) ?? '--'}
+              </span>{' '}
+              (Overbought: <span className="text-rose-400 font-bold">{rsiOverbought}</span> / Oversold: <span className="text-emerald-400 font-bold">{rsiOversold}</span>)
+            </span>
+          </div>
+          <svg viewBox={`0 0 ${chartWidth} ${rsiHeight}`} className="w-full h-16 block overflow-visible">
+            {/* Overbought line */}
+            <line
+              x1="0"
+              y1={rsiHeight * (1 - rsiOverbought / 100)}
+              x2={chartWidth}
+              y2={rsiHeight * (1 - rsiOverbought / 100)}
+              stroke="#ef4444"
+              strokeDasharray="3 3"
+              strokeWidth="0.9"
+              opacity={0.6}
+            />
+            {/* Oversold line */}
+            <line
+              x1="0"
+              y1={rsiHeight * (1 - rsiOversold / 100)}
+              x2={chartWidth}
+              y2={rsiHeight * (1 - rsiOversold / 100)}
+              stroke="#10b981"
+              strokeDasharray="3 3"
+              strokeWidth="0.9"
+              opacity={0.6}
+            />
+            {/* Neutral 50 */}
+            <line
+              x1="0"
+              y1={rsiHeight * 0.5}
+              x2={chartWidth}
+              y2={rsiHeight * 0.5}
+              stroke="#334155"
+              strokeWidth="0.8"
+            />
+            {/* RSI Path */}
+            {rsiPath && <path d={rsiPath} fill="none" stroke="#a855f7" strokeWidth="1.8" />}
+          </svg>
+        </div>
+      )}
+        </>
+      )}
     </div>
   );
 };

@@ -4,7 +4,6 @@ import tailwindcss from '@tailwindcss/vite';
 
 const backendProxy = {
   '/api': 'http://localhost:8000',
-  '/scan': 'http://localhost:8000',
 };
 
 // https://vite.dev/config/

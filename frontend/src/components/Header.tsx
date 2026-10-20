@@ -17,15 +17,19 @@ import {
   Layers,
   Flame,
   Sparkles,
+  TrendingUp,
   Search,
   Check,
   X,
   Bell,
+  ArrowRight,
 } from 'lucide-react';
 
 interface HeaderProps {
   activeTab: string;
   setActiveTab: (tab: string) => void;
+  onNavigateToScanner?: () => void;
+  onNavigateToExecution?: () => void;
 }
 
 const DEFAULT_SYMBOLS: MarketSymbol[] = [
@@ -33,7 +37,7 @@ const DEFAULT_SYMBOLS: MarketSymbol[] = [
   'ADA/USDT', 'AVAX/USDT', 'LINK/USDT', 'SUI/USDT'
 ];
 
-export const Header: React.FC<HeaderProps> = ({ activeTab, setActiveTab }) => {
+export const Header: React.FC<HeaderProps> = ({ activeTab, setActiveTab, onNavigateToScanner, onNavigateToExecution }) => {
   const {
     selectedSymbol,
     setSelectedSymbol,
@@ -45,6 +49,8 @@ export const Header: React.FC<HeaderProps> = ({ activeTab, setActiveTab }) => {
     triggerEmergencyFlatten,
     runAnalysis,
     isAnalyzing,
+    runUniverseScan,
+    isScanningUniverse,
     showPipelineModal,
     setShowPipelineModal,
     latestAnalysis,
@@ -94,7 +100,7 @@ export const Header: React.FC<HeaderProps> = ({ activeTab, setActiveTab }) => {
                 </div>
                 <div className="text-[10px] text-slate-400 flex items-center gap-1.5">
                   <span className="inline-block w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span>
-                  <span>L0-L7 Pipeline Active</span>
+                  <span>Autonomous Pipeline Active</span>
                   <span className="text-slate-600">|</span>
                   <span className="text-slate-400 font-mono">Heartbeat: 42ms</span>
                 </div>
@@ -151,7 +157,7 @@ export const Header: React.FC<HeaderProps> = ({ activeTab, setActiveTab }) => {
             }`}
             title={
               binanceAccount?.authenticated
-                ? `Binance Authenticated. Wallet: $${binanceAccount.totalWalletBalance.toLocaleString()}`
+                ? `Binance Authenticated. Wallet: ${formatUsdt(binanceAccount.totalWalletBalance)}`
                 : binanceAccount?.authError?.message || 'Binance account status'
             }
           >
@@ -168,7 +174,9 @@ export const Header: React.FC<HeaderProps> = ({ activeTab, setActiveTab }) => {
               {binanceAccount?.authenticated
                 ? `Binance: ${formatUsdt(binanceAccount.totalWalletBalance)} (${binanceAccount.positions.length} pos)`
                 : binanceAccount?.connected
-                ? `Binance: 需IP白名单 (${binanceAccount.authError?.code || -2015})`
+                ? binanceAccount.authError?.code === -2015
+                  ? 'Binance: 需IP白名单 (-2015)'
+                  : 'Binance: 未认证 (只读)'
                 : 'Binance: 未连接'}
             </span>
           </button>
@@ -208,7 +216,7 @@ export const Header: React.FC<HeaderProps> = ({ activeTab, setActiveTab }) => {
             </div>
 
             {/* Run Analyze Button & HUD Inspect */}
-            <div className="flex items-center space-x-1">
+            <div className="flex items-center space-x-1.5">
               <button
                 onClick={() => runAnalysis(undefined, true)}
                 disabled={isAnalyzing}
@@ -217,7 +225,7 @@ export const Header: React.FC<HeaderProps> = ({ activeTab, setActiveTab }) => {
                     ? 'bg-slate-800 text-slate-400 cursor-not-allowed'
                     : 'bg-cyan-600 hover:bg-cyan-500 text-slate-950 font-bold shadow-cyan-600/30'
                 }`}
-                title="Run Authoritative L1-L4 Cognition Pipeline"
+                title={`Run L1-L4 Pipeline for ${selectedSymbol}`}
               >
                 {isAnalyzing ? (
                   <RotateCcw className="w-3.5 h-3.5 animate-spin text-cyan-400" />
@@ -225,6 +233,28 @@ export const Header: React.FC<HeaderProps> = ({ activeTab, setActiveTab }) => {
                   <Play className="w-3.5 h-3.5 fill-current" />
                 )}
                 <span>{isAnalyzing ? 'Analyzing L1→L4...' : 'Run L1→L4'}</span>
+              </button>
+
+              {/* All Binance Symbols Run Button */}
+              <button
+                onClick={() => {
+                  if (onNavigateToScanner) {
+                    onNavigateToScanner();
+                  } else {
+                    setActiveTab('trading');
+                  }
+                  runUniverseScan();
+                }}
+                disabled={isScanningUniverse}
+                className={`flex items-center space-x-1.5 px-2.5 py-1 rounded-md text-xs font-semibold transition-all border shadow-sm ${
+                  isScanningUniverse
+                    ? 'bg-slate-800 text-slate-400 border-slate-700 cursor-not-allowed'
+                    : 'bg-indigo-950/90 hover:bg-indigo-900 text-indigo-300 hover:text-white border-indigo-700/80 shadow-indigo-950/40'
+                }`}
+                title="RUN L1->L4 全币种扫描 & Gross Edge 降序排序"
+              >
+                <TrendingUp className={`w-3.5 h-3.5 text-indigo-400 ${isScanningUniverse ? 'animate-spin' : ''}`} />
+                <span>{isScanningUniverse ? 'Scanning All...' : 'RUN ALL L1→L4'}</span>
               </button>
 
               <button
@@ -268,30 +298,24 @@ export const Header: React.FC<HeaderProps> = ({ activeTab, setActiveTab }) => {
         {/* Market Symbols Ticker Bar */}
         <div className="px-4 py-2 bg-slate-950/50 flex items-center justify-between overflow-x-auto gap-2 border-b border-slate-800/40">
           <div className="flex items-center space-x-2">
-            <div className="flex items-center gap-1.5 pl-1">
-              <span className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider">
-                Universe:
-              </span>
-              <span className="px-1.5 py-0.5 rounded text-[10px] font-mono bg-indigo-950 text-indigo-300 border border-indigo-800">
-                Tier 6 ({poolStats?.after_filters ?? poolStats?.tierCounts?.QUALIFIED_TRADING ?? '--'} Pairs)
-              </span>
-            </div>
+            <span className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider pl-1">
+              Pairs:
+            </span>
 
             <div className="flex items-center space-x-1.5 overflow-x-auto">
               {Array.from(new Set([...DEFAULT_SYMBOLS, selectedSymbol])).map(sym => {
-                const snap = marketSnapshots[sym] || {
-                  lastPrice: 0,
-                  change24hPct: 0,
-                };
+                // No snapshot yet -> show only the symbol (no seeded price).
+                const snap = marketSnapshots[sym];
+                const lastPrice = snap?.lastPrice ?? null;
+                const change = snap?.change24hPct ?? null;
                 const isSelected = selectedSymbol === sym;
-                const isPositive = snap.change24hPct >= 0;
+                const isPositive = change !== null && change >= 0;
 
                 return (
                   <button
                     key={sym}
                     onClick={() => {
                       setSelectedSymbol(sym);
-                      runAnalysis(sym);
                     }}
                     className={`px-2.5 py-1.5 rounded-lg flex items-center space-x-1.5 text-xs font-mono transition-all border flex-shrink-0 ${
                       isSelected
@@ -300,18 +324,18 @@ export const Header: React.FC<HeaderProps> = ({ activeTab, setActiveTab }) => {
                     }`}
                   >
                     <span className="font-bold text-slate-200">{sym.split('/')[0]}</span>
-                    {snap.lastPrice > 0 && (
-                      <span className="text-slate-300 font-medium">
-                        {formatUsdt(snap.lastPrice, sym.includes('DOGE') ? 4 : sym.includes('XRP') ? 3 : 1)}
-                      </span>
-                    )}
-                    {snap.change24hPct !== 0 && (
+                    <span className="text-slate-300 font-medium">
+                      {lastPrice !== null && lastPrice > 0
+                        ? formatUsdt(lastPrice, sym.includes('DOGE') ? 4 : sym.includes('XRP') ? 3 : 1)
+                        : '--'}
+                    </span>
+                    {change !== null && change !== 0 && (
                       <span
                         className={`text-[10px] font-bold ${
                           isPositive ? 'text-emerald-400' : 'text-rose-400'
                         }`}
                       >
-                        {formatPercent(snap.change24hPct)}
+                        {formatPercent(change)}
                       </span>
                     )}
                   </button>
@@ -330,14 +354,24 @@ export const Header: React.FC<HeaderProps> = ({ activeTab, setActiveTab }) => {
             </div>
           </div>
 
-          {/* Quick Active Position Count indicator */}
-          <div className="flex items-center space-x-3 text-xs text-slate-400 font-mono">
-            <div className="flex items-center space-x-1.5 bg-slate-900 px-2.5 py-1 rounded border border-slate-800">
-              <span className="text-slate-400">Open Positions:</span>
-              <span className="font-bold text-cyan-400">{positions.length} / 3</span>
+          {/* Quick Active Position & Unrealized PnL Clickable Badge */}
+          <button
+            onClick={() => {
+              setActiveTab('trading');
+              if (onNavigateToExecution) {
+                onNavigateToExecution();
+              }
+            }}
+            className="flex items-center space-x-2 text-xs font-mono bg-slate-900/90 hover:bg-slate-850 px-3 py-1 rounded-lg border border-slate-800 hover:border-cyan-600 transition-all text-slate-300 shadow-sm group shrink-0"
+            title="点击跳转至执行面板「OMS Truth Ledger: Active Positions」查看与管理持仓"
+          >
+            <div className="flex items-center space-x-1.5">
+              <span className="text-slate-400 group-hover:text-cyan-300">Positions:</span>
+              <span className="font-bold text-cyan-400">{positions.length}/3</span>
             </div>
-            <div className="flex items-center space-x-1.5 bg-slate-900 px-2.5 py-1 rounded border border-slate-800">
-              <span className="text-slate-400">Unrealized PnL:</span>
+            <span className="text-slate-600">|</span>
+            <div className="flex items-center space-x-1.5">
+              <span className="text-slate-400 group-hover:text-cyan-300">Unrealized PnL:</span>
               <span
                 className={`font-bold ${
                   positions.reduce((acc, p) => acc + p.unrealizedPnlUsdt, 0) >= 0
@@ -348,7 +382,8 @@ export const Header: React.FC<HeaderProps> = ({ activeTab, setActiveTab }) => {
                 {formatUsdt(positions.reduce((acc, p) => acc + p.unrealizedPnlUsdt, 0))}
               </span>
             </div>
-          </div>
+            <ArrowRight className="w-3 h-3 text-slate-500 group-hover:text-cyan-400 group-hover:translate-x-0.5 transition-all" />
+          </button>
         </div>
 
         {/* Primary Navigation 5 Workbenches (Phase 3) */}
@@ -477,7 +512,7 @@ export const Header: React.FC<HeaderProps> = ({ activeTab, setActiveTab }) => {
                 <div>
                   <h3 className="font-extrabold text-base text-slate-100">Binance Futures Contract Catalog</h3>
                   <p className="text-xs text-slate-400">
-                    6-Tier Qualification Architecture • {availableSymbols.length || 10} Pairs Indexed
+                    6-Tier Qualification Architecture • {availableSymbols.length > 0 ? availableSymbols.length : '--'} Pairs Indexed
                   </p>
                 </div>
               </div>
@@ -542,7 +577,6 @@ export const Header: React.FC<HeaderProps> = ({ activeTab, setActiveTab }) => {
                           }`}
                           onClick={() => {
                             setSelectedSymbol(slashSym);
-                            runAnalysis(slashSym);
                             setShowSymbolSearchModal(false);
                           }}
                         >
@@ -564,12 +598,11 @@ export const Header: React.FC<HeaderProps> = ({ activeTab, setActiveTab }) => {
                               onClick={(e) => {
                                 e.stopPropagation();
                                 setSelectedSymbol(slashSym);
-                                runAnalysis(slashSym);
                                 setShowSymbolSearchModal(false);
                               }}
                               className="px-2 py-1 rounded bg-slate-800 hover:bg-cyan-600 hover:text-slate-950 text-slate-300 text-[11px] font-bold transition-all"
                             >
-                              Select & Analyze
+                              Select Symbol
                             </button>
                           </td>
                         </tr>

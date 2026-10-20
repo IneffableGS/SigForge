@@ -35,9 +35,12 @@ export const DecisionCouncil: React.FC<{ onNavigateToExecution?: () => void }> =
     selectedLeverage,
     applyRecommendedLeverage,
     latestAnalysis,
+    safetyState,
+    positions,
   } = useSigForge();
 
   const [expandedTraceSeatId, setExpandedTraceSeatId] = useState<string | null>(null);
+  const [intentFeedback, setIntentFeedback] = useState<{ type: 'SUCCESS' | 'WARN' | 'ERROR'; message: string } | null>(null);
 
   const getRegimeColor = (regime: RegimeType) => {
     switch (regime) {
@@ -67,12 +70,79 @@ export const DecisionCouncil: React.FC<{ onNavigateToExecution?: () => void }> =
     }
   };
 
+  const handleApplyLeverage = () => {
+    const lev = councilConsensus.recommendedLeverage || 2;
+    applyRecommendedLeverage(lev);
+    setIntentFeedback({
+      type: 'SUCCESS',
+      message: `已成功将执行杠杆更新为策略推荐杠杆 (${lev}x)！${councilConsensus.recommendedLeverageRationale || ''}`,
+    });
+  };
+
   const handleGenerateIntent = () => {
-    const direction = councilConsensus.compositeScore >= 0 ? 'BUY' : 'SELL';
-    // Generates intent with 5% USDT equity allocation and user/strategy selected leverage (e.g. 37x)
-    generateTradeIntent(direction, 0.05, selectedLeverage);
-    if (onNavigateToExecution) {
-      onNavigateToExecution();
+    if (safetyState === 'HALTED') {
+      setIntentFeedback({
+        type: 'ERROR',
+        message: '无法生成交易意图：系统处于紧急熔断停机状态 (Kill Switch Active)。请先在顶部菜单解除熔断。',
+      });
+      return;
+    }
+
+    if (positions.length >= 3) {
+      setIntentFeedback({
+        type: 'WARN',
+        message: `无法生成交易意图：当前活跃持仓已达系统上限 (3/3)，请先在执行面板 (OMS) 平掉已有仓位以释放配额。`,
+      });
+      return;
+    }
+
+    const isHold = councilConsensus.overallStance === 'OBSERVE_ONLY' || 
+      (councilConsensus.overallStance === 'NEUTRAL' && Math.abs(councilConsensus.compositeScore) < 0.15 && !latestAnalysis?.executionIntent?.side);
+
+    if (isHold) {
+      setIntentFeedback({
+        type: 'WARN',
+        message: `当前 4 席位合议共识为 HOLD / 观望（综合评分: ${councilConsensus.compositeScore > 0 ? '+' : ''}${councilConsensus.compositeScore}），无确定性方向优势。风控门禁拦截盲目开仓意图（Fail-Closed Invariant），建议保持观望。`,
+      });
+      return;
+    }
+
+    // Determine target direction adhering strictly to Consensus & Seat Conviction
+    let direction: 'BUY' | 'SELL';
+    if (latestAnalysis?.executionIntent?.side) {
+      direction = latestAnalysis.executionIntent.side;
+    } else if (councilConsensus.overallStance === 'SHORT' || councilConsensus.compositeScore < -0.05) {
+      direction = 'SELL';
+    } else if (councilConsensus.overallStance === 'LONG' || councilConsensus.compositeScore > 0.05) {
+      direction = 'BUY';
+    } else {
+      const shortWeight = agentSeats
+        .filter(s => s.stance === 'STRONG_SHORT' || s.stance === 'LEAN_SHORT' || s.score < 0)
+        .reduce((sum, s) => sum + s.weight, 0);
+      const longWeight = agentSeats
+        .filter(s => s.stance === 'STRONG_LONG' || s.stance === 'LEAN_LONG' || s.score > 0)
+        .reduce((sum, s) => sum + s.weight, 0);
+      direction = shortWeight > longWeight ? 'SELL' : 'BUY';
+    }
+
+    const lev = councilConsensus.recommendedLeverage || selectedLeverage || 2;
+    const intent = generateTradeIntent(direction, 0.05, lev);
+
+    if (intent) {
+      setIntentFeedback({
+        type: 'SUCCESS',
+        message: `交易意图 (TradeIntent) 生成成功！方向: ${direction} | 杠杆: ${lev}x | 拟下单金额: $${intent.positionSizeUsdt} USDT。正在前往执行面板审核批准 (2000ms)...`,
+      });
+      setTimeout(() => {
+        if (onNavigateToExecution) {
+          onNavigateToExecution();
+        }
+      }, 2000);
+    } else {
+      setIntentFeedback({
+        type: 'WARN',
+        message: '交易意图生成受限，请检查风控约束或账户状态。',
+      });
     }
   };
 
@@ -259,39 +329,74 @@ export const DecisionCouncil: React.FC<{ onNavigateToExecution?: () => void }> =
         </div>
 
         {/* Rationale and Execution Dispatcher */}
-        <div className="pt-4 flex flex-wrap items-center justify-between gap-4">
-          <div className="text-xs text-slate-300 max-w-2xl leading-relaxed flex items-start gap-2">
-            <CheckCircle2 className="w-4 h-4 text-cyan-400 flex-shrink-0 mt-0.5" />
-            <div>
-              <span className="font-bold text-slate-100">Consensus Rationale: </span>
-              {councilConsensus.summaryRationale}
+        <div className="pt-4 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-4">
+            <div className="text-xs text-slate-300 max-w-2xl leading-relaxed flex items-start gap-2">
+              <CheckCircle2 className="w-4 h-4 text-cyan-400 flex-shrink-0 mt-0.5" />
+              <div>
+                <span className="font-bold text-slate-100">Consensus Rationale: </span>
+                {councilConsensus.summaryRationale}
+                <div className="text-[11px] text-indigo-300 mt-1 font-mono">
+                  <span className="font-bold text-indigo-200">推荐杠杆原因 ({councilConsensus.recommendedLeverage || 2}x): </span>
+                  {councilConsensus.recommendedLeverageRationale || '基于当前市场年化波动率与 Risk Sentinel 风险席位动态评级计算（高波动防御性降杠杆）。'}
+                </div>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2.5">
+              <button
+                onClick={handleApplyLeverage}
+                className="px-3 py-2 rounded-lg border border-indigo-500/60 bg-indigo-950/80 hover:bg-indigo-900 text-xs font-bold text-indigo-300 transition-all flex items-center gap-1.5 shadow-sm"
+                title="一键将执行杠杆更新为策略推荐杠杆"
+              >
+                <Sparkles className="w-3.5 h-3.5 text-indigo-400" />
+                <span>设置推荐杠杆 ({councilConsensus.recommendedLeverage || 2}x)</span>
+              </button>
+              <button
+                onClick={() => runAnalysis()}
+                disabled={isAnalyzing}
+                className="px-3 py-2 rounded-lg border border-slate-700 bg-slate-800 hover:bg-slate-700 text-xs font-bold text-slate-200 transition-all"
+              >
+                Re-run Council Poll
+              </button>
+              <button
+                onClick={handleGenerateIntent}
+                className="px-4 py-2 rounded-lg bg-cyan-600 hover:bg-cyan-500 text-slate-950 font-extrabold text-xs flex items-center space-x-1.5 shadow-md shadow-cyan-600/30 transition-all"
+                title="根据委员会共识生成经过精确精度取整的 TradeIntent 交易意图"
+              >
+                <span>Formulate TradeIntent</span>
+                <ArrowRight className="w-3.5 h-3.5" />
+              </button>
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2.5">
-            <button
-              onClick={() => applyRecommendedLeverage(councilConsensus.recommendedLeverage || 37)}
-              className="px-3 py-2 rounded-lg border border-indigo-500/60 bg-indigo-950/80 hover:bg-indigo-900 text-xs font-bold text-indigo-300 transition-all flex items-center gap-1.5 shadow-sm"
-              title="一键将执行杠杆更新为策略推荐杠杆"
+          {/* User Feedback Toast / Alert Banner */}
+          {intentFeedback && (
+            <div
+              className={`p-3 rounded-lg border text-xs font-mono flex items-center justify-between transition-all ${
+                intentFeedback.type === 'SUCCESS'
+                  ? 'bg-emerald-950/80 border-emerald-700 text-emerald-200'
+                  : intentFeedback.type === 'WARN'
+                  ? 'bg-amber-950/80 border-amber-700 text-amber-200'
+                  : 'bg-rose-950/80 border-rose-700 text-rose-200'
+              }`}
             >
-              <Sparkles className="w-3.5 h-3.5 text-indigo-400" />
-              <span>设置推荐杠杆 ({councilConsensus.recommendedLeverage || 37}x)</span>
-            </button>
-            <button
-              onClick={() => runAnalysis()}
-              disabled={isAnalyzing}
-              className="px-3 py-2 rounded-lg border border-slate-700 bg-slate-800 hover:bg-slate-700 text-xs font-bold text-slate-200 transition-all"
-            >
-              Re-run Council Poll
-            </button>
-            <button
-              onClick={handleGenerateIntent}
-              className="px-4 py-2 rounded-lg bg-cyan-600 hover:bg-cyan-500 text-slate-950 font-extrabold text-xs flex items-center space-x-1.5 shadow-md shadow-cyan-600/30 transition-all"
-            >
-              <span>Formulate TradeIntent (L5)</span>
-              <ArrowRight className="w-3.5 h-3.5" />
-            </button>
-          </div>
+              <div className="flex items-center space-x-2">
+                {intentFeedback.type === 'SUCCESS' ? (
+                  <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+                ) : (
+                  <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0" />
+                )}
+                <span>{intentFeedback.message}</span>
+              </div>
+              <button
+                onClick={() => setIntentFeedback(null)}
+                className="text-slate-400 hover:text-slate-200 font-bold ml-2"
+              >
+                ✕
+              </button>
+            </div>
+          )}
         </div>
       </div>
 
@@ -426,7 +531,7 @@ export const DecisionCouncil: React.FC<{ onNavigateToExecution?: () => void }> =
                       <div className="flex items-center space-x-2">
                         <span className="font-black text-sm text-slate-100">{seat.name}</span>
                         <span className="px-1.5 py-0.5 rounded text-[10px] font-mono bg-slate-900 text-slate-400 border border-slate-800">
-                          Weight: {(seat.weight * 100).toFixed(0)}%
+                          Weight: {Number.isFinite(seat.weight) ? `${(seat.weight * 100).toFixed(0)}%` : '--'}
                         </span>
                       </div>
                       <div className="text-[11px] text-slate-400">{seat.role}</div>
@@ -446,7 +551,7 @@ export const DecisionCouncil: React.FC<{ onNavigateToExecution?: () => void }> =
                   </div>
                   <div>
                     <span className="text-[10px] text-slate-400 uppercase">Confidence</span>
-                    <div className="font-bold text-cyan-400 mt-0.5">{(seat.confidence * 100).toFixed(0)}%</div>
+                    <div className="font-bold text-cyan-400 mt-0.5">{Number.isFinite(seat.confidence) ? `${(seat.confidence * 100).toFixed(0)}%` : '--'}</div>
                   </div>
                 </div>
 

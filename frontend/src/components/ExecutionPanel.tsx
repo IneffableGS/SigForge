@@ -89,6 +89,17 @@ export const ExecutionPanel: React.FC = () => {
     }
   }, [selectedSymbol, maxLeverage, selectedLeverage, setSelectedLeverage]);
 
+  // Synchronize default manual intent direction with Council Consensus when no pending intent
+  useEffect(() => {
+    if (!pendingIntent) {
+      if (councilConsensus.overallStance === 'SHORT' || councilConsensus.compositeScore < -0.05) {
+        setDirection('SELL');
+      } else if (councilConsensus.overallStance === 'LONG' || councilConsensus.compositeScore > 0.05) {
+        setDirection('BUY');
+      }
+    }
+  }, [councilConsensus.overallStance, councilConsensus.compositeScore, pendingIntent]);
+
   const hitlRef = useRef<HTMLDivElement>(null);
 
   // Auto-scroll to HITL approval banner when pending intent appears
@@ -137,20 +148,23 @@ export const ExecutionPanel: React.FC = () => {
         if (data.futuresStatus?.ok) {
           setSyncToast({
             type: 'success',
-            message: '币安实盘已成功联通！真实钱包余额与持仓已同步。',
+            message: '币安合约只读接口已联通，账户余额与持仓已同步（只读）。',
           });
-        } else if (!data.futuresStatus && typeof data.connected === 'boolean') {
-          // Bridge probe is a public fapi ping only: it says nothing about keys or balances.
-          setSyncToast(
-            data.connected
-              ? { type: 'info', message: `币安公共接口可达（延迟 ${data.latencyMs ?? '?'}ms）。账户/余额同步尚未接入后端。` }
-              : { type: 'error', message: `币安公共接口不可达：${data.detail || '未知错误'}` },
-          );
+        } else if (data.futuresStatus?.probed === false) {
+          setSyncToast({
+            type: 'info',
+            message: `合约账户未探测：${data.futuresStatus?.message || data.diagnosis || '未配置只读凭据'}`,
+          });
         } else if (data.futuresStatus?.code === -2015) {
-          const targetIp = data.rejectedIp || data.detectedIp || '34.34.226.220';
+          const targetIp = data.rejectedIp || data.detectedIp || '--';
           setSyncToast({
             type: 'error',
-            message: `币安拒绝(-2015)：请求实际来自出口 IP [${targetIp}]。请在币安「API 管理」中将此 IP 添加至白名单，并确保勾选「允许合约」权限！`,
+            message: `币安拒绝(-2015)：请求出口 IP [${targetIp}]。请在币安「API 管理」中检查 IP 白名单与「允许合约」权限。`,
+          });
+        } else if (!data.futuresStatus?.ok && data.futuresStatus?.message) {
+          setSyncToast({
+            type: 'error',
+            message: `币安合约接口返回${data.futuresStatus?.code != null ? ` ${data.futuresStatus.code}` : ''}：${data.futuresStatus.message}`,
           });
         } else {
           setSyncToast({
@@ -169,8 +183,8 @@ export const ExecutionPanel: React.FC = () => {
   // Capital Sizing calculations
   // Effective equity: real Binance balance if authenticated & > 0, otherwise configured equity
   const effectiveEquity =
-    binanceAccount && binanceAccount.authenticated && binanceAccount.totalWalletBalance > 0
-      ? binanceAccount.totalWalletBalance
+    binanceAccount && binanceAccount.authenticated && (binanceAccount.totalWalletBalance ?? 0) > 0
+      ? (binanceAccount.totalWalletBalance as number)
       : userAccountEquity;
 
   const marginRequired = effectiveEquity * allocationPct;
@@ -231,15 +245,24 @@ export const ExecutionPanel: React.FC = () => {
     }
   };
 
-  const markPrice = currentSnapshot.markPrice;
+  // Live mark price of the selected symbol; null until real market data arrived ("--").
+  const markPrice: number | null =
+    currentSnapshot && Number.isFinite(currentSnapshot.markPrice) && currentSnapshot.markPrice > 0
+      ? currentSnapshot.markPrice
+      : null;
+  const priceDecimals = selectedSymbol === 'DOGE/USDT' ? 4 : 2;
   const estStopLoss =
-    direction === 'BUY'
-      ? Number((markPrice * 0.975).toFixed(currentSnapshot.symbol === 'DOGE/USDT' ? 4 : 2))
-      : Number((markPrice * 1.025).toFixed(currentSnapshot.symbol === 'DOGE/USDT' ? 4 : 2));
+    markPrice === null
+      ? null
+      : direction === 'BUY'
+      ? Number((markPrice * 0.975).toFixed(priceDecimals))
+      : Number((markPrice * 1.025).toFixed(priceDecimals));
   const estTakeProfit =
-    direction === 'BUY'
-      ? Number((markPrice * 1.055).toFixed(currentSnapshot.symbol === 'DOGE/USDT' ? 4 : 2))
-      : Number((markPrice * 0.945).toFixed(currentSnapshot.symbol === 'DOGE/USDT' ? 4 : 2));
+    markPrice === null
+      ? null
+      : direction === 'BUY'
+      ? Number((markPrice * 1.055).toFixed(priceDecimals))
+      : Number((markPrice * 0.945).toFixed(priceDecimals));
 
   return (
     <div className="space-y-6">
@@ -395,11 +418,11 @@ export const ExecutionPanel: React.FC = () => {
           <div className="bg-slate-950 p-3 rounded-lg border border-slate-800/80">
             <span className="text-[10px] text-slate-400 uppercase block">Available Margin</span>
             <span className="text-lg font-black text-cyan-400 mt-0.5 block">
-              {binanceAccount?.authenticated
-                ? formatUsdt(binanceAccount.availableBalance)
-                : formatUsdt(userAccountEquity * 0.95)}
+              {binanceAccount?.authenticated ? formatUsdt(binanceAccount.availableBalance) : '--'}
             </span>
-            <span className="text-[10px] text-slate-400">Ready for allocation</span>
+            <span className="text-[10px] text-slate-400">
+              {binanceAccount?.authenticated ? 'Ready for allocation' : 'Account not authenticated'}
+            </span>
           </div>
 
           <div className="bg-slate-950 p-3 rounded-lg border border-slate-800/80">
@@ -432,7 +455,7 @@ export const ExecutionPanel: React.FC = () => {
               <div className="flex items-center space-x-2 text-amber-300 font-bold">
                 <AlertOctagon className="w-4 h-4 text-amber-400 flex-shrink-0" />
                 <span>
-                  Binance 实盘连接诊断: Error {binanceAccount?.authError?.code || -2015} ({binanceAccount?.authError?.message || 'Invalid API-key, IP, or permissions'})
+                  Binance 账户诊断: {binanceAccount?.authError?.code != null ? `Error ${binanceAccount.authError.code}` : '未认证'} ({binanceAccount?.authError?.message || binanceAccount?.reason || '--'})
                 </span>
               </div>
               <button
@@ -451,11 +474,12 @@ export const ExecutionPanel: React.FC = () => {
                 </span>
                 <div className="flex items-center space-x-2">
                   <span className="text-sm font-mono font-black text-cyan-300 bg-cyan-950/80 px-2.5 py-1 rounded border border-cyan-700/80 select-all">
-                    {binanceAccount?.exactRejectedIp || binanceAccount?.outboundIp || '34.34.226.220'}
+                    {binanceAccount?.exactRejectedIp || binanceAccount?.authError?.exactRejectedIp || binanceAccount?.outboundIp || '--'}
                   </span>
                   <button
                     onClick={() => {
-                      const ipToCopy = binanceAccount?.exactRejectedIp || binanceAccount?.outboundIp || '34.34.226.220';
+                      const ipToCopy = binanceAccount?.exactRejectedIp || binanceAccount?.authError?.exactRejectedIp || binanceAccount?.outboundIp;
+                      if (!ipToCopy) return;
                       navigator.clipboard.writeText(ipToCopy);
                       setCopiedIp(true);
                       setTimeout(() => setCopiedIp(false), 2000);
@@ -470,12 +494,13 @@ export const ExecutionPanel: React.FC = () => {
 
               <p className="text-[11px] text-slate-300 leading-relaxed">
                 <strong className="text-amber-200">重要排查提示：</strong>
-                您之前添加白名单时可能添加了旧界面显示的 34.34.226.135。经币安接口报错回传（<code>request ip: 34.34.226.220</code>），容器网关当前实际送达币安的出口 IP 是 <strong>34.34.226.220</strong>！请将此 IP 填入白名单，或者将该 API Key 设为「无限制 IP」。
+                {binanceAccount?.authError?.diagnosticHelp ||
+                  '若币安返回 -2015，请以上方显示的实际出口 IP（由后端从币安报错中解析，未知时显示 --）核对 API Key 的 IP 白名单与权限。'}
               </p>
 
               <div className="text-[11px] text-slate-400 flex flex-wrap items-center gap-3 pt-1 border-t border-slate-800/80">
                 <span className="flex items-center gap-1 text-slate-200">
-                  <Check className="w-3.5 h-3.5 text-cyan-400" /> 1. 白名单添加: 34.34.226.220
+                  <Check className="w-3.5 h-3.5 text-cyan-400" /> 1. 白名单添加: {binanceAccount?.exactRejectedIp || binanceAccount?.outboundIp || '--'}
                 </span>
                 <span className="flex items-center gap-1 text-slate-200">
                   <Check className="w-3.5 h-3.5 text-cyan-400" /> 2. 勾选权限: 允许合约 (Enable Futures)
@@ -505,7 +530,7 @@ export const ExecutionPanel: React.FC = () => {
               </span>
             </div>
             <p className="text-xs text-slate-400 mt-0.5">
-              ADR-0002 / ADR-0304: AI produces advice only. Hard sizing authority resides solely in PortfolioEngine.
+              AI produces advice only. Hard sizing authority resides solely in PortfolioEngine.
             </p>
           </div>
         </div>
@@ -692,16 +717,19 @@ export const ExecutionPanel: React.FC = () => {
                     </li>
                   </ul>
                   <div className="flex flex-wrap items-center gap-2 pt-1.5">
-                    <button
-                      onClick={() => {
-                        navigator.clipboard.writeText('34.34.226.220');
-                        setSyncToast({ type: 'success', message: '已复制出口 IP: 34.34.226.220' });
-                      }}
-                      className="px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-[11px] flex items-center gap-1.5 shadow"
-                    >
-                      <Copy className="w-3.5 h-3.5" />
-                      复制出口 IP: 34.34.226.220
-                    </button>
+                    {(binanceAccount?.exactRejectedIp || binanceAccount?.outboundIp) && (
+                      <button
+                        onClick={() => {
+                          const ip = (binanceAccount?.exactRejectedIp || binanceAccount?.outboundIp) as string;
+                          navigator.clipboard.writeText(ip);
+                          setSyncToast({ type: 'success', message: `已复制出口 IP: ${ip}` });
+                        }}
+                        className="px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-[11px] flex items-center gap-1.5 shadow"
+                      >
+                        <Copy className="w-3.5 h-3.5" />
+                        复制出口 IP: {binanceAccount?.exactRejectedIp || binanceAccount?.outboundIp}
+                      </button>
+                    )}
                     <button
                       onClick={() => setShowApiConfigModal(true)}
                       className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-cyan-400 border border-slate-700 text-[11px] flex items-center gap-1.5 font-bold"
@@ -1031,7 +1059,7 @@ export const ExecutionPanel: React.FC = () => {
                 <div className="bg-slate-900/80 p-2 rounded-lg border border-slate-800">
                   <div className="text-[10px] text-slate-400">3. 折合代币数量</div>
                   <div className="font-black text-emerald-400 text-sm mt-0.5">
-                    {markPrice > 0 ? (calculatedNotional / markPrice >= 1000 ? (calculatedNotional / markPrice).toFixed(1) : (calculatedNotional / markPrice).toFixed(3)) : '0.00'}
+                    {markPrice !== null ? (calculatedNotional / markPrice >= 1000 ? (calculatedNotional / markPrice).toFixed(1) : (calculatedNotional / markPrice).toFixed(3)) : '--'}
                   </div>
                   <div className="text-[10px] text-slate-400">{selectedSymbol.split('/')[0]}</div>
                 </div>
@@ -1060,7 +1088,7 @@ export const ExecutionPanel: React.FC = () => {
             <div className="flex justify-between">
               <span className="text-slate-400">Est. Quantity (预估代币数量):</span>
               <span className="text-emerald-400 font-bold">
-                {markPrice > 0 ? (calculatedNotional / markPrice).toFixed(3) : 0} {selectedSymbol.split('/')[0]}
+                {markPrice !== null ? (calculatedNotional / markPrice).toFixed(3) : '--'} {selectedSymbol.split('/')[0]}
               </span>
             </div>
             <div className="flex justify-between">
@@ -1097,7 +1125,10 @@ export const ExecutionPanel: React.FC = () => {
         {/* Right Column: OMS Truth Ledger (Positions & Fills) */}
         <div className="lg:col-span-2 space-y-6">
           {/* Active Positions Table */}
-          <div className="bg-[#0f172a] border border-slate-800 rounded-xl p-5 shadow-xl">
+          <div
+            id="oms-truth-active-positions"
+            className="bg-[#0f172a] border border-slate-800 rounded-xl p-5 shadow-xl transition-all duration-500 scroll-mt-24"
+          >
             <div className="flex items-center justify-between pb-3 border-b border-slate-800">
               <div className="flex items-center space-x-2">
                 <ShieldCheck className="w-4 h-4 text-emerald-400" />
@@ -1283,11 +1314,12 @@ export const ExecutionPanel: React.FC = () => {
                 </span>
                 <div className="flex items-center space-x-2">
                   <span className="text-base font-black text-cyan-300 bg-cyan-950 px-3 py-1 rounded-lg border border-cyan-700 select-all">
-                    {binanceAccount?.exactRejectedIp || binanceAccount?.outboundIp || testResult?.rejectedIp || '34.34.226.220'}
+                    {binanceAccount?.exactRejectedIp || binanceAccount?.outboundIp || testResult?.rejectedIp || testResult?.detectedIp || '--'}
                   </span>
                   <button
                     onClick={() => {
-                      const ip = binanceAccount?.exactRejectedIp || binanceAccount?.outboundIp || testResult?.rejectedIp || '34.34.226.220';
+                      const ip = binanceAccount?.exactRejectedIp || binanceAccount?.outboundIp || testResult?.rejectedIp || testResult?.detectedIp;
+                      if (!ip) return;
                       navigator.clipboard.writeText(ip);
                       setCopiedIp(true);
                       setTimeout(() => setCopiedIp(false), 2000);
@@ -1303,12 +1335,12 @@ export const ExecutionPanel: React.FC = () => {
               <div className="p-3 rounded-lg bg-amber-950/30 border border-amber-800/60 text-xs text-amber-200/90 leading-relaxed space-y-1">
                 <div className="font-bold text-amber-300 flex items-center gap-1.5">
                   <AlertOctagon className="w-4 h-4 text-amber-400" />
-                  <span>为什么之前添加了白名单仍然报错 -2015？</span>
+                  <span>为什么添加了白名单仍然报错 -2015？</span>
                 </div>
                 <p>
-                  因为之前界面显示的旧静态 IP 是 <code>34.34.226.135</code>，而当前容器出口网关在实际向币安发送请求时，币安底层网关接收到的实际 IP 是 <strong>34.34.226.220</strong>！因此币安返回了：
+                  白名单里的 IP 必须是币安实际看到的出口 IP。币安在 -2015 报错中会回传 <code>request ip</code>，后端解析后显示在上方（未知时为 --）。最近一次币安返回：
                   <code className="text-cyan-300 block bg-slate-950 p-1.5 rounded mt-1">
-                    Invalid API-key, IP, or permissions for action, request ip: 34.34.226.220
+                    {testResult?.futuresStatus?.message || binanceAccount?.authError?.message || '--'}
                   </code>
                 </p>
               </div>
@@ -1339,7 +1371,7 @@ export const ExecutionPanel: React.FC = () => {
                   <div>
                     <div className="font-bold text-slate-200">更新 IP 白名单或选择无限制</div>
                     <div className="text-slate-400 text-[11px] mt-0.5">
-                      将 <strong>34.34.226.220</strong> 添加到 IP 白名单；或者在开发调试期间，将 IP 访问限制直接勾选为「<strong>开放 / 不限制 IP</strong>」。
+                      将 <strong>{binanceAccount?.exactRejectedIp || binanceAccount?.outboundIp || testResult?.rejectedIp || '--'}</strong> 添加到 IP 白名单（以币安实际看到的出口 IP 为准）。
                     </div>
                   </div>
                 </div>
@@ -1403,26 +1435,34 @@ export const ExecutionPanel: React.FC = () => {
                     <div className="p-2 rounded bg-slate-900 border border-slate-800">
                       <div className="text-[10px] text-slate-400">Ping 延迟</div>
                       <div className="font-bold text-emerald-400 mt-0.5">
-                        {testResult.ping ? `${testResult.pingLatencyMs}ms (正常)` : '超时'}
+                        {testResult.ping ? `${testResult.pingLatencyMs ?? '--'}ms (正常)` : testResult.ping === false ? '超时' : '--'}
                       </div>
                     </div>
                     <div className="p-2 rounded bg-slate-900 border border-slate-800">
                       <div className="text-[10px] text-slate-400">现货 API</div>
-                      <div className={`font-bold mt-0.5 ${testResult.spotStatus?.ok ? 'text-emerald-400' : 'text-amber-400'}`}>
-                        {testResult.spotStatus?.ok ? 'OK' : `拒绝 (${testResult.spotStatus?.code || -2015})`}
+                      <div className={`font-bold mt-0.5 ${testResult.spotStatus?.ok ? 'text-emerald-400' : testResult.spotStatus?.probed === false ? 'text-slate-400' : 'text-amber-400'}`}>
+                        {testResult.spotStatus?.ok
+                          ? 'OK'
+                          : testResult.spotStatus?.probed === false || !testResult.spotStatus
+                          ? '未探测'
+                          : `拒绝${testResult.spotStatus?.code != null ? ` (${testResult.spotStatus.code})` : ''}${testResult.spotStatus?.message ? `: ${testResult.spotStatus.message}` : ''}`}
                       </div>
                     </div>
                     <div className="p-2 rounded bg-slate-900 border border-slate-800">
                       <div className="text-[10px] text-slate-400">合约 API (fapi)</div>
-                      <div className={`font-bold mt-0.5 ${testResult.futuresStatus?.ok ? 'text-emerald-400' : 'text-rose-400'}`}>
-                        {testResult.futuresStatus?.ok ? 'OK (已连通)' : `拒绝 (${testResult.futuresStatus?.code || -2015})`}
+                      <div className={`font-bold mt-0.5 ${testResult.futuresStatus?.ok ? 'text-emerald-400' : testResult.futuresStatus?.probed === false ? 'text-slate-400' : 'text-rose-400'}`}>
+                        {testResult.futuresStatus?.ok
+                          ? 'OK (已连通)'
+                          : testResult.futuresStatus?.probed === false || !testResult.futuresStatus
+                          ? '未探测'
+                          : `拒绝${testResult.futuresStatus?.code != null ? ` (${testResult.futuresStatus.code})` : ''}${testResult.futuresStatus?.message ? `: ${testResult.futuresStatus.message}` : ''}`}
                       </div>
                     </div>
                   </div>
 
                   <div className="p-2.5 rounded bg-slate-900/80 border border-slate-800 text-[11px] text-slate-300">
                     <span className="font-bold text-cyan-300">诊断结果: </span>
-                    <span>{testResult.diagnosis}</span>
+                    <span>{testResult.diagnosis || testResult.detail || '--'}</span>
                   </div>
                 </div>
               )}
@@ -1432,7 +1472,7 @@ export const ExecutionPanel: React.FC = () => {
             <div className="p-4 rounded-xl bg-slate-950 border border-slate-800 space-y-3">
               <div className="flex items-center justify-between">
                 <span className="text-xs font-bold text-slate-300 uppercase">
-                  服务端凭据隔离状态 (ADR-0002 / 安全隔离保护)
+                  服务端凭据安全隔离状态
                 </span>
                 <span className={`text-[10px] font-bold px-2 py-0.5 rounded border ${
                   binanceAccount?.hasApiKey
@@ -1450,7 +1490,7 @@ export const ExecutionPanel: React.FC = () => {
                 </div>
                 <div className="flex justify-between items-center text-[11px]">
                   <span className="text-slate-400">脱敏标识:</span>
-                  <span className="font-mono text-slate-200">{binanceAccount?.apiKeyMasked || 'BINANCE_MAINNET_API_KEY'}</span>
+                  <span className="font-mono text-slate-200">{binanceAccount?.apiKeyMasked || '--'}</span>
                 </div>
                 <p className="text-[11px] text-slate-400 pt-1 border-t border-slate-800">
                   根据量化系统凭证安全规范，生产 API Key 与 Secret 仅在服务端进程中解密使用，前端禁止直接明文输入或内存留存。
