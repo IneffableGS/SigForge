@@ -55,6 +55,12 @@ def test_unknown_action_and_bad_shapes():
     assert isinstance(parse_action('{"action":"tool","tool":"a","args":[1]}'), ContractFail)
 
 
+def test_deep_nesting_never_raises():
+    assert isinstance(parse_action("[" * 5000 + "{" * 5000), ContractFail)
+    deep = '{"a":' * 3000 + "1" + "}" * 3000
+    assert isinstance(parse_action(deep), ContractFail)
+
+
 def test_failure_tracker_trips_on_consecutive_infra():
     t = FailureTracker()
     assert CIRCUIT_BREAKER_THRESHOLD == 5

@@ -46,5 +46,16 @@ def test_list_recent_newest_first_and_skips_corrupt(tmp_path):
     assert len(store.list_recent(limit=2)) == 2
 
 
+def test_trailing_newline_id_rejected(tmp_path):
+    import pytest
+
+    store = SessionStore(tmp_path)
+    assert store.load("a" * 32 + "\n") is None
+    s = _s(1)
+    s.session_id = "a" * 32 + "\n"
+    with pytest.raises(ValueError):
+        store.save(s)
+
+
 def test_list_recent_missing_root(tmp_path):
     assert SessionStore(tmp_path / "none").list_recent() == []

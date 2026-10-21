@@ -48,7 +48,7 @@ class SessionStore:
         return self.root / f"{session_id}.json"
 
     def save(self, s: CopilotSession) -> None:
-        if not _SESSION_ID_RE.match(s.session_id):
+        if not _SESSION_ID_RE.fullmatch(s.session_id):
             raise ValueError(f"invalid session id: {s.session_id!r}")
         self.root.mkdir(parents=True, exist_ok=True)
         path = self._path(s.session_id)
@@ -57,7 +57,7 @@ class SessionStore:
         os.replace(tmp, path)
 
     def load(self, session_id: str) -> CopilotSession | None:
-        if not isinstance(session_id, str) or not _SESSION_ID_RE.match(session_id):
+        if not isinstance(session_id, str) or not _SESSION_ID_RE.fullmatch(session_id):
             return None
         try:
             return CopilotSession.model_validate_json(self._path(session_id).read_text(encoding="utf-8"))
@@ -69,7 +69,7 @@ class SessionStore:
             return []
         found: list[CopilotSession] = []
         for path in self.root.glob("*.json"):
-            if _SESSION_ID_RE.match(path.stem):
+            if _SESSION_ID_RE.fullmatch(path.stem):
                 session = self.load(path.stem)
                 if session is not None:
                     found.append(session)

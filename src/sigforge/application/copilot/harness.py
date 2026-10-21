@@ -65,7 +65,7 @@ def _first_object(raw: str) -> dict | None:
         if end is not None:
             try:
                 value = json.loads(raw[pos:end])
-            except ValueError:
+            except (ValueError, RecursionError):
                 value = None
             if isinstance(value, dict):
                 return value
