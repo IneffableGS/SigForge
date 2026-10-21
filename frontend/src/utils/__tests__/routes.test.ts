@@ -1,0 +1,42 @@
+import { describe, it, expect } from 'vitest';
+import { parseRoute, formatRoute, SUBS, type Workbench } from '../routes';
+
+describe('parseRoute', () => {
+  it('falls back to trading/cockpit for empty or unknown hashes', () => {
+    for (const h of ['', '#/nope', '#///']) {
+      expect(parseRoute(h)).toEqual({ tab: 'trading', sub: 'cockpit' });
+    }
+  });
+
+  it('parses valid tab/sub', () => {
+    expect(parseRoute('#/research/lifecycle')).toEqual({ tab: 'research', sub: 'lifecycle' });
+  });
+
+  it('falls back to default sub for invalid sub', () => {
+    expect(parseRoute('#/research/bogus')).toEqual({ tab: 'research', sub: 'evidence' });
+  });
+
+  it('gives null sub for tabs without subs', () => {
+    expect(parseRoute('#/models/x')).toEqual({ tab: 'models', sub: null });
+  });
+
+  it('maps legacy tab ids', () => {
+    expect(parseRoute('#/overview')).toEqual({ tab: 'trading', sub: 'cockpit' });
+    expect(parseRoute('#/council')).toEqual({ tab: 'trading', sub: 'council' });
+    expect(parseRoute('#/execution')).toEqual({ tab: 'trading', sub: 'execution' });
+    expect(parseRoute('#/simulation')).toEqual({ tab: 'governance', sub: 'simulation' });
+    expect(parseRoute('#/audit')).toEqual({ tab: 'governance', sub: 'audit' });
+    expect(parseRoute('#/scorecard')).toEqual({ tab: 'governance', sub: 'scorecard' });
+    expect(parseRoute('#/radar')).toEqual({ tab: 'research', sub: 'radar' });
+  });
+
+  it('round-trips every tab and sub', () => {
+    for (const tab of Object.keys(SUBS) as Workbench[]) {
+      const subs: (string | null)[] = SUBS[tab].length ? [...SUBS[tab]] : [null];
+      for (const sub of subs) {
+        const r = { tab, sub };
+        expect(parseRoute(formatRoute(r))).toEqual(r);
+      }
+    }
+  });
+});

@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useMemo } from 'react';
 import { SigForgeProvider, useSigForge } from './context/SigForgeContext';
 import { Header } from './components/Header';
 import { BinanceFundingRateWidget } from './components/BinanceFundingRateWidget';
@@ -18,6 +18,8 @@ import { CognitionPipelineModal } from './components/CognitionPipelineModal';
 import { UniverseScannerView } from './components/UniverseScannerView';
 import { DataLayersView } from './components/DataLayersView';
 import { formatUsdt, formatBps } from './utils/math';
+import { useHashRoute } from './hooks/useHashRoute';
+import { DEFAULT_SUB, type Workbench } from './utils/routes';
 import {
   Brain,
   ShieldCheck,
@@ -38,10 +40,14 @@ import {
 } from 'lucide-react';
 
 const MainAppContent: React.FC = () => {
-  const [activeTab, setActiveTab] = useState<string>('trading');
-  const [tradingSubTab, setTradingSubTab] = useState<'cockpit' | 'scanner' | 'council' | 'execution'>('cockpit');
-  const [researchSubTab, setResearchSubTab] = useState<'evidence' | 'lifecycle' | 'radar'>('evidence');
-  const [governanceSubTab, setGovernanceSubTab] = useState<'simulation' | 'audit' | 'scorecard'>('simulation');
+  const [route, setRoute] = useHashRoute();
+  const activeTab = route.tab;
+  const tradingSubTab = route.tab === 'trading' ? route.sub : DEFAULT_SUB.trading;
+  const researchSubTab = route.tab === 'research' ? route.sub : DEFAULT_SUB.research;
+  const governanceSubTab = route.tab === 'governance' ? route.sub : DEFAULT_SUB.governance;
+  const setTradingSubTab = (sub: string) => setRoute({ tab: 'trading', sub });
+  const setResearchSubTab = (sub: string) => setRoute({ tab: 'research', sub });
+  const setGovernanceSubTab = (sub: string) => setRoute({ tab: 'governance', sub });
 
   const {
     currentSnapshot,
@@ -86,7 +92,6 @@ const MainAppContent: React.FC = () => {
   };
 
   const navigateToActivePositions = () => {
-    setActiveTab('trading');
     setTradingSubTab('execution');
     setTimeout(() => {
       const el = document.getElementById('oms-truth-active-positions');
@@ -100,36 +105,18 @@ const MainAppContent: React.FC = () => {
     }, 150);
   };
 
-  // Normalize legacy tab IDs to the 5 Workbenches
-  const normalizedTab =
-    activeTab === 'overview'
-      ? 'trading'
-      : activeTab === 'council'
-      ? 'trading'
-      : activeTab === 'execution'
-      ? 'trading'
-      : activeTab === 'scorecard'
-      ? 'research'
-      : activeTab === 'radar'
-      ? 'research'
-      : activeTab === 'simulation'
-      ? 'governance'
-      : activeTab === 'audit'
-      ? 'governance'
-      : activeTab;
+  // Legacy tab ids are mapped to workbenches by parseRoute.
+  const normalizedTab = activeTab;
 
   return (
     <div className="min-h-screen bg-[#0b0f19] text-slate-100 flex flex-col">
       <Header
         activeTab={normalizedTab}
         setActiveTab={(tab: string) => {
-          setActiveTab(tab);
-          if (tab === 'trading') setTradingSubTab('cockpit');
-          if (tab === 'research') setResearchSubTab('evidence');
-          if (tab === 'governance') setGovernanceSubTab('simulation');
+          const wb = tab as Workbench;
+          setRoute({ tab: wb, sub: DEFAULT_SUB[wb] ?? null });
         }}
         onNavigateToScanner={() => {
-          setActiveTab('trading');
           setTradingSubTab('scanner');
         }}
         onNavigateToExecution={navigateToActivePositions}
@@ -154,7 +141,7 @@ const MainAppContent: React.FC = () => {
                 return (
                   <button
                     key={sub.id}
-                    onClick={() => setTradingSubTab(sub.id as any)}
+                    onClick={() => setTradingSubTab(sub.id)}
                     className={`flex items-center space-x-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${
                       isSubActive
                         ? 'bg-cyan-950 text-cyan-300 border border-cyan-800 shadow-md shadow-cyan-950/40'
@@ -382,7 +369,7 @@ const MainAppContent: React.FC = () => {
                 return (
                   <button
                     key={sub.id}
-                    onClick={() => setResearchSubTab(sub.id as any)}
+                    onClick={() => setResearchSubTab(sub.id)}
                     className={`flex items-center space-x-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${
                       isSubActive
                         ? 'bg-cyan-950 text-cyan-300 border border-cyan-800 shadow-md shadow-cyan-950/40'
@@ -425,7 +412,7 @@ const MainAppContent: React.FC = () => {
                 return (
                   <button
                     key={sub.id}
-                    onClick={() => setGovernanceSubTab(sub.id as any)}
+                    onClick={() => setGovernanceSubTab(sub.id)}
                     className={`flex items-center space-x-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${
                       isSubActive
                         ? 'bg-cyan-950 text-cyan-300 border border-cyan-800 shadow-md shadow-cyan-950/40'
@@ -471,18 +458,9 @@ const MainAppContent: React.FC = () => {
       <CognitionPipelineModal
         isOpen={showPipelineModal}
         onClose={() => setShowPipelineModal(false)}
-        onNavigateToCouncil={() => {
-          setActiveTab('trading');
-          setTradingSubTab('council');
-        }}
-        onNavigateToExecution={() => {
-          setActiveTab('trading');
-          setTradingSubTab('execution');
-        }}
-        onNavigateToScanner={() => {
-          setActiveTab('trading');
-          setTradingSubTab('scanner');
-        }}
+        onNavigateToCouncil={() => setTradingSubTab('council')}
+        onNavigateToExecution={() => setTradingSubTab('execution')}
+        onNavigateToScanner={() => setTradingSubTab('scanner')}
       />
     </div>
   );
