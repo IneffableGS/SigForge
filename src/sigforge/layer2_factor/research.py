@@ -133,6 +133,8 @@ def compute_ic_decay(
             prior_days=prior_days,
             message="insufficient IC samples for decay",
         )
+    # _ic_series is newest first; slice a chronological copy so "recent" is the latest window.
+    series = list(reversed(series))
     recent = series[-recent_days:]
     prior = series[-(recent_days + prior_days) : -recent_days] if len(series) > recent_days else []
     recent_mean = sum(p.ic for p in recent) / len(recent) if recent else None
@@ -401,7 +403,7 @@ def build_quintile_series(
 ) -> list[QuintileSeriesPoint]:
     from sigforge.layer2_factor.schema import QuintileSeriesPoint
 
-    timestamps = store.list_timestamps(exchange=exchange, limit=window_days, ascending=True)
+    timestamps = store.list_recent_timestamps(exchange=exchange, limit=window_days)
     series: list[QuintileSeriesPoint] = []
     for ts in timestamps:
         panel = store.load_panel(ts=ts, exchange=exchange)
@@ -437,7 +439,7 @@ def build_ic_heatmap(
 ) -> ICHeatmapResult:
     from sigforge.layer2_factor.schema import ICHeatmapResult
 
-    timestamps = store.list_timestamps(exchange=exchange, limit=window_days, ascending=True)
+    timestamps = store.list_recent_timestamps(exchange=exchange, limit=window_days)
     values: list[list[float | None]] = []
     for fid in factor_ids:
         row: list[float | None] = []

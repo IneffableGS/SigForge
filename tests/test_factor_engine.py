@@ -105,3 +105,67 @@ def test_factor_research_api_endpoints(tmp_path):
     heat = client.get("/factor/ic/heatmap?profile=factor_research&window=20d")
     assert heat.status_code == 200
     assert heat.json()["factor_ids"]
+
+
+def _hourly(n: int, *, start_ms: int = 1_700_000_000_000) -> list[OHLCVBar]:
+    return [
+        OHLCVBar(timestamp=start_ms + i * 3_600_000, open=100 + i, high=101 + i, low=99 + i,
+                 close=100.0 * (1.01 ** i), volume=1000)
+        for i in range(n)
+    ]
+
+
+def test_realized_forward_returns_key_the_return_to_its_start_bucket():
+    from datetime import datetime, timedelta, timezone
+
+    from sigforge.layer2_factor.registry import realized_forward_returns
+
+    bars = _hourly(60)
+    # as_of = close time of bar 49 (open + 1h); bar 50 is still forming and must be ignored.
+    as_of = datetime.fromtimestamp((bars[49].timestamp + 3_600_000) / 1000, tz=timezone.utc)
+    out = realized_forward_returns(bars[:51], timeframe="1h", as_of=as_of, horizons=["4h", "1d"])
+    start_4h, ret_4h = out["4h"]
+    assert start_4h == as_of - timedelta(hours=4)
+    assert ret_4h == pytest.approx(bars[49].close / bars[45].close - 1.0)
+    start_1d, ret_1d = out["1d"]
+    assert start_1d == as_of - timedelta(days=1)
+    assert ret_1d == pytest.approx(bars[49].close / bars[25].close - 1.0)
+
+
+def test_realized_forward_returns_skip_horizons_without_closed_bars():
+    from datetime import datetime, timezone
+
+    from sigforge.layer2_factor.registry import realized_forward_returns
+
+    bars = _hourly(10)
+    as_of = datetime.fromtimestamp((bars[9].timestamp + 3_600_000) / 1000, tz=timezone.utc)
+    assert "1d" not in realized_forward_returns(bars, timeframe="1h", as_of=as_of, horizons=["1d"])
+    # as_of not on a bar close: no exact end bar, nothing is guessed.
+    off_grid = datetime.fromtimestamp((bars[9].timestamp + 1_800_000) / 1000, tz=timezone.utc)
+    assert realized_forward_returns(bars, timeframe="1h", as_of=off_grid, horizons=["4h"]) == {}
+
+
+@pytest.mark.asyncio
+async def test_factor_engine_stores_forward_returns_on_the_earlier_bucket(tmp_path, monkeypatch):
+    from datetime import datetime, timedelta, timezone
+
+    sf = build_app("paper", data_dir=tmp_path / "data", with_execution=False, static_data=True)
+    sf.settings = sf.settings.model_copy(
+        update={"universe": sf.settings.universe.model_copy(update={"mode": "watchlist"}),
+                "symbols": ["BTC/USDT"]}
+    )
+    bars = _hourly(121)  # bar 120 is the forming bar at the bucket time
+
+    async def fake_snapshot(query, *, publish=True, require_min_bars=None):
+        return MarketSnapshot(symbol=query.symbol, timeframe=query.timeframe, ohlcv=bars)
+
+    monkeypatch.setattr(sf.hub, "get_snapshot", fake_snapshot)
+    bucket = datetime.fromtimestamp(bars[120].timestamp / 1000, tz=timezone.utc)
+    engine = FactorEngine(sf)
+    ts, _ = await engine.compute(["BTC/USDT"], timeframe="1h", ts=bucket.isoformat())
+
+    # The bucket's own forward return has not happened yet.
+    assert engine.store.load_forward_returns(ts=ts, exchange="binance", horizon="4h") == {}
+    earlier = (bucket - timedelta(hours=4)).isoformat()
+    fwd = engine.store.load_forward_returns(ts=earlier, exchange="binance", horizon="4h")
+    assert fwd["BTC/USDT"] == pytest.approx(bars[119].close / bars[115].close - 1.0)

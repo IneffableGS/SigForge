@@ -14,7 +14,7 @@ from sigforge.layer2_factor.rank import rank_panel
 from sigforge.layer2_factor.registry import (
     apply_volume_rank_cs,
     compute_derivatives,
-    compute_forward_returns,
+    realized_forward_returns,
     compute_technical,
     factor_ids_for_sets,
 )
@@ -288,18 +288,27 @@ class FactorEngine:
                         factors=factors,
                         tier="fast",
                     )
-                    fwd = compute_forward_returns(
-                        snap.ohlcv,
-                        timeframe=timeframe,
-                        horizons=self._settings.factor_lab.forward_horizons,
-                    )
-                    if fwd:
-                        self._store.upsert_forward_returns(
-                            ts=ts,
-                            exchange=exchange,
-                            symbol=symbol,
-                            returns=fwd,
+                    # forward_returns(b) must be the (b, b+h] return. At bucket ts only
+                    # the returns that started at ts - h are realized, so store those on
+                    # their start bucket; ts's own forward return does not exist yet.
+                    try:
+                        as_of = datetime.fromisoformat(ts)
+                    except ValueError:
+                        as_of = None
+                    if as_of is not None:
+                        realized = realized_forward_returns(
+                            snap.ohlcv,
+                            timeframe=timeframe,
+                            as_of=as_of,
+                            horizons=self._settings.factor_lab.forward_horizons,
                         )
+                        for horizon, (start, value) in realized.items():
+                            self._store.upsert_forward_returns(
+                                ts=start.isoformat(),
+                                exchange=exchange,
+                                symbol=symbol,
+                                returns={horizon: value},
+                            )
 
         await asyncio.gather(*(one(sym) for sym in symbols))
 

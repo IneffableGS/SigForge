@@ -154,9 +154,25 @@ def test_leaderboard_sorted_by_ic_ir(tmp_path):
         factor_ids=["return_7d", "funding_rate", "volatility_20d"],
         horizon="4h",
         window_days=20,
+        decay_halt_delta=-10.0,  # isolate sorting from decay halting
     )
     assert len(board.rows) == 3
     assert board.rows[0].ic_ir is not None
+
+
+def test_leaderboard_halts_factors_whose_recent_ic_decayed(tmp_path):
+    store = FactorPanelStore(tmp_path / "factor_panel.db")
+    # _seed_panel's noise grows with t, so the latest ICs fall below the earlier ones.
+    _seed_panel(store)
+    board = build_leaderboard(
+        store,
+        exchange="binance",
+        profile="factor_research",
+        factor_ids=["return_7d", "funding_rate", "volatility_20d"],
+        horizon="4h",
+        window_days=20,
+    )
+    assert board.rows == []
 
 
 def test_quintile_series_and_heatmap(tmp_path):
@@ -184,3 +200,51 @@ def test_quintile_series_and_heatmap(tmp_path):
     )
     assert len(heatmap.timestamps) > 0
     assert len(heatmap.values) == 2
+
+
+def _seed_signed_panel(store: FactorPanelStore, signs: list[float], *, horizon: str = "4h") -> list[str]:
+    """One ts per day; forward = sign * factor, so the cross-sectional IC is exactly sign."""
+    stamps: list[str] = []
+    for t, sign in enumerate(signs):
+        ts = f"2026-06-{t + 1:02d}T12:00:00+00:00"
+        stamps.append(ts)
+        for i in range(6):
+            sym = f"SYM{i}/USDT"
+            store.upsert_factors(ts=ts, exchange="binance", symbol=sym, factors={"return_7d": float(i)}, tier="fast")
+            store.upsert_forward_returns(ts=ts, exchange="binance", symbol=sym, returns={horizon: sign * i * 0.01})
+    return stamps
+
+
+def test_ic_decay_compares_latest_against_prior_window(tmp_path):
+    from sigforge.layer2_factor.research import compute_ic_decay
+
+    store = FactorPanelStore(tmp_path / "factor_panel.db")
+    # Five older days with IC = +1, then the five most recent days with IC = -1.
+    _seed_signed_panel(store, [1.0] * 5 + [-1.0] * 5)
+    decay = compute_ic_decay(
+        store,
+        exchange="binance",
+        factor_id="return_7d",
+        horizon="4h",
+        window_days=10,
+        recent_days=5,
+        prior_days=5,
+    )
+    assert decay.recent_ic_mean == pytest.approx(-1.0)
+    assert decay.prior_ic_mean == pytest.approx(1.0)
+    assert decay.decay_delta == pytest.approx(-2.0)
+
+
+def test_quintile_series_and_heatmap_use_the_latest_window(tmp_path):
+    from sigforge.layer2_factor.research import build_ic_heatmap, build_quintile_series
+
+    store = FactorPanelStore(tmp_path / "factor_panel.db")
+    stamps = _seed_signed_panel(store, [1.0] * 10)
+    series = build_quintile_series(
+        store, exchange="binance", factor_id="return_7d", horizon="4h", window_days=3
+    )
+    assert [p.ts for p in series] == stamps[-3:]
+    heatmap = build_ic_heatmap(
+        store, exchange="binance", factor_ids=["return_7d"], horizon="4h", window_days=3
+    )
+    assert heatmap.timestamps == stamps[-3:]

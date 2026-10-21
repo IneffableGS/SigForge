@@ -115,6 +115,10 @@ class FactorPanelStore:
             )
             return [row[0] for row in cur.fetchall()]
 
+    def list_recent_timestamps(self, *, exchange: str, limit: int) -> list[str]:
+        """The latest ``limit`` panel timestamps, oldest first (a trailing window)."""
+        return list(reversed(self.list_timestamps(exchange=exchange, limit=limit)))
+
     def load_latest_panel(self, *, exchange: str) -> tuple[str | None, dict[str, dict[str, float]]]:
         timestamps = self.list_timestamps(exchange=exchange, limit=1)
         if not timestamps:

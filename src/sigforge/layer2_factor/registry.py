@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import math
+from datetime import datetime, timedelta, timezone
 
 from sigforge.layer1_data.models import MarketSnapshot, OHLCVBar
 from sigforge.layer2_forecast.training.ohlcv_features import _momentum, _rsi, _volatility
@@ -192,12 +193,50 @@ def horizon_to_bars(timeframe: str, horizon: str) -> int:
     return bars_for_days(timeframe, 1)
 
 
+def realized_forward_returns(
+    bars: list[OHLCVBar],
+    *,
+    timeframe: str,
+    as_of: datetime,
+    horizons: list[str] | None = None,
+) -> dict[str, tuple[datetime, float]]:
+    """Forward returns that have just been realized at ``as_of``.
+
+    For each horizon h the value is close(bar closing at as_of) / close(bar
+    closing at as_of - h) - 1, keyed to the start bucket ``as_of - h``: it is the
+    (as_of - h, as_of] return that factors stored at ``as_of - h`` try to predict.
+    Only fully closed bars are used (a bar closes at open + timeframe); when either
+    end bar is missing the horizon is left out instead of approximated.
+    """
+    from sigforge.layer2_factor.ic_profile import horizon_hours
+
+    horizons = horizons or ["4h", "1d"]
+    bar_ms = int(horizon_hours(timeframe) * 3_600_000)
+    end_ms = int(as_of.astimezone(timezone.utc).timestamp() * 1000)
+    close_at = {b.timestamp + bar_ms: b.close for b in bars if b.timestamp + bar_ms <= end_ms}
+    end = close_at.get(end_ms)
+    if not end:
+        return {}
+    out: dict[str, tuple[datetime, float]] = {}
+    for horizon in horizons:
+        span = timedelta(hours=horizon_hours(horizon))
+        start = close_at.get(end_ms - int(span.total_seconds() * 1000))
+        if start:
+            out[horizon] = (as_of - span, end / start - 1.0)
+    return out
+
+
 def compute_forward_returns(
     bars: list[OHLCVBar],
     *,
     timeframe: str,
     horizons: list[str] | None = None,
 ) -> dict[str, float]:
+    """Return realized over the last h ending at the last bar (backward-looking).
+
+    Not a forward return: storing it as forward_returns(ts) correlates factors with
+    the past (CHG-2026-10-005). The factor engine uses ``realized_forward_returns``.
+    """
     horizons = horizons or ["4h", "1d"]
     if len(bars) < 3:
         return {}

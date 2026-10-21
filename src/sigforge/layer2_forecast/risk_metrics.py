@@ -3,7 +3,7 @@ from __future__ import annotations
 import math
 
 
-def sharpe(returns: list[float], *, periods_per_year: int = 1) -> float | None:
+def sharpe(returns: list[float], *, periods_per_year: float = 1) -> float | None:
     """Sharpe = mean(r)/sample_std(r) * sqrt(periods_per_year). None if <2 or zero std."""
     n = len(returns)
     if n < 2:

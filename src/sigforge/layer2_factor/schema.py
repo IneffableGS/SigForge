@@ -139,6 +139,8 @@ class PortfolioBacktestResult(BaseModel):
     total_return: float | None = None
     mean_period_return: float | None = None
     sharpe: float | None = None
+    # Annualization factor behind ``sharpe`` (365-day crypto calendar / rebalance spacing).
+    periods_per_year: float | None = None
     max_drawdown: float | None = None
     mean_turnover: float | None = None
     equity_curve: list[dict[str, float | str]] = Field(default_factory=list)
