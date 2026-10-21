@@ -1,6 +1,7 @@
 """Copilot tool registry: names, risk tiers and tool behaviour (P3 Task 2)."""
 from __future__ import annotations
 
+from datetime import datetime, timezone
 from pathlib import Path
 
 from sigforge.application.alpha_registry_view import LEDGER_DB_NAME
@@ -141,3 +142,20 @@ def test_draft_hypotheses_infra_error_is_contained(tmp_path):
     result = _call("draft_hypotheses", blocker, {"symbols": ["BTC/USDT"], "budget": 1, "seed": 1})
     assert result.status == "infra_error"
     assert result.message
+
+
+def test_list_drafts_corrupt_store_is_infra_error(tmp_path):
+    (tmp_path / "alpha_drafts.json").write_text("{not json", encoding="utf-8")
+    result = _call("list_drafts", tmp_path, {})
+    assert result.status == "infra_error"
+    assert "JSONDecodeError" in result.message
+
+
+def test_draft_hypotheses_uses_context_clock(tmp_path):
+    fixed = datetime(2026, 3, 4, 5, 6, 7, tzinfo=timezone.utc)
+    ctx = CopilotContext(data_dir=tmp_path, llm_client=None, clock=lambda: fixed)
+    result = build_tool_registry()["draft_hypotheses"].run(
+        ctx, {"symbols": ["BTC/USDT"], "budget": 1, "seed": 1}
+    )
+    assert result.status == "ok", result.message
+    assert result.data["batch_id"].startswith("B-20260304T050607-")

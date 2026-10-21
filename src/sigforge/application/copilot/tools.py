@@ -16,10 +16,12 @@ failures come back as ``domain_error`` (bad input / domain refusal) or
 
 from __future__ import annotations
 
+import json
 import sqlite3
 import types
 from collections.abc import Callable
 from dataclasses import dataclass
+from datetime import datetime
 from enum import StrEnum
 from pathlib import Path
 from typing import Any, Literal
@@ -62,6 +64,9 @@ class ToolResult:
 class CopilotContext:
     data_dir: Path
     llm_client: object | None
+    # Stamps draft batches when set (the engine passes its own clock so drafts
+    # are deterministic in tests); None falls back to run_draft_batch's UTC now.
+    clock: Callable[[], datetime] | None = None
 
 
 @dataclass(frozen=True)
@@ -95,7 +100,9 @@ def _guarded(fn: Callable[[CopilotContext, dict], ToolResult]) -> Callable[[Copi
             return fn(ctx, args)
         except _ToolInputError as exc:
             return _domain(str(exc))
-        except (OSError, sqlite3.Error) as exc:
+        except (OSError, sqlite3.Error, json.JSONDecodeError) as exc:
+            # JSONDecodeError subclasses ValueError but means a corrupt store
+            # (e.g. alpha_drafts.json), not bad input: catch it first.
             return ToolResult("infra_error", {}, f"{type(exc).__name__}: {exc}")
         except ValueError as exc:
             return _domain(f"{type(exc).__name__}: {exc}")
@@ -211,6 +218,7 @@ def _draft_hypotheses(ctx: CopilotContext, args: dict) -> ToolResult:
         seed=seed,
         use_llm=ctx.llm_client is not None,
         llm_client=ctx.llm_client,
+        now=ctx.clock,
     )
     batch: dict[str, Any] = payload["batch"]
     batch_id = batch["batch_id"]
@@ -254,7 +262,7 @@ def build_tool_registry() -> dict[str, CopilotTool]:
             risk=RiskTier.DRAFT_WRITE,
             description=(
                 "Generate a batch of PENDING hypothesis drafts for human review. "
-                "Writes only the draft store; approval is human-only (sf alpha approve)."
+                "Writes only the draft store; draft approval is human-only and happens outside the copilot."
             ),
             params={
                 "symbols": f"list of 1-{MAX_SYMBOLS} symbols, e.g. [\"BTC/USDT\"]",
