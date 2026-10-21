@@ -80,3 +80,32 @@ def test_by_factor_unavailable(tmp_path):
 @pytest.mark.parametrize("path", ["/api/attribution/by-symbol?kind=bogus", "/api/attribution/by-nothing"])
 def test_bad_input_422(tmp_path, path):
     assert _client(data_dir=tmp_path).get(path).status_code == 422
+
+
+def test_by_alpha_mixed_pnl_and_pnlless_records(tmp_path):
+    led = EvaluationLedger(tmp_path / "m.db")
+    led.append(trace_id="1", symbol="BTC/USDT", kind="live_alpha", payload={"pnl_pct": 2.0, "alpha_ref": "a1"})
+    led.append(trace_id="2", symbol="BTC/USDT", kind="live_alpha", payload={"pnl_pct": 1.0})  # numeric, no ref
+    led.append(trace_id="3", symbol="BTC/USDT", kind="live_alpha", payload={"note": "no pnl"})
+    led.append(trace_id="4", symbol="BTC/USDT", kind="live_alpha", payload={"pnl_pct": True, "alpha_ref": "a1"})
+    r = _client(ledger=led).get("/api/attribution/by-alpha")
+    body = r.json()
+    assert r.status_code == 200
+    assert [x["alpha_ref"] for x in body["rows"]] == ["a1"] and body["rows"][0]["trades"] == 1
+    assert body["total_records"] == 4
+    assert body["skipped"] == 3  # 2 pnl-less/bool excluded + 1 unmatched (no alpha_ref)
+
+
+def test_by_alpha_no_numeric_pnl(tmp_path):
+    led = EvaluationLedger(tmp_path / "n.db")
+    led.append(trace_id="1", symbol="BTC/USDT", kind="live_alpha", payload={"note": "x"})
+    body = _client(ledger=led).get("/api/attribution/by-alpha").json()
+    assert body["available"] is False and body["rows"] is None
+    assert body["reason"] == "NO_NUMERIC_PNL" and body["skipped"] == 1
+
+
+def test_build_alpha_attribution_contract_unchanged():
+    from sigforge.layer7_evolution.alpha.attribution import build_alpha_attribution
+
+    with pytest.raises(TypeError):
+        build_alpha_attribution([{"payload": {"note": "no pnl"}}])

@@ -164,7 +164,7 @@ def build_alpha_attribution(
                         alpha_ref = None
         pnl = payload.get("pnl_pct")
         if not isinstance(pnl, (int, float)):
-            if alpha_refs is not None and alpha_ref in alpha_refs:
+            if alpha_ref in alpha_refs:
                 continue
             unmatched += 1
             continue
@@ -228,6 +228,11 @@ class DimensionRow:
 
 def _numeric(value: Any) -> bool:
     return isinstance(value, (int, float)) and not isinstance(value, bool)
+
+
+def has_numeric_pnl(record: dict[str, Any]) -> bool:
+    """True when payload.pnl_pct is a real number (bool excluded)."""
+    return _numeric((record.get("payload") or {}).get("pnl_pct"))
 
 
 def build_dimension_attribution(

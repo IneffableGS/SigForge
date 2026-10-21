@@ -21,6 +21,7 @@ from starlette.concurrency import run_in_threadpool
 from sigforge.layer7_evolution.alpha.attribution import (
     build_alpha_attribution,
     build_dimension_attribution,
+    has_numeric_pnl,
 )
 
 router = APIRouter(prefix="/api", tags=["frontend-bridge-attribution"])
@@ -94,9 +95,12 @@ def _build(sf: Any, dimension: str, kind: str) -> dict[str, Any]:
     if not records:
         return _response(dimension, kind, source=source, reason="NO_RECORDS")
     if dimension == "by-alpha":
-        report = build_alpha_attribution(records)
-        rows = [a.to_dict() for _, a in sorted(report.per_alpha.items())]
-        skipped = report.unmatched_trades
+        # build_alpha_attribution is a shared gate input and raises on pnl-less
+        # records without alpha_refs; hand it numeric-pnl records only.
+        numeric = [r for r in records if has_numeric_pnl(r)]
+        report = build_alpha_attribution(numeric) if numeric else None
+        rows = [a.to_dict() for _, a in sorted(report.per_alpha.items())] if report else []
+        skipped = len(records) - len(numeric) + (report.unmatched_trades if report else 0)
     else:
         key: Literal["symbol", "regime"] = "symbol" if dimension == "by-symbol" else "regime"
         rows = [r.to_dict() for r in build_dimension_attribution(records, dimension=key)]
