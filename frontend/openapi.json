@@ -891,6 +891,70 @@
     "summary": "Export Notebook"
    }
   },
+  "/api/attribution/{dimension}": {
+   "get": {
+    "operationId": "bridge_attribution_api_attribution__dimension__get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "dimension",
+      "required": true,
+      "schema": {
+       "enum": [
+        "by-symbol",
+        "by-regime",
+        "by-alpha",
+        "by-factor"
+       ],
+       "title": "Dimension",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "kind",
+      "required": false,
+      "schema": {
+       "default": "live_alpha",
+       "enum": [
+        "live_alpha",
+        "paper_alpha"
+       ],
+       "title": "Kind",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Bridge Attribution Api Attribution  Dimension  Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Bridge Attribution",
+    "tags": [
+     "frontend-bridge-attribution"
+    ]
+   }
+  },
   "/api/baseline/manifest": {
    "get": {
     "operationId": "bridge_baseline_not_wired_api_baseline_manifest_get",

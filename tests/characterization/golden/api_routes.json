@@ -3,6 +3,7 @@
  "GET /alpha/execution-gap",
  "GET /alpha/report",
  "GET /analysis/profiles",
+ "GET /api/attribution/{dimension}",
  "GET /api/baseline/manifest",
  "GET /api/baseline/verify",
  "GET /api/binance/account",

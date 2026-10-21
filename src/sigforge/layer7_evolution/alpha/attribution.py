@@ -9,7 +9,7 @@ computation - never writes, never changes decisions.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Any, Callable
+from typing import Any, Callable, Literal
 
 
 @dataclass(frozen=True)
@@ -164,7 +164,7 @@ def build_alpha_attribution(
                         alpha_ref = None
         pnl = payload.get("pnl_pct")
         if not isinstance(pnl, (int, float)):
-            if alpha_ref in alpha_refs:
+            if alpha_refs is not None and alpha_ref in alpha_refs:
                 continue
             unmatched += 1
             continue
@@ -202,3 +202,71 @@ def build_alpha_attribution(
         coverage_ratio=coverage_ratio,
         per_alpha=per_alpha,
     )
+
+
+@dataclass(frozen=True)
+class DimensionRow:
+    key: str
+    trades: int
+    wins: int
+    win_rate: float | None
+    total_pnl_pct: float | None
+    avg_pnl_pct: float | None
+    total_pnl_usdt: float | None
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "key": self.key,
+            "trades": self.trades,
+            "wins": self.wins,
+            "win_rate": self.win_rate,
+            "total_pnl_pct": self.total_pnl_pct,
+            "avg_pnl_pct": self.avg_pnl_pct,
+            "total_pnl_usdt": self.total_pnl_usdt,
+        }
+
+
+def _numeric(value: Any) -> bool:
+    return isinstance(value, (int, float)) and not isinstance(value, bool)
+
+
+def build_dimension_attribution(
+    records: list[dict[str, Any]],
+    *,
+    dimension: Literal["symbol", "regime"],
+) -> list[DimensionRow]:
+    """Pure bucketing by record[dimension].
+
+    Records without numeric payload.pnl_pct are excluded (never counted as 0).
+    total_pnl_usdt is None when any counted record lacks numeric pnl_usdt.
+    """
+    if dimension not in ("symbol", "regime"):
+        raise ValueError(f"unsupported dimension: {dimension!r}")
+    buckets: dict[str, list[tuple[float, Any]]] = {}
+    for record in records:
+        payload = record.get("payload") or {}
+        pnl = payload.get("pnl_pct")
+        if not _numeric(pnl):
+            continue
+        key = record.get(dimension)
+        key = key if isinstance(key, str) and key else "(none)"
+        buckets.setdefault(key, []).append((float(pnl), payload.get("pnl_usdt")))
+    rows: list[DimensionRow] = []
+    for key in sorted(buckets):
+        items = buckets[key]
+        pnls = [p for p, _ in items]
+        wins = sum(1 for p in pnls if p > 0)
+        usdt = [u for _, u in items]
+        total_usdt = round(sum(float(u) for u in usdt), 4) if all(_numeric(u) for u in usdt) else None
+        rows.append(
+            DimensionRow(
+                key=key,
+                trades=len(pnls),
+                wins=wins,
+                win_rate=round(wins / len(pnls), 4),
+                total_pnl_pct=round(sum(pnls), 4),
+                avg_pnl_pct=round(sum(pnls) / len(pnls), 4),
+                total_pnl_usdt=total_usdt,
+            )
+        )
+    return rows

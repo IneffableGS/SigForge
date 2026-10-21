@@ -14,6 +14,21 @@
   "status": 200,
   "status_without_key": 401
  },
+ "/api/attribution/by-symbol": {
+  "shape": {
+   "available": "bool",
+   "dimension": "str",
+   "kind": "str",
+   "reason": "str",
+   "rows": "NoneType",
+   "skipped": "int",
+   "source": "str",
+   "total_records": "int",
+   "truth": "str"
+  },
+  "status": 200,
+  "status_without_key": 200
+ },
  "/api/baseline/manifest": {
   "shape": {
    "detail": "str"

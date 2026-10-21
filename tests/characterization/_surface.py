@@ -31,6 +31,7 @@ OFFLINE_GET_PATHS = (
     "/pnl/summary",
     "/execution/whitelist",
     "/api/health",
+    "/api/attribution/by-symbol",
     "/api/governance/status",
     "/api/governance/kill-switch/status",
     "/api/research/cost-model",
