@@ -70,7 +70,7 @@ export type StanceType = 'STRONG_LONG' | 'LEAN_LONG' | 'NEUTRAL' | 'LEAN_SHORT' 
 
 export type ExecutionEnvironment = 'paper' | 'demo' | 'mainnet';
 
-export type SafetyState = 'NORMAL' | 'DEGRADED' | 'HALTED';
+export type SafetyState = 'NORMAL' | 'DEGRADED' | 'HALTED' | 'UNKNOWN';
 
 export interface KlineBar {
   timestamp: number;
