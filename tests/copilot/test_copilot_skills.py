@@ -41,7 +41,18 @@ def test_every_step_has_one_valid_marker():
 def test_factor_research_drafting_is_checkpointed():
     steps = load_skills()["factor-research"].steps
     draft = next(i for i, s in enumerate(steps) if "tool: draft_hypotheses" in s)
-    assert any("[CHECKPOINT]" in s for s in steps[:draft])
+    # The draft step IS the checkpoint: the engine pauses it for human confirmation.
+    assert "[CHECKPOINT]" in steps[draft]
+    assert not any("[CHECKPOINT]" in s for s in steps[:draft])
+
+
+def test_every_draft_write_step_is_a_checkpoint():
+    registry = build_tool_registry()
+    for skill in load_skills().values():
+        for step in skill.steps:
+            kind, value = MARKER.findall(step)[0]
+            if kind == "tool" and registry[value].risk.value == "draft_write":
+                assert "[CHECKPOINT]" in step, step
 
 
 def test_system_health_is_cli_only():
@@ -78,3 +89,31 @@ def test_every_skill_prompt_has_checkpoint_rule_and_no_approve():
         system, _ = build_prompt(build_tool_registry(), skill_text(name), [])
         assert "approve" not in system.lower(), name
         assert CHECKPOINT_RULE in system, name
+
+
+def test_checkpoint_rule_calls_draft_write_marker_otherwise_stops():
+    from sigforge.application.copilot.prompt import CHECKPOINT_RULE
+
+    rule = CHECKPOINT_RULE.lower()
+    # A draft_write marker is called: the engine's confirmation pause is the checkpoint.
+    assert "draft_write" in rule
+    assert "call that tool" in rule
+    assert "confirmation" in rule
+    # Any other checkpoint ends with a final answer and does not run its marker.
+    assert "any other [checkpoint]" in rule
+    assert "final answer" in rule
+    assert "do not call" in rule
+
+
+def test_every_skill_prompt_has_cli_rule():
+    from sigforge.application.copilot.prompt import CLI_RULE, build_prompt
+
+    rule = CLI_RULE.lower()
+    assert "`cli:" in rule
+    assert "cannot run" in rule
+    assert "must not state or guess" in rule
+    assert "for the human to run" in rule
+    for name in load_skills():
+        system, _ = build_prompt(build_tool_registry(), skill_text(name), [])
+        assert CLI_RULE in system, name
+        assert "approve" not in system.lower(), name

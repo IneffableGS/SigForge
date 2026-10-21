@@ -23,6 +23,7 @@ from __future__ import annotations
 import asyncio
 import dataclasses
 import json
+import logging
 from collections.abc import Callable, Coroutine
 from datetime import datetime, timedelta
 from typing import Any
@@ -44,6 +45,8 @@ from sigforge.application.copilot.session import (
     Turn,
 )
 from sigforge.application.copilot.tools import CopilotContext, CopilotTool, RiskTier, ToolResult
+
+logger = logging.getLogger(__name__)
 
 CONFIRMATION_TTL_SECONDS = 300
 MAX_STEPS = 12
@@ -160,8 +163,11 @@ class CopilotEngine:
         try:
             return await work
         except Exception as exc:  # noqa: BLE001 - fail the session, never leave it running
+            # Traceback goes to the server log only; the session keeps just the type.
+            logger.exception("copilot session %s failed unexpectedly", session.session_id)
             return self._finish(session, "failed", f"INTERRUPTED: {type(exc).__name__}")
         except BaseException as exc:
+            logger.warning("copilot session %s interrupted", session.session_id, exc_info=True)
             self._finish(session, "failed", f"INTERRUPTED: {type(exc).__name__}")
             raise
 
@@ -181,6 +187,8 @@ class CopilotEngine:
                 )
             except Exception as exc:  # noqa: BLE001 - provider failures end the session, fail-closed
                 # Only the exception type is persisted: provider messages may echo request details.
+                # The full error goes to the server log, never into the session.
+                logger.warning("copilot LLM call failed (session %s)", session.session_id, exc_info=True)
                 return self._finish(session, "failed", f"LLM_ERROR: {type(exc).__name__}")
             if not isinstance(raw, str):
                 raw = "" if raw is None else str(raw)
@@ -249,6 +257,7 @@ class CopilotEngine:
         try:
             result = await asyncio.to_thread(tool.run, self._ctx, dict(args))
         except Exception as exc:  # noqa: BLE001 - registry tools never raise; guard foreign ones
+            logger.exception("copilot tool %s raised", tool.name)
             result = ToolResult("infra_error", {}, f"{type(exc).__name__}: {exc}")
         self._breaker.record(tool.name, result.status)
         return result

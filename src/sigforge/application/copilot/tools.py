@@ -17,7 +17,9 @@ failures come back as ``domain_error`` (bad input / domain refusal) or
 from __future__ import annotations
 
 import json
+import logging
 import sqlite3
+import threading
 import types
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -36,6 +38,12 @@ from sigforge.layer7_evolution.alpha.draft import DraftStore
 from sigforge.layer7_evolution.alpha.hypothesis_registry import restore_from_ledger
 from sigforge.layer7_evolution.alpha.memory import build_memory_view
 from sigforge.layer7_evolution.alpha.research_directive import ResearchDirective
+
+logger = logging.getLogger(__name__)
+
+# Serialises draft writes in this process: DraftStore.save is a read-modify-write
+# of one JSON file, so two concurrent batches could otherwise lose drafts.
+_DRAFT_WRITE_LOCK = threading.Lock()
 
 MAX_DRAFT_BUDGET = 10
 MAX_SYMBOLS = 5
@@ -112,6 +120,7 @@ def _guarded(fn: Callable[[CopilotContext, dict], ToolResult]) -> Callable[[Copi
         except ValueError as exc:
             return _domain(f"{type(exc).__name__}: {exc}")
         except Exception as exc:  # noqa: BLE001 - tool failures never escape the loop
+            logger.exception("copilot tool %s failed unexpectedly", fn.__name__)
             return ToolResult("infra_error", {}, f"{type(exc).__name__}: {exc}")
 
     run.__name__ = fn.__name__
@@ -211,23 +220,24 @@ def _draft_hypotheses(ctx: CopilotContext, args: dict) -> ToolResult:
     directive = ResearchDirective(symbols=symbols, sources=sources, contexts=contexts, budget=budget)
 
     data_dir = Path(ctx.data_dir)
-    # Memories come from an in-memory ledger COPY: restore_from_ledger may append
-    # builtin creation events, which must never reach the on-disk ledger.
-    ledger = readonly_ledger_copy(data_dir)
-    try:
-        memories = build_memory_view(restore_from_ledger(ledger))
-    finally:
-        ledger.close()
+    with _DRAFT_WRITE_LOCK:
+        # Memories come from an in-memory ledger COPY: restore_from_ledger may append
+        # builtin creation events, which must never reach the on-disk ledger.
+        ledger = readonly_ledger_copy(data_dir)
+        try:
+            memories = build_memory_view(restore_from_ledger(ledger))
+        finally:
+            ledger.close()
 
-    payload = run_draft_batch(
-        memories=memories,
-        store_path=data_dir / DRAFT_STORE_NAME,
-        directive=directive,
-        seed=seed,
-        use_llm=ctx.llm_client_factory is not None,
-        llm_client_factory=ctx.llm_client_factory,
-        now=ctx.clock,
-    )
+        payload = run_draft_batch(
+            memories=memories,
+            store_path=data_dir / DRAFT_STORE_NAME,
+            directive=directive,
+            seed=seed,
+            use_llm=ctx.llm_client_factory is not None,
+            llm_client_factory=ctx.llm_client_factory,
+            now=ctx.clock,
+        )
     batch: dict[str, Any] = payload["batch"]
     batch_id = batch["batch_id"]
     return _ok({

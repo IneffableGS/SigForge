@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import logging
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -21,7 +22,7 @@ from sigforge.application.copilot.engine import (
 )
 from sigforge.application.copilot.harness import parse_action
 from sigforge.application.copilot.prompt import build_prompt
-from sigforge.application.copilot.session import SessionStore
+from sigforge.application.copilot.session import SessionStore, Turn
 from sigforge.application.copilot.tools import (
     CopilotContext,
     CopilotTool,
@@ -406,3 +407,72 @@ async def test_unexpected_error_marks_session_failed(tmp_path):
     assert session.status == "failed"
     assert session.failure == "INTERRUPTED: RuntimeError"
     assert SessionStore(tmp_path / "s").load(session.session_id) == session
+
+
+def test_prompt_truncates_long_tool_results_with_marker():
+    from sigforge.application.copilot.prompt import MAX_TOOL_RESULT_CHARS
+
+    at = datetime(2026, 1, 2, tzinfo=timezone.utc)
+    long_content = "x" * (MAX_TOOL_RESULT_CHARS + 500)
+    turns = [
+        Turn(role="user", content="u" * (MAX_TOOL_RESULT_CHARS + 10), at=at),
+        Turn(role="tool", content=long_content, tool="list_hypotheses", args={}, status="ok", at=at),
+        Turn(role="tool", content="short", tool="list_drafts", args={}, status="ok", at=at),
+    ]
+    _, user = build_prompt(build_tool_registry(), None, turns)
+    user_line, long_line, short_line = (json.loads(line) for line in user.splitlines())
+    assert user_line["content"] == turns[0].content  # only tool results are capped
+    assert long_line["content"].startswith("x" * MAX_TOOL_RESULT_CHARS)
+    assert long_line["content"].endswith("[TRUNCATED: 500 more chars]")
+    assert len(long_line["content"]) < len(long_content)
+    assert short_line["content"] == "short"
+
+
+def test_prompt_tells_model_about_truncation():
+    system, _ = build_prompt(build_tool_registry(), None, [])
+    assert "[TRUNCATED" in system
+
+
+async def test_chat_error_is_logged_but_not_persisted(tmp_path, caplog):
+    class BrokenChat(FakeChat):
+        async def chat(self, **kwargs):
+            raise RuntimeError("provider said sk-SECRET-123")
+
+    with caplog.at_level(logging.WARNING, logger="sigforge.application.copilot.engine"):
+        session = await _engine(tmp_path, BrokenChat([]), FakeClock()).start("hi")
+    assert session.failure == "LLM_ERROR: RuntimeError"
+    records = [r for r in caplog.records if r.name == "sigforge.application.copilot.engine"]
+    assert records and records[0].exc_info is not None
+    assert "sk-SECRET-123" not in session.model_dump_json()
+
+
+async def test_unexpected_error_is_logged_with_traceback(tmp_path, caplog):
+    def _broken_skills(name):
+        raise RuntimeError("skill store broken")
+
+    engine = CopilotEngine(
+        tools=build_tool_registry(),
+        store=SessionStore(tmp_path / "s"),
+        ctx=CopilotContext(data_dir=tmp_path),
+        chat=FakeChat([]),
+        clock=FakeClock(),
+        skills=_broken_skills,
+    )
+    with caplog.at_level(logging.WARNING, logger="sigforge.application.copilot.engine"):
+        session = await engine.start("hi", skill="factor-research")
+    assert session.failure == "INTERRUPTED: RuntimeError"
+    records = [r for r in caplog.records if r.name == "sigforge.application.copilot.engine"]
+    assert records and records[0].exc_info is not None
+    assert "skill store broken" not in session.model_dump_json()
+
+
+async def test_cancellation_is_logged(tmp_path, caplog):
+    class CancelledChat(FakeChat):
+        async def chat(self, **kwargs):
+            raise asyncio.CancelledError()
+
+    with caplog.at_level(logging.WARNING, logger="sigforge.application.copilot.engine"):
+        with pytest.raises(asyncio.CancelledError):
+            await _engine(tmp_path, CancelledChat([]), FakeClock()).start("hi")
+    records = [r for r in caplog.records if r.name == "sigforge.application.copilot.engine"]
+    assert records and records[0].exc_info is not None

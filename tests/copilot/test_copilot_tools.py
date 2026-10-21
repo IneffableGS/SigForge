@@ -2,6 +2,9 @@
 from __future__ import annotations
 
 import asyncio
+import logging
+import threading
+import time
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -230,3 +233,51 @@ def test_draft_tool_use_llm_only_when_factory_returns_a_client(tmp_path, monkeyp
     assert tool.run(CopilotContext(data_dir=tmp_path, llm_client_factory=lambda: None), _DRAFT).status == "ok"
     assert tool.run(CopilotContext(data_dir=tmp_path), _DRAFT).status == "ok"
     assert [(s["use_llm"], s["client"]) for s in seen] == [(False, None), (False, None)]
+
+
+def test_draft_tool_calls_are_serialised(tmp_path, monkeypatch):
+    from sigforge.application.copilot import tools as tools_mod
+
+    state = {"active": 0, "max": 0}
+    guard = threading.Lock()
+
+    def _fake_batch(**kwargs):
+        with guard:
+            state["active"] += 1
+            state["max"] = max(state["max"], state["active"])
+        time.sleep(0.2)  # long enough for an unserialised second call to overlap
+        with guard:
+            state["active"] -= 1
+        return {
+            "batch": {"batch_id": "B-1", "directive_hash": "h"},
+            "queue": [],
+            "eliminated": [],
+        }
+
+    monkeypatch.setattr(tools_mod, "run_draft_batch", _fake_batch)
+    results: list[ToolResult] = []
+
+    def _worker():
+        results.append(_call("draft_hypotheses", tmp_path, {"symbols": ["BTC/USDT"], "budget": 1, "seed": 1}))
+
+    threads = [threading.Thread(target=_worker) for _ in range(2)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join(timeout=10)
+    assert [r.status for r in results] == ["ok", "ok"]
+    assert state["max"] == 1
+
+
+def test_unexpected_tool_error_is_logged_with_traceback(tmp_path, monkeypatch, caplog):
+    from sigforge.application.copilot import tools as tools_mod
+
+    def _boom(**kwargs):
+        raise RuntimeError("draft engine exploded")
+
+    monkeypatch.setattr(tools_mod, "run_draft_batch", _boom)
+    with caplog.at_level(logging.WARNING, logger="sigforge.application.copilot.tools"):
+        result = _call("draft_hypotheses", tmp_path, {"symbols": ["BTC/USDT"], "budget": 1, "seed": 1})
+    assert result.status == "infra_error"
+    records = [r for r in caplog.records if r.name == "sigforge.application.copilot.tools"]
+    assert records and records[0].exc_info is not None
