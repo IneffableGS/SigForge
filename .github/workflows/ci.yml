@@ -118,9 +118,9 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
-      - name: Install backend (API extra)
+      - name: Install backend (same extras as the test job)
         working-directory: .
-        run: pip install -e ".[api]"
+        run: pip install -e ".[dev,api,news,prediction]"
       - name: OpenAPI drift check
         run: |
           python ../scripts/dev/export_openapi.py
