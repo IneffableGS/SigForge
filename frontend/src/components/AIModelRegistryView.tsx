@@ -19,7 +19,7 @@ import {
   AlertOctagon,
   Check,
 } from 'lucide-react';
-import { AIResearchRequest, AIResearchResponse } from '../types';
+import { CopilotPanel } from './CopilotPanel';
 import { ComputeInfraP4View } from './ComputeInfraP4View';
 import { apiFetch } from '../utils/api';
 import { formatBps, isNum, NO_DATA } from '../utils/math';
@@ -30,8 +30,6 @@ export const AIModelRegistryView: React.FC = () => {
     experiments,
     observabilityMetrics,
     compareModels,
-    askAIAssistant,
-    selectedSymbol,
   } = useSigForge();
 
   // Model comparison state
@@ -39,13 +37,6 @@ export const AIModelRegistryView: React.FC = () => {
   const [challengerId, setChallengerId] = useState<string>('MOD-CHRONOS2-1H-V2');
   const [comparisonResult, setComparisonResult] = useState<any>(null);
   const [comparing, setComparing] = useState(false);
-
-  // AI Assistant state
-  const [queryType, setQueryType] = useState<AIResearchRequest['query_type']>('COST_EDGE_OPTIMIZATION');
-  const [selectedHypothesis, setSelectedHypothesis] = useState<string>('HR-C1');
-  const [customPrompt, setCustomPrompt] = useState<string>('');
-  const [aiLoading, setAiLoading] = useState(false);
-  const [aiResponse, setAiResponse] = useState<AIResearchResponse | null>(null);
 
   // P0 Baseline state
   const [baselineReport, setBaselineReport] = useState<any>(null);
@@ -143,21 +134,6 @@ export const AIModelRegistryView: React.FC = () => {
       setComparisonResult(result);
     } finally {
       setComparing(false);
-    }
-  };
-
-  const handleAskAI = async () => {
-    setAiLoading(true);
-    try {
-      const res = await askAIAssistant({
-        query_type: queryType,
-        hypothesis_id: selectedHypothesis,
-        target_symbol: selectedSymbol,
-        additional_prompt: customPrompt || undefined,
-      });
-      setAiResponse(res);
-    } finally {
-      setAiLoading(false);
     }
   };
 
@@ -628,117 +604,7 @@ export const AIModelRegistryView: React.FC = () => {
         </div>
       </div>
 
-      {/* Interactive AI Research Assistant Studio (Powered by Gemini API) */}
-      <div className="bg-[#0f172a] border border-cyan-900/60 rounded-xl p-5 shadow-2xl space-y-4">
-        <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between pb-3 border-b border-slate-800 gap-2">
-          <div className="flex items-center space-x-2">
-            <Sparkles className="w-5 h-5 text-cyan-400 animate-pulse" />
-            <div>
-              <h3 className="font-bold text-sm text-slate-100">AI Quantitative Research Assistant</h3>
-              <p className="text-xs text-slate-400">
-                Powered by Gemini API with empirical friction calibration and validation gate alignment.
-              </p>
-            </div>
-          </div>
-          <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-cyan-950 text-cyan-300 border border-cyan-800">
-            gemini-3.8-flash
-          </span>
-        </div>
-
-        {/* Input Controls */}
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 font-mono text-xs">
-          <div>
-            <label className="text-[11px] text-slate-400 block mb-1">Diagnostic Objective</label>
-            <select
-              value={queryType}
-              onChange={e => setQueryType(e.target.value as any)}
-              className="w-full bg-slate-900 border border-slate-700 rounded-lg p-2 text-slate-200"
-            >
-              <option value="COST_EDGE_OPTIMIZATION">Cost & Friction Gate Optimization (18.1 bps Floor)</option>
-              <option value="FALSIFICATION_POSTMORTEM">Falsification Post-Mortem</option>
-              <option value="REGIME_DIAGNOSTIC">Market Regime & Microstructure Suitability</option>
-              <option value="FACTOR_SYNTHESIS">Orthogonal Factor Synthesis</option>
-            </select>
-          </div>
-
-          <div>
-            <label className="text-[11px] text-slate-400 block mb-1">Target Hypothesis</label>
-            <select
-              value={selectedHypothesis}
-              onChange={e => setSelectedHypothesis(e.target.value)}
-              className="w-full bg-slate-900 border border-slate-700 rounded-lg p-2 text-slate-200"
-            >
-              <option value="HR-C1">HR-C1 (Funding Carry Rate-Inversion)</option>
-              <option value="HR-C2">HR-C2 (Dual-Momentum Microstructure)</option>
-              <option value="HR-C3">HR-C3 (Cross-Venue Basis Mean Reversion)</option>
-            </select>
-          </div>
-
-          <div>
-            <label className="text-[11px] text-slate-400 block mb-1">Universe Symbol</label>
-            <div className="w-full bg-slate-900 border border-slate-700 rounded-lg p-2 text-slate-300 font-bold">
-              {selectedSymbol}
-            </div>
-          </div>
-        </div>
-
-        <div>
-          <label className="text-[11px] font-mono text-slate-400 block mb-1">Additional Quantitative Query / Prompt</label>
-          <input
-            type="text"
-            placeholder="e.g., How can we eliminate high taker fee drag on this factor without increasing adverse selection?"
-            value={customPrompt}
-            onChange={e => setCustomPrompt(e.target.value)}
-            className="w-full bg-slate-900 border border-slate-700 rounded-lg p-2.5 text-xs text-slate-200 font-mono placeholder:text-slate-600 focus:outline-none focus:border-cyan-500"
-          />
-        </div>
-
-        <button
-          onClick={handleAskAI}
-          disabled={aiLoading}
-          className="w-full py-2.5 bg-gradient-to-r from-cyan-600 to-blue-600 hover:from-cyan-500 hover:to-blue-500 text-slate-950 font-bold rounded-lg text-xs font-mono transition-all flex items-center justify-center space-x-2 shadow-lg shadow-cyan-900/30"
-        >
-          {aiLoading ? <RotateCcw className="w-4 h-4 animate-spin" /> : <Sparkles className="w-4 h-4" />}
-          <span>{aiLoading ? 'Synthesizing Quantitative Diagnostics...' : 'Generate AI Quantitative Insights'}</span>
-        </button>
-
-        {/* AI Output Display */}
-        {aiResponse && (
-          <div className="mt-4 p-4 rounded-xl bg-slate-900/90 border border-slate-800 space-y-3 font-mono">
-            <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-slate-800 text-xs">
-              <span className="text-cyan-400 font-bold">{aiResponse.analysis_id}</span>
-              <div className="flex items-center space-x-2">
-                <span className="px-2 py-0.5 rounded bg-emerald-950 text-emerald-400 border border-emerald-800 text-[10px]">
-                  {aiResponse.safety_classification}
-                </span>
-                <span className="px-2 py-0.5 rounded bg-rose-950 text-rose-400 border border-rose-800 text-[10px]">
-                  EXECUTION_AUTHORITY: UNGRANTED
-                </span>
-              </div>
-            </div>
-
-            <div className="text-xs text-slate-300 leading-relaxed whitespace-pre-line font-sans bg-slate-950/70 p-3.5 rounded-lg border border-slate-800/80">
-              {aiResponse.insights}
-            </div>
-
-            {aiResponse.recommendations.length > 0 && (
-              <div className="space-y-1.5 pt-2">
-                <span className="text-[11px] uppercase tracking-wider text-cyan-400 font-bold block">
-                  Prescribed Factor Engineering Actions:
-                </span>
-                <ul className="space-y-1 text-xs text-slate-300">
-                  {aiResponse.recommendations.map((rec, i) => (
-                    <li key={i} className="flex items-start space-x-2">
-                      <span className="text-cyan-400 font-bold">[{i + 1}]</span>
-                      <span>{rec}</span>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            )}
-          </div>
-        )}
-      </div>
+      <CopilotPanel />
 
       {/* P3 Continuous Research & Strategy Lifecycle Dashboard */}
       <div className="bg-[#0f172a] border border-slate-800 rounded-xl p-5 shadow-xl space-y-6">

@@ -28,8 +28,6 @@ import {
   PredictiveModel,
   ExperimentRun,
   ObservabilityMetrics,
-  AIResearchRequest,
-  AIResearchResponse,
   BinanceAccountInfo,
 } from '../types';
 import { evaluateStrategyLeverage, USER_FAVORITE_LEVERAGE } from '../utils/leverageBrackets';
@@ -269,7 +267,6 @@ interface SigForgeContextType {
 
   // Goal 3 AI Research Operations
   compareModels: (benchmarkId: string, challengerId: string) => Promise<any>;
-  askAIAssistant: (request: AIResearchRequest) => Promise<AIResearchResponse | null>;
 }
 
 const SigForgeContext = createContext<SigForgeContextType | null>(null);
@@ -721,23 +718,6 @@ export const SigForgeProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     }
   }, []);
 
-  const askAIAssistant = useCallback(async (request: AIResearchRequest) => {
-    try {
-      const res = await apiFetch('/api/models/ai-assist', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(request),
-      });
-      if (res.ok) {
-        const data = await res.json();
-        return data.response;
-      }
-      return null;
-    } catch {
-      return null;
-    }
-  }, []);
-
   return (
     <SigForgeContext.Provider
       value={{
@@ -777,7 +757,6 @@ export const SigForgeProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         revokeD7Authorization,
         runControlledSimulation,
         compareModels,
-        askAIAssistant,
       }}
     >
       {children}
