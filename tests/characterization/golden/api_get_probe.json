@@ -27,7 +27,7 @@
    "truth": "str"
   },
   "status": 200,
-  "status_without_key": 200
+  "status_without_key": 401
  },
  "/api/baseline/manifest": {
   "shape": {

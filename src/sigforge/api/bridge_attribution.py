@@ -2,6 +2,9 @@
 
 ``GET /api/attribution/{by-symbol|by-regime|by-alpha|by-factor}?kind=``
 
+Needs the API key, GET included (``/api/attribution`` is a sensitive read
+prefix in ``api/auth.py``): the rows carry realized live PnL.
+
 Truth separation: ``live_alpha`` (execution truth) and ``paper_alpha`` (paper
 truth) are never merged; every response names its truth. No ledger / no
 records -> ``rows: null`` with a reason, never zero-filled. Records without a
@@ -101,10 +104,14 @@ def _build(sf: Any, dimension: str, kind: str) -> dict[str, Any]:
         report = build_alpha_attribution(numeric) if numeric else None
         rows = [a.to_dict() for _, a in sorted(report.per_alpha.items())] if report else []
         skipped = len(records) - len(numeric) + (report.unmatched_trades if report else 0)
+        # Real fills (fill_ingest, native_projection) carry pnl but no
+        # payload.alpha_ref: say so instead of claiming there is no pnl.
+        empty_reason = "NO_ALPHA_REF_ON_FILLS" if numeric else "NO_NUMERIC_PNL"
     else:
         key: Literal["symbol", "regime"] = "symbol" if dimension == "by-symbol" else "regime"
         rows = [r.to_dict() for r in build_dimension_attribution(records, dimension=key)]
         skipped = len(records) - sum(r["trades"] for r in rows)
+        empty_reason = "NO_NUMERIC_PNL"
     return _response(
         dimension,
         kind,
@@ -113,7 +120,7 @@ def _build(sf: Any, dimension: str, kind: str) -> dict[str, Any]:
         skipped=skipped,
         source=source,
         available=bool(rows),
-        reason=None if rows else "NO_NUMERIC_PNL",
+        reason=None if rows else empty_reason,
     )
 
 

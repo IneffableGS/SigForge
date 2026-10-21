@@ -35,6 +35,8 @@ _SENSITIVE_READ_PREFIXES = (
     # Persisted jobs: submitting runs the universe scan; job params, progress
     # and results are pipeline output.
     "/api/jobs",
+    # Trade attribution: realized live PnL (USDT) per symbol / regime / alpha.
+    "/api/attribution",
 )
 _SAFE_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
 

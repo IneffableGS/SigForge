@@ -104,6 +104,40 @@ def test_by_alpha_no_numeric_pnl(tmp_path):
     assert body["reason"] == "NO_NUMERIC_PNL" and body["skipped"] == 1
 
 
+def test_by_alpha_numeric_pnl_without_alpha_ref(tmp_path):
+    # Real fill_ingest / native_projection rows carry pnl but no payload.alpha_ref.
+    led = EvaluationLedger(tmp_path / "r.db")
+    led.append(trace_id="1", symbol="BTC/USDT", kind="live_alpha", payload={"pnl_pct": 1.5, "pnl_usdt": 3.0})
+    led.append(trace_id="2", symbol="ETH/USDT", kind="live_alpha", payload={"pnl_pct": -0.5})
+    led.append(trace_id="3", symbol="ETH/USDT", kind="live_alpha", payload={"note": "no pnl"})
+    c = _client(ledger=led)
+    body = c.get("/api/attribution/by-alpha").json()
+    assert body["available"] is False and body["rows"] is None
+    assert body["reason"] == "NO_ALPHA_REF_ON_FILLS"
+    assert body["total_records"] == 3 and body["skipped"] == 3
+    # The same records still attribute by symbol.
+    assert c.get("/api/attribution/by-symbol").json()["available"] is True
+
+
+def test_attribution_requires_the_api_key(tmp_path):
+    from sigforge.api.auth import install_api_auth
+
+    app = FastAPI()
+
+    class SF:
+        pass
+
+    sf = SF()
+    sf.data_dir = tmp_path
+    app.state.sf = sf
+    mount_frontend(app)
+    install_api_auth(app, api_key="k-attr")
+    client = TestClient(app)
+    for path in ("/api/attribution/by-symbol", "/api/attribution/by-alpha?kind=paper_alpha"):
+        assert client.get(path).status_code == 401
+        assert client.get(path, headers={"X-API-Key": "k-attr"}).status_code == 200
+
+
 def test_build_alpha_attribution_contract_unchanged():
     from sigforge.layer7_evolution.alpha.attribution import build_alpha_attribution
 
