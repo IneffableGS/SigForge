@@ -310,6 +310,14 @@ graph TD
 - 真实服务冒烟测试（临时数据目录 + 临时 key）：26 项检查全部通过，包括公开行情拿到 Binance 实时数据、敏感读取不带 key 返回 401、下单带 key 仍是 403、模拟运行走 FakeExchange 并写入 WAL 记录、`/ui/react/` 返回 200。
 - 已推送到 `origin/integrated`：`01c6b80..0252d86`。
 
+### 9.7 真实环境验证决策管线（2026-10-21）
+
+- **ml-direction 准入**：根配置目录名推不出准入阶段，而且本机没有晋级注册表，所以分析在 L2 被健康检查拦下，报错还把原因指向了别处。处理（`886cf26`）：`forecast.prediction.admission_stage: research` 在配置里显式声明阶段，运行时统一由 `runtime_target_stage()` 解析，显式值优先。随后正式重训 BTC/USDT h6/h12/h24，并用 `sf model-promote --evidence-dir data/models` 晋级到 research，由所有者决定；旧模型备份在 `data/models_backup_20261021_pre_admission`。`data/` 不进 git。
+- **L1 慢、出现 fallback miss**：根因是 `RssNewsSource.fetch` 在协程里逐个同步拉取 RSS，阻塞事件循环；同一快照中其他源的 `wait_for` 因此一起报 "timeout after 22s"。去掉 RSS 后的对照实验确认了这一点。修复方式：各 feed 用 `asyncio.to_thread` 并发拉取，保持顺序，失败的源直接跳过；回归测试在 `tests/test_rss_news_nonblocking.py`。实测 L1 从 109 秒降到 31 秒；单次分析从 126 秒降到 51 秒（独立脚本）和 65 秒（经服务），两种方式都没有 fallback miss。
+- **扫描（analyze-all，`SCAN_CONCURRENCY=3`，预算 120 秒）**：两次实测，一次 BTC 超出预算，一次 98 秒完成。两次都出现了 fallback miss（5 次和 8 次），而同一服务上的单次分析为 0 次。第一次与 Binance 爆仓 WebSocket 握手超时同时发生。**推断**（未证实）：多个交易对并发分析时，某一个交易对的同步计算段（模型推理）阻塞事件循环，另一个交易对的 L1 超时计时器因此先触发。尚未修复，需要所有者决定。
+- **ETH 等交易对没有晋级的模型**：扫描时 ETH 在 L2 健康检查报 `ml-direction 状态为 'missing_artifact'`。这是如实的 fail-closed；要扫描这些交易对，需要先训练并晋级它们的模型。
+- **分析追踪记录不收尾**：trace 一直停在 running，未处理。
+
 ---
 
 ## 附录 A：第一轮结束时的失败集合（47，第二轮已全部清零）

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 from datetime import datetime, timezone
 
 from sigforge.layer1_data.models import DataKind, DataQuery
@@ -63,14 +64,19 @@ class RssNewsSource:
             return []
         items: list[dict] = []
         try:
-            from sigforge.layer1_data.news_feed_check import fetch_parsed_feed
+            from sigforge.layer1_data import news_feed_check
         except ImportError:
             return items
 
-        for url in self._feed_urls:
-            try:
-                feed = fetch_parsed_feed(url)
-            except Exception:
+        # fetch_parsed_feed is a blocking HTTP call: run the feeds concurrently
+        # in worker threads so the event loop (and every other L1 fetch in the
+        # same snapshot) keeps running. Results keep the feed-list order.
+        feeds = await asyncio.gather(
+            *(asyncio.to_thread(news_feed_check.fetch_parsed_feed, url) for url in self._feed_urls),
+            return_exceptions=True,
+        )
+        for url, feed in zip(self._feed_urls, feeds):
+            if isinstance(feed, BaseException):
                 continue
             for entry in feed.entries[: query.limit]:
                 published = None
