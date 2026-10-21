@@ -32,6 +32,7 @@ import {
 } from '../types';
 import { evaluateStrategyLeverage, USER_FAVORITE_LEVERAGE } from '../utils/leverageBrackets';
 import { apiFetch } from '../utils/api';
+import { submitJob, pollJob } from '../utils/jobs';
 import type { IssueD7Body, RevokeD7Body } from '../generated/bodies';
 import type { KillSwitchStatus } from '../utils/safety';
 import { isNum } from '../utils/math';
@@ -237,6 +238,7 @@ interface SigForgeContextType {
   universeScanResults: any[] | null;
   isScanningUniverse: boolean;
   universeScanTimestamp: string | null;
+  universeScanProgress: { done: number; total: number } | null;
 
   // Actions
   setSelectedSymbol: (symbol: MarketSymbol) => void;
@@ -366,6 +368,7 @@ export const SigForgeProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const [universeScanResults, setUniverseScanResults] = useState<any[] | null>(null);
   const [isScanningUniverse, setIsScanningUniverse] = useState<boolean>(false);
   const [universeScanTimestamp, setUniverseScanTimestamp] = useState<string | null>(null);
+  const [universeScanProgress, setUniverseScanProgress] = useState<{ done: number; total: number } | null>(null);
 
   const addAuditLog = useCallback((entry: Omit<AuditLogEntry, 'id' | 'timestamp'>) => {
     const newEntry: AuditLogEntry = {
@@ -574,9 +577,21 @@ export const SigForgeProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     });
 
     try {
-      const res = await apiFetch(`/api/decision/pipeline/analyze-all?timeframe=${timeframe}&targetAccountBalance=${userAccountEquity}`);
-      if (!res.ok) throw new Error(`Universe scan failed with status ${res.status}`);
-      const data = await res.json();
+      setUniverseScanProgress(null);
+      const submitted = await submitJob('universe-scan', { timeframe, targetAccountBalance: userAccountEquity });
+      if (!submitted.ok) throw new Error(`Universe scan submit failed (${submitted.status}): ${submitted.detail}`);
+      const polled = await pollJob(submitted.job.job_id, {
+        onEvents: events => {
+          const last = events[events.length - 1]?.data;
+          if (last && isNum(last.done) && isNum(last.total)) {
+            setUniverseScanProgress({ done: last.done, total: last.total });
+          }
+        },
+      });
+      if (polled.status !== 'completed' || !polled.job) {
+        throw new Error(`Universe scan ${polled.status}: ${polled.error ?? 'unknown error'}`);
+      }
+      const data = (polled.job.result ?? {}) as any;
       if (!data.success) throw new Error(data.error || 'Failed to scan universe');
 
       // Results are strictly sorted descending by grossEdgeBps
@@ -600,6 +615,7 @@ export const SigForgeProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       return [];
     } finally {
       setIsScanningUniverse(false);
+      setUniverseScanProgress(null);
     }
   }, [userAccountEquity, addAuditLog]);
 
@@ -745,6 +761,7 @@ export const SigForgeProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         universeScanResults,
         isScanningUniverse,
         universeScanTimestamp,
+        universeScanProgress,
         setSelectedSymbol,
         setSelectedTimeframe,
         setEnvironment,

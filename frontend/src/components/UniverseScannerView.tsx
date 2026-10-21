@@ -33,6 +33,7 @@ export const UniverseScannerView: React.FC<UniverseScannerViewProps> = ({
   const {
     universeScanResults,
     isScanningUniverse,
+    universeScanProgress,
     universeScanTimestamp,
     runUniverseScan,
     selectedSymbol,
@@ -168,7 +169,7 @@ export const UniverseScannerView: React.FC<UniverseScannerViewProps> = ({
               }`}
             >
               <RotateCcw className={`w-3.5 h-3.5 ${isScanningUniverse ? 'animate-spin' : ''}`} />
-              <span>{isScanningUniverse ? 'Scanning Universe L1→L4...' : 'RUN L1→L4 全币种扫描'}</span>
+              <span>{isScanningUniverse ? (universeScanProgress ? `扫描进度 ${universeScanProgress.done}/${universeScanProgress.total}` : 'Scanning Universe L1→L4...') : 'RUN L1→L4 全币种扫描'}</span>
             </button>
           </div>
         </div>
