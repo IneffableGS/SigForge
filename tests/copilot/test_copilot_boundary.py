@@ -15,8 +15,11 @@ from sigforge.application.copilot.tools import build_tool_registry
 
 _SRC = Path(__file__).resolve().parents[2] / "src"
 
-# Task 4 adds ``sigforge.application.copilot.engine`` here.
-_COPILOT_MODULES = ("sigforge.application.copilot.tools",)
+_COPILOT_MODULES = (
+    "sigforge.application.copilot.tools",
+    "sigforge.application.copilot.engine",
+    "sigforge.application.copilot.prompt",
+)
 
 FORBIDDEN_PREFIXES = (
     "sigforge.layer5_execution",
@@ -52,12 +55,32 @@ _EXERCISE = (
     "    print('RESULT=' + name + ':' + reg[name].run(ctx, args).status)\n"
 )
 
+# One full engine turn (a READONLY tool call, then a final answer) so the
+# engine's runtime imports are part of the checked closure too.
+_ENGINE_TURN = (
+    "import asyncio, json\n"
+    "from datetime import datetime, timezone\n"
+    "from sigforge.application.copilot.engine import CopilotEngine\n"
+    "from sigforge.application.copilot.session import SessionStore\n"
+    "class _Chat:\n"
+    "    def __init__(self):\n"
+    "        self.replies = [json.dumps({'action': 'tool', 'tool': 'list_drafts', 'args': {}}),\n"
+    "                        json.dumps({'action': 'final', 'answer': 'done'})]\n"
+    "    async def chat(self, *, system, user, max_tokens, temperature):\n"
+    "        return self.replies.pop(0)\n"
+    "engine = CopilotEngine(tools=reg, store=SessionStore(Path(sys.argv[1]) / 'sessions'), ctx=ctx,\n"
+    "                       chat=_Chat(), clock=lambda: datetime(2026, 1, 1, tzinfo=timezone.utc))\n"
+    "session = asyncio.run(engine.start('hi'))\n"
+    "print('RESULT=engine:' + session.status + ':' + ','.join(t.role for t in session.turns))\n"
+)
+
 
 def test_copilot_import_closure_excludes_authority_and_execution(tmp_path):
     code = (
         "import sys, sigforge\n"
         + "".join(f"import {mod}\n" for mod in _COPILOT_MODULES)
         + _EXERCISE
+        + _ENGINE_TURN
         + "print('FILE=' + sigforge.__file__)\n"
         + "print('\\n'.join(sys.modules))\n"
     )
@@ -75,6 +98,7 @@ def test_copilot_import_closure_excludes_authority_and_execution(tmp_path):
     results = [line[len("RESULT="):] for line in lines if line.startswith("RESULT=")]
     assert results == [
         "list_hypotheses:ok", "list_drafts:ok", "read_skill:domain_error", "draft_hypotheses:ok",
+        "engine:completed:user,assistant,tool,assistant",
     ]
     modules = [line for line in lines if not line.startswith(("FILE=", "RESULT="))]
     assert set(_COPILOT_MODULES) <= set(modules)
