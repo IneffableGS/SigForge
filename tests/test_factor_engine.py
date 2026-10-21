@@ -88,6 +88,7 @@ def test_factor_research_api_endpoints(tmp_path):
     body = report.json()
     assert body["factor_id"] == "return_7d"
     assert body["ic"]["sample_n"] > 0
+    assert body["value_percentiles"] is not None  # the report route asks for the distribution
 
     corr = client.get("/factor/correlate?profile=factor_research&window=20d")
     assert corr.status_code == 200

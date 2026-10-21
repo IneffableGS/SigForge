@@ -82,6 +82,54 @@ def test_build_factor_report_with_seeded_store(tmp_path):
     assert len(report.ic_series) > 0
 
 
+def test_factor_report_value_distribution_only_on_request(tmp_path, monkeypatch):
+    store = FactorPanelStore(tmp_path / "factor_panel.db")
+    _seed_panel(store)
+    kwargs = dict(exchange="binance", factor_id="return_7d", horizon="4h", window_days=20)
+
+    calls: list[str] = []
+    real_load_panel = store.load_panel
+
+    def counting_load_panel(*a, **kw):
+        calls.append("load_panel")
+        return real_load_panel(*a, **kw)
+
+    monkeypatch.setattr(store, "load_panel", counting_load_panel)
+    default = build_factor_report(store, **kwargs)
+    default_loads = len(calls)
+    assert default.value_percentiles is None
+
+    calls.clear()
+    wanted = build_factor_report(store, include_value_distribution=True, **kwargs)
+    assert wanted.value_percentiles is not None
+    assert set(wanted.value_percentiles) == {"p5", "p25", "p50", "p75", "p95", "min", "max"}
+    assert len(calls) > default_loads  # the extra panel pass only runs on request
+
+
+def test_leaderboard_skips_value_distribution(tmp_path, monkeypatch):
+    import sigforge.layer2_factor.research as research
+
+    store = FactorPanelStore(tmp_path / "factor_panel.db")
+    _seed_panel(store)
+    seen: list[bool] = []
+    real = research.build_factor_report
+
+    def spy(*a, **kw):
+        seen.append(kw.get("include_value_distribution", False))
+        return real(*a, **kw)
+
+    monkeypatch.setattr(research, "build_factor_report", spy)
+    build_leaderboard(
+        store,
+        exchange="binance",
+        profile="factor_research",
+        factor_ids=["return_7d", "funding_rate"],
+        horizon="4h",
+        window_days=20,
+    )
+    assert seen == [False, False]
+
+
 def test_correlation_detects_redundant_pair(tmp_path):
     store = FactorPanelStore(tmp_path / "factor_panel.db")
     _seed_panel(store)

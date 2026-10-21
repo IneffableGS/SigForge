@@ -39,6 +39,23 @@ def test_catalog_entries_are_fully_populated():
         assert all(i.strip() for i in meta.inputs)
 
 
+def test_catalog_wording_matches_compute_code():
+    from sigforge.layer2_factor.catalog import FACTOR_CATALOG
+
+    # _rsi: losses == 0 -> 1.0 if gains > 0 else 0.5
+    assert "losses == 0" in FACTOR_CATALOG["rsi_14"].formula
+    # defi_graph.defi_systemic_score: no chains -> 0.0; stablecoin fallback only
+    # when chains exist but none carries a numeric tvl_change_7d_pct.
+    defi = FACTOR_CATALOG["defi_systemic_score"].formula
+    assert "无链数据时用" not in defi and "0.0" in defi
+    # macro sentiment: news_macro_symbol snapshot; symbol sentiment: per-symbol snapshot.
+    macro = FACTOR_CATALOG["macro_news_sentiment"]
+    symbol = FACTOR_CATALOG["symbol_news_sentiment"]
+    assert "news_macro_symbol" in macro.description + " ".join(macro.inputs)
+    assert "同一快照" not in symbol.description
+    assert "news_macro_symbol" not in symbol.description + " ".join(symbol.inputs)
+
+
 def test_catalog_rows_sorted_by_factor_id():
     from sigforge.layer2_factor.catalog import catalog_rows
 

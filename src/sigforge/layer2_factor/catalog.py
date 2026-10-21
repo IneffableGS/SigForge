@@ -54,7 +54,8 @@ _ENTRIES: tuple[FactorMeta, ...] = (
     _m("volatility_20d", "近 20 日收盘价波动率（总体标准差除以均值）", _CLOSE,
        "std(close[-w:]) / mean(close[-w:])，w = min(bars_for_days(timeframe, 20), 样本数)", "ratio"),
     _m("rsi_14", "14 周期相对强弱指标，归一化到 0 到 1（简单求和，非 Wilder 平滑）", _CLOSE,
-       "gains / (gains + losses)，取最近 14 个收盘价差分的正负部分求和；样本不足返回 0.5", "ratio"),
+       "gains / (gains + losses)，取最近 14 个收盘价差分的正负部分求和；样本不足返回 0.5；"
+       "losses == 0 时 gains > 0 返回 1.0，否则返回 0.5", "ratio"),
     _m("ma_dev_20", "收盘价相对 20 根均线的偏离", _CLOSE,
        "(close[-1] - MA20) / MA20，MA20 = mean(close[-20:])", "ratio"),
     _m("volume_ratio", "最新一根成交量相对 20 根平均成交量的倍数", ("ohlcv.volume",),
@@ -88,12 +89,15 @@ _ENTRIES: tuple[FactorMeta, ...] = (
        ("snapshot.onchain.active_addresses_proxy 或 active_addresses", "daily_cache"),
        "active_addresses_proxy，否则 active_addresses", "count"),
     # news: registry.compute_news / layer2_forecast.news_features
-    _m("macro_news_sentiment", "宏观新闻情绪信号（关键词；有 LLM 信号时按 0.4/0.6 混合）",
-       ("snapshot.news.title", "snapshot.metadata.llm_news_signal"),
+    _m("macro_news_sentiment",
+       "宏观新闻情绪信号（关键词；有 LLM 信号时按 0.4/0.6 混合），取自 settings.factor_lab.news_macro_symbol "
+       "的快照，同一批次内所有标的共用该值",
+       ("settings.factor_lab.news_macro_symbol", "宏观快照 snapshot.news.title",
+        "宏观快照 snapshot.metadata.llm_news_signal"),
        "clip((bull_count - bear_count) / headline_count, -1, 1)；有 LLM 信号时 clip(0.4 * keyword + 0.6 * llm, -1, 1)", "ratio"),
     _m("symbol_news_count_24h", "标题中含该标的代码的新闻条数（上限 24）", ("snapshot.news.title", "symbol"),
        "min(count(base in title.upper()), 24)", "count"),
-    _m("symbol_news_sentiment", "新闻情绪信号（与宏观情绪使用同一提取函数，作用于同一快照新闻）",
+    _m("symbol_news_sentiment", "标的新闻情绪信号（与宏观情绪使用同一提取函数，作用于该标的自己的快照新闻）",
        ("snapshot.news.title", "snapshot.metadata.llm_news_signal"),
        "extract_news_event_features(snapshot).news_signal，取值范围 [-1, 1]", "ratio"),
     # graph: layer2_graph/features.py, panel_graph.py, message_pass.py, defi_graph.py
@@ -105,7 +109,9 @@ _ENTRIES: tuple[FactorMeta, ...] = (
        "sum(|c| * (mom_j * c)) / sum(|c|)，mom_j = close[-1] / close[-1-lookback] - 1", "ratio"),
     _m("defi_systemic_score", "DeFi 链上 TVL 压力聚合分，截断到 [-1, 1]",
        ("defi.chains.*.tvl_change_7d_pct", "defi.stablecoin_change_7d_pct"),
-       "-(avg_tvl_chg_7d / 10) + max|chg - avg| / 20，clip 到 [-1, 1]；无链数据时用 -stablecoin_change_7d_pct / 10", "ratio"),
+       "-(avg_tvl_chg_7d / 10) + max|chg - avg| / 20，clip 到 [-1, 1]；chains 缺失或为空时为 0.0；"
+       "chains 存在但没有任何数值 tvl_change_7d_pct 时用 clip(-stablecoin_change_7d_pct / 10, -1, 1)"
+       "（stablecoin 也缺失或非数值时为 0.0）", "ratio"),
     # orderbook: orderbook.py
     _m("ob_imbalance", "盘口买卖名义价值失衡", ("orderbook.bids", "orderbook.asks", "orderbook.imbalance"),
        "(bid_notional - ask_notional) / (bid_notional + ask_notional)；快照自带 imbalance 时直接使用", "ratio"),

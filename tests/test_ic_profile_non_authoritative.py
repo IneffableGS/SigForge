@@ -9,8 +9,6 @@ ALLOWED = {
     "layer2_factor/ic_profile.py",
     "layer2_factor/schema.py",
     "layer2_factor/research.py",
-    "cli/factor.py",
-    "api/app.py",
 }
 
 
