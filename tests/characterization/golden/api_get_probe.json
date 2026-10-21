@@ -270,6 +270,14 @@
   "status": 200,
   "status_without_key": 401
  },
+ "/factor/registry": {
+  "shape": {
+   "factors": "list",
+   "source": "str"
+  },
+  "status": 200,
+  "status_without_key": 401
+ },
  "/health": {
   "shape": {
    "approval": "dict",

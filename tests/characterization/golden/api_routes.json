@@ -61,6 +61,7 @@
  "GET /factor/portfolio-backtest",
  "GET /factor/quintile-series",
  "GET /factor/rank",
+ "GET /factor/registry",
  "GET /factor/report",
  "GET /forecast/quality",
  "GET /health",

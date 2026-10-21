@@ -4479,6 +4479,26 @@
     "summary": "Factor Rank Api"
    }
   },
+  "/factor/registry": {
+   "get": {
+    "operationId": "factor_registry_api_factor_registry_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Factor Registry Api Factor Registry Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Factor Registry Api"
+   }
+  },
   "/factor/report": {
    "get": {
     "operationId": "factor_report_api_factor_report_get",

@@ -570,6 +570,12 @@ def create_app(
         )
         return result.model_dump()
 
+    @app.get("/factor/registry")
+    async def factor_registry_api() -> dict[str, Any]:
+        from sigforge.layer2_factor.catalog import catalog_rows
+
+        return {"factors": catalog_rows(), "source": "layer2_factor.catalog"}
+
     @app.get("/factor/rank")
     async def factor_rank_api(
         profile: str | None = None,

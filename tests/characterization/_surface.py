@@ -22,6 +22,7 @@ OFFLINE_GET_PATHS = (
     "/health",
     "/ui/config",
     "/analysis/profiles",
+    "/factor/registry",
     "/alerts/history",
     "/signals/summary",
     "/leaderboard",
