@@ -81,6 +81,34 @@
     "title": "BriefRequest",
     "type": "object"
    },
+   "ConfirmBody": {
+    "additionalProperties": false,
+    "properties": {
+     "approve": {
+      "title": "Approve",
+      "type": "boolean"
+     },
+     "confirmation_id": {
+      "maxLength": 64,
+      "minLength": 1,
+      "title": "Confirmation Id",
+      "type": "string"
+     },
+     "operator": {
+      "maxLength": 64,
+      "minLength": 1,
+      "title": "Operator",
+      "type": "string"
+     }
+    },
+    "required": [
+     "confirmation_id",
+     "approve",
+     "operator"
+    ],
+    "title": "ConfirmBody",
+    "type": "object"
+   },
    "EvaluateD8Body": {
     "properties": {
      "authorization_valid": {
@@ -416,6 +444,33 @@
      }
     },
     "title": "ScanRequest",
+    "type": "object"
+   },
+   "StartSessionBody": {
+    "additionalProperties": false,
+    "properties": {
+     "message": {
+      "maxLength": 4000,
+      "minLength": 1,
+      "title": "Message",
+      "type": "string"
+     },
+     "skill": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Skill"
+     }
+    },
+    "required": [
+     "message"
+    ],
+    "title": "StartSessionBody",
     "type": "object"
    },
    "TradeConfirmRequest": {
@@ -1336,6 +1391,170 @@
     "summary": "Bridge Binance Tickers",
     "tags": [
      "frontend-bridge"
+    ]
+   }
+  },
+  "/api/copilot/sessions": {
+   "post": {
+    "operationId": "copilot_start_session_api_copilot_sessions_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/StartSessionBody"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Copilot Start Session Api Copilot Sessions Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Copilot Start Session",
+    "tags": [
+     "frontend-bridge-copilot"
+    ]
+   }
+  },
+  "/api/copilot/sessions/{session_id}": {
+   "get": {
+    "operationId": "copilot_get_session_api_copilot_sessions__session_id__get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "session_id",
+      "required": true,
+      "schema": {
+       "title": "Session Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Copilot Get Session Api Copilot Sessions  Session Id  Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Copilot Get Session",
+    "tags": [
+     "frontend-bridge-copilot"
+    ]
+   }
+  },
+  "/api/copilot/sessions/{session_id}/confirm": {
+   "post": {
+    "operationId": "copilot_confirm_api_copilot_sessions__session_id__confirm_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "session_id",
+      "required": true,
+      "schema": {
+       "title": "Session Id",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ConfirmBody"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Copilot Confirm Api Copilot Sessions  Session Id  Confirm Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Copilot Confirm",
+    "tags": [
+     "frontend-bridge-copilot"
+    ]
+   }
+  },
+  "/api/copilot/skills": {
+   "get": {
+    "operationId": "copilot_skills_api_copilot_skills_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Copilot Skills Api Copilot Skills Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Copilot Skills",
+    "tags": [
+     "frontend-bridge-copilot"
     ]
    }
   },
