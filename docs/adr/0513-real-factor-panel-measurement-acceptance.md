@@ -170,3 +170,13 @@ A2 首次执行验收已达成 Research / Memory / Allocation 真实闭环（inj
 - factor_lab 引擎实时累积作为长期数据源（D1 否决项，可后续评估）。
 - 未来：真实 signal 测量验收（Phase 8 signal 路径，数据条件同此框架）。
 - Real-Market Measurement Acceptance 最终确认（双结果合流）。
+
+## Amendment 2026-10-22（CHG-2026-10-005）：实时引擎 forward 收益语义
+
+§2.8 记载的"实时运行时是 ts 时刻已实现收益"是缺陷，不是可接受的语义：IC 读取方把 factor(ts) 与同一 ts 下的 `forward_returns` 配对，旧写法让因子与**过去** h 的收益相关（同期相关），组合回测因此带有前视偏差。
+
+- 修正后：`layer2_factor/engine.py` 在桶 ts 调用 `registry.realized_forward_returns`，只用已收盘 bar，计算 close(收盘于 ts) / close(收盘于 ts−h) − 1，写到**起点桶 ts−h**；桶 ts 自身的前瞻收益此时尚未发生，不写。
+- 由此实时引擎与本 ADR D6 的回填面板（`layer2_factor/panel.py`）语义一致：`forward_returns(ts)` 一律是 `(ts, ts+h]` 的收益。
+- `registry.compute_forward_returns` 保留为回看收益函数，不再被引擎调用。
+- 数据：`data/factor_panel.db` 中修正前写入的 2 行（2026-07-12T15:00、SOL/USDT:USDT、4h/1d）已删除，原文件备份为 `data/factor_panel.db.bak_20261022_pre_p0a`；其他面板库（phase10 / phase13）由 `panel.py` 写入，语义本来正确，未改动。
+- 测试：`tests/test_factor_engine.py`（新增 3 条）、`tests/test_truncation_invariance.py::test_live_engine_forward_return_depends_on_the_future`。

@@ -14,6 +14,7 @@
 8. 最后验证：2026-09-28（ warmed by VS-01A~VS-02C.1 实跑实测）。
 9. 已知 gaps：claim 数据规模（panel 10×210）/ admission 进程 / Evaluation 回环 / cruise（40）。
 10. Future Codex：先读知识层再看代码；只验证任务相关事实；变化同步更新； milestones commit；先验证后断言。
+11. 量化方法论图谱（方法 → 代码 → 状态）：`QUANT-METHODOLOGY-CATALOG.md`（HEAD `c7eac71`，2026-10-22）。
 
 ## 20 问速查（§30）
 
