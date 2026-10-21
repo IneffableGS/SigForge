@@ -151,6 +151,21 @@ def test_llm_client_ollama_base_url(monkeypatch):
     assert client.provider == "ollama"
 
 
+def test_llm_model_env_overrides_config(monkeypatch):
+    from sigforge.core.config.settings import LLMSettings
+    from sigforge.intelligence.llm_client import create_chat_client, resolve_model
+
+    settings = LLMSettings(provider="openai", model="gpt-4o-mini", base_url="")
+    monkeypatch.setenv("OPENAI_API_KEY", "test-key")
+    monkeypatch.delenv("LLM_MODEL", raising=False)
+    assert resolve_model(settings) == "gpt-4o-mini"
+    monkeypatch.setenv("LLM_MODEL", "  provider-model  ")
+    assert resolve_model(settings) == "provider-model"
+    client = create_chat_client(settings)
+    assert client is not None
+    assert client.model == "provider-model"
+
+
 def test_weights_status_json():
     status = build_weights_status("config", regime="ranging")
     assert "ranging" in status["regimes"]

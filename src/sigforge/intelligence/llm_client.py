@@ -141,6 +141,12 @@ def resolve_base_url(settings: LLMSettings) -> str:
     return ""
 
 
+def resolve_model(settings: LLMSettings) -> str:
+    # LLM_MODEL in .env wins: it names a model the configured endpoint serves,
+    # which the shared config default (gpt-4o-mini) may not.
+    return os.getenv("LLM_MODEL", "").strip() or settings.model
+
+
 def llm_configured(settings: LLMSettings | None = None) -> bool:
     cfg = settings or load_sigforge_settings().llm
     if cfg.provider == "ollama":
@@ -163,7 +169,7 @@ def create_chat_client(
 
         return ChatClient(
             provider="anthropic",
-            model=cfg.model,
+            model=resolve_model(cfg),
             _client=AsyncAnthropic(api_key=api_key),
             temperature=temperature,
         )
@@ -173,7 +179,7 @@ def create_chat_client(
     base_url = resolve_base_url(cfg) or None
     return ChatClient(
         provider=cfg.provider if cfg.provider == "ollama" else "openai",
-        model=cfg.model,
+        model=resolve_model(cfg),
         _client=AsyncOpenAI(api_key=api_key or "ollama", base_url=base_url),
         temperature=temperature,
     )
