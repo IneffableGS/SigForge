@@ -47,3 +47,16 @@ def test_restart_persistence_and_recovery(tmp_path):
     assert s2.get(d.job_id).status == "completed"
     assert s2.get(d.job_id).result == {"ok": 1}
     assert len(s2.list_recent(2)) == 2
+
+
+def test_complete_rejects_non_finite_result(tmp_path):
+    import pytest
+
+    s = JobStore(tmp_path / "jobs.db")
+    j = s.create("scan", {}, None, T0)
+    s.mark_running(j.job_id, T0)
+    for bad in (float("nan"), float("inf")):
+        with pytest.raises(ValueError):
+            s.complete(j.job_id, {"x": bad}, T0)
+    rec = s.get(j.job_id)
+    assert rec.status == "running" and rec.result is None

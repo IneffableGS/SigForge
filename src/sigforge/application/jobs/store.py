@@ -37,8 +37,8 @@ class JobEvent(BaseModel):
     data: dict
 
 
-def _dumps(value: Any) -> str:
-    return json.dumps(value, ensure_ascii=False)
+def _dumps(value: Any, *, allow_nan: bool = True) -> str:
+    return json.dumps(value, ensure_ascii=False, allow_nan=allow_nan)
 
 
 def _dt(value: str | None) -> datetime | None:
@@ -137,10 +137,14 @@ class JobStore:
             return seq
 
     def complete(self, job_id: str, result: dict, now: datetime) -> None:
+        # NaN/Infinity would be stored as non-standard JSON that the jobs
+        # endpoints cannot serve: raise ValueError here (JobService.run then
+        # fails the job) instead of persisting it.
+        payload = _dumps(result, allow_nan=False)
         with closing(self._conn()) as conn, conn:
             conn.execute(
                 "UPDATE jobs SET status='completed', result=?, finished_at=? WHERE job_id=?",
-                (_dumps(result), now.isoformat(), job_id),
+                (payload, now.isoformat(), job_id),
             )
 
     def fail(self, job_id: str, error: str, now: datetime) -> None:

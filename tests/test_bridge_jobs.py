@@ -220,6 +220,31 @@ def test_scan_in_progress_fails_the_job(tmp_path, monkeypatch):
     assert (tmp_path / JOB_DB_NAME).is_file()
 
 
+def test_cached_service_scans_on_the_current_runtime(tmp_path, monkeypatch):
+    # app.py:_rebuild swaps app.state.sf in-process; the cached job service must
+    # not keep scanning on the runtime it was built with.
+    from sigforge.api import bridge_jobs
+
+    seen: list[object] = []
+
+    async def fake_scan(sf, **kwargs):
+        seen.append(sf)
+        return {"success": True}
+
+    monkeypatch.setattr(bridge_jobs, "run_universe_scan", fake_scan)
+    app = _app(tmp_path)
+    old_sf = app.state.sf
+    with _authed(app) as client:
+        first = client.post(SCAN_PATH, json={}).json()["job"]["job_id"]
+        assert _wait_finished(client, first)["job"]["status"] == "completed"
+        new_sf = SimpleNamespace(data_dir=tmp_path)
+        app.state.sf = new_sf
+        second = client.post(SCAN_PATH, json={}).json()["job"]["job_id"]
+        assert _wait_finished(client, second)["job"]["status"] == "completed"
+    assert seen[0] is old_sf
+    assert seen[1] is new_sf
+
+
 def test_missing_data_dir_is_501(tmp_path):
     with _authed(_app(None)) as client:
         resp = client.get("/api/jobs")
@@ -323,7 +348,7 @@ def test_universe_scan_handler_passes_parsed_params(monkeypatch):
 
     _stub_scan(monkeypatch, ["BTC/USDT", "ETH/USDT"], analyze)
     events: list[dict] = []
-    handler = universe_scan_handler(SimpleNamespace())
+    handler = universe_scan_handler(SimpleNamespace(state=SimpleNamespace(sf=SimpleNamespace())))
     result = asyncio.run(
         handler(
             {"timeframe": "4h", "targetAccountBalance": 5000.0, "limit": 1, "timeBudgetSec": 5.0},

@@ -61,12 +61,16 @@ def _data_dir(app: Any) -> Path | None:
     return Path(data_dir) if data_dir is not None else None
 
 
-def universe_scan_handler(sf: Any) -> JobHandler:
-    """Job handler running the analyze-all scan on ``sf`` with parsed params."""
+def universe_scan_handler(app: Any) -> JobHandler:
+    """Job handler running the analyze-all scan with parsed params.
+
+    Reads ``app.state.sf`` when the job runs, not when the handler is built:
+    ``api/app.py`` rebuilds the runtime in-process and the job service is cached.
+    """
 
     async def handler(params: dict, emit: Callable[[dict], None]) -> dict:
         return await run_universe_scan(
-            sf,
+            app.state.sf,
             timeframe=params["timeframe"],
             balance=params["targetAccountBalance"],
             limit=params["limit"],
@@ -89,7 +93,7 @@ def get_job_service(request: Request) -> JobService:
         return cached[1]
     service = JobService(
         JobStore(data_dir / JOB_DB_NAME),
-        {UNIVERSE_SCAN: universe_scan_handler(request.app.state.sf)},
+        {UNIVERSE_SCAN: universe_scan_handler(request.app)},
         clock=_utc_now,
     )
     setattr(request.app.state, _SERVICE_STATE_ATTR, (data_dir, service))

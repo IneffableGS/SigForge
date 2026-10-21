@@ -82,6 +82,20 @@ def test_unserializable_result_fails_the_job(tmp_path):
     assert rec.result is None
 
 
+def test_nan_result_fails_the_job(tmp_path):
+    # A NaN stored as a result would break every later read of the jobs endpoints.
+    async def h(params, emit):
+        return {"x": float("nan")}
+
+    svc, store = _svc(tmp_path, {"k": h})
+    job = svc.submit("k", {})
+    rec = asyncio.run(svc.run(job.job_id))
+    assert rec.status == "failed"
+    assert rec.error.startswith("ValueError: ")
+    assert rec.result is None
+    assert store.list_recent()[0].status == "failed"
+
+
 def test_non_dict_result_fails_the_job(tmp_path):
     async def h(params, emit):
         return [1, 2]
