@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import type {
   AttemptLedgerEntry,
   CertificationRecord,
@@ -15,13 +15,19 @@ import type {
   ValidationEvidence,
 } from '../types';
 import { apiFetch } from '../utils/api';
-import { mapSafetyStatus, type KillSwitchStatus } from '../utils/safety';
+import { mapSafetyStatus, readKillSwitchStatus, type KillSwitchStatus } from '../utils/safety';
 import { usePolling } from './usePolling';
+
+/** Upper bound for every polled GET; a request still pending after this is aborted. */
+export const SNAPSHOT_TIMEOUT_MS = 8000;
 
 /**
  * Backend snapshot polled every 5 s while the tab is visible: health, research,
- * governance, simulation, model registry, observability, symbol pool and the
- * kill-switch status (the only source of the UI safety state).
+ * governance, simulation, model registry, observability and symbol pool.
+ *
+ * The kill-switch status (the only source of the UI safety state) is polled by its
+ * own 5 s task so that a slow snapshot endpoint can never delay or freeze it; an
+ * unconfirmed status (error, non-OK, timeout) maps to null => UNKNOWN.
  */
 export function useBackendSnapshot() {
   const [backendConnected, setBackendConnected] = useState<boolean>(false);
@@ -41,36 +47,39 @@ export function useBackendSnapshot() {
   const [poolStats, setPoolStats] = useState<any>(null);
   const [killSwitchStatus, setKillSwitchStatus] = useState<KillSwitchStatus | null>(null);
   const safetyState: SafetyState = mapSafetyStatus(killSwitchStatus);
+  const safetyReadSeq = useRef(0);
+
+  // Safety state is owned by the backend; unreachable/non-OK/timed out => UNKNOWN.
+  // Only the most recently started read may set the status, so a slow older read
+  // (e.g. a poll overlapping a post-command refresh) cannot overwrite a newer one.
+  const refreshSafetyStatus = useCallback(async (): Promise<void> => {
+    const seq = ++safetyReadSeq.current;
+    const status = await readKillSwitchStatus(
+      signal => apiFetch('/api/governance/kill-switch/status', { signal }),
+      SNAPSHOT_TIMEOUT_MS,
+    );
+    if (seq === safetyReadSeq.current) setKillSwitchStatus(status);
+  }, []);
+
+  usePolling(refreshSafetyStatus, 5000);
 
   const refreshBackendData = useCallback(async () => {
     try {
-      const [hRes, certRes, govRes, dsRes, runsRes, evidRes, exRes, econRes, resIntRes, modelsRes, metricsRes, symRes, statsRes, ksRes] = await Promise.all([
-        apiFetch('/api/health').catch(() => null),
-        apiFetch('/api/research/certification').catch(() => null),
-        apiFetch('/api/governance/status').catch(() => null),
-        apiFetch('/api/research/datasets').catch(() => null),
-        apiFetch('/api/research/runs').catch(() => null),
-        apiFetch('/api/research/evidence').catch(() => null),
-        apiFetch('/api/simulation/execution-truths').catch(() => null),
-        apiFetch('/api/simulation/economic-samples').catch(() => null),
-        apiFetch('/api/simulation/research-intents').catch(() => null),
-        apiFetch('/api/models').catch(() => null),
-        apiFetch('/api/observability/metrics').catch(() => null),
-        apiFetch('/api/binance/symbols?limit=100').catch(() => null),
-        apiFetch('/api/binance/symbols/stats').catch(() => null),
-        apiFetch('/api/governance/kill-switch/status').catch(() => null),
+      const [hRes, certRes, govRes, dsRes, runsRes, evidRes, exRes, econRes, resIntRes, modelsRes, metricsRes, symRes, statsRes] = await Promise.all([
+        apiFetch('/api/health', { signal: AbortSignal.timeout(SNAPSHOT_TIMEOUT_MS) }).catch(() => null),
+        apiFetch('/api/research/certification', { signal: AbortSignal.timeout(SNAPSHOT_TIMEOUT_MS) }).catch(() => null),
+        apiFetch('/api/governance/status', { signal: AbortSignal.timeout(SNAPSHOT_TIMEOUT_MS) }).catch(() => null),
+        apiFetch('/api/research/datasets', { signal: AbortSignal.timeout(SNAPSHOT_TIMEOUT_MS) }).catch(() => null),
+        apiFetch('/api/research/runs', { signal: AbortSignal.timeout(SNAPSHOT_TIMEOUT_MS) }).catch(() => null),
+        apiFetch('/api/research/evidence', { signal: AbortSignal.timeout(SNAPSHOT_TIMEOUT_MS) }).catch(() => null),
+        apiFetch('/api/simulation/execution-truths', { signal: AbortSignal.timeout(SNAPSHOT_TIMEOUT_MS) }).catch(() => null),
+        apiFetch('/api/simulation/economic-samples', { signal: AbortSignal.timeout(SNAPSHOT_TIMEOUT_MS) }).catch(() => null),
+        apiFetch('/api/simulation/research-intents', { signal: AbortSignal.timeout(SNAPSHOT_TIMEOUT_MS) }).catch(() => null),
+        apiFetch('/api/models', { signal: AbortSignal.timeout(SNAPSHOT_TIMEOUT_MS) }).catch(() => null),
+        apiFetch('/api/observability/metrics', { signal: AbortSignal.timeout(SNAPSHOT_TIMEOUT_MS) }).catch(() => null),
+        apiFetch('/api/binance/symbols?limit=100', { signal: AbortSignal.timeout(SNAPSHOT_TIMEOUT_MS) }).catch(() => null),
+        apiFetch('/api/binance/symbols/stats', { signal: AbortSignal.timeout(SNAPSHOT_TIMEOUT_MS) }).catch(() => null),
       ]);
-
-      // Safety state is owned by the backend; unreachable/non-OK => UNKNOWN.
-      if (ksRes && ksRes.ok) {
-        try {
-          setKillSwitchStatus((await ksRes.json()) as KillSwitchStatus);
-        } catch {
-          setKillSwitchStatus(null);
-        }
-      } else {
-        setKillSwitchStatus(null);
-      }
 
       if (symRes && symRes.ok) {
         const data = await symRes.json();
@@ -158,6 +167,7 @@ export function useBackendSnapshot() {
     poolStats,
     killSwitchStatus,
     safetyState,
+    refreshSafetyStatus,
     refreshBackendData,
   };
 }

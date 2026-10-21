@@ -383,9 +383,9 @@ export const SigForgeProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const market = useMarketFeed(selectedSymbol, selectedTimeframe);
   const { marketSnapshots, binanceAccount, userAccountEquity } = market;
 
-  // Backend snapshot every 5 s, incl. kill-switch status (the only source of safetyState).
+  // Backend snapshot every 5 s plus an independent 5 s kill-switch status poll (the only source of safetyState).
   const backend = useBackendSnapshot();
-  const { safetyState, availableSymbols, refreshBackendData } = backend;
+  const { safetyState, availableSymbols, refreshBackendData, refreshSafetyStatus } = backend;
 
   // No fallback snapshot: until real data for the selected symbol arrives this is null.
   const currentSnapshot: MarketSnapshot | null = marketSnapshots[selectedSymbol] ?? null;
@@ -407,7 +407,7 @@ export const SigForgeProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     hypotheses,
     councilConsensus,
     addAuditLog,
-    refreshBackendData,
+    refreshSafetyStatus,
   });
 
   // Recalculate consensus when symbol or seats change ONLY if no authoritative backend analysis exists

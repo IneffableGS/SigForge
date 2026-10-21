@@ -29,6 +29,45 @@ export function mapSafetyStatus(status: KillSwitchStatus | null): SafetyState {
 }
 
 /**
+ * Read the backend kill-switch status, fail-closed and bounded in time.
+ *
+ * Resolves to null (=> UNKNOWN, opens blocked) on a non-OK response, a rejected
+ * fetch, an unparsable or non-object body, or when the fetch or its body has not
+ * finished within `timeoutMs`. On timeout the signal handed to `fetcher` is
+ * aborted, but the result does not depend on the fetcher honouring it: a hung
+ * request can never keep a stale status alive.
+ */
+export async function readKillSwitchStatus(
+  fetcher: (signal: AbortSignal) => Promise<Response>,
+  timeoutMs: number,
+): Promise<KillSwitchStatus | null> {
+  const controller = new AbortController();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timedOut = new Promise<null>(resolve => {
+    timer = setTimeout(() => {
+      controller.abort();
+      resolve(null);
+    }, timeoutMs);
+  });
+  const read = (async (): Promise<KillSwitchStatus | null> => {
+    try {
+      const res = await fetcher(controller.signal);
+      if (!res.ok) return null;
+      const body: unknown = await res.json();
+      if (body === null || typeof body !== 'object' || Array.isArray(body)) return null;
+      return body as KillSwitchStatus;
+    } catch {
+      return null;
+    }
+  })();
+  try {
+    return await Promise.race([read, timedOut]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/**
  * Interpret a kill-switch POST response. The backend answers refused
  * transitions (e.g. resume with truth_not_verified) with HTTP 200 and
  * `ok:false`, so HTTP success alone is not acceptance.

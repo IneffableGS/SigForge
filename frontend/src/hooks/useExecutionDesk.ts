@@ -37,7 +37,8 @@ export interface ExecutionDeskDeps {
   hypotheses: AlphaHypothesis[];
   councilConsensus: CouncilConsensus;
   addAuditLog: (entry: Omit<AuditLogEntry, 'id' | 'timestamp'>) => void;
-  refreshBackendData: () => Promise<void>;
+  /** Re-reads only the kill-switch status (bounded by a timeout), not the whole snapshot. */
+  refreshSafetyStatus: () => Promise<void>;
 }
 
 /**
@@ -58,7 +59,7 @@ export function useExecutionDesk(deps: ExecutionDeskDeps) {
     hypotheses,
     councilConsensus,
     addAuditLog,
-    refreshBackendData,
+    refreshSafetyStatus,
   } = deps;
 
   const [recentFills, setRecentFills] = useState<OrderFill[]>([]);
@@ -436,10 +437,10 @@ export function useExecutionDesk(deps: ExecutionDeskDeps) {
           ? `Kill switch engaged via backend SafetyStateMachine. Reason: ${reason}`
           : `Kill switch engage FAILED: ${result.error}`,
       });
-      await refreshBackendData();
+      await refreshSafetyStatus();
       return result;
     },
-    [callKillSwitch, addAuditLog, refreshBackendData]
+    [callKillSwitch, addAuditLog, refreshSafetyStatus]
   );
 
   const resumeTrading = useCallback(
@@ -452,10 +453,10 @@ export function useExecutionDesk(deps: ExecutionDeskDeps) {
           ? `Resume trading accepted by backend. Reason: ${reason}`
           : `Resume trading REJECTED: ${result.error}`,
       });
-      await refreshBackendData();
+      await refreshSafetyStatus();
       return result;
     },
-    [callKillSwitch, addAuditLog, refreshBackendData]
+    [callKillSwitch, addAuditLog, refreshSafetyStatus]
   );
 
   // Emergency Flatten
