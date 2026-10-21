@@ -4,6 +4,7 @@ import { TimeFrame, KlineBar } from '../types';
 import { formatUsdt, formatPercent, formatCompactUsd, formatBps, calculateRSI, calculateMACD, formatCountdown, isNum } from '../utils/math';
 import { Clock, ZoomIn, ZoomOut, RotateCcw, ArrowRightToLine, Activity, Sliders, Settings, ChevronDown, ChevronUp, BarChart2, Zap, PenTool, Sparkles } from 'lucide-react';
 import { TradingViewChartWidget } from './TradingViewChartWidget';
+import { LightweightKlineChart } from './charts/LightweightKlineChart';
 
 // Indicators use the shared industry-standard implementations in utils/math:
 // RSI = Wilder smoothing; MACD: DIF = EMA(fast) - EMA(slow), DEA = EMA(signal) of DIF,
@@ -18,21 +19,25 @@ function lastDefined(values: Series): number | undefined {
   return undefined;
 }
 
+type ChartEngine = 'lw' | 'quant' | 'tradingview';
+
 export const CandleChart: React.FC = () => {
   const { currentSnapshot, selectedSymbol, selectedTimeframe, setSelectedTimeframe, klineError } = useSigForge();
   const [hoveredBar, setHoveredBar] = useState<KlineBar | null>(null);
 
-  // Dual-Engine Architecture: 'quant' (SigForge Native) vs 'tradingview' (TradingView Advanced)
-  const [chartEngine, setChartEngine] = useState<'quant' | 'tradingview'>(() => {
+  // Chart engines: 'lw' (lightweight-charts, default), 'quant' (hand-drawn SVG),
+  // 'tradingview' (TradingView widget). A persisted 'quant'/'tradingview' choice is honoured.
+  const [chartEngine, setChartEngine] = useState<ChartEngine>(() => {
     try {
       const saved = localStorage.getItem('sigforge_chart_engine');
-      if (saved === 'tradingview' || saved === 'quant') return saved;
+      if (saved === 'lw' || saved === 'tradingview' || saved === 'quant') return saved;
     } catch {}
-    return 'quant';
+    return 'lw';
   });
 
-  const handleSwitchEngine = (engine: 'quant' | 'tradingview') => {
+  const handleSwitchEngine = (engine: ChartEngine) => {
     setChartEngine(engine);
+    setHoveredBar(null);
     try {
       localStorage.setItem('sigforge_chart_engine', engine);
     } catch {}
@@ -280,7 +285,10 @@ export const CandleChart: React.FC = () => {
     setPanOffset(0);
   };
 
-  const activeBar = hoveredBar || visibleKlines[visibleKlines.length - 1] || klines[klines.length - 1];
+  const activeBar =
+    hoveredBar ||
+    (chartEngine === 'quant' ? visibleKlines[visibleKlines.length - 1] : undefined) ||
+    klines[klines.length - 1];
 
   return (
     <div className="bg-[#0f172a]/90 border border-slate-800/80 rounded-xl overflow-hidden shadow-xl">
@@ -415,6 +423,18 @@ export const CandleChart: React.FC = () => {
           {/* Dual-Engine Architecture Switcher */}
           <div className="flex items-center bg-slate-950 p-1 rounded-lg border border-slate-800 gap-1">
             <button
+              onClick={() => handleSwitchEngine('lw')}
+              className={`flex items-center space-x-1.5 px-2.5 py-1 text-[11px] font-mono font-bold rounded transition-all ${
+                chartEngine === 'lw'
+                  ? 'bg-emerald-600 text-slate-950 shadow-sm shadow-emerald-600/30'
+                  : 'text-slate-400 hover:text-slate-200 hover:bg-slate-900'
+              }`}
+              title="Lightweight Charts（TradingView 开源库，Apache-2.0）：后端真实 K 线 + 成交量 + 可调 RSI/MACD 分窗"
+            >
+              <Sparkles className="w-3 h-3" />
+              <span>Lightweight (默认)</span>
+            </button>
+            <button
               onClick={() => handleSwitchEngine('quant')}
               className={`flex items-center space-x-1.5 px-2.5 py-1 text-[11px] font-mono font-bold rounded transition-all ${
                 chartEngine === 'quant'
@@ -505,7 +525,8 @@ export const CandleChart: React.FC = () => {
           )}
         </div>
 
-        {/* Interactive Mouse Zoom & Pan Controls */}
+        {/* Interactive Mouse Zoom & Pan Controls (quant engine; lightweight-charts has its own) */}
+        {chartEngine === 'quant' && (
         <div className="flex items-center space-x-2 text-[11px]">
           <span className="text-slate-400 hidden md:inline">
             缩放: <strong className="text-cyan-400">{visibleKlines.length}</strong> / {klines.length} 根
@@ -547,9 +568,25 @@ export const CandleChart: React.FC = () => {
             )}
           </div>
         </div>
+        )}
       </div>
 
+      {chartEngine === 'lw' && (
+        <div className="p-2 bg-[#0a0f1d]">
+          <LightweightKlineChart
+            bars={klines}
+            decimals={decimals}
+            subMode={subIndicatorMode}
+            rsiPeriod={rsiPeriod}
+            rsiBands={[rsiOversold, rsiOverbought]}
+            macd={[macdFast, macdSlow, macdSignal]}
+            onHoverBar={setHoveredBar}
+          />
+        </div>
+      )}
+
       {/* Main SVG Candlestick Canvas with Wheel Zoom & Drag Pan */}
+      {chartEngine === 'quant' && (
       <div
         ref={containerRef}
         onWheel={handleWheel}
@@ -689,6 +726,7 @@ export const CandleChart: React.FC = () => {
           </div>
         </div>
       </div>
+      )}
 
       {/* Sub-Panel Indicator Header & Switcher */}
       <div className="bg-[#0c1222] border-t border-slate-800/80 px-4 py-2.5 flex flex-wrap items-center justify-between gap-3 text-xs font-mono">
@@ -861,7 +899,7 @@ export const CandleChart: React.FC = () => {
       )}
 
       {/* MACD Sub-Panel */}
-      {(subIndicatorMode === 'macd' || subIndicatorMode === 'both') && (
+      {chartEngine === 'quant' && (subIndicatorMode === 'macd' || subIndicatorMode === 'both') && (
         <div className="p-3 bg-[#0c1222] border-t border-slate-800/80">
           <div className="flex items-center justify-between text-xs font-mono mb-1 text-slate-400">
             <span className="flex items-center gap-1.5 text-cyan-300 font-semibold">
@@ -945,7 +983,7 @@ export const CandleChart: React.FC = () => {
       )}
 
       {/* RSI Sub-Panel */}
-      {(subIndicatorMode === 'rsi' || subIndicatorMode === 'both') && (
+      {chartEngine === 'quant' && (subIndicatorMode === 'rsi' || subIndicatorMode === 'both') && (
         <div className="p-3 bg-[#0c1222] border-t border-slate-800/80">
           <div className="flex items-center justify-between text-xs font-mono mb-1 text-slate-400">
             <span className="flex items-center gap-1.5 text-violet-300 font-semibold">

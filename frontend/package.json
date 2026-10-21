@@ -12,6 +12,7 @@
     "gen:api": "openapi-typescript openapi.json -o src/generated/openapi.d.ts"
   },
   "dependencies": {
+    "lightweight-charts": "^5.0.9",
     "lucide-react": "^1.16.0",
     "react": "^19.0.0",
     "react-dom": "^19.0.0"
