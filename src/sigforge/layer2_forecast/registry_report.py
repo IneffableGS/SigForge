@@ -194,7 +194,7 @@ def build_ml_direction_admission_status(
     data, and never performs venue calls. Missing information is reported as
     ``available=false`` / ``None`` - never guessed.
     """
-    from sigforge.layer2_forecast.admission import ModelAdmissionGate, resolve_target_stage
+    from sigforge.layer2_forecast.admission import ModelAdmissionGate, runtime_target_stage
     from sigforge.layer2_forecast.lifecycle import (
         REQUIRE_LIFECYCLE_STAGES,
         ModelLifecycleRegistry,
@@ -212,7 +212,7 @@ def build_ml_direction_admission_status(
     prediction = settings.forecast.prediction
     if not prediction.enabled:
         return []
-    target_stage = resolve_target_stage(config_dir=config_dir)
+    target_stage = runtime_target_stage(settings, config_dir=config_dir)
     if target_stage is None:
         return [
             {

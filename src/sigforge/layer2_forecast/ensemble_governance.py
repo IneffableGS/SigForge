@@ -365,9 +365,9 @@ def record_runtime_snapshot(
         return None
     if Path(data_dir).resolve() == Path("data").resolve():
         return None
-    from sigforge.layer2_forecast.admission import resolve_target_stage
+    from sigforge.layer2_forecast.admission import runtime_target_stage
 
-    target_stage = resolve_target_stage(config_dir=config_dir) if config_dir else None
+    target_stage = runtime_target_stage(settings, config_dir=config_dir)
     if promotion_registry is None and target_stage is not None:
         promo_path = Path(data_dir) / "promotion" / "promotion_registry.db"
         if promo_path.exists():

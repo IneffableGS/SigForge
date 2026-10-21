@@ -89,6 +89,20 @@ def resolve_target_stage(
     return stage
 
 
+def runtime_target_stage(settings: Any, *, config_dir: str | Path | None = None) -> str | None:
+    """Target stage for runtime admission.
+
+    An explicit ``forecast.prediction.admission_stage`` in the loaded config
+    wins (runbook section 4); otherwise the config_dir profile mapping applies.
+    Accepts full settings or the ``forecast`` section. None means fail closed;
+    an unknown explicit stage also resolves to None (never to a fallback).
+    """
+    forecast = getattr(settings, "forecast", settings)
+    prediction = getattr(forecast, "prediction", None)
+    explicit = getattr(prediction, "admission_stage", None) if prediction is not None else None
+    return resolve_target_stage(config_dir=config_dir, explicit_stage=explicit)
+
+
 def detect_artifact_kind(
     artifact_metadata: dict[str, Any],
     manifest: RunManifest | None,

@@ -199,13 +199,30 @@ def test_simulated_report_blocks_small_live(tmp_path) -> None:
     assert envelope.research_only is True
 
 
+def _tree_snapshot(path: Path):
+    """(relpath, size, mtime_ns) of every file under ``path``; None if absent.
+
+    Isolation is "this test did not create or modify it": the repo's own
+    data/promotion may legitimately exist from real operator promotions.
+    """
+    if not path.exists():
+        return None
+    return sorted(
+        (str(p.relative_to(path)), p.stat().st_size, p.stat().st_mtime_ns)
+        for p in path.rglob("*")
+        if p.is_file()
+    )
+
+
 def test_write_evidence_dir_isolated(tmp_path) -> None:
+    repo_promotion = Path("data") / "promotion"
+    before = _tree_snapshot(repo_promotion)
     report = _report()
     evidence_dir = tmp_path / "evidence"
     emit_validation_envelopes(report, stage="paper", evidence_dir=evidence_dir)
     assert (evidence_dir / "oos_ic.json").exists()
     assert (evidence_dir / "governance_pass.json").exists()
-    assert not (Path("data") / "promotion").exists()
+    assert _tree_snapshot(repo_promotion) == before
 
 
 def test_cli_model_validation_writes_envelopes(tmp_path, capsys) -> None:

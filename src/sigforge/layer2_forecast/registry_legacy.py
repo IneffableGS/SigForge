@@ -139,14 +139,14 @@ def _register_ml_direction(
     config_fingerprint_value: str = "",
 ) -> None:
     from sigforge.layer2_forecast.models.ml_direction import MLDirectionForecastModel
-    from sigforge.layer2_forecast.admission import ModelAdmissionGate, resolve_target_stage
+    from sigforge.layer2_forecast.admission import ModelAdmissionGate, runtime_target_stage
     from sigforge.layer2_forecast.lifecycle import (
         REQUIRE_LIFECYCLE_STAGES,
         ModelLifecycleRegistry,
     )
     from sigforge.layer7_evolution.promotion.registry import PromotionRegistry
 
-    target_stage = resolve_target_stage(config_dir=config_dir)
+    target_stage = runtime_target_stage(settings, config_dir=config_dir)
     if target_stage is None:
         hints.append(
             "ml-direction: not registered - runtime admission target stage "

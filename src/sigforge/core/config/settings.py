@@ -85,6 +85,10 @@ class RetrainScheduleSettings(BaseModel):
 class PredictionSettings(BaseModel):
     enabled: bool = True
     artifact_dir: str = "data/models"
+    # Explicit runtime admission stage for ml-direction artifacts (wins over the
+    # config-dir profile mapping; see docs/ops/model-admission-runbook.md).
+    # None = derive from the profile dir; an unknown stage fails closed.
+    admission_stage: str | None = None
     backend: Literal["sklearn", "lightgbm"] = "lightgbm"
     min_train_samples: int = Field(default=60, ge=20, le=500)
     feature_set: Literal["ohlcv", "extended"] = "extended"

@@ -138,6 +138,10 @@ forecast:
   prediction:
     enabled: true
     artifact_dir: data/models
+    # Runtime admission stage for ml-direction artifacts on this analysis-only
+    # profile (`sf serve`, no execution). Owner decision 2026-10-21; promotion
+    # beyond research needs the evidence in docs/ops/promotion-control-plane-runbook.md.
+    admission_stage: research
     bootstrap_if_missing: true
     backend: lightgbm
     min_train_samples: 60

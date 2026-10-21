@@ -347,7 +347,24 @@ def test_promotion_history_missing_db_is_read_only(tmp_path, capsys) -> None:
     assert not db_path.exists()
 
 
+def _tree_snapshot(path: Path):
+    """(relpath, size, mtime_ns) of every file under ``path``; None if absent.
+
+    Isolation is "this test did not create or modify it": the repo's own
+    data/promotion may legitimately exist from real operator promotions.
+    """
+    if not path.exists():
+        return None
+    return sorted(
+        (str(p.relative_to(path)), p.stat().st_size, p.stat().st_mtime_ns)
+        for p in path.rglob("*")
+        if p.is_file()
+    )
+
+
 def test_promotion_cli_data_isolation(tmp_path, capsys) -> None:
+    repo_promotion = REPO_ROOT / "data" / "promotion"
+    before = _tree_snapshot(repo_promotion)
     data_dir = tmp_path / "data"
     evidence_dir = tmp_path / "ev"
     _setup(evidence_dir, "m1", "research", ())
@@ -371,6 +388,6 @@ def test_promotion_cli_data_isolation(tmp_path, capsys) -> None:
     )
     capsys.readouterr()
     assert (data_dir / "promotion" / "promotion_registry.db").exists()
-    # no canonical repo data touched
-    assert not (REPO_ROOT / "data" / "promotion").exists()
+    # no canonical repo data touched (it may hold real operator promotions)
+    assert _tree_snapshot(repo_promotion) == before
     assert not (REPO_ROOT / "data" / "promotion_registry.db").exists()

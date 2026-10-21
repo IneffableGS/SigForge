@@ -165,14 +165,14 @@ def _ml_direction_factory(
     artifact_dir = PathCls(settings.prediction.artifact_dir)
     if not (artifact_dir.exists() and any(artifact_dir.glob("*_h*.joblib"))):
         return None
-    from sigforge.layer2_forecast.admission import ModelAdmissionGate, resolve_target_stage
+    from sigforge.layer2_forecast.admission import ModelAdmissionGate, runtime_target_stage
     from sigforge.layer2_forecast.lifecycle import (
         REQUIRE_LIFECYCLE_STAGES,
         ModelLifecycleRegistry,
     )
     from sigforge.layer7_evolution.promotion.registry import PromotionRegistry
 
-    target_stage = resolve_target_stage(config_dir=config_dir)
+    target_stage = runtime_target_stage(settings, config_dir=config_dir)
     if target_stage is None or not config_fingerprint_value:
         return None
     data_dir_path = PathCls(data_dir) if data_dir else PathCls("data")
