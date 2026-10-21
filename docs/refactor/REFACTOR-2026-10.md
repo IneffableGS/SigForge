@@ -314,9 +314,14 @@ graph TD
 
 - **ml-direction 准入**：根配置目录名推不出准入阶段，而且本机没有晋级注册表，所以分析在 L2 被健康检查拦下，报错还把原因指向了别处。处理（`886cf26`）：`forecast.prediction.admission_stage: research` 在配置里显式声明阶段，运行时统一由 `runtime_target_stage()` 解析，显式值优先。随后正式重训 BTC/USDT h6/h12/h24，并用 `sf model-promote --evidence-dir data/models` 晋级到 research，由所有者决定；旧模型备份在 `data/models_backup_20261021_pre_admission`。`data/` 不进 git。
 - **L1 慢、出现 fallback miss**：根因是 `RssNewsSource.fetch` 在协程里逐个同步拉取 RSS，阻塞事件循环；同一快照中其他源的 `wait_for` 因此一起报 "timeout after 22s"。去掉 RSS 后的对照实验确认了这一点。修复方式：各 feed 用 `asyncio.to_thread` 并发拉取，保持顺序，失败的源直接跳过；回归测试在 `tests/test_rss_news_nonblocking.py`。实测 L1 从 109 秒降到 31 秒；单次分析从 126 秒降到 51 秒（独立脚本）和 65 秒（经服务），两种方式都没有 fallback miss。
-- **扫描（analyze-all，`SCAN_CONCURRENCY=3`，预算 120 秒）**：两次实测，一次 BTC 超出预算，一次 98 秒完成。两次都出现了 fallback miss（5 次和 8 次），而同一服务上的单次分析为 0 次。第一次与 Binance 爆仓 WebSocket 握手超时同时发生。**推断**（未证实）：多个交易对并发分析时，某一个交易对的同步计算段（模型推理）阻塞事件循环，另一个交易对的 L1 超时计时器因此先触发。尚未修复，需要所有者决定。
-- **ETH 等交易对没有晋级的模型**：扫描时 ETH 在 L2 健康检查报 `ml-direction 状态为 'missing_artifact'`。这是如实的 fail-closed；要扫描这些交易对，需要先训练并晋级它们的模型。
-- **分析追踪记录不收尾**：trace 一直停在 running，未处理。
+- **扫描（analyze-all，`SCAN_CONCURRENCY=3`，预算 120 秒）超时**：修复前两次实测，一次 BTC 超出预算，一次 98 秒完成；两次都出现 fallback miss（5 次和 8 次），而单次分析为 0 次。定位方法：打开 asyncio debug 的 slow-callback 记录，再加一个看门狗线程，事件循环停顿超过 2 秒时抓取主线程调用栈。查到以下阻塞点，并逐一修复：
+  - **每个 HTTP 客户端都新建 SSL 上下文**：`httpx.AsyncClient()` 每次加载 certifi CA 约 1 秒（本机 OpenSSL 3），L1 每次取数都新建一个客户端。多个线程同时创建会排队，12 个 RSS feed 并发也要各约 8 秒，RSS 因此在扫描时超时。修复：`layer1_data/http_client.shared_ssl_context()` 进程内共享一个，校验语义与 httpx 默认相同。`market_data_http_client`、L1 里所有直接创建的 `httpx.AsyncClient`、RSS 的 `fetch_parsed_feed` 和 `intelligence/prediction_markets` 都改为使用它；`tests/test_l1_shared_ssl_context.py` 用 AST 检查防止回归。
+  - **`social.py` 在协程里同步调用 `requests.get`**（Fear & Greed、CryptoPanic）：改为 `asyncio.to_thread`，与 `coingecko.py` 的现有写法一致。
+  - **L2 模型同步计算**：Kronos 首次加载约 6–7 秒（还会访问 HuggingFace），每次推理约 1 秒；ml-direction 首次加载 artifact 并做准入哈希约 4.5 秒。修复：放到线程里执行，并用模块级锁串行化，保持原来"predict 中途不会被打断"的语义。
+  - 结果（真实环境）：BTC 和 ETH 并发分析从 167 秒降到 25 秒，没有 fallback miss；经服务调用 analyze-all 两次分别为 46 秒和 35 秒，`timedOut=False`，没有 fallback miss。
+  - 仍存在的（已知）：进程内首次创建共享 SSL 上下文时，会同步阻塞事件循环约 1–2.5 秒，只发生一次。
+- **ETH 等交易对没有晋级的模型**：扫描时 ETH 在 L2 健康检查报 `ml-direction 状态为 'missing_artifact'`。原因是 `data/models/eth_usdt_h*` 是 2026-06 训练的旧 artifact，没有 `model_id`，也没有 run manifest，准入时找不到身份链。这是如实的 fail-closed。
+- **分析追踪记录不收尾**：数据库里有 36 条记录一直停在 `running`，分布在 2026-08 到 2026-10，都是进程在分析中途被杀掉留下的；而且 GC 会跳过 `ended_at` 为空的记录，所以它们永远不会被归档。另外还发现一个真实性问题：analyze-all 超出预算时取消任务，`CancelledError` 不是 `Exception`，trace 因此被记为 `ok`（例如 2026-10-21 01:29 那条 BTC 记录，只有 l1 span，决策摘要为空）。修复：取消时记为 `cancelled`；每次新建 trace 前，把开始超过 1 小时仍是 `running` 的记录标为 `abandoned`（结果未知，`ended_at` 记为清理时间，之后可以被 GC 归档）。测试在 `tests/test_analysis_trace_terminal_status.py`。
 
 ---
 

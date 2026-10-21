@@ -1,9 +1,11 @@
 from __future__ import annotations
 
+import asyncio
 import logging
 import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from datetime import timedelta
 from decimal import Decimal
 from pathlib import Path
 from typing import Any, Literal
@@ -1426,6 +1428,9 @@ class AnalyzeService:
         if at and at.enabled:
             try:
                 store = AnalysisTraceStore(Path(at.data_root))
+                # Traces of processes killed mid-analysis never finalize; close
+                # them as abandoned (no analysis runs anywhere near an hour).
+                store.abandon_stale_running(older_than=timedelta(hours=1))
                 store.start_trace(trace, symbol=symbol, profile=profile or "")
                 rec = TraceRecorder(
                     store,
@@ -1992,6 +1997,10 @@ class AnalyzeService:
                 state=state,
                 layer_health=layer_health_report,
             )
+        except asyncio.CancelledError:
+            # e.g. analyze-all time budget: not an Exception, and not "ok".
+            finalize_status = "cancelled"
+            raise
         except Exception:
             finalize_status = "error"
             raise

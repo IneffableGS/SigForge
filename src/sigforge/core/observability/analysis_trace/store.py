@@ -3,7 +3,7 @@ from __future__ import annotations
 import hashlib
 import json
 import sqlite3
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from sigforge.core.observability.analysis_trace.models import (
@@ -181,6 +181,29 @@ class AnalysisTraceStore:
                 "WHERE trace_id = ?",
                 (ended_at, status, json.dumps(decision_summary), trace_id),
             )
+
+    def abandon_stale_running(self, *, older_than: timedelta) -> list[str]:
+        """Close traces whose process died before finalize (killed, crashed).
+
+        Such traces stay ``running`` forever and GC skips them (no ended_at).
+        Mark them ``abandoned`` — outcome unknown, never ``ok`` — with
+        ``ended_at`` set to the reconciliation time so GC can archive them.
+        """
+        cutoff = (datetime.now(timezone.utc) - older_than).isoformat()
+        with self._connect() as conn:
+            rows = conn.execute(
+                "SELECT trace_id FROM analysis_traces "
+                "WHERE status = 'running' AND started_at < ? ORDER BY started_at",
+                (cutoff,),
+            ).fetchall()
+            ids = [row["trace_id"] for row in rows]
+            if ids:
+                conn.executemany(
+                    "UPDATE analysis_traces SET status = 'abandoned', ended_at = ? "
+                    "WHERE trace_id = ? AND status = 'running'",
+                    [(_utc_now_iso(), trace_id) for trace_id in ids],
+                )
+        return ids
 
     def get_trace(self, trace_id: str) -> AnalysisTraceRecord | None:
         with self._connect() as conn:
