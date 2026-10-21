@@ -1,7 +1,9 @@
 from __future__ import annotations
 
+import asyncio
 import logging
 import math
+import threading
 from decimal import Decimal
 from pathlib import Path
 from typing import Any
@@ -21,6 +23,10 @@ from sigforge.layer2_forecast.training.snapshot_features import (
 )
 
 logger = logging.getLogger(__name__)
+
+# predict runs in a worker thread; one at a time keeps the per-instance cache
+# and last-admission state consistent, as when it ran inline on the loop.
+_PREDICT_LOCK = threading.Lock()
 
 
 class MLDirectionForecastModel:
@@ -69,6 +75,15 @@ class MLDirectionForecastModel:
         return self._admission_gate is not None
 
     async def predict(self, snapshot: MarketSnapshot, horizon: int) -> RawForecast:
+        # Artifact load, admission hashing and inference are blocking: keep
+        # them off the event loop (concurrent analyses share it).
+        return await asyncio.to_thread(self._predict_locked, snapshot, horizon)
+
+    def _predict_locked(self, snapshot: MarketSnapshot, horizon: int) -> RawForecast:
+        with _PREDICT_LOCK:
+            return self._predict_sync(snapshot, horizon)
+
+    def _predict_sync(self, snapshot: MarketSnapshot, horizon: int) -> RawForecast:
         if not snapshot.ohlcv:
             return RawForecast(
                 forecast_price=Decimal("0"),

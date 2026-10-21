@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import httpx
 
-from sigforge.layer1_data.http_client import market_data_http_client
+from sigforge.layer1_data.http_client import market_data_http_client, shared_ssl_context
 from sigforge.layer1_data.sources.public_binance import FAPI_BASE, _futures_symbol
 
 # Data-source provenance strings (also written to snapshot metadata).
@@ -34,7 +34,7 @@ async def _binance_funding_history(
 ) -> list[tuple[int, float]]:
     url = f"{base_url.rstrip('/')}/fapi/v1/fundingRate"
     params = {"symbol": _futures_symbol(symbol), "limit": min(limit, 1000)}
-    async with httpx.AsyncClient(timeout=20.0) as client:
+    async with httpx.AsyncClient(verify=shared_ssl_context(), timeout=20.0) as client:
         resp = await client.get(url, params=params)
         resp.raise_for_status()
         rows = resp.json()
@@ -93,7 +93,7 @@ async def _binance_open_interest_history(
         "period": period,
         "limit": min(limit, 500),
     }
-    async with httpx.AsyncClient(timeout=20.0) as client:
+    async with httpx.AsyncClient(verify=shared_ssl_context(), timeout=20.0) as client:
         resp = await client.get(url, params=params)
         resp.raise_for_status()
         rows = resp.json()
@@ -214,7 +214,7 @@ async def fetch_open_interest_history_paginated(
                     f"{GATE_API_BASE}/api/v4/futures/usdt/contract_stats",
                     params=params,
                 )
-        async with httpx.AsyncClient(timeout=20.0) as client:
+        async with httpx.AsyncClient(verify=shared_ssl_context(), timeout=20.0) as client:
             return await client.get(
                 f"{GATE_API_BASE}/api/v4/futures/usdt/contract_stats",
                 params=params,

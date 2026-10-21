@@ -26,6 +26,7 @@ from typing import Any, Literal
 
 import httpx
 
+from sigforge.layer1_data.http_client import shared_ssl_context
 from sigforge.layer1_data.models import DataKind, DataQuery
 
 ProviderKind = Literal["auto", "http", "disabled", "farside_file"]
@@ -139,7 +140,7 @@ class EtfFlowSource:
             headers[self._api_key_header] = self._api_key
 
         try:
-            async with httpx.AsyncClient(timeout=15.0) as client:
+            async with httpx.AsyncClient(verify=shared_ssl_context(), timeout=15.0) as client:
                 resp = await client.get(self._url, headers=headers)
                 resp.raise_for_status()
                 payload = resp.json()

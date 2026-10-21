@@ -1,8 +1,22 @@
 from __future__ import annotations
 
+import functools
 import os
+import ssl
 
 import httpx
+
+
+@functools.lru_cache(maxsize=None)
+def shared_ssl_context(trust_env: bool = True) -> ssl.SSLContext:
+    """Process-wide verifying SSL context for L1 HTTP clients.
+
+    Building a context loads the CA bundle synchronously (~1s on Windows with
+    OpenSSL 3), and httpx builds one per client. L1 opens a client per fetch,
+    so without sharing, every fetch blocks the event loop. Same verification
+    as httpx's default (certifi; SSL_CERT_FILE/SSL_CERT_DIR when trust_env).
+    """
+    return httpx.create_ssl_context(trust_env=trust_env)
 
 
 def market_data_http_client(*, timeout: float = 15.0) -> httpx.AsyncClient:
@@ -17,7 +31,7 @@ def market_data_http_client(*, timeout: float = 15.0) -> httpx.AsyncClient:
     # trust_env=True together with an explicit ``proxy=`` makes httpx re-read
     # HTTP(S)_PROXY and double-apply the proxy, which breaks CONNECT+TLS for
     # geo-restricted mainnet data endpoints (ConnectError/timeout).
-    kwargs: dict = {"timeout": timeout, "trust_env": False}
+    kwargs: dict = {"timeout": timeout, "trust_env": False, "verify": shared_ssl_context(trust_env=False)}
     if proxy:
         kwargs["proxy"] = proxy
     return httpx.AsyncClient(**kwargs)

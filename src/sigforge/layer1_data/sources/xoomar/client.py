@@ -4,6 +4,8 @@ import time
 
 import httpx
 
+from sigforge.layer1_data.http_client import shared_ssl_context
+
 XOOMAR_BASE = "https://xoomar.com"
 
 
@@ -20,7 +22,7 @@ class XoomarClient:
             return self._cache_payload
 
         url = f"{self._base_url}/api/markets/liquidations"
-        async with httpx.AsyncClient(timeout=20.0) as client:
+        async with httpx.AsyncClient(verify=shared_ssl_context(), timeout=20.0) as client:
             resp = await client.get(url)
             resp.raise_for_status()
             envelope = resp.json()

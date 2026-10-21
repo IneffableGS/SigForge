@@ -4,6 +4,7 @@ import asyncio
 
 import httpx
 
+from sigforge.layer1_data.http_client import shared_ssl_context
 from sigforge.layer1_data.models import DataKind, DataQuery
 
 
@@ -31,7 +32,7 @@ class DerivedOnChainSource:
     async def _fetch_btc_dominance() -> float | None:
         url = "https://api.coingecko.com/api/v3/global"
         try:
-            async with httpx.AsyncClient(timeout=10.0) as client:
+            async with httpx.AsyncClient(verify=shared_ssl_context(), timeout=10.0) as client:
                 resp = await client.get(url)
                 resp.raise_for_status()
                 data = resp.json()

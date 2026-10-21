@@ -7,6 +7,7 @@ from typing import Any
 
 import httpx
 
+from sigforge.layer1_data.http_client import shared_ssl_context
 from sigforge.layer1_data.models import MarketSnapshot
 
 GAMMA_API = "https://gamma-api.polymarket.com/markets"
@@ -77,7 +78,7 @@ async def fetch_polymarket_probs(
     params = {"active": "true", "closed": "false", "limit": limit}
     owns_client = client is None
     if owns_client:
-        client = httpx.AsyncClient(timeout=15.0)
+        client = httpx.AsyncClient(verify=shared_ssl_context(), timeout=15.0)
     try:
         resp = await client.get(GAMMA_API, params=params)
         resp.raise_for_status()

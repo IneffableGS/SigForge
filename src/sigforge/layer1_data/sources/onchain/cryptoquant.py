@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import httpx
 
+from sigforge.layer1_data.http_client import shared_ssl_context
 from sigforge.layer1_data.models import DataKind, DataQuery
 from sigforge.layer1_data.sources.onchain.schema import WHALE_NEUTRAL, base_asset, whale_from_netflow
 
@@ -51,7 +52,7 @@ class CryptoQuantClient:
             raise ValueError("missing_api_key")
         headers = {"Authorization": f"Bearer {self._api_key}", "accept": "application/json"}
         url = f"{self._base_url}{path}"
-        async with httpx.AsyncClient(timeout=15.0) as client:
+        async with httpx.AsyncClient(verify=shared_ssl_context(), timeout=15.0) as client:
             resp = await client.get(url, params=params or {}, headers=headers)
             resp.raise_for_status()
             return resp.json()

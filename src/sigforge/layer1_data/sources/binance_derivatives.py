@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import httpx
 
+from sigforge.layer1_data.http_client import shared_ssl_context
 from sigforge.layer1_data.models import DataKind, DataQuery
 from sigforge.layer1_data.sources.coinglass.heatmap import derive_liquidation_heatmap_bias
 from sigforge.layer1_data.sources.symbols import binance_futures_symbol
@@ -12,7 +13,7 @@ FAPI_BASE = "https://fapi.binance.com"
 async def _fetch_ratio(path: str, symbol: str) -> float | None:
     url = f"{FAPI_BASE}/futures/data/{path}"
     params = {"symbol": symbol, "period": "1h", "limit": 1}
-    async with httpx.AsyncClient(timeout=15.0) as client:
+    async with httpx.AsyncClient(verify=shared_ssl_context(), timeout=15.0) as client:
         resp = await client.get(url, params=params)
         resp.raise_for_status()
         rows = resp.json()

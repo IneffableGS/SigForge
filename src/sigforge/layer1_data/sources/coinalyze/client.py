@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import httpx
 
+from sigforge.layer1_data.http_client import shared_ssl_context
+
 COINALYZE_BASE = "https://api.coinalyze.net/v1"
 
 
@@ -19,7 +21,7 @@ class CoinalyzeClient:
             raise ValueError("missing_api_key")
         headers = {"api_key": self._api_key, "accept": "application/json"}
         url = f"{self._base_url}/{path.lstrip('/')}"
-        async with httpx.AsyncClient(timeout=20.0) as client:
+        async with httpx.AsyncClient(verify=shared_ssl_context(), timeout=20.0) as client:
             resp = await client.get(url, params=params or {}, headers=headers)
             resp.raise_for_status()
             return resp.json()

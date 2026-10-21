@@ -4,6 +4,7 @@ import asyncio
 
 import httpx
 
+from sigforge.layer1_data.http_client import shared_ssl_context
 from sigforge.layer1_data.models import DataKind, DataQuery
 
 FRED_OBS_URL = "https://api.stlouisfed.org/fred/series/observations"
@@ -18,7 +19,7 @@ async def _fred_latest(series_id: str, api_key: str) -> float | None:
         "sort_order": "desc",
         "limit": 1,
     }
-    async with httpx.AsyncClient(timeout=12.0) as client:
+    async with httpx.AsyncClient(verify=shared_ssl_context(), timeout=12.0) as client:
         resp = await client.get(FRED_OBS_URL, params=params)
         resp.raise_for_status()
         obs = resp.json().get("observations") or []
@@ -31,7 +32,7 @@ async def _fred_latest(series_id: str, api_key: str) -> float | None:
 
 
 async def _frankfurter_usd_strength() -> float | None:
-    async with httpx.AsyncClient(timeout=10.0) as client:
+    async with httpx.AsyncClient(verify=shared_ssl_context(), timeout=10.0) as client:
         resp = await client.get(FRANKFURTER_URL, params={"from": "USD", "to": "EUR"})
         resp.raise_for_status()
         eur = resp.json().get("rates", {}).get("EUR")
@@ -54,7 +55,7 @@ class EnhancedMacroSource:
         base: dict = {"source": self.source_id}
         coingecko_error: str | None = None
         try:
-            async with httpx.AsyncClient(timeout=10.0) as client:
+            async with httpx.AsyncClient(verify=shared_ssl_context(), timeout=10.0) as client:
                 resp = await client.get("https://api.coingecko.com/api/v3/global")
                 resp.raise_for_status()
                 g = resp.json()["data"]

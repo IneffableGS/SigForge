@@ -4,6 +4,7 @@ from datetime import date, timedelta
 
 import httpx
 
+from sigforge.layer1_data.http_client import shared_ssl_context
 from sigforge.layer1_data.models import DataKind, DataQuery
 from sigforge.layer1_data.sources.onchain.schema import WHALE_NEUTRAL, base_asset
 
@@ -59,7 +60,7 @@ class EtherscanOnChainSource:
             "apikey": self._api_key,
         }
         try:
-            async with httpx.AsyncClient(timeout=12.0) as client:
+            async with httpx.AsyncClient(verify=shared_ssl_context(), timeout=12.0) as client:
                 resp = await client.get(ETHERSCAN_API, params=params)
                 resp.raise_for_status()
                 payload = resp.json()
@@ -85,7 +86,7 @@ class EtherscanOnChainSource:
             "apikey": self._api_key,
         }
         try:
-            async with httpx.AsyncClient(timeout=12.0) as client:
+            async with httpx.AsyncClient(verify=shared_ssl_context(), timeout=12.0) as client:
                 resp = await client.get(ETHERSCAN_API, params=params)
                 resp.raise_for_status()
                 payload = resp.json()

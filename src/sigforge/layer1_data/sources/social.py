@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 from datetime import datetime, timezone
 
 import requests
@@ -41,7 +42,9 @@ class CryptoPanicSource:
                 "reason": "missing_cryptopanic_api_key",
             }
         try:
-            response = self._session.get(
+            # requests is blocking: keep it off the event loop.
+            response = await asyncio.to_thread(
+                self._session.get,
                 CRYPTOPANIC_API,
                 params={"auth_token": self._api_key, "filter": "hot", "public": "true"},
                 timeout=8,
@@ -80,7 +83,7 @@ class FearGreedSource:
     async def fetch(self, query: DataQuery) -> dict[str, int | bool]:
         del query  # symbol-agnostic global index
         try:
-            response = self._session.get(FEAR_GREED_URL, timeout=5)
+            response = await asyncio.to_thread(self._session.get, FEAR_GREED_URL, timeout=5)
             response.raise_for_status()
             value = int(response.json()["data"][0]["value"])
         except (requests.RequestException, KeyError, ValueError, TypeError):

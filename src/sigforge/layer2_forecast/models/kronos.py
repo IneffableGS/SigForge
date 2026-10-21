@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+import asyncio
 import math
+import threading
 from decimal import Decimal
 from typing import Any
 
@@ -8,6 +10,10 @@ from sigforge.layer1_data.models import MarketSnapshot
 from sigforge.layer2_forecast.models.heuristic import HeuristicForecastModel
 from sigforge.layer2_forecast.training.kronos_runtime import prepare_kronos_import
 from sigforge.layer2_forecast.schema import RawForecast
+
+# Loading (disk + HuggingFace) and torch sampling run in worker threads, one
+# at a time: the predictor is shared and lazily built.
+_INFERENCE_LOCK = threading.Lock()
 
 
 class KronosForecastModel:
@@ -72,7 +78,8 @@ class KronosForecastModel:
             return False
 
     async def predict(self, snapshot: MarketSnapshot, horizon: int) -> RawForecast:
-        if not self._ensure_predictor():
+        # Blocking work stays off the event loop (concurrent analyses share it).
+        if not await asyncio.to_thread(_locked, self._ensure_predictor):
             raw = await self._fallback.predict(snapshot, horizon)
             return raw.model_copy(
                 update={
@@ -86,8 +93,6 @@ class KronosForecastModel:
                 }
             )
 
-        import pandas as pd
-
         if len(snapshot.ohlcv) < 10:
             raw = await self._fallback.predict(snapshot, horizon)
             return raw.model_copy(
@@ -96,6 +101,10 @@ class KronosForecastModel:
                     "details": {**raw.details, "fallback": True, "reason": "short_ohlcv"},
                 }
             )
+        return await asyncio.to_thread(_locked, self._infer, snapshot, horizon)
+
+    def _infer(self, snapshot: MarketSnapshot, horizon: int) -> RawForecast:
+        import pandas as pd
 
         lookback = min(len(snapshot.ohlcv), self._max_context)
         bars = snapshot.ohlcv[-lookback:]
@@ -163,3 +172,8 @@ class KronosForecastModel:
                 "kronos_repo": self._resolved_repo,
             },
         )
+
+
+def _locked(fn, *args):
+    with _INFERENCE_LOCK:
+        return fn(*args)

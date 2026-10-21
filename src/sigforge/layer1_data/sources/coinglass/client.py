@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import httpx
 
+from sigforge.layer1_data.http_client import shared_ssl_context
+
 COINGLASS_BASE = "https://open-api-v4.coinglass.com"
 
 
@@ -24,7 +26,7 @@ class CoinglassClient:
             raise ValueError("missing_api_key")
         headers = {"CG-API-KEY": self._api_key, "accept": "application/json"}
         url = f"{self._base_url}{path}"
-        async with httpx.AsyncClient(timeout=15.0) as client:
+        async with httpx.AsyncClient(verify=shared_ssl_context(), timeout=15.0) as client:
             resp = await client.get(url, params=params or {}, headers=headers)
             resp.raise_for_status()
             return resp.json()

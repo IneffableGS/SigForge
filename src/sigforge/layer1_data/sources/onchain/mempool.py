@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import httpx
 
+from sigforge.layer1_data.http_client import shared_ssl_context
 from sigforge.layer1_data.models import DataKind, DataQuery
 from sigforge.layer1_data.sources.onchain.schema import (
     WHALE_NEUTRAL,
@@ -29,7 +30,7 @@ class MempoolBtcOnChainSource:
         errors: list[str] = []
 
         try:
-            async with httpx.AsyncClient(timeout=12.0) as client:
+            async with httpx.AsyncClient(verify=shared_ssl_context(), timeout=12.0) as client:
                 fee_resp, pool_resp = await client.get(MEMPOOL_FEES_URL), await client.get(MEMPOOL_STATS_URL)
                 fee_resp.raise_for_status()
                 pool_resp.raise_for_status()
@@ -60,7 +61,7 @@ class MempoolBtcOnChainSource:
     @staticmethod
     async def _btc_unique_addresses() -> float | None:
         try:
-            async with httpx.AsyncClient(timeout=12.0) as client:
+            async with httpx.AsyncClient(verify=shared_ssl_context(), timeout=12.0) as client:
                 resp = await client.get(
                     BLOCKCHAIN_ACTIVE_URL,
                     params={"timespan": "2days", "format": "json", "sampled": "true"},

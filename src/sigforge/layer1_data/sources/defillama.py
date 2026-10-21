@@ -4,6 +4,7 @@ import asyncio
 
 import httpx
 
+from sigforge.layer1_data.http_client import shared_ssl_context
 from sigforge.layer1_data.models import DataKind, DataQuery
 
 STABLECOINS_URL = "https://stablecoins.llama.fi/stablecoins"
@@ -101,7 +102,7 @@ class DefiLlamaSource:
         )
         primary_chain = chains[0] if chains else None
         try:
-            async with httpx.AsyncClient(timeout=15.0) as client:
+            async with httpx.AsyncClient(verify=shared_ssl_context(), timeout=15.0) as client:
                 stable_resp, chains_resp = await asyncio.gather(
                     client.get(STABLECOINS_URL),
                     client.get(CHAINS_URL),

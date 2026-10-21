@@ -82,8 +82,14 @@ def fetch_parsed_feed(url: str, *, timeout: float = 15.0):
     import feedparser
     import httpx
 
+    from sigforge.layer1_data.http_client import shared_ssl_context
+
     headers = {"User-Agent": _USER_AGENT}
-    resp = httpx.get(url, headers=headers, timeout=timeout, follow_redirects=True)
+    # Shared context: building one per request costs ~1s and serialises
+    # concurrent feed fetches (RssNewsSource runs them in parallel threads).
+    resp = httpx.get(
+        url, headers=headers, timeout=timeout, follow_redirects=True, verify=shared_ssl_context()
+    )
     resp.raise_for_status()
     parsed = feedparser.parse(resp.content)
     if not getattr(parsed, "status", None):

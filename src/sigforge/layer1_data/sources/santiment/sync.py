@@ -10,6 +10,7 @@ from typing import Any
 
 import httpx
 
+from sigforge.layer1_data.http_client import shared_ssl_context
 from sigforge.layer1_data.sources.santiment.client import (
     GRAPHQL_URL,
     auth_headers,
@@ -90,7 +91,7 @@ async def fetch_metric_timeseries(
         to_dt=to_s,
         interval=interval,
     )
-    async with httpx.AsyncClient(timeout=timeout) as client:
+    async with httpx.AsyncClient(verify=shared_ssl_context(), timeout=timeout) as client:
         resp = await client.post(GRAPHQL_URL, headers=auth_headers(api_key), json=body)
         resp.raise_for_status()
         payload = resp.json()

@@ -7,6 +7,7 @@ from urllib.parse import urlparse
 import httpx
 
 from sigforge.core.subproc import no_window_creation_flags
+from sigforge.layer1_data.http_client import shared_ssl_context
 
 
 class ObscuraFetchClient:
@@ -66,7 +67,7 @@ class ObscuraFetchClient:
 
     async def _fetch_via_http(self, url: str) -> str | None:
         try:
-            async with httpx.AsyncClient(timeout=self._timeout, follow_redirects=True) as client:
+            async with httpx.AsyncClient(verify=shared_ssl_context(), timeout=self._timeout, follow_redirects=True) as client:
                 resp = await client.get(url, headers={"User-Agent": "SigForge-WebScrape/1.0"})
                 resp.raise_for_status()
                 return resp.text[:8000]
