@@ -9,6 +9,7 @@ from __future__ import annotations
 import json
 import sys
 import tempfile
+from importlib.metadata import version
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -25,6 +26,8 @@ def main() -> int:
         schema = _build_app(Path(td)).openapi()
     # LF on every platform so the CI drift check is byte-stable.
     OUT.write_text(json.dumps(schema, indent=1, sort_keys=True) + "\n", encoding="utf-8", newline="\n")
+    # Versions go to stdout only (never into the JSON) so a CI drift failure is diagnosable.
+    print(f"fastapi=={version('fastapi')} pydantic=={version('pydantic')}")
     print(f"wrote {OUT}")
     return 0
 

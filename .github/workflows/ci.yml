@@ -121,6 +121,12 @@ jobs:
       - name: Install backend (same extras as the test job)
         working-directory: .
         run: pip install -e ".[dev,api,news,prediction]"
+      # openapi.json is generated with these exact versions; floating fastapi/pydantic
+      # releases would change the schema and fail the drift check on unrelated PRs.
+      # Bump together with a regenerated frontend/openapi.json.
+      - name: Pin schema-generating libraries
+        working-directory: .
+        run: pip install "fastapi==0.136.3" "pydantic==2.13.4"
       - name: OpenAPI drift check
         run: |
           python ../scripts/dev/export_openapi.py
