@@ -31,6 +31,7 @@ from sigforge.application.alpha_registry_view import (
     hypothesis_registry_view,
     readonly_ledger_copy,
 )
+from sigforge.application.copilot.skills import skill_text
 from sigforge.layer7_evolution.alpha.draft import DraftStore
 from sigforge.layer7_evolution.alpha.hypothesis_registry import restore_from_ledger
 from sigforge.layer7_evolution.alpha.memory import build_memory_view
@@ -190,7 +191,10 @@ def _read_skill(ctx: CopilotContext, args: dict) -> ToolResult:
     name = args.get("name")
     if not isinstance(name, str) or not name.strip():
         raise _ToolInputError("name must be a non-empty string")
-    return _domain(f"unknown skill: {name}")
+    body = skill_text(name.strip())
+    if body is None:
+        return _domain(f"unknown skill: {name}")
+    return _ok({"name": name.strip(), "body": body})
 
 
 def _draft_hypotheses(ctx: CopilotContext, args: dict) -> ToolResult:

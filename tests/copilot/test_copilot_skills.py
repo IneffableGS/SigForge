@@ -1,0 +1,70 @@
+"""Copilot skills: loader, step markers and the read_skill tool (P3 Task 5)."""
+from __future__ import annotations
+
+import json
+import re
+from pathlib import Path
+
+from sigforge.application.copilot.skills import load_skills, skill_text
+from sigforge.application.copilot.tools import (
+    ALLOWED_TOOL_NAMES,
+    CopilotContext,
+    build_tool_registry,
+)
+
+GOLDEN = Path(__file__).resolve().parents[1] / "characterization" / "golden" / "cli_commands.json"
+MARKER = re.compile(r"`(tool|cli): ([^`]+)`")
+
+
+def test_three_skills_load():
+    assert set(load_skills()) == {"factor-research", "evidence-review", "system-health"}
+
+
+def test_every_step_has_one_valid_marker():
+    sf_commands = set(json.loads(GOLDEN.read_text(encoding="utf-8"))["sf"])
+    for skill in load_skills().values():
+        assert skill.steps
+        for step in skill.steps:
+            assert step.endswith("`"), step
+            markers = MARKER.findall(step)
+            assert len(markers) == 1, step
+            kind, value = markers[0]
+            if kind == "tool":
+                assert value in ALLOWED_TOOL_NAMES, step
+            else:
+                tokens = value.split()
+                assert tokens[0] in {"sf", "python"}, step
+                if tokens[0] == "sf":
+                    assert tokens[1] in sf_commands, step
+
+
+def test_factor_research_drafting_is_checkpointed():
+    steps = load_skills()["factor-research"].steps
+    draft = next(i for i, s in enumerate(steps) if "tool: draft_hypotheses" in s)
+    assert any("[CHECKPOINT]" in s for s in steps[:draft])
+
+
+def test_system_health_is_cli_only():
+    for step in load_skills()["system-health"].steps:
+        assert "`cli: " in step
+
+
+def test_skill_bodies_are_safe_and_footed():
+    for skill in load_skills().values():
+        assert "approve" not in skill.body.lower()
+        assert skill.body.splitlines()[-1].startswith("本 copilot 不能审批")
+        assert not re.search(r"(?i)icir\s*[>≥]", skill.body)
+
+
+def test_read_skill_tool_returns_body():
+    ctx = CopilotContext(data_dir=Path("."), llm_client=None)
+    res = build_tool_registry()["read_skill"].run(ctx, {"name": "factor-research"})
+    assert res.status == "ok"
+    assert res.data["body"] == skill_text("factor-research")
+
+
+def test_read_skill_unknown_is_domain_error():
+    ctx = CopilotContext(data_dir=Path("."), llm_client=None)
+    res = build_tool_registry()["read_skill"].run(ctx, {"name": "nope"})
+    assert res.status == "domain_error"
+    assert skill_text("nope") is None
