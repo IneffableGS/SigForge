@@ -2,7 +2,7 @@ name: governance
 
 on:
   push:
-    branches: [main, master]
+    branches: [integrated, main, master]
   pull_request:
 
 jobs:
