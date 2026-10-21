@@ -16,6 +16,7 @@ import {
 import type { KlineBar } from '../../types';
 import { calculateMACD, calculateRSI } from '../../utils/math';
 import { normalizeBars, toCandles, toLine, toVolume, type NormalizedBar } from './klineAdapter';
+import { formatLocalCrosshairTime, formatLocalTickMark } from './chartTime';
 
 export interface LightweightKlineChartProps {
   bars: KlineBar[];
@@ -96,7 +97,14 @@ export const LightweightKlineChart: React.FC<LightweightKlineChartProps> = ({
         horzLines: { color: '#1e293b' },
       },
       rightPriceScale: { borderColor: '#1e293b' },
-      timeScale: { borderColor: '#1e293b', timeVisible: true, secondsVisible: false },
+      // Axis and crosshair in local time, matching the CandleChart readout (library default is UTC).
+      localization: { timeFormatter: formatLocalCrosshairTime },
+      timeScale: {
+        borderColor: '#1e293b',
+        timeVisible: true,
+        secondsVisible: false,
+        tickMarkFormatter: formatLocalTickMark,
+      },
       crosshair: { mode: CrosshairMode.Normal },
     });
     chartRef.current = chart;

@@ -10,7 +10,7 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 FRONTEND_SRC = REPO_ROOT / "frontend" / "src"
 GOLDEN_ROUTES = Path(__file__).resolve().parent / "golden" / "api_routes.json"
 
-_CALL_RE = re.compile(r"\bapiFetch\s*\(")
+_CALL_RE = re.compile(r"\bapiFetch\s*(?:<[^>]*>)?\s*\(")
 _METHOD_RE = re.compile(r"""\bmethod\s*:\s*['"`]([A-Za-z]+)['"`]""")
 _TEMPLATE_EXPR_RE = re.compile(r"\$\{[^}]*\}")
 _PARAM_RE = re.compile(r"\{[^}/]*\}")
@@ -98,10 +98,17 @@ def _golden_routes() -> set[str]:
 def test_extractor_handles_template_and_method(tmp_path: Path) -> None:
     (tmp_path / "sample.tsx").write_text(
         "const a = apiFetch(`/api/a/${id}/b?x=1`);\n"
-        "const b = apiFetch('/api/c', { method: 'POST', body });\n",
+        "const b = apiFetch('/api/c', { method: 'POST', body });\n"
+        "const c = apiFetch<Foo>('/api/d', { method: 'PUT' });\n"
+        "const d = apiFetch < Bar > ('/api/e');\n",
         encoding="utf-8",
     )
-    assert extract_frontend_calls(tmp_path) == {"GET /api/a/{}/b", "POST /api/c"}
+    assert extract_frontend_calls(tmp_path) == {
+        "GET /api/a/{}/b",
+        "POST /api/c",
+        "PUT /api/d",
+        "GET /api/e",
+    }
     assert UNRESOLVED == []
 
 

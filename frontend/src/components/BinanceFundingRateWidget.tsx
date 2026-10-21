@@ -1,9 +1,10 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { useSigForge } from '../context/SigForgeContext';
 import { MarketSymbol } from '../types';
 import { Clock, TrendingUp, TrendingDown, RefreshCw, Zap, ShieldAlert, ArrowUpRight } from 'lucide-react';
 import { formatUsdt, formatNum, isNum } from '../utils/math';
 import { apiFetch } from '../utils/api';
+import { usePolling } from '../hooks/usePolling';
 
 interface FundingRateData {
   symbol: string;
@@ -23,7 +24,8 @@ export const BinanceFundingRateWidget: React.FC = () => {
   const [lastUpdated, setLastUpdated] = useState<number>(Date.now());
   const [countdownStr, setCountdownStr] = useState<string>('00:00:00');
 
-  const fetchRates = async () => {
+  // Stable identity: usePolling restarts whenever the task changes.
+  const fetchRates = useCallback(async () => {
     try {
       const res = await apiFetch('/api/binance/funding-rates');
       if (res.ok) {
@@ -36,13 +38,10 @@ export const BinanceFundingRateWidget: React.FC = () => {
     } catch {
       // ignore
     }
-  };
-
-  useEffect(() => {
-    fetchRates();
-    const interval = setInterval(fetchRates, 5000);
-    return () => clearInterval(interval);
   }, []);
+
+  // Network poll every 5 s while visible; paused while the tab is hidden.
+  usePolling(fetchRates, 5000);
 
   // Update countdown every second
   useEffect(() => {

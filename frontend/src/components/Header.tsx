@@ -376,9 +376,11 @@ export const Header: React.FC<HeaderProps> = ({ activeTab, setActiveTab, onNavig
           {/* Quick Active Position & Unrealized PnL Clickable Badge */}
           <button
             onClick={() => {
-              setActiveTab('trading');
+              // One click = one navigation (one history entry): the parent sets trading/execution in a single step.
               if (onNavigateToExecution) {
                 onNavigateToExecution();
+              } else {
+                setActiveTab('execution');
               }
             }}
             className="flex items-center space-x-2 text-xs font-mono bg-slate-900/90 hover:bg-slate-850 px-3 py-1 rounded-lg border border-slate-800 hover:border-cyan-600 transition-all text-slate-300 shadow-sm group shrink-0"
