@@ -14,6 +14,7 @@ import type {
 } from '../types';
 import { USER_FAVORITE_LEVERAGE } from '../utils/leverageBrackets';
 import { apiFetch } from '../utils/api';
+import type { KillSwitchBody } from '../generated/bodies';
 import {
   interpretKillSwitchResponse,
   opensBlocked,
@@ -402,10 +403,11 @@ export function useExecutionDesk(deps: ExecutionDeskDeps) {
   const callKillSwitch = useCallback(
     async (path: string, confirm: string, reason: string): Promise<{ ok: boolean; error?: string }> => {
       try {
+        const payload: KillSwitchBody = { reason, operator: 'react-ui', confirm };
         const res = await apiFetch(path, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ reason, operator: 'react-ui', confirm }),
+          body: JSON.stringify(payload),
         });
         let body: unknown = null;
         try {

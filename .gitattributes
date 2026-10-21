@@ -7,3 +7,4 @@ tests/fixtures/** -text
 tests/characterization/golden/** -text
 *.json -text
 *.jsonl -text
+frontend/src/generated/** -text

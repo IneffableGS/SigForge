@@ -34,6 +34,7 @@ import {
 } from '../types';
 import { evaluateStrategyLeverage, USER_FAVORITE_LEVERAGE } from '../utils/leverageBrackets';
 import { apiFetch } from '../utils/api';
+import type { IssueD7Body, RevokeD7Body } from '../generated/bodies';
 import type { KillSwitchStatus } from '../utils/safety';
 import { isNum } from '../utils/math';
 import { useMarketFeed } from '../hooks/useMarketFeed';
@@ -260,7 +261,7 @@ interface SigForgeContextType {
   // Backend Authoritative Operations
   evaluateClaimGate: (hypothesisId: string) => Promise<ClaimVerdict | null>;
   /** POST /api/governance/issue-d7 (human-approved D7); returns the record or the backend's rejection. */
-  issueD7Authorization: (params: any) => Promise<{ authorization: any | null; error?: string }>;
+  issueD7Authorization: (params: IssueD7Body) => Promise<{ authorization: any | null; error?: string }>;
   revokeD7Authorization: (authorizationId: string, revokedBy?: string, reason?: string) => Promise<boolean>;
   /** POST /api/simulation/run with a caller-built body (sandbox only, never a venue order). */
   runControlledSimulation: (body: Record<string, any>) => Promise<any>;
@@ -633,7 +634,7 @@ export const SigForgeProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   }, []);
 
   // Issue D7 Authorization via Backend Operator Entry
-  const issueD7Authorization = useCallback(async (params: any): Promise<{ authorization: any | null; error?: string }> => {
+  const issueD7Authorization = useCallback(async (params: IssueD7Body): Promise<{ authorization: any | null; error?: string }> => {
     try {
       const res = await apiFetch('/api/governance/issue-d7', {
         method: 'POST',
@@ -660,14 +661,15 @@ export const SigForgeProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   // Revoke D7 Authorization via Backend
   const revokeD7Authorization = useCallback(async (authorizationId: string, revokedBy?: string, reason?: string): Promise<boolean> => {
     try {
+      const payload: RevokeD7Body = {
+        authorization_id: authorizationId,
+        revoked_by: revokedBy || 'HUMAN_OPERATOR',
+        reason: reason || 'Revoked by operator from the web UI',
+      };
       const res = await apiFetch('/api/governance/revoke-d7', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          authorization_id: authorizationId,
-          revoked_by: revokedBy || 'HUMAN_OPERATOR',
-          reason: reason || 'Revoked by operator from the web UI',
-        }),
+        body: JSON.stringify(payload),
       });
       if (!res.ok) return false;
       await refreshBackendData();

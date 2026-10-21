@@ -13,6 +13,9 @@ def _frontend_sources() -> dict[Path, str]:
     out: dict[Path, str] = {}
     for pattern in ("*.ts", "*.tsx"):
         for path in FRONTEND_SRC.rglob(pattern):
+            # openapi.d.ts is generated from the backend schema (lists every route, incl. the 403 order stub).
+            if "generated" in path.relative_to(FRONTEND_SRC).parts:
+                continue
             out[path] = path.read_text(encoding="utf-8")
     return out
 

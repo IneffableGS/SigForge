@@ -1,0 +1,5190 @@
+{
+ "components": {
+  "schemas": {
+   "AnalyzeRequest": {
+    "properties": {
+     "format": {
+      "default": "json",
+      "pattern": "^(json|markdown)$",
+      "title": "Format",
+      "type": "string"
+     },
+     "horizon": {
+      "default": 6,
+      "maximum": 48.0,
+      "minimum": 1.0,
+      "title": "Horizon",
+      "type": "integer"
+     },
+     "mode": {
+      "default": "paper",
+      "pattern": "^(paper|testnet)$",
+      "title": "Mode",
+      "type": "string"
+     },
+     "profile": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Profile"
+     },
+     "push_alert": {
+      "default": false,
+      "title": "Push Alert",
+      "type": "boolean"
+     },
+     "push_feishu": {
+      "default": false,
+      "title": "Push Feishu",
+      "type": "boolean"
+     },
+     "symbol": {
+      "default": "BTC/USDT",
+      "title": "Symbol",
+      "type": "string"
+     },
+     "timeframe": {
+      "default": "1h",
+      "title": "Timeframe",
+      "type": "string"
+     }
+    },
+    "title": "AnalyzeRequest",
+    "type": "object"
+   },
+   "BriefRequest": {
+    "properties": {
+     "mode": {
+      "default": "paper",
+      "pattern": "^(paper|testnet)$",
+      "title": "Mode",
+      "type": "string"
+     },
+     "push_feishu": {
+      "default": false,
+      "title": "Push Feishu",
+      "type": "boolean"
+     },
+     "symbols": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Symbols",
+      "type": "array"
+     }
+    },
+    "title": "BriefRequest",
+    "type": "object"
+   },
+   "EvaluateD8Body": {
+    "properties": {
+     "authorization_valid": {
+      "default": false,
+      "title": "Authorization Valid",
+      "type": "boolean"
+     },
+     "canonical_production_provenance_valid": {
+      "default": false,
+      "title": "Canonical Production Provenance Valid",
+      "type": "boolean"
+     },
+     "hitl_valid": {
+      "default": false,
+      "title": "Hitl Valid",
+      "type": "boolean"
+     },
+     "risk_valid": {
+      "default": false,
+      "title": "Risk Valid",
+      "type": "boolean"
+     },
+     "trade_intent_valid": {
+      "default": false,
+      "title": "Trade Intent Valid",
+      "type": "boolean"
+     },
+     "venue_valid": {
+      "default": false,
+      "title": "Venue Valid",
+      "type": "boolean"
+     }
+    },
+    "title": "EvaluateD8Body",
+    "type": "object"
+   },
+   "FavoriteRequest": {
+    "properties": {
+     "add": {
+      "default": true,
+      "title": "Add",
+      "type": "boolean"
+     },
+     "symbol": {
+      "title": "Symbol",
+      "type": "string"
+     }
+    },
+    "required": [
+     "symbol"
+    ],
+    "title": "FavoriteRequest",
+    "type": "object"
+   },
+   "ForecastTrainRequest": {
+    "properties": {
+     "all_horizons": {
+      "default": false,
+      "title": "All Horizons",
+      "type": "boolean"
+     },
+     "bars": {
+      "default": 300,
+      "maximum": 1000.0,
+      "minimum": 50.0,
+      "title": "Bars",
+      "type": "integer"
+     },
+     "horizon": {
+      "default": 12,
+      "maximum": 48.0,
+      "minimum": 1.0,
+      "title": "Horizon",
+      "type": "integer"
+     },
+     "joint": {
+      "default": false,
+      "title": "Joint",
+      "type": "boolean"
+     },
+     "symbol": {
+      "default": "BTC/USDT",
+      "title": "Symbol",
+      "type": "string"
+     }
+    },
+    "title": "ForecastTrainRequest",
+    "type": "object"
+   },
+   "ForecastWalkforwardRequest": {
+    "properties": {
+     "bars": {
+      "default": 200,
+      "maximum": 1000.0,
+      "minimum": 50.0,
+      "title": "Bars",
+      "type": "integer"
+     },
+     "horizon": {
+      "default": 12,
+      "maximum": 48.0,
+      "minimum": 1.0,
+      "title": "Horizon",
+      "type": "integer"
+     },
+     "symbol": {
+      "default": "BTC/USDT",
+      "title": "Symbol",
+      "type": "string"
+     }
+    },
+    "title": "ForecastWalkforwardRequest",
+    "type": "object"
+   },
+   "HTTPValidationError": {
+    "properties": {
+     "detail": {
+      "items": {
+       "$ref": "#/components/schemas/ValidationError"
+      },
+      "title": "Detail",
+      "type": "array"
+     }
+    },
+    "title": "HTTPValidationError",
+    "type": "object"
+   },
+   "IssueD7Body": {
+    "properties": {
+     "account_scope": {
+      "title": "Account Scope",
+      "type": "string"
+     },
+     "approval_provenance": {
+      "title": "Approval Provenance",
+      "type": "string"
+     },
+     "approved_by": {
+      "title": "Approved By",
+      "type": "string"
+     },
+     "attempt_cap": {
+      "default": 1,
+      "title": "Attempt Cap",
+      "type": "integer"
+     },
+     "maximum_capital": {
+      "title": "Maximum Capital",
+      "type": "number"
+     },
+     "maximum_notional": {
+      "title": "Maximum Notional",
+      "type": "number"
+     },
+     "risk_scope": {
+      "$ref": "#/components/schemas/RiskScopeBody"
+     },
+     "strategy_decision_id": {
+      "title": "Strategy Decision Id",
+      "type": "string"
+     },
+     "symbol": {
+      "title": "Symbol",
+      "type": "string"
+     },
+     "valid_from": {
+      "title": "Valid From",
+      "type": "string"
+     },
+     "valid_until": {
+      "title": "Valid Until",
+      "type": "string"
+     }
+    },
+    "required": [
+     "strategy_decision_id",
+     "approved_by",
+     "approval_provenance",
+     "symbol",
+     "account_scope",
+     "maximum_notional",
+     "maximum_capital",
+     "risk_scope",
+     "valid_from",
+     "valid_until"
+    ],
+    "title": "IssueD7Body",
+    "type": "object"
+   },
+   "KillSwitchBody": {
+    "properties": {
+     "confirm": {
+      "title": "Confirm",
+      "type": "string"
+     },
+     "operator": {
+      "default": "",
+      "title": "Operator",
+      "type": "string"
+     },
+     "reason": {
+      "title": "Reason",
+      "type": "string"
+     }
+    },
+    "required": [
+     "reason",
+     "confirm"
+    ],
+    "title": "KillSwitchBody",
+    "type": "object"
+   },
+   "RevokeD7Body": {
+    "properties": {
+     "authorization_id": {
+      "title": "Authorization Id",
+      "type": "string"
+     },
+     "reason": {
+      "title": "Reason",
+      "type": "string"
+     },
+     "revoked_by": {
+      "title": "Revoked By",
+      "type": "string"
+     }
+    },
+    "required": [
+     "authorization_id",
+     "revoked_by",
+     "reason"
+    ],
+    "title": "RevokeD7Body",
+    "type": "object"
+   },
+   "RiskScopeBody": {
+    "additionalProperties": false,
+    "description": "Human-entered D7 risk bounds (contracts.production_execution_authorization.RiskScope).\n\nThe three bounds are REQUIRED: the server never invents a position,\nleverage or loss limit on the approver's behalf.",
+    "properties": {
+     "maximum_leverage": {
+      "minimum": 1.0,
+      "title": "Maximum Leverage",
+      "type": "integer"
+     },
+     "maximum_loss_usdt": {
+      "anyOf": [
+       {
+        "exclusiveMinimum": 0.0,
+        "type": "number"
+       },
+       {
+        "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+        "type": "string"
+       }
+      ],
+      "title": "Maximum Loss Usdt"
+     },
+     "maximum_position": {
+      "anyOf": [
+       {
+        "exclusiveMinimum": 0.0,
+        "type": "number"
+       },
+       {
+        "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+        "type": "string"
+       }
+      ],
+      "title": "Maximum Position"
+     },
+     "protection_required": {
+      "default": true,
+      "title": "Protection Required",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "maximum_position",
+     "maximum_leverage",
+     "maximum_loss_usdt"
+    ],
+    "title": "RiskScopeBody",
+    "type": "object"
+   },
+   "ScanRequest": {
+    "properties": {
+     "apply_ft_config": {
+      "default": false,
+      "title": "Apply Ft Config",
+      "type": "boolean"
+     },
+     "dry_run": {
+      "default": true,
+      "title": "Dry Run",
+      "type": "boolean"
+     },
+     "profile": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Profile"
+     },
+     "sync_whitelist": {
+      "default": false,
+      "title": "Sync Whitelist",
+      "type": "boolean"
+     },
+     "timeframe": {
+      "default": "1h",
+      "title": "Timeframe",
+      "type": "string"
+     },
+     "top": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Top"
+     },
+     "with_daily": {
+      "default": true,
+      "title": "With Daily",
+      "type": "boolean"
+     }
+    },
+    "title": "ScanRequest",
+    "type": "object"
+   },
+   "TradeConfirmRequest": {
+    "properties": {
+     "approval_id": {
+      "title": "Approval Id",
+      "type": "string"
+     }
+    },
+    "required": [
+     "approval_id"
+    ],
+    "title": "TradeConfirmRequest",
+    "type": "object"
+   },
+   "TradeRejectRequest": {
+    "properties": {
+     "approval_id": {
+      "title": "Approval Id",
+      "type": "string"
+     },
+     "reason": {
+      "default": "\u7528\u6237\u62d2\u7edd",
+      "title": "Reason",
+      "type": "string"
+     }
+    },
+    "required": [
+     "approval_id"
+    ],
+    "title": "TradeRejectRequest",
+    "type": "object"
+   },
+   "TradeRequest": {
+    "properties": {
+     "auto_confirm": {
+      "default": false,
+      "title": "Auto Confirm",
+      "type": "boolean"
+     },
+     "dry_run": {
+      "default": false,
+      "title": "Dry Run",
+      "type": "boolean"
+     },
+     "horizon": {
+      "default": 6,
+      "maximum": 48.0,
+      "minimum": 1.0,
+      "title": "Horizon",
+      "type": "integer"
+     },
+     "mode": {
+      "default": "paper",
+      "pattern": "^(paper|testnet|live|demo)$",
+      "title": "Mode",
+      "type": "string"
+     },
+     "strategy_decision_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Strategy Decision Id"
+     },
+     "symbol": {
+      "default": "BTC/USDT",
+      "title": "Symbol",
+      "type": "string"
+     }
+    },
+    "title": "TradeRequest",
+    "type": "object"
+   },
+   "ValidationError": {
+    "properties": {
+     "ctx": {
+      "title": "Context",
+      "type": "object"
+     },
+     "input": {
+      "title": "Input"
+     },
+     "loc": {
+      "items": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "integer"
+        }
+       ]
+      },
+      "title": "Location",
+      "type": "array"
+     },
+     "msg": {
+      "title": "Message",
+      "type": "string"
+     },
+     "type": {
+      "title": "Error Type",
+      "type": "string"
+     }
+    },
+    "required": [
+     "loc",
+     "msg",
+     "type"
+    ],
+    "title": "ValidationError",
+    "type": "object"
+   },
+   "WatchRequest": {
+    "properties": {
+     "force": {
+      "default": false,
+      "title": "Force",
+      "type": "boolean"
+     },
+     "push": {
+      "default": false,
+      "title": "Push",
+      "type": "boolean"
+     },
+     "symbols": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Symbols",
+      "type": "array"
+     },
+     "timeframe": {
+      "default": "1h",
+      "title": "Timeframe",
+      "type": "string"
+     }
+    },
+    "title": "WatchRequest",
+    "type": "object"
+   }
+  }
+ },
+ "info": {
+  "title": "SigForge API",
+  "version": "0.6.0"
+ },
+ "openapi": "3.1.0",
+ "paths": {
+  "/alerts/history": {
+   "get": {
+    "operationId": "alerts_history_alerts_history_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "limit",
+      "required": false,
+      "schema": {
+       "default": 50,
+       "title": "Limit",
+       "type": "integer"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Alerts History Alerts History Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Alerts History"
+   }
+  },
+  "/alpha/execution-gap": {
+   "get": {
+    "operationId": "alpha_execution_gap_api_alpha_execution_gap_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "limit",
+      "required": false,
+      "schema": {
+       "default": 50,
+       "title": "Limit",
+       "type": "integer"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Alpha Execution Gap Api Alpha Execution Gap Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Alpha Execution Gap Api"
+   }
+  },
+  "/alpha/report": {
+   "get": {
+    "operationId": "alpha_report_api_alpha_report_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Alpha Report Api Alpha Report Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Alpha Report Api"
+   }
+  },
+  "/analysis/profiles": {
+   "get": {
+    "operationId": "analysis_profiles_analysis_profiles_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Analysis Profiles Analysis Profiles Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Analysis Profiles"
+   }
+  },
+  "/analyze": {
+   "post": {
+    "operationId": "analyze_analyze_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/AnalyzeRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "title": "Response Analyze Analyze Post"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Analyze"
+   }
+  },
+  "/analyze/export/notebook": {
+   "post": {
+    "operationId": "export_notebook_analyze_export_notebook_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/AnalyzeRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Export Notebook Analyze Export Notebook Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Export Notebook"
+   }
+  },
+  "/api/baseline/manifest": {
+   "get": {
+    "operationId": "bridge_baseline_not_wired_api_baseline_manifest_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Bridge Baseline Not Wired Api Baseline Manifest Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Bridge Baseline Not Wired",
+    "tags": [
+     "frontend-bridge"
+    ]
+   }
+  },
+  "/api/baseline/verify": {
+   "get": {
+    "operationId": "bridge_baseline_not_wired_api_baseline_verify_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Bridge Baseline Not Wired Api Baseline Verify Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Bridge Baseline Not Wired",
+    "tags": [
+     "frontend-bridge"
+    ]
+   }
+  },
+  "/api/binance/account": {
+   "get": {
+    "description": "master GET /binance/account: ``{account: BinanceAccountInfo}`` (signed READ-ONLY, API key required).\n\nOnly FuturesReadOnlyAccountClient GET endpoints are used; missing\ncredentials or any failure -> ``authenticated: false`` + ``reason``.",
+    "operationId": "bridge_binance_account_api_binance_account_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Bridge Binance Account Api Binance Account Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Bridge Binance Account",
+    "tags": [
+     "frontend-bridge"
+    ]
+   }
+  },
+  "/api/binance/exchange-info": {
+   "get": {
+    "description": "master GET /binance/exchange-info: ``{success, count, specs: ContractFilterSpec[]}`` (+ raw ``exchangeInfo``).",
+    "operationId": "bridge_binance_exchange_info_api_binance_exchange_info_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Bridge Binance Exchange Info Api Binance Exchange Info Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Bridge Binance Exchange Info",
+    "tags": [
+     "frontend-bridge"
+    ]
+   }
+  },
+  "/api/binance/funding-rates": {
+   "get": {
+    "description": "master GET /binance/funding-rates ``{fundingRates: [...]}`` + legacy ``rates`` (public premiumIndex).",
+    "operationId": "bridge_binance_funding_rates_api_binance_funding_rates_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "symbol",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Symbol"
+      }
+     },
+     {
+      "in": "query",
+      "name": "symbols",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Symbols"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Bridge Binance Funding Rates Api Binance Funding Rates Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Bridge Binance Funding Rates",
+    "tags": [
+     "frontend-bridge"
+    ]
+   }
+  },
+  "/api/binance/klines": {
+   "get": {
+    "description": "master GET /binance/klines: public fapi klines with ``timestamp`` (+ legacy ``time``).\n\nNative fapi intervals pass through; master's ``6M``/``12M`` are aggregated\nfrom real ``1M`` bars. ``1s`` exists only on Binance *spot*, so it is\nrefused (422) rather than silently served from another venue or interval.\n``ma20``/``ma50``/``rsi`` are computed from the returned bars only.",
+    "operationId": "bridge_binance_klines_api_binance_klines_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "symbol",
+      "required": false,
+      "schema": {
+       "default": "BTCUSDT",
+       "title": "Symbol",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "interval",
+      "required": false,
+      "schema": {
+       "default": "1h",
+       "title": "Interval",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "limit",
+      "required": false,
+      "schema": {
+       "default": 100,
+       "title": "Limit",
+       "type": "integer"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "title": "Response Bridge Binance Klines Api Binance Klines Get"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Bridge Binance Klines",
+    "tags": [
+     "frontend-bridge"
+    ]
+   }
+  },
+  "/api/binance/leverage-brackets": {
+   "get": {
+    "description": "master GET /binance/leverage-brackets ``{symbol, maxLeverage}`` from the static\nofficial table (master BINANCE_OFFICIAL_MAX_LEVERAGE); no signed leverageBracket call.",
+    "operationId": "bridge_binance_leverage_brackets_api_binance_leverage_brackets_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "symbol",
+      "required": false,
+      "schema": {
+       "default": "SOLUSDT",
+       "title": "Symbol",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Bridge Binance Leverage Brackets Api Binance Leverage Brackets Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Bridge Binance Leverage Brackets",
+    "tags": [
+     "frontend-bridge"
+    ]
+   }
+  },
+  "/api/binance/order": {
+   "post": {
+    "description": "Deliberately fail-closed: the authorized execution surface is POST /trade\n(API-key + governance). A second unauthenticated order endpoint would bypass\nthat boundary, so this route stays a refusal even with approval to wire.",
+    "operationId": "bridge_binance_order_rejected_api_binance_order_post",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Bridge Binance Order Rejected Api Binance Order Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Bridge Binance Order Rejected",
+    "tags": [
+     "frontend-bridge"
+    ]
+   }
+  },
+  "/api/binance/spec/{symbol}": {
+   "get": {
+    "description": "master GET /binance/spec/:symbol ``{success, spec}`` + legacy raw filter fields; 404 if unlisted.",
+    "operationId": "bridge_binance_symbol_spec_api_binance_spec__symbol__get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "symbol",
+      "required": true,
+      "schema": {
+       "title": "Symbol",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Bridge Binance Symbol Spec Api Binance Spec  Symbol  Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Bridge Binance Symbol Spec",
+    "tags": [
+     "frontend-bridge"
+    ]
+   }
+  },
+  "/api/binance/symbols": {
+   "get": {
+    "description": "master GET /binance/symbols: ``{success, total, count, symbols: EnrichedSymbolMeta[]}``.",
+    "operationId": "bridge_binance_symbols_api_binance_symbols_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "search",
+      "required": false,
+      "schema": {
+       "default": "",
+       "title": "Search",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "limit",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "integer"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Limit"
+      }
+     },
+     {
+      "in": "query",
+      "name": "offset",
+      "required": false,
+      "schema": {
+       "default": 0,
+       "title": "Offset",
+       "type": "integer"
+      }
+     },
+     {
+      "in": "query",
+      "name": "minTier",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Mintier"
+      }
+     },
+     {
+      "in": "query",
+      "name": "sortBy",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Sortby"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Bridge Binance Symbols Api Binance Symbols Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Bridge Binance Symbols",
+    "tags": [
+     "frontend-bridge"
+    ]
+   }
+  },
+  "/api/binance/symbols/stats": {
+   "get": {
+    "description": "master GET /binance/symbols/stats: ``{success, stats: {totalSymbols, tierCounts, lastUpdatedUtc}}``.\n\nThe local UniverseService stats (exchange, mode, after_filters, ...) stay\nunder ``universe`` when that service is readable.",
+    "operationId": "bridge_binance_symbols_stats_api_binance_symbols_stats_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Bridge Binance Symbols Stats Api Binance Symbols Stats Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Bridge Binance Symbols Stats",
+    "tags": [
+     "frontend-bridge"
+    ]
+   }
+  },
+  "/api/binance/test-connection": {
+   "get": {
+    "description": "master GET /binance/test-connection (API key required).\n\nPublic fapi ping + optional public-IP lookup + the same signed READ-ONLY\n``/fapi/v2/account`` probe as /binance/account. Spot is not probed: the\nread-only client's allowlist is USD-M futures only.",
+    "operationId": "bridge_binance_test_connection_api_binance_test_connection_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "detectIp",
+      "required": false,
+      "schema": {
+       "default": true,
+       "title": "Detectip",
+       "type": "boolean"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Bridge Binance Test Connection Api Binance Test Connection Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Bridge Binance Test Connection",
+    "tags": [
+     "frontend-bridge"
+    ]
+   }
+  },
+  "/api/binance/tickers": {
+   "get": {
+    "description": "master GET /binance/tickers: ``{tickers: {SYMBOL: {...}}}`` from public 24hr + premiumIndex.",
+    "operationId": "bridge_binance_tickers_api_binance_tickers_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "symbols",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Symbols"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Bridge Binance Tickers Api Binance Tickers Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Bridge Binance Tickers",
+    "tags": [
+     "frontend-bridge"
+    ]
+   }
+  },
+  "/api/data-layers": {
+   "get": {
+    "description": "Snapshot subset for the L1-L5 data-layers view (read-only).",
+    "operationId": "bridge_data_layers_api_data_layers_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "symbol",
+      "required": false,
+      "schema": {
+       "default": "BTC/USDT",
+       "title": "Symbol",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "timeframe",
+      "required": false,
+      "schema": {
+       "default": "1h",
+       "title": "Timeframe",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Bridge Data Layers Api Data Layers Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Bridge Data Layers",
+    "tags": [
+     "frontend-bridge"
+    ]
+   }
+  },
+  "/api/decision/pipeline/analyze": {
+   "get": {
+    "description": "Run the real L1-L4 analysis for one symbol (advisory, no TradeIntent).",
+    "operationId": "bridge_decision_pipeline_analyze_api_decision_pipeline_analyze_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "title": "Response Bridge Decision Pipeline Analyze Api Decision Pipeline Analyze Get"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Bridge Decision Pipeline Analyze",
+    "tags": [
+     "frontend-bridge-pipeline"
+    ]
+   },
+   "post": {
+    "description": "Run the real L1-L4 analysis for one symbol (advisory, no TradeIntent).",
+    "operationId": "bridge_decision_pipeline_analyze_api_decision_pipeline_analyze_post",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "title": "Response Bridge Decision Pipeline Analyze Api Decision Pipeline Analyze Post"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Bridge Decision Pipeline Analyze",
+    "tags": [
+     "frontend-bridge-pipeline"
+    ]
+   }
+  },
+  "/api/decision/pipeline/analyze-all": {
+   "get": {
+    "description": "Universe L1-L4 scan: bounded concurrency, per-symbol errors, time budget.",
+    "operationId": "bridge_decision_pipeline_analyze_all_api_decision_pipeline_analyze_all_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "title": "Response Bridge Decision Pipeline Analyze All Api Decision Pipeline Analyze All Get"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Bridge Decision Pipeline Analyze All",
+    "tags": [
+     "frontend-bridge-pipeline"
+    ]
+   }
+  },
+  "/api/governance/evaluate-d8": {
+   "post": {
+    "description": "Delegate to the canonical D8 eligibility predicate (fail-closed, read-only).",
+    "operationId": "bridge_evaluate_d8_api_governance_evaluate_d8_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/EvaluateD8Body"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Bridge Evaluate D8 Api Governance Evaluate D8 Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Bridge Evaluate D8",
+    "tags": [
+     "frontend-bridge"
+    ]
+   }
+  },
+  "/api/governance/issue-d7": {
+   "post": {
+    "description": "Delegate to the authorized D7 producer (whole-graph revalidation, fail-closed).",
+    "operationId": "bridge_issue_d7_api_governance_issue_d7_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/IssueD7Body"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Bridge Issue D7 Api Governance Issue D7 Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Bridge Issue D7",
+    "tags": [
+     "frontend-bridge"
+    ]
+   }
+  },
+  "/api/governance/kill-switch": {
+   "post": {
+    "description": "HALT trading. Manual sources require confirm=KILL_HALT (real SafetyStateMachine).",
+    "operationId": "bridge_kill_switch_trigger_api_governance_kill_switch_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/KillSwitchBody"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Bridge Kill Switch Trigger Api Governance Kill Switch Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Bridge Kill Switch Trigger",
+    "tags": [
+     "frontend-bridge"
+    ]
+   }
+  },
+  "/api/governance/kill-switch/reset": {
+   "post": {
+    "description": "Resume from HALTED. Requires confirm=RESUME_TRADING (real SafetyStateMachine).",
+    "operationId": "bridge_kill_switch_reset_api_governance_kill_switch_reset_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/KillSwitchBody"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Bridge Kill Switch Reset Api Governance Kill Switch Reset Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Bridge Kill Switch Reset",
+    "tags": [
+     "frontend-bridge"
+    ]
+   }
+  },
+  "/api/governance/kill-switch/status": {
+   "get": {
+    "operationId": "bridge_kill_switch_status_api_governance_kill_switch_status_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Bridge Kill Switch Status Api Governance Kill Switch Status Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Bridge Kill Switch Status",
+    "tags": [
+     "frontend-bridge"
+    ]
+   }
+  },
+  "/api/governance/revoke-d7": {
+   "post": {
+    "description": "Delegate to the authorized D7 producer (append-only revocation).",
+    "operationId": "bridge_revoke_d7_api_governance_revoke_d7_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/RevokeD7Body"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Bridge Revoke D7 Api Governance Revoke D7 Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Bridge Revoke D7",
+    "tags": [
+     "frontend-bridge"
+    ]
+   }
+  },
+  "/api/governance/status": {
+   "get": {
+    "description": "Kill switch (SafetyStateMachine) + real D7 authorizations and attempt ledger.\n\nAn unreadable kill-switch state is ``None`` (UNKNOWN), never a fail-open\n``False``; unreadable stores give empty lists plus ``*_error``.",
+    "operationId": "bridge_governance_status_api_governance_status_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Bridge Governance Status Api Governance Status Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Bridge Governance Status",
+    "tags": [
+     "frontend-bridge-governance"
+    ]
+   }
+  },
+  "/api/health": {
+   "get": {
+    "operationId": "bridge_health_api_health_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Bridge Health Api Health Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Bridge Health",
+    "tags": [
+     "frontend-bridge"
+    ]
+   }
+  },
+  "/api/infra/p4/artifacts": {
+   "get": {
+    "operationId": "bridge_infra_p4_not_wired_api_infra_p4_artifacts_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Bridge Infra P4 Not Wired Api Infra P4 Artifacts Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Bridge Infra P4 Not Wired",
+    "tags": [
+     "frontend-bridge"
+    ]
+   }
+  },
+  "/api/infra/p4/jobs": {
+   "get": {
+    "operationId": "bridge_infra_p4_not_wired_api_infra_p4_jobs_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Bridge Infra P4 Not Wired Api Infra P4 Jobs Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Bridge Infra P4 Not Wired",
+    "tags": [
+     "frontend-bridge"
+    ]
+   }
+  },
+  "/api/infra/p4/jobs/submit": {
+   "post": {
+    "operationId": "bridge_infra_p4_not_wired_api_infra_p4_jobs_submit_post",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Bridge Infra P4 Not Wired Api Infra P4 Jobs Submit Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Bridge Infra P4 Not Wired",
+    "tags": [
+     "frontend-bridge"
+    ]
+   }
+  },
+  "/api/infra/p4/unified/evaluate": {
+   "post": {
+    "operationId": "bridge_infra_p4_not_wired_api_infra_p4_unified_evaluate_post",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Bridge Infra P4 Not Wired Api Infra P4 Unified Evaluate Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Bridge Infra P4 Not Wired",
+    "tags": [
+     "frontend-bridge"
+    ]
+   }
+  },
+  "/api/infra/p4/unified/infer": {
+   "post": {
+    "operationId": "bridge_infra_p4_not_wired_api_infra_p4_unified_infer_post",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Bridge Infra P4 Not Wired Api Infra P4 Unified Infer Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Bridge Infra P4 Not Wired",
+    "tags": [
+     "frontend-bridge"
+    ]
+   }
+  },
+  "/api/infra/p4/unified/train": {
+   "post": {
+    "operationId": "bridge_infra_p4_not_wired_api_infra_p4_unified_train_post",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Bridge Infra P4 Not Wired Api Infra P4 Unified Train Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Bridge Infra P4 Not Wired",
+    "tags": [
+     "frontend-bridge"
+    ]
+   }
+  },
+  "/api/infra/p4/workers/status": {
+   "get": {
+    "operationId": "bridge_infra_p4_not_wired_api_infra_p4_workers_status_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Bridge Infra P4 Not Wired Api Infra P4 Workers Status Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Bridge Infra P4 Not Wired",
+    "tags": [
+     "frontend-bridge"
+    ]
+   }
+  },
+  "/api/lifecycle/p3/decay": {
+   "get": {
+    "operationId": "bridge_p3_decay_api_lifecycle_p3_decay_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "symbol",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Symbol"
+      }
+     },
+     {
+      "in": "query",
+      "name": "regime",
+      "required": false,
+      "schema": {
+       "default": "",
+       "title": "Regime",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Bridge P3 Decay Api Lifecycle P3 Decay Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Bridge P3 Decay",
+    "tags": [
+     "frontend-bridge-lifecycle"
+    ]
+   }
+  },
+  "/api/lifecycle/p3/decay-record": {
+   "post": {
+    "operationId": "bridge_p3_decay_record_not_wired_api_lifecycle_p3_decay_record_post",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Bridge P3 Decay Record Not Wired Api Lifecycle P3 Decay Record Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Bridge P3 Decay Record Not Wired",
+    "tags": [
+     "frontend-bridge-lifecycle"
+    ]
+   }
+  },
+  "/api/lifecycle/p3/drift": {
+   "get": {
+    "operationId": "bridge_p3_drift_api_lifecycle_p3_drift_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Bridge P3 Drift Api Lifecycle P3 Drift Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Bridge P3 Drift",
+    "tags": [
+     "frontend-bridge-lifecycle"
+    ]
+   }
+  },
+  "/api/lifecycle/p3/knowledge-base": {
+   "get": {
+    "operationId": "bridge_p3_knowledge_base_api_lifecycle_p3_knowledge_base_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Bridge P3 Knowledge Base Api Lifecycle P3 Knowledge Base Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Bridge P3 Knowledge Base",
+    "tags": [
+     "frontend-bridge-lifecycle"
+    ]
+   }
+  },
+  "/api/lifecycle/p3/recommendations": {
+   "get": {
+    "operationId": "bridge_p3_recommendations_api_lifecycle_p3_recommendations_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Bridge P3 Recommendations Api Lifecycle P3 Recommendations Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Bridge P3 Recommendations",
+    "tags": [
+     "frontend-bridge-lifecycle"
+    ]
+   }
+  },
+  "/api/lifecycle/p3/recommendations/approve": {
+   "post": {
+    "operationId": "bridge_p3_recommendation_approve_not_wired_api_lifecycle_p3_recommendations_approve_post",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Bridge P3 Recommendation Approve Not Wired Api Lifecycle P3 Recommendations Approve Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Bridge P3 Recommendation Approve Not Wired",
+    "tags": [
+     "frontend-bridge-lifecycle"
+    ]
+   }
+  },
+  "/api/models": {
+   "get": {
+    "operationId": "bridge_models_api_models_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Bridge Models Api Models Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Bridge Models",
+    "tags": [
+     "frontend-bridge"
+    ]
+   }
+  },
+  "/api/models/ai-assist": {
+   "post": {
+    "operationId": "bridge_ai_assist_not_wired_api_models_ai_assist_post",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Bridge Ai Assist Not Wired Api Models Ai Assist Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Bridge Ai Assist Not Wired",
+    "tags": [
+     "frontend-bridge"
+    ]
+   }
+  },
+  "/api/models/benchmark/results": {
+   "get": {
+    "operationId": "bridge_models_benchmark_not_wired_api_models_benchmark_results_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Bridge Models Benchmark Not Wired Api Models Benchmark Results Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Bridge Models Benchmark Not Wired",
+    "tags": [
+     "frontend-bridge"
+    ]
+   }
+  },
+  "/api/models/benchmark/run": {
+   "post": {
+    "operationId": "bridge_models_benchmark_not_wired_api_models_benchmark_run_post",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Bridge Models Benchmark Not Wired Api Models Benchmark Run Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Bridge Models Benchmark Not Wired",
+    "tags": [
+     "frontend-bridge"
+    ]
+   }
+  },
+  "/api/models/compare": {
+   "post": {
+    "operationId": "bridge_model_compare_not_wired_api_models_compare_post",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Bridge Model Compare Not Wired Api Models Compare Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Bridge Model Compare Not Wired",
+    "tags": [
+     "frontend-bridge"
+    ]
+   }
+  },
+  "/api/models/experiments": {
+   "post": {
+    "operationId": "bridge_model_experiments_not_wired_api_models_experiments_post",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Bridge Model Experiments Not Wired Api Models Experiments Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Bridge Model Experiments Not Wired",
+    "tags": [
+     "frontend-bridge"
+    ]
+   }
+  },
+  "/api/notifications/config": {
+   "get": {
+    "operationId": "bridge_notifications_config_api_notifications_config_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "title": "Response Bridge Notifications Config Api Notifications Config Get"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Bridge Notifications Config",
+    "tags": [
+     "frontend-bridge-notifications"
+    ]
+   },
+   "post": {
+    "operationId": "bridge_notifications_config_update_api_notifications_config_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "additionalProperties": true,
+        "title": "Body",
+        "type": "object"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "title": "Response Bridge Notifications Config Update Api Notifications Config Post"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Bridge Notifications Config Update",
+    "tags": [
+     "frontend-bridge-notifications"
+    ]
+   }
+  },
+  "/api/notifications/dispatch": {
+   "post": {
+    "operationId": "bridge_notifications_dispatch_api_notifications_dispatch_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "additionalProperties": true,
+        "title": "Body",
+        "type": "object"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "title": "Response Bridge Notifications Dispatch Api Notifications Dispatch Post"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Bridge Notifications Dispatch",
+    "tags": [
+     "frontend-bridge-notifications"
+    ]
+   }
+  },
+  "/api/notifications/test": {
+   "post": {
+    "operationId": "bridge_notifications_test_api_notifications_test_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "additionalProperties": true,
+        "title": "Body",
+        "type": "object"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "title": "Response Bridge Notifications Test Api Notifications Test Post"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Bridge Notifications Test",
+    "tags": [
+     "frontend-bridge-notifications"
+    ]
+   }
+  },
+  "/api/observability/logs": {
+   "get": {
+    "description": "Delegate to the real AlertStateStore audit history.",
+    "operationId": "bridge_observability_logs_api_observability_logs_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "limit",
+      "required": false,
+      "schema": {
+       "default": 50,
+       "title": "Limit",
+       "type": "integer"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Bridge Observability Logs Api Observability Logs Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Bridge Observability Logs",
+    "tags": [
+     "frontend-bridge"
+    ]
+   }
+  },
+  "/api/observability/metrics": {
+   "get": {
+    "operationId": "bridge_observability_metrics_api_observability_metrics_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Bridge Observability Metrics Api Observability Metrics Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Bridge Observability Metrics",
+    "tags": [
+     "frontend-bridge"
+    ]
+   }
+  },
+  "/api/research/assess-economic-edge": {
+   "post": {
+    "operationId": "bridge_economic_writes_not_wired_api_research_assess_economic_edge_post",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Bridge Economic Writes Not Wired Api Research Assess Economic Edge Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Bridge Economic Writes Not Wired",
+    "tags": [
+     "frontend-bridge"
+    ]
+   }
+  },
+  "/api/research/certification": {
+   "get": {
+    "description": "master ``{certification}`` (null when no decision exists) + ``certified_candidate``.",
+    "operationId": "bridge_research_certification_api_research_certification_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Bridge Research Certification Api Research Certification Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Bridge Research Certification",
+    "tags": [
+     "frontend-bridge-research"
+    ]
+   }
+  },
+  "/api/research/certify-candidate": {
+   "post": {
+    "operationId": "bridge_economic_writes_not_wired_api_research_certify_candidate_post",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Bridge Economic Writes Not Wired Api Research Certify Candidate Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Bridge Economic Writes Not Wired",
+    "tags": [
+     "frontend-bridge"
+    ]
+   }
+  },
+  "/api/research/claim-evaluate": {
+   "post": {
+    "operationId": "bridge_claim_evaluate_not_wired_api_research_claim_evaluate_post",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Bridge Claim Evaluate Not Wired Api Research Claim Evaluate Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Bridge Claim Evaluate Not Wired",
+    "tags": [
+     "frontend-bridge"
+    ]
+   }
+  },
+  "/api/research/cost-model": {
+   "get": {
+    "description": "Production economic constants (single source of truth in Python).",
+    "operationId": "bridge_research_cost_model_api_research_cost_model_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Bridge Research Cost Model Api Research Cost Model Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Bridge Research Cost Model",
+    "tags": [
+     "frontend-bridge"
+    ]
+   }
+  },
+  "/api/research/datasets": {
+   "get": {
+    "operationId": "bridge_research_datasets_api_research_datasets_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Bridge Research Datasets Api Research Datasets Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Bridge Research Datasets",
+    "tags": [
+     "frontend-bridge-research"
+    ]
+   }
+  },
+  "/api/research/evidence": {
+   "get": {
+    "operationId": "bridge_research_evidence_api_research_evidence_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "hypothesis_id",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Hypothesis Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Bridge Research Evidence Api Research Evidence Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Bridge Research Evidence",
+    "tags": [
+     "frontend-bridge-research"
+    ]
+   }
+  },
+  "/api/research/p1/deflated-sharpe": {
+   "post": {
+    "description": "Pure DSR computation on supplied returns/moments (read-only, no authority).",
+    "operationId": "bridge_p1_deflated_sharpe_api_research_p1_deflated_sharpe_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "additionalProperties": true,
+        "title": "Body",
+        "type": "object"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Bridge P1 Deflated Sharpe Api Research P1 Deflated Sharpe Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Bridge P1 Deflated Sharpe",
+    "tags": [
+     "frontend-bridge"
+    ]
+   }
+  },
+  "/api/research/p1/evidence-chain/{hypothesis_id}": {
+   "get": {
+    "description": "Real chain for one hypothesis: ledger events + linked evidence + decisions.",
+    "operationId": "bridge_p1_evidence_chain_api_research_p1_evidence_chain__hypothesis_id__get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "hypothesis_id",
+      "required": true,
+      "schema": {
+       "title": "Hypothesis Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Bridge P1 Evidence Chain Api Research P1 Evidence Chain  Hypothesis Id  Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Bridge P1 Evidence Chain",
+    "tags": [
+     "frontend-bridge-research"
+    ]
+   }
+  },
+  "/api/research/p1/pre-registered": {
+   "get": {
+    "description": "Registered hypotheses restored from the Alpha Lifecycle Ledger.",
+    "operationId": "bridge_p1_pre_registered_api_research_p1_pre_registered_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Bridge P1 Pre Registered Api Research P1 Pre Registered Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Bridge P1 Pre Registered",
+    "tags": [
+     "frontend-bridge-research"
+    ]
+   }
+  },
+  "/api/research/p1/walk-forward": {
+   "post": {
+    "operationId": "bridge_p1_walk_forward_not_wired_api_research_p1_walk_forward_post",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Bridge P1 Walk Forward Not Wired Api Research P1 Walk Forward Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Bridge P1 Walk Forward Not Wired",
+    "tags": [
+     "frontend-bridge"
+    ]
+   }
+  },
+  "/api/research/runs": {
+   "get": {
+    "operationId": "bridge_research_runs_api_research_runs_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Bridge Research Runs Api Research Runs Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Bridge Research Runs",
+    "tags": [
+     "frontend-bridge-research"
+    ]
+   }
+  },
+  "/api/simulation/economic-samples": {
+   "get": {
+    "operationId": "bridge_simulation_economic_samples_api_simulation_economic_samples_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Bridge Simulation Economic Samples Api Simulation Economic Samples Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Bridge Simulation Economic Samples",
+    "tags": [
+     "frontend-bridge"
+    ]
+   }
+  },
+  "/api/simulation/execute": {
+   "post": {
+    "description": "Alias of ``POST /api/simulation/run`` (master parity).",
+    "operationId": "bridge_simulation_execute_api_simulation_execute_post",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "title": "Response Bridge Simulation Execute Api Simulation Execute Post"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Bridge Simulation Execute",
+    "tags": [
+     "frontend-bridge-simulation"
+    ]
+   }
+  },
+  "/api/simulation/execution-truths": {
+   "get": {
+    "operationId": "bridge_simulation_execution_truths_api_simulation_execution_truths_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Bridge Simulation Execution Truths Api Simulation Execution Truths Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Bridge Simulation Execution Truths",
+    "tags": [
+     "frontend-bridge"
+    ]
+   }
+  },
+  "/api/simulation/four-truths": {
+   "get": {
+    "operationId": "bridge_simulation_state_not_wired_api_simulation_four_truths_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Bridge Simulation State Not Wired Api Simulation Four Truths Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Bridge Simulation State Not Wired",
+    "tags": [
+     "frontend-bridge"
+    ]
+   }
+  },
+  "/api/simulation/p2/ledger-state": {
+   "get": {
+    "operationId": "bridge_simulation_ledger_state_api_simulation_p2_ledger_state_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "title": "Response Bridge Simulation Ledger State Api Simulation P2 Ledger State Get"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Bridge Simulation Ledger State",
+    "tags": [
+     "frontend-bridge-simulation"
+    ]
+   }
+  },
+  "/api/simulation/p2/research-feedback": {
+   "get": {
+    "operationId": "bridge_simulation_state_not_wired_api_simulation_p2_research_feedback_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Bridge Simulation State Not Wired Api Simulation P2 Research Feedback Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Bridge Simulation State Not Wired",
+    "tags": [
+     "frontend-bridge"
+    ]
+   }
+  },
+  "/api/simulation/p2/wal-records": {
+   "get": {
+    "operationId": "bridge_simulation_wal_records_api_simulation_p2_wal_records_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "limit",
+      "required": false,
+      "schema": {
+       "default": 100,
+       "title": "Limit",
+       "type": "integer"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "title": "Response Bridge Simulation Wal Records Api Simulation P2 Wal Records Get"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Bridge Simulation Wal Records",
+    "tags": [
+     "frontend-bridge-simulation"
+    ]
+   }
+  },
+  "/api/simulation/reconcile": {
+   "post": {
+    "operationId": "bridge_simulation_mutations_not_wired_api_simulation_reconcile_post",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Bridge Simulation Mutations Not Wired Api Simulation Reconcile Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Bridge Simulation Mutations Not Wired",
+    "tags": [
+     "frontend-bridge"
+    ]
+   }
+  },
+  "/api/simulation/recover": {
+   "post": {
+    "operationId": "bridge_simulation_mutations_not_wired_api_simulation_recover_post",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Bridge Simulation Mutations Not Wired Api Simulation Recover Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Bridge Simulation Mutations Not Wired",
+    "tags": [
+     "frontend-bridge"
+    ]
+   }
+  },
+  "/api/simulation/research-intents": {
+   "get": {
+    "operationId": "bridge_simulation_research_intents_api_simulation_research_intents_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Bridge Simulation Research Intents Api Simulation Research Intents Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Bridge Simulation Research Intents",
+    "tags": [
+     "frontend-bridge"
+    ]
+   }
+  },
+  "/api/simulation/run": {
+   "post": {
+    "operationId": "bridge_simulation_run_api_simulation_run_post",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "title": "Response Bridge Simulation Run Api Simulation Run Post"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Bridge Simulation Run",
+    "tags": [
+     "frontend-bridge-simulation"
+    ]
+   }
+  },
+  "/backtest": {
+   "post": {
+    "operationId": "backtest_backtest_post",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "symbol",
+      "required": false,
+      "schema": {
+       "default": "BTC/USDT",
+       "title": "Symbol",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Backtest Backtest Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Backtest"
+   }
+  },
+  "/brief": {
+   "post": {
+    "operationId": "brief_brief_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/BriefRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Brief"
+   }
+  },
+  "/dashboard": {
+   "get": {
+    "operationId": "dashboard_dashboard_get",
+    "responses": {
+     "200": {
+      "content": {
+       "text/plain": {
+        "schema": {
+         "type": "string"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Dashboard"
+   }
+  },
+  "/execution/whitelist": {
+   "get": {
+    "operationId": "execution_whitelist_execution_whitelist_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Execution Whitelist Execution Whitelist Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Execution Whitelist"
+   }
+  },
+  "/execution/whitelist/sync": {
+   "post": {
+    "operationId": "execution_whitelist_sync_execution_whitelist_sync_post",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "profile",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Profile"
+      }
+     },
+     {
+      "in": "query",
+      "name": "top",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "integer"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Top"
+      }
+     },
+     {
+      "in": "query",
+      "name": "timeframe",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Timeframe"
+      }
+     },
+     {
+      "in": "query",
+      "name": "with_daily",
+      "required": false,
+      "schema": {
+       "default": false,
+       "title": "With Daily",
+       "type": "boolean"
+      }
+     },
+     {
+      "in": "query",
+      "name": "apply_config",
+      "required": false,
+      "schema": {
+       "default": false,
+       "title": "Apply Config",
+       "type": "boolean"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Execution Whitelist Sync Execution Whitelist Sync Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Execution Whitelist Sync"
+   }
+  },
+  "/factor/correlate": {
+   "get": {
+    "operationId": "factor_correlate_api_factor_correlate_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "profile",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Profile"
+      }
+     },
+     {
+      "in": "query",
+      "name": "factors",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Factors"
+      }
+     },
+     {
+      "in": "query",
+      "name": "window",
+      "required": false,
+      "schema": {
+       "default": "30d",
+       "title": "Window",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "threshold",
+      "required": false,
+      "schema": {
+       "default": 0.7,
+       "title": "Threshold",
+       "type": "number"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Factor Correlate Api Factor Correlate Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Factor Correlate Api"
+   }
+  },
+  "/factor/daily": {
+   "post": {
+    "operationId": "factor_daily_api_factor_daily_post",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "profile",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Profile"
+      }
+     },
+     {
+      "in": "query",
+      "name": "limit",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "integer"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Limit"
+      }
+     },
+     {
+      "in": "query",
+      "name": "timeframe",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Timeframe"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Factor Daily Api Factor Daily Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Factor Daily Api"
+   }
+  },
+  "/factor/ic": {
+   "get": {
+    "operationId": "factor_ic_api_factor_ic_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "factor_id",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Factor Id"
+      }
+     },
+     {
+      "in": "query",
+      "name": "horizon",
+      "required": false,
+      "schema": {
+       "default": "4h",
+       "title": "Horizon",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "window",
+      "required": false,
+      "schema": {
+       "default": "30d",
+       "title": "Window",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Factor Ic Api Factor Ic Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Factor Ic Api"
+   }
+  },
+  "/factor/ic/heatmap": {
+   "get": {
+    "operationId": "factor_ic_heatmap_api_factor_ic_heatmap_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "profile",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Profile"
+      }
+     },
+     {
+      "in": "query",
+      "name": "horizon",
+      "required": false,
+      "schema": {
+       "default": "4h",
+       "title": "Horizon",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "window",
+      "required": false,
+      "schema": {
+       "default": "30d",
+       "title": "Window",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "limit",
+      "required": false,
+      "schema": {
+       "default": 12,
+       "title": "Limit",
+       "type": "integer"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Factor Ic Heatmap Api Factor Ic Heatmap Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Factor Ic Heatmap Api"
+   }
+  },
+  "/factor/ic/summary": {
+   "get": {
+    "operationId": "factor_ic_summary_factor_ic_summary_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "profile",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Profile"
+      }
+     },
+     {
+      "in": "query",
+      "name": "horizon",
+      "required": false,
+      "schema": {
+       "default": "4h",
+       "title": "Horizon",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "window",
+      "required": false,
+      "schema": {
+       "default": "30d",
+       "title": "Window",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "limit",
+      "required": false,
+      "schema": {
+       "default": 12,
+       "title": "Limit",
+       "type": "integer"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Factor Ic Summary Factor Ic Summary Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Factor Ic Summary"
+   }
+  },
+  "/factor/leaderboard": {
+   "get": {
+    "operationId": "factor_leaderboard_api_factor_leaderboard_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "profile",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Profile"
+      }
+     },
+     {
+      "in": "query",
+      "name": "horizon",
+      "required": false,
+      "schema": {
+       "default": "4h",
+       "title": "Horizon",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "window",
+      "required": false,
+      "schema": {
+       "default": "30d",
+       "title": "Window",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "top",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "integer"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Top"
+      }
+     },
+     {
+      "in": "query",
+      "name": "sort",
+      "required": false,
+      "schema": {
+       "default": "ic_ir",
+       "title": "Sort",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "threshold",
+      "required": false,
+      "schema": {
+       "default": 0.7,
+       "title": "Threshold",
+       "type": "number"
+      }
+     },
+     {
+      "in": "query",
+      "name": "save",
+      "required": false,
+      "schema": {
+       "default": false,
+       "title": "Save",
+       "type": "boolean"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Factor Leaderboard Api Factor Leaderboard Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Factor Leaderboard Api"
+   }
+  },
+  "/factor/portfolio-backtest": {
+   "get": {
+    "operationId": "factor_portfolio_backtest_api_factor_portfolio_backtest_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "profile",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Profile"
+      }
+     },
+     {
+      "in": "query",
+      "name": "horizon",
+      "required": false,
+      "schema": {
+       "default": "4h",
+       "title": "Horizon",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "window",
+      "required": false,
+      "schema": {
+       "default": "30d",
+       "title": "Window",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "top",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "integer"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Top"
+      }
+     },
+     {
+      "in": "query",
+      "name": "turnover_bps",
+      "required": false,
+      "schema": {
+       "default": 5.0,
+       "title": "Turnover Bps",
+       "type": "number"
+      }
+     },
+     {
+      "in": "query",
+      "name": "timeframe",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Timeframe"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Factor Portfolio Backtest Api Factor Portfolio Backtest Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Factor Portfolio Backtest Api"
+   }
+  },
+  "/factor/quintile-series": {
+   "get": {
+    "operationId": "factor_quintile_series_api_factor_quintile_series_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "factor_id",
+      "required": false,
+      "schema": {
+       "default": "return_7d",
+       "title": "Factor Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "horizon",
+      "required": false,
+      "schema": {
+       "default": "4h",
+       "title": "Horizon",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "window",
+      "required": false,
+      "schema": {
+       "default": "30d",
+       "title": "Window",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Factor Quintile Series Api Factor Quintile Series Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Factor Quintile Series Api"
+   }
+  },
+  "/factor/rank": {
+   "get": {
+    "operationId": "factor_rank_api_factor_rank_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "profile",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Profile"
+      }
+     },
+     {
+      "in": "query",
+      "name": "timeframe",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Timeframe"
+      }
+     },
+     {
+      "in": "query",
+      "name": "top",
+      "required": false,
+      "schema": {
+       "default": 30,
+       "title": "Top",
+       "type": "integer"
+      }
+     },
+     {
+      "in": "query",
+      "name": "limit",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "integer"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Limit"
+      }
+     },
+     {
+      "in": "query",
+      "name": "with_daily",
+      "required": false,
+      "schema": {
+       "default": false,
+       "title": "With Daily",
+       "type": "boolean"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Factor Rank Api Factor Rank Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Factor Rank Api"
+   }
+  },
+  "/factor/report": {
+   "get": {
+    "operationId": "factor_report_api_factor_report_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "factor_id",
+      "required": false,
+      "schema": {
+       "default": "return_7d",
+       "title": "Factor Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "horizon",
+      "required": false,
+      "schema": {
+       "default": "4h",
+       "title": "Horizon",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "window",
+      "required": false,
+      "schema": {
+       "default": "30d",
+       "title": "Window",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "ic_series",
+      "required": false,
+      "schema": {
+       "default": false,
+       "title": "Ic Series",
+       "type": "boolean"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Factor Report Api Factor Report Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Factor Report Api"
+   }
+  },
+  "/feishu/callback": {
+   "post": {
+    "description": "Inbound Feishu webhook: URL verification / approval confirm-reject.\n\nChain: signature + token verification (fail-closed) -> schema ->\nreplay idempotency -> ApprovalAction -> existing confirm/reject chain.\nThe Feishu callback NEVER holds execution rights: it can only invoke\nthe same confirm/reject path as ``/trade/confirm`` / ``/trade/reject``,\nwhich still passes RiskGuard -> Approval atomicity -> OMS.",
+    "operationId": "feishu_callback_feishu_callback_post",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Feishu Callback"
+   }
+  },
+  "/forecast/quality": {
+   "get": {
+    "operationId": "forecast_quality_forecast_quality_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "symbol",
+      "required": false,
+      "schema": {
+       "default": "all",
+       "title": "Symbol",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Forecast Quality Forecast Quality Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Forecast Quality"
+   }
+  },
+  "/forecast/retrain": {
+   "post": {
+    "operationId": "forecast_retrain_forecast_retrain_post",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "symbol",
+      "required": false,
+      "schema": {
+       "default": "BTC/USDT",
+       "title": "Symbol",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "bars",
+      "required": false,
+      "schema": {
+       "default": 300,
+       "title": "Bars",
+       "type": "integer"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Forecast Retrain Forecast Retrain Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Forecast Retrain"
+   }
+  },
+  "/forecast/train": {
+   "post": {
+    "operationId": "forecast_train_forecast_train_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ForecastTrainRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Forecast Train Forecast Train Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Forecast Train"
+   }
+  },
+  "/forecast/walkforward": {
+   "post": {
+    "operationId": "forecast_walkforward_forecast_walkforward_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ForecastWalkforwardRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Forecast Walkforward Forecast Walkforward Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Forecast Walkforward"
+   }
+  },
+  "/health": {
+   "get": {
+    "operationId": "health_health_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Health Health Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Health"
+   }
+  },
+  "/leaderboard": {
+   "get": {
+    "operationId": "agent_leaderboard_leaderboard_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "regime",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Regime"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Agent Leaderboard Leaderboard Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Agent Leaderboard"
+   }
+  },
+  "/ledger/sync": {
+   "post": {
+    "operationId": "ledger_sync_ledger_sync_post",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "limit",
+      "required": false,
+      "schema": {
+       "default": 500,
+       "title": "Limit",
+       "type": "integer"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Ledger Sync Ledger Sync Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Ledger Sync"
+   }
+  },
+  "/markets": {
+   "get": {
+    "operationId": "markets_list_markets_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "search",
+      "required": false,
+      "schema": {
+       "default": "",
+       "title": "Search",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "limit",
+      "required": false,
+      "schema": {
+       "default": 50,
+       "title": "Limit",
+       "type": "integer"
+      }
+     },
+     {
+      "in": "query",
+      "name": "offset",
+      "required": false,
+      "schema": {
+       "default": 0,
+       "title": "Offset",
+       "type": "integer"
+      }
+     },
+     {
+      "in": "query",
+      "name": "mode",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Mode"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Markets List Markets Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Markets List"
+   }
+  },
+  "/metrics": {
+   "get": {
+    "operationId": "metrics_metrics_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Metrics"
+   }
+  },
+  "/ohlcv": {
+   "get": {
+    "operationId": "ohlcv_ohlcv_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "symbol",
+      "required": true,
+      "schema": {
+       "title": "Symbol",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "timeframe",
+      "required": false,
+      "schema": {
+       "default": "1h",
+       "title": "Timeframe",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "limit",
+      "required": false,
+      "schema": {
+       "default": 100,
+       "title": "Limit",
+       "type": "integer"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Ohlcv Ohlcv Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Ohlcv"
+   }
+  },
+  "/outcomes/evaluate": {
+   "post": {
+    "operationId": "evaluate_outcomes_outcomes_evaluate_post",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Evaluate Outcomes Outcomes Evaluate Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Evaluate Outcomes"
+   }
+  },
+  "/pnl/summary": {
+   "get": {
+    "operationId": "pnl_summary_pnl_summary_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Pnl Summary Pnl Summary Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Pnl Summary"
+   }
+  },
+  "/positions": {
+   "get": {
+    "operationId": "positions_list_positions_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Positions List Positions Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Positions List"
+   }
+  },
+  "/scan": {
+   "post": {
+    "operationId": "scan_market_scan_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ScanRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Scan Market Scan Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Scan Market"
+   }
+  },
+  "/signals/summary": {
+   "get": {
+    "operationId": "signals_summary_signals_summary_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "symbol",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Symbol"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Signals Summary Signals Summary Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Signals Summary"
+   }
+  },
+  "/symbols": {
+   "get": {
+    "operationId": "symbols_list_symbols_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Symbols List Symbols Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Symbols List"
+   }
+  },
+  "/symbols/favorite": {
+   "post": {
+    "operationId": "symbols_favorite_symbols_favorite_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/FavoriteRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Symbols Favorite Symbols Favorite Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Symbols Favorite"
+   }
+  },
+  "/trace/{trace_id}/replay": {
+   "get": {
+    "operationId": "trace_replay_trace__trace_id__replay_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "trace_id",
+      "required": true,
+      "schema": {
+       "title": "Trace Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Trace Replay Trace  Trace Id  Replay Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Trace Replay"
+   }
+  },
+  "/trade": {
+   "post": {
+    "operationId": "trade_trade_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/TradeRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Trade Trade Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Trade"
+   }
+  },
+  "/trade/confirm": {
+   "post": {
+    "operationId": "trade_confirm_trade_confirm_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/TradeConfirmRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Trade Confirm Trade Confirm Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Trade Confirm"
+   }
+  },
+  "/trade/pending": {
+   "get": {
+    "operationId": "trade_pending_trade_pending_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Trade Pending Trade Pending Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Trade Pending"
+   }
+  },
+  "/trade/reject": {
+   "post": {
+    "operationId": "trade_reject_trade_reject_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/TradeRejectRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Trade Reject Trade Reject Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Trade Reject"
+   }
+  },
+  "/ui/config": {
+   "get": {
+    "operationId": "ui_config_ui_config_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Ui Config Ui Config Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Ui Config"
+   }
+  },
+  "/universe/config": {
+   "get": {
+    "operationId": "universe_config_universe_config_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Universe Config Universe Config Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Universe Config"
+   }
+  },
+  "/universe/exchanges": {
+   "get": {
+    "operationId": "universe_exchanges_universe_exchanges_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Universe Exchanges Universe Exchanges Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Universe Exchanges"
+   }
+  },
+  "/universe/refresh": {
+   "post": {
+    "operationId": "universe_refresh_universe_refresh_post",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Universe Refresh Universe Refresh Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Universe Refresh"
+   }
+  },
+  "/universe/stats": {
+   "get": {
+    "operationId": "universe_stats_universe_stats_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Universe Stats Universe Stats Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Universe Stats"
+   }
+  },
+  "/universe/symbols": {
+   "get": {
+    "operationId": "universe_symbols_universe_symbols_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "search",
+      "required": false,
+      "schema": {
+       "default": "",
+       "title": "Search",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "limit",
+      "required": false,
+      "schema": {
+       "default": 50,
+       "title": "Limit",
+       "type": "integer"
+      }
+     },
+     {
+      "in": "query",
+      "name": "offset",
+      "required": false,
+      "schema": {
+       "default": 0,
+       "title": "Offset",
+       "type": "integer"
+      }
+     },
+     {
+      "in": "query",
+      "name": "mode",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Mode"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Universe Symbols Universe Symbols Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Universe Symbols"
+   }
+  },
+  "/watch/once": {
+   "post": {
+    "operationId": "watch_once_watch_once_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/WatchRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Watch Once Watch Once Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Watch Once"
+   }
+  }
+ }
+}

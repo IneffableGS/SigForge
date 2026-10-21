@@ -20,6 +20,7 @@ import {
   CircleDashed,
 } from 'lucide-react';
 import { apiFetch } from '../utils/api';
+import type { EvaluateD8Body } from '../generated/bodies';
 
 /**
  * Controlled Simulation & Intent Truth — 4-step flow.
@@ -355,10 +356,11 @@ export const ControlledSimulationView: React.FC = () => {
     setSimResult(null);
     // D8 eligibility verdict (information only: the sandbox never trades).
     try {
+      const d8Body: EvaluateD8Body = operatorConditions;
       const res = await apiFetch('/api/governance/evaluate-d8', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(operatorConditions),
+        body: JSON.stringify(d8Body),
       });
       const data = await res.json().catch(() => null);
       if (res.ok) setD8Verdict(data?.verdict ?? null);

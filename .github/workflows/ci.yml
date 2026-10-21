@@ -115,6 +115,17 @@ jobs:
           cache: npm
           cache-dependency-path: frontend/package-lock.json
       - run: npm ci
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install backend (API extra)
+        working-directory: .
+        run: pip install -e ".[api]"
+      - name: OpenAPI drift check
+        run: |
+          python ../scripts/dev/export_openapi.py
+          npm run gen:api
+          git diff --exit-code -- openapi.json src/generated
       - name: Type-check and build
         run: npm run build
       - name: Unit tests

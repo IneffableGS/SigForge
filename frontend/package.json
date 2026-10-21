@@ -8,7 +8,8 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview --port 3000",
     "check": "tsc --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "gen:api": "openapi-typescript openapi.json -o src/generated/openapi.d.ts"
   },
   "dependencies": {
     "lucide-react": "^1.16.0",
@@ -20,6 +21,7 @@
     "@types/react": "^19.0.10",
     "@types/react-dom": "^19.0.4",
     "@vitejs/plugin-react": "^4.3.4",
+    "openapi-typescript": "^7.13.0",
     "tailwindcss": "^4.0.12",
     "typescript": "^5.7.3",
     "vite": "^6.2.0",
