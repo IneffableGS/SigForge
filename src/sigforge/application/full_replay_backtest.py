@@ -71,7 +71,10 @@ class FullReplayBacktestService(ReplayBacktestService):
             forecast = await self._forecast.forecast(
                 symbol, snapshot, horizon=horizon, publish=False
             )
-            research = await self._research.research(symbol, snapshot, publish=False)
+            # No RAG: memory has no as-of filter, so later documents would leak into the replay.
+            research = await self._research.research(
+                symbol, snapshot, publish=False, use_rag=False
+            )
             scenario = None
             if self._scenario is not None:
                 scenario = await self._scenario.simulate(symbol, snapshot)

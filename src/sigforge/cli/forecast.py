@@ -664,6 +664,10 @@ async def cmd_pnl_backtest(args) -> int:
     from sigforge.layer3_scenario.engine import ScenarioEngine
 
     with_execution = getattr(args, "with_execution", False)
+    if not with_execution and args.step < args.horizon:
+        # PnL compounding needs non-overlapping windows (see PnlBacktestService.run).
+        print(f"FAIL: --step ({args.step}) must be >= --horizon ({args.horizon}); overlapping windows would compound the same bars twice")
+        return 1
     if with_execution:
         from sigforge.application.execution_backtest import ExecutionBacktestService
         from sigforge.application.factory import build_paper_app

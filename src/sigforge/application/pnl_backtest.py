@@ -1,13 +1,14 @@
 from __future__ import annotations
 
-import math
 from dataclasses import dataclass, field
+from statistics import median
 
 from sigforge.application.replay_backtest import ReplayBacktestService, _replay_aligned
 from sigforge.application.walk_windows import iter_walk_windows
 from sigforge.layer1_data.derivative_history import snapshot_with_derivatives
 from sigforge.layer1_data.models import OHLCVBar
 from sigforge.layer2_forecast.engine import ForecastEngine
+from sigforge.layer2_forecast.risk_metrics import sharpe
 from sigforge.layer3_research.engine import ResearchEngine
 from sigforge.layer3_scenario.engine import ScenarioEngine
 from sigforge.layer4_decision.orchestrator import DecisionOrchestrator
@@ -64,6 +65,12 @@ class PnlBacktestService(ReplayBacktestService):
         funding_aligned: list[float] | None = None,
         oi_aligned: list[float] | None = None,
     ) -> PnlBacktestResult:
+        if step < horizon:
+            # Each step compounds a `horizon`-bar return; a shorter step would
+            # count the overlapping bars more than once.
+            raise ValueError(
+                f"PNL_BACKTEST_OVERLAPPING_WINDOWS: step={step} < horizon={horizon}"
+            )
         engine = forecast_engine or self._forecast
         decision = orchestrator or self._decision
 
@@ -93,7 +100,8 @@ class PnlBacktestService(ReplayBacktestService):
                 equity_curve=equity_curve,
             )
 
-        period_returns: list[float] = []
+        # One return per decision step (0.0 when flat), the series the Sharpe is computed on.
+        step_returns: list[float] = []
 
         for walk in iter_walk_windows(bars, min_bars=min_bars, horizon=horizon, step=step):
             snapshot = snapshot_with_derivatives(
@@ -104,7 +112,10 @@ class PnlBacktestService(ReplayBacktestService):
             )
             forecast = await engine.forecast(symbol, snapshot, horizon=horizon, publish=False)
             if full_pipeline and research_engine is not None:
-                research = await research_engine.research(symbol, snapshot, publish=False)
+                # No RAG: memory has no as-of filter, so later documents would leak into the replay.
+                research = await research_engine.research(
+                    symbol, snapshot, publish=False, use_rag=False
+                )
                 scenario = None
                 if scenario_engine is not None:
                     scenario = await scenario_engine.simulate(symbol, snapshot)
@@ -128,10 +139,12 @@ class PnlBacktestService(ReplayBacktestService):
             aligned_hits += int(aligned)
 
             gross = _position_return(action, bias, walk.actual_return)
-            if gross != 0.0:
+            if gross == 0.0:
+                step_returns.append(0.0)
+            else:
                 net = gross - round_trip_cost
                 equity *= 1.0 + net
-                period_returns.append(net)
+                step_returns.append(net)
                 if net > 0:
                     wins += 1
                 trade_log.append(
@@ -157,7 +170,7 @@ class PnlBacktestService(ReplayBacktestService):
             final_capital=equity,
             total_return_pct=total_return,
             max_drawdown_pct=_max_drawdown_pct(equity_curve),
-            sharpe_ratio=_sharpe(period_returns),
+            sharpe_ratio=_sharpe(step_returns, bars=bars, step=step),
             fee_bps=fee_bps,
             slippage_bps=slippage_bps,
             alignment_rate=(aligned_hits / evaluated) if evaluated else None,
@@ -165,6 +178,9 @@ class PnlBacktestService(ReplayBacktestService):
             equity_curve=equity_curve,
             trade_log=trade_log,
         )
+
+
+_MS_PER_YEAR = 365 * 24 * 3_600_000
 
 
 def _position_return(action: str, bias: str, actual_return: float) -> float:
@@ -188,12 +204,15 @@ def _max_drawdown_pct(curve: list[float]) -> float:
     return max_dd * 100
 
 
-def _sharpe(returns: list[float]) -> float | None:
-    if len(returns) < 2:
+def _sharpe(step_returns: list[float], *, bars: list[OHLCVBar], step: int) -> float | None:
+    """Annualized Sharpe of the per-step return series (365-day crypto calendar).
+
+    None when the bar spacing cannot be measured: an unannualized number would
+    not be comparable across timeframes.
+    """
+    spacing = [b.timestamp - a.timestamp for a, b in zip(bars, bars[1:])]
+    bar_ms = median(spacing) if spacing else 0
+    if bar_ms <= 0:
         return None
-    mean = sum(returns) / len(returns)
-    variance = sum((r - mean) ** 2 for r in returns) / len(returns)
-    std = math.sqrt(variance)
-    if std < 1e-12:
-        return None
-    return mean / std * math.sqrt(len(returns))
+    periods_per_year = _MS_PER_YEAR / (bar_ms * step)
+    return sharpe(step_returns, periods_per_year=periods_per_year)
