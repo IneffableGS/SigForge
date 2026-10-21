@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { useSigForge } from '../context/SigForgeContext';
 import { AgentSeat, RegimeType, StanceType } from '../types';
 import { formatBps } from '../utils/math';
+import { opensBlocked } from '../utils/safety';
 import {
   Cpu,
   Brain,
@@ -80,7 +81,7 @@ export const DecisionCouncil: React.FC<{ onNavigateToExecution?: () => void }> =
   };
 
   const handleGenerateIntent = () => {
-    if (safetyState === 'HALTED') {
+    if (opensBlocked(safetyState)) {
       setIntentFeedback({
         type: 'ERROR',
         message: '无法生成交易意图：系统处于紧急熔断停机状态 (Kill Switch Active)。请先在顶部菜单解除熔断。',

@@ -28,6 +28,7 @@ import {
   Sparkles,
 } from 'lucide-react';
 import { apiFetch } from '../utils/api';
+import { opensBlocked } from '../utils/safety';
 
 export const ExecutionPanel: React.FC = () => {
   const {
@@ -192,7 +193,7 @@ export const ExecutionPanel: React.FC = () => {
 
   const handleCreateIntent = () => {
     setBlockMessage(null);
-    if (safetyState === 'HALTED') {
+    if (opensBlocked(safetyState)) {
       setBlockMessage('Execution halted: Kill Switch is currently active.');
       return;
     }
@@ -1104,15 +1105,15 @@ export const ExecutionPanel: React.FC = () => {
           {/* Submit Button */}
           <button
             onClick={handleCreateIntent}
-            disabled={safetyState === 'HALTED' || positions.length >= 3}
+            disabled={opensBlocked(safetyState) || positions.length >= 3}
             className={`w-full py-3 rounded-xl text-xs font-black font-mono transition-all flex items-center justify-center space-x-2 ${
-              safetyState === 'HALTED' || positions.length >= 3
+              opensBlocked(safetyState) || positions.length >= 3
                 ? 'bg-slate-800 text-slate-400 cursor-not-allowed border border-slate-700'
                 : 'bg-cyan-500 hover:bg-cyan-400 text-slate-950 shadow-lg shadow-cyan-500/20 active:scale-95'
             }`}
           >
             <span>
-              {safetyState === 'HALTED'
+              {opensBlocked(safetyState)
                 ? 'EXECUTION HALTED (KILL SWITCH)'
                 : positions.length >= 3
                 ? 'MAX 3 POSITIONS REACHED'

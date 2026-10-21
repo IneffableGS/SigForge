@@ -45,7 +45,8 @@ export const Header: React.FC<HeaderProps> = ({ activeTab, setActiveTab, onNavig
     environment,
     setEnvironment,
     safetyState,
-    toggleKillSwitch,
+    engageKillSwitch,
+    resumeTrading,
     triggerEmergencyFlatten,
     runAnalysis,
     isAnalyzing,
@@ -64,6 +65,10 @@ export const Header: React.FC<HeaderProps> = ({ activeTab, setActiveTab, onNavig
 
   const [showLiveConfirmModal, setShowLiveConfirmModal] = useState(false);
   const [showFlattenConfirmModal, setShowFlattenConfirmModal] = useState(false);
+  const [showKillSwitchModal, setShowKillSwitchModal] = useState(false);
+  const [killReason, setKillReason] = useState('');
+  const [killError, setKillError] = useState<string | null>(null);
+  const [killBusy, setKillBusy] = useState(false);
   const [showSymbolSearchModal, setShowSymbolSearchModal] = useState(false);
   const [symbolSearchQuery, setSymbolSearchQuery] = useState('');
 
@@ -204,6 +209,8 @@ export const Header: React.FC<HeaderProps> = ({ activeTab, setActiveTab, onNavig
                   ? 'bg-emerald-950/40 text-emerald-400 border-emerald-800/60'
                   : safetyState === 'DEGRADED'
                   ? 'bg-amber-950/40 text-amber-400 border-amber-800/60'
+                  : safetyState === 'UNKNOWN'
+                  ? 'bg-amber-950/40 text-amber-400 border-amber-700'
                   : 'bg-rose-950/60 text-rose-300 border-rose-700 animate-pulse'
               }`}
             >
@@ -269,16 +276,27 @@ export const Header: React.FC<HeaderProps> = ({ activeTab, setActiveTab, onNavig
 
             {/* Kill Switch */}
             <button
-              onClick={toggleKillSwitch}
+              onClick={() => {
+                setKillReason('');
+                setKillError(null);
+                setShowKillSwitchModal(true);
+              }}
+              disabled={safetyState === 'UNKNOWN'}
               className={`flex items-center space-x-1 px-2.5 py-1 rounded-md text-[11px] font-bold border transition-all ${
-                safetyState === 'HALTED'
+                safetyState === 'UNKNOWN'
+                  ? 'bg-slate-900 text-slate-500 border-slate-700 cursor-not-allowed'
+                  : safetyState === 'HALTED'
                   ? 'bg-emerald-600 text-white border-emerald-500 hover:bg-emerald-500'
                   : 'bg-rose-950/80 text-rose-300 border-rose-800 hover:bg-rose-900/90'
               }`}
-              title="Immediate L5 Execution Gate freeze"
+              title={
+                safetyState === 'UNKNOWN'
+                  ? '安全状态未知（后端不可达）'
+                  : 'Immediate L5 Execution Gate freeze'
+              }
             >
               <ShieldAlert className="w-3.5 h-3.5" />
-              <span>{safetyState === 'HALTED' ? 'Disengage Kill Switch' : 'Kill Switch'}</span>
+              <span>{safetyState === 'HALTED' ? 'Resume Trading' : 'Kill Switch'}</span>
             </button>
 
             {/* Emergency Flatten */}
@@ -456,6 +474,66 @@ export const Header: React.FC<HeaderProps> = ({ activeTab, setActiveTab, onNavig
                 className="px-4 py-2 rounded-lg text-xs font-bold bg-rose-600 text-white hover:bg-rose-500 shadow-md shadow-rose-600/30"
               >
                 Acknowledge & Enable Mainnet
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Kill switch / resume modal (backend SafetyStateMachine) */}
+      {showKillSwitchModal && (
+        <div className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="bg-slate-900 border-2 border-rose-700 rounded-xl max-w-md w-full p-6 shadow-2xl">
+            <h3 className="font-extrabold text-lg text-slate-100 mb-1">
+              {safetyState === 'HALTED' ? 'Resume Trading' : 'Engage Kill Switch'}
+            </h3>
+            <p className="text-xs text-slate-400 mb-3">
+              {safetyState === 'HALTED'
+                ? '恢复交易须经后端校验（例如执行真值已核验）；被拒绝时保持 HALTED。'
+                : '将由后端 SafetyStateMachine 持久化停止新开仓。'}
+            </p>
+            <label className="block text-xs text-slate-300 mb-1" htmlFor="kill-reason">
+              Reason (required)
+            </label>
+            <textarea
+              id="kill-reason"
+              value={killReason}
+              onChange={(e) => setKillReason(e.target.value)}
+              rows={3}
+              className="w-full bg-slate-950 border border-slate-700 rounded-md p-2 text-xs text-slate-200 mb-3"
+            />
+            {killError && (
+              <p className="text-xs text-rose-400 mb-3 break-words" role="alert">
+                {killError}
+              </p>
+            )}
+            <div className="flex items-center justify-end space-x-3">
+              <button
+                onClick={() => setShowKillSwitchModal(false)}
+                className="px-4 py-2 rounded-lg text-xs font-bold text-slate-300 hover:bg-slate-800"
+              >
+                Cancel
+              </button>
+              <button
+                disabled={killBusy || killReason.trim() === ''}
+                onClick={async () => {
+                  setKillBusy(true);
+                  setKillError(null);
+                  const reason = killReason.trim();
+                  const result =
+                    safetyState === 'HALTED'
+                      ? await resumeTrading(reason)
+                      : await engageKillSwitch(reason);
+                  setKillBusy(false);
+                  if (result.ok) {
+                    setShowKillSwitchModal(false);
+                  } else {
+                    setKillError(result.error ?? 'Unknown error');
+                  }
+                }}
+                className="px-4 py-2 rounded-lg text-xs font-bold bg-rose-600 text-white hover:bg-rose-500 disabled:opacity-40 disabled:cursor-not-allowed"
+              >
+                {safetyState === 'HALTED' ? 'Confirm Resume' : 'Confirm Kill Switch'}
               </button>
             </div>
           </div>

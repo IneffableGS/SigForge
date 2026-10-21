@@ -35,6 +35,7 @@ import {
 } from '../types';
 import { evaluateStrategyLeverage, USER_FAVORITE_LEVERAGE } from '../utils/leverageBrackets';
 import { apiFetch } from '../utils/api';
+import { mapSafetyStatus, opensBlocked, type KillSwitchStatus } from '../utils/safety';
 import { enrichKlinesWithIndicators, isNum } from '../utils/math';
 
 /** Binance clean symbol (BTCUSDT) -> UI symbol (BTC/USDT). */
@@ -279,7 +280,9 @@ interface SigForgeContextType {
   approveIntent: (intentId: string) => Promise<{ success: boolean; error?: string; orderId?: string }>;
   rejectIntent: (intentId: string, reason?: string) => void;
   closePosition: (positionId: string) => void;
-  toggleKillSwitch: () => void;
+  killSwitchStatus: KillSwitchStatus | null;
+  engageKillSwitch: (reason: string) => Promise<{ ok: boolean; error?: string }>;
+  resumeTrading: (reason: string) => Promise<{ ok: boolean; error?: string }>;
   triggerEmergencyFlatten: () => void;
   promoteHypothesis: (hypothesisId: string) => void;
   addAuditLog: (entry: Omit<AuditLogEntry, 'id' | 'timestamp'>) => void;
@@ -386,7 +389,8 @@ export const SigForgeProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const [pendingIntent, setPendingIntent] = useState<TradeIntent | null>(null);
   const [executionHistory, setExecutionHistory] = useState<TradeIntent[]>([]);
   const [environment, setEnvironment] = useState<ExecutionEnvironment>('demo');
-  const [safetyState, setSafetyState] = useState<SafetyState>('NORMAL');
+  const [killSwitchStatus, setKillSwitchStatus] = useState<KillSwitchStatus | null>(null);
+  const safetyState: SafetyState = mapSafetyStatus(killSwitchStatus);
   const [auditLogs, setAuditLogs] = useState<AuditLogEntry[]>([]);
   const [news] = useState<NewsItem[]>([]);
 
@@ -612,7 +616,7 @@ export const SigForgeProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
   const refreshBackendData = useCallback(async () => {
     try {
-      const [hRes, certRes, govRes, dsRes, runsRes, evidRes, exRes, econRes, resIntRes, modelsRes, metricsRes, symRes, statsRes] = await Promise.all([
+      const [hRes, certRes, govRes, dsRes, runsRes, evidRes, exRes, econRes, resIntRes, modelsRes, metricsRes, symRes, statsRes, ksRes] = await Promise.all([
         apiFetch('/api/health').catch(() => null),
         apiFetch('/api/research/certification').catch(() => null),
         apiFetch('/api/governance/status').catch(() => null),
@@ -626,7 +630,19 @@ export const SigForgeProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         apiFetch('/api/observability/metrics').catch(() => null),
         apiFetch('/api/binance/symbols?limit=100').catch(() => null),
         apiFetch('/api/binance/symbols/stats').catch(() => null),
+        apiFetch('/api/governance/kill-switch/status').catch(() => null),
       ]);
+
+      // Safety state is owned by the backend; unreachable/non-OK => UNKNOWN.
+      if (ksRes && ksRes.ok) {
+        try {
+          setKillSwitchStatus((await ksRes.json()) as KillSwitchStatus);
+        } catch {
+          setKillSwitchStatus(null);
+        }
+      } else {
+        setKillSwitchStatus(null);
+      }
 
       if (symRes && symRes.ok) {
         const data = await symRes.json();
@@ -960,7 +976,7 @@ export const SigForgeProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   // Generate Trade Intent with True USDT Capital Sizing & Dynamic Leverage
   const generateTradeIntent = useCallback(
     (direction: 'BUY' | 'SELL', customPct: number = 0.05, customLeverage?: number): TradeIntent | null => {
-      if (safetyState === 'HALTED') {
+      if (opensBlocked(safetyState)) {
         addAuditLog({
           level: 'ERROR',
           plane: 'Policy',
@@ -1091,7 +1107,7 @@ export const SigForgeProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       return { success: false, error: 'No active intent matching ticket ID' };
     }
 
-    if (safetyState === 'HALTED') {
+    if (opensBlocked(safetyState)) {
       const err = 'Approval execution blocked: System Kill Switch is currently ACTIVE.';
       addAuditLog({
         level: 'ERROR',
@@ -1305,27 +1321,69 @@ export const SigForgeProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     });
   }, [positions, environment, syncBinanceAccount, addAuditLog]);
 
-  // Toggle Kill Switch
-  const toggleKillSwitch = useCallback(() => {
-    if (safetyState === 'HALTED') {
-      setSafetyState('NORMAL');
-      addAuditLog({
-        level: 'INFO',
-        plane: 'Policy',
-        message: 'Kill Switch DISENGAGED. System safety state restored to NORMAL. Trading gates reopened.',
-      });
-    } else {
-      setSafetyState('HALTED');
-      if (pendingIntent) {
+  // Kill switch: backed by the durable backend SafetyStateMachine.
+  const callKillSwitch = useCallback(
+    async (path: string, confirm: string, reason: string): Promise<{ ok: boolean; error?: string }> => {
+      try {
+        const res = await apiFetch(path, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ reason, operator: 'react-ui', confirm }),
+        });
+        if (!res.ok) {
+          let detail = res.statusText;
+          try {
+            const body = await res.json();
+            if (body && body.detail !== undefined) {
+              detail = typeof body.detail === 'string' ? body.detail : JSON.stringify(body.detail);
+            }
+          } catch {
+            /* non-JSON error body */
+          }
+          return { ok: false, error: `${res.status} ${detail}` };
+        }
+        return { ok: true };
+      } catch (e) {
+        return { ok: false, error: e instanceof Error ? e.message : String(e) };
+      }
+    },
+    []
+  );
+
+  const engageKillSwitch = useCallback(
+    async (reason: string) => {
+      const result = await callKillSwitch('/api/governance/kill-switch', 'KILL_HALT', reason);
+      if (result.ok) {
         setPendingIntent(null);
       }
       addAuditLog({
-        level: 'ERROR',
+        level: result.ok ? 'ERROR' : 'WARN',
         plane: 'Policy',
-        message: 'KILL SWITCH ENGAGED! System safety state set to HALTED. All new order entries blocked immediately.',
+        message: result.ok
+          ? `Kill switch engaged via backend SafetyStateMachine. Reason: ${reason}`
+          : `Kill switch engage FAILED: ${result.error}`,
       });
-    }
-  }, [safetyState, pendingIntent, addAuditLog]);
+      await refreshBackendData();
+      return result;
+    },
+    [callKillSwitch, addAuditLog, refreshBackendData]
+  );
+
+  const resumeTrading = useCallback(
+    async (reason: string) => {
+      const result = await callKillSwitch('/api/governance/kill-switch/reset', 'RESUME_TRADING', reason);
+      addAuditLog({
+        level: result.ok ? 'INFO' : 'WARN',
+        plane: 'Policy',
+        message: result.ok
+          ? `Resume trading accepted by backend. Reason: ${reason}`
+          : `Resume trading REJECTED: ${result.error}`,
+      });
+      await refreshBackendData();
+      return result;
+    },
+    [callKillSwitch, addAuditLog, refreshBackendData]
+  );
 
   // Emergency Flatten
   const triggerEmergencyFlatten = useCallback(async () => {
@@ -1359,7 +1417,6 @@ export const SigForgeProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       setSimulatedPositions([]);
     }
     setPendingIntent(null);
-    setSafetyState('DEGRADED');
 
     addAuditLog({
       level: 'ERROR',
@@ -1584,7 +1641,9 @@ export const SigForgeProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         approveIntent,
         rejectIntent,
         closePosition,
-        toggleKillSwitch,
+        killSwitchStatus,
+        engageKillSwitch,
+        resumeTrading,
         triggerEmergencyFlatten,
         promoteHypothesis,
         addAuditLog,
