@@ -63,3 +63,25 @@ def test_public_health_and_metrics_open(tmp_path):
     client = _make_client(tmp_path, api_key=API_KEY)
     assert client.get("/health").status_code == 200
     assert client.get("/metrics").status_code == 200
+
+def test_api_key_compared_in_constant_time(tmp_path, monkeypatch):
+    import hmac
+
+    import sigforge.api.auth
+
+    real_compare = hmac.compare_digest
+    calls = []
+
+    def spy(a, b):
+        calls.append((a, b))
+        return real_compare(a, b)
+
+    monkeypatch.setattr(sigforge.api.auth.hmac, "compare_digest", spy)
+    client = _make_client(tmp_path, api_key=API_KEY)
+    resp = client.post(
+        "/analyze",
+        json={"symbol": "BTC/USDT"},
+        headers={"X-API-Key": API_KEY},
+    )
+    assert resp.status_code == 200
+    assert (API_KEY.encode(), API_KEY.encode()) in calls

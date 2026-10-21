@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hmac
 import os
 
 from starlette.middleware.base import BaseHTTPMiddleware
@@ -62,7 +63,7 @@ class APIKeyMiddleware(BaseHTTPMiddleware):
             token = auth[7:].strip()
         else:
             token = request.headers.get("X-API-Key", "").strip()
-        if not self._api_key or token != self._api_key:
+        if not self._api_key or not hmac.compare_digest(token.encode(), self._api_key.encode()):
             return JSONResponse({"detail": "Unauthorized"}, status_code=401)
         return await call_next(request)
 
