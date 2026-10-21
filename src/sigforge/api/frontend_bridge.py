@@ -709,6 +709,7 @@ async def bridge_models_benchmark_not_wired() -> dict[str, Any]:
 
 def mount_frontend(app: Any) -> None:
     """Mount the frontend bridge routes and static SPA files."""
+    from sigforge.api.bridge_copilot import router as copilot_router
     from sigforge.api.bridge_governance import router as governance_router
     from sigforge.api.bridge_lifecycle import router as lifecycle_router
     from sigforge.api.bridge_notifications import router as notifications_router
@@ -723,6 +724,8 @@ def mount_frontend(app: Any) -> None:
     app.include_router(lifecycle_router)
     app.include_router(research_router)
     app.include_router(notifications_router)
+    # Includes the copilot router's startup recovery (merged lifespan).
+    app.include_router(copilot_router)
     if _DIST.is_dir():
         app.mount("/ui/react", StaticFiles(directory=str(_DIST), html=True), name="frontend")
 

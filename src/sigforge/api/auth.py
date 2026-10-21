@@ -30,6 +30,8 @@ _SENSITIVE_READ_PREFIXES = (
     "/api/decision/pipeline",
     # Masked, but still exposes SMTP user and recipient addresses.
     "/api/notifications",
+    # Research copilot: session transcripts and the LLM-backed loop.
+    "/api/copilot",
 )
 _SAFE_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
 

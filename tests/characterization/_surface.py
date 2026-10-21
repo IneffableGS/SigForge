@@ -54,6 +54,7 @@ OFFLINE_GET_PATHS = (
     "/api/infra/p4/jobs",
     "/api/research/p1/pre-registered",
     "/api/models/experiments",
+    "/api/copilot/skills",
 )
 
 

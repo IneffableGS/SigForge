@@ -39,6 +39,13 @@
   "status": 200,
   "status_without_key": 200
  },
+ "/api/copilot/skills": {
+  "shape": {
+   "skills": "list"
+  },
+  "status": 200,
+  "status_without_key": 401
+ },
  "/api/governance/kill-switch/status": {
   "shape": {
    "kill_armed": "bool",
