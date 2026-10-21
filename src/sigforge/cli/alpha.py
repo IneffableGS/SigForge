@@ -702,8 +702,7 @@ def cmd_alpha_agent_draft(args: argparse.Namespace) -> int:
     (PENDING, all-pass) and eliminated items (ELIMINATED, reason_code) to the
     draft store. Machines never write to the Lifecycle Ledger.
     """
-    from sigforge.layer7_evolution.alpha.batch import DraftBatch, process_batch
-    from sigforge.layer7_evolution.alpha.research_agent import generate_drafts
+    from sigforge.application.alpha_draft_batch import run_draft_batch
     from sigforge.layer7_evolution.alpha.research_directive import ResearchDirective
 
     db_path, store_path = _paths(args.data_dir)
@@ -720,41 +719,25 @@ def cmd_alpha_agent_draft(args: argparse.Namespace) -> int:
         memories = build_memory_view(registry)
     finally:
         ledger.close()
-    drafts = asyncio.run(generate_drafts(
-        directive,
+    payload = run_draft_batch(
         memories=memories,
+        store_path=store_path,
+        directive=directive,
         seed=args.seed,
         use_llm=not args.no_llm,
-    ))
-    batch_id = _new_batch_id()
-    generated_at = datetime.now(timezone.utc).isoformat(timespec="seconds")
-    result = process_batch(
-        drafts, directive=directive, memories=memories,
-        batch_id=batch_id, generated_at=generated_at,
     )
-    store = DraftStore(store_path)
-    for draft in (*result.survivors, *result.eliminated):
-        store.save(draft)
-    batch = DraftBatch(
-        batch_id=batch_id,
-        directive_hash=directive.directive_hash(),
-        generated_at=generated_at,
-        items=tuple(d.draft_id for d in (*result.survivors, *result.eliminated)),
-    )
-    payload = {
-        "batch": batch.to_dict(),
-        "survivors": [d.to_dict() for d in result.survivors],
-        "eliminated": [d.to_dict() for d in result.eliminated],
-        "queue": [d.draft_id for d in result.survivors],
-    }
     if args.json:
         print(json.dumps(payload, ensure_ascii=False, indent=2))
         return 0
-    print(f"batch {batch.batch_id} (directive {batch.directive_hash[:8]}): "
-          f"{len(result.survivors)} queued, {len(result.eliminated)} eliminated")
-    for draft in result.eliminated:
+    batch = payload["batch"]
+    store = DraftStore(store_path)
+    survivors = [store.load(draft["draft_id"]) for draft in payload["survivors"]]
+    eliminated = [store.load(draft["draft_id"]) for draft in payload["eliminated"]]
+    print(f"batch {batch['batch_id']} (directive {batch['directive_hash'][:8]}): "
+          f"{len(survivors)} queued, {len(eliminated)} eliminated")
+    for draft in eliminated:
         print(f"  eliminated {draft.draft_id}: {draft.review_reason or 'machine gate failed'}")
-    for draft in result.survivors:
+    for draft in survivors:
         print(f"  queued    {_draft_line(draft)}")
     return 0
 
