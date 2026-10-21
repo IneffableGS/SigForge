@@ -678,6 +678,7 @@ def create_app(
             horizon=horizon,
             window_days=window_days,
             include_ic_series=ic_series,
+            decay_horizons=app.state.sf.settings.factor_lab.forward_horizons,
         )
         return report.model_dump()
 

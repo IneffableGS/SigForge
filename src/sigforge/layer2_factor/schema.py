@@ -63,6 +63,15 @@ class FactorDecayResult(BaseModel):
     message: str = ""
 
 
+class HorizonDecay(BaseModel):
+    """Non-authoritative display evidence; half_life_hours == -1.0 means persistent."""
+
+    half_life_hours: float | None = None
+    points: int = 0
+    ic_by_horizon: dict[str, float] = Field(default_factory=dict)
+    reason: str | None = None
+
+
 class FactorReport(BaseModel):
     factor_id: str
     horizon: str
@@ -71,6 +80,8 @@ class FactorReport(BaseModel):
     quintiles: QuintileSummary
     decay: FactorDecayResult
     ic_series: list[FactorICSeriesPoint] = Field(default_factory=list)
+    horizon_decay: HorizonDecay | None = None
+    value_percentiles: dict[str, float] | None = None
     message: str = ""
 
 

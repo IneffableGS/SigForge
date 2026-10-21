@@ -225,8 +225,10 @@ def build_factor_report(
     horizon: str,
     window_days: int,
     include_ic_series: bool = False,
+    decay_horizons: list[str] | None = None,
 ) -> FactorReport:
     from sigforge.layer2_factor.ic import compute_ic_from_store
+    from sigforge.layer2_factor.ic_profile import horizon_half_life, value_percentiles
 
     ic = compute_ic_from_store(
         store,
@@ -257,6 +259,28 @@ def build_factor_report(
         window_days=window_days,
     ) if include_ic_series else []
 
+    horizon_decay = None
+    if decay_horizons:
+        ic_by_horizon: dict[str, float] = {}
+        for h in dict.fromkeys(decay_horizons):
+            pts = _ic_series(
+                store,
+                exchange=exchange,
+                factor_id=factor_id,
+                horizon=h,
+                window_days=window_days,
+            )
+            if pts:
+                ic_by_horizon[h] = sum(p.ic for p in pts) / len(pts)
+        horizon_decay = horizon_half_life(ic_by_horizon)
+
+    panel_values: list[float] = []
+    for ts in store.list_timestamps(exchange=exchange, limit=max(window_days, 10)):
+        for fac in store.load_panel(ts=ts, exchange=exchange).values():
+            if factor_id in fac:
+                panel_values.append(float(fac[factor_id]))
+    percentiles = value_percentiles(panel_values)
+
     message = ""
     if ic.sample_n == 0:
         message = "no IC samples; run factor compute to populate panel"
@@ -271,6 +295,8 @@ def build_factor_report(
         quintiles=quintiles,
         decay=decay,
         ic_series=series,
+        horizon_decay=horizon_decay,
+        value_percentiles=percentiles,
         message=message,
     )
 

@@ -107,6 +107,7 @@ def cmd_factor_report(args: argparse.Namespace) -> int:
         horizon=args.horizon,
         window_days=window,
         include_ic_series=args.ic_series,
+        decay_horizons=app.settings.factor_lab.forward_horizons,
     )
     if args.json:
         print(json.dumps(report.model_dump(), ensure_ascii=False, indent=2))
