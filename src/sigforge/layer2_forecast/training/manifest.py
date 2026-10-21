@@ -190,6 +190,27 @@ def load_run_manifests(artifact_dir: str | Path) -> list[RunManifest]:
     return out
 
 
+def select_manifest_for_artifact(
+    manifests: list[RunManifest],
+    *,
+    symbol: str,
+    horizon: int,
+    artifact_fingerprint: str,
+) -> RunManifest | None:
+    """The manifest that lists this artifact, among those for symbol + horizon.
+
+    A retrain keeps the model_id, so earlier runs' manifests for the same model stay
+    on disk and their file order (content hash) says nothing about recency. When no
+    manifest lists the artifact the first match is returned, so the admission gate
+    still reports the fingerprint mismatch.
+    """
+    matches = [m for m in manifests if m.symbol == symbol and m.horizon == horizon]
+    for manifest in matches:
+        if artifact_fingerprint in (manifest.artifact_fingerprints or {}).values():
+            return manifest
+    return matches[0] if matches else None
+
+
 def write_manifests_for_results(
     results: list[Any],
     *,

@@ -17,6 +17,8 @@ class TrainingRow:
     label: int
     forward_return: float
     regime: str = "ranging"
+    # Label horizon in bars: the label is realized at bar_index + horizon.
+    horizon: int | None = None
 
 
 FeatureSet = Literal["ohlcv", "extended"]
@@ -62,6 +64,7 @@ def build_training_rows(
                 label=direction_label(fwd, threshold=direction_threshold),
                 forward_return=fwd,
                 regime=detect_training_regime_v3(window),
+                horizon=horizon,
             )
         )
     return rows

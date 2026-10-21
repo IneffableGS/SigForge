@@ -206,6 +206,7 @@ def build_ml_direction_admission_status(
     from sigforge.layer2_forecast.training.manifest import (
         artifact_fingerprint,
         load_run_manifests,
+        select_manifest_for_artifact,
     )
     from sigforge.layer7_evolution.promotion.registry import PromotionRegistry
 
@@ -264,13 +265,11 @@ def build_ml_direction_admission_status(
             metadata = load_artifact_metadata(path)
             actual_fp = artifact_fingerprint(path)
             metadata_horizon = int(metadata.get("horizon", horizon))
-            manifest = next(
-                (
-                    m
-                    for m in manifests
-                    if m.symbol == symbol and m.horizon == metadata_horizon
-                ),
-                None,
+            manifest = select_manifest_for_artifact(
+                manifests,
+                symbol=symbol,
+                horizon=metadata_horizon,
+                artifact_fingerprint=actual_fp,
             )
             gate = ModelAdmissionGate(
                 registry=registry, lifecycle_registry=lifecycle_registry

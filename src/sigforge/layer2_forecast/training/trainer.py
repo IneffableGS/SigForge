@@ -85,11 +85,14 @@ class DirectionTrainer:
         train_count = 0
         best_params: dict | None = None
 
+        # Row j's label is realized at bar j + horizon, so the purge is at least the
+        # horizon: a shorter one trains on labels that do not exist yet at the test bar.
+        purge_gap = max(config.purge_gap, config.horizon)
         wf_pairs = walkforward_oos_indices(
             len(rows),
             min_train_samples=config.min_train_samples,
             step=config.step,
-            purge_gap=config.purge_gap,
+            purge_gap=purge_gap,
             embargo_pct=config.embargo_pct,
         )
         for train_end, test_i in wf_pairs:
@@ -146,7 +149,7 @@ class DirectionTrainer:
                 "oos_samples": len(oos_true),
                 "regime_metrics": regime_metrics,
                 "best_params": best_params,
-                "purge_gap": config.purge_gap,
+                "purge_gap": purge_gap,
                 "embargo_pct": config.embargo_pct,
                 "feature_means": feature_means,
                 "feature_stds": feature_stds,

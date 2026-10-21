@@ -388,3 +388,55 @@ def test_resolve_target_stage_fail_closed_mapping() -> None:
     assert resolve_target_stage(config_dir="config/soak_demo") == "demo"
     assert resolve_target_stage(config_dir="config/small_live") == "small_live"
     assert resolve_target_stage(config_dir="config") is None
+
+
+def _write_stale_manifest(artifact_dir: Path, *, horizon: int = HORIZON) -> None:
+    """A superseded run's manifest for the same model, sorted ahead of the current one."""
+    core = {
+        "model_id": _mid(horizon=horizon),
+        "symbol": SYMBOL,
+        "horizon": horizon,
+        "config_fingerprint": CFG,
+        "feature_schema_version": 3,
+        "data": {"count": 90},
+        "artifact_fingerprints": {"model": "0" * 64},
+    }
+    fingerprint = hashlib.sha256(
+        json.dumps(core, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
+    ).hexdigest()
+    payload = dict(core, generated_at="2026-08-01T00:00:00+00:00", manifest_fingerprint=fingerprint)
+    # load_run_manifests reads files in reverse name order; "ffff..." comes first.
+    (artifact_dir / "run_manifest-ffffffffffff.json").write_text(json.dumps(payload), encoding="utf-8")
+
+
+def test_retrained_artifact_binds_to_its_own_manifest(tmp_path) -> None:
+    artifact_dir = _setup_artifact_dir(tmp_path)
+    _write_stale_manifest(artifact_dir)
+    registry = _registry(tmp_path, "research")
+    model = _model(tmp_path, artifact_dir, stage="research", registry=registry)
+
+    assert model._resolve_artifact(SYMBOL, HORIZON) is not None
+    assert model._last_admission.allowed is True
+
+
+def test_admission_status_report_binds_to_the_artifact_manifest(tmp_path) -> None:
+    from sigforge.layer2_forecast.training.manifest import (
+        artifact_fingerprint,
+        load_run_manifests,
+        select_manifest_for_artifact,
+    )
+
+    artifact_dir = _setup_artifact_dir(tmp_path)
+    _write_stale_manifest(artifact_dir)
+    manifests = load_run_manifests(artifact_dir)
+    assert len(manifests) == 2
+    actual = artifact_fingerprint(artifact_dir / f"btc_usdt_h{HORIZON}.joblib")
+    chosen = select_manifest_for_artifact(
+        manifests, symbol=SYMBOL, horizon=HORIZON, artifact_fingerprint=actual
+    )
+    assert chosen is not None and actual in chosen.artifact_fingerprints.values()
+    # No manifest lists the artifact: fall back to the first match so the gate reports the mismatch.
+    fallback = select_manifest_for_artifact(
+        manifests, symbol=SYMBOL, horizon=HORIZON, artifact_fingerprint="f" * 64
+    )
+    assert fallback is manifests[0]

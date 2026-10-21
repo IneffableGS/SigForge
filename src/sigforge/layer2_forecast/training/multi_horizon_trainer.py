@@ -66,6 +66,7 @@ def build_joint_stacked_rows(
                     label=row.label,
                     forward_return=row.forward_return,
                     regime=row.regime,
+                    horizon=horizon,
                 )
             )
     stacked.sort(key=lambda r: (r.bar_index, r.features[HORIZON_FEATURE_NAME]))
@@ -124,8 +125,11 @@ class JointDirectionTrainer:
 
         start = config.min_train_samples
         for i in range(start, len(rows), config.step):
-            train_rows = rows[:i]
             test_row = rows[i]
+            # Only labels realized by the test bar (bar_index + horizon <= test bar).
+            train_rows = [r for r in rows[:i] if r.bar_index + r.horizon <= test_row.bar_index]
+            if len(train_rows) < config.min_train_samples:
+                continue
             model, _ = _fit_rows(train_rows, config, names)
             prob_raw = _predict_proba_up(model, test_row, names)
             oos_true.append(test_row.label)

@@ -204,6 +204,7 @@ class MLDirectionForecastModel:
         from sigforge.layer2_forecast.training.manifest import (
             artifact_fingerprint,
             load_run_manifests,
+            select_manifest_for_artifact,
         )
 
         metadata = load_artifact_metadata(path)
@@ -212,13 +213,12 @@ class MLDirectionForecastModel:
         manifest = None
         if self._artifact_dir is not None:
             metadata_horizon = int(metadata.get("horizon", horizon))
-            for candidate in load_run_manifests(self._artifact_dir):
-                if (
-                    candidate.symbol == symbol
-                    and candidate.horizon == metadata_horizon
-                ):
-                    manifest = candidate
-                    break
+            manifest = select_manifest_for_artifact(
+                load_run_manifests(self._artifact_dir),
+                symbol=symbol,
+                horizon=metadata_horizon,
+                artifact_fingerprint=actual_fingerprint,
+            )
         self._last_manifest_fingerprint = (
             manifest.manifest_fingerprint if manifest is not None else ""
         )
