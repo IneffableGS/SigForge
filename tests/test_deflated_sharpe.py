@@ -38,6 +38,7 @@ def _sample_std(values):
 
 def test_dsr_matches_manual_psr_formula():
     # Closed-form check: SR=0.15, skew=0, kurt=3 (normal), n=100, 1 trial.
+    # PSR = Phi((SR - SR*) / sigma(SR)), sigma(SR) already carries the 1/(n-1).
     res = evaluate_deflated_sharpe_from_stats(
         observed_sharpe=0.15,
         skewness_value=0.0,
@@ -46,10 +47,47 @@ def test_dsr_matches_manual_psr_formula():
         number_of_trials=1,
     )
     sigma = math.sqrt((1 - 0 + (3 - 1) / 4 * 0.15**2) / 99)
-    expected = NormalDist().cdf(0.15 * math.sqrt(99) / sigma)
+    expected = NormalDist().cdf(0.15 / sigma)
     assert res.deflated_sharpe_ratio == pytest.approx(expected, rel=1e-9)
+    assert res.deflated_sharpe_ratio == pytest.approx(0.93111, abs=1e-4)
     assert res.p_value == pytest.approx(1 - expected, rel=1e-9)
     assert res.expected_maximum_sharpe == 0.0  # single trial, zero benchmark
+
+
+@pytest.mark.parametrize(
+    ("sr", "skew", "kurt", "n", "trials"),
+    [(0.15, 0.0, 3.0, 100, 1), (0.08, -0.4, 5.0, 365, 20), (0.02, 0.3, 4.0, 60, 3)],
+)
+def test_dsr_matches_vectorbt_and_lean_forms(sr, skew, kurt, n, trials):
+    # vectorbt returns/metrics.py::deflated_sharpe_ratio:
+    #   Phi((SR - SR0) * sqrt(T - 1) / sqrt(1 - skew*SR + (kurt - 1)/4 * SR^2))
+    # LEAN Common/Statistics/Statistics.cs::ProbabilisticSharpeRatio:
+    #   Phi((SR - SR0) / sqrt((1 - skew*SR + (kurt - 1)/4 * SR^2) / (n - 1)))
+    res = evaluate_deflated_sharpe_from_stats(
+        observed_sharpe=sr,
+        skewness_value=skew,
+        kurtosis_value=kurt,
+        sample_length=n,
+        number_of_trials=trials,
+    )
+    sr0 = res.expected_maximum_sharpe
+    v = 1 - skew * sr + (kurt - 1) / 4 * sr**2
+    vectorbt_form = NormalDist().cdf((sr - sr0) * math.sqrt(n - 1) / math.sqrt(v))
+    lean_form = NormalDist().cdf((sr - sr0) / math.sqrt(v / (n - 1)))
+    assert res.deflated_sharpe_ratio == pytest.approx(vectorbt_form, rel=1e-9)
+    assert res.deflated_sharpe_ratio == pytest.approx(lean_form, rel=1e-9)
+
+
+def test_dsr_is_not_saturated_for_a_modest_sharpe():
+    # SR = 0.1 per period over 253 periods is roughly a 1.6 t-stat, not a certainty.
+    res = evaluate_deflated_sharpe_from_stats(
+        observed_sharpe=0.1,
+        skewness_value=0.0,
+        kurtosis_value=3.0,
+        sample_length=253,
+        number_of_trials=1,
+    )
+    assert 0.90 < res.deflated_sharpe_ratio < 0.97
 
 
 def test_more_trials_deflate_dsr():

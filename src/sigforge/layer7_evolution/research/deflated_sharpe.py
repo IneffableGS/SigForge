@@ -196,11 +196,10 @@ def _deflate(
         number_of_trials=number_of_trials,
         sharpe_variance=sigma**2,
     ) + benchmark_sharpe
-    # PSR with the deflation hurdle: DSR = Φ( (SR − SR*)·sqrt(n−1) / σ(SR) ),
-    # where SR* = benchmark + E[max SR] under N trials.
-    dsr = NormalDist().cdf(
-        ((observed_sharpe - expected_max) * math.sqrt(sample_length - 1)) / sigma
-    )
+    # PSR with the deflation hurdle: DSR = Φ( (SR − SR*) / σ(SR) ), where
+    # SR* = benchmark + E[max SR] under N trials. σ(SR) already carries the
+    # 1/(n−1) term, so this equals Φ( (SR − SR*)·sqrt(n−1) / sqrt(1 − γ3·SR + (γ4−1)/4·SR²) ).
+    dsr = NormalDist().cdf((observed_sharpe - expected_max) / sigma)
     p_value = 1.0 - dsr
     return DeflatedSharpeResult(
         observed_sharpe=observed_sharpe,
