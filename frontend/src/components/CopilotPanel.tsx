@@ -12,6 +12,7 @@ import {
   type CopilotSkill,
   type Turn,
 } from '../utils/copilotApi';
+import { confirmDisabled, finalAnswerText, toolStatusStyle } from '../utils/copilotView';
 
 export const COPILOT_FOOTER = 'Copilot 只读研究数据并起草待审假设；不能审批、晋级或下单。';
 
@@ -27,26 +28,30 @@ function secondsLeft(expiresAt: string, nowMs: number): number {
   return Math.max(0, Math.ceil((t - nowMs) / 1000));
 }
 
-const STATUS_STYLE: Record<string, string> = {
-  ok: 'bg-emerald-950 text-emerald-400 border-emerald-800',
-  completed: 'bg-emerald-950 text-emerald-400 border-emerald-800',
-  error: 'bg-rose-950 text-rose-400 border-rose-800',
-  failed: 'bg-rose-950 text-rose-400 border-rose-800',
-  rejected: 'bg-amber-950 text-amber-300 border-amber-800',
-  expired: 'bg-amber-950 text-amber-300 border-amber-800',
-};
+const RawText: React.FC<{ content: string }> = ({ content }) => (
+  <details className="rounded border border-slate-800 bg-slate-950/60 p-2 text-xs text-slate-300">
+    <summary className="cursor-pointer text-cyan-400">assistant（原始文本，默认折叠）</summary>
+    <pre className="whitespace-pre-wrap font-sans mt-2">{content}</pre>
+  </details>
+);
 
 const TurnView: React.FC<{ turn: Turn }> = ({ turn }) => {
   if (turn.role === 'assistant') {
+    // Only a final turn's parsed answer is shown; React renders it as plain text.
+    const answer = turn.status === 'final' ? finalAnswerText(turn.content) : null;
+    if (answer === null) return <RawText content={turn.content} />;
     return (
-      <details className="rounded border border-slate-800 bg-slate-950/60 p-2 text-xs text-slate-300">
-        <summary className="cursor-pointer text-cyan-400">assistant（原始文本，默认折叠）</summary>
-        <pre className="whitespace-pre-wrap font-sans mt-2">{turn.content}</pre>
-      </details>
+      <div className="space-y-1" data-testid="copilot-answer">
+        <div className="rounded border border-cyan-900 bg-slate-900/60 p-2 text-xs text-slate-100">
+          <span className="text-cyan-400 mr-2">copilot</span>
+          <span className="whitespace-pre-wrap font-sans">{answer}</span>
+        </div>
+        <RawText content={turn.content} />
+      </div>
     );
   }
   if (turn.role === 'tool') {
-    const style = STATUS_STYLE[turn.status ?? ''] ?? 'bg-slate-900 text-slate-300 border-slate-700';
+    const style = toolStatusStyle(turn.status);
     return (
       <div className="rounded border border-slate-800 bg-slate-950/60 p-2 text-xs text-slate-300 space-y-1">
         <div className="flex items-center gap-2">
@@ -125,8 +130,11 @@ export const CopilotPanel: React.FC = () => {
     }
   };
 
+  const remaining = pending ? secondsLeft(pending.expires_at, now) : 0;
+  const confirmLocked = confirmDisabled({ busy, operator, remaining });
+
   const handleConfirm = async (approve: boolean) => {
-    if (!session || !pending || !operator.trim()) return;
+    if (!session || !pending || confirmLocked) return;
     setBusy(true);
     try {
       apply(await confirm(session.session_id, pending.confirmation_id, approve, operator.trim()));
@@ -134,8 +142,6 @@ export const CopilotPanel: React.FC = () => {
       if (mounted.current) setBusy(false);
     }
   };
-
-  const remaining = pending ? secondsLeft(pending.expires_at, now) : 0;
 
   return (
     <div className="bg-[#0f172a] border border-cyan-900/60 rounded-xl p-5 shadow-2xl space-y-4" data-testid="copilot-panel">
@@ -232,14 +238,14 @@ export const CopilotPanel: React.FC = () => {
           <div className="flex gap-2">
             <button
               onClick={() => void handleConfirm(true)}
-              disabled={busy || !operator.trim()}
+              disabled={confirmLocked}
               className="flex-1 py-1.5 rounded bg-emerald-700 hover:bg-emerald-600 disabled:opacity-50 text-slate-950 font-bold"
             >
               Approve
             </button>
             <button
               onClick={() => void handleConfirm(false)}
-              disabled={busy || !operator.trim()}
+              disabled={confirmLocked}
               className="flex-1 py-1.5 rounded bg-slate-700 hover:bg-slate-600 disabled:opacity-50 text-slate-100 font-bold"
             >
               Reject
