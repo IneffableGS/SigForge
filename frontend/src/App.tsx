@@ -10,6 +10,7 @@ import { MarketRadar } from './components/MarketRadar';
 import { AuditTrail } from './components/AuditTrail';
 import { CommandConsole } from './components/CommandConsole';
 import { ResearchEvidenceView } from './components/ResearchEvidenceView';
+import { AttributionView } from './components/AttributionView';
 import { ControlledSimulationView } from './components/ControlledSimulationView';
 import { AIModelRegistryView } from './components/AIModelRegistryView';
 import { StrategyLifecycleView } from './components/StrategyLifecycleView';
@@ -363,6 +364,7 @@ const MainAppContent: React.FC = () => {
                 { id: 'evidence', label: 'Alpha Validation & Evidence', icon: BookOpen },
                 { id: 'lifecycle', label: 'Strategy Lifecycle Registry', icon: Layers },
                 { id: 'radar', label: 'Market Radar & Macro Flow', icon: Activity },
+                { id: 'attribution', label: 'Trade Attribution', icon: Layers },
               ].map(sub => {
                 const Icon = sub.icon;
                 const isSubActive = researchSubTab === sub.id;
@@ -386,6 +388,7 @@ const MainAppContent: React.FC = () => {
             {researchSubTab === 'evidence' && <ResearchEvidenceView />}
             {researchSubTab === 'lifecycle' && <StrategyLifecycleView />}
             {researchSubTab === 'radar' && <MarketRadar />}
+            {researchSubTab === 'attribution' && <AttributionView />}
           </div>
         )}
 
