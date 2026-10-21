@@ -307,3 +307,54 @@ def test_prompt_lists_only_registry_tools():
         assert forbidden not in lowered
     assert '"action"' in system
     assert user == ""
+
+
+def _recording_tool(name: str, risk: RiskTier, seen: list) -> CopilotTool:
+    def _run(ctx, args):
+        seen.append(dict(args))
+        return ToolResult("ok", {"ran": True})
+
+    return CopilotTool(name=name, risk=risk, description="records its args", params={}, run=_run)
+
+
+async def test_sensitive_arg_names_refused_for_readonly_tool(tmp_path):
+    seen: list = []
+    tools = {"peek": _recording_tool("peek", RiskTier.READONLY, seen)}
+    chat = FakeChat([_tool("peek", {"limit": 3, "api_token": "abc"}), _final("refused")])
+    session = await _engine(tmp_path, chat, FakeClock(), tools=tools).start("peek")
+    assert session.status == "completed"
+    assert seen == []
+    (tool_turn,) = _tool_turns(session)
+    assert tool_turn.status == "domain_error"
+    assert json.loads(tool_turn.content)["message"] == "sensitive argument names are not accepted"
+    assert tool_turn.args == {"limit": 3, "api_token": "***"}
+    stored = (tmp_path / "copilot" / "sessions" / f"{session.session_id}.json").read_text(encoding="utf-8")
+    assert '"api_token":"***"' in stored
+
+
+async def test_sensitive_arg_names_refused_for_draft_tool_without_pausing(tmp_path):
+    chat = FakeChat([_tool("draft_hypotheses", {**_DRAFT_ARGS, "password": "pw"}), _final("refused")])
+    session = await _engine(tmp_path, chat, FakeClock()).start("draft with a password")
+    assert session.status == "completed"
+    assert session.pending is None
+    (tool_turn,) = _tool_turns(session)
+    assert tool_turn.tool == "draft_hypotheses"
+    assert tool_turn.status == "domain_error"
+    assert json.loads(tool_turn.content)["message"] == "sensitive argument names are not accepted"
+    assert _drafts(tmp_path) == []
+
+
+async def test_approved_run_executes_exactly_the_confirmed_args(tmp_path):
+    seen: list = []
+    tools = {"write_it": _recording_tool("write_it", RiskTier.DRAFT_WRITE, seen)}
+    args = {"symbols": ["BTC/USDT", "ETH/USDT"], "budget": 3, "nested": {"a": [1, 2]}}
+    chat = FakeChat([_tool("write_it", args), _final("done")])
+    engine = _engine(tmp_path, chat, FakeClock(), tools=tools)
+    paused = await engine.start("write")
+    assert paused.pending.args == args
+    assert json.dumps(args, ensure_ascii=False) in paused.pending.description
+    done = await engine.confirm(
+        paused.session_id, paused.pending.confirmation_id, approve=True, operator="alice"
+    )
+    assert done.status == "completed"
+    assert seen == [args]

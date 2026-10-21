@@ -3,7 +3,9 @@
 * ``READONLY`` tools run directly.
 * ``DRAFT_WRITE`` tools pause the session (``awaiting_confirmation``) until a
   human confirms within ``CONFIRMATION_TTL_SECONDS``; expiry or rejection means
-  the tool is NOT executed.
+  the tool is NOT executed. An approval runs exactly the pending args.
+* A tool call with a sensitive-looking arg name (``mask_args`` would change
+  it) is refused as ``domain_error``: it is neither run nor paused.
 * A contract failure gets one corrective re-ask; a second consecutive one fails
   the session. A per-tool circuit breaker stops tools that keep failing.
 * Every turn is persisted, so a session survives an engine restart.
@@ -44,6 +46,7 @@ CONFIRMATION_TTL_SECONDS = 300
 MAX_STEPS = 12
 _MAX_TOKENS = 1200
 _TEMPERATURE = 0.2
+_SENSITIVE_ARGS_MESSAGE = "sensitive argument names are not accepted"
 
 
 class SessionNotFound(LookupError):
@@ -182,7 +185,7 @@ class CopilotEngine:
                 continue
             contract_failed = False
 
-            args = mask_args(action.args)
+            args = action.args
             tool = self._tools.get(action.tool)
             if tool is None:
                 self._append_tool_result(session, action.tool, args, ToolResult("domain_error", {}, "unknown tool"))
@@ -190,14 +193,21 @@ class CopilotEngine:
             if self._breaker.tripped(tool.name):
                 self._append_tool_result(session, tool.name, args, ToolResult("infra_error", {}, "circuit open"))
                 continue
+            if mask_args(args) != args:
+                # Refuse rather than run/pause with masked values: a tool must
+                # only ever run with exactly the args a human could see.
+                self._append_tool_result(
+                    session, tool.name, args, ToolResult("domain_error", {}, _SENSITIVE_ARGS_MESSAGE)
+                )
+                continue
             if tool.risk is RiskTier.READONLY:
                 result = await self._execute(tool, args)
                 self._append_tool_result(session, tool.name, args, result)
                 continue
 
             # DRAFT_WRITE (and any future non-readonly tier): pause for a human.
-            # Pending args are the masked args, so nothing sensitive is persisted
-            # and the confirmed run uses exactly what the human saw.
+            # Sensitive arg names were refused above, so the pending args are
+            # exactly what the human sees and exactly what an approval runs.
             session.pending = PendingConfirmation(
                 confirmation_id=uuid4().hex,
                 tool=tool.name,

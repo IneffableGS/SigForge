@@ -59,3 +59,33 @@ def test_trailing_newline_id_rejected(tmp_path):
 
 def test_list_recent_missing_root(tmp_path):
     assert SessionStore(tmp_path / "none").list_recent() == []
+
+
+def test_recover_interrupted_fails_running_only(tmp_path):
+    store = SessionStore(tmp_path / "s")
+    running = _s(1)
+    awaiting = _s(2)
+    awaiting.status = "awaiting_confirmation"
+    awaiting.pending = PendingConfirmation(
+        confirmation_id="c2", tool="draft_hypotheses", args={}, description="d",
+        expires_at=T0 + timedelta(seconds=300))
+    completed = _s(3)
+    completed.status = "completed"
+    for s in (running, awaiting, completed):
+        store.save(s)
+    later = T0 + timedelta(hours=1)
+    assert store.recover_interrupted(later) == 1
+    recovered = store.load(running.session_id)
+    assert recovered.status == "failed"
+    assert recovered.failure == "INTERRUPTED_BY_RESTART"
+    assert recovered.turns[-1].role == "note"
+    assert recovered.turns[-1].at == later
+    assert store.load(awaiting.session_id) == awaiting
+    assert store.load(completed.session_id) == completed
+    assert store.recover_interrupted(later) == 0
+
+
+def test_recover_interrupted_missing_root_creates_nothing(tmp_path):
+    store = SessionStore(tmp_path / "none")
+    assert store.recover_interrupted(T0) == 0
+    assert not (tmp_path / "none").exists()

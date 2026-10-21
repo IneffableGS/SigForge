@@ -68,3 +68,13 @@ def test_read_skill_unknown_is_domain_error():
     res = build_tool_registry()["read_skill"].run(ctx, {"name": "nope"})
     assert res.status == "domain_error"
     assert skill_text("nope") is None
+
+
+def test_every_skill_prompt_has_checkpoint_rule_and_no_approve():
+    from sigforge.application.copilot.prompt import CHECKPOINT_RULE, build_prompt
+
+    assert "[CHECKPOINT]" in CHECKPOINT_RULE
+    for name in load_skills():
+        system, _ = build_prompt(build_tool_registry(), skill_text(name), [])
+        assert "approve" not in system.lower(), name
+        assert CHECKPOINT_RULE in system, name

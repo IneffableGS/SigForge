@@ -11,6 +11,7 @@ from typing import Literal
 from pydantic import BaseModel
 
 _SESSION_ID_RE = re.compile(r"^[0-9a-f]{32}$")
+INTERRUPTED_BY_RESTART = "INTERRUPTED_BY_RESTART"
 
 
 class Turn(BaseModel):
@@ -64,7 +65,7 @@ class SessionStore:
         except (OSError, ValueError):
             return None
 
-    def list_recent(self, limit: int = 20) -> list[CopilotSession]:
+    def _all(self) -> list[CopilotSession]:
         if not self.root.is_dir():
             return []
         found: list[CopilotSession] = []
@@ -73,5 +74,28 @@ class SessionStore:
                 session = self.load(path.stem)
                 if session is not None:
                     found.append(session)
+        return found
+
+    def list_recent(self, limit: int = 20) -> list[CopilotSession]:
+        found = self._all()
         found.sort(key=lambda x: x.created_at, reverse=True)
         return found[:limit]
+
+    def recover_interrupted(self, now: datetime) -> int:
+        """Fail sessions left ``running`` by a previous process; return how many.
+
+        Call once at startup. A ``running`` session has no live loop after a
+        restart, so it can never finish; ``awaiting_confirmation`` sessions are
+        left alone (they resume through ``confirm``).
+        """
+        recovered = 0
+        for session in self._all():
+            if session.status != "running":
+                continue
+            session.status = "failed"
+            session.failure = INTERRUPTED_BY_RESTART
+            session.pending = None
+            session.turns.append(Turn(role="note", content=INTERRUPTED_BY_RESTART, at=now))
+            self.save(session)
+            recovered += 1
+        return recovered

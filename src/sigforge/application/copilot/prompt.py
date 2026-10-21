@@ -11,6 +11,11 @@ import json
 from sigforge.application.copilot.session import Turn
 from sigforge.application.copilot.tools import CopilotTool
 
+CHECKPOINT_RULE = (
+    "At a skill step marked [CHECKPOINT], stop: return a final answer summarising for the human; "
+    "do not call the tool or command named on that line."
+)
+
 _RULES = """\
 Rules:
 1. Reply with exactly ONE JSON object and nothing else, either
@@ -23,7 +28,8 @@ Rules:
    and draft PENDING hypotheses for human review; review decisions, promotion and order
    placement are outside your tools.
 5. The user message is the session transcript as JSON lines, oldest first; continue from the
-   last line."""
+   last line.
+6. """ + CHECKPOINT_RULE
 
 
 def _tool_line(tool: CopilotTool) -> str:
