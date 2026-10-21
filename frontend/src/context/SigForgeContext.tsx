@@ -36,6 +36,7 @@ import {
 import { evaluateStrategyLeverage, USER_FAVORITE_LEVERAGE } from '../utils/leverageBrackets';
 import { apiFetch } from '../utils/api';
 import {
+  interpretKillSwitchResponse,
   mapSafetyStatus,
   opensBlocked,
   MAINNET_EXTERNAL_ONLY,
@@ -784,6 +785,11 @@ export const SigForgeProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     setLatestAnalysis(null);
   }, [selectedSymbol]);
 
+  // A drafted intent is bound to its environment; drop it when the environment changes.
+  useEffect(() => {
+    setPendingIntent(null);
+  }, [environment]);
+
   // Run Authoritative Analyze pipeline (Phase 2: L1 -> L2 -> L3 -> L4 Real Backend Engine)
   const runAnalysis = useCallback(async (symbolOverride?: MarketSymbol, openModal: boolean = true) => {
     const sym = symbolOverride || selectedSymbol;
@@ -986,7 +992,7 @@ export const SigForgeProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         addAuditLog({
           level: 'ERROR',
           plane: 'Policy',
-          message: 'Intent generation rejected: System safety state is HALTED (Kill Switch active).',
+          message: `Intent generation rejected: 新开仓被阻止：safety state = ${safetyState}`,
         });
         return null;
       }
@@ -1110,6 +1116,10 @@ export const SigForgeProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       return { success: false, error: 'No active intent matching ticket ID' };
     }
 
+    if (pendingIntent.environment !== environment) {
+      return { success: false, error: '环境已切换，请重新起草 TradeIntent' };
+    }
+
     // Mainnet orders are never dispatched from the browser: only the backend
     // POST /trade path (API key + D7 authorization + HITL) may place them.
     if (pendingIntent.environment === 'mainnet') {
@@ -1198,7 +1208,7 @@ export const SigForgeProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     });
 
     return { success: true, orderId: fill.fillId };
-  }, [pendingIntent, safetyState, marketSnapshots, addAuditLog]);
+  }, [pendingIntent, environment, safetyState, marketSnapshots, addAuditLog]);
 
   // Reject Intent
   const rejectIntent = useCallback((intentId: string, reason: string = 'Operator rejected intent') => {
@@ -1252,19 +1262,13 @@ export const SigForgeProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ reason, operator: 'react-ui', confirm }),
         });
-        if (!res.ok) {
-          let detail = res.statusText;
-          try {
-            const body = await res.json();
-            if (body && body.detail !== undefined) {
-              detail = typeof body.detail === 'string' ? body.detail : JSON.stringify(body.detail);
-            }
-          } catch {
-            /* non-JSON error body */
-          }
-          return { ok: false, error: `${res.status} ${detail}` };
+        let body: unknown = null;
+        try {
+          body = await res.json();
+        } catch {
+          /* non-JSON body */
         }
-        return { ok: true };
+        return interpretKillSwitchResponse(res.status, body, res.statusText || 'Unauthorized');
       } catch (e) {
         return { ok: false, error: e instanceof Error ? e.message : String(e) };
       }

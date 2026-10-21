@@ -192,7 +192,7 @@ export const ExecutionPanel: React.FC = () => {
   const handleCreateIntent = () => {
     setBlockMessage(null);
     if (opensBlocked(safetyState)) {
-      setBlockMessage('Execution halted: Kill Switch is currently active.');
+      setBlockMessage(`新开仓被阻止：safety state = ${safetyState}`);
       return;
     }
     if (positions.length >= 3) {
@@ -1060,7 +1060,7 @@ export const ExecutionPanel: React.FC = () => {
           >
             <span>
               {opensBlocked(safetyState)
-                ? 'EXECUTION HALTED (KILL SWITCH)'
+                ? `OPENS BLOCKED (SAFETY: ${safetyState})`
                 : positions.length >= 3
                 ? 'MAX 3 POSITIONS REACHED'
                 : `DRAFT ${direction} INTENT`}
@@ -1100,12 +1100,16 @@ export const ExecutionPanel: React.FC = () => {
               <div className="py-10 text-center text-slate-400 text-xs font-mono space-y-1.5">
                 <div className="font-bold text-slate-300">
                   {environment === 'mainnet'
-                    ? 'Binance 实盘账户中当前无任何活动持仓（真实状态，非假仓位）。'
+                    ? binanceAccount?.authenticated
+                      ? 'Binance 实盘账户中当前无任何活动持仓（真实状态，非假仓位）。'
+                      : '账户未认证：无法读取 Binance 持仓（--）'
                     : '本地模拟账本（非 OMS truth）中无持仓。'}
                 </div>
                 <div className="text-[11px] text-slate-400">
                   {environment === 'mainnet'
-                    ? '已通过 fapi.binance.com 真实账本核对：持仓数量为 0。'
+                    ? binanceAccount?.authenticated
+                      ? '已通过 fapi.binance.com 真实账本核对：持仓数量为 0。'
+                      : '--'
                     : '点击左侧 DRAFT INTENT 可发起模拟下单流程。'}
                 </div>
               </div>

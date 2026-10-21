@@ -84,7 +84,9 @@ export const DecisionCouncil: React.FC<{ onNavigateToExecution?: () => void }> =
     if (opensBlocked(safetyState)) {
       setIntentFeedback({
         type: 'ERROR',
-        message: '无法生成交易意图：系统处于紧急熔断停机状态 (Kill Switch Active)。请先在顶部菜单解除熔断。',
+        message:
+          `新开仓被阻止：safety state = ${safetyState}` +
+          (safetyState === 'UNKNOWN' ? '（后端状态未知，无法确认）。' : '。请先在顶部菜单处理熔断状态。'),
       });
       return;
     }

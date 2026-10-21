@@ -28,6 +28,29 @@ export function mapSafetyStatus(status: KillSwitchStatus | null): SafetyState {
   }
 }
 
+/**
+ * Interpret a kill-switch POST response. The backend answers refused
+ * transitions (e.g. resume with truth_not_verified) with HTTP 200 and
+ * `ok:false`, so HTTP success alone is not acceptance.
+ */
+export function interpretKillSwitchResponse(
+  httpStatus: number,
+  body: unknown,
+  fallbackDetail = 'Unauthorized',
+): { ok: boolean; error?: string } {
+  const obj = body !== null && typeof body === 'object' ? (body as Record<string, unknown>) : null;
+  if (httpStatus >= 200 && httpStatus < 300) {
+    if (obj && obj.ok === true) return { ok: true };
+    const msg = obj && obj.message !== undefined && obj.message !== null ? String(obj.message) : 'rejected';
+    return { ok: false, error: `${httpStatus} ${msg}` };
+  }
+  let detail = fallbackDetail;
+  if (obj && obj.detail !== undefined) {
+    detail = typeof obj.detail === 'string' ? obj.detail : JSON.stringify(obj.detail);
+  }
+  return { ok: false, error: `${httpStatus} ${detail}` };
+}
+
 export function opensBlocked(state: SafetyState): boolean {
   return state !== 'NORMAL';
 }

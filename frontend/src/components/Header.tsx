@@ -521,15 +521,20 @@ export const Header: React.FC<HeaderProps> = ({ activeTab, setActiveTab, onNavig
                   setKillBusy(true);
                   setKillError(null);
                   const reason = killReason.trim();
-                  const result =
-                    safetyState === 'HALTED'
-                      ? await resumeTrading(reason)
-                      : await engageKillSwitch(reason);
-                  setKillBusy(false);
-                  if (result.ok) {
-                    setShowKillSwitchModal(false);
-                  } else {
-                    setKillError(result.error ?? 'Unknown error');
+                  try {
+                    const result =
+                      safetyState === 'HALTED'
+                        ? await resumeTrading(reason)
+                        : await engageKillSwitch(reason);
+                    if (result.ok) {
+                      setShowKillSwitchModal(false);
+                    } else {
+                      setKillError(result.error ?? 'Unknown error');
+                    }
+                  } catch (e) {
+                    setKillError(e instanceof Error ? e.message : String(e));
+                  } finally {
+                    setKillBusy(false);
                   }
                 }}
                 className="px-4 py-2 rounded-lg text-xs font-bold bg-rose-600 text-white hover:bg-rose-500 disabled:opacity-40 disabled:cursor-not-allowed"
@@ -571,17 +576,19 @@ export const Header: React.FC<HeaderProps> = ({ activeTab, setActiveTab, onNavig
                 onClick={() => setShowFlattenConfirmModal(false)}
                 className="px-4 py-2 rounded-lg text-xs font-bold text-slate-300 hover:bg-slate-800"
               >
-                Cancel
+                {environment === 'mainnet' ? 'Close' : 'Cancel'}
               </button>
-              <button
-                onClick={() => {
-                  triggerEmergencyFlatten();
-                  setShowFlattenConfirmModal(false);
-                }}
-                className="px-4 py-2 rounded-lg text-xs font-bold bg-amber-600 text-slate-950 hover:bg-amber-500 font-extrabold shadow-md shadow-amber-600/30"
-              >
-                Execute Flatten Now
-              </button>
+              {environment !== 'mainnet' && (
+                <button
+                  onClick={() => {
+                    triggerEmergencyFlatten();
+                    setShowFlattenConfirmModal(false);
+                  }}
+                  className="px-4 py-2 rounded-lg text-xs font-bold bg-amber-600 text-slate-950 hover:bg-amber-500 font-extrabold shadow-md shadow-amber-600/30"
+                >
+                  Execute Flatten Now
+                </button>
+              )}
             </div>
           </div>
         </div>

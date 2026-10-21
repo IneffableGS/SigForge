@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
+  interpretKillSwitchResponse,
   mapSafetyStatus,
   opensBlocked,
   MAINNET_EXTERNAL_ONLY,
@@ -40,6 +41,33 @@ describe('opensBlocked', () => {
     expect(opensBlocked('DEGRADED')).toBe(true);
     expect(opensBlocked('HALTED')).toBe(true);
     expect(opensBlocked('UNKNOWN')).toBe(true);
+  });
+});
+
+describe('interpretKillSwitchResponse', () => {
+  it('accepts 2xx with ok:true', () => {
+    expect(interpretKillSwitchResponse(200, { ok: true })).toEqual({ ok: true });
+  });
+  it('reports a 200 ok:false refusal', () => {
+    expect(interpretKillSwitchResponse(200, { ok: false, message: 'truth_not_verified' })).toEqual({
+      ok: false,
+      error: '200 truth_not_verified',
+    });
+  });
+  it('reports 401 detail', () => {
+    expect(interpretKillSwitchResponse(401, { detail: 'Unauthorized' })).toEqual({ ok: false, error: '401 Unauthorized' });
+  });
+  it('reports 422 detail', () => {
+    expect(interpretKillSwitchResponse(422, { detail: 'KILL_SWITCH_RESUME_REJECTED: bad' }).error).toBe(
+      '422 KILL_SWITCH_RESUME_REJECTED: bad',
+    );
+  });
+  it('stringifies non-string detail', () => {
+    expect(interpretKillSwitchResponse(422, { detail: [{ a: 1 }] }).error).toBe('422 [{"a":1}]');
+  });
+  it('treats non-object body as refusal', () => {
+    expect(interpretKillSwitchResponse(200, null)).toEqual({ ok: false, error: '200 rejected' });
+    expect(interpretKillSwitchResponse(500, 'x', 'Server Error')).toEqual({ ok: false, error: '500 Server Error' });
   });
 });
 

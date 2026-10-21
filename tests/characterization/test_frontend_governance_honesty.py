@@ -79,6 +79,18 @@ def test_no_fabricated_status_text() -> None:
     assert offenders == []
 
 
+def test_mainnet_empty_positions_do_not_claim_ledger_check_unauthenticated() -> None:
+    panel = (FRONTEND_SRC / "components" / "ExecutionPanel.tsx").read_text(encoding="utf-8")
+    assert "账户未认证：无法读取 Binance 持仓" in panel
+    idx = panel.index("真实账本核对")
+    assert "binanceAccount?.authenticated" in panel[max(0, idx - 300) : idx]
+
+
+def test_kill_switch_response_body_is_interpreted() -> None:
+    ctx = (FRONTEND_SRC / "context" / "SigForgeContext.tsx").read_text(encoding="utf-8")
+    assert "interpretKillSwitchResponse(" in ctx
+
+
 def test_refusal_copy_present() -> None:
     safety = (FRONTEND_SRC / "utils" / "safety.ts").read_text(encoding="utf-8")
     assert MAINNET_EXTERNAL_ONLY in safety
