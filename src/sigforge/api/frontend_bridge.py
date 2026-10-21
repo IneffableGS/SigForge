@@ -711,6 +711,7 @@ def mount_frontend(app: Any) -> None:
     """Mount the frontend bridge routes and static SPA files."""
     from sigforge.api.bridge_copilot import router as copilot_router
     from sigforge.api.bridge_governance import router as governance_router
+    from sigforge.api.bridge_jobs import router as jobs_router
     from sigforge.api.bridge_lifecycle import router as lifecycle_router
     from sigforge.api.bridge_notifications import router as notifications_router
     from sigforge.api.bridge_pipeline import router as pipeline_router
@@ -726,6 +727,8 @@ def mount_frontend(app: Any) -> None:
     app.include_router(notifications_router)
     # Includes the copilot router's startup recovery (merged lifespan).
     app.include_router(copilot_router)
+    # Includes the jobs router's startup recovery of interrupted jobs (merged lifespan).
+    app.include_router(jobs_router)
     if _DIST.is_dir():
         app.mount("/ui/react", StaticFiles(directory=str(_DIST), html=True), name="frontend")
 

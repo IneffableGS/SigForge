@@ -25,6 +25,7 @@ import asyncio
 import logging
 import math
 import re
+from collections.abc import Callable
 from datetime import datetime, timezone
 from typing import Any
 
@@ -743,41 +744,43 @@ def _scan_sort_key(item: dict[str, Any]) -> tuple:
     )
 
 
-@router.get("/decision/pipeline/analyze-all")
-async def bridge_decision_pipeline_analyze_all(request: Request) -> Any:
-    """Universe L1-L4 scan: bounded concurrency, per-symbol errors, time budget."""
+class ScanInProgress(RuntimeError):
+    """Another universe scan is already running in this process."""
+
+
+class UniverseUnavailable(RuntimeError):
+    """The universe listing could not be loaded."""
+
+
+async def run_universe_scan(
+    app: Any,
+    *,
+    timeframe: str,
+    balance: float,
+    limit: int,
+    budget: float,
+    on_progress: Callable[[dict], None] | None = None,
+) -> dict[str, Any]:
+    """Universe L1-L4 scan: bounded concurrency, per-symbol errors, time budget.
+
+    Single-flight per process (``_SCAN_STATE``): raises ``ScanInProgress`` when a
+    scan is already running and ``UniverseUnavailable`` when the universe listing
+    fails. ``on_progress`` is called once per symbol as it finishes -- analysed,
+    failed or cancelled by the time budget -- with
+    ``{"symbol", "ok", "done", "total"}``.
+    """
 
     from sigforge.application.factory import AnalyzeService
 
-    try:
-        params = await _request_params(request)
-        timeframe = _parse_timeframe(params.get("timeframe"))
-        balance = _parse_balance(params.get("targetAccountBalance"))
-        limit = _parse_int(params.get("limit"), default=SCAN_DEFAULT_LIMIT, name="LIMIT")
-        if limit < 1:
-            raise BridgeInputError(f"INVALID_LIMIT: {limit}")
-        limit = min(limit, SCAN_MAX_LIMIT)
-        budget = _parse_float(
-            params.get("timeBudgetSec"),
-            default=SCAN_DEFAULT_TIME_BUDGET_SEC,
-            name="TIME_BUDGET_SEC",
-        )
-        if budget <= 0:
-            raise BridgeInputError(f"INVALID_TIME_BUDGET_SEC: {budget}")
-        budget = min(budget, SCAN_MAX_TIME_BUDGET_SEC)
-    except BridgeInputError as exc:
-        return _error(422, str(exc))
-
     if _SCAN_STATE["running"]:
-        return _error(429, "SCAN_IN_PROGRESS: another universe scan is running")
+        raise ScanInProgress("SCAN_IN_PROGRESS: another universe scan is running")
     _SCAN_STATE["running"] = True
     try:
-        app = request.app.state.sf
         try:
             pairs = await asyncio.to_thread(_universe_pairs, app, limit)
         except Exception as exc:  # noqa: BLE001
             logger.warning("universe listing failed: %s", exc)
-            return _error(500, f"UNIVERSE_UNAVAILABLE: {exc}")
+            raise UniverseUnavailable(f"UNIVERSE_UNAVAILABLE: {exc}") from exc
 
         service = AnalyzeService(app)
         weights = _load_regime_weights(app)
@@ -792,6 +795,8 @@ async def bridge_decision_pipeline_analyze_all(request: Request) -> Any:
         tasks = {
             asyncio.ensure_future(_bounded(pair, clean)): clean for pair, clean in pairs
         }
+        if on_progress is not None:
+            _report_progress(tasks, on_progress)
         results: list[dict[str, Any]] = []
         errors: list[dict[str, Any]] = []
         timed_out = False
@@ -828,3 +833,67 @@ async def bridge_decision_pipeline_analyze_all(request: Request) -> Any:
         }
     finally:
         _SCAN_STATE["running"] = False
+
+
+def _report_progress(
+    tasks: dict[asyncio.Future, str], on_progress: Callable[[dict], None]
+) -> None:
+    """Call ``on_progress`` once per task as it finishes (done callbacks run on the
+    loop, before ``asyncio.wait``/``gather`` resume the scan)."""
+
+    total = len(tasks)
+    counter = {"done": 0}
+
+    def _finished(task: asyncio.Future) -> None:
+        counter["done"] += 1
+        ok = not task.cancelled() and task.exception() is None
+        try:
+            on_progress(
+                {"symbol": tasks[task], "ok": ok, "done": counter["done"], "total": total}
+            )
+        except Exception:  # noqa: BLE001 - progress reporting never breaks the scan
+            logger.exception("universe scan progress callback failed")
+
+    for task in tasks:
+        task.add_done_callback(_finished)
+
+
+def parse_scan_params(params: dict[str, Any]) -> dict[str, Any]:
+    """Validate universe-scan inputs (raises ``BridgeInputError``).
+
+    Returns ``{"timeframe", "balance", "limit", "budget"}`` with the limit and
+    time budget clamped to their maxima.
+    """
+
+    timeframe = _parse_timeframe(params.get("timeframe"))
+    balance = _parse_balance(params.get("targetAccountBalance"))
+    limit = _parse_int(params.get("limit"), default=SCAN_DEFAULT_LIMIT, name="LIMIT")
+    if limit < 1:
+        raise BridgeInputError(f"INVALID_LIMIT: {limit}")
+    limit = min(limit, SCAN_MAX_LIMIT)
+    budget = _parse_float(
+        params.get("timeBudgetSec"),
+        default=SCAN_DEFAULT_TIME_BUDGET_SEC,
+        name="TIME_BUDGET_SEC",
+    )
+    if budget <= 0:
+        raise BridgeInputError(f"INVALID_TIME_BUDGET_SEC: {budget}")
+    budget = min(budget, SCAN_MAX_TIME_BUDGET_SEC)
+    return {"timeframe": timeframe, "balance": balance, "limit": limit, "budget": budget}
+
+
+@router.get("/decision/pipeline/analyze-all")
+async def bridge_decision_pipeline_analyze_all(request: Request) -> Any:
+    """Universe L1-L4 scan: bounded concurrency, per-symbol errors, time budget."""
+
+    try:
+        parsed = parse_scan_params(await _request_params(request))
+    except BridgeInputError as exc:
+        return _error(422, str(exc))
+
+    try:
+        return await run_universe_scan(request.app.state.sf, **parsed)
+    except ScanInProgress as exc:
+        return _error(429, str(exc))
+    except UniverseUnavailable as exc:
+        return _error(500, str(exc))

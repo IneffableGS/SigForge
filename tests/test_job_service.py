@@ -44,3 +44,55 @@ def test_run_failure(tmp_path):
     svc, _ = _svc(tmp_path, {"k": h})
     rec = asyncio.run(svc.run(svc.submit("k", {}).job_id))
     assert rec.status == "failed" and rec.error == "RuntimeError: boom"
+
+
+def test_cancelled_handler_fails_the_job_and_reraises(tmp_path):
+    started = asyncio.Event()
+
+    async def h(params, emit):
+        started.set()
+        await asyncio.Event().wait()
+        return {}
+
+    svc, store = _svc(tmp_path, {"k": h})
+    job = svc.submit("k", {})
+
+    async def main():
+        task = asyncio.create_task(svc.run(job.job_id))
+        await started.wait()
+        task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await task
+
+    asyncio.run(main())
+    rec = store.get(job.job_id)
+    assert rec.status == "failed"
+    assert rec.error == "CancelledError: "
+    assert rec.finished_at == T0
+
+
+def test_unserializable_result_fails_the_job(tmp_path):
+    async def h(params, emit):
+        return {"when": object()}
+
+    svc, _ = _svc(tmp_path, {"k": h})
+    rec = asyncio.run(svc.run(svc.submit("k", {}).job_id))
+    assert rec.status == "failed"
+    assert rec.error.startswith("TypeError: ")
+    assert rec.result is None
+
+
+def test_non_dict_result_fails_the_job(tmp_path):
+    async def h(params, emit):
+        return [1, 2]
+
+    svc, _ = _svc(tmp_path, {"k": h})
+    rec = asyncio.run(svc.run(svc.submit("k", {}).job_id))
+    assert rec.status == "failed"
+    assert rec.error == "TypeError: job handler must return a dict, got list"
+
+
+def test_run_unknown_job_id_raises_key_error(tmp_path):
+    svc, _ = _svc(tmp_path, {})
+    with pytest.raises(KeyError):
+        asyncio.run(svc.run("missing"))

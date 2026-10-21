@@ -32,6 +32,9 @@ _SENSITIVE_READ_PREFIXES = (
     "/api/notifications",
     # Research copilot: session transcripts and the LLM-backed loop.
     "/api/copilot",
+    # Persisted jobs: submitting runs the universe scan; job params, progress
+    # and results are pipeline output.
+    "/api/jobs",
 )
 _SAFE_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
 

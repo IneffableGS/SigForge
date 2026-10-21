@@ -91,6 +91,13 @@
   "status": 501,
   "status_without_key": 501
  },
+ "/api/jobs": {
+  "shape": {
+   "jobs": "list"
+  },
+  "status": 200,
+  "status_without_key": 401
+ },
  "/api/lifecycle/p3/decay": {
   "shape": {
    "decay_trackers": "list",
