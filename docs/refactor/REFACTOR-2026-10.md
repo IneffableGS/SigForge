@@ -320,7 +320,7 @@ graph TD
   - **L2 模型同步计算**：Kronos 首次加载约 6–7 秒（还会访问 HuggingFace），每次推理约 1 秒；ml-direction 首次加载 artifact 并做准入哈希约 4.5 秒。修复：放到线程里执行，并用模块级锁串行化，保持原来"predict 中途不会被打断"的语义。
   - 结果（真实环境）：BTC 和 ETH 并发分析从 167 秒降到 25 秒，没有 fallback miss；经服务调用 analyze-all 两次分别为 46 秒和 35 秒，`timedOut=False`，没有 fallback miss。
   - 仍存在的（已知）：进程内首次创建共享 SSL 上下文时，会同步阻塞事件循环约 1–2.5 秒，只发生一次。
-- **ETH 等交易对没有晋级的模型**：扫描时 ETH 在 L2 健康检查报 `ml-direction 状态为 'missing_artifact'`。原因是 `data/models/eth_usdt_h*` 是 2026-06 训练的旧 artifact，没有 `model_id`，也没有 run manifest，准入时找不到身份链。这是如实的 fail-closed。
+- **ETH 等交易对没有晋级的模型**：扫描时 ETH 在 L2 健康检查报 `ml-direction 状态为 'missing_artifact'`。原因是 `data/models/eth_usdt_h*` 是 2026-06 训练的旧 artifact，没有 `model_id`，也没有 run manifest，准入时找不到身份链。这是如实的 fail-closed。处理（所有者授权）：把旧 artifact 备份到 `data/models_backup_20261021_eth_pre_admission`，然后用与 BTC 相同的命令 `sf forecast-train ETH/USDT --all-horizons` 重训（lightgbm、extended、已校准）：h6 `model_947cd3bcb0ad8073`、h12 `model_c6508ec59cfe2ec9`、h24 `model_fa3387601d05bd0c`，样本外准确率 0.70 / 0.69 / 0.87，**但样本外只有 30–33 个样本，统计上不可靠**。随后用 `sf admin model-promote --evidence-dir data/models` 晋级到 research（research 只表示可以进入研究评估，不构成交易授权）。复测 analyze-all：BTC 和 ETH 都完成，耗时 56 秒和 49 秒，没有 fallback miss；并发扫描的结果与单独分析逐项一致，没有串数据。
 - **分析追踪记录不收尾**：数据库里有 36 条记录一直停在 `running`，分布在 2026-08 到 2026-10，都是进程在分析中途被杀掉留下的；而且 GC 会跳过 `ended_at` 为空的记录，所以它们永远不会被归档。另外还发现一个真实性问题：analyze-all 超出预算时取消任务，`CancelledError` 不是 `Exception`，trace 因此被记为 `ok`（例如 2026-10-21 01:29 那条 BTC 记录，只有 l1 span，决策摘要为空）。修复：取消时记为 `cancelled`；每次新建 trace 前，把开始超过 1 小时仍是 `running` 的记录标为 `abandoned`（结果未知，`ended_at` 记为清理时间，之后可以被 GC 归档）。测试在 `tests/test_analysis_trace_terminal_status.py`。
 
 ---
