@@ -3,7 +3,6 @@ import {
   MarketSymbol,
   TimeFrame,
   MarketSnapshot,
-  KlineBar,
   AgentSeat,
   CouncilConsensus,
   AlphaHypothesis,
@@ -35,47 +34,11 @@ import {
 } from '../types';
 import { evaluateStrategyLeverage, USER_FAVORITE_LEVERAGE } from '../utils/leverageBrackets';
 import { apiFetch } from '../utils/api';
-import {
-  interpretKillSwitchResponse,
-  mapSafetyStatus,
-  opensBlocked,
-  MAINNET_EXTERNAL_ONLY,
-  PROMOTION_EXTERNAL_ONLY,
-  type KillSwitchStatus,
-} from '../utils/safety';
-import { enrichKlinesWithIndicators, isNum } from '../utils/math';
-
-/** Binance clean symbol (BTCUSDT) -> UI symbol (BTC/USDT). */
-function toUiSymbol(cleanSym: string): MarketSymbol {
-  return (cleanSym.endsWith('USDT') ? `${cleanSym.slice(0, -4)}/USDT` : cleanSym) as MarketSymbol;
-}
-
-function numOrNull(v: unknown): number | null {
-  const n = typeof v === 'string' ? parseFloat(v) : v;
-  return typeof n === 'number' && Number.isFinite(n) ? n : null;
-}
-
-/** An empty snapshot shell for a symbol; every unknown field is null (rendered "--"). */
-function emptySnapshot(symbol: MarketSymbol, lastPrice: number, markPrice: number): MarketSnapshot {
-  return {
-    symbol,
-    lastPrice,
-    markPrice,
-    indexPrice: null,
-    high24h: null,
-    low24h: null,
-    volume24h: null,
-    change24hPct: null,
-    fundingRate8h: null,
-    nextFundingTime: null,
-    openInterestUsd: null,
-    openInterestDelta24h: null,
-    longShortRatio: null,
-    liquidation24h: null,
-    basisBps: null,
-    klines: [],
-  };
-}
+import type { KillSwitchStatus } from '../utils/safety';
+import { isNum } from '../utils/math';
+import { useMarketFeed } from '../hooks/useMarketFeed';
+import { useBackendSnapshot } from '../hooks/useBackendSnapshot';
+import { useExecutionDesk } from '../hooks/useExecutionDesk';
 
 const DEFAULT_AGENT_SEATS: AgentSeat[] = [
   {
@@ -389,15 +352,9 @@ function computeConsensus(seats: AgentSeat[], snapshot: MarketSnapshot | null, s
 export const SigForgeProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [selectedSymbol, setSelectedSymbol] = useState<MarketSymbol>('BTC/USDT');
   const [selectedTimeframe, setSelectedTimeframe] = useState<TimeFrame>('1h');
-  const [marketSnapshots, setMarketSnapshots] = useState<Record<string, MarketSnapshot>>({});
   const [agentSeats, setAgentSeats] = useState<AgentSeat[]>(DEFAULT_AGENT_SEATS);
   const [hypotheses] = useState<AlphaHypothesis[]>(DEFAULT_ALPHA_HYPOTHESES);
-  const [recentFills, setRecentFills] = useState<OrderFill[]>([]);
-  const [pendingIntent, setPendingIntent] = useState<TradeIntent | null>(null);
-  const [executionHistory, setExecutionHistory] = useState<TradeIntent[]>([]);
   const [environment, setEnvironment] = useState<ExecutionEnvironment>('demo');
-  const [killSwitchStatus, setKillSwitchStatus] = useState<KillSwitchStatus | null>(null);
-  const safetyState: SafetyState = mapSafetyStatus(killSwitchStatus);
   const [auditLogs, setAuditLogs] = useState<AuditLogEntry[]>([]);
   const [news] = useState<NewsItem[]>([]);
 
@@ -406,13 +363,7 @@ export const SigForgeProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const [analysisStatusText, setAnalysisStatusText] = useState<string>('Ready');
   const [showPipelineModal, setShowPipelineModal] = useState<boolean>(false);
 
-  // Binance Live Integration States
-  const [binanceAccount, setBinanceAccount] = useState<BinanceAccountInfo | null>(null);
-  const [simulatedPositions, setSimulatedPositions] = useState<Position[]>([]);
-  const [userAccountEquity, setUserAccountEquity] = useState<number>(25000);
   const [selectedLeverage, setSelectedLeverage] = useState<number>(USER_FAVORITE_LEVERAGE);
-  const [availableSymbols, setAvailableSymbols] = useState<any[]>([]);
-  const [poolStats, setPoolStats] = useState<any>(null);
   const [latestAnalysis, setLatestAnalysis] = useState<any>(null);
   const [universeScanResults, setUniverseScanResults] = useState<any[] | null>(null);
   const [isScanningUniverse, setIsScanningUniverse] = useState<boolean>(false);
@@ -427,57 +378,13 @@ export const SigForgeProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     setAuditLogs(prev => [newEntry, ...prev.slice(0, 99)]);
   }, []);
 
-  // Positions Truth: In Mainnet, bound to actual Binance Futures positions!
-  // In demo / paper, bound to simulatedPositions.
-  const positions: Position[] = React.useMemo(() => {
-    if (environment === 'mainnet') {
-      if (binanceAccount && binanceAccount.authenticated && Array.isArray(binanceAccount.positions)) {
-        return binanceAccount.positions.map((p, idx) => ({
-          id: `binance-pos-${p.symbol}-${idx}`,
-          symbol: (p.symbol.includes('USDT') ? `${p.symbol.replace('USDT', '')}/USDT` : p.symbol) as MarketSymbol,
-          side: p.positionAmt > 0 ? 'LONG' : 'SHORT',
-          entryPrice: p.entryPrice,
-          currentPrice: p.markPrice,
-          sizeUsdt: Math.abs(p.positionAmt * p.markPrice),
-          leverage: p.leverage,
-          unrealizedPnlUsdt: p.unrealizedProfit,
-          unrealizedPnlPct: p.entryPrice > 0 ? p.unrealizedProfit / (Math.abs(p.positionAmt * p.entryPrice) / p.leverage) : 0,
-          stopLoss: p.positionAmt > 0 ? p.entryPrice * 0.975 : p.entryPrice * 1.025,
-          takeProfit: p.positionAmt > 0 ? p.entryPrice * 1.055 : p.entryPrice * 0.945,
-          liquidationPrice: p.liquidationPrice,
-          environment: 'mainnet',
-          openTime: Date.now(),
-          strategySource: 'Binance Live Account',
-        }));
-      }
-      return []; // Truthful zero positions if Binance has no active positions
-    }
-    return simulatedPositions;
-  }, [environment, binanceAccount, simulatedPositions]);
+  // Market data + read-only account (tickers 3 s, account 4 s, klines); polling pauses while hidden.
+  const market = useMarketFeed(selectedSymbol, selectedTimeframe);
+  const { marketSnapshots, binanceAccount, userAccountEquity } = market;
 
-  const clearSimulatedPositions = useCallback(() => {
-    setSimulatedPositions([]);
-    addAuditLog({
-      level: 'INFO',
-      plane: 'Execution',
-      message: '已清空全部本地模拟仓位（非 OMS truth）。',
-    });
-  }, [addAuditLog]);
-
-  // Backend Synchronized States
-  const [backendConnected, setBackendConnected] = useState<boolean>(false);
-  const [certificationRecord, setCertificationRecord] = useState<CertificationRecord | null>(null);
-  const [authorizations, setAuthorizations] = useState<ProductionExecutionAuthorization[]>([]);
-  const [attemptLedger, setAttemptLedger] = useState<AttemptLedgerEntry[]>([]);
-  const [datasets, setDatasets] = useState<DatasetManifest[]>([]);
-  const [researchRuns, setResearchRuns] = useState<ResearchRun[]>([]);
-  const [validationEvidence, setValidationEvidence] = useState<ValidationEvidence[]>([]);
-  const [executionTruths, setExecutionTruths] = useState<ExecutionTruth[]>([]);
-  const [economicSamples, setEconomicSamples] = useState<EconomicSample[]>([]);
-  const [researchIntents, setResearchIntents] = useState<ResearchIntent[]>([]);
-  const [models, setModels] = useState<PredictiveModel[]>([]);
-  const [experiments, setExperiments] = useState<ExperimentRun[]>([]);
-  const [observabilityMetrics, setObservabilityMetrics] = useState<ObservabilityMetrics | null>(null);
+  // Backend snapshot every 5 s, incl. kill-switch status (the only source of safetyState).
+  const backend = useBackendSnapshot();
+  const { safetyState, availableSymbols, refreshBackendData } = backend;
 
   // No fallback snapshot: until real data for the selected symbol arrives this is null.
   const currentSnapshot: MarketSnapshot | null = marketSnapshots[selectedSymbol] ?? null;
@@ -485,293 +392,22 @@ export const SigForgeProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     computeConsensus(DEFAULT_AGENT_SEATS, null, 'BTC/USDT')
   );
 
-  // Fetch real Binance Account state
-  const syncBinanceAccount = useCallback(async () => {
-    try {
-      const res = await apiFetch('/api/binance/account');
-      if (res.ok) {
-        const data = await res.json();
-        if (data.account) {
-          setBinanceAccount(data.account);
-          // Balances are null when not authenticated; never adopt a placeholder.
-          if (data.account.authenticated && isNum(data.account.totalWalletBalance) && data.account.totalWalletBalance > 0) {
-            setUserAccountEquity(data.account.totalWalletBalance);
-          }
-        }
-      }
-    } catch {
-      // ignore
-    }
-  }, []);
-
-  // Fetch real Binance Tickers ({tickers: {BTCUSDT: {...}}}). A snapshot is created
-  // from the first real ticker for a symbol; nothing is seeded beforehand.
-  const fetchBinanceTickers = useCallback(async () => {
-    try {
-      const res = await apiFetch('/api/binance/tickers');
-      if (res.ok) {
-        const data = await res.json();
-        const tickers = data?.tickers;
-        if (tickers && typeof tickers === 'object' && !Array.isArray(tickers)) {
-          setMarketSnapshots(prev => {
-            const next = { ...prev };
-            Object.keys(tickers).forEach(cleanSym => {
-              const info = tickers[cleanSym];
-              const lastPrice = numOrNull(info?.lastPrice);
-              if (lastPrice === null) return;
-              const symKey = toUiSymbol(cleanSym);
-              const markPrice = numOrNull(info.markPrice) ?? lastPrice;
-              const indexPrice = numOrNull(info.indexPrice);
-              const changePct = numOrNull(info.change24hPct);
-              const base = next[symKey] ?? emptySnapshot(symKey, lastPrice, markPrice);
-              next[symKey] = {
-                ...base,
-                lastPrice,
-                markPrice,
-                indexPrice,
-                high24h: numOrNull(info.high24h),
-                low24h: numOrNull(info.low24h),
-                volume24h: numOrNull(info.volume24h),
-                // Binance priceChangePercent is in percent (2.4 = +2.4%); snapshots hold a fraction.
-                change24hPct: changePct === null ? null : changePct / 100,
-                fundingRate8h: numOrNull(info.fundingRate8h),
-                nextFundingTime: numOrNull(info.nextFundingTime),
-                // Perp premium vs index (real mark/index from premiumIndex); null when unknown.
-                basisBps:
-                  indexPrice !== null && indexPrice > 0 && numOrNull(info.markPrice) !== null
-                    ? Number((((markPrice - indexPrice) / indexPrice) * 10000).toFixed(2))
-                    : null,
-              };
-            });
-            return next;
-          });
-        }
-      }
-    } catch {
-      // ignore: snapshots stay as they are (or absent) and the UI shows "--"
-    }
-  }, []);
-
-  // Fetch real Binance K-lines. Indicators (MA20/MA50/RSI14) are computed from the
-  // real closes when the backend did not attach them.
-  const klineRequestKey = React.useRef<string>('');
-  const [klineError, setKlineError] = useState<string | null>(null);
-  const fetchBinanceKlines = useCallback(async (sym: MarketSymbol, tf: TimeFrame) => {
-    const key = `${sym}|${tf}`;
-    klineRequestKey.current = key;
-    try {
-      const clean = sym.replace('/', '');
-      const res = await apiFetch(`/api/binance/klines?symbol=${clean}&interval=${tf}&limit=100`);
-      if (klineRequestKey.current !== key) return; // a newer symbol/timeframe was requested
-      if (!res.ok) {
-        // e.g. 422 INTERVAL_UNSUPPORTED for 1s: drop bars of the previous timeframe, never keep stale ones.
-        let detail = `HTTP ${res.status}`;
-        try {
-          const body = await res.json();
-          const d = body?.detail ?? body?.error;
-          if (d) detail = typeof d === 'string' ? d : JSON.stringify(d);
-        } catch {
-          // keep the status text
-        }
-        setKlineError(res.status === 422 ? `Interval ${tf} unsupported: ${detail}` : detail);
-        setMarketSnapshots(prev => (prev[sym] ? { ...prev, [sym]: { ...prev[sym], klines: [] } } : prev));
-        return;
-      }
-      {
-        const data = await res.json();
-        if (klineRequestKey.current !== key) return;
-        if (!Array.isArray(data?.klines) || data.klines.length === 0) {
-          setKlineError(data?.detail ? String(data.detail) : 'No bars returned');
-          setMarketSnapshots(prev => (prev[sym] ? { ...prev, [sym]: { ...prev[sym], klines: [] } } : prev));
-          return;
-        }
-        setKlineError(null);
-        {
-          const bars: KlineBar[] = data.klines
-            .map((k: any) => ({
-              timestamp: Number(k.timestamp ?? k.time),
-              open: Number(k.open),
-              high: Number(k.high),
-              low: Number(k.low),
-              close: Number(k.close),
-              volume: Number(k.volume),
-              ma20: numOrNull(k.ma20) ?? undefined,
-              ma50: numOrNull(k.ma50) ?? undefined,
-              rsi: numOrNull(k.rsi) ?? undefined,
-            }))
-            .filter((b: KlineBar) => [b.timestamp, b.open, b.high, b.low, b.close].every(Number.isFinite));
-          if (bars.length === 0) return;
-          const enriched = bars.some(b => b.ma20 !== undefined) ? bars : enrichKlinesWithIndicators(bars);
-          const latest = enriched[enriched.length - 1];
-          setMarketSnapshots(prev => {
-            const current = prev[sym] ?? emptySnapshot(sym, latest.close, latest.close);
-            return {
-              ...prev,
-              [sym]: {
-                ...current,
-                lastPrice: latest.close,
-                klines: enriched,
-              },
-            };
-          });
-        }
-      }
-    } catch {
-      // ignore
-    }
-  }, []);
-
-  const refreshBackendData = useCallback(async () => {
-    try {
-      const [hRes, certRes, govRes, dsRes, runsRes, evidRes, exRes, econRes, resIntRes, modelsRes, metricsRes, symRes, statsRes, ksRes] = await Promise.all([
-        apiFetch('/api/health').catch(() => null),
-        apiFetch('/api/research/certification').catch(() => null),
-        apiFetch('/api/governance/status').catch(() => null),
-        apiFetch('/api/research/datasets').catch(() => null),
-        apiFetch('/api/research/runs').catch(() => null),
-        apiFetch('/api/research/evidence').catch(() => null),
-        apiFetch('/api/simulation/execution-truths').catch(() => null),
-        apiFetch('/api/simulation/economic-samples').catch(() => null),
-        apiFetch('/api/simulation/research-intents').catch(() => null),
-        apiFetch('/api/models').catch(() => null),
-        apiFetch('/api/observability/metrics').catch(() => null),
-        apiFetch('/api/binance/symbols?limit=100').catch(() => null),
-        apiFetch('/api/binance/symbols/stats').catch(() => null),
-        apiFetch('/api/governance/kill-switch/status').catch(() => null),
-      ]);
-
-      // Safety state is owned by the backend; unreachable/non-OK => UNKNOWN.
-      if (ksRes && ksRes.ok) {
-        try {
-          setKillSwitchStatus((await ksRes.json()) as KillSwitchStatus);
-        } catch {
-          setKillSwitchStatus(null);
-        }
-      } else {
-        setKillSwitchStatus(null);
-      }
-
-      if (symRes && symRes.ok) {
-        const data = await symRes.json();
-        if (Array.isArray(data.symbols)) {
-          setAvailableSymbols(data.symbols);
-        }
-      }
-      if (statsRes && statsRes.ok) {
-        const data = await statsRes.json();
-        if (data.stats) {
-          setPoolStats(data.stats);
-        }
-      }
-
-      if (hRes && hRes.ok) {
-        setBackendConnected(true);
-      }
-      if (certRes && certRes.ok) {
-        const data = await certRes.json();
-        // No certification record yet means "none", never `undefined`.
-        setCertificationRecord(data.certification ?? null);
-      }
-      if (govRes && govRes.ok) {
-        const data = await govRes.json();
-        setAuthorizations(data.authorizations || []);
-        setAttemptLedger(data.attempt_ledger || []);
-      }
-      if (dsRes && dsRes.ok) {
-        const data = await dsRes.json();
-        setDatasets(data.datasets || []);
-      }
-      if (runsRes && runsRes.ok) {
-        const data = await runsRes.json();
-        setResearchRuns(data.runs || []);
-      }
-      if (evidRes && evidRes.ok) {
-        const data = await evidRes.json();
-        setValidationEvidence(data.evidence || []);
-      }
-      if (exRes && exRes.ok) {
-        const data = await exRes.json();
-        setExecutionTruths(data.execution_truths || []);
-      }
-      if (econRes && econRes.ok) {
-        const data = await econRes.json();
-        setEconomicSamples(data.economic_samples || []);
-      }
-      if (resIntRes && resIntRes.ok) {
-        const data = await resIntRes.json();
-        setResearchIntents(data.research_intents || []);
-      }
-      if (modelsRes && modelsRes.ok) {
-        const data = await modelsRes.json();
-        setModels(data.models || []);
-        // The bridge serves the experiment list on GET /api/models
-        // (/api/models/experiments is POST-only there), so do not poll it.
-        setExperiments(data.experiments || []);
-      }
-      if (metricsRes && metricsRes.ok) {
-        const data = await metricsRes.json();
-        setObservabilityMetrics(data.metrics || null);
-      }
-    } catch {
-      setBackendConnected(false);
-    }
-  }, []);
-
-  // Initial and Periodic Fetching
-  useEffect(() => {
-    refreshBackendData();
-    syncBinanceAccount();
-    fetchBinanceTickers();
-    fetchBinanceKlines(selectedSymbol, selectedTimeframe);
-
-    const backendInterval = setInterval(refreshBackendData, 5000);
-    const accountInterval = setInterval(syncBinanceAccount, 4000);
-    const tickerInterval = setInterval(fetchBinanceTickers, 3000);
-
-    return () => {
-      clearInterval(backendInterval);
-      clearInterval(accountInterval);
-      clearInterval(tickerInterval);
-    };
-  }, [refreshBackendData, syncBinanceAccount, fetchBinanceTickers]);
-
-  // Kline polling when symbol or timeframe changes
-  useEffect(() => {
-    setKlineError(null);
-    // Bars of the previous timeframe must not be shown under the new one.
-    setMarketSnapshots(prev =>
-      prev[selectedSymbol] ? { ...prev, [selectedSymbol]: { ...prev[selectedSymbol], klines: [] } } : prev,
-    );
-    fetchBinanceKlines(selectedSymbol, selectedTimeframe);
-    const klinePollRate = selectedTimeframe === '1s' ? 1200 : selectedTimeframe === '1m' ? 3000 : 5000;
-    const interval = setInterval(() => {
-      fetchBinanceKlines(selectedSymbol, selectedTimeframe);
-    }, klinePollRate);
-    return () => clearInterval(interval);
-  }, [selectedSymbol, selectedTimeframe, fetchBinanceKlines]);
-
-  // Demo-position unrealized PnL follows the real mark price (no simulated ticks).
-  useEffect(() => {
-    setSimulatedPositions(prev => {
-      if (prev.length === 0) return prev;
-      return prev.map(pos => {
-        const snap = marketSnapshots[pos.symbol];
-        if (!snap || !isNum(snap.markPrice) || !(pos.entryPrice > 0)) return pos;
-        const price = snap.markPrice;
-        const priceDiff = pos.side === 'LONG' ? price - pos.entryPrice : pos.entryPrice - price;
-        const returnPct = priceDiff / pos.entryPrice;
-        // sizeUsdt is the notional, so PnL = notional x return; ROE on margin = return x leverage.
-        const unrealizedPnlUsdt = Number((pos.sizeUsdt * returnPct).toFixed(2));
-        const unrealizedPnlPct = Number((returnPct * pos.leverage).toFixed(4));
-        return {
-          ...pos,
-          currentPrice: price,
-          unrealizedPnlUsdt,
-          unrealizedPnlPct,
-        };
-      });
-    });
-  }, [marketSnapshots]);
+  // Intents, local demo ledger and kill-switch commands.
+  const desk = useExecutionDesk({
+    environment,
+    safetyState,
+    marketSnapshots,
+    binanceAccount,
+    selectedSymbol,
+    selectedLeverage,
+    userAccountEquity,
+    latestAnalysis,
+    availableSymbols,
+    hypotheses,
+    councilConsensus,
+    addAuditLog,
+    refreshBackendData,
+  });
 
   // Recalculate consensus when symbol or seats change ONLY if no authoritative backend analysis exists
   useEffect(() => {
@@ -784,11 +420,6 @@ export const SigForgeProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   useEffect(() => {
     setLatestAnalysis(null);
   }, [selectedSymbol]);
-
-  // A drafted intent is bound to its environment; drop it when the environment changes.
-  useEffect(() => {
-    setPendingIntent(null);
-  }, [environment]);
 
   // Run Authoritative Analyze pipeline (Phase 2: L1 -> L2 -> L3 -> L4 Real Backend Engine)
   const runAnalysis = useCallback(async (symbolOverride?: MarketSymbol, openModal: boolean = true) => {
@@ -985,366 +616,6 @@ export const SigForgeProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     });
   }, [councilConsensus, addAuditLog]);
 
-  // Generate Trade Intent with True USDT Capital Sizing & Dynamic Leverage
-  const generateTradeIntent = useCallback(
-    (direction: 'BUY' | 'SELL', customPct: number = 0.05, customLeverage?: number): TradeIntent | null => {
-      if (opensBlocked(safetyState)) {
-        addAuditLog({
-          level: 'ERROR',
-          plane: 'Policy',
-          message: `Intent generation rejected: 新开仓被阻止：safety state = ${safetyState}`,
-        });
-        return null;
-      }
-
-      if (positions.length >= 3) {
-        addAuditLog({
-          level: 'WARN',
-          plane: 'Policy',
-          message: 'Intent generation blocked: Maximum 3 active positions reached. Close an existing position first.',
-        });
-        return null;
-      }
-
-      const snap = marketSnapshots[selectedSymbol];
-      if (!snap || !isNum(snap.markPrice) || snap.markPrice <= 0) {
-        addAuditLog({
-          level: 'WARN',
-          plane: 'Policy',
-          message: `Intent generation blocked: no live mark price for ${selectedSymbol} yet (market data not loaded).`,
-        });
-        return null;
-      }
-      const markPrice = snap.markPrice;
-      const lev = customLeverage ?? selectedLeverage ?? USER_FAVORITE_LEVERAGE;
-
-      // Effective Capital Consideration: actual Binance wallet balance (USDT) or configured capital
-      const effectiveCapital =
-        binanceAccount && binanceAccount.authenticated && isNum(binanceAccount.totalWalletBalance) && binanceAccount.totalWalletBalance > 0
-          ? binanceAccount.totalWalletBalance
-          : userAccountEquity;
-
-      // Allocation percentage of USDT equity: valid range 0.1% to 100%
-      const validPct = Math.min(1.0, Math.max(0.001, customPct));
-      // Margin capital required in USDT
-      const marginRequired = Number((effectiveCapital * validPct).toFixed(2));
-      // Position Notional in USDT = Margin * Leverage
-      let notional = Number((marginRequired * lev).toFixed(2));
-
-      // Dynamic Position Sizing using candidate pool specs or latestAnalysis execution intent
-      let coinQty: number;
-      let stopLossPrice: number;
-      let takeProfitPrice: number;
-
-      if (
-        latestAnalysis?.executionIntent &&
-        latestAnalysis.symbol === snap.symbol.replace('/', '') &&
-        latestAnalysis.executionIntent.side === direction
-      ) {
-        coinQty = latestAnalysis.executionIntent.quantity;
-        stopLossPrice = latestAnalysis.executionIntent.stopLossPrice;
-        takeProfitPrice = latestAnalysis.executionIntent.takeProfitPrice;
-        notional = latestAnalysis.executionIntent.notionalUsdt;
-      } else {
-        const symbolSpec = availableSymbols.find((s: any) => s.symbol === snap.symbol.replace('/', ''));
-        const stepSize = symbolSpec?.stepSize || (snap.symbol.includes('DOGE') ? '1' : snap.symbol.includes('SOL') ? '0.01' : '0.001');
-        const tickSize = symbolSpec?.tickSize || (snap.symbol.includes('DOGE') ? '0.00001' : '0.01');
-
-        const rawQty = notional / markPrice;
-        const stepDecimals = Math.max(0, (stepSize.split('.')[1] || '').length);
-        const stepNum = Number(stepSize);
-        coinQty = stepNum > 0 ? Number((Math.floor(rawQty / stepNum) * stepNum).toFixed(stepDecimals)) : Number(rawQty.toFixed(stepDecimals));
-
-        const priceDecimals = Math.max(0, (tickSize.split('.')[1] || '').length);
-        const tickNum = Number(tickSize);
-        const atrApprox = markPrice * 0.025;
-        const rawSl = direction === 'BUY' ? markPrice - atrApprox : markPrice + atrApprox;
-        const rawTp = direction === 'BUY' ? markPrice + atrApprox * 2.2 : markPrice - atrApprox * 2.2;
-        stopLossPrice = tickNum > 0 ? Number((Math.round(rawSl / tickNum) * tickNum).toFixed(priceDecimals)) : Number(rawSl.toFixed(priceDecimals));
-        takeProfitPrice = tickNum > 0 ? Number((Math.round(rawTp / tickNum) * tickNum).toFixed(priceDecimals)) : Number(rawTp.toFixed(priceDecimals));
-      }
-
-      const estimatedRiskUsdt = Number((marginRequired * 0.025 * lev).toFixed(2));
-
-      const intentId = `intent-${Date.now().toString(36)}-${Math.random().toString(36).substring(2, 6)}`;
-
-      const newIntent: TradeIntent = {
-        intentId,
-        symbol: selectedSymbol,
-        direction,
-        orderType: 'MARKET',
-        markPrice,
-        positionSizeUsdt: notional,
-        marginUsdt: marginRequired,
-        coinQuantity: coinQty,
-        positionSizePct: validPct,
-        leverage: lev,
-        stopLossPrice,
-        takeProfitPrice,
-        estimatedRiskUsdt,
-        status: 'PENDING_APPROVAL',
-        environment,
-        createdAt: Date.now(),
-        strategySource: hypotheses.find(h => h.status === 'production' || h.status === 'passed')?.id || 'manual',
-        rationale: `${councilConsensus.overallStance} 共识。投入保证金: $${marginRequired.toFixed(2)} USDT (占总资产 ${(validPct * 100).toFixed(1)}%)，名义头寸: $${notional.toFixed(2)} USDT (${lev}x 杠杆)，折合约 ${coinQty} ${snap.symbol.split('/')[0]}。`,
-        policyVerdict: {
-          portfolioEnginePassed: true,
-          hardSizingCap: validPct,
-          notionalHardCapUsdt: notional,
-          maxOpenPositionsCheck: positions.length < 3,
-          priceDriftTolerated: true,
-        },
-      };
-
-      setPendingIntent(newIntent);
-
-      addAuditLog({
-        level: 'GATE',
-        plane: 'Policy',
-        message: `TradeIntent generated: [${intentId}] ${direction} ${selectedSymbol} 保证金: $${marginRequired.toFixed(2)} USDT (${(validPct * 100).toFixed(1)}%), 名义头寸: $${notional.toFixed(2)} USDT (${lev}x, 约 ${coinQty} ${snap.symbol.split('/')[0]}). 待人工确认（${environment === 'mainnet' ? '主网：仅后端 /trade' : '本地模拟账本（非 OMS truth）'}）`,
-        metadata: { intentId, notional, marginRequired, leverage: lev, coinQuantity: coinQty },
-      });
-
-      return newIntent;
-    },
-    [safetyState, positions.length, marketSnapshots, selectedSymbol, selectedLeverage, binanceAccount, userAccountEquity, environment, hypotheses, councilConsensus, addAuditLog]
-  );
-
-  // Local approval: demo/paper fill into the simulated ledger; mainnet is refused.
-  const approveIntent = useCallback(async (intentId: string): Promise<{ success: boolean; error?: string; orderId?: string }> => {
-    if (!pendingIntent || pendingIntent.intentId !== intentId) {
-      return { success: false, error: 'No active intent matching ticket ID' };
-    }
-
-    if (pendingIntent.environment !== environment) {
-      return { success: false, error: '环境已切换，请重新起草 TradeIntent' };
-    }
-
-    // Mainnet orders are never dispatched from the browser: only the backend
-    // POST /trade path (API key + D7 authorization + HITL) may place them.
-    if (pendingIntent.environment === 'mainnet') {
-      addAuditLog({
-        level: 'ERROR',
-        plane: 'Execution',
-        message: MAINNET_EXTERNAL_ONLY,
-      });
-      return { success: false, error: MAINNET_EXTERNAL_ONLY };
-    }
-
-    if (opensBlocked(safetyState)) {
-      const err = 'Approval execution blocked: System Kill Switch is currently ACTIVE.';
-      addAuditLog({
-        level: 'ERROR',
-        plane: 'Execution',
-        message: err,
-      });
-      setPendingIntent(prev => (prev ? { ...prev, status: 'REJECTED', executionError: err } : null));
-      return { success: false, error: err };
-    }
-
-    setPendingIntent(prev => (prev ? { ...prev, status: 'EXECUTING', executionError: undefined } : null));
-
-    // Demo / Paper: local simulated ledger only (no order leaves the browser)
-    await new Promise(r => setTimeout(r, 600));
-
-    const snap = marketSnapshots[pendingIntent.symbol];
-    if (!snap || !isNum(snap.markPrice) || snap.markPrice <= 0) {
-      const err = `Demo fill aborted: no live mark price for ${pendingIntent.symbol}.`;
-      addAuditLog({ level: 'ERROR', plane: 'Execution', message: err });
-      setPendingIntent(prev => (prev ? { ...prev, status: 'REJECTED', executionError: err } : null));
-      return { success: false, error: err };
-    }
-    // Demo ledger fills at the live mark price; slippage is not modelled here.
-    const fillPrice = snap.markPrice;
-
-    const fill: OrderFill = {
-      fillId: `fill-${Date.now()}-${Math.random().toString(36).substring(2, 5)}`,
-      intentId: pendingIntent.intentId,
-      symbol: pendingIntent.symbol,
-      side: pendingIntent.direction,
-      fillPrice,
-      quantity: Number((pendingIntent.positionSizeUsdt / fillPrice).toFixed(4)),
-      filledNotional: pendingIntent.positionSizeUsdt,
-      feeUsdt: Number((pendingIntent.positionSizeUsdt * 0.0004).toFixed(3)),
-      environment: pendingIntent.environment,
-      timestamp: Date.now(),
-    };
-
-    const newPosition: Position = {
-      id: `demo-pos-${Date.now().toString(36)}`,
-      symbol: pendingIntent.symbol,
-      side: pendingIntent.direction === 'BUY' ? 'LONG' : 'SHORT',
-      entryPrice: fillPrice,
-      currentPrice: fillPrice,
-      sizeUsdt: pendingIntent.positionSizeUsdt,
-      leverage: pendingIntent.leverage,
-      unrealizedPnlUsdt: 0,
-      unrealizedPnlPct: 0,
-      stopLoss: pendingIntent.stopLossPrice,
-      takeProfit: pendingIntent.takeProfitPrice,
-      liquidationPrice:
-        pendingIntent.direction === 'BUY'
-          ? Number((fillPrice * (1 - (1 / pendingIntent.leverage) * 0.85)).toFixed(2))
-          : Number((fillPrice * (1 + (1 / pendingIntent.leverage) * 0.85)).toFixed(2)),
-      environment: pendingIntent.environment,
-      openTime: Date.now(),
-      strategySource: pendingIntent.strategySource,
-    };
-
-    const completedIntent: TradeIntent = {
-      ...pendingIntent,
-      status: 'FILLED',
-    };
-
-    setRecentFills(prev => [fill, ...prev]);
-    setSimulatedPositions(prev => [newPosition, ...prev]);
-    setExecutionHistory(prev => [completedIntent, ...prev]);
-    setPendingIntent(null);
-
-    addAuditLog({
-      level: 'EXECUTION',
-      plane: 'Execution',
-      message: `本地模拟账本（非 OMS truth）成交：${pendingIntent.direction} ${pendingIntent.symbol} @ $${fillPrice.toLocaleString()} (live mark price; slippage not modelled).`,
-    });
-
-    return { success: true, orderId: fill.fillId };
-  }, [pendingIntent, environment, safetyState, marketSnapshots, addAuditLog]);
-
-  // Reject Intent
-  const rejectIntent = useCallback((intentId: string, reason: string = 'Operator rejected intent') => {
-    if (!pendingIntent || pendingIntent.intentId !== intentId) return;
-
-    const rejectedIntent: TradeIntent = {
-      ...pendingIntent,
-      status: 'REJECTED',
-    };
-
-    setExecutionHistory(prev => [rejectedIntent, ...prev]);
-    setPendingIntent(null);
-
-    addAuditLog({
-      level: 'WARN',
-      plane: 'Policy',
-      message: `TradeIntent [${intentId}] rejected: ${reason}.`,
-    });
-  }, [pendingIntent, addAuditLog]);
-
-  // Close Position
-  const closePosition = useCallback(async (positionId: string) => {
-    const target = positions.find(p => p.id === positionId);
-    if (!target) return;
-
-    // Mainnet: the browser never sends orders (close included).
-    if (environment === 'mainnet') {
-      addAuditLog({
-        level: 'ERROR',
-        plane: 'Execution',
-        message: MAINNET_EXTERNAL_ONLY,
-      });
-      return;
-    }
-
-    setSimulatedPositions(prev => prev.filter(p => p.id !== positionId));
-
-    addAuditLog({
-      level: 'EXECUTION',
-      plane: 'Execution',
-      message: `已清空本地模拟仓位 1 笔（非 OMS truth）：${target.side} ${target.symbol} ($${target.sizeUsdt}) @ $${target.currentPrice}，模拟盈亏 $${target.unrealizedPnlUsdt} (${(target.unrealizedPnlPct * 100).toFixed(2)}%)。`,
-    });
-  }, [positions, environment, addAuditLog]);
-
-  // Kill switch: backed by the durable backend SafetyStateMachine.
-  const callKillSwitch = useCallback(
-    async (path: string, confirm: string, reason: string): Promise<{ ok: boolean; error?: string }> => {
-      try {
-        const res = await apiFetch(path, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ reason, operator: 'react-ui', confirm }),
-        });
-        let body: unknown = null;
-        try {
-          body = await res.json();
-        } catch {
-          /* non-JSON body */
-        }
-        return interpretKillSwitchResponse(res.status, body, res.statusText || 'Unauthorized');
-      } catch (e) {
-        return { ok: false, error: e instanceof Error ? e.message : String(e) };
-      }
-    },
-    []
-  );
-
-  const engageKillSwitch = useCallback(
-    async (reason: string) => {
-      const result = await callKillSwitch('/api/governance/kill-switch', 'KILL_HALT', reason);
-      if (result.ok) {
-        setPendingIntent(null);
-      }
-      addAuditLog({
-        level: result.ok ? 'ERROR' : 'WARN',
-        plane: 'Policy',
-        message: result.ok
-          ? `Kill switch engaged via backend SafetyStateMachine. Reason: ${reason}`
-          : `Kill switch engage FAILED: ${result.error}`,
-      });
-      await refreshBackendData();
-      return result;
-    },
-    [callKillSwitch, addAuditLog, refreshBackendData]
-  );
-
-  const resumeTrading = useCallback(
-    async (reason: string) => {
-      const result = await callKillSwitch('/api/governance/kill-switch/reset', 'RESUME_TRADING', reason);
-      addAuditLog({
-        level: result.ok ? 'INFO' : 'WARN',
-        plane: 'Policy',
-        message: result.ok
-          ? `Resume trading accepted by backend. Reason: ${reason}`
-          : `Resume trading REJECTED: ${result.error}`,
-      });
-      await refreshBackendData();
-      return result;
-    },
-    [callKillSwitch, addAuditLog, refreshBackendData]
-  );
-
-  // Emergency Flatten
-  const triggerEmergencyFlatten = useCallback(async () => {
-    // Mainnet: nothing is sent from the browser; flatten must go through the backend.
-    if (environment === 'mainnet') {
-      addAuditLog({
-        level: 'ERROR',
-        plane: 'Execution',
-        message: MAINNET_EXTERNAL_ONLY,
-      });
-      return;
-    }
-
-    const clearedCount = positions.length;
-    setSimulatedPositions([]);
-    setPendingIntent(null);
-
-    addAuditLog({
-      level: 'WARN',
-      plane: 'Execution',
-      message: `已清空本地模拟仓位 ${clearedCount} 笔（非 OMS truth）。`,
-    });
-  }, [positions, environment, addAuditLog]);
-
-  // Promotion is never executed in the browser: it requires the
-  // sf alpha-lifecycle gates plus human approval. This only records the refusal.
-  const promoteHypothesis = useCallback((hypoId: string) => {
-    addAuditLog({
-      level: 'WARN',
-      plane: 'Evolution',
-      message: PROMOTION_EXTERNAL_ONLY,
-      metadata: { hypothesisId: hypoId },
-    });
-  }, [addAuditLog]);
-
   // Evaluate Claim Gate via Backend (ADR-0514)
   const evaluateClaimGate = useCallback(async (hypothesisId: string): Promise<ClaimVerdict | null> => {
     try {
@@ -1468,19 +739,16 @@ export const SigForgeProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   return (
     <SigForgeContext.Provider
       value={{
+        ...market,
+        ...backend,
+        ...desk,
         selectedSymbol,
         selectedTimeframe,
-        marketSnapshots,
         currentSnapshot,
         agentSeats,
         councilConsensus,
         hypotheses,
-        positions,
-        recentFills,
-        pendingIntent,
-        executionHistory,
         environment,
-        safetyState,
         auditLogs,
         news,
         isAnalyzing,
@@ -1488,30 +756,8 @@ export const SigForgeProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         analysisStatusText,
         showPipelineModal,
         setShowPipelineModal,
-        backendConnected,
-        certificationRecord,
-        authorizations,
-        attemptLedger,
-        datasets,
-        researchRuns,
-        validationEvidence,
-        executionTruths,
-        economicSamples,
-        researchIntents,
-        models,
-        experiments,
-        observabilityMetrics,
-        binanceAccount,
-        syncBinanceAccount,
-        fetchBinanceKlines,
-        klineError,
-        clearSimulatedPositions,
-        userAccountEquity,
-        setUserAccountEquity,
         selectedLeverage,
         setSelectedLeverage,
-        availableSymbols,
-        poolStats,
         latestAnalysis,
         setLatestAnalysis,
         universeScanResults,
@@ -1523,21 +769,11 @@ export const SigForgeProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         runAnalysis,
         runUniverseScan,
         applyRecommendedLeverage,
-        generateTradeIntent,
-        approveIntent,
-        rejectIntent,
-        closePosition,
-        killSwitchStatus,
-        engageKillSwitch,
-        resumeTrading,
-        triggerEmergencyFlatten,
-        promoteHypothesis,
         addAuditLog,
         evaluateClaimGate,
         issueD7Authorization,
         revokeD7Authorization,
         runControlledSimulation,
-        refreshBackendData,
         compareModels,
         askAIAssistant,
       }}

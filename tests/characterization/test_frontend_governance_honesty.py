@@ -17,12 +17,28 @@ def _frontend_sources() -> dict[Path, str]:
     return out
 
 
+def _read(rel: str) -> str:
+    return (FRONTEND_SRC / rel).read_text(encoding="utf-8")
+
+
+# SigForgeContext composes these hooks (P1 Task 2); the kill-switch code lives in them.
+SNAPSHOT_HOOK = "hooks/useBackendSnapshot.ts"
+DESK_HOOK = "hooks/useExecutionDesk.ts"
+
+
+def test_context_composes_safety_hooks() -> None:
+    ctx = _read("context/SigForgeContext.tsx")
+    assert "useBackendSnapshot()" in ctx
+    assert "useExecutionDesk(" in ctx
+
+
 def test_kill_switch_uses_backend_endpoints() -> None:
-    ctx = (FRONTEND_SRC / "context" / "SigForgeContext.tsx").read_text(encoding="utf-8")
-    assert "/api/governance/kill-switch/status" in ctx
-    assert "/api/governance/kill-switch/reset" in ctx
+    snapshot = _read(SNAPSHOT_HOOK)
+    desk = _read(DESK_HOOK)
+    assert "/api/governance/kill-switch/status" in snapshot
+    assert "/api/governance/kill-switch/reset" in desk
     # bare trigger endpoint (not followed by /status or /reset)
-    assert re.search(r"/api/governance/kill-switch(?![/\w-])", ctx)
+    assert re.search(r"/api/governance/kill-switch(?![/\w-])", desk)
 
 
 def test_safety_state_never_set_by_literal() -> None:
@@ -87,8 +103,7 @@ def test_mainnet_empty_positions_do_not_claim_ledger_check_unauthenticated() -> 
 
 
 def test_kill_switch_response_body_is_interpreted() -> None:
-    ctx = (FRONTEND_SRC / "context" / "SigForgeContext.tsx").read_text(encoding="utf-8")
-    assert "interpretKillSwitchResponse(" in ctx
+    assert "interpretKillSwitchResponse(" in _read(DESK_HOOK)
 
 
 def test_refusal_copy_present() -> None:
