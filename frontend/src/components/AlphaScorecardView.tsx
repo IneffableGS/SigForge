@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { useSigForge } from '../context/SigForgeContext';
 import { AlphaHypothesis, MarketSymbol, RegimeType } from '../types';
 import { formatBps, formatNum, formatPercent, isNum } from '../utils/math';
+import { PROMOTION_EXTERNAL_ONLY } from '../utils/safety';
 import {
   BookOpen,
   CheckCircle2,
@@ -88,7 +89,7 @@ export const AlphaScorecardView: React.FC = () => {
     addAuditLog({
       level: 'INFO',
       plane: 'Evolution',
-      message: `New Alpha Hypothesis registered: [${id}] "${newHypo.name}" on ${newSymbol}. Scheduled for OOS validation.`,
+      message: `New Alpha Hypothesis drafted locally: [${id}] "${newHypo.name}" on ${newSymbol}. Browser-only draft: not persisted, no OOS validation scheduled.`,
     });
   };
 
@@ -356,9 +357,10 @@ export const AlphaScorecardView: React.FC = () => {
             <div className="pt-2">
               <button
                 onClick={() => promoteHypothesis(selectedHypo.id)}
-                className="w-full py-2.5 rounded-xl text-xs font-extrabold font-mono bg-cyan-600 hover:bg-cyan-500 text-slate-950 transition-all flex items-center justify-center space-x-1.5 shadow-md shadow-cyan-600/30"
+                title={PROMOTION_EXTERNAL_ONLY}
+                className="w-full py-2.5 rounded-xl text-xs font-extrabold font-mono bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition-all flex items-center justify-center space-x-1.5"
               >
-                <span>Promote Stage in Governance</span>
+                <span>晋级要求</span>
                 <ArrowRight className="w-3.5 h-3.5" />
               </button>
             </div>

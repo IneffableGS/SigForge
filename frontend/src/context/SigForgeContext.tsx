@@ -35,7 +35,13 @@ import {
 } from '../types';
 import { evaluateStrategyLeverage, USER_FAVORITE_LEVERAGE } from '../utils/leverageBrackets';
 import { apiFetch } from '../utils/api';
-import { mapSafetyStatus, opensBlocked, type KillSwitchStatus } from '../utils/safety';
+import {
+  mapSafetyStatus,
+  opensBlocked,
+  MAINNET_EXTERNAL_ONLY,
+  PROMOTION_EXTERNAL_ONLY,
+  type KillSwitchStatus,
+} from '../utils/safety';
 import { enrichKlinesWithIndicators, isNum } from '../utils/math';
 
 /** Binance clean symbol (BTCUSDT) -> UI symbol (BTC/USDT). */
@@ -384,7 +390,7 @@ export const SigForgeProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const [selectedTimeframe, setSelectedTimeframe] = useState<TimeFrame>('1h');
   const [marketSnapshots, setMarketSnapshots] = useState<Record<string, MarketSnapshot>>({});
   const [agentSeats, setAgentSeats] = useState<AgentSeat[]>(DEFAULT_AGENT_SEATS);
-  const [hypotheses, setHypotheses] = useState<AlphaHypothesis[]>(DEFAULT_ALPHA_HYPOTHESES);
+  const [hypotheses] = useState<AlphaHypothesis[]>(DEFAULT_ALPHA_HYPOTHESES);
   const [recentFills, setRecentFills] = useState<OrderFill[]>([]);
   const [pendingIntent, setPendingIntent] = useState<TradeIntent | null>(null);
   const [executionHistory, setExecutionHistory] = useState<TradeIntent[]>([]);
@@ -453,7 +459,7 @@ export const SigForgeProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     addAuditLog({
       level: 'INFO',
       plane: 'Execution',
-      message: 'Cleared all simulated demo positions. OMS Truth Ledger reset.',
+      message: '已清空全部本地模拟仓位（非 OMS truth）。',
     });
   }, [addAuditLog]);
 
@@ -1055,7 +1061,6 @@ export const SigForgeProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       const estimatedRiskUsdt = Number((marginRequired * 0.025 * lev).toFixed(2));
 
       const intentId = `intent-${Date.now().toString(36)}-${Math.random().toString(36).substring(2, 6)}`;
-      const approvalId = `appr-${Math.random().toString(36).substring(2, 8).toUpperCase()}`;
 
       const newIntent: TradeIntent = {
         intentId,
@@ -1072,11 +1077,9 @@ export const SigForgeProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         takeProfitPrice,
         estimatedRiskUsdt,
         status: 'PENDING_APPROVAL',
-        approvalId,
-        approvalExpiresAt: Date.now() + 600 * 1000, // 10 minutes timeout
         environment,
         createdAt: Date.now(),
-        strategySource: hypotheses.find(h => h.status === 'production' || h.status === 'passed')?.id || 'H-VOLX-01',
+        strategySource: hypotheses.find(h => h.status === 'production' || h.status === 'passed')?.id || 'manual',
         rationale: `${councilConsensus.overallStance} 共识。投入保证金: $${marginRequired.toFixed(2)} USDT (占总资产 ${(validPct * 100).toFixed(1)}%)，名义头寸: $${notional.toFixed(2)} USDT (${lev}x 杠杆)，折合约 ${coinQty} ${snap.symbol.split('/')[0]}。`,
         policyVerdict: {
           portfolioEnginePassed: true,
@@ -1092,8 +1095,8 @@ export const SigForgeProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       addAuditLog({
         level: 'GATE',
         plane: 'Policy',
-        message: `TradeIntent generated: [${intentId}] ${direction} ${selectedSymbol} 保证金: $${marginRequired.toFixed(2)} USDT (${(validPct * 100).toFixed(1)}%), 名义头寸: $${notional.toFixed(2)} USDT (${lev}x, 约 ${coinQty} ${snap.symbol.split('/')[0]}). 待 HITL 审核 (${approvalId}).`,
-        metadata: { intentId, approvalId, notional, marginRequired, leverage: lev, coinQuantity: coinQty },
+        message: `TradeIntent generated: [${intentId}] ${direction} ${selectedSymbol} 保证金: $${marginRequired.toFixed(2)} USDT (${(validPct * 100).toFixed(1)}%), 名义头寸: $${notional.toFixed(2)} USDT (${lev}x, 约 ${coinQty} ${snap.symbol.split('/')[0]}). 待人工确认（${environment === 'mainnet' ? '主网：仅后端 /trade' : '本地模拟账本（非 OMS truth）'}）`,
+        metadata: { intentId, notional, marginRequired, leverage: lev, coinQuantity: coinQty },
       });
 
       return newIntent;
@@ -1101,10 +1104,21 @@ export const SigForgeProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     [safetyState, positions.length, marketSnapshots, selectedSymbol, selectedLeverage, binanceAccount, userAccountEquity, environment, hypotheses, councilConsensus, addAuditLog]
   );
 
-  // HITL Approval execution
+  // Local approval: demo/paper fill into the simulated ledger; mainnet is refused.
   const approveIntent = useCallback(async (intentId: string): Promise<{ success: boolean; error?: string; orderId?: string }> => {
     if (!pendingIntent || pendingIntent.intentId !== intentId) {
       return { success: false, error: 'No active intent matching ticket ID' };
+    }
+
+    // Mainnet orders are never dispatched from the browser: only the backend
+    // POST /trade path (API key + D7 authorization + HITL) may place them.
+    if (pendingIntent.environment === 'mainnet') {
+      addAuditLog({
+        level: 'ERROR',
+        plane: 'Execution',
+        message: MAINNET_EXTERNAL_ONLY,
+      });
+      return { success: false, error: MAINNET_EXTERNAL_ONLY };
     }
 
     if (opensBlocked(safetyState)) {
@@ -1120,70 +1134,7 @@ export const SigForgeProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
     setPendingIntent(prev => (prev ? { ...prev, status: 'EXECUTING', executionError: undefined } : null));
 
-    addAuditLog({
-      level: 'INFO',
-      plane: 'Execution',
-      message: `HITL token verified (${pendingIntent.approvalId}). Dispatching OrderCommand on [${pendingIntent.environment.toUpperCase()}]...`,
-    });
-
-    // Real Binance Mainnet Execution Flow
-    if (pendingIntent.environment === 'mainnet') {
-      try {
-        // Pass raw calculated quantity or coinQuantity, DecimalPrecisionEngine on backend performs authoritative stepSize snapping
-        const rawQty = pendingIntent.coinQuantity ?? (pendingIntent.positionSizeUsdt / pendingIntent.markPrice);
-
-        const res = await apiFetch('/api/binance/order', {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'X-HITL-Approval-Token': pendingIntent.approvalId || '',
-          },
-          body: JSON.stringify({
-            symbol: pendingIntent.symbol.replace('/', ''),
-            side: pendingIntent.direction,
-            quantity: rawQty,
-            type: 'MARKET',
-            positionSide: pendingIntent.direction === 'BUY' ? 'LONG' : 'SHORT',
-            leverage: pendingIntent.leverage,
-            hitl_token: pendingIntent.approvalId,
-            intent_id: pendingIntent.intentId,
-          }),
-        });
-
-        const orderData = await res.json();
-        if (!orderData.success) {
-          const errMsg = orderData.error || 'Binance rejected order submission.';
-          addAuditLog({
-            level: 'ERROR',
-            plane: 'Execution',
-            message: `Binance Mainnet Execution Failed: ${errMsg}. Intent aborted (Fail-Closed). No fake position created.`,
-          });
-          setPendingIntent(prev => (prev ? { ...prev, status: 'REJECTED', executionError: errMsg } : null));
-          return { success: false, error: errMsg };
-        }
-
-        addAuditLog({
-          level: 'EXECUTION',
-          plane: 'Execution',
-          message: `Binance Mainnet Order FILLED! Order ID: ${orderData.orderId}. Syncing real Binance account positions...`,
-        });
-
-        await syncBinanceAccount();
-        setPendingIntent(null);
-        return { success: true, orderId: orderData.orderId };
-      } catch (err: any) {
-        const errMsg = `Binance dispatch exception: ${err.message}. Intent aborted.`;
-        addAuditLog({
-          level: 'ERROR',
-          plane: 'Execution',
-          message: errMsg,
-        });
-        setPendingIntent(prev => (prev ? { ...prev, status: 'REJECTED', executionError: errMsg } : null));
-        return { success: false, error: errMsg };
-      }
-    }
-
-    // Demo / Paper Mode Execution Flow
+    // Demo / Paper: local simulated ledger only (no order leaves the browser)
     await new Promise(r => setTimeout(r, 600));
 
     const snap = marketSnapshots[pendingIntent.symbol];
@@ -1243,11 +1194,11 @@ export const SigForgeProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     addAuditLog({
       level: 'EXECUTION',
       plane: 'Execution',
-      message: `Demo Order filled: ${pendingIntent.direction} ${pendingIntent.symbol} @ $${fillPrice.toLocaleString()} (live mark price; slippage not modelled). Position registered in demo ledger.`,
+      message: `本地模拟账本（非 OMS truth）成交：${pendingIntent.direction} ${pendingIntent.symbol} @ $${fillPrice.toLocaleString()} (live mark price; slippage not modelled).`,
     });
 
     return { success: true, orderId: fill.fillId };
-  }, [pendingIntent, safetyState, marketSnapshots, syncBinanceAccount, addAuditLog]);
+  }, [pendingIntent, safetyState, marketSnapshots, addAuditLog]);
 
   // Reject Intent
   const rejectIntent = useCallback((intentId: string, reason: string = 'Operator rejected intent') => {
@@ -1273,53 +1224,24 @@ export const SigForgeProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     const target = positions.find(p => p.id === positionId);
     if (!target) return;
 
+    // Mainnet: the browser never sends orders (close included).
     if (environment === 'mainnet') {
-      try {
-        const qty = Number(
-          (target.sizeUsdt / target.currentPrice).toFixed(
-            target.symbol === 'BTC/USDT' ? 3 : target.symbol === 'ETH/USDT' ? 2 : 1
-          )
-        );
-        const res = await apiFetch('/api/binance/order', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            symbol: target.symbol.replace('/', ''),
-            side: target.side === 'LONG' ? 'SELL' : 'BUY',
-            quantity: Math.max(qty, 0.001),
-            type: 'MARKET',
-            reduceOnly: true,
-            positionSide: target.side, // 'LONG' or 'SHORT'
-          }),
-        });
-        const orderData = await res.json();
-        if (!orderData.success) {
-          addAuditLog({
-            level: 'ERROR',
-            plane: 'Execution',
-            message: `Binance close position failed: ${orderData.error}`,
-          });
-          return;
-        }
-        await syncBinanceAccount();
-      } catch (err: any) {
-        addAuditLog({
-          level: 'ERROR',
-          plane: 'Execution',
-          message: `Binance close exception: ${err.message}`,
-        });
-        return;
-      }
-    } else {
-      setSimulatedPositions(prev => prev.filter(p => p.id !== positionId));
+      addAuditLog({
+        level: 'ERROR',
+        plane: 'Execution',
+        message: MAINNET_EXTERNAL_ONLY,
+      });
+      return;
     }
+
+    setSimulatedPositions(prev => prev.filter(p => p.id !== positionId));
 
     addAuditLog({
       level: 'EXECUTION',
       plane: 'Execution',
-      message: `Position closed: ${target.side} ${target.symbol} ($${target.sizeUsdt}) @ $${target.currentPrice}. Realized PnL: $${target.unrealizedPnlUsdt} (${(target.unrealizedPnlPct * 100).toFixed(2)}%). Outcome routed to L7 Evolution ledger.`,
+      message: `已清空本地模拟仓位 1 笔（非 OMS truth）：${target.side} ${target.symbol} ($${target.sizeUsdt}) @ $${target.currentPrice}，模拟盈亏 $${target.unrealizedPnlUsdt} (${(target.unrealizedPnlPct * 100).toFixed(2)}%)。`,
     });
-  }, [positions, environment, syncBinanceAccount, addAuditLog]);
+  }, [positions, environment, addAuditLog]);
 
   // Kill switch: backed by the durable backend SafetyStateMachine.
   const callKillSwitch = useCallback(
@@ -1387,76 +1309,36 @@ export const SigForgeProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
   // Emergency Flatten
   const triggerEmergencyFlatten = useCallback(async () => {
-    const closedCount = positions.length;
+    // Mainnet: nothing is sent from the browser; flatten must go through the backend.
     if (environment === 'mainnet') {
-      for (const pos of positions) {
-        try {
-          const qty = Number(
-            (pos.sizeUsdt / pos.currentPrice).toFixed(
-              pos.symbol === 'BTC/USDT' ? 3 : pos.symbol === 'ETH/USDT' ? 2 : 1
-            )
-          );
-          await apiFetch('/api/binance/order', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              symbol: pos.symbol.replace('/', ''),
-              side: pos.side === 'LONG' ? 'SELL' : 'BUY',
-              quantity: Math.max(qty, 0.001),
-              type: 'MARKET',
-              reduceOnly: true,
-              positionSide: pos.side,
-            }),
-          });
-        } catch {
-          // ignore
-        }
-      }
-      await syncBinanceAccount();
-    } else {
-      setSimulatedPositions([]);
+      addAuditLog({
+        level: 'ERROR',
+        plane: 'Execution',
+        message: MAINNET_EXTERNAL_ONLY,
+      });
+      return;
     }
+
+    const clearedCount = positions.length;
+    setSimulatedPositions([]);
     setPendingIntent(null);
 
     addAuditLog({
-      level: 'ERROR',
+      level: 'WARN',
       plane: 'Execution',
-      message: `EMERGENCY FLATTEN EXECUTED! Force closed ${closedCount} active position(s) at current mark price. Safety state changed to DEGRADED. Reconciled with OMS truth.`,
+      message: `已清空本地模拟仓位 ${clearedCount} 笔（非 OMS truth）。`,
     });
-  }, [positions, environment, syncBinanceAccount, addAuditLog]);
+  }, [positions, environment, addAuditLog]);
 
-  // Promote Hypothesis in Governance
+  // Promotion is never executed in the browser: it requires the
+  // sf alpha-lifecycle gates plus human approval. This only records the refusal.
   const promoteHypothesis = useCallback((hypoId: string) => {
-    setHypotheses(prev =>
-      prev.map(h => {
-        if (h.id !== hypoId) return h;
-        const stages: AlphaHypothesis['status'][] = ['backlog', 'validating', 'passed', 'shadow', 'small_capital', 'production'];
-        const currentIdx = stages.indexOf(h.status);
-        if (currentIdx === -1 || currentIdx >= stages.length - 1) return h;
-
-        // Check if passed gates
-        // Fail-closed: an unmeasured metric (null) never satisfies a gate.
-        const edge = h.scorecard.netEdgeBps;
-        const samples = h.scorecard.oosSamples;
-        if (edge === null || samples === null || edge < 22 || samples < 50) {
-          addAuditLog({
-            level: 'WARN',
-            plane: 'Evolution',
-            message: `Governance promotion blocked for [${h.id}]: Does not satisfy ADR-0514 gate (requires >= 22 bps net edge and >= 50 OOS samples). Current: ${edge ?? '--'} bps, ${samples ?? '--'} samples.`,
-          });
-          return h;
-        }
-
-        const nextStage = stages[currentIdx + 1];
-        addAuditLog({
-          level: 'GATE',
-          plane: 'Evolution',
-          message: `Alpha Hypothesis [${h.id}] promoted: ${h.status.toUpperCase()} -> ${nextStage.toUpperCase()}. Verified against sealed audit evidence.`,
-        });
-
-        return { ...h, status: nextStage };
-      })
-    );
+    addAuditLog({
+      level: 'WARN',
+      plane: 'Evolution',
+      message: PROMOTION_EXTERNAL_ONLY,
+      metadata: { hypothesisId: hypoId },
+    });
   }, [addAuditLog]);
 
   // Evaluate Claim Gate via Backend (ADR-0514)

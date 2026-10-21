@@ -21,21 +21,19 @@ import {
   Trash2,
   ExternalLink,
   Wallet,
-  Zap,
   Copy,
   Settings,
   HelpCircle,
   Sparkles,
 } from 'lucide-react';
 import { apiFetch } from '../utils/api';
-import { opensBlocked } from '../utils/safety';
+import { opensBlocked, MAINNET_EXTERNAL_ONLY } from '../utils/safety';
 
 export const ExecutionPanel: React.FC = () => {
   const {
     selectedSymbol,
     currentSnapshot,
     environment,
-    setEnvironment,
     safetyState,
     pendingIntent,
     positions,
@@ -228,12 +226,12 @@ export const ExecutionPanel: React.FC = () => {
       if (res && typeof res === 'object' && !res.success) {
         setSyncToast({
           type: 'error',
-          message: `实盘执行被拒 (Fail-Closed): ${res.error || '币安拒绝了订单请求'}`,
+          message: `执行被拒 (Fail-Closed): ${res.error || '--'}`,
         });
       } else if (res && typeof res === 'object' && res.success) {
         setSyncToast({
           type: 'success',
-          message: `订单已成功提交！${res.orderId ? `订单号: ${res.orderId}` : ''}`,
+          message: `本地模拟账本（非 OMS truth）已记录模拟成交${res.orderId ? `：${res.orderId}` : ''}（未向交易所发送任何订单）`,
         });
       }
     } catch (err: any) {
@@ -432,7 +430,7 @@ export const ExecutionPanel: React.FC = () => {
               {binanceAccount?.authenticated ? binanceAccount.positions.length : 0} Open
             </span>
             <span className="text-[10px] text-slate-400">
-              {binanceAccount?.authenticated ? 'Net exchange count' : '0 real positions verified'}
+              {binanceAccount?.authenticated ? 'Net exchange count' : 'Account not authenticated'}
             </span>
           </div>
 
@@ -443,9 +441,9 @@ export const ExecutionPanel: React.FC = () => {
                 binanceAccount?.authenticated ? 'text-emerald-400' : 'text-amber-400'
               }`}
             >
-              {binanceAccount?.authenticated ? 'READY / CAN TRADE' : 'AUTH SETUP REQUIRED'}
+              {binanceAccount?.authenticated ? 'READ-ONLY CONNECTED' : 'AUTH SETUP REQUIRED'}
             </span>
-            <span className="text-[10px] text-slate-400">API execution gateway</span>
+            <span className="text-[10px] text-slate-400">前端只读；主网下单仅后端 POST /trade</span>
           </div>
         </div>
 
@@ -524,10 +522,10 @@ export const ExecutionPanel: React.FC = () => {
           <div>
             <div className="flex items-center space-x-2">
               <h3 className="font-extrabold text-sm text-slate-100 uppercase tracking-wider">
-                L5 Frozen Zone: Hard Sizing Truth & Risk Gate
+                Sizing Reference (frontend static values)
               </h3>
-              <span className="px-1.5 py-0.5 rounded text-[10px] font-mono bg-emerald-950 text-emerald-400 border border-emerald-800">
-                ACTIVE
+              <span className="px-1.5 py-0.5 rounded text-[10px] font-mono bg-slate-800 text-slate-400 border border-slate-700">
+                STATIC
               </span>
             </div>
             <p className="text-xs text-slate-400 mt-0.5">
@@ -583,14 +581,13 @@ export const ExecutionPanel: React.FC = () => {
                 <div>
                   <div className="flex items-center space-x-2">
                     <h3 className="font-extrabold text-base text-amber-300">
-                      Human-In-The-Loop Approval Required (HITL)
+                      TradeIntent 草稿（未审批）
                     </h3>
-                    <span className="px-2 py-0.5 rounded text-xs font-mono font-bold bg-amber-900/60 text-amber-200 border border-amber-600">
-                      TOKEN: {pendingIntent.approvalId}
-                    </span>
                   </div>
                   <p className="text-xs text-slate-300 mt-0.5">
-                    Single-winner execution ticket generated. Verify policy checks before signing order submission.
+                    {pendingIntent.environment === 'mainnet'
+                      ? MAINNET_EXTERNAL_ONLY
+                      : '批准只会写入本地模拟账本（非 OMS truth），不会向交易所发送订单。'}
                   </p>
                 </div>
               </div>
@@ -658,30 +655,30 @@ export const ExecutionPanel: React.FC = () => {
             {/* Policy Gates Verification Checklist */}
             <div className="bg-slate-950/60 p-3 rounded-lg border border-slate-800 text-xs font-mono space-y-1 mb-4">
               <div className="text-[10px] text-slate-400 uppercase font-bold tracking-wider mb-1">
-                Automated Policy Verdict Verification:
+                前端本地预检（非后端风控 / 门禁结论）:
               </div>
-              <div className="flex items-center space-x-2 text-emerald-400">
+              <div className="flex items-center space-x-2 text-slate-300">
                 <Check className="w-3.5 h-3.5" />
                 <span>
-                  USDT 保证金占比校验: {(pendingIntent.positionSizePct * 100).toFixed(1)}% &lt;= 100% 可用 USDT 资产 (PASS)
+                  USDT 保证金占比: {(pendingIntent.positionSizePct * 100).toFixed(1)}% &lt;= 100% 可用 USDT 资产（本地计算）
                 </span>
               </div>
-              <div className="flex items-center space-x-2 text-emerald-400">
+              <div className="flex items-center space-x-2 text-slate-300">
                 <Check className="w-3.5 h-3.5" />
                 <span>
-                  合约名义价值校验: ${pendingIntent.positionSizeUsdt.toLocaleString()} USDT ({pendingIntent.leverage}x 杠杆) (PASS)
+                  合约名义价值: ${pendingIntent.positionSizeUsdt.toLocaleString()} USDT ({pendingIntent.leverage}x 杠杆)（本地计算）
                 </span>
               </div>
-              <div className="flex items-center space-x-2 text-emerald-400">
+              <div className="flex items-center space-x-2 text-slate-300">
                 <Check className="w-3.5 h-3.5" />
-                <span>Max Active Positions Check: {positions.length} &lt; 3 (PASS)</span>
+                <span>本地持仓数: {positions.length} / 3（本地计算）</span>
               </div>
-              <div className="flex items-center space-x-2 text-emerald-400">
+              <div className="flex items-center space-x-2 text-slate-300">
                 <Check className="w-3.5 h-3.5" />
                 <span>
-                  Execution Environment Target:{' '}
+                  Environment:{' '}
                   <strong className="uppercase underline">{pendingIntent.environment}</strong>
-                  {pendingIntent.environment === 'mainnet' && ' (REAL CAPITAL EXCHANGE ORDER)'}
+                  {pendingIntent.environment === 'mainnet' && '（前端不派发主网订单）'}
                 </span>
               </div>
             </div>
@@ -691,63 +688,10 @@ export const ExecutionPanel: React.FC = () => {
               <div className="bg-rose-950/90 border-2 border-rose-600 rounded-xl p-4 my-3 text-xs font-mono space-y-2.5 shadow-xl shadow-rose-950/60 animate-in fade-in duration-200">
                 <div className="flex items-center space-x-2 text-rose-300 font-black text-sm">
                   <AlertOctagon className="w-5 h-5 text-rose-400 shrink-0" />
-                  <span>实盘执行被拒 (Fail-Closed 保护已触发)</span>
+                  <span>执行被拒 (Fail-Closed)</span>
                 </div>
                 <div className="text-slate-200 bg-slate-950/80 p-3 rounded-lg border border-rose-900/60 leading-relaxed break-all font-mono">
                   {pendingIntent.executionError}
-                </div>
-                
-                <div className="bg-amber-950/50 border border-amber-600/50 rounded-lg p-3 text-slate-300 space-y-2">
-                  <div className="text-amber-300 font-bold flex items-center gap-1.5">
-                    <Zap className="w-4 h-4 text-amber-400 shrink-0" />
-                    <span>排查建议与快捷操作：</span>
-                  </div>
-                  <ul className="text-[11px] text-slate-300 space-y-1 list-disc list-inside">
-                    <li>
-                      <strong className="text-amber-200">IP 白名单限制：</strong>请确认已在币安「API 管理」中将当前出口 IP 加入白名单，或将 IP 访问限制设为「无限制」。
-                    </li>
-                    <li>
-                      <strong className="text-amber-200">合约交易权限：</strong>请确认币安 API Key 已勾选「允许合约」(Enable Futures)。
-                    </li>
-                    <li>
-                      <strong className="text-amber-200">持仓模式说明 (-4061)：</strong>
-                      币安账户分为「单向持仓模式 (One-way)」与「双向持仓模式 (Hedge Mode)」。系统现已全自动双向自适应匹配您的真实币安持仓模式（当前检测到：{binanceAccount?.positionMode === 'HEDGE' ? '对冲双向持仓模式' : '单向持仓模式'}）。若之前因模式冲突被拒，直接再次点击右下方「Sign & Submit」即可成功提交！
-                    </li>
-                    <li>
-                      <strong className="text-amber-200">合约名义价值门槛：</strong>币安对 BTC 合约有最小名义价值限制（通常需 ≥ $50 USDT，SOL/DOGE 需 ≥ $5 USDT）。
-                    </li>
-                  </ul>
-                  <div className="flex flex-wrap items-center gap-2 pt-1.5">
-                    {(binanceAccount?.exactRejectedIp || binanceAccount?.outboundIp) && (
-                      <button
-                        onClick={() => {
-                          const ip = (binanceAccount?.exactRejectedIp || binanceAccount?.outboundIp) as string;
-                          navigator.clipboard.writeText(ip);
-                          setSyncToast({ type: 'success', message: `已复制出口 IP: ${ip}` });
-                        }}
-                        className="px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-[11px] flex items-center gap-1.5 shadow"
-                      >
-                        <Copy className="w-3.5 h-3.5" />
-                        复制出口 IP: {binanceAccount?.exactRejectedIp || binanceAccount?.outboundIp}
-                      </button>
-                    )}
-                    <button
-                      onClick={() => setShowApiConfigModal(true)}
-                      className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-cyan-400 border border-slate-700 text-[11px] flex items-center gap-1.5 font-bold"
-                    >
-                      <Settings className="w-3.5 h-3.5" />
-                      币安连接与 API 配置
-                    </button>
-                    <button
-                      onClick={() => {
-                        setEnvironment('paper');
-                        setSyncToast({ type: 'info', message: '已一键切换至 Paper 模拟环境，可无风险完整演练执行！' });
-                      }}
-                      className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-emerald-400 border border-emerald-800/80 text-[11px] font-bold"
-                    >
-                      一键切回 Paper 模拟测试
-                    </button>
-                  </div>
                 </div>
               </div>
             )}
@@ -761,20 +705,22 @@ export const ExecutionPanel: React.FC = () => {
                 <X className="w-4 h-4 text-rose-400" />
                 <span>Reject Intent</span>
               </button>
-              <button
-                onClick={handleApprove}
-                disabled={isApproving}
-                className="px-6 py-2.5 rounded-lg text-xs font-black bg-emerald-500 hover:bg-emerald-400 text-slate-950 transition-all flex items-center space-x-1.5 shadow-lg shadow-emerald-500/30"
-              >
-                <Check className="w-4 h-4 stroke-[3]" />
-                <span>
-                  {isApproving
-                    ? pendingIntent.environment === 'mainnet'
-                      ? 'Submitting to Binance Futures API...'
-                      : 'Executing via OMS...'
-                    : `Sign & Submit to ${pendingIntent.environment.toUpperCase()} OMS`}
-                </span>
-              </button>
+              {pendingIntent.environment === 'mainnet' ? (
+                <div className="max-w-md px-3 py-2 rounded-lg text-[11px] font-bold bg-slate-950 text-amber-300 border border-amber-700">
+                  {MAINNET_EXTERNAL_ONLY}
+                </div>
+              ) : (
+                <button
+                  onClick={handleApprove}
+                  disabled={isApproving}
+                  className="px-6 py-2.5 rounded-lg text-xs font-black bg-emerald-500 hover:bg-emerald-400 text-slate-950 transition-all flex items-center space-x-1.5 shadow-lg shadow-emerald-500/30"
+                >
+                  <Check className="w-4 h-4 stroke-[3]" />
+                  <span>
+                    {isApproving ? '本地模拟成交中...' : '批准（本地模拟）'}
+                  </span>
+                </button>
+              )}
             </div>
           </div>
         )}
@@ -1123,7 +1069,7 @@ export const ExecutionPanel: React.FC = () => {
           </button>
         </div>
 
-        {/* Right Column: OMS Truth Ledger (Positions & Fills) */}
+        {/* Right Column: Positions & Fills (Binance read-only on mainnet; local simulated ledger otherwise) */}
         <div className="lg:col-span-2 space-y-6">
           {/* Active Positions Table */}
           <div
@@ -1134,7 +1080,7 @@ export const ExecutionPanel: React.FC = () => {
               <div className="flex items-center space-x-2">
                 <ShieldCheck className="w-4 h-4 text-emerald-400" />
                 <h3 className="font-extrabold text-sm text-slate-100">
-                  OMS Truth Ledger: Active Positions ({positions.length})
+                  {environment === 'mainnet' ? 'Binance Positions (read-only)' : '本地模拟仓位（非 OMS truth）'} ({positions.length})
                 </h3>
               </div>
               <div className="flex items-center space-x-2 text-xs font-mono">
@@ -1155,7 +1101,7 @@ export const ExecutionPanel: React.FC = () => {
                 <div className="font-bold text-slate-300">
                   {environment === 'mainnet'
                     ? 'Binance 实盘账户中当前无任何活动持仓（真实状态，非假仓位）。'
-                    : 'No active demo positions currently registered in OMS.'}
+                    : '本地模拟账本（非 OMS truth）中无持仓。'}
                 </div>
                 <div className="text-[11px] text-slate-400">
                   {environment === 'mainnet'
@@ -1210,6 +1156,7 @@ export const ExecutionPanel: React.FC = () => {
                           <td className="py-3 text-right">
                             <button
                               onClick={() => closePosition(pos.id)}
+                              title={environment === 'mainnet' ? MAINNET_EXTERNAL_ONLY : '从本地模拟账本移除（非 OMS truth）'}
                               className="px-2.5 py-1 rounded text-[11px] font-bold bg-slate-800 hover:bg-rose-950/80 hover:text-rose-300 text-slate-300 border border-slate-700 transition-all"
                             >
                               Close
@@ -1233,12 +1180,12 @@ export const ExecutionPanel: React.FC = () => {
                   Execution Fills & Outcome Feed ({recentFills.length})
                 </h3>
               </div>
-              <span className="text-xs font-mono text-slate-400">Ledger: SignalBridge fill-ingest</span>
+              <span className="text-xs font-mono text-slate-400">Ledger: 本地模拟账本（非 OMS truth）</span>
             </div>
 
             {recentFills.length === 0 ? (
               <div className="py-6 text-center text-slate-400 text-xs font-mono">
-                No new execution fills in current session. Fills route to L7 Evolution for IC tracking.
+                本会话无模拟成交（模拟成交不进入 L7 Evolution）。
               </div>
             ) : (
               <div className="overflow-x-auto mt-3">

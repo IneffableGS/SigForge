@@ -3,18 +3,13 @@ import { useSigForge } from '../context/SigForgeContext';
 import { Terminal, Send, Play, Sparkles, HelpCircle } from 'lucide-react';
 
 export const CommandConsole: React.FC = () => {
-  const { runAnalysis, selectedSymbol, generateTradeIntent, councilConsensus, addAuditLog, hypotheses } = useSigForge();
+  const { runAnalysis, selectedSymbol, generateTradeIntent, councilConsensus, addAuditLog, hypotheses, safetyState } = useSigForge();
   const [command, setCommand] = useState<string>('');
   const [outputHistory, setOutputHistory] = useState<Array<{ cmd: string; result: string; time: string }>>([
     {
       cmd: 'sig-forge serve --no-watch',
       result: 'API & observation runtime listening on 0.0.0.0:8000. Heartbeat active. Lightweight Charts dashboard ready.',
       time: '06:30:12',
-    },
-    {
-      cmd: 'sig-forge admin ops-gate',
-      result: 'OPS-GATE STATUS: GO. 0 active halt conditions. Execution bridge latency 42ms. Fallback ready.',
-      time: '06:32:05',
     },
   ]);
 
@@ -34,17 +29,13 @@ export const CommandConsole: React.FC = () => {
     let result = '';
 
     if (raw.startsWith('sig-forge analyze') || raw.startsWith('sf analyze')) {
-      result = `Running L1→L4 cognition pipeline for ${selectedSymbol}...\n` +
-        `[L1 DataHub] OHLCV 1000 bars loaded. Funding: +0.0105%.\n` +
-        `[L2 Forecast] Multi-horizon model: +38.5 bps directional bias.\n` +
-        `[L3 Research] Scenario stress: passed volatility ceiling.\n` +
-        `[L4 Council] Consensus: ${councilConsensus.overallStance} (Conviction: ${councilConsensus.convictionPct}%).`;
+      result = `已请求后端决策管线分析 ${selectedSymbol}（结果见 Pipeline 面板；无模型时后端 fail-closed）。\n` +
+        `[L4 Council] 当前共识: ${councilConsensus.overallStance} (Conviction: ${councilConsensus.convictionPct}%).`;
       await runAnalysis();
     } else if (raw.includes('ask')) {
       result = `[READONLY SUMMARY - ${selectedSymbol}]\n` +
-        `Funding rate: 0.0105% (Longs paying moderate carry).\n` +
-        `Open Interest: $14.85B (+4.2% in 24h).\n` +
-        `Council stance: ${councilConsensus.overallStance}. Hard sizing truth enforces <=8% position cap.`;
+        `Council stance: ${councilConsensus.overallStance}.\n` +
+        `Funding / OI: 本控制台不拉取，见行情面板。`;
       addAuditLog({
         level: 'INFO',
         plane: 'Cognition',
@@ -55,26 +46,25 @@ export const CommandConsole: React.FC = () => {
         `* 1h Horizon: ${councilConsensus.horizonBpsExpected.h1} bps expected\n` +
         `* 4h Horizon: ${councilConsensus.horizonBpsExpected.h4} bps expected\n` +
         `* 12h Horizon: ${councilConsensus.horizonBpsExpected.h12} bps expected\n` +
-        `* 24h Horizon: ${councilConsensus.horizonBpsExpected.h24} bps expected\n` +
-        `Model: Chronos2 + Multi-Horizon ML Joint (joblib v2.4)`;
+        `* 24h Horizon: ${councilConsensus.horizonBpsExpected.h24} bps expected`;
     } else if (raw.includes('alpha-report')) {
-      result = `L7 Alpha Report:\n` +
-        `Active hypotheses: ${hypotheses.length}\n` +
-        `Passed governance: ${hypotheses.filter(h => h.status === 'passed' || h.status === 'production').length}\n` +
-        `Top performer: H-VOLX-01 (+34.8 bps net edge, Sharpe 2.45)\n` +
-        `ADR-0514 Invariant: Net CI low >= 22 bps enforced.`;
+      const countBy = (status: string) => hypotheses.filter(h => h.status === status).length;
+      result = `Alpha 假设计数（仅前端列表，不代表门禁结论）:\n` +
+        `Total: ${hypotheses.length}\n` +
+        `backlog: ${countBy('backlog')} / validating: ${countBy('validating')} / passed: ${countBy('passed')}\n` +
+        `shadow: ${countBy('shadow')} / small_capital: ${countBy('small_capital')} / production: ${countBy('production')}`;
     } else if (raw.includes('ops-gate')) {
-      result = `Live Alpha Ops Gate: [PASS / GO]\n` +
-        `- Safety State: NORMAL\n` +
-        `- Execution Bridge: Ready (0 intent queue lag)\n` +
-        `- Capital Limit: $5,000 USDT notional cap`;
+      result = `Safety State（后端 kill switch 状态）: ${safetyState}\n` +
+        `运行 python -m sigforge.governance check 获取门禁结论`;
     } else if (raw.includes('trade')) {
       const dir = (councilConsensus.overallStance === 'SHORT' || councilConsensus.compositeScore < -0.05) ? 'SELL' : 'BUY';
       const lev = councilConsensus.recommendedLeverage || 2;
-      generateTradeIntent(dir, 0.05, lev);
-      result = `TradeIntent (${dir} ${lev}x) drafted with PortfolioEngine Hard Sizing Truth. Awaiting HITL approval token in Execution tab.`;
+      const intent = generateTradeIntent(dir, 0.05, lev);
+      result = intent
+        ? `已起草 TradeIntent（未审批）：${dir} ${lev}x，见 Execution 面板。`
+        : `TradeIntent 未生成（被前端预检阻止，原因见审计日志）。`;
     } else {
-      result = `Command acknowledged: "${raw}". Output routed to audit plane.`;
+      result = `未识别的命令: "${raw}"。本控制台只是前端快捷面板，未向后端发送任何命令。`;
     }
 
     setOutputHistory(prev => [{ cmd: raw, result, time }, ...prev]);

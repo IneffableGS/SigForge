@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { useSigForge } from '../context/SigForgeContext';
 import { MarketSymbol, ExecutionEnvironment } from '../types';
 import { formatUsdt, formatPercent } from '../utils/math';
+import { MAINNET_EXTERNAL_ONLY } from '../utils/safety';
 import {
   ShieldAlert,
   ShieldCheck,
@@ -304,7 +305,7 @@ export const Header: React.FC<HeaderProps> = ({ activeTab, setActiveTab, onNavig
               <button
                 onClick={() => setShowFlattenConfirmModal(true)}
                 className="flex items-center space-x-1 px-2.5 py-1 rounded-md text-[11px] font-bold bg-amber-950/80 text-amber-300 border border-amber-800 hover:bg-amber-900/90 transition-all"
-                title="Force-close all positions at market price"
+                title={environment === 'mainnet' ? MAINNET_EXTERNAL_ONLY : '清空本地模拟仓位（非 OMS truth）'}
               >
                 <Flame className="w-3.5 h-3.5" />
                 <span>Emergency Flatten</span>
@@ -381,7 +382,7 @@ export const Header: React.FC<HeaderProps> = ({ activeTab, setActiveTab, onNavig
               }
             }}
             className="flex items-center space-x-2 text-xs font-mono bg-slate-900/90 hover:bg-slate-850 px-3 py-1 rounded-lg border border-slate-800 hover:border-cyan-600 transition-all text-slate-300 shadow-sm group shrink-0"
-            title="点击跳转至执行面板「OMS Truth Ledger: Active Positions」查看与管理持仓"
+            title="点击跳转至执行面板的持仓列表查看与管理持仓"
           >
             <div className="flex items-center space-x-1.5">
               <span className="text-slate-400 group-hover:text-cyan-300">Positions:</span>
@@ -547,14 +548,22 @@ export const Header: React.FC<HeaderProps> = ({ activeTab, setActiveTab, onNavig
             <div className="flex items-center space-x-3 mb-4 text-amber-400">
               <Flame className="w-8 h-8 flex-shrink-0" />
               <div>
-                <h3 className="font-extrabold text-lg text-slate-100">Emergency Flatten Protocol</h3>
-                <p className="text-xs text-amber-300">L5 Frozen Zone Action</p>
+                <h3 className="font-extrabold text-lg text-slate-100">Emergency Flatten</h3>
+                <p className="text-xs text-amber-300">
+                  {environment === 'mainnet' ? '主网：前端不发送任何订单' : '仅本地模拟账本（非 OMS truth）'}
+                </p>
               </div>
             </div>
 
             <p className="text-xs text-slate-300 mb-4 leading-relaxed">
-              This will instantaneously market-close all <strong>{positions.length}</strong> open positions across
-              the OMS truth ledger and adjust safety state to <code>DEGRADED</code>.
+              {environment === 'mainnet' ? (
+                MAINNET_EXTERNAL_ONLY
+              ) : (
+                <>
+                  将清空本地模拟账本（非 OMS truth）中的 <strong>{positions.length}</strong> 笔模拟仓位。
+                  不会向交易所发送任何订单，也不会改变后端 safety state。
+                </>
+              )}
             </p>
 
             <div className="flex items-center justify-end space-x-3">

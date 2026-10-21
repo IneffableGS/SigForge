@@ -169,8 +169,6 @@ export interface TradeIntent {
   takeProfitPrice: number;
   estimatedRiskUsdt: number;
   status: 'PENDING_APPROVAL' | 'APPROVED' | 'REJECTED' | 'EXECUTING' | 'FILLED' | 'CANCELLED' | 'EXPIRED';
-  approvalId?: string;
-  approvalExpiresAt?: number;
   environment: ExecutionEnvironment;
   createdAt: number;
   strategySource: string;
