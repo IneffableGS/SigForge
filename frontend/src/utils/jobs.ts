@@ -81,7 +81,7 @@ export interface PollOutcome {
 export async function pollJob(jobId: string, opts: PollOptions = {}): Promise<PollOutcome> {
   const intervalMs = opts.intervalMs ?? POLL_INTERVAL_MS;
   const maxDurationMs = opts.maxDurationMs ?? POLL_MAX_DURATION_MS;
-  const fetchFn = opts.fetchFn ?? apiFetch;
+  const fetchFn = opts.fetchFn;
   const sleep = opts.sleep ?? ((ms: number) => new Promise<void>(r => setTimeout(r, ms)));
   const now = opts.now ?? (() => Date.now());
 
@@ -96,7 +96,10 @@ export async function pollJob(jobId: string, opts: PollOptions = {}): Promise<Po
 
     let res: Response | null = null;
     try {
-      res = await fetchFn(`/api/jobs/${encodeURIComponent(jobId)}?offset=${offset}`);
+      // Literal apiFetch template stays visible to the route contract guard; fetchFn is a test seam.
+      res = fetchFn
+        ? await fetchFn(`/api/jobs/${encodeURIComponent(jobId)}?offset=${offset}`)
+        : await apiFetch(`/api/jobs/${encodeURIComponent(jobId)}?offset=${offset}`);
     } catch (e) {
       lastError = e instanceof Error ? e.message : 'NETWORK_ERROR';
     }
