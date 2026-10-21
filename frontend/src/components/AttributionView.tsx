@@ -10,7 +10,7 @@ import {
 } from '../utils/attribution';
 
 const KIND_LABEL: Record<AttributionKind, string> = {
-  live_alpha: '真实成交（execution truth）',
+  live_alpha: '成交（execution truth，含 testnet/demo）',
   paper_alpha: 'Paper（非经济真相）',
 };
 
