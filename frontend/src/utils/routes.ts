@@ -52,3 +52,12 @@ export function parseRoute(hash: string): AppRoute {
 export function formatRoute(r: AppRoute): string {
   return r.sub ? `#/${r.tab}/${r.sub}` : `#/${r.tab}`;
 }
+
+/** Coerce any route (legacy ids, unknown tab/sub) into a valid one. */
+export function normalizeRoute(r: AppRoute): AppRoute {
+  return parseRoute(formatRoute(r));
+}
+
+export type TradingSub = 'cockpit' | 'scanner' | 'council' | 'execution';
+export type ResearchSub = 'evidence' | 'lifecycle' | 'radar';
+export type GovernanceSub = 'simulation' | 'audit' | 'scorecard';

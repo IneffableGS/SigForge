@@ -19,7 +19,13 @@ import { UniverseScannerView } from './components/UniverseScannerView';
 import { DataLayersView } from './components/DataLayersView';
 import { formatUsdt, formatBps } from './utils/math';
 import { useHashRoute } from './hooks/useHashRoute';
-import { DEFAULT_SUB, type Workbench } from './utils/routes';
+import {
+  DEFAULT_SUB,
+  parseRoute,
+  type TradingSub,
+  type ResearchSub,
+  type GovernanceSub,
+} from './utils/routes';
 import {
   Brain,
   ShieldCheck,
@@ -42,12 +48,12 @@ import {
 const MainAppContent: React.FC = () => {
   const [route, setRoute] = useHashRoute();
   const activeTab = route.tab;
-  const tradingSubTab = route.tab === 'trading' ? route.sub : DEFAULT_SUB.trading;
-  const researchSubTab = route.tab === 'research' ? route.sub : DEFAULT_SUB.research;
-  const governanceSubTab = route.tab === 'governance' ? route.sub : DEFAULT_SUB.governance;
-  const setTradingSubTab = (sub: string) => setRoute({ tab: 'trading', sub });
-  const setResearchSubTab = (sub: string) => setRoute({ tab: 'research', sub });
-  const setGovernanceSubTab = (sub: string) => setRoute({ tab: 'governance', sub });
+  const tradingSubTab = (route.tab === 'trading' ? route.sub : DEFAULT_SUB.trading) as TradingSub;
+  const researchSubTab = (route.tab === 'research' ? route.sub : DEFAULT_SUB.research) as ResearchSub;
+  const governanceSubTab = (route.tab === 'governance' ? route.sub : DEFAULT_SUB.governance) as GovernanceSub;
+  const setTradingSubTab = (sub: TradingSub) => setRoute({ tab: 'trading', sub });
+  const setResearchSubTab = (sub: ResearchSub) => setRoute({ tab: 'research', sub });
+  const setGovernanceSubTab = (sub: GovernanceSub) => setRoute({ tab: 'governance', sub });
 
   const {
     currentSnapshot,
@@ -105,17 +111,11 @@ const MainAppContent: React.FC = () => {
     }, 150);
   };
 
-  // Legacy tab ids are mapped to workbenches by parseRoute.
-  const normalizedTab = activeTab;
-
   return (
     <div className="min-h-screen bg-[#0b0f19] text-slate-100 flex flex-col">
       <Header
-        activeTab={normalizedTab}
-        setActiveTab={(tab: string) => {
-          const wb = tab as Workbench;
-          setRoute({ tab: wb, sub: DEFAULT_SUB[wb] ?? null });
-        }}
+        activeTab={activeTab}
+        setActiveTab={(tab: string) => setRoute(parseRoute('#/' + tab))}
         onNavigateToScanner={() => {
           setTradingSubTab('scanner');
         }}
@@ -126,7 +126,7 @@ const MainAppContent: React.FC = () => {
         {/* ========================================================================= */}
         {/* WORKBENCH 1: TRADING & OMS COCKPIT                                        */}
         {/* ========================================================================= */}
-        {normalizedTab === 'trading' && (
+        {activeTab === 'trading' && (
           <div className="space-y-6">
             {/* Sub-workbench Switcher */}
             <div className="flex items-center space-x-2 border-b border-slate-800 pb-2">
@@ -141,7 +141,7 @@ const MainAppContent: React.FC = () => {
                 return (
                   <button
                     key={sub.id}
-                    onClick={() => setTradingSubTab(sub.id)}
+                    onClick={() => setTradingSubTab(sub.id as TradingSub)}
                     className={`flex items-center space-x-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${
                       isSubActive
                         ? 'bg-cyan-950 text-cyan-300 border border-cyan-800 shadow-md shadow-cyan-950/40'
@@ -355,7 +355,7 @@ const MainAppContent: React.FC = () => {
         {/* ========================================================================= */}
         {/* WORKBENCH 2: RESEARCH & HYPOTHESIS LAB                                    */}
         {/* ========================================================================= */}
-        {normalizedTab === 'research' && (
+        {activeTab === 'research' && (
           <div className="space-y-6">
             {/* Sub-workbench Switcher */}
             <div className="flex items-center space-x-2 border-b border-slate-800 pb-2">
@@ -369,7 +369,7 @@ const MainAppContent: React.FC = () => {
                 return (
                   <button
                     key={sub.id}
-                    onClick={() => setResearchSubTab(sub.id)}
+                    onClick={() => setResearchSubTab(sub.id as ResearchSub)}
                     className={`flex items-center space-x-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${
                       isSubActive
                         ? 'bg-cyan-950 text-cyan-300 border border-cyan-800 shadow-md shadow-cyan-950/40'
@@ -392,13 +392,13 @@ const MainAppContent: React.FC = () => {
         {/* ========================================================================= */}
         {/* WORKBENCH 3: MODELS & COMPUTE ENGINE                                      */}
         {/* ========================================================================= */}
-        {normalizedTab === 'models' && <AIModelRegistryView />}
-        {normalizedTab === 'data-layers' && <DataLayersView />}
+        {activeTab === 'models' && <AIModelRegistryView />}
+        {activeTab === 'data-layers' && <DataLayersView />}
 
         {/* ========================================================================= */}
         {/* WORKBENCH 4: GOVERNANCE & AUDIT CENTER                                    */}
         {/* ========================================================================= */}
-        {normalizedTab === 'governance' && (
+        {activeTab === 'governance' && (
           <div className="space-y-6">
             {/* Sub-workbench Switcher */}
             <div className="flex items-center space-x-2 border-b border-slate-800 pb-2">
@@ -412,7 +412,7 @@ const MainAppContent: React.FC = () => {
                 return (
                   <button
                     key={sub.id}
-                    onClick={() => setGovernanceSubTab(sub.id)}
+                    onClick={() => setGovernanceSubTab(sub.id as GovernanceSub)}
                     className={`flex items-center space-x-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${
                       isSubActive
                         ? 'bg-cyan-950 text-cyan-300 border border-cyan-800 shadow-md shadow-cyan-950/40'
@@ -435,7 +435,7 @@ const MainAppContent: React.FC = () => {
         {/* ========================================================================= */}
         {/* WORKBENCH 5: SETTINGS & CHANNEL CENTER                                    */}
         {/* ========================================================================= */}
-        {normalizedTab === 'settings' && <SettingsChannelCenter />}
+        {activeTab === 'settings' && <SettingsChannelCenter />}
       </main>
 
       {/* Footer */}

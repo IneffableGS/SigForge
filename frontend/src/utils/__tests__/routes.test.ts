@@ -1,5 +1,25 @@
 import { describe, it, expect } from 'vitest';
-import { parseRoute, formatRoute, SUBS, type Workbench } from '../routes';
+import { parseRoute, formatRoute, normalizeRoute, SUBS, type Workbench } from '../routes';
+
+describe('normalizeRoute', () => {
+  it('maps a legacy id entering as a tab to its workbench/sub', () => {
+    expect(normalizeRoute({ tab: 'execution' as Workbench, sub: null })).toEqual({
+      tab: 'trading',
+      sub: 'execution',
+    });
+  });
+
+  it('maps an unknown id to the default route', () => {
+    expect(normalizeRoute({ tab: 'bogus' as Workbench, sub: null })).toEqual({
+      tab: 'trading',
+      sub: 'cockpit',
+    });
+  });
+
+  it('keeps valid routes unchanged', () => {
+    expect(normalizeRoute({ tab: 'governance', sub: 'audit' })).toEqual({ tab: 'governance', sub: 'audit' });
+  });
+});
 
 describe('parseRoute', () => {
   it('falls back to trading/cockpit for empty or unknown hashes', () => {
