@@ -126,7 +126,9 @@ def get_engine(request: Request) -> CopilotEngine:
     engine = CopilotEngine(
         tools=build_tool_registry(),
         store=SessionStore(_sessions_root(data_dir)),
-        ctx=CopilotContext(data_dir=data_dir, llm_client=chat),
+        # The engine's client lives on the server loop; draft batches build
+        # (and close) their own client inside their worker-thread loop.
+        ctx=CopilotContext(data_dir=data_dir, llm_client_factory=llm_client.create_chat_client),
         chat=chat,
         clock=lambda: _utc_now(),
         skills=skill_text,

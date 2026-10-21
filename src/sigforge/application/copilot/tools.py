@@ -64,7 +64,11 @@ class ToolResult:
 @dataclass(frozen=True)
 class CopilotContext:
     data_dir: Path
-    llm_client: object | None
+    # Builds a fresh chat client for each draft batch (None -> rule path). A
+    # factory, never a shared instance: async clients hold a connection pool
+    # bound to one event loop, and run_draft_batch drives its own loop in the
+    # tool's worker thread, so the engine's client must never be reused there.
+    llm_client_factory: Callable[[], object | None] | None = None
     # Stamps draft batches when set (the engine passes its own clock so drafts
     # are deterministic in tests); None falls back to run_draft_batch's UTC now.
     clock: Callable[[], datetime] | None = None
@@ -220,8 +224,8 @@ def _draft_hypotheses(ctx: CopilotContext, args: dict) -> ToolResult:
         store_path=data_dir / DRAFT_STORE_NAME,
         directive=directive,
         seed=seed,
-        use_llm=ctx.llm_client is not None,
-        llm_client=ctx.llm_client,
+        use_llm=ctx.llm_client_factory is not None,
+        llm_client_factory=ctx.llm_client_factory,
         now=ctx.clock,
     )
     batch: dict[str, Any] = payload["batch"]

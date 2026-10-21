@@ -1,6 +1,7 @@
 """Copilot tool registry: names, risk tiers and tool behaviour (P3 Task 2)."""
 from __future__ import annotations
 
+import asyncio
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -20,8 +21,8 @@ from sigforge.layer7_evolution.alpha.lifecycle import (
 )
 
 
-def _ctx(data_dir: Path, llm_client: object | None = None) -> CopilotContext:
-    return CopilotContext(data_dir=data_dir, llm_client=llm_client)
+def _ctx(data_dir: Path) -> CopilotContext:
+    return CopilotContext(data_dir=data_dir)
 
 
 def _call(name: str, data_dir: Path, args: dict) -> ToolResult:
@@ -153,9 +154,79 @@ def test_list_drafts_corrupt_store_is_infra_error(tmp_path):
 
 def test_draft_hypotheses_uses_context_clock(tmp_path):
     fixed = datetime(2026, 3, 4, 5, 6, 7, tzinfo=timezone.utc)
-    ctx = CopilotContext(data_dir=tmp_path, llm_client=None, clock=lambda: fixed)
+    ctx = CopilotContext(data_dir=tmp_path, clock=lambda: fixed)
     result = build_tool_registry()["draft_hypotheses"].run(
         ctx, {"symbols": ["BTC/USDT"], "budget": 1, "seed": 1}
     )
     assert result.status == "ok", result.message
     assert result.data["batch_id"].startswith("B-20260304T050607-")
+
+
+class _SentinelClient:
+    """Stands in for a chat client; records the loop its async close ran on."""
+
+    def __init__(self) -> None:
+        self.closed_on = None
+
+    async def aclose(self) -> None:
+        self.closed_on = asyncio.get_running_loop()
+
+
+def _record_generate_drafts(monkeypatch) -> list[dict]:
+    import sigforge.layer7_evolution.alpha.research_agent as research_agent
+
+    original = research_agent.generate_drafts
+    seen: list[dict] = []
+
+    async def _fake(directive, *, memories, seed=None, use_llm=True, llm_client=None, budget=None):
+        seen.append({"use_llm": use_llm, "client": llm_client, "loop": asyncio.get_running_loop()})
+        # Always the deterministic rule path: no provider is ever called.
+        return await original(directive, memories=memories, seed=seed, use_llm=False, budget=budget)
+
+    monkeypatch.setattr(research_agent, "generate_drafts", _fake)
+    return seen
+
+
+_DRAFT = {"symbols": ["BTC/USDT"], "budget": 1, "seed": 1}
+
+
+def test_draft_tool_gets_a_fresh_client_per_call_closed_in_its_own_loop(tmp_path, monkeypatch):
+    seen = _record_generate_drafts(monkeypatch)
+    made: list[_SentinelClient] = []
+
+    def _factory() -> _SentinelClient:
+        made.append(_SentinelClient())
+        return made[-1]
+
+    ctx = CopilotContext(data_dir=tmp_path, llm_client_factory=_factory)
+    tool = build_tool_registry()["draft_hypotheses"]
+    assert tool.run(ctx, _DRAFT).status == "ok"
+    assert tool.run(ctx, _DRAFT).status == "ok"
+    assert len(made) == 2 and made[0] is not made[1]
+    assert [s["use_llm"] for s in seen] == [True, True]
+    assert [s["client"] for s in seen] == made
+    # Each client is closed inside the event loop that used it.
+    assert [c.closed_on for c in made] == [s["loop"] for s in seen]
+
+
+def test_chat_client_aclose_closes_provider_client():
+    from sigforge.intelligence.llm_client import ChatClient
+
+    class _Provider:
+        closed = False
+
+        async def close(self) -> None:
+            self.closed = True
+
+    provider = _Provider()
+    asyncio.run(ChatClient(provider="openai", model="m", _client=provider).aclose())
+    assert provider.closed is True
+    asyncio.run(ChatClient(provider="openai", model="m", _client=object()).aclose())  # no close: no-op
+
+
+def test_draft_tool_use_llm_only_when_factory_returns_a_client(tmp_path, monkeypatch):
+    seen = _record_generate_drafts(monkeypatch)
+    tool = build_tool_registry()["draft_hypotheses"]
+    assert tool.run(CopilotContext(data_dir=tmp_path, llm_client_factory=lambda: None), _DRAFT).status == "ok"
+    assert tool.run(CopilotContext(data_dir=tmp_path), _DRAFT).status == "ok"
+    assert [(s["use_llm"], s["client"]) for s in seen] == [(False, None), (False, None)]

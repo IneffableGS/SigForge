@@ -64,7 +64,7 @@ def _with_fake_engine(app: FastAPI, data_dir, responses: list[str]) -> None:
     engine = CopilotEngine(
         tools=build_tool_registry(),
         store=SessionStore(data_dir / "copilot" / "sessions"),
-        ctx=CopilotContext(data_dir=data_dir, llm_client=None),
+        ctx=CopilotContext(data_dir=data_dir),
         chat=FakeChat(responses),
         clock=lambda: T0,
         skills=skill_text,
@@ -238,6 +238,41 @@ def test_real_factory_runs_and_is_cached_per_app(tmp_path, monkeypatch):
     assert first["status"] == second["status"] == "completed"
     assert first["created_at"].startswith("2026-01-02T03:04:05")
     assert built == [1]
+
+
+def test_real_factory_never_shares_the_engine_chat_with_drafting(tmp_path, monkeypatch):
+    import sigforge.layer7_evolution.alpha.research_agent as research_agent
+
+    made: list[FakeChat] = []
+
+    def _create(*args, **kwargs):
+        responses = [_tool("draft_hypotheses", _DRAFT_ARGS), _final("drafted")] if not made else []
+        made.append(FakeChat(responses))
+        return made[-1]
+
+    original = research_agent.generate_drafts
+    seen: list = []
+
+    async def _generate(directive, *, memories, seed=None, use_llm=True, llm_client=None, budget=None):
+        seen.append((use_llm, llm_client))
+        return await original(directive, memories=memories, seed=seed, use_llm=False, budget=budget)
+
+    monkeypatch.setattr("sigforge.intelligence.llm_client.create_chat_client", _create)
+    monkeypatch.setattr(research_agent, "generate_drafts", _generate)
+    monkeypatch.setattr(bridge_copilot, "_utc_now", lambda: T0)
+    client = _client(_app(tmp_path))
+    paused = client.post("/api/copilot/sessions", json={"message": "draft"}).json()
+    assert paused["status"] == "awaiting_confirmation"
+    done = client.post(
+        f"/api/copilot/sessions/{paused['session_id']}/confirm",
+        json={"confirmation_id": paused["pending"]["confirmation_id"], "approve": True, "operator": "alice"},
+    ).json()
+    assert done["status"] == "completed"
+    assert len(made) == 2
+    ((use_llm, draft_client),) = seen
+    assert use_llm is True
+    assert draft_client is made[1]
+    assert draft_client is not made[0]  # made[0] is the engine's chat client
 
 
 def test_startup_recovers_interrupted_sessions(tmp_path):

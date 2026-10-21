@@ -8,7 +8,9 @@
   it) is refused as ``domain_error``: it is neither run nor paused.
 * A contract failure gets one corrective re-ask; a second consecutive one fails
   the session. A per-tool circuit breaker stops tools that keep failing.
-* Every turn is persisted, so a session survives an engine restart.
+* Every turn is persisted, so a session survives an engine restart. An
+  unexpected error or cancellation mid-loop marks the session ``failed``
+  (``INTERRUPTED: <ExcType>``) instead of leaving it ``running``.
 
 The chat client is duck-typed (anything with
 ``async chat(*, system, user, max_tokens, temperature) -> str``); the engine
@@ -21,8 +23,9 @@ from __future__ import annotations
 import asyncio
 import dataclasses
 import json
-from collections.abc import Callable
+from collections.abc import Callable, Coroutine
 from datetime import datetime, timedelta
+from typing import Any
 from uuid import uuid4
 
 from sigforge.application.copilot.harness import (
@@ -96,7 +99,7 @@ class CopilotEngine:
             turns=[Turn(role="user", content=message, at=now)],
         )
         self._store.save(session)
-        return await self._run(session)
+        return await self._guard(session, self._run(session))
 
     async def confirm(
         self, session_id: str, confirmation_id: str, *, approve: bool, operator: str
@@ -119,7 +122,11 @@ class CopilotEngine:
         session.pending = None
         session.status = "running"
         self._store.save(session)
+        return await self._guard(session, self._resume(session, pending, approve=approve, operator=operator))
 
+    async def _resume(
+        self, session: CopilotSession, pending: PendingConfirmation, *, approve: bool, operator: str
+    ) -> CopilotSession:
         if self._clock() > pending.expires_at:
             self._append_tool(session, pending.tool, pending.args, "blocked", "确认已过期，工具未执行")
         elif not approve:
@@ -140,6 +147,23 @@ class CopilotEngine:
         return await self._run(session)
 
     # ------------------------------------------------------------------ loop
+
+    async def _guard(
+        self, session: CopilotSession, work: Coroutine[Any, Any, CopilotSession]
+    ) -> CopilotSession:
+        """Never leave a session ``running``: an unexpected error fails it.
+
+        ``Exception`` -> the failed session is returned. Anything else
+        (``asyncio.CancelledError`` from a dropped request, ``KeyboardInterrupt``)
+        is re-raised after the failed state is saved.
+        """
+        try:
+            return await work
+        except Exception as exc:  # noqa: BLE001 - fail the session, never leave it running
+            return self._finish(session, "failed", f"INTERRUPTED: {type(exc).__name__}")
+        except BaseException as exc:
+            self._finish(session, "failed", f"INTERRUPTED: {type(exc).__name__}")
+            raise
 
     async def _run(self, session: CopilotSession) -> CopilotSession:
         skill_text = self._skills(session.skill) if session.skill else None

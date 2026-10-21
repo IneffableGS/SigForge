@@ -47,7 +47,7 @@ FORBIDDEN_NAME_FRAGMENTS = ("d7", "grant", "authoriz", "promot", "trade", "order
 _EXERCISE = (
     "from pathlib import Path\n"
     "from sigforge.application.copilot.tools import CopilotContext, build_tool_registry\n"
-    "ctx = CopilotContext(data_dir=Path(sys.argv[1]), llm_client=None)\n"
+    "ctx = CopilotContext(data_dir=Path(sys.argv[1]))\n"
     "reg = build_tool_registry()\n"
     "calls = [('list_hypotheses', {}), ('list_drafts', {}), ('read_skill', {'name': 'x'}),\n"
     "         ('draft_hypotheses', {'symbols': ['BTC/USDT'], 'budget': 1, 'seed': 1})]\n"

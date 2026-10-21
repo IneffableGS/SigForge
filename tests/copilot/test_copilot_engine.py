@@ -5,6 +5,7 @@ network or wall-clock read.
 """
 from __future__ import annotations
 
+import asyncio
 import json
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -75,7 +76,7 @@ def _engine(
     return CopilotEngine(
         tools=tools if tools is not None else build_tool_registry(),
         store=SessionStore(data_dir / "copilot" / "sessions"),
-        ctx=CopilotContext(data_dir=data_dir, llm_client=None),
+        ctx=CopilotContext(data_dir=data_dir),
         chat=chat,
         clock=clock,
         max_steps=max_steps,
@@ -288,7 +289,7 @@ async def test_skill_text_reaches_system_prompt(tmp_path):
     engine = CopilotEngine(
         tools=build_tool_registry(),
         store=SessionStore(tmp_path / "s"),
-        ctx=CopilotContext(data_dir=tmp_path, llm_client=None),
+        ctx=CopilotContext(data_dir=tmp_path),
         chat=chat,
         clock=FakeClock(),
         skills=lambda name: "SKILL-BODY-XYZ" if name == "factor-research" else None,
@@ -358,3 +359,50 @@ async def test_approved_run_executes_exactly_the_confirmed_args(tmp_path):
     )
     assert done.status == "completed"
     assert seen == [args]
+
+
+async def test_cancelled_chat_marks_session_failed_and_reraises(tmp_path):
+    class CancelledChat(FakeChat):
+        async def chat(self, **kwargs):
+            raise asyncio.CancelledError()
+
+    with pytest.raises(asyncio.CancelledError):
+        await _engine(tmp_path, CancelledChat([]), FakeClock()).start("hi")
+    (stored,) = SessionStore(tmp_path / "copilot" / "sessions").list_recent()
+    assert stored.status == "failed"
+    assert stored.failure == "INTERRUPTED: CancelledError"
+
+
+async def test_cancel_after_confirmed_tool_marks_session_failed(tmp_path):
+    class CancelAfterFirst(FakeChat):
+        async def chat(self, **kwargs):
+            if not self.responses:
+                raise asyncio.CancelledError()
+            return await super().chat(**kwargs)
+
+    engine = _engine(tmp_path, CancelAfterFirst([_tool("draft_hypotheses", _DRAFT_ARGS)]), FakeClock())
+    paused = await engine.start("draft")
+    with pytest.raises(asyncio.CancelledError):
+        await engine.confirm(paused.session_id, paused.pending.confirmation_id, approve=True, operator="alice")
+    stored = SessionStore(tmp_path / "copilot" / "sessions").load(paused.session_id)
+    assert stored.status == "failed"
+    assert stored.failure == "INTERRUPTED: CancelledError"
+    assert _tool_turns(stored)[0].status == "ok"
+
+
+async def test_unexpected_error_marks_session_failed(tmp_path):
+    def _broken_skills(name):
+        raise RuntimeError("skill store broken")
+
+    engine = CopilotEngine(
+        tools=build_tool_registry(),
+        store=SessionStore(tmp_path / "s"),
+        ctx=CopilotContext(data_dir=tmp_path),
+        chat=FakeChat([]),
+        clock=FakeClock(),
+        skills=_broken_skills,
+    )
+    session = await engine.start("hi", skill="factor-research")
+    assert session.status == "failed"
+    assert session.failure == "INTERRUPTED: RuntimeError"
+    assert SessionStore(tmp_path / "s").load(session.session_id) == session

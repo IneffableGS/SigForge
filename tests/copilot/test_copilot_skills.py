@@ -57,14 +57,14 @@ def test_skill_bodies_are_safe_and_footed():
 
 
 def test_read_skill_tool_returns_body():
-    ctx = CopilotContext(data_dir=Path("."), llm_client=None)
+    ctx = CopilotContext(data_dir=Path("."))
     res = build_tool_registry()["read_skill"].run(ctx, {"name": "factor-research"})
     assert res.status == "ok"
     assert res.data["body"] == skill_text("factor-research")
 
 
 def test_read_skill_unknown_is_domain_error():
-    ctx = CopilotContext(data_dir=Path("."), llm_client=None)
+    ctx = CopilotContext(data_dir=Path("."))
     res = build_tool_registry()["read_skill"].run(ctx, {"name": "nope"})
     assert res.status == "domain_error"
     assert skill_text("nope") is None

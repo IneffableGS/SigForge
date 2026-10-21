@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import inspect
 import json
 import logging
 import os
@@ -22,6 +23,15 @@ class ChatClient:
     model: str
     _client: object
     temperature: float = 0.2
+
+    async def aclose(self) -> None:
+        """Close the provider client's connection pool; await it on the loop that used it."""
+        close = getattr(self._client, "close", None)
+        if close is None:
+            return
+        result = close()
+        if inspect.isawaitable(result):
+            await result
 
     async def _invoke_provider(
         self,
