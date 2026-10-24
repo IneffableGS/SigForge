@@ -1415,7 +1415,18 @@ def create_app(
     return app
 
 
-from sigforge.core.config.bootstrap import bootstrap_env
 
-bootstrap_env()
-app = create_app()
+def __getattr__(name: str):
+    """Module-level ``app`` for ``uvicorn sigforge.api.app:app``, built on first access.
+
+    Importing this module (tests, ``create_app`` callers) must not load ``.env``
+    into ``os.environ`` or build an application as a side effect.
+    """
+    if name == "app":
+        from sigforge.core.config.bootstrap import bootstrap_env
+
+        bootstrap_env()
+        value = create_app()
+        globals()["app"] = value
+        return value
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
