@@ -35,6 +35,19 @@ class IsotonicCalibrator:
         return [float(x) for x in self._calibrator.predict(probs)]
 
 
+def expanding_calibrated(raw_probs: list[float], y_true: list[int]) -> list[float]:
+    """Out-of-sample calibrated probabilities for reporting.
+
+    Point k is calibrated by a calibrator fitted on points 0..k-1 only (raw while
+    fewer than 5 earlier points exist), so a reported metric never uses the
+    point's own label. Deployment still uses a calibrator fitted on all points.
+    """
+    return [
+        IsotonicCalibrator().fit(raw_probs[:k], y_true[:k]).transform(prob)
+        for k, prob in enumerate(raw_probs)
+    ]
+
+
 @dataclass
 class CalibratedClassifier:
     """Classifier + optional isotonic calibrator for inference."""

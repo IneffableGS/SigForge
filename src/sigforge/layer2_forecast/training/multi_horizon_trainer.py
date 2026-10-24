@@ -8,7 +8,11 @@ from typing import Literal
 from sigforge.layer1_data.models import OHLCVBar
 from sigforge.layer2_forecast.training.artifact import joint_artifact_path_for, save_artifact
 from sigforge.layer2_forecast.training.calibration import brier_score, compute_calibration
-from sigforge.layer2_forecast.training.calibrator import CalibratedClassifier, IsotonicCalibrator
+from sigforge.layer2_forecast.training.calibrator import (
+    CalibratedClassifier,
+    IsotonicCalibrator,
+    expanding_calibrated,
+)
 from sigforge.layer2_forecast.training.dataset import FeatureSet, TrainingRow, build_training_rows, feature_names_for
 from sigforge.layer2_forecast.training.extended_features import HORIZON_FEATURE_NAME
 from sigforge.layer2_forecast.training.ohlcv_features import features_vector
@@ -143,7 +147,8 @@ class JointDirectionTrainer:
         calibrator: IsotonicCalibrator | None = None
         if config.calibrate and oos_true:
             calibrator = IsotonicCalibrator().fit(oos_prob_raw, oos_true)
-            oos_prob = calibrator.transform_batch(oos_prob_raw)
+            # Report with a calibrator that never saw the scored point's label.
+            oos_prob = expanding_calibrated(oos_prob_raw, oos_true)
 
         calibration = compute_calibration(oos_true, oos_prob)
         accuracy = (
