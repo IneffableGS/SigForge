@@ -99,11 +99,13 @@ defi_chains:
 forecast:
   default_horizon: 12
   # Plan A (16GB CPU / no CUDA): only Kronos among deep TSFMs
+  # HG-AUDIT-1025-02: kronos-small is an unqualified evaluation candidate and
+  # left the default ensemble (its multi-horizon CPU inference was ~30% of a
+  # 281 s analyze). Add it back only for an evaluation run; kronos: is kept.
   models:
     - heuristic
     - structural
     - ml-direction
-    - kronos-small
   kronos:
     enabled: true
     model_name: NeoQuasar/Kronos-small
@@ -124,6 +126,11 @@ forecast:
   ensemble:
     drop_fallback_duplicates: true
     min_models: 1
+    # HG-AUDIT-1025-03: ml-direction runs and reports but has weight 0 in the
+    # fused forecast (no significant edge over the best baseline, Brier worse
+    # than climatology in 6/6, data/research/l2_eval_20261024/). Entry rule for a
+    # non-zero weight: docs/governance/2026-10-25-audit-recommendations-human-gate-decision.md
+    research_only_models: [ml-direction]
   news:
     llm_enabled: true
   regime_router_enabled: true

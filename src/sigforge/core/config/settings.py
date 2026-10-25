@@ -19,6 +19,10 @@ logger = logging.getLogger(__name__)
 class ForecastEnsembleSettings(BaseModel):
     drop_fallback_duplicates: bool = True
     min_models: int = 1
+    # Models that still run and report (health, model_ensemble) but carry weight
+    # 0 in the fused forecast: research signals without evidence of skill
+    # (HG-AUDIT-1025-03). Empty by default; set per profile config.
+    research_only_models: list[str] = Field(default_factory=list)
 
 
 class NewsForecastSettings(BaseModel):
