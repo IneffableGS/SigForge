@@ -1,0 +1,31 @@
+{
+  "family": "H-NEWINFO",
+  "units": [
+    "H-TAKER-4H",
+    "H-OICONF-4H",
+    "H-FUND-4H",
+    "H-OFLOW-1H"
+  ],
+  "family_size": 4,
+  "frozen_at_utc": "2026-10-26T00:00:00Z",
+  "evaluation_periods": "post-freeze only",
+  "quantile": 0.3,
+  "cost_bps_per_period": 34.0,
+  "gate": {
+    "min_trades": 50,
+    "net_edge_bps_gt": 0,
+    "ci_low_bps_gte": 22.0,
+    "bootstrap": "time_block_bootstrap_mean_ci block=one day seed=0 n_boot=2000"
+  },
+  "authorization": [
+    "OI-11 plan step 4",
+    "HG-BATCH-1026"
+  ],
+  "hash_rule": "sha256 of the file bytes with CRLF normalized to LF",
+  "files": {
+    "docs/research/2026-10-26-h-newinfo-family-preregistration.md": "c3f10a0a6e8381db54b3d5fec1ee2563cd4043f96165be37d523c5263d6eb0e1",
+    "src/sigforge/layer2_factor/derivative_panels.py": "6167cad012cd80484d8e95896f82bc91a458ab5d2a989504f6fa7dc72a7f136d",
+    "src/sigforge/layer7_evolution/research/h_newinfo.py": "ce3e7c48a10c99cc35ffe5db3870b6be8e5b1cb6d12690e15656bcec2ec3f495",
+    "scripts/research/h_newinfo_evaluate.py": "a180d585a9143e8beb71ae8b8974c0c63ea6331a2b10d9aed084d27a39461bfb"
+  }
+}
