@@ -307,6 +307,11 @@ def register_admin_parsers(parent, *, legacy: bool = False) -> None:
             help="explicit human approval for small_live (never automatic)",
         )
         model_promote.add_argument("--promoted-by", default="ops")
+        model_promote.add_argument(
+            "--manifest-fingerprint",
+            default=None,
+            help="run manifest to promote (required when the model_id has several runs)",
+        )
         model_promote.add_argument("--json", action="store_true")
 
     promotion_history = _add(

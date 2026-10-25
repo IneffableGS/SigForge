@@ -29,13 +29,14 @@ def _members() -> tuple[EnsembleMember, ...]:
 
 def _promotion(tmp_path: Path) -> PromotionRegistry:
     registry = PromotionRegistry(tmp_path / "data" / "promotion" / "promotion_registry.db")
-    for mid, stage in ((MID_A, "paper"), (MID_B, "research")):
+    # bound to the members' run manifests (HG-AUDIT-1025-01)
+    for mid, stage, mfp in ((MID_A, "paper", "a" * 64), (MID_B, "research", "b" * 64)):
         registry.record(
             model_id=mid,
             from_stage=None,
             to_stage=stage,
             evidence_refs={},
-            manifest_fingerprint="",
+            manifest_fingerprint=mfp,
             promoted_by="test",
             human_approved=False,
         )
@@ -178,6 +179,11 @@ def test_snapshot_from_weights_without_validation_context_unchanged() -> None:
 def test_record_runtime_snapshot_with_governance_context(tmp_path) -> None:
     from sigforge.core.config.settings import ForecastSettings, SigForgeSettings
 
+    import hashlib
+
+    from sigforge.core.canonical_json import canonical_json
+    from sigforge.layer2_forecast.training.manifest import RunManifest, save_run_manifest
+
     settings = SigForgeSettings(
         symbols=["BTC/USDT"],
         forecast=ForecastSettings(
@@ -185,7 +191,22 @@ def test_record_runtime_snapshot_with_governance_context(tmp_path) -> None:
             prediction={"enabled": True, "artifact_dir": str(tmp_path / "models")},
         ),
     )
-    promo = _promotion(tmp_path)
+    # Artifacts on disk with their run manifests; promotions bind to those
+    # manifests (HG-AUDIT-1025-01), so members are judged on what is served.
+    models = tmp_path / "models"
+    models.mkdir()
+    promo = PromotionRegistry(tmp_path / "data" / "promotion" / "promotion_registry.db")
+    for mid, horizon, stage in ((MID_A, 6, "paper"), (MID_B, 12, "research")):
+        artifact = models / f"btc_usdt_h{horizon}.joblib"
+        artifact.write_bytes(mid.encode())
+        core = {"model_id": mid, "symbol": "BTC/USDT", "horizon": horizon, "config_fingerprint": "cfg",
+                "feature_schema_version": 3, "data": {},
+                "artifact_fingerprints": {"model": hashlib.sha256(artifact.read_bytes()).hexdigest()}}
+        mfp = hashlib.sha256(canonical_json(core).encode("utf-8")).hexdigest()
+        save_run_manifest(models, RunManifest(**core, generated_at="2026-10-25T00:00:00+00:00",
+                                              manifest_fingerprint=mfp))
+        promo.record(model_id=mid, from_stage=None, to_stage=stage, evidence_refs={},
+                     manifest_fingerprint=mfp, promoted_by="test", human_approved=False)
     lifecycle = _lifecycle(tmp_path)
     snapshot = record_runtime_snapshot(
         settings=settings,

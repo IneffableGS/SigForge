@@ -25,6 +25,7 @@ from sigforge.layer7_evolution.alpha.model_hypothesis import (
 )
 from sigforge.layer7_evolution.alpha.scorecard import AlphaScorecard
 from sigforge.layer7_evolution.promotion.gate import FileEvidenceProvider, promote
+from sigforge.layer2_forecast.training.manifest import manifests_for_current_artifacts
 from sigforge.layer7_evolution.promotion.registry import PromotionRegistry
 from tests.test_ml_direction_admission import _setup_artifact_dir
 
@@ -78,21 +79,21 @@ def test_link_is_deterministic_append_only_and_resolvable(tmp_path) -> None:
     assert not hasattr(registry, "delete")
 
 
-def _write_promotion_evidence(ev: Path, stage: str) -> None:
+def _write_promotion_evidence(ev: Path, stage: str, mfp: str = MFP) -> None:
     (ev / "run_manifest-000000000001.json").write_text(
         json.dumps(
             {
                 "model_id": MID,
                 "symbol": SYMBOL,
                 "horizon": HORIZON,
-                "manifest_fingerprint": MFP,
+                "manifest_fingerprint": mfp,
             }
         ),
         encoding="utf-8",
     )
     disclosure = make_envelope(
         model_id=MID,
-        manifest_fingerprint=MFP,
+        manifest_fingerprint=mfp,
         evidence_name="backtest_disclosure",
         stage=stage,
         data={"trust_label": "INDICATIVE"},
@@ -117,7 +118,7 @@ def _write_promotion_evidence(ev: Path, stage: str) -> None:
         card,
         verdict=GateVerdict(status="passed", judgment="validated"),
         model_id=MID,
-        manifest_fingerprint=MFP,
+        manifest_fingerprint=mfp,
         symbol=SYMBOL,
         horizon=HORIZON,
     )
@@ -127,6 +128,9 @@ def _write_promotion_evidence(ev: Path, stage: str) -> None:
 def test_full_closure_hypothesis_to_runtime(tmp_path) -> None:
     """Hypothesis -> alpha validation -> model -> promotion -> admission -> runtime."""
     artifact_dir = _setup_artifact_dir(tmp_path, mid=MID)
+    # Promote the run manifest that lists the artifact: admission only honours
+    # promotions bound to it (HG-AUDIT-1025-01).
+    mfp = manifests_for_current_artifacts(artifact_dir)[MID]
     ev = tmp_path / "evidence"
     ev.mkdir(parents=True, exist_ok=True)
     link_registry = _link_registry(tmp_path)
@@ -137,7 +141,7 @@ def test_full_closure_hypothesis_to_runtime(tmp_path) -> None:
     )
     provider = FileEvidenceProvider(ev)
     for stage in ("research", "backtest", "paper", "dry_run"):
-        _write_promotion_evidence(ev, stage)
+        _write_promotion_evidence(ev, stage, mfp)
         verdict, record = promote(
             MID, stage, registry=promo_registry, evidence_provider=provider
         )

@@ -48,17 +48,23 @@ class FileEvidenceProvider:
     def __init__(self, evidence_dir: str | Path) -> None:
         self._dir = Path(evidence_dir)
 
-    def manifest(self, model_id: str) -> dict[str, Any] | None:
+    def manifest(self, model_id: str, manifest_fingerprint: str | None = None) -> dict[str, Any] | None:
+        """The run manifest to promote: the one with ``manifest_fingerprint`` when given,
+        otherwise the only manifest of ``model_id``. Several manifests without a
+        fingerprint is ambiguous (a retrain keeps the model_id) and returns None."""
         if not self._dir.is_dir():
             return None
-        for path in self._dir.glob("run_manifest-*.json"):
+        matches = []
+        for path in sorted(self._dir.glob("run_manifest-*.json")):
             try:
                 payload = json.loads(path.read_text(encoding="utf-8"))
             except Exception:  # noqa: BLE001
                 continue
             if payload.get("model_id") == model_id:
-                return payload
-        return None
+                matches.append(payload)
+        if manifest_fingerprint is not None:
+            return next((m for m in matches if m.get("manifest_fingerprint") == manifest_fingerprint), None)
+        return matches[0] if len(matches) == 1 else None
 
     def _envelope_path(self, name: str) -> Path:
         return self._dir / f"{name}.json"
@@ -122,6 +128,14 @@ class PromotionVerdict:
         }
 
 
+def _manifest(evidence_provider: Any, model_id: str, manifest_fingerprint: str | None) -> dict[str, Any] | None:
+    if evidence_provider is None:
+        return None
+    if manifest_fingerprint is None:
+        return evidence_provider.manifest(model_id)
+    return evidence_provider.manifest(model_id, manifest_fingerprint)
+
+
 def validate_promotion(
     model_id: str,
     to_stage: str,
@@ -129,12 +143,25 @@ def validate_promotion(
     registry: PromotionRegistry,
     evidence_provider: Any,
     human_approved: bool = False,
+    manifest_fingerprint: str | None = None,
 ) -> PromotionVerdict:
-    """Fail-closed promotion validation (never advances without approval)."""
+    """Fail-closed promotion validation (never advances without approval).
+
+    Stages are tracked per run manifest (HG-AUDIT-1025-01): the stage order is
+    checked against the promotions of the selected manifest only, so a retrain
+    starts again at research instead of inheriting the earlier run's stage.
+    """
     reasons: list[str] = []
     if to_stage not in STAGE_INDEX:
         reasons.append(f"unknown stage: {to_stage}")
-    current = registry.current_stage(model_id)
+    manifest = _manifest(evidence_provider, model_id, manifest_fingerprint)
+    if manifest is None:
+        reasons.append(
+            "manifest missing, model_id mismatch, or ambiguous "
+            "(several runs: pass the manifest fingerprint)"
+        )
+    manifest_fingerprint = str((manifest or {}).get("manifest_fingerprint", ""))
+    current = registry.current_stage(model_id, manifest_fingerprint=manifest_fingerprint)
     from_stage = None
     if current is None:
         if to_stage != "research":
@@ -143,11 +170,6 @@ def validate_promotion(
         from_stage = current
         if to_stage not in STAGE_INDEX or STAGE_INDEX[to_stage] != STAGE_INDEX[current] + 1:
             reasons.append(f"skip not allowed: {current} -> {to_stage}")
-
-    manifest = evidence_provider.manifest(model_id) if evidence_provider else None
-    if manifest is None:
-        reasons.append("manifest missing or model_id mismatch")
-    manifest_fingerprint = str((manifest or {}).get("manifest_fingerprint", ""))
 
     if to_stage in STAGE_INDEX:
         for name in required_evidence(to_stage):
@@ -189,6 +211,7 @@ def promote(
     human_approved: bool = False,
     promoted_by: str = "system",
     now: str | None = None,
+    manifest_fingerprint: str | None = None,
 ) -> tuple[PromotionVerdict, PromotionRecord | None]:
     """Promote after validation; writes an append-only receipt only on PASS."""
     verdict = validate_promotion(
@@ -197,10 +220,11 @@ def promote(
         registry=registry,
         evidence_provider=evidence_provider,
         human_approved=human_approved,
+        manifest_fingerprint=manifest_fingerprint,
     )
     if not verdict.allowed:
         return verdict, None
-    manifest = evidence_provider.manifest(model_id) or {}
+    manifest = _manifest(evidence_provider, model_id, manifest_fingerprint) or {}
     evidence_refs: dict[str, str] = {}
     for name in required_evidence(to_stage):
         if name in ("manifest", "human_approval"):

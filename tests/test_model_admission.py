@@ -72,7 +72,7 @@ def _registry(tmp_path, stage: str) -> PromotionRegistry:
         from_stage=None,
         to_stage=stage,
         evidence_refs={},
-        manifest_fingerprint="",
+        manifest_fingerprint="m" * 64,  # bound to _manifest() (HG-AUDIT-1025-01)
         promoted_by="test",
         human_approved=stage == "small_live",
     )
@@ -207,7 +207,7 @@ def test_demoted_model_blocked_until_repromotion(tmp_path) -> None:
         from_stage=None,
         to_stage="small_live",
         evidence_refs={},
-        manifest_fingerprint="",
+        manifest_fingerprint="m" * 64,  # bound to _manifest() (HG-AUDIT-1025-01)
         promoted_by="test",
         human_approved=True,
         now="2026-08-09T00:00:00+00:00",
@@ -230,7 +230,7 @@ def test_demoted_model_blocked_until_repromotion(tmp_path) -> None:
         from_stage=None,
         to_stage="paper",
         evidence_refs={},
-        manifest_fingerprint="",
+        manifest_fingerprint="m" * 64,  # bound to _manifest() (HG-AUDIT-1025-01)
         promoted_by="test",
         human_approved=False,
         now=repromo_ts,

@@ -20,6 +20,7 @@ from sigforge.layer2_forecast.training.manifest import (
     model_id as derive_model_id,
 )
 from sigforge.layer7_evolution.promotion.registry import PromotionRegistry
+from tests.test_ml_direction_admission import record_bound_promotion
 
 SYMBOL = "BTC/USDT"
 HORIZON = 6
@@ -52,15 +53,7 @@ def _settings(artifact_dir: Path) -> SigForgeSettings:
 
 def _registry(tmp_path: Path, stage: str, mid: str) -> PromotionRegistry:
     registry = PromotionRegistry(tmp_path / "data" / "promotion" / "promotion_registry.db")
-    registry.record(
-        model_id=mid,
-        from_stage=None,
-        to_stage=stage,
-        evidence_refs={},
-        manifest_fingerprint="",
-        promoted_by="test",
-        human_approved=stage == "small_live",
-    )
+    record_bound_promotion(registry, mid, stage, tmp_path / "artifacts")
     if stage in ("demo", "small_live"):
         lifecycle = ModelLifecycleRegistry(
             tmp_path / "data" / "model_governance" / "model_lifecycle.db"

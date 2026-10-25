@@ -19,6 +19,7 @@ from sigforge.layer2_forecast.training.manifest import (
 from sigforge.layer2_forecast.training.multi_horizon_trainer import JointDirectionTrainer
 from sigforge.layer2_forecast.training.trainer import DirectionTrainer, TrainConfig
 from sigforge.layer7_evolution.promotion.registry import PromotionRegistry
+from tests.test_ml_direction_admission import record_bound_promotion
 
 SYMBOL = "BTC/USDT"
 HORIZON = 6
@@ -135,15 +136,7 @@ def test_trained_artifact_full_closure_to_runtime(tmp_path) -> None:
     )
     mid = derive_model_id(SYMBOL, HORIZON, CFG)
     registry = PromotionRegistry(tmp_path / "data" / "promotion" / "promotion_registry.db")
-    registry.record(
-        model_id=mid,
-        from_stage=None,
-        to_stage="paper",
-        evidence_refs={},
-        manifest_fingerprint="",
-        promoted_by="test",
-        human_approved=False,
-    )
+    record_bound_promotion(registry, mid, "paper", artifact_dir)
     engine = ForecastEngine()
     settings = ForecastSettings(
         default_horizon=HORIZON,

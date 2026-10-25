@@ -429,6 +429,7 @@ def cmd_model_promote(args) -> int:
         evidence_provider=provider,
         human_approved=bool(getattr(args, "human_approve", False)),
         promoted_by=getattr(args, "promoted_by", "ops"),
+        manifest_fingerprint=getattr(args, "manifest_fingerprint", None),
     )
     payload = {
         "model_id": args.model_id,

@@ -251,7 +251,9 @@ class MLDirectionForecastModel:
             promotion = getattr(gate, "_registry", None)
             lifecycle = getattr(gate, "_lifecycle_registry", None)
             effective = (
-                promotion.current_stage(verdict.model_id)
+                promotion.current_stage(
+                    verdict.model_id, manifest_fingerprint=self._last_manifest_fingerprint
+                )
                 if promotion is not None
                 else None
             )

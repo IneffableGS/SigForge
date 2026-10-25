@@ -30,6 +30,17 @@ requested (symbol, horizon)
     -> actual artifact fingerprint (sha256 of the joblib bytes)
 ```
 
+`config_fingerprint` covers the training inputs only (HG-AUDIT-1025-01,
+2026-10-25): training protocol version, `multi_horizon.horizons` and
+`prediction.{backend, feature_set, calibrate, tune, min_train_samples,
+purge_gap, embargo_pct, fetch_funding_history, graph_features_enabled}`.
+Ensemble membership (`forecast.models`) and ensemble settings are not part of
+the identity, so adding or removing another model does not orphan admissions.
+
+The promotion stage is read for the run manifest that lists the served
+artifact. A retrain keeps the model_id but writes a new manifest, and that
+manifest starts unpromoted: earlier runs' promotions are never inherited.
+
 Every link must match. Any mismatch is fail-closed (BLOCKED) with itemized
 reasons:
 
@@ -121,9 +132,10 @@ manifest -> BLOCKED. This makes "old artifact still loaded after config
 change" impossible without an explicit retrain + promote cycle.
 
 Operational recovery: retrain under the current config, write a new manifest,
-re-run `admin model-promote --model-id <id> --to-stage <stage>` with bound
-evidence envelopes, then restart the runtime so admission re-reads the
-registry.
+re-run `admin model-promote --model-id <id> --to-stage <stage>
+--manifest-fingerprint <fp>` with bound evidence envelopes (the fingerprint of
+the manifest listing the new artifact; required whenever the model_id has
+several runs), then restart the runtime so admission re-reads the registry.
 
 ## 8. Registry missing behavior
 
