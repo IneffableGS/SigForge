@@ -21,6 +21,7 @@ from sigforge.core.events.command_bus import InProcessCommandBus
 from sigforge.core.observability.metrics import Metrics
 from sigforge.core.observability.trace import new_trace_id
 from sigforge.layer1_data.hub import MarketDataHub
+from sigforge.layer1_data.source_health import attach_fetch_observer
 from sigforge.layer1_data.sources.funding import StaticFundingSource
 from sigforge.layer1_data.sources.ohlcv import StaticOHLCVSource
 from sigforge.layer1_data.sources.open_interest import StaticOpenInterestSource
@@ -367,6 +368,7 @@ def build_dry_run_app(
     hub = MarketDataHub(bus=bus)
     attach_cache(hub, settings, str(data_dir / "sigforge_market_cache.db"))
     register_market_data_sources(hub, env, settings)
+    attach_fetch_observer(hub, data_dir)
 
     memory = _build_memory_store(settings, data_dir, with_memory=with_memory)
     forecast_engine, research_engine, decision, evolution, _, metrics = _build_cognitive_stack(
@@ -558,6 +560,7 @@ def build_testnet_app(
     hub = MarketDataHub(bus=bus)
     attach_cache(hub, settings, str(data_dir / "sigforge_market_cache.db"))
     register_market_data_sources(hub, env, settings)
+    attach_fetch_observer(hub, data_dir)
 
     memory = _build_memory_store(settings, data_dir, with_memory=with_memory)
     forecast_engine, research_engine, decision, evolution, _, metrics = _build_cognitive_stack(
@@ -743,6 +746,7 @@ def build_live_app(
     hub = MarketDataHub(bus=bus)
     attach_cache(hub, settings, str(data_dir / "sigforge_market_cache.db"))
     register_market_data_sources(hub, env, settings)
+    attach_fetch_observer(hub, data_dir)
 
     memory = _build_memory_store(settings, data_dir, with_memory=with_memory)
     forecast_engine, research_engine, decision, evolution, _, metrics = _build_cognitive_stack(
@@ -919,6 +923,7 @@ def build_paper_app(
     else:
         attach_cache(hub, settings, str(data_dir / "sigforge_market_cache.db"))
         register_mainnet_analysis_sources(hub, settings, data_dir=str(data_dir))
+        attach_fetch_observer(hub, data_dir)
         bars = _default_uptrend_bars()
 
     memory = _build_memory_store(settings, data_dir, with_memory=with_memory)

@@ -181,3 +181,87 @@ def test_farside_target_uses_the_farside_fetcher(monkeypatch) -> None:
 
     [result] = asyncio.run(run())
     assert result["ok"] is True and calls == ["https://farside.co.uk/btc/"]
+
+
+def test_redact_drops_query_strings_and_secrets() -> None:
+    from sigforge.layer1_data.source_health import redact
+
+    msg = "Client error '403' for url 'https://api.stlouisfed.org/fred/series?series_id=CPI&api_key=abc123'"
+    out = redact(msg)
+    assert "abc123" not in out and "series_id" not in out
+    assert "https://api.stlouisfed.org/fred/series?<redacted>" in out
+    assert redact("token=xyz failed") == "token=<redacted> failed"
+    assert redact(None) is None
+
+
+def test_hub_observer_records_real_fetches(tmp_path: Path) -> None:
+    from sigforge.layer1_data.hub import MarketDataHub
+    from sigforge.layer1_data.models import DataKind, DataQuery
+    from sigforge.layer1_data.source_health import attach_fetch_observer
+
+    class Ok:
+        source_id = "ok_src"
+        data_kind = DataKind.MACRO
+
+        async def fetch(self, query):
+            return {"status": "available"}
+
+    class Degraded:
+        source_id = "stack_src"
+        data_kind = DataKind.DEFI
+
+        async def fetch(self, query):
+            return {"status": "fetch_failed", "errors": ["url 'https://x.example/a?api_key=SECRET'"]}
+
+    class Boom:
+        source_id = "boom_src"
+        data_kind = DataKind.ONCHAIN
+
+        async def fetch(self, query):
+            raise RuntimeError("down")
+
+    hub = MarketDataHub()
+    for src in (Ok(), Degraded(), Boom()):
+        hub.register(src)
+    attach_fetch_observer(hub, tmp_path)
+
+    async def run() -> None:
+        for kind in (DataKind.MACRO, DataKind.DEFI, DataKind.ONCHAIN):
+            await hub._fetch_or_empty(DataQuery(symbol="BTC/USDT", kind=kind))
+
+    asyncio.run(run())
+    rows = {r["source_id"]: r for r in SourceHealthStore(tmp_path / DB_PATH).observed_since(NOW - timedelta(days=3650))}
+    assert rows["ok_src"]["ok"] == 1 and rows["ok_src"]["latency_ms"] is not None
+    assert rows["stack_src"]["ok"] == 0 and "SECRET" not in rows["stack_src"]["error"]
+    assert rows["boom_src"]["ok"] == 0 and rows["boom_src"]["error"] == "RuntimeError: down"
+
+    report = health_report(tmp_path, [KEY_T])
+    observed = {r["source_id"]: r for r in report["observed"]}
+    assert observed["ok_src"]["status"] == STATUS_OK
+    assert observed["boom_src"]["status"] == STATUS_DOWN
+
+
+def test_hub_without_observer_writes_nothing(tmp_path: Path) -> None:
+    from sigforge.application.factory import build_paper_app
+
+    build_paper_app(data_dir=tmp_path, static_data=True)
+    assert not (tmp_path / DB_PATH).exists()
+
+
+def test_report_includes_stream_gap_summary(tmp_path: Path) -> None:
+    (tmp_path / "market_streams").mkdir()
+    (tmp_path / "market_streams" / "gap_report.json").write_text(json.dumps({
+        "generated_at": "2026-10-25T08:00:00+00:00",
+        "symbols": [
+            {"symbol": "BTCUSDT", "gaps": 3, "trade_gaps_filled": 3, "missing_minutes": 10.0,
+             "coverage_pct": 99.0, "longest_gap_minutes": 6.0},
+            {"symbol": "ETHUSDT", "gaps": 1, "trade_gaps_filled": 0, "missing_minutes": 2.5,
+             "coverage_pct": 99.8, "longest_gap_minutes": 2.5},
+        ],
+    }), encoding="utf-8")
+    gaps = health_report(tmp_path, [JSON_T], now=NOW)["stream_gaps"]
+    assert gaps["gaps"] == 4 and gaps["trade_gaps_filled"] == 3 and gaps["missing_minutes"] == 12.5
+    assert gaps["min_coverage_pct"] == 99.0 and gaps["quotes_recoverable"] is False
+    assert health_report(tmp_path / "none", [JSON_T], now=NOW)["stream_gaps"] is None
+    rows = {r["source_id"]: r for r in health_report(tmp_path, default_targets(), now=NOW)["sources"]}
+    assert rows["fred"]["observed_via"] == "enhanced_macro"

@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import re
 import sqlite3
 import statistics
 import time
@@ -209,6 +210,14 @@ CREATE TABLE IF NOT EXISTS probes (
     error TEXT
 );
 CREATE INDEX IF NOT EXISTS probes_source_time ON probes (source_id, probed_at);
+CREATE TABLE IF NOT EXISTS observations (
+    source_id TEXT NOT NULL,
+    observed_at TEXT NOT NULL,
+    ok INTEGER NOT NULL,
+    latency_ms REAL,
+    error TEXT
+);
+CREATE INDEX IF NOT EXISTS observations_source_time ON observations (source_id, observed_at);
 """
 
 
@@ -232,10 +241,30 @@ class SourceHealthStore:
             conn.executemany("INSERT INTO probes VALUES (?, ?, ?, ?, ?, ?)", rows)
         return len(rows)
 
+    def observe(self, source_id: str, *, ok: bool, latency_ms: float | None, error: str | None,
+                at: datetime | None = None) -> None:
+        stamp = (at or datetime.now(timezone.utc)).isoformat()
+        with self._connect() as conn:
+            conn.execute("INSERT INTO observations VALUES (?, ?, ?, ?, ?)",
+                         (source_id, stamp, int(bool(ok)), latency_ms, error))
+
+    def observed_since(self, since: datetime) -> list[dict[str, Any]]:
+        if not self.path.is_file():
+            return []
+        with self._connect() as conn:
+            conn.row_factory = sqlite3.Row
+            rows = conn.execute(
+                "SELECT * FROM observations WHERE observed_at >= ? ORDER BY observed_at",
+                (since.isoformat(),),
+            ).fetchall()
+        return [dict(r) for r in rows]
+
     def prune(self, *, now: datetime, retention_days: int = RETENTION_DAYS) -> int:
         cutoff = (now - timedelta(days=retention_days)).isoformat()
         with self._connect() as conn:
-            return conn.execute("DELETE FROM probes WHERE probed_at < ?", (cutoff,)).rowcount
+            removed = conn.execute("DELETE FROM probes WHERE probed_at < ?", (cutoff,)).rowcount
+            removed += conn.execute("DELETE FROM observations WHERE observed_at < ?", (cutoff,)).rowcount
+            return removed
 
     def since(self, since: datetime) -> list[dict[str, Any]]:
         if not self.path.is_file():
@@ -291,8 +320,11 @@ def summarize(
             "host": urlparse(target.url).netloc,
         }
         if not target.probed:
+            via = OBSERVED_VIA.get(target.source_id)
             rows.append({**base, "status": STATUS_NOT_PROBED,
-                         "reason": "requires an API key; probes send no credentials",
+                         "reason": "requires an API key; probes send no credentials"
+                                   + (f"; real fetches observed via {via}" if via else ""),
+                         "observed_via": via,
                          "samples": 0, "availability_pct": None, "p50_ms": None, "p95_ms": None,
                          "last_probed_at": None, "last_ok_at": None, "last_error": None})
             continue
@@ -318,6 +350,94 @@ def summarize(
 
 def _round(value: float | None) -> float | None:
     return None if value is None else round(value, 1)
+
+
+# --- passive observations (real fetches through MarketDataHub) -----------------
+
+_URL_QUERY = re.compile(r"(https?://[^\s'\"?]+)\?[^\s'\"]*")
+_SECRET_PARAM = re.compile(r"(?i)\b(api[_-]?key|apikey|key|token|secret|auth[_-]?token|access[_-]?key)=[^\s&'\"]+")
+
+# Keyed providers live inside stacked hub sources; their failures surface there.
+OBSERVED_VIA = {
+    "fred": "enhanced_macro",
+    "santiment": "free_onchain_stack / social_stack",
+    "coinalyze": "derivatives_stack",
+    "etherscan": "free_onchain_stack",
+    "cryptoquant": "free_onchain_stack",
+    "cryptopanic": "social_stack",
+}
+
+
+def redact(text: str | None) -> str | None:
+    """Drop URL query strings and key=value secrets from an error message."""
+    if text is None:
+        return None
+    return _SECRET_PARAM.sub(r"\1=<redacted>", _URL_QUERY.sub(r"\1?<redacted>", text))
+
+
+def fetch_observer(data_dir: str | Path):
+    """Observer for ``MarketDataHub.set_fetch_observer`` writing to the probe store."""
+    store = SourceHealthStore(Path(data_dir) / DB_PATH)
+
+    def observe(source_id: str, ok: bool, latency_ms: float | None, error: str | None) -> None:
+        store.observe(source_id, ok=ok, latency_ms=latency_ms, error=redact(error))
+
+    return observe
+
+
+def attach_fetch_observer(hub: Any, data_dir: str | Path | None) -> None:
+    if data_dir is not None and hasattr(hub, "set_fetch_observer"):
+        hub.set_fetch_observer(fetch_observer(data_dir))
+
+
+def summarize_observed(
+    samples: Iterable[dict[str, Any]], *, now: datetime, stale_after_s: float
+) -> list[dict[str, Any]]:
+    by_source: dict[str, list[dict[str, Any]]] = {}
+    for sample in samples:
+        by_source.setdefault(sample["source_id"], []).append(sample)
+    rows = []
+    for source_id, own in sorted(by_source.items()):
+        own.sort(key=lambda s: s["observed_at"])
+        as_probes = [{**s, "probed_at": s["observed_at"]} for s in own]
+        status, reason = _status(as_probes, now=now, stale_after_s=stale_after_s)
+        ok_latency = sorted(float(s["latency_ms"]) for s in own if s["ok"] and s["latency_ms"] is not None)
+        rows.append({
+            "source_id": source_id,
+            "name": source_id,
+            "category": "observed",
+            "status": status,
+            "reason": reason,
+            "samples": len(own),
+            "availability_pct": round(sum(1 for s in own if s["ok"]) * 100.0 / len(own), 1),
+            "p50_ms": _round(_percentile(ok_latency, 50)),
+            "p95_ms": _round(_percentile(ok_latency, 95)),
+            "last_probed_at": own[-1]["observed_at"],
+            "last_ok_at": next((s["observed_at"] for s in reversed(own) if s["ok"]), None),
+            "last_error": next((s["error"] for s in reversed(own) if not s["ok"]), None),
+        })
+    return rows
+
+
+def stream_gap_summary(data_dir: str | Path) -> dict[str, Any] | None:
+    """Totals from data/market_streams/gap_report.json (written by fill_stream_gaps.py)."""
+    path = Path(data_dir) / "market_streams" / "gap_report.json"
+    try:
+        report = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    symbols = report.get("symbols") or []
+    coverages = [s["coverage_pct"] for s in symbols if s.get("coverage_pct") is not None]
+    return {
+        "generated_at": report.get("generated_at"),
+        "symbols": len(symbols),
+        "gaps": sum(int(s.get("gaps") or 0) for s in symbols),
+        "trade_gaps_filled": sum(int(s.get("trade_gaps_filled") or 0) for s in symbols),
+        "missing_minutes": round(sum(float(s.get("missing_minutes") or 0) for s in symbols), 1),
+        "min_coverage_pct": min(coverages) if coverages else None,
+        "longest_gap_minutes": max((float(s.get("longest_gap_minutes") or 0) for s in symbols), default=None),
+        "quotes_recoverable": False,
+    }
 
 
 def local_collectors(data_dir: str | Path, *, now: datetime) -> list[dict[str, Any]]:
@@ -365,6 +485,10 @@ def health_report(
     store = SourceHealthStore(Path(data_dir) / DB_PATH)
     samples = store.since(now - timedelta(hours=window_hours))
     sources = summarize(targets, samples, now=now)
+    observed = summarize_observed(
+        store.observed_since(now - timedelta(hours=window_hours)), now=now,
+        stale_after_s=window_hours * 3600,
+    )
     counts: dict[str, int] = {}
     for row in sources:
         counts[row["status"]] = counts.get(row["status"], 0) + 1
@@ -376,6 +500,8 @@ def health_report(
         "newest_probe_at": samples[-1]["probed_at"] if samples else None,
         "counts": counts,
         "sources": sources,
+        "observed": observed,
         "local": local_collectors(data_dir, now=now),
+        "stream_gaps": stream_gap_summary(data_dir),
         "authority": "OBSERVATION_ONLY",
     }
