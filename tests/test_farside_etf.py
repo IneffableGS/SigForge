@@ -71,3 +71,38 @@ def test_sync_failure_keeps_last_good(tmp_path, monkeypatch):
     with pytest.raises(RuntimeError):
         sync_farside_asset("btc", out_dir=tmp_path)
     assert json.loads((tmp_path / "btc.json").read_text())["etf_flow_24h_usd"] == 1.0
+
+
+class _Resp:
+    def __init__(self, status_code: int, text: str) -> None:
+        self.status_code = status_code
+        self.text = text
+
+
+def test_fetch_uses_browser_impersonation(monkeypatch):
+    # OI-30: farside.co.uk answers httpx with 403; the page is fetched through
+    # curl_cffi with a browser TLS fingerprint.
+    from curl_cffi import requests as curl_requests
+
+    from sigforge.layer1_data.sources import farside_etf
+
+    seen = {}
+
+    def fake_get(url, **kwargs):
+        seen.update(url=url, **kwargs)
+        return _Resp(200, "<html>ok</html>")
+
+    monkeypatch.setattr(curl_requests, "get", fake_get)
+    assert farside_etf.fetch_farside_html("hype") == "<html>ok</html>"
+    assert seen["url"] == "https://farside.co.uk/hyp/"
+    assert seen["impersonate"] == "chrome"
+
+
+def test_fetch_raises_on_http_error(monkeypatch):
+    from curl_cffi import requests as curl_requests
+
+    from sigforge.layer1_data.sources import farside_etf
+
+    monkeypatch.setattr(curl_requests, "get", lambda url, **kw: _Resp(403, "blocked"))
+    with pytest.raises(farside_etf.FarsideUnavailable, match="HTTP 403"):
+        farside_etf.fetch_farside_html("btc")

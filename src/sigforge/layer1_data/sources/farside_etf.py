@@ -16,11 +16,34 @@ ASSET_URLS = {
     "btc": "https://farside.co.uk/btc/",
     "eth": "https://farside.co.uk/eth/",
     "sol": "https://farside.co.uk/sol/",
-    "hype": "https://farside.co.uk/hyperliquid/",
+    # /hyperliquid/ answers 404 since the site moved the page (2026-10-25).
+    "hype": "https://farside.co.uk/hyp/",
 }
 
 _USER_AGENT = "SigForge-FarsideETF/1.0 (+https://github.com/sigforge)"
 _DEFAULT_TIMEOUT = 30.0
+# farside.co.uk blocks clients by TLS fingerprint: httpx gets 403 with any
+# User-Agent, a browser-like handshake gets 200 (OI-30). curl_cffi provides one.
+_IMPERSONATE = "chrome"
+
+
+class FarsideUnavailable(RuntimeError):
+    """The Farside page could not be fetched (HTTP error or blocked client)."""
+
+
+def fetch_farside_page(url: str, *, timeout: float = _DEFAULT_TIMEOUT) -> tuple[int, str]:
+    """GET a Farside page; returns ``(status, text)`` without raising on HTTP errors.
+
+    Uses curl_cffi's browser impersonation when installed (``sigforge[news]``);
+    without it falls back to httpx, which Farside answers with 403.
+    """
+    try:
+        from curl_cffi import requests as curl_requests
+    except ImportError:
+        resp = httpx.get(url, headers={"User-Agent": _USER_AGENT}, timeout=timeout, follow_redirects=True)
+        return resp.status_code, resp.text
+    resp = curl_requests.get(url, impersonate=_IMPERSONATE, timeout=timeout, allow_redirects=True)
+    return resp.status_code, resp.text
 
 _DATE_RE = re.compile(
     r"^(?P<day>\d{1,2})\s+"
@@ -162,14 +185,10 @@ def fetch_farside_html(asset: str, *, timeout: float = _DEFAULT_TIMEOUT) -> str:
         url = ASSET_URLS[key]
     except KeyError as exc:
         raise ValueError(f"unsupported Farside asset: {asset!r}") from exc
-    resp = httpx.get(
-        url,
-        headers={"User-Agent": _USER_AGENT},
-        timeout=timeout,
-        follow_redirects=True,
-    )
-    resp.raise_for_status()
-    return resp.text
+    status, text = fetch_farside_page(url, timeout=timeout)
+    if not 200 <= status < 300:
+        raise FarsideUnavailable(f"HTTP {status} for {url}")
+    return text
 
 
 def _atomic_write_json(path: Path, payload: dict[str, Any]) -> None:

@@ -115,10 +115,13 @@ def test_production_registry_not_static_etf():
     assert not isinstance(source, StaticDerivativesSource)
 
 
-def test_data_providers_status_includes_etf_flow():
+def _etf_status(tmp_path, monkeypatch):
     from sigforge.layer1_data.sources.registry import data_providers_status
 
-    status = data_providers_status(
+    # data_providers_status resolves data/<etf_flow.dir> from the working
+    # directory; run in tmp so the real local data/etf_flow is never read.
+    monkeypatch.chdir(tmp_path)
+    return data_providers_status(
         SigForgeSettings(
             data_providers=DataProvidersSettings(
                 derivatives_extra_enabled=True,
@@ -126,10 +129,20 @@ def test_data_providers_status_includes_etf_flow():
             )
         )
     )
+
+
+def test_data_providers_status_includes_etf_flow(tmp_path, monkeypatch):
+    status = _etf_status(tmp_path, monkeypatch)
     assert "etf_flow" in status
     assert status["etf_flow"]["status"] == "enabled_no_url"
     assert "coinglass" in status
     assert "cryptoquant" in status
+
+
+def test_data_providers_status_etf_flow_active_with_synced_file(tmp_path, monkeypatch):
+    (tmp_path / "data" / "etf_flow").mkdir(parents=True)
+    (tmp_path / "data" / "etf_flow" / "btc.json").write_text("{}", encoding="utf-8")
+    assert _etf_status(tmp_path, monkeypatch)["etf_flow"]["status"] == "active"
 
 
 @pytest.mark.asyncio
