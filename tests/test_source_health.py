@@ -368,3 +368,44 @@ def test_digest_reaches_the_snapshot_and_the_report_line(tmp_path: Path) -> None
     line = _format_source_health_line({**snap.metadata, "sources": {"news": {"error": "timeout"}}})
     assert line == "本次取数失败/降级: news · 外部源探测: Farside(DOWN)"
     assert _format_source_health_line({}) is None
+
+
+def test_keyed_probes_place_the_key_and_never_store_it() -> None:
+    from sigforge.layer1_data.source_health import ProbeTarget
+
+    seen: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(request)
+        if request.url.host == "q.example":
+            return httpx.Response(200, text='{"status": "0", "message": "NOTOK"}')
+        return httpx.Response(200, text="{}")
+
+    secret = "S3CRET-KEY-123"
+    query = ProbeTarget("q", "Q", "onchain", "https://q.example/api", auth="key_required", key_field="q_key",
+                        key_in="query:apikey", params=(("module", "x"),), ok_field=("status", "1"))
+    bearer = ProbeTarget("b", "B", "onchain", "https://b.example/v1", auth="key_required", key_field="b_key",
+                         key_in="bearer")
+    header = ProbeTarget("h", "H", "flows", "https://h.example/v1", auth="key_required", key_field="h_key",
+                         key_in="header:api_key")
+    missing = ProbeTarget("m", "M", "news", "https://m.example/v1", auth="key_required", key_field="m_key",
+                          key_in="query:t")
+
+    async def run() -> list[dict]:
+        async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+            return await probe_targets([query, bearer, header, missing], client=client,
+                                       keys={"q_key": secret, "b_key": secret, "h_key": secret, "m_key": ""})
+
+    results = {r["source_id"]: r for r in asyncio.run(run())}
+    assert set(results) == {"q", "b", "h"}  # no key -> not probed
+    by_host = {r.url.host: r for r in seen}
+    assert by_host["q.example"].url.params["apikey"] == secret and by_host["q.example"].url.params["module"] == "x"
+    assert by_host["b.example"].headers["Authorization"] == f"Bearer {secret}"
+    assert by_host["h.example"].headers["api_key"] == secret
+    assert results["q"]["ok"] is False and results["q"]["error"] == "status_not_1"  # 200 but NOTOK
+    assert results["b"]["ok"] and results["h"]["ok"]
+    assert secret not in json.dumps(list(results.values()))
+
+    rows = {r["source_id"]: r for r in summarize([missing, query], list(results.values()), now=datetime.now(timezone.utc))}
+    assert rows["m"]["status"] == STATUS_NOT_PROBED and "not configured" in rows["m"]["reason"]
+    assert rows["q"]["status"] == STATUS_DOWN

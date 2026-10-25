@@ -7,7 +7,8 @@ DEGRADED / DOWN). Each transition is also emitted as a ``data.source_health``
 NotificationEvent through the NotificationDispatcher on the e-mail channel
 (SMTP settings from data/notifications/config.json; the policy maps these
 transitions to P2, HG-NOTIFY-EMAIL-1026). No
-decision, research or execution command is run; no credential is read or sent.
+decision, research or execution command is run. Keyed sources are probed with
+the key from the environment (memory only; never stored or printed).
 
 Exit codes: 0 = every probed source answered usably, 2 = some failed, 3 = all failed.
 
@@ -82,7 +83,12 @@ def main(argv: list[str] | None = None) -> int:
     settings = load_sigforge_settings(args.config_dir)
     apply_data_proxy(settings)
     targets = default_targets(settings.news_feeds)
-    samples = asyncio.run(probe_targets(targets))
+    # Keys stay in this process's memory; probes store status / latency / error codes only.
+    from sigforge.core.config.settings import load_provider_env_settings
+
+    env = load_provider_env_settings()
+    keys = {t.key_field: str(getattr(env, t.key_field, "") or "") for t in targets if t.key_field}
+    samples = asyncio.run(probe_targets(targets, keys=keys))
 
     data_dir = Path(args.data_dir)
     store = SourceHealthStore(data_dir / DB_PATH)

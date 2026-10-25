@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from datetime import date, timedelta
+from datetime import datetime, timedelta, timezone
 
 import httpx
 
@@ -8,7 +8,10 @@ from sigforge.layer1_data.http_client import shared_ssl_context
 from sigforge.layer1_data.models import DataKind, DataQuery
 from sigforge.layer1_data.sources.onchain.schema import WHALE_NEUTRAL, base_asset
 
-ETHERSCAN_API = "https://api.etherscan.io/api"
+# V1 (https://api.etherscan.io/api) answers every call with "NOTOK: deprecated V1
+# endpoint" since the V2 migration; V2 is one endpoint for all chains (2026-10-26).
+ETHERSCAN_API = "https://api.etherscan.io/v2/api"
+ETHEREUM_CHAIN_ID = "1"
 
 
 class EtherscanOnChainSource:
@@ -49,9 +52,12 @@ class EtherscanOnChainSource:
         }
 
     async def _daily_tx_latest(self) -> float | None:
-        end = date.today()
+        # Etherscan dates are UTC: a local "today" ahead of UTC is rejected.
+        # stats/dailytx is an API Pro endpoint; on a free key it returns None.
+        end = datetime.now(timezone.utc).date()
         start = end - timedelta(days=3)
         params = {
+            "chainid": ETHEREUM_CHAIN_ID,
             "module": "stats",
             "action": "dailytx",
             "startdate": start.isoformat(),
@@ -81,6 +87,7 @@ class EtherscanOnChainSource:
 
     async def _gas_gwei(self) -> float | None:
         params = {
+            "chainid": ETHEREUM_CHAIN_ID,
             "module": "gastracker",
             "action": "gasoracle",
             "apikey": self._api_key,
