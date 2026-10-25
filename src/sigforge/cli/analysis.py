@@ -37,6 +37,15 @@ def _resolve_watch_symbols(args, app) -> list[str]:
     return interactive_pick_symbols(app, mode="multi")
 
 
+def _analyze_profile(args, app) -> str | None:
+    """--profile, else analysis.analyze_default_profile (HG-AUDIT-1025-04)."""
+    explicit = getattr(args, "profile", None)
+    if explicit:
+        return explicit
+    settings = getattr(app, "settings", None)
+    return settings.analysis.analyze_default_profile if settings is not None else None
+
+
 async def cmd_analyze(args) -> int:
     from sigforge.application.factory import AnalyzeService
     from sigforge.application.watch_progress import make_progress
@@ -58,7 +67,7 @@ async def cmd_analyze(args) -> int:
         result = await service.analyze(
             symbol,
             timeframe=getattr(args, "timeframe", None),
-            profile=getattr(args, "profile", None),
+            profile=_analyze_profile(args, app),
             progress=progress,
         )
     except Exception as exc:
@@ -504,7 +513,11 @@ def register_parsers(sub: argparse._SubParsersAction) -> None:
     )
     analyze.add_argument("--push", action="store_true", help="Push Markdown report to Feishu webhook")
     analyze.add_argument("--timeframe", "-t", default=None, help="K线周期: 1m,5m,15m,1h,4h,1d")
-    analyze.add_argument("--profile", default=None, help="analysis profile 名称")
+    analyze.add_argument(
+        "--profile",
+        default=None,
+        help="analysis profile 名称；缺省用 analysis.analyze_default_profile（默认配置为 analyze_fast），深度分析用 single_deep / live_credible",
+    )
 
     watch = sub.add_parser("watch", help="开仓提醒守护进程（长期轮询，默认 30 分钟）")
     watch.add_argument(

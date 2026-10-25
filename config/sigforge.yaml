@@ -400,6 +400,10 @@ factor_lab:
 
 analysis:
   default_profile: universe_momentum
+  # HG-AUDIT-1025-04: `sf analyze` without --profile runs analyze_fast (no LLM
+  # debate, news LLM or scenario simulation; same data and gates). Deep analysis:
+  # --profile single_deep | live_credible (/trade keeps requiring live_credible).
+  analyze_default_profile: analyze_fast
   # profiles: watch_fast | single_deep | live_credible锛堝疄鐩樺墠楠岃瘉/trade 榛樿锛?
 
 observability:
