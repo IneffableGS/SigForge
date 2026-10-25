@@ -32,7 +32,7 @@ from urllib.parse import urlparse
 import httpx
 
 from sigforge.layer1_data.news_feed_check import _USER_AGENT as _RSS_UA
-from sigforge.layer1_data.sources.farside_etf import _USER_AGENT as _FARSIDE_UA
+from sigforge.layer1_data.sources.farside_etf import fetch_farside_page
 
 SCHEMA_VERSION = 1
 DB_PATH = Path("source_health") / "probes.db"
@@ -63,6 +63,9 @@ class ProbeTarget:
     auth: str = "none"  # none | key_required
     # The User-Agent the real source sends, so a probe sees what the fetch sees.
     user_agent: str = "SigForge-source-health/1"
+    # "farside": the page is fetched with the Farside source's own client
+    # (browser TLS impersonation, OI-30) instead of the shared httpx client.
+    fetcher: str = "httpx"
 
     @property
     def probed(self) -> bool:
@@ -90,7 +93,7 @@ _PUBLIC_TARGETS: tuple[ProbeTarget, ...] = (
     ProbeTarget("frankfurter", "Frankfurter FX", "macro", "https://api.frankfurter.app/latest"),
     ProbeTarget(
         "farside_btc", "Farside BTC ETF flows", "flows", "https://farside.co.uk/btc/", expect="html",
-        user_agent=_FARSIDE_UA,
+        fetcher="farside",
     ),
 )
 
@@ -142,6 +145,10 @@ async def probe_one(client: httpx.AsyncClient, target: ProbeTarget) -> dict[str,
     status: int | None = None
     headers = {"User-Agent": target.user_agent}
     try:
+        if target.fetcher == "farside":
+            status, text = await asyncio.to_thread(fetch_farside_page, target.url, timeout=PROBE_TIMEOUT_S)
+            ok, error = _usable(target.expect, status, text)
+            return _result(target, started, ok, status, error)
         if target.method == "POST":
             resp = await client.post(target.url, json=target.body or {}, headers=headers)
         else:
@@ -150,6 +157,14 @@ async def probe_one(client: httpx.AsyncClient, target: ProbeTarget) -> dict[str,
         ok, error = _usable(target.expect, status, resp.text)
     except httpx.HTTPError as exc:
         ok, error = False, type(exc).__name__
+    except Exception as exc:  # noqa: BLE001 - curl_cffi errors are not httpx errors
+        if target.fetcher == "httpx":
+            raise
+        ok, error = False, type(exc).__name__
+    return _result(target, started, ok, status, error)
+
+
+def _result(target: ProbeTarget, started: float, ok: bool, status: int | None, error: str | None) -> dict[str, Any]:
     latency_ms = (time.perf_counter() - started) * 1000
     return {
         "source_id": target.source_id,

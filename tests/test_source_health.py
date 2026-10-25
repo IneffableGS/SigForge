@@ -158,3 +158,26 @@ def test_api_route_reads_stored_probes(tmp_path: Path) -> None:
     rows = {r["source_id"]: r for r in resp.json()["sources"]}
     assert rows["binance_futures"]["status"] == STATUS_OK
     assert rows["fred"]["status"] == STATUS_NOT_PROBED
+
+
+def test_farside_target_uses_the_farside_fetcher(monkeypatch) -> None:
+    from sigforge.layer1_data import source_health
+
+    calls = []
+
+    def fake_page(url, *, timeout):
+        calls.append(url)
+        return 200, "<html>table</html>"
+
+    monkeypatch.setattr(source_health, "fetch_farside_page", fake_page)
+    target = next(t for t in default_targets() if t.source_id == "farside_btc")
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        raise AssertionError("farside must not go through the shared httpx client")
+
+    async def run() -> list[dict]:
+        async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+            return await probe_targets([target], client=client)
+
+    [result] = asyncio.run(run())
+    assert result["ok"] is True and calls == ["https://farside.co.uk/btc/"]
