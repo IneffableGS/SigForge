@@ -25,6 +25,61 @@ def requires_local_data(*rel_paths: str):
     )
 
 
+@pytest.fixture(scope="session", autouse=True)
+def _cache_bootstrap_ml_artifacts(tmp_path_factory):
+    """Train the offline bootstrap ml-direction artifacts once per session.
+
+    Building an app on a fresh data dir trains six synthetic-data models
+    (``ensure_ml_artifacts``: ~12 s of a ~15 s build under emulation). The
+    synthetic bars and the trainer are deterministic (random_state=42), so for
+    the same inputs the files are identical; later builds copy them instead of
+    retraining. Tests that import ``ensure_ml_artifacts`` directly keep the real
+    function. Set SIGFORGE_TEST_NO_BOOTSTRAP_CACHE=1 to disable.
+    """
+    if os.environ.get("SIGFORGE_TEST_NO_BOOTSTRAP_CACHE"):
+        yield
+        return
+    import shutil
+
+    from sigforge.layer2_forecast.training import bootstrap
+    from sigforge.layer2_forecast.training.manifest import config_fingerprint
+
+    real = bootstrap.ensure_ml_artifacts
+    cache: dict[tuple, tuple[Path, list[str]]] = {}
+
+    def cached(settings, *, symbols=None):
+        pred = settings.forecast.prediction
+        artifact_dir = Path(pred.artifact_dir)
+        if (
+            not pred.enabled
+            or not pred.bootstrap_if_missing
+            or bootstrap.ml_artifacts_present(artifact_dir)
+            or (artifact_dir.exists() and any(artifact_dir.iterdir()))
+        ):
+            return real(settings, symbols=symbols)
+        syms = tuple(symbols or list(settings.symbols) or ["BTC/USDT"])
+        horizons = tuple(settings.forecast.multi_horizon.horizons or [settings.forecast.default_horizon])
+        key = (config_fingerprint(settings), syms, horizons, pred.min_train_samples)
+        if key in cache:
+            source, created_names = cache[key]
+            artifact_dir.mkdir(parents=True, exist_ok=True)
+            for item in source.iterdir():
+                shutil.copy2(item, artifact_dir / item.name)
+            return [str(artifact_dir / name) for name in created_names]
+        created = real(settings, symbols=symbols)
+        source = tmp_path_factory.mktemp("bootstrap_ml_cache")
+        for item in artifact_dir.iterdir():
+            if item.is_file():
+                shutil.copy2(item, source / item.name)
+        cache[key] = (source, [Path(c).name for c in created])
+        return created
+
+    patcher = pytest.MonkeyPatch()
+    patcher.setattr(bootstrap, "ensure_ml_artifacts", cached)
+    yield
+    patcher.undo()
+
+
 def pytest_collection_modifyitems(config, items):
     # GitHub-hosted runners get HTTP 451 from api.binance.com; network tests run
     # wherever Binance is reachable (the research machine) and skip in CI.
