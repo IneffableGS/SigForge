@@ -24,6 +24,7 @@ _ntsrc/
 # Generated / scratch
 .scratch/
 .venv312/
+.venv-arm64/
 report/
 .coverage
 htmlcov/

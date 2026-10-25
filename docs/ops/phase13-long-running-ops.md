@@ -1,5 +1,7 @@
 # Phase 13 Long-Running Accumulation — Ops
 
+> **Retired 2026-10-25 (HG-AUDIT-1025-10).** The `SigForge-Phase13-Accumulate` task is archived and removed; see `docs/governance/2026-10-25-hg-audit-1025-10-11-task-retirement-record.md`. This runbook is kept for the historical record; do not re-register the task without a new decision.
+
 Phase 13 is **real OOS data accumulation only**. It never validates, never
 advances cycles, never claims alpha. `readiness` is a data-preparation status,
 not Alpha Validity.
