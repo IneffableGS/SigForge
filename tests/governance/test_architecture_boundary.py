@@ -102,3 +102,52 @@ def test_stale_baseline_reported_not_fatal(git_repo: Path, tmp_path: Path) -> No
     res = ArchitectureBoundaryCheck().run(RepoContext.create(git_repo), _cfg(tmp_path))
     assert res.verdict is Verdict.PASS
     assert res.meta["stale_baseline"] == [("contracts", "layer1_data")]
+
+
+# HG-AUDIT-1025-07: the largest import cycle may only shrink.
+_CEILING = """
+import_cycle_ceiling:
+  max_largest_scc_size: {ceiling}
+  approved_id: "HG-TEST"
+  approved_at: "2026-10-25T00:00:00Z"
+"""
+
+
+def _cfg_with_ceiling(tmp_path: Path, ceiling: int) -> GovernanceConfig:
+    path = tmp_path / "gov_ceiling.yaml"
+    path.write_text(CFG_NO_BASELINE + _CEILING.format(ceiling=ceiling), encoding="utf-8")
+    return GovernanceConfig.load(path)
+
+
+def _three_package_cycle(root: Path) -> None:
+    write_file(root, "src/sigforge/core/a.py", "from sigforge.persistence import B\n")
+    write_file(root, "src/sigforge/persistence/b.py", "from sigforge.application import C\n")
+    write_file(root, "src/sigforge/application/c.py", "from sigforge.core import A\n")
+
+
+def test_import_cycle_above_the_ceiling_fails(git_repo: Path, tmp_path: Path) -> None:
+    _three_package_cycle(git_repo)
+    res = ArchitectureBoundaryCheck().run(RepoContext.create(git_repo), _cfg_with_ceiling(tmp_path, 2))
+    assert res.verdict is Verdict.FAIL
+    assert res.meta["largest_scc_size"] == 3
+    assert any("import cycle grew" in f.message for f in res.findings)
+
+
+def test_import_cycle_at_the_ceiling_passes_and_below_asks_to_lower_it(git_repo: Path, tmp_path: Path) -> None:
+    _three_package_cycle(git_repo)
+    ctx = RepoContext.create(git_repo)
+    assert ArchitectureBoundaryCheck().run(ctx, _cfg_with_ceiling(tmp_path, 3)).verdict is Verdict.PASS
+    res = ArchitectureBoundaryCheck().run(ctx, _cfg_with_ceiling(tmp_path, 5))
+    assert res.verdict is Verdict.PASS
+    assert any("lower import_cycle_ceiling" in f.message for f in res.findings)
+
+
+def test_ceiling_without_approval_is_rejected(tmp_path: Path) -> None:
+    import pytest
+
+    from sigforge.governance.config import GovernanceConfigError
+
+    path = tmp_path / "gov.yaml"
+    path.write_text(CFG_NO_BASELINE + "import_cycle_ceiling:\n  max_largest_scc_size: 26\n", encoding="utf-8")
+    with pytest.raises(GovernanceConfigError, match="Human Gate required"):
+        GovernanceConfig.load(path)
