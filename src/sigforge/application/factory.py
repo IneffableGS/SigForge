@@ -1752,9 +1752,22 @@ class AnalyzeService:
                         if intent.exit is not None
                         else 0.02
                     )
+                    # HG-VOL-SIZING-1026: the HAR 24h forecast once the model is
+                    # qualified (paper + PASS), else the 20-bar estimate.
+                    from sigforge.application.volatility_sizing import (
+                        closed_1h_bars,
+                        sizing_volatility,
+                    )
+
+                    volatility_pct, volatility_provenance = sizing_volatility(
+                        getattr(self._app, "data_dir", None), symbol,
+                        estimate_volatility_pct(snapshot.ohlcv),
+                        recent_bars=closed_1h_bars(snapshot.ohlcv, getattr(snapshot, "timeframe", None)),
+                    )
                     fusion_sizing = risk_based_size(
                         risk_limits=limits,
-                        volatility_pct=estimate_volatility_pct(snapshot.ohlcv),
+                        volatility_pct=volatility_pct,
+                        rationale_extra=volatility_provenance,
                         edge_bps=alpha_edge,
                         stop_loss_pct=stop_pct,
                         confidence=float(fusion_verdict.confidence),
