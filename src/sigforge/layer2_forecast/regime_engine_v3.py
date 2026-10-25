@@ -110,6 +110,61 @@ class RegimeEngineV3:
         )
 
 
+WARMUP_BARS = 60  # MA50 and the 14-bar mean range need at least this much history
+
+
+def invalidation_condition(
+    dominant: str, *, trend_gap: float, volatility: float | None, direction: str | None
+) -> dict[str, Any]:
+    """The condition under which the engine would leave ``dominant``, from its own thresholds."""
+    t, v = _TREND_THRESHOLD, _VOL_THRESHOLD
+    if dominant == "trending":
+        cross = "MA20 falls below MA50" if direction == "up" else "MA20 rises above MA50"
+        return {"condition": f"|MA20-MA50|/MA50 drops below {t:.0%} or {cross}",
+                "metric": "trend_gap", "value": round(trend_gap, 5), "threshold": t,
+                "distance": round(trend_gap - t, 5)}
+    if dominant == "high_volatility":
+        return {"condition": f"14-bar mean range drops below {v:.1%}",
+                "metric": "volatility", "value": None if volatility is None else round(volatility, 5),
+                "threshold": v, "distance": None if volatility is None else round(volatility - v, 5)}
+    gaps = {"trend_gap": t - trend_gap}
+    if volatility is not None:
+        gaps["volatility"] = v - volatility
+    nearest = min(gaps, key=gaps.get)
+    return {"condition": f"|MA20-MA50|/MA50 rises above {t:.0%} (trend) or 14-bar mean range rises above {v:.1%}",
+            "metric": nearest, "value": round(trend_gap if nearest == "trend_gap" else volatility, 5),
+            "threshold": t if nearest == "trend_gap" else v, "distance": round(gaps[nearest], 5)}
+
+
+def describe_state(snapshot: MarketSnapshot) -> dict[str, Any] | None:
+    """Dominant state with direction, indicators and invalidation; None while warming up.
+
+    ``assess`` returns "ranging" for a short or empty window; that is not a
+    finding, so fewer than ``WARMUP_BARS`` bars gives None here.
+    """
+    if len(snapshot.ohlcv) < WARMUP_BARS:
+        return None
+    assessment = RegimeEngineV3().assess(snapshot)
+    ind = compute_indicators(ohlcv_bars_to_dicts(snapshot.ohlcv))
+    ma20, ma50, vol = ind.get("ma20"), ind.get("ma50"), ind.get("volatility")
+    trend_gap = abs(ma20 - ma50) / abs(ma50) if ma20 is not None and ma50 else 0.0
+    direction = None
+    if assessment.dominant == "trending" and ma20 is not None and ma50 is not None:
+        direction = "up" if ma20 > ma50 else "down"
+    return {
+        "state": assessment.dominant,
+        "direction": direction,
+        "confidence": round(assessment.confidence, 4),
+        "classes": {k: round(p, 4) for k, p in assessment.classes.items()},
+        "indicators": {"close": ind.get("price"), "ma20": ma20, "ma50": ma50,
+                       "trend_gap": round(trend_gap, 5),
+                       "volatility": None if vol is None else round(vol, 5), "rsi": ind.get("rsi")},
+        "invalidation": invalidation_condition(assessment.dominant, trend_gap=trend_gap,
+                                               volatility=vol, direction=direction),
+        "engine": assessment.version,
+    }
+
+
 def detect_training_regime_v3(bars: list[OHLCVBar]) -> str:
     """AR-01 Stage 3: explicit V3 training-regime adapter (news-free state label).
 

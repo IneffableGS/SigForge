@@ -530,6 +530,19 @@ async def bridge_data_sources_health(request: Request) -> dict[str, Any]:
     return {**report, "source": "source-health-probes"}
 
 
+@router.get("/regime/board")
+async def bridge_regime_board(request: Request, timeframe: str = "4h") -> Any:
+    """Regime state board over the universe v2 bars (research context, read-only)."""
+    from sigforge.application.regime_board import regime_board
+
+    sf = request.app.state.sf
+    try:
+        board = await run_in_threadpool(regime_board, Path(getattr(sf, "data_dir", "data")), timeframe)
+    except ValueError as exc:
+        return JSONResponse({"available": False, "error": str(exc)}, status_code=422)
+    return {**board, "source": "regime-board:v2-bars"}
+
+
 # /governance/status lives in sigforge.api.bridge_governance; research
 # datasets/runs/evidence/certification and P1 reads in bridge_research.
 

@@ -143,6 +143,24 @@ def _format_source_health_line(metadata: dict) -> str | None:
     return " · ".join(parts) or None
 
 
+_STATE_ZH = {"trending": "趋势", "ranging": "震荡", "high_volatility": "高波动"}
+
+
+def _format_regime_state_line(snapshot: MarketSnapshot) -> str:
+    """Canonical market-state judgement with the condition that would invalidate it."""
+    from sigforge.layer2_forecast.regime_engine_v3 import WARMUP_BARS, describe_state
+
+    described = describe_state(snapshot)
+    if described is None:
+        return f"市场状态: 预热中（{len(snapshot.ohlcv)}/{WARMUP_BARS} 根 K 线，不下结论）"
+    name = _STATE_ZH.get(described["state"], described["state"])
+    if described["direction"]:
+        name += "上行" if described["direction"] == "up" else "下行"
+    inv = described["invalidation"]
+    return (f"市场状态: {name}（置信度 {described['confidence']:.0%}）· 失效条件: {inv['condition']}"
+            f"（当前 {inv['metric']}={inv['value']}，距阈值 {inv['distance']}）")
+
+
 def _dissent(reports: list[AnalystReport], limit: int = 3) -> list[str]:
     if not reports:
         return []
@@ -299,6 +317,7 @@ class ReportBuilder:
               data_quality=quality,
               data_gate_line=_format_data_gate_line(snapshot.metadata),
               source_health_line=_format_source_health_line(snapshot.metadata),
+              regime_state_line=_format_regime_state_line(snapshot),
           ),
           intelligence=IntelligenceSection(
               market_summary=research.market_summary if research else "",
