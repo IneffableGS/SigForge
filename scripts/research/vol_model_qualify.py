@@ -5,15 +5,18 @@
            data/models/volatility/har_rv/, and the research / backtest evidence
            (manifest; backtest_disclosure = walk-forward report) under
            data/promotion/evidence/<model_id>/<stage>/.
-    oos  - score the frozen coefficients on days after the cutoff only; when at
-           least MIN_PROSPECTIVE_DAYS exist per symbol and the rule passes,
-           write the paper-stage evidence (oos_ic). Otherwise EVIDENCE MISSING.
+    oos  - read-only: score the frozen coefficients on days after the cutoff
+           (EVIDENCE MISSING below MIN_PROSPECTIVE_DAYS); writes nothing.
+    advance - the single prospective evaluation (application.volatility_promotion):
+           waits while days are missing; the first run with enough days records
+           the final verdict and, on PASS, writes the paper evidence and
+           promotes through the canonical gate. Later runs are no-ops.
 
-Promotion itself is done with ``sf admin model-promote --evidence-dir`` so the
-registry receipt comes from the canonical gate. Nothing here touches sizing.
+research / backtest were promoted with ``sf admin model-promote --evidence-dir``.
+Nothing here touches sizing.
 
 Usage:
-    python scripts/research/vol_model_qualify.py fit|oos [--data-dir data]
+    python scripts/research/vol_model_qualify.py fit|oos|advance [--data-dir data]
 """
 from __future__ import annotations
 
@@ -21,6 +24,7 @@ import argparse
 import json
 import sqlite3
 import sys
+from datetime import datetime, timezone
 from pathlib import Path
 
 import numpy as np
@@ -96,22 +100,31 @@ def cmd_oos(data_dir: Path) -> int:
     artifact = json.loads((data_dir / MODEL_DIR / q.ARTIFACT_NAME).read_text(encoding="utf-8"))
     closes, stamps = _load(data_dir)
     result = q.prospective_oos(artifact, closes, stamps)
-    if result["verdict"] == "PASS":
-        # the disclosure frozen at fit time, re-bound to the paper stage
-        frozen = json.loads((q.stage_dir(data_dir / EVIDENCE_ROOT, manifest.model_id, "backtest")
-                             / "backtest_disclosure.json").read_text(encoding="utf-8"))
-        q.write_stage_evidence(data_dir / EVIDENCE_ROOT, manifest, "paper", {
-            "backtest_disclosure": frozen["data"], "oos_ic": result})
-    print(json.dumps({k: v for k, v in result.items() if k != "per_symbol"}, indent=2))
+    print(json.dumps({"model_id": manifest.model_id,
+                      **{k: v for k, v in result.items() if k != "per_symbol"}}, indent=2))
+    return 0
+
+
+def cmd_advance(data_dir: Path) -> int:
+    from sigforge.application.volatility_promotion import advance
+
+    closes, stamps = _load(data_dir)
+    result = advance(data_dir, closes, stamps)
+    with (data_dir / MODEL_DIR / "advance_runs.ndjson").open("a", encoding="utf-8") as fh:
+        fh.write(json.dumps({"at": datetime.now(timezone.utc).isoformat(), "action": result["action"],
+                             "verdict": result.get("verdict"), "promotion": result.get("promotion")},
+                            sort_keys=True) + "\n")
+    print(json.dumps({k: v for k, v in result.items() if k != "oos"}, indent=2, default=str))
     return 0
 
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("command", choices=["fit", "oos"])
+    parser.add_argument("command", choices=["fit", "oos", "advance"])
     parser.add_argument("--data-dir", default="data")
     args = parser.parse_args(argv)
-    return (cmd_fit if args.command == "fit" else cmd_oos)(Path(args.data_dir))
+    commands = {"fit": cmd_fit, "oos": cmd_oos, "advance": cmd_advance}
+    return commands[args.command](Path(args.data_dir))
 
 
 if __name__ == "__main__":
