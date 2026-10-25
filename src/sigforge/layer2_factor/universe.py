@@ -29,6 +29,10 @@ BINANCE_SPOT_USDT_CANDIDATES_V2: tuple[str, ...] = tuple(
     "POL/USDT" if s == "MATIC/USDT" else s for s in BINANCE_SPOT_USDT_CANDIDATES
 )
 
+# Default contract for NEW research and candidate selection (OI-17). Evidence
+# already bound to binance_spot_v1 keeps naming v1 explicitly.
+CURRENT_UNIVERSE_VERSION = "binance_spot_v2"
+
 UNIVERSE_DIR = Path("data/universe")
 MIN_WHITELIST_SYMBOLS = 10
 DEFAULT_TIMEOUT_MS = 30000

@@ -20,6 +20,8 @@ from sigforge.layer7_evolution.alpha.claim_verdict import evaluate_claim
 from sigforge.layer7_evolution.ledger import EvaluationLedger
 
 CLAIM_ADAPTER_VERSION = "vs02c-claim-adapter-v1"
+# The VS-02C slice measures the H03 factor, whose evidence is bound to universe
+# v1, so v1 stays the default here (OI-17); other runs pass universe_version.
 UNIVERSE_VERSION = "binance_spot_v1"
 FACTOR_ID = "ma-crossover-h03"
 
@@ -163,7 +165,8 @@ def assemble_run_panel(*, run_root: Path, bars: list[dict[str, Any]]) -> Path:
 def build_submission(*, run_root: Path, manifest: dict[str, Any],
                      dataset_manifest: dict[str, Any], panel_db: Path,
                      universe_fingerprint: str,
-                     cycle_db=None) -> ClaimSubmission:
+                     cycle_db=None,
+                     universe_version: str = UNIVERSE_VERSION) -> ClaimSubmission:
     first_ms = int(dataset_manifest["first_ts_ms"])
     last_ms = int(dataset_manifest["last_ts_ms"])
     cutoff = datetime.fromtimestamp(first_ms / 1000, tz=timezone.utc).date().isoformat()
@@ -173,7 +176,7 @@ def build_submission(*, run_root: Path, manifest: dict[str, Any],
         claim_type="all",
         data_cutoff=cutoff,
         window_end=window_end,
-        universe_version=UNIVERSE_VERSION,
+        universe_version=universe_version,
         fingerprint=universe_fingerprint,
         panel_db=str(panel_db),
         window_days=210,
@@ -201,17 +204,18 @@ def run_claim(*, run_root: Path, manifest: dict[str, Any],
               falsifiable_ic_range: tuple[float, float],
               expected_direction: str = "long",
               panel_db=None, cycle_db=None,
-              lifecycle_db=None, record: bool = True) -> dict[str, Any]:
+              lifecycle_db=None, record: bool = True,
+              universe_version: str = UNIVERSE_VERSION) -> dict[str, Any]:
     """Execute the existing claim plane on run-owned inputs; persist verdict."""
     dataset_manifest = _read_json(run_root / "dataset" / "dataset_manifest.json")
     assemble_run_ledger(run_root=run_root, manifest=manifest, evidence_record=evidence_record)
     if panel_db is None:
         panel_db = assemble_run_panel(run_root=run_root, bars=bars)
-    universe_fingerprint = read_universe_fingerprint()
+    universe_fingerprint = read_universe_fingerprint(universe_version=universe_version)
     submission = build_submission(
         run_root=run_root, manifest=manifest, dataset_manifest=dataset_manifest,
         panel_db=panel_db, universe_fingerprint=universe_fingerprint,
-        cycle_db=cycle_db,
+        cycle_db=cycle_db, universe_version=universe_version,
     )
     ledger = EvaluationLedger(run_root / "claim" / "evaluation.db")
     submissions_dir = run_root / "claim" / "submissions"

@@ -51,7 +51,7 @@ def _seed_env(tmp_path: Path) -> Path:
     data_dir = tmp_path / "data"
     (data_dir / "universe").mkdir(parents=True, exist_ok=True)
     symbols = ["BTC/USDT", "ETH/USDT", "SOL/USDT"]
-    (data_dir / "universe" / "binance_spot_v1.json").write_text(
+    (data_dir / "universe" / "binance_spot_v2.json").write_text(
         json.dumps({"fingerprint": "fp", "symbols": symbols}), encoding="utf-8"
     )
     (data_dir / "universe" / "markets_cache.json").write_text(

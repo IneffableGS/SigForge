@@ -3,7 +3,9 @@
 Loads the universe contract / markets cache / ticker cache / factor panel
 from a data dir and produces a ``CandidateSelection`` via the pure selector.
 Venue-agnostic: ``exchange``/``market_type`` come from provenance inputs
-(research = binance spot v1; production futures = a later stage).
+(research = binance spot, ``CURRENT_UNIVERSE_VERSION`` by default; production
+futures = a later stage). Panel symbols outside the contract are excluded, so
+the recorded universe provenance matches the candidates.
 """
 
 from __future__ import annotations
@@ -12,6 +14,7 @@ import json
 from pathlib import Path
 
 from sigforge.layer2_factor.opportunity import (
+    REASON_EXCLUDED_UNIVERSE,
     CandidateSelection,
     UniverseProvenance,
     select_candidates,
@@ -19,6 +22,7 @@ from sigforge.layer2_factor.opportunity import (
 )
 from sigforge.layer2_factor.rank import rank_panel
 from sigforge.layer2_factor.store import FactorPanelStore
+from sigforge.layer2_factor.universe import CURRENT_UNIVERSE_VERSION
 
 
 def candidate_selection_enabled(settings, profile_name: str | None = None) -> bool:
@@ -100,6 +104,25 @@ def run_candidate_selection(
             message="no factor panel data (fail-closed)",
         )
 
+    contract = load_universe_contract(
+        universe_contract
+        or data_dir / "universe" / f"{CURRENT_UNIVERSE_VERSION}.json"
+    )
+    # A panel built for an older contract (the phase13 panel is v1 and holds
+    # MATIC/USDT) must not yield candidates outside the recorded universe.
+    contract_symbols = {str(s) for s in contract.get("symbols") or []}
+    universe_rejected = []
+    if contract_symbols:
+        universe_rejected = [
+            {
+                "symbol": symbol,
+                "reason": REASON_EXCLUDED_UNIVERSE,
+                "detail": "symbol not in universe contract",
+            }
+            for symbol in sorted(set(panel) - contract_symbols)
+        ]
+        panel = {s: f for s, f in panel.items() if s in contract_symbols}
+
     panel_factor_ids = sorted({fid for fac in panel.values() for fid in fac})
     profile_weights = dict(getattr(profile, "factor_weights", {}) or {})
     weights = {k: v for k, v in profile_weights.items() if k in panel_factor_ids}
@@ -109,11 +132,6 @@ def run_candidate_selection(
         rank_source = "panel_factor_equal_weight_fallback"
     expected_factor_ids = list(weights.keys())
 
-    contract = (
-        load_universe_contract(universe_contract)
-        if universe_contract
-        else load_universe_contract(data_dir / "universe" / "binance_spot_v1.json")
-    )
     markets = (
         load_markets_cache(data_dir / "universe" / "markets_cache.json")
     )
@@ -122,7 +140,7 @@ def run_candidate_selection(
     universe_version = str(
         contract.get("universe_version")
         or contract.get("version")
-        or (Path(universe_contract).stem if universe_contract else "binance_spot_v1")
+        or (Path(universe_contract).stem if universe_contract else CURRENT_UNIVERSE_VERSION)
     )
     resolved_market_type = market_type or (
         "spot"
@@ -142,6 +160,7 @@ def run_candidate_selection(
         cached_at=cached_at,
         symbols_scanned=len(panel),
         filters_applied=[
+            *(["universe_contract_symbols"] if contract_symbols else []),
             "min_volume_24h_usdt",
             "min_listing_days",
             "exclude_symbols",
@@ -160,7 +179,7 @@ def run_candidate_selection(
         ts=ts,
         timeframe=timeframe,
     )
-    return select_candidates(
+    selection = select_candidates(
         panel,
         ranked,
         universe_provenance=provenance,
@@ -169,3 +188,8 @@ def run_candidate_selection(
         liquidity_volumes=volumes,
         min_volume_usdt=min_volume_usdt,
     )
+    if universe_rejected:
+        selection = selection.model_copy(
+            update={"rejected": universe_rejected + selection.rejected}
+        )
+    return selection
