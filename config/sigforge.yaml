@@ -102,10 +102,14 @@ forecast:
   # HG-AUDIT-1025-02: kronos-small is an unqualified evaluation candidate and
   # left the default ensemble (its multi-horizon CPU inference was ~30% of a
   # 281 s analyze). Add it back only for an evaluation run; kronos: is kept.
+  # HG-BATCH-1026 (OI-11 step 5): ml-direction retired from the default ensemble -
+  # no skill in 6/6 long-history evaluations, and not even prequential isotonic
+  # calibration brings its Brier below climatology
+  # (data/research/l2_eval_20261026_calibrated/report.json). Training and admission
+  # stay available; re-entry needs new evidence through l2_long_history_eval.py.
   models:
     - heuristic
     - structural
-    - ml-direction
   kronos:
     enabled: true
     model_name: NeoQuasar/Kronos-small
@@ -126,11 +130,13 @@ forecast:
   ensemble:
     drop_fallback_duplicates: true
     min_models: 1
-    # HG-AUDIT-1025-03: ml-direction runs and reports but has weight 0 in the
-    # fused forecast (no significant edge over the best baseline, Brier worse
-    # than climatology in 6/6, data/research/l2_eval_20261024/). Entry rule for a
-    # non-zero weight: docs/governance/2026-10-25-audit-recommendations-human-gate-decision.md
-    research_only_models: [ml-direction]
+    # HG-AUDIT-1025-03 kept ml-direction at weight 0; it is now retired from
+    # forecast.models (HG-BATCH-1026), so no research-only model remains.
+    # Entry rule for a non-zero weight:
+    # docs/governance/2026-10-25-audit-recommendations-human-gate-decision.md
+    research_only_models: []
+    # OI-11 step 2: models whose direction probability is qualified (empty: abstain).
+    direction_qualified_models: []
   news:
     llm_enabled: true
   regime_router_enabled: true
@@ -216,7 +222,7 @@ layer_health:
   forbidden_field_statuses: [placeholder, missing, fetch_failed]
   block_source_errors: true
   block_ohlcv_fallback: false
-  require_ml_direction_ok: true
+  require_ml_direction_ok: false   # ml-direction retired from the default ensemble (HG-BATCH-1026)
   reject_bootstrap_artifacts: false
   forbid_l2_fallback: false
   require_scenario_when_enabled: false
