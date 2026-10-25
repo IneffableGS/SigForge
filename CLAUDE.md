@@ -59,10 +59,11 @@ python scripts/dev/regen_characterization_golden.py # 仅在有意改变外部�
 python -m sigforge.governance check --format json   # 治理检查（governance_state 依赖人工闸门，可能为 PENDING）
 ruff check src tests scripts                        # lint（pyflakes 基线；scripts/ 历史脚本按文件豁免，配置在 pyproject.toml）
 cd frontend && npm run dev                          # :3000，/api 代理到 :8000
-cd frontend && npm run build                        # tsc --noEmit + vite build（前端没有单测）
+cd frontend && npm run build                        # tsc --noEmit + vite build
+cd frontend && npm test                             # vitest 单测
 ```
 
-全量测试应当全绿。依赖本地 git-ignored 运行数据（`data/` 下的面板库、universe 合同）的测试在缺数据时显式 skip；访问外网的测试（如 `test_slice_a_canonical_entry::test_f_real_data_smoke`）在离线环境可能超时。xdist 下偶发的 worker crash 要串行复跑确认后再判定为回归。测试里不要读取真实 `.env`、当前日期或实时增长的本地库：注入 tmp 路径、`dotenv_path`、固定时钟。
+全量测试应当全绿。依赖本地 git-ignored 运行数据（`data/`、`data_runs/` 下的研究产物、universe 合同）的测试用 `tests/conftest.py` 的 `requires_local_data(...)` 标注，缺数据时显式 skip 并写明缺哪个路径；访问 `api.binance.com` 的测试加 `@pytest.mark.network`，设置了 `CI` 环境变量时跳过（CI 机房会被 Binance 451），本机照常运行、网络抖动时可能失败。xdist 下偶发的 worker crash 要串行复跑确认后再判定为回归。测试里不要读取真实 `.env`、当前日期或实时增长的本地库：注入 tmp 路径、`dotenv_path`、固定时钟。
 
 ## 约定
 
