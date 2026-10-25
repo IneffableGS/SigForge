@@ -32,14 +32,14 @@ from sigforge.layer1_data.derivative_accumulation import (
 from sigforge.layer1_data.http_client import market_data_http_client
 
 FAPI = "https://fapi.binance.com"
-UNIVERSE = Path("data/universe/binance_spot_v1.json")
+# v2 lists POL/USDT instead of the renamed MATIC/USDT (HG-AUDIT-1025-12).
+UNIVERSE = Path("data/universe/binance_spot_v2.json")
 PAUSE_S = 0.3
 
 
 def universe_symbols() -> list[str]:
     symbols = json.loads(UNIVERSE.read_text(encoding="utf-8"))["symbols"]
-    # MATIC is POL on futures: the series endpoints answer an empty list, not an error.
-    return [s.replace("/", "") for s in symbols if s != "MATIC/USDT"]
+    return [s.replace("/", "") for s in symbols]
 
 
 async def run(symbols: list[str], data_dir: Path) -> dict:

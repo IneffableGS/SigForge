@@ -41,7 +41,8 @@ from sigforge.layer1_data.stream_accumulation import (
 )
 from sigforge.runtime.single_instance import SingleInstanceLock
 
-UNIVERSE = Path("data/universe/binance_spot_v1.json")
+# v2 lists POL/USDT instead of the renamed MATIC/USDT (HG-AUDIT-1025-12).
+UNIVERSE = Path("data/universe/binance_spot_v2.json")
 HEARTBEAT_S = 15
 FLUSH_LAG_S = 2  # write a second once it is this far in the past (late events)
 
@@ -58,7 +59,7 @@ def _append_run(root: Path, event: str, **extra) -> None:
 
 def universe_symbols() -> list[str]:
     symbols = json.loads(UNIVERSE.read_text(encoding="utf-8"))["symbols"]
-    return [s.replace("/", "") for s in symbols if s != "MATIC/USDT"]  # MATIC is POL on futures
+    return [s.replace("/", "") for s in symbols]
 
 
 class Collector:

@@ -90,3 +90,31 @@ def test_universe_contract_fields():
     for key in ("universe_version", "exchange", "testnet", "market_type",
                 "generated_at", "symbols", "unavailable"):
         assert key in contract
+
+
+def test_universe_v2_replaces_matic_by_pol_and_rejects_inactive_markets(monkeypatch):
+    """HG-AUDIT-1025-12: v2 candidates use POL/USDT; a delisted pair that is still
+    listed with active=False counts as unavailable when require_active is set."""
+    from sigforge.layer2_factor.universe import BINANCE_SPOT_USDT_CANDIDATES_V2
+
+    class ListedInactive:
+        def load_markets(self):
+            markets = {s: {"active": True} for s in BINANCE_SPOT_USDT_CANDIDATES_V2}
+            markets["MATIC/USDT"] = {"active": False}
+            markets["SUI/USDT"] = {"active": False}
+            return markets
+
+    monkeypatch.setattr(
+        "sigforge.layer2_factor.universe.create_binance_exchange_strict",
+        lambda **kw: ListedInactive(),
+    )
+    assert "MATIC/USDT" not in BINANCE_SPOT_USDT_CANDIDATES_V2
+    assert BINANCE_SPOT_USDT_CANDIDATES_V2.index("POL/USDT") == BINANCE_SPOT_USDT_CANDIDATES.index("MATIC/USDT")
+    v2 = build_universe(market_type="spot", testnet=False, candidates=BINANCE_SPOT_USDT_CANDIDATES_V2,
+                        version=2, require_active=True)
+    assert v2["universe_version"] == "binance_spot_v2"
+    assert "POL/USDT" in v2["symbols"] and v2["unavailable"] == ["SUI/USDT"]
+    # v1 semantics unchanged: listed counts as available, version stays v1.
+    v1 = build_universe(market_type="spot", testnet=False)
+    assert v1["universe_version"] == "binance_spot_v1" and "MATIC/USDT" in v1["symbols"]
+    assert v1["fingerprint"] != v2["fingerprint"]

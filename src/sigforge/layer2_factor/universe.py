@@ -23,6 +23,12 @@ BINANCE_SPOT_USDT_CANDIDATES: tuple[str, ...] = (
     "NEAR/USDT", "APT/USDT", "ARB/USDT", "OP/USDT", "SUI/USDT",
 )
 
+# v2 (HG-AUDIT-1025-12): MATIC/USDT was renamed POL/USDT on Binance; the v1 list is
+# kept unchanged so universe v1 stays reproducible.
+BINANCE_SPOT_USDT_CANDIDATES_V2: tuple[str, ...] = tuple(
+    "POL/USDT" if s == "MATIC/USDT" else s for s in BINANCE_SPOT_USDT_CANDIDATES
+)
+
 UNIVERSE_DIR = Path("data/universe")
 MIN_WHITELIST_SYMBOLS = 10
 DEFAULT_TIMEOUT_MS = 30000
@@ -43,10 +49,20 @@ def create_binance_exchange_strict(*, market_type: str, testnet: bool):
     return create_binance_exchange(testnet=testnet, market_type=market_type)
 
 
-def load_markets_availability(exchange, symbols: tuple[str, ...]) -> dict[str, bool]:
-    """Per-symbol availability against the real Binance API (R0-5)."""
+def load_markets_availability(
+    exchange, symbols: tuple[str, ...], *, require_active: bool = False
+) -> dict[str, bool]:
+    """Per-symbol availability against the real Binance API (R0-5).
+
+    ``require_active`` also rejects listed-but-inactive markets (a delisted pair
+    such as MATIC/USDT stays in load_markets with active=False); v1 was built
+    without it and keeps that meaning.
+    """
     markets = exchange.load_markets()
-    return {symbol: symbol in markets for symbol in symbols}
+    return {
+        symbol: symbol in markets and (not require_active or markets[symbol].get("active") is not False)
+        for symbol in symbols
+    }
 
 
 def build_universe(
@@ -55,6 +71,8 @@ def build_universe(
     testnet: bool,
     candidates: tuple[str, ...] = BINANCE_SPOT_USDT_CANDIDATES,
     timeout_ms: int = DEFAULT_TIMEOUT_MS,
+    version: int = 1,
+    require_active: bool = False,
 ) -> dict:
     """Build the universe contract: availability preflight + versioned whitelist.
 
@@ -64,7 +82,7 @@ def build_universe(
     """
     exchange = create_binance_exchange_strict(market_type=market_type, testnet=testnet)
     exchange.timeout = timeout_ms
-    availability = load_markets_availability(exchange, candidates)
+    availability = load_markets_availability(exchange, candidates, require_active=require_active)
     available = [s for s in candidates if availability[s]]
     unavailable = [s for s in candidates if not availability[s]]
     now = datetime.now(timezone.utc).isoformat()
@@ -80,9 +98,9 @@ def build_universe(
             sort_keys=True,
         ).encode("utf-8")
     ).hexdigest()[:12]
-    version = f"binance_{market_type}_v1"
+    version_id = f"binance_{market_type}_v{int(version)}"
     return {
-        "universe_version": version,
+        "universe_version": version_id,
         "fingerprint": fingerprint,
         "exchange": "binance",
         "testnet": testnet,
