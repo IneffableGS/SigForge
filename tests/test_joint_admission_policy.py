@@ -56,7 +56,7 @@ def _registry(tmp_path, stage: str, mid: str | None = None) -> PromotionRegistry
         from_stage=None,
         to_stage=stage,
         evidence_refs={},
-        manifest_fingerprint="",
+        manifest_fingerprint="m" * 64,  # bound to _manifest() (HG-AUDIT-1025-01)
         promoted_by="test",
         human_approved=stage == "small_live",
     )

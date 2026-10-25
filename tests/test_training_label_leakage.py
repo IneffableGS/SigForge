@@ -89,3 +89,23 @@ def test_joint_walkforward_trains_only_on_realized_labels(monkeypatch, tmp_path)
     for train, test_bar in fits:
         for bar, horizon_norm in train:
             assert bar + round(horizon_norm * 48.0) <= test_bar
+
+
+def test_train_result_exposes_per_point_oos_predictions(monkeypatch, tmp_path):
+    horizon = 12
+    names = feature_names_for("ohlcv")
+    rows = [_row(bar, names, horizon, joint=False) for bar in range(40, 240)]
+    monkeypatch.setattr(trainer, "build_training_rows", lambda *a, **k: rows)
+    monkeypatch.setattr(trainer, "_create_classifier", lambda *a, **k: _SpyClassifier(None))
+    monkeypatch.setattr(trainer, "save_artifact", lambda *a, **k: None)
+
+    config = TrainConfig(horizon=horizon, min_train_samples=60, step=6, backend="sklearn")
+    result = DirectionTrainer().train_walkforward("BTC/USDT", [], config, artifact_dir=tmp_path)
+
+    points = result.oos_predictions
+    assert len(points) == result.oos_samples > 0
+    assert [p["bar_index"] for p in points] == sorted(_PREDICTIONS)
+    by_bar = {r.bar_index: r for r in rows}
+    for p in points:
+        assert p["label"] == by_bar[p["bar_index"]].label
+        assert p["prob_up"] == 0.5

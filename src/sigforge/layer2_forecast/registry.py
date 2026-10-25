@@ -64,4 +64,5 @@ def _maybe_configure_ensemble(
     engine.configure_ensemble(
         drop_fallback_duplicates=settings.ensemble.drop_fallback_duplicates,
         min_models=settings.ensemble.min_models,
+        research_only_models=settings.ensemble.research_only_models,
     )

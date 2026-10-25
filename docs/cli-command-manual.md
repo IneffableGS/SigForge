@@ -852,14 +852,9 @@ sf trace gc --dry-run
 可靠入口一律推荐：`sf admin <cmd>`。  
 顶层 legacy 别名见 §问题。以下参数均以 **admin 路径** 为准。
 
-### F1. `admin backtest`
+### F1. `admin backtest`（已移除）
 
-```bash
-sf admin backtest [SYMBOL] [--json]
-```
-
-简易趋势规则 OHLCV 回测（非 L2 train）。链：`BacktestService.run`。  
-**示例：** `sf admin backtest BTC/USDT --json`
+2026-10-25 按 HG-AUDIT-1025-08 移除（连同顶层 `sf walk-forward` 与 HTTP `POST /backtest`）：这两个简易趋势规则回测的指标口径与正式研究评估不同，容易被误当作研究证据。请改用 `sf replay-backtest`、`sf pnl-backtest`（决策管线回放）或 `scripts/research/l2_long_history_eval.py`（预测能力的长历史前推评估）。
 
 ---
 

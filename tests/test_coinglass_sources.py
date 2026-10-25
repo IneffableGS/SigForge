@@ -48,8 +48,21 @@ def test_merge_derivatives_payloads():
     assert merged["liquidation_heatmap_bias"] == "long_cascade_risk"
 
 
+def _isolated(tmp_path):
+    """No live liquidation feeds: an empty tmp rollup store, no WS listener, no network.
+
+    The defaults read and feed the repo's data/liquidation_rollup.db, which holds
+    real events since the forceOrder route fix, and call Coinalyze / Xoomar."""
+    return {
+        "binance_rollup_db_path": str(tmp_path / "liquidation_rollup.db"),
+        "binance_ws_autostart": False,
+        "coinalyze_enabled": False,
+        "xoomar_enabled": False,
+    }
+
+
 @pytest.mark.asyncio
-async def test_stack_without_coinglass_key_has_heatmap_bias(monkeypatch):
+async def test_stack_without_coinglass_key_has_heatmap_bias(monkeypatch, tmp_path):
     async def fake_binance_fetch(query):
         return {
             "status": "available",
@@ -59,7 +72,7 @@ async def test_stack_without_coinglass_key_has_heatmap_bias(monkeypatch):
             "source": "binance_derivatives",
         }
 
-    stack = DerivativesStackSource("", coinglass_enabled=True)
+    stack = DerivativesStackSource("", coinglass_enabled=True, **_isolated(tmp_path))
     monkeypatch.setattr(stack._binance, "fetch", fake_binance_fetch)
     payload = await stack.fetch(DataQuery(symbol="BTC/USDT", kind=DataKind.DERIVATIVES))
     assert payload["long_short_ratio"] == 1.5
@@ -69,7 +82,7 @@ async def test_stack_without_coinglass_key_has_heatmap_bias(monkeypatch):
 
 
 @pytest.mark.asyncio
-async def test_stack_with_coinglass_mock_fills_liquidation_usd(monkeypatch):
+async def test_stack_with_coinglass_mock_fills_liquidation_usd(monkeypatch, tmp_path):
     async def fake_binance_fetch(query):
         return {
             "status": "available",
@@ -89,7 +102,7 @@ async def test_stack_with_coinglass_mock_fills_liquidation_usd(monkeypatch):
             "liquidation_heatmap_bias": "long_cascade_risk",
         }
 
-    stack = DerivativesStackSource("fake-key", coinglass_enabled=True)
+    stack = DerivativesStackSource("fake-key", coinglass_enabled=True, **_isolated(tmp_path))
     monkeypatch.setattr(stack._binance, "fetch", fake_binance_fetch)
     monkeypatch.setattr(stack._coinglass, "fetch", fake_coinglass_fetch)
     payload = await stack.fetch(DataQuery(symbol="BTC/USDT", kind=DataKind.DERIVATIVES))

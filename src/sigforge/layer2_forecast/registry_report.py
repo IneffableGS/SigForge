@@ -284,7 +284,12 @@ def build_ml_direction_admission_status(
                 target_stage=target_stage,
             )
             current = (
-                registry.current_stage(verdict.model_id) if registry is not None else None
+                registry.current_stage(
+                    verdict.model_id,
+                    manifest_fingerprint=manifest.manifest_fingerprint if manifest is not None else "",
+                )
+                if registry is not None
+                else None
             )
             lifecycle_state = (
                 lifecycle_registry.effective_state(verdict.model_id)

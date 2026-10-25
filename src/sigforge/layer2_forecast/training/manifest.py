@@ -21,28 +21,44 @@ def _sha256_text(text: str) -> str:
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
 
+# Bumped whenever the training procedure changes what an identical config produces.
+# 2: labels purged by at least the horizon (CHG-2026-10-005) and the identity rule
+#    of HG-AUDIT-1025-01 (fingerprint = training inputs only).
+TRAINING_PROTOCOL_VERSION = 2
+
+# Prediction settings that change the trained artifact.
+_TRAINING_FIELDS = (
+    "backend",
+    "feature_set",
+    "calibrate",
+    "tune",
+    "min_train_samples",
+    "purge_gap",
+    "embargo_pct",
+    "fetch_funding_history",
+    "graph_features_enabled",
+)
+
+
 def config_fingerprint(settings: Any) -> str:
-    """Deterministic sha256 of the training-relevant config subset (no secrets)."""
+    """Deterministic sha256 of the config that determines an ml-direction training run.
+
+    Only training inputs belong here (HG-AUDIT-1025-01): which other models sit
+    in the default ensemble, or how the ensemble combines them, does not change
+    the trained artifact, so it must not change the model identity either.
+    """
     forecast = getattr(settings, "forecast", None)
     if forecast is None:
         return ""
     prediction = getattr(forecast, "prediction", None)
     subset = {
-        "models": list(getattr(forecast, "models", None) or []),
+        "training_protocol": TRAINING_PROTOCOL_VERSION,
         "horizons": list(
             getattr(getattr(forecast, "multi_horizon", None), "horizons", None) or []
         ),
-        "feature_set": getattr(prediction, "feature_set", None) if prediction else None,
-        "calibrate": getattr(prediction, "calibrate", None) if prediction else None,
-        "tune": getattr(prediction, "tune", None) if prediction else None,
-        "min_train_samples": (
-            getattr(prediction, "min_train_samples", None) if prediction else None
-        ),
-        "ensemble": {
-            "drop_fallback_duplicates": getattr(
-                getattr(forecast, "ensemble", None), "drop_fallback_duplicates", None
-            ),
-            "min_models": getattr(getattr(forecast, "ensemble", None), "min_models", None),
+        **{
+            name: getattr(prediction, name, None) if prediction else None
+            for name in _TRAINING_FIELDS
         },
     }
     return _sha256_text(canonical_json(subset))
@@ -236,3 +252,19 @@ def write_manifests_for_results(
         save_run_manifest(artifact_dir, manifest)
         written.append(manifest)
     return written
+
+
+def manifests_for_current_artifacts(artifact_dir: str | Path) -> dict[str, str]:
+    """model_id -> fingerprint of the manifest that lists the artifact now on disk.
+
+    A model_id can have several manifests (earlier runs stay on disk); only the
+    one naming the current ``*_h*.joblib`` file's hash describes what is served.
+    """
+    artifact_dir = Path(artifact_dir)
+    manifests = load_run_manifests(artifact_dir)
+    on_disk = {artifact_fingerprint(p) for p in artifact_dir.glob("*_h*.joblib")}
+    return {
+        m.model_id: m.manifest_fingerprint
+        for m in manifests
+        if on_disk & set((m.artifact_fingerprints or {}).values())
+    }

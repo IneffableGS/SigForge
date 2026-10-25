@@ -18,7 +18,8 @@ from typing import Any, Awaitable, Callable
 
 logger = logging.getLogger(__name__)
 
-FSTREAM_WS_BASE = "wss://fstream.binance.com/ws/"
+# depth belongs to the /public route (the legacy /ws path still delivers it today).
+FSTREAM_WS_BASE = "wss://fstream.binance.com/public/ws/"
 
 DiffDepthHandler = Callable[[Any], Awaitable[None]]
 Connect = Callable[[str], Awaitable[Any]]

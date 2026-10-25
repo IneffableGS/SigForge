@@ -166,7 +166,7 @@ HTTP API 扩展：`POST /forecast/train` · `POST /forecast/walkforward` · `GET
 
 ## 运维工具
 
-`sf admin doctor` · `admin doctor --secrets` · `admin doctor --news-feeds` · `admin forecast-eval` · `admin backtest` · `admin leaderboard` · `admin alpha-report` · `admin fill-ingest` · `admin freqtrade-health` · …
+`sf admin doctor` · `admin doctor --secrets` · `admin doctor --news-feeds` · `admin forecast-eval` · `admin leaderboard` · `admin alpha-report` · `admin fill-ingest` · `admin freqtrade-health` · …
 
 ## Install
 
@@ -335,7 +335,7 @@ pytest -q tests/test_x.py::test_name     # 单个测试
 pytest -q -n 8 --dist load --timeout=900 -m "not windows_only and not embedding_integration" --ignore=tests/test_tsfm_kronos_inference.py
 pytest -q tests/characterization         # CLI / HTTP 外部接口快照
 python -m sigforge.governance check      # 治理检查（Frozen Zone、架构边界、阈值不变量等）
-ruff check src tests                     # lint
+ruff check src tests scripts             # lint
 cd frontend; npm run build               # 前端类型检查 + 构建
 ```
 

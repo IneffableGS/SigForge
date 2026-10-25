@@ -16,27 +16,6 @@ from sigforge.cli.helpers import (
     tradeable_snapshot,
 )
 
-async def cmd_backtest(args) -> int:
-    from sigforge.application.backtest_service import BacktestService
-    from sigforge.layer1_data.snapshot_guard import InsufficientMarketDataError
-
-    app = analysis_app()
-    try:
-        snapshot = await tradeable_snapshot(app, args.symbol)
-    except InsufficientMarketDataError as exc:
-        print(f"FAIL: {exc}")
-        return 1
-    result = BacktestService().run(snapshot.ohlcv, symbol=args.symbol)
-    if args.json:
-        print(json.dumps(result.__dict__, ensure_ascii=False, indent=2))
-    else:
-        print(
-            f"backtest {result.symbol}: signals={result.signals} win_rate={result.win_rate:.1%} "
-            f"avg_return={result.avg_return_pct:+.2f}% — {result.notes}"
-        )
-    return 0
-
-
 async def cmd_outcomes(args) -> int:
     from sigforge.layer7_evolution.signal_outcome import SignalOutcomeService
 
@@ -930,21 +909,9 @@ def register_parsers(sub: argparse._SubParsersAction) -> None:
     pnl_bt.add_argument("--paper", action="store_true")
     pnl_bt.add_argument("--json", action="store_true")
 
-    wf_trust = sub.add_parser(
-        "walk-forward",
-        help="[P5] Walk-forward backtest reliability check",
-    )
-    wf_trust.add_argument("symbol", default="BTC/USDT", nargs="?")
-    wf_trust.add_argument("--train", type=int, default=100)
-    wf_trust.add_argument("--test", type=int, default=50)
-    wf_trust.add_argument("--step", type=int, default=25)
-    wf_trust.add_argument("--bars", type=int, default=400)
-    wf_trust.add_argument("--json", action="store_true")
-
 
 def dispatch(command: str, args) -> int | None:
     legacy_admin = {
-        "backtest": lambda a: asyncio.run(cmd_backtest(a)),
         "outcomes": lambda a: asyncio.run(cmd_outcomes(a)),
         "forecast-eval": lambda a: asyncio.run(cmd_forecast_eval(a)),
         "forecast-retrain-check": cmd_forecast_retrain_check,
@@ -961,40 +928,7 @@ def dispatch(command: str, args) -> int | None:
         "forecast-retrain": cmd_forecast_retrain,
         "replay-backtest": lambda a: asyncio.run(cmd_replay_backtest(a)),
         "pnl-backtest": lambda a: asyncio.run(cmd_pnl_backtest(a)),
-        "walk-forward": lambda a: asyncio.run(cmd_walk_forward(a)),
     }
     if command in primary:
         return primary[command](args)
     return None
-
-
-async def cmd_walk_forward(args) -> int:
-    import json as _json
-    from sigforge.application.walk_forward import WalkForwardService
-    from sigforge.layer1_data.snapshot_guard import InsufficientMarketDataError
-
-    app = analysis_app
-    try:
-        snap = await app.fetch_market_data(args.symbol, bars=getattr(args, "bars", 400))
-    except InsufficientMarketDataError as e:
-        print(f"ERROR: {e}")
-        return 1
-    bars = []
-    for b in snap.ohlcv:
-        bars.append(b.__dict__ if hasattr(b, "__dict__") else {"open": b.open, "high": b.high, "low": b.low, "close": b.close, "volume": b.volume})
-    report = WalkForwardService().run(
-        bars, symbol=args.symbol,
-        train_size=getattr(args, "train", 100),
-        test_size=getattr(args, "test", 50),
-        step=getattr(args, "step", 25),
-    )
-    if getattr(args, "json", False):
-        print(_json.dumps(report.to_report(), ensure_ascii=False, indent=2))
-    else:
-        r = report.to_report()
-        print(f"Symbol:          {r['symbol']}")
-        print(f"Windows:         {r['windows']}")
-        print(f"Mean win rate:   {r['mean_win_rate']:.2%}")
-        print(f"Std win rate:    {r['std_win_rate']:.4f}")
-        print(f"Passed:          {r['passed']}")
-    return 0

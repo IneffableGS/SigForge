@@ -19,7 +19,7 @@ from sigforge.layer2_forecast.training.manifest import (
     model_id as derive_model_id,
 )
 from sigforge.layer7_evolution.promotion.registry import PromotionRegistry
-from tests.test_ml_direction_admission import _setup_artifact_dir
+from tests.test_ml_direction_admission import _setup_artifact_dir, record_bound_promotion
 
 SYMBOL = "BTC/USDT"
 HORIZON = 6
@@ -32,15 +32,7 @@ def _mid() -> str:
 
 def _registry(tmp_path: Path) -> PromotionRegistry:
     registry = PromotionRegistry(tmp_path / "data" / "promotion" / "promotion_registry.db")
-    registry.record(
-        model_id=_mid(),
-        from_stage=None,
-        to_stage="research",
-        evidence_refs={},
-        manifest_fingerprint="",
-        promoted_by="test",
-        human_approved=False,
-    )
+    record_bound_promotion(registry, _mid(), "research", tmp_path / "artifacts")
     return registry
 
 

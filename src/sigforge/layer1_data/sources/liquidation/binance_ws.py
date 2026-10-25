@@ -12,7 +12,8 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 
-BINANCE_FORCE_ORDER_WS = "wss://fstream.binance.com/ws/!forceOrder@arr"
+# forceOrder is served only under /market; the legacy /ws path connects but never delivers.
+BINANCE_FORCE_ORDER_WS = "wss://fstream.binance.com/market/ws/!forceOrder@arr"
 
 _listener_task: asyncio.Task | None = None
 _listener_store_path: str | None = None

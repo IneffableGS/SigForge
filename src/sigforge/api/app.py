@@ -10,7 +10,6 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import JSONResponse, PlainTextResponse, Response
 from pydantic import BaseModel, Field
 
-from sigforge.application.backtest_service import BacktestService
 from sigforge.api.frontend_bridge import mount_frontend
 from sigforge.application.brief_service import BriefService
 from sigforge.application.factory import AnalyzeService, SigForgeApp, build_app
@@ -1195,29 +1194,6 @@ def create_app(
             FeishuNotifier().send_text(text)
         return PlainTextResponse(text, media_type="text/markdown")
 
-    @app.post("/backtest")
-    async def backtest(symbol: str = "BTC/USDT") -> dict[str, Any]:
-        from sigforge.layer1_data.snapshot_guard import InsufficientMarketDataError, resolve_min_ohlcv_bars
-
-        try:
-            snap = await app.state.sf.hub.get_snapshot(
-                SnapshotQuery(symbol=symbol),
-                publish=False,
-                require_min_bars=resolve_min_ohlcv_bars(app.state.sf.settings),
-            )
-        except InsufficientMarketDataError as exc:
-            raise HTTPException(
-                status_code=503,
-                detail={
-                    "error": str(exc),
-                    "symbol": exc.symbol,
-                    "ohlcv_bars": exc.ohlcv_bars,
-                    "min_bars": exc.min_bars,
-                },
-            ) from exc
-        r = BacktestService().run(snap.ohlcv, symbol=symbol)
-        return r.__dict__
-
     @app.post("/outcomes/evaluate")
     async def evaluate_outcomes() -> dict[str, Any]:
         store = app.state.sf.signal_store
@@ -1415,7 +1391,18 @@ def create_app(
     return app
 
 
-from sigforge.core.config.bootstrap import bootstrap_env
 
-bootstrap_env()
-app = create_app()
+def __getattr__(name: str):
+    """Module-level ``app`` for ``uvicorn sigforge.api.app:app``, built on first access.
+
+    Importing this module (tests, ``create_app`` callers) must not load ``.env``
+    into ``os.environ`` or build an application as a side effect.
+    """
+    if name == "app":
+        from sigforge.core.config.bootstrap import bootstrap_env
+
+        bootstrap_env()
+        value = create_app()
+        globals()["app"] = value
+        return value
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")

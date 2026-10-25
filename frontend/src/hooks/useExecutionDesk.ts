@@ -23,6 +23,155 @@ import {
 } from '../utils/safety';
 import { isNum } from '../utils/math';
 
+// --- Backend paper account (/api/simulation/paper/*, PAPER_EVIDENCE_ONLY) ---
+
+interface PaperOrder {
+  order_id: string;
+  symbol: string;
+  side: 'buy' | 'sell';
+  qty: number;
+  status: 'OPEN' | 'FILLED' | 'PARTIALLY_FILLED' | 'REJECTED' | 'EXPIRED';
+  reason: string | null;
+  decision_ts_s: number;
+}
+
+interface PaperFill {
+  fill_id: string;
+  order_id: string;
+  symbol: string;
+  side: 'buy' | 'sell';
+  qty: number;
+  price: number;
+  fee: number;
+  ts_s: number;
+  /** Mid at the decision; null when no quote was recorded just before it. */
+  decision_mid: number | null;
+  /** Fill vs decision mid, positive = cost (fees excluded). */
+  slippage_bps: number | null;
+}
+
+interface PaperPosition {
+  symbol: string;
+  qty: number;
+  avgEntry: number | null;
+  realizedPnl: number;
+  fees: number;
+  mark: number | null;
+  markSource: string | null;
+  unrealizedPnl: number | null;
+}
+
+interface PaperState {
+  orders: PaperOrder[];
+  fills: PaperFill[];
+  positions: PaperPosition[];
+  quotes_available: boolean;
+}
+
+const PAPER_REFRESH_MS = 5000;
+// Fills need the quote at decision + 1 s, written by the collector ~2 s later.
+const SETTLE_ATTEMPTS = 8;
+const SETTLE_INTERVAL_MS = 1500;
+
+async function fetchPaperState(): Promise<PaperState | null> {
+  try {
+    const res = await apiFetch('/api/simulation/paper/state');
+    if (!res.ok) return null;
+    const body = await res.json();
+    return body?.state ?? null;
+  } catch {
+    return null;
+  }
+}
+
+async function settlePaper(): Promise<void> {
+  try {
+    await apiFetch('/api/simulation/paper/settle', { method: 'POST' });
+  } catch {
+    /* next refresh retries */
+  }
+}
+
+async function submitPaperOrder(
+  symbol: string,
+  side: 'buy' | 'sell',
+  qty: number,
+  clientRef?: string
+): Promise<{ ok: true; orderId: string } | { ok: false; error: string }> {
+  try {
+    const res = await apiFetch('/api/simulation/paper/orders', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ symbol, side, qty, orderType: 'market', ...(clientRef ? { clientRef } : {}) }),
+    });
+    const body = await res.json().catch(() => null);
+    if (!res.ok || !body?.order) return { ok: false, error: body?.error || `HTTP ${res.status}` };
+    return { ok: true, orderId: body.order.order_id };
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : String(e) };
+  }
+}
+
+/** Settle until the given order (or every order) is no longer OPEN; returns the last state. */
+async function settleUntilDone(
+  refresh: () => Promise<PaperState | null>,
+  orderId?: string
+): Promise<PaperState | null> {
+  let state: PaperState | null = null;
+  for (let i = 0; i < SETTLE_ATTEMPTS; i++) {
+    await new Promise(r => setTimeout(r, SETTLE_INTERVAL_MS));
+    await settlePaper();
+    state = await refresh();
+    const open = (state?.orders ?? []).filter(o => o.status === 'OPEN' && (!orderId || o.order_id === orderId));
+    if (state && open.length === 0) break;
+  }
+  return state;
+}
+
+const toMarketSymbol = (symbol: string) =>
+  (symbol.endsWith('USDT') ? `${symbol.slice(0, -4)}/USDT` : symbol) as MarketSymbol;
+
+const paperPositionId = (symbol: string) => `paper-${symbol}`;
+
+function paperPositionView(p: PaperPosition, environment: ExecutionEnvironment): Position {
+  const entry = p.avgEntry ?? NaN;
+  const size = Math.abs(p.qty);
+  const unrealized = p.unrealizedPnl ?? NaN;
+  return {
+    id: paperPositionId(p.symbol),
+    symbol: toMarketSymbol(p.symbol),
+    side: p.qty > 0 ? 'LONG' : 'SHORT',
+    entryPrice: entry,
+    currentPrice: p.mark ?? NaN,
+    sizeUsdt: size * (p.mark ?? entry),
+    // Unleveraged netting account: PnL = qty x price move; no SL/TP orders, no liquidation.
+    leverage: 1,
+    unrealizedPnlUsdt: unrealized,
+    unrealizedPnlPct: size > 0 && entry > 0 ? unrealized / (size * entry) : NaN,
+    stopLoss: null,
+    takeProfit: null,
+    liquidationPrice: null,
+    environment,
+    openTime: NaN,
+    strategySource: 'paper account (recorded quotes)',
+  };
+}
+
+function paperFillView(f: PaperFill, environment: ExecutionEnvironment): OrderFill {
+  return {
+    fillId: f.fill_id,
+    intentId: f.order_id,
+    symbol: toMarketSymbol(f.symbol),
+    side: f.side === 'buy' ? 'BUY' : 'SELL',
+    fillPrice: f.price,
+    quantity: f.qty,
+    filledNotional: f.qty * f.price,
+    feeUsdt: f.fee,
+    environment,
+    timestamp: f.ts_s * 1000,
+  };
+}
+
 export interface ExecutionDeskDeps {
   environment: ExecutionEnvironment;
   /** Derived from the backend kill-switch status; never set locally. */
@@ -42,7 +191,7 @@ export interface ExecutionDeskDeps {
 }
 
 /**
- * Trade intents, the local demo/paper ledger and kill-switch commands.
+ * Trade intents, the backend paper account (demo/paper) and kill-switch commands.
  * Mainnet orders are never dispatched from the browser (MAINNET_EXTERNAL_ONLY).
  */
 export function useExecutionDesk(deps: ExecutionDeskDeps) {
@@ -62,10 +211,42 @@ export function useExecutionDesk(deps: ExecutionDeskDeps) {
     refreshSafetyStatus,
   } = deps;
 
-  const [recentFills, setRecentFills] = useState<OrderFill[]>([]);
   const [pendingIntent, setPendingIntent] = useState<TradeIntent | null>(null);
   const [executionHistory, setExecutionHistory] = useState<TradeIntent[]>([]);
-  const [simulatedPositions, setSimulatedPositions] = useState<Position[]>([]);
+  // Demo / paper ledger lives in the backend quote-based paper account.
+  const [paperState, setPaperState] = useState<PaperState | null>(null);
+
+  const refreshPaper = useCallback(async (): Promise<PaperState | null> => {
+    const state = await fetchPaperState();
+    if (state) setPaperState(state);
+    return state;
+  }, []);
+
+  // Keep the paper ledger current: settle open orders on newly recorded quotes.
+  useEffect(() => {
+    if (environment === 'mainnet') return;
+    let stopped = false;
+    const tick = async () => {
+      const state = await fetchPaperState();
+      if (state && state.orders.some(o => o.status === 'OPEN')) await settlePaper();
+      if (!stopped) await refreshPaper();
+    };
+    void tick();
+    const timer = setInterval(() => void tick(), PAPER_REFRESH_MS);
+    return () => {
+      stopped = true;
+      clearInterval(timer);
+    };
+  }, [environment, refreshPaper]);
+
+  const simulatedPositions: Position[] = useMemo(
+    () => (paperState?.positions ?? []).filter(p => p.qty !== 0).map(p => paperPositionView(p, environment)),
+    [paperState, environment]
+  );
+  const recentFills: OrderFill[] = useMemo(
+    () => (paperState?.fills ?? []).slice().reverse().map(f => paperFillView(f, environment)),
+    [paperState, environment]
+  );
 
   // Positions Truth: In Mainnet, bound to actual Binance Futures positions!
   // In demo / paper, bound to simulatedPositions.
@@ -82,8 +263,9 @@ export function useExecutionDesk(deps: ExecutionDeskDeps) {
           leverage: p.leverage,
           unrealizedPnlUsdt: p.unrealizedProfit,
           unrealizedPnlPct: p.entryPrice > 0 ? p.unrealizedProfit / (Math.abs(p.positionAmt * p.entryPrice) / p.leverage) : 0,
-          stopLoss: p.positionAmt > 0 ? p.entryPrice * 0.975 : p.entryPrice * 1.025,
-          takeProfit: p.positionAmt > 0 ? p.entryPrice * 1.055 : p.entryPrice * 0.945,
+          // The account endpoint carries no SL/TP orders; never derive them from the entry.
+          stopLoss: null,
+          takeProfit: null,
           liquidationPrice: p.liquidationPrice,
           environment: 'mainnet',
           openTime: Date.now(),
@@ -95,37 +277,28 @@ export function useExecutionDesk(deps: ExecutionDeskDeps) {
     return simulatedPositions;
   }, [environment, binanceAccount, simulatedPositions]);
 
-  const clearSimulatedPositions = useCallback(() => {
-    setSimulatedPositions([]);
+  // Close every open paper position with an opposite market order.
+  const flattenPaper = useCallback(async (): Promise<number> => {
+    const state = await refreshPaper();
+    const open = (state?.positions ?? []).filter(p => p.qty !== 0);
+    for (const pos of open) {
+      const res = await submitPaperOrder(pos.symbol, pos.qty > 0 ? 'sell' : 'buy', Math.abs(pos.qty));
+      if (!res.ok) {
+        addAuditLog({ level: 'ERROR', plane: 'Execution', message: `模拟平仓失败 ${pos.symbol}：${res.error}` });
+      }
+    }
+    if (open.length > 0) await settleUntilDone(refreshPaper);
+    return open.length;
+  }, [refreshPaper, addAuditLog]);
+
+  const clearSimulatedPositions = useCallback(async () => {
+    const count = await flattenPaper();
     addAuditLog({
       level: 'INFO',
       plane: 'Execution',
-      message: '已清空全部本地模拟仓位（非 OMS truth）。',
+      message: `已提交 ${count} 笔模拟平仓（按记录的盘口成交，非 OMS truth）。`,
     });
-  }, [addAuditLog]);
-
-  // Demo-position unrealized PnL follows the real mark price (no simulated ticks).
-  useEffect(() => {
-    setSimulatedPositions(prev => {
-      if (prev.length === 0) return prev;
-      return prev.map(pos => {
-        const snap = marketSnapshots[pos.symbol];
-        if (!snap || !isNum(snap.markPrice) || !(pos.entryPrice > 0)) return pos;
-        const price = snap.markPrice;
-        const priceDiff = pos.side === 'LONG' ? price - pos.entryPrice : pos.entryPrice - price;
-        const returnPct = priceDiff / pos.entryPrice;
-        // sizeUsdt is the notional, so PnL = notional x return; ROE on margin = return x leverage.
-        const unrealizedPnlUsdt = Number((pos.sizeUsdt * returnPct).toFixed(2));
-        const unrealizedPnlPct = Number((returnPct * pos.leverage).toFixed(4));
-        return {
-          ...pos,
-          currentPrice: price,
-          unrealizedPnlUsdt,
-          unrealizedPnlPct,
-        };
-      });
-    });
-  }, [marketSnapshots]);
+  }, [flattenPaper, addAuditLog]);
 
   // A drafted intent is bound to its environment; drop it when the environment changes.
   useEffect(() => {
@@ -248,7 +421,7 @@ export function useExecutionDesk(deps: ExecutionDeskDeps) {
       addAuditLog({
         level: 'GATE',
         plane: 'Policy',
-        message: `TradeIntent generated: [${intentId}] ${direction} ${selectedSymbol} 保证金: $${marginRequired.toFixed(2)} USDT (${(validPct * 100).toFixed(1)}%), 名义头寸: $${notional.toFixed(2)} USDT (${lev}x, 约 ${coinQty} ${snap.symbol.split('/')[0]}). 待人工确认（${environment === 'mainnet' ? '主网：仅后端 /trade' : '本地模拟账本（非 OMS truth）'}）`,
+        message: `TradeIntent generated: [${intentId}] ${direction} ${selectedSymbol} 保证金: $${marginRequired.toFixed(2)} USDT (${(validPct * 100).toFixed(1)}%), 名义头寸: $${notional.toFixed(2)} USDT (${lev}x, 约 ${coinQty} ${snap.symbol.split('/')[0]}). 待人工确认（${environment === 'mainnet' ? '主网：仅后端 /trade' : '后端模拟账户（非 OMS truth）'}）`,
         metadata: { intentId, notional, marginRequired, leverage: lev, coinQuantity: coinQty },
       });
 
@@ -257,7 +430,7 @@ export function useExecutionDesk(deps: ExecutionDeskDeps) {
     [safetyState, positions.length, marketSnapshots, selectedSymbol, selectedLeverage, binanceAccount, userAccountEquity, environment, hypotheses, councilConsensus, addAuditLog]
   );
 
-  // Local approval: demo/paper fill into the simulated ledger; mainnet is refused.
+  // Approval: demo/paper goes to the backend paper account; mainnet is refused.
   const approveIntent = useCallback(async (intentId: string): Promise<{ success: boolean; error?: string; orderId?: string }> => {
     if (!pendingIntent || pendingIntent.intentId !== intentId) {
       return { success: false, error: 'No active intent matching ticket ID' };
@@ -291,71 +464,37 @@ export function useExecutionDesk(deps: ExecutionDeskDeps) {
 
     setPendingIntent(prev => (prev ? { ...prev, status: 'EXECUTING', executionError: undefined } : null));
 
-    // Demo / Paper: local simulated ledger only (no order leaves the browser)
-    await new Promise(r => setTimeout(r, 600));
-
-    const snap = marketSnapshots[pendingIntent.symbol];
-    if (!snap || !isNum(snap.markPrice) || snap.markPrice <= 0) {
-      const err = `Demo fill aborted: no live mark price for ${pendingIntent.symbol}.`;
+    // Demo / Paper: a market order on the backend paper account, filled on the
+    // recorded book (touch price, top-of-book size, fees); nothing reaches a venue.
+    const intent = pendingIntent;
+    const fail = (err: string) => {
       addAuditLog({ level: 'ERROR', plane: 'Execution', message: err });
       setPendingIntent(prev => (prev ? { ...prev, status: 'REJECTED', executionError: err } : null));
       return { success: false, error: err };
+    };
+    const qty = intent.coinQuantity ?? (intent.markPrice > 0 ? intent.positionSizeUsdt / intent.markPrice : NaN);
+    if (!isNum(qty) || qty <= 0) return fail(`模拟下单被拒：无效数量 ${qty}`);
+    const submitted = await submitPaperOrder(intent.symbol, intent.direction === 'BUY' ? 'buy' : 'sell', qty, intent.intentId);
+    if (!submitted.ok) return fail(`模拟下单被拒：${submitted.error}`);
+
+    const state = await settleUntilDone(refreshPaper, submitted.orderId);
+    const order = state?.orders.find(o => o.order_id === submitted.orderId);
+    if (!order || order.status === 'OPEN') return fail(`模拟单 ${submitted.orderId} 尚未成交（等待盘口数据超时），稍后在成交记录中查看。`);
+    if (order.status !== 'FILLED' && order.status !== 'PARTIALLY_FILLED') {
+      return fail(`模拟单未成交：${order.status}${order.reason ? ` (${order.reason})` : ''}`);
     }
-    // Demo ledger fills at the live mark price; slippage is not modelled here.
-    const fillPrice = snap.markPrice;
 
-    const fill: OrderFill = {
-      fillId: `fill-${Date.now()}-${Math.random().toString(36).substring(2, 5)}`,
-      intentId: pendingIntent.intentId,
-      symbol: pendingIntent.symbol,
-      side: pendingIntent.direction,
-      fillPrice,
-      quantity: Number((pendingIntent.positionSizeUsdt / fillPrice).toFixed(4)),
-      filledNotional: pendingIntent.positionSizeUsdt,
-      feeUsdt: Number((pendingIntent.positionSizeUsdt * 0.0004).toFixed(3)),
-      environment: pendingIntent.environment,
-      timestamp: Date.now(),
-    };
-
-    const newPosition: Position = {
-      id: `demo-pos-${Date.now().toString(36)}`,
-      symbol: pendingIntent.symbol,
-      side: pendingIntent.direction === 'BUY' ? 'LONG' : 'SHORT',
-      entryPrice: fillPrice,
-      currentPrice: fillPrice,
-      sizeUsdt: pendingIntent.positionSizeUsdt,
-      leverage: pendingIntent.leverage,
-      unrealizedPnlUsdt: 0,
-      unrealizedPnlPct: 0,
-      stopLoss: pendingIntent.stopLossPrice,
-      takeProfit: pendingIntent.takeProfitPrice,
-      liquidationPrice:
-        pendingIntent.direction === 'BUY'
-          ? Number((fillPrice * (1 - (1 / pendingIntent.leverage) * 0.85)).toFixed(2))
-          : Number((fillPrice * (1 + (1 / pendingIntent.leverage) * 0.85)).toFixed(2)),
-      environment: pendingIntent.environment,
-      openTime: Date.now(),
-      strategySource: pendingIntent.strategySource,
-    };
-
-    const completedIntent: TradeIntent = {
-      ...pendingIntent,
-      status: 'FILLED',
-    };
-
-    setRecentFills(prev => [fill, ...prev]);
-    setSimulatedPositions(prev => [newPosition, ...prev]);
-    setExecutionHistory(prev => [completedIntent, ...prev]);
+    setExecutionHistory(prev => [{ ...intent, status: 'FILLED' }, ...prev]);
     setPendingIntent(null);
-
+    const fill = state?.fills.find(f => f.order_id === order.order_id);
     addAuditLog({
       level: 'EXECUTION',
       plane: 'Execution',
-      message: `本地模拟账本（非 OMS truth）成交：${pendingIntent.direction} ${pendingIntent.symbol} @ $${fillPrice.toLocaleString()} (live mark price; slippage not modelled).`,
+      message: `模拟账户（非 OMS truth）${order.status === 'PARTIALLY_FILLED' ? '部分' : ''}成交：${intent.direction} ${intent.symbol}，按记录的盘口吃单价成交${fill ? ` @ $${fill.price.toLocaleString()}` : ''}${fill && isNum(fill.slippage_bps) ? `，相对决策时中间价滑点 ${fill.slippage_bps.toFixed(2)} bps` : ''}。`,
+      metadata: { orderId: order.order_id, reason: order.reason },
     });
-
-    return { success: true, orderId: fill.fillId };
-  }, [pendingIntent, environment, safetyState, marketSnapshots, addAuditLog]);
+    return { success: true, orderId: order.order_id };
+  }, [pendingIntent, environment, safetyState, addAuditLog, refreshPaper]);
 
   // Reject Intent
   const rejectIntent = useCallback((intentId: string, reason: string = 'Operator rejected intent') => {
@@ -391,14 +530,21 @@ export function useExecutionDesk(deps: ExecutionDeskDeps) {
       return;
     }
 
-    setSimulatedPositions(prev => prev.filter(p => p.id !== positionId));
-
+    const raw = paperState?.positions.find(p => paperPositionId(p.symbol) === positionId);
+    if (!raw || raw.qty === 0) return;
+    const res = await submitPaperOrder(raw.symbol, raw.qty > 0 ? 'sell' : 'buy', Math.abs(raw.qty));
+    if (!res.ok) {
+      addAuditLog({ level: 'ERROR', plane: 'Execution', message: `模拟平仓被拒 ${target.symbol}：${res.error}` });
+      return;
+    }
+    const state = await settleUntilDone(refreshPaper, res.orderId);
+    const order = state?.orders.find(o => o.order_id === res.orderId);
     addAuditLog({
-      level: 'EXECUTION',
+      level: order?.status === 'FILLED' ? 'EXECUTION' : 'WARN',
       plane: 'Execution',
-      message: `已清空本地模拟仓位 1 笔（非 OMS truth）：${target.side} ${target.symbol} ($${target.sizeUsdt}) @ $${target.currentPrice}，模拟盈亏 $${target.unrealizedPnlUsdt} (${(target.unrealizedPnlPct * 100).toFixed(2)}%)。`,
+      message: `模拟平仓（非 OMS truth）${target.side} ${target.symbol}：${order?.status ?? 'UNKNOWN'}${order?.reason ? ` (${order.reason})` : ''}。`,
     });
-  }, [positions, environment, addAuditLog]);
+  }, [positions, environment, addAuditLog, paperState, refreshPaper]);
 
   // Kill switch: backed by the durable backend SafetyStateMachine.
   const callKillSwitch = useCallback(
@@ -471,16 +617,14 @@ export function useExecutionDesk(deps: ExecutionDeskDeps) {
       return;
     }
 
-    const clearedCount = positions.length;
-    setSimulatedPositions([]);
     setPendingIntent(null);
-
+    const count = await flattenPaper();
     addAuditLog({
       level: 'WARN',
       plane: 'Execution',
-      message: `已清空本地模拟仓位 ${clearedCount} 笔（非 OMS truth）。`,
+      message: `紧急平仓：已提交 ${count} 笔模拟平仓（非 OMS truth）。`,
     });
-  }, [positions, environment, addAuditLog]);
+  }, [environment, addAuditLog, flattenPaper]);
 
   // Promotion is never executed in the browser: it requires the
   // sf alpha-lifecycle gates plus human approval. This only records the refusal.

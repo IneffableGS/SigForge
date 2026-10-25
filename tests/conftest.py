@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from decimal import Decimal
 import os
+from contextlib import contextmanager
 
 import pytest
 
@@ -110,6 +111,57 @@ def seed_safety_normal(repo):
 def _set_test_api_key(monkeypatch):
     """Provide a test API key so existing API tests keep working under default-deny."""
     monkeypatch.setenv("SIGFORGE_API_KEY", "test-secret-key")
+
+
+# Secrets a developer .env provides. Code paths such as the CLI main() load .env
+# into os.environ; without this, real LLM / exchange keys would leak into every
+# later test in the same worker (real LLM calls, real credentials).
+_DOTENV_SECRETS = (
+    "LLM_API_KEY",
+    "LLM_MODEL",
+    "OPENAI_API_KEY",
+    "OPENAI_BASE_URL",
+    "ANTHROPIC_API_KEY",
+    "BINANCE_API_KEY",
+    "BINANCE_API_SECRET",
+    "BINANCE_DEMO_API_KEY",
+    "BINANCE_DEMO_API_SECRET",
+    "BINANCE_MAINNET_API_KEY",
+    "BINANCE_MAINNET_API_SECRET",
+    "COINALYZE_API_KEY",
+    "CRYPTOQUANT_API_KEY",
+    "ETHERSCAN_API_KEY",
+    "FRED_API_KEY",
+    "SANTIMENT_API_KEY",
+)
+# HF_TOKEN / HUGGINGFACE_HUB_TOKEN stay: they only authenticate public model
+# downloads (Kronos), and removing them makes those downloads slow.
+
+
+@contextmanager
+def scrubbed_dotenv_secrets():
+    """Remove developer secrets, then drop any set inside the block and restore the originals.
+
+    monkeypatch.delenv cannot do this: it records nothing for an absent name, so a
+    value loaded mid-test would survive into the next test.
+    """
+    saved = {name: os.environ.pop(name) for name in _DOTENV_SECRETS if name in os.environ}
+    try:
+        yield
+    finally:
+        for name in _DOTENV_SECRETS:
+            os.environ.pop(name, None)
+        os.environ.update(saved)
+
+
+@pytest.fixture(autouse=True)
+def _scrub_dotenv_secrets(request):
+    """Start each test without developer secrets and remove any loaded during it."""
+    if request.node.get_closest_marker("embedding_integration"):
+        yield
+        return
+    with scrubbed_dotenv_secrets():
+        yield
 
 
 def make_paper_trading_context(**overrides):

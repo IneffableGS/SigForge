@@ -247,13 +247,24 @@ class ModelAdmissionGate:
                     f"requested h{horizon}"
                 )
 
-        # promotion stage admission (promotion registry is the sole authority)
+        # promotion stage admission (promotion registry is the sole authority).
+        # Bound to this run manifest: a retrain keeps the model_id but is a new
+        # candidate and never inherits the earlier run's promotion (HG-AUDIT-1025-01).
+        bound_manifest = manifest.manifest_fingerprint if manifest is not None else ""
         if self._registry is None:
             reasons.append("promotion registry unavailable (cannot verify stage)")
         else:
-            current = self._registry.current_stage(expected_model_id)
+            current = self._registry.current_stage(
+                expected_model_id, manifest_fingerprint=bound_manifest
+            )
             if current is None:
-                reasons.append("model not promoted (no promotion record)")
+                if self._registry.current_stage(expected_model_id) is not None:
+                    reasons.append(
+                        "model not promoted for this run manifest "
+                        "(earlier runs' promotions are not inherited)"
+                    )
+                else:
+                    reasons.append("model not promoted (no promotion record)")
             elif (
                 target_stage in STAGE_INDEX
                 and STAGE_INDEX[current] < STAGE_INDEX[target_stage]
@@ -278,7 +289,9 @@ class ModelAdmissionGate:
                 )
                 latest_promoted_at = ""
                 if self._registry is not None:
-                    history = self._registry.history(expected_model_id)
+                    history = self._registry.history(
+                        expected_model_id, manifest_fingerprint=bound_manifest
+                    )
                     if history:
                         latest_promoted_at = history[-1].promoted_at
                 if demotion is not None and demotion.created_at > latest_promoted_at:

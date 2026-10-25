@@ -269,6 +269,16 @@
   "status": 200,
   "status_without_key": 200
  },
+ "/api/simulation/paper/state": {
+  "shape": {
+   "authority": "str",
+   "disclaimer": "str",
+   "state": "dict",
+   "trading_authority": "bool"
+  },
+  "status": 200,
+  "status_without_key": 200
+ },
  "/api/simulation/research-intents": {
   "shape": {
    "research_intents": "list",

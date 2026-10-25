@@ -99,11 +99,13 @@ defi_chains:
 forecast:
   default_horizon: 12
   # Plan A (16GB CPU / no CUDA): only Kronos among deep TSFMs
+  # HG-AUDIT-1025-02: kronos-small is an unqualified evaluation candidate and
+  # left the default ensemble (its multi-horizon CPU inference was ~30% of a
+  # 281 s analyze). Add it back only for an evaluation run; kronos: is kept.
   models:
     - heuristic
     - structural
     - ml-direction
-    - kronos-small
   kronos:
     enabled: true
     model_name: NeoQuasar/Kronos-small
@@ -124,6 +126,11 @@ forecast:
   ensemble:
     drop_fallback_duplicates: true
     min_models: 1
+    # HG-AUDIT-1025-03: ml-direction runs and reports but has weight 0 in the
+    # fused forecast (no significant edge over the best baseline, Brier worse
+    # than climatology in 6/6, data/research/l2_eval_20261024/). Entry rule for a
+    # non-zero weight: docs/governance/2026-10-25-audit-recommendations-human-gate-decision.md
+    research_only_models: [ml-direction]
   news:
     llm_enabled: true
   regime_router_enabled: true
@@ -393,6 +400,10 @@ factor_lab:
 
 analysis:
   default_profile: universe_momentum
+  # HG-AUDIT-1025-04: `sf analyze` without --profile runs analyze_fast (no LLM
+  # debate, news LLM or scenario simulation; same data and gates). Deep analysis:
+  # --profile single_deep | live_credible (/trade keeps requiring live_credible).
+  analyze_default_profile: analyze_fast
   # profiles: watch_fast | single_deep | live_credible锛堝疄鐩樺墠楠岃瘉/trade 榛樿锛?
 
 observability:
@@ -408,9 +419,7 @@ observability:
       max_artifact_bytes: 2000000
       max_calc_steps_per_span: 200
 
-
-# --- Phase 4: Operational Reliability flags (flag-gated, safe defaults were OFF) ---
-observability:
+  # --- Phase 4: Operational Reliability flags (flag-gated, safe defaults were OFF) ---
   ops:
     ops_alerts_v0: true
     ops_stops_v0: true

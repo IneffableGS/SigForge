@@ -5,6 +5,7 @@ import math
 import sqlite3
 from dataclasses import dataclass
 
+from sigforge.layer2_forecast.risk_metrics import sharpe as sharpe_ratio
 from sigforge.layer7_evolution.ledger import EvaluationLedger
 
 
@@ -44,10 +45,8 @@ def compute_alpha_analyzers(ledger: EvaluationLedger, *, limit: int = 500) -> Al
     if n < 3:
         return AlphaAnalyzers(sample_n=n, message="need >= 3 live_alpha samples with returns")
 
-    mean = sum(series) / n
-    var = sum((x - mean) ** 2 for x in series) / max(n - 1, 1)
-    std = math.sqrt(var) if var > 0 else 0.0
-    sharpe = (mean / std) * math.sqrt(n) if std > 1e-9 else None
+    # Per-sample Sharpe (not annualized: live samples are irregularly spaced).
+    sharpe = sharpe_ratio(series)
 
     equity = 1.0
     peak = 1.0

@@ -12,6 +12,7 @@ import csv
 import gzip
 import io
 import json
+import urllib.parse
 import urllib.request
 import zipfile
 from datetime import date, datetime, timedelta
@@ -44,8 +45,6 @@ def list_symbol_objects(symbol: str) -> list[dict[str, Any]]:
         url = f"{BASE}?list-type=2&prefix={PREFIX}/{symbol}/"
         if token:
             url += f"&continuation-token={urllib.parse.quote(token)}"
-        import urllib.parse
-
         body = _http(url).decode("utf-8", "replace")
         import xml.etree.ElementTree as ET
 

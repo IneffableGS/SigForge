@@ -715,6 +715,7 @@ def mount_frontend(app: Any) -> None:
     from sigforge.api.bridge_jobs import router as jobs_router
     from sigforge.api.bridge_lifecycle import router as lifecycle_router
     from sigforge.api.bridge_notifications import router as notifications_router
+    from sigforge.api.bridge_paper import router as paper_router
     from sigforge.api.bridge_pipeline import router as pipeline_router
     from sigforge.api.bridge_research import router as research_router
     from sigforge.api.bridge_simulation import router as simulation_router
@@ -722,6 +723,7 @@ def mount_frontend(app: Any) -> None:
     app.include_router(router)
     app.include_router(pipeline_router)
     app.include_router(simulation_router)
+    app.include_router(paper_router)
     app.include_router(governance_router)
     app.include_router(lifecycle_router)
     app.include_router(research_router)

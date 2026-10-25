@@ -118,16 +118,33 @@ def _setup_artifact_dir(
     return artifact_dir
 
 
-def _registry(tmp_path: Path, stage: str, mid: str | None = None) -> PromotionRegistry:
+def record_bound_promotion(
+    registry: PromotionRegistry, mid: str, stage: str, artifact_dir: Path, **kw
+) -> None:
+    """Promote ``mid`` for each of its run manifests on disk (promotions are bound
+    to a run manifest, HG-AUDIT-1025-01); unbound when no manifest exists."""
+    from sigforge.layer2_forecast.training.manifest import load_run_manifests
+
+    bound = [m.manifest_fingerprint for m in load_run_manifests(artifact_dir) if m.model_id == mid]
+    for manifest_fingerprint in bound or [""]:
+        registry.record(
+            model_id=mid,
+            from_stage=None,
+            to_stage=stage,
+            evidence_refs={},
+            manifest_fingerprint=manifest_fingerprint,
+            promoted_by="test",
+            human_approved=kw.get("human_approved", stage == "small_live"),
+            **{k: v for k, v in kw.items() if k != "human_approved"},
+        )
+
+
+def _registry(
+    tmp_path: Path, stage: str, mid: str | None = None, artifact_dir: Path | None = None
+) -> PromotionRegistry:
     registry = PromotionRegistry(tmp_path / "data" / "promotion" / "promotion_registry.db")
-    registry.record(
-        model_id=mid if mid is not None else _mid(),
-        from_stage=None,
-        to_stage=stage,
-        evidence_refs={},
-        manifest_fingerprint="",
-        promoted_by="test",
-        human_approved=stage == "small_live",
+    record_bound_promotion(
+        registry, mid if mid is not None else _mid(), stage, artifact_dir or tmp_path / "artifacts"
     )
     return registry
 
@@ -307,7 +324,7 @@ def test_bootstrap_policy_by_stage(tmp_path, monkeypatch) -> None:
     artifact_dir = _setup_artifact_dir(
         tmp_path / "r", bootstrap=True, bootstrap_source=bootstrap_src
     )
-    registry = _registry(tmp_path, "research")
+    registry = _registry(tmp_path, "research", artifact_dir=artifact_dir)
     model = _model(tmp_path / "r", artifact_dir, stage="research", registry=registry)
     assert model._resolve_artifact(SYMBOL, HORIZON) is not None
     assert model._last_admission.allowed is True
@@ -316,7 +333,7 @@ def test_bootstrap_policy_by_stage(tmp_path, monkeypatch) -> None:
     artifact_dir = _setup_artifact_dir(
         tmp_path / "b", bootstrap=True, bootstrap_source=bootstrap_src
     )
-    registry_b = _registry(tmp_path, "backtest")
+    registry_b = _registry(tmp_path, "backtest", artifact_dir=artifact_dir)
     model_b = _model(
         tmp_path / "b", artifact_dir, stage="backtest", registry=registry_b
     )
@@ -325,7 +342,7 @@ def test_bootstrap_policy_by_stage(tmp_path, monkeypatch) -> None:
 
     # backtest without provenance: blocked
     artifact_dir = _setup_artifact_dir(tmp_path / "b2", bootstrap=True)
-    registry_b2 = _registry(tmp_path, "backtest")
+    registry_b2 = _registry(tmp_path, "backtest", artifact_dir=artifact_dir)
     model_b2 = _model(
         tmp_path / "b2", artifact_dir, stage="backtest", registry=registry_b2
     )
@@ -339,7 +356,7 @@ def test_bootstrap_policy_by_stage(tmp_path, monkeypatch) -> None:
         artifact_dir = _setup_artifact_dir(
             tmp_path / f"s{idx}", bootstrap=True, bootstrap_source=bootstrap_src
         )
-        registry_s = _registry(tmp_path, stage)
+        registry_s = _registry(tmp_path, stage, artifact_dir=artifact_dir)
         model_s = _model(
             tmp_path / f"s{idx}", artifact_dir, stage=stage, registry=registry_s
         )

@@ -310,7 +310,9 @@ def validate_members_against_governance(
     for member in members:
         reasons: list[str] = []
         current = (
-            promotion_registry.current_stage(member.model_id)
+            promotion_registry.current_stage(
+                member.model_id, manifest_fingerprint=member.manifest_fingerprint
+            )
             if promotion_registry is not None
             else None
         )
@@ -358,7 +360,7 @@ def record_runtime_snapshot(
     """
     from sigforge.layer2_forecast.training.manifest import (
         config_fingerprint as manifest_config_fingerprint,
-        load_run_manifests,
+        manifests_for_current_artifacts,
     )
 
     if not weights:
@@ -389,10 +391,8 @@ def record_runtime_snapshot(
     )
     manifests: dict[str, str] = {}
     if artifact_dir.is_dir():
-        manifests = {
-            m.model_id: m.manifest_fingerprint
-            for m in load_run_manifests(artifact_dir)
-        }
+        # The manifest of the artifact on disk, not whichever earlier run sorts last.
+        manifests = manifests_for_current_artifacts(artifact_dir)
     cfp = manifest_config_fingerprint(settings)
     snapshot = snapshot_from_weights(
         weights,

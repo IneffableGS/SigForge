@@ -148,12 +148,16 @@ class PromotionRegistry:
             receipt_hash=receipt_hash,
         )
 
-    def history(self, model_id: str) -> list[PromotionRecord]:
+    def history(self, model_id: str, *, manifest_fingerprint: str | None = None) -> list[PromotionRecord]:
+        """Records for ``model_id``; with ``manifest_fingerprint`` only those bound to
+        that run manifest (HG-AUDIT-1025-01: a retrain is a new candidate)."""
+        query = "SELECT * FROM promotion_records WHERE model_id = ?"
+        params: tuple = (model_id,)
+        if manifest_fingerprint is not None:
+            query += " AND manifest_fingerprint = ?"
+            params = (model_id, manifest_fingerprint)
         with self._connect() as conn:
-            rows = conn.execute(
-                "SELECT * FROM promotion_records WHERE model_id = ? ORDER BY id ASC",
-                (model_id,),
-            ).fetchall()
+            rows = conn.execute(query + " ORDER BY id ASC", params).fetchall()
         return [
             PromotionRecord(
                 model_id=r["model_id"],
@@ -169,6 +173,6 @@ class PromotionRegistry:
             for r in rows
         ]
 
-    def current_stage(self, model_id: str) -> str | None:
-        history = self.history(model_id)
+    def current_stage(self, model_id: str, *, manifest_fingerprint: str | None = None) -> str | None:
+        history = self.history(model_id, manifest_fingerprint=manifest_fingerprint)
         return history[-1].to_stage if history else None

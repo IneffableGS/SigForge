@@ -54,6 +54,16 @@ class ArchitectureBaseline:
 
 
 @dataclass(frozen=True)
+class ImportCycleCeiling:
+    """Human Gate approved ceiling for the largest import cycle (strongly connected
+    component of packages); it may only be lowered."""
+
+    max_largest_scc_size: int
+    approved_id: str
+    approved_at: str
+
+
+@dataclass(frozen=True)
 class GovernanceConfig:
     version: int
     checks_enabled: dict[str, bool]
@@ -64,6 +74,7 @@ class GovernanceConfig:
     coverage: dict[str, Any]
     inputs: dict[str, str]
     architecture_baseline: ArchitectureBaseline
+    import_cycle_ceiling: ImportCycleCeiling | None = None
 
     @classmethod
     def load(cls, path: str | Path) -> "GovernanceConfig":
@@ -94,6 +105,7 @@ class GovernanceConfig:
             coverage=dict(raw["coverage"]),
             inputs={str(k): str(v) for k, v in raw["inputs"].items()},
             architecture_baseline=baseline,
+            import_cycle_ceiling=_parse_cycle_ceiling(raw.get("import_cycle_ceiling")),
         )
 
 
@@ -118,6 +130,29 @@ def _parse_exception(item: Any, index: int) -> ExceptionRecord:
         approved_at=str(item["approved_at"]),
         approver=str(item["approver"]),
         paths=tuple(str(p) for p in (item.get("paths") or [])),
+    )
+
+
+def _parse_cycle_ceiling(item: Any) -> ImportCycleCeiling | None:
+    if item is None:
+        return None
+    if not isinstance(item, dict):
+        raise GovernanceConfigError("import_cycle_ceiling must be a mapping")
+    for key in ("max_largest_scc_size", "approved_id", "approved_at"):
+        if item.get(key) in (None, ""):
+            raise GovernanceConfigError(
+                f"import_cycle_ceiling missing required field: {key} (Human Gate required)"
+            )
+    try:
+        datetime.fromisoformat(str(item["approved_at"]).replace("Z", "+00:00"))
+    except ValueError as exc:
+        raise GovernanceConfigError(
+            f"import_cycle_ceiling approved_at not ISO8601: {item['approved_at']}"
+        ) from exc
+    return ImportCycleCeiling(
+        max_largest_scc_size=int(item["max_largest_scc_size"]),
+        approved_id=str(item["approved_id"]),
+        approved_at=str(item["approved_at"]),
     )
 
 

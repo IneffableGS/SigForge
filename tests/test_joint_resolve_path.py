@@ -15,6 +15,7 @@ from sigforge.layer2_forecast.training.manifest import (
     save_run_manifest,
 )
 from sigforge.layer7_evolution.promotion.registry import PromotionRegistry
+from tests.test_ml_direction_admission import record_bound_promotion
 
 SYMBOL = "BTC/USDT"
 CFG = "cfg_fingerprint_v1"
@@ -90,15 +91,7 @@ def _write_manifest(
 
 def _registry(tmp_path: Path, stage: str, mid: str) -> PromotionRegistry:
     registry = PromotionRegistry(tmp_path / "data" / "promotion" / "promotion_registry.db")
-    registry.record(
-        model_id=mid,
-        from_stage=None,
-        to_stage=stage,
-        evidence_refs={},
-        manifest_fingerprint="",
-        promoted_by="test",
-        human_approved=stage == "small_live",
-    )
+    record_bound_promotion(registry, mid, stage, tmp_path / "artifacts")
     return registry
 
 
@@ -193,15 +186,7 @@ def test_per_horizon_selected_when_joint_does_not_cover(tmp_path, monkeypatch) -
         fp=fp48,
     )
     registry = _registry(tmp_path, "research", mid)
-    registry.record(
-        model_id=derive_model_id(SYMBOL, 48, CFG),
-        from_stage=None,
-        to_stage="research",
-        evidence_refs={},
-        manifest_fingerprint="",
-        promoted_by="test",
-        human_approved=False,
-    )
+    record_bound_promotion(registry, derive_model_id(SYMBOL, 48, CFG), "research", artifact_dir)
     model = mdl.MLDirectionForecastModel(
         artifact_dir=artifact_dir,
         default_horizon=12,

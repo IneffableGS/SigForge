@@ -231,7 +231,7 @@ export const ExecutionPanel: React.FC = () => {
       } else if (res && typeof res === 'object' && res.success) {
         setSyncToast({
           type: 'success',
-          message: `本地模拟账本（非 OMS truth）已记录模拟成交${res.orderId ? `：${res.orderId}` : ''}（未向交易所发送任何订单）`,
+          message: `后端模拟账户（非 OMS truth）已按记录的盘口成交${res.orderId ? `：${res.orderId}` : ''}（未向交易所发送任何订单）`,
         });
       }
     } catch (err: any) {
@@ -587,7 +587,7 @@ export const ExecutionPanel: React.FC = () => {
                   <p className="text-xs text-slate-300 mt-0.5">
                     {pendingIntent.environment === 'mainnet'
                       ? MAINNET_EXTERNAL_ONLY
-                      : '批准只会写入本地模拟账本（非 OMS truth），不会向交易所发送订单。'}
+                      : '批准只会在后端模拟账户按记录的盘口撮合（非 OMS truth），不会向交易所发送订单。'}
                   </p>
                 </div>
               </div>
@@ -717,7 +717,7 @@ export const ExecutionPanel: React.FC = () => {
                 >
                   <Check className="w-4 h-4 stroke-[3]" />
                   <span>
-                    {isApproving ? '本地模拟成交中...' : '批准（本地模拟）'}
+                    {isApproving ? '模拟撮合中...' : '批准（模拟账户）'}
                   </span>
                 </button>
               )}
@@ -1069,7 +1069,7 @@ export const ExecutionPanel: React.FC = () => {
           </button>
         </div>
 
-        {/* Right Column: Positions & Fills (Binance read-only on mainnet; local simulated ledger otherwise) */}
+        {/* Right Column: Positions & Fills (Binance read-only on mainnet; backend paper account otherwise) */}
         <div className="lg:col-span-2 space-y-6">
           {/* Active Positions Table */}
           <div
@@ -1080,7 +1080,7 @@ export const ExecutionPanel: React.FC = () => {
               <div className="flex items-center space-x-2">
                 <ShieldCheck className="w-4 h-4 text-emerald-400" />
                 <h3 className="font-extrabold text-sm text-slate-100">
-                  {environment === 'mainnet' ? 'Binance Positions (read-only)' : '本地模拟仓位（非 OMS truth）'} ({positions.length})
+                  {environment === 'mainnet' ? 'Binance Positions (read-only)' : '模拟账户仓位（非 OMS truth）'} ({positions.length})
                 </h3>
               </div>
               <div className="flex items-center space-x-2 text-xs font-mono">
@@ -1103,7 +1103,7 @@ export const ExecutionPanel: React.FC = () => {
                     ? binanceAccount?.authenticated
                       ? 'Binance 实盘账户中当前无任何活动持仓（真实状态，非假仓位）。'
                       : '账户未认证：无法读取 Binance 持仓（--）'
-                    : '本地模拟账本（非 OMS truth）中无持仓。'}
+                    : '模拟账户（非 OMS truth）中无持仓。'}
                 </div>
                 <div className="text-[11px] text-slate-400">
                   {environment === 'mainnet'
@@ -1160,7 +1160,7 @@ export const ExecutionPanel: React.FC = () => {
                           <td className="py-3 text-right">
                             <button
                               onClick={() => closePosition(pos.id)}
-                              title={environment === 'mainnet' ? MAINNET_EXTERNAL_ONLY : '从本地模拟账本移除（非 OMS truth）'}
+                              title={environment === 'mainnet' ? MAINNET_EXTERNAL_ONLY : '提交反向市价模拟单平仓（非 OMS truth）'}
                               className="px-2.5 py-1 rounded text-[11px] font-bold bg-slate-800 hover:bg-rose-950/80 hover:text-rose-300 text-slate-300 border border-slate-700 transition-all"
                             >
                               Close
@@ -1184,12 +1184,12 @@ export const ExecutionPanel: React.FC = () => {
                   Execution Fills & Outcome Feed ({recentFills.length})
                 </h3>
               </div>
-              <span className="text-xs font-mono text-slate-400">Ledger: 本地模拟账本（非 OMS truth）</span>
+              <span className="text-xs font-mono text-slate-400">Ledger: 后端模拟账户（记录的盘口，非 OMS truth）</span>
             </div>
 
             {recentFills.length === 0 ? (
               <div className="py-6 text-center text-slate-400 text-xs font-mono">
-                本会话无模拟成交（模拟成交不进入 L7 Evolution）。
+                模拟账户暂无成交（模拟成交不进入 L7 Evolution）。
               </div>
             ) : (
               <div className="overflow-x-auto mt-3">

@@ -19,6 +19,10 @@ logger = logging.getLogger(__name__)
 class ForecastEnsembleSettings(BaseModel):
     drop_fallback_duplicates: bool = True
     min_models: int = 1
+    # Models that still run and report (health, model_ensemble) but carry weight
+    # 0 in the fused forecast: research signals without evidence of skill
+    # (HG-AUDIT-1025-03). Empty by default; set per profile config.
+    research_only_models: list[str] = Field(default_factory=list)
 
 
 class NewsForecastSettings(BaseModel):
@@ -717,6 +721,20 @@ def _default_analysis_profiles() -> dict[str, AnalysisProfileSettings]:
                 debate_llm=False,
             ),
         ),
+        # HG-AUDIT-1025-04: default for `sf analyze` without --profile in the
+        # default config. Same data, gates and layer health as the deep path; only
+        # the LLM components without evidence of decision value are off (L4 LLM
+        # debate, news LLM enrichment, L3.5 scenario simulation).
+        "analyze_fast": AnalysisProfileSettings(
+            mode="single",
+            deep_analysis="full",
+            scenario_enabled=False,
+            council_enabled=True,
+            runtime=AnalysisProfileRuntime(
+                news_llm_enrich=False,
+                debate_llm=False,
+            ),
+        ),
         "live_credible": AnalysisProfileSettings(
             mode="single",
             deep_analysis="full",
@@ -736,6 +754,9 @@ def _default_analysis_profiles() -> dict[str, AnalysisProfileSettings]:
 
 class AnalysisSettings(BaseModel):
     default_profile: str = "universe_momentum"
+    # Profile used by `sf analyze` when --profile is not given; None keeps the
+    # historical behaviour (global flags, no profile).
+    analyze_default_profile: str | None = None
     profiles: dict[str, AnalysisProfileSettings] = Field(default_factory=_default_analysis_profiles)
     user_context: dict[str, float | int | str | bool] = Field(default_factory=dict)
 

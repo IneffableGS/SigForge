@@ -89,10 +89,6 @@ def register_admin_parsers(parent, *, legacy: bool = False) -> None:
             return None
         return parent.add_parser(name, **kwargs)
 
-    backtest = _add("backtest", help=f"{prefix}Trend-rule backtest on OHLCV")
-    backtest.add_argument("symbol", default="BTC/USDT", nargs="?")
-    backtest.add_argument("--json", action="store_true")
-
     outcomes = _add("outcomes", help=f"{prefix}Evaluate pending signal outcomes")
     outcomes.add_argument("--paper", action="store_true")
     outcomes.add_argument("--json", action="store_true")
@@ -307,6 +303,11 @@ def register_admin_parsers(parent, *, legacy: bool = False) -> None:
             help="explicit human approval for small_live (never automatic)",
         )
         model_promote.add_argument("--promoted-by", default="ops")
+        model_promote.add_argument(
+            "--manifest-fingerprint",
+            default=None,
+            help="run manifest to promote (required when the model_id has several runs)",
+        )
         model_promote.add_argument("--json", action="store_true")
 
     promotion_history = _add(
@@ -1359,8 +1360,6 @@ def dispatch_admin(args) -> int:
     from sigforge.cli import forecast as forecast_cli
 
     cmd = args.admin_command
-    if cmd == "backtest":
-        return asyncio.run(forecast_cli.cmd_backtest(args))
     if cmd == "outcomes":
         return asyncio.run(forecast_cli.cmd_outcomes(args))
     if cmd == "forecast-eval":

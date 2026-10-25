@@ -67,3 +67,10 @@ architecture_baseline:
   generated_at: "2026-08-30T13:20:00Z"
   approved_at: "2026-08-30T13:26:24Z"
   edges: []
+# Largest import cycle (packages in one strongly connected component) may only
+# shrink: lower the ceiling when a package leaves the cycle; raising it needs a
+# new Human Gate (docs/governance/2026-10-25-audit-recommendations-human-gate-decision.md).
+import_cycle_ceiling:
+  max_largest_scc_size: 26
+  approved_id: "HG-AUDIT-1025-07"
+  approved_at: "2026-10-25T00:00:00Z"

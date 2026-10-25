@@ -30,7 +30,8 @@ def test_cli_admin_dispatch_exists():
     parent = argparse.ArgumentParser()
     sub = parent.add_subparsers(dest="admin_command")
     register_admin_parsers(sub)
-    assert "backtest" in sub.choices
+    assert "outcomes" in sub.choices
+    assert "backtest" not in sub.choices  # toy trend-rule backtest removed (HG-AUDIT-1025-08)
     assert callable(dispatch_admin)
 
 

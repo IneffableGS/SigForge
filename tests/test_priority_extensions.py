@@ -5,7 +5,6 @@ from sigforge.layer1_data.quality import FieldStatus, assess_data_quality
 from sigforge.layer1_data.sources.fallback import FallbackDataSource
 from sigforge.layer1_data.models import DataKind, DataQuery
 from sigforge.layer1_data.sources.ohlcv import StaticOHLCVSource
-from sigforge.application.backtest_service import BacktestService
 from sigforge.layer4_decision.reports.builder import ReportBuilder
 from sigforge.layer4_decision.reports.renderer import ReportRenderer
 from sigforge.layer4_decision.schema import AnalystReport, DebateConclusion
@@ -142,7 +141,3 @@ def test_agent_leaderboard(tmp_path):
     entries = AgentLeaderboard(store.db_path).compute()
     assert any(e.agent_id == "technical" for e in entries)
 
-
-def test_backtest_service(snapshot):
-    r = BacktestService().run(snapshot.ohlcv, symbol="BTC/USDT", min_bars=20, forward_bars=3)
-    assert r.bars == len(snapshot.ohlcv)

@@ -193,9 +193,10 @@ export interface Position {
   leverage: number;
   unrealizedPnlUsdt: number;
   unrealizedPnlPct: number;
-  stopLoss: number;
-  takeProfit: number;
-  liquidationPrice: number;
+  /** null when the source has no such order/level (never invented). */
+  stopLoss: number | null;
+  takeProfit: number | null;
+  liquidationPrice: number | null;
   environment: ExecutionEnvironment;
   openTime: number;
   strategySource: string;

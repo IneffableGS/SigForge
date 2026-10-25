@@ -43,7 +43,10 @@ def test_scorecard_is_serializable():
     assert set(d.keys()) == {
         "hypothesis_id", "ic_mean", "ic_ir", "sharpe", "max_dd",
         "calmar", "stability", "decay", "execution_quality", "sample_n", "is_oos", "ic_series",
+        # HG-AUDIT-1025-05: annualized metrics, None unless horizon + spacing are known
+        "sharpe_annualized", "calmar_annualized", "annualization",
     }
+    assert d["sharpe_annualized"] is None and d["annualization"]["basis"] == "UNKNOWN"
 
 
 def test_scorecard_with_execution_quality():
@@ -57,3 +60,29 @@ def test_scorecard_with_execution_quality():
     )
     assert card.execution_quality == 0.85
     assert card.hypothesis_id == "H04"
+
+
+def test_annualized_metrics_thin_overlapping_samples():
+    from sigforge.layer7_evolution.alpha.scorecard import annualized_metrics
+    from sigforge.layer2_forecast.risk_metrics import sharpe
+
+    rets = [0.01, -0.005, 0.02, 0.0, 0.015, -0.01, 0.005, 0.01, -0.002, 0.012, 0.004, -0.003]
+    # 24h returns sampled every 4h overlap 6x: keep every 6th return, one per day.
+    ann = annualized_metrics(rets, horizon_hours=24, spacing_hours=4)
+    assert (ann["basis"], ann["thinning_step"], ann["samples_used"]) == ("non_overlapping", 6, 2)
+    assert ann["sharpe_annualized"] == sharpe(rets[::6], periods_per_year=365)
+    # Non-overlapping 4h returns on a 4h grid: every sample, 2190 periods a year.
+    ann4 = annualized_metrics(rets, horizon_hours=4, spacing_hours=4)
+    assert ann4["thinning_step"] == 1 and ann4["periods_per_year"] == 2190
+    assert ann4["sharpe_annualized"] == sharpe(rets, periods_per_year=2190)
+
+
+def test_annualized_metrics_unknown_frequency_is_never_guessed():
+    from sigforge.layer7_evolution.alpha.scorecard import annualized_metrics
+
+    assert annualized_metrics([0.01, 0.02], horizon_hours=None, spacing_hours=4)["basis"] == "UNKNOWN"
+    card = build_scorecard(hypothesis_id="H", ics=[0.1, 0.2], window_returns=[0.01, 0.02, -0.01],
+                           is_oos="OOS", return_horizon_hours=4, sample_spacing_hours=4)
+    assert card.sharpe_annualized is not None
+    assert card.sharpe == build_scorecard(hypothesis_id="H", ics=[0.1, 0.2],
+                                          window_returns=[0.01, 0.02, -0.01], is_oos="OOS").sharpe

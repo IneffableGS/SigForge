@@ -8,7 +8,11 @@ from typing import Literal
 from sigforge.layer1_data.models import OHLCVBar
 from sigforge.layer2_forecast.training.artifact import artifact_path_for, save_artifact
 from sigforge.layer2_forecast.training.calibration import brier_score, compute_calibration
-from sigforge.layer2_forecast.training.calibrator import CalibratedClassifier, IsotonicCalibrator
+from sigforge.layer2_forecast.training.calibrator import (
+    CalibratedClassifier,
+    IsotonicCalibrator,
+    expanding_calibrated,
+)
 from sigforge.layer2_forecast.training.dataset import FeatureSet, TrainingRow, build_training_rows, feature_names_for
 from sigforge.layer2_forecast.training.ohlcv_features import features_vector
 from sigforge.layer2_forecast.training.purged_cv import walkforward_oos_indices
@@ -50,6 +54,8 @@ class TrainResult:
     brier_score_raw: float | None = None
     regime_metrics: dict[str, dict] = field(default_factory=dict)
     best_params: dict | None = None
+    # One entry per OOS point: bar_index, label, prob_up (calibrated when enabled).
+    oos_predictions: list[dict] = field(default_factory=list)
 
 
 class DirectionTrainer:
@@ -82,6 +88,7 @@ class DirectionTrainer:
         oos_prob: list[float] = []
         oos_prob_raw: list[float] = []
         oos_regimes: list[str] = []
+        oos_bars: list[int] = []
         train_count = 0
         best_params: dict | None = None
 
@@ -106,13 +113,15 @@ class DirectionTrainer:
             oos_prob_raw.append(prob_raw)
             oos_prob.append(prob_raw)
             oos_regimes.append(test_row.regime)
+            oos_bars.append(test_row.bar_index)
             train_count = len(train_rows)
 
         brier_raw = brier_score(oos_true, oos_prob_raw) if oos_true else None
         calibrator: IsotonicCalibrator | None = None
         if config.calibrate and oos_true:
             calibrator = IsotonicCalibrator().fit(oos_prob_raw, oos_true)
-            oos_prob = calibrator.transform_batch(oos_prob_raw)
+            # Report with a calibrator that never saw the scored point's label.
+            oos_prob = expanding_calibrated(oos_prob_raw, oos_true)
 
         calibration = compute_calibration(oos_true, oos_prob)
         accuracy = (
@@ -171,6 +180,10 @@ class DirectionTrainer:
             brier_score_raw=brier_raw,
             regime_metrics=regime_metrics,
             best_params=best_params,
+            oos_predictions=[
+                {"bar_index": bar, "label": label, "prob_up": prob}
+                for bar, label, prob in zip(oos_bars, oos_true, oos_prob, strict=True)
+            ],
         )
 
     def _fit(self, rows: list[TrainingRow], config: TrainConfig, names: list[str]):

@@ -293,6 +293,7 @@ public_services:
     website: https://developers.binance.com/docs/derivatives/usds-margined-futures/websocket-market-streams/All-Market-Liquidation-Order-Streams
     config_gate: data_providers.liquidation_feed.binance_ws_enabled
 
+  - id: coingecko_public
     paid: free
     purpose: Global market cap change and macro proxy fields
     website: https://www.coingecko.com/en/api

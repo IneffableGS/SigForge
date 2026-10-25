@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import time
 from decimal import Decimal
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Iterable
 
 from sigforge.core.events.base import Event
 from sigforge.core.events.catalog import EventType
@@ -24,13 +24,21 @@ class ForecastEngine:
         self._drop_fallback_duplicates = True
         self._min_models = 1
         self._model_weights: dict[str, float] = {}
+        self._research_only: frozenset[str] = frozenset()
 
     def set_model_weights(self, weights: dict[str, float]) -> None:
         self._model_weights = dict(weights)
 
-    def configure_ensemble(self, *, drop_fallback_duplicates: bool = True, min_models: int = 1) -> None:
+    def configure_ensemble(
+        self,
+        *,
+        drop_fallback_duplicates: bool = True,
+        min_models: int = 1,
+        research_only_models: Iterable[str] = (),
+    ) -> None:
         self._drop_fallback_duplicates = drop_fallback_duplicates
         self._min_models = max(1, min_models)
+        self._research_only = frozenset(research_only_models)
 
     def register(self, model: ForecastModel) -> None:
         self._models[model.model_id] = model
@@ -154,6 +162,12 @@ class ForecastEngine:
         symbol: str,
         model_health: dict[str, str],
     ) -> Forecast:
+        # Research-only models are reported in model_ensemble but never fused
+        # (weight 0); without any decision-eligible model the forecast fails closed.
+        reported = {r.model_id: r.model_dump(mode="json") for r in raws}
+        raws = [r for r in raws if r.model_id not in self._research_only]
+        if not raws:
+            raise ValueError("No decision-eligible forecast model (research-only models carry weight 0)")
         if len(raws) == 1:
             raw = raws[0]
             return Forecast(
@@ -165,7 +179,7 @@ class ForecastEngine:
                 risk_score=raw.risk_score,
                 trend=raw.trend,
                 horizon=raw.horizon,
-                model_ensemble={raw.model_id: raw.model_dump(mode="json")},
+                model_ensemble=reported,
                 forecast_path=raw.forecast_path,
                 direction_prob=raw.direction_prob,
                 quantiles=raw.quantiles,
@@ -222,7 +236,7 @@ class ForecastEngine:
             risk_score=risk_score,
             trend=trend,
             horizon=raws[0].horizon,
-            model_ensemble={r.model_id: r.model_dump(mode="json") for r in raws},
+            model_ensemble=reported,
             forecast_path=forecast_path,
             direction_prob=direction_prob,
             quantiles=quantiles,
@@ -230,6 +244,8 @@ class ForecastEngine:
         )
 
     def _weight_for(self, raw: RawForecast) -> float:
+        if raw.model_id in self._research_only:
+            return 0.0
         base = max(raw.confidence, 0.01)
         perf = self._model_weights.get(raw.model_id)
         if perf is None:

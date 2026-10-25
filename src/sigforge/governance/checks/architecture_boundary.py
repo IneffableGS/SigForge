@@ -55,16 +55,39 @@ class ArchitectureBoundaryCheck:
         for src, dst in stale_baseline:
             findings.append(Finding(f"stale baseline entry (warn): {src} -> {dst}"))
         sccs = find_sccs(edges)
+        largest = max((len(scc) for scc in sccs), default=0)
+        ceiling = cfg.import_cycle_ceiling
+        cycle_grew = ceiling is not None and largest > ceiling.max_largest_scc_size
+        if ceiling is not None:
+            if cycle_grew:
+                findings.append(
+                    Finding(
+                        f"import cycle grew: largest SCC {largest} packages > approved "
+                        f"ceiling {ceiling.max_largest_scc_size} ({ceiling.approved_id})",
+                        {"largest_scc_size": largest, "ceiling": ceiling.max_largest_scc_size},
+                    )
+                )
+            elif largest < ceiling.max_largest_scc_size:
+                findings.append(
+                    Finding(
+                        f"import cycle shrank to {largest} packages (warn): lower "
+                        f"import_cycle_ceiling.max_largest_scc_size to {largest}"
+                    )
+                )
         return CheckResult(
             check_id=self.check_id,
             severity=self.severity,
-            verdict=Verdict.FAIL if new_violations else Verdict.PASS,
+            verdict=Verdict.FAIL if new_violations or cycle_grew else Verdict.PASS,
             findings=findings,
             meta={
                 "new_violations": new_violations,
                 "baseline_warn": baseline_warn,
                 "stale_baseline": stale_baseline,
                 "scc_count": len(sccs),
+                # Packages caught in the largest import cycle; may only shrink below
+                # the Human Gate approved import_cycle_ceiling (HG-AUDIT-1025-07).
+                "largest_scc_size": largest,
+                "import_cycle_ceiling": ceiling.max_largest_scc_size if ceiling else None,
                 "sccs": sccs,
             },
         )

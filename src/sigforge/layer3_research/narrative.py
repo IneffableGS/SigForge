@@ -6,6 +6,8 @@ from sigforge.layer1_data.models import MarketSnapshot
 from sigforge.layer3_research.schema import Research
 from sigforge.layer4_decision.schema import DebateConclusion, TradeDecision
 
+NARRATIVE_TIMEOUT_S = 30.0
+
 
 def build_cio_narrative(
     research: Research | None,
@@ -57,7 +59,9 @@ Decision: {decision.rationale if decision else 'hold'}
 FGI: {snapshot.fear_greed_index}, funding: {snapshot.funding_rate}
 Chinese, concise, no JSON."""
 
-    client = OpenAI(api_key=api_key)
+    # Bounded: the SDK default (600 s, retries) could hold an analyze for minutes;
+    # on timeout build_cio_narrative falls back to the template.
+    client = OpenAI(api_key=api_key, timeout=NARRATIVE_TIMEOUT_S, max_retries=0)
     resp = client.chat.completions.create(
         model=os.getenv("LLM_MODEL", "gpt-4o-mini"),
         messages=[{"role": "user", "content": prompt}],

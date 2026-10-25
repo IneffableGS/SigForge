@@ -17,6 +17,7 @@ from unittest.mock import AsyncMock
 
 import pytest
 
+import sigforge.layer1_data.sources.bookticker.collector as collector_module
 from sigforge.layer1_data.sources.bookticker.collector import (
     MAX_RECONNECT_ATTEMPTS,
     run_collector,
@@ -56,17 +57,29 @@ class _FakeWs:
         return _MSG
 
 
-def _make_sequence_factory(sequence: list[bool]):
-    """Factory that follows the given fail/success sequence."""
+def _make_sequence_factory(sequence: list[bool], stop_event: asyncio.Event | None = None):
+    """Factory that follows the given fail/success sequence.
+
+    With ``stop_event`` the collector is asked to stop once the last scripted
+    connection is handed out, so the run ends by the sequence, not by wall time."""
     calls = {"n": 0}
 
     def factory():
         idx = calls["n"]
         calls["n"] += 1
+        if stop_event is not None and idx == len(sequence) - 1:
+            stop_event.set()
         should_fail = sequence[idx] if idx < len(sequence) else True
         return _FakeWs(should_fail=should_fail, msg_count=3 if not should_fail else 0)
 
     return factory
+
+
+@pytest.fixture(autouse=True)
+def _no_backoff_wait(monkeypatch):
+    # The tests count reconnect attempts; the real exponential backoff only made them
+    # wait ~40 s each.
+    monkeypatch.setattr(collector_module, "backoff_seconds", lambda attempt: 0.0)
 
 
 @pytest.mark.asyncio
@@ -78,7 +91,8 @@ async def test_collector_survives_intermittent_failures(tmp_path):
     """
     # Sequence: F F F S F F F F  (3 fail, 1 success, 4 fail)
     seq = [False, False, False, True, False, False, False, False]
-    factory = _make_sequence_factory(seq)
+    stop = asyncio.Event()
+    factory = _make_sequence_factory(seq, stop)
 
     result = await run_collector(
         symbols=["SOLUSDT"],
@@ -86,6 +100,7 @@ async def test_collector_survives_intermittent_failures(tmp_path):
         max_seconds=30.0,
         ws_factory=factory,
         recv_timeout_s=1.0,
+        stop_event=stop,
     )
     # If we get here, the collector survived (did NOT crash at 5 cumulative)
     assert result is not None
