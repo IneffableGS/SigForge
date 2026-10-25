@@ -28,6 +28,9 @@ Canonical first-version rules (HG-NOTIFY-IMPLEMENT-02, D1 = A):
   from operational severity to human disturbance is **not closed yet**, so the
   policy fails closed instead of inventing operational rules or accepting the
   producer's own level. ``severity_hint`` is recorded but cannot escalate.
+* exception, closed by the owner (HG-NOTIFY-EMAIL-1026): ``data.source_health``
+  events in state ``down`` / ``degraded`` / ``healthy`` (an external data
+  source failing or recovering) -> ``P2``, evidence required.
 
 Explicit non-rules:
 
@@ -83,6 +86,12 @@ REASON_OPEN = "open_p2"
 REASON_DIRECTION_REVERSAL = "direction_reversal_p1"
 REASON_MISSING_EVIDENCE = "missing_evidence_fail_closed"
 REASON_UNMAPPED_STATE = "unmapped_non_signal_state_p3"
+REASON_DATA_SOURCE_HEALTH = "data_source_health_transition_p2"
+
+#: The only operational event with a closed human-disturbance mapping
+#: (HG-NOTIFY-EMAIL-1026): external data source status transitions.
+DATA_SOURCE_HEALTH_EVENT = "data.source_health"
+DATA_SOURCE_HEALTH_STATES: frozenset[str] = frozenset({"down", "degraded", "healthy"})
 
 #: States owned by the signal vocabulary. Everything else is an operational
 #: observation whose canonical human-disturbance mapping is still an open gap.
@@ -150,6 +159,14 @@ class NotificationPolicy:
             if _is_direction_reversal(previous_state, event.state):
                 return P1, REASON_DIRECTION_REVERSAL
             return P2, REASON_OPEN
+
+        if event.event_type == DATA_SOURCE_HEALTH_EVENT and event.state in DATA_SOURCE_HEALTH_STATES:
+            # HG-NOTIFY-EMAIL-1026: the one closed operational mapping. A data
+            # source entering DEGRADED / DOWN, or recovering, is P2 - with
+            # evidence only (fail-closed like every other immediate alert).
+            if not event.has_evidence:
+                return P3, REASON_MISSING_EVIDENCE
+            return P2, REASON_DATA_SOURCE_HEALTH
 
         # Non-signal / operational state: canonical mapping NOT CLOSED. Fail
         # closed rather than let the producer own the human-disturbance level.

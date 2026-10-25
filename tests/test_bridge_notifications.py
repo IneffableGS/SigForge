@@ -1,6 +1,6 @@
 """/api/notifications/* bridge: persisted masked config, real dispatcher results, no fake e-mail.
 
-Offline: the Feishu adapter is replaced by a recording fake (no HTTP).
+Offline: the Feishu adapter and the SMTP connection are replaced by recording fakes.
 """
 
 from __future__ import annotations
@@ -65,7 +65,7 @@ def test_defaults_are_unpersisted_and_disabled(client, sf):
     assert body["smtp"]["enabled"] is False and body["smtp"]["recipient_emails"] == []
     assert body["feishu"]["enabled"] is False and body["feishu"]["webhook_url"] == ""
     assert body["rules"]["aggregation_window_minutes"] == 5
-    assert body["email_supported"] is False
+    assert body["email_supported"] is True and body["email_channel"]["configured"] is False
     assert body["feishu_channel"]["webhook_delivery"] is False
     assert not _config_file(sf).exists()
 
@@ -133,11 +133,40 @@ def test_window_bounds_are_inclusive(client, minutes):
     assert _save(client, rules={"aggregation_window_minutes": minutes}).status_code == 200
 
 
-def test_email_test_is_reported_unsupported(client):
+class FakeSmtp:
+    def __init__(self):
+        self.sent: list = []
+        self.quit_called = 0
+
+    def send_message(self, msg):
+        self.sent.append(msg)
+        return {}
+
+    def quit(self):
+        self.quit_called += 1
+
+
+@pytest.fixture
+def smtp(monkeypatch):
+    from sigforge.notifications.adapters.email import EmailChannelAdapter, SmtpSettings
+
+    server = FakeSmtp()
+    monkeypatch.setattr(bridge_notifications, "_email_adapter",
+                        lambda config: EmailChannelAdapter(SmtpSettings(**config["smtp"]), connect=lambda s: server))
+    return server
+
+
+SMTP_ON = {"enabled": True, "host": "smtp.example.org", "port": 587, "auth_user": "u@example.org",
+           "auth_pass": "pw", "recipient_emails": ["ops@example.org"]}
+
+
+def test_email_test_checks_the_connection_without_sending(client, smtp):
     body = client.post("/api/notifications/test", json={"channel": "EMAIL"}, headers=AUTH).json()
-    assert body["success"] is False
-    assert body["supported"] is False
-    assert body["error"].startswith("EMAIL_NOT_SUPPORTED")
+    assert body["success"] is False and body["error"] == "smtp_not_configured"
+    _save(client, smtp=SMTP_ON)
+    body = client.post("/api/notifications/test", json={"channel": "EMAIL"}, headers=AUTH).json()
+    assert body["success"] is True and body["message_sent"] is False and body["check"] == "connect_and_login_only"
+    assert smtp.sent == [] and smtp.quit_called == 1
 
 
 def test_feishu_test_reports_the_real_dispatcher_verdict(client, fake, sf):
@@ -188,13 +217,17 @@ def test_dispatch_reports_a_delivery_failure(client, fake):
     assert result["error"] == "feishu_down"
 
 
-def test_dispatch_with_smtp_enabled_never_fakes_email(client, fake):
-    _save(client, smtp={"enabled": True, "recipient_emails": ["ops@example.org"]})
-    [result] = client.post(
+def test_dispatch_email_goes_through_the_policy(client, fake, smtp):
+    _save(client, smtp=SMTP_ON)
+    [suppressed] = client.post(
         "/api/notifications/dispatch", json={"title": "t", "message": "m"}, headers=AUTH
     ).json()["results"]
-    assert result == {"channel": "EMAIL", "success": False, "supported": False, "target": None,
-                      "delivered_at_utc": None, "error": bridge_notifications.EMAIL_UNSUPPORTED}
+    assert suppressed["channel"] == "EMAIL" and suppressed["success"] is False
+    assert suppressed["error"].startswith("SUPPRESSED: policy:") and smtp.sent == []
+    [sent] = client.post("/api/notifications/dispatch", json=_open_signal(), headers=AUTH).json()["results"]
+    assert sent["success"] is True and sent["dispatch"]["human_priority"] == "P2"
+    [msg] = smtp.sent
+    assert msg["To"] == "ops@example.org" and msg["Subject"].startswith("[SigForge P2]")
 
 
 @pytest.mark.parametrize("body", [{"message": "m"}, {"title": "t"}, {"title": "t", "message": "m", "severity": "LOUD"}])

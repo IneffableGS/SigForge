@@ -15,8 +15,10 @@
   ``DispatchOutcome`` is returned; a policy/dedup suppression or delivery
   failure is reported as ``success: false``. The stored ``webhook_url`` is not a
   delivery path of the canonical dispatcher and is never posted to.
-* E-mail: there is no SMTP transport in the Python runtime, so every e-mail
-  result is ``{supported: false, success: false}`` -- never a fake success.
+* E-mail: ``EmailChannelAdapter`` (SMTP, settings from the ``smtp`` section).
+  ``/test`` with EMAIL only connects and logs in (nothing is sent: a test event
+  would be P3 under the policy, which has no bypass); ``/dispatch`` sends
+  through the dispatcher like Feishu, so the policy still decides delivery.
 
 All POSTs require the API key (``api/auth.py`` guards /api writes).
 """
@@ -35,27 +37,15 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from starlette.concurrency import run_in_threadpool
 
+from sigforge.notifications.adapters.email import SmtpSettings
+
 logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/api", tags=["frontend-bridge-notifications"])
 
 CONFIG_FILENAME = "config.json"
 MASK = "********"
-EMAIL_UNSUPPORTED = "EMAIL_NOT_SUPPORTED: the Python runtime has no SMTP transport; nothing was sent"
 SEVERITY_HINT = {"INFO": "INFO", "NOTICE": "NOTICE", "WARNING": "WARNING", "CRITICAL": "CRITICAL", "EMERGENCY": "CRITICAL"}
-
-
-class SmtpSettings(BaseModel):
-    model_config = ConfigDict(extra="ignore")
-
-    enabled: bool = False
-    host: str = ""
-    port: int = Field(default=587, ge=1, le=65535, strict=True)
-    secure: bool = False
-    auth_user: str = ""
-    auth_pass: str = ""
-    sender_address: str = ""
-    recipient_emails: list[str] = []
 
 
 class FeishuSettings(BaseModel):
@@ -174,7 +164,8 @@ def _response(config: dict[str, Any], *, persisted: bool, path: Path) -> dict[st
         adapter, error = None, str(exc)
     return {
         **masked(config),
-        "email_supported": False,
+        "email_supported": True,
+        "email_channel": {"adapter": "EmailChannelAdapter (SMTP)", "configured": SmtpSettings(**config["smtp"]).configured},
         "feishu_channel": _channel_status(adapter, error),
         "rules_applied_by_dispatcher": False,
         "persisted": persisted,
@@ -247,16 +238,39 @@ def _feishu_result(outcome: Any) -> dict[str, Any]:
     }
 
 
-def _email_result() -> dict[str, Any]:
-    return {"channel": "EMAIL", "success": False, "supported": False, "target": None,
-            "delivered_at_utc": None, "error": EMAIL_UNSUPPORTED}
+def _email_adapter(config: dict[str, Any]) -> Any:
+    from sigforge.notifications.adapters.email import EmailChannelAdapter
+
+    return EmailChannelAdapter(SmtpSettings(**config["smtp"]))
+
+
+def _email_result(outcome: Any) -> dict[str, Any]:
+    error = outcome.error
+    if outcome.suppressed:
+        error = f"SUPPRESSED: {outcome.suppressed}"
+    return {
+        "channel": "EMAIL",
+        "success": bool(outcome.delivered),
+        "supported": True,
+        "target": "smtp",
+        "delivered_at_utc": datetime.now(timezone.utc).isoformat() if outcome.delivered else None,
+        "message_id": outcome.idempotency_key,
+        "error": error,
+        "dispatch": outcome.to_dict(),
+    }
 
 
 @router.post("/notifications/test")
 async def bridge_notifications_test(request: Request, body: dict[str, Any]) -> Any:
     channel = str(body.get("channel") or "").upper()
     if channel == "EMAIL":
-        return _email_result()
+        try:
+            config, _ = load_config(config_path(_data_dir(request)))
+        except (ValueError, ValidationError) as exc:
+            return _error(500, f"NOTIFICATION_CONFIG_UNREADABLE: {exc}")
+        check = await run_in_threadpool(_email_adapter(config).check_connection)
+        return {"channel": "EMAIL", "supported": True, "success": bool(check["ok"]), "target": "smtp",
+                "check": "connect_and_login_only", "message_sent": False, "error": check.get("error")}
     if channel != "FEISHU":
         return _error(422, f"UNKNOWN_CHANNEL: {channel or '<missing>'} (expected FEISHU or EMAIL)")
     data_dir = _data_dir(request)
@@ -315,7 +329,20 @@ async def bridge_notifications_dispatch(request: Request, body: dict[str, Any]) 
             aggregated = bool(outcome.suppressed and outcome.suppressed.startswith("dedup:"))
             results.append(_feishu_result(outcome))
         if config["smtp"]["enabled"]:
-            results.append(_email_result())
+            adapter = _email_adapter(config)
+            event = _event(
+                event_type=f"api_alert.{str(body.get('category') or 'SYSTEM').lower()}",
+                entity_id=str(body.get("entity_id") or title.strip()),
+                state=str(body.get("state") or "alert"),
+                severity=SEVERITY_HINT[severity],
+                title=title.strip(),
+                message=message,
+                evidence_ref=body.get("evidence_ref") if isinstance(body.get("evidence_ref"), str) else None,
+                metadata=metadata,
+            )
+            outcome = _dispatcher(data_dir, adapter).dispatch(event, channel=adapter.name)
+            aggregated = aggregated or bool(outcome.suppressed and outcome.suppressed.startswith("dedup:"))
+            results.append(_email_result(outcome))
         return {
             "aggregated": aggregated,
             "results": results,

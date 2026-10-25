@@ -4,8 +4,9 @@ Writes ONLY data/source_health/probes.db (samples older than 30 days are pruned)
 data/source_health/latest.json (the current health report) and
 data/source_health/transitions.ndjson (sources entering or leaving
 DEGRADED / DOWN). Each transition is also emitted as a ``data.source_health``
-NotificationEvent through the NotificationDispatcher (the notification policy
-decides the human priority; today it records operational events as P3). No
+NotificationEvent through the NotificationDispatcher on the e-mail channel
+(SMTP settings from data/notifications/config.json; the policy maps these
+transitions to P2, HG-NOTIFY-EMAIL-1026). No
 decision, research or execution command is run; no credential is read or sent.
 
 Exit codes: 0 = every probed source answered usably, 2 = some failed, 3 = all failed.
@@ -34,7 +35,7 @@ from sigforge.layer1_data.source_health import (
 )
 
 
-def build_health_event(transition: dict):
+def build_health_event(transition: dict, *, evidence_ref: str | None = None):
     """Producer-side fact for one status transition (no priority decided here)."""
     from sigforge.notifications.event import NotificationEvent
 
@@ -49,6 +50,7 @@ def build_health_event(transition: dict):
         state="healthy" if transition["to"] == "OK" else transition["to"].lower(),
         source="scheduled",
         observed_at_utc=at,
+        evidence_ref=evidence_ref,
         payload={"title": title, "body": body, **transition},
     )
 
@@ -56,14 +58,18 @@ def build_health_event(transition: dict):
 def _dispatch(data_dir: Path, transitions: list[dict]) -> list[dict]:
     if not transitions:
         return []
-    from sigforge.notifications.adapters.feishu import FeishuChannelAdapter
+    from sigforge.notifications.adapters.email import EmailChannelAdapter
     from sigforge.notifications.dispatcher import NotificationDispatcher
 
-    adapter = FeishuChannelAdapter()
+    adapter = EmailChannelAdapter.for_data_dir(data_dir)
     if not adapter.configured:
-        return [{"source_id": t["source_id"], "delivered": "log_only"} for t in transitions]
+        return [{"source_id": t["source_id"], "delivered": "log_only", "reason": "smtp_not_configured"}
+                for t in transitions]
     dispatcher = NotificationDispatcher.for_data_dir(data_dir, channels={adapter.name: adapter})
-    return [{"source_id": t["source_id"], **dispatcher.dispatch(build_health_event(t)).to_dict()}
+    evidence = f"source_health:{(data_dir / DB_PATH.parent / 'latest.json').as_posix()}"
+    return [{"source_id": t["source_id"],
+             **dispatcher.dispatch(build_health_event(t, evidence_ref=f"{evidence}@{t.get('at')}"),
+                                   channel=adapter.name).to_dict()}
             for t in transitions]
 
 
