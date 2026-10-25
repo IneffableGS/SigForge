@@ -26,6 +26,9 @@ def _ssl_context(trust_env: bool) -> ssl.SSLContext:
     return httpx.create_ssl_context(trust_env=trust_env)
 
 
+shared_ssl_context.cache_clear = _ssl_context.cache_clear  # type: ignore[attr-defined]
+
+
 def market_data_http_client(*, timeout: float = 15.0) -> httpx.AsyncClient:
     """Async HTTP client for L1 public APIs — honors HTTPS_PROXY from data_proxy bootstrap."""
     proxy = (
