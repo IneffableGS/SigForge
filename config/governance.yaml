@@ -48,6 +48,14 @@ exceptions:
     approver: "SigForge-Governance"
     paths:
       - "src/sigforge/layer5_execution/position_service.py"
+  - check_id: frozen_zone_integrity
+    approved_id: "HG-BATCH-1025-FZ"
+    reason: "Dead Bitcoin Magazine RSS URL (/.rss/full/ answers 403) replaced by /feed in news_feeds only; no execution, risk or profile key changed (owner granted full authority 2026-10-25, docs/governance/2026-10-25-batch-1025b-human-gate-decision.md)"
+    approved_at: "2026-10-25T15:00:00Z"
+    approver: "IneffableGS"
+    paths:
+      - "config/small_live/sigforge.yaml"
+      - "config/soak_demo/sigforge.yaml"
 live_profiles:
   - "small_live"
 thresholds:
