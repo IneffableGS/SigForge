@@ -5,8 +5,35 @@ from __future__ import annotations
 from decimal import Decimal
 import os
 from contextlib import contextmanager
+from pathlib import Path
 
 import pytest
+
+REPO_ROOT = Path(__file__).resolve().parents[1]
+
+
+def requires_local_data(*rel_paths: str):
+    """Skip when git-ignored local research data is absent (CI, fresh clones).
+
+    These tests verify artifacts that exist only on the research machine
+    (``data/``, ``data_runs/``); without them they would fail on a missing file
+    instead of saying what they need.
+    """
+    missing = [p for p in rel_paths if not (REPO_ROOT / p).exists()]
+    return pytest.mark.skipif(
+        bool(missing), reason=f"git-ignored local data absent: {', '.join(missing)}"
+    )
+
+
+def pytest_collection_modifyitems(config, items):
+    # GitHub-hosted runners get HTTP 451 from api.binance.com; network tests run
+    # wherever Binance is reachable (the research machine) and skip in CI.
+    if not os.environ.get("CI"):
+        return
+    skip = pytest.mark.skip(reason="network test: api.binance.com is unreachable from CI runners")
+    for item in items:
+        if "network" in item.keywords:
+            item.add_marker(skip)
 
 
 @pytest.fixture(autouse=True)

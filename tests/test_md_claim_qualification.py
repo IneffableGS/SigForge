@@ -25,6 +25,7 @@ from sigforge.application.research_foundation_run import (
     run_foundation,
 )
 from sigforge.layer1_data.sources.ohlcv import StaticOHLCVSource
+from tests.conftest import requires_local_data
 
 SYMBOLS = ["BTC/USDT", "ETH/USDT", "BNB/USDT", "SOL/USDT", "XRP/USDT",
            "ADA/USDT", "DOGE/USDT", "AVAX/USDT", "LINK/USDT", "DOT/USDT"]
@@ -106,6 +107,7 @@ def test_panel_assembly_ten_symbols(tmp_path) -> None:
 
 # M-D-2 — full claim with real multi-symbol panel (plane decides honestly)
 
+@requires_local_data("data/universe/binance_spot_v1.json")
 def test_full_claim_multi_symbol_panel(tmp_path) -> None:
     out = _run(tmp_path)
     root, manifest, record = _claim_inputs(out, tmp_path)
@@ -125,6 +127,7 @@ def test_full_claim_multi_symbol_panel(tmp_path) -> None:
 
 # M-D-3 — nine-symbol panel honestly fails the panel gate
 
+@requires_local_data("data/universe/binance_spot_v1.json")
 def test_nine_symbol_panel_fails_closed(tmp_path) -> None:
     out = _run(tmp_path)
     root, manifest, record = _claim_inputs(out, tmp_path)
@@ -141,6 +144,7 @@ def test_nine_symbol_panel_fails_closed(tmp_path) -> None:
 
 # M-D-4 — verdict feeds Qualification through existing producer only
 
+@requires_local_data("data/universe/binance_spot_v1.json")
 def test_verdict_to_qualification(tmp_path) -> None:
     out = _run(tmp_path)
     root, manifest, record = _claim_inputs(out, tmp_path)

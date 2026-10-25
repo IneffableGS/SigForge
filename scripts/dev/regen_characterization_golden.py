@@ -7,6 +7,7 @@ Run only when the CLI/HTTP surface is changed on purpose, then review the diff:
 from __future__ import annotations
 
 import json
+import os
 import sys
 import tempfile
 from pathlib import Path
@@ -14,6 +15,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "src"))
+# The app loads config/ relative to the working directory; CI runs this from frontend/.
+os.chdir(ROOT)
 
 from tests.characterization._surface import api_routes, cli_commands, probe_get_endpoints  # noqa: E402
 

@@ -30,6 +30,7 @@ from sigforge.application.dataset_manifest import build_dataset_identity
 from sigforge.layer1_data.models import DataKind, DataQuery
 from sigforge.layer1_data.sources.ohlcv import CcxtOHLCVSource
 from sigforge.layer2_factor.ma_crossover import detect_crossover_events
+from tests.conftest import requires_local_data
 
 RUN_ROOT = Path("data/foundation_runs/vs02b-h03")
 DATASET_DIR = RUN_ROOT / "dataset"
@@ -155,6 +156,7 @@ def test_t1_canonical_real_data_source_resolves(real_bars: list[dict]) -> None:
 # --- T2 / T3 : dataset identity ------------------------------------------------
 
 
+@requires_local_data("data/foundation_runs/vs02b-h03")
 def test_t2_dataset_ref_window_matches_locked_contract() -> None:
     contract = json.loads(CONTRACT_PATH.read_text(encoding="utf-8"))
     assert contract["dataset_ref"] == LOCKED_DATASET_REF
@@ -170,6 +172,7 @@ def test_t2_dataset_ref_window_matches_locked_contract() -> None:
     assert derived_ref == contract["dataset_ref"]
 
 
+@requires_local_data("data/foundation_runs/vs02b-h03")
 def test_t3_frozen_dataset_identity_recomputes_from_the_stored_bytes() -> None:
     identity = build_dataset_identity(
         dataset_ref=LOCKED_DATASET_REF,
@@ -536,6 +539,7 @@ def test_v2_contract_is_bound_to_the_clean_run_and_evidence() -> None:
         assert contract[key] == expected, key
 
 
+@requires_local_data("data/foundation_runs/vs02b-h03")
 def test_t1_t2_old_run_and_v1_contract_are_immutable() -> None:
     """T1 + T2 + M: the 2026-09-28 run stays LEGACY_UNBOUND, v1 fingerprint fixed."""
     from sigforge.application.research_run_store import (

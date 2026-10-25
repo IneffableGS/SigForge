@@ -48,11 +48,12 @@ def _make_ts(t: int) -> str:
 
 def _seed_panel(store: FactorPanelStore) -> None:
     """Stationary deterministic panel: funding long -> passed with DERIVED
-    window_returns. Unlike the trending ep1 panel (whose per-ts cross-sectional
-    means only grow, giving max_dd=0 -> calmar=None -> backlog), this panel
-    oscillates and adds a constant dip every 5th ts: the dip shifts all symbols
-    (Pearson-invariant, so per-ts IC is unchanged) while making some derived
-    window-return days negative -> sharpe/max_dd/calmar computable."""
+    window_returns (the factor long-short portfolio, OI-26). Forward returns
+    rise with the factor, so the long-short return is positive, except every
+    7th ts, where the cross-section reverses (returns fall with the factor):
+    those periods give the long-short series real drawdowns, so sharpe /
+    max_dd / calmar are computable. (A common dip shifting all symbols cancels
+    in a long-short portfolio and no longer creates drawdowns.)"""
     rng = random.Random(SEED)
     symbols = [f"SYM{i}/USDT" for i in range(N_SYMS)]
     for t in range(N_TS):
@@ -73,7 +74,8 @@ def _seed_panel(store: FactorPanelStore) -> None:
             )
             noise = rng.uniform(-0.3, 0.3) * 0.05
             dip = -0.06 if t % 5 == 2 else 0.0
-            fwd[sym] = factor_val * 0.01 + noise + dip
+            slope = -0.005 if t % 7 == 3 else 0.01
+            fwd[sym] = factor_val * slope + noise + dip
         for sym, ret in fwd.items():
             store.upsert_forward_returns(
                 ts=ts, exchange=EXCHANGE, symbol=sym, returns={HORIZON: ret}
@@ -346,7 +348,7 @@ def test_json_output_matches_run(tmp_path, seeded_stores, capsys):
     assert payload["hypothesis_id"] == "F01"
     assert payload["gate_status"] == "passed"
     assert payload["judgment"] == "validated"
-    assert payload["window_returns_source"] == "equal_weight_cross_sectional_v0.1"
+    assert payload["window_returns_source"] == "factor_long_short_q30_v1"
     for key in ("measured", "ic_mean", "normalized_ic_mean", "sample_n", "status_after",
                 "reason_primary", "skipped_reason"):
         assert key in payload

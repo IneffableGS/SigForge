@@ -151,6 +151,59 @@ def factor_ic_series_with_returns(
     return points, returns
 
 
+LONG_SHORT_QUANTILE = 0.3
+
+
+def factor_long_short_returns(
+    factor_store,
+    *,
+    exchange: str,
+    factor_id: str,
+    horizon: str,
+    timestamps: list[str],
+    expected_direction: str = "long",
+    quantile: float = LONG_SHORT_QUANTILE,
+    cost_bps: float = 0.0,
+) -> list[float]:
+    """Per-timestamp net return of a factor long-short portfolio (OI-26, HG-OPEN-1025).
+
+    At each timestamp the symbols with both a factor value and a forward return
+    are sorted by factor value; the portfolio holds the top ``quantile`` long and
+    the bottom ``quantile`` short (equal weights, at least one symbol per leg), so
+    its return is mean(top) - mean(bottom). ``expected_direction == "short"``
+    flips it (bottom long, top short), matching ``canonical_ic_value``. Each
+    period both legs are assumed to turn over completely, so ``2 * cost_bps`` is
+    charged per period (a conservative upper bound on trading cost).
+
+    Unlike the equal-weight market mean (``factor_ic_series_with_returns``), this
+    series depends on the factor, so the risk gate can tell factors apart.
+    One return per given timestamp; a timestamp without two usable symbols
+    contributes 0.0 so the series stays aligned with the IC points.
+    """
+    if not 0 < quantile <= 0.5:
+        raise ValueError(f"quantile must be in (0, 0.5]: {quantile}")
+    sign = -1.0 if expected_direction == "short" else 1.0
+    cost = 2 * cost_bps / 10_000
+    out: list[float] = []
+    for ts in timestamps:
+        panel = factor_store.load_panel(ts=ts, exchange=exchange)
+        forward = factor_store.load_forward_returns(ts=ts, exchange=exchange, horizon=horizon)
+        pairs = sorted(
+            (float(panel[sym][factor_id]), float(ret))
+            for sym, ret in forward.items()
+            if ret is not None and factor_id in panel.get(sym, {})
+        )
+        if len(pairs) < 2:
+            out.append(0.0)
+            continue
+        k = max(1, int(len(pairs) * quantile))
+        k = min(k, len(pairs) // 2)
+        top = sum(r for _, r in pairs[-k:]) / k
+        bottom = sum(r for _, r in pairs[:k]) / k
+        out.append(sign * (top - bottom) - cost)
+    return out
+
+
 def _signal_buckets(signals, *, bucket_width: str = "1d") -> list[tuple[str, list]]:
     """Group signals into ordered time buckets (v0.1: calendar day).
 

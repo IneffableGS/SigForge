@@ -7,6 +7,10 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+from tests.conftest import requires_local_data
+
+# Verifies frozen research artifacts that exist only on the research machine.
+pytestmark = requires_local_data("data/foundation_runs/h03-v1b")
 
 ROOT = Path("data/foundation_runs/h03-v1b")
 

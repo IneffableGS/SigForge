@@ -386,7 +386,16 @@ def test_write_ownership_hook_only(tmp_path, panel):
     assert result.auto_validated == 2  # both factor candidates executed
     assert result.deferred == 0 and result.unsupported == 0 and result.guardrail_skipped == 0
     assert result.snapshot_total == 2
-    assert all(h.status != "killed" for h in registry.all())
+    # Every lifecycle outcome comes from the hook's own evidence (run_validation),
+    # never from run_round. Under the factor long-short risk returns (OI-26) this
+    # noisy panel can legitimately be killed by the risk gate.
+    from sigforge.layer7_evolution.alpha.memory import load_validation_evidence
+
+    evidence = load_validation_evidence(evaluation)
+    for h in registry.all():
+        assert h.hypothesis_id in evidence, h.hypothesis_id
+        if h.status == "killed":
+            assert evidence[h.hypothesis_id][-1].verdict_status == "killed"
 
 
 # ---------------- EP1 Phase 6: C2 canonical identity ----------------

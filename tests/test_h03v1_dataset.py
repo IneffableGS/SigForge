@@ -13,6 +13,10 @@ from sigforge.application.dataset_manifest import (
     verify_dataset_identity,
 )
 from sigforge.layer2_factor.ma_crossover import detect_crossover_events
+from tests.conftest import requires_local_data
+
+# Verifies frozen research artifacts that exist only on the research machine.
+pytestmark = requires_local_data("data/foundation_runs/h03-v1/dataset")
 
 ROOT = Path("data/foundation_runs/h03-v1/dataset")
 

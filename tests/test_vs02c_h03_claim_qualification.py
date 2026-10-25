@@ -30,6 +30,7 @@ from sigforge.layer7_evolution.alpha.claim_evidence import (
 )
 from sigforge.layer7_evolution.alpha.claim_verdict import evaluate_claim
 from sigforge.layer7_evolution.ledger import EvaluationLedger
+from tests.conftest import requires_local_data
 
 ROOT = Path("data/foundation_runs/vs02c-h03-foundation")
 OLD_ROOT = Path("data/foundation_runs/vs02b-h03")
@@ -70,6 +71,7 @@ def _qualification(tag: str) -> dict:
 # --- T1 / T2 / T3 / T4 : real run + EVENT-only + horizon 9 --------------------
 
 
+@requires_local_data("data/foundation_runs/vs02c-h03-foundation", "data/foundation_runs/vs02b-h03")
 def test_t1_real_h03_run_loads_and_is_canonical_bound() -> None:
     bundle = load_canonical_run(ROOT, requirements_path=REQ, requirement_id=REQ_ID)
     run = bundle["run"]
@@ -77,6 +79,7 @@ def test_t1_real_h03_run_loads_and_is_canonical_bound() -> None:
     assert classify_run_canonical_class(run) == CANONICAL_BOUND
 
 
+@requires_local_data("data/foundation_runs/vs02c-h03-foundation", "data/foundation_runs/vs02b-h03")
 def test_t2_t3_t4_event_measurement_only_with_locked_horizon() -> None:
     params = locked_h03_parameters(ROOT)
     assert params["observation_semantics"] == "EVENT"
@@ -421,6 +424,7 @@ def test_t29_provenance_chain_is_complete() -> None:
         assert _qualification(tag)["claim_verdict_fingerprint"]
 
 
+@requires_local_data("data/foundation_runs/vs02c-h03-foundation")
 def test_negative_semantics_guard_raises_on_non_event_contract(
     tmp_path: Path,
 ) -> None:

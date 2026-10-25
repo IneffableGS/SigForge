@@ -1,4 +1,4 @@
-# sigforge testnet profile 鈥?requires BINANCE_API_KEY / BINANCE_API_SECRET in .env
+# sigforge testnet profile — requires BINANCE_API_KEY / BINANCE_API_SECRET in .env
 exchange: binance
 profile_role: analysis
 testnet: true
@@ -21,7 +21,7 @@ data_cache_ttl_by_kind:
   social: 600
   news: 900
   macro: 3600
-fallback_source_timeout_sec: 22   # 姣忎釜 L1 fallback 婧愭渶闀跨瓑寰呯鏁帮紙鎱㈢綉缁滃缓璁?20鈥?5锛?
+fallback_source_timeout_sec: 22   # 每个 L1 fallback 源的最长等待秒数（慢网络建议 20–25）
 live_capital_min_usdt: 100.0
 live_capital_max_usdt: 50000.0
 symbols:
@@ -45,7 +45,7 @@ news_feeds:
   - https://www.sec.gov/news/pressreleases.rss
   - https://www.cftc.gov/RSS/RSSGP/rssgp.xml
   - https://www.cnbc.com/id/10000664/device/rss/rss.html
-  # CPI 鏁板€艰蛋 FRED API锛坒red_enabled锛夛紱BLS RSS 瀵?bot 甯?403锛屼笉绾冲叆 news_feeds
+  # CPI 数据走 FRED API（fred_enabled）；BLS RSS 对机器人请求返回 403，不纳入 news_feeds
 
 data_providers:
   fred_enabled: true
@@ -62,7 +62,7 @@ data_providers:
   defi_symbol_aware: true
   etf_flow:
     enabled: true
-    provider: auto   # auto|http|disabled|farside_file 鈥?never defaults to Static
+    provider: auto   # auto|http|disabled|farside_file —never defaults to Static
     dir: etf_flow
     max_age_days: 3
     url: ""          # set SoSoValue/Coinglass-compatible JSON URL when available
@@ -186,7 +186,7 @@ evolution:
   optimizer_auto_apply: true
   optimizer_min_trades: 50
   optimizer_use_probabilities: false
-  # OUTCOME 杈?min_trades 鍚庤嚜鍔ㄥ啓 sigforge_regime_weights.yaml锛堝彲鏀瑰洖 dry_run: true锛?
+  # OUTCOME 达到 min_trades 后自动写入 sigforge_regime_weights.yaml（可改回 dry_run: true）
   offline_sizing_enabled: false
   offline_sizing_path: data/rl_models/offline_sizing.json
   offline_sizing_min_samples: 10
@@ -196,12 +196,12 @@ evolution:
     timesteps: 10000
     model_dir: data/rl_models
 
-# 灞傚仴搴烽棬绂侊紙宸插悎骞?sigforge.cloud.yaml 瀹芥澗 profile锛屼究浜?testnet 鍏堣窇閫氾級
+# 层健康门禁（已合并 sigforge.cloud.yaml 的宽松 profile，便于 testnet 先跑通）
 layer_health:
   enabled: true
   min_data_quality_score: 70
   required_data_fields: [ohlcv, funding, open_interest]
-  optional_data_fields: [open_interest]   # fetch_failed 浠呭憡璀︼紝涓嶄腑鏂?analyze
+  optional_data_fields: [open_interest]   # fetch_failed 仅告警，不中断 analyze
   forbidden_field_statuses: [placeholder, missing, fetch_failed]
   block_source_errors: true
   block_ohlcv_fallback: false
@@ -215,28 +215,28 @@ layer_health:
 memory:
   backend: chroma
   chroma_path: sigforge_chroma
-  # P0 soak: disabled 閬垮厤 fill-ingest/serve 鍚姩鏃舵媺 HuggingFace BGE-M3锛堝浗鍐呭父 504锛?
-  # 闇€瑕佽涔夎蹇嗘椂鏀瑰洖 auto锛屽苟閰嶇疆 OPENAI_API_KEY 鎴?HF 闀滃儚
+  # P0 soak: disabled，避免 fill-ingest / serve 启动时拉取 HuggingFace BGE-M3（国内常见 504）
+  # 需要语义记忆时改回 auto，并配置 OPENAI_API_KEY 或 HF 镜像
   embedding_backend: disabled
   embedding_model: text-embedding-3-small
   local_embedding_model: BAAI/bge-m3
 
-# L3 CognitionPlugin ids 鈥?news_digest contributes news weight into analyze
+# L3 CognitionPlugin ids —news_digest contributes news weight into analyze
 research:
   plugins:
     - hybrid
     - news_digest
 
-# Lightweight CLI ask (read-only; no full L2鈥揕4)
+# Lightweight CLI ask (read-only; no full L2–L4)
 ask:
   enable_llm: false
   max_context_chars: 4000
 
-# Dual-track YAML DAGs (sf workflow) 鈥?relative to config/
+# Dual-track YAML DAGs (sf workflow) —relative to config/
 workflow:
   dir: workflows
 
-# Independent live web search (Gemini grounding) 鈥?sf news
+# Independent live web search (Gemini grounding) —sf news
 news_search:
   enabled: true
   provider: gemini_grounding
@@ -283,13 +283,13 @@ data_gate:
     context_thin: { size_mult: 0.75, confidence_cap: 0.65 }
 
 execution:
-  # P0 testnet soak锛堝崟鏈猴級锛歩ntent 鈫?SignalBridge 鈫?Freqtrade锛涜 docs/ops/p0-live-alpha-runbook.md
+  # P0 testnet soak（单机）：intent → SignalBridge → Freqtrade；见 docs/ops/p0-live-alpha-runbook.md
   backend: freqtrade
   auto_confirm_modes: []
-  # M1 WP5: OrderCommand dual path 鈥?default OFF. Force-disabled on live regardless
+  # M1 WP5: OrderCommand dual path —default OFF. Force-disabled on live regardless
   # of this value (see ExecutionPipeline.use_order_command). Do not enable on live.
   # use_order_command: false
-  # Personal Live Trading MVP flags 鈥?default OFF; enable one WP at a time (see
+  # Personal Live Trading MVP flags —default OFF; enable one WP at a time (see
   # docs/implementation/Live_MVP_WP_Checklist.md). Rollback = leave false / omit.
   # mode_runtime_v0: false
   # oms_lifecycle_v0: false
@@ -309,7 +309,7 @@ execution:
     strategy: SigForgeSignalStrategy
     signal_bridge: data/sigforge_signals.db
     heartbeat_sec: 30
-    process: external   # 鍙﹀紑缁堢锛歴ig-forge admin freqtrade-start --testnet
+    process: external   # 另开终端运行：sf admin freqtrade-start --testnet
     whitelist_path: freqtrade_whitelist.json
     whitelist_enabled: true
   native_fallback:
@@ -320,20 +320,20 @@ execution:
     max_failures_15min: 3
 
 data_proxy:
-  # 鏈満 Clash/v2ray 绛?HTTP 绔彛锛涚┖鍒欑洿杩烇紙鍥藉唴甯搁亣 Binance 451 / fapi timeout锛?
+  # 本机 Clash / v2ray 的 HTTP 代理；留空则直连（国内常遇 Binance 451 / fapi 超时）
   http_proxy: "http://127.0.0.1:7890"
   https_proxy: "http://127.0.0.1:7890"
 
 alerts:
   enabled: true
   min_confidence: 0.60
-  poll_interval_sec: 1800   # 30 鍒嗛挓鎵弿涓€杞?
+  poll_interval_sec: 1800   # 每 30 分钟轮询一次
   cooldown_minutes: 30
   push_channel: feishu_app
-  run_on_serve: true        # sf serve 鏃跺悗鍙伴暱鏈熻繍琛?watch
-  scan_mode: lite           # lite: MA20+RSI 棰勭瓫鍚庡啀 full analyze锛沠ull: 姣忚疆鍏ㄩ噺鍒嗘瀽
-  watch_profile: watch_fast  # watch 榛樿蹇€?profile锛堝叧 multi_horizon / LLM enrich锛?
-  volume_ping_filter: false  # true: 浠呭垎鏋?volume_ping 鍛戒腑鐨勫竵绉?
+  run_on_serve: true        # sf serve 时在后台长期运行 watch
+  scan_mode: lite           # lite：先用 MA20 + RSI 预筛再 full analyze；full：每轮全量分析
+  watch_profile: watch_fast  # watch 默认使用的 profile（关闭 multi_horizon / LLM enrich）
+  volume_ping_filter: false  # true：仅分析 volume_ping 命中的币种
   volume_ping_min_pings: 1   # filter 妯″紡涓嬫渶灏?ping 娆℃暟
 
 ui:
@@ -383,7 +383,7 @@ factor_lab:
 
 analysis:
   default_profile: universe_momentum
-  # profiles: watch_fast | single_deep | live_credible锛堝疄鐩樺墠楠岃瘉/trade 榛樿锛?
+  # profiles: watch_fast | analyze_fast | single_deep | live_credible（live_credible：实盘前验证 / trade 默认）
 
 observability:
   analysis_trace:
