@@ -2,7 +2,7 @@
 # second + all-market liquidations). Idempotent: replaces the same named task.
 # Usage: powershell -ExecutionPolicy Bypass -File scripts/ops/register_market_streams_task.ps1
 #
-# Supervision: the task starts at logon and every 10 minutes. The collector holds
+# Supervision: the task starts at logon and every 5 minutes. The collector holds
 # a single-instance lock, so a start while it is alive exits at once; after the
 # host slept or the process died (fatal stale stream => exit 3), the next trigger
 # restarts it. It writes only under data/market_streams/.
@@ -17,8 +17,8 @@ $Action = New-ScheduledTaskAction `
     -Argument ('-NoProfile -NonInteractive -ExecutionPolicy Bypass -WindowStyle Hidden -File "{0}"' -f $Launcher) `
     -WorkingDirectory $RepoRoot
 
-$Every10 = New-ScheduledTaskTrigger -Once -At ([datetime]::Now.AddMinutes(1)) `
-    -RepetitionInterval (New-TimeSpan -Minutes 10)
+$Repeat = New-ScheduledTaskTrigger -Once -At ([datetime]::Now.AddMinutes(1)) `
+    -RepetitionInterval (New-TimeSpan -Minutes 5)
 $AtLogon = New-ScheduledTaskTrigger -AtLogOn -User $env:USERNAME
 
 $Settings = New-ScheduledTaskSettingsSet `
@@ -38,10 +38,10 @@ $Principal = New-ScheduledTaskPrincipal -UserId $env:USERNAME -LogonType Interac
 if (Get-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue) {
     Unregister-ScheduledTask -TaskName $TaskName -Confirm:$false
 }
-Register-ScheduledTask -TaskName $TaskName -Action $Action -Trigger @($Every10, $AtLogon) -Settings $Settings `
+Register-ScheduledTask -TaskName $TaskName -Action $Action -Trigger @($Repeat, $AtLogon) -Settings $Settings `
     -Principal $Principal `
     -Description "SigForge P0: supervised Binance USDT-M stream collector (per-second book/trades + liquidations)" `
     | Out-Null
 
-Write-Host "Registered scheduled task: $TaskName (at logon + every 10 minutes, single instance)"
+Write-Host "Registered scheduled task: $TaskName (at logon + every 5 minutes, single instance)"
 Write-Host "  writes: data/market_streams/{stream_1s.db, liquidations.db, heartbeat.json, runs.ndjson}"
