@@ -5,6 +5,8 @@ from typing import Protocol
 
 import numpy as np
 
+from sigforge.layer7_evolution.bandit.arms import RESERVED_ARM_IDS
+
 
 @dataclass(frozen=True)
 class Recommendation:
@@ -29,6 +31,11 @@ class DiscountedLinUCB:
         self.gamma = float(gamma)
         self._A = {a: np.eye(dim) for a in self.arms}
         self._b = {a: np.zeros(dim) for a in self.arms}
+        # Reserved arms keep their state (ledger replay updates them) but are never
+        # recommended; their probability is reported as 0.
+        self.selectable = tuple(a for a in self.arms if a not in RESERVED_ARM_IDS)
+        if not self.selectable:
+            raise ValueError("bandit policy has no selectable arm (all arms are reserved)")
 
     def theta(self, arm: str) -> np.ndarray:
         return np.linalg.solve(self._A[arm], self._b[arm])
@@ -41,12 +48,13 @@ class DiscountedLinUCB:
 
     def recommend(self, context: np.ndarray) -> Recommendation:
         x = np.asarray(context, dtype=float)
-        scores = {a: self._score(a, x) for a in self.arms}
-        means = {a: float(self.theta(a) @ x) for a in self.arms}
+        scores = {a: self._score(a, x) for a in self.selectable}
+        means = {a: float(self.theta(a) @ x) for a in self.selectable}
         vals = np.array(list(scores.values()))
         shifted = vals - vals.max()
         probs = np.exp(shifted) / np.exp(shifted).sum()
-        arm_probs = {a: float(p) for a, p in zip(self.arms, probs)}
+        selectable_probs = dict(zip(self.selectable, (float(p) for p in probs)))
+        arm_probs = {a: selectable_probs.get(a, 0.0) for a in self.arms}
         best = max(scores, key=scores.get)
         return Recommendation(
             arm=best,
