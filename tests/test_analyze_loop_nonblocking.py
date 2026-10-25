@@ -186,8 +186,16 @@ def test_cio_narrative_llm_client_is_bounded(monkeypatch):
             seen.update(kwargs)
             raise TimeoutError("simulated")
 
-    monkeypatch.setitem(__import__("sys").modules, "openai", SimpleNamespace(OpenAI=FakeOpenAI))
+    def fake_http_client(**kwargs):
+        return SimpleNamespace(**kwargs)
+
+    monkeypatch.setitem(__import__("sys").modules, "openai",
+                        SimpleNamespace(OpenAI=FakeOpenAI, DefaultHttpxClient=fake_http_client))
     monkeypatch.setenv("OPENAI_API_KEY", "test-key")
     text = narrative.build_cio_narrative(None, None, None, _snapshot())
     assert seen["timeout"] == narrative.NARRATIVE_TIMEOUT_S and seen["max_retries"] == 0
+    # OI-14: the client reuses the process-wide SSL context instead of loading the CA bundle again
+    from sigforge.layer1_data.http_client import shared_ssl_context
+
+    assert seen["http_client"].verify is shared_ssl_context()
     assert text  # falls back to the template narrative
