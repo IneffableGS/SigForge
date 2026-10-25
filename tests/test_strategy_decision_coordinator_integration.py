@@ -285,7 +285,10 @@ def _world_n(tmp_path, *, count: int = 60):
         tca_bps=17.0,
         expected_horizon=str(6),
     )
+    from sigforge.application.research_run_store import verify_run_binding
+
     identity = EvidenceIdentityV1.from_substrate(
+        verify=verify_run_binding,
         run=run,
         sequence=sequence,
         evidence_type=evidence.evidence_type,

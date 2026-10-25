@@ -160,12 +160,19 @@ class EvidenceIdentityV1(BaseModel):
         sequence: Any,
         evidence_type: str,
         horizon: int,
+        verify: Any,
         validation_trace_ids: tuple[str, ...] = (),
     ) -> "EvidenceIdentityV1":
-        """Derive identity from a verified ResearchRun / CanonicalSequence pair."""
-        from sigforge.application.research_run_store import verify_run_binding
+        """Derive identity from a verified ResearchRun / CanonicalSequence pair.
 
-        ok, reasons = verify_run_binding(run, sequence)
+        ``verify(run, sequence) -> (ok, reasons)`` is the run-binding verifier
+        (``application.research_run_store.verify_run_binding``), injected so
+        contracts never import application (OI-13). It is required: an
+        identity is never derived from an unverified pair.
+        """
+        if verify is None:
+            raise ValueError("EVIDENCE_SUBSTRATE_VERIFIER_REQUIRED")
+        ok, reasons = verify(run, sequence)
         if not ok:
             raise ValueError("EVIDENCE_SUBSTRATE_INVALID:" + ",".join(reasons))
         complete = [
