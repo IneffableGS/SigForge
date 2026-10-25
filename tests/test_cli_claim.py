@@ -80,6 +80,8 @@ def test_parser_smoke_claim_assess() -> None:
     assert args.alpha_claim_command == "assess"
     assert args.claim_type == "all"
     assert args.cycle_db == "data/alpha_cycle.db"
+    # OI-17: new claims default to the current universe; v1 panels name v1.
+    assert args.universe_version == "binance_spot_v2"
 
 
 @pytest.mark.skipif(

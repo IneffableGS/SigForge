@@ -129,6 +129,27 @@ def test_t2_submission_persisted_with_binding(tmp_path) -> None:
     assert submission["universe_version"] == "binance_spot_v1"
 
 
+def test_t2b_submission_binds_explicit_universe_version(tmp_path, monkeypatch) -> None:
+    # OI-17: v1 stays the H03 default; another contract is bound only when named.
+    out = _run(tmp_path)
+    root = tmp_path / "run"
+    manifest = json.loads((root / "run_manifest.json").read_text())
+    record = json.loads((root / "evidence" / "alpha_evidence.json").read_text())["record"]
+    contract_dir = tmp_path / "cwd" / "data" / "universe"
+    contract_dir.mkdir(parents=True)
+    (contract_dir / "binance_spot_v2.json").write_text(
+        json.dumps({"universe_version": "binance_spot_v2", "fingerprint": "fp-v2",
+                    "symbols": ["BTC/USDT"]}), encoding="utf-8")
+    monkeypatch.chdir(tmp_path / "cwd")
+    assert read_universe_fingerprint(universe_version="binance_spot_v2") == "fp-v2"
+    run_claim(run_root=root, manifest=manifest, evidence_record=record,
+              bars=out["bars"], falsifiable_ic_range=(-0.015, 0.015),
+              universe_version="binance_spot_v2")
+    submission = json.loads((root / "claim" / "submission.json").read_text())
+    assert submission["universe_version"] == "binance_spot_v2"
+    assert submission["fingerprint"] == "fp-v2"
+
+
 # T3 — evaluate_claim real execution (Path B: honest INSUFFICIENT)
 
 def test_t3_real_verdict_insufficient(tmp_path) -> None:

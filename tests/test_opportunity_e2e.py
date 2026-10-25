@@ -16,16 +16,19 @@ FINGERPRINT = "973815b94920"
 SYMBOLS = ["BTC/USDT", "ETH/USDT", "SOL/USDT", "BNB/USDT", "XRP/USDT"]
 
 
-def _seed_env(tmp_path: Path, *, n_symbols: int = 5) -> Path:
+def _seed_env(
+    tmp_path: Path, *, n_symbols: int = 5, panel_extra: tuple[str, ...] = ()
+) -> Path:
     data_dir = tmp_path / "data"
     data_dir.mkdir(parents=True, exist_ok=True)
     symbols = SYMBOLS[:n_symbols]
 
     (data_dir / "universe").mkdir(exist_ok=True)
-    (data_dir / "universe" / "binance_spot_v1.json").write_text(
+    (data_dir / "universe" / "binance_spot_v2.json").write_text(
         json.dumps({"fingerprint": FINGERPRINT, "symbols": symbols}),
         encoding="utf-8",
     )
+    symbols = symbols + list(panel_extra)
     (data_dir / "universe" / "markets_cache.json").write_text(
         json.dumps(
             {
@@ -93,7 +96,7 @@ def test_service_e2e_candidate_selection(tmp_path) -> None:
 
     prov = result.universe_provenance
     assert prov.fingerprint == FINGERPRINT
-    assert prov.universe_version == "binance_spot_v1"
+    assert prov.universe_version == "binance_spot_v2"  # current default (OI-17)
     assert prov.market_type == "spot"  # derived from contract universe_version
     assert prov.fresh is True
     assert prov.symbols_scanned == 5
@@ -105,6 +108,20 @@ def test_service_e2e_candidate_selection(tmp_path) -> None:
         exchange="binance", timeframe="4h",
     )
     assert again.model_dump(mode="json") == result.model_dump(mode="json")
+
+
+def test_service_excludes_panel_symbols_outside_universe(tmp_path) -> None:
+    # A v1-era panel still holds MATIC/USDT; the v2 contract does not list it.
+    data_dir = _seed_env(tmp_path, panel_extra=("MATIC/USDT",))
+    result = run_candidate_selection(
+        _settings(), data_dir, profile_name="universe_momentum", top_k=10,
+        exchange="binance", timeframe="4h",
+    )
+    assert "MATIC/USDT" not in {c.symbol for c in result.candidates}
+    assert {"symbol": "MATIC/USDT", "reason": "excluded_universe",
+            "detail": "symbol not in universe contract"} in result.rejected
+    assert result.universe_provenance.symbols_scanned == 5
+    assert "universe_contract_symbols" in result.universe_provenance.filters_applied
 
 
 def test_service_fail_closed_without_panel(tmp_path) -> None:
@@ -123,7 +140,7 @@ def test_cli_candidate_json(tmp_path, capsys) -> None:
         profile="universe_momentum",
         top=3,
         panel_db=str(data_dir / "factor_panel_phase13.db"),
-        universe_contract=str(data_dir / "universe" / "binance_spot_v1.json"),
+        universe_contract=str(data_dir / "universe" / "binance_spot_v2.json"),
         exchange="binance",
         timeframe="4h",
         min_volume_usdt=None,

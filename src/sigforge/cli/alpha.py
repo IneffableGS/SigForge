@@ -11,6 +11,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 from uuid import uuid4
 
+from sigforge.layer2_factor.universe import CURRENT_UNIVERSE_VERSION
 from sigforge.layer7_evolution.alpha.draft import (
     DraftHypothesis,
     DraftStore,
@@ -1654,7 +1655,10 @@ def register_parsers(sub: argparse._SubParsersAction) -> None:
     claim_assess.add_argument("--data-dir", dest="data_dir", default=None)
     claim_assess.add_argument("--eval-db", dest="eval_db", default=None)
     claim_assess.add_argument("--panel-db", dest="panel_db", required=True)
-    claim_assess.add_argument("--universe", dest="universe_version", default="binance_spot_v1")
+    claim_assess.add_argument(
+        "--universe", dest="universe_version", default=CURRENT_UNIVERSE_VERSION,
+        help="universe contract the panel was built from (v1 panels: binance_spot_v1)",
+    )
     claim_assess.add_argument("--fingerprint", default="")
     claim_assess.add_argument(
         "--data-cutoff", dest="data_cutoff", required=True,

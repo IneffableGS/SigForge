@@ -2,8 +2,9 @@
 
 - B-2 fail-fast: market_type and testnet MUST be explicit (no ccxt defaults);
   mismatch with the frozen universe contract also fails fast.
-- Universe binding: only symbols from the frozen `binance_spot_v1` contract are
-  processed; unavailable symbols are recorded, never silently skipped.
+- Universe binding: only symbols from the frozen universe contract passed in
+  (`binance_spot_v1` for the Phase 10 panel, `binance_spot_v2` for new panels)
+  are processed; unavailable symbols are recorded, never silently skipped.
 - BAR-1: only fully-closed 4h bars are written (ts <= floor(now,4h) - 4h); the
   current unfinished bar is excluded.
 - PIT: bars fetched are historical (ts >= since); no future bars are generated;

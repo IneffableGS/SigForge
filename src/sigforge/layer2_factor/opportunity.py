@@ -19,6 +19,7 @@ REASON_EXCLUDED_RANK = "excluded_rank"
 REASON_EXCLUDED_COVERAGE = "excluded_coverage"
 REASON_EXCLUDED_LIQUIDITY = "excluded_liquidity"
 REASON_EXCLUDED_REGIME = "excluded_regime"
+REASON_EXCLUDED_UNIVERSE = "excluded_universe"
 
 
 class UniverseProvenance(BaseModel):
