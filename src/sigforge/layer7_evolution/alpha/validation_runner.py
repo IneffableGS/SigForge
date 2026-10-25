@@ -21,8 +21,13 @@ Guardrails:
   sharpe/max_dd/calmar (ADR-0506 AD-2/AD-3).
 
 window_returns semantics (ADR-0506 AD-2):
-- factor path: per-ts equal-weight cross-sectional forward-return mean,
-  aligned with the IC series ts (equal_weight_cross_sectional_v0.1).
+- factor path: per-ts net return of the factor long-short portfolio (top 30%
+  long / bottom 30% short by factor value, flipped for expected_direction
+  "short", 2 x PRODUCTION_CONSERVATIVE_TCA_BPS charged per period), aligned
+  with the IC series ts (factor_long_short_q30_v1; OI-26 / HG-OPEN-1025).
+  Until 2026-10-25 it was the equal-weight cross-sectional forward-return mean
+  (equal_weight_cross_sectional_v0.1), i.e. the market, the same for every
+  factor; that evidence keeps its label and is not recomputed.
 - signal path: per-bucket mean return_pct aligned with the per-bucket IC
   series (signal_bucket_mean_v0.1); serialization per ADR-0506 AD-1.
 - Explicit window_returns overrides derivation (window_returns_source=explicit).
@@ -42,8 +47,11 @@ from datetime import datetime, timedelta, timezone
 from typing import TYPE_CHECKING, Callable, Literal
 
 from sigforge.layer7_evolution.alpha.governance import evaluate_hypothesis_gate
+from sigforge.contracts.production_costs import PRODUCTION_CONSERVATIVE_TCA_BPS
 from sigforge.layer7_evolution.alpha.measure import (
+    LONG_SHORT_QUANTILE,
     factor_ic_series_with_returns,
+    factor_long_short_returns,
     measure_ic_series,
     signal_ic_series_with_returns,
 )
@@ -68,7 +76,8 @@ _TERMINAL_STATUSES = frozenset({"passed", "killed"})
 # failures -> SAMPLE_INSUFFICIENT; everything else -> IC_BELOW_RANGE.
 _SAMPLE_CLASS_CHECKS = frozenset({"sample_n", "sample_quality"})
 
-WINDOW_RETURNS_FACTOR = "equal_weight_cross_sectional_v0.1"
+WINDOW_RETURNS_FACTOR_LEGACY = "equal_weight_cross_sectional_v0.1"  # before OI-26
+WINDOW_RETURNS_FACTOR = f"factor_long_short_q{int(LONG_SHORT_QUANTILE * 100)}_v1"
 WINDOW_RETURNS_SIGNAL = "signal_bucket_mean_v0.1"
 WINDOW_RETURNS_EXPLICIT = "explicit"
 
@@ -177,6 +186,28 @@ def can_auto_validate(
     return True, ""
 
 
+def _median_spacing_hours(timestamps: list[str]) -> float | None:
+    parsed = []
+    for ts in timestamps:
+        try:
+            parsed.append(datetime.fromisoformat(str(ts).replace("Z", "+00:00")))
+        except ValueError:
+            return None
+    gaps = sorted(abs((b - a).total_seconds()) / 3600 for a, b in zip(parsed, parsed[1:]))
+    gaps = [g for g in gaps if g > 0]
+    return gaps[len(gaps) // 2] if gaps else None
+
+
+def _horizon_hours(horizon: str) -> float | None:
+    """'4h' / '1d' -> hours; anything else is unknown (never guessed)."""
+    text = str(horizon or "").strip().lower()
+    unit = {"h": 1, "d": 24}.get(text[-1:]) if text else None
+    try:
+        return float(text[:-1]) * unit if unit else None
+    except ValueError:
+        return None
+
+
 def _measure(
     source_spec: SourceSpec,
     *,
@@ -190,11 +221,14 @@ def _measure(
     regime: str = "all",
     label_provider=None,
     min_oos_samples: int | None = None,
-) -> tuple[list[float], list[float] | None, str | None]:
+    expected_direction: str = "long",
+) -> tuple[list[float], list[float] | None, str | None, float | None]:
     """Measure IC series + derive aligned window_returns for any SourceSpec.
 
-    Returns (ics, window_returns, window_returns_source). window_returns is
-    None only when measurement produced no IC points (nothing to align).
+    Returns (ics, window_returns, window_returns_source, sample_spacing_hours).
+    window_returns is None only when measurement produced no IC points (nothing
+    to align); the spacing (median gap between IC timestamps) is None when it
+    cannot be measured.
     """
     if source_spec.factor_id is not None:
         if factor_store is None:
@@ -212,8 +246,18 @@ def _measure(
         )
         ics = [p.ic for p in points]
         if not ics:
-            return [], None, None
-        return ics, returns, WINDOW_RETURNS_FACTOR
+            return [], None, None, None
+        timestamps = [p.ts for p in points]
+        long_short = factor_long_short_returns(
+            factor_store,
+            exchange=exchange,
+            factor_id=source_spec.factor_id,
+            horizon=source_spec.horizon,
+            timestamps=timestamps,
+            expected_direction=expected_direction,
+            cost_bps=PRODUCTION_CONSERVATIVE_TCA_BPS,
+        )
+        return ics, long_short, WINDOW_RETURNS_FACTOR, _median_spacing_hours(timestamps)
 
     if source_spec.signal_spec is not None:
         if signals is None:
@@ -238,8 +282,8 @@ def _measure(
         )
         ics = [p.ic for p in points]
         if not ics:
-            return [], None, None
-        return ics, bucket_returns, WINDOW_RETURNS_SIGNAL
+            return [], None, None, None
+        return ics, bucket_returns, WINDOW_RETURNS_SIGNAL, 24.0  # one bucket per calendar day
 
     raise RuntimeError("source spec must declare factor_id or signal_spec")
 
@@ -308,8 +352,9 @@ def run_validation(
         measurement_ics = ics
         derived_returns = None
         derived_source = None
+        sample_spacing = None
     else:
-        measurement_ics, derived_returns, derived_source = _measure(
+        measurement_ics, derived_returns, derived_source, sample_spacing = _measure(
             source_spec,
             factor_store=factor_store,
             signals=signals,
@@ -321,6 +366,7 @@ def run_validation(
             regime=effective_regime,
             label_provider=label_provider,
             min_oos_samples=min_oos_samples,
+            expected_direction=hypothesis.expected_direction,
         )
     if not measurement_ics:
         return ValidationRun(
@@ -378,6 +424,10 @@ def run_validation(
         ics=measurement_ics,
         window_returns=wr,
         is_oos=is_oos,
+        # OI-28: annualized metrics (informational; the gate reads per-period
+        # sharpe/calmar until annualized thresholds are decided).
+        return_horizon_hours=_horizon_hours(source_spec.horizon),
+        sample_spacing_hours=sample_spacing,
     )
     verdict = evaluate_hypothesis_gate(card, spec)
     evidence = ValidationEvidence.from_validation(

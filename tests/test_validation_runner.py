@@ -374,11 +374,15 @@ def test_window_returns_derived_factor(stores):
     # (synthetic panel forward returns are all positive -> calmar None -> backlog),
     # so we assert the harness contract, not the verdict.
     assert run.skipped_reason == ""
-    assert run.window_returns_source == "equal_weight_cross_sectional_v0.1"
+    # OI-26: factor risk returns are the factor long-short portfolio, not the market mean.
+    assert run.window_returns_source == "factor_long_short_q30_v1"
     assert run.measured >= 200
     assert run.status_after in ("validating", "passed", "killed")
     rows = evaluation.by_kind("alpha_validation")
-    assert any(r["payload"].get("window_returns_source") == "equal_weight_cross_sectional_v0.1" for r in rows)
+    payloads = [r["payload"] for r in rows if r["payload"].get("window_returns_source") == "factor_long_short_q30_v1"]
+    assert payloads
+    # OI-28: annualized metrics are recorded (4h horizon on a known panel spacing)
+    assert payloads[-1]["annualization"]["basis"] == "non_overlapping"
 
 
 def test_explicit_window_returns_source(stores):

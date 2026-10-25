@@ -78,6 +78,9 @@ class ValidationEvidence:
     # measurement: it does not feed the edge arithmetic. Absent/unknown values
     # stay empty so the Certification Authority fails closed.
     evidence_type: str = ""
+    # OI-28: annualized Sharpe / Calmar and their basis (non-overlapping samples,
+    # horizon, spacing); informational, the gate reads the per-period values.
+    annualization: dict | None = None
 
     @classmethod
     def from_validation(
@@ -129,6 +132,7 @@ class ValidationEvidence:
             window_returns=list(window_returns) if window_returns else None,
             horizon=horizon,
             evidence_type=evidence_type,
+            annualization=dict(card.annualization) if getattr(card, "annualization", None) else None,
         )
 
     def to_dict(self) -> dict:
@@ -157,6 +161,7 @@ class ValidationEvidence:
             "window_returns": list(self.window_returns) if self.window_returns else None,
             "horizon": self.horizon,
             "evidence_type": self.evidence_type,
+            "annualization": self.annualization,
         }
 
 
@@ -231,6 +236,9 @@ def _evidence_from_payload(payload: dict, created_at: str) -> ValidationEvidence
         ),
         horizon=str(payload.get("horizon", "")),
         evidence_type=str(payload.get("evidence_type", "")),
+        annualization=(
+            dict(payload["annualization"]) if isinstance(payload.get("annualization"), dict) else None
+        ),
     )
 
 
