@@ -305,7 +305,7 @@ export const Header: React.FC<HeaderProps> = ({ activeTab, setActiveTab, onNavig
               <button
                 onClick={() => setShowFlattenConfirmModal(true)}
                 className="flex items-center space-x-1 px-2.5 py-1 rounded-md text-[11px] font-bold bg-amber-950/80 text-amber-300 border border-amber-800 hover:bg-amber-900/90 transition-all"
-                title={environment === 'mainnet' ? MAINNET_EXTERNAL_ONLY : '清空本地模拟仓位（非 OMS truth）'}
+                title={environment === 'mainnet' ? MAINNET_EXTERNAL_ONLY : '模拟账户全部平仓（非 OMS truth）'}
               >
                 <Flame className="w-3.5 h-3.5" />
                 <span>Emergency Flatten</span>
@@ -557,7 +557,7 @@ export const Header: React.FC<HeaderProps> = ({ activeTab, setActiveTab, onNavig
               <div>
                 <h3 className="font-extrabold text-lg text-slate-100">Emergency Flatten</h3>
                 <p className="text-xs text-amber-300">
-                  {environment === 'mainnet' ? '主网：前端不发送任何订单' : '仅本地模拟账本（非 OMS truth）'}
+                  {environment === 'mainnet' ? '主网：前端不发送任何订单' : '仅后端模拟账户（非 OMS truth）'}
                 </p>
               </div>
             </div>
@@ -567,7 +567,7 @@ export const Header: React.FC<HeaderProps> = ({ activeTab, setActiveTab, onNavig
                 MAINNET_EXTERNAL_ONLY
               ) : (
                 <>
-                  将清空本地模拟账本（非 OMS truth）中的 <strong>{positions.length}</strong> 笔模拟仓位。
+                  将以反向市价模拟单平掉模拟账户（非 OMS truth）中的 <strong>{positions.length}</strong> 笔模拟仓位。
                   不会向交易所发送任何订单，也不会改变后端 safety state。
                 </>
               )}

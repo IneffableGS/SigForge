@@ -51,6 +51,7 @@ OFFLINE_GET_PATHS = (
     "/api/baseline/verify",
     "/api/simulation/four-truths",
     "/api/simulation/p2/ledger-state",
+    "/api/simulation/paper/state",
     "/api/lifecycle/p3/drift",
     "/api/lifecycle/p3/decay",
     "/api/infra/p4/jobs",
