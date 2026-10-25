@@ -164,22 +164,33 @@ def create_chat_client(
     if cfg.provider != "ollama" and not api_key:
         return None
 
+    # The SDKs' default httpx clients each load the CA bundle (1-4 s per client
+    # on this host, more behind a proxy); the shared context makes it ~1 ms (OI-14).
+    from sigforge.layer1_data.http_client import shared_ssl_context
+
     if cfg.provider == "anthropic":
-        from anthropic import AsyncAnthropic
+        import anthropic
 
         return ChatClient(
             provider="anthropic",
             model=resolve_model(cfg),
-            _client=AsyncAnthropic(api_key=api_key),
+            _client=anthropic.AsyncAnthropic(
+                api_key=api_key,
+                http_client=anthropic.DefaultAsyncHttpxClient(verify=shared_ssl_context()),
+            ),
             temperature=temperature,
         )
 
-    from openai import AsyncOpenAI
+    import openai
 
     base_url = resolve_base_url(cfg) or None
     return ChatClient(
         provider=cfg.provider if cfg.provider == "ollama" else "openai",
         model=resolve_model(cfg),
-        _client=AsyncOpenAI(api_key=api_key or "ollama", base_url=base_url),
+        _client=openai.AsyncOpenAI(
+            api_key=api_key or "ollama",
+            base_url=base_url,
+            http_client=openai.DefaultAsyncHttpxClient(verify=shared_ssl_context()),
+        ),
         temperature=temperature,
     )

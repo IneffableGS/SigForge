@@ -61,7 +61,15 @@ Chinese, concise, no JSON."""
 
     # Bounded: the SDK default (600 s, retries) could hold an analyze for minutes;
     # on timeout build_cio_narrative falls back to the template.
-    client = OpenAI(api_key=api_key, timeout=NARRATIVE_TIMEOUT_S, max_retries=0)
+    import openai
+
+    from sigforge.layer1_data.http_client import shared_ssl_context
+
+    # The shared SSL context avoids reloading the CA bundle per client (OI-14).
+    client = OpenAI(
+        api_key=api_key, timeout=NARRATIVE_TIMEOUT_S, max_retries=0,
+        http_client=openai.DefaultHttpxClient(verify=shared_ssl_context()),
+    )
     resp = client.chat.completions.create(
         model=os.getenv("LLM_MODEL", "gpt-4o-mini"),
         messages=[{"role": "user", "content": prompt}],
