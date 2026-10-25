@@ -2957,6 +2957,50 @@
     ]
    }
   },
+  "/api/regime/board": {
+   "get": {
+    "description": "Regime state board over the universe v2 bars (research context, read-only).",
+    "operationId": "bridge_regime_board_api_regime_board_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "timeframe",
+      "required": false,
+      "schema": {
+       "default": "4h",
+       "title": "Timeframe",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "title": "Response Bridge Regime Board Api Regime Board Get"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Bridge Regime Board",
+    "tags": [
+     "frontend-bridge"
+    ]
+   }
+  },
   "/api/research/assess-economic-edge": {
    "post": {
     "operationId": "bridge_economic_writes_not_wired_api_research_assess_economic_edge_post",

@@ -7,6 +7,7 @@ import { DecisionCouncil } from './components/DecisionCouncil';
 import { ExecutionPanel } from './components/ExecutionPanel';
 import { AlphaScorecardView } from './components/AlphaScorecardView';
 import { MarketRadar } from './components/MarketRadar';
+import { RegimeBoardPanel } from './components/RegimeBoardPanel';
 import { AuditTrail } from './components/AuditTrail';
 import { CommandConsole } from './components/CommandConsole';
 import { ResearchEvidenceView } from './components/ResearchEvidenceView';
@@ -387,7 +388,12 @@ const MainAppContent: React.FC = () => {
 
             {researchSubTab === 'evidence' && <ResearchEvidenceView />}
             {researchSubTab === 'lifecycle' && <StrategyLifecycleView />}
-            {researchSubTab === 'radar' && <MarketRadar />}
+            {researchSubTab === 'radar' && (
+              <>
+                <RegimeBoardPanel />
+                <MarketRadar />
+              </>
+            )}
             {researchSubTab === 'attribution' && <AttributionView />}
           </div>
         )}

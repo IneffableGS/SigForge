@@ -7,7 +7,6 @@ import ssl
 import httpx
 
 
-@functools.lru_cache(maxsize=None)
 def shared_ssl_context(trust_env: bool = True) -> ssl.SSLContext:
     """Process-wide verifying SSL context for L1 HTTP clients.
 
@@ -15,8 +14,19 @@ def shared_ssl_context(trust_env: bool = True) -> ssl.SSLContext:
     OpenSSL 3), and httpx builds one per client. L1 opens a client per fetch,
     so without sharing, every fetch blocks the event loop. Same verification
     as httpx's default (certifi; SSL_CERT_FILE/SSL_CERT_DIR when trust_env).
+    trust_env only changes the result when one of those variables is set, so
+    otherwise both flavours share one context.
     """
+    env_override = bool(os.getenv("SSL_CERT_FILE") or os.getenv("SSL_CERT_DIR"))
+    return _ssl_context(trust_env and env_override)
+
+
+@functools.lru_cache(maxsize=None)
+def _ssl_context(trust_env: bool) -> ssl.SSLContext:
     return httpx.create_ssl_context(trust_env=trust_env)
+
+
+shared_ssl_context.cache_clear = _ssl_context.cache_clear  # type: ignore[attr-defined]
 
 
 def market_data_http_client(*, timeout: float = 15.0) -> httpx.AsyncClient:

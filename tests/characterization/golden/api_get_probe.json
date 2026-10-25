@@ -68,10 +68,12 @@
    "generated_at": "str",
    "local": "list",
    "newest_probe_at": "NoneType",
+   "observed": "list",
    "schema_version": "int",
    "source": "str",
    "sources": "list",
    "stale_after_s": "int",
+   "stream_gaps": "NoneType",
    "window_hours": "int"
   },
   "status": 200,
@@ -193,6 +195,21 @@
   "shape": {
    "metrics": "dict",
    "source": "str"
+  },
+  "status": 200,
+  "status_without_key": 200
+ },
+ "/api/regime/board": {
+  "shape": {
+   "authority": "str",
+   "available": "bool",
+   "engine": "str",
+   "generated_at": "str",
+   "reason": "str",
+   "rows": "list",
+   "source": "str",
+   "thresholds": "dict",
+   "timeframe": "str"
   },
   "status": 200,
   "status_without_key": 200

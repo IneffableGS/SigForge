@@ -1,0 +1,40 @@
+# OI-11 — Plan for L2 predictive skill
+
+> Status: plan + exploratory evidence, 2026-10-25 (HG-BATCH-1025B item 10). Nothing here changes the default fusion: ml-direction stays at weight 0 until a candidate passes `scripts/research/l2_long_history_eval.py`.
+
+## Where L2 stands (FACT)
+
+- ml-direction (LightGBM direction classifier on OHLCV features) showed no skill: BTC and ETH × 6/12/24 h, none significantly better than the best baseline (McNemar p ≥ 0.31), Brier worse than climatology in all six (`data/research/l2_eval_20261024/`).
+- Its fusion weight is 0 (HG-AUDIT-1025-03); heuristic and structural models are not qualified either.
+
+## Exploratory scan on the universe v2 bars (not governed evidence)
+
+`scripts/research/l2_skill_scan.py` → `data/research/l2_skill_scan_20261025.json`, point-in-time, fully closed Binance spot bars, 20 symbols:
+
+| Question | Result |
+| --- | --- |
+| Does trailing 24 h realized volatility predict the next 24 h? (1h returns, non-overlapping blocks, fit on first half, score on second) | median Spearman 0.46, median out-of-sample R² 0.27 across 20 symbols |
+| Cross-sectional rank IC of the 4h panel factors vs the next 4h return (2188 timestamps ≈ 1 year) | `ret_4h` −0.041 (t −6.4), `ret_24h` −0.031 (t −4.9), `vol_24h` −0.031 (t −4.4): short-horizon reversal |
+
+Caveats: before costs; three factors scanned (multiplicity); the reversal needs high turnover, and round-trip cost (17–18 bps) may consume it; a single year.
+
+## Diagnosis (inference)
+
+1. **Wrong target.** Next-6–24 h direction of BTC/ETH is close to a coin flip at these horizons; a classifier on price-only features has little to find, and an uncalibrated one adds noise (Brier worse than climatology).
+2. **Wrong frame.** Time-series direction mixes the market move (unpredictable) with relative moves (where the scan finds structure).
+3. **Information set.** Price-only features; the new perishable series (OI, taker ratio, long/short, funding, liquidations, per-second order flow, Hyperliquid positioning) were not yet available historically.
+
+## Plan (ordered; each step uses walk-forward evaluation against baselines and a preregistration before any claim)
+
+| # | Work | Why | Output |
+| --- | --- | --- | --- |
+| 1 | **Volatility model** (HAR-RV style: 1 d / 1 w / 1 m realized vol from 1h bars, later from stream_1s) predicting next-24 h realized vol | The scan shows real skill; volatility drives position sizing, stops and the risk gate, where a better forecast pays without needing direction | `layer2_forecast` volatility model, evaluated vs the trailing-vol baseline (QLIKE / MSE on log vol); feeds sizing only after qualification |
+| 2 | **Calibrate or abstain** | A direction model that is not better than climatology must say so: output the base rate (or abstain) instead of a confident wrong probability | Isotonic / Platt calibration on walk-forward folds; reliability report; models failing Brier vs climatology marked `NO_SKILL` in model health |
+| 3 | **Cross-sectional ranking** on the v2 4h panel: preregister the short-horizon reversal (one variant, cost-aware via `factor_long_short_q30_v1`), then a multi-factor ranker if it survives | The only directional structure the scan found is relative, not absolute | Preregistration + validation through the existing claim chain (the v2 4h panel now exists) |
+| 4 | **New information** once history accrues: funding / OI change / taker imbalance (derivatives_history, since 2026-10-24), stream order-flow features at minute–hour horizons, Hyperliquid positioning (H-HLPOS-24H, preregistered) | Plausible edge comes from data the price series does not contain | One hypothesis per source, preregistered before its data window closes |
+| 5 | **Retire or replace ml-direction** | Keep the identity rules (manifest-bound promotion); a successor enters research only with a manifest and an evaluation record | Owner decision after steps 1–3 report |
+
+## Not proposed
+
+- Larger models or deep TSFMs on the same price-only inputs (Kronos was ~30% of analyze latency with no qualified skill).
+- Tuning ml-direction hyperparameters to chase the 2026-10-24 baselines (that would be fitting to the evaluation).

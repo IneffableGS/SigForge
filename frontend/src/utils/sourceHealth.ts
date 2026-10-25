@@ -21,6 +21,18 @@ export interface SourceHealthRow {
   updated_at?: string | null;
   age_s?: number | null;
   detail?: string | null;
+  observed_via?: string | null;
+}
+
+export interface StreamGapSummary {
+  generated_at: string | null;
+  symbols: number;
+  gaps: number;
+  trade_gaps_filled: number;
+  missing_minutes: number;
+  min_coverage_pct: number | null;
+  longest_gap_minutes: number | null;
+  quotes_recoverable: boolean;
 }
 
 export interface SourceHealthReport {
@@ -29,7 +41,9 @@ export interface SourceHealthReport {
   newest_probe_at: string | null;
   counts: Partial<Record<SourceStatus, number>>;
   sources: SourceHealthRow[];
+  observed?: SourceHealthRow[];
   local: SourceHealthRow[];
+  stream_gaps?: StreamGapSummary | null;
 }
 
 const KNOWN: SourceStatus[] = ['OK', 'DEGRADED', 'DOWN', 'UNKNOWN', 'NOT_PROBED'];

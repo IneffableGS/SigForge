@@ -47,6 +47,22 @@ class MarketDataHub:
         self._bus = bus
         self._coalescer = InFlightCoalescer()
         self._subscribers: dict[str, list] = {}
+        self._fetch_observer = None
+
+    def set_fetch_observer(self, observer) -> None:
+        """``observer(source_id, ok, latency_ms, error)`` after every non-cache fetch.
+
+        Used for passive source health; an observer failure never affects a fetch.
+        """
+        self._fetch_observer = observer
+
+    def _observe(self, source_id: str, ok: bool, latency_ms: float | None, error: str | None) -> None:
+        if self._fetch_observer is None:
+            return
+        try:
+            self._fetch_observer(source_id, ok, latency_ms, error)
+        except Exception:  # noqa: BLE001
+            logger.debug("fetch observer failed for source=%s", source_id, exc_info=True)
 
     def register(self, source: DataSource) -> None:
         self._sources[source.data_kind] = source
@@ -139,7 +155,23 @@ class MarketDataHub:
                 meta["degraded"] = True
             if source.last_errors:
                 meta["fallback_errors"] = source.last_errors
+        if not coalesced:
+            self._observe_fetch(source, source_name, payload, latency_ms)
         return payload, meta
+
+    def _observe_fetch(self, source: DataSource, source_name: str, payload: object, latency_ms: float) -> None:
+        if self._fetch_observer is None:
+            return
+        if isinstance(source, FallbackDataSource):
+            for err in source.last_errors:
+                self._observe(str(err.get("source") or source.source_id), False, None,
+                              str(err.get("error") or "fallback_error")[:200])
+        status = payload.get("status") if isinstance(payload, dict) else None
+        if status in ("fetch_failed", "degraded", "unavailable"):
+            reason = payload.get("reason") or payload.get("errors") or status
+            self._observe(source_name, False, latency_ms, f"{status}: {reason}"[:200])
+        else:
+            self._observe(source_name, True, latency_ms, None)
 
     async def publish(self, topic: str, payload: object, meta: dict | None = None) -> None:
         meta = dict(meta or {})
@@ -388,6 +420,12 @@ class MarketDataHub:
         )
         quality = assess_data_quality(snapshot)
         snapshot.metadata["data_quality"] = quality.model_dump(mode="json")
+        digest = getattr(self._fetch_observer, "digest", None)
+        if digest is not None:
+            try:
+                snapshot.metadata["source_health"] = digest()
+            except Exception:  # noqa: BLE001 - observation only
+                logger.debug("source health digest failed", exc_info=True)
 
         if publish and self._bus is not None:
             await self._bus.publish(
@@ -412,6 +450,14 @@ class MarketDataHub:
         try:
             return await self.fetch_kind(query)
         except Exception as exc:
+            source = self._sources.get(query.kind)
+            if isinstance(source, FallbackDataSource):
+                for err in source.last_errors:
+                    self._observe(str(err.get("source") or source.source_id), False, None,
+                                  str(err.get("error") or "fallback_error")[:200])
+            else:
+                self._observe(getattr(source, "source_id", query.kind.value), False, None,
+                              f"{type(exc).__name__}: {exc}"[:200])
             return None, {"error": str(exc), "source": query.kind.value}
 
 

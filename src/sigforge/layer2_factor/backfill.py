@@ -32,9 +32,11 @@ DEFAULT_TARGET_BARS = 300  # >=210 valid ts + forward(4h) margin + factor lookba
 
 
 def _bar_ms(timeframe: str) -> int:
-    if not timeframe.endswith("h"):
-        raise ValueError("backfill supports hourly timeframes only (e.g. 4h)")
-    return int(timeframe[:-1]) * 3600 * 1000
+    unit, n = timeframe[-1:], timeframe[:-1]
+    if unit not in ("h", "d") or not n.isdigit():
+        raise ValueError("backfill supports hourly or daily timeframes only (e.g. 4h, 1d)")
+    # Binance daily bars start at 00:00 UTC, so epoch-aligned buckets match.
+    return int(n) * (24 if unit == "d" else 1) * 3600 * 1000
 
 
 def end_cutoff_ms(now: datetime | None = None, *, timeframe: str = DEFAULT_TIMEFRAME) -> int:

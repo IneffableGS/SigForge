@@ -1,0 +1,34 @@
+{
+  "unit": "H-HLPOS-24H",
+  "hypothesis": "H1: the 24h change of the Hyperliquid smart cohort's net positioning ratio predicts the sign of BTC/ETH next-24h returns with a positive cost-after net edge",
+  "frozen_at_utc": "2026-10-25T16:00:00Z",
+  "first_snapshot_utc": "2026-10-25T15:36:30Z",
+  "outcomes_seen_before_freeze": 0,
+  "direction_rule": "follow: long if ratio(E) > ratio(E-24h), short if <, no trade otherwise",
+  "cohort": "smart (top 100 30d PnL, leaderboard account value >= 100000 USD, re-selected every 24h, membership stored per snapshot)",
+  "coins": {
+    "BTC": "BTC/USDT",
+    "ETH": "ETH/USDT"
+  },
+  "decision": "first snapshot in [00:00,01:00) UTC daily",
+  "horizon_bars_1h": 24,
+  "cost_bps": 18.1,
+  "min_decisions_for_single_evaluation": 120,
+  "gate": {
+    "min_trades": 50,
+    "net_edge_bps_gt": 0,
+    "ci_low_bps_gte": 22.0,
+    "bootstrap": "time_block_bootstrap_mean_ci block_size=3 seed=0 n_boot=2000"
+  },
+  "tests_conducted": 1,
+  "authorization": [
+    "HG-BORROW-1025 item 3",
+    "HG-BATCH-1025B"
+  ],
+  "hash_rule": "sha256 of the file bytes with CRLF normalized to LF",
+  "files": {
+    "docs/research/2026-10-25-h-hlpos-24h-preregistration.md": "a709cd411974fe3d732e231a181fdea32347dfed51b76fbd6cffbcd7c9dab0cd",
+    "src/sigforge/layer7_evolution/research/h_hlpos.py": "447cda6fe553de2c4b7cc4f8a6c7e1a094ab3f5dafdad8cb51028d1d85ad549c",
+    "scripts/research/h_hlpos_evaluate.py": "25676bb421ca88d76ffbd2b0e5dff114c63e30b81f7d80703bd457436a191e09"
+  }
+}

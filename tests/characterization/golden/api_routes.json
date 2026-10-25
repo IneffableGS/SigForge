@@ -39,6 +39,7 @@
  "GET /api/notifications/config",
  "GET /api/observability/logs",
  "GET /api/observability/metrics",
+ "GET /api/regime/board",
  "GET /api/research/certification",
  "GET /api/research/cost-model",
  "GET /api/research/datasets",

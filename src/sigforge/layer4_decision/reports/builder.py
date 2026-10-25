@@ -123,6 +123,44 @@ def _format_data_gate_line(metadata: dict) -> str | None:
     return f"数据门禁: verdict={verdict} core={core} ctx={ctx} reasons=[{reasons_txt}]"
 
 
+def _format_source_health_line(metadata: dict) -> str | None:
+    """This run's failed / degraded inputs plus the latest external probe digest."""
+    parts: list[str] = []
+    sources = metadata.get("sources") or {}
+    run_failed = sorted(
+        key for key, meta in sources.items()
+        if isinstance(meta, dict) and (meta.get("error") or meta.get("degraded"))
+    )
+    if run_failed:
+        parts.append("本次取数失败/降级: " + ", ".join(run_failed))
+    digest = metadata.get("source_health")
+    if isinstance(digest, dict):
+        failing = [f"{f.get('name') or f.get('source_id')}({f.get('status')})" for f in digest.get("failing") or []]
+        probe = "外部源探测: " + (", ".join(failing) if failing else "无故障")
+        if digest.get("stale"):
+            probe += "（探测结果已过期）"
+        parts.append(probe)
+    return " · ".join(parts) or None
+
+
+_STATE_ZH = {"trending": "趋势", "ranging": "震荡", "high_volatility": "高波动"}
+
+
+def _format_regime_state_line(snapshot: MarketSnapshot) -> str:
+    """Canonical market-state judgement with the condition that would invalidate it."""
+    from sigforge.layer2_forecast.regime_engine_v3 import WARMUP_BARS, describe_state
+
+    described = describe_state(snapshot)
+    if described is None:
+        return f"市场状态: 预热中（{len(snapshot.ohlcv)}/{WARMUP_BARS} 根 K 线，不下结论）"
+    name = _STATE_ZH.get(described["state"], described["state"])
+    if described["direction"]:
+        name += "上行" if described["direction"] == "up" else "下行"
+    inv = described["invalidation"]
+    return (f"市场状态: {name}（置信度 {described['confidence']:.0%}）· 失效条件: {inv['condition']}"
+            f"（当前 {inv['metric']}={inv['value']}，距阈值 {inv['distance']}）")
+
+
 def _dissent(reports: list[AnalystReport], limit: int = 3) -> list[str]:
     if not reports:
         return []
@@ -278,6 +316,8 @@ class ReportBuilder:
               sparkline=_sparkline(closes),
               data_quality=quality,
               data_gate_line=_format_data_gate_line(snapshot.metadata),
+              source_health_line=_format_source_health_line(snapshot.metadata),
+              regime_state_line=_format_regime_state_line(snapshot),
           ),
           intelligence=IntelligenceSection(
               market_summary=research.market_summary if research else "",
