@@ -10,6 +10,10 @@ OOS points to say so. Nothing here trains or replaces a production artifact.
   interest history, so its OI features cannot be rebuilt for a long window.
 - No calibration: the trainer fits isotonic calibration on the same OOS points it
   then scores, so calibrated metrics would be in-sample.
+- Prequential calibration (OI-11 step 2): each OOS probability is also
+  re-mapped by an isotonic fit on the *earlier* OOS points only (the base rate
+  until PREQ_MIN_POINTS exist), giving ``brier_prequential_calibrated`` - a
+  calibration that could have been run live.
 - Baselines on the same OOS points: always-up, majority class (the training
   base rate before each point decides up / not up; labels need > +0.1%, so "not
   up" is usually the majority), momentum (sign of the trailing horizon return)
@@ -86,6 +90,24 @@ def exact_binomial_two_sided(k: int, n: int) -> float:
     return min(1.0, sum(p for p in probs if p <= observed + 1e-15))
 
 
+PREQ_MIN_POINTS = 60
+
+
+def prequential_calibrated(probs: list[float], labels: list[int], base_rates: list[float]) -> list[float]:
+    """Calibrate each probability with an isotonic fit on strictly earlier (prob, label) pairs."""
+    from sklearn.isotonic import IsotonicRegression
+
+    out: list[float] = []
+    for t, p in enumerate(probs):
+        if t < PREQ_MIN_POINTS or len(set(labels[:t])) < 2:
+            out.append(base_rates[t])
+            continue
+        iso = IsotonicRegression(y_min=0.01, y_max=0.99, out_of_bounds="clip")
+        iso.fit(probs[:t], labels[:t])
+        out.append(float(iso.predict([p])[0]))
+    return out
+
+
 def evaluate(symbol: str, bars: list[OHLCVBar], horizon: int, *, step: int, min_train: int) -> dict:
     config = TrainConfig(horizon=horizon, backend="lightgbm", feature_set="ohlcv",
                          calibrate=False, min_train_samples=min_train, step=step)
@@ -101,6 +123,9 @@ def evaluate(symbol: str, bars: list[OHLCVBar], horizon: int, *, step: int, min_
     model_hits = up_hits = maj_hits = mom_hits = 0
     brier_model = brier_clim = 0.0
     per_point = []
+    seq_probs: list[float] = []
+    seq_labels: list[int] = []
+    seq_base: list[float] = []
     for p in result.oos_predictions:
         i = index_of[p["bar_index"]]
         y = p["label"]
@@ -120,6 +145,9 @@ def evaluate(symbol: str, bars: list[OHLCVBar], horizon: int, *, step: int, min_
         brier_model += (prob - y) ** 2
         brier_clim += (base_rate - y) ** 2
         per_point.append((model_ok, up_ok, mom_ok, maj_ok))
+        seq_probs.append(float(prob))
+        seq_labels.append(int(y))
+        seq_base.append(float(base_rate))
 
     best_name, best_hits, best_idx = max(
         (("always_up", up_hits, 1), ("momentum", mom_hits, 2), ("majority", maj_hits, 3)),
@@ -140,6 +168,9 @@ def evaluate(symbol: str, bars: list[OHLCVBar], horizon: int, *, step: int, min_
         "majority_accuracy": maj_hits / n if n else None,
         "brier_model_raw": brier_model / n if n else None,
         "brier_climatology": brier_clim / n if n else None,
+        "brier_prequential_calibrated": (
+            sum((c - y) ** 2 for c, y in zip(prequential_calibrated(seq_probs, seq_labels, seq_base), seq_labels)) / n
+            if n else None),
         "best_baseline": best_name,
         "mcnemar_model_only": model_only,
         "mcnemar_baseline_only": best_only,
@@ -184,7 +215,7 @@ def main() -> int:
             print(json.dumps({k: res[k] for k in ("symbol", "horizon", "oos_points", "model_accuracy",
                                                     "always_up_accuracy", "majority_accuracy",
                                                     "momentum_accuracy",
-                                                    "brier_model_raw", "brier_climatology",
+                                                    "brier_model_raw", "brier_climatology", "brier_prequential_calibrated",
                                                     "mcnemar_p_two_sided")}), flush=True)
     args.out.parent.mkdir(parents=True, exist_ok=True)
     args.out.write_text(json.dumps(report, indent=2), encoding="utf-8")

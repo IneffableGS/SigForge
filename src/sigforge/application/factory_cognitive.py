@@ -48,6 +48,7 @@ def _build_cognitive_stack(
     forecast_config_fp = forecast_config_fingerprint(settings)
     metrics = Metrics()
     forecast_engine = ForecastEngine(bus=bus, metrics=metrics)
+    forecast_engine.set_direction_qualified_models(settings.forecast.ensemble.direction_qualified_models)
     research_engine = ResearchEngine(bus=bus, memory=memory)
     provider_env = load_provider_env_settings()
     from sigforge.plugins.flag import resolve_plugin_host_enabled

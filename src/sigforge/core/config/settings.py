@@ -23,6 +23,12 @@ class ForecastEnsembleSettings(BaseModel):
     # 0 in the fused forecast: research signals without evidence of skill
     # (HG-AUDIT-1025-03). Empty by default; set per profile config.
     research_only_models: list[str] = Field(default_factory=list)
+    # OI-11 step 2 (calibrate or abstain): only these models may contribute to the
+    # fused direction probability. A model enters only with evidence that its
+    # (calibrated) probability beats the climatology base rate out of sample.
+    # Empty: the forecast abstains (direction_prob None) instead of reporting an
+    # uncalibrated number as a probability.
+    direction_qualified_models: list[str] = Field(default_factory=list)
 
 
 class NewsForecastSettings(BaseModel):

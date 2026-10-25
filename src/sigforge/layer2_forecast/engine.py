@@ -25,6 +25,12 @@ class ForecastEngine:
         self._min_models = 1
         self._model_weights: dict[str, float] = {}
         self._research_only: frozenset[str] = frozenset()
+        # None: no gating (every model with a probability contributes, legacy).
+        self._direction_qualified: frozenset[str] | None = None
+
+    def set_direction_qualified_models(self, models: Iterable[str] | None) -> None:
+        """Only these models feed the fused direction probability (OI-11 step 2)."""
+        self._direction_qualified = None if models is None else frozenset(models)
 
     def set_model_weights(self, weights: dict[str, float]) -> None:
         self._model_weights = dict(weights)
@@ -202,16 +208,25 @@ class ForecastEngine:
 
         # AC-03: fail-closed - missing direction_prob never silently fills 0.5.
         # Only models carrying a real probability contribute (by their weight).
+        # OI-11 step 2: when gating is configured, a model without qualified
+        # direction skill does not contribute; with none left, abstain.
+        qualified = self._direction_qualified
         present = [
             (r.direction_prob, w)
             for r, w in zip(raws, weights)
-            if r.direction_prob is not None
+            if r.direction_prob is not None and (qualified is None or r.model_id in qualified)
         ]
+        direction_prob_status = None
         if not present:
             direction_prob = None
+            if qualified is not None:
+                direction_prob_status = "abstain: no model with qualified direction skill"
         else:
             present_w = sum(w for _, w in present)
             direction_prob = sum(p * w for p, w in present) / present_w
+            if qualified is not None:
+                direction_prob_status = "qualified: " + ",".join(sorted(
+                    r.model_id for r in raws if r.direction_prob is not None and r.model_id in qualified))
 
         path_len = max((len(r.forecast_path) for r in raws), default=0)
         forecast_path: list[float] = []
@@ -239,6 +254,7 @@ class ForecastEngine:
             model_ensemble=reported,
             forecast_path=forecast_path,
             direction_prob=direction_prob,
+            direction_prob_status=direction_prob_status,
             quantiles=quantiles,
             model_health=model_health,
         )

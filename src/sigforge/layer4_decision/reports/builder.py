@@ -285,6 +285,7 @@ class ReportBuilder:
               forecast_trend=forecast.trend if forecast else None,
               forecast_return=forecast.forecast_return if forecast else None,
               direction_prob=forecast.direction_prob if forecast else None,
+              direction_prob_status=forecast.direction_prob_status if forecast else None,
               forecast_quantile_low=(forecast.quantiles.get("p10") if forecast else None),
               forecast_quantile_high=(forecast.quantiles.get("p90") if forecast else None),
               forecast_models=forecast.model_health if forecast else {},
