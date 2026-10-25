@@ -166,7 +166,7 @@ HTTP API 扩展：`POST /forecast/train` · `POST /forecast/walkforward` · `GET
 
 ## 运维工具
 
-`sf admin doctor` · `admin doctor --secrets` · `admin doctor --news-feeds` · `admin forecast-eval` · `admin backtest` · `admin leaderboard` · `admin alpha-report` · `admin fill-ingest` · `admin freqtrade-health` · …
+`sf admin doctor` · `admin doctor --secrets` · `admin doctor --news-feeds` · `admin forecast-eval` · `admin leaderboard` · `admin alpha-report` · `admin fill-ingest` · `admin freqtrade-health` · …
 
 ## Install
 

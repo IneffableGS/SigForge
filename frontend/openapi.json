@@ -3463,6 +3463,91 @@
     ]
    }
   },
+  "/api/simulation/paper/orders": {
+   "post": {
+    "operationId": "bridge_paper_submit_api_simulation_paper_orders_post",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "title": "Response Bridge Paper Submit Api Simulation Paper Orders Post"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Bridge Paper Submit",
+    "tags": [
+     "frontend-bridge-paper"
+    ]
+   }
+  },
+  "/api/simulation/paper/settle": {
+   "post": {
+    "operationId": "bridge_paper_settle_api_simulation_paper_settle_post",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "title": "Response Bridge Paper Settle Api Simulation Paper Settle Post"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Bridge Paper Settle",
+    "tags": [
+     "frontend-bridge-paper"
+    ]
+   }
+  },
+  "/api/simulation/paper/state": {
+   "get": {
+    "operationId": "bridge_paper_state_api_simulation_paper_state_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "limit",
+      "required": false,
+      "schema": {
+       "default": 200,
+       "title": "Limit",
+       "type": "integer"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "title": "Response Bridge Paper State Api Simulation Paper State Get"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Bridge Paper State",
+    "tags": [
+     "frontend-bridge-paper"
+    ]
+   }
+  },
   "/api/simulation/reconcile": {
    "post": {
     "operationId": "bridge_simulation_mutations_not_wired_api_simulation_reconcile_post",
@@ -3551,48 +3636,6 @@
     "tags": [
      "frontend-bridge-simulation"
     ]
-   }
-  },
-  "/backtest": {
-   "post": {
-    "operationId": "backtest_backtest_post",
-    "parameters": [
-     {
-      "in": "query",
-      "name": "symbol",
-      "required": false,
-      "schema": {
-       "default": "BTC/USDT",
-       "title": "Symbol",
-       "type": "string"
-      }
-     }
-    ],
-    "responses": {
-     "200": {
-      "content": {
-       "application/json": {
-        "schema": {
-         "additionalProperties": true,
-         "title": "Response Backtest Backtest Post",
-         "type": "object"
-        }
-       }
-      },
-      "description": "Successful Response"
-     },
-     "422": {
-      "content": {
-       "application/json": {
-        "schema": {
-         "$ref": "#/components/schemas/HTTPValidationError"
-        }
-       }
-      },
-      "description": "Validation Error"
-     }
-    },
-    "summary": "Backtest"
    }
   },
   "/brief": {

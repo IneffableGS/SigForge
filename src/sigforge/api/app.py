@@ -10,7 +10,6 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import JSONResponse, PlainTextResponse, Response
 from pydantic import BaseModel, Field
 
-from sigforge.application.backtest_service import BacktestService
 from sigforge.api.frontend_bridge import mount_frontend
 from sigforge.application.brief_service import BriefService
 from sigforge.application.factory import AnalyzeService, SigForgeApp, build_app
@@ -1194,29 +1193,6 @@ def create_app(
         if body.push_feishu:
             FeishuNotifier().send_text(text)
         return PlainTextResponse(text, media_type="text/markdown")
-
-    @app.post("/backtest")
-    async def backtest(symbol: str = "BTC/USDT") -> dict[str, Any]:
-        from sigforge.layer1_data.snapshot_guard import InsufficientMarketDataError, resolve_min_ohlcv_bars
-
-        try:
-            snap = await app.state.sf.hub.get_snapshot(
-                SnapshotQuery(symbol=symbol),
-                publish=False,
-                require_min_bars=resolve_min_ohlcv_bars(app.state.sf.settings),
-            )
-        except InsufficientMarketDataError as exc:
-            raise HTTPException(
-                status_code=503,
-                detail={
-                    "error": str(exc),
-                    "symbol": exc.symbol,
-                    "ohlcv_bars": exc.ohlcv_bars,
-                    "min_bars": exc.min_bars,
-                },
-            ) from exc
-        r = BacktestService().run(snap.ohlcv, symbol=symbol)
-        return r.__dict__
 
     @app.post("/outcomes/evaluate")
     async def evaluate_outcomes() -> dict[str, Any]:

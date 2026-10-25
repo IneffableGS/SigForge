@@ -119,7 +119,6 @@
  "POST /api/simulation/reconcile",
  "POST /api/simulation/recover",
  "POST /api/simulation/run",
- "POST /backtest",
  "POST /brief",
  "POST /execution/whitelist/sync",
  "POST /factor/daily",

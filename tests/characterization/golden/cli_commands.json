@@ -24,7 +24,6 @@
   "analyze",
   "ask",
   "audit-reconcile",
-  "backtest",
   "bootstrap-measurement",
   "brief",
   "candidate",
@@ -113,7 +112,6 @@
   "trade",
   "trade-confirm",
   "universe",
-  "walk-forward",
   "watch",
   "weights-status",
   "workflow"
@@ -137,7 +135,6 @@
   "alpha-runtime-readiness",
   "alpha-runtime-resolve",
   "audit-reconcile",
-  "backtest",
   "certification-decide",
   "daily-alpha",
   "doctor",
