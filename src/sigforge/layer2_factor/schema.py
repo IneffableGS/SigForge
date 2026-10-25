@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from typing import Literal
+
 from pydantic import BaseModel, Field
 
 
@@ -27,8 +29,13 @@ class FactorICResult(BaseModel):
     # Spearman (rank) IC: robust to outliers and monotonic non-linear relations.
     rank_ic_mean: float | None = None
     rank_ic_ir: float | None = None
-    # ``window_days`` is a count of panel timestamps (historical meaning, kept for
-    # evidence comparability); these record the span the IC samples actually cover.
+    # ``window_days`` is a count of panel timestamps when window_unit == "points"
+    # (schema 1, historical meaning kept for evidence comparability) and calendar
+    # days when window_unit == "days" (schema 2, HG-AUDIT-1025-06).
+    window_unit: Literal["points", "days"] = "points"
+    window_points: int | None = None  # panel timestamps the window selected
+    ic_schema_version: int = 1
+    # The span the IC samples actually cover.
     window_start_ts: str | None = None
     window_end_ts: str | None = None
     window_span_days: float | None = None

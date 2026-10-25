@@ -68,3 +68,37 @@ def test_ic_reports_the_time_span_its_window_really_covers(tmp_path):
     assert res.window_days == 3
     assert (res.window_start_ts, res.window_end_ts) == (ts_list[0], ts_list[-1])
     assert res.window_span_days == pytest.approx(8 / 24)
+
+
+def _hourly_panel(tmp_path, hours):
+    store = FactorPanelStore(tmp_path / "f.db")
+    ts_list = [f"2026-01-{1 + h // 24:02d}T{h % 24:02d}:00:00+00:00" for h in range(0, hours, 4)]
+    factors = {ts: {"A": 1.0, "B": 2.0, "C": 3.0, "D": 4.0} for ts in ts_list}
+    forward = {ts: {"A": 0.01, "B": 0.03, "C": 0.02, "D": 0.04} for ts in ts_list}
+    _seed(store, ts_list, factors, forward)
+    return store, ts_list
+
+
+def test_points_window_keeps_its_historical_meaning_and_is_saved(tmp_path):
+    store, ts_list = _hourly_panel(tmp_path, 24 * 10)  # 10 days of 4h points = 60
+    res = compute_ic_from_store(store, exchange="binance", factor_id="f", horizon="4h", window_days=30)
+    assert (res.window_unit, res.ic_schema_version, res.window_points) == ("points", 1, 30)
+    assert res.window_span_days == pytest.approx(29 * 4 / 24)  # 30 points span ~5 days, not 30
+    assert store.latest_ic(factor_id="f")[0]["window_days"] == 30
+
+
+def test_day_window_covers_calendar_days_and_is_not_saved(tmp_path):
+    store, ts_list = _hourly_panel(tmp_path, 24 * 10)
+    res = compute_ic_from_store(store, exchange="binance", factor_id="f", horizon="4h",
+                                window_days=3, window_unit="days")
+    assert (res.window_unit, res.ic_schema_version) == ("days", 2)
+    assert res.window_points == 3 * 6  # (latest - 3 days, latest] on a 4h panel
+    assert res.window_span_days == pytest.approx(3 - 4 / 24)
+    assert store.latest_ic(factor_id="f") == []  # factor_ic.window_days means points
+
+
+def test_unknown_window_unit_fails(tmp_path):
+    store, _ = _hourly_panel(tmp_path, 24)
+    with pytest.raises(ValueError, match="window_unit"):
+        compute_ic_from_store(store, exchange="binance", factor_id="f", horizon="4h",
+                              window_days=1, window_unit="weeks")

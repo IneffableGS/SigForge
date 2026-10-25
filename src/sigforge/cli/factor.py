@@ -84,6 +84,7 @@ def cmd_factor_ic(args: argparse.Namespace) -> int:
             factor_id=fid,
             horizon=args.horizon,
             window_days=window,
+            window_unit=getattr(args, "window_unit", "points"),
         )
         results.append(res.model_dump())
         if not args.json:
@@ -398,7 +399,17 @@ def register_parsers(sub: argparse._SubParsersAction) -> None:
 
     ic = factor_sub.add_parser("ic", help="因子 IC / IR 汇总")
     ic.add_argument("--horizon", default="4h")
-    ic.add_argument("--window", default="30d", help="滚动窗口天数，如 30d")
+    ic.add_argument(
+        "--window",
+        default="30d",
+        help="窗口长度，如 30d。默认按面板时点个数计（历史含义）；按日历天数请加 --window-unit days",
+    )
+    ic.add_argument(
+        "--window-unit",
+        choices=("points", "days"),
+        default="points",
+        help="points=面板时点数（写入 factor_ic）；days=日历天数（新证据格式 v2，不写入 factor_ic）",
+    )
     ic.add_argument("--factor", default=None, help="单因子 id")
     ic.add_argument("--json", action="store_true")
 

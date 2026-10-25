@@ -1,7 +1,8 @@
 from __future__ import annotations
 
 import math
-from datetime import datetime
+from datetime import datetime, timedelta
+from typing import Literal
 
 from sigforge.layer2_factor.registry import zscore_cross_section
 from sigforge.layer2_factor.schema import FactorICResult
@@ -101,6 +102,26 @@ def _window_span(timestamps: list[str]) -> dict[str, object]:
     return {"window_start_ts": start, "window_end_ts": end, "window_span_days": span}
 
 
+# Evidence schema of FactorICResult: 1 = window_days counts panel timestamps (the
+# historical meaning, kept); 2 = calendar-day window (HG-AUDIT-1025-06).
+IC_SCHEMA_POINTS = 1
+IC_SCHEMA_DAYS = 2
+
+
+def _timestamps_in_last_days(store: FactorPanelStore, *, exchange: str, days: int) -> list[str]:
+    """Panel timestamps in (latest - days, latest], newest first."""
+    latest = store.list_timestamps(exchange=exchange, limit=1)
+    if not latest:
+        return []
+    start = datetime.fromisoformat(latest[0]) - timedelta(days=days)
+    out: list[str] = []
+    for ts in store.list_timestamps(exchange=exchange, limit=1_000_000):
+        if datetime.fromisoformat(ts) <= start:
+            break
+        out.append(ts)
+    return out
+
+
 def compute_ic_from_store(
     store: FactorPanelStore,
     *,
@@ -108,8 +129,27 @@ def compute_ic_from_store(
     factor_id: str,
     horizon: str,
     window_days: int,
+    window_unit: Literal["points", "days"] = "points",
 ) -> FactorICResult:
-    timestamps = store.list_timestamps(exchange=exchange, limit=max(window_days, 10))
+    """IC over a trailing window.
+
+    ``window_unit="points"`` (default, schema 1): ``window_days`` is a count of panel
+    timestamps (at least 10), whatever their spacing; results are saved to
+    ``factor_ic``. ``window_unit="days"`` (schema 2): the window is ``window_days``
+    calendar days back from the latest timestamp; such results are returned but not
+    saved, because ``factor_ic.window_days`` (part of its key) means points.
+    """
+    if window_unit == "days":
+        timestamps = _timestamps_in_last_days(store, exchange=exchange, days=window_days)
+    elif window_unit == "points":
+        timestamps = store.list_timestamps(exchange=exchange, limit=max(window_days, 10))
+    else:
+        raise ValueError(f"window_unit must be 'points' or 'days': {window_unit!r}")
+    schema = {
+        "window_unit": window_unit,
+        "window_points": len(timestamps),
+        "ic_schema_version": IC_SCHEMA_DAYS if window_unit == "days" else IC_SCHEMA_POINTS,
+    }
     ics: list[float] = []
     rank_ics: list[float] = []
     sampled_ts: list[str] = []
@@ -128,6 +168,7 @@ def compute_ic_from_store(
 
     if not ics:
         return FactorICResult(
+            **schema,
             factor_id=factor_id,
             horizon=horizon,
             window_days=window_days,
@@ -138,16 +179,18 @@ def compute_ic_from_store(
     ic_ir = information_ratio(ics)
     hit_rate = sum(1 for x in ics if x > 0) / len(ics)
 
-    store.save_ic(
-        factor_id=factor_id,
-        horizon=horizon,
-        window_days=window_days,
-        ic_mean=mean_ic,
-        ic_ir=ic_ir,
-        hit_rate=hit_rate,
-        sample_n=len(ics),
-    )
+    if window_unit == "points":
+        store.save_ic(
+            factor_id=factor_id,
+            horizon=horizon,
+            window_days=window_days,
+            ic_mean=mean_ic,
+            ic_ir=ic_ir,
+            hit_rate=hit_rate,
+            sample_n=len(ics),
+        )
     return FactorICResult(
+        **schema,
         **_window_span(sampled_ts),
         rank_ic_mean=sum(rank_ics) / len(rank_ics) if rank_ics else None,
         rank_ic_ir=information_ratio(rank_ics),
