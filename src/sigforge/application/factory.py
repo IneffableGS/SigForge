@@ -1419,7 +1419,7 @@ class AnalyzeService:
         from sigforge.application.live_credible import LIVE_CREDIBLE_PROFILE, require_live_preflight
         from sigforge.core.observability.analysis_trace.context import bind_recorder, reset_recorder
         from sigforge.core.observability.analysis_trace.recorder import NullRecorder, TraceRecorder
-        from sigforge.core.observability.analysis_trace.store import AnalysisTraceStore
+        from sigforge.core.observability.analysis_trace.store import AnalysisTraceStore, trace_root
 
         # live-preflight is a live/testnet readiness gate (API keys, layer_health).
         # Paper / static harness disables layer_health and often has no LLM key — skip there.
@@ -1432,7 +1432,7 @@ class AnalyzeService:
         rec: TraceRecorder | NullRecorder = NullRecorder()
         if at and at.enabled:
             try:
-                store = AnalysisTraceStore(Path(at.data_root))
+                store = AnalysisTraceStore(trace_root(at.data_root))
                 # Traces of processes killed mid-analysis never finalize; close
                 # them as abandoned (no analysis runs anywhere near an hour).
                 store.abandon_stale_running(older_than=timedelta(hours=1))

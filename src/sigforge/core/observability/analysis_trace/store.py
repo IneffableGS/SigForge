@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import sqlite3
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -64,6 +65,22 @@ _DEFAULT_MAX_BYTES = 2_000_000
 
 def _artifact_extension(media_type: str) -> str:
     return _MEDIA_EXT.get(media_type, ".bin")
+
+
+TRACE_ROOT_ENV = "SIGFORGE_ANALYSIS_TRACE_ROOT"
+
+
+def trace_root(configured: str | Path) -> Path:
+    """Trace store root: the configured ``observability.analysis_trace.data_root``,
+    except that a *relative* root (the default ``data`` resolves against the CWD)
+    is replaced by ``$SIGFORGE_ANALYSIS_TRACE_ROOT`` when that is set.
+
+    An explicitly configured absolute root always wins. The override keeps test
+    runs (and any isolated runtime) out of the repo's ``data/``.
+    """
+    root = Path(configured)
+    override = os.getenv(TRACE_ROOT_ENV, "").strip()
+    return Path(override) if override and not root.is_absolute() else root
 
 
 class AnalysisTraceStore:

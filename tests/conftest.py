@@ -80,6 +80,22 @@ def _cache_bootstrap_ml_artifacts(tmp_path_factory):
     patcher.undo()
 
 
+@pytest.fixture(scope="session", autouse=True)
+def _isolate_analysis_traces(tmp_path_factory):
+    """Analysis traces default to the CWD-relative ``data/`` root, so every test that runs
+    an analyze wrote into the repo's real data/traces (and raced the small-live isolation
+    check). Point the trace store at a session tmp dir instead."""
+    from sigforge.core.observability.analysis_trace.store import TRACE_ROOT_ENV
+
+    previous = os.environ.get(TRACE_ROOT_ENV)
+    os.environ[TRACE_ROOT_ENV] = str(tmp_path_factory.mktemp("analysis_traces"))
+    yield
+    if previous is None:
+        os.environ.pop(TRACE_ROOT_ENV, None)
+    else:
+        os.environ[TRACE_ROOT_ENV] = previous
+
+
 def pytest_collection_modifyitems(config, items):
     # GitHub-hosted runners get HTTP 451 from api.binance.com; network tests run
     # wherever Binance is reachable (the research machine) and skip in CI.

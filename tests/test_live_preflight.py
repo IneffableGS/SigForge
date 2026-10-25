@@ -375,9 +375,18 @@ def test_admin_live_preflight_cli_passes(
 def test_admin_live_preflight_without_config_prints_notice(
     monkeypatch,
     capsys,
+    tmp_path,
 ) -> None:
     from sigforge.cli.admin import cmd_live_preflight
-    from sigforge.application import live_credible
+    from sigforge.application import factory, live_credible
+
+    # Without --config-dir/--data-dir the command builds the default paper app,
+    # whose data dir is the repo's data/ (it wrote data/sigforge_chroma during
+    # the suite and raced the canonical-data isolation tests). The notice is
+    # what this test checks, so the app is built on a tmp data dir instead.
+    real_build_app = factory.build_app
+    monkeypatch.setattr(factory, "build_app", lambda *a, **kw: real_build_app(
+        *a, **{**kw, "data_dir": kw.get("data_dir") or str(tmp_path / "data")}))
 
     monkeypatch.setattr(
         live_credible,
