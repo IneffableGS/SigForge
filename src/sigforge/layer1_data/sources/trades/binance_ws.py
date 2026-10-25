@@ -18,7 +18,8 @@ from typing import Any, Awaitable, Callable
 
 logger = logging.getLogger(__name__)
 
-FSTREAM_WS_BASE = "wss://fstream.binance.com/ws/"
+# aggTrade is served only under /market; the legacy /ws path connects but never delivers.
+FSTREAM_WS_BASE = "wss://fstream.binance.com/market/ws/"
 
 TradesHandler = Callable[[Any], Awaitable[None]]
 Connect = Callable[[str], Awaitable[Any]]
