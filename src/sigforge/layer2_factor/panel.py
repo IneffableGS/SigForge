@@ -72,6 +72,20 @@ def forward_from_closes(prev_close: float, close: float) -> float:
     return close / prev_close - 1.0
 
 
+def _write_rows(factor_store, factor_rows: list[tuple], forward_rows: list[tuple]) -> None:
+    """One transaction per symbol when the store supports it, row-wise otherwise."""
+    if hasattr(factor_store, "upsert_many"):
+        factor_store.upsert_many(factor_rows=factor_rows, forward_rows=forward_rows)
+        return
+    by_key: dict[tuple, dict[str, float]] = {}
+    for ts, ex, sym, fid, value, _tier in factor_rows:
+        by_key.setdefault((ts, ex, sym), {})[fid] = value
+    for (ts, ex, sym), factors in by_key.items():
+        factor_store.upsert_factors(ts=ts, exchange=ex, symbol=sym, factors=factors, tier="backfill")
+    for ts, ex, sym, horizon, ret in forward_rows:
+        factor_store.upsert_forward_returns(ts=ts, exchange=ex, symbol=sym, returns={horizon: ret})
+
+
 def build_factor_panel(
     ohlcv_store: OhlcvHistoryStore,
     factor_store: FactorPanelStore,
@@ -105,27 +119,27 @@ def build_factor_panel(
         n = len(bars)
         factor_ts = 0
         forward_ts = 0
+        closes = [float(b["close"]) for b in bars]
+        factor_rows: list[tuple] = []
+        forward_rows: list[tuple] = []
         for i, bar in enumerate(bars):
             ts = bar["ts"]
-            # PIT-1: closes of bars fully closed at ts (start <= ts - 4h)
-            known_closes = [float(b["close"]) for b in bars[:i]]
+            # PIT-1: closes of bars fully closed at ts (start <= ts - 4h). The
+            # factors read at most the last 7 of them, so only those are passed
+            # (the full prefix made the build quadratic in history length).
+            known_closes = closes[max(0, i - 7):i]
             factors = factors_from_known_closes(known_closes, timeframe=timeframe)
             if factors:
-                factor_store.upsert_factors(
-                    ts=ts, exchange=exchange, symbol=symbol, factors=factors,
-                    tier="backfill",
-                )
+                factor_rows.extend((ts, exchange, symbol, fid, float(v), "backfill") for fid, v in factors.items())
                 factor_ts += 1
             # PIT-2 / ALIGN-1: forward needs previous closed bar (ts - 4h)
             if i >= 1:
-                prev = float(bars[i - 1]["close"])
-                fwd = forward_from_closes(prev, float(bar["close"]))
-                factor_store.upsert_forward_returns(
-                    ts=ts, exchange=exchange, symbol=symbol, returns={timeframe: fwd},
-                )
+                fwd = forward_from_closes(closes[i - 1], closes[i])
+                forward_rows.append((ts, exchange, symbol, timeframe, float(fwd)))
                 forward_ts += 1
             else:
                 violations.append(f"forward_missing_prev:{symbol}:{ts}")
+        _write_rows(factor_store, factor_rows, forward_rows)
         per_symbol[symbol] = {"bars": n, "factor_ts": factor_ts, "forward_ts": forward_ts,
                               "skipped_missing": 0}
         total_ts += factor_ts

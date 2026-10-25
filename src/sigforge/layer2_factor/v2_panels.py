@@ -29,8 +29,8 @@ UNIVERSE_VERSION = "binance_spot_v2"
 PANEL_DIR = Path("panels_v2")
 OHLCV_DB = "ohlcv_v2.db"
 TIMEFRAMES = ("4h", "1h", "1d")
-# ~1 year of 4h, ~6 months of 1h, ~4 years of 1d (younger listings return less).
-INITIAL_BARS = {"4h": 2190, "1h": 4380, "1d": 1460}
+# ~1 year of 4h, ~2 years of 1h, ~4 years of 1d (younger listings return less).
+INITIAL_BARS = {"4h": 2190, "1h": 17520, "1d": 1460}
 OVERLAP_BARS = 2
 
 Backfill = Callable[..., dict]
