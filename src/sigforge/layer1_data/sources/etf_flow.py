@@ -61,7 +61,23 @@ def parse_etf_flow_payload(payload: Any) -> float | None:
     return None
 
 
+def _weekdays_between(start: date, end: date) -> int:
+    """Mon-Fri days in (start, end]; 0 when end <= start."""
+    days = (end - start).days
+    if days <= 0:
+        return 0
+    full_weeks, rest = divmod(days, 7)
+    count = full_weeks * 5
+    for offset in range(1, rest + 1):
+        if (start.weekday() + offset) % 7 < 5:
+            count += 1
+    return count
+
+
 def _as_of_is_stale(as_of: str | None, max_age_days: int, *, today: date | None = None) -> bool:
+    """ETF flows are published per US trading day, so age counts weekdays only:
+    a Friday row read on Monday is 1 day old, not 3. US market holidays are
+    not modelled (they can make a row look one day older, never fresher)."""
     if not as_of:
         return True
     try:
@@ -69,7 +85,7 @@ def _as_of_is_stale(as_of: str | None, max_age_days: int, *, today: date | None 
     except ValueError:
         return True
     ref = today or datetime.now(timezone.utc).date()
-    return (ref - as_of_date).days > max_age_days
+    return _weekdays_between(as_of_date, ref) > max_age_days
 
 
 class EtfFlowSource:

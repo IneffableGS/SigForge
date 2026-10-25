@@ -185,3 +185,19 @@ async def test_etf_flow_stale_is_degraded(tmp_path):
     assert result["etf_flow_24h_usd"] == 5_000_000.0
     assert result["status"] == "degraded"
     assert result.get("reason") == "stale"
+
+
+def test_staleness_counts_weekdays_only():
+    from datetime import date
+
+    from sigforge.layer1_data.sources.etf_flow import _as_of_is_stale
+
+    # 2026-10-23 is a Friday: Monday -> 1 weekday, the following Wednesday -> 3, Thursday -> 4.
+    assert not _as_of_is_stale("2026-10-23", 3, today=date(2026, 10, 26))
+    assert not _as_of_is_stale("2026-10-23", 3, today=date(2026, 10, 28))
+    assert _as_of_is_stale("2026-10-23", 3, today=date(2026, 10, 29))
+    # A Thursday row read on Sunday is 1 weekday old (Friday).
+    assert not _as_of_is_stale("2026-10-22", 1, today=date(2026, 10, 25))
+    assert _as_of_is_stale("2026-10-22", 1, today=date(2026, 10, 27))
+    assert not _as_of_is_stale("2026-10-25", 1, today=date(2026, 10, 25))
+    assert _as_of_is_stale(None, 3) and _as_of_is_stale("bad", 3)
