@@ -65,6 +65,9 @@ class ArchitectureBoundaryCheck:
                 "baseline_warn": baseline_warn,
                 "stale_baseline": stale_baseline,
                 "scc_count": len(sccs),
+                # Packages caught in the largest import cycle; tracked so it only shrinks
+                # (an enforced ceiling needs a Human Gate approved baseline).
+                "largest_scc_size": max((len(scc) for scc in sccs), default=0),
                 "sccs": sccs,
             },
         )

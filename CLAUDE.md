@@ -57,7 +57,7 @@ pytest -q tests/characterization                    # CLI 命令集、路由表�
 python scripts/dev/regen_characterization_golden.py # 仅在有意改变外部接口时重生成并审查 diff
 
 python -m sigforge.governance check --format json   # 治理检查（governance_state 依赖人工闸门，可能为 PENDING）
-ruff check src tests                                # lint（pyflakes 基线，配置在 pyproject.toml）
+ruff check src tests scripts                        # lint（pyflakes 基线；scripts/ 历史脚本按文件豁免，配置在 pyproject.toml）
 cd frontend && npm run dev                          # :3000，/api 代理到 :8000
 cd frontend && npm run build                        # tsc --noEmit + vite build（前端没有单测）
 ```
