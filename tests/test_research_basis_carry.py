@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import importlib.util
 from pathlib import Path
+from tests.conftest import requires_local_data
 
 import pandas as pd
 
@@ -31,6 +32,7 @@ def _row(open_ms: int, basis: float) -> dict:
     }
 
 
+@requires_local_data("data/basis_research/normalized_basis_1h_common.csv")
 def test_fingerprint_verifier() -> None:
     m = _mod()
     assert m.verify_fingerprint("bad") is False

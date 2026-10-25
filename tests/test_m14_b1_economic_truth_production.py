@@ -6,6 +6,7 @@ from sigforge.contracts.economic_scenario import conservative_scenario
 from sigforge.layer7_evolution.alpha.evidence_envelope import AlphaEvidence
 from sigforge.layer7_evolution.alpha.evidence_pipeline import _edge_stats
 from sigforge.layer7_evolution.alpha.evidence_validation import validate_alpha_evidence
+from tests.conftest import requires_local_data
 def _evidence(**over):
     kw = dict(alpha_ref="a", hypothesis_id="h", edge_bps=30.0, gross_edge_bps=47.0, tca_bps=17.0, net_edge_bps=30.0, ci_low=28.0, ci_high=32.0, gross_ci_low_bps=45.0, gross_ci_high_bps=49.0, sample_count=60, certified=True, derivation="d", provenance={}, evidence_fingerprints={"validation_trace_id": "trace-1"}, validated_at="2026-01-01T00:00:00+00:00")
     kw.update(over)
@@ -141,6 +142,7 @@ def _m27_real_evidence():
     return AlphaEvidence(**d["evidence"]), d
 
 
+@requires_local_data("data_runs/real-validation-solusdt-1h/20261008T155405Z/entry/evidence/alpha_evidence.json")
 def test_m27a_real_evidence_eq_independent_fail():
     from sigforge.application.research_qualification_adapter import qualify_research_evidence
     ev, _ = _m27_real_evidence()

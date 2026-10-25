@@ -32,6 +32,7 @@ from sigforge.application.research_foundation_run import (
 )
 from sigforge.contracts.strategy_definition import CanonicalStrategyDefinition
 from sigforge.layer1_data.sources.ohlcv import StaticOHLCVSource
+from tests.conftest import requires_local_data
 
 
 def _synthetic_bars(n: int = 120, *, seed: float = 30000.0) -> list[dict]:
@@ -107,6 +108,7 @@ def _real_insufficient_chain(tmp_path: Path) -> dict:
 
 # M-E-1 — INSUFFICIENT -> NO_CANDIDATE (no fabrication)
 
+@requires_local_data("data/universe/binance_spot_v1.json")
 def test_insufficient_yields_no_candidate(tmp_path) -> None:
     chain = _real_insufficient_chain(tmp_path)
     registry = CandidateRegistry(tmp_path / "candidates.jsonl")
@@ -126,6 +128,7 @@ def test_insufficient_yields_no_candidate(tmp_path) -> None:
 
 # M-E-2 — no candidate -> no package -> certification NOT_RUN
 
+@requires_local_data("data/universe/binance_spot_v1.json")
 def test_no_candidate_no_package_no_certification(tmp_path) -> None:
     chain = _real_insufficient_chain(tmp_path)
     package, precord = candidate_to_package(
@@ -154,6 +157,7 @@ def test_missing_qualification_rejected(tmp_path) -> None:
 
 # M-E-4 — QUALIFIED fixture mechanics (synthetic tmp chain proves wiring)
 
+@requires_local_data("data/universe/binance_spot_v1.json")
 def test_qualified_fixture_cannot_form_candidate_under_wiring_policy(tmp_path) -> None:
     """VS-02M: the criterion wiring policy makes QUALIFIED unreachable while `replication`
     is not wireable (R2 BLOCKED), so this fixture can no longer form a Candidate."""

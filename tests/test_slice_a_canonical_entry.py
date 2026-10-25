@@ -160,6 +160,7 @@ def test_e_no_execution_contact() -> None:
 
 # Test F — real-data smoke (live public klines, read-only, no orders)
 
+@pytest.mark.network
 def test_f_real_data_smoke(tmp_path) -> None:
     entry = asyncio.run(canonical_research_entry(_intent(tmp_path, bars=60)))
     assert entry.dataset_ref.startswith("binance-spot-btcusdt-1h-")

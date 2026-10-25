@@ -13,6 +13,7 @@ from pathlib import Path
 import pytest
 
 from sigforge.application import research_evaluation_identity as rei
+from tests.conftest import requires_local_data
 from sigforge.application.research_evaluation_identity import (
     ComparisonStatus,
     NotComparableReason,
@@ -263,12 +264,14 @@ def test_t_hash_reproducible():
 
 
 # Real data: two persisted runs are NOT comparable (distinct dataset_ref) — honest fact
+@requires_local_data("data/foundation_runs/e2e-real-1", "data/foundation_runs/vs02b-h03")
 def test_real_two_runs_not_comparable_dataset():
     r = compare_run_roots(RUN_E2E, RUN_VS02B)
     assert (r.status, r.reason) == (ComparisonStatus.NOT_COMPARABLE, NotComparableReason.DATASET_MISMATCH)
 
 
 # Real data: self-compare is COMPARABLE + deterministic
+@requires_local_data("data/foundation_runs/e2e-real-1")
 def test_real_self_compare_comparable():
     r1, r2 = compare_run_roots(RUN_E2E, RUN_E2E), compare_run_roots(RUN_E2E, RUN_E2E)
     assert r1.status == ComparisonStatus.COMPARABLE
@@ -283,6 +286,7 @@ def test_real_missing_root_incomplete():
     assert (r.status, r.reason) == (ComparisonStatus.NOT_COMPARABLE, NotComparableReason.INCOMPLETE_RUN)
 
 
+@requires_local_data("data/foundation_runs/e2e-real-1")
 def test_real_read_facts_e2e():
     facts = read_run_facts(RUN_E2E)
     assert facts.measurement_source == "measured"

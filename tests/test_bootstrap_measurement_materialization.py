@@ -26,6 +26,7 @@ from sigforge.contracts.bootstrap_measurement_dataset import (
     verify_dataset_declaration,
 )
 from sigforge.contracts.research_run import compute_research_run_id
+from tests.conftest import requires_local_data
 
 _UNIT_DIR = Path("docs/research/BM-EDGE-ROUNDTRIP-1")
 _DECLARATION = _UNIT_DIR / "measurement_dataset_declaration.json"
@@ -53,6 +54,7 @@ _AUTHORIZED_SCOPE = {
 # -- T3 ------------------------------------------------------------------------
 
 
+@requires_local_data("data/bootstrap_measurement/authorization.jsonl")
 def test_t3_authorization_is_materialized_and_matches_authorized_scope() -> None:
     store = BootstrapMeasurementStore("data")
     authorization = store.find_authorization("BM-AUTH-1")
@@ -99,6 +101,7 @@ def test_t3_authorization_fingerprint_is_reproducible() -> None:
     assert rebuilt.authorization_fingerprint == _AUTH_FP
 
 
+@requires_local_data("data/bootstrap_measurement/authorization.jsonl")
 def test_t3_store_is_append_only_for_authorizations() -> None:
     path = Path("data/bootstrap_measurement/authorization.jsonl")
     assert path.is_file()

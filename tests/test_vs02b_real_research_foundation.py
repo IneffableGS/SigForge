@@ -100,6 +100,7 @@ def _run(config, **kw):
 
 # T1 — real Binance data -> DatasetIdentity (live, small window)
 
+@pytest.mark.network
 def test_t1_real_data_dataset_identity(tmp_path) -> None:
     from sigforge.application.dataset_manifest import build_dataset_identity
     from sigforge.application.research_foundation_run import persist_dataset
@@ -123,6 +124,7 @@ def test_t1_real_data_dataset_identity(tmp_path) -> None:
 
 # T2/T3 — ReplayManifest + ResearchRun from real data
 
+@pytest.mark.network
 def test_t2_replay_and_run_from_real_data(tmp_path) -> None:
     config = FoundationRunConfig(bars=60, ma_fast=5, ma_slow=10, run_root=tmp_path / "run", producer_identity="vs02b-test-v1")
     # Real data through the canonical entry: it fetches the live public klines

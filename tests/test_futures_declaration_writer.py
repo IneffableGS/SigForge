@@ -37,8 +37,22 @@ def _writer():
 
 
 @pytest.fixture()
-def writer():
-    return _writer()
+def writer(tmp_path, monkeypatch):
+    module = _writer()
+    # The remaining campaign budget is read from the measurement ledger; pin it to a
+    # fixed state (5 consumed attempts, 1 valid sample -> 55 / 49 remaining) instead
+    # of the machine's git-ignored data/futures_measurement ledger.
+    ledger = tmp_path / "futures_measurement"
+    ledger.mkdir()
+    (ledger / "attempts.jsonl").write_text(
+        "".join(json.dumps({"attempt_id": f"A{i}", "state": "COMPLETE"}) + "\n" for i in range(5)),
+        encoding="utf-8",
+    )
+    (ledger / "evidence.jsonl").write_text(
+        json.dumps({"status": "COMPLETE_SAMPLE", "economic_sample": {"net_bps": 1}}) + "\n", encoding="utf-8"
+    )
+    monkeypatch.setattr(module, "MEASUREMENT_DIR", ledger)
+    return module
 
 
 def _build(module, **overrides):
