@@ -52,8 +52,13 @@ def risk_based_size(
     min_size_pct: float = 0.01,
     leverage_cap: int = 1,
     max_size_pct: float | None = None,
+    rationale_extra: dict[str, Any] | None = None,
 ) -> SizingVerdict:
-    """Risk-budget sizing proposal (fractions: 2% = 0.02)."""
+    """Risk-budget sizing proposal (fractions: 2% = 0.02).
+
+    ``rationale_extra`` is provenance only (e.g. where ``volatility_pct`` came
+    from); it is merged into the rationale and never changes the size.
+    """
     max_size = (
         float(max_size_pct)
         if max_size_pct is not None
@@ -85,6 +90,7 @@ def risk_based_size(
         "hard_cap_pct": max_size,
         "size_pct_equity": round(size, 6),
         "leverage_cap": int(leverage_cap),
+        **(rationale_extra or {}),
     }
     return SizingVerdict(
         size_pct_equity=round(size, 6),
