@@ -79,6 +79,38 @@ class FactorPanelStore:
                 rows,
             )
 
+    def upsert_many(
+        self,
+        *,
+        factor_rows: list[tuple[str, str, str, str, float, str]],
+        forward_rows: list[tuple[str, str, str, str, float]],
+    ) -> None:
+        """Bulk form of upsert_factors / upsert_forward_returns in one transaction.
+
+        factor_rows: (ts, exchange, symbol, factor_id, value, tier);
+        forward_rows: (ts, exchange, symbol, horizon, return_pct). Same conflict
+        semantics as the single-row methods.
+        """
+        with sqlite3.connect(self._path) as conn:
+            conn.executemany(
+                """
+                INSERT INTO factor_values (ts, exchange, symbol, factor_id, value, tier)
+                VALUES (?, ?, ?, ?, ?, ?)
+                ON CONFLICT(ts, exchange, symbol, factor_id)
+                DO UPDATE SET value=excluded.value, tier=excluded.tier
+                """,
+                factor_rows,
+            )
+            conn.executemany(
+                """
+                INSERT INTO forward_returns (ts, exchange, symbol, horizon, return_pct)
+                VALUES (?, ?, ?, ?, ?)
+                ON CONFLICT(ts, exchange, symbol, horizon)
+                DO UPDATE SET return_pct=excluded.return_pct
+                """,
+                forward_rows,
+            )
+
     def upsert_forward_returns(
         self,
         *,

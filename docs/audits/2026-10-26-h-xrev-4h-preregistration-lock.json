@@ -1,0 +1,30 @@
+{
+  "unit": "H-XREV-4H",
+  "hypothesis": "H1: universe v2 cross-sectional 4h reversal (long bottom 30% / short top 30% by trailing 4h return) earns a positive net return over the next 4h after 34 bps per period",
+  "frozen_at_utc": "2026-10-25T20:00:00Z",
+  "newest_panel_ts_at_freeze": "2026-10-25T12:00:00Z",
+  "discovery_context": "exploratory scan of the prior year (in sample): ret_4h rank IC -0.041, t -6.4, before costs",
+  "factor": "ret_4h",
+  "expected_direction": "short (reversal)",
+  "quantile": 0.3,
+  "horizon": "4h",
+  "cost_bps_per_period": 34.0,
+  "min_periods_for_single_evaluation": 360,
+  "gate": {
+    "min_trades": 50,
+    "net_edge_bps_gt": 0,
+    "ci_low_bps_gte": 22.0,
+    "bootstrap": "time_block_bootstrap_mean_ci block_size=6 seed=0 n_boot=2000"
+  },
+  "tests_conducted": 1,
+  "authorization": [
+    "OI-11 plan step 3",
+    "owner approval 2026-10-26"
+  ],
+  "hash_rule": "sha256 of the file bytes with CRLF normalized to LF",
+  "files": {
+    "docs/research/2026-10-26-h-xrev-4h-preregistration.md": "dff6d05713b41f0274f20674cc491a22cda798e4a1b72875cc63c3791d186251",
+    "src/sigforge/layer7_evolution/research/h_xrev.py": "99573c976492aeed379938d14c67071fb422e75ab110a96d788ddc129652e087",
+    "scripts/research/h_xrev_evaluate.py": "353d8d8614d429ded407aaee6c1f7d49bec523096dd2c7a0194906d5b50d5a74"
+  }
+}

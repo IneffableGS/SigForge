@@ -54,13 +54,14 @@ export const SettingsChannelCenter: React.FC = () => {
   const [config, setConfig] = useState<NotificationConfigState>({
     smtp: {
       enabled: false,
-      host: 'smtp.gmail.com',
-      port: 587,
-      secure: false,
-      auth_user: 'quant-ops@internal.net',
-      auth_pass: '********',
-      sender_address: 'sigforge-ops@internal.net',
-      recipient_emails: ['ineffable.gs@gmail.com'],
+      // QQ Mail: user name = full QQ address, password = authorization code (授权码).
+      host: 'smtp.qq.com',
+      port: 465,
+      secure: true,
+      auth_user: '',
+      auth_pass: '',
+      sender_address: '',
+      recipient_emails: [],
     },
     feishu: {
       enabled: true,
@@ -78,7 +79,7 @@ export const SettingsChannelCenter: React.FC = () => {
     last_updated_utc: new Date().toISOString(),
   });
 
-  const [recipientInput, setRecipientInput] = useState('ineffable.gs@gmail.com');
+  const [recipientInput, setRecipientInput] = useState('');
   const [windowInput, setWindowInput] = useState<string>('5');
   const [testingChannel, setTestingChannel] = useState<'EMAIL' | 'FEISHU' | null>(null);
   const [testResult, setTestResult] = useState<{ channel: string; success: boolean; message: string } | null>(null);
@@ -156,7 +157,9 @@ export const SettingsChannelCenter: React.FC = () => {
         channel,
         success: data.success,
         message: data.success
-          ? `Dispatched successfully to ${data.target || channel}. Message ID: ${data.message_id || 'OK'}`
+          ? data.message_sent === false
+            ? 'SMTP 连接与登录成功（仅校验，未发送邮件；告警邮件由数据源健康事件触发）'
+            : `Dispatched successfully to ${data.target || channel}. Message ID: ${data.message_id || 'OK'}`
           : `Delivery failed: ${data.error || 'Check network configuration'}`,
       });
     } catch (err: unknown) {

@@ -295,8 +295,47 @@ def test_health_event_goes_through_the_notification_contract() -> None:
 
     from sigforge.notifications.policy import NotificationPolicy
 
-    decision = NotificationPolicy().evaluate(event, previous_state=None)
-    assert decision.human_priority == "P3"  # operational events are recorded, not pushed (policy-owned)
+    # HG-NOTIFY-EMAIL-1026: without evidence it stays P3; with evidence it is P2.
+    assert NotificationPolicy().evaluate(event, previous_state=None).human_priority == "P3"
+    with_evidence = module.build_health_event(
+        {"source_id": "farside_btc", "name": "Farside", "category": "flows", "from": "OK", "to": "DOWN",
+         "at": NOW.isoformat()}, evidence_ref="source_health:latest.json@x")
+    decision = NotificationPolicy().evaluate(with_evidence, previous_state=None)
+    assert decision.human_priority == "P2" and decision.deliver
+
+
+def test_transitions_are_emailed_through_the_dispatcher(tmp_path: Path, monkeypatch) -> None:
+    import importlib.util
+
+    from sigforge.notifications.adapters import email as email_mod
+
+    sent = []
+
+    class FakeServer:
+        def send_message(self, msg):
+            sent.append(msg)
+            return {}
+
+        def quit(self):
+            pass
+
+    monkeypatch.setattr(email_mod, "_connect", lambda settings: FakeServer())
+    monkeypatch.setenv("SIGFORGE_NOTIFY_MAX_ATTEMPTS", "1")
+    (tmp_path / "notifications").mkdir()
+    (tmp_path / "notifications" / "config.json").write_text(json.dumps({"smtp": {
+        "enabled": True, "host": "smtp.qq.com", "port": 465, "secure": True, "auth_user": "me@qq.com",
+        "auth_pass": "code", "sender_address": "other@example.org", "recipient_emails": ["me@qq.com"]}}),
+        encoding="utf-8")
+    spec = importlib.util.spec_from_file_location(
+        "probe_source_health", Path(__file__).resolve().parents[1] / "scripts" / "ops" / "probe_source_health.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    outcomes = module._dispatch(tmp_path, [{"source_id": "farside_btc", "name": "Farside", "category": "flows",
+                                           "from": "OK", "to": "DOWN", "at": NOW.isoformat()}])
+    assert outcomes[0]["delivered"] is True and outcomes[0]["human_priority"] == "P2"
+    [msg] = sent
+    assert msg["From"] == "me@qq.com"  # QQ rejects a From other than the login account
+    assert "Farside: OK -> DOWN" in msg["Subject"]
 
 
 def test_digest_reaches_the_snapshot_and_the_report_line(tmp_path: Path) -> None:
