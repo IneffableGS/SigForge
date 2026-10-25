@@ -1,0 +1,20 @@
+# ARM64 research environment (OI-24, docs/ops/arm64-research-env.md).
+# Versions that differ from the main x64 environment only where Windows ARM64
+# has no wheel; everything else is pinned to the main environment's versions so
+# numeric results stay comparable.
+#
+# Forced by Windows ARM64 (no win_arm64 wheel for the main versions):
+ccxt==4.5.64            # 4.5.65+ require cryptography 50.x
+cryptography==46.0.3    # last release with a win_arm64 wheel
+# Pinned to the main environment (2026-10-25):
+numpy==2.4.6
+pandas==3.0.3
+scikit-learn==1.9.0
+scipy==1.17.1
+lightgbm==4.6.0         # built from source with the MSVC ARM64 toolchain
+pydantic==2.13.4
+pydantic-core==2.46.4
+fastapi==0.136.3
+websockets==15.0.1
+openai==2.43.0
+zlib-ng==1.0.0          # ccxt dependency, built from source
