@@ -18,7 +18,7 @@ from sigforge.core.observability.analysis_trace.export import (
 from sigforge.core.observability.analysis_trace.gc import gc_hot_traces
 from sigforge.core.observability.analysis_trace.models import AnalysisTraceRecord, SpanRecord
 from sigforge.core.observability.analysis_trace.replay import replay_trace
-from sigforge.core.observability.analysis_trace.store import AnalysisTraceStore
+from sigforge.core.observability.analysis_trace.store import AnalysisTraceStore, trace_root
 
 _PREVIEW_CHARS = 500
 _TRACE_LOAD_ERRORS = (KeyError, FileNotFoundError, ColdBundleIncompleteError)
@@ -26,8 +26,7 @@ _TRACE_LOAD_ERRORS = (KeyError, FileNotFoundError, ColdBundleIncompleteError)
 
 def _store() -> AnalysisTraceStore:
     settings = load_sigforge_settings()
-    root = Path(settings.observability.analysis_trace.data_root)
-    return AnalysisTraceStore(root)
+    return AnalysisTraceStore(trace_root(settings.observability.analysis_trace.data_root))
 
 
 def _trace_to_dict(tr: AnalysisTraceRecord) -> dict[str, Any]:
@@ -261,7 +260,7 @@ def cmd_replay(args: argparse.Namespace) -> int:
 
 def cmd_gc(args: argparse.Namespace) -> int:
     settings = load_sigforge_settings()
-    store = AnalysisTraceStore(Path(settings.observability.analysis_trace.data_root))
+    store = AnalysisTraceStore(trace_root(settings.observability.analysis_trace.data_root))
     retention = settings.observability.analysis_trace.hot_retention_days
     dry_run = bool(args.dry_run)
     result = gc_hot_traces(store, retention_days=retention, dry_run=dry_run)
