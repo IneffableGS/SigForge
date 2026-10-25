@@ -25,27 +25,45 @@ HORIZON = "4h"
 
 
 def _bar_ms(timeframe: str) -> int:
-    if not timeframe.endswith("h"):
-        raise ValueError("timeframe must be hourly (e.g. 4h)")
-    return int(timeframe[:-1]) * 3600 * 1000
+    unit, n = timeframe[-1:], timeframe[:-1]
+    if unit not in ("h", "d") or not n.isdigit():
+        raise ValueError("timeframe must be hourly or daily (e.g. 4h, 1d)")
+    return int(n) * (24 if unit == "d" else 1) * 3600 * 1000
 
 
-def factors_from_known_closes(closes: list[float]) -> dict[str, float]:
+def _span_label(timeframe: str, bars: int) -> str:
+    return f"{int(timeframe[:-1]) * bars}{timeframe[-1]}"
+
+
+def factor_ids_for(timeframe: str) -> tuple[str, str, str]:
+    """(1-bar return, 6-bar return, 7-close volatility) ids for a timeframe.
+
+    4h keeps the Phase 10 ids (ret_4h, ret_24h, vol_24h); 1h gives ret_1h,
+    ret_6h, vol_6h and 1d gives ret_1d, ret_6d, vol_6d.
+    """
+    _bar_ms(timeframe)
+    six = _span_label(timeframe, 6)
+    return (f"ret_{timeframe}", f"ret_{six}", f"vol_{six}")
+
+
+def factors_from_known_closes(closes: list[float], *, timeframe: str = "4h") -> dict[str, float]:
     """PIT factors from closes of bars fully closed before the target ts.
 
     Requires >= 7 closes for all three factors; fewer -> fewer factors (never
-    fabricated). ret_4h = last/last-1 - 1; ret_24h = last/last-7 - 1;
-    vol_24h = stdev of last 7 closes (normalized by mean).
+    fabricated). With 4h bars: ret_4h = last/last-1 - 1; ret_24h =
+    last/last-7 - 1; vol_24h = stdev of last 7 closes (normalized by mean).
+    Other timeframes use the same bar counts under ``factor_ids_for`` names.
     """
+    ret_1, ret_6, vol_6 = factor_ids_for(timeframe)
     out: dict[str, float] = {}
     if len(closes) >= 2:
-        out["ret_4h"] = closes[-1] / closes[-2] - 1.0
+        out[ret_1] = closes[-1] / closes[-2] - 1.0
     if len(closes) >= 7:
-        out["ret_24h"] = closes[-1] / closes[-7] - 1.0
+        out[ret_6] = closes[-1] / closes[-7] - 1.0
         window = closes[-7:]
         mean = sum(window) / len(window)
         if mean:
-            out["vol_24h"] = statistics.stdev(window) / mean
+            out[vol_6] = statistics.stdev(window) / mean
     return out
 
 
@@ -91,7 +109,7 @@ def build_factor_panel(
             ts = bar["ts"]
             # PIT-1: closes of bars fully closed at ts (start <= ts - 4h)
             known_closes = [float(b["close"]) for b in bars[:i]]
-            factors = factors_from_known_closes(known_closes)
+            factors = factors_from_known_closes(known_closes, timeframe=timeframe)
             if factors:
                 factor_store.upsert_factors(
                     ts=ts, exchange=exchange, symbol=symbol, factors=factors,
@@ -103,7 +121,7 @@ def build_factor_panel(
                 prev = float(bars[i - 1]["close"])
                 fwd = forward_from_closes(prev, float(bar["close"]))
                 factor_store.upsert_forward_returns(
-                    ts=ts, exchange=exchange, symbol=symbol, returns={HORIZON: fwd},
+                    ts=ts, exchange=exchange, symbol=symbol, returns={timeframe: fwd},
                 )
                 forward_ts += 1
             else:
@@ -118,8 +136,8 @@ def build_factor_panel(
         "fingerprint": universe.get("fingerprint"),
         "exchange": exchange,
         "timeframe": timeframe,
-        "horizon": HORIZON,
-        "factors": list(FACTOR_IDS),
+        "horizon": timeframe,
+        "factors": list(factor_ids_for(timeframe)),
         "symbols_with_data": sum(1 for s in per_symbol.values() if s["bars"] > 0),
         "symbols_total": len(per_symbol),
         "total_factor_ts": total_ts,
