@@ -352,6 +352,31 @@ def _round(value: float | None) -> float | None:
     return None if value is None else round(value, 1)
 
 
+_FAILING = (STATUS_DEGRADED, STATUS_DOWN)
+
+
+def status_transitions(previous: dict[str, Any] | None, current: dict[str, Any]) -> list[dict[str, Any]]:
+    """Probed sources whose status entered or left DEGRADED / DOWN since ``previous``.
+
+    UNKNOWN and NOT_PROBED never count as a recovery or a failure: a source that
+    simply was not probed has not recovered.
+    """
+    before = {r["source_id"]: r["status"] for r in (previous or {}).get("sources", [])}
+    out = []
+    for row in current.get("sources", []):
+        old, new = before.get(row["source_id"]), row["status"]
+        if old is None or old == new:
+            continue
+        if new in _FAILING or (old in _FAILING and new == STATUS_OK):
+            out.append({
+                "source_id": row["source_id"], "name": row["name"], "category": row["category"],
+                "from": old, "to": new, "last_error": row.get("last_error"),
+                "availability_pct": row.get("availability_pct"),
+                "at": current.get("generated_at"),
+            })
+    return out
+
+
 # --- passive observations (real fetches through MarketDataHub) -----------------
 
 _URL_QUERY = re.compile(r"(https?://[^\s'\"?]+)\?[^\s'\"]*")

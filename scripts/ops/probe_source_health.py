@@ -1,8 +1,12 @@
 """Probe every key-free external data source once and store the samples (observation only).
 
-Writes ONLY data/source_health/probes.db (samples older than 30 days are pruned)
-and data/source_health/latest.json (the current health report). No decision,
-research or execution command is run; no credential is read or sent.
+Writes ONLY data/source_health/probes.db (samples older than 30 days are pruned),
+data/source_health/latest.json (the current health report) and
+data/source_health/transitions.ndjson (sources entering or leaving
+DEGRADED / DOWN). Each transition is also emitted as a ``data.source_health``
+NotificationEvent through the NotificationDispatcher (the notification policy
+decides the human priority; today it records operational events as P3). No
+decision, research or execution command is run; no credential is read or sent.
 
 Exit codes: 0 = every probed source answered usably, 2 = some failed, 3 = all failed.
 
@@ -26,7 +30,41 @@ from sigforge.layer1_data.source_health import (
     default_targets,
     health_report,
     probe_targets,
+    status_transitions,
 )
+
+
+def build_health_event(transition: dict):
+    """Producer-side fact for one status transition (no priority decided here)."""
+    from sigforge.notifications.event import NotificationEvent
+
+    at = datetime.fromisoformat(transition["at"]) if transition.get("at") else datetime.now(timezone.utc)
+    title = f"[SigForge Data] {transition['name']}: {transition['from']} -> {transition['to']}"
+    body = (f"source={transition['source_id']} category={transition['category']} "
+            f"availability={transition.get('availability_pct')}% last_error={transition.get('last_error')}")
+    return NotificationEvent(
+        event_type="data.source_health",
+        entity="data_source",
+        entity_id=transition["source_id"],
+        state="healthy" if transition["to"] == "OK" else transition["to"].lower(),
+        source="scheduled",
+        observed_at_utc=at,
+        payload={"title": title, "body": body, **transition},
+    )
+
+
+def _dispatch(data_dir: Path, transitions: list[dict]) -> list[dict]:
+    if not transitions:
+        return []
+    from sigforge.notifications.adapters.feishu import FeishuChannelAdapter
+    from sigforge.notifications.dispatcher import NotificationDispatcher
+
+    adapter = FeishuChannelAdapter()
+    if not adapter.configured:
+        return [{"source_id": t["source_id"], "delivered": "log_only"} for t in transitions]
+    dispatcher = NotificationDispatcher.for_data_dir(data_dir, channels={adapter.name: adapter})
+    return [{"source_id": t["source_id"], **dispatcher.dispatch(build_health_event(t)).to_dict()}
+            for t in transitions]
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -46,7 +84,18 @@ def main(argv: list[str] | None = None) -> int:
     store.prune(now=datetime.now(timezone.utc))
     report = health_report(data_dir, targets)
     latest = data_dir / DB_PATH.parent / "latest.json"
+    try:
+        previous = json.loads(latest.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        previous = None
     latest.write_text(json.dumps(report, indent=2, ensure_ascii=False), encoding="utf-8")
+    transitions = status_transitions(previous, report)
+    if transitions:
+        outcomes = _dispatch(data_dir, transitions)
+        with (latest.parent / "transitions.ndjson").open("a", encoding="utf-8") as fh:
+            for t, o in zip(transitions, outcomes):
+                fh.write(json.dumps({**t, "notification": o}, sort_keys=True) + "\n")
+        print(f"transitions={len(transitions)}")
 
     failed = sorted(s["source_id"] for s in samples if not s["ok"])
     print(f"probed={len(samples)} failed={len(failed)} {' '.join(failed)}".rstrip())

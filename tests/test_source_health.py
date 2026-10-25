@@ -265,3 +265,35 @@ def test_report_includes_stream_gap_summary(tmp_path: Path) -> None:
     assert health_report(tmp_path / "none", [JSON_T], now=NOW)["stream_gaps"] is None
     rows = {r["source_id"]: r for r in health_report(tmp_path, default_targets(), now=NOW)["sources"]}
     assert rows["fred"]["observed_via"] == "enhanced_macro"
+
+
+def test_status_transitions_only_for_failures_and_recoveries() -> None:
+    from sigforge.layer1_data.source_health import status_transitions
+
+    def report(**statuses):
+        return {"generated_at": NOW.isoformat(),
+                "sources": [{"source_id": k, "name": k, "category": "market", "status": v} for k, v in statuses.items()]}
+
+    prev = report(a="OK", b="DOWN", c="OK", d="UNKNOWN", e="DEGRADED")
+    cur = report(a="DOWN", b="OK", c="UNKNOWN", d="OK", e="DOWN", f="DOWN")
+    moves = {t["source_id"]: (t["from"], t["to"]) for t in status_transitions(prev, cur)}
+    assert moves == {"a": ("OK", "DOWN"), "b": ("DOWN", "OK"), "e": ("DEGRADED", "DOWN")}
+    assert status_transitions(None, cur) == []
+
+
+def test_health_event_goes_through_the_notification_contract() -> None:
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location(
+        "probe_source_health", Path(__file__).resolve().parents[1] / "scripts" / "ops" / "probe_source_health.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    event = module.build_health_event({"source_id": "farside_btc", "name": "Farside", "category": "flows",
+                                       "from": "OK", "to": "DOWN", "at": NOW.isoformat()})
+    assert event.event_type == "data.source_health" and event.state == "down"
+    assert event.source == "scheduled" and event.severity_hint is None  # the policy decides priority
+
+    from sigforge.notifications.policy import NotificationPolicy
+
+    decision = NotificationPolicy().evaluate(event, previous_state=None)
+    assert decision.human_priority == "P3"  # operational events are recorded, not pushed (policy-owned)
