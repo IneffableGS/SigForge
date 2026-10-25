@@ -55,6 +55,7 @@ class DataPerspective(BaseModel):
     sparkline: str = ""
     data_quality: DataQualityReport
     data_gate_line: str | None = None
+    source_health_line: str | None = None
 
 
 class IntelligenceSection(BaseModel):

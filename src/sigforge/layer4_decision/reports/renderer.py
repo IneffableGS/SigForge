@@ -107,6 +107,8 @@ class ReportRenderer:
         )
         if d.data_gate_line:
             lines.append(f"- **{d.data_gate_line}**")
+        if d.source_health_line:
+            lines.append(f"- 数据源: {d.source_health_line}")
         lines.append("")
         if report.provenance and report.provenance.lines:
             lines.extend(

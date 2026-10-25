@@ -420,6 +420,12 @@ class MarketDataHub:
         )
         quality = assess_data_quality(snapshot)
         snapshot.metadata["data_quality"] = quality.model_dump(mode="json")
+        digest = getattr(self._fetch_observer, "digest", None)
+        if digest is not None:
+            try:
+                snapshot.metadata["source_health"] = digest()
+            except Exception:  # noqa: BLE001 - observation only
+                logger.debug("source health digest failed", exc_info=True)
 
         if publish and self._bus is not None:
             await self._bus.publish(

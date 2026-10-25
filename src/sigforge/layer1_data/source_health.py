@@ -400,14 +400,48 @@ def redact(text: str | None) -> str | None:
     return _SECRET_PARAM.sub(r"\1=<redacted>", _URL_QUERY.sub(r"\1?<redacted>", text))
 
 
-def fetch_observer(data_dir: str | Path):
-    """Observer for ``MarketDataHub.set_fetch_observer`` writing to the probe store."""
-    store = SourceHealthStore(Path(data_dir) / DB_PATH)
+class FetchObserver:
+    """Observer for ``MarketDataHub.set_fetch_observer`` writing to the probe store.
 
-    def observe(source_id: str, ok: bool, latency_ms: float | None, error: str | None) -> None:
-        store.observe(source_id, ok=ok, latency_ms=latency_ms, error=redact(error))
+    ``digest()`` is attached to each snapshot so the analysis report can say
+    which external sources were failing when it was produced.
+    """
 
-    return observe
+    def __init__(self, data_dir: str | Path) -> None:
+        self._data_dir = Path(data_dir)
+        self._store = SourceHealthStore(self._data_dir / DB_PATH)
+
+    def __call__(self, source_id: str, ok: bool, latency_ms: float | None, error: str | None) -> None:
+        self._store.observe(source_id, ok=ok, latency_ms=latency_ms, error=redact(error))
+
+    def digest(self) -> dict[str, Any] | None:
+        return health_digest(self._data_dir)
+
+
+def fetch_observer(data_dir: str | Path) -> FetchObserver:
+    return FetchObserver(data_dir)
+
+
+def health_digest(data_dir: str | Path, *, now: datetime | None = None) -> dict[str, Any] | None:
+    """Compact view of the latest probe report (``latest.json``), or None if absent."""
+    path = Path(data_dir) / DB_PATH.parent / "latest.json"
+    try:
+        report = json.loads(path.read_text(encoding="utf-8"))
+        generated = datetime.fromisoformat(str(report["generated_at"]))
+    except (OSError, ValueError, KeyError):
+        return None
+    now = now or datetime.now(timezone.utc)
+    return {
+        "generated_at": generated.isoformat(),
+        "stale": (now - generated).total_seconds() > STALE_AFTER_S,
+        "counts": report.get("counts") or {},
+        "failing": [
+            {"source_id": r["source_id"], "name": r.get("name"), "status": r["status"],
+             "last_error": r.get("last_error")}
+            for r in report.get("sources", []) + report.get("local", [])
+            if r.get("status") in _FAILING
+        ],
+    }
 
 
 def attach_fetch_observer(hub: Any, data_dir: str | Path | None) -> None:
