@@ -408,9 +408,7 @@ observability:
       max_artifact_bytes: 2000000
       max_calc_steps_per_span: 200
 
-
-# --- Phase 4: Operational Reliability flags (flag-gated, safe defaults were OFF) ---
-observability:
+  # --- Phase 4: Operational Reliability flags (flag-gated, safe defaults were OFF) ---
   ops:
     ops_alerts_v0: true
     ops_stops_v0: true

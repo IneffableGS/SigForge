@@ -68,7 +68,7 @@ async def test_etf_flow_degraded_without_url():
 
 
 @pytest.mark.asyncio
-async def test_stack_merges_etf_flow(monkeypatch):
+async def test_stack_merges_etf_flow(monkeypatch, tmp_path):
     async def fake_binance(query):
         return {
             "status": "degraded",
@@ -84,7 +84,16 @@ async def test_stack_merges_etf_flow(monkeypatch):
             "source": "etf_flow",
         }
 
-    stack = DerivativesStackSource("", coinglass_enabled=True, etf_source=EtfFlowSource(url="https://x"))
+    # Isolated from live liquidation feeds (repo rollup store, WS listener, Coinalyze / Xoomar).
+    stack = DerivativesStackSource(
+        "",
+        coinglass_enabled=True,
+        etf_source=EtfFlowSource(url="https://x"),
+        binance_rollup_db_path=str(tmp_path / "liquidation_rollup.db"),
+        binance_ws_autostart=False,
+        coinalyze_enabled=False,
+        xoomar_enabled=False,
+    )
     monkeypatch.setattr(stack._binance, "fetch", fake_binance)
     monkeypatch.setattr(stack._etf, "fetch", fake_etf)
     payload = await stack.fetch(DataQuery(symbol="BTC/USDT", kind=DataKind.DERIVATIVES))
