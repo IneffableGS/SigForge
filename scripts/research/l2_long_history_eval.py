@@ -10,8 +10,10 @@ OOS points to say so. Nothing here trains or replaces a production artifact.
   interest history, so its OI features cannot be rebuilt for a long window.
 - No calibration: the trainer fits isotonic calibration on the same OOS points it
   then scores, so calibrated metrics would be in-sample.
-- Baselines on the same OOS points: always-up, momentum (sign of the trailing
-  horizon return) and climatology Brier (training base rate before each point).
+- Baselines on the same OOS points: always-up, majority class (the training
+  base rate before each point decides up / not up; labels need > +0.1%, so "not
+  up" is usually the majority), momentum (sign of the trailing horizon return)
+  and climatology Brier (training base rate before each point).
 - Statistics: Wilson 95% interval for accuracy; exact two-sided binomial test on
   the discordant pairs (McNemar) against the best accuracy baseline.
 
@@ -96,7 +98,7 @@ def evaluate(symbol: str, bars: list[OHLCVBar], horizon: int, *, step: int, min_
         len(rows), min_train_samples=min_train, step=step, purge_gap=horizon))
 
     n = len(result.oos_predictions)
-    model_hits = up_hits = mom_hits = 0
+    model_hits = up_hits = maj_hits = mom_hits = 0
     brier_model = brier_clim = 0.0
     per_point = []
     for p in result.oos_predictions:
@@ -110,15 +112,18 @@ def evaluate(symbol: str, bars: list[OHLCVBar], horizon: int, *, step: int, min_
         model_ok = (prob > 0.5) == (y == 1)
         up_ok = y == 1
         mom_ok = (trailing > 0) == (y == 1)
+        maj_ok = (base_rate > 0.5) == (y == 1)
         model_hits += model_ok
         up_hits += up_ok
+        maj_hits += maj_ok
         mom_hits += mom_ok
         brier_model += (prob - y) ** 2
         brier_clim += (base_rate - y) ** 2
-        per_point.append((model_ok, up_ok, mom_ok))
+        per_point.append((model_ok, up_ok, mom_ok, maj_ok))
 
     best_name, best_hits, best_idx = max(
-        (("always_up", up_hits, 1), ("momentum", mom_hits, 2)), key=lambda t: t[1])
+        (("always_up", up_hits, 1), ("momentum", mom_hits, 2), ("majority", maj_hits, 3)),
+        key=lambda t: t[1])
     model_only = sum(1 for pt in per_point if pt[0] and not pt[best_idx])
     best_only = sum(1 for pt in per_point if pt[best_idx] and not pt[0])
     lo, hi = wilson(model_hits, n)
@@ -132,6 +137,7 @@ def evaluate(symbol: str, bars: list[OHLCVBar], horizon: int, *, step: int, min_
         "model_accuracy_wilson95": [lo, hi],
         "always_up_accuracy": up_hits / n if n else None,
         "momentum_accuracy": mom_hits / n if n else None,
+        "majority_accuracy": maj_hits / n if n else None,
         "brier_model_raw": brier_model / n if n else None,
         "brier_climatology": brier_clim / n if n else None,
         "best_baseline": best_name,
@@ -152,7 +158,12 @@ def main() -> int:
     ap.add_argument("--step", type=int, default=24)
     ap.add_argument("--min-train", type=int, default=720)
     ap.add_argument("--out", type=Path, required=True)
+    ap.add_argument("--threads", type=int, default=None, help="OpenMP threads per process (LightGBM)")
     args = ap.parse_args()
+    if args.threads:
+        import os
+
+        os.environ["OMP_NUM_THREADS"] = str(args.threads)
 
     now_ms = int(datetime.now(timezone.utc).timestamp() * 1000)
     report = {
@@ -171,7 +182,8 @@ def main() -> int:
             res = evaluate(symbol, bars, horizon, step=args.step, min_train=args.min_train)
             report["results"].append(res)
             print(json.dumps({k: res[k] for k in ("symbol", "horizon", "oos_points", "model_accuracy",
-                                                    "always_up_accuracy", "momentum_accuracy",
+                                                    "always_up_accuracy", "majority_accuracy",
+                                                    "momentum_accuracy",
                                                     "brier_model_raw", "brier_climatology",
                                                     "mcnemar_p_two_sided")}), flush=True)
     args.out.parent.mkdir(parents=True, exist_ok=True)

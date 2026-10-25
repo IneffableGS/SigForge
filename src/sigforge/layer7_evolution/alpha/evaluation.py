@@ -14,6 +14,7 @@ from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
 from typing import Any
 
+from sigforge.layer2_forecast.risk_metrics import sharpe as sharpe_ratio
 from sigforge.layer7_evolution.alpha.decay import (
     information_coefficient,
     rolling_ic_stability,
@@ -180,11 +181,7 @@ def evaluate_alpha_from_records(
         return AlphaScore(kind=kind, symbol=symbol, samples=len(returns))
 
     ic = information_coefficient(directional) if directional else None
-    mean = sum(returns) / len(returns)
-    std = math.sqrt(
-        max(sum((r - mean) ** 2 for r in returns) / len(returns), 0.0)
-    )
-    sharpe = (mean - config.sharpe_rf) / std if std > 1e-12 else None
+    sharpe = sharpe_ratio([r - config.sharpe_rf for r in returns])
     hit_rate = sum(1 for r in returns if r > 0) / len(returns)
     drawdown = _max_drawdown(returns)
     turnover = len(returns) / max(config.window_days, 1)

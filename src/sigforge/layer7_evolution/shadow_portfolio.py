@@ -14,6 +14,8 @@ from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
+from sigforge.layer2_forecast.risk_metrics import sharpe as sharpe_ratio
+
 
 _ANNUALIZATION_FACTOR = math.sqrt(365.0)
 
@@ -127,10 +129,8 @@ def _stats_from_daily(
     if not daily:
         return ShadowSeriesStats(records=records, pnl=pnl)
     mean = sum(daily) / len(daily)
-    std = math.sqrt(
-        max(sum((r - mean) ** 2 for r in daily) / len(daily), 0.0)
-    )
-    sharpe = (mean - rf) / std if std > 1e-12 else None
+    std = math.sqrt(sum((r - mean) ** 2 for r in daily) / (len(daily) - 1)) if len(daily) > 1 else 0.0
+    sharpe = sharpe_ratio([r - rf for r in daily])
     annualized = sharpe * _ANNUALIZATION_FACTOR if sharpe is not None else None
     return ShadowSeriesStats(
         records=records,

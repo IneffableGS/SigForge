@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import math
+from datetime import datetime
 
 from sigforge.layer2_factor.registry import zscore_cross_section
 from sigforge.layer2_factor.schema import FactorICResult
@@ -36,6 +37,42 @@ def pearson(xs: list[float], ys: list[float]) -> float | None:
     return num / (den_x * den_y)
 
 
+def average_ranks(values: list[float]) -> list[float]:
+    """1-based ranks with ties sharing their average rank."""
+    order = sorted(range(len(values)), key=lambda i: values[i])
+    ranks = [0.0] * len(values)
+    i = 0
+    while i < len(order):
+        j = i
+        while j + 1 < len(order) and values[order[j + 1]] == values[order[i]]:
+            j += 1
+        for k in range(i, j + 1):
+            ranks[order[k]] = (i + j) / 2 + 1
+        i = j + 1
+    return ranks
+
+
+def spearman(xs: list[float], ys: list[float]) -> float | None:
+    if len(xs) != len(ys):
+        return None
+    return pearson(average_ranks(xs), average_ranks(ys))
+
+
+def cross_sectional_rank_ic_at_ts(
+    panel: dict[str, dict[str, float]],
+    forward: dict[str, float],
+    factor_id: str,
+) -> float | None:
+    xs: list[float] = []
+    ys: list[float] = []
+    for sym, ret in forward.items():
+        fac = panel.get(sym, {})
+        if factor_id in fac:
+            xs.append(float(fac[factor_id]))
+            ys.append(float(ret))
+    return spearman(xs, ys)
+
+
 def cross_sectional_ic_at_ts(
     panel: dict[str, dict[str, float]],
     forward: dict[str, float],
@@ -52,6 +89,18 @@ def cross_sectional_ic_at_ts(
     return pearson(xs, ys)
 
 
+def _window_span(timestamps: list[str]) -> dict[str, object]:
+    """First / last sampled timestamp and the days between them (None if unparseable)."""
+    if not timestamps:
+        return {}
+    start, end = min(timestamps), max(timestamps)
+    try:
+        span = (datetime.fromisoformat(end) - datetime.fromisoformat(start)).total_seconds() / 86_400
+    except ValueError:
+        span = None
+    return {"window_start_ts": start, "window_end_ts": end, "window_span_days": span}
+
+
 def compute_ic_from_store(
     store: FactorPanelStore,
     *,
@@ -62,6 +111,8 @@ def compute_ic_from_store(
 ) -> FactorICResult:
     timestamps = store.list_timestamps(exchange=exchange, limit=max(window_days, 10))
     ics: list[float] = []
+    rank_ics: list[float] = []
+    sampled_ts: list[str] = []
     for ts in timestamps:
         panel = store.load_panel(ts=ts, exchange=exchange)
         forward = store.load_forward_returns(ts=ts, exchange=exchange, horizon=horizon)
@@ -70,6 +121,10 @@ def compute_ic_from_store(
         ic = cross_sectional_ic_at_ts(panel, forward, factor_id)
         if ic is not None:
             ics.append(ic)
+            sampled_ts.append(ts)
+        rank_ic = cross_sectional_rank_ic_at_ts(panel, forward, factor_id)
+        if rank_ic is not None:
+            rank_ics.append(rank_ic)
 
     if not ics:
         return FactorICResult(
@@ -93,6 +148,9 @@ def compute_ic_from_store(
         sample_n=len(ics),
     )
     return FactorICResult(
+        **_window_span(sampled_ts),
+        rank_ic_mean=sum(rank_ics) / len(rank_ics) if rank_ics else None,
+        rank_ic_ir=information_ratio(rank_ics),
         factor_id=factor_id,
         horizon=horizon,
         window_days=window_days,

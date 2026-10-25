@@ -24,6 +24,14 @@ class FactorICResult(BaseModel):
     ic_ir: float | None = None
     hit_rate: float | None = None
     sample_n: int = 0
+    # Spearman (rank) IC: robust to outliers and monotonic non-linear relations.
+    rank_ic_mean: float | None = None
+    rank_ic_ir: float | None = None
+    # ``window_days`` is a count of panel timestamps (historical meaning, kept for
+    # evidence comparability); these record the span the IC samples actually cover.
+    window_start_ts: str | None = None
+    window_end_ts: str | None = None
+    window_span_days: float | None = None
 
 
 class ScanResult(BaseModel):
@@ -82,6 +90,9 @@ class FactorReport(BaseModel):
     ic_series: list[FactorICSeriesPoint] = Field(default_factory=list)
     horizon_decay: HorizonDecay | None = None
     value_percentiles: dict[str, float] | None = None
+    # Mean Spearman correlation of the factor between consecutive panel ts:
+    # near 1 = slow-moving (low turnover), near 0 or negative = high turnover.
+    rank_autocorrelation: float | None = None
     message: str = ""
 
 

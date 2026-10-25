@@ -219,6 +219,31 @@ def factor_correlation_matrix(
     )
 
 
+def factor_rank_autocorrelation(
+    store: FactorPanelStore,
+    *,
+    exchange: str,
+    factor_id: str,
+    window_days: int,
+) -> float | None:
+    """Mean Spearman correlation of the factor across symbols between consecutive ts."""
+    from sigforge.layer2_factor.ic import spearman
+
+    stamps = store.list_recent_timestamps(exchange=exchange, limit=max(window_days, 10))
+    values = []
+    for ts in stamps:
+        panel = store.load_panel(ts=ts, exchange=exchange)
+        values.append({s: f[factor_id] for s, f in panel.items() if factor_id in f})
+    corrs = []
+    for prev, cur in zip(values, values[1:]):
+        common = sorted(set(prev) & set(cur))
+        if len(common) >= 3:
+            rho = spearman([prev[s] for s in common], [cur[s] for s in common])
+            if rho is not None:
+                corrs.append(rho)
+    return sum(corrs) / len(corrs) if corrs else None
+
+
 def build_factor_report(
     store: FactorPanelStore,
     *,
@@ -308,6 +333,9 @@ def build_factor_report(
         ic_series=series,
         horizon_decay=horizon_decay,
         value_percentiles=percentiles,
+        rank_autocorrelation=factor_rank_autocorrelation(
+            store, exchange=exchange, factor_id=factor_id, window_days=window_days
+        ),
         message=message,
     )
 
