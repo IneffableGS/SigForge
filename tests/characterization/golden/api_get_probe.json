@@ -61,6 +61,22 @@
   "status": 200,
   "status_without_key": 401
  },
+ "/api/data-sources/health": {
+  "shape": {
+   "authority": "str",
+   "counts": "dict",
+   "generated_at": "str",
+   "local": "list",
+   "newest_probe_at": "NoneType",
+   "schema_version": "int",
+   "source": "str",
+   "sources": "list",
+   "stale_after_s": "int",
+   "window_hours": "int"
+  },
+  "status": 200,
+  "status_without_key": 200
+ },
  "/api/governance/kill-switch/status": {
   "shape": {
    "kill_armed": "bool",

@@ -513,6 +513,23 @@ async def bridge_data_layers(
     }
 
 
+@router.get("/data-sources/health")
+async def bridge_data_sources_health(request: Request) -> dict[str, Any]:
+    """External source health matrix from stored probes (read-only, no probing).
+
+    Samples come from ``scripts/ops/probe_source_health.py``; a source without a
+    recent probe is UNKNOWN, a keyed source NOT_PROBED. Observation only.
+    """
+    from sigforge.layer1_data.source_health import default_targets, health_report
+
+    sf = request.app.state.sf
+    feeds = list(getattr(getattr(sf, "settings", None), "news_feeds", None) or [])
+    report = await run_in_threadpool(
+        health_report, Path(getattr(sf, "data_dir", "data")), default_targets(feeds)
+    )
+    return {**report, "source": "source-health-probes"}
+
+
 # /governance/status lives in sigforge.api.bridge_governance; research
 # datasets/runs/evidence/certification and P1 reads in bridge_research.
 

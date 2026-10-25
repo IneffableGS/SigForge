@@ -4,6 +4,7 @@ import { useSigForge } from '../context/SigForgeContext';
 import { enrichKlinesWithIndicators } from '../utils/math';
 import { formatCompactUsd, formatPercent } from '../utils/math';
 import { apiFetch } from '../utils/api';
+import { SourceHealthPanel } from './SourceHealthPanel';
 
 interface DataLayersPayload {
   available: boolean;
@@ -91,6 +92,8 @@ export const DataLayersView: React.FC = () => {
           <span>Refresh</span>
         </button>
       </div>
+
+      <SourceHealthPanel />
 
       {data && !data.available && (
         <div className="bg-red-950/40 border border-red-900 rounded-xl p-4 text-sm text-red-300">

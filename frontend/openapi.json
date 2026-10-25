@@ -1742,6 +1742,30 @@
     ]
    }
   },
+  "/api/data-sources/health": {
+   "get": {
+    "description": "External source health matrix from stored probes (read-only, no probing).\n\nSamples come from ``scripts/ops/probe_source_health.py``; a source without a\nrecent probe is UNKNOWN, a keyed source NOT_PROBED. Observation only.",
+    "operationId": "bridge_data_sources_health_api_data_sources_health_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Bridge Data Sources Health Api Data Sources Health Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Bridge Data Sources Health",
+    "tags": [
+     "frontend-bridge"
+    ]
+   }
+  },
   "/api/decision/pipeline/analyze": {
    "get": {
     "description": "Run the real L1-L4 analysis for one symbol (advisory, no TradeIntent).",

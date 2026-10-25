@@ -1,0 +1,366 @@
+"""External data-source health matrix: periodic probes, stored samples, summaries.
+
+Every external source L1 depends on is probed with one key-free request (the
+same host and path family the source uses); each probe stores whether a usable
+payload came back, the HTTP status and the latency. ``summarize`` turns the
+samples of a window into P50/P95 latency, availability and a status. Two local
+collectors (the stream collector heartbeat and the derivatives accumulation
+status) are checked by file freshness.
+
+Sources that need an API key are listed as ``NOT_PROBED``: probes never read
+or send credentials. A source with no probe in the window, or whose newest
+probe is older than ``stale_after_s``, is ``UNKNOWN`` - never ``OK``.
+
+Observation only: the status is not a gate and grants nothing; it is shown so
+a silently failing source (403/451, a dead feed) is seen.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import sqlite3
+import statistics
+import time
+from collections.abc import Iterable, Sequence
+from dataclasses import dataclass
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+from typing import Any
+from urllib.parse import urlparse
+
+import httpx
+
+from sigforge.layer1_data.news_feed_check import _USER_AGENT as _RSS_UA
+from sigforge.layer1_data.sources.farside_etf import _USER_AGENT as _FARSIDE_UA
+
+SCHEMA_VERSION = 1
+DB_PATH = Path("source_health") / "probes.db"
+PROBE_TIMEOUT_S = 15.0
+PROBE_CONCURRENCY = 6
+WINDOW_HOURS = 24
+STALE_AFTER_S = 2 * 3600
+RETENTION_DAYS = 30
+OK_AVAILABILITY_PCT = 95.0
+LOCAL_STALE_S = {"market_streams": 300, "derivatives_accumulation": 14 * 3600}
+
+STATUS_OK = "OK"
+STATUS_DEGRADED = "DEGRADED"
+STATUS_DOWN = "DOWN"
+STATUS_UNKNOWN = "UNKNOWN"
+STATUS_NOT_PROBED = "NOT_PROBED"
+
+
+@dataclass(frozen=True)
+class ProbeTarget:
+    source_id: str
+    name: str
+    category: str  # market | onchain | defi | macro | sentiment | news | flows
+    url: str
+    expect: str = "json"  # json | rss | html
+    method: str = "GET"
+    body: dict | None = None
+    auth: str = "none"  # none | key_required
+    # The User-Agent the real source sends, so a probe sees what the fetch sees.
+    user_agent: str = "SigForge-source-health/1"
+
+    @property
+    def probed(self) -> bool:
+        return self.auth == "none"
+
+
+# Key-free endpoints of the sources registered in layer1_data/sources.
+_PUBLIC_TARGETS: tuple[ProbeTarget, ...] = (
+    ProbeTarget("binance_futures", "Binance USDT-M REST", "market", "https://fapi.binance.com/fapi/v1/ping"),
+    ProbeTarget("binance_spot", "Binance spot REST", "market", "https://api.binance.com/api/v3/ping"),
+    ProbeTarget("binance_spot_data", "Binance spot data API", "market", "https://data-api.binance.vision/api/v3/ping"),
+    ProbeTarget("gateio", "Gate.io REST", "market", "https://api.gateio.ws/api/v4/spot/time"),
+    ProbeTarget(
+        "hyperliquid", "Hyperliquid info API", "market", "https://api.hyperliquid.xyz/info",
+        method="POST", body={"type": "meta"},
+    ),
+    ProbeTarget("coingecko", "CoinGecko", "market", "https://api.coingecko.com/api/v3/ping"),
+    ProbeTarget("alternative_me", "Fear & Greed (alternative.me)", "sentiment", "https://api.alternative.me/fng/?limit=1"),
+    ProbeTarget("defillama", "DefiLlama chains", "defi", "https://api.llama.fi/v2/chains"),
+    ProbeTarget("mempool", "mempool.space", "onchain", "https://mempool.space/api/v1/fees/recommended"),
+    ProbeTarget(
+        "blockchain_info", "blockchain.info charts", "onchain",
+        "https://api.blockchain.info/charts/n-unique-addresses?timespan=2days&format=json",
+    ),
+    ProbeTarget("frankfurter", "Frankfurter FX", "macro", "https://api.frankfurter.app/latest"),
+    ProbeTarget(
+        "farside_btc", "Farside BTC ETF flows", "flows", "https://farside.co.uk/btc/", expect="html",
+        user_agent=_FARSIDE_UA,
+    ),
+)
+
+_KEYED_TARGETS: tuple[ProbeTarget, ...] = (
+    ProbeTarget("fred", "FRED", "macro", "https://api.stlouisfed.org/fred/series/observations", auth="key_required"),
+    ProbeTarget("santiment", "Santiment", "onchain", "https://api.santiment.net/graphql", auth="key_required"),
+    ProbeTarget("coinalyze", "Coinalyze", "flows", "https://api.coinalyze.net/v1", auth="key_required"),
+    ProbeTarget("etherscan", "Etherscan", "onchain", "https://api.etherscan.io/api", auth="key_required"),
+    ProbeTarget("cryptoquant", "CryptoQuant", "onchain", "https://api.cryptoquant.com/v1", auth="key_required"),
+    ProbeTarget(
+        "cryptopanic", "CryptoPanic", "news",
+        "https://cryptopanic.com/api/developer/v2/posts/", auth="key_required",
+    ),
+)
+
+
+def news_targets(feeds: Iterable[str]) -> list[ProbeTarget]:
+    targets = []
+    for url in feeds:
+        host = urlparse(url).netloc.removeprefix("www.")
+        if host:
+            targets.append(ProbeTarget(f"rss:{host}", host, "news", url, expect="rss", user_agent=_RSS_UA))
+    return targets
+
+
+def default_targets(news_feeds: Iterable[str] = ()) -> list[ProbeTarget]:
+    return [*_PUBLIC_TARGETS, *news_targets(news_feeds), *_KEYED_TARGETS]
+
+
+def _usable(expect: str, status: int, text: str) -> tuple[bool, str | None]:
+    if not 200 <= status < 300:
+        return False, f"http_{status}"
+    if expect == "json":
+        try:
+            json.loads(text)
+        except ValueError:
+            return False, "invalid_json"
+    elif expect == "rss":
+        head = text[:4096].lower()
+        if "<rss" not in head and "<feed" not in head and "<rdf" not in head:
+            return False, "not_a_feed"
+    elif not text.strip():
+        return False, "empty_body"
+    return True, None
+
+
+async def probe_one(client: httpx.AsyncClient, target: ProbeTarget) -> dict[str, Any]:
+    started = time.perf_counter()
+    status: int | None = None
+    headers = {"User-Agent": target.user_agent}
+    try:
+        if target.method == "POST":
+            resp = await client.post(target.url, json=target.body or {}, headers=headers)
+        else:
+            resp = await client.get(target.url, headers=headers)
+        status = resp.status_code
+        ok, error = _usable(target.expect, status, resp.text)
+    except httpx.HTTPError as exc:
+        ok, error = False, type(exc).__name__
+    latency_ms = (time.perf_counter() - started) * 1000
+    return {
+        "source_id": target.source_id,
+        "probed_at": datetime.now(timezone.utc).isoformat(),
+        "ok": ok,
+        "http_status": status,
+        "latency_ms": round(latency_ms, 1),
+        "error": error,
+    }
+
+
+async def probe_targets(
+    targets: Sequence[ProbeTarget],
+    *,
+    client: httpx.AsyncClient | None = None,
+    concurrency: int = PROBE_CONCURRENCY,
+) -> list[dict[str, Any]]:
+    """Probe every key-free target once; keyed targets are skipped."""
+    from sigforge.layer1_data.http_client import market_data_http_client
+
+    probed = [t for t in targets if t.probed]
+    gate = asyncio.Semaphore(concurrency)
+
+    async def _run(c: httpx.AsyncClient, target: ProbeTarget) -> dict[str, Any]:
+        async with gate:
+            return await probe_one(c, target)
+
+    if client is not None:
+        return list(await asyncio.gather(*(_run(client, t) for t in probed)))
+    async with market_data_http_client(timeout=PROBE_TIMEOUT_S) as own:
+        own.follow_redirects = True
+        return list(await asyncio.gather(*(_run(own, t) for t in probed)))
+
+
+_SCHEMA = """
+CREATE TABLE IF NOT EXISTS probes (
+    source_id TEXT NOT NULL,
+    probed_at TEXT NOT NULL,
+    ok INTEGER NOT NULL,
+    http_status INTEGER,
+    latency_ms REAL,
+    error TEXT
+);
+CREATE INDEX IF NOT EXISTS probes_source_time ON probes (source_id, probed_at);
+"""
+
+
+class SourceHealthStore:
+    def __init__(self, path: str | Path) -> None:
+        self.path = Path(path)
+
+    def _connect(self) -> sqlite3.Connection:
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        conn = sqlite3.connect(str(self.path))
+        conn.executescript(_SCHEMA)
+        return conn
+
+    def append(self, samples: Iterable[dict[str, Any]]) -> int:
+        rows = [
+            (s["source_id"], s["probed_at"], int(bool(s["ok"])), s.get("http_status"),
+             s.get("latency_ms"), s.get("error"))
+            for s in samples
+        ]
+        with self._connect() as conn:
+            conn.executemany("INSERT INTO probes VALUES (?, ?, ?, ?, ?, ?)", rows)
+        return len(rows)
+
+    def prune(self, *, now: datetime, retention_days: int = RETENTION_DAYS) -> int:
+        cutoff = (now - timedelta(days=retention_days)).isoformat()
+        with self._connect() as conn:
+            return conn.execute("DELETE FROM probes WHERE probed_at < ?", (cutoff,)).rowcount
+
+    def since(self, since: datetime) -> list[dict[str, Any]]:
+        if not self.path.is_file():
+            return []
+        with self._connect() as conn:
+            conn.row_factory = sqlite3.Row
+            rows = conn.execute(
+                "SELECT * FROM probes WHERE probed_at >= ? ORDER BY probed_at",
+                (since.isoformat(),),
+            ).fetchall()
+        return [dict(r) for r in rows]
+
+
+def _percentile(values: list[float], pct: float) -> float | None:
+    if not values:
+        return None
+    if len(values) == 1:
+        return values[0]
+    return statistics.quantiles(values, n=100, method="inclusive")[int(pct) - 1]
+
+
+def _status(samples: list[dict[str, Any]], *, now: datetime, stale_after_s: float) -> tuple[str, str | None]:
+    if not samples:
+        return STATUS_UNKNOWN, "no probe in window"
+    newest = datetime.fromisoformat(samples[-1]["probed_at"])
+    if (now - newest).total_seconds() > stale_after_s:
+        return STATUS_UNKNOWN, "newest probe is stale"
+    oks = sum(1 for s in samples if s["ok"])
+    if oks == 0:
+        return STATUS_DOWN, None
+    if not samples[-1]["ok"] or oks * 100.0 / len(samples) < OK_AVAILABILITY_PCT:
+        return STATUS_DEGRADED, None
+    return STATUS_OK, None
+
+
+def summarize(
+    targets: Sequence[ProbeTarget],
+    samples: Iterable[dict[str, Any]],
+    *,
+    now: datetime,
+    stale_after_s: float = STALE_AFTER_S,
+) -> list[dict[str, Any]]:
+    by_source: dict[str, list[dict[str, Any]]] = {}
+    for sample in samples:
+        by_source.setdefault(sample["source_id"], []).append(sample)
+    rows = []
+    for target in targets:
+        base = {
+            "source_id": target.source_id,
+            "name": target.name,
+            "category": target.category,
+            "auth": target.auth,
+            "host": urlparse(target.url).netloc,
+        }
+        if not target.probed:
+            rows.append({**base, "status": STATUS_NOT_PROBED,
+                         "reason": "requires an API key; probes send no credentials",
+                         "samples": 0, "availability_pct": None, "p50_ms": None, "p95_ms": None,
+                         "last_probed_at": None, "last_ok_at": None, "last_error": None})
+            continue
+        own = sorted(by_source.get(target.source_id, []), key=lambda s: s["probed_at"])
+        status, reason = _status(own, now=now, stale_after_s=stale_after_s)
+        ok_latency = sorted(float(s["latency_ms"]) for s in own if s["ok"] and s["latency_ms"] is not None)
+        last_ok = next((s["probed_at"] for s in reversed(own) if s["ok"]), None)
+        last_error = next((s["error"] for s in reversed(own) if not s["ok"]), None)
+        rows.append({
+            **base,
+            "status": status,
+            "reason": reason,
+            "samples": len(own),
+            "availability_pct": round(sum(1 for s in own if s["ok"]) * 100.0 / len(own), 1) if own else None,
+            "p50_ms": _round(_percentile(ok_latency, 50)),
+            "p95_ms": _round(_percentile(ok_latency, 95)),
+            "last_probed_at": own[-1]["probed_at"] if own else None,
+            "last_ok_at": last_ok,
+            "last_error": last_error,
+        })
+    return rows
+
+
+def _round(value: float | None) -> float | None:
+    return None if value is None else round(value, 1)
+
+
+def local_collectors(data_dir: str | Path, *, now: datetime) -> list[dict[str, Any]]:
+    """Freshness of the local collectors' own status files."""
+    data_dir = Path(data_dir)
+    checks = (
+        ("market_streams", "Binance stream collector", data_dir / "market_streams" / "heartbeat.json", "utc"),
+        ("derivatives_accumulation", "Derivatives accumulation", data_dir / "derivatives_accumulation_status.json",
+         "finished_utc"),
+    )
+    rows = []
+    for source_id, name, path, field in checks:
+        row = {"source_id": source_id, "name": name, "category": "local", "path": path.name,
+               "updated_at": None, "age_s": None, "detail": None}
+        try:
+            payload = json.loads(path.read_text(encoding="utf-8"))
+            updated = datetime.fromisoformat(str(payload[field]))
+        except (OSError, ValueError, KeyError, TypeError):
+            rows.append({**row, "status": STATUS_UNKNOWN, "reason": "status file missing or unreadable"})
+            continue
+        if updated.tzinfo is None:
+            updated = updated.replace(tzinfo=timezone.utc)
+        age = (now - updated).total_seconds()
+        stale = age > LOCAL_STALE_S[source_id]
+        if source_id == "market_streams":
+            failed = payload.get("health") != "healthy"
+            detail = payload.get("health")
+        else:
+            failed = payload.get("exit_code") != 0
+            detail = f"exit_code={payload.get('exit_code')}"
+        status = STATUS_UNKNOWN if stale else (STATUS_DEGRADED if failed else STATUS_OK)
+        rows.append({**row, "status": status, "reason": "status file is stale" if stale else None,
+                     "updated_at": updated.isoformat(), "age_s": round(age), "detail": detail})
+    return rows
+
+
+def health_report(
+    data_dir: str | Path,
+    targets: Sequence[ProbeTarget],
+    *,
+    now: datetime | None = None,
+    window_hours: float = WINDOW_HOURS,
+) -> dict[str, Any]:
+    now = now or datetime.now(timezone.utc)
+    store = SourceHealthStore(Path(data_dir) / DB_PATH)
+    samples = store.since(now - timedelta(hours=window_hours))
+    sources = summarize(targets, samples, now=now)
+    counts: dict[str, int] = {}
+    for row in sources:
+        counts[row["status"]] = counts.get(row["status"], 0) + 1
+    return {
+        "schema_version": SCHEMA_VERSION,
+        "generated_at": now.isoformat(),
+        "window_hours": window_hours,
+        "stale_after_s": STALE_AFTER_S,
+        "newest_probe_at": samples[-1]["probed_at"] if samples else None,
+        "counts": counts,
+        "sources": sources,
+        "local": local_collectors(data_dir, now=now),
+        "authority": "OBSERVATION_ONLY",
+    }
