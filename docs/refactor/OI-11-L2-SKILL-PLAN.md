@@ -34,6 +34,14 @@ Caveats: before costs; three factors scanned (multiplicity); the reversal needs 
 | 4 | **New information** once history accrues: funding / OI change / taker imbalance (derivatives_history, since 2026-10-24), stream order-flow features at minute–hour horizons, Hyperliquid positioning (H-HLPOS-24H, preregistered) | Plausible edge comes from data the price series does not contain | One hypothesis per source, preregistered before its data window closes |
 | 5 | **Retire or replace ml-direction** | Keep the identity rules (manifest-bound promotion); a successor enters research only with a manifest and an evaluation record | Owner decision after steps 1–3 report |
 
+## Progress
+
+| Step | Status (2026-10-26) |
+| --- | --- |
+| 1 Volatility model | Implemented (`layer2_forecast/volatility.py`, HAR-RV). Walk-forward on 2 years of v2 1h bars, 579 out-of-sample daily forecasts per symbol: beats the trailing-24h and trailing-30-day baselines on all 20 symbols on QLIKE and MSE-on-log, Diebold-Mariano significant on all 20 (median QLIKE 0.341 vs 0.485 / 0.422). Research stage; wiring into sizing needs qualification and an owner decision. |
+| 3 Cross-sectional reversal | Preregistered as H-XREV-4H (`docs/research/2026-10-26-h-xrev-4h-preregistration.md`), frozen 2026-10-25T20:00Z; prospective only; single evaluation at 360 periods (≈ 60 days). |
+| 2, 4, 5 | Not started. |
+
 ## Not proposed
 
 - Larger models or deep TSFMs on the same price-only inputs (Kronos was ~30% of analyze latency with no qualified skill).
