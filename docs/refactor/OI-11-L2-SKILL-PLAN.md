@@ -38,7 +38,7 @@ Caveats: before costs; three factors scanned (multiplicity); the reversal needs 
 
 | Step | Status (2026-10-26) |
 | --- | --- |
-| 1 Volatility model | Implemented (`layer2_forecast/volatility.py`, HAR-RV). Walk-forward on 2 years of v2 1h bars, 579 out-of-sample daily forecasts per symbol: beats the trailing-24h and trailing-30-day baselines on all 20 symbols on QLIKE and MSE-on-log, Diebold-Mariano significant on all 20 (median QLIKE 0.341 vs 0.485 / 0.422). Research stage; wiring into sizing needs qualification and an owner decision. |
+| 1 Volatility model | Implemented (`layer2_forecast/volatility.py`, HAR-RV). Walk-forward on 2 years of v2 1h bars, 579 out-of-sample daily forecasts per symbol: beats the trailing-24h and trailing-30-day baselines on all 20 symbols on QLIKE and MSE-on-log, Diebold-Mariano significant on all 20 (median QLIKE 0.341 vs 0.485 / 0.422). Qualification (owner-approved 2026-10-26): `model_182d97fc78b49df8` (manifest `43b5a55c…`, coefficients frozen at 2026-10-25T15:00Z) promoted through the canonical gate to **research** and **backtest** (receipts in `data/promotion/promotion_registry.db`); **paper** is refused until prospective evidence exists: `scripts/research/vol_model_qualify.py oos` scores the frozen coefficients on post-cutoff days only and writes `oos_ic` once ≥ 30 days pass the rule (earliest 2026-11-24). Wiring into sizing remains a separate owner decision. |
 | 3 Cross-sectional reversal | Preregistered as H-XREV-4H (`docs/research/2026-10-26-h-xrev-4h-preregistration.md`), frozen 2026-10-25T20:00Z; prospective only; single evaluation at 360 periods (≈ 60 days). |
 | 2, 4, 5 | Not started. |
 
