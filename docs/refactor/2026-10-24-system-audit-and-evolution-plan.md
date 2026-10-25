@@ -242,4 +242,22 @@ A 为可作标杆，D 为阻碍核心使命。
 
 Human Gate 待决事项的推荐方案见 `docs/refactor/2026-10-25-human-gate-recommendations.md`。
 
+### 12.7 Human Gate 决定 HG-AUDIT-1025 的执行（10-25）
+
+所有者批准了全部 13 项推荐（`docs/governance/2026-10-25-audit-recommendations-human-gate-decision.md`，CHG-2026-10-008），逐项实施（CHG-2026-10-009～019）：
+
+| 项 | 结果 |
+| --- | --- |
+| -01 模型身份 | 指纹只含训练输入；晋级绑定 manifest。发现当前 6 个产物从未被单独晋级、靠同名继承准入；已按新身份重训并在 research 重新准入（`docs/governance/2026-10-25-hg-audit-1025-01-readmission-record.md`） |
+| -02 / -03 | Kronos 移出默认模型；ml-direction 融合权重 0、照常上报 |
+| -04 默认 analyze | 新 profile `analyze_fast`（门禁不变，只关 LLM 辩论 / 新闻 LLM / 情景仿真）。`sf analyze BTC/USDT` 从 281–300 秒降到 30.5–43.1 秒 |
+| -05 Sharpe 口径 | 年化指标与回放完成，门禁语义未变。回放发现因子假设的风险指标用的是市场等权收益（H06、H07 收益序列完全相同），门槛暂不提出（OPEN-ISSUES OI-26） |
+| -06 IC 窗口 | `window_unit` points / days，证据格式 v2 |
+| -07 循环依赖 | 上限 26，BLOCK |
+| -08 玩具回测 | 已删除（`sf walk-forward` 本身就无法运行） |
+| -09 bandit | 两个未接入流派保留 id、不可推荐 |
+| -10 / -11 计划任务 | phase13 退役；17 个禁用任务存档，8 个已注销，9 个需管理员运行注销脚本 |
+| -12 universe | v2 发布（POL 替换 MATIC），新采集器已切换 |
+| -13 环境 | 部署安全前提已成文；ARM64 环境因 `cryptography` 无 win_arm64 轮子受阻 |
+
 未修复项统一登记在 `docs/refactor/OPEN-ISSUES.md`。

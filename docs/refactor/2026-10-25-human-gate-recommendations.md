@@ -1,5 +1,7 @@
 # Human Gate 待决事项：推荐方案（2026-10-25）
 
+> **状态：2026-10-25 所有者已全部批准**（HG-AUDIT-1025，`docs/governance/2026-10-25-audit-recommendations-human-gate-decision.md`），执行结果见 `docs/refactor/2026-10-24-system-audit-and-evolution-plan.md` §12.7。
+
 > 性质：AI 起草的**推荐**，不是决定。每项须由所有者确认，并在 `docs/governance/` 留下人工批准记录（`approved_by` 为人），涉及受保护阈值或身份规则的还要追加 `docs/governance/CHANGE-LEDGER.md`。
 > 编号对应 `docs/refactor/OPEN-ISSUES.md`。选择标准：长期可维护、证据驱动、fail-closed 不削弱、不制造第二套身份或管线。
 
