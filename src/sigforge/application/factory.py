@@ -43,7 +43,7 @@ from sigforge.layer2_forecast.engine import ForecastEngine
 from sigforge.layer2_forecast.evaluation import ForecastStore
 from sigforge.layer3_research.engine import ResearchEngine
 from sigforge.layer4_decision.orchestrator import DecisionOrchestrator
-from sigforge.layer4_decision.reports.builder import ReportBuilder
+from sigforge.layer4_decision.reports.builder import build_report_async
 from sigforge.layer5_execution.exchange.binance import BinanceExchange
 from sigforge.layer5_execution.exchange.fake import FakeExchange
 from sigforge.layer5_execution.bridge.store import SignalBridge
@@ -1914,7 +1914,7 @@ class AnalyzeService:
                 snapshot.metadata["layer_health"] = layer_health_report.model_dump(mode="json")
 
             _step("生成报告 …")
-            report = ReportBuilder.build(trace_id=trace, state=state, intent=intent)
+            report = await build_report_async(trace_id=trace, state=state, intent=intent)
             _step("分析完成")
             if self._app.signal_store and snapshot.ohlcv:
                 votes = {

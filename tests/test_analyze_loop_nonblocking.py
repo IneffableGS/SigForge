@@ -158,3 +158,36 @@ def test_rss_feed_fetch_uses_shared_ssl_context(monkeypatch):
     monkeypatch.setattr("httpx.get", fake_get)
     feed_check.fetch_parsed_feed("https://example.test/rss")
     assert captured["verify"] is shared_ssl_context()
+
+
+def test_report_build_with_llm_narrative_runs_off_loop(monkeypatch):
+    # Regression (2026-10-25): the CIO narrative is a synchronous LLM call made while
+    # building the report; inside analyze it held the loop for ~25 s per run.
+    import sigforge.layer4_decision.reports.builder as builder
+
+    def slow_narrative(*args, **kwargs):
+        time.sleep(BLOCK)
+        return "narrative"
+
+    monkeypatch.setattr(builder, "build_cio_narrative", slow_narrative)
+    state = {"snapshot": _snapshot(), "analyst_reports": []}
+    report, ticks = _loop_kept_running(lambda: builder.build_report_async(trace_id="t", state=state))
+    assert report.trace_id == "t"
+    assert ticks >= 10
+
+
+def test_cio_narrative_llm_client_is_bounded(monkeypatch):
+    import sigforge.layer3_research.narrative as narrative
+
+    seen = {}
+
+    class FakeOpenAI:
+        def __init__(self, **kwargs):
+            seen.update(kwargs)
+            raise TimeoutError("simulated")
+
+    monkeypatch.setitem(__import__("sys").modules, "openai", SimpleNamespace(OpenAI=FakeOpenAI))
+    monkeypatch.setenv("OPENAI_API_KEY", "test-key")
+    text = narrative.build_cio_narrative(None, None, None, _snapshot())
+    assert seen["timeout"] == narrative.NARRATIVE_TIMEOUT_S and seen["max_retries"] == 0
+    assert text  # falls back to the template narrative

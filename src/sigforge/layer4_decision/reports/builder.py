@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import asyncio
+
 from datetime import datetime, timezone
 
 from sigforge.layer1_data.models import MarketSnapshot
@@ -328,3 +330,13 @@ class ReportBuilder:
           ),
           provenance=provenance,
       )
+
+
+async def build_report_async(
+    *,
+    trace_id: str,
+    state: DecisionState,
+    intent: TradeIntent | None = None,
+) -> AnalysisReport:
+    """``ReportBuilder.build`` off the event loop: the CIO narrative is a blocking LLM call."""
+    return await asyncio.to_thread(ReportBuilder.build, trace_id=trace_id, state=state, intent=intent)
