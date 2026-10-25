@@ -39,7 +39,7 @@ news_feeds:
   - https://www.dlnews.com/arc/outboundfeeds/rss/
   # Crypto supplement
   - https://thedefiant.io/feed/
-  - https://bitcoinmagazine.com/.rss/full/
+  - https://bitcoinmagazine.com/feed
   # Macro / regulatory triggers
   - https://www.federalreserve.gov/feeds/press_monetary.xml
   - https://www.sec.gov/news/pressreleases.rss

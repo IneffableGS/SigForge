@@ -19,6 +19,7 @@
  "GET /api/copilot/sessions/{session_id}",
  "GET /api/copilot/skills",
  "GET /api/data-layers",
+ "GET /api/data-sources/health",
  "GET /api/decision/pipeline/analyze",
  "GET /api/decision/pipeline/analyze-all",
  "GET /api/governance/kill-switch/status",
