@@ -1,4 +1,4 @@
-"""P0-F Phase 1: DEMO Real-Decision E2E infrastructure tests (TDD, no network)."""
+"""DEMO real-decision E2E infrastructure tests (no network)."""
 
 from __future__ import annotations
 
@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pytest
 
-from sigforge.application.p0_demo_e2e import (
+from sigforge.application.demo_e2e import (
     DemoEvidence,
     build_demo_settings,
     check_provenance_completeness,
@@ -64,11 +64,11 @@ def test_demo_settings_enables_both_flags_not_alpha() -> None:
             execution=ExecutionSettings(risk_guard_v0=True)
         )
     )
-    profile = settings.analysis.profiles["p0_demo"]
+    profile = settings.analysis.profiles["demo_e2e"]
     assert profile.decision_fusion_v0 is True
     assert profile.universe_to_candidate_v0 is True
-    assert profile.alpha_runtime_enabled is False  # P0-B NOT activated
-    assert settings.analysis.default_profile == "p0_demo"
+    assert profile.alpha_runtime_enabled is False  # alpha runtime NOT activated
+    assert settings.analysis.default_profile == "demo_e2e"
 
 
 def test_force_open_rejected() -> None:
@@ -102,7 +102,7 @@ def test_provenance_completeness_missing_fields() -> None:
 
 
 def test_force_open_marker_rejected(tmp_path) -> None:
-    from sigforge.application.p0_demo_e2e import _reject_force_open_evidence
+    from sigforge.application.demo_e2e import _reject_force_open_evidence
 
     with pytest.raises(ValueError):
         _reject_force_open_evidence(_intent(thesis="wp08f-f5-force-open"))
@@ -148,7 +148,7 @@ async def test_run_demo_e2e_dry_run_no_orders(tmp_path) -> None:
         )
     )
     evidence = await run_demo_e2e(
-        settings, data_dir, profile="p0_demo", static_data=True
+        settings, data_dir, profile="demo_e2e", static_data=True
     )
     assert isinstance(evidence, DemoEvidence)
     assert evidence.decision_source == "decision_chain"
@@ -168,7 +168,7 @@ async def test_run_demo_e2e_dry_run_no_orders(tmp_path) -> None:
 async def test_run_demo_e2e_has_no_force_open_parameter(tmp_path) -> None:
     import inspect
 
-    from sigforge.application.p0_demo_e2e import run_demo_e2e
+    from sigforge.application.demo_e2e import run_demo_e2e
 
     _seed_demo_env(tmp_path)
     build_demo_settings(

@@ -1,4 +1,4 @@
-"""P0-F Phase 1: DEMO Real-Decision E2E infrastructure (dry-run evidence only).
+"""DEMO real-decision E2E infrastructure (dry-run evidence only).
 
 Drives the REAL decision chain (universe -> candidate -> fusion -> provenance)
 through ``TradeService.trade`` in DRY-RUN mode: no approvals, no orders, no
@@ -22,9 +22,9 @@ from typing import Any
 FORCE_OPEN_MARKERS = ("wp08f-f5-force-open",)
 
 
-def build_demo_settings(base=None, *, profile_name: str = "p0_demo"):
+def build_demo_settings(base=None, *, profile_name: str = "demo_e2e"):
     """Non-frozen demo profile: enables decision_fusion_v0 +
-    universe_to_candidate_v0 (alpha_runtime_enabled stays False: P0-B NOT
+    universe_to_candidate_v0 (alpha_runtime_enabled stays False: alpha runtime NOT
     activated). Returns a settings COPY; no config file is touched."""
     from sigforge.core.config.settings import (
         AnalysisProfileSettings,
@@ -53,7 +53,7 @@ def build_demo_settings(base=None, *, profile_name: str = "p0_demo"):
 def force_open_rejected(force_open: bool) -> None:
     if force_open:
         raise ValueError(
-            "force_open is forbidden in p0_demo_e2e "
+            "force_open is forbidden in the demo E2E run "
             "(decision evidence only; soak force-open samples are execution "
             "evidence and never decision evidence)"
         )
@@ -136,7 +136,7 @@ async def run_demo_e2e(
     data_dir,
     *,
     symbol: str = "BTC/USDT",
-    profile: str = "p0_demo",
+    profile: str = "demo_e2e",
     require_provenance: bool = True,
     static_data: bool = False,
 ) -> DemoEvidence:

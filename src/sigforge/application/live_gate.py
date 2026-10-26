@@ -1,6 +1,10 @@
 from __future__ import annotations
 
-"""Phase 6 Gate Evidence Package 閳?aggregates Phase 1-5 acceptance criteria."""
+"""Live gate evidence package: aggregates the hardening-program acceptance criteria
+(execution truth, safety, risk, ops reliability, research trust) into a Go/No-Go report.
+
+Evidence docs are matched by their historical filenames (``Phase1*``..``Phase5*``
+under ``docs/hardening``); those names are evidence paths and are not renamed."""
 
 import json
 from dataclasses import dataclass, field
@@ -17,7 +21,7 @@ GateVerdict = Literal["GO", "NO-GO", "CONDITIONAL"]
 
 @dataclass
 class GateItem:
-    phase: str
+    section: str
     name: str
     status: GateStatus
     detail: str
@@ -25,7 +29,7 @@ class GateItem:
 
 
 @dataclass
-class Phase6GateReport:
+class LiveGateReport:
     symbol: str
     generated_at: str
     verdict: GateVerdict
@@ -34,17 +38,17 @@ class Phase6GateReport:
 
     def summary_lines(self) -> list[str]:
         lines = [
-            "=== Phase 6 Gate Evidence Package ===",
+            "=== Live Gate Evidence Package ===",
             f"Symbol  : {self.symbol}",
             f"Time    : {self.generated_at}",
             f"Verdict : {self.verdict}",
             "",
         ]
-        current_phase = None
+        current_section = None
         for item in self.items:
-            if item.phase != current_phase:
-                current_phase = item.phase
-                lines.append(f"--- {current_phase} ---")
+            if item.section != current_section:
+                current_section = item.section
+                lines.append(f"--- {current_section} ---")
             mark = {"pass": "OK", "fail": "FAIL", "warn": "WARN", "skip": "SKIP"}[item.status]
             line = f"  [{mark}] {item.name}: {item.detail}"
             if item.hint and item.status in ("fail", "warn"):
@@ -65,7 +69,7 @@ class Phase6GateReport:
 
     def to_markdown(self) -> str:
         md = [
-            "# Phase 6 Gate Evidence Package",
+            "# Live Gate Evidence Package",
             "",
             "| Field | Value |",
             "|---|---|",
@@ -75,7 +79,7 @@ class Phase6GateReport:
             "",
             "## Checklist",
             "",
-            "| Phase | Check | Status | Detail |",
+            "| Section | Check | Status | Detail |",
             "|---|---|---|---|",
         ]
         for item in self.items:
@@ -83,7 +87,7 @@ class Phase6GateReport:
             detail = item.detail
             if item.hint and item.status in ("fail", "warn"):
                 detail += f" -- {item.hint}"
-            md.append(f"| {item.phase} | {item.name} | {icon} | {detail} |")
+            md.append(f"| {item.section} | {item.name} | {icon} | {detail} |")
         md += [
             "",
             "## Go / No-Go Decision",
@@ -108,7 +112,7 @@ class Phase6GateReport:
             "approver_notes": self.approver_notes,
             "items": [
                 {
-                    "phase": i.phase,
+                    "section": i.section,
                     "name": i.name,
                     "status": i.status,
                     "detail": i.detail,
@@ -130,13 +134,13 @@ def _docs_exist(docs_dir: Path, *patterns: str) -> tuple[GateStatus, str]:
     return "fail", f"missing: {', '.join(missing)}"
 
 
-def run_phase6_gate(
+def run_live_gate(
     app: "SigForgeApp",
     symbol: str,
     *,
     docs_dir: Path | None = None,
-) -> Phase6GateReport:
-    """Aggregate Phase 1-5 gate evidence into a Phase 6 Go/No-Go report."""
+) -> LiveGateReport:
+    """Aggregate the hardening-program gate evidence into a Go/No-Go report."""
     settings = app.settings
     items: list[GateItem] = []
     now = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
@@ -144,67 +148,67 @@ def run_phase6_gate(
     if docs_dir is None:
         docs_dir = Path("docs/hardening")
 
-    # Phase 1: Execution Truth
-    p1_status, p1_detail = _docs_exist(docs_dir, "Phase1*Truth*Verification*.md", "Phase1*Hardening*.md")
-    items.append(GateItem("Phase1 Truth", "Execution Truth docs", p1_status, p1_detail))
+    # Execution truth
+    truth_status, truth_detail = _docs_exist(docs_dir, "Phase1*Truth*Verification*.md", "Phase1*Hardening*.md")
+    items.append(GateItem("Execution Truth", "Execution Truth docs", truth_status, truth_detail))
 
     ex_settings = getattr(settings, "execution", None)
     if ex_settings is not None:
         fill_ok = getattr(ex_settings, "fill_immutable_v0", False)
         items.append(GateItem(
-            "Phase1 Truth", "execution.fill_immutable_v0",
+            "Execution Truth", "execution.fill_immutable_v0",
             "pass" if fill_ok else "warn",
             f"fill_immutable_v0={fill_ok}",
-            hint="set execution.fill_immutable_v0: true for Phase 1 fill truth hardening",
+            hint="set execution.fill_immutable_v0: true for fill truth hardening",
         ))
     else:
-        items.append(GateItem("Phase1 Truth", "execution config", "skip", "no execution config found"))
+        items.append(GateItem("Execution Truth", "execution config", "skip", "no execution config found"))
 
-    # Phase 2: Safety Control Plane
-    p2_status, p2_detail = _docs_exist(docs_dir, "Phase2*Kill*.md", "Safety_Control_Plane_Verification*.md")
-    items.append(GateItem("Phase2 Safety", "Kill Switch docs", p2_status, p2_detail))
+    # Safety control plane
+    safety_status, safety_detail = _docs_exist(docs_dir, "Phase2*Kill*.md", "Safety_Control_Plane_Verification*.md")
+    items.append(GateItem("Safety Control", "Kill Switch docs", safety_status, safety_detail))
 
     if ex_settings is not None:
         gate_ok = getattr(ex_settings, "emergency_gate_v0", False)
         items.append(GateItem(
-            "Phase2 Safety", "execution.emergency_gate_v0",
+            "Safety Control", "execution.emergency_gate_v0",
             "pass" if gate_ok else "warn",
             f"emergency_gate_v0={gate_ok}",
-            hint="set execution.emergency_gate_v0: true to enable Phase 2 emergency kill gate",
+            hint="set execution.emergency_gate_v0: true to enable the emergency kill gate",
         ))
     else:
-        items.append(GateItem("Phase2 Safety", "execution config", "skip", "no execution config found"))
+        items.append(GateItem("Safety Control", "execution config", "skip", "no execution config found"))
 
     safety_settings = getattr(settings, "safety", None)
     if safety_settings is not None:
         gate_enabled = getattr(safety_settings, "live_safety_gate", False) or getattr(safety_settings, "enabled", False)
         items.append(GateItem(
-            "Phase2 Safety", "live_safety_gate",
+            "Safety Control", "live_safety_gate",
             "pass" if gate_enabled else "warn",
             f"safety gate enabled={gate_enabled}",
             hint="enable live_safety_gate in safety settings",
         ))
 
-    # Phase 3: Risk Management
-    p3_status, p3_detail = _docs_exist(docs_dir, "Phase3*Risk*.md", "Phase3*Integration*.md")
-    items.append(GateItem("Phase3 Risk", "Risk docs", p3_status, p3_detail))
+    # Risk management
+    risk_status, risk_detail = _docs_exist(docs_dir, "Phase3*Risk*.md", "Phase3*Integration*.md")
+    items.append(GateItem("Risk Control", "Risk docs", risk_status, risk_detail))
 
     alpha_settings = getattr(settings, "alpha", None)
     if alpha_settings is not None:
         ops_gate = getattr(alpha_settings, "ops_gate", None)
         og_enabled = getattr(ops_gate, "enabled", False) if ops_gate else False
         items.append(GateItem(
-            "Phase3 Risk", "alpha.ops_gate.enabled",
+            "Risk Control", "alpha.ops_gate.enabled",
             "pass" if og_enabled else "fail",
             f"ops_gate.enabled={og_enabled}",
-            hint="set alpha.ops_gate.enabled: true for Phase 3 risk gate",
+            hint="set alpha.ops_gate.enabled: true for the risk gate",
         ))
     else:
-        items.append(GateItem("Phase3 Risk", "alpha config", "skip", "no alpha config found"))
+        items.append(GateItem("Risk Control", "alpha config", "skip", "no alpha config found"))
 
-    # Phase 4: Operational Reliability
-    p4_status, p4_detail = _docs_exist(docs_dir, "Phase4*.md")
-    items.append(GateItem("Phase4 Ops", "Ops docs", p4_status, p4_detail))
+    # Operational reliability
+    ops_status, ops_detail = _docs_exist(docs_dir, "Phase4*.md")
+    items.append(GateItem("Ops Reliability", "Ops docs", ops_status, ops_detail))
 
     ops_settings = getattr(settings, "observability", None)
     if ops_settings is not None:
@@ -213,31 +217,31 @@ def run_phase6_gate(
             alerts_on = getattr(ops, "ops_alerts_v0", False)
             stops_on = getattr(ops, "ops_stops_v0", False)
             items.append(GateItem(
-                "Phase4 Ops", "ops_alerts_v0",
+                "Ops Reliability", "ops_alerts_v0",
                 "pass" if alerts_on else "warn",
                 f"ops_alerts_v0={alerts_on}",
                 hint="enable ops alerts for live operations",
             ))
             items.append(GateItem(
-                "Phase4 Ops", "ops_stops_v0",
+                "Ops Reliability", "ops_stops_v0",
                 "pass" if stops_on else "warn",
                 f"ops_stops_v0={stops_on}",
                 hint="enable ops stops for live circuit-breaker",
             ))
 
-    # Phase 5: Research Trust
-    p5_status, p5_detail = _docs_exist(docs_dir, "Phase5*.md", "Research_Trust_Runbook.md")
-    items.append(GateItem("Phase5 Research", "Research Trust docs", p5_status, p5_detail))
+    # Research trust
+    research_status, research_detail = _docs_exist(docs_dir, "Phase5*.md", "Research_Trust_Runbook.md")
+    items.append(GateItem("Research Trust", "Research Trust docs", research_status, research_detail))
 
     rt = settings.research_trust
     items.append(GateItem(
-        "Phase5 Research", "research_trust_v0",
+        "Research Trust", "research_trust_v0",
         "pass" if rt.research_trust_v0 else "warn",
         f"research_trust_v0={rt.research_trust_v0}",
-        hint="enable research_trust_v0 for Phase 6 validation",
+        hint="enable research_trust_v0 for live-gate validation",
     ))
     items.append(GateItem(
-        "Phase5 Research", "walk_forward_spine_v0",
+        "Research Trust", "walk_forward_spine_v0",
         "pass" if rt.walk_forward_spine_v0 else "warn",
         f"walk_forward_spine_v0={rt.walk_forward_spine_v0}",
         hint="enable walk_forward_spine_v0 for walk-forward validation",
@@ -280,7 +284,7 @@ def run_phase6_gate(
     else:
         verdict = "GO"
 
-    return Phase6GateReport(
+    return LiveGateReport(
         symbol=symbol,
         generated_at=now,
         verdict=verdict,

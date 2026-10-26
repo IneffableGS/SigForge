@@ -4,37 +4,37 @@ import pytest
 from pathlib import Path
 
 
-def test_phase6_gate_runs_and_returns_report(tmp_path):
+def test_live_gate_runs_and_returns_report(tmp_path):
     from sigforge.application.factory import build_app
-    from sigforge.application.phase6_gate import run_phase6_gate, Phase6GateReport
+    from sigforge.application.live_gate import run_live_gate, LiveGateReport
 
     sf = build_app("paper", data_dir=tmp_path / "data", with_execution=False, static_data=True)
     docs_dir = tmp_path / "docs" / "hardening"
     docs_dir.mkdir(parents=True)
 
-    report = run_phase6_gate(sf, "BTC/USDT", docs_dir=docs_dir)
+    report = run_live_gate(sf, "BTC/USDT", docs_dir=docs_dir)
 
-    assert isinstance(report, Phase6GateReport)
+    assert isinstance(report, LiveGateReport)
     assert report.symbol == "BTC/USDT"
     assert report.verdict in ("GO", "NO-GO", "CONDITIONAL")
     assert len(report.items) > 0
 
 
-def test_phase6_gate_verdict_no_go_when_docs_missing(tmp_path):
+def test_live_gate_verdict_no_go_when_docs_missing(tmp_path):
     from sigforge.application.factory import build_app
-    from sigforge.application.phase6_gate import run_phase6_gate
+    from sigforge.application.live_gate import run_live_gate
 
     sf = build_app("paper", data_dir=tmp_path / "data", with_execution=False, static_data=True)
     docs_dir = tmp_path / "empty_docs"
     docs_dir.mkdir()
 
-    report = run_phase6_gate(sf, "BTC/USDT", docs_dir=docs_dir)
+    report = run_live_gate(sf, "BTC/USDT", docs_dir=docs_dir)
     assert report.verdict == "NO-GO"
 
 
-def test_phase6_gate_verdict_go_with_all_docs(tmp_path):
+def test_live_gate_verdict_go_with_all_docs(tmp_path):
     from sigforge.application.factory import build_app
-    from sigforge.application.phase6_gate import run_phase6_gate
+    from sigforge.application.live_gate import run_live_gate
 
     sf = build_app("paper", data_dir=tmp_path / "data", with_execution=False, static_data=True)
     docs_dir = tmp_path / "docs" / "hardening"
@@ -51,23 +51,23 @@ def test_phase6_gate_verdict_go_with_all_docs(tmp_path):
     (docs_dir / "Phase5_Research_Trust.md").write_text("stub")
     (docs_dir / "Research_Trust_Runbook.md").write_text("stub")
 
-    report = run_phase6_gate(sf, "BTC/USDT", docs_dir=docs_dir)
+    report = run_live_gate(sf, "BTC/USDT", docs_dir=docs_dir)
     # With all docs present, only config/runtime checks may fail/warn
     assert report.verdict in ("GO", "NO-GO", "CONDITIONAL")
-    assert report.to_markdown().startswith("# Phase 6 Gate Evidence Package")
+    assert report.to_markdown().startswith("# Live Gate Evidence Package")
     assert len(report.to_dict()["items"]) > 0
 
 
-def test_phase6_gate_to_dict_serializable(tmp_path):
+def test_live_gate_to_dict_serializable(tmp_path):
     import json
     from sigforge.application.factory import build_app
-    from sigforge.application.phase6_gate import run_phase6_gate
+    from sigforge.application.live_gate import run_live_gate
 
     sf = build_app("paper", data_dir=tmp_path / "data", with_execution=False, static_data=True)
     docs_dir = tmp_path / "docs"
     docs_dir.mkdir()
 
-    report = run_phase6_gate(sf, "ETH/USDT", docs_dir=docs_dir)
+    report = run_live_gate(sf, "ETH/USDT", docs_dir=docs_dir)
     d = report.to_dict()
     serialized = json.dumps(d)
     assert "ETH/USDT" in serialized
