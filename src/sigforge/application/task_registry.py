@@ -1,4 +1,4 @@
-"""T3-B R1 — minimal task lifecycle observability (no scheduler/supervisor).
+"""Minimal task lifecycle observability (no scheduler/supervisor; ADR-0515 / T3).
 
 Records started_at / last_tick / cadence / exception_count / status for
 background tasks started by the serve lifespan. Pure observation: it never

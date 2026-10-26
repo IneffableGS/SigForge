@@ -1,4 +1,4 @@
-"""R2-L1: real historical L1 acquisition, provenance, coverage audit, probe protocol.
+"""Real historical level-1 book (book_ticker) acquisition, provenance, coverage audit, probe protocol.
 
 Data-independent engineering closure for the L1 acquisition mainline. This
 module implements every step that can exist before real data is purchased:

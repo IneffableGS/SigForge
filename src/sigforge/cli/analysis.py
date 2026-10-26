@@ -167,10 +167,10 @@ async def cmd_watch(args) -> int:
         f"开仓提醒守护进程：每 {interval // 60} 分钟扫描 {len(symbols)} 个币种 "
         f"({tf})，飞书推送={'开' if push else '关'}，"
         f"扫描输出={'开' if verbose else '关'}，"
-        f"逐步日志={'开 (--trace)' if trace else '关 (加 --trace 看 L1-L4)'}，Ctrl+C 退出"
+        f"逐步日志={'开 (--trace)' if trace else '关 (加 --trace 看分析管线逐步日志)'}，Ctrl+C 退出"
     )
     if verbose and not trace:
-        print("提示：单币种完整分析约 1–3 分钟，首轮扫描结束前会显示预筛/结论；加 --trace 可看 L1→L4 逐步日志。")
+        print("提示：单币种完整分析约 1–3 分钟，首轮扫描结束前会显示预筛/结论；加 --trace 可看分析管线逐步日志。")
     await run_alert_watch_loop(
         app,
         symbols=symbols,
@@ -491,7 +491,7 @@ async def cmd_brief(args) -> int:
 
 
 def register_parsers(sub: argparse._SubParsersAction) -> None:
-    analyze = sub.add_parser("analyze", help="[主] L1→L4 分析仪表盘（不执行）")
+    analyze = sub.add_parser("analyze", help="[主] 分析管线仪表盘：数据→预测→研究→决策（不执行）")
     analyze.add_argument(
         "symbol",
         default=None,
@@ -537,7 +537,7 @@ def register_parsers(sub: argparse._SubParsersAction) -> None:
     watch.add_argument(
         "--trace",
         action="store_true",
-        help="输出 L1→L4 逐步分析日志（含 fallback 警告）",
+        help="输出分析管线逐步日志（含 fallback 警告）",
     )
     watch.add_argument(
         "--volume-ping-filter",
@@ -631,7 +631,7 @@ def register_parsers(sub: argparse._SubParsersAction) -> None:
 
     ask = sub.add_parser(
         "ask",
-        help="轻量只读问答（不跑满血 L2–L4，不交易）；深度分析请用 analyze",
+        help="轻量只读问答（不跑完整分析管线，不交易）；深度分析请用 analyze",
     )
     ask.add_argument("query", help="自然语言问题，例如: BTC funding 怎样")
     ask.add_argument("--symbol", default=None, help="显式交易对，例如 BTC/USDT")

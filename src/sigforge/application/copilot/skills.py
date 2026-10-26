@@ -1,4 +1,4 @@
-"""Copilot skill loader (P3 Task 5).
+"""Copilot skill loader.
 
 Skills are markdown files under ``skills/``: a ``---`` front matter block with
 ``name`` and ``description``, then numbered steps. Each step line ends with one

@@ -1,4 +1,4 @@
-"""L1 Dataset Truth — reference-only aggregation (C-L1-01 + Refinement R-11).
+"""Data-layer dataset truth — reference-only aggregation (C-L1-01 + Refinement R-11).
 
 Q-01 (Human Gate APPROVED): ``DatasetTruth`` is a **reference aggregation
 layer**, NOT a new identity authority. It holds existing identity / provenance /

@@ -1,4 +1,4 @@
-"""T1 (ADR-0515): BalanceObservation — exchange-authoritative balance view."""
+"""BalanceObservation — exchange-authoritative balance view (truth invariant T1, ADR-0515)."""
 
 from __future__ import annotations
 

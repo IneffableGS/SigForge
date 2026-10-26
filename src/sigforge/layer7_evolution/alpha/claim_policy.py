@@ -1,4 +1,4 @@
-"""ClaimPolicy v1 - independent Alpha Validity claim plane (ADR-0514 / EP1 Phase 11 I1).
+"""ClaimPolicy v1 - independent Alpha Validity claim plane (ADR-0514).
 
 ClaimPolicy defines the statistical thresholds for a Claim Gate verdict. It is
 an INDEPENDENT claim plane (CPOL-V1): it never imports or modifies the

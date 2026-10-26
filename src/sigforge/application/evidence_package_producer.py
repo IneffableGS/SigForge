@@ -1,4 +1,4 @@
-"""EvidencePackage producer (DEC-CERTAUTH-2026-09-16, Phase 3).
+"""EvidencePackage producer (DEC-CERTAUTH-2026-09-16).
 
 Research/evidence-plane assembly only: builds the canonical sealed
 EvidencePackage from runtime measured evidence and research-plane artifacts.

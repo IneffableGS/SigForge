@@ -1,4 +1,4 @@
-"""C08 application-layer production execution authority."""
+"""Application-layer production execution authority."""
 
 from __future__ import annotations
 

@@ -1,4 +1,4 @@
-"""Wave N P5 - Runtime Enablement Readiness Gate (Wave N final).
+"""Runtime Enablement Readiness Gate.
 
 Layered readiness (reuse Wave K/M pattern) for the SHADOW runtime enablement:
   TECHNICAL   - P1 provider, P2 shadow runtime, P3 outcome closure,

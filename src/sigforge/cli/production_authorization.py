@@ -1,4 +1,4 @@
-"""D7 operator entry — issue / revoke a ProductionExecutionAuthorization.
+"""Operator entry — issue / revoke a ProductionExecutionAuthorization.
 
 Semantic source: ``docs/governance/2026-09-26-production-execution-authorization-decision.md``
 (D7 §2 items 2, 3, 24, 27).
@@ -127,7 +127,7 @@ def cmd_revoke_production_execution_authorization(args: argparse.Namespace) -> i
 def register_parsers(sub: argparse._SubParsersAction) -> None:
     issue = sub.add_parser(
         "production-execution-authorization-issue",
-        help="D7: issue ONE human-approved ProductionExecutionAuthorization (append-only)",
+        help="Issue ONE human-approved ProductionExecutionAuthorization (append-only)",
     )
     issue.add_argument("--strategy-decision-id", required=True)
     issue.add_argument("--approved-by", required=True)
@@ -150,7 +150,7 @@ def register_parsers(sub: argparse._SubParsersAction) -> None:
 
     revoke = sub.add_parser(
         "production-execution-authorization-revoke",
-        help="D7: revoke an authorization (append-only superseding record)",
+        help="Revoke a production execution authorization (append-only superseding record)",
     )
     revoke.add_argument("--authorization-id", required=True)
     revoke.add_argument("--revoked-by", required=True)

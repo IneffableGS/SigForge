@@ -1,4 +1,4 @@
-"""SigForge admin ? L7 alpha / evolution / portfolio / regime / ensemble / model admin commands (D021 behavior-neutral split)."""
+"""SigForge admin — alpha / evolution / portfolio / regime / ensemble / model admin commands."""
 
 from __future__ import annotations
 

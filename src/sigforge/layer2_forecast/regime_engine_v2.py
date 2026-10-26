@@ -1,4 +1,4 @@
-"""LEGACY regime engine (AR-01 Stage 4): ENGINE_FROZEN.
+"""LEGACY regime engine: ENGINE_FROZEN.
 
 Compatibility / historical-evidence surface only. NOT a production authority:
 production regime truth is RegimeEngineV3 (single canonical source). This

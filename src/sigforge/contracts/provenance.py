@@ -1,4 +1,4 @@
-"""P0-E: canonical TradeIntent provenance contract (dependency-free).
+"""Canonical TradeIntent provenance contract (dependency-free).
 
 ``DecisionProvenance`` is the single canonical audit block carried by a
 TradeIntent; ``strategy_source`` remains a legacy carrier and gains no new

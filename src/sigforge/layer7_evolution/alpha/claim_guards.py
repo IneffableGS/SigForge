@@ -1,4 +1,4 @@
-"""Phase 12 claim correctness guards (EP1 / ADR-0514).
+"""Claim correctness guards (ADR-0514).
 
 Pure, deterministic, read-only helpers:
 - selection-before-cutoff: hypothesis creation/approval (canonical lifecycle

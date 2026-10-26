@@ -1,4 +1,4 @@
-"""Generic IC measurement bridge (ADR-EP1 #6 / I9).
+"""Generic IC measurement bridge (ADR-EP1 #6).
 
 SourceSpec -> IC series. Factor specs use the single-pass cross-sectional
 factor-panel path (factor_ic_series_with_returns; parity with

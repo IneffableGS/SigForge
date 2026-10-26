@@ -1,4 +1,4 @@
-"""Wave F1: Alpha Signal Runtime Bridge.
+"""Alpha Signal Runtime Bridge.
 
 Advisory adapter that converts governed research alpha signals (S26-S30) into
 AlphaGate-compatible inputs with an ``alpha_ref`` binding. Fail-closed: signals

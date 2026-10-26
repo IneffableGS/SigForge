@@ -1,4 +1,4 @@
-"""D7 — append-only canonical store for ProductionExecutionAuthorization.
+"""Append-only canonical store for ProductionExecutionAuthorization.
 
 Layout (D7 §2 item 26):
 

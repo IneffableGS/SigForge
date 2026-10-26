@@ -1,4 +1,4 @@
-"""EP1 Phase 10 I2: 4h OHLCV backfill from Binance (offline / reproducible / idempotent).
+"""4h OHLCV backfill from Binance (offline / reproducible / idempotent).
 
 - B-2 fail-fast: market_type and testnet MUST be explicit (no ccxt defaults);
   mismatch with the frozen universe contract also fails fast.

@@ -1,4 +1,4 @@
-"""Wave M Phase 1 - Multi-Alpha Combination Core (pure, fail-closed).
+"""Multi-Alpha Combination Core (pure, fail-closed).
 
 Combines multiple resolver-eligible alpha signals into an advisory
 ``AlphaCombination`` (selected refs + normalized weights + combined score).

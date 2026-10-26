@@ -1,4 +1,4 @@
-"""L1 Research Eligibility evaluator + admission producer (C-L1-04 / C-L1-10).
+"""Data-layer research eligibility evaluator + admission producer (C-L1-04 / C-L1-10).
 
 Pure, fail-closed, side-effect free:
 

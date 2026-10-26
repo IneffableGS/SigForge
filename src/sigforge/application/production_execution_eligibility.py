@@ -1,4 +1,4 @@
-"""D8 — composite derived execution eligibility (REAL_TRADING_ELIGIBLE).
+"""Composite derived production execution eligibility (REAL_TRADING_ELIGIBLE).
 
 Semantic source: ``docs/governance/2026-09-26-production-execution-authorization-decision.md``
 (D7 §2 items 19, 20) and the approved D8 semantic direction

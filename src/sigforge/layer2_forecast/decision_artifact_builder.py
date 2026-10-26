@@ -1,4 +1,4 @@
-"""P2 offline observation builder — immutable observation -> DecisionArtifact-v1.
+"""Offline observation builder — immutable observation -> DecisionArtifact-v1.
 
 Human Decisions in force (2026-09-25):
 

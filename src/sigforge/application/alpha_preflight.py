@@ -1,4 +1,4 @@
-"""P0-H: MAINNET alpha decision-chain preflight (read-only, fail-closed).
+"""MAINNET alpha decision-chain preflight (read-only, fail-closed).
 
 Additive checks on top of the existing live-path gate (``live_preflight.py``
 stays untouched). Every check reads real evidence (profile settings, H1

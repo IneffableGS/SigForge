@@ -1,4 +1,4 @@
-"""L1 Dataset Identity kinds + measurement binding (C-L1-07, HG-L1-3, Q-07).
+"""Data-layer dataset identity kinds + measurement binding (C-L1-07, HG-L1-3, Q-07).
 
 The declaration hash MUST NOT be presented as a market-data byte hash. The
 binding below answers the two Q-07 questions separately and explicitly:

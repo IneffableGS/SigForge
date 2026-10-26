@@ -1,4 +1,4 @@
-"""PERSIST-3 Cycle Boundary Provider (ADR-0514 / EP1 Phase 11).
+"""Cycle Boundary Provider (ADR-0514).
 
 Resolves deterministic, auditable, non-overlapping real OOS cycle boundaries:
 - primary: CycleLedger ADVANCED events (global research cycles, B4);

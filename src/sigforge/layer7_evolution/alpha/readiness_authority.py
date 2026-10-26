@@ -1,4 +1,4 @@
-"""Wave K Phase 5 - Production Alpha Decision Authority Readiness Gate.
+"""Production Alpha Decision Authority Readiness Gate.
 
 Read-only assessment with four distinct levels:
   TECHNICALLY_READY           - code seam complete + tested + zero default change

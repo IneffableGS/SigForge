@@ -1,4 +1,4 @@
-"""Declared L1 providers (C-L1-05). Reference data only -- no behaviour change.
+"""Declared data-layer providers (C-L1-05). Reference data only -- no behaviour change.
 
 The registry names the providers SigForge actually uses and states, per
 provider, whether it substitutes another one. The research adapters

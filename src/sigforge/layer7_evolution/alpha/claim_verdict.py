@@ -1,4 +1,4 @@
-"""ClaimVerdict + claim evaluation orchestration (ADR-0514 / EP1 Phase 11 I5).
+"""ClaimVerdict + claim evaluation orchestration (ADR-0514).
 
 evaluate_claim is a READ-ONLY audit: it never writes any Ledger / Registry /
 lifecycle and never produces verdict events (ZERO-WRITE). Claim submissions

@@ -1,4 +1,4 @@
-"""P1: deterministic pilot TradeIntent construction (HUMAN source only)."""
+"""Deterministic pilot TradeIntent construction (HUMAN source only)."""
 
 from __future__ import annotations
 

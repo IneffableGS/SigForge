@@ -1,4 +1,4 @@
-"""C07 production-bound TradeIntent admission gate."""
+"""Canonical production-bound TradeIntent admission gate."""
 
 from __future__ import annotations
 

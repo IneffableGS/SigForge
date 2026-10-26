@@ -1,4 +1,4 @@
-"""Wave G5: Production Alpha Readiness assessment (READY != ENABLED).
+"""Production Alpha Readiness assessment (READY != ENABLED).
 
 READY means the production alpha loop (bridge -> trace resolver -> attribution
 -> eligibility) is wired and resolvable. It NEVER enables anything: `enabled`

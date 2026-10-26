@@ -1,4 +1,4 @@
-"""P0-E Step B: TradeIntent provenance deep module.
+"""TradeIntent provenance deep module.
 
 Small interface, deep implementation:
   - ``build_provenance`` assembles the canonical ``DecisionProvenance`` block

@@ -1,4 +1,4 @@
-"""Wave G1: read-only alpha_ref trace resolver.
+"""Read-only alpha_ref trace resolver.
 
 Resolves alpha_ref from decision-ledger TRADE_INTENT events by correlation_id
 (trace_id) - closing the Decision Ledger -> Fill/PnL attribution gap without

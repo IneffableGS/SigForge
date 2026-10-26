@@ -1,4 +1,4 @@
-"""B2-I1/I2: Alpha Knowledge Graph - read-only association projection (ADR-B2 BD-1..BD-4).
+"""Alpha Knowledge Graph - read-only association projection (ADR-0502 BD-1..BD-4).
 
 Pure projection over the existing truth sources (Registry current state +
 LifecycleLedger lifecycle facts & creation evidence + EvaluationLedger

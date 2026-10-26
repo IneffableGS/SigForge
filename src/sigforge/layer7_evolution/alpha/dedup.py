@@ -1,4 +1,4 @@
-"""B1-I9: G5 batch-internal dedup (ADR-0501 AD-8).
+"""Batch-internal dedup gate G5 (ADR-0501 AD-8).
 
 L1 = claim-key hash (source + expected_direction + regime|context). The
 falsifiable envelope (ic_range / invalidation_condition) is deliberately NOT

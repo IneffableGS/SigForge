@@ -1,4 +1,4 @@
-"""M5 cognitive event helpers — register schemas then publish (L4-d)."""
+"""Cognitive event helpers — register schemas then publish."""
 
 from __future__ import annotations
 

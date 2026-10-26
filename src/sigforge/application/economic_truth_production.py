@@ -1,4 +1,4 @@
-"""M14-B1 production path: Research Evidence + EconomicScenario -> EconomicModel -> EconomicQualified."""
+"""Economic truth production path: Research Evidence + EconomicScenario -> EconomicModel -> EconomicQualified."""
 from __future__ import annotations
 from decimal import Decimal
 from typing import Any

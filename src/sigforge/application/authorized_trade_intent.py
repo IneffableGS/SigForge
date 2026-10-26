@@ -1,4 +1,4 @@
-"""VS-01B canonical path: persisted StrategyDecision -> D7 -> TradeIntent.
+"""Canonical authorized path: persisted StrategyDecision -> production execution authorization -> TradeIntent.
 
 This module implements exactly one thing: the single canonical composition
 of three already-governed steps. It adds no rule, no threshold, no fallback

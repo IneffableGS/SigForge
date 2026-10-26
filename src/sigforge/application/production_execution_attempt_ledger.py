@@ -1,4 +1,4 @@
-"""D7 — production execution attempt ledger (consumption truth).
+"""Production execution attempt ledger (consumption truth).
 
 Semantic source: ``docs/governance/2026-09-26-production-execution-authorization-decision.md``
 (D7 §2 items 13, 14) and the existing measurement precedent

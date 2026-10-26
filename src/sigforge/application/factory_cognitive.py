@@ -1,4 +1,4 @@
-"""SigForge app assembly ? cognitive stack (L2-L4) + forecast weights assembly (D020 behavior-neutral split)."""
+"""SigForge app assembly — cognitive stack (forecast → decision) + forecast weights assembly."""
 
 from __future__ import annotations
 

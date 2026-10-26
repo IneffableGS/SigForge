@@ -1,4 +1,4 @@
-"""Wave N P1 - Production Alpha Provider.
+"""Production Alpha Provider.
 
 Reads the latest factor panel from the profile ``FactorPanelStore`` and
 produces ``ProductionAlphaSignal`` objects (fail-closed: no data -> ``[]``).

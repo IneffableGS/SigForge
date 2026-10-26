@@ -1,4 +1,4 @@
-"""Application-level B1 venue gate (reject-only, never adjusts sizing)."""
+"""Application-level venue gate (reject-only, never adjusts sizing)."""
 
 from __future__ import annotations
 

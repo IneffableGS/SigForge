@@ -1,4 +1,4 @@
-"""L1 Clock Semantics contract (C-L1-06 + HG-L1-4 + Q-08).
+"""Data-layer clock semantics contract (C-L1-06 + HG-L1-4 + Q-08).
 
 Four clocks, never conflated:
 

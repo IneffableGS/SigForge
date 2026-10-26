@@ -1,4 +1,4 @@
-"""Canonical C06 StrategyDecision -> TradeIntent adapter."""
+"""Canonical StrategyDecision -> TradeIntent adapter."""
 
 from __future__ import annotations
 

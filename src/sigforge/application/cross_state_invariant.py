@@ -1,4 +1,4 @@
-"""T2 Wave D (ADR-0515): Cross-State Invariant Contract — machine-verifiable.
+"""Cross-State Invariant Contract — machine-verifiable (truth invariant T2, ADR-0515).
 
 Invariants bind LIVE mode only:
 

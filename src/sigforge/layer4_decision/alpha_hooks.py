@@ -1,4 +1,4 @@
-"""What the L4 orchestrator needs from the alpha runtime (layer7_evolution).
+"""What the decision orchestrator needs from the alpha runtime (layer7_evolution).
 
 Injected by the composition root (``application.alpha_hooks``) so the decision
 layer does not import the evolution layer (OI-13). Missing hooks are a

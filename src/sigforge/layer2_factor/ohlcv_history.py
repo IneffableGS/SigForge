@@ -1,4 +1,4 @@
-"""EP1 Phase 10 I2: raw OHLCV history storage contract (ohlcv_history).
+"""Raw OHLCV history storage contract (ohlcv_history).
 
 Stores raw Binance 4h OHLCV bars with full provenance (exchange / market_type /
 universe_version / source). Idempotent upsert (REPLAY-1) and a stable read-only

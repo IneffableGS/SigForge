@@ -1,4 +1,4 @@
-"""EP1 Phase 10 I1: symbol whitelist + universe version contract (ADR-0513 D3 / R0-1 / R0-5).
+"""Symbol whitelist + universe version contract (ADR-0513 D3 / R0-1 / R0-5).
 
 Fixed, auditable, reproducible Binance whitelist + universe version.
 B-2 fail-fast: testnet and market_type MUST be explicitly provided by any

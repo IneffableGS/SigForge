@@ -1,4 +1,4 @@
-"""Claim evidence loading + real-market provenance (ADR-0514 / EP1 Phase 11 I2).
+"""Claim evidence loading + real-market provenance (ADR-0514).
 
 Reads ValidationEvidence rows of kind='alpha_validation' from the
 EvaluationLedger, keeps only measurement_source == "measured", and verifies

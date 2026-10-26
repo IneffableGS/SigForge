@@ -1,4 +1,4 @@
-"""Provider-neutral historical L1 book_ticker acquisition adapters.
+"""Provider-neutral historical level-1 book (book_ticker) acquisition adapters.
 
 Pluggable route for historical L1: a registry of providers whose files all
 normalize to the shared quote-row contract consumed by

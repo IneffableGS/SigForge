@@ -137,7 +137,7 @@ def register_admin_parsers(parent, *, legacy: bool = False) -> None:
         )
         strategy_definition_register.add_argument("--json", action="store_true")
 
-    forecast_eval = _add("forecast-eval", help=f"{prefix}Evaluate pending L2 forecasts")
+    forecast_eval = _add("forecast-eval", help=f"{prefix}Evaluate pending forecasts")
     forecast_eval.add_argument("--paper", action="store_true")
     forecast_eval.add_argument("--auto-retrain", action="store_true", help="Retrain ml-direction if quality is low")
     forecast_eval.add_argument("--json", action="store_true")
@@ -736,20 +736,20 @@ def register_admin_parsers(parent, *, legacy: bool = False) -> None:
         alpha_produce.add_argument(
             "--edge-from-evidence",
             action="store_true",
-            help="P0-A: stamp expected_edge_bps from the certified measured "
+            help="Stamp expected_edge_bps from the certified measured "
             "edge in the profile evaluation ledger (fail-closed when missing)",
         )
         alpha_produce.add_argument(
             "--min-edge-bps",
             type=float,
             default=22.0,
-            help="P0-A minimum certified measured edge in bps (default 22.0)",
+            help="Minimum certified measured edge in bps (default 22.0)",
         )
         alpha_produce.add_argument("--json", action="store_true")
 
     authority_readiness = _add(
         "alpha-authority-readiness",
-        help=f"{prefix}Read-only Production Alpha Decision Authority readiness gate (Wave K P5)",
+        help=f"{prefix}Read-only Production Alpha Decision Authority readiness gate",
     )
     if authority_readiness is not None:
         authority_readiness.add_argument(
@@ -780,7 +780,7 @@ def register_admin_parsers(parent, *, legacy: bool = False) -> None:
 
     learning_triggers = _add(
         "alpha-learning-triggers",
-        help=f"{prefix}Advisory learning-loop lifecycle/revalidation triggers (Wave L P2)",
+        help=f"{prefix}Advisory learning-loop lifecycle/revalidation triggers",
     )
     if learning_triggers is not None:
         learning_triggers.add_argument(
@@ -801,7 +801,7 @@ def register_admin_parsers(parent, *, legacy: bool = False) -> None:
 
     combination_readiness = _add(
         "alpha-combination-readiness",
-        help=f"{prefix}Read-only Production Alpha Combination readiness gate (Wave M P5)",
+        help=f"{prefix}Read-only Production Alpha Combination readiness gate",
     )
     if combination_readiness is not None:
         combination_readiness.add_argument(
@@ -832,7 +832,7 @@ def register_admin_parsers(parent, *, legacy: bool = False) -> None:
 
     runtime_readiness = _add(
         "alpha-runtime-readiness",
-        help=f"{prefix}Read-only shadow runtime enablement readiness gate (Wave N P5)",
+        help=f"{prefix}Read-only shadow runtime enablement readiness gate",
     )
     if runtime_readiness is not None:
         runtime_readiness.add_argument(
@@ -918,7 +918,7 @@ def register_admin_parsers(parent, *, legacy: bool = False) -> None:
 
     alpha_attribution = _add(
         "alpha-attribution",
-        help=f"{prefix}Read-only alpha attribution via decision-ledger trace (Wave G-A)",
+        help=f"{prefix}Read-only alpha attribution via decision-ledger trace",
     )
     if alpha_attribution is not None:
         alpha_attribution.add_argument(
@@ -939,19 +939,19 @@ def register_admin_parsers(parent, *, legacy: bool = False) -> None:
             "--min-coverage",
             type=float,
             default=1.0,
-            help="P0-G coverage gate minimum coverage ratio (default 1.0)",
+            help="Coverage gate minimum coverage ratio (default 1.0)",
         )
         alpha_attribution.add_argument(
             "--max-unmatched",
             type=int,
             default=0,
-            help="P0-G coverage gate maximum allowed unmatched trades (default 0)",
+            help="Coverage gate maximum allowed unmatched trades (default 0)",
         )
         alpha_attribution.add_argument("--json", action="store_true")
 
     alpha_readiness = _add(
         "alpha-readiness",
-        help=f"{prefix}Read-only production alpha readiness (READY != ENABLED; Wave G-A)",
+        help=f"{prefix}Read-only production alpha readiness (READY != ENABLED)",
     )
     if alpha_readiness is not None:
         alpha_readiness.add_argument(
@@ -968,7 +968,7 @@ def register_admin_parsers(parent, *, legacy: bool = False) -> None:
 
     alpha_registry = _add(
         "alpha-registry",
-        help=f"{prefix}Alpha lifecycle registry register/status (Wave H1)",
+        help=f"{prefix}Alpha lifecycle registry register/status",
     )
     if alpha_registry is not None:
         alpha_registry.add_argument(
@@ -990,7 +990,7 @@ def register_admin_parsers(parent, *, legacy: bool = False) -> None:
 
     alpha_health = _add(
         "alpha-health",
-        help=f"{prefix}Read-only alpha health score (Wave H2)",
+        help=f"{prefix}Read-only alpha health score",
     )
     if alpha_health is not None:
         alpha_health.add_argument("--alpha-ref", required=True)
@@ -1002,7 +1002,7 @@ def register_admin_parsers(parent, *, legacy: bool = False) -> None:
 
     alpha_decay = _add(
         "alpha-decay",
-        help=f"{prefix}Read-only alpha decay assessment (Wave H3)",
+        help=f"{prefix}Read-only alpha decay assessment",
     )
     if alpha_decay is not None:
         alpha_decay.add_argument(
@@ -1023,7 +1023,7 @@ def register_admin_parsers(parent, *, legacy: bool = False) -> None:
 
     alpha_lifecycle = _add(
         "alpha-lifecycle",
-        help=f"{prefix}Alpha promotion governance (promote/suspend/retire/state; Wave H4)",
+        help=f"{prefix}Alpha promotion governance (promote/suspend/retire/state)",
     )
     if alpha_lifecycle is not None:
         alpha_lifecycle.add_argument(
@@ -1046,7 +1046,7 @@ def register_admin_parsers(parent, *, legacy: bool = False) -> None:
 
     alpha_runtime_resolve = _add(
         "alpha-runtime-resolve",
-        help=f"{prefix}Read-only alpha runtime resolver (Wave I P3)",
+        help=f"{prefix}Read-only alpha runtime resolver",
     )
     if alpha_runtime_resolve is not None:
         alpha_runtime_resolve.add_argument("--candidate-refs", required=True)
@@ -1128,7 +1128,7 @@ def register_admin_parsers(parent, *, legacy: bool = False) -> None:
 
     online_tick = _add(
         "online-adaptation-tick",
-        help=f"{prefix}Online adaptation tick (Phase 1: audit + decay + "
+        help=f"{prefix}Online adaptation tick (audit + decay + "
         "refresh-candidate only; never auto-retrains/trades)",
     )
     if online_tick is not None:
@@ -1136,7 +1136,7 @@ def register_admin_parsers(parent, *, legacy: bool = False) -> None:
         online_tick.add_argument("--data-dir", default="data/soak_testnet_v2")
         online_tick.add_argument("--json", action="store_true")
 
-    ops_tick = _add("ops-health-tick", help=f"{prefix}Run one ops-reliability health tick (Phase 4)")
+    ops_tick = _add("ops-health-tick", help=f"{prefix}Run one ops-reliability health tick")
     if ops_tick is not None:
         ops_tick.add_argument("--data-dir", default="data")
         ops_tick.add_argument("--json", action="store_true")
@@ -1220,11 +1220,11 @@ def register_admin_parsers(parent, *, legacy: bool = False) -> None:
         help="数据目录（默认 data；诊断默认 canonical data）",
     )
     doctor.add_argument("symbol", default="BTC/USDT", nargs="?")
-    doctor.add_argument("--model-health", action="store_true", help="L2 registry / providers / memory config (no model load)")
+    doctor.add_argument("--model-health", action="store_true", help="Forecast-model registry / providers / memory config (no model load)")
     doctor.add_argument(
         "--model-health-runtime",
         action="store_true",
-        help="L2 dry-run probes (loads Kronos/TimesFM; run separately to avoid OOM)",
+        help="Forecast-model dry-run probes (loads Kronos/TimesFM; run separately to avoid OOM)",
     )
     doctor.add_argument(
         "--model-health-embedding",
@@ -1249,7 +1249,7 @@ def register_admin_parsers(parent, *, legacy: bool = False) -> None:
     doctor.add_argument(
         "--layer-health",
         action="store_true",
-        help="L1–L6 static layer health config (memory, ml-direction, scenario gates)",
+        help="Static per-layer health config (memory, ml-direction, scenario gates)",
     )
     doctor.add_argument("--json", action="store_true")
 
@@ -1293,7 +1293,7 @@ def register_admin_parsers(parent, *, legacy: bool = False) -> None:
     finrl.add_argument("--paper", action="store_true")
     finrl.add_argument("--json", action="store_true")
 
-    live_pf = _add("live-preflight", help=f"{prefix}实盘可信前置检查（L2 模型 / ML artifact / 门禁）")
+    live_pf = _add("live-preflight", help=f"{prefix}实盘可信前置检查（预测模型 / ML artifact / 门禁）")
     live_pf.add_argument("symbol", default="BTC/USDT", nargs="?")
     live_pf.add_argument("--profile", default="live_credible")
     live_pf.add_argument(
@@ -1315,17 +1315,17 @@ def register_admin_parsers(parent, *, legacy: bool = False) -> None:
     live_pf.add_argument(
         "--alpha",
         action="store_true",
-        help="P0-H: run the alpha decision-chain preflight (read-only, "
+        help="Run the alpha decision-chain preflight (read-only, "
         "additive to the existing gate)",
     )
     live_pf.add_argument("--json", action="store_true")
 
-    live_gate = _add("live-gate", help=f"{prefix}Phase 6 Gate 证据包聚合（Go/No-Go 报告）")
+    live_gate = _add("live-gate", help=f"{prefix}实盘上线闸门证据包聚合（Go/No-Go 报告）")
     live_gate.add_argument("symbol", default="BTC/USDT", nargs="?")
-    live_gate.add_argument("--save", action="store_true", help="写入 docs/hardening/Phase6_Gate_Evidence_<date>.md")
+    live_gate.add_argument("--save", action="store_true", help="写入 docs/hardening/Live_Gate_Evidence_<date>.md")
     live_gate.add_argument("--json", action="store_true", help="JSON 输出")
     live_gate.add_argument("--docs-dir", default="docs/hardening", help="报告搜索目录")
-    obs_log = _add("observation-log", help=f"{prefix}Phase 6 观察窗事故记录（open/resolve/list）")
+    obs_log = _add("observation-log", help=f"{prefix}实盘观察窗事故记录（open/resolve/list）")
     obs_log.add_argument("action", choices=["open", "resolve", "list", "summary"], help="操作类型")
     obs_log.add_argument("--category", choices=["truth", "risk", "ops", "other"], default="other")
     obs_log.add_argument("--desc", default="", help="事故描述（open 用）")

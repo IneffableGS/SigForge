@@ -1,4 +1,4 @@
-"""EP1 Phase 10 I3: factor + forward panel construction from ohlcv_history.
+"""Factor + forward panel construction from ohlcv_history.
 
 Consumes ONLY the I2 raw panel via OhlcvHistoryStore.load_window (never ccxt).
 PIT / ALIGN-1 strict:

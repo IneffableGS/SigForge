@@ -1,4 +1,4 @@
-"""P1: certified candidate -> StrategyEngine -> TradeIntent (sole producer).
+"""Certified candidate -> StrategyEngine -> TradeIntent (sole producer).
 
 When a certified candidate is present, the executable TradeIntent MUST come
 from the StrategyEngine decision, never from the legacy L4/PM council. This

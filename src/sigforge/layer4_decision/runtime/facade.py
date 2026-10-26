@@ -1,4 +1,4 @@
-"""AgentRuntime facade — lifecycle shell over Legacy L4 pipeline (C-M5-2/20)."""
+"""AgentRuntime facade — lifecycle shell over the legacy decision pipeline (C-M5-2/20)."""
 
 from __future__ import annotations
 

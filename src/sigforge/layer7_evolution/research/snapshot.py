@@ -1,4 +1,4 @@
-"""R0: immutable research dataset snapshot + manifest + fingerprint.
+"""Immutable research dataset snapshot + manifest + fingerprint.
 
 Freezes the SOL 1h raw artifacts and the 19-symbol panel DB into a snapshot
 directory so research no longer depends on the live-updated Phase 13 DB. The

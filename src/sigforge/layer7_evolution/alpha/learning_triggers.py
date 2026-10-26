@@ -1,4 +1,4 @@
-"""Wave L Phase 2 - Lifecycle Trigger Seam + Revalidation/Retrain triggers.
+"""Lifecycle trigger seam + revalidation / retrain triggers.
 
 Advisory triggers derived from ``LearningAssessment`` (Wave L Phase 1). Records
 go to the EXISTING evaluation ledger (kind ``alpha_learning_trigger``) for H4

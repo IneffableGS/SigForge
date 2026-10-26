@@ -1,4 +1,4 @@
-"""Explicit Native Recovery CLI — Execution Truth startup (Phase 1B)."""
+"""Explicit Native Recovery CLI — Execution Truth startup."""
 
 from __future__ import annotations
 

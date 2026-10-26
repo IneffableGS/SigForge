@@ -1,4 +1,4 @@
-"""Wave M Phase 5 - Production Alpha Combination Readiness Gate.
+"""Production Alpha Combination Readiness Gate.
 
 Read-only layered readiness reusing the Wave K pattern:
   TECHNICAL  - P1 combination core, P2 decision context, P3 weight wiring,

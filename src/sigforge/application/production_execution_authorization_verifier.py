@@ -1,4 +1,4 @@
-"""D7 — fail-closed verifier for ProductionExecutionAuthorization.
+"""Fail-closed verifier for ProductionExecutionAuthorization.
 
 Semantic source: ``docs/governance/2026-09-26-production-execution-authorization-decision.md``
 (D7 §2 item 28, §3 scope semantics, §4 expiry, §5 revocation, §6 attempt semantics).

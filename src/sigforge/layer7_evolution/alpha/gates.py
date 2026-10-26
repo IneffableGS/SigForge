@@ -1,4 +1,4 @@
-"""B1-I8: Machine pre-screen pipeline G1-G4 (ADR-0501 AD-2 / AD-6 / AD-7).
+"""Machine pre-screen pipeline G1-G4 (ADR-0501 AD-2 / AD-6 / AD-7).
 
 Deterministic, low-value screening only: machines eliminate obviously invalid
 drafts; research-value judgment stays with the human (AD-2). Every gate writes

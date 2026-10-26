@@ -1,4 +1,4 @@
-"""L1 Dataset State contract (C-L1-02 + Refinement R-12, Human Gate APPROVED).
+"""Data-layer dataset state contract (C-L1-02 + Refinement R-12, Human Gate APPROVED).
 
 Three axes, never one mutually exclusive enum:
 

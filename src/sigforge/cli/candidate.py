@@ -1,4 +1,4 @@
-"""P0-C: `sf candidate` - offline research universe->candidate scan."""
+"""`sf candidate` - offline research universe->candidate scan."""
 
 from __future__ import annotations
 
@@ -51,7 +51,7 @@ def cmd_candidate(args: argparse.Namespace) -> int:
 def register_parsers(sub: argparse._SubParsersAction) -> None:
     candidate = sub.add_parser(
         "candidate",
-        help="P0-C: offline research universe->ranking->candidate selection (read-only)",
+        help="Offline research universe->ranking->candidate selection (read-only)",
     )
     candidate.add_argument("--profile", default="universe_momentum")
     candidate.add_argument("--top", type=int, default=None)

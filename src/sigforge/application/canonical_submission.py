@@ -1,4 +1,4 @@
-"""VS-01C canonical submission seam: intent -> C06/C07 -> C08 -> OMS boundary.
+"""Canonical submission seam: intent -> decision/intent admission -> execution authority -> OMS boundary.
 
 Single canonical orchestration of already-governed steps; no new rule:
 

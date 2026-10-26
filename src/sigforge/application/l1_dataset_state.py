@@ -1,4 +1,4 @@
-"""L1 dataset state production + append-only store (C-L1-02 producer side).
+"""Data-layer dataset state production + append-only store (C-L1-02 producer side).
 
 The producer derives a ``DatasetStateRecord`` from artifacts that already
 exist (day manifest presence/verification, coverage audit, byte verification).

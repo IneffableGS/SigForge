@@ -1,4 +1,4 @@
-"""Wave K Phase 1 - Production Alpha Decision Authority (pure function seam).
+"""Production Alpha Decision Authority (pure function seam).
 
 Evaluates whether a governed alpha signal may influence the decision path.
 Explicit ENHANCE mode only; pure and stateless. Consumes resolver / H1 / H2 /

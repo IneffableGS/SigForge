@@ -363,7 +363,7 @@ def cmd_mode_demote(args) -> int:
 
 
 def register_parsers(sub: argparse._SubParsersAction) -> None:
-    trade = sub.add_parser("trade", help="[主] L1→L4 后提交 TradeIntent 到 L5")
+    trade = sub.add_parser("trade", help="[主] 运行分析管线后提交 TradeIntent 到执行层")
     trade.add_argument("symbol", default="BTC/USDT", nargs="?", help="Trading pair")
     trade.add_argument("--paper", action="store_true", help="Paper mode (default)")
     trade.add_argument(

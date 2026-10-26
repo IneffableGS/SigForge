@@ -1,4 +1,4 @@
-"""SigForge app assembly ? L5 execution pipeline assembly (D020 behavior-neutral split)."""
+"""SigForge app assembly — execution-layer pipeline assembly."""
 
 from __future__ import annotations
 

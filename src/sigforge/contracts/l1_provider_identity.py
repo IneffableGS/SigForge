@@ -1,4 +1,4 @@
-"""L1 Provider Identity contract (C-L1-05 + HG-L1-5).
+"""Data-layer provider identity contract (C-L1-05 + HG-L1-5).
 
 Provider-specific truth, explicit identity, immutable provenance. A fallback is
 legal but must be DECLARED here and carried into provenance; the downstream

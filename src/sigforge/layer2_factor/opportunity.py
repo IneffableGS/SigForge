@@ -1,4 +1,4 @@
-"""P0-C: Universe -> Ranking -> Candidate Selection (pure contracts + selector).
+"""Universe -> Ranking -> Candidate Selection (pure contracts + selector).
 
 Consumes the existing cross-sectional ``rank_panel`` output and a universe
 provenance snapshot, applies quality / liquidity / regime seams, and emits a

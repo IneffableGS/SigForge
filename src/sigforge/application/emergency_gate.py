@@ -1,4 +1,4 @@
-"""P0 Emergency Gate — thin latch module (Task C1).
+"""Emergency Gate — thin latch module.
 
 When ``repository`` is provided, delegates to KillSwitch (Phase 2B-3) so
 HALT is durable via Safety State Machine.

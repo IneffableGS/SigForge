@@ -1,4 +1,4 @@
-"""D7 — canonical producer for ProductionExecutionAuthorization (human-only).
+"""Canonical producer for ProductionExecutionAuthorization (human-only).
 
 Semantic source: ``docs/governance/2026-09-26-production-execution-authorization-decision.md``
 (D7 §2 items 2, 3, 4, 5, 27).

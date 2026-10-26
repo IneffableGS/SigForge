@@ -1,4 +1,4 @@
-"""B1: runtime Binance venue-filter validation (reject-only, never adjusts).
+"""Runtime Binance venue-filter validation (reject-only, never adjusts).
 
 The validator reads the venue's LOT_SIZE / MARKET_LOT_SIZE / MIN_NOTIONAL
 filters at runtime and rejects any order intent whose executable quantity /

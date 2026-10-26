@@ -1,5 +1,5 @@
 # src/sigforge/layer7_evolution/alpha/experiment.py
-"""B3 Automated Experimentation core (ADR-B3 v0.3).
+"""Automated Experimentation core (ADR-0503).
 
 - BE-1: the experimenter is an orchestrator over existing primitives — it adds
   no new gates and no new validation semantics.

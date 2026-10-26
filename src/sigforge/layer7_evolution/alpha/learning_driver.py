@@ -1,4 +1,4 @@
-"""Wave L Phase 3 - Loop Driver Wiring + H4 human consumption entry.
+"""Learning loop driver wiring + human consumption entry.
 
 Controlled on-demand/scheduled invocation of the learning loop
 (``run_learning_loop_triggers``) with fail-closed enable + throttle guard, and

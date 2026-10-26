@@ -1393,7 +1393,7 @@ def register_parsers(sub: argparse._SubParsersAction) -> None:
 
     lst = alpha_sub.add_parser("list", help="List drafts (batch / grouped views)")
     lst.add_argument("--batch", "--round", dest="batch", default=None,
-                     help="filter by batch id (a B1 round = one batch)")
+                     help="filter by batch id (one research-agent round = one batch)")
     lst.add_argument("--group", choices=["source", "lineage", "state"], default=None,
                      help="group output by source / lineage / review state")
     lst.add_argument("--data-dir", dest="data_dir", default=None)
@@ -1416,7 +1416,7 @@ def register_parsers(sub: argparse._SubParsersAction) -> None:
     reject.add_argument("--json", action="store_true")
 
     validate = alpha_sub.add_parser(
-        "validate", help="EP1 production wiring: validate one hypothesis (human-triggered)"
+        "validate", help="Production wiring: validate one hypothesis (human-triggered)"
     )
     validate.add_argument("--hypothesis", required=True,
                           help="registered hypothesis id")
@@ -1456,7 +1456,7 @@ def register_parsers(sub: argparse._SubParsersAction) -> None:
     campaign.add_argument("--json", action="store_true")
 
 
-    agent = alpha_sub.add_parser("agent", help="B1 research agent: batch generation -> gates -> queue")
+    agent = alpha_sub.add_parser("agent", help="Research agent: batch generation -> gates -> queue")
     agent_sub = agent.add_subparsers(dest="agent_command", required=True)
     agent_draft = agent_sub.add_parser("draft", help="Generate a draft batch from a ResearchDirective")
     agent_draft.add_argument("--symbols", default="BTC/USDT", help="comma-separated symbols")
@@ -1474,7 +1474,7 @@ def register_parsers(sub: argparse._SubParsersAction) -> None:
     agent_draft.add_argument("--data-dir", dest="data_dir", default=None)
     agent_draft.add_argument("--json", action="store_true")
 
-    experiment = alpha_sub.add_parser("experiment", help="B3 automated experimentation: schedule + queue rounds")
+    experiment = alpha_sub.add_parser("experiment", help="Automated experimentation: schedule + queue rounds")
     experiment_sub = experiment.add_subparsers(dest="alpha_experiment_command", required=True)
     experiment_run = experiment_sub.add_parser("run", help="Run one experiment (gates -> generate -> queue -> digest)")
     experiment_run.add_argument("--cycle", required=True,
@@ -1521,7 +1521,7 @@ def register_parsers(sub: argparse._SubParsersAction) -> None:
     regime_label.add_argument("--json", action="store_true")
 
     cycle = alpha_sub.add_parser("cycle", help="Cycle validation: digest + A2 exit assertions")
-    graph = alpha_sub.add_parser("graph", help="B2 Alpha Knowledge Graph: read-only query primitives")
+    graph = alpha_sub.add_parser("graph", help="Alpha Knowledge Graph: read-only query primitives")
     graph_sub = graph.add_subparsers(dest="alpha_graph_command", required=True)
 
     graph_deaths = graph_sub.add_parser("deaths", help="Killed hypotheses grouped by source / regime / reason")
@@ -1566,7 +1566,7 @@ def register_parsers(sub: argparse._SubParsersAction) -> None:
     cycle_check.add_argument("--json", action="store_true")
 
     cycle_advance = cycle_sub.add_parser(
-        "advance", help="B4 cycle advance: strict-order gate + A-D assertions (ADR-0504)"
+        "advance", help="Cycle advance: strict-order gate + A-D assertions (ADR-0504)"
     )
     cycle_advance.add_argument("--cycle", required=True,
                                help="cycle id B3C-<n> (strict order: n == cursor+1; first cycle B3C-1)")
@@ -1582,7 +1582,7 @@ def register_parsers(sub: argparse._SubParsersAction) -> None:
     cycle_advance.add_argument("--data-dir", dest="data_dir", default=None)
     cycle_advance.add_argument("--json", action="store_true")
 
-    outcome = alpha_sub.add_parser("outcome", help="B5 outcome wiring: reward / settle / rollback / query (ADR-0505)")
+    outcome = alpha_sub.add_parser("outcome", help="Outcome wiring: reward / settle / rollback / query (ADR-0505)")
     outcome_sub = outcome.add_subparsers(dest="alpha_outcome_command", required=True)
 
     outcome_reward = outcome_sub.add_parser(
@@ -1629,7 +1629,7 @@ def register_parsers(sub: argparse._SubParsersAction) -> None:
     outcome_query.add_argument("--json", action="store_true")
 
     claim = alpha_sub.add_parser(
-        "claim", help="ADR-0514 claim gate: read-only Alpha Validity audit"
+        "claim", help="Alpha validity claim gate: read-only audit (ADR-0514)"
     )
     claim_sub = claim.add_subparsers(dest="alpha_claim_command", required=True)
     claim_assess = claim_sub.add_parser(

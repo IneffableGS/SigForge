@@ -1,4 +1,4 @@
-"""B1-I3: Research Lineage v0.1 — controlled vocabulary + linkage validator.
+"""Research Lineage v0.1 — controlled vocabulary + linkage validator.
 
 The lineage code is the research-evolution contract (Q3/Q4 freeze): a draft
 must declare HOW it relates to known research. Machines validate codes only;

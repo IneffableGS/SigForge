@@ -1,4 +1,4 @@
-"""EP1 Phase 1/2 - production wiring harness (factor + signal paths).
+"""Production wiring harness (factor + signal paths).
 
 Wires the generic IC measurement bridge into the validation chain:
 

@@ -1,4 +1,4 @@
-"""Pure copilot harness primitives (P3): action contract, circuit breaker, masking.
+"""Pure copilot harness primitives: action contract, circuit breaker, masking.
 
 No I/O and no clock reads. The model must answer with one JSON object, either
 ``{"action": "tool", "tool": ..., "args": {...}}`` or

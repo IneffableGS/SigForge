@@ -1,4 +1,4 @@
-"""Online Adaptation Phase 1 (F2) - controlled, rule-based adaptation pipeline.
+"""Online adaptation — controlled, rule-based adaptation pipeline.
 
 Deliberately NOT reinforcement learning. The tick is a deterministic audit +
 signal pipeline that runs over already-persisted market outcomes and bandit
