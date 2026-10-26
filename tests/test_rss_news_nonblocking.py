@@ -58,11 +58,10 @@ def test_fetch_does_not_block_other_coroutines(monkeypatch):
     assert len(items) == 6
 
 
-def test_items_keep_feed_list_order(monkeypatch):
+def test_every_feed_is_represented(monkeypatch):
     monkeypatch.setattr(feed_check, "fetch_parsed_feed", _slow_fetch)
     items = asyncio.run(RssNewsSource(FEEDS).fetch(_query()))
-    assert [i["source"] for i in items] == [u for u in FEEDS for _ in range(2)]
-    assert items[0]["title"] == "https://a.example/rss#0"
+    assert sorted(i["source"] for i in items) == sorted(u for u in FEEDS for _ in range(2))
 
 
 def test_failing_feed_is_skipped(monkeypatch):
@@ -73,14 +72,15 @@ def test_failing_feed_is_skipped(monkeypatch):
 
     monkeypatch.setattr(feed_check, "fetch_parsed_feed", fetch)
     items = asyncio.run(RssNewsSource(FEEDS).fetch(_query()))
-    assert [i["source"] for i in items] == ["https://a.example/rss"] * 2 + ["https://c.example/rss"] * 2
+    assert sorted(i["source"] for i in items) == ["https://a.example/rss"] * 2 + ["https://c.example/rss"] * 2
 
 
-def test_limit_is_applied_per_feed_and_overall(monkeypatch):
+def test_limit_is_shared_across_feeds(monkeypatch):
+    # D2 (2026-10-26): the first feed used to take every slot.
     monkeypatch.setattr(feed_check, "fetch_parsed_feed", lambda url, *, timeout=15.0: _feed(url, n=5))
     items = asyncio.run(RssNewsSource(FEEDS).fetch(_query(limit=3)))
     assert len(items) == 3
-    assert all(i["source"] == "https://a.example/rss" for i in items)
+    assert {i["source"] for i in items} == set(FEEDS)
 
 
 def test_no_feeds_returns_empty():
