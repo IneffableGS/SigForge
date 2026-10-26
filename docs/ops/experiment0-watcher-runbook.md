@@ -3,7 +3,7 @@
 ## Command
 
 ```powershell
-python -m sigforge.cli.experiment0 watch `
+python -m sigforge.cli.experiment_operator watch `
   --config-dir config/research/experiment0 `
   --data-dir data/experiment0 `
   --interval 30
@@ -26,7 +26,7 @@ python -m sigforge.cli.experiment0 watch `
 Register a task at logon (or boot) that starts the long-running 30s daemon:
 
 ```powershell
-python -m sigforge.cli.experiment0 watch `
+python -m sigforge.cli.experiment_operator watch `
   --config-dir config/research/experiment0 `
   --data-dir data/experiment0 `
   --interval 30
@@ -38,7 +38,7 @@ Task settings: `StartWhenAvailable`, restart-on-failure, `MultipleInstances Igno
 
 ## NSSM
 
-Follow the existing BookTicker NSSM pattern: NSSM wraps `python -m sigforge.cli.experiment0 watch ...`, auto-start at boot, restart delay 10s.
+Follow the existing BookTicker NSSM pattern: NSSM wraps `python -m sigforge.cli.experiment_operator watch ...`, auto-start at boot, restart delay 10s.
 
 ## Machine reboot recovery
 

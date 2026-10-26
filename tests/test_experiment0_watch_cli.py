@@ -4,7 +4,7 @@ from __future__ import annotations
 import argparse
 from types import SimpleNamespace
 
-from sigforge.cli import experiment0 as cli
+from sigforge.cli import experiment_operator as cli
 from sigforge.layer1_data.hub import MarketDataHub
 from sigforge.layer1_data.models import DataKind
 from sigforge.layer1_data.sources.public_binance import (

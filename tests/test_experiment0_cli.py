@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
 
-from sigforge.cli.experiment0 import (
+from sigforge.cli.experiment_operator import (
     EXPERIMENT0_PROPOSAL_ENABLED,
     EXPERIMENT0_REAL_EXECUTION_ENABLED,
     _guard_proposal,
@@ -45,7 +45,7 @@ def test_real_gate_blocks_real_commands_without_enablement(monkeypatch) -> None:
     # The gate mechanism must block whenever the code constant is off,
     # independently of the current Authorization A value of the constant
     # (whose policy value is pinned by test_real_execution_gate_is_off).
-    import sigforge.cli.experiment0 as exp0
+    import sigforge.cli.experiment_operator as exp0
 
     monkeypatch.setattr(exp0, "EXPERIMENT0_REAL_EXECUTION_ENABLED", False)
 
@@ -80,7 +80,7 @@ def test_propose_requires_consent_marker() -> None:
 def test_real_execution_commands_fail_closed(monkeypatch) -> None:
     # With the real-execution constant off, consent alone can never reach
     # confirm/exit (no app build, no venue contact).
-    import sigforge.cli.experiment0 as exp0
+    import sigforge.cli.experiment_operator as exp0
 
     monkeypatch.setattr(exp0, "EXPERIMENT0_REAL_EXECUTION_ENABLED", False)
     for command in ("confirm", "exit"):
@@ -93,7 +93,7 @@ def test_real_execution_commands_fail_closed(monkeypatch) -> None:
 
 def test_confirm_requires_approval_id_before_any_live_runtime(monkeypatch) -> None:
     """Even with the real-execution gate open, confirm cannot run blind."""
-    import sigforge.cli.experiment0 as exp0
+    import sigforge.cli.experiment_operator as exp0
 
     monkeypatch.setattr(exp0, "EXPERIMENT0_REAL_EXECUTION_ENABLED", True)
     # No approval id -> refused before any app build / venue contact.
@@ -101,7 +101,7 @@ def test_confirm_requires_approval_id_before_any_live_runtime(monkeypatch) -> No
 
 
 def test_confirm_and_exit_keep_requiring_consent_marker(monkeypatch) -> None:
-    import sigforge.cli.experiment0 as exp0
+    import sigforge.cli.experiment_operator as exp0
 
     monkeypatch.setattr(exp0, "EXPERIMENT0_REAL_EXECUTION_ENABLED", True)
     assert exp0.main(["confirm", "--approval-id", "appr-x"]) == 4

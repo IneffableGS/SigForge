@@ -19,7 +19,7 @@ from sigforge.contracts.intent_source import IntentSource
 # re-runs consent + live preflight + the experiment's own admission/guard.
 EXPERIMENTAL_CONFIRM_REFUSED = (
     "EXPERIMENTAL intent must be confirmed through the Experiment 0 operator "
-    "CLI (python -m sigforge.cli.experiment0 confirm --approval-id <id> "
+    "CLI (python -m sigforge.cli.experiment_operator confirm --approval-id <id> "
     "--consent-real); the generic confirm path is not a legal Experiment 0 "
     "execution entry"
 )

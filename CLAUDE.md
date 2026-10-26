@@ -83,7 +83,7 @@ cd frontend && npm test                             # vitest 单测
 - 不改阈值或门禁来让测试通过（22/50/200/35/3 等受保护阈值的变更需要 Human Gate 加 `docs/governance/CHANGE-LEDGER.md` 记录）；`PRODUCTION_MIN_EDGE_BPS` 必须留在 `layer7_evolution/alpha/production_contract.py`（`config_invariant` 按字面量读取）。
 - 不修改、不移动、不重新生成历史证据（preregistration、lock、`docs/research`、`docs/audits` 证据）；不重跑 H03；不改写 git 历史。
 - 研究代码不下单；AI 不能替代必需的人工批准（D7 `approved_by`、grant `granted_by`）。
-- `cli/experiment0.py` 的 `EXPERIMENT0_REAL_EXECUTION_ENABLED` 保持 `False`；只有在 `docs/governance/` 里有记录在案的 Human Gate 决定后才能打开。
+- `cli/experiment_operator.py`（旧入口 `cli/experiment0.py` 是别名）的 `EXPERIMENT0_REAL_EXECUTION_ENABLED` 保持 `False`；只有在 `docs/governance/` 里有记录在案的 Human Gate 决定后才能打开。
 - P5 连续性链已经 `P5_FAIL_CLOSED`，不得补录、重建或自动重开；新链必须先有人工批准记录，再执行 `scripts/p5_continuity_supervisor.py init`。
 - 不要 `git add .` / `git add -A` / `git commit -a`。
 - 不要删除或搬动被代码引用的 `docs/` 文件，除非同步修改读取它的代码。
