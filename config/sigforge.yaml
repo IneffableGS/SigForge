@@ -69,7 +69,9 @@ data_providers:
     api_key: ""
     api_key_header: x-soso-api-key
   santiment:
-    enabled: true
+    # 2026-10-26（OI-33）：服务端判定当前 SANTIMENT_API_KEY 无效，先停用；
+    # 在 .env 更新为有效 key 后改回 true。
+    enabled: false
     cache_dir: santiment
     slugs: [bitcoin, ethereum, solana]
     metrics:
@@ -88,7 +90,8 @@ data_providers:
       - derived
       - mempool
       - etherscan
-      - cryptoquant
+      # cryptoquant 已移除（2026-10-26，OI-32）：日级 netflow 需 Professional 套餐，
+      # 免费 key 一直返回 403。需要时升级套餐再加回。
     cryptoquant_exchange: all_exchange
 
 defi_chains:
