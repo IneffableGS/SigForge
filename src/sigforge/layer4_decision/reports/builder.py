@@ -6,7 +6,7 @@ from datetime import datetime, timezone
 
 from sigforge.layer1_data.models import MarketSnapshot
 from sigforge.layer2_forecast.schema import Forecast
-from sigforge.layer3_research.narrative import build_cio_narrative
+from sigforge.layer4_decision.reports.narrative import build_cio_narrative
 from sigforge.layer3_research.schema import Research
 from sigforge.layer1_data.indicators import compute_indicators, ohlcv_bars_to_dicts
 from sigforge.layer4_decision.reports.provenance import build_provenance

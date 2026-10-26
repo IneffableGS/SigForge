@@ -1,10 +1,10 @@
-"""Every displayed Sharpe goes through layer2_forecast.risk_metrics.sharpe (sample std)."""
+"""Every displayed Sharpe goes through contracts.risk_metrics.sharpe (sample std)."""
 
 from datetime import datetime, timezone
 
 import pytest
 
-from sigforge.layer2_forecast.risk_metrics import sharpe
+from sigforge.contracts.risk_metrics import sharpe
 from sigforge.layer7_evolution.alpha.analyzers import compute_alpha_analyzers
 from sigforge.layer7_evolution.alpha.evaluation import evaluate_alpha_from_records
 from sigforge.layer7_evolution.ledger import EvaluationLedger

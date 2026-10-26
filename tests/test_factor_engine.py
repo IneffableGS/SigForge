@@ -3,7 +3,7 @@ from unittest.mock import AsyncMock, patch
 
 from sigforge.application.factory import build_app
 from sigforge.layer1_data.models import OHLCVBar, MarketSnapshot
-from sigforge.layer2_factor.engine import FactorEngine
+from sigforge.application.factor_engine import FactorEngine
 from sigforge.layer2_factor.schema import FactorRow, ScanResult
 
 
@@ -64,7 +64,7 @@ def test_scan_api_dry_run(tmp_path):
         ranked=[FactorRow(symbol="BTC/USDT", factors={"return_7d": 0.1}, composite_score=0.5)],
     )
 
-    with patch("sigforge.layer2_factor.engine.FactorEngine") as mock_cls:
+    with patch("sigforge.application.factor_engine.FactorEngine") as mock_cls:
         mock_cls.return_value.scan = AsyncMock(return_value=mock_result)
         resp = client.post("/scan", json={"profile": "universe_momentum", "dry_run": True})
 

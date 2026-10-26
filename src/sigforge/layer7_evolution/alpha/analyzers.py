@@ -5,7 +5,7 @@ import math
 import sqlite3
 from dataclasses import dataclass
 
-from sigforge.layer2_forecast.risk_metrics import sharpe as sharpe_ratio
+from sigforge.contracts.risk_metrics import sharpe as sharpe_ratio
 from sigforge.layer7_evolution.ledger import EvaluationLedger
 
 

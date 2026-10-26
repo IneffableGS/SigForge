@@ -34,7 +34,7 @@ def register_research_plugins(
     """Compatibility facade: legacy path or Host.activate_many (sole authority)."""
     enabled = host_enabled
     if enabled is None:
-        from sigforge.plugins.flag import resolve_plugin_host_enabled
+        from sigforge.core.config.plugin_flag import resolve_plugin_host_enabled
 
         enabled = resolve_plugin_host_enabled(
             bool(getattr(getattr(settings, "plugins", None), "host_enabled", False))

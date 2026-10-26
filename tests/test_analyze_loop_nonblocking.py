@@ -177,7 +177,7 @@ def test_report_build_with_llm_narrative_runs_off_loop(monkeypatch):
 
 
 def test_cio_narrative_llm_client_is_bounded(monkeypatch):
-    import sigforge.layer3_research.narrative as narrative
+    import sigforge.layer4_decision.reports.narrative as narrative
 
     seen = {}
 

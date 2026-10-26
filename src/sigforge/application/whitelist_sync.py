@@ -4,7 +4,7 @@ from collections.abc import Callable
 from typing import TYPE_CHECKING
 from typing import Any
 
-from sigforge.layer2_factor.engine import FactorEngine
+from sigforge.application.factor_engine import FactorEngine
 from sigforge.layer2_factor.profiles import resolve_profile
 from sigforge.layer5_execution.bridge.whitelist import (
     WhitelistSnapshot,

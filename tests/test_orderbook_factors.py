@@ -125,7 +125,7 @@ def test_orderbook_set_registered():
 def test_engine_merge_expression():
     """Verifies the exact merge expression Task 4 inserts into engine.py."""
     from sigforge.layer1_data.models import MarketSnapshot
-    from sigforge.layer2_factor import engine as engine_mod
+    from sigforge.application import factor_engine as engine_mod
 
     book = {
         "bids": [[100.0, 3.0], [99.0, 2.0]],

@@ -4,7 +4,9 @@ import math
 from datetime import datetime, timedelta, timezone
 
 from sigforge.layer1_data.models import MarketSnapshot, OHLCVBar
-from sigforge.layer2_forecast.training.ohlcv_features import _momentum, _rsi, _volatility
+from sigforge.layer1_data.close_features import momentum as _momentum
+from sigforge.layer1_data.close_features import rsi as _rsi
+from sigforge.layer1_data.close_features import volatility as _volatility
 from sigforge.layer2_factor.orderbook import ORDERBOOK_FACTOR_IDS
 from sigforge.layer2_factor.orderbook_timeseries import ORDERBOOK_TIMESERIES_FACTOR_IDS
 from sigforge.layer2_factor.trades import TRADES_FACTOR_IDS

@@ -553,7 +553,7 @@ def create_app(
 
     @app.post("/scan")
     async def scan_market(body: ScanRequest) -> dict[str, Any]:
-        from sigforge.layer2_factor.engine import FactorEngine
+        from sigforge.application.factor_engine import FactorEngine
         from sigforge.application.whitelist_sync import get_whitelist_syncer
 
         engine = FactorEngine(app.state.sf)
@@ -583,7 +583,7 @@ def create_app(
         limit: int | None = None,
         with_daily: bool = False,
     ) -> dict[str, Any]:
-        from sigforge.layer2_factor.engine import FactorEngine
+        from sigforge.application.factor_engine import FactorEngine
         from sigforge.layer2_factor.profiles import resolve_profile
 
         engine = FactorEngine(app.state.sf)
@@ -610,7 +610,7 @@ def create_app(
         horizon: str = "4h",
         window: str = "30d",
     ) -> dict[str, Any]:
-        from sigforge.layer2_factor.engine import FactorEngine
+        from sigforge.application.factor_engine import FactorEngine
         from sigforge.layer2_factor.ic import compute_ic_from_store
 
         window_days = max(1, int(window.rstrip("dD")))
@@ -632,7 +632,7 @@ def create_app(
         window: str = "30d",
         limit: int = 12,
     ) -> dict[str, Any]:
-        from sigforge.layer2_factor.engine import FactorEngine
+        from sigforge.application.factor_engine import FactorEngine
         from sigforge.layer2_factor.ic import compute_ic_from_store
         from sigforge.layer2_factor.profiles import resolve_profile
         from sigforge.layer2_factor.registry import factor_ids_for_sets
@@ -665,7 +665,7 @@ def create_app(
         window: str = "30d",
         ic_series: bool = False,
     ) -> dict[str, Any]:
-        from sigforge.layer2_factor.engine import FactorEngine
+        from sigforge.application.factor_engine import FactorEngine
         from sigforge.layer2_factor.research import build_factor_report
 
         window_days = max(1, int(window.rstrip("dD")))
@@ -689,7 +689,7 @@ def create_app(
         window: str = "30d",
         threshold: float = 0.7,
     ) -> dict[str, Any]:
-        from sigforge.layer2_factor.engine import FactorEngine
+        from sigforge.application.factor_engine import FactorEngine
         from sigforge.layer2_factor.profiles import resolve_profile
         from sigforge.layer2_factor.registry import factor_ids_for_sets
         from sigforge.layer2_factor.research import factor_correlation_matrix
@@ -720,7 +720,7 @@ def create_app(
         threshold: float = 0.7,
         save: bool = False,
     ) -> dict[str, Any]:
-        from sigforge.layer2_factor.engine import FactorEngine
+        from sigforge.application.factor_engine import FactorEngine
         from sigforge.layer2_factor.leaderboard import load_leaderboard, save_leaderboard
         from sigforge.layer2_factor.profiles import resolve_profile
         from sigforge.layer2_factor.registry import factor_ids_for_sets
@@ -758,7 +758,7 @@ def create_app(
         turnover_bps: float = 5.0,
         timeframe: str | None = None,
     ) -> dict[str, Any]:
-        from sigforge.layer2_factor.engine import FactorEngine
+        from sigforge.application.factor_engine import FactorEngine
         from sigforge.layer2_factor.portfolio_backtest import run_portfolio_backtest
         from sigforge.layer2_factor.profiles import resolve_profile
 
@@ -785,7 +785,7 @@ def create_app(
         horizon: str = "4h",
         window: str = "30d",
     ) -> dict[str, Any]:
-        from sigforge.layer2_factor.engine import FactorEngine
+        from sigforge.application.factor_engine import FactorEngine
         from sigforge.layer2_factor.research import build_quintile_series
 
         window_days = max(1, int(window.rstrip("dD")))
@@ -811,7 +811,7 @@ def create_app(
         window: str = "30d",
         limit: int = 12,
     ) -> dict[str, Any]:
-        from sigforge.layer2_factor.engine import FactorEngine
+        from sigforge.application.factor_engine import FactorEngine
         from sigforge.layer2_factor.profiles import resolve_profile
         from sigforge.layer2_factor.registry import factor_ids_for_sets
         from sigforge.layer2_factor.research import build_ic_heatmap
@@ -837,7 +837,7 @@ def create_app(
         limit: int | None = None,
         timeframe: str | None = None,
     ) -> dict[str, Any]:
-        from sigforge.layer2_factor.engine import FactorEngine
+        from sigforge.application.factor_engine import FactorEngine
         from sigforge.layer2_factor.profiles import resolve_profile
 
         engine = FactorEngine(app.state.sf)

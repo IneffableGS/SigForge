@@ -26,7 +26,7 @@ import sqlite3
 from datetime import datetime, timezone
 from pathlib import Path
 
-from sigforge.layer2_forecast.risk_metrics import calmar, max_drawdown, sharpe
+from sigforge.contracts.risk_metrics import calmar, max_drawdown, sharpe
 from sigforge.layer7_evolution.alpha.policy import ValidationPolicy
 from sigforge.layer7_evolution.alpha.scorecard import annualized_metrics
 

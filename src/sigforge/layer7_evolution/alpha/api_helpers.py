@@ -16,7 +16,7 @@ from sigforge.layer7_evolution.alpha.sample_progress import (
     build_live_sample_progress,
     sample_progress_to_dict,
 )
-from sigforge.layer2_factor.engine import FactorEngine
+from sigforge.application.factor_engine import FactorEngine
 from sigforge.layer2_factor.profiles import resolve_profile
 from sigforge.layer5_execution.bridge.whitelist import load_app_whitelist
 

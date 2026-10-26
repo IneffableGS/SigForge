@@ -2,12 +2,9 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
-from typing import TYPE_CHECKING
 
 from sigforge.layer2_factor.schema import FactorLeaderboard
-
-if TYPE_CHECKING:
-    from sigforge.application.factory import SigForgeApp
+from sigforge.layer2_factor.protocols import FactorApp as SigForgeApp
 
 
 def leaderboard_path(app: SigForgeApp) -> Path:

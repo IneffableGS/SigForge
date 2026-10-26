@@ -35,7 +35,7 @@ def test_flag_on_requires_host():
 
 
 def test_flag_on_host_path_rejects_unknown_and_hybrid_conflict():
-    from sigforge.plugins.builtins.research import register_builtin_research_manifests
+    from sigforge.application.plugin_builtins.research import register_builtin_research_manifests
 
     host = PluginHost(engine_version="0.6.0")
     register_builtin_research_manifests(host)
@@ -63,7 +63,7 @@ def test_forecast_flag_on_requires_host():
 
 
 def test_flag_on_activates_via_host_once():
-    from sigforge.plugins.builtins.research import register_builtin_research_manifests
+    from sigforge.application.plugin_builtins.research import register_builtin_research_manifests
 
     host = PluginHost(engine_version="0.6.0")
     register_builtin_research_manifests(host)
@@ -98,7 +98,7 @@ def test_facade_has_no_independent_plugin_store():
 
 
 def test_forecast_flag_on_activates_heuristic_via_host():
-    from sigforge.plugins.builtins.forecast import register_builtin_forecast_manifests
+    from sigforge.application.plugin_builtins.forecast import register_builtin_forecast_manifests
 
     host = PluginHost(engine_version="0.6.0")
     forecast_settings = ForecastSettings(

@@ -64,7 +64,7 @@ def test_scorecard_with_execution_quality():
 
 def test_annualized_metrics_thin_overlapping_samples():
     from sigforge.layer7_evolution.alpha.scorecard import annualized_metrics
-    from sigforge.layer2_forecast.risk_metrics import sharpe
+    from sigforge.contracts.risk_metrics import sharpe
 
     rets = [0.01, -0.005, 0.02, 0.0, 0.015, -0.01, 0.005, 0.01, -0.002, 0.012, 0.004, -0.003]
     # 24h returns sampled every 4h overlap 6x: keep every 6th return, one per day.
