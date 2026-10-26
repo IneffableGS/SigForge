@@ -4,7 +4,9 @@ Writes ONLY:
   data/panels_v2/ohlcv_v2.db
   data/panels_v2/factor_panel_v2_{4h,1h,1d}.db
   data/panels_v2/factor_panel_v2_4h_deriv.db and factor_panel_v2_1h_flow.db
-    (OI-11 step 4 panels from derivatives_history.db and the stream collector)
+    (OI-11 step 4 panels from derivatives_history.db and the stream collector;
+    the flow panel is built incrementally with a weekly full rebuild, OI-34)
+  data/panels_v2/factor_panel_v2_1h_flow.state.json (last full rebuild)
   data/panels_v2/status.json and data/panels_v2/runs.ndjson (one line per run)
 
 Exit codes: 0 = every timeframe ok, 2 = some failed, 3 = all failed.
@@ -21,7 +23,8 @@ from pathlib import Path
 
 from sigforge.core.config.proxy import apply_data_proxy
 from sigforge.core.config.settings import load_sigforge_settings
-from sigforge.layer2_factor.derivative_panels import build_derivative_panel, build_flow_panel
+from sigforge.layer2_factor.derivative_panels import build_derivative_panel
+from sigforge.layer2_factor.flow_panel_incremental import build_flow_panel_incremental
 from sigforge.layer2_factor.v2_panels import PANEL_DIR, TIMEFRAMES, accumulate
 
 
@@ -34,7 +37,7 @@ def main(argv: list[str] | None = None) -> int:
 
     apply_data_proxy(load_sigforge_settings(args.config_dir))
     report = accumulate(args.data_dir, timeframes=tuple(args.timeframes))
-    for name, build in (("deriv_4h", build_derivative_panel), ("flow_1h", build_flow_panel)):
+    for name, build in (("deriv_4h", build_derivative_panel), ("flow_1h", build_flow_panel_incremental)):
         try:
             report[name] = build(args.data_dir)
         except Exception as exc:  # noqa: BLE001 - one panel failing must not stop the others
