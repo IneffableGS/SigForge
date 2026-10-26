@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import json
 
 import pytest
@@ -8,7 +9,10 @@ from sigforge.layer1_data.models import DataKind, DataQuery
 from sigforge.layer1_data.sources.coinalyze.client import CoinalyzeClient
 from sigforge.layer1_data.sources.coinalyze.symbols import coinalyze_binance_symbol
 from sigforge.layer1_data.sources.derivatives_stack import DerivativesStackSource
-from sigforge.layer1_data.sources.liquidation.binance_ws import _parse_force_order_message
+from sigforge.layer1_data.sources.liquidation.binance_ws import (
+    _consume_binance_force_orders,
+    _parse_force_order_message,
+)
 from sigforge.layer1_data.sources.liquidation.merge import pick_liquidation_payload
 from sigforge.layer1_data.sources.liquidation.rollup_store import LiquidationRollupStore
 
@@ -123,3 +127,39 @@ async def test_stack_uses_coinalyze_liquidation(monkeypatch, tmp_path):
     assert payload["long_short_ratio"] == 1.1
     assert payload.get("market_liquidation_24h_usd") == 9_000_000_000.0
     assert "coinalyze_derivatives" in payload["source"]
+
+
+@pytest.mark.asyncio
+async def test_force_order_listener_logs_the_error_type_and_the_downtime(caplog, tmp_path):
+    from sigforge.layer1_data.sources.liquidation.rollup_store import LiquidationRollupStore
+
+    store = LiquidationRollupStore(str(tmp_path / "liq.db"))
+    attempts = []
+    message = json.dumps({"e": "forceOrder", "E": 1, "o": {"s": "BTCUSDT", "S": "SELL", "q": "1", "p": "100",
+                                                           "ap": "100", "z": "1", "T": 1_000}})
+
+    class _WS:
+        def __init__(self):
+            self.sent = False
+
+        async def recv(self):
+            if self.sent:
+                raise asyncio.CancelledError
+            self.sent = True
+            return message
+
+    async def connect(url):
+        attempts.append(url)
+        if len(attempts) < 3:
+            raise TimeoutError  # str() is empty: the type must be logged
+        return _WS()
+
+    async def no_sleep(_s):
+        return None
+
+    with caplog.at_level("WARNING"), pytest.raises(asyncio.CancelledError):
+        await _consume_binance_force_orders(store, connect=connect, sleep=no_sleep)
+    text = caplog.text
+    assert text.count("disconnected: TimeoutError") == 2
+    assert "retry in 1s" in text and "retry in 2s" in text
+    assert text.count("reconnected after") == 1

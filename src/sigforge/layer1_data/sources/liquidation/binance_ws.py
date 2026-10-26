@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import time
 from typing import TYPE_CHECKING
 
 from sigforge.layer1_data.sources.liquidation.rollup_store import LiquidationRollupStore
@@ -14,6 +15,14 @@ logger = logging.getLogger(__name__)
 
 # forceOrder is served only under /market; the legacy /ws path connects but never delivers.
 BINANCE_FORCE_ORDER_WS = "wss://fstream.binance.com/market/ws/!forceOrder@arr"
+
+# Through the local proxy the TLS handshake can exceed the 10 s default (same as
+# the stream collector, 2026-10-25), and one 20 s ping timeout under load started
+# a 3-minute reconnect loop (2026-10-26). Pings stay on: the stream is sparse, so
+# they are the only liveness check.
+OPEN_TIMEOUT_S = 30
+PING_INTERVAL_S = 20
+PING_TIMEOUT_S = 60
 
 _listener_task: asyncio.Task | None = None
 _listener_store_path: str | None = None
@@ -54,15 +63,27 @@ async def _consume_binance_force_orders(
     *,
     ws_url: str = BINANCE_FORCE_ORDER_WS,
     connect: "Callable[[str], Awaitable[object]] | None" = None,
+    sleep: "Callable[[float], Awaitable[object]]" = asyncio.sleep,
 ) -> None:
     backoff = 1.0
+    down_since: float | None = None
+
+    def _connected() -> None:
+        nonlocal backoff, down_since
+        backoff = 1.0
+        if down_since is not None:
+            # WARNING so it lands next to the disconnect lines in the collector log
+            logger.warning("binance liquidation ws reconnected after %.0fs", time.monotonic() - down_since)
+            down_since = None
+
     while True:
         try:
             if connect is None:
                 import websockets
 
-                async with websockets.connect(ws_url, ping_interval=20, ping_timeout=20) as ws:
-                    backoff = 1.0
+                async with websockets.connect(ws_url, open_timeout=OPEN_TIMEOUT_S, ping_interval=PING_INTERVAL_S,
+                                              ping_timeout=PING_TIMEOUT_S) as ws:
+                    _connected()
                     async for message in ws:
                         parsed = _parse_force_order_message(message)
                         if parsed is None:
@@ -76,7 +97,7 @@ async def _consume_binance_force_orders(
                         )
             else:
                 ws = await connect(ws_url)
-                backoff = 1.0
+                _connected()
                 recv = getattr(ws, "recv", None)
                 if recv is None:
                     raise RuntimeError("connect() must return an object with async recv()")
@@ -95,8 +116,11 @@ async def _consume_binance_force_orders(
         except asyncio.CancelledError:
             raise
         except Exception as exc:  # noqa: BLE001
-            logger.warning("binance liquidation ws disconnected: %s; retry in %.0fs", exc, backoff)
-            await asyncio.sleep(backoff)
+            if down_since is None:
+                down_since = time.monotonic()
+            logger.warning("binance liquidation ws disconnected: %s: %s; retry in %.0fs",
+                           type(exc).__name__, exc, backoff)
+            await sleep(backoff)
             backoff = min(backoff * 2, 60.0)
 
 
