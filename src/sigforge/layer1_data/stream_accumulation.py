@@ -25,8 +25,12 @@ STALE_AFTER_S = 120
 FATAL_AFTER_S = 600
 # 2026-10-26: through the local proxy one /public connection carrying all 20
 # bookTicker streams (~1300 msg/s) dropped every ~15 s ("no close frame"), while
-# 4 connections of 5 symbols held for 60 s at ~2300 msg/s in total.
+# 4 connections of 5 symbols held for 60 s at ~2300 msg/s in total. BTC and ETH
+# alone are ~700 msg/s each and their connections still drop a few times an
+# hour, at different moments on independent connections, so the shards holding
+# them get a second, redundant connection (the aggregator keeps the newest quote).
 BOOK_SHARD_SIZE = 5
+REDUNDANT_BOOK_SHARDS = 2
 
 _COLUMNS = ("symbol", "ts_s", "bid", "bid_qty", "ask", "ask_qty",
             "buy_qty", "sell_qty", "trades", "high", "low")
@@ -51,14 +55,19 @@ def stream_urls(symbols: list[str]) -> dict[str, str]:
     }
 
 
-def stream_connections(symbols: list[str], book_shard_size: int = BOOK_SHARD_SIZE) -> dict[str, str]:
+def stream_connections(symbols: list[str], book_shard_size: int = BOOK_SHARD_SIZE,
+                       redundant_book_shards: int = REDUNDANT_BOOK_SHARDS) -> dict[str, str]:
     """Connection name -> URL: bookTicker split into "book0".."bookN", one "trade".
 
     Symbols are dealt round-robin, so the busiest (first-listed) symbols land on
-    different book connections.
+    different book connections; the first ``redundant_book_shards`` shards get a
+    duplicate connection "book<i>r". Trades stay on one connection (a duplicate
+    would double-count volume).
     """
     shards = max(1, -(-len(symbols) // book_shard_size))
     urls = {f"book{i}": stream_urls(symbols[i::shards])["book"] for i in range(shards)}
+    for i in range(min(redundant_book_shards, shards)):
+        urls[f"book{i}r"] = urls[f"book{i}"]
     urls["trade"] = stream_urls(symbols)["trade"]
     return urls
 
@@ -70,6 +79,7 @@ def parse_stream_message(raw: str) -> dict | None:
         kind = data.get("e")
         if kind == "bookTicker":
             return {"kind": "book", "symbol": data["s"], "ms": int(data.get("T") or data["E"]),
+                    "update_id": int(data.get("u") or 0),
                     "bid": float(data["b"]), "bid_qty": float(data["B"]),
                     "ask": float(data["a"]), "ask_qty": float(data["A"])}
         if kind == "aggTrade":
@@ -84,6 +94,9 @@ def parse_stream_message(raw: str) -> dict | None:
 class SecondAggregator:
     def __init__(self) -> None:
         self._rows: dict[tuple[str, int], dict] = {}
+        # (event ms, update id) of the quote held per row: with redundant book
+        # connections the same update can arrive twice and out of order.
+        self._quote_order: dict[tuple[str, int], tuple[int, int]] = {}
 
     def _row(self, symbol: str, second: int) -> dict:
         key = (symbol, second)
@@ -98,6 +111,11 @@ class SecondAggregator:
             return
         row = self._row(event["symbol"], event["ms"] // 1000)
         if event["kind"] == "book":
+            slot = (event["symbol"], event["ms"] // 1000)
+            order = (event["ms"], event.get("update_id", 0))
+            if order < self._quote_order.get(slot, (-1, -1)):
+                return
+            self._quote_order[slot] = order
             for key in ("bid", "bid_qty", "ask", "ask_qty"):
                 row[key] = event[key]
             return
@@ -110,6 +128,8 @@ class SecondAggregator:
     def flush(self, *, before_second: int) -> list[dict]:
         """Remove and return every row whose second is complete (< before_second)."""
         done = sorted(k for k in self._rows if k[1] < before_second)
+        for k in done:
+            self._quote_order.pop(k, None)
         return [self._rows.pop(k) for k in done]
 
 
