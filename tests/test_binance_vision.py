@@ -89,3 +89,12 @@ def test_cross_check_against_rest_open_interest(tmp_path):
                      (T0 + 2 * METRICS_SHIFT_MS, json.dumps({"sumOpenInterest": "102.0"})))
     out = cross_check_open_interest(store, rest)
     assert out["pairs"] == 2 and out["exact"] == 1 and 0.009 < out["max_rel_diff"] < 0.011
+    assert out["mismatch_days"] == {"2026-10-24": 1}
+
+
+def test_zero_open_interest_is_stored_as_null(tmp_path):
+    from sigforge.layer1_data.sources.binance_vision import parse_metrics
+
+    text = METRICS.replace("100.0,8000000.0", "0.0,0.0")
+    rows = parse_metrics(_zip("m.csv", text), "BTCUSDT")
+    assert rows[0][2] is None and rows[0][3] is None and rows[1][2] == 101.0

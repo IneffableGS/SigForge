@@ -87,10 +87,18 @@ def _csv_rows(zip_bytes: bytes) -> list[dict[str, str]]:
 
 
 def parse_metrics(zip_bytes: bytes, symbol: str) -> list[tuple]:
+    """Rows on the REST timestamp; a non-positive open interest (impossible) is stored as NULL.
+
+    2026-10-15 shows why: 10:55-18:00 UTC of that day's file disagree with REST for
+    all 20 symbols, 139 rows with OI = 0 (cross_check_open_interest lists such days).
+    """
     out = []
     for r in _csv_rows(zip_bytes):
         ts = _utc_ms(r["create_time"]) + METRICS_SHIFT_MS
-        out.append((symbol, ts, *(_float(r.get(c)) for c in _METRIC_COLUMNS)))
+        values = [_float(r.get(c)) for c in _METRIC_COLUMNS]
+        if values[0] is not None and values[0] <= 0:
+            values[0] = values[1] = None
+        out.append((symbol, ts, *values))
     return out
 
 
@@ -180,6 +188,7 @@ def cross_check_open_interest(store: VisionStore, derivatives_db: str | Path) ->
         return {"pairs": 0}
     pairs = exact = 0
     worst = 0.0
+    mismatch_days: dict[str, int] = {}
     import json
 
     with sqlite3.connect(f"file:{Path(derivatives_db).as_posix()}?mode=ro", uri=True) as rest, \
@@ -194,4 +203,7 @@ def cross_check_open_interest(store: VisionStore, derivatives_db: str | Path) ->
             rel = abs(mine - oi) / mine if mine else 0.0
             exact += rel < 1e-9
             worst = max(worst, rel)
-    return {"pairs": pairs, "exact": exact, "max_rel_diff": worst}
+            if rel >= 1e-9:
+                day = datetime.fromtimestamp(ts / 1000, timezone.utc).date().isoformat()
+                mismatch_days[day] = mismatch_days.get(day, 0) + 1
+    return {"pairs": pairs, "exact": exact, "max_rel_diff": worst, "mismatch_days": mismatch_days}
