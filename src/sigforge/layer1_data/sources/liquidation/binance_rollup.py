@@ -5,6 +5,12 @@ from sigforge.layer1_data.sources.liquidation.rollup_store import get_rollup_sto
 from sigforge.layer1_data.sources.liquidation.schema import build_liquidation_payload
 
 
+# 2026-10-26: analyze read a store filled only while each ~30 s analyze process
+# was alive (0-0.06% of the collector's 24 h notional) and, ranked first, it
+# overrode Coinalyze's full history. A rollup now needs this much of the window.
+MIN_WINDOW_COVERAGE = 0.95
+
+
 class BinanceLiquidationRollupSource:
     """Read 24h liquidation rollups collected from Binance !forceOrder@arr websocket."""
 
@@ -24,6 +30,14 @@ class BinanceLiquidationRollupSource:
             }
 
         store = get_rollup_store(self._db_path)
+        coverage = store.coverage_24h()
+        if coverage < MIN_WINDOW_COVERAGE:
+            return {
+                "status": "fetch_failed",
+                "reason": "insufficient_coverage",
+                "source": self.source_id,
+                "window_coverage": round(coverage, 4),
+            }
         rollup = store.rollup_24h(query.symbol)
         if not rollup.get("event_count"):
             return {
@@ -46,5 +60,6 @@ class BinanceLiquidationRollupSource:
             extra={
                 "event_count": rollup.get("event_count"),
                 "last_event_ts_ms": rollup.get("last_event_ts_ms"),
+                "window_coverage": round(coverage, 4),
             },
         )

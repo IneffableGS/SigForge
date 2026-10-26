@@ -108,6 +108,26 @@ class LiquidationRollupStore:
         }
 
 
+    def coverage_24h(self, *, max_silence_ms: int = 15 * 60_000, now_ms: int | None = None) -> float:
+        """Share of the last 24 h the all-market feed was demonstrably receiving.
+
+        The all-market stream carries events every few minutes, so a silence
+        longer than ``max_silence_ms`` (from the window start, between events,
+        or up to now) counts as not covered. A store filled only while a
+        short-lived process was alive therefore reports a tiny coverage.
+        """
+        now_ms = int(time.time() * 1000) if now_ms is None else now_ms
+        start = now_ms - 86_400_000
+        with self._lock:
+            with sqlite3.connect(self._path) as conn:
+                minutes = [r[0] for r in conn.execute(
+                    "SELECT DISTINCT event_ts_ms / 60000 FROM liquidation_events WHERE event_ts_ms >= ? ORDER BY 1",
+                    (start,))]
+        points = [start] + [m * 60_000 for m in minutes] + [now_ms]
+        uncovered = sum(b - a for a, b in zip(points, points[1:]) if b - a > max_silence_ms)
+        return max(0.0, 1.0 - uncovered / 86_400_000)
+
+
 _shared_store: LiquidationRollupStore | None = None
 _shared_store_path: str | None = None
 
