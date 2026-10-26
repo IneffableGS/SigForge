@@ -9,7 +9,9 @@ from pathlib import Path
 class LiquidationRollupStore:
     """SQLite-backed 24h rolling liquidation aggregates per Binance futures symbol."""
 
-    def __init__(self, db_path: str | Path) -> None:
+    def __init__(self, db_path: str | Path, *, retention_ms: int | None = 86_400_000) -> None:
+        # retention_ms=None keeps every event (research stores, e.g. Bybit; OI-36).
+        self._retention_ms = retention_ms
         self._path = Path(db_path)
         self._path.parent.mkdir(parents=True, exist_ok=True)
         self._lock = threading.Lock()
@@ -52,11 +54,12 @@ class LiquidationRollupStore:
                     """,
                     (symbol.upper(), side.upper(), float(notional_usd), int(event_ts_ms)),
                 )
-                cutoff = int(time.time() * 1000) - 86_400_000
-                conn.execute(
-                    "DELETE FROM liquidation_events WHERE event_ts_ms < ?",
-                    (cutoff,),
-                )
+                if self._retention_ms is not None:
+                    cutoff = int(time.time() * 1000) - self._retention_ms
+                    conn.execute(
+                        "DELETE FROM liquidation_events WHERE event_ts_ms < ?",
+                        (cutoff,),
+                    )
                 conn.commit()
 
     def rollup_24h(self, trading_symbol: str) -> dict[str, float | int | None]:

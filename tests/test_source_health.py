@@ -126,6 +126,19 @@ def test_local_collectors(tmp_path: Path) -> None:
     missing = {r["source_id"]: r for r in local_collectors(tmp_path / "nowhere", now=NOW)}
     assert {r["status"] for r in missing.values()} == {STATUS_UNKNOWN}
 
+    # OI-36 sync jobs: status.json with finished_utc and an errors list
+    (tmp_path / "deribit").mkdir()
+    (tmp_path / "deribit" / "status.json").write_text(
+        json.dumps({"finished_utc": (NOW - timedelta(hours=1)).isoformat(), "errors": []}), encoding="utf-8")
+    (tmp_path / "announcements").mkdir()
+    (tmp_path / "announcements" / "status.json").write_text(
+        json.dumps({"finished_utc": (NOW - timedelta(minutes=20)).isoformat(), "errors": ["catalog 48: x"]}),
+        encoding="utf-8")
+    rows = {r["source_id"]: r for r in local_collectors(tmp_path, now=NOW)}
+    assert rows["deribit_dvol"]["status"] == STATUS_OK
+    assert rows["binance_announcements"]["status"] == STATUS_DEGRADED
+    assert rows["binance_vision"]["status"] == STATUS_UNKNOWN  # no status file yet
+
 
 def test_default_targets_cover_feeds_and_keyed_sources() -> None:
     targets = default_targets(["https://www.coindesk.com/arc/outboundfeeds/rss/"])

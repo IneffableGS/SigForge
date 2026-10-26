@@ -45,7 +45,9 @@ WINDOW_HOURS = 24
 STALE_AFTER_S = 2 * 3600
 RETENTION_DAYS = 30
 OK_AVAILABILITY_PCT = 95.0
-LOCAL_STALE_S = {"market_streams": 300, "derivatives_accumulation": 14 * 3600}
+# OI-36 sync jobs write status.json with "finished_utc" and an "errors" list.
+LOCAL_STALE_S = {"market_streams": 300, "derivatives_accumulation": 14 * 3600,
+                 "binance_vision": 26 * 3600, "binance_announcements": 2 * 3600, "deribit_dvol": 26 * 3600}
 
 STATUS_OK = "OK"
 STATUS_DEGRADED = "DEGRADED"
@@ -570,6 +572,10 @@ def local_collectors(data_dir: str | Path, *, now: datetime) -> list[dict[str, A
         ("market_streams", "Binance stream collector", data_dir / "market_streams" / "heartbeat.json", "utc"),
         ("derivatives_accumulation", "Derivatives accumulation", data_dir / "derivatives_accumulation_status.json",
          "finished_utc"),
+        ("binance_vision", "Binance Data Vision sync", data_dir / "binance_vision" / "status.json", "finished_utc"),
+        ("binance_announcements", "Binance announcements", data_dir / "announcements" / "status.json",
+         "finished_utc"),
+        ("deribit_dvol", "Deribit DVOL", data_dir / "deribit" / "status.json", "finished_utc"),
     )
     rows = []
     for source_id, name, path, field in checks:
@@ -588,6 +594,9 @@ def local_collectors(data_dir: str | Path, *, now: datetime) -> list[dict[str, A
         if source_id == "market_streams":
             failed = payload.get("health") != "healthy"
             detail = payload.get("health")
+        elif "errors" in payload:
+            failed = bool(payload["errors"])
+            detail = f"errors={len(payload['errors'])}"
         else:
             failed = payload.get("exit_code") != 0
             detail = f"exit_code={payload.get('exit_code')}"

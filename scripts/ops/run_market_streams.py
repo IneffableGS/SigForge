@@ -3,6 +3,8 @@
 One process, single instance (lock in data/market_streams/). Writes ONLY:
   data/market_streams/stream_1s.db      per-second bookTicker + aggTrade rows
   data/market_streams/liquidations.db   all-market forceOrder events
+  data/market_streams/liquidations_bybit.db  Bybit allLiquidation events for the universe
+                                        (kept, not pruned; research only, OI-36)
   data/market_streams/heartbeat.json    every 15 s, even without events
   data/market_streams/runs.ndjson       one line per start / reconnect / exit
   data/market_streams/collector.log     library warnings (liquidation listener)
@@ -31,6 +33,7 @@ from pathlib import Path
 import websockets
 
 from sigforge.layer1_data.sources.liquidation.binance_ws import ensure_binance_liquidation_listener
+from sigforge.layer1_data.sources.liquidation.rollup_store import LiquidationRollupStore
 from sigforge.layer1_data.stream_accumulation import (
     STALE_AFTER_S,
     MarketStreamStore,
@@ -45,6 +48,33 @@ from sigforge.runtime.single_instance import SingleInstanceLock
 # v2 lists POL/USDT instead of the renamed MATIC/USDT (HG-AUDIT-1025-12).
 UNIVERSE = Path("data/universe/binance_spot_v2.json")
 HEARTBEAT_S = 15
+BYBIT_LINEAR_WS = "wss://stream.bybit.com/v5/public/linear"
+BYBIT_PING_S = 20
+BYBIT_ARGS_PER_REQUEST = 10
+
+
+def parse_bybit_liquidations(raw: str) -> list[dict]:
+    """Bybit allLiquidation push -> events on the Binance forceOrder side convention.
+
+    Bybit ``S`` is the liquidated *position* side ("Buy" = a long was liquidated,
+    per the v5 docs); Binance forceOrder ``S`` is the liquidation *order* side
+    (SELL closes a long). The store maps SELL to long liquidations, so Buy -> SELL.
+    """
+    try:
+        msg = json.loads(raw)
+    except ValueError:
+        return []
+    if not str(msg.get("topic", "")).startswith("allLiquidation."):
+        return []
+    out = []
+    for d in msg.get("data") or []:
+        try:
+            side = {"Buy": "SELL", "Sell": "BUY"}[d["S"]]
+            out.append({"symbol": d["s"], "side": side, "notional_usd": float(d["v"]) * float(d["p"]),
+                        "event_ts_ms": int(d["T"])})
+        except (KeyError, TypeError, ValueError):
+            continue
+    return out
 FLUSH_LAG_S = 2  # write a second once it is this far in the past (late events)
 
 
@@ -118,6 +148,36 @@ class Collector:
                 await asyncio.sleep(backoff)
                 backoff = min(backoff * 2, 60.0)
 
+    async def bybit_liquidations(self) -> None:
+        """Second venue for liquidations (research only; not part of the health rule)."""
+        store = LiquidationRollupStore(self.root / "liquidations_bybit.db", retention_ms=None)
+        topics = [f"allLiquidation.{s}" for s in self.symbols]
+        backoff = 1.0
+        while True:
+            try:
+                async with websockets.connect(BYBIT_LINEAR_WS, ping_interval=None, open_timeout=30) as ws:
+                    for i in range(0, len(topics), BYBIT_ARGS_PER_REQUEST):
+                        await ws.send(json.dumps({"op": "subscribe", "args": topics[i:i + BYBIT_ARGS_PER_REQUEST]}))
+                    backoff = 1.0
+                    last_ping = 0.0
+                    while True:
+                        if time.time() - last_ping >= BYBIT_PING_S:
+                            await ws.send(json.dumps({"op": "ping"}))  # Bybit expects an application ping
+                            last_ping = time.time()
+                        # pongs arrive every BYBIT_PING_S, so silence means a dead link
+                        raw = await asyncio.wait_for(ws.recv(), timeout=3 * BYBIT_PING_S)
+                        for ev in parse_bybit_liquidations(raw):
+                            store.record_event(**ev)
+                            self.state["last_bybit_liquidation_ms"] = ev["event_ts_ms"]
+            except asyncio.CancelledError:
+                raise
+            except Exception as exc:  # noqa: BLE001 - reconnect, logged
+                self.state["bybit_reconnects"] = self.state.get("bybit_reconnects", 0) + 1
+                self._log("reconnect", connection="bybit_liquidation", error=f"{type(exc).__name__}: {exc}"[:300],
+                          backoff_s=backoff)
+                await asyncio.sleep(backoff)
+                backoff = min(backoff * 2, 60.0)
+
     async def heartbeat(self) -> int:
         while True:
             await asyncio.sleep(HEARTBEAT_S)
@@ -139,6 +199,7 @@ async def main_async(symbols: list[str], root: Path) -> int:
     collector._log("start", symbols=len(symbols), connections=list(collector.urls))
     ensure_binance_liquidation_listener(db_path=str(root / "liquidations.db"))
     streams = [asyncio.create_task(collector.streams(name, url)) for name, url in collector.urls.items()]
+    streams.append(asyncio.create_task(collector.bybit_liquidations()))
     code = await collector.heartbeat()
     # Cancel the connections before the loop closes; a SystemExit raised inside
     # gather used to leave them logging "Event loop is closed" as reconnects.
