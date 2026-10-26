@@ -72,3 +72,23 @@ def test_snapshot_keeps_cohorts_for_a_day_and_survives_bad_accounts(tmp_path: Pa
     rows = store.positioning("BTC", "whale")
     assert len(rows) == 3 and rows[-1]["cohort_selected_at"] == NOW.isoformat()
     assert rows[-1]["members"] == 2 and rows[-1]["members_read"] == 1 and rows[-1]["long_notional"] == 70_000
+
+
+def test_decision_backup_only_inside_the_window_and_only_when_missing(tmp_path):
+    import sqlite3
+    from datetime import datetime, timezone
+
+    from sigforge.layer1_data.hyperliquid_positioning import decision_backup_needed
+
+    db = tmp_path / "positioning.db"
+    in_window = datetime(2026, 10, 27, 0, 50, tzinfo=timezone.utc)
+    assert decision_backup_needed(db, in_window)  # no database yet
+    with sqlite3.connect(db) as conn:
+        conn.execute("CREATE TABLE snapshots (snapshot_at TEXT PRIMARY KEY, members INTEGER, read_ok INTEGER, read_failed INTEGER)")
+        conn.execute("INSERT INTO snapshots VALUES ('2026-10-26T23:39:00+00:00', 1, 1, 0)")
+    assert decision_backup_needed(db, in_window)  # yesterday's snapshot does not count
+    with sqlite3.connect(db) as conn:
+        conn.execute("INSERT INTO snapshots VALUES ('2026-10-27T00:39:12.5+00:00', 1, 1, 0)")
+    assert not decision_backup_needed(db, in_window)  # the hourly run already covered it
+    late = datetime(2026, 10, 28, 1, 7, tzinfo=timezone.utc)  # woke after the window
+    assert not decision_backup_needed(db, late)

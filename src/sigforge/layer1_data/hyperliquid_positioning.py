@@ -61,6 +61,26 @@ CREATE TABLE IF NOT EXISTS snapshots (
 """
 
 
+def decision_backup_needed(db_path: str | Path, now: datetime) -> bool:
+    """True when ``now`` is inside the H-HLPOS decision window and it has no snapshot yet.
+
+    H-HLPOS-24H decides on the first snapshot in [00:00, 01:00) UTC; the hourly
+    run alone left 2026-10-26 without one (host asleep). A backup run late in
+    the window takes a snapshot only then, so the normal :39 snapshot stays the
+    first one whenever it exists, and a late start outside the window does nothing.
+    """
+    now = now.astimezone(timezone.utc)
+    if now.hour != 0:
+        return False
+    if not Path(db_path).is_file():
+        return True
+    day = now.date().isoformat()
+    with sqlite3.connect(f"file:{Path(db_path).as_posix()}?mode=ro", uri=True) as conn:
+        row = conn.execute("SELECT 1 FROM snapshots WHERE snapshot_at >= ? AND snapshot_at < ? LIMIT 1",
+                           (f"{day}T00:00", f"{day}T01:00")).fetchone()
+    return row is None
+
+
 def _window(row: dict, name: str) -> dict:
     for key, value in row.get("windowPerformances") or []:
         if key == name:
