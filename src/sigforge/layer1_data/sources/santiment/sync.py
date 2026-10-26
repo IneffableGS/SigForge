@@ -156,5 +156,5 @@ async def sync_santiment_all(
                 )
                 results["ok"].append({"slug": slug, "metric": metric, "path": str(path)})
             except Exception as exc:  # noqa: BLE001 — CLI policy: continue on per-metric failure
-                results["fail"][key] = str(exc)
+                results["fail"][key] = f"{type(exc).__name__}: {exc}"  # timeouts have an empty str()
     return results

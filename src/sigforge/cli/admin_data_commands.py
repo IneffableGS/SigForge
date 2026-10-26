@@ -123,19 +123,27 @@ def cmd_santiment_sync(args) -> int:
 
     slug = getattr(args, "slug", None)
     slugs = [str(slug).strip()] if slug else list(san.slugs)
-    metrics = list(san.metrics)
-    results = asyncio.run(
-        sync_santiment_all(
-            cache_dir=cache_dir,
-            api_key=api_key,
-            slugs=slugs,
-            metrics=metrics,
-        )
-    )
+    per_slug = getattr(san, "slug_metrics", None) or {}
+    requested = {s: list(per_slug.get(s, san.metrics)) for s in slugs}
+
+    # one call per distinct metric list (a single call without per-slug overrides)
+    groups: dict[tuple[str, ...], list[str]] = {}
+    for s, metrics in requested.items():
+        groups.setdefault(tuple(metrics), []).append(s)
+
+    async def _sync_each() -> dict:
+        merged: dict = {"ok": [], "fail": {}}
+        for metrics, group in groups.items():
+            part = await sync_santiment_all(cache_dir=cache_dir, api_key=api_key, slugs=group, metrics=list(metrics))
+            merged["ok"] += part.get("ok") or []
+            merged["fail"].update(part.get("fail") or {})
+        return merged
+
+    results = asyncio.run(_sync_each())
 
     payload = {
         "cache_dir": str(cache_dir),
-        "requested": {"slugs": slugs, "metrics": metrics},
+        "requested": {"slugs": slugs, "metrics": list(san.metrics), "metrics_by_slug": requested},
         "ok": results.get("ok") or [],
         "fail": results.get("fail") or {},
     }

@@ -472,6 +472,9 @@ class SantimentSettings(BaseModel):
             "social_volume_total",
         ]
     )
+    # Per-slug override of ``metrics`` for assets Santiment does not cover fully
+    # (2026-10-26: solana's exchange flow / whale series are empty).
+    slug_metrics: dict[str, list[str]] = Field(default_factory=dict)
     max_lag_days_for_primary: int = 0
 
 

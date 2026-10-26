@@ -114,3 +114,27 @@ def test_cmd_santiment_sync_partial_fail_exits_one(monkeypatch, tmp_path, capsys
     payload = json.loads(capsys.readouterr().out)
     assert "ethereum/exchange_inflow" in payload["fail"]
     assert len(payload["ok"]) == 1
+
+
+def test_cmd_santiment_sync_uses_per_slug_metrics(monkeypatch, tmp_path, capsys):
+    settings = SimpleNamespace(data_providers=SimpleNamespace(santiment=SimpleNamespace(
+        enabled=True, cache_dir="santiment", slugs=["bitcoin", "solana"],
+        metrics=["exchange_inflow", "social_volume_total"], slug_metrics={"solana": ["social_volume_total"]})))
+    calls = []
+
+    async def fake_sync(*, cache_dir, api_key, slugs=None, metrics=None, today=None):
+        calls.append((tuple(slugs), tuple(metrics)))
+        return {"ok": [{"slug": s, "metric": m, "path": "x"} for s in slugs for m in metrics], "fail": {}}
+
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr("sigforge.core.config.settings.load_sigforge_settings", lambda: settings)
+    monkeypatch.setattr("sigforge.core.config.settings.load_provider_env_settings",
+                        lambda: SimpleNamespace(santiment_api_key="test-key"))
+    monkeypatch.setattr("sigforge.layer1_data.sources.santiment.sync.sync_santiment_all", fake_sync)
+
+    assert admin.cmd_santiment_sync(argparse.Namespace(slug=None, json=True)) == 0
+    assert calls == [(("bitcoin",), ("exchange_inflow", "social_volume_total")),
+                     (("solana",), ("social_volume_total",))]
+    payload = json.loads(capsys.readouterr().out)
+    assert payload["requested"]["metrics_by_slug"]["solana"] == ["social_volume_total"]
+    assert len(payload["ok"]) == 3
