@@ -29,6 +29,7 @@ from sigforge.core.config.settings import load_sigforge_settings
 from sigforge.layer1_data.source_health import (
     DB_PATH,
     SourceHealthStore,
+    configured_targets,
     default_targets,
     health_report,
     probe_targets,
@@ -82,7 +83,7 @@ def main(argv: list[str] | None = None) -> int:
 
     settings = load_sigforge_settings(args.config_dir)
     apply_data_proxy(settings)
-    targets = default_targets(settings.news_feeds)
+    targets = configured_targets(default_targets(settings.news_feeds), settings)
     # Keys stay in this process's memory; probes store status / latency / error codes only.
     from sigforge.core.config.settings import load_provider_env_settings
 

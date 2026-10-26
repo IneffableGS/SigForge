@@ -409,3 +409,23 @@ def test_keyed_probes_place_the_key_and_never_store_it() -> None:
     rows = {r["source_id"]: r for r in summarize([missing, query], list(results.values()), now=datetime.now(timezone.utc))}
     assert rows["m"]["status"] == STATUS_NOT_PROBED and "not configured" in rows["m"]["reason"]
     assert rows["q"]["status"] == STATUS_DOWN
+
+
+def test_keyed_targets_follow_the_configured_providers():
+    from types import SimpleNamespace
+
+    from sigforge.layer1_data.source_health import configured_targets, default_targets
+
+    def settings(onchain, santiment=True):
+        return SimpleNamespace(
+            data_providers=SimpleNamespace(
+                fred_enabled=True, santiment=SimpleNamespace(enabled=santiment),
+                liquidation_feed=SimpleNamespace(enabled=True, coinalyze_enabled=True),
+                onchain=SimpleNamespace(providers=onchain)),
+            social=SimpleNamespace(cryptopanic_enabled=True))
+
+    all_ids = {t.source_id for t in default_targets()}
+    kept = {t.source_id for t in configured_targets(default_targets(), settings(["derived", "etherscan"]))}
+    assert "cryptoquant" in all_ids and "cryptoquant" not in kept
+    assert {"etherscan", "fred", "coinalyze", "santiment", "binance_futures"} <= kept
+    assert "santiment" not in {t.source_id for t in configured_targets(default_targets(), settings([], santiment=False))}
