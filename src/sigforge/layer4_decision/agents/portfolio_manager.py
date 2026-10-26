@@ -11,6 +11,7 @@ from sigforge.layer4_decision.schema import (
     ReasoningStep,
 )
 from sigforge.layer1_data.models import MarketSnapshot
+from sigforge.layer4_decision.alpha_hooks import OfflineSizingLoader
 
 BIAS_SCORE = {"long": 1.0, "short": -1.0, "neutral": 0.0}
 
@@ -39,7 +40,12 @@ class PortfolioManagerAgent:
         config_dir: str | Path = "config",
         offline_sizing_enabled: bool = False,
         offline_sizing_path: str = "data/rl_models/offline_sizing.json",
+        offline_sizing_loader: OfflineSizingLoader | None = None,
     ) -> None:
+        if offline_sizing_enabled and offline_sizing_loader is None:
+            # fail-closed: never trade on a silently neutral multiplier (OI-13)
+            raise ValueError("offline_sizing_enabled requires offline_sizing_loader "
+                             "(application.alpha_hooks.load_offline_sizing_multiplier)")
         self._max_position_pct = max_position_pct
         self._default_sl_pct = default_sl_pct
         self._default_tp_pct = default_tp_pct
@@ -47,6 +53,7 @@ class PortfolioManagerAgent:
         self._weights = weights or load_regime_weights(self._config_dir)
         self._offline_sizing_enabled = offline_sizing_enabled
         self._offline_sizing_path = offline_sizing_path
+        self._offline_sizing_loader = offline_sizing_loader
 
     def refresh_weights(self) -> None:
         self._weights = load_regime_weights(self._config_dir)
@@ -78,9 +85,7 @@ class PortfolioManagerAgent:
     def _offline_size_multiplier(self) -> float:
         if not self._offline_sizing_enabled:
             return 1.0
-        from sigforge.layer7_evolution.rl.offline_sizing import load_offline_sizing_multiplier
-
-        return load_offline_sizing_multiplier(self._offline_sizing_path)
+        return self._offline_sizing_loader(self._offline_sizing_path)
 
     def _dynamic_stops(self, snapshot: MarketSnapshot) -> tuple[float, float]:
         try:

@@ -18,6 +18,7 @@ from sigforge.layer4_decision.agents.analysts import MacroAgent
 from sigforge.layer4_decision.agents.debate import DebateAgent
 from sigforge.layer4_decision.agents.debate_llm import llm_debate_conclude
 from sigforge.layer4_decision.agents.portfolio_manager import PortfolioManagerAgent
+from sigforge.layer4_decision.alpha_hooks import AlphaStateHooks, OfflineSizingLoader, require_alpha_hooks
 from sigforge.layer4_decision.agents.risk import RiskAgent
 from sigforge.layer4_decision.agents.supervisor import ExecutionSupervisorAgent
 from sigforge.layer4_decision.dual_brain import compute_dual_brain
@@ -62,8 +63,11 @@ class DecisionOrchestrator:
         memory_layers_enabled: bool | None = None,
         ai_output_governance_enabled: bool | None = None,
         session_timeout_sec: float = 300.0,
+        alpha_hooks: AlphaStateHooks | None = None,
+        offline_sizing_loader: OfflineSizingLoader | None = None,
     ) -> None:
         self._bus = bus
+        self._alpha_hooks = alpha_hooks
         self._memory = memory
         self._config_dir = config_dir
         self._max_debate_rounds = max_debate_rounds
@@ -79,6 +83,7 @@ class DecisionOrchestrator:
             config_dir=config_dir,
             offline_sizing_enabled=offline_sizing_enabled,
             offline_sizing_path=offline_sizing_path,
+            offline_sizing_loader=offline_sizing_loader,
         )
         self._json_runner = json_runner
         self._json_seats = list(json_seats or [])
@@ -734,11 +739,7 @@ class DecisionOrchestrator:
                     if intent is not None and (
                         alpha_signals is not None or resolved_alpha is not None
                     ):
-                        from sigforge.layer7_evolution.alpha.runtime_factory import (
-                            propagate_alpha_ref,
-                        )
-
-                        intent = propagate_alpha_ref(
+                        intent = require_alpha_hooks(self._alpha_hooks).propagate_alpha_ref(
                             intent,
                             symbol=symbol,
                             alpha_signals=alpha_signals,
@@ -836,32 +837,21 @@ class DecisionOrchestrator:
             }
             if alpha_signals is not None:
                 state["alpha_signals"] = alpha_signals
-                from sigforge.layer7_evolution.alpha.shadow_comparison import (
-                    attach_alpha_shadow,
-                )
-
-                attach_alpha_shadow(state, alpha_signals)
+                require_alpha_hooks(self._alpha_hooks).attach_alpha_shadow(state, alpha_signals)
             elif alpha_resolver is not None:
-                from sigforge.layer7_evolution.alpha.lifecycle_governance.runtime_resolver import (
-                    attach_resolved_alpha,
-                )
-
+                hooks = require_alpha_hooks(self._alpha_hooks)
                 if resolved_alpha is None:
                     try:
                         resolved_alpha = alpha_resolver(symbol, regime)
                     except Exception:  # noqa: BLE001 - fail-closed, never block
                         resolved_alpha = None
                 if resolved_alpha is not None:
-                    attach_resolved_alpha(state, resolved_alpha)
+                    hooks.attach_resolved_alpha(state, resolved_alpha)
             if state.get("alpha_signals"):
                 # Wave M Phase 2/3: advisory multi-alpha combination context
                 # with regime/weight wiring. Only when eligible signals exist;
                 # never produces an edge; default (no sources) == equal weights.
-                from sigforge.layer7_evolution.alpha.combination import (
-                    attach_routed_combination_to_state,
-                )
-
-                attach_routed_combination_to_state(state, regime=regime)
+                require_alpha_hooks(self._alpha_hooks).attach_routed_combination_to_state(state, regime=regime)
             return state, intent
         except Exception:
             status = "error"

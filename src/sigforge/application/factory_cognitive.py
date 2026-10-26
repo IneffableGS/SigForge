@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from sigforge.application.alpha_hooks import Layer7AlphaHooks, load_offline_sizing_multiplier
 from sigforge.application.factory_paths import _rebase_artifact_dir
 from sigforge.core.config.settings import SigForgeSettings, load_provider_env_settings, load_sigforge_settings
 from sigforge.core.observability.metrics import Metrics
@@ -121,6 +122,8 @@ def _build_cognitive_stack(
         agent_runtime_enabled=m5_flags.agent_runtime,
         memory_layers_enabled=m5_flags.memory_layers,
         ai_output_governance_enabled=m5_flags.ai_output_governance,
+        alpha_hooks=Layer7AlphaHooks(),
+        offline_sizing_loader=load_offline_sizing_multiplier,
     )
     decision._regime_v2_enabled = bool(
         settings.forecast.regime_v2_enabled

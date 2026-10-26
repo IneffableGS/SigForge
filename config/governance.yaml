@@ -87,7 +87,10 @@ import_cycle_ceiling:
   # FactorEngine and built-in plugins -> application, close-series helpers -> layer1_data,
   # CIO narrative -> layer4_decision, plugin host flag -> core.config; HG-BATCH-1026C);
   # 5 -> 4 after layer2_forecast left (promotion gate -> sigforge.promotion,
-  # walk_windows -> layer1_data; HG-BATCH-1026C).
-  max_largest_scc_size: 4
-  approved_id: "HG-BATCH-1026C"
+  # walk_windows -> layer1_data; HG-BATCH-1026C);
+  # 4 -> 3 after layer4_decision left (alpha runtime and offline sizing injected by
+  # application, EvaluationRecord contract -> contracts; HG-BATCH-1026D). 3 is the floor
+  # while the Frozen Zone (layer5_execution <-> application, layer7_evolution) is unchanged.
+  max_largest_scc_size: 3
+  approved_id: "HG-BATCH-1026D"
   approved_at: "2026-10-26T00:00:00Z"
