@@ -45,6 +45,8 @@
 | OI-19 | CHANGE-LEDGER `CHG-2026-10-005` 的 Commit 列写着 “not committed” | `docs/governance/CHANGE-LEDGER.md` | 10-25 追加 `CHG-2026-10-006` 记录其实际提交 `8ba03bb`、`2850244`（原行不改，台账只追加）；本批改动登记为 `CHG-2026-10-007` | 已修复 |
 | OI-34 | 订单流面板（`factor_panel_v2_1h_flow.db`）每次全量重算 | 10-26 实测 23 个时点 8.1 秒（约 0.35 秒/点），到 H-OFLOW-1H 单次评估（720 期，约 2026-11-25）约 4 分钟一次、每天两次 | `layer2_factor/derivative_panels.py` 在 H-NEWINFO 预注册锁中按字节哈希，冻结期内修改会使锁失效（HG-BATCH-1026B 第 3 项因此推迟）；H-OFLOW-1H 评估完成后改为只处理新时点（已写入的时点不变），并在新的说明中记录锁的处理 | 已修复（10-26 HG-BATCH-1026D：`layer2_factor/flow_panel_incremental.py` 复用冻结文件中的定义，只处理最新已写时点前 48 小时之后的时点，每 7 天 / 面板为空 / 状态缺失时运行冻结的全量构建；测试与真实数据副本均与全量重建逐行一致；冻结文件、预注册与锁未改动） |
 | OI-35 | Santiment 缓存没有定时同步 | 10-26 只手动跑过一次 `sf admin santiment-sync`；没有计划任务 | 免费套餐数据滞后 30 天、不作主数据源，定时同步价值低（HG-BATCH-1026C 记为非严重）。若所有者升级套餐，再加每日任务，并按币种配置指标（去掉 SOL 不支持的链上指标，使同步返回 0） | 已修复（10-26 HG-BATCH-1026D：`slug_metrics` 按币种配置指标，solana 只同步社交量，同步可返回 0；计划任务 `SigForge-Santiment-Sync` 每天 08:30，手动运行结果 0） |
+| OI-37 | 审计中尚待核实的风险：R1 主动买卖比标签是区间起点（H-NEWINFO 实盘需约 5–10 分钟延迟）；R3 ETF `as_of` 可能晚一个交易日，过期值仍参与打分；R5 demo 运行时跑的是旧代码 | 2026-10-26 审计 §2.2 | 需要观测或所有者操作（重启以管理员身份启动的 demo 运行时） | R1 在 H-NEWINFO 评估结论里注明；R3 对照 Farside 页面；R5 由所有者用当前代码重启 | 待实施 |
+| OI-36 | 审计建议的数据源接入未实施：Binance Data Vision（metrics / bookDepth 回填与交叉核验，注意与 REST 的 5 分钟时间戳偏移）、Binance 公告风险信号、Deribit DVOL、Bybit 全市场爆仓 | 2026-10-26 数据与实盘就绪度审计 §4 | HG-FIX-1026E 只授权修复，不含接入 | 所有者决定是否接入以及先后顺序 | 待决策 |
 
 ## 观察中
 
@@ -74,6 +76,14 @@
 | FX-10 | 采集器异常退出不留记录；警告日志随隐藏控制台丢失 | 10-25，`runs.ndjson` 记录 `exit` / `sigint_ignored`，WARNING 写入 `collector.log` |
 | FX-11 | `config/sigforge.yaml` 与 `sigforge.example.yaml` 有两个 `observability:` 顶层键，`analysis_trace` 段自 2026-07-28（`86d35f4`）起被静默丢弃 | 10-25 合并为一段；合并前后 `SigForgeSettings` 有效值逐字段相同（被丢弃的值恰好等于代码默认值，行为未变） |
 | FX-12 | `config/integrations.yaml` 的 `coingecko_public` 条目丢了 id 行（2026-07-12 `8eab394`），其字段覆盖了 `binance_force_order_ws` 的说明与网址 | 10-25 恢复 id 行；新增 `tests/test_config_yaml_unique_keys.py` 拒绝任何配置文件出现重复键 |
+| FX-36 | D5：在线预测从未打分，且 `forecast-eval` 用运行时的当前价格打分（不管期限） | 10-26（HG-FIX-1026E）：`forecast_records.timeframe`；只给到期记录打分，用到期 K 线收盘价；每日任务 `SigForge-Forecast-Eval`；此前 114 条无周期，不打分 |
+| FX-35 | D3：衍生品历史缓存不检查新鲜度（返回 5–6 月数据） | 10-26（HG-FIX-1026E）：缓存需覆盖到 K 线末端（资金费率 9 小时、持仓量两个周期），否则重新抓取 |
+| FX-34 | §1.4：`sf admin ops-gate` 改写真实 L6 Chroma 库 | 10-26（HG-FIX-1026E）：`ops-gate`、`live-gate` 不加载记忆库；输出不变，Chroma 不再被写 |
+| FX-33 | §1.3：顶层旧别名 `sf live-gate` 等全部报 AttributeError（自 `8480a8c`） | 10-26（HG-FIX-1026E）：修正分发；其余别名转交 `dispatch_admin` |
+| FX-32 | D7：已移除的 CryptoQuant 仍被探测，健康任务长期返回 0x2 | 10-26（HG-FIX-1026E）：`configured_targets` 只探测在用的需 key 数据源；实跑 28 个探测、0 个失败 |
+| FX-31 | D4：H-HLPOS 每天的决策快照没有冗余（10-26 当天缺失） | 10-26（HG-FIX-1026E）：`SigForge-Hyperliquid-Decision-Backup` 于 00:50 UTC 仅在窗口内缺快照时补拍 |
+| FX-30 | D2：新闻只来自 13 个源中的 1 个（拼接后截取前 10 条） | 10-26（HG-FIX-1026E）：`select_news` 跨源配额与分层排序；实测 10 条来自 10 个源 |
+| FX-29 | D1：analyze 的 24 小时爆仓额只覆盖实际的 0%–0.06%，且优先级最高 | 10-26（HG-FIX-1026E）：爆仓数据源要求 24 小时覆盖率 ≥95%；主配置改读常驻采集库并关闭进程内监听；BTC/ETH 读数与常驻采集一致 |
 | FX-28 | 10-26 唤醒后 `/public` bookTicker 连接约每 15 秒断开（“no close frame”），`/market` 正常 | 10-26（HG-BATCH-1026B）：经本机代理对照，20 币单连接约 1300 条/秒 9.4 秒即断，4 × 5 币 60 秒不断；BTC、ETH 各约 700 条/秒，所在连接仍偶发断线，但独立连接断线时刻不同。bookTicker 改为 4 个轮转分片，BTC / ETH 所在分片各加一条冗余连接，同一秒按（事件时间，update id）保留最新报价；健康取所有连接中最差者，重连按连接计数（`stream_connections`，`tests/test_stream_accumulation.py`）。上线后有报价的秒数占比由约 72%（单连接，01:20–01:35 UTC）升至 98.6%–100%（01:56–02:09 UTC，BTC 98.8%、ETH 98.6%、SOL 100%、XRP 98.8%）；13 分钟内重连 5 次（原约 4 次/分钟）。剩余缺口来自多条连接同一时刻断开（代理层面），冗余连接无法覆盖 |
 | FX-27 | 需 key 的数据源只能间接观测；Etherscan 源仍调用已废弃的 V1 接口（每次返回 NOTOK），且按本地日期计算“今天”（比 UTC 早时被拒） | 10-26：需 key 的源在配置了 key 时按真实取数方式带 key 探测（key 只在单次请求的内存中，结果只存状态码、耗时与错误码）；Etherscan 源改用 V2 `chainid=1` 与 UTC 日期，gas 数据恢复（`dailytx` 为 Pro 接口，免费 key 仍为空）；首轮发现 CryptoQuant（OI-32）与 Santiment（OI-33） |
 | FX-26 | OI-31：三个测试在仓库真实 `data/` 上构建应用并打开 chroma 库 | 见 OI-31 |
