@@ -59,7 +59,7 @@ def _build_memory_store(
 
 
 def _feature_store_for(settings: SigForgeSettings, data_dir: Path):
-    from sigforge.layer1_data.derivative_history import resolve_feature_store
+    from sigforge.layer2_forecast.training.derivative_history import resolve_feature_store
 
     pred = settings.forecast.prediction
     store_dir = Path(pred.feature_store_dir)

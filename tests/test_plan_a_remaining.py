@@ -5,8 +5,8 @@ import pytest
 from sigforge.layer1_data.models import MarketSnapshot, NewsItem, OHLCVBar
 from sigforge.layer2_forecast.engine import ForecastEngine
 from sigforge.layer2_forecast.models.heuristic import HeuristicForecastModel
-from sigforge.layer2_forecast.news_features import extract_news_event_features
-from sigforge.layer2_forecast.news_llm import NewsLLMScorer
+from sigforge.intelligence.news_features import extract_news_event_features
+from sigforge.intelligence.news_llm import NewsLLMScorer
 from sigforge.layer2_forecast.walkforward import ForecastWalkForward
 
 

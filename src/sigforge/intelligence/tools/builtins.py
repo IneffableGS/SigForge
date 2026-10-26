@@ -6,7 +6,7 @@ from sigforge.intelligence.tools.registry import ToolRegistry
 from sigforge.intelligence.tools.types import AuthLevel, ToolContext, ToolDef, ToolResult
 from sigforge.layer1_data.models import SnapshotQuery
 from sigforge.layer1_data.topics import topic_to_query
-from sigforge.layer4_decision.indicators import compute_indicators
+from sigforge.layer1_data.indicators import compute_indicators
 
 _SNAPSHOT_OHLCV_TAIL = 20
 _MAX_LIST_ITEMS = 8

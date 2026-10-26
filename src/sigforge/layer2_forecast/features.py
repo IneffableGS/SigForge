@@ -4,7 +4,7 @@ import math
 from dataclasses import dataclass
 
 from sigforge.layer1_data.models import MarketSnapshot
-from sigforge.layer2_forecast.news_features import extract_news_event_features
+from sigforge.intelligence.news_features import extract_news_event_features
 
 
 @dataclass

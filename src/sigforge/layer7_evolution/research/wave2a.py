@@ -20,6 +20,7 @@ import numpy as np
 import pandas as pd
 
 from sigforge.layer1_data.models import OHLCVBar
+from sigforge.layer1_data.panel_symbols import PANEL_SYMBOLS  # noqa: F401 - re-exported
 from sigforge.layer7_evolution.alpha.acquisition import fetch_binance_funding
 from sigforge.layer7_evolution.research.evaluator import (
     EvaluationResult,
@@ -48,12 +49,6 @@ PANEL_DB = Path("data/ohlcv_history_phase13.db")
 FUNDING_CACHE_DIR = Path("data/phase10c/funding")
 PANEL_START_MS = int(datetime(2026, 4, 1, tzinfo=timezone.utc).timestamp() * 1000)
 PANEL_END_MS = int(datetime(2026, 8, 21, tzinfo=timezone.utc).timestamp() * 1000)
-PANEL_SYMBOLS = (
-    "ADA/USDT", "APT/USDT", "ARB/USDT", "ATOM/USDT", "AVAX/USDT",
-    "BCH/USDT", "BNB/USDT", "BTC/USDT", "DOGE/USDT", "DOT/USDT",
-    "ETH/USDT", "LINK/USDT", "LTC/USDT", "NEAR/USDT", "OP/USDT",
-    "SOL/USDT", "SUI/USDT", "UNI/USDT", "XRP/USDT",
-)
 
 
 @dataclass(frozen=True)

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from sigforge.layer1_data.models import MarketSnapshot, NewsItem, OHLCVBar
-from sigforge.layer2_forecast.news_features import extract_news_event_features
+from sigforge.intelligence.news_features import extract_news_event_features
 from sigforge.layer2_forecast.regime_engine_v2 import RegimeEngineV2
 
 

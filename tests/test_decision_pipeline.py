@@ -141,7 +141,7 @@ async def test_prepare_snapshot_respects_runtime_enrich_flags():
             return_value=settings.layer_health,
         ),
         patch(
-            "sigforge.layer1_data.derivative_history.enrich_snapshot_derivative_history",
+            "sigforge.layer2_forecast.training.derivative_history.enrich_snapshot_derivative_history",
             new=AsyncMock(),
         ) as enrich_deriv,
         patch(

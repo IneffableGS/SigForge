@@ -3,7 +3,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 
 from sigforge.application.walk_windows import iter_walk_windows
-from sigforge.layer1_data.derivative_history import snapshot_with_derivatives
+from sigforge.layer2_forecast.training.derivative_history import snapshot_with_derivatives
 from sigforge.layer1_data.models import OHLCVBar
 from sigforge.layer2_forecast.engine import ForecastEngine
 from sigforge.layer2_forecast.risk_metrics import (

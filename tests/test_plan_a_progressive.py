@@ -9,7 +9,7 @@ from sigforge.layer2_forecast.features import build_forecast_features
 from sigforge.layer2_forecast.models.heuristic import HeuristicForecastModel
 from sigforge.layer2_forecast.models.macro import MacroTimesFmModel
 from sigforge.layer2_forecast.models.structural import StructuralForecastModel
-from sigforge.layer2_forecast.news_features import extract_news_event_features
+from sigforge.intelligence.news_features import extract_news_event_features
 
 
 def _bars(n: int = 30, base: float = 100.0):

@@ -9,7 +9,7 @@ from sigforge.layer4_decision.agents.analysts import (
     TechnicalAgent,
     _score_to_bias,
 )
-from sigforge.layer4_decision.indicators import compute_indicators, ohlcv_bars_to_dicts
+from sigforge.layer1_data.indicators import compute_indicators, ohlcv_bars_to_dicts
 from sigforge.layer4_decision.schema import AnalystReport
 from sigforge.layer1_data.models import MarketSnapshot
 from sigforge.layer3_research.schema import Research

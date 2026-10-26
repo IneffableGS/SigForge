@@ -24,7 +24,7 @@ from sigforge.layer1_data.sources.bookticker.collector import (
 )
 from sigforge.layer1_data.sources.bookticker import disk_watermark
 from sigforge.layer1_data.sources.bookticker.worm import utc_day_of
-from sigforge.layer7_evolution.research.wave2a import PANEL_SYMBOLS
+from sigforge.layer1_data.panel_symbols import PANEL_SYMBOLS
 
 MIN_DISK_FREE_GB = 30.0
 MIN_WEBSOCKETS = (12, 0)

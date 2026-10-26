@@ -3,7 +3,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from sigforge.layer1_data.models import MarketSnapshot, NewsItem
-from sigforge.layer2_forecast.news_features import BULL_WORDS, BEAR_WORDS, extract_news_event_features
+from sigforge.intelligence.news_features import BULL_WORDS, BEAR_WORDS, extract_news_event_features
 
 
 @dataclass
@@ -38,7 +38,7 @@ class NewsIntelligence:
         # Lazy import: breaks a pre-existing module-level circular import
         # (news_llm -> intelligence.llm_client -> intelligence/__init__ ->
         # news_intelligence -> news_llm) that broke isolated collection.
-        from sigforge.layer2_forecast.news_llm import NewsLLMScorer
+        from sigforge.intelligence.news_llm import NewsLLMScorer
 
         self._scorer = NewsLLMScorer()
 

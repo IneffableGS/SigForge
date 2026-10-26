@@ -14,7 +14,7 @@ import math
 from pydantic import BaseModel, Field
 
 from sigforge.layer1_data.models import MarketSnapshot, OHLCVBar
-from sigforge.layer4_decision.indicators import compute_indicators, ohlcv_bars_to_dicts
+from sigforge.layer1_data.indicators import compute_indicators, ohlcv_bars_to_dicts
 
 REGIME_CLASSES: tuple[str, ...] = (
     "trending",

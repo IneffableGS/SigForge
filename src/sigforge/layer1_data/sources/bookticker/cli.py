@@ -1,4 +1,4 @@
-"""CLI for the bookTicker collector (run / seal / audit)."""
+"""CLI for the bookTicker collector (run / seal / status / preflight)."""
 
 from __future__ import annotations
 
@@ -150,30 +150,12 @@ def main() -> None:
         print(json.dumps(manifest, indent=2, sort_keys=True))
         return
     if args.command == "audit":
-        from datetime import timedelta
-
-        from sigforge.layer1_data.sources.bookticker.audit import run_spike_audit
-        from sigforge.layer7_evolution.research.wave2a import PANEL_SYMBOLS
-
-        start = datetime.strptime(args.start, "%Y-%m-%d").replace(
-            tzinfo=timezone.utc
-        )
-        end = datetime.strptime(args.end, "%Y-%m-%d").replace(tzinfo=timezone.utc)
-        report = run_spike_audit(
-            root=args.root,
-            store_path=Path(args.root) / "spike.db",
-            symbols=args.symbols or list(PANEL_SYMBOLS),
-            start_day=start,
-            end_day=end,
-            snapshot_dir=Path(args.root) / "snapshot",
-        )
-        out = Path(args.out)
-        out.parent.mkdir(parents=True, exist_ok=True)
-        out.write_text(json.dumps(report, indent=2, sort_keys=True), encoding="utf-8")
-        print(f"verdict={report['verdict']}")
-        for reason in report["fail_reasons"]:
-            print(f"FAIL_REASON: {reason}")
-        sys.exit(0 if report["verdict"] == "PASS" else 1)
+        # The spike audit runs the research l1_acquisition chain, so it lives in
+        # layer7 (the data layer must not import research code).
+        print("audit moved: python -m sigforge.layer7_evolution.research.bookticker_spike_audit "
+              "--root ROOT --start YYYY-MM-DD --end YYYY-MM-DD --out OUT [--symbols ...]",
+              file=sys.stderr)
+        sys.exit(2)
     if args.command == "preflight":
         from sigforge.layer1_data.sources.bookticker.preflight import run_preflight
 
@@ -270,7 +252,6 @@ def _run_monitor(
     alert. Never restarts anything: it only discovers and alerts.
     """
     import shutil
-    from pathlib import Path
 
     from sigforge.layer1_data.sources.bookticker.forward_check import (
         disk_headroom,

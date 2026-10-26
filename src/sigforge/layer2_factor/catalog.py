@@ -88,7 +88,7 @@ _ENTRIES: tuple[FactorMeta, ...] = (
     _m("active_addresses_proxy", "活跃地址数代理指标（原值，缺失时回退日缓存）",
        ("snapshot.onchain.active_addresses_proxy 或 active_addresses", "daily_cache"),
        "active_addresses_proxy，否则 active_addresses", "count"),
-    # news: registry.compute_news / layer2_forecast.news_features
+    # news: registry.compute_news / intelligence.news_features
     _m("macro_news_sentiment",
        "宏观新闻情绪信号（关键词；有 LLM 信号时按 0.4/0.6 混合），取自 settings.factor_lab.news_macro_symbol "
        "的快照，同一批次内所有标的共用该值",

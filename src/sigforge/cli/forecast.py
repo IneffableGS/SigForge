@@ -258,7 +258,7 @@ def cmd_forecast_train_bootstrap(args) -> int:
 
 def cmd_forecast_train(args) -> int:
     from sigforge.application.factory import _feature_store_for
-    from sigforge.layer1_data.derivative_history import prepare_backtest_derivatives
+    from sigforge.layer2_forecast.training.derivative_history import prepare_backtest_derivatives
     from sigforge.layer1_data.models import SnapshotQuery
     from sigforge.layer2_forecast.training.trainer import DirectionTrainer, TrainConfig
 
