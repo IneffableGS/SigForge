@@ -36,6 +36,11 @@ from sigforge.layer7_evolution.alpha.production_contract import (
 from sigforge.layer7_evolution.alpha.spec import SourceSpec
 from sigforge.layer7_evolution.alpha.validation_runner import run_validation
 from sigforge.layer7_evolution.ledger import EvaluationLedger
+from sigforge.layer7_evolution.alpha.policy import ValidationPolicy
+
+# Flow and parity tests on per-period scorecards (injected ICs carry no sampling
+# frequency, so annualization is UNKNOWN): pin the pre-HG-OI02-1026 basis.
+_PER_PERIOD = ValidationPolicy(risk_metric_basis="per_period")
 from tests.alpha_test_clock import freeze_alpha_clock, iso_before
 
 HYP = "h1"
@@ -208,6 +213,7 @@ def _run_injected(tmp_path, *, evidence_type: str):
         ics=list(ICS),
         window_returns=list(RETURNS),
         evidence_type=evidence_type,
+        policy=_PER_PERIOD,
     )
     return result, evaluation
 

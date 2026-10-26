@@ -310,6 +310,7 @@ def run_validation(
     ics: list[float] | None = None,
     min_oos_samples: int = 200,
     evidence_type: str = "",
+    policy: ValidationPolicy | None = None,
 ) -> ValidationRun:
     """One production-wiring validation run (measure -> gate -> evidence -> state).
 
@@ -417,15 +418,15 @@ def run_validation(
         )
 
     spec = ValidationSpec(
-        hypothesis=hypothesis, source_spec=source_spec, policy=ValidationPolicy()
+        hypothesis=hypothesis, source_spec=source_spec, policy=policy or ValidationPolicy()
     )
     card = build_scorecard(
         hypothesis_id=hypothesis_id,
         ics=measurement_ics,
         window_returns=wr,
         is_oos=is_oos,
-        # OI-28: annualized metrics (informational; the gate reads per-period
-        # sharpe/calmar until annualized thresholds are decided).
+        # OI-28 / HG-OI02-1026: annualized metrics, judged by the gate unless
+        # the policy's risk_metric_basis is "per_period".
         return_horizon_hours=_horizon_hours(source_spec.horizon),
         sample_spacing_hours=sample_spacing,
     )

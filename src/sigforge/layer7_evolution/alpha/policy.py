@@ -44,9 +44,19 @@ class ValidationPolicy:
             IcMethod.DIRECTIONAL_PEARSON: 0.3,
         }
     )
+    # Per-period thresholds: used only by the legacy direction-blind evaluate_gate
+    # (kept behavior-compatible for parity baselines).
     sharpe_min: float = 1.0
     max_dd_max: float = 0.20
     calmar_min: float = 0.5
+    # Annualized thresholds of the canonical hypothesis gate (HG-OI02-1026, OI-02):
+    # applied to scorecard.sharpe_annualized / calmar_annualized, computed on
+    # non-overlapping samples; an UNKNOWN annualization is missing evidence.
+    sharpe_annualized_min: float = 1.5
+    calmar_annualized_min: float = 1.0
+    # "annualized" for every new validation; "per_period" reproduces validations
+    # judged before HG-OI02-1026 (historical harness parity, replays).
+    risk_metric_basis: str = "annualized"
 
     def __post_init__(self) -> None:
         if self.computation_min_samples < 1:
@@ -57,6 +67,8 @@ class ValidationPolicy:
             raise ValueError("window_min_samples must be >= 1")
         if not self.ic_mean_min or not self.ic_ir_min:
             raise ValueError("IC thresholds must be non-empty")
+        if self.risk_metric_basis not in ("annualized", "per_period"):
+            raise ValueError("risk_metric_basis must be 'annualized' or 'per_period'")
 
     def ic_mean_min_for(self, method: IcMethod) -> float:
         return self.ic_mean_min.get(method, 0.02)
