@@ -124,7 +124,9 @@ async def prepare_snapshot(
     from sigforge.application.exchange_events import attach_exchange_events
 
     if getattr(app, "data_dir", None) is not None:
-        attach_exchange_events(snapshot, app.data_dir)  # delisting -> RiskAgent veto (OI-36)
+        # delisting -> RiskAgent veto (OI-36); unknown data blocks only in execution modes
+        attach_exchange_events(snapshot, app.data_dir,
+                               fail_closed=getattr(app, "mode", "paper") in ("testnet", "live"))
 
     want_deriv = (
         runtime_flags.derivative_history_enrich

@@ -53,3 +53,17 @@ async def test_orchestrator_holds_when_the_snapshot_carries_a_delisting():
     snapshot.metadata["exchange_events"] = {"status": "ok", "delisting": [{"title": "Binance Will Delist BTC"}]}
     state, intent = await DecisionOrchestrator().analyze("BTC/USDT", snapshot, forecast, research, publish=False)
     assert state["decision"].action == "hold" and intent is None
+
+
+def test_unknown_announcement_data_blocks_only_in_execution_modes(tmp_path):
+    missing = exchange_events_for("BTC/USDT", tmp_path, now=NOW, fail_closed=True)
+    assert missing["block_new_positions"] and "missing" in missing["block_reason"]
+    assert not exchange_events_for("BTC/USDT", tmp_path, now=NOW)["block_new_positions"]  # analysis
+    _store(tmp_path, title="Binance Will List FOO")
+    fresh = exchange_events_for("BTC/USDT", tmp_path, now=NOW, fail_closed=True)
+    assert fresh["status"] == "ok" and not fresh["block_new_positions"]
+    stale = exchange_events_for("BTC/USDT", tmp_path, now=NOW + timedelta(hours=3), fail_closed=True)
+    assert stale["block_new_positions"] and "stale" in stale["block_reason"]
+    debate = DebateConclusion(bias="long", confidence=0.8, summary="x")
+    out = RiskAgent().assess(debate, exchange_events=stale)
+    assert not out.approved and any("执行模式" in n for n in out.notes)
