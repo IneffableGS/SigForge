@@ -27,7 +27,7 @@
 | --- | --- | --- | --- | --- |
 | OI-06 | 实测往返执行成本尚无有效结论 | 首批约 1 小时流数据断线多，按 3 秒新鲜度过滤后无合格样本（`data/research/execution_cost_20261025.json`） | 积累 ≥ 24 小时干净数据后重跑 `scripts/research/measure_execution_cost.py`；再决定研究成本假设是否从 17 bps 更新（需记录来源） | 待数据 |
 | OI-11a | ETH 的 L2 长历史评估 | 10-25 完成，已并入 OI-11 | — | 已修复 |
-| OI-12 | `extended` 特征依赖只有约 30 天历史的 OI | Binance `openInterestHist` 保留期；`training/extended_features.py` | OI 自积累满一年（`SigForge-Derivatives-Accumulate` 自 2026-10-24 起）后重评 | 待数据 |
+| OI-12 | `extended` 特征依赖只有约 30 天历史的 OI | Binance `openInterestHist` 保留期；`training/extended_features.py` | OI 自积累满一年（`SigForge-Derivatives-Accumulate` 自 2026-10-24 起）后重评 | 已关闭（2026-10-26 HG-BATCH-1026F：用 Data Vision 一年持仓量和资金费率提前重评，BTC、ETH × 6/12/24 小时共 6 组 extended 没有一组显著优于最佳基线，Brier 不低于气候基线；`data/research/l2_eval_20261026_extended/report.json`） |
 
 ## 已有方案、待实施
 
@@ -48,6 +48,7 @@
 | OI-37 | 审计中尚待核实的风险：R1 主动买卖比标签是区间起点（H-NEWINFO 实盘需约 5–10 分钟延迟）；R3 ETF `as_of` 可能晚一个交易日，过期值仍参与打分；R5 demo 运行时跑的是旧代码 | 2026-10-26 审计 §2.2 | 需要观测或所有者操作（重启以管理员身份启动的 demo 运行时） | R1 在 H-NEWINFO 评估结论里注明；R3 对照 Farside 页面；R5 由所有者用当前代码重启 | 部分澄清（10-26：R1 实测主动买卖比在区间结束后 1.5–2.5 分钟发布，实盘需约 3 分钟延迟，此前“5–10 分钟”偏高；R3 已查明是 HODL 当天未报数、解析器按设计等待完整行，属设计取舍；R5 需所有者在合并后以管理员身份重启 `SigForgeService`） |
 | OI-36 | 审计建议的数据源接入未实施：Binance Data Vision（metrics / bookDepth 回填与交叉核验，注意与 REST 的 5 分钟时间戳偏移）、Binance 公告风险信号、Deribit DVOL、Bybit 全市场爆仓 | 2026-10-26 数据与实盘就绪度审计 §4 | HG-FIX-1026E 只授权修复，不含接入 | 所有者决定是否接入以及先后顺序 | 已实施（HG-OI36-1026：Data Vision、Binance 公告、Deribit DVOL、Bybit 爆仓均以数据采集方式接入，各有存储与计划任务；Data Vision 与 REST 持仓量 11,232 点全部一致；不进入决策路径，用于决策需另行决定） |
 | OI-38 | Binance 常驻爆仓库只保留 24 小时，爆仓没有历史可用于研究 | `LiquidationRollupStore` 默认 24 小时清理；Bybit 库已改为长期保留（HG-OI36-1026） | L1 只读 24 小时窗口，改为长期保留会影响库体积与读路径 | 所有者决定：Binance 常驻库改为长期保留（L1 查询本来就只取 24 小时，不受影响），或另写一份归档 | 已修复（HG-LIQRET-1026：所有者决定长期保留；采集器的 Binance 库自 2026-10-26 08:16 UTC 起不再清理，L1 仍只读最近 24 小时，新增时间索引；此前被清理的历史无法恢复） |
+| OI-39 | Dune Analytics 未接入 | 免费档需要 API key，不带 key 返回 401（2026-10-26 实测） | 需要所有者注册 dune.com 免费账号 | 所有者把 key 写入 `.env` 的 `DUNE_API_KEY` 后，再选择可核验的公开查询接入 | 待所有者 |
 
 ## 观察中
 
@@ -56,7 +57,7 @@
 | OI-07 | 笔记本上的常驻流采集会因休眠、网络、外部信号中断 | `data/market_streams/runs.ndjson`；10-25 已定位并修复三个根因（FX-07～FX-09）；01:29 一次 `0xC000013A`（收到 Ctrl+C）退出，来源 UNKNOWN，已改为 `--daemon` 下忽略并记录 | 每 10 分钟自动拉起；观察 `runs.ndjson` 中 `sigint_ignored` / `exit` / `reconnect` 次数。10-25 07:00 统计：首批 7.6 小时覆盖率约 60%，BTC 19 段 > 60 秒缺口合计 2.9 小时（最长 40.6 分钟，含修复前的饿死时段与夜间休眠；休眠唤醒后按设计 fatal 退出、8 分钟内被拉起）；要做到 24 小时不断需常开主机。10-25 所有者选择先只改电源设置：插电时睡眠改为“从不”（本机只有 S0 现代待机，休眠未启用；合盖动作在本设备上未暴露）；关机与系统更新重启仍会中断。10-25 起 `SigForge-Stream-Gap-Fill` 每 6 小时从 Binance REST 补回缺口中的成交（单独存 `stream_1s_fill.db`，盘口无法补），首轮 20 个币 502 段全部补齐、68 万笔成交，与实时数据交叉核对买卖量完全一致；缺口报告进入数据源健康面板 | 观察中（10-26 电池供电下睡眠 / 休眠也改为“从不”（HG-BATCH-1026B，此前 08:20–09:06 的缺口来自电池待机）；`/public` bookTicker 约每 15 秒断线已通过分片 + 冗余连接缓解，见 FX-28） |
 | OI-31 | 并行全量测试期间仍有测试偶发改动真实的 `data/sigforge_chroma/chroma.sqlite3`（只见修改时间变化），导致 `test_small_live_config` / `test_live_preflight` 的隔离检查偶发失败 | 10-26：已修两处确证的泄漏（FX-25）；之后全量中仍出现一次，逐个单跑 13 个嫌疑测试均不复现，无测试时文件不变、无后台进程使用，推断为依赖测试执行顺序 | 诊断方法：一个临时 pytest 插件（未入库）在 `pytest_runtest_setup` / `pytest_runtest_teardown` 比对该文件 mtime 并记录变化时的测试 id，再对多次出现的嫌疑测试按同一 worker 的执行顺序重放；偶发失败时串行复跑确认 | 已修复（10-26 FX-26：在 ChromaMemoryStore 构造处按 PYTEST_CURRENT_TEST 记录，精确找到 test_watch_daemon、test_workflow_compare、test_admin_live_preflight_cli_passes 三处；改用临时目录后全量测试零打开、修改时间不变） |
 | OI-32 | CryptoQuant 数据源一直 403 | 10-26 带 key 探测：`btc/exchange-flows/netflow?window=day` 返回“仅 Professional 及以上套餐可用” | 需付费套餐或从链上数据源中移除 | 所有者决定：升级套餐，或从 `data_providers.onchain.providers` 去掉 cryptoquant | 已处理（HG-BATCH-1026B，`8c10b03`：所有者决定移除，已从 `data_providers.onchain.providers` 删除） |
-| OI-33 | Santiment 数据一直为空 | 10-26 带 key 探测：服务端返回 “Apikey … is not valid” | 需要新的 API key | 所有者在 `.env` 更新 `SANTIMENT_API_KEY` | 部分处理（10-26 HG-BATCH-1026C：所有者更新 key，探测通过，`santiment.enabled: true`，同步 9/12 项；免费套餐数据滞后 30 天，缓存标为 restricted，不作主数据源；SOL 的 3 个链上指标服务端为空，`santiment-sync` 因此返回 1。是否付费由所有者决定） |
+| OI-33 | Santiment 数据一直为空 | 10-26 带 key 探测：服务端返回 “Apikey … is not valid” | 需要新的 API key | 所有者在 `.env` 更新 `SANTIMENT_API_KEY` | 已处理（10-26：Santiment 免费版保留但不作主数据源；免费替代已接入：Coin Metrics 社区版交易所流量 / 存量 / MVRV、DefiLlama 历史、维基百科浏览量、CoinGecko 热搜（HG-BATCH-1026F）；Dune 需要所有者提供 API key） |
 | OI-23 | 爆仓监听器（`sources/liquidation/binance_ws.py`）客户端 keepalive 仍为 20/20 秒 | 自 10-25 起断线写入 `data/market_streams/collector.log`；消息稀疏，不会触发队列反压 | 该模块也被交易运行时使用；有断线证据后再调整 | 已修复（10-26 HG-BATCH-1026C：10:17 一次 20 秒 ping 超时后进入约 3 分钟重连循环、错误信息为空；握手超时 30 秒、ping 超时 60 秒，断线日志带异常类型，恢复时记录中断时长；继续观察 `collector.log` 中的 “reconnected after”） |
 | OI-24 | 本机 Python 3.11 为 x64 版本，在 ARM64（Surface）上仿真运行 | PATH 中有 `clangarm64`、`Python312-arm64`；`Python311` 为 x64 | Kronos 推理、L2 评估、全量测试都明显变慢，延迟测量受此影响 | 已修复（所有者采纳：`.venv-arm64` 作为开发测试与探索性研究的第二环境长期保留，不用于下单链路、交易运行时、采集器和受治理证据；`scripts/dev/arm64/setup_arm64_env.ps1` 可从零重建，数值库版本与主环境一致；`docs/ops/arm64-research-env.md`；每月复查是否具备切换主环境的条件） |
 | OI-21 | 前端 API key 编进包、GET 默认公开 | `frontend/src/utils/api.ts`、`api/auth.py` | 本机单用户可接受；共享部署前改会话认证 | 已修复（HG-AUDIT-1025-13，`515bf0b`：`docs/ops/deployment-security-checklist.md`） |
