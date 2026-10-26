@@ -44,6 +44,11 @@ class StoredForecast:
     forecast_return: float
     price_at_forecast: float
     outcome_checked: bool
+    created_at: str | None = None
+    horizon: int | None = None
+    # None for records written before 2026-10-26: their horizon (bars) cannot
+    # be turned into a maturity time, so they are never scored (HG-FIX-1026E, D5).
+    timeframe: str | None = None
 
 
 class ForecastStore:
@@ -52,6 +57,9 @@ class ForecastStore:
         self._path.parent.mkdir(parents=True, exist_ok=True)
         with sqlite3.connect(self._path) as conn:
             conn.executescript(_SCHEMA)
+            cols = {r[1] for r in conn.execute("PRAGMA table_info(forecast_records)")}
+            if "timeframe" not in cols:
+                conn.execute("ALTER TABLE forecast_records ADD COLUMN timeframe TEXT")
 
     def record_count(self) -> int:
         with sqlite3.connect(self._path) as conn:
@@ -70,6 +78,7 @@ class ForecastStore:
         price_at_forecast: float,
         direction_prob: float | None = None,
         models_used: dict | None = None,
+        timeframe: str | None = None,
     ) -> int:
         now = datetime.now(timezone.utc).isoformat()
         with sqlite3.connect(self._path) as conn:
@@ -77,8 +86,8 @@ class ForecastStore:
                 """
                 INSERT OR REPLACE INTO forecast_records
                 (trace_id, symbol, horizon, trend, forecast_return, direction_prob,
-                 confidence, price_at_forecast, models_used, created_at)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                 confidence, price_at_forecast, models_used, created_at, timeframe)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     trace_id,
@@ -91,6 +100,7 @@ class ForecastStore:
                     price_at_forecast,
                     json.dumps(models_used or {}),
                     now,
+                    timeframe,
                 ),
             )
             return int(cur.lastrowid)
@@ -99,7 +109,8 @@ class ForecastStore:
         with sqlite3.connect(self._path) as conn:
             rows = conn.execute(
                 """
-                SELECT id, trace_id, symbol, trend, forecast_return, price_at_forecast, outcome_checked
+                SELECT id, trace_id, symbol, trend, forecast_return, price_at_forecast, outcome_checked,
+                       created_at, horizon, timeframe
                 FROM forecast_records
                 WHERE outcome_checked = 0
                 ORDER BY id ASC
@@ -116,6 +127,9 @@ class ForecastStore:
                 forecast_return=r[4],
                 price_at_forecast=r[5],
                 outcome_checked=bool(r[6]),
+                created_at=r[7],
+                horizon=r[8],
+                timeframe=r[9],
             )
             for r in rows
         ]

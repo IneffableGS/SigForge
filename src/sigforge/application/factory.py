@@ -1960,6 +1960,7 @@ class AnalyzeService:
                     price_at_forecast=snapshot.ohlcv[-1].close,
                     direction_prob=forecast.direction_prob,
                     models_used=forecast.model_health,
+                    timeframe=snapshot.timeframe,
                 )
             if self._app.evaluation_ledger:
                 regime = state.get("regime", regime_hint)
