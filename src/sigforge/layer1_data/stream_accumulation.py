@@ -23,6 +23,10 @@ PUBLIC_STREAM = "wss://fstream.binance.com/public/stream?streams="
 MARKET_STREAM = "wss://fstream.binance.com/market/stream?streams="
 STALE_AFTER_S = 120
 FATAL_AFTER_S = 600
+# 2026-10-26: through the local proxy one /public connection carrying all 20
+# bookTicker streams (~1300 msg/s) dropped every ~15 s ("no close frame"), while
+# 4 connections of 5 symbols held for 60 s at ~2300 msg/s in total.
+BOOK_SHARD_SIZE = 5
 
 _COLUMNS = ("symbol", "ts_s", "bid", "bid_qty", "ask", "ask_qty",
             "buy_qty", "sell_qty", "trades", "high", "low")
@@ -45,6 +49,18 @@ def stream_urls(symbols: list[str]) -> dict[str, str]:
         "book": PUBLIC_STREAM + "/".join(f"{s.lower()}@bookTicker" for s in symbols),
         "trade": MARKET_STREAM + "/".join(f"{s.lower()}@aggTrade" for s in symbols),
     }
+
+
+def stream_connections(symbols: list[str], book_shard_size: int = BOOK_SHARD_SIZE) -> dict[str, str]:
+    """Connection name -> URL: bookTicker split into "book0".."bookN", one "trade".
+
+    Symbols are dealt round-robin, so the busiest (first-listed) symbols land on
+    different book connections.
+    """
+    shards = max(1, -(-len(symbols) // book_shard_size))
+    urls = {f"book{i}": stream_urls(symbols[i::shards])["book"] for i in range(shards)}
+    urls["trade"] = stream_urls(symbols)["trade"]
+    return urls
 
 
 def parse_stream_message(raw: str) -> dict | None:

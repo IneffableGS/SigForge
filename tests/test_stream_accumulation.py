@@ -8,6 +8,7 @@ from sigforge.layer1_data.stream_accumulation import (
     MarketStreamStore,
     SecondAggregator,
     parse_stream_message,
+    stream_connections,
     stream_health,
     stream_urls,
     worst_health,
@@ -30,6 +31,23 @@ def test_stream_urls_list_every_symbol():
     urls = stream_urls(["BTCUSDT", "ETHUSDT"])
     assert urls["book"].endswith("btcusdt@bookTicker/ethusdt@bookTicker")
     assert urls["trade"].endswith("btcusdt@aggTrade/ethusdt@aggTrade")
+
+
+def test_book_streams_are_sharded_round_robin_and_trades_stay_on_one_connection():
+    symbols = [f"S{i}USDT" for i in range(20)]
+    urls = stream_connections(symbols)
+    assert list(urls) == ["book0", "book1", "book2", "book3", "trade"]
+    books = [urls[f"book{i}"].split("streams=")[1].split("/") for i in range(4)]
+    assert books[0] == ["s0usdt@bookTicker", "s4usdt@bookTicker", "s8usdt@bookTicker",
+                        "s12usdt@bookTicker", "s16usdt@bookTicker"]
+    assert sorted(x for shard in books for x in shard) == sorted(f"s{i}usdt@bookTicker" for i in range(20))
+    assert all(urls[f"book{i}"].startswith("wss://fstream.binance.com/public/") for i in range(4))
+    assert urls["trade"] == stream_urls(symbols)["trade"]
+
+
+def test_a_small_universe_uses_one_book_connection():
+    assert list(stream_connections(["BTCUSDT", "ETHUSDT"])) == ["book0", "trade"]
+    assert list(stream_connections(["A", "B", "C", "D", "E", "F"])) == ["book0", "book1", "trade"]
 
 
 def test_unparseable_or_foreign_messages_are_ignored():
