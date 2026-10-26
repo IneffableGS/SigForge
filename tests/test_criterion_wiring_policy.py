@@ -1,6 +1,6 @@
-"""VS-02M — criterion wiring policy: registry, record persistence, consumer rule.
+"""Criterion wiring policy: registry, record persistence, consumer rule.
 
-Authorised by DEC-VS02L-IMPLEMENTATION-AUTHORIZATION-2026-10-01 (M1-M3) and
+Authorised by DEC-VS02L-IMPLEMENTATION-AUTHORIZATION-2026-10-01 and
 designed by 12-vs02i/VS-02M-implementation-design-plan.md.
 
 VS-02U (DEC-VS02T2 U4) migrated the replication capability-absence assertions to
@@ -178,7 +178,7 @@ def test_record_load_fails_closed_on_missing_and_malformed(tmp_path) -> None:
 
 
 # ---------------------------------------------------------------------------
-# M3 — consumer rule
+# Consumer rule
 # ---------------------------------------------------------------------------
 
 

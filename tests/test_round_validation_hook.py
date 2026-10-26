@@ -295,7 +295,7 @@ def test_hook_error_isolated_no_state_transition(tmp_path, panel):
     assert result.hook_errors == (("H-BAD", "RuntimeError: boom"),)
     assert result.auto_validated == 1
     assert result.validated_ids == ("H-OK",)
-    # B1: H-BAD untouched - no evidence, no lifecycle, status unchanged, not killed
+    # H-BAD untouched - no evidence, no lifecycle, status unchanged, not killed
     assert registry.get("H-BAD").status == "backlog"
     assert evaluation.count(kind="alpha_validation") == 1  # only H-OK wrote
     assert all(e["payload"]["hypothesis_id"] != "H-BAD" for e in evaluation.by_kind("alpha_validation"))
@@ -344,7 +344,7 @@ def test_dry_run_plan_mode_zero_write(tmp_path, panel):
         evaluation=None,
     )
     round_result = result.rounds[0]
-    assert round_result.auto_validated == 0  # B5: hooks never execute
+    assert round_result.auto_validated == 0  # Hooks never execute
     assert round_result.snapshot_total == 2
     assert round_result.deferred == 0
     assert len(round_result.per_candidate) == 2  # factor + signal both planned

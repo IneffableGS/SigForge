@@ -1,4 +1,4 @@
-"""Tests for Phase 3 remaining: multi-horizon, auto-retrain, L3 full replay."""
+"""Tests for Phase 3 remaining: multi-horizon, auto-retrain, research layer full replay."""
 
 from __future__ import annotations
 

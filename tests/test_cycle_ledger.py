@@ -1,4 +1,4 @@
-# B4-I2: CycleLedger store (ADR-0504 BC-1 / S2).
+# CycleLedger store (ADR-0504 BC-1 / S2).
 
 """Tests lock the append-only cycle governance store:
 - lazy-load zero side effects: constructor holds a path; reads on a missing

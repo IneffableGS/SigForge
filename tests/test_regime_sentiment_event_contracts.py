@@ -1,4 +1,4 @@
-"""Phase 0: RegimeAssessmentV3 / SentimentAssessment / EventShockVerdict
+"""RegimeAssessmentV3 / SentimentAssessment / EventShockVerdict
 contract dual-write + parity (zero behavior change).
 """
 

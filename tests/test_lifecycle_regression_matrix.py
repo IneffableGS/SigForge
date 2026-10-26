@@ -1,4 +1,4 @@
-"""P3-2: lifecycle regression matrix (stale/dup/restart/reconcile/emergency)."""
+"""Lifecycle regression matrix (stale/dup/restart/reconcile/emergency)."""
 
 from __future__ import annotations
 

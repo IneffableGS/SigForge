@@ -1,4 +1,4 @@
-"""Wave G1: read-only alpha_ref trace resolver via decision ledger TRADE_INTENT."""
+"""Read-only alpha_ref trace resolver via decision ledger TRADE_INTENT."""
 
 from __future__ import annotations
 

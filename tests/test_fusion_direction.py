@@ -1,4 +1,4 @@
-"""P0-D Step B: Decision Fusion direction tests (TDD)."""
+"""Decision Fusion direction tests (TDD)."""
 
 from __future__ import annotations
 

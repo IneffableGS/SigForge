@@ -1,4 +1,4 @@
-"""P0-D Step A: decision_fusion_v0 flag default (TDD)."""
+"""Decision_fusion_v0 flag default (TDD)."""
 
 from __future__ import annotations
 

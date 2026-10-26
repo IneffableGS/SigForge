@@ -1,4 +1,4 @@
-"""B5-I7: `sf alpha outcome` CLI (reward / settle / rollback / query), G-4 layering.
+"""`sf alpha outcome` CLI (reward / settle / rollback / query), G-4 layering.
 
 Covers the frozen I7 acceptance criteria:
 - smoke: parser accepts the four frozen command names;

@@ -1,4 +1,4 @@
-"""EP1 P5 — post-migration replay (spec-driven gate) + parity report.
+"""Post-migration replay (spec-driven gate) + parity report.
 
 Runs the SAME inputs captured in docs/audit/parity_baseline/baseline_v0.json
 through the NEW ValidationSpec-driven gate (evaluate_hypothesis_gate) and

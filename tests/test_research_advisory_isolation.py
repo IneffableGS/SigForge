@@ -1,4 +1,4 @@
-"""Task 7: adversarial isolation — governance/H-BBO/producer boundaries."""
+"""Adversarial isolation — governance/H-BBO/producer boundaries."""
 
 from __future__ import annotations
 

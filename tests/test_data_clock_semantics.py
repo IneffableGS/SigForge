@@ -1,4 +1,4 @@
-"""L1 clock semantics tests (C-L1-06 / HG-L1-4 / Q-08)."""
+"""Data layer clock semantics tests (C-L1-06 / HG-L1-4 / Q-08)."""
 
 from __future__ import annotations
 

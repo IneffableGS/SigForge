@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Verify Binance USDT-M futures environment API keys (profile-driven, Phase 2a).
+"""Verify Binance USDT-M futures environment API keys (profile-driven).
 
 Usage:
   python scripts/p0_validate_testnet.py --env demo

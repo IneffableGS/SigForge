@@ -1,4 +1,4 @@
-"""WP-02: /health endpoint exposes structured runtime status (read-only)."""
+"""/health endpoint exposes structured runtime status (read-only)."""
 
 from __future__ import annotations
 

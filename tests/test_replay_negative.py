@@ -1,4 +1,4 @@
-"""WP-M5.8: Replay negative path — no CommandBus / no fact writes."""
+"""Replay negative path — no CommandBus / no fact writes."""
 
 from __future__ import annotations
 

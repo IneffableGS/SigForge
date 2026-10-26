@@ -1,4 +1,4 @@
-"""B3-I4: experimenter idempotency / replay / resume (ADR-B3 v0.3 BE-6 / B3-E3)."""
+"""Experimenter idempotency / replay / resume (ADR-B3 v0.3 BE-6 / B3-E3)."""
 from __future__ import annotations
 
 import sys

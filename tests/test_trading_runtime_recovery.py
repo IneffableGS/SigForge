@@ -1,4 +1,4 @@
-"""WP-08B: startup recovery state machine + ledger UNKNOWN reconciliation.
+"""Startup recovery state machine + ledger UNKNOWN reconciliation.
 
 Guarantees:
   * recovery failure -> BLOCKED (service alive, /trade + confirm rejected)

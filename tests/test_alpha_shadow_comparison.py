@@ -1,4 +1,4 @@
-"""Wave G3: alpha shadow decision comparison (read-only advisory report)."""
+"""Alpha shadow decision comparison (read-only advisory report)."""
 
 from __future__ import annotations
 

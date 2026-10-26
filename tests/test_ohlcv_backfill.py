@@ -1,4 +1,4 @@
-"""EP1 Phase 10 I2: 4h OHLCV backfill tests (B-2 / BAR-1 / PIT / REPLAY-1 / storage contract).
+"""4h OHLCV backfill tests (B-2 / BAR-1 / PIT / REPLAY-1 / storage contract).
 
 All network-dependent paths are mocked; the deterministic fake source makes
 REPLAY-1 and content-hash assertions meaningful.

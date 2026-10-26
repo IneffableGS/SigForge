@@ -1,4 +1,4 @@
-"""Sprint 11: model validation evidence bound to model_id + manifest_fingerprint."""
+"""Model validation evidence bound to model_id + manifest_fingerprint."""
 
 from __future__ import annotations
 

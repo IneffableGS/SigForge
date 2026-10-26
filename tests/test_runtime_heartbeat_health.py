@@ -1,4 +1,4 @@
-"""WP-02: Runtime heartbeat + /health status model (TDD)."""
+"""Runtime heartbeat + /health status model (TDD)."""
 
 from __future__ import annotations
 

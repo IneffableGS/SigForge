@@ -315,7 +315,7 @@ def test_pending_approval_when_all_green_not_approved(tmp_path) -> None:
 
 
 def test_enhance_active_via_persisted_approval_when_param_none(tmp_path) -> None:
-    """Default (None) consults the persisted H1 registry approval (P0-B)."""
+    """Default (None) consults the persisted H1 registry approval."""
     app = _green_app(tmp_path)
     result = evaluate_authority_from_resolved(
         app,

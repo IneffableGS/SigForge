@@ -260,7 +260,7 @@ def test_offline_foundation_chain_resolves_back_to_research(tmp_path):
     run = SimpleNamespace(
         research_run_id=evidence.research_run_id,
         run_fingerprint=evidence.run_fingerprint,
-        # ResearchRun.admission defaults to None (no L1 admission binding);
+        # ResearchRun.admission defaults to None (no data layer admission binding);
         # verify_run_binding reads it since 1c2b07b.
         admission=None,
         sequence_ref=SimpleNamespace(

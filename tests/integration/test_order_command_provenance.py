@@ -1,4 +1,4 @@
-"""WP-IT.2: IT-P03 OrderCommand provenance (Paper/Test; ≠ live readiness).
+"""IT-P03 OrderCommand provenance (Paper/Test; ≠ live readiness).
 
 Prefer test-only assertions against existing fields + WP-IT.1 Ledger wiring.
 """

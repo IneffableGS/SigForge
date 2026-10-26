@@ -1,4 +1,4 @@
-"""T2: TradingContext matrix — paper Fake / testnet mock (WP-06)."""
+"""T2: TradingContext matrix — paper Fake / testnet mock."""
 
 from __future__ import annotations
 

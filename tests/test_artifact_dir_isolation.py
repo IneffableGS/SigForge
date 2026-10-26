@@ -1,4 +1,4 @@
-"""Sprint 2A: prediction artifacts must resolve under the active data dir,
+"""Prediction artifacts must resolve under the active data dir,
 never CWD-relative canonical data/models, when building an isolated app."""
 
 from __future__ import annotations

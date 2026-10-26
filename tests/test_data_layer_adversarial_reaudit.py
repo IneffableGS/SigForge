@@ -1,4 +1,4 @@
-"""L1 adversarial re-audit (Phase 4, A1-A8) as executable checks.
+"""Data layer adversarial re-audit (A1-A8) as executable checks.
 
 Each test states an attack and the contract behaviour that must stop it. Items
 that are only *partially* closed by construction are marked in the test name and

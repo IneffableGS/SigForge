@@ -24,7 +24,7 @@ def _read(rel: str) -> str:
     return (FRONTEND_SRC / rel).read_text(encoding="utf-8")
 
 
-# SigForgeContext composes these hooks (P1 Task 2); the kill-switch code lives in them.
+# SigForgeContext composes these hooks; the kill-switch code lives in them.
 SNAPSHOT_HOOK = "hooks/useBackendSnapshot.ts"
 DESK_HOOK = "hooks/useExecutionDesk.ts"
 

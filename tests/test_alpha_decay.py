@@ -1,4 +1,4 @@
-"""Wave H3: alpha decay detection (read-only recommender)."""
+"""Alpha decay detection (read-only recommender)."""
 
 from __future__ import annotations
 

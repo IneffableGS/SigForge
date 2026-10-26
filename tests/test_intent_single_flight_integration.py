@@ -1,4 +1,4 @@
-"""WP-01: Intent Submission Ledger integration through the ExecutionPipeline.
+"""Intent Submission Ledger integration through the ExecutionPipeline.
 
 Safety properties:
     same intent 鈫?at most one submission to the exchange adapter

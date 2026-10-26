@@ -1,4 +1,4 @@
-"""B1-I6: ReviewState + draft terminal states (ADR-0501 AD-1 / AD-9)."""
+"""ReviewState + draft terminal states (ADR-0501 AD-1 / AD-9)."""
 from __future__ import annotations
 
 import json

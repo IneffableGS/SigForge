@@ -1,4 +1,4 @@
-"""WP-M5.5: Agent EvaluationRecord + Evolution input metrics (Design §5.3)."""
+"""Agent EvaluationRecord + Evolution input metrics (Design §5.3)."""
 
 from __future__ import annotations
 

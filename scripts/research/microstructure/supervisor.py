@@ -1,4 +1,4 @@
-"""Research-only supervisor for the Phase 13 L1 collector.
+"""Research-only supervisor for the Phase 13 data layer collector.
 
 Responsibilities (data-only, never trading):
   * hold a Windows system-awake request for the whole window,

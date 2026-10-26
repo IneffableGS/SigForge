@@ -2,7 +2,7 @@
 
 Pure unit checks on ``binance_env`` + ``ccxt_factory`` URL resolution.
 No network, no credentials, no orders. Real Demo execution stays BLOCKED
-until human approval (symbol/notional + D7); these tests only lock the
+until human approval (symbol/notional + production authorization); these tests only lock the
 boundary that execution will be checked against.
 """
 

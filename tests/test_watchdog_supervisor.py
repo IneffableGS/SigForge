@@ -1,4 +1,4 @@
-"""WP-08E: watchdog supervisor (Task Scheduler) + supervised CLI semantics.
+"""Watchdog supervisor (Task Scheduler) + supervised CLI semantics.
 
 The supervisor must:
   * register a 1-minute task with StartWhenAvailable + failure restart;

@@ -1,4 +1,4 @@
-"""Sprint 10: training provenance closure - artifact metadata -> manifest -> admission."""
+"""Training provenance closure - artifact metadata -> manifest -> admission."""
 
 from __future__ import annotations
 

@@ -1,4 +1,4 @@
-"""WP-03: OrderStatus lifecycle, immutable fills, position recompute."""
+"""OrderStatus lifecycle, immutable fills, position recompute."""
 
 from __future__ import annotations
 

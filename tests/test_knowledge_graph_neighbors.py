@@ -1,4 +1,4 @@
-"""B2-I6: semantic_neighbors() query primitive (ADR-B2 BD-5).
+"""Semantic_neighbors() query primitive (ADR-B2 BD-5).
 
 Covers: deterministic Jaccard v0.1, exact-match score 1.0, evolution guard
 (same source + different context is NOT a duplicate), advisory envelope only

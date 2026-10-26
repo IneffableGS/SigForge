@@ -1,4 +1,4 @@
-"""P1-1: /metrics Prometheus endpoint tests."""
+"""/metrics Prometheus endpoint tests."""
 
 from __future__ import annotations
 

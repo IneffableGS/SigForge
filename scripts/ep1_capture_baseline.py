@@ -1,4 +1,4 @@
-﻿"""EP1 P0 — pre-migration baseline capture (current validation path).
+﻿"""Pre-migration baseline capture (current validation path).
 
 Runs the CURRENT validation path (build_factor_report / OrderbookAlphaEvaluator /
 evaluate_gate) on a deterministic seeded factor panel and records verdicts,

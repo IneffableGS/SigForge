@@ -1,6 +1,6 @@
 """M01 Research Truth Separation - P0 cost-independence (RED first).
 
-Canonical invariant (Contract v1 H-B / I1; M01-U2):
+Canonical invariant (Contract v1 H-B / I1):
 
     Research Truth MUST be cost-independent.
 
@@ -81,7 +81,7 @@ def _measure(base: Path, returns: list[float], *, cost_bps: float) -> dict:
 
 
 def test_directional_research_measurement_is_gross_only(tmp_path: Path) -> None:
-    """Canonical Research gross facts MUST NOT move with cost_bps (M01-U2)."""
+    """Canonical Research gross facts MUST NOT move with cost_bps."""
     returns = [0.002] * 10 + [-0.001] * 10
     payload_17 = _measure(tmp_path, returns, cost_bps=17.0)
     payload_22 = _measure(tmp_path, returns, cost_bps=22.0)
@@ -118,7 +118,7 @@ def test_directional_research_measurement_is_gross_only(tmp_path: Path) -> None:
 
 
 def test_directional_points_missing_raw_prob_is_insufficient() -> None:
-    """Missing raw_prob MUST fail closed, never silently classify (M01-U3)."""
+    """Missing raw_prob MUST fail closed, never silently classify."""
     from sigforge.application.directional_claim import directional_points
 
     points = [
@@ -141,7 +141,7 @@ def test_directional_points_missing_raw_prob_is_insufficient() -> None:
 
 
 def test_build_directional_evidence_missing_raw_prob_is_insufficient() -> None:
-    """Missing raw_prob MUST fail closed in canonical evidence path (M01-U3)."""
+    """Missing raw_prob MUST fail closed in canonical evidence path."""
     from sigforge.application.canonical_research_measurement import (
         CanonicalMeasurementError,
         build_directional_evidence,
@@ -177,7 +177,7 @@ def test_build_directional_evidence_missing_raw_prob_is_insufficient() -> None:
 def test_directional_measurement_empty_symbol_is_insufficient(
     tmp_path: Path,
 ) -> None:
-    """Empty symbol MUST fail closed, never silently tag Research facts (M01-U3)."""
+    """Empty symbol MUST fail closed, never silently tag Research facts."""
     ledger = EvaluationLedger(tmp_path / "evaluation.db")
     with pytest.raises(DirectionalClaimError, match="SYMBOL_MISSING"):
         build_directional_claim_measurement(
@@ -198,7 +198,7 @@ def test_directional_measurement_empty_symbol_is_insufficient(
 def test_run_directional_claim_manifest_missing_symbol_is_insufficient(
     tmp_path: Path,
 ) -> None:
-    """Manifest without symbol MUST fail closed before run lookup (M01-U3)."""
+    """Manifest without symbol MUST fail closed before run lookup."""
     import json
 
     from sigforge.application.directional_claim import run_directional_claim
@@ -219,7 +219,7 @@ def test_run_directional_claim_manifest_missing_symbol_is_insufficient(
 
 
 def test_build_evidence_missing_raw_prob_is_insufficient() -> None:
-    """Generic evidence path MUST fail closed on missing raw_prob (M01-U3)."""
+    """Generic evidence path MUST fail closed on missing raw_prob."""
     from types import SimpleNamespace
 
     from sigforge.application.canonical_research_measurement import (

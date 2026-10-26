@@ -1,4 +1,4 @@
-﻿"""Task B3: Native live_alpha sample quality assessor (TDD-first)."""
+﻿"""Native live_alpha sample quality assessor (TDD-first)."""
 
 from __future__ import annotations
 

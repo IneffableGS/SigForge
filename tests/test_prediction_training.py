@@ -1,4 +1,4 @@
-"""Tests for L2 Prediction Engine Phase 1 training pipeline."""
+"""Tests for forecast layer Prediction Engine Phase 1 training pipeline."""
 
 from __future__ import annotations
 

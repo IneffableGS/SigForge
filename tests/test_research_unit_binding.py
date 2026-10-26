@@ -1,4 +1,4 @@
-"""L2 ResearchUnit identity binding tests (generic unit fixtures only)."""
+"""Research-unit layer ResearchUnit identity binding tests (generic unit fixtures only)."""
 
 from __future__ import annotations
 

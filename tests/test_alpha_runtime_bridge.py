@@ -1,4 +1,4 @@
-"""Wave F1: alpha signal runtime bridge + additive decision/intent seams."""
+"""Alpha signal runtime bridge + additive decision/intent seams."""
 
 from __future__ import annotations
 

@@ -1,4 +1,4 @@
-"""WP-M5.2: Memory Read/Write Policy (C-M5-10 / C-M5-20b)."""
+"""Memory Read/Write Policy (C-M5-10 / C-M5-20b)."""
 
 from __future__ import annotations
 

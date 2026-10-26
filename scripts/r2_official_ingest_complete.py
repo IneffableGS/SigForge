@@ -1,7 +1,7 @@
 """Complete R2 probe-day ingestion (idempotent, resumable).
 
 Ensures every (symbol, probe-day) file in the probe manifest is ingested into
-the R2 L1 store. Skips days already present (checked at 01:00:00Z of the day,
+the R2 data layer store. Skips days already present (checked at 01:00:00Z of the day,
 past the first event). Prints per-day progress.
 """
 

@@ -1,4 +1,4 @@
-"""Task 6: advisory CLI — paper only, no auto-approval."""
+"""Advisory CLI — paper only, no auto-approval."""
 
 from __future__ import annotations
 

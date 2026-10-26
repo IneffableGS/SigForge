@@ -1,4 +1,4 @@
-"""WP-02: NSSM scripts exist and dry-run without touching the SCM."""
+"""NSSM scripts exist and dry-run without touching the SCM."""
 
 from __future__ import annotations
 

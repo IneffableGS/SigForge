@@ -1,4 +1,4 @@
-"""P0: PilotConfig validation and phase-specific caps (unit)."""
+"""PilotConfig validation and phase-specific caps (unit)."""
 
 from __future__ import annotations
 

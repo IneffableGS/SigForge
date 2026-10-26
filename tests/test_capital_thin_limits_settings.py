@@ -1,4 +1,4 @@
-﻿"""Task C3: Capital Thin Limits settings tests."""
+﻿"""Capital Thin Limits settings tests."""
 
 from __future__ import annotations
 

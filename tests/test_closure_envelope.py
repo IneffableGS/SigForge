@@ -1,14 +1,14 @@
-"""L0 Closure Envelope — executable evidence for the I-01 / I-04 / I-09 attacks.
+"""Universe layer Closure Envelope — executable evidence for the I-01 / I-04 / I-09 attacks.
 
-The L0 entry audit found three required attack items without executable
+The universe layer entry audit found three required attack items without executable
 evidence. Each test below is the smallest thing that fails if the
-corresponding L0 contract breaks:
+corresponding universe layer contract breaks:
 
 * filename substitution   — identity is recomputed from artifact bytes, so the
   file name may never decide which artifact a reference resolves to
 * machine/environment     — no host information may leak into a canonical
   artifact's bytes or its identity
-* clock authority         — the L0 substrate normalizes given instants and
+* clock authority         — the universe layer substrate normalizes given instants and
   never reads a clock of its own
 """
 
@@ -107,7 +107,7 @@ def test_canonical_artifact_bytes_ignore_the_host_environment(
 
 
 def test_l0_substrate_provides_no_clock_authority() -> None:
-    """I-09: L0 normalizes supplied instants; it never reads a clock itself."""
+    """I-09: universe layer normalizes supplied instants; it never reads a clock itself."""
     source = inspect.getsource(l0)
     for forbidden in ("datetime.now", "datetime.utcnow", "time.time(", "time.monotonic"):
         assert forbidden not in source, forbidden

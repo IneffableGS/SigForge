@@ -1,4 +1,4 @@
-"""Phase 3E: Risk Control Plane end-to-end integration (requires pydantic/pytest).
+"""Risk Control Plane end-to-end integration (requires pydantic/pytest).
 
 Exercises the full closed loop: RiskStateService.refresh() -> evaluate_and_enact()
 -> Safety Kill -> persisted verdict -> RiskGuard open-path DENY. Covers the RCAS

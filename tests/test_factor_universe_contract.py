@@ -1,4 +1,4 @@
-"""EP1 Phase 10 I1: universe whitelist + version contract tests (B-2 / R0-1 / R0-5).
+"""Universe whitelist + version contract tests (B-2 / R0-1 / R0-5).
 
 Covers:
 - B-2 fail-fast: testnet / market_type must be explicit (no ccxt defaults)

@@ -1,4 +1,4 @@
-"""P0-D Step C: P0-C CandidateSelection -> fusion -> intent -> provenance (TDD)."""
+"""P0-C CandidateSelection -> fusion -> intent -> provenance (TDD)."""
 
 from __future__ import annotations
 

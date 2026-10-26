@@ -1,4 +1,4 @@
-"""Task 8: paper end-to-end + freshness/risk revalidation."""
+"""Paper end-to-end + freshness/risk revalidation."""
 
 from __future__ import annotations
 

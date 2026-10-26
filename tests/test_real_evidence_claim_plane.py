@@ -1,4 +1,4 @@
-"""VS-02C: real evidence -> existing claim plane -> real Qualification.
+"""Real evidence -> existing claim plane -> real Qualification.
 
 Static bars are SYNTHETIC test-only scaffolding for logic; the live proof
 is data/foundation_runs/vs02b-h03 (1000 real klines). No orders, no synthetic

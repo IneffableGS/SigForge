@@ -1,4 +1,4 @@
-"""EP1 Phase 10 I5: R1 Measurement Integrity tests.
+"""R1 Measurement Integrity tests.
 
 R1 MUST independently execute run_validation(ics=None) against a real factor
 panel (no injection), produce measurement_source=measured, persist real

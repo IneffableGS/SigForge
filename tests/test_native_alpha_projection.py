@@ -1,4 +1,4 @@
-"""Native OMS fill → live_alpha projection (WP-B2)."""
+"""Native OMS fill → live_alpha projection."""
 
 from __future__ import annotations
 

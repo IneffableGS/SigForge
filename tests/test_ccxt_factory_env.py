@@ -1,4 +1,4 @@
-"""ccxt_factory endpoint isolation driven by Environment Profiles (Phase 1c)."""
+"""ccxt_factory endpoint isolation driven by Environment Profiles."""
 
 from __future__ import annotations
 

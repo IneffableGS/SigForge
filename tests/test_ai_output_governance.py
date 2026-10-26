@@ -1,4 +1,4 @@
-"""WP-M5.3: Target governance_level L0–L3 (C-M5-5 / C-M5-6)."""
+"""Target governance_level L0–L3 (C-M5-5 / C-M5-6)."""
 
 from __future__ import annotations
 

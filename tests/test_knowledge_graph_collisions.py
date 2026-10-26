@@ -1,4 +1,4 @@
-"""B2-I7: collision_view() query primitive (ADR-B2 BD-8 #5).
+"""Collision_view() query primitive (ADR-B2 BD-8 #5).
 
 Covers: byte-identical parity with cycle.check_exit_a / split_cycles (M5
 assertion semantics never drift), justified collisions (extends / override),

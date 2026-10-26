@@ -1,4 +1,4 @@
-"""VS-02B: real research foundation (H03 MA-crossover on real Binance klines).
+"""Real research foundation (H03 MA-crossover on real Binance klines).
 
 Static bars below are labeled SYNTHETIC and exist ONLY for logic tests.
 The real-data path is proven by ``test_t1_real_data_*`` (live public klines)

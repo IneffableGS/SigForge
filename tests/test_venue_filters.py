@@ -1,4 +1,4 @@
-"""B1: runtime Binance venue-filter validation (reject-only, never adjusts)."""
+"""Runtime Binance venue-filter validation (reject-only, never adjusts)."""
 
 from __future__ import annotations
 

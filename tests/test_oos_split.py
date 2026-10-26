@@ -1,4 +1,4 @@
-"""Tests for OOS window splitting + research freeze (ADR-0514 / EP1 Phase 11 I3).
+"""Tests for OOS window splitting + research freeze (ADR-0514).
 
 HG-2: OOS windows are re-derived from research-freeze data_cutoff + evidence
 timestamps only; is_oos is NEVER read (static source guard + dynamic test).

@@ -1,4 +1,4 @@
-"""WP-01: Intent Submission Ledger 鈥?single-flight intent execution.
+"""Intent Submission Ledger 鈥?single-flight intent execution.
 
 Safety property under test:
     same intent_id 鈫?at most one execution submission

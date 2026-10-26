@@ -1,4 +1,4 @@
-"""EP1 Phase 11 claim gate exit gate (ADR-0514 / EP1 Phase 11 I7).
+"""EP1 Phase 11 claim gate exit gate (ADR-0514).
 
 Runs 14 assertions including the four HARD GATES:
   HG-1 label_version provenance completeness (EVID-CONTRACT);

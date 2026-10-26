@@ -1,4 +1,4 @@
-"""WP-M5.5: Reflector writes Episodic only (C-M5-10); not Semantic."""
+"""Reflector writes Episodic only (C-M5-10); not Semantic."""
 
 from __future__ import annotations
 

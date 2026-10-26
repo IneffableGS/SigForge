@@ -1,4 +1,4 @@
-"""B3-I6: schedule gates + cycle id (ADR-B3 v0.3 BE-3 / BE-4, BF-1 方案 A / B3-E4)."""
+"""Schedule gates + cycle id (ADR-B3 v0.3 BE-3 / BE-4, BF-1 方案 A / B3-E4)."""
 from __future__ import annotations
 
 from pathlib import Path

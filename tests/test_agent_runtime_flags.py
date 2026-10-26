@@ -1,4 +1,4 @@
-"""WP0: M5 feature flags + dependency graph (C-M5-24)."""
+"""M5 feature flags + dependency graph (C-M5-24)."""
 
 from __future__ import annotations
 

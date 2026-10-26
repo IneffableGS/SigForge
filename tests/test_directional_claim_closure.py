@@ -207,7 +207,7 @@ def test_T12_wrong_run_or_unit_binding_rejected(tmp_path):
 
 
 def test_T13_T14_wrong_evidence_or_tampered_result_rejected(tmp_path):
-    # VS-02M: `oos` is resolved only for a CLAIMED direction (the claim verdict owns it), so the
+    # `oos` is resolved only for a CLAIMED direction (the claim verdict owns it), so the
     # tamper-detection property is exercised with a CLAIMED case.
     _case(tmp_path, "short", claim_status="FALSIFIED")
     long_result, _ = _case(tmp_path, "long", claim_status="CLAIMED")

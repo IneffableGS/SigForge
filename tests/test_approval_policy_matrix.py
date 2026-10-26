@@ -1,4 +1,4 @@
-"""WP-04: Mode × IntentType HITL matrix (approval_expired_v0)."""
+"""Mode × IntentType HITL matrix (approval_expired_v0)."""
 
 from __future__ import annotations
 

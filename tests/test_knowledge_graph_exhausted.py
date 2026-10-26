@@ -1,4 +1,4 @@
-"""B2-I5: sources_exhausted() query primitive (ADR-B2 BD-7).
+"""Sources_exhausted() query primitive (ADR-B2 BD-7).
 
 Covers: threshold matrix (min_deaths 1/2/3), survivor exemption, result
 shape, zero write (query-only, never persisted), invalid threshold.

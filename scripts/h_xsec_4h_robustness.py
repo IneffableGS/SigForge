@@ -1,4 +1,4 @@
-"""H-XSEC-4H-k24-h24 robustness review (Phase 3, non-production).
+"""H-XSEC-4H-k24-h24 robustness review (non-production).
 
 Pre-defined checks A-H (documented in
 docs/research/2026-08-27-h-xsec-robustness-review.md); nothing is selected

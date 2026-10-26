@@ -1,4 +1,4 @@
-"""WP-IT.3: positive segment stitching (Paper/Test; ≠ live readiness).
+"""Positive segment stitching (Paper/Test; ≠ live readiness).
 
 Integration Glue Test — not a production closed loop and not IT-G01 Golden Chain.
 

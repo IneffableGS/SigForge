@@ -1,4 +1,4 @@
-"""Pytest fixtures for M1–M5 integration suite (WP-IT.0)."""
+"""Pytest fixtures for M1–M5 integration suite."""
 
 from __future__ import annotations
 

@@ -35,7 +35,7 @@ def test_funding_history_is_verified_with_provenance() -> None:
 
 def test_l1_spread_remains_data_insufficient_and_no_proxy() -> None:
     store = MicrostructureStore("data/orderbook_timeseries.db")
-    assert store.count() == 0  # no real historical L1 yet
+    assert store.count() == 0  # no real historical data layer yet
     assert venue_cost_verified_from_provider(
         StoreSpreadProvider(store), symbol="BTC/USDT", probe_ts_ms=[1]
     ) is False
@@ -46,7 +46,7 @@ def test_l1_spread_remains_data_insufficient_and_no_proxy() -> None:
 
 
 def test_live_acquisition_path_has_no_l1_primitive() -> None:
-    """The live data path stays realtime-only; historical L1 lives in the
+    """The live data path stays realtime-only; historical data layer lives in the
     dedicated R2-L1 acquisition module, which fails closed without data."""
     ws = Path("src/sigforge/layer1_data/sources/orderbook/binance_ws.py").read_text(
         encoding="utf-8"

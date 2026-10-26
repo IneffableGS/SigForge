@@ -1,4 +1,4 @@
-"""WP-08A: trading runtime entry (serve-trading) + NSSM service hardening.
+"""Trading runtime entry (serve-trading) + NSSM service hardening.
 
 serve-trading must:
   * require a trading profile (analysis profile fail-closed);

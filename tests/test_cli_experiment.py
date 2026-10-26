@@ -1,4 +1,4 @@
-"""B3-I7: `sf alpha experiment run` CLI + --dry-run (ADR-B3 v0.3 BE-6 / B3-E1 / B3-E3).
+"""`sf alpha experiment run` CLI + --dry-run (ADR-B3 v0.3 BE-6 / B3-E1 / B3-E3).
 
 Covers the frozen I7 acceptance criteria:
 - `--dry-run` zero writes: no EvaluationLedger file, no DraftStore save, no

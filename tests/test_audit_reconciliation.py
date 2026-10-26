@@ -1,4 +1,4 @@
-"""Sprint 19: runtime audit reconciliation (read-only cross-store checks)."""
+"""Runtime audit reconciliation (read-only cross-store checks)."""
 
 from __future__ import annotations
 

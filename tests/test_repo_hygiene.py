@@ -1,4 +1,4 @@
-"""Repository hygiene gate tests (E0/P1).
+"""Repository hygiene gate tests (E0).
 
 Isolated and read-only: never touches canonical DBs, network, or trading state.
 """

@@ -1,7 +1,7 @@
 """RssNewsSource must not block the event loop while fetching feeds.
 
 Regression: feeds were fetched sequentially with a synchronous HTTP call
-inside the coroutine, which froze every concurrent L1 fetch (OHLCV, funding,
+inside the coroutine, which froze every concurrent data layer fetch (OHLCV, funding,
 open interest) until all feeds finished; their wait_for then reported
 spurious "timeout after 22s" fallback misses.
 """

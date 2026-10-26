@@ -1,4 +1,4 @@
-"""WP9 — deterministic spine dual-publish + ledger projector checks.
+"""Deterministic spine dual-publish + ledger projector checks.
 
 Avoids Forecast/TradeService (non-deterministic ML hold) and full
 ``build_paper_app`` (slow). Uses the same factory bus/projector wiring

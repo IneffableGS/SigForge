@@ -1,4 +1,4 @@
-"""P1: pilot TradeIntent construction + validation (unit)."""
+"""Pilot TradeIntent construction + validation (unit)."""
 
 from __future__ import annotations
 

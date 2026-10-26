@@ -1,4 +1,4 @@
-"""WP-07: Binance client_order_id idempotency (mock ccxt)."""
+"""Binance client_order_id idempotency (mock ccxt)."""
 
 from __future__ import annotations
 

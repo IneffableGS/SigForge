@@ -1,4 +1,4 @@
-"""H-XSEC-4H-k24-h24 research certification decision record (Phase 4).
+"""H-XSEC-4H-k24-h24 research certification decision record.
 
 RECLASSIFIED (DEC-CERTAUTH-2026-09-16 / CHG-2026-09-015, Human Gate):
 this script is a research/evidence/package producer and an audit record

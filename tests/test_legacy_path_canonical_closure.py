@@ -17,7 +17,7 @@ def _legacy_open_decision():
     return d
 
 def test_f_legacy_decision_rejected_by_c06():
-    """Legacy OPEN without authority/provenance must fail C06 validation."""
+    """Legacy OPEN without authority/provenance must fail decision→intent adapter validation."""
     from sigforge.application.strategy_engine.contract import StrategyAction
     from sigforge.application.strategy_engine.strategy_decision_to_intent import StrategyDecisionToTradeIntentAdapter
     d = _legacy_open_decision()

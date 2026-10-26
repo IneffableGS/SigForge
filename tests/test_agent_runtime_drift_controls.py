@@ -1,4 +1,4 @@
-"""WP-M5.9: AI Drift controls DRIFT-1…4 (C-M5-26)."""
+"""AI Drift controls DRIFT-1…4 (C-M5-26)."""
 
 from __future__ import annotations
 

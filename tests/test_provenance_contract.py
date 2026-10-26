@@ -1,4 +1,4 @@
-"""P0-E Step A: provenance contract + TradeIntent carrier (TDD)."""
+"""Provenance contract + TradeIntent carrier (TDD)."""
 
 from __future__ import annotations
 

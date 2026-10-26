@@ -1,4 +1,4 @@
-"""Sprint 26: alpha signal generation governance ledger."""
+"""Alpha signal generation governance ledger."""
 
 from __future__ import annotations
 

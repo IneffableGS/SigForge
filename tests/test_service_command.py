@@ -1,4 +1,4 @@
-"""WP-02: Windows service command construction + NSSM script dry-run (no SCM)."""
+"""Windows service command construction + NSSM script dry-run (no SCM)."""
 
 from __future__ import annotations
 

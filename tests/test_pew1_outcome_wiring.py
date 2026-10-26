@@ -250,7 +250,7 @@ async def test_reject_does_not_produce_outcome(tmp_path):
     assert not ledger.has_stage(corr, "OUTCOME")
 
     # confirm helper must not invent Outcome after reject (approval gone).
-    # WP-03: terminal approvals return already_processed (success=False)
+    # Terminal approvals return already_processed (success=False)
     # instead of raising; outcome must still never be published.
     order = await confirm_and_ensure_outcome(
         app, proposal.approval.approval_id, trace_id=corr

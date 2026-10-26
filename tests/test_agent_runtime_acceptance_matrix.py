@@ -1,4 +1,4 @@
-"""WP-EXIT: M5 acceptance matrix — flags off regression + negative paths + gaps."""
+"""M5 acceptance matrix — flags off regression + negative paths + gaps."""
 
 from __future__ import annotations
 

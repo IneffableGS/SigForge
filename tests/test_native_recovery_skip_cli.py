@@ -1,4 +1,4 @@
-"""Phase 1D — CLI rejects skip flags on testnet/live (BLK-1)."""
+"""CLI rejects skip flags on testnet/live (BLK-1)."""
 
 from __future__ import annotations
 

@@ -82,7 +82,7 @@ async def test_generic_confirm_still_proceeds_for_non_experimental_intent() -> N
 @pytest.mark.asyncio
 async def test_generic_confirm_fails_closed_when_no_intent_is_resolvable() -> None:
     """An unknown approval (no resolvable pending intent) is not refused as
-    EXPERIMENTAL, but the C08 authority fails closed before the pipeline."""
+    EXPERIMENTAL, but the execution authority fails closed before the pipeline."""
     pipeline = _ExplodingPipeline(None)
     app = SimpleNamespace(pipeline=pipeline, settings=None)
     with pytest.raises(ProductionExecutionAuthorityError):

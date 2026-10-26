@@ -1,4 +1,4 @@
-"""Sprint 21: model health / revalidation loop (read-only audit loop)."""
+"""Model health / revalidation loop (read-only audit loop)."""
 
 from __future__ import annotations
 

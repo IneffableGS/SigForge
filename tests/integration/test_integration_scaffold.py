@@ -1,4 +1,4 @@
-"""WP-IT.0: integration scaffold only — no Golden Chain assertions.
+"""Integration scaffold only — no Golden Chain assertions.
 
 Verifies flag profiles resolve, fixtures construct, and live force-off
 discipline holds at the ExecutionPipeline boundary.

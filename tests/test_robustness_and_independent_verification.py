@@ -467,7 +467,7 @@ def test_t28_verified_r1_artifact_can_be_referenced() -> None:
 
 
 def test_t29_r2_capability_present_and_fail_closed() -> None:
-    """VS-02U: R2 is no longer BLOCKED.
+    """R2 is no longer BLOCKED.
 
     The capability-absence invariants are replaced by capability-present invariants. What must
     still hold: the criterion SLOT is unchanged, the verifier owns the criterion, the legacy

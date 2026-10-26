@@ -1,4 +1,4 @@
-"""B2: Binance Hedge-mode positionSide semantics (no reduceOnly in dual mode)."""
+"""Binance Hedge-mode positionSide semantics (no reduceOnly in dual mode)."""
 
 from __future__ import annotations
 

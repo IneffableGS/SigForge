@@ -1,4 +1,4 @@
-"""WP-M5.1: Agent / Session state machines (C-M5-1)."""
+"""Agent / Session state machines (C-M5-1)."""
 
 from __future__ import annotations
 

@@ -1,9 +1,9 @@
-"""VS-01A: canonical StrategyDecision producer (confidence + expected economics).
+"""Canonical StrategyDecision producer (confidence + expected economics).
 
 Proves behavior, not schema: a real canonical Research evidence envelope
 produces a bounded deterministic confidence and Research-owned expected
 economics, and the canonical producer persists only fully validated
-decisions. Nothing here touches C06/C07/C08, D7, certification criteria,
+decisions. Nothing here touches decision/intent/execution admission chain, production authorization, certification criteria,
 REAL_TRADING_ELIGIBLE or any Frozen Zone path.
 """
 

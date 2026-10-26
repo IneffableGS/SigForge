@@ -381,7 +381,7 @@ def test_resolve_venue_min_size_pct_missing_exchange_returns_none() -> None:
 
 
 def test_resolve_floor_uses_app_repository_not_pipeline() -> None:
-    """Regression (P1): ExecutionPipeline exposes exchange but no repository;
+    """Regression: ExecutionPipeline exposes exchange but no repository;
     the Repository lives on the SigForgeApp. The floor must resolve from
     app.repository so the live path actually applies it."""
 

@@ -1,4 +1,4 @@
-"""M26: ResearchEvidence -> ResearchQualified (gross-only, fail-closed)."""
+"""ResearchEvidence -> ResearchQualified (gross-only, fail-closed)."""
 from __future__ import annotations
 
 

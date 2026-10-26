@@ -1,4 +1,4 @@
-"""M24: EconomicEvaluation -> Evolution -> ResearchIntent -> Research (closure, non-live)."""
+"""EconomicEvaluation -> Evolution -> ResearchIntent -> Research (closure, non-live)."""
 from __future__ import annotations
 from decimal import Decimal
 

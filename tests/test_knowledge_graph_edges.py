@@ -1,4 +1,4 @@
-"""B2-I2: node / edge construction (ADR-B2 BD-4 full mapping matrix).
+"""Node / edge construction (ADR-B2 BD-4 full mapping matrix).
 
 Covers: HAS_SOURCE / VALID_IN / DIED_WITH attribute edges; lineage code ->
 edge mapping (NEW_SOURCE/NEW_CONTEXT express via attribute edges; EXTENDS /

@@ -1,4 +1,4 @@
-"""R2-L1: venue gate wiring into certification runner, snapshot L1, evidence."""
+"""R2-L1: venue gate wiring into certification runner, snapshot data layer, evidence."""
 
 from __future__ import annotations
 
@@ -250,7 +250,7 @@ def test_snapshot_with_l1_roundtrip_and_tamper(tmp_path) -> None:
     conn.close()
     with pytest.raises(ValueError, match="fingerprint mismatch"):
         load_snapshot_manifest(snap_dir)
-    # snapshot without L1 stays (None, None)
+    # snapshot without data layer stays (None, None)
     snap2 = tmp_path / "snap2"
     create_snapshot(
         snapshot_dir=snap2,

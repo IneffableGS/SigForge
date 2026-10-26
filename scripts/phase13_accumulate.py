@@ -1,4 +1,4 @@
-"""EP1 Phase 13: real OOS data accumulation automation (data-only, no decisions).
+"""Real OOS data accumulation automation (data-only, no decisions).
 
 Pipeline per run:
 

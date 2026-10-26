@@ -1,4 +1,4 @@
-"""Sprint 22: online learning governance - policy gate + tick/proposal ledger."""
+"""Online learning governance - policy gate + tick/proposal ledger."""
 
 from __future__ import annotations
 

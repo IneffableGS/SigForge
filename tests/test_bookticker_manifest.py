@@ -1,4 +1,4 @@
-"""Task 4: per-UTC-day SHA-256 manifest; immutable once sealed."""
+"""Per-UTC-day SHA-256 manifest; immutable once sealed."""
 
 from __future__ import annotations
 

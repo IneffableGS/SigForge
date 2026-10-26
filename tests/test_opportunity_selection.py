@@ -1,4 +1,4 @@
-"""P0-C Step B: candidate selection contract + selector (TDD)."""
+"""Candidate selection contract + selector (TDD)."""
 
 from __future__ import annotations
 

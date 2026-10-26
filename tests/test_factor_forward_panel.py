@@ -1,4 +1,4 @@
-"""EP1 Phase 10 I3: factor + forward panel tests (PIT-1/2/3, ALIGN-1, REPLAY-1)."""
+"""Factor + forward panel tests (PIT-1/2/3, ALIGN-1, REPLAY-1)."""
 from __future__ import annotations
 
 import pytest

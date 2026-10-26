@@ -1,4 +1,4 @@
-"""Tests for the H-XSEC-4H-k24-h24 certification decision (Phase 4)."""
+"""Tests for the H-XSEC-4H-k24-h24 certification decision."""
 
 from __future__ import annotations
 

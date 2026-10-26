@@ -1,4 +1,4 @@
-"""M22: OMS -> Fake Venue -> ExecutionTruth (closure, fake venue only)."""
+"""OMS -> Fake Venue -> ExecutionTruth (closure, fake venue only)."""
 from __future__ import annotations
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal

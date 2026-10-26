@@ -1,4 +1,4 @@
-"""WP-03: Approval atomicity, cross-process persistence, replay, migration.
+"""Approval atomicity, cross-process persistence, replay, migration.
 
 Safety properties:
     N concurrent confirmations -> exactly 1 execution right

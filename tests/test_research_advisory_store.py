@@ -1,4 +1,4 @@
-"""Task 4: append-only advisory decision log + fingerprint integrity."""
+"""Append-only advisory decision log + fingerprint integrity."""
 
 from __future__ import annotations
 

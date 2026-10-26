@@ -1,4 +1,4 @@
-"""WP-IT.1: IT-N01 Risk Hard Reject + IT-N02 Approval Reject (auditable).
+"""IT-N01 Risk Hard Reject + IT-N02 Approval Reject (auditable).
 
 Paper/Test only — NOT production live trading readiness.
 """

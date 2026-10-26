@@ -1,4 +1,4 @@
-"""WP-08C: crash/restart drills — real OS processes over shared SQLite.
+"""Crash/restart drills — real OS processes over shared SQLite.
 
 Covered windows (WP-08 design §9):
   A. approval claimed -> crash -> restart (no duplicate execution)

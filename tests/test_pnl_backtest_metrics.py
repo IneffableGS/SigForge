@@ -30,7 +30,7 @@ class _StubForecast:
 
 
 class _AlternatingDecision:
-    """Long on even decision steps, flat on odd ones (deterministic, no L2/L4 models)."""
+    """Long on even decision steps, flat on odd ones (deterministic, no forecast layer/decision layer models)."""
 
     def __init__(self) -> None:
         self.calls = 0

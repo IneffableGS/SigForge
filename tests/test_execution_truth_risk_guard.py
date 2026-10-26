@@ -1,4 +1,4 @@
-"""Phase 1B — RiskGuard blocks opens when Truth Verified is false."""
+"""RiskGuard blocks opens when Truth Verified is false."""
 
 from __future__ import annotations
 

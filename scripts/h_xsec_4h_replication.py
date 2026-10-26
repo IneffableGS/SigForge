@@ -1,4 +1,4 @@
-"""H-XSEC-4H-k24-h24 INDEPENDENT replication (Phase 2).
+"""H-XSEC-4H-k24-h24 INDEPENDENT replication.
 
 Independence scope (must NOT import scripts/h_xsec_4h_discovery.py):
   - own CSV loading

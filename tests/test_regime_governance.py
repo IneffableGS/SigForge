@@ -1,4 +1,4 @@
-"""Sprint 24: regime / HMM detector governance (governance only, no routing)."""
+"""Regime / HMM detector governance (governance only, no routing)."""
 
 from __future__ import annotations
 

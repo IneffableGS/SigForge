@@ -61,7 +61,7 @@ def test_check_l1_analyze_ok_with_451_funding():
 
 
 def test_check_l1_trade_open_live_ok_with_block_verdict():
-    """trade_open soft-block must keep L1 ok so closes can reach publish gate."""
+    """trade_open soft-block must keep data layer ok so closes can reach publish gate."""
     snap = _vision_451_snapshot()
     check = check_l1_data(
         snap,

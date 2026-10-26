@@ -1,4 +1,4 @@
-"""B1 P0 — Validation zero-change baseline snapshot (run BEFORE any B1 change).
+"""Validation zero-change baseline snapshot (run BEFORE any B1 change).
 
 Captures the current validation-engine verdict chain on deterministic inputs
 (H01 / H02 / H05 from the A2 exit gate) plus the current draft-store

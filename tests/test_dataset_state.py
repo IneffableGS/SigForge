@@ -1,4 +1,4 @@
-"""L1 Dataset State contract tests (C-L1-02 / HG-L1-2 / Refinement R-12)."""
+"""Data layer Dataset State contract tests (C-L1-02 / HG-L1-2 / Refinement R-12)."""
 
 from __future__ import annotations
 

@@ -1,4 +1,4 @@
-"""Sprint 2B: alpha capability closure — key-path + minimal tests.
+"""Alpha capability closure — key-path + minimal tests.
 
 Covers: orderbook factor profile closure, regime-conditioned strategy
 selection, offline bandit selection evaluation + guardrails, Monte Carlo /

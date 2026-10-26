@@ -1,4 +1,4 @@
-"""P0-C Step A: min_listing_days filter (TDD).
+"""Min_listing_days filter (TDD).
 
 - apply_universe_filters honors listing_dates (ms epoch) vs min_listing_days;
   symbols without a listing date are KEPT (no false exclusion);

@@ -1,4 +1,4 @@
-"""Acceptance flag profiles for M1–M5 Integration Validation (WP-IT.0).
+"""Acceptance flag profiles for M1–M5 Integration Validation.
 
 Paper/Test only — these profiles do NOT imply production live trading readiness.
 
@@ -45,7 +45,7 @@ ACCEPTANCE_NOT_LIVE_READY = (
 
 @dataclass(frozen=True)
 class ExecutionFlagProfile:
-    """Constructor-level flags for ExecutionPipeline (M1/M3; retired flags removed in C1-FZ-003)."""
+    """Constructor-level flags for ExecutionPipeline (retired flags removed in C1-FZ-003)."""
 
     oms_truth_strict: bool = False
     live_trading: bool = False

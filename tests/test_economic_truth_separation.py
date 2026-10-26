@@ -41,7 +41,7 @@ def test_economic_model_total_cost_sums_only_when_complete() -> None:
     m = _base(fee_bps=Decimal("5"), spread_bps=Decimal("2"), slippage_bps=Decimal("2"), impact_bps=Decimal("1"), funding_bps=Decimal("6.85"), precision_bps=Decimal("0.15"))
     assert m.total_cost_bps == Decimal("17.00")
 def test_economic_qualified_binds_model_and_policy_hurdle() -> None:
-    """EconomicQualified verdict binds model identity + 22 policy hurdle (M02-U2)."""
+    """EconomicQualified verdict binds model identity + 22 policy hurdle."""
     from sigforge.contracts.economic_qualified import derive_economic_qualified
     model = _base(fee_bps=Decimal("5"), spread_bps=Decimal("2"), slippage_bps=Decimal("2"), impact_bps=Decimal("1"), funding_bps=Decimal("6.85"), precision_bps=Decimal("0.15"))
     q = derive_economic_qualified(
@@ -60,7 +60,7 @@ def test_economic_qualified_binds_model_and_policy_hurdle() -> None:
     assert q.hurdle_bps == Decimal("22")
 
 def test_economic_qualified_four_states() -> None:
-    """FAIL on hurdle miss, UNKNOWN on missing cost, INSUFFICIENT on missing evidence (M02-U2)."""
+    """FAIL on hurdle miss, UNKNOWN on missing cost, INSUFFICIENT on missing evidence."""
     from sigforge.contracts.economic_qualified import derive_economic_qualified
     full = _base(fee_bps=Decimal("5"), spread_bps=Decimal("2"), slippage_bps=Decimal("2"), impact_bps=Decimal("1"), funding_bps=Decimal("6.85"), precision_bps=Decimal("0.15"))
     fail = derive_economic_qualified(model=full, gross_edge_bps=Decimal("20"), gross_ci_low_bps=Decimal("18"), gross_ci_high_bps=Decimal("22"), evidence_ref="ev", hurdle_bps=Decimal("22"))
@@ -72,7 +72,7 @@ def test_economic_qualified_four_states() -> None:
     assert insuff.verdict == "INSUFFICIENT"
 
 def test_economic_qualified_never_writes_research() -> None:
-    """EconomicQualified carries no Research fields and never mutates gross (M02-U2)."""
+    """EconomicQualified carries no Research fields and never mutates gross."""
     from sigforge.contracts.economic_qualified import derive_economic_qualified
     model = _base(fee_bps=Decimal("5"), spread_bps=Decimal("2"), slippage_bps=Decimal("2"), impact_bps=Decimal("1"), funding_bps=Decimal("6.85"), precision_bps=Decimal("0.15"))
     gross = Decimal("50")
@@ -82,7 +82,7 @@ def test_economic_qualified_never_writes_research() -> None:
     assert not hasattr(q, "claim_status")
 
 def test_m01_gross_flows_into_economic_net_without_contamination() -> None:
-    """M01 research_* gross derives M02 net; Research files stay untouched (M02-U3)."""
+    """M01 research_* gross derives M02 net; Research files stay untouched."""
     from sigforge.contracts.economic_qualified import derive_economic_qualified
     gross, low, high = Decimal("50"), Decimal("45"), Decimal("55")
     model = _base(fee_bps=Decimal("5"), spread_bps=Decimal("2"), slippage_bps=Decimal("2"), impact_bps=Decimal("1"), funding_bps=Decimal("6.85"), precision_bps=Decimal("0.15"))
@@ -93,14 +93,14 @@ def test_m01_gross_flows_into_economic_net_without_contamination() -> None:
     assert gross == Decimal("50")
 
 def test_economic_unknown_cost_never_zero_fills_net() -> None:
-    """UNKNOWN cost yields UNKNOWN net, never net==gross (M02-U3)."""
+    """UNKNOWN cost yields UNKNOWN net, never net==gross."""
     from sigforge.contracts.economic_qualified import derive_economic_qualified
     q = derive_economic_qualified(model=_base(), gross_edge_bps=Decimal("50"), gross_ci_low_bps=Decimal("45"), gross_ci_high_bps=Decimal("55"), evidence_ref="ev", hurdle_bps=Decimal("22"))
     assert q.verdict == "UNKNOWN"
     assert q.net_edge_bps is None
 
 def test_certification_package_maps_to_economic_qualified_compat() -> None:
-    """Certification 22/net maps to EconomicQualified without changing cert values (M02-U4)."""
+    """Certification 22/net maps to EconomicQualified without changing cert values."""
     from sigforge.application.economic_qualification_adapter import certification_numbers_to_economic_inputs
     out = certification_numbers_to_economic_inputs({"net_edge_bps": 13.0, "net_ci_low_bps": 28.0, "net_ci_high_bps": 32.0})
     assert out["net_edge_bps"] == 13.0
@@ -108,7 +108,7 @@ def test_certification_package_maps_to_economic_qualified_compat() -> None:
     assert out["compatibility"] == "M02-COMPAT-READ"
 
 def test_authority_boundary_consumes_economic_qualified_without_recompute() -> None:
-    """Authority path accepts EconomicQualified ref, never recomputes 22/net (M02-U5)."""
+    """Authority path accepts EconomicQualified ref, never recomputes 22/net."""
     from sigforge.application.economic_qualification_adapter import authority_may_consume
     assert authority_may_consume(economic_qualified_verdict="PASS", certification_decision="CERTIFIED") is True
     assert authority_may_consume(economic_qualified_verdict="FAIL", certification_decision="CERTIFIED") is False

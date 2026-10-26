@@ -1,4 +1,4 @@
-"""Phase 3D: Exposure / Margin / Position-count rules (pure evaluator)."""
+"""Exposure / Margin / Position-count rules (pure evaluator)."""
 
 from __future__ import annotations
 

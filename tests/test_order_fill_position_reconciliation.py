@@ -1,4 +1,4 @@
-"""Phase 1D BLK-2 — order/fill/position reconciliation."""
+"""Order/fill/position reconciliation."""
 
 from __future__ import annotations
 

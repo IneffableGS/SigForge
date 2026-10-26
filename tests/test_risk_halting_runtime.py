@@ -1,4 +1,4 @@
-"""Task 2: RiskStateService periodic wiring — wire, don't re-create risk logic.
+"""RiskStateService periodic wiring — wire, don't re-create risk logic.
 
 All risk verdicts must come from the EXISTING Risk Rule Engine
 (``RiskRuleConfig.from_limits`` + ``evaluate_risk`` + ``apply_risk_action``).

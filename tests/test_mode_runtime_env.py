@@ -1,4 +1,4 @@
-"""Phase 2b: ModeRuntime readiness enforces environment consistency."""
+"""ModeRuntime readiness enforces environment consistency."""
 
 from __future__ import annotations
 

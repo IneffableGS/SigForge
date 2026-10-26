@@ -1,8 +1,8 @@
-"""VS-01B: persisted StrategyDecision -> D7 -> canonical TradeIntent.
+"""Persisted StrategyDecision -> production authorization -> canonical TradeIntent.
 
 Proves the canonical authorization path and every refusal: expiry, wrong
 decision/strategy/authority binding, replay, invalid authorization/decision
-and no silent fallback. C06/C07/C08/OMS are untouched; the adapter is only
+and no silent fallback. Decision/intent/execution admission chain/OMS are untouched; the adapter is only
 consumed, never modified. No commit, no push, no Frozen Zone contact.
 """
 
@@ -369,7 +369,7 @@ def test_t1_valid_decision_d7_intent(tmp_path) -> None:
     assert intent.decision_provenance.is_canonical_strategy_decision is True
     # §12: canonical path is independent of the legacy strategy_source carrier.
     assert intent.strategy_source is None
-    # Consumer-side C06 compatibility: reverse resolution accepts the intent.
+    # Consumer-side decision→intent adapter compatibility: reverse resolution accepts the intent.
     resolver = TradeIntentProvenanceResolver(
         strategy_decision_store=chain.strategy_store,
         foundation_provenance_resolver=chain.resolver,
@@ -462,7 +462,7 @@ def test_t6_replay_rejected_after_consumption(tmp_path) -> None:
         trade_intent_id=result.intent.intent_id,
         now=now,
     )
-    # The submission seam (VS-01C) consumes the attempt; replay must then fail.
+    # The submission seam consumes the attempt; replay must then fail.
     chain.ledger.mark(attempt.attempt_id, STATE_SUBMITTED, now=now)
     with pytest.raises(CanonicalTradeIntentError) as excinfo:
         chain.adapter.adapt(chain.decision.strategy_decision_id, symbol=SYMBOL)

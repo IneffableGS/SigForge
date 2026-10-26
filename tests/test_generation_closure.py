@@ -1,4 +1,4 @@
-"""Sprint 30: generation->validation->promotion closure + online-learning eligibility."""
+"""Generation->validation->promotion closure + online-learning eligibility."""
 
 from __future__ import annotations
 

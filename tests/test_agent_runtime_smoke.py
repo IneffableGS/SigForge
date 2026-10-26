@@ -1,7 +1,7 @@
 """M5 smoke: paper analyze/trade under progressive flag enablement.
 
 Default-off must match Legacy. Legal flag closures must not crash the main path.
-Note: first analyze may load L2 model weights (~30–60s); keep cases few.
+Note: first analyze may load forecast layer model weights (~30–60s); keep cases few.
 """
 
 from __future__ import annotations

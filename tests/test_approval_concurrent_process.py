@@ -1,4 +1,4 @@
-"""WP-03: true process-level concurrency (separate Python processes)."""
+"""True process-level concurrency (separate Python processes)."""
 
 from __future__ import annotations
 

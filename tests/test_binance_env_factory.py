@@ -1,4 +1,4 @@
-"""Factory integration: environment-driven credentials + endpoints (Phase 1d)."""
+"""Factory integration: environment-driven credentials + endpoints."""
 
 from __future__ import annotations
 

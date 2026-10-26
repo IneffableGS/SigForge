@@ -1,4 +1,4 @@
-"""Tests for L2 Prediction Engine Phase 2."""
+"""Tests for forecast layer Prediction Engine Phase 2."""
 
 from __future__ import annotations
 

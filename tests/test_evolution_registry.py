@@ -1,4 +1,4 @@
-"""WP-M5.6: Evolution Registry — append-only versions; Research≠Production (C-M5-11/13)."""
+"""Evolution Registry — append-only versions; Research≠Production (C-M5-11/13)."""
 
 from __future__ import annotations
 

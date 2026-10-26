@@ -1,7 +1,7 @@
-"""L1 HTTP clients must reuse one SSL context instead of building one per request.
+"""Data layer HTTP clients must reuse one SSL context instead of building one per request.
 
 Regression: every ``httpx.AsyncClient()`` loads the certifi CA bundle
-synchronously (~1s on Windows with OpenSSL 3). L1 builds a fresh client per
+synchronously (~1s on Windows with OpenSSL 3). Data layer builds a fresh client per
 fetch, so each fetch froze the event loop; with several symbols analysed
 concurrently (analyze-all) the frozen loop made other fetches' wait_for
 report spurious "timeout after 22s" fallback misses.
@@ -60,7 +60,7 @@ def _async_clients_without_verify(path: Path) -> list[int]:
 
 
 def test_every_l1_async_client_passes_an_explicit_ssl_context() -> None:
-    # prediction_markets is an L1.5 enricher on the same analyze path.
+    # prediction_markets is a data-enrichment layer enricher on the same analyze path.
     paths = sorted(L1_ROOT.rglob("*.py")) + [L1_ROOT.parent / "intelligence" / "prediction_markets.py"]
     offenders = {
         str(path.relative_to(L1_ROOT.parent)): lines

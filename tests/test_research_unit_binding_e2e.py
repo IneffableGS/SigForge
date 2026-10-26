@@ -1,4 +1,4 @@
-"""L2 binding E2E: new non-historical unit fixture to canonical ResearchRun.
+"""Research-unit layer binding E2E: new non-historical unit fixture to canonical ResearchRun.
 
 Uses a fresh RU-BIND-E2E identity (never a historical artifact) with local
 static OHLCV bytes. Success = run binds verified LOCK truth and reloads with

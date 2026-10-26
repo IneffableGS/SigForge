@@ -1,4 +1,4 @@
-"""Wave H1: alpha lifecycle registry (alpha_ref identity + append-only events)."""
+"""Alpha lifecycle registry (alpha_ref identity + append-only events)."""
 
 from __future__ import annotations
 

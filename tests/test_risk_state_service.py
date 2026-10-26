@@ -1,4 +1,4 @@
-"""Phase 3B: RiskState Service — snapshot, equity, persistence (no rules)."""
+"""RiskState Service — snapshot, equity, persistence (no rules)."""
 
 from __future__ import annotations
 

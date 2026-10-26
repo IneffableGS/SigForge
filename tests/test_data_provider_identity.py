@@ -1,4 +1,4 @@
-"""L1 Provider Identity + registry tests (C-L1-05 / HG-L1-5 / Q-04)."""
+"""Data layer Provider Identity + registry tests (C-L1-05 / HG-L1-5 / Q-04)."""
 
 from __future__ import annotations
 

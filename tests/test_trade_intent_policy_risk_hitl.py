@@ -1,4 +1,4 @@
-"""M20: TradeIntent -> Policy -> Risk -> HITL -> Execution Admission (closure, non-live)."""
+"""TradeIntent -> Policy -> Risk -> HITL -> Execution Admission (closure, non-live)."""
 from __future__ import annotations
 from datetime import timedelta
 from decimal import Decimal

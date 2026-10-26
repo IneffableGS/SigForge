@@ -1,4 +1,4 @@
-"""Tests for claim evidence loading + real-market provenance (ADR-0514 / EP1 Phase 11 I2).
+"""Tests for claim evidence loading + real-market provenance (ADR-0514).
 
 Covers: injected evidence exclusion, REAL-PROV checks (trace / universe /
 panel / real provenance) and HG-1 label_version provenance completeness.

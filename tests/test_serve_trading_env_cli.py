@@ -1,4 +1,4 @@
-"""serve-trading --env / --mode legacy alias consistency (Phase 1e)."""
+"""serve-trading --env / --mode legacy alias consistency."""
 
 from __future__ import annotations
 

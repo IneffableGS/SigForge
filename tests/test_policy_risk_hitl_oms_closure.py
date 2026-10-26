@@ -1,4 +1,4 @@
-"""M08 closure: Canonical TradeIntent -> C07 -> C08 -> D7 -> L5 -> OMS (characterization only)."""
+"""M08 closure: Canonical TradeIntent -> canonical intent gate -> execution authority -> production authorization -> execution layer -> OMS (characterization only)."""
 from __future__ import annotations
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal
@@ -99,7 +99,7 @@ def test_m08_ad_hitl_required_then_confirm_allows_oms(tmp_path, monkeypatch) -> 
     assert ex._orders != {}
 
 def test_m08_b_legacy_provenance_blocked_no_oms(tmp_path) -> None:
-    """B: legacy intent fails C07; C08 ingress never reaches pipeline.propose."""
+    """B: legacy intent fails canonical intent gate; execution authority ingress never reaches pipeline.propose."""
     from sigforge.application.strategy_engine.intent_adapter import strategy_decision_to_intent as legacy_build
     from sigforge.application.strategy_engine.contract import StrategyAction, StrategyDecision
     decision = StrategyDecision(action=StrategyAction.OPEN_LONG, direction="long", expected_gross_edge_bps=Decimal("30"), expected_cost_bps=Decimal("5"), expected_net_edge_bps=Decimal("25"), net_edge_ci_low_bps=Decimal("10"), confidence=Decimal("0.8"), horizon=6, stop_distance_pct=Decimal("0.02"), take_profit_pct=Decimal("0.06"), risk_budget_pct=Decimal("0.01"), position_size=Decimal("0.05"), notional_usdt=Decimal("10"), leverage=1, candidate_id="cand-m08", decision_timestamp=datetime.now(timezone.utc), expiry=datetime.now(timezone.utc) + timedelta(minutes=5), decision_reason="m08 legacy")
@@ -120,7 +120,7 @@ def test_m08_b_legacy_provenance_blocked_no_oms(tmp_path) -> None:
     assert proposed == []
 
 def test_m08_c_missing_consumed_d7_no_order(tmp_path) -> None:
-    """C + persistence: missing/consumed D7 -> handler verdict fail, pipeline.propose never runs."""
+    """C + persistence: missing/consumed production authorization -> handler verdict fail, pipeline.propose never runs."""
     import asyncio
     store = ProductionExecutionAuthorizationStore(tmp_path / "authorizations.jsonl")
     record = store.append(_d7_record())
@@ -149,7 +149,7 @@ def test_m08_c_missing_consumed_d7_no_order(tmp_path) -> None:
     assert handler2.last_authorization_verdict.ok is False
 
 def test_m08_f_pending_identity_mutation_blocked(tmp_path, monkeypatch) -> None:
-    """F: tampered pending identity -> C08 confirm BLOCK, no OMS."""
+    """F: tampered pending identity -> execution authority confirm BLOCK, no OMS."""
     pipe, ex, _repo = _testnet_pipeline(tmp_path, seeded=True)
     entry_calls = _entry_spy(ex, monkeypatch)
     intent = make_intent(correlation_id="m08-f")

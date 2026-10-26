@@ -1,4 +1,4 @@
-"""L1 Dataset Truth tests: reference-only aggregation (C-L1-01 / Q-01 / R-11)."""
+"""Data layer Dataset Truth tests: reference-only aggregation (C-L1-01 / Q-01 / R-11)."""
 
 from __future__ import annotations
 

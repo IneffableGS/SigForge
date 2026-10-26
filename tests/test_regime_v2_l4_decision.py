@@ -1,4 +1,4 @@
-﻿"""Tests for regime v2 probability-weighted L4 decision pipeline."""
+﻿"""Tests for regime v2 probability-weighted decision layer decision pipeline."""
 from __future__ import annotations
 
 import pytest

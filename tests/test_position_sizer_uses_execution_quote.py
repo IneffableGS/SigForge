@@ -1,4 +1,4 @@
-"""WP-05: PositionSizer binds ExecutionQuote.quote_id; RiskGuard.post enforces it."""
+"""PositionSizer binds ExecutionQuote.quote_id; RiskGuard.post enforces it."""
 
 from __future__ import annotations
 

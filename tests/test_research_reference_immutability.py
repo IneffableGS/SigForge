@@ -1,4 +1,4 @@
-"""L2 reference immutability tests (Slice 2 / L2-I21).
+"""Research-unit layer reference immutability tests (Slice 2 / L2-I21).
 
 Contract: a reference is not identity, but it is immutable. A legacy/unbound run
 is readable yet not canonical-consumable; a canonical run whose admission,

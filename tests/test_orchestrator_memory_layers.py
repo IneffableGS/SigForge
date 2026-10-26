@@ -1,4 +1,4 @@
-"""WP-M5.2: Orchestrator MemoryFacade wiring under MEMORY_LAYERS."""
+"""Orchestrator MemoryFacade wiring under MEMORY_LAYERS."""
 
 from __future__ import annotations
 

@@ -1,4 +1,4 @@
-"""WP-M5.1: AgentRuntime facade — timeout/abort clears intent; cost/trace present."""
+"""AgentRuntime facade — timeout/abort clears intent; cost/trace present."""
 
 from __future__ import annotations
 

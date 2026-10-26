@@ -1,4 +1,4 @@
-"""WP-05: RiskGuard kill_switch / trading_state hard rejects (qualification only)."""
+"""RiskGuard kill_switch / trading_state hard rejects (qualification only)."""
 
 from __future__ import annotations
 

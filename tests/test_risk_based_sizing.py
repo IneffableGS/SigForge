@@ -1,4 +1,4 @@
-"""P0-D Step B: risk-based sizing tests incl. decimal-fraction magnitude (TDD)."""
+"""Risk-based sizing tests incl. decimal-fraction magnitude (TDD)."""
 
 from __future__ import annotations
 

@@ -1,4 +1,4 @@
-"""B3-I3: round digest derived accounting (ADR-B3 v0.3 BE-2 / B3-E2)."""
+"""Round digest derived accounting (ADR-B3 v0.3 BE-2 / B3-E2)."""
 from __future__ import annotations
 
 from pathlib import Path

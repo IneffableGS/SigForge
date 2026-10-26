@@ -1,4 +1,4 @@
-"""Phase 12 claim correctness guards — RED-first (EP1 / ADR-0514).
+"""Phase 12 claim correctness guards — RED-first (ADR-0514).
 
 Two P1 guards that must land before any real CLAIMED:
   P1-1 selection-before-cutoff: hypothesis creation/approval timestamp must be
@@ -236,7 +236,7 @@ DATA_CUTOFF = "2026-01-01"
 
 
 # ---------------------------------------------------------------------------
-# Unit: selection timestamp / cutoff guard (P1-1)
+# Unit: selection timestamp / cutoff guard
 # ---------------------------------------------------------------------------
 
 def test_selection_timestamp_uses_creation_event() -> None:
@@ -271,7 +271,7 @@ def test_selection_after_cutoff_detected() -> None:
 
 
 # ---------------------------------------------------------------------------
-# Unit: measurement window derivation / independence (P1-2)
+# Unit: measurement window derivation / independence
 # ---------------------------------------------------------------------------
 
 def test_derive_measurement_window_uses_last_window_days_ts() -> None:

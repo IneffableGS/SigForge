@@ -220,7 +220,7 @@ def _adapter(tmp_path, decision, definition, resolver=None):
 
 
 def _authorization(tmp_path, decision, definition):
-    """D7 fixture: one valid ProductionExecutionAuthorization in an isolated store."""
+    """Production authorization fixture: one valid ProductionExecutionAuthorization in an isolated store."""
 
     store = ProductionExecutionAuthorizationStore(tmp_path / "authorizations.jsonl")
     ledger = ProductionExecutionAttemptLedger(tmp_path / "attempts.jsonl")

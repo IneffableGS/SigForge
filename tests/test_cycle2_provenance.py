@@ -176,7 +176,7 @@ def test_approve_new_source_missing_provenance_blocks(tmp_path):
     decision = approve_draft(draft, reg, author_of_record="analyst-1")
     assert decision.action == "blocked"
     assert decision.reason == "provenance_missing"
-    # P4: BLOCK != KILLED - no registration, no lifecycle rows, no terminal
+    # BLOCK != KILLED - no registration, no lifecycle rows, no terminal
     assert sum(len(life.events(h.hypothesis_id)) for h in reg.all()) == before_rows
     assert all(h.status == "backlog" or h.status in ("passed", "killed") for h in reg.all())
     life.close()

@@ -2,7 +2,7 @@
 
 Weight priority: explicit > regime routing (route_alpha_by_regime) > safe
 equal default. Fail-closed: invalid explicit weights block (no silent
-fallback). No expected_edge_bps; no AlphaGate / L5 / portfolio / execution.
+fallback). No expected_edge_bps; no AlphaGate / execution layer / portfolio / execution.
 """
 
 from __future__ import annotations

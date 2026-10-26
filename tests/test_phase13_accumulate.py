@@ -1,4 +1,4 @@
-"""EP1 Phase 13: OOS accumulation automation tests.
+"""OOS accumulation automation tests.
 
 Hermetic tests for scripts/phase13_accumulate.py: closed-bar boundary,
 idempotency, network-failure recovery, integrity guards, OOS readiness,

@@ -1,4 +1,4 @@
-"""WP-02: restart safety (in-process service lifecycle simulation).
+"""Restart safety (in-process service lifecycle simulation).
 
 Real SCM/reboot drills are NOT VERIFIED in this environment; these tests
 prove the state that must survive a restart: submission ledger, heartbeat,

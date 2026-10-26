@@ -1,4 +1,4 @@
-"""VS-01C: canonical TradeIntent -> C06 -> C07 -> C08 -> OMS boundary.
+"""Canonical TradeIntent -> decision→intent adapter -> canonical intent gate -> execution authority -> OMS boundary.
 
 Verifies the existing spine with a fake pipeline (no real Binance order,
 no Frozen Zone contact): happy path, every gate refusal, attempt
@@ -83,7 +83,7 @@ def _hex(seed: str) -> str:
 
 
 class _FakePipeline:
-    """Duck-typed C08 pipeline: records calls, never touches a venue."""
+    """Duck-typed execution authority pipeline: records calls, never touches a venue."""
 
     def __init__(self, *, succeed: bool = True) -> None:
         self.mode = "testnet"
@@ -395,7 +395,7 @@ def test_t1_full_spine_to_oms_boundary(tmp_path) -> None:
     assert chain.ledger.consumed_count(chain.authorization.authorization_id) == 1
 
 
-# T2 — C06 rejection stops everything downstream
+# T2 — decision→intent adapter rejection stops everything downstream
 
 def test_t2_c06_rejection_blocks_downstream(tmp_path) -> None:
     now = datetime.now(timezone.utc).replace(microsecond=0)
@@ -417,7 +417,7 @@ def test_t2_c06_rejection_blocks_downstream(tmp_path) -> None:
     assert chain.ledger.records() == ()
 
 
-# T3 — C07 rejects missing authorization linkage
+# T3 — canonical intent gate rejects missing authorization linkage
 
 def test_t3_c07_rejects_missing_authorization(tmp_path) -> None:
     now = datetime.now(timezone.utc).replace(microsecond=0)
@@ -438,7 +438,7 @@ def test_t3_c07_rejects_missing_authorization(tmp_path) -> None:
     assert chain.ledger.records() == ()
 
 
-# T4 — C08 rejects without a canonical gate
+# T4 — execution authority rejects without a canonical gate
 
 def test_t4_c08_rejects_without_gate(tmp_path) -> None:
     now = datetime.now(timezone.utc).replace(microsecond=0)
@@ -524,7 +524,7 @@ def test_t7_reserve_only_after_gate(tmp_path) -> None:
 
 
 # T8 — duplicate/replay rejected, single pipeline execution
-# Replay dies at C07: the reverse resolver re-verifies the D7 binding
+# Replay dies at canonical intent gate: the reverse resolver re-verifies the production authorization binding
 # fresh (consumed >= cap), so the second submit never reaches reserve.
 
 def test_t8_replay_rejected(tmp_path) -> None:

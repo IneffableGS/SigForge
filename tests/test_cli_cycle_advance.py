@@ -1,4 +1,4 @@
-# B4-I4: `sf alpha cycle advance` CLI (ADR-0504 BC-2 / BC-3; B4-E1 / E2).
+# `sf alpha cycle advance` CLI (ADR-0504 BC-2 / BC-3; B4-E1 / E2).
 
 """Covers the frozen I4 acceptance criteria:
 - --dry-run zero writes: no alpha_cycle.db, no EvaluationLedger file, lifecycle

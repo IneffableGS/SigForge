@@ -1,4 +1,4 @@
-"""WP-04: Feishu callback adapter (auth / replay / approval-only chain)."""
+"""Feishu callback adapter (auth / replay / approval-only chain)."""
 
 from __future__ import annotations
 

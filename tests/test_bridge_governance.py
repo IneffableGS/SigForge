@@ -1,6 +1,6 @@
-"""/api/governance/status lists real D7 authorizations + attempts; D7 issue takes a structured risk_scope.
+"""/api/governance/status lists real production authorizations + attempts; production authorization issue takes a structured risk_scope.
 
-The end-to-end case issues a D7 through the bridge against an isolated, fully
+The end-to-end case issues a production authorization through the bridge against an isolated, fully
 persisted StrategyDecision chain (tests.test_authorized_decision_to_intent._chain): no
 real authorization, decision or venue is touched.
 """

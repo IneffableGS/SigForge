@@ -1,4 +1,4 @@
-"""M21: Execution Admission -> OMS boundary (closure, non-live, fake seam only)."""
+"""Execution Admission -> OMS boundary (closure, non-live, fake seam only)."""
 from __future__ import annotations
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal

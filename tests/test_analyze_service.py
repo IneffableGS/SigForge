@@ -72,7 +72,7 @@ async def test_trade_service_l1_l5_blocks_without_certified_candidate(tmp_path):
                 mode_runtime_v0=True,
                 risk_guard_v0=True,
                     ),
-            # Isolate the L1->L5 chain from locally trained ml-direction artifacts
+            # Isolate the data-to-execution layers chain from locally trained ml-direction artifacts
             # (data/models/*.joblib): on strong synthetic uptrend the pretrained
             # model can vote "down", making this assertion non-deterministic.
             forecast=ForecastSettings(prediction=PredictionSettings(enabled=False)),
@@ -85,7 +85,7 @@ async def test_trade_service_l1_l5_blocks_without_certified_candidate(tmp_path):
 
     # P3 (ARCH-RESET Option A): the trade mainline publishes NO intent event
     # without a certified candidate (candidate_lifecycle contract:
-    # NO-CANDIDATE -> NO-INTENT -> NO-ORDER -> NO-POSITION). The advisory L4
+    # NO-CANDIDATE -> NO-INTENT -> NO-ORDER -> NO-POSITION). The advisory decision layer
     # intent stays in-memory and is never published to the execution bus.
     assert result.intent is not None
     assert result.proposal is None

@@ -1,4 +1,4 @@
-"""B2-I8: `sf alpha graph` CLI - 5 read-only subcommand smoke tests + zero write.
+"""`sf alpha graph` CLI - 5 read-only subcommand smoke tests + zero write.
 
 Covers the frozen CLI surface (deaths / trace / exhausted / neighbors /
 collisions), JSON + human output paths, unknown-id handling, empty-claim

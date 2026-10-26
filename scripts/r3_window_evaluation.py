@@ -1,7 +1,7 @@
 """R3 candidate research on the redefined R2 window (2023-06-01..2024-03-29).
 
 Loads the staged 4h klines + funding, builds the regime mean-reversion hypothesis grid, and
-runs every hypothesis through ``run_threshold_calibration_cell`` with the R2 L1 store as the
+runs every hypothesis through ``run_threshold_calibration_cell`` with the R2 data layer store as the
 spread provider and the certification probe manifest. Results are written to
 ``data/r3_window/evaluation.json``; no candidate is certified automatically.
 """

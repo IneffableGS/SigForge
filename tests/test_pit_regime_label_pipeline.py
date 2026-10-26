@@ -1,13 +1,13 @@
 """EP1 Phase 8 - real PIT regime label pipeline tests (ADR-0510 L1..L8).
 
 Covers the frozen boundary assertions:
-- L1 DataQuery.since defaults to None (existing callers unchanged)
-- L2 PIT window: annotation only uses data[:ts]
-- L3 no fallback: failed ts are never written; label table holds only real PIT labels
-- L4 incremental idempotent: re-running adds zero new rows
-- L5 fg(ts) = newest entry with date <= ts; missing fg degrades event_risk (never fabricated)
-- L6 offline/failure: CLI reports failures, validation never depends on it
-- L7 verdict semantics unchanged (annotation never touches the validation chain)
+- data layer DataQuery.since defaults to None (existing callers unchanged)
+- forecast layer PIT window: annotation only uses data[:ts]
+- research layer no fallback: failed ts are never written; label table holds only real PIT labels
+- decision layer incremental idempotent: re-running adds zero new rows
+- execution layer fg(ts) = newest entry with date <= ts; missing fg degrades event_risk (never fabricated)
+- memory layer offline/failure: CLI reports failures, validation never depends on it
+- evolution layer verdict semantics unchanged (annotation never touches the validation chain)
 - L8 no scheduler: only a standalone CLI is exposed
 """
 from __future__ import annotations
@@ -48,15 +48,15 @@ def _bars_upto(day_str: str, lookback: int, *, start_day: str) -> list[OHLCVBar]
     return bars[-lookback:]
 
 
-# ---------------- L1: DataQuery.since ----------------
+# ---------------- data layer: DataQuery.since ----------------
 
 
 def test_data_query_since_default_none():
     q = DataQuery(symbol="BTC/USDT", kind=DataKind.OHLCV, timeframe="1d", limit=100)
-    assert q.since is None  # L1: default preserves existing caller behavior
+    assert q.since is None  # Data layer: default preserves existing caller behavior
 
 
-# ---------------- L2/L3/L4: annotation pipeline ----------------
+# ---------------- forecast layer/research layer/decision layer: annotation pipeline ----------------
 
 
 def test_annotate_incremental_idempotent_and_pit(tmp_path):
@@ -72,9 +72,9 @@ def test_annotate_incremental_idempotent_and_pit(tmp_path):
     )
     assert first["labelled"] == 3
     assert first["failed"] == 0
-    # L2: every labelled ts has a label
+    # Forecast layer: every labelled ts has a label
     assert store.label_for("2026-05-01", "BTC/USDT") == "trending"
-    # L4: re-running skips all existing -> zero new writes
+    # Decision layer: re-running skips all existing -> zero new writes
     second = annotate_regime_labels(
         store, "BTC/USDT", ts_list=ts_list,
         ohlcv_provider=ohlcv_provider, fg_provider=None,
@@ -98,7 +98,7 @@ def test_annotate_no_fallback_on_failure(tmp_path):
     )
     assert result["failed"] == 1
     assert result["labelled"] == 1
-    # L3: failed ts absent from the table (no fallback / no unknown entry)
+    # Research layer: failed ts absent from the table (no fallback / no unknown entry)
     assert store.label_for("2026-05-01", "BTC/USDT") is None
     assert store.label_for("2026-05-02", "BTC/USDT") is not None
     assert store.list_ts("trending", "BTC/USDT") == ["2026-05-02"]
@@ -112,7 +112,7 @@ def test_annotate_fg_provider_used_and_missing_degrades(tmp_path):
     def ohlcv_provider(day, lookback):
         return _bars_upto(day, lookback, start_day="2026-01-01")
 
-    # L5: fg(ts) = newest entry with date <= ts -> 2026-05-01 entry applies
+    # Execution layer: fg(ts) = newest entry with date <= ts -> 2026-05-01 entry applies
     fg_calls: list[str] = []
     def fg_provider(day):
         fg_calls.append(day)
@@ -137,7 +137,7 @@ def test_annotate_fg_provider_used_and_missing_degrades(tmp_path):
     store2.close()
 
 
-# ---------------- L6/L8: CLI ----------------
+# ---------------- memory layer/L8: CLI ----------------
 
 
 def test_cli_regime_label_offline_failure_report(tmp_path, monkeypatch):
@@ -165,9 +165,9 @@ def test_cli_regime_label_offline_failure_report(tmp_path, monkeypatch):
         data_dir=None, json=False,
     )
     rc = cmd_alpha_regime_label(ns)
-    assert rc == 1  # failures reported, non-zero exit (L6)
+    assert rc == 1  # failures reported, non-zero exit (memory layer)
     store = RegimeLabelStore(str(tmp_path / "labels.db"))
-    assert store.label_map("BTC/USDT") == {}  # no fallback rows (L3)
+    assert store.label_map("BTC/USDT") == {}  # no fallback rows (research layer)
     store.close()
 
 

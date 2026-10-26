@@ -1,4 +1,4 @@
-"""Wave H4: alpha promotion governance (state machine + gates)."""
+"""Alpha promotion governance (state machine + gates)."""
 
 from __future__ import annotations
 

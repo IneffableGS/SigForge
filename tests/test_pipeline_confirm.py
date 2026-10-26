@@ -1,4 +1,4 @@
-"""WP-03: pipeline-level confirm semantics (duplicate / cross-process)."""
+"""Pipeline-level confirm semantics (duplicate / cross-process)."""
 
 from __future__ import annotations
 

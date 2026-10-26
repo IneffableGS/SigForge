@@ -1,4 +1,4 @@
-"""WP-05: Runtime watchdog / health / alerting (TDD).
+"""Runtime watchdog / health / alerting (TDD).
 
 Watchdog contract: OBSERVE -> DETECT -> ALERT only. It must never execute
 trades, modify Truth, modify Safety, or touch the execution pipeline.
@@ -386,7 +386,7 @@ def test_state_persists_across_manager_instances(tmp_path):
 
 
 def test_heartbeat_instance_id_stable_per_process(monkeypatch):
-    """WP-05: instance id must be stable for one process run and change on restart."""
+    """Instance id must be stable for one process run and change on restart."""
     import sigforge.application.runtime_health as rh
 
     def _app():

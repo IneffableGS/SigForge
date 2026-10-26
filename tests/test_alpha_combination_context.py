@@ -2,7 +2,7 @@
 
 Advisory-only: state["alpha_combination"] appears only when resolver-eligible
 signals exist; blocked -> None; default path untouched. Never derives
-expected_edge_bps; never touches AlphaGate / L5 / portfolio / execution.
+expected_edge_bps; never touches AlphaGate / execution layer / portfolio / execution.
 """
 
 from __future__ import annotations

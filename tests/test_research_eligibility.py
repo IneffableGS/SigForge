@@ -1,4 +1,4 @@
-"""L1 -> L2 eligibility tests (C-L1-04 / C-L1-10, HG-L1-1..5, Q-03)."""
+"""Data layer → research-unit layer eligibility tests (C-L1-04 / C-L1-10, HG-L1-1..5, Q-03)."""
 
 from __future__ import annotations
 

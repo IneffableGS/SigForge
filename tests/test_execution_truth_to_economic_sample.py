@@ -1,4 +1,4 @@
-"""M23: ExecutionTruth -> EconomicSample -> Economic Evaluation (closure, fake fills only)."""
+"""ExecutionTruth -> EconomicSample -> Economic Evaluation (closure, fake fills only)."""
 from __future__ import annotations
 from decimal import Decimal
 

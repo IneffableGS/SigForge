@@ -1,4 +1,4 @@
-"""Phase 1D BLK-1 — skip flags forbidden on testnet/live."""
+"""Skip flags forbidden on testnet/live."""
 
 from __future__ import annotations
 

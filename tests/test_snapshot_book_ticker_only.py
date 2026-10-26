@@ -1,4 +1,4 @@
-"""Task 7: additive l1-only snapshot mode for engineering spikes."""
+"""Additive l1-only snapshot mode for engineering spikes."""
 
 from __future__ import annotations
 

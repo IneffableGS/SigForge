@@ -1,4 +1,4 @@
-"""Sprint 12: model portfolio & ensemble governance - traceable membership/weights."""
+"""Model portfolio & ensemble governance - traceable membership/weights."""
 
 from __future__ import annotations
 

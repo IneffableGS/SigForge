@@ -1,4 +1,4 @@
-"""P1: certified candidate -> StrategyEngine -> TradeIntent (sole producer)."""
+"""Certified candidate -> StrategyEngine -> TradeIntent (sole producer)."""
 
 from __future__ import annotations
 

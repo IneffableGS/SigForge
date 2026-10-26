@@ -1,4 +1,4 @@
-"""Task 6: additive ``source`` param so self-collected rows are never mislabeled."""
+"""Additive ``source`` param so self-collected rows are never mislabeled."""
 
 from __future__ import annotations
 

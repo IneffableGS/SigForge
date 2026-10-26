@@ -1,4 +1,4 @@
-"""P0-A: active soak config/data paths point to config/soak_demo + v2 data."""
+"""Active soak config/data paths point to config/soak_demo + v2 data."""
 
 from __future__ import annotations
 

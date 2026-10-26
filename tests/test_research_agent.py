@@ -1,4 +1,4 @@
-"""B1-I4a/I4b: Research Agent generator core + LLM adapter tests."""
+"""Research Agent generator core + LLM adapter tests."""
 from __future__ import annotations
 
 import asyncio

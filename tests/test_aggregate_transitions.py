@@ -1,4 +1,4 @@
-"""WP7: AggregateTransitionCatalog contract (no Runtime)."""
+"""AggregateTransitionCatalog contract (no Runtime)."""
 
 from __future__ import annotations
 

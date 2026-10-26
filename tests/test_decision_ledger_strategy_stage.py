@@ -1,4 +1,4 @@
-"""M2: DecisionLedger STRATEGY_DECISION projection."""
+"""DecisionLedger STRATEGY_DECISION projection."""
 
 from __future__ import annotations
 

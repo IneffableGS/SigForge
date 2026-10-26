@@ -262,7 +262,7 @@ def test_crash_verify_main_snapshot_and_gate_exit_codes(tmp_path, capsys) -> Non
 
 
 def test_install_script_waits_for_service_states() -> None:
-    """P1-3: re-apply must wait for STOPPED/RUNNING (no stop/start race)."""
+    """Re-apply must wait for STOPPED/RUNNING (no stop/start race)."""
     text = (ROOT / "scripts" / "ops" / "install_service.ps1").read_text(
         encoding="utf-8"
     )

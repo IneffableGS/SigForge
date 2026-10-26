@@ -1,11 +1,11 @@
-"""L2 canonical entry tests (Slice 1: admission required, dataset bound).
+"""Research-unit layer canonical entry tests (Slice 1: admission required, dataset bound).
 
 Contract: L2-I01 (valid admission), L2-I02 (dataset equality), L2-I03 (a path is
 not an admission), L2-I05b (constraints carried), plus B1's rule that a
 legacy/unbound run is never a canonical entry.
 
 The canonical entry also requires the resolved ``ResearchRequirement`` and the
-L1 ``ReplayManifest`` (RESEARCH-RUN-BINDING-CONTRACT, commit 1c2b07b), exactly
+Data layer ``ReplayManifest`` (RESEARCH-RUN-BINDING-CONTRACT, commit 1c2b07b), exactly
 as ``canonical_research_entry`` supplies them.
 """
 
@@ -132,7 +132,7 @@ def _requirement(**kw) -> ResearchRequirement:
 
 
 def _replay_manifest(tmp_path) -> ReplayManifest:
-    """The L1 replay authority over the materialized dataset bytes."""
+    """The data layer replay authority over the materialized dataset bytes."""
     identity = build_dataset_identity(
         dataset_ref=DATASET_REF,
         files=("data/sol/klines_1h.csv",),

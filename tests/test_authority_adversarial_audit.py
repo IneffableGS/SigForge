@@ -1,4 +1,4 @@
-"""P3-4: repo-wide authority/bypass adversarial audit (static, read-only)."""
+"""Repo-wide authority/bypass adversarial audit (static, read-only)."""
 
 from __future__ import annotations
 

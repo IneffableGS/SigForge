@@ -1,4 +1,4 @@
-"""WP-08B: trading runtime API gating (BLOCKED = fail-closed)."""
+"""Trading runtime API gating (BLOCKED = fail-closed)."""
 
 from __future__ import annotations
 

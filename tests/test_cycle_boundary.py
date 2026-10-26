@@ -1,4 +1,4 @@
-"""PERSIST-3 Cycle Boundary Provider tests (ADR-0514 / EP1 Phase 11).
+"""PERSIST-3 Cycle Boundary Provider tests (ADR-0514).
 
 RED-first suite: cycle identity MUST come from CycleLedger ADVANCED boundaries
 or hypothesis terminal-event fallback — never from 35-day calendar windows.

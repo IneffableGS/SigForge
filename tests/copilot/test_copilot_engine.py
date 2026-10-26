@@ -1,4 +1,4 @@
-"""Copilot engine: confirmation-gated tool loop (P3 Task 4).
+"""Copilot engine: confirmation-gated tool loop.
 
 Fake chat client + mutable fake clock + tmp data dirs; never a real LLM,
 network or wall-clock read.

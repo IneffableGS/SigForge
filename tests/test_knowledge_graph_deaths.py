@@ -1,4 +1,4 @@
-"""B2-I3: deaths() query primitive - delegation parity (ADR-B2 B-E2).
+"""Deaths() query primitive - delegation parity (ADR-B2 B-E2).
 
 Covers: parity with death_ledger_by_source / _by_regime / _by_reason over the
 same memory view (BD-9: reuse the projection family, never copy), content

@@ -1,4 +1,4 @@
-"""Sprint 25: alpha research lifecycle closure - full chain validation."""
+"""Alpha research lifecycle closure - full chain validation."""
 
 from __future__ import annotations
 

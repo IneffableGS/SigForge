@@ -1,4 +1,4 @@
-"""Research-only forward collector for Binance USDT-M Futures L1 data.
+"""Research-only forward collector for Binance USDT-M Futures data layer data.
 
 Public streams only. Never imports execution/OMS/Layer5; never places orders;
 never touches production runtime. Raw events are persisted as JSONL daily

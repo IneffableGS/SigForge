@@ -1,4 +1,4 @@
-"""P0-E Step B: build_provenance (TDD)."""
+"""Build_provenance (TDD)."""
 
 from __future__ import annotations
 

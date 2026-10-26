@@ -1,4 +1,4 @@
-"""Copilot HTTP bridge (P3 Task 6): every route behind the API key, fail-closed
+"""Copilot HTTP bridge: every route behind the API key, fail-closed
 without an LLM, engine errors mapped to explicit status codes.
 
 Fake chat client + fixed clock + tmp data dirs; never a real LLM, ``.env`` or

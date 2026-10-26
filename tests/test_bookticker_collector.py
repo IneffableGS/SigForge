@@ -1,4 +1,4 @@
-"""Task 5: collector — reconnect, watchdog, WORM day rotation, fail-closed."""
+"""Collector — reconnect, watchdog, WORM day rotation, fail-closed."""
 
 from __future__ import annotations
 

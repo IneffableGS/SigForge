@@ -1,4 +1,4 @@
-"""GATE-E1: L1 -> causal feature -> signal -> strategy -> decision -> intent."""
+"""GATE-E1: data layer -> causal feature -> signal -> strategy -> decision -> intent."""
 
 from __future__ import annotations
 
@@ -198,7 +198,7 @@ def test_decision_fingerprint_binds_the_absolute_market_snapshot() -> None:
 
 
 def test_chain_links_every_stage_fingerprint() -> None:
-    """L1 -> feature -> signal -> strategy -> decision provenance chain."""
+    """Data layer -> feature -> signal -> strategy -> decision provenance chain."""
     definition = _definition()
     snapshot = _snapshot(UP_CLOSES)
     frame = build_feature_frame(snapshot)

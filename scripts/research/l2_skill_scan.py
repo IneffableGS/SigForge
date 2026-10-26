@@ -1,4 +1,4 @@
-"""Exploratory L2 skill scan on the universe v2 bars (OI-11 planning; not governed evidence).
+"""Exploratory forecast layer skill scan on the universe v2 bars (OI-11 planning; not governed evidence).
 
 Two questions, both point-in-time on fully closed bars:
 

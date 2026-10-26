@@ -1,4 +1,4 @@
-"""Phase 1C — Failure injection & drill-equivalent verification for Execution Truth."""
+"""Failure injection & drill-equivalent verification for Execution Truth."""
 
 from __future__ import annotations
 

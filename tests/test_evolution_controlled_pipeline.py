@@ -1,4 +1,4 @@
-"""WP-M5.7: Controlled Config Pipeline — validate → approve → apply / rollback."""
+"""Controlled Config Pipeline — validate → approve → apply / rollback."""
 
 from __future__ import annotations
 

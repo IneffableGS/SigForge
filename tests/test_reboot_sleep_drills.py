@@ -1,4 +1,4 @@
-"""WP-08D: startup heartbeat (F1) + simulated reboot/state drills.
+"""Startup heartbeat (F1) + simulated reboot/state drills.
 
 F1: serve-trading must write a heartbeat (process_status=recovering) BEFORE
 startup recovery so the watchdog never misclassifies the service as missing

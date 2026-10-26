@@ -1,4 +1,4 @@
-"""Phase 2a: connectivity probe carries environment metadata (no secret leak)."""
+"""Connectivity probe carries environment metadata (no secret leak)."""
 
 from __future__ import annotations
 

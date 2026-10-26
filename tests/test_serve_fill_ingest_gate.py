@@ -1,4 +1,4 @@
-"""Sprint 2A: serve fill-ingest loop guard + data-dir resolution."""
+"""Serve fill-ingest loop guard + data-dir resolution."""
 
 from __future__ import annotations
 

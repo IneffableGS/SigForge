@@ -1,4 +1,4 @@
-"""WP0: Negative Path gate skeleton (C-M5-27).
+"""Negative Path gate skeleton (C-M5-27).
 
 Forbidden edges (must remain absent):
   Agent → Broker
