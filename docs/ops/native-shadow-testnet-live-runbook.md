@@ -237,7 +237,7 @@ sf admin execution-gap --json
 ## 9. 回归门（每 WP / 升档前）
 
 ```bash
-pytest tests/integration/test_wp_g01b_golden_chain.py \
+pytest tests/integration/test_paper_event_golden_chain.py \
        tests/test_live_mvp_flags_default_off.py \
        tests/test_sample_quality.py \
        tests/test_sample_progress_valid.py \

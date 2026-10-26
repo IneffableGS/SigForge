@@ -1,4 +1,4 @@
-# tests/test_experiment0_watch_cli.py
+# tests/test_experiment_operator_watch_cli.py
 from __future__ import annotations
 
 import argparse

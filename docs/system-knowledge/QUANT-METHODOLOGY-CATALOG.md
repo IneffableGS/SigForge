@@ -400,28 +400,28 @@
 | 方法 | 测试文件（`tests/`） |
 |---|---|
 | DSR | `test_deflated_sharpe.py`（含与 vectorbt / LEAN 公式的对照） |
-| Claim 统计、块 bootstrap、方向归一化、证伪 | `test_claim_stats.py`、`test_claim_verdict.py`、`test_canonical_normalization.py`、`test_phase12_claim_guards.py`、`test_mom1_falsifiability_contract.py` |
+| Claim 统计、块 bootstrap、方向归一化、证伪 | `test_claim_stats.py`、`test_claim_verdict.py`、`test_canonical_normalization.py`、`test_claim_guards.py`、`test_mom1_falsifiability_contract.py` |
 | H03 移动块 bootstrap、统计合同 | `test_h03_statistical_inference.py`、`test_statistical_contract.py`、`test_h03_real_measurement_locked_inference.py` |
-| Holm / 多重检验 | `test_holm.py`、`test_vs02m_criterion_wiring_policy.py`、`test_h_xsec_multiplicity.py` |
+| Holm / 多重检验 | `test_holm.py`、`test_criterion_wiring_policy.py`、`test_h_xsec_multiplicity.py` |
 | 探索记账 | `test_discovery_observation_governance.py` |
 | OOS 窗口 | `test_oos_split.py`、`test_validation_oos_guard.py` |
-| Purged walk-forward / embargo / 标签前视 | `test_embargo_semantics.py`、`test_p1_evolution.py`、`test_training_label_leakage.py` |
+| Purged walk-forward / embargo / 标签前视 | `test_embargo_semantics.py`、`test_purged_walkforward_and_neutralize.py`、`test_training_label_leakage.py` |
 | 未来替换不变性（前视检测） | `test_truncation_invariance.py` |
-| 概率校准 | `test_prediction_training.py`、`test_prediction_phase2.py`、`test_alpha_evidence_pipeline.py` |
-| 方向性事件统计 / 定向 claim | `test_event_qualification_statistics.py`、`test_a2_directional_claim.py` |
+| 概率校准 | `test_prediction_training.py`、`test_prediction_training_features.py`、`test_alpha_evidence_pipeline.py` |
+| 方向性事件统计 / 定向 claim | `test_event_qualification_statistics.py`、`test_directional_return_claim.py` |
 | 因子研究、组合回测、IC 画像 | `test_factor_research.py`、`test_portfolio_backtest.py`、`test_ic_profile_non_authoritative.py`、`test_factor_registry.py` |
-| PIT 因子面板 | `test_phase10_panel.py` |
-| GP 挖掘 / 中性化 | `test_factor_mining.py`；`test_p1_evolution.py` |
+| PIT 因子面板 | `test_factor_forward_panel.py` |
+| GP 挖掘 / 中性化 | `test_factor_mining.py`；`test_purged_walkforward_and_neutralize.py` |
 | Regime | `test_regime_engine_v2.py`、`test_hd07_regime_integration.py`、`test_pit_momentum_regime.py` |
 | 事件冲击 | `test_event_shock_*.py` |
-| 决策融合 / 仓位 | `test_fusion_direction.py`、`test_fusion_p0c_e2e.py`、`test_risk_based_sizing.py`、`test_risk_budget_sizing.py` |
+| 决策融合 / 仓位 | `test_fusion_direction.py`、`test_fusion_candidate_to_provenance.py`、`test_risk_based_sizing.py`、`test_risk_budget_sizing.py` |
 | 流派 Agent | `test_decision_analysts.py` |
 | Bandit | `test_bandit_*.py`（16 个文件） |
-| 成本 / TCA | `test_canonical_cost_model.py`、`test_cost_semantics.py`、`test_tca_record.py`、`test_sprint2b_alpha_closures.py` |
-| 研究评估器与 Phase 10 研究波 | `test_research_evaluator.py`、`test_research_validation.py`、`test_wave2a.py`–`test_wave2d.py` |
+| 成本 / TCA | `test_canonical_cost_model.py`、`test_cost_semantics.py`、`test_tca_record.py`、`test_alpha_capability_closures.py` |
+| 研究评估器与 Phase 10 研究波 | `test_research_evaluator.py`、`test_research_validation.py`、`test_regime_mean_reversion.py`–`test_regime_threshold_calibration.py` |
 | 订单流 / 已收盘 K 线 | `test_orderflow_capability.py`、`test_h03_closed_candle_acquisition.py` |
-| PnL 回放指标 / 回放时点 | `test_pnl_backtest_metrics.py`、`test_replay_point_in_time_memory.py`、`test_phase3_prediction_pnl.py` |
-| Monte Carlo 风险证据 | `test_sprint2b_alpha_closures.py`（经 `build_risk_evidence` 间接覆盖 `run_monte_carlo`） |
+| PnL 回放指标 / 回放时点 | `test_pnl_backtest_metrics.py`、`test_replay_point_in_time_memory.py`、`test_prediction_market_pnl_retrain.py` |
+| Monte Carlo 风险证据 | `test_alpha_capability_closures.py`（经 `build_risk_evidence` 间接覆盖 `run_monte_carlo`） |
 
 ---
 

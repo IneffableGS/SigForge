@@ -1,4 +1,4 @@
-# tests/test_experiment0_watcher.py
+# tests/test_experiment_watcher.py
 from __future__ import annotations
 
 import time

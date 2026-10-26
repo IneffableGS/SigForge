@@ -124,7 +124,7 @@ def _valid_setup(tmp_path):
     for this candidate + verified ``CanonicalEconomicBinding``) whose package
     fingerprint is the certification decision's ``evidence_fingerprint``. It is
     built through the real producers on the shared synthetic substrate (same
-    construction as tests/test_m06_authority_enforcement.py).
+    construction as tests/test_authority_enforcement.py).
     """
     from sigforge.application.evidence_binding import BoundEvidencePackage
     from sigforge.application.production_strategy_registry import ProductionStrategyRegistry

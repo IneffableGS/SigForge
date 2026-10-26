@@ -27,7 +27,7 @@ from sigforge.application.research_run_store import (
 )
 from sigforge.contracts.dataset_truth import DatasetTruth
 from sigforge.contracts.research_data_requirement import ResearchRequirement
-from tests.test_l2_canonical_entry import (  # noqa: F401 - shared fixtures
+from tests.test_canonical_research_entry import (  # noqa: F401 - shared fixtures
     DATASET_REF,
     REPLAY_REF,
     TS,

@@ -5,7 +5,7 @@ from __future__ import annotations
 import subprocess
 import sys
 
-from tests.test_wp03_approval_atomicity import _intent, _manager
+from tests.test_approval_atomicity import _intent, _manager
 
 
 def test_two_os_processes_concurrent_confirm_exactly_one_winner(tmp_path):

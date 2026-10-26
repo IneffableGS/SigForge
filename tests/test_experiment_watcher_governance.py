@@ -1,4 +1,4 @@
-# tests/test_experiment0_watcher_governance.py
+# tests/test_experiment_watcher_governance.py
 from __future__ import annotations
 
 import ast

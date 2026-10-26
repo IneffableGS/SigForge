@@ -20,7 +20,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-# psutil: required at test collection by tests/test_wp08f_f5_watchdog_identity.py
+# psutil: required at test collection by tests/test_watchdog_process_identity.py
 # (and used lazily by sigforge.application.watchdog.probe_process_alive).
 dev = [
     "pytest>=8.0",

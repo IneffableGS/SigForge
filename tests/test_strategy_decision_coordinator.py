@@ -2,7 +2,7 @@
 
 Scope: coordinator logic only (REJECT short-circuit, delegation with
 unchanged binding kwargs, post-write read-back).  The full producer path is
-covered by test_vs01_canonical_producer.py / economics-consistency tests; the
+covered by test_canonical_strategy_decision_producer.py / economics-consistency tests; the
 REJECT/provenance cases run against the real vs01 chain store.
 """
 
@@ -24,7 +24,7 @@ from sigforge.application.strategy_engine.contract import (
     StrategyAction,
     StrategyDecision,
 )
-from tests.test_vs01_canonical_producer import (
+from tests.test_canonical_strategy_decision_producer import (
     SYMBOL,
     _chain,
     _engine_content,

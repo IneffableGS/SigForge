@@ -53,7 +53,7 @@ OMS_AMOUNT_QUANTUM = Decimal("0.00001")
 # Experiment 0 execution-price drift allowance. MUST stay >= the drift the
 # risk plane actually enforces for this profile
 # (``config/research/experiment0/sigforge_risk.yaml: price_drift_pct``), which
-# is asserted by tests/test_experiment0_venue_step_sizing.py.
+# is asserted by tests/test_experiment_venue_step_sizing.py.
 EXPERIMENT_PRICE_DRIFT_PCT = Decimal("0.005")
 
 

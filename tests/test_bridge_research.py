@@ -18,7 +18,7 @@ from sigforge.layer7_evolution.alpha.hypothesis_registry import restore_from_led
 from sigforge.layer7_evolution.alpha.lifecycle import LifecycleLedger
 from tests.test_evidence_qual_slice import TS, _save_result
 from tests.test_hg13_research_run_store import _run, _sequence
-from tests.test_vs01b_d7_to_intent import _chain
+from tests.test_authorized_decision_to_intent import _chain
 
 API_KEY = "k"
 MASTER_DATASET_FIELDS = {"dataset_id", "symbol", "timeframe", "fingerprint", "start_time_utc", "end_time_utc", "row_count", "pit_compliant"}

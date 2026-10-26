@@ -1,7 +1,7 @@
 """/api/governance/status lists real D7 authorizations + attempts; D7 issue takes a structured risk_scope.
 
 The end-to-end case issues a D7 through the bridge against an isolated, fully
-persisted StrategyDecision chain (tests.test_vs01b_d7_to_intent._chain): no
+persisted StrategyDecision chain (tests.test_authorized_decision_to_intent._chain): no
 real authorization, decision or venue is touched.
 """
 
@@ -14,7 +14,7 @@ from fastapi.testclient import TestClient
 
 from sigforge.api.app import create_app
 from sigforge.application.factory import build_paper_app
-from tests.test_vs01b_d7_to_intent import SYMBOL, _chain
+from tests.test_authorized_decision_to_intent import SYMBOL, _chain
 
 API_KEY = "k"
 AUTH = {"X-API-Key": API_KEY}
