@@ -12,10 +12,10 @@ from datetime import datetime, timezone
 
 import pytest
 
-from sigforge.application.l1_dataset_integrity import verify_day_dataset_bytes
-from sigforge.application.l1_dataset_state import build_day_state_record
-from sigforge.application.l1_eligibility import evaluate_eligibility
-from sigforge.application.l1_provider_registry import (
+from sigforge.application.dataset_integrity import verify_day_dataset_bytes
+from sigforge.application.dataset_state import build_day_state_record
+from sigforge.application.research_eligibility import evaluate_eligibility
+from sigforge.application.data_provider_registry import (
     BINANCE_REST_PROVIDER_ID,
     BINANCE_VISION_PROVIDER_ID,
     GATE_PROVIDER_ID,
@@ -25,17 +25,17 @@ from sigforge.application.replay_classification import (
     ReplayClassificationError,
     assert_governed_replay,
 )
-from sigforge.contracts.l1_clock_semantics import (
+from sigforge.contracts.data_clock_semantics import (
     ARRIVAL_BBO_ATTRIBUTION_CLOCK,
     ClockSemantics,
     LEGACY_ARRIVAL_BBO_CLOCK_SEMANTICS,
     is_legacy_declaration,
 )
-from sigforge.contracts.l1_dataset_identity_kind import MeasurementDatasetBinding
-from sigforge.contracts.l1_dataset_truth import DatasetTruth
-from sigforge.contracts.l1_eligibility import EligibilityStatus
-from sigforge.contracts.l1_replay_manifest import ReplayManifest
-from sigforge.contracts.l1_research_requirement import (
+from sigforge.contracts.dataset_identity_kind import MeasurementDatasetBinding
+from sigforge.contracts.dataset_truth import DatasetTruth
+from sigforge.contracts.research_eligibility import EligibilityStatus
+from sigforge.contracts.replay_manifest import ReplayManifest
+from sigforge.contracts.research_data_requirement import (
     ByteIdentityRequirement,
     ResearchRequirement,
     SealRequirement,

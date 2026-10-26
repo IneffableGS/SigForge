@@ -33,7 +33,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from sigforge.layer2_factor.v2_panels import OHLCV_DB, PANEL_DIR
+from sigforge.layer2_factor.universe_factor_panels import OHLCV_DB, PANEL_DIR
 from sigforge.layer2_forecast import regime_engine_v3 as engine
 
 BAR_HOURS = {"1h": 1, "4h": 4, "1d": 24}

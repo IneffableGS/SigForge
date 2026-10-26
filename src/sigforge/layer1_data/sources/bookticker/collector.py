@@ -5,7 +5,7 @@ Subscribes to ``wss://fstream.binance.com/public/stream?streams=<sym>@bookTicker
 captures every event, and writes per-symbol per-UTC-day WORM files:
 
 - raw JSONL.gz (authoritative, full payload incl. per-symbol update id ``u``)
-- normalized Tardis-compatible CSV.gz (consumed by ``l1_acquisition``)
+- normalized Tardis-compatible CSV.gz (consumed by ``book_ticker_acquisition``)
 
 Fail-closed semantics: silence longer than ``WATCHDOG_EMPTY_S`` forces a
 reconnect (bounded by ``MAX_RECONNECT_ATTEMPTS``); exhaustion raises. A day

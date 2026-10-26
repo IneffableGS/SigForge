@@ -6,8 +6,8 @@ from datetime import datetime, timezone
 
 import pytest
 
-from sigforge.application.l1_dataset_state import build_day_state_record
-from sigforge.contracts.l1_dataset_truth import (
+from sigforge.application.dataset_state import build_day_state_record
+from sigforge.contracts.dataset_truth import (
     DatasetTruth,
     relative_dataset_path,
     utc_day_bounds,

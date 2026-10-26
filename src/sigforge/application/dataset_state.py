@@ -19,7 +19,7 @@ from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
-from sigforge.contracts.l1_dataset_state import (
+from sigforge.contracts.dataset_state import (
     INTEGRITY_REASON_CODES,
     REASON_GAP_ABOVE_REQUIREMENT,
     REASON_PARTIAL_SYMBOLS_MISSING,

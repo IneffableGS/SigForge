@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from sigforge.application.l1_provider_registry import (
+from sigforge.application.data_provider_registry import (
     BINANCE_OFFICIAL_PROVIDER_ID,
     BINANCE_REST_PROVIDER_ID,
     BINANCE_VISION_PROVIDER_ID,
@@ -16,7 +16,7 @@ from sigforge.application.l1_provider_registry import (
     provider_identity,
     substituting_providers,
 )
-from sigforge.contracts.l1_provider_identity import (
+from sigforge.contracts.data_provider_identity import (
     AcquisitionMethod,
     ProviderIdentity,
     ProviderType,

@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import pytest
 
-from sigforge.layer7_evolution.research.l1_providers import (
+from sigforge.layer7_evolution.research.book_ticker_providers import (
     L1AcquisitionError,
     BinanceWsSelfCollectedProvider,
     QuoteSchema,
@@ -20,7 +20,7 @@ from sigforge.layer7_evolution.research.l1_providers import (
     list_providers,
     register_provider,
 )
-from sigforge.layer7_evolution.research.l1_acquisition import (
+from sigforge.layer7_evolution.research.book_ticker_acquisition import (
     build_acquisition_manifest,
     expected_daily_files,
     ingest_book_ticker_file,

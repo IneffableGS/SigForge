@@ -21,7 +21,7 @@ from sigforge.contracts.canonical_serialization import (
     canonical_timestamp,
     coerce,
 )
-from sigforge.contracts.l1_dataset_truth import DatasetTruth
+from sigforge.contracts.dataset_truth import DatasetTruth
 
 ADMISSION_KIND = "l1_research_data_admission"
 ADMISSION_VERSION = "l1-research-data-admission-v1"

@@ -22,7 +22,7 @@ import urllib.request
 from datetime import datetime, timezone
 from pathlib import Path
 
-from sigforge.layer7_evolution.research.l1_providers import (
+from sigforge.layer7_evolution.research.book_ticker_providers import (
     BinanceOfficialBookTickerProvider,
 )
 from sigforge.layer7_evolution.research.microstructure import MicrostructureStore

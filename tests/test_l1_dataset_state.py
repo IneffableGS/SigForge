@@ -4,14 +4,14 @@ from __future__ import annotations
 
 import pytest
 
-from sigforge.application.l1_dataset_state import (
+from sigforge.application.dataset_state import (
     BYTE_MISMATCH,
     MANIFEST_INVALID,
     DatasetStateError,
     DatasetStateStore,
     build_day_state_record,
 )
-from sigforge.contracts.l1_dataset_state import (
+from sigforge.contracts.dataset_state import (
     IntegrityStatus,
     LifecycleState,
 )
@@ -106,7 +106,7 @@ def test_integrity_failures_produce_invalid_findings() -> None:
 
 
 def test_sealed_and_unsealed_is_rejected_by_the_contract() -> None:
-    from sigforge.contracts.l1_dataset_state import DatasetStateRecord
+    from sigforge.contracts.dataset_state import DatasetStateRecord
 
     with pytest.raises(ValueError, match="SEALED dataset cannot carry"):
         DatasetStateRecord(
@@ -119,7 +119,7 @@ def test_sealed_and_unsealed_is_rejected_by_the_contract() -> None:
 
 
 def test_identity_refs_may_only_reference_existing_namespaces() -> None:
-    from sigforge.contracts.l1_dataset_state import DatasetStateRecord
+    from sigforge.contracts.dataset_state import DatasetStateRecord
 
     with pytest.raises(ValueError, match="not an existing identity namespace"):
         DatasetStateRecord(

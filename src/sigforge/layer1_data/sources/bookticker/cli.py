@@ -150,7 +150,7 @@ def main() -> None:
         print(json.dumps(manifest, indent=2, sort_keys=True))
         return
     if args.command == "audit":
-        # The spike audit runs the research l1_acquisition chain, so it lives in
+        # The spike audit runs the research book_ticker_acquisition chain, so it lives in
         # layer7 (the data layer must not import research code).
         print("audit moved: python -m sigforge.layer7_evolution.research.bookticker_spike_audit "
               "--root ROOT --start YYYY-MM-DD --end YYYY-MM-DD --out OUT [--symbols ...]",

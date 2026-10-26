@@ -3,7 +3,7 @@
 Data-independent engineering closure for the L1 acquisition mainline. This
 module implements every step that can exist before real data is purchased:
 
-- provider-neutral acquisition front-end (``l1_providers`` registry):
+- provider-neutral acquisition front-end (``book_ticker_providers`` registry):
   ``tardis.dev`` for Tardis ``binance-futures`` ``book_ticker`` (venue-native
   BBO; downloads fail closed without a key) and ``binance-ws`` for forward
   self-collection WORM files; any future vendor adds an adapter, never a
@@ -38,7 +38,7 @@ from sigforge.layer7_evolution.research.microstructure import (
 from sigforge.layer7_evolution.research.governance import (
     venue_cost_verified_from_provider,
 )
-from sigforge.layer7_evolution.research.l1_providers import (
+from sigforge.layer7_evolution.research.book_ticker_providers import (
     L1AcquisitionError,
     TARDIS_BOOK_TICKER,
     TARDIS_DATASETS_BASE,
@@ -495,7 +495,7 @@ def _cli() -> None:
     import argparse
 
     parser = argparse.ArgumentParser(
-        prog="l1_acquisition",
+        prog="book_ticker_acquisition",
         description="R2-L1 acquisition tooling (no real data in this environment).",
     )
     sub = parser.add_subparsers(dest="command", required=True)

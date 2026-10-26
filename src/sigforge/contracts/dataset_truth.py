@@ -30,7 +30,7 @@ from sigforge.contracts.canonical_serialization import (
     coerce,
 )
 from sigforge.contracts.dataset_identity import normalize_dataset_path
-from sigforge.contracts.l1_dataset_state import DatasetStateRecord
+from sigforge.contracts.dataset_state import DatasetStateRecord
 
 TRUTH_KIND = "l1_dataset_truth"
 TRUTH_VERSION = "l1-dataset-truth-v1"

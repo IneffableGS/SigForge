@@ -5,7 +5,7 @@ from __future__ import annotations
 import inspect
 
 from sigforge.application import bbo_truth
-from sigforge.contracts.l1_clock_semantics import (
+from sigforge.contracts.data_clock_semantics import (
     ARRIVAL_BBO_ATTRIBUTION_CLOCK,
     ARRIVAL_BBO_CLOCK_SEMANTICS_DECLARATION,
     ARRIVAL_BBO_DATASET_WINDOW_CLOCK,

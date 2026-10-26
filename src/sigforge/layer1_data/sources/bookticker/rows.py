@@ -2,7 +2,7 @@
 
 The collector captures Binance USDS-M Futures ``bookTicker`` events and writes
 them both as raw JSONL (authoritative) and as a normalized CSV whose schema
-matches the Tardis CSV datasets used by ``l1_acquisition``:
+matches the Tardis CSV datasets used by ``book_ticker_acquisition``:
 ``symbol,timestamp,local_timestamp,ask_amount,ask_price,bid_price,bid_amount``.
 ``timestamp`` / ``local_timestamp`` are microseconds since epoch (UTC).
 """

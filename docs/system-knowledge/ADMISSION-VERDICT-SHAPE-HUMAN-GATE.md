@@ -5,10 +5,10 @@
 
 ## 1. Current Facts
 
-- `ResearchDataAdmission` contract: `contracts/l1_eligibility.py:77` (dataset_ref,
+- `ResearchDataAdmission` contract: `contracts/research_eligibility.py:77` (dataset_ref,
   requirement_id, verdict, dataset_truth, replay_manifest_ref?, evidence_refs,
   produced_at, producer_identity; cross-consistency validators).
-- Machine producer EXISTS: `application/l1_eligibility.py`
+- Machine producer EXISTS: `application/research_eligibility.py`
   (`evaluate_eligibility` + `produce_admission`; pure, fail-closed, side-effect free).
 - Canonical consumer EXISTS: `validate_canonical_entry` (called only by
   `build_canonical_research_run`); checks admitted + requirement match + unit ref.

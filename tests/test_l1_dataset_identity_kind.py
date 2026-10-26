@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from sigforge.contracts.l1_dataset_identity_kind import (
+from sigforge.contracts.dataset_identity_kind import (
     DatasetIdentityKind,
     MeasurementDatasetBinding,
 )

@@ -2,7 +2,7 @@
 
 The registry names the providers SigForge actually uses and states, per
 provider, whether it substitutes another one. The research adapters
-(``l1_providers``) deliberately have NO fallback: a missing Tardis key or a
+(``book_ticker_providers``) deliberately have NO fallback: a missing Tardis key or a
 missing self-collected file fails closed. The two operational fallbacks
 (binance-vision, gate.io) are declared here so provenance can name them instead
 of silently continuing as the primary provider.
@@ -10,7 +10,7 @@ of silently continuing as the primary provider.
 
 from __future__ import annotations
 
-from sigforge.contracts.l1_provider_identity import (
+from sigforge.contracts.data_provider_identity import (
     AcquisitionMethod,
     ProviderIdentity,
     ProviderType,

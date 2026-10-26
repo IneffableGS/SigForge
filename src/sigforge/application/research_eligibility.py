@@ -13,14 +13,14 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 
-from sigforge.contracts.l1_dataset_state import IntegrityStatus, LifecycleState
-from sigforge.contracts.l1_dataset_truth import DatasetTruth
-from sigforge.contracts.l1_eligibility import (
+from sigforge.contracts.dataset_state import IntegrityStatus, LifecycleState
+from sigforge.contracts.dataset_truth import DatasetTruth
+from sigforge.contracts.research_eligibility import (
     EligibilityStatus,
     EligibilityVerdict,
     ResearchDataAdmission,
 )
-from sigforge.contracts.l1_research_requirement import (
+from sigforge.contracts.research_data_requirement import (
     ANY_PROVIDER,
     ByteIdentityRequirement,
     OrderingRequirement,

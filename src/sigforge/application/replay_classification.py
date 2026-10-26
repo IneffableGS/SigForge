@@ -11,7 +11,7 @@ unknown path is an error (never a silent default).
 
 from __future__ import annotations
 
-from sigforge.contracts.l1_eligibility import ResearchDataAdmission
+from sigforge.contracts.research_eligibility import ResearchDataAdmission
 
 CLASS_GOVERNED = "governed"
 CLASS_LEGACY_NON_ADMISSIBLE = "legacy_non_admissible"

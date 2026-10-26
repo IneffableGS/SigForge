@@ -4,11 +4,11 @@ from __future__ import annotations
 
 import pytest
 
-from sigforge.application.l1_dataset_state import (
+from sigforge.application.dataset_state import (
     DatasetStateStore,
     build_day_state_record,
 )
-from sigforge.application.l1_eligibility import (
+from sigforge.application.research_eligibility import (
     ABSENT_REQUIREMENT_ID,
     CONSTRAINT_GAPS_ACCEPTED,
     CONSTRAINT_PARTIAL_ACCEPTED,
@@ -17,9 +17,9 @@ from sigforge.application.l1_eligibility import (
     evaluate_eligibility,
     produce_admission,
 )
-from sigforge.contracts.l1_dataset_truth import DatasetTruth
-from sigforge.contracts.l1_eligibility import EligibilityStatus
-from sigforge.contracts.l1_research_requirement import (
+from sigforge.contracts.dataset_truth import DatasetTruth
+from sigforge.contracts.research_eligibility import EligibilityStatus
+from sigforge.contracts.research_data_requirement import (
     ByteIdentityRequirement,
     OrderingRequirement,
     ResearchRequirement,

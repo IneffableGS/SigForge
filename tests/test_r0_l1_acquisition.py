@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 import pytest
 
-from sigforge.layer7_evolution.research.l1_acquisition import (
+from sigforge.layer7_evolution.research.book_ticker_acquisition import (
     L1AcquisitionError,
     build_acquisition_manifest,
     coverage_audit,

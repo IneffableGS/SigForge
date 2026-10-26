@@ -3,10 +3,10 @@ from __future__ import annotations
 import math
 
 from sigforge.layer1_data.models import OHLCVBar
-from sigforge.layer7_evolution.research.wave2a import build_wave2a_hypotheses
-from sigforge.layer7_evolution.research.wave2d import (
+from sigforge.layer7_evolution.research.regime_mean_reversion import build_regime_mr_hypotheses
+from sigforge.layer7_evolution.research.regime_threshold_calibration import (
     calibrate_regime_thresholds,
-    run_wave2d_cell,
+    run_threshold_calibration_cell,
 )
 
 
@@ -45,14 +45,14 @@ def test_calibration_is_data_dependent() -> None:
 
 
 def test_run_wave2d_cell_reports_baseline_vs_calibrated() -> None:
-    hyp = [h for h in build_wave2a_hypotheses(horizon=6, symbols=("A/USDT",), timeframe="1h", research_window="2026/2026") if h.hypothesis_id == "W2A-MR-RANG-L"][0]
+    hyp = [h for h in build_regime_mr_hypotheses(horizon=6, symbols=("A/USDT",), timeframe="1h", research_window="2026/2026") if h.hypothesis_id == "W2A-MR-RANG-L"][0]
     bars = _bars(500, vol=0.02)
     funding = [0.0001] * len(bars)
-    baseline = run_wave2d_cell(
+    baseline = run_threshold_calibration_cell(
         hypothesis=hyp, bars_by_symbol={"A/USDT": bars}, funding_by_symbol={"A/USDT": funding}, bar_hours=1,
         thresholds=(0.035, 0.02), base_cost_bps=18.1, block_timestamps=24,
     )
-    calibrated = run_wave2d_cell(
+    calibrated = run_threshold_calibration_cell(
         hypothesis=hyp, bars_by_symbol={"A/USDT": bars}, funding_by_symbol={"A/USDT": funding}, bar_hours=1,
         thresholds=calibrate_regime_thresholds(bars), base_cost_bps=18.1, block_timestamps=24,
     )

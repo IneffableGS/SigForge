@@ -21,11 +21,11 @@ from sigforge.application.canonical_research_entry import (
     canonical_research_entry,
     resolve_research_requirement,
 )
-from sigforge.application.l1_eligibility import produce_admission
+from sigforge.application.research_eligibility import produce_admission
 from sigforge.application.research_foundation_run import run_foundation, FoundationRunConfig
-from sigforge.contracts.l1_dataset_truth import DatasetTruth
-from sigforge.contracts.l1_eligibility import EligibilityStatus
-from sigforge.contracts.l1_research_requirement import ResearchRequirement
+from sigforge.contracts.dataset_truth import DatasetTruth
+from sigforge.contracts.research_eligibility import EligibilityStatus
+from sigforge.contracts.research_data_requirement import ResearchRequirement
 from sigforge.layer1_data.sources.ohlcv import StaticOHLCVSource
 
 PRODUCTION_REQUIREMENTS = Path("config/research/requirements.jsonl")
@@ -200,8 +200,8 @@ def test_single_admission_producer() -> None:
             producers.append(str(path))
         if "evaluate_eligibility" in names:
             evaluators.append(str(path))
-    assert producers == [str(root / "application" / "l1_eligibility.py")]
-    assert evaluators == [str(root / "application" / "l1_eligibility.py")]
+    assert producers == [str(root / "application" / "research_eligibility.py")]
+    assert evaluators == [str(root / "application" / "research_eligibility.py")]
     assert EligibilityStatus.__members__["CONDITIONALLY_ELIGIBLE"] is not None
 
 

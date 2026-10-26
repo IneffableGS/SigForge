@@ -6,9 +6,9 @@ import pandas as pd
 import pytest
 
 from sigforge.layer1_data.models import OHLCVBar
-from sigforge.layer7_evolution.research.wave2a import (
+from sigforge.layer7_evolution.research.regime_mean_reversion import (
     align_funding,
-    build_wave2a_hypotheses,
+    build_regime_mr_hypotheses,
     evaluate_cell,
     load_panel_bars,
     time_cluster_bootstrap_mean_ci,
@@ -34,7 +34,7 @@ def _bars(n: int, slope: float = 0.0) -> list[OHLCVBar]:
 
 
 def test_wave2a_hypothesis_matrix_validates() -> None:
-    hypotheses = build_wave2a_hypotheses(
+    hypotheses = build_regime_mr_hypotheses(
         horizon=12,
         symbols=("SOL/USDT",),
         timeframe="1h",
@@ -95,7 +95,7 @@ def test_align_funding_backward_fills() -> None:
 
 
 def test_time_cluster_bootstrap_respects_clustering() -> None:
-    from sigforge.layer7_evolution.research.wave2a import PanelTrade
+    from sigforge.layer7_evolution.research.regime_mean_reversion import PanelTrade
 
     trades = [
         PanelTrade(symbol="A", timestamp=1, direction=1, regime="ranging", gross_bps=10.0, net_bps=2.0, mae_bps=1.0),
@@ -108,7 +108,7 @@ def test_time_cluster_bootstrap_respects_clustering() -> None:
 
 
 def test_evaluate_cell_on_flat_panel_is_not_certified() -> None:
-    hypothesis = build_wave2a_hypotheses(
+    hypothesis = build_regime_mr_hypotheses(
         horizon=6,
         symbols=("A/USDT", "B/USDT"),
         timeframe="4h",

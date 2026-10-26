@@ -1,4 +1,4 @@
-"""PHASE 10C Wave 2C: cross-sectional funding-rank carry.
+"""Cross-sectional funding-rank carry.
 
 Pre-registered: rank 19 symbols by funding known at decision bar start; LONG the
 K=3 most-negative-funding symbols, SHORT the K=3 most-positive; dollar-neutral
@@ -20,8 +20,8 @@ import numpy as np
 
 from sigforge.layer1_data.models import OHLCVBar
 from sigforge.layer7_evolution.alpha.canonical_cost import funding_cost_bps
-from sigforge.layer7_evolution.research.wave2a import PanelTrade, _window_bounds
-from sigforge.layer7_evolution.research.wave2b import time_block_bootstrap_mean_ci
+from sigforge.layer7_evolution.research.regime_mean_reversion import PanelTrade, _window_bounds
+from sigforge.layer7_evolution.research.mean_reversion_cost_sensitivity import time_block_bootstrap_mean_ci
 from sigforge.layer7_evolution.research.validation import (
     _dataset_manifest,
     append_governance,
@@ -269,7 +269,7 @@ def run_funding_carry_cell(
     return cell
 
 
-def run_wave2c(
+def run_funding_rank_carry(
     *,
     panel: dict[str, tuple[list[OHLCVBar], list[float | None]]],
     horizons: tuple[int, ...] = (6, 12, 24),
@@ -297,9 +297,9 @@ def run_wave2c(
     return results
 
 
-def run_wave2c_evaluation(snapshot_dir=None, snapshot_manifest_id=None) -> dict[str, Any]:
+def run_funding_rank_carry_evaluation(snapshot_dir=None, snapshot_manifest_id=None) -> dict[str, Any]:
     """Full Wave 2C run; writes data/phase10c/wave2c_results.json."""
-    from sigforge.layer7_evolution.research.wave2a import (
+    from sigforge.layer7_evolution.research.regime_mean_reversion import (
         PANEL_SYMBOLS,
         align_funding,
         ensure_funding_cache,
@@ -317,7 +317,7 @@ def run_wave2c_evaluation(snapshot_dir=None, snapshot_manifest_id=None) -> dict[
             panel[symbol] = (bars, align_funding(bars, funding_df))
         except Exception as exc:  # noqa: BLE001 - fail closed per symbol
             warnings.append(f"{symbol}: funding unavailable -> excluded ({exc})")
-    results = run_wave2c(panel=panel, snapshot_manifest_id=snapshot_manifest_id)
+    results = run_funding_rank_carry(panel=panel, snapshot_manifest_id=snapshot_manifest_id)
     results["warnings"] = warnings
     target = Path("data/phase10c/wave2c_results.json")
     target.parent.mkdir(parents=True, exist_ok=True)

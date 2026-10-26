@@ -11,7 +11,7 @@ from sigforge.layer7_evolution.research.governance import (
     evidence_identity,
     governance_meta,
 )
-from sigforge.layer7_evolution.research.l1_acquisition import (
+from sigforge.layer7_evolution.research.book_ticker_acquisition import (
     coverage_audit,
     generate_probe_manifest,
     ingest_book_ticker_file,
@@ -26,8 +26,8 @@ from sigforge.layer7_evolution.research.snapshot import (
     load_snapshot_manifest,
     resolve_l1_snapshot,
 )
-from sigforge.layer7_evolution.research.wave2a import build_wave2a_hypotheses
-from sigforge.layer7_evolution.research.wave2d import run_wave2d_cell
+from sigforge.layer7_evolution.research.regime_mean_reversion import build_regime_mr_hypotheses
+from sigforge.layer7_evolution.research.regime_threshold_calibration import run_threshold_calibration_cell
 
 
 HEADER = (
@@ -119,7 +119,7 @@ def test_wave2d_cell_venue_wiring(tmp_path) -> None:
     funding = [0.0001] * len(bars)
     hyp = [
         h
-        for h in build_wave2a_hypotheses(
+        for h in build_regime_mr_hypotheses(
             horizon=6, symbols=("BTC/USDT",), timeframe="1h", research_window="2026/2026"
         )
         if h.hypothesis_id == "W2A-MR-RANG-L"
@@ -128,7 +128,7 @@ def test_wave2d_cell_venue_wiring(tmp_path) -> None:
         "manifest_id": "probe-m-1",
         "probes": {"BTC/USDT": [1735689600123456 // 1000]},
     }
-    cell = run_wave2d_cell(
+    cell = run_threshold_calibration_cell(
         hypothesis=hyp,
         bars_by_symbol={"BTC/USDT": bars},
         funding_by_symbol={"BTC/USDT": funding},
@@ -145,7 +145,7 @@ def test_wave2d_cell_venue_wiring(tmp_path) -> None:
     assert cell["governance"]["probe_manifest_id"] == "probe-m-1"
     assert cell["governance"]["venue_verified"] is True
     # fail-closed: no provider -> SPREAD_UNKNOWN
-    cell_none = run_wave2d_cell(
+    cell_none = run_threshold_calibration_cell(
         hypothesis=hyp,
         bars_by_symbol={"BTC/USDT": bars},
         funding_by_symbol={"BTC/USDT": funding},
@@ -157,7 +157,7 @@ def test_wave2d_cell_venue_wiring(tmp_path) -> None:
     assert cell_none["venue_cost_verified"] is False
     assert cell_none["certification_reasons"][0] == "SPREAD_UNKNOWN_FAIL_CLOSED"
     # fail-closed: dataset symbol missing from probe manifest
-    cell_missing_symbol = run_wave2d_cell(
+    cell_missing_symbol = run_threshold_calibration_cell(
         hypothesis=hyp,
         bars_by_symbol={"BTC/USDT": bars},
         funding_by_symbol={"BTC/USDT": funding},

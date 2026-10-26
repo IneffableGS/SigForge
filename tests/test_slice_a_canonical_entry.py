@@ -26,7 +26,7 @@ from sigforge.application.hg13_research_run_builder import (
 )
 from sigforge.application.research_registry_store import HypothesisMappingStore
 from sigforge.application.research_run_store import ResearchRunStore
-from sigforge.contracts.l1_replay_manifest import ReplayManifest
+from sigforge.contracts.replay_manifest import ReplayManifest
 from sigforge.layer1_data.sources.ohlcv import StaticOHLCVSource
 
 

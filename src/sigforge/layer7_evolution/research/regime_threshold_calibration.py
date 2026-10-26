@@ -1,4 +1,4 @@
-"""PHASE 10C Wave 2D: IS-only regime threshold calibration vs fixed baseline.
+"""IS-only regime threshold calibration vs fixed baseline.
 
 Calibrates two scalar regime thresholds (vol 75th pct, |momentum_20| 80th pct)
 from the IS window only; the OOS window never touches the thresholds. Compares
@@ -29,12 +29,12 @@ from sigforge.layer7_evolution.research.validation import funding_bps_per_bar
 from sigforge.layer7_evolution.research.governance import (
     venue_cost_verified_from_provider,
 )
-from sigforge.layer7_evolution.research.wave2a import (
+from sigforge.layer7_evolution.research.regime_mean_reversion import (
     PanelTrade,
     _pool_metrics,
     _window_bounds,
 )
-from sigforge.layer7_evolution.research.wave2b import time_block_bootstrap_mean_ci
+from sigforge.layer7_evolution.research.mean_reversion_cost_sensitivity import time_block_bootstrap_mean_ci
 from sigforge.layer7_evolution.research.validation import (
     _dataset_manifest,
     append_governance,
@@ -137,7 +137,7 @@ def _regime_distribution(
     return out
 
 
-def run_wave2d_cell(
+def run_threshold_calibration_cell(
     *,
     hypothesis: StrategyHypothesis,
     bars_by_symbol: dict[str, list[OHLCVBar]],
@@ -282,7 +282,7 @@ def run_wave2d_cell(
     return cell
 
 
-def run_wave2d(
+def run_threshold_calibration(
     *,
     sol_bars: Sequence[OHLCVBar],
     sol_funding: Sequence[float | None],
@@ -294,7 +294,7 @@ def run_wave2d(
     probe_manifest_id: str | None = None,
     l1_snapshot_id: str | None = None,
 ) -> dict[str, Any]:
-    from sigforge.layer7_evolution.research.wave2a import build_wave2a_hypotheses
+    from sigforge.layer7_evolution.research.regime_mean_reversion import build_regime_mr_hypotheses
 
     out: dict[str, Any] = {}
     datasets = (
@@ -312,7 +312,7 @@ def run_wave2d(
         symbols = tuple(sorted(bars_by_symbol.keys()))
         cells: dict[str, Any] = {}
         for horizon in horizons:
-            hypotheses = build_wave2a_hypotheses(
+            hypotheses = build_regime_mr_hypotheses(
                 horizon=horizon, symbols=symbols, timeframe=timeframe, research_window=window
             )
             block = max(1, 24 // bar_hours)
@@ -326,7 +326,7 @@ def run_wave2d(
             for hypothesis in hypotheses:
                 key = f"h{horizon}:{hypothesis.hypothesis_id}"
                 cells[key] = {
-                    "baseline": run_wave2d_cell(
+                    "baseline": run_threshold_calibration_cell(
                         hypothesis=hypothesis,
                         bars_by_symbol=bars_by_symbol,
                         funding_by_symbol=funding_by_symbol,
@@ -340,7 +340,7 @@ def run_wave2d(
                         probe_manifest_id=probe_manifest_id,
                         l1_snapshot_id=l1_snapshot_id,
                     ),
-                    "calibrated": run_wave2d_cell(
+                    "calibrated": run_threshold_calibration_cell(
                         hypothesis=hypothesis,
                         bars_by_symbol=bars_by_symbol,
                         funding_by_symbol=funding_by_symbol,
@@ -360,7 +360,7 @@ def run_wave2d(
     return out
 
 
-def run_wave2d_evaluation(
+def run_threshold_calibration_evaluation(
     snapshot_dir=None,
     snapshot_manifest_id=None,
     spread_provider=None,
@@ -381,7 +381,7 @@ def run_wave2d_evaluation(
         resolve_l1_snapshot,
         resolve_research_paths,
     )
-    from sigforge.layer7_evolution.research.wave2a import (
+    from sigforge.layer7_evolution.research.regime_mean_reversion import (
         PANEL_SYMBOLS,
         align_funding,
         ensure_funding_cache,
@@ -409,7 +409,7 @@ def run_wave2d_evaluation(
             panel[symbol] = (bars, align_funding(bars, funding_df))
         except Exception as exc:  # noqa: BLE001 - fail closed per symbol
             warnings.append(f"{symbol}: funding unavailable -> excluded ({exc})")
-    results = run_wave2d(
+    results = run_threshold_calibration(
         sol_bars=sol_bars,
         sol_funding=sol_funding,
         panel=panel,

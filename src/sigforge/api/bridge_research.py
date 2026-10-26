@@ -10,7 +10,7 @@ production provenance assembly reads):
   ``research_runs`` (canonical, binding-verified runs only);
 * datasets -- the byte-level ``DatasetIdentity`` manifests those runs carry
   (dedup by identity fingerprint), plus the latest data-layer ``DatasetStateStore``
-  record (``canonical/l1_dataset_state.jsonl``) when one exists;
+  record (``canonical/l1_dataset_state.jsonl``, persisted file name) when one exists;
 * evidence -- ``ResearchEvidenceStore`` over ``canonical/research_evidence``;
 * certification -- canonical ``CertificationDecision`` artifacts in
   ``canonical/certification_decisions`` (``DecisionStore``; integrity checked);
@@ -257,7 +257,7 @@ def hypothesis_item(hypothesis: Any, events: list[Any]) -> dict[str, Any]:
 
 
 def _datasets(data_dir: Path) -> list[dict[str, Any]]:
-    from sigforge.application.l1_dataset_state import DatasetStateStore
+    from sigforge.application.dataset_state import DatasetStateStore
 
     states = DatasetStateStore.from_root(_canonical(data_dir))
     seen: dict[str, dict[str, Any]] = {}

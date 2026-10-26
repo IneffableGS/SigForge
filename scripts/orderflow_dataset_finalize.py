@@ -39,7 +39,7 @@ from sigforge.layer7_evolution.research.orderflow import (  # noqa: E402
     validate_funding,
 )
 from sigforge.research_data.evidence import fingerprint_of  # noqa: E402
-from sigforge.layer7_evolution.research.wave2a import _window_bounds  # noqa: E402
+from sigforge.layer7_evolution.research.regime_mean_reversion import _window_bounds  # noqa: E402
 
 PANEL = [
     "ADAUSDT", "APTUSDT", "ARBUSDT", "ATOMUSDT", "AVAXUSDT",

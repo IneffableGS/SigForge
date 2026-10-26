@@ -11,7 +11,7 @@ import pytest
 
 from sigforge.application.regime_board import STATE_WARMUP, WARMUP_BARS, assess_bars, regime_board
 from sigforge.layer2_factor.ohlcv_history import OhlcvHistoryStore
-from sigforge.layer2_factor.v2_panels import OHLCV_DB, PANEL_DIR
+from sigforge.layer2_factor.universe_factor_panels import OHLCV_DB, PANEL_DIR
 
 NOW = datetime(2026, 10, 25, 16, 0, tzinfo=timezone.utc)
 

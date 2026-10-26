@@ -66,8 +66,8 @@
 | 循环块 bootstrap（block = ⌊√n⌋） | WIRED | `layer7_evolution/alpha/claim_stats.py:46 circular_block_bootstrap_means`、`:76 _bootstrap_ci` | Claim Plane 每个 OOS 周期独立 CI（HG-3：周期之间不共享随机流，`derive_window_seed`） |
 | 移动块 bootstrap（非循环，L=3，R=5000） | WIRED | `application/h03_statistical_inference.py:139 moving_block_resample_indices`、`:162 moving_block_bootstrap_means` | H03 合同锁定参数：`application/statistical_contract.py:80-100` |
 | 事件统计的块 bootstrap | IMPL | `application/event_qualification_statistics.py`（复用 `circular_block_bootstrap_means`） | EVQ-2 方向性事件统计 |
-| 时间簇 bootstrap（按决策时间戳聚类） | IMPL | `layer7_evolution/research/wave2a.py:230 time_cluster_bootstrap_mean_ci` | 多标的面板同一时刻样本不独立 |
-| 时间块 bootstrap | IMPL | `layer7_evolution/research/wave2b.py:51 time_block_bootstrap_mean_ci` | 成本敏感性研究 |
+| 时间簇 bootstrap（按决策时间戳聚类） | IMPL | `layer7_evolution/research/regime_mean_reversion.py:230 time_cluster_bootstrap_mean_ci` | 多标的面板同一时刻样本不独立 |
+| 时间块 bootstrap | IMPL | `layer7_evolution/research/mean_reversion_cost_sensitivity.py:51 time_block_bootstrap_mean_ci` | 成本敏感性研究 |
 | 百分位 bootstrap（i.i.d.） | IMPL | `layer7_evolution/research/evaluator.py:114 bootstrap_mean_ci` | PHASE 10B 评估器 |
 | 正态近似 CI（edge ± 1.96·se） | WIRED | `layer7_evolution/alpha/evidence_pipeline.py:312`（`se = std/√n`）；`12-research-run-and-measurement.md` 的 `_edge_stats` | Measurement 平面 |
 | PnL 序列 Monte Carlo（bootstrap 路径 → MDD/VaR/CVaR） | IMPL | `layer7_evolution/risk_evidence.py:30 run_monte_carlo`、`:63 stress_scenarios` | 只作证据，不碰风控执行 |
@@ -96,7 +96,7 @@
 | Purged walk-forward（训练只用测试时刻已实现的标签；purge ≥ horizon，可加 embargo） | WIRED（L2 训练器的 purge 本次修正；2026-10-22 已按新协议重训 BTC/ETH h6/h12/h24） | `layer2_forecast/training/purged_cv.py:4 purged_train_end`、`:19 walkforward_oos_indices`；`trainer.py`、`alpha/evidence_pipeline.py`、`alpha/research_evaluation.py` 调用；embargo 配置 `core/config/settings.py:103-104` | 与 López de Prado 的 purging/embargo 思想一致（代码内未署名） |
 | OOS 窗口：35 天连续不重叠 × ≥3 周期，按研究冻结 cutoff 重新推导 | WIRED | `layer7_evolution/alpha/oos_split.py:28 OOS_WINDOW_DAYS`、`:72 split_oos_windows`、`:114 partition_oos`、`:152 check_freeze_conflict` | HG-2：不读旧的 OOS 标签字段 |
 | 非重叠因果 walk-forward 窗口 | WIRED | `layer7_evolution/research/evaluator.py:134 evaluate_window`；`application/walk_windows.py iter_walk_windows` | 研究评估器按下一根 bar 开盘入场（`bars[t+1].open`） |
-| IS-only 阈值校准，OOS 不回看 | IMPL | `layer7_evolution/research/wave2d.py:47 calibrate_regime_thresholds` | — |
+| IS-only 阈值校准，OOS 不回看 | IMPL | `layer7_evolution/research/regime_threshold_calibration.py:47 calibrate_regime_thresholds` | — |
 | 预测模型 walk-forward 回放 | IMPL | `layer2_forecast/walkforward.py:42 ForecastWalkForward`；`application/walk_forward.py WalkForwardService` | — |
 | 时间复制（R2）/ PIT regime 稳健性（R1） | WIRED | `application/directional_claim.py:615 build_directional_robustness_artifact`、`:838 build_directional_replication_artifact` | Qualification 的 robustness / replication criterion 文件 |
 
@@ -209,9 +209,9 @@
 | 均值回归（布林带 / RSI 30/70） | PARTIAL | `schools.py:82 MeanReversionAgent`；`council.py:91 CouncilTechnicalAgent`（轻量均值回归叠加） | 同上：school 版本未接线 |
 | 宏观 | WIRED | `layer4_decision/agents/analysts.py MacroAgent` | bandit 臂 `school_macro` |
 | 动量 / 均值回归 / 波动突破 / regime 动量 / 资金费率反向（预注册） | IMPL | `layer7_evolution/research/hypotheses.py:44,67,87,108,121` | PHASE 10B |
-| Regime 条件均值回归（9 格 × h6/12/24） | IMPL | `layer7_evolution/research/wave2a.py` | 结果写 `data/phase10c/` |
-| 截面资金费率 carry（多最负 K=3 / 空最正 K=3，美元中性） | IMPL | `layer7_evolution/research/wave2c.py:46 rank_buckets` | 价差/滑点仍是假设值，不认证 |
-| 成本敏感性（价差情景 0.5–8 bps） | IMPL | `layer7_evolution/research/wave2b.py:32` | "HYPOTHETICAL"，`venue_cost_verified=False` 不可认证 |
+| Regime 条件均值回归（9 格 × h6/12/24） | IMPL | `layer7_evolution/research/regime_mean_reversion.py` | 结果写 `data/phase10c/` |
+| 截面资金费率 carry（多最负 K=3 / 空最正 K=3，美元中性） | IMPL | `layer7_evolution/research/funding_rank_carry.py:46 rank_buckets` | 价差/滑点仍是假设值，不认证 |
+| 成本敏感性（价差情景 0.5–8 bps） | IMPL | `layer7_evolution/research/mean_reversion_cost_sensitivity.py:32` | "HYPOTHETICAL"，`venue_cost_verified=False` 不可认证 |
 | 订单流（签名成交量、CVD、买卖失衡） | IMPL | `layer7_evolution/research/orderflow.py:182 orderflow_feature_series`（Binance Vision aggTrades，sha256 校验） | — |
 | 盘口 alpha | IMPL | `layer7_evolution/alpha/orderbook_alpha.py`、`orderbook_evidence.py` | — |
 | 资金费率 carry 席位 | WIRED | L4 seat `funding_carry`（前端映射 `frontend/src/context/SigForgeContext.tsx`） | — |
@@ -265,7 +265,7 @@
 | 方法 | 状态 | 证据 |
 |---|---|---|
 | 已收盘 K 线判定（close_time ≤ observed_at，排除未收盘尾部） | WIRED | `application/closed_candle_acquisition.py:84 close_time_ms`、`:89 is_closed` |
-| 数据集身份（字节 + 逻辑指纹）、Replay Manifest（只用本地 artifact） | WIRED | `contracts/dataset_identity.py`、`contracts/l1_replay_manifest.py`（`11-research-data-and-replay.md`） |
+| 数据集身份（字节 + 逻辑指纹）、Replay Manifest（只用本地 artifact） | WIRED | `contracts/dataset_identity.py`、`contracts/replay_manifest.py`（`11-research-data-and-replay.md`） |
 | PIT 因子面板（factor(ts) 只用 ts 之前已收盘 bar；forward = (ts, ts+4h]） | WIRED | `layer2_factor/panel.py:1-12` |
 | PIT regime 标签（窗口止于信号 bar） | WIRED | `application/directional_claim.py:573 pit_regime_labels`；ADR-0510 |
 | 订单流特征只用 event_time ≤ bar open 的成交 | IMPL | `layer7_evolution/research/orderflow.py:182` |

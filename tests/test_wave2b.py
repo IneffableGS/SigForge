@@ -3,14 +3,14 @@ from __future__ import annotations
 import math
 
 from sigforge.layer1_data.models import OHLCVBar
-from sigforge.layer7_evolution.research.wave2a import (
+from sigforge.layer7_evolution.research.regime_mean_reversion import (
     PanelTrade,
-    build_wave2a_hypotheses,
+    build_regime_mr_hypotheses,
 )
-from sigforge.layer7_evolution.research.wave2b import (
+from sigforge.layer7_evolution.research.mean_reversion_cost_sensitivity import (
     scenario_base_cost_bps,
     time_block_bootstrap_mean_ci,
-    run_wave2b_cell,
+    run_cost_sensitivity_cell,
 )
 
 
@@ -103,10 +103,10 @@ def test_scenario_cost_increases_with_spread() -> None:
 
 
 def test_run_wave2b_cell_never_certifies_and_higher_spread_lowers_net() -> None:
-    hyp = [h for h in build_wave2a_hypotheses(horizon=6, symbols=("A/USDT",), timeframe="4h", research_window="2026/2026") if h.hypothesis_id == "W2A-MR-RANG-L"][0]
+    hyp = [h for h in build_regime_mr_hypotheses(horizon=6, symbols=("A/USDT",), timeframe="4h", research_window="2026/2026") if h.hypothesis_id == "W2A-MR-RANG-L"][0]
     bars = _ranging_extreme_bars(300)
     funding = [0.0001] * 300
-    low_spread = run_wave2b_cell(
+    low_spread = run_cost_sensitivity_cell(
         hypothesis=hyp,
         bars_by_symbol={"A/USDT": bars},
         funding_by_symbol={"A/USDT": funding},
@@ -114,7 +114,7 @@ def test_run_wave2b_cell_never_certifies_and_higher_spread_lowers_net() -> None:
         one_leg_spread_bps=0.5,
         block_size=6,
     )
-    high_spread = run_wave2b_cell(
+    high_spread = run_cost_sensitivity_cell(
         hypothesis=hyp,
         bars_by_symbol={"A/USDT": bars},
         funding_by_symbol={"A/USDT": funding},
@@ -131,10 +131,10 @@ def test_run_wave2b_cell_never_certifies_and_higher_spread_lowers_net() -> None:
 
 
 def test_run_wave2b_cell_fails_closed_on_unknown_funding() -> None:
-    hyp = [h for h in build_wave2a_hypotheses(horizon=6, symbols=("A/USDT",), timeframe="4h", research_window="2026/2026") if h.hypothesis_id == "W2A-MR-RANG-L"][0]
+    hyp = [h for h in build_regime_mr_hypotheses(horizon=6, symbols=("A/USDT",), timeframe="4h", research_window="2026/2026") if h.hypothesis_id == "W2A-MR-RANG-L"][0]
     bars = _bars(300, slope=0.0)
     funding = [None] * 300  # UNKNOWN funding -> fail closed
-    cell = run_wave2b_cell(
+    cell = run_cost_sensitivity_cell(
         hypothesis=hyp,
         bars_by_symbol={"A/USDT": bars},
         funding_by_symbol={"A/USDT": funding},

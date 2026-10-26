@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import gzip
 
-from sigforge.layer7_evolution.research.l1_acquisition import (
+from sigforge.layer7_evolution.research.book_ticker_acquisition import (
     ingest_book_ticker_file,
     iter_book_ticker_rows,
     scan_book_ticker_file,

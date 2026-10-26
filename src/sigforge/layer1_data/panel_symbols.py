@@ -1,7 +1,7 @@
 """The 19-symbol Wave 2A research panel, also the bookTicker collector's default set.
 
 Lives in the data layer so the collector does not import research code;
-``layer7_evolution.research.wave2a`` re-exports it unchanged.
+``layer7_evolution.research.regime_mean_reversion`` re-exports it unchanged.
 """
 
 PANEL_SYMBOLS = (

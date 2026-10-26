@@ -13,7 +13,7 @@ from sigforge.layer2_factor.flow_panel_incremental import (
     build_flow_panel_incremental,
 )
 from sigforge.layer2_factor.store import FactorPanelStore
-from sigforge.layer2_factor.v2_panels import PANEL_DIR, panel_db_path
+from sigforge.layer2_factor.universe_factor_panels import PANEL_DIR, panel_db_path
 
 T0 = datetime(2026, 10, 24, tzinfo=timezone.utc)
 SYMBOLS = ("BTC/USDT", "ETH/USDT")

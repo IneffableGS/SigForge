@@ -13,12 +13,12 @@ from pathlib import Path
 
 import pytest
 
-from sigforge.application.a2_closure import (
-    A2ClosureError,
+from sigforge.application.directional_claim_closure import (
+    DirectionalClaimClosureError,
     certify_stored_result,
-    load_a2_qualification_result,
+    load_directional_qualification_result,
     persist_qualification_results,
-    run_a2_closure,
+    run_directional_claim_closure,
 )
 from sigforge.application.qualification_result_producer import build_qualification_result
 from sigforge.application.qualification_result_store import (
@@ -158,7 +158,7 @@ def test_T6_T7_not_qualified_blocks_candidate_and_path_stops(tmp_path):
 
 def test_T8_T9_T10_no_downstream_artifact_is_fabricated(tmp_path):
     _both(tmp_path)
-    out = run_a2_closure(run_root=tmp_path)
+    out = run_directional_claim_closure(run_root=tmp_path)
     for direction in ("long", "short"):
         base = tmp_path / "closure" / direction
         assert not (base / "candidate.json").exists()
@@ -235,9 +235,9 @@ def test_T15_missing_store_record_and_missing_artifact_fail_closed(tmp_path):
     store = QualificationResultStore.from_root(tmp_path / "empty")
     with pytest.raises(QualificationResultStoreError):
         store.find_by_id("a" * 64)
-    with pytest.raises(A2ClosureError):
-        load_a2_qualification_result(tmp_path / "nope")
-    with pytest.raises(A2ClosureError):
+    with pytest.raises(DirectionalClaimClosureError):
+        load_directional_qualification_result(tmp_path / "nope")
+    with pytest.raises(DirectionalClaimClosureError):
         persist_qualification_results(run_root=tmp_path / "no-run-root")
 
 
@@ -246,7 +246,7 @@ def test_T15_missing_store_record_and_missing_artifact_fail_closed(tmp_path):
 
 def test_T16_no_legacy_import_edge():
     source = (
-        Path(__file__).resolve().parents[1] / "src" / "sigforge" / "application" / "a2_closure.py"
+        Path(__file__).resolve().parents[1] / "src" / "sigforge" / "application" / "directional_claim_closure.py"
     ).read_text(encoding="utf-8")
     for legacy in ("freqtrade", "import analyze", "shadow", "paper", "workflow"):
         assert legacy not in source

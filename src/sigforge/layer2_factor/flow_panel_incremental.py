@@ -35,7 +35,7 @@ from sigforge.layer2_factor.derivative_panels import (
     flow_factor,
 )
 from sigforge.layer2_factor.store import FactorPanelStore
-from sigforge.layer2_factor.v2_panels import PANEL_DIR, panel_db_path
+from sigforge.layer2_factor.universe_factor_panels import PANEL_DIR, panel_db_path
 
 LOOKBACK_HOURS = 48
 FULL_REBUILD_DAYS = 7

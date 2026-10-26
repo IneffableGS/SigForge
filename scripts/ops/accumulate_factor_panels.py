@@ -25,7 +25,7 @@ from sigforge.core.config.proxy import apply_data_proxy
 from sigforge.core.config.settings import load_sigforge_settings
 from sigforge.layer2_factor.derivative_panels import build_derivative_panel
 from sigforge.layer2_factor.flow_panel_incremental import build_flow_panel_incremental
-from sigforge.layer2_factor.v2_panels import PANEL_DIR, TIMEFRAMES, accumulate
+from sigforge.layer2_factor.universe_factor_panels import PANEL_DIR, TIMEFRAMES, accumulate
 
 
 def main(argv: list[str] | None = None) -> int:

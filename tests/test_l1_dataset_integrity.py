@@ -5,7 +5,7 @@ from __future__ import annotations
 import gzip
 from datetime import datetime, timezone
 
-from sigforge.application.l1_dataset_integrity import (
+from sigforge.application.dataset_integrity import (
     REASON_BYTE_MISMATCH,
     verify_day_dataset_bytes,
 )

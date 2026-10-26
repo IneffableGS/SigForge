@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from sigforge.contracts.l1_replay_manifest import (
+from sigforge.contracts.replay_manifest import (
     REASON_REPLAY_SOURCE_NOT_LOCAL,
     ReplayManifest,
 )

@@ -18,8 +18,8 @@ from pathlib import Path
 import numpy as np
 
 from sigforge.layer7_evolution.research.governance import governance_meta
-from sigforge.layer7_evolution.research.wave2a import PanelTrade, _pool_metrics
-from sigforge.layer7_evolution.research.wave2b import time_block_bootstrap_mean_ci
+from sigforge.layer7_evolution.research.regime_mean_reversion import PanelTrade, _pool_metrics
+from sigforge.layer7_evolution.research.mean_reversion_cost_sensitivity import time_block_bootstrap_mean_ci
 
 
 DATA = Path("data/oi_research_unit")

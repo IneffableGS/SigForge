@@ -88,7 +88,7 @@ def _run_audit(root: Path, day: str) -> dict:
     from datetime import timedelta
 
     from sigforge.layer1_data.sources.bookticker.audit import run_spike_audit
-    from sigforge.layer7_evolution.research.wave2a import PANEL_SYMBOLS
+    from sigforge.layer7_evolution.research.regime_mean_reversion import PANEL_SYMBOLS
 
     day_dt = datetime.strptime(day, "%Y-%m-%d").replace(tzinfo=timezone.utc)
     try:

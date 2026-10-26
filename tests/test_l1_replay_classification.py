@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import pytest
 
-from sigforge.application.l1_eligibility import produce_admission
-from sigforge.application.l1_dataset_state import build_day_state_record
+from sigforge.application.research_eligibility import produce_admission
+from sigforge.application.dataset_state import build_day_state_record
 from sigforge.application.replay_classification import (
     CLASS_LEGACY_NON_ADMISSIBLE,
     LEGACY_NON_ADMISSIBLE_PATHS,
@@ -14,8 +14,8 @@ from sigforge.application.replay_classification import (
     classify_replay_path,
     is_governed_replay_path,
 )
-from sigforge.contracts.l1_dataset_truth import DatasetTruth
-from sigforge.contracts.l1_research_requirement import ResearchRequirement
+from sigforge.contracts.dataset_truth import DatasetTruth
+from sigforge.contracts.research_data_requirement import ResearchRequirement
 
 SHA = "a" * 64
 TS = "2026-09-27T00:00:00.000000Z"

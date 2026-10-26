@@ -58,14 +58,14 @@ def test_live_acquisition_path_has_no_l1_primitive() -> None:
     assert "bookTicker" not in acquisition
     assert "depth" not in acquisition
     l1_module = Path(
-        "src/sigforge/layer7_evolution/research/l1_acquisition.py"
+        "src/sigforge/layer7_evolution/research/book_ticker_acquisition.py"
     ).read_text(encoding="utf-8")
     assert "TARDIS_BOOK_TICKER" in l1_module
     assert "TARDIS_API_KEY" in l1_module  # fail-closed download guard
 
 
 def test_l1_acquisition_download_fails_closed_without_key(tmp_path) -> None:
-    from sigforge.layer7_evolution.research.l1_acquisition import (
+    from sigforge.layer7_evolution.research.book_ticker_acquisition import (
         L1AcquisitionError,
         download_tardis_book_ticker,
     )

@@ -1,7 +1,7 @@
 """R3 candidate research on the redefined R2 window (2023-06-01..2024-03-29).
 
-Loads the staged 4h klines + funding, builds the wave2a hypothesis grid, and
-runs every hypothesis through ``run_wave2d_cell`` with the R2 L1 store as the
+Loads the staged 4h klines + funding, builds the regime mean-reversion hypothesis grid, and
+runs every hypothesis through ``run_threshold_calibration_cell`` with the R2 L1 store as the
 spread provider and the certification probe manifest. Results are written to
 ``data/r3_window/evaluation.json``; no candidate is certified automatically.
 """
@@ -13,7 +13,7 @@ import json
 from pathlib import Path
 
 from sigforge.layer1_data.models import OHLCVBar
-from sigforge.layer7_evolution.research.l1_providers import (
+from sigforge.layer7_evolution.research.book_ticker_providers import (
     BinanceOfficialBookTickerProvider,
 )
 from sigforge.layer7_evolution.research.microstructure import (
@@ -21,8 +21,8 @@ from sigforge.layer7_evolution.research.microstructure import (
     StoreSpreadProvider,
 )
 from sigforge.layer7_evolution.research.r2_window import R2_WINDOW_LABEL
-from sigforge.layer7_evolution.research.wave2a import build_wave2a_hypotheses
-from sigforge.layer7_evolution.research.wave2d import run_wave2d_cell
+from sigforge.layer7_evolution.research.regime_mean_reversion import build_regime_mr_hypotheses
+from sigforge.layer7_evolution.research.regime_threshold_calibration import run_threshold_calibration_cell
 
 
 PANEL = [
@@ -103,7 +103,7 @@ def main() -> int:
     }
     print("funding None counts:", missing)
 
-    hypotheses = build_wave2a_hypotheses(
+    hypotheses = build_regime_mr_hypotheses(
         horizon=6,
         symbols=tuple(PANEL),
         timeframe="4h",
@@ -126,7 +126,7 @@ def main() -> int:
 
     results: list[dict] = []
     for h in hypotheses:
-        cell = run_wave2d_cell(
+        cell = run_threshold_calibration_cell(
             hypothesis=h,
             bars_by_symbol=bars_by_symbol,
             funding_by_symbol=funding_by_symbol,

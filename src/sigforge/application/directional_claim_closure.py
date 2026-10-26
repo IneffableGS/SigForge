@@ -1,4 +1,4 @@
-"""A2-CLOSURE: canonical persistence of the real A2 Directional Claim results.
+"""Directional-claim closure: canonical persistence of the real A2 Directional Claim results.
 
 Closes exactly one seam: the A2 slice produced REAL ``QualificationResult``
 artifacts as run-root files, which the canonical stores could not see. This
@@ -35,7 +35,7 @@ A2_DIRECTIONS = ("long", "short")
 CLOSURE_DIR = "closure"
 
 
-class A2ClosureError(RuntimeError):
+class DirectionalClaimClosureError(RuntimeError):
     """The closure seam failed closed."""
 
 
@@ -49,21 +49,21 @@ def _write_json(path: Path, payload: dict[str, Any]) -> Path:
     return path
 
 
-def load_a2_qualification_result(direction_dir: Path | str) -> QualificationResult:
+def load_directional_qualification_result(direction_dir: Path | str) -> QualificationResult:
     """Read the EXISTING A2 result artifact (accepts raw or store envelope)."""
     path = Path(direction_dir) / "qualification.json"
     if not path.is_file():
-        raise A2ClosureError(f"A2_QUALIFICATION_ARTIFACT_MISSING:{path}")
+        raise DirectionalClaimClosureError(f"A2_QUALIFICATION_ARTIFACT_MISSING:{path}")
     try:
         doc = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError) as exc:
-        raise A2ClosureError(f"A2_QUALIFICATION_ARTIFACT_UNREADABLE:{path}") from exc
+        raise DirectionalClaimClosureError(f"A2_QUALIFICATION_ARTIFACT_UNREADABLE:{path}") from exc
     if isinstance(doc, dict) and doc.get("kind") == "qualification_result":
         doc = doc.get("result")
     try:
         return QualificationResult.model_validate(doc)
     except Exception as exc:  # noqa: BLE001 - malformed artifact fails closed
-        raise A2ClosureError(f"A2_QUALIFICATION_ARTIFACT_INVALID:{path}") from exc
+        raise DirectionalClaimClosureError(f"A2_QUALIFICATION_ARTIFACT_INVALID:{path}") from exc
 
 
 def persist_qualification_results(
@@ -75,16 +75,16 @@ def persist_qualification_results(
     store = QualificationResultStore.from_root(store_root)
     refs: dict[str, dict[str, Any]] = {}
     for direction in directions:
-        result = load_a2_qualification_result(root / "directional_claim" / direction)
+        result = load_directional_qualification_result(root / "directional_claim" / direction)
         target = store_root / direction / "qualification_result.json"
         store.write(result, target)
         # read-back by identity only (no latest/fuzzy/time lookup)
         persisted = store.find_by_id(result.result_id)
         if persisted.model_dump(mode="json") != result.model_dump(mode="json"):
-            raise A2ClosureError(f"QUALIFICATION_ROUND_TRIP_MISMATCH:{direction}")
+            raise DirectionalClaimClosureError(f"QUALIFICATION_ROUND_TRIP_MISMATCH:{direction}")
         verdict = verify_qualification_result(persisted, store)
         if not verdict.ok:
-            raise A2ClosureError(
+            raise DirectionalClaimClosureError(
                 f"QUALIFICATION_VERIFY_FAILED:{direction}:{','.join(verdict.reasons)}"
             )
         refs[direction] = {
@@ -120,7 +120,7 @@ def certify_stored_result(
     )
     ok, reasons, result = reference
     if result is None:
-        raise A2ClosureError("QUALIFICATION_REF_UNRESOLVABLE:" + ",".join(reasons))
+        raise DirectionalClaimClosureError("QUALIFICATION_REF_UNRESOLVABLE:" + ",".join(reasons))
 
     candidate, candidate_stage = qualify_to_candidate(
         qualification=result,
@@ -158,7 +158,7 @@ def certify_stored_result(
     }
 
 
-def run_a2_closure(
+def run_directional_claim_closure(
     *, run_root: Path | str, directions: tuple[str, ...] = A2_DIRECTIONS
 ) -> dict[str, Any]:
     """Persist the real A2 results, then run the existing canonical path."""
@@ -178,7 +178,7 @@ def run_a2_closure(
         # the canonical path must not have fabricated anything downstream
         for name in ("candidate.json", "evidence_package.json", "certification_decision.json"):
             if (root / CLOSURE_DIR / direction / name).exists():
-                raise A2ClosureError(f"A2_CLOSURE_FABRICATED_ARTIFACT:{direction}:{name}")
+                raise DirectionalClaimClosureError(f"A2_CLOSURE_FABRICATED_ARTIFACT:{direction}:{name}")
 
     _write_json(root / CLOSURE_DIR / "qualification_store_refs.json", persisted["refs"])
     stage_result = {

@@ -64,7 +64,7 @@ from sigforge.contracts.canonical_serialization import fingerprint
 from sigforge.contracts.dataset_identity import normalize_dataset_path
 from sigforge.contracts.evidence_identity import EvidenceIdentityV1
 from sigforge.contracts.hypothesis_identity import HypothesisMappingRecord
-from sigforge.contracts.l1_replay_manifest import ReplayManifest
+from sigforge.contracts.replay_manifest import ReplayManifest
 from sigforge.layer7_evolution.alpha.evidence_pipeline import (
     OosPoint,
     _edge_stats,

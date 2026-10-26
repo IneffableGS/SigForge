@@ -34,17 +34,17 @@ from sigforge.application.hg13_research_run_builder import (
     build_research_run,
     validate_dataset_binding,
 )
-from sigforge.application.l1_dataset_state import build_day_state_record
-from sigforge.application.l1_eligibility import produce_admission
+from sigforge.application.dataset_state import build_day_state_record
+from sigforge.application.research_eligibility import produce_admission
 from sigforge.application.research_registry_store import HypothesisMappingStore
 from sigforge.application.research_run_store import (
     REASON_REFERENCE_CONFLICT,
     ResearchRunStore,
 )
 from sigforge.contracts.hypothesis_identity import HypothesisMappingRecord
-from sigforge.contracts.l1_dataset_truth import DatasetTruth
-from sigforge.contracts.l1_replay_manifest import ReplayManifest
-from sigforge.contracts.l1_research_requirement import ResearchRequirement
+from sigforge.contracts.dataset_truth import DatasetTruth
+from sigforge.contracts.replay_manifest import ReplayManifest
+from sigforge.contracts.research_data_requirement import ResearchRequirement
 
 H1 = "a" * 64
 UNIT = "RG-L2-SLICE1"

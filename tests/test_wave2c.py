@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from sigforge.layer1_data.models import OHLCVBar
-from sigforge.layer7_evolution.research.wave2c import (
+from sigforge.layer7_evolution.research.funding_rank_carry import (
     rank_buckets,
     run_funding_carry_cell,
 )

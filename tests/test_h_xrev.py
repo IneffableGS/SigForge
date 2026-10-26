@@ -13,7 +13,7 @@ from sigforge.layer7_evolution.research.h_xrev import (
     evaluate,
     periods_after,
 )
-from sigforge.layer7_evolution.research.wave2a import PanelTrade
+from sigforge.layer7_evolution.research.regime_mean_reversion import PanelTrade
 
 T0 = datetime(2026, 10, 26, 0, 0, tzinfo=timezone.utc)
 

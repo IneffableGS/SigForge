@@ -12,8 +12,8 @@ REFERENCE_INCOMPLETE: no binding is ever inferred for it.
 
 from __future__ import annotations
 
-from sigforge.application.l1_dataset_state import build_day_state_record
-from sigforge.application.l1_eligibility import produce_admission
+from sigforge.application.dataset_state import build_day_state_record
+from sigforge.application.research_eligibility import produce_admission
 from sigforge.application.research_run_store import (
     CANONICAL_BOUND,
     LEGACY_UNBOUND,
@@ -25,8 +25,8 @@ from sigforge.application.research_run_store import (
     classify_run_canonical_class,
     verify_run_references,
 )
-from sigforge.contracts.l1_dataset_truth import DatasetTruth
-from sigforge.contracts.l1_research_requirement import ResearchRequirement
+from sigforge.contracts.dataset_truth import DatasetTruth
+from sigforge.contracts.research_data_requirement import ResearchRequirement
 from tests.test_l2_canonical_entry import (  # noqa: F401 - shared fixtures
     DATASET_REF,
     REPLAY_REF,

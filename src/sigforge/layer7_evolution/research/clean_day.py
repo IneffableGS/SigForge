@@ -46,7 +46,7 @@ ALLOWED_WATERMARK_STATES = ("SAFE", "WARNING")
 #                      (tests/test_discovery_observation_governance.py)
 #   clock              DiscoveryObservation.clock_status      -> "SYNCED"
 #   data integrity     DiscoveryObservation.data_integrity_status -> "PASS"
-#   coverage audit     l1_acquisition per-symbol verdict      -> "PASS" / "FAIL"
+#   coverage audit     book_ticker_acquisition per-symbol verdict     -> "PASS" / "FAIL"
 #   storage watermark  bookticker disk_watermark.classify()   -> SAFE / WARNING /
 #                                                               THROTTLE / PAUSED
 #   manifest seal      bookticker day manifest (atomic seal)  -> sealed / unsealed

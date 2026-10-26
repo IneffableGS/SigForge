@@ -28,7 +28,7 @@ from sigforge.contracts.canonical_serialization import (
 from sigforge.contracts.dataset_identity import DatasetIdentity
 from sigforge.contracts.execution_model_registry import ExecutionModelRef
 from sigforge.contracts.hypothesis_identity import HypothesisIdentity
-from sigforge.contracts.l1_eligibility import ResearchDataAdmission
+from sigforge.contracts.research_eligibility import ResearchDataAdmission
 
 FINGERPRINT_TARGET: Literal["research_run_v1"] = "research_run_v1"
 RUN_KINDS = ("RESEARCH_DECLARATION", "HISTORICAL_REMEASUREMENT", "PAPER_SIMULATION_RUN")

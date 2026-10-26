@@ -30,7 +30,7 @@ from typing import Any
 
 import numpy as np
 
-from sigforge.layer2_factor.v2_panels import OHLCV_DB, PANEL_DIR
+from sigforge.layer2_factor.universe_factor_panels import OHLCV_DB, PANEL_DIR
 from sigforge.layer2_forecast import volatility as har
 from sigforge.layer2_forecast import volatility_qualification as q
 from sigforge.layer2_forecast.training.manifest import load_run_manifests

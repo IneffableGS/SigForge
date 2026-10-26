@@ -15,10 +15,10 @@ import zipfile
 from datetime import datetime, timezone
 
 from sigforge.layer1_data.sources.bookticker.heartbeat import heartbeat_path  # noqa: F401
-from sigforge.layer7_evolution.research.l1_providers import (
+from sigforge.layer7_evolution.research.book_ticker_providers import (
     BinanceOfficialBookTickerProvider,
 )
-from sigforge.layer7_evolution.research.l1_acquisition import (
+from sigforge.layer7_evolution.research.book_ticker_acquisition import (
     ingest_book_ticker_file,
 )
 from sigforge.layer7_evolution.research.microstructure import (
