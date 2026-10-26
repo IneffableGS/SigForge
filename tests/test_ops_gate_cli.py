@@ -10,7 +10,11 @@ from sigforge.cli.main import main as cli_main
 from sigforge.layer7_evolution.alpha.ops_gate import OpsCheck, OpsGateResult
 
 
-def _fake_app():
+BUILDS: list[dict] = []
+
+
+def _fake_app(**kwargs):
+    BUILDS.append(kwargs)
     return SimpleNamespace(
         evaluation_ledger=object(),
         pipeline=None,
@@ -165,3 +169,11 @@ def test_doctor_prints_ops_gate_verdict(monkeypatch, capsys):
 
     assert code == 0
     assert "ops_gate verdict=go" in capsys.readouterr().out
+
+
+def test_ops_gate_builds_the_app_without_l6_memory(monkeypatch, capsys):
+    # FX-34: the read-only gate must not open the L6 Chroma store.
+    BUILDS.clear()
+    _patch_ops_gate(monkeypatch, OpsGateResult(verdict="disabled", checks=[], reason="ops_gate disabled"))
+    assert cli_main(["admin", "ops-gate", "--json"]) == 0
+    assert BUILDS and BUILDS[0].get("with_memory") is False
