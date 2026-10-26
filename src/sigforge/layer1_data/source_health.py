@@ -47,7 +47,8 @@ RETENTION_DAYS = 30
 OK_AVAILABILITY_PCT = 95.0
 # OI-36 sync jobs write status.json with "finished_utc" and an "errors" list.
 LOCAL_STALE_S = {"market_streams": 300, "derivatives_accumulation": 14 * 3600,
-                 "binance_vision": 26 * 3600, "binance_announcements": 2 * 3600, "deribit_dvol": 26 * 3600}
+                 "binance_vision": 26 * 3600, "binance_announcements": 2 * 3600, "deribit_dvol": 26 * 3600,
+                 "research_sources": 8 * 3600}
 
 STATUS_OK = "OK"
 STATUS_DEGRADED = "DEGRADED"
@@ -576,6 +577,8 @@ def local_collectors(data_dir: str | Path, *, now: datetime) -> list[dict[str, A
         ("binance_announcements", "Binance announcements", data_dir / "announcements" / "status.json",
          "finished_utc"),
         ("deribit_dvol", "Deribit DVOL", data_dir / "deribit" / "status.json", "finished_utc"),
+        ("research_sources", "Coin Metrics / DefiLlama / attention", data_dir / "research_sources" / "status.json",
+         "finished_utc"),
     )
     rows = []
     for source_id, name, path, field in checks:

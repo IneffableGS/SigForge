@@ -537,7 +537,8 @@ class DecisionOrchestrator:
             risk_id = rec.start_span(SpanKind.PHASE, "risk", parent_span_id=layer_id or None)
             risk_status = "ok"
             try:
-                risk = self._risk.assess(debate, forecast)
+                risk = self._risk.assess(debate, forecast,
+                                         exchange_events=snapshot.metadata.get("exchange_events"))
                 if risk_id:
                     rec.put_json_artifact(
                         risk_id,
