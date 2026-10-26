@@ -212,3 +212,37 @@ async def test_rollup_with_insufficient_coverage_yields_to_other_sources(tmp_pat
         DataQuery(symbol="BTC/USDT", kind=DataKind.DERIVATIVES))
     assert ok["status"] == "available" and ok["window_coverage"] == 1.0
     assert ok["liquidation_long_usd"] == pytest.approx(1000.0 * 288, rel=0.01)
+
+
+def test_kept_history_does_not_change_the_24h_rollup(tmp_path):
+    import time
+
+    from sigforge.layer1_data.sources.liquidation.rollup_store import LiquidationRollupStore
+
+    now = int(time.time() * 1000)
+    store = LiquidationRollupStore(tmp_path / "kept.db", retention_ms=None)
+    store.record_event(symbol="BTCUSDT", side="SELL", notional_usd=5e6, event_ts_ms=now - 3 * 86_400_000)
+    store.record_event(symbol="BTCUSDT", side="SELL", notional_usd=1e3, event_ts_ms=now - 60_000)
+    out = store.rollup_24h("BTC/USDT")
+    assert out["event_count"] == 1 and out["liquidation_24h_usd"] == 1e3
+    import sqlite3
+    with sqlite3.connect(tmp_path / "kept.db") as conn:
+        assert conn.execute("SELECT COUNT(*) FROM liquidation_events").fetchone()[0] == 2  # history kept
+        assert conn.execute("SELECT 1 FROM sqlite_master WHERE name='idx_liq_ts'").fetchone()
+
+
+@pytest.mark.asyncio
+async def test_listener_passes_the_retention_to_its_store(tmp_path, monkeypatch):
+    import sigforge.layer1_data.sources.liquidation.binance_ws as ws
+
+    seen = {}
+
+    async def fake_consume(store, **_):
+        seen["retention"] = store._retention_ms
+
+    monkeypatch.setattr(ws, "_consume_binance_force_orders", fake_consume)
+    monkeypatch.setattr(ws, "_listener_task", None)
+    task = ws.ensure_binance_liquidation_listener(db_path=str(tmp_path / "l.db"), retention_ms=None)
+    await task
+    assert seen == {"retention": None}
+

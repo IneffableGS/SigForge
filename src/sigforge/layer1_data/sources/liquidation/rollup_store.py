@@ -33,6 +33,8 @@ class LiquidationRollupStore:
             conn.execute(
                 "CREATE INDEX IF NOT EXISTS idx_liq_symbol_ts ON liquidation_events(symbol, event_ts_ms)"
             )
+            # coverage_24h scans by time across symbols; needed once history is kept (OI-38)
+            conn.execute("CREATE INDEX IF NOT EXISTS idx_liq_ts ON liquidation_events(event_ts_ms)")
             conn.commit()
 
     def record_event(

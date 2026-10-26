@@ -128,8 +128,13 @@ def ensure_binance_liquidation_listener(
     *,
     db_path: str,
     enabled: bool = True,
+    retention_ms: int | None = 86_400_000,
 ) -> asyncio.Task | None:
-    """Start a singleton background task that feeds the rollup store."""
+    """Start a singleton background task that feeds the rollup store.
+
+    ``retention_ms=None`` keeps every event: the stream collector's store is the
+    only liquidation history (OI-38); readers only query the last 24 h.
+    """
     global _listener_task, _listener_store_path
     if not enabled:
         return None
@@ -139,7 +144,7 @@ def ensure_binance_liquidation_listener(
         _listener_task.cancel()
         _listener_task = None
 
-    store = LiquidationRollupStore(db_path)
+    store = LiquidationRollupStore(db_path, retention_ms=retention_ms)
     _listener_store_path = db_path
 
     try:
