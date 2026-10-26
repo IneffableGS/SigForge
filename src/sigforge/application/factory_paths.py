@@ -1,4 +1,4 @@
-"""SigForge app assembly ? path/artifact rebasing utilities (D020 behavior-neutral split)."""
+"""SigForge app assembly ? path/artifact rebasing utilities."""
 
 from __future__ import annotations
 
@@ -33,7 +33,7 @@ def _resolve_bridge_path(bridge_path: Path, data_dir: Path) -> Path:
 def signal_store_path(data_dir: Path) -> Path:
     """Canonical SignalStore DB location for a data dir.
 
-    Contract (Sprint 2A): SignalStore lives at ``<data_dir>/sigforge_signals.db``
+    Contract: SignalStore lives at ``<data_dir>/sigforge_signals.db``
     while SignalBridge lives at the resolver path (``<data_dir>/data/...`` for
     isolated profiles). The default repo data dir intentionally shares one
     file (both stores' tables coexist there); isolated profiles keep them in

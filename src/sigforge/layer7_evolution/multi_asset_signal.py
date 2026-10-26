@@ -1,4 +1,4 @@
-"""Sprint 29: multi-asset signal governance.
+"""Multi-asset signal governance.
 
 Cross-sectional signal snapshots: universe, per-symbol factor scores, and
 cross-sectional IC evidence refs. Advisory only - never connects to capital

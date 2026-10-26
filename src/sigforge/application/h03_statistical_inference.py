@@ -216,7 +216,7 @@ def seed_material(params: Mapping[str, Any]) -> list[str]:
 
 
 def derive_h03_seed(params: Mapping[str, Any]) -> tuple[int, list[str]]:
-    """Deterministic identity-derived seed (P1) + the material that produced it."""
+    """Deterministic identity-derived seed + the material that produced it."""
     parts = seed_material(params)
     return derive_event_seed(*parts), parts
 

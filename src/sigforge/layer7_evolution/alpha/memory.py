@@ -68,7 +68,7 @@ class ValidationEvidence:
     declared_regime: str = ""
     measured_regime: str = ""
     measurement_source: str = ""
-    # P0-A: the REAL aligned forward returns (ADR-0506) used by the gate.
+    # The REAL aligned forward returns (ADR-0506) used by the gate.
     # Persisted so a measured edge can be recomputed/verified later from
     # ledger evidence alone; never populated from IC or forecast accuracy.
     window_returns: list[float] | None = None
@@ -453,7 +453,7 @@ def known_contexts(memories: list[HypothesisMemory]) -> set[str]:
     """Context dimensions already seen (regime values + explicit contexts).
 
     B1 uses single-dim contexts (effective_regime); the explicit-context read
-    future-proofs V1.1 (B2) without adding contract fields today.
+    future-proofs V1.1 without adding contract fields today.
     """
     contexts: set[str] = set()
     for m in memories:

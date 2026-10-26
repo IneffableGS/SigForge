@@ -31,7 +31,7 @@ class FullReplayBacktestResult:
 
 
 class FullReplayBacktestService(ReplayBacktestService):
-    """Walk historical bars through L2 → L3 → L3.5 → L4."""
+    """Walk historical bars through forecast layer → research layer → scenario layer → decision layer."""
 
     def __init__(
         self,

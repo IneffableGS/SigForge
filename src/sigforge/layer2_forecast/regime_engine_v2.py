@@ -81,7 +81,7 @@ class RegimeEngineV2:
         meta = snapshot.metadata or {}
         news = meta.get("news_intelligence")
         urgency = news.get("urgency") if news else None
-        # P1-B: fail-closed ONLY when the news pipeline is actually attached
+        # Fail-closed ONLY when the news pipeline is actually attached
         # and reports no news (or the source explicitly failed/placeholder).
         # Offline bars-only labeling (no news_intelligence attached) keeps the
         # legacy market-structure semantics.

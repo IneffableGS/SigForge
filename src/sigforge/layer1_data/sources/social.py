@@ -98,7 +98,7 @@ class FearGreedSource:
 
         ADR-0510 AD-3: alternative.me fng supports limit up to 365. Returns []
         on failure - the caller treats missing fg as absent (no fallback,
-        D7: fg unavailable degrades event_risk to 0, never fabricates).
+        production authorization: fg unavailable degrades event_risk to 0, never fabricates).
         """
         try:
             response = self._session.get(

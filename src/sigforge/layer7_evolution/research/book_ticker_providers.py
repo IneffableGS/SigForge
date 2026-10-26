@@ -1,6 +1,6 @@
 """Provider-neutral historical level-1 book (book_ticker) acquisition adapters.
 
-Pluggable route for historical L1: a registry of providers whose files all
+Pluggable route for historical data layer: a registry of providers whose files all
 normalize to the shared quote-row contract consumed by
 ``MicrostructureStore -> StoreSpreadProvider ->
 venue_cost_verified_from_provider``. The certification gate never changes when
@@ -16,7 +16,7 @@ Adapters currently shipped:
 
 Any future vendor (e.g. a Binance-official or Kaiko file with a different
 column layout) only needs a new ``QuoteSchema`` + provider class registered
-here; nothing downstream changes. No L1 data is fabricated and unknown
+here; nothing downstream changes. No data layer data is fabricated and unknown
 providers fail closed.
 """
 
@@ -34,7 +34,7 @@ from typing import Any, Iterator, Protocol, TypedDict, runtime_checkable
 
 
 class L1AcquisitionError(RuntimeError):
-    """Fail-closed error for any missing/invalid L1 acquisition input."""
+    """Fail-closed error for any missing/invalid data layer acquisition input."""
 
 
 TARDIS_DATASETS_BASE = "https://datasets.tardis.dev/v1"

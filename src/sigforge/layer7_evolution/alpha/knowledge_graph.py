@@ -267,7 +267,7 @@ def build_graph(
     evaluation_ledger: "EvaluationLedger | None" = None,
     decay_provider: Callable | None = None,
 ) -> KnowledgeGraph:
-    """Assemble the read-only association projection (B2-I1/I2).
+    """Assemble the read-only association projection.
 
     Pure function: identical inputs -> identical output. No writes, no new
     storage. Assembly reuses build_memory_view (same truth sources as Memory).

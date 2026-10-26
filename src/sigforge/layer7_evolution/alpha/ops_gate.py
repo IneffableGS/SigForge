@@ -452,7 +452,7 @@ def _phase1_result(
     *,
     emergency_active: bool,
 ) -> OpsGateResult:
-    """Phase 1: only hard check is Emergency CLEAR."""
+    """Only hard check is Emergency CLEAR."""
     if emergency_active:
         return OpsGateResult(
             verdict="no_go",
@@ -476,7 +476,7 @@ def _phase2_result(
     phase2_min_samples: int = 50,
     phase2_min_soak_days: int = 4,
 ) -> OpsGateResult:
-    """Phase 2: Hard = emergency clear + soak + valid samples + capital."""
+    """Hard = emergency clear + soak + valid samples + capital."""
     extra_checks: list[OpsCheck] = []
 
     # Emergency hard check

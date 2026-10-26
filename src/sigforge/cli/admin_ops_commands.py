@@ -1,4 +1,4 @@
-"""SigForge admin ? ops / reliability admin commands (live preflight, gate, observation, doctor) (D021 behavior-neutral split)."""
+"""SigForge admin ? ops / reliability admin commands (live preflight, gate, observation, doctor)."""
 
 from __future__ import annotations
 
@@ -10,7 +10,7 @@ from sigforge.cli.helpers import console_safe
 
 
 def analysis_app(*args, **kwargs):
-    """Delegate to ``sigforge.cli.admin.analysis_app`` at call time (D021)."""
+    """Delegate to ``sigforge.cli.admin.analysis_app`` at call time."""
     from sigforge.cli import admin as _admin
 
     return _admin.analysis_app(*args, **kwargs)
@@ -217,7 +217,7 @@ async def cmd_doctor(args) -> int:
     from sigforge.layer1_data.news_feed_check import probe_news_feeds
     from sigforge.layer7_evolution.quality_monitor import quality_report
 
-    # Sprint 2A: doctor honors explicit dirs (defaults to canonical analysis
+    # Doctor honors explicit dirs (defaults to canonical analysis
     # profile for back-compat) and never constructs Chroma for static checks.
     data_dir = Path(getattr(args, "data_dir", "data"))
     config_dir = getattr(args, "config_dir", None)

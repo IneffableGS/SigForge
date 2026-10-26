@@ -1,6 +1,6 @@
 """Negative Path scanner for M5 forbidden edges (C-M5-27).
 
-WP0: catalog + lightweight source scan. Later WPs keep these edges at zero.
+Catalog + lightweight source scan. Later WPs keep these edges at zero.
 """
 
 from __future__ import annotations

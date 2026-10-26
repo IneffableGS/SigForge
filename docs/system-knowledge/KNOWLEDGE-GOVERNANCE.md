@@ -19,7 +19,7 @@ B AlphaEvidence → production_evidence provider → Qualification (matches 13).
 C evaluate_claim → callers: scripts/phase11 + CLI + tests (single producer, no competitor).
 D build_qualification_result → callers incl. research_evidence_qualification.py:72
   (second feeder; both delegate to the same producer = same owner, NOT drift — recorded).
-E StrategyDecision producer → adapter → C06/C07/C08 → OMS (impact: 90 symbols; matches 21).
+E StrategyDecision producer → adapter → admission chain (C06/C07/C08) → OMS (impact: 90 symbols; matches 21).
 F OMS execute_intent → caller display test-skewed; pipeline self-call
   (pipeline.py:492,1085) known from grep, NOT surfaced by graph.
 
@@ -41,7 +41,7 @@ from graph edges alone (0A.9).
 ## Drift Detection Rules (0A.6, active)
 
 - Competing producer (two owners for one X) → HIGH-RISK DRIFT.
-- Bypass (A → OMS skipping C06/7/8) → HIGH-RISK DRIFT.
+- Bypass (A → OMS skipping the admission chain) → HIGH-RISK DRIFT.
 - Orphan producer (production capability, zero production callers) → IMPLEMENTED ≠ WIRED.
 - Research-only artifact (210/Claim gate) entering execution path → HIGH-RISK BOUNDARY DRIFT.
 - Spot-checks this session: no bypass (matches 41); feeders share one owner (no drift);

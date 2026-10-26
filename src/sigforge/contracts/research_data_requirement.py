@@ -5,7 +5,7 @@ Every Research Unit declares its own requirement when it LOCKs; there is no
 global dataset allow/deny rule.
 
 The numeric coverage-audit threshold is deliberately NOT a requirement field:
-it belongs to the L1 producer (``coverage-audit-v1``) and is referenced through
+it belongs to the data layer producer (``coverage-audit-v1``) and is referenced through
 evidence, not restated here. The requirement only states whether gaps are
 tolerated at all.
 """

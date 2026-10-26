@@ -264,7 +264,7 @@ def _serve_impl(args) -> int:
 def _serve_trading_validate(config_dir: str, environment: str) -> str | None:
     """Return an error message when the profile cannot host a trading runtime.
 
-    WP-08A: serve-trading is the execution-enabled runtime for a trading
+    Serve-trading is the execution-enabled runtime for a trading
     profile only. Analysis/observation profiles are fail-closed.
     """
 
@@ -335,7 +335,7 @@ def resolve_serve_trading_environment(
 
 
 def cmd_serve_trading(args) -> int:
-    """Execution-enabled trading runtime (WP-08A).
+    """Execution-enabled trading runtime.
 
     Contract: trading profile required; execution runtime explicitly enabled;
     NO automatic TradeIntent; NO strategy loop; trading only via explicit
@@ -432,7 +432,7 @@ def _serve_trading_impl(args, environment) -> int:
     except Exception as exc:  # noqa: BLE001
         print(f"FAIL: serve-trading startup blocked (fail-closed): {exc}")
         return int(ExitCode.CONFIG_ERROR)
-    # WP-08B: pin the runtime mode so /trade cannot switch profiles on the
+    # Pin the runtime mode so /trade cannot switch profiles on the
     # trading service, then run startup recovery (trading profiles only).
     sf._runtime_mode = environment.value
     if getattr(sf.settings, "profile_role", "") == "trading":

@@ -25,11 +25,11 @@ from sigforge.contracts.provenance import DecisionProvenance
 
 
 class CanonicalTradeIntentError(RuntimeError):
-    """C06 rejected an unproven or non-canonical intent."""
+    """Decision→intent adapter rejected an unproven or non-canonical intent."""
 
 
 class StrategyDecisionToTradeIntentAdapter:
-    """The sole canonical owner of the C06 conversion boundary."""
+    """The sole canonical owner of the decision→intent adapter conversion boundary."""
 
     def __init__(
         self,
@@ -82,7 +82,7 @@ class StrategyDecisionToTradeIntentAdapter:
         )
 
     def _resolve_authorization(self, decision: StrategyDecision, *, symbol: str) -> Any:
-        """T1: a canonical intent may only exist under a valid D7 authorization."""
+        """T1: a canonical intent may only exist under a valid production authorization."""
 
         if self.authorization_store is None:
             raise CanonicalTradeIntentError("AUTHORIZATION_STORE_MISSING")
@@ -129,7 +129,7 @@ class StrategyDecisionToTradeIntentAdapter:
             raise CanonicalTradeIntentError("STRATEGY_DECISION_ID_MISSING")
         try:
             decision = self.strategy_decision_store.find_by_id(strategy_decision_id)
-        except Exception as exc:  # noqa: BLE001 - C06 is fail-closed
+        except Exception as exc:  # noqa: BLE001 - decision→intent adapter is fail-closed
             raise CanonicalTradeIntentError("STRATEGY_DECISION_NOT_FOUND") from exc
         if not isinstance(decision, StrategyDecision):
             raise CanonicalTradeIntentError("STRATEGY_DECISION_NON_CANONICAL")

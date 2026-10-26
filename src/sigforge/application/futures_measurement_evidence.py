@@ -128,7 +128,7 @@ def bbo_leg_evidence(
     """Diagnostic view of one leg's bound arrival-BBO (authority: receive clock).
 
     ``venue_event_time`` / ``local_receive_time`` / ``arrival_age_ms`` are
-    diagnostics only; the binding authority stays ``local_receive_time`` (B3).
+    diagnostics only; the binding authority stays ``local_receive_time``.
     """
 
     def _ms_between(later: str, earlier: str) -> float | None:

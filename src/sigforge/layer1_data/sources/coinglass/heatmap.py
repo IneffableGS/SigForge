@@ -7,7 +7,7 @@ def derive_liquidation_heatmap_bias(
     liquidation_short_usd: float | None = None,
     long_short_ratio: float | None = None,
 ) -> str | None:
-    """Map liquidation imbalance or positioning into Factor Lab / L4 heatmap labels."""
+    """Map liquidation imbalance or positioning into Factor Lab / decision layer heatmap labels."""
     if liquidation_long_usd is not None and liquidation_short_usd is not None:
         total = liquidation_long_usd + liquidation_short_usd
         if total > 0:

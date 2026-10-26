@@ -778,7 +778,7 @@ def cmd_alpha_cycle_check(args: argparse.Namespace) -> int:
 
 
 def cmd_alpha_cycle_advance(args: argparse.Namespace) -> int:
-    """B4: strict-order cycle advance (sf alpha cycle advance, ADR-0504 BC-2).
+    """Strict-order cycle advance (sf alpha cycle advance, ADR-0504 BC-2).
 
     Exit codes: 0 ADVANCED; 1 BLOCKED or REJECTED (or hard failure).
     --dry-run computes the full decision with zero writes: the CycleLedger is
@@ -837,7 +837,7 @@ def cmd_alpha_cycle_advance(args: argparse.Namespace) -> int:
 
 
 def cmd_alpha_graph_deaths(args: argparse.Namespace) -> int:
-    """B2 I8: killed hypotheses grouped by source / regime / reason (read-only)."""
+    """Killed hypotheses grouped by source / regime / reason (read-only)."""
     from sigforge.layer7_evolution.alpha.knowledge_graph import build_graph, deaths
 
     db_path, _ = _paths(args.data_dir)
@@ -862,7 +862,7 @@ def cmd_alpha_graph_deaths(args: argparse.Namespace) -> int:
 
 
 def cmd_alpha_graph_trace(args: argparse.Namespace) -> int:
-    """B2 I8: upstream / downstream lineage chain for one hypothesis."""
+    """Upstream / downstream lineage chain for one hypothesis."""
     from sigforge.layer7_evolution.alpha.knowledge_graph import build_graph, lineage_trace
 
     db_path, _ = _paths(args.data_dir)
@@ -902,7 +902,7 @@ def cmd_alpha_graph_trace(args: argparse.Namespace) -> int:
 
 
 def cmd_alpha_graph_exhausted(args: argparse.Namespace) -> int:
-    """B2 I8: derived source exhaustion (BD-7), query-only, never persisted."""
+    """Derived source exhaustion (BD-7), query-only, never persisted."""
     from sigforge.layer7_evolution.alpha.knowledge_graph import build_graph, sources_exhausted
 
     db_path, _ = _paths(args.data_dir)
@@ -923,7 +923,7 @@ def cmd_alpha_graph_exhausted(args: argparse.Namespace) -> int:
 
 
 def cmd_alpha_graph_neighbors(args: argparse.Namespace) -> int:
-    """B2 I8: advisory semantic neighbors for a claim (Jaccard v0.1)."""
+    """Advisory semantic neighbors for a claim (Jaccard v0.1)."""
     from sigforge.layer7_evolution.alpha.knowledge_graph import build_graph, semantic_neighbors
 
     claim: dict = {}
@@ -960,7 +960,7 @@ def cmd_alpha_graph_neighbors(args: argparse.Namespace) -> int:
 
 
 def cmd_alpha_graph_collisions(args: argparse.Namespace) -> int:
-    """B2 I8: (source, regime) collision view feeding M5 exit assertions."""
+    """(source, regime) collision view feeding M5 exit assertions."""
     from sigforge.layer7_evolution.alpha.knowledge_graph import build_graph, collision_view
 
     db_path, _ = _paths(args.data_dir)

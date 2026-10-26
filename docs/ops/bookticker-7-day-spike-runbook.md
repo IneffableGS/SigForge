@@ -7,7 +7,7 @@
 
 ## 1. 目标与非目标
 
-**目标：** 用 Binance 官方 keyless WS `bookTicker` 连续采集 19 个 USDS-M perpetual 符号 7 个完整 UTC 日，验证：连接/重连/watchdog、WORM 写入、每日 SHA-256 manifest、coverage audit、probe alignment，并复用现有 `l1_acquisition` / `snapshot` 链路生成工程快照。
+**目标：** 用 Binance 官方 keyless WS `bookTicker` 连续采集 19 个 USDS-M perpetual 符号 7 个完整 UTC 日，验证：连接/重连/watchdog、WORM 写入、每日 SHA-256 manifest、coverage audit、probe alignment，并复用现有 `book_ticker_acquisition` / `snapshot` 链路生成工程快照。
 
 **非目标：** 不修改 `2025-01-01 → 2026-08-21` 认证窗口；不购买 Tardis；不配置任何 API secret；不把 spike 数据用于 certification；`L1_STATUS=DATA_INSUFFICIENT`、`VENUE_COST_VERIFIED=FALSE`、`CERTIFIED_CANDIDATE=NONE` 全程保持。
 
@@ -38,7 +38,7 @@ python -m sigforge.layer1_data.sources.bookticker preflight --root S:/sigforge/l
 
 - `DayWriter` 对已存在的 (symbol, day) 文件拒绝打开（`FileExistsError`）——**崩溃日不续采、不静默合并**，runbook 判该日 FAIL。
 - 已 seal 的 day 拒绝再次 seal（`FileExistsError`）。
-- CSV header 与 `l1_acquisition` 的 `csv.DictReader` 完全兼容；`timestamp`/`local_timestamp` 为微秒。
+- CSV header 与 `book_ticker_acquisition` 的 `csv.DictReader` 完全兼容；`timestamp`/`local_timestamp` 为微秒。
 - **raw 与 CSV 关系**：raw JSONL.gz 为权威全量事件流（含同 ms 全部事件）；normalized CSV 为派生 ms 视图（同 ms 仅保留最后事件，与 `MicrostructureStore` 的 `(symbol, ts_ms)` 主键语义一致）。manifest 对两者分别 SHA-256。
 - 注：`l1_acquisition.scan/iter/ingest` 现支持真 gzip 与纯文本两种输入（gzip 魔数自动识别，additive）。
 

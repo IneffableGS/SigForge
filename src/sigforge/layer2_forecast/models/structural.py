@@ -9,7 +9,7 @@ from sigforge.layer2_forecast.schema import RawForecast
 
 
 class StructuralForecastModel:
-    """Multi-signal forecast from L1 snapshot (derivatives, flow, onchain, OHLCV)."""
+    """Multi-signal forecast from data layer snapshot (derivatives, flow, onchain, OHLCV)."""
 
     model_id = "structural"
 
@@ -28,7 +28,7 @@ class StructuralForecastModel:
                 details={"reason": "insufficient_features"},
             )
 
-        # P1-A: score/agreement only over AVAILABLE features; missing sources
+        # Score/agreement only over AVAILABLE features; missing sources
         # must never masquerade as neutral 0 (which previously inflated the
         # agreement count and confidence).
         _SIGNAL_WEIGHTS = {

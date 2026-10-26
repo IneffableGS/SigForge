@@ -1,6 +1,6 @@
 """Canonical QualificationResult contract (DEC-CERTAUTH lineage, HG-QR-01..09).
 
-Research Qualification is a separate plane from Certification (B2/B3):
+Research Qualification is a separate plane from Certification:
 
 * producer assembles and verifies existing research artifacts; it never
   invents alpha evidence or redefines statistical semantics

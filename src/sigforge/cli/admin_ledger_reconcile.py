@@ -1,4 +1,4 @@
-"""Admin: ledger UNKNOWN/SUBMITTING reconciliation (WP-08B).
+"""Admin: ledger UNKNOWN/SUBMITTING reconciliation.
 
 Queries the venue for each in-flight intent (client_order_id) and resolves
 UNKNOWN -> SUBMITTED (executed) / FAILED (not executed, retryable).

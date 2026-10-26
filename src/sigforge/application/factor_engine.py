@@ -48,7 +48,7 @@ class FactorEngine:
         return self._store
 
     def _orderbook_store(self):
-        """Lazy, profile-isolated orderbook timeseries store (Sprint 3A).
+        """Lazy, profile-isolated orderbook timeseries store.
 
         Also lazy-starts the diffDepth feed when the active settings enable
         autostart (mirrors the liquidation-feed pattern; app builds stay
@@ -76,7 +76,7 @@ class FactorEngine:
             return None
 
     def _trades_store(self):
-        """Lazy, profile-isolated trades timeseries store (Sprint 3C)."""
+        """Lazy, profile-isolated trades timeseries store."""
         try:
             from pathlib import Path
 
@@ -406,7 +406,7 @@ class FactorEngine:
         with_daily: bool = True,
         sync_whitelist: bool = False,
         apply_ft_config: bool = False,
-        whitelist_sync: Callable | None = None,  # C1.0b: 依赖注入替代 L5 直连
+        whitelist_sync: Callable | None = None,  # C1.0b: 依赖注入替代 execution layer 直连
     ) -> ScanResult:
         if sync_whitelist and whitelist_sync is None:
             raise RuntimeError(

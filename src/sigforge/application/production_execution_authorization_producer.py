@@ -6,8 +6,7 @@ Semantic source: ``docs/governance/2026-09-26-production-execution-authorization
 Writing an authorization IS the human authorization event: the caller must supply
 an accountable ``approved_by`` plus an ``approval_provenance`` reference, and the
 whole canonical foundation graph (StrategyDecision -> Authority -> Certification
--> Candidate -> StrategyDefinition) is re-validated through the existing C06
-adapter validators before anything is persisted. There is no default, no
+-> Candidate -> StrategyDefinition) is re-validated through the existing decision→intent adapter validators before anything is persisted. There is no default, no
 auto-grant, no fixture path and no fallback: a missing or invalid input raises.
 
 This module never executes anything and never touches the Frozen Zone.
@@ -68,7 +67,7 @@ def produce_production_execution_authorization(
 
     The StrategyDecision, its Production Strategy Authority (must be ACTIVE), its
     CertificationDecision (must be CERTIFIED), the Candidate and the
-    CanonicalStrategyDefinition are all re-checked by the existing C06 adapter —
+    CanonicalStrategyDefinition are all re-checked by the existing decision→intent adapter —
     this producer adds no second implementation of any of those rules.
     """
 

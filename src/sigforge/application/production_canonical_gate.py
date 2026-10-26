@@ -9,11 +9,11 @@ from sigforge.contracts.intent_source import IntentSource
 
 
 class ProductionCanonicalGateError(RuntimeError):
-    """A production TradeIntent failed C06 canonical admission."""
+    """A production TradeIntent failed decision→intent adapter canonical admission."""
 
 
 class ProductionCanonicalTradeIntentGate:
-    """Admit only TradeIntent objects reverse-resolvable through C06."""
+    """Admit only TradeIntent objects reverse-resolvable through decision→intent adapter."""
 
     def __init__(self, resolver: Any | None) -> None:
         self._resolver = resolver
@@ -26,7 +26,7 @@ class ProductionCanonicalTradeIntentGate:
         provenance = intent.decision_provenance
         if provenance is None or not provenance.is_canonical_strategy_decision:
             raise ProductionCanonicalGateError("TRADE_INTENT_PROVENANCE_INCOMPLETE")
-        # D7: a production TradeIntent must be bound to a canonical
+        # Production authorization: a production TradeIntent must be bound to a canonical
         # ProductionExecutionAuthorization; the reverse resolver below performs the
         # full fail-closed verification of that binding (scope + freshness).
         if not str(getattr(intent, "authorization_id", "") or ""):

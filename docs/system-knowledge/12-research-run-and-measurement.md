@@ -5,10 +5,10 @@
 ## ResearchRun（§6）
 
 - Contract `research_run.py`（research_run_id 内容寻址；run_kind ∈ {RESEARCH_DECLARATION, HISTORICAL_REMEASUREMENT, PAPER_SIMULATION_RUN}）。
-- Builder `hg13_research_run_builder.py`（`build_research_run`；canonical entry 需 L2 admission）。
+- Builder `hg13_research_run_builder.py`（`build_research_run`；canonical entry 需研究单元层（L2）admission）。
 - HypothesisMapping（registry 文件存储；ACTIVE 记录；lock hex64）。
 - Sequence（economic samples；空 fills 可 canonical；blocked 即无 n）。
-- Admission（`l1_eligibility.py`；无独立 producer——canonical entry 的缺口进程，VS-02B 用非 admission entry + 明示 labeling）。
+- Admission（`research_eligibility.py`；无独立 producer——canonical entry 的缺口进程，VS-02B 用非 admission entry + 明示 labeling）。
 - Function exists ≠ production path：全左半边通病（唯一生产调用链是 VS-02B 的 run 脚本）。
 
 ## Measurement（§7；三平面隔离核心）

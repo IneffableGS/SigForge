@@ -2,7 +2,7 @@
 
 The decision is derived from the causal signal, never hardcoded:
 
-    L1 snapshot -> causal feature frame -> signal -> decision
+    data layer snapshot -> causal feature frame -> signal -> decision
 
 The risk contract is derived as well: ``risk_budget_pct = sl_pct * size_pct``
 and confidence is a bounded monotone encoding of the driving feature magnitude.

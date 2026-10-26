@@ -17,7 +17,7 @@ from sigforge.contracts.canonical_serialization import canonical_identifier, coe
 
 
 class DatasetIdentityKind(StrEnum):
-    """The five identity kinds L1 distinguishes (none of them interchangeable)."""
+    """The five identity kinds data layer distinguishes (none of them interchangeable)."""
 
     MARKET_DATA_BYTE = "MARKET_DATA_BYTE"
     MARKET_DATA_LOGICAL = "MARKET_DATA_LOGICAL"

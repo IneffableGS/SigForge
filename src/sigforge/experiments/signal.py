@@ -2,7 +2,7 @@
 
 Reuses ``layer7_evolution.research.features`` (vectorized, strictly
 backward-looking rolling/shift features) so the experiment chain has a real
-L1 -> Feature -> Signal stage instead of a hardcoded decision.
+Data layer -> Feature -> Signal stage instead of a hardcoded decision.
 
 Experiment/research plane only: this module never imports execution,
 certification, candidate or claim-plane modules, never reads unclosed candles

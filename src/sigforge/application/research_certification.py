@@ -61,7 +61,7 @@ def _criterion(package: dict, name: str) -> str:
 
 
 def _eligibility_allows(candidate_eligibility) -> bool:
-    """M12-D1: None preserves legacy evaluation (pre-migration compat)."""
+    """None preserves legacy evaluation (pre-migration compat)."""
     if candidate_eligibility is None:
         return True
     if isinstance(candidate_eligibility, bool):
@@ -83,7 +83,7 @@ def _eligibility_detail(candidate_eligibility) -> str:
 
 
 def _not_certified_on_ineligible(package: dict, rules_version: str, detail: str):
-    """M12-D1: eligibility failure is NOT_CERTIFIED (never INVALID, never CERTIFIED)."""
+    """Eligibility failure is NOT_CERTIFIED (never INVALID, never CERTIFIED)."""
     from sigforge.contracts.certification_decision import CertificationDecision as _CD
     fingerprint = package.get("evidence_fingerprint")
     if not isinstance(fingerprint, str) or len(fingerprint) != 64:

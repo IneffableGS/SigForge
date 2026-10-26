@@ -67,7 +67,7 @@ def ml_artifact_ready(settings, symbol: str, *, horizons: list[int] | None = Non
 
 
 def run_live_preflight(app: SigForgeApp, symbol: str, *, profile: str = LIVE_CREDIBLE_PROFILE) -> LivePreflightReport:
-    """Static checks before live-credible analyze/trade (no full L1-L4 run)."""
+    """Static checks before live-credible analyze/trade (no full analysis pipeline run)."""
     settings = app.settings
     checks: list[PreflightCheck] = []
     # Effective ml-direction requirement: per-profile override may set

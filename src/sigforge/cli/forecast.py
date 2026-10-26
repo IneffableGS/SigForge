@@ -428,7 +428,7 @@ def cmd_forecast_train(args) -> int:
         print(str(exc))
         return 1
 
-    # Sprint 6: write deterministic run manifests for reproducibility.
+    # Write deterministic run manifests for reproducibility.
     from sigforge.layer2_forecast.training.manifest import write_manifests_for_results
 
     write_manifests_for_results(

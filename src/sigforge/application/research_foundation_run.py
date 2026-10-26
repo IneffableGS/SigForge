@@ -80,7 +80,7 @@ RESEARCH_UNIT_REF = "H03-direct-no-unit"
 NO_UNIT_LOCK_KIND = "vs02b-no-unit-lock-declaration-v1"
 EVALUATION_CONTRACT_KIND = "vs02b-run-evaluation-contract-v1"
 CRITERION_VERSION = "vs02b-criterion-v1"
-EVIDENCE_TYPE_DECLARED = "RESEARCH_OOS_EDGE"  # declared research type; never DIRECTIONAL_TRADE_EDGE (HG-04/P0-5)
+EVIDENCE_TYPE_DECLARED = "RESEARCH_OOS_EDGE"  # declared research type; never DIRECTIONAL_TRADE_EDGE (HG-04)
 
 SYMBOL = "BTC/USDT"
 TIMEFRAME = "1h"

@@ -7,7 +7,7 @@ from sigforge.layer1_data.models import MarketSnapshot
 
 @dataclass
 class FlowFeatures:
-    """L4 taker flow + L5 whale-flow features from snapshot.orderflow."""
+    """Decision layer taker flow + execution layer whale-flow features from snapshot.orderflow."""
 
     taker_buy_usd: float = 0.0
     taker_sell_usd: float = 0.0

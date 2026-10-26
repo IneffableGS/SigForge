@@ -1,4 +1,4 @@
-"""Sprint 11: model validation evidence bound to model_id + manifest_fingerprint.
+"""Model validation evidence bound to model_id + manifest_fingerprint.
 
 Unifies OOS / walk-forward / IC / stability / degradation / risk metrics into
 one auditable ModelValidationReport and emits Sprint 8 EvidenceEnvelopes
@@ -75,7 +75,7 @@ class ModelValidationReport:
 
 @dataclass(frozen=True)
 class JointModelValidationReport:
-    """Sprint 18: multi-horizon validation bound to a joint model identity."""
+    """Multi-horizon validation bound to a joint model identity."""
 
     model_id: str
     manifest_fingerprint: str

@@ -141,7 +141,7 @@ def evaluate_periodic_invariants(app: Any) -> InvariantVerdict:
 
 
 def snapshot_from_pipeline(pipeline: Any) -> CrossStateSnapshot:
-    """Read-only snapshot from a real ExecutionPipeline (Wave E).
+    """Read-only snapshot from a real ExecutionPipeline.
 
     Consumes the existing authorities only (no second truth):
     - submission states: ``pipeline.submission_ledger.states()``

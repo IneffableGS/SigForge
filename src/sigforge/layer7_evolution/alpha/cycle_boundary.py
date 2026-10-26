@@ -1,7 +1,7 @@
 """Cycle Boundary Provider (ADR-0514).
 
 Resolves deterministic, auditable, non-overlapping real OOS cycle boundaries:
-- primary: CycleLedger ADVANCED events (global research cycles, B4);
+- primary: CycleLedger ADVANCED events (global research cycles);
 - fallback: the hypothesis's canonical killed terminal-event timestamp
   (TERMINAL_FALLBACK), only when no ADVANCED event exists.
 

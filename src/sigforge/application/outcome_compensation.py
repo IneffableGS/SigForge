@@ -1,4 +1,4 @@
-"""Outcome audit compensation queue stub (WP-02).
+"""Outcome audit compensation queue stub.
 
 Idempotent by (correlation_id + fill_id/order_id). Does not create or delete Fills.
 """

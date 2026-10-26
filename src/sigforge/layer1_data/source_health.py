@@ -1,6 +1,6 @@
 """External data-source health matrix: periodic probes, stored samples, summaries.
 
-Every external source L1 depends on is probed with one key-free request (the
+Every external source data layer depends on is probed with one key-free request (the
 same host and path family the source uses); each probe stores whether a usable
 payload came back, the HTTP status and the latency. ``summarize`` turns the
 samples of a window into P50/P95 latency, availability and a status. Two local
@@ -166,7 +166,7 @@ def news_targets(feeds: Iterable[str]) -> list[ProbeTarget]:
 def configured_targets(targets: Sequence[ProbeTarget], settings: Any) -> list[ProbeTarget]:
     """Drop keyed targets whose provider the configuration does not use.
 
-    2026-10-26 (HG-FIX-1026E, D7): CryptoQuant was removed from the on-chain
+    2026-10-26 (HG-FIX-1026E, production authorization): CryptoQuant was removed from the on-chain
     providers but still probed (403 every time), so the health task exited 2
     permanently and a real failure would not have stood out.
     """

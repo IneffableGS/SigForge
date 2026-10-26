@@ -2,11 +2,11 @@
 
 Single canonical orchestration of already-governed steps; no new rule:
 
-1. ``gate.validate`` — C07 admission over the C06 reverse resolver
-   (canonical source, provenance, D7 linkage, intent identity).
+1. ``gate.validate`` — canonical intent gate admission over the decision→intent adapter reverse resolver
+   (canonical source, provenance, production authorization linkage, intent identity).
 2. ``ledger.reserve`` — claim the attempt ordinal (RESERVED does NOT
    consume; a second submit for a consumed authorization fails here).
-3. ``authority.propose`` + ``authority.confirm_and_execute`` — C08
+3. ``authority.propose`` + ``authority.confirm_and_execute`` — execution authority
    production ingress delegating to the injected pipeline, whose terminal
    OMS boundary is ``OrderManagementSystem.execute_intent``.
 4. ``ledger.mark`` — SUBMITTED on venue acceptance, ABORTED otherwise
@@ -14,7 +14,7 @@ Single canonical orchestration of already-governed steps; no new rule:
    authorization is impossible by construction).
 
 The pipeline is injected: tests use a fake, production wiring passes the
-real C08 authority. Nothing here touches the Frozen Zone, the venue, or
+real execution authority. Nothing here touches the Frozen Zone, the venue, or
 any execution semantic. No real Binance order is possible from this
 module alone.
 """
@@ -64,7 +64,7 @@ def submit_canonical_intent(
     attempt_cap: int,
     now: datetime | None = None,
 ) -> SubmissionResult:
-    """Submit one canonical TradeIntent through C06/C07/C08 to the OMS boundary."""
+    """Submit one canonical TradeIntent through the decision/intent/execution admission chain to the OMS boundary."""
     if intent is None:
         raise CanonicalSubmissionError("SUBMISSION_INTENT_MISSING")
     if gate is None or authority is None or ledger is None:
@@ -73,7 +73,7 @@ def submit_canonical_intent(
     provenance = getattr(intent, "decision_provenance", None)
     strategy_decision_id = str(getattr(provenance, "strategy_decision_id", "") or "")
 
-    # C06/C07 first: nothing is reserved and nothing executes on rejection.
+    # Decision→intent adapter / intent gate first: nothing is reserved and nothing executes on rejection.
     try:
         gate.validate(intent)
     except Exception as exc:  # noqa: BLE001 - gate refusal is fail-closed

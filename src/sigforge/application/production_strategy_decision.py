@@ -10,7 +10,7 @@ persists. It never computes, re-decides or authorizes anything:
 * the canonical identity is ``strategy_decision_id = fingerprint(canonical
   StrategyDecision payload)``; recording timestamps stay outside the identity.
 
-Validation is delegated to the existing canonical owners - the C06 adapter's
+Validation is delegated to the existing canonical owners - the decision→intent adapter's
 own validators and ``FoundationProvenanceResolver`` - so there is exactly one
 implementation of every rule.
 
@@ -78,7 +78,7 @@ def produce_canonical_strategy_decision(
 
     Fail-closed: a non-ACTIVE authority, a mismatched candidate, content that
     already carries canonical provenance, an invalid decision contract, an
-    unresolvable provenance graph, or a decision that the C06 adapter cannot
+    unresolvable provenance graph, or a decision that the decision→intent adapter cannot
     read back never yields a persisted canonical decision.
     """
     if not isinstance(content, StrategyDecision):
@@ -132,9 +132,9 @@ def produce_canonical_strategy_decision(
     if symbol != canonical_symbol:
         raise ProductionStrategyDecisionError("STRATEGY_DECISION_SYMBOL_MISMATCH")
 
-    # Validation-before-persist (VS-01): the block above already ran the full
-    # C06 admissibility probe (the adapter's own validators over the resolved
-    # foundation) on this exact decision. D7 (Model A) creates the
+    # Validation-before-persist: the block above already ran the full
+    # Decision→intent adapter admissibility probe (the adapter's own validators over the resolved
+    # foundation) on this exact decision. Production authorization (Model A) creates the
     # ProductionExecutionAuthorization *after* the StrategyDecision, so the
     # probe runs the adapter's validation steps rather than ``adapt()``
     # (which additionally requires the authorization binding to exist).

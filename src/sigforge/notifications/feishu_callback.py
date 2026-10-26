@@ -1,4 +1,4 @@
-"""Feishu inbound callback adapter (WP-04).
+"""Feishu inbound callback adapter.
 
 Chain enforced here:
 

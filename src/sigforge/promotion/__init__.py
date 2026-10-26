@@ -1,4 +1,4 @@
-"""Research -> Production promotion & validation control plane (Sprint 7)."""
+"""Research -> Production promotion & validation control plane."""
 
 from sigforge.promotion.gate import (
     FileEvidenceProvider,

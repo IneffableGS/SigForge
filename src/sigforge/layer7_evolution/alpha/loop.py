@@ -51,7 +51,7 @@ class ResearchStrategyCandidate:
     verdict_status: str
     judgment: str
     reason_primary: str
-    attributed_arm: str | None = None  # B5: arm-school attribution (None = no feedback)
+    attributed_arm: str | None = None  # Arm-school attribution (None = no feedback)
 
     def to_dict(self) -> dict:
         return {

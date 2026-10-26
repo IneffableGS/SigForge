@@ -1,4 +1,4 @@
-"""Unified read-only observability status (Sprint 5)."""
+"""Unified read-only observability status."""
 
 from sigforge.layer7_evolution.observability.status import (
     ObservabilityStatus,

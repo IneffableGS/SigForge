@@ -1,4 +1,4 @@
-"""Sprint 2B: Monte Carlo / stress risk evidence (read-only research layer).
+"""Monte Carlo / stress risk evidence (read-only research layer).
 
 Consumes a PnL pct series (e.g. EvaluationLedger live_alpha / paper_alpha)
 and produces deterministic Monte Carlo max-drawdown / VaR / CVaR plus fixed

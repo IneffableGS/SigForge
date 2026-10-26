@@ -53,7 +53,7 @@ class ResearchEngine:
                     k=3,
                 )
                 rag_context = format_rag_context(docs)
-            except Exception as exc:  # noqa: BLE001 — RAG must not block L3 research
+            except Exception as exc:  # noqa: BLE001 — RAG must not block research layer research
                 logger.warning("L3 RAG retrieve failed for %s: %s", symbol, exc)
 
         partials: list[PartialResearch] = []

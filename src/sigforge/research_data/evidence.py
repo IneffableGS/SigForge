@@ -2,8 +2,8 @@
 
 Reusable across canonical datasets (orderflow aggTrades, BBO, OI/basis, ...).
 Also provides the L0-L5 evidence level declaration with an explicit guard:
-book-state invariants (L2) are never a substitute for event completeness (L3)
-or source completeness (L4).
+book-state invariants (L2) are never a substitute for event completeness (research layer)
+or source completeness (decision layer).
 """
 
 from __future__ import annotations
@@ -111,10 +111,10 @@ def declare_levels(
 ) -> dict[str, bool]:
     """Declare achieved L0-L5 evidence levels.
 
-    L3 (event completeness) requires ``event_completeness_proof``; L4 (source
+    Research layer (event completeness) requires ``event_completeness_proof``; decision layer (source
     completeness) requires ``source_completeness_proof``. Without the
-    corresponding proof, claiming L3/L4 raises (fail-closed). L2 (book-state
-    invariants) is never sufficient for L3/L4.
+    corresponding proof, claiming research layer/decision layer raises (fail-closed). L2 (book-state
+    invariants) is never sufficient for research layer/decision layer.
     """
     levels = {
         "L0": achieved.get("L0", False),
@@ -132,7 +132,7 @@ def declare_levels(
 
 
 def assert_not_completeness_claim(*, invariants_ok: bool) -> None:
-    """L2 invariants must never be presented as completeness evidence."""
+    """Forecast layer invariants must never be presented as completeness evidence."""
     if invariants_ok:
         return
     raise ValueError("book-state invariants are not completeness evidence")

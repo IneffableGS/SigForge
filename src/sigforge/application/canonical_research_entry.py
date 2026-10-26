@@ -5,7 +5,7 @@ ResearchRun. Delegates to existing producers only (CcxtOHLCVSource,
 build_dataset_identity, ReplayManifest, HypothesisMappingStore,
 build_research_run, ResearchRunStore); implements no domain logic.
 
-Admission is resolved and validated through the existing L1
+Admission is resolved and validated through the existing data layer
 ``ResearchDataAdmission`` contract before the canonical ResearchRun is stored.
 """
 

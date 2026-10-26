@@ -18,7 +18,7 @@ class ForecastFeatures:
     news_signal: float = 0.0
     last_close: float = 0.0
     feature_count: int = 0
-    # P1-A: feature names that are actually available (source present and not
+    # Feature names that are actually available (source present and not
     # degraded/failed). Missing sources must never masquerade as neutral 0.
     available: frozenset[str] = frozenset()
 

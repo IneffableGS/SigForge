@@ -88,7 +88,7 @@ def factor_ic_series_with_returns(
     since_iso: str | None = None,
     min_points: int | None = None,
 ) -> tuple[list[IcPoint], list[float]]:
-    """Single-pass factor IC series + aligned window returns (EP1 Phase 4).
+    """Single-pass factor IC series + aligned window returns.
 
     One pass over the factor panel timestamps: per-ts cross-sectional IC plus
     the equal-weight forward-return mean aligned to that ts. Skip rules mirror

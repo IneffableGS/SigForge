@@ -26,7 +26,7 @@ def candidate_authorization_checks(
             "direction_consistent": False,
         }
     return {
-        # DEC-CERTAUTH-2026-09-16 (Phase 7): measured-edge authorization keys
+        # DEC-CERTAUTH-2026-09-16: measured-edge authorization keys
         # are evidence-plane facts, never candidate.certified.
         "measured_edge_valid": bool(candidate.evidence_gate_passed and candidate.certified),
         "measured_edge_ge_min": bool(

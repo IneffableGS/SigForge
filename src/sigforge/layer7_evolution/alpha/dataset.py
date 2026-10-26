@@ -49,7 +49,7 @@ def load_normalized_ohlcv(raw_dir: str | Path) -> pd.DataFrame:
 
 
 def build_features(df: pd.DataFrame, *, lookback: int = FEATURE_LOOKBACK) -> pd.DataFrame:
-    """OHLCV feature contract used by production L2 training (A.1)."""
+    """OHLCV feature contract used by production forecast layer training (A.1)."""
 
     out = df[["timestamp_utc", "close", "volume"]].copy()
     out = out.set_index("timestamp_utc")

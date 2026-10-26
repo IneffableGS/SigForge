@@ -3,7 +3,7 @@
 Additive checks on top of the existing live-path gate (``live_preflight.py``
 stays untouched). Every check reads real evidence (profile settings, H1
 registry, EvaluationLedger, DecisionLedger) and fails closed when evidence is
-missing or degraded. Never writes, never enables anything, never touches L5.
+missing or degraded. Never writes, never enables anything, never touches execution layer.
 
 Check list mirrors the takeover audit 搂8 P0-H:
   alpha_runtime_ready / alpha_registry_ready / measured_edge_present /

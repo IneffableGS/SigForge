@@ -58,7 +58,7 @@ class DecisionProvenance(BaseModel):
     timezone: str | None = None
     input_snapshot_hash: str | None = None
     missing_fields: list[str] = Field(default_factory=list)
-    # C06: the typed canonical StrategyDecision -> TradeIntent carrier. These
+    # Decision→intent adapter: the typed canonical StrategyDecision -> TradeIntent carrier. These
     # fields are additive so legacy provenance remains readable, but the
     # canonical adapter requires every field below to be present.
     strategy_decision_id: str | None = None
@@ -92,7 +92,7 @@ class DecisionProvenance(BaseModel):
 
 
 class ProvenanceVerdict(BaseModel):
-    """Structural (P0-E) or full (P0-H preview) validation outcome."""
+    """Structural or full (P0-H preview) validation outcome."""
 
     passed: bool
     mode: str

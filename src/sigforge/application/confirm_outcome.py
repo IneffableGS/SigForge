@@ -52,7 +52,7 @@ async def confirm_and_ensure_outcome(
     if pipeline is None:
         raise ValueError("execution pipeline not configured")
 
-    # WP-04: expired/rejected terminal — fail before OrderCommand / Outcome.
+    # Expired/rejected terminal — fail before OrderCommand / Outcome.
     intent = _resolve_pending_intent(pipeline, approval_id)
     if intent is not None and intent.intent_source is IntentSource.EXPERIMENTAL:
         # Fail closed BEFORE any OrderCommand / venue contact.

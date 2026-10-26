@@ -1,4 +1,4 @@
-"""Outcome audit lifecycle states (WP-02).
+"""Outcome audit lifecycle states.
 
 Fill truth remains OMS/Repository; this enum tracks EventStore/Ledger audit only.
 """

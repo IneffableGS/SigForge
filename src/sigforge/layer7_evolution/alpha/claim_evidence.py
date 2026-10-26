@@ -45,7 +45,7 @@ VALID_CLAIM_TYPES = frozenset(
 )
 REGIME_CLAIM_TYPES = frozenset({"per_regime", "cross_regime"})
 DIRECTIONAL_CLAIM_TYPE = "DIRECTIONAL_RETURN"
-# Ledger kind for one direction's claim measurement (A2 contract, Q1-Q8 + P4/P5/M1).
+# Ledger kind for one direction's claim measurement (A2 contract / Q1-Q8 + P4).
 DIRECTIONAL_MEASUREMENT_KIND = "directional_claim_measurement"
 _DIRECTIONAL_DIRECTIONS = (1, -1)
 _MIN_SYMBOLS = 10

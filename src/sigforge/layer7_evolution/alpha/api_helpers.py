@@ -75,7 +75,7 @@ async def build_full_alpha_report(app: SigForgeApp) -> AlphaReport | None:
     analyzers = analyzers_to_dict(compute_alpha_analyzers(app.evaluation_ledger))
 
     symbols = whitelist.symbols if whitelist and whitelist.entries else list(app.settings.symbols)
-    # Sprint 2B: risk evidence (Monte Carlo / stress) + TCA from real ledger /
+    # Risk evidence (Monte Carlo / stress) + TCA from real ledger /
     # bridge state — read-only, advisory sections of the ops report.
     risk_evidence = None
     try:
@@ -111,7 +111,7 @@ async def build_full_alpha_report(app: SigForgeApp) -> AlphaReport | None:
         orderbook_evidence = run_orderbook_evidence_replay().to_dict()
     except Exception:  # noqa: BLE001 - report must never fail on evidence
         orderbook_evidence = None
-    # Sprint 6: model provenance (model_id + config fingerprint) from trained
+    # Model provenance (model_id + config fingerprint) from trained
     # artifacts - traceability only, never affects decisions.
     model_provenance = None
     try:

@@ -1,7 +1,7 @@
 """Composite derived production execution eligibility (REAL_TRADING_ELIGIBLE).
 
 Semantic source: ``docs/governance/2026-09-26-production-execution-authorization-decision.md``
-(D7 §2 items 19, 20) and the approved D8 semantic direction
+(D7 §2 items 19, 20) and the approved production eligibility semantic direction
 (``COMPOSITE DERIVED EXECUTION ELIGIBILITY``).
 
 ```text
@@ -50,7 +50,7 @@ CONDITION_NAMES: tuple[str, ...] = (
 
 @dataclass(frozen=True)
 class ExecutionEligibilityConditions:
-    """Every conjunct of the D8 predicate; all default to False (fail-closed)."""
+    """Every conjunct of the production eligibility predicate; all default to False (fail-closed)."""
 
     authorization_valid: bool = False
     runtime_readiness_valid: bool = False

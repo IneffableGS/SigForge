@@ -8,10 +8,10 @@ import httpx
 
 
 def shared_ssl_context(trust_env: bool = True) -> ssl.SSLContext:
-    """Process-wide verifying SSL context for L1 HTTP clients.
+    """Process-wide verifying SSL context for data layer HTTP clients.
 
     Building a context loads the CA bundle synchronously (~1s on Windows with
-    OpenSSL 3), and httpx builds one per client. L1 opens a client per fetch,
+    OpenSSL 3), and httpx builds one per client. Data layer opens a client per fetch,
     so without sharing, every fetch blocks the event loop. Same verification
     as httpx's default (certifi; SSL_CERT_FILE/SSL_CERT_DIR when trust_env).
     trust_env only changes the result when one of those variables is set, so
@@ -30,7 +30,7 @@ shared_ssl_context.cache_clear = _ssl_context.cache_clear  # type: ignore[attr-d
 
 
 def market_data_http_client(*, timeout: float = 15.0) -> httpx.AsyncClient:
-    """Async HTTP client for L1 public APIs — honors HTTPS_PROXY from data_proxy bootstrap."""
+    """Async HTTP client for data layer public APIs — honors HTTPS_PROXY from data_proxy bootstrap."""
     proxy = (
         os.getenv("HTTPS_PROXY", "")
         or os.getenv("https_proxy", "")

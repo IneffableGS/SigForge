@@ -1,6 +1,6 @@
-"""L2 ResearchUnit identity binding (verification + carry, no issuance).
+"""Research-unit layer ResearchUnit identity binding (verification + carry, no issuance).
 
-Generic L2 surface: resolve a caller-declared ResearchUnit governance triple
+Generic research-unit layer surface: resolve a caller-declared ResearchUnit governance triple
 (research_unit_ref + admission_path + lock_path) through the existing
 read-only resolver semantics and carry the verified identity into canonical
 research entry.

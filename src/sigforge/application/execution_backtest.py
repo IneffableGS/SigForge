@@ -42,7 +42,7 @@ class ExecutionBacktestResult:
 
 
 class ExecutionBacktestService(ReplayBacktestService):
-    """Historical replay through L2 → L4 → L5 proposal (FakeExchange + risk engine)."""
+    """Historical replay through forecast-to-decision layers → execution layer proposal (FakeExchange + risk engine)."""
 
     def __init__(
         self,

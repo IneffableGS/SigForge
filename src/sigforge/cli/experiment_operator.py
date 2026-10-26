@@ -78,7 +78,7 @@ EXPERIMENT0_PROPOSAL_ENABLED = True
 # constant. Authorization B (the per-order PendingApproval -> human confirm)
 # is never granted by this switch.
 # History: set True in 2e0bae4 citing "AUTHORIZATION A (Human Gate,
-# 2026-09-20)", but no such record exists under docs/, and the C07 Human Gate
+# 2026-09-20)", but no such record exists under docs/, and the canonical intent gate Human Gate
 # (docs/governance/2026-09-22-core-convergence-c07-semantic-human-gate.md)
 # leaves Experiment 0's mainnet capability open. Turned off (fail-closed) by
 # owner decision on 2026-10-20; re-enable only together with a recorded

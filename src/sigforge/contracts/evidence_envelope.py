@@ -1,4 +1,4 @@
-"""Sprint 8: canonical evidence envelope for promotion binding (additive).
+"""Canonical evidence envelope for promotion binding (additive).
 
 Every promotion-required evidence artifact can be wrapped in an
 ``EvidenceEnvelope`` that binds it to (model_id, manifest_fingerprint,

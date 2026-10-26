@@ -4,7 +4,7 @@
 dataset allow/deny rule, and ``CONDITIONALLY_ELIGIBLE`` always carries the
 constraints the consumer must honour.
 
-L2 receives exactly one admission object; it never re-derives seal state,
+Research-unit layer receives exactly one admission object; it never re-derives seal state,
 provider, clock semantics, gaps, normalization or replay eligibility itself.
 """
 
@@ -90,7 +90,7 @@ class EligibilityVerdict(BaseModel):
 
 
 class ResearchDataAdmission(BaseModel):
-    """The single object L1 hands to L2 (C-L1-10)."""
+    """The single object data layer hands to research-unit layer (C-L1-10)."""
 
     model_config = ConfigDict(frozen=True)
 

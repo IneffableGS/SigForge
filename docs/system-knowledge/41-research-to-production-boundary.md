@@ -22,7 +22,7 @@ Scope: Research / Claim（factor-panel route）。Production / Execution：不�
 
 ## Production Execution Preconditions（§30-Q20，穷举）
 
-persisted canonical Decision + 有效 D7 + C06 + C07 + C08 + attempt 可用 +
-venue 就绪 + 人类批准（+ mainnet 时 --confirm-live + D8 全绿）。
+persisted canonical Decision + 有效的生产执行授权（D7）+ 准入链（决策→意图适配器 / 意图闸门 / 执行权限，C06/C07/C08） + attempt 可用 +
+venue 就绪 + 人类批准（+ mainnet 时 --confirm-live + 生产执行资格（D8）全绿）。
 Research 条件（210/Claim/Qualification/Candidate/Certification 状态）中，
 仅 CERTIFIED 经 Authority 间接生效，其余不进执行层。

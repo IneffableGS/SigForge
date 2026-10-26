@@ -6,7 +6,7 @@ Combines multiple resolver-eligible alpha signals into an advisory
 Hard boundaries:
   - NEVER produces or derives ``expected_edge_bps`` (combined score is an
     advisory selection metric, NOT an edge).
-  - No AlphaGate / L5 / portfolio / execution / registry / ledger /
+  - No AlphaGate / execution layer / portfolio / execution / registry / ledger /
     persistence. Pure function only.
   - Fail-closed: empty signals, duplicate refs, symbol/regime/horizon
     mismatch, and invalid weights all reject without raising.

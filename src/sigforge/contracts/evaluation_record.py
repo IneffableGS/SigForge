@@ -1,7 +1,7 @@
 """Target EvaluationRecord — Evolution input metrics (Design §5.3 / DRIFT-3).
 
 Moved from ``layer7_evolution.evaluation_record`` (which re-exports it, as
-``layer7_evolution.schema`` re-exports ``AgentAttribution``) so the L4 drift
+``layer7_evolution.schema`` re-exports ``AgentAttribution``) so the decision layer drift
 controls do not import the evolution layer (OI-13).
 """
 
@@ -64,7 +64,7 @@ def evaluation_meets_production_gate(
 ) -> bool:
     """DRIFT-3 / Evaluation Gate: block Production elevate without minimum quality.
 
-    Activate still requires separate approval (WP-M5.7). This gate only answers
+    Activate still requires separate approval. This gate only answers
     whether Propose→Production is allowed to even be considered.
     """
     m = record.metrics

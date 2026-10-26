@@ -4,7 +4,7 @@ Q-01 (Human Gate APPROVED): ``DatasetTruth`` is a **reference aggregation
 layer**, NOT a new identity authority. It holds existing identity / provenance /
 state references and mints nothing:
 
-    existing L1 artifacts -> DatasetTruth -> references only
+    existing data layer artifacts -> DatasetTruth -> references only
 
 Consequently this module defines no fingerprint, no namespace and no
 canonicalization authority. Every field is either a reference or an observation
@@ -95,7 +95,7 @@ _TEXT_FIELDS = (
 
 
 class DatasetTruth(BaseModel):
-    """Reference aggregation over existing L1 artifacts (no new identity)."""
+    """Reference aggregation over existing data layer artifacts (no new identity)."""
 
     model_config = ConfigDict(frozen=True)
 

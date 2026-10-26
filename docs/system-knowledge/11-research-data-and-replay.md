@@ -11,24 +11,24 @@
 
 ## 关键 contracts
 
-- DatasetIdentity（byte+logical，`dataset_identity.py`）+ kinds/state/truth（L1 CLOSED）。
-- DatasetTruth = 纯引用聚合，不 mint identity（`l1_dataset_truth.py`）。
-- ReplayManifest（`l1_replay_manifest.py`）：replay 源必须本地；L1 持 authority，L2 只做 Run→Manifest binding。
-- Provider identity、clock ≤1.0s NTP、eligibility（L1 CLOSED）。
+- DatasetIdentity（byte+logical，`dataset_identity.py`）+ kinds/state/truth（数据层（L1）CLOSED）。
+- DatasetTruth = 纯引用聚合，不 mint identity（`dataset_truth.py`）。
+- ReplayManifest（`replay_manifest.py`）：replay 源必须本地；数据层持 authority，研究单元层（L2）只做 Run→Manifest binding。
+- Provider identity、clock ≤1.0s NTP、eligibility（数据层 CLOSED）。
 
 ## 为什么 Research 不直连实时（§5）
 
 实时不可复现。Replay 保证同一 dataset → 同一 input → 可审计重跑；
 可重生成的是 measurement artifact，不可重 mint 的是 identity（fingerprint 绑定 bytes）。
 
-## 信息链 L1–L5 与数据源成本（2026-10-19，对齐 Hyper-Alpha-Arena）
+## 信息链（行情 / 因子 / 新闻 / 资金流 / 大资金）与数据源成本（2026-10-19，对齐 Hyper-Alpha-Arena）
 
-- L1 行情：Binance（public/vision/ccxt/bybit/CoinGecko fallback）+ Hyperliquid 公开
+- 行情：Binance（public/vision/ccxt/bybit/CoinGecko fallback）+ Hyperliquid 公开
   info API（`sources/hyperliquid.py`）。全部免费。
-- L2 因子：`layer2_forecast`（ohlcv/extended features + `flow_features.py`）。派生，免费。
-- L3 新闻：RSS 默认 6 源（CoinDesk/Cointelegraph/crypto.news/news.bitcoin.com/
+- 因子：`layer2_forecast`（ohlcv/extended features + `flow_features.py`）。派生，免费。
+- 新闻：RSS 默认 6 源（CoinDesk/Cointelegraph/crypto.news/news.bitcoin.com/
   Decrypt/CoinJournal，均免费）+ CryptoPanic/Santiment（freemium）+ Tavily（freemium）。
-- L4 资金流：funding/OI fallback 链（Binance/bybit/Gate/Hyperliquid，免费）+
+- 资金流：funding/OI fallback 链（Binance/bybit/Gate/Hyperliquid，免费）+
   aggTrades taker notional/CVD（免费）；Coinglass/Coinalyze 栈需付费 API key。
-- L5 大资金：aggTrades 大单统计（`whale_trade_threshold_usdt`，默认 100k USDT）+
+- 大资金：aggTrades 大单统计（`whale_trade_threshold_usdt`，默认 100k USDT）+
   liquidation feed 栈（Coinglass/Coinalyze 部分付费）+ Santiment 链上（freemium）。

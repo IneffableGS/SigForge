@@ -27,7 +27,7 @@ Truth → Market Data → Dataset Identity → Replay → ResearchRun → Hypoth
 - Governance 主线：Human Gate + Frozen Zone + REAL_TRADING_ELIGIBLE。回答“谁有权决定”，横跨两条主线但只出现在固定检查点。
 
 Research 门（210/10/Claim/Qualification/Candidate/Certification）**不**自动成为
-Production 门；Production 门是 D7-valid + C06/7/8 + attempt + venue + eligibility
+Production 门；Production 门是 有效的生产执行授权（D7）+ 准入链（决策→意图适配器 / 意图闸门 / 执行权限，C06/C07/C08） + attempt + venue + eligibility
 （证据：执行脊柱零阈值字面量，见 41）。
 
 ## 状态色卡（工程状态，非评分）

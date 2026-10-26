@@ -3,7 +3,7 @@
 Governed research replay needs a ``ReplayManifest`` plus an admitted
 ``ResearchDataAdmission``. The legacy entry points stay available for legacy
 tooling -- they are NOT deleted -- but they are classified as
-``legacy_non_admissible`` and can never produce a governed L1->L2 outcome.
+``legacy_non_admissible`` and can never produce a governed data layer → research-unit layer outcome.
 
 Mirrors the shape of ``execution_seam_classification``: one explicit table, an
 unknown path is an error (never a silent default).

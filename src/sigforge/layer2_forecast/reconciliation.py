@@ -1,4 +1,4 @@
-"""Sprint 19: runtime audit reconciliation (read-only cross-store checks).
+"""Runtime audit reconciliation (read-only cross-store checks).
 
 Cross-checks promotion registry, lifecycle events, ensemble snapshots and
 admission receipts to surface bypass / drift / tamper signals. Never writes,

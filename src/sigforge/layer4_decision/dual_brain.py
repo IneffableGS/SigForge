@@ -10,7 +10,7 @@ def compute_dual_brain(
     *,
     threshold: float = 0.2,
 ) -> dict:
-    """Detect L2 temporal vs L3.5 narrative divergence."""
+    """Detect forecast layer temporal vs scenario layer narrative divergence."""
     if forecast is None or scenario is None:
         return {
             "divergent": False,

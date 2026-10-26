@@ -1,6 +1,6 @@
 """Real historical level-1 book (book_ticker) acquisition, provenance, coverage audit, probe protocol.
 
-Data-independent engineering closure for the L1 acquisition mainline. This
+Data-independent engineering closure for the data layer acquisition mainline. This
 module implements every step that can exist before real data is purchased:
 
 - provider-neutral acquisition front-end (``book_ticker_providers`` registry):
@@ -17,7 +17,7 @@ module implements every step that can exist before real data is purchased:
 - probe alignment evidence (matched quote timestamp + staleness, recorded as
   evidence, not as a new gate).
 
-No L1 data is fabricated here. Without credentials or downloaded files every
+No data layer data is fabricated here. Without credentials or downloaded files every
 path returns UNKNOWN (None) and ``venue_verified`` stays False.
 """
 

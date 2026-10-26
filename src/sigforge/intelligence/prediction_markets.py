@@ -101,7 +101,7 @@ Fetcher = Callable[[str], dict[str, float] | Awaitable[dict[str, float]]]
 
 @dataclass
 class PredictionMarketIntelligence:
-    """L1.5 enricher — writes prediction_markets into snapshot metadata."""
+    """Data-enrichment layer enricher — writes prediction_markets into snapshot metadata."""
 
     fetcher: Fetcher | None = None
 

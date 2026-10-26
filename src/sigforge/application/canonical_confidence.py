@@ -1,4 +1,4 @@
-"""Canonical StrategyDecision confidence producer (VS-01).
+"""Canonical StrategyDecision confidence producer.
 
 Semantic owner: Strategy Decision plane (HG-D-1 Q1=B: "该 StrategyDecision 对
 当前策略决策本身的 canonical confidence"). This module consumes Research

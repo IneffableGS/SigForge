@@ -390,7 +390,7 @@ def run_threshold_calibration_evaluation(
 
     klines_path, funding_path, panel_db = resolve_research_paths(snapshot_dir)
     # Certification evidence wiring: when the immutable snapshot carries real
-    # L1 (store + probe manifest), auto-wire the venue gate. Without it the
+    # Data layer (store + probe manifest), auto-wire the venue gate. Without it the
     # provider stays None and every cell fails closed (SPREAD_UNKNOWN).
     if spread_provider is None and probe_manifest is None:
         l1_path, probe_manifest = resolve_l1_snapshot(snapshot_dir)

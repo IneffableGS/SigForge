@@ -379,7 +379,7 @@ def _evaluate_directional_claim(
     M02 (Human Gate APPROVED): CLAIMED is RESEARCH_EXISTENCE_ONLY. Economic truth
     is owned by EconomicQualified; see claim_scope / economic_truth_owner markers.
 
-    No bps noise band is defined (P4-A). Multiplicity stays a Qualification-level
+    No bps noise band is defined. Multiplicity stays a Qualification-level
     criterion (M1-A: LONG+SHORT share one family; no attempt identity is minted).
     The verdict is recomputed from the raw signed returns, so a tampered stored
     statistic can never pass.

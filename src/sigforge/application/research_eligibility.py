@@ -197,7 +197,7 @@ def produce_admission(
     replay_manifest_ref: str | None = None,
     evidence_refs: Sequence[str] = (),
 ) -> ResearchDataAdmission:
-    """Produce the single L1->L2 object; an INELIGIBLE verdict is recorded, not hidden."""
+    """Produce the single data layer → research-unit layer object; an INELIGIBLE verdict is recorded, not hidden."""
     return ResearchDataAdmission(
         dataset_ref=truth.dataset_ref,
         requirement_id=(

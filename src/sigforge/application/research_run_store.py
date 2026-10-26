@@ -72,7 +72,7 @@ def verify_run_binding(
 
 
 # ---------------------------------------------------------------------------
-# L2 canonical class + reference immutability (Slice 2 / L2-I21)
+# Research-unit layer canonical class + reference immutability (Slice 2 / L2-I21)
 # ---------------------------------------------------------------------------
 
 CANONICAL_BOUND = "CANONICAL_BOUND"

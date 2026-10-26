@@ -567,7 +567,7 @@ def run_alpha_gate(
 ) -> Any:
     from sigforge.layer7_evolution.alpha.gate import AlphaGateResult, compute_expected_edge_bps
 
-    # Wave K Phase 2: an ENHANCE_ACTIVE AlphaAuthorityDecision may replace the
+    # An ENHANCE_ACTIVE AlphaAuthorityDecision may replace the
     # forecast-derived edge. None / any other authority state keeps the
     # existing forecast edge path byte-for-byte unchanged. The authority edge
     # is only consumed when it is a real, validated positive value - never
@@ -783,7 +783,7 @@ def run_alpha_decision(
         regime_routing = None
         if regime:
             try:
-                # Sprint 2B: regime conditions the strategy-selection prior
+                # Regime conditions the strategy-selection prior
                 # (advisory only; never touches execution).
                 from sigforge.layer7_evolution.alpha.regime_routing import (
                     route_alpha_by_regime,

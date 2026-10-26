@@ -473,7 +473,7 @@ def register_binance_futures_sources(
         cryptoquant_api_key=cryptoquant_api_key,
         data_dir=data_dir,
     )
-    # Sprint 3A: profile-isolated orderbook timeseries store (listener is
+    # Profile-isolated orderbook timeseries store (listener is
     # lazy-started at factor consumption; never breaks source registration).
     try:
         import logging
@@ -485,7 +485,7 @@ def register_binance_futures_sources(
         logging.getLogger(__name__).warning(
             "orderbook feed wiring skipped", exc_info=True
         )
-    # Sprint 3C: profile-isolated trades timeseries store (listener is
+    # Profile-isolated trades timeseries store (listener is
     # lazy-started at factor consumption; never breaks source registration).
     try:
         import logging

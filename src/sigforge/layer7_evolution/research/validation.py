@@ -1,4 +1,4 @@
-"""Real-data, purged OOS validation harness for Strategy Hypotheses (PHASE 10B).
+"""Real-data, purged OOS validation harness for Strategy Hypotheses.
 
 Loads SOL/USDT 1h klines + funding from the deterministic production dataset,
 applies the canonical cost model, and evaluates each pre-registered hypothesis

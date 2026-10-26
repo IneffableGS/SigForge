@@ -1,4 +1,4 @@
-"""H03 statistical contract — content-addressed design lock (VS-02C).
+"""H03 statistical contract — content-addressed design lock.
 
 This module materializes the Human decisions HD-2 … HD-7 for H03 as a single
 canonical, content-addressed artifact. It is a NON-IDENTITY artifact: it mints

@@ -144,7 +144,7 @@ def _aggregate_reasons(eliminated: tuple["DraftHypothesis", ...]) -> dict[str, i
 
 @dataclass(frozen=True)
 class _SnapshotPlan:
-    """Round-start frozen candidate snapshot (ADR-0507 AD-3 / B2/B3).
+    """Round-start frozen candidate snapshot (ADR-0507 AD-3).
 
     candidates: eligible backlog hypotheses (guardrail ok + factor source),
     frozen and deterministically sorted by hypothesis_id. counts buckets the
@@ -286,7 +286,7 @@ def run_round(
     # Round-start frozen candidate snapshot (ADR-0507 AD-3): built BEFORE
     # generation; eligible backlog hypotheses only; each candidate validated at
     # most once this round; skips (deferred / unsupported / guardrail) are
-    # counted, never written, never kill (B2/B3/B4).
+    # counted, never written, never kill.
     plan = _snapshot_plan(registry)
     approved_ids: list[str] = []
     validated_ids: list[str] = []
@@ -297,7 +297,7 @@ def run_round(
         for hypothesis in plan.candidates:
             try:
                 run = validate_hook(hypothesis)
-            except Exception as exc:  # B1: hook_error isolated per candidate
+            except Exception as exc:  # Hook_error isolated per candidate
                 hook_errors[hypothesis.hypothesis_id] = f"{type(exc).__name__}: {exc}"
                 per_candidate.append(
                     {

@@ -13,7 +13,7 @@ the runtime, which refuses while ``REAL_MEASUREMENT_AUTHORIZED`` is False.
 
 NOT HERE
 --------
-* no Production Strategy / StrategyDecision / TradeIntent / C08 / layer5
+* no Production Strategy / StrategyDecision / TradeIntent / execution authority / layer5
   execution import, and no production eligibility change;
 * no synthetic ResearchRun / ResearchResult / Evidence / Candidate;
 * no store write: the caller decides whether anything is persisted.

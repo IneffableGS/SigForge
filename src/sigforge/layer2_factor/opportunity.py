@@ -37,7 +37,7 @@ class UniverseProvenance(BaseModel):
 
 
 class CandidateOpportunity(BaseModel):
-    """One ranked candidate with full selection provenance (P0-E/P0-D input)."""
+    """One ranked candidate with full selection provenance (P0-D input)."""
 
     symbol: str
     candidate_rank: int

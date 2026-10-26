@@ -19,7 +19,7 @@ ORDERBOOK_TIMESERIES_FACTOR_IDS: list[str] = [
     "ob_depth_slope_trend",
 ]
 
-# Sprint 3C: CVD slope is available from the real trades data plane.
+# CVD slope is available from the real trades data plane.
 CVD_SLOPE_STATUS = "AVAILABLE"
 
 _NEAR_LEVELS = 5

@@ -1,11 +1,11 @@
 """Batch-internal dedup gate G5 (ADR-0501 AD-8).
 
-L1 = claim-key hash (source + expected_direction + regime|context). The
+Data layer = claim-key hash (source + expected_direction + regime|context). The
 falsifiable envelope (ic_range / invalidation_condition) is deliberately NOT
 in the claim key: envelope differences are CONDITIONING / EXTENDS_PRIOR
 material, not new claims.
 
-L2 = lineage collision: EXTENDS_PRIOR / COUNTER_HYPOTHESIS drafts against the
+Forecast layer = lineage collision: EXTENDS_PRIOR / COUNTER_HYPOTHESIS drafts against the
 same parent with the same modification are duplicates.
 
 Within a batch, the first occurrence is kept; later duplicates are ELIMINATED
@@ -33,7 +33,7 @@ REASON_DEDUP_LINEAGE = "DEDUP_LINEAGE"
 
 
 def claim_key(draft: DraftHypothesis) -> str:
-    """L1 claim key: source + direction + (context | regime). Envelope excluded."""
+    """Data layer claim key: source + direction + (context | regime). Envelope excluded."""
     payload = {
         "source": draft.source,
         "expected_direction": draft.expected_direction,
@@ -43,7 +43,7 @@ def claim_key(draft: DraftHypothesis) -> str:
 
 
 def lineage_collision_key(draft: DraftHypothesis) -> str | None:
-    """L2 key: same parent + same modification for EXTENDS / COUNTER.
+    """Forecast layer key: same parent + same modification for EXTENDS / COUNTER.
 
     Returns None for lineages that do not carry a parent reference or when the
     reference is missing (the G3 gate would have rejected it already).
@@ -88,7 +88,7 @@ def dedup_eliminations(
 ) -> dict[str, DraftGateVerdict]:
     """Batch-internal G5: map duplicate draft_id -> DEDUP verdict (keep first).
 
-    L1 structural dedup takes precedence over L2 lineage dedup.
+    data layer structural dedup takes precedence over forecast layer lineage dedup.
     """
     seen_l1: dict[str, str] = {}
     seen_l2: dict[str, str] = {}

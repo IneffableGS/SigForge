@@ -40,7 +40,7 @@ class WalkForwardResult:
 
 
 class ForecastWalkForward:
-    """Replay L2 forecasts on historical OHLCV windows and score direction accuracy."""
+    """Replay forecast layer forecasts on historical OHLCV windows and score direction accuracy."""
 
     def __init__(self, engine: ForecastEngine) -> None:
         self._engine = engine

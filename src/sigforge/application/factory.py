@@ -1322,7 +1322,7 @@ class AnalyzeService:
                 )
             return "data_gate_block", dg_reason
 
-        # P0-E: structural provenance validation fails closed before publish.
+        # Structural provenance validation fails closed before publish.
         from sigforge.layer4_decision.provenance import validate_provenance
 
         verdict = validate_provenance(intent)
@@ -1498,7 +1498,7 @@ class AnalyzeService:
                     mode="shadow",
                 )
             elif profile and self._app.settings is not None:
-                # Wave N P2: production shadow runtime - when the resolved
+                # Production shadow runtime - when the resolved
                 # profile enables it, build the real production provider and
                 # run it through the same advisory resolver. Default (flag
                 # off) is untouched.
@@ -1599,7 +1599,7 @@ class AnalyzeService:
                 and intent is not None
                 and state.get("alpha_resolved")
             ):
-                # Wave K Phase 3: evaluate Decision Authority from the resolver
+                # Evaluate Decision Authority from the resolver
                 # output (same registry/health/decay/evidence sources). Only an
                 # approved ENHANCE_ACTIVE verdict is additively bound to the
                 # intent (strategy_source) and may feed the gate; every other
@@ -1651,7 +1651,7 @@ class AnalyzeService:
                 ):
                     intent = bind_authority_to_intent(intent, alpha_authority)
 
-            # P0-D: deterministic decision fusion + risk-based sizing
+            # Deterministic decision fusion + risk-based sizing
             # (decision_fusion_v0 flag, default OFF -> PM heuristic unchanged).
             fusion_verdict = None
             fusion_sizing = None
@@ -1814,7 +1814,7 @@ class AnalyzeService:
                         snapshot,
                         trace,
                     )
-                    # P0-E: canonical provenance assembly (council + alpha +
+                    # Canonical provenance assembly (council + alpha +
                     # opportunity seam) before publish. strategy_source stays a
                     # legacy carrier; build never writes to it.
                     from sigforge.layer4_decision.provenance import build_provenance

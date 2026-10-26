@@ -9,7 +9,7 @@ from sigforge.layer1_data.models import DataKind, DataQuery
 
 
 def regulatory_metadata_for_source(url: str) -> dict[str, str]:
-    """Tag regulatory RSS feeds for L3/L4 weighting."""
+    """Tag regulatory RSS feeds for research layer/decision layer weighting."""
     lower = (url or "").lower()
     if "sec.gov" in lower:
         return {"regulatory_tag": "sec", "impact_hint": "high"}
@@ -129,7 +129,7 @@ class RssNewsSource:
             return items
 
         # fetch_parsed_feed is a blocking HTTP call: run the feeds concurrently
-        # in worker threads so the event loop (and every other L1 fetch in the
+        # in worker threads so the event loop (and every other data layer fetch in the
         # same snapshot) keeps running.
         feeds = await asyncio.gather(
             *(asyncio.to_thread(news_feed_check.fetch_parsed_feed, url) for url in self._feed_urls),

@@ -25,7 +25,7 @@ from typing import Any
 
 
 class ClockSemantics(StrEnum):
-    """The four clocks that may be named in an L1 artifact."""
+    """The four clocks that may be named in a data layer artifact."""
 
     VENUE_EVENT_TIME = "venue_event_time"
     RECEIVE_TIME = "receive_time"

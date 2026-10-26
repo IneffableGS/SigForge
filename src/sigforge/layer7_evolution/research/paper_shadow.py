@@ -58,7 +58,7 @@ def _code_fingerprint() -> str:
 class SimulatedFillConfig:
     fee_bps: Decimal = Decimal("5")
     slippage_bps: Decimal = Decimal("2")
-    spread_bps: Decimal | None = None  # UNKNOWN until real L1 data
+    spread_bps: Decimal | None = None  # UNKNOWN until real data layer data
 
 
 class SimulatedFillAdapter:

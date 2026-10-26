@@ -105,7 +105,7 @@ def register_admin_parsers(parent, *, legacy: bool = False) -> None:
         help=f"{prefix}Run the unique Certification Authority on a sealed EvidencePackage (DEC-CERTAUTH-2026-09-16)",
     )
 
-    # D7 (HG-D7-PRODUCTION-EXECUTION-AUTHORIZATION-001): the only sanctioned
+    # Production authorization (HG-D7-PRODUCTION-EXECUTION-AUTHORIZATION-001): the only sanctioned
     # operator entry that can write a ProductionExecutionAuthorization.
     if not legacy:
         from sigforge.cli.production_authorization import register_parsers as _d7_parsers

@@ -1,7 +1,7 @@
 """Certified candidate -> StrategyEngine -> TradeIntent (sole producer).
 
 When a certified candidate is present, the executable TradeIntent MUST come
-from the StrategyEngine decision, never from the legacy L4/PM council. This
+from the StrategyEngine decision, never from the legacy decision layer/PM council. This
 resolver is the only bridge. Any missing/unknown input fails closed (None),
 so a missing exit plan or equity produces NO intent.
 """

@@ -7,11 +7,11 @@
 1. SigForge 是什么：Crypto Alpha OS（分析+alpha 闭环+受控执行），见 01。
 2. System Map：00（三主线：Research / Production / Governance）。
 3. Research 主线：10→15（数据→replay→run→测量→证据→claim→qualification→certification）。
-4. Production 主线：20→21（authority→decision→intent→C06/7/8→OMS→venue→truth）。
+4. Production 主线：20→21（authority→decision→intent→准入链→OMS→venue→truth）。
 5. Governance 主线：30（门）+ 32（不变量）+ Frozen（11）。
 6. Canonical knowledge：本目录全部（freshness 头为准）；VS-0x 过程文档仅历史。
-   本目录沿用历史代号（D7/D8/C06–C08、L0–L7 等）；代号与规范名称的对照见
-   `docs/architecture/naming-conventions.md` §3，新写内容用规范名称。
+   本目录以规范名称行文，首次出现时括注历史代号（D7/D8/C06–C08、L1/L2 等）；
+   代号与规范名称的对照见 `docs/architecture/naming-conventions.md` §3。
 7. 当前 HEAD：`6068a87`（每份文档头有 Last verified HEAD）。
 8. 最后验证：2026-09-28（ warmed by VS-01A~VS-02C.1 实跑实测）。
 9. 已知 gaps：claim 数据规模（panel 10×210）/ admission 进程 / Evaluation 回环 / cruise（40）。
@@ -21,7 +21,7 @@
 ## 20 问速查（§30）
 
 初衷/全路径/主线/边界/Run/Evidence/Claim/10/210/210≠下单前提/Qualification/
-Candidate/Certification/ fills/Authority/Decision/D7-C08/下单条件/不阻塞项/
+Candidate/Certification/ fills/Authority/Decision/授权与准入链/下单条件/不阻塞项/
 执行前提 → 见 01/10/11/12/13/14/15/20/21/41（CRITICAL 答案：NO，证据 41）。
 
 ## Research-only vs Production（§31 纪律）

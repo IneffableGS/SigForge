@@ -4,7 +4,7 @@ Contract (approved M2-B, Model 2 evidence):
   - source: CryptoHFTData ``binance_futures`` orderbook hourly parquet objects
   - architecture: bounded hourly fetch -> in-memory snapshot/update replay ->
     per-event best bid/ask -> 5s BBO canonical parquet (per symbol per day)
-  - no raw L2 retention; source-object sha256 captured at fetch
+  - no raw forecast layer retention; source-object sha256 captured at fetch
   - fail-closed: missing hour, missing anchor, update-id chain gap (grouped
     current.pu != previous.final u), non-advancing final id, duplicate-with-
     differing-rows, disorder, crossed book, invalid price/qty, source hash
@@ -45,11 +45,11 @@ DECIMAL_TYPE = pa.decimal128(30, 12)
 
 @dataclass(frozen=True)
 class SourceAdapterContract:
-    """Source-neutral contract every L2 source adapter must declare.
+    """Source-neutral contract every forecast layer source adapter must declare.
 
     Source-native validation (schema/snapshot/update/completeness) and
     canonical BBO validation (book invariants, 5s determinism) are two
-    separate layers: proving L2 (book invariants) does NOT prove L3/L4
+    separate layers: proving L2 (book invariants) does NOT prove research layer/decision layer
     (event/source completeness).
     """
 
@@ -97,7 +97,7 @@ def source_native_validation(
 ) -> dict[str, bool]:
     """Declared source-native evidence levels for the CryptoHFTData adapter.
 
-    L0/L1/L2 are achievable; L3 (event completeness) and L4 (source
+    Universe layer/data layer/forecast layer are achievable; research layer (event completeness) and decision layer (source
     completeness) are NOT claimed: the official reply confirms field semantics
     and the pu chain but explicitly provides no raw-frame completeness
     guarantee or per-symbol/hour completeness certificate.

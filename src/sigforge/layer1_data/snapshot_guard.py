@@ -14,7 +14,7 @@ def resolve_min_ohlcv_bars(settings: SigForgeSettings | None = None) -> int:
 
 
 class InsufficientMarketDataError(RuntimeError):
-    """Raised when OHLCV is too sparse to run L2–L4 analysis safely."""
+    """Raised when OHLCV is too sparse to run forecast-to-decision layers analysis safely."""
 
     def __init__(
         self,

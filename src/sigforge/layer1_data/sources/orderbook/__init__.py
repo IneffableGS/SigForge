@@ -1,4 +1,4 @@
-"""Realtime Binance Futures orderbook feed (Sprint 3A)."""
+"""Realtime Binance Futures orderbook feed."""
 
 from sigforge.layer1_data.sources.orderbook.binance_ws import (
     OrderbookDiff,

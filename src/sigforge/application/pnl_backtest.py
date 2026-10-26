@@ -44,7 +44,7 @@ class PnlBacktestResult:
 
 
 class PnlBacktestService(ReplayBacktestService):
-    """L2+L4 historical replay with fees, slippage, and equity curve."""
+    """Forecast-to-decision layers historical replay with fees, slippage, and equity curve."""
 
     async def run(
         self,

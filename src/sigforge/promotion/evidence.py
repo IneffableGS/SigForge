@@ -1,4 +1,4 @@
-"""Sprint 8: evidence binding validation + envelope emitters (additive).
+"""Evidence binding validation + envelope emitters (additive).
 
 The validator is fail-closed: an evidence envelope must bind to
 (model_id, manifest_fingerprint, evidence_name, stage, scope) exactly as the

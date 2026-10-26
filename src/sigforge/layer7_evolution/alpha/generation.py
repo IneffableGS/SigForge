@@ -1,4 +1,4 @@
-"""Sprint 26: alpha signal generation governance ledger.
+"""Alpha signal generation governance ledger.
 
 Records governed generation runs (generator, config fingerprint, symbol,
 horizon, factor set, produced signals/drafts, data provenance). Append-only,

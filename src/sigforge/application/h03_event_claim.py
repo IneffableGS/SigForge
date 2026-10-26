@@ -1,4 +1,4 @@
-"""VS-02C: H03 EVENT research evidence -> canonical Claim Plane -> Qualification.
+"""H03 EVENT research evidence -> canonical Claim Plane -> Qualification.
 
 Approved decisions (Phase B): HD-1=A (DIRECTIONAL_RETURN accepts the EVENT
 observation population) · HD-2=A (sample_n per direction) · HD-3=A (two

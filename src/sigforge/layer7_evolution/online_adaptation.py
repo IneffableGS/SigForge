@@ -24,7 +24,7 @@ from typing import Any
 
 @dataclass(frozen=True)
 class OnlineAdaptationConfig:
-    """Tunable adaptation window / thresholds (Phase 1)."""
+    """Tunable adaptation window / thresholds."""
 
     window_days: int = 7
     min_outcomes: int = 20

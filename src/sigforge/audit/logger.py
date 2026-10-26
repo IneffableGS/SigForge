@@ -125,7 +125,7 @@ class AuditLogger:
         mode: str = "",
         trace_id: str | None = None,
     ) -> None:
-        """Audit a periodic Risk Rule Engine check (Task 2).
+        """Audit a periodic Risk Rule Engine check.
 
         kind ∈ {skipped, untrusted_skip, refresh_error, evaluation_error,
         halt, noop}. Never records credentials.

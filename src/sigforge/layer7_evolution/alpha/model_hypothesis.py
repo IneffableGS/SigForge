@@ -1,4 +1,4 @@
-"""Sprint 13: Alpha <-> Model promotion closure via hypothesis linkage.
+"""Alpha <-> Model promotion closure via hypothesis linkage.
 
 An append-only, profile-isolated registry binds a promoted model_id to the
 AlphaHypothesis it was validated under. This gives the full trace:

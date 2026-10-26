@@ -39,7 +39,7 @@ def mode_from_args(args) -> str:
 def analysis_app(*, with_memory: bool = True):
     """Analysis commands always use mainnet market data (Option A).
 
-    ``with_memory=False`` for read-only checks: they must not open the L6
+    ``with_memory=False`` for read-only checks: they must not open the memory layer
     Chroma store (2026-10-26: ``sf admin ops-gate`` rewrote data/sigforge_chroma).
     """
     from sigforge.application.factory import build_app

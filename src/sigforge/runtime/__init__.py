@@ -1,1 +1,1 @@
-"""SigForge runtime service utilities (WP-02)."""
+"""SigForge runtime service utilities."""

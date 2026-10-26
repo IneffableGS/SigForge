@@ -1,4 +1,4 @@
-"""Windows service (NSSM) command construction (WP-02).
+"""Windows service (NSSM) command construction.
 
 These helpers build commands only; they never register or start a service.
 """
@@ -20,7 +20,7 @@ def build_service_command(
 ) -> dict[str, object]:
     """Build the trading-runtime invocation used by the Windows service.
 
-    WP-08A: the service runs ``serve-trading`` (execution-enabled, trading
+    The service runs ``serve-trading`` (execution-enabled, trading
     profile required), never the observation ``serve``.
     """
     args = [

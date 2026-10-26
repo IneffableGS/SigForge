@@ -2,7 +2,7 @@
 
 > VERIFIED_AT_HEAD · HEAD `6068a87`
 
-- CANONICAL：C06 adapter/C07 gate/C08 authority/D7/claim plane 函数/qualification producer/registry/OMS 边界。
+- CANONICAL：准入链（决策→意图适配器 / 意图闸门 / 执行权限，C06/C07/C08） / 生产执行授权（D7）/ claim plane 函数 /qualification producer/registry/OMS 边界。
 - LEGACY：analyze/trade/serve/workflow/freqtrade/paper/shadow/legacy_adapter/intent_adapter fallback/bench-ep1 脚本/H-BBO-CD（unit 进程）。
 - EXPERIMENTAL：orderbook/BBO、5m cadence、R8 measurement-only。
 - FIXTURE：tests/（隔离）。SYNTHETIC：bench 输出（禁入 measured）。

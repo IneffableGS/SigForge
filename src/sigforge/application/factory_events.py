@@ -1,4 +1,4 @@
-"""SigForge app assembly ? event bus / ledger wiring (D020 behavior-neutral split)."""
+"""SigForge app assembly ? event bus / ledger wiring."""
 
 from __future__ import annotations
 

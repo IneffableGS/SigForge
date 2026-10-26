@@ -40,7 +40,7 @@ from sigforge.application.strategy_engine.strategy_decision_to_intent import (
 
 @dataclass(frozen=True)
 class ProductionProvenanceAssembly:
-    """All read-only stores and resolvers needed by the C07 gate."""
+    """All read-only stores and resolvers needed by the canonical intent gate."""
 
     gate: ProductionCanonicalTradeIntentGate
     strategy_decision_adapter: StrategyDecisionToTradeIntentAdapter
@@ -134,7 +134,7 @@ def build_production_canonical_gate(
     canonical_root: Path | str | None = None,
     clock: Callable | None = None,
 ) -> ProductionCanonicalTradeIntentGate:
-    """Return the default C07 gate for a live/testnet composition root."""
+    """Return the default canonical intent gate for a live/testnet composition root."""
 
     return build_production_provenance_assembly(
         config_dir=config_dir,

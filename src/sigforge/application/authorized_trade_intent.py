@@ -5,16 +5,16 @@ of three already-governed steps. It adds no rule, no threshold, no fallback
 and no second implementation of anything:
 
 1. ``produce_production_execution_authorization`` re-validates the whole
-   canonical foundation graph (C06 adapter validators) and persists the
-   human-approved D7 authorization (Model A, 1 authorization : 1 decision).
-2. ``StrategyDecisionToTradeIntentAdapter.adapt`` verifies the D7 binding
+   canonical foundation graph (decision→intent adapter validators) and persists the
+   human-approved production authorization (Model A, 1 authorization : 1 decision).
+2. ``StrategyDecisionToTradeIntentAdapter.adapt`` verifies the production authorization binding
    (exact-one lookup, scope, expiry, attempt consumption) and the decision,
    then builds the canonical TradeIntent.
 3. The returned intent is checked to carry this call's authorization id,
    closing the lookup-to-use window.
 
 Attempt *consumption* (reserve / mark SUBMITTED) belongs to the submission
-seam (VS-01C): this path authorizes and builds, it never submits.
+seam: this path authorizes and builds, it never submits.
 """
 
 from __future__ import annotations
@@ -32,7 +32,7 @@ from sigforge.contracts.production_execution_authorization import (
 
 
 class AuthorizedTradeIntentError(RuntimeError):
-    """The canonical Decision -> D7 -> Intent path failed fail-closed."""
+    """The canonical Decision -> production authorization -> Intent path failed fail-closed."""
 
 
 @dataclass(frozen=True)

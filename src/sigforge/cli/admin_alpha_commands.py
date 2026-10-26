@@ -12,7 +12,7 @@ def analysis_app(*args, **kwargs):
     """Delegate to ``sigforge.cli.admin.analysis_app`` at call time.
 
     Keeps handler bodies unchanged while preserving the monkeypatch surface on
-    the admin facade (D021).
+    the admin facade.
     """
     from sigforge.cli import admin as _admin
 
@@ -86,7 +86,7 @@ def cmd_ops_gate(args) -> int:
     from sigforge.application.emergency_gate import is_emergency_active
     from sigforge.notifications.feishu import FeishuNotifier
 
-    app = analysis_app(with_memory=False)  # read-only check: no L6 Chroma
+    app = analysis_app(with_memory=False)  # read-only check: no memory layer Chroma
     if app.evaluation_ledger is None or app.settings is None:
         print("evaluation ledger not configured", file=sys.stderr)
         return 1
@@ -242,7 +242,7 @@ def cmd_weights_status(args) -> int:
 
 
 async def cmd_first_order_evidence(args) -> int:
-    """Sprint 3B: read-only first-order live evidence aggregation."""
+    """Read-only first-order live evidence aggregation."""
 
     from pathlib import Path
 
@@ -286,7 +286,7 @@ async def cmd_first_order_evidence(args) -> int:
 
 
 def cmd_hitl_gate(args) -> int:
-    """Sprint 4: read-only Small-Live HITL gate (fail-closed)."""
+    """Read-only Small-Live HITL gate (fail-closed)."""
 
     import json
 
@@ -335,7 +335,7 @@ def cmd_hitl_gate(args) -> int:
 
 
 def cmd_observability_status(args) -> int:
-    """Sprint 5: read-only unified observability status."""
+    """Read-only unified observability status."""
 
     import json
 
@@ -364,7 +364,7 @@ def cmd_observability_status(args) -> int:
 
 
 def cmd_model_manifest(args) -> int:
-    """Sprint 6: read-only inspection of model run manifests."""
+    """Read-only inspection of model run manifests."""
 
     import json
 
@@ -400,7 +400,7 @@ def cmd_model_manifest(args) -> int:
 
 
 def cmd_model_promote(args) -> int:
-    """Sprint 7: fail-closed promotion gate + append-only receipt via CLI.
+    """Fail-closed promotion gate + append-only receipt via CLI.
 
     Reuses the Promotion Gate/Registry from Commit 1; this handler only
     orchestrates them (no duplicated governance logic).
@@ -450,7 +450,7 @@ def cmd_model_promote(args) -> int:
 
 
 def cmd_promotion_history(args) -> int:
-    """Sprint 7: read-only promotion history (never writes the registry)."""
+    """Read-only promotion history (never writes the registry)."""
 
     import json
 
@@ -494,7 +494,7 @@ def cmd_promotion_history(args) -> int:
 
 
 def cmd_model_validation(args) -> int:
-    """Sprint 11: emit model-bound validation evidence envelopes.
+    """Emit model-bound validation evidence envelopes.
 
     Computes nothing itself - it binds already-computed metrics (provided as
     flags) to model_id + manifest_fingerprint and writes Sprint 8 envelopes
@@ -573,7 +573,7 @@ def cmd_model_validation(args) -> int:
 
 
 def cmd_ensemble_snapshot(args) -> int:
-    """Sprint 12: record an append-only ensemble governance snapshot."""
+    """Record an append-only ensemble governance snapshot."""
 
     import json
 
@@ -628,7 +628,7 @@ def cmd_ensemble_snapshot(args) -> int:
 
 
 def cmd_ensemble_status(args) -> int:
-    """Sprint 12: read-only ensemble status (never writes the registry)."""
+    """Read-only ensemble status (never writes the registry)."""
 
     import json
 
@@ -682,7 +682,7 @@ def cmd_ensemble_status(args) -> int:
 
 
 def cmd_model_hypothesis_link(args) -> int:
-    """Sprint 13: record an append-only model <-> hypothesis linkage."""
+    """Record an append-only model <-> hypothesis linkage."""
 
     import json
 
@@ -715,7 +715,7 @@ def cmd_model_hypothesis_link(args) -> int:
 
 
 def cmd_model_hypothesis_links(args) -> int:
-    """Sprint 13: read-only hypothesis linkage history (never writes)."""
+    """Read-only hypothesis linkage history (never writes)."""
 
     import json
 
@@ -761,7 +761,7 @@ def cmd_model_hypothesis_links(args) -> int:
 
 
 def cmd_model_lifecycle(args) -> int:
-    """Sprint 15: human-driven model lifecycle events (init/suspend/status)."""
+    """Human-driven model lifecycle events (init/suspend/status)."""
 
     import json
 
@@ -904,7 +904,7 @@ def cmd_model_lifecycle(args) -> int:
 
 
 def cmd_model_health_check(args) -> int:
-    """Sprint 15: read-only advisory model health (never suspends/writes)."""
+    """Read-only advisory model health (never suspends/writes)."""
 
     import json
 
@@ -931,7 +931,7 @@ def cmd_model_health_check(args) -> int:
 
 
 def cmd_audit_reconcile(args) -> int:
-    """Sprint 19: read-only runtime audit reconciliation (never writes)."""
+    """Read-only runtime audit reconciliation (never writes)."""
 
     import json
 
@@ -951,7 +951,7 @@ def cmd_audit_reconcile(args) -> int:
 
 
 def cmd_ensemble_trace(args) -> int:
-    """Sprint 20: record/read forecast-ensemble traces (ops-triggered)."""
+    """Record/read forecast-ensemble traces (ops-triggered)."""
 
     import json
 
@@ -1031,7 +1031,7 @@ def cmd_ensemble_trace(args) -> int:
 
 
 def cmd_model_revalidation_status(args) -> int:
-    """Sprint 21: read-only revalidation status (never writes)."""
+    """Read-only revalidation status (never writes)."""
 
     import json
 
@@ -1086,7 +1086,7 @@ def cmd_model_revalidation_status(args) -> int:
 
 
 def cmd_online_learning(args) -> int:
-    """Sprint 22: online learning governance (policy/tick/proposal/status)."""
+    """Online learning governance (policy/tick/proposal/status)."""
 
     import json
 
@@ -1161,7 +1161,7 @@ def cmd_online_learning(args) -> int:
 
 
 def cmd_portfolio_snapshot(args) -> int:
-    """Sprint 23: record an append-only multi-asset portfolio snapshot."""
+    """Record an append-only multi-asset portfolio snapshot."""
 
     import json
 
@@ -1211,7 +1211,7 @@ def cmd_portfolio_snapshot(args) -> int:
 
 
 def cmd_portfolio_status(args) -> int:
-    """Sprint 23: read-only portfolio status (never writes)."""
+    """Read-only portfolio status (never writes)."""
 
     import json
 
@@ -1249,7 +1249,7 @@ def cmd_portfolio_status(args) -> int:
 
 
 def cmd_regime_model(args) -> int:
-    """Sprint 24: regime/HMM detector register/status."""
+    """Regime/HMM detector register/status."""
 
     import json
 
@@ -1302,7 +1302,7 @@ def cmd_regime_model(args) -> int:
 
 
 def cmd_regime_evidence(args) -> int:
-    """Sprint 24: emit regime evidence envelope (advisory, scope=system)."""
+    """Emit regime evidence envelope (advisory, scope=system)."""
 
     import json
 
@@ -1355,7 +1355,7 @@ def cmd_regime_evidence(args) -> int:
 
 
 def cmd_regime_status(args) -> int:
-    """Sprint 24: read-only regime governance status (never writes)."""
+    """Read-only regime governance status (never writes)."""
 
     import json
 
@@ -1390,7 +1390,7 @@ def cmd_regime_status(args) -> int:
 
 
 def cmd_alpha_closure(args) -> int:
-    """Sprint 25: alpha research lifecycle closure register/status."""
+    """Alpha research lifecycle closure register/status."""
 
     import json
 
@@ -1468,7 +1468,7 @@ def cmd_alpha_closure(args) -> int:
 
 
 def cmd_alpha_generation(args) -> int:
-    """Sprint 26: alpha signal generation governance run/status."""
+    """Alpha signal generation governance run/status."""
 
     import json
 
@@ -1544,7 +1544,7 @@ def cmd_alpha_generation(args) -> int:
 
 
 def cmd_factor_closure(args) -> int:
-    """Sprint 27: factor -> hypothesis -> signal closure register/status."""
+    """Factor -> hypothesis -> signal closure register/status."""
 
     import json
 
@@ -1620,7 +1620,7 @@ def cmd_factor_closure(args) -> int:
 
 
 def cmd_orderbook_evidence(args) -> int:
-    """Sprint 28: realtime orderbook alpha evidence (read-only + envelope emit)."""
+    """Realtime orderbook alpha evidence (read-only + envelope emit)."""
 
     import json
 
@@ -1881,7 +1881,7 @@ def cmd_alpha_produce(args) -> int:
 
 
 def cmd_alpha_authority_readiness(args) -> int:
-    """Wave K Phase 5: read-only authority readiness gate (never auto-enables)."""
+    """Read-only authority readiness gate (never auto-enables)."""
 
     import json
 
@@ -1921,7 +1921,7 @@ def cmd_alpha_authority_readiness(args) -> int:
 
 
 def cmd_alpha_learning_triggers(args) -> int:
-    """Wave L Phase 3: advisory learning-loop driver + H4 status view."""
+    """Advisory learning-loop driver + H4 status view."""
 
     import json
 
@@ -2030,7 +2030,7 @@ def cmd_alpha_learning_triggers(args) -> int:
 
 
 def cmd_alpha_combination_readiness(args) -> int:
-    """Wave M Phase 5: read-only combination readiness gate (never enables)."""
+    """Read-only combination readiness gate (never enables)."""
 
     import json
 
@@ -2066,7 +2066,7 @@ def cmd_alpha_combination_readiness(args) -> int:
 
 
 def cmd_alpha_runtime_readiness(args) -> int:
-    """Wave N P5: read-only shadow runtime enablement readiness (no enable)."""
+    """Read-only shadow runtime enablement readiness (no enable)."""
 
     import json
 
@@ -2102,7 +2102,7 @@ def cmd_alpha_runtime_readiness(args) -> int:
 
 
 def cmd_multi_asset_signal(args) -> int:
-    """Sprint 29: multi-asset signal snapshot/status."""
+    """Multi-asset signal snapshot/status."""
 
     import json
 
@@ -2172,7 +2172,7 @@ def cmd_multi_asset_signal(args) -> int:
 
 
 def cmd_alpha_generation_closure(args) -> int:
-    """Sprint 30: generation closure register/status."""
+    """Generation closure register/status."""
 
     import json
 
@@ -2247,7 +2247,7 @@ def cmd_alpha_generation_closure(args) -> int:
 
 
 def cmd_online_learning_eligibility(args) -> int:
-    """Sprint 30: read-only online-learning eligibility (never enables)."""
+    """Read-only online-learning eligibility (never enables)."""
 
     import json
 
@@ -2428,7 +2428,7 @@ def cmd_alpha_readiness(args) -> int:
 
 
 def cmd_alpha_registry(args) -> int:
-    """Wave H1: alpha lifecycle registry register/status."""
+    """Alpha lifecycle registry register/status."""
 
     import json
 
@@ -2492,7 +2492,7 @@ def cmd_alpha_registry(args) -> int:
 
 
 def cmd_alpha_health(args) -> int:
-    """Wave H2: read-only alpha health score."""
+    """Read-only alpha health score."""
 
     import json
 
@@ -2527,7 +2527,7 @@ def cmd_alpha_health(args) -> int:
 
 
 def cmd_alpha_decay(args) -> int:
-    """Wave H3: read-only alpha decay assessment."""
+    """Read-only alpha decay assessment."""
 
     import json
 
@@ -2554,7 +2554,7 @@ def cmd_alpha_decay(args) -> int:
 
 
 def cmd_alpha_lifecycle(args) -> int:
-    """Wave H4: alpha promotion governance (human CLI)."""
+    """Alpha promotion governance (human CLI)."""
 
     import json
 
@@ -2660,7 +2660,7 @@ def cmd_alpha_lifecycle(args) -> int:
 
 
 def cmd_alpha_runtime_resolve(args) -> int:
-    """Wave I P3: read-only alpha runtime resolver.
+    """Read-only alpha runtime resolver.
 
     Signals are supplied by the production chain via --signals-json; the
     resolver only filters candidates by governance eligibility. Never invents
