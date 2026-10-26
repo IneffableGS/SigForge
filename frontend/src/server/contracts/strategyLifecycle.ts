@@ -1,6 +1,6 @@
 /**
- * SigForge Canonical Contracts - P3 Continuous Research & Strategy Lifecycle Management
- * Implements Stage 3:
+ * SigForge Canonical Contracts - Strategy Lifecycle & Continuous Research Management
+ * Covers:
  * - Alpha decay detection & automated circuit-breaker revocation
  * - Data drift & Feature drift monitoring (PSI, KS-statistic)
  * - Execution quality monitoring (Implementation Shortfall)

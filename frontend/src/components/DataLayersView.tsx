@@ -78,9 +78,9 @@ export const DataLayersView: React.FC = () => {
     <div className="space-y-4">
       <div className="flex items-center justify-between">
         <div>
-          <h2 className="text-lg font-bold text-slate-100">Data Layers (L1–L5)</h2>
+          <h2 className="text-lg font-bold text-slate-100">市场数据总览</h2>
           <p className="text-xs text-slate-500">
-            L1 行情 · L2 指标/因子 · L3 新闻/事件 · L4 资金流 · L5 大资金行为 — {selectedSymbol}
+            行情 · 指标/因子 · 新闻/事件 · 资金流 · 大额资金行为 — {selectedSymbol}
           </p>
         </div>
         <button
@@ -103,7 +103,7 @@ export const DataLayersView: React.FC = () => {
 
       {data?.available && (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-          <Card title="L1 · 原始行情 (OHLCV)" icon={Database} badge={data.analysis_venue ?? data.timeframe}>
+          <Card title="原始行情 (OHLCV)" icon={Database} badge={data.analysis_venue ?? data.timeframe}>
             <div className="text-xs text-slate-400 mb-2">
               bars: {data.bar_count ?? 0} · last close: <span className="text-slate-200 font-mono">{fmt(last?.close)}</span>
             </div>
@@ -121,7 +121,7 @@ export const DataLayersView: React.FC = () => {
             </table>
           </Card>
 
-          <Card title="L2 · 技术指标 / 因子" icon={Activity} badge="derived">
+          <Card title="技术指标 / 因子" icon={Activity} badge="derived">
             {last ? (
               <div className="grid grid-cols-3 gap-2 text-xs">
                 <div><div className="text-slate-500">MA20</div><div className="font-mono text-slate-200">{fmt(last.ma20)}</div></div>
@@ -136,7 +136,7 @@ export const DataLayersView: React.FC = () => {
             </div>
           </Card>
 
-          <Card title="L3 · 新闻 / 事件" icon={Newspaper} badge={`${data.news_count ?? 0} items`}>
+          <Card title="新闻 / 事件" icon={Newspaper} badge={`${data.news_count ?? 0} items`}>
             {(data.news ?? []).length === 0 ? (
               <div className="text-xs text-slate-500">no recent headlines</div>
             ) : (
@@ -155,7 +155,7 @@ export const DataLayersView: React.FC = () => {
             )}
           </Card>
 
-          <Card title="L4 · 资金流方向" icon={Waves} badge={flow ? String(flow.source ?? '') : 'no flow'}>
+          <Card title="资金流方向" icon={Waves} badge={flow ? String(flow.source ?? '') : 'no flow'}>
             <div className="grid grid-cols-2 gap-2 text-xs">
               <div><div className="text-slate-500">Funding (8h)</div><div className={`font-mono ${(fundingPct ?? 0) >= 0 ? 'text-emerald-400' : 'text-red-400'}`}>{fundingPct === null ? '—' : formatPercent(fundingPct)}</div></div>
               <div><div className="text-slate-500">Open Interest</div><div className="font-mono text-slate-200">{fmt(data.open_interest)}</div></div>
@@ -164,7 +164,7 @@ export const DataLayersView: React.FC = () => {
             </div>
           </Card>
 
-          <Card title="L5 · 大资金行为" icon={Crosshair} badge={flow ? `≥ ${formatCompactUsd(Number(flow.whale_threshold_usdt ?? 0))}` : 'no flow'}>
+          <Card title="大额资金行为" icon={Crosshair} badge={flow ? `≥ ${formatCompactUsd(Number(flow.whale_threshold_usdt ?? 0))}` : 'no flow'}>
             {flow && Number(flow.whale_trade_count ?? 0) >= 0 ? (
               <>
                 <div className="grid grid-cols-3 gap-2 text-xs mb-3">

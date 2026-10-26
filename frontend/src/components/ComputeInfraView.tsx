@@ -1,6 +1,6 @@
 /**
- * SigForge Compute Infrastructure & Worker Pool Component (P4)
- * Implements Stage 4:
+ * SigForge Compute Infrastructure & Worker Pool Component
+ * Covers:
  * - Versioned model weights and experiment artifact vault with SHA-256 integrity verification
  * - Unified Model Lifecycle Engine (Train, Infer, Evaluate) with microsecond quant telemetry
  * - Background Worker Pool with priority queue preemption and strict resource isolation
@@ -13,7 +13,7 @@ import {
   WorkerTask,
   InferenceJobResult,
   EvaluationJobResult,
-} from '../server/contracts/infraP4';
+} from '../server/contracts/computeInfra';
 import {
   Cpu,
   Database,
@@ -32,7 +32,7 @@ import {
 } from 'lucide-react';
 import { apiFetch } from '../utils/api';
 
-export const ComputeInfraP4View: React.FC = () => {
+export const ComputeInfraView: React.FC = () => {
   const [artifacts, setArtifacts] = useState<ModelArtifactManifest[]>([]);
   const [poolStatus, setPoolStatus] = useState<WorkerPoolStatus | null>(null);
   const [tasks, setTasks] = useState<WorkerTask[]>([]);
@@ -49,9 +49,9 @@ export const ComputeInfraP4View: React.FC = () => {
     setLoading(true);
     try {
       const [artRes, poolRes, tasksRes] = await Promise.all([
-        apiFetch('/api/infra/p4/artifacts'),
-        apiFetch('/api/infra/p4/workers/status'),
-        apiFetch('/api/infra/p4/jobs'),
+        apiFetch('/api/infra/artifacts'),
+        apiFetch('/api/infra/workers/status'),
+        apiFetch('/api/infra/jobs'),
       ]);
 
       if (artRes.ok) {
@@ -70,7 +70,7 @@ export const ComputeInfraP4View: React.FC = () => {
         setTasks(t.tasks || []);
       }
     } catch (err) {
-      console.error('Failed to load P4 compute infra data:', err);
+      console.error('Failed to load compute infra data:', err);
     } finally {
       setLoading(false);
     }
@@ -88,7 +88,7 @@ export const ComputeInfraP4View: React.FC = () => {
     try {
       if (taskType === 'INFER') {
         // Fast-path synchronous inference test
-        const res = await apiFetch('/api/infra/p4/unified/infer', {
+        const res = await apiFetch('/api/infra/unified/infer', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
@@ -102,7 +102,7 @@ export const ComputeInfraP4View: React.FC = () => {
         const data = await res.json();
         setLastResult({ type: 'INFER', data: data.result });
       } else if (taskType === 'EVALUATE') {
-        const res = await apiFetch('/api/infra/p4/unified/evaluate', {
+        const res = await apiFetch('/api/infra/unified/evaluate', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
@@ -114,7 +114,7 @@ export const ComputeInfraP4View: React.FC = () => {
         setLastResult({ type: 'EVALUATE', data: data.result });
       } else {
         // Submit background worker task
-        const res = await apiFetch('/api/infra/p4/jobs/submit', {
+        const res = await apiFetch('/api/infra/jobs/submit', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
@@ -141,7 +141,7 @@ export const ComputeInfraP4View: React.FC = () => {
 
   return (
     <div className="space-y-6">
-      {/* Top Banner: Stage 4 Compute Infrastructure */}
+      {/* Top banner: compute infrastructure */}
       <div className="bg-[#0f172a] border border-slate-800 rounded-xl p-5 shadow-xl">
         <div className="flex flex-wrap items-center justify-between gap-4 pb-4 border-b border-slate-800">
           <div className="flex items-center space-x-3">
@@ -151,7 +151,7 @@ export const ComputeInfraP4View: React.FC = () => {
             <div>
               <div className="flex items-center space-x-2">
                 <h2 className="text-base font-extrabold text-slate-100 uppercase tracking-wide">
-                  Stage 4 (P4): AI & Compute Infrastructure
+                  AI 与算力基础设施
                 </h2>
                 <span className="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-cyan-950 text-cyan-400 border border-cyan-800">
                   RESOURCE ISOLATION & ARTIFACT VAULT

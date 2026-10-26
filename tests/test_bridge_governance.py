@@ -76,7 +76,7 @@ def test_status_is_a_public_read(sf):
 
 def test_issue_d7_end_to_end_then_status_lists_it_with_master_fields(chain_client):
     client, chain = chain_client
-    res = client.post("/api/governance/issue-d7", json=_issue_body(chain), headers=AUTH)
+    res = client.post("/api/governance/production-execution-authorization/issue", json=_issue_body(chain), headers=AUTH)
     assert res.status_code == 200, res.text
     issued = res.json()["authorization"]
     assert issued["risk_scope"]["maximum_leverage"] == 3
@@ -100,11 +100,11 @@ def test_issue_d7_end_to_end_then_status_lists_it_with_master_fields(chain_clien
 
 def test_revocation_is_projected_as_latest_record(chain_client):
     client, chain = chain_client
-    auth_id = client.post("/api/governance/issue-d7", json=_issue_body(chain), headers=AUTH).json()[
+    auth_id = client.post("/api/governance/production-execution-authorization/issue", json=_issue_body(chain), headers=AUTH).json()[
         "authorization"
     ]["authorization_id"]
     revoked = client.post(
-        "/api/governance/revoke-d7",
+        "/api/governance/production-execution-authorization/revoke",
         json={"authorization_id": auth_id, "revoked_by": "named-human-approver", "reason": "w2 test"},
         headers=AUTH,
     )
@@ -118,7 +118,7 @@ def test_revocation_is_projected_as_latest_record(chain_client):
 
 def test_attempt_ledger_is_listed_with_master_names(chain_client):
     client, chain = chain_client
-    issued = client.post("/api/governance/issue-d7", json=_issue_body(chain), headers=AUTH).json()["authorization"]
+    issued = client.post("/api/governance/production-execution-authorization/issue", json=_issue_body(chain), headers=AUTH).json()["authorization"]
     attempt = chain.ledger.reserve(
         authorization_id=issued["authorization_id"],
         strategy_decision_id=issued["strategy_decision_id"],
@@ -138,7 +138,7 @@ def test_attempt_ledger_is_listed_with_master_names(chain_client):
 
 def test_string_risk_scope_is_rejected_with_a_clear_message(chain_client):
     client, chain = chain_client
-    res = client.post("/api/governance/issue-d7", json=_issue_body(chain, risk_scope="single_symbol"), headers=AUTH)
+    res = client.post("/api/governance/production-execution-authorization/issue", json=_issue_body(chain, risk_scope="single_symbol"), headers=AUTH)
     assert res.status_code == 422
     assert "risk_scope must be an object" in res.text
     assert chain.auth_store.records() == ()
@@ -148,7 +148,7 @@ def test_string_risk_scope_is_rejected_with_a_clear_message(chain_client):
 def test_risk_scope_bounds_are_required(chain_client, missing):
     client, chain = chain_client
     scope = {k: v for k, v in RISK_SCOPE.items() if k != missing}
-    res = client.post("/api/governance/issue-d7", json=_issue_body(chain, risk_scope=scope), headers=AUTH)
+    res = client.post("/api/governance/production-execution-authorization/issue", json=_issue_body(chain, risk_scope=scope), headers=AUTH)
     assert res.status_code == 422
     assert chain.auth_store.records() == ()
 
@@ -164,20 +164,20 @@ def test_risk_scope_bounds_are_required(chain_client, missing):
 )
 def test_risk_scope_bounds_are_validated(chain_client, scope):
     client, chain = chain_client
-    res = client.post("/api/governance/issue-d7", json=_issue_body(chain, risk_scope=scope), headers=AUTH)
+    res = client.post("/api/governance/production-execution-authorization/issue", json=_issue_body(chain, risk_scope=scope), headers=AUTH)
     assert res.status_code == 422
 
 
 def test_issue_d7_requires_the_api_key(chain_client):
     client, chain = chain_client
     with TestClient(client.app) as anon:
-        assert anon.post("/api/governance/issue-d7", json=_issue_body(chain)).status_code == 401
+        assert anon.post("/api/governance/production-execution-authorization/issue", json=_issue_body(chain)).status_code == 401
     assert chain.auth_store.records() == ()
 
 
 def test_inverted_window_is_a_d7_rejection_not_a_server_error(chain_client):
     client, chain = chain_client
     body = _issue_body(chain, valid_until=(chain.now - timedelta(minutes=5)).isoformat())
-    res = client.post("/api/governance/issue-d7", json=body, headers=AUTH)
+    res = client.post("/api/governance/production-execution-authorization/issue", json=body, headers=AUTH)
     assert res.status_code == 422
-    assert "D7_REJECTED" in res.json()["detail"]
+    assert "AUTHORIZATION_REJECTED" in res.json()["detail"]

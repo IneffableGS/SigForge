@@ -33,7 +33,7 @@ import {
 import { evaluateStrategyLeverage, USER_FAVORITE_LEVERAGE } from '../utils/leverageBrackets';
 import { apiFetch } from '../utils/api';
 import { submitJob, pollJob } from '../utils/jobs';
-import type { IssueD7Body, RevokeD7Body } from '../generated/bodies';
+import type { IssueProductionAuthorizationBody, RevokeProductionAuthorizationBody } from '../generated/bodies';
 import type { KillSwitchStatus } from '../utils/safety';
 import { isNum } from '../utils/math';
 import { useMarketFeed } from '../hooks/useMarketFeed';
@@ -69,7 +69,7 @@ const DEFAULT_AGENT_SEATS: AgentSeat[] = [
   },
   {
     id: 'onchain_flow',
-    name: 'Microstructure L1 Seat',
+    name: 'Microstructure Seat',
     role: 'Orderbook skew, taker aggression & liquidations',
     engine: 'ml',
     weight: 0.25,
@@ -83,7 +83,7 @@ const DEFAULT_AGENT_SEATS: AgentSeat[] = [
   {
     id: 'macro_sentiment',
     name: 'Risk Officer Seat',
-    role: 'ADR-0514 Gate guardian, volatility & macro limits',
+    role: 'Claim-gate guardian, volatility & macro limits',
     engine: 'rule',
     weight: 0.15,
     stance: 'NEUTRAL',
@@ -260,9 +260,9 @@ interface SigForgeContextType {
 
   // Backend Authoritative Operations
   evaluateClaimGate: (hypothesisId: string) => Promise<ClaimVerdict | null>;
-  /** POST /api/governance/issue-d7 (human-approved D7); returns the record or the backend's rejection. */
-  issueD7Authorization: (params: IssueD7Body) => Promise<{ authorization: any | null; error?: string }>;
-  revokeD7Authorization: (authorizationId: string, revokedBy?: string, reason?: string) => Promise<boolean>;
+  /** POST /api/governance/production-execution-authorization/issue (human-approved production execution authorization); returns the record or the backend's rejection. */
+  issueProductionAuthorization: (params: IssueProductionAuthorizationBody) => Promise<{ authorization: any | null; error?: string }>;
+  revokeProductionAuthorization: (authorizationId: string, revokedBy?: string, reason?: string) => Promise<boolean>;
   /** POST /api/simulation/run with a caller-built body (sandbox only, never a venue order). */
   runControlledSimulation: (body: Record<string, any>) => Promise<any>;
   refreshBackendData: () => Promise<void>;
@@ -422,7 +422,7 @@ export const SigForgeProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     setLatestAnalysis(null);
   }, [selectedSymbol]);
 
-  // Run Authoritative Analyze pipeline (Phase 2: L1 -> L2 -> L3 -> L4 Real Backend Engine)
+  // Run the backend analysis pipeline (market data -> forecast -> hypothesis -> decision council)
   const runAnalysis = useCallback(async (symbolOverride?: MarketSymbol, openModal: boolean = true) => {
     const sym = symbolOverride || selectedSymbol;
     const cleanSym = sym.replace('/', '').toUpperCase();
@@ -431,26 +431,26 @@ export const SigForgeProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     }
     setIsAnalyzing(true);
     setAnalysisProgressStep(1);
-    setAnalysisStatusText(`L1 DataHub: Ingesting live OHLCV & Microstructure for ${cleanSym}...`);
+    setAnalysisStatusText(`市场数据：正在接入 ${cleanSym} 的实时 OHLCV 与微结构...`);
 
     addAuditLog({
       level: 'INFO',
       plane: 'Cognition',
-      message: `Analyzing ${sym} across L1->L4 pipeline via server-side quantitative engine.`,
+      message: `Analyzing ${sym} through the server-side analysis pipeline.`,
     });
 
     try {
-      // Step 1: L1 DataHub Ingestion
+      // Step 1: market data ingestion
       await new Promise(r => setTimeout(r, 320));
       setAnalysisProgressStep(2);
-      setAnalysisStatusText(`L2 Predictor: Computing ATR, RSI, EMAs & Volatility Percentiles...`);
+      setAnalysisStatusText(`预测：正在计算 ATR、RSI、EMA 与波动率分位...`);
 
-      // Trigger backend real L1-L4 pipeline
+      // Trigger the backend analysis pipeline
       const res = await apiFetch(`/api/decision/pipeline/analyze?symbol=${cleanSym}&timeframe=1h&targetAccountBalance=${userAccountEquity}`);
 
       await new Promise(r => setTimeout(r, 320));
       setAnalysisProgressStep(3);
-      setAnalysisStatusText(`L3 Hypothesis: Evaluating Trend Follower, Funding Carry & Microstructure...`);
+      setAnalysisStatusText(`假设评估：正在评估趋势跟随、资金费率套息与微结构...`);
 
       if (!res.ok) {
         throw new Error(`Pipeline API returned status ${res.status}`);
@@ -463,7 +463,7 @@ export const SigForgeProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
       await new Promise(r => setTimeout(r, 320));
       setAnalysisProgressStep(4);
-      setAnalysisStatusText(`L4 Council: Deliberating Dynamic Regime Consensus for ${cleanSym}...`);
+      setAnalysisStatusText(`决策委员会：正在推演 ${cleanSym} 的市场状态共识...`);
 
       const analysis = data.analysis;
       setLatestAnalysis(analysis);
@@ -544,12 +544,12 @@ export const SigForgeProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       };
 
       setCouncilConsensus(newConsensus);
-      setAnalysisStatusText(`✓ L1->L4 Deliberation Complete: ${analysis.regime} (${analysis.consensusDirection || overallStance})`);
+      setAnalysisStatusText(`✓ 分析管线推演完成: ${analysis.regime} (${analysis.consensusDirection || overallStance})`);
 
       addAuditLog({
         level: 'INFO',
         plane: 'Cognition',
-        message: `Real L1->L4 Analysis completed for ${sym}. Regime: ${analysis.regime}, Consensus: ${analysis.consensusDirection} (Score: ${analysis.consensusScore ?? '--'}, Conviction: ${isNum(analysis.confidence) ? (analysis.confidence * 100).toFixed(0) : '--'}%).`,
+        message: `Analysis pipeline completed for ${sym}. Regime: ${analysis.regime}, Consensus: ${analysis.consensusDirection} (Score: ${analysis.consensusScore ?? '--'}, Conviction: ${isNum(analysis.confidence) ? (analysis.confidence * 100).toFixed(0) : '--'}%).`,
       });
 
       // Keep step 4 visible and mark analyzed
@@ -567,13 +567,13 @@ export const SigForgeProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     }
   }, [selectedSymbol, userAccountEquity, addAuditLog]);
 
-  // Run Authoritative L1-L4 Pipeline across all Binance universe symbols
+  // Run the analysis pipeline across all Binance universe symbols
   const runUniverseScan = useCallback(async (timeframe: string = '1h') => {
     setIsScanningUniverse(true);
     addAuditLog({
       level: 'INFO',
       plane: 'Cognition',
-      message: `Triggered full Binance universe L1->L4 scan across all tradable symbols.`,
+      message: `Triggered full Binance universe analysis scan across all tradable symbols.`,
     });
 
     try {
@@ -602,7 +602,7 @@ export const SigForgeProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       addAuditLog({
         level: 'INFO',
         plane: 'Cognition',
-        message: `Completed full universe L1->L4 scan: ${sorted.length} symbols ranked. Top Gross Edge: ${sorted[0]?.symbol ?? '--'} (${isNum(sorted[0]?.grossEdgeBps) ? `+${sorted[0].grossEdgeBps} bps` : '-- bps'}).`,
+        message: `Completed full universe analysis scan: ${sorted.length} symbols ranked. Top Gross Edge: ${sorted[0]?.symbol ?? '--'} (${isNum(sorted[0]?.grossEdgeBps) ? `+${sorted[0].grossEdgeBps} bps` : '-- bps'}).`,
       });
 
       return sorted;
@@ -619,7 +619,7 @@ export const SigForgeProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     }
   }, [userAccountEquity, addAuditLog]);
 
-  // Apply Recommended Leverage from L4 Council (supports high-leverage 37x)
+  // Apply recommended leverage from the decision council (supports high-leverage 37x)
   const applyRecommendedLeverage = useCallback((lev?: number) => {
     const targetLev = lev || councilConsensus.recommendedLeverage || USER_FAVORITE_LEVERAGE;
     setSelectedLeverage(targetLev);
@@ -630,7 +630,7 @@ export const SigForgeProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     });
   }, [councilConsensus, addAuditLog]);
 
-  // Evaluate Claim Gate via Backend (ADR-0514)
+  // Evaluate the Alpha validity claim gate via backend (decision record: ADR-0514)
   const evaluateClaimGate = useCallback(async (hypothesisId: string): Promise<ClaimVerdict | null> => {
     try {
       const res = await apiFetch('/api/research/claim-evaluate', {
@@ -646,10 +646,10 @@ export const SigForgeProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     }
   }, []);
 
-  // Issue D7 Authorization via Backend Operator Entry
-  const issueD7Authorization = useCallback(async (params: IssueD7Body): Promise<{ authorization: any | null; error?: string }> => {
+  // Issue a production execution authorization via backend operator entry
+  const issueProductionAuthorization = useCallback(async (params: IssueProductionAuthorizationBody): Promise<{ authorization: any | null; error?: string }> => {
     try {
-      const res = await apiFetch('/api/governance/issue-d7', {
+      const res = await apiFetch('/api/governance/production-execution-authorization/issue', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(params),
@@ -671,15 +671,15 @@ export const SigForgeProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     }
   }, [refreshBackendData]);
 
-  // Revoke D7 Authorization via Backend
-  const revokeD7Authorization = useCallback(async (authorizationId: string, revokedBy?: string, reason?: string): Promise<boolean> => {
+  // Revoke a production execution authorization via backend
+  const revokeProductionAuthorization = useCallback(async (authorizationId: string, revokedBy?: string, reason?: string): Promise<boolean> => {
     try {
-      const payload: RevokeD7Body = {
+      const payload: RevokeProductionAuthorizationBody = {
         authorization_id: authorizationId,
         revoked_by: revokedBy || 'HUMAN_OPERATOR',
         reason: reason || 'Revoked by operator from the web UI',
       };
-      const res = await apiFetch('/api/governance/revoke-d7', {
+      const res = await apiFetch('/api/governance/production-execution-authorization/revoke', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload),
@@ -770,8 +770,8 @@ export const SigForgeProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         applyRecommendedLeverage,
         addAuditLog,
         evaluateClaimGate,
-        issueD7Authorization,
-        revokeD7Authorization,
+        issueProductionAuthorization,
+        revokeProductionAuthorization,
         runControlledSimulation,
         compareModels,
       }}

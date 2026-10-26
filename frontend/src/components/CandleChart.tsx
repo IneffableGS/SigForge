@@ -441,7 +441,7 @@ export const CandleChart: React.FC = () => {
                   ? 'bg-cyan-600 text-slate-950 shadow-sm shadow-cyan-600/30'
                   : 'text-slate-400 hover:text-slate-200 hover:bg-slate-900'
               }`}
-              title="SigForge Quant Pro：自研量化引擎，微秒级极速渲染，原生集成 L1-L4 信号分解与可调 RSI/MACD"
+              title="SigForge Quant Pro：自研量化引擎，微秒级极速渲染，原生集成分析管线信号分解与可调 RSI/MACD"
             >
               <Zap className="w-3 h-3" />
               <span>Quant Pro (自研量化)</span>

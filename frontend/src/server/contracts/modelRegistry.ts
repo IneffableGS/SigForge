@@ -110,7 +110,7 @@ export interface FoundationModelBenchmarkResult {
   gross_edge_bps: number;
   friction_floor_bps: number; // 18.1 bps
   net_edge_bps: number; // gross_edge - friction_floor
-  gate_passed_22bps: boolean; // ADR-0514 Gate (net_edge >= 22.0)
+  gate_passed_22bps: boolean; // Alpha validity claim gate (net_edge >= 22.0; decision record ADR-0514)
   adr0514_verdict: 'CERTIFIED_CANDIDATE' | 'FALSIFIED' | 'INSUFFICIENT';
   onnx_artifact_sha256: string;
   inference_latency_ms: number;

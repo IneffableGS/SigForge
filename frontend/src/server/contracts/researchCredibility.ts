@@ -1,6 +1,6 @@
 /**
- * SigForge Canonical Contracts - P1 Research Credibility & Validation Specification
- * Implements Stage 1:
+ * SigForge Canonical Contracts - Research Credibility & Validation Specification
+ * Covers:
  * - Pre-registered hypothesis catalog & Family-Wise Error Rate (FWER) trial budgeting
  * - Purged & Embargoed Walk-Forward Cross-Validation
  * - Deflated Sharpe Ratio (DSR) computation (Bailey & López de Prado 2014)

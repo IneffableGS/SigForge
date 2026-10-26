@@ -1,4 +1,4 @@
-"""Read-only trade attribution bridge (P2 Task 6).
+"""Read-only trade attribution bridge.
 
 ``GET /api/attribution/{by-symbol|by-regime|by-alpha|by-factor}?kind=``
 

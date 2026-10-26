@@ -16,9 +16,9 @@ RESET_BODY = {"confirm": "NOT_THE_TOKEN", "reason": "test", "operator": "test"}
 WRITE_ROUTES = [
     ("/api/governance/kill-switch", RESET_BODY),
     ("/api/governance/kill-switch/reset", RESET_BODY),
-    ("/api/governance/issue-d7", {}),
-    ("/api/governance/revoke-d7", {}),
-    ("/api/research/p1/deflated-sharpe", {}),
+    ("/api/governance/production-execution-authorization/issue", {}),
+    ("/api/governance/production-execution-authorization/revoke", {}),
+    ("/api/research/deflated-sharpe", {}),
     ("/api/binance/order", {}),
 ]
 

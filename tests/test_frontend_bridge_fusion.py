@@ -76,7 +76,7 @@ def test_issue_d7_fails_closed_on_unknown_decision(tmp_path):
     app.state.sf = SF()
     c = TestClient(app)
     res = c.post(
-        "/api/governance/issue-d7",
+        "/api/governance/production-execution-authorization/issue",
         json={
             "strategy_decision_id": "sd-1",
             "approved_by": "human",
@@ -91,7 +91,7 @@ def test_issue_d7_fails_closed_on_unknown_decision(tmp_path):
         },
     )
     assert res.status_code == 422
-    assert "D7_REJECTED" in res.json()["detail"]
+    assert "AUTHORIZATION_REJECTED" in res.json()["detail"]
 
 
 def test_revoke_d7_fails_closed_on_unknown_authorization(tmp_path):
@@ -104,11 +104,11 @@ def test_revoke_d7_fails_closed_on_unknown_authorization(tmp_path):
     app.state.sf = SF()
     c = TestClient(app)
     res = c.post(
-        "/api/governance/revoke-d7",
+        "/api/governance/production-execution-authorization/revoke",
         json={"authorization_id": "auth-1", "revoked_by": "human", "reason": "ops"},
     )
     assert res.status_code == 422
-    assert "D7_REVOKE_REJECTED" in res.json()["detail"]
+    assert "AUTHORIZATION_REVOKE_REJECTED" in res.json()["detail"]
 
 
 def test_cost_model_returns_production_constant(client):
@@ -120,15 +120,15 @@ def test_cost_model_returns_production_constant(client):
 def test_not_wired_endpoints_are_explicit_501(client):
     for path in (
         "/api/simulation/four-truths",
-        "/api/infra/p4/jobs",
-        "/api/research/p1/walk-forward",
+        "/api/infra/jobs",
+        "/api/research/walk-forward",
     ):
-        res = client.get(path) if path in ("/api/simulation/four-truths", "/api/infra/p4/jobs") else client.post(path)
+        res = client.get(path) if path in ("/api/simulation/four-truths", "/api/infra/jobs") else client.post(path)
         assert res.status_code == 501, path
 
 
 def test_evaluate_d8_delegates_fail_closed(client):
-    res = client.post("/api/governance/evaluate-d8", json={})
+    res = client.post("/api/governance/production-execution-eligibility/evaluate", json={})
     assert res.status_code == 200
     verdict = res.json()["verdict"]
     # All-false inputs must produce an ineligible verdict (never PASS by default).
@@ -142,7 +142,7 @@ def test_deflated_sharpe_endpoint_computes(client):
     rng = random.Random(3)
     returns = [rng.gauss(0.0003, 0.01) for _ in range(200)]
     res = client.post(
-        "/api/research/p1/deflated-sharpe",
+        "/api/research/deflated-sharpe",
         json={"returns": returns, "number_of_trials": 10},
     )
     assert res.status_code == 200
@@ -152,7 +152,7 @@ def test_deflated_sharpe_endpoint_computes(client):
 
 
 def test_deflated_sharpe_endpoint_validates(client):
-    res = client.post("/api/research/p1/deflated-sharpe", json={"returns": [0.1]})
+    res = client.post("/api/research/deflated-sharpe", json={"returns": [0.1]})
     assert res.status_code == 422
     assert "DSR_INPUT_INVALID" in res.json()["detail"]
 

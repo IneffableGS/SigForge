@@ -1,7 +1,7 @@
 """Controlled-simulation bridge for the React frontend (master contract).
 
 Serves ``POST /api/simulation/run`` (+ ``/simulation/execute`` alias),
-``GET /api/simulation/p2/ledger-state`` and ``GET /api/simulation/p2/wal-records``
+``GET /api/simulation/ledger-state`` and ``GET /api/simulation/wal-records``
 in the shapes master's ``SimulationService`` / ``PersistentLedgerService``
 return, backed by the real production E2E simulation chain
 (``application.production_simulation.chain.run_simulation``) and its
@@ -22,7 +22,9 @@ Safety properties:
   ``production_state_unchanged``.
 * No fabricated economics: the chain has no exit leg, slippage model or fee
   model, so ``economic_sample``/``research_intent``/PnL/slippage are ``null``.
-  The chain does not evaluate D7/C07/C08, so those gate flags are ``null``
+  The chain does not evaluate the production authorization or the intent /
+  execution admission gates, so those gate flags (``c07_passed`` /
+  ``c08_passed``, master field names) are ``null``
   and no authorization is consumed.
 """
 
@@ -340,7 +342,7 @@ async def _handle_simulation(request: Request) -> Any:
             ],
             intent=_intent_view(req, intent_id=None, status="REJECTED"),
         )
-    # Fail closed on explicit negative operator assertions (master D8 semantics).
+    # Fail closed on explicit negative operator assertions (master eligibility semantics).
     for flag, code in (
         ("hitl", "HITL_NOT_CONFIRMED"),
         ("runtime_ready", "RUNTIME_NOT_READY"),
@@ -427,7 +429,8 @@ async def _handle_simulation(request: Request) -> Any:
         notes=[
             "The chain sizes the order from requestedPrice x requestedQty and fills at the "
             "FakeExchange fixture quote; filled_qty/avg_fill_price come from the simulation evidence.",
-            "D7/C07/C08 are not evaluated by the engineering simulation chain; no authorization is consumed.",
+            "Production authorization and the intent / execution admission gates are not evaluated by the "
+            "engineering simulation chain; no authorization is consumed.",
             "No exit leg, fee or slippage model: economic_sample/research_intent are null.",
         ],
     )
@@ -530,7 +533,8 @@ def _read_records(app: Any, limit: int) -> list[dict[str, Any]]:
     return records[-limit:] if limit > 0 else records
 
 
-@router.get("/simulation/p2/wal-records")
+@router.get("/simulation/wal-records")
+@router.get("/simulation/p2/wal-records", include_in_schema=False)  # legacy alias
 async def bridge_simulation_wal_records(request: Request, limit: int = 100) -> Any:
     limit = max(1, min(int(limit), 1000))
     try:
@@ -568,7 +572,8 @@ def _ledger_state(app: Any) -> dict[str, Any]:
     }
 
 
-@router.get("/simulation/p2/ledger-state")
+@router.get("/simulation/ledger-state")
+@router.get("/simulation/p2/ledger-state", include_in_schema=False)  # legacy alias
 async def bridge_simulation_ledger_state(request: Request) -> Any:
     try:
         state = await asyncio.to_thread(_ledger_state, request.app.state.sf)

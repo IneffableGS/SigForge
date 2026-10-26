@@ -141,7 +141,7 @@ export const MarketRadar: React.FC = () => {
           <div className="flex items-center space-x-2">
             <Globe className="w-4 h-4 text-cyan-400" />
             <h3 className="font-extrabold text-sm text-slate-100">
-              L3 Narrative Radar: Curated Fast Feeds & Macro Triggers
+              叙事雷达：精选快讯与宏观触发
             </h3>
           </div>
 

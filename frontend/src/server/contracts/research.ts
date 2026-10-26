@@ -1,6 +1,6 @@
 /**
  * SigForge Canonical Contracts - Research & Evidence Plane
- * Governed by ADR-0514, ADR-0513, ADR-0510, ADR-0509
+ * Decision records: ADR-0514, ADR-0513, ADR-0510, ADR-0509
  */
 
 export type MeasurementSource = 'measured' | 'injected' | 'synthetic';
@@ -57,7 +57,7 @@ export interface ValidationEvidence {
 }
 
 /**
- * ADR-0514 ClaimPolicy v1: Independent Claim Plane Thresholds
+ * ClaimPolicy v1 (decision record ADR-0514): independent claim-plane thresholds
  * AND hard gates: all conditions must pass
  */
 export interface ClaimPolicy {

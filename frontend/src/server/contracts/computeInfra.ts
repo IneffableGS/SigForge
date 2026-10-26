@@ -1,6 +1,6 @@
 /**
- * SigForge Canonical Contracts - P4 AI & Compute Infrastructure Specification
- * Implements Stage 4:
+ * SigForge Canonical Contracts - AI & Compute Infrastructure Specification
+ * Covers:
  * - Versioned model weights and experiment artifact storage with SHA-256 verification
  * - Unified Model Lifecycle Engine interface (Train, Infer, Evaluate)
  * - Background Worker Pool with task queuing and resource isolation

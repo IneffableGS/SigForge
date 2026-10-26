@@ -176,7 +176,7 @@ const MainAppContent: React.FC = () => {
                           <h3 className="font-extrabold text-sm text-slate-100">Council Deliberation</h3>
                         </div>
                         <span className="text-[10px] font-mono uppercase px-2 py-0.5 rounded bg-cyan-950 text-cyan-400 border border-cyan-800">
-                          L4 Quorum
+                          决策委员会
                         </span>
                       </div>
 
@@ -211,7 +211,7 @@ const MainAppContent: React.FC = () => {
                         </div>
 
                         <div className="flex items-baseline justify-between">
-                          <span className="text-xs font-mono text-slate-400">L2 Horizon (12h):</span>
+                          <span className="text-xs font-mono text-slate-400">预测 12h 收益:</span>
                           <span className="text-xs font-mono font-bold text-emerald-400">
                             {formatBps(councilConsensus.horizonBpsExpected.h12)}
                           </span>
@@ -236,7 +236,7 @@ const MainAppContent: React.FC = () => {
                         className="w-full py-2 rounded-lg bg-gradient-to-r from-cyan-950 via-slate-900 to-indigo-950 hover:border-cyan-500 text-xs font-bold text-cyan-300 border border-cyan-800/80 transition-all flex items-center justify-center space-x-1.5 shadow-sm shadow-cyan-950/40"
                       >
                         <Zap className={`w-3.5 h-3.5 text-cyan-400 ${isAnalyzing ? 'animate-bounce' : ''}`} />
-                        <span>{isAnalyzing ? 'Analyzing L1→L4 Pipeline...' : 'Run L1→L4 Pipeline & Inspect'}</span>
+                        <span>{isAnalyzing ? '分析管线运行中...' : '运行分析管线并查看'}</span>
                       </button>
 
                       <div className="flex items-center space-x-2">
@@ -330,7 +330,7 @@ const MainAppContent: React.FC = () => {
                         onClick={() => setTradingSubTab('execution')}
                         className="w-full py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-bold text-slate-200 border border-slate-700 transition-all flex items-center justify-center space-x-1"
                       >
-                        <span>Open Full L5 Execution OMS</span>
+                        <span>打开执行台（OMS）</span>
                         <ArrowRight className="w-3.5 h-3.5" />
                       </button>
                     </div>
@@ -362,8 +362,8 @@ const MainAppContent: React.FC = () => {
             {/* Sub-workbench Switcher */}
             <div className="flex items-center space-x-2 border-b border-slate-800 pb-2">
               {[
-                { id: 'evidence', label: 'Alpha Validation & Evidence', icon: BookOpen },
-                { id: 'lifecycle', label: 'Strategy Lifecycle Registry', icon: Layers },
+                { id: 'evidence', label: 'Alpha 验证与证据', icon: BookOpen },
+                { id: 'lifecycle', label: '策略生命周期', icon: Layers },
                 { id: 'radar', label: 'Market Radar & Macro Flow', icon: Activity },
                 { id: 'attribution', label: 'Trade Attribution', icon: Layers },
               ].map(sub => {

@@ -1,6 +1,6 @@
 /**
- * SigForge Canonical Contracts - P2 Persistent Economic Ledger & Reconciled Execution
- * Implements Stage 2:
+ * SigForge Canonical Contracts - Persistent Economic Ledger & Reconciled Execution
+ * Covers:
  * - Persistent Write-Ahead Log (WAL) Attempt Ledger
  * - Atomic execution locking & Race-condition protection
  * - Calibrated Slippage & Market Impact Microstructure Model

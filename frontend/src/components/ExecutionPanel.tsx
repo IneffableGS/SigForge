@@ -888,13 +888,13 @@ export const ExecutionPanel: React.FC = () => {
                 ))}
             </div>
 
-            {/* L4 Council Recommended Leverage Banner */}
+            {/* Decision council recommended leverage banner */}
             {councilConsensus?.recommendedLeverage && (
               <div className="p-2.5 rounded-lg bg-indigo-950/50 border border-indigo-500/40 text-xs font-mono flex items-center justify-between gap-2">
                 <div className="flex items-center gap-1.5 text-indigo-300">
                   <Sparkles className="w-4 h-4 text-indigo-400 shrink-0" />
                   <div>
-                    <span>L4 策略推荐杠杆: <strong className="text-indigo-200">{councilConsensus.recommendedLeverage}x</strong></span>
+                    <span>决策委员会推荐杠杆: <strong className="text-indigo-200">{councilConsensus.recommendedLeverage}x</strong></span>
                     <span className="text-[10px] text-slate-400 block">{councilConsensus.recommendedLeverageRationale}</span>
                   </div>
                 </div>
@@ -1189,7 +1189,7 @@ export const ExecutionPanel: React.FC = () => {
 
             {recentFills.length === 0 ? (
               <div className="py-6 text-center text-slate-400 text-xs font-mono">
-                模拟账户暂无成交（模拟成交不进入 L7 Evolution）。
+                模拟账户暂无成交（模拟成交不进入进化层）。
               </div>
             ) : (
               <div className="overflow-x-auto mt-3">

@@ -4,17 +4,17 @@
 (``kill_switch_active`` / ``kill_switch`` / ``source``) and fills master's
 ``authorizations[]`` / ``attempt_ledger[]`` from the real append-only stores:
 
-* D7 authorizations: ``ProductionExecutionAuthorizationStore.records()``,
+* Production execution authorizations: ``ProductionExecutionAuthorizationStore.records()``,
   projected to the LATEST record per ``authorization_id`` (a revocation is an
   append-only superseding row; history stays in the store).
 * Attempts: ``ProductionExecutionAttemptLedger.records()``, projected to the
   latest state row per ``attempt_id``.
 
-Both are resolved through the same composition as the D7 issue/revoke routes
+Both are resolved through the same composition as the authorization issue/revoke routes
 (``sf`` attributes when wired, else the cold-start provenance assembly under
 ``<data_dir>/canonical``). Records carry both the bridge field names and the
 master aliases the UI reads (``maximum_notional_usdt``, ``valid_until_utc``,
-``is_revoked``, ...). Fields D7 does not define (``maximum_position_pct``) are
+``is_revoked``, ...). Fields the authorization contract does not define (``maximum_position_pct``) are
 ``null``. Read-only: nothing here writes, revokes or evaluates eligibility.
 """
 
@@ -65,7 +65,7 @@ def _float_or_none(value: Any) -> float | None:
 
 
 def authorization_view(record: Any, *, history: int, consumed: int | None, now: datetime) -> dict[str, Any]:
-    """D7 record (bridge names) + master aliases + derived lifecycle state."""
+    """Authorization record (bridge names) + master aliases + derived lifecycle state."""
     from sigforge.contracts.production_execution_authorization import (
         STATUS_REVOKED,
         evaluate_authorization_state,
@@ -104,7 +104,7 @@ def attempt_view(record: Any) -> dict[str, Any]:
 
 @router.get("/governance/status")
 async def bridge_governance_status(request: Request) -> dict[str, Any]:
-    """Kill switch (SafetyStateMachine) + real D7 authorizations and attempt ledger.
+    """Kill switch (SafetyStateMachine) + real production authorizations and attempt ledger.
 
     An unreadable kill-switch state is ``None`` (UNKNOWN), never a fail-open
     ``False``; unreadable stores give empty lists plus ``*_error``.
@@ -163,7 +163,7 @@ async def bridge_governance_status(request: Request) -> dict[str, Any]:
         "d8_status": {
             "real_trading_eligible": False,
             "fail_closed": True,
-            "note": "status view only; D8 is evaluated per intent by POST /api/governance/evaluate-d8",
+            "note": "status view only; eligibility is evaluated per intent by POST /api/governance/production-execution-eligibility/evaluate",
         },
         "source": source,
         "authorizations_source": "production-execution-authorization-store",

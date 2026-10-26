@@ -209,9 +209,6 @@ export const SettingsChannelCenter: React.FC = () => {
             <div>
               <h1 className="text-xl font-extrabold text-slate-100 flex items-center gap-2">
                 Settings & Multi-Channel Alert Center
-                <span className="text-xs px-2 py-0.5 rounded bg-cyan-900/60 text-cyan-300 border border-cyan-700/80 font-mono">
-                  Phase 3 Enterprise
-                </span>
               </h1>
               <p className="text-xs text-slate-400 mt-0.5">
                 Unified SMTP Email & Lark/Feishu Robot notification pipelines with 5-minute intelligent aggregation
@@ -608,8 +605,8 @@ export const SettingsChannelCenter: React.FC = () => {
                 },
                 {
                   id: 'notify_on_gate_violation',
-                  title: 'D8 / C08 Governance Policy Gate Violation',
-                  desc: 'Alert when an execution attempt without valid HITL approval or D7 auth is rejected.',
+                  title: '生产执行资格 / 执行准入拒绝',
+                  desc: 'Alert when an execution attempt without valid HITL approval or production execution authorization is rejected.',
                   checked: config.rules.notify_on_gate_violation,
                   color: 'text-amber-400',
                 },

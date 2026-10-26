@@ -1,6 +1,6 @@
 /**
- * SigForge Canonical Contracts - P0 Baseline Manifest & Integrity Specification
- * Implements Stage 0: Freeze baseline and establish trustworthy delivery evidence
+ * SigForge Canonical Contracts - Baseline Manifest & Integrity Specification
+ * Scope: freeze baseline and establish trustworthy delivery evidence
  */
 
 export interface ComponentFingerprint {

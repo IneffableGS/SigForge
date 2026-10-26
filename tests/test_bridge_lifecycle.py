@@ -1,4 +1,4 @@
-"""/api/lifecycle/p3/* bridge: read-only views over real lifecycle stores; writes stay 501."""
+"""/api/lifecycle/* bridge: read-only views over real lifecycle stores; writes stay 501."""
 
 from __future__ import annotations
 
@@ -58,7 +58,7 @@ class _Monitor:
 
 
 def test_decay_empty_runtime_has_no_trackers(client):
-    body = client.get("/api/lifecycle/p3/decay").json()
+    body = client.get("/api/lifecycle/decay").json()
     assert body["decay_trackers"] == []
     assert body["source"] == "alpha-decay-monitor"
     assert body["snapshot"]["sample_count"] == 0
@@ -66,7 +66,7 @@ def test_decay_empty_runtime_has_no_trackers(client):
 
 
 def test_decay_requested_symbol_without_samples_is_insufficient(client):
-    [tracker] = client.get("/api/lifecycle/p3/decay?symbol=ETH/USDT").json()["decay_trackers"]
+    [tracker] = client.get("/api/lifecycle/decay?symbol=ETH/USDT").json()["decay_trackers"]
     assert MASTER_TRACKER_FIELDS <= set(tracker)
     assert tracker["decay_status"] == "INSUFFICIENT"
     assert tracker["baseline_net_edge_bps"] is None
@@ -84,7 +84,7 @@ def test_decay_trackers_follow_live_alpha_pairs_and_halt_threshold(client, sf, m
     monkeypatch.setattr(
         bridge_lifecycle, "_live_alpha_pairs", lambda _sf, _w: [("SOL/USDT", "trending"), ("BTC/USDT", "")]
     )
-    trackers = {t["tracker_id"]: t for t in client.get("/api/lifecycle/p3/decay").json()["decay_trackers"]}
+    trackers = {t["tracker_id"]: t for t in client.get("/api/lifecycle/decay").json()["decay_trackers"]}
     assert trackers["SOL/USDT|trending"]["decay_status"] == "DECAYING"
     assert trackers["SOL/USDT|trending"]["halt_threshold"] == sf.settings.alpha.decay_halt_threshold
     assert trackers["BTC/USDT|all"]["decay_status"] == "HEALTHY"
@@ -93,13 +93,13 @@ def test_decay_trackers_follow_live_alpha_pairs_and_halt_threshold(client, sf, m
 
 def test_decay_without_monitor_reports_not_wired(client, sf):
     sf.alpha_decay_monitor = None
-    body = client.get("/api/lifecycle/p3/decay").json()
+    body = client.get("/api/lifecycle/decay").json()
     assert body["decay_trackers"] == []
     assert body["source"] == "alpha-decay-monitor:not-wired"
 
 
 def test_drift_has_no_fabricated_metrics(client):
-    body = client.get("/api/lifecycle/p3/drift").json()
+    body = client.get("/api/lifecycle/drift").json()
     assert body["drift_metrics"] == []
     assert body["drift_monitor"]["available"] is False
     assert body["model_lifecycle"] == []
@@ -109,7 +109,7 @@ def test_drift_lists_real_model_lifecycle_state(client, sf):
     registry = ModelLifecycleRegistry(sf.data_dir / "model_governance" / "model_lifecycle.db")
     registry.init(operator="ops")
     registry.record_event("ml-direction-BTC-h6", EVENT_SUSPENDED, reason="drift review", operator="ops")
-    [model] = client.get("/api/lifecycle/p3/drift").json()["model_lifecycle"]
+    [model] = client.get("/api/lifecycle/drift").json()["model_lifecycle"]
     assert model["model_id"] == "ml-direction-BTC-h6"
     assert model["lifecycle_state"] == "suspended"
     assert model["health"] is None
@@ -121,7 +121,7 @@ def _ledger_rows(path) -> int:
 
 
 def test_knowledge_base_empty_without_ledger(client):
-    body = client.get("/api/lifecycle/p3/knowledge-base").json()
+    body = client.get("/api/lifecycle/knowledge-base").json()
     assert body["knowledge"] == []
     assert body["source"] == "alpha-lifecycle-ledger:absent"
 
@@ -134,7 +134,7 @@ def test_knowledge_base_lists_falsified_hypotheses_without_writing(client, sf):
     ledger.close()
     before = _ledger_rows(path)
 
-    body = client.get("/api/lifecycle/p3/knowledge-base").json()
+    body = client.get("/api/lifecycle/knowledge-base").json()
     [entry] = body["knowledge"]
     assert entry["hypothesis_id"] == "H01"
     assert entry["factor_name"] == "funding_zscore"
@@ -147,7 +147,7 @@ def test_knowledge_base_lists_falsified_hypotheses_without_writing(client, sf):
 
 
 def test_recommendations_are_pending_drafts(client, sf):
-    assert client.get("/api/lifecycle/p3/recommendations").json()["recommendations"] == []
+    assert client.get("/api/lifecycle/recommendations").json()["recommendations"] == []
     DraftStore(sf.data_dir / "alpha_drafts.json").save(
         DraftHypothesis(
             draft_id="DR-W2-1",
@@ -161,7 +161,7 @@ def test_recommendations_are_pending_drafts(client, sf):
             extends_prior="H01",
         )
     )
-    body = client.get("/api/lifecycle/p3/recommendations").json()
+    body = client.get("/api/lifecycle/recommendations").json()
     [rec] = body["recommendations"]
     assert rec["recommendation_id"] == "DR-W2-1"
     assert rec["approval_status"] == "PENDING_HUMAN_APPROVAL"
@@ -172,7 +172,7 @@ def test_recommendations_are_pending_drafts(client, sf):
     assert body["source"] == "alpha-draft-store"
 
 
-@pytest.mark.parametrize("path", ["/api/lifecycle/p3/decay-record", "/api/lifecycle/p3/recommendations/approve"])
+@pytest.mark.parametrize("path", ["/api/lifecycle/decay-record", "/api/lifecycle/recommendations/approve"])
 def test_lifecycle_writes_stay_not_wired(client, path):
     with TestClient(client.app) as anon:
         assert anon.post(path, json={}).status_code == 401

@@ -151,7 +151,7 @@ export const AlphaScorecardView: React.FC = () => {
         </div>
       </div>
 
-      {/* Subtab Navigation: P3 Continuous Lifecycle vs Hypothesis Scorecard */}
+      {/* Subtab navigation: strategy lifecycle vs hypothesis scorecard */}
       <div className="flex items-center space-x-2 border-b border-slate-800 pb-2">
         <button
           onClick={() => setSubTab('lifecycle')}
@@ -162,7 +162,7 @@ export const AlphaScorecardView: React.FC = () => {
           }`}
         >
           <Layers className="w-4 h-4" />
-          <span>Stage 3 (P3): Continuous Lifecycle, Decay &amp; Falsification Memory</span>
+          <span>策略生命周期：衰减与证伪记忆</span>
         </button>
 
         <button

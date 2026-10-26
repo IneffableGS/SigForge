@@ -161,7 +161,7 @@ export const DecisionCouncil: React.FC<{ onNavigateToExecution?: () => void }> =
           <div className="flex items-center space-x-2">
             <span className={`w-2.5 h-2.5 rounded-full ${isAnalyzing ? 'bg-cyan-400 animate-ping' : 'bg-emerald-400'}`}></span>
             <span className="text-xs font-bold text-slate-200">
-              {isAnalyzing ? 'L1→L4 Cognition Pipeline Running' : 'L1→L4 Pipeline Verified Operational'}
+              {isAnalyzing ? '分析管线运行中' : '分析管线运行正常'}
             </span>
             <span className="px-1.5 py-0.2 rounded text-[10px] font-mono bg-cyan-950 text-cyan-400 border border-cyan-800">
               {selectedSymbol}
@@ -174,7 +174,7 @@ export const DecisionCouncil: React.FC<{ onNavigateToExecution?: () => void }> =
               disabled={isAnalyzing}
               className="px-2 py-0.5 rounded text-[10px] font-bold bg-cyan-600/20 hover:bg-cyan-600/40 text-cyan-300 border border-cyan-700/60 transition-all"
             >
-              {isAnalyzing ? 'Running...' : 'Run L1→L4'}
+              {isAnalyzing ? 'Running...' : '运行分析管线'}
             </button>
           </div>
         </div>
@@ -182,10 +182,10 @@ export const DecisionCouncil: React.FC<{ onNavigateToExecution?: () => void }> =
         {/* Stepper bubbles */}
         <div className="grid grid-cols-4 gap-2 pt-1">
           {[
-            { num: 1, label: 'L1 DataHub', desc: 'Binance OHLCV' },
-            { num: 2, label: 'L2 Forecast', desc: 'Technical & Vol' },
-            { num: 3, label: 'L3 Hypothesis', desc: '4 Multi-Factors' },
-            { num: 4, label: 'L4 Council', desc: 'Quorum Consensus' },
+            { num: 1, label: '市场数据', desc: 'Binance OHLCV' },
+            { num: 2, label: '预测', desc: 'Technical & Vol' },
+            { num: 3, label: '假设评估', desc: '4 Multi-Factors' },
+            { num: 4, label: '决策委员会', desc: 'Quorum Consensus' },
           ].map(step => {
             const isCurrent = isAnalyzing && analysisProgressStep === step.num;
             const isDone = analysisProgressStep >= step.num;
@@ -221,7 +221,7 @@ export const DecisionCouncil: React.FC<{ onNavigateToExecution?: () => void }> =
             </div>
             <div>
               <div className="flex items-center space-x-2">
-                <h2 className="text-lg font-black text-slate-100">L4 Decision Council Consensus</h2>
+                <h2 className="text-lg font-black text-slate-100">决策委员会共识</h2>
                 <span className="text-xs text-slate-400 font-mono">({selectedSymbol})</span>
               </div>
               <p className="text-xs text-slate-400 mt-0.5">
@@ -296,10 +296,10 @@ export const DecisionCouncil: React.FC<{ onNavigateToExecution?: () => void }> =
             </div>
           </div>
 
-          {/* L2 Multi-Horizon Directional Returns */}
+          {/* Forecast: multi-horizon directional returns */}
           <div className="bg-slate-950/70 p-3.5 rounded-xl border border-slate-800/80 font-mono col-span-1 md:col-span-2">
             <div className="text-[11px] text-slate-400 uppercase tracking-wider flex items-center justify-between">
-              <span>L2 Chronos2 Multi-Horizon Edge</span>
+              <span>预测：Chronos2 多周期优势</span>
               <span className="text-cyan-400 text-[10px]">Net Forecast</span>
             </div>
             <div className="grid grid-cols-4 gap-2 mt-2">
@@ -403,13 +403,13 @@ export const DecisionCouncil: React.FC<{ onNavigateToExecution?: () => void }> =
         </div>
       </div>
 
-      {/* L2 Real Technical Indicators & Microstructure Readout */}
+      {/* Forecast: technical indicators & microstructure readout */}
       {latestAnalysis?.indicators && (
         <div className="bg-[#0f172a] border border-slate-800 rounded-xl p-4 font-mono text-xs shadow-md">
           <div className="flex items-center justify-between pb-2 mb-3 border-b border-slate-800/80">
             <span className="text-slate-400 font-bold uppercase tracking-wider text-[11px] flex items-center gap-1.5">
               <span className="w-2 h-2 rounded-full bg-cyan-400"></span>
-              L2 Quantitative Signal Decomposition ({latestAnalysis.symbol} • {latestAnalysis.timeframe})
+              预测：量化信号分解 ({latestAnalysis.symbol} • {latestAnalysis.timeframe})
             </span>
             <span className="text-[11px] text-indigo-400">
               Regime: {latestAnalysis.regime}
@@ -460,13 +460,13 @@ export const DecisionCouncil: React.FC<{ onNavigateToExecution?: () => void }> =
         </div>
       )}
 
-      {/* L4.2 Pre-Flight Snapped Execution Intent Card */}
+      {/* Pre-flight snapped execution intent card */}
       {latestAnalysis?.executionIntent && (
         <div className="bg-slate-900/90 border border-emerald-500/50 rounded-xl p-4 font-mono text-xs shadow-lg shadow-emerald-950/20">
           <div className="flex flex-wrap items-center justify-between gap-2 pb-2 mb-2 border-b border-slate-800">
             <span className="text-emerald-400 font-bold uppercase tracking-wider text-[11px] flex items-center gap-1.5">
               <CheckCircle2 className="w-4 h-4 text-emerald-400" />
-              L4.2 Execution Intent Ready (Pre-Flight Filter Snapped)
+              执行意图就绪（已按交易所过滤规则对齐）
             </span>
             <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-950 text-emerald-300 border border-emerald-800">
               MIN_NOTIONAL: PASSED

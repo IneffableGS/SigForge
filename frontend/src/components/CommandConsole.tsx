@@ -30,7 +30,7 @@ export const CommandConsole: React.FC = () => {
 
     if (raw.startsWith('sig-forge analyze') || raw.startsWith('sf analyze')) {
       result = `已请求后端决策管线分析 ${selectedSymbol}（结果见 Pipeline 面板；无模型时后端 fail-closed）。\n` +
-        `[L4 Council] 当前共识: ${councilConsensus.overallStance} (Conviction: ${councilConsensus.convictionPct}%).`;
+        `[决策委员会] 当前共识: ${councilConsensus.overallStance} (Conviction: ${councilConsensus.convictionPct}%).`;
       await runAnalysis();
     } else if (raw.includes('ask')) {
       result = `[READONLY SUMMARY - ${selectedSymbol}]\n` +
@@ -42,7 +42,7 @@ export const CommandConsole: React.FC = () => {
         message: `ReadOnly Ask summary executed: "${raw}"`,
       });
     } else if (raw.includes('forecast')) {
-      result = `L2 Forecast Walkforward (${selectedSymbol}):\n` +
+      result = `预测 Walk-forward (${selectedSymbol}):\n` +
         `* 1h Horizon: ${councilConsensus.horizonBpsExpected.h1} bps expected\n` +
         `* 4h Horizon: ${councilConsensus.horizonBpsExpected.h4} bps expected\n` +
         `* 12h Horizon: ${councilConsensus.horizonBpsExpected.h12} bps expected\n` +

@@ -20,17 +20,18 @@ import {
   CircleDashed,
 } from 'lucide-react';
 import { apiFetch } from '../utils/api';
-import type { EvaluateD8Body } from '../generated/bodies';
+import type { EvaluateProductionEligibilityBody } from '../generated/bodies';
 
 /**
  * Controlled Simulation & Intent Truth — 4-step flow.
  *
  * 1. Verify the trade intent (parameters, exchange limits, intent digest).
- * 2. Human D7 authorization: issue / select / revoke (POST /api/governance/issue-d7, /revoke-d7).
- * 3. Run the sandbox (POST /api/simulation/run) and show the D8 eligibility lights
- *    (POST /api/governance/evaluate-d8).
+ * 2. Human production execution authorization: issue / select / revoke
+ *    (POST /api/governance/production-execution-authorization/{issue,revoke}).
+ * 3. Run the sandbox (POST /api/simulation/run) and show the production-execution eligibility lights
+ *    (POST /api/governance/production-execution-eligibility/evaluate).
  * 4. Fill / slippage / fee result and the WAL ledger
- *    (GET /api/simulation/p2/ledger-state, GET /api/simulation/p2/wal-records).
+ *    (GET /api/simulation/ledger-state, GET /api/simulation/wal-records).
  *
  * Everything on this page is SANDBOX EVIDENCE. The backend runs it against a fake
  * exchange; nothing here places a venue order or grants trading authority.
@@ -40,8 +41,8 @@ type Side = 'BUY' | 'SELL';
 
 const MIN_NOTIONAL_USDT = 5; // Binance USDⓈ-M minimum order notional
 
-/** Plain-language labels for the eight D8 conditions returned by the backend. */
-const D8_CONDITIONS: { key: string; label: string; source: 'operator' | 'backend' }[] = [
+/** Plain-language labels for the eight eligibility conditions returned by the backend. */
+const ELIGIBILITY_CONDITIONS: { key: string; label: string; source: 'operator' | 'backend' }[] = [
   { key: 'authorization_valid', label: 'A valid human authorization is selected', source: 'operator' },
   { key: 'runtime_readiness_valid', label: 'Runtime is ready (feeds, venue link)', source: 'backend' },
   { key: 'canonical_production_provenance_valid', label: 'Strategy provenance chain verified', source: 'operator' },
@@ -56,7 +57,7 @@ function cleanSymbol(sym: string): string {
   return sym.replace('/', '').toUpperCase();
 }
 
-// D7 authorizations bind to the decision's canonical symbol ("BTC/USDT");
+// Production authorizations bind to the decision's canonical symbol ("BTC/USDT");
 // the sandbox run itself uses the venue form ("BTCUSDT").
 function canonicalSymbol(sym: string): string {
   const s = sym.trim().toUpperCase();
@@ -154,8 +155,8 @@ export const ControlledSimulationView: React.FC = () => {
     councilConsensus,
     selectedLeverage,
     authorizations,
-    issueD7Authorization,
-    revokeD7Authorization,
+    issueProductionAuthorization,
+    revokeProductionAuthorization,
     runControlledSimulation,
     refreshBackendData,
   } = useSigForge();
@@ -215,11 +216,11 @@ export const ControlledSimulationView: React.FC = () => {
     if (isNum(latestAnalysis?.executionIntent?.quantity)) setQtyInput(String(latestAnalysis.executionIntent.quantity));
   };
 
-  // ---------------- Step 2: D7 authorization ----------------
+  // ---------------- Step 2: production execution authorization ----------------
   const [issuedLocally, setIssuedLocally] = useState<any[]>([]);
   const [selectedAuthId, setSelectedAuthId] = useState<string>('');
   const [hitlConfirmed, setHitlConfirmed] = useState<boolean>(false);
-  const [d7Form, setD7Form] = useState({
+  const [authForm, setAuthForm] = useState({
     strategy_decision_id: '',
     approved_by: '',
     approval_provenance: '',
@@ -231,8 +232,8 @@ export const ControlledSimulationView: React.FC = () => {
     maximum_loss_usdt: '',
     valid_minutes: '60',
   });
-  const [d7Busy, setD7Busy] = useState<boolean>(false);
-  const [d7Message, setD7Message] = useState<{ ok: boolean; text: string } | null>(null);
+  const [authBusy, setAuthBusy] = useState<boolean>(false);
+  const [authMessage, setAuthMessage] = useState<{ ok: boolean; text: string } | null>(null);
 
   const allAuths = useMemo(() => {
     const byId = new Map<string, any>();
@@ -243,83 +244,83 @@ export const ControlledSimulationView: React.FC = () => {
   }, [issuedLocally, authorizations]);
   const selectedAuth = allAuths.find(a => a.id === selectedAuthId) ?? null;
 
-  const handleIssueD7 = async () => {
-    setD7Message(null);
-    const maxNotional = parsePositive(d7Form.maximum_notional);
-    const maxCapital = parsePositive(d7Form.maximum_capital);
-    const minutes = parsePositive(d7Form.valid_minutes);
-    if (!d7Form.approved_by.trim()) {
-      setD7Message({ ok: false, text: 'An accountable human approver name is required (AI cannot approve).' });
+  const handleIssueAuthorization = async () => {
+    setAuthMessage(null);
+    const maxNotional = parsePositive(authForm.maximum_notional);
+    const maxCapital = parsePositive(authForm.maximum_capital);
+    const minutes = parsePositive(authForm.valid_minutes);
+    if (!authForm.approved_by.trim()) {
+      setAuthMessage({ ok: false, text: 'An accountable human approver name is required (AI cannot approve).' });
       return;
     }
-    if (!d7Form.strategy_decision_id.trim() || !d7Form.approval_provenance.trim() || !d7Form.account_scope.trim()) {
-      setD7Message({ ok: false, text: 'Decision ID, approval reference and account scope are required.' });
+    if (!authForm.strategy_decision_id.trim() || !authForm.approval_provenance.trim() || !authForm.account_scope.trim()) {
+      setAuthMessage({ ok: false, text: 'Decision ID, approval reference and account scope are required.' });
       return;
     }
     if (maxNotional === null || maxCapital === null || minutes === null) {
-      setD7Message({ ok: false, text: 'Maximum notional, maximum capital and validity must be positive numbers.' });
+      setAuthMessage({ ok: false, text: 'Maximum notional, maximum capital and validity must be positive numbers.' });
       return;
     }
-    // D7 risk scope: entered by the human approver, never defaulted (the backend rejects a missing bound).
-    const maxPosition = parsePositive(d7Form.maximum_position);
-    const maxLoss = parsePositive(d7Form.maximum_loss_usdt);
-    const riskLeverage = Number(d7Form.maximum_leverage.trim());
+    // Risk scope: entered by the human approver, never defaulted (the backend rejects a missing bound).
+    const maxPosition = parsePositive(authForm.maximum_position);
+    const maxLoss = parsePositive(authForm.maximum_loss_usdt);
+    const riskLeverage = Number(authForm.maximum_leverage.trim());
     if (maxPosition === null || maxLoss === null || !Number.isInteger(riskLeverage) || riskLeverage < 1) {
-      setD7Message({
+      setAuthMessage({
         ok: false,
         text: 'Risk scope: maximum position and maximum loss (USDT) must be positive numbers, maximum leverage a whole number ≥ 1.',
       });
       return;
     }
-    setD7Busy(true);
+    setAuthBusy(true);
     const now = new Date();
-    const result = await issueD7Authorization({
-      strategy_decision_id: d7Form.strategy_decision_id.trim(),
-      approved_by: d7Form.approved_by.trim(),
-      approval_provenance: d7Form.approval_provenance.trim(),
+    const result = await issueProductionAuthorization({
+      strategy_decision_id: authForm.strategy_decision_id.trim(),
+      approved_by: authForm.approved_by.trim(),
+      approval_provenance: authForm.approval_provenance.trim(),
       symbol: canonicalSymbol(symbol),
-      account_scope: d7Form.account_scope.trim(),
+      account_scope: authForm.account_scope.trim(),
       maximum_notional: maxNotional,
       maximum_capital: maxCapital,
       risk_scope: {
-        // Decimal bounds travel as strings so no float rounding reaches the D7 record.
-        maximum_position: d7Form.maximum_position.trim(),
+        // Decimal bounds travel as strings so no float rounding reaches the authorization record.
+        maximum_position: authForm.maximum_position.trim(),
         maximum_leverage: riskLeverage,
-        maximum_loss_usdt: d7Form.maximum_loss_usdt.trim(),
+        maximum_loss_usdt: authForm.maximum_loss_usdt.trim(),
         protection_required: true,
       },
       valid_from: now.toISOString(),
       valid_until: new Date(now.getTime() + minutes * 60_000).toISOString(),
       attempt_cap: 1,
     });
-    setD7Busy(false);
+    setAuthBusy(false);
     if (result.authorization) {
       setIssuedLocally(prev => [result.authorization, ...prev]);
       if (result.authorization.authorization_id) setSelectedAuthId(result.authorization.authorization_id);
-      setD7Message({ ok: true, text: `Authorization ${result.authorization.authorization_id || ''} issued and recorded.` });
+      setAuthMessage({ ok: true, text: `Authorization ${result.authorization.authorization_id || ''} issued and recorded.` });
     } else {
-      setD7Message({ ok: false, text: `Rejected by the backend: ${result.error || 'unknown reason'}` });
+      setAuthMessage({ ok: false, text: `Rejected by the backend: ${result.error || 'unknown reason'}` });
     }
   };
 
   const handleRevoke = async (authId: string) => {
-    const revokedBy = d7Form.approved_by.trim();
+    const revokedBy = authForm.approved_by.trim();
     if (!revokedBy) {
-      setD7Message({ ok: false, text: 'Enter your name in "Approved by (human)" before revoking.' });
+      setAuthMessage({ ok: false, text: 'Enter your name in "Approved by (human)" before revoking.' });
       return;
     }
     const reason = window.prompt(`Reason for revoking ${authId}?`, 'Revoked from the controlled-simulation page');
     if (reason === null) return;
-    const ok = await revokeD7Authorization(authId, revokedBy, reason || 'Revoked from the controlled-simulation page');
+    const ok = await revokeProductionAuthorization(authId, revokedBy, reason || 'Revoked from the controlled-simulation page');
     if (ok) {
       setIssuedLocally(prev => prev.map(a => (a.authorization_id === authId ? { ...a, status: 'REVOKED', is_revoked: true } : a)));
       if (selectedAuthId === authId) setSelectedAuthId('');
     }
-    setD7Message({ ok, text: ok ? `Authorization ${authId} revoked.` : `Revocation of ${authId} was rejected by the backend.` });
+    setAuthMessage({ ok, text: ok ? `Authorization ${authId} revoked.` : `Revocation of ${authId} was rejected by the backend.` });
   };
 
-  const fillD7FromIntent = () => {
-    setD7Form(f => ({
+  const fillAuthorizationFromIntent = () => {
+    setAuthForm(f => ({
       ...f,
       maximum_notional: notional !== null ? String(Number(notional.toFixed(2))) : f.maximum_notional,
       maximum_capital: notional !== null ? String(Number((notional / Math.max(1, leverage)).toFixed(2))) : f.maximum_capital,
@@ -330,10 +331,10 @@ export const ControlledSimulationView: React.FC = () => {
     }));
   };
 
-  // ---------------- Step 3: sandbox run + D8 lights ----------------
+  // ---------------- Step 3: sandbox run + eligibility lights ----------------
   const [isRunning, setIsRunning] = useState<boolean>(false);
-  const [d8Verdict, setD8Verdict] = useState<any>(null);
-  const [d8Error, setD8Error] = useState<string | null>(null);
+  const [eligibilityVerdict, setEligibilityVerdict] = useState<any>(null);
+  const [eligibilityError, setEligibilityError] = useState<string | null>(null);
   const [simResult, setSimResult] = useState<any>(null);
 
   const operatorConditions = {
@@ -352,21 +353,21 @@ export const ControlledSimulationView: React.FC = () => {
 
   const handleRun = async () => {
     setIsRunning(true);
-    setD8Error(null);
+    setEligibilityError(null);
     setSimResult(null);
-    // D8 eligibility verdict (information only: the sandbox never trades).
+    // Eligibility verdict (information only: the sandbox never trades).
     try {
-      const d8Body: EvaluateD8Body = operatorConditions;
-      const res = await apiFetch('/api/governance/evaluate-d8', {
+      const eligibilityBody: EvaluateProductionEligibilityBody = operatorConditions;
+      const res = await apiFetch('/api/governance/production-execution-eligibility/evaluate', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(d8Body),
+        body: JSON.stringify(eligibilityBody),
       });
       const data = await res.json().catch(() => null);
-      if (res.ok) setD8Verdict(data?.verdict ?? null);
-      else setD8Error(String(data?.detail ?? `HTTP ${res.status}`));
+      if (res.ok) setEligibilityVerdict(data?.verdict ?? null);
+      else setEligibilityError(String(data?.detail ?? `HTTP ${res.status}`));
     } catch (err: any) {
-      setD8Error(err?.message || 'D8 evaluation failed');
+      setEligibilityError(err?.message || 'Eligibility evaluation failed');
     }
 
     const result = await runControlledSimulation({
@@ -406,8 +407,8 @@ export const ControlledSimulationView: React.FC = () => {
     setWalError(null);
     try {
       const [sRes, rRes] = await Promise.all([
-        apiFetch('/api/simulation/p2/ledger-state'),
-        apiFetch('/api/simulation/p2/wal-records'),
+        apiFetch('/api/simulation/ledger-state'),
+        apiFetch('/api/simulation/wal-records'),
       ]);
       const sData = await sRes.json().catch(() => null);
       const rData = await rRes.json().catch(() => null);
@@ -438,9 +439,9 @@ export const ControlledSimulationView: React.FC = () => {
     setSelectedAuthId('');
     setHitlConfirmed(false);
     setSimResult(null);
-    setD8Verdict(null);
-    setD8Error(null);
-    setD7Message(null);
+    setEligibilityVerdict(null);
+    setEligibilityError(null);
+    setAuthMessage(null);
   };
 
   const exec = simResult?.execution_truth ?? null;
@@ -451,7 +452,7 @@ export const ControlledSimulationView: React.FC = () => {
     fillPrice !== null && requestedPrice !== null && requestedPrice > 0
       ? ((fillPrice - requestedPrice) / requestedPrice) * 10_000
       : null;
-  const d8Conditions: Record<string, boolean> | null = d8Verdict?.conditions ?? null;
+  const eligibilityConditions: Record<string, boolean> | null = eligibilityVerdict?.conditions ?? null;
 
   return (
     <div className="space-y-6">
@@ -608,7 +609,7 @@ export const ControlledSimulationView: React.FC = () => {
         <div className="bg-[#0f172a] border border-slate-800 rounded-xl p-5 shadow-xl space-y-4">
           <StepHeader
             n={2}
-            title="Human authorization (D7)"
+            title="生产执行授权（人工批准）"
             done={!!selectedAuth && !selectedAuth.revoked && hitlConfirmed}
             subtitle="Select or issue a human-approved authorization; a person must be named as approver."
           />
@@ -629,7 +630,7 @@ export const ControlledSimulationView: React.FC = () => {
                   <label className="flex items-start space-x-2 cursor-pointer min-w-0">
                     <input
                       type="radio"
-                      name="d7-auth"
+                      name="production-auth"
                       checked={selectedAuthId === a.id}
                       disabled={a.revoked}
                       onChange={() => setSelectedAuthId(a.id)}
@@ -664,7 +665,7 @@ export const ControlledSimulationView: React.FC = () => {
               <span className="text-xs font-bold text-slate-200 flex items-center gap-1.5">
                 <Key className="w-3.5 h-3.5 text-amber-400" /> Issue a new authorization
               </span>
-              <button onClick={fillD7FromIntent} className="text-[10px] text-cyan-400 hover:underline font-mono">
+              <button onClick={fillAuthorizationFromIntent} className="text-[10px] text-cyan-400 hover:underline font-mono">
                 fill limits from step 1
               </button>
             </div>
@@ -684,22 +685,22 @@ export const ControlledSimulationView: React.FC = () => {
                 <label key={key} className="space-y-0.5">
                   <span className="text-slate-400">{label}</span>
                   <input
-                    value={d7Form[key]}
-                    onChange={e => setD7Form(f => ({ ...f, [key]: e.target.value }))}
+                    value={authForm[key]}
+                    onChange={e => setAuthForm(f => ({ ...f, [key]: e.target.value }))}
                     className="w-full px-2 py-1.5 bg-slate-950 border border-slate-800 rounded text-slate-100 focus:border-cyan-500 outline-none"
                   />
                 </label>
               ))}
             </div>
             <button
-              onClick={handleIssueD7}
-              disabled={d7Busy}
+              onClick={handleIssueAuthorization}
+              disabled={authBusy}
               className="w-full py-1.5 rounded-lg text-xs font-bold bg-amber-600 hover:bg-amber-500 text-slate-950 disabled:opacity-60"
             >
-              {d7Busy ? 'Submitting…' : `Issue authorization for ${cleanSymbol(symbol)}`}
+              {authBusy ? 'Submitting…' : `Issue authorization for ${cleanSymbol(symbol)}`}
             </button>
-            {d7Message && (
-              <div className={`text-[11px] font-mono ${d7Message.ok ? 'text-emerald-400' : 'text-rose-400'}`}>{d7Message.text}</div>
+            {authMessage && (
+              <div className={`text-[11px] font-mono ${authMessage.ok ? 'text-emerald-400' : 'text-rose-400'}`}>{authMessage.text}</div>
             )}
           </div>
 
@@ -717,7 +718,7 @@ export const ControlledSimulationView: React.FC = () => {
             n={3}
             title="Run the sandbox"
             done={simResult?.success === true}
-            subtitle="Eligibility lights come from the backend's D8 check; the sandbox itself never trades."
+            subtitle="Eligibility lights come from the backend's production-execution eligibility check; the sandbox itself never trades."
           />
           <button
             onClick={handleRun}
@@ -731,22 +732,22 @@ export const ControlledSimulationView: React.FC = () => {
 
           <div>
             <div className="flex items-center justify-between text-[11px] font-mono mb-2">
-              <span className="text-slate-300 font-bold">Production eligibility lights (D8)</span>
+              <span className="text-slate-300 font-bold">生产执行资格指示灯</span>
               <span className="text-slate-500">
-                {d8Verdict ? (d8Verdict.real_trading_eligible ? 'eligible' : 'not eligible (expected for a sandbox)') : 'not evaluated yet'}
+                {eligibilityVerdict ? (eligibilityVerdict.real_trading_eligible ? 'eligible' : 'not eligible (expected for a sandbox)') : 'not evaluated yet'}
               </span>
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-              {D8_CONDITIONS.map(c => (
+              {ELIGIBILITY_CONDITIONS.map(c => (
                 <Light
                   key={c.key}
-                  state={d8Conditions ? d8Conditions[c.key] === true : null}
+                  state={eligibilityConditions ? eligibilityConditions[c.key] === true : null}
                   label={c.label}
                   hint={c.source === 'backend' ? 'checked by the backend' : 'reported by this page'}
                 />
               ))}
             </div>
-            {d8Error && <div className="mt-2 text-[11px] font-mono text-rose-400">Eligibility check failed: {d8Error}</div>}
+            {eligibilityError && <div className="mt-2 text-[11px] font-mono text-rose-400">Eligibility check failed: {eligibilityError}</div>}
           </div>
 
           {simResult && (

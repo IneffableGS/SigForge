@@ -66,7 +66,7 @@ export function evaluateStrategyLeverage(params: {
   if (params.convictionPct >= 75 && params.regime !== 'event_risk') {
     return {
       recommendedLeverage: targetHigh,
-      rationale: `L4 委员会达成高置信度共识 (${params.convictionPct}%)，当前非极端事件风险期，推荐使用激进动量杠杆 ${targetHigh}x（建议配合 ≤ 2% 严格单笔保证金，强平缓冲距离约 ${(100 / targetHigh).toFixed(1)}%）。`,
+      rationale: `决策委员会达成高置信度共识 (${params.convictionPct}%)，当前非极端事件风险期，推荐使用激进动量杠杆 ${targetHigh}x（建议配合 ≤ 2% 严格单笔保证金，强平缓冲距离约 ${(100 / targetHigh).toFixed(1)}%）。`,
       canSupportHighLeverage: true,
       liquidationDistancePct: Number((100 / targetHigh).toFixed(1)),
     };

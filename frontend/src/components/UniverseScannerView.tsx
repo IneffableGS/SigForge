@@ -127,7 +127,7 @@ export const UniverseScannerView: React.FC<UniverseScannerViewProps> = ({
                 </span>
               </div>
               <p className="text-xs text-slate-400 mt-0.5">
-                Authoritative L1→L4 Cognition Pipeline across all Binance USDⓈ-M perpetual contracts ranked strictly by profitable Gross Edge
+                Analysis pipeline across all Binance USDⓈ-M perpetual contracts ranked strictly by profitable Gross Edge
               </p>
             </div>
           </div>
@@ -151,7 +151,7 @@ export const UniverseScannerView: React.FC<UniverseScannerViewProps> = ({
                       ? 'bg-cyan-600 text-slate-950 shadow'
                       : 'text-slate-400 hover:text-slate-200'
                   }`}
-                  title={`Analyze L1-L4 on ${tf.label} timeframe`}
+                  title={`在 ${tf.label} 周期运行分析管线`}
                 >
                   {tf.label}
                 </button>
@@ -169,7 +169,7 @@ export const UniverseScannerView: React.FC<UniverseScannerViewProps> = ({
               }`}
             >
               <RotateCcw className={`w-3.5 h-3.5 ${isScanningUniverse ? 'animate-spin' : ''}`} />
-              <span>{isScanningUniverse ? (universeScanProgress ? `扫描进度 ${universeScanProgress.done}/${universeScanProgress.total}` : 'Scanning Universe L1→L4...') : 'RUN L1→L4 全币种扫描'}</span>
+              <span>{isScanningUniverse ? (universeScanProgress ? `扫描进度 ${universeScanProgress.done}/${universeScanProgress.total}` : '全币种扫描中...') : '全币种扫描'}</span>
             </button>
           </div>
         </div>
@@ -286,7 +286,7 @@ export const UniverseScannerView: React.FC<UniverseScannerViewProps> = ({
               {filteredResults.length === 0 ? (
                 <tr>
                   <td colSpan={9} className="py-12 text-center text-slate-500 font-mono">
-                    {isScanningUniverse ? 'Scanning Binance universe across L1 to L4...' : 'No symbols matching current filter criteria.'}
+                    {isScanningUniverse ? '正在对 Binance 全币种运行分析管线...' : 'No symbols matching current filter criteria.'}
                   </td>
                 </tr>
               ) : (
@@ -416,7 +416,7 @@ export const UniverseScannerView: React.FC<UniverseScannerViewProps> = ({
                           {isCurrent ? 'Selected' : 'Select Symbol'}
                         </button>
 
-                        {/* Inspect L1-L4 Breakdown in Modal (Inspects scanned result without re-running) */}
+                        {/* Inspect analysis-pipeline breakdown in modal (Inspects scanned result without re-running) */}
                         <button
                           onClick={() => {
                             setSelectedSymbol(slashSym);
@@ -424,9 +424,9 @@ export const UniverseScannerView: React.FC<UniverseScannerViewProps> = ({
                             setShowPipelineModal(true);
                           }}
                           className="px-2.5 py-1 rounded bg-slate-800 hover:bg-cyan-600 hover:text-slate-950 text-cyan-400 text-xs font-bold transition-all border border-slate-700"
-                          title="Inspect scanned L1-L4 deliberation in HUD"
+                          title="在诊断面板查看已扫描结果的分析推演"
                         >
-                          Inspect L1-L4
+                          查看推演
                         </button>
 
                         {/* Trade in OMS */}

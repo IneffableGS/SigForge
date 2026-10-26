@@ -441,7 +441,7 @@ export function useExecutionDesk(deps: ExecutionDeskDeps) {
     }
 
     // Mainnet orders are never dispatched from the browser: only the backend
-    // POST /trade path (API key + D7 authorization + HITL) may place them.
+    // POST /trade path (API key + production execution authorization + HITL) may place them.
     if (pendingIntent.environment === 'mainnet') {
       addAuditLog({
         level: 'ERROR',

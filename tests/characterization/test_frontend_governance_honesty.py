@@ -55,7 +55,7 @@ def test_safety_state_never_set_by_literal() -> None:
 
 
 MAINNET_EXTERNAL_ONLY = (
-    "主网下单只能经后端 POST /trade（API key + D7 授权 + HITL；"
+    "主网下单只能经后端 POST /trade（API key + 生产执行授权 + HITL；"
     "CLI：sf trade / sf trade-confirm）执行，前端不派发主网订单。"
 )
 
