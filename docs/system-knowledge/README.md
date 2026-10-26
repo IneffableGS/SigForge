@@ -10,6 +10,8 @@
 4. Production 主线：20→21（authority→decision→intent→C06/7/8→OMS→venue→truth）。
 5. Governance 主线：30（门）+ 32（不变量）+ Frozen（11）。
 6. Canonical knowledge：本目录全部（freshness 头为准）；VS-0x 过程文档仅历史。
+   本目录沿用历史代号（D7/D8/C06–C08、L0–L7 等）；代号与规范名称的对照见
+   `docs/architecture/naming-conventions.md` §3，新写内容用规范名称。
 7. 当前 HEAD：`6068a87`（每份文档头有 Last verified HEAD）。
 8. 最后验证：2026-09-28（ warmed by VS-01A~VS-02C.1 实跑实测）。
 9. 已知 gaps：claim 数据规模（panel 10×210）/ admission 进程 / Evaluation 回环 / cruise（40）。

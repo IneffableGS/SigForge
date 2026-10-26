@@ -2,6 +2,9 @@
 
 > Status: DRAFT | Date: 2026-10-19 | HEAD: 1295d20
 > Canonical naming and interface definitions for L1-L4 alignment.
+>
+> **命名部分已被 `docs/architecture/naming-conventions.md` 取代**：层与分析管线阶段的显示名用中文名
+> （市场数据 / 预测 / 假设评估 / 决策委员会），不再写 L1–L4。下面 §2 起的合同定义仍然有效。
 
 ## 1. Canonical Layer Names
 

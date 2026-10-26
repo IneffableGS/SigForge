@@ -71,6 +71,7 @@ cd frontend && npm test                             # vitest 单测
 - 改动外部接口（CLI 命令、HTTP 路由、GET 响应结构）时必须同步更新 `tests/characterization/golden/`，并在说明里写明。
 - Truth 分离：Research / Economic / Execution truth 互相独立；Signal ≠ Prediction ≠ StrategyDecision；UNKNOWN、INSUFFICIENT、NOT_RUN 永远不会变成 PASS；没有成交就不做经济绑定；fixture 永远不能冒充真实数据。
 - Fail-closed：没有默认交易环境；demo 不读 `BINANCE_API_KEY`；classic testnet 已退役（rc=3）。
+- 命名：遵循 `docs/architecture/naming-conventions.md`。名称表达职责，不使用 Phase/Wave/Stage/P0–P5/L0–L7 等过程标签或层号；ADR/HG 等 ID 只作为括注引用；拒绝码、持久化 ID 等稳定技术码不改。新概念先在该文 §3 登记名称再使用。
 - 复用现有 canonical 原语与合同，不另造第二套 identity/pipeline/框架；外部模型（Kronos、TimesFM 等）只是评估候选，不得绕过 qualification/certification/authority/risk。
 - 汇报时区分 FACT、推断和 UNKNOWN；没跑的测试不能说通过。
 - `rtk` 只是可选的输出过滤器；需要完整 diff、诊断或安全证据时用原生命令。
