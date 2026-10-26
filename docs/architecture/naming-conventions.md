@@ -42,7 +42,14 @@
 | 记忆层 | Memory | `layer6_memory` | L6 |
 | 进化层 | Evolution | `layer7_evolution` | L7、L7 Evolution |
 
-**`L1` 的歧义**：除"数据层"外，`L1` / `L2` 在市场微结构里指订单簿档位（`book_ticker` 即 level-1 / BBO）。规则：层只用中文层名或包名；订单簿写 `level-1 book` / `BBO` / `L2 orderbook`（仅限订单簿语境，必须带 `book` / `orderbook`）。
+**`Ln` 的四种含义**（同一记号指不同概念，是本规范要消除的主要歧义）：
+
+| 语境 | `L0` | `L1` | `L2` | 写法 |
+|---|---|---|---|---|
+| 架构层 | 标的池层 | 数据层 | 预测层 | 用上表中文层名或包名 |
+| 研究主线（C-L1 合同、ResearchUnit） | dataset path / closure envelope 规则 | 研究数据层（数据身份、时钟、回放、准入） | 研究单元层（ResearchUnit / Run 绑定） | "数据层" / "研究单元层"；合同条款 ID `C-L1-xx`、`L2-I21` 原样保留 |
+| 订单簿 | — | level-1 / BBO（`book_ticker`） | L2 orderbook（深度） | 必须带 `book` / `BBO` / `orderbook` |
+| AI 输出级别（`OutputLevelGate`） | L0–L3 输出级别 | | | 仅在该模块语境内使用 |
 
 ### 3.2 分析管线（数据 → 决策）
 
@@ -85,6 +92,29 @@
 | DEMO 决策链端到端演练 | `application/demo_e2e.py`，profile `demo_e2e` | P0-F Phase 1 demo、`p0_demo` |
 
 `市场数据总览` 的五个分区（行情、指标/因子、新闻/事件、资金流、大额资金行为）是**数据类别**，不是架构层，不得编号为 L1–L5。
+
+### 3.5 已改名模块对照
+
+便于检索历史文档。标 † 的旧路径保留了兼容别名（见 §6）。
+
+| 旧名 | 新名 |
+|---|---|
+| `application/phase6_gate.py` | `application/live_gate.py` |
+| `application/p0_demo_e2e.py` | `application/demo_e2e.py` |
+| `application/c08_execution_classification.py` | `application/execution_seam_classification.py` |
+| `application/a2_closure.py` | `application/directional_claim_closure.py` |
+| `application/l1_{dataset_integrity,dataset_state,eligibility,provider_registry}.py` | `application/{dataset_integrity,dataset_state,research_eligibility,data_provider_registry}.py` |
+| `contracts/l1_{clock_semantics,dataset_identity_kind,dataset_state,dataset_truth,eligibility,provider_identity,replay_manifest,research_requirement}.py` | `contracts/{data_clock_semantics,dataset_identity_kind,dataset_state,dataset_truth,research_eligibility,data_provider_identity,replay_manifest,research_data_requirement}.py` |
+| `layer7_evolution/research/l1_{acquisition,providers}.py` | `layer7_evolution/research/book_ticker_{acquisition,providers}.py` |
+| `layer7_evolution/research/wave2a.py` † | `layer7_evolution/research/regime_mean_reversion.py` |
+| `layer7_evolution/research/wave2b.py` † | `layer7_evolution/research/mean_reversion_cost_sensitivity.py` |
+| `layer7_evolution/research/wave2c.py` | `layer7_evolution/research/funding_rank_carry.py` |
+| `layer7_evolution/research/wave2d.py` | `layer7_evolution/research/regime_threshold_calibration.py` |
+| `layer2_factor/v2_panels.py` † | `layer2_factor/universe_factor_panels.py` |
+| `cli/experiment0.py` † | `cli/experiment_operator.py` |
+| 测试 `test_wp*` / `test_m*` / `test_vs0*` / `test_phase*` / `test_p[1-3]_*` / `test_r0_l1_*` / `test_wave2*` / `test_c0[678]_*` / `test_l[012]_*` 等 157 个 | 按被测对象命名（例：`test_vs01b_d7_to_intent` → `test_authorized_decision_to_intent`） |
+
+持久化取值不随模块改名：记录 kind（如 `"l1_dataset_state"`）、存储文件名（`l1_dataset_state.jsonl`）、证据中的 `provider_adapter` / `PRODUCER_REF` 字符串、实验 ID `exp-0` 与 `data/experiment0`、`config/research/experiment0/`。
 
 ## 4. 各类标识的格式
 
@@ -129,6 +159,25 @@
 
 **移除条件**：`origin/master` 前端不再调用旧路径后，在同一提交中删除别名装饰器、本表和对应测试行。
 
+**响应字段别名**：语义字段与 master 契约字段同值并存，前端优先读语义字段。
+
+| 语义字段 | master 契约别名 |
+|---|---|
+| `intent_gate_passed` | `c07_passed` |
+| `execution_authority_passed` | `c08_passed` |
+| `production_eligibility_status` | `d8_status` |
+
+`gates_evaluated` 不属于 master 契约，键名已直接改为 `production_authorization` / `intent_gate` / `execution_authority`。
+
+**模块别名**：旧模块路径用 `sys.modules` 指向新模块，导入旧路径得到的是同一个模块对象，常量和状态不会分叉。
+
+| 旧路径 | 保留原因 | 移除条件 |
+|---|---|---|
+| `layer7_evolution/research/wave2a.py`、`wave2b.py`、`layer2_factor/v2_panels.py` | §5.2 中被哈希锁定的预注册代码按旧路径导入 | 对应预注册锁被新的 Human Gate 记录替换后 |
+| `cli/experiment0.py` | Human Gate 记录、runbook、confirm 提示语引用 `python -m sigforge.cli.experiment0` | exp-0 实验关闭且治理记录不再要求该命令 |
+
+研究 CLI `python -m sigforge.layer7_evolution.research` 的 `--wave2a`…`--wave2d` 开关仍可用，规范写法为 `--regime-mean-reversion` / `--cost-sensitivity` / `--funding-rank-carry` / `--threshold-calibration`。
+
 ## 7. 新增命名检查清单
 
 提交前自查：
@@ -140,19 +189,19 @@
 
 ## 8. 遗留命名冲突与待决事项
 
-下列问题已识别，但改动面大，或需要人工决定，本轮未处理：
+已处理（2026-10-27）：测试文件改名、数据层 / 研究模块改名、`v2_panels` 改名、master 契约字段双写、注释与知识库清理、`experiment0` 按职责改名。仍未处理的事项如下。
 
-| # | 现状 | 问题 | 建议 |
+| # | 现状 | 结论 / 依据 | 建议 |
 |---|---|---|---|
-| 1 | `scripts/p0_*.ps1/.sh/.py`、`p5_continuity_*`、`phase13_*`、`r2_*`/`r3_*`/`r4_*`、`ep1_*`、`b1_p0_baseline.py` | 文件名带过程标签；其中 `p0_register_cron_*`、`phase13_register_cron.ps1` 会把脚本路径注册成 Windows 计划任务 | 先盘点本机已注册的计划任务，再成组改名（例如 `ops/testnet_*`），并重新注册任务；P5 与 phase13 相关脚本与连续性链 / 证据绑定，需人工确认 |
-| 2 | 测试文件 `test_phase*_*.py`、`test_p1_p2.py`、`test_p[123]_evolution.py`、`test_r0_l1_*.py`、`test_vs02*` 等约 70 个 | 文件名带过程标签 | 按被测模块改名，需逐个确认被测对象；部分被历史文档引用 |
-| 3 | `contracts/l1_*.py`、`application/l1_*.py`（数据层合同） | `l1_` 前缀即层号 | 可改为 `dataset_*` / `data_*`；需同步 governance 文档中的路径引用 |
-| 4 | `layer2_forecast/regime_engine_v2.py` 与 `regime_engine_v3.py` 并存 | 用版本号区分同职责实现（v2 已 `ENGINE_FROZEN`） | 待 regime 收敛（ADR-0302 / ADR-0308）后删除 v2 |
-| 5 | `layer2_factor/v2_panels.py` | "v2" 指 `binance_spot_v2` 数据合同，模块名本身不表达职责 | 可改为 `universe_factor_panels.py`；有 15 个导入点，且被预注册的研究脚本引用 |
-| 6 | master 契约响应字段 `c07_passed` / `c08_passed` / `d8_status` / `gates_evaluated.{d7,c07,c08_d8}`、`d8_result`、`d8_evaluations_count` | 字段名带历史代号 | 与 `origin/master` 前端约定一致后再改；改时同时输出新旧字段一个版本 |
-| 7 | 拒绝码 `C06_*` / `C08_*`，授权 ID 前缀 `AUTH-D7-` | 已写入 append-only 账本与证据 | 不改；新代码引用时在注释写语义名 |
-| 8 | `docs/system-knowledge/*`、`docs/governance/*` 大量使用 D7 / C06–C08 / L1–L7 代号 | 知识库与治理文档以代号行文 | 知识库可逐步改为"语义名（代号）"；治理文档属于历史记录，不改 |
-| 9 | 注释与 docstring 正文中的过程标签与层号（`src` 中约 740 处、198 个文件，Frozen Zone 除外；其中一部分是订单簿 L1/L2 等合法用法） | 本轮只改了模块标题、CLI 帮助和用户可见输出 | 后续按目录分批清理，每批跑全量测试；Frozen Zone 与 §5.2 锁定文件除外 |
-| 10 | `cli/experiment0.py` 与 `EXPERIMENT0_REAL_EXECUTION_ENABLED` | "Experiment 0" 是带编号的实验名，开关受治理检查按字面量读取 | 保留；改名需 Human Gate 记录 |
-| 11 | `application/h03_*.py` | `H03` 是登记的假设 ID（B 类） | 保留 |
-| 12 | `/api/data-layers`、hash 路由 `#data-layers` | 显示名已改为"市场数据总览"，技术 ID 仍叫 data-layers | 可加别名后改为 `/api/market-overview`；收益低，暂不改 |
+| 1 | `scripts/p0_*`、`ep1_*`、`b[1-5]_exit_gate.py`、`a2_exit_gate.py`、`r2_*`/`r3_*`/`r4_*`、`phase11_claim_exit_gate.py` | 本机 16 个在用的 SigForge 计划任务全部指向 `scripts/ops/*_hidden.ps1`，没有任何一个调用这些脚本；已归档的 `SigForge-P0-*` 任务调用的是 `sf admin daily-alpha / fill-ingest`，不是 `p0_*` 脚本 | 可以成组改名（如 `scripts/ops/testnet/`）；`*_exit_gate.py` 会把报告写到 `docs/audit/<Bn>_exit_gate_report.md`，改名时要同步 `test_docs_references.py` 中的 KNOWN_UNRESOLVED |
+| 2 | `scripts/p5_continuity_{supervisor,verify}.py`、`post_p5_readiness_audit.py`、`p5_*` 测试 | P5 是治理实体名：`config/governance.yaml` 的 `inputs.p5_state_path`、状态值 `P5_FAIL_CLOSED`、`docs/governance/2026-10-26-oi02-annualized-gate-and-p5-decision.md` 与 CLAUDE.md 都按字面量引用 `p5_continuity_supervisor.py init`；链已终止，已归档任务 `SigForge-P5-DailyVerify` 调用该脚本 | 保留（B 类）。开新链时由 Human Gate 记录决定是否改名 |
+| 3 | `scripts/phase13_*`、`phase13_*` 测试、`data/*_phase13.db` | phase13 积累已由 HG-AUDIT-1025-10（CHG-2026-10-014）退役，任务 `SigForge-Phase13-Accumulate` 已归档；`phase13` 是退役 v1 面板数据集的标识，数据库文件名、证据和 `campaign_readiness.py` 都绑定这个名字 | 保留（数据集 ID）。退役脚本可在单独的 Human Gate 下删除 |
+| 4 | `layer2_forecast/regime_engine_v2.py` 与 `regime_engine_v3.py` 并存 | 删除 v2 的前提（regime 收敛）未满足：`layer4_decision/orchestrator.py`、`regime_router.py`、`strategy_decision_coordinator.py` 仍调用 v2，`regime_label` 库默认 `source='regime_engine_v2'` | 按 ADR-0302 / ADR-0308 完成收敛后删除 v2；不能作为命名整理处理 |
+| 5 | master 契约别名 `c07_passed` / `c08_passed` / `d8_status`，前端类型 `d8_result` / `d8_evaluations_count` | 语义字段已并存输出（§6） | `origin/master` 前端切换后删除别名 |
+| 6 | 拒绝码 `C06_*` / `C08_*`，授权 ID 前缀 `AUTH-D7-` | 已写入 append-only 账本与证据 | 不改 |
+| 7 | `application/h03_*.py` | `H03` 是登记的假设 ID；`h03_statistical_inference.PRODUCER_REF` 已写入锁定的 H03 证据（`data/foundation_runs/vs02b-h03/.../inference/*.json`），挪动模块会让该引用悬空；且 CLAUDE.md 禁止重跑 H03 | 保留。若将来重新封存 H03 证据，可整体移入 `application/hypotheses/h03/` 命名空间 |
+| 8 | 注释正文中的句中过程叙述（`src` 约 480 处、`tests` 约 460 处、`scripts` 约 120 处） | 括注、行首标签、层号与授权链代号已清理；剩余为句中叙述（"added in Phase 4"）及合法用法（P5 链、通知优先级 P0–P3、`M5` 合同编号、ADR 内条目） | 修改相关代码时顺手改写；不宜批量替换 |
+| 9 | `cli/alpha.py`、`regime_label.py` 中的 `D7` / `L6` | 指 ADR-0510 内部条目，不是生产执行授权或记忆层 | 改写时写成 "ADR-0510 D7" 以消除歧义 |
+| 10 | `docs/governance/*`、`docs/adr/*`、`docs/hardening/*` 等以代号行文 | 历史记录 / 证据，按规定不改 | 不改 |
+| 11 | `/api/data-layers`、hash 路由 `#data-layers` | 显示名已改为"市场数据总览" | 收益低，暂不改 |
+| 12 | `scripts/research/rg05_v2_execute.py`、部分 `docs/ops/*.md` 非 UTF-8 编码 | `HEAD` 上即无法编译 / 显示乱码，与命名无关 | 单独修复编码 |
