@@ -8,15 +8,16 @@ from sigforge.layer1_data.stream_accumulation import (
     MarketStreamStore,
     SecondAggregator,
     parse_stream_message,
+    stream_connections,
     stream_health,
     stream_urls,
     worst_health,
 )
 
 
-def _book(symbol: str, ms: int, bid: float, ask: float) -> str:
+def _book(symbol: str, ms: int, bid: float, ask: float, u: int = 0) -> str:
     return json.dumps({"stream": f"{symbol.lower()}@bookTicker",
-                       "data": {"e": "bookTicker", "s": symbol, "b": str(bid), "B": "2.0",
+                       "data": {"e": "bookTicker", "s": symbol, "u": u, "b": str(bid), "B": "2.0",
                                 "a": str(ask), "A": "3.0", "E": ms, "T": ms}})
 
 
@@ -30,6 +31,40 @@ def test_stream_urls_list_every_symbol():
     urls = stream_urls(["BTCUSDT", "ETHUSDT"])
     assert urls["book"].endswith("btcusdt@bookTicker/ethusdt@bookTicker")
     assert urls["trade"].endswith("btcusdt@aggTrade/ethusdt@aggTrade")
+
+
+def test_book_streams_are_sharded_round_robin_and_trades_stay_on_one_connection():
+    symbols = [f"S{i}USDT" for i in range(20)]
+    urls = stream_connections(symbols)
+    assert list(urls) == ["book0", "book1", "book2", "book3", "book0r", "book1r", "trade"]
+    assert urls["book0r"] == urls["book0"] and urls["book1r"] == urls["book1"]
+    books = [urls[f"book{i}"].split("streams=")[1].split("/") for i in range(4)]
+    assert books[0] == ["s0usdt@bookTicker", "s4usdt@bookTicker", "s8usdt@bookTicker",
+                        "s12usdt@bookTicker", "s16usdt@bookTicker"]
+    assert sorted(x for shard in books for x in shard) == sorted(f"s{i}usdt@bookTicker" for i in range(20))
+    assert all(urls[f"book{i}"].startswith("wss://fstream.binance.com/public/") for i in range(4))
+    assert urls["trade"] == stream_urls(symbols)["trade"]
+
+
+def test_a_small_universe_uses_one_book_connection():
+    assert list(stream_connections(["BTCUSDT", "ETHUSDT"])) == ["book0", "book0r", "trade"]
+    assert list(stream_connections(["A", "B", "C", "D", "E", "F"], redundant_book_shards=0)) == [
+        "book0", "book1", "trade"]
+
+
+def test_a_quote_from_a_lagging_redundant_connection_does_not_overwrite_a_newer_one():
+    agg = SecondAggregator()
+    for raw in (
+        _book("BTCUSDT", 1_000_500, 100.2, 100.7, u=12),   # connection A
+        _book("BTCUSDT", 1_000_100, 100.0, 100.5, u=10),   # connection B, behind
+        _book("BTCUSDT", 1_000_500, 100.2, 100.7, u=12),   # B, duplicate of A
+        _book("BTCUSDT", 1_000_500, 100.1, 100.6, u=11),   # same ms, older update
+    ):
+        agg.ingest(parse_stream_message(raw))
+    (row,) = agg.flush(before_second=1001)
+    assert (row["bid"], row["ask"]) == (100.2, 100.7)
+    agg.ingest(parse_stream_message(_book("BTCUSDT", 1_000_100, 99.0, 99.5, u=1)))
+    assert agg.flush(before_second=1001)[0]["bid"] == 99.0  # order is per open row only
 
 
 def test_unparseable_or_foreign_messages_are_ignored():

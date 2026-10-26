@@ -84,7 +84,7 @@ class PortfolioManagerAgent:
 
     def _dynamic_stops(self, snapshot: MarketSnapshot) -> tuple[float, float]:
         try:
-            from sigforge.layer4_decision.indicators import compute_indicators, ohlcv_bars_to_dicts
+            from sigforge.layer1_data.indicators import compute_indicators, ohlcv_bars_to_dicts
 
             ind = compute_indicators(ohlcv_bars_to_dicts(snapshot.ohlcv))
             atr = ind.get("atr")

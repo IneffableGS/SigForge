@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from sigforge.layer1_data.models import OHLCVBar
-from sigforge.layer4_decision.indicators import compute_indicators, ohlcv_bars_to_dicts
+from sigforge.layer1_data.indicators import compute_indicators, ohlcv_bars_to_dicts
 
 
 def lite_prescreen_passes(

@@ -7,7 +7,7 @@ from sigforge.intelligence.tools.registry import ToolRegistry
 from sigforge.intelligence.tools.types import ToolContext
 from sigforge.layer1_data.models import MarketSnapshot
 from sigforge.layer2_forecast.schema import Forecast
-from sigforge.layer4_decision.indicators import compute_indicators, ohlcv_bars_to_dicts
+from sigforge.layer1_data.indicators import compute_indicators, ohlcv_bars_to_dicts
 from sigforge.layer4_decision.json_agents.schema import AgentDefinition
 from sigforge.layer4_decision.schema import AnalystReport
 

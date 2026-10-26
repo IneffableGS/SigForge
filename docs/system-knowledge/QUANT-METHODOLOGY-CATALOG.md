@@ -146,7 +146,7 @@
 | 技术（动量/波动/均线/量） | `return_1d`、`return_7d`、`return_30d`、`volatility_20d`、`rsi_14`（简单求和，非 Wilder）、`ma_dev_20`、`volume_ratio`、`volume_rank_cs`、`volume_ping_1h`、`net_vol_1h_pct` | `registry.compute_technical`、`apply_volume_rank_cs`、`volume_ping.py` |
 | 衍生品 | `funding_rate`、`funding_zscore`、`oi_change_24h`、`long_short_ratio`、`liq_bias` | `registry.compute_derivatives` |
 | 链上 | `exchange_netflow_proxy`、`active_addresses_proxy` | `registry.compute_onchain` |
-| 新闻 | `macro_news_sentiment`（关键词，可与 LLM 信号 0.4/0.6 混合）、`symbol_news_count_24h`、`symbol_news_sentiment` | `registry.compute_news`、`layer2_forecast/news_features.py` |
+| 新闻 | `macro_news_sentiment`（关键词，可与 LLM 信号 0.4/0.6 混合）、`symbol_news_count_24h`、`symbol_news_sentiment` | `registry.compute_news`、`intelligence/news_features.py` |
 | 图 | `btc_corr_7d`、`btc_lead_lag`、`graph_neighbor_mom`、`defi_systemic_score` | `layer2_graph/{features,panel_graph,message_pass,defi_graph}.py` |
 | 盘口 | `ob_imbalance`、`ob_spread_bps`、`ob_microprice_dev`（微观价格）、`ob_depth_slope`、`ob_tob_concentration`、`ob_ofi_1m`（订单流失衡）、`ob_depth_slope_trend` | `orderbook.py`、`orderbook_timeseries.py` |
 | 成交 | `ob_cvd_slope_1m`（CVD 斜率） | `trades.py compute_cvd_slope` |
@@ -194,7 +194,7 @@
 | 集成治理（冠军/挑战者，append-only） | IMPL | `layer2_forecast/ensemble_governance.py:95 select_champion` | 只记录来源，不改预测 |
 | 模型验证报告（OOS/WF/IC/稳定性/风险） | IMPL | `layer2_forecast/validation.py:25 ModelValidationReport` | 输出 EvidenceEnvelope |
 | 图消息传递特征 | IMPL | `layer2_graph/message_pass.py`、`panel_graph.py` | 相关矩阵加权，非 GNN |
-| 新闻 LLM 抽取 / 情绪 | IMPL | `layer2_forecast/news_llm.py`、`sentiment.py` | — |
+| 新闻 LLM 抽取 / 情绪 | IMPL | `intelligence/news_llm.py`、`sentiment.py` | — |
 | 预测市场概率（Polymarket） | IMPL | `intelligence/prediction_markets.py`、`layer2_forecast/models/event_market.py` | — |
 | Kalman、协整、PCA、Conformal、Copula、分数阶差分、三重障碍/元标签 | **ABSENT** | — | — |
 

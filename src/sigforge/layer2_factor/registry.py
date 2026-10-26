@@ -160,7 +160,7 @@ def compute_onchain(
 
 
 def compute_macro_news_sentiment(snapshot: MarketSnapshot) -> float:
-    from sigforge.layer2_forecast.news_features import extract_news_event_features
+    from sigforge.intelligence.news_features import extract_news_event_features
 
     return extract_news_event_features(snapshot).news_signal
 
@@ -171,7 +171,7 @@ def compute_news(
     *,
     macro_sentiment: float,
 ) -> dict[str, float]:
-    from sigforge.layer2_forecast.news_features import extract_news_event_features
+    from sigforge.intelligence.news_features import extract_news_event_features
 
     base = symbol_base(symbol)
     count = sum(1 for item in snapshot.news if base in item.title.upper())

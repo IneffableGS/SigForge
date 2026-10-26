@@ -2,11 +2,15 @@
 
 from __future__ import annotations
 
+import sys
 from datetime import datetime, timezone
+
+import pytest
 
 from sigforge.layer1_data.sources.bookticker.cli import (
     _is_sealable_day,
     _resolve_max_seconds,
+    main,
 )
 
 
@@ -32,3 +36,14 @@ def test_seal_rejects_today_and_future() -> None:
     assert _is_sealable_day(yesterday, now=now) is True
     assert _is_sealable_day(today, now=now) is False
     assert _is_sealable_day(tomorrow, now=now) is False
+
+
+def test_audit_points_to_the_research_module(monkeypatch, capsys, tmp_path) -> None:
+    # The spike audit moved to layer7 so the data layer does not import research code.
+    monkeypatch.setattr(sys, "argv", ["bookticker", "audit", "--root", str(tmp_path), "--start", "2026-08-01",
+                                      "--end", "2026-08-07", "--out", str(tmp_path / "r.json")])
+    with pytest.raises(SystemExit) as exc:
+        main()
+    assert exc.value.code == 2
+    assert "sigforge.layer7_evolution.research.bookticker_spike_audit" in capsys.readouterr().err
+    assert not (tmp_path / "r.json").exists()

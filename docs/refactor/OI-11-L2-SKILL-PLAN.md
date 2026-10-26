@@ -43,6 +43,7 @@ Caveats: before costs; three factors scanned (multiplicity); the reversal needs 
 | 2 Calibrate or abstain | Done (HG-BATCH-1026): `ensemble.direction_qualified_models` (empty) - the fused direction probability abstains unless a qualified model exists; reports say "P(up) 弃权". `l2_long_history_eval.py` adds a prequential (live-feasible) isotonic calibration. |
 | 4 New information | Preregistered H-NEWINFO family (`docs/research/2026-10-26-h-newinfo-family-preregistration.md`, frozen 2026-10-26T00:00Z): taker ratio, OI-confirmed move, funding (contrarian), 1h stream order flow; panels built twice a day; single evaluation per unit. |
 | 5 ml-direction | Retired from the default ensemble (owner-delegated): with prequential calibration its Brier is still at or above climatology in 6/6 (`data/research/l2_eval_20261026_calibrated/report.json`). |
+| 3b 多因子排序器 | 2026-10-26（HG-BATCH-1026B）探索性扫描，非治理证据：`scripts/research/l2_xs_ranker_scan.py` → `data/research/l2_xs_ranker_scan_20261026.json`。横截面秩特征做岭回归，扩展窗口每 30 天重拟合，多空各 30%，全换手成本 34 bps/期。4h 面板（1 年）排序器毛收益 −3.4 bps/期、反转 +0.8；1d 面板（4 年）排序器 +2.6、反转 −1.7；扣成本后全部显著为负，1d 排序器样本外 IC 翻号（−0.030，t −3.7）。结论：仅用价格因子没有可交易优势，不预注册；方向能力的希望在第 4 步的新信息（H-NEWINFO、H-HLPOS）。推断：H-XREV-4H 历史毛优势远低于成本，前瞻评估大概率 FAIL（预注册不变）。 |
 
 ## Not proposed
 

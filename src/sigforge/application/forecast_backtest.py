@@ -5,7 +5,7 @@ from __future__ import annotations
 
 async def backtest_derivative_series(app, symbol: str, bars) -> tuple[list[float] | None, list[float] | None]:
     from sigforge.application.factory import _feature_store_for
-    from sigforge.layer1_data.derivative_history import prepare_backtest_derivatives
+    from sigforge.layer2_forecast.training.derivative_history import prepare_backtest_derivatives
 
     pred = app.settings.forecast.prediction if app.settings else None
     if not pred or pred.feature_set != "extended" or not pred.fetch_funding_history:

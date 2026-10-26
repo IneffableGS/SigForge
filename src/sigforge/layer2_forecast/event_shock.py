@@ -14,7 +14,7 @@ from datetime import datetime, timezone
 from typing import Any
 
 from sigforge.layer1_data.models import MarketSnapshot
-from sigforge.layer4_decision.indicators import compute_indicators, ohlcv_bars_to_dicts
+from sigforge.layer1_data.indicators import compute_indicators, ohlcv_bars_to_dicts
 
 _VOL_THRESHOLD = 0.035
 

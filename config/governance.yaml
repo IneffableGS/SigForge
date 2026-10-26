@@ -80,7 +80,9 @@ architecture_baseline:
 # new Human Gate (docs/governance/2026-10-25-audit-recommendations-human-gate-decision.md).
 import_cycle_ceiling:
   # 26 (HG-AUDIT-1025-07) -> 11 after removing application->cli, contracts->application,
-  # layer0_universe->application and notifications->layer4_decision edges (HG-BATCH-1026).
-  max_largest_scc_size: 11
-  approved_id: "HG-BATCH-1026"
+  # layer0_universe->application and notifications->layer4_decision edges (HG-BATCH-1026);
+  # 11 -> 8 after layer1_data, intelligence and layer3_scenario left the cycle
+  # (derivative_history, bookTicker spike audit, indicators, news modules moved; HG-BATCH-1026B).
+  max_largest_scc_size: 8
+  approved_id: "HG-BATCH-1026B"
   approved_at: "2026-10-26T00:00:00Z"

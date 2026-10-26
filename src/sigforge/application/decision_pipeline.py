@@ -129,7 +129,7 @@ async def prepare_snapshot(
     )
     if want_deriv:
         from sigforge.application.factory import _feature_store_for
-        from sigforge.layer1_data.derivative_history import enrich_snapshot_derivative_history
+        from sigforge.layer2_forecast.training.derivative_history import enrich_snapshot_derivative_history
 
         feature_store = _feature_store_for(app.settings, app.data_dir)
         await enrich_snapshot_derivative_history(snapshot, feature_store=feature_store)

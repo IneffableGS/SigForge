@@ -8,7 +8,8 @@ One process, single instance (lock in data/market_streams/). Writes ONLY:
   data/market_streams/collector.log     library warnings (liquidation listener)
 
 Health (docs/research/2026-09-11-phase13-failure-postmortem.md), per connection
-(book and trade separately, the worse one wins): reconnect when no event arrives
+(each bookTicker shard and the aggTrade connection separately, the worst one
+wins): reconnect when no event arrives
 for 120 s; exit with code 3 after 600 s so the scheduled task restarts the process. A second start while one is alive exits 0.
 
 Usage:
@@ -35,8 +36,8 @@ from sigforge.layer1_data.stream_accumulation import (
     MarketStreamStore,
     SecondAggregator,
     parse_stream_message,
+    stream_connections,
     stream_health,
-    stream_urls,
     worst_health,
 )
 from sigforge.runtime.single_instance import SingleInstanceLock
@@ -68,10 +69,14 @@ class Collector:
         self.root = root
         self.store = MarketStreamStore(root / "stream_1s.db")
         self.agg = SecondAggregator()
-        # *_ms: newest exchange event time; *_rx_ms: local receive time per connection (health)
+        self.urls = stream_connections(symbols)
+        # last_book_ms / last_trade_ms: newest exchange event time; last_rx_ms: local
+        # receive time per connection (health); reconnects: total and per connection
         self.state = {"pid": os.getpid(), "started_ms": _now_ms(), "last_book_ms": None,
-                      "last_trade_ms": None, "last_event_ms": None, "last_book_rx_ms": None,
-                      "last_trade_rx_ms": None, "reconnects": 0, "rows_written": 0, "symbols": symbols}
+                      "last_trade_ms": None, "last_event_ms": None,
+                      "last_rx_ms": dict.fromkeys(self.urls), "reconnects": 0,
+                      "reconnects_by_connection": dict.fromkeys(self.urls, 0),
+                      "rows_written": 0, "symbols": symbols}
 
     def _log(self, event: str, **extra) -> None:
         _append_run(self.root, event, **extra)
@@ -80,12 +85,12 @@ class Collector:
         rows = self.agg.flush(before_second=int(time.time()) - FLUSH_LAG_S)
         self.state["rows_written"] += self.store.upsert(rows)
 
-    async def streams(self, kind: str, url: str) -> None:
+    async def streams(self, name: str, url: str) -> None:
         backoff = 1.0
         while True:
             try:
                 # websockets stops reading the socket once max_queue messages wait (default 16,
-                # i.e. a fraction of a second of 19 bookTicker streams), so a client ping's pong
+                # a fraction of a second of bookTicker traffic), so a client ping's pong
                 # sat behind unread frames and keepalive timed out even at 60 s. Liveness is the
                 # 120 s recv timeout below; Binance pings every 3 min and the library answers.
                 # open_timeout 30 s: through the local proxy on a loaded host the TLS handshake
@@ -99,7 +104,7 @@ class Collector:
                         event = parse_stream_message(raw)
                         if event is not None:
                             self.agg.ingest(event)
-                            self.state["last_event_ms"] = self.state[f"last_{kind}_rx_ms"] = _now_ms()
+                            self.state["last_event_ms"] = self.state["last_rx_ms"][name] = _now_ms()
                             self.state["last_book_ms" if event["kind"] == "book" else "last_trade_ms"] = event["ms"]
                         if time.time() - last_flush >= 1.0:
                             self._flush()
@@ -108,7 +113,8 @@ class Collector:
                 raise
             except Exception as exc:  # noqa: BLE001 - reconnect, counted in the heartbeat
                 self.state["reconnects"] += 1
-                self._log("reconnect", url=url.split("?")[0], error=f"{type(exc).__name__}: {exc}"[:300], backoff_s=backoff)
+                self.state["reconnects_by_connection"][name] += 1
+                self._log("reconnect", connection=name, url=url.split("?")[0], error=f"{type(exc).__name__}: {exc}"[:300], backoff_s=backoff)
                 await asyncio.sleep(backoff)
                 backoff = min(backoff * 2, 60.0)
 
@@ -118,9 +124,8 @@ class Collector:
             self._flush()
             now = _now_ms()
             health = worst_health(*(
-                stream_health(last_event_ms=self.state[f"last_{kind}_rx_ms"], now_ms=now,
-                              started_ms=self.state["started_ms"])
-                for kind in ("book", "trade")
+                stream_health(last_event_ms=last, now_ms=now, started_ms=self.state["started_ms"])
+                for last in self.state["last_rx_ms"].values()
             ))
             beat = {**self.state, "utc": datetime.now(timezone.utc).isoformat(), "health": health}
             (self.root / "heartbeat.json").write_text(json.dumps(beat, indent=2), encoding="utf-8")
@@ -131,10 +136,9 @@ class Collector:
 
 async def main_async(symbols: list[str], root: Path) -> int:
     collector = Collector(symbols, root)
-    collector._log("start", symbols=len(symbols))
+    collector._log("start", symbols=len(symbols), connections=list(collector.urls))
     ensure_binance_liquidation_listener(db_path=str(root / "liquidations.db"))
-    urls = stream_urls(symbols)
-    streams = [asyncio.create_task(collector.streams(kind, urls[kind])) for kind in ("book", "trade")]
+    streams = [asyncio.create_task(collector.streams(name, url)) for name, url in collector.urls.items()]
     code = await collector.heartbeat()
     # Cancel the connections before the loop closes; a SystemExit raised inside
     # gather used to leave them logging "Event loop is closed" as reconnects.

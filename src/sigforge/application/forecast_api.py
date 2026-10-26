@@ -21,7 +21,7 @@ async def train_forecast(
     joint: bool = False,
 ) -> dict[str, Any]:
     from sigforge.application.factory import _feature_store_for
-    from sigforge.layer1_data.derivative_history import prepare_backtest_derivatives
+    from sigforge.layer2_forecast.training.derivative_history import prepare_backtest_derivatives
     from sigforge.layer2_forecast.training.multi_horizon_trainer import JointDirectionTrainer
 
     snapshot = await app.hub.get_snapshot(

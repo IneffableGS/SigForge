@@ -8,12 +8,15 @@ venue-verification failure, or probe-alignment failure.
 
 from __future__ import annotations
 
+import argparse
 import hashlib
 import json
+import sys
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
+from sigforge.layer1_data.panel_symbols import PANEL_SYMBOLS
 from sigforge.layer1_data.sources.bookticker.manifest import load_day_manifest
 from sigforge.layer7_evolution.research.l1_acquisition import (
     coverage_audit,
@@ -188,3 +191,36 @@ def run_spike_audit(
             include_research_datasets=False,
         )
     return report
+
+
+def main(argv: list[str] | None = None) -> int:
+    """``python -m sigforge.layer7_evolution.research.bookticker_spike_audit``
+    (formerly ``python -m sigforge.layer1_data.sources.bookticker audit``)."""
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument("--root", required=True)
+    ap.add_argument("--start", required=True)
+    ap.add_argument("--end", required=True)
+    ap.add_argument("--out", required=True)
+    ap.add_argument("--symbols", nargs="+", default=None)
+    args = ap.parse_args(argv)
+    start = datetime.strptime(args.start, "%Y-%m-%d").replace(tzinfo=timezone.utc)
+    end = datetime.strptime(args.end, "%Y-%m-%d").replace(tzinfo=timezone.utc)
+    report = run_spike_audit(
+        root=args.root,
+        store_path=Path(args.root) / "spike.db",
+        symbols=args.symbols or list(PANEL_SYMBOLS),
+        start_day=start,
+        end_day=end,
+        snapshot_dir=Path(args.root) / "snapshot",
+    )
+    out = Path(args.out)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(json.dumps(report, indent=2, sort_keys=True), encoding="utf-8")
+    print(f"verdict={report['verdict']}")
+    for reason in report["fail_reasons"]:
+        print(f"FAIL_REASON: {reason}")
+    return 0 if report["verdict"] == "PASS" else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())
