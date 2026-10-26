@@ -142,6 +142,10 @@ _KEYED_TARGETS: tuple[ProbeTarget, ...] = (
     ProbeTarget("cryptoquant", "CryptoQuant", "onchain", "https://api.cryptoquant.com/v1/btc/exchange-flows/netflow",
                 auth="key_required", key_field="cryptoquant_api_key", key_in="bearer",
                 params=(("exchange", "all_exchange"), ("window", "day"), ("limit", "1"))),
+    ProbeTarget("lunarcrush", "LunarCrush", "social", "https://lunarcrush.com/api4/public/coins/list/v2",
+                auth="key_required", key_field="lunarcrush_api_key", key_in="bearer", params=(("limit", "1"),)),
+    ProbeTarget("arkham", "Arkham", "onchain", "https://api.arkm.com/intelligence/entity/binance",
+                auth="key_required", key_field="arkham_api_key", key_in="header:API-Key"),
     ProbeTarget(
         "cryptopanic", "CryptoPanic", "news", "https://cryptopanic.com/api/developer/v2/posts/",
         auth="key_required", key_field="cryptopanic_api_key", key_in="query:auth_token",
