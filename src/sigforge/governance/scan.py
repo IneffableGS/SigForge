@@ -23,6 +23,7 @@ PLANE = {
     "layer6_memory": "Cognition",
     "layer5_execution": "Execution+Policy",
     "layer7_evolution": "Evolution",
+    "promotion": "Evolution",  # canonical promotion gate, moved out of layer7_evolution (HG-BATCH-1026C)
     "contracts": "CrossCutting",
     "core": "CrossCutting",
     "persistence": "CrossCutting",

@@ -15,7 +15,7 @@ from sigforge.layer2_factor.ohlcv_history import OhlcvHistoryStore
 from sigforge.layer2_factor.v2_panels import OHLCV_DB, PANEL_DIR
 from sigforge.layer2_forecast import volatility_qualification as q
 from sigforge.layer4_decision.sizing import risk_based_size
-from sigforge.layer7_evolution.promotion import FileEvidenceProvider, PromotionRegistry, promote
+from sigforge.promotion import FileEvidenceProvider, PromotionRegistry, promote
 
 NOW = datetime(2026, 12, 1, 12, 30, tzinfo=timezone.utc)
 

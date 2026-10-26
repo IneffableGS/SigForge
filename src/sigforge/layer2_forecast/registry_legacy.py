@@ -144,7 +144,7 @@ def _register_ml_direction(
         REQUIRE_LIFECYCLE_STAGES,
         ModelLifecycleRegistry,
     )
-    from sigforge.layer7_evolution.promotion.registry import PromotionRegistry
+    from sigforge.promotion.registry import PromotionRegistry
 
     target_stage = runtime_target_stage(settings, config_dir=config_dir)
     if target_stage is None:

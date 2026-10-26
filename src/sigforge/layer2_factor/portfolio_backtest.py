@@ -8,7 +8,7 @@ from sigforge.layer2_factor.ic_profile import horizon_hours
 from sigforge.layer2_factor.rank import rank_panel
 from sigforge.layer2_factor.schema import PortfolioBacktestPeriod, PortfolioBacktestResult
 from sigforge.layer2_factor.store import FactorPanelStore
-from sigforge.layer2_forecast.risk_metrics import sharpe as sharpe_ratio
+from sigforge.contracts.risk_metrics import sharpe as sharpe_ratio
 
 # Crypto trades every calendar day, so a year is 365 x 24 hours (not 252 sessions).
 _HOURS_PER_YEAR = 365.0 * 24.0

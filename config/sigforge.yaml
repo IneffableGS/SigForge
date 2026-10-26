@@ -69,9 +69,8 @@ data_providers:
     api_key: ""
     api_key_header: x-soso-api-key
   santiment:
-    # 2026-10-26（OI-33）：服务端判定当前 SANTIMENT_API_KEY 无效，先停用；
-    # 在 .env 更新为有效 key 后改回 true。
-    enabled: false
+    # 2026-10-26（OI-33）：旧 key 无效时曾停用；所有者已更新 SANTIMENT_API_KEY，带 key 探测通过后恢复。
+    enabled: true
     cache_dir: santiment
     slugs: [bitcoin, ethereum, solana]
     metrics:

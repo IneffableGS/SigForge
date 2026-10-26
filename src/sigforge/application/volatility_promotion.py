@@ -22,7 +22,7 @@ from typing import Any
 
 from sigforge.layer2_forecast import volatility_qualification as q
 from sigforge.layer2_forecast.training.manifest import load_run_manifests
-from sigforge.layer7_evolution.promotion import FileEvidenceProvider, PromotionRegistry, promote
+from sigforge.promotion import FileEvidenceProvider, PromotionRegistry, promote
 
 MODEL_DIR = Path("models") / "volatility" / "har_rv"
 EVIDENCE_ROOT = Path("promotion") / "evidence"

@@ -51,13 +51,13 @@ def _build_cognitive_stack(
     forecast_engine.set_direction_qualified_models(settings.forecast.ensemble.direction_qualified_models)
     research_engine = ResearchEngine(bus=bus, memory=memory)
     provider_env = load_provider_env_settings()
-    from sigforge.plugins.flag import resolve_plugin_host_enabled
+    from sigforge.core.config.plugin_flag import resolve_plugin_host_enabled
 
     host_enabled = resolve_plugin_host_enabled(settings.plugins.host_enabled)
     if host_enabled:
         import sigforge
-        from sigforge.plugins.builtins.forecast import register_builtin_forecast_manifests
-        from sigforge.plugins.builtins.research import register_builtin_research_manifests
+        from sigforge.application.plugin_builtins.forecast import register_builtin_forecast_manifests
+        from sigforge.application.plugin_builtins.research import register_builtin_research_manifests
         from sigforge.plugins.host import PluginHost
 
         host = PluginHost(engine_version=sigforge.__version__)

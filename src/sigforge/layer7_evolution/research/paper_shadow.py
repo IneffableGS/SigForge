@@ -160,7 +160,7 @@ class PromotionEvidence:
 
 
 def evaluate_promotion_evidence(stage: str, present: dict[str, bool]) -> PromotionEvidence:
-    from sigforge.layer7_evolution.promotion.stages import required_evidence
+    from sigforge.promotion.stages import required_evidence
 
     required = required_evidence(stage)
     missing = tuple(k for k in required if not bool(present.get(k, False)))

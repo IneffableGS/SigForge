@@ -10,13 +10,13 @@ from pathlib import Path
 import pytest
 
 from sigforge.contracts.evidence_envelope import make_envelope
-from sigforge.layer7_evolution.promotion.gate import (
+from sigforge.promotion.gate import (
     FileEvidenceProvider,
     promote,
     validate_promotion,
 )
-from sigforge.layer7_evolution.promotion.registry import PromotionRegistry
-from sigforge.layer7_evolution.promotion.stages import (
+from sigforge.promotion.registry import PromotionRegistry
+from sigforge.promotion.stages import (
     PROMOTION_STAGES,
     required_evidence,
     stage_index,

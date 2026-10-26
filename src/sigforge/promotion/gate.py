@@ -13,11 +13,11 @@ from pathlib import Path
 from typing import Any
 
 from sigforge.contracts.evidence_envelope import EvidenceEnvelope, parse_envelope
-from sigforge.layer7_evolution.promotion.registry import (
+from sigforge.promotion.registry import (
     PromotionRecord,
     PromotionRegistry,
 )
-from sigforge.layer7_evolution.promotion.stages import (
+from sigforge.promotion.stages import (
     STAGE_INDEX,
     required_evidence,
     stage_requires_human,
@@ -96,7 +96,7 @@ class FileEvidenceProvider:
                 present=True,
                 reasons=("unparseable or fingerprint-mismatched envelope",),
             )
-        from sigforge.layer7_evolution.promotion.evidence import (
+        from sigforge.promotion.evidence import (
             EvidenceBindingValidator,
         )
 

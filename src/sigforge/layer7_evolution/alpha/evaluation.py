@@ -14,7 +14,7 @@ from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
 from typing import Any
 
-from sigforge.layer2_forecast.risk_metrics import sharpe as sharpe_ratio
+from sigforge.contracts.risk_metrics import sharpe as sharpe_ratio
 from sigforge.layer7_evolution.alpha.decay import (
     information_coefficient,
     rolling_ic_stability,

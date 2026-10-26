@@ -170,7 +170,7 @@ def emit_joint_validation_envelopes(
     produced_at: str | None = None,
 ) -> dict[str, str]:
     """Write joint oos_ic + governance_pass envelopes (name -> fingerprint)."""
-    from sigforge.layer7_evolution.promotion.evidence import write_evidence_envelope
+    from sigforge.promotion.evidence import write_evidence_envelope
 
     data = {
         "joint": True,
@@ -361,7 +361,7 @@ def emit_validation_envelopes(
     produced_at: str | None = None,
 ) -> dict[str, str]:
     """Write model-bound oos_ic + governance_pass envelopes (name -> fingerprint)."""
-    from sigforge.layer7_evolution.promotion.evidence import write_evidence_envelope
+    from sigforge.promotion.evidence import write_evidence_envelope
 
     data = {
         "oos_ic_mean": report.oos_ic_mean,

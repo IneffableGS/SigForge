@@ -14,7 +14,7 @@ from sigforge.layer2_forecast.training.manifest import (
     model_id as derive_model_id,
     save_run_manifest,
 )
-from sigforge.layer7_evolution.promotion.registry import PromotionRegistry
+from sigforge.promotion.registry import PromotionRegistry
 from tests.test_ml_direction_admission import record_bound_promotion
 
 SYMBOL = "BTC/USDT"

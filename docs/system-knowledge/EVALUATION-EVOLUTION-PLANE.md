@@ -56,7 +56,7 @@ New ResearchIntent ── MISSING（无回路）
 | `EvolutionProposal` / `EvolutionUpdate` | `src/sigforge/layer7_evolution/evolution_update.py` | Evolution 唯一对外变更形状（C-M5-12）；`touches_*` 标记含 `touches_approval_or_oms` |
 | `EvolutionService` | `src/sigforge/layer7_evolution/service.py` | 订阅 OUTCOME 事件 → TradeEvaluator → Reflection → Optimizer 或 Planner；`_LAST_WEIGHT_PATCH` 全局 |
 | `ControlledConfigPipeline` | `src/sigforge/layer7_evolution/controlled_pipeline.py` | validate → approve → apply / rollback；apply 要求 `activate_enabled`；validate 拒绝 RESEARCH 版次入生产管线、拒绝触 OMS/Approval 的 proposal |
-| `PromotionRegistry` | `src/sigforge/layer7_evolution/promotion/registry.py` | append-only sqlite promotion 账本（profile 隔离），`receipt_hash` + `human_approved` 字段；INSERT+SELECT only |
+| `PromotionRegistry` | `src/sigforge/promotion/registry.py` | append-only sqlite promotion 账本（profile 隔离），`receipt_hash` + `human_approved` 字段；INSERT+SELECT only |
 | `CompareSnapshot` | `src/sigforge/workflow/compare.py` | 单次分析内 forecast/research/decision/gate 快照对比；**不是跨 run 比较** |
 | `AgentLeaderboard` | `src/sigforge/layer7_evolution/leaderboard.py` | agent 级内存榜单（regime 可选） |
 

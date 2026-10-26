@@ -302,7 +302,7 @@ def validate_members_against_governance(
         REQUIRE_LIFECYCLE_STAGES,
         STATE_ACTIVE,
     )
-    from sigforge.layer7_evolution.promotion.stages import STAGE_INDEX
+    from sigforge.promotion.stages import STAGE_INDEX
 
     validated: list[EnsembleMember] = []
     excluded: list[dict[str, Any]] = []
@@ -374,7 +374,7 @@ def record_runtime_snapshot(
         promo_path = Path(data_dir) / "promotion" / "promotion_registry.db"
         if promo_path.exists():
             promotion_registry = __import__(
-                "sigforge.layer7_evolution.promotion.registry",
+                "sigforge.promotion.registry",
                 fromlist=["PromotionRegistry"],
             ).PromotionRegistry(promo_path)
     if lifecycle_registry is None and target_stage is not None:

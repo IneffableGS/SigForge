@@ -4,7 +4,6 @@ import json
 import logging
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import TYPE_CHECKING
 
 from sigforge.layer1_data.models import SnapshotQuery
 from sigforge.layer2_factor.registry import (
@@ -14,9 +13,8 @@ from sigforge.layer2_factor.registry import (
     factor_ids_for_sets,
 )
 from sigforge.layer2_factor.store import FactorPanelStore
+from sigforge.layer2_factor.protocols import FactorApp as SigForgeApp
 
-if TYPE_CHECKING:
-    from sigforge.application.factory import SigForgeApp
 
 logger = logging.getLogger(__name__)
 

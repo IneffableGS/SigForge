@@ -1,5 +1,5 @@
 import math
-from sigforge.layer2_forecast.risk_metrics import sharpe, max_drawdown, calmar
+from sigforge.contracts.risk_metrics import sharpe, max_drawdown, calmar
 
 
 def test_sharpe_known_series():

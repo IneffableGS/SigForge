@@ -12,7 +12,7 @@ from sigforge.layer2_forecast.ensemble_governance import (
 )
 from sigforge.layer2_forecast.lifecycle import ModelLifecycleRegistry
 from sigforge.layer2_forecast.reconciliation import reconcile_runtime_audit
-from sigforge.layer7_evolution.promotion.registry import PromotionRegistry
+from sigforge.promotion.registry import PromotionRegistry
 
 MID = "model_abc123"
 FP = "a" * 64

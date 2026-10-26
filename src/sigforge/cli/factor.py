@@ -5,7 +5,7 @@ import asyncio
 import json
 
 from sigforge.cli.helpers import analysis_app
-from sigforge.layer2_factor.engine import FactorEngine
+from sigforge.application.factor_engine import FactorEngine
 from sigforge.layer2_factor.ic import compute_ic_from_store
 from sigforge.layer2_factor.leaderboard import save_leaderboard
 from sigforge.layer2_factor.profiles import resolve_profile

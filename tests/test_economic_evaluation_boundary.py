@@ -290,8 +290,8 @@ def test_l_no_evolution_import():
         "sigforge.layer7_evolution.evolution_registry",
         "sigforge.layer7_evolution.evolution_update",
         "sigforge.layer7_evolution.controlled_pipeline",
-        "sigforge.layer7_evolution.promotion",
-        "sigforge.layer7_evolution.promotion.registry",
+        "sigforge.promotion",
+        "sigforge.promotion.registry",
         "sigforge.layer7_evolution.evaluator",
         "sigforge.layer7_evolution.ledger",
     }

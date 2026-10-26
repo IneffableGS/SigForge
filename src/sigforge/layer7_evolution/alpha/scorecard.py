@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from typing import Any, Literal
 
 from sigforge.layer2_factor.ic import information_ratio
-from sigforge.layer2_forecast.risk_metrics import sharpe, max_drawdown, calmar
+from sigforge.contracts.risk_metrics import sharpe, max_drawdown, calmar
 from sigforge.layer7_evolution.alpha.decay import rolling_ic_stability
 
 

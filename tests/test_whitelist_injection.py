@@ -5,7 +5,7 @@ import asyncio
 import pytest
 
 from sigforge.application.whitelist_sync import get_whitelist_syncer
-from sigforge.layer2_factor.engine import FactorEngine
+from sigforge.application.factor_engine import FactorEngine
 
 
 def test_scan_sync_whitelist_without_provider_fails_closed() -> None:

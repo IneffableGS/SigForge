@@ -96,7 +96,7 @@ def test_timeseries_factor_ids_registered() -> None:
 
 
 async def test_engine_orderbook_store_resolves_under_data_dir(tmp_path) -> None:
-    from sigforge.layer2_factor.engine import FactorEngine
+    from sigforge.application.factor_engine import FactorEngine
     from sigforge.layer1_data.sources.orderbook.binance_ws import (
         stop_binance_orderbook_listener,
     )
