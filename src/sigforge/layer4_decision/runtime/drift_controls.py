@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from sigforge.layer4_decision.runtime.trace_sink import TraceSink
-from sigforge.layer7_evolution.evaluation_record import (
+from sigforge.contracts.evaluation_record import (
     EvaluationRecord,
     evaluation_meets_production_gate,
 )

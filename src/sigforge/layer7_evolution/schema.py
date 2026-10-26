@@ -4,6 +4,8 @@ from decimal import Decimal
 
 from pydantic import BaseModel, Field
 
+from sigforge.contracts.evaluation_record import AgentAttribution  # noqa: F401 - re-exported
+
 
 class TradeOutcome(BaseModel):
     trace_id: str
@@ -18,12 +20,6 @@ class TradeOutcome(BaseModel):
     message: str = ""
 
 
-class AgentAttribution(BaseModel):
-    agent_id: str
-    aligned_trades: int = 0
-    aligned_wins: int = 0
-    contribution_score: float = 0.0
-    regime: str = ""
 
 
 class Evaluation(BaseModel):
