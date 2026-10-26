@@ -48,6 +48,7 @@ class DataPerspective(BaseModel):
     usd_strength_proxy: float | None = None
     treasury_10y_yield_pct: float | None = None
     direction_prob: float | None = None
+    direction_prob_status: str | None = None
     forecast_quantile_low: float | None = None
     forecast_quantile_high: float | None = None
     forecast_models: dict[str, str] = Field(default_factory=dict)

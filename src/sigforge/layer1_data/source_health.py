@@ -7,8 +7,10 @@ samples of a window into P50/P95 latency, availability and a status. Two local
 collectors (the stream collector heartbeat and the derivatives accumulation
 status) are checked by file freshness.
 
-Sources that need an API key are listed as ``NOT_PROBED``: probes never read
-or send credentials. A source with no probe in the window, or whose newest
+Sources that need an API key are probed only when their key is configured: the
+key is read from the environment into memory for that one request and is never
+stored, logged or returned (only status, latency and an error code are kept).
+A keyed source without a key, or without a probe in the window, is ``NOT_PROBED``. A source with no probe in the window, or whose newest
 probe is older than ``stale_after_s``, is ``UNKNOWN`` - never ``OK``.
 
 Observation only: the status is not a gate and grants nothing; it is shown so
@@ -67,10 +69,32 @@ class ProbeTarget:
     # "farside": the page is fetched with the Farside source's own client
     # (browser TLS impersonation, OI-30) instead of the shared httpx client.
     fetcher: str = "httpx"
+    # Keyed sources: which ProviderEnvSettings field holds the key and how the
+    # real source sends it ("query:<param>", "header:<name>", "bearer", "apikey").
+    key_field: str = ""
+    key_in: str = ""
+    params: tuple[tuple[str, str], ...] = ()
+    # JSON field that must hold this value for the answer to count (Etherscan
+    # answers 200 with status "0" for an invalid key).
+    ok_field: tuple[str, str] | None = None
 
     @property
     def probed(self) -> bool:
         return self.auth == "none"
+
+    def request_parts(self, key: str) -> tuple[dict[str, str], dict[str, str]]:
+        """(params, headers) with the key placed the way the real source sends it."""
+        params, headers = dict(self.params), {"User-Agent": self.user_agent}
+        kind, _, name = self.key_in.partition(":")
+        if kind == "query":
+            params[name] = key
+        elif kind == "header":
+            headers[name] = key
+        elif kind == "bearer":
+            headers["Authorization"] = f"Bearer {key}"
+        elif kind == "apikey":
+            headers["Authorization"] = f"Apikey {key}"
+        return params, headers
 
 
 # Key-free endpoints of the sources registered in layer1_data/sources.
@@ -98,15 +122,27 @@ _PUBLIC_TARGETS: tuple[ProbeTarget, ...] = (
     ),
 )
 
+# Same endpoint families and key placement as the real sources; one cheap read each.
 _KEYED_TARGETS: tuple[ProbeTarget, ...] = (
-    ProbeTarget("fred", "FRED", "macro", "https://api.stlouisfed.org/fred/series/observations", auth="key_required"),
-    ProbeTarget("santiment", "Santiment", "onchain", "https://api.santiment.net/graphql", auth="key_required"),
-    ProbeTarget("coinalyze", "Coinalyze", "flows", "https://api.coinalyze.net/v1", auth="key_required"),
-    ProbeTarget("etherscan", "Etherscan", "onchain", "https://api.etherscan.io/api", auth="key_required"),
-    ProbeTarget("cryptoquant", "CryptoQuant", "onchain", "https://api.cryptoquant.com/v1", auth="key_required"),
+    ProbeTarget("fred", "FRED", "macro", "https://api.stlouisfed.org/fred/series/observations",
+                auth="key_required", key_field="fred_api_key", key_in="query:api_key",
+                params=(("series_id", "DGS10"), ("file_type", "json"), ("sort_order", "desc"), ("limit", "1"))),
+    ProbeTarget("santiment", "Santiment", "onchain", "https://api.santiment.net/graphql", method="POST",
+                body={"query": "{ currentUser { id } }"}, auth="key_required", key_field="santiment_api_key",
+                key_in="apikey"),
+    ProbeTarget("coinalyze", "Coinalyze", "flows", "https://api.coinalyze.net/v1/exchanges",
+                auth="key_required", key_field="coinalyze_api_key", key_in="header:api_key"),
+    ProbeTarget("etherscan", "Etherscan", "onchain", "https://api.etherscan.io/v2/api", auth="key_required",
+                key_field="etherscan_api_key", key_in="query:apikey",
+                params=(("chainid", "1"), ("module", "gastracker"), ("action", "gasoracle")),
+                ok_field=("status", "1")),
+    ProbeTarget("cryptoquant", "CryptoQuant", "onchain", "https://api.cryptoquant.com/v1/btc/exchange-flows/netflow",
+                auth="key_required", key_field="cryptoquant_api_key", key_in="bearer",
+                params=(("exchange", "all_exchange"), ("window", "day"), ("limit", "1"))),
     ProbeTarget(
-        "cryptopanic", "CryptoPanic", "news",
-        "https://cryptopanic.com/api/developer/v2/posts/", auth="key_required",
+        "cryptopanic", "CryptoPanic", "news", "https://cryptopanic.com/api/developer/v2/posts/",
+        auth="key_required", key_field="cryptopanic_api_key", key_in="query:auth_token",
+        params=(("public", "true"),),
     ),
 )
 
@@ -124,14 +160,18 @@ def default_targets(news_feeds: Iterable[str] = ()) -> list[ProbeTarget]:
     return [*_PUBLIC_TARGETS, *news_targets(news_feeds), *_KEYED_TARGETS]
 
 
-def _usable(expect: str, status: int, text: str) -> tuple[bool, str | None]:
+def _usable(expect: str, status: int, text: str, ok_field: tuple[str, str] | None = None) -> tuple[bool, str | None]:
     if not 200 <= status < 300:
         return False, f"http_{status}"
     if expect == "json":
         try:
-            json.loads(text)
+            payload = json.loads(text)
         except ValueError:
             return False, "invalid_json"
+        if ok_field is not None:
+            name, wanted = ok_field
+            if not isinstance(payload, dict) or str(payload.get(name)) != wanted:
+                return False, f"{name}_not_{wanted}"
     elif expect == "rss":
         head = text[:4096].lower()
         if "<rss" not in head and "<feed" not in head and "<rdf" not in head:
@@ -141,21 +181,23 @@ def _usable(expect: str, status: int, text: str) -> tuple[bool, str | None]:
     return True, None
 
 
-async def probe_one(client: httpx.AsyncClient, target: ProbeTarget) -> dict[str, Any]:
+async def probe_one(client: httpx.AsyncClient, target: ProbeTarget, *, key: str = "") -> dict[str, Any]:
+    """One request. A key is placed only in this request; the stored result holds
+    the status, latency and an error code, never the URL, headers or error text."""
     started = time.perf_counter()
     status: int | None = None
-    headers = {"User-Agent": target.user_agent}
+    params, headers = target.request_parts(key) if key else (dict(target.params), {"User-Agent": target.user_agent})
     try:
         if target.fetcher == "farside":
             status, text = await asyncio.to_thread(fetch_farside_page, target.url, timeout=PROBE_TIMEOUT_S)
             ok, error = _usable(target.expect, status, text)
             return _result(target, started, ok, status, error)
         if target.method == "POST":
-            resp = await client.post(target.url, json=target.body or {}, headers=headers)
+            resp = await client.post(target.url, json=target.body or {}, headers=headers, params=params or None)
         else:
-            resp = await client.get(target.url, headers=headers)
+            resp = await client.get(target.url, headers=headers, params=params or None)
         status = resp.status_code
-        ok, error = _usable(target.expect, status, resp.text)
+        ok, error = _usable(target.expect, status, resp.text, target.ok_field)
     except httpx.HTTPError as exc:
         ok, error = False, type(exc).__name__
     except Exception as exc:  # noqa: BLE001 - curl_cffi errors are not httpx errors
@@ -182,16 +224,19 @@ async def probe_targets(
     *,
     client: httpx.AsyncClient | None = None,
     concurrency: int = PROBE_CONCURRENCY,
+    keys: dict[str, str] | None = None,
 ) -> list[dict[str, Any]]:
-    """Probe every key-free target once; keyed targets are skipped."""
+    """Probe every key-free target, and every keyed target whose key is in ``keys``
+    (ProviderEnvSettings field -> value, held in memory only)."""
     from sigforge.layer1_data.http_client import market_data_http_client
 
-    probed = [t for t in targets if t.probed]
+    keys = {k: v.strip() for k, v in (keys or {}).items() if v and v.strip()}
+    probed = [t for t in targets if t.probed or keys.get(t.key_field)]
     gate = asyncio.Semaphore(concurrency)
 
     async def _run(c: httpx.AsyncClient, target: ProbeTarget) -> dict[str, Any]:
         async with gate:
-            return await probe_one(c, target)
+            return await probe_one(c, target, key=keys.get(target.key_field, ""))
 
     if client is not None:
         return list(await asyncio.gather(*(_run(client, t) for t in probed)))
@@ -319,10 +364,10 @@ def summarize(
             "auth": target.auth,
             "host": urlparse(target.url).netloc,
         }
-        if not target.probed:
+        if not target.probed and not by_source.get(target.source_id):
             via = OBSERVED_VIA.get(target.source_id)
             rows.append({**base, "status": STATUS_NOT_PROBED,
-                         "reason": "requires an API key; probes send no credentials"
+                         "reason": "API key not configured (or not probed in the window)"
                                    + (f"; real fetches observed via {via}" if via else ""),
                          "observed_via": via,
                          "samples": 0, "availability_pct": None, "p50_ms": None, "p95_ms": None,

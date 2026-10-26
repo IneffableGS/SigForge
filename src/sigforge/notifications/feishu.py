@@ -2,13 +2,21 @@ from __future__ import annotations
 
 import logging
 import os
+from typing import Any, Protocol
 
 import httpx
 
-from sigforge.layer4_decision.reports.schema import AnalysisReport
 from sigforge.notifications.feishu_app import FeishuAppClient
 
 logger = logging.getLogger(__name__)
+
+
+class AnalysisReport(Protocol):
+    """Structural view of ``layer4_decision.reports.schema.AnalysisReport`` (only
+    attribute access is needed here, so notifications does not import layer4 - OI-13)."""
+
+    symbol: str
+    core_conclusion: Any
 
 
 def build_report_card(report: AnalysisReport, markdown: str) -> dict:

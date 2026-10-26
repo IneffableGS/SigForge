@@ -24,6 +24,7 @@ from sigforge.application.evidence_identity_store import (
     EvidenceIdentityStore,
     EvidenceIdentityStoreError,
 )
+from sigforge.application.research_run_store import verify_run_binding
 from sigforge.contracts.evidence_identity import EvidenceIdentityV1
 
 ROW_KIND = "evidence_identity"
@@ -100,6 +101,7 @@ def materialize_evidence_identity(
     """
     try:
         identity = EvidenceIdentityV1.from_substrate(
+            verify=verify_run_binding,
             run=run,
             sequence=sequence,
             evidence_type=evidence_type,

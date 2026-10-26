@@ -4,13 +4,13 @@ from sigforge.application.factory import build_paper_app
 from sigforge.application.alerts.watch_service import resolve_watch_push
 
 
-def test_resolve_watch_push_defaults_to_feishu():
-    app = build_paper_app(static_data=True)
+def test_resolve_watch_push_defaults_to_feishu(tmp_path):
+    app = build_paper_app(data_dir=tmp_path / "data", static_data=True)
     assert resolve_watch_push(app, push=None) is True
 
 
-def test_resolve_watch_push_explicit():
-    app = build_paper_app(static_data=True)
+def test_resolve_watch_push_explicit(tmp_path):
+    app = build_paper_app(data_dir=tmp_path / "data", static_data=True)
     assert resolve_watch_push(app, push=False) is False
 
 

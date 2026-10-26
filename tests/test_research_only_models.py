@@ -64,5 +64,8 @@ async def test_only_research_only_models_fails_closed():
 
 def test_default_config_keeps_ml_direction_out_of_the_fusion():
     settings = load_sigforge_settings("config")
-    assert settings.forecast.ensemble.research_only_models == ["ml-direction"]
+    # HG-BATCH-1026: retired from the default ensemble altogether (OI-11 step 5)
+    assert "ml-direction" not in settings.forecast.models
+    assert settings.forecast.ensemble.research_only_models == []
+    assert settings.forecast.ensemble.direction_qualified_models == []
     assert "kronos-small" not in settings.forecast.models  # HG-AUDIT-1025-02

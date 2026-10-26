@@ -142,7 +142,7 @@ class WatchRunResult:
 
 
 def format_watch_scan_report(result: WatchRunResult, *, timeframe: str) -> str:
-    from sigforge.cli.helpers import display_symbol
+    from sigforge.application.symbols.display import display_symbol
 
     ts = datetime.now(timezone.utc).astimezone().strftime("%Y-%m-%d %H:%M:%S")
     lines = [f"[{ts}] watch scan ({timeframe})"]

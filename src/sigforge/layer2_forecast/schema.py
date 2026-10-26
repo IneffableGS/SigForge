@@ -41,6 +41,8 @@ class Forecast(BaseModel):
     model_ensemble: dict = Field(default_factory=dict)
     forecast_path: list[float] = Field(default_factory=list)
     direction_prob: float | None = Field(default=None, ge=0.0, le=1.0)
+    # Why direction_prob is (not) set (OI-11 step 2); None = no gating configured.
+    direction_prob_status: str | None = None
     quantiles: dict[str, float] = Field(default_factory=dict)
     model_health: dict[str, str] = Field(default_factory=dict)
     term_structure: list[HorizonSlice] = Field(default_factory=list)

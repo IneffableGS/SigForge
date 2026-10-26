@@ -3,6 +3,8 @@ from __future__ import annotations
 import json
 import sys
 
+from sigforge.application.symbols.display import display_symbol  # noqa: F401  (re-export)
+
 
 def ensure_utf8_stdio() -> None:
     """Prefer UTF-8 on Windows so Chinese CLI output is not mangled."""
@@ -14,13 +16,6 @@ def ensure_utf8_stdio() -> None:
                 stream.reconfigure(encoding="utf-8")
         except (AttributeError, OSError, ValueError):
             pass
-
-
-def display_symbol(symbol: str) -> str:
-    """SOL/USDT:USDT → SOL/USDT for user-facing CLI output."""
-    if ":" in symbol:
-        return symbol.split(":", 1)[0]
-    return symbol
 
 
 def console_safe(text: str) -> str:

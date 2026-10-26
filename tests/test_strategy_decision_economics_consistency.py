@@ -66,7 +66,10 @@ def _world(tmp_path):
         expected_horizon=str(6),
     )
     assert evidence is not None
+    from sigforge.application.research_run_store import verify_run_binding
+
     identity = EvidenceIdentityV1.from_substrate(
+        verify=verify_run_binding,
         run=run,
         sequence=sequence,
         evidence_type=evidence.evidence_type,

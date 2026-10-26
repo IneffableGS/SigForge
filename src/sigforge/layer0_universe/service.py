@@ -4,12 +4,21 @@ import json
 import logging
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import TYPE_CHECKING, Literal
+from typing import Any, Literal, Protocol
 
 logger = logging.getLogger(__name__)
 
-if TYPE_CHECKING:
-    from sigforge.application.symbols.registry import SymbolRegistry
+
+
+class SymbolRegistry(Protocol):
+    """What the universe needs from ``application.symbols.registry.SymbolRegistry``
+    (structural, so layer0 does not import application - OI-13)."""
+
+    def write_markets_cache(self, markets: Any) -> Any: ...
+
+    def read_markets_cache(self) -> Any: ...
+
+    def list_symbols(self) -> list[str]: ...
 
 MarketType = Literal["swap", "spot"]
 

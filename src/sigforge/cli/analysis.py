@@ -699,7 +699,9 @@ async def cmd_news(args) -> int:
 
 def dispatch(command: str, args) -> int | None:
     if command == "analyze":
-        return asyncio.run(cmd_analyze(args))
+        from sigforge.cli.exit_diagnostics import run_with_exit_diagnostics
+
+        return run_with_exit_diagnostics(cmd_analyze(args))
     if command == "watch":
         return asyncio.run(cmd_watch(args))
     if command == "symbols":

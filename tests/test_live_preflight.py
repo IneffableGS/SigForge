@@ -343,7 +343,7 @@ def test_serve_trading_mainnet_gate_blocks_soak_profile(tmp_path, capsys) -> Non
 
 
 def test_admin_live_preflight_cli_passes(
-    monkeypatch, binance_fake_mainnet_credentials
+    monkeypatch, binance_fake_mainnet_credentials, tmp_path
 ) -> None:
     from sigforge.cli.admin import cmd_live_preflight
     from sigforge.application import live_credible
@@ -362,7 +362,7 @@ def test_admin_live_preflight_cli_passes(
 
     args = Namespace(
         config_dir="config/small_live",
-        data_dir="data/small_live",
+        data_dir=str(tmp_path / "small_live"),
         probe=False,
         json=True,
         symbol="BTC/USDT",

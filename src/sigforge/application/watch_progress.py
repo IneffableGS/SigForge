@@ -39,7 +39,7 @@ def make_progress(*, enabled: bool, prefix: str = "") -> ProgressFn | None:
 
 
 def format_symbol_result(row: WatchScanRow) -> str:
-    from sigforge.cli.helpers import display_symbol
+    from sigforge.application.symbols.display import display_symbol
 
     sym = display_symbol(row.symbol)
     if row.status == "prescreen_skip":

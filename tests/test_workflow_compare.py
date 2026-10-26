@@ -150,8 +150,14 @@ async def test_compare_analyze_workflow_cli_fixture_match():
     assert result["diffs"] == []
 
 
-def test_workflow_compare_analyze_cli_dry_fixture():
+def test_workflow_compare_analyze_cli_dry_fixture(tmp_path, monkeypatch):
+    from sigforge.application import factory
     from sigforge.cli.main import main
+
+    # The CLI builds the default paper app; keep it off the repo's data/ (OI-31).
+    real_build_app = factory.build_app
+    monkeypatch.setattr(factory, "build_app", lambda *a, **kw: real_build_app(
+        *a, **{**kw, "data_dir": kw.get("data_dir") or str(tmp_path / "data")}))
 
     snapshot = CompareSnapshot(
         symbol="BTC/USDT",

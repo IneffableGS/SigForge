@@ -35,7 +35,8 @@ class ReportRenderer:
             + (
                 f" · P(up) {d.direction_prob:.0%}"
                 if d.direction_prob is not None
-                else ""
+                else (" · P(up) 弃权（无经验证的方向模型）"
+                      if (d.direction_prob_status or "").startswith("abstain") else "")
             )
             + (
                 f" · 区间 [{d.forecast_quantile_low:.2f}, {d.forecast_quantile_high:.2f}]"
