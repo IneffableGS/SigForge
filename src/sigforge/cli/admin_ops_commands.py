@@ -129,7 +129,7 @@ def cmd_live_gate(args) -> int:
     from sigforge.application.factory import build_app
     from sigforge.application.phase6_gate import run_phase6_gate
 
-    app = build_app("paper", with_execution=False)
+    app = build_app("paper", with_execution=False, with_memory=False)  # read-only check
     docs_dir = Path(args.docs_dir)
     report = run_phase6_gate(app, args.symbol, docs_dir=docs_dir)
 

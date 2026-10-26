@@ -86,7 +86,7 @@ def cmd_ops_gate(args) -> int:
     from sigforge.application.emergency_gate import is_emergency_active
     from sigforge.notifications.feishu import FeishuNotifier
 
-    app = analysis_app()
+    app = analysis_app(with_memory=False)  # read-only check: no L6 Chroma
     if app.evaluation_ledger is None or app.settings is None:
         print("evaluation ledger not configured", file=sys.stderr)
         return 1
