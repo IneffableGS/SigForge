@@ -49,7 +49,7 @@
 | OI-36 | 审计建议的数据源接入未实施：Binance Data Vision（metrics / bookDepth 回填与交叉核验，注意与 REST 的 5 分钟时间戳偏移）、Binance 公告风险信号、Deribit DVOL、Bybit 全市场爆仓 | 2026-10-26 数据与实盘就绪度审计 §4 | HG-FIX-1026E 只授权修复，不含接入 | 所有者决定是否接入以及先后顺序 | 已实施（HG-OI36-1026：Data Vision、Binance 公告、Deribit DVOL、Bybit 爆仓均以数据采集方式接入，各有存储与计划任务；Data Vision 与 REST 持仓量 11,232 点全部一致；不进入决策路径，用于决策需另行决定） |
 | OI-38 | Binance 常驻爆仓库只保留 24 小时，爆仓没有历史可用于研究 | `LiquidationRollupStore` 默认 24 小时清理；Bybit 库已改为长期保留（HG-OI36-1026） | L1 只读 24 小时窗口，改为长期保留会影响库体积与读路径 | 所有者决定：Binance 常驻库改为长期保留（L1 查询本来就只取 24 小时，不受影响），或另写一份归档 | 已修复（HG-LIQRET-1026：所有者决定长期保留；采集器的 Binance 库自 2026-10-26 08:16 UTC 起不再清理，L1 仍只读最近 24 小时，新增时间索引；此前被清理的历史无法恢复） |
 | OI-39 | Dune Analytics 未接入 | 免费档需要 API key，不带 key 返回 401（2026-10-26 实测） | 需要所有者注册 dune.com 免费账号 | 所有者把 key 写入 `.env` 的 `DUNE_API_KEY` 后，再选择可核验的公开查询接入 | 已撤销（2026-10-26 HG-KEYED-1026：所有者无法用免费账号创建 API key，决定不接入） |
-| OI-40 | LunarCrush、Arkham 已接入但未启用 | 两者都没有可用的免费方案（LunarCrush 免费档只开放行情接口，社交指标需每月 90 美元；Arkham 需申请，每月 100 美元起）；代码按 key 启用（HG-KEYED-1026） | 缺 key | 所有者订阅后在 `.env` 填入 `LUNARCRUSH_API_KEY` / `ARKHAM_API_KEY`，下一次 `SigForge-Research-Sources` 自动开始采集；首轮核对响应结构 | 待所有者 |
+| OI-40 | LunarCrush、Arkham 带 key 的部分已接入但未启用 | 两者都没有可用的免费方案（LunarCrush 免费档只开放行情接口，社交指标需每月 90 美元；Arkham 标准 API 需申请，每月 100 美元起）；代码按 key 启用（HG-KEYED-1026）。Arkham x402 的免费端点 `/networks/status` 已接入，不需要 key（HG-ARKX402-1026）；实体余额等其余 x402 端点按请求付费，未接入 | 缺 key | 所有者订阅后在 `.env` 填入 `LUNARCRUSH_API_KEY` / `ARKHAM_API_KEY`，下一次 `SigForge-Research-Sources` 自动开始采集；首轮核对响应结构 | 待所有者 |
 
 ## 观察中
 
