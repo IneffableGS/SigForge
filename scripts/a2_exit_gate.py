@@ -94,7 +94,9 @@ def validate(
     spec = ValidationSpec(
         hypothesis=hypothesis,
         source_spec=SourceSpec.for_factor(hypothesis.source),
-        policy=ValidationPolicy(),
+        # The A2 exit gate was judged on per-period Sharpe / Calmar; this harness
+        # reproduces it, so it pins that basis (HG-OI02-1026 changed the default).
+        policy=ValidationPolicy(risk_metric_basis="per_period"),
     )
     card = build_scorecard(
         hypothesis_id=hypothesis_id, ics=ics, window_returns=RETURNS, is_oos="OOS"

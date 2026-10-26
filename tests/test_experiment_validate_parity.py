@@ -1,4 +1,4 @@
-"""B3-I5 / ADR-0511: run_validation(ics=...) parity vs scripts/a2_exit_gate.validate().
+"""B3-I5 / ADR-0511: run_validation(ics=..., policy=_PER_PERIOD) parity vs scripts/a2_exit_gate.validate().
 
 The canonical validation entry (run_validation) with Injected Measurement
 Evidence (ADR-0511) makes run_validation the parity subject against the
@@ -34,6 +34,11 @@ from sigforge.layer7_evolution.alpha.validation_runner import run_validation
 from sigforge.layer7_evolution.alpha.lifecycle import LifecycleLedger
 from sigforge.layer7_evolution.alpha.memory import load_validation_evidence
 from sigforge.layer7_evolution.ledger import EvaluationLedger
+from sigforge.layer7_evolution.alpha.policy import ValidationPolicy
+
+# Flow and parity tests on per-period scorecards (injected ICs carry no sampling
+# frequency, so annualization is UNKNOWN): pin the pre-HG-OI02-1026 basis.
+_PER_PERIOD = ValidationPolicy(risk_metric_basis="per_period")
 
 # a2 fixture: (hypothesis_id, expected gate status, ic mean, ic std, fixed seed)
 PARITY_CASES = [
@@ -73,6 +78,7 @@ def test_run_validation_parity_with_a2(
             source_spec=SourceSpec.for_factor(reg_b.get(hypothesis_id).source),  # type: ignore[union-attr]
             window_returns=RETURNS,
             ics=ics,
+            policy=_PER_PERIOD,
         )
         events_b = [
             (e.from_status, e.to_status, e.reason.primary) for e in life_b.events(hypothesis_id)
@@ -99,6 +105,7 @@ class TestValidateStepSemantics:
                 registry, evaluation, hypothesis_id="H05",
                 source_spec=SourceSpec.for_factor("news_sentiment"),
                 window_returns=RETURNS, ics=_ics(33, 0.05, 0.005),
+                policy=_PER_PERIOD,
             )
             assert result.gate_status == "killed"
             assert result.judgment == "falsified"
@@ -116,6 +123,7 @@ class TestValidateStepSemantics:
                 registry, evaluation, hypothesis_id="H03",
                 source_spec=SourceSpec.for_factor("ma_crossover"),
                 window_returns=RETURNS[:50], ics=_ics(44, 0.05, 0.005, n=50),
+                policy=_PER_PERIOD,
             )
             assert result.gate_status == "backlog"
             assert result.judgment == "insufficient_evidence"
@@ -136,6 +144,7 @@ class TestValidateStepSemantics:
                 registry, evaluation, hypothesis_id="H01",
                 source_spec=SourceSpec.for_factor("funding_zscore"),
                 window_returns=RETURNS, ics=_ics(11, 0.10, 0.008),
+                policy=_PER_PERIOD,
             )
             records = load_validation_evidence(evaluation).get("H01", [])
             assert len(records) == 1
@@ -152,6 +161,7 @@ class TestValidateStepSemantics:
                     registry, evaluation, hypothesis_id="H99",
                     source_spec=SourceSpec.for_factor("funding_zscore"),
                     window_returns=RETURNS, ics=[0.1] * 250,
+                    policy=_PER_PERIOD,
                 )
         finally:
             lifecycle.close()

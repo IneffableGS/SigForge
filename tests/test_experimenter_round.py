@@ -27,6 +27,11 @@ from sigforge.layer7_evolution.alpha.lifecycle import LifecycleLedger
 from sigforge.layer7_evolution.alpha.memory import build_memory_view, cycle_digest, cycle_start_from_memories
 from sigforge.layer7_evolution.alpha.research_directive import ResearchDirective
 from sigforge.layer7_evolution.ledger import EvaluationLedger
+from sigforge.layer7_evolution.alpha.policy import ValidationPolicy
+
+# Flow and parity tests on per-period scorecards (injected ICs carry no sampling
+# frequency, so annualization is UNKNOWN): pin the pre-HG-OI02-1026 basis.
+_PER_PERIOD = ValidationPolicy(risk_metric_basis="per_period")
 
 
 def _directive(**overrides) -> ResearchDirective:
@@ -67,6 +72,7 @@ def _injected_validate_hook(registry, evaluation, seed: int = 11):
             window_returns=RETURNS,
             ics=_ics(seed, mean=mean),
             regime=hypothesis.effective_regime,
+            policy=_PER_PERIOD,
         )
 
     return hook

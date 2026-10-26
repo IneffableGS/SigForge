@@ -39,6 +39,7 @@ def _card(**kw) -> AlphaScorecard:
     base = dict(
         hypothesis_id="T", ic_mean=0.05, ic_ir=0.5, sharpe=1.5,
         max_dd=0.10, calmar=0.8, stability=0.9, decay=None,
+        sharpe_annualized=2.0, calmar_annualized=1.5,
         execution_quality=None,
         sample_n=250, is_oos="OOS",
     )
@@ -120,12 +121,12 @@ class TestInsufficientEvidence:
 
     def test_missing_metric_is_insufficient(self):
         v = evaluate_hypothesis_gate(
-            _card(calmar=None),
+            _card(calmar_annualized=None),
             _spec(_hypothesis(expected_direction="long")),
         )
         assert v.judgment == "insufficient_evidence"
         assert v.status == "backlog"
-        assert "calmar" in v.failed_checks
+        assert "calmar_annualized" in v.failed_checks
 
     def test_min_sample_n_override_respected(self):
         v = evaluate_hypothesis_gate(
@@ -177,3 +178,30 @@ class TestLegacyGateUnchanged:
         v = evaluate_gate(_card(ic_mean=-0.03, ic_ir=-0.5), min_sample_n=200)
         assert v.status == "killed"
         assert "ic_mean" in v.failed_checks
+
+
+class TestAnnualizedRiskBasis:
+    """HG-OI02-1026: the canonical gate judges annualized Sharpe / Calmar."""
+
+    def test_annualized_below_threshold_is_killed(self):
+        v = evaluate_hypothesis_gate(_card(sharpe_annualized=1.2), _spec(_hypothesis(expected_direction="long")))
+        assert v.status == "killed" and "sharpe_annualized" in v.failed_checks
+        v = evaluate_hypothesis_gate(_card(calmar_annualized=0.6), _spec(_hypothesis(expected_direction="long")))
+        assert v.status == "killed" and "calmar_annualized" in v.failed_checks
+
+    def test_unknown_annualization_is_insufficient_never_a_pass(self):
+        v = evaluate_hypothesis_gate(_card(sharpe_annualized=None, calmar_annualized=None),
+                                     _spec(_hypothesis(expected_direction="long")))
+        assert v.status == "backlog" and v.judgment == "insufficient_evidence"
+        assert set(v.missing_metrics) == {"sharpe_annualized", "calmar_annualized"}
+
+    def test_per_period_basis_reproduces_the_old_rule(self):
+        old = ValidationPolicy(risk_metric_basis="per_period")
+        # per-period Sharpe 0.155 (the H06/H07 market series) fails the old 1.0 rule
+        v = evaluate_hypothesis_gate(_card(sharpe=0.155, sharpe_annualized=7.27), _spec(_hypothesis(expected_direction="long"), policy=old))
+        assert v.status == "killed" and "sharpe" in v.failed_checks
+        assert evaluate_hypothesis_gate(_card(sharpe=0.155, sharpe_annualized=7.27), _spec(_hypothesis(expected_direction="long"))).status == "passed"
+
+    def test_policy_rejects_an_unknown_basis(self):
+        with pytest.raises(ValueError):
+            ValidationPolicy(risk_metric_basis="weekly")

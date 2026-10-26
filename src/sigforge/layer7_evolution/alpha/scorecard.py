@@ -20,8 +20,9 @@ class AlphaScorecard:
     ic_ir: float | None
     # Unit note (HG-AUDIT-1025-05): ``sharpe`` is the per-period Sharpe of the
     # window returns unless the caller passes periods_per_year, and ``calmar``
-    # uses the per-period mean return. ValidationPolicy's thresholds apply to
-    # these fields unchanged until the annualized thresholds are decided.
+    # uses the per-period mean return. Since HG-OI02-1026 the canonical
+    # hypothesis gate judges ``sharpe_annualized`` / ``calmar_annualized``; only
+    # the legacy evaluate_gate still reads these per-period fields.
     sharpe: float | None
     max_dd: float | None
     calmar: float | None

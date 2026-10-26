@@ -25,6 +25,11 @@ from sigforge.layer7_evolution.alpha.validation_runner import (
     run_validation,
 )
 from sigforge.layer7_evolution.ledger import EvaluationLedger
+from sigforge.layer7_evolution.alpha.policy import ValidationPolicy
+
+# Flow and parity tests on per-period scorecards (injected ICs carry no sampling
+# frequency, so annualization is UNKNOWN): pin the pre-HG-OI02-1026 basis.
+_PER_PERIOD = ValidationPolicy(risk_metric_basis="per_period")
 
 SEED = 42
 N_TS = 220
@@ -486,6 +491,7 @@ def test_injected_ics_passed_path_marks_injected(stores):
         registry, evaluation, hypothesis_id="T20",
         source_spec=SourceSpec.for_factor("funding_rate"),
         factor_store=panel, window_returns=RETURNS, ics=ics,
+        policy=_PER_PERIOD,
     )
     assert run.gate_status == "passed"
     assert run.judgment == "validated"

@@ -103,14 +103,24 @@ def evaluate_hypothesis_gate(
     lo, hi = spec.falsifiable_ic_range
     method = spec.source_spec.ic_method
 
+    # HG-OI02-1026: risk-adjusted checks use annualized Sharpe / Calmar on
+    # non-overlapping samples. The per-period values (still on the scorecard)
+    # changed meaning with the sampling frequency; an UNKNOWN annualization is
+    # missing evidence (backlog), never a pass.
+    if policy.risk_metric_basis == "annualized":
+        sharpe_check = ("sharpe_annualized", card.sharpe_annualized, policy.sharpe_annualized_min)
+        calmar_check = ("calmar_annualized", card.calmar_annualized, policy.calmar_annualized_min)
+    else:  # per_period: validations judged before HG-OI02-1026
+        sharpe_check = ("sharpe", card.sharpe, policy.sharpe_min)
+        calmar_check = ("calmar", card.calmar, policy.calmar_min)
     missing = [
         name
         for name, value in (
             ("ic_mean", card.ic_mean),
             ("ic_ir", card.ic_ir),
-            ("sharpe", card.sharpe),
+            (sharpe_check[0], sharpe_check[1]),
             ("max_dd", card.max_dd),
-            ("calmar", card.calmar),
+            (calmar_check[0], calmar_check[1]),
         )
         if value is None
     ]
@@ -137,9 +147,9 @@ def evaluate_hypothesis_gate(
     checks = {
         "ic_mean": (norm_ic_mean, lambda v: v > policy.ic_mean_min_for(method)),
         "ic_ir": (norm_ic_ir, lambda v: v > policy.ic_ir_min_for(method)),
-        "sharpe": (card.sharpe, lambda v: v > policy.sharpe_min),
+        sharpe_check[0]: (sharpe_check[1], lambda v: v > sharpe_check[2]),
         "max_dd": (card.max_dd, lambda v: v < policy.max_dd_max),
-        "calmar": (card.calmar, lambda v: v > policy.calmar_min),
+        calmar_check[0]: (calmar_check[1], lambda v: v > calmar_check[2]),
     }
     for name, (value, ok) in checks.items():
         if value is not None and not ok(value):
