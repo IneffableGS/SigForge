@@ -14,7 +14,7 @@
 | 1 | 合并 PR #27 | 已合并（`503a29e`） |
 | 2 | Santiment（OI-33） | 新 key 带 key 探测通过；`santiment.enabled` 改回 `true`。`sf admin santiment-sync` 拿到 9/12 项：BTC、ETH 的交易所流入 / 流出、鲸鱼交易量、社交量，以及 SOL 的社交量。SOL 的 3 个链上指标服务端返回空，推断为该币种不支持这些指标。免费套餐的数据滞后 30 天，缓存标为 `restricted`，按 `max_lag_days_for_primary: 0` 不作为主数据源使用 |
 | 3 | 爆仓监听器重连（OI-23） | 断线证据：10-26 10:17（本地时间）一次 20 秒 ping 超时后，进入约 3 分钟的重连循环，日志错误信息为空。修改：握手超时 30 秒、ping 超时 60 秒（ping 保留，因为该流稀疏，ping 是唯一的存活检查）；断线日志带异常类型，恢复时记录中断时长。只改 `layer1_data/sources/liquidation/binance_ws.py`，不在冻结区 |
-| 4 | import 循环第二轮（OI-13） | 8 → 5，上限下调为 5，详见下文 |
+| 4 | import 循环第二、三轮（OI-13） | 8 → 5 → 4，上限下调为 4，详见下文 |
 
 import 循环第二轮移动了以下内容，行为不变：
 
@@ -26,13 +26,20 @@ import 循环第二轮移动了以下内容，行为不变：
 - 插件开关 → `core/config/plugin_flag`（`plugins.flag` 原样再导出）；
 - 内置插件 → `application/plugin_builtins`。
 
-结果：layer2_factor、layer3_research、plugins 离开循环。剩下的 5 个包是 application、layer2_forecast、layer4_decision、layer5_execution、layer7_evolution。
+结果：layer2_factor、layer3_research、plugins 离开循环（8 → 5）。
 
-- layer2_forecast 有 10 处引用规范晋级闸门 `layer7_evolution/promotion`；
-- layer4_decision 有 5 处引用 L7 的 alpha 运行时；
-- 冻结区 layer5_execution 与 application、layer7_evolution 互相引用。
+第三轮：规范晋级闸门（registry / stages / evidence / gate）只依赖 contracts、persistence、core，却放在 layer7_evolution 里，导致 layer2_forecast 的准入与验证代码把 forecast 层拉进循环。
 
-不动冻结区时，理论下限是 3 个包。移动规范晋级闸门牵涉面广，记为后续事项（见 OPEN-ISSUES OI-13）。
+- 晋级闸门移为顶层包 `sigforge.promotion`，治理平面映射记为 Evolution；
+- `walk_windows` 移到 `layer1_data`；
+- 所有引用以及 copilot / 评估边界测试里的禁止导入清单同步改写，不留转发模块。
+
+layer2_forecast 离开循环（5 → 4），上限 4。晋级数据库路径与晋级记录不变；实跑 `vol_model_qualify.py advance` 正常（仍在等待前瞻数据）。
+
+剩下 4 个包：application、layer4_decision、layer5_execution（冻结区）、layer7_evolution。
+
+- layer4_decision 有 5 处在运行时调用 L7（编排器里的 alpha 运行时、影子对比、组合、离线仓位、漂移控制），继续拆需要依赖反转，有行为风险；
+- 冻结区不动时，下限为 3。
 
 ## 记录的非严重阻塞（后期处理）
 
