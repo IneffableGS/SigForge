@@ -12,8 +12,8 @@ from sigforge.layer2_forecast.validation import (
     emit_joint_validation_envelopes,
     from_multi_horizon_metrics,
 )
-from sigforge.layer7_evolution.promotion.gate import FileEvidenceProvider, promote
-from sigforge.layer7_evolution.promotion.registry import PromotionRegistry
+from sigforge.promotion.gate import FileEvidenceProvider, promote
+from sigforge.promotion.registry import PromotionRegistry
 
 SYMBOL = "BTC/USDT"
 HORIZONS = (6, 12, 24)

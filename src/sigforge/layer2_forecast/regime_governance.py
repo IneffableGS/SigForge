@@ -229,7 +229,7 @@ def emit_regime_evidence_envelope(
 ) -> str:
     """Write a regime_evidence envelope (advisory; scope=system)."""
     from sigforge.contracts.evidence_envelope import make_envelope
-    from sigforge.layer7_evolution.promotion.evidence import write_evidence_envelope
+    from sigforge.promotion.evidence import write_evidence_envelope
 
     envelope = make_envelope(
         model_id="",

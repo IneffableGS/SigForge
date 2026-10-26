@@ -1,15 +1,15 @@
 """Research -> Production promotion & validation control plane (Sprint 7)."""
 
-from sigforge.layer7_evolution.promotion.gate import (
+from sigforge.promotion.gate import (
     FileEvidenceProvider,
     promote,
     validate_promotion,
 )
-from sigforge.layer7_evolution.promotion.registry import (
+from sigforge.promotion.registry import (
     PromotionRecord,
     PromotionRegistry,
 )
-from sigforge.layer7_evolution.promotion.stages import (
+from sigforge.promotion.stages import (
     PROMOTION_STAGES,
     required_evidence,
     stage_index,

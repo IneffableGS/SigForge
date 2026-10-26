@@ -8,7 +8,7 @@ from pathlib import Path
 import numpy as np
 
 from sigforge.layer2_forecast import volatility_qualification as q
-from sigforge.layer7_evolution.promotion import FileEvidenceProvider, PromotionRegistry, promote
+from sigforge.promotion import FileEvidenceProvider, PromotionRegistry, promote
 
 T0 = datetime(2024, 1, 1, tzinfo=timezone.utc)
 

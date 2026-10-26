@@ -11,7 +11,7 @@ import pytest
 
 from sigforge.application import volatility_promotion as vp
 from sigforge.layer2_forecast import volatility_qualification as q
-from sigforge.layer7_evolution.promotion import FileEvidenceProvider, PromotionRegistry, promote
+from sigforge.promotion import FileEvidenceProvider, PromotionRegistry, promote
 
 T0 = datetime(2024, 1, 1, tzinfo=timezone.utc)
 

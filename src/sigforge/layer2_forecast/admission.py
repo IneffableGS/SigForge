@@ -39,8 +39,8 @@ from sigforge.layer2_forecast.training.manifest import (
     RunManifest,
     model_id as derive_model_id,
 )
-from sigforge.layer7_evolution.promotion.registry import PromotionRegistry
-from sigforge.layer7_evolution.promotion.stages import PROMOTION_STAGES, STAGE_INDEX
+from sigforge.promotion.registry import PromotionRegistry
+from sigforge.promotion.stages import PROMOTION_STAGES, STAGE_INDEX
 
 from sigforge.layer2_forecast.lifecycle import (
     REQUIRE_LIFECYCLE_STAGES,

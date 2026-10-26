@@ -34,8 +34,8 @@ from sigforge.layer2_factor.v2_panels import OHLCV_DB, PANEL_DIR
 from sigforge.layer2_forecast import volatility as har
 from sigforge.layer2_forecast import volatility_qualification as q
 from sigforge.layer2_forecast.training.manifest import load_run_manifests
-from sigforge.layer7_evolution.promotion import PromotionRegistry
-from sigforge.layer7_evolution.promotion.stages import STAGE_INDEX
+from sigforge.promotion import PromotionRegistry
+from sigforge.promotion.stages import STAGE_INDEX
 
 MODEL_DIR = Path("models") / "volatility" / "har_rv"
 REGISTRY = Path("promotion") / "promotion_registry.db"

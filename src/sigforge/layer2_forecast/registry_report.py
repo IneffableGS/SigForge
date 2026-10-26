@@ -208,7 +208,7 @@ def build_ml_direction_admission_status(
         load_run_manifests,
         select_manifest_for_artifact,
     )
-    from sigforge.layer7_evolution.promotion.registry import PromotionRegistry
+    from sigforge.promotion.registry import PromotionRegistry
 
     prediction = settings.forecast.prediction
     if not prediction.enabled:

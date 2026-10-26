@@ -18,8 +18,8 @@ from sigforge.layer2_forecast.validation import (
 )
 from sigforge.layer7_evolution.alpha.governance import GateVerdict
 from sigforge.layer7_evolution.alpha.scorecard import AlphaScorecard
-from sigforge.layer7_evolution.promotion.gate import FileEvidenceProvider, promote
-from sigforge.layer7_evolution.promotion.registry import PromotionRegistry
+from sigforge.promotion.gate import FileEvidenceProvider, promote
+from sigforge.promotion.registry import PromotionRegistry
 
 SYMBOL = "BTC/USDT"
 HORIZON = 6

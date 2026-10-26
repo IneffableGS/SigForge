@@ -157,7 +157,7 @@ def emit_realtime_alpha_evidence(
 ) -> str:
     """Emit a factor_ic envelope (scope=system, advisory, non-simulated)."""
     from sigforge.contracts.evidence_envelope import make_envelope
-    from sigforge.layer7_evolution.promotion.evidence import write_evidence_envelope
+    from sigforge.promotion.evidence import write_evidence_envelope
 
     data = evidence.to_dict()
     envelope = make_envelope(

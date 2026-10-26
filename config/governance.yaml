@@ -85,7 +85,9 @@ import_cycle_ceiling:
   # (derivative_history, bookTicker spike audit, indicators, news modules moved; HG-BATCH-1026B);
   # 8 -> 5 after layer2_factor, layer3_research and plugins left (risk_metrics -> contracts,
   # FactorEngine and built-in plugins -> application, close-series helpers -> layer1_data,
-  # CIO narrative -> layer4_decision, plugin host flag -> core.config; HG-BATCH-1026C).
-  max_largest_scc_size: 5
+  # CIO narrative -> layer4_decision, plugin host flag -> core.config; HG-BATCH-1026C);
+  # 5 -> 4 after layer2_forecast left (promotion gate -> sigforge.promotion,
+  # walk_windows -> layer1_data; HG-BATCH-1026C).
+  max_largest_scc_size: 4
   approved_id: "HG-BATCH-1026C"
   approved_at: "2026-10-26T00:00:00Z"

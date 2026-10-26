@@ -4,7 +4,7 @@ from dataclasses import dataclass, field
 from statistics import median
 
 from sigforge.application.replay_backtest import ReplayBacktestService, _replay_aligned
-from sigforge.application.walk_windows import iter_walk_windows
+from sigforge.layer1_data.walk_windows import iter_walk_windows
 from sigforge.layer2_forecast.training.derivative_history import snapshot_with_derivatives
 from sigforge.layer1_data.models import OHLCVBar
 from sigforge.layer2_forecast.engine import ForecastEngine

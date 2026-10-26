@@ -30,7 +30,7 @@ FORBIDDEN_PREFIXES = (
     "sigforge.application.authorized_trade_intent",
     "sigforge.application.first_order_authorization",
     "sigforge.application.candidate_authorization_adapter",
-    "sigforge.layer7_evolution.promotion",
+    "sigforge.promotion",
     "sigforge.layer7_evolution.alpha.authority",
     "sigforge.layer7_evolution.alpha.readiness_authority",
     "sigforge.layer7_evolution.alpha.decision_gateway",

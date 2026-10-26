@@ -11,7 +11,7 @@ from sigforge.layer7_evolution.portfolio_governance import (
     build_portfolio_snapshot,
     build_portfolio_status,
 )
-from sigforge.layer7_evolution.promotion.registry import PromotionRegistry
+from sigforge.promotion.registry import PromotionRegistry
 
 MID_A = "model_a"
 MID_B = "model_b"

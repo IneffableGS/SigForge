@@ -410,7 +410,7 @@ def cmd_model_promote(args) -> int:
 
     from pathlib import Path
 
-    from sigforge.layer7_evolution.promotion import (
+    from sigforge.promotion import (
         FileEvidenceProvider,
         PromotionRegistry,
         promote,
@@ -456,7 +456,7 @@ def cmd_promotion_history(args) -> int:
 
     from pathlib import Path
 
-    from sigforge.layer7_evolution.promotion import PromotionRegistry
+    from sigforge.promotion import PromotionRegistry
 
     data_dir = Path(getattr(args, "data_dir", "data/soak_testnet_v2"))
     db_path = data_dir / "promotion" / "promotion_registry.db"
@@ -591,7 +591,7 @@ def cmd_ensemble_snapshot(args) -> int:
     target_stage = getattr(args, "target_stage", "") or ""
     if target_stage:
         from sigforge.layer2_forecast.lifecycle import ModelLifecycleRegistry
-        from sigforge.layer7_evolution.promotion.registry import PromotionRegistry
+        from sigforge.promotion.registry import PromotionRegistry
 
         promo_path = data_dir / "promotion" / "promotion_registry.db"
         lifecycle_path = data_dir / "model_governance" / "model_lifecycle.db"
@@ -1172,7 +1172,7 @@ def cmd_portfolio_snapshot(args) -> int:
         MultiAssetPortfolioRegistry,
         build_portfolio_snapshot,
     )
-    from sigforge.layer7_evolution.promotion.registry import PromotionRegistry
+    from sigforge.promotion.registry import PromotionRegistry
 
     data_dir = Path(getattr(args, "data_dir", "data/soak_testnet_v2"))
     promo_path = data_dir / "promotion" / "promotion_registry.db"

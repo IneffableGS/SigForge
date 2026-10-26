@@ -18,7 +18,7 @@ from sigforge.layer2_forecast.training.manifest import (
 )
 from sigforge.layer2_forecast.training.multi_horizon_trainer import JointDirectionTrainer
 from sigforge.layer2_forecast.training.trainer import DirectionTrainer, TrainConfig
-from sigforge.layer7_evolution.promotion.registry import PromotionRegistry
+from sigforge.promotion.registry import PromotionRegistry
 from tests.test_ml_direction_admission import record_bound_promotion
 
 SYMBOL = "BTC/USDT"

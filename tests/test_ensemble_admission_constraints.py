@@ -14,7 +14,7 @@ from sigforge.layer2_forecast.ensemble_governance import (
     validate_members_against_governance,
 )
 from sigforge.layer2_forecast.lifecycle import ModelLifecycleRegistry
-from sigforge.layer7_evolution.promotion.registry import PromotionRegistry
+from sigforge.promotion.registry import PromotionRegistry
 
 MID_A = "model_a"
 MID_B = "model_b"

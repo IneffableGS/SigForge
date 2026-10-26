@@ -80,7 +80,7 @@ def reconcile_runtime_audit(
     from sigforge.layer2_forecast.admission_receipt import AdmissionReceiptRegistry
     from sigforge.layer2_forecast.ensemble_governance import EnsembleGovernanceRegistry
     from sigforge.layer2_forecast.lifecycle import ModelLifecycleRegistry
-    from sigforge.layer7_evolution.promotion.registry import PromotionRegistry
+    from sigforge.promotion.registry import PromotionRegistry
 
     promotion = PromotionRegistry(promo_db) if promo_db.exists() else None
     lifecycle = ModelLifecycleRegistry(lifecycle_db) if lifecycle_db.exists() else None

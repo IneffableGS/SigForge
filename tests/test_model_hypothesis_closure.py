@@ -24,9 +24,9 @@ from sigforge.layer7_evolution.alpha.model_hypothesis import (
     resolve_model_hypothesis,
 )
 from sigforge.layer7_evolution.alpha.scorecard import AlphaScorecard
-from sigforge.layer7_evolution.promotion.gate import FileEvidenceProvider, promote
+from sigforge.promotion.gate import FileEvidenceProvider, promote
 from sigforge.layer2_forecast.training.manifest import manifests_for_current_artifacts
-from sigforge.layer7_evolution.promotion.registry import PromotionRegistry
+from sigforge.promotion.registry import PromotionRegistry
 from tests.test_ml_direction_admission import _setup_artifact_dir
 
 SYMBOL = "BTC/USDT"

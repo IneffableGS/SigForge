@@ -22,7 +22,7 @@ from sigforge.layer2_forecast.training.manifest import (
     RunManifest,
     model_id as derive_model_id,
 )
-from sigforge.layer7_evolution.promotion.registry import PromotionRegistry
+from sigforge.promotion.registry import PromotionRegistry
 
 SYMBOL = "BTC/USDT"
 HORIZON = 6

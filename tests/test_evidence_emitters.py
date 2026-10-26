@@ -10,7 +10,7 @@ from sigforge.contracts.evidence_envelope import parse_envelope
 from sigforge.layer2_factor.schema import FactorICResult
 from sigforge.layer7_evolution.alpha.governance import GateVerdict
 from sigforge.layer7_evolution.alpha.scorecard import AlphaScorecard
-from sigforge.layer7_evolution.promotion.evidence import (
+from sigforge.promotion.evidence import (
     backtest_disclosure_envelope,
     factor_ic_envelope,
     governance_envelope,

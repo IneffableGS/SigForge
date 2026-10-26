@@ -9,7 +9,7 @@ from sigforge.contracts.evidence_envelope import (
     make_envelope,
     parse_envelope,
 )
-from sigforge.layer7_evolution.promotion.evidence import EvidenceBindingValidator
+from sigforge.promotion.evidence import EvidenceBindingValidator
 
 
 def _envelope(**overrides) -> EvidenceEnvelope:

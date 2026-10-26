@@ -214,8 +214,8 @@ def test_p_no_registry_write():
         "sigforge.layer7_evolution.evolution_registry",
         "sigforge.layer7_evolution.evolution_update",
         "sigforge.layer7_evolution.controlled_pipeline",
-        "sigforge.layer7_evolution.promotion",
-        "sigforge.layer7_evolution.promotion.registry",
+        "sigforge.promotion",
+        "sigforge.promotion.registry",
     }
     assert not (mods & forbidden), (mods & forbidden)
     calls = _called_names(tree)
