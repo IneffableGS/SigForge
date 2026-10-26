@@ -1027,6 +1027,8 @@ class ProviderEnvSettings(BaseSettings):
     coinalyze_api_key: str = Field(default="", validation_alias="COINALYZE_API_KEY")
     cryptopanic_api_key: str = Field(default="", validation_alias="CRYPTOPANIC_API_KEY")
     santiment_api_key: str = Field(default="", validation_alias="SANTIMENT_API_KEY")
+    lunarcrush_api_key: str = Field(default="", validation_alias="LUNARCRUSH_API_KEY")
+    arkham_api_key: str = Field(default="", validation_alias="ARKHAM_API_KEY")
     kronos_repo_path: str = Field(default="", validation_alias="KRONOS_REPO_PATH")
     feishu_app_id: str = Field(default="", validation_alias="FEISHU_APP_ID")
     feishu_app_secret: str = Field(default="", validation_alias="FEISHU_APP_SECRET")

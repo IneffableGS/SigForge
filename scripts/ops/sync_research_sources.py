@@ -1,7 +1,9 @@
-"""Sync the free research sources: Coin Metrics Community, DefiLlama history, attention (OI-33 follow-up).
+"""Sync the research sources: Coin Metrics Community, DefiLlama history, attention (OI-33 follow-up),
+plus the keyed LunarCrush / Arkham snapshots when their keys are set.
 
-Writes ONLY data/research_sources/free_sources.db and data/research_sources/status.json.
-Data only; nothing feeds a decision.
+Writes ONLY data/research_sources/free_sources.db, data/research_sources/keyed_sources.db
+and data/research_sources/status.json. Keys stay in this process's memory and are
+never written. Data only; nothing feeds a decision.
 
 Exit codes: 0 = all three synced, 2 = a source failed.
 
@@ -13,14 +15,21 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+import time
 from datetime import datetime, timezone
 from pathlib import Path
 
 import httpx
 
 from sigforge.core.config.proxy import apply_data_proxy
-from sigforge.core.config.settings import load_sigforge_settings
+from sigforge.core.config.settings import load_provider_env_settings, load_sigforge_settings
 from sigforge.layer1_data.http_client import shared_ssl_context
+from sigforge.layer1_data.sources.keyed_research_sources import (
+    AccessDenied,
+    KeyedSourceStore,
+    sync_arkham,
+    sync_lunarcrush,
+)
 from sigforge.layer1_data.sources.research_free_sources import (
     ResearchSourceStore,
     sync_attention,
@@ -30,6 +39,30 @@ from sigforge.layer1_data.sources.research_free_sources import (
 
 # Wikimedia rejects (403) clients without an identifying User-Agent with a contact URL.
 USER_AGENT = "SigForge-research/1.0 (+https://github.com/IneffableGS/SigForge)"
+UNIVERSE = Path("data/universe/binance_spot_v2.json")
+
+
+RETRIES = 3  # transient TLS / connection drops through the local proxy (seen 2026-10-26)
+
+
+def _get_with_retry(client: httpx.Client, url: str, params: dict | None, headers: dict | None = None):
+    for attempt in range(RETRIES):
+        try:
+            return client.get(url, params=params or None, headers=headers)
+        except (httpx.ConnectError, httpx.RemoteProtocolError, httpx.ReadError):
+            if attempt == RETRIES - 1:
+                raise
+            time.sleep(2 * (attempt + 1))
+
+
+def _keyed_get(client: httpx.Client, headers: dict):
+    def get(url: str, params: dict):
+        r = _get_with_retry(client, url, params, headers)
+        if r.status_code in (401, 402, 403):
+            raise AccessDenied(f"HTTP {r.status_code} (key without permission or plan)")
+        r.raise_for_status()
+        return r.json()
+    return get
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -46,7 +79,7 @@ def main(argv: list[str] | None = None) -> int:
     with httpx.Client(verify=shared_ssl_context(), timeout=60.0, headers={"User-Agent": USER_AGENT},
                       follow_redirects=True) as client:
         def get(url: str, params: dict):
-            r = client.get(url, params=params or None)
+            r = _get_with_retry(client, url, params)
             r.raise_for_status()
             return r.json()
 
@@ -57,6 +90,25 @@ def main(argv: list[str] | None = None) -> int:
                 report[name] = job()
                 report["errors"] += report[name].pop("errors", [])
             except Exception as exc:  # noqa: BLE001 - one source failing must not stop the others
+                report["errors"].append(f"{name}: {type(exc).__name__}: {exc}"[:300])
+
+        env = load_provider_env_settings()
+        bases = [s.split("/")[0] for s in json.loads(UNIVERSE.read_text(encoding="utf-8"))["symbols"]]
+        keyed = KeyedSourceStore(root / "keyed_sources.db")
+        report["skipped"] = {}
+        jobs = (
+            ("lunarcrush", env.lunarcrush_api_key, lambda k: {"Authorization": f"Bearer {k}"},
+             lambda get: sync_lunarcrush(keyed, get, bases)),
+            ("arkham", env.arkham_api_key, lambda k: {"API-Key": k}, lambda get: sync_arkham(keyed, get)),
+        )
+        for name, key, headers, job in jobs:
+            if not (key or "").strip():
+                report["skipped"][name] = "no_key"
+                continue
+            try:
+                report[name] = job(_keyed_get(client, headers(key.strip())))
+                report["errors"] += report[name].pop("errors", [])
+            except Exception as exc:  # noqa: BLE001 - reported, never raised
                 report["errors"].append(f"{name}: {type(exc).__name__}: {exc}"[:300])
     report["finished_utc"] = datetime.now(timezone.utc).isoformat()
     (root / "status.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
