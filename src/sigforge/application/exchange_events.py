@@ -1,6 +1,6 @@
 """Attach recent Binance delisting / listing announcements to a snapshot (OI-36 decision use).
 
-The announcement store is filled by ``scripts/ops/sync_binance_announcements.py``
+The announcement store is filled by the ``SigForge-Binance-Announcements`` task
 every 30 minutes. A delisting announcement naming the symbol in the last
 ``WINDOW_DAYS`` makes ``layer4_decision.agents.risk.RiskAgent`` refuse new
 positions (fail-safe: it only removes trades).
