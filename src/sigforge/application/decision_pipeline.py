@@ -121,6 +121,10 @@ async def prepare_snapshot(
         _step(f"L1 行情 OK · bars={len(snapshot.ohlcv)} · source={ohlcv_src.get('source')}")
     snapshot.metadata["data_market_mode"] = app.data_market_mode
     snapshot.metadata["execution_mode"] = app.mode
+    from sigforge.application.exchange_events import attach_exchange_events
+
+    if getattr(app, "data_dir", None) is not None:
+        attach_exchange_events(snapshot, app.data_dir)  # delisting -> RiskAgent veto (OI-36)
 
     want_deriv = (
         runtime_flags.derivative_history_enrich
