@@ -57,8 +57,10 @@ data_providers:
     coinalyze_enabled: true
     binance_ws_enabled: true
     xoomar_enabled: true
-    ws_autostart: true
-    rollup_db: liquidation_rollup.db
+    # 2026-10-26（HG-FIX-1026E，D1）：analyze 改读常驻采集库（SigForge-Market-Streams 写入），
+    # 并关闭进程内监听，避免两路写同一库重复计数；24h 覆盖率不足 95% 时回退 Coinalyze
+    ws_autostart: false
+    rollup_db: market_streams/liquidations.db
   defi_symbol_aware: true
   etf_flow:
     enabled: true

@@ -42,3 +42,26 @@ class ForecastOutcomeService:
             record.price_at_forecast,
             price_after,
         )
+
+
+def maturity_ms(record, tf_ms: int) -> int | None:
+    """When ``record``'s horizon ends: created_at + horizon bars of its timeframe."""
+    if not record.created_at or not record.horizon:
+        return None
+    from datetime import datetime
+
+    created = datetime.fromisoformat(record.created_at)
+    return int(created.timestamp() * 1000) + int(record.horizon) * tf_ms
+
+
+def close_at_maturity(bars, maturity: int, tf_ms: int) -> float | None:
+    """Close of the last bar that closed at or before ``maturity`` (None if out of range).
+
+    2026-10-26 (HG-FIX-1026E, D5): forecasts used to be scored against the
+    price at the time the command ran, whatever their horizon.
+    """
+    closed = [b for b in bars if int(b.timestamp) + tf_ms <= maturity]
+    if not closed or int(closed[-1].timestamp) + 2 * tf_ms <= maturity:
+        return None  # the bar ending at maturity is not in the fetched window
+    return float(closed[-1].close)
+

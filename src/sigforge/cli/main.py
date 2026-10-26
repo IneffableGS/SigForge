@@ -92,7 +92,10 @@ def main(argv: list[str] | None = None) -> int:
         futures_measurement,
         admin,
     ):
-        dispatch = getattr(module, "dispatch_legacy", module.dispatch)
+        # getattr's default is evaluated eagerly: admin has only dispatch_legacy, so
+        # `getattr(module, "dispatch_legacy", module.dispatch)` raised for every
+        # top-level admin alias (sf live-gate, ops-gate, ...).
+        dispatch = getattr(module, "dispatch_legacy", None) or module.dispatch
         code = dispatch(args.command, args)
         if code is not None:
             return code

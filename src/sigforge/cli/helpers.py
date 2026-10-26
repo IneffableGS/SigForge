@@ -36,11 +36,15 @@ def mode_from_args(args) -> str:
     return "testnet" if getattr(args, "testnet", False) else "paper"
 
 
-def analysis_app():
-    """Analysis commands always use mainnet market data (Option A)."""
+def analysis_app(*, with_memory: bool = True):
+    """Analysis commands always use mainnet market data (Option A).
+
+    ``with_memory=False`` for read-only checks: they must not open the L6
+    Chroma store (2026-10-26: ``sf admin ops-gate`` rewrote data/sigforge_chroma).
+    """
     from sigforge.application.factory import build_app
 
-    return build_app("paper", with_execution=False)
+    return build_app("paper", with_execution=False, with_memory=with_memory)
 
 
 def min_ohlcv_bars(app) -> int:

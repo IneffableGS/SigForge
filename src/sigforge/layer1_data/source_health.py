@@ -156,6 +156,25 @@ def news_targets(feeds: Iterable[str]) -> list[ProbeTarget]:
     return targets
 
 
+def configured_targets(targets: Sequence[ProbeTarget], settings: Any) -> list[ProbeTarget]:
+    """Drop keyed targets whose provider the configuration does not use.
+
+    2026-10-26 (HG-FIX-1026E, D7): CryptoQuant was removed from the on-chain
+    providers but still probed (403 every time), so the health task exited 2
+    permanently and a real failure would not have stood out.
+    """
+    dp = settings.data_providers
+    in_use = {
+        "fred": bool(dp.fred_enabled),
+        "santiment": bool(dp.santiment.enabled),
+        "coinalyze": bool(dp.liquidation_feed.enabled and dp.liquidation_feed.coinalyze_enabled),
+        "etherscan": "etherscan" in dp.onchain.providers,
+        "cryptoquant": "cryptoquant" in dp.onchain.providers,
+        "cryptopanic": bool(settings.social.cryptopanic_enabled),
+    }
+    return [t for t in targets if in_use.get(t.source_id, True)]
+
+
 def default_targets(news_feeds: Iterable[str] = ()) -> list[ProbeTarget]:
     return [*_PUBLIC_TARGETS, *news_targets(news_feeds), *_KEYED_TARGETS]
 

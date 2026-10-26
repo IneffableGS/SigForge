@@ -1,0 +1,41 @@
+# Register the H-HLPOS decision-window backup snapshot (HG-FIX-1026E, D4).
+# Idempotent: re-running replaces the same named task; other tasks untouched.
+# Usage: powershell -ExecutionPolicy Bypass -File scripts/ops/register_hyperliquid_positioning_task.ps1
+#
+# Daily at 00:50 UTC it runs snapshot_hyperliquid_positioning.py --decision-backup,
+# which snapshots only if today's [00:00, 01:00) UTC window has no snapshot yet
+# (the hourly :39 run missed it). A late start outside the window does nothing.
+
+$ErrorActionPreference = "Stop"
+$TaskName = "SigForge-Hyperliquid-Decision-Backup"
+$RepoRoot = (Resolve-Path (Join-Path $PSScriptRoot "..\..")).Path
+$Launcher = Join-Path $RepoRoot "scripts\ops\snapshot_hyperliquid_positioning_hidden.ps1"
+
+$Action = New-ScheduledTaskAction `
+    -Execute "powershell.exe" `
+    -Argument ('-NoProfile -NonInteractive -ExecutionPolicy Bypass -WindowStyle Hidden -File "{0}" --decision-backup' -f $Launcher) `
+    -WorkingDirectory $RepoRoot
+
+# 00:50 UTC expressed in the host's local time zone
+$Trigger = New-ScheduledTaskTrigger -Daily -At ([datetime]::UtcNow.Date.AddMinutes(50).ToLocalTime())
+
+$Settings = New-ScheduledTaskSettingsSet `
+    -AllowStartIfOnBatteries `
+    -DontStopIfGoingOnBatteries `
+    -StartWhenAvailable `
+    -ExecutionTimeLimit (New-TimeSpan -Minutes 10) `
+    -MultipleInstances IgnoreNew `
+    -Hidden
+
+$Principal = New-ScheduledTaskPrincipal -UserId $env:USERNAME -LogonType Interactive -RunLevel Limited
+
+if (Get-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue) {
+    Unregister-ScheduledTask -TaskName $TaskName -Confirm:$false
+}
+Register-ScheduledTask -TaskName $TaskName -Action $Action -Trigger $Trigger -Settings $Settings `
+    -Principal $Principal `
+    -Description "SigForge: H-HLPOS decision-window backup snapshot (data only)" `
+    | Out-Null
+
+Write-Host "Registered scheduled task: $TaskName (daily 00:50 UTC)"
+Write-Host "  writes: data/hyperliquid/positioning.db, data/hyperliquid/runs.ndjson"

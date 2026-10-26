@@ -80,6 +80,11 @@ from sigforge.cli.admin_data_commands import (  # noqa: F401
 )
 
 
+# Names registered as top-level aliases of `sf admin <name>` (filled by
+# register_admin_parsers(..., legacy=True)); dispatch_legacy routes them.
+_LEGACY_ALIASES: set[str] = set()
+
+
 def register_admin_parsers(parent, *, legacy: bool = False) -> None:
     prefix = "(legacy) use `sf admin ...` — " if legacy else ""
     existing = set(parent.choices or ()) if legacy else set()
@@ -87,6 +92,8 @@ def register_admin_parsers(parent, *, legacy: bool = False) -> None:
     def _add(name: str, **kwargs):
         if name in existing:
             return None
+        if legacy:
+            _LEGACY_ALIASES.add(name)
         return parent.add_parser(name, **kwargs)
 
     outcomes = _add("outcomes", help=f"{prefix}Evaluate pending signal outcomes")
@@ -1556,4 +1563,9 @@ def dispatch_legacy(command: str, args) -> int | None:
         return asyncio.run(cmd_freqtrade_export(args))
     if command == "finrl-experiment":
         return asyncio.run(cmd_finrl_experiment(args))
+    if command in _LEGACY_ALIASES:
+        # Every other alias runs exactly like `sf admin <command>` (they used to
+        # fall through to a silent exit 1).
+        args.admin_command = command
+        return dispatch_admin(args)
     return None

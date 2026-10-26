@@ -30,6 +30,22 @@ def resolve_feature_store(
     return FeatureStore(Path(store_dir) / "derivatives.db")
 
 
+_FUNDING_MAX_LAG_MS = 9 * 3_600_000  # funding settles every 8 h
+_PERIOD_MS = {"5m": 300_000, "15m": 900_000, "30m": 1_800_000, "1h": 3_600_000, "2h": 7_200_000,
+              "4h": 14_400_000, "6h": 21_600_000, "12h": 43_200_000, "1d": 86_400_000}
+
+
+def required_end_ms(bars: list[OHLCVBar], series_type: str) -> int | None:
+    """Newest timestamp a cached series must reach to describe ``bars``."""
+    if not bars:
+        return None
+    if series_type == "funding":
+        lag = _FUNDING_MAX_LAG_MS
+    else:
+        lag = 2 * _PERIOD_MS.get(series_type.split(":", 1)[-1], 3_600_000)
+    return int(bars[-1].timestamp) - lag
+
+
 async def _load_series(
     store: FeatureStore | None,
     symbol: str,
@@ -37,11 +53,18 @@ async def _load_series(
     fetcher,
     *,
     limit: int,
+    required_end: int | None = None,
 ) -> tuple[list[tuple[int, float]], str]:
-    """Load a (series, source) tuple; cached series are marked with source 'cache'."""
+    """Load a (series, source) tuple; cached series are marked with source 'cache'.
+
+    The cache is used only when it reaches ``required_end``: before
+    2026-10-26 (HG-FIX-1026E, D3) any 20 cached points were returned, so
+    snapshots got May-June 2026 funding / OI as their "history".
+    """
     if store is not None:
         cached = store.get_series(symbol, series_type)
-        if len(cached) >= min(limit, 20):
+        fresh = required_end is None or (cached and cached[-1][0] >= required_end)
+        if len(cached) >= min(limit, 20) and fresh:
             return cached[-limit:], "cache"
     series, source = await fetcher()
     if store is not None and series:
@@ -65,6 +88,7 @@ async def enrich_snapshot_derivative_history(
             "funding",
             lambda: fetch_funding_history_with_source(snapshot.symbol, limit=limit),
             limit=limit,
+            required_end=required_end_ms(snapshot.ohlcv, "funding"),
         )
         oi_period = normalize_oi_period(snapshot.timeframe)
         oi_series, oi_source = await _load_series(
@@ -77,6 +101,7 @@ async def enrich_snapshot_derivative_history(
                 limit=limit,
             ),
             limit=limit,
+            required_end=required_end_ms(snapshot.ohlcv, f"open_interest:{oi_period}"),
         )
         funding_aligned = align_series_to_bars(snapshot.ohlcv, funding_series)
         oi_aligned = align_series_to_bars(snapshot.ohlcv, oi_series)
@@ -117,6 +142,7 @@ async def prepare_backtest_derivatives(
             "funding",
             lambda: fetch_funding_history_with_source(symbol, limit=limit),
             limit=limit,
+            required_end=required_end_ms(bars, "funding"),
         )
         oi_series, _ = await _load_series(
             feature_store,
@@ -126,6 +152,7 @@ async def prepare_backtest_derivatives(
                 symbol, period=oi_period, limit=limit
             ),
             limit=limit,
+            required_end=required_end_ms(bars, f"open_interest:{oi_period}"),
         )
         return build_backtest_derivative_context(bars, funding_series=funding_series, oi_series=oi_series)
     except Exception:  # noqa: BLE001

@@ -44,17 +44,39 @@ async def cmd_forecast_eval(args) -> int:
     if app.forecast_store is None:
         print("forecast store not configured")
         return 1
+    from datetime import datetime, timezone
+
+    from sigforge.application.closed_candle_acquisition import ClosedCandleAcquisitionError, timeframe_ms
+    from sigforge.layer7_evolution.forecast_outcome import close_at_maturity, maturity_ms
+
     svc = ForecastOutcomeService(app.forecast_store)
     pending = app.forecast_store.pending()
     results = []
+    skipped = {"no_timeframe": 0, "not_matured": 0, "out_of_range": 0}
+    now_ms = int(datetime.now(timezone.utc).timestamp() * 1000)
     for rec in pending:
+        # Score against the bar that closes when the horizon ends, never the
+        # current price (HG-FIX-1026E, D5); records without a timeframe stay pending.
+        try:
+            tf_ms = timeframe_ms(rec.timeframe) if rec.timeframe else None
+        except ClosedCandleAcquisitionError:
+            tf_ms = None
+        due = maturity_ms(rec, tf_ms) if tf_ms else None
+        if due is None:
+            skipped["no_timeframe"] += 1
+            continue
+        if due > now_ms:
+            skipped["not_matured"] += 1
+            continue
         snapshot = await app.hub.get_snapshot(
-            SnapshotQuery(symbol=rec.symbol),
+            SnapshotQuery(symbol=rec.symbol, timeframe=rec.timeframe, ohlcv_limit=1000),
             publish=False,
         )
-        if not snapshot.ohlcv:
+        price_after = close_at_maturity(snapshot.ohlcv or [], due, tf_ms)
+        if price_after is None:
+            skipped["out_of_range"] += 1
             continue
-        ok = svc.evaluate_record(rec, snapshot.ohlcv[-1].close)
+        ok = svc.evaluate_record(rec, price_after)
         results.append({"trace_id": rec.trace_id, "symbol": rec.symbol, "correct": ok})
     summary = app.forecast_store.accuracy_summary()
     pred = app.settings.forecast.prediction if app.settings else None
@@ -117,14 +139,14 @@ async def cmd_forecast_eval(args) -> int:
             }
 
     if args.json:
-        payload = {"results": results, "summary": summary}
+        payload = {"results": results, "summary": summary, "skipped": skipped}
         if retrain_payload:
             payload["auto_retrain"] = retrain_payload
         print(json.dumps(payload, ensure_ascii=False, indent=2))
     else:
         acc = summary.get("direction_accuracy")
         acc_txt = f"{acc:.1%}" if acc is not None else "n/a"
-        print(f"evaluated {len(results)} pending forecasts")
+        print(f"evaluated {len(results)} pending forecasts; skipped {skipped}")
         print(
             f"direction accuracy: {acc_txt} "
             f"({summary.get('total_evaluated', 0)} evaluated / {summary.get('total_recorded', 0)} recorded)"

@@ -163,3 +163,52 @@ async def test_force_order_listener_logs_the_error_type_and_the_downtime(caplog,
     assert text.count("disconnected: TimeoutError") == 2
     assert "retry in 1s" in text and "retry in 2s" in text
     assert text.count("reconnected after") == 1
+
+
+def _fill(store, *, start_ms: int, end_ms: int, every_ms: int, symbol: str = "BTCUSDT") -> None:
+    for t in range(start_ms, end_ms, every_ms):
+        store.record_event(symbol=symbol, side="SELL", notional_usd=1000.0, event_ts_ms=t)
+
+
+def test_coverage_counts_silences_longer_than_15_minutes(tmp_path):
+    import time
+
+    from sigforge.layer1_data.sources.liquidation.rollup_store import LiquidationRollupStore
+
+    now = int(time.time() * 1000)
+    full = LiquidationRollupStore(tmp_path / "full.db")
+    _fill(full, start_ms=now - 86_400_000 + 60_000, end_ms=now, every_ms=5 * 60_000)
+    assert full.coverage_24h(now_ms=now) == 1.0
+    gap = LiquidationRollupStore(tmp_path / "gap.db")
+    _fill(gap, start_ms=now - 86_400_000 + 60_000, end_ms=now - 4 * 3_600_000, every_ms=5 * 60_000)
+    _fill(gap, start_ms=now - 3_600_000, end_ms=now, every_ms=5 * 60_000)  # a 3 h outage
+    assert 0.85 < gap.coverage_24h(now_ms=now) < 0.88
+    burst = LiquidationRollupStore(tmp_path / "burst.db")  # filled only during a 30 s analyze run
+    _fill(burst, start_ms=now - 60_000, end_ms=now - 30_000, every_ms=1000)
+    assert burst.coverage_24h(now_ms=now) < 0.02
+
+
+@pytest.mark.asyncio
+async def test_rollup_with_insufficient_coverage_yields_to_other_sources(tmp_path):
+    import time
+
+    from sigforge.layer1_data.sources.liquidation.binance_rollup import BinanceLiquidationRollupSource
+    from sigforge.layer1_data.sources.liquidation.rollup_store import LiquidationRollupStore
+
+    now = int(time.time() * 1000)
+    short_lived = tmp_path / "short.db"
+    _fill(LiquidationRollupStore(short_lived), start_ms=now - 60_000, end_ms=now - 30_000, every_ms=1000)
+    out = await BinanceLiquidationRollupSource(db_path=str(short_lived)).fetch(
+        DataQuery(symbol="BTC/USDT", kind=DataKind.DERIVATIVES))
+    assert out["status"] == "fetch_failed" and out["reason"] == "insufficient_coverage"
+    # pick_liquidation_payload then falls through to the next source with USD
+    coinalyze = {"source": "coinalyze_derivatives", "liquidation_24h_usd": 5e6,
+                 "liquidation_long_usd": 3e6, "liquidation_short_usd": 2e6}
+    assert pick_liquidation_payload([out, coinalyze]) is coinalyze
+
+    collector = tmp_path / "collector.db"
+    _fill(LiquidationRollupStore(collector), start_ms=now - 86_400_000 + 60_000, end_ms=now, every_ms=5 * 60_000)
+    ok = await BinanceLiquidationRollupSource(db_path=str(collector)).fetch(
+        DataQuery(symbol="BTC/USDT", kind=DataKind.DERIVATIVES))
+    assert ok["status"] == "available" and ok["window_coverage"] == 1.0
+    assert ok["liquidation_long_usd"] == pytest.approx(1000.0 * 288, rel=0.01)
