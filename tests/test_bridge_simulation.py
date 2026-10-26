@@ -147,6 +147,8 @@ def test_run_persists_fake_exchange_evidence_and_lists_it(ctx):
     assert body["production_state_unchanged"] is True
     # The chain does not evaluate D7/C07/C08 and fabricates no economics.
     assert body["c07_passed"] is None and body["c08_passed"] is None
+    # semantic names carry the same (unevaluated) value as the master aliases
+    assert body["intent_gate_passed"] is None and body["execution_authority_passed"] is None
     assert body["authorization_consumed"] is False
     assert body["economic_sample"] is None and body["research_intent"] is None
     assert body["rejection_reasons"] == []

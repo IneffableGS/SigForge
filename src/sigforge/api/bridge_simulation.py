@@ -23,8 +23,10 @@ Safety properties:
 * No fabricated economics: the chain has no exit leg, slippage model or fee
   model, so ``economic_sample``/``research_intent``/PnL/slippage are ``null``.
   The chain does not evaluate the production authorization or the intent /
-  execution admission gates, so those gate flags (``c07_passed`` /
-  ``c08_passed``, master field names) are ``null``
+  execution admission gates, so those gate flags are ``null``. They are
+  emitted twice: semantic names (``intent_gate_passed`` /
+  ``execution_authority_passed``) and the master contract names
+  (``c07_passed`` / ``c08_passed``, kept until origin/master switches)
   and no authorization is consumed.
 """
 
@@ -98,6 +100,17 @@ def _side(raw: Any) -> str | None:
     return None
 
 
+# Gate flags the engineering chain never evaluates: semantic names first, then the
+# master contract aliases (c07 = canonical trade-intent gate, c08 = production
+# execution authority; see docs/architecture/naming-conventions.md §3.3).
+_UNEVALUATED_GATE_FLAGS: dict[str, None] = {
+    "intent_gate_passed": None,
+    "execution_authority_passed": None,
+    "c07_passed": None,
+    "c08_passed": None,
+}
+
+
 def _flag(body: dict[str, Any], camel: str, snake: str) -> bool | None:
     for key in (camel, snake):
         if key in body and body[key] is not None:
@@ -122,8 +135,7 @@ def _rejection(
         success=False,
         stage_reached=stage,
         intent=intent,
-        c07_passed=None,
-        c08_passed=None,
+        **_UNEVALUATED_GATE_FLAGS,
         execution_truth=None,
         economic_sample=None,
         research_intent=None,
@@ -389,8 +401,7 @@ async def _handle_simulation(request: Request) -> Any:
                 error=f"SIMULATION_FAILED: {exc}",
                 detail=f"SIMULATION_FAILED: {exc}",
                 stage_reached="SIMULATION_ERROR",
-                c07_passed=None,
-                c08_passed=None,
+                **_UNEVALUATED_GATE_FLAGS,
                 intent=None,
                 execution_truth=None,
                 economic_sample=None,
@@ -411,9 +422,8 @@ async def _handle_simulation(request: Request) -> Any:
         stage_reached=_stage_reached(verdict, stages),
         intent=intent,
         readiness=readiness,
-        c07_passed=None,
-        c08_passed=None,
-        gates_evaluated={"d7": False, "c07": False, "c08_d8": False},
+        **_UNEVALUATED_GATE_FLAGS,
+        gates_evaluated={"production_authorization": False, "intent_gate": False, "execution_authority": False},
         authorization_consumed=False,
         execution_truth=execution_truth,
         economic_sample=None,

@@ -41,6 +41,10 @@ type Side = 'BUY' | 'SELL';
 
 const MIN_NOTIONAL_USDT = 5; // Binance USDⓈ-M minimum order notional
 
+/** Gate flag -> label; prefers semantic fields, falls back to master c07/c08 aliases. */
+const gateLabel = (flag: boolean | null | undefined): string =>
+  flag === true ? 'passed' : flag === false ? 'failed' : '--';
+
 /** Plain-language labels for the eight eligibility conditions returned by the backend. */
 const ELIGIBILITY_CONDITIONS: { key: string; label: string; source: 'operator' | 'backend' }[] = [
   { key: 'authorization_valid', label: 'A valid human authorization is selected', source: 'operator' },
@@ -759,8 +763,8 @@ export const ControlledSimulationView: React.FC = () => {
                 </span>
               </div>
               <div className="text-slate-400">
-                Intent check: {simResult.c07_passed === true ? 'passed' : simResult.c07_passed === false ? 'failed' : '--'} · Execution gate:{' '}
-                {simResult.c08_passed === true ? 'passed' : simResult.c08_passed === false ? 'failed' : '--'}
+                意图闸门: {gateLabel(simResult.intent_gate_passed ?? simResult.c07_passed)} · 执行准入:{' '}
+                {gateLabel(simResult.execution_authority_passed ?? simResult.c08_passed)}
               </div>
               {simResult.intent?.intent_id && <div className="text-slate-400">Backend intent ID: {simResult.intent.intent_id}</div>}
               {Array.isArray(simResult.rejection_reasons) && simResult.rejection_reasons.length > 0 && (

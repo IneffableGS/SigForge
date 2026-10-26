@@ -154,17 +154,20 @@ async def bridge_governance_status(request: Request) -> dict[str, Any]:
             attempts = []
             payload["attempt_ledger_error"] = f"{type(exc).__name__}: {exc}"
 
+    eligibility_status = {
+        "real_trading_eligible": False,
+        "fail_closed": True,
+        "note": "status view only; eligibility is evaluated per intent by POST /api/governance/production-execution-eligibility/evaluate",
+    }
     return {
         "kill_switch_active": active,
         "kill_switch": kill_switch,
         "authorizations": authorizations,
         "attempt_ledger": attempts,
         "active_authorizations_count": sum(1 for a in authorizations if a.get("state") == "VALID"),
-        "d8_status": {
-            "real_trading_eligible": False,
-            "fail_closed": True,
-            "note": "status view only; eligibility is evaluated per intent by POST /api/governance/production-execution-eligibility/evaluate",
-        },
+        "production_eligibility_status": eligibility_status,
+        # master contract alias of production_eligibility_status (kept until origin/master switches)
+        "d8_status": eligibility_status,
         "source": source,
         "authorizations_source": "production-execution-authorization-store",
         "attempt_ledger_source": "production-execution-attempt-ledger",

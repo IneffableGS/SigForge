@@ -67,6 +67,7 @@ def test_status_empty_stores_give_empty_lists(sf):
     assert body["attempt_ledger"] == []
     assert body["active_authorizations_count"] == 0
     assert body["d8_status"]["real_trading_eligible"] is False
+    assert body["production_eligibility_status"] == body["d8_status"]
 
 
 def test_status_is_a_public_read(sf):
